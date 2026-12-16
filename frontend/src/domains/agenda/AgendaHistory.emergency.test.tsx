@@ -8,6 +8,7 @@ import { setVariantData } from "@/entities/lookup/variantData";
 import type { Look, LookOf } from "./usePlayers";
 import { AgendaHistory } from "./AgendaHistory";
 import { agenda } from "./agendaOverlayHarness";
+import { PAX_CONTENT_SET } from "@/entities/data/officialSources";
 
 const lookOf: LookOf = (id: string): Look => ({ name: id, rgb: "148 163 184", faction: null });
 
@@ -23,7 +24,7 @@ describe("AgendaHistory - PAX Emergency Session", () => {
     // The PAX Emergency Session agenda is not in the (official-only) frontend mirrors;
     // in a PAX game its entry arrives with `/variant-data`, as here (T-0405).
     setVariantData({
-      variants: ["pax-1.0"],
+      variants: [PAX_CONTENT_SET],
       badges: {},
       entries: {
         agendas: {

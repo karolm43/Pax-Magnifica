@@ -46,7 +46,7 @@ def registry() -> StaticDataRegistry:
 
 @pytest.fixture(scope="module")
 def pax_registry() -> StaticDataRegistry:
-    return StaticDataRegistry(content_set="pax-1.0")
+    return StaticDataRegistry(content_set="pax-1.1")
 
 
 def _planet(resources: int, influence: int) -> PlanetDef:

@@ -19,6 +19,7 @@ import {
   show,
   voter,
 } from "./agendaOverlayHarness";
+import { PAX_CONTENT_SET } from "@/entities/data/officialSources";
 
 vi.mock("@/api/useGameState", () => ({
   useGameState: () => ({ data: mocks.gameState }),
@@ -137,7 +138,7 @@ describe("AgendaOverlay - the six steps, as the acting player and as a waiting o
     // The Absol Syncretone is not in the (official-only) frontend mirrors; in a PAX
     // game its entry arrives with `/variant-data`, as here (T-0405).
     setVariantData({
-      variants: ["pax-1.0"],
+      variants: [PAX_CONTENT_SET],
       badges: {},
       entries: {
         relics: {

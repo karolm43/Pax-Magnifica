@@ -479,7 +479,7 @@ def test_space_cannon_panel_reports_the_gls_flag(
         )
         state.tactical_step = TacticalStep.MOVEMENT
         if registry is pax:
-            state.decks.content_set = "pax-1.0"
+            state.decks.content_set = variants.PAX
         else:
             state.decks.content_set = "official"
         client = _client(registry, state)

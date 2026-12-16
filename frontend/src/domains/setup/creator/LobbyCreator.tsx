@@ -21,6 +21,7 @@ import { Switch, buttonClass, MoreBelowAnchor } from "@/ds";
 import { PageFrame } from "@/ds/PageFrame";
 import { CountStepper } from "@/ds/forms";
 import { IconSettings } from "@tabler/icons-react";
+import { PAX_VERSION_LABEL } from "@/entities/data/officialSources";
 import { PaxDlcTile } from "@/shared/ui/PaxDlcTile";
 import type { FactionInfo } from "@/api/useNewGame";
 import {
@@ -525,7 +526,7 @@ export function LobbyCreator({
                 patch({ pax });
               }}
               disabled={fixed}
-              description="PAX 1.0 fan cards and a PAX relic deck for this game."
+              description={`${PAX_VERSION_LABEL} fan cards and a PAX relic deck for this game.`}
             />
             {value.pax && (
               <div className={styles.dlcShards}>

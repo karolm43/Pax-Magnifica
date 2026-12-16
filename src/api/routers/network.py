@@ -38,7 +38,7 @@ from src.api.lobby_draft import (
 )
 from src.api.schemas import ActivityEntry, ActivityFeed, ActivityPlayer
 from src.core import chat as core_chat
-from src.core import faction_deal
+from src.core import faction_deal, variants
 from src.core.actor import ActorError
 from src.core.messages import UNKNOWN_PLAYER_MESSAGE
 
@@ -705,7 +705,7 @@ def _listing_tags(ctx: AppContext, state: Any) -> list[str]:
     if state.players:
         registry = ctx.registry_for(state.decks.content_set)
         faction_ids = [player.faction for player in state.players.values()]
-        is_pax = state.decks.content_set == "pax-1.0"
+        is_pax = state.decks.content_set == variants.PAX
     else:
         registry = ctx.registry_for(state.decks.content_set)
         faction_ids = [

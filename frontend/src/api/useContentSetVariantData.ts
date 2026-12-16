@@ -2,7 +2,7 @@
  * Variant data for a CONTENT SET (not a running game): the main-menu Components
  * library and the setup faction picker show PAX cards before a game exists.
  *
- * Backend: `GET /api/public/variant-data/{content_set}` (`pax-1.0` / `official`),
+ * Backend: `GET /api/public/variant-data/{content_set}` (`pax-1.1` / `official`),
  * same payload as `/api/public/game/{id}/variant-data`. The payload is applied to the
  * module singleton in `entities/lookup/variantData`, which every lookup already reads.
  */

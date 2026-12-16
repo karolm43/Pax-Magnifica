@@ -227,7 +227,7 @@ def _agenda_scenario(registry: StaticDataRegistry) -> GameState:
         agenda=AgendaPhaseState(),
     )
     state.decks.content_set = (
-        "pax-1.0" if registry.content_set == variants.PAX else "official"
+        variants.PAX if registry.content_set == variants.PAX else "official"
     )
     state.decks.agenda_deck = ["secret", "revolution"]
     state.decks.agenda_deck_seeded = True

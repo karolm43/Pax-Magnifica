@@ -295,7 +295,7 @@ export type CardPoolData = {
   agendaDiscard?: string[];
   /** Legacy: "standard" (kept for older documents; content set lives in `variants`). */
   agendaVariant?: string;
-  /** Content set of the game: `["pax-1.0"]` for a PAX game, `[]` for an official one. */
+  /** Content set of the game: `["pax-1.1"]` for a PAX game, `[]` for an official one. */
   variants?: string[];
   technologyDeck: string[];
 };

@@ -6,6 +6,7 @@ import {
   PlanetCardCore,
   buildPlanetCardModel,
 } from ".";
+import { PAX_CONTENT_SET } from "@/entities/data/officialSources";
 
 afterEach(() => setVariantData(null));
 
@@ -67,7 +68,7 @@ describe("PlanetCardCore", () => {
     // The Absol Syncretone is not in the (official-only) frontend mirrors; in a PAX
     // game its entry arrives with `/variant-data`, as here (T-0405).
     setVariantData({
-      variants: ["pax-1.0"],
+      variants: [PAX_CONTENT_SET],
       badges: {},
       entries: {
         relics: {

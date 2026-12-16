@@ -52,8 +52,8 @@ function toRulesIndex(raw: RulesIndexRaw): RulesIndex {
 /**
  * Pobiera pełny indeks tematów Zasad (GET /bot/rules -> /rules).
  *
- * `pax` wybiera zbiór treści: w grze PAX 1.0 indeks zawiera też tematy, które
- * istnieją tylko w korpusie PAX (`?content_set=pax-1.0`); wracają w grupach
+ * `pax` wybiera zbiór treści: w grze PAX 1.1 indeks zawiera też tematy, które
+ * istnieją tylko w korpusie PAX (`?content_set=pax-1.1`); wracają w grupach
  * swojego prefiksu z flagą `paxOnly` do pieczęci PAX w indeksie (T-0195).
  *
  * Indeks jest statyczny (pliki Markdown na dysku), więc `staleTime: Infinity`

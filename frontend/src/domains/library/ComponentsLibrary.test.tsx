@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FetchJsonError } from "@/api/fetchJson";
 import { useContentSetVariantData } from "@/api/useContentSetVariantData";
 import type { FactionInfo } from "@/api/useNewGame";
-import { PAX_CONTENT_SET } from "@/entities/data/officialSources";
+import { PAX_CONTENT_SET, PAX_VERSION_LABEL } from "@/entities/data/officialSources";
 import {
   setVariantData,
   variantEntry,
@@ -100,7 +100,7 @@ function renderLibrary(onClose: () => void = () => undefined) {
   );
 }
 
-const paxChip = () => screen.getByRole("button", { name: "PAX 1.0" });
+const paxChip = () => screen.getByRole("button", { name: PAX_VERSION_LABEL });
 
 beforeEach(() => {
   useSettingsStore.getState().updateSettings({ paxDefault: false });
@@ -263,7 +263,7 @@ describe("ComponentsLibrary PAX scope on the start screen", () => {
         <ComponentsLibrary opened={false} onClose={() => undefined} />
       </QueryClientProvider>,
     );
-    expect(screen.queryByRole("button", { name: "PAX 1.0" })).toBeNull();
+    expect(screen.queryByRole("button", { name: PAX_VERSION_LABEL })).toBeNull();
 
     rerender(
       <QueryClientProvider client={client}>

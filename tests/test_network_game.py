@@ -489,7 +489,7 @@ def test_lobby_draft_carries_the_hosts_pax_choice(registry: StaticDataRegistry) 
     )
     assert game.status_code == 200, game.text
     decks = client.get("/state").json()["state"]["decks"]
-    assert decks["content_set"] == "pax-1.0"
+    assert decks["content_set"] == "pax-1.1"
     assert decks["pax_shard_copies"] == 2
 
 

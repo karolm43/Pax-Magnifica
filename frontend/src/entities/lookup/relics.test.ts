@@ -2,13 +2,14 @@ import { afterEach, describe, expect, it } from "vitest";
 import { lookupLoreOr } from "@/entities/lore/lookupLore";
 import { getRelicCopyData } from "./relics";
 import { setVariantData } from "./variantData";
+import { PAX_CONTENT_SET } from "@/entities/data/officialSources";
 
 afterEach(() => setVariantData(null));
 
 describe("getRelicCopyData (T-0245)", () => {
   it("resolves each PAX Shard of the Throne copy to its own name and lore", () => {
     setVariantData({
-      variants: ["pax-1.0"],
+      variants: [PAX_CONTENT_SET],
       badges: {},
       // The Absol shard copies are not in the (official-only) frontend mirrors;
       // in a PAX game their entries arrive with `/variant-data`, as here (T-0405).
@@ -67,7 +68,7 @@ describe("getRelicCopyData (T-0245)", () => {
 
   it("falls back to the base card without a copy number or a payload entry", () => {
     setVariantData({
-      variants: ["pax-1.0"],
+      variants: [PAX_CONTENT_SET],
       badges: {},
       entries: {},
       decks: { relic: ["codex", "shard"] },

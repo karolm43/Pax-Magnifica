@@ -15,6 +15,7 @@ import {
 } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FactionInfo } from "@/api/useNewGame";
+import { PAX_VERSION_LABEL } from "@/entities/data/officialSources";
 import { setVariantData } from "@/entities/lookup/variantData";
 import { useSettingsStore } from "@/state/appStore";
 import { CodexPage } from "./CodexPage";
@@ -178,7 +179,7 @@ describe("public page routes", () => {
     expect(
       await screen.findByRole("option", { name: /Federation of Sol/ }),
     ).toBeVisible();
-    expect(screen.getByRole("button", { name: "PAX 1.0" })).toBeVisible();
+    expect(screen.getByRole("button", { name: PAX_VERSION_LABEL })).toBeVisible();
   });
 
   it("preselects the faction named by /library/factions/:id", async () => {

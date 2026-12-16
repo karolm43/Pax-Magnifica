@@ -229,7 +229,7 @@ def test_a_hel_titan_pds_is_never_an_exposed_structure() -> None:
     Disarmament): an isolated Hel-Titan PDS is NOT destroyed as an exposed structure (R_pds/4)."""
     from src.core import rules_hooks, ship_roles
 
-    rules_hooks.bind_registry(StaticDataRegistry(content_set="pax-1.0"))
+    rules_hooks.bind_registry(StaticDataRegistry(content_set="pax-1.1"))
     try:
         state = _three_players()
         del state.systems["000"].planet_units[_PL1]["p3"]["infantry"]

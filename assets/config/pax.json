@@ -1,6 +1,6 @@
 {
   "_doc": [
-    "PAX 1.0 content set (Absol + Black Spectrum), chosen card by card in docs/plans/pax-karty.md.",
+    "PAX 1.1 content set (Absol + Black Spectrum), chosen card by card in docs/plans/pax-karty.md.",
     "Engine: src/core/variants.py. The official game is the same catalog without this overlay.",
     "'cards': own entry id -> source (absol | black_spectrum | sigma) selected for PAX.",
     "'replaces': entry id -> official component id for entries whose data has no homebrewReplacesID.",
@@ -12,7 +12,7 @@
     "'inherit_official': category -> card ids whose PAX version KEEPS the official effect/hooks and",
     "  registers only the difference (R67.8, T-0077). Default: the official effect is off."
   ],
-  "version": "1.0",
+  "version": "1.1",
   "shard_copies": {
     "default": 3,
     "min": 1,

@@ -360,6 +360,27 @@ def test_pax_only_component_topic_is_readable_and_grouped() -> None:
     assert topic.markdown.startswith("# Leaders\n")
 
 
+@pytest.mark.parametrize("version", ["1.0", "1.1"])
+def test_pax_only_topic_drops_any_pax_version_prefix(tmp_path: Path, version: str) -> None:
+    """The prefix marker is any PAX version (e.g. `PAX 1.1 `), not only 1.0."""
+    dump = tmp_path / "dump"
+    pax = tmp_path / "pax"
+    dump.mkdir()
+    pax.mkdir()
+    (pax / "C_leaders.md").write_text(
+        f"# PAX {version} Leaders\n\n"
+        "## A Leader\n\n"
+        "- [A] A settled ruling.\n"
+        "  src: card leaders/absol_dominusorb\n",
+        encoding="utf-8",
+    )
+
+    topic = rules_content.load_topic(dump, "C_leaders", pax_dir=pax)
+
+    assert topic.title == "Leaders"
+    assert topic.markdown.startswith("# Leaders\n")
+
+
 def test_pax_only_topic_drops_the_internal_preamble() -> None:
     topic = rules_content.load_topic(RULES_DIR, "R_absol_rules", pax_dir=PAX_DIR)
 

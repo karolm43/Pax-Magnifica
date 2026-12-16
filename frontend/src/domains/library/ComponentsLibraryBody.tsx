@@ -17,6 +17,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Alert, Button, PaxIcon, Text, TextInput, ToggleChip } from "@/ds";
 import { useContentSetVariantData } from "@/api/useContentSetVariantData";
 import { useFactions, type FactionInfo } from "@/api/useNewGame";
+import { PAX_VERSION_LABEL } from "@/entities/data/officialSources";
 import { withVariant, variantData } from "@/entities/lookup/variantData";
 import { useSettingsStore } from "@/state/appStore";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon/CircularFactionIcon";
@@ -678,7 +679,7 @@ export function ComponentsLibraryBody({
           onChange={(event) => setPax(event.currentTarget.checked)}
           label={
             <>
-              <PaxIcon size={14} /> PAX 1.0
+              <PaxIcon size={14} /> {PAX_VERSION_LABEL}
             </>
           }
         />

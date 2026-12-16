@@ -183,7 +183,7 @@ def test_minister_of_policy_deal_has_a_legal_answer_and_does_not_stall() -> None
         state = objectives.setup_objectives(state, pax, random.Random(7))
         status = turn_flow.next_phase(state)
         assert status.phase is Phase.STATUS and status.status is not None
-        status.decks.content_set = "pax-1.0"
+        status.decks.content_set = variants.PAX
         status.decks.agenda_laws["minister_policy"] = "p1"
         cards = sorted(pax.catalog.all(ComponentCategory.ACTION_CARD))[:5]
         status.decks.action_card_deck = list(cards)

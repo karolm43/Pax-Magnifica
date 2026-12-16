@@ -48,7 +48,7 @@ def test_index_without_content_set_is_the_dump(client: TestClient) -> None:
 
 
 def test_index_in_a_pax_game_lists_pax_only_topics(client: TestClient) -> None:
-    response = client.get("/rules", params={"content_set": "pax-1.0"})
+    response = client.get("/rules", params={"content_set": "pax-1.1"})
     assert response.status_code == 200, response.text
 
     slugs = {entry["slug"] for group in response.json()["groups"] for entry in group["entries"]}
@@ -59,7 +59,7 @@ def test_index_in_a_pax_game_keeps_pax_only_topics_in_their_groups(
     client: TestClient,
 ) -> None:
     """The index has no PAX tab: `Leaders` is a marked component, rule changes marked rules."""
-    groups = client.get("/rules", params={"content_set": "pax-1.0"}).json()["groups"]
+    groups = client.get("/rules", params={"content_set": "pax-1.1"}).json()["groups"]
 
     assert [group["group"] for group in groups] == ["rules", "factions", "components"]
     by_slug = {
@@ -88,7 +88,7 @@ def test_topic_without_content_set_is_the_dump(client: TestClient) -> None:
 
 
 def test_topic_in_a_pax_game_merges_the_pax_rulings(client: TestClient) -> None:
-    body = _topic(client, "C_relics", content_set="pax-1.0")
+    body = _topic(client, "C_relics", content_set="pax-1.1")
     markdown = str(body["markdown"])
 
     assert "## Luxarch Treatise" in markdown
@@ -109,7 +109,7 @@ def test_topic_in_a_pax_game_merges_the_pax_rulings(client: TestClient) -> None:
 
 def test_topic_in_a_pax_game_leaves_an_unrelated_topic_alone(client: TestClient) -> None:
     """A topic with no PAX file is the dump file, even in a PAX game."""
-    body = _topic(client, "R_movement", content_set="pax-1.0")
+    body = _topic(client, "R_movement", content_set="pax-1.1")
 
     assert body["markdown"] == (config.RULES_DIR / "R_movement.md").read_text(encoding="utf-8")
     assert body["pax_headings"] == []
@@ -117,14 +117,14 @@ def test_topic_in_a_pax_game_leaves_an_unrelated_topic_alone(client: TestClient)
 
 def test_pax_only_topic_needs_a_pax_game(client: TestClient) -> None:
     assert client.get("/rules/R_absol_rules").status_code == 404
-    body = _topic(client, "R_absol_rules", content_set="pax-1.0")
+    body = _topic(client, "R_absol_rules", content_set="pax-1.1")
     assert "## 8 Agenda Phase" in str(body["markdown"])
 
 
 def test_pax_only_topic_has_a_readable_title_and_its_prefix_group(
     client: TestClient,
 ) -> None:
-    body = _topic(client, "C_leaders", content_set="pax-1.0")
+    body = _topic(client, "C_leaders", content_set="pax-1.1")
 
     assert body["title"] == "Leaders"
     assert body["group"] == "components"
@@ -133,7 +133,7 @@ def test_pax_only_topic_has_a_readable_title_and_its_prefix_group(
 def test_pax_corpus_notes_are_not_topics(client: TestClient) -> None:
     """`README.md` / `SOURCE_*.md` are notes of the corpus, never served as a topic."""
     for slug in ("README", "SOURCE_absol_faq"):
-        response = client.get(f"/rules/{slug}", params={"content_set": "pax-1.0"})
+        response = client.get(f"/rules/{slug}", params={"content_set": "pax-1.1"})
         assert response.status_code == 404, slug
 
 
@@ -151,6 +151,6 @@ def test_unknown_content_set_is_rejected(client: TestClient) -> None:
 
 
 def test_unknown_topic_is_still_404_in_a_pax_game(client: TestClient) -> None:
-    response = client.get("/rules/not_a_topic", params={"content_set": "pax-1.0"})
+    response = client.get("/rules/not_a_topic", params={"content_set": "pax-1.1"})
 
     assert response.status_code == 404

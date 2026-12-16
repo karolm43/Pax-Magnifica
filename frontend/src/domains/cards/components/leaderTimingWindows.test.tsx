@@ -4,6 +4,7 @@ import type { LeaderData } from "@/entities/data/types";
 import { setVariantData } from "@/entities/lookup/variantData";
 import cardStyles from "@/shared/ui/DetailsCard/DetailsCard.module.css";
 import { LeaderDetailsCard } from "./LeaderDetailsCard";
+import { PAX_CONTENT_SET } from "@/entities/data/officialSources";
 
 /*
  * T-0232: the dossier prints every timing window in its own window style - the section label's ink.
@@ -111,7 +112,7 @@ afterEach(() => setVariantData(null));
 
 function showPax(entries: Record<string, LeaderData>) {
   setVariantData({
-    variants: ["pax-1.0"],
+    variants: [PAX_CONTENT_SET],
     badges: { black_spectrum: "BSP" },
     entries: {
       leaders: Object.fromEntries(

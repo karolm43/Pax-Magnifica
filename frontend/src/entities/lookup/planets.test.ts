@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { getPlanetData } from "./planets";
 import { setVariantData, variantGeneration } from "./variantData";
+import { PAX_CONTENT_SET } from "@/entities/data/officialSources";
 
 // T-0602: the lookup applies the game's variant planet overlay (PAX / Discordant Stars
 // legendary planets) without breaking referential stability in render paths.
@@ -8,7 +9,7 @@ afterEach(() => setVariantData(null));
 
 function domnaPayload() {
   return {
-    variants: ["pax-1.0"],
+    variants: [PAX_CONTENT_SET],
     badges: {},
     entries: {
       planets: {

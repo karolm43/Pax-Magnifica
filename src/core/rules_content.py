@@ -122,9 +122,10 @@ _PAX_DROPPED_SECTIONS: frozenset[str] = frozenset(
     {"open questions", "implementation gaps"}
 )
 
-#: Prefix of the PAX title line (``# PAX 1.0 Leaders``). It is metadata, not part of the
-#: readable title: the index shows ``Leaders`` among the component topics, with the PAX seal.
-_PAX_TITLE_PREFIX_RE: re.Pattern[str] = re.compile(r"^PAX[ \t]+1\.0[ \t]+")
+#: Prefix of the PAX title line (``# PAX 1.0 Leaders`` / ``# PAX 1.1 Leaders``). It is
+#: metadata, not part of the readable title: the index shows ``Leaders`` among the component
+#: topics, with the PAX seal.
+_PAX_TITLE_PREFIX_RE: re.Pattern[str] = re.compile(r"^PAX[ \t]+\d+\.\d+[ \t]+")
 
 
 # --- Modele danych (frozen dataclassy, bez zależności HTTP) -------------

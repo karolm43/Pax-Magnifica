@@ -10,6 +10,7 @@
  */
 
 import { Box, Text, Anchor } from "@/ds";
+import { PAX_VERSION_LABEL } from "@/entities/data/officialSources";
 
 /** Rules source site (attribution link, opens in a new tab). */
 const TIRULES_URL = "https://www.tirules2.com/";
@@ -50,7 +51,8 @@ export function AttributionNotice({ pax = false }: AttributionNoticeProps) {
       </Text>
       {pax ? (
         <Text size="xs" style={{ color: "var(--ds-ink-lo)" }}>
-          Sections marked with the PAX symbol are Custodian Engine&apos;s own PAX 1.0 rulings.
+          Sections marked with the PAX symbol are Custodian Engine&apos;s own{" "}
+          {PAX_VERSION_LABEL} rulings.
         </Text>
       ) : null}
     </Box>

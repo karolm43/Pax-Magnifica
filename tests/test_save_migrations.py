@@ -84,7 +84,7 @@ def _pax_shard_payload() -> dict[str, object]:
             "p2": PlayerState(player_id="p2"),
         }
     )
-    state.decks.content_set = "pax-1.0"
+    state.decks.content_set = "pax-1.1"
     state.decks.pax_shard_copies = 3
     state.decks.relic_deck = ["codex", "shard"]
     state.decks.relic_discard = ["shard"]
@@ -128,7 +128,7 @@ def test_migration_counts_a_discard_and_an_out_of_play_copy() -> None:
                 )
             }
         )
-        state.decks.content_set = "pax-1.0"
+        state.decks.content_set = "pax-1.1"
         state.decks.pax_shard_copies = 2
         state.decks.relic_deck = ["codex"]
         if place == "discard":
@@ -200,3 +200,17 @@ def test_migration_leaves_an_official_save_without_copy_numbers() -> None:
     migrated = save_migrations.migrate(raw, 1)
     assert "relic_copies" not in migrated["players"]["p1"]
     assert "relic_copy_queue" not in migrated["decks"]
+
+
+def test_pax_1_0_save_is_rejected_with_clear_error() -> None:
+    """A save from PAX 1.0 fails to load with the readable unsupported-version error (T-0646)."""
+    raw: dict[str, object] = json.loads(_state().model_dump_json())
+    decks = raw["decks"]
+    assert isinstance(decks, dict)
+    decks["content_set"] = "pax-1.0"
+    with pytest.raises(ValueError) as exc_info:
+        save_migrations.load_state(json.dumps(raw), save_migrations.CURRENT_SAVE_VERSION)
+    message = str(exc_info.value)
+    assert "This save uses PAX 1.0" in message
+    assert "no longer supports (PAX 1.1)" in message
+    assert "Start a new game." in message

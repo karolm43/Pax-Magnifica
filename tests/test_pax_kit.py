@@ -492,7 +492,7 @@ def test_the_pair_exposes_an_api_client_of_the_right_content_set(
         same_in_both=True,
     )
     run_pax_case(case, official=registry, pax=pax_registry, with_client=True)
-    assert seen == {"official": "official", variants.PAX: "pax-1.0"}
+    assert seen == {"official": "official", variants.PAX: variants.PAX}
 
 
 def test_the_default_state_is_the_same_in_both_halves(

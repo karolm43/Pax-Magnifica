@@ -772,7 +772,7 @@ def test_pax_magen_typed_target_reaches_the_assign_window(
     state.systems["000"].planet_units["pl"]["p2"] = {"infantry": 1, "mech": 1}
     state.players["p1"].faction = "sol"
     state.players["p2"].faction = "letnev"
-    state.decks.content_set = "pax-1.0"
+    state.decks.content_set = "pax-1.1"
     state.active_system = "000"
     _techs(state, "p1", "md")
     client = _api_client(state, pax_registry)
@@ -823,7 +823,7 @@ def test_pax_graviton_pds_shows_in_the_battle_view(
         state.players["p1"].faction = "sol"
         state.players["p2"].faction = "letnev"
         state.players["p2"].technologies = ["gls"]
-        state.decks.content_set = "pax-1.0" if reg is pax_registry else "official"
+        state.decks.content_set = "pax-1.1" if reg is pax_registry else "official"
         client = _api_client(state, reg)
         client.app.state.ctx.set_map(battle_grid())
         started = client.post("/tactical/battle/start", json={})
@@ -1206,7 +1206,7 @@ def test_sarween_exhaust_is_offered_and_used_through_the_api_in_pax(
 ) -> None:
     state = _sarween_state()
     state.players["p1"].faction = "sol"
-    state.decks.content_set = "pax-1.0"
+    state.decks.content_set = "pax-1.1"
     client = _api_client(state, pax_registry)
     view = client.get("/tactical/production/view").json()
     assert view["sarween"] == {"ready": True, "discount": 1}

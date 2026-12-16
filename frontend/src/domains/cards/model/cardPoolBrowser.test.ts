@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { relicPool } from "./cardPoolBrowser";
 import { setVariantData } from "@/entities/lookup/variantData";
+import { PAX_CONTENT_SET } from "@/entities/data/officialSources";
 
 afterEach(() => setVariantData(null));
 
@@ -34,7 +35,7 @@ describe("relicPool (biblioteka komponentów)", () => {
     // The game deck keeps one `shard` id repeated; `relic_copies` maps the slots to the
     // physical copies so the library can show each one with its own name and lore.
     setVariantData({
-      variants: ["pax-1.0"],
+      variants: [PAX_CONTENT_SET],
       badges: {},
       entries: { relics: SHARD_COPY_ENTRIES },
       decks: { relic: ["codex", "shard", "shard", "shard"] },
@@ -73,7 +74,7 @@ describe("relicPool (biblioteka komponentów)", () => {
 
   it("PAX z jedną kopią: jeden kafelek Shard of the Throne (1) z własnym lore", () => {
     setVariantData({
-      variants: ["pax-1.0"],
+      variants: [PAX_CONTENT_SET],
       badges: {},
       entries: { relics: SHARD_COPY_ENTRIES },
       decks: { relic: ["codex", "shard"] },
@@ -94,7 +95,7 @@ describe("relicPool (biblioteka komponentów)", () => {
 
   it("relikwia bez osobnych kopii zachowuje mnożnik ×N", () => {
     setVariantData({
-      variants: ["pax-1.0"],
+      variants: [PAX_CONTENT_SET],
       badges: {},
       entries: {},
       decks: { relic: ["codex", "codex"] },

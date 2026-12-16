@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { LeaderData } from "./types";
 import { setVariantData } from "@/entities/lookup/variantData";
 import { LeaderDetailsCard } from "@/domains/cards/components/LeaderDetailsCard";
+import { PAX_CONTENT_SET } from "@/entities/data/officialSources";
 
 // T-0228: three PAX Black Spectrum leaders print no timing window (`abilityWindow: null` in
 // `assets/data/leaders/black_spectrum.json`). The type is `string | null`; the card must render
@@ -25,7 +26,7 @@ afterEach(() => setVariantData(null));
 describe("LeaderData.abilityWindow", () => {
   it("a leader without a printed window renders its card text cleanly", () => {
     setVariantData({
-      variants: ["pax-1.0"],
+      variants: [PAX_CONTENT_SET],
       badges: { black_spectrum: "BSP" },
       entries: {
         leaders: {

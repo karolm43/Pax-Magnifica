@@ -5,6 +5,7 @@
  * here — `LobbyCreator.tsx` wires these to controls, `SettingsColumn.tsx` renders
  * the summary lines.
  */
+import { PAX_VERSION_LABEL } from "@/entities/data/officialSources";
 import { MAX_PLAYERS, RANDOM_MAP, type FactionMode, type LobbyType } from "../useSetupStore";
 import {
   clampMiltyCounts,
@@ -140,7 +141,7 @@ export function settingsSummaryLines(input: SettingsSummaryInput): { label: stri
     },
     {
       label: "Expansions",
-      value: input.pax ? `PAX 1.0 · Shard ×${input.paxShardCopies}` : "Official content",
+      value: input.pax ? `${PAX_VERSION_LABEL} · Shard ×${input.paxShardCopies}` : "Official content",
     },
     ...(input.lobbyType === "random" && input.factionMode === "choose"
       ? [

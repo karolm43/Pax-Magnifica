@@ -10,6 +10,7 @@
  * turns them into English lines here so the room UI only renders strings.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
+import { PAX_VERSION_LABEL } from "@/entities/data/officialSources";
 import { TIME_PRESETS, UNDO_POLICIES } from "./lobbySettings";
 
 export interface LobbyChatMessage {
@@ -70,8 +71,8 @@ export function formatSystemLine(
     }
     case "pax_changed":
       return params.pax === true
-        ? "The host turned on PAX 1.0"
-        : "The host turned off PAX 1.0";
+        ? `The host turned on ${PAX_VERSION_LABEL}`
+        : `The host turned off ${PAX_VERSION_LABEL}`;
     case "pax_shard_copies_changed":
       return `The host set Shard of the Throne copies to ${asNumber(params.paxShardCopies) ?? "?"}`;
     case "player_count_changed":

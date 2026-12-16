@@ -509,7 +509,7 @@ def test_variant_game_takes_autonomy_and_weights_from_the_server(
     state = _state(app)
     # The game really runs on a PAX registry, which reloads ``engine_config.json`` and knows
     # nothing about the flag (a different object from the server's effective config)...
-    assert ctx.registry.content_set == "pax-1.0"
+    assert ctx.registry.content_set == "pax-1.1"
     assert ctx.registry.engine_config.bot is not ctx.bot_config
     # ...but the seats and the runner read the server's ONE effective config.
     assert ctx.bot_config.autonomy is True
@@ -537,7 +537,7 @@ def test_variant_game_without_the_flag_follows_the_config_file() -> None:
         runner.executor.close()
 
     assert app.state.ctx.bot_config is file_config
-    assert app.state.ctx.registry.content_set == "pax-1.0"
+    assert app.state.ctx.registry.content_set == "pax-1.1"
     for pid, player in _state(app).players.items():
         wanted = file_config.autonomy and player.control_type is ControlType.BOT
         assert player.bot_autonomy is wanted, pid

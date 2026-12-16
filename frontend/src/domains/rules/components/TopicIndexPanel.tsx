@@ -29,12 +29,13 @@ import {
   MAX_QUERY_LENGTH,
   useRulesSearch,
 } from "@/domains/rules/hooks/useRulesSearch";
+import { PAX_VERSION_LABEL } from "@/entities/data/officialSources";
 import { topicHref } from "@/domains/rules/topicHref";
 import type { TopicGroup } from "@/domains/rules/types";
 import { PaxSeal } from "@/shared/ui/PaxCardMark";
 
 /** Label of the seal on a topic that exists only in the PAX corpus. */
-const PAX_TOPIC_LABEL = "PAX 1.0 rulings";
+const PAX_TOPIC_LABEL = `${PAX_VERSION_LABEL} rulings`;
 
 export type TopicIndexPanelProps = {
   /** Grupy indeksu (Reguły → Frakcje → Komponenty) z `useRulesIndex`. */

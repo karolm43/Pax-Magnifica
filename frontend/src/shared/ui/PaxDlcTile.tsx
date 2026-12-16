@@ -1,5 +1,5 @@
 /**
- * The PAX 1.0 expansion as a DLC tile (T-0081): icon, name, subtitle, one-line description
+ * The PAX expansion as a DLC tile (T-0081): icon, name, subtitle, one-line description
  * and the on/off switch, in the main menu and in the lobby "Expansions (DLC)" section.
  *
  * Turning it on plays the activation once (~900 ms, CSS only): the laurel draws itself, a
@@ -11,6 +11,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import cx from "clsx";
 import { PaxIcon, Switch } from "@/ds";
+import { PAX_VERSION_LABEL } from "@/entities/data/officialSources";
 import { useMotionPolicy } from "@/shared/motion/motionPolicy";
 import styles from "./PaxDlcTile.module.css";
 
@@ -65,7 +66,7 @@ export function PaxDlcTile({
       <div
         className={styles.tile}
         role="group"
-        aria-label="PAX 1.0 expansion"
+        aria-label={`${PAX_VERSION_LABEL} expansion`}
         data-state={enabled ? "on" : "off"}
         data-fx={fx ?? undefined}
       >
@@ -75,7 +76,7 @@ export function PaxDlcTile({
         </span>
         <span className={styles.body}>
           <span className={styles.head}>
-            <span className={styles.name}>PAX 1.0</span>
+            <span className={styles.name}>{PAX_VERSION_LABEL}</span>
             <span className={styles.tag}>{enabled ? "Enabled" : "Off"}</span>
           </span>
           <span className={styles.subtitle}>Pact of Amended eXpansions</span>

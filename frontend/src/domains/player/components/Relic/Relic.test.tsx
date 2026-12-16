@@ -7,9 +7,10 @@ import { afterEach, describe, expect, it } from "vitest";
 import { setVariantData } from "@/entities/lookup/variantData";
 import { Relic } from "./Relic";
 import { RelicCard } from "./RelicCard";
+import { PAX_CONTENT_SET } from "@/entities/data/officialSources";
 
 const PAX_SHARDS = {
-  variants: ["pax-1.0"],
+  variants: [PAX_CONTENT_SET],
   badges: {},
   // The Absol shard copies are not in the (official-only) frontend mirrors; in a PAX
   // game their entries arrive with `/variant-data`, as here (T-0405).

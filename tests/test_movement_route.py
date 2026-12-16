@@ -126,7 +126,7 @@ def test_route_rift_rolls_follow_the_anomaly_waiver_per_system() -> None:
     )
     state.tactical_step = TacticalStep.MOVEMENT
     state.decks.agenda_laws["shared_research"] = "for"
-    state.decks.content_set = "pax-1.0"
+    state.decks.content_set = variants.PAX
     with bound_registry(pax):
         waived = movement_route.route_report(state, grid, pax, "202", ["102"], "p1")
         # no token: the rift is waived, so it is not even a rift on the route

@@ -18,8 +18,11 @@ export const OFFICIAL_SOURCES: ReadonlySet<string> = new Set([
   "thunders_edge",
 ]);
 
-/** Content set of a PAX 1.0 game (`GameState.decks.content_set`, core/variants.py). */
-export const PAX_CONTENT_SET = "pax-1.0";
+/** Content set of a PAX 1.1 game (`GameState.decks.content_set`, core/variants.py). */
+export const PAX_CONTENT_SET = "pax-1.1";
+
+/** Player-visible label of the PAX content set, derived from `PAX_CONTENT_SET` (`"PAX 1.1"`). */
+export const PAX_VERSION_LABEL = `PAX ${PAX_CONTENT_SET.replace(/^pax-/, "")}`;
 
 /** Czy karta pochodzi z aktywnego, oficjalnego źródła (patrz `OFFICIAL_SOURCES`). */
 export function isOfficialSource(source: string): boolean {
@@ -45,8 +48,8 @@ export function isInActiveDeck(kind: ActiveDeckKind, alias: string): boolean {
 }
 
 /**
- * Czy gra jest PAX 1.0. Front dostaje content set gry jako `cardPool.variants`
- * (`web_objectives.card_pool_counts`): `["pax-1.0"]` albo `[]`.
+ * Czy gra jest PAX 1.1. Front dostaje content set gry jako `cardPool.variants`
+ * (`web_objectives.card_pool_counts`): `["pax-1.1"]` albo `[]`.
  */
 export function isPaxGame(
   pool: { variants?: readonly string[] } | undefined,

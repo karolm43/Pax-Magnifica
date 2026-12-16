@@ -131,7 +131,7 @@ def test_pax_bots_game_survives(pax_registry: StaticDataRegistry, seed: int) -> 
 
 
 def test_pax_fuzz_game_runs_on_the_pax_content_set(pax_registry: StaticDataRegistry) -> None:
-    """The driver really opens a ``pax-1.0`` game: state and deck carry PAX components."""
+    """The driver really opens a ``pax-1.1`` game: state and deck carry PAX components."""
     table = BotTable(pax_registry, ["sol", "hacan", "xxcha"], seed=3, pax=True)
 
     state = table.state

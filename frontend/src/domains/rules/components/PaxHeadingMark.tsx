@@ -6,10 +6,11 @@
  * not because the section names a card whose PAX version happens to be loaded.
  */
 
+import { PAX_VERSION_LABEL } from "@/entities/data/officialSources";
 import { PaxSeal } from "@/shared/ui/PaxCardMark";
 
 /** Label of the seal next to a heading. */
-const PAX_HEADING_LABEL = "PAX 1.0 ruling";
+const PAX_HEADING_LABEL = `${PAX_VERSION_LABEL} ruling`;
 
 /** Renders the PAX seal for one heading taken from the PAX rulings. */
 export function PaxHeadingMark() {

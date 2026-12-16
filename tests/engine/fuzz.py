@@ -106,7 +106,7 @@ _TOKEN_UNITS = frozenset({"fighter", "infantry"})  # replacement tokens: no plas
 SEED_CORPUS = Path(__file__).with_name("fuzz_seeds.json")
 
 # ``--content`` label -> content-set id (``core/variants.py``). The CLI says ``pax``; the state
-# and the registry use the manifest id (``pax-1.0``).
+# and the registry use the manifest id (``pax-1.1``).
 CONTENT_LABELS: dict[str, str] = {"official": variants.OFFICIAL, "pax": variants.PAX}
 
 
@@ -120,7 +120,7 @@ def content_set_of(value: str | None, default: str = variants.OFFICIAL) -> str:
 
 
 def content_label(content_set: str) -> str:
-    """``--content``/corpus label of a content-set id (``pax-1.0`` -> ``pax``)."""
+    """``--content``/corpus label of a content-set id (``pax-1.1`` -> ``pax``)."""
     return "pax" if content_set == variants.PAX else "official"
 
 

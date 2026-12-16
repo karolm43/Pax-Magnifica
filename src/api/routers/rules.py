@@ -29,7 +29,7 @@ router = APIRouter(prefix="/rules", tags=["rules"])
 def _pax_dir(content_set: str | None) -> Path | None:
     """PAX rulings directory for the requested content set, or ``None`` when official.
 
-    ``content_set`` is the game's content set (``official`` / ``pax-1.0``). Omitted or
+    ``content_set`` is the game's content set (``official`` / ``pax-1.1``). Omitted or
     ``official`` reads the dump untouched; any other supported set overlays
     ``docs/rules_pax/``; an unsupported value is a client bug and maps to HTTP 422 (like
     an unknown content set elsewhere in the API).
@@ -62,7 +62,7 @@ async def get_rules_index(
     Woła czystą funkcję ``load_index`` nad ``config.RULES_DIR`` i opakowuje wynik
     w DTO. Endpoint tylko do odczytu — nie commituje ani nie broadcastuje stanu.
 
-    ``?content_set=pax-1.0`` adds the topics that exist only in the PAX corpus; an
+    ``?content_set=pax-1.1`` adds the topics that exist only in the PAX corpus; an
     official game (no parameter) gets the dump index unchanged.
     """
     groups = rules_content.load_index(config.RULES_DIR, _pax_dir(content_set))
@@ -82,7 +82,7 @@ async def get_topic(
     ``FileNotFoundError`` → 404 (nieznany temat, Req 6.3), ``ValueError`` → 422
     (slug spoza zrzutu reguł). Endpoint tylko do odczytu.
 
-    ``?content_set=pax-1.0`` merges the PAX rulings of the same slug into the page
+    ``?content_set=pax-1.1`` merges the PAX rulings of the same slug into the page
     (headings taken from PAX are listed in ``pax_headings``); without the parameter the
     official page is served byte-for-byte.
     """

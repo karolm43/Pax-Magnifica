@@ -65,7 +65,7 @@ def test_lab_lists_a_save_for_every_covered_component(
     entry = index[COMPONENT][0]
     assert set(entry) == {"file", "test", "seat", "content", "name"}
     assert entry["test"].startswith(f"{FLOW_FILE}::")
-    assert entry["content"] in ("official", "pax-1.0")
+    assert entry["content"] in ("official", "pax-1.1")
     assert entry["seat"]
     assert (lab / entry["file"]).is_file()
 

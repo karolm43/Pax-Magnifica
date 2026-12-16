@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PlayerData } from "@/entities/data/types";
 import { setVariantData } from "@/entities/lookup/variantData";
 import { PlayerTab } from "./PlayerTab";
+import { PAX_CONTENT_SET } from "@/entities/data/officialSources";
 
 const seat = (patch: Partial<PlayerData>) =>
   ({
@@ -126,7 +127,7 @@ describe("PlayerTab - PAX tokens and placed relics", () => {
     // The Absol Luxarch Treatise is not in the (official-only) frontend mirrors; in a
     // PAX game its entry arrives with `/variant-data`, as here (T-0405).
     setVariantData({
-      variants: ["pax-1.0"],
+      variants: [PAX_CONTENT_SET],
       badges: {},
       entries: {
         relics: {

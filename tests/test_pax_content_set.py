@@ -161,7 +161,7 @@ def test_relic_deck_size_follows_shard_copies() -> None:
     repeat = manifest.repeat_relic
     for copies, size in ((1, 28), (2, 29), (3, 30)):
         state = GameState()
-        state.decks.content_set = "pax-1.0"
+        state.decks.content_set = variants.PAX
         state.decks.pax_shard_copies = copies
         ids = deck_card_ids(pax, "relic", state)
         assert len(ids) == size
@@ -180,7 +180,7 @@ def test_shard_copies_1_and_3_through_the_api() -> None:
         assert response.status_code == 200, response.text
         ctx = app.state.ctx
         state = ctx.service.current_state()
-        assert state.decks.content_set == "pax-1.0"
+        assert state.decks.content_set == variants.PAX
         assert state.decks.pax_shard_copies == copies
         assert ctx.registry.content_set == variants.PAX
         manifest = variants.pax_manifest()
@@ -214,7 +214,7 @@ def test_pax_switch_creates_pax_content() -> None:
     response = client.post("/game/new", json={"players": players, "pax": True})
     assert response.status_code == 200, response.text
     state = app.state.ctx.service.current_state()
-    assert state.decks.content_set == "pax-1.0"
+    assert state.decks.content_set == variants.PAX
     assert app.state.ctx.registry.content_set == variants.PAX
     assert "home systems" in (app.state.ctx.registry.technologies["st"].text or "")
 
@@ -261,7 +261,7 @@ def test_variant_data_by_content_set_without_a_pax_game() -> None:
     app = create_app(registry=StaticDataRegistry())
     client = TestClient(app)
     # The default game is official: the content-set route must not need a PAX game.
-    response = client.get("/api/public/variant-data/pax-1.0")
+    response = client.get(f"/api/public/variant-data/{variants.PAX}")
     assert response.status_code == 200, response.text
     payload = response.json()
     assert payload["variants"] == [variants.PAX]
@@ -314,7 +314,7 @@ def test_variant_data_by_content_set_keeps_the_game_registry() -> None:
     assert game_registry.content_set == variants.OFFICIAL
     assert rules_hooks.bound_registry() is game_registry
 
-    assert client.get("/api/public/variant-data/pax-1.0").status_code == 200
+    assert client.get(f"/api/public/variant-data/{variants.PAX}").status_code == 200
 
     # Building/serving the PAX payload leaves the bound registry of the running game alone.
     assert rules_hooks.bound_registry() is game_registry
@@ -336,8 +336,8 @@ def test_variant_data_unknown_content_set_is_rejected() -> None:
 def test_content_set_id_is_derived_from_the_version() -> None:
     manifest = variants.pax_manifest()
     assert manifest is not None
-    assert manifest.content_set == variants.content_set_id(manifest.version) == "pax-1.0"
-    assert variants.validate_content_set("pax-1.0") == "pax-1.0"
+    assert manifest.content_set == variants.content_set_id(manifest.version) == variants.PAX
+    assert variants.validate_content_set(variants.PAX) == variants.PAX
     with pytest.raises(variants.VariantConfigError, match="Unknown content set"):
         variants.validate_content_set("pax-9.9")
 

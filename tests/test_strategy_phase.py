@@ -394,7 +394,7 @@ def test_validate_set_rejects_missing_card_field() -> None:
 def _pax_state() -> GameState:
     """The 3-player strategy state of a PAX game (the content set is the rule gate)."""
     state = _state()
-    state.decks.content_set = "pax-1.0"
+    state.decks.content_set = "pax-1.1"
     return state
 
 

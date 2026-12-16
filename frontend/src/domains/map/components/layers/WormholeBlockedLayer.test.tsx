@@ -15,6 +15,7 @@ vi.mock("@/entities/lookup/systems", () => ({
 }));
 
 import { WormholeBlockedLayer } from "./WormholeBlockedLayer";
+import { PAX_CONTENT_SET } from "@/entities/data/officialSources";
 
 const law = (id: string) => ({ id }) as never;
 
@@ -36,17 +37,17 @@ describe("WormholeBlockedLayer — Travel Ban vs Wormhole Reconstruction", () =>
   });
 
   it("a PAX game keeps the whole ban: Wormhole Reconstruction gains nothing there", () => {
-    expect(markerSrc(["pax-1.0"], ["travel_ban", "absol_recon"])).toContain(
+    expect(markerSrc([PAX_CONTENT_SET], ["travel_ban", "absol_recon"])).toContain(
       "/tokens/agenda_wormhole_blocked.png",
     );
   });
 
   it("without Wormhole Reconstruction both games show the whole ban", () => {
     expect(markerSrc([], ["travel_ban"])).toContain("/tokens/agenda_wormhole_blocked.png");
-    expect(markerSrc(["pax-1.0"], ["travel_ban"])).toContain("/tokens/agenda_wormhole_blocked.png");
+    expect(markerSrc([PAX_CONTENT_SET], ["travel_ban"])).toContain("/tokens/agenda_wormhole_blocked.png");
   });
 
   it("no Travel Ban, no marker", () => {
-    expect(markerSrc(["pax-1.0"], ["wormhole_recon"])).toBeNull();
+    expect(markerSrc([PAX_CONTENT_SET], ["wormhole_recon"])).toBeNull();
   });
 });

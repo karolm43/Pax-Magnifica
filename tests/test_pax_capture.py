@@ -452,7 +452,7 @@ def test_pax_spec_ops_readies_a_gained_planet(
     """Spec Ops II: more infantry than the resource OR influence value readies the planet."""
     for reg, active in ((registry, False), (pax_registry, True)):
         state = _base(1)
-        state.decks.content_set = "pax-1.0" if active else "official"
+        state.decks.content_set = "pax-1.1" if active else "official"
         _techs(state, "p1", "so2")
         state.systems[FIELD].planet_units[FIELD_PLANET] = {"p1": {"infantry": 2}}
         with bound_registry(reg):
@@ -470,7 +470,7 @@ def test_pax_crimson_legionnaire_readies_a_gained_planet(
 ) -> None:
     for reg, active in ((registry, False), (pax_registry, True)):
         state = _base(1)
-        state.decks.content_set = "pax-1.0" if active else "official"
+        state.decks.content_set = "pax-1.1" if active else "official"
         _techs(state, "p1", "cl2")
         state.players["p1"].faction = "mahact"
         state.systems[FIELD].planet_units[FIELD_PLANET] = {"p1": {"infantry": 4}}
@@ -527,7 +527,7 @@ def test_pax_self_assembly_reproduces_a_unit_once_per_combat(
     for reg, active in ((registry, False), (pax_registry, True)):
         state = _base(1)
         _techs(state, "p1", "sar")
-        state.decks.content_set = "pax-1.0" if active else "official"
+        state.decks.content_set = "pax-1.1" if active else "official"
         state.players["p1"].captured_units = {"p1": {"cruiser": 1}}
         state.active_combat = ActiveCombat(
             kind="space", position=WARSUN, attacker="p1", defender="p2",
@@ -649,7 +649,7 @@ def test_pax_salvage_is_playable_with_nothing_to_capture(
 ) -> None:
     """[A] the card may be played while there is nothing to capture, and it has no effect."""
     state = _salvage_state(1, {"destroyer": 1})
-    state.decks.content_set = "pax-1.0"
+    state.decks.content_set = "pax-1.1"
     assert state.active_combat is not None
     state.active_combat.pending_hits = {}  # the Assign Hits step with no hits left to assign
     with bound_registry(pax_registry):
@@ -669,7 +669,7 @@ def test_pax_salvage_fighters_become_tokens_without_trade_goods(
 ) -> None:
     for reg, active in ((registry, False), (pax_registry, True)):
         state = _salvage_state(1, {"fighter": 1})
-        state.decks.content_set = "pax-1.0" if active else "official"
+        state.decks.content_set = "pax-1.1" if active else "official"
         with bound_registry(reg):
             after = _play_salvage(state, reg, "fighter")
         if active:
@@ -753,7 +753,7 @@ def test_pax_seethe_keeps_the_puppets_planet_and_structure_without_an_obsidian_u
     """F_firmament Seethe 7 (user 2026-12-08): with no Obsidian unit on the planet the puppet keeps
     the planet and its PDS (the structures stay); only its ground forces are captured."""
     state = _seethe_state(1)
-    state.decks.content_set = "pax-1.0"
+    state.decks.content_set = "pax-1.1"
     with bound_registry(pax_registry):
         state = _reveal_seethe(state)
     assert state.players["p1"].captured_tokens == {"infantry": 1}
@@ -774,7 +774,7 @@ def test_pax_seethe_destroys_the_exposed_structures_and_keeps_the_puppets_planet
     exposed PDS and space dock are destroyed, but the structure-only puppet keeps the planet
     (R_pds 14 / R_space_dock 15 - Thunder's Edge 4.1/4.2)."""
     state = _seethe_state(1)
-    state.decks.content_set = "pax-1.0"
+    state.decks.content_set = "pax-1.1"
     state.systems[FIELD].planet_units[FIELD_PLANET]["p2"]["spacedock"] = 1
     state.systems[FIELD].planet_units[FIELD_PLANET]["p1"] = {"infantry": 1}
     with bound_registry(pax_registry):
@@ -802,7 +802,7 @@ def test_pax_seethe_reveal_never_captures_the_obsidians_own_units(
     """
     del registry  # the PAX registry drives the clause
     state = _seethe_state(1)
-    state.decks.content_set = "pax-1.0"
+    state.decks.content_set = "pax-1.1"
     state.systems[FIELD].planet_units[FIELD_PLANET]["p1"] = {"infantry": 1}
     with bound_registry(pax_registry):
         triggers.fire(
@@ -824,7 +824,7 @@ def test_pax_seethe_status_returns_and_replaces(
 ) -> None:
     for reg, active in ((registry, False), (pax_registry, True)):
         state = _seethe_state(1)
-        state.decks.content_set = "pax-1.0" if active else "official"
+        state.decks.content_set = "pax-1.1" if active else "official"
         state.players["p1"].captured_units = {"p2": {"destroyer": 1}}
         with bound_registry(reg):
             triggers.fire(
@@ -853,7 +853,7 @@ def test_pax_seethe_status_is_optional(
     """F_firmament Seethe 5 (user 2026-12-07): the Obsidian may keep every captured unit."""
     del registry  # the PAX registry drives the clause
     state = _seethe_state(1)
-    state.decks.content_set = "pax-1.0"
+    state.decks.content_set = "pax-1.1"
     state.players["p1"].captured_units = {"p2": {"destroyer": 1}}
     with bound_registry(pax_registry):
         triggers.fire(state, GameEvent.PHASE, Moment.START, ctx={"phase": "status"})
@@ -872,7 +872,7 @@ def test_pax_seethe_returns_a_ground_force_into_a_space_area_with_room(
     Obsidian's ships there have the capacity for it (C_capacity)."""
     del registry  # the PAX registry drives the clause
     state = _seethe_state(1)
-    state.decks.content_set = "pax-1.0"
+    state.decks.content_set = "pax-1.1"
     state.players["p1"].captured_units = {"p2": {"mech": 1}}
     state.systems[BUILD].space_units["p1"] = {"carrier": 1}  # capacity 4, room for 1 mech
     with bound_registry(pax_registry):
@@ -891,7 +891,7 @@ def test_pax_seethe_status_takes_a_unit_from_the_board_when_reinforcements_are_e
     registry: StaticDataRegistry, pax_registry: StaticDataRegistry
 ) -> None:
     state = _seethe_state(1)
-    state.decks.content_set = "pax-1.0"
+    state.decks.content_set = "pax-1.1"
     # Use the mech pool: 4 mechs on the board = none left in reinforcements, so a board source
     # is needed (R_capture notes/6).
     state.players["p1"].captured_units = {"p2": {"mech": 1}}
@@ -950,13 +950,13 @@ def test_on_destroyed_returns_none_when_the_blockade_refuses() -> None:
 
 def test_pax_seethe_capture_marker_is_not_burned_by_a_refused_capture() -> None:
     state = _seethe_state(1)
-    state.decks.content_set = "pax-1.0"
+    state.decks.content_set = "pax-1.1"
     _blockade_p1(state)  # p2 blockades the Obsidian's dock -> may_capture_from is False
     state.systems[FIELD].space_units = {"p2": {"destroyer": 1}}
     state.active_combat = ActiveCombat(
         kind="space", position=FIELD, attacker="p2", defender="p1",
     )
-    pax = StaticDataRegistry(content_set="pax-1.0")
+    pax = StaticDataRegistry(content_set="pax-1.1")
     with bound_registry(pax):
         unit_ops.remove_units(
             state, state.systems[FIELD], "space", "p2", "destroyer", 1, UnitCause.DESTROYED
@@ -979,9 +979,9 @@ def test_pax_seethe_capture_marker_is_not_burned_by_a_refused_capture() -> None:
 
 def test_pax_self_assembly_capture_is_an_explicit_offer() -> None:
     state = _sar_state(1)
-    state.decks.content_set = "pax-1.0"
+    state.decks.content_set = "pax-1.1"
     state.systems[WARSUN].space_units = {"p1": {"cruiser": 2}}
-    with bound_registry(StaticDataRegistry(content_set="pax-1.0")):
+    with bound_registry(StaticDataRegistry(content_set="pax-1.1")):
         unit_ops.remove_units(
             state, state.systems[WARSUN], "space", "p1", "cruiser", 1, UnitCause.DESTROYED
         )
@@ -1004,7 +1004,7 @@ def test_pax_self_assembly_capture_is_an_explicit_offer() -> None:
 
 def test_pax_self_assembly_does_not_offer_a_unit_another_effect_captured() -> None:
     state = _sar_state(1)
-    state.decks.content_set = "pax-1.0"
+    state.decks.content_set = "pax-1.1"
     with rules_hooks.temporary_hooks():
         rules_hooks.register(
             rules_hooks.POINT_CAPTURE_DESTROYED,
@@ -1012,7 +1012,7 @@ def test_pax_self_assembly_does_not_offer_a_unit_another_effect_captured() -> No
             rules_hooks.HookKind.PERMIT,
             covers="units:hacan_mech",
         )(lambda _state, _pid, _ctx: True)
-        with bound_registry(StaticDataRegistry(content_set="pax-1.0")):
+        with bound_registry(StaticDataRegistry(content_set="pax-1.1")):
             unit_ops.remove_units(
                 state, state.systems[WARSUN], "space", "p1", "cruiser", 1,
                 UnitCause.DESTROYED,
@@ -1025,7 +1025,7 @@ def test_pax_self_assembly_does_not_offer_a_unit_another_effect_captured() -> No
 def test_pax_self_assembly_reproduce_uses_a_board_source() -> None:
     state = _base(1)
     _techs(state, "p1", "sar")
-    state.decks.content_set = "pax-1.0"
+    state.decks.content_set = "pax-1.1"
     state.players["p1"].captured_units = {"p2": {"mech": 1}}
     state.systems[BUILD].planet_units[BUILD_PLANET] = {"p1": {"mech": 4}}
     state.systems[FIELD].planet_units[FIELD_PLANET] = {
@@ -1034,7 +1034,7 @@ def test_pax_self_assembly_reproduce_uses_a_board_source() -> None:
     state.active_combat = ActiveCombat(
         kind="ground", position=FIELD, planet=FIELD_PLANET, attacker="p1", defender="p2",
     )
-    with bound_registry(StaticDataRegistry(content_set="pax-1.0")):
+    with bound_registry(StaticDataRegistry(content_set="pax-1.1")):
         # Four mechs on the board = none in reinforcements; a board source is needed.
         assert board_reinforcements.needs_board_source(state, "p1", "mech")
         triggers.fire(
@@ -1058,17 +1058,17 @@ def test_pax_salvage_needs_a_combat_participant() -> None:
     state = _salvage_state(1, {"destroyer": 1})
     state.players["p3"] = PlayerState(player_id="p3", color="green", faction="hacan")
     state.seating_order = ["p1", "p2", "p3"]
-    with bound_registry(StaticDataRegistry(content_set="pax-1.0")):
-        assert reaction_cards.window_for(state, StaticDataRegistry(content_set="pax-1.0"),
+    with bound_registry(StaticDataRegistry(content_set="pax-1.1")):
+        assert reaction_cards.window_for(state, StaticDataRegistry(content_set="pax-1.1"),
                                          "p3", "salvage") is None
 
 
 def test_pax_salvage_pays_nothing_for_a_blockade_refusal() -> None:
     state = _salvage_state(1, {"destroyer": 1})
-    state.decks.content_set = "pax-1.0"
+    state.decks.content_set = "pax-1.1"
     _blockade_p1(state)  # p2 blockades p1's dock: p1 cannot capture p2's ships
-    with bound_registry(StaticDataRegistry(content_set="pax-1.0")):
-        after = _play_salvage(state, StaticDataRegistry(content_set="pax-1.0"), "destroyer")
+    with bound_registry(StaticDataRegistry(content_set="pax-1.1")):
+        after = _play_salvage(state, StaticDataRegistry(content_set="pax-1.1"), "destroyer")
     assert after.players["p1"].captured_units == {}
     assert after.players["p1"].trade_goods == 0
 
@@ -1078,12 +1078,12 @@ def test_pax_seethe_pairs_never_mix_a_kind_with_the_wrong_zone() -> None:
     room for it (F_firmament Seethe 6, user decision 2026-12-07). Each captured type gets its own
     pair field, so a type is never paired with a zone that fits only another type."""
     state = _seethe_state(1)
-    state.decks.content_set = "pax-1.0"
+    state.decks.content_set = "pax-1.1"
     state.players["p1"].captured_units = {"p2": {"destroyer": 1, "mech": 1}}
     state.systems[BUILD].space_units["p1"] = {"carrier": 1}  # capacity 4 in BUILD
     from src.core.hooks import firmament_pax as fp
 
-    pax = StaticDataRegistry(content_set="pax-1.0")
+    pax = StaticDataRegistry(content_set="pax-1.1")
     with bound_registry(pax):
         inputs = fp.seethe_status_inputs(state, pax, "p1", {})
     pairs = {
@@ -1132,7 +1132,7 @@ def test_zero_hit_assign_window_is_pax_only(
 
     def windows(reg: StaticDataRegistry) -> set[tuple[str, str]]:
         state = _salvage_state(1, {"destroyer": 1})
-        state.decks.content_set = "pax-1.0" if reg is pax_registry else "official"
+        state.decks.content_set = "pax-1.1" if reg is pax_registry else "official"
         assert state.active_combat is not None
         state.active_combat.pending_hits = {}
         with bound_registry(reg):
@@ -1576,7 +1576,7 @@ def test_pax_viper_deploys_at_end_of_status_once_from_reinforcements_and_stays(
         from src.core import turn_flow
 
         state = _fm_state(pax_registry)
-        state.decks.content_set = "pax-1.0"
+        state.decks.content_set = "pax-1.1"
         state.systems[FM_TARMANN].planet_owners = {"tarmann": "p2"}
         state.systems[FM_TARMANN].planet_units = {"tarmann": {"p2": {"infantry": 1}}}
         state.players["p2"].controlled_planets.append("tarmann")

@@ -1,5 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { PAX_VERSION_LABEL } from "@/entities/data/officialSources";
 import { PaxIcon } from "./PaxIcon";
 
 describe("PaxIcon", () => {
@@ -24,8 +25,8 @@ describe("PaxIcon", () => {
   });
 
   it("is an image with a name when titled", () => {
-    render(<PaxIcon title="PAX 1.0" size={24} />);
-    expect(screen.getByRole("img", { name: "PAX 1.0" })).toHaveAttribute("width", "24");
+    render(<PaxIcon title={PAX_VERSION_LABEL} size={24} />);
+    expect(screen.getByRole("img", { name: PAX_VERSION_LABEL })).toHaveAttribute("width", "24");
   });
 
   it.each(["wreath", "open", "star"] as const)("draws the %s take", (variant) => {

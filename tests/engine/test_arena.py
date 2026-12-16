@@ -308,7 +308,7 @@ def test_default_run_plays_the_official_set(tmp_path: Path) -> None:
 def test_a_pax_match_builds_the_pax_registry(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A short PAX bot match completes without errors and reports ``pax-1.0``."""
+    """A short PAX bot match completes without errors and reports ``pax-1.1``."""
     seen: list[tuple[str, str]] = []
     real_create = create_game
 
@@ -338,7 +338,7 @@ def test_a_pax_match_builds_the_pax_registry(
     assert [section.content_set for section in report.content_sets] == [variants.PAX]
     text = render_text(report)
     assert "Content: pax" in text
-    assert "pax-1.0:" in text
+    assert f"{variants.PAX}:" in text
     data = report_dict(report)
     assert data["summary"]["content"] == "pax"
     assert data["summary"]["content_sets"] == {variants.PAX: 1}
@@ -396,7 +396,7 @@ def test_report_splits_statistics_per_content_set(tmp_path: Path) -> None:
     assert [row["label"] for row in data["content_sets"][1]["contestants"]] == ["a", "b"]
     text = render_text(report)
     assert "official: 1 match(es), 1 valid" in text
-    assert "pax-1.0: 1 match(es), 1 valid" in text
+    assert f"{variants.PAX}: 1 match(es), 1 valid" in text
 
 
 # --- Counters for broken algorithms -----------------------------------------------------------

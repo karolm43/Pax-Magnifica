@@ -8,6 +8,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useSettingsStore } from "@/state/appStore";
+import { PAX_VERSION_LABEL } from "@/entities/data/officialSources";
 import type { FactionInfo } from "@/api/useNewGame";
 import { useSetupStore } from "../useSetupStore";
 import { DEFAULT_LOBBY_SETTINGS } from "../room/lobbySettings";
@@ -535,7 +536,7 @@ describe("creatorModel", () => {
     };
     const lines = settingsSummaryLines(base);
     expect(lines).toContainEqual({ label: "Points", value: "10 VP" });
-    expect(lines).toContainEqual({ label: "Expansions", value: "PAX 1.0 · Shard ×2" });
+    expect(lines).toContainEqual({ label: "Expansions", value: `${PAX_VERSION_LABEL} · Shard ×2` });
     expect(lines).toContainEqual({ label: "Map", value: "Random map" });
     expect(lines).toContainEqual({ label: "First speaker", value: "Player 2" });
 

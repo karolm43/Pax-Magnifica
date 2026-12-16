@@ -2499,7 +2499,7 @@ def test_pax_viper_deploy_is_optional_and_from_reinforcements(
 
     def build(board_mechs: int) -> tuple[GameState, list[Any]]:
         state = _fm_state(pax_registry)
-        state.decks.content_set = "pax-1.0"
+        state.decks.content_set = "pax-1.1"
         state.systems[FM_TARMANN].planet_owners = {"tarmann": "p2"}
         state.systems[FM_TARMANN].planet_units = {"tarmann": {"p2": {"infantry": 1}}}
         state.players["p2"].controlled_planets.append("tarmann")
@@ -2564,7 +2564,7 @@ def test_pax_after_flip_viper_hollow_has_no_deploy(pax_registry: StaticDataRegis
         firmament_unit = resolve_unit_variant(pax_registry, "firmament", [], "mech")
         assert firmament_unit is not None and "DEPLOY:" in (firmament_unit.ability or "")
         state = _fm_state(pax_registry)
-        state.decks.content_set = "pax-1.0"
+        state.decks.content_set = "pax-1.1"
         state.systems[FM_TARMANN].planet_owners = {"tarmann": "p2"}
         state.systems[FM_TARMANN].planet_units = {"tarmann": {"p2": {"infantry": 1}}}
         state.players["p2"].controlled_planets.append("tarmann")

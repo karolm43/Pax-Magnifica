@@ -45,7 +45,7 @@ def bound(registry: StaticDataRegistry) -> Iterator[None]:
 def test_manifest_carries_the_pax_card_list() -> None:
     manifest = variants.pax_manifest()
     assert manifest is not None
-    assert manifest.version == "1.0"
+    assert manifest.version == "1.1"
     copies = manifest.shard_copies
     assert (copies.min, copies.default, copies.max) == (1, 3, 3)
     assert "bsp_st" in manifest.cards[ComponentCategory.TECHNOLOGY]

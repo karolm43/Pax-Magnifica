@@ -11,6 +11,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { PAX_VERSION_LABEL } from "@/entities/data/officialSources";
 import { useLobbyRole } from "@/domains/network/setupSync";
 import { useSettingsStore } from "@/state/appStore";
 import type { FactionInfo } from "@/api/useNewGame";
@@ -681,19 +682,19 @@ describe("LobbyRoom", () => {
     // The PAX switch itself lives in the creator now; the guest reads the
     // host's choice from the summary (the badge above stays as before).
     expect(screen.queryByRole("switch", { name: "PAX" })).toBeNull();
-    expect(screen.getByText("PAX 1.0 · Shard ×2")).toBeTruthy();
+    expect(screen.getByText(`${PAX_VERSION_LABEL} · Shard ×2`)).toBeTruthy();
   });
 
   it("shows a guest the PAX badge carried by the lobby draft, and none in an official lobby", () => {
     useSetupStore.setState({ slots: [makeSlot(0), makeSlot(1)], playerCount: 2 });
     seedRole({ isGuest: true, mySlot: 1, pax: true, paxShardCopies: 2 });
     const first = renderRoom();
-    expect(screen.getByLabelText("PAX 1.0 game")).toBeTruthy();
+    expect(screen.getByLabelText(`${PAX_VERSION_LABEL} game`)).toBeTruthy();
     first.unmount();
 
     seedRole({ isGuest: true, mySlot: 1, pax: false });
     renderRoom();
-    expect(screen.queryByLabelText("PAX 1.0 game")).toBeNull();
+    expect(screen.queryByLabelText(`${PAX_VERSION_LABEL} game`)).toBeNull();
   });
 
   it("local mode: an ownerless human seat is not an open seat", () => {

@@ -2256,7 +2256,7 @@ def test_pax_pool_strategy_card_exhaustion_is_visible() -> None:
     from src.core import exhaust
 
     before = _state()
-    before.decks.content_set = "pax-1.0"
+    before.decks.content_set = variants.PAX
     before.strategy_card_tg = {3: 2}
     after = before.clone()
     exhaust.exhaust_pool_strategy_card(after, 3)  # the call the Absol agenda makes
@@ -2271,7 +2271,7 @@ def test_pax_pool_strategy_card_readying_is_visible() -> None:
     from src.core import exhaust
 
     before = _state()
-    before.decks.content_set = "pax-1.0"
+    before.decks.content_set = variants.PAX
     before.exhausted_pool_strategy_cards = [3]
     after = before.clone()
     exhaust.ready_all_pool_strategy_cards(after)
@@ -2393,7 +2393,7 @@ def test_pax_integrated_economy_adjacent_placement_reaches_the_feed(
         ),
         rng_seed=1,
     )
-    state.decks.content_set = "pax-1.0"
+    state.decks.content_set = variants.PAX
     before = state.clone()
     with bound_registry(pax_registry):
         after = production.produce(
@@ -2508,7 +2508,7 @@ def test_pax_tactical_bombardment_exhausts_a_planet_in_the_feed() -> None:
         ),
     )
     before.players["p1"].private.action_cards = ["tactical"]
-    before.decks.content_set = "pax-1.0"
+    before.decks.content_set = variants.PAX
     with bound_registry(registry):
         after, _implemented = cards.play_action_card(
             before, registry, "p1", "tactical", {"position": "000"}
@@ -2548,7 +2548,7 @@ def test_pax_confusing_legal_text_role_is_in_the_feed() -> None:
             pending_outcome="for",
         ),
     )
-    before.decks.content_set = "pax-1.0"
+    before.decks.content_set = variants.PAX
     before.players["p1"].private.action_cards = ["confusing"]
     with bound_registry(registry):
         after, _implemented = cards.play_action_card(
@@ -2590,7 +2590,7 @@ def test_pax_confusing_legal_text_ranks_a_player_who_voted_otherwise_in_the_feed
             pending_outcome="for",
         ),
     )
-    before.decks.content_set = "pax-1.0"
+    before.decks.content_set = variants.PAX
     before.players["p1"].private.action_cards = ["confusing"]
     with bound_registry(registry):
         after, _implemented = cards.play_action_card(
@@ -2608,7 +2608,7 @@ def test_pax_confusing_legal_text_ranks_a_player_who_voted_otherwise_in_the_feed
 
 def _recon_state() -> GameState:
     state = _state()
-    state.decks.content_set = "pax-1.0"
+    state.decks.content_set = variants.PAX
     state.decks.agenda_laws = {"wormhole_recon": "for"}
     state.players["p2"].commodity_value = 4
     state.systems["101"] = SystemState(position="101", system_id="39")  # alpha wormhole
@@ -2688,7 +2688,7 @@ def test_pax_unconventional_measures_exhausted_card_reaches_the_feed(
     from src.core.hooks import agendas_pax_5
 
     state = _state()
-    state.decks.content_set = "pax-1.0"
+    state.decks.content_set = variants.PAX
     state.strategy_card_tg[3] = 2
     with bound_registry(pax_registry):
         before = state.clone()
@@ -2711,7 +2711,7 @@ def test_pax_claire_gibson_landing_reaches_the_feed(
     from src.core.game_events import GameEvent, Moment
 
     state = _state()
-    state.decks.content_set = "pax-1.0"
+    state.decks.content_set = variants.PAX
     state.players["p1"].faction = "sol"
     state.players["p1"].leader_states = {"solcommander": "unlocked"}
     state.systems["101"] = SystemState(position="101", system_id="18")

@@ -99,7 +99,7 @@ def _agenda_state(
     state.decks.agenda_deck = [card, LAW]
     state.decks.agenda_deck_seeded = True
     state.decks.content_set = (
-        "pax-1.0" if registry.content_set == variants.PAX else "official"
+        variants.PAX if registry.content_set == variants.PAX else "official"
     )
     state.systems["101"] = SystemState(position="101", system_id="1", planet_owners=dict(owners))
     return state

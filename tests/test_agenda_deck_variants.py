@@ -73,7 +73,7 @@ def test_unknown_agenda_variant_rejected(pax: StaticDataRegistry) -> None:
 
 def test_ensure_agenda_deck_uses_the_pax_deck(pax: StaticDataRegistry) -> None:
     state = GameState()
-    state.decks.content_set = "pax-1.0"
+    state.decks.content_set = variants.PAX
     ensure_agenda_deck(state, pax)
     assert sorted(state.decks.agenda_deck) == sorted(agenda_deck_ids(pax, "absol"))
 
@@ -98,7 +98,7 @@ def test_absol_laws_reach_laws_in_play_and_player_area() -> None:
     assert created.status_code == 200
     ctx = app.state.ctx
     state = ctx.service.current_state().clone()
-    assert state.decks.content_set == "pax-1.0"
+    assert state.decks.content_set == variants.PAX
     assert ctx.registry.content_set == variants.PAX
     assert ctx.registry.variant_replaced["promissory_notes:<color>_ps"] == "absol"
     for player in state.players.values():
@@ -149,5 +149,5 @@ def test_card_pool_exposes_the_content_set(pax: StaticDataRegistry) -> None:
 
     state = GameState()
     assert card_pool_counts(state, pax)["variants"] == []
-    state.decks.content_set = "pax-1.0"
+    state.decks.content_set = variants.PAX
     assert card_pool_counts(state, pax)["variants"] == [variants.PAX]

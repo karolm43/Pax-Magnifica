@@ -93,7 +93,7 @@ class NewGameOptions:
     ``players`` follows the ``core/setup_service.PlayerSetupInput`` protocol, so the API
     DTO (``NewGamePlayer``) and the bot's own seat data both fit without ``core`` importing
     ``api``. ``chess_clock`` is ``(total_minutes, increment_seconds)`` or ``None`` for a game
-    without a clock (RULES.md 58). ``content_set`` is ``official`` or ``pax-1.0`` — the
+    without a clock (RULES.md 58). ``content_set`` is ``official`` or ``pax-1.1`` — the
     caller builds the matching registry (``core/variants.py``), core does not re-read pax.json.
     """
 
@@ -101,7 +101,7 @@ class NewGameOptions:
     map_string: str | None = None
     random_map: bool = False
     include_center: bool = True
-    # Content set of the game (``official`` or ``pax-1.0``) and the PAX relic copy count.
+    # Content set of the game (``official`` or ``pax-1.1``) and the PAX relic copy count.
     # ``pax_shard_copies`` is ``None`` for an official game (no PAX-only value in the state).
     content_set: str = "official"
     pax_shard_copies: int | None = None
@@ -258,7 +258,7 @@ def create_game(
     # PAX-only values: the copy count comes from pax.json and an official game stores None.
     copies = validate_shard_copies(options.pax_shard_copies) if content_set == PAX else None
     new_state.decks.content_set = cast(
-        "Literal['official', 'pax-1.0']", content_set
+        "Literal['official', 'pax-1.1']", content_set
     )
     new_state.decks.pax_shard_copies = copies
     seating: list[str] = []  # seat order at the table (RULES.md 24)

@@ -13,7 +13,7 @@ an arena worker) and its try order is ``DecisionResult.moves(legal)``. Rejected 
 fallbacks and algorithm errors are counted per contestant — an algorithm that raises is
 reported and the game continues with the safe default move.
 
-Every match carries the content set of the run (``official`` or ``pax-1.0``, T-0079); the match
+Every match carries the content set of the run (``official`` or ``pax-1.1``, T-0079); the match
 builds the matching registry, creates the game on that set and the report splits statistics by
 it, so an official number can never quietly mix with a PAX one.
 
@@ -67,7 +67,7 @@ _REGISTRIES: dict[str, StaticDataRegistry] = {}
 
 
 def arena_registry(content_set: str = variants.OFFICIAL) -> StaticDataRegistry:
-    """One registry per content set per process (``official`` or ``pax-1.0``)."""
+    """One registry per content set per process (``official`` or ``pax-1.1``)."""
     content_set = variants.validate_content_set(content_set)
     registry = _REGISTRIES.get(content_set)
     if registry is None:
@@ -108,7 +108,7 @@ class Seat:
 class Match:
     """One game: base seed, line-up start, rotation, factions and contestants by seat.
 
-    ``content_set`` is ``official`` or ``pax-1.0`` — one base seed plays exactly one content
+    ``content_set`` is ``official`` or ``pax-1.1`` — one base seed plays exactly one content
     set, and the match list records it so a report can split statistics (T-0079).
     """
 

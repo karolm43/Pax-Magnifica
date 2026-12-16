@@ -536,7 +536,7 @@ def _pause(event: str, moment: str) -> ReactionPause:
     )
 
 
-@pytest.mark.parametrize("content_set", ["official", "pax-1.0"])
+@pytest.mark.parametrize("content_set", ["official", "pax-1.1"])
 def test_riftmeld_not_offered_outside_its_research_window(
     content_set: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:

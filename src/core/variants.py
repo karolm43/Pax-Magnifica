@@ -1,7 +1,7 @@
-"""Game content sets: the official game and the PAX 1.0 fan expansion.
+"""Game content sets: the official game and the PAX 1.1 fan expansion.
 
-A game picks exactly one content set — ``official`` or ``pax-1.0``. The official set is
-the plain catalog of the enabled sources, with no overlay at all. PAX 1.0 is described by
+A game picks exactly one content set — ``official`` or ``pax-1.1``. The official set is
+the plain catalog of the enabled sources, with no overlay at all. PAX 1.1 is described by
 ``assets/config/pax.json``: the exact list of Absol/Black Spectrum component ids that enter
 the game (the ``**Wybór:**`` decisions in ``docs/plans/pax-karty.md``), the replacement target
 for entries whose data has no ``homebrewReplacesID``, its own agenda and relic decks, and the
@@ -53,7 +53,7 @@ EXPLORE = "explore"
 # The PAX id is derived from ``pax.json.version`` (``pax-<version>``); the constant is the
 # current manifest's id and is kept for call sites and tests.
 OFFICIAL: Final[Literal["official"]] = "official"
-PAX: Final[Literal["pax-1.0"]] = "pax-1.0"
+PAX: Final[Literal["pax-1.1"]] = "pax-1.1"
 CONTENT_SETS: tuple[str, ...] = (OFFICIAL, PAX)
 # Fan sources the PAX manifest draws from (their ids appear in ``variant_replaced``).
 BLACK_SPECTRUM = "black_spectrum"
@@ -61,7 +61,7 @@ ABSOL = "absol"
 
 
 def content_set_id(version: str) -> str:
-    """Content-set identifier derived from the manifest version (``pax-1.0``)."""
+    """Content-set identifier derived from the manifest version (``pax-1.1``)."""
     if not version:
         raise VariantConfigError("pax.json: 'version' must be a non-empty string.")
     return f"pax-{version}"
@@ -86,7 +86,7 @@ class VariantConfigError(ValueError):
     """Błędny manifest zestawu treści albo wybór zestawu (nieznany / niespójny)."""
 
 
-# --- PAX 1.0 manifest -------------------------------------------------------------------------
+# --- PAX 1.1 manifest -------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
@@ -100,7 +100,7 @@ class ShardCopies:
 
 @dataclass(frozen=True)
 class PaxManifest:
-    """The PAX 1.0 card list parsed from ``assets/config/pax.json``."""
+    """The PAX 1.1 card list parsed from ``assets/config/pax.json``."""
 
     version: str
     shard_copies: ShardCopies
@@ -111,7 +111,7 @@ class PaxManifest:
     replaces: Mapping[ComponentCategory, Mapping[str, str]]
     # Typ talii -> pełny skład talii. Talie nieobecne tutaj = oficjalny skład (erraty w miejscu).
     decks: Mapping[str, tuple[str, ...]]
-    # Relic id repeated for extra Shard copies (``shard`` in PAX 1.0) and UI badges per source.
+    # Relic id repeated for extra Shard copies (``shard`` in PAX 1.1) and UI badges per source.
     repeat_relic: str | None = None
     badges: Mapping[str, str] = field(default_factory=dict)
     # Category -> ids of errata that KEEP the official effect and add only a delta
@@ -126,7 +126,7 @@ class PaxManifest:
 
     @property
     def content_set(self) -> str:
-        """Content-set id derived from the version (``pax-1.0``)."""
+        """Content-set id derived from the version (``pax-1.1``)."""
         return content_set_id(self.version)
 
 
@@ -542,7 +542,7 @@ def empty_plan() -> VariantLoadPlan:
 def pax_plan(
     manifest: PaxManifest, data_dir: Path = config.DATA_DIR
 ) -> VariantLoadPlan:
-    """Load plan of the PAX 1.0 manifest (one content set, no module pairs)."""
+    """Load plan of the PAX 1.1 manifest (one content set, no module pairs)."""
     sources_by_category = {
         category: frozenset(by_id.values()) for category, by_id in manifest.cards.items()
     }

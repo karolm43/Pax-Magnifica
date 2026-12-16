@@ -1951,7 +1951,7 @@ def _swap_state(
         },
     )
     state.active_system, state.tactical_step = "104", TacticalStep.MOVEMENT
-    state.decks.content_set = "pax-1.0"
+    state.decks.content_set = variants.PAX
     state.decks.agenda_laws = dict(laws)
     return state, grid
 

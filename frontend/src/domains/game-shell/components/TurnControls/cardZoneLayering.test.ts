@@ -5,10 +5,27 @@ import { fileURLToPath } from "node:url";
 const read = (name: string) =>
   readFileSync(fileURLToPath(new URL(name, import.meta.url)), "utf8");
 
-/** The number in the first `z-index` of a CSS rule. */
+const Z_INDEX_VARS = read("../../../../styles/zIndexVariables.css");
+
+/** Resolve a numeric CSS custom property from the z-index token sheet. */
+function cssZVar(name: string): number {
+  const match = new RegExp(`${name}\\s*:\\s*(-?\\d+(?:\\.\\d+)?)\\s*;`).exec(Z_INDEX_VARS);
+  return Number(match?.[1] ?? Number.NaN);
+}
+
+/** The resolved number in the first `z-index` of a CSS rule (literal, var or calc var ± N). */
 function zIndex(css: string, selector: string): number {
-  const rule = new RegExp(`${selector}\\s*\\{[^}]*z-index:\\s*(\\d+)`).exec(css);
-  return Number(rule?.[1] ?? Number.NaN);
+  const rule = new RegExp(`${selector}\\s*\\{[^}]*z-index:\\s*([^;]+);`).exec(css);
+  const value = rule?.[1]?.trim();
+  if (!value) return Number.NaN;
+  if (/^-?\d+(?:\.\d+)?$/.test(value)) return Number(value);
+  const token = /^var\((--[\w-]+)\)$/.exec(value);
+  if (token?.[1]) return cssZVar(token[1]);
+  const calc = /^calc\(\s*var\((--[\w-]+)\)\s*([+-])\s*(\d+(?:\.\d+)?)\s*\)$/.exec(value);
+  if (!calc?.[1] || !calc[2] || !calc[3]) return Number.NaN;
+  const base = cssZVar(calc[1]);
+  const offset = Number(calc[3]);
+  return calc[2] === "-" ? base - offset : base + offset;
 }
 
 describe("the strategy-card table never slices the own slot (PT-04)", () => {

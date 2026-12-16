@@ -65,7 +65,7 @@ class ArenaConfig:
     content: str = "official"
 
     def content_set(self) -> str:
-        """The state/registry content set of this run (``official`` or ``pax-1.0``)."""
+        """The state/registry content set of this run (``official`` or ``pax-1.1``)."""
         return variants.PAX if self.content == "pax" else variants.OFFICIAL
 
     def validate(self, known_algorithms: Collection[str] | None = None) -> None:

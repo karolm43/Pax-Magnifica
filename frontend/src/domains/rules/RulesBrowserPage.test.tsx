@@ -8,7 +8,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { PAX_CONTENT_SET } from "@/entities/data/officialSources";
+import { PAX_CONTENT_SET, PAX_VERSION_LABEL } from "@/entities/data/officialSources";
 import {
   setVariantData,
   variantEntry,
@@ -139,8 +139,8 @@ function renderRules(entry: string) {
   );
 }
 
-const headingMark = () => screen.queryByRole("img", { name: "PAX 1.0 ruling" });
-const paxTab = () => screen.queryByRole("button", { name: "PAX 1.0" });
+const headingMark = () => screen.queryByRole("img", { name: `${PAX_VERSION_LABEL} ruling` });
+const paxTab = () => screen.queryByRole("button", { name: PAX_VERSION_LABEL });
 
 beforeEach(() => {
   useSettingsStore.getState().updateSettings({ paxDefault: false });
@@ -181,7 +181,9 @@ describe("RulesBrowserPage content set", () => {
 
     await waitFor(() =>
       expect(
-        screen.getByText(/Custodian Engine's own PAX 1\.0 rulings/),
+        screen.getByText(
+          `Sections marked with the PAX symbol are Custodian Engine's own ${PAX_VERSION_LABEL} rulings.`,
+        ),
       ).toBeVisible(),
     );
   });
@@ -196,7 +198,7 @@ describe("RulesBrowserPage content set", () => {
     const leaders = await screen.findByRole("link", { name: /Leaders/ });
     expect(leaders).toBeVisible();
     expect(
-      leaders.querySelector("[role='img'][aria-label='PAX 1.0 rulings']"),
+      leaders.querySelector(`[role='img'][aria-label='${PAX_VERSION_LABEL} rulings']`),
     ).not.toBeNull();
     expect(paxTab()).toBeNull();
   });

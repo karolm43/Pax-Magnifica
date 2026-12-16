@@ -777,7 +777,7 @@ def test_pax_integrated_economy_view_offers_adjacent_systems(
     """The production window gets the allowance and the systems it may place into."""
     state = _ie_production_state()
     state.players["p1"].faction = "sol"
-    state.decks.content_set = "pax-1.0"
+    state.decks.content_set = "pax-1.1"
     client = _api_client(state, pax_registry)
     client.app.state.ctx.set_map(_grid())  # 000 and 101 are adjacent on this map
     view = client.get("/tactical/production/view").json()
@@ -1769,7 +1769,7 @@ def test_pax_x89_direct_hit_keeps_the_exact_ground_force(
 
     def played() -> tuple[GameState, Any, Any]:
         state, grid = _defended_landing(pax_registry, {"maaluuk": {"mech": 2}})
-        state.decks.content_set = "pax-1.0"
+        state.decks.content_set = "pax-1.1"
         state.players["p1"].technologies = ["x89c4"]
         hit = invasion.assign_defense_hits(
             state, grid, pax_registry, "maaluuk",

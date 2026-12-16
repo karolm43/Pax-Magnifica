@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { setVariantData } from "@/entities/lookup/variantData";
 import { RelicRevealScene } from "./RelicRevealScene";
 import styles from "./RelicReveal.module.css";
+import { PAX_CONTENT_SET } from "@/entities/data/officialSources";
 
 afterEach(() => {
   cleanup();
@@ -17,7 +18,7 @@ afterEach(() => {
 describe("RelicRevealScene - relic copies (T-0245)", () => {
   it("names and explains the physical copy from the reveal", () => {
     setVariantData({
-      variants: ["pax-1.0"],
+      variants: [PAX_CONTENT_SET],
       badges: {},
       // The Absol shard copies are not in the (official-only) frontend mirrors; in a
       // PAX game their entries arrive with `/variant-data`, as here (T-0405).

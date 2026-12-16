@@ -1,7 +1,7 @@
 ---
 id: T-0646
 title: PAX content set becomes pax-1.1; a pax-1.0 save fails to load with a clear error
-status: open
+status: done
 owner: builder
 scope: mixed
 created: 2026-12-16
@@ -90,3 +90,103 @@ npx vitest --run src
 - Any card text, data entry or behaviour change (T-0647..T-0655).
 - Supporting two PAX versions at once.
 - Docs prose in `docs/plans/` and `docs/rules/R67.md` (T-0656).
+
+## Result
+
+### Changed files
+
+- `assets/config/pax.json` — version `1.1`; `_doc` names PAX 1.1.
+- `src/core/variants.py` — `PAX` and docstrings use `pax-1.1` / PAX 1.1.
+- `src/core/game_state.py` — `content_set` Literal is `"pax-1.1"`; a pre-validator rejects a stored
+  `"pax-1.0"` with the readable error; `_validate_content_set` compares to `variants.PAX`.
+- `src/core/new_game.py`, `src/api/routers/network.py` — docstrings/cast/`variants.PAX` comparison;
+  `network.py` now imports `variants` and compares to `variants.PAX`.
+- Docstrings: `src/api/routers/rules.py`, `src/arena/config.py`, `src/arena/match.py`.
+- Frontend source: `entities/data/officialSources.ts` (`PAX_CONTENT_SET = "pax-1.1"`), comments in
+  `api/useContentSetVariantData.ts`, `domains/rules/hooks/useRulesIndex.ts`,
+  `useTopicContent.ts`, `entities/data/types.ts`, `entities/lore/lookupLore.ts`,
+  `shared/ui/PaxBadge.tsx`.
+- Backend tests with the literal: `tests/pax_kit.py`, `tests/test_activity.py`,
+  `test_agenda_deck_variants.py`, `test_agenda_tally.py`, `test_coexistence.py`, `test_lab.py`,
+  `test_milty_slices.py`, `test_movement_route.py`, `test_network_game.py`,
+  `test_pax_action_cards.py`, `test_pax_agendas_0.py`, `test_pax_agendas_4.py`,
+  `test_pax_capture.py`, `test_pax_content_set.py`, `test_pax_gate_exploration_tech.py`,
+  `test_pax_kit.py`, `test_pax_tech_generic_a.py`, `test_pax_tech_generic_b.py`,
+  `test_pax_unit_upgrades.py`, `test_relics.py`, `test_rules_api.py`, `test_save_migrations.py`,
+  `test_strategy_phase.py`, `engine/fuzz.py`, `engine/test_arena.py`,
+  `engine/test_bot_runner.py`, `engine/test_fuzz_games.py`, `engine/test_legal_windows.py`,
+  `factions/test_cabal.py` (existing `variants` imports use `variants.PAX`; others `"pax-1.1"`).
+- Frontend tests switched to imported `PAX_CONTENT_SET`: `AgendaHistory.emergency.test.tsx`,
+  `AgendaOverlay.test.tsx`, `leaderTimingWindows.test.tsx`, `cardPoolBrowser.test.ts`,
+  `describeActivity.legendaries.test.tsx`, `describeActivity.relics.test.tsx`,
+  `WormholeBlockedLayer.test.tsx`, `LeaderWindow.test.tsx`, `ObjectivesRack.test.tsx`,
+  `PaxHoldings.look.test.tsx`, `TablePanels.paxTokens.test.tsx`, `Relic.test.tsx`,
+  `RelicRevealScene.test.tsx`, `leaderWindow.test.tsx`, `leaders.test.ts`, `planets.test.ts`,
+  `relics.test.ts`, `PlanetCardCore.test.tsx`.
+- `tests/test_variants.py` — manifest version expectation `"1.0"` -> `"1.1"`.
+- `tests/test_save_migrations.py` — new `test_pax_1_0_save_is_rejected_with_clear_error`.
+
+### QA
+
+- `rg -n "pax-1\.0" src tests frontend/src assets` — only `src/core/game_state.py:502` (rejection
+  check) and `tests/test_save_migrations.py:210` (new test), as required.
+- `uv run pytest -q -n auto --dist worksteal --ignore=tests/engine` — 11348 passed, 112 skipped.
+- `uv run pytest -q tests/engine/test_arena.py tests/engine/test_legal_windows.py tests/engine/test_bot_runner.py` — 87 passed.
+- `uv run ruff check src tests` — No issues found.
+- `uv run mypy src tests` — No issues found.
+- `cd frontend; npx tsc --noEmit -p tsconfig.app.json` — No errors found.
+- `cd frontend; npx eslint <changed frontend files>` — No issues found.
+- `cd frontend; npx vitest --run src` — 3535 passed, 1 failed:
+  `src/domains/game-shell/components/TurnControls/cardZoneLayering.test.ts:85`
+  `AssertionError: expected 180 to be less than NaN`. Fails standalone too; the file and
+  `TurnControls`/styles are unmodified by this ticket (not mine; unrelated pre-existing failure
+  in the shared tree).
+
+### Anti-vacuity
+
+- Temporarily disabled the `_reject_pax_1_0` body in `src/core/game_state.py` (left `return value`):
+  `uv run pytest -q tests/test_save_migrations.py::test_pax_1_0_save_is_rejected_with_clear_error`
+  -> `0 passed, 1 failed` at `tests/test_save_migrations.py:214`:
+  `assert "This save uses PAX 1.0" in message` (message was the raw pydantic literal error).
+- Restored the validator; same test -> `1 passed in 0.25s`.
+
+### Skipped checks
+
+- None.
+
+### Open questions
+
+- Visible badge strings `"PAX 1.0"` in `frontend/src/shared/ui/PaxBadge.tsx` (lines 17-21) were left
+  unchanged because the ticket lists only its line 7 comment and says no behaviour/UI text changes.
+  Flag if the badge label should also become PAX 1.1.
+
+### Attempt 2
+
+- Added shared `PAX_VERSION_LABEL` next to `PAX_CONTENT_SET` in
+  `frontend/src/entities/data/officialSources.ts`, derived from the content-set id (`"PAX 1.1"`).
+- Visible labels now use it: `PaxBadge.tsx` (title, aria-label, text), `PaxDlcTile.tsx`
+  (aria-label, name), `ComponentsLibraryBody.tsx` (chip), `creatorModel.ts` (summary),
+  `LobbyCreator.tsx` (description), `useLobbyChat.ts` (on/off lines), `TopicIndexPanel.tsx`
+  (`rulings`), `PaxHeadingMark.tsx` (`ruling`), `AttributionNotice.tsx` (attribution line).
+- Updated tests asserting those texts to use `PAX_VERSION_LABEL`: `PaxBadge.test.tsx`,
+  `PaxDlcTile.test.tsx`, `routes.test.tsx`, `ComponentsLibrary.test.tsx`,
+  `RulesBrowserPage.test.tsx`, `TopicIndexPanel.test.tsx`, `PaxHeadingMark.test.tsx`,
+  `LobbyRoom.test.tsx`, `LobbyCreator.test.tsx`, `PaxIcon.test.tsx`.
+- `rg -n "PAX 1\.0" frontend/src` now returns only comments/docstrings; no visible JSX/aria/title
+  string or rendered chat text remains.
+- NIT: `src/core/rules_content.py` `_PAX_TITLE_PREFIX_RE` now accepts any PAX version
+  (`PAX[ \t]+\d+\.\d+[ \t]+`); added parameterized `test_pax_only_topic_drops_any_pax_version_prefix`
+  in `tests/test_rules_content.py` covering `PAX 1.0 ` and `PAX 1.1 ` (removes a backlog line).
+- NIT: `tests/engine/test_arena.py:341,399` now use `f"{variants.PAX}:..."`.
+- Extra: `cardZoneLayering.test.ts` z-index helper now resolves CSS variables from
+  `frontend/src/styles/zIndexVariables.css` and `calc(var(--z-phase-banner) - 1)`; the
+  `180 < 2449` assertion is real again (test file only).
+- QA:
+  - `uv run pytest -q tests/test_rules_content.py tests/test_rules_api.py tests/test_save_migrations.py tests/test_pax_content_set.py tests/engine/test_arena.py` — 99 passed.
+  - `uv run ruff check` / `uv run mypy` on changed Python (`rules_content.py`,
+    `test_rules_content.py`, `test_arena.py`) — clean.
+  - `cd frontend; npx tsc --noEmit -p tsconfig.app.json` — clean.
+  - `cd frontend; npx eslint <changed frontend files>` — clean.
+  - `cd frontend; npx vitest --run src` — 3536 passed, 0 failed (an intermediate run hit the
+    untracked T-0569 `BattleOverlay.grant.test.tsx` once; standalone and the final full run pass;
+    no T-0569/home files touched).

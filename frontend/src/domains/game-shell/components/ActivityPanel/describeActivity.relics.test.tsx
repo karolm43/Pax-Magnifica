@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { Activity } from "@/api/useBoardEditor";
 import { setVariantData } from "@/entities/lookup/variantData";
 import { describeActivity, type ActivityContext } from "./describeActivity";
+import { PAX_CONTENT_SET } from "@/entities/data/officialSources";
 
 const ctx: ActivityContext = {
   players: {
@@ -46,7 +47,7 @@ describe("describeActivity — relic facts (T-0120)", () => {
 
   it("names the physical copy of a Shard of the Throne (T-0245)", () => {
     setVariantData({
-      variants: ["pax-1.0"],
+      variants: [PAX_CONTENT_SET],
       badges: {},
       // The Absol shard copies are not in the (official-only) frontend mirrors;
       // in a PAX game their entries arrive with `/variant-data`, as here (T-0405).

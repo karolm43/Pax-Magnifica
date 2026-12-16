@@ -1,10 +1,11 @@
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { PAX_VERSION_LABEL } from "@/entities/data/officialSources";
 import { MOTION_QUERY } from "@/shared/motion/motionPolicy";
 import { PAX_ACTIVATE_MS, PAX_DEACTIVATE_MS, PaxDlcTile } from "./PaxDlcTile";
 
-const tile = () => screen.getByRole("group", { name: "PAX 1.0 expansion" });
+const tile = () => screen.getByRole("group", { name: `${PAX_VERSION_LABEL} expansion` });
 
 function stubReducedMotion(reduced: boolean) {
   vi.stubGlobal("matchMedia", (query: string) => ({
@@ -25,7 +26,7 @@ describe("PaxDlcTile", () => {
     render(<PaxDlcTile enabled={false} />);
     expect(tile()).toHaveAttribute("data-state", "off");
     expect(tile()).not.toHaveAttribute("data-fx");
-    expect(screen.getByText("PAX 1.0")).toBeVisible();
+    expect(screen.getByText(PAX_VERSION_LABEL)).toBeVisible();
     expect(screen.getByText("Pact of Amended eXpansions")).toBeVisible();
     expect(screen.getByText("Off")).toBeVisible();
     expect(screen.getByRole("switch", { name: "PAX" })).not.toBeChecked();

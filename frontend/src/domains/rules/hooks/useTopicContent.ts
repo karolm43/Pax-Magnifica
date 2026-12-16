@@ -41,8 +41,8 @@ function toTopicContent(raw: TopicContentRaw): TopicContent {
 /**
  * Pobiera treść pojedynczego tematu (GET /bot/rules/:slug -> /rules/:slug).
  *
- * `pax` wybiera zbiór treści: w grze PAX 1.0 backend dokłada rulingi PAX
- * (`?content_set=pax-1.0`), w grze oficjalnej serwuje sam zrzut. Zbiór jest
+ * `pax` wybiera zbiór treści: w grze PAX 1.1 backend dokłada rulingi PAX
+ * (`?content_set=pax-1.1`), w grze oficjalnej serwuje sam zrzut. Zbiór jest
  * częścią klucza zapytania, więc przełączenie PAX nie pokazuje starej treści.
  *
  * Treść jest statyczna (plik Markdown na dysku), więc `staleTime: Infinity`.

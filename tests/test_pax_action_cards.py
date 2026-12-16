@@ -1654,7 +1654,7 @@ def test_official_direct_hit_cannot_target_a_ground_force(
         rules_hooks.bind_registry(None)
     # The PAX text does see it (the same state, the PAX registry).
     pax_state, pax_grid = _defended_landing(pax_registry, {"maaluuk": {"mech": 1}})
-    pax_state.decks.content_set = "pax-1.0"
+    pax_state.decks.content_set = variants.PAX
     pax_hit = invasion.assign_defense_hits(
         pax_state, pax_grid, pax_registry, "maaluuk",
         sustain={"mech": 1}, destroy={}, destroy_damaged={},
@@ -1692,7 +1692,7 @@ def test_direct_hit_keeps_a_record_for_each_defended_planet(
 
     planets = {"maaluuk": {"mech": 1}, "druaa": {"mech": 1}}
     state, grid = _defended_landing(pax_registry, planets)
-    state.decks.content_set = "pax-1.0"
+    state.decks.content_set = variants.PAX
     rules_hooks.bind_registry(pax_registry)
     try:
         for planet in planets:

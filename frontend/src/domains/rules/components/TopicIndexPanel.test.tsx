@@ -7,6 +7,7 @@
 import { render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
+import { PAX_VERSION_LABEL } from "@/entities/data/officialSources";
 import { TopicIndexPanel } from "@/domains/rules/components/TopicIndexPanel";
 import type { TopicGroup } from "@/domains/rules/types";
 
@@ -36,7 +37,7 @@ describe("TopicIndexPanel PAX topics", () => {
     renderIndex();
 
     const link = within(section()).getByRole("link", { name: /Leaders/ });
-    const mark = within(link).getByRole("img", { name: "PAX 1.0 rulings" });
+    const mark = within(link).getByRole("img", { name: `${PAX_VERSION_LABEL} rulings` });
     expect(mark.querySelector("svg [data-part='hex']")).not.toBeNull();
     expect(mark).not.toHaveAttribute("data-text-only");
   });
@@ -51,7 +52,7 @@ describe("TopicIndexPanel PAX topics", () => {
   it("shows no separate PAX section", () => {
     renderIndex();
 
-    expect(screen.queryByText("PAX 1.0")).toBeNull();
+    expect(screen.queryByText(PAX_VERSION_LABEL)).toBeNull();
     expect(screen.getAllByRole("link")).toHaveLength(2);
     expect(section()).toBeVisible();
   });

@@ -9,8 +9,8 @@ import { typeset } from "./typography";
 const UNIT_NOTES: Readonly<Record<string, string>> = { cavalry1: "cavalry", cavalry2: "cavalry" };
 
 /**
- * Is this a PAX 1.0 game? The front receives the game's content set as `variantData().variants`
- * (`["pax-1.0"]` or `[]`; `src/api/web_objectives.py`, docs/WARIANTY.md) - the same signal
+ * Is this a PAX 1.1 game? The front receives the game's content set as `variantData().variants`
+ * (`["pax-1.1"]` or `[]`; `src/api/web_objectives.py`, docs/WARIANTY.md) - the same signal
  * `isPaxGame` reads on the card pool. An official game never reads `paxLore.ts`.
  */
 function paxGame(): boolean {

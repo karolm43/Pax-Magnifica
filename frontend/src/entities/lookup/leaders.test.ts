@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { Leader } from "@/entities/data/types";
 import { getAllianceCommander } from "./leaders";
 import { setVariantData } from "./variantData";
+import { PAX_CONTENT_SET } from "@/entities/data/officialSources";
 
 // In PAX the Black Spectrum commander is an in-place errata of the official id, so the Alliance
 // card must show the owner's BSP commander text from `/variant-data` (R67.6).
@@ -32,7 +33,7 @@ afterEach(() => setVariantData(null));
 describe("Alliance card commander in PAX", () => {
   it("shows the owner's Black Spectrum commander over the official text", () => {
     setVariantData({
-      variants: ["pax-1.0"],
+      variants: [PAX_CONTENT_SET],
       badges: { black_spectrum: "BSP" },
       entries: { leaders: { letnevcommander: PAX_LETNEV_COMMANDER } },
       decks: {},

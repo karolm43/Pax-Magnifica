@@ -5,7 +5,7 @@
 
 import { render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { PAX_CONTENT_SET } from "@/entities/data/officialSources";
+import { PAX_CONTENT_SET, PAX_VERSION_LABEL } from "@/entities/data/officialSources";
 import { setVariantData } from "@/entities/lookup/variantData";
 import { MarkdownView } from "@/domains/rules/components/MarkdownView";
 import { PaxHeadingMark } from "@/domains/rules/components/PaxHeadingMark";
@@ -19,7 +19,7 @@ describe("PaxHeadingMark", () => {
     setVariantData(null);
     render(<PaxHeadingMark />);
 
-    const mark = screen.getByRole("img", { name: "PAX 1.0 ruling" });
+    const mark = screen.getByRole("img", { name: `${PAX_VERSION_LABEL} ruling` });
     expect(mark).toBeVisible();
     expect(mark.querySelector("svg [data-part='hex']")).not.toBeNull();
     // The plain seal: no dashed "text-only" hint — a heading is always ours.
@@ -36,7 +36,7 @@ describe("PaxHeadingMark", () => {
     render(<PaxHeadingMark />);
 
     expect(
-      screen.getByRole("img", { name: "PAX 1.0 ruling" }),
+      screen.getByRole("img", { name: `${PAX_VERSION_LABEL} ruling` }),
     ).not.toHaveAttribute("data-text-only");
     expect(screen.queryByRole("img", { name: /Changed by PAX/ })).toBeNull();
   });
@@ -59,7 +59,7 @@ describe("MarkdownView PAX headings", () => {
     const headings = screen.getAllByRole("heading", { level: 2 });
     expect(headings[0]).toHaveTextContent("Dominus Orb");
     expect(headings[0]).toContainElement(
-      screen.getByRole("img", { name: "PAX 1.0 ruling" }),
+      screen.getByRole("img", { name: `${PAX_VERSION_LABEL} ruling` }),
     );
     expect(headings[1]).toHaveTextContent("Neuraloop");
     expect(headings[1].querySelector("img, [role='img']")).toBeNull();
@@ -68,6 +68,6 @@ describe("MarkdownView PAX headings", () => {
   it("adds no mark in an official topic (no PAX headings)", () => {
     render(<MarkdownView markdown={MARKDOWN} knownSlugs={NO_SLUGS} />);
 
-    expect(screen.queryByRole("img", { name: "PAX 1.0 ruling" })).toBeNull();
+    expect(screen.queryByRole("img", { name: `${PAX_VERSION_LABEL} ruling` })).toBeNull();
   });
 });

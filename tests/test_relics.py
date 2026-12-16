@@ -810,7 +810,7 @@ def test_shard_passes_with_planet_in_home_system(registry: StaticDataRegistry) -
 def _pax_shard_state(pax: StaticDataRegistry, copies: int) -> GameState:
     """Empty p1/p2 board in a PAX game that owns ``copies`` Shard of the Throne cards."""
     state = _state(pax, [])
-    state.decks.content_set = "pax-1.0"
+    state.decks.content_set = variants.PAX
     state.decks.pax_shard_copies = copies
     return state
 
@@ -1564,7 +1564,7 @@ def _tomb_status_state(registry: StaticDataRegistry) -> GameState:
     # ``StaticDataRegistry.content_set`` is a plain ``str`` (validated once in the registry), while
     # the decks field is the Literal the hooks branch on - same cast as ``core/new_game.py``.
     state.decks.content_set = cast(
-        "Literal['official', 'pax-1.0']", registry.content_set
+        "Literal['official', 'pax-1.1']", registry.content_set
     )
     _position, planet = _first_planet(state)
     state.planet_attachments[planet] = ["toe"]

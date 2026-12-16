@@ -12,7 +12,7 @@ import copy
 from enum import StrEnum
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from src.core.expedition_state import ExpeditionState, FractureState
 
@@ -484,9 +484,9 @@ class DecksState(BaseModel):
     agenda_deck: list[str] = Field(default_factory=list)
     agenda_discard: list[str] = Field(default_factory=list)
     agenda_deck_seeded: bool = False
-    # Zestaw treści gry (``core/variants.py``, ``docs/WARIANTY.md``): oficjalny albo PAX 1.0.
+    # Zestaw treści gry (``core/variants.py``, ``docs/WARIANTY.md``): oficjalny albo PAX 1.1.
     # Ustawiany raz w ``/game/new``; decyduje o rejestrze danych i składzie talii.
-    content_set: Literal["official", "pax-1.0"] = "official"
+    content_set: Literal["official", "pax-1.1"] = "official"
     # Liczba kopii Shard of the Throne w talii reliktów PAX (zakres z ``pax.json``, wybór w
     # lobby). ``None`` w grze oficjalnej: brak wartości „tylko PAX" w stanie (R67 67.1).
     pax_shard_copies: int | None = None
@@ -495,6 +495,17 @@ class DecksState(BaseModel):
     variants: list[str] = Field(default_factory=list)
     agenda_variant: str = "standard"
 
+    @field_validator("content_set", mode="before")
+    @classmethod
+    def _reject_pax_1_0(cls, value: object) -> object:
+        """Refuse a PAX 1.0 save with a readable message (not a raw literal error)."""
+        if value == "pax-1.0":
+            raise ValueError(
+                "This save uses PAX 1.0, which this build no longer supports (PAX 1.1). "
+                "Start a new game."
+            )
+        return value
+
     @model_validator(mode="after")
     def _validate_content_set(self) -> DecksState:
         """Refuse removed variant saves and validate the PAX copy count against ``pax.json``."""
@@ -502,12 +513,12 @@ class DecksState(BaseModel):
             raise ValueError(
                 "This save was created with a removed game variant "
                 f"(variants={self.variants!r}, agenda_variant={self.agenda_variant!r}). "
-                "Only the official game and PAX 1.0 are supported; start a new game."
+                "Only the official game and PAX 1.1 are supported; start a new game."
             )
         # Local import: ``variants`` -> ``components`` -> ``game_state`` would be a cycle.
         from src.core import variants
 
-        if self.content_set == "pax-1.0":
+        if self.content_set == variants.PAX:
             variants.validate_content_set(self.content_set)
             variants.validate_shard_copies(self.pax_shard_copies)
         elif self.pax_shard_copies is not None:

@@ -4,6 +4,7 @@ import type { Activity } from "@/api/useBoardEditor";
 import { setVariantData } from "@/entities/lookup/variantData";
 import { resolvePlanetName } from "../GameEventPanel/eventFormatting";
 import { describeActivity, type ActivityContext } from "./describeActivity";
+import { PAX_CONTENT_SET } from "@/entities/data/officialSources";
 
 // T-0551 (R60 60.7): one named feed line per DS legendary use - the planet whose card was
 // exhausted, what it did and the system(s) it landed in (Domna's move nets to zero in the
@@ -50,7 +51,7 @@ function renderEntry(entry: Activity): HTMLElement {
 // names the ability and hovers its card text. Fields copied from assets/planets/<id>.json.
 function seedDsPlanets() {
   setVariantData({
-    variants: ["pax-1.0"],
+    variants: [PAX_CONTENT_SET],
     badges: {},
     entries: {
       planets: {
@@ -391,7 +392,7 @@ describe("describeActivity — DS legendary ability names from variant data (T-0
     // Without the variant lookup, prettifyId would produce "DS Shattered Gate".
     expect(resolvePlanetName("ds_shattered_gate")).toBe("DS Shattered Gate");
     setVariantData({
-      variants: ["pax-1.0"],
+      variants: [PAX_CONTENT_SET],
       badges: {},
       entries: {
         planets: {

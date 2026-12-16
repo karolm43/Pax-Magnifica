@@ -330,7 +330,7 @@ def _prepare_game(
     with bound_registry(registry):
         state = (state_factory or default_state)(seed)
         if registry.content_set == variants.PAX:
-            state.decks.content_set = "pax-1.0"
+            state.decks.content_set = variants.PAX
         else:
             state.decks.content_set = "official"
         prepared = case.setup(state, registry) if case.setup is not None else None

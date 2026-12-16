@@ -2,6 +2,7 @@ import { render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { setVariantData } from "@/entities/lookup/variantData";
 import { LeaderChip } from "./LeaderChip";
+import { PAX_CONTENT_SET } from "@/entities/data/officialSources";
 
 /*
  * A PAX leader shows its own timing window once (T-0210). `/variant-data` serves the card's
@@ -34,7 +35,7 @@ afterEach(() => setVariantData(null));
 describe("PAX leader popover", () => {
   it("shows the PAX window once, not the official one as well", () => {
     setVariantData({
-      variants: ["pax-1.0"],
+      variants: [PAX_CONTENT_SET],
       badges: { black_spectrum: "BSP" },
       entries: { leaders: { "bsp_l1z1xagent": I48S } },
       decks: {},
