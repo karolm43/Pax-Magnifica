@@ -5,9 +5,10 @@
 // więc KAŻDA zmiana frakcji odtwarza animacje wejścia: portret wjeżdża z lewej, a
 // kolejne bloki lore pojawiają się kaskadowo (opóźnienie z indeksu bloku).
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { FactionInfo } from "@/api/useNewGame";
 import { getLeaderById } from "@/entities/lookup/leaders";
+import { DS_FACTION_LORE } from "@/entities/lore/dsFactionLore";
 import {
   defaultPortraitCandidates,
   getFactionLore,
@@ -15,6 +16,7 @@ import {
   type LoreBlock,
 } from "@/entities/lore/factionLore";
 import { attribution, quoted } from "@/entities/lore/typography";
+import { useLoreUnlock } from "@/entities/lore/useLoreUnlock";
 import { prefersReducedMotion } from "@/shared/motion/motionPolicy";
 import { DecodedText, useDecode } from "./GlyphText";
 import styles from "./FactionBackdrop.module.css";
@@ -33,7 +35,7 @@ function heroLeaderId(faction: PortraitSource): string | undefined {
  * wyboru frakcji i planszy otwierającej grę (`GameIntro`).
  */
 export function portraitCandidates(faction: PortraitSource): string[] {
-  const lore = getFactionLore(faction.id);
+  const lore = getFactionLore(faction.id) ?? DS_FACTION_LORE[faction.id];
   const own = lore?.portrait
     ? [lore.portrait]
     : defaultPortraitCandidates(faction.id);
@@ -240,7 +242,7 @@ function measureAlphaInset(
  */
 export function FactionHeader({ faction }: { faction: FactionInfo }) {
   const accent = useFactionAccent(faction.id);
-  const data = getFactionLore(faction.id);
+  const data = getFactionLore(faction.id) ?? DS_FACTION_LORE[faction.id];
   // Cudzysłowy dokłada komponent — w danych cytat wklejasz BEZ nich. Jeśli jednak
   // zostały wklejone, zdejmujemy je z brzegów, żeby nie dublować.
   const quote = data?.quote?.trim().replace(/^["“”„«»]+|["“”„«»]+$/g, "").trim();
@@ -363,7 +365,7 @@ function extractAccent(img: HTMLImageElement): string | null {
 
 /** Czy frakcja ma cytat (steruje rezerwacją paska nad postacią i lore). */
 export function hasFactionQuote(factionId: string): boolean {
-  return Boolean(getFactionLore(factionId)?.quote);
+  return Boolean((getFactionLore(factionId) ?? DS_FACTION_LORE[factionId])?.quote);
 }
 
 /** Znaczniki końców zdań (pozycja PO zdaniu i spacji) — do podziału długiego akapitu. */
@@ -427,12 +429,14 @@ function splitLoreColumns(blocks: LoreBlock[]): [LoreBlock[], LoreBlock[]] {
  * rozmiar czcionki dopasowuje się do boxa i okna. Każdy blok wchodzi z opóźnieniem `--i`.
  */
 export function FactionLore({ faction }: { faction: FactionInfo }) {
-  const data = getFactionLore(faction.id);
+  const data = getFactionLore(faction.id) ?? DS_FACTION_LORE[faction.id];
   const blocks = loreToBlocks(data?.lore);
   const articleRef = useRef<HTMLElement>(null);
   // Lore w piśmie z gry: domyślnie glify, przycisk „Przetłumacz" rozszyfrowuje tekst.
   const isGlyph = data?.glyphLore === true;
   const decode = useDecode();
+  const hasPaywall = blocks.some((b) => b.redacted);
+  const paywall = useLoreUnlock();
 
   // Dopasowanie rozmiaru czcionki do boxa: największy rozmiar (do limitu zależnego od
   // rozmiaru okna), przy którym lore mieści się bez przewijania. Skaluje się z oknem.
@@ -478,7 +482,7 @@ export function FactionLore({ faction }: { faction: FactionInfo }) {
     // Po wczytaniu fontów (Ambroise) metryki się zmieniają — dopasuj ponownie.
     void document.fonts?.ready.then(fit);
     return () => observer.disconnect();
-  }, [faction.id, decode.busy, decode.mode]);
+  }, [faction.id, decode.busy, decode.mode, paywall.unlocked]);
 
   // Groza Obsidiana (tylko `glyphLore`): losowe glitche akapitów, przygasanie światła i
   // krótkie błyski ukrytych fraz. Zdarzenia lecą z timerów (nie z renderu), więc losowość
@@ -581,12 +585,14 @@ export function FactionLore({ faction }: { faction: FactionInfo }) {
 
   const columns = splitLoreColumns(blocks);
   const total = columns[0].length + columns[1].length;
+  const flatBlocks = [...columns[0], ...columns[1]];
+  const firstRedactedIndex = flatBlocks.findIndex((b) => b.redacted);
 
   return (
     <article
       className={`${styles.lore} ${isGlyph ? styles.loreGlyph : ""} ${
-        decode.busy ? styles.decoding : ""
-      }`}
+        hasPaywall ? styles.lorePaywall : ""
+      } ${decode.busy ? styles.decoding : ""}`}
       ref={articleRef}
       lang="en"
     >
@@ -621,7 +627,7 @@ export function FactionLore({ faction }: { faction: FactionInfo }) {
                 // Numer bloku w kolejności czytania (kolumna 1, potem 2) — dla fali
                 // rozszyfrowania.
                 const readingIndex = (c === 0 ? 0 : columns[0].length) + i;
-                const content = isGlyph ? (
+                const decoded = isGlyph ? (
                   <DecodedText
                     text={block.text}
                     mode={decode.mode}
@@ -632,30 +638,88 @@ export function FactionLore({ faction }: { faction: FactionInfo }) {
                 ) : (
                   block.text
                 );
+                const redactedOrder = block.redacted
+                  ? flatBlocks.slice(0, readingIndex).filter((b) => b.redacted).length
+                  : 0;
+                const content = block.redacted ? (
+                  <span
+                    className={`${styles.redactedText} ${
+                      paywall.unlocked ? styles.redactedUnlocked : styles.redactedLocked
+                    } ${paywall.authorizing ? styles.redactedAuthorizing : ""}`}
+                    style={{ ["--r" as string]: redactedOrder }}
+                    data-redacted={paywall.unlocked ? "false" : "true"}
+                    aria-hidden={!paywall.unlocked || undefined}
+                  >
+                    {decoded}
+                  </span>
+                ) : (
+                  decoded
+                );
+                const showPaywallBar = hasPaywall && readingIndex === firstRedactedIndex;
+                const paywallBanner = showPaywallBar ? (
+                  <div
+                    className={`${styles.paywallBar} ${
+                      paywall.unlocked ? styles.paywallBarUnlocked : ""
+                    }`}
+                    style={style}
+                  >
+                    <div className={styles.paywallCopy}>
+                      <span className={styles.paywallBadge}>
+                        {paywall.unlocked
+                          ? "Subscriber clearance active"
+                          : "Bentor Intelligence Ledger"}
+                      </span>
+                      {!paywall.unlocked && data?.paywallNotice && (
+                        <p className={styles.paywallNotice}>{data.paywallNotice}</p>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      className={styles.unlockBtn}
+                      disabled={paywall.authorizing}
+                      onClick={paywall.toggle}
+                    >
+                      {paywall.authorizing
+                        ? "Authorizing…"
+                        : paywall.unlocked
+                          ? "Lock preview"
+                          : "Unlock"}
+                    </button>
+                  </div>
+                ) : null;
+
+                let node: React.ReactNode;
                 if (block.kind === "heading") {
-                  return (
-                    <h3 key={i} className={styles.loreHeading} style={style}>
+                  node = (
+                    <h3 className={styles.loreHeading} style={style}>
                       {content}
                     </h3>
                   );
-                }
-                if (block.kind === "quote") {
-                  return (
-                    <blockquote key={i} className={styles.loreBlockQuote} style={style}>
+                } else if (block.kind === "quote") {
+                  node = (
+                    <blockquote className={styles.loreBlockQuote} style={style}>
                       {content}
                     </blockquote>
                   );
+                } else {
+                  const variant = [
+                    block.tone === "red" ? styles.toneRed : "",
+                    block.tone === "dark-red" ? styles.toneDarkRed : "",
+                    block.size === "large" ? styles.sizeLarge : "",
+                    block.size === "small" ? styles.sizeSmall : "",
+                  ].join(" ");
+                  node = (
+                    <p className={`${styles.loreParagraph} ${variant}`} style={style}>
+                      {content}
+                    </p>
+                  );
                 }
-                const variant = [
-                  block.tone === "red" ? styles.toneRed : "",
-                  block.tone === "dark-red" ? styles.toneDarkRed : "",
-                  block.size === "large" ? styles.sizeLarge : "",
-                  block.size === "small" ? styles.sizeSmall : "",
-                ].join(" ");
+
                 return (
-                  <p key={i} className={`${styles.loreParagraph} ${variant}`} style={style}>
-                    {content}
-                  </p>
+                  <Fragment key={i}>
+                    {paywallBanner}
+                    {node}
+                  </Fragment>
                 );
               })}
             </div>

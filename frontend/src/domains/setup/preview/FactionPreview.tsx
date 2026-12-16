@@ -39,6 +39,7 @@ import {
   VARIANT_FAMILIES,
   VARIANT_LABEL,
 } from "@/domains/setup/factionVariants";
+import { DS_FACTION_LORE } from "@/entities/lore/dsFactionLore";
 import { getFactionLore, loreToBlocks } from "@/entities/lore/factionLore";
 import { LeaderDetailsCard } from "@/domains/cards/components/LeaderDetailsCard";
 import { useDisclosure } from "@/hooks/useDisclosure";
@@ -196,7 +197,7 @@ export function FactionPreview({
   const stage = stageFaction ?? faction;
 
   const loreBlocks = loreToBlocks(
-    stage ? getFactionLore(stage.id)?.lore : undefined,
+    stage ? (getFactionLore(stage.id) ?? DS_FACTION_LORE[stage.id])?.lore : undefined,
   );
   const hasLore = loreBlocks.length > 0;
 

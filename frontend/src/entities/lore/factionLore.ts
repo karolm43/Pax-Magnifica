@@ -43,6 +43,8 @@ export interface LoreBlock {
   tone?: "red" | "dark-red";
   /** Rozmiar względem reszty: `large` (większy napis) lub `small` (drobny). */
   size?: "large" | "small";
+  /** Hidden behind a corporate paywall until the reader unlocks the report. */
+  redacted?: boolean;
 }
 
 /** Lore jako prosty string ALBO jako lista bloków (do dzielenia i stylowania). */
@@ -70,6 +72,8 @@ export interface FactionLore {
    * nieczytelne, po „Przetłumacz" czytelne.
    */
   glitchPhrases?: string[];
+  /** Notice shown before `redacted` blocks when the rest of the report is locked. */
+  paywallNotice?: string;
 }
 
 /**

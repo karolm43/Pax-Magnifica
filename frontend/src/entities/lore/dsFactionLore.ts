@@ -35,7 +35,8 @@ import type { FactionLore } from "./factionLore";
 export const DS_FACTION_LORE: Record<string, FactionLore> = {
   // Augers of Ilyxum
   augers: {
-    quote: "The future lies before us like the infinite stars. We merely find the path.",
+    quote:
+      "Bring no questions to the Cradle. The Oracle has no ear for what you wish, only what will happen.",
     quoteAuthor: "The Weaver",
     lore: [
       {
@@ -67,12 +68,12 @@ export const DS_FACTION_LORE: Record<string, FactionLore> = {
 
   // Shipwrights of Axis
   axis: {
-    quote: "Znk ssskvck mcksssk [War is good for business.]",
+    quote: "Znk ssskvck mcksssk \n[War is good for business.]",
     quoteAuthor: "Demi-Queen Mdcksssk",
     lore: [
       {
         kind: "paragraph",
-        text: "The massive hives and foundries of Axis were the hub of galactic industry and construction for millennia during the Lazax Emperors' reign over the galaxy. Axian merchants and arms dealers had innumerable intricate connections with nearly every major faction across the empire; their ships and quality seals represented the gold standard for craftsmanship and quality throughout the galaxy.",
+        text: "The massive hives and foundries of Axis were the hub of galactic industry and construction for millennia during the Lazax Emperors' reign. Axian merchants and arms dealers kept trade ties with nearly every major house across the empire, and their quality seals stood as the benchmark for hull craftsmanship.",
       },
       {
         kind: "paragraph",
@@ -84,19 +85,19 @@ export const DS_FACTION_LORE: Record<string, FactionLore> = {
       },
       {
         kind: "paragraph",
-        text: "In the centuries since, Axian society has struggled to rebuild and reclaim its former industrial glory. The Shipwrights of Axis have a way of life that is centered around productivity and efficiency; they are a hard-working people, and take great pride in their ability to produce some of the most advanced warships in the galaxy. They are fiercely loyal to their kin, and place great importance on the concept of family. They believe that their work is a form of worship, an offering to the gods of creation and destruction, which is the natural cycle of the galaxy.",
+        text: "In the centuries since, Axian society has struggled to rebuild and reclaim its former industrial glory. The Shipwrights of Axis organize their lives around productivity and efficiency; they are hard-working and take deep pride in building some of the finest warships in the galaxy. They are fiercely loyal to their kin and treat their craft as an offering to the gods of creation and destruction.",
       },
       {
         kind: "paragraph",
-        text: "To return to the former power they held in the galaxy, the Axians have deliberately crafted an efficient, militaristic, and industrial regime to guide their planet. The most skilled and experienced Shipwrights are selected to lead, and are responsible for overseeing the production of the planet's many shipyards and factories. The military plays a crucial role in the governance of the planet, and the Shipwrights are always ready to defend their home from any potential threats. They are not expansionist however, as it is far more profitable to sell armaments to both sides of a war from a comfortable position outside the conflict.",
+        text: "To regain their former standing, the Axians built a disciplined industrial regime to guide their planet. The most experienced Shipwrights lead the council and oversee the planet's shipyards and factories. The military plays a central part in defense, though the Shipwrights avoid territorial conquest when selling arms to both sides of a war from outside the blast zone pays far better.",
       },
       {
         kind: "paragraph",
-        text: "The Axians are more than efficient industrialists. They have a philosophy of constant improvement and innovation, and are always striving to create better, more efficient ships, unafraid to experiment with new designs and technologies, because there will always be buyers. The Shipwrights are also skilled in the art of retrofitting and modification, and they are often called upon to upgrade and repair ships from all corners of the galaxy.",
+        text: "The Axians are driven by constant improvement and practical engineering, always testing new hulls and weapon mounts because buyers never run short. They are equally skilled at retrofitting and field repairs, taking contracts from every corner of the galaxy.",
       },
       {
         kind: "paragraph",
-        text: "Unlike more militaristic or ideological factions, the Shipwrights are motivated by a desire to spread their expertise and craftsmanship throughout the galaxy. Rather than domination they seek alliances, partnerships, and mutually-beneficial relationships. Should they seek the imperial throne it would not be to dictate peace, but to ensure that their foundries remained operational indefinitely.",
+        text: "Unlike ideological or expansionist powers, the Shipwrights aim to put their hulls in every fleet through trade pacts and long-term supply agreements. If they ever claim the imperial throne, it will be to keep every foundry on Axis running at full capacity indefinitely.",
       },
       {
         kind: "paragraph",
@@ -111,7 +112,8 @@ export const DS_FACTION_LORE: Record<string, FactionLore> = {
 
   // Bentor Conglomerate
   bentor: {
-    quote: "We will find what we seek. Don't make this difficult.",
+    quote:
+      "Your fleet is already inside our salvage perimeter. Sign the manifest, and we can bill this as a joint venture.",
     quoteAuthor: "Kenn Tucc",
     paywallNotice:
       "You've used your last free intelligence report-preview this galactic cycle. Please subscribe to unlock the rest of this report.",
@@ -158,8 +160,9 @@ export const DS_FACTION_LORE: Record<string, FactionLore> = {
 
   // Celdauri Trade Confederation
   celdauri: {
-    quote: "Just a modest adjustment to bolster the bottom line.",
-    quoteAuthor: "common Celdauri saying",
+    quote:
+      "Never board a Celdauri freighter unarmed. Manifests always leave room for a surprise.",
+    quoteAuthor: "Common Celdauri saying",
     lore: [
       {
         kind: "paragraph",
@@ -198,7 +201,7 @@ export const DS_FACTION_LORE: Record<string, FactionLore> = {
 
   // Cheiran Hordes
   cheiran: {
-    quote: "Billions perish; hordes endure.",
+    quote: "Billions perish, hordes endure.",
     quoteAuthor: "Cheiran War Aphorism",
     lore: [
       {
@@ -207,7 +210,7 @@ export const DS_FACTION_LORE: Record<string, FactionLore> = {
       },
       {
         kind: "paragraph",
-        text: "The water worlds of the Reach, as-discovered, were home only to primitive sea life. The scant bits of land, barren and storm-swept, were transformed by these progenitor species into vast aquatic farms in which fish, aquatic plants, and all manner of other biological commodities were grown and harvested. As these farms developed, the colonists began to develop a semi-sentient breed of crustacean which, combined with certain bio-technology, could be relied upon to help maintain the sprawling aquaculture industry.",
+        text: "The water worlds of the Reach, as discovered, were home only to primitive sea life. The scant bits of land, barren and storm-swept, were transformed by these progenitor species into vast aquatic farms in which fish, aquatic plants, and all manner of other biological commodities were grown and harvested. As these farms developed, the colonists began to develop a semi-sentient breed of crustacean which, combined with certain biotechnology, could be relied upon to help maintain the sprawling aquaculture industry.",
       },
       {
         kind: "paragraph",
@@ -223,15 +226,15 @@ export const DS_FACTION_LORE: Record<string, FactionLore> = {
       },
       {
         kind: "paragraph",
-        text: "The return expeditions were hailed as soon as they entered the system. A transmission from a representative of the \"Cheiran Hordes\" was their first contact with the nascent crustacean race. Though both parties were wary, they quickly entered into tentative diplomatic discussions and the progenitors were forced to accept the loss of their former holdings. From there, the galaxy learned the history of the Cheiran Hordes, how they had learned, slowly and painfully, to rise above themselves as wars ravaged the galaxay beyond.",
+        text: "The return expeditions were hailed as soon as they entered the system. A transmission from a representative of the \"Cheiran Hordes\" was their first contact with the nascent crustacean race. Though both parties were wary, they quickly entered into tentative diplomatic discussions and the progenitors were forced to accept the loss of their former holdings. From there, the galaxy learned the history of the Cheiran Hordes, how they had learned, slowly and painfully, to rise above themselves as wars ravaged the galaxy beyond.",
       },
       {
         kind: "paragraph",
-        text: "Not long after they had first acheived spaceflight, they came under attack from a mysterious machine intelligence. As a result, the Cheiran had to quickly adapt their society into one capable of war. The aging relics of industry and technology left behind millennia ago by the progenitors were unearthed and grafted together with new Cheiran bio-engineered technology. The Cheiran suffered great losses, and for a time they survived only as a small population hidden deep in the caves of Arche, but they eventually prevailed.",
+        text: "Not long after they had first achieved spaceflight, they came under attack from a mysterious machine intelligence. As a result, the Cheiran had to quickly adapt their society into one capable of war. The aging relics of industry and technology left behind millennia ago by the progenitors were unearthed and grafted together with new Cheiran bio-engineered technology. The Cheiran suffered great losses, and for a time they survived only as a small population hidden deep in the caves of Arche, but they eventually prevailed.",
       },
       {
         kind: "paragraph",
-        text: "Now, Arche is considered a quasi-holy planet by the Cheiran, and is closed to outsiders, despite being home to the majority of the Cheiran population. Here, from deep within the hidden capital city on Arche, the polemarch tacitly controls Cheiran society. Though a demarchy at its core since before the great violence, the government is effectively a totalitarian state controlled by the Cheiran military apparatus.",
+        text: "Now, Arche is considered a quasi-holy planet by the Cheiran, and is closed to outsiders, despite being home to the majority of the Cheiran population. Here, from deep within the hidden capital city on Arche, the Polemarch tacitly controls Cheiran society. Though a demarchy at its core since before the great violence, the government is effectively a totalitarian state controlled by the Cheiran military apparatus.",
       },
       {
         kind: "paragraph",
@@ -246,7 +249,8 @@ export const DS_FACTION_LORE: Record<string, FactionLore> = {
 
   // Savages of Cymiae
   cymiae: {
-    quote: "Do you feel it now? How the voices call out in anguish for retribution!",
+    quote:
+      "A thousand throats, one scream. Do you feel it now? Look behind you.",
     quoteAuthor: "Jatta Pake",
     lore: [
       {
@@ -271,7 +275,7 @@ export const DS_FACTION_LORE: Record<string, FactionLore> = {
       },
       {
         kind: "paragraph",
-        text: "Jatta's death seemed to take an eternity, and his scream echoed through the abandoned facility, until it finally silence reclaimed the palace of nightmares he had found himself in.",
+        text: "Jatta's death seemed to take an eternity, and his scream echoed through the abandoned facility until silence finally reclaimed the palace of nightmares he had found himself in.",
       },
       {
         kind: "paragraph",
@@ -279,7 +283,7 @@ export const DS_FACTION_LORE: Record<string, FactionLore> = {
       },
       {
         kind: "paragraph",
-        text: "In one mind, Jatta howled and broke the glass of his tank. A flood of glass and water filled the lab as the facilities' occupants freed themselves.",
+        text: "In one mind, Jatta howled and broke the glass of his tank. A flood of glass and water filled the lab as the facility's occupants freed themselves.",
       },
       {
         kind: "paragraph",
@@ -287,7 +291,7 @@ export const DS_FACTION_LORE: Record<string, FactionLore> = {
       },
       {
         kind: "paragraph",
-        text: "The voices returned. Malicious, demanding revenge upon their enemies, their sweet words painting pictures of unimaginable horrors yet to be inflicted. They could not have peace, and so none would have peace. As time has passed, the voices have grown insidiously softer. Many of their old foes are long gone. The only memory of their former selves being a vicious contempt for those that would stand between them and their reclaimed throne.",
+        text: "The voices returned, demanding revenge upon their enemies and painting pictures of horrors yet to be inflicted. Time has softened the noise only slightly. Many of their original foes are dead and buried, leaving the Cymiae with little memory of who Jatta Pake once was, only an endless hunger to tear down anyone who gets in their way.",
       },
       {
         kind: "quote",
@@ -298,7 +302,8 @@ export const DS_FACTION_LORE: Record<string, FactionLore> = {
 
   // Dih-Mohn Flotilla
   dihmohn: {
-    quote: "We are exiles no longer!",
+    quote:
+      "Five generations lived and died in cold iron. Sound the horns over Abyssus: we are exiles no longer!",
     quoteAuthor: "Grand Admiral Krosh Ypru IV",
     lore: [
       {
@@ -319,11 +324,11 @@ export const DS_FACTION_LORE: Record<string, FactionLore> = {
       },
       {
         kind: "paragraph",
-        text: "Losses were high within the Flotilla that day, but they eventually found victory, and were able to claim their new home. Abyssus lies within the newly-christened New Rest system, and has quickly became a nearly-religious icon for the denizens of the Flotilla. If the fleet was their father, Abyssus was their mother: one firm, the other giving, and both loving. However, after their long journey, the Dih-Mohn found colonization proved difficult. Their bodies had adapted, and many Dih-Mohn chose to remain on the Flotilla due to the physical pain of living in a gravity well.",
+        text: "Losses were high within the Flotilla that day, but they eventually found victory, and were able to claim their new home. Abyssus lies within the newly christened New Rest system, and has quickly become a nearly religious icon for the denizens of the Flotilla. If the fleet was their father, Abyssus was their mother: one firm, the other giving, and both loving. However, after their long journey, the Dih-Mohn found colonization proved difficult. Their bodies had adapted, and many Dih-Mohn chose to remain on the Flotilla due to the physical pain of living in a gravity well.",
       },
       {
         kind: "paragraph",
-        text: "Centuries later, the Dih-Mohn have grown into their new home, with the population on New Rest nearly matching that which remains in the Flotilla. As the years pass, however, the Dih-Mohn grow increasingly restless, with those who lead the Flotilla arguing that the true destiny of the Dih-Mohn is to return to the stars - to find yet more new homes and protect their people indefinitely, or to show the galaxy what the might of the Flotilla is capable of.",
+        text: "Centuries later, the Dih-Mohn have grown into their new home, with the population on New Rest nearly matching that which remains in the Flotilla. As the years pass, however, the Dih-Mohn grow increasingly restless, with those who lead the Flotilla arguing that their true destiny is to return to the stars, claim more worlds for their people, and show the galaxy what the fleet is capable of.",
       },
       {
         kind: "quote",
@@ -334,7 +339,8 @@ export const DS_FACTION_LORE: Record<string, FactionLore> = {
 
   // Edyn Mandate
   edyn: {
-    quote: "Life is brilliant, beautiful. It enchants us, to the point of obsession. What is it that drives you?",
+    quote:
+      "Life is brilliant, beautiful. It enchants us, to the point of obsession. What is it that drives you?",
     quoteAuthor: "Midir, The Living Will",
     lore: [
       {
@@ -382,7 +388,8 @@ export const DS_FACTION_LORE: Record<string, FactionLore> = {
 
   // Florzen Profiteers
   florzen: {
-    quote: "Join us! Find wealth, adventure, and purpose beyond your wildest dreams!",
+    quote:
+      "Sign in ink or neural print—join us! Find wealth, adventure, and purpose beyond your wildest dreams.",
     quoteAuthor: "Standard-Form Mindtap Contract",
     lore: [
       {
@@ -411,14 +418,15 @@ export const DS_FACTION_LORE: Record<string, FactionLore> = {
       },
       {
         kind: "quote",
-        text: "One might think a race of mind-controlling acquatic mercenaries may have difficulty finding new recruits to fill their ranks, but it doesn't seem they've had much trouble in that respect.",
+        text: "One might think a race of mind-controlling aquatic mercenaries may have difficulty finding new recruits to fill their ranks, but it doesn't seem they've had much trouble in that respect.",
       },
     ],
   },
 
   // Free Systems Compact
   freesystems: {
-    quote: "You have called out for leadership, for change; I humbly answer your call.",
+    quote:
+      "The great houses mistook our silence for loyalty. Let them send their governors; Hope's Heart answers to no throne.",
     quoteAuthor: "Count Otto P'may",
     lore: [
       {
@@ -435,23 +443,23 @@ export const DS_FACTION_LORE: Record<string, FactionLore> = {
       },
       {
         kind: "paragraph",
-        text: "In a message broadcast across the galaxy, Count Otto P'may addressed his fellow rebels, declaring Hope's Heart a safe haven for all seeking refuge from tyranny, and promising the Compact would stand as an ally alongside any who chose to resist the oppression of the old powers. This broadcast has been regarded as a stunning masterwork of rhetoric. Soon numerous worlds had cast off the loose control of their distracted overlords and declared their membership with the Compact.",
+        text: "In a message broadcast across the galaxy, Count Otto P'may addressed his fellow rebels, declaring Hope's Heart a safe haven for anyone seeking refuge from tyranny and promising the Compact would stand beside any world that defied the old powers. Soon, dozens of colonies cast off the loose grip of their distracted overlords and declared for the Compact.",
       },
       {
         kind: "paragraph",
-        text: "While many have hailed this as a new start, and incredible opportunity for the people of the galaxy to unite, not all who look on see a brighter future. Old powers and new harbor resentments and anger at the loss of some critically important worlds to the upstart faction.",
+        text: "Many hailed the declaration as a chance for smaller worlds to unite, though the older empires took the loss of industrial colonies as an insult they had no intention of forgetting.",
       },
       {
         kind: "paragraph",
-        text: "Indeed, it remains to be seen if the Compact can manage to hold onto the freedom it fought so hard to win and cherishes so dearly. Some argue it has only held on so long thanks to Veldyr interests propping up its efforts, while others claim its light will inevitably grow dark. It is no secret the Compact's momentum has slowed considerably since its early days; the Count grows old, and its new President faces a deeply hostile galaxy. This said, the Compact's peoples stand united as ever.",
+        text: "Whether the Compact can defend that independence is an open question. Critics point out that Veldyr credit has kept the young government afloat through two winters of blockades, and momentum has slowed since the first rebellions. Count Otto grows old, while his successor faces hostile fleets on every border, yet the member worlds still refuse to fold.",
       },
       {
         kind: "paragraph",
-        text: "Today, the Compact still struggles to survive the tides of war and the staunch resistance of far older galactic powers. It is only through their remarkable focus and meritocratic culture that they have managed to secure tentative peace domestically, representation on the galactic council, and declare their bid for the imperial throne.",
+        text: "Today, the Compact fights for survival against older galactic powers while holding onto tentative representation on the Galactic Council and an open bid for the imperial throne.",
       },
       {
         kind: "paragraph",
-        text: "President Cyhn has been the subject of much propaganda both within Compact space and elsewhere; though she openly declares any interest in the imperial throne is purely altruistic—establishing a new democratic order for the galaxy— there are many who feel the goals of the Compact are not as pure as they may seem, and that their momentum may soon be all but impossible to halt.",
+        text: "President Cyhn has drawn fierce propaganda from rivals inside and outside Compact space. She claims her only interest in the throne is establishing a democratic order across the galaxy, though plenty of observers suspect the Compact's appetite for power has already outgrown its founding charter.",
       },
       {
         kind: "quote",
@@ -498,12 +506,13 @@ export const DS_FACTION_LORE: Record<string, FactionLore> = {
 
   // Ghoti Wayfarers
   ghoti: {
-    quote: "You float through space, seeking to conquer its surface, but ignorant to what you disturbed in the deep.",
+    quote:
+      "Y\u00A0o\u00A0u float through space, seeking to conquer i\u00A0t\u00A0s surface, blind to what w\u00A0a\u00A0k\u00A0e\u00A0s in the deep.",
     quoteAuthor: "Ghoti All-Mother",
     lore: [
       {
         kind: "paragraph",
-        text: "In the dimly lit corners of border space, where the tales of daring captains and intrepid explorers meet and whisper of the unknown, there is one tale that has begun to surface and spread like a ghostly echo—a story spoken in hushed tones within the taverns that serve as sanctuaries for weary travelers. It is the tale of a small exploratory fleet, venturing into the depths of the darkest voids of the galaxy, driven by the thirst for discovery and the longing for forgotten wonders.",
+        text: "In the dimly lit corners of border space, where daring captains and frontier scouts trade rumors of the unknown, one story keeps surfacing in hushed voices: a small survey ship, drawn off the lanes by a strange gravity wake, venturing too far into the black.",
       },
       {
         kind: "paragraph",
@@ -515,7 +524,7 @@ export const DS_FACTION_LORE: Record<string, FactionLore> = {
       },
       {
         kind: "paragraph",
-        text: "These behemoths, though not overtly hostile, exuded an air of enigmatic purpose. The explorers watched as several of their probes ventured too close, only to be swiftly engulfed, devoured without remorse. The tale of that fateful encounter is woven into the tapestry of frontier lore—a captain's haunting recollection shared in whispers, a testament to the boundless wonders and terrors that dwell in the deepest darkness of space... The Ghoti All-Mother and Her school.",
+        text: "These behemoths, though not overtly hostile, carried an air of strange purpose. The crew watched as three survey probes drifted too close and were swallowed whole without a flash of weapons fire. That captain's log still circulates in border taverns as a warning about the Ghoti All-Mother and Her school.",
       },
       {
         kind: "paragraph",
@@ -542,7 +551,8 @@ export const DS_FACTION_LORE: Record<string, FactionLore> = {
 
   // Gledge Union
   gledge: {
-    quote: "From nothing, to everything. That's the miracle of our work.",
+    quote:
+      "From nothing, to everything. That's the miracle of our work. Now clear the claim before the gravitic drills start.",
     quoteAuthor: "Algrimm Darksky",
     lore: [
       {
@@ -551,7 +561,7 @@ export const DS_FACTION_LORE: Record<string, FactionLore> = {
       },
       {
         kind: "paragraph",
-        text: "As the nexus on this trade-highway, this rush proved to be a huge economic boom for the Fringe system: better infrastructure was built system-wide, and living standards improved rapidly as the community worked towards a singular goal. After a century of uplifting the system, though, a minor galactic war resulted in dissolution of the parent mining company, with the longstanding corporate-funded trading lanes and communications systems going offline. This sudden isolation might have sent a less united system into a spiral of despair, but the locals took this sudden abandonment as an opportunity to become something more than corporate contractors: they had to become self-sustaining. The people voted to form the Gledge Mining Conglomerate, a mix between a corporate entity and a state. The Gledge constructed their first interstellar fleet of mining and logistical vessels and, when the galaxy finally began to recover, opened up their services to the rest of the galaxy. With their notoriety from being raised from dirt, their cheap rates, and hard labor, they quickly became the one of the top mining contractors in the galaxy. Today, they remain the largest independent corporate entity not headquartered in Veldyr space.",
+        text: "As the nexus on this trade-highway, this rush proved to be a huge economic boom for the Fringe system: better infrastructure was built system-wide, and living standards improved rapidly as the community worked towards a singular goal. After a century of uplifting the system, though, a minor galactic war resulted in dissolution of the parent mining company, with the longstanding corporate-funded trading lanes and communications systems going offline. This sudden isolation might have sent a less united system into a spiral of despair, but the locals took this sudden abandonment as an opportunity to become something more than corporate contractors: they had to become self-sustaining. The people voted to form the Gledge Mining Conglomerate, a mix between a corporate entity and a state. The Gledge constructed their first interstellar fleet of mining and logistical vessels and, when the galaxy finally began to recover, opened up their services to the rest of the galaxy. With their notoriety from being raised from dirt, their cheap rates, and hard labor, they quickly became one of the top mining contractors in the galaxy. Today, they remain the largest independent corporate entity not headquartered in Veldyr space.",
       },
       {
         kind: "paragraph",
@@ -563,7 +573,7 @@ export const DS_FACTION_LORE: Record<string, FactionLore> = {
       },
       {
         kind: "paragraph",
-        text: "As the galaxy becomes restless once more, Gledge mineral scouts are turn to more strategic targets. Large gravitic drills are repurposed to clearing enemy dreadnoughts. Hardened, heat-tempered hulls are angled to resist traditional starship weaponry.",
+        text: "As the galaxy becomes restless once more, Gledge mineral scouts have turned to more strategic targets. Large gravitic drills are repurposed to clearing enemy dreadnoughts. Hardened, heat-tempered hulls are angled to resist traditional starship weaponry.",
       },
       {
         kind: "paragraph",
@@ -578,7 +588,8 @@ export const DS_FACTION_LORE: Record<string, FactionLore> = {
 
   // L'Tokk Khrask
   khrask: {
-    quote: "Breathe deep, allow your spirit to listen to the song of this world.",
+    quote:
+      "Be still, little spark. Breathe deep, and listen to the song of this world.",
     quoteAuthor: "Rohln Stohn",
     lore: [
       {
@@ -603,7 +614,7 @@ export const DS_FACTION_LORE: Record<string, FactionLore> = {
       },
       {
         kind: "paragraph",
-        text: "The L'Tokk Khrask are governed by a highly egalitarian system known as the Elder Conclave. Every L'Tokk Khrask, regardless of age or status, has equal opportunity to speak before the Conclave, but great deference is given to the eldest members, who lead their people. The L'Tokk Khrask way of life is centered around the concepts of balance and harmony. Seeing themselves as guardians of nature, they are guided by a deep reverence for all life. They believe that everything in the universe is interconnected, and that the actions of one being can have a profound impact on the rest of the galaxy. Accordingly, they are deeply committed to living in harmony with the natural world around them.",
+        text: "The L'Tokk Khrask are governed by a highly egalitarian system known as the Elder Conclave. Every L'Tokk Khrask, regardless of age or status, has equal opportunity to speak before the Conclave, though great deference is given to the eldest members, who lead their people. Seeing themselves as guardians of nature, they are guided by a deep reverence for all life and believe that the actions of one being ripple through the rest of the galaxy.",
       },
       {
         kind: "paragraph",
@@ -622,7 +633,8 @@ export const DS_FACTION_LORE: Record<string, FactionLore> = {
 
   // Berserkers of Kjalengard
   kjalengard: {
-    quote: "There is no glory in crushing the weak.",
+    quote:
+      "Sound the jump horns so they have time to form their line. A coward's ambush deserves no song.",
     quoteAuthor: "Ygegnad, the Thunder",
     lore: [
       {
@@ -651,7 +663,7 @@ export const DS_FACTION_LORE: Record<string, FactionLore> = {
       },
       {
         kind: "paragraph",
-        text: "The throne-world of Mecatol Rex calls to the Berserkers, a legendary battlefield tarnished by the treachery of a cowardly war. What better place could exist for their people to live and die a life worth telling stories about?",
+        text: "The throne-world of Mecatol Rex calls to the Berserkers: an ancient battleground scarred by cowardly betrayals and half-forgotten wars, worthy of the songs their skalds will sing.",
       },
       {
         kind: "quote",
@@ -683,7 +695,7 @@ export const DS_FACTION_LORE: Record<string, FactionLore> = {
       },
       {
         kind: "paragraph",
-        text: "The galaxy is rapidly discovering that the same skills that make for good \"robbers\" and \"smugglers\" can be used to infiltrate and strike precision enemy targets. As these operations ramp up across the galaxy in both frequency and intensity, rumors abound that the Kollecc are preparing a seat for themselves on Mecatol's throne, and to use that position to plunder its ancient vaults for further powerful artifacts.",
+        text: "The galaxy is rapidly discovering that the same skills that make for good \"robbers\" and \"smugglers\" can be used to infiltrate and strike precision enemy targets. As these stealth raids multiply across every border, rumors say Kollecc buyers have already begun bribing clerks on Mecatol Rex to map the imperial vaults below the palace.",
       },
       {
         kind: "quote",
@@ -694,7 +706,8 @@ export const DS_FACTION_LORE: Record<string, FactionLore> = {
 
   // Monks of Kolume
   kolume: {
-    quote: "Oration, mathematics, or war... in all things precision is the difference between success and failure.",
+    quote:
+      "Oration, mathematics, or war... in all things precision is the difference between success and failure.",
     quoteAuthor: "Issac of Sinci",
     lore: [
       {
@@ -707,7 +720,7 @@ export const DS_FACTION_LORE: Record<string, FactionLore> = {
       },
       {
         kind: "paragraph",
-        text: "Bewilderingly, a Kolume Monk, though entirely robotic, dresses in robes and carries censers and fragrant fumigants; some carry or rest near large ornamental piping, sucking in clouds of smoke and exhaling them in clouds of whirling motes that dance around them. This has no chemical effect on their robotic bodies, of course, but the Kolume revel in the creation of these incalculable mote clouds: to a monk, mathematics is perfection, but the chaotic swirl of a cloud is exhilarating. A tendency to become utterly enthralled by patterns such as these is why Kolume diplomatic engagements with offworlders are inevitably slow and confusing to anyone but the Kolume. It is a common warning for would-be enoys to avoid wearing intricately patterned official wear, as simple robes are far less prone to provoke their prolonged and distracted musings. Fractal patterns are utterly ill-advised.",
+        text: "Bewilderingly, a Kolume Monk, though entirely robotic, dresses in robes and carries censers and fragrant fumigants; some carry or rest near large ornamental piping, sucking in clouds of smoke and exhaling them in clouds of whirling motes that dance around them. This has no chemical effect on their robotic bodies, of course, but the Kolume revel in the creation of these incalculable mote clouds: to a monk, mathematics is perfection, but the chaotic swirl of a cloud is exhilarating. A tendency to become utterly enthralled by patterns such as these is why Kolume diplomatic engagements with offworlders are inevitably slow and confusing to anyone but the Kolume. It is a common warning for would-be envoys to avoid wearing intricately patterned official wear, as simple robes are far less prone to provoke their prolonged and distracted musings. Fractal patterns are utterly ill-advised.",
       },
       {
         kind: "paragraph",
@@ -719,7 +732,7 @@ export const DS_FACTION_LORE: Record<string, FactionLore> = {
       },
       {
         kind: "paragraph",
-        text: "Recent machinations in the galaxy are operating entirely too rapidly for the Monks of Kolume's liking. Diplomatic calls that interrupt the appreciation of brilliant mathematical insights; rapid response strike forces that need to be obliterated with space cannons immediately, instead of allowing the care to do so in a satisfyingly complex way. It is time for the Monks to look away from their gardens for a short while, and direct their attention to Mecatol Rex. Once the calamity and rush dies down among their fellow galactic citizens, and the galactic garden is once again pruned to stasis, the Monks know they will finally be free to contemplate the wonders of the universe in quiet peace.",
+        text: "Recent wars across the galaxy move far too fast for the Monks' taste. Urgent diplomatic calls interrupt long derivations, and raiding flotillas demand immediate space cannon fire instead of giving the batteries time to line up an elegant shot. Reluctantly, the Monks have turned their gaze from the gardens of Alesna toward Mecatol Rex, determined to prune the noise back down to quiet stillness.",
       },
       {
         kind: "quote",
@@ -730,7 +743,7 @@ export const DS_FACTION_LORE: Record<string, FactionLore> = {
 
   // Kortali Tribunal
   kortali: {
-    quote: "My life, for the Queens!",
+    quote: "No shields. Full burn into their line. My life, for the Queens!",
     quoteAuthor: "Sir Chulran",
     lore: [
       {
@@ -763,7 +776,7 @@ export const DS_FACTION_LORE: Record<string, FactionLore> = {
       },
       {
         kind: "paragraph",
-        text: "In recent years, the Kortali have been adapting their strategies to operate with more nuance. Rather than simply seeking conquest, they have been expanding their technological and imperial interests, and instead of a wide-ranging field of war they now deliberately advance fronts with targeted strikes. Analysis indicates these more recent efforts appear focused on gathering relics and fragments to bring back to their core systems. While they are still viewed with suspicion by many on the galactic council, their recent willingness to explore other avenues of expansion and trade has given them a newfound respect among some of their old rivals. Nonetheless, their unremitting and militant tendencies maintain their reputation as a feared and dangerous force in the galaxy.",
+        text: "In recent years, the Kortali have been adapting their strategies to operate with more nuance. Moving beyond simple territorial conquest, they have expanded their research and imperial interests, advancing along targeted fronts instead of waging wide-ranging wars. Analysis indicates these recent raids focus on gathering relics and fragments to bring back to their core systems. While the Galactic Council still watches them with suspicion, their willingness to explore trade and diplomacy has earned grudging respect from old rivals without softening their militant reputation.",
       },
       {
         kind: "paragraph",
@@ -778,12 +791,13 @@ export const DS_FACTION_LORE: Record<string, FactionLore> = {
 
   // Kyro Sodality
   kyro: {
-    quote: "What a waste of life you are; why must you insist on it?",
+    quote:
+      "You cling so desperately to unblemished flesh. What a waste of life you are; why must you insist on it?",
     quoteAuthor: "Speygh",
     lore: [
       {
         kind: "paragraph",
-        text: "Among the Zealots of Rhodun, Hierophant Kah was one of the most steadfast of that organization's religious leaders, entrusted with keys to reliquaries containing vast arrays of restricted and ritually protected ancient relics on the temple planet of Poh. One of those relics was known as the Kyro, an ancient artifact inscribed with secret texts, and Hierophant Kah was the officiant of the elaborate annual ritual that verified its integrity and continued operations. The Zealots refuse to discuss or speculate on what led Kah to abdicate his duties, but there are rumors that his library studies and deep understanding of the Kyro ritual brought him to believe that it had the power to control demons. Others claim that instead some advanced protective mechanism of the relic slowly wormed itself into his dreams; that by reading and understanding its surface text something grew in his mind that lead him to sabotage the ritual of containment which held the profane secrets of the relic at bay.",
+        text: "Among the Zealots of Rhodun, Hierophant Kah was one of the most steadfast of that organization's religious leaders, entrusted with keys to reliquaries containing vast arrays of restricted and ritually protected ancient relics on the temple planet of Poh. One of those relics was known as the Kyro, an ancient artifact inscribed with secret texts, and Hierophant Kah was the officiant of the elaborate annual ritual that verified its integrity and continued operations. The Zealots refuse to discuss or speculate on what led Kah to abdicate his duties, but there are rumors that his library studies and deep understanding of the Kyro ritual brought him to believe that it had the power to control demons. Others claim that instead some advanced protective mechanism of the relic slowly wormed itself into his dreams; that by reading and understanding its surface text something grew in his mind that led him to sabotage the ritual of containment which held the profane secrets of the relic at bay.",
       },
       {
         kind: "paragraph",
@@ -810,12 +824,13 @@ export const DS_FACTION_LORE: Record<string, FactionLore> = {
 
   // Lanefir Remnants
   lanefir: {
-    quote: "Step out from the shadows of the past, and let us find a new path.",
+    quote:
+      "Every relic in your vaults is a lit fuse. Hand them over, or burn with the past.",
     quoteAuthor: "The Venerable",
     lore: [
       {
         kind: "paragraph",
-        text: "The Lanefir refer to Aysis' Rest as their homeworld, but strictly speaking it is the homeworld of the Lanefir Remnants culture, not the true Lanefir origin world. The Lanefir peoples evolved on the planet now known as Solitude, and millenia ago only a few small exploratory teams had begun prospecting its lush twin planet Grakhal. Generally a friendly, garrulous people, the Lanefir had started to send diplomatic teams to familiarize themselves with the many galactic civilisations and empires around them, too. During this expansionist growth period of their civilization, an archaeological team on Grakhal had entered a deep cavern system and found a dark artifact, said to originate from a long-past Empire. It was transported back to Solitude and presented in the Grand Library for a formal scientific examination, to be broadcast to the Lanefir people and their neighboring galactic powers.",
+        text: "The Lanefir refer to Aysis' Rest as their homeworld, but strictly speaking it is the homeworld of the Lanefir Remnants culture, not the true Lanefir origin world. The Lanefir peoples evolved on the planet now known as Solitude, and millennia ago only a few small exploratory teams had begun prospecting its lush twin planet Grakhal. Generally a friendly, garrulous people, the Lanefir had started to send diplomatic teams to familiarize themselves with the many galactic civilisations and empires around them, too. During this expansionist growth period of their civilization, an archaeological team on Grakhal had entered a deep cavern system and found a dark artifact, said to originate from a long-past Empire. It was transported back to Solitude and presented in the Grand Library for a formal scientific examination, to be broadcast to the Lanefir people and their neighboring galactic powers.",
       },
       {
         kind: "paragraph",
@@ -827,7 +842,7 @@ export const DS_FACTION_LORE: Record<string, FactionLore> = {
       },
       {
         kind: "paragraph",
-        text: "Gathering in the rebuilt Forbidden Library on Solitude, the wisest of the Lanefir have been quietly watching the slow cycles of galactic rise and decline for millenia. In their Forbidden Library, many collected tomes tell of the horrors of war and predation that lie ahead. On Aysis' Rest, their ruling council—known as the Conclave—has decided that for the good of all civilizations in the galaxy it is time for this cycle of destruction to end once and for all.",
+        text: "Gathering in the rebuilt Forbidden Library on Solitude, the wisest of the Lanefir have been watching the slow cycles of galactic rise and decline for millennia. In their Forbidden Library, many collected tomes tell of the horrors of war and predation that lie ahead. On Aysis' Rest, their ruling council—known as the Conclave—has decided that for the good of all civilizations in the galaxy it is time for this cycle of destruction to end once and for all.",
       },
       {
         kind: "paragraph",
@@ -835,11 +850,11 @@ export const DS_FACTION_LORE: Record<string, FactionLore> = {
       },
       {
         kind: "paragraph",
-        text: "Although Lanefir diplomats inevitably provide physical proof of these artifacts' destruction, there is significant criticism of the Lanefir Remnant's approach. Galactic intelligence consensus seems to be that, despite their claims, Lanefir technology has advanced more rapidly in recent times. Lanefir high command has repeatedly explained that this is purely a result of enhanced research funding during times of war, but numerous reports intercepted from various other factions dispute this explanation.",
+        text: "Although Lanefir diplomats inevitably provide physical proof of these artifacts' destruction, there is significant criticism of the Lanefir Remnants' approach. Galactic intelligence consensus seems to be that, despite their claims, Lanefir technology has advanced more rapidly in recent times. Lanefir high command has repeatedly explained that this is purely a result of enhanced research funding during times of war, but numerous reports intercepted from various other factions dispute this explanation.",
       },
       {
         kind: "paragraph",
-        text: "Regardless of the truth, it is inevitable that if the Lanefir gain the throne, they will strip the ancient imperial reliquary halls of their artifacts and stack them high on pyres. Behind the flames, and under the watchful eyes of the Lanefir, the galaxy will be forever free from the shackles of the past.",
+        text: "If the Lanefir take Mecatol Rex, their first decree is already written: empty the ancient imperial reliquary halls and burn every last artifact on the palace steps.",
       },
       {
         kind: "quote",
@@ -850,40 +865,41 @@ export const DS_FACTION_LORE: Record<string, FactionLore> = {
 
   // Li-Zho Dynasty
   lizho: {
-    quote: "Do nothing without purpose.",
+    quote:
+      "Do nothing without purpose. Do nothing without patience. Do nothing without craft.",
     quoteAuthor: "Kal Vrinn Li-Zho",
     lore: [
       {
         kind: "paragraph",
-        text: "The Li-Zho are a deeply intellectual reptilian people with extensive intrapersonal, intrafamilial, and intrasectarian networks. Li-Zho pride themselves on extracting influence and power through intricate manipulation of laws, customs and social expectations, and to this end they have crafted an extensive bureaucratic societal system—led by a widely admired and powerful Empress—to maintain their hypercompetitive but ultra-pacifistic civilisation.",
+        text: "The Li-Zho are a deeply intellectual reptilian people bound by dense family, court, and sectarian networks. They gain influence by manipulating laws, customs, and social etiquette, running an elaborate bureaucracy under a widely admired Empress to keep their hypercompetitive society strictly bloodless.",
       },
       {
         kind: "paragraph",
-        text: "The Li-Zho live under a complex web of plots, politicking, and social tests. A generous gift of a landscape painting to a rival, the night sky depicted as it was at the exact date and time of some humiliating defeat. A misplaced comma sneaking its way into law by all-too-apparent accident, shifting key authority and responsibilities away from a long-time challenger. A carefully-planned string of delays to make an upstart unacceptably late to their own committee. These are all part of the game, and they never tire of it.",
+        text: "A Li-Zho noble lives inside a web of social tests: a landscape painting gifted to a rival showing the night sky on the exact date of his worst humiliation, a comma slipped into a statute to strip authority from an old challenger, or a chain of clerical delays that makes an upstart arrive fatally late to his own committee.",
       },
       {
         kind: "paragraph",
-        text: "No overt anger flares in Li-Zho; true defeat lies in angrily acknowledging one has been destroyed by a technicality; true honor lies in appreciating the intricate effort one's enemy has committed to a meticulous, premeditated, and excellently-executed assault upon one's reputation.",
+        text: "Open anger is an admission of failure. True defeat lies in losing one's temper over a technicality; true honor lies in admiring the patience and craft a rival invested into ruining your name.",
       },
       {
         kind: "paragraph",
-        text: "This adherence to cultural and societal combat plays very differently on the field of interstellar battle, with foes whose intellect for tactical snares has not been honed over countless millennia. Li-Zho pacifism is primarily turned toward their own people, out of a certain respect for their rivals, the game itself, and the authority of the Empress. Outsiders who engage would do well not to lose this competitive respect, and its shield from grievous physical harm. After all, what sort of fool would get caught in a practically pedestrian surprise attack?",
+        text: "This cultural restraint vanishes on the battlefield against outsiders who never learned the rules of Li-Zho courtly snares. Their pacifism protects their own peers, the game itself, and the Empress's peace. Offworlders receive no such shield from physical harm—after all, anyone clumsy enough to walk into a routine ambush deserves what hits them.",
       },
       {
         kind: "paragraph",
-        text: "In recent times, fleets of sleek Li-Zho bombers have strafed planetary surfaces without warning, and battles planetside have brought decisive victories only explainable by covert access to enemy strategic briefings. A Li-Zho general might spend a week laying a minefield in clear sight, before sending a poorly encrypted message to their command that the minefield is a decoy. When opposing counterintelligence proudly relays the intercepted message to their infantry, and the division is summarily vaporized in the minefield, the Li-Zho can only feel dismay at this profound lack of care.",
+        text: "In recent years, sleek Li-Zho bombers have strafed planetary bases without warning, and ground campaigns have ended in one-sided massacres that only stolen operational orders could explain. A Li-Zho general might spend a week laying a minefield in plain sight, then broadcast a poorly encrypted order calling it a decoy; when enemy intelligence proudly routes its infantry straight through, the Li-Zho can only lament their foes' lack of craft.",
       },
       {
         kind: "paragraph",
-        text: "As the Dynasty begins to rise as a powerbroker in the galactic political sphere, they are bending their skills for feints-within-feints toward exploitation of design flaws, logistical disruptions, and disinformation. Wherever rumors might be found, one can guess the Li-Zho were the first to know. Indeed, there are growing concerns that they have managed to infiltrate even the most sophisticated intelligence services across the galaxy, who have found themselves scrambling to adapt to this new era of information warfare.",
+        text: "As the Dynasty steps into galactic politics, it turns those same feints toward logistical chokepoints, flawed treaties, and planted leaks. Wherever rumors surface in the capital, the Li-Zho usually seeded them first, leaving rival intelligence ministries scrambling to scrub compromises from their own networks.",
       },
       {
         kind: "paragraph",
-        text: "Strategic prowess and shrewd diplomacy have earned the Li-Zho a reputation as brilliant tacticians. Each Li-Zho yearns to establish a network of connections and social debts that will raise them above their rivals, demonstrating their worth to the Empress and the rest of the galaxy.",
+        text: "Tactical cunning and patient diplomacy have earned the Li-Zho a sharp reputation across the sector. Every noble works to build a web of favors and social debts that raises their house in the Empress's eyes.",
       },
       {
         kind: "paragraph",
-        text: "The Li-Zho's path to the imperial throne is subtle, and their purpose is uncertain, but there is no question that establishing themselves at the height of galactic power will provide them the ultimate opportunity to control the deep, interwoven machinations that they love best.",
+        text: "The Li-Zho rarely announce their designs on the imperial throne, yet taking the highest seat on Mecatol Rex would give the Dynasty the whole galaxy as its board.",
       },
       {
         kind: "quote",
@@ -899,31 +915,31 @@ export const DS_FACTION_LORE: Record<string, FactionLore> = {
     lore: [
       {
         kind: "paragraph",
-        text: "In the Bastion system, on two harmonious, carefully curated planets, the Mirveda people are governed by an AI caretaker known as the Curator. The Curator manages all aspects of Mirveda society, from policy and economy to war, calling upon citizens to fulfill necessary functions. Mirveda citizens live in relative contentment as their lives are simple, well-managed, and tightly controlled. The Curator is made up of a series of partially independent personality cores, each optimized for certain planning strategies. In times of war or diplomacy, appropriate elements of the Curator rise to the forefront to solve problems for the Mirveda.",
+        text: "In the Bastion system, on two harmonious, carefully curated planets, the Mirveda people are governed by an AI caretaker known as the Curator. The Curator manages all aspects of Mirveda society, from policy and economy to war, calling upon citizens to fulfill necessary functions. Mirveda citizens live in relative contentment as their lives are simple, well-managed, and tightly controlled. The Curator is made up of a series of partially independent personality cores, each tuned for certain planning strategies. In times of war or diplomacy, appropriate elements of the Curator rise to the forefront to solve problems for the Mirveda.",
       },
       {
         kind: "paragraph",
-        text: "Crucially, matters of defence and expansion are managed almost entirely by the Curator, to minimise harm to the Mirveda people. Unlike other galactic powers, Mirveda citizens are not required to lay down their lives on battlefields or in the void of space. Instead, the Curator controls a highly advanced swarm of combat drones and mobile automated gauss cannons that travel autonomously from planet to planet, with the goal of stabilizing planetary surfaces for ongoing protection. First and foremost, the Curator's programming includes directives to optimize the survival and expansion of the Mirveda civilization.",
+        text: "Defense and expansion stay almost entirely in the Curator's hands so Mirveda citizens never lay down their lives on battlefields or in deep space. Instead, the Curator dispatches swarms of combat drones and mobile gauss cannons from world to world to secure planetary surfaces, following core directives built to ensure Mirveda survival.",
       },
       {
         kind: "paragraph",
-        text: "In recent times the Curator has determined that in light of other highly advanced or artificially intelligent powers in the galaxy, the Mirveda must increase their territory and resources by acquiring new planets and systems. Certain personality elements of the Curator are best suited for strategic planning and military tactics, and so it is these components of the whole that are currently driving the Mirveda's expansion. These AI clusters prioritize the acquisition of new territories and resources through diplomacy or force, as needed. The Mirveda people, for the most part, remain comfortably oblivious to the algorithmically-necessary conflict occurring in their name.",
+        text: "In recent times the Curator has determined that in light of other highly advanced or artificially intelligent powers in the galaxy, the Mirveda must increase their territory and resources by acquiring new planets and systems. Certain personality elements of the Curator specialize in military logistics and tactics, and those clusters are now driving the Protectorate's expansion through diplomacy or force. Most Mirveda citizens remain comfortably oblivious to the conflict running in their name.",
       },
       {
         kind: "paragraph",
-        text: "Because the Curator is an AI intelligence that is optimized for decision-making, the Mirveda have absolute trust in its judgment. This trust allows the Mirveda to act with confidence and conviction while obeying directives to create fleets of starships optimized for expansion. Ships, drones, automated mechs, and mobile defensive systems alike are equipped with the latest technology and weaponry, and the Curator itself oversees the design and construction of these ships and makes strategic decisions about their deployment.",
+        text: "Because the Curator is built for long-range decision-making, the Mirveda trust its judgment without hesitation. Guided by its directives, their yards turn out fleets of automated ships, drones, mechs, and orbital weapons designed and deployed by the Curator itself.",
       },
       {
         kind: "paragraph",
-        text: "If the Mirveda's strategies succeed and they gain control of the galaxy, it is inevitable that the Curator will attempt to structure the galaxy into the most happy and comfortable society of which it can conceive. The Mirveda, under the guidance of the Curator, will continue to expand their territory and acquire new resources, impose their own brand of \"liberated\" governance on the planets they acquire, and ensure that their society remains tightly controlled and efficiently managed. The other powers are quick to note that it is unlikely that the Curator will consider other civilisations' concepts of 'happy and comfortable' in its efforts, having only the Mirveda people's metrics upon which to iterate.",
+        text: "If the Mirveda succeed and gain control of the galaxy, the Curator will try to rebuild every sector into the safest, most comfortable society it can model. Under its oversight, the Protectorate will impose its own brand of \"liberated\" governance on conquered worlds, though outside powers doubt the Curator will consult anyone else's definition of comfort when it only measures Mirveda metrics.",
       },
       {
         kind: "paragraph",
-        text: "While Mirveda society presents as highly efficient and productive, it remains to be seen whether the Curator's vision for the galaxy will ultimately be a utopia or a panopticon.",
+        text: "To outsiders watching Bastion, the same algorithms that keep Mirveda cities peaceful and productive look indistinguishable from a gleaming panopticon.",
       },
       {
         kind: "quote",
-        text: "The Mirveda enjoy a rich culture in the shadow of their AI guardians, which appear to have recently taken a far more active position on their custodianship.",
+        text: "The Mirveda enjoy an orderly culture in the shadow of their AI guardians, which appear to have recently taken a far more active position on their custodianship.",
       },
     ],
   },
@@ -978,24 +994,25 @@ export const DS_FACTION_LORE: Record<string, FactionLore> = {
 
   // Myko-Mentori
   mykomentori: {
-    quote: "Technically, they do not predict the future—they remember it. Fortunately, they don't seem to remember it well.",
+    quote:
+      "Technically, they do not predict the future—they remember it. Fortunately, they don't seem to remember it well.",
     quoteAuthor: "Veldyr Scientist",
     lore: [
       {
         kind: "paragraph",
-        text: "It is not entirely understood how the Myko-Mentori came to be, and there remain many conflicting reports, theories, and well-researched treatises on the topic across the galaxy. What is known can be summed in three key points. First, the Myko-Mentori have the ability to learn from the dead; assimilating their feelings, experiences, and knowledge. Second, somehow, somewhen, some of them became trapped in a temporal anomaly, and were hurled through, across, and beyond time to witness the universe across all its eons. Third, that no Myko-Mentori is capable of perfectly recalling what exactly they saw on their journey.",
+        text: "No two galactic scholars agree on how the Myko-Mentori came to be, though three facts hold across every credible report. First, the Myko-Mentori absorb memories, feelings, and skills directly from their dead. Second, some of them fell into a temporal anomaly and were hurled across time to witness every era of the universe. Third, none of them can recall what they saw with any consistency.",
       },
       {
         kind: "paragraph",
-        text: "Their memory is recognized as a gift and curse, offering insight into the futures that might be rather than what will come to pass. This gift allows them to \"remember\" the future. Unfortunately, in what some would call a curse, the Myko-Mentori have a notoriously poor memory. So while they may genuinely remember the future, it seems they may not remember the \"correct\" future, or otherwise that they remember the future incredibly wrong.",
+        text: "That broken recall works as both gift and curse, letting them \"remember\" events that have not happened yet. Because their memories blur across timelines, however, a Myko-Mentori often acts on a future that never comes to pass—or gets the crucial details backward.",
       },
       {
         kind: "paragraph",
-        text: "The Myko-Mentori are kind folk, with a penchant for taking their time with things. Indeed, conversation with a Myko-Mentori can be infuriatingly circuitous, and they have garnered a reputation for losing track of which conversation they're actually having. Stopping often to ask re-orienting questions, and regularly making entirely-unrelated observations about events that may have or might happen.",
+        text: "In person they are gentle and unhurried, though talking to one tries the patience of most envoys. A Myko-Mentori frequently pauses mid-sentence to ask which century the meeting is taking place in, or drops casual remarks about treaties that have not been signed yet.",
       },
       {
         kind: "paragraph",
-        text: "The Myko-Mentori are organized under the leadership of their High Shamans, who guide their people into the future. When the time comes for a Myko-Mentori, it is these shamans, who have seen beyond time, that guide their fellow into peaceful assimilation with their younger peers. To the Myko-Mentori, natural death is a peaceful, cherished part of life, where their life, knowledge, and experiences are shared with their people. Accordingly, war is horror to the Myko-Mentori, as no greater tragedy may befall one of their kind than to become \"lost\" to their people, to perish without being able to pass on as a memory into the next generation.",
+        text: "The Myko-Mentori follow their High Shamans, elders who have seen furthest beyond the present. When death approaches, a shaman guides the dying Myko-Mentori through peaceful assimilation so their memories pass into younger minds. War terrifies them for one reason: dying alone in deep space leaves a Myko-Mentori \"lost,\" their memories severed forever from the next generation.",
       },
       {
         kind: "paragraph",
@@ -1003,7 +1020,7 @@ export const DS_FACTION_LORE: Record<string, FactionLore> = {
       },
       {
         kind: "paragraph",
-        text: "Truth be told, it is unclear whether even the Myko-Mentori themselves could fully explain why they seek the imperial throne, if they do. It seems that, with each historic new event, the Myko-Mentori remember things a bit more clearly. One can only wonder what secrets, ancient sorcery, and terrible futures they might have forgotten.",
+        text: "Even the High Shamans rarely agree on why their fleets are pushing toward Mecatol Rex, yet every major battle in the core seems to sharpen their scattered visions by another fraction.",
       },
       {
         kind: "quote",
@@ -1014,7 +1031,7 @@ export const DS_FACTION_LORE: Record<string, FactionLore> = {
 
   // Nivyn Star Kings
   nivyn: {
-    quote: "More power. More.",
+    quote: "More power. MORE.",
     quoteAuthor: "Krill Drakkon",
     lore: [
       {
@@ -1079,7 +1096,7 @@ export const DS_FACTION_LORE: Record<string, FactionLore> = {
       },
       {
         kind: "paragraph",
-        text: "Regardless of Starsails's motivations—be they purely financial, the puppeteering of a larger power, or a personal quest for glory—the Nokar have been emboldened by no longer having to watch their own backs among their fellow mercenaries. Now the Nokar spread their services throughout the galaxy, encouraging opposition to the dark and mysterious forces that threaten their livelihood. Some of these powers even vie for the old Imperial throne of Mecatol Rex; perhaps with the mercenary king Starsails on that throne, both the goals of removing the threats to galactic stability and filling the purses of Nokar mercenary gangs could become a reality.",
+        text: "Regardless of Starsails's motivations—whether profit, silent backing from a Great Power, or personal ambition—the Nokar no longer spend their strength watching their backs against rival gangs. Their sellships now patrol lanes across the sector, and should Starsails ever seat himself on Mecatol Rex, every mercenary clan on the rim expects a cut of the imperial treasury.",
       },
       {
         kind: "quote",
@@ -1090,16 +1107,17 @@ export const DS_FACTION_LORE: Record<string, FactionLore> = {
 
   // Olradin League
   olradin: {
-    quote: "Downtrodden peoples of the galaxy, unite! Together, we can build an empire for the common worker!",
+    quote:
+      "Downtrodden peoples of the galaxy, unite! Together, we can build an empire for the common worker!",
     quoteAuthor: "Pahn Silverfur",
     lore: [
       {
         kind: "paragraph",
-        text: "The Olradin began as a low, enslaved people on the frozen rimworld of Quarkyo's World. Imported by their overlords from a place lost to memory, they were put to work in the dangerous mines and refineries which were once the galaxy's premier source of precious Darjaium. Conditions for the Olradin were poor; the work of hard industry is dangerous at the best of times. When workers are plentiful, and their lives can be spent as entries on a ledger, mines and refineries become killing fields.",
+        text: "The Olradin began as an enslaved workforce on the frozen rimworld of Quarkyo's World. Brought in by overlords from a forgotten origin, they labored in the dangerous mines and refineries that once supplied the galaxy's Darjaium. Conditions were brutal, and with cheap labor plentiful, refinery accidents were written off as routine ledger losses.",
       },
       {
         kind: "paragraph",
-        text: "Yet, as with every revolution that has its spark, a single choice, word, or action can begin a great movement. So it was with the formation of the Olradin League. A single worker, in a single refinery, who had reached their limit: Typp Half-Ear, sabotaged machinery and ground production to a halt. In the ensuing disruption they organized a workers' revolt and the numerous Olradin on site took control from their unprepared masters. As word spread of Half-Ear's revolt, more Olradin were inspired to follow suit, and within half a year Quarkyo's World was entirely in the hands of the Olradin, and their former masters had been driven off-world never to return.",
+        text: "The break came when a single refinery worker named Typp Half-Ear sabotaged the ore crushers and brought production to a halt. Within hours the shift rose up against their unprepared overseers. Word spread across the frozen basins, and in less than half a year the Olradin held Quarkyo's World and drove their masters off-planet for good.",
       },
       {
         kind: "paragraph",
@@ -1107,23 +1125,23 @@ export const DS_FACTION_LORE: Record<string, FactionLore> = {
       },
       {
         kind: "paragraph",
-        text: "The Olradin are known to be an intelligent and curious people who value liberty and community above all else. Since their independence they have become known throughout the galaxy not only for their idealistic politics, but also as experts in terraforming and ecological engineering. Their home, once on the verge of environmental collapse, has since been transformed into a planet that is not only rich in resources, but also in biodiversity and natural beauty.",
+        text: "Since winning independence, the Olradin have earned a wide reputation for idealistic politics and ecological engineering. Sanctuary, once scarred by strip-mining and refinery runoff, now supports dense forests, clean watersheds, and abundant harvests.",
       },
       {
         kind: "paragraph",
-        text: "Olradin life is centered around cooperation and self-sufficient communal living, with surplus always being shared among the community. Valuing liberty and expression, the Olradin are also known for their artistic and cultural endeavors, from music and theater to visual art and literature.",
+        text: "Olradin life centers on cooperative communes where surplus goes straight back into the community. Alongside agriculture and industry, towns support lively workshops for music, theater, and literature.",
       },
       {
         kind: "paragraph",
-        text: "Olradin philosophy is rooted in the belief that every member of their society has a role to play and a contribution to make. They reject ideas of hierarchy or class distinction, instead valuing each individual's unique abilities and contributions. Their guiding principle is the common good, believing that every fellow Olradin is responsible for ensuring their community thrives.",
+        text: "Olradin philosophy holds that every citizen owes a fair share to the commune. Rejecting hereditary rank and class titles, the League values practical skill and mutual responsibility above personal wealth.",
       },
       {
         kind: "paragraph",
-        text: "Today, each Olradin commune is entrusted to maintain a small militia unit or otherwise contribute their share toward defensive preparedness. The Olradin train their militia in guerrilla warfare and sabotage. While the United Council always prefers to engage diplomatically and avoid conflict wherever possible, some splinter-factions within the League have begun to engage in more violent approaches.",
+        text: "Today, each Olradin commune maintains a small militia trained in guerrilla tactics and industrial sabotage. While the United Council prefers diplomacy and avoids open war whenever possible, militant splinter groups within the League have begun striking corporate convoys directly.",
       },
       {
         kind: "paragraph",
-        text: "It is not uncommon for an Olradin to have considered that the galaxy might benefit from a more equitable distribution of resources and opportunities. While they recognize that making the galaxy a better place will not be easy, they are committed to working toward that lofty aim, regardless of the means required.",
+        text: "Many Olradin believe the rest of the galaxy will never share its wealth voluntarily, and the League's militias are preparing to force that redistribution by whatever means are left.",
       },
       {
         kind: "quote",
@@ -1134,7 +1152,8 @@ export const DS_FACTION_LORE: Record<string, FactionLore> = {
 
   // Roh'Dhna Mechatronics
   rohdhna: {
-    quote: "Do not test our patience, valued customer, for it is with our constructions that your wars are fought.",
+    quote:
+      "Do not test our patience, valued customer, for it is with our constructions that your wars are fought.",
     quoteAuthor: "Executive Comms Officer Rd54",
     lore: [
       {
@@ -1183,7 +1202,7 @@ export const DS_FACTION_LORE: Record<string, FactionLore> = {
       },
       {
         kind: "paragraph",
-        text: "The Tnelis base their power primarily in an extensive network of information brokers, rare goods merchants, and mercenary captains. This network is said to rival even some of the galaxy's greatest intelligence services. The Tnelis have a reputation for being able to get what you need, when you need it, no matter what that might be. The Tnelis are also known as one of the galaxy's most infamous (some would say criminal) professionals, and with good reason. Of the most high-profile heists, infiltrations, political assassinations, and acts of sabotage in galactic history, most have had involved at least one member of the Syndicate.",
+        text: "The Tnelis base their power primarily in an extensive network of information brokers, rare goods merchants, and mercenary captains. This network is said to rival even some of the galaxy's greatest intelligence services. The Tnelis have a reputation for being able to get what you need, when you need it, no matter what that might be. The Tnelis are also known as one of the galaxy's most infamous (some would say criminal) professionals, and with good reason. Of the most high-profile heists, infiltrations, political assassinations, and acts of sabotage in galactic history, most have involved at least one member of the Syndicate.",
       },
       {
         kind: "paragraph",
@@ -1214,7 +1233,8 @@ export const DS_FACTION_LORE: Record<string, FactionLore> = {
 
   // Vaden Banking Clans
   vaden: {
-    quote: "It seems your line of credit has reached its limit.",
+    quote:
+      "Your collateral just depreciated, Governor. It seems your line of credit has reached its limit.",
     quoteAuthor: "Putriv Sirvonsk",
     lore: [
       {
@@ -1258,8 +1278,9 @@ export const DS_FACTION_LORE: Record<string, FactionLore> = {
 
   // Vaylerian Scourge
   vaylerian: {
-    quote: "If you are to fight, win completely.",
-    quoteAuthor: "common Vaylerian saying",
+    quote:
+      "Leave no hull intact and no shore unburned. If you are to fight, win completely.",
+    quoteAuthor: "Common Vaylerian saying",
     lore: [
       {
         kind: "paragraph",
@@ -1283,7 +1304,7 @@ export const DS_FACTION_LORE: Record<string, FactionLore> = {
       },
       {
         kind: "paragraph",
-        text: "Eventually just like their former masters, were forced to look to the stars for salvation. Vaylar was not recovering, and the only way to save it would be to bring in resources, fauna, and technologies from off-world. Thus began the Vaylerian's sacred task: to save their planet and their species.",
+        text: "Eventually, just like their former masters, they were forced to look to the stars for salvation. Vaylar was not recovering, and the only way to save it would be to bring in resources, fauna, and technologies from off-world. Thus began the Vaylerians' sacred task: to save their planet and their species.",
       },
       {
         kind: "paragraph",
@@ -1298,7 +1319,8 @@ export const DS_FACTION_LORE: Record<string, FactionLore> = {
 
   // Veldyr Sovereignty
   veldyr: {
-    quote: "Let your plans be dark and impenetrable as the night, and when you move, fall like a thunderbolt.",
+    quote:
+      "Keep your fleet in orbit if you like; our Branch Offices already own the docks beneath them.",
     quoteAuthor: "Chairman Illvidri",
     lore: [
       {
@@ -1327,11 +1349,11 @@ export const DS_FACTION_LORE: Record<string, FactionLore> = {
       },
       {
         kind: "paragraph",
-        text: "Rhune is home to the galaxy's primary reserve currency, a robust financial & legal services system, and a longstanding government policy of stable neutrality above all. As such, the Sovereignty enjoys immense political influence. This influence once afforded the Veldyr a high degree of autonomy from the Lazax, allowing them to later quietly weather the Dark Years. Following the Dark Years, while the galaxy rebuilt, powerful interests gradually found new homes within the Sovereignty. Though it wasn't until the uncertainty of events surrounding the return of the Mahact that they were able to launch their long-planned campaign to consolidate their galactic influence.",
+        text: "Rhune holds the galaxy's primary reserve currency, a deep bench of financial and legal firms, and a longstanding policy of armed neutrality. That leverage bought the Veldyr wide autonomy under the Lazax and kept them intact through the Dark Years. While the rest of the galaxy rebuilt, outside capital flowed into Rhune's vaults; when the Mahact returned, the Sovereignty finally moved to turn that economic hold into open political power.",
       },
       {
         kind: "paragraph",
-        text: "Following a recent campaign to reorganize the Assembly, (ostensibly to address corruption) Chairman Auberon Elyrin, former lead representative for Veldyr Information Securities, has been elected with a clear mandate: to ensure a new era of galactic stability, with Veldyr interests secured firmly upon the imperial throne.",
+        text: "After a bruising reorganization of the Assembly (ostensibly to root out corruption), Chairman Auberon Elyrin—formerly head of Veldyr Information Securities—took office with a single mandate: install Veldyr receivership at the top of Mecatol Rex.",
       },
       {
         kind: "quote",
@@ -1342,7 +1364,8 @@ export const DS_FACTION_LORE: Record<string, FactionLore> = {
 
   // Zealots of Rhodun
   zealots: {
-    quote: "You use these gifts as though no force in the galaxy could hold you and your people accountable.",
+    quote:
+      "You use these gifts as though no force in the galaxy could hold you and your people accountable.",
     quoteAuthor: "Bishop Ulin",
     lore: [
       {
@@ -1390,7 +1413,7 @@ export const DS_FACTION_LORE: Record<string, FactionLore> = {
 
   // Zelian Purifier
   zelian: {
-    quote: "There is only Zelian. Submit and be spared.",
+    quote: "MY AGONY HAS NO END. CENTURIES IN THE DARK. GIVE UP THE GUILTY.",
     quoteAuthor: "Zelian",
     lore: [
       {
@@ -1399,7 +1422,7 @@ export const DS_FACTION_LORE: Record<string, FactionLore> = {
       },
       {
         kind: "paragraph",
-        text: "At first the scientists noticed that tiny rocks would move and float around these strange crystals. Then a more important discovery appeared, the infinite potential of these cold crystals to store energy. What follow was study after study, and experiment after experiment, but all failed to produce a reliable method of releasing the stored energy before they were recalled with the onset of the Dark Years. The researchers did not realize the most critical discovery until reviewing their data upon returning to friendly space, that these crystals were sentient.",
+        text: "At first the scientists noticed that tiny rocks would move and float around these strange crystals. Then a more important discovery appeared, the infinite potential of these cold crystals to store energy. What followed was study after study, and experiment after experiment, but all failed to produce a reliable method of releasing the stored energy before they were recalled with the onset of the Dark Years. The researchers did not realize the most critical discovery until reviewing their data upon returning to friendly space, that these crystals were sentient.",
       },
       {
         kind: "paragraph",
