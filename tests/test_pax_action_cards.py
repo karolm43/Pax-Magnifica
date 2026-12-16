@@ -24,6 +24,7 @@ from src.core import (
     offers,
     plots,
     reaction_cards,
+    reaction_pause,
     rules_hooks,
     state_grid,
     strategic_action,
@@ -42,6 +43,7 @@ from src.core.game_state import (
     PlayerState,
     SystemState,
     TacticalStep,
+    WindowType,
 )
 from src.core.hooks.factions import firmament as fm
 from src.core.planet_stats import influence_of
@@ -474,35 +476,99 @@ def _ghost_case() -> PaxCardCase:
 # =============================================================================== Hack Election
 
 
-def _hack_setup(state: GameState, _registry: StaticDataRegistry) -> GameState:
-    built = _carry(state, _counted_agenda(
-        ELECT, "player", ["p1", "p2", "p3"],
-        {"p1": ("p1", 2), "p2": ("p2", 5), "p3": ("p3", 1)}, "p2",
-    ))
+def _hack_vote_state(
+    source: GameState,
+    *,
+    votes: Mapping[str, tuple[str, int]] | None = None,
+    step: AgendaStep = AgendaStep.VOTE,
+    last_vote_by: str | None = "p2",
+    pending: str | None = None,
+) -> GameState:
+    """PAX Hack Election: p2 has just cast votes (the AFTER voted window is open)."""
+    vote_map = dict(votes or {"p3": ("p3", 1), "p2": ("p2", 5)})
+    built = GameState(
+        phase=Phase.AGENDA,
+        round_number=3,
+        seating_order=["p1", "p2", "p3"],
+        speaker_id="p2",
+        active_player_id="p2",
+        players=_players("p1", "p2", "p3"),
+        agenda=AgendaPhaseState(
+            step=step,
+            agenda_number=1,
+            agenda_id=ELECT,
+            kind="player",
+            outcomes=["p1", "p2", "p3"],
+            vote_order=["p3", "p2", "p1"],
+            votes={
+                pid: AgendaVote(outcome=outcome, votes=count)
+                for pid, (outcome, count) in vote_map.items()
+            },
+            last_vote_by=last_vote_by,
+            pending_outcome=pending,
+        ),
+    )
     built.players["p1"].private.action_cards = ["hack"]
-    return built
+    return _carry(source, built)
 
 
-def _hack_outcome(run: PaxRun) -> str | None:
+def _hack_official_state(state: GameState) -> GameState:
+    """Official Hack Election: an agenda just revealed (vote last window)."""
+    built = GameState(
+        phase=Phase.AGENDA,
+        round_number=3,
+        seating_order=["p1", "p2", "p3"],
+        speaker_id="p2",
+        active_player_id="p2",
+        players=_players("p1", "p2", "p3"),
+        agenda=AgendaPhaseState(
+            step=AgendaStep.VOTE,
+            agenda_number=1,
+            agenda_id=ELECT,
+            kind="player",
+            outcomes=["p1", "p2", "p3"],
+            vote_order=["p3", "p1", "p2"],
+        ),
+    )
+    built.players["p1"].private.action_cards = ["hack"]
+    return _carry(state, built)
+
+
+def _hack_setup(state: GameState, registry: StaticDataRegistry) -> GameState:
+    if registry.content_set == variants.PAX:
+        return _hack_vote_state(state)
+    return _hack_official_state(state)
+
+
+def _hack_observation(run: PaxRun) -> tuple[Any, ...]:
     agenda = run.after.agenda
-    return agenda.pending_outcome if agenda is not None else None
+    if agenda is None:
+        return ()
+    return (
+        tuple(agenda.vote_order),
+        tuple(sorted((pid, vote.outcome, vote.votes) for pid, vote in agenda.votes.items())),
+    )
 
 
 def _hack_case() -> PaxCardCase:
     return PaxCardCase(
         component_key="action_cards:hack",
         setup=_hack_setup,
-        act=lambda game: _play(game, "p1", "hack", {"first": "p2", "second": "p3"}),
+        act=lambda game: _play(game, "p1", "hack", {"outcome": "p1"}),
         label="action-card:hack",
         expect_official=lambda run: _check(
-            _hack_outcome(run) == "p2",
-            "official Hack Election votes last only (no switch at the tally)",
+            run.after.agenda is not None
+            and run.after.agenda.vote_order[-1] == "p1"
+            and not run.after.agenda.votes,
+            "official Hack Election: the player votes last (no votes move)",
         ),
         expect_pax=lambda run: _check(
-            _hack_outcome(run) == "p3",
-            "PAX Hack Election switches 5 and 1 votes: p3 is ahead",
+            run.after.agenda is not None
+            and run.after.agenda.votes["p2"].outcome == "p1"
+            and run.after.agenda.votes["p2"].votes == 5,
+            "PAX Hack Election moves p2's 5 votes to p1",
         ),
-        outcome=_hack_outcome,
+        outcome=_hack_observation,
     )
 
 
@@ -577,39 +643,65 @@ def _tactical_hit_state() -> GameState:
 # ================================================================================ Overrule
 
 
-def _overrule_setup(source: GameState, _registry: StaticDataRegistry) -> GameState:
+def _overrule_gain_state(
+    source: GameState,
+    *,
+    home_for_previous: bool = False,
+    previous_cards: tuple[int, ...] = (5,),
+    exhausted: tuple[int, ...] = (),
+    hand: tuple[str, ...] = ("overrule",),
+    previous: str | None = "p2",
+    position: str = "000",
+    planet: str = "pl",
+    changes: list[dict[str, Any]] | None = None,
+) -> GameState:
+    """PAX Overrule: p1 just gained ``pl`` from p2 (the AFTER planet-gained window)."""
     state = GameState(
         phase=Phase.ACTION,
+        round_number=2,
         active_player_id="p1",
         seating_order=["p1", "p2", "p3"],
         players=_players("p1", "p2", "p3"),
+        systems={
+            position: SystemState(
+                position=position,
+                system_id="18",
+                planet_owners={planet: "p1"},
+            )
+        },
     )
     state.players["p1"].strategy_cards = [1]
-    state.players["p1"].exhausted_strategy_cards = [1]  # chosen AND exhausted
-    state.players["p2"].strategy_cards = [2]
-    state.players["p3"].strategy_cards = [3]
-    state.players["p1"].victory_points = 5
-    state.players["p2"].victory_points = 3
-    state.players["p3"].victory_points = 2
-    state.players["p1"].private.action_cards = ["overrule"]
+    state.players["p1"].commodity_value = 2
+    state.players["p1"].commodities = 0
+    state.players["p1"].strategic_cc = 2
+    state.players["p1"].private.action_cards = list(hand)
+    state.players["p2"].strategy_cards = list(previous_cards)
+    state.players["p2"].exhausted_strategy_cards = list(exhausted)
+    state.players["p2"].home_position = position if home_for_previous else "105"
+    state.players["p3"].strategy_cards = [2]
+    state.control_changes = (
+        list(changes)
+        if changes is not None
+        else [{"planet": planet, "position": position, "player": "p1", "previous": previous}]
+    )
     return _carry(source, state)
 
 
-def _overrule_tokens(run: PaxRun) -> int:
-    player = run.after.players["p1"]
-    return player.tactical_cc + player.fleet_cc + player.strategic_cc
+def _overrule_trade_goods(run: PaxRun) -> int:
+    return run.after.players["p1"].trade_goods
 
 
 def _overrule_act(game: PaxGame) -> GameState:
-    state = _play(game, "p1", "overrule", {"initiative": 1})
+    state = _play(game, "p1", "overrule", {"initiative": 5})
     if state is game.state:
         return state
     if state.pending_strategy is not None:
         state = strategic_action.submit_primary_step(
-            state, game.registry, "p1", {"planets": [], "trade_goods": 0}
+            state, game.registry, "p1", {"players": []}
         )
-        state = strategic_action.submit_primary_step(
-            state, game.registry, "p1", {"tactical": 1, "fleet": 1, "strategic": 1}
+    elif state.pending_window is not None:
+        state = strategic_action.resolve_secondary(
+            state, game.registry, "p1", execute=True, payload={}
         )
     return state
 
@@ -617,18 +709,20 @@ def _overrule_act(game: PaxGame) -> GameState:
 def _overrule_case() -> PaxCardCase:
     return PaxCardCase(
         component_key="action_cards:overrule",
-        setup=_overrule_setup,
+        setup=lambda state, _registry: _overrule_gain_state(state),
         act=_overrule_act,
         label="action-card:overrule",
         expect_official=lambda run: _check(
-            _overrule_tokens(run) == 8,
-            "official Overrule: an exhausted strategy card is out of reach",
+            _overrule_trade_goods(run) == 3,
+            "official Overrule: the primary of Trade (3 trade goods)",
         ),
         expect_pax=lambda run: _check(
-            _overrule_tokens(run) == 11,
-            "PAX Overrule with the 2-VP lead: the primary of ANY card (3 tokens)",
+            _overrule_trade_goods(run) == 0
+            and run.after.players["p1"].commodities == 2
+            and run.after.players["p1"].strategic_cc == 2,
+            "PAX Overrule: Trade's secondary without a command token",
         ),
-        outcome=_overrule_tokens,
+        outcome=_overrule_trade_goods,
     )
 
 
@@ -896,7 +990,7 @@ def test_pax_action_card_logic_is_registered_only_in_pax(
     ("card", "window"),
     [
         ("bribery", (GameEvent.AGENDA_OUTCOME_RESOLVED, Moment.DURING)),
-        ("hack", (GameEvent.AGENDA_OUTCOME_RESOLVED, Moment.DURING)),
+        ("hack", (GameEvent.AGENDA_VOTES_CAST, Moment.AFTER)),
         ("confusing", (GameEvent.AGENDA_OUTCOME_RESOLVED, Moment.DURING)),
         ("ghost_squad", (GameEvent.UNITS_COMMITTED, Moment.AFTER)),
         ("dh1", (GameEvent.UNIT_SUSTAIN_DAMAGE, Moment.AFTER)),
@@ -1081,31 +1175,36 @@ def test_ghost_squad_pax_needs_no_second_planet(pax_registry: StaticDataRegistry
     assert row["playable"]
 
 
-def test_overrule_pax_requires_the_vp_lead(pax_registry: StaticDataRegistry) -> None:
-    state = _overrule_setup(_tactical_state(1), pax_registry)
-    state.players["p1"].victory_points = 4  # only 1 ahead of p2
+def test_pax_overrule_does_not_need_a_vp_lead(pax_registry: StaticDataRegistry) -> None:
+    """U2: the 2-VP lead is gone; the card is playable at any score after the gain."""
+    state = _overrule_gain_state(_tactical_state(1))
+    state.players["p1"].victory_points = 0
+    state.players["p2"].victory_points = 9
     rules_hooks.bind_registry(pax_registry)
     try:
-        rows = action_cards.playability(state, pax_registry, "p1")
+        row = next(
+            r for r in action_cards.playability(state, pax_registry, "p1")
+            if r["card_id"] == "overrule"
+        )
+        assert row["playable"], row
     finally:
         rules_hooks.bind_registry(None)
-    row = next(r for r in rows if r["card_id"] == "overrule")
-    assert not row["playable"]
 
 
-def test_pax_hack_election_swaps_votes(pax_registry: StaticDataRegistry) -> None:
-    state = _hack_setup(_tactical_state(1), pax_registry)
+def test_pax_hack_election_moves_a_voters_votes(pax_registry: StaticDataRegistry) -> None:
+    state = _hack_vote_state(_tactical_state(1))
     rules_hooks.bind_registry(pax_registry)
     try:
-        new, _implemented = action_cards.play_action_card(
-            state, pax_registry, "p1", "hack", {"first": "p2", "second": "p3"}
+        new, implemented = action_cards.play_action_card(
+            state, pax_registry, "p1", "hack", {"outcome": "p1"}
         )
     finally:
         rules_hooks.bind_registry(None)
+    assert implemented
     agenda = new.agenda
     assert agenda is not None
-    assert agenda.votes["p2"].votes == 1 and agenda.votes["p3"].votes == 5
-    assert agenda.pending_outcome == "p3"
+    assert agenda.votes["p2"].outcome == "p1" and agenda.votes["p2"].votes == 5
+    assert agenda_phase.totals(agenda) == {"p1": 5, "p2": 0, "p3": 1}
 
 
 # ============================================================== review fixes (T-0115)
@@ -1461,31 +1560,20 @@ def test_confusing_legal_text_is_not_offered_to_the_top_voter(
     assert row["playable"] is False
 
 
-@pax_ruling("C_action_cards/hack-election/4")
-def test_hack_election_may_follow_another_outcome_change(
+@pax_ruling("C_action_cards/hack-election/5")
+def test_pax_hack_election_waits_for_another_players_vote(
     pax_registry: StaticDataRegistry,
 ) -> None:
-    """[B] a second card that changes the outcome is legal (Hack Election after Confusing)."""
-    state = _counted_agenda(
-        ELECT, "player", ["p1", "p2", "p3"],
-        {"p1": ("p1", 5), "p2": ("p2", 2), "p3": ("p3", 3)}, "p1",
-    )
-    state.players["p1"].private.action_cards = ["confusing"]
-    state.players["p2"].private.action_cards = ["hack"]
+    """P1: the PAX window is after another player's votes, not at the agenda reveal or own vote."""
+    state = _hack_official_state(_tactical_state(1))
     rules_hooks.bind_registry(pax_registry)
     try:
-        changed, _implemented = action_cards.play_action_card(
-            state, pax_registry, "p1", "confusing", {"player": "p2"}
-        )
-        rows = action_cards.playability(changed, pax_registry, "p2")
-        assert next(r for r in rows if r["card_id"] == "hack")["playable"]
-        done, implemented = action_cards.play_action_card(
-            changed, pax_registry, "p2", "hack", {"first": "p1", "second": "p3"}
-        )
+        assert not _row(state, pax_registry, "p1", "hack")["playable"]
+        voted = _hack_vote_state(_tactical_state(1))
+        voted.players["p2"].private.action_cards = ["hack"]
+        assert not _row(voted, pax_registry, "p2", "hack")["playable"]
     finally:
         rules_hooks.bind_registry(None)
-    assert implemented
-    assert done.agenda is not None and done.agenda.votes["p1"].votes == 3
 
 
 @pax_ruling("C_action_cards/ghost-squad/8")
@@ -1845,15 +1933,20 @@ def test_pax_bribery_comes_before_outcome_changing_cards(
 ) -> None:
     """Bribery is legal before Hack Election / Confusing Legal Text change the outcome,
     and no longer playable once either of them has."""
-    # After Hack Election swapped the totals.
-    state = _hack_setup(_tactical_state(1), pax_registry)
+    # After Hack Election changed the outcome (the last voter has just cast votes).
+    state = _hack_vote_state(
+        _tactical_state(1),
+        votes={"p1": ("p1", 2), "p2": ("p2", 5)},
+        step=AgendaStep.COUNTED,
+        pending="p2",
+    )
     state.players["p2"].private.action_cards = ["bribery"]
     state.players["p2"].trade_goods = 2
     rules_hooks.bind_registry(pax_registry)
     try:
         assert _row(state, pax_registry, "p2", "bribery")["playable"]
         hacked, _ = action_cards.play_action_card(
-            state, pax_registry, "p1", "hack", {"first": "p2", "second": "p3"}
+            state, pax_registry, "p1", "hack", {"outcome": "p3"}
         )
         assert not _row(hacked, pax_registry, "p2", "bribery")["playable"]
         with pytest.raises(ValueError):
@@ -2458,51 +2551,102 @@ def test_pax_ghost_squad_chooses_among_landed_planets(
         rules_hooks.bind_registry(None)
 
 
-@pax_ruling("C_action_cards/hack-election/1")
-def test_pax_hack_election_two_other_voters(pax_registry: StaticDataRegistry) -> None:
-    """Both chosen players must be other players who cast at least 1 vote: the form
-    offers only other voters, the card itself is the player's own exclusion, and with
-    a single other voter the card is not playable."""
-    state = _hack_setup(_tactical_state(1), pax_registry)
+@pax_ruling("C_action_cards/hack-election/5")
+def test_pax_hack_election_options_exclude_the_voters_outcome(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """P1: the form offers every outcome of the agenda except the one the voter chose."""
+    state = _hack_vote_state(_tactical_state(1))
     rules_hooks.bind_registry(pax_registry)
     try:
         inputs = rules_hooks.inputs_for("action_cards:hack")
         assert inputs is not None
         fields = inputs(state, pax_registry, "p1")
-        for field in fields:
-            assert {o["value"] for o in field["options"]} == {"p2", "p3"}
+        assert len(fields) == 1 and fields[0]["key"] == "outcome"
+        assert {o["value"] for o in fields[0]["options"]} == {"p1", "p3"}
         with pytest.raises(ValueError):
             action_cards.play_action_card(
-                state, pax_registry, "p1", "hack", {"first": "p1", "second": "p3"}
+                state, pax_registry, "p1", "hack", {"outcome": "p2"}
             )
-        # A player who cast no vote is not an option either.
-        assert state.agenda is not None
-        del state.agenda.votes["p3"]
-        assert not _row(state, pax_registry, "p1", "hack")["playable"]
+        with pytest.raises(ValueError):
+            action_cards.play_action_card(
+                state, pax_registry, "p1", "hack", {"outcome": "nope"}
+            )
     finally:
         rules_hooks.bind_registry(None)
 
 
-@pax_ruling("C_action_cards/hack-election/2")
-def test_pax_hack_election_switches_counts_only(
+@pax_ruling("C_action_cards/hack-election/5")
+def test_pax_hack_election_moves_all_votes_and_closes_the_window(
     pax_registry: StaticDataRegistry,
 ) -> None:
-    """Only the vote counts switch: each voter keeps the outcome they voted for, and
-    the tally (pending outcome) is counted again from the switched totals."""
-    state = _hack_setup(_tactical_state(1), pax_registry)
+    """P1: all votes of that voter move; the after-cast window closes after the change."""
+    state = _hack_vote_state(_tactical_state(1))
     rules_hooks.bind_registry(pax_registry)
     try:
         new, implemented = action_cards.play_action_card(
-            state, pax_registry, "p1", "hack", {"first": "p2", "second": "p3"}
+            state, pax_registry, "p1", "hack", {"outcome": "p3"}
+        )
+        assert implemented
+        assert new.agenda is not None
+        assert new.agenda.votes["p2"].outcome == "p3"
+        assert new.agenda.votes["p2"].votes == 5
+        assert agenda_phase.totals(new.agenda) == {"p1": 0, "p2": 0, "p3": 6}
+        assert new.agenda.last_vote_by is None
+        assert any(
+            effect.key == "action_cards:legal_text:outcome_changed"
+            for effect in new.active_effects
+        )
+        new.players["p1"].private.action_cards = ["hack"]
+        assert not _row(new, pax_registry, "p1", "hack")["playable"]
+    finally:
+        rules_hooks.bind_registry(None)
+
+
+@pax_ruling("C_action_cards/hack-election/6")
+def test_pax_hack_election_moves_additional_votes(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """P1: votes added on the agenda by other effects move with the voter's ballot."""
+    state = _hack_vote_state(
+        _tactical_state(1), votes={"p3": ("p3", 1), "p2": ("p2", 2)}
+    )
+    rules_hooks.bind_registry(pax_registry)
+    try:
+        state = agenda_phase.add_votes(state, pax_registry, "p2", 5)
+        assert state.agenda is not None and state.agenda.votes["p2"].votes == 7
+        new, implemented = action_cards.play_action_card(
+            state, pax_registry, "p1", "hack", {"outcome": "p1"}
         )
     finally:
         rules_hooks.bind_registry(None)
     assert implemented
     assert new.agenda is not None
-    assert (new.agenda.votes["p2"].outcome, new.agenda.votes["p2"].votes) == ("p2", 1)
-    assert (new.agenda.votes["p3"].outcome, new.agenda.votes["p3"].votes) == ("p3", 5)
-    assert agenda_phase.totals(new.agenda) == {"p1": 2, "p2": 1, "p3": 5}
-    assert new.agenda.pending_outcome == "p3"
+    assert (new.agenda.votes["p2"].outcome, new.agenda.votes["p2"].votes) == ("p1", 7)
+    assert agenda_phase.totals(new.agenda) == {"p1": 7, "p2": 0, "p3": 1}
+
+
+@pax_ruling("C_action_cards/hack-election/5")
+def test_pax_hack_election_opens_the_after_votes_pause(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """P1: the per-voter after-cast point pauses; the next ballot waits for it."""
+    state = _hack_vote_state(_tactical_state(1))
+    state.decks.content_set = variants.PAX
+    rules_hooks.bind_registry(pax_registry)
+    try:
+        reaction_pause.sync(state, pax_registry, now=100.0)
+        pause = state.reaction_pause
+        assert pause is not None
+        assert (pause.event, pause.moment) == ("agenda.votes_cast", "after")
+        assert pause.label == "After votes are cast"
+        assert "p1" in pause.eligible
+        voter = agenda_phase.current_voter(state)
+        assert voter == "p1"
+        with pytest.raises(ValueError, match="react"):
+            agenda_phase.abstain(state, pax_registry, voter)
+    finally:
+        rules_hooks.bind_registry(None)
 
 
 @pax_ruling("C_action_cards/hack-election/3")
@@ -2510,104 +2654,187 @@ def test_pax_hack_election_not_blocked_by_representative_government(
     pax_registry: StaticDataRegistry,
 ) -> None:
     """Representative Government does not block Hack Election: the card casts no
-    additional votes, it only switches two totals."""
-    state = _hack_setup(_tactical_state(1), pax_registry)
+    additional votes, it only moves votes that were already cast."""
+    state = _hack_vote_state(_tactical_state(1))
     state.decks.agenda_laws = {"rep_govt": "for"}
     rules_hooks.bind_registry(pax_registry)
     try:
         assert agenda_phase.votes_by_planet_count(state, "p1")
         assert _row(state, pax_registry, "p1", "hack")["playable"]
         new, implemented = action_cards.play_action_card(
-            state, pax_registry, "p1", "hack", {"first": "p2", "second": "p3"}
+            state, pax_registry, "p1", "hack", {"outcome": "p1"}
         )
     finally:
         rules_hooks.bind_registry(None)
     assert implemented
     assert new.agenda is not None
-    assert new.agenda.votes["p2"].votes == 1 and new.agenda.votes["p3"].votes == 5
+    assert new.agenda.votes["p2"].outcome == "p1"
+    assert new.agenda.votes["p2"].votes == 5
 
 
-@pax_ruling("C_action_cards/overrule/1")
-def test_pax_overrule_vp_lead_boundary(pax_registry: StaticDataRegistry) -> None:
-    """Exactly 2 VP more than every other player is enough to play; only 1 more is
-    not playable and the play itself is refused."""
-    state = _overrule_setup(_tactical_state(1), pax_registry)  # 5 vs 3 and 2
+@pax_ruling("C_action_cards/overrule/2")
+def test_pax_overrule_chooses_one_of_the_previous_controllers_cards(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """P2: the form lists that player's strategy cards (exhausted included) and nothing else."""
+    state = _overrule_gain_state(
+        _tactical_state(1), previous_cards=(2, 5), exhausted=(2,)
+    )
     rules_hooks.bind_registry(pax_registry)
     try:
         assert _row(state, pax_registry, "p1", "overrule")["playable"]
-        state.players["p1"].victory_points = 4  # only 1 ahead of p2
-        assert not _row(state, pax_registry, "p1", "overrule")["playable"]
-        with pytest.raises(ValueError, match="victory points"):
+        inputs = rules_hooks.inputs_for("action_cards:overrule")
+        assert inputs is not None
+        fields = inputs(state, pax_registry, "p1")
+        assert len(fields) == 1 and fields[0]["key"] == "initiative"
+        assert {o["value"] for o in fields[0]["options"]} == {2, 5}
+        with pytest.raises(ValueError):
             action_cards.play_action_card(
                 state, pax_registry, "p1", "overrule", {"initiative": 1}
+            )
+        # Card 2 is exhausted for p2, yet may be chosen; its state does not change.
+        new, implemented = action_cards.play_action_card(
+            state, pax_registry, "p1", "overrule", {"initiative": 2}
+        )
+        assert implemented and new.pending_window is not None
+        assert new.pending_window.context["initiative"] == 2
+        done = strategic_action.resolve_secondary(
+            new, pax_registry, "p1", execute=True, payload={"planets": []}
+        )
+    finally:
+        rules_hooks.bind_registry(None)
+    assert done.players["p2"].strategy_cards == [2, 5]
+    assert done.players["p2"].exhausted_strategy_cards == [2]
+
+
+@pax_ruling("C_action_cards/overrule/4")
+def test_pax_overrule_trigger_and_limits(pax_registry: StaticDataRegistry) -> None:
+    """P2: previous controller must hold a card; one play per planet gained."""
+    rules_hooks.bind_registry(pax_registry)
+    try:
+        no_card = _overrule_gain_state(_tactical_state(1), previous_cards=())
+        assert not _row(no_card, pax_registry, "p1", "overrule")["playable"]
+        with pytest.raises(ValueError):
+            action_cards.play_action_card(
+                no_card, pax_registry, "p1", "overrule", {"initiative": 5}
+            )
+        free_planet = _overrule_gain_state(_tactical_state(1), previous=None)
+        assert not _row(free_planet, pax_registry, "p1", "overrule")["playable"]
+        own_gain = _overrule_gain_state(_tactical_state(1), previous="p1")
+        assert not _row(own_gain, pax_registry, "p1", "overrule")["playable"]
+        twice = _overrule_gain_state(
+            _tactical_state(1),
+            hand=("overrule", "overrule"),
+            home_for_previous=True,
+        )
+        played, implemented = action_cards.play_action_card(
+            twice, pax_registry, "p1", "overrule", {"initiative": 5}
+        )
+        assert implemented and played.pending_strategy is not None
+        assert not _row(played, pax_registry, "p1", "overrule")["playable"]
+        with pytest.raises(ValueError):
+            action_cards.play_action_card(
+                played, pax_registry, "p1", "overrule", {"initiative": 5}
             )
     finally:
         rules_hooks.bind_registry(None)
 
 
-@pax_ruling("C_action_cards/overrule/2")
-def test_pax_overrule_any_strategy_card(pax_registry: StaticDataRegistry) -> None:
-    """"Any strategy card" includes an exhausted card its owner chose and a card
-    another player chose: every initiative is offered and both play."""
-    state = _overrule_setup(_tactical_state(1), pax_registry)
+@pax_ruling("C_action_cards/overrule/5")
+def test_pax_overrule_exhausted_card_works_and_stays_exhausted(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """P2: an exhausted strategy card works and its exhausted state does not change."""
+    state = _overrule_gain_state(_tactical_state(1), previous_cards=(5,), exhausted=(5,))
+    state.players["p1"].strategic_cc = 0
     rules_hooks.bind_registry(pax_registry)
     try:
         inputs = rules_hooks.inputs_for("action_cards:overrule")
         assert inputs is not None
         offered = {o["value"] for o in inputs(state, pax_registry, "p1")[0]["options"]}
-        assert offered == set(range(1, 9))
-        # p1's own card 1 is chosen AND exhausted in this setup.
+        assert offered == {5}
         new, implemented = action_cards.play_action_card(
-            state, pax_registry, "p1", "overrule", {"initiative": 1}
+            state, pax_registry, "p1", "overrule", {"initiative": 5}
         )
-        assert implemented and new.pending_strategy is not None
-        assert new.pending_strategy.initiative == 1
-        # p2's chosen (readied) card 2.
-        state = _overrule_setup(_tactical_state(1), pax_registry)
-        new, implemented = action_cards.play_action_card(
-            state, pax_registry, "p1", "overrule", {"initiative": 2}
+        assert implemented and new.pending_window is not None
+        done = strategic_action.resolve_secondary(
+            new, pax_registry, "p1", execute=True, payload={}
         )
-        assert implemented and new.pending_strategy is not None
-        assert new.pending_strategy.initiative == 2
-        assert new.pending_strategy.owner_id == "p1"
     finally:
         rules_hooks.bind_registry(None)
+    assert done.players["p2"].strategy_cards == [5]
+    assert done.players["p2"].exhausted_strategy_cards == [5]
+    assert done.players["p1"].commodities == 2
+    assert done.players["p1"].strategic_cc == 0
 
 
 @pax_ruling("C_action_cards/overrule/3")
-def test_pax_overrule_primary_no_secondary_no_exhaust(
+def test_pax_overrule_secondary_without_token_and_home_primary(
     pax_registry: StaticDataRegistry,
 ) -> None:
-    """The primary resolves with no secondary window, the strategy card does not
-    exhaust, and playing the action card is the player's action for the turn
-    (``took_action_this_turn``; it also leaves the hand)."""
-    state = _overrule_setup(_tactical_state(1), pax_registry)
-    state.players["p1"].exhausted_strategy_cards = []  # card 1 readied
+    """P2: non-home planet -> secondary with no command token (other costs apply);
+    planet in the previous controller's home system -> primary alone, no secondary."""
+    state = _overrule_gain_state(_tactical_state(1), previous_cards=(5,), exhausted=(5,))
+    state.players["p1"].strategic_cc = 0  # an empty pool still resolves the free secondary
     rules_hooks.bind_registry(pax_registry)
     try:
-        new, implemented = action_cards.play_action_card(
-            state, pax_registry, "p1", "overrule", {"initiative": 1}
+        opened, implemented = action_cards.play_action_card(
+            state, pax_registry, "p1", "overrule", {"initiative": 5}
         )
         assert implemented
-        assert "overrule" not in new.players["p1"].private.action_cards
-        # Playing the card is the player's action for the turn.
-        assert new.players["p1"].took_action_this_turn is True
-        assert new.pending_strategy is not None
-        assert new.pending_strategy.no_secondary is True
-        assert new.pending_strategy.secondary_players is None
-        assert not [o for o in new.pending_offers if o.player_id in ("p2", "p3")]
-        new = strategic_action.submit_primary_step(
-            new, pax_registry, "p1", {"planets": [], "trade_goods": 0}
+        window = opened.pending_window
+        assert window is not None and window.window_type is WindowType.STRATEGY_SECONDARY
+        assert "p1" in str(window.context.get("no_cost", ""))
+        assert "action_cards:overrule" in str(window.context.get("no_cost_why", ""))
+        assert strategic_action.secondary_pass_forbidden(opened, "p1", pax_registry)
+        with pytest.raises(ValueError, match="must resolve"):
+            strategic_action.resolve_secondary(
+                opened, pax_registry, "p1", execute=False
+            )
+        done = strategic_action.resolve_secondary(
+            opened, pax_registry, "p1", execute=True, payload={}
         )
-        new = strategic_action.submit_primary_step(
-            new, pax_registry, "p1", {"tactical": 1, "fleet": 1, "strategic": 1}
+        assert done.players["p1"].strategic_cc == 0
+        assert done.players["p1"].commodities == 2
+        assert done.pending_window is None
+        # The planet is in p1's home system, not in the previous controller's -> secondary.
+        elsewhere = _overrule_gain_state(
+            _tactical_state(1), previous_cards=(5,), exhausted=(5,)
+        )
+        elsewhere.players["p1"].home_position = "000"
+        still_secondary, _ = action_cards.play_action_card(
+            elsewhere, pax_registry, "p1", "overrule", {"initiative": 5}
+        )
+        assert still_secondary.pending_strategy is None
+        assert still_secondary.pending_window is not None
+
+        home = _overrule_gain_state(
+            _tactical_state(1),
+            home_for_previous=True,
+            previous_cards=(5,),
+            exhausted=(5,),
+        )
+        primary, implemented = action_cards.play_action_card(
+            home, pax_registry, "p1", "overrule", {"initiative": 5}
+        )
+        assert implemented and primary.pending_strategy is not None
+        assert primary.pending_strategy.initiative == 5
+        assert primary.pending_strategy.owner_id == "p1"
+        assert primary.pending_strategy.no_secondary is True
+        assert primary.pending_strategy.secondary_players is None
+        assert primary.pending_window is None
+        assert not [o for o in primary.pending_offers if o.player_id in ("p2", "p3")]
+        finished = strategic_action.submit_primary_step(
+            primary, pax_registry, "p1", {"players": []}
         )
     finally:
         rules_hooks.bind_registry(None)
-    player = new.players["p1"]
-    assert player.tactical_cc + player.fleet_cc + player.strategic_cc == 11
-    assert new.players["p1"].exhausted_strategy_cards == []
-    assert 1 in new.players["p1"].strategy_cards
+    assert finished.pending_strategy is None
+    assert finished.pending_window is None
+    assert finished.players["p1"].trade_goods == 3
+    assert finished.players["p2"].strategy_cards == [5]
+    assert finished.players["p2"].exhausted_strategy_cards == [5]
+    assert finished.players["p1"].exhausted_strategy_cards == []
 
 
 @pax_ruling(

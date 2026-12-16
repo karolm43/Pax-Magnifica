@@ -413,9 +413,17 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
             "secret": ("display", 1),
         },
     },
+    "src/core/hooks/action_card_inputs_board.py": {
+        # T-0651: PAX Overrule inputs look up the card's own open window by its id.
+        "overrule_pax_inputs": {
+            "overrule": ("registration", 1),
+        },
+    },
     "src/core/hooks/action_cards_board.py": {
         "<module>": {
             "dmz": ("display", 1),
+            # T-0651: the PAX Overrule reaction registration.
+            "overrule": ("registration", 1),
         },
         "_is_demilitarized": {
             "dmz": ("display", 1),
@@ -2713,6 +2721,8 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
             "monument": ("registration", 1),
             "sway_council": ("registration", 1),
             "trade_routes": ("registration", 1),
+            "dhw": ("registration", 1),
+            "fsn": ("registration", 1),
         },
         "auto_payment": {
             "tactical": ("display", 2),
@@ -2765,6 +2775,13 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
             "uf": ("registration", 1),
             "vast_reserves": ("registration", 3),
             "vast_territories": ("registration", 3),
+            "build_defenses": ("registration", 3),
+            "infrastructure": ("registration", 3),
+            "massive_cities": ("registration", 3),
+            "protect_border": ("registration", 3),
+            "pem": ("registration", 4),
+            "dhw": ("registration", 4),
+            "fsn": ("registration", 4),
         },
         "_official_threshold": {
             "fc": ("registration", 1),

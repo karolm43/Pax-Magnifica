@@ -21,6 +21,7 @@ from src.core.objective_progress import (
     View,
     controlled_ready_planets,
     diversify_plan,
+    fragment_matches_planet,
     has_tech_specialty,
     logic_for,
     mixed_spend_plan,
@@ -40,7 +41,11 @@ _TRADE_GOODS = {"trade_routes", "centralize_trade"}
 _TOKENS = {"lead", "galvanize"}
 _RESOURCES = {"monument", "golden_age"}
 _INFLUENCE = {"sway_council", "manipulate_law"}
+_FRAGMENTS = {"dhw"}
+_CARDS = {"fsn"}
 _MIXED = card_amounts.MIXED_OBJECTIVES
+_DW_FRAGMENTS = 2
+_DW_PLANETS = 1
 
 
 class ObjectivePayment(BaseModel):
@@ -98,9 +103,9 @@ def spend_kind(objective_id: str, registry: StaticDataRegistry) -> str | None:
         return "trade_goods"
     if objective_id in _TOKENS:
         return "tokens"
-    if objective_id == "dhw":
+    if objective_id in _FRAGMENTS:
         return "fragments"
-    if objective_id == "fsn":
+    if objective_id in _CARDS:
         return "cards"
     if objective_id in _MIXED:
         return "mixed"
@@ -161,6 +166,12 @@ def auto_payment(
         )
     if kind == "fragments":
         return ObjectivePayment(fragments=list(player.relic_fragments[:goal]))
+    if kind == "fragments_planet":
+        fragment_plan = _fragments_planet_plan(state, registry, player_id)
+        if fragment_plan is None:
+            raise ValueError("You cannot afford this objective.")
+        fragments, planet = fragment_plan
+        return ObjectivePayment(fragments=fragments, planets=[planet])
     if kind == "cards":
         return ObjectivePayment(cards=list(player.private.action_cards[:goal]))
     ready = View(state, registry, grid, player_id).ready_planets()
@@ -211,6 +222,60 @@ def _validate_tokens(
             raise ValueError(f"Not enough command tokens in the {pool} pool.")
     if sum(tokens.values()) != goal:
         raise ValueError(f"You must spend exactly {goal} command tokens.")
+
+
+def _fragments_planet_plan(
+    state: GameState,
+    registry: StaticDataRegistry,
+    player_id: str,
+) -> tuple[list[str], str] | None:
+    """Pick 2 distinct fragments and a ready planet matching one of them (PAX DHW)."""
+    player = state.players.get(player_id)
+    if player is None:
+        return None
+    fragments = list(dict.fromkeys(player.relic_fragments))
+    if len(fragments) < _DW_FRAGMENTS:
+        return None
+    ready = controlled_ready_planets(state, registry, player_id)
+    for planet_id in ready:
+        for index, first in enumerate(fragments):
+            for second in fragments[index + 1:]:
+                if fragment_matches_planet(
+                    state, registry, first, planet_id
+                ) or fragment_matches_planet(state, registry, second, planet_id):
+                    return [first, second], planet_id
+    return None
+
+
+def _validate_fragments_planet(
+    state: GameState,
+    registry: StaticDataRegistry,
+    player_id: str,
+    payment: ObjectivePayment,
+) -> None:
+    """PAX Destroy Heretical Works: 2 fragments plus 1 matching ready controlled planet."""
+    if (
+        len(payment.fragments) != _DW_FRAGMENTS
+        or len(set(payment.fragments)) != _DW_FRAGMENTS
+    ):
+        raise ValueError(f"You must purge exactly {_DW_FRAGMENTS} relic fragments.")
+    player = state.players.get(player_id)
+    owned = set(player.relic_fragments) if player is not None else set()
+    for fragment_id in payment.fragments:
+        if fragment_id not in owned:
+            raise ValueError(f"You do not have the relic fragment '{fragment_id}'.")
+    if len(payment.planets) != _DW_PLANETS:
+        raise ValueError(f"You must exhaust exactly {_DW_PLANETS} planet.")
+    planet_id = payment.planets[0]
+    if planet_id not in set(controlled_ready_planets(state, registry, player_id)):
+        raise ValueError(f"Planet {planet_id} is not yours or is already exhausted.")
+    if not any(
+        fragment_matches_planet(state, registry, fragment_id, planet_id)
+        for fragment_id in payment.fragments
+    ):
+        raise ValueError(
+            "That planet's trait does not match any purged relic fragment."
+        )
 
 
 def _validate_mixed(
@@ -278,6 +343,8 @@ def _validate(
     elif kind == "fragments":
         if len(payment.fragments) != goal or len(set(payment.fragments)) != goal:
             raise ValueError(f"You must purge exactly {goal} relic fragments.")
+    elif kind == "fragments_planet":
+        _validate_fragments_planet(state, registry, player_id, payment)
     elif kind == "cards":
         if len(payment.cards) != goal or len(set(payment.cards)) != goal:
             raise ValueError(f"You must discard exactly {goal} action cards.")
@@ -354,6 +421,9 @@ def _pay_for_objective(
                 command_tokens.spend_strategy_token(new_state, player_id, source=source)
     elif kind == "fragments":
         relic_fragments.purge_chosen(new_state, player_id, pay.fragments)
+    elif kind == "fragments_planet":
+        relic_fragments.purge_chosen(new_state, player_id, pay.fragments)
+        apply_payment(new_state, player_id, pay.planets, 0)
     elif kind == "cards":
         card_draw.discard_chosen_action_cards(new_state, player_id, pay.cards)
     elif kind == "mixed":
@@ -414,6 +484,15 @@ def spend_spec(
         spec["cards"] = list(player.private.action_cards)
     elif kind == "fragments":
         spec["fragments"] = list(player.relic_fragments)
+    elif kind == "fragments_planet":
+        spec["fragments"] = list(player.relic_fragments)
+        spec["planets"] = {
+            planet_id: {
+                "traits": sorted(planet_traits(state, registry, planet_id)),
+                "specialty": has_tech_specialty(state, registry, planet_id),
+            }
+            for planet_id in controlled_ready_planets(state, registry, player_id)
+        }
     try:
         suggested = auto_payment(state, registry, grid, player_id, objective_id)
         spec["suggested"] = suggested.model_dump()

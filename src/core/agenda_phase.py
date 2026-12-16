@@ -1332,6 +1332,7 @@ def decide_tie(
     state: GameState, registry: StaticDataRegistry, player_id: str, outcome: str
 ) -> GameState:
     """Mówca rozstrzyga remis / brak głosów (to NIE jest głos - R_agenda_phase)."""
+    timing.require_no_reaction_pause(state)  # protective pause (RULES.md 54.10)
     agenda = _require_agenda(state, AgendaStep.TIEBREAK)
     _require_speaker(state, player_id)
     chosen = _normalise_outcome(agenda, outcome)
@@ -1350,6 +1351,7 @@ def confirm_outcome(state: GameState, registry: StaticDataRegistry, player_id: s
     Raises:
         ValueError: Zły krok albo ``player_id`` nie jest mówcą.
     """
+    timing.require_no_reaction_pause(state)  # protective pause (RULES.md 54.10)
     agenda = _require_agenda(state, AgendaStep.COUNTED)
     _require_speaker(state, player_id)
     if agenda_tally.top_voter_pending(state):
@@ -2029,33 +2031,39 @@ def add_votes(
     return state
 
 
-def swap_votes(
-    state: GameState, registry: StaticDataRegistry, first: str, second: str
+def move_votes(
+    state: GameState,
+    registry: StaticDataRegistry,
+    player_id: str,
+    outcome: str,
 ) -> GameState:
-    """Hack Election (PAX): switch the NUMBER of votes cast by two other players.
+    """Hack Election (PAX): cast all of ``player_id``'s votes for another outcome instead.
 
-    Both must have cast at least 1 vote; the outcome each of them voted for does not change,
-    only the counts trade places. The result is counted again from scratch (a tie may appear or
-    disappear), exactly like additional votes after the tally (``add_votes``).
+    ``outcome`` must be a different outcome of the current agenda; every vote the player has on
+    this agenda (including additional votes) moves there. During voting the cast-votes trace
+    closes (``last_vote_by``); once the votes are tallied (``TIEBREAK``/``COUNTED``) the result
+    is counted again from scratch, so a tie may appear or disappear.
 
     Raises:
-        ValueError: Outside the ``COUNTED`` step, the same player twice, an unknown player or a
-            player who cast no votes.
+        ValueError: Outside voting/counting, an unknown player, a player with no votes, an
+            outcome outside the agenda or the outcome that player already chose.
     """
-    agenda = _require_agenda(state, AgendaStep.COUNTED)
-    if first == second:
-        raise ValueError("Choose two different players ('first', 'second').")
-    for player_id in (first, second):
-        if player_id not in state.players:
-            raise ValueError(UNKNOWN_PLAYER_MESSAGE)
-        vote = agenda.votes.get(player_id)
-        if vote is None or vote.votes < 1:
-            raise ValueError("Both players must have cast at least 1 vote.")
-    left = agenda.votes[first]
-    right = agenda.votes[second]
-    agenda.votes[first] = left.model_copy(update={"votes": right.votes})
-    agenda.votes[second] = right.model_copy(update={"votes": left.votes})
+    agenda = _require_agenda(state, AgendaStep.VOTE, AgendaStep.TIEBREAK, AgendaStep.COUNTED)
+    if player_id not in state.players:
+        raise ValueError(UNKNOWN_PLAYER_MESSAGE)
+    vote = agenda.votes.get(player_id)
+    if vote is None or vote.votes < 1:
+        raise ValueError("That player has not cast any votes on this agenda.")
+    if not isinstance(outcome, str) or outcome not in agenda.outcomes:
+        raise ValueError("Choose an outcome of the current agenda ('outcome').")
+    if outcome == vote.outcome:
+        raise ValueError("Choose an outcome other than the one that player voted for.")
+    agenda.votes[player_id] = vote.model_copy(update={"outcome": outcome})
+    agenda.last_vote_by = None
+    if agenda.step is AgendaStep.VOTE:
+        return state
     agenda.pending_outcome = None
+    agenda.tied = []
     return _close_count(state, registry)
 
 

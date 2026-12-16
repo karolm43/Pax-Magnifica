@@ -12,10 +12,14 @@ const ctx: ActivityContext = {
   systemHint: () => "",
 };
 
-function activity(facts: Activity["facts"], actor = "p1"): Activity {
+function activity(
+  facts: Activity["facts"],
+  actor = "p1",
+  action = "action_card",
+): Activity {
   return {
     kind: "misc",
-    action: "action_card",
+    action,
     actor_id: actor,
     target_id: null,
     subject: null,
@@ -51,5 +55,38 @@ describe("describeActivity — PAX action cards (T-0204)", () => {
       /is treated as the player who cast the most votes for For/,
     );
     expect(screen.getByText(/treated as/)).not.toHaveTextContent(/Proponent/);
+  });
+
+  it("describes Hack Election moving a voter's votes to another outcome (T-0651)", () => {
+    const facts = [
+      { type: "votes_moved", player_id: "p2", value: "against", detail: "for", delta: 5 },
+      { type: "action_card", player_id: "p1", value: "hack" },
+    ] as Activity["facts"];
+    const described = describeActivity(activity(facts, "p1", "update"), ctx);
+    render(
+      <>
+        <div data-testid="headline">{described.headline}</div>
+        {described.facts.map((f) => (
+          <div key={f.key}>{f.text}</div>
+        ))}
+      </>,
+    );
+    const moved = screen.getAllByText(/moved all 5 of/);
+    expect(moved.length).toBeGreaterThan(0);
+    for (const node of moved) {
+      expect(node).toHaveTextContent(
+        /Jace moved all 5 of Arborec's votes from For to Against/,
+      );
+    }
+  });
+
+  it("describes Overrule performing a strategy card ability (T-0651)", () => {
+    const facts = renderFacts([
+      { type: "overrule_performed", player_id: "p1", value: "5", detail: "secondary" },
+    ] as Activity["facts"]);
+    expect(facts).toHaveLength(1);
+    expect(screen.getByText(/performed the secondary ability/)).toHaveTextContent(
+      /performed the secondary ability of Trade/,
+    );
   });
 });

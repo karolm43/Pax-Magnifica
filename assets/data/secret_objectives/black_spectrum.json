@@ -160,5 +160,32 @@
         "points": 1,
         "homebrewReplacesID": "uf",
         "source": "black_spectrum"
+    },
+    {
+        "alias": "bsp_pem",
+        "name": "Produce en Masse",
+        "phase": "Status",
+        "text": "Have units with a combined PRODUCTION value of at least 9 in a single non-home system.",
+        "points": 1,
+        "homebrewReplacesID": "pem",
+        "source": "black_spectrum"
+    },
+    {
+        "alias": "bsp_dhw",
+        "name": "Destroy Heretical Works",
+        "phase": "Status",
+        "text": "Purge 2 of your relic fragments of any type and exhaust 1 planet you control that has a trait matching 1 of those relic fragments.",
+        "points": 1,
+        "homebrewReplacesID": "dhw",
+        "source": "black_spectrum"
+    },
+    {
+        "alias": "bsp_fsn",
+        "name": "Form a Spy Network",
+        "phase": "Status",
+        "text": "Discard 5 action cards and have 1 or more ships in a system adjacent to Mecatol Rex or another player's home planet.",
+        "points": 1,
+        "homebrewReplacesID": "fsn",
+        "source": "black_spectrum"
     }
 ]

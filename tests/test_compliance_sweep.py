@@ -772,12 +772,11 @@ EXPECTED_OBJECTIVE_CONDITION_KEYS = frozenset({
     "secret_objectives:ose",
     "secret_objectives:sai",
 })
-# The subset of those 20 the PAX sweep listed as Untested (identical text/logic):
-# the other ten were already credited there by rulings or flow scenarios.
+# The subset of those 20 the PAX sweep credits through the identical-text condition tests:
+# the other twelve are credited by their PAX rulings (Build Defenses and Construct Massive
+# Cities have different PAX texts since T-0650).
 PAX_OBJECTIVE_CONDITION_KEYS = frozenset({
-    "public_objectives:build_defenses",
     "public_objectives:corner",
-    "public_objectives:massive_cities",
     "public_objectives:unify_colonies",
     "secret_objectives:csl",
     "secret_objectives:eap",
@@ -786,13 +785,16 @@ PAX_OBJECTIVE_CONDITION_KEYS = frozenset({
     "secret_objectives:mrm",
     "secret_objectives:ose",
 })
-# The other ten mapped objectives: their PAX text differs from the official one
-# (the Black Spectrum replacements), so an official-text condition test must NOT
-# credit them in the PAX sweep (T-0503 attempt 2, the T-0452 same-text guard).
+# The mapped objectives whose PAX text differs from the official one (the Black Spectrum
+# replacements, including T-0650's Build Defenses and Construct Massive Cities), so an
+# official-text condition test must NOT credit them in the PAX sweep (T-0503 attempt 2,
+# the T-0452 same-text guard).
 PAX_DIFFERENT_TEXT_OBJECTIVE_KEYS = frozenset({
+    "public_objectives:build_defenses",
     "public_objectives:command_armada",
     "public_objectives:diversify",
     "public_objectives:engineer_marvel",
+    "public_objectives:massive_cities",
     "public_objectives:master_science",
     "public_objectives:raise_fleet",
     "secret_objectives:fwm",

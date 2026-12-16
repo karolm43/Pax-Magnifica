@@ -68,6 +68,8 @@ from src.core.hooks.action_card_inputs import (
 from src.core.hooks.card_helpers import controlled, controlled_cards, system_of_planet
 from src.core.reaction_cards import (
     ANY,
+    OTHER,
+    WINDOW_KEY,
     OpenWindow,
     card_effect_source,
     declare_reaction,
@@ -1262,48 +1264,58 @@ declare_reaction(
 
 
 # --- Hack Election ----------------------------------------------------------------------------
+# PAX 1.1 (P1, T-0651): "After another player casts votes" - the per-voter AFTER side of
+# AGENDA_VOTES_CAST; all votes that voter has cast on the agenda move to one other outcome the
+# card's player chooses. The official card (vote last) is untouched.
 
-
-def _other_voters(state: GameState, player_id: str) -> list[str]:
-    agenda = state.agenda
-    if agenda is None:
-        return []
-    return [
-        pid
-        for pid in state.players
-        if pid != player_id and pid in agenda.votes and agenda.votes[pid].votes >= 1
-    ]
+_VOTES_AFTER = ((GameEvent.AGENDA_VOTES_CAST, Moment.AFTER),)
 
 
 def _hack_pax_ok(
-    state: GameState, _r: StaticDataRegistry, player_id: str, _w: OpenWindow
+    state: GameState, _r: StaticDataRegistry, player_id: str, window: OpenWindow
 ) -> bool:
-    # [B] another card that changes the outcome may be followed by this one (Hack Election may
-    # come after Confusing Legal Text), so there is no `_outcome_changed` gate here.
-    return (
-        _counted_outcome(state) is not None
-        and len(_other_voters(state, player_id)) >= 2
-    )
+    if window.ctx.get("kind") != _KIND_VOTED:
+        return False
+    agenda = state.agenda
+    voter = window.subject
+    if (
+        agenda is None
+        or agenda.step not in _VOTING_STEPS
+        or voter is None
+        or voter == player_id
+    ):
+        return False
+    vote = agenda.votes.get(voter)
+    if vote is None or vote.votes < 1:
+        return False
+    return any(outcome != vote.outcome for outcome in agenda.outcomes)
 
 
 @register_effect_inputs("action_cards:hack", variant=_PAX)
 def hack_pax_inputs(
-    state: GameState, registry: StaticDataRegistry, player_id: str
+    state: GameState, registry: StaticDataRegistry, _player_id: str
 ) -> list[Input]:
-    voters = _other_voters(state, player_id)
-    options = _player_options(state, registry, voters)
     agenda = state.agenda
-    labelled = [
-        _option(
-            option["value"],
-            f"{option['label']} - {agenda.votes[str(option['value'])].votes} votes"
-            if agenda is not None else str(option["label"]),
-        )
-        for option in options
+    if agenda is None or agenda.last_vote_by is None:
+        return []
+    voter = agenda.last_vote_by
+    vote = agenda.votes.get(voter)
+    if vote is None or vote.votes < 1:
+        return []
+    options = [
+        _option(outcome, _outcome_label(state, registry, outcome))
+        for outcome in agenda.outcomes
+        if outcome != vote.outcome
     ]
+    if not options:
+        return []
     return [
-        _choice("first", "First player (votes switched with the second)", labelled),
-        _choice("second", "Second player", labelled),
+        _choice(
+            "outcome",
+            "Outcome the voter's votes are cast for",
+            options,
+            hint="Pick an outcome other than the one that player voted for.",
+        )
     ]
 
 
@@ -1311,22 +1323,26 @@ def hack_pax_inputs(
 def hack_pax(
     state: GameState, registry: StaticDataRegistry, player_id: str, params: Mapping[str, Any]
 ) -> None:
-    """PAX Hack Election: switch the number of votes cast between 2 other voters."""
-    voters = _other_voters(state, player_id)
-    first = params.get("first")
-    second = params.get("second")
-    if not isinstance(first, str) or not isinstance(second, str):
-        raise ValueError("Choose two players ('first', 'second').")
-    if first not in voters or second not in voters:
-        raise ValueError("Both players must have cast at least 1 vote on this agenda.")
-    agenda_phase.swap_votes(state, registry, first, second)
+    """PAX Hack Election: move all votes the last voter cast to another outcome."""
+    window = params.get(WINDOW_KEY)
+    ctx = window.get("ctx") if isinstance(window, Mapping) else None
+    if not isinstance(ctx, Mapping) or ctx.get("kind") != _KIND_VOTED:
+        raise ValueError("Play Hack Election after another player casts votes.")
+    voter = ctx.get("player")
+    if not isinstance(voter, str) or voter == player_id or voter not in state.players:
+        raise ValueError("The votes must belong to another player.")
+    _agenda_or_fail(state)
+    outcome = params.get("outcome")
+    if not isinstance(outcome, str):
+        raise ValueError("Choose an outcome ('outcome').")
+    agenda_phase.move_votes(state, registry, voter, outcome)
     active_effects.add_effect(state, OUTCOME_CHANGED, Duration.AGENDA, owner=player_id)
 
 
 declare_reaction(
     "hack",
-    points=_COUNTED,
-    subject=ANY,
+    points=_VOTES_AFTER,
+    subject=OTHER,
     condition=_hack_pax_ok,
     variant=_PAX,
 )

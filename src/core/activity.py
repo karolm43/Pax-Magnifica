@@ -737,6 +737,8 @@ def _facts(before: GameState | None, after: GameState) -> list[ActivityFact]:
     facts.extend(_pax_action_card_facts(before, after))
     facts.extend(_legendary_ability_facts(before, after))
     facts.extend(_tarrock_result_facts(before, after))
+    facts.extend(_pax_hack_overrule_facts(before, after))
+    facts.extend(_objective_scored_planet_facts(before, after))
     return facts
 
 
@@ -2469,3 +2471,80 @@ def derive_activity(label: str, before: GameState | None, after: GameState) -> A
         facts=facts,
         **base,
     )
+
+# --- PAX Hack Election and Overrule (T-0651) ------------------------------------------------
+_OVERRULE_USED_FX = "action_cards:overrule:used"  # mirror of hooks.action_cards_board.OVERRULE_USED
+
+
+def _pax_hack_overrule_facts(before: GameState, after: GameState) -> list[ActivityFact]:
+    """Facts for the PAX 1.1 Hack Election and Overrule effects (T-0651).
+
+    ``votes_moved``: the voter whose ballot outcome changed on the agenda (``value`` = the new
+    outcome, ``detail`` = the old one, ``delta`` = all votes that moved, additional votes
+    included). ``overrule_performed``: the strategy card ability Overrule performed for one
+    planet gained (``value`` = initiative, ``detail`` = primary/secondary, planet/position set).
+    """
+    facts: list[ActivityFact] = []
+    old_agenda, new_agenda = before.agenda, after.agenda
+    if old_agenda is not None and new_agenda is not None:
+        for voter, vote in new_agenda.votes.items():
+            was = old_agenda.votes.get(voter)
+            if was is not None and was.outcome != vote.outcome and vote.votes > 0:
+                facts.append(
+                    ActivityFact(
+                        type="votes_moved", player_id=voter, value=vote.outcome,
+                        detail=was.outcome, delta=vote.votes,
+                    )
+                )
+    seen = {
+        (
+            str(effect.data.get("planet") or ""),
+            str(effect.data.get("position") or ""),
+            str(effect.data.get("previous") or ""),
+            str(effect.data.get("initiative") or ""),
+            str(effect.data.get("ability") or ""),
+        )
+        for effect in before.active_effects
+        if effect.key == _OVERRULE_USED_FX
+    }
+    for effect in after.active_effects:
+        if effect.key != _OVERRULE_USED_FX:
+            continue
+        key = (
+            str(effect.data.get("planet") or ""),
+            str(effect.data.get("position") or ""),
+            str(effect.data.get("previous") or ""),
+            str(effect.data.get("initiative") or ""),
+            str(effect.data.get("ability") or ""),
+        )
+        if key in seen:
+            continue
+        seen.add(key)
+        facts.append(
+            ActivityFact(
+                type="overrule_performed", player_id=effect.owner,
+                value=str(effect.data.get("initiative") or "") or None,
+                detail=str(effect.data.get("ability") or "") or None,
+                position=str(effect.data.get("position") or "") or None,
+                planet=str(effect.data.get("planet") or "") or None,
+            )
+        )
+    return facts
+
+
+# --- PAX objective payment that exhausts a planet (T-0650) ----------------------------------
+def _objective_scored_planet_facts(before: GameState, after: GameState) -> list[ActivityFact]:
+    """A scored secret objective that exhausted a planet in the same commit names it (PAX DHW)."""
+    facts: list[ActivityFact] = []
+    for pid, new in after.players.items():
+        old = before.players.get(pid)
+        if old is None:
+            continue
+        if not any(card not in old.scored_secrets for card in new.scored_secrets):
+            continue
+        for planet in new.exhausted_planets:
+            if planet not in old.exhausted_planets:
+                facts.append(
+                    ActivityFact(type="planet_exhausted", player_id=pid, value=planet)
+                )
+    return facts

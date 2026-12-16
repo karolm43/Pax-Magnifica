@@ -439,10 +439,10 @@ New objective in PAX 1.1 (T-0650, U4/P22): the PAX entry replaces the official B
 
 - [U] Count the structures outside the counted player's own home system, for the player and for each neighbor
   alike.
-  src: rules R67.md §67.5; ticket T-0650; user 2026-12-16
+  src: card public_objectives/bsp_build_defenses; rules R67.md §67.5; ticket T-0650; user 2026-12-16
 - [U] The player needs strictly more such structures than each of 2 neighbors; fewer than 2 neighbors is not
   scorable and a tie with a neighbor is not a win (U4).
-  src: rules R67.md §67.5; ticket T-0650; user 2026-12-16
+  src: card public_objectives/bsp_build_defenses; rules R67.md §67.5; ticket T-0650; user 2026-12-16
 
 ## Construct Massive Cities
 
@@ -450,10 +450,10 @@ New objective in PAX 1.1 (T-0650, U4/P22): the PAX entry replaces the official C
 
 - [U] Count the structures outside the counted player's own home system, for the player and for each neighbor
   alike.
-  src: rules R67.md §67.5; ticket T-0650; user 2026-12-16
+  src: card public_objectives/bsp_massive_cities; rules R67.md §67.5; ticket T-0650; user 2026-12-16
 - [U] The player needs strictly more such structures than the combined total of the 2 neighbors with the lowest
   counts; fewer than 2 neighbors is not scorable (U4).
-  src: rules R67.md §67.5; ticket T-0650; user 2026-12-16
+  src: card public_objectives/bsp_massive_cities; rules R67.md §67.5; ticket T-0650; user 2026-12-16
 
 ## Destroy Heretical Works
 

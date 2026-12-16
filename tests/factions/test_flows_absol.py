@@ -677,31 +677,6 @@ def test_confusing_legal_text_role_through_the_api(pax_registry: StaticDataRegis
         flow.close()
 
 
-def test_hack_election_follows_an_outcome_change_through_the_api(
-    pax_registry: StaticDataRegistry,
-) -> None:
-    """T-0204 [B]: Hack Election is legal after Confusing Legal Text changed the elected player."""
-    flow = Flow(pax_registry, "hacan", other="arborec", third="sol", pax=True)
-    try:
-        speaker = _to_pax_agenda(flow, ["secret", "revolution"])
-        flow.post("/agenda/reveal", {"player_id": speaker})
-        _give_card(flow, flow.me, "confusing")
-        _give_card(flow, flow.other, "hack")
-        # Everyone votes for me: the rival and the third player also cast a vote.
-        _vote_everyone(flow, {flow.me: flow.me, flow.other: flow.me, flow.third: flow.me})
-        assert flow.state()["agenda"]["pending_outcome"] == flow.me
-        _play_card(flow, flow.me, "confusing", {"player": flow.other})
-        assert flow.state()["agenda"]["pending_outcome"] == flow.other
-        assert _playable(flow, flow.other, "hack")["playable"]
-        before = flow.state()["agenda"]["votes"]
-        _play_card(flow, flow.other, "hack", {"first": flow.me, "second": flow.third})
-        after = flow.state()["agenda"]["votes"]
-        assert after[flow.me]["votes"] == before[flow.third]["votes"]
-        assert after[flow.third]["votes"] == before[flow.me]["votes"]
-    finally:
-        flow.close()
-
-
 def test_ghost_squad_moves_from_several_planets_through_the_api(
     pax_registry: StaticDataRegistry,
 ) -> None:

@@ -172,8 +172,10 @@ PAUSE_POINTS: dict[Point, tuple[Point, ...]] = {
     (_E.UNITS_COMMITTED, _M.AFTER): ((_E.UNITS_COMMITTED, _M.AFTER),),
     # T-0398 (row C): "when you cast votes" - one pause per voter, before that voter's
     # cast/abstain (``agenda_phase.cast_vote``/``abstain`` already gate on any open pause).
-    # The AFTER windows of the previous voter keep today's behaviour (no pause of this ticket).
+    # T-0651: "after another player casts votes" (PAX Hack Election) - the AFTER side of the
+    # same per-voter point; the next ballot and the outcome confirmation wait.
     (_E.AGENDA_VOTES_CAST, _M.WHEN): ((_E.AGENDA_VOTES_CAST, _M.WHEN),),
+    (_E.AGENDA_VOTES_CAST, _M.AFTER): ((_E.AGENDA_VOTES_CAST, _M.AFTER),),
     # T-0398 (row C): "at the start of your turn" - the new turn's first step waits
     # (tactical activation gates on any open pause via ``timing.require_ready_for_action``).
     # The TURN/END windows at the same boundary (Crisis, Puppets) are not this ticket's points.
@@ -214,6 +216,7 @@ _PAUSE_LABELS: dict[Point, str] = {
     (_E.INVASION, _M.START): "Start of the invasion",
     (_E.UNITS_COMMITTED, _M.AFTER): "After units are committed",
     (_E.AGENDA_VOTES_CAST, _M.WHEN): "When votes are cast",
+    (_E.AGENDA_VOTES_CAST, _M.AFTER): "After votes are cast",
     (_E.TURN, _M.START): "At the start of the turn",
     (_E.TECHNOLOGY_RESEARCH, _M.AFTER): "After a technology is researched",
     (_E.SHIPS_MOVED, _M.AFTER): "After ships move into the system",

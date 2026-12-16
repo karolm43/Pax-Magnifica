@@ -69,3 +69,40 @@ describe("ObjectiveSpendForm - planet_traits (PAX Diversify Research)", () => {
     });
   });
 });
+
+
+describe("ObjectiveSpendForm - fragments_planet (PAX Destroy Heretical Works)", () => {
+  const dhw = (): ObjectiveSpend => ({
+    kind: "fragments_planet",
+    goal: 3,
+    tradeGoods: 0,
+    fragments: ["crf1", "hrf1", "irf1"],
+    planets: {
+      centauri: { traits: ["cultural"], specialty: false },
+      wellon: { traits: ["industrial"], specialty: true },
+    },
+    suggested: { fragments: ["crf1", "hrf1"], planets: ["centauri"] },
+  });
+
+  it("picks fragments and a single planet on the map, then sends both", () => {
+    const onConfirm = vi.fn();
+    render(<ObjectiveSpendForm spend={dhw()} busy={false} onConfirm={onConfirm} />);
+    expect(screen.getByText(/Purge 2 relic fragments/)).toBeInTheDocument();
+    expect(pick()?.planets).toEqual(["centauri", "wellon"]);
+    expect(screen.getByText(/2\/2 fragments, 1\/1 planet/)).toBeInTheDocument();
+    act(() => screen.getByRole("button", { name: /Pay and score/ }).click());
+    expect(onConfirm).toHaveBeenCalledWith({
+      fragments: ["crf1", "hrf1"],
+      planets: ["centauri"],
+    });
+  });
+
+  it("replaces the single map planet and refuses to pay with none", () => {
+    render(<ObjectiveSpendForm spend={dhw()} busy={false} onConfirm={() => {}} />);
+    clickOnMap("wellon");
+    expect(screen.getByText(/Picked: Wellon/)).toBeInTheDocument();
+    clickOnMap("wellon");
+    expect(screen.getByText(/Nothing picked yet/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Pay and score/ })).toBeDisabled();
+  });
+});

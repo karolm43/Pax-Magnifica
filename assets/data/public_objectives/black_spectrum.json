@@ -241,5 +241,41 @@
         "points": 1,
         "homebrewReplacesID": "sway_council",
         "source": "black_spectrum"
+    },
+    {
+        "alias": "bsp_build_defenses",
+        "name": "Build Defenses",
+        "phase": "Status",
+        "text": "Have more structures outside of your home system than each of 2 of your neighbors.",
+        "points": 1,
+        "homebrewReplacesID": "build_defenses",
+        "source": "black_spectrum"
+    },
+    {
+        "alias": "bsp_infrastructure",
+        "name": "Improve Infrastructure",
+        "phase": "Status",
+        "text": "Have structures in 3 systems other than your home system.",
+        "points": 1,
+        "homebrewReplacesID": "infrastructure",
+        "source": "black_spectrum"
+    },
+    {
+        "alias": "bsp_massive_cities",
+        "name": "Construct Massive Cities",
+        "phase": "Status",
+        "text": "Have more structures outside of your home system than the combined total of 2 of your neighbors.",
+        "points": 2,
+        "homebrewReplacesID": "massive_cities",
+        "source": "black_spectrum"
+    },
+    {
+        "alias": "bsp_protect_border",
+        "name": "Protect the Border",
+        "phase": "Status",
+        "text": "Have structures in 5 systems other than your home system.",
+        "points": 2,
+        "homebrewReplacesID": "protect_border",
+        "source": "black_spectrum"
     }
 ]

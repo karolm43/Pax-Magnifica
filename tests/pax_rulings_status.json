@@ -281,6 +281,11 @@
     "status": "not-engine",
     "reason": "dropped in PAX 1.1 (2026-12-16): U2 removed the 2 VP lead condition from the new Overrule text"
   },
+  "C_action_cards/overrule/4": {
+    "status": "covered-by-flow",
+    "reason": "tactical gains are covered by the unit and flow tests; known gap (2026-12-16): PAX 1.1 offers Overrule only after gains during a tactical action because control.set_planet_control records control_changes only while active_system is set",
+    "test": "tests.factions.test_flows_action_cards::test_pax_overrule_performs_a_secondary_through_the_api"
+  },
   "C_technology/antimass-deflectors/1": {
     "status": "not-engine",
     "reason": "dropped in PAX 1.1 (2026-12-16): P9, the beta 0.1 Antimass Deflectors text has no Space Cannon clause"
@@ -308,22 +313,6 @@
   "C_objectives/become-a-legend/2": {
     "status": "not-engine",
     "reason": "dropped in PAX 1.1 (2026-12-16): P20, a system with another player's units no longer counts"
-  },
-  "C_action_cards/hack-election/5": {
-    "status": "todo",
-    "reason": "T-0651: new beta 0.1 Hack Election window and effect; tested with the rewritten PAX action card tests"
-  },
-  "C_action_cards/hack-election/6": {
-    "status": "todo",
-    "reason": "T-0651: P1: additional votes move with the voter's votes"
-  },
-  "C_action_cards/overrule/4": {
-    "status": "todo",
-    "reason": "T-0651: P2: trigger, previous controller, one play per planet gained, no play without a strategy card"
-  },
-  "C_action_cards/overrule/5": {
-    "status": "todo",
-    "reason": "T-0651: P2: exhausted card works and its state does not change"
   },
   "C_action_cards/lucky-shot/1": {
     "status": "todo",
@@ -368,54 +357,6 @@
   "C_objectives/intimidate-council/3": {
     "status": "todo",
     "reason": "T-0647: ships in 3 non-Fracture systems"
-  },
-  "C_objectives/build-defenses/1": {
-    "status": "todo",
-    "reason": "T-0650: P22: structures outside the counted player's own home system"
-  },
-  "C_objectives/build-defenses/2": {
-    "status": "todo",
-    "reason": "T-0650: U4/P22: strictly more than each of 2 neighbors"
-  },
-  "C_objectives/construct-massive-cities/1": {
-    "status": "todo",
-    "reason": "T-0650: P22: structures outside the counted player's own home system"
-  },
-  "C_objectives/construct-massive-cities/2": {
-    "status": "todo",
-    "reason": "T-0650: U4/P22: strictly more than the sum of the 2 lowest neighbors"
-  },
-  "C_objectives/destroy-heretical-works/1": {
-    "status": "todo",
-    "reason": "T-0650: P24: purge 2 fragments and exhaust 1 matching ready planet"
-  },
-  "C_objectives/form-a-spy-network/1": {
-    "status": "todo",
-    "reason": "T-0650: P24: discard 5 action cards and have ships next to Mecatol Rex or another home"
-  },
-  "C_objectives/improve-infrastructure/1": {
-    "status": "todo",
-    "reason": "T-0650: P23: systems other than home with at least 1 structure, 3 systems"
-  },
-  "C_objectives/improve-infrastructure/2": {
-    "status": "todo",
-    "reason": "T-0650: U5: Floating Factory counts as a structure in its system"
-  },
-  "C_objectives/produce-en-masse/1": {
-    "status": "todo",
-    "reason": "T-0650: P24: combined unit PRODUCTION 9 in one non-home system"
-  },
-  "C_objectives/produce-en-masse/2": {
-    "status": "todo",
-    "reason": "T-0650: P24: Aerie Hololattice planet PRODUCTION is not a unit"
-  },
-  "C_objectives/protect-the-border/1": {
-    "status": "todo",
-    "reason": "T-0650: P23: systems other than home with at least 1 structure, 5 systems"
-  },
-  "C_objectives/protect-the-border/2": {
-    "status": "todo",
-    "reason": "T-0650: U5: Floating Factory counts as a structure in its system"
   },
   "C_promissory_notes/support-for-the-throne/13": {
     "status": "todo",

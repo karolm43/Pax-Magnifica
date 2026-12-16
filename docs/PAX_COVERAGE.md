@@ -26,12 +26,12 @@ effect is in `core` and the data supplies the amount, so no per-card hook is nee
 
 ## Summary
 
-Unique cards: **242** (copies of one card share a row; `Copies` column).
+Unique cards: **249** (copies of one card share a row; `Copies` column).
 
 | Status | Cards |
 |---|---:|
 | `partial` | 0 |
-| `coded` | 238 |
+| `coded` | 245 |
 | `inherits-official` | 0 |
 | `text-only` | 0 |
 | `official` | 4 |
@@ -39,9 +39,9 @@ Unique cards: **242** (copies of one card share a row; `Copies` column).
 | Change class | Cards |
 |---|---:|
 | numbers only | 12 |
-| official text + addition | 83 |
-| partly changed | 91 |
-| mostly new | 39 |
+| official text + addition | 86 |
+| partly changed | 96 |
+| mostly new | 38 |
 | no official counterpart | 12 |
 | identical reprint | 1 |
 | — | 4 |
@@ -67,16 +67,18 @@ is in this class - a unit's card text is not identical after masking.
 | public_objectives | `bsp_sway_council` | Sway the Council | `sway_council` | black_spectrum |
 | technologies | `bsp_ers` | E-Res Siphons | `ers` | black_spectrum |
 
-## P3 - Objectives (45)
+## P3 - Objectives (52)
 
-### public_objectives (27)
+### public_objectives (31)
 
 | Id | Name | Source | Official id | Change class | Status | Copies |
 |---|---|---|---|---|---|---:|
 | `bsp_amass_wealth` | Amass Wealth | black_spectrum | `amass_wealth` | numbers only | `coded` | 1 |
 | `bsp_become_legend` | Become a Legend | black_spectrum | `become_legend` | partly changed | `coded` | 1 |
+| `bsp_build_defenses` | Build Defenses | black_spectrum | `build_defenses` | partly changed | `coded` | 1 |
 | `bsp_centralize_trade` | Centralize Galactic Trade | black_spectrum | `centralize_trade` | numbers only | `coded` | 1 |
 | `bsp_command_armada` | Command an Armada | black_spectrum | `command_armada` | official text + addition | `coded` | 1 |
+| `bsp_massive_cities` | Construct Massive Cities | black_spectrum | `massive_cities` | partly changed | `coded` | 1 |
 | `bsp_control_borderlands` | Control the Borderlands | black_spectrum | `control_borderlands` | partly changed | `coded` | 1 |
 | `bsp_develop` | Develop Weaponry | black_spectrum | `develop` | mostly new | `coded` | 1 |
 | `bsp_diversify` | Diversify Research | black_spectrum | `diversify` | mostly new | `coded` | 1 |
@@ -87,6 +89,7 @@ is in this class - a unit's card text is not identical after masking.
 | `bsp_golden_age` | Found a Golden Age | black_spectrum | `golden_age` | numbers only | `coded` | 1 |
 | `bsp_galvanize` | Galvanize the People | black_spectrum | `galvanize` | numbers only | `coded` | 1 |
 | `bsp_vast_reserves` | Hold Vast Reserves | black_spectrum | `vast_reserves` | numbers only | `coded` | 1 |
+| `bsp_infrastructure` | Improve Infrastructure | black_spectrum | `infrastructure` | partly changed | `coded` | 1 |
 | `bsp_intimidate` | Intimidate Council | black_spectrum | `intimidate` | partly changed | `coded` | 1 |
 | `bsp_lead` | Lead from the Front | black_spectrum | `lead` | numbers only | `coded` | 1 |
 | `bsp_make_history` | Make History | black_spectrum | `make_history` | partly changed | `coded` | 1 |
@@ -95,13 +98,14 @@ is in this class - a unit's card text is not identical after masking.
 | `bsp_trade_routes` | Negotiate Trade Routes | black_spectrum | `trade_routes` | numbers only | `coded` | 1 |
 | `bsp_vast_territories` | Patrol Vast Territories | black_spectrum | `vast_territories` | official text + addition | `coded` | 1 |
 | `bsp_outer_rim` | Populate the Outer Rim | black_spectrum | `outer_rim` | partly changed | `coded` | 1 |
+| `bsp_protect_border` | Protect the Border | black_spectrum | `protect_border` | partly changed | `coded` | 1 |
 | `bsp_raise_fleet` | Raise a Fleet | black_spectrum | `raise_fleet` | official text + addition | `coded` | 1 |
 | `bsp_ancient_monuments` | Reclaim Ancient Monuments | black_spectrum | `ancient_monuments` | numbers only | `coded` | 1 |
 | `bsp_revolutionize` | Revolutionize Warfare | black_spectrum | `revolutionize` | mostly new | `coded` | 1 |
 | `bsp_subdue` | Subdue the Galaxy | black_spectrum | `subdue` | partly changed | `coded` | 1 |
 | `bsp_sway_council` | Sway the Council | black_spectrum | `sway_council` | numbers only | `coded` | 1 |
 
-### secret_objectives (18)
+### secret_objectives (21)
 
 | Id | Name | Source | Official id | Change class | Status | Copies |
 |---|---|---|---|---|---|---:|
@@ -109,8 +113,10 @@ is in this class - a unit's card text is not identical after masking.
 | `bsp_btgk` | Become the Gatekeeper | black_spectrum | `btgk` | official text + addition | `coded` | 1 |
 | `bsp_btv` | Brave the Void | black_spectrum | `btv` | official text + addition | `coded` | 1 |
 | `bsp_dyp` | Demonstrate Your Power | black_spectrum | `dyp` | partly changed | `coded` | 1 |
+| `bsp_dhw` | Destroy Heretical Works | black_spectrum | `dhw` | official text + addition | `coded` | 1 |
 | `bsp_dp` | Dictate Policy | black_spectrum | `dp` | partly changed | `coded` | 1 |
 | `bsp_eh` | Establish Hegemony | black_spectrum | `eh` | official text + addition | `coded` | 1 |
+| `bsp_fsn` | Form a Spy Network | black_spectrum | `fsn` | official text + addition | `coded` | 1 |
 | `bsp_fc` | Foster Cohesion | black_spectrum | `fc` | official text + addition | `coded` | 1 |
 | `bsp_fwm` | Fuel the War Machine | black_spectrum | `fwm` | partly changed | `coded` | 1 |
 | `bsp_gamf` | Gather a Mighty Fleet | black_spectrum | `gamf` | partly changed | `coded` | 1 |
@@ -118,6 +124,7 @@ is in this class - a unit's card text is not identical after masking.
 | `bsp_lsc` | Learn the Secrets of the Cosmos | black_spectrum | `lsc` | official text + addition | `coded` | 1 |
 | `bsp_mlp` | Master the Laws of Physics | black_spectrum | `mlp` | official text + addition | `coded` | 1 |
 | `bsp_mtm` | Mechanize The Military | black_spectrum | `mtm` | partly changed | `coded` | 1 |
+| `bsp_pem` | Produce en Masse | black_spectrum | `pem` | official text + addition | `coded` | 1 |
 | `bsp_sai` | Seize an Icon | black_spectrum | `sai` | partly changed | `coded` | 1 |
 | `bsp_sar` | Spark a Rebellion | black_spectrum | `sar` | official text + addition | `coded` | 1 |
 | `bsp_sb` | Strengthen Bonds | black_spectrum | `sb` | partly changed | `coded` | 1 |
@@ -268,7 +275,7 @@ is in this class - a unit's card text is not identical after masking.
 | `bsp_construction_rider` | Construction Rider | black_spectrum | `const_rider` | partly changed | `coded` | 1 |
 | `bsp_direct_hit1`, `bsp_direct_hit2`, `bsp_direct_hit3`, `bsp_direct_hit4` | Direct Hit | black_spectrum | `dh1` | partly changed | `coded` | 4 |
 | `bsp_ghost_squad` | Ghost Squad | black_spectrum | `ghost_squad` | official text + addition | `coded` | 1 |
-| `bsp_hack_election` | Hack Election | black_spectrum | `hack` | mostly new | `coded` | 1 |
+| `bsp_hack_election` | Hack Election | black_spectrum | `hack` | partly changed | `coded` | 1 |
 | `bsp_overrule` | Overrule | black_spectrum | `overrule` | partly changed | `coded` | 1 |
 | `bsp_salvage` | Salvage | black_spectrum | `salvage` | partly changed | `coded` | 1 |
 | `bsp_tactical_bombardment` | Tactical Bombardment | black_spectrum | `tactical` | official text + addition | `coded` | 1 |

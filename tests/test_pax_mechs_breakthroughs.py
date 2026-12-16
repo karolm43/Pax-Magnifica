@@ -381,10 +381,14 @@ def test_letani_is_a_structure_and_a_ground_force(
             _check(ship_roles.ground_force_structures(run.after, "p1") == {"mech"}, "structure")
             # C_units letani/1 + /3: a mech is a ground force, and this one is both.
             _check("mech" in ship_roles.ground_types(run.after, "p1"), "a ground force")
+            # A Letani alone outside the home system adds no structure to a scoring objective.
+            probe = run.after.clone()
+            probe.systems[_PLAIN].planet_units = {"probe": {"p1": {"mech": 1}}}
+            probe.systems[_PLAIN].planet_owners = {"probe": "p1"}
             progress, _need, _can = objective_progress.evaluate(
-                run.after, run.registry, run.game.grid, "p1", "build_defenses"
+                probe, run.registry, run.game.grid, "p1", "infrastructure"
             )
-        _check(progress == 1, "not a structure for scoring objectives (only the dock counts)")
+        _check(progress == 0, "not a structure for scoring objectives")
         _check(not capturable(run), "a structure is not captured")
         _check(capturable(run, "p2"), "other players' mechs still are")
 
@@ -398,19 +402,30 @@ def test_letani_is_a_structure_and_a_ground_force(
 def test_letani_is_not_a_structure_for_scoring_objectives(
     registry: StaticDataRegistry, pax_registry: StaticDataRegistry
 ) -> None:
-    """"... but it cannot be treated as a structure for the purpose of scoring objectives": Build
-    Defenses (structures) counts the dock and PDS only, in both games."""
+    """"... but it cannot be treated as a structure for the purpose of scoring objectives":
+    Build Defenses counts the dock and PDS only (official), and PAX Improve Infrastructure does
+    not count a system whose only unit is a Letani."""
 
-    def check(run: PaxRun) -> None:
+    def official(run: PaxRun) -> None:
         with bound_registry(run.registry):
             progress, _need, _can = objective_progress.evaluate(
                 run.after, run.registry, run.game.grid, "p1", "build_defenses"
             )
         _check(progress == 1, f"only the space dock counts, got {progress}")
 
+    def pax(run: PaxRun) -> None:
+        with bound_registry(run.registry):
+            probe = run.after.clone()
+            probe.systems[_PLAIN].planet_units = {"probe": {"p1": {"mech": 1}}}
+            probe.systems[_PLAIN].planet_owners = {"probe": "p1"}
+            progress, _need, _can = objective_progress.evaluate(
+                probe, run.registry, run.game.grid, "p1", "infrastructure"
+            )
+        _check(progress == 0, f"the Letani is not a structure, got {progress}")
+
     _run(
         _case("units:arborec_mech", _arborec, setup=_letani_setup, act=lambda _g: None,
-              official=check, pax=check, outcome=lambda _run: 0, same_in_both=True),
+              official=official, pax=pax, outcome=lambda _run: 0, same_in_both=True),
         registry, pax_registry,
     )
 

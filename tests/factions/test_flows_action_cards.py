@@ -511,6 +511,8 @@ def test_distinguished_councilor_casts_five_more_votes(
         before = int(flow.state()["agenda"]["votes"][flow.me]["votes"])
         _usable(flow, flow.me, "distinguished")
         _play(flow, flow.me, "distinguished")
+        flow.pass_reactions()  # T-0651: the after-votes pause queues the play
+        flow.finish_hold()
         after = int(flow.state()["agenda"]["votes"][flow.me]["votes"])
         assert after == before + 5
     finally:
@@ -1293,6 +1295,146 @@ def test_pax_direct_hit_copies_destroy_the_sustaining_ship(
         _play(flow, flow.other, card, {"ship": "dreadnought"})
         assert not flow.state()["systems"][position]["space_units"].get(flow.me)
         _assert_activity(flow, card)
+    finally:
+        flow.close()
+
+
+# ------------------------------------------------- PAX 1.1 Hack Election / Overrule (T-0651)
+
+
+def _pax_agenda_phase(flow: Flow, deck: list[str]) -> str:
+    """Status -> agenda phase with a fixed PAX agenda deck; returns the speaker."""
+    flow.post("/god-mode/patch", {"custodians_removed": True})
+    flow.to_status()
+    flow.finish_status()
+    service = flow.client.app.state.ctx.service  # type: ignore[attr-defined]
+    state = service.current_state().clone()
+    assert state.phase.value == "AGENDA"
+    state.decks.agenda_deck = list(deck)
+    state.decks.agenda_deck_seeded = True
+    service.replace_state(state, label="test")
+    return str(state.speaker_id)
+
+
+def _pending_voter(flow: Flow) -> str | None:
+    agenda = flow.state()["agenda"]
+    if agenda["step"] != "VOTE":
+        return None
+    for pid in agenda["vote_order"]:
+        if (
+            pid not in agenda["votes"]
+            and pid not in agenda["abstained"]
+            and pid not in agenda["blocked"]
+        ):
+            return str(pid)
+    return None
+
+
+def _vote_planets(flow: Flow, pid: str) -> list[str]:
+    home = str(flow.state()["players"][pid]["home_position"])
+    return [p for p in flow.planets(home) if (flow.registry.planets[p].influence or 0) > 0]
+
+
+@covers("pax:action_cards:hack")
+def test_pax_hack_election_moves_a_voters_votes_through_the_api(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """P1: after a vote is cast the reaction banner offers Hack Election; the play moves all
+    of that voter's votes to the chosen outcome and the tally shows it."""
+    flow = Flow(pax_registry, "sol", other="letnev", third="hacan", pax=True)
+    try:
+        speaker = _pax_agenda_phase(flow, ["revolution"])
+        flow.post("/agenda/reveal", {"player_id": speaker})
+        order = [str(pid) for pid in flow.state()["agenda"]["vote_order"]]
+        voter = order[-1]
+        actor = flow.me if flow.me != voter else flow.other
+        while (current := _pending_voter(flow)) is not None and current != voter:
+            flow.post("/agenda/abstain", {"player_id": current})
+        assert _pending_voter(flow) == voter
+        _give(flow, actor, "hack")
+        planets = _vote_planets(flow, voter)
+        assert planets
+        flow.post("/agenda/vote", {
+            "player_id": voter, "outcome": "for", "planets": planets,
+        })
+        pause = flow.state()["reaction_pause"]
+        assert pause is not None
+        assert (pause["event"], pause["moment"]) == ("agenda.votes_cast", "after"), pause
+        assert pause["label"] == "After votes are cast"
+        _usable(flow, actor, "hack")
+        before = flow.state()["agenda"]["votes"][voter]
+        _play(flow, actor, "hack", {"outcome": "against"})
+        flow.pass_reactions()  # queued play resolves when the pause closes
+        flow.finish_hold()
+        after = flow.state()["agenda"]["votes"][voter]
+        assert after["outcome"] == "against"
+        assert after["votes"] == before["votes"]
+        _assert_activity(flow, "hack")
+        entries = flow.client.get("/history/activity").json()["entries"]
+        facts = [fact for entry in entries for fact in entry["activity"]["facts"]]
+        assert any(
+            fact["type"] == "votes_moved" and fact["player_id"] == voter
+            and fact["value"] == "against" and fact["detail"] == "for"
+            for fact in facts
+        ), facts
+    finally:
+        flow.close()
+
+
+@covers("pax:action_cards:overrule")
+def test_pax_overrule_performs_a_secondary_through_the_api(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """P2: gaining another player's planet offers Overrule; the chosen strategy card's
+    secondary resolves without a command token."""
+    flow = Flow(pax_registry, "hacan", other="sol", pax=True)
+    try:
+        target = flow.invade_own_home(attackers=1)
+        home = str(flow.state()["players"][flow.me]["home_position"])
+        # No defender ground forces: the invasion goes straight to Establish Control.
+        flow.ground(home, target, flow.other, {})
+        _give(flow, flow.me, "overrule")
+        other_cards = list(flow.state()["players"][flow.other]["strategy_cards"])
+        assert 3 in other_cards, other_cards  # Politics: secondary draws 2 action cards
+        flow.post("/tactical/invasion/commit", {"commits": [
+            {"planet": target, "baseType": "infantry", "count": 1},
+        ]})
+        for _ in range(4):
+            invasion = flow.state().get("invasion")
+            if invasion and invasion["phase"] == "ESTABLISH":
+                break
+            flow.post("/tactical/invasion/next")
+        assert flow.state()["invasion"]["phase"] == "ESTABLISH"
+        pause = flow.state()["reaction_pause"]
+        assert pause is not None
+        assert (pause["event"], pause["moment"]) == ("planet.control_gained", "after"), pause
+        _usable(flow, flow.me, "overrule")
+        snapshot = flow.state()
+        before = snapshot["players"][flow.me]
+        before_other = snapshot["players"][flow.other]
+        _play(flow, flow.me, "overrule", {"initiative": 3})
+        flow.pass_reactions()  # queued play resolves when the pause closes
+        flow.finish_hold()
+        state = flow.state()
+        assert state["pending_window"] is not None, state["pending_window"]
+        assert state["pending_window"]["context"]["initiative"] == 3
+        flow.post("/strategy/secondary", {"player_id": flow.me, "execute": True})
+        state = flow.state()
+        after = state["players"][flow.me]
+        assert state["pending_window"] is None
+        assert int(after["strategic_cc"]) == int(before["strategic_cc"])  # no token spent
+        assert len(after["private"]["action_cards"]) == len(before["private"]["action_cards"]) + 1
+        other = state["players"][flow.other]
+        assert other["strategy_cards"] == other_cards
+        assert other["exhausted_strategy_cards"] == before_other["exhausted_strategy_cards"]
+        _assert_activity(flow, "overrule")
+        entries = flow.client.get("/history/activity").json()["entries"]
+        facts = [fact for entry in entries for fact in entry["activity"]["facts"]]
+        assert any(
+            fact["type"] == "overrule_performed" and fact["detail"] == "secondary"
+            and fact["value"] == "3"
+            for fact in facts
+        ), facts
     finally:
         flow.close()
 

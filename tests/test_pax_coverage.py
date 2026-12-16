@@ -82,10 +82,11 @@ def test_report_covers_every_manifest_id(pax: StaticDataRegistry) -> None:
 
 def test_report_has_the_plan_card_counts(pax: StaticDataRegistry) -> None:
     rows = _rows(pax)
-    # 214 unique non-relic cards (the ten BSP Alliance reminders are not cards, R67.6) + 28 relics.
-    assert sum(1 for row in rows if row.category is not ComponentCategory.RELIC) == 214
+    # 221 unique non-relic cards (the ten BSP Alliance reminders are not cards, R67.6; T-0650
+    # adds the 7 PAX 1.1 structure/secret objectives) + 28 relics.
+    assert sum(1 for row in rows if row.category is not ComponentCategory.RELIC) == 221
     assert sum(1 for row in rows if row.category is ComponentCategory.RELIC) == 28
-    assert len(rows) == 242
+    assert len(rows) == 249
 
 
 def test_report_lists_exactly_the_12_numbers_only_cards(pax: StaticDataRegistry) -> None:

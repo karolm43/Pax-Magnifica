@@ -1200,8 +1200,10 @@ def test_plenary_counts_for_space_dock_objective(pax_registry: StaticDataRegistr
 
 def test_plenary_counts_for_build_defenses_objective(pax_registry: StaticDataRegistry) -> None:
     state = _base_state(pax_registry)
-    planet = _planets(state, "000")[0]
-    state.systems["000"].planet_units[planet] = {"p1": {"plenaryorbital": 1}}
+    # PAX 1.1 Build Defenses counts structures outside the player's own home system; place
+    # the Plenary Orbital in p2's home system (001), where the two players are neighbours.
+    planet = _planets(state, "001")[0]
+    state.systems["001"].planet_units[planet] = {"p1": {"plenaryorbital": 1}}
     with bound_registry(pax_registry):
         value, goal, scoreable = objective_progress.evaluate(
             state, pax_registry, HexGrid(), "p1", "build_defenses"

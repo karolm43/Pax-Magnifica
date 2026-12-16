@@ -16,6 +16,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from src.core import (
+    active_effects,
     board_graph,
     board_reinforcements,
     capacity,
@@ -29,6 +30,7 @@ from src.core import (
     timing,
     variants,
 )
+from src.core.game_events import Duration, GameEvent, Moment
 from src.core.game_state import GameState, SystemState
 from src.core.hooks.card_helpers import (
     controlled,
@@ -40,6 +42,7 @@ from src.core.hooks.card_helpers import (
 from src.core.neutral import NEUTRAL_PLAYER_ID
 from src.core.planet_stats import attachment_defs
 from src.core.production import reinforcements_left
+from src.core.reaction_cards import SELF, WINDOW_KEY, OpenWindow, declare_reaction
 from src.core.registry import StaticDataRegistry
 from src.core.rules_hooks import register_effect
 from src.core.strategy_cards import CARDS
@@ -477,50 +480,112 @@ for _strategize_id in _STRATEGIZE_CARDS:  # 4 kopie karty, ten sam efekt
     register_effect(f"action_cards:{_strategize_id}")(strategize)
 
 
-# --- PAX Overrule (R67 §67.8 point 7) ---------------------------------------------------------
-# Replacement text: "If you have at least 2 victory points more than every other player in the
-# game, perform the primary ability of ANY strategy card." The VP lead (R67 67.5, user decision
-# 2026-12-02) and "any" (exhausted or chosen too, user decision 2026-12-05) are the deltas; the
-# primary itself and "no secondary" are the official ``begin_overrule_primary``.
+# --- PAX Overrule (R67 §67.8 point 7, R53 53.5.f, T-0651) -------------------------------------
+# PAX 1.1 (P2): "After you gain control of a planet that was controlled by another player: Choose
+# 1 of that player's strategy cards, even if it is exhausted. Perform its secondary ability
+# without spending a command token, or its primary ability if that planet is in that player's
+# home system." One play per planet gained; the previous controller must hold a strategy card.
+# The primary alone (no secondary for other players) is the official ``begin_overrule_primary``;
+# the no-token secondary rides the same ``no_cost`` path Archon's Gift uses.
 
 _OVER_RULE_PAX = variants.BLACK_SPECTRUM
-_OVERRULE_PAX_VP_MARGIN = 2  # "at least 2 victory points more than every other player"
+OVERRULE_USED = "action_cards:overrule:used"  # marker key (also read by core.activity)
 
 
-def overrule_pax_vp_ok(state: GameState, player_id: str) -> bool:
-    """Has the player at least 2 VP more than EVERY other player?"""
-    player = state.players.get(player_id)
-    if player is None:
-        return False
-    return all(
-        other.player_id == player_id
-        or player.victory_points >= other.victory_points + _OVERRULE_PAX_VP_MARGIN
-        for other in state.players.values()
+def _overrule_previous(state: GameState, ctx: Mapping[str, Any]) -> str | None:
+    """The previous controller named by the gained-planet window, when it is another player."""
+    raw = ctx.get("previous")
+    if not isinstance(raw, str) or raw not in state.players or raw == ctx.get("player"):
+        return None
+    return raw
+
+
+def _overrule_marker(
+    state: GameState, player_id: str, planet: str, position: str, previous: str
+) -> bool:
+    """Whether Overrule was already played for this gain (one play per planet gained)."""
+    return any(
+        effect.key == OVERRULE_USED
+        and effect.owner == player_id
+        and str(effect.data.get("planet") or "") == planet
+        and str(effect.data.get("position") or "") == position
+        and str(effect.data.get("previous") or "") == previous
+        for effect in state.active_effects
     )
 
 
-def any_strategy_initiatives(registry: StaticDataRegistry) -> list[int]:
-    """Every strategy card in play - "any", including chosen or exhausted ones."""
-    return strategy_phase.available_initiatives(registry)
+def overrule_pax_ok(
+    state: GameState, _registry: StaticDataRegistry, player_id: str, window: OpenWindow
+) -> bool:
+    """Playable after gaining another player's planet while that player holds a strategy card."""
+    previous = _overrule_previous(state, window.ctx)
+    if previous is None or not state.players[previous].strategy_cards:
+        return False
+    planet = str(window.ctx.get("planet") or "")
+    position = str(window.ctx.get("position") or "")
+    if not planet:
+        return False
+    return not _overrule_marker(state, player_id, planet, position, previous)
+
+
+declare_reaction(
+    "overrule",
+    points=((GameEvent.PLANET_CONTROL_GAINED, Moment.AFTER),),
+    subject=SELF,
+    condition=overrule_pax_ok,
+    variant=_OVER_RULE_PAX,
+)
 
 
 @register_effect("action_cards:overrule", variant=_OVER_RULE_PAX)
 def overrule_pax(
     state: GameState, registry: StaticDataRegistry, player_id: str, params: Mapping[str, Any]
 ) -> None:
-    """PAX Overrule: with a 2-VP lead, perform the primary of any strategy card."""
+    """PAX Overrule: that player's strategy card's secondary (no token) or home-primary."""
+    window = params.get(WINDOW_KEY)
+    ctx = window.get("ctx") if isinstance(window, Mapping) else None
+    if not isinstance(ctx, Mapping):
+        raise ValueError("Play Overrule after you gain control of another player's planet.")
+    previous = _overrule_previous(state, ctx)
+    if previous is None:
+        raise ValueError("That planet was not controlled by another player.")
+    planet = str(ctx.get("planet") or "")
+    position = str(ctx.get("position") or "")
+    if not planet or _overrule_marker(state, player_id, planet, position, previous):
+        raise ValueError("Overrule cannot be played again for that planet.")
+    owner = state.players[previous]
+    if not owner.strategy_cards:
+        raise ValueError("That player holds no strategy card.")
     initiative = params.get("initiative")
     if (
         isinstance(initiative, bool)
         or not isinstance(initiative, int)
-        or initiative not in any_strategy_initiatives(registry)
+        or initiative not in owner.strategy_cards
     ):
-        raise ValueError("Choose any strategy card in play ('initiative').")
-    if not overrule_pax_vp_ok(state, player_id):
-        raise ValueError(
-            f"You need at least {_OVERRULE_PAX_VP_MARGIN} victory points more than every "
-            "other player."
-        )
-    strategic_action.begin_overrule_primary(
-        state, registry, player_id, initiative, grid=board_graph.bound_grid()
+        raise ValueError("Choose 1 of that player's strategy cards ('initiative').")
+    home = board_graph.is_home_for_player(
+        state, registry, previous, position=position, planet=planet
     )
+    active_effects.add_effect(
+        state,
+        OVERRULE_USED,
+        Duration.TACTICAL_ACTION,
+        owner=player_id,
+        data={
+            "silent": True,
+            "planet": planet,
+            "position": position,
+            "previous": previous,
+            "initiative": initiative,
+            "ability": "primary" if home else "secondary",
+        },
+    )
+    if home:
+        strategic_action.begin_overrule_primary(
+            state, registry, player_id, initiative, grid=board_graph.bound_grid()
+        )
+    else:
+        strategic_action.begin_strategize_secondary(
+            state, player_id, initiative, must_resolve=True
+        )
+        strategic_action.grant_no_cost(state, player_id, "action_cards:overrule")

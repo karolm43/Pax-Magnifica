@@ -98,16 +98,24 @@ export function ObjectiveSpendForm({
   const [commodities, setCommodities] = useState(false);
 
   const { goal, kind } = spend;
-  // PAX Diversify Research: planets are chosen by clicking them on the map (AGENTS.md map-pick
-  // rule), the same `appStore.mapPick` entry every other map window uses.
+  // PAX Diversify Research and Destroy Heretical Works: planets are chosen by clicking them on
+  // the map (AGENTS.md map-pick rule), the same `appStore.mapPick` entry every other map window
+  // uses.
   const traitPlanets =
-    kind === "planet_traits"
+    kind === "planet_traits" || kind === "fragments_planet"
       ? ((spend.planets ?? {}) as Record<string, ObjectiveTraitPlanet>)
       : {};
   useMapTargets(
     { planets: Object.keys(traitPlanets) },
-    (planet) => setPlanets((current) => toggled(current, planet)),
-    { enabled: kind === "planet_traits" && !busy },
+    (planet) =>
+      setPlanets((current) =>
+        kind === "fragments_planet"
+          ? current.includes(planet)
+            ? []
+            : [planet]
+          : toggled(current, planet),
+      ),
+    { enabled: (kind === "planet_traits" || kind === "fragments_planet") && !busy },
   );
   const lendable = spend.commodities ?? 0;
   const tgMax = spend.tradeGoods + (commodities ? lendable : 0);
@@ -310,6 +318,58 @@ export function ObjectiveSpendForm({
             ? `Picked: ${planets.map(planetName).join(", ")}.`
             : "Nothing picked yet."}
         </p>
+        <div className={styles.chips}>
+          {Object.keys(traitPlanets).map((id) => (
+            <span
+              key={id}
+              className={styles.chip}
+              data-on={planets.includes(id) || undefined}
+              data-static
+            >
+              {planetName(id)} <small>{traitText(id)}</small>
+            </span>
+          ))}
+          {Object.keys(traitPlanets).length === 0 && (
+            <span className={styles.empty}>No ready planets.</span>
+          )}
+        </div>
+      </>
+    );
+  } else if (kind === "fragments_planet") {
+    const traitText = (id: string) => {
+      const info = traitPlanets[id];
+      if (!info) return "";
+      return info.traits.length > 0 ? info.traits.join(", ") : "no traits";
+    };
+    body = { fragments, planets };
+    ok = fragments.length === 2 && planets.length === 1;
+    summary =
+      `Purge 2 relic fragments and exhaust 1 planet whose trait matches one of them ` +
+      `(${fragments.length}/2 fragments, ${planets.length}/1 planet).`;
+    controls = (
+      <>
+        {spend.suggested && (
+          <AutoButton
+            disabled={busy}
+            onClick={() => {
+              setFragments(start.fragments ?? []);
+              setPlanets(start.planets ?? []);
+            }}
+          />
+        )}
+        <p className={styles.hint}>
+          Click the planet on the map.{" "}
+          {planets.length > 0
+            ? `Picked: ${planets.map(planetName).join(", ")}.`
+            : "Nothing picked yet."}
+        </p>
+        <PickChips
+          ids={spend.fragments ?? []}
+          picked={fragments}
+          onToggle={(id) => setFragments(toggled(fragments, id))}
+          label={fragmentName}
+          busy={busy}
+        />
         <div className={styles.chips}>
           {Object.keys(traitPlanets).map((id) => (
             <span

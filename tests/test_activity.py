@@ -3737,3 +3737,68 @@ def test_last_setup_commit_reports_custodians_and_revealed_objectives(
     assert len(revealed) == 2
     assert set(revealed) == set(state["objectives"]["revealed"])
 
+
+
+# --- T-0650: PAX Destroy Heretical Works scoring names the exhausted planet -------------------
+
+
+def test_pax_destroy_heretical_works_scoring_entry_names_exhausted_planet() -> None:
+    before = _state()
+    before.phase = Phase.STATUS
+    before.players["p1"].private.secret_objectives = ["dhw"]
+    before.players["p1"].relic_fragments = ["crf1", "hrf1"]
+    after = before.clone()
+    after.players["p1"].private.secret_objectives = []
+    after.players["p1"].scored_secrets = ["dhw"]
+    after.players["p1"].relic_fragments = []
+    after.players["p1"].exhausted_planets = ["centauri"]
+    entry = derive_activity("status:score:dhw", before, after)
+    assert entry is not None
+    facts = [(fact.type, fact.player_id, fact.value) for fact in entry.facts]
+    assert ("secret_scored", "p1", "dhw") in facts
+    assert ("planet_exhausted", "p1", "centauri") in facts
+
+
+
+# --- T-0651: PAX Hack Election and Overrule facts --------------------------------------------
+
+
+def test_pax_hack_election_votes_moved_in_the_feed() -> None:
+    """T-0651: Hack Election's effect is one votes_moved fact for the voter."""
+    from src.core import action_cards as cards
+    from tests.test_pax_action_cards import _hack_vote_state, _tactical_state
+
+    registry = StaticDataRegistry(content_set=variants.PAX)
+    before = _hack_vote_state(_tactical_state(1))
+    with bound_registry(registry):
+        after, implemented = cards.play_action_card(
+            before, registry, "p1", "hack", {"outcome": "p1"}
+        )
+    assert implemented
+    entry = derive_activity("action-card:hack", before, after)
+    assert entry is not None
+    moved = [fact for fact in entry.facts if fact.type == "votes_moved"]
+    assert [(fact.player_id, fact.value, fact.detail, fact.delta) for fact in moved] == [
+        ("p2", "p1", "p2", 5)
+    ]
+
+
+def test_pax_overrule_performed_in_the_feed() -> None:
+    """T-0651: Overrule names the strategy card ability it performed for the gained planet."""
+    from src.core import action_cards as cards
+    from tests.test_pax_action_cards import _overrule_gain_state, _tactical_state
+
+    registry = StaticDataRegistry(content_set=variants.PAX)
+    before = _overrule_gain_state(_tactical_state(1), home_for_previous=True)
+    with bound_registry(registry):
+        after, implemented = cards.play_action_card(
+            before, registry, "p1", "overrule", {"initiative": 5}
+        )
+    assert implemented
+    entry = derive_activity("action-card:overrule", before, after)
+    assert entry is not None
+    found = [fact for fact in entry.facts if fact.type == "overrule_performed"]
+    assert [
+        (fact.player_id, fact.value, fact.detail, fact.planet, fact.position)
+        for fact in found
+    ] == [("p1", "5", "primary", "pl", "000")]

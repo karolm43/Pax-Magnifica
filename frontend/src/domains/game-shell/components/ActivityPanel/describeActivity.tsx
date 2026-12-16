@@ -402,6 +402,8 @@ function factTier(type: string): number {
     case "executive_agenda":
     case "laws_blanked":
     case "commodities_as_tg":
+    case "votes_moved":
+    case "overrule_performed":
       return 1;
     case "planet_gained":
     case "planet_lost":
@@ -495,6 +497,27 @@ function legendaryAbilityText(fact: ActivityFact, ctx: ActivityContext): ReactNo
     <>
       {used}: placed {ship}
       {fact.position && <> in {systemNode(fact.position)}</>}
+    </>
+  );
+}
+
+/**
+ * T-0651 (PAX Hack Election): the card's player moves all of the voter's votes. The card
+ * fact names the player who played Hack Election; the entry actor is the fallback.
+ */
+function votesMovedHeadline(fact: ActivityFact, a: Activity, ctx: ActivityContext): ReactNode {
+  const playedBy = a.facts.find((f) => f.type === "action_card" && f.player_id)?.player_id;
+  const moverId = playedBy ?? a.actor_id;
+  const mover = moverId ? name(ctx, moverId) : null;
+  const voter = fact.player_id && fact.player_id !== moverId ? name(ctx, fact.player_id) : null;
+  const count = Math.abs(fact.delta ?? 0);
+  const votes = voter
+    ? <>all {count} of {voter}'s vote{count === 1 ? "" : "s"}</>
+    : <>all {count} vote{count === 1 ? "" : "s"}</>;
+  return (
+    <>
+      {mover && <>{mover} </>}moved {votes} from{" "}
+      <b>{agendaOutcomeName(ctx, fact.detail)}</b> to <b>{agendaOutcomeName(ctx, fact.value)}</b>
     </>
   );
 }
@@ -626,6 +649,14 @@ function explicitFactHeadline(fact: ActivityFact, a: Activity, ctx: ActivityCont
       return fact.value
         ? <>Agenda: <Named kind="agenda" id={fact.value} name={resolveAgendaName(fact.value)} /></>
         : null;
+    case "votes_moved":
+      return votesMovedHeadline(fact, a, ctx);
+    case "overrule_performed": {
+      const ability = fact.detail === "primary" ? "primary" : "secondary";
+      return withWho(
+        <>performed the {ability} ability of <b>{strategyCardName(ctx, fact.value)}</b></>,
+      );
+    }
     case "law_enacted":
       return fact.value
         ? <>Law in play: <Named kind="agenda" id={fact.value} name={resolveAgendaName(fact.value)} />{fact.detail && <> ({agendaOutcomeName(ctx, fact.detail)})</>}</>
@@ -1601,6 +1632,27 @@ function describeFact(
           </>
         ),
       };
+    case "votes_moved":
+      return {
+        key,
+        tone: "info",
+        text: votesMovedHeadline(fact, a, ctx),
+      };
+    case "overrule_performed": {
+      // T-0651 (PAX Overrule): one strategy card ability performed without a token (secondary)
+      // or the home-system primary.
+      const ability = fact.detail === "primary" ? "primary" : "secondary";
+      return {
+        key,
+        tone: "info",
+        text: (
+          <>
+            {prefix}performed the {ability} ability of{" "}
+            <b>{strategyCardName(ctx, fact.value)}</b>
+          </>
+        ),
+      };
+    }
     case "role_declared": {
       // T-0222 (PAX Confusing Legal Text): the player is treated as the player who cast the most
       // votes for this outcome; the previous top voter ranks right after them.

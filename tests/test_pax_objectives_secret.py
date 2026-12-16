@@ -19,8 +19,10 @@ from src.core import (
     agenda_phase,
     neighbors,
     objective_events,
+    objective_payment,
     objective_progress,
     objectives,
+    production,
     rules_hooks,
     triggers,
 )
@@ -46,10 +48,10 @@ from tests.test_pax_ruling_coverage import pax_ruling
 _COLORS = ("red", "blue", "green", "yellow")
 _STATUS_IDS = (
     "ans", "btgk", "eh", "fc", "fwm", "gamf", "hrm", "lsc",
-    "mlp", "mtm", "sai", "sb", "te",
+    "mlp", "mtm", "sai", "sb", "te", "pem", "dhw", "fsn",
 )
 _EVENT_IDS = ("btv", "dyp", "dp", "sar", "uf")
-_CONDITIONAL = frozenset({"btgk", "fc"})
+_CONDITIONAL = frozenset({"btgk", "fc", "dhw", "fsn"})
 
 
 # --- state helpers ---------------------------------------------------------------------------
@@ -278,6 +280,28 @@ def _kit_te() -> GameState:
     )
 
 
+def _kit_pem() -> GameState:
+    state = _state(
+        [_system("101", planets={"jord": "p1"})],
+        homes={"p1": "000"},
+        techs=("sd2",),
+    )
+    state.systems["101"].planet_units = {"jord": {"p1": {"spacedock": 1}}}
+    return state
+
+
+def _kit_dhw() -> GameState:
+    state = _state([_system("000")], homes={"p1": "000"})
+    state.players["p1"].relic_fragments = ["crf1", "hrf1"]
+    return state
+
+
+def _kit_fsn() -> GameState:
+    state = _state([_system("000")], homes={"p1": "000"})
+    state.players["p1"].private.action_cards = ["a1", "a2", "a3", "a4", "a5"]
+    return state
+
+
 _KIT_BOARDS: dict[str, Callable[[], GameState]] = {
     "ans": _kit_ans,
     "btgk": _kit_btgk,
@@ -292,6 +316,9 @@ _KIT_BOARDS: dict[str, Callable[[], GameState]] = {
     "sai": _kit_sai,
     "sb": _kit_sb,
     "te": _kit_te,
+    "pem": _kit_pem,
+    "dhw": _kit_dhw,
+    "fsn": _kit_fsn,
 }
 
 
@@ -438,6 +465,8 @@ def _kit_case(objective_id: str) -> PaxCardCase:
         if status_like
         else ("objective-score", "objective-bot-value")
     )
+    if objective_id in ("dhw", "fsn"):
+        mechanisms = (*mechanisms, "objective-payment")
     return PaxCardCase(
         component_key=f"secret_objectives:{objective_id}",
         label=f"status:score:{objective_id}" if status_like else None,
@@ -507,6 +536,24 @@ def _met(objective_id: str) -> GameState:
         return _kit_sb()
     if objective_id == "te":
         return _kit_te()
+    if objective_id == "pem":
+        return _kit_pem()
+    if objective_id == "dhw":
+        state = _state(
+            [_system("101", planets={"centauri": "p1"})], homes={"p1": "000"}
+        )
+        state.players["p1"].relic_fragments = ["crf1", "hrf1"]
+        return state
+    if objective_id == "fsn":
+        state = _state(
+            [
+                _system("000", system_id="18"),
+                _system("101", _units("cruiser", 1)),
+            ],
+            homes={"p1": "501"},
+        )
+        state.players["p1"].private.action_cards = ["a1", "a2", "a3", "a4", "a5"]
+        return state
     raise AssertionError(objective_id)
 
 
@@ -604,6 +651,23 @@ def _almost(objective_id: str) -> GameState:
         state = _kit_te()
         state.systems["000"].space_units["p1"] = {"cruiser": 2}
         return state
+    if objective_id == "pem":
+        # abyz (3 resources) + PAX Space Dock II (+5) = 8, one short of 9.
+        state = _state(
+            [_system("101", planets={"abyz": "p1"})],
+            homes={"p1": "000"},
+            techs=("sd2",),
+        )
+        state.systems["101"].planet_units = {"abyz": {"p1": {"spacedock": 1}}}
+        return state
+    if objective_id == "dhw":
+        state = _state([_system("000")], homes={"p1": "000"})
+        state.players["p1"].relic_fragments = ["crf1", "hrf1"]  # no matching planet
+        return state
+    if objective_id == "fsn":
+        state = _met("fsn")
+        state.players["p1"].private.action_cards = ["a1", "a2", "a3", "a4"]
+        return state
     raise AssertionError(objective_id)
 
 
@@ -676,6 +740,14 @@ def _not_met(objective_id: str) -> GameState:
     if objective_id == "te":
         state = _kit_te()
         state.systems["000"].space_units["p1"] = {"cruiser": 1}
+        return state
+    if objective_id == "pem":
+        return _state([_system("000")], homes={"p1": "000"})
+    if objective_id == "dhw":
+        return _state([_system("000")], homes={"p1": "000"})
+    if objective_id == "fsn":
+        state = _state([_system("000")], homes={"p1": "000"})
+        state.players["p1"].private.action_cards = ["a1"]
         return state
     raise AssertionError(objective_id)
 
@@ -1879,3 +1951,177 @@ def test_master_the_sciences_coexistence_counts_ocean_and_relic_do_not(
         without, pax_registry, "p1", include_coexistence=True
     ) == ["faunus", "neutera", "tinnes", "vorhal"]
     assert _progress(without, pax_registry, "master_science") == 2
+
+
+# --- T-0650: PAX 1.1 secrets Produce en Masse, Destroy Heretical Works, Form a Spy Network ---
+
+
+@pax_ruling("C_objectives/produce-en-masse/1")
+def test_pax_produce_en_masse_needs_nine_unit_production_in_one_non_home_system(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    met = _met("pem")
+    assert _progress(met, pax_registry, "pem") == 9
+    assert objective_progress.threshold("pem", met, pax_registry) == 9
+    assert objective_progress.evaluate(
+        met, pax_registry, grid_from_state(met, pax_registry), "p1", "pem"
+    ) == (9, 9, True)
+    almost = _almost("pem")
+    assert _progress(almost, pax_registry, "pem") == 8
+    # Non-home means no player's home system: p1's own home and p2's home both exclude it.
+    own_home = met.clone()
+    own_home.players["p1"].home_position = "101"
+    assert _progress(own_home, pax_registry, "pem") == 0
+    other_home = met.clone()
+    other_home.players["p2"].home_position = "101"
+    assert _progress(other_home, pax_registry, "pem") == 0
+
+
+@pax_ruling("C_objectives/produce-en-masse/2")
+def test_pax_produce_en_masse_ignores_planet_production(
+    bound_pax: StaticDataRegistry,
+) -> None:
+    """Aerie Hololattice's planet PRODUCTION is not a unit and does not count (P24)."""
+    state = _state(
+        [_system("101", planets={"centauri": "p1"})],
+        homes={"p1": "000"},
+        techs=("ah",),
+    )
+    state.players["p1"].faction = "argent"
+    state.systems["101"].planet_units = {"centauri": {"p1": {"pds": 1}}}
+    grid = grid_from_state(state, bound_pax)
+    assert production.system_production_value(state, grid, bound_pax, "p1", "101") == 1
+    assert objective_progress.progress(state, bound_pax, grid, "p1", "pem") == 0
+
+
+@pax_ruling("C_objectives/destroy-heretical-works/1")
+def test_pax_destroy_heretical_works_payment_and_exhausted_planet(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    state = _state(
+        [_system("101", planets={"centauri": "p1"})],
+        homes={"p1": "000"},
+        secret="dhw",
+    )
+    state.players["p1"].relic_fragments = ["crf1", "hrf1"]
+    grid = grid_from_state(state, pax_registry)
+    # Progress shows both parts: 2 fragments + 1 matching planet = 3.
+    assert objective_progress.progress(state, pax_registry, grid, "p1", "dhw") == 3
+    assert objective_progress.threshold("dhw", state, pax_registry) == 3
+    assert objective_progress.evaluate(state, pax_registry, grid, "p1", "dhw") == (
+        3, 3, True,
+    )
+    after = objectives.score_secret(state, pax_registry, grid, "p1", "dhw")
+    assert "dhw" in after.players["p1"].scored_secrets
+    assert after.players["p1"].victory_points == 1
+    assert after.players["p1"].relic_fragments == []
+    assert after.players["p1"].exhausted_planets == ["centauri"]
+    assert after.players["p1"].relics == []  # no relic is gained
+
+    # Unknown Relic Fragment matches any trait; explicit payment is honoured.
+    unknown = _state(
+        [_system("101", planets={"wellon": "p1"})],
+        homes={"p1": "000"},
+        secret="dhw",
+    )
+    unknown.players["p1"].relic_fragments = ["urf1", "crf1"]
+    payment = objective_payment.ObjectivePayment(
+        fragments=["urf1", "crf1"], planets=["wellon"]
+    )
+    paid = objective_payment.pay_for_objective(
+        unknown, pax_registry, grid_from_state(unknown, pax_registry),
+        "p1", "dhw", payment,
+    )
+    assert paid.players["p1"].relic_fragments == []
+    assert paid.players["p1"].exhausted_planets == ["wellon"]
+
+
+@pax_ruling("C_objectives/destroy-heretical-works/1")
+def test_pax_destroy_heretical_works_refuses_an_illegal_planet(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    state = _state(
+        [_system("101", planets={"wellon": "p1"})],  # industrial planet
+        homes={"p1": "000"},
+        secret="dhw",
+    )
+    state.players["p1"].relic_fragments = ["crf1", "hrf1"]  # cultural + hazardous
+    grid = grid_from_state(state, pax_registry)
+    with pytest.raises(ValueError, match="does not match"):
+        objective_payment.pay_for_objective(
+            state, pax_registry, grid, "p1", "dhw",
+            objective_payment.ObjectivePayment(
+                fragments=["crf1", "hrf1"], planets=["wellon"]
+            ),
+        )
+    with pytest.raises(ValueError, match="exactly 1 planet"):
+        objective_payment.pay_for_objective(
+            state, pax_registry, grid, "p1", "dhw",
+            objective_payment.ObjectivePayment(fragments=["crf1", "hrf1"]),
+        )
+    exhausted = state.clone()
+    exhausted.players["p1"].exhausted_planets = ["wellon"]
+    with pytest.raises(ValueError, match="already exhausted"):
+        objective_payment.pay_for_objective(
+            exhausted, pax_registry, grid, "p1", "dhw",
+            objective_payment.ObjectivePayment(
+                fragments=["crf1", "hrf1"], planets=["wellon"]
+            ),
+        )
+    # Without a matching ready planet the auto payment cannot cover the objective.
+    no_match = _state(
+        [_system("101", planets={"centauri": "p1"})],
+        homes={"p1": "000"},
+        secret="dhw",
+    )
+    no_match.players["p1"].relic_fragments = ["hrf1", "irf1"]
+    assert objective_progress.evaluate(
+        no_match, pax_registry, grid_from_state(no_match, pax_registry), "p1", "dhw"
+    ) == (2, 3, False)
+    with pytest.raises(ValueError, match="cannot afford"):
+        objective_payment.pay_for_objective(
+            no_match, pax_registry, grid_from_state(no_match, pax_registry), "p1", "dhw"
+        )
+
+
+@pax_ruling("C_objectives/form-a-spy-network/1")
+def test_pax_form_a_spy_network_cards_and_adjacent_ships(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    met = _met("fsn")
+    assert _progress(met, pax_registry, "fsn") == 5
+    assert objective_progress.threshold("fsn", met, pax_registry) == 5
+    # 4 cards with the ship, or 5 cards without the ship, are one short.
+    assert _progress(_almost("fsn"), pax_registry, "fsn") == 4
+    no_ship = _met("fsn")
+    no_ship.systems["101"].space_units = {}
+    assert _progress(no_ship, pax_registry, "fsn") == 4
+    # Ground forces and structures are not ships.
+    ground = _met("fsn")
+    ground.systems["101"].space_units = {}
+    ground.systems["101"].planet_units = {"centauri": {"p1": {"infantry": 3}}}
+    assert _progress(ground, pax_registry, "fsn") == 4
+    # Another player's home planet is a target; p1's own home is not.
+    other_home = _state(
+        [
+            _system("101", _units("cruiser", 1)),
+            _system("102", system_id="27"),
+        ],
+        homes={"p1": "501", "p2": "102"},
+    )
+    other_home.players["p1"].private.action_cards = ["a1", "a2", "a3", "a4", "a5"]
+    assert _progress(other_home, pax_registry, "fsn") == 5
+    own_home = _state(
+        [_system("101", _units("cruiser", 1))],
+        homes={"p1": "102"},
+    )
+    own_home.players["p1"].private.action_cards = ["a1", "a2", "a3", "a4", "a5"]
+    assert _progress(own_home, pax_registry, "fsn") == 4
+    # Scoring discards the 5 action cards in the status phase.
+    scoring = _met("fsn")
+    scoring.players["p1"].private.secret_objectives = ["fsn"]
+    after = objectives.score_secret(
+        scoring, pax_registry, grid_from_state(scoring, pax_registry), "p1", "fsn"
+    )
+    assert "fsn" in after.players["p1"].scored_secrets
+    assert after.players["p1"].private.action_cards == []

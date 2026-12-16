@@ -155,6 +155,9 @@ planet that was controlled by another player.
 - [U] An exhausted strategy card can be chosen, and the chosen card's exhausted or readied state does not change.
   src: card action_cards/bsp_overrule; rules R67.md §67.5; ticket T-0651; user 2026-12-16
 
+Known gap (2026-12-16). PAX 1.1: offered only after gains during a tactical action; non-tactical gains are a known
+gap (the engine records the planet-control gain trace only while a tactical action is active).
+
 ## Lucky Shot
 
 Official rulings dropped: the official card's effect is replaced. Its two rulings still hold for the PAX card: the

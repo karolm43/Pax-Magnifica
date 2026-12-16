@@ -781,6 +781,7 @@ export type ObjectiveSpend = {
     | "mixed"
     | "cards"
     | "fragments"
+    | "fragments_planet"
     | "planet_traits";
   goal: number;
   tradeGoods: number;
@@ -789,8 +790,8 @@ export type ObjectiveSpend = {
   /** Wartość 1 TG w płatności wpływem/zasobami (Mirror Computing: 2). */
   tradeGoodValue?: number;
   /**
-   * `resources` / `influence`: value per planet. `planet_traits` (PAX Diversify Research):
-   * traits and technology specialty per planet.
+   * `resources` / `influence`: value per planet. `planet_traits` (PAX Diversify Research) and
+   * `fragments_planet` (PAX Destroy Heretical Works): traits and technology specialty per planet.
    */
   planets?: Record<string, number> | Record<string, ObjectiveTraitPlanet>;
   resourcePlanets?: Record<string, number>;

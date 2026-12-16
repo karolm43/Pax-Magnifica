@@ -50,7 +50,11 @@ from src.core.planet_stats import (
 )
 from src.core.registry import StaticDataRegistry
 from src.core.system_planets import planets_of_system
-from src.core.unit_catalog import is_space_dock, space_dock_base_types
+from src.core.unit_catalog import (
+    PLACEMENT_BY_BASE_TYPE,
+    is_space_dock,
+    space_dock_base_types,
+)
 
 # Thresholds from AsyncTI4 (``getObjectiveThreshold``); they match the card texts.
 # The text-amount family (``card_amounts.TEXT_AMOUNT_OBJECTIVES``) is NOT here: its threshold is
@@ -1186,6 +1190,163 @@ def _pax_master_science(v: View) -> int:
     return max(0, mine - (totals[0] + totals[1]))
 
 
+def _structure_base_types(registry: StaticDataRegistry) -> tuple[str, ...]:
+    """Every unit base type that counts as a structure for PAX objective scoring.
+
+    PDS and every space dock base type (the data's ``countsAs: spacedock``, so a Saar
+    Floating Factory and the Plenary Orbital count; a Letani Behemoth never does).
+    """
+    return ("pds", *space_dock_base_types(registry))
+
+
+def _pax_structures_outside_home(v: View) -> int:
+    """The player's structures outside that player's OWN home system (P22/U4)."""
+    structures = _structure_base_types(v.registry)
+    mine = v.pid
+    total = 0
+    for position, system in v.state.systems.items():
+        if position == v.my_home():
+            continue
+        for base_type in structures:
+            total += system.space_units.get(mine, {}).get(base_type, 0)
+            for by_player in system.planet_units.values():
+                total += by_player.get(mine, {}).get(base_type, 0)
+    return total
+
+
+def _pax_build_defenses(v: View) -> int:
+    """Strictly more structures outside your home than each of 2 neighbors (P22/U4)."""
+    return _beats_n_neighbours(v, _pax_structures_outside_home, 2)
+
+
+def _pax_massive_cities(v: View) -> int:
+    """Strictly more structures outside your home than the 2 weakest neighbors combined."""
+    mine = _pax_structures_outside_home(v)
+    neighbours = neighbors_by_player(v.state, v.grid).get(v.pid, set())
+    if len(neighbours) < 2:
+        return 0
+    totals = sorted(
+        _pax_structures_outside_home(View(v.state, v.registry, v.grid, other))
+        for other in neighbours
+    )
+    return max(0, mine - (totals[0] + totals[1]))
+
+
+def _pax_structure_systems(v: View) -> int:
+    """Systems other than your home with at least 1 of your structures (P23/U5)."""
+    structures = _structure_base_types(v.registry)
+    mine = v.pid
+    home = v.my_home()
+    count = 0
+    for position, system in v.state.systems.items():
+        if position == home:
+            continue
+        zones = [
+            system.space_units.get(mine, {}),
+            *(by_player.get(mine, {}) for by_player in system.planet_units.values()),
+        ]
+        if any(
+            by_type.get(base_type, 0) > 0
+            for by_type in zones
+            for base_type in structures
+        ):
+            count += 1
+    return count
+
+
+def _pax_production(v: View) -> int:
+    """Combined unit PRODUCTION in one non-home system (P24).
+
+    Planet/system PRODUCTION (Aerie Hololattice, Magmus Reactor, Custodian's Favour) is not a
+    unit and does not count: only producers whose base type is an actual unit type qualify.
+    """
+    def unit_production(position: str) -> int:
+        return sum(
+            producer.value
+            for producer in production.producers(
+                v.state, v.registry, v.pid, position
+            )
+            if producer.base_type in PLACEMENT_BY_BASE_TYPE
+        )
+
+    return max(
+        (
+            unit_production(position)
+            for position in v.state.systems
+            if _not_any_home(v, position)
+        ),
+        default=0,
+    )
+
+
+def fragment_matches_planet(
+    state: GameState,
+    registry: StaticDataRegistry,
+    fragment_id: str,
+    planet_id: str,
+) -> bool:
+    """Does the relic fragment's type match a trait of the planet (Unknown matches any)?"""
+    from src.core.relic_forge import fragment_rule  # local: avoids an import cycle
+
+    traits = planet_traits(state, registry, planet_id) & set(_TRAITS)
+    if not traits:
+        return False
+    rule = fragment_rule(registry, fragment_id)
+    if rule.wildcard:
+        return True
+    return rule.kind is not None and rule.kind.upper() in traits
+
+
+def dhw_planet_for_fragments(
+    state: GameState,
+    registry: StaticDataRegistry,
+    planet_ids: list[str],
+    fragment_ids: list[str],
+) -> str | None:
+    """First ready controlled planet whose trait matches one of the purged fragments."""
+    for planet_id in planet_ids:
+        if any(
+            fragment_matches_planet(state, registry, fragment_id, planet_id)
+            for fragment_id in fragment_ids
+        ):
+            return planet_id
+    return None
+
+
+def _pax_destroy_heretical_works(v: View) -> int:
+    """2 relic fragments plus a ready controlled planet matching one purged fragment (P24)."""
+    fragments = v.player.relic_fragments
+    fragment_part = min(len(fragments), 2)
+    ready = controlled_ready_planets(v.state, v.registry, v.pid)
+    planet_part = 1 if dhw_planet_for_fragments(
+        v.state, v.registry, ready, fragments
+    ) is not None else 0
+    return fragment_part + planet_part
+
+
+def _pax_adjacent_to_mecatol_or_home(v: View) -> bool:
+    targets: set[str] = set()
+    mecatol = v.mecatol()
+    if mecatol is not None:
+        targets.add(mecatol)
+    targets.update(position for pid, position in v.homes.items() if pid != v.pid)
+    adjacent = {
+        position for target in targets for position in v.grid.neighbors(target)
+    }
+    return any(v.ships_in(position) > 0 for position in adjacent)
+
+
+def _pax_form_spy_network(v: View) -> int:
+    """Discard 5 action cards AND 1+ ships next to Mecatol Rex or another player's home (P24).
+
+    Both parts show in the progress bar: without the ship condition the card can show at most
+    4 of the 5 cards, so the bar is never full before both requirements hold.
+    """
+    cards = _p_action_cards(v)
+    cap = 5 if _pax_adjacent_to_mecatol_or_home(v) else 4
+    return min(cards, cap)
+
+
 # --- PAX full-logic secret objectives (T-0109, R67 §67.8 point 7) ---------------------------
 # Same rule as the public objectives above: a replacement gets its OWN evaluator, never
 # ``inherit_official``. The shared predicates (``View``, ``_p_faction_techs``, ...) stay the
@@ -1564,6 +1725,18 @@ _PAX_OBJECTIVES: dict[str, ObjectiveLogic] = {
     "expand_borders": ObjectiveLogic(
         progress=_pax_non_home_planets, threshold=_TEXT_AMOUNT_THRESHOLD
     ),
+    "build_defenses": ObjectiveLogic(
+        progress=_pax_build_defenses, threshold=_fixed_threshold(2)
+    ),
+    "infrastructure": ObjectiveLogic(
+        progress=_pax_structure_systems, threshold=_TEXT_AMOUNT_THRESHOLD
+    ),
+    "massive_cities": ObjectiveLogic(
+        progress=_pax_massive_cities, threshold=_fixed_threshold(1)
+    ),
+    "protect_border": ObjectiveLogic(
+        progress=_pax_structure_systems, threshold=_TEXT_AMOUNT_THRESHOLD
+    ),
     "intimidate": ObjectiveLogic(progress=_pax_intimidate, threshold=_TEXT_AMOUNT_THRESHOLD),
     "make_history": ObjectiveLogic(
         progress=_pax_legendary_or_anomaly, threshold=_TEXT_AMOUNT_THRESHOLD
@@ -1615,6 +1788,19 @@ _PAX_SECRET_OBJECTIVES: dict[str, ObjectiveLogic] = {
     ),
     "sb": ObjectiveLogic(progress=_pax_note_owners, threshold=_fixed_threshold(2)),
     "te": ObjectiveLogic(progress=_pax_threaten_enemies, threshold=_fixed_threshold(3)),
+    "pem": ObjectiveLogic(
+        progress=_pax_production, threshold=_text_number_threshold("pem")
+    ),
+    "dhw": ObjectiveLogic(
+        progress=_pax_destroy_heretical_works,
+        threshold=_fixed_threshold(3),
+        spend_kind="fragments_planet",
+    ),
+    "fsn": ObjectiveLogic(
+        progress=_pax_form_spy_network,
+        threshold=_fixed_threshold(5),
+        spend_kind="cards",
+    ),
     # Event-scored: ``objective_events`` offers them; no status-phase progress bar.
     "btv": ObjectiveLogic(progress=None, threshold=_fixed_threshold(1)),
     "dp": ObjectiveLogic(progress=None, threshold=_fixed_threshold(1)),

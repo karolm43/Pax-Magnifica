@@ -1169,3 +1169,67 @@ def test_pax_ragh_destination_checked_like_a_structure(
 
 
 
+
+
+# --- T-0650: PAX Destroy Heretical Works payment through the API -----------------------------
+
+
+@pax_ruling("C_objectives/destroy-heretical-works/1")
+def test_pax_destroy_heretical_works_api_payment(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Purge 2 fragments and exhaust 1 matching ready planet; an illegal payment is a 422."""
+    flow = Flow(pax_registry, "sol", other="hacan", pax=True)
+    try:
+        flow.to_status()
+        data = flow.state()
+        # Give p1 a controlled cultural planet to exhaust (Centauri, CULTURAL).
+        planet = "centauri"
+        fragment = "crf1"
+        position = next(iter(data["systems"]))
+        data["systems"][position]["planet_owners"][planet] = flow.me
+        second = "hrf1" if fragment != "hrf1" else "crf1"
+        data["players"][flow.me]["private"]["secret_objectives"] = ["dhw"]
+        data["players"][flow.me]["relic_fragments"] = [fragment, second]
+        data["active_player_id"] = flow.me
+        data["status"]["step"] = "SCORE_OBJECTIVES"
+        data["status"]["done"] = []
+        data["status"]["scored_public"] = []
+        data["status"]["scored_secret"] = []
+        resp = flow.client.put("/state", json=data)
+        assert resp.status_code == 200, resp.text
+
+        rejected = flow.post(
+            "/status/score",
+            {
+                "player_id": flow.me,
+                "kind": "secret",
+                "objective_id": "dhw",
+                "payment": {"fragments": [fragment, second]},
+            },
+            ok=False,
+        )
+        assert rejected.status_code == 422, rejected.text
+        assert flow.state()["players"][flow.me]["exhausted_planets"] == []
+
+        flow.post(
+            "/status/score",
+            {
+                "player_id": flow.me,
+                "kind": "secret",
+                "objective_id": "dhw",
+                "payment": {"fragments": [fragment, second], "planets": [planet]},
+            },
+        )
+        state = flow.state()
+        assert "dhw" in state["players"][flow.me]["scored_secrets"]
+        assert planet in state["players"][flow.me]["exhausted_planets"]
+        assert state["players"][flow.me]["relic_fragments"] == []
+        entries = flow.client.get("/history/activity").json()["entries"]
+        facts = [fact for entry in entries for fact in entry["activity"]["facts"]]
+        assert any(
+            fact["type"] == "planet_exhausted" and fact["value"] == planet
+            for fact in facts
+        ), facts
+    finally:
+        flow.close()
