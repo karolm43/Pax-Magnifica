@@ -926,6 +926,9 @@ export function BattleOverlay() {
       />
     );
   }
+  // T-0569 re-check: the battle is a FullscreenWindow in #ds-portal-root (--z-app-modal 3500),
+  // above a production grant panel (--z-grant-window 3180), so production never covers a pending
+  // battle. It stays rendered and needs no "waiting" pill.
   return (
     <Battlefield
       view={view}

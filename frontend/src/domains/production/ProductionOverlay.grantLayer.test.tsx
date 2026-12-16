@@ -9,11 +9,12 @@ import overlayStyles from "./ProductionOverlay.module.css";
 
 /*
  * T-0641: a production granted by a card/ability runs in the same action-panel frame as the
- * tactical PRODUCTION step, at the same anchor. During combat it still sits above the battle
- * window (T-0440, data-grant-window -> --z-grant-window) while the battle stays mounted
- * underneath. Tactical production lives inside TacticalActionWindow, so this host stays out of
- * its way while the action panel owns the step. Only the producing seat sees it - foreign grants
- * (another player's turn) show on the grant owner's client, not on the turn player's or Speaker's.
+ * tactical PRODUCTION step, at the same anchor. The grant frame carries `data-grant-window`
+ * (--z-grant-window 3180); the battle is a FullscreenWindow in #ds-portal-root (3500) and stays
+ * mounted and visible above it (T-0569 re-check), so this panel never covers the battle. Tactical
+ * production lives inside TacticalActionWindow, so this host stays out of its way while the
+ * action panel owns the step. Only the producing seat sees it - foreign grants (another player's
+ * turn) show on the grant owner's client, not on the turn player's or Speaker's.
  */
 
 const mocks = vi.hoisted(() => {
@@ -140,7 +141,7 @@ afterEach(() => {
 });
 
 describe("granted production in the action panel frame (T-0641)", () => {
-  it("shows the same frame above a mounted battle dialog for the grant owner", async () => {
+  it("mounts the same frame alongside a battle dialog without replacing it for the grant owner", async () => {
     const { container } = render(
       <>
         <div role="dialog" aria-label="Battle" />
@@ -148,7 +149,8 @@ describe("granted production in the action panel frame (T-0641)", () => {
       </>,
     );
     const production = await screen.findByRole("complementary", { name: /Production in/ });
-    // The layer hook that puts it over the battle (--z-grant-window in zIndexVariables.css).
+    // The grant layer token (--z-grant-window in zIndexVariables.css); the battle lives in
+    // #ds-portal-root (3500) above it, so production never covers the battle (T-0569 re-check).
     expect(production).toHaveAttribute("data-grant-window");
     expect(production).toHaveAttribute("data-production");
     // The same action-panel frame component (one .window class, same anchor rules).
@@ -202,6 +204,19 @@ describe("granted production in the action panel frame (T-0641)", () => {
     expect(screen.getByRole("group", { name: "Minimized windows" })).toContainElement(pill);
     expect(productionFrame()).toBeNull();
     expect(document.querySelector('[role="dialog"][aria-label="Battle"]')).not.toBeNull();
+  });
+
+  it("marks its visible frame as the covering window and drops the marker when hidden (T-0569)", async () => {
+    render(<ProductionOverlay />);
+    const frame = await screen.findByRole("complementary", { name: /Production in/ });
+    expect(frame).toHaveAttribute("data-covering-window");
+    fireEvent.click(screen.getByRole("button", { name: "Hide" }));
+    await screen.findByRole("button", { name: "Open production" });
+    expect(document.querySelector("[data-covering-window]")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Open production" }));
+    expect(await screen.findByRole("complementary", { name: /Production in/ })).toHaveAttribute(
+      "data-covering-window",
+    );
   });
 
   it("shares the pill tray with a minimized window (T-0457)", async () => {

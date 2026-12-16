@@ -26,7 +26,9 @@ import styles from "./ProductionOverlay.module.css";
  * (`ActionPanelFrame`), at the same anchor. Tactical production lives inside `TacticalActionWindow`
  * (the action panel already on screen), so this host stays out of its way while the panel owns the
  * step. Only the producing player's seat sees it; spectators/bystanders see nothing. A card grant
- * during combat keeps the `data-grant-window` layer above the battle window (T-0440).
+ * during combat mounts on `--z-grant-window` (3180), while the battle sits in `#ds-portal-root`
+ * (`--z-app-modal` 3500) above it: the battle stays visible and is never covered by this panel
+ * (T-0569 re-check).
  */
 export function ProductionOverlay() {
   const params = useParams<{ mapid: string }>();
@@ -97,6 +99,9 @@ function ProductionGrantWindow({ view }: { view: ProductionBody }) {
       asideProps={{
         "data-grant-window": "",
         "data-production": "",
+        // T-0569: a pending battle / Galactic Council sees this visible panel and offers its
+        // "waiting" pill. The hidden state returns ReturnPill instead, so it drops the marker.
+        "data-covering-window": "",
         "data-chrome": "",
       }}
       headExtra={

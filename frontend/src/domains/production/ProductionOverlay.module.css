@@ -4,9 +4,10 @@
  * layout/position is `TacticalActionWindow.module.css` `.window` and the body styles are
  * `ProductionPanelBody.module.css`.
  *
- * A production granted by a card during combat (T-0440) must be usable on top of the battle
- * window: the grant owner acts here while the battle stays mounted underneath. The reaction
- * banner stays above it. Guarded by styles/zIndexVariables.test.ts.
+ * A production granted by a card during combat mounts here on --z-grant-window (3180), while
+ * the battle window lives in #ds-portal-root (--z-app-modal 3500) above it; the battle is not
+ * covered by this panel (T-0569 re-check). The reaction banner stays above both. Guarded by
+ * styles/zIndexVariables.test.ts.
  */
 .overlay[data-grant-window] {
   z-index: var(--z-grant-window, 3180);

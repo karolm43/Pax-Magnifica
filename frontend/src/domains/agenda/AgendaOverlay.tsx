@@ -6,6 +6,9 @@ import { DEFAULT_GAME_ID } from "@/config";
 import { useGameState } from "@/api/useGameState";
 import { useAppStore } from "@/state/appStore";
 import { buttonClass } from "@/ds";
+import { DraggablePill } from "@/shared/ui/DraggablePill";
+import { pillStorageKey } from "@/shared/ui/PillTray";
+import { useCoveringWindowOpen } from "@/hooks/useCoveringWindow";
 import { AgendaMapPickBar, useAgendaMapPick } from "./AgendaMapPick";
 import { CouncilWindow } from "./CouncilWindow";
 import styles from "./AgendaOverlay.module.css";
@@ -23,6 +26,8 @@ export function AgendaOverlay() {
   const { data: gameState } = useGameState(params.mapid ?? DEFAULT_GAME_ID);
   const hidden = useAppStore((s) => s.agendaHidden);
   const setHidden = useAppStore((s) => s.setAgendaHidden);
+  const setProductionHidden = useAppStore((s) => s.setProductionHidden);
+  const covered = useCoveringWindowOpen();
   const mapPicking = useAgendaMapPick((s) => s.picking);
   const finishMapPick = useAgendaMapPick((s) => s.finish);
   const agenda = gameState?.agendaPhase ?? null;
@@ -40,6 +45,24 @@ export function AgendaOverlay() {
 
   if (!agenda || ended) return null;
   if (mapPicking) return <AgendaMapPickBar agenda={agenda} />;
+  // T-0569: while a production panel covers the pending Council, the Council waits in the
+  // shared tray; its pill hides the production panel and brings the Council forward.
+  if (covered) {
+    return (
+      <DraggablePill
+        storageKey={pillStorageKey("Galactic Council")}
+        className={buttonClass("primary", "lg", styles.waitingPill)}
+        title="Bring the Council forward"
+        onRestore={() => {
+          setProductionHidden(true);
+          setHidden(false);
+        }}
+      >
+        <IconGavel size={16} aria-hidden="true" />
+        Council waiting
+      </DraggablePill>
+    );
+  }
   if (hidden) {
     return createPortal(
       <button

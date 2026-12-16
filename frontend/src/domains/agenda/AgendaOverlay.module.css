@@ -1225,6 +1225,20 @@
   box-shadow: 0 6px 22px rgb(0 0 0 / 0.5);
 }
 
+/* T-0569: the Council waiting pill sits on the shared pill layer, pinned under the top bar /
+   banner slot at the top-right below the map tools row (48px) so it is never over the production
+   panel's controls (at 1366 the shared tray position overlaps the panel's Hide button) and never
+   over the map zoom/event/sound buttons either. Dragging switches to useDraggablePanel's inline
+   left/top and resets the transform, so this default position is only for the unpinned pill. */
+.waitingPill {
+  position: fixed;
+  top: calc(max(var(--map-viewport-top, 0px), var(--banner-slot-h, 0px)) + 48px);
+  left: calc(100vw - 20px);
+  transform: translateX(-100%);
+  z-index: var(--z-minimized-pill, 3490);
+  box-shadow: 0 6px 22px rgb(0 0 0 / 0.5);
+}
+
 .mapPickBar {
   position: fixed;
   left: 50%;

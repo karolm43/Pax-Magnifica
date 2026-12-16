@@ -4,9 +4,12 @@
  * Miscount Disclosed, an unresolvable agenda, a manual outcome, trade from the council, the
  * pass buttons and the hide / return pill. Each keeps its control and API call.
  */
-import { fireEvent, screen, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { StrictMode } from "react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAppStore } from "@/state/appStore";
+import { pillStorageKey } from "@/shared/ui/PillTray";
 import { useAgendaMapPick } from "./AgendaMapPick";
 import { AgendaOverlay } from "./AgendaOverlay";
 import {
@@ -363,5 +366,89 @@ describe("AgendaOverlay - the special cases of the agenda phase", () => {
     fireEvent.click(screen.getByRole("button", { name: /Open Galactic Council/ }));
     expect(useAppStore.getState().agendaHidden).toBe(false);
     expect(screen.getByRole("dialog", { name: "Galactic Council - agenda phase" })).toBeTruthy();
+  });
+});
+
+describe("AgendaOverlay - the Council waiting pill under a production panel (T-0569)", () => {
+  let marker: HTMLDivElement | null = null;
+
+  beforeAll(() => {
+    // jsdom has no PointerEvent - without it a drag loses the cursor coordinates. (The local
+    // `window()` helper shadows the global in this file.)
+    globalThis.window.PointerEvent ??= MouseEvent as unknown as typeof PointerEvent;
+  });
+
+  afterEach(() => {
+    marker?.remove();
+    marker = null;
+    localStorage.clear();
+    useAppStore.setState({ productionHidden: true, agendaHidden: false });
+  });
+
+  function coverWithProduction() {
+    marker = document.createElement("div");
+    marker.setAttribute("data-covering-window", "");
+    document.body.append(marker);
+  }
+
+  it("shows 'Council waiting' only while covered; the click hides production and shows the Council", async () => {
+    show();
+    actAs("p2");
+    useAppStore.setState({ productionHidden: false, agendaHidden: false });
+    coverWithProduction();
+    window();
+
+    expect(
+      screen.queryByRole("dialog", { name: "Galactic Council - agenda phase" }),
+    ).toBeNull();
+    const pill = await screen.findByRole("button", { name: "Council waiting" });
+
+    fireEvent.click(pill);
+    expect(useAppStore.getState().productionHidden).toBe(true);
+    expect(useAppStore.getState().agendaHidden).toBe(false);
+
+    // Hiding the production panel drops its marker: the Council returns, the waiting pill leaves.
+    marker!.remove();
+    marker = null;
+    expect(
+      await screen.findByRole("dialog", { name: "Galactic Council - agenda phase" }),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Council waiting" })).toBeNull();
+  });
+
+  it("shows no waiting pill when no production panel covers the Council", () => {
+    show();
+    actAs("p2");
+    window();
+    expect(screen.getByRole("dialog", { name: "Galactic Council - agenda phase" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Council waiting" })).toBeNull();
+  });
+
+  it("StrictMode double mount keeps one Council waiting pill and one pill key (no #2)", async () => {
+    show();
+    actAs("p2");
+    useAppStore.setState({ productionHidden: false, agendaHidden: false });
+    coverWithProduction();
+    cleanup();
+    render(
+      <StrictMode>
+        <MemoryRouter>
+          <AgendaOverlay />
+        </MemoryRouter>
+      </StrictMode>,
+    );
+
+    const pills = await screen.findAllByRole("button", { name: "Council waiting" });
+    expect(pills).toHaveLength(1);
+
+    // Drag it out: the stored spot uses the base key, never a second "#2" claim.
+    fireEvent.pointerDown(pills[0], { button: 0, clientX: 10, clientY: 10 });
+    fireEvent.pointerMove(globalThis.window, { clientX: 200, clientY: 150 });
+    fireEvent.pointerUp(globalThis.window);
+    await waitFor(() =>
+      expect(localStorage.getItem(pillStorageKey("Galactic Council"))).not.toBeNull(),
+    );
+    expect(localStorage.getItem(`${pillStorageKey("Galactic Council")}#2`)).toBeNull();
+    expect(screen.getAllByRole("button", { name: "Council waiting" })).toHaveLength(1);
   });
 });
