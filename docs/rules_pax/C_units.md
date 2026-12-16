@@ -1,6 +1,9 @@
-# PAX 1.0 Units
+# PAX 1.1 Units
 
-Our own rulings for the PAX 1.0 unit set (`docs/rules_pax/README.md`, user decision 2026-12-07). They apply only in a PAX game (`decks.content_set == "pax-1.0"`). Authority inside a PAX game: PAX card text in `assets/` first, then this file, then `docs/rules_tirules/`, then `docs/rules/R<NN>.md` (`R67.md` = PAX).
+Our own rulings for the PAX 1.1 unit set (`docs/rules_pax/README.md`, user decision 2026-12-07; texts from the
+Black Spectrum Beta 0.1 update, user decision 2026-12-16). They apply only in a PAX game
+(`decks.content_set == "pax-1.1"`). Authority inside a PAX game: PAX card text in `assets/` first, then this file,
+then `docs/rules_tirules/`, then `docs/rules/R<NN>.md` (`R67.md` = PAX, §67.5 holds the user decisions).
 
 Classes: **[A]** an official ruling carried over (the PAX entry keeps the official text, or changes only numbers or adds a clause that does not touch the point); **[B]** an analogy to an official ruling for a component that works the same way; **[C?]** a proposed ruling for a new interaction, **not in force** until reviewed, which becomes `[C]` (orchestrator) or `[U]` (user). Every point cites a resolvable `src`.
 
@@ -182,12 +185,18 @@ Official rulings changed: the total cost of three influence and the rule that th
 
 ## Reclaimer
 
+PAX 1.0 text changed (PAX 1.1, 2026-12-16, P16): the infantry option needs a legendary planet; Mecatol Rex is
+not named any more and counts only while it is legendary.
+
 - [A] All official rulings apply unchanged.
   src: card units/bsp_winnu_mech; tirules F_winnu.md#Reclaimer (Mech)
 - [C] The infantry alternative is one choice per Reclaimer, so several Reclaimers each choose.
   src: card units/bsp_winnu_mech; ticket T-0116; tirules F_winnu.md#Reclaimer (Mech)
 - [C] The official structure-placement rulings do not apply to the infantry option.
   src: card units/bsp_winnu_mech; tirules F_winnu.md#Reclaimer (Mech)
+- [U] The infantry alternative is available only on a legendary planet; a planet made legendary (Nano-Forge, an
+  agenda) is legendary, and Mecatol Rex counts only while it is legendary.
+  src: card units/bsp_winnu_mech; rules R67.md §67.12; ticket T-0647; ticket T-0654; user 2026-12-16
 
 ## Valkyrie Exoskeleton
 

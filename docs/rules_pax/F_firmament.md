@@ -1,6 +1,8 @@
-# PAX 1.0 The Firmament / The Obsidian
+# PAX 1.1 The Firmament / The Obsidian
 
-Our own rulings for the PAX 1.0 versions of The Firmament and its late form, The Obsidian. They apply only in a PAX game (`decks.content_set == "pax-1.0"`); an official game never reads them.
+Our own rulings for the PAX 1.1 versions of The Firmament and its late form, The Obsidian (texts from the Black
+Spectrum Beta 0.1 update, user decision 2026-12-16). They apply only in a PAX game (`decks.content_set ==
+"pax-1.1"`); an official game never reads them.
 
 Authority inside a PAX game: PAX card text in `assets/` first, then this file, then `docs/rules_tirules/`, then `docs/rules/R<NN>.md` (`R62.md` §62.30 and `R67.md` §67.12, §67.13 cover this module).
 
@@ -134,10 +136,14 @@ Official rulings: none for this plot card; the PAX card replaces destruction wit
 
 - [A] The card stays in the receiving player's hand and is mandatory in the status phase, which is an exception to other promissory notes.
   src: card promissory_notes/bsp_malevolency; tirules F_firmament.md#x Malevolency (Promissory Note)
-- [C] The PAX text drops "your" from the timing, so the holder may give the card at the end of any player's tactical action.
-  src: card promissory_notes/bsp_malevolency; rules R67.md §67.13
+- [C] Dropped in PAX 1.1 (2026-12-16): the PAX text drops "your" from the timing, so the holder may give the
+  card at the end of any player's tactical action. The beta 0.1 text restores "your tactical action".
+  src: card promissory_notes/bsp_malevolency; rules R67.md §67.13; ticket T-0648; user 2026-12-16
 - [C] The revelation is public, and a holder with an empty fleet pool reveals the card and removes nothing.
   src: card promissory_notes/bsp_malevolency; rules R67.md §67.13
+- [U] The give clause is available only at the end of the holder's own tactical action; it is not offered at the
+  end of another player's tactical action.
+  src: card promissory_notes/bsp_malevolency; rules R67.md §67.5; ticket T-0655; user 2026-12-16
 
 ## o Neural Parasite (Technology)
 

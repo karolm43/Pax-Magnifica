@@ -1,10 +1,11 @@
-﻿# PAX 1.0 Objectives
+﻿# PAX 1.1 Objectives
 
-Our own rulings for the PAX 1.0 objective decks: 27 public objectives and 18 secret objectives, all Black
-Spectrum (`assets/config/pax.json` `cards.public_objectives` and `cards.secret_objectives`). They apply only in
-a PAX game (`decks.content_set == "pax-1.0"`); an official game never reads them. Authority inside a PAX game:
-the PAX card text in `assets/` first, then this file, then `docs/rules_tirules/`, then
-`docs/rules/R<NN>.md` (`R41.md` holds our objective rules, `R67.md` = PAX).
+Our own rulings for the PAX 1.1 objective decks: 31 public objectives and 21 secret objectives, all Black
+Spectrum (`assets/config/pax.json` `cards.public_objectives` and `cards.secret_objectives`; texts from the
+Black Spectrum Beta 0.1 update, user decision 2026-12-16). They apply only in a PAX game
+(`decks.content_set == "pax-1.1"`); an official game never reads them. Authority inside a PAX game: the PAX
+card text in `assets/` first, then this file, then `docs/rules_tirules/`, then `docs/rules/R<NN>.md` (`R41.md`
+holds our objective rules, `R67.md` = PAX, §67.5 holds the user decisions).
 
 Classes: **[A]** an official ruling carried over (the PAX card keeps the official text, or changes only
 numbers or adds a clause that does not touch the point); **[B]** an analogy to an official ruling for a
@@ -12,9 +13,9 @@ component that works the same way; **[C?]** a proposed ruling for an interaction
 force** until reviewed, so it is not coded; **[C]** a reading that the card text or a recorded decision in a
 ticket settles; **[U]** a user decision. Every point cites a resolvable `src`.
 
-No PAX objective repeats its official text word for word: 16 public objectives are rewritten and 11 change
-only their numbers (T-0108, T-0092), and all 18 secret objectives are rewritten (T-0109). Each PAX entry keeps
-its official id and replaces that card in place. The "may be scored again" decision and the Checks and Balances
+Every PAX objective follows its Black Spectrum Beta 0.1 text (T-0647, T-0649, T-0650): 20 public objectives are
+rewritten, 11 change only their numbers, and all 21 secret objectives are rewritten. Each PAX entry keeps its
+official id and replaces that card in place. The "may be scored again" decision and the Checks and Balances
 ledger live in `docs/rules_pax/C_agendas.md`; this file never repeats them.
 
 ## Objectives (general)
@@ -29,6 +30,13 @@ ledger live in `docs/rules_pax/C_agendas.md`; this file never repeats them.
   src: rules R67.md §67.7; user 2026-12-05
 - [A] The Tyrant's Lament is not a flagship but an untyped ship, so objectives that name a flagship never count it and the relic cannot satisfy them.
   src: absol-faq Tyrant's Lament; card units/tyrantslament
+- [U] An objective that compares you with "each of 2 of your neighbors" or with "the combined total of 2 of your
+  neighbors" cannot be scored with fewer than 2 neighbors (U4, user decision 2026-12-16).
+  src: rules R67.md §67.5; ticket T-0648; user 2026-12-16
+- [U] A system that must not contain other players' units is disqualified by any unit of another player in that
+  system: ships, ground forces, structures or coexisting units. Neutral units follow point 3 of Populate the
+  Outer Rim (P20, user decision 2026-12-16).
+  src: rules R67.md §67.5; ticket T-0649; user 2026-12-16
 
 ## Adapt New Strategies
 
@@ -46,10 +54,14 @@ ledger live in `docs/rules_pax/C_agendas.md`; this file never repeats them.
 
 ## Become a Legend
 
+PAX 1.0 ruling dropped (PAX 1.1, 2026-12-16, P20): the beta 0.1 text requires that the system contain no other
+players' units, so two players can no longer count the same system.
+
 - [A] One unit in a system is enough, and a ship, a ground force or a structure all qualify.
   src: card public_objectives/bsp_become_legend; tirules C_objectives.md#Become a Legend
-- [A] Two players may count the same system, one through a ship and the other through a ground force or structure, and the player needs no control of the legendary planet.
-  src: card public_objectives/bsp_become_legend; tirules C_objectives.md#Become a Legend
+- [C] Dropped in PAX 1.1 (2026-12-16): two players may count the same system, one through a ship and the other
+  through a ground force or structure. The beta 0.1 text forbids other players' units in the system.
+  src: card public_objectives/bsp_become_legend; tirules C_objectives.md#Become a Legend; ticket T-0648
 - [A] A system that holds both a legendary planet and an anomaly counts once, and Mirage or Nano-Forge inside an anomaly adds no second system.
   src: card public_objectives/bsp_become_legend; tirules C_objectives.md#Become a Legend
 - [A] A system containing a Vuil'raith Dimensional Tear is an anomaly.
@@ -58,6 +70,9 @@ ledger live in `docs/rules_pax/C_agendas.md`; this file never repeats them.
   src: card public_objectives/bsp_become_legend; ticket T-0108
 - [C] While Affirmation of Divine Right is For, Mecatol Rex is a legendary planet, so its system counts like any other non-home system that holds a legendary planet.
   src: card public_objectives/bsp_become_legend; card agendas/absol_affirmation; ticket T-0126
+- [U] A system counts only when it holds none of another player's units (ships, ground forces, structures,
+  coexisting units); the card asks for 5 non-home systems that contain legendary planets or anomalies.
+  src: card public_objectives/bsp_become_legend; rules R67.md §67.5; ticket T-0649; user 2026-12-16
 
 ## Become the Gatekeeper
 
@@ -91,7 +106,10 @@ Official rulings dropped: the ruling that a ship in the wormhole nexus, or in an
 
 ## Control the Borderlands
 
-- [A] One unit is enough and a ship, a ground force or a structure all count; two players may count the same system.
+PAX 1.0 text changed (PAX 1.1, 2026-12-16, P20): the card now asks for 6 non-Fracture systems, the system must
+contain no other players' units, and the player's own home system counts.
+
+- [A] One unit is enough and a ship, a ground force or a structure all count.
   src: card public_objectives/bsp_control_borderlands; tirules C_objectives.md#Control the Borderlands
 - [A] The units may stand in another player's home system, the Creuss Gate is not a home system, and the Wormhole Nexus and the Creuss home system both lie on the edge of the board.
   src: card public_objectives/bsp_control_borderlands; tirules C_objectives.md#Control the Borderlands
@@ -99,6 +117,13 @@ Official rulings dropped: the ruling that a ship in the wormhole nexus, or in an
   src: card public_objectives/bsp_control_borderlands; tirules C_objectives.md#Control the Borderlands
 - [C] A system in The Fracture does not count, because the card names non-Fracture systems.
   src: card public_objectives/bsp_control_borderlands; ticket T-0108
+- [C] The card asks for 6 non-Fracture systems.
+  src: card public_objectives/bsp_control_borderlands; ticket T-0649; user 2026-12-16
+- [U] A system counts only when it holds none of another player's units (ships, ground forces, structures,
+  coexisting units).
+  src: card public_objectives/bsp_control_borderlands; rules R67.md §67.5; ticket T-0649; user 2026-12-16
+- [U] The player's own home system counts.
+  src: card public_objectives/bsp_control_borderlands; rules R67.md §67.5; ticket T-0649; user 2026-12-16
 
 ## Demonstrate Your Power
 
@@ -115,8 +140,8 @@ Official rulings dropped: the rulings that a player need not win the combat, and
 
 Official rulings dropped: the official card counts unit upgrade technologies, and the PAX card counts ships, so the Nekro duplicate-upgrade ruling has nothing to apply to.
 
-- [C] A player needs at least 2 neighbours, each with strictly fewer non-fighter ships on the board than the player.
-  src: card public_objectives/bsp_develop; ticket T-0108
+- [U] A player needs at least 2 neighbours, each with strictly fewer non-fighter ships on the board than the player (U4 confirms this reading, user decision 2026-12-16).
+  src: card public_objectives/bsp_develop; ticket T-0108; ticket T-0648; user 2026-12-16
 - [C] "On the game board" counts the player's non-fighter ships in every system, the home system included.
   src: card public_objectives/bsp_develop
 
@@ -144,8 +169,15 @@ Official rulings dropped: the "three laws already in play at the start of the ag
 
 ## Engineer a Marvel
 
-- [C] The flagship or war sun must be in a system adjacent to the Mecatol Rex system or to another player's home system, and an eliminated player's home still counts.
-  src: card public_objectives/bsp_engineer_marvel; ticket T-0108
+PAX 1.0 ruling rewritten (PAX 1.1, 2026-12-16, U4/P21): the card now compares each player's flagships and war
+suns near Mecatol Rex or another player's home system with 2 neighbors.
+
+- [C] For each player count that player's flagships and war suns in systems adjacent to Mecatol Rex or to
+  another player's home system; an eliminated player's home still counts.
+  src: card public_objectives/bsp_engineer_marvel; ticket T-0108; ticket T-0649; user 2026-12-16
+- [U] The player needs a strictly higher count than each of 2 neighbors; a tie with a neighbor is not enough and
+  fewer than 2 neighbors is not scorable (U4).
+  src: card public_objectives/bsp_engineer_marvel; rules R67.md §67.5; ticket T-0649; user 2026-12-16
 
 ## Erect a Monument
 
@@ -228,6 +260,8 @@ Official rulings dropped: the "three laws already in play at the start of the ag
   src: card public_objectives/bsp_intimidate; tirules C_objectives.md#Intimidate Council
 - [C] A system in The Fracture does not count.
   src: card public_objectives/bsp_intimidate; ticket T-0108
+- [C] The card asks for ships in 3 non-Fracture systems that are adjacent to Mecatol Rex.
+  src: card public_objectives/bsp_intimidate; ticket T-0647; user 2026-12-16
 
 ## Lead From the Front
 
@@ -249,7 +283,9 @@ Official rulings dropped: the "three laws already in play at the start of the ag
 
 ## Make History
 
-- [A] One unit in a system is enough, and a ship, a ground force or a structure all qualify; two players may count the same system.
+PAX 1.0 text changed (PAX 1.1, 2026-12-16, P20): a system holding other players' units no longer counts.
+
+- [A] One unit in a system is enough, and a ship, a ground force or a structure all qualify.
   src: card public_objectives/bsp_make_history; tirules C_objectives.md#Make History
 - [A] A system that holds both a legendary planet and an anomaly counts once, and Mirage or Nano-Forge inside an anomaly adds no second system.
   src: card public_objectives/bsp_make_history; tirules C_objectives.md#Make History
@@ -259,6 +295,9 @@ Official rulings dropped: the "three laws already in play at the start of the ag
   src: card public_objectives/bsp_make_history; ticket T-0108
 - [C] While Affirmation of Divine Right is For, Mecatol Rex is a legendary planet, so its system counts like any other non-home system that holds a legendary planet.
   src: card public_objectives/bsp_make_history; card agendas/absol_affirmation; ticket T-0126
+- [U] A system counts only when it holds none of another player's units (ships, ground forces, structures,
+  coexisting units).
+  src: card public_objectives/bsp_make_history; rules R67.md §67.5; ticket T-0649; user 2026-12-16
 
 ## Manipulate Galactic Law
 
@@ -274,8 +313,8 @@ Official rulings dropped: the "three laws already in play at the start of the ag
 
 ## Master the Sciences
 
-- [C] A player needs two neighbours whose readied planets, added together, are fewer than the player's own; readied means controlled and not exhausted.
-  src: card public_objectives/bsp_master_science; ticket T-0108
+- [U] A player needs 2 neighbours whose readied planets, added together, are fewer than the player's own; readied means controlled and not exhausted (U4 confirms this reading, user decision 2026-12-16).
+  src: card public_objectives/bsp_master_science; ticket T-0108; ticket T-0648; user 2026-12-16
 - [C] A coexisting player counts the planet as controlled for this card, and ocean and relic pseudo-planets never count.
   src: card public_objectives/bsp_master_science; ticket T-0108; tirules R_coexistence.md#Notes; rules R62.md §62.26
 
@@ -298,6 +337,9 @@ Official rulings dropped: the "three laws already in play at the start of the ag
 
 ## Populate the Outer Rim
 
+PAX 1.0 text changed (PAX 1.1, 2026-12-16, P20): the card now asks for 4 non-Fracture systems, the player's own
+home system counts, and the system must contain no other players' units.
+
 - [A] One unit is enough, the units may stand in another player's home system, the Creuss Gate is not a home system, and the Wormhole Nexus and the Creuss home system both lie on the edge of the board.
   src: card public_objectives/bsp_outer_rim; tirules C_objectives.md#Populate the Outer Rim
 - [A] An edge touching a hyperlane tile does not put the system on the edge, and in the seven- and eight-player alternate setups only the designated Ring 3 tiles and home systems are on the edge.
@@ -306,6 +348,13 @@ Official rulings dropped: the "three laws already in play at the start of the ag
   src: card public_objectives/bsp_outer_rim; ticket T-0108; tirules R_neutral_units.md#Notes
 - [C] A system in The Fracture does not count.
   src: card public_objectives/bsp_outer_rim; ticket T-0108
+- [C] The card asks for 4 non-Fracture systems.
+  src: card public_objectives/bsp_outer_rim; ticket T-0649; user 2026-12-16
+- [U] The player's own home system counts.
+  src: card public_objectives/bsp_outer_rim; rules R67.md §67.5; ticket T-0649; user 2026-12-16
+- [U] A system counts only when it holds none of another player's units (ships, ground forces, structures,
+  coexisting units).
+  src: card public_objectives/bsp_outer_rim; rules R67.md §67.5; ticket T-0649; user 2026-12-16
 
 ## Raise a Fleet
 
@@ -323,8 +372,8 @@ Official rulings dropped: the "three laws already in play at the start of the ag
 
 Official rulings dropped: the official card counts unit upgrade technologies, and the PAX card counts neighbours.
 
-- [C] A player needs at least 2 neighbours, each with strictly fewer neighbours than the player.
-  src: card public_objectives/bsp_revolutionize; ticket T-0108
+- [U] A player needs at least 2 neighbours, each with strictly fewer neighbours than the player (U4 confirms this reading, user decision 2026-12-16).
+  src: card public_objectives/bsp_revolutionize; ticket T-0108; ticket T-0647; ticket T-0648; user 2026-12-16
 
 ## Seize an Icon
 
@@ -376,6 +425,77 @@ Official rulings dropped: the ruling that a flagship destroyed in the combat, th
 
 - [C] The player must win a space combat against a player and have the flagship and 3 or more fighters in the active system at the end of the combat.
   src: card secret_objectives/bsp_uf; ticket T-0109; rules R41.md §41.x
+
+## Build Defenses
+
+New objective in PAX 1.1 (T-0650, U4/P22): the PAX entry replaces the official Build Defenses.
+
+- [U] Count the structures outside the counted player's own home system, for the player and for each neighbor
+  alike.
+  src: rules R67.md §67.5; ticket T-0650; user 2026-12-16
+- [U] The player needs strictly more such structures than each of 2 neighbors; fewer than 2 neighbors is not
+  scorable and a tie with a neighbor is not a win (U4).
+  src: rules R67.md §67.5; ticket T-0650; user 2026-12-16
+
+## Construct Massive Cities
+
+New objective in PAX 1.1 (T-0650, U4/P22): the PAX entry replaces the official Construct Massive Cities.
+
+- [U] Count the structures outside the counted player's own home system, for the player and for each neighbor
+  alike.
+  src: rules R67.md §67.5; ticket T-0650; user 2026-12-16
+- [U] The player needs strictly more such structures than the combined total of the 2 neighbors with the lowest
+  counts; fewer than 2 neighbors is not scorable (U4).
+  src: rules R67.md §67.5; ticket T-0650; user 2026-12-16
+
+## Destroy Heretical Works
+
+New objective in PAX 1.1 (T-0650, P24): the PAX entry replaces the official Destroy Heretical Works.
+
+- [C] The player purges 2 relic fragments of any type and exhausts 1 ready planet they control whose trait
+  matches the type of one of the purged fragments; an Unknown Relic Fragment matches any trait, and no relic is
+  gained (official ruling 1).
+  src: rules R67.md §67.5; tirules C_objectives.md#Destroy Heretical Works; ticket T-0650; user 2026-12-16
+
+## Form a Spy Network
+
+New objective in PAX 1.1 (T-0650, P24): the PAX entry replaces the official Form a Spy Network.
+
+- [C] The player discards 5 action cards during the status phase and has 1 or more ships in a system adjacent to
+  Mecatol Rex or to another player's home system.
+  src: rules R67.md §67.5; tirules C_objectives.md#Form a Spy Network; ticket T-0650; user 2026-12-16
+
+## Improve Infrastructure
+
+New objective in PAX 1.1 (T-0650, U5/P23): the PAX entry replaces the official Improve Infrastructure. The
+official ruling `C_objectives/improve-infrastructure/3` is dropped under PAX (U5).
+
+- [U] Count systems other than the player's home system that contain at least 1 of the player's structures; the
+  card asks for 3 systems. Another player's home system counts, and one system counts once.
+  src: rules R67.md §67.5; ticket T-0650; user 2026-12-16
+- [U] Floating Factory (Saar) counts as a structure in its system (U5).
+  src: rules R67.md §67.5; ticket T-0650; user 2026-12-16
+
+## Produce en Masse
+
+New objective in PAX 1.1 (T-0650, P24): the PAX entry replaces the official Produce en Masse.
+
+- [U] The player needs a combined PRODUCTION value of at least 9 among their units in one system that is no
+  player's home system.
+  src: rules R67.md §67.5; ticket T-0650; user 2026-12-16
+- [U] Planet PRODUCTION from Aerie Hololattice is not a unit and does not count.
+  src: rules R67.md §67.5; tirules F_argent.md#Aerie Hololattice (Technology); ticket T-0650; user 2026-12-16
+
+## Protect the Border
+
+New objective in PAX 1.1 (T-0650, U5/P23): the PAX entry replaces the official Protect the Border. The official
+ruling `C_objectives/protect-the-border/3` is dropped under PAX (U5).
+
+- [U] Count systems other than the player's home system that contain at least 1 of the player's structures; the
+  card asks for 5 systems. Another player's home system counts, and one system counts once.
+  src: rules R67.md §67.5; ticket T-0650; user 2026-12-16
+- [U] Floating Factory (Saar) counts as a structure in its system (U5).
+  src: rules R67.md §67.5; ticket T-0650; user 2026-12-16
 
 ## Open questions
 

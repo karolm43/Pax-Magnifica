@@ -42,6 +42,7 @@ passive clause keeps working while the card is exhausted.
   `tests/factions/test_flows_pax_tech.py`.
 - Guards: flow coverage, activity, ruling coverage, `tests/test_pax_catalogue_guard.py`, `tests/test_actor_guard.py`.
 - Depends on T-0648, T-0652 (`pax.json`).
+- T-0648 dropped `C_technology/antimass-deflectors/1`, `C_technology/psychoarchaeology/5` and `C_technology/integrated-economy/4` in PAX 1.1; remove or rewrite their citations at `tests/test_pax_tech_generic_a.py:1467` and `tests/test_pax_tech_generic_b.py:2921,3201`.
 
 ## Steps
 

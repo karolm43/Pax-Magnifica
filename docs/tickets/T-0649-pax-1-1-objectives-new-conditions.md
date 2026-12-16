@@ -37,6 +37,7 @@ with your neighbors. The objective rack's progress shows the new counts.
   `tests/rulings_general/test_rulings_objectives.py`.
 - Guards: `tests/test_ruling_coverage.py` (new ruling ids from T-0648 for these cards move from `pending` to a test).
 - Depends on T-0647 (same test files) and T-0648 (readings).
+- T-0648 dropped `C_objectives/become-a-legend/2` in PAX 1.1; remove or rewrite its citation at `tests/test_pax_objectives_public.py:1053`.
 
 ## Steps
 

@@ -38,6 +38,7 @@ legal and are dragged from the hand.
 - Guards: `tests/factions/test_flow_coverage.py` (API scenario per card), `tests/test_activity.py`,
   `tests/test_action_card_windows.py`, `tests/test_ruling_coverage.py`, `tests/test_actor_guard.py`.
 - Depends on T-0648, T-0647 (same data file).
+- T-0648 dropped `C_action_cards/hack-election/4`, `/1`, `/2` and `C_action_cards/overrule/1` in PAX 1.1; remove or rewrite their citations at `tests/test_pax_action_cards.py:1464,2461,2486,2530`.
 
 ## Steps
 

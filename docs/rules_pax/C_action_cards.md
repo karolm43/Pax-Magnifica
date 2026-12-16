@@ -1,11 +1,13 @@
-# PAX 1.0 Action cards
+# PAX 1.1 Action cards
 
-Our own rulings for the PAX 1.0 action cards (`docs/rules_pax/README.md`, user decision 2026-12-07). They apply only in
-a PAX game (`decks.content_set == "pax-1.0"`). Authority inside a PAX game: PAX card text in `assets/` first, then this
-file, then `docs/rules_tirules/`, then `docs/rules/R<NN>.md` (`R67.md` = PAX).
+Our own rulings for the PAX 1.1 action cards (`docs/rules_pax/README.md`, user decision 2026-12-07; texts from the
+Black Spectrum Beta 0.1 update, user decision 2026-12-16). They apply only in a PAX game
+(`decks.content_set == "pax-1.1"`). Authority inside a PAX game: PAX card text in `assets/` first, then this
+file, then `docs/rules_tirules/`, then `docs/rules/R<NN>.md` (`R67.md` = PAX, §67.5 holds the user decisions).
 
-`assets/config/pax.json` lists twelve entries under `cards.action_cards` and maps each one to an official id under
-`replaces`: nine cards, with Direct Hit as four copies. The entries sit in
+`assets/config/pax.json` lists fourteen entries under `cards.action_cards` and maps each one to an official id under
+`replaces`: eleven cards, with Direct Hit as four copies. Lucky Shot and Ancient Burial Sites replace the official
+cards one for one (T-0652). The entries sit in
 `assets/data/action_cards/black_spectrum.json`. `inherit_official` is empty, so no PAX action card keeps an official
 effect and every one of them runs only its PAX registration. The four plot cards of the same set are in
 `F_firmament.md`.
@@ -107,28 +109,85 @@ The four copies (`bsp_direct_hit1` to `bsp_direct_hit4`) carry one effect.
 ## Hack Election
 
 Official rulings dropped: both headings of the official card (Hack Election and Hack Election Ω) settle the vote
-order, and the PAX text replaces that effect with a switch of vote totals.
+order, and the PAX text replaces that effect. PAX 1.0 rulings dropped (PAX 1.1, 2026-12-16): the switch of vote
+totals between two other players no longer describes the card. The beta 0.1 text moves all of one voter's votes;
+the deck holds one copy of the card, so repeated use is moot.
 
-- [C] The two chosen players are other players, and each one cast at least 1 vote on the agenda.
-  src: card action_cards/bsp_hack_election; ticket T-0115
-- [C] Only the number of votes switches; each voter keeps the outcome they voted for, and the tally is counted again.
-  src: card action_cards/bsp_hack_election; ticket T-0115
+- [C] Dropped in PAX 1.1 (2026-12-16): the two chosen players are other players, and each one cast at least 1 vote
+  on the agenda.
+  src: card action_cards/bsp_hack_election; ticket T-0115; ticket T-0648
+- [C] Dropped in PAX 1.1 (2026-12-16): only the number of votes switches; each voter keeps the outcome they voted
+  for, and the tally is counted again.
+  src: card action_cards/bsp_hack_election; ticket T-0115; ticket T-0648
 - [C] Representative Government does not block the card, because the card casts no additional votes.
-  src: card action_cards/bsp_hack_election; ticket T-0115
-- [B] A card that changes the outcome may be played after another such card. Why the same: Confusing Legal Text may be played after Confounding Legal Text.
-  src: card action_cards/bsp_hack_election; tirules C_action_cards.md#Confusing Legal Text
+  src: card action_cards/bsp_hack_election; ticket T-0115; ticket T-0651
+- [C] Dropped in PAX 1.1 (2026-12-16): a card that changes the outcome may be played after another such card. The
+  deck holds one copy, so a second play cannot arise.
+  src: card action_cards/bsp_hack_election; tirules C_action_cards.md#Confusing Legal Text; ticket T-0648
+- [U] The card is played after another player casts votes on the agenda, in the per-voter window; all votes that
+  player has cast on this agenda move to one other outcome the player of the card chooses, and the chosen outcome
+  must differ from the one that player voted for.
+  src: card action_cards/bsp_hack_election; rules R67.md §67.5; ticket T-0651; user 2026-12-16
+- [U] The votes that move include additional votes that player cast on the agenda.
+  src: card action_cards/bsp_hack_election; rules R67.md §67.5; ticket T-0651; user 2026-12-16
 
 ## Overrule
 
 Official rulings dropped: `C_action_cards.md#Overrule` is empty, so there is nothing to carry, and the PAX text also
-drops the "readied or unchosen" target of the official card.
+drops the "readied or unchosen" target of the official card. PAX 1.0 ruling dropped (U2, 2026-12-16): the text no
+longer has the "at least 2 victory points more" condition; the card is now played after you gain control of a
+planet that was controlled by another player.
 
-- [C] The player needs at least 2 victory points more than every other player, and the card cannot be played without that lead.
-  src: card action_cards/bsp_overrule; rules R67.md §67.5; user 2026-12-02
-- [C] "Any strategy card" includes a card another player chose and a card that is exhausted.
-  src: card action_cards/bsp_overrule; ticket T-0115
-- [C] The primary resolves with no secondary window, the strategy card does not exhaust, and the action card is the player's action.
-  src: card action_cards/bsp_overrule; rules R53.md §53.y; user 2026-11-28
+- [C] Dropped in PAX 1.1 (2026-12-16): the player needs at least 2 victory points more than every other player,
+  and the card cannot be played without that lead (U2 supersedes the 2026-12-02 decision).
+  src: card action_cards/bsp_overrule; rules R67.md §67.5; user 2026-12-02; user 2026-12-16; ticket T-0648
+- [C] The player chooses 1 of that player's strategy cards, even if it is exhausted; when that player holds two
+  strategy cards, the player picks one.
+  src: card action_cards/bsp_overrule; ticket T-0651; user 2026-12-16
+- [C] The secondary ability is performed without spending a command token while every other cost and condition
+  still applies; when the planet is in that player's home system, the primary ability is performed alone, with no
+  secondary window for the other players.
+  src: card action_cards/bsp_overrule; rules R53.md §53.y; ticket T-0651; user 2026-12-16
+- [U] The card is played after the player gains control of a planet that was controlled by another player; "that
+  player" is the previous controller, one play is allowed per planet gained, and the card cannot be played when
+  that player holds no strategy card.
+  src: card action_cards/bsp_overrule; rules R67.md §67.5; ticket T-0651; user 2026-12-16
+- [U] An exhausted strategy card can be chosen, and the chosen card's exhausted or readied state does not change.
+  src: card action_cards/bsp_overrule; rules R67.md §67.5; ticket T-0651; user 2026-12-16
+
+## Lucky Shot
+
+Official rulings dropped: the official card's effect is replaced. Its two rulings still hold for the PAX card: the
+card cannot target your own units, and SUSTAIN DAMAGE cannot prevent the destruction.
+
+- [U] The card is played after the player makes a Space Cannon Defense roll; one card is played per Space Cannon
+  Defense roll, and each die of that roll picks at most one target.
+  src: rules R67.md §67.5; ticket T-0652; user 2026-12-16
+- [U] A target is any other player's non-structure unit in or adjacent to the active system whose printed cost is
+  lower than the final result of that die after modifiers; ground forces on planets are legal targets, and
+  fighters and infantry have a printed cost of 0.5 each.
+  src: rules R67.md §67.5; tirules C_action_cards.md#Lucky Shot; ticket T-0652; user 2026-12-16
+- [U] Structures have no cost and are never targets.
+  src: rules R67.md §67.5; ticket T-0652; user 2026-12-16
+- [A] The destroyed unit is destroyed directly, so SUSTAIN DAMAGE cannot prevent it.
+  src: tirules C_action_cards.md#Lucky Shot; ticket T-0652
+- [C] The card never targets the player's own units, and neutral units are not "another player's units".
+  src: rules R67.md §67.5; tirules C_action_cards.md#Lucky Shot; ticket T-0652; user 2026-12-16
+
+## Ancient Burial Sites
+
+Official rulings dropped: the official text exhausts one chosen player's cultural planets; the beta 0.1 text
+exhausts each player's planets of a chosen trait. The official start-of-phase timing stays.
+
+- [C] The card is played at the start of the agenda phase; the player chooses a planet trait, and each player
+  exhausts each planet of that trait they control. Only planets controlled by a player are exhausted, and an
+  already exhausted planet stays exhausted.
+  src: rules R67.md §67.5; tirules C_action_cards.md#Ancient Burial Sites; ticket T-0652; user 2026-12-16
+- [U] The traits are cultural, hazardous and industrial, including traits granted by attachments; a trait no one
+  has may be chosen and exhausts nothing.
+  src: rules R67.md §67.5; ticket T-0652; user 2026-12-16
+- [U] This is a plain exhaust, so effects that trigger when a planet is exhausted to spend do not apply.
+  src: rules R67.md §67.5; ticket T-0652; user 2026-12-16
 
 ## Salvage
 

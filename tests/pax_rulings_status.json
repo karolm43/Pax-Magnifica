@@ -257,13 +257,324 @@
     "test": "tests.factions.test_flows_pax_notes::test_pax_malevolency_status_reveal_returns_a_fleet_token"
   },
   "F_firmament/x-malevolency/2": {
-    "status": "covered-by-flow",
-    "reason": "tests.factions.test_flows_pax_notes:test_pax_malevolency_at_the_end_of_any_players_tactical_action covers this point (T-0381)",
-    "test": "tests.factions.test_flows_pax_notes::test_pax_malevolency_at_the_end_of_any_players_tactical_action"
+    "status": "not-engine",
+    "reason": "dropped in PAX 1.1 (2026-12-16): P19, the beta 0.1 Malevolency text restores 'your tactical action'"
   },
   "F_firmament/x-malevolency/3": {
     "status": "covered-by-flow",
     "reason": "tests.factions.test_flows_firmament:test_pax_malevolency_is_revealed_with_an_empty_fleet_pool covers this point (T-0381)",
     "test": "tests.factions.test_flows_firmament::test_pax_malevolency_is_revealed_with_an_empty_fleet_pool"
+  },
+  "C_action_cards/hack-election/1": {
+    "status": "not-engine",
+    "reason": "dropped in PAX 1.1 (2026-12-16): the beta 0.1 Hack Election text moves one voter's votes instead of switching totals"
+  },
+  "C_action_cards/hack-election/2": {
+    "status": "not-engine",
+    "reason": "dropped in PAX 1.1 (2026-12-16): the beta 0.1 Hack Election text moves one voter's votes instead of switching totals"
+  },
+  "C_action_cards/hack-election/4": {
+    "status": "not-engine",
+    "reason": "dropped in PAX 1.1 (2026-12-16): the deck holds one copy of Hack Election, so a second play after another outcome change cannot arise"
+  },
+  "C_action_cards/overrule/1": {
+    "status": "not-engine",
+    "reason": "dropped in PAX 1.1 (2026-12-16): U2 removed the 2 VP lead condition from the new Overrule text"
+  },
+  "C_technology/antimass-deflectors/1": {
+    "status": "not-engine",
+    "reason": "dropped in PAX 1.1 (2026-12-16): P9, the beta 0.1 Antimass Deflectors text has no Space Cannon clause"
+  },
+  "C_technology/psychoarchaeology/5": {
+    "status": "not-engine",
+    "reason": "dropped in PAX 1.1 (2026-12-16): P7, the beta 0.1 Psychoarchaeology text readies only an exhausted technology"
+  },
+  "C_technology/integrated-economy/4": {
+    "status": "not-engine",
+    "reason": "dropped in PAX 1.1 (2026-12-16): P6, the beta 0.1 Integrated Economy ACTION spends 2 resources and no command token"
+  },
+  "C_technology/impulse-core/1": {
+    "status": "not-engine",
+    "reason": "dropped in PAX 1.1 (2026-12-16): P10, the PAX card is the ACTION and no longer has a start-of-combat ability"
+  },
+  "C_technology/impulse-core/2": {
+    "status": "not-engine",
+    "reason": "dropped in PAX 1.1 (2026-12-16): P10, the start-of-combat hit assignment no longer exists on the PAX card"
+  },
+  "C_promissory_notes/malevolency/4": {
+    "status": "not-engine",
+    "reason": "dropped in PAX 1.1 (2026-12-16): P19, the beta 0.1 Malevolency text restores 'your tactical action'"
+  },
+  "C_objectives/become-a-legend/2": {
+    "status": "not-engine",
+    "reason": "dropped in PAX 1.1 (2026-12-16): P20, a system with another player's units no longer counts"
+  },
+  "C_action_cards/hack-election/5": {
+    "status": "todo",
+    "reason": "T-0651: new beta 0.1 Hack Election window and effect; tested with the rewritten PAX action card tests"
+  },
+  "C_action_cards/hack-election/6": {
+    "status": "todo",
+    "reason": "T-0651: P1: additional votes move with the voter's votes"
+  },
+  "C_action_cards/overrule/4": {
+    "status": "todo",
+    "reason": "T-0651: P2: trigger, previous controller, one play per planet gained, no play without a strategy card"
+  },
+  "C_action_cards/overrule/5": {
+    "status": "todo",
+    "reason": "T-0651: P2: exhausted card works and its state does not change"
+  },
+  "C_action_cards/lucky-shot/1": {
+    "status": "todo",
+    "reason": "T-0652: P3: the new PAX Lucky Shot window and one card per Space Cannon Defense roll"
+  },
+  "C_action_cards/lucky-shot/2": {
+    "status": "todo",
+    "reason": "T-0652: U6/P3: targets, printed cost vs final die result, ground forces allowed"
+  },
+  "C_action_cards/lucky-shot/3": {
+    "status": "todo",
+    "reason": "T-0652: U6: structures have no cost and are never targets"
+  },
+  "C_action_cards/lucky-shot/4": {
+    "status": "todo",
+    "reason": "T-0652: P3: destroyed directly, SUSTAIN DAMAGE cannot prevent it"
+  },
+  "C_action_cards/lucky-shot/5": {
+    "status": "todo",
+    "reason": "T-0652: P3: never own units, neutral units are not another player's units"
+  },
+  "C_action_cards/ancient-burial-sites/1": {
+    "status": "todo",
+    "reason": "T-0652: P4: new PAX Ancient Burial Sites trait exhaust for every player"
+  },
+  "C_action_cards/ancient-burial-sites/2": {
+    "status": "todo",
+    "reason": "T-0652: P4: the three traits, attachment traits, a trait no one has"
+  },
+  "C_action_cards/ancient-burial-sites/3": {
+    "status": "todo",
+    "reason": "T-0652: P4: plain exhaust, no exhaust-to-spend effects"
+  },
+  "C_leaders/emissary-taivra/7": {
+    "status": "todo",
+    "reason": "T-0655: P13 as changed by the user: delta and epsilon are never offered"
+  },
+  "C_leaders/t-ro/6": {
+    "status": "todo",
+    "reason": "T-0647: P14: the 2 infantry come from reinforcements and go on one planet"
+  },
+  "C_objectives/objectives/6": {
+    "status": "todo",
+    "reason": "T-0648: U4: neighbour comparisons need at least 2 neighbors"
+  },
+  "C_objectives/objectives/7": {
+    "status": "todo",
+    "reason": "T-0649: P20: any unit of another player disqualifies a system"
+  },
+  "C_objectives/become-a-legend/7": {
+    "status": "todo",
+    "reason": "T-0649: P20: no other players' units, 5 non-home systems"
+  },
+  "C_objectives/control-the-borderlands/5": {
+    "status": "todo",
+    "reason": "T-0649: 6 non-Fracture systems"
+  },
+  "C_objectives/control-the-borderlands/6": {
+    "status": "todo",
+    "reason": "T-0649: P20: no other players' units"
+  },
+  "C_objectives/control-the-borderlands/7": {
+    "status": "todo",
+    "reason": "T-0649: P20: own home system counts"
+  },
+  "C_objectives/engineer-a-marvel/2": {
+    "status": "todo",
+    "reason": "T-0649: U4/P21: strictly more than each of 2 neighbors, fewer than 2 not scorable"
+  },
+  "C_objectives/intimidate-council/3": {
+    "status": "todo",
+    "reason": "T-0647: ships in 3 non-Fracture systems"
+  },
+  "C_objectives/make-history/6": {
+    "status": "todo",
+    "reason": "T-0649: P20: no other players' units"
+  },
+  "C_objectives/populate-the-outer-rim/5": {
+    "status": "todo",
+    "reason": "T-0649: 4 non-Fracture systems"
+  },
+  "C_objectives/populate-the-outer-rim/6": {
+    "status": "todo",
+    "reason": "T-0649: P20: own home system counts"
+  },
+  "C_objectives/populate-the-outer-rim/7": {
+    "status": "todo",
+    "reason": "T-0649: P20: no other players' units"
+  },
+  "C_objectives/build-defenses/1": {
+    "status": "todo",
+    "reason": "T-0650: P22: structures outside the counted player's own home system"
+  },
+  "C_objectives/build-defenses/2": {
+    "status": "todo",
+    "reason": "T-0650: U4/P22: strictly more than each of 2 neighbors"
+  },
+  "C_objectives/construct-massive-cities/1": {
+    "status": "todo",
+    "reason": "T-0650: P22: structures outside the counted player's own home system"
+  },
+  "C_objectives/construct-massive-cities/2": {
+    "status": "todo",
+    "reason": "T-0650: U4/P22: strictly more than the sum of the 2 lowest neighbors"
+  },
+  "C_objectives/destroy-heretical-works/1": {
+    "status": "todo",
+    "reason": "T-0650: P24: purge 2 fragments and exhaust 1 matching ready planet"
+  },
+  "C_objectives/form-a-spy-network/1": {
+    "status": "todo",
+    "reason": "T-0650: P24: discard 5 action cards and have ships next to Mecatol Rex or another home"
+  },
+  "C_objectives/improve-infrastructure/1": {
+    "status": "todo",
+    "reason": "T-0650: P23: systems other than home with at least 1 structure, 3 systems"
+  },
+  "C_objectives/improve-infrastructure/2": {
+    "status": "todo",
+    "reason": "T-0650: U5: Floating Factory counts as a structure in its system"
+  },
+  "C_objectives/produce-en-masse/1": {
+    "status": "todo",
+    "reason": "T-0650: P24: combined unit PRODUCTION 9 in one non-home system"
+  },
+  "C_objectives/produce-en-masse/2": {
+    "status": "todo",
+    "reason": "T-0650: P24: Aerie Hololattice planet PRODUCTION is not a unit"
+  },
+  "C_objectives/protect-the-border/1": {
+    "status": "todo",
+    "reason": "T-0650: P23: systems other than home with at least 1 structure, 5 systems"
+  },
+  "C_objectives/protect-the-border/2": {
+    "status": "todo",
+    "reason": "T-0650: U5: Floating Factory counts as a structure in its system"
+  },
+  "C_promissory_notes/support-for-the-throne/13": {
+    "status": "todo",
+    "reason": "T-0655: P18: every copy counts for 'no other Support for the Throne has a token'"
+  },
+  "C_promissory_notes/support-for-the-throne/14": {
+    "status": "todo",
+    "reason": "T-0655: P18: victory points are continuous, 1 per token"
+  },
+  "C_promissory_notes/support-for-the-throne/15": {
+    "status": "todo",
+    "reason": "T-0655: beta 0.1 text: placed faceup only when received from the [color] player"
+  },
+  "C_promissory_notes/malevolency/6": {
+    "status": "todo",
+    "reason": "T-0655: P19: the give clause only at the end of the holder's own tactical action"
+  },
+  "C_technology/antimass-deflectors/5": {
+    "status": "todo",
+    "reason": "T-0653: P9: the new reroll clause"
+  },
+  "C_technology/antimass-deflectors/6": {
+    "status": "todo",
+    "reason": "T-0653: P9: combat rolls only, once per exhaust"
+  },
+  "C_technology/antimass-deflectors/7": {
+    "status": "todo",
+    "reason": "T-0653: passive clauses work while the card is exhausted"
+  },
+  "C_technology/psychoarchaeology/6": {
+    "status": "todo",
+    "reason": "T-0653: P7: 1 planet is any ready planet, no specialty needed"
+  },
+  "C_technology/psychoarchaeology/7": {
+    "status": "todo",
+    "reason": "T-0653: P7: minimum 1 and exhausted planets count"
+  },
+  "C_technology/psychoarchaeology/8": {
+    "status": "todo",
+    "reason": "T-0653: P7: only an exhausted technology can be chosen"
+  },
+  "C_technology/psychoarchaeology/9": {
+    "status": "todo",
+    "reason": "T-0653: clause 1 stays active while exhausted"
+  },
+  "C_technology/dacxive-animators/4": {
+    "status": "todo",
+    "reason": "T-0653: P8: one trigger per destruction event"
+  },
+  "C_technology/dacxive-animators/5": {
+    "status": "todo",
+    "reason": "T-0653: P8: infantry comes from reinforcements"
+  },
+  "C_technology/integrated-economy/8": {
+    "status": "todo",
+    "reason": "T-0653: P6: clause 1 works only during your turn and counts all structures"
+  },
+  "C_technology/integrated-economy/9": {
+    "status": "todo",
+    "reason": "T-0653: P6: the ACTION picks any one unit with PRODUCTION"
+  },
+  "C_technology/integrated-economy/10": {
+    "status": "todo",
+    "reason": "T-0653: P6: an ACTION production in the home system gets clause 1"
+  },
+  "C_technology/integrated-economy/11": {
+    "status": "todo",
+    "reason": "T-0653: clause 1 stays active while exhausted; a treated dock counts"
+  },
+  "C_technology/light-wave-deflector/1": {
+    "status": "todo",
+    "reason": "T-0653: P5: the exhaust scopes the pass-through permission to one movement"
+  },
+  "C_technology/light-wave-deflector/2": {
+    "status": "todo",
+    "reason": "T-0653: P5: 'that movement' and 'those systems'"
+  },
+  "C_technology/light-wave-deflector/3": {
+    "status": "todo",
+    "reason": "T-0653: P5: ready cost 1 resource per system, optional, free with 0 systems"
+  },
+  "C_technology/light-wave-deflector/4": {
+    "status": "todo",
+    "reason": "T-0653: P5: official Light/Wave Deflector rulings still apply"
+  },
+  "C_technology/light-wave-deflector/5": {
+    "status": "todo",
+    "reason": "T-0653: P5: Aerie Hololattice still blocks; Y'sia Y'ssrila already has the permit"
+  },
+  "C_technology/impulse-core/6": {
+    "status": "todo",
+    "reason": "T-0654: P10: destroy 1, 2 or 3 ships, 0 not allowed"
+  },
+  "C_technology/impulse-core/7": {
+    "status": "todo",
+    "reason": "T-0654: P10: one adjacent system and one other player chosen there"
+  },
+  "C_technology/lazax-gate-folding/5": {
+    "status": "todo",
+    "reason": "T-0654: the adjacency lasts the tactical action though the card is exhausted"
+  },
+  "C_technology/archon-s-gift/4": {
+    "status": "todo",
+    "reason": "T-0654: P17: each strategy card of that player, each strategic action"
+  },
+  "C_technology/archon-s-gift/5": {
+    "status": "todo",
+    "reason": "T-0654: the swap clause stays active while exhausted"
+  },
+  "C_units/reclaimer/4": {
+    "status": "todo",
+    "reason": "T-0654: P16: legendary planet; Mecatol Rex only while legendary"
+  },
+  "F_firmament/x-malevolency/4": {
+    "status": "todo",
+    "reason": "T-0655: P19: the give clause only at the end of the holder's own tactical action"
   }
 }

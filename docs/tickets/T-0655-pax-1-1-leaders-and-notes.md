@@ -35,6 +35,7 @@ passed at the end of your own tactical action.
   `tests/factions/test_flows_winnu.py:123-168`, `tests/factions/test_flows_firmament.py:475`.
 - Guards: flow coverage, activity, ruling coverage, actor guard.
 - Depends on T-0648, T-0654 (`winnu.py` shared), T-0647 (`leaders/black_spectrum.json` shared).
+- T-0648 dropped `C_promissory_notes/malevolency/4` in PAX 1.1; remove or rewrite its citation at `tests/factions/test_flows_pax_notes.py:909`.
 
 ## Steps
 

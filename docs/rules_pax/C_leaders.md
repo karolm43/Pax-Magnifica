@@ -1,8 +1,9 @@
-﻿# PAX 1.0 Leaders
+﻿# Leaders
 
-Our own rulings for the twenty-two PAX 1.0 leaders (`docs/rules_pax/README.md`, user decision 2026-12-07). They apply
-only in a PAX game (`decks.content_set == "pax-1.0"`). Authority inside a PAX game: PAX card text in `assets/` first,
-then this file, then `docs/rules_tirules/`, then `docs/rules/R<NN>.md` (`R67.md` = PAX).
+Our own rulings for the twenty-two PAX 1.1 leaders (`docs/rules_pax/README.md`, user decision 2026-12-07; texts
+from the Black Spectrum Beta 0.1 update, user decision 2026-12-16). They apply only in a PAX game
+(`decks.content_set == "pax-1.1"`). Authority inside a PAX game: PAX card text in `assets/` first, then this file,
+then `docs/rules_tirules/`, then `docs/rules/R<NN>.md` (`R67.md` = PAX, §67.5 holds the user decisions).
 
 Every PAX leader is the official leader of the same faction and type with new text. The link to the official template is
 `homebrewReplacesID` on each entry in `assets/data/leaders/black_spectrum.json`; `assets/config/pax.json` lists the
@@ -221,23 +222,30 @@ system.
 ## Emissary Taivra (Agent)
 
 The official rulings at `F_creuss.md#Emissary Taivra (Agent)` describe the official link to every wormhole system. The
-PAX card replaces that link with a per-type include or exclude.
+PAX card replaces that effect. PAX 1.0 rulings rewritten or dropped (PAX 1.1, 2026-12-16, P13 as changed by the
+user): the trigger needs a non-delta, non-epsilon wormhole, the player chooses at least 1 of the alpha, beta and
+gamma types present on the board (delta and epsilon are never offered), and the active system's own wormholes
+are ignored for the tactical action.
 
-- [A] The activated system must hold a non-delta wormhole at the moment of activation.
+- [C] The activated system must hold a wormhole that is neither delta nor epsilon at the moment of activation.
+  src: card leaders/bsp_ghostagent; tirules F_creuss.md#Emissary Taivra (Agent); ticket T-0655; user 2026-12-16
+- [A] A delta wormhole in the system does not stop the ability when the system also holds a wormhole that is
+  neither delta nor epsilon.
   src: card leaders/bsp_ghostagent; tirules F_creuss.md#Emissary Taivra (Agent)
-- [A] A delta wormhole in the system does not stop the ability.
-  src: card leaders/bsp_ghostagent; tirules F_creuss.md#Emissary Taivra (Agent)
-- [A] The player may reach the inactive wormhole nexus without a gamma wormhole, and moving ships there flips it.
-  src: card leaders/bsp_ghostagent; tirules F_creuss.md#Emissary Taivra (Agent)
-- [C] The player answers include or exclude once for each wormhole type present on the board, and a type left
-  unanswered stays as printed.
-  src: card leaders/bsp_ghostagent; ticket T-0118
-- [C] Excluding a type removes the adjacency that came only from that wormhole; systems that share a printed border or
-  another wormhole stay adjacent.
-  src: card leaders/bsp_ghostagent; tirules R_wormholes.md#Rules Reference; ticket T-0118
+- [C] The inactive Wormhole Nexus contains a gamma wormhole, so choosing gamma makes the active system adjacent
+  to it, and moving ships there flips the Nexus.
+  src: card leaders/bsp_ghostagent; tirules R_wormhole_nexus.md#Rules Reference; ticket T-0655; user 2026-12-16
+- [C] The player chooses at least 1 wormhole type among the alpha, beta and gamma types present on the board; an
+  empty choice is refused.
+  src: card leaders/bsp_ghostagent; ticket T-0118; ticket T-0655; user 2026-12-16
+- [C] During this tactical action every player ignores all wormholes in the active system and treats that system
+  as containing exactly 1 wormhole of each chosen type; systems that share a printed border stay adjacent.
+  src: card leaders/bsp_ghostagent; tirules R_wormholes.md#Rules Reference; ticket T-0118; ticket T-0655; user 2026-12-16
 - [C] Treating the system as containing a type makes it adjacent to the systems of that type for every player during
   that tactical action.
   src: card leaders/bsp_ghostagent; ticket T-0118
+- [U] Delta and epsilon are never offered as types, even when present on the board.
+  src: card leaders/bsp_ghostagent; rules R67.md §67.5; ticket T-0655; user 2026-12-16
 
 ## Sai Seravus (Commander)
 
@@ -344,11 +352,14 @@ explore choice.
 ## Mathis Mathinus (Hero)
 
 Official rulings dropped: the three rulings at `F_winnu.md#Mathis Mathinus — Imperial Seal (Hero)` describe the official
-ACTION, its chosen players and their command tokens, and the PAX card removed that shape.
+ACTION, its chosen players and their command tokens, and the PAX card removed that shape. PAX 1.0 ruling
+rewritten (PAX 1.1, 2026-12-16, P15): the trigger is narrower (another player's strategy card, during that
+player's strategic action), and the card is not readied or exhausted again.
 
-- [C] The ability is offered after the player performs a strategy card's secondary ability, and it performs that
-  card's primary alone, with no secondary window for other players.
-  src: card leaders/bsp_winnuhero; ticket T-0118
+- [C] The ability is offered only after the player performs the secondary ability of another player's strategy
+  card during that player's strategic action; it performs that card's primary alone, with no secondary window
+  for other players, and the card is not readied or exhausted again.
+  src: card leaders/bsp_winnuhero; ticket T-0118; ticket T-0655; user 2026-12-16
 - [C] The PAX card is not an ACTION, so the component action button does not appear for it.
   src: card leaders/bsp_winnuhero; ticket T-0118
 - [U] The primary ability performed through this hero is not a strategic action, so Acquiescence and other effects
@@ -371,6 +382,8 @@ The `F_norr.md#T’ro (Agent)` heading is empty, so there is nothing to carry. T
   src: card leaders/bsp_sardakkagent; ticket T-0118
 - [U] Infantry has no component limit, so T'ro always places 2 infantry and never takes them from the board.
   src: card leaders/bsp_sardakkagent; user 2026-12-12
+- [U] The 2 infantry come from reinforcements and go on one planet the player controls in the active system.
+  src: card leaders/bsp_sardakkagent; ticket T-0647; user 2026-12-16
 
 ## Sh'val, Harbinger (Hero)
 

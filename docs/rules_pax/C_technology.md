@@ -1,18 +1,21 @@
-# PAX 1.0 Technology and Breakthroughs
+# PAX 1.1 Technology and Breakthroughs
 
-Our own rulings for the PAX 1.0 technology set and the PAX breakthroughs (`docs/rules_pax/README.md`, user
-decision 2026-12-07). They apply only in a PAX game (`decks.content_set == "pax-1.0"`). Authority inside a PAX
-game: PAX card text in `assets/` first, then this file, then `docs/rules_tirules/`, then `docs/rules/R<NN>.md`
-(`R67.md` = PAX).
+Our own rulings for the PAX 1.1 technology set and the PAX breakthroughs (`docs/rules_pax/README.md`, user
+decision 2026-12-07; texts from the Black Spectrum Beta 0.1 update, user decision 2026-12-16). They apply only
+in a PAX game (`decks.content_set == "pax-1.1"`). Authority inside a PAX game: PAX card text in `assets/` first,
+then this file, then `docs/rules_tirules/`, then `docs/rules/R<NN>.md` (`R67.md` = PAX, §67.5 holds the user
+decisions).
 
 Classes: **[A]** an official ruling carried over (the PAX entry keeps the official text, or changes only numbers
 or adds a clause that does not touch the point); **[B]** an analogy to an official ruling for a component that
 works the same way; **[C?]** a proposed ruling for a new interaction, **not in force** until reviewed - it
-becomes `[C]` (orchestrator) or `[U]` (user). Every point cites a resolvable `src`.
+becomes `[C]` (orchestrator) or `[U]` (user); **[U]** a user decision; **[C]** a reading of the card text or a
+recorded ticket decision. Every point cites a resolvable `src`.
 
-Scope: this file covers the PAX technologies of T-0110, T-0111, T-0113 and T-0114 and the breakthroughs of
-T-0116, plus E-Res Siphons (T-0092). The T-0112 capture technologies (Self-Assembly Routines and the four
-infantry upgrades) belong to the capture batch and are not in this file.
+Scope: this file covers the PAX technologies of T-0110, T-0111, T-0113, T-0114, T-0647, T-0653 and T-0654 and
+the breakthroughs of T-0116 and Archon's Gift (T-0654), plus E-Res Siphons (T-0092). The T-0112 capture technologies
+(Self-Assembly Routines and the four infantry upgrades) belong to the capture batch and are not in this file.
+The new PAX Light/Wave Deflector entry (`bsp_lwd`) belongs to the T-0653 batch and is listed under its name.
 
 ## Technologies (general)
 
@@ -31,14 +34,29 @@ infantry upgrades) belong to the capture batch and are not in this file.
 
 ## Antimass Deflectors
 
-- [A] The -1 applies to Space Cannon rolls in both the Space Cannon Offense and the Space Cannon Defense steps.
-  src: card technologies/bsp_amd; tirules C_technology.md#Antimass Deflectors
+PAX 1.0 rulings dropped (PAX 1.1, 2026-12-16, P9/U1): the Space Cannon -1 is gone from the card, and the retreat
+penalty is -1 instead of -2. The beta 0.1 text adds the reroll clause.
+
+- [C] Dropped in PAX 1.1 (2026-12-16): the -1 applies to Space Cannon rolls in both the Space Cannon Offense and
+  the Space Cannon Defense steps. The beta 0.1 text has no Space Cannon clause.
+  src: card technologies/bsp_amd; tirules C_technology.md#Antimass Deflectors; ticket T-0653; user 2026-12-16
 - [A] If a player gains then loses the technology, their ships may stay in and move out of asteroid fields they are in, but cannot move more units into or through them.
   src: card technologies/bsp_amd; tirules C_technology.md#Antimass Deflectors
-- [C] The retreat penalty lowers the opponent's combat rolls for that combat round, in space combat only.
-  src: card technologies/bsp_amd; ticket T-0110
+- [C] The retreat penalty lowers each of the opponent's combat rolls by 1 for that combat round, in space combat
+  only.
+  src: card technologies/bsp_amd; ticket T-0110; ticket T-0653; user 2026-12-16
 - [A] The retreat penalty does not lower the opponent's anti-fighter barrage rolls, because effects on combat rolls do not affect anti-fighter barrage.
   src: card technologies/bsp_amd; tirules R_anti_fighter_barrage.md#Rules Reference; ticket T-0110
+- [U] After the attacker makes combat rolls against the player's ships in space combat, the defender may exhaust
+  the card to reroll up to 2 of the attacker's dice; the system must be an anomaly by the current game state or
+  contain any wormhole (printed or token, any type), and the defender chooses the dice after seeing them.
+  src: card technologies/bsp_amd; rules R67.md §67.5; ticket T-0653; user 2026-12-16
+- [U] The reroll covers combat rolls only, never ANTI-FIGHTER BARRAGE or another unit ability; it can be used
+  once per exhaust of the card.
+  src: card technologies/bsp_amd; rules R67.md §67.5; tirules R_rerolls.md#Rules Reference; ticket T-0653; user 2026-12-16
+- [C] The asteroid movement clause and the retreat penalty are passive and keep working while the card is
+  exhausted.
+  src: card technologies/bsp_amd; ticket T-0653
 
 ## Graviton Laser System
 
@@ -164,18 +182,29 @@ Official rulings dropped: the repair is now optional and paid, so the "mandatory
 
 ## Psychoarchaeology
 
-Official rulings dropped: the PAX card has no trade-goods clause, so the rulings about exhausting planets for trade goods describe the official card only.
+Official rulings dropped: the PAX card has no trade-goods clause, so the rulings about exhausting planets for trade goods describe the official card only. PAX 1.0 rulings rewritten or dropped (PAX 1.1, 2026-12-16, P7): the second clause no longer needs a planet with a technology specialty and now readies only an exhausted technology.
 
 - [A] A planet with two technology specialties can ignore either or both matching prerequisite symbols in one exhaustion.
   src: card technologies/bsp_pa; tirules R_technology.md#Rules Reference
 - [C] The first clause lets specialties be used without exhausting planets, even exhausted ones.
   src: card technologies/bsp_pa; ticket T-0111
-- [C] The second ability needs a ready planet with a technology specialty and readies any technology you own of the matching colour, exhausted or already readied. The technology's prerequisites of that colour must not exceed the matching specialties on controlled planets, and Tiamat's two specialties count twice.
-  src: card technologies/bsp_pa; ticket T-0111
+- [C] The second clause exhausts the card and 1 planet to ready 1 technology of the player; the technology's
+  colour specialties on planets the player controls must cover each of its prerequisites, at least 1.
+  src: card technologies/bsp_pa; ticket T-0653; user 2026-12-16
 - [C] This counts as using specialties for SYNERGY and other effects.
   src: card technologies/bsp_pa; ticket T-0111
-- [C] The ability is offered even when the technology is already readied; paying then does nothing.
-  src: card technologies/bsp_pa; ticket T-0111
+- [C] Dropped in PAX 1.1 (2026-12-16): the ability is offered even when the technology is already readied;
+  paying then does nothing. The beta 0.1 text allows only an exhausted technology.
+  src: card technologies/bsp_pa; ticket T-0111; ticket T-0648
+- [U] "1 planet" means any ready planet the player controls, with or without a technology specialty.
+  src: card technologies/bsp_pa; rules R67.md §67.5; ticket T-0653; user 2026-12-16
+- [U] "Minimum 1" means a technology with no prerequisites needs 1 matching specialty; exhausted planets and the
+  planet exhausted for the ability still count their specialties, and Tiamat's two specialties count twice.
+  src: card technologies/bsp_pa; rules R67.md §67.5; ticket T-0653; user 2026-12-16
+- [U] Only an exhausted technology can be chosen.
+  src: card technologies/bsp_pa; rules R67.md §67.5; ticket T-0653; user 2026-12-16
+- [C] The first clause is passive and keeps working while the card is exhausted.
+  src: card technologies/bsp_pa; ticket T-0653
 
 ## Predictive Intelligence
 
@@ -188,14 +217,20 @@ Official rulings dropped: the PAX card has no trade-goods clause, so the rulings
 
 ## Dacxive Animators
 
-The official heading is empty, so there is nothing to carry.
+The official heading is empty, so there is nothing to carry. PAX 1.0 ruling rewritten (PAX 1.1, 2026-12-16,
+P8): the limit is once per action in total, not per planet.
 
 - [C] "Your infantry on a planet is destroyed" covers any destruction (bombardment, ground combat, card effects), not only combat. Mech losses do not count.
   src: card technologies/bsp_dxa; ticket T-0111
-- [C] The once-per-planet-per-action limit is keyed by the planet and the player's action counter, and applies to both the destroyed trigger and the ground-combat win.
-  src: card technologies/bsp_dxa; ticket T-0111
+- [C] The limit is once per action in total, not per planet, and it applies to both the destroyed trigger and
+  the ground-combat win.
+  src: card technologies/bsp_dxa; ticket T-0111; ticket T-0653; user 2026-12-16
 - [C] The infantry may be placed on that planet even if the player does not control it.
   src: card technologies/bsp_dxa; ticket T-0111
+- [U] One trigger resolves per destruction event.
+  src: card technologies/bsp_dxa; rules R67.md §67.5; ticket T-0653; user 2026-12-16
+- [U] The infantry comes from the player's reinforcements; with none left in reinforcements nothing is placed.
+  src: card technologies/bsp_dxa; rules R67.md §67.5; ticket T-0653; user 2026-12-16
 
 ## Sling Relay
 
@@ -208,22 +243,38 @@ The official heading is empty, so there is nothing to carry.
 
 ## Integrated Economy
 
-Official rulings dropped: the PAX ACTION is a normal PRODUCTION use, so "no unit is using its Production ability" no longer holds and Sarween Tools can apply; the planet-gain clause is gone.
+Official rulings dropped: the PAX ACTION is a normal PRODUCTION use, so "no unit is using its Production ability" no longer holds and Sarween Tools can apply; the planet-gain clause is gone. PAX 1.0 ruling dropped (PAX 1.1, 2026-12-16, P6): the ACTION no longer spends a strategy token and gains one back in the home system; it spends 2 resources and uses the PRODUCTION ability of 1 of your units.
 
 - [A] The produced units must be paid for.
   src: card technologies/bsp_ie; tirules C_technology.md#Integrated Economy
 - [A] Effects that let a player produce a unit for less than its cost do not change that unit's cost.
   src: card technologies/bsp_ie; tirules C_technology.md#Integrated Economy
-- [C] The ACTION is a regular PRODUCTION use, so Sarween Tools applies.
-  src: card technologies/bsp_ie; ticket T-0111; rules R55.md §55.4
-- [C] The token comes from the strategy pool and is gained back only when the chosen system is the home system.
-  src: card technologies/bsp_ie; ticket T-0111
-- [U] The fresh placement works only when the PRODUCTION use is in your home system (the card's "When you use the PRODUCTION abilities in your home system"): a production in any other system gets no adjacent placement, its own ACTION included, unless a PAX space dock whose own text treats it as home produces there (user 2026-12-08: that dock counts for this clause and for the ACTION's command token alike). Count all of your structures on the board. Floor(structures / 2) produced units may go to systems adjacent to the producing home system that contain your units, and only that many per PRODUCTION use (several produce calls share the allowance).
-  src: card technologies/bsp_ie; ticket T-0111; ticket T-0206; ticket T-0225; user 2026-12-08
+- [C] The ACTION exhausts the card and spends 2 resources by normal payment to use the PRODUCTION ability of 1 of
+  your units; it is a normal PRODUCTION use, so Sarween Tools applies.
+  src: card technologies/bsp_ie; ticket T-0111; ticket T-0653; rules R55.md §55.4; user 2026-12-16
+- [C] Dropped in PAX 1.1 (2026-12-16): the token comes from the strategy pool and is gained back only when the
+  chosen system is the home system. The beta 0.1 ACTION spends no command token.
+  src: card technologies/bsp_ie; ticket T-0111; ticket T-0648
+- [U] During your turn, when you use PRODUCTION abilities in your home system, for every 2 of your structures on
+  the game board, you may place 1 of the produced units in any adjacent system that contains your units;
+  "adjacent" means adjacent to your home system. A production outside your home system gets no such placement.
+  src: card technologies/bsp_ie; ticket T-0111; ticket T-0206; ticket T-0225; ticket T-0653; user 2026-12-16
 - [C] A ship cannot be placed in an adjacent system in which another player has ships (blockade), because the placement follows the production rules of the target system.
   src: card technologies/bsp_ie; tirules C_technology.md#Integrated Economy; card technologies/bsp_sr; ticket T-0206
 - [C] A ground force produced into an adjacent system goes only onto a planet the player controls in that system. With no controlled planet there, only ships may be placed.
   src: card technologies/bsp_ie; user 2026-12-12
+- [U] Clause 1 works only during the player's turn and counts all of the player's structures on the game board;
+  floor(structures / 2) produced units may be moved per PRODUCTION use, and several produce calls share the
+  allowance.
+  src: card technologies/bsp_ie; rules R67.md §67.5; ticket T-0111; ticket T-0653; user 2026-12-08; user 2026-12-16
+- [U] The ACTION may choose any one of the player's units that has PRODUCTION, including PRODUCTION granted by a
+  hook.
+  src: card technologies/bsp_ie; rules R67.md §67.5; ticket T-0653; user 2026-12-16
+- [U] An ACTION production in the home system also gets clause 1 (the adjacent placement).
+  src: card technologies/bsp_ie; rules R67.md §67.5; ticket T-0653; user 2026-12-16
+- [C] Clause 1 is passive and keeps working while the card is exhausted. A PAX space dock whose own text treats
+  its planet as home counts for clause 1.
+  src: card technologies/bsp_ie; rules R67.md §67.7; ticket T-0113; ticket T-0653
 
 ## Fleet Logistics
 
@@ -363,6 +414,27 @@ The F_muaat heading "Prototype War Sun (Unit)" is empty, so there is nothing to 
 - [C] The system is a supernova in every respect for that action: ships cannot move into or through it, and it counts as an anomaly.
   src: card technologies/bsp_pws2; ticket T-0113
 
+## Light/Wave Deflector
+
+New in PAX 1.1 (T-0653, P5): the PAX entry replaces the official Light/Wave Deflector, which allowed ships to move through systems with other players' ships without an exhaust. The official rulings still apply to the PAX card.
+
+- [C] The card is exhausted for one movement of the player's ships; the permission to move through systems with
+  other players' ships holds only during that movement.
+  src: rules R67.md §67.5; ticket T-0653; user 2026-12-16
+- [U] "That movement" means the Move Ships step of a tactical action or one card or ability-driven move; "those
+  systems" means the distinct systems containing other players' ships that the player's ships moved through.
+  src: rules R67.md §67.5; ticket T-0653; user 2026-12-16
+- [U] After that movement the player may spend 1 resource for each of those systems to ready the card, paid by
+  normal payment (planets and trade goods); the choice is optional, and with 0 such systems the card readies
+  for free.
+  src: rules R67.md §67.5; ticket T-0653; user 2026-12-16
+- [A] A ship that moves through a system containing another player's ships may pick up and transport units from
+  that system, and the card does not allow producing ships in a system that contains another player's ships.
+  src: tirules C_technology.md#Light/Wave Deflector; rules R67.md §67.5; ticket T-0653; user 2026-12-16
+- [A] Aerie Hololattice still blocks the movement, and Y'sia Y'ssrila already has the permission, so the card
+  adds nothing to it.
+  src: tirules F_argent.md#Aerie Hololattice (Technology); tirules F_yssaril.md#Y’sia Y’ssrila (Flagship); ticket T-0653
+
 ## Bioplasmosis
 
 - [A] No infantry may move beyond an adjacent system. Different infantry may still chain, one moving A to B while another moves B to C.
@@ -396,16 +468,26 @@ The F_hacan heading "Production Biomes (Technology)" is empty, so there is nothi
 
 ## Impulse Core
 
-- [A] It resolves before the Anti-Fighter Barrage step of a space combat, so destroyers it destroys do not make an anti-fighter barrage roll.
-  src: card technologies/bsp_ic; tirules F_yin.md#Impulse Core (Technology)
-- [A] The owner of the units that are hit assigns the hits, and the chosen ship must be in the target system.
-  src: card technologies/bsp_ic; tirules F_yin.md#Impulse Core (Technology)
+PAX 1.0 rulings dropped or rewritten (PAX 1.1, 2026-12-16, P10): the ACTION requires at least 1 destroyed ship (1, 2 or 3), all hits go to one adjacent system and one other player chosen there, and the infantry placement is now "for each" destroyed ship, 0 to N.
+
+- [C] Dropped in PAX 1.1 (2026-12-16): it resolves before the Anti-Fighter Barrage step of a space combat. The
+  official start-of-combat ability is not the PAX card; the PAX ACTION is the same effect as the 1.0 card.
+  src: card technologies/bsp_ic; tirules F_yin.md#Impulse Core (Technology); ticket T-0648
+- [C] Dropped in PAX 1.1 (2026-12-16): the owner of the units that are hit assigns the hits, and the chosen ship
+  must be in the target system. The hit assignment of the PAX card is point 3.
+  src: card technologies/bsp_ic; tirules F_yin.md#Impulse Core (Technology); ticket T-0648
 - [C] Hits outside combat use the Sh'val path. The target player assigns them and must choose non-fighter ships while able. SUSTAIN DAMAGE stays their choice.
   src: card technologies/bsp_ic; ticket T-0114
-- [C] "Produce infantry in your home system" is a free placement from reinforcements on one planet you control there, up to the number of destroyed ships.
-  src: card technologies/bsp_ic; ticket T-0114
+- [C] After the hits, the player may produce 1 infantry in their home system for each of their ships destroyed,
+  0 to N, as a free placement from reinforcements on planets of their home system.
+  src: card technologies/bsp_ic; ticket T-0114; ticket T-0654; user 2026-12-16
 - [C] All hits go into one adjacent system.
   src: card technologies/bsp_ic; ticket T-0114
+- [U] The ACTION destroys 1, 2 or 3 of the player's cruisers or destroyers in one system; destroying 0 ships is
+  not allowed.
+  src: card technologies/bsp_ic; rules R67.md §67.5; ticket T-0654; user 2026-12-16
+- [U] All hits go to one adjacent system and to one other player the player chooses there.
+  src: card technologies/bsp_ic; rules R67.md §67.5; ticket T-0654; user 2026-12-16
 
 ## Instinct Training
 
@@ -456,14 +538,24 @@ Official rulings dropped: the tirules ruling (Space Cannon against Letnev ships)
 
 ## Lazax Gate Folding
 
+PAX 1.0 rulings rewritten (PAX 1.1, 2026-12-16, P11): the ACTION commits 1 infantry (2 without the Custodians
+token) and places them into coexistence when it can, otherwise resolves an invasion.
+
 - [U] The PAX card has no wormhole clause, so other players cannot use Deep Space Cannon in alpha or beta wormhole systems during the Winnu player's turn, cannot retreat to such systems, and the Creuss player cannot use Dimensional Splicer in the Mecatol Rex system during that action.
   src: card technologies/bsp_lgf; user 2026-12-12
 - [C] The first clause treats Mecatol Rex as adjacent to each system with your structures for this tactical action.
   src: card technologies/bsp_lgf; ticket T-0114
-- [C] The ACTION does not require controlling Mecatol Rex; the PAX card overrides the official ruling. Landing while the Custodians token is there still needs its removal for 6 influence.
-  src: card technologies/bsp_lgf; tirules F_winnu.md#Lazax Gate Folding (Technology); ticket T-0114
-- [C] The ACTION places and commits 2 infantry, or 3 unless the player holds the Custodians token. A token still on Mecatol Rex and one held by another player both give 3.
-  src: card technologies/bsp_lgf; ticket T-0114; user 2026-12-06
+- [C] The ACTION does not require controlling Mecatol Rex; the PAX card overrides the official ruling. It places
+  and commits the infantry into coexistence when Mecatol Rex is controlled by another player, following the
+  Thunder's Edge coexistence rules, and otherwise resolves an invasion. Landing while the Custodians token is
+  there still needs its removal for 6 influence before committing.
+  src: card technologies/bsp_lgf; tirules F_winnu.md#Lazax Gate Folding (Technology); ticket T-0114; ticket T-0654; user 2026-12-16
+- [C] The ACTION commits 1 infantry from reinforcements, or 2 when the player does not own the Custodians token;
+  "own the custodians token" means holding the token. With no infantry in reinforcements the ACTION places what
+  it can.
+  src: card technologies/bsp_lgf; ticket T-0114; ticket T-0654; user 2026-12-06; user 2026-12-16
+- [C] The adjacency of the first clause lasts for this tactical action even though the card is exhausted.
+  src: card technologies/bsp_lgf; tirules F_winnu.md#Lazax Gate Folding (Technology); ticket T-0654
 
 ## Hegemonic Trade Policy
 
@@ -476,8 +568,13 @@ Official rulings dropped: the tirules ruling (Space Cannon against Letnev ships)
 
 - [A] The additional hit is added to the Roll Dice step just before, is produced before hits may be canceled, is still produced when the N'orr produces zero hits, and is mandatory when the opponent produced a hit.
   src: card technologies/bsp_vpw; tirules F_norr.md#Valkyrie Particle Weave (Technology)
-- [U] Clause 1 repeats the G'hom Sek'kus commander text, so it keeps that commander's official rules: the gravity-rift roll when a ground force leaves a rift, destinations on planets in the active system, and no exhaust of the technology. It is not a copy error.
-  src: card technologies/bsp_vpw; card leaders/sardakkcommander; user 2026-12-08
+- [U] Clause 1 follows the G'hom Sek'kus commander text: when the player commits 1 or more ground forces to a
+  planet, the player can commit up to 1 ground force from each planet in the active system and in adjacent
+  systems that do not contain 1 of the player's command tokens. The extra ground forces are committed in the
+  same Commit Ground Forces step, optional, up to 1 per source planet, and the clause keeps the commander's
+  official rules (the gravity-rift roll when a ground force leaves a rift, destinations on planets in the active
+  system, and no exhaust of the technology). It is not a copy error.
+  src: card technologies/bsp_vpw; card leaders/sardakkcommander; rules R67.md §67.5; ticket T-0647; ticket T-0654; user 2026-12-08; user 2026-12-16
 
 ## Magmus Reactor
 
@@ -543,10 +640,15 @@ Official rulings dropped: the tirules ruling (Space Cannon against Letnev ships)
 
 - [C] The swap uses the larger of the two values automatically for spending and for agenda votes.
   src: card breakthroughs/bsp_xxchabt; ticket T-0116
-- [C] While your units coexist on a planet another player controls, you may resolve the secondary ability of that player's strategy card without spending a command token. It stays optional.
-  src: card breakthroughs/bsp_xxchabt; ticket T-0116
+- [C] While the player has units coexisting on a planet another player controls, the player can perform the
+  secondary abilities of that player's strategy cards without spending command tokens. It stays optional.
+  src: card breakthroughs/bsp_xxchabt; ticket T-0116; ticket T-0654; user 2026-12-16
 - [C] Only the command token is waived. Every other cost and condition of the secondary ability still applies.
   src: card breakthroughs/bsp_xxchabt; ticket T-0116
+- [U] The clause applies to each strategy card of that player, each time its strategic action is resolved.
+  src: card breakthroughs/bsp_xxchabt; rules R67.md §67.5; ticket T-0654; user 2026-12-16
+- [A] The swap clause is passive and keeps working while the card is exhausted.
+  src: card breakthroughs/bsp_xxchabt; tirules R_breakthroughs.md#Notes; ticket T-0654
 
 ## Open questions
 

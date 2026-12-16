@@ -1,6 +1,9 @@
-# PAX 1.0 Promissory Notes
+# PAX 1.1 Promissory Notes
 
-Our own rulings for the PAX 1.0 promissory notes (`docs/rules_pax/README.md`, user decision 2026-12-07). They apply only in a PAX game (`decks.content_set == "pax-1.0"`). Authority inside a PAX game: PAX card text in `assets/` first, then this file, then `docs/rules_tirules/`, then `docs/rules/R<NN>.md` (`R67.md` = PAX).
+Our own rulings for the PAX 1.1 promissory notes (`docs/rules_pax/README.md`, user decision 2026-12-07; texts
+from the Black Spectrum Beta 0.1 update, user decision 2026-12-16). They apply only in a PAX game
+(`decks.content_set == "pax-1.1"`). Authority inside a PAX game: PAX card text in `assets/` first, then this file,
+then `docs/rules_tirules/`, then `docs/rules/R<NN>.md` (`R67.md` = PAX, §67.5 holds the user decisions).
 
 The 15 Black Spectrum notes replace their official namesakes in place, Political Secret is Absol's version, and Alliance stays the official note (`R67.md` §67.6). Notes PAX does not replace keep their official rulings and have no heading here.
 
@@ -52,6 +55,8 @@ PAX uses Absol's text (`R67.md` §67.2). Official rulings dropped: the official 
 
 ## Support for the Throne
 
+The beta 0.1 text reformats the card (U1; P18, 2026-12-16): it is received only from the [color] player, the 1 VP per token is continuous, and returning the card discards the tokens.
+
 - [A] The receiving player must play it as soon as they receive it; it cannot be kept secret, and the active player cannot trade it on.
   src: card promissory_notes/<color>_bsp_sftt; tirules C_promissory_notes.md#Support For The Throne
 - [A] It returns when the system is activated, even if the active player does nothing hostile, and activating a system with only the owner's structures still returns it.
@@ -64,18 +69,29 @@ PAX uses Absol's text (`R67.md` §67.2). Official rulings dropped: the official 
   src: card promissory_notes/<color>_bsp_sftt; tirules C_promissory_notes.md#Support For The Throne
 - [A] A player may give it away even when that gives the other player the victory point they need to win.
   src: card promissory_notes/<color>_bsp_sftt; tirules C_promissory_notes.md#Support For The Throne
-- [C] Received by a non-owner, it goes to the play area with no victory point.
+- [C] Received from its owner, it goes faceup to the play area with no victory point.
   src: card promissory_notes/<color>_bsp_sftt; rules R67.md §67.5
-- [C] After the Score Objectives step, the holder places a control token if the note has none and their own Support for the Throne is not in the owner's play area; a second token is placed only when no other player has a token on any Support for the Throne, and the holder gains 1 victory point per token.
-  src: card promissory_notes/<color>_bsp_sftt; rules R67.md §67.5
-- [C] The victory points and tokens are lost when the owner is eliminated or the holder activates a system with the owner's units, and the card then returns to the owner.
-  src: card promissory_notes/<color>_bsp_sftt; rules R67.md §67.5
+- [C] After the Score Objectives step, the holder places 1 control token if the note has none and their own
+  Support for the Throne is not in the owner's play area, or 2 if no other Support for the Throne has a token;
+  every copy counts, including other copies the holder has in their own play area. The card gives 1 victory
+  point for each token.
+  src: card promissory_notes/<color>_bsp_sftt; rules R67.md §67.5; ticket T-0655; user 2026-12-16
+- [C] When the owner is eliminated or the holder activates a system with any of the owner's units, the tokens are
+  discarded and the card returns to the owner; discarding the tokens removes those victory points.
+  src: card promissory_notes/<color>_bsp_sftt; rules R67.md §67.5; ticket T-0655; user 2026-12-16
 - [C] A mutual exchange gives no tokens, because each holder's own note sits in the other's play area.
   src: card promissory_notes/<color>_bsp_sftt; rules R67.md §67.5
 - [U] A victory point lost to an Absol agenda never touches the tokens, and a later return still costs the holder victory points equal to the tokens.
   src: card promissory_notes/<color>_bsp_sftt; user 2026-12-06
 - [B] When several players place tokens in one status phase, they resolve in initiative order, and each check reads the board after the previous placement. Why the same: the placements are simultaneous status-phase abilities.
   src: card promissory_notes/<color>_bsp_sftt; tirules R_abilities.md#Rules Reference
+- [U] "No other Support for the Throne has a token" counts every copy, including other copies in the holder's own
+  play area.
+  src: card promissory_notes/<color>_bsp_sftt; rules R67.md §67.5; ticket T-0655; user 2026-12-16
+- [U] Victory points from the card are continuous, 1 per token; discarding the tokens removes them.
+  src: card promissory_notes/<color>_bsp_sftt; rules R67.md §67.5; ticket T-0655; user 2026-12-16
+- [C] The card is placed faceup in the play area only when received from the [color] player.
+  src: card promissory_notes/<color>_bsp_sftt; rules R67.md §67.5; user 2026-12-16
 
 ## Alliance
 
@@ -162,10 +178,14 @@ Official rulings dropped: the fleet-pool token cost is gone, so the ruling about
   src: card promissory_notes/bsp_malevolency; rules R67.md §67.13
 - [C] At the end of the status phase a non-Obsidian holder reveals it and returns 1 fleet-pool token, and the player who revealed it keeps it in their own hand.
   src: card promissory_notes/bsp_malevolency; rules R67.md §67.7
-- [C] The PAX text drops "your" from the timing, so the holder may give it at the end of any player's tactical action.
-  src: card promissory_notes/bsp_malevolency; rules R67.md §67.13; tirules F_firmament.md#x Malevolency (Promissory Note)
+- [C] Dropped in PAX 1.1 (2026-12-16): the PAX text drops "your" from the timing, so the holder may give it at
+  the end of any player's tactical action. The beta 0.1 text restores "your tactical action".
+  src: card promissory_notes/bsp_malevolency; rules R67.md §67.13; ticket T-0648; user 2026-12-16
 - [C] The reveal is public, and a holder with no fleet-pool token still reveals the card and removes nothing.
   src: card promissory_notes/bsp_malevolency; rules R67.md §67.13; tirules F_firmament.md#x Malevolency (Promissory Note)
+- [U] The give clause is available only at the end of the holder's own tactical action; it is not offered at the
+  end of another player's tactical action.
+  src: card promissory_notes/bsp_malevolency; rules R67.md §67.5; ticket T-0655; user 2026-12-16
 
 ## Military Support
 

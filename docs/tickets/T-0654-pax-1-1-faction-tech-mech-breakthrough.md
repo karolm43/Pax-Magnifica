@@ -40,6 +40,7 @@ strategy card of the player you coexist with.
   `tests/factions/test_flows_xxcha.py`, `tests/engine/test_legal_windows.py:933`.
 - Guards: flow coverage, activity, ruling coverage.
 - Depends on T-0648 and T-0653 (`card_amounts.py` / `technologies/black_spectrum.json` shared).
+- T-0648 dropped `C_technology/impulse-core/1` and `/2` in PAX 1.1; remove or rewrite their citations at `tests/factions/test_flows_pax_tech.py:1407,1464`.
 
 ## Steps
 

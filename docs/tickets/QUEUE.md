@@ -40,6 +40,8 @@ One line per idea: date - what - who asked. Promoted to a ticket only after the 
 
 - 2026-12-16 - T-0596 residuals (Winnu 1366 "More below" cue over tech text, empty band under ship chips at 1920,
   `VariantStageOneCard` variant-aware lookup, `.homeStatus` 2 lines) - director.
+- 2026-12-16 - `src/core/rules_content.py:127` `_PAX_TITLE_PREFIX_RE` strips only `PAX 1.0`; widen to any PAX version so
+  `docs/rules_pax/C_leaders.md` can carry `# PAX 1.1 Leaders` (T-0648 review NIT) - orchestrator.
 
 ## Active Queue
 
@@ -486,7 +488,7 @@ PAX ruling slices (T-0342 wave 3; tests only; never two tickets on the same test
 | T-0645 Milty slice card shows exactly what is in the slice: optimal R/I/flex badges + total, specialty / wormhole / legendary icons, own anomaly icons (user 2026-12-16) | designer (Astra) | T-0609; designer lane NEXT after T-0568 (user request) | `frontend/src/domains/setup/creator/{SliceCard.tsx,SliceMiniMap.tsx,MiltyPreview.module.css,miltySettings.ts (read)}` + tests, `frontend/src/domains/setup/room/milty/{SlicesTab.tsx,MiltyDraft.module.css}`, `+frontend/src/shared/ui/AnomalyIcon*` (inline SVG, user grant) | done |
 | T-0646 PAX content set `pax-1.1`; `pax-1.0` saves rejected (PAX 1.1 block, step 9a) | builder | step 9 done | `assets/config/pax.json` (version), `src/core/{variants,game_state,new_game}.py`, `src/api/routers/{network,rules}.py`, `src/arena/{config,match}.py` (docstrings), `frontend/src/entities/data/officialSources.ts` + comment files listed in the ticket, every test holding the `"pax-1.0"` literal | open |
 | T-0647 PAX 1.1 numbers-only + wording-only data, wording verified in code | builder | T-0646 | `assets/data/{public_objectives,action_cards,leaders,units,technologies}/black_spectrum.json` (listed entries), `tests/test_objective_progress.py`, `tests/test_pax_objectives_{public,secret}.py`, `tests/test_pax_gate_objectives.py`, `tests/test_pax_kit.py`, `tests/test_pax_coverage.py`, `docs/PAX_COVERAGE.md` (regenerated); code only where the wording check fails | open |
-| T-0648 rules for PAX 1.1 (R67, rules_pax, R41/R53/R55/R62, rulings_status) | scribe | - (user answered P1-P24 on 2026-12-16) | `docs/rules/{R41,R53,R55,R62,R67}.md`, `docs/rules_pax/*.md`, `tests/rulings_status.json` | open |
+| T-0648 rules for PAX 1.1 (R67, rules_pax, R41/R53/R55/R62, rulings_status) | scribe | - (user answered P1-P24 on 2026-12-16) | `docs/rules/{R41,R53,R55,R62,R67}.md`, `docs/rules_pax/*.md`, `tests/rulings_status.json` | done |
 | T-0658 menu transmission: frame 32 DS portraits + redrawn Yin / Letnev / Hacan (and Muaat check), quote a bit left, shorter fade on the portrait's right edge; designer checks on own shots, no before/after sets for the user (user request 2026-12-16, freeze exception) | designer (Astra) | designer lane: after the current designer item | `frontend/src/pages/home/{portraitFraming.ts,portraitFraming.test.ts,Transmission.module.css,Transmission.test.tsx}`, `frontend/public/faction_portraits/*.png` (commit the user's new files) | open |
 | T-0657 PAX Prophet's Tears passive never exhausts (rule bug from the exhausted-passive audit; allowed under the freeze, pytest lane, can run now) | builder | - | `src/core/hooks/relics_combat.py`, `tests/test_pax_relics_a.py`, `tests/test_pax_relic_immunity.py`, `docs/rules/R59.md` | open |
 | T-0649 PAX 1.1 objectives with new conditions | builder | T-0647, T-0648 | `assets/data/public_objectives/black_spectrum.json`, `src/core/objective_progress.py`, objective test files, `tests/rulings_status.json` | open |

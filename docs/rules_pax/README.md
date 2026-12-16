@@ -1,8 +1,9 @@
-# PAX 1.0 rulings (our own)
+# PAX 1.1 rulings (our own)
 
-Official TI4 has `docs/rules_tirules/` (tirules2.com). PAX 1.0 has no such corpus, so we write one. These
-rulings apply **only in a PAX 1.0 game** (`decks.content_set == "pax-1.0"`); an official game never reads them.
-User decision 2026-12-07.
+Official TI4 has `docs/rules_tirules/` (tirules2.com). PAX 1.1 has no such corpus, so we write one. These
+rulings apply **only in a PAX 1.1 game** (`decks.content_set == "pax-1.1"`; `pax-1.0` saves are rejected);
+an official game never reads them. User decision 2026-12-07; texts from the Black Spectrum Beta 0.1 update,
+user decision 2026-12-16.
 
 Authority order inside a PAX game: card text in `assets/` (PAX entry) → `docs/rules_pax/` → `docs/rules_tirules/`
 (for everything PAX did not change) → `docs/rules/R<NN>.md` (our summary; R67 = PAX).
