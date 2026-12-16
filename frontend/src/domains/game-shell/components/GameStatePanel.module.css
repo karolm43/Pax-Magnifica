@@ -718,7 +718,9 @@ button.seat:focus-visible {
 /* Okno ruchu (krok MOVEMENT) — ten sam układ gridu co produkcja. */
 .movement {
   display: grid;
-  gap: 7px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Movement step: guidance line (where to click on the map). */
@@ -731,8 +733,8 @@ button.seat:focus-visible {
   font-size: 12px;
   line-height: 1.4;
   color: var(--ds-ink);
-  border: 1px dashed var(--ds-h14);
-  border-radius: 8px;
+  background: var(--ds-ground-2);
+  border-radius: var(--ds-radius-md);
 }
 
 .moveHint svg {
@@ -744,6 +746,9 @@ button.seat:focus-visible {
 /* Movement step: staged legs of the flight plan. */
 .planSection {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding-top: 8px;
+  border-top: 1px solid var(--ds-h14);
   gap: 6px;
 }
 

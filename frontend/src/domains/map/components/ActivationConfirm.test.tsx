@@ -72,11 +72,20 @@ describe("ActivationConfirm", () => {
     ask();
     const box = dialog();
     expect(box).not.toBeNull();
+    expect(box).toHaveAttribute("data-side", "below");
     expect(box).toHaveTextContent("Activate Saudor (NE3c)?");
     expect(box).toHaveTextContent("Places 1 command token from your tactic pool.");
     expect(screen.getByRole("button", { name: "Activate" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "System details" })).toBeInTheDocument();
+  });
+
+  it("points down at a hex near the lower viewport edge", () => {
+    render(<Harness />);
+    act(() => {
+      void useAppStore.getState().askActivation("NE3c", { x: 200, y: window.innerHeight - 4 });
+    });
+    expect(dialog()).toHaveAttribute("data-side", "above");
   });
 
   it("Activate resolves true and activates once", async () => {

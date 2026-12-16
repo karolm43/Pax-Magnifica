@@ -467,6 +467,7 @@ function InvasionSession({
   return (
     <div
       className={styles.body}
+      data-landing-panel={phase === "COMMIT" && isAttacker && view.cargo.length > 0 ? "" : undefined}
       style={
         { "--att-rgb": attacker?.rgb ?? "148 163 184" } as CSSProperties
       }
@@ -646,7 +647,7 @@ function InvasionSession({
         </span>
       )}
       {phase === "COMMIT" && isAttacker && (
-        <div className={styles.box} data-tour-landing={total}>
+        <div className={styles.box} data-tour-landing={total} role="group" aria-label="Landing controls">
           {view.cargo.length === 0 && (
             <span className={inv.note}>No ground forces left in orbit.</span>
           )}

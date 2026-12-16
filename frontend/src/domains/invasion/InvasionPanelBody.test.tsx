@@ -284,7 +284,8 @@ describe("InvasionPanelBody", () => {
     });
     render(<InvasionPanelBody />);
 
-    const chips = screen.getByRole("group", { name: "Unit to land" });
+    const controls = screen.getByRole("group", { name: "Landing controls" });
+    const chips = within(controls).getByRole("group", { name: "Unit to land" });
     const specOps = within(chips).getByRole("button", { name: /Spec Ops \(2 left\)/ });
     const mech = within(chips).getByRole("button", { name: /Mech \(1 left\)/ });
     expect(specOps).toHaveAttribute("aria-pressed", "true");
@@ -293,7 +294,8 @@ describe("InvasionPanelBody", () => {
     expect(mech).toHaveAttribute("aria-pressed", "true");
 
     fireEvent.click(screen.getByRole("button", { name: "All here" }));
-    const land = screen.getByRole("button", { name: /^Land 3 units$/ });
+    const land = within(controls).getByRole("button", { name: /^Land 3 units$/ });
+    expect(controls).not.toContainElement(screen.getByRole("button", { name: "Clear" }));
     fireEvent.click(land);
 
     await waitFor(() =>

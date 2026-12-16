@@ -248,6 +248,7 @@
 /* Header row of the card: the planet and its state come from the shared
    `shared/ui/PlanetCard` core; this module only owns the row's layout. */
 .planetHead {
+  order: -1;
   display: flex;
   flex: none;
   align-items: flex-start;
@@ -286,22 +287,20 @@
   display: inline-flex;
 }
 
-/* The force lists scroll inside the card instead of pushing the footer buttons under
-   the card's clip-path (T-0498 S2). The floor keeps the heading and the first chip row
-   whole - the stage above absorbs the rest of the deficit by shrinking, as it always
-   could; anything past the floor scrolls. */
+/* Keep a heading and one force row visible in constrained cards (T-0498 S2).
+   In the tactical column the card itself has room to grow with its contents. */
 .sides {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  flex: 1 1 auto;
-  min-height: 104px;
+  min-height: 60px;
   overflow-y: auto;
-  gap: 10px;
+  gap: 6px;
 }
 
 .side {
-  min-height: 74px;
-  padding: 8px 10px;
+  min-width: 0;
+  padding: 6px 8px;
+  overflow-wrap: anywhere;
   border-radius: 9px;
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid rgba(255, 255, 255, 0.06);
@@ -830,14 +829,53 @@ button.token {
 }
 
 /* --- Scena planety: orbita + okrągły glob --- */
-/* The stage keeps its default shrink (the globe is anchored to its bottom, so a short
-   card just draws the orbit closer - T-0498 visual check); only the sides scroll so the
-   footer below them is never the thing that gives way. */
+/* Preserve the flight geometry for bombardment and defence. The fullscreen
+   component window can compress the stage; tactical cards grow in a list. */
 .stage {
   position: relative;
+  flex: 0 1 350px;
   height: 350px;
   margin: 0 -4px;
 }
+
+/* Show the tactical landing controls before the force summary and artwork. */
+[data-landing-panel] .planetHead {
+  order: -2;
+}
+
+[data-landing-panel] .planet > .foot {
+  order: -1;
+  margin-top: 0;
+}
+
+@media (max-height: 900px) {
+  /* The fullscreen component card has even less height below its phase
+     track. Only collapse artwork when landing steppers need that room. */
+  [data-landing-panel] .stage,
+  .planets .planet:has(.stepper) .stage {
+    display: none;
+  }
+
+  .stepper {
+    grid-template-columns: minmax(0, 1fr) 36px 3ch 36px;
+  }
+
+  .stepBtn {
+    width: 36px;
+    height: 36px;
+  }
+
+  .foot:has(.stepper) {
+    gap: 4px;
+  }
+
+  .planets .planet:has(.stepper) {
+    gap: 5px;
+    padding-block: 6px;
+    min-height: min-content;
+  }
+}
+
 
 .orbitRow {
   position: absolute;
@@ -857,6 +895,7 @@ button.token {
 }
 
 .shipSprite {
+  --unit-fit: 44px;
   display: grid;
   place-items: center;
   filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.7)) drop-shadow(0 0 8px rgb(var(--att-rgb) / 0.4));
@@ -874,11 +913,6 @@ button.token {
 
 .shipSprite[data-base="ws"] {
   transform: none;
-}
-.shipSprite :global(.unit-sprite),
-.shipSprite img {
-  height: 58px;
-  width: auto;
 }
 
 @keyframes orbitBob {

@@ -6,49 +6,62 @@
 .window {
   position: fixed;
   left: 20px;
-  /* Anchored at the top-left corner under the phase plate (T-0640, T-0638 position rule):
-     the panel may grow down/right between steps, never move its anchor corner. */
+  /* The phase plate folds during combat. Reserve its header, not its changing
+     body height, so returning from combat cannot move the action panel. */
   --tactical-top: max(
-    calc(var(--map-viewport-top, 0px) + 12px),
-    calc(var(--hud-gsp-bottom, 0px) + 12px)
+    calc(var(--banner-slot-h, 0px) + 12px),
+    calc(var(--map-viewport-top, 0px) + 60px)
   );
   top: var(--tactical-top);
-  /* On a low screen the window overlaps the phase plate: the step to take stays on top. */
   z-index: calc(var(--z-game-state-overlay) + 1);
   display: flex;
   flex-direction: column;
   width: 420px;
-  height: auto;
-  max-width: calc(100vw - 40px);
+  height: 440px;
+  max-width: calc(100vw - var(--hud-right-w, 0px) - 40px);
   /* Leave the bottom strip above the chat icon (ChatPanel: bottom 16 + 40 px). */
   max-height: calc(100vh - var(--tactical-top) - 68px);
-  animation: windowRise 0.42s var(--ds-ease) both;
+  font-variant-numeric: tabular-nums;
+  background: var(--ds-ground);
+  border: 1px solid var(--ds-h22);
+  border-radius: var(--ds-radius-overlay);
+  box-shadow: var(--ds-bevel), var(--ds-shadow-lg);
+  transition: height 180ms var(--ds-ease);
 }
 
-/* HUD slot "bottom left" (hooks/useHudMetric.ts): ends BELOW the game state plate. On a low
-   screen with a long plate there is no room left: then it overlaps the plate, but stays usable. */
-.window[data-slotted] {
-  max-height: max(380px, calc(100vh - var(--tactical-top) - 68px));
-}
-
-/* The production body (T-0641) may grow the panel for its unit grid: the anchor corner stays. */
+/* Use the same width throughout: the hand reserves the frame's right edge. */
+.window[data-step="INVASION"],
+.window[data-step="SPACE_CANNON"],
 .window[data-production] {
-  width: 620px;
+  height: 840px;
 }
 
-/* Laptop: clear of the hand, which stands in the middle and is never narrower than 560 px. */
+/* A grant has no left HUD reservation. Stand beside the phase plate, not
+   below its expanded turn order, and above the actual hand. */
+.window[data-grant-window] {
+  --tactical-top: calc(max(var(--banner-slot-h, 0px), var(--map-viewport-top, 0px)) + 12px);
+  left: min(332px, 26vw);
+  max-height: calc(100dvh - var(--tactical-top) - var(--hand-dock-clear, 54px) - 12px);
+  max-width: max(300px, calc(100vw - 344px - var(--hud-right-w, 0px)));
+}
+
+@media (min-width: 1680px) and (min-height: 920px) {
+  .window[data-grant-window] {
+    width: 560px;
+  }
+
+  /* The tall layout can show the complete phase plate alongside the action. */
+  .window[data-slotted] {
+    left: 332px;
+    --tactical-top: calc(max(var(--banner-slot-h, 0px), var(--map-viewport-top, 0px)) + 12px);
+  }
+}
+
+/* Laptop: keep room for the hand between both measured HUD tracks. */
 @media (max-width: 1400px) {
   .window {
     width: 376px;
   }
-}
-
-/* Opened from its tab in the areas view: over the two tabs (navigation/FoldTab). */
-.window[data-aside] {
-  --tactical-top: max(
-    calc(var(--map-viewport-top, 0px) + 12px),
-    calc(var(--hud-gsp-bottom, 0px) + 12px)
-  );
 }
 
 /* Minimized: a slim bar - the board is free to inspect, the panel stays mounted. */
@@ -64,6 +77,10 @@
 }
 
 .windowHead {
+  flex: none;
+  min-height: 48px;
+  background: var(--ds-deck);
+  border-bottom: 1px solid var(--ds-h14);
   cursor: grab;
   touch-action: none;
   user-select: none;
@@ -89,11 +106,14 @@
 }
 
 .windowTitle {
+  color: var(--ds-ink-hi);
+  font: var(--weight-title) var(--ds-h5)/1.25 var(--ds-font-display);
+  text-transform: none;
+  letter-spacing: normal;
   flex: 1 1 auto;
   min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .windowBody {
@@ -119,7 +139,8 @@
 
 .head {
   flex: none;
-  display: grid;
+  display: flex;
+  align-items: center;
   gap: 6px;
 }
 
@@ -178,6 +199,37 @@
   overflow-y: auto;
   overflow-x: hidden;
   scrollbar-width: thin;
+  scrollbar-gutter: stable;
+}
+
+/* In production the catalogue owns scrolling, never the finish row. */
+.window[data-production] .scroll {
+  overflow: visible;
+  gap: 6px;
+}
+
+.window[data-production] .body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* A bombardment assignment may have scrolled several cards down. Give landing
+   its own fresh scroll area and keep the picker and confirm above the cards. */
+.scroll:has([data-landing-panel]) {
+  overflow: clip;
+}
+
+.scroll:has([data-landing-panel]) > :is(.head, .prompt) {
+  display: none;
+}
+
+.body:has(> [data-landing-panel]) {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
 }
 
 .body {
@@ -236,9 +288,6 @@
   width: 100%;
 }
 
-.next:not(:disabled) {
-  animation: primaryPulse 1.8s ease-in-out infinite;
-}
 
 /* "Activate system" starter (no active system - Action phase panel). */
 .bigAction {
@@ -269,30 +318,19 @@
   opacity: 1;
 }
 
-@keyframes windowRise {
-  from {
-    opacity: 0;
-    transform: translateY(18px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+.body > * {
+  animation: settleStep 160ms var(--ds-ease);
 }
 
-@keyframes primaryPulse {
-  0%,
-  100% {
-    box-shadow: 0 0 0 0 rgb(var(--ds-cta-rgb) / 0.45);
-  }
-  50% {
-    box-shadow: 0 0 0 5px rgb(var(--ds-cta-rgb) / 0);
-  }
+@keyframes settleStep {
+  from { opacity: 0.74; }
+  to { opacity: 1; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .window,
-  .next:not(:disabled) {
+  .body > * {
+    transition: none;
     animation: none;
   }
 }

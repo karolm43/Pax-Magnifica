@@ -202,7 +202,10 @@ describe("production battery copied into the action panel (migrated T-0565 check
 describe("ProductionPanelBody - one finish control", () => {
   it("shows one finish control in tactical production (End action; then Produce and end action) and no second Finish/End action now", () => {
     render(<ProductionPanelBody view={mocks.view} />);
-    expect(screen.getByRole("button", { name: "End action" })).toBeInTheDocument();
+    const plan = screen.getByRole("region", { name: "Production planning" });
+    expect(plan).toContainElement(screen.getByRole("region", { name: "Production capacity" }));
+    expect(plan).toContainElement(screen.getByRole("region", { name: "Order" }));
+    expect(plan).not.toContainElement(screen.getByRole("button", { name: "End action" }));
     expect(finishButtons()).toHaveLength(1);
     expect(screen.queryByRole("button", { name: "Finish action" })).toBeNull();
     expect(screen.queryByRole("button", { name: "End action now" })).toBeNull();

@@ -14,8 +14,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig, devices } from "@playwright/test";
 
-const BACKEND_PORT = 8100;
-const FRONTEND_PORT = 5273;
+const BACKEND_PORT = Number(process.env.E2E_BACKEND_PORT || 8100);
+const FRONTEND_PORT = Number(process.env.E2E_FRONTEND_PORT || 5273);
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const FRONTEND = path.resolve(HERE, "../..");

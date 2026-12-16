@@ -466,6 +466,7 @@ export function ProductionPanelBody({ view }: { view: ProductionBody }) {
       data-tour-cart={queued}
       {...tutorialTarget("production")}
     >
+      <div className={styles.catalogue} role="region" aria-label="Production planning">
       <div className={styles.topStats}>
         {costCap == null ? (
           <span className={styles.stat}>
@@ -781,7 +782,6 @@ export function ProductionPanelBody({ view }: { view: ProductionBody }) {
         </div>
       </section>
 
-      <footer className={styles.dock}>
         <section className={styles.queue} aria-label="Order">
           <h4>Order</h4>
           {cart.length === 0 ? (
@@ -851,6 +851,8 @@ export function ProductionPanelBody({ view }: { view: ProductionBody }) {
             </div>
           )}
         </section>
+      </div>
+      <footer className={styles.dock}>
         <div className={styles.costBox} data-state={costState} aria-live="polite">
           <span className={styles.costLabel}>Total cost</span>
           <span className={styles.costValue}>

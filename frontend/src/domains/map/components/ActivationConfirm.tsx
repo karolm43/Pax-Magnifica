@@ -141,23 +141,28 @@ export function ActivationConfirm({ gameId }: { gameId: string }) {
   if (!root) return null;
 
   let positionStyle: CSSProperties;
+  let side: "above" | "below" | undefined;
+  const clearance = `calc(max(var(--map-viewport-top, 0px), var(--banner-slot-h, 0px)) + ${MARGIN}px)`;
   if (ask.x == null || ask.y == null) {
     positionStyle = {
       left: "50%",
       transform: "translateX(-50%)",
-      top: `calc(var(--map-viewport-top, 0px) + ${MARGIN}px)`,
+      top: clearance,
     };
   } else {
     const viewportWidth = typeof window !== "undefined" ? window.innerWidth : ask.x;
     const viewportHeight = typeof window !== "undefined" ? window.innerHeight : ask.y;
     const width = box?.width ?? 0;
     const height = box?.height ?? 0;
-    const x = width > 0 ? Math.max(MARGIN, Math.min(ask.x, viewportWidth - width - MARGIN)) : ask.x;
-    const y = height > 0 ? Math.min(ask.y, viewportHeight - height - MARGIN) : ask.y;
+    const x = Math.max(MARGIN, Math.min(ask.x - width / 2, viewportWidth - width - MARGIN));
+    const gap = 18;
+    side = ask.y + gap + height + MARGIN > viewportHeight ? "above" : "below";
+    const y = side === "above" ? ask.y - gap - height : ask.y + gap;
     positionStyle = {
       left: x,
-      top: `max(calc(var(--map-viewport-top, 0px) + ${MARGIN}px), ${Math.max(MARGIN, y)}px)`,
-    };
+      top: `max(${clearance}, ${y}px)`,
+      "--tip": `${ask.x - x}px`,
+    } as CSSProperties;
   }
 
   const systemLabel = systemDisplayName(tile?.systemId, ask.position);
@@ -168,6 +173,7 @@ export function ActivationConfirm({ gameId }: { gameId: string }) {
       role="dialog"
       aria-label="Activate system"
       className={styles.bubble}
+      data-side={side}
       style={positionStyle}
     >
       <strong className={styles.title}>Activate {systemLabel}?</strong>

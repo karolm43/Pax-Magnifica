@@ -18,14 +18,13 @@
 }
 
 .title {
-  font-family: var(--ds-label-font);
-  font-size: var(--text-micro, 12px);
-  letter-spacing: var(--ds-label-track);
-  text-transform: uppercase;
-  color: var(--ds-ink-lo);
+  /* The enclosing frame already names the step. */
+  display: none;
 }
 
 .lens {
+  margin-left: auto;
+  min-height: var(--ds-btn-h-sm);
   flex: none;
   display: inline-flex;
   align-items: center;
@@ -42,8 +41,8 @@
 
 .lens[aria-pressed="true"] {
   color: var(--ds-ink-hi);
-  background: color-mix(in oklab, var(--ds-accent) 22%, transparent);
-  border-color: color-mix(in oklab, var(--ds-accent) 60%, transparent);
+  background: var(--ds-select-wash);
+  border-color: var(--ds-select);
 }
 
 .note,
@@ -116,8 +115,8 @@
   padding: 9px;
   min-width: 0;
   border: 1px solid var(--ds-h14);
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.025);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-ground-2);
 }
 
 .turnHead {
@@ -256,17 +255,13 @@
 }
 
 .icon {
+  --unit-fit: 24px;
   position: relative;
   display: grid;
   place-items: center;
   width: 24px;
   height: 24px;
   overflow: hidden;
-}
-
-.icon :global(.unit-sprite) {
-  width: 24px;
-  height: 24px;
 }
 
 .shooterName {

@@ -140,6 +140,7 @@ export function TacticalActionWindow() {
           "data-aside": aside || undefined,
           "data-draggable-panel": "",
           "data-production": step === "PRODUCTION" ? "" : undefined,
+          "data-step": step ?? undefined,
           "data-minimized": minimized || undefined,
           "data-dragging": drag.isDragging || undefined,
           "data-slotted": !drag.isMoved || undefined,

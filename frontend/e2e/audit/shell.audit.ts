@@ -35,7 +35,8 @@ import {
   type RectLike,
 } from "./windowChecks";
 
-const BASE_URL = "http://localhost:5273";
+const FRONTEND_PORT = Number(process.env.E2E_FRONTEND_PORT || 5273);
+const BASE_URL = `http://localhost:${FRONTEND_PORT}`;
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, "../../..");

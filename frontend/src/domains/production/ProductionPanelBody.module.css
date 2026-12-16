@@ -1,15 +1,30 @@
 /*
  * PRODUCTION BODY (T-0641, RULES.md 33.3) - the unit grid, capacity, funds, order and the one
  * finish button rendered inside the tactical action panel frame (or the granted-production host
- * on the same frame). The panel frame owns position, the layer, the title and scrolling; this
- * file only lays out the body. Colours use `--att-rgb` with SPACES (for `rgb(var(--x) / a)`).
+ * on the same frame). The catalogue scrolls independently of cost and finish controls.
  */
 .body {
+  flex: 1 1 auto;
+  min-height: 0;
+  font-variant-numeric: tabular-nums;
   display: flex;
   flex-direction: column;
   gap: 8px;
   min-width: 0;
   color: var(--ds-ink);
+}
+
+.catalogue {
+  display: grid;
+  align-content: start;
+  grid-template-columns: minmax(0, 1fr);
+  flex: 1 1 auto;
+  min-height: 0;
+  gap: 8px;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-gutter: stable;
+  padding-right: 4px;
 }
 
 .topStats {
@@ -20,7 +35,10 @@
 }
 
 .stat {
-  padding: 3px 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 7px;
   font-size: 12px;
   color: var(--ds-ink-lo);
   border: 1px solid rgba(255, 255, 255, 0.1);
@@ -83,13 +101,12 @@
   align-self: center;
   max-width: 100%;
   margin: 0;
-  padding: 4px 14px;
+  padding: 4px 8px;
   font-size: 12.5px;
   line-height: 1.4;
   color: var(--ds-ink);
-  text-align: center;
-  border-radius: 999px;
-  background: rgba(6, 8, 14, 0.78);
+  text-align: left;
+  border-left: 2px solid var(--ds-h22);
 }
 
 /* --- Sekcje (jedna kolumna w panelu akcji) --- */
@@ -99,14 +116,12 @@
   min-width: 0;
   border: 1px solid rgba(255, 255, 255, 0.12);
   /* Płyta TI: ścięte rogi + bursztynowa górna krawędź (styles/tiChrome.css). */
-  border-radius: var(--ds-radius-xs);
-  border-top-color: rgb(var(--ti-gold-rgb) / 0.34);
-  background: linear-gradient(180deg, rgba(14, 18, 30, 0.82), rgba(8, 10, 18, 0.78));
-  backdrop-filter: blur(3px);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-ground-2);
 }
 
 .panelScroll {
-  padding: 10px 12px 12px;
+  padding: 8px;
 }
 
 .panel h3 {
@@ -234,6 +249,7 @@
 }
 
 .producerSprite {
+  --unit-fit: 36px;
   display: grid;
   place-items: center;
   width: 44px;
@@ -246,23 +262,6 @@
   display: grid;
   place-items: center;
   width: 100%;
-  height: 100%;
-}
-
-.unitSprite img,
-.producerSprite img,
-.unitSprite [role="img"],
-.producerSprite [role="img"] {
-  max-width: 100%;
-  max-height: 100%;
-  width: auto;
-  height: auto;
-  object-fit: contain;
-}
-
-.unitSprite [role="img"],
-.producerSprite [role="img"] {
-  width: auto;
   height: 100%;
 }
 
@@ -308,19 +307,16 @@
 }
 
 .zoneChip[data-active] {
-  color: #fff;
-  border-color: rgb(var(--att-rgb) / 0.9);
-  background: rgb(var(--att-rgb) / 0.4);
+  color: var(--ds-ink-hi);
+  border-color: var(--ds-select);
+  background: var(--ds-select-wash);
 }
 
 /* --- Karty jednostek --- */
-/* T-0565 attempt 2: compact cards (~95 px instead of ~165 px). The name row spans the card; the
-   figures and the stepper share the row under it, so at 1366 two full rows of cards show in the
-   Units column and at 1920 three cards per row fit an 8-unit list without a scroll. 270 px is
-   the narrowest card that still holds sprite + "Tokens: no limit" + the stepper on one row. */
+/* Keep one card size even when a wider grant has an incomplete last row. */
 .units {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
   gap: 8px;
 }
 
@@ -342,12 +338,12 @@
 }
 
 .unitCard[data-active] {
-  border-color: rgb(var(--att-rgb) / 0.9);
-  background: rgb(var(--att-rgb) / 0.14);
-  box-shadow: 0 0 14px rgb(var(--att-rgb) / 0.3);
+  border-color: var(--ds-select);
+  background: var(--ds-select-wash);
 }
 
 .unitSprite {
+  --unit-fit: 42px;
   grid-area: sprite;
   align-self: center;
   display: grid;
@@ -564,17 +560,13 @@
 
 /* --- Dok --- */
 .dock {
-  position: sticky;
-  bottom: 0;
-  z-index: 1;
+  flex: none;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
   align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  border: 1px solid rgba(214, 178, 94, 0.28);
-  border-radius: 12px;
-  background: linear-gradient(180deg, rgba(18, 22, 36, 0.97), rgba(9, 12, 20, 0.97));
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--ds-h22);
 }
 
 .queue h4 {
@@ -588,6 +580,8 @@
 }
 
 .chip {
+  max-width: 100%;
+  overflow-wrap: anywhere;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -605,6 +599,7 @@
 }
 
 .chip button {
+  flex: none;
   width: 26px;
   height: 26px;
   font-size: 16px;
@@ -627,6 +622,15 @@
 
 .finishWrap {
   display: inline-flex;
+  flex: 1;
+  min-width: 0;
+}
+
+.finishWrap button {
+  width: 100%;
+  white-space: normal;
+  height: auto;
+  min-height: var(--ds-btn-h-lg);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -664,19 +668,13 @@
 .costBox {
   --cost-accent: rgba(255, 255, 255, 0.25);
   display: grid;
-  grid-template-columns: auto auto;
-  grid-template-areas:
-    "label value"
-    "status status";
+  grid-template-columns: auto auto 1fr;
+  grid-template-areas: "label value status";
   align-items: center;
   justify-content: space-between;
-  gap: 2px 18px;
-  min-width: 190px;
-  padding: 8px 14px 8px 16px;
-  border-radius: 12px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-left: 4px solid var(--cost-accent);
-  background: rgba(8, 11, 20, 0.7);
+  gap: 2px 8px;
+  padding-left: 8px;
+  border-left: 3px solid var(--cost-accent);
 }
 
 .costBox[data-state="ok"] {
@@ -709,7 +707,7 @@
 }
 
 .costValue b {
-  font-size: 30px;
+  font-size: 21px;
   line-height: 1;
   font-variant-numeric: tabular-nums;
   color: #f4c84a;
@@ -730,6 +728,7 @@
 }
 
 .costStatus {
+  justify-self: end;
   grid-area: status;
   display: inline-flex;
   align-items: center;
