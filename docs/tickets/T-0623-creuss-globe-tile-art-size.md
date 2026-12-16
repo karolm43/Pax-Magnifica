@@ -1,4 +1,4 @@
-﻿---
+---
 id: T-0623
 title: Planet globes cut from oversized tile art (Creuss) show the planet, not the tile label
 status: done

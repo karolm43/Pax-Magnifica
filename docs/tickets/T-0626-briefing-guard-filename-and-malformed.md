@@ -1,4 +1,4 @@
-﻿---
+---
 id: T-0626
 title: Briefing guard checks file name vs frontmatter faction; malformed file is a clear 422
 status: done

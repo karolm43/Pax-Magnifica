@@ -1,4 +1,4 @@
-﻿---
+---
 id: T-0627
 title: 12 px floor guard catches em sizes that fall under 12 px; Faction backdrop paywall notice fixed
 status: done

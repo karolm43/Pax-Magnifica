@@ -1,4 +1,4 @@
-﻿---
+---
 id: T-0625
 title: Home setup unit keys and structure limits come from web-data, not a client copy
 status: done

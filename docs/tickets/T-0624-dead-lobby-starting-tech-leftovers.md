@@ -1,4 +1,4 @@
-﻿---
+---
 id: T-0624
 title: Remove the dead lobby starting-tech leftovers after T-0595
 status: done

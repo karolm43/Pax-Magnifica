@@ -1,4 +1,4 @@
-﻿---
+---
 id: T-0628
 title: Briefing window closes through the ds Modal, no direct @base-ui import
 status: done
