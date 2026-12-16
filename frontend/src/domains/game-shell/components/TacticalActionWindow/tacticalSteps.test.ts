@@ -1,4 +1,11 @@
-import { primaryAction, lockReason, stepPrompt, stepStatuses, type StepContext } from "./tacticalSteps";
+import {
+  autoContinue,
+  primaryAction,
+  lockReason,
+  stepPrompt,
+  stepStatuses,
+  type StepContext,
+} from "./tacticalSteps";
 
 const ctx = (over: Partial<StepContext> = {}): StepContext => ({
   system: "Mecatol Rex",
@@ -13,6 +20,10 @@ const ctx = (over: Partial<StepContext> = {}): StepContext => ({
   invasionOpen: false,
   invasionEstablish: false,
   invasionResolved: false,
+  reactionPause: false,
+  heldPlay: false,
+  ownOffer: false,
+  noShipsCanReach: false,
   ...over,
 });
 
@@ -82,9 +93,54 @@ describe("primary action", () => {
   });
 });
 
+describe("auto continue (T-0639)", () => {
+  it("movement continues after a successful move batch or when nothing can reach", () => {
+    expect(autoContinue("MOVEMENT", ctx({ moved: true }))).toBe(true);
+    expect(autoContinue("MOVEMENT", ctx({ noShipsCanReach: true }))).toBe(true);
+    // Nothing moved yet and ships can reach: skipping movement is still the player's decision.
+    expect(autoContinue("MOVEMENT", ctx())).toBe(false);
+    // A staged plan is a decision still to take.
+    expect(autoContinue("MOVEMENT", ctx({ moved: true, stagedShips: 2 }))).toBe(false);
+  });
+
+  it("space combat continues once the battle ended; other steps do not auto-continue", () => {
+    expect(autoContinue("SPACE_COMBAT", ctx())).toBe(true);
+    expect(autoContinue("SPACE_COMBAT", ctx({ inCombat: true }))).toBe(false);
+    expect(autoContinue("SPACE_COMBAT", ctx({ combatOwed: true }))).toBe(false);
+    expect(autoContinue("SPACE_CANNON", ctx())).toBe(false);
+    expect(autoContinue("INVASION", ctx({ invasionResolved: true }))).toBe(false);
+    expect(autoContinue("PRODUCTION", ctx())).toBe(false);
+  });
+
+  it("a reaction pause, held play, own offer or open window holds the flow until it closes", () => {
+    expect(autoContinue("MOVEMENT", ctx({ moved: true, reactionPause: true }))).toBe(false);
+    expect(autoContinue("MOVEMENT", ctx({ moved: true, heldPlay: true }))).toBe(false);
+    expect(autoContinue("MOVEMENT", ctx({ moved: true, ownOffer: true }))).toBe(false);
+    expect(autoContinue("MOVEMENT", ctx({ moved: true, windowType: "CAPACITY" }))).toBe(false);
+    expect(autoContinue("MOVEMENT", ctx({ moved: true }))).toBe(true);
+    expect(autoContinue("SPACE_COMBAT", ctx({ reactionPause: true }))).toBe(false);
+  });
+
+  it("an outer wait is phrased as a lock on the footer", () => {
+    expect(lockReason(ctx({ reactionPause: true }), "MOVEMENT")).toMatch(/reaction window/);
+    expect(lockReason(ctx({ heldPlay: true }), "MOVEMENT")).toMatch(/waiting for reactions/);
+    expect(lockReason(ctx({ ownOffer: true }), "MOVEMENT")).toMatch(/open decision/);
+  });
+});
+
 describe("step prompt", () => {
   it("tells a first-time player where to click", () => {
     expect(stepPrompt("MOVEMENT", ctx())).toMatch(/Click a glowing system/);
     expect(stepPrompt("SPACE_COMBAT", ctx({ combatOwed: true }))).toMatch(/must be fought/);
+  });
+
+  it("during a reaction pause, held play or own offer the prompt says to wait (not 'next step')", () => {
+    const pause = stepPrompt("MOVEMENT", ctx({ moved: true, reactionPause: true }));
+    expect(pause).toMatch(/reaction window/);
+    expect(pause).not.toMatch(/Go on to the next step/);
+    expect(stepPrompt("MOVEMENT", ctx({ moved: true, heldPlay: true }))).toMatch(
+      /waiting for reactions/,
+    );
+    expect(stepPrompt("MOVEMENT", ctx({ moved: true, ownOffer: true }))).toMatch(/open decision/);
   });
 });

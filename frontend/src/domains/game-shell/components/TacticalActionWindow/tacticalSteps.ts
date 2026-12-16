@@ -78,10 +78,28 @@ export type StepContext = {
   /** The invasion reached Establish Control: the invasion panel owns the step and closes it. */
   invasionEstablish: boolean;
   invasionResolved: boolean;
+  /** A protective reaction pause is open (RULES.md 54.10) - leaving the step must wait. */
+  reactionPause: boolean;
+  /** A played card waits for Sabotage (RULES.md 53.6) - leaving the step must wait. */
+  heldPlay: boolean;
+  /** One of the active player's own offers (pendingOffers) is open. */
+  ownOffer: boolean;
+  /** No ship of the active player can reach the active system (range loaded and empty). */
+  noShipsCanReach: boolean;
 };
+
+/** Why an outer wait holds the flow (reaction pause, held play, own offer); null = none. */
+function flowWaitReason(ctx: StepContext): string | null {
+  if (ctx.reactionPause) return "Players may react now - wait until the reaction window closes.";
+  if (ctx.heldPlay) return "A played card is waiting for reactions - resolve it first.";
+  if (ctx.ownOffer) return "Answer your open decision first.";
+  return null;
+}
 
 /** One-line plain-English prompt of the current step. */
 export function stepPrompt(step: string | null, ctx: StepContext): string {
+  const wait = flowWaitReason(ctx);
+  if (wait !== null) return wait;
   switch (step) {
     case "MOVEMENT":
       if (ctx.stagedShips + ctx.stagedCargo > 0) {
@@ -115,6 +133,8 @@ export function stepPrompt(step: string | null, ctx: StepContext): string {
 /** Rule lock above the primary button, phrased as what to do about it (null = free). */
 export function lockReason(ctx: StepContext, step: string | null): string | null {
   if (ctx.inCombat) return "Combat is in progress. Finish it in the battle window.";
+  const wait = flowWaitReason(ctx);
+  if (wait !== null) return wait;
   switch (ctx.windowType) {
     case "SPACE_CANNON":
       return "Space Cannon is being resolved. Wait until every player has fired or passed.";
@@ -144,6 +164,23 @@ export type PrimaryAction = {
   /** "secondary" when another window owns the step and its own button is the primary one. */
   emphasis?: "secondary";
 };
+
+/**
+ * True when the current step has nothing left for the player to decide and no reaction
+ * pause, held play, own offer or open window holds the flow (UI_DECISIONS.md (a), (g)).
+ * The panel hides "Next step" and fires it once for the active player's own client.
+ */
+export function autoContinue(step: string | null, ctx: StepContext): boolean {
+  if (ctx.reactionPause || ctx.heldPlay || ctx.ownOffer) return false;
+  if (ctx.windowType !== null) return false;
+  if (lockReason(ctx, step) !== null) return false;
+  if (step === "MOVEMENT") {
+    if (ctx.stagedShips + ctx.stagedCargo > 0) return false;
+    return ctx.moved || ctx.noShipsCanReach;
+  }
+  if (step === "SPACE_COMBAT") return !ctx.combatOwed;
+  return false;
+}
 
 /** The single, context-aware primary action of the window footer. */
 export function primaryAction(step: string | null, ctx: StepContext): PrimaryAction {

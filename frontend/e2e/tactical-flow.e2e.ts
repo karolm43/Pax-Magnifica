@@ -461,13 +461,11 @@ test("one full tactical action: click budget per step, action panel position, sh
   await expect(picker).toBeHidden();
   const fly = panel.getByRole("button", { name: /^Fly \d+ ship/ });
   await expect(fly).toBeEnabled();
-  await clickStep(page, "MOVE_SHIPS", fly);
-  const nextAfterMove = panel.getByRole("button", { name: "Next step", exact: true });
-  await expect(nextAfterMove).toBeEnabled({ timeout: 15_000 });
   await stepShot(page, "MOVE_SHIPS");
-  await clickStep(page, "MOVE_SHIPS", nextAfterMove);
+  await clickStep(page, "MOVE_SHIPS", fly);
 
   // --- SPACE CANNON OFFENSE -------------------------------------------------------
+  // Movement ends by itself after Fly (T-0639): no "Next step" click.
   const cannonPass = panel.getByRole("button", { name: "Don't fire", exact: true });
   await expect(cannonPass).toBeVisible({ timeout: 15_000 });
   await stepShot(page, "SPACE_CANNON_OFFENSE");
@@ -478,9 +476,7 @@ test("one full tactical action: click budget per step, action panel position, sh
 
   // --- SPACE COMBAT ---------------------------------------------------------------
   await playBattle(page, "Space", "SPACE_COMBAT");
-  const nextAfterCombat = panel.getByRole("button", { name: "Next step", exact: true });
-  await expect(nextAfterCombat).toBeEnabled({ timeout: 15_000 });
-  await clickStep(page, "SPACE_COMBAT", nextAfterCombat);
+  // Closing the battle continues the action by itself (T-0639): no "Next step" click.
 
   // --- INVASION: BOMBARDMENT ------------------------------------------------------
   const invasion = page.getByRole("dialog", { name: /^Invasion of / });

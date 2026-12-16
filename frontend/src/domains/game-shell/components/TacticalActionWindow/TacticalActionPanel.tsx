@@ -11,7 +11,7 @@ import {
 } from "@tabler/icons-react";
 import { DEFAULT_GAME_ID } from "@/config";
 import { useGameState } from "@/api/useGameState";
-import { useBoardEditor } from "@/api/useBoardEditor";
+import { useBoardEditor, useMoveRange } from "@/api/useBoardEditor";
 import { useAppStore } from "@/state/appStore";
 import { useGameData } from "@/state/useGameContext";
 import { getPlanetData } from "@/entities/lookup/planets";
@@ -22,11 +22,13 @@ import { useFlightPlan } from "@/domains/movement/useFlightPlan";
 import { MovementStepPanel } from "../MovementStepPanel";
 import { SpaceCannonStepPanel } from "../SpaceCannonStepPanel";
 import {
+  autoContinue,
   lockReason,
   primaryAction,
   stepPrompt,
   type StepContext,
 } from "./tacticalSteps";
+import { useAutoContinue } from "./useAutoContinue";
 import { HelpPopover } from "@/domains/tutorial/HelpPopover";
 import { tutorialTarget } from "@/domains/tutorial/targets";
 import { buttonClass } from "@/ds";
@@ -98,6 +100,43 @@ export function TacticalActionPanel({
   const gameData = useGameData();
   const flight = useFlightPlan();
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
+  // Movement reachability: same query (and same toggles) as MovementStepPanel so both share
+  // one cache entry; no ship can reach the system only when the fresh range is loaded and empty.
+  const player = gameData?.playerData?.find((p) => p.color === activePlayerColor);
+  const faction = player?.faction ?? null;
+  const gravityDrive = useAppStore((s) => s.gravityDrive);
+  const tempesta = useAppStore((s) => s.tempesta);
+  const imperator = useAppStore((s) => s.imperator);
+  const gravityDriveReady =
+    (player?.techs ?? []).includes("gd") && gameState?.gravityDriveUsed !== true;
+  const tempestaReady =
+    gameState?.extraMoveBoostActive === true && gameState?.tempestaUsed !== true;
+  const imperatorReady =
+    gameState?.imperatorBoostActive === true && gameState?.imperatorUsed !== true;
+  const { data: moveRange, isFetching: rangeFetching } = useMoveRange(
+    faction,
+    activeSystem !== null && tacticalStep === "MOVEMENT",
+    gravityDrive && gravityDriveReady,
+    tempesta && tempestaReady,
+    imperator && imperatorReady,
+  );
+
+  const run = async (fn: () => Promise<void>): Promise<boolean> => {
+    if (busyRef.current) return false;
+    busyRef.current = true;
+    setBusy(true);
+    try {
+      await fn();
+      return true;
+    } catch {
+      // The reason (422) is shown by the notice panel.
+      return false;
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  };
 
   // Big windows open with their step (RULES.md 19.1): once per step entry, so "Hide" sticks.
   const opened = useRef<string | null>(null);
@@ -110,17 +149,61 @@ export function TacticalActionPanel({
     if (tacticalStep === "PRODUCTION") setProductionHidden(false);
   }, [activeSystem, tacticalStep, inCombat, setBattleHidden, setProductionHidden]);
 
-  const run = async (fn: () => Promise<void>) => {
-    if (busy) return;
-    setBusy(true);
-    try {
-      await fn();
-    } catch {
-      // The reason (422) is shown by the notice panel.
-    } finally {
-      setBusy(false);
-    }
+  const activeTile = activeSystem ? gameData?.tiles?.[activeSystem] : undefined;
+  const combatOwed =
+    Object.values(activeTile?.unitsByFaction ?? {}).filter((entities) =>
+      entities.some(
+        (e) => e.entityType === "unit" && e.count > 0 && SHIP_ASYNC_IDS.has(e.entityId),
+      ),
+    ).length >= 2;
+  const systemName = activeTile ? getTileById(activeTile.systemId)?.name : undefined;
+  const activePlayerData = activePlayerColor
+    ? gameData?.playerData?.find((p) => p.color === activePlayerColor)
+    : undefined;
+  const ownOffer = (gameState?.pendingOffers ?? []).some(
+    (offer) => offer.playerId === activePlayerData?.discordId,
+  );
+  const noShipsCanReach =
+    tacticalStep === "MOVEMENT" &&
+    !rangeFetching &&
+    moveRange !== undefined &&
+    Object.keys(moveRange.sources ?? {}).length === 0;
+  const ctx: StepContext = {
+    system: systemName ?? activeSystem ?? "",
+    moved: gameState?.tacticalMoved === true,
+    stagedShips: flight.ships,
+    stagedCargo: flight.cargo,
+    stagedSystems: flight.systems,
+    flightBlocker: flight.blocker,
+    windowType: gameState?.pendingWindow?.windowType ?? null,
+    inCombat,
+    combatOwed,
+    invasionOpen:
+      tacticalStep === "INVASION" &&
+      gameState?.activeInvasion != null &&
+      gameState.activeInvasion.phase !== "ESTABLISH",
+    invasionEstablish:
+      tacticalStep === "INVASION" && gameState?.activeInvasion?.phase === "ESTABLISH",
+    invasionResolved: gameState?.invasionResolved === true,
+    reactionPause: gameState?.reactionPause != null,
+    heldPlay: gameState?.heldPlay != null,
+    ownOffer,
+    noShipsCanReach,
   };
+  const auto = autoContinue(tacticalStep, ctx);
+  const autoStatus = useAutoContinue({
+    enabled: auto,
+    stepKey: activeSystem && tacticalStep ? `${activeSystem}:${tacticalStep}` : null,
+    activePlayerColor,
+    onNext: async () => {
+      const ok = await run(async () => {
+        flight.discard();
+        await tacticalNextStep();
+      });
+      if (!ok) throw new Error("Tactical next step failed");
+    },
+  });
+  const showPrimary = !auto || autoStatus === "failed";
 
   if (!activeSystem) {
     return (
@@ -137,32 +220,6 @@ export function TacticalActionPanel({
     );
   }
 
-  const activeTile = gameData?.tiles?.[activeSystem];
-  const combatOwed =
-    Object.values(activeTile?.unitsByFaction ?? {}).filter((entities) =>
-      entities.some(
-        (e) => e.entityType === "unit" && e.count > 0 && SHIP_ASYNC_IDS.has(e.entityId),
-      ),
-    ).length >= 2;
-  const systemName = activeTile ? getTileById(activeTile.systemId)?.name : undefined;
-  const ctx: StepContext = {
-    system: systemName ?? activeSystem,
-    moved: gameState?.tacticalMoved === true,
-    stagedShips: flight.ships,
-    stagedCargo: flight.cargo,
-    stagedSystems: flight.systems,
-    flightBlocker: flight.blocker,
-    windowType: gameState?.pendingWindow?.windowType ?? null,
-    inCombat,
-    combatOwed,
-    invasionOpen:
-      tacticalStep === "INVASION" &&
-      gameState?.activeInvasion != null &&
-      gameState.activeInvasion.phase !== "ESTABLISH",
-    invasionEstablish:
-      tacticalStep === "INVASION" && gameState?.activeInvasion?.phase === "ESTABLISH",
-    invasionResolved: gameState?.invasionResolved === true,
-  };
   const primary = primaryAction(tacticalStep, ctx);
   // Ending the action early: legal unless something is unresolved (backend: tactical.end_action).
   const endLock =
@@ -269,24 +326,26 @@ export function TacticalActionPanel({
             End action now
           </button>
         </div>
-        <button
-          type="button"
-          className={buttonClass(primary.emphasis === "secondary" ? "default" : "primary", "lg", styles.next)}
-          {...tutorialTarget("tactical-next")}
-          disabled={busy || primary.disabled !== null}
-          onClick={onPrimary}
-          title={primary.disabled ?? undefined}
-        >
-          {primary.kind === "fly" ? (
-            <IconRocket size={16} aria-hidden="true" />
-          ) : primary.kind === "battle" || primary.kind === "startCombat" ? (
-            <IconSwords size={16} aria-hidden="true" />
-          ) : null}
-          {primary.label}
-          {(primary.kind === "next" || primary.kind === "finish") && (
-            <IconArrowRight size={16} aria-hidden="true" />
-          )}
-        </button>
+        {showPrimary && (
+          <button
+            type="button"
+            className={buttonClass(primary.emphasis === "secondary" ? "default" : "primary", "lg", styles.next)}
+            {...tutorialTarget("tactical-next")}
+            disabled={busy || primary.disabled !== null}
+            onClick={onPrimary}
+            title={primary.disabled ?? undefined}
+          >
+            {primary.kind === "fly" ? (
+              <IconRocket size={16} aria-hidden="true" />
+            ) : primary.kind === "battle" || primary.kind === "startCombat" ? (
+              <IconSwords size={16} aria-hidden="true" />
+            ) : null}
+            {primary.label}
+            {(primary.kind === "next" || primary.kind === "finish") && (
+              <IconArrowRight size={16} aria-hidden="true" />
+            )}
+          </button>
+        )}
       </footer>
     </div>
   );

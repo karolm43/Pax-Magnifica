@@ -9,6 +9,14 @@ const mocks = vi.hoisted(() => ({
   pending: null as { target: string } | null,
   spectator: false,
   combat: false,
+  deskColor: "red" as string,
+  moved: false,
+  reactionPause: null as { label: string } | null,
+  heldPlay: null as { label: string } | null,
+  pendingOffers: [] as { id: string; playerId: string; mandatory: boolean; label: string }[],
+  pendingWindow: null as { windowType: string } | null,
+  rangeSources: { "102": ["carrier"] } as Record<string, string[]>,
+  rangeFetching: false,
   undoMove: vi.fn(async () => {}),
   endTactical: vi.fn(async () => {}),
   tacticalNextStep: vi.fn(async () => {}),
@@ -25,12 +33,21 @@ vi.mock("@/api/useGameState", () => ({
       activeTurnPlayer: "red",
       tacticalStep: mocks.step,
       activeCombat: mocks.combat ? { id: "c1" } : null,
+      tacticalMoved: mocks.moved,
+      reactionPause: mocks.reactionPause,
+      heldPlay: mocks.heldPlay,
+      pendingOffers: mocks.pendingOffers,
+      pendingWindow: mocks.pendingWindow,
     },
   }),
 }));
 vi.mock("@/api/useBoardEditor", () => ({
   useSpaceCannon: () => ({
     data: { isOpen: true, queue: ["winnu"], responded: [], current: "winnu", pending: mocks.pending },
+  }),
+  useMoveRange: () => ({
+    data: mocks.rangeFetching ? undefined : { active: "101", sources: mocks.rangeSources },
+    isFetching: mocks.rangeFetching,
   }),
   useBoardEditor: () => ({
     tacticalNextStep: mocks.tacticalNextStep,
@@ -39,12 +56,17 @@ vi.mock("@/api/useBoardEditor", () => ({
     undoMove: mocks.undoMove,
   }),
 }));
-vi.mock("@/state/useGameContext", () => ({ useGameData: () => ({ tiles: {} }) }));
+vi.mock("@/state/useGameContext", () => ({
+  useGameData: () => ({
+    tiles: {},
+    playerData: [{ color: "red", faction: "sol", discordId: "p1", techs: [] }],
+  }),
+}));
 vi.mock("@/domains/network/useNetworkMe", () => ({
   useNetworkMe: () => ({ data: { network: true, spectator: mocks.spectator } }),
 }));
 vi.mock("@/domains/game-shell/components/TurnControls/useDeskPlayer", () => ({
-  useDeskPlayer: () => ({ faction: "sol", color: "red" }),
+  useDeskPlayer: () => ({ faction: "sol", color: mocks.deskColor }),
 }));
 vi.mock("@/state/appStore", () => ({
   useAppStore: (selector: (state: Record<string, unknown>) => unknown) =>
@@ -55,6 +77,9 @@ vi.mock("@/state/appStore", () => ({
       setProductionHidden: mocks.setProductionHidden,
       productionHidden: false,
       battleHidden: false,
+      gravityDrive: false,
+      tempesta: false,
+      imperator: false,
       setSpectator: vi.fn(),
     }),
 }));
@@ -81,12 +106,28 @@ vi.mock("@/domains/tutorial/HelpPopover", () => ({ HelpPopover: () => null }));
 
 const tacticalWindow = () => screen.queryByRole("complementary", { name: "Tactical action" });
 
+function deferred() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
 describe("TacticalActionWindow over the player areas", () => {
   beforeEach(() => {
     mocks.step = "MOVEMENT";
     mocks.pending = null;
     mocks.spectator = false;
     mocks.combat = false;
+    mocks.deskColor = "red";
+    mocks.moved = false;
+    mocks.reactionPause = null;
+    mocks.heldPlay = null;
+    mocks.pendingOffers = [];
+    mocks.pendingWindow = null;
+    mocks.rangeSources = { "102": ["carrier"] };
+    mocks.rangeFetching = false;
     vi.clearAllMocks();
   });
   afterEach(() => act(() => setTableView("board")));
@@ -203,6 +244,183 @@ describe("TacticalActionWindow over the player areas", () => {
     expect(screen.queryByRole("button", { name: /Undo|End action now/ })).toBeNull();
   });
 
+  it("after the move batch the next-step action fires once (StrictMode), hides Next step and disables Undo/End while it runs", async () => {
+    mocks.moved = true;
+    const next = deferred();
+    mocks.tacticalNextStep.mockImplementationOnce(() => next.promise);
+    render(
+      <StrictMode>
+        <TacticalActionWindow />
+      </StrictMode>,
+    );
+    await waitFor(() => expect(mocks.tacticalNextStep).toHaveBeenCalledTimes(1));
+    const win = tacticalWindow()!;
+    expect(within(win).queryByRole("button", { name: "Next step" })).toBeNull();
+    expect(mocks.discard).toHaveBeenCalled();
+    // Busy coordination: Undo and End action wait while the auto advance is in flight.
+    await waitFor(() =>
+      expect(within(win).getByRole("button", { name: "Undo movement" })).toBeDisabled(),
+    );
+    expect(within(win).getByRole("button", { name: "End action now" })).toBeDisabled();
+
+    await act(async () => {
+      mocks.step = "SPACE_CANNON";
+      next.resolve();
+      await Promise.resolve();
+    });
+    expect(mocks.tacticalNextStep).toHaveBeenCalledTimes(1);
+  });
+
+  it("skips movement by itself when no ship can reach the system", async () => {
+    mocks.rangeSources = {};
+    const next = deferred();
+    mocks.tacticalNextStep.mockImplementationOnce(() => next.promise);
+    render(<TacticalActionWindow />);
+    await waitFor(() => expect(mocks.tacticalNextStep).toHaveBeenCalledTimes(1));
+    const win = tacticalWindow()!;
+    expect(
+      within(win).queryByRole("button", { name: /^(No movement - next step|Next step)$/ }),
+    ).toBeNull();
+    await act(async () => {
+      mocks.step = "SPACE_CANNON";
+      next.resolve();
+      await Promise.resolve();
+    });
+    expect(mocks.tacticalNextStep).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not advance while a reaction pause is open, then continues when it closes", async () => {
+    mocks.moved = true;
+    mocks.reactionPause = { label: "Ships moved" };
+    const { rerender } = render(<TacticalActionWindow />);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(mocks.tacticalNextStep).not.toHaveBeenCalled();
+    const win = tacticalWindow()!;
+    expect(within(win).getByRole("button", { name: "Next step" })).toBeDisabled();
+    expect(within(win).getAllByText(/Players may react now/).length).toBeGreaterThan(0);
+
+    const next = deferred();
+    mocks.tacticalNextStep.mockImplementationOnce(() => next.promise);
+    mocks.reactionPause = null;
+    rerender(<TacticalActionWindow />);
+    await waitFor(() => expect(mocks.tacticalNextStep).toHaveBeenCalledTimes(1));
+    expect(within(tacticalWindow()!).queryByRole("button", { name: "Next step" })).toBeNull();
+    await act(async () => {
+      mocks.step = "SPACE_CANNON";
+      next.resolve();
+      await Promise.resolve();
+    });
+  });
+
+  it("does not advance while the player's own offer is open", async () => {
+    mocks.moved = true;
+    // The offer addresses the seat's player_id (`discordId` in playerData).
+    mocks.pendingOffers = [
+      { id: "offer-1", playerId: "p1", mandatory: false, label: "Pick a ship" },
+    ];
+    const { rerender } = render(<TacticalActionWindow />);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(mocks.tacticalNextStep).not.toHaveBeenCalled();
+
+    mocks.pendingOffers = [];
+    rerender(<TacticalActionWindow />);
+    await waitFor(() => expect(mocks.tacticalNextStep).toHaveBeenCalledTimes(1));
+    await waitFor(() => {
+      expect(within(tacticalWindow()!).getByRole("button", { name: "Next step" })).toBeEnabled();
+    });
+  });
+
+  it("after the space combat ended continues without a Next step button; in battle it waits", async () => {
+    mocks.step = "SPACE_COMBAT";
+    mocks.combat = true;
+    const { rerender } = render(<TacticalActionWindow />);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(mocks.tacticalNextStep).not.toHaveBeenCalled();
+    expect(
+      within(tacticalWindow()!).getByRole("button", { name: "Return to battle" }),
+    ).toBeInTheDocument();
+
+    const next = deferred();
+    mocks.tacticalNextStep.mockImplementationOnce(() => next.promise);
+    mocks.combat = false;
+    rerender(<TacticalActionWindow />);
+    await waitFor(() => expect(mocks.tacticalNextStep).toHaveBeenCalledTimes(1));
+    expect(within(tacticalWindow()!).queryByRole("button", { name: "Next step" })).toBeNull();
+    await act(async () => {
+      mocks.step = "INVASION";
+      next.resolve();
+      await Promise.resolve();
+    });
+  });
+
+  it("shows the manual Next step button again when the auto advance rejects", async () => {
+    mocks.moved = true;
+    mocks.tacticalNextStep.mockRejectedValueOnce(new Error("422"));
+    render(<TacticalActionWindow />);
+    await waitFor(() => expect(mocks.tacticalNextStep).toHaveBeenCalledTimes(1));
+    await waitFor(() => {
+      expect(within(tacticalWindow()!).getByRole("button", { name: "Next step" })).toBeEnabled();
+    });
+    fireEvent.click(within(tacticalWindow()!).getByRole("button", { name: "Next step" }));
+    await waitFor(() => expect(mocks.tacticalNextStep).toHaveBeenCalledTimes(2));
+  });
+
+  it("shows the manual Next step button again when the advance resolved but the step did not change", async () => {
+    mocks.moved = true;
+    render(<TacticalActionWindow />);
+    await waitFor(() => expect(mocks.tacticalNextStep).toHaveBeenCalledTimes(1));
+    await waitFor(() => {
+      expect(within(tacticalWindow()!).getByRole("button", { name: "Next step" })).toBeEnabled();
+    });
+    // No automatic retry loop: still one automatic call.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+    expect(mocks.tacticalNextStep).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not strand the step when a window opens and closes on the same step", async () => {
+    mocks.moved = true;
+    const { rerender } = render(<TacticalActionWindow />);
+    await waitFor(() => expect(mocks.tacticalNextStep).toHaveBeenCalledTimes(1));
+    await waitFor(() => {
+      expect(within(tacticalWindow()!).getByRole("button", { name: "Next step" })).toBeEnabled();
+    });
+
+    // The backend kept the step because a CAPACITY window opened.
+    mocks.pendingWindow = { windowType: "CAPACITY" };
+    rerender(<TacticalActionWindow />);
+    await waitFor(() => {
+      expect(within(tacticalWindow()!).getByRole("button", { name: "Next step" })).toBeDisabled();
+    });
+
+    // The window closed: the manual fallback is still there (no dead end).
+    mocks.pendingWindow = null;
+    rerender(<TacticalActionWindow />);
+    await waitFor(() => {
+      expect(within(tacticalWindow()!).getByRole("button", { name: "Next step" })).toBeEnabled();
+    });
+    fireEvent.click(within(tacticalWindow()!).getByRole("button", { name: "Next step" }));
+    await waitFor(() => expect(mocks.tacticalNextStep).toHaveBeenCalledTimes(2));
+  });
+
+  it("never auto-advances for another player's seat", async () => {
+    mocks.moved = true;
+    mocks.deskColor = "blue";
+    render(<TacticalActionWindow />);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(tacticalWindow()).toBeNull();
+    expect(mocks.tacticalNextStep).not.toHaveBeenCalled();
+  });
+
   it("stays in view while the viewer has Space Cannon hits to assign", () => {
     mocks.step = "SPACE_CANNON";
     mocks.pending = { target: "sol" };
@@ -213,3 +431,4 @@ describe("TacticalActionWindow over the player areas", () => {
     expect(tacticalWindow()).toHaveAttribute("data-needs-viewer");
   });
 });
+
