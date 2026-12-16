@@ -406,3 +406,21 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - Production in the action panel (T-0641 `da247c87`): one production body and one finish control, granted productions in the same frame, seat-gated for grant owners; PRODUCTION clicks 3 -> 2. Known 1366 layout regression (dock squeezed, granted frame too short) -> T-0642.
 - Process: designer = GPT-6.3 Astra, trusted with the look (user 2026-12-16); reviewer moved to Muse Ember 1.1 (`opencode-go/muse-ember-1.1#high`) and caught real blockers (Blitz empty step, remote defender, dead-end auto-advance).
 - Click budget now: MOVE_SHIPS 6, SPACE_COMBAT 8, invasion 3/5/1/6/1/1, PRODUCTION 2.
+
+## Block 90 - road to the base: top bar, pay from hand, action panel look, PAX 1.1 start (2026-12-16)
+
+- Top bar declutter (T-0635 `45afc770`): short step trail (phase, current step and sub-step, skipped count, full list on demand), utilities and host tools behind a More menu.
+- Pay with planets from the hand dock (T-0589 `9d2d2941`): an open payment switches the dock to Planets; a click or drag toggles the planet in that payment, picks stay in sync both ways, the old tab returns on close.
+- PAX Prophet's Tears (T-0657 `0788daf6`): the passive (ignore 1 prerequisite or draw 1 action card per research) never exhausts the relic and works while exhausted; official card unchanged.
+- PAX 1.1 rules (T-0648 `913d6420`): R67, R41, R53, R55, R62 and rules_pax describe the Beta 0.1 texts, 12 PAX 1.0 rulings dropped, U1-U6 and P1-P24 readings recorded.
+- Council waiting pill (T-0569 `ccce3e0e`): a Galactic Council covered by a granted production panel shows a pill to bring it forward; battle half superseded by a guard test.
+- Content set pax-1.1 (T-0646 `41bfa4f2`): a pax-1.0 save is rejected with a readable error, PAX labels come from one constant.
+- Intro second quote (T-0659 `6ff54568`): the intro shows each faction's second quote; the lore quote is matched punctuation-blind so Mahact and Saar no longer repeat it.
+- PAX 1.1 numbers and wording (T-0647 `8aad9fce`): 18 Beta 0.1 texts; Raise a Fleet excludes only the scorer's home (user decision).
+- Objectives with new conditions (T-0649 `9a56ef94`): Become a Legend, Control the Borderlands, Engineer a Marvel, Make History and Populate the Outer Rim score by the Beta 0.1 texts.
+- pax-karty side by side (T-0656 part 1 `4a9673a3`): Official / Black Spectrum 1.0 / 1.1 for 37 changed and 10 new cards; steps 3-4 stay open.
+- Menu portraits (T-0658 `f660700b`): 34 Discordant Stars and redrawn Yin, Letnev, Hacan, Muaat portraits in the shared frame, quote centred under it.
+- One action panel look (T-0642 `910d5779`): movement, space cannon, invasion and production share one look plus the activation bubble; the 1366 regression is fixed.
+- New objectives, Hack Election, Overrule (T-0650, T-0651 `d51a45c1`): 4 public and 3 secret objectives score by the Beta 0.1 texts; Hack Election moves a voter's votes, Overrule plays the previous controller's strategy card (non-tactical gain is a recorded gap).
+- Next: PAX 1.1 chain T-0652 -> T-0653 -> T-0654 -> T-0655 -> T-0656 steps 3-4; designer lane T-0636 -> T-0571 -> T-0586 -> T-0618; then T-0574, T-0257 (CPU alone).
+- Restart backend for manual play (core and assets changed).
