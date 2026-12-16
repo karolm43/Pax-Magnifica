@@ -20,7 +20,11 @@ import {
   TILE_WIDTH,
 } from "@/entities/geometry/tilePositioning";
 import { tileOutline } from "@/entities/geometry/tileOutline";
-import { TILE_BRIGHTNESS } from "@/entities/geometry/tileBrightness.generated";
+import {
+  ensureUnchartedTileFilter,
+  getTileBackdropFilter,
+  isUnchartedSpaceTile,
+} from "@/entities/geometry/tileBackdropFilter";
 import type { Tile as TileType } from "@/entities/game/types";
 import { TechSkipIconsLayer } from "./layers/TechSkipIconsLayer";
 import { AttachmentsLayer } from "./layers/AttachmentsLayer";
@@ -99,11 +103,15 @@ export const MapTile = React.memo<Props>(
     /* Obrys widocznego kafla: heks albo kształt nieregularnej grafiki (Creuss, Mallice…) —
        wszystkie podświetlenia kafla rysujemy po nim, nie po stałym heksie. */
     const outline = tileOutline(coverSystemId ?? systemId);
-    /* Per-image backdrop brightness correction (scripts/gen_tile_brightness.py). */
-    const tileImage = getTileById(coverSystemId ?? systemId)?.imagePath;
-    const brightness = tileImage ? TILE_BRIGHTNESS[tileImage] : undefined;
+    /* Per-image backdrop brightness/color correction (scripts/gen_tile_brightness.py + tileBackdropFilter.ts). */
+    const renderTileData = getTileById(coverSystemId ?? systemId);
+    const isUncharted = isUnchartedSpaceTile(renderTileData);
+    useEffect(() => {
+      if (isUncharted) ensureUnchartedTileFilter();
+    }, [isUncharted]);
+    const tileFilter = getTileBackdropFilter(renderTileData, outline.irregular);
     const tileBrightnessStyle: CSSProperties | undefined =
-      brightness && !outline.irregular ? { filter: `brightness(${brightness})` } : undefined;
+      tileFilter ? { filter: tileFilter } : undefined;
     const outlineBox = `0 0 ${outline.width} ${outline.height}`;
     const outlineSize = { width: outline.width, height: outline.height };
     const position = {
@@ -348,7 +356,13 @@ export const MapTile = React.memo<Props>(
         >
           <Tile
             systemId={coverSystemId ?? systemId}
-            className={`${classes.tile} ${outline.irregular ? "" : classes.tileSeamless}`}
+            className={`${classes.tile} ${
+              outline.irregular
+                ? ""
+                : isUncharted
+                  ? classes.tileSeamlessUncharted
+                  : classes.tileSeamless
+            }`}
             style={{ ...tileBrightnessStyle, ...tileTurnStyle }}
             data-map-tile-visual="true"
             {...(!embedded &&

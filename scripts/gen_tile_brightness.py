@@ -1,9 +1,10 @@
 """Generate per-tile brightness corrections so the starfield backgrounds of adjacent systems match.
 
 The tile PNGs come from different artists/batches and their space backdrop varies in brightness.
-Metric = 35th percentile of luminance inside the hex (planets/labels are brighter and sit above
-that percentile; the backdrop dominates it). Factor = target / metric, clamped to [0.8, 1.6],
-where target = GAIN * median metric of all regular hex tiles.
+Metric = 35th percentile of luminance in the outer starfield band (normalized radius 0.74..0.94),
+so large central planets, nebulae, or supernovae do not skew the rim brightness. Factor =
+target / metric, clamped to [0.8, 1.6], where target = GAIN * median metric of all regular hex
+tiles.
 
 Run: uv run --with pillow --with numpy python scripts/gen_tile_brightness.py
 Output: frontend/src/entities/geometry/tileBrightness.generated.ts (keyed by image file name).
@@ -11,6 +12,7 @@ Output: frontend/src/entities/geometry/tileBrightness.generated.ts (keyed by ima
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import numpy as np
@@ -18,11 +20,23 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
 TILES = ROOT / "assets" / "tiles"
+SYSTEMS = ROOT / "assets" / "systems"
 OUT = ROOT / "frontend" / "src" / "entities" / "geometry" / "tileBrightness.generated.ts"
 CLAMP = (0.8, 1.6)
-# Whole board lift on top of equalizing (1.0 = keep the median tile as it is).
-GAIN = 1.2
+# Whole board lift on top of equalizing (calibrated on outer starfield band).
+GAIN = 1.25
 PERCENTILE = 35
+OUTER_BAND = (0.74, 0.94)
+
+
+def _uncharted_image_names() -> set[str]:
+    """Return tile image filenames belonging to Uncharted Space (normalized via SVG sRGB LUT)."""
+    names: set[str] = set()
+    for path in SYSTEMS.glob("*.json"):
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if data.get("source") == "uncharted_space" and data.get("imagePath"):
+            names.add(str(data["imagePath"]))
+    return names
 
 
 def metric(path: Path) -> float | None:
@@ -30,18 +44,19 @@ def metric(path: Path) -> float | None:
     if img.size != (345, 299):  # spiral/irregular tiles are not normalized
         return None
     arr = np.asarray(img).astype(float)
+    h, w = arr.shape[:2]
     alpha = arr[:, :, 3] > 250
-    lum = 0.2126 * arr[:, :, 0] + 0.7152 * arr[:, :, 1] + 0.0722 * arr[:, :, 2]
-    # inner region only (skip the frame rim)
-    mask = alpha.copy()
-    mask[:20, :] = mask[-20:, :] = False
-    mask[:, :30] = mask[:, -30:] = False
-    if mask.sum() < 5000:
+    yy, xx = np.mgrid[0:h, 0:w]
+    r = np.sqrt(((xx - w / 2) / (w / 2)) ** 2 + ((yy - h / 2) / (h / 2)) ** 2)
+    mask = alpha & (r >= OUTER_BAND[0]) & (r <= OUTER_BAND[1])
+    if mask.sum() < 1500:
         return None
+    lum = 0.2126 * arr[:, :, 0] + 0.7152 * arr[:, :, 1] + 0.0722 * arr[:, :, 2]
     return float(np.percentile(lum[mask], PERCENTILE))
 
 
 def main() -> None:
+    uncharted = _uncharted_image_names()
     metrics = {p.name: m for p in sorted(TILES.glob("*.png")) if (m := metric(p)) is not None}
     target = float(np.median(list(metrics.values()))) * GAIN
     lines = [
@@ -51,13 +66,16 @@ def main() -> None:
         "export const TILE_BRIGHTNESS: Record<string, number> = {",
     ]
     for name, m in metrics.items():
+        if name in uncharted:
+            continue
         f = min(max(target / max(m, 1.0), CLAMP[0]), CLAMP[1])
         if abs(f - 1) >= 0.03:
             lines.append(f'  "{name}": {f:.2f},')
     lines += ["};", ""]
     OUT.write_text("\n".join(lines), encoding="utf-8")
     vals = np.array(list(metrics.values()))
-    print(f"tiles={len(vals)} target={target:.1f} p5={np.percentile(vals,5):.1f} p95={np.percentile(vals,95):.1f}")
+    p5, p95 = np.percentile(vals, 5), np.percentile(vals, 95)
+    print(f"tiles={len(vals)} target={target:.1f} p5={p5:.1f} p95={p95:.1f}")
 
 
 main()

@@ -72,6 +72,24 @@
   transform-origin: 50% 50%;
 }
 
+/*
+ * Uncharted Space PNGs (d101-d123) carry a 3-4px transparent outer margin
+ * inside the standard 345x299 canvas, so the 0.97% clip leaves a hairline gap.
+ * Inset slightly deeper and scale to 1.05 so opaque starfield meets neighbour.
+ */
+.tileSeamlessUncharted {
+  clip-path: polygon(
+    25.85% 1.7%,
+    74.15% 1.7%,
+    98.3% 50%,
+    74.15% 98.3%,
+    25.85% 98.3%,
+    1.7% 50%
+  );
+  transform: rotate(var(--tile-turn, 0deg)) scale(1.05);
+  transform-origin: 50% 50%;
+}
+
 .anomalyOverlay,
 .controlBorderOverlay {
   position: absolute;
