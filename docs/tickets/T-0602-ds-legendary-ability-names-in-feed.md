@@ -1,7 +1,7 @@
 ---
 id: T-0602
 title: Activity feed names the DS legendary abilities (Fractal Gate, Imperial Salvage Yard, ...) from variant data
-status: open
+status: done
 owner: builder
 scope: frontend
 created: 2026-12-15
@@ -82,3 +82,51 @@ npx vitest --run src/entities/lookup src/domains/game-shell/components/ActivityP
 - Adding `uncharted_space` to `assets/enabled_sources.json` or to the static mirrors.
 - Planet cards / map layers that read the static `planets` array directly (only `getPlanetData` callers change).
 - Backend changes (the facts and `/variant-data` are already correct).
+
+## Result
+
+Changed files (all inside the ticket scope):
+- `frontend/src/entities/lookup/variantData.ts` - `variantGeneration()` counter bumped by `setVariantData`.
+- `frontend/src/entities/lookup/planets.ts` - `getPlanetData` applies `withVariant("planets", id, ...)` and memoises the result per id until `variantGeneration()` changes.
+- `frontend/src/entities/lookup/planets.test.ts` (new) - DS planet absent without variant data, resolves with it, referential stability until `setVariantData` runs again, clears back.
+- `frontend/src/domains/game-shell/components/GameEventPanel/eventFormatting.ts` - `resolvePlanetName` checks `getPlanetData(id)?.name` before the alias search and `prettifyId`.
+- `frontend/src/domains/game-shell/components/ActivityPanel/describeActivity.tsx` - `legendaryAbilityText` renders `used <Named kind="legendary" ...> (<planet name>): ...` when `legendaryAbilityName` resolves, unchanged `used <planet>: ...` fallback otherwise.
+- `frontend/src/domains/game-shell/components/ActivityPanel/describeActivity.legendaries.test.tsx` - seeds the five DS planets from `assets/planets/<id>.json`, covers each ability line, the `legendary` hint (meta + card text), the old line without variant data; `afterEach` clears variant data.
+
+QA (frontend/):
+- `npx tsc --noEmit -p tsconfig.app.json` - pass (exit 0).
+- `npx eslint src/entities/lookup src/domains/game-shell/components/ActivityPanel src/domains/game-shell/components/GameEventPanel` - pass (exit 0).
+- `npx vitest --run src/entities/lookup src/domains/game-shell/components/ActivityPanel src/domains/game-shell/components/GameEventPanel` - 46 files / 211 tests passed.
+- `npx vitest --run src/shared/ui/PlanetCard src/domains/map` - 40 files / 272 tests passed.
+
+Skipped: none (frontend-only; backend QA not applicable).
+
+### Anti-vacuity
+
+Temporarily reverted the three production hunks (planets lookup back to `planetsMap.get`, `resolvePlanetName` back to `planets.find`, `abilityName = undefined` in `legendaryAbilityText`) and ran the two new test files:
+- `planets.test.ts`: 2 failed - `AssertionError: expected undefined to be 'Domna'` (resolves a DS planet...) and `AssertionError: expected undefined not to be undefined` (same object per id...).
+- `describeActivity.legendaries.test.tsx`: 6 failed - the five ability-name line tests (`Expected element to have text content: ...`) and the hint test (`AssertionError: expected null not to be null`).
+Restored the hunks: both files green again, 18 tests passed (2 files).
+
+Open questions: none.
+
+### Attempt 2
+
+Reviewer follow-up (all items, same scope):
+- `variantData.ts`: `setVariantData` early-returns when `payload ?? EMPTY === current`, so React Query's cached payload applied per render (useContentSetVariantData.ts:43) no longer bumps `variantGeneration()` or clears the planet memo.
+- `planets.test.ts`: new test asserts the generation and `getPlanetData("domna")` object identity survive re-applying the same payload reference (plus existing new-object test still checks the bump on a fresh payload).
+- `describeActivity.tsx`: `legendaryAbilityText` now derives `abilityName` from `hintFor("legendary", planetId)?.name` (same source as the hover in `Named.tsx`), no direct `getPlanetData` import.
+- `describeActivity.legendaries.test.tsx`: the hint test now renders the feed line, finds the `Named` `<i tabindex="0">` target carrying "Fractal Gate", focuses it and asserts the rendered tooltip contains "Planet ability · Domna" and the card text. New test `resolvePlanetName` on variant planet `ds_shattered_gate` ("The Shattered Gate" vs prettifyId "DS Shattered Gate").
+
+QA (frontend/):
+- `npx tsc --noEmit -p tsconfig.app.json` — pass.
+- `npx eslint src/entities/lookup src/domains/game-shell/components/ActivityPanel src/domains/game-shell/components/GameEventPanel` — pass.
+- `npx vitest --run src/entities/lookup src/domains/game-shell/components/ActivityPanel src/domains/game-shell/components/GameEventPanel` — 46 files / 213 tests passed.
+- `npx vitest --run src/shared/ui/PlanetCard src/domains/map` — 40 files / 272 tests passed.
+
+### Anti-vacuity (attempt 2)
+
+Temporarily reverted the `resolvePlanetName` `getPlanetData` branch and the `setVariantData` same-reference early return:
+- `describeActivity.legendaries.test.tsx` — `resolvePlanetName resolves a variant planet whose name differs from prettifyId`: `AssertionError: expected 'DS Shattered Gate' to be 'The Shattered Gate'`.
+- `planets.test.ts` — `keeps the generation and memo when the same payload reference is applied again`: `AssertionError: expected 8 to be 7`.
+Restored both: 2 files / 20 tests passed.

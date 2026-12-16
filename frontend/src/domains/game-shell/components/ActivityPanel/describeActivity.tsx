@@ -49,7 +49,7 @@ import { getTechData } from "@/entities/lookup/tech";
 import { getAgenda } from "@/entities/lookup/agendas";
 import { getBreakthroughData } from "@/entities/lookup/breakthroughs";
 import { promissoryNotes } from "@/entities/data/promissoryNotes";
-import { Named, plotName } from "./Named";
+import { Named, hintFor, plotName } from "./Named";
 
 /** Faction names that can appear mid-game by a flip (RULES.md 62.30). */
 const FACTION_NAMES: Record<string, string> = {
@@ -426,13 +426,24 @@ function factTier(type: string): number {
 
 /**
  * One DS legendary ability use (T-0551, R60 60.7), without the actor: the planet whose
- * card was exhausted names the line, the fact's systems say where it landed.
- * ``used Silence: placed 1 cruiser in System 102`` / ``used Echo: placed a frontier
- * token in …`` / ``used Domna: moved 1 cruiser from … to …``.
+ * card was exhausted and its ability name (T-0602, from the variant planet lookup) name
+ * the line; the fact's systems say where it landed. ``used Fractal Gate (Domna): moved
+ * 1 cruiser from … to …``; without a resolved ability name (official game, stale data)
+ * the old ``used Domna: …`` line stays.
  */
 function legendaryAbilityText(fact: ActivityFact, ctx: ActivityContext): ReactNode {
-  const planet = (
-    <Named kind="planet" id={fact.value ?? ""} name={resolvePlanetName(fact.value ?? "")} />
+  const planetId = fact.value ?? "";
+  const planetName = resolvePlanetName(planetId);
+  // Same source as the hover hint so the line and the tooltip cannot drift (T-0602).
+  const abilityName = hintFor("legendary", planetId)?.name;
+  const used = abilityName ? (
+    <>
+      used <Named kind="legendary" id={planetId} name={abilityName} /> ({planetName})
+    </>
+  ) : (
+    <>
+      used <Named kind="planet" id={planetId} name={planetName} />
+    </>
   );
   const systemNode = (pos: string | null | undefined) =>
     pos ? (
@@ -442,7 +453,7 @@ function legendaryAbilityText(fact: ActivityFact, ctx: ActivityContext): ReactNo
   if (fact.value === "echo") {
     return (
       <>
-        used {planet}: placed a frontier token
+        {used}: placed a frontier token
         {fact.position && <> in {systemNode(fact.position)}</>}
       </>
     );
@@ -450,7 +461,7 @@ function legendaryAbilityText(fact: ActivityFact, ctx: ActivityContext): ReactNo
   if (fact.value === "domna") {
     return (
       <>
-        used {planet}: moved {ship}
+        {used}: moved {ship}
         {fact.source_position && <> from {systemNode(fact.source_position)}</>}
         {fact.position && <> to {systemNode(fact.position)}</>}
       </>
@@ -461,7 +472,7 @@ function legendaryAbilityText(fact: ActivityFact, ctx: ActivityContext): ReactNo
     const [purged, gained] = (fact.detail ?? "").split("|");
     return (
       <>
-        used {planet}: purged{" "}
+        {used}: purged{" "}
         {purged ? <Named kind="tech" id={purged} name={resolveTechName(purged)} /> : "a technology"}
         {gained && (
           <>
@@ -476,13 +487,13 @@ function legendaryAbilityText(fact: ActivityFact, ctx: ActivityContext): ReactNo
     // The prediction is made aloud (R60 60.7): the feed names the predicted outcome.
     return (
       <>
-        used {planet}: predicted <b>{agendaOutcomeName(ctx, fact.detail)}</b>
+        {used}: predicted <b>{agendaOutcomeName(ctx, fact.detail)}</b>
       </>
     );
   }
   return (
     <>
-      used {planet}: placed {ship}
+      {used}: placed {ship}
       {fact.position && <> in {systemNode(fact.position)}</>}
     </>
   );

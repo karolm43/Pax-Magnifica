@@ -8,6 +8,7 @@ import { getAbility } from "@/entities/lookup/abilities";
 import { getActionCard } from "@/entities/lookup/actionCards";
 import { getBreakthroughData } from "@/entities/lookup/breakthroughs";
 import { getLeaderById } from "@/entities/lookup/leaders";
+import { getPlanetData } from "@/entities/lookup/planets";
 import { getRelicData } from "@/entities/lookup/relics";
 import { getSecretObjectiveData } from "@/entities/lookup/secretObjectives";
 import { getTechData } from "@/entities/lookup/tech";
@@ -131,7 +132,9 @@ export function resolveObjectiveName(id: string): string {
 }
 
 export function resolvePlanetName(id: string): string {
-  const direct = planets.find((p) => p.id === id || p.aliases?.includes(id));
+  const direct =
+    getPlanetData(id) ??
+    planets.find((p) => p.id === id || p.aliases?.includes(id));
   return direct?.name ?? prettifyId(id);
 }
 

@@ -1,5 +1,6 @@
 import { planets } from "@/entities/data/planets";
 import { groupBy, indexBy } from "@/entities/lookup/indexBy";
+import { variantGeneration, withVariant } from "@/entities/lookup/variantData";
 import type { Planet, Point } from "@/entities/data/types";
 
 const planetsMap = indexBy(planets, (planet) => planet.id);
@@ -47,6 +48,20 @@ export const getPlanetPositionsBySystemId = (
   return planetPositionsBySystemId.get(systemId) ?? EMPTY_POSITIONS;
 };
 
+// Variant overlay memo (T-0602): `withVariant` spreads into a new object on every call,
+// and `getPlanetData` runs in render paths, so the same id must keep the same object
+// until the variant payload changes.
+let cacheGeneration = -1;
+const variantPlanets = new Map<string, Planet | undefined>();
+
 export const getPlanetData = (planetId: string): Planet | undefined => {
-  return planetsMap.get(planetId);
+  const generation = variantGeneration();
+  if (generation !== cacheGeneration) {
+    cacheGeneration = generation;
+    variantPlanets.clear();
+  }
+  if (variantPlanets.has(planetId)) return variantPlanets.get(planetId);
+  const planet = withVariant("planets", planetId, planetsMap.get(planetId));
+  variantPlanets.set(planetId, planet);
+  return planet;
 };

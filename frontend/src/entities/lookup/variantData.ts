@@ -54,10 +54,24 @@ const EMPTY: VariantPayload = { variants: [], badges: {}, entries: {}, decks: {}
 
 let current: VariantPayload = EMPTY;
 const deckSets = new Map<string, ReadonlySet<string>>();
+let generation = 0;
+
+/**
+ * Monotonic counter bumped by `setVariantData`. Lookups that memoise their variant
+ * overlay per payload (e.g. `getPlanetData`) compare against it to drop stale entries.
+ */
+export function variantGeneration(): number {
+  return generation;
+}
 
 /** Ustawia dane wariantów bieżącej gry (wołane po pobraniu `/variant-data`). */
 export function setVariantData(payload: VariantPayload | null | undefined): void {
-  current = payload ?? EMPTY;
+  const next = payload ?? EMPTY;
+  // Same payload reference (e.g. React Query's cached data applied on every render):
+  // keep the current object and memo generation intact.
+  if (next === current) return;
+  current = next;
+  generation += 1;
   deckSets.clear();
   for (const [key, ids] of Object.entries(current.decks)) {
     if (ids) deckSets.set(key, new Set(ids));
