@@ -772,7 +772,14 @@ function markerFor(segment: string): Marker | null {
       return { selector: "[data-fullscreen-overlay][aria-label^='Exploration of ']", text: null };
     case "productionGrant":
     case "tacticalStep":
-      return { selector: "[data-fullscreen-overlay][aria-label^='Production in ']", text: null };
+      // T-0641: production mounts the action-panel frame: a granted production is the
+      // "Production in ..." aside, tactical production lives inside the "Tactical action"
+      // panel; both carry data-production while production is taking input.
+      return {
+        selector:
+          "[data-production][aria-label^='Production in '], [data-production][aria-label='Tactical action']",
+        text: null,
+      };
     case "status":
       return { selector: "[data-phase-window][aria-label='Status phase']", text: null };
     case "agendaPhase":

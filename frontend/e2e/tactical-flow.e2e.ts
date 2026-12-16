@@ -424,16 +424,6 @@ test("one full tactical action: click budget per step, action panel position, sh
     localStorage.setItem("tutorial:tips-off", "1");
   });
   await page.setViewportSize({ width: 1600, height: 900 });
-  // Graphics live outside the repo (AGENTS: missing images are expected); the production
-  // window's optional backdrop 404s would otherwise trip the console-error fixture.
-  await page.route("**/static/extra/production_bg.jpg", async (route) => {
-    const response = await route.fetch();
-    if (response.status() === 404) {
-      await route.fulfill({ status: 200, contentType: "image/jpeg", body: "" });
-    } else {
-      await route.fulfill({ response });
-    }
-  });
   await page.goto("/game");
   await dismissStartOverlays(page);
   await expect(page.locator("#tile-101 [data-planet-circle]").first()).toBeVisible({
@@ -566,22 +556,19 @@ test("one full tactical action: click budget per step, action panel position, sh
   await clickStep(page, "INVASION_CLOSE", nextAfterInvasion);
 
   // --- PRODUCTION -----------------------------------------------------------------
-  const production = page.getByRole("dialog", { name: /^Production in / });
-  await expect(production).toBeVisible({ timeout: 20_000 });
-  const moreInfantry = production.getByRole("button", { name: "More Spec Ops I", exact: true });
-  await expect(moreInfantry).toBeEnabled({ timeout: 15_000 });
+  // T-0641: production lives in the action panel with one finish control that produces the
+  // order and ends the action in one click (no fullscreen production dialog, no second click).
+  await waitForTrail(page, "Production");
+  const moreInfantry = panel.getByRole("button", { name: "More Spec Ops I", exact: true });
+  await expect(moreInfantry).toBeEnabled({ timeout: 20_000 });
   await clickStep(page, "PRODUCTION", moreInfantry);
   await stepShot(page, "PRODUCTION");
-  const produceButton = production.getByRole("button", { name: /^Produce \d+ for / });
-  await expect(produceButton).toBeEnabled();
-  await clickStep(page, "PRODUCTION", produceButton);
-  await expect(
-    production.getByRole("button", { name: "Produce", exact: true }),
-  ).toBeVisible({ timeout: 15_000 });
-  const finishAction = production.getByRole("button", { name: "Finish action", exact: true });
-  await expect(finishAction).toBeEnabled();
-  await clickStep(page, "PRODUCTION", finishAction);
-  await expect(production).toBeHidden({ timeout: 15_000 });
+  const produceAndEnd = panel.getByRole("button", {
+    name: /^Produce \d+ for .* and end action$/,
+  });
+  await expect(produceAndEnd).toBeEnabled();
+  await clickStep(page, "PRODUCTION", produceAndEnd);
+  await expect(panel).toBeHidden({ timeout: 15_000 });
 
   // End of action: the tactical window is gone and the state has no active system.
   const finalStateResponse = await page.request.get("/bot/state");
@@ -596,10 +583,9 @@ test("one full tactical action: click budget per step, action panel position, sh
     string,
     number
   >;
-  // T-0640 anchored the action panel at its top-left corner (it grows down/right between
-  // steps) and moved invasion into it; production is still the fullscreen ProductionOverlay
-  // until T-0641. With the dialog covering it, the position check currently proves only that
-  // the hidden action panel's anchor did not move entering production.
+  // T-0640/T-0641: the action panel carries every tactical step (movement, invasion,
+  // production), anchored at its top-left corner (it grows down/right between steps); the
+  // position assertion covers production too.
   const PANEL_POSITION_FIXME = false;
   const report = finishFlow(page, {
     budgetPath: "e2e/flowBudget.json",

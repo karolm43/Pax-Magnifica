@@ -18,6 +18,7 @@ import { getPlanetData } from "@/entities/lookup/planets";
 import { getTileById } from "@/entities/lookup/systems";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
 import { InvasionPanelBody } from "@/domains/invasion/InvasionPanelBody";
+import { TacticalProductionStep } from "@/domains/production/ProductionPanelBody";
 import { useFlightPlan } from "@/domains/movement/useFlightPlan";
 import { MovementStepPanel } from "../MovementStepPanel";
 import { SpaceCannonStepPanel } from "../SpaceCannonStepPanel";
@@ -73,7 +74,8 @@ function PlanetSummary({ position }: { position: string }) {
  * context-aware primary action (Fly the flight plan, Next step, Return to battle, Finish
  * action), Undo and Minimize on the left and the rule lock - phrased as what to do - right
  * above it. The top-bar trail shows the step progress; this panel shows only the current step.
- * Big step windows (battle, invasion, production) open by themselves when their step starts.
+ * The battle scene opens by itself when a combat runs; invasion and production are bodies
+ * rendered inside this panel (T-0640, T-0641).
  *
  * Without an active system it shows the "Activate system" starter (Action phase panel).
  */
@@ -94,7 +96,6 @@ export function TacticalActionPanel({
   const activateMode = useAppStore((s) => s.activateMode);
   const toggleActivateMode = useAppStore((s) => s.toggleActivateMode);
   const setBattleHidden = useAppStore((s) => s.setBattleHidden);
-  const setProductionHidden = useAppStore((s) => s.setProductionHidden);
   const params = useParams<{ mapid: string }>();
   const { data: gameState } = useGameState(params.mapid ?? DEFAULT_GAME_ID);
   const gameData = useGameData();
@@ -138,7 +139,7 @@ export function TacticalActionPanel({
     }
   };
 
-  // Big windows open with their step (RULES.md 19.1): once per step entry, so "Hide" sticks.
+  // The battle window opens with its step (RULES.md 19.1): once per step entry, so "Hide" sticks.
   const opened = useRef<string | null>(null);
   const inCombat = gameState?.activeCombat != null;
   useEffect(() => {
@@ -146,8 +147,7 @@ export function TacticalActionPanel({
     if (!activeSystem || opened.current === key) return;
     opened.current = key;
     if (inCombat) setBattleHidden(false);
-    if (tacticalStep === "PRODUCTION") setProductionHidden(false);
-  }, [activeSystem, tacticalStep, inCombat, setBattleHidden, setProductionHidden]);
+  }, [activeSystem, tacticalStep, inCombat, setBattleHidden]);
 
   const activeTile = activeSystem ? gameData?.tiles?.[activeSystem] : undefined;
   const combatOwed =
@@ -225,7 +225,13 @@ export function TacticalActionPanel({
   // "Finish invasion"); the footer "Next step" must not compete with it. "Return to battle"
   // stays available in ground combat.
   const invasionOwns = tacticalStep === "INVASION" && gameState?.activeInvasion != null;
-  const hidePrimary = invasionOwns && primary.kind === "next";
+  // The production body owns the PRODUCTION step: its one finish control produces and ends the
+  // action, so the footer has no second "Finish action" or "End action now" (T-0641). Also while
+  // TacticalProductionStep waits on another player's grant there is no legal footer action:
+  // `_check_can_leave` refuses to leave the action while a foreign production grant is open
+  // (`src/core/tactical.py:296`, called by `end_action` at :366 and `next_step` at :388).
+  const productionOwns = tacticalStep === "PRODUCTION";
+  const hidePrimary = (invasionOwns && primary.kind === "next") || productionOwns;
   // Ending the action early: legal unless something is unresolved (backend: tactical.end_action).
   const endLock =
     lockReason(ctx, null) ??
@@ -273,6 +279,7 @@ export function TacticalActionPanel({
         )}
         {tacticalStep === "SPACE_CANNON" && <SpaceCannonStepPanel />}
         {tacticalStep === "INVASION" && <InvasionPanelBody />}
+        {tacticalStep === "PRODUCTION" && <TacticalProductionStep />}
       </div>
 
       </div>
@@ -316,20 +323,22 @@ export function TacticalActionPanel({
                 <IconMinimize size={14} aria-hidden="true" /> Map
               </button>
             )}
-          <button
-            type="button"
-            className={buttonClass("subtle", "xs", styles.endAction)}
-            disabled={busy || endLock !== null}
-            onClick={() =>
-              void run(async () => {
-                flight.discard();
-                await endTactical();
-              })
-            }
-            title={endLock ?? "End the tactical action now (skip the remaining steps)"}
-          >
-            End action now
-          </button>
+          {!productionOwns && (
+            <button
+              type="button"
+              className={buttonClass("subtle", "xs", styles.endAction)}
+              disabled={busy || endLock !== null}
+              onClick={() =>
+                void run(async () => {
+                  flight.discard();
+                  await endTactical();
+                })
+              }
+              title={endLock ?? "End the tactical action now (skip the remaining steps)"}
+            >
+              End action now
+            </button>
+          )}
         </div>
         {showPrimary && !hidePrimary && (
           <button

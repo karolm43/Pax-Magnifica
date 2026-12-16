@@ -321,7 +321,8 @@ function GameMapContent() {
       <LoadTransportModal />
       <CombatModal />
       {/* Okno POLA BITWY — pełny ekran, samo pojawia się, gdy trwa walka (RULES.md 39). */}
-      {/* Okno PRODUKCJI (RULES.md 33.3) — otwiera się samo w kroku PRODUCTION. */}
+      {/* Produkcja (RULES.md 33.3): krok PRODUCTION żyje w panelu akcji (T-0641); ten montaż
+          obsługuje tylko produkcje przyznane kartami/zdolnościami, w tej samej ramce panelu. */}
       <ProductionOverlay />
       {/* Okno RADY GALAKTYCZNEJ (RULES.md 51) - faza agendy: ujawnienie, głosowanie, wynik. */}
       <AgendaOverlay />

@@ -14,7 +14,7 @@ import type { MapTargetKind } from "@/state/appStore";
 import { lineKey, markKey, markOf, markedTotal, type AdjacentMark } from "./integratedEconomyMath";
 import type { CartLine } from "./productionMath";
 import type { ProductionBody } from "./useProduction";
-import styles from "./ProductionOverlay.module.css";
+import styles from "./ProductionPanelBody.module.css";
 
 /*
  * PAX Integrated Economy (R67 §67.8) in the production window: a player producing in their home

@@ -7,7 +7,7 @@ import { getPromissoryNoteData } from "@/entities/lookup/promissoryNotes";
 import { useFactionColors } from "@/hooks/useFactionColors";
 import { PlayerTag } from "@/shared/ui/PlayerTag";
 import { PromissoryNote } from "@/domains/player/components/PromissoryNote";
-import styles from "./ProductionOverlay.module.css";
+import styles from "./ProductionPanelBody.module.css";
 
 /*
  * Trade Convoys (PAX / Black Spectrum, promissory_pax.py): "When 1 or more of your units use

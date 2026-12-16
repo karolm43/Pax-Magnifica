@@ -1,0 +1,1192 @@
+/*
+ * PRODUCTION BODY (T-0641, RULES.md 33.3) - the unit grid, capacity, funds, order and the one
+ * finish button rendered inside the tactical action panel frame (or the granted-production host
+ * on the same frame). The panel frame owns position, the layer, the title and scrolling; this
+ * file only lays out the body. Colours use `--att-rgb` with SPACES (for `rgb(var(--x) / a)`).
+ */
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  color: var(--ds-ink);
+}
+
+.topStats {
+  display: flex;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.stat {
+  padding: 3px 10px;
+  font-size: 12px;
+  color: var(--ds-ink-lo);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.stat b {
+  color: var(--ds-ink-hi);
+  font-size: 14px;
+}
+
+.loading {
+  margin: 0;
+  padding: 6px 2px;
+  font-size: 12.5px;
+  color: var(--ds-ink-lo);
+}
+
+/* --- Przyciski --- */
+
+.stepBtn:focus-visible,
+.zoneChip:focus-visible,
+.chip button:focus-visible {
+  outline: 2px solid #fcd34d;
+  outline-offset: 2px;
+}
+
+.notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 12px;
+  font-size: 12.5px;
+  border-radius: 8px;
+  color: #fecaca;
+  border: 1px solid rgba(248, 113, 113, 0.5);
+  background: rgba(127, 29, 29, 0.55);
+}
+
+.notice[data-kind="info"] {
+  color: var(--ds-ink);
+  background: rgba(30, 58, 138, 0.5);
+  border-color: rgba(96, 165, 250, 0.45);
+}
+
+.notice button {
+  font-size: 18px;
+  line-height: 1;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+/* T-0565 (SC-16): the instruction line sits on a dark plate in the ds body-text token, so it
+   reads over any backdrop art instead of grey on the starfield. */
+.hint {
+  align-self: center;
+  max-width: 100%;
+  margin: 0;
+  padding: 4px 14px;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--ds-ink);
+  text-align: center;
+  border-radius: 999px;
+  background: rgba(6, 8, 14, 0.78);
+}
+
+/* --- Sekcje (jedna kolumna w panelu akcji) --- */
+.panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  /* Płyta TI: ścięte rogi + bursztynowa górna krawędź (styles/tiChrome.css). */
+  border-radius: var(--ds-radius-xs);
+  border-top-color: rgb(var(--ti-gold-rgb) / 0.34);
+  background: linear-gradient(180deg, rgba(14, 18, 30, 0.82), rgba(8, 10, 18, 0.78));
+  backdrop-filter: blur(3px);
+}
+
+.panelScroll {
+  padding: 10px 12px 12px;
+}
+
+.panel h3 {
+  margin: 0 0 8px;
+  font-family: var(--font-display);
+  font-size: 14px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ds-ink-hi);
+}
+
+.panel h4,
+.queue h4 {
+  margin: 14px 0 6px;
+  font-size: var(--text-data);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ds-ink-lo);
+}
+
+.empty {
+  font-size: 12.5px;
+  color: var(--ds-ink-lo);
+}
+
+.warn {
+  margin: 10px 0 0;
+  padding: 8px 10px;
+  font-size: 12.5px;
+  color: #fde68a;
+  border: 1px solid rgba(251, 191, 36, 0.4);
+  border-radius: 8px;
+  background: rgba(120, 53, 15, 0.45);
+}
+
+/* --- Sloty (ile można zbudować) --- */
+.slotsHead {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--ds-ink-lo);
+}
+
+.slotsHead b {
+  font-size: 34px;
+  line-height: 1;
+  color: var(--ds-ink-hi);
+}
+
+.slots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.slot {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 36px;
+  border-radius: 6px;
+  border: 1.5px solid rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.04);
+  color: #86efac;
+  transition: background 0.2s, border-color 0.2s, transform 0.2s;
+}
+
+.slot[data-state="used"] {
+  border-color: rgba(134, 239, 172, 0.4);
+  background: rgba(34, 197, 94, 0.14);
+}
+
+.slot[data-state="queued"] {
+  border-color: rgb(var(--att-rgb) / 0.95);
+  background: rgb(var(--att-rgb) / 0.5);
+  box-shadow: 0 0 10px rgb(var(--att-rgb) / 0.5);
+  transform: translateY(-2px);
+}
+
+.legend {
+  display: flex;
+  gap: 12px;
+  margin-top: 8px;
+  font-size: var(--text-data);
+  color: var(--ds-ink-lo);
+}
+
+.legend span::before {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 11px;
+  margin-right: 5px;
+  vertical-align: -1px;
+  border-radius: 2px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+}
+
+.legend span[data-state="used"]::before {
+  background: rgba(34, 197, 94, 0.4);
+}
+
+.legend span[data-state="queued"]::before {
+  background: rgb(var(--att-rgb) / 0.8);
+}
+
+/* --- Producenci --- */
+.producers {
+  display: grid;
+  gap: 6px;
+}
+
+.producer {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.producerSprite {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 36px;
+}
+
+/* Ikony jednostek mają różne natywne rozmiary — dopasuj każdą do ramki. */
+.unitSprite > div,
+.producerSprite > div {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+}
+
+.unitSprite img,
+.producerSprite img,
+.unitSprite [role="img"],
+.producerSprite [role="img"] {
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+}
+
+.unitSprite [role="img"],
+.producerSprite [role="img"] {
+  width: auto;
+  height: 100%;
+}
+
+.producerText {
+  display: grid;
+  min-width: 0;
+  font-size: 13px;
+}
+
+.producerText small {
+  color: var(--ds-ink-lo);
+  font-size: var(--text-data);
+}
+
+.producerVal {
+  min-width: 34px;
+  padding: 3px 8px;
+  text-align: center;
+  font-size: 16px;
+  font-weight: 800;
+  color: #fcd34d;
+  border: 1px solid rgba(252, 211, 77, 0.45);
+  border-radius: 8px;
+  background: rgba(120, 83, 9, 0.35);
+}
+
+.zones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.zoneChip {
+  min-height: 38px;
+  padding: 6px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ds-ink);
+  border-radius: 999px;
+  cursor: pointer;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.zoneChip[data-active] {
+  color: #fff;
+  border-color: rgb(var(--att-rgb) / 0.9);
+  background: rgb(var(--att-rgb) / 0.4);
+}
+
+/* --- Karty jednostek --- */
+/* T-0565 attempt 2: compact cards (~95 px instead of ~165 px). The name row spans the card; the
+   figures and the stepper share the row under it, so at 1366 two full rows of cards show in the
+   Units column and at 1920 three cards per row fit an 8-unit list without a scroll. 270 px is
+   the narrowest card that still holds sprite + "Tokens: no limit" + the stepper on one row. */
+.units {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 8px;
+}
+
+.unitCard {
+  position: relative;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  grid-template-areas:
+    "sprite name name"
+    "sprite info step"
+    "why why why";
+  align-items: center;
+  gap: 4px 8px;
+  padding: 8px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  transition: border-color 0.2s, background 0.2s, box-shadow 0.2s;
+}
+
+.unitCard[data-active] {
+  border-color: rgb(var(--att-rgb) / 0.9);
+  background: rgb(var(--att-rgb) / 0.14);
+  box-shadow: 0 0 14px rgb(var(--att-rgb) / 0.3);
+}
+
+.unitSprite {
+  grid-area: sprite;
+  align-self: center;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 48px;
+}
+
+.unitInfo {
+  grid-area: info;
+  display: grid;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.25;
+  color: var(--ds-ink-hi);
+}
+
+.unitInfo small {
+  font-size: var(--text-data);
+  color: var(--ds-ink-lo);
+}
+
+.reinf {
+  color: #93c5fd;
+}
+
+/* Name + max badge in one wrapping row (T-0499 J): the badge follows the name in flow and
+   wraps below a long one, so it never covers a glyph. */
+.nameLine {
+  grid-area: name;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+  font-size: 14px;
+  color: var(--ds-ink-hi);
+}
+
+.unitName {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+.maxBadge {
+  flex: none;
+  white-space: nowrap;
+  padding: 1px 8px;
+  font-size: var(--text-data);
+  font-weight: 700;
+  color: #bbf7d0;
+  border-radius: 999px;
+  border: 1px solid rgba(134, 239, 172, 0.35);
+  background: rgba(22, 101, 52, 0.4);
+}
+
+/* The reason a unit cannot be added: its own full-width line under the figures, wrapping. */
+.why {
+  grid-area: why;
+  font-size: var(--text-data);
+  line-height: 1.35;
+  color: #fca5a5;
+}
+
+/* Stepper: stała szerokość liczby - nic nie skacze. T-0565 attempt 2: inline at the card's
+   right edge (40 px buttons) instead of a full-width row under the text. */
+.stepper {
+  grid-area: step;
+  align-self: end;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.stepBtn {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  color: var(--ds-ink);
+  border-radius: 12px;
+  cursor: pointer;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.stepBtn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.stepBtn:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+.stepVal {
+  display: inline-block;
+  min-width: 2ch;
+  text-align: center;
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ds-ink-hi);
+}
+
+/* --- Fundusze --- */
+.fundsHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--ds-ink-lo);
+}
+
+.fundsHead b {
+  font-size: 34px;
+  line-height: 1;
+  color: var(--ds-ink-hi);
+}
+
+/* Karty planet z stref graczy (PlanetCard) - klik zaznacza planetę do zapłaty. */
+.planets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+/* T-0565 (AG-26): a tile keeps its readable rack width; the row wraps and the column scrolls
+   instead of squeezing tiles. The 44 px is PlanetCard's own `.mainStack { width / min-width: 44px }`
+   (domains/player/components/PlanetCard/PlanetCard.module.css): change both together - the shell
+   test reads both files and fails when they drift apart. */
+.planetSlot {
+  flex: none;
+  min-width: 44px;
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+}
+
+.planetSlot small {
+  font-size: var(--text-data);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ds-ink-lo);
+}
+
+.planetSlot[data-here] small {
+  color: #fcd34d;
+}
+
+.tgRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+  padding: 8px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.tgRow .stepper {
+  grid-area: unset;
+  margin-left: auto;
+}
+
+.tgLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #fcd34d;
+}
+
+.tgRow small {
+  font-size: var(--text-data);
+  color: var(--ds-ink-lo);
+}
+
+.sum {
+  display: grid;
+  gap: 4px;
+  margin: 14px 0 0;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.25);
+}
+
+.sum div {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  color: var(--ds-ink-lo);
+}
+
+.sum dd {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--ds-ink-hi);
+}
+
+.sum dd[data-warn] {
+  color: #fcd34d;
+}
+
+.sum dd[data-bad],
+.sum div[data-bad] dd {
+  color: #fca5a5;
+}
+
+/* --- Dok --- */
+.dock {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid rgba(214, 178, 94, 0.28);
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(18, 22, 36, 0.97), rgba(9, 12, 20, 0.97));
+}
+
+.queue h4 {
+  margin: 0 0 6px;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 4px 4px 10px;
+  font-size: 13px;
+  color: var(--ds-ink-hi);
+  border-radius: 999px;
+  border: 1px solid rgb(var(--att-rgb) / 0.7);
+  background: rgb(var(--att-rgb) / 0.22);
+}
+
+.chip small {
+  font-size: var(--text-data);
+  color: var(--ds-ink-lo);
+}
+
+.chip button {
+  width: 26px;
+  height: 26px;
+  font-size: 16px;
+  line-height: 1;
+  color: inherit;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.dockActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  grid-column: 1 / -1;
+}
+
+.finishWrap {
+  display: inline-flex;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slot {
+    animation: none;
+    transition: none;
+  }
+}
+
+/* --- Osobne zdolności PRODUCTION (np. dok Arborec vs piechota Arborec) --- */
+.producerText .forbid {
+  justify-self: start;
+  margin-top: 2px;
+  padding: 1px 8px;
+  font-size: var(--text-data);
+  font-weight: 700;
+  color: #fecaca;
+  border-radius: 999px;
+  border: 1px solid rgba(248, 113, 113, 0.45);
+  background: rgba(127, 29, 29, 0.4);
+}
+
+.producerNote {
+  margin: 8px 0 0;
+  font-size: var(--text-data);
+  line-height: 1.4;
+  color: var(--ds-ink-lo);
+}
+
+.onBoard {
+  color: #fde68a;
+}
+
+/* --- Koszt: czytelna "paragonowa" karta tuż przy przycisku Produce --- */
+.costBox {
+  --cost-accent: rgba(255, 255, 255, 0.25);
+  display: grid;
+  grid-template-columns: auto auto;
+  grid-template-areas:
+    "label value"
+    "status status";
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px 18px;
+  min-width: 190px;
+  padding: 8px 14px 8px 16px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-left: 4px solid var(--cost-accent);
+  background: rgba(8, 11, 20, 0.7);
+}
+
+.costBox[data-state="ok"] {
+  --cost-accent: #4ade80;
+}
+
+.costBox[data-state="surplus"] {
+  --cost-accent: #fbbf24;
+}
+
+.costBox[data-state="short"] {
+  --cost-accent: #f87171;
+  background: rgba(127, 29, 29, 0.28);
+}
+
+.costLabel {
+  grid-area: label;
+  font-size: var(--text-data);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ds-ink-lo);
+}
+
+.costValue {
+  grid-area: value;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+}
+
+.costValue b {
+  font-size: 30px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: #f4c84a;
+}
+
+.costValue i {
+  font-style: normal;
+  font-size: 12px;
+  color: var(--ds-ink-lo);
+}
+
+.costBox[data-state="empty"] .costValue b {
+  color: var(--ds-ink-lo);
+}
+
+.costBox[data-state="short"] .costValue b {
+  color: #fca5a5;
+}
+
+.costStatus {
+  grid-area: status;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ds-ink-lo);
+}
+
+.costBox[data-state="ok"] .costStatus {
+  color: #86efac;
+}
+
+.costBox[data-state="surplus"] .costStatus {
+  color: #fcd34d;
+}
+
+.costBox[data-state="short"] .costStatus {
+  color: #fca5a5;
+}
+
+/* Cena na karcie jednostki - czytelna liczba w kolorze zasobów. */
+.costLine {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+}
+
+.costLine b {
+  font-size: 22px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: #f4c84a;
+}
+
+.costLine i {
+  font-style: normal;
+  font-size: var(--text-data);
+  color: var(--ds-ink-lo);
+}
+
+.payLine {
+  margin: 10px 0 0;
+  font-size: 13px;
+  color: var(--ds-ink-lo);
+}
+
+.payLine b {
+  font-size: 17px;
+  color: var(--ds-ink-hi);
+}
+
+.payLine[data-bad] b:first-of-type {
+  color: #fca5a5;
+}
+
+/* Symbol trade goods (jak w panelu gracza). */
+.tgIcon {
+  width: 20px;
+  height: 20px;
+  vertical-align: -5px;
+  object-fit: contain;
+}
+
+.stat[data-kind="cost"] {
+  border-color: rgba(244, 200, 74, 0.5);
+}
+
+.stat[data-kind="cost"] b {
+  color: #f4c84a;
+  font-size: 16px;
+}
+
+.stat[data-kind="cost"][data-bad] b {
+  color: #fca5a5;
+}
+
+.techRow {
+  padding: 0;
+}
+
+/* --- Zniżki kosztu (Sarween Tools, AI Development Algorithm...) - wyraźnie widoczne --- */
+.discountRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 0;
+}
+
+.discountBadge {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 4px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #bbf7d0;
+  border: 1px solid rgba(74, 222, 128, 0.6);
+  border-radius: 999px;
+  background: rgba(22, 101, 52, 0.35);
+}
+
+.discountBadge b {
+  font-size: 16px;
+  color: #4ade80;
+  font-variant-numeric: tabular-nums;
+}
+
+.discountRow small {
+  font-size: 12px;
+  color: var(--ds-ink-lo);
+}
+
+/* Koszt przed zniżką - przekreślony obok obniżonego. */
+.oldCost {
+  font-size: max(var(--text-data), 0.85em);
+  color: var(--ds-ink-lo);
+  text-decoration-color: #f87171;
+  text-decoration-thickness: 2px;
+}
+
+.costValue .oldCost {
+  font-size: 18px;
+}
+
+.costDiscount {
+  grid-column: 1 / -1;
+  font-size: 12px;
+  font-weight: 700;
+  color: #4ade80;
+}
+
+/* Pusta rezerwa: wybór jednostek do zdjęcia z planszy (R_component_limitations). */
+.boardSources {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+.boardSources small {
+  width: 100%;
+  font-size: max(var(--text-data), 0.8333em);
+  opacity: 0.8;
+}
+.sourceChip {
+  font: inherit;
+  font-size: 0.75rem;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgb(var(--att-rgb) / 0.5);
+  background: rgb(0 0 0 / 0.35);
+  color: inherit;
+  cursor: pointer;
+}
+.sourceChip[aria-pressed="true"] {
+  background: rgb(var(--att-rgb) / 0.45);
+  border-color: rgb(var(--att-rgb));
+}
+
+/* --- PAX Integrated Economy: units sent to an adjacent system (T-0215 logic, T-0218 look) ---
+ * The allowance reads like the capacity slots above it (one pip per unit, the player's colour
+ * for a unit already marked). Each cart line is one row: the unit chip, where it goes, and the
+ * controls. A row waiting for a map click gets a steady player-colour edge - no pulse; a marked
+ * row settles in once (docs/ANIMATIONS.md tone rule: weight over speed, nothing blinks). */
+.ie {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.ieHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.panel .ieHead h4 {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+
+.ieSeal {
+  flex: none;
+}
+
+.ieMeter {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--ds-ink-lo);
+}
+
+.ieMeter b {
+  font-size: 18px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--ds-ink-hi);
+}
+
+.ieMeter small {
+  font-size: var(--text-data);
+  color: #86efac;
+}
+
+.ieMeter[data-full] small {
+  color: var(--ds-ink-lo);
+}
+
+.iePips {
+  display: inline-flex;
+  align-self: center;
+  gap: 3px;
+  margin-right: 3px;
+}
+
+.iePips span {
+  width: 8px;
+  height: 11px;
+  border-radius: 2px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  background: rgba(255, 255, 255, 0.04);
+  transition: background 0.35s ease-out, border-color 0.35s ease-out;
+}
+
+.iePips span[data-on] {
+  border-color: rgb(var(--att-rgb) / 0.95);
+  background: rgb(var(--att-rgb) / 0.55);
+}
+
+.ieLead {
+  margin: 6px 0 8px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--ds-ink-lo);
+}
+
+.ieLead b {
+  color: var(--ds-ink-hi);
+}
+
+.ieRows {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ieRow {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 4px 8px 4px 6px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  transition: border-color 0.35s ease-out, background 0.35s ease-out;
+}
+
+.ieRow[data-state="picking"] {
+  border-color: rgb(var(--att-rgb) / 0.85);
+  background: rgb(var(--att-rgb) / 0.1);
+}
+
+.ieRow[data-state="marked"] {
+  border-color: rgb(var(--att-rgb) / 0.6);
+  border-left: 3px solid rgb(var(--att-rgb) / 0.95);
+  background: rgb(var(--att-rgb) / 0.16);
+  animation: ieSettle 0.45s ease-out both;
+}
+
+.ieRow[data-state="blocked"] {
+  opacity: 0.7;
+}
+
+@keyframes ieSettle {
+  from {
+    opacity: 0.55;
+    transform: translateY(2px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.ieSprite {
+  --unit-fit: 32px;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 34px;
+}
+
+.ieText {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.ieName {
+  overflow: hidden;
+  font-size: 13px;
+  color: var(--ds-ink-hi);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ieName b {
+  font-variant-numeric: tabular-nums;
+}
+
+.ieName small {
+  font-size: var(--text-data);
+  color: var(--ds-ink-lo);
+}
+
+.ieDest {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: color-mix(in oklab, rgb(var(--att-rgb)) 35%, var(--ds-ink-hi));
+}
+
+.ieDest svg {
+  flex: none;
+  opacity: 0.8;
+}
+
+.ieHint {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--text-data);
+  color: var(--ds-ink);
+}
+
+.ieMuted {
+  font-size: var(--text-data);
+  color: var(--ds-ink-lo);
+}
+
+.ieCtrls {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ieCtrls button {
+  display: inline-grid;
+  place-items: center;
+  min-width: 28px;
+  height: 28px;
+  font: inherit;
+  color: var(--ds-ink);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  cursor: pointer;
+}
+
+.ieCtrls button:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.ieCtrls button:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.ieCtrls button:focus-visible {
+  outline: 2px solid #fcd34d;
+  outline-offset: 2px;
+}
+
+.ieCtrls .ieSend,
+.ieCtrls .ieCancel {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 11px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ieCtrls .ieSend {
+  border-style: dashed;
+  border-color: rgb(var(--att-rgb) / 0.75);
+  background: rgb(var(--att-rgb) / 0.12);
+}
+
+.ieCtrls .ieSend:hover:not(:disabled) {
+  background: rgb(var(--att-rgb) / 0.24);
+}
+
+.ieCtrls .ieReturn {
+  margin-left: 2px;
+  color: #fca5a5;
+}
+
+/* --- A promissory note playable in this window (Trade Convoys) ---
+ * T-0218: the Military Support row of the strategy window (T-0217) - same ground, rule and
+ * layout, centred under the technologies row so it reads as part of the window's header. */
+.noteRow {
+  display: flex;
+  align-items: center;
+  align-self: center;
+  gap: 10px;
+  width: min(760px, 100%);
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--ds-h10);
+  background: var(--ds-ground);
+}
+
+.noteLabel {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--ds-ink-hi);
+}
+
+.noteLabel small {
+  display: block;
+  font-size: var(--text-data);
+  color: var(--ds-ink-lo);
+}
+
+.noteLine {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+}
+
+.noteChip {
+  display: inline-flex;
+  max-width: 200px;
+  min-width: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ieRow,
+  .iePips span {
+    animation: none;
+    transition: none;
+  }
+}

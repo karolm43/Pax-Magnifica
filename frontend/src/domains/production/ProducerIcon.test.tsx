@@ -1,6 +1,6 @@
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { ProducerIcon } from "./ProductionOverlay";
+import { ProducerIcon } from "./ProductionPanelBody";
 import type { ProductionProducer } from "./useProduction";
 
 const producer = (over: Partial<ProductionProducer>): ProductionProducer => ({

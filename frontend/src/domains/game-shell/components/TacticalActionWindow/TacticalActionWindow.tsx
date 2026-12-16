@@ -17,10 +17,10 @@ import { useTacticalRoom } from "@/domains/navigation/hudRoom";
 import { useStepAside } from "@/domains/navigation/useTableView";
 import { useSpaceCannon } from "@/api/useBoardEditor";
 import { spaceCannonRole } from "./spaceCannonRole";
+import { ActionPanelFrame } from "./ActionPanelFrame";
 import { TacticalActionPanel } from "./TacticalActionPanel";
 import { stepTitle } from "./tacticalSteps";
 import { buttonClass } from "@/ds";
-import hud from "@/shared/ui/hudChrome.module.css";
 import styles from "./TacticalActionWindow.module.css";
 
 /** Saved position / size of the window (localStorage) - kept between sessions. */
@@ -122,45 +122,43 @@ export function TacticalActionWindow() {
           {title}
         </FoldTab>
       )}
-      <aside
-        data-chrome={mustAnswer ? undefined : ""}
-        data-needs-viewer={mustAnswer || undefined}
-        data-aside={aside || undefined}
-        className={`${hud.plate} ${styles.window}`}
-        ref={drag.ref}
-        style={{
-          ...drag.style,
-          ...(minimized ? {} : resize.style),
-          ...(folded ? { display: "none" } : {}),
+      <ActionPanelFrame
+        label="Tactical action"
+        heading={title}
+        icon={
+          <>
+            <span className={styles.grip} aria-hidden="true">
+              <IconGripVertical size={13} />
+            </span>
+            <IconCrosshair size={15} aria-hidden="true" />
+          </>
+        }
+        asideRef={drag.ref}
+        asideProps={{
+          "data-chrome": mustAnswer ? undefined : "",
+          "data-needs-viewer": mustAnswer || undefined,
+          "data-aside": aside || undefined,
+          "data-draggable-panel": "",
+          "data-production": step === "PRODUCTION" ? "" : undefined,
+          "data-minimized": minimized || undefined,
+          "data-dragging": drag.isDragging || undefined,
+          "data-slotted": !drag.isMoved || undefined,
+          "data-resizing": resize.isResizing || undefined,
+          style: {
+            ...drag.style,
+            ...(minimized ? {} : resize.style),
+            ...(folded ? { display: "none" } : {}),
+          },
+          ...tutorialTarget("tactical-action"),
         }}
-        aria-label="Tactical action"
-        {...tutorialTarget("tactical-action")}
-        data-draggable-panel
-        data-minimized={minimized || undefined}
-        data-dragging={drag.isDragging || undefined}
-        data-slotted={!drag.isMoved || undefined}
-        data-resizing={resize.isResizing || undefined}
-      >
-        <header
-          className={`${hud.plateHead} ${styles.windowHead}`}
-          data-tactical-head
-          onPointerDown={drag.onHandlePointerDown}
-          onDoubleClick={drag.reset}
-          title="Drag to move · double-click resets position"
-        >
-          <span className={styles.grip} aria-hidden="true">
-            <IconGripVertical size={13} />
-          </span>
-          <IconCrosshair size={15} aria-hidden="true" />
-          <span
-            className={`${hud.plateTitle} ${styles.windowTitle}`}
-            role="heading"
-            aria-level={2}
-            title={title}
-          >
-            {title}
-          </span>
-          {minimized && (
+        headProps={{
+          "data-tactical-head": "",
+          onPointerDown: drag.onHandlePointerDown,
+          onDoubleClick: drag.reset,
+          title: "Drag to move · double-click resets position",
+        }}
+        headExtra={
+          minimized && (
             <button
               type="button"
               className={buttonClass("default", "xs")}
@@ -169,28 +167,32 @@ export function TacticalActionWindow() {
             >
               <IconMaximize size={13} aria-hidden="true" /> Open
             </button>
-          )}
-        </header>
-        <div className={styles.windowBody} data-tactical-body hidden={minimized}>
-          <TacticalActionPanel
-            activeSystem={activeSystem}
-            tacticalStep={step}
-            systemLabel={label}
-            activePlayerColor={turnColor}
-            onMinimize={() => setMinimized(true)}
-          />
-        </div>
-        {!minimized && (
-          <span
-            className={styles.resizeHandle}
-            data-no-drag
-            onPointerDown={resize.onHandlePointerDown}
-            onDoubleClick={resize.reset}
-            title="Drag to resize · double-click resets size"
-            aria-hidden="true"
-          />
-        )}
-      </aside>
+          )
+        }
+        bodyClassName={styles.windowBody}
+        bodyHidden={minimized}
+        bodyProps={{ "data-tactical-body": "" }}
+        after={
+          !minimized && (
+            <span
+              className={styles.resizeHandle}
+              data-no-drag
+              onPointerDown={resize.onHandlePointerDown}
+              onDoubleClick={resize.reset}
+              title="Drag to resize · double-click resets size"
+              aria-hidden="true"
+            />
+          )
+        }
+      >
+        <TacticalActionPanel
+          activeSystem={activeSystem}
+          tacticalStep={step}
+          systemLabel={label}
+          activePlayerColor={turnColor}
+          onMinimize={() => setMinimized(true)}
+        />
+      </ActionPanelFrame>
     </>
   );
 }

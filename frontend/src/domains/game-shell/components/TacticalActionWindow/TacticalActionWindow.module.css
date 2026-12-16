@@ -31,6 +31,11 @@
   max-height: max(380px, calc(100vh - var(--tactical-top) - 68px));
 }
 
+/* The production body (T-0641) may grow the panel for its unit grid: the anchor corner stays. */
+.window[data-production] {
+  width: 620px;
+}
+
 /* Laptop: clear of the hand, which stands in the middle and is never narrower than 560 px. */
 @media (max-width: 1400px) {
   .window {

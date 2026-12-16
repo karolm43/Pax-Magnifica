@@ -22,11 +22,15 @@ const mocks = vi.hoisted(() => ({
   undoMove: vi.fn(async () => {}),
   endTactical: vi.fn(async () => {}),
   tacticalNextStep: vi.fn(async () => {}),
+  produce: vi.fn(async () => {}),
   fly: vi.fn(async () => {}),
   discard: vi.fn(),
   setProductionHidden: vi.fn(),
   setBattleHidden: vi.fn(),
   toggleActivateMode: vi.fn(),
+}));
+vi.mock("@tanstack/react-query", () => ({
+  useQueryClient: () => ({ invalidateQueries: vi.fn(async () => {}) }),
 }));
 vi.mock("@/api/useGameState", () => ({
   useGameState: () => ({
@@ -58,6 +62,7 @@ vi.mock("@/api/useBoardEditor", () => ({
     endTactical: mocks.endTactical,
     battleStart: vi.fn(),
     undoMove: mocks.undoMove,
+    produce: mocks.produce,
   }),
 }));
 vi.mock("@/state/useGameContext", () => ({
@@ -68,6 +73,7 @@ vi.mock("@/state/useGameContext", () => ({
 }));
 vi.mock("@/domains/network/useNetworkMe", () => ({
   useNetworkMe: () => ({ data: { network: true, spectator: mocks.spectator } }),
+  useCanActAs: () => () => true,
 }));
 vi.mock("@/domains/game-shell/components/TurnControls/useDeskPlayer", () => ({
   useDeskPlayer: () => ({ faction: "sol", color: mocks.deskColor }),
@@ -105,6 +111,47 @@ vi.mock("../SpaceCannonStepPanel", () => ({
 }));
 vi.mock("@/domains/invasion/InvasionPanelBody", () => ({
   InvasionPanelBody: () => <div>Invasion controls</div>,
+}));
+vi.mock("@/domains/production/useProduction", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/domains/production/useProduction")>();
+  return {
+    ...actual,
+    useProductionView: () => ({
+      data: {
+        active: true,
+        grant: null,
+        position: "101",
+        playerId: "p1",
+        faction: "sol",
+        limit: 2,
+        used: 0,
+        remaining: 2,
+        usedByType: {},
+        blockaded: false,
+        producers: [],
+        groundZones: [],
+        planets: [],
+        tradeGoods: 0,
+        units: [],
+      },
+    }),
+    skipProductionGrant: vi.fn(),
+  };
+});
+vi.mock("@/domains/dice/diceGate", () => ({ useAfterDice: () => true }));
+vi.mock("@/domains/offers/CommoditiesSwitch", () => ({ CommoditiesSwitch: () => null }));
+vi.mock("@/shared/ui/AutoButton/AutoButton", () => ({ AutoButton: () => null }));
+vi.mock("@/shared/ui/ActiveTechs/ActiveTechs", () => ({ ActiveTechs: () => null }));
+vi.mock("@/shared/ui/CircularFactionIcon", () => ({ CircularFactionIcon: () => null }));
+vi.mock("@/shared/ui/Unit", () => ({ Unit: () => null }));
+vi.mock("@/domains/map/components/FleetPoolWarning", () => ({ FleetPoolWarning: () => null }));
+vi.mock("@/domains/player/components/PlanetCard", () => ({ PlanetCard: () => null }));
+vi.mock("@/domains/invasion/invasionUi", () => ({
+  usePlayerLook: () => () => ({ name: "Sol", colorAlias: "blue", rgb: "0 0 255" }),
+}));
+vi.mock("@/domains/production/TradeConvoysPrompt", () => ({ TradeConvoysPrompt: () => null }));
+vi.mock("@/domains/production/IntegratedEconomy", () => ({
+  IntegratedEconomySection: () => null,
 }));
 vi.mock("@/domains/tutorial/HelpPopover", () => ({ HelpPopover: () => null }));
 
@@ -190,14 +237,14 @@ describe("TacticalActionWindow over the player areas", () => {
     expect(within(win).queryByRole("button", { name: /Open the battle window/ })).toBeNull();
   });
 
-  it("shows only the Finish action button in the production box", () => {
+  it("lets the production body own its step: one finish control, no footer Finish action or End action now", () => {
     mocks.step = "PRODUCTION";
     render(<TacticalActionWindow />);
     const win = tacticalWindow()!;
-    expect(within(win).getByRole("button", { name: "Finish action" })).toBeInTheDocument();
-    expect(
-      within(win).queryByRole("button", { name: /Return to production|Production window is open/ }),
-    ).toBeNull();
+    expect(within(win).getByRole("button", { name: "End action" })).toBeInTheDocument();
+    expect(within(win).queryByRole("button", { name: "Finish action" })).toBeNull();
+    expect(within(win).queryByRole("button", { name: "End action now" })).toBeNull();
+    expect(within(win).queryByRole("button", { name: /^Produce \d+ for/ })).toBeNull();
   });
 
   it("lets the invasion body own its step: no competing Next step, Return to battle stays in ground combat", () => {
