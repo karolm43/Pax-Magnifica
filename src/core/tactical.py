@@ -21,6 +21,7 @@ from dataclasses import dataclass
 
 from src.core import (
     action_budget,
+    active_effects,
     command_tokens,
     control,
     custodians,
@@ -37,7 +38,7 @@ from src.core.battle import space_combat_required, start_combat
 from src.core.capacity import open_capacity_check, remove_forced_excess
 from src.core.combat import resolve_unit_variant
 from src.core.fleet_pool import open_fleet_pool_check
-from src.core.game_events import GameEvent, Moment
+from src.core.game_events import Duration, GameEvent, Moment
 from src.core.game_state import (
     CombatStep,
     GameState,
@@ -49,7 +50,7 @@ from src.core.game_state import (
 )
 from src.core.hex_grid import HexGrid
 from src.core.invasion import advance as advance_invasion
-from src.core.invasion import begin_invasion, combat_planets
+from src.core.invasion import begin_invasion, combat_planets, is_empty_step
 from src.core.planet_stats import resources_of
 from src.core.production import active_grant, dual_production, producers
 from src.core.registry import StaticDataRegistry
@@ -398,6 +399,15 @@ def next_step(state: GameState, registry: StaticDataRegistry | None = None) -> G
     new_state = state.clone()
     if state.tactical_step is TacticalStep.MOVEMENT:
         ion_storm.flip_used(new_state)  # koniec kroku Move Ships
+    if (
+        state.tactical_step is TacticalStep.INVASION
+        and state.invasion is None
+        and not state.invasion_resolved
+    ):
+        # Empty Invasion step (nothing to bombard or land): "during this invasion" card
+        # effects (Blitz, Bunker, Disable - Duration.INVASION) end with the step (RULES.md
+        # 19.1, 40.2); there is no invasion object to fire INVASION/END.
+        active_effects.expire(new_state, Duration.INVASION)
     new_state.tactical_step = _STEP_SEQUENCE[idx + 1]
     new_state.active_combat = None  # zakończona walka zostaje za nami
     new_state.invasion = None
@@ -419,10 +429,9 @@ def _step_is_empty(
     if step is TacticalStep.INVASION:
         if state.active_system is None or player_id is None or state.invasion_resolved:
             return True
-        probe = state.clone()
-        probe.tactical_step = TacticalStep.INVASION
-        # begin_invasion zwraca stan bez inwazji, gdy nie ma ani bombardowania, ani lądowania.
-        return begin_invasion(probe, grid, registry).invasion is None
+        # Chwilowy InvasionState w próbce: hooki liczące „tę inwazję” (Matriarch, Hel-Titan,
+        # Bombardment) widzą to samo co begin_invasion (RULES.md 40.2).
+        return is_empty_step(state, registry, grid)
     if step is TacticalStep.PRODUCTION:
         if player_id is None or state.active_system is None:
             return True
@@ -440,9 +449,15 @@ def advance_skipping_empty(
 
     Wejście w SPACE_CANNON otwiera okno offense (jeśli ktoś strzela — zostajemy w kroku);
     SPACE_COMBAT bez dwóch flot, INVASION bez lądowania/bombardowania i PRODUCTION bez
-    producentów są pomijane od razu. Gdy pominięty zostaje ostatni krok, akcja się kończy.
+    producentów są pomijane od razu. Empty Space Cannon Offense / Invasion steps still raise
+    their start window (Emergency Repairs; INVASION/START - Disable, Blitz, Bunker) through
+    the generic pause path: the step is kept when ``reaction_pause.sync`` would open a pause
+    that holds, otherwise skipped silently (RULES.md 19.1, 40.2; R_tactical_action notes/1).
+    Gdy pominięty zostaje ostatni krok, akcja się kończy.
     Zatrzymuje się, gdy krok się nie zmienił (okno CAPACITY / FLEET_POOL, blokada).
     """
+    from src.core import reaction_pause  # lokalnie: reaction_pause -> reaction_cards -> hooki
+
     previous = state.tactical_step
     current = next_step(state, registry)
     while current.tactical_step is not None:
@@ -454,7 +469,11 @@ def advance_skipping_empty(
             current = open_offense(current, grid, registry)
             if current.pending_window is not None:
                 return current
+            if reaction_pause.would_pause_stay(current, registry):
+                return current
         elif not _step_is_empty(current, grid, registry, step):
+            return current
+        elif step is TacticalStep.INVASION and reaction_pause.would_pause_stay(current, registry):
             return current
         previous = step
         current = next_step(current, registry)
@@ -579,6 +598,8 @@ def end_tactical_action(state: GameState) -> GameState:
     if state.tactical_step is TacticalStep.MOVEMENT:
         ion_storm.flip_used(new_state)
     new_state.tactical_step = None
+    if state.tactical_step is TacticalStep.INVASION and state.invasion is None:
+        active_effects.expire(new_state, Duration.INVASION)
     new_state.production_used = 0
     new_state.gravity_drive_used = False
     new_state.tempesta_used = False

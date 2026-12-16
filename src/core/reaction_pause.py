@@ -163,6 +163,12 @@ PAUSE_POINTS: dict[Point, tuple[Point, ...]] = {
     # T-0401: the Bombardment branch of Ambuscade's moment is this same moment (before the
     # first invasion roll) and shares its key; the other WHEN branches keep their own keys.
     (_E.INVASION, _M.START): ((_E.INVASION, _M.START), _UNIT_ABILITY_WHEN),
+    # Space Cannon Offense step start window (Emergency Repairs, C_action_cards
+    # emergency-repairs/1; R_tactical_action notes/1): exists during the pending offense window
+    # AND on an empty step (no shooter) kept by ``tactical.advance_skipping_empty``. The same
+    # point also carries Rout's announce-retreats window (ctx step="announce_retreats"), which
+    # has its own combat queue - ``_key_windows`` keeps only the Space Cannon Offense context.
+    (_E.COMBAT_STEP, _M.START): ((_E.COMBAT_STEP, _M.START),),
     (_E.UNITS_COMMITTED, _M.AFTER): ((_E.UNITS_COMMITTED, _M.AFTER),),
     # T-0398 (row C): "when you cast votes" - one pause per voter, before that voter's
     # cast/abstain (``agenda_phase.cast_vote``/``abstain`` already gate on any open pause).
@@ -515,6 +521,15 @@ def _key_windows(
 
             if not jolnar.research_agreement_window_live(state, w, registry):
                 continue
+        # The EMPTY Space Cannon Offense step start window only (Emergency Repairs;
+        # R_tactical_action notes/1, C_action_cards emergency-repairs/1). A busy step is held
+        # by its pending SPACE_CANNON window (no new pause - existing flow unchanged). The
+        # same point also carries Rout's announce-retreats window (ctx step="announce_retreats"),
+        # which has its own combat queue.
+        if (w.event, w.moment) == (_E.COMBAT_STEP, _M.START) and (
+            w.ctx.get("step") != "space_cannon_offense" or state.pending_window is not None
+        ):
+            continue
         # The Thundarian's catalog moment (T-0400): only the roll_dice step, only while
         # the roll step is still open (public combat state).
         if (w.event, w.moment) == (_E.COMBAT_STEP, _M.AFTER):
@@ -613,6 +628,55 @@ def would_open(state: GameState, registry: StaticDataRegistry) -> bool:
         window_key(state, w) not in seen and eligible_players(state, registry, w)
         for w in _key_windows(state, registry)
     )
+
+
+def would_pause_stay(state: GameState, registry: StaticDataRegistry) -> bool:
+    """Whether ``sync`` would open a pause now that is still open when it returns.
+
+    ``would_open`` is true whenever the window has eligible players, but with quick windows
+    (RULES.md 54.12-54.13) an all-auto-passed window quick-settles immediately when there is
+    no bluff delay (solo / fewer than two human seats - user decision 2026-12-12, T-0421;
+    R54.13). Used by ``tactical.advance_skipping_empty``: an empty step is kept only when its
+    start window really pauses (a player can play or the quick/bluff rules hold the window),
+    otherwise the step is skipped silently as before. Mirrors ``sync`` without mutating.
+    """
+    seen = set(state.reaction_pause_seen)
+    for window in _key_windows(state, registry):
+        key = window_key(state, window)
+        if key in seen:
+            continue
+        eligible = eligible_players(state, registry, window)
+        if not eligible:
+            continue
+        category = reaction_prefs.category_of_event(window.event.value)
+        involved = reaction_prefs.involved_players(
+            state, eligible, subject=window.subject, ctx=window.ctx, category=category
+        )
+        passers = reaction_window.auto_passers(
+            state, registry, eligible, category=category, involved=involved
+        )
+        if len(passers) < len(eligible):
+            return True
+        # Everyone auto-passed: quick windows close at once, unless the bluff holds the window
+        # open until its private close moment (``reaction_window.quick_settle``).
+        if not state.quick_reaction_windows:
+            return True
+        if not reaction_window.bluffing(state):
+            return False
+        seconds = float(
+            reaction_window.strategy_window_seconds(state)
+            if (window.event, window.moment) == STRATEGY_POINT
+            else reaction_window.window_seconds(state)
+        )
+        latest = max(
+            (
+                round(min(seconds, reaction_window.bluff_offset(state, key, pid)), 2)
+                for pid in passers
+            ),
+            default=0.0,
+        )
+        return latest > 0.0
+    return False
 
 
 def expired(pause: ReactionPause, now: float) -> bool:

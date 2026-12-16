@@ -497,7 +497,11 @@ def emergency_repairs_windows(state: GameState) -> list[OpenWindow]:
         windows.append(
             OpenWindow(GameEvent.COMBAT_ROUND, Moment.END, _ctx(combat, combat.attacker))
         )
-    if space_cannon.is_open(state) and state.active_system and state.active_player_id:
+    if (
+        (space_cannon.is_open(state) or space_cannon.offense_step_window(state))
+        and state.active_system
+        and state.active_player_id
+    ):
         windows.append(
             OpenWindow(
                 GameEvent.COMBAT_STEP, Moment.START,

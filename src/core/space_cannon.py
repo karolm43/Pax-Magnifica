@@ -46,7 +46,7 @@ from src.core import (
 from src.core.combat import resolve_unit_variant
 from src.core.dice import DIE_SIDES, count_hits, next_rng, record_table_roll, roll_dice
 from src.core.game_events import Duration, GameEvent, Moment
-from src.core.game_state import GameState, TimingWindow, WindowType
+from src.core.game_state import GameState, TacticalStep, TimingWindow, WindowType
 from src.core.hex_grid import HexGrid
 from src.core.neutral import NEUTRAL_PLAYER_ID, decision_maker
 from src.core.registry import StaticDataRegistry
@@ -801,6 +801,29 @@ def is_open(state: GameState) -> bool:
     """Czy trwa okno Space Cannon Offense."""
     window = state.pending_window
     return window is not None and window.window_type is WindowType.SPACE_CANNON
+
+
+def offense_step_window(state: GameState) -> bool:
+    """Whether the Space Cannon Offense step timing window is open (a shot pending or empty step).
+
+    Source: ``R_tactical_action`` notes/1 (the five steps happen in every tactical action unless
+    explicitly skipped; only space combat has an explicit skip, rules-reference/3) and
+    ``C_action_cards`` Emergency Repairs item 0 ("during the Space Cannon Offense step of the
+    current action", RULES.md 19.1). Besides the live ``is_open`` pending window, an EMPTY step
+    (no shooter - ``open_offense`` opens no ``TimingWindow``) still has its start window while
+    the step is current and the offense log is empty (every fire/pass appends an entry and closes
+    the window; ``activate_system``/``end_tactical_action`` reset the log per action).
+    """
+    if is_open(state):
+        return True
+    if state.pending_window is not None or state.suspended_window is not None:
+        return False
+    return (
+        state.tactical_step is TacticalStep.SPACE_CANNON
+        and state.active_system is not None
+        and state.active_player_id is not None
+        and state.space_cannon_log == "[]"
+    )
 
 
 def read_log(state: GameState) -> list[dict[str, Any]]:

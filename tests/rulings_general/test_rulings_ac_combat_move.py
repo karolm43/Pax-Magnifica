@@ -26,6 +26,7 @@ from src.core import (
     invasion,
     movement,
     reaction_cards,
+    reaction_pause,
     rules_hooks,
     space_cannon,
     tactical,
@@ -33,6 +34,7 @@ from src.core import (
 from src.core.game_events import Duration, GameEvent, Moment
 from src.core.game_state import (
     CombatStep,
+    ControlType,
     GameState,
     InvasionPhase,
     Phase,
@@ -767,6 +769,154 @@ def test_emergency_repairs_in_the_space_cannon_offense_step(registry: StaticData
         opened = space_cannon.open_offense(state, board, registry)
         new = _inv_play(opened, registry, "p1", "emergency")
     assert damage.damaged_count(new.systems["000"], "space", "p1", "dreadnought") == 0
+
+
+@ruling("C_action_cards/emergency-repairs/1", "R_tactical_action/notes/1")
+def test_emergency_repairs_in_empty_space_cannon_step_without_shooter(
+    registry: StaticDataRegistry,
+) -> None:
+    """Empty Space Cannon Offense step (no shooter) still raises its start window."""
+    state = _inv_state({"p1": {"dreadnought": 1}}, step=TacticalStep.MOVEMENT)
+    _inv_hand(state, "p1", "emergency")
+    damage.set_damaged(state.systems["000"], "space", "p1", "dreadnought", 1)
+    with _invasion_board() as board:
+        advanced = tactical.advance_skipping_empty(state, board, registry)
+        assert advanced.tactical_step is TacticalStep.SPACE_CANNON
+        assert advanced.pending_window is None  # no shooter: no Space Cannon queue
+        assert space_cannon.offense_step_window(advanced)
+        assert _inv_row(advanced, registry, "p1", "emergency")["playable"]
+        paused = advanced.clone()
+        reaction_pause.sync(paused, registry, now=100.0)
+        assert paused.reaction_pause is not None
+        assert (paused.reaction_pause.event, paused.reaction_pause.moment) == (
+            "combat.step", "start",
+        )
+        new = _inv_play(advanced, registry, "p1", "emergency")
+    assert damage.damaged_count(new.systems["000"], "space", "p1", "dreadnought") == 0
+
+
+@ruling("C_action_cards/disable/3", "R_tactical_action/notes/1")
+def test_disable_offered_at_start_of_empty_invasion_step(
+    registry: StaticDataRegistry,
+) -> None:
+    """Nothing to bombard or land: the INVASION step keeps its start window, invasion stays None."""
+    state = _inv_state(
+        {"p1": {"carrier": 1}}, {_PL1: {"p2": {"pds": 1}}}, {_PL1: "p2"},
+        step=TacticalStep.SPACE_COMBAT,
+    )
+    _inv_hand(state, "p1", "disable")
+    with _invasion_board() as board:
+        advanced = tactical.advance_skipping_empty(state, board, registry)
+        assert advanced.tactical_step is TacticalStep.INVASION
+        assert advanced.invasion is None  # RULES.md 40.2: the invasion UI/model does not open
+        assert _inv_row(advanced, registry, "p1", "disable")["playable"]
+        paused = advanced.clone()
+        reaction_pause.sync(paused, registry, now=100.0)
+        assert paused.reaction_pause is not None
+        assert (paused.reaction_pause.event, paused.reaction_pause.moment) == (
+            "invasion", "start",
+        )
+        played = _inv_play(advanced, registry, "p1", "disable")
+        assert played.invasion is None
+        assert not space_cannon.zone_shooters(played, registry, "p2", "000", _PL1)
+    left = tactical.next_step(played, registry)
+    assert not any(e.key == "action_cards:disable" for e in left.active_effects)
+
+
+@ruling("R_tactical_action/notes/1")
+def test_empty_tactical_steps_skipped_silently_without_a_holder(
+    registry: StaticDataRegistry,
+) -> None:
+    state = _inv_state({"p1": {"dreadnought": 1}}, step=TacticalStep.MOVEMENT)
+    with _invasion_board() as board:
+        skipped = tactical.advance_skipping_empty(state, board, registry)
+    assert skipped.tactical_step is None  # all four empty steps skipped; action ended
+    assert skipped.reaction_pause is None
+
+
+@ruling("R_tactical_action/notes/1")
+def test_blitz_opens_the_invasion_from_the_empty_step(registry: StaticDataRegistry) -> None:
+    """Blitz in an empty Invasion step opens the invasion through begin_invasion; Bombardment
+    can then be rolled and Bunker's start window stays live."""
+    state = _inv_state(
+        {"p1": {"cruiser": 2, "fighter": 3}},
+        {_PL1: {"p2": {"infantry": 2}}},
+        {_PL1: "p2"},
+        step=TacticalStep.SPACE_COMBAT,
+    )
+    _inv_hand(state, "p1", "blitz")
+    _inv_hand(state, "p2", "bunker")
+    with _invasion_board() as board:
+        advanced = tactical.advance_skipping_empty(state, board, registry)
+        assert advanced.tactical_step is TacticalStep.INVASION
+        assert advanced.invasion is None
+        assert _inv_row(advanced, registry, "p1", "blitz")["playable"]
+        played = _inv_play(advanced, registry, "p1", "blitz")
+        assert played.invasion is not None
+        assert played.invasion.phase is InvasionPhase.BOMBARDMENT
+        groups = invasion.bombard_groups(played, registry, board)
+        assert [(g.base_type, g.count, g.hits_on) for g in groups] == [("cruiser", 2, 6)]
+        assert _inv_row(played, registry, "p2", "bunker")["playable"]  # start window stays live
+        rolled = invasion.bombard(
+            played.clone(), board, registry, [BombardAssignment("cruiser", _PL1, 2)]
+        )
+    assert rolled.invasion is not None and rolled.invasion.bombarded
+    assert rolled.invasion.log[0]["rolls"][0]["hitsOn"] == 6
+    assert len(rolled.invasion.log[0]["rolls"][0]["dice"]) == 2
+
+
+@ruling("R_tactical_action/notes/1")
+def test_bunker_offered_at_start_of_empty_invasion_step(registry: StaticDataRegistry) -> None:
+    state = _inv_state(
+        {"p1": {"carrier": 1}},
+        {_PL1: {"p2": {"infantry": 2}}},
+        {_PL1: "p2"},
+        step=TacticalStep.SPACE_COMBAT,
+    )
+    _inv_hand(state, "p2", "bunker")
+    with _invasion_board() as board:
+        advanced = tactical.advance_skipping_empty(state, board, registry)
+        assert advanced.tactical_step is TacticalStep.INVASION
+        assert advanced.invasion is None
+        assert _inv_row(advanced, registry, "p2", "bunker")["playable"]
+        played = _inv_play(advanced, registry, "p2", "bunker")
+        assert played.invasion is None
+        assert rules_hooks.modify(
+            rules_hooks.POINT_BOMBARDMENT_ROLL_MODIFIER, played, "p2", 0, {"planet": _PL1}
+        ) == -4
+    left = tactical.next_step(played, registry)
+    assert not any(e.key == "action_cards:bunker" for e in left.active_effects)
+
+
+@ruling("R_tactical_action/notes/1")
+def test_unplayable_holder_keeps_empty_step_pause_under_bluff(
+    registry: StaticDataRegistry,
+) -> None:
+    """Two human seats + quick windows: the bluff close moment still hides the hand (54.13/43.4)."""
+    state = _inv_state({"p1": {"dreadnought": 1}}, step=TacticalStep.MOVEMENT)
+    _inv_hand(state, "p1", "emergency")  # no damaged Sustain ship: the card is unplayable
+    with _invasion_board() as board:
+        advanced = tactical.advance_skipping_empty(state, board, registry)
+        assert advanced.tactical_step is TacticalStep.SPACE_CANNON
+        assert not _inv_row(advanced, registry, "p1", "emergency")["playable"]
+        paused = advanced.clone()
+        reaction_pause.sync(paused, registry, now=100.0)
+        assert paused.reaction_pause is not None
+        assert (paused.reaction_pause.event, paused.reaction_pause.moment) == (
+            "combat.step", "start",
+        )
+        assert paused.reaction_pause.closes_after is not None  # private bluff close moment
+
+
+@ruling("R_tactical_action/notes/1")
+def test_unplayable_holder_skips_empty_step_without_bluff(registry: StaticDataRegistry) -> None:
+    state = _inv_state({"p1": {"dreadnought": 1}}, step=TacticalStep.MOVEMENT)
+    _inv_hand(state, "p1", "emergency")
+    state.players["p2"].control_type = ControlType.BOT  # one human seat: no bluff delay
+    with _invasion_board() as board:
+        skipped = tactical.advance_skipping_empty(state, board, registry)
+    assert skipped.tactical_step is None
+    assert skipped.reaction_pause is None
 
 
 @ruling("C_action_cards/bunker/1")

@@ -48,6 +48,7 @@ from src.core.game_state import (
     InvasionPhase,
     InvasionState,
     SystemState,
+    TacticalStep,
 )
 from src.core.hooks.action_card_inputs import (
     Input,
@@ -138,9 +139,23 @@ def _reopen_bombardment(state: GameState, registry: StaticDataRegistry) -> None:
     Silnik pomija Bombardment, gdy nikt nie może bombardować (nowy podkrok to COMMIT). Karta
     zagrana na początku inwazji (Blitz, Disable) może to zmienić - wtedy wracamy, o ile nic
     jeszcze nie wylądowało ani nie zbombardowało.
+
+    An EMPTY INVASION step (``state.invasion is None``; RULES.md 19.1, 40.2): a start-window
+    effect that creates Bombardment work (Blitz, Disable) opens the invasion through the
+    existing ``begin_invasion`` path so the Bombardment roll can happen; the fresh invasion's
+    start window (Bunker, ``_start_open``) stays live too.
     """
+    if state.invasion is None:
+        if state.tactical_step is not TacticalStep.INVASION or state.invasion_resolved:
+            return
+        grid = board_graph.bound_grid() or grid_from_state(state, registry)
+        begun = invasion.begin_invasion(state, grid, registry)
+        if begun.invasion is None:
+            return
+        state.adopt(begun)
+        return
     inv = state.invasion
-    if inv is None or inv.phase is not InvasionPhase.COMMIT:
+    if inv.phase is not InvasionPhase.COMMIT:
         return
     if inv.committed or inv.bombarded or inv.log:
         return
@@ -162,10 +177,23 @@ def _start_open(state: GameState) -> bool:
 def invasion_windows(state: GameState) -> list[OpenWindow]:
     """Okna inwazji: początek, po zaangażowaniu, trafienia Space Cannon/Bombardment po rzucie."""
     inv = state.invasion
-    if inv is None:
-        return []
-    base: dict[str, Any] = {"player": inv.attacker, "position": inv.position}
     windows: list[OpenWindow] = []
+    if inv is None:
+        # Empty INVASION step (nothing to bombard or land): the step still happens and its
+        # start window opens (R_tactical_action notes/1; RULES.md 19.1, 40.2) - Disable, Blitz,
+        # Bunker; the invasion itself does not open (state.invasion stays None).
+        registry = rules_hooks.bound_registry()
+        if registry is not None and invasion.is_empty_step(
+            state, registry, board_graph.bound_grid() or grid_from_state(state, registry)
+        ):
+            windows.append(
+                OpenWindow(
+                    GameEvent.INVASION, Moment.START,
+                    {"player": state.active_player_id, "position": state.active_system},
+                )
+            )
+        return windows
+    base: dict[str, Any] = {"player": inv.attacker, "position": inv.position}
     if _start_open(state):
         windows.append(OpenWindow(GameEvent.INVASION, Moment.START, dict(base)))
     if inv.phase is InvasionPhase.COMMIT and inv.last_commit:
@@ -313,13 +341,31 @@ def offense_windows(state: GameState) -> list[OpenWindow]:
 # -------------------------------------------------------------------------------- warunki
 
 
+def _invasion_position(state: GameState) -> str | None:
+    """System of the invasion window: the open invasion or the empty INVASION step."""
+    if state.invasion is not None:
+        return state.invasion.position
+    if state.tactical_step is TacticalStep.INVASION:
+        return state.active_system
+    return None
+
+
+def _invasion_attacker(state: GameState) -> str | None:
+    """Attacker of the invasion window: the open invasion or the empty INVASION step."""
+    if state.invasion is not None:
+        return state.invasion.attacker
+    if state.tactical_step is TacticalStep.INVASION:
+        return state.active_player_id
+    return None
+
+
 def _blitz_ready(
     state: GameState, registry: StaticDataRegistry, player_id: str, _window: OpenWindow
 ) -> bool:
     """Atakujący ma w aktywnym systemie niefighterowy statek bez własnego Bombardment."""
-    inv = state.invasion
-    system = state.systems.get(inv.position) if inv is not None else None
-    if inv is None or system is None:
+    position = _invasion_position(state)
+    system = state.systems.get(position) if position is not None else None
+    if position is None or system is None:
         return False
     for base_type, count in system.space_units.get(player_id, {}).items():
         if count <= 0 or base_type == "fighter" or not is_space_unit(base_type):
@@ -334,16 +380,18 @@ def _bunker_ready(
     state: GameState, _registry: StaticDataRegistry, player_id: str, _window: OpenWindow
 ) -> bool:
     """Gracz kontroluje planetę aktywnego systemu (cel Bombardment)."""
-    inv = state.invasion
-    return inv is not None and bool(_controlled_in(state.systems.get(inv.position), player_id))
+    position = _invasion_position(state)
+    return position is not None and bool(
+        _controlled_in(state.systems.get(position), player_id)
+    )
 
 
 def _disable_ready(
     state: GameState, _registry: StaticDataRegistry, player_id: str, _window: OpenWindow
 ) -> bool:
     """W systemie stoi PDS przeciwnika (gracza innego niż zagrywający)."""
-    inv = state.invasion
-    system = state.systems.get(inv.position) if inv is not None else None
+    position = _invasion_position(state)
+    system = state.systems.get(position) if position is not None else None
     if system is None:
         return False
     return any(
@@ -510,8 +558,7 @@ def blitz(
     """Blitz: Each of your non-fighter ships in the active system that do not have BOMBARDMENT
     gain BOMBARDMENT 6 until the end of the invasion.
     """
-    inv = _require_invasion(state)
-    if inv.attacker != player_id:
+    if _invasion_attacker(state) != player_id:
         raise ValueError("Blitz can be played only by the player resolving the invasion.")
     active_effects.add_effect(state, "action_cards:blitz", Duration.INVASION, owner=player_id)
     _reopen_bombardment(state, registry)
@@ -531,8 +578,8 @@ def bunker(
     """Bunker: During this invasion, apply -4 to the result of each BOMBARDMENT roll against
     planets you control.
     """
-    inv = _require_invasion(state)
-    if not _controlled_in(state.systems.get(inv.position), player_id):
+    position = _invasion_position(state)
+    if position is None or not _controlled_in(state.systems.get(position), player_id):
         raise ValueError("You control no planet in the active system.")
     active_effects.add_effect(state, "action_cards:bunker", Duration.INVASION, owner=player_id)
 
@@ -553,8 +600,7 @@ def disable(
     """Disable: Your opponents' PDS units lose PLANETARY SHIELD and SPACE CANNON during this
     invasion.
     """
-    inv = _require_invasion(state)
-    if inv.attacker != player_id:
+    if _invasion_attacker(state) != player_id:
         raise ValueError("Disable can be played only by the player resolving the invasion.")
     active_effects.add_effect(state, "action_cards:disable", Duration.INVASION, owner=player_id)
     _reopen_bombardment(state, registry)

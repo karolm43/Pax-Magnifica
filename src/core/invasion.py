@@ -129,6 +129,78 @@ def return_ships_to_space(state: GameState, planet: str | None = None) -> dict[s
     return moved
 
 
+def _invasion_work(
+    state: GameState, grid: HexGrid | None, registry: StaticDataRegistry
+) -> tuple[bool, bool]:
+    """``(landable, has_bombardment)`` of a started invasion: what ``begin_invasion`` decides on.
+
+    ``state.invasion`` must already be set: ``attacker_ground_types`` (Matriarch, Hel-Titan),
+    ``bombard_groups`` and the commit hooks read the invasion. Source: RULES.md 40.1 (I2, I5,
+    I7a), R_coexistence 12-13.
+    """
+    active = state.active_system
+    attacker = state.active_player_id
+    if active is None or attacker is None:
+        return False, False
+    system = state.systems.get(active)
+    # Matriarch (RULES.md 62.16): myśliwce w przestrzeni też mogą lądować.
+    # Stacja kosmiczna nie jest planetą: bez planet w systemie nie ma dokąd lądować.
+    has_planet = any(
+        not planet_stats.is_space_station(registry, p)
+        for p in system_planets(state, registry, active)
+    )
+    landable = has_planet and system is not None and bool(
+        _ground_in_zone(system, "space", attacker, attacker_ground_types(state))
+    )
+    # RULES.md 40.1 I7a: sporna planeta (siły aktywnego obok cudzych, np. po Crash Landing) też
+    # otwiera inwazję - walka naziemna wybucha bez lądowania.
+    landable = landable or bool(_contested(state, registry, active, attacker))
+    # R_coexistence 12-13: the controller or a coexisting player may choose to start a combat.
+    landable = landable or bool(optional_combats(state, registry))
+    # Lądowanie prosto z planet (G'hom Sek'kus) - także bez statków i sił w przestrzeni (F_norr).
+    landable = landable or rules_hooks.permits(
+        rules_hooks.POINT_INVASION_COMMIT_FROM_PLANETS, state, attacker
+    )
+    # Revenant (RULES.md 62.28): DEPLOY from reinforcements needs no units in the system.
+    landable = landable or (has_planet and rules_hooks.permits(
+        rules_hooks.POINT_INVASION_DEPLOY_COMMIT, state, attacker, {"position": active}
+    ))
+    # Tekklar Conditioning (RULES.md 62.1): prosto do Commit Ground Forces, bez Bombardment.
+    skip_bombard = rules_hooks.permits(
+        rules_hooks.POINT_INVASION_SKIP_BOMBARDMENT, state, attacker
+    )
+    has_bombard = not skip_bombard and bool(bombard_groups(state, registry, grid))
+    return landable, has_bombard
+
+
+def is_empty_step(
+    state: GameState, registry: StaticDataRegistry, grid: HexGrid | None = None
+) -> bool:
+    """The INVASION step has nothing to begin (nothing to bombard and nothing landable).
+
+    Source: ``R_tactical_action`` notes/1 - the five steps happen in every tactical action
+    unless explicitly skipped (only space combat has an explicit skip, rules-reference/3).
+    The empty step still raises its ``INVASION/START`` window (Disable, Blitz, Bunker) through
+    the generic pause path, but the invasion itself does not open (RULES.md 40.2: ``state.invasion``
+    stays ``None``). The probe carries a temporary ``InvasionState`` so hooks that read the
+    invasion (Matriarch, Hel-Titan, Bombardment grants) see exactly what ``begin_invasion`` sees.
+    """
+    if (
+        state.tactical_step is not TacticalStep.INVASION
+        or state.active_system is None
+        or state.active_player_id is None
+        or state.invasion is not None
+        or state.invasion_resolved
+    ):
+        return False
+    probe = state.clone()
+    probe.invasion = InvasionState(
+        position=state.active_system, attacker=state.active_player_id
+    )
+    landable, has_bombard = _invasion_work(probe, grid, registry)
+    return not landable and not has_bombard
+
+
 def begin_invasion(
     state: GameState, grid: HexGrid, registry: StaticDataRegistry
 ) -> GameState:
@@ -148,47 +220,17 @@ def begin_invasion(
         raise ValueError("The invasion of this tactical action is already resolved.")
     new_state = state.clone()
     new_state.invasion = InvasionState(position=active, attacker=attacker)
-    system = new_state.systems.get(active)
-    # Matriarch (RULES.md 62.16): myśliwce w przestrzeni też mogą lądować.
-    # Stacja kosmiczna nie jest planetą: bez planet w systemie nie ma dokąd lądować.
-    has_planet = any(
-        not planet_stats.is_space_station(registry, p)
-        for p in system_planets(new_state, registry, active)
-    )
-    landable = has_planet and system is not None and bool(
-        _ground_in_zone(system, "space", attacker, attacker_ground_types(new_state))
-    )
-    # RULES.md 40.1 I7a: sporna planeta (siły aktywnego obok cudzych, np. po Crash Landing) też
-    # otwiera inwazję - walka naziemna wybucha bez lądowania.
-    landable = landable or bool(_contested(new_state, registry, active, attacker))
-    # R_coexistence 12-13: the controller or a coexisting player may choose to start a combat.
-    landable = landable or bool(optional_combats(new_state, registry))
-    # Lądowanie prosto z planet (G'hom Sek'kus) - także bez statków i sił w przestrzeni (F_norr).
-    landable = landable or rules_hooks.permits(
-        rules_hooks.POINT_INVASION_COMMIT_FROM_PLANETS, new_state, attacker
-    )
-    # Revenant (RULES.md 62.28): DEPLOY from reinforcements needs no units in the system.
-    landable = landable or (has_planet and rules_hooks.permits(
-        rules_hooks.POINT_INVASION_DEPLOY_COMMIT, new_state, attacker, {"position": active}
-    ))
-    # Tekklar Conditioning (RULES.md 62.1): prosto do Commit Ground Forces, bez Bombardment.
-    skip_bombard = rules_hooks.permits(
-        rules_hooks.POINT_INVASION_SKIP_BOMBARDMENT, new_state, attacker
-    )
-    if skip_bombard or not bombard_groups(new_state, registry, grid):
-        if not landable:
-            new_state.invasion = None
-            return new_state
-        triggers.fire(
-            new_state, GameEvent.INVASION, Moment.START, subject=attacker,
-            ctx={"position": active, "player": attacker},
-        )
-        return _enter(new_state, grid, registry, InvasionPhase.COMMIT)
+    landable, has_bombard = _invasion_work(new_state, grid, registry)
+    if not landable and not has_bombard:
+        new_state.invasion = None
+        return new_state
     triggers.fire(
         new_state, GameEvent.INVASION, Moment.START, subject=attacker,
         ctx={"position": active, "player": attacker},
     )
-    return new_state
+    if has_bombard:
+        return new_state
+    return _enter(new_state, grid, registry, InvasionPhase.COMMIT)
 
 
 def destroyed_structures(
