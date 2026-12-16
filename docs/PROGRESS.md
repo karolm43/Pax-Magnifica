@@ -631,3 +631,22 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - Decisions (user 2026-12-14): Milty is 6 players only; starting technology is chosen in-game, not in the lobby draft (future ticket); DS tiles are PAX only, d105 low tier; Prism/Tarrock/Domna/Echo/Silence rulings per R60 60.7; official lore texts untouched.
 - Follow-ups: starting-tech choice in-game ticket for the director; T-0555 verdict items (chronicle epithet comma, attacker-only battle pools, annihilation classification — see QUEUE block 82 rows T-0559..T-0561); DS ability names missing in the Activity feed planet entity data; Domna offer cost on big maps ~0.5 s; menu transmission block width at 1280 px; faction portrait PNGs replaced in the working tree by the user and not yet committed.
 - Restart backend before manual play (new Milty routes, lobby draft fields, PAX DS tiles, `tarrock_predictions` state field; old saves load).
+
+## Block 84-85 (2026-12-15..16): faction info and briefings, setup/lobby on the scene shell, intro spotlight, production and research on the shell
+
+- Faction info (T-0612 `4499583f`): the faction info payload carries both asset quotes plus the dossier.
+- Briefing source (T-0615 `0783a21f`): the briefing Markdown format and its parser, `GET /factions/{id}/briefing`, and a guard on the briefing source.
+- Research on the shell (T-0564 `a06733a0`): technology research runs on the scene shell.
+- Intro spotlight data (T-0613 `fa8fd13c`): spotlight schedule and data.
+- Intro spotlight look (T-0614 `3b2f25c4`): one band per delegation, only the second quote, 13-19 s each, roster cards reopen a band, the end card never overlaps the title, "Emissary Taivra".
+- Setup HOME stage (T-0593 `994c292b`): setup web-data HOME stage and its Activity lines.
+- Setup window (T-0594 `9fcd6b03`): the setup window fits one screen, `/setup/home`, and legacy mid-setup saves can be skipped by the host.
+- Lobby (T-0595 `01defee1`): the lobby drops the starting-technology chooser.
+- Feed names (T-0602 `6892f873`): the Activity feed names DS legendary planet abilities.
+- Production on the shell (T-0565 `92954186`): production runs on the scene shell with compact unit cards.
+- Briefings (T-0616 `69c78e19` `43b6bf64` `d70c1950`): the user rejected the scribe pilot and writes the briefings himself; 30+1 lorem placeholders plus verbatim drafts in `docs/briefing/drafts/`, including Obsidian.
+- Briefing window (T-0617 `e347a28e` `52a7d3de`): ds Modal, auto-opens once after the intro for the viewer's faction, with a sheet button; e2e closes it.
+- Housekeeping: 12 px font floor green again (T-0621 `1510f101`); the user's lore work committed (`f242f243`); DS portraits (`05332b76`).
+- QA: targeted pytest/ruff/mypy/tsc/eslint/vitest green per ticket; e2e 15/15.
+- Restart needed: backend restart for manual play (setup routes, `lobby_draft`, briefing route).
+- Next: the user reviews with the director (symmetry/no-jump principle for all windows); designer lane T-0566, T-0596, T-0618 paused.
