@@ -26,7 +26,7 @@ from src.core import (
     triggers,
 )
 from src.core.game_events import GameEvent, Moment
-from src.core.game_state import GameState, Phase, PlayerState, SystemState
+from src.core.game_state import GameState, PendingOffer, Phase, PlayerState, SystemState
 from src.core.neutral import NEUTRAL_PLAYER_ID
 from src.core.registry import StaticDataRegistry
 from src.core.state_grid import grid_from_state, sync_layers
@@ -807,7 +807,7 @@ def test_domna_adjacency_includes_wormholes(pax_registry: StaticDataRegistry) ->
         assert not state.pending_offers
         state.systems[source].wormhole_tokens = ["ALPHA"]
         state.systems[destination].wormhole_tokens = ["ALPHA"]
-        board_graph.bind_grid_provider(lambda: None)
+        board_graph.bind_grid_provider(None)
         offer_id = _end_turn_offer(state)
         done = triggers.accept_offer(
             state, "p1", offer_id, {"move": f"{source}|destroyer|{destination}"}
@@ -1048,7 +1048,7 @@ def test_tarrock_offer_right_after_the_agenda_is_revealed(
         assert restored.agenda.tarrock_predictions == {"p1": "for"}
 
 
-def _tarrock_return_offer(state: GameState):
+def _tarrock_return_offer(state: GameState) -> PendingOffer:
     """The pending mandatory over-limit return offer for p1 (labelled Council Black Site)."""
     matches = [
         o for o in state.pending_offers

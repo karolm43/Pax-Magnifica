@@ -58,6 +58,7 @@ def test_manifest_carries_the_pax_card_list() -> None:
         "absol": "PAX",
         "black_spectrum": "PAX",
         "sigma": "PAX",
+        "uncharted_space": "PAX",
     }
 
 

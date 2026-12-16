@@ -2669,6 +2669,14 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
             "mr": ("display", 1),
         },
     },
+    "src/core/milty_slices.py": {
+        "<module>": {
+            "emelpar": ("display", 1),
+        },
+        "_legendary_bonus": {
+            "emelpar": ("display", 1),
+        },
+    },
     "src/core/movement.py": {
         "fire_ships_moved": {
             "tactical": ("display", 1),

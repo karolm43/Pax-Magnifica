@@ -424,7 +424,7 @@ PAX ruling slices (T-0342 wave 3; tests only; never two tickets on the same test
 | T-0626 briefing guard: file name vs frontmatter, malformed file 422 | builder | - | `src/core/faction_briefing.py`, `tests/test_faction_briefing.py` | done |
 | T-0627 12 px guard catches bare em < 1; paywall notice fixed | builder | - | `frontend/src/styles/minFontSize.test.ts`, `frontend/src/domains/setup/FactionBackdrop.module.css`, other offenders' `*.module.css` (font-size lines only) | done |
 | T-0628 briefing window closes via ds Modal, no `@base-ui` import | builder | - | `frontend/src/domains/briefing/FactionBriefing.tsx` (+test) | done |
-| T-0629 pre-existing red backend tests (presence lobby join, emelpar literal guard, others found) | builder | T-0624, T-0625, T-0626 (full backend run; serial pytest) | `tests/test_presence.py`, `tests/test_pax_literal_guard.py`, + files of other failures listed in its Result | open |
+| T-0629 pre-existing red backend tests (presence lobby join, emelpar literal guard, others found) | builder | T-0624, T-0625, T-0626 (full backend run; serial pytest) | `tests/test_presence.py`, `tests/test_pax_literal_guard.py`, + files of other failures listed in its Result | done |
 | T-0630 PROGRESS.md under 40 KB | scribe | - | `docs/PROGRESS.md`, `docs/archive/PROGRESS_ARCHIWUM.md` | done |
 | T-0631 ds public `SceneShell`; technology + production off the private ds module | designer (Opus Medium) | T-0622, T-0569, T-0589 (`ProductionOverlay.tsx`); designer lane last | `frontend/src/ds/{FullscreenWindow.*,+SceneShell.*,index.ts}`, `frontend/src/domains/technology/TechnologyOverlay.tsx`, `frontend/src/domains/production/ProductionOverlay.tsx` | open |
 

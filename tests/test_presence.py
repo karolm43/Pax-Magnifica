@@ -429,11 +429,12 @@ def test_player_field_comes_from_the_seat_never_from_the_message(
         assert relayed == [_relayed("p1")]
 
 
-def test_a_lobby_member_without_a_seat_relays_nothing(
+def test_a_spectator_without_a_seat_relays_nothing(
     client: TestClient, app: FastAPI, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     tokens = _seats(client)
-    joined = client.post("/lobby/join", json={"name": "Ola"}, headers=REMOTE)
+    # A running game refuses /lobby/join (409); the seatless member token is the watch path.
+    joined = client.post("/lobby/watch", json={"name": "Ola"}, headers=REMOTE)
     assert joined.status_code == 200, joined.text
     member_token = joined.json()["token"]
     relayed = _spy_relay(monkeypatch, _ctx(app).manager)

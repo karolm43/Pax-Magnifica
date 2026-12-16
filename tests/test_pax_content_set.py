@@ -250,6 +250,7 @@ def test_variant_data_badges_only_in_pax() -> None:
         "absol": "PAX",
         "black_spectrum": "PAX",
         "sigma": "PAX",
+        "uncharted_space": "PAX",
     }
     assert pax["variants"] == [variants.PAX]
     assert pax["entries"]
@@ -268,6 +269,7 @@ def test_variant_data_by_content_set_without_a_pax_game() -> None:
         "absol": "PAX",
         "black_spectrum": "PAX",
         "sigma": "PAX",
+        "uncharted_space": "PAX",
     }
     assert payload["entries"]
     statuses = {

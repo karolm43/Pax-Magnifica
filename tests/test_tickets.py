@@ -52,7 +52,7 @@ def _ticket_files() -> list[Path]:
 
 
 def _split_frontmatter(path: Path) -> tuple[dict[str, str], str]:
-    lines = path.read_text(encoding="utf-8").splitlines()
+    lines = path.read_text(encoding="utf-8-sig").splitlines()
     if not lines or lines[0] != "---":
         raise ValueError(f"{path.name}: frontmatter must start on line 1")
     try:

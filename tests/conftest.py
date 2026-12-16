@@ -7,6 +7,7 @@ from collections.abc import Iterator
 import pytest
 
 from src.core import board_graph, rules_hooks, variants
+from src.core.hex_grid import HexGrid
 from src.core.registry import StaticDataRegistry
 
 
@@ -17,8 +18,23 @@ def _restore_global_grid_provider() -> Iterator[None]:
     ``AppContext`` binds the app's grid provider for the whole process; a test client that is
     not closed (or a module-level fixture) used to leave it behind and break a later test's
     board. Each test starts from the provider that was bound before it and leaves the same one.
+
+    An app provider reads ``AppContext.current_grid`` -> ``AppContext.registry``, which rebinds
+    ``rules_hooks``. Evaluating a leaked provider while a test has bound its own registry must
+    not undo that binding (T-0629), so the inherited provider is wrapped to preserve it.
     """
     previous = board_graph.grid_provider()
+    if previous is not None:
+        inherited = previous
+
+        def _isolated() -> HexGrid:
+            bound = rules_hooks.bound_registry()
+            try:
+                return inherited()
+            finally:
+                rules_hooks.bind_registry(bound)
+
+        board_graph.bind_grid_provider(_isolated)
     yield
     board_graph.bind_grid_provider(previous)
 

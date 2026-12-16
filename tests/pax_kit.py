@@ -293,14 +293,15 @@ def bound_map_grid(grid: HexGrid) -> Iterator[None]:
     preceding API test may have left a provider from its own map bound on this xdist worker, so a
     case must run against the map it built, not the leaked one.
     """
-    previous = board_graph.bound_grid()
+    # Capture the provider itself, never call it: an API app's provider reads
+    # AppContext.current_grid -> AppContext.registry, which rebinds rules_hooks and would undo
+    # a PAX registry bound just before this helper entered (T-0629).
+    previous_provider = board_graph.grid_provider()
     board_graph.bind_grid_provider(lambda: grid)
     try:
         yield
     finally:
-        board_graph.bind_grid_provider(
-            (lambda: previous) if previous is not None else None
-        )
+        board_graph.bind_grid_provider(previous_provider)
 
 
 def default_state(seed: int) -> GameState:
