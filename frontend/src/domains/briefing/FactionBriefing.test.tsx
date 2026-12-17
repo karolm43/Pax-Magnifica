@@ -287,6 +287,25 @@ afterEach(() => {
 });
 
 describe("FactionBriefing", () => {
+  it("removes More below when the briefing fits after a resize", async () => {
+    installFetch({ briefings: { sol: SOL_BRIEFING }, factions: { sol: SOL_FACTION } });
+    renderWithProviders(<FactionBriefing factionId="sol" onClose={vi.fn()} />);
+    const dialog = await screen.findByRole("dialog", { name: "Federation of Sol" });
+    const cue = () => within(dialog).queryByRole("button", { name: "More below" });
+    const height = vi.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(600);
+    const viewport = vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(300);
+    try {
+      act(() => { window.dispatchEvent(new Event("resize")); });
+      expect(cue()).toBeVisible();
+      viewport.mockReturnValue(600);
+      act(() => { window.dispatchEvent(new Event("resize")); });
+      expect(cue()).toBeNull();
+    } finally {
+      height.mockRestore();
+      viewport.mockRestore();
+    }
+  });
+
   it("renders sections, source labels, inline italics and the faction summary", async () => {
     installFetch({
       briefings: { sol: SOL_BRIEFING },
@@ -296,6 +315,8 @@ describe("FactionBriefing", () => {
     renderWithProviders(<FactionBriefing factionId="sol" onClose={onClose} />);
 
     const dialog = await screen.findByRole("dialog", { name: "Federation of Sol" });
+    const components = within(dialog).getByRole("region", { name: "Faction components" });
+    expect(within(components).getByRole("heading", { name: "Faction components" })).toBeVisible();
     expect(within(dialog).getByRole("heading", { name: "How you play" })).toBeVisible();
     expect(within(dialog).getByRole("heading", { name: "Rules to remember" })).toBeVisible();
     expect(
@@ -306,7 +327,7 @@ describe("FactionBriefing", () => {
       within(dialog).getByText("Orbital Drop lands free infantry."),
     ).toBeInTheDocument();
     expect(
-      within(dialog).getByText("Ruling: F_sol - Orbital Drop"),
+      within(dialog).getByText("Ruling · Orbital Drop", { exact: true }),
     ).toBeInTheDocument();
     expect(within(dialog).getByText("Complexity: Medium")).toBeVisible();
   });
@@ -338,7 +359,7 @@ describe("FactionBriefingAutoOpen", () => {
     renderAutoOpen();
 
     const dialog = await screen.findByRole("dialog", { name: "Federation of Sol" });
-    expect(within(dialog).getByText("Ruling: F_sol - Orbital Drop")).toBeInTheDocument();
+    expect(within(dialog).getByText("Ruling · Orbital Drop", { exact: true })).toBeInTheDocument();
   });
 
   it("does not open without newGame and does not request a briefing", async () => {

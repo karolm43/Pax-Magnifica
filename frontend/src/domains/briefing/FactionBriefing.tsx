@@ -1,13 +1,22 @@
-import { Fragment, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { Modal, Button } from "@/ds";
-import { IconFileText } from "@tabler/icons-react";
+import { Fragment, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { Modal, Button, MoreBelowAnchor } from "@/ds";
+import { IconAlertTriangle, IconCompass, IconFileText, IconBook, IconBolt } from "@tabler/icons-react";
 import { QueryClientContext } from "@tanstack/react-query";
 import { useFactionBriefing, type BriefingItem } from "@/api/useFactionBriefing";
 import { useFaction } from "@/api/useNewGame";
 import { FactionSummary } from "@/domains/setup/FactionSummary";
+import { useFactionAccent } from "@/domains/setup/FactionBackdrop";
+import { FactionThumb } from "@/domains/setup/room/FactionThumb";
 import { useBriefingStore } from "./briefingStore";
 import { useBriefingAutoOpen } from "./useBriefingAutoOpen";
 import styles from "./FactionBriefing.module.css";
+
+const sectionIcons: Record<string, typeof IconCompass> = {
+  how_you_play: IconCompass,
+  your_edge: IconBolt,
+  rules_to_remember: IconBook,
+  watch_out: IconAlertTriangle,
+};
 
 /** Renders inline `*italics*` as `<em>`; no markdown library for that one case. */
 export function renderBriefingText(text: string): ReactNode {
@@ -27,7 +36,7 @@ function SourceTag({ item }: { item: BriefingItem }) {
   if (!item.source_file || !item.source_heading) return null;
   return (
     <span className={styles.source}>
-      Ruling: {item.source_file} - {item.source_heading}
+      Ruling · {item.source_heading}
     </span>
   );
 }
@@ -46,6 +55,7 @@ export interface FactionBriefingProps {
 export function FactionBriefing({ factionId, onClose, opened = true }: FactionBriefingProps) {
   const { data: briefing } = useFactionBriefing(factionId);
   const { data: faction } = useFaction(factionId);
+  const accent = useFactionAccent(factionId);
 
   useEffect(() => {
     if (briefing === null) onClose();
@@ -59,7 +69,25 @@ export function FactionBriefing({ factionId, onClose, opened = true }: FactionBr
     <Modal
       opened={opened}
       onClose={onClose}
-      title={factionName}
+      title={
+        <>
+          <span className={styles.art} aria-hidden="true">
+            {faction && (
+              <FactionThumb faction={faction} imgClassName={styles.portrait}
+                symbolClassName={styles.crest} symbolSize={48} />
+            )}
+          </span>
+          <span>
+            <span className={styles.kicker} aria-hidden="true">Faction briefing</span>
+            {factionName}
+          </span>
+        </>
+      }
+      styles={{
+        content: { "--brief-accent": accent } as CSSProperties,
+        header: { padding: 0 },
+        body: { padding: 0 },
+      }}
       size="min(1100px, 100%)"
       zIndex="var(--z-faction-briefing)"
       withCloseButton={false}
@@ -72,24 +100,28 @@ export function FactionBriefing({ factionId, onClose, opened = true }: FactionBr
         body: styles.body,
       }}
       footer={
-        <Button variant="primary" size="md" onClick={onClose}>
-          Close
-        </Button>
+        <div className={styles.actions}>
+          <Button variant="primary" size="md" onClick={onClose}>
+            Close
+          </Button>
+        </div>
       }
     >
       <div className={styles.content}>
-        <p className={styles.kicker}>Faction briefing</p>
         <p className={styles.tagline}>{briefing.tagline}</p>
 
         {briefing.sections.map((section) => {
           const headingId = `briefing-section-${factionId}-${section.key}`;
+          const Icon = sectionIcons[section.key] ?? IconFileText;
           return (
             <section
               key={section.key}
               className={styles.section}
+              data-section={section.key}
               aria-labelledby={headingId}
             >
               <h3 id={headingId} className={styles.sectionHeading}>
+                <Icon size={20} stroke={1.7} aria-hidden="true" />
                 {section.heading}
               </h3>
               <ul className={styles.list}>
@@ -106,10 +138,12 @@ export function FactionBriefing({ factionId, onClose, opened = true }: FactionBr
 
         {faction && (
           <section className={styles.summary} aria-label="Faction components">
+            <h3 className={styles.divider}>Faction components</h3>
             <FactionSummary faction={faction} />
           </section>
         )}
       </div>
+      <MoreBelowAnchor className={styles.cue} />
     </Modal>
   );
 }

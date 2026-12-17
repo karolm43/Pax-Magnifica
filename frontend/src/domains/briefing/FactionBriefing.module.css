@@ -1,81 +1,207 @@
-/*
- * Minimal logic-stage layout for the faction briefing window (T-0617).
- * The visual look is T-0618; stacking only from zIndexVariables.css
- * (the Modal gets zIndex="var(--z-faction-briefing)").
- * The modal overlay starts below the top bar and the reaction banner slot.
- */
-
 .overlay,
 .inner {
   top: max(var(--map-viewport-top, 0px), calc(var(--banner-slot-h, 0px) + 8px));
 }
 
+.inner {
+  padding: 14px;
+}
+
 .window {
-  max-height: calc(
-    100dvh - max(var(--map-viewport-top, 0px), calc(var(--banner-slot-h, 0px) + 8px)) - 32px
-  );
+  --light: color-mix(in srgb, var(--brief-accent), var(--ds-white) 48%);
+  --wash: color-mix(in srgb, var(--brief-accent) 18%, transparent);
+  height: min(940px, 100%);
+  max-height: 100%;
 }
 
 .header {
-  flex: none;
+  background:
+    linear-gradient(105deg, var(--wash), transparent 65%),
+    repeating-linear-gradient(115deg, transparent 0 16px, color-mix(in srgb, var(--ds-ink-hi) 3%, transparent) 16px 17px);
+  border-color: var(--wash);
 }
 
 .title {
-  font-size: var(--ds-fz-xl);
-}
-
-.body {
-  overflow-y: auto;
-  min-height: 0;
-}
-
-.content {
   display: flex;
-  flex-direction: column;
-  gap: var(--ds-space-md);
+  align-items: center;
+  gap: 34px;
+  padding-right: 14px;
+  font-size: clamp(20px, 2.2vw, 34px);
+  letter-spacing: 0.045em;
+  text-wrap: balance;
+}
+
+.art {
+  position: relative;
+  flex: none;
+  width: clamp(92px, 14vh, 142px);
+  height: clamp(94px, 13vh, 132px);
+  background: radial-gradient(ellipse at bottom, var(--brief-accent), transparent 80%);
+}
+
+.portrait {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 36%;
+  mask-image: linear-gradient(90deg, var(--ds-black) 72%, transparent);
+}
+
+.crest {
+  position: absolute;
+  right: -14px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  border-radius: 50%;
+  background: var(--ds-ground);
+  box-shadow: 0 0 0 1px var(--light), 0 0 18px var(--wash);
 }
 
 .kicker {
-  margin: 0;
-  font-size: var(--ds-fz-xs);
-  letter-spacing: 0.12em;
+  display: block;
+  margin: 0 0 7px;
+  color: var(--light);
+  font: 600 12px/1.3 var(--ds-font-data);
   text-transform: uppercase;
-  color: var(--ds-ink-lo);
+  letter-spacing: 0.18em;
+}
+
+.body {
+  scrollbar-gutter: stable both-edges;
+}
+
+/* The shared anchor is empty at the bottom. Keep its fade out of the scroll extent. */
+.cue {
+  position: sticky;
+  bottom: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.cue > div {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  justify-content: center;
+  padding: 28px 0 6px;
+  background: linear-gradient(transparent, var(--ds-ground-2) 85%);
+}
+
+.content {
+  padding: var(--ds-space-md);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.tagline,
+.summary {
+  grid-column: 1 / -1;
 }
 
 .tagline {
   margin: 0;
-  font-size: var(--ds-fz-sm);
-  color: var(--ds-ink);
+  font: italic clamp(17px, 1.4vw, 21px)/1.4 var(--ds-font-serif);
+  text-align: center;
+  text-wrap: balance;
+  color: var(--ds-ink-hi);
+}
+
+.section {
+  padding: 14px 18px;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--ds-ink-hi) 5%, transparent), transparent);
+  border: 1px solid var(--ds-h14);
+  border-radius: var(--ds-radius-sm);
+}
+
+.section[data-section="watch_out"] {
+  --light: var(--ds-orange-3);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--ds-orange-4) 9%, transparent), transparent);
 }
 
 .sectionHeading {
-  margin: 0 0 var(--ds-space-xs);
-  font-size: var(--ds-fz-md);
-  color: var(--ds-ink-hi);
+  margin: 0 0 10px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font: 600 18px/1.25 var(--ds-font-heading-gothic);
+  color: var(--light);
 }
 
 .list {
   margin: 0;
-  padding-left: 1.25rem;
-  display: flex;
-  flex-direction: column;
-  gap: var(--ds-space-xs);
+  padding-left: 17px;
+  display: grid;
+  gap: 8px;
+  list-style: square;
 }
 
 .item {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  font-size: var(--ds-fz-sm);
+  padding-left: 3px;
+  color: var(--ds-gray-3);
+  font: 400 clamp(14px, 1vw, 16px)/1.42 var(--ds-font-text);
+  overflow-wrap: anywhere;
+}
+
+.item::marker {
+  color: var(--light);
+}
+
+.item em {
+  color: var(--ds-ink-hi);
+  font-weight: 600;
 }
 
 .source {
-  font-size: var(--ds-fz-xs);
-  color: var(--ds-ink-lo);
+  display: block;
+  margin-top: 2px;
+  color: var(--ds-ink);
+  font: 400 12px/1.35 var(--ds-font-data);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
 }
 
-.summary {
-  border-top: 1px solid var(--ds-h14);
-  padding-top: var(--ds-space-md);
+.divider {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 10px 0 18px;
+  color: var(--light);
+  font: 600 12px/1.3 var(--ds-font-data);
+  text-transform: uppercase;
+  letter-spacing: 0.18em;
+}
+
+.divider::before,
+.divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--ds-h14);
+}
+
+.actions {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+
+.actions button {
+  min-width: 144px;
+}
+
+@media (max-width: 800px) {
+  .content {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Keep the DS popup entrance, including its initial opacity, for normal motion. */
+@media (prefers-reduced-motion: reduce) {
+  .window,
+  .overlay {
+    transition: none;
+    transform: none;
+  }
 }
