@@ -98,12 +98,15 @@
   --ds-accent: #3b82f6;          /* interaction only: selected, focused */
   --ds-accent-ink: #93c5fd;
   --ds-accent-rgb: 59 130 246;
-  /* The gold plate: the one step on a surface that moves the game on. */
-  --ds-cta: #d6b25e;
-  --ds-cta-hi: #e2bf6c;
-  --ds-cta-edge: #e8c97a;
-  --ds-cta-ink: #1c1405;         /* on --ds-cta: 9:1 */
-  --ds-cta-rgb: 214 178 94;
+  /* The one gold: the intro gold brand family. The plate is the one step on a
+     surface that moves the game on. */
+  --ds-cta: #fca22b;
+  --ds-cta-hi: #ffd34a;
+  --ds-cta-edge: #ffb84d;        /* a lighter step of the same hue */
+  --ds-cta-ink: #1c1405;         /* on --ds-cta (#fca22b): 8.97:1 */
+  --ds-cta-rgb: 252 162 43;
+  --ds-cta-deep: #f6792a;        /* ember end of the gold CTA gradient */
+  --ds-cta-gradient: linear-gradient(180deg, var(--ds-cta-hi), var(--ds-cta) 55%, var(--ds-cta-deep));
   --ds-select: var(--ds-cta);
   --ds-select-rgb: var(--ds-cta-rgb);
   --ds-select-wash: rgb(var(--ds-select-rgb) / 0.18);
@@ -142,17 +145,18 @@
   --ds-font-text: var(--font-text, "IBM Plex Sans", system-ui, sans-serif);
   --ds-font-data: var(--font-data, "IBM Plex Mono", ui-monospace, monospace);
   --ds-font-display: var(--font-display, "Slider", "IBM Plex Sans", sans-serif);
-  /* Component-prop ladder (kept at its historical values; see DESIGN.md) */
-  --ds-fz-xs: 0.75rem;
-  --ds-fz-sm: 0.875rem;
-  --ds-fz-md: 1rem;
-  --ds-fz-lg: 1.125rem;
-  --ds-fz-xl: 1.25rem;
-  --ds-lh-xs: 1.25;
-  --ds-lh-sm: 1.45;
-  --ds-lh-md: 1.55;
-  --ds-lh-lg: 1.6;
-  --ds-lh-xl: 1.65;
+  --ds-font-serif: "Ambroise Firmin", Georgia, serif;
+  /* Component-prop ladder: aliases of the one ladder in styles/typography.css. */
+  --ds-fz-xs: var(--text-xs);
+  --ds-fz-sm: var(--text-sm);
+  --ds-fz-md: var(--text-md);
+  --ds-fz-lg: var(--text-lg);
+  --ds-fz-xl: var(--text-xl);
+  --ds-lh-xs: var(--lh-xs);
+  --ds-lh-sm: var(--lh-sm);
+  --ds-lh-md: var(--lh-md);
+  --ds-lh-lg: var(--lh-lg);
+  --ds-lh-xl: var(--lh-xl);
   --ds-h1: 2.125rem;
   --ds-h2: 1.625rem;
   --ds-h3: 1.375rem;

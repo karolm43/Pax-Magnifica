@@ -9,12 +9,12 @@
  */
 
 :root {
-  /* One gold source: the rgb triple; --chronicle-gold (#e9c46a) derives from it. */
-  --chronicle-gold-rgb: 233 196 106;
-  --chronicle-gold: rgb(var(--chronicle-gold-rgb));
+  /* Aliases of the one gold and serif in ds/tokens.css; names kept for call sites. */
+  --chronicle-gold-rgb: var(--ds-cta-rgb);
+  --chronicle-gold: var(--ds-cta);
   --chronicle-ink: #e8e0cf;
-  --chronicle-font: Georgia, "Times New Roman", serif;
+  --chronicle-font: var(--ds-font-serif);
   --chronicle-node-bg: #1b160c;
-  --chronicle-gold-hi: #fff3d0;
+  --chronicle-gold-hi: var(--ds-cta-hi);
   --chronicle-danger: #e5645c;
 }

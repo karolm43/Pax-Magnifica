@@ -100,7 +100,7 @@
 
 .quote {
   margin: 0;
-  font-family: Georgia, "Palatino Linotype", "Book Antiqua", serif;
+  font-family: var(--ds-font-serif);
   font-style: italic;
   font-size: 18px;
   line-height: 1.4;
@@ -111,7 +111,7 @@
 
 .author {
   margin-top: 6px;
-  font-family: Georgia, "Palatino Linotype", "Book Antiqua", serif;
+  font-family: var(--ds-font-serif);
   font-size: 13px;
   letter-spacing: 0.05em;
   text-align: center;

@@ -96,9 +96,9 @@
   flex-wrap: wrap;
   margin-top: 8px;
   padding: 8px;
-  border: 1px solid rgb(252 162 43 / 0.45);
+  border: 1px solid rgb(var(--ds-cta-rgb) / 0.45);
   border-radius: var(--ds-radius-md);
-  background: rgb(252 162 43 / 0.08);
+  background: rgb(var(--ds-cta-rgb) / 0.08);
 }
 
 .variantButton {
@@ -119,8 +119,8 @@
 }
 
 .variantButton:hover {
-  border-color: rgb(252 162 43);
-  background: rgb(252 162 43 / 0.16);
+  border-color: rgb(var(--ds-cta-rgb));
+  background: rgb(var(--ds-cta-rgb) / 0.16);
 }
 
 .variantButton:focus-visible {
@@ -129,13 +129,13 @@
 }
 
 .variantButtonActive {
-  border-color: rgb(252 162 43);
-  background: rgb(252 162 43);
+  border-color: rgb(var(--ds-cta-rgb));
+  background: rgb(var(--ds-cta-rgb));
   color: #1a1206;
 }
 
 .variantButtonActive:hover {
-  background: rgb(252 162 43);
+  background: rgb(var(--ds-cta-rgb));
 }
 
 .factionName {
@@ -144,7 +144,7 @@
   font-weight: 700;
   letter-spacing: 0.03em;
   color: var(--ds-ink-hi);
-  background: linear-gradient(90deg, #f24a21, #fca22b, #ffd34a);
+  background: linear-gradient(90deg, #f24a21, var(--ds-cta), var(--ds-cta-hi));
   background-clip: text;
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
@@ -222,7 +222,7 @@
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.1em;
-  color: rgb(252 162 43);
+  color: rgb(var(--ds-cta-rgb));
 }
 
 .sectionBody {
@@ -483,10 +483,10 @@
 .deferredNotice {
   margin: 0;
   padding: 10px 12px;
-  border: 1px solid rgb(252 162 43 / 0.35);
-  border-left: 3px solid rgb(252 162 43 / 0.8);
+  border: 1px solid rgb(var(--ds-cta-rgb) / 0.35);
+  border-left: 3px solid rgb(var(--ds-cta-rgb) / 0.8);
   border-radius: var(--ds-radius-sm);
-  background: rgb(252 162 43 / 0.08);
+  background: rgb(var(--ds-cta-rgb) / 0.08);
   color: var(--ds-ink-hi);
   font-size: var(--ds-fz-sm);
   font-style: italic;

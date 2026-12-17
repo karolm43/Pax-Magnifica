@@ -103,7 +103,7 @@ export function spacing(value: SpacingValue | undefined) {
 export function fontSize(value: SizeKey | number | (string & {}) | undefined) {
   if (value === undefined) return undefined;
   if (typeof value === "string" && SIZE_KEYS.has(value)) {
-    return `var(--ds-fz-${value})`;
+    return `var(--text-${value})`;
   }
   return px(value);
 }
@@ -120,7 +120,7 @@ export function radius(value: SizeKey | number | (string & {}) | undefined) {
 function lineHeight(value: SizeKey | number | (string & {}) | undefined) {
   if (value === undefined) return undefined;
   if (typeof value === "string" && SIZE_KEYS.has(value)) {
-    return `var(--ds-lh-${value})`;
+    return `var(--lh-${value})`;
   }
   return value;
 }

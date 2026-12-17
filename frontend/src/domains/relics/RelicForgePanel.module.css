@@ -19,8 +19,8 @@
 }
 
 .row[data-ready] {
-  border-color: rgb(234 179 8 / 0.8);
-  box-shadow: 0 0 12px rgb(234 179 8 / 0.35);
+  border-color: rgb(var(--ds-cta-rgb) / 0.8);
+  box-shadow: 0 0 12px rgb(var(--ds-cta-rgb) / 0.35);
 }
 
 .pips {

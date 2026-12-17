@@ -48,11 +48,11 @@
   height: clamp(360px, 64vh, 620px);
   overflow: hidden;
   border-radius: var(--ds-radius-md);
-  border: 1px solid color-mix(in oklab, var(--accent, #fca22b) 45%, transparent);
+  border: 1px solid color-mix(in oklab, var(--accent, var(--ds-cta)) 45%, transparent);
   background:
     radial-gradient(
       ellipse 80% 70% at 50% 68%,
-      color-mix(in oklab, var(--accent, #fca22b) 16%, transparent),
+      color-mix(in oklab, var(--accent, var(--ds-cta)) 16%, transparent),
       transparent 65%
     ),
     url("/static/extra/starfield.png") center / cover no-repeat,
@@ -66,7 +66,7 @@
 
 .sectionHeading {
   margin: 0 0 var(--ds-space-sm);
-  font-family: "Ambroise Firmin", var(--ds-font-display), serif;
+  font-family: var(--ds-font-serif);
   font-size: var(--ds-fz-lg);
   font-weight: 700;
   letter-spacing: 0.06em;
@@ -169,7 +169,7 @@
 }
 
 .leaderName {
-  font-family: "Ambroise Firmin", var(--ds-font-display), serif;
+  font-family: var(--ds-font-serif);
   font-size: var(--ds-fz-md);
   font-weight: 700;
   color: var(--ds-ink-hi);
@@ -223,7 +223,7 @@
   background:
     radial-gradient(
       ellipse 75% 55% at 50% 72%,
-      color-mix(in oklab, var(--accent, #fca22b) 18%, transparent),
+      color-mix(in oklab, var(--accent, var(--ds-cta)) 18%, transparent),
       transparent 68%
     ),
     url("/static/extra/starfield.png") center / cover no-repeat,
@@ -278,7 +278,7 @@
   /* Extra top room clears the modal's hosted close control (top-right). */
   padding: calc(var(--ds-space-lg) + 28px) var(--ds-space-lg) var(--ds-space-lg);
   scrollbar-width: thin;
-  scrollbar-color: rgb(252 162 43 / 0.35) transparent;
+  scrollbar-color: rgb(var(--ds-cta-rgb) / 0.35) transparent;
 }
 
 /* The header plate heads the portrait column, centred above the figure

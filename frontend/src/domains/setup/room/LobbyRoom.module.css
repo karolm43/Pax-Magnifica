@@ -19,7 +19,7 @@
   background:
     radial-gradient(
       ellipse 120% 80% at 50% -10%,
-      rgb(252 162 43 / 0.08),
+      rgb(var(--ds-cta-rgb) / 0.08),
       transparent 60%
     ),
     linear-gradient(rgb(0 0 0 / 0.62), rgb(0 0 0 / 0.72)),
@@ -144,7 +144,7 @@
 }
 
 .visibilityOn {
-  background: rgb(252 162 43 / 0.2);
+  background: rgb(var(--ds-cta-rgb) / 0.2);
   color: rgb(255 211 74);
 }
 
@@ -162,7 +162,7 @@
 
 .topAction:hover:not(:disabled) {
   color: var(--ds-ink-hi);
-  border-color: rgb(252 162 43 / 0.7);
+  border-color: rgb(var(--ds-cta-rgb) / 0.7);
 }
 
 .topAction:disabled {
@@ -285,7 +285,7 @@
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: #1a0f05;
-  background: linear-gradient(180deg, #ffd34a, #fca22b 55%, #f6792a);
+  background: linear-gradient(180deg, var(--ds-cta-hi), var(--ds-cta) 55%, #f6792a);
   box-shadow:
     0 0 24px rgb(246 121 42 / 0.45),
     0 4px 14px rgb(0 0 0 / 0.5),
@@ -305,7 +305,7 @@
   cursor: not-allowed;
   color: var(--ds-ink-lo);
   background: rgb(30 22 12 / 0.7);
-  border-color: rgb(252 162 43 / 0.35);
+  border-color: rgb(var(--ds-cta-rgb) / 0.35);
   box-shadow: none;
   filter: none;
 }

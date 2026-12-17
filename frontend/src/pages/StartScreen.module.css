@@ -26,7 +26,7 @@
   background:
     radial-gradient(
       ellipse 120% 80% at 50% -10%,
-      rgb(252 162 43 / 0.1),
+      rgb(var(--ds-cta-rgb) / 0.1),
       transparent 60%
     ),
     linear-gradient(rgb(0 0 0 / 0.55), rgb(0 0 0 / 0.65)),
@@ -125,14 +125,14 @@
   background: radial-gradient(
     circle,
     rgb(255 214 140 / 0.24),
-    rgb(252 162 43 / 0.1) 32%,
+    rgb(var(--ds-cta-rgb) / 0.1) 32%,
     transparent 68%
   );
   animation: warpBloom 0.9s var(--ds-ease-standard) both;
 }
 
 .warp::after {
-  border: 1px solid rgb(252 162 43 / 0.45);
+  border: 1px solid rgb(var(--ds-cta-rgb) / 0.45);
   box-shadow:
     0 0 28px rgb(246 121 42 / 0.28),
     inset 0 0 28px rgb(246 121 42 / 0.18);
@@ -229,7 +229,7 @@
  */
 .menuTitle {
   margin: 0;
-  font-family: "Ambroise Firmin", var(--ds-font-display), serif;
+  font-family: var(--ds-font-serif);
   font-weight: 700;
   font-size: clamp(2.75rem, 8vw, 5.5rem);
   line-height: 1;
@@ -254,8 +254,8 @@
     180deg,
     #f24a21 0%,
     #f6792a 32%,
-    #fca22b 62%,
-    #ffd34a 100%
+    var(--ds-cta) 62%,
+    var(--ds-cta-hi) 100%
   );
   -webkit-background-clip: text;
   background-clip: text;

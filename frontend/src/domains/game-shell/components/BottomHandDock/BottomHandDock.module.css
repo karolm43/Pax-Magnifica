@@ -120,9 +120,9 @@
   gap: 6px 14px;
   margin: 0 12px 6px;
   padding: 6px 10px;
-  border: 1px solid rgba(214, 178, 94, 0.4);
+  border: 1px solid rgb(var(--ds-cta-rgb) / 0.4);
   border-radius: 8px;
-  background: rgba(214, 178, 94, 0.08);
+  background: rgb(var(--ds-cta-rgb) / 0.08);
 }
 
 .knownGroup {
@@ -672,8 +672,8 @@
   padding: 6px 10px;
   font-size: var(--text-body);
   color: var(--ds-ink-hi);
-  background: color-mix(in oklab, var(--ds-ground) 85%, rgb(234 179 8));
-  border: 1px solid rgba(234, 179, 8, 0.6);
+  background: color-mix(in oklab, var(--ds-ground) 85%, rgb(var(--ds-sig-warn)));
+  border: 1px solid rgb(var(--ds-sig-warn) / 0.6);
   border-radius: var(--ds-radius-sm, 6px);
 }
 
@@ -684,10 +684,10 @@
 
 /* Karta do odrzucenia (nadwyżka): amber edge instead of the "play" accent. */
 .card[data-discard] {
-  border-color: rgba(234, 179, 8, 0.75);
+  border-color: rgb(var(--ds-sig-warn) / 0.75);
   box-shadow:
-    0 0 0 1px rgba(234, 179, 8, 0.35),
-    0 0 14px rgba(234, 179, 8, 0.25);
+    0 0 0 1px rgb(var(--ds-sig-warn) / 0.35),
+    0 0 14px rgb(var(--ds-sig-warn) / 0.25);
 }
 
 /* ── Wąski dok: podpisy segmentów tylko dla czytników ekranu, krótsza nazwa gracza ── */

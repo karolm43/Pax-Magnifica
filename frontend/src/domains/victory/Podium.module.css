@@ -24,7 +24,7 @@
 }
 
 .place[data-place="1"] {
-  --metal: #ffd34a;
+  --metal: var(--ds-cta-hi);
   --portrait-h: clamp(16rem, 38vh, 25rem);
   --plinth-h: 9.5rem;
 }
@@ -154,7 +154,7 @@
   align-items: center;
   gap: 4px;
   margin-top: -2px;
-  font-family: "Ambroise Firmin", var(--ds-font-display), serif;
+  font-family: var(--ds-font-serif);
   font-weight: 700;
   font-size: clamp(1.8rem, 3.4vw, 2.6rem);
   line-height: 1;
@@ -171,7 +171,7 @@
   align-items: center;
   gap: 8px;
   max-width: 100%;
-  font-family: "Handel Gothic", "Ambroise Firmin", var(--ds-font-display), sans-serif;
+  font-family: var(--ds-font-display);
   font-size: clamp(0.78rem, 1.05vw, 1rem);
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -212,7 +212,7 @@
 }
 
 .numbers b {
-  font-family: "Ambroise Firmin", var(--ds-font-display), serif;
+  font-family: var(--ds-font-serif);
   font-size: 1.25rem;
   color: #fff3d6;
 }

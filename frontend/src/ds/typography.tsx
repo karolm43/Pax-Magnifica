@@ -19,7 +19,7 @@ export type TextProps = BoxProps & {
 };
 
 const LH: Record<string, string> = {
-  xs: "var(--ds-lh-xs)", sm: "var(--ds-lh-sm)", md: "var(--ds-lh-md)", lg: "var(--ds-lh-lg)", xl: "var(--ds-lh-xl)",
+  xs: "var(--lh-xs)", sm: "var(--lh-sm)", md: "var(--lh-md)", lg: "var(--lh-lg)", xl: "var(--lh-xl)",
 };
 
 /** Running text and inline labels. Defaults to the body ladder's md step. */

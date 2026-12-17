@@ -9,7 +9,7 @@
 
 .heading {
   margin: 0;
-  font-family: "Ambroise Firmin", var(--ds-font-display), serif;
+  font-family: var(--ds-font-serif);
   font-size: var(--ds-fz-lg);
   font-weight: 700;
   letter-spacing: 0.06em;

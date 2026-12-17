@@ -86,7 +86,7 @@
   align-items: center;
   gap: 12px;
   padding: 8px 16px;
-  border: 1px solid rgba(214, 178, 94, 0.28);
+  border: 1px solid rgb(var(--ds-cta-rgb) / 0.28);
   background: var(--ds-deck);
   backdrop-filter: blur(6px);
   animation: frameGlow 6s ease-in-out infinite;
@@ -316,7 +316,7 @@
   font-size: var(--text-data);
   letter-spacing: 0.1em;
   color: #1c1405;
-  background: #d6b25e;
+  background: var(--ds-cta);
   border-radius: 4px;
 }
 
@@ -935,7 +935,7 @@
   font-weight: 700;
   letter-spacing: 0.22em;
   text-transform: uppercase;
-  color: #d6b25e;
+  color: var(--ds-cta);
 }
 
 /*
@@ -1472,7 +1472,7 @@
   --center-floor: rgb(9 12 20);
   padding: var(--center-pad-y) var(--center-pad-x);
   overflow-y: auto;
-  border: 1px solid rgba(214, 178, 94, 0.3);
+  border: 1px solid rgb(var(--ds-cta-rgb) / 0.3);
   background: linear-gradient(180deg, rgba(16, 20, 33, 0.92), rgba(8, 11, 19, 0.9));
   backdrop-filter: blur(6px);
   animation: frameGlow 6s ease-in-out infinite;
@@ -1538,7 +1538,7 @@
 }
 
 .track li[data-state="done"] + li::before {
-  background: rgba(214, 178, 94, 0.75);
+  background: rgb(var(--ds-cta-rgb) / 0.75);
 }
 
 .track li i {
@@ -1553,8 +1553,8 @@
 }
 
 .track li[data-state="done"] i {
-  border-color: rgba(214, 178, 94, 0.75);
-  background: rgba(214, 178, 94, 0.75);
+  border-color: rgb(var(--ds-cta-rgb) / 0.75);
+  background: rgb(var(--ds-cta-rgb) / 0.75);
 }
 
 .track li[data-state="now"] {
@@ -1564,7 +1564,7 @@
 .track li[data-state="now"] i {
   border-color: #f2d58c;
   background: radial-gradient(circle, #f2d58c 38%, transparent 44%);
-  box-shadow: 0 0 10px rgba(214, 178, 94, 0.6);
+  box-shadow: 0 0 10px rgb(var(--ds-cta-rgb) / 0.6);
 }
 
 /* Zdanie „co teraz”: moja decyzja = złoto, czekanie = spokojna płytka z pulsującym punktem. */
@@ -1602,8 +1602,8 @@
 }
 
 .status[data-tone="yours"] {
-  border-left-color: #d6b25e;
-  background: rgba(214, 178, 94, 0.1);
+  border-left-color: var(--ds-cta);
+  background: rgb(var(--ds-cta-rgb) / 0.1);
 }
 
 .status[data-tone="yours"] small {
@@ -1616,7 +1616,7 @@
 }
 
 .status[data-tone="yours"] .statusDot {
-  background: #d6b25e;
+  background: var(--ds-cta);
   animation: none;
 }
 
@@ -1798,7 +1798,7 @@
   /* Bez własnej ramki: wynik leży na tej samej płycie co reszta środka. */
   padding-top: 12px;
   text-align: center;
-  border-top: 1px solid rgba(214, 178, 94, 0.45);
+  border-top: 1px solid rgb(var(--ds-cta-rgb) / 0.45);
   animation: resultIn 0.5s ease-out both;
 }
 
@@ -1807,14 +1807,14 @@
 }
 
 .result svg {
-  color: #d6b25e;
+  color: var(--ds-cta);
 }
 
 .result small {
   font-size: 12px;
   letter-spacing: 0.24em;
   text-transform: uppercase;
-  color: #e8c97a;
+  color: var(--ds-cta-edge);
 }
 
 .result b {
@@ -3435,15 +3435,15 @@
   0%,
   100% {
     box-shadow:
-      0 0 0 1px rgba(214, 178, 94, 0.14),
-      0 0 22px rgba(214, 178, 94, 0.08),
-      inset 0 0 24px rgba(214, 178, 94, 0.04);
+      0 0 0 1px rgb(var(--ds-cta-rgb) / 0.14),
+      0 0 22px rgb(var(--ds-cta-rgb) / 0.08),
+      inset 0 0 24px rgb(var(--ds-cta-rgb) / 0.04);
   }
   50% {
     box-shadow:
-      0 0 0 1px rgba(214, 178, 94, 0.3),
-      0 0 34px rgba(214, 178, 94, 0.18),
-      inset 0 0 34px rgba(214, 178, 94, 0.08);
+      0 0 0 1px rgb(var(--ds-cta-rgb) / 0.3),
+      0 0 34px rgb(var(--ds-cta-rgb) / 0.18),
+      inset 0 0 34px rgb(var(--ds-cta-rgb) / 0.08);
   }
 }
 
@@ -4060,7 +4060,7 @@
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--ds-ink-lo, #cbd5e1);
-  border: 1px solid rgb(214 178 94 / 0.45);
+  border: 1px solid rgb(var(--ds-cta-rgb) / 0.45);
   border-radius: 999px;
   background: rgb(8 11 19 / 0.82);
   transform: translateX(-50%);
@@ -4172,7 +4172,7 @@
   left: 18%;
   right: 18%;
   height: 1px;
-  background: linear-gradient(90deg, transparent, rgb(var(--ti-gold-rgb, 252 162 43) / 0.75), transparent);
+  background: linear-gradient(90deg, transparent, rgb(var(--ti-gold-rgb, var(--ds-cta-rgb)) / 0.75), transparent);
   animation: stampRule 2.2s ease-in-out both;
 }
 
@@ -4197,8 +4197,8 @@
   font-size: clamp(28px, 3.4vw, 46px);
   font-weight: 700;
   text-transform: uppercase;
-  color: color-mix(in oklab, var(--ti-gold-hi, #ffd34a) 22%, #ffffff);
-  text-shadow: 0 0 22px rgb(var(--ti-gold-rgb, 252 162 43) / 0.45), 0 2px 6px rgb(0 0 0 / 0.8);
+  color: color-mix(in oklab, var(--ti-gold-hi, var(--ds-cta-hi)) 22%, #ffffff);
+  text-shadow: 0 0 22px rgb(var(--ti-gold-rgb, var(--ds-cta-rgb)) / 0.45), 0 2px 6px rgb(0 0 0 / 0.8);
   animation: stampTitle 2.2s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 
@@ -4651,7 +4651,7 @@
   align-self: stretch;
   justify-self: stretch;
   padding-bottom: 6px;
-  border-bottom: 1px solid rgb(214 178 94 / 0.18);
+  border-bottom: 1px solid rgb(var(--ds-cta-rgb) / 0.18);
 }
 
 /* The look comes from ds (`buttonClass("default", "sm")`); only the icon gap is set here (the strip

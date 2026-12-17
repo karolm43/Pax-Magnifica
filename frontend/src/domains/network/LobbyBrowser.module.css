@@ -169,8 +169,8 @@
 
 .segmentItemOn,
 .segmentItemOn:hover {
-  border-color: rgb(252 162 43);
-  background: rgb(252 162 43 / 0.12);
+  border-color: rgb(var(--ds-cta-rgb));
+  background: rgb(var(--ds-cta-rgb) / 0.12);
 }
 
 .segmentLabel {
@@ -208,8 +208,8 @@
 }
 
 .soloButton:hover:not(:disabled) {
-  border-color: rgb(252 162 43 / 0.8);
-  background: rgb(252 162 43 / 0.08);
+  border-color: rgb(var(--ds-cta-rgb) / 0.8);
+  background: rgb(var(--ds-cta-rgb) / 0.08);
 }
 
 .soloLabel {
@@ -228,7 +228,7 @@
   flex-direction: column;
   gap: var(--ds-space-sm);
   padding: var(--ds-space-md);
-  border: 1px solid rgb(252 162 43 / 0.45);
+  border: 1px solid rgb(var(--ds-cta-rgb) / 0.45);
   border-radius: var(--ds-radius-md);
   background: rgb(40 24 6 / 0.82);
 }
@@ -282,7 +282,7 @@
 .notice {
   margin: 0;
   padding: 10px 14px;
-  border: 1px solid rgb(252 162 43 / 0.45);
+  border: 1px solid rgb(var(--ds-cta-rgb) / 0.45);
   border-radius: var(--ds-radius-md);
   background: rgb(40 24 6 / 0.82);
   font-size: var(--ds-fz-sm);
@@ -417,7 +417,7 @@
 .filterCheck input {
   width: 16px;
   height: 16px;
-  accent-color: #fca22b;
+  accent-color: var(--ds-cta);
   cursor: pointer;
 }
 
@@ -473,14 +473,14 @@
   aspect-ratio: 1;
   margin-bottom: var(--ds-space-lg);
   overflow: hidden;
-  border: 1px solid rgb(252 162 43 / 0.45);
+  border: 1px solid rgb(var(--ds-cta-rgb) / 0.45);
   border-radius: 50%;
   background:
-    radial-gradient(circle, rgb(252 162 43 / 0.9) 0 3px, transparent 4px),
+    radial-gradient(circle, rgb(var(--ds-cta-rgb) / 0.9) 0 3px, transparent 4px),
     repeating-radial-gradient(
       circle,
       transparent 0 calc(16.6% - 1px),
-      rgb(252 162 43 / 0.2) calc(16.6% - 1px) 16.6%
+      rgb(var(--ds-cta-rgb) / 0.2) calc(16.6% - 1px) 16.6%
     ),
     rgb(0 0 0 / 0.45);
 }
@@ -489,7 +489,7 @@
   position: absolute;
   inset: 0;
   border-radius: 50%;
-  background: conic-gradient(from 0deg, transparent 0 72%, rgb(252 162 43 / 0.45) 100%);
+  background: conic-gradient(from 0deg, transparent 0 72%, rgb(var(--ds-cta-rgb) / 0.45) 100%);
   animation: radarSpin 4s linear infinite;
 }
 

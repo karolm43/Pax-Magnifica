@@ -3,7 +3,7 @@
   display: grid;
   gap: 10px;
   max-width: 72ch;
-  font-family: Georgia, "Times New Roman", serif;
+  font-family: var(--ds-font-serif);
   font-size: 14px;
   line-height: 1.55;
   color: var(--ds-ink-hi);
@@ -66,7 +66,7 @@
 
 .paywallBadge {
   display: block;
-  font-family: "Handel Gothic", var(--ds-font-display), sans-serif;
+  font-family: var(--ds-font-display);
   font-size: var(--ds-fz-xs);
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -90,7 +90,7 @@
   padding: 6px 14px;
   border: 1px solid rgb(167 139 250 / 0.75);
   border-radius: 3px;
-  font-family: "Handel Gothic", var(--ds-font-display), sans-serif;
+  font-family: var(--ds-font-display);
   font-weight: 700;
   font-size: var(--ds-fz-xs);
   letter-spacing: 0.12em;

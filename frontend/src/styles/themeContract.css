@@ -82,7 +82,6 @@ body.theme-midnightbluetheme {
     linear-gradient(90deg, rgb(150 180 220 / 0.03) 1px, transparent 1px);
   --ds-tex-deck-size: 96px 96px, 96px 96px, 12px 12px, 12px 12px;
   --ds-tex-rail: repeating-linear-gradient(90deg, rgb(150 170 196 / 0.17) 0 1px, transparent 1px 12px) 0 100% / 100% 3px no-repeat;
-  --ds-label-font: var(--font-data);
   --ds-label-track: 0.04em;
 }
 
@@ -126,7 +125,6 @@ body.theme-midnightgreentheme {
   --ds-tex-deck-size: auto, 100% 100%;
   --ds-tex-deck-repeat: repeat, no-repeat;
   --ds-tex-rail: repeating-linear-gradient(0deg, rgb(34 197 94 / 0.036) 0 1px, transparent 1px 3px);
-  --ds-label-font: var(--font-data);
   --ds-label-track: 0.02em;
   --ds-num-glow: 0 0 8px rgb(74 222 128 / 0.27);
 }

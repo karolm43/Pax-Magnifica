@@ -1,4 +1,18 @@
-# The table · charcoal, brass and player colour
+# The table · charcoal, gold and player colour
+
+## Single sources
+
+- **One gold:** the `--ds-cta` family in `frontend/src/ds/tokens.css` (intro gold `#fca22b`):
+  `--ds-cta`, `--ds-cta-hi`, `--ds-cta-edge`, `--ds-cta-deep`, `--ds-cta-rgb`, `--ds-cta-gradient`.
+  Never add another gold; `--ti-gold*`, `--chronicle-gold*` and local copies are aliases.
+- **One font per role:** display Slider (`--ds-font-display`) for titles; serif Ambroise Firmin
+  (`--ds-font-serif`) for quotes and lore; text IBM Plex Sans (`--ds-font-text`); data IBM Plex Mono
+  (`--ds-font-data`). The brand wordmark and boot studio cards keep their own faces.
+- **One size ladder:** `frontend/src/styles/typography.css`; `--ds-fz-*` / `--ds-lh-*` and the
+  component size props (`xs`–`xl`, `h1`–`h6`) resolve there.
+- **No colour literal outside `ds/tokens.css`** and no literal `font-family` name outside the font
+  definitions / brand exceptions. Guard: `frontend/src/styles/tokenDiscipline.test.ts`; the raw
+  colour ratchet lives in `frontend/src/styles/rawColourBaseline.json`.
 
 The map is the brightest, most colourful object in the room. Frame it like the menu artwork:
 quiet dark edges, a white title, a fine rule, one solid gold action. **Read the gold from a

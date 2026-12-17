@@ -36,7 +36,11 @@ describe("font floor (T-0295)", () => {
       }
     }
     const fz = /--ds-fz-xs:\s*([^;]+);/.exec(tokens);
-    expect(toPx(fz![1])).toBeGreaterThanOrEqual(FLOOR_PX);
+    const alias = /^var\((--[\w-]+)\)$/.exec(fz![1].trim());
+    const resolved = alias
+      ? new RegExp(`${alias[1]}:\\s*([^;]+);`).exec(typography)![1]
+      : fz![1];
+    expect(toPx(resolved)).toBeGreaterThanOrEqual(FLOOR_PX);
     expect(offenders).toEqual([]);
   });
 });

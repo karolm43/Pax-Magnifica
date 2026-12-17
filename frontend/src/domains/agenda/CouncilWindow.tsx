@@ -241,7 +241,7 @@ export function CouncilWindow({
       {...tutorialTarget("agenda-window")}
       // A phase window (U3): the Decisions centre waits as "+N" and does not cover the Ballot.
       {...PHASE_WINDOW}
-      style={{ "--att-rgb": voterLook?.rgb ?? "214 178 94" } as CSSProperties}
+      style={{ "--att-rgb": voterLook?.rgb ?? "var(--ds-cta-rgb)" } as CSSProperties}
       role="dialog"
       aria-label="Galactic Council - agenda phase"
     >

@@ -356,8 +356,8 @@
 }
 
 .recipientBtn[aria-pressed="true"] {
-  border-color: rgb(214 178 94 / 0.9);
-  background: rgb(214 178 94 / 0.2);
+  border-color: rgb(var(--ds-cta-rgb) / 0.9);
+  background: rgb(var(--ds-cta-rgb) / 0.2);
 }
 
 /* ------------------------------------------------------ speaker override -- */

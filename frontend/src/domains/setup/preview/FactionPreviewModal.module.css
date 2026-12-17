@@ -97,13 +97,13 @@
   padding: var(--ds-space-sm) var(--ds-space-xl);
   border: 1px solid rgb(255 211 74 / 0.75);
   border-radius: 999px;
-  background: linear-gradient(180deg, #ffd34a, #fca22b 55%, #f6792a);
+  background: linear-gradient(180deg, var(--ds-cta-hi), var(--ds-cta) 55%, #f6792a);
   box-shadow:
     0 0 24px rgb(246 121 42 / 0.4),
     0 4px 14px rgb(0 0 0 / 0.5),
     inset 0 1px 0 rgb(255 255 255 / 0.45);
   color: #1a0f05;
-  font-family: "Ambroise Firmin", var(--ds-font-display), serif;
+  font-family: var(--ds-font-serif);
   font-size: var(--ds-fz-lg);
   font-weight: 700;
   letter-spacing: 0.06em;
@@ -127,7 +127,7 @@
 /* Taken faction: a muted disabled chip in the same centred slot. */
 .pickButton:disabled {
   background: rgb(30 22 12 / 0.7);
-  border-color: rgb(252 162 43 / 0.35);
+  border-color: rgb(var(--ds-cta-rgb) / 0.35);
   box-shadow: none;
   color: var(--ds-ink-lo);
   cursor: default;

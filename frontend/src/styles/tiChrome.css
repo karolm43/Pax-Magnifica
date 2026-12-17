@@ -16,10 +16,10 @@
 
 :root {
   /* ── Barwy oprawy ─────────────────────────────────────────────────── */
-  --ti-gold-rgb: 252 162 43;
-  --ti-gold: rgb(var(--ti-gold-rgb));
-  --ti-gold-hi: #ffd34a;
-  --ti-ember: #f6792a;
+  --ti-gold-rgb: var(--ds-cta-rgb);
+  --ti-gold: var(--ds-cta);
+  --ti-gold-hi: var(--ds-cta-hi);
+  --ti-ember: var(--ds-cta-deep);
   --ti-parchment: #f6ead0;
   /* Obrys płyty: pełny bursztyn z lewej, wygasa w prawo (jak nagłówek frakcji). */
   --ti-edge-gradient: linear-gradient(
@@ -36,12 +36,12 @@
     transparent
   );
   /* Główne wezwanie do akcji (przycisk startu na scenie frakcji). */
-  --ti-cta: linear-gradient(180deg, var(--ti-gold-hi), var(--ti-gold) 55%, var(--ti-ember));
-  --ti-cta-ink: #1a0f05;
+  --ti-cta: var(--ds-cta-gradient);
+  --ti-cta-ink: var(--ds-cta-ink);
 
   /* ── Krój ─────────────────────────────────────────────────────────── */
-  --ti-font-title: "Handel Gothic", "Ambroise Firmin", var(--ds-font-display), sans-serif;
-  --ti-font-serif: "Ambroise Firmin", var(--ds-font-display), serif;
+  --ti-font-title: var(--ds-font-display);
+  --ti-font-serif: var(--ds-font-serif);
 
   /* ── Kształt: ścięte rogi (lewy górny + prawy dolny) ─────────────── */
   --ti-cut: 12px;

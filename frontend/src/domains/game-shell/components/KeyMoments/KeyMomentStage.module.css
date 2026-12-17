@@ -6,7 +6,7 @@
  */
 .stage {
   --pc: 255 211 74;
-  --gold: 255 211 74;
+  --gold: var(--ds-cta-rgb);
   position: fixed;
   inset: 0;
   z-index: var(--z-key-moment, 2460);

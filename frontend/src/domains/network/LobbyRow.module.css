@@ -26,12 +26,12 @@
 }
 
 .row:hover {
-  border-color: rgb(252 162 43 / 0.6);
-  background: color-mix(in oklab, var(--ds-ground-2) 78%, rgb(252 162 43 / 0.06));
+  border-color: rgb(var(--ds-cta-rgb) / 0.6);
+  background: color-mix(in oklab, var(--ds-ground-2) 78%, rgb(var(--ds-cta-rgb) / 0.06));
 }
 
 .rowOwn {
-  border-color: rgb(252 162 43 / 0.5);
+  border-color: rgb(var(--ds-cta-rgb) / 0.5);
   background: color-mix(in oklab, rgb(60 36 10) 55%, var(--ds-ground) 35%);
 }
 
@@ -59,7 +59,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-family: "Ambroise Firmin", var(--ds-font-display), serif;
+  font-family: var(--ds-font-serif);
   font-size: 1.2rem;
   font-weight: 600;
   letter-spacing: 0.02em;
@@ -107,7 +107,7 @@
 }
 
 .dot_human {
-  background: linear-gradient(135deg, #f24a21, #fca22b 55%, #ffd34a);
+  background: linear-gradient(135deg, #f24a21, var(--ds-cta) 55%, var(--ds-cta-hi));
 }
 
 .dot_bot {

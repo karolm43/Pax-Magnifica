@@ -115,7 +115,7 @@
   width: min(100%, 460px);
   height: 2px;
   border-radius: 2px;
-  background: linear-gradient(270deg, #f24a21 0%, #fca22b 40%, #ffd34a 70%, transparent 100%);
+  background: linear-gradient(270deg, #f24a21 0%, var(--ds-cta) 40%, var(--ds-cta-hi) 70%, transparent 100%);
   box-shadow: 0 0 14px rgb(246 121 42 / 0.45);
 }
 
@@ -126,7 +126,7 @@
   font-size: clamp(0.8rem, 1vw, 0.95rem);
   letter-spacing: min(0.26em, 0.78cqi);
   text-transform: uppercase;
-  color: rgb(252 162 43 / 0.85);
+  color: rgb(var(--ds-cta-rgb) / 0.85);
   text-shadow: 0 2px 10px rgb(0 0 0 / 0.7);
 }
 
@@ -176,8 +176,8 @@
 }
 
 .navItem:hover:not(:disabled) {
-  border-right-color: rgb(252 162 43);
-  background: linear-gradient(270deg, rgb(252 162 43 / 0.16), rgb(252 162 43 / 0.04) 70%, transparent);
+  border-right-color: rgb(var(--ds-cta-rgb));
+  background: linear-gradient(270deg, rgb(var(--ds-cta-rgb) / 0.16), rgb(var(--ds-cta-rgb) / 0.04) 70%, transparent);
 }
 
 .navItem:focus-visible {
@@ -201,7 +201,7 @@
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  font-family: "Handel Gothic", var(--ds-font-display), sans-serif;
+  font-family: var(--ds-font-display);
   font-size: clamp(1.15rem, 1.45vw, 1.5rem);
   letter-spacing: 0.09em;
   text-transform: uppercase;
@@ -212,7 +212,7 @@
 /* Główna akcja (Play / Continue): większa, w gradiencie TI4 wyciętym w literach. */
 .navItemPrimary .navLabel {
   font-size: clamp(1.45rem, 1.9vw, 1.95rem);
-  background: linear-gradient(180deg, #f6792a 0%, #fca22b 45%, #ffd34a 100%);
+  background: linear-gradient(180deg, #f6792a 0%, var(--ds-cta) 45%, var(--ds-cta-hi) 100%);
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
@@ -235,12 +235,12 @@
 
 .badge {
   padding: 1px 7px;
-  border: 1px solid rgb(252 162 43 / 0.55);
+  border: 1px solid rgb(var(--ds-cta-rgb) / 0.55);
   border-radius: 999px;
   font-family: var(--ds-font-display);
   font-size: var(--text-data);
   letter-spacing: 0.14em;
-  color: rgb(252 162 43);
+  color: rgb(var(--ds-cta-rgb));
   -webkit-text-fill-color: currentColor;
   text-shadow: none;
 }
@@ -287,9 +287,9 @@
 .signIn {
   flex-shrink: 0;
   padding: 5px 12px;
-  border: 1px solid rgb(252 162 43 / 0.55);
+  border: 1px solid rgb(var(--ds-cta-rgb) / 0.55);
   border-radius: var(--ds-radius-sm);
-  background: rgb(252 162 43 / 0.1);
+  background: rgb(var(--ds-cta-rgb) / 0.1);
   color: rgb(255 211 74);
   font-family: var(--ds-font-display);
   font-size: var(--text-data);
@@ -302,8 +302,8 @@
 }
 
 .signIn:hover:not(:disabled) {
-  background: rgb(252 162 43 / 0.22);
-  border-color: rgb(252 162 43);
+  background: rgb(var(--ds-cta-rgb) / 0.22);
+  border-color: rgb(var(--ds-cta-rgb));
 }
 
 .signIn:focus-visible {
@@ -341,8 +341,8 @@
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  border: 1px solid rgb(252 162 43 / 0.6);
-  background: radial-gradient(circle at 35% 30%, rgb(252 162 43 / 0.35), rgb(0 0 0 / 0.6));
+  border: 1px solid rgb(var(--ds-cta-rgb) / 0.6);
+  background: radial-gradient(circle at 35% 30%, rgb(var(--ds-cta-rgb) / 0.35), rgb(0 0 0 / 0.6));
   font-family: var(--ds-font-display);
   font-weight: 700;
   color: rgb(255 211 74);
@@ -396,8 +396,8 @@
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: rgb(252 162 43 / 0.8);
-  box-shadow: 0 0 8px rgb(252 162 43 / 0.6);
+  background: rgb(var(--ds-cta-rgb) / 0.8);
+  box-shadow: 0 0 8px rgb(var(--ds-cta-rgb) / 0.6);
 }
 
 .statusDotLive {

@@ -11,7 +11,7 @@
 
 .book {
   /* Local aliases over the shared Chronicle tokens (chronicleTokens.css). */
-  --gold: var(--chronicle-gold);
+  --gold: var(--ds-cta);
   --ink: var(--chronicle-ink);
   display: flex;
   flex-direction: column;

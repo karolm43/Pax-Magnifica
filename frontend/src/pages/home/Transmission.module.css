@@ -12,7 +12,7 @@
  */
 
 .root {
-  --accent: #fca22b;
+  --accent: var(--ds-cta);
   position: absolute;
   inset: 0;
   z-index: var(--z-anomaly-overlay);
@@ -341,7 +341,7 @@
 
 .quote {
   margin: 0;
-  font-family: Georgia, "Palatino Linotype", "Book Antiqua", serif;
+  font-family: var(--ds-font-serif);
   font-style: italic;
   font-size: var(--quote-fz);
   line-height: 1.5;

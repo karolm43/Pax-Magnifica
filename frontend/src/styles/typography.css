@@ -28,6 +28,14 @@
   --font-text: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-data: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
+  /* ---- Size ladder (rem; 16px base) ----------------------------------- */
+  /* Component-prop steps; `--ds-fz-*` in ds/tokens.css aliases these. */
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.25rem;
+
   /* ---- Size roles (rem; 16px base) ------------------------------------ */
   /* Unit counts and tight badges — at the floor; set apart by bold numerals */
   --text-micro: 0.75rem; /* 12 (floor) */
@@ -66,6 +74,12 @@
   --lh-flush: 1;
   --lh-tight: 1.2;
   --lh-body: 1.5;
+  /* Component-prop leading steps; `--ds-lh-*` in ds/tokens.css aliases these. */
+  --lh-xs: 1.25;
+  --lh-sm: 1.45;
+  --lh-md: 1.55;
+  --lh-lg: 1.6;
+  --lh-xl: 1.65;
 }
 
 /* Light text on a dark field loses perceived weight, so body prose gets a

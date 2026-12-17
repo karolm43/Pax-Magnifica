@@ -24,7 +24,7 @@
   padding: clamp(12px, 2.5vh, 32px) clamp(12px, 3vw, 40px) 0;
   color: #f6ead0;
   background:
-    radial-gradient(ellipse at 50% 30%, rgb(252 162 43 / 0.1), transparent 62%),
+    radial-gradient(ellipse at 50% 30%, rgb(var(--ds-cta-rgb) / 0.1), transparent 62%),
     linear-gradient(rgb(0 0 0 / 0.78), rgb(0 0 0 / 0.88)),
     url("/static/extra/main_menu.jpg") center / cover no-repeat,
     #050505;
@@ -71,7 +71,7 @@
   font-size: clamp(1.6rem, min(4vw, 4.6vh), 2.6rem);
   font-weight: 700;
   letter-spacing: 0.08em;
-  background: linear-gradient(#ffe9b0, #fca22b);
+  background: linear-gradient(#ffe9b0, var(--ds-cta));
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -154,7 +154,7 @@
 
 .gate,
 .custodians {
-  --player: #fca22b;
+  --player: var(--ds-cta);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -206,7 +206,7 @@
 }
 
 .secretPanel {
-  --player: #fca22b;
+  --player: var(--ds-cta);
 }
 
 .secretPanel .lead {
@@ -250,7 +250,7 @@
 
 .choice:hover:not(:disabled),
 .choice:focus-visible {
-  border-color: rgb(252 162 43 / 0.5);
+  border-color: rgb(var(--ds-cta-rgb) / 0.5);
   outline: none;
 }
 
@@ -369,7 +369,7 @@
   content: "";
   position: absolute;
   inset: 8%;
-  border: 2px solid rgb(252 162 43 / 0.7);
+  border: 2px solid rgb(var(--ds-cta-rgb) / 0.7);
   border-radius: 50%;
   opacity: 0;
   animation: landingRing 0.9s ease-out 0.62s both;
@@ -379,7 +379,7 @@
 .custodianToken {
   width: clamp(80px, 13vh, 140px);
   height: auto;
-  filter: drop-shadow(0 0 18px rgb(252 162 43 / 0.5));
+  filter: drop-shadow(0 0 18px rgb(var(--ds-cta-rgb) / 0.5));
   animation: tokenDrop 0.8s cubic-bezier(0.5, 0, 0.75, 0) both;
 }
 
@@ -519,7 +519,7 @@
   position: relative;
   transform-style: preserve-3d;
   border-radius: 10px;
-  box-shadow: 0 0 26px rgb(252 162 43 / 0.3);
+  box-shadow: 0 0 26px rgb(var(--ds-cta-rgb) / 0.3);
   animation: cardFlip 0.9s cubic-bezier(0.3, 0.7, 0.2, 1) both;
   animation-delay: calc(var(--flip-start) + var(--i) * 0.45s);
 }
