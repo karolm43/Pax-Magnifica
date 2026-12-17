@@ -209,7 +209,7 @@ export function coachHint(c: CoachContext): CoachHint {
       : {
           title: "Pick a Strategy Card",
           lines: [
-            "Click a card on the Strategy Card table. Its number is your initiative: lower numbers act first.",
+            "Select a card and press Take to confirm. Lower initiative numbers act first.",
             "Each card has a strong primary ability (for you) and a secondary others may follow.",
           ],
           chapter: "strategy",

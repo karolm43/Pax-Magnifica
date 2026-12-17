@@ -175,6 +175,11 @@
     border-color var(--ds-dur) var(--ds-ease-standard);
 }
 
+.navItemPrimary {
+  border-right-color: var(--ds-select);
+  background: linear-gradient(270deg, var(--ds-select-wash), transparent 85%);
+}
+
 .navItem:hover:not(:disabled) {
   border-right-color: rgb(var(--ds-cta-rgb));
   background: linear-gradient(270deg, rgb(var(--ds-cta-rgb) / 0.16), rgb(var(--ds-cta-rgb) / 0.04) 70%, transparent);
@@ -218,8 +223,10 @@
 }
 
 .navCaption {
-  font-size: var(--ds-fz-xs);
-  letter-spacing: 0.02em;
+  font-size: var(--ds-fz-sm);
+  line-height: var(--lh-xs);
+  letter-spacing: var(--track-body);
+  overflow-wrap: anywhere;
   color: var(--ds-ink);
   text-shadow: 0 1px 6px rgb(0 0 0 / 0.8);
   transition: color var(--ds-dur) var(--ds-ease-standard);
@@ -439,6 +446,9 @@
    pozycję dłuższe, więc odstępy schodzą niżej i wszystko mieści się nad stopką bez
    przewijania. Powyżej 940 px wysokości wygląd zostaje bez zmian. */
 @media (max-height: 940px) {
+  .navCaption {
+    font-size: var(--text-body);
+  }
   .menuColumn {
     gap: clamp(18px, 4vh, 40px);
     padding-top: clamp(20px, 3.6vh, 44px);
@@ -451,7 +461,10 @@
   }
 }
 
-@media (max-height: 740px) and (min-width: 1101px) {
+@media (max-height: 800px) and (min-width: 1101px) {
+  .pitch {
+    display: none;
+  }
   .menuColumn {
     gap: 18px;
     padding-block: 18px;

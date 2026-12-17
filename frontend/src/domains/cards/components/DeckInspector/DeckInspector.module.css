@@ -48,8 +48,8 @@
 
 .tab[data-active] {
   color: var(--ds-ink-hi);
-  border-color: rgba(214, 178, 94, 0.6);
-  background: rgba(214, 178, 94, 0.14);
+  border-color: var(--ds-select-edge);
+  background: var(--ds-select-wash);
 }
 
 .debug {

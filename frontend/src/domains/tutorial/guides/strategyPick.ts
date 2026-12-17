@@ -16,8 +16,8 @@ export const strategyPick: Guide = {
       done: (w) => w.cardRead || w.myCardPicked,
     },
     {
-      text: "Click the card you want. Its number is your place in the turn order: lower numbers act first.",
-      short: "Click your card",
+      text: "Select a card, then press Take to confirm. Lower numbers act first.",
+      short: "Select a card and confirm",
       targets: () => [region(T.strategyCardChoice)],
       done: (w) => w.myCardPicked,
     },

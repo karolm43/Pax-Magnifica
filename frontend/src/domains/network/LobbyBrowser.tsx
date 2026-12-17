@@ -320,6 +320,7 @@ export default function LobbyBrowser({
                   nameMissing ? styles.inputError : ""
                 }`}
                 type="text"
+                required
                 value={name}
                 maxLength={MAX_PLAYER_NAME}
                 autoComplete="nickname"
@@ -366,10 +367,9 @@ export default function LobbyBrowser({
           ) : (
             <>
               <section className={styles.section} aria-label="Create a lobby">
-                <h2 className={styles.sectionTitle}>Create a lobby</h2>
+                <h2 className={styles.sectionTitle}>Play with friends</h2>
                 <p className={styles.hint}>
-                  Name the lobby and set every game option in the creator; the lobby then only
-                  handles seats.
+                  Choose the rules and map, then invite friends to take a seat.
                 </p>
                 <button
                   type="button"
@@ -391,7 +391,7 @@ export default function LobbyBrowser({
                   onClick={() => create(true)}
                 >
                   <span className={styles.soloLabel}>Solo vs bots</span>
-                  <span className={styles.soloText}>You against computer opponents</span>
+                  <span className={styles.soloText}>Set up a private game against bots</span>
                 </button>
               </section>
 

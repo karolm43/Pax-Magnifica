@@ -253,6 +253,9 @@ export function StrategyCardPicker({
         </div>
       )}
 
+      {!collapsed && isFan && cardsVisible && picker.mayPick && selected === null && (
+        <p className={styles.pickHint}>Select a card, then confirm your choice.</p>
+      )}
       {!collapsed && (
         <ConfirmRow
           picker={picker}

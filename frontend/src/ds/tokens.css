@@ -72,8 +72,8 @@
 
   /* ── 2. Ink ─────────────────────────────────────────────────────────── */
   --ds-ink-hi: #f1f3f5;   /* names, values, titles — 13.4:1 */
-  --ds-ink: #adb5bd;      /* default text — 9.5:1 */
-  --ds-ink-lo: #868e96;   /* labels, totals, exhausted — the floor, 5.95:1 */
+  --ds-ink: #c1c7ce;      /* instructions and body text */
+  --ds-ink-lo: #9da6b0;   /* captions and secondary values */
 
   /* ── 3. Surfaces (themes override) ──────────────────────────────────── */
   --ds-page: #0b0b0c;
@@ -110,6 +110,7 @@
   --ds-select: var(--ds-cta);
   --ds-select-rgb: var(--ds-cta-rgb);
   --ds-select-wash: rgb(var(--ds-select-rgb) / 0.18);
+  --ds-select-edge: rgb(var(--ds-select-rgb) / 0.65);
   --ds-focus-ring: 2px solid var(--ds-accent);
   --ds-focus-gap: 2px;
   --pg-max: 1240px;

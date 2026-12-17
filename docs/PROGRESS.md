@@ -446,3 +446,9 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - Open: restart the backend before manual play. Scramble Frequency vs Lucky Shot has no ruling in the rules docs yet: the user decided 2026-12-17 that a Lucky Shot that already resolved keeps its kills after a later Scramble reroll (T-0685, open, together with the T-Ro and Intimidate Council todo rulings). PAX lore: 248 of the 275 PAX entries have no PAX-specific lore text, 38 of them "mostly new" (`docs/PAX_LORE_AUDIT.md`).
 - Left as they are on purpose: the parked trailer docs (`docs/trailer/{RULES,SCENARIUSZ}.md`, `docs/handoff/TRAILER.md`), the dated audit `docs/plans/pax-foundation-audit.md`, and the generated `docs/PAX_COVERAGE.md` / `docs/PAX_LORE_AUDIT.md`, whose "PAX 1.0" title is printed by the generator.
 - Next: the road-to-base queue continues (designer lane T-0672 -> T-0673 -> T-0618, then the whole-game tests T-0574 and T-0257).
+
+## 2026-12-18 — Interface readability and first game
+
+- Raised secondary text contrast, separated gold selections from keyboard focus, and made long tooltips wrap. Updated menu, lobby, settings, deck tabs and compact hand labels.
+- Home setup explains what still blocks Ready. The strategy fan leaves room for the hand on short screens and shows how to confirm a pick. The guide and fan wait for blocking key moments.
+- Checked the public reference pages and the solo flow in Chromium, including the strategy table at 1280×720, 1366×768 and 1920×1080.

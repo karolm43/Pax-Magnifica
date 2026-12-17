@@ -175,20 +175,24 @@ describe("GameSetupOverlay", () => {
 
     const ready = () => screen.getByRole("button", { name: "Ready" });
     expect(ready()).toBeDisabled();
+    expect(ready()).toHaveAccessibleDescription("Choose a secret objective to keep.");
 
     // Secret picked, starting technology still missing.
     pickFirstSecret();
     expect(ready()).toBeDisabled();
+    expect(ready()).toHaveAccessibleDescription(/starting technolog/i);
 
     // Starting technology picked -> everything valid.
     pickFirstTech();
     expect(ready()).toBeEnabled();
+    expect(ready()).not.toHaveAttribute("aria-describedby");
 
     // Move an infantry between home planets: total must stay exact.
     fireEvent.click(
       screen.getByRole("button", { name: "Remove Infantry from Jord" }),
     );
     expect(ready()).toBeDisabled();
+    expect(ready()).toHaveAccessibleDescription(/still to place/);
     fireEvent.click(
       screen.getByRole("button", { name: "Add Infantry to Tequ'ran" }),
     );

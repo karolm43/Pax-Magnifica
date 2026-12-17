@@ -206,6 +206,16 @@ describe("StrategyCardPicker — one picker, two layouts", () => {
     ).toBeNull();
   });
 
+  it("replaces the fan instruction with the selected card's confirmation", () => {
+    mockState.game.strategyGivesCards = false;
+    renderPicker("fan");
+    const hint = screen.getByText("Select a card, then confirm your choice.");
+    fireEvent.click(screen.getByRole("button", { name: "Leadership", pressed: false }));
+    expect(hint).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Take Leadership" })).toBeEnabled();
+    expect(mocks.pickStrategyCard).not.toHaveBeenCalled();
+  });
+
   it("selects on a single click without picking, then confirm picks once", () => {
     renderPicker("panel");
 

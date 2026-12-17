@@ -5,13 +5,13 @@
   border-top: 1px solid var(--ds-h14);
   border-left: 3px solid transparent;
   font-family: var(--ds-font-text);
-  font-size: 13px;
+  font-size: var(--text-body);
   color: var(--ds-ink);
 }
 
 .section[data-act] {
-  border-left-color: var(--ds-accent);
-  background: color-mix(in oklab, var(--ds-accent) 6%, transparent);
+  border-left-color: var(--ds-select);
+  background: rgb(var(--ds-select-rgb) / 0.06);
 }
 
 .head {
@@ -39,8 +39,8 @@
   outline-offset: -2px;
 }
 
-.section[data-act] .compass {
-  color: var(--ds-accent);
+.section[data-act] :is(.compass, .kicker) {
+  color: var(--ds-select);
 }
 
 .kicker {

@@ -185,6 +185,7 @@
 }
 
 .tab {
+  position: relative;
   --hk: 148, 163, 184;
   display: flex;
   align-items: center;
@@ -761,6 +762,24 @@
 
   .tab {
     padding: 0 8px;
+  }
+
+  /* The compact tray still needs a visible name for each unfamiliar icon. */
+  .tab:is(:hover, :focus-visible) .tabLabel {
+    bottom: calc(100% + var(--ds-space-sm));
+    left: 50%;
+    translate: -50% 0;
+    width: max-content;
+    height: auto;
+    clip-path: none;
+    padding: 6px 10px;
+    border-radius: var(--ds-radius-md);
+    border: 1px solid var(--ds-h28);
+    background: var(--ds-ground);
+    box-shadow: var(--ds-shadow-md);
+    color: var(--ds-ink-hi);
+    font-size: var(--ds-fz-sm);
+    pointer-events: none;
   }
 
   .whoName {

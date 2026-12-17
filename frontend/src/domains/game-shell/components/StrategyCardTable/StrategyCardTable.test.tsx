@@ -2,6 +2,7 @@ import { act, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { vi } from "vitest";
 import { StrategyCardTable } from "./StrategyCardTable";
+import { useDiceGate } from "@/domains/dice/diceGate";
 
 const card = (initiative: number, name: string, pickedBy: string | null) => ({
   initiative,
@@ -53,6 +54,20 @@ vi.mock("@/domains/network/useNetworkMe", () => ({
 }));
 
 describe("StrategyCardTable - kto wybrał jaką kartę", () => {
+  it("keeps the pick out of reach until a blocking scene ends", () => {
+    render(<MemoryRouter><StrategyCardTable /></MemoryRouter>);
+    const table = screen.getByRole("region", { name: "Strategy Cards on the table" });
+    act(() => useDiceGate.getState().setScene(true));
+    try {
+      expect(table).not.toBeVisible();
+      expect(table).not.toHaveAttribute("data-decision-zone");
+    } finally {
+      act(() => useDiceGate.getState().setScene(false));
+    }
+    expect(table).toBeVisible();
+    expect(table).toHaveAttribute("data-decision-zone");
+  });
+
   it("baner właściciela u góry karty i kolejka wyboru w nagłówku", () => {
     vi.useFakeTimers();
     render(

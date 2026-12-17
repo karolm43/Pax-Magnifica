@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { EMPTY_GUIDE_WORLD, type GuideWorld } from "./guides/types";
 import { MilestoneTips } from "./MilestoneTips";
+import { useDiceGate } from "@/domains/dice/diceGate";
 import { useTutorialStore } from "./tutorialStore";
 
 const idle: GuideWorld = { ...EMPTY_GUIDE_WORLD, phase: "action", setupPending: false, myTurn: false };
@@ -31,6 +32,19 @@ beforeEach(() => {
 });
 
 describe("MilestoneTips (live guide)", () => {
+  it("resumes the guide after a blocking scene without marking it seen", () => {
+    world = { ...idle, phase: "strategy", myTurn: true, myCardPicked: false };
+    render(<MilestoneTips />);
+    act(() => useDiceGate.getState().setScene(true));
+    try {
+      expect(card("Pick a Strategy Card")).toBeNull();
+    } finally {
+      act(() => useDiceGate.getState().setScene(false));
+    }
+    expect(card("Pick a Strategy Card")).toBeInTheDocument();
+    expect(s().seenTips).not.toContain("strategy-pick");
+  });
+
   it("shows nothing when no moment is happening", () => {
     render(<MilestoneTips />);
     expect(screen.queryByRole("dialog")).toBeNull();

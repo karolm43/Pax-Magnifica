@@ -69,8 +69,8 @@
 
 .intro {
   margin: 0 0 var(--ds-space-md);
-  font-size: var(--text-meta);
-  color: var(--ds-ink-lo);
+  font-size: var(--text-body);
+  color: var(--ds-ink);
 }
 
 .row {
@@ -87,16 +87,16 @@
 }
 
 .label {
-  font-size: var(--text-body);
-  font-weight: 500;
+  font-size: var(--ds-fz-sm);
+  font-weight: var(--weight-title);
   color: var(--ds-ink-hi);
 }
 
 .description {
   grid-column: 1;
-  font-size: var(--text-meta);
-  line-height: 1.45;
-  color: var(--ds-ink-lo);
+  font-size: var(--text-body);
+  line-height: var(--ds-lh-sm);
+  color: var(--ds-ink);
 }
 
 .control {
@@ -106,6 +106,15 @@
 }
 
 @media (max-width: 36em) {
+  .tabList {
+    padding-inline: var(--ds-space-tight);
+    flex-wrap: wrap;
+  }
+
+  .tab {
+    flex: 1 0 45%;
+    min-height: var(--ds-btn-h-md);
+  }
   .row {
     grid-template-columns: minmax(0, 1fr);
   }

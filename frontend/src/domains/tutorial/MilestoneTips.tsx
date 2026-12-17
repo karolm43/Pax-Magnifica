@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useDiceGate } from "@/domains/dice/diceGate";
 import { IconCircleCheck } from "@tabler/icons-react";
 import { Button } from "@/ds";
 import { Callout, Ticks } from "./Callout";
@@ -68,6 +69,7 @@ function useFinished(current: { id: string; title: string } | null, closed: { cu
  */
 export function MilestoneTips() {
   const world = useGuideWorld();
+  const scenePlaying = useDiceGate((s) => s.scene);
   const touring = useTutorialStore((s) => s.tourShown);
   const markTipSeen = useTutorialStore((s) => s.markTipSeen);
   const clearAsked = useTutorialStore((s) => s.clearAsked);
@@ -84,6 +86,7 @@ export function MilestoneTips() {
   const closed = useRef<string | null>(null);
   const finished = useFinished(live?.guide ?? null, closed);
 
+  if (scenePlaying) return null;
   if (!live) {
     if (finished === null || touring) return null;
     return (

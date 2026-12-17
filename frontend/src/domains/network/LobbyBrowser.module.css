@@ -97,8 +97,9 @@
 }
 
 .fieldLabel {
-  font-size: var(--ds-fz-xs);
-  color: var(--ds-ink);
+  font-size: var(--ds-fz-sm);
+  font-weight: var(--weight-title);
+  color: var(--ds-ink-hi);
 }
 
 .input {
@@ -191,18 +192,30 @@
 }
 
 .soloButton {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 11px 13px;
-  border: 1px solid var(--ds-h22);
+  padding: 11px 36px 11px 13px;
+  border: 1px solid var(--ds-h35);
   border-radius: var(--ds-radius-md);
-  background: rgb(0 0 0 / 0.3);
+  background: var(--ds-field);
   text-align: left;
   cursor: pointer;
   transition:
     border-color var(--ds-dur-fast) var(--ds-ease-standard),
     background var(--ds-dur-fast) var(--ds-ease-standard);
+}
+
+.soloButton::after {
+  content: "→";
+  position: absolute;
+  right: 12px;
+  align-self: center;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: var(--ds-fz-lg);
+  color: var(--ds-select);
 }
 
 .soloButton:hover:not(:disabled) {
@@ -217,7 +230,7 @@
 }
 
 .soloText {
-  font-size: var(--ds-fz-xs);
+  font-size: var(--text-body);
   color: var(--ds-ink);
 }
 

@@ -43,6 +43,13 @@ const KEEP = [
   '[data-tutorial-id="tactical-action"]',
   // The cards and the banner's own controls: Collapse/Expand, "Skip phase", "Next phase".
   '[data-tutorial-id="strategy-cards"] button',
+  '[data-tutorial-id="strategy-cards"] ol',
+  '[data-tutorial-id="strategy-cards"] h2',
+  '[data-tutorial-id="phase-panel"]',
+  '[data-tutorial-id="main-tabs"]',
+  '[data-tutorial-id="economy"]',
+  '[data-tutorial-id="seat-bar"]',
+  "header",
   // The agenda: the card the vote is about, the outcomes, the planets and the two buttons.
   '[data-tutorial-id="agenda-card"]',
   '[data-tutorial-id="agenda-outcomes"]',
@@ -62,19 +69,12 @@ const KEEP = [
 ].join(",");
 /** The other panels: covered only without a better place. */
 const AVOID = [
-  '[data-tutorial-id="phase-panel"]',
   '[data-tutorial-id="map-toolbar"]',
   '[data-tutorial-id="board-hud"]',
   '[data-tutorial-id="chat"]',
-  '[data-tutorial-id="main-tabs"]',
-  '[data-tutorial-id="economy"]',
-  '[data-tutorial-id="seat-bar"]',
   '[data-tutorial-id="search"]',
   '[data-tutorial-id="map-lenses"]',
-  "header",
   "[data-draggable-panel]",
-  '[data-tutorial-id="strategy-cards"] ol',
-  '[data-tutorial-id="strategy-cards"] h2',
 ].join(",");
 /** Windows with their own layer above the tutorial. */
 const WINDOW = ".ds-modal-backdrop, [role='dialog'][data-open], [role='alertdialog'][data-open]";

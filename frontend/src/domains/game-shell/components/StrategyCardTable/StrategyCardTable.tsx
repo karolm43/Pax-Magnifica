@@ -23,6 +23,7 @@ import { clampDragDelta } from "@/utils/keepOnScreen";
 import { TUTORIAL_TARGETS, tutorialTarget } from "@/domains/tutorial/targets";
 import { useCanActAs } from "@/domains/network/useNetworkMe";
 import { useTableView } from "@/domains/navigation/useTableView";
+import { useDiceGate } from "@/domains/dice/diceGate";
 import { useGameData } from "@/state/useGameContext";
 import styles from "./StrategyCardTable.module.css";
 
@@ -85,8 +86,9 @@ export function StrategyCardTable(): ReactElement | null {
   );
 
   const tableRef = useRef<HTMLDivElement>(null);
+  const scenePlaying = useDiceGate((s) => s.scene);
   const tableVisible =
-    gameState?.phase === "strategy" && Boolean(cards && cards.length > 0);
+    !scenePlaying && gameState?.phase === "strategy" && Boolean(cards && cards.length > 0);
 
   // The table changes size (picks, collapse) and the window can shrink: trim the
   // current offset so the table never ends up off screen.
@@ -124,7 +126,7 @@ export function StrategyCardTable(): ReactElement | null {
   if (gameState?.phase !== "strategy") return null;
   if (!cards || cards.length === 0) return null;
 
-  const hidden = inAreas && !myPick;
+  const hidden = scenePlaying || (inAreas && !myPick);
 
   return (
     // Full-screen wrapper centring the table; it lets events through

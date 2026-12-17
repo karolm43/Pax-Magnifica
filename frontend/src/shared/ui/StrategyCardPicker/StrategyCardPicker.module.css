@@ -485,7 +485,8 @@
   --sc-hue: var(--ds-h35);
   --hover-lift: 0px;
   --hover-scale: 1.04;
-  transform: rotate(var(--rot)) translateY(var(--lift)) scale(var(--scale));
+  --arc-offset: calc(var(--lift) * var(--arc-depth, 1));
+  transform: rotate(var(--rot)) translateY(var(--arc-offset)) scale(var(--scale));
   transform-origin: bottom center;
   transition:
     filter var(--ds-dur-fast) var(--ds-ease),
@@ -507,11 +508,11 @@
   from {
     opacity: 0;
     transform: rotate(calc(var(--rot) * 0.3))
-      translateY(calc(var(--lift) + 40px)) scale(calc(var(--scale) * 0.9));
+      translateY(calc(var(--arc-offset) + 40px)) scale(calc(var(--scale) * 0.9));
   }
   to {
     opacity: 1;
-    transform: rotate(var(--rot)) translateY(var(--lift)) scale(var(--scale));
+    transform: rotate(var(--rot)) translateY(var(--arc-offset)) scale(var(--scale));
   }
 }
 
@@ -540,7 +541,7 @@
 .card:hover,
 .card:focus-visible {
   z-index: 5;
-  transform: rotate(var(--rot)) translateY(calc(var(--lift) + var(--hover-lift)))
+  transform: rotate(var(--rot)) translateY(calc(var(--arc-offset) + var(--hover-lift)))
     scale(calc(var(--scale) * var(--hover-scale)));
   --glow-blur: 20px;
   --glow-strength: 85%;
@@ -548,9 +549,26 @@
   --depth-alpha: 0.45;
 }
 
+.pickHint {
+  display: grid;
+  place-items: center;
+  min-height: var(--ds-btn-h-md);
+  margin: 0;
+  padding-inline: var(--ds-space-md);
+  background: var(--ds-rail);
+  color: var(--ds-ink-hi);
+  border-radius: var(--ds-btn-radius);
+  font-size: var(--ds-fz-sm);
+}
+
+.card[data-selected] .cardImage,
+.card[data-selected] .cardFallback {
+  outline: 3px solid var(--ds-select);
+}
+
 .card:focus-visible {
   outline: 2px solid var(--ds-accent);
-  outline-offset: 2px;
+  outline-offset: 4px;
 }
 
 /* Not pickable (taken / nobody up): dimmed, but hover/focus still works. */
@@ -690,6 +708,25 @@
   filter: grayscale(1) brightness(0.7) contrast(1.05);
 }
 
+/* Leave the dock clear when the pick order wraps on laptop screens. */
+@media (max-height: 850px) {
+  .root[data-layout="fan"] {
+    --arc-depth: 0.36;
+    gap: var(--ds-space-tight);
+  }
+
+  .header {
+    max-width: min(94vw, max(560px, 100vw - 660px));
+    margin-bottom: 0;
+    gap: 2px;
+    padding-block: 8px;
+  }
+
+  .pickOrder { gap: 4px; }
+  .pickSeat { padding: 2px 6px 2px 3px; font-size: var(--text-body); }
+  .cards[data-layout="fan"] { padding-top: 32px; }
+}
+
 @media (max-width: 1400px) {
   .card {
     --hover-scale: 1.035;
@@ -717,7 +754,7 @@
   .card:hover,
   .card:focus-visible {
     z-index: 5;
-    transform: rotate(var(--rot)) translateY(var(--lift)) scale(var(--scale));
+    transform: rotate(var(--rot)) translateY(var(--arc-offset)) scale(var(--scale));
   }
 
   .root[data-intro],

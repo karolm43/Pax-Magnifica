@@ -15,7 +15,7 @@
 // The window cannot be dismissed: setup must finish before the strategy phase starts.
 // "Skip setup (random)" is a host shortcut only with the "Skip buttons" testing setting.
 
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { FullscreenWindow, buttonClass } from "@/ds";
 import { useLocation, useParams } from "react-router-dom";
@@ -68,6 +68,7 @@ export function GameSetupOverlay() {
 
   const setup = gameState?.setup ?? null;
   const [busy, setBusy] = useState(false);
+  const readyHintId = useId();
   // Single-screen gate: the player who confirmed they are the only one looking at the screen.
   const [gatedFor, setGatedFor] = useState<string | null>(null);
   // Local secret pick, keyed by player so a screen hand-off never carries it over.
@@ -140,6 +141,9 @@ export function GameSetupOverlay() {
     (picked !== null && setup.candidates.includes(picked));
   const alreadyReady =
     !!home && (home.ready || (subjectId !== null && readySet.has(subjectId)));
+  const readyHint = !secretOk
+    ? "Choose a secret objective to keep."
+    : draftErrors[0];
   const canReady =
     !!home &&
     !!subjectId &&
@@ -296,8 +300,7 @@ export function GameSetupOverlay() {
                 {setup.candidates.length > 0 ? (
                   <>
                     <p className={styles.lead}>
-                      Choose the objective you keep. The other one is shuffled back into
-                      the secret objective deck.
+                      Keep one objective. The other goes back into the deck.
                     </p>
                     <div className={styles.choices}>
                       {setup.candidates.map((id) => {
@@ -340,14 +343,20 @@ export function GameSetupOverlay() {
               {alreadyReady ? (
                 <WaitingList players={players} ready={readyIds} selfReady />
               ) : (
-                <button
-                  type="button"
-                  className={buttonClass("primary", "lg")}
-                  disabled={!canReady}
-                  onClick={onReady}
-                >
-                  Ready
-                </button>
+                <div className={styles.readyRow}>
+                  <span id={readyHintId} role="status" className={styles.readyHint}>
+                    {readyHint}
+                  </span>
+                  <button
+                    type="button"
+                    className={buttonClass("primary", "lg")}
+                    disabled={!canReady}
+                    aria-describedby={readyHint ? readyHintId : undefined}
+                    onClick={onReady}
+                  >
+                    Ready
+                  </button>
+                </div>
               )}
             </div>
           </footer>

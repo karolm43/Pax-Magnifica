@@ -16,6 +16,17 @@
   overflow: hidden;
 }
 
+/* Keep the phase details and coach reachable above the left end of the fan.
+   The full height returns as soon as the player folds the cards. */
+@media (min-width: 1100px) and (max-height: 850px) {
+  :global(body:has([data-tutorial-id="strategy-cards"][data-decision-zone]:not([data-collapsed]))) .panel {
+    max-height: 28dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+  }
+}
+
 /* Docked above the board on a phone (see .gameStateOverlay), so it spans it. */
 :global(.mobile) .panel {
   width: auto;
