@@ -233,6 +233,26 @@ describe("FactionSummary DS catalog isolation (T-0677)", () => {
   });
 });
 
+describe("FactionSummary faction component lore (T-0678)", () => {
+  it("the sleeper chip popover shows the sleeper lore", async () => {
+    const TITANS: FactionInfo = { ...SOL, id: "titans", name: "The Titans of Ul" };
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={client}>
+        <FactionSummary faction={TITANS} />
+      </QueryClientProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Sleeper tokens/ }));
+
+    expect(
+      await screen.findByText(/Half-buried in moss and stone/),
+    ).toBeVisible();
+  });
+});
+
 describe("FactionSummary starting technologies (T-0595)", () => {
   it("shows a tech-choosing faction's options read-only for the start of the game", () => {
     const WINNU: FactionInfo = {

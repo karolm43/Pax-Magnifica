@@ -64,6 +64,7 @@ import {
   factionComponents,
 } from "./factionComponents";
 import { assetUrl } from "@/shared/assets/resolveAsset";
+import { CardLore } from "@/shared/ui/DetailsCard/CardLore";
 import styles from "./FactionSummary.module.css";
 
 /** Kolejność slotów liderów — jak w panelu gracza (agent → commander → hero). */
@@ -356,6 +357,7 @@ function FactionComponentChip({ component }: { component: FactionComponent }) {
             }
           />
           <DetailsCard.Section title="Role" content={component.description} />
+          <CardLore kind={component.lore.kind} id={component.lore.id} />
         </DetailsCard>
       </SmoothPopover.Dropdown>
     </SmoothPopover>

@@ -1,4 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { OFFICIAL_SOURCES } from "@/entities/data/officialSources";
+import { planets } from "@/entities/data/planets";
+import {
+  factionComponentFactionIds,
+  factionComponents,
+} from "@/domains/setup/factionComponents";
 import { CARD_LORE, LORE_ALIASES } from "./cardLore";
 import { lookupCardLore, unitLoreId } from "./lookupLore";
 
@@ -59,6 +65,32 @@ describe("lookupCardLore", () => {
     }
     expect(CARD_LORE.leader).not.toHaveProperty("xxchahero");
     expect(CARD_LORE.leader).toHaveProperty("xxchahero-te");
+  });
+
+  it("every official faction component resolves to non-empty lore (T-0678)", () => {
+    // DS components carry `source: "ds"` and get their own guard with their lore
+    // texts (T-0682); the official guard skips them here.
+    for (const factionId of factionComponentFactionIds()) {
+      for (const blackSpectrumPlots of [false, true]) {
+        for (const component of factionComponents(factionId, blackSpectrumPlots)) {
+          if (component.source === "ds") continue;
+          expect(
+            lookupCardLore(component.lore.kind, component.lore.id),
+            `${factionId}:${component.id}`,
+          ).not.toBeNull();
+        }
+      }
+    }
+  });
+
+  it("every official planet has non-empty planet lore (T-0678)", () => {
+    const officialIds = new Set(
+      planets.filter((planet) => OFFICIAL_SOURCES.has(planet.source)).map((planet) => planet.id),
+    );
+    expect(officialIds.size).toBeGreaterThan(0);
+    for (const id of officialIds) {
+      expect(lookupCardLore("planet", id), id).not.toBeNull();
+    }
   });
 
   it("szablon obejmuje aktywne karty każdego rodzaju", () => {

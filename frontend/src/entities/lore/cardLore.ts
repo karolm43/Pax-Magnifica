@@ -562,6 +562,7 @@ const feature: LoreMap = {
   "custodian": "Automated Lazax defense turrets and robed Winnaran keepers stand watch over the ruined spires of Mecatol City, holding the seat of the First Empire until a house proves strong enough to claim it.", // Custodians
   "wormhole_delta": "Pale violet frost shimmers across the threshold of the Creuss Gate. Foreign probes sent through the aperture return only blank telemetry and cracked optical lenses.", // Delta Wormhole
   "dmz_large": "Neutrality beacons pulse across every orbital band, warning rival fleets to keep their weapon bays cold under penalty of immediate Council sanction.", // Demilitarized Zone
+  "dimensionaltear": "Flesh knits thick around the rift's anchor, where a Vuil'raith gateway holds open against the dock's shadow. Hulls fold through the seam and emerge without ever crossing open space.", // dimensionaltear
   "egress": "A blinding seam tears open along the Fracture's edge, spitting scorched warships back into normal space with their armor plates still popping from the thermal shock.", // Egress
   "entropicscar": "Hull alloy pits and flakes within minutes of crossing the boundary, while shipboard chronometers drift out of sync. Even the Jol-Nar survey tenders mark the zone in solid red.", // Entropic Scar
   "wormhole_epsilon": "A sharp crimson fissure vibrates along an unlisted frequency just outside the Core. Imperial charts show empty vacuum until rebel cutters spill across the lane.", // Epsilon Wormhole
@@ -573,6 +574,7 @@ const feature: LoreMap = {
   "ionalpha": "Crackling sheets of blue plasma sweep across the system, flooding every sensor array with white static before the storm front shifts toward a distant aperture.", // Ion Storm Alpha
   "ionbeta": "Charged amber arcs dance across cruiser shields, scrambling long-range optics and forcing gunners to fire by manual rangefinder.", // Ion Storm Beta
   "mirage": "Where the star charts showed only empty void, an uncharted world now turns in the sensor glare, its coastlines veiled in mist and rising interceptor trails.", // Mirage
+  "naalu0": "In the crystal cities of Druaa, council business is settled by telepathic regard long before envoys speak a word aloud. Visitors leave unsure whether answers were given or simply found waiting in their own thoughts.", // naalu0
   "nebula": "Dense clouds of ionized dust swallow starlight and choke sublight thrusters. Cruisers enter blind at half-speed, their hull sensors reduced to point-blank range.", // Nebula
   "relictoken": "A faint, rhythmic pulse rises from the shattered masonry of a pre-Lazax vault, repeating a sequence no living linguist can translate.", // Relic Token
   "severed": "A jagged wall of disrupted space cuts straight across the hyperlane, leaving pursuing cruisers stalled against a dead end.", // Severed
@@ -1312,6 +1314,7 @@ const planet: LoreMap = {
   "loki": "Cold and wracked with violent storms, Loki still hosts several Yssaril and human colonies, some of which have engaged in escalating shadow-conflicts.", // Loki
   "lor": "Wreathed in vast seas of methane ice. Seafloor drilling platforms harvest rare crystals used in advanced computers and energy weapons.", // Lor
   "ocean2": "Although usually badly degraded by water and time, shipwrecks remain fascinating areas of exploration and study, whether those ships sailed sea or stars.", // Lost Fleet
+  "loststation": "A scarred station turns slowly above its berths, running lights blinking over hulls left dark at the docks. Salvage crews hail the silent channels and keep their distance, unsure whether anyone still answers.", // Lost Station
   "luthieniv": "A mid-sized gas giant with unusually rich gas clouds, Luthien VI's populace live in floating cities in a narrow habitable zone just below the outer layer.", // Luthien VI
   "maaluuk": "Mostly pungent marshland and mudplains. Original world of the Naalu race, which now enslaves the winged Miashan to work its great iron-extraction plants.", // Maaluuk
   "mallice": "Trapped in a space believed to be beyond our universe, a shimmering world of strange energies and disconcerting warping of physical laws sitting at the heart of a strategically vital wormhole nexus.", // Mallice
