@@ -1,7 +1,7 @@
 ---
 id: T-0691
 title: PAX lore sweep - every PAX-only text we wrote reviewed against the official voice, bad ones rewritten (Opus + humanizer)
-status: open
+status: done
 owner: builder
 scope: mixed
 created: 2026-12-17
@@ -98,3 +98,73 @@ npx vitest --run src/entities/lore
 
 - `dsCardLore.ts` (T-0688..T-0690); official-game entries of `cardLore.ts` (T-0692..T-0695); published texts;
   lookup code; `docs/PAX_COVERAGE.md`.
+
+## Result
+
+Changed files:
+- `frontend/src/entities/lore/paxLore.ts`: 10 Absol entries rewritten (affirmation, emergency1-4, sites, limits, techquantumcore, unit plenaryorbital, relic absol_plenaryorbital); `absol_syncretone` / `absol_tyrantslament` emptied (keys kept) so the restored printed text in `cardLore.ts` shows; 4 new changed-card entries under official ids: promissoryNote `antivirus`, `favor`, `ragh`, technology `l4`. Rest kept.
+- `frontend/src/entities/lore/cardLore.ts`: 58 scoped `ours` entries rewritten (Absol agendas, 4 BSP alliances, units, Absol relics, 16 Uncharted Space systems, 29 planets), 31 kept; 95 new (37 DS systems d01-d36, 55 DS home planets, relics `bsp_metalivoidarmaments` (ours), `bsp_metalivoidshielding` and `bsp_thesilverflame` (printed TE text verbatim)). Printed Absol flavour restored for `absol_shardofthethrone2`, `absol_syncretone`, `absol_tyrantslament` (typos/double spaces/italics dropped); `absol_shardofthethrone3` kept as ours (printed has "wothy" typo and repeats shard 1).
+- `frontend/src/entities/lookup/relics.test.ts:66`: assertion pinned the old Shard (2) wording "Elder Qanoj"; now `"Qanoj watched the light"` (same intent: copy 2 reads its own lore). Neighbour file outside the ticket's list - flagged for review.
+- `docs/PAX_LORE_AUDIT.md`: regenerated.
+- `docs/audit/2026-12-17/lore/T-0691.md`: verdict table (id | kept/rewritten/new) + 8 before -> after pairs.
+
+QA (run in this session):
+- `uv run python scripts/lore_provenance.py`: diff vs baseline - cardLore relic official 21 -> 23, variant 2 -> 5, ours 8 -> 6; system ours 254 -> 291; planet ours 187 -> 242; paxLore promissoryNote 0 -> 3, technology 1 -> 2. All other rows identical. **Deviation from "counts identical"**: the official/variant rise comes only from published texts this ticket asked to add (bsp_metalivoidshielding, bsp_thesilverflame = official reprint match; Absol shard 2 / Syncretone / Tyrant's Lament = variant restore). No pre-existing official/variant entry was edited (every edited key was in the `ours` scope list).
+- `uv run python scripts/gen_lore_template.py --pax --write`: wrote paxLore.ts (entries preserved) + PAX_LORE_AUDIT.md.
+- `uv run pytest -q tests/test_gen_lore_template.py`: 6 passed.
+- `npx tsc --noEmit -p tsconfig.app.json`: exit 0. `npx eslint src/entities/lore`: exit 0 (also `relics.test.ts`: clean).
+- `npx vitest --run src/entities/lore`: 6 files, 36 tests passed (dsCardLore.test.ts green at run time).
+- `npx vitest --run src/entities/lookup/relics.test.ts`: 3 passed (after the assertion update).
+- Punctuation scan of all 169 added lines: no em/en dashes, double hyphens or curly quotes.
+
+Relic check (every relic of an enabled official source or in `pax.json` resolves to non-empty lore, via `cardLore`/`paxLore`/`LORE_ALIASES`): 53 ids checked, all resolve except `enigmaticdevice` (`fake_relics.json`, source pok) - pre-existing gap, out of scope; lookup code untouched. The `bsp_metalivoid*` / `bsp_thesilverflame` gap reported in Context is closed by the new `cardLore.ts` entries (no aliases needed).
+
+Skipped: full backend/frontend suites (text-only change; CPU screenshot sweep running).
+
+### Anti-vacuity
+Pure text change, no new behaviour. The only test touched (`relics.test.ts`) was observed red with the new lore and the old assertion (`expect(lores[1]).toContain("Elder Qanoj")` failed), then green after the assertion update - so it does read the shard-2 text.
+
+Open questions:
+- Accept the official/variant count increase above (the ticket required adding these published texts)?
+- `enigmaticdevice` has no lore entry (official PoK fake relic) - separate ticket?
+### Attempt 2
+
+Blind round 1 follow-up. Open questions from attempt 1 answered by the user: the official/variant count rise is accepted; `enigmaticdevice` goes to the Backlog.
+
+Changed: `frontend/src/entities/lore/cardLore.ts` only (57 system/planet string values: 34 systems, 23 planets; ids, comments and structure unchanged); `docs/audit/2026-12-17/lore/T-0691.md` (new "Attempt 2" section: scope, templates broken up, named-place check, the 57 ids, before -> after for the 5 flagged entries). `paxLore.ts` unchanged, so `PAX_LORE_AUDIT.md` was not regenerated.
+
+- Flagged entries reworked: `debrbrae` (keeps the long landing fields as the fact that turns the line), `avicenna`, `vioss` (pencil-circle ending kept, triad gone), `d115`, `d108` (no traffic or lingering-visitor idea).
+- Whole-scope read (DS d01-d36, DS home planets, US d100-d123 and their planets): broke the setting + "crews/pilots do X" ending (now speech, sensor or survey logs, a traffic notice, a cargo manifest, an unsigned note, or a closing fact), visitors-stay closers, negative-universal openers, sky/scenery openers and trait triads; no repeated two-word opener left in scope. Entries the blind round called clean and one-fact-turn entries kept.
+- Named places: "Lazax training" / "Ichal Nebula" (Hope's End) and "Sumerian Station" are sourced in `assets/planets/hopesend.json` and `assets/planets/arcturus.json` flavourText, and occur only in 53/66/arcturus/hopesend (T-0695 scope, untouched). No unsourced named place in this ticket's scope.
+
+QA (this session):
+- `uv run python scripts/lore_provenance.py`: identical to attempt 1 (no row changed).
+- `npx tsc --noEmit -p tsconfig.app.json`: exit 0. `npx eslint src/entities/lore`: exit 0.
+- `npx vitest --run src/entities/lore src/entities/lookup/relics.test.ts`: 7 files, 39 tests passed.
+- Punctuation scan of all 179 added lines: no dashes, double hyphens or curly quotes. Pattern scan: remaining hits are reviewed false positives or blind-round-clean entries (moln, sanvit, dorvok).
+- Skipped: generator run and test (paxLore.ts unchanged), full suites (text only).
+
+Anti-vacuity: text-only rework, no behaviour change.
+
+### Attempt 3
+
+Blind round 2 follow-up, last rework round. Re-read `docs/LORE_STYLE.md` §4 (System, Planet, Unit, Agenda) and §7 (process rules, set-level template list).
+
+Changed: `frontend/src/entities/lore/paxLore.ts` (5 values: agendas `absol_spending`, `absol_pax`, `absol_limits`, `absol_emergency4`; unit `plenaryorbital`); `frontend/src/entities/lore/cardLore.ts` (28 values: agenda `absol_limits`, unit `plenaryorbital`, systems d01 d06 d36 d102 d106 d108 d112 d114 d116 d118, planets echo demis detic drah hau vess zarr rhune debrbrae larred troac delmor kjalengard louk susuros chrion); `docs/PAX_LORE_AUDIT.md` (regenerated); `docs/audit/2026-12-17/lore/T-0691.md` ("Attempt 3" section with before -> after for the flagged entries). Ids, comments and structure unchanged.
+
+- All six flagged changed entries reworked (d36, plenaryorbital, demis, detic, echo, d01).
+- Flagged kept entries: `absol_spending` and `absol_pax` (paxLore) moved out of the chamber; `absol_limits` rewritten in both files. `frln1` is published PoK text (provenance `official`), left unchanged. `druaa` is the printed base-game Druaa flavour (system 09, class `official`, T-0695 scope), left unchanged.
+- Set-level: setting + locals/crews endings, faction habit + dry closer, negative-universal closer, claims/owners/contract motifs and repeated "Every" openers broken up; registers moved toward dread, warmth and cold military.
+- Uncharted Space brought to §4: invented garrison, tax assessors, traffic offices, notice/liability, patrol orders, Council budget, governor, the fleet that never came (debrbrae) and the yard's history (larred) removed.
+- Invented-history check: `hau` and `demis` sourced in `dsFactionLore.ts` (Bentor vault manifests and Vaden syndicates; Augur underground cities and observatories); `zarr` and `inan` carry no history; `detic` was unsourced and is replaced.
+
+QA (this session):
+- `uv run python scripts/lore_provenance.py`: identical to attempt 1.
+- `uv run python scripts/gen_lore_template.py --pax --write`: wrote paxLore.ts (new texts verified preserved) and PAX_LORE_AUDIT.md.
+- `uv run pytest -q tests/test_gen_lore_template.py tests/test_tickets.py`: 12 passed.
+- `npx tsc --noEmit -p tsconfig.app.json`: exit 0. `npx eslint src/entities/lore`: exit 0.
+- `npx vitest --run src/entities/lore src/entities/lookup/relics.test.ts`: 7 files, 39 tests passed.
+- Punctuation scan of all 181 added lines: clean. Pattern scan: no repeated two-word openers; one "Every" opener left in scope (d13); remaining hits are false positives or blind-round-clean entries (moln, sanvit, dorvok, silence, prism).
+- Skipped: full suites (text only).
+
+Anti-vacuity: text-only rework, no behaviour change.

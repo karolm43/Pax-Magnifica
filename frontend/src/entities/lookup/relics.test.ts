@@ -63,7 +63,7 @@ describe("getRelicCopyData (T-0245)", () => {
     expect(lores.every((text) => Boolean(text))).toBe(true);
     // Copy 1 reads the official card's lore, copy 2 its own.
     expect(lores[0]).toContain("broken piece of the Throne");
-    expect(lores[1]).toContain("Elder Qanoj");
+    expect(lores[1]).toContain("Qanoj watched the light");
   });
 
   it("falls back to the base card without a copy number or a payload entry", () => {

@@ -32,6 +32,11 @@ the guide says, what was rewritten where, and the best before / after pairs.
 - Summary inputs: `docs/LORE_STYLE.md`, `docs/audit/2026-12-17/lore/T-0688.md` .. `T-0694.md`.
 - Process (user decision 2026-12-17): early calibration (~20 entries, blind round) before the rest; batches with a
   whole-map read after each; see docs/LORE_STYLE.md §7.
+- **Carried over from T-0691 (blind round 3, orchestrator 2026-12-17):** flagged in `cardLore.ts`: `d22` (closer explains the
+  gesture), `ogdun` (habit + dry closer naming the Queens), `solitude` (stock grandeur closer), kept `dalbootha` and
+  `darien` (brochure field notes), and `aw1` in `paxLore.ts` (setting with no observer). Set-level in system/planet
+  entries: 'still stands / kept on purpose' memorial lines, children as the emotional beat, habit + dry closer naming an
+  authority, runs of place-possessive openings, echoes of the §4 Wellon / Rhune / Echo models.
 
 ## Steps
 

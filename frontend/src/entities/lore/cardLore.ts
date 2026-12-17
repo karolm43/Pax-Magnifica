@@ -126,12 +126,12 @@ const agenda: LoreMap = {
   "disarmament": "Council buyback barges lifted off from Centauri with their holds stacked to the ceiling with decommissioned pulse-rifles and stripped walker chassis. In the governor's office, the rebuilding vouchers sat neatly beside a fresh cargo manifest.", // Compensated Disarmament
   "conventions": "Archon Tau hangs gray and dead in the skies above Archon Ren, its continents still scarred by Sol and Letnev bombardment. Elder Junn placed a sealed vial of its ash on the Speaker's podium and returned to his seat.", // Conventions of War
   "covert": "The bill arrived on the delegates' desks with entire paragraphs blacked out under Tribuni seal. Senators cast their votes in silence, glancing toward their intelligence aides in the upper gallery for a nod or a shake of the head.", // Covert Legislation
-  "absol_spending": "Xander Alexin Victori III closed the leather-bound ledger and locked it inside his desk drawer. Four million aurei had moved out of the Council's reserve before dawn, routed through three shell accounts on Sumerian Station.", // Discretionary Spending [Absol]
+  "absol_spending": "Xander Alexin Victori III closed the leather-bound ledger and locked it in his desk drawer. Four million aurei had left the Council's reserve before dawn, through three accounts nobody on the audit committee had heard of.", // Discretionary Spending [Absol]
   "economic_equality": "Across the core shipping lanes, automated tariff algorithms drained the surplus vaults of Arretze and credited the treasuries of the rim republics. Waech Sla read the market ticker once, then summoned his factor-captains.", // Economic Equality
-  "absol_emergency1": "The great bronze bell atop the Winnaran spire tolled three times in the dark, its low iron ring vibrating through the stone floor of the archive. Mahthom Iq Seerva set down his stylus and reached for his cloak.", // Emergency Session [Absol]
+  "absol_emergency1": "The bell over the chamber rang three times in the dark. In the archive below, the duty clerk set down his stylus and went for his cloak.", // Emergency Session [Absol]
   "absol_emergency2": "Delegates filed into the half-lit rotunda without heralds or ceremonial robes, boots wet from the rain on the Promenade. Aides passed unsealed dispatches down the benches as the gallery doors swung shut.", // Emergency Session [Absol]
-  "absol_emergency3": "\"Half the outer delegations are still in transit!\" Ciel snapped, rising from his bench. High above the floor, Odlynn Myrr tapped the holomap where three border relays had gone dark. \"Then we vote with the houses that are here.\"", // Emergency Session [Absol]
-  "absol_emergency4": "The blast doors dropped shut. Nobody expected the old treaties to last until dawn under the amber lamps.", // Emergency Session [Absol]
+  "absol_emergency3": "\"Half the outer delegations are still in transit!\" Ciel snapped from the lower benches. High above the floor, Odlynn Myrr tapped the holomap where three border relays had gone dark. \"Then we vote with the houses that are here.\"", // Emergency Session [Absol]
+  "absol_emergency4": "The doors opened again an hour before dawn. Outside, the cleaners had already swept the rain off the steps, and the new law had been in force for most of the night.", // Emergency Session [Absol]
   "travel_ban": "Keleres picket cruisers formed a tight ring around the Quann aperture, their transponders broadcasting the interdict in twelve languages. A Hacan bulk freighter cut its drives two hundred kilometers out and drifted dead in the dark.", // Enforced Travel Ban
   "sanctions": "In the third deep of Arc Prime, the grain haulers failed to arrive on schedule. Within three days, the rationing lines stretched three levels up the ventilation shafts, and the Cimm Fenn doubled the guard outside the Baron's lift.", // Executive Sanctions
   "regulations": "The imperial inspector counted four dreadnoughts moored in the orbital cradles above Wren Terra and raised his citation slate. Viscount Unlenn stepped into his path. \"Three capital hulls are active in this sector, inspector. The fourth is undergoing hull salvage.\"", // Fleet Regulations
@@ -168,7 +168,7 @@ const agenda: LoreMap = {
   "seed_empire": "The Winnaran keeper dipped his quill and entered a new crest onto the formal roll of sovereign contenders. Across the table, three older delegations exchanged a long look.", // Seed of an Empire
   "shared_research": "Under the Council's mandate, the great academies opened their lower archives to foreign scholars. In a back alcove on Jol, a Hylar regent and a Sol physicist leaned over the same glowing slate.", // Shared Research
   "plowshares": "Plasma torches cut cleanly through the armored walkers' knee joints. By evening, the stripped durasteel was already being hammered into irrigation pipe for the southern valleys.", // Swords to Plowshares
-  "absol_limits": "When the rotation mandate finally carried the floor, half the crests in the chamber were unfamiliar.", // Term Limits [Absol]
+  "absol_limits": "The rotation list hung outside the Speaker's office, with a line through every name that had held the gavel. By the third year, the delegations whose names were still clean had started voting together.", // Term Limits [Absol]
   "unconventional": "\"Do not enter this into the Chronicle,\" Kuuasi Aun Jalatai said, sliding an unsigned directive across the war table. \"Just make sure the fleet does not reach the gate.\"", // Unconventional Measures
   "wormhole_recon": "Stabilizer rings locked around the flickering spatial apertures, pulling distant arms of the galaxy back within striking distance. Merchant convoys queued at the buoys while border admirals doubled their picket fleets.", // Wormhole Reconstruction
   "wormhole_research": "Aboard the research cruiser orbiting Quann, Rin adjusted the containment coils as the third probe crossed the glowing event horizon. \"Hold the field steady,\" she ordered. \"Wait for the return ping.\"", // Wormhole Research
@@ -180,12 +180,12 @@ const promissoryNote: LoreMap = {
   "<color>_an": "Two marshals traded cipher keys, and for one campaign their captains took orders through a single channel.", // Alliance
   "antivirus": "EXEMPTION.STRING.77-NULL: TARGET VESSEL DESIGNATED NON-HARVESTABLE.\nCOMBAT TERMINATION REMAINS AUTHORIZED. BIOMECHANICAL EXTRACTION SUSPENDED.", // Antivirus (Nekro Virus)
   "bsp_arborec_alliance": "At first the garrison commander only noticed pale pollen clinging to the shipyard gantries. By the time enemy scouts entered the system, half a destroyer hull had already grown around the dock's iron scaffolding.", // Arborec Alliance [BSP]
-  "bsp_argent_alliance": "Argent spotter wings held station just beyond the system rim, feeding live range corrections to every allied flak battery and orbital cannon within three sectors.", // Argent Alliance [BSP]
+  "bsp_argent_alliance": "\"Fire on my mark,\" the Argent spotter said from two systems away. The battery commander never met her, but every shell he fired that day landed where she had told him it would.", // Argent Alliance [BSP]
   "bmf": "Tai laid two fractured monolith shards beside a humming entropic capacitor on the workbench. Within an hour, the alloy had fused into a seamless seal that even a Winnaran archivist could not fault.", // Black Market Forgery (Naaz-Rokha Alliance)
   "blackops": "An unmarked briefing folder slipped beneath the courier's door contained three rim coordinates, a departure window, and a single word: *Proceed.*", // Black Ops (Firmament)
   "blood_pact": "When the Empyrean envoy raised their hand in the rotunda, the allied delegation rose with them without a word exchanged between them. On the dark edge of the system, their picket ships matched bearings.", // Blood Pact (Empyrean)
   "<color>_cf": "\"Stand down the main batteries and hold station at the perimeter buoy,\" the captain ordered, staring at the authenticated Council transponder blinking green on his console. \"We do not cross that line today.\"", // Ceasefire
-  "bsp_ghost_alliance": "Creuss navigators locked the alliance transponder to their flagship's aperture lock, sealing the local lane against rival traffic. Stray fighters slipped out of the Shaleri mist behind every jump.", // Creuss Alliance [BSP]
+  "bsp_ghost_alliance": "Ships that went through the gate with the Creuss came out the far side with more fighters than they had gone in with. The navigators would not say where the extra ones came from, and the pilots in them never seemed to know.", // Creuss Alliance [BSP]
   "iff": "The Creuss navigator handed over a sliver of rune-carved steel, still cold from the Shaleri void. Bolted to a cruiser's prow, it bent the local gravity well until a violet aperture tore open ahead of the bow.", // Creuss Iff (Ghosts of Creuss)
   "crucible": "Violet static crawled across the viewport as the freighter rode the event horizon of the Acheron rift. The hull plates groaned under the Cabal's toll, yet the ship emerged three sectors ahead of its pursuers.", // Crucible (Vuil'raith Cabal)
   "ce": "Cold needles slid into the tactical officer's temple as the L1Z1X uplink stabilized. Every logistics manifest and firing solution in the sector snapped into focus, every line marked in red.", // Cybernetic Enhancements (L1Z1X Mindnet)
@@ -201,7 +201,7 @@ const promissoryNote: LoreMap = {
   "malevolency": "Cold static choked the shipboard comms, and in the dark below decks, old grudges drew blades.", // Malevolency (Obsidian)
   "bsp_mentak_alliance": "Once the Mentak corsairs boarded the crippled flagship, the Table of Captains' prize court claimed more than scrap iron. Sealed dispatch cases and diplomatic writs changed hands before the airlocks even cycled.", // Mentak Alliance [BSP]
   "ms": "Two hundred Sol drop-pods punched through the storm clouds in tight, disciplined rows. Before the local garrison could reach the perimeter wall, Federation marines were already digging in along the ridge.", // Military Support (Federation of Sol)
-  "bsp_muaat_alliance": "Gashlai engineers welded auxiliary drop-racks onto the war sun's outer shell, then billed the allied treasury for every fleet maneuver near the corona.", // Muaat Alliance [BSP]
+  "bsp_muaat_alliance": "\"Another war sun in the fleet, another deck on this one. Take her near a dead star and you'll need a bigger crew manifest.\"", // Muaat Alliance [BSP]
   "nanolink": "The Ral Nel broker weighed the payment in gold before handing over the micro-lattice key. Within minutes the consortium's repair drones were at work on the cruiser's superstructure.", // Nano-Link Permit (Ral Nel Consortium)
   "favor": "Elder Qanoj tapped the silver seal of Archon Ren against his console, and the current motion vanished from the chamber's display. \"The Kingdom calls for a fresh docket,\" he announced into the sudden hush.", // Political Favor (Xxcha Kingdom)
   "<color>_ps": "One datachit passed beneath a cloak. An hour later, an entire delegation sat silent.", // Political Secret
@@ -223,7 +223,7 @@ const promissoryNote: LoreMap = {
   "<color>_ta": "The manifest carried the counter-signet of both treasuries and passed three layers of customs patrols. Before the freighter's engines had cooled, the whole cargo had been moved into the partner's holds.", // Trade Agreement
   "convoys": "Golden-sailed Hacan merchantmen cleared the outer buoys, their diplomatic transponders opening neutral corridors across three hostile borders at once.", // Trade Convoys (Emirates of Hacan)
   "war_funding": "Crate after crate of high-yield Letnev plasma cells rolled off the supply shuttle directly into the allied cruiser's magazines. \"Double the salvo,\" the Barony liaison ordered. \"We settle the ledger after the battle.\"", // War Funding (Barony of Letnev)
-  "bsp_winnu_alliance": "Bearing the imperial transit seal on their hull, allied gunners found old Lazax defense relays still answering ancient IFF codes above the Core and its sacred worlds.", // Winnu Alliance [BSP]
+  "bsp_winnu_alliance": "The old Lazax defense relays over Mecatol Rex still answer to a Winnu recognition code. Allied gunners who carry it shoot a little truer there, and over every world the Lazax once held sacred.", // Winnu Alliance [BSP]
   "bsp_xxcha_alliance": "Archon delegates signed the accord with brass counters already stacked beside their voting consoles. When the border garrisons stood down at dawn, Xxcha envoys walked straight through the open gates to settle beside them.", // Xxcha Alliance [BSP]
 };
 
@@ -645,7 +645,7 @@ const unit: LoreMap = {
   "keleres_mech": "An Omniopiares walker standing at a starport gate speaks with the Council's authority, even if the pilot inside hasn't been paid in three months.", // Omniopiares (keleresm mech)
   "titans_flagship": "The *Ouranos* drifts into orbit with the slow weight of a basalt mountain, waking dormant orbital defenses beneath the crust below.", // Ouranos (titans flagship)
   "pds": "Concrete bunkers, planetary shields, and heavy cannons waiting for careless ships in low orbit.", // PDS I (generic pds)
-  "plenaryorbital": "Anchored above contested hyperlanes, the ring's outer drydocks fabricate hulls around the clock while its inner market bays broker salvage from every passing fleet.", // Plenary Orbital (generic)
+  "plenaryorbital": "\"Don't count the berths,\" the dockmaster told the new quartermaster on her first shift aboard the ring. \"Count the empty ones. It's quicker.\"", // Plenary Orbital (generic)
   "hacan_mech": "The Emirates trust contracts and gold. When negotiations sour on the frontier, they park a Pride of Kenara beside the landing ramp.", // Pride of Kenara (hacan mech)
   "muaat_warsun": "Rough-welded and radiating enough thermal glare to blind standard optics, the Prototype War Sun still boils an ocean dry the moment its main aperture opens.", // Prototype War Sun I (muaat warsun)
   "nomad_mech": "Nobody knows which century built the Quantum Manipulator, only that shots fired at it have an uncanny habit of missing by inches.", // Quantum Manipulator (nomad mech)
@@ -668,7 +668,7 @@ const unit: LoreMap = {
   "bastion_flagship": "Through the orbital smoke above Ordinian, the white-hulled *Egeiro* held high station, its steady transponder signal visible from every trench below.", // The Egeiro (bastion flagship)
   "muaat_flagship": "\"Stoke the crucibles and open the ventral bays!\" The *Inferno* drifted through the blockade like a furnace, casting fresh cruisers straight into the crossfire.", // The Inferno (muaat flagship)
   "cabal_flagship": "Jagged iron ribs and hungry violet light frame the prow of the *Terror Between*, pulling crippled ships straight into its maw.", // The Terror Between (cabal flagship)
-  "tyrantslament": "No shipyard claims its keel, and no admiral holds its command codes. The dark dreadnought drifts into contested orbits on its own schedule, broadsides silent until the first capital ship breaks formation.", // Tyrant's Lament (generic)
+  "tyrantslament": "Its guns open from three directions at once, and the fighters sent against it burn before they are halfway there. The black hull takes the return fire, shrugs off the first hit and keeps shooting.", // Tyrant's Lament (generic)
   "sardakk_mech": "Powered armor bolted straight onto N'orr chitin turns every Valkyrie Exoskeleton into a roaring engine of close-quarters ruin, venting reactive shrapnel every time its plating takes a hit.", // Valkyrie Exoskeleton (sardakk mech)
   "yin_flagship": "\"Set the reactor to manual override and seal the bridge bulkhead,\" the Yin captain told his helmsman. \"Let the *Van Hauge* light the way for our brothers.\"", // Van Hauge (yin flagship)
   "firmament_mech": "Low-profile and coated in thermal baffles, the Viper EX-23 slips past perimeter sensors long before the night watch changes.", // Viper EX-23 (firmament mech)
@@ -838,18 +838,20 @@ const relic: LoreMap = {
   "heartofixth": "\"It should be impossible.\" Feng glanced sidelong at his compatriot. The Thundarian merely stared ahead, as if he did not hear. Feng snorted. \"One day I mean to know the source of this so-called power of yours.\"", // Heart of Ixth
   "titanprototype": "\"I have no name. Perhaps I shall be Dart II,\" the little Titan said, studying the Naaz archaeologist solemnly. \"How about Junior instead?\" Dart offered. \"Yes,\" it nodded. \"I like that name, and I would also like to come with you.\"", // JR-XS455-O
   "lightrailordnance": "A single sparkle was the only warning the Yin fleet had before a massive hole had been punched through the hull of the Van Hauge.\nThen, searing light.", // Lightrail Ordnance
-  "absol_luxarchtreatise": "Written before the fall of the Lazax, the Treatise maps the command doctrines and supply choke points that once broke the Mahact legions. Only three brass-bound copies survived the Twilight Wars.", // Luxarch Treatise [Absol]
+  "absol_luxarchtreatise": "\"Every victory the Lazax ever won is in here. They didn't bother writing down the defeats.\"\n - imperial archivist", // Luxarch Treatise [Absol]
   "mawofworlds": "No larger than a carrier, the spherical lattice held a captive singularity at its heart. As they dumped the planet's entire energy grid into its core, the black hole began to spin, the complex logic-circuitry along the lattice slowly coming to life.", // Maw of Worlds
   "metalivoidarmaments": "The Metali, Empyrean artificers of legend, were said to have created weapons that harnessed the power of space itself.", // Metali Void Armaments
   "metalivoidshielding": "Capable of more than destruction, the Metali also wrapped their ships in nigh-indestructible plating unable to be replicated using today's methods.", // Metali Void Shielding
+  "bsp_metalivoidarmaments": "The Metali weapon drew its charge from the empty space around it. Before giving the order, the gunnery officer counted every dark system on the chart, twice.", // Metali Void Armaments [BSP]
+  "bsp_metalivoidshielding": "Capable of more than destruction, the Metali also wrapped their ships in nigh-indestructible plating unable to be replicated using today's methods.", // Metali Void Shielding [BSP]
   "nanoforge": "Intended to bring prosperity, the forge was twisted into an instrument of war.", // Nano-Forge
   "absol_nanoforge": "Intended to bring prosperity, the forge was twisted into an instrument of war.\nThe planet heaved and shuddered as it merged with the Nano-forge, sputtering as its atmosphere became breathable for the first time.", // Nano-Forge [Absol]
   "neuraloop": "Knowledge. Creation. Control. Have a wonderful day.", // Neuraloop
-  "absol_plenaryorbital": "Gashlai dockworkers praised the ring until Forgemaster Magmus inspected its unarmored docking struts and ordered the foundry barges to strip it for war sun plating.", // Plenary Orbital [Absol]
+  "absol_plenaryorbital": "To the Gashlai who raised it, the ring was proof that their people could build something other than weapons. Magmus called it the most expensive dock in the galaxy, and used it anyway.", // Plenary Orbital [Absol]
   "emelpar": "As the hilt began to fuse with the flesh of her hand, she worried that she should set the scepter aside. But the whispered suggestions in her mind were too useful and insightful to seriously consider such a rash and illogical act.", // Scepter of Emelpar
   "shard": "\"What power does a broken piece of the Throne of Emperors hold? To me, none. But to everyone else...\"", // Shard of the Throne
-  "absol_shardofthethrone2": "Elder Qanoj turned the jagged crystal in his palm, watching red light scatter across the stone walls of his chamber. Six captains had already died to bring it off Mecatol Rex.", // Shard of the Throne (2) [Absol]
-  "absol_shardofthethrone3": "Old Winnaran chronicles claim the scattered shards still recognize one another across the galaxy, awaiting a ruler strong enough to reforge the Throne of Emperors.", // Shard of the Throne (3) [Absol]
+  "absol_shardofthethrone2": "Qanoj watched the light reflect off of the shard and dance about his chambers. It was such a pretty thing. And yet, so many had died for it.", // Shard of the Throne (2) [Absol]
+  "absol_shardofthethrone3": "The shard has always been kept in the safest vault in the capital, and it has always changed hands on the day the capital fell.", // Shard of the Throne (3) [Absol]
   "stellarconverter": "A power great enough to envelop a star, such that its energies might be concentrated...and scattered.", // Stellar Converter
   "codex": "No single tome could contain the collected knowledge of millennia of rulers. Thus, the last Emperor built a massive cruiser, its holds bulging with crystal info-matrices. It roams the outer reaches of the Mecatol system, awaiting a summons that will never come.", // The Codex
   "absol_codex": "No single tome could contain the collected knowledge of millennia of rulers. Thus, the last Emperor built a massive cruiser, its holds bulging with crystal info-matrices. It roams the outer reaches of the Gul system, awaiting a summons that will never come.", // The Codex [Absol]
@@ -859,9 +861,10 @@ const relic: LoreMap = {
   "prophetstears": "\"So you're going to drink a vial of murky liquid we found in a stasis vault on a dead world because you think it's the concentrated genetic essence of an entire species' most brilliant minds...and you think *I'm* being irrational?\"", // The Prophet's Tears
   "quantumcore": "The core burned with the heat of a thousand stars, connections forming and reforming a thousand times per second.", // The Quantumcore
   "thesilverflame": "Shen're Ix Ianovar. The flame beyond time and space.", // The Silver Flame
-  "absol_syncretone": "Connor had heard the Yssaril call the tiny Syncretone \"innocuous\" so many times that he was certain it had to be his by nightfall.", // The Syncretone [Absol]
+  "bsp_thesilverflame": "Shen're Ix Ianovar. The flame beyond time and space.", // The Silver Flame [BSP]
+  "absol_syncretone": "One of many Guild secrets involves a tiny object known as the Syncretone. Connor had heard the damn thing referred to by the Yssaril as 'innocuous' so many times now that he was absolutely positive it must be his by day's end.", // The Syncretone [Absol]
   "thetriad": "The light that shines without reflects the dark it harbors within.", // The Triad
-  "absol_tyrantslament": "The *Tyrant's Lament* answers no hail and carries no house transponder. Patrol logs from three borders describe the same black silhouette dropping out of warp, silencing an orbital battery, and vanishing before pursuit can form.", // Tyrant's Lament [Absol]
+  "absol_tyrantslament": "Instrument of Judgement\nThe Tyrant's Lament has never responded to a hail, and fights under no banner. Wherever it appears, death rains. And then it is gone.", // Tyrant's Lament [Absol]
 };
 
 /** Exploration cards. */
@@ -969,7 +972,7 @@ const system: LoreMap = {
   "69": "Twin suns beat down on Accoen's drifting fungal rafts and the smog-choked domes of Jeol Ir. Research shuttles and heavy freighters jostle for lane priority across the crowded orbital corridors.", // Accoen/Jeol-ir
   "54": "A roaring gravity rift tears through the center of Acheron, ringed by tumbling slabs of fractured crust. Flesh-and-steel cruisers of the Vuil'raith Cabal slip out of the violet haze with their transponders dark.", // Acheron - Vuil'raith
   "118": "Accessible only through an epsilon wormhole, the alternate realm of Ahk Creuxx pulses with fractured crimson light. Exiled Legionnaires drift without armor through its austere expanse, nursing plans to return.", // Ahk Creuxx (Crimson)
-  "d123": "Two wormhole mouths hang over a star that is coming apart at the rim. Survey drones log the flares from a distance and keep clear of the bright edge, where hulls come back scorched.", // Alpha Beta Nova
+  "d123": "Two wormholes open over a star that is coming apart at the rim. Leave either one in the wrong direction, and the first thing the hull sensors report is the temperature.", // Alpha Beta Nova
   "39": "An empty stretch of vacuum torn open by a shimmering orange aperture.", // Alpha Wormhole
   "102": "Deep inside Shaleri space, Andeara orbits beside an alpha wormhole as a dim trading post where captains bargain with the Ghosts of Creuss. Patrol wings hold station over every jump-point.", // Andeara
   "61": "Crackling bands of charged particles whip around Ang's hyperactive magnetosphere, painting the void in sheets of blue fire. Orbital siphon rigs brave the storm fronts to charge experimental batteries.", // Ang
@@ -981,8 +984,8 @@ const system: LoreMap = {
   "37": "Wealthy visitors lounge beneath Arinam's orbital domes while their observation decks face the burning crust of Meer. Luxury suites and lethal solar flares share the same narrow orbital plane.", // Arinam/Meer
   "36": "Grain freighters climbing out of Arnor's green valleys pass crystal barges lifting from Lor's methane seas. The lane between them carries some of the frontier's richest trade.", // Arnor/Lor
   "16": "Three desert worlds orbit a blazing white star in the Emirates of Hacan. Golden-sailed bulk haulers crowd every jump-point, carrying spice, gold and sealed charters to the Core.", // Arretze/Hercant/Kamdorn - Hacan
-  "d120": "Broken rock drifts through orange haze until the stones look like part of the cloud. Miners work the big slabs at the edge and leave the middle alone, where dust blinds the optics and loose iron rattles the hull.", // Asteroid Nebula
-  "d121": "Iron slabs tumble through a shear that bends their paths with every pass. Pilots thread the outer belt when they have to and take the long way around when they can.", // Asteroid Rift
+  "d120": "In the orange haze, the asteroids and the dust are the same color, and a ship's optics cannot tell them apart. The hull can, eventually.", // Asteroid Nebula
+  "d121": "The rift pulls the asteroids here into long curving tails, all bending toward the same empty point. Every so often one of the rocks arrives.", // Asteroid Rift
   "44": "Nickel-iron boulders and shattered moonlets tumble through the transit lane in erratic orbits. Capital ships plot wide detours while automated mining drones strip the drifting stone for hull alloy.", // Asteroids
   "45": "The jagged remains of a planetoid cracked open during the Twilight Wars. Between the tumbling iron slabs, Mentak corsairs carve hidden drydocks out of the largest drifting stones.", // Asteroids
   "79": "Tumbling iron debris crowds the approaches to an alpha aperture. Navigators who thread the shifting gaps gain a vital shortcut. Those who clip a stone join the belt.", // Asteroids Alpha Wormhole
@@ -990,7 +993,7 @@ const system: LoreMap = {
   "71": "Harvester convoys ferry Ba'kal's salt compounds straight to the river-farms of Alio Prima. Despite their contrasting climates, both worlds depend on the same guarded trade loop.", // Bakal/Alio Prima
   "109": "Disarmed patrol buoys drift between pacifist Bellatrix and the refugee docking bays of Tsion Station. Even in wartime, captains hold fire within range of its sanctuary beacons.", // Bellatrix/Tsion Station
   "35": "Sub-zero iodinium rigs on Bereg and humid marshland barges lifting from Lirta IV keep the sector's ore lanes crowded. Mercenary escorts draw double hazard pay against both raiders and arctic sharaks.", // Bereg/Lirta iv
-  "d119": "A beta aperture opens into a cloud that swallows running lights within a few ship lengths. Freighters cross on instruments and emerge with frost on the hull and dust packed into the intakes.", // Beta Nebula
+  "d119": "The beta wormhole here opens into a nebula so thick that a ship coming through has to take its own position on faith. Hulls reach the far side white with frost, as though the crossing had taken a winter.", // Beta Nebula
   "113": "A violent convergence where a black gravity well tugs relentlessly at a neighboring beta aperture. Exiting the shear takes steady hands. A fraction of a degree off course and the keel snaps.", // Beta Rift
   "40": "Swirling bands of ionized dust orbit this ancient spatial rift. Weathered Lazax buoys still broadcast navigation warnings, yet smugglers ride its shifting currents to shake imperial pickets.", // Beta Wormhole
   "73": "Mentak cutters prowl off Cealdri while Xanhact's scorched ruins drift nearby.", // Cealdri/Xanhact
@@ -1005,12 +1008,12 @@ const system: LoreMap = {
   "96a": "Luminous rings gleam above Cronos and over Tallin's divided oceans. Firmament handlers run cells that reach the Core, under the steady hum of local trade.", // Cronos/Tallin (Firmament)
   "32": "University shuttles from depleted Dal Bootha trade archival data daily with xeno-biologists braving Xxehan's tainted skies. The academies stay lit so long as the grain freighters arrive on schedule.", // Dal-Bootha/Xxehan
   "03": "Pilgrimage barges and clone-transports file steadily toward the Monastery of Lucas on Darien. Every vessel entering Yin space broadcasts the morning liturgy on open channels.", // Darien - Yin
-  "d114": "Prosperous Detic anchors the system's trade relays, while flooded Lliot sends raw timber and aquatic produce up to orbit on heavy shuttle barges. Patrol cutters sweep the lane between them to deter opportunistic pirates.", // Detic/Lliot
-  "d104": "Domna sits inside a nebula that folds starlight back on itself along the edges. Ships drop out of the haze close to the ring over the storm coast, often nearer than their charts promised.", // Domna
-  "d111": "Munitions freighters lift from Dorvak's orbital proving yards past the busy commercial docks of Derbrae. Mercenary contractors and planetary governors share the same jump beacons while bidding for surplus ordnance.", // Dorvok/Derbrae
-  "d117": "No stars burn near enough to warm this stretch of dark, leaving admirals a clean sector for fleet maneuvers.", // DS Empty 1
-  "d118": "A bare stretch of dark between charted stars, useful mainly to ships that want to be missed. Smugglers cut their drives here and drift the lane in silence while patrols waste fuel searching the rim.", // DS Empty 2
-  "d101": "Subspace telemetry rebounds off Echo's crystalline ridges seconds out of phase, scrambling long-range sensor locks across the sector. Automated relay buoys mark the distortion boundary for inbound convoys.", // Echo
+  "d114": "Detic and Lliot pass close enough that each pulls on the other's seas. For half of every year the water stands over Lliot's lowlands, while the harbors under Detic's terraces run dry.", // Detic/Lliot
+  "d104": "Inside the Domna nebula, a ship's sensors cannot tell this system from the ones beside it. The Fractal Gate on the planet below seems to have the same trouble, and makes use of it.", // Domna
+  "d111": "Derbrae's traffic control answers a hail in four languages. Dorvok, on the far side of the star, answers in one, and asks what you are carrying.", // Dorvok/Derbrae
+  "d117": "This system's survey entry is a single word long, and the surveyor misspelled it.", // DS Empty 1
+  "d118": "In this empty system, the brightest light for a full day's travel is the one on your own hull.", // DS Empty 2
+  "d101": "\"Two contacts, Captain, half a second apart.\" \"Hail them.\" \"I did. They both said the same thing.\"", // Echo
   "55": "The artificial shell of Elysium hangs around the captive singularity at its hollow core and hums with its output. Dormant stone monoliths ring the Titans' home in unbroken circles, watching every inbound jump vector.", // Elysium - Ul
   "99": "Pre-Lazax ruins scar the moons of Emelpar, and archaeologists and relic hunters dig there for what vanished before the First Empire began.", // Emelpar
   "46": "A featureless expanse of interstellar dark far from any star, worthless to miners, yet prized by fleet commanders as a clean staging lane.", // Empty System
@@ -1020,15 +1023,15 @@ const system: LoreMap = {
   "50": "Silent deep space bathed in nebula glare, handy for cooling reactors and recalibrating drives.", // Empty System
   "77": "Officially uninhabited, which suits black-market brokers transferring cargo in the dark.", // Empty System
   "114": "A jagged wound in spacetime where alloy pits and flakes into cold dust. Standard physics falters inside its rim, and Hylar scholars risk their hulls to log how the decay goes.", // Entropic Scar
-  "d107": "Dense dust fronts sweep Etir V's volcanic plains and choke unshielded intakes within minutes. Heavy bulk freighters still hold low orbit above the storm ceiling, lifting refined hyper-metals out by mass driver.", // Etir V
+  "d107": "Cargo manifest, Etir V: ore, four hundred tonnes. Dust, unlisted, about three tonnes. Recipient advised to unload in vacuum.", // Etir V
   "68": "Wreathed in thick, luminescent nebula dust, Everra's ancient nano-carbon spires glow dimly from orbit. Gas-harvesters slip through the haze to stay clear of passing raiders.", // Everra
   "97": "Bio-research stations ring the lush green horizon of Faunus, running trials the Galactic Council prefers not to audit. Armed corporate yachts keep uninvited inspectors clear of the atmosphere.", // Faunus
-  "d109": "An alpha wormhole hangs close to Fakrenn's storm-wracked orbit, washing its upper atmosphere in orange light. Long-haul convoys skim fuel from its gas moons before diving into the aperture.", // Fakrenn
+  "d109": "Fakrenn's storms reach high enough to arc across the mouth of the alpha wormhole. To a ship coming through, the first thing in the new system is a bolt of lightning.", // Fakrenn
   "fracture2": "A frayed boundary where the twisted physics of the Fracture finally yield to normal space. Exhausted survey crews use it to get out while rival pickets wait outside.", // Fracture Egress Left
   "fracture6": "A shimmering exit corridor framed by drifting shards of crystallized energy. It is the only reliable way out of the deep Fracture. Every fleet leaving has to come this way, and rivals know it.", // Fracture Egress Right
   "fracture3": "A sterile expanse of splintered space where starlight bends at sharp angles. Its deadened sensor profiles make it a favored staging ground for covert operations.", // Fracture Void Left
   "fracture5": "Cold, lightless void laced with faint echoes of broken dimensions. Crews passing through log minor chronometer skips. Heavy armadas use the empty lane anyway.", // Fracture Void Right
-  "d122": "A gamma aperture twists open inside a gravity shear, throwing old wreckage in slow arcs across the lane. Salvage tugs keep to the far side and tow in what they can reach before the current carries it around again.", // Gamma Rift
+  "d122": "Whatever comes through the gamma wormhole here arrives already falling. Around the mouth, the rift keeps the wreckage of the ships that came through too slowly.", // Gamma Rift
   "98": "Drifting clouds of industrial slag and chemical barges mark the approach to Garbozia. Scavenger syndicates comb the old imperial dumping grounds for volatile compounds.", // Garbozia
   "41": "The invisible remnant of a collapsed star that twists light and shears careless hulls. Admirals still slingshot their cruisers along its event horizon, trading hull plating for speed.", // Gravity Rift
   "66": "Buried inside the shifting murk of the Ichal Nebula, Hope's End bristles with forgotten Lazax training bunkers and live ordnance. Only disciplined crews navigate its blinding aurora storms.", // Hope's End
@@ -1142,7 +1145,7 @@ const system: LoreMap = {
   "91b300": "", // Hyperlane
   "91b60": "", // Hyperlane
   "95": "Warm azure seas cover Ikatena beneath a ring of submerged research buoys and Deepwrought relay stations. Orbital scars from the Mahact occupation remain visible along the equatorial shelf.", // Ikatena (Deepwrought)
-  "d105": "Automated ore haulers run a constant conveyor loop between Swog's deep-pit smelters and the orbital fabrication yards of Inan. Local trade guilds pay steep escort fees to keep corsairs off the short transit lane.", // Inan/Swog
+  "d105": "Ore goes up from Swog and comes back down from Inan as plate, so the short lane between the two worlds is never empty. A pilot who stops in the middle of it to check a chart gets shouted at on four channels.", // Inan/Swog
   "115": "Magnetized boulders spin through Industrex's asteroid belt beneath sweeping auroras that bend ship compasses in high orbit. Heavy foundries tap the magnetic storms to cast starship ribs.", // Industrex
   "52": "A cold, ancient sun hangs over the volcanic wastes of Ixth and the silent necropolis of Aior Dol Gorgos. Navigators plot wide of its outer buoys and keep their comms on tight-beam.", // Ixth - Mahact
   "01": "Orbital drydocks, crowded trade rings and disciplined Federation patrol wings surround the blue-green globe of Jord. Federation fleets set out from its lunar yards across the rim.", // Jord - Sol
@@ -1178,21 +1181,21 @@ const system: LoreMap = {
   "92": "Inside a glowing nebula, the cathedral-like station of Revelation hangs above Ordinian's scarred crust. From its fortified rings, the Last Bastion rallies frontier garrisons to hold the line.", // Ordinian/Revelation (Bastion)
   "60": "Perpendicular rings of ice and rock complicate every approach to Perimeter's hardened orbital garrisons. Old Lazax watch-posts still track incoming transponders with crisp imperial discipline.", // Perimeter
   "65": "Deep osmium veins and scarred Twilight Wars battlefields mark Primor as a contested prize. Supply convoys run heavy cruiser escorts along its temperate orbital lanes.", // Primor
-  "d103": "Prism's dense atmosphere splits starlight into blinding spectral bands that interfere with standard optical targeting. Beneath the glare, ancient vault-spires draw steady power from the planet's crystalline crust.", // Prism
-  "d115": "Three modest frontier worlds share a single dim sun and one overtaxed orbital relay. Salvage haulers from Nairb trade scrap alloy at Larred's yards for synthetic rations and clean water from Qaak.", // Qaak/Larred/Nairb
+  "d103": "\"Shutters down and eyes on the panel. Look at it, and you will be seeing colors until supper.\"\n - flight instructor, on the approach to Prism", // Prism
+  "d115": "Larred's yard takes its payment in Qaak grain and pays its welders in Nairb scrap. A trader once tried to settle a bill there in coin, and the yardmaster had to ask Qaak what it was worth.", // Qaak/Larred/Nairb
   "25": "Merchants, smugglers and customs patrols crowd the jump-lanes linking Quann's two continents to the nearby beta aperture. Traders sell their cargo in orbit, before the drives have cooled.", // Quann
   "29": "Communal farm barges from Qucen'n drift past the neon-lit biomodification clinics and cyber boutiques orbiting Rarron's three moons.", // Qucenn/Rarron
   "13": "Vast hive-spires on arid Quinarra and icy boomtowers on Tren'lak feed the war machine of the Sardakk N'orr. Troop transports lift from both worlds in unbroken waves.", // Quinarra/Trenlak - N'orr
   "11": "Asteroid habitats and mobile shipyards drift near the crystal caverns of Lisis II, haunted by the scarred memory of Ragh. Even at anchor, the Clan of Saar keeps its drives warm.", // Ragh/Lisis II - Saar
   "15": "Thick jungle mists shroud Retillion and Shalloq, hiding Yssaril listening posts and shadowed landing pads beneath the canopy. Uninvited fleets lose encrypted orders and fuel tenders to misrouting before any enemy hull shows on scopes.", // Retillion/Shalloq - Yssaril
   "76": "Three worlds span the Rigel star's habitable zone: alkaline industrial ports, ocean resorts, and outer research spires. Trade convoys rarely clear the buoys with empty holds.", // Rigels
-  "d112": "Experimental ion plumes flare across Rysaa's outer ring while sealed bio-domes cling to Moln's toxic crust below. Research consortia treat the twin worlds as a single closed proving ground for frontier colonization.", // Rysaa/Moln
-  "d113": "High-altitude dust storms swallow both Salin and Gwiyun for months at a time, blinding orbital optics. Freighters descend purely on inertial beacons and seal their hulls before touching down.", // Salin/Gwiyun
-  "d110": "The orbital guilds of San-Vit finance cybernetic foundries on barren Lodran in exchange for precision drive assemblies and automated labor frames. Armored couriers patrol the corridor between the two worlds.", // San-Vit/Lodran
+  "d112": "A streak of light leaves Rysaa every few hours and climbs out of the system without slowing. On the far side of the star, Moln keeps its domes shuttered.", // Rysaa/Moln
+  "d113": "Salin and Gwiyun look like twins from orbit, both red and pitted. Only one of them holds still.", // Salin/Gwiyun
+  "d110": "San-Vit buys Lodran's machine parts by the crate and has them delivered by drone. The one time it sent a human courier, he came back with a new arm and a quote for the other one.", // San-Vit/Lodran
   "23": "Extreme axial tilt drags Saudor's days into long, baking shifts while its orbital drydocks hum without pause. Refined alloy from Saudor supplies the whole region.", // Saudor
   "62": "Rusted dreadnought hulks from the Twilight Wars still drift in silent orbit above Sem-Lore's radiation deserts. Salvage crews and solemn pilgrims share the same dim jump-lane.", // Sem-Lore
-  "d116": "Three minor colonies ring a faint dwarf star, linked by slow interplanetary tenders. Mandle's foundries rely on timber and stone from Sierpen, while ships skirt Regnem's unpredictable ion squalls.", // Sierpen/Mandle/Regnem
-  "d100": "Drifting warships from the Twilight Wars orbit Silence in dark rows, their reactors cold and hulls stripped to the ribs. Tug frigates haul fresh wreckage into the orbital slips to rebuild cruiser keels for whoever holds the beacons.", // Silence
+  "d116": "Regnem's ion storms are bright enough to wash Sierpen and Mandle off a ship's optics. From the edge of the system it looks as though only one world lives here, and it is on fire.", // Sierpen/Mandle/Regnem
+  "d100": "\"Not every hull out here is dead, Captain. Mind which ones you board.\"\n - salvage pilot, Silence", // Silence
   "94": "A crimson epsilon aperture yawns in empty space, ringed by the drifting husks of vessels that misjudged its phase. Uninvited ships that approach The Sorrow vanish off long-range scopes before reaching the threshold.", // Sorrow (Crimson)
   "27": "Eight mineral-rich moons circle acid-drenched Starpoint while xeno-biologists study the strange biochemistry of New Albion nearby. Ore haulers and survey vessels keep the local buoys busy.", // Starpoint/New Albion
   "fracture4": "Starlight thins to gray around Styx; smart captains keep their drives primed.", // Styx
@@ -1200,17 +1203,17 @@ const system: LoreMap = {
   "80": "The violent death throes of a red supergiant cast a dull crimson glare across neighboring sectors. Its expanding shockwave has scoured every planet to ash, leaving an impassable wall of fire.", // Supernova
   "111": "Blinding ultraviolet light washes over Tarana while aquatic crews staff the flooded docking bays of Oluz Station. Polarized visors and water-filled airlocks are standard issue on every pier.", // Tarana/Oluz Station
   "22": "Quiet, unhurried, and ignored by admirals until someone needs a discreet staging post.", // Tarmann
-  "d102": "No public transponder marks Tarrock on Council star charts. Vessels cleared for approach drop out of warp in the planet's shadow and dock under automated gun batteries.", // Tarrock
+  "d102": "Tarrock shows no lights from orbit. The power readings from under its crust are high enough to run a city.", // Tarrock
   "100": "A shimmering frozen halo rings uninhabitable Tempesta, glowing with volatile reaction-drive fuel. Tanker fleets queue along the edge of the ice to skim the richest veins.", // Tempesta
   "28": "Live-fire weapon trials light up desolate Tequ'ran while luxury liners drop anchor above import-hungry Torkan. Arms dealers and aristocrats strike private deals between the two orbits.", // Tequran/Torkan
   "56": "A colossal, light-swallowing nebula hides the ancestral anchorage of the Empyrean from foreign optics. Outsiders log only blinding dust. Void-captains steer straight home.", // The Dark - Empyrean
   "117": "Sheared asteroid rubble swirls around a gravity rift guarding The Watchtower, whose silent optics still track every approaching hull.", // The Watchtower
   "21": "Overcrowded orbital habitats ring mineral-poor Thibah, and frontier colonists and deep-space prospectors set out from their docks. Ships refuel quickly and push on toward richer stars.", // Thibah
   "107": "Resource-rich Tiamat lies close to the corsair havens of ruined Hercalor. Local patrol cutters run constant sweeps to keep the raiders on their own side of the star.", // Tiamat/Hercalor
-  "d106": "Diplomatic shuttles and gilded merchant yachts crowd the high anchorages above Troac. Envoys from across the Outer Rim gather in its neutral forum halls to broker treaties away from Mecatol's gaze.", // Troac
+  "d106": "Landing lights crowd Troac's night side from pole to pole, far more of them than a world with so little in its soil should need.", // Troac
   "20": "Crushing gravity locks Vefut II's cities deep underground while orbital antigrav labs float overhead. Shipwrights everywhere prize the field generators built in its workshops.", // Vefut II
   "74": "Orbital mining rings above Vega Major feed raw alloys straight to the propulsion yards of Vega Minor. Starship drives tested here push fleets across half the known galaxy.", // Vega Major/Vega Minor
-  "d108": "Vioss anchors a prosperous frontier trade nexus, its orbital rings lined with bonded warehouses and ship chandleries. Merchant houses guard the system's lanes fiercely against raiders from the outer dark.", // Vioss
+  "d108": "Vioss turns with one hemisphere always under cloud and the other always clear. Seen from the lane, it looks like a half-closed eye.", // Vioss
   "103": "A dense shroud of golden clouds hides Vira-Pics III from orbital scanners. Only local pilots who know the narrow atmospheric corridors land without losing their bearings.", // Vira Pics III
   "78": "Starless deep space devoid of ore, a bare proving ground for experimental drives.", // Void
   "63": "Geothermal plumes vent from Vorhal's rugged plateaus, powering heavy frontier foundries and fortified supply depots. Admirals rely on the system as a rim stronghold.", // Vorhal
@@ -1218,6 +1221,43 @@ const system: LoreMap = {
   "07": "Gleaming spires of Lazax design crown the skyline of Winnu beneath vigilant Custodian patrol wings. Every hull launched from these drydocks carries an oath to restore the First Empire.", // Winnu - Winnu
   "58": "Three worlds of the Atharal Torus orbit close to volatile Phorus: Ylir's ocean platforms, Avar's sheltered caverns, and Valk's skyhooks. Argent strike wings patrol the glare in tight crescents.", // Ylir/Avar/Valk - Argent
   "93new": "Keleres dispatch boats weave steadily between Ylir's ocean platforms, Avar's canyon hangars and Valk's shipyards. Their peacekeeping mandate is thin, stretched across the Atharal Torus.", // Ylir/Avar/Valk Keleres
+  "d01": "*Steady through every storm.*\n - stamped on the rim of Veldyr coinage", // Rhune - Veldyr
+  "d02": "\"Kjalengard control to approaching vessel: state your business. If your business is war, state the hour.\"", // Kjalengard/Hulgade - Kjalengard
+  "d03": "For as long as anyone has kept records, the space around Edyn could not be crossed. The lanes through it now are smooth and well lit, and the Edyn have never said who laid them.", // Edyn/Ekko/Okke - Edyn
+  "d04": "\"Cause no trouble, or have the coin to cover it.\" That is the whole of the law in the Nokar system, and the dock bosses who enforce it accept either.", // Zarr/Nokk - Nokar
+  "d05": "Two worlds share this orbit, and one of them is dead. Solitude's dark disc hangs in the evening sky of Aysis' Rest, and the Lanefir have never built a house that faces away from it.", // AysisRest/Solitude - Lanefir
+  "d06": "The satellites in the Sky Temple system sit exactly where the Kolume charts say they will, to the meter. A few of them are aimed at the approach lane, and the charts say that too.", // Alesna/Azle - Kolume
+  "d07": "Bentor beacons ring the system at a polite distance. A ship that crosses them gets a courteous greeting, a docking slot and, a little later, an invoice for the greeting.", // Benc/Hau - Bentor
+  "d08": "Cheiran traffic control answers a hail before the calling ship has finished its jump. The answer is the same every time: state your purpose, and do not land on Arche.", // Gghurntheta/Arche - Cheiran
+  "d09": "\"Last charted body: Last Stop. Survey beyond this point incomplete.\" The note is still printed on the Council's charts. The Gledge finished that survey long ago, and they are not sharing it.", // LastStop - Gledge
+  "d10": "Ships approaching Avicenna are asked to declare any illness on board. The Sodality's pickets are not checking for quarantine; they are taking notes.", // Avicenna - Kyro
+  "d11": "Survey log, Void system: empty. Probe four reports a mass the size of a moon, moving. Probe four has stopped reporting.", // Void - Ghoti
+  "d12": "\"All vessels in the Zelian system are advised to power down non-essential equipment,\" the beacon repeats. It does not say what happens to vessels that don't.", // Zelian/Gen - Zelian
+  "d13": "Every ship that drops into Hope's Heart hears the same broadcast, recorded years ago in Count Otto P'may's voice: anyone fleeing tyranny may land here. Customs still has to process every one of them.", // Kroll/Idyn/Cyrra - FreeSystems
+  "d14": "Li-Zho customs officers wave every ship through with a bow and a stamped pass. The date on the stamp is wrong by one day, and that will matter, eventually.", // Pax/Vess/Kyr - Lizho
+  "d15": "Pilgrim ships cross the Orad system with their sensors pointed at the deck. It is not a law, only a courtesy, and the Zealots have never explained what would happen without it.", // Orad/Poh - Zealots
+  "d16": "Celdauri ports load faster than any others on the rim, and every freighter that leaves carries one crate more than its manifest lists. The customs office has learned not to ask.", // Louk/Auldane - Celdauri
+  "d17": "Probes sent into the Veil come back, sometimes. When they do, their logs show the probe meeting itself on the way in.", // Biaheo/Empero - Mortheus
+  "d18": "The Florzen drift between their two worlds so freely that nobody can say which one they came from. Ask a Florzen, and you will be offered a contract to find out.", // Delmor/Kyd - Florzen
+  "d19": "\"The Oracle expected you,\" the Cradle's traffic controller tells every ship, before the ship has given its name.", // Demis/Chrion - Augers
+  "d20": "The Ghemina are born two at a time, and their system follows suit: two cold worlds, nearly alike, and two of everything that matters, thrones included.", // Drah/Trykk - Ghemina
+  "d21": "Most star charts leave this system blank, and most pilots know exactly what is in it. The approach to Discordia is better policed than Mecatol's, which surprises everyone the first time.", // Discordia - Tnelis
+  "d22": "The Olradin stripped every refinery orbital over Sanctuary but one. They left that one as they found it, rust and all, so their children would know what the planet used to be for.", // Sanctuary - Olradin
+  "d23": "\"Welcome to Bastion. Please remain in your assigned lane. Your safety is our only concern.\" The lane had been assigned before the ship asked for one.", // Aldra/Beata - Mirveda
+  "d24": "Kortali pickets do not hail. A ship that crosses the border finds them already on an intercept course, shields down and drives at full burn.", // Ogdun/Brthkul - Kortali
+  "d25": "\"Rift off the bow.\" \"Then go through it.\" On a Nivyn bridge, that is the whole conversation.", // Ellas - Nivyn
+  "d26": "Ships arriving at Aitemras for a Clanboyevoy are counted at the edge of the system, and counted again when they leave. The Vaden publish the difference.", // Vadarian/Norvus - Vaden
+  "d27": "Axian courier drones swarm the system, chirping contracts at every ship that enters. A hull that stops to listen comes away with three quotes and a delivery date.", // Axis - Shipwrights
+  "d28": "Vaylar has no moons and no belt worth mining. Every hull the Vaylerians have ever launched was paid for with something taken from somewhere else.", // Vaylar - Vaylerian
+  "d29": "The Flotilla never fully landed. Half the Dih-Mohn still live in orbit over Abyssus in the old ships, and their hull lights ring the planet at night.", // Abyssus - Dihmohn
+  "d30": "Psionic static fills every band around Cymiae. It sounds like a crowd at first, and like a single voice to anyone who listens long enough.", // Cymiae - Cymiae
+  "d31": "Sales droids meet every ship at the edge of the Prind system with a catalogue and a smile. The orbital foundries behind them are, if anything, larger than the catalogue suggests.", // Prind - Rohdhna
+  "d32": "Myko-Mentori pickets in this system have twice greeted ships that had not yet been built. They were very polite about it both times.", // ShiHalaum - MykoMentori
+  "d33": "Bohl-Dhur orbits a lonely star far out on the rim, and until recently nobody knew a world there was worth the trip. The L'Tokk Khrask were in no hurry to correct them.", // BohlDhur - Khrask
+  "d34": "The Kollecc system shows up on sensors as a little less than it really is. Fleets that come looking for the reliquaries usually find the empty half.", // Susuros - Kollecc
+  "d35a": "The rocks in this field are dark on one face and polished bright on the other, as if something once scoured them from a single direction. The bright faces all point the same way, at nothing on any chart.", // Asteroids (DS)
+  "d35b": "The star here is still blowing apart, slowly enough to watch. Each survey draws it a different shape, and the newest chart is already wrong.", // Supernova (DS)
+  "d36": "A dead ore freighter sits wedged between two of the larger rocks here with its running lights still on. It has been blinking the same distress code for longer than that code has been in use.", // Asteroids (DS)
 };
 
 /** Planets. */
@@ -1265,23 +1305,23 @@ const planet: LoreMap = {
   "dalbootha": "A populous planet whose resources have been severely depleted. Well-educated citizenry and many universities, but dependent on foreign imports.", // Dal Bootha
   "darien": "Darien is the heart of the Brotherhood's realm. Here, within the great Monastery of Lucas, rests the Yin, the holy egg from which all the Brotherhood were made.", // Darien
   "ocean3": "The Abyssal zone features such dramatic pressure that even most Hylar need assistance to survive in the lightless depths.", // Deep Abyss
-  "debrbrae": "Derbrae's coastal freeports grew around pre-Imperial ruins that still draw scholars and relic brokers from the Core. Local syndicates enforce strict neutrality within the harbor domes, making the world a favored clearinghouse for frontier trade.", // Derbrae
-  "detic": "Terraced arcologies overlook Detic's deep-water fjords, housing both a wealthy merchant class and sprawling orbital-supply shipyards. Its civic charters date back to the late Lazax era and still command respect across nearby sectors.", // Detic
-  "domna": "The Fractal Gate hangs above Domna's storm-lashed coast, opening and closing on an irregular spatial cadence. Captains brave the unpredictable radiation squalls below for a chance to slip their cruisers through the fold.", // Domna
-  "dorvok": "Heavy weapon foundries scar Dorvak's basalt plateaus, testing mass-driver batteries and planetary siege guns on live armor hulks. Defense contractors from half a dozen sectors bid on its excess ordnance.", // Dorvak
+  "debrbrae": "Derbrae's landing fields run four kilometers end to end, though the biggest ship that lands there needs a tenth of that. Shuttles touch down at one end and taxi for twenty minutes to reach the gate.", // Derbrae
+  "detic": "Seen from low orbit, Detic's terraces look like the rings of a cut tree, hundreds of them stepping down to the sea.", // Detic
+  "domna": "The Fractal Gate on Domna's storm coast opens wherever it likes, but never far. A ship that goes through ends up one system over, usually somewhere quiet.", // Domna
+  "dorvok": "Dorvok's furnaces run on the night side, so from orbit the planet is dark by day and bright by night. Freighter crews call it the backwards world.", // Dorvak
   "druaa": "Despite its oversized poles, one of the most beautiful of planets. Its flowered steppes, violet mountains, and glowing forests are famous across the galaxy.", // Druaa
-  "echo": "Ancient Bi-Phasic Generators hum inside Echo's canyon walls, projecting harmonic beacons far into uncharted deep space. Prospectors who tap the arrays can seed automated relays across empty neighboring sectors.", // Echo
+  "echo": "Survey footage from Echo shows two sets of boot prints leading back to the lander. The team that walked out was one person.", // Echo
   "elnath": "El'nath's local magnetic field is so strong that metallic objects are repelled toward the sky. Specialized tools are required for mining and industrial operations.", // El'Nath
   "elysium": "Larger than a thousand terrestrial planets, Elysium is an artificial shell-world built around the powerful singularity in its hollow heart. Its surface is covered in calm seas and cultivated plains.", // Elysium
   "emelpar": "The legendary ruins on Emelpar's moons must certainly date to before the Lazax, but no other trace of this vanished civilization remains.", // Emelpar
-  "etirv": "Toxic ash storms scour Etir V's crust without pause, yet its exposed heavy-metal seams rival the richest mines in the Rim. Automated strip-excavators run around the clock beneath reinforced blast shields.", // Etir V
+  "etirv": "The ore on Etir V lies close enough to dig with a hand pick, and the air would kill the person holding it within the hour. Shifts are timed by the suits, not the foremen.", // Etir V
   "everra": "Ancient world of red seas and bare rocks. Locals live in wondrous nano-carbon cities built by a mysterious ancient race, and mine nearby nebulae for rare gases.", // Everra
-  "fakrenn": "Persistent dry lightning fuses Fakrenn's ash flats into jagged sheets of conductive glass. Extraction crawlers harvest the charged strata between storms and haul it to fortified processing domes along the crater rims.", // Fakrenn
+  "fakrenn": "The lightning on Fakrenn never stops. The first lander to try it came down with every instrument fused and a hold full of glass that the storms had made out of sand.", // Fakrenn
   "faunus": "Faunus is ecologically rich, which supports the controversial biogenetics research of the Maxis order.", // Faunus
   "fria": "Brutally cold ice world populated only by a few scattered mining camps. Despite its brutal climate, highly prized for its deposits of rare ores used in starship drives.", // Fria
   "garbozia": "Once an Imperial dumping ground, the mixture of mineral and chemical waste on Garbozia has become a resource - and a hazard - of its own.", // Garbozia
   "gral": "Backwater planet with modest resources and an unassuming populace. Most noted for the reliable and affordable vehicles produced in its factories.", // Gral
-  "gwiyun": "Tectonic tremors fracture Gwiyun's basalt crust weekly, venting superheated mineral plumes across the lowlands. Hardened mining domes shelter beneath the northern ridges to tap the geothermal surge.", // Gwiyun
+  "gwiyun": "The ground on Gwiyun moves. Surveyors set their beacons in the evening and find them a hand's width apart by morning, so nobody builds anything there that cannot be dragged.", // Gwiyun
   "hercalor": "Overfarming devastated Hercalor's biosphere. Now the planet is a haven for rogues and pirates.", // Hercalor
   "hercant": "Scorched dunes and ancient canyon-fortresses mark the spiritual home of the Hacan warrior clans. Though harsher than Arretze, its oasis refineries power the Emirates' merchant fleets.", // Hercant
   "hopesend": "Buried in the Ichal Nebula. The Lazax used the toxic wildlife and fierce aurora storms to train their troops. Even now, volatile weapon caches remain hidden beneath its sands.", // Hope's End
@@ -1289,7 +1329,7 @@ const planet: LoreMap = {
   "ocean5": "Drylanders frequently discount the scientific opportunities to be found beneath their own polar ice sheets.", // Ice Shelf
   "ikatena": "With over a million small islands and shallow, warm seas, Ikatena is considered a paradise by many species. Its recent Mahact occupation has left the once-peaceful planet scarred, but resolute.", // Ikatena
   "illusion": "Exists on no known charts and appears deserted to those who stumble across it. However, secretive locals live in cloaked cities heavily defended by swarms of starfighters.", // Illusion
-  "inan": "Pressurized foundry domes ring Inan's equator, turning raw Swog ore into hull plating and heavy reactor casings. Heavy freighters queue continuously at the skyhooks for outgoing charters.", // Inan
+  "inan": "Inan's skyhooks are the first thing a pilot sees: three thin lines running up from the equator into the dark. The loading queue at each one is the second.", // Inan
   "industrex": "With an unusually strong planetary magnetosphere, Industrex also sports an active and quite beautiful atmosphere full of auroras.", // Industrex
   "ixth": "A dry, dead world of black volcanic mountains and molten seas of lava. The great necropolis of Aior Dol Gorgos on the Plateau Imperia is the only evidence of civilization.", // Ixth
   "jeolir": "Heavily industrialized world. Pollution has killed all life outside of dome cities, but twin suns provide constant power for factories and huge population.", // Jeol Ir
@@ -1298,7 +1338,7 @@ const planet: LoreMap = {
   "kamdorn": "Also called the \"Dream Sand.\" The least populated of the Hacan planets, but the center of the Hacan mythology and religion. The only known source of starflowers.", // Kamdorn
   "kostboth": "Kostboth is an infant planet, not yet cooled from its formation. A tiny community of poets and scientists lives in orbit, chronicling the planet's first era.", // Kostboth
   "kraag": "A heavily irradiated world known only for its dust mines. Recently, a massive \"tomb\" of dormant Titans was discovered in the southern hemisphere.", // Kraag
-  "larred": "Modest orbital slips above Larred refit aging freighters and weld replacement armor onto battered patrol hulls.", // Larred
+  "larred": "Larred's slips take nothing bigger than a freighter, and its welders will take any job. Hulls come in scorched and holed and go out the next morning without a mark on them.", // Larred
   "lazar": "The only inhabited world in a forgettable system. Few native resources and rudimentary, often underdeveloped, industries.", // Lazar
   "lazulrex": "Once a subsector capital, Lazul Rex has somehow endured the Twilight Wars unscathed with a fully functional government and economy.", // Lazul Rex
   "lemox": "Its twin space elevators are marvels of engineering, but industry on the planet came to a grinding halt when local spacetime collapsed.", // Lemox
@@ -1307,10 +1347,10 @@ const planet: LoreMap = {
   "lirtaiv": "Covered in vast swamps and fetid bogs. Home to rare biochemical compounds unique to its marshlands used in everything from exotic foods to biogenic drugs.", // Lirta IV
   "lisis": "Primordial world with primitive native life. Potential for terraforming led to the infamous genocide of Saar settlements by Sardakk N'orr, and ongoing conflict between them and Naalu forces.", // Lisis
   "lisisii": "The crystal caverns of Lisis II are the source of most of the Jorun colonists' water and foodstuffs. Notable for the great crescent-shaped valley of Gavar.", // Lisis II
-  "lliot": "Seasonal ocean swells submerge Lliot's lower continents, confining its scattered population to flood-proofed stone spires that preserve centuries of regional records.", // Lliot
+  "lliot": "Most of Lliot lies under water for half the year. The people who live there keep their records upstairs and their boats tied to the front door.", // Lliot
   "lockedmallice": "Trapped in a space believed to be beyond our universe, a shimmering world of strange energies and disconcerting warping of physical laws sitting at the heart of a strategically vital wormhole nexus.", // Locked Mallice
   "lodor": "Wealthy planet ruled by powerful biotech consortiums. Rumored to harbor hidden caches of outlawed bacterial weapons.", // Lodor
-  "lodran": "Corrosive smog hangs over Lodran's subterranean servo-works, where technicians assemble neural interfaces and heavy cybernetic rigs from salvaged frames. Only insulated labor units survive long outside the blast doors.", // Lodran
+  "lodran": "Lodran's air eats unprotected skin in an afternoon, so the workshops are dug in below ground. The people who work in them have replaced more of themselves than visitors find comfortable.", // Lodran
   "loki": "Cold and wracked with violent storms, Loki still hosts several Yssaril and human colonies, some of which have engaged in escalating shadow-conflicts.", // Loki
   "lor": "Wreathed in vast seas of methane ice. Seafloor drilling platforms harvest rare crystals used in advanced computers and energy weapons.", // Lor
   "ocean2": "Although usually badly degraded by water and time, shipwrecks remain fascinating areas of exploration and study, whether those ships sailed sea or stars.", // Lost Fleet
@@ -1318,7 +1358,7 @@ const planet: LoreMap = {
   "luthieniv": "A mid-sized gas giant with unusually rich gas clouds, Luthien VI's populace live in floating cities in a narrow habitable zone just below the outer layer.", // Luthien VI
   "maaluuk": "Mostly pungent marshland and mudplains. Original world of the Naalu race, which now enslaves the winged Miashan to work its great iron-extraction plants.", // Maaluuk
   "mallice": "Trapped in a space believed to be beyond our universe, a shimmering world of strange energies and disconcerting warping of physical laws sitting at the heart of a strategically vital wormhole nexus.", // Mallice
-  "mandle": "Low-grade alloy mills and cramped fabrication bays cover Mandle's dusty plains, churning out replacement thruster manifolds and atmospheric seals for passing tramp freighters.", // Mandle
+  "mandle": "A freighter in need of a seal or a thruster housing can get one on Mandle, once the three freighters ahead of it have had theirs.", // Mandle
   "mr": "Once a splendid place, now a sad devastated wasteland. Only the radiation-shielded Mecatol City, the seat of the powerful Galactic Council, remains habitable.", // Mecatol Rex
   "mrte": "Once a splendid place, now a sad devastated wasteland. Only the radiation-shielded Mecatol City, the seat of the powerful Galactic Council, remains habitable.", // Mecatol Rex
   "meer": "Hellish world immolated in the inferno of its nearby sun. Famed for the fiery majesty of its surface when viewed from the safety of its many orbital stations.", // Meer
@@ -1328,11 +1368,11 @@ const planet: LoreMap = {
   "mirage": "Exists on no known charts and appears deserted to those who stumble across it. However, secretive locals live in cloaked cities heavily defended by swarms of starfighters.", // Mirage
   "mollprimus": "In places lush and rich, in others a barren wasteland. This old Lazax penal colony has prospered under the rule of the governing Mentak Coalition.", // Moll Primus
   "mollprimusk": "In places lush and rich, in others a barren wasteland. Under Keleres charter, this former Lazax penal colony is an unlikely staging post, where pardoned corsairs and seconded Council clerks keep old Mentak cruisers flying on a shoestring budget.", // Moll Primus Keleres
-  "moln": "Beneath Moln's choking silicate dust, pressurized bio-domes cultivate engineered extremophile algae that break down toxic ore into usable plastics and medical compounds.", // Moln
+  "moln": "Nothing native grows on Moln. Everything under its sealed domes was brought in from elsewhere, and a good deal of it has since been changed into things no other world grows.", // Moln
   "mordaiii": "Mined to its bones by the virulent Nekro, Mordai II is reinforced by the graviton energy beams that barely keep the world from collapsing in on itself.", // Mordai II
   "muaat": "The fiery surface of Muaat is uninhabitable to most races. It is home to the Gashlai, and only here can they live outside of their cumbersome ember suits.", // Muaat
   "naazir": "A small planet of high mountains and deep, narrow seas. Cities and vertical farms burrow into cliff faces, while orbital factories produce high tech consumer goods.", // Naazir
-  "nairb": "Radiation-scarred badlands surround Nairb's sealed salvage yards, where armored crawlers drag scrap reactors and derelict hull plates in from ancient crash sites.", // Nairb
+  "nairb": "Old wreckage litters Nairb's surface. The crawlers that drag it to the yards have to steer round the craters it made coming down.", // Nairb
   "nar": "Covered by mild oceans and a small archipelago called The Reef by offworlders. The Circle of Regents makes its home in the underwater city-school of Nuun-Dascha.", // Nar
   "nestphar": "The fungal world of Nestphar is home to the symbiotic Arborec. Nestphar's orbit is filled with Flaah spores that extend its Symphony.", // Nestphar
   "newalbion": "Rare atmospheric composition and biochemistry support lifeforms unlike any other in the galaxy.", // New Albion
@@ -1345,14 +1385,14 @@ const planet: LoreMap = {
   "phantasm": "Exists on no known charts and appears deserted to those who stumble across it. However, secretive locals live in cloaked cities heavily defended by swarms of starfighters.", // Phantasm
   "phlegethon": "A ruined planet for a ruined universe.", // Phlegethon
   "primor": "Large temperate world. Site of several pitched battles during the Twilight Wars due to abundant osmium deposits and a well-educated populace.", // Primor
-  "prism": "Towering crystal stacks inside Prism's Mystic Library encode forgotten technical schematics in shifting bands of refracted light. Guarded archivists barter access to a single facet only when an older design is surrendered in exchange.", // Prism
-  "qaak": "Qaak's temperate river valleys yield reliable harvests for neighboring mining worlds, while stone cloisters on its mesas preserve pre-Twilight star charts.", // Qaak
+  "prism": "The Mystic Library on Prism takes no money. To read one design from its crystal stacks, a visitor must leave one of their own behind, and the stacks keep what they are given.", // Prism
+  "qaak": "Qaak grows more food than it can eat and has no dock big enough to ship it. Its farmers sell to whatever lands, and haggle with whoever is flying it.", // Qaak
   "quann": "Since the discovery of the Alpha Wormhole, this temperate planet with two continents and one large ocean has been a haven for traders and smugglers alike.", // Quann
   "qucenn": "After the Twilight Wars, existed for centuries as a near-utopia of scattered communal farms free from governmental interference.", // Qucen'n
   "quinarra": "Enormous and oceanless. It is the largest planet supporting sentient life, and the one with the least moisture. Home to the Sardakk N'orr hive cities.", // Quinarra
   "ragh": "Once a proud homeworld of the Clan of Saar before the N'orr invasion drove them to the stars. Saar crews still cite its scarred continents in the asteroid belts.", // Ragh
   "rarron": "Large populous world with three distinctive moons, known for its biomodification clinics and cyber boutiques.", // Rarron
-  "regnem": "Violent upper-atmosphere ion squalls make Regnem hazardous to approach, leaving its austere listening stations staffed only by skeletal garrison rotations.", // Regnem
+  "regnem": "The few settlers under Regnem's ion storms get their mail twice a year, when the storms thin. They have never once complained about the service.", // Regnem
   "rep": "Arid and desolate except along its equatorial sea, the Ral Nel birth world has escaped the worst depredations of industrialization. The cities along the coast balance modern amenities with untouched coastline.", // Rep Lo Orz Qet
   "resculon": "Poor in natural resources, but a nearby nexus of major trade routes has brought it increasing wealth as interstellar commerce has intensified.", // Resculon
   "retillion": "Cloaked in dense, mist-shrouded jungles and treacherous bogs, Retillion is the ancestral home of the Yssaril Tribes. Few off-worlders ever leave its shadowed canopy with their secrets intact.", // Retillion
@@ -1361,24 +1401,24 @@ const planet: LoreMap = {
   "rigelii": "Temperate world with expansive oceans. Covered in estates and resorts for the system's elite, with extensive fisheries that feed much of the rest of the system.", // Rigel II
   "rigeliii": "Outermost world of the Rigel system, and extensively settled despite cooler temperatures. It has a diverse range of industries and research institutions.", // Rigel III
   "rokha": "Terraformed by comet-drops and Alliance biotech into a cool world with alpine forests and stormy seas. The city of Dormont Vault houses the famous Exotic Energies Institute.", // Rokha
-  "rysaa": "Electromagnetic launch tracks cross Rysaa's arid salt basins, hurling experimental ion-drive prototypes into suborbital trajectories. Propulsion engineers monitor the plasma wakes from bunker arrays miles downrange.", // Rysaa
+  "rysaa": "Rysaa's salt flats are scored with burn marks a kilometer long, each one a test that worked. The tests that did not work left craters, and those are fenced off with a plaque.", // Rysaa
   "sakulag": "Jungle planet plagued by dangerous predators such as the arboreal razeden. Home to many exotic biochemicals and natural pharmaceuticals.", // Sakulag
-  "salin": "Iron-heavy aquifers lie deep beneath Salin's rust-red crust, feeding isolated extraction outposts that supply clean reaction mass to passing frontier patrols.", // Salin
-  "sanvit": "Spired guildhalls rise above San-Vit's coastal plateaus, directing credit lines and heavy shipping charters throughout the sector. Beneath its civic pomp, hardened defense batteries guard the approaches against rival houses.", // San-Vit
+  "salin": "The wells on Salin go down a kilometer to reach water, and the water tastes of iron. Children raised on it find every other world's water flat.", // Salin
+  "sanvit": "Banners hang from every tower in San-Vit's capital, and the towers crowd the skyline. On the hills behind them, out of sight of the harbor, the gun emplacements are painted the same colors.", // San-Vit
   "saudor": "Prosperous planet with large native population and substantial industry. Extreme axial tilt results in long day-night cycles that some races find uncomfortable.", // Saudor
   "semlore": "Home to the Semanora, and heavily damaged in the Twilight Wars. Rusting warship hulks litter the rad-deserts, making it a war memorial and salvage site.", // Sem-Lore
   "shalloq": "Covered with tundra, wetlands, and rainforest, much like its sister-planet Retillion. Home to Mojeb, the only major Yssaril city catalogued by off-worlders.", // Shalloq
-  "sierpen": "Dense boreal forests and terraced stone quarries supply Sierpen's frontier towns, whose artisan guilds trade carved monument stone across neighboring systems.", // Sierpen
+  "sierpen": "Sierpen is mostly forest. The quarry towns at its edges cut stone for monuments that stand on worlds the quarrymen have never heard of.", // Sierpen
   "siig": "World covered in frozen, cesium-laced oceans. Archives buried deep beneath the surface use the cold to preserve relics and operate massive computers.", // Siig
-  "silence": "Decommissioned Lazax hulls float in rigid formation inside Silence's orbital salvage yard, stripped down to their armored keels. Automated gantries weld surviving cruiser frames back into service around the clock.", // Silence
+  "silence": "The wrecks over Silence hang in rows, as if somebody once meant to count them. A tug that tows one into the slips in the morning can have it out as a working cruiser before the next shift.", // Silence
   "starpoint": "Large planet with eight small moons that supply a wide range of scarce resources. Acidic rains and toxic storms make it an unappealing destination for tourists.", // Starpoint
   "styx": "Where light goes to die.", // Styx
-  "swog": "Open-pit iron mines and smoke-belching smelter stacks dominate Swog's rain-soaked lowlands, shipping raw pig-metal straight up to Inan's orbital yards.", // Swog
+  "swog": "It rains on Swog every day. The smelter stacks add their smoke to the cloud, and the pig iron goes up the lift to Inan still hot enough to steam.", // Swog
   "tallin": "Tallin's two oceans never intermix, completely separated by its main continent. They have unique chemical compositions and distinct biospheres.", // Tallin
   "tallinhollow": "The oceans lie as dead as the hearts of the populace.", // Tallin Hollow
   "tarmann": "Small, isolated planet with small population and modest resources. Most famous for its delicious avinberries.", // Tar'mann
   "tarana": "Visitors are encouraged to wear UV-filtering eye protection at all times, which also color-corrects the glaring planet to a more neutral palette.", // Tarana
-  "tarrock": "Transports approach the Council Black Site with transponders dark and land on unmarked basalt aprons carved into Tarrock's volcanic crust. Few captains who deliver sealed prisoners or intercepted dossiers ever learn what lies beneath the blast doors.", // Tarrock
+  "tarrock": "\"Abstain on the second motion. You will want to have voted against it by spring.\"\n - unsigned note, delivered from Tarrock", // Tarrock
   "tempesta": "The frozen halo in Tempesta's sky is a potent fuel for reaction drives. The planet itself is virtually uninhabitable.", // Tempesta
   "tequran": "Desolate planet transformed into a weapons testing facility for large defense consortiums.", // Tequ'ran
   "thedark": "A massive nebula dominating the skies of many core worlds. Thick clouds of dust obscure its heart, a lightless refuge where Empyrean ships have congregated for millennia.", // The Dark
@@ -1390,7 +1430,7 @@ const planet: LoreMap = {
   "tinnes": "\"Oceans\" of black sand drift in the lowlands, forcing industry and most of the planet's biome to the frigid highlands.", // Tinnes
   "torkan": "Populous planet almost completely dependent on foreign imports to sustain the extravagant lifestyles of its citizens.", // Torkan
   "trenlak": "Icy and desolate. Other than the ferocious snow dracs and the rare icemoon flowers, life is restricted to the N'orr boomtowers and ice mines.", // Tren'lak
-  "troac": "Troac's grand acoustic amphitheaters and marble concourses have hosted diplomatic conclaves since before the fall of the First Empire. Though poor in heavy ores, a seat at Troac's tables commands respect across the frontier.", // Troac
+  "troac": "The air on Troac carries sound a long way. A conversation on one terrace can be followed word for word three terraces down.", // Troac
   "tsionstation": "The people of Bellatrix converted Tsion Station into a haven for refugees in order to atone for their past warmongering.", // Tsion Station
   "valk": "Valk contains lodes of rare minerals and metals within its crust. Skyhooks bring ore shipments up from the surface to the open-air shipyards in orbit.", // Valk
   "valkk": "Valk contains rich lodes of rare minerals within its crust. Its planetary skyhooks now feed ore directly to Keleres orbital cradles, where seconded Argent shipwrights and Mentak mechanics patch together fast patrol cruisers for frontier duty.", // Valk Keleres
@@ -1398,7 +1438,7 @@ const planet: LoreMap = {
   "vegamajor": "Most of the population resides in orbital habitats supporting mining operations in the planetary ring. Surface colonization limited due to oceanic macrosquid infestations.", // Vega Major
   "vegaminor": "Famous for extremely shallow seas covering most of the surface and for the Vega Propulsion Corporation. Stilt cities host multi-species populations.", // Vega Minor
   "velnor": "Barren world of windswept rocks and thick, murky oceans. Lack of local lifeforms allows corporations to strip-mine the surface and test orbital kinetic weapons at the poles.", // Velnor
-  "vioss": "Vioss pairs fertile temperate continents with deep orbital shipyards and crowded commercial exchanges. Admirals and trade princes alike treat the planet as the natural anchor of any regional campaign.", // Vioss
+  "vioss": "Vioss's first survey ran to a single page and ended with a note in the margin: why is nobody here yet? Every admiral's chart of the region has the same pencil circle around it.", // Vioss
   "virapicsiii": "The atmosphere on Vira-Pics III is so dense that no trace of the rugged civilization clinging to life on the planet's surface is visible from orbit.", // Vira-Pics III
   "vorhal": "Rugged highland plateaus and deep geothermal vents make Vorhal a proving ground for heavy industry and frontier garrisons.", // Vorhal
   "wellon": "Sky cities suspended in helium-rich atmosphere more noted for fantastic views than the small quantities of exotic elements harvested by their chemical mines.", // Wellon
@@ -1409,6 +1449,61 @@ const planet: LoreMap = {
   "ylir": "The smallest of the three planets in the Atharal Torus, Ylir is covered in kilometers of water. The Murmuration meets in platform cities that drift with the currents.", // Ylir
   "ylirk": "The smallest of the three planets in the Atharal Torus, Ylir is covered in kilometers of water. Alongside the meeting halls of the Murmuration, its drifting platform cities now host Keleres listening posts and neutral rendezvous piers for frontier informants.", // Ylir Keleres
   "zohbat": "Known for its highly intoxicating Zohlian whiskey and the planetary space elevator that links the surface with orbital stations and shipyards.", // Zohbat
+  "rhune": "Rhune's storm country flickers on the horizon day and night. Children in the cities grow up thinking of thunder as something that happens to other people.", // Rhune
+  "kjalengard": "Kjalengard's halls each keep a bench by the fire for the skald. Guests are seated by the songs written about them, and a guest with no songs eats standing up.", // Kjalengard
+  "hulgade": "Hulgade is a small, cold world that no skald has ever sung about. Its people take this as a challenge.", // Hulgade
+  "edyn": "Edyn takes in refugees from a dozen wars every day and has never once run out of room. Its city maps are redrawn every morning.", // Edyn
+  "ekko": "The Edyn send their guests to Ekko to wait for an audience. Most guests expect a day or two; the gardens there were planted for guests who wait a year.", // Ekko
+  "okke": "Okke is quiet. Its few settlements keep their lamps low after dark, and the Edyn who live there say the Mandate is easier to feel that way.", // Okke
+  "zarr": "Bounty notices paper the walls of every bar on Zarr, and half the faces on them are drinking under their own pictures.", // Zarr
+  "nokk": "The gangs on Nokk drink in the same bars they used to shoot up. The bullet holes have been framed and labeled, so newcomers know whose they were.", // Nokk
+  "aysisrest": "The first settlement on Aysis' Rest still stands as the survivors left it. Lanefir children are brought there once, to sit in Aysis Krallock's chair and look up at Solitude.", // Aysis' Rest
+  "solitude": "The only lights on Solitude's scorched surface burn in the Forbidden Library. The scholars inside have been watching the galaxy rise and fall from there for longer than most empires have lasted.", // Solitude
+  "alesna": "The meditation gardens of Alesna are raked every morning into spirals no visitor can follow. Envoys are advised to wear plain robes: a monk who notices a pattern on a sleeve may not speak again until evening.", // Alesna
+  "azle": "Azle still shows the scars of the mantle mines, terraced pits that go down to the deep rock. Some of the monks who walk their rims dug those pits for other masters, and they will not talk about it.", // Azle
+  "benc": "The storage halls on Benc run for kilometers under the dock district, rack after rack of crates with catalogue numbers and no names. The catalogue itself is kept in a separate vault.", // Benc
+  "hau": "Vault manifests leaked from Hau list each drive fragment by its find site and give it one more column, headed *disposition*. Every line in that column reads the same: retained.", // Hau
+  "arche": "Arche's landing beacons broadcast in Cheiran only. The picket that meets a ship answering in anything else signals once, and does not signal again.", // Arche
+  "gghurntheta": "The old aquaculture pens still float off Gghurn Theta's coasts, built by colonists who left long ago. The Cheiran who tend them now were bred for the job, and have since outgrown it.", // Gghurn Theta
+  "laststop": "Last Stop got its name from the survey crews who found nothing charted past it. The Gledge kept the name, and their loudspeakers play the work songs over the whole planet, from the pitheads to the landing field.", // Last Stop
+  "avicenna": "The clinic ledgers on Avicenna list each patient by symptom, never by name. The column for the cure is filled in later, sometimes years later, in a different hand.", // Avicenna
+  "zelian": "Researchers first took Zelian's crystals for an ore. They found out otherwise only after they had cut samples and carried them home.", // Zelian
+  "gen": "Gen was a living moon once. Its people left tablets describing the cold that came up out of the ground, and then the tablets stop.", // Gen
+  "kroll": "The declaration of independence is painted on the spaceport wall at Kroll in letters two stories high. The name of every world that has joined since is painted underneath, and the painters are running out of wall.", // Kroll
+  "idyn": "The rebellion began underground, in Idyn's mines and factory floors. The shift whistle that called the first strike still blows every morning at the same hour.", // Idyn
+  "cyrra": "Cyrra's old families joined the movement late and dress as though they led it. Their seat in the senate is the most expensively furnished in the Compact.", // Cyrra
+  "pax": "On Pax a gift is never opened in front of the giver. Courtiers wait until they are alone to find out how badly they have been insulted.", // Pax
+  "kyr": "The minefields around Kyr's landing grounds are marked clearly on every public chart. A wise visitor buys the private chart as well, and wonders which of the two is lying.", // Kyr
+  "vess": "The gardeners on Vess plant the court hedges a little crooked each spring, so that no two courtiers can see each other across the maze.", // Vess
+  "orad": "On Orad every hour has its office, and every office its rite. The Placi who do the carrying and digging are not expected to know the rites, only to finish before the bells.", // Orad
+  "poh": "Poh's temple spires stand over vaults that have not been opened in a thousand years, and one vault that has. Since Hierophant Kah left, the Zealots have doubled the guard on the rest.", // Poh
+  "louk": "A gun still stands on the roof of each warehouse on Louk, left over from the pirate years. The Federation's garrison asked for them to be removed, once.", // Louk
+  "auldane": "The Merchant Families meet on Auldane, in the hall where the Sol Procurator used to sit. They kept his chair, and give it to whoever loses the vote.", // Auldane
+  "biaheo": "Samples of Biaheo never weigh the same twice. The laboratory that bought the last shipment has stopped weighing them and started keeping them in a locked room.", // Biaheo
+  "empero": "Empero leaves the Veil in sealed canisters the size of a thumb, glowing pink through the casing. The crews who handle it wear lead gloves and count their fingers afterwards.", // Empero
+  "delmor": "Florzen drift low over Delmor's fields with their tentacles trailing in the grass, and the children of the farms run out to touch them.", // Delmor
+  "kyd": "The native peoples of Kyd may hold any office in the Florzen system, as long as they sign the contract first. They all sign.", // Kyd
+  "demis": "The Augurs' observatory domes are the only things built on the poisoned surface of Demis. The telescopes inside point at the stars, and the Augurs at the eyepieces wait for the Oracle to tell them where to look.", // Demis
+  "chrion": "Chrion is green from pole to pole and feeds the whole Cradle. The Oracle sets the planting dates, and since it began, not one harvest has failed.", // Chrion
+  "drah": "Ghemina twins train as a pair from the day they can walk. A twin who comes home from a raid alone is given a hall at the far end of the row, set apart from the others.", // Drah
+  "trykk": "The salvage yards on Trykk are piled with plunder from the raids, sorted into two heaps of exactly equal value. The arguments over the odd items can last a winter.", // Trykk
+  "discordia": "The hospitals on Discordia take sick children from anywhere, free of charge. The parents are sometimes asked a favor later, which is a different matter.", // Discordia
+  "sanctuary": "Sanctuary was strip-mined to the bedrock when the Olradin took it. There are forests where the pits were now, and the communes hold their concerts in the old refinery halls.", // Sanctuary
+  "aldra": "Crime on Aldra was abolished some time ago. The citizens are content, and none of them can remember when, or what it used to look like.", // Aldra
+  "beata": "The Curator schedules Beata's weather a year ahead. Farmers are told the date of every rain, and so far the rain has kept to it.", // Beata
+  "ogdun": "The courts of Ogdun sit from dawn to dark, and the Justicars hand down judgement in the Queens' names without raising their voices. Nobody appeals. Appeals go to the Queens.", // Ogdun
+  "brthkul": "The shrines on Brthkul hold relics brought home from the raids, each under its own guard. The guards are knights who did not die in battle, and they consider the posting a test of their patience.", // Brthkul
+  "ellas": "Children on Ellas who ask what came before get the same answer from every teacher: fear the Silent Dark. The Elder-Overseers burned the books that gave any other.", // Ellas
+  "vadarian": "Vadarian's swamps have taken in so much foundry runoff that they glow at night. The foundries upstream keep working regardless.", // Vadarian
+  "norvus": "The last Clanboyevoy on Norvus ran until enough of the previous Clanmaster had been found to confirm he was dead. The grandstands were full the whole time.", // Norvus
+  "axis": "The foundries of Axis run day and night, and have for longer than the Lazax ruled. The hives above them are built from the slag.", // Axis
+  "vaylar": "The land on Vaylar is still dead. Under the sea it is crowded, and Vaylerian convoys bring home soil and seed from every world they strip.", // Vaylar
+  "abyssus": "The Dih-Mohn on Abyssus walk slowly, leaning on canes their great-grandparents never needed. Five generations in cold iron left them too frail for a planet's weight, and they love it anyway.", // Abyssus
+  "cymiae": "Vegetation has grown over most of the old facility on Cymiae, but the laboratory with the tanks is clear. Something keeps it clean.", // Cymiae
+  "prind": "Prind was a wild little world when Roh'vhin Dhna bought it. Now every megacity on it runs one division of the company, and the weather report covers only smoke.", // Prind
+  "shihalaum": "On Shi-Halaum the dying are never left alone. A High Shaman sits with each of them to the end, so that what they remember can pass to the young.", // Shi-Halaum
+  "bohldhur": "Old Khrask stand still in the forests for so long that the trees grow around them. When one walks on, it carries a little of the forest away in its shell.", // Bohl-Dhur
+  "susuros": "On Susuros, each artifact in the warehouses carries a tag with its catalogue number and its price. Scholars who come to study them are given a reading room and a bill.", // Susuros
 };
 
 export const CARD_LORE = {

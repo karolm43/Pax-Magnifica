@@ -1,4 +1,4 @@
-﻿---
+---
 id: T-0689
 title: Discordant Stars ability, breakthrough and promissory-note lore rewritten from scratch (Opus + humanizer)
 status: done
