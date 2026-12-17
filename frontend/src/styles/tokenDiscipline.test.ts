@@ -169,6 +169,26 @@ describe("token discipline (T-0670)", () => {
     ).toEqual([]);
   });
 
+  it("(e) lore serif is the readable Georgia stack, not Ambroise Firmin (T-0674)", () => {
+    const css = stripBlockComments(readFileSync(resolve(srcDir, "ds/tokens.css"), "utf-8"));
+    const value = (name: string) => new RegExp(`${name}\\s*:\\s*([^;]+);`).exec(css)?.[1].trim() ?? "";
+    const serif = value("--ds-font-serif");
+    expect(serif).not.toBe("");
+    expect(serif).not.toMatch(/ambroise/i);
+    expect(serif).toMatch(/^Georgia,\s*"Palatino Linotype",\s*"Book Antiqua",\s*serif$/);
+    const glyph = value("--ds-font-glyph");
+    expect(glyph).toBe('"Lazaxian", var(--ds-font-serif)');
+  });
+
+  it("(e) GlyphText uses the glyph token for the script and the serif token for the translation (T-0674)", () => {
+    const text = stripBlockComments(readFileSync(resolve(srcDir, "domains/setup/GlyphText.module.css"), "utf-8"));
+    const family = (selector: string) =>
+      new RegExp(`\\.${selector}\\s*\\{[^}]*font-family:\\s*([^;]+);`).exec(text)?.[1].trim() ?? "";
+    expect(family("glyph")).toBe("var(--ds-font-glyph)");
+    expect(family("front")).toBe("var(--ds-font-glyph)");
+    expect(family("plain")).toBe("var(--ds-font-serif)");
+  });
+
   it("(d) prints how to lower the raw-colour baseline", () => {
     const baseline = readBaseline();
     const rels = new Set([...Object.keys(baseline), ...Object.keys(rawCounts)]);

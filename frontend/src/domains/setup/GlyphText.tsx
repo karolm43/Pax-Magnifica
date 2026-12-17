@@ -1,4 +1,4 @@
-// Tekst lore pisany pismem z gry (czcionka Lazaxian) z efektem „rozszyfrowania".
+// Tekst lore pisany pismem z gry (czcionka Lazaxian via `--ds-font-glyph`) z efektem „rozszyfrowania".
 //
 // Stan trzyma hook `useDecode`: tryb (`glyph` = oryginalne pismo, `plain` = czytelny
 // tekst), postęp przejścia 0..1 oraz flagę `busy`. Każdy blok tekstu (`DecodedText`)

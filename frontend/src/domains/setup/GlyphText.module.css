@@ -1,22 +1,22 @@
-/* Kroje tekstu lore pisanego pismem z gry (patrz GlyphText.tsx). */
+/* Type faces for lore written in the in-game script (see GlyphText.tsx). */
 
-/* Oryginalne pismo (Lazaxian). Brak pliku → spadek na szeryfowy krój. */
+/* The original script (Lazaxian, --ds-font-glyph). Missing font file → falls back to the lore serif. */
 .glyph {
-  font-family: var(--ds-font-serif);
+  font-family: var(--ds-font-glyph);
   font-weight: 700;
   letter-spacing: 0.05em;
 }
 
-/* Tłumaczenie: czytelny szeryfowy krój jak w lore pozostałych frakcji. */
+/* The translation: the readable lore serif (--ds-font-serif), same as other factions' lore. */
 .plain {
   font-family: var(--ds-font-serif);
   font-weight: 400;
   letter-spacing: 0;
 }
 
-/* „Kursor" fali rozszyfrowania: jedna świecąca czerwona litera na froncie. */
+/* The decode-wave cursor: one glowing red letter at the front, still in the script face. */
 .front {
-  font-family: var(--ds-font-serif);
+  font-family: var(--ds-font-glyph);
   font-weight: 700;
   color: #ff4a3d;
   text-shadow:

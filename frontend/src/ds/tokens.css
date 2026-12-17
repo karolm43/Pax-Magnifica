@@ -145,7 +145,10 @@
   --ds-font-text: var(--font-text, "IBM Plex Sans", system-ui, sans-serif);
   --ds-font-data: var(--font-data, "IBM Plex Mono", ui-monospace, monospace);
   --ds-font-display: var(--font-display, "Slider", "IBM Plex Sans", sans-serif);
-  --ds-font-serif: "Ambroise Firmin", Georgia, serif;
+  /* Quotes and lore (user decision 2026-12-17, T-0674): the readable Georgia stack; Ambroise Firmin is the brand wordmark face only. */
+  --ds-font-serif: Georgia, "Palatino Linotype", "Book Antiqua", serif;
+  /* The Lazaxian script face for decoded lore glyphs; falls back to the lore serif when the font file is missing. */
+  --ds-font-glyph: "Lazaxian", var(--ds-font-serif);
   /* Component-prop ladder: aliases of the one ladder in styles/typography.css. */
   --ds-fz-xs: var(--text-xs);
   --ds-fz-sm: var(--text-sm);
