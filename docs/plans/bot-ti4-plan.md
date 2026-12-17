@@ -49,7 +49,7 @@ Przed startem tego planu działają:
 - pełna lista ruchów bota, razem z komponentami, reakcjami i handlem,
 - arena bot kontra bot,
 - prosty bot wzorcowy `greedy`, który patrzy o jeden ruch w przód,
-- zamrożony zestaw PAX 1.0.
+- zamrożony zestaw PAX 1.1.
 
 Etapy 1-8 można zaczynać na oficjalnych zasadach. Na PAX czeka dopiero długie uczenie (etap 9).
 
@@ -405,7 +405,7 @@ Są tylko te dwie wersje gry, więc bot nie uczy się innych połączeń dodatk�
 **Na potem (2026-12-05, do decyzji):** bot nauczony na PAX zagra gorzej na oficjalnych zasadach i odwrotnie, więc
 każdy tryb dostanie **osobny model albo osobne wagi**, a gra wczyta te właściwe dla swojego trybu. Na start uczymy
 **tylko jeden tryb**. Który, jeszcze nie wiadomo: użytkownik skłania się ku PAX, bo w niego chce grać.
-Uwaga: uczenie na PAX ma sens dopiero po zamrożeniu PAX 1.0 (etap 9). Do tego czasu karty PAX się zmieniają,
+Uwaga: uczenie na PAX ma sens dopiero po zamrożeniu PAX 1.1 (etap 9). Do tego czasu karty PAX się zmieniają,
 a oficjalne zasady są już stabilne. Decyzję podejmujemy przy starcie etapu 9.
 
 Główna liczba graczy to 6, z mniejszym udziałem partii 3-5 osobowych.

@@ -1,9 +1,9 @@
-# Game Content Sets: Official and PAX 1.0
+# Game Content Sets: Official and PAX 1.1
 
 How a game picks its cards. There are exactly **two content sets** (user decision 2026-12-05):
 
 - `official` — the enabled sources (base game, Prophecy of Kings, the Codexes, Thunder's Edge), no overlay.
-- `pax-1.0` — the official game with a hand-picked list of Absol, Black Spectrum and Sigma cards.
+- `pax-1.1` — the official game with a hand-picked list of Absol, Black Spectrum and Sigma cards.
 
 The eight player-facing variant modules (`absol_*`, `bsp_*`) are gone. Rules source:
 `docs/rules/R67.md`; the chosen card list lives in `assets/config/pax.json`, logic in
@@ -38,7 +38,7 @@ The eight player-facing variant modules (`absol_*`, `bsp_*`) are gone. Rules sou
 
 ```json
 {
-  "version": "1.0",
+  "version": "1.1",
   "shard_copies": {"default": 3, "min": 1, "max": 3},
   "cards": {
     "technologies": {"bsp_st": "black_spectrum"},

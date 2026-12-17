@@ -1,6 +1,6 @@
 # Plan 3: balans dodatku PAX
 
-Data: 2026-12-02. Realizacja **po** PAX 1.0 ([[pax-dodatek-plan]]). Część z botami wymaga etapu 7 z [[bot-ti4-plan]].
+Data: 2026-12-02. Realizacja **po** PAX 1.1 ([[pax-dodatek-plan]]). Część z botami wymaga etapu 7 z [[bot-ti4-plan]].
 
 ---
 
@@ -102,7 +102,7 @@ To **hipotezy z czytania kart**, a nie stwierdzone błędy. Nie znalazłem przy 
 - Automatyczne losowe partie szukające: pętli bez końca, ujemnych wartości, darmowych akcji bez limitu, gry, która się nie kończy.
 - Niejasna zasada idzie do autorów, a do czasu odpowiedzi do Twojej decyzji.
 
-**Ten krok można zrobić od razu po PAX 1.0, bez mocnego bota.**
+**Ten krok można zrobić od razu po PAX 1.1, bez mocnego bota.**
 
 ### Krok 2: PAX a oficjalna gra
 Mocne boty grają te same układy na obu wersjach. Porównujemy:
@@ -161,7 +161,7 @@ Kolejność od najmniejszej zmiany:
 
 Zasady:
 - Jedna wersja PAX zawiera małą grupę zmian, żeby było wiadomo, co zadziałało.
-- PAX 1.0 zostaje zamrożony, poprawki idą do 1.1, 1.2 itd.
+- PAX 1.1 zostaje zamrożony, poprawki idą do 1.2, 1.3 itd.
 - Każda zmiana ma powód, wynik przed i po oraz datę.
 - Po zmianie bot jest sprawdzany w arenie i w razie potrzeby douczany.
 
@@ -176,7 +176,7 @@ Zasady:
 | **B3** | Kilka partii z ludźmi | Lista uwag |
 | **B4** | Porównanie PAX i oficjalnej gry mocnymi botami | Raport frakcji, kart i długości gry |
 | **B5** | Testy pojedynczych podejrzanych kart | Decyzja dla każdej: zostaje, zmiana, powrót do O |
-| **B6** | PAX 1.1, arena, douczenie bota | Lepszy wynik bez nowych problemów |
+| **B6** | PAX 1.2, arena, douczenie bota | Lepszy wynik bez nowych problemów |
 
 Etapy B1-B3 nie wymagają gotowego bota. B4-B6 robimy, gdy bot gra rozsądnie. Słaby bot nie umie wykorzystać mocnych połączeń i dałby fałszywy wynik.
 

@@ -1,7 +1,7 @@
----
+﻿---
 id: T-0656
 title: Docs for PAX 1.1 - plan chapter, decisions D9-D11, card texts side by side (Black Spectrum 1.0 and 1.1)
-status: in-progress
+status: done
 owner: scribe
 scope: docs
 created: 2026-12-16
@@ -128,3 +128,66 @@ Reviewer CHANGES_REQUESTED fixes (status stays in-progress; Steps 3-4 still defe
   aligned.
 - QA re-run: `uv run pytest -q tests/test_tickets.py tests/test_docs_numbering.py tests/test_rules_links.py`
   -> 17 passed. Obsidian links still resolve: 353 links (267 unique targets), 0 broken.
+
+### Part 2 (steps 3-4)
+
+status: done. Steps 3-4 done: current-version "PAX 1.0" lines updated to PAX 1.1 and the PAX 1.1 block section
+appended to `docs/PROGRESS.md`. Docs only; no code, no hand-edited generated report.
+
+#### Step 3 - scan and updates
+
+Scan: `rg -ni "pax[ -]1\.0" docs --glob "!docs/archive/**" --glob "!docs/tickets/**" --glob "!docs/audit/**"`
+(case-insensitive, so the `pax-1.0` content-set id is caught too).
+
+Updated (lines that mean the current version):
+
+- `docs/WARIANTY.md`: title "Game Content Sets: Official and PAX 1.1"; content set id `pax-1.0` -> `pax-1.1`;
+  the manifest example shows `"version": "1.1"`.
+- `docs/RULES.md` row 67: link text follows the current R67 heading (`PAX 1.1 - content set, composition and card
+  choices (2026-12-16)`). The trailing count `191` is left untouched: it predates T-0648 (R67 has 783 lines now)
+  and no row keeps that column current.
+- `docs/plans/bot-ti4-plan.md`: the frozen PAX set the bot plan starts from and trains on at stage 9 is PAX 1.1.
+- `docs/plans/pax-balans-plan.md`: the balance work runs after PAX 1.1; the versioning rule reads "PAX 1.1 stays
+  frozen, fixes go to 1.2, 1.3 etc."; stage B6 releases PAX 1.2.
+- `docs/plans/pax-dodatek-plan.md`: P9 heading "Test całości i zamrożenie PAX 1.1" (the freeze target is now the
+  1.1 set). D9, D11 and the `pax-1.0` mentions in chapter 14 are history and stay.
+
+`docs/README.md` has no "PAX 1.0" line (the ticket's other example) - nothing to change there.
+
+Left on purpose, with the reason:
+
+- Generated reports, never hand-edited: `docs/PAX_COVERAGE.md` and `docs/PAX_LORE_AUDIT.md` - their "PAX 1.0"
+  title is printed by `src/audit/pax_coverage.py` and `scripts/gen_lore_template.py`. The QA regeneration produced
+  no diff.
+- Parked trailer workstream: `docs/trailer/RULES.md`, `docs/trailer/SCENARIUSZ.md` (ACT 5 name, card T6, shot 42,
+  montage heading, T6 line) and `docs/handoff/TRAILER.md` (dated 2026-12-09). The script is frozen with 2026-12-09
+  counts and recorded takes; for when the trailer resumes: `frontend/trailer/cinema.trailer.ts` still selects
+  `[aria-label="PAX 1.0 expansion"]` while the UI label is "PAX 1.1" (from `PAX_CONTENT_SET`), and
+  `frontend/trailer/timeline.mjs` still prints "PAX 1.0".
+- `docs/plans/pax-foundation-audit.md:468`: quotes the old R67.8 point 7 inside a dated audit (T-0092 "in
+  flight"); historical record.
+- `docs/rules/` and `docs/rules_pax/` are out of scope (T-0646..T-0655, T-0648). Their "PAX 1.0 rulings dropped"
+  lines are history; the headings ("# PAX 1.0 Relics" and others) are stripped by the rules browser marker test
+  `tests/test_rules_content.py`, which accepts any PAX version.
+- `docs/PROGRESS.md` lines 415 and 417: the T-0648 and T-0646 entries of block 90, history.
+
+#### Step 4 - PROGRESS
+
+Appended `## PAX 1.1 block finished (2026-12-17, QUEUE step 9a): Black Spectrum Beta 0.1 cards in play
+(T-0652..T-0656)` at the end of `docs/PROGRESS.md`: player-facing changes of T-0652..T-0655 with commit hashes,
+the T-0656 docs work, open items (backend restart before manual play; Scramble Frequency vs Lucky Shot - no ruling
+in the rules docs yet, the user decision of 2026-12-17 is recorded in the open T-0685 together with the T-Ro and
+Intimidate Council todo rulings; PAX lore 248 of 275 entries have no PAX-specific lore text, 38 of them "mostly
+new"), the deliberately untouched scan hits, and the next queue steps.
+
+#### QA
+
+- `uv run pytest -q tests/test_tickets.py` -> 6 passed.
+- `uv run pytest -q tests/test_docs_numbering.py tests/test_rules_links.py tests/test_rules_links_props.py` -> 14
+  passed.
+- `uv run python -m src.audit.pax_coverage --write` -> wrote `docs/PAX_COVERAGE.md`, no git diff (already current
+  after T-0655's regeneration).
+- Re-scan after the edits: only the intended hits above remain (generated reports, trailer workstream, dated audit,
+  D9/D11/ch. 14/PROGRESS history, `docs/rules`, `docs/rules_pax`).
+- No Obsidian link targets the renamed P9 heading (`rg "P9\." docs` finds only the heading).
+- Skipped: backend and frontend test suites and ruff/mypy (no code touched).

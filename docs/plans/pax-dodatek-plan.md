@@ -241,7 +241,7 @@ Budujemy je raz, bo używa ich wiele kart:
 - Plakietka dodatku, czytelny tekst, podgląd „co się zmieniło względem oryginału”.
 - Grafiki później, jeśli będą dostępne.
 
-### P9. Test całości i zamrożenie PAX 1.0
+### P9. Test całości i zamrożenie PAX 1.1
 - Losowe partie 3-6 osób na PAX i na oficjalnych zasadach.
 - Kilka partii z ludźmi.
 - **Warunek:** żadna karta PAX nie wymaga ręcznego rozliczania, a partie kończą się bez błędów.
