@@ -89,4 +89,24 @@ describe("describeActivity — PAX action cards (T-0204)", () => {
       /performed the secondary ability of Trade/,
     );
   });
+
+  it("describes Lucky Shot's destroyed unit (T-0652)", () => {
+    const facts = renderFacts([
+      { type: "action_card", player_id: "p1", value: "lucky" },
+      { type: "units", player_id: "p2", value: "cruiser", delta: -1 },
+    ] as Activity["facts"]);
+    expect(facts).toHaveLength(2);
+    expect(screen.getByText(/-1 Cruiser/)).toHaveTextContent(/Arborec: -1 Cruiser/);
+  });
+
+  it("describes Ancient Burial Sites' exhausted planets (T-0652)", () => {
+    const facts = renderFacts([
+      { type: "action_card", player_id: "p1", value: "abs" },
+      { type: "planet_exhausted", player_id: "p2", value: "mr" },
+    ] as Activity["facts"]);
+    expect(facts).toHaveLength(2);
+    expect(screen.getByText(/exhausted/)).toHaveTextContent(
+      /Arborec: exhausted Mecatol Rex/,
+    );
+  });
 });

@@ -1,7 +1,7 @@
----
+﻿---
 id: T-0652
 title: PAX 1.1 adds Black Spectrum Lucky Shot (after Space Cannon Defense) and Ancient Burial Sites (trait for everyone)
-status: open
+status: done
 owner: builder
 scope: mixed
 created: 2026-12-16
@@ -73,3 +73,48 @@ npx vitest --run src/domains/game-shell/components/ActivityPanel
 
 - Special Session (D6, Discordant Stars only).
 - New dice animation: the roll is the existing Space Cannon Defense roll.
+
+## Result
+
+### Changed files
+
+- `assets/data/action_cards/black_spectrum.json` - added `bsp_lucky` and `bsp_abs` (with `homebrewReplacesID` `lucky` / `abs`).
+- `assets/config/pax.json` - added both ids under `cards.action_cards`.
+- `src/core/hooks/action_cards_units.py` - PAX Lucky Shot effect, target helper, SCD roll reaction window condition (variant `black_spectrum`), roll claim marker.
+- `src/core/hooks/action_card_inputs.py` - PAX Lucky Shot per-die target inputs (legal cost < final die result, unit chips, no structures/own/neutral).
+- `src/core/hooks/reactions_agenda.py` - PAX Ancient Burial Sites inputs (3 traits) and effect (every player's controlled planets of the trait, attachments included).
+- `src/core/hooks/reactions_invasion.py` - SCD after-roll window for PAX (latest `DEFENSE` log entry, even with no hits, per roll) and `LUCKY_ROLL` marker.
+- `src/core/reaction_pause.py` - allows the PAX SCD after-roll window to pause; banner label "After the Space Cannon Defense roll".
+- `src/core/activity.py` - `planet_exhausted` facts for PAX Ancient Burial Sites; Lucky Shot destruction uses existing `units` facts.
+- `tests/test_pax_lucky_shot_burial_sites.py` - new unit/rule tests (+ `@pax_ruling` citations for all 8 new points).
+- `tests/factions/test_flows_action_cards.py` - API flow scenarios for PAX Lucky Shot and Ancient Burial Sites (`@covers`).
+- `tests/test_activity.py` - Activity facts tests for both cards.
+- `frontend/src/domains/game-shell/components/ActivityPanel/describeActivity.paxActionCards.test.tsx` - Activity line tests for both cards.
+- `tests/pax_rulings_status.json` - removed the 8 now-cited `todo` entries.
+- `tests/test_pax_coverage.py` + `docs/PAX_COVERAGE.md` - regenerated coverage report with the two new PAX action cards (223 non-relic + 28 relics = 251 rows).
+
+### QA
+
+- `uv run pytest -q tests/test_pax_lucky_shot_burial_sites.py tests/factions/test_flows_action_cards.py tests/test_action_cards.py tests/test_reactions_agenda.py tests/test_reaction_pause.py tests/test_action_card_windows.py tests/test_activity.py tests/test_pax_catalogue_guard.py tests/test_pax_relic_immunity.py tests/factions/test_flow_coverage.py tests/test_ruling_coverage.py` -> `1774 passed, 0 failed, 4 skipped`.
+- `uv run ruff check src tests` -> no issues.
+- `uv run mypy src/core` -> no issues.
+- `cd frontend && npx tsc --noEmit -p tsconfig.app.json` -> no errors.
+- `cd frontend && npx vitest --run src/domains/game-shell/components/ActivityPanel` -> `201 passed`.
+- Extra guards: `tests/test_pax_literal_guard.py`, `tests/test_pax_coverage.py`, `tests/test_pax_content_set.py`, `tests/test_pax_action_cards.py`, `tests/test_pax_windows_guard.py`, `tests/test_variants.py` -> `415 passed` (with the action-card/activity files).
+
+### Skipped checks
+
+- Frontend e2e not run (ticket instruction: ports busy).
+
+### Anti-vacuity
+
+- Disabled production changes temporarily: `lucky_shot_pax` early return, `ancient_burial_sites_pax` early return, and the PAX SCD window emit in `reactions_invasion.py`.
+  - `uv run pytest -q tests/test_pax_lucky_shot_burial_sites.py tests/factions/test_flows_action_cards.py -k "lucky or burial"` -> `2 passed, 11 failed` (e.g. `tests/test_pax_lucky_shot_burial_sites.py:138 assert (False)` for the SCD window/playability; `tests/factions/test_flows_action_cards.py:1566` for Ancient Burial Sites exhausted planets).
+  - Restored the three edits -> `13 passed`.
+- Disabled `_card_was_played` in `src/core/activity.py` temporarily:
+  - `uv run pytest -q tests/test_activity.py -k "lucky or burial"` -> `1 passed, 1 failed` (`tests/test_activity.py:3851 assert [] == [('p1', ...)]`).
+  - Restored -> `2 passed`.
+
+### Open questions
+
+None.

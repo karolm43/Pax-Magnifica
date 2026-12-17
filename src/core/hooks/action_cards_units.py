@@ -8,18 +8,22 @@ z ``assets/data/action_cards``. Karty o liczbie celów „1 lub 2” wymagają c
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, cast
 
 from src.core import (
+    board_graph,
     board_reinforcements,
     destruction,
     economy,
     ship_roles,
     unit_immunity,
     unit_ops,
+    variants,
 )
+from src.core.combat import resolve_unit_variant
 from src.core.dice import DIE_SIDES, next_rng, record_table_roll
 from src.core.fleet_pool import unit_cost
+from src.core.game_events import GameEvent, Moment
 from src.core.game_state import GameState, SystemState
 from src.core.hex_grid import HexGrid
 from src.core.hooks.card_helpers import (
@@ -30,8 +34,10 @@ from src.core.hooks.card_helpers import (
     system_param,
 )
 from src.core.production import reinforcements_left
+from src.core.reaction_cards import SELF, WINDOW_KEY, OpenWindow, declare_reaction
 from src.core.registry import StaticDataRegistry
 from src.core.rules_hooks import register_effect
+from src.core.unit_catalog import is_space_unit, is_structure
 from src.core.unit_ops import UnitCause
 
 _PLAGUE_HITS_ON = 6  # „each result of 6 or greater” (karta Plague)
@@ -83,6 +89,236 @@ def lucky_shot(
     destruction.destroy(
         state, system.position, "space", owner, {str(base_type): 1}, ships=True,
     )
+
+
+# ---------------------------------------------------------------------------------------------
+# PAX Lucky Shot (T-0652, R67 §67.8 point 7, C_action_cards#Lucky Shot)
+# ---------------------------------------------------------------------------------------------
+_PAX = variants.BLACK_SPECTRUM
+_PAX_LUCKY_KEY = "action_cards:lucky"
+# Card id of the component key: the SCD roll marker/log entry and the reaction registration
+# use the card id, while the catalog/effects are keyed by the full component key.
+PAX_LUCKY_CARD = _PAX_LUCKY_KEY.partition(":")[2]
+_LUCKY_CLAIM_KEY = "lucky_shot"  # marks the defense roll as claimed by the card
+_LUCKY_EFFECT = "action_cards:lucky:scd"  # one destruction point for this card play
+_LUCKY_SEP = "|"
+
+
+def _pax_lucky_cost(
+    state: GameState, registry: StaticDataRegistry, owner: str, base_type: str
+) -> float | None:
+    """Printed cost of ``owner``'s unit variant; ``None`` for structures (no cost, U6)."""
+    if is_structure(base_type, registry):
+        return None
+    player = state.players.get(owner)
+    unit = resolve_unit_variant(
+        registry,
+        player.faction if player is not None else None,
+        list(player.technologies) if player is not None else [],
+        base_type,
+    )
+    if unit is None or unit.cost is None:
+        return None
+    return float(unit.cost)
+
+
+def _pax_lucky_areas(
+    state: GameState, registry: StaticDataRegistry, active: str
+) -> list[str]:
+    """The active system and its adjacent systems."""
+    near = board_graph.adjacent_positions(active)
+    if not near:
+        from src.core.state_grid import grid_from_state
+
+        near = grid_from_state(state, registry).neighbors(active)
+    return sorted({active, *near})
+
+
+def _pax_lucky_target(
+    position: str, zone: str, owner: str, base_type: str, cost: float, count: int
+) -> dict[str, Any]:
+    return {
+        "key": _LUCKY_SEP.join((position, zone, owner, base_type)),
+        "position": position,
+        "zone": zone,
+        "owner": owner,
+        "base_type": base_type,
+        "cost": cost,
+        "count": count,
+    }
+
+
+def pax_lucky_targets(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> list[dict[str, Any]]:
+    """Legal targets for PAX Lucky Shot (all other players' non-structure units in/next to
+    the active system), with printed cost and available count."""
+    active = state.active_system
+    if active is None and state.invasion is not None:
+        active = state.invasion.position
+    if active is None:
+        return []
+    targets: list[dict[str, Any]] = []
+    for position in _pax_lucky_areas(state, registry, active):
+        system = state.systems.get(position)
+        if system is None:
+            continue
+        for owner in sorted(system.space_units):
+            if owner == player_id or owner not in state.players:
+                continue  # own and neutral units are never targets (C_action_cards lucky/5)
+            for base_type, count in sorted(system.space_units[owner].items()):
+                if count <= 0:
+                    continue
+                cost = _pax_lucky_cost(state, registry, owner, base_type)
+                if cost is None or unit_immunity.immune_to_action_card(
+                    state, owner, base_type, player_id
+                ):
+                    continue
+                targets.append(
+                    _pax_lucky_target(position, "space", owner, base_type, cost, count)
+                )
+        for planet in sorted(system.planet_units):
+            for owner in sorted(system.planet_units[planet]):
+                if owner == player_id or owner not in state.players:
+                    continue
+                for base_type, count in sorted(system.planet_units[planet][owner].items()):
+                    if count <= 0:
+                        continue
+                    cost = _pax_lucky_cost(state, registry, owner, base_type)
+                    if cost is None or unit_immunity.immune_to_action_card(
+                        state, owner, base_type, player_id
+                    ):
+                        continue
+                    targets.append(
+                        _pax_lucky_target(position, planet, owner, base_type, cost, count)
+                    )
+    return targets
+
+
+def pax_lucky_entry(
+    state: GameState, planet: str, player_id: str | None = None
+) -> dict[str, Any] | None:
+    """The Space Cannon Defense roll record on ``planet`` (from the invasion log), if any."""
+    inv = state.invasion
+    if inv is None or not planet:
+        return None
+    for entry in reversed(inv.log):
+        if entry.get("phase") != "DEFENSE" or entry.get("planet") != planet:
+            continue
+        if entry.get("passed") or not entry.get("defender"):
+            return None
+        if player_id is not None and str(entry.get("defender")) != player_id:
+            return None
+        return cast("dict[str, Any]", entry)
+    return None
+
+
+def pax_lucky_rolls(entry: Mapping[str, Any], player_id: str) -> list[int]:
+    """Final results (after modifiers) of the dice ``player_id`` rolled in that record."""
+    results: list[int] = []
+    for roll in entry.get("rolls") or []:
+        owner = roll.get("owner")
+        if owner is not None and str(owner) != player_id:
+            continue
+        modifier = int(roll.get("modifier") or 0)
+        for die in roll.get("dice") or []:
+            results.append(int(die) + modifier)
+    return results
+
+
+def _pax_lucky_ready(
+    state: GameState,
+    _registry: StaticDataRegistry,
+    player_id: str,
+    window: OpenWindow,
+) -> bool:
+    """The player rolled Space Cannon Defense on that planet (and this roll is unclaimed)."""
+    if window.subject != player_id:
+        return False
+    if window.ctx.get("ability") != "space_cannon" or window.ctx.get("kind") != "defense":
+        return False
+    entry = pax_lucky_entry(state, str(window.ctx.get("planet") or ""), player_id)
+    if entry is None or entry.get(_LUCKY_CLAIM_KEY):
+        return False
+    return bool(pax_lucky_rolls(entry, player_id))
+
+
+declare_reaction(
+    PAX_LUCKY_CARD,
+    points=((GameEvent.UNIT_ABILITY_USED, Moment.AFTER),),
+    subject=SELF,
+    condition=_pax_lucky_ready,
+    variant=_PAX,
+)
+
+
+@register_effect("action_cards:lucky", variant=_PAX)
+def lucky_shot_pax(
+    state: GameState,
+    registry: StaticDataRegistry,
+    player_id: str,
+    params: Mapping[str, Any],
+) -> None:
+    """PAX Lucky Shot: for each die of your Space Cannon Defense roll, destroy 1 other
+    player's unit in or adjacent to the active system whose cost is lower than that die's
+    final result (after modifiers). Structures have no cost and are never targets; this is
+    a direct destruction, so SUSTAIN DAMAGE cannot prevent it (C_action_cards#Lucky Shot).
+    """
+    raw = params.get(WINDOW_KEY)
+    ctx = raw.get("ctx") if isinstance(raw, Mapping) else None
+    if (
+        not isinstance(ctx, Mapping)
+        or ctx.get("ability") != "space_cannon"
+        or ctx.get("kind") != "defense"
+    ):
+        raise ValueError("Play Lucky Shot after your Space Cannon Defense roll.")
+    planet = str(ctx.get("planet") or "")
+    entry = pax_lucky_entry(state, planet, player_id)
+    if entry is None:
+        raise ValueError("There is no Space Cannon Defense roll of yours on that planet.")
+    if entry.get(_LUCKY_CLAIM_KEY):
+        raise ValueError("Lucky Shot was already played for this Space Cannon Defense roll.")
+    dice = pax_lucky_rolls(entry, player_id)
+    if not dice:
+        raise ValueError("That Space Cannon Defense roll has no dice.")
+    targets = {target["key"]: target for target in pax_lucky_targets(state, registry, player_id)}
+    counts: dict[str, int] = {}
+    for index, result in enumerate(dice):
+        value = params.get(f"target_{index}")
+        if value in (None, ""):
+            continue
+        if not isinstance(value, str) or value not in targets:
+            raise ValueError(
+                "Choose another player's unit in or adjacent to the active system."
+            )
+        target = targets[value]
+        if float(target["cost"]) >= result:
+            raise ValueError(
+                "That unit's cost is not lower than this die's result "
+                f"(cost {target['cost']:g}, die {result})."
+            )
+        counts[value] = counts.get(value, 0) + 1
+        if counts[value] > int(target["count"]):
+            raise ValueError("That unit was chosen more times than it exists in its area.")
+    if not counts:
+        raise ValueError("Choose at least one unit to destroy.")
+    entry[_LUCKY_CLAIM_KEY] = True
+    for key, count in counts.items():
+        target = targets[key]
+        zone = str(target["zone"])
+        base_type = str(target["base_type"])
+        ships = zone == "space" and base_type != "fighter" and is_space_unit(base_type)
+        destruction.destroy(
+            state,
+            str(target["position"]),
+            zone,
+            str(target["owner"]),
+            {base_type: count},
+            queue=True,
+            effect=_LUCKY_EFFECT,
+            ships=ships,
+            destroyed_by=player_id,
+        )
 
 
 @register_effect("action_cards:cripple")

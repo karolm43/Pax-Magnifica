@@ -27,6 +27,7 @@
   },
   "cards": {
     "action_cards": {
+      "bsp_abs": "black_spectrum",
       "bsp_bribery": "black_spectrum",
       "bsp_confusing_legal": "black_spectrum",
       "bsp_construction_rider": "black_spectrum",
@@ -36,6 +37,7 @@
       "bsp_direct_hit4": "black_spectrum",
       "bsp_ghost_squad": "black_spectrum",
       "bsp_hack_election": "black_spectrum",
+      "bsp_lucky": "black_spectrum",
       "bsp_overrule": "black_spectrum",
       "bsp_salvage": "black_spectrum",
       "bsp_tactical_bombardment": "black_spectrum"

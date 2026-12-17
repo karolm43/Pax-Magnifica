@@ -3802,3 +3802,53 @@ def test_pax_overrule_performed_in_the_feed() -> None:
         (fact.player_id, fact.value, fact.detail, fact.planet, fact.position)
         for fact in found
     ] == [("p1", "5", "primary", "pl", "000")]
+
+
+# --- T-0652: PAX Lucky Shot and Ancient Burial Sites facts -----------------------------------
+
+
+def test_pax_lucky_shot_destroyed_units_in_the_feed() -> None:
+    """T-0652: Lucky Shot's destroyed target is a ``units`` fact for its owner."""
+    from src.core import action_cards as cards
+    from tests.test_pax_lucky_shot_burial_sites import _lucky_state
+
+    registry = StaticDataRegistry(content_set=variants.PAX)
+    before = _lucky_state(dice=[6])
+    before.systems["000"].space_units = {"p1": {"cruiser": 1}}
+    with bound_registry(registry):
+        after, implemented = cards.play_action_card(
+            before, registry, "p2", "lucky",
+            {"target_0": "000|space|p1|cruiser"},
+        )
+    assert implemented
+    entry = derive_activity("action-card:lucky", before, after)
+    assert entry is not None
+    units = [fact for fact in entry.facts if fact.type == "units"]
+    assert [(fact.player_id, fact.value, fact.delta) for fact in units] == [
+        ("p1", "cruiser", -1)
+    ]
+
+
+def test_pax_ancient_burial_sites_exhausted_planets_in_the_feed() -> None:
+    """T-0652: Ancient Burial Sites names each newly exhausted planet and its owner."""
+    from src.core import action_cards as cards
+    from tests.test_pax_lucky_shot_burial_sites import (
+        _abs_state,
+        _planets_with_trait,
+    )
+
+    registry = StaticDataRegistry(content_set=variants.PAX)
+    cultural = _planets_with_trait(registry, "cultural")
+    before = _abs_state(registry, {cultural[0]: "p1", cultural[1]: "p2"})
+    with bound_registry(registry):
+        after, implemented = cards.play_action_card(
+            before, registry, "p1", "abs", {"trait": "cultural"}
+        )
+    assert implemented
+    entry = derive_activity("action-card:abs", before, after)
+    assert entry is not None
+    exhausted = [fact for fact in entry.facts if fact.type == "planet_exhausted"]
+    assert sorted((fact.player_id, fact.value) for fact in exhausted) == [
+        ("p1", cultural[0]),
+        ("p2", cultural[1]),
+    ]

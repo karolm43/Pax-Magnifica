@@ -65,7 +65,7 @@ from src.core.hooks.action_card_inputs import (
     _player_label,
     _system_label,
 )
-from src.core.hooks.card_helpers import controlled, controlled_cards, system_of_planet
+from src.core.hooks.card_helpers import controlled, controlled_cards, system_of_planet, with_trait
 from src.core.reaction_cards import (
     ANY,
     OTHER,
@@ -1100,6 +1100,41 @@ _PAX = variants.BLACK_SPECTRUM
 # "After the votes cast on an agenda are tallied" / "when an agenda outcome would be resolved":
 # the COUNTED pause (agenda_phase.PAUSE_BEFORE_RESOLUTION_ALWAYS), the same window Deadly Plot uses.
 _COUNTED = ((GameEvent.AGENDA_OUTCOME_RESOLVED, Moment.DURING),)
+_PAX_ABS_TRAITS = ("cultural", "hazardous", "industrial")
+
+
+# --- Ancient Burial Sites (PAX, T-0652) --------------------------------------------------------
+
+
+@register_effect_inputs("action_cards:abs", variant=_PAX)
+def abs_pax_inputs(
+    state: GameState, registry: StaticDataRegistry, _player_id: str
+) -> list[Input]:
+    return [
+        _choice(
+            "trait",
+            "Planet trait",
+            [_option(trait, trait.capitalize()) for trait in _PAX_ABS_TRAITS],
+            hint="Pick a planet trait. Each player exhausts each planet of that trait they "
+                 "control.",
+        )
+    ]
+
+
+@register_effect("action_cards:abs", variant=_PAX)
+def ancient_burial_sites_pax(
+    state: GameState, registry: StaticDataRegistry, _player_id: str, params: Mapping[str, Any]
+) -> None:
+    """PAX Ancient Burial Sites: Choose a planet trait. Each player exhausts each planet of
+    that trait they control (traits granted by attachments count).
+    """
+    trait = params.get("trait")
+    if not isinstance(trait, str) or trait not in _PAX_ABS_TRAITS:
+        raise ValueError("Choose a planet trait (cultural, hazardous or industrial) ('trait').")
+    for player_id in list(state.players):
+        exhaust.exhaust_planets(
+            state, player_id, with_trait(state, registry, player_id, trait)
+        )
 # PAX Bribery: "For each trade good spent, add 2 additional votes to your total".
 _PAX_BRIBERY_VOTES_PER_TG = 2
 # PAX Construction Rider: "place 1 structure"; the Ul PDS ``mech_instead`` sentinel is not one.

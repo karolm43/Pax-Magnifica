@@ -36,6 +36,7 @@ from src.core import (
     map_anomalies,
     rules_hooks,
     unit_ops,
+    variants,
 )
 from src.core.game_state import ActiveCombat, GameState, Phase, SystemState
 from src.core.neutral import NEUTRAL_PLAYER_ID
@@ -313,6 +314,16 @@ _PHASE_FLOW_LABELS = ("phase:next", "phase:skip", "round:next")
 
 # Effect key PAX Confusing Legal Text writes for its role clause (``core.agenda_tally``).
 _ROLE_EFFECT = "action_cards:confusing_role"
+_PAX_ABS_KEY = "action_cards:abs"
+_PAX_ABS_CARD = _PAX_ABS_KEY.partition(":")[2]
+
+
+def _card_was_played(before: GameState, after: GameState, card_id: str) -> bool:
+    """Whether ``card_id`` just entered the discard pile (a play or reaction resolution)."""
+    return after.decks.action_card_discard.count(card_id) > (
+        before.decks.action_card_discard.count(card_id)
+    )
+
 
 
 def _is_quiet(label: str) -> bool:
@@ -773,6 +784,19 @@ def _pax_action_card_facts(before: GameState, after: GameState) -> list[Activity
         roll is not None
         and roll.get("kind") == "tactical_bombardment"
         and (previous is None or previous.get("seq") != roll.get("seq"))
+    ):
+        for pid, new in after.players.items():
+            old = before.players.get(pid)
+            if old is None:
+                continue
+            for planet in new.exhausted_planets:
+                if planet not in old.exhausted_planets:
+                    facts.append(
+                        ActivityFact(type="planet_exhausted", player_id=pid, value=planet)
+                    )
+    # PAX Ancient Burial Sites (T-0652): every player's newly exhausted planets.
+    if after.decks.content_set == variants.PAX and _card_was_played(
+        before, after, _PAX_ABS_CARD
     ):
         for pid, new in after.players.items():
             old = before.players.get(pid)

@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, cast
 
 from src.core import (
     active_effects,
@@ -206,9 +206,26 @@ def invasion_windows(state: GameState) -> list[OpenWindow]:
                 {**base, "ability": "bombardment", "scramble": KIND_BOMBARDMENT},
             )
         )
-    if inv.phase is InvasionPhase.SPACE_CANNON_DEFENSE and inv.defense_pending:
+    if inv.phase is InvasionPhase.SPACE_CANNON_DEFENSE:
         windows.extend(_defense_windows(state))
     return windows
+
+
+# Context marker of the PAX Lucky Shot "after a Space Cannon Defense roll" window (T-0652):
+# the roll itself is recorded in the invasion log; the window names the planet (the roll's
+# identity) and only exists while the card can still claim that roll.
+LUCKY_ROLL = "lucky_roll"
+
+
+def _last_defense_roll(inv: InvasionState) -> dict[str, Any] | None:
+    """The most recent Space Cannon Defense roll (not a declined planet), if any."""
+    for entry in reversed(inv.log):
+        if entry.get("phase") != "DEFENSE":
+            continue
+        if entry.get("passed") or not entry.get("defender"):
+            return None
+        return cast("dict[str, Any]", entry)
+    return None
 
 
 def _defense_windows(state: GameState) -> list[OpenWindow]:
@@ -241,6 +258,22 @@ def _defense_windows(state: GameState) -> list[OpenWindow]:
                 },
             )
         )
+    # PAX Lucky Shot (T-0652): "After you make a space cannon roll during Space Cannon Defense".
+    # It is a roll-level window (even a miss or no pending hits), so it reads the latest DEFENSE
+    # log entry, not ``defense_pending``; the card's effect marks the roll claimed.
+    if state.decks.content_set == variants.PAX:
+        entry = _last_defense_roll(inv)
+        if entry is not None and not entry.get("lucky_shot"):
+            windows.append(
+                OpenWindow(
+                    GameEvent.UNIT_ABILITY_USED, Moment.AFTER,
+                    {
+                        "player": str(entry["defender"]), "position": inv.position,
+                        "ability": "space_cannon", "kind": KIND_DEFENSE,
+                        "planet": str(entry["planet"]), LUCKY_ROLL: True,
+                    },
+                )
+            )
     return windows
 
 

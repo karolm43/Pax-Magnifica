@@ -1438,3 +1438,148 @@ def test_pax_overrule_performs_a_secondary_through_the_api(
     finally:
         flow.close()
 
+
+# ------------------------------------------ PAX 1.1 Lucky Shot / Burial Sites (T-0652)
+
+
+def _pass_space_cannon_offense(flow: Flow) -> None:
+    """Decline the Space Cannon Offense window so the tactical action reaches INVASION."""
+    for _ in range(4):
+        panel = flow.client.get(
+            "/tactical/space-cannon", params={"player_id": flow.me}
+        ).json()
+        if not panel["isOpen"]:
+            return
+        flow.post("/tactical/space-cannon/pass", {"faction": panel["current"]})
+
+
+def _system_p1_units(flow: Flow, position: str) -> int:
+    system = flow.state()["systems"][position]
+    total = sum(
+        int(count) for units in system["space_units"].values() for count in units.values()
+    )
+    for by_player in system["planet_units"].values():
+        total += sum(int(count) for count in by_player.get(flow.me, {}).values())
+    return total
+
+
+@covers("pax:action_cards:lucky")
+def test_pax_lucky_shot_destroys_after_space_cannon_defense_through_the_api(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """P3/U6: the defender who rolled Space Cannon Defense holding Lucky Shot gets the
+    pause banner; playing it destroys one of the attacker's units in the active system."""
+    flow = Flow(pax_registry, "sol", other="letnev", pax=True)
+    try:
+        position, _ = flow.plain_pair()
+        flow.set_tile(position, "09")  # maaluuk, druaa
+        planet = "maaluuk"
+        flow.ground(position, planet, flow.other, {"pds": 1})
+        flow.space(position, flow.me, {"carrier": 1, "infantry": 2})
+        _give(flow, flow.other, "lucky")
+        flow.activate(position)
+        flow.to_step("SPACE_CANNON")
+        _pass_space_cannon_offense(flow)
+        flow.to_step("INVASION")
+        if flow.state()["invasion"] is None:
+            flow.post("/tactical/invasion/begin")
+        while flow.state()["invasion"]["phase"] != "COMMIT":
+            flow.post("/tactical/invasion/next")
+        flow.post("/tactical/invasion/commit", {"commits": [
+            {"planet": planet, "baseType": "infantry", "count": 1},
+        ]})
+        for _ in range(4):
+            if flow.state()["invasion"]["phase"] == "SPACE_CANNON_DEFENSE":
+                break
+            flow.post("/tactical/invasion/next")
+        assert flow.state()["invasion"]["phase"] == "SPACE_CANNON_DEFENSE"
+
+        flow.post("/tactical/invasion/defense/fire", {"planet": planet})
+        pause = flow.state()["reaction_pause"]
+        assert pause is not None
+        assert (pause["event"], pause["moment"]) == ("unit.ability_used", "after"), pause
+        assert pause["label"] == "After the Space Cannon Defense roll"
+        assert pause["subject"] == flow.other
+        _usable(flow, flow.other, "lucky")
+        inputs = flow.client.get(
+            "/action-card/lucky/inputs", params={"player_id": flow.other}
+        ).json()["inputs"]
+        assert inputs
+        first = inputs[0]
+        value = next(option["value"] for option in first["options"] if option["value"] != "")
+        before_units = _system_p1_units(flow, position)
+        _play(flow, flow.other, "lucky", {first["key"]: value})
+        flow.pass_reactions()  # queued play resolves when the pause closes
+        flow.finish_hold()
+        assert _system_p1_units(flow, position) == before_units - 1
+        _assert_activity(flow, "lucky")
+        entries = flow.client.get("/history/activity").json()["entries"]
+        facts = [fact for entry in entries for fact in entry["activity"]["facts"]]
+        assert any(fact["type"] == "units" and fact["delta"] == -1 for fact in facts), facts
+    finally:
+        flow.close()
+
+
+@covers("pax:action_cards:abs")
+def test_pax_ancient_burial_sites_exhausts_every_players_planets_through_the_api(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """P4: Ancient Burial Sites at the start of the agenda phase; the speaker's first reveal
+    waits for the pause, then every player's planets of the chosen trait are exhausted."""
+    cultural = [
+        planet for planet in sorted(pax_registry.planets)
+        if exploration.planet_traits(pax_registry, planet, None) == ["cultural"]
+    ][:2]
+    assert len(cultural) == 2
+    flow = Flow(pax_registry, "sol", other="letnev", pax=True)
+    try:
+        position, _ = flow.plain_pair()
+
+        def place_planets(state: dict[str, Any]) -> None:
+            state["systems"][position]["planet_owners"] = {
+                cultural[0]: flow.me,
+                cultural[1]: flow.other,
+            }
+            for pid in (flow.me, flow.other):
+                state["players"][pid]["exhausted_planets"] = []
+
+        flow.edit(place_planets)
+        _give(flow, flow.me, "abs")
+        flow.player(lambda player: player.update(exhausted_planets=[]), flow.me)
+        flow.post("/god-mode/patch", {"custodians_removed": True})
+        flow.to_status()
+        flow.finish_status(stop_at="phase/start")
+        state = flow.state()
+        assert state["phase"] == "AGENDA"
+        speaker = state["speaker_id"]
+        pause = state["reaction_pause"]
+        assert pause is not None
+        assert (pause["event"], pause["moment"]) == ("phase", "start"), pause
+        blocked = flow.client.post("/agenda/reveal", json={"player_id": speaker})
+        assert blocked.status_code == 422
+        assert "Players may react now" in blocked.json()["detail"]
+        _usable(flow, flow.me, "abs")
+        _play(flow, flow.me, "abs", {"trait": "cultural"})
+        flow.pass_reactions()
+        flow.finish_hold()
+        after = flow.state()
+        assert cultural[0] in after["players"][flow.me]["exhausted_planets"]
+        assert cultural[1] in after["players"][flow.other]["exhausted_planets"]
+        _assert_activity(flow, "abs")
+        entries = flow.client.get("/history/activity").json()["entries"]
+        facts = [fact for entry in entries for fact in entry["activity"]["facts"]]
+        assert any(
+            fact["type"] == "planet_exhausted" and fact["player_id"] == flow.me
+            and fact["value"] == cultural[0]
+            for fact in facts
+        ), facts
+        assert any(
+            fact["type"] == "planet_exhausted" and fact["player_id"] == flow.other
+            and fact["value"] == cultural[1]
+            for fact in facts
+        ), facts
+        revealed = flow.post("/agenda/reveal", {"player_id": speaker})
+        assert revealed.status_code == 200
+    finally:
+        flow.close()
+

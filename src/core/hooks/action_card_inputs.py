@@ -24,14 +24,23 @@ from src.core import (
     objectives,
     payment,
     planet_stats,
+    reaction_cards,
     secret_objectives,
     unit_immunity,
+    variants,
 )
 from src.core.components import ComponentCategory
 from src.core.fleet_pool import unit_name
 from src.core.game_state import GameState, SystemState
 from src.core.hooks import card_labels
-from src.core.hooks.action_cards_units import REFIT_SPACE_PREFIX, refit_shortfall
+from src.core.hooks.action_cards_units import (
+    PAX_LUCKY_CARD,
+    REFIT_SPACE_PREFIX,
+    pax_lucky_entry,
+    pax_lucky_rolls,
+    pax_lucky_targets,
+    refit_shortfall,
+)
 from src.core.hooks.card_helpers import controlled
 from src.core.offer_inputs import as_payment, unit_at
 from src.core.offer_inputs import choice as as_choice
@@ -387,6 +396,80 @@ def lucky_inputs(state: GameState, registry: StaticDataRegistry, player_id: str)
                         target, label, f"{system.position}:{owner}:{base_type}", meta=meta
                     ))
     return [_choice("target", "Ship to destroy", options, merge=True)]
+
+
+_PAX = variants.BLACK_SPECTRUM
+_LUCKY_NONE = ""  # optional "No target" choice for a die that skips its destruction
+
+
+def _pax_lucky_target_label(
+    state: GameState, registry: StaticDataRegistry, target: dict[str, Any]
+) -> str:
+    owner = str(target["owner"])
+    base_type = str(target["base_type"])
+    position = str(target["position"])
+    zone = str(target["zone"])
+    name = unit_name(state, registry, owner, base_type)
+    if zone == "space":
+        system = state.systems[position]
+        where = f"in {_system_label(registry, system)}"
+    else:
+        where = f"on {_planet_label(state, registry, zone)}"
+    return (
+        f"{name} of {_player_label(state, registry, owner)} {where} "
+        f"(cost {float(target['cost']):g})"
+    )
+
+
+@register_effect_inputs("action_cards:lucky", variant=_PAX)
+def lucky_pax_inputs(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> list[Input]:
+    """One target choice per die of the player's Space Cannon Defense roll.
+
+    Only other players' non-structure units in or adjacent to the active system whose printed
+    cost is lower than that die's final result are offered (C_action_cards#Lucky Shot).
+    """
+    window = reaction_cards.window_for(state, registry, player_id, PAX_LUCKY_CARD)
+    if window is None:
+        return []
+    entry = pax_lucky_entry(state, str(window.ctx.get("planet") or ""), player_id)
+    if entry is None:
+        return []
+    dice = pax_lucky_rolls(entry, player_id)
+    targets = pax_lucky_targets(state, registry, player_id)
+    fields: list[Input] = []
+    for index, result in enumerate(dice):
+        options = []
+        for target in targets:
+            if float(target["cost"]) >= result:
+                continue
+            value = str(target["key"])
+            zone = str(target["zone"])
+            meta = unit_at(
+                state,
+                str(target["owner"]),
+                str(target["base_type"]),
+                position=str(target["position"]),
+                planet=None if zone == "space" else zone,
+            )
+            options.append(_option(
+                value, _pax_lucky_target_label(state, registry, target), value, meta=meta
+            ))
+        if not options:
+            continue
+        options.append(_option(_LUCKY_NONE, "No target"))
+        fields.append(_choice(
+            f"target_{index}",
+            f"Die {index + 1} (result {result}): unit to destroy",
+            options,
+            hint="Pick 1 of any other player's units whose cost is lower than this die's "
+                 "result.",
+        ))
+    if not fields:
+        # No die can destroy anything: an empty required choice blocks playability.
+        return [_choice("target_0", "No legal target for this roll", [])]
+    return fields
 
 
 @register_effect_inputs("action_cards:refit")

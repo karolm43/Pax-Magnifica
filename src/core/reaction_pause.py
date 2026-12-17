@@ -78,7 +78,7 @@ from src.core import (
 )
 from src.core.game_events import GameEvent, Moment
 from src.core.game_state import GameState, ReactionPause
-from src.core.hooks.reactions_invasion import KIND_AFB
+from src.core.hooks.reactions_invasion import KIND_AFB, LUCKY_ROLL
 from src.core.reaction_cards import ANY, OTHER, SELF, OpenWindow
 from src.core.registry import StaticDataRegistry
 
@@ -336,6 +336,8 @@ def _pause_label(window: OpenWindow) -> str:
         return "Start of combat"
     if point == (_E.HITS_ASSIGNED, _M.BEFORE) and "attacker" in window.ctx:
         return "After the combat roll"  # the grouped combat moment (T-0400)
+    if point == (_E.UNIT_ABILITY_USED, _M.AFTER) and window.ctx.get(LUCKY_ROLL):
+        return "After the Space Cannon Defense roll"
     return _PAUSE_LABELS.get(point, timing_view.label(window.event, window.moment, window.ctx))
 
 
@@ -511,10 +513,12 @@ def _key_windows(
         if not w.public or (w.event, w.moment) not in PAUSE_POINTS:
             continue
         # Scramble Frequency pauses only its AFB branch (T-0312): the same point carries the
-        # Bombardment and Space Cannon rolls, which this ticket does not pause.
+        # Bombardment and Space Cannon rolls, which this ticket does not pause. The PAX Lucky Shot
+        # after-Space-Cannon-Defense-roll window (T-0652) has its own key and pauses.
         if (
             (w.event, w.moment) == (_E.UNIT_ABILITY_USED, _M.AFTER)
             and w.ctx.get("scramble") != KIND_AFB
+            and not w.ctx.get(LUCKY_ROLL)
         ):
             continue
         # Research Agreement (T-0399) is the only reactor at this point; its own module

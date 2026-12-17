@@ -314,38 +314,6 @@
     "status": "not-engine",
     "reason": "dropped in PAX 1.1 (2026-12-16): P20, a system with another player's units no longer counts"
   },
-  "C_action_cards/lucky-shot/1": {
-    "status": "todo",
-    "reason": "T-0652: P3: the new PAX Lucky Shot window and one card per Space Cannon Defense roll"
-  },
-  "C_action_cards/lucky-shot/2": {
-    "status": "todo",
-    "reason": "T-0652: U6/P3: targets, printed cost vs final die result, ground forces allowed"
-  },
-  "C_action_cards/lucky-shot/3": {
-    "status": "todo",
-    "reason": "T-0652: U6: structures have no cost and are never targets"
-  },
-  "C_action_cards/lucky-shot/4": {
-    "status": "todo",
-    "reason": "T-0652: P3: destroyed directly, SUSTAIN DAMAGE cannot prevent it"
-  },
-  "C_action_cards/lucky-shot/5": {
-    "status": "todo",
-    "reason": "T-0652: P3: never own units, neutral units are not another player's units"
-  },
-  "C_action_cards/ancient-burial-sites/1": {
-    "status": "todo",
-    "reason": "T-0652: P4: new PAX Ancient Burial Sites trait exhaust for every player"
-  },
-  "C_action_cards/ancient-burial-sites/2": {
-    "status": "todo",
-    "reason": "T-0652: P4: the three traits, attachment traits, a trait no one has"
-  },
-  "C_action_cards/ancient-burial-sites/3": {
-    "status": "todo",
-    "reason": "T-0652: P4: plain exhaust, no exhaust-to-spend effects"
-  },
   "C_leaders/emissary-taivra/7": {
     "status": "todo",
     "reason": "T-0655: P13 as changed by the user: delta and epsilon are never offered"

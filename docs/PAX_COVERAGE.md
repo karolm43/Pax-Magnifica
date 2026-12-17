@@ -26,12 +26,12 @@ effect is in `core` and the data supplies the amount, so no per-card hook is nee
 
 ## Summary
 
-Unique cards: **249** (copies of one card share a row; `Copies` column).
+Unique cards: **251** (copies of one card share a row; `Copies` column).
 
 | Status | Cards |
 |---|---:|
 | `partial` | 0 |
-| `coded` | 245 |
+| `coded` | 247 |
 | `inherits-official` | 0 |
 | `text-only` | 0 |
 | `official` | 4 |
@@ -40,8 +40,8 @@ Unique cards: **249** (copies of one card share a row; `Copies` column).
 |---|---:|
 | numbers only | 12 |
 | official text + addition | 86 |
-| partly changed | 96 |
-| mostly new | 38 |
+| partly changed | 97 |
+| mostly new | 39 |
 | no official counterpart | 12 |
 | identical reprint | 1 |
 | — | 4 |
@@ -264,18 +264,20 @@ is in this class - a unit's card text is not identical after masking.
 | `bsp_seethe` | Seethe | black_spectrum | `seethe` | partly changed | `coded` | 1 |
 | `bsp_siphon` | Siphon | black_spectrum | `siphon` | official text + addition | `coded` | 1 |
 
-## P6 - Action cards, exploration and relics (40)
+## P6 - Action cards, exploration and relics (42)
 
-### action_cards (9)
+### action_cards (11)
 
 | Id | Name | Source | Official id | Change class | Status | Copies |
 |---|---|---|---|---|---|---:|
+| `bsp_abs` | Ancient Burial Sites | black_spectrum | `abs` | partly changed | `coded` | 1 |
 | `bsp_bribery` | Bribery | black_spectrum | `bribery` | partly changed | `coded` | 1 |
 | `bsp_confusing_legal` | Confusing Legal Text | black_spectrum | `confusing` | official text + addition | `coded` | 1 |
 | `bsp_construction_rider` | Construction Rider | black_spectrum | `const_rider` | partly changed | `coded` | 1 |
 | `bsp_direct_hit1`, `bsp_direct_hit2`, `bsp_direct_hit3`, `bsp_direct_hit4` | Direct Hit | black_spectrum | `dh1` | partly changed | `coded` | 4 |
 | `bsp_ghost_squad` | Ghost Squad | black_spectrum | `ghost_squad` | official text + addition | `coded` | 1 |
 | `bsp_hack_election` | Hack Election | black_spectrum | `hack` | partly changed | `coded` | 1 |
+| `bsp_lucky` | Lucky Shot | black_spectrum | `lucky` | mostly new | `coded` | 1 |
 | `bsp_overrule` | Overrule | black_spectrum | `overrule` | partly changed | `coded` | 1 |
 | `bsp_salvage` | Salvage | black_spectrum | `salvage` | partly changed | `coded` | 1 |
 | `bsp_tactical_bombardment` | Tactical Bombardment | black_spectrum | `tactical` | official text + addition | `coded` | 1 |

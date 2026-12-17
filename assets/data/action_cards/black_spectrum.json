@@ -124,5 +124,23 @@
         "text": "Capture each of your opponent's ships that is destroyed during this step. Then, gain 1 trade good for each non-fighter ship you captured in this way.",
         "flavorText": "When the Coalition raiders had finally returned to their ships, scarcely a bolt remained to salvage from the destroyed vessel.",
         "source": "black_spectrum"
+    },
+    {
+        "alias": "bsp_lucky",
+        "name": "Lucky Shot",
+        "phase": "Action",
+        "window": "After you make a space cannon roll during Space Cannon Defense",
+        "text": "For each die rolled, destroy 1 of any other player's units that is in or adjacent to the active system and has a cost lower than that die's result.",
+        "homebrewReplacesID": "lucky",
+        "source": "black_spectrum"
+    },
+    {
+        "alias": "bsp_abs",
+        "name": "Ancient Burial Sites",
+        "phase": "Agenda",
+        "window": "At the start of the agenda phase",
+        "text": "Choose a planet trait. Each player exhausts each planet of that trait they control.",
+        "homebrewReplacesID": "abs",
+        "source": "black_spectrum"
     }
 ]
