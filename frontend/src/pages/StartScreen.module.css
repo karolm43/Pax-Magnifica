@@ -229,7 +229,7 @@
  */
 .menuTitle {
   margin: 0;
-  font-family: var(--ds-font-serif);
+  font-family: var(--ds-font-brand);
   font-weight: 700;
   font-size: clamp(2.75rem, 8vw, 5.5rem);
   line-height: 1;

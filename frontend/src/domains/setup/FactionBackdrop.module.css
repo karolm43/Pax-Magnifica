@@ -360,7 +360,7 @@
 
 .headName {
   margin: 0;
-  font-family: var(--ds-font-display);
+  font-family: var(--ds-font-heading-gothic-brand);
   font-weight: 700;
   font-size: clamp(1.2rem, min(1.9vw, 3.3vh), 2.2rem);
   line-height: 1.05;
@@ -489,7 +489,7 @@
 
 .loreHeading {
   margin: 0.4em 0 0.3em;
-  font-family: var(--ds-font-serif);
+  font-family: var(--ds-font-brand);
   font-weight: 700;
   font-size: 1.15em;
   letter-spacing: 0.06em;
@@ -617,7 +617,7 @@
   --cut: 9px;
   padding: 7px 18px;
   border: 0;
-  font-family: var(--ds-font-display);
+  font-family: var(--ds-font-heading-gothic-brand);
   font-weight: 700;
   font-size: max(var(--text-data), 0.8em);
   letter-spacing: 0.14em;
@@ -794,7 +794,7 @@
 
 .paywallBadge {
   display: block;
-  font-family: var(--ds-font-display);
+  font-family: var(--ds-font-heading-gothic);
   font-size: var(--ds-fz-xs);
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -818,7 +818,7 @@
   flex-shrink: 0;
   padding: 6px 15px;
   border: 0;
-  font-family: var(--ds-font-display);
+  font-family: var(--ds-font-heading-gothic-brand);
   font-weight: 700;
   font-size: max(var(--text-data), 0.76em);
   letter-spacing: 0.13em;

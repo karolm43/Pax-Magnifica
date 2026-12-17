@@ -201,7 +201,7 @@
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  font-family: var(--ds-font-display);
+  font-family: var(--ds-font-heading-gothic);
   font-size: clamp(1.15rem, 1.45vw, 1.5rem);
   letter-spacing: 0.09em;
   text-transform: uppercase;

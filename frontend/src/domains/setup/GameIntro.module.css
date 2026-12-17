@@ -91,7 +91,7 @@
 
 .title {
   margin: 0;
-  font-family: var(--ds-font-serif);
+  font-family: var(--ds-font-brand);
   font-weight: 700;
   font-size: clamp(2rem, min(5.4vw, 8vh), 4.2rem);
   line-height: 1;
@@ -134,7 +134,7 @@
 
 .edition {
   margin: 0;
-  font-family: var(--ds-font-display);
+  font-family: var(--ds-font-heading-gothic-brand);
   font-size: clamp(0.75rem, 1.3vw, 1rem);
   letter-spacing: 0.4em;
   text-indent: 0.4em;
@@ -189,7 +189,7 @@
 
 .chronicleLabel {
   margin: 0 0 1.4em;
-  font-family: var(--ds-font-display);
+  font-family: var(--ds-font-heading-gothic-brand);
   font-size: max(var(--text-data), 0.7em);
   letter-spacing: 0.4em;
   text-indent: 0.4em;
@@ -217,7 +217,7 @@
 /* Duże hasło na zakończenie — krój i gradient jak tytuł. */
 .motto {
   margin: 0 0 0.15em;
-  font-family: var(--ds-font-serif);
+  font-family: var(--ds-font-brand);
   font-weight: 700;
   /* Każde hasło w JEDNEJ linii (nowrap); rozmiar skalowany tak, by mieściło się w boxie. */
   white-space: nowrap;
@@ -244,7 +244,7 @@
 
 .outroLine {
   margin: 0 0 0.6em;
-  font-family: var(--ds-font-display);
+  font-family: var(--ds-font-heading-gothic-brand);
   font-size: max(var(--text-data), 0.95em);
   letter-spacing: 0.22em;
   text-indent: 0.22em;
@@ -526,7 +526,7 @@
 .planetName {
   max-width: 100%;
   overflow-wrap: anywhere;
-  font-family: var(--ds-font-display);
+  font-family: var(--ds-font-heading-gothic);
   font-size: var(--ds-fz-xs);
   line-height: 1.2;
   letter-spacing: 0.16em;
@@ -548,7 +548,7 @@
 
 .spotlightKicker {
   margin: 0;
-  font-family: var(--ds-font-display);
+  font-family: var(--ds-font-heading-gothic);
   font-size: var(--ds-fz-xs);
   letter-spacing: 0.3em;
   text-transform: uppercase;
@@ -559,7 +559,7 @@
 
 .spotlightName {
   margin: 0;
-  font-family: var(--ds-font-display);
+  font-family: var(--ds-font-heading-gothic-brand);
   font-weight: 700;
   font-size: clamp(1.15rem, min(1.9vw, 3.4vh), 2rem);
   line-height: 1.1;
@@ -622,7 +622,7 @@
   padding: 1px 8px;
   border: 1px solid rgb(246 234 208 / 0.28);
   border-radius: 2px;
-  font-family: var(--ds-font-display);
+  font-family: var(--ds-font-heading-gothic);
   font-size: var(--ds-fz-xs);
   letter-spacing: 0.18em;
   text-transform: uppercase;
@@ -836,7 +836,7 @@
   margin: 0 0 8px;
   padding-bottom: 6px;
   border-bottom: 1px dashed rgb(246 234 208 / 0.2);
-  font-family: var(--ds-font-display);
+  font-family: var(--ds-font-heading-gothic);
   font-size: clamp(var(--ds-fz-sm), 1.05vw, var(--ds-fz-lg));
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -985,7 +985,7 @@
 
 .cardFaction {
   margin: 0;
-  font-family: var(--ds-font-display);
+  font-family: var(--ds-font-heading-gothic-brand);
   font-weight: 700;
   font-size: clamp(0.8rem, 1.05vw, 1.1rem);
   line-height: 1.2;
@@ -1058,7 +1058,7 @@
   border: 1.5px solid var(--ds-cta);
   border-radius: 2px;
   cursor: pointer;
-  font-family: var(--ds-font-display);
+  font-family: var(--ds-font-heading-gothic-brand);
   font-weight: 700;
   font-size: clamp(0.9rem, 1.3vw, 1.2rem);
   letter-spacing: 0.3em;
@@ -1106,7 +1106,7 @@
   background: rgb(0 0 0 / 0.35);
   color: rgb(246 234 208 / 0.75);
   cursor: pointer;
-  font-family: var(--ds-font-display);
+  font-family: var(--ds-font-heading-gothic-brand);
   font-size: 0.75rem;
   letter-spacing: 0.25em;
   text-transform: uppercase;

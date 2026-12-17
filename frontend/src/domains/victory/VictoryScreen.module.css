@@ -66,7 +66,7 @@
 
 .kicker {
   margin: 0;
-  font-family: var(--ds-font-display);
+  font-family: var(--ds-font-heading-gothic-brand);
   font-size: clamp(0.75rem, 1.1vw, 0.95rem);
   letter-spacing: 0.4em;
   text-indent: 0.4em;
@@ -171,7 +171,7 @@
 
 .victory {
   margin: 0;
-  font-family: var(--ds-font-serif);
+  font-family: var(--ds-font-brand);
   font-weight: 700;
   font-size: clamp(3rem, min(9vw, 14vh), 7rem);
   line-height: 1;
@@ -194,7 +194,7 @@
 
 .winnerFaction {
   margin: 0;
-  font-family: var(--ds-font-display);
+  font-family: var(--ds-font-heading-gothic-brand);
   font-weight: 700;
   font-size: clamp(1.4rem, 2.8vw, 2.6rem);
   letter-spacing: 0.08em;
@@ -255,7 +255,7 @@
 .summaryTitle,
 .chronicleTitle {
   margin: 0;
-  font-family: var(--ds-font-serif);
+  font-family: var(--ds-font-brand);
   font-weight: 700;
   font-size: clamp(1.8rem, min(4.4vw, 7vh), 3.6rem);
   line-height: 1.1;
@@ -304,7 +304,7 @@
 }
 
 .ballotWho b {
-  font-family: var(--ds-font-display);
+  font-family: var(--ds-font-heading-gothic-brand);
   font-size: clamp(1rem, 1.5vw, 1.35rem);
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -339,7 +339,7 @@
 }
 
 .choice b {
-  font-family: var(--ds-font-display);
+  font-family: var(--ds-font-heading-gothic-brand);
   font-size: clamp(1rem, 1.5vw, 1.35rem);
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -408,7 +408,7 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  font-family: var(--ds-font-display);
+  font-family: var(--ds-font-heading-gothic-brand);
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
@@ -457,7 +457,7 @@
 
 .verdictTitle {
   margin: 0;
-  font-family: var(--ds-font-serif);
+  font-family: var(--ds-font-brand);
   font-size: clamp(1.6rem, 3.6vw, 3rem);
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -543,7 +543,7 @@
 
 .chronicleLabel {
   margin: 0 0 1.4em;
-  font-family: var(--ds-font-display);
+  font-family: var(--ds-font-heading-gothic-brand);
   font-size: max(var(--text-data), 0.7em);
   letter-spacing: 0.4em;
   text-indent: 0.4em;
@@ -554,7 +554,7 @@
 .epilogueTitle {
   margin: 0 auto 1.2em;
   max-width: 54rem;
-  font-family: var(--ds-font-serif);
+  font-family: var(--ds-font-brand);
   font-size: clamp(1.35rem, min(2.4vw, 4vh), 2.15rem);
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -586,7 +586,7 @@
 
 .motto {
   margin: 0 0 0.15em;
-  font-family: var(--ds-font-serif);
+  font-family: var(--ds-font-brand);
   font-weight: 700;
   white-space: nowrap;
   font-size: clamp(1.6rem, min(5.2vw, 10vh), 5rem);
@@ -604,7 +604,7 @@
 
 .outroLine {
   margin: 1.2em 0 0.6em;
-  font-family: var(--ds-font-display);
+  font-family: var(--ds-font-heading-gothic-brand);
   font-size: max(var(--text-data), 0.95em);
   letter-spacing: 0.22em;
   text-indent: 0.22em;
@@ -622,7 +622,7 @@
   background: rgb(0 0 0 / 0.35);
   color: rgb(246 234 208 / 0.75);
   cursor: pointer;
-  font-family: var(--ds-font-display);
+  font-family: var(--ds-font-heading-gothic-brand);
   font-size: 0.75rem;
   letter-spacing: 0.25em;
   text-transform: uppercase;
@@ -673,7 +673,7 @@
 
 .table thead th {
   background: none;
-  font-family: var(--ds-font-display);
+  font-family: var(--ds-font-heading-gothic-brand);
   font-size: var(--text-data);
   font-weight: 400;
   letter-spacing: 0.2em;
@@ -713,7 +713,7 @@
 .cellName {
   display: flex;
   flex-direction: column;
-  font-family: var(--ds-font-display);
+  font-family: var(--ds-font-heading-gothic-brand);
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }

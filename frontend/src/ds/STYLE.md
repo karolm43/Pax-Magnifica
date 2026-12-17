@@ -5,12 +5,15 @@
 - **One gold:** the `--ds-cta` family in `frontend/src/ds/tokens.css` (intro gold `#fca22b`):
   `--ds-cta`, `--ds-cta-hi`, `--ds-cta-edge`, `--ds-cta-deep`, `--ds-cta-rgb`, `--ds-cta-gradient`.
   Never add another gold; `--ti-gold*`, `--chronicle-gold*` and local copies are aliases.
-- **One font per role:** display Slider (`--ds-font-display`) for titles; the readable Georgia serif
-  (`--ds-font-serif`: Georgia → Palatino Linotype → Book Antiqua) for quotes and lore; the Lazaxian
-  script (`--ds-font-glyph`, falling back to `--ds-font-serif`) only for decoded glyph lore; text
-  IBM Plex Sans (`--ds-font-text`); data IBM Plex Mono (`--ds-font-data`). Ambroise Firmin is the
-  brand wordmark face only, never body quotes (user decision 2026-12-17, T-0674); the brand wordmark
-  and boot studio cards keep their own faces.
+- **One font per role:** display Slider (`--ds-font-display`) for titles; brand/heading Ambroise Firmin
+  (`--ds-font-brand`: Ambroise Firmin → Slider → serif) for the menu title, wordmark and their headings;
+  the gothic heading face Handel Gothic (`--ds-font-heading-gothic`, and `--ds-font-heading-gothic-brand`
+  where the old stack fell back to Ambroise Firmin); the readable Georgia serif (`--ds-font-serif`:
+  Georgia → Palatino Linotype → Book Antiqua) only for quotes and lore; the Lazaxian script
+  (`--ds-font-glyph`, falling back to `--ds-font-serif`) only for decoded glyph lore; text IBM Plex Sans
+  (`--ds-font-text`); data IBM Plex Mono (`--ds-font-data`). Georgia is only for quotes and lore, never
+  body headings (user decision 2026-12-17, T-0674 and T-0675); the brand wordmark and boot studio cards
+  keep their own faces.
 - **One size ladder:** `frontend/src/styles/typography.css`; `--ds-fz-*` / `--ds-lh-*` and the
   component size props (`xs`–`xl`, `h1`–`h6`) resolve there.
 - **No colour literal outside `ds/tokens.css`** and no literal `font-family` name outside the font

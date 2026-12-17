@@ -145,7 +145,12 @@
   --ds-font-text: var(--font-text, "IBM Plex Sans", system-ui, sans-serif);
   --ds-font-data: var(--font-data, "IBM Plex Mono", ui-monospace, monospace);
   --ds-font-display: var(--font-display, "Slider", "IBM Plex Sans", sans-serif);
-  /* Quotes and lore (user decision 2026-12-17, T-0674): the readable Georgia stack; Ambroise Firmin is the brand wordmark face only. */
+  /* Brand and gothic heading faces (user decision 2026-12-17, T-0675): the pre-T-0670 stacks restored through tokens. */
+  --ds-font-brand: "Ambroise Firmin", var(--ds-font-display), serif;
+  --ds-font-heading-gothic: "Handel Gothic", var(--ds-font-display), sans-serif;
+  /* The old Handel Gothic → Ambroise Firmin heading stack, kept in its original order. */
+  --ds-font-heading-gothic-brand: "Handel Gothic", "Ambroise Firmin", var(--ds-font-display), sans-serif;
+  /* Quotes and lore (user decision 2026-12-17, T-0674): the readable Georgia stack; Georgia stays only for quotes and lore (T-0675). */
   --ds-font-serif: Georgia, "Palatino Linotype", "Book Antiqua", serif;
   /* The Lazaxian script face for decoded lore glyphs; falls back to the lore serif when the font file is missing. */
   --ds-font-glyph: "Lazaxian", var(--ds-font-serif);

@@ -189,6 +189,25 @@ describe("token discipline (T-0670)", () => {
     expect(family("plain")).toBe("var(--ds-font-serif)");
   });
 
+  it("(f) brand and gothic heading tokens restore the pre-T-0670 stacks (T-0675)", () => {
+    const css = stripBlockComments(readFileSync(resolve(srcDir, "ds/tokens.css"), "utf-8"));
+    const value = (name: string) => new RegExp(`${name}\\s*:\\s*([^;]+);`).exec(css)?.[1].trim() ?? "";
+    const brand = value("--ds-font-brand");
+    expect(brand).not.toBe("");
+    expect(brand).toMatch(/^"Ambroise Firmin"/);
+    expect(brand).toBe('"Ambroise Firmin", var(--ds-font-display), serif');
+    expect(value("--ds-font-heading-gothic")).toBe('"Handel Gothic", var(--ds-font-display), sans-serif');
+    expect(value("--ds-font-heading-gothic-brand")).toBe(
+      '"Handel Gothic", "Ambroise Firmin", var(--ds-font-display), sans-serif',
+    );
+  });
+
+  it("(f) the main-menu CUSTODIAN ENGINE title uses the brand token (T-0675)", () => {
+    const text = stripBlockComments(readFileSync(resolve(srcDir, "pages/StartScreen.module.css"), "utf-8"));
+    const family = /\.menuTitle\s*\{[^}]*font-family:\s*([^;]+);/.exec(text)?.[1].trim() ?? "";
+    expect(family).toBe("var(--ds-font-brand)");
+  });
+
   it("(d) prints how to lower the raw-colour baseline", () => {
     const baseline = readBaseline();
     const rels = new Set([...Object.keys(baseline), ...Object.keys(rawCounts)]);

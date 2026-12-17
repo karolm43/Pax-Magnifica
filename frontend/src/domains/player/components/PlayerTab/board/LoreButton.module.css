@@ -66,7 +66,7 @@
 
 .paywallBadge {
   display: block;
-  font-family: var(--ds-font-display);
+  font-family: var(--ds-font-heading-gothic);
   font-size: var(--ds-fz-xs);
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -90,7 +90,7 @@
   padding: 6px 14px;
   border: 1px solid rgb(167 139 250 / 0.75);
   border-radius: 3px;
-  font-family: var(--ds-font-display);
+  font-family: var(--ds-font-heading-gothic);
   font-weight: 700;
   font-size: var(--ds-fz-xs);
   letter-spacing: 0.12em;
