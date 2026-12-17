@@ -1,0 +1,61 @@
+---
+id: T-0695
+title: Official-game system and planet lore reviewed, failures rewritten; LORE-1 summary for the user (Opus + humanizer)
+status: open
+owner: builder
+scope: mixed
+created: 2026-12-17
+---
+
+## Goal
+
+In an official game, the captions we wrote for systems and planets read like the exploration cards' voice - a
+place seen by someone standing in it. The block closes with one summary the user can read in five minutes: what
+the guide says, what was rewritten where, and the best before / after pairs.
+
+## Context
+
+- **Writer: `builder` on Opus** - `model: "claude-agent/opus#medium"`, `humanizer` skill loaded,
+  `docs/LORE_STYLE.md` read in full first (planet / system section). Block LORE-1, user request 2026-12-17
+  ("review what we added and let me know").
+- **Scope** - `frontend/src/entities/lore/cardLore.ts`, provenance `ours`, component class `official` /
+  `unknown`, kinds `system` (~146) and `planet` (~279):
+  `uv run python scripts/lore_provenance.py --file cardLore --kind planet --provenance ours --json` (same for
+  `system`). DS and other variant tiles / planets belong to T-0691.
+- **Review, then rewrite.** Planet and system lines are short by nature; the common failure is the interchangeable
+  postcard ("a lush world of rolling hills...") that could fit any planet. A planet line names one thing only
+  that world has (trait, resource / influence profile, specialty, legendary status, home system owner - from
+  `assets/data/**` and `assets/systems/**`). Rewrite failures; keep passes.
+- Legendary planets and home systems: read the faction lore in `frontend/src/entities/lore/factionLore.ts`
+  (read only) first.
+- Guards and reviewer: as in T-0692.
+- Summary inputs: `docs/LORE_STYLE.md`, `docs/audit/2026-12-17/lore/T-0688.md` .. `T-0694.md`.
+
+## Steps
+
+1. `frontend/src/entities/lore/cardLore.ts` - review and rewrite in-scope `system` then `planet` entries.
+2. Whole-kind read for repeated openers / images; fix.
+3. `+docs/audit/2026-12-17/lore/T-0695.md` - verdict table, 8 before -> after pairs.
+4. `+docs/audit/2026-12-17/lore/SUMMARY.md` (English) - per ticket: entries reviewed / kept / rewritten / new;
+   the `edited_published` ids found in T-0692 and T-0694 (left for a user decision); 12 best before -> after
+   pairs across the block; anything the writers could not resolve (missing facts, unclear component).
+
+## Done when
+
+- Every in-scope entry passes the guide checklist; printed entries unchanged (script counts identical).
+- `SUMMARY.md` covers T-0688..T-0695 with counts and pairs.
+- Lore vitest green; diff in `cardLore.ts` shows string values only.
+
+## QA
+
+```bash
+uv run python scripts/lore_provenance.py
+cd frontend
+npx tsc --noEmit -p tsconfig.app.json
+npx eslint src/entities/lore
+npx vitest --run src/entities/lore
+```
+
+## Out of scope
+
+- Every other kind and lore file; voice lines, chronicle and battle lore; `factionLore.ts`, `dsFactionLore.ts`.

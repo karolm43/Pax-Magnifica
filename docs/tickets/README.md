@@ -5,7 +5,9 @@ writes tickets and queues them in `docs/tickets/QUEUE.md`; `orchestrator` (Opus
 Medium) drives them through `builder` (`opencode-go/deepseek-v4.1-flash#high`) or `designer` (`openai/gpt-6.3-astra#medium`), verifies via `reviewer` (Muse Ember 1.1 `#high`) and targeted QA, and closes them.
 Code review never runs on Opus (user decision 2026-12-12): no `model` override to `claude-agent/opus*`
 for `reviewer`; if Muse Ember 1.1 is unavailable, use a fresh `deepseek-v4.1-flash#high` `reviewer`. Exception: screenshot
-eye review (T-0294, T-0345) may use non-Opus workers and Opus.
+eye review (T-0294, T-0345) may use non-Opus workers and Opus. Exception (user decision 2026-12-17): lore prose
+(block LORE-1, T-0687..T-0695) is reviewed by Opus in a fresh session through a blind test against official
+entries (procedure in T-0688 Context).
 
 ## Files
 
