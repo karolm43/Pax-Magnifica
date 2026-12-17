@@ -83,6 +83,10 @@ VOCABULARY: dict[str, str] = {
 # allowed only here, per file, with a reason.
 ALLOWED: dict[tuple[str, str], str] = {
     (
+        "frontend/src/entities/data/dsCodex.ts",
+        "contagion",
+    ): "DS ability id in the read-only frontend data mirror, not an action-card reference",
+    (
         "frontend/src/entities/data/systems.ts",
         "syndicate",
     ): "faction id in frontend data mirrors, not an action-card reference",

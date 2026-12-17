@@ -1,0 +1,18 @@
+{
+  "_doc": [
+    "Display-only data overrides for the Discordant Stars Faction Codex mirror",
+    "(frontend/src/entities/data/dsCodex.ts, T-0676). DS is not an enabled game source; nothing in the",
+    "game, lobby or engine reads this file or the mirror.",
+    "edyn.startingTechText is verbatim from the user's Blue Reverie paste (2026-12-17):",
+    "  'Choose any 2 technologies that have different colors and no prerequisites.'",
+    "edyn.startingTechOptions is intentionally empty: the Codex shows startingTechText instead of the",
+    "outdated 8-option DS list (startingTechAmount 3 was overridden to 2)."
+  ],
+  "overrides": {
+    "edyn": {
+      "startingTechText": "Choose any 2 technologies that have different colors and no prerequisites.",
+      "startingTechAmount": 2,
+      "startingTechOptions": []
+    }
+  }
+}
