@@ -9,6 +9,7 @@ from src.core import (
     action_cards,
     board_graph,
     exploration,
+    invasion,
     reaction_pause,
     rules_hooks,
     variants,
@@ -291,6 +292,76 @@ def test_pax_lucky_shot_rejects_two_dice_destroying_the_same_single_unit(
                     "target_1": "000|maaluuk|p1|infantry",
                 },
             )
+
+
+@pax_ruling("C_action_cards/lucky-shot/6")
+def test_pax_lucky_shot_destruction_survives_a_later_scramble_reroll(
+    pax_registry: StaticDataRegistry, grid: HexGrid
+) -> None:
+    """A later Scramble Frequency reroll does not undo a Lucky Shot that already resolved."""
+    for seed in range(1, 200):
+        state = _lucky_state(dice=[6])
+        state.rng_seed = seed
+        inv = state.invasion
+        assert inv is not None
+        inv.defense_pending["maaluuk"] = 1
+        inv.log[0]["hits"] = 1
+        state.players["p1"].private.action_cards = ["scramble"]
+        state.systems["000"].space_units = {"p1": {"cruiser": 1}}
+        with bound_registry(pax_registry):
+            destroyed, implemented = action_cards.play_action_card(
+                state, pax_registry, "p2", "lucky",
+                {"target_0": "000|space|p1|cruiser"},
+            )
+            assert implemented
+            assert "cruiser" not in destroyed.systems["000"].space_units.get("p1", {})
+            rerolled, scramble_implemented = action_cards.play_action_card(
+                destroyed, pax_registry, "p1", "scramble",
+            )
+        assert scramble_implemented
+        assert rerolled.invasion is not None
+        entry = rerolled.invasion.log[-1]
+        if entry["rolls"][0]["dice"] != [1]:
+            continue
+        assert entry["rerolled"] is True
+        # Die 1 is lower than a cruiser's cost 2, so a Lucky Shot re-read after the reroll
+        # could not have destroyed it; the unit stays destroyed.
+        assert "cruiser" not in rerolled.systems["000"].space_units.get("p1", {})
+        return
+    raise AssertionError("no seed produced a low Scramble Frequency reroll")
+
+
+@pax_ruling("C_action_cards/lucky-shot/7")
+def test_pax_lucky_shot_leaves_the_space_cannon_defense_hits_unchanged(
+    pax_registry: StaticDataRegistry, grid: HexGrid
+) -> None:
+    """Lucky Shot does not consume or cancel the dice's hits: the landing forces still take them."""
+    state = _lucky_state(dice=[6])
+    inv = state.invasion
+    assert inv is not None
+    inv.defense_pending["maaluuk"] = 1
+    inv.log[0]["hits"] = 1
+    inv.committed = {"maaluuk": {"infantry": 3}}
+    state.systems["000"].planet_units = {"maaluuk": {"p1": {"infantry": 3}}}
+    state.systems["000"].space_units = {"p1": {"cruiser": 1}}
+    with bound_registry(pax_registry):
+        played, implemented = action_cards.play_action_card(
+            state, pax_registry, "p2", "lucky",
+            {"target_0": "000|space|p1|cruiser"},
+        )
+        assert implemented
+        assert "cruiser" not in played.systems["000"].space_units.get("p1", {})
+        assert played.invasion is not None
+        assert played.invasion.defense_pending == {"maaluuk": 1}
+        assert played.invasion.log[0]["hits"] == 1
+        done = invasion.assign_defense_hits(
+            played, grid, pax_registry, "maaluuk",
+            sustain={}, destroy={"infantry": 1}, destroy_damaged={},
+        )
+    assert done.invasion is not None
+    assert done.systems["000"].planet_units["maaluuk"]["p1"]["infantry"] == 2
+    assert done.invasion.defense_pending == {}
+    assert "maaluuk" in done.invasion.defense_resolved
 
 
 # --------------------------------------------------------------------------- Ancient Burial Sites

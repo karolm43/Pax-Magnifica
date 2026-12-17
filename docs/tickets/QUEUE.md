@@ -47,6 +47,7 @@ One line per idea: date - what - who asked. Promoted to a ticket only after the 
 
 - 2026-12-16 - T-0596 residuals (Winnu 1366 "More below" cue over tech text, empty band under ship chips at 1920,
   `VariantStageOneCard` variant-aware lookup, `.homeStatus` 2 lines) - director.
+- 2026-12-17 - `tests/engine/test_route_coverage.py::test_every_actor_post_route_is_mapped_or_exempt` fails: `/relic/use` (route since 24749fe1) is neither in `bot_http.HTTP` nor exempt - map it or exempt it - orchestrator (T-0685 QA).
 - 2026-12-17 - `frontend/src/entities/data/systems.ts` is a hand-kept mirror, not generated: tile 110 says
   "Horizon/El'Nath/Luthien IV" while `assets/systems/110.json` and the planet say "Luthien VI"; generate the
   systems mirror from `assets/systems/` (like T-0405) and audit other stale names - orchestrator (T-0671 shots).
@@ -535,7 +536,7 @@ PAX ruling slices (T-0342 wave 3; tests only; never two tickets on the same test
 | T-0683 Codex faction page closes on an outside click / Escape, previous-next always visible, arrow keys (user 2026-12-17, block DS-0) | builder | T-0677 | `frontend/src/pages/public/codex/**`, `frontend/src/domains/setup/preview/{FactionPreview.tsx,*.module.css}` (scene layout only), `+fuzz_reports/codex/**` | done |
 | T-0684 DS lore style pass like the official card lore (quotes, aphorisms, transmissions, length spread) - Muse Ember 1.1 + humanizer (user 2026-12-17, block DS-0) | builder | T-0682 | `frontend/src/entities/lore/dsCardLore.ts` | done (residual NITs in ticket) |
 | T-0656 docs for PAX 1.1 (plan ch. 14, D9-D11, pax-karty Black Spectrum 1.0 / 1.1) | scribe | T-0655 | `docs/plans/{pax-dodatek-plan,pax-karty}.md`, `docs/WARIANTY.md`, `docs/README.md`, `docs/PROGRESS.md`, `docs/PAX_COVERAGE.md` (regenerated) | done (backlog: frontend/trailer still selects "PAX 1.0 expansion" label) |
-| T-0685 PAX 1.1 ruling gaps: Lucky Shot keeps its kills after a later Scramble reroll (user 2026-12-17), T-Ro and Intimidate Council todo rulings tested | builder | T-0655 | `docs/rules_pax/C_action_cards.md`, `tests/pax_rulings_status.json`, `tests/test_pax_lucky_shot_burial_sites.py`, PAX leader/objective tests (+ owning hook only if a test exposes a bug) | in-progress |
+| T-0685 PAX 1.1 ruling gaps: Lucky Shot keeps its kills after a later Scramble reroll (user 2026-12-17), T-Ro and Intimidate Council todo rulings tested | builder | T-0655 | `docs/rules_pax/C_action_cards.md`, `tests/pax_rulings_status.json`, `tests/test_pax_lucky_shot_burial_sites.py`, PAX leader/objective tests (+ owning hook only if a test exposes a bug) | done |
 
 Block 89 notes (director, 2026-12-16; user: "do not do work twice; the activation panel must flow through the steps
 without redundancy, invasion with units too; pleasant, pretty, readable UI - can we guarantee it?"):

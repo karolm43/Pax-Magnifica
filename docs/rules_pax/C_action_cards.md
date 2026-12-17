@@ -176,6 +176,13 @@ card cannot target your own units, and SUSTAIN DAMAGE cannot prevent the destruc
   src: tirules C_action_cards.md#Lucky Shot; ticket T-0652
 - [C] The card never targets the player's own units, and neutral units are not "another player's units".
   src: rules R67.md §67.5; tirules C_action_cards.md#Lucky Shot; ticket T-0652; user 2026-12-16
+- [U] Reaction windows go through players starting with the active player in relative turn order; whichever player's
+  window comes first plays first, and that action card resolves completely. A later Scramble Frequency reroll does not
+  undo a Lucky Shot that has already resolved.
+  src: card action_cards/scramble; user 2026-12-17; ticket T-0685
+- [U] Lucky Shot does not consume, cancel or replace the dice's hits: after it resolves, the normal hits of that Space
+  Cannon Defense roll are still produced and assigned as usual.
+  src: user 2026-12-17; ticket T-0685
 
 ## Ancient Burial Sites
 

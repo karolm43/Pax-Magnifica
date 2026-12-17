@@ -832,6 +832,29 @@ def test_pax_tro_places_two_infantry_and_takes_none_from_the_board(
     assert other.space_units.get("p1", {}).get("infantry", 0) == 2  # nothing taken
 
 
+@pax_ruling("C_leaders/t-ro/6")
+def test_pax_tro_places_two_infantry_on_one_planet(pax: StaticDataRegistry) -> None:
+    """The 2 infantry come from reinforcements and go on one planet the active player controls
+    in the active system; another planet they control in that system gets none."""
+    rules_hooks.bind_registry(pax)
+    state = _tro_pax_state(fleet_cc=2)
+    system = state.systems[_TRO_SYSTEM]
+    second = "industrex"
+    system.planet_owners[second] = "p1"
+    system.planet_units[second] = {"p1": {"infantry": 1}}
+    _tro_exhaust_offer(state)
+    decision = _tro_after_exhaust(state)
+    rows = _offer_inputs(state, decision)
+    choice_row = next(row for row in rows if row["key"] == "choice")
+    choices = [option["value"] for option in choice_row.get("options", [])]
+    assert f"place|{_TRO_PLANET}" in choices
+    assert f"place|{second}" in choices
+    _accept_offer(state, "T'ro", {"choice": f"place|{second}"})
+    system = state.systems[_TRO_SYSTEM]
+    assert system.planet_units[second]["p1"]["infantry"] == 3  # 1 existing + 2 placed
+    assert system.planet_units[_TRO_PLANET]["p1"]["infantry"] == 1  # untouched
+
+
 # --- Sh'val, Harbinger (PAX hero) -----------------------------------------------------------------
 
 

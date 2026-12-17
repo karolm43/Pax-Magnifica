@@ -313,13 +313,5 @@
   "C_objectives/become-a-legend/2": {
     "status": "not-engine",
     "reason": "dropped in PAX 1.1 (2026-12-16): P20, a system with another player's units no longer counts"
-  },
-  "C_leaders/t-ro/6": {
-    "status": "todo",
-    "reason": "T-0647: P14: the 2 infantry come from reinforcements and go on one planet"
-  },
-  "C_objectives/intimidate-council/3": {
-    "status": "todo",
-    "reason": "T-0647: ships in 3 non-Fracture systems"
   }
 }

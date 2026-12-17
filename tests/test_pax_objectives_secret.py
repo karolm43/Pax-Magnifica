@@ -1624,6 +1624,47 @@ def test_intimidate_council_fracture_system_does_not_count(
     assert objective_progress.progress(state, pax_registry, grid, "p1", "intimidate") == 1
 
 
+@pax_ruling("C_objectives/intimidate-council/3")
+def test_intimidate_council_needs_three_non_fracture_systems(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The card asks for ships in 3 non-Fracture systems adjacent to Mecatol Rex."""
+    grid = HexGrid()
+    grid.place_system("000", "18", hex_override=Hex(0, 0, 0))
+    grid.place_system("101", "19", hex_override=Hex(1, 0, -1))
+    grid.place_system("102", "20", hex_override=Hex(0, 1, -1))
+    grid.place_system("103", "21", hex_override=Hex(-1, 0, 1))
+    grid.place_system("frac1", "19", hex_override=Hex(-1, 1, 0))
+    grid.build_edges()
+    assert {"101", "102", "103", "frac1"} <= set(grid.neighbors("000"))
+    two_non_fracture = _state(
+        [
+            _system("000", system_id="18"),
+            _system("101", _units("cruiser", 1)),
+            _system("102", _units("cruiser", 1)),
+            _system("103"),
+            _system("frac1", _units("cruiser", 1)),
+        ],
+        homes={"p1": "102"},
+    )
+    assert objective_progress.progress(
+        two_non_fracture, pax_registry, grid, "p1", "intimidate"
+    ) == 2
+    three_non_fracture = _state(
+        [
+            _system("000", system_id="18"),
+            _system("101", _units("cruiser", 1)),
+            _system("102", _units("cruiser", 1)),
+            _system("103", _units("cruiser", 1)),
+            _system("frac1", _units("cruiser", 1)),
+        ],
+        homes={"p1": "102"},
+    )
+    assert objective_progress.evaluate(
+        three_non_fracture, pax_registry, grid, "p1", "intimidate"
+    ) == (3, 3, True)
+
+
 @pax_ruling("C_objectives/make-history/1", "C_objectives/make-history/6")
 def test_make_history_any_unit_kind_and_shared_system(
     pax_registry: StaticDataRegistry,
