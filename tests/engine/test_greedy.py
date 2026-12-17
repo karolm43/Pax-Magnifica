@@ -15,7 +15,7 @@ import pytest
 
 from src.arena.match import Seat, arena_registry, arena_variants
 from src.core import objective_progress, objectives, system_planets
-from src.core.game_state import GameState, Phase, StatusPhaseState, StatusStep
+from src.core.game_state import GameState, Phase, StatusPhaseState, StatusStep, SystemState
 from src.core.hex_grid import HexGrid
 from src.core.new_game import DEFAULT_MAP_STRING, NewGameOptions, create_game
 from src.core.registry import StaticDataRegistry
@@ -82,6 +82,36 @@ def _action_fixture() -> tuple[GameState, HexGrid, StaticDataRegistry, str, str]
     )
     home_planet = next(iter(state.systems[home].planet_units))
     state.systems[target].added_planets = [planet]
+    # The other neighbours must not hold a free planet worth taking: activating an empty
+    # tile materialises its tile planet (201/atlas, 302/archonvail), and the planets-only
+    # greedy would happily take one of those instead of the prepared 318. Destroy the free
+    # tile planets there (a Stellar Converter outcome) so 318 is the only neighbour with a
+    # free planet worth taking.
+    for neighbour in sorted(grid.neighbors(home)):
+        if neighbour == target:
+            continue
+        neighbour_planets = system_planets.planets_of_system(state, registry, neighbour, grid)
+        system = state.systems.get(neighbour)
+        free_planets = [
+            planet_id
+            for planet_id in neighbour_planets
+            if system is None or planet_id not in system.planet_owners
+        ]
+        if not free_planets:
+            continue
+        if system is None:
+            system = SystemState(
+                position=neighbour, system_id=grid.system_id_at(neighbour)
+            )
+            state.systems[neighbour] = system
+        system.destroyed_planets = [
+            *system.destroyed_planets,
+            *(
+                planet_id
+                for planet_id in free_planets
+                if planet_id not in system.destroyed_planets
+            ),
+        ]
     # One carrier (capacity 1) and one infantry: the only way to gain the planet.
     state.systems[home].space_units["p1"] = {"carrier": 1}
     state.systems[home].planet_units[home_planet]["p1"] = {"infantry": 1}
@@ -166,6 +196,8 @@ def test_greedy_takes_a_free_planet_next_to_home() -> None:
     for _ in range(12):
         if _controlled(state, planet):
             break
+        if state.active_player_id != "p1":
+            break  # p1's turn is over; legal_actions for p1 is [] from here on
         _observation, legal, result = _run(
             state, grid, registry, params=_PLANET_ONLY, seed=0
         )

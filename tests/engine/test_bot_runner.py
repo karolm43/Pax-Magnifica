@@ -179,6 +179,8 @@ async def _play(app: FastAPI, runner: BotRunner, clock: list[float], until_round
     return "max steps"
 
 
+# Measured 265.06s at -n4 --durations=0; timeout ~2.5x (T-0700 A3).
+@pytest.mark.timeout(675)
 def test_bots_play_full_rounds_by_themselves(registry: StaticDataRegistry) -> None:
     clock = [1_000_000.0]
     app, runner = _bot_app(registry, clock)

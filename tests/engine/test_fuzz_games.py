@@ -51,7 +51,21 @@ def registry() -> StaticDataRegistry:
     return StaticDataRegistry()
 
 
-@pytest.mark.parametrize("seed", [1, 2, 11, 125])
+# Seed 11 plays a full slow game (260 steps, T-0700): at the default ``web_data_every=1`` the
+# heavy probe (JSON round-trip + web-data, fuzz.py ``_Probe``) runs EVERY step - thinning it
+# would blind this seed to the setup round-trip class T-0699 fixed, so full probing stays and
+# only the timeout grows. Measured isolated runtime 379.6 s (2026-12-17, ``run_game`` seed 11,
+# rounds=2, failure=None) exceeds the global 300 s timeout (pyproject.toml) - a slow game, not
+# a hang - hence the per-param timeout 760 s ~= 2x measured, with xdist headroom.
+@pytest.mark.parametrize(
+    "seed",
+    [
+        pytest.param(1, id="1"),
+        pytest.param(2, id="2"),
+        pytest.param(11, marks=pytest.mark.timeout(760), id="11"),
+        pytest.param(125, id="125"),
+    ],
+)
 def test_random_bots_game_survives(registry: StaticDataRegistry, seed: int) -> None:
     # 2 rundy: smoke w zwykłym zestawie ma być szybki; duża próba poza pytest.
     result = run_game(registry, seed, rounds=2)
@@ -117,7 +131,11 @@ def test_fuzz_pool_is_the_setup_pool(registry: StaticDataRegistry) -> None:
     assert "neutral" not in pool
 
 
-@pytest.mark.parametrize("seed", [1, 2])
+# Seed 1 measured 188.50s at -n4 (seed 2: 53.21s, no mark); timeout ~2.5x (T-0700 A3).
+@pytest.mark.parametrize(
+    "seed",
+    [pytest.param(1, marks=pytest.mark.timeout(475), id="1"), pytest.param(2, id="2")],
+)
 def test_pax_bots_game_survives(pax_registry: StaticDataRegistry, seed: int) -> None:
     """PAX 1.0 cards, decks and errata go through the same fuzz invariants (T-0184)."""
     result = run_game(
@@ -359,6 +377,8 @@ def test_dump_windows_writes_a_loadable_snapshot(
     assert loaded.setup is None
 
 
+# ~221 s isolated; exceeds the global 300 s timeout under xdist contention (T-0700).
+@pytest.mark.timeout(900)
 def test_deal_rotation_hands_out_every_action_card(registry: StaticDataRegistry) -> None:
     """T-0252: over seeds 1..K every action card is dealt, and the invariants stay green."""
     probe = BotTable(registry, ["sol", "hacan", "xxcha"])

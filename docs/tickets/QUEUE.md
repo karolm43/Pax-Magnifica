@@ -61,6 +61,9 @@ One line per idea: date - what - who asked. Promoted to a ticket only after the 
 - 2026-12-17 - `frontend/src/entities/data/systems.ts` is a hand-kept mirror, not generated: tile 110 says
   "Horizon/El'Nath/Luthien IV" while `assets/systems/110.json` and the planet say "Luthien VI"; generate the
   systems mirror from `assets/systems/` (like T-0405) and audit other stale names - orchestrator (T-0671 shots).
+- 2026-12-17 - `tests/engine/fuzz.py:127` `FUZZ_NOT_YET_COVERED` lacks `phase_next` (T-0276), so `--coverage-gate`
+  fails; `test_fuzzer_documented_gaps_are_known_here` checks one direction only; `_Probe` couples web-data
+  frequency with the round-trip/projection `heavy` flag - orchestrator (T-0700 review).
 - 2026-12-17 - Discordant Stars factions playable in PAX (rules + hooks for the 34 factions, with the Blue Reverie DS
   reworks; DS action cards and relics decided then); the Codex block DS-0 only displays them - user.
 
@@ -560,7 +563,7 @@ PAX ruling slices (T-0342 wave 3; tests only; never two tickets on the same test
 | T-0694 official-game lore review: agendas, objectives, plots, deck cards, attachments, features - Opus + humanizer | builder | T-0693 | `frontend/src/entities/lore/cardLore.ts` (string values), `+docs/audit/2026-12-17/lore/T-0694.md` | open |
 | T-0695 official-game lore review: systems, planets; LORE-1 summary - Opus + humanizer | builder | T-0694, T-0690 | `frontend/src/entities/lore/cardLore.ts` (string values), `+docs/audit/2026-12-17/lore/{T-0695,SUMMARY}.md` | open |
 | T-0699 game state JSON byte-stable: set fields dump sorted (fuzz `setup` round-trip) | builder | - (engine lane FIRST) | `src/core/game_state.py` (+ other `src/core` models with `set[...]` fields), `+tests/test_state_json_stable.py` | done (only `SetupState.home_placed/home_ready` are set fields; fuzz seed 11 now runs past setup and hits the 300 s pytest timeout - slow game, not a hang; handled in T-0700) |
-| T-0700 engine suite: stale phase_next / reaction_pause_release expectations, fragile greedy + legal_choices tests | builder | T-0699 (engine suite runs serial) | `tests/engine/{test_passive_games,test_actions_parity,test_greedy,test_legal_choices}.py` | open |
+| T-0700 engine suite: stale phase_next / reaction_pause_release expectations, fragile greedy + legal_choices tests | builder | T-0699 (engine suite runs serial) | `tests/engine/{test_passive_games,test_actions_parity,test_greedy,test_legal_choices,test_fuzz_games,test_bot_runner,test_simulate}.py` | done (full `-n auto tests/engine` 330 passed / 1 failed = `/relic/use`, T-0701; warfare on seed 14; per-test timeouts for slow simulations, global 300 s kept) |
 | T-0701 bots use any-time relics via `/relic/use`; no RelicPlay for them | builder | T-0700 (same `test_actions_parity.py`) | `src/engine/{actions,actions_components,legal_components}.py`, `src/api/bot_http.py`, `tests/engine/{test_parity_components,test_actions_parity}.py` | open |
 | T-0698 frontend systems mirror generated from `assets/systems` (stale tile names) | builder | - (parallel with lore + engine lanes; not during an e2e/sweep run) | `scripts/gen_frontend_mirrors.py`, `frontend/src/entities/data/systems.ts`, `tests/test_frontend_mirrors_sync.py`, frontend tests asserting old tile names | done (627 tiles: 231 enabled + 396 kept; generator refuses a missing/empty mirror; builder Muse Ember 1.1, reviewer DeepSeek) |
 

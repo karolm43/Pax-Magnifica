@@ -1421,7 +1421,14 @@ def test_strategy_phase_offers_the_only_unchosen_card_of_a_barred_player(
 # ------------------------------------------------------------------ Bounded random games
 
 
-@pytest.mark.parametrize("seed", [11, 12])
+# Measured at -n4: seed11 182.04s, seed12 121.34s; timeouts ~2.5x (T-0700 A3).
+@pytest.mark.parametrize(
+    "seed",
+    [
+        pytest.param(11, marks=pytest.mark.timeout(475), id="11"),
+        pytest.param(12, marks=pytest.mark.timeout(325), id="12"),
+    ],
+)
 def test_random_policy_games_keep_rejections_low(
     table: BotTable, base: GameState, seed: int
 ) -> None:
@@ -1445,16 +1452,57 @@ def test_random_policy_games_keep_rejections_low(
     )
 
 
-@pytest.mark.parametrize("seed", [11, 14])
+# Seed 11 dropped for this assertion (T-0700, orchestrator ruling): verified 2026-12-17 that
+# core ``legal_move_sources`` is EMPTY at every Warfare MOVEMENT step of seed 11 (rounds 1-3
+# activate 310/206/304 - unreachable or already-held systems), so ``tactical_move`` is never
+# legally offerable there and the non-vacuity assert below could never hold. Seed 14 does
+# reach a movable Warfare step (round 3, active 313, sources {'311': destroyer}).
+@pytest.mark.parametrize("seed", [14])
 def test_random_games_move_and_produce_inside_the_warfare_action(
     table: BotTable, seed: int
 ) -> None:
     """Random games: no "Finish resolving the strategy card's primary ability" (the Warfare
     tactical action) and no "Spend at least ... (you chose 0)" (a payment form) - the action
-    really is reached and ships do move in it (T-0019)."""
+    really is reached and ships do move in it (T-0019).
+
+    Offered, not chosen (T-0700): whenever core says a move into the Warfare-activated system
+    exists (``legal_move_sources`` non-empty at the MOVEMENT step), ``tactical_move`` must be
+    among the offered kinds. The random policy may still never pick it, so the assertion is on
+    the offer; a non-vacuity counter proves the movable case actually occurred in this game.
+    This guards the ``legal_actions`` wiring (movable in core => offered);
+    the core predicate is the same source the generator uses.
+    """
     rng = random.Random(seed)
     holder: dict[str, BotTable] = {}
     seen: list[str] = []
+    offered: list[str] = []
+    movable_steps = 0
+
+    def policy(candidates: list[act.Action]) -> list[act.Action]:
+        nonlocal movable_steps
+        random_table = holder.get("table")
+        if random_table is not None and candidates:
+            state = random_table.state
+            pending = state.pending_strategy
+            if (
+                pending is not None
+                and pending.step == "tactical_action"
+                and candidates[0].player_id == pending.owner_id
+            ):
+                offered.extend(action.kind for action in candidates)
+                if state.tactical_step is TacticalStep.MOVEMENT:
+                    ctx = random_table.ctx()
+                    sources = movement.legal_move_sources(
+                        state, ctx.grid, ctx.registry, pending.owner_id
+                    )
+                    if sources:
+                        movable_steps += 1
+                        kinds = [action.kind for action in candidates]
+                        assert "tactical_move" in kinds, (
+                            f"round {state.round_number}, active {state.active_system}: "
+                            f"core legal_move_sources={sources} but offered={kinds}"
+                        )
+        return rng.sample(candidates, len(candidates))
 
     def after_step(action: act.Action) -> None:
         pending = holder["table"].state.pending_strategy
@@ -1465,7 +1513,7 @@ def test_random_games_move_and_produce_inside_the_warfare_action(
         table.registry,
         FOUR,
         seed=seed,
-        policy=lambda candidates: rng.sample(candidates, len(candidates)),
+        policy=policy,
         after_step=after_step,
     )
     holder["table"] = random_table
@@ -1477,7 +1525,11 @@ def test_random_games_move_and_produce_inside_the_warfare_action(
         if "Finish resolving the strategy card" in reason or "Spend at least" in reason
     ]
     assert rejected == [], rejected[:3]
-    assert "tactical_move" in seen, seen
+    assert movable_steps >= 1, (
+        f"no Warfare MOVEMENT step with movable ships in seed {seed} "
+        f"(seen={seen}, offered={sorted(set(offered))})"
+    )
+    assert "tactical_move" in offered, (seen, sorted(set(offered)))
 
 
 

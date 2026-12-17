@@ -17,17 +17,18 @@ FOUR = ["sol", "letnev", "hacan", "jolnar"]
 
 _CORE_ROUND = {
     "strategy_pick",
-    "phase_next",
     "strategy_play",
     "strategy_primary_step",
     "strategy_secondary",
     "turn_end",
     "turn_pass",
     "tactical_end",
-    "reaction_pause_release",
     "status_finish_scoring",
     "status_redistribute",
 }
+# ``phase_next`` is gone since T-0276 (legal.py never emits it; the phase advances by itself).
+# ``reaction_pause_release`` only expires in games with human seats: bots-only games auto-pass
+# and ``quick_settle`` closes the pause at once, so nothing ever expires there.
 _AGENDA = {"agenda_reveal", "agenda_abstain", "agenda_decide", "agenda_confirm", "agenda_continue"}
 
 # (nazwa, frakcje, sterowanie, zdjęty Custodians => agenda, rodzaje akcji, które MUSZĄ wystąpić)
@@ -35,7 +36,14 @@ SCENARIOS: list[tuple[str, list[str], str, bool, set[str]]] = [
     ("bots_6p", SIX, "BOT", False, _CORE_ROUND | {"offer_accept"}),
     ("bots_6p_agenda", SIX, "BOT", True, _CORE_ROUND | _AGENDA | {"agenda_discard"}),
     # Miejsca „ludzi”: silnik nie wybiera za nich tajnych celów (setup_secret), 2 karty na gracza.
-    ("humans_4p_agenda", FOUR, "HUMAN", True, _CORE_ROUND | _AGENDA | {"setup_secret"}),
+    # Human seats keep reaction pauses open until they expire, unlike bots-only games.
+    (
+        "humans_4p_agenda",
+        FOUR,
+        "HUMAN",
+        True,
+        _CORE_ROUND | _AGENDA | {"setup_secret", "reaction_pause_release"},
+    ),
 ]
 
 SCENARIO_KINDS: set[str] = set().union(*(kinds for *_, kinds in SCENARIOS))

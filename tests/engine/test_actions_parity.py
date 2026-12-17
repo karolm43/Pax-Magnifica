@@ -65,6 +65,9 @@ _B5_FUZZ_ONLY = (
 )
 
 NOT_YET_COVERED: dict[str, str] = {
+    # T-0276: phase advances by itself; bots never press it (the action and the /phase/next
+    # route stay for the user's manual button - see legal.py, which never emits it).
+    "phase_next": "T-0276: phase advances by itself; bots never press it",
     "battle_assign": "walka powstaje dopiero z ruchu i aktywacji - scenariusz w B5",
     "agenda_rider": "kolejność riderów wymaga 2 trafnych predykcji jednego gracza; celowany "
     "scenariusz zgodności w B5",

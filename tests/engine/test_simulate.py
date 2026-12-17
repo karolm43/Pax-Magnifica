@@ -405,11 +405,19 @@ def test_foreign_promissory_notes_are_dealt_to_this_game(mid_game: simulate.Tabl
                 assert owner in result.players
 
 
+# Measured at -n4: 246.74s / 264.03s; timeouts ~2.5x (T-0700 A3).
 @pytest.mark.parametrize(
     ("factions", "game_seed"),
     [
-        pytest.param(FOUR, 21, id="sol-letnev-hacan-jolnar"),
-        pytest.param(["hacan", "jolnar", "arborec", "mentak"], 22, id="other-four"),
+        pytest.param(
+            FOUR, 21, marks=pytest.mark.timeout(625), id="sol-letnev-hacan-jolnar"
+        ),
+        pytest.param(
+            ["hacan", "jolnar", "arborec", "mentak"],
+            22,
+            marks=pytest.mark.timeout(675),
+            id="other-four",
+        ),
     ],
 )
 def test_random_games_determinize_and_play_safely(
