@@ -87,6 +87,10 @@ ALLOWED: dict[tuple[str, str], str] = {
         "contagion",
     ): "DS ability id in the read-only frontend data mirror, not an action-card reference",
     (
+        "frontend/src/entities/lore/dsCardLore.ts",
+        "contagion",
+    ): "DS ability id in the DS lore map, not an action-card reference",
+    (
         "frontend/src/entities/data/systems.ts",
         "syndicate",
     ): "faction id in frontend data mirrors, not an action-card reference",

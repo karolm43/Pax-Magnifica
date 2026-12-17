@@ -2,6 +2,7 @@ import { isPaxGame } from "@/entities/data/officialSources";
 import { getExploration } from "@/entities/lookup/explorations";
 import { variantData } from "@/entities/lookup/variantData";
 import { CARD_LORE, LORE_ALIASES, type LoreKind } from "./cardLore";
+import { DS_CARD_LORE } from "./dsCardLore";
 import { PAX_LORE } from "./paxLore";
 import { typeset } from "./typography";
 
@@ -30,6 +31,22 @@ function hasPaxLore(kind: LoreKind, id: string): boolean {
 }
 
 /**
+ * A `dsCardLore.ts` text for the card, or `null` when there is none. Read only after
+ * the official and PAX maps miss, so an official (or PAX) id always wins. DS
+ * components are display-only (the PAX Codex) and never occur in a game, so there
+ * is no content-set gate here: the Codex page itself decides when DS is shown.
+ */
+function dsLoreFor(kind: LoreKind, id: string): string | null {
+  const text = DS_CARD_LORE[kind][id];
+  return text && text.trim() ? typeset(text.trim()) : null;
+}
+
+/** Does the card own a `dsCardLore.ts` slot (empty ones included)? */
+function hasDsLore(kind: LoreKind, id: string): boolean {
+  return id in DS_CARD_LORE[kind];
+}
+
+/**
  * Tekst fabularny karty wpisany ręcznie w `cardLore.ts` (flavour). Zwraca `null`, gdy pole puste
  * albo karty brak — wtedy UI nic nie pokazuje. Karta z innej talii o tej samej nazwie (np. agendy
  * Absol: `absol_mutiny`) czyta lore karty oficjalnej przez `LORE_ALIASES`. Karta eksploracji typu
@@ -41,6 +58,9 @@ function hasPaxLore(kind: LoreKind, id: string): boolean {
  * The key is the component id the game shows (the official id of an in-place errata, or the id of
  * a card that exists only in PAX), then the alias target - the card browser also passes the PAX
  * entry id (`bsp_*`).
+ *
+ * After both maps miss, a Discordant Stars component (display-only, PAX Codex) reads its
+ * `dsCardLore.ts` text; official ids therefore never resolve to DS lore.
  */
 export function lookupCardLore(kind: LoreKind, id: string | null | undefined): string | null {
   if (!id) return null;
@@ -52,6 +72,8 @@ export function lookupCardLore(kind: LoreKind, id: string | null | undefined): s
   if (pax) return pax;
   const text = CARD_LORE[kind][key];
   if (text && text.trim()) return typeset(text.trim());
+  const ds = dsLoreFor(kind, base) ?? dsLoreFor(kind, key);
+  if (ds) return ds;
   const attachmentId = kind === "exploration" ? getExploration(id)?.attachmentId : undefined;
   return attachmentId ? lookupCardLore("attachment", attachmentId) : null;
 }
@@ -65,7 +87,8 @@ export function unitLoreId(unitId: string, upgradesFromUnitId?: string): string 
   const own =
     unitId in CARD_LORE.unit ||
     LORE_ALIASES.unit?.[unitId] !== undefined ||
-    hasPaxLore("unit", unitId);
+    hasPaxLore("unit", unitId) ||
+    hasDsLore("unit", unitId);
   return own ? unitId : (upgradesFromUnitId ?? unitId);
 }
 
