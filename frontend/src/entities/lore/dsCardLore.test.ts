@@ -3,6 +3,7 @@ import {
   abilities,
   breakthroughs,
   factions,
+  leaders,
   promissoryNotes,
   technologies,
 } from "@/entities/data/dsCodex";
@@ -21,6 +22,7 @@ const COMPLETE_KINDS = [
   "breakthrough",
   "technology",
   "promissoryNote",
+  "leader",
 ] as const satisfies readonly LoreKind[];
 
 /** Every DS id the mirror references for a complete kind, faction by faction. */
@@ -34,6 +36,9 @@ function referencedDsIds(kind: (typeof COMPLETE_KINDS)[number]): string[] {
   if (kind === "promissoryNote") {
     return Object.values(factions).flatMap((faction) => faction.promissory_notes);
   }
+  if (kind === "leader") {
+    return Object.values(factions).flatMap((faction) => faction.leaders);
+  }
   return Object.values(factions).flatMap((faction) =>
     faction.breakthrough ? [faction.breakthrough] : [],
   );
@@ -44,6 +49,7 @@ const ALL_DS_IDS: Record<(typeof COMPLETE_KINDS)[number], string[]> = {
   breakthrough: Object.keys(breakthroughs),
   technology: Object.keys(technologies),
   promissoryNote: Object.keys(promissoryNotes),
+  leader: Object.keys(leaders),
 };
 
 describe("dsCardLore", () => {
