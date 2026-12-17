@@ -14,14 +14,13 @@ Orchestrator session 2026-12-17 done: block DS-0 (T-0676..T-0684) is committed o
 - `tests/test_gen_lore_template.py` is red only because of the parallel session's uncommitted `docs/PAX_COVERAGE.md`; re-check after that commits. No backend restart needed for DS-0.
 
 ## Decyzje
+- Reviewer runs on Muse Ember 1.1 (`opencode-go/muse-ember-1.1#high`), user 2026-12-17; AGENTS.md + orchestrator.md updated.
 - DS faction names carry the "The " prefix, data rule in `assets/config/ds_codex.json` (user 2026-12-17).
 - DS faction pages reuse the official components; DS leader images = `assets/emojis/leaders/ds/*.png` (user 2026-12-17).
 - DS lore follows the measured official style guide in T-0684: quotes in several shapes from that faction's DS_FACTION_LORE people; docs only for machine/corporate factions (user 2026-12-17).
 - DS lore written with Muse Ember 1.1 + humanizer (user).
 
 ## Otwarte pytania
-- `start.ps1` and `frontend/playwright.config.ts` are uncommitted; owner unknown (user or parallel session) - do not stage. ⚠️ ASSUMPTION (not ours).
-- Earlier handoff asked: reviewer model Muse Ember 1.1 vs `AGENTS.md:146` / orchestrator.md saying SubQ - still unconfirmed, nie wiem.
 
 ## Pliki
 - docs/handoff/ACTIVE.md (rewritten)

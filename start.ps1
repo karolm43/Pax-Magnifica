@@ -53,7 +53,7 @@ if (-not (Test-Path (Join-Path $frontend "node_modules"))) {
 Write-Host "Startuje frontend (Vite :5173)..." -ForegroundColor Green
 Start-Process powershell -ArgumentList @(
     "-NoExit", "-Command",
-    "Set-Location -LiteralPath '$frontend'; npm run build"
+    "Set-Location -LiteralPath '$frontend'; npm run dev"
 )
 
 # 4) Poczekaj az frontend odpowie, potem otworz przegladarke.

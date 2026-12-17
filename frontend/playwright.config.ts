@@ -13,8 +13,8 @@
  */
 import { defineConfig, devices } from "@playwright/test";
 
-const BACKEND_PORT = 8100;
-const FRONTEND_PORT = 5273;
+const BACKEND_PORT = Number(process.env.E2E_BACKEND_PORT || 8100);
+const FRONTEND_PORT = Number(process.env.E2E_FRONTEND_PORT || 5273);
 
 export default defineConfig({
   testDir: "./e2e",
