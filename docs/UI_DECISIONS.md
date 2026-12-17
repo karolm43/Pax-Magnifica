@@ -4,17 +4,21 @@ Player-facing UI decisions the code must follow; agents read this before touchin
 
 Visual style (designer's own, GPT-6.3 Astra, user decision 2026-12-16): [frontend/src/ds/STYLE.md](../frontend/src/ds/STYLE.md) - surfaces, controls, type roles, HUD edge ownership and the 1280/1366/1920 rules; the decisions below are hard constraints it obeys.
 
-## (a) Tactical action: step trail + one action panel
+## (a) Tactical action: step trail + one action panel + fullscreen invasion scene
 
 No wizard window with a stepper. The step trail in the top bar shows where we are: phase, current step, skipped
 steps marked (Activation -> Movement [Move ships, Space cannon offense] -> Space combat -> Invasion [sub-steps] ->
 Production). The **action panel** is one window in one fixed place for the whole tactical action and hosts
-movement, space cannon, invasion (bombardment, landing, Space Cannon Defense, establish control) and production;
-only space and ground combat open the fullscreen battle scene with the dice and return to the panel. A step where
-the player has nothing to decide is skipped by the engine: the trail marks it, the feed gets one line, reaction
-windows still open.
-Code: `TacticalTrail/`, `TacticalActionWindow/`, tickets T-0640, T-0641, T-0642 (user decision 2026-12-16;
-supersedes the "one small box per step" of T-0580/T-0581).
+movement, Space Cannon Offense and production. The invasion (bombardment, landing, Space Cannon Defense, establish
+control) opens a fullscreen **invasion scene** on the system's planets, one window whose content changes per
+sub-step; the landing target is picked on the planet cards inside the scene (click or drag), not on the map. Ground
+combat is a second fullscreen scene (the battle) that follows the invasion scene with a smooth transition and
+returns to it when it ends; space combat uses the same battle scene. While a scene is open the action panel is
+hidden completely (no pill) and returns in its fixed place afterwards. A step where the player has nothing to
+decide is skipped by the engine: the trail marks it, the feed gets one line, reaction windows still open.
+Code: `TacticalTrail/`, `TacticalActionWindow/`, `InvasionOverlay`, tickets T-0640, T-0641, T-0642, T-0665, T-0671
+(user decisions 2026-12-16, 2026-12-17; supersedes the "one small box per step" of T-0580/T-0581, and T-0640's "the
+action panel hosts the invasion" for the invasion only).
 
 ## (b) Activating a system asks for confirmation
 
@@ -30,8 +34,9 @@ Tickets: T-0583..T-0587 (planned) (user decision 2026-12-14).
 
 ## (d) Planets in the hand dock
 
-Planets are cards in the hand dock (first tab) and can be exhausted from there while a payment is open. This is
-the only exception to "planets/systems are selected only by clicking the map".
+Planets are cards in the hand dock (first tab) and can be exhausted from there while a payment is open. Together
+with the planet cards inside the invasion scene that pick the landing target (section (a), T-0665), this is the
+only exception to "planets/systems are selected only by clicking the map".
 Tickets: T-0588..T-0590 (planned) (user decision 2026-12-14).
 
 ## (e) Window layout
@@ -61,3 +66,9 @@ with nothing to decide is skipped by the engine. One confirm per decision, one e
 step name is shown once in the panel (the trail shows position, not a second title). The click budget lives in
 the T-0638 e2e test; a change that raises it needs a user decision.
 Code: `TacticalActionWindow/`, tickets T-0638, T-0639 (user decision 2026-12-16).
+
+## (h) Fullscreen scenes: framed under the top bar, hand dock visible
+
+Fullscreen scenes (invasion, battle and the rest of the scene family) sit under the top bar with their own framed
+header and keep the hand dock visible at the bottom; the stage ends cleanly above the dock. Tickets: T-0662, T-0671
+(user decision 2026-12-16).
