@@ -1,7 +1,7 @@
----
+﻿---
 id: T-0701
 title: Bots can use an "at any time" relic (/relic/use mapped) and are never offered a RelicPlay the core rejects
-status: open
+status: done
 owner: builder
 scope: backend
 created: 2026-12-17
@@ -59,3 +59,47 @@ uv run mypy src/engine src/api/bot_http.py tests/engine
 
 - Bot strategy for *when* to use the relic beyond legality (greedy/random may use it like any other action);
   core relic rules; frontend.
+
+## Result
+
+Changed files:
+
+- `src/engine/actions_components.py` - new `RelicUse` (`kind="relic_use"`, `relic_id`, `params`);
+  handler `_use_relic` mirrors `POST /relic/use` (`claimed("Use a relic")` guard, clone +
+  `relic_actions.run_any_time_effect`, `ValueError` when not implemented), registered in `HANDLERS`.
+- `src/engine/actions.py` - `cmp.RelicUse` added to the `Action` union (`ACTION_KINDS` follows).
+- `src/api/bot_http.py` - `"relic_use": ("/relic/use", ...)` mapped (not exempt).
+- `src/engine/legal_components.py` - `_relics` now emits `RelicPlay` only for `kind == "action"`
+  rows; new `_any_time_relics` emitted from `any_time()` for rows with `any_time` + `playable` +
+  `implemented`, params variants from `relic_actions.form` (same shape as `_relics`).
+- `tests/engine/test_actions_parity.py` - `relic_use` in `TARGETED_KINDS`.
+- `tests/engine/test_parity_components.py` - `relic_use` in `COMPONENT_KINDS`; new
+  `test_relic_use_any_time`: PAX `BotTable` (`pax_registry`, `pax=True`), active player holds
+  `lightrailordnance` + a `spacedock` on a home planet; asserts `RelicUse` offered with a dock
+  param, `RelicPlay` for that relic NOT offered, catalog vs `POST /relic/use` parity via
+  `BotTable.check` (no diff), relic purged after.
+
+QA (run in this session):
+
+- `uv run pytest -q tests/engine/test_route_coverage.py tests/engine/test_actions_parity.py tests/engine/test_parity_components.py tests/test_actor_guard.py`
+  -> `380 passed in 116.86s`.
+- `uv run pytest -q tests/test_relics.py tests/test_pax_relics_b.py` -> `250 passed in 11.54s`.
+- `uv run ruff check src/engine src/api/bot_http.py tests/engine` -> `All checks passed!`
+  (one E501 in the new docstring was shortened, then re-checked green).
+- `uv run mypy src/engine src/api/bot_http.py tests/engine` -> `Success: no issues found in 44 source files`.
+- After the docstring-only ruff fix: re-ran `test_relic_use_any_time` + route-coverage guards ->
+  `6 passed in 9.07s`.
+
+Skipped: none of the ticket QA commands. No full `tests/engine` run (per instructions), no frontend QA (out of scope).
+
+Open questions: none.
+
+### Anti-vacuity
+
+- Temporarily dropped the `_relics` kind filter in `src/engine/legal_components.py`
+  (`row["kind"] != "action"` removed) and re-ran
+  `uv run pytest -q tests/engine/test_parity_components.py::test_relic_use_any_time`:
+  FAILED at `tests/engine/test_parity_components.py:157` -
+  `AssertionError: RelicPlay not offered assertion: an any-time relic must not be offered as a turn action`
+  (`assert not True`).
+- Restored the filter (edit tool only, no git revert) and re-ran the same test: `1 passed`.

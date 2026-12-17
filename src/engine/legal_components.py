@@ -132,12 +132,31 @@ def _relics(scan: Scan) -> list[Action]:
         return []
     result: list[Action] = []
     for row in relic_cards.playability(scan.s, scan.ctx.registry, scan.pid):
-        if not row["playable"] or not row["implemented"]:
+        # An any-time relic is ``playable`` with kind ``passive`` (its use goes through
+        # ``/relic/use``); offering it as a turn-action ``RelicPlay`` would be refused by core.
+        if row["kind"] != "action" or not row["playable"] or not row["implemented"]:
             continue
         relic_id = str(row["relic_id"])
         inputs = relic_actions.form(scan.s, scan.ctx.registry, scan.pid, relic_id)["inputs"]
         result.extend(
             cmp.RelicPlay(player_id=scan.pid, relic_id=relic_id, params=params)
+            for params in _params(scan, inputs)
+        )
+    return result
+
+
+def _any_time_relics(scan: Scan) -> list[Action]:
+    player = scan.player
+    if not player.relics and not relic_actions.relic_proxies(scan.s, scan.pid):
+        return []
+    result: list[Action] = []
+    for row in relic_cards.playability(scan.s, scan.ctx.registry, scan.pid):
+        if not row["any_time"] or not row["playable"] or not row["implemented"]:
+            continue
+        relic_id = str(row["relic_id"])
+        inputs = relic_actions.form(scan.s, scan.ctx.registry, scan.pid, relic_id)["inputs"]
+        result.extend(
+            cmp.RelicUse(player_id=scan.pid, relic_id=relic_id, params=params)
             for params in _params(scan, inputs)
         )
     return result
@@ -262,6 +281,7 @@ def _planet_actions(scan: Scan) -> list[Action]:
 def any_time(scan: Scan) -> list[Action]:
     """Komponenty używane poza własną akcją: okna, zdolności, stacje, jeńcy, kości reliktów."""
     return [
+        *_any_time_relics(scan),
         *_faction_windows(scan),
         *_free_technologies(scan),
         *_stations(scan),

@@ -309,6 +309,7 @@ Action = Annotated[
     | LawTokenSpend
     | tac.TacticalAction
     | cmp.RelicPlay
+    | cmp.RelicUse
     | cmp.RelicForge
     | cmp.FrontierCardPlay
     | cmp.FactionComponentPlay

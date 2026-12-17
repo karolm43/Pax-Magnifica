@@ -32,6 +32,7 @@ from src.core import (
     fracture,
     frontier_cards,
     promissory_play,
+    relic_actions,
     relic_cards,
     relic_forge,
     technology_abilities,
@@ -53,6 +54,14 @@ class RelicPlay(ActionBase):
     """Zagranie „ACTION:” reliktu (``/relic/play``); relikt zostaje u gracza (RULES.md 59)."""
 
     kind: Literal["relic_play"] = "relic_play"
+    relic_id: str
+    params: dict[str, Any] = Field(default_factory=dict)
+
+
+class RelicUse(ActionBase):
+    """Use an "at any time" relic (``/relic/use``; PAX Lightrail Ordnance) - no turn spent."""
+
+    kind: Literal["relic_use"] = "relic_use"
     relic_id: str
     params: dict[str, Any] = Field(default_factory=dict)
 
@@ -197,6 +206,17 @@ def _play_relic(s: GameState, c: EngineContext, a: RelicPlay) -> GameState:
     return new_state
 
 
+def _use_relic(s: GameState, c: EngineContext, a: RelicUse) -> GameState:
+    # Same path as the route: actor check (the ``claimed`` guard), then the effect on a clone.
+    new_state = s.clone()
+    implemented = relic_actions.run_any_time_effect(
+        new_state, c.registry, a.player_id, a.relic_id, dict(a.params)
+    )
+    if not implemented:
+        raise ValueError("That relic has no 'at any time' ability in this game.")
+    return new_state
+
+
 def _forge(s: GameState, c: EngineContext, a: RelicForge) -> GameState:
     return relic_forge.forge(
         s, c.registry, a.player_id, list(a.fragments), actor_id=a.player_id
@@ -297,6 +317,7 @@ HANDLERS: dict[str, tuple[Guard | None, Apply]] = {
     # Routery tych tras tylko uzgadniają aktora z treścią (``merge_claimed``); tożsamość
     # decydenta waliduje core (``component_action`` / właściciel komponentu).
     "relic_play": (None, _play_relic),
+    "relic_use": (claimed("Use a relic"), _use_relic),
     "relic_forge": (None, _forge),
     "frontier_card_play": (None, _play_frontier),
     "faction_component_play": (None, _play_faction_component),

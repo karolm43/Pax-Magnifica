@@ -39,7 +39,7 @@ TARGETED_KINDS = {
     "capacity_resolve", "agenda_discard", "battle_start",
     # B9 components: tests/engine/test_parity_components.py (one crafted state per kind) and
     # tests/engine/test_component_reach.py (every component family mapped to a kind).
-    "relic_play", "relic_forge", "frontier_card_play", "faction_component_play",
+    "relic_play", "relic_use", "relic_forge", "frontier_card_play", "faction_component_play",
     "promissory_play", "technology_ability", "component_action", "station_convert",
     "expedition_perform", "thunders_edge_place", "fracture_ingress", "capture_return_own",
     "afb_extra_dice", "relic_reroll", "relic_adjust",

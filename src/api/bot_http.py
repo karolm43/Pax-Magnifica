@@ -303,6 +303,13 @@ HTTP: dict[str, tuple[str, Callable[[Any], Body]]] = {
             "actor_id": a.player_id,
         },
     ),
+    "relic_use": (
+        "/relic/use",
+        lambda a: {
+            "player_id": a.player_id, "relic_id": a.relic_id, "params": a.params,
+            "actor_id": a.player_id,
+        },
+    ),
     "relic_forge": (
         "/relic/forge",
         lambda a: {

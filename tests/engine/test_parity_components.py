@@ -34,7 +34,7 @@ from tests.engine.driver import BotTable
 from tests.engine.test_passive_games import FOUR
 
 COMPONENT_KINDS = {
-    "relic_play", "relic_forge", "frontier_card_play", "faction_component_play",
+    "relic_play", "relic_use", "relic_forge", "frontier_card_play", "faction_component_play",
     "promissory_play", "technology_ability", "component_action", "station_convert",
     "expedition_perform", "thunders_edge_place", "fracture_ingress", "capture_return_own",
     "afb_extra_dice", "relic_reroll", "relic_adjust",
@@ -128,6 +128,40 @@ def test_relic_play(table: BotTable, base_state: GameState) -> None:
     table.inject(state)
 
     _check(table, _find(table, pid, "relic_play"))
+
+
+def test_relic_use_any_time(pax_registry: StaticDataRegistry) -> None:
+    """T-0701: PAX Lightrail Ordnance is offered as ``RelicUse`` (``POST /relic/use``), never as a
+    turn-action ``RelicPlay`` the core would refuse; catalog and HTTP give the same state."""
+    pax_table = BotTable(pax_registry, FOUR, seed=7, pax=True)
+    pax_table.run(until_round=2, stop=lambda s: s.phase is Phase.ACTION)
+    state = _prepare(pax_table.state)
+    pid = state.active_player_id
+    assert pid is not None
+    home = state.players[pid].home_position
+    assert home is not None and home in state.systems
+    planet = next(iter(state.systems[home].planet_owners))
+    state.systems[home].planet_units = {**state.systems[home].planet_units}
+    state.systems[home].planet_units[planet] = {
+        **state.systems[home].planet_units.get(planet, {}),
+        pid: {"spacedock": 1, "infantry": 1},
+    }
+    state.players[pid].relics = [*state.players[pid].relics, "lightrailordnance"]
+    pax_table.inject(state)
+
+    candidates = legal_actions(observe(pax_table.state, pax_table.ctx(), pid), pax_table.ctx())
+    uses = [a for a in candidates if isinstance(a, cmp.RelicUse)]
+    assert uses, f"RelicUse not offered for {pid}: {[a.kind for a in candidates]}"
+    assert uses[0].relic_id == "lightrailordnance"
+    assert any(str(v).endswith("|spacedock") for v in uses[0].params.values()), uses[0].params
+    assert not any(
+        isinstance(a, cmp.RelicPlay) and a.relic_id == "lightrailordnance" for a in candidates
+    ), "RelicPlay not offered assertion: an any-time relic must not be offered as a turn action"
+
+    _check(pax_table, uses[0])
+    after = pax_table.state
+    assert "lightrailordnance" not in after.players[pid].relics
+    assert "lightrailordnance" in after.decks.purged
 
 
 def test_relic_forge(table: BotTable, base_state: GameState) -> None:
