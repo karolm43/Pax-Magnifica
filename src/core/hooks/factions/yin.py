@@ -559,10 +559,10 @@ def _impulse_continuation(
 
 
 # ---------------------------------------------------------------- Impulse Core PAX (T-0114)
-# PAX text: ACTION: exhaust to choose a system; destroy up to 3 of your cruisers or destroyers
-# there; for each destroyed ship produce 1 hit against another player's units in 1 adjacent
-# system (that player assigns them to non-fighter ships if able); then you may produce infantry in
-# your home system, up to the number of your ships destroyed.
+# PAX text (1.1, P10): ACTION: exhaust to destroy 1, 2, or 3 of your cruisers or destroyers in 1
+# system; for each ship destroyed produce 1 hit against another player's units in 1 adjacent
+# system (that player must assign them to non-fighter ships if able); then you may produce 1
+# infantry in your home system for each of your ships destroyed.
 
 _PAX_IC = variants.BLACK_SPECTRUM
 _IC_HITS = "technologies:ic:pax_hits"
@@ -570,7 +570,7 @@ _IC_HITS_ABILITY = "technologies:ic:pax_hits_ability"
 
 
 def _ic_max_ships(registry: StaticDataRegistry | None) -> int:
-    """How many ships the ACTION may destroy, from the PAX card text (3)."""
+    """How many ships the ACTION may destroy, from the PAX card text (3); at least 1 is required."""
     if registry is None:
         return 0
     return card_amounts.technology_amount(registry, IMPULSE, "ships")
@@ -638,14 +638,25 @@ def impulse_pax_inputs(
     inputs: list[dict[str, Any]] = [
         oi.choice("system", "Your ship system and the adjacent target", options)
     ]
-    for base_type in _SACRIFICE:
-        inputs.append(
+    # The ACTION must destroy at least 1 ship. Minimal answers (bots) start from every number's
+    # minimum, so the sum_group raises the all-zero default to one ship of the first type
+    # available in the first offered system; a player may still split 1..N across both fields.
+    first_have = _ic_ships(state, player_id, targets[0][0]) if targets else {}
+    order = sorted(
+        _SACRIFICE, key=lambda bt: (first_have.get(bt, 0) <= 0, _SACRIFICE.index(bt))
+    )
+    limits = _ic_max_ships(registry)
+    inputs.extend(oi.sum_group(
+        "impulse_core_ships", 1,
+        [
             oi.number(
                 f"ships:{base_type}",
                 f"Destroy your {unit_name(state, registry, player_id, base_type)}",
-                0, _ic_max_ships(registry),
+                0, limits,
             )
-        )
+            for base_type in order
+        ],
+    ))
     planets = _ic_home_planets(state, registry, player_id)
     if planets:
         inputs.append(
@@ -661,7 +672,7 @@ def impulse_pax_inputs(
                 ],
             )
         )
-        inputs.append(oi.number("infantry", "Infantry to produce there", 0, 3))
+        inputs.append(oi.number("infantry", "Infantry to produce there", 0, limits))
     return inputs
 
 
@@ -672,9 +683,9 @@ register_effect_inputs(f"technologies:{IMPULSE}", variant=_PAX_IC)(impulse_pax_i
 def impulse_core_pax(
     state: GameState, registry: StaticDataRegistry, player_id: str, params: Mapping[str, Any]
 ) -> None:
-    """Impulse Core PAX ACTION: destroy up to 3 of your cruisers/destroyers in a system, produce
+    """Impulse Core PAX ACTION: destroy 1 to 3 of your cruisers/destroyers in a system, produce
     1 hit per destroyed ship against another player in an adjacent system (they assign it to
-    non-fighter ships if able), then produce infantry in your home system."""
+    non-fighter ships if able), then produce 1 infantry in your home system per destroyed ship."""
     player = state.players[player_id]
     if IMPULSE not in player.technologies:
         raise ValueError("You do not have Impulse Core.")

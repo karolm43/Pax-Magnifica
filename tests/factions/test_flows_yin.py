@@ -372,6 +372,13 @@ def test_pax_impulse_core_hits_an_adjacent_system(pax_registry: StaticDataRegist
     source, target = flow.plain_pair()
     flow.space(source, flow.me, {"cruiser": 1, "destroyer": 1})
     flow.space(target, flow.other, {"destroyer": 1})
+    zero = flow.post("/tactical/component-action", {
+        "player_id": flow.me,
+        "component_id": "ic",
+        "params": {"system": f"{source}|{target}|{flow.other}"},
+    }, ok=False)
+    assert zero.status_code == 422  # the ACTION cannot destroy 0 ships
+    assert "ic" not in flow.state()["players"][flow.me]["exhausted_technologies"]
     flow.post("/tactical/component-action", {
         "player_id": flow.me,
         "component_id": "ic",

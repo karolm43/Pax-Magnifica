@@ -16,11 +16,12 @@ def registry() -> StaticDataRegistry:
     return StaticDataRegistry()
 
 
-def _take_mecatol(flow: Flow, ground: dict[str, int]) -> str:
-    """Mecatol Rex na zwykłej pozycji, Winnu ląduje na pustej planecie; koniec akcji taktycznej."""
+def _take_system(flow: Flow, tile: str, ground: dict[str, int], *, custodians: bool = False) -> str:
+    """Winnu ląduje na pustej planecie systemu ``tile``; koniec akcji taktycznej."""
     position, _ = flow.plain_pair()
-    flow.set_tile(position, _MECATOL_TILE)
-    flow.post("/god-mode/patch", {"custodians_removed": True})
+    flow.set_tile(position, tile)
+    if custodians:
+        flow.post("/god-mode/patch", {"custodians_removed": True})
     cargo = {"carrier": 1, **ground}
     flow.space(position, flow.me, cargo)
     flow.activate(position)
@@ -38,6 +39,11 @@ def _take_mecatol(flow: Flow, ground: dict[str, int]) -> str:
     assert flow.state()["systems"][position]["planet_owners"].get(planet) == flow.me
     flow.post("/tactical/end")
     return planet
+
+
+def _take_mecatol(flow: Flow, ground: dict[str, int]) -> str:
+    """Mecatol Rex na zwykłej pozycji, Winnu ląduje na pustej planecie; koniec akcji taktycznej."""
+    return _take_system(flow, _MECATOL_TILE, ground, custodians=True)
 
 
 @covers("abilities:reclamation", "units:winnu_mech")
@@ -176,10 +182,9 @@ def test_pax_mathis_after_a_real_secondary(pax_registry: StaticDataRegistry) -> 
 
 @covers("pax:technologies:lgf")
 def test_pax_lazax_gate_folding_action_lands_on_mecatol(pax_registry: StaticDataRegistry) -> None:
-    """PAX Lazax Gate Folding ACTION: place and commit infantry to Mecatol Rex and invade it.
-
-    No Mecatol control is needed (the PAX text drops it); the Custodians token is already gone, so
-    3 infantry land.
+    """PAX Lazax Gate Folding ACTION: commit infantry to Mecatol Rex and resolve an invasion
+    there when no other player controls it. The Custodians token is already gone, so 2 infantry
+    land (the player owns no Custodians token).
     """
     flow = Flow(pax_registry, "winnu", pax=True)
     flow.player(lambda p: p["technologies"].append("lgf"))
@@ -192,7 +197,30 @@ def test_pax_lazax_gate_folding_action_lands_on_mecatol(pax_registry: StaticData
     state = flow.state()
     assert state["invasion"] is not None
     landed = state["systems"][position]["planet_units"]["mr"][flow.me]
-    assert landed["infantry"] == 3
+    assert landed["infantry"] == 2
+    assert "lgf" in state["players"][flow.me]["exhausted_technologies"]
+
+
+@covers("pax:technologies:lgf")
+def test_pax_lazax_gate_folding_coexists_on_mecatol_held_by_another_player(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """PAX Lazax Gate Folding ACTION (1.1, P11): when another player controls Mecatol Rex,
+    the committed infantry are placed into coexistence - p2 keeps the planet, no invasion."""
+    flow = Flow(pax_registry, "winnu", pax=True)
+    flow.player(lambda p: p["technologies"].append("lgf"))
+    flow.post("/god-mode/patch", {"custodians_removed": True})
+    position, _ = flow.plain_pair()
+    flow.set_tile(position, "18")  # Mecatol Rex
+    flow.ground(position, "mr", flow.other, {"infantry": 1})
+    flow.post("/tactical/component-action", {
+        "player_id": flow.me, "component_id": "lgf", "params": {},
+    })
+    state = flow.state()
+    assert state["invasion"] is None
+    assert state["systems"][position]["planet_owners"]["mr"] == flow.other
+    assert state["systems"][position]["planet_units"]["mr"][flow.me]["infantry"] == 2
+    assert flow.me in state["systems"][position]["coexisting"]["mr"]
     assert "lgf" in state["players"][flow.me]["exhausted_technologies"]
 
 
@@ -218,12 +246,20 @@ def test_pax_hegemonic_trade_policy_does_not_exhaust(pax_registry: StaticDataReg
 
 
 @covers("pax:units:winnu_mech")
-def test_pax_reclaimer_places_an_infantry_on_mecatol_rex(
+def test_pax_reclaimer_places_an_infantry_on_a_legendary_planet(
     pax_registry: StaticDataRegistry,
 ) -> None:
-    """PAX Reclaimer: on Mecatol Rex (or a legendary planet) the offer also lists 1 infantry."""
+    """PAX Reclaimer (1.1, P16): on a legendary planet the offer also lists 1 infantry."""
+    from src.core import exploration  # noqa: PLC0415
+
+    tile = next(
+        sid for sid, system in sorted(pax_registry.systems.items())
+        if len(system.planets) == 1
+        and pax_registry.planets[system.planets[0]].legendary_ability_name
+        and not exploration.explorable(pax_registry, system.planets[0])
+    )
     flow = Flow(pax_registry, "winnu", pax=True)
-    planet = _take_mecatol(flow, {"infantry": 1, "mech": 1})
+    planet = _take_system(flow, tile, {"infantry": 1, "mech": 1}, custodians=True)
     offer = flow.offer("Reclaimer")
     values = [o["value"] for item in offer["inputs"] for o in item["options"]]
     assert "infantry" in values and "pds" in values

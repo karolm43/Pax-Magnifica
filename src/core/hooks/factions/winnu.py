@@ -16,6 +16,7 @@ from src.core import (
     active_effects,
     board_graph,
     card_amounts,
+    coexistence,
     cooperative,
     custodians,
     exhaust,
@@ -274,11 +275,12 @@ def _pax_reclaimer() -> bool:
 
 
 def _infantry_instead(state: GameState, player_id: str, planet: str) -> bool:
-    """PAX Reclaimer: "If the planet is legendary or Mecatol Rex, you may instead place 1
-    infantry" - only with an infantry in the reinforcements."""
+    """PAX Reclaimer (1.1, P16): "if it is a legendary planet, you may place 1 infantry instead"
+    - Mecatol Rex counts only while it is legendary (a natural legend, Nano-Forge or an agenda),
+    and only with an infantry in the reinforcements."""
     return (
         _pax_reclaimer()
-        and (planet in MECATOL_PLANETS or is_legendary(state, _registry(), planet))
+        and is_legendary(state, _registry(), planet)
         and production.reinforcements_left(state, player_id, _INFANTRY) != 0
     )
 
@@ -343,7 +345,7 @@ def reclaimer(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
     for planet, value in picks:
         if value == _INFANTRY:
             if not _infantry_instead(state, player_id, planet):
-                raise ValueError("Infantry instead of a structure: legendary planet or Mecatol.")
+                raise ValueError("Infantry instead of a structure: need a legendary planet.")
             place_from_reinforcements(
                 state, system_of_planet(state, planet), planet, player_id, _INFANTRY, 1
             )
@@ -418,9 +420,11 @@ def lazax_gate_folding_action(
 
 
 # ----------------------------------------------------------- Lazax Gate Folding PAX (T-0114)
-# PAX text: (1) after you activate a system, exhaust to treat Mecatol Rex as adjacent to each
-# system with your structures; (2) ACTION: exhaust to place and commit 2 infantry to Mecatol Rex
-# (3 if the Custodians token is gone) and resolve an invasion there - no Mecatol control needed
+# PAX text (1.1, P11): (1) after you activate a system, you may exhaust this card; during this
+# tactical action, the Mecatol Rex system is adjacent to each system that contains your
+# structures; (2) ACTION: exhaust to commit 1 infantry from your reinforcements to Mecatol Rex,
+# or 2 if you don't own the custodians token. Place those units into coexistence, if able (when
+# another player controls Mecatol Rex); otherwise, resolve an invasion. No Mecatol control needed
 # (PAX overrides F_winnu 2.1: the ACTION is unconditional).
 
 _PAX_LGF = variants.BLACK_SPECTRUM
@@ -505,11 +509,13 @@ register_effect_inputs(f"technologies:{LGF}", variant=_PAX_LGF)(_lgf_action_inpu
 def lazax_gate_pax_action(
     state: GameState, registry: StaticDataRegistry, player_id: str, params: Mapping[str, Any]
 ) -> None:
-    """Lazax Gate Folding PAX ACTION: exhaust to place and commit 2 infantry (1 more unless you
-    hold the Custodians token) to Mecatol Rex and resolve an invasion on that planet.
+    """Lazax Gate Folding PAX ACTION: exhaust to commit 1 infantry from your reinforcements to
+    Mecatol Rex (2 when you do not own the Custodians token); place them into coexistence when
+    another player controls Mecatol Rex, otherwise resolve an invasion on that planet.
 
     The Custodians token must be removed first while it is on Mecatol Rex, as with any landing
-    there (6 influence, RULES.md 52); the count is fixed before the removal.
+    there (6 influence, RULES.md 52); the count is fixed before the removal. With no infantry in
+    reinforcements the ACTION places what it can.
     """
     player = state.players[player_id]
     if LGF not in player.technologies:
@@ -523,20 +529,29 @@ def lazax_gate_pax_action(
         raise ValueError("Mecatol Rex is not on the board.")
     position, planet = found
     had_token = custodians.on_board(state)
-    # "place 1 more if you don't have the custodians token": read BEFORE the removal below, which
-    # would hand the token to the Winnu (the token still on Mecatol Rex or held by another player
-    # both count as "don't have").
+    # "or 2 if you don't own the custodians token": read BEFORE the removal below, which would
+    # hand the token to the payer (the token still on Mecatol Rex or held by another player both
+    # count as "don't own").
     count = card_amounts.technology_amount(registry, LGF, "base")
     if _custodians_holder(state) != player_id:
-        count += card_amounts.technology_amount(registry, LGF, "extra")
+        count = card_amounts.technology_amount(registry, LGF, "extra")
+    left = production.reinforcements_left(state, player_id, "infantry")
+    if left is not None:
+        count = min(count, left)
     exhaust.exhaust_technology(state, player_id, LGF)
     if had_token:
         planets, trade_goods = payment.parse_payment(dict(params))
         paid = custodians.remove_token(state, registry, player_id, planets, trade_goods)
         state.adopt(paid)
-    place_from_reinforcements(
-        state, state.systems[position], planet, player_id, "infantry", count
-    )
+    if count <= 0:
+        return
+    system = state.systems[position]
+    place_from_reinforcements(state, system, planet, player_id, "infantry", count)
+    owner = system.planet_owners.get(planet)
+    if owner is not None and owner != player_id:
+        # "Place those units into coexistence, if able": another player controls Mecatol Rex.
+        coexistence.choose(state, position, planet, player_id)
+        return
     invasion.start_component_invasion(
         state, player_id, f"technologies:{LGF}", {position: {planet: {"infantry": count}}},
         space_cannon_defense=False,  # gap: the card has no "cannot use SPACE CANNON" clause

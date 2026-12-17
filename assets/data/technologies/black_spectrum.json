@@ -306,7 +306,7 @@
         ],
         "requirements": "YY",
         "faction": "yin",
-        "text": "ACTION: Exhaust this card to choose a system. Destroy up to 3 of your cruisers or destroyers in that system. For each ship destroyed, produce 1 hit against another player's units in 1 adjacent system. That player must assign these hits to non-fighter ships, if able. Then, you may produce a number of infantry in your home system, up to the number of your ships destroyed.",
+        "text": "ACTION: Exhaust this card to destroy 1, 2, or 3 of your cruisers or destroyers in 1 system; for each ship destroyed, produce 1 hit against another player's units in 1 adjacent system. That player must assign those hits to their non-fighter ships, if able. Then, you may produce 1 infantry in your home system for each of your ships destroyed.",
         "homebrewReplacesID": "ic",
         "initials": "IC",
         "source": "black_spectrum"
@@ -358,7 +358,7 @@
         ],
         "requirements": "BBB",
         "faction": "winnu",
-        "text": "After you activate a system, you may exhaust this card; you treat the Mecatol Rex system as if it is adjacent to each system that contains your structures.\n\nACTION: Exhaust this card to place and commit 2 infantry to Mecatol Rex, place 1 more if you don't have custodians token; resolve an invasion on that planet.",
+        "text": "After you activate a system, you may exhaust this card; during this tactical action, the Mecatol Rex system is adjacent to each system that contains your structures.\n\nACTION: Exhaust this card to commit 1 infantry from your reinforcements to Mecatol Rex, or 2 if you don't own the custodians token. Place those units into coexistence, if able; otherwise, resolve an invasion.",
         "homebrewReplacesID": "lgf",
         "initials": "LGF",
         "source": "black_spectrum"
@@ -371,7 +371,7 @@
         ],
         "requirements": "RR",
         "faction": "sardakk",
-        "text": "After you committed at least 1 ground force to a planet, you may commit 1 ground force from each planet in the active system and each planet in adjacent systems that do not contain 1 of your command tokens.\n\nAfter making combat rolls during a round of ground combat, if your opponent produced 1 or more hits, you produce 1 additional hit.",
+        "text": "When you commit 1 or more ground forces to a planet, you can commit up to 1 ground force from each planet in the active system and in adjacent systems that do not contain 1 of your command tokens.\n\nAfter making combat rolls during a round of ground combat, if your opponent produced 1 or more hits, you produce 1 additional hit.",
         "homebrewReplacesID": "vpw",
         "initials": "VPW",
         "source": "black_spectrum"

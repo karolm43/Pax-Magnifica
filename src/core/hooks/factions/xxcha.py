@@ -928,7 +928,8 @@ _PAX = variants.BLACK_SPECTRUM
 )
 def archons_gift_swap(_state: GameState, _player_id: str, _ctx: Mapping[str, Any]) -> bool:
     """Archon's Gift PAX, clause 1: swap a planet's resource and influence values for that
-    exhaustion (spending and voting read ``payment.planet_swap``; the larger value is used)."""
+    exhaustion (spending and voting read ``payment.planet_swap``; the larger value is used).
+    Passive, so it stays in effect while the breakthrough is exhausted."""
     return True
 
 
@@ -938,7 +939,8 @@ def archons_gift_swap(_state: GameState, _player_id: str, _ctx: Mapping[str, Any
 )
 def archons_gift_secondary(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
     """Archon's Gift PAX, clause 2: while your units coexist on a planet another player controls,
-    the secondary ability of THAT player's strategy card costs no command token (the card still
+    the secondary abilities of THAT player's strategy cards cost no command token - every
+    strategy card that player holds, each time its strategic action is resolved (the card still
     stays optional - ``strategic_action.secondary_without_token``)."""
     owner = str(ctx.get("owner") or "")
     if not owner or owner == player_id:

@@ -173,9 +173,11 @@ def valkyrie_particle_weave(_state: GameState, _player_id: str, ctx: Mapping[str
 
 
 # --------------------------------------------------------- Valkyrie Particle Weave PAX (T-0114)
-# Clause 2 keeps the official text (re-registered for the replacement source). Clause 1 is new:
-# a re-timed G'hom Sek'kus - after committing at least 1 ground force, commit 1 more from each
-# planet in the active system and each adjacent system without your command token.
+# Clause 2 keeps the official text (re-registered for the replacement source). Clause 1 (1.1,
+# P12; wording only): when you commit 1 or more ground forces to a planet, you can commit up to
+# 1 ground force from each planet in the active system and in adjacent systems that do not
+# contain 1 of your command tokens - the same Commit Ground Forces step, optional, up to 1 per
+# source planet, the G'hom Sek'kus machinery without exhausting the card.
 
 _PAX_VPW = variants.BLACK_SPECTRUM
 _VPW_COMMIT_USED = f"technologies:{VPW}:committed"
@@ -753,12 +755,13 @@ register_effect_inputs(f"technologies:{VPW}", variant=_PAX_VPW)(commander_inputs
 def valkyrie_commit_pax(
     state: GameState, registry: StaticDataRegistry, player_id: str, params: Mapping[str, Any]
 ) -> None:
-    """Valkyrie Particle Weave PAX: after you committed at least 1 ground force to a planet, you
-    may commit 1 ground force from each planet in the active system and each planet in adjacent
-    systems that do not contain 1 of your command tokens.
+    """Valkyrie Particle Weave PAX: when you commit 1 or more ground forces to a planet, you can
+    commit up to 1 ground force from each planet in the active system and in adjacent systems
+    that do not contain 1 of your command tokens.
 
     Same sources, destinations and rift roll as G'hom Sek'kus (``_commander_sources`` /
-    ``apply_commit_from_planets``, F_norr ghom-sekkus 1-8); the card is not exhausted for it.
+    ``apply_commit_from_planets``, F_norr ghom-sekkus 1-8); committed in the same Commit Ground
+    Forces step, optional, up to 1 per source planet, and the card is not exhausted for it.
     """
     moves: list[tuple[str, str, str, str]] = []
     for key, value in params.items():

@@ -508,7 +508,7 @@ def _scc_case() -> PaxCardCase:
 
 def _lgf_setup(state: GameState, registry: StaticDataRegistry) -> None:
     _tech(state, "p1", "lgf")
-    state.custodians_removed = True  # no Custodians payment: 3 infantry instead of 2
+    state.custodians_removed = True  # no Custodians payment: 2 infantry (no token held)
     mecatol = _add(state, "000", "18", ["mr"])
     mecatol.planet_units["mr"] = {"p2": {"infantry": 1}}
     mecatol.planet_owners["mr"] = "p2"
@@ -536,10 +536,17 @@ def _lgf_case() -> PaxCardCase:
             "official Lazax Gate Folding: no Mecatol control, no ACTION result",
         ),
         expect_pax=lambda run: _check(
-            mecatol_infantry(run) == 3 and run.after.invasion is not None,
-            "PAX Lazax Gate Folding: 3 infantry committed to Mecatol, invasion open",
+            mecatol_infantry(run) == 2
+            and run.after.invasion is None
+            and run.after.systems["000"].planet_owners.get("mr") == "p2"
+            and "p1" in run.after.systems["000"].coexisting.get("mr", []),
+            "PAX Lazax Gate Folding: 2 infantry coexist on Mecatol (p2 keeps it)",
         ),
-        outcome=lambda run: (mecatol_infantry(run), run.after.invasion is not None),
+        outcome=lambda run: (
+            mecatol_infantry(run),
+            run.after.invasion is not None,
+            "p1" in run.after.systems["000"].coexisting.get("mr", []),
+        ),
         visible=False,
     )
 
@@ -1034,10 +1041,36 @@ def _lgf_infantry(token: str, holder: str | None) -> int:
 
 
 def test_lgf_extra_infantry_unless_the_winnu_hold_the_custodians_token() -> None:
-    """User decision 2026-12-06: 1 more infantry whenever the Winnu do not hold the token."""
-    assert _lgf_infantry("board", None) == 3, "token still on Mecatol Rex"
-    assert _lgf_infantry("gone", "p2") == 3, "another player holds the token"
-    assert _lgf_infantry("gone", "p1") == 2, "the Winnu hold the token"
+    """PAX 1.1 (P11): commit 1 infantry, or 2 when the player does not own the token."""
+    assert _lgf_infantry("board", None) == 2, "token still on Mecatol Rex: do not own it"
+    assert _lgf_infantry("gone", "p2") == 2, "another player holds the token"
+    assert _lgf_infantry("gone", "p1") == 1, "the Winnu hold the token"
+
+
+def test_lgf_coexists_when_another_player_controls_mecatol_else_invades() -> None:
+    """P11: place the infantry into coexistence when another player controls Mecatol Rex,
+    otherwise resolve an invasion there."""
+    registry = _pax()
+    for controlled in (True, False):
+        state = _base(1, p1="winnu")
+        _tech(state, "p1", "lgf")
+        state.custodians_removed = True
+        mecatol = _add(state, "000", "18", ["mr"])
+        if controlled:
+            mecatol.planet_units["mr"] = {"p2": {"infantry": 1}}
+            mecatol.planet_owners["mr"] = "p2"
+        with bound_registry(registry):
+            effect = rules_hooks.effect_for("technologies:lgf")
+            assert effect is not None
+            effect(state, registry, "p1", {})
+        assert state.systems["000"].planet_units["mr"]["p1"] == {"infantry": 2}
+        assert "lgf" in state.players["p1"].exhausted_technologies
+        if controlled:
+            assert state.invasion is None, "coexistence, no combat"
+            assert state.systems["000"].planet_owners["mr"] == "p2"
+            assert state.systems["000"].coexisting.get("mr") == ["p1"]
+        else:
+            assert state.invasion is not None, "uncontrolled Mecatol Rex: an invasion resolves"
 
 
 def test_dimensional_splicer_pax_creuss_assigns_every_hit() -> None:
@@ -1226,25 +1259,51 @@ def test_splicer_per_type_and_plain() -> None:
     assert out is not None
 
 
-def test_impulse_core_pax_refuses_fourth_ship() -> None:
-    """Impulse Core PAX: the ACTION is refused when destroying a 4th ship."""
+@pax_ruling("C_technology/impulse-core/6")
+def test_impulse_core_pax_refuses_fourth_and_zero_ships() -> None:
+    """Impulse Core PAX (P10): the ACTION destroys 1-3 ships; 0 and 4 are both refused."""
     registry = _pax()
     sid = _system_id(registry)
+    for params in (
+        {"ships:cruiser": 4},
+        {},
+        {"ships:cruiser": 0, "ships:destroyer": 0},
+    ):
+        state = _base(1, p1="yin")
+        state.players["p1"].technologies = ["ic"]
+        s = _add(state, "000", sid, [])
+        s.space_units = {"p1": {"cruiser": 4}}
+        adj = _add(state, "101", sid, [])
+        adj.space_units = {"p2": {"cruiser": 1}}
+        state.active_system = "000"
+        with bound_registry(registry), _bound_map(registry, state):
+            effect = rules_hooks.effect_for("technologies:ic")
+            assert effect is not None
+            with pytest.raises(ValueError, match="Destroy 1 to 3"):
+                effect(state, registry, "p1", {"system": "000|101|p2", **params})
+
+
+def test_impulse_core_pax_bot_default_destroys_at_least_one_ship() -> None:
+    """The minimal form answer (the bot default) destroys a ship, not zero."""
+    from src.core import offer_inputs as oi  # noqa: PLC0415
+
+    registry = _pax()
     state = _base(1, p1="yin")
     state.players["p1"].technologies = ["ic"]
+    sid = _system_id(registry)
     s = _add(state, "000", sid, [])
-    s.space_units = {"p1": {"cruiser": 4}}
+    s.space_units = {"p1": {"destroyer": 1}}
     adj = _add(state, "101", sid, [])
     adj.space_units = {"p2": {"cruiser": 1}}
     state.active_system = "000"
     with bound_registry(registry), _bound_map(registry, state):
+        inputs_fn = rules_hooks.inputs_for("technologies:ic")
         effect = rules_hooks.effect_for("technologies:ic")
-        assert effect is not None
-        with pytest.raises(ValueError, match="Destroy 1 to 3"):
-            effect(state, registry, "p1", {
-                "system": "000|101|p2",
-                "ships:cruiser": 4,
-            })
+        assert inputs_fn is not None and effect is not None
+        params = oi.minimal_params(inputs_fn(state, registry, "p1"))
+        effect(state, registry, "p1", params)
+    assert state.players["p1"].exhausted_technologies == ["ic"]
+    assert state.systems["000"].space_units.get("p1", {}) == {}
 
 
 def test_scepter_of_emelpar_blocks_magmus() -> None:

@@ -239,7 +239,7 @@
   },
   "C_units/reclaimer/1": {
     "status": "not-engine",
-    "reason": "blanket carry-over of F_winnu/reclaimer/1-4 (proven officially); the PAX deltas are reclaimer/2-3, tested in test_pax_mechs_breakthroughs (T-0393)"
+    "reason": "blanket carry-over of F_winnu/reclaimer/1-4 (proven officially); the PAX deltas are reclaimer/2-4, tested in test_pax_mechs_breakthroughs"
   },
   "F_firmament/siphon/2": {
     "status": "covered-by-flow",
@@ -341,30 +341,6 @@
   "C_promissory_notes/malevolency/6": {
     "status": "todo",
     "reason": "T-0655: P19: the give clause only at the end of the holder's own tactical action"
-  },
-  "C_technology/impulse-core/6": {
-    "status": "todo",
-    "reason": "T-0654: P10: destroy 1, 2 or 3 ships, 0 not allowed"
-  },
-  "C_technology/impulse-core/7": {
-    "status": "todo",
-    "reason": "T-0654: P10: one adjacent system and one other player chosen there"
-  },
-  "C_technology/lazax-gate-folding/5": {
-    "status": "todo",
-    "reason": "T-0654: the adjacency lasts the tactical action though the card is exhausted"
-  },
-  "C_technology/archon-s-gift/4": {
-    "status": "todo",
-    "reason": "T-0654: P17: each strategy card of that player, each strategic action"
-  },
-  "C_technology/archon-s-gift/5": {
-    "status": "todo",
-    "reason": "T-0654: the swap clause stays active while exhausted"
-  },
-  "C_units/reclaimer/4": {
-    "status": "todo",
-    "reason": "T-0654: P16: legendary planet; Mecatol Rex only while legendary"
   },
   "F_firmament/x-malevolency/4": {
     "status": "todo",

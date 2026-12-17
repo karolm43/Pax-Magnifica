@@ -40,8 +40,8 @@ Unique cards: **252** (copies of one card share a row; `Copies` column).
 |---|---:|
 | numbers only | 12 |
 | official text + addition | 87 |
-| partly changed | 98 |
-| mostly new | 38 |
+| partly changed | 97 |
+| mostly new | 39 |
 | no official counterpart | 12 |
 | identical reprint | 1 |
 | — | 4 |
@@ -231,7 +231,7 @@ is in this class - a unit's card text is not identical after masking.
 
 | Id | Name | Source | Official id | Change class | Status | Copies |
 |---|---|---|---|---|---|---:|
-| `bsp_xxchabt` | Archon's Gift | black_spectrum | `xxchabt` | partly changed | `coded` | 1 |
+| `bsp_xxchabt` | Archon's Gift | black_spectrum | `xxchabt` | mostly new | `coded` | 1 |
 | `bsp_obsidianbt` | The Reaping | black_spectrum | `obsidianbt` | official text + addition | `coded` | 1 |
 | `bsp_firmamentbt` | The Sowing | black_spectrum | `firmamentbt` | partly changed | `coded` | 1 |
 

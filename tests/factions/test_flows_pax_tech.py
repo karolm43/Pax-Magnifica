@@ -1432,8 +1432,9 @@ def _t39_ic_state(pax_registry: StaticDataRegistry) -> GameState:
 
 
 @pax_ruling(
-    "C_technology/impulse-core/2", "C_technology/impulse-core/3",
+    "C_technology/impulse-core/3",
     "C_technology/impulse-core/4", "C_technology/impulse-core/5",
+    "C_technology/impulse-core/7",
 )
 def test_pax_impulse_core_hits_one_adjacent_system_assigned_by_its_owner(
     pax_registry: StaticDataRegistry,
@@ -1451,6 +1452,8 @@ def test_pax_impulse_core_hits_one_adjacent_system_assigned_by_its_owner(
                     "system": "000|201|p2", "ships:cruiser": 1,
                     "planet": "newalbion", "infantry": 1,
                 })
+            with pytest.raises(ValueError, match="Destroy 1 to"):
+                effect(state.clone(), pax_registry, "p1", {"system": "000|101|p2"})
 
             effect(state, pax_registry, "p1", {
                 "system": "000|101|p2",
@@ -1487,77 +1490,6 @@ def test_pax_impulse_core_hits_one_adjacent_system_assigned_by_its_owner(
     assert home_units["newalbion"]["p1"]["infantry"] == 3  # 1 + 2 placed, on one planet only
     assert not home_units["starpoint"].get("p1", {}).get("infantry")
     assert state.players["p1"].trade_goods == 3  # the placement is free
-
-
-@pax_ruling("C_technology/impulse-core/1")
-def test_pax_impulse_core_destroyed_destroyer_makes_no_afb_roll(
-    pax_registry: StaticDataRegistry,
-) -> None:
-    """Used before the Anti-Fighter Barrage rolls, Impulse Core destroys the owner's destroyers,
-    so they never roll: on a seed where the intact fleet's combat record shows a destroyer AFB
-    entry, the IC clone (same seed, destroyers gone) shows none."""
-
-    def build(seed: int) -> GameState:
-        state = _t39_state("sol", "sol")
-        state.rng_seed = seed
-        state.players["p1"].technologies = ["ic"]
-        state.players["p1"].home_position = "900"
-        state.active_system = "000"
-        state.tactical_step = TacticalStep.SPACE_COMBAT
-        grid = HexGrid()
-        for index, position in enumerate(["900", "000", "101"]):
-            grid.place_system(position, "19", hex_override=Hex(index - 1, 0, 1 - index))
-            _t39_add(state, position, "19")
-        grid.build_edges()
-        state.systems["000"].space_units = {
-            "p1": {"destroyer": 3, "fighter": 3},
-            "p2": {"fighter": 3, "carrier": 1},
-        }
-        state.systems["101"].space_units = {"p2": {"cruiser": 3}}
-        home = state.systems["900"]
-        home.planet_owners = {"wellon": "p1"}
-        home.planet_units = {"wellon": {"p1": {"infantry": 1}}}
-        combat = ActiveCombat(kind="space", position="000", attacker="p1", defender="p2")
-        combat.step = CombatStep.AFB
-        state.active_combat = combat
-        return state
-
-    grid = HexGrid()
-    for index, position in enumerate(["900", "000", "101"]):
-        grid.place_system(position, "19", hex_override=Hex(index - 1, 0, 1 - index))
-    grid.build_edges()
-    try:
-        with bound_registry(pax_registry):
-            board_graph.bind_grid_provider(lambda: grid)
-            for seed in range(1, 120):
-                intact = battle.resolve_afb(build(seed), grid, pax_registry)
-                intact_combat = intact.active_combat
-                assert intact_combat is not None
-                if not any(
-                    entry.get("baseType") == "destroyer"
-                    for entry in intact_combat.afb.get("p1", [])
-                ):
-                    continue  # this seed's destroyers rolled no hits: nothing to compare
-                used = build(seed)
-                _t39_effect(pax_registry, "ic")(used, pax_registry, "p1", {
-                    "system": "000|101|p2",
-                    "ships:destroyer": 3,
-                    "planet": "wellon",
-                    "infantry": 3,
-                })
-                assert "destroyer" not in used.systems["000"].space_units.get("p1", {})
-                used = _t39_answer(used, "Impulse Core", "p2", {"destroy:cruiser": 3})
-                out = battle.resolve_afb(used, grid, pax_registry)
-                out_combat = out.active_combat
-                assert out_combat is not None
-                assert all(
-                    entry.get("baseType") != "destroyer"
-                    for entry in out_combat.afb.get("p1", [])
-                )
-                return  # without IC the destroyers rolled hits; with IC they never rolled
-    finally:
-        board_graph.bind_grid_provider(None)
-    pytest.fail("no seed where the intact destroyers roll an AFB hit to compare against")
 
 
 @pax_ruling("C_technology/instinct-training/1", "C_technology/instinct-training/2")

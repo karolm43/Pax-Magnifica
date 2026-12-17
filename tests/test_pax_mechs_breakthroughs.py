@@ -827,10 +827,42 @@ def _reclaimer_act(planet: str, pax_choice: str, official_choice: str) -> Any:
     return act
 
 
-def test_reclaimer_infantry_on_mecatol_rex(
+def test_reclaimer_no_infantry_on_ordinary_mecatol_rex(
     registry: StaticDataRegistry, pax_registry: StaticDataRegistry
 ) -> None:
-    """PAX: "If the planet is legendary or Mecatol Rex, you may instead place 1 infantry"."""
+    """PAX 1.1 (P16): Mecatol Rex counts only while it is legendary, so an ordinary Mecatol
+    Rex offers no infantry alternative; the structure choice stays."""
+    def act(game: PaxGame) -> GameState:
+        after = tactical.end_tactical_action(game.state)
+        offer = _offers(after, "p1", "Reclaimer")[0]
+        hook = rules_hooks.hook_by_seq(offer.hook_seq)
+        assert hook is not None and hook.inputs is not None
+        options = [
+            o["value"] for item in hook.inputs(after, game.registry, "p1", offer.ctx)
+            for o in item["options"]
+        ]
+        assert "infantry" not in options, options
+        return _accept(after, "p1", "Reclaimer", {"place:mr:0": "pds"})
+
+    def both(run: PaxRun) -> None:
+        _check(_on(run, _MECATOL, "mr") == {"mech": 1, "pds": 1}, "a PDS, not infantry")
+
+    _run(
+        _case("units:winnu_mech", _winnu, setup=_reclaimer_setup("18", _MECATOL, "mr"),
+              act=act, official=both, pax=both, outcome=lambda run: _on(run, _MECATOL, "mr"),
+              same_in_both=True, mechanisms=("windows-offers", "bot-legal-moves")),
+        registry, pax_registry,
+    )
+
+
+@pax_ruling("C_units/reclaimer/4")
+def test_reclaimer_infantry_on_mecatol_only_while_legendary(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    """P16: a planet made legendary (Nano-Forge) is legendary; Mecatol Rex then counts."""
+    def setup(state: GameState, reg: StaticDataRegistry) -> None:
+        _reclaimer_setup("18", _MECATOL, "mr")(state, reg)
+        state.planet_attachments["mr"] = ["nanoforge"]
 
     def official(run: PaxRun) -> None:
         _check(_on(run, _MECATOL, "mr") == {"mech": 1, "pds": 1}, "official: a PDS")
@@ -840,7 +872,7 @@ def test_reclaimer_infantry_on_mecatol_rex(
         _check(_noted(run, "units:winnu_mech"), "Activity note")
 
     _run(
-        _case("units:winnu_mech", _winnu, setup=_reclaimer_setup("18", _MECATOL, "mr"),
+        _case("units:winnu_mech", _winnu, setup=setup,
               act=_reclaimer_act("mr", "infantry", "pds"), official=official, pax=pax,
               outcome=lambda run: _on(run, _MECATOL, "mr"),
               mechanisms=("windows-offers", "bot-legal-moves")),
@@ -1551,30 +1583,58 @@ def _coexist_setup(state: GameState, _registry: StaticDataRegistry) -> None:
     state.systems[_RIVAL].coexisting = {"thibah": ["p1"]}
 
 
+@pax_ruling("C_technology/archon-s-gift/4")
 def test_archons_gift_secondary_without_a_token_while_coexisting(
     registry: StaticDataRegistry, pax_registry: StaticDataRegistry
 ) -> None:
-    """PAX: while your units coexist on a planet another player controls, resolve the secondary
-    of THAT player's strategy card without spending a command token."""
+    """PAX (P17): while your units coexist on a planet another player controls, resolve the
+    secondary abilities of EVERY strategy card that player holds without a command token."""
 
-    def free(run: PaxRun, owner: str = "p2") -> bool:
+    def setup(state: GameState, reg: StaticDataRegistry) -> None:
+        _coexist_setup(state, reg)
+        state.players["p2"].strategy_cards = [1, 4]
+
+    def free(run: PaxRun, owner: str = "p2", initiative: int = 1) -> bool:
         with bound_registry(run.registry):
             return strategic_action.secondary_without_token(
-                run.after.model_copy(update={"active_player_id": owner}), "p1", 1
+                run.after.model_copy(update={"active_player_id": owner}), "p1", initiative
             )
 
+    def both_free(run: PaxRun) -> tuple[bool, bool]:
+        return free(run, "p2", 1), free(run, "p2", 4)
+
     def official(run: PaxRun) -> None:
-        _check(not free(run), "official: the secondary costs a token")
+        _check(both_free(run) == (False, False), "official: the secondary costs a token")
 
     def pax(run: PaxRun) -> None:
-        _check(free(run), "PAX: free while coexisting on p2's planet")
-        _check(not free(run, "p1"), "never for the owner's own card")
+        _check(both_free(run) == (True, True), "PAX: free for each strategy card p2 holds")
+        _check(not free(run, "p1", 4), "never for the owner's own card")
 
     _run(
-        _case("breakthroughs:xxchabt", _xxcha, setup=_coexist_setup, act=lambda _g: None,
-              official=official, pax=pax, outcome=free),
+        _case("breakthroughs:xxchabt", _xxcha, setup=setup, act=lambda _g: None,
+              official=official, pax=pax, outcome=both_free),
         registry, pax_registry,
     )
+
+
+@pax_ruling("C_technology/archon-s-gift/5")
+def test_archons_gift_swap_stays_while_exhausted(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """PAX (P17): the swap clause is passive and keeps working while the card is exhausted."""
+    with bound_registry(pax_registry):
+        state = _xxcha(1)
+        state.players["p1"].breakthrough_unlocked = True
+        state.players["p1"].breakthrough_exhausted = True
+        state.systems[_MECATOL].planet_owners["maaluuk"] = "p1"  # 0 resources / 2 influence
+        state.players["p1"].controlled_planets.append("maaluuk")
+        assert payment.validate_payment(
+            state, pax_registry, "p1", "resources", ["maaluuk"], 0
+        ) == 2
+        rows = agenda_phase._planets_of(state, pax_registry, "p1")
+        votes = {str(row["planet"]): int(row["influence"]) for row in rows}
+        assert votes.get("maaluuk") == 2
+        assert state.players["p1"].breakthrough_exhausted is True
 
 
 def test_archons_gift_secondary_needs_coexistence_on_that_players_planet(
@@ -2277,6 +2337,7 @@ def test_pax_reclaimer_several_reclaimers_each_may_place_infantry(
     """The infantry alternative is one choice per Reclaimer: two Reclaimers, two choices."""
     def setup(state: GameState, _registry: StaticDataRegistry) -> None:
         _reclaimer_setup("18", _MECATOL, "mr")(state, _registry)
+        state.planet_attachments["mr"] = ["nanoforge"]  # Mecatol Rex counts only while legendary
         state.systems[_MECATOL].planet_units["mr"]["p1"] = {"mech": 2}
 
     def act(game: PaxGame) -> GameState:
@@ -2306,6 +2367,7 @@ def test_pax_reclaimer_infantry_is_not_bound_by_the_structure_limits(
     but the PAX infantry option is still offered and works."""
     def setup(state: GameState, _registry: StaticDataRegistry) -> None:
         _reclaimer_setup("18", _MECATOL, "mr")(state, _registry)
+        state.planet_attachments["mr"] = ["nanoforge"]  # Mecatol Rex counts only while legendary
         state.systems[_MECATOL].planet_units["mr"]["p1"] = {"mech": 1, "spacedock": 1}
 
     def act(game: PaxGame) -> GameState:

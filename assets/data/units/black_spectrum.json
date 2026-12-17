@@ -294,7 +294,7 @@
         "sustainDamage": true,
         "isGroundForce": true,
         "subtitle": "Winnu Mech",
-        "ability": "After you resolve a tactical action during which you gained control of this planet, you may place 1 PDS or 1 space dock on this planet. If the planet is legendary or Mecatol Rex, you may instead place 1 infantry.",
+        "ability": "After you resolve a tactical action during which you gained control of this planet, you may place 1 PDS or 1 space dock on this planet; if it is a legendary planet, you may place 1 infantry instead.",
         "homebrewReplacesID": "winnu_mech",
         "source": "black_spectrum"
     },

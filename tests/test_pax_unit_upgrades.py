@@ -870,12 +870,13 @@ def test_pax_lazax_no_wormhole_clause_for_other_players(
             assert not _r39_offers(state, "p1", "Dimensional Splicer")
 
 
-@pax_ruling("C_technology/lazax-gate-folding/2")
+@pax_ruling("C_technology/lazax-gate-folding/2", "C_technology/lazax-gate-folding/5")
 def test_pax_lazax_mecatol_adjacent_to_structure_systems(
     pax_registry: StaticDataRegistry,
 ) -> None:
-    """Point 2: the first clause treats Mecatol Rex as adjacent to each system with your
-    structures for this tactical action (real offer, then the movement layer's adjacency)."""
+    """Points 2+5: the first clause treats Mecatol Rex as adjacent to each system with your
+    structures for this tactical action - and the adjacency remains while the card is exhausted
+    (real offer, then the movement layer's adjacency)."""
     with bound_registry(pax_registry):
         state = _r39_state(p1="winnu")
         state.players["p1"].technologies = ["lgf"]
@@ -928,8 +929,10 @@ def test_pax_lazax_action_needs_no_mecatol_control_but_removes_the_token(
         assert state.systems["000"].planet_owners["mr"] == "p2"  # never controlled it
         assert not custodians.on_board(state), "the token is removed before the landing"
         assert state.objectives.scored.get("custodians") == ["p1"]
-        assert state.systems["000"].planet_units["mr"]["p1"]["infantry"] == 3
-        assert state.invasion is not None
+        # 2 infantry: committing player did not own the token before the removal.
+        assert state.systems["000"].planet_units["mr"]["p1"]["infantry"] == 2
+        assert state.invasion is None, "p2 controls Mecatol Rex: the units coexist"
+        assert state.systems["000"].coexisting.get("mr") == ["p1"]
 
 
 # --------------------------------------------------------------- Hegemonic Trade Policy

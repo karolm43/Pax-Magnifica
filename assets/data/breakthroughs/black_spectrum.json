@@ -34,7 +34,7 @@
             "BIOTIC"
         ],
         "faction": "xxcha",
-        "text": "When you exhaust a planet, you may swap its resource and influence values for that exhaustion.\n\nWhile your units are coexisting on a planet another player controls, you may resolve the secondary ability of that player's strategy card without spending a command token.",
+        "text": "When you exhaust a planet, you may swap its resource and influence values for that exhaustion.\n\nWhile you have units coexisting on a planet another player controls, you can perform the secondary abilities of that player's strategy cards without spending command tokens.",
         "homebrewReplacesID": "xxchabt",
         "source": "black_spectrum"
     }

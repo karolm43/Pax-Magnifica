@@ -487,9 +487,13 @@ _TECH_AMOUNTS: dict[tuple[str, str], re.Pattern[str]] = {
     ("l4", "gain"): re.compile(r"gain (\d+) trade good", re.IGNORECASE),
     ("pm", "gain"): re.compile(r"gain (\d+) trade goods", re.IGNORECASE),
     ("pm", "other"): re.compile(r"that player gains (\d+) trade goods", re.IGNORECASE),
-    ("ic", "ships"): re.compile(r"up to (\d+) of your cruisers", re.IGNORECASE),
-    ("lgf", "base"): re.compile(r"place and commit (\d+) infantry", re.IGNORECASE),
-    ("lgf", "extra"): re.compile(r"place (\d+) more", re.IGNORECASE),
+    ("ic", "ships"): re.compile(
+        r"destroy \d+, \d+, or (\d+) of your cruisers", re.IGNORECASE
+    ),
+    ("lgf", "base"): re.compile(r"commit (\d+) infantry from your reinforcements", re.IGNORECASE),
+    ("lgf", "extra"): re.compile(
+        r"or (\d+) if you don't own the custodians token", re.IGNORECASE
+    ),
 }
 
 
