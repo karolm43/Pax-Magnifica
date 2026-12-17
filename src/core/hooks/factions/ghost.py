@@ -93,12 +93,14 @@ MECH = "ghost_mech"
 BREAKTHROUGH = "ghostbt"
 
 TAIVRA_LINK = f"leaders:{AGENT}:link"  # global effect: the hub system of this tactical action
-PAX_TAIVRA_LINK = f"leaders:{AGENT}:pax_link"  # PAX: per-type include/exclude of the hub
+PAX_TAIVRA_LINK = f"leaders:{AGENT}:pax_link"  # PAX: the chosen wormhole types of the hub
 PAX_ALLOW = f"leaders:{COMMANDER}:pax_allow"  # PAX: the owner lets a mover pass the flagship
 IFF_PLAYED = f"promissory_notes:{IFF}:played"  # once per timing window (R_abilities)
 _LINKED = ("ALPHA", "BETA")  # Quantum Entanglement / Slipstream / Sai Seravus unlock
 _WORMHOLE_TYPES = ("ALPHA", "BETA", "GAMMA", "DELTA", "EPSILON", "ZETA", "ETA", "IOTA", "THETA")
+_PAX_TAIVRA_TYPES = ("ALPHA", "BETA", "GAMMA")  # delta and epsilon are never offered (P13)
 _DELTA = "DELTA"
+_EPSILON = "EPSILON"
 _SPACE = "space"
 _FIGHTER = "fighter"
 _DAMAGED_SUFFIX = ":damaged"
@@ -695,11 +697,17 @@ def icarus_drive(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> No
 def _taivra_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
     position = str(ctx.get("position") or "")
     registry = _registry()
-    return (
-        bool(position)
-        and bool(board_graph.wormholes_at(state, registry, position) - {_DELTA})
-        and leaders.is_ready(state, registry, player_id, AGENT)
-    )
+    leader = AGENT
+    if not (position and leaders.is_ready(state, registry, player_id, leader)):
+        return False
+    wormholes = board_graph.wormholes_at(state, registry, position)
+    if registry.variant_replaced.get(f"leaders:{leader}") is not None:
+        # PAX (P13): a wormhole that is neither delta nor epsilon, and at least one choosable
+        # alpha/beta/gamma type present on the board.
+        return bool(wormholes - {_DELTA, _EPSILON}) and bool(
+            _pax_taivra_types(state, registry)
+        )
+    return bool(wormholes - {_DELTA})
 
 
 # Cooperative agent (RULES.md 54.15): helps "that player" - requested, not pushed.
@@ -748,44 +756,44 @@ def taivra_link(state: GameState, _player_id: str, ctx: Mapping[str, Any]) -> se
     return found
 
 
-# ------------------------------------------------- Emissary Taivra PAX (per-type include/exclude)
+# --------------------------------------------------- Emissary Taivra PAX (chosen types only)
 
 
 def _pax_taivra_types(state: GameState, registry: StaticDataRegistry) -> list[str]:
-    """Wormhole types present anywhere on the game board (same source as the trigger: printed,
-    token, unit and action wormholes - ``board_graph.wormholes_at``)."""
+    """Choosable types: alpha, beta and gamma present on the board (delta/epsilon never)."""
     found: set[str] = set()
     for position in state.systems:
         found |= board_graph.wormholes_at(state, registry, position)
-    return [kind for kind in _WORMHOLE_TYPES if kind in found]
+    return [kind for kind in _PAX_TAIVRA_TYPES if kind in found]
 
 
 def pax_taivra_inputs(
     state: GameState, registry: StaticDataRegistry, _player_id: str, _ctx: Mapping[str, Any]
 ) -> list[dict[str, Any]]:
-    """One include/exclude answer per wormhole type present on the board (no "Auto")."""
-    options = [
-        oi.option("include", "Treat the active system as containing it"),
-        oi.option("exclude", "Treat the active system as if it did not contain it"),
-    ]
-    return [
-        oi.choice(f"type:{kind}", f"{kind.title()} wormhole", options, always=True)
-        for kind in _pax_taivra_types(state, registry)
-    ]
+    """One multi-choice of alpha/beta/gamma types present on the board (at least 1, no "Auto")."""
+    kinds = _pax_taivra_types(state, registry)
+    if not kinds:
+        return []
+    options = [oi.option(kind, f"{kind.title()} wormhole") for kind in kinds]
+    return [oi.multi("types", "Wormhole types to treat the active system as containing",
+                     options, 1, len(options))]
 
 
-def pax_taivra_choices(state: GameState, ctx: Mapping[str, Any]) -> tuple[list[str], list[str]]:
-    """``(include, exclude)`` from the offer params; a missing answer leaves the type unchanged."""
+def pax_taivra_choices(state: GameState, ctx: Mapping[str, Any]) -> list[str]:
+    """The chosen wormhole types; an empty choice or delta/epsilon is refused."""
     params = ctx.get("params") or {}
-    include: list[str] = []
-    exclude: list[str] = []
-    for kind in _pax_taivra_types(state, _registry()):
-        answer = str(params.get(f"type:{kind}") or "")
-        if answer == "include":
-            include.append(kind)
-        elif answer == "exclude":
-            exclude.append(kind)
-    return include, exclude
+    raw = params.get("types")
+    if isinstance(raw, str):
+        raw = [raw]
+    elif not isinstance(raw, (list, tuple)):
+        raw = []
+    chosen = [str(kind).upper() for kind in raw]
+    if not chosen:
+        raise ValueError("Choose at least 1 wormhole type.")
+    allowed = set(_pax_taivra_types(state, _registry()))
+    if any(kind not in allowed for kind in chosen):
+        raise ValueError("Choose only alpha, beta, or gamma wormhole types present on the board.")
+    return list(dict.fromkeys(chosen))
 
 
 @on_event(
@@ -795,10 +803,10 @@ def pax_taivra_choices(state: GameState, ctx: Mapping[str, Any]) -> tuple[list[s
     label="Emissary Taivra: reshape wormholes",
 )
 def emissary_taivra_pax(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
-    """PAX Emissary Taivra: after a player activates a system with a non-delta wormhole, exhaust
-    this card; during this tactical action every player treats the active system as containing
-    each chosen wormhole type or as if it did not contain it (R67.8)."""
-    include, exclude = pax_taivra_choices(state, ctx)
+    """PAX Emissary Taivra: after a player activates a system with a non-delta, non-epsilon
+    wormhole, exhaust this card; during this tactical action every player ignores all
+    wormholes in the active system and treats it as containing the chosen types (P13)."""
+    chosen = pax_taivra_choices(state, ctx)
     position = str(ctx.get("position") or "")
     if not position:
         raise ValueError("The activated system is missing.")
@@ -806,13 +814,25 @@ def emissary_taivra_pax(state: GameState, player_id: str, ctx: Mapping[str, Any]
                                 {"position": position})
     active_effects.add_effect(
         state, PAX_TAIVRA_LINK, Duration.TACTICAL_ACTION, owner=None,
-        data={"position": position, "include": include, "exclude": exclude},
+        data={"position": position, "types": chosen},
     )
     ability_notes.note(
         state, player_id, f"leaders:{AGENT}",
-        f"system {position}: +{', '.join(include) or 'none'}; "
-        f"-{', '.join(exclude) or 'none'}",
+        f"system {position}: {', '.join(chosen)}",
     )
+
+
+def _raw_wormhole_types(
+    state: GameState, registry: StaticDataRegistry, position: str
+) -> set[str]:
+    """The system's own wormholes before action shaping: tile, tokens and unit wormholes."""
+    definition = registry.systems.get(board_graph.system_id_at(state, position))
+    found = {wh.upper() for wh in (definition.wormholes if definition else [])}
+    system = state.systems.get(position)
+    if system is not None:
+        found |= {wh.upper() for wh in system.token_wormholes()}
+    found |= {str(kind).upper() for kind in board_graph.unit_wormholes(state).get(position, [])}
+    return found
 
 
 @register(POINT_SYSTEM_ACTION_WORMHOLES, HookSource(SOURCE_EFFECT, PAX_TAIVRA_LINK),
@@ -820,14 +840,18 @@ def emissary_taivra_pax(state: GameState, player_id: str, ctx: Mapping[str, Any]
 def pax_taivra_action_wormholes(
     state: GameState, player_id: str, ctx: Mapping[str, Any]
 ) -> set[str]:
-    """Adds the included types and marks the excluded ones with a leading ``-`` (board_graph)."""
+    """Ignore the hub's own wormholes (mark each raw type with ``-``) and add the chosen ones."""
     position = str(ctx.get("position") or "")
     found: set[str] = set()
     for effect in active_effects.effects_for(state, player_id, PAX_TAIVRA_LINK):
         if effect.data.get("position") != position:
             continue
-        found |= {str(kind).upper() for kind in effect.data.get("include") or []}
-        found |= {f"-{str(kind).upper()}" for kind in effect.data.get("exclude") or []}
+        chosen = [str(kind).upper() for kind in effect.data.get("types") or []]
+        if not chosen:
+            continue
+        raw = _raw_wormhole_types(state, _registry(), position)
+        found |= {f"-{kind}" for kind in raw}
+        found |= set(chosen)
     return found
 
 
@@ -838,7 +862,7 @@ def _pax_taivra_effects(state: GameState, player_id: str) -> list[Any]:
 @register(POINT_MOVEMENT_EXTRA_ADJACENT, HookSource(SOURCE_EFFECT, PAX_TAIVRA_LINK),
           HookKind.FORBID, covers=f"leaders:{AGENT}", variant=variants.BLACK_SPECTRUM)
 def pax_taivra_adjacent(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> set[str]:
-    """The hub is adjacent to every system with an INCLUDED type (and back) this action."""
+    """The hub is adjacent to every system with a CHOSEN type (and back) this action."""
     grid = board_graph.bound_grid()
     position = str(ctx.get("position") or "")
     if grid is None or not position:
@@ -846,10 +870,10 @@ def pax_taivra_adjacent(state: GameState, player_id: str, ctx: Mapping[str, Any]
     found: set[str] = set()
     for effect in _pax_taivra_effects(state, player_id):
         hub = str(effect.data.get("position") or "")
+        chosen = [str(kind).upper() for kind in effect.data.get("types") or []]
         linked = set().union(*(
-            grid.wormhole_positions(str(kind).upper())
-            for kind in effect.data.get("include") or []
-        )) if effect.data.get("include") else set()
+            grid.wormhole_positions(kind) for kind in chosen
+        )) if chosen else set()
         if position == hub:
             found |= linked - {hub}
         elif position in linked:
@@ -858,24 +882,23 @@ def pax_taivra_adjacent(state: GameState, player_id: str, ctx: Mapping[str, Any]
 
 
 def _pax_taivra_cut_pairs(grid: HexGrid, effect: Any) -> set[frozenset[str]]:
-    """Edges that exist ONLY through excluded wormhole types (geometry stays adjacent).
+    """Edges that exist ONLY through the hub's ignored wormhole types (geometry stays).
 
-    A pair is cut only when EVERY wormhole type linking the hub to the other system is
-    excluded: a second, non-excluded type shared by both systems (printed, token or unit,
-    as synced into the grid) keeps them linked. The types are read from the grid, not via
-    ``wormholes_at`` - that already applies this effect's exclude shaping, so the excluded
-    type would look absent from the hub (T-0375 attempt 2).
+    The hub keeps only the chosen types: every other type at its position (printed, token or
+    unit, as synced into the grid) is ignored for all purposes. A pair is cut only when EVERY
+    wormhole type linking the hub to the other system is ignored; a non-ignored type shared by
+    both systems keeps them linked. The types are read from the grid, not via ``wormholes_at``
+    - that already applies this effect's shaping.
     """
     hub = str(effect.data.get("position") or "")
     if not hub:
         return set()
-    excluded = {str(kind).upper() for kind in effect.data.get("exclude") or []}
-    if not excluded:
+    chosen = {str(kind).upper() for kind in effect.data.get("types") or []}
+    if not chosen:
         return set()
     included = set().union(*(
-        grid.wormhole_positions(str(kind).upper())
-        for kind in effect.data.get("include") or []
-    )) if effect.data.get("include") else set()
+        grid.wormhole_positions(kind) for kind in chosen
+    ))
 
     def types_at(position: str) -> set[str]:
         return {
@@ -893,25 +916,28 @@ def _pax_taivra_cut_pairs(grid: HexGrid, effect: Any) -> set[frozenset[str]]:
         )
 
     def still_linked(a: str, b: str) -> bool:
-        """A link through a NON-excluded type (directly, or via a reconstruction group)."""
-        if (types_at(a) & types_at(b)) - excluded:
+        """A link through a NON-ignored type (directly, or via a reconstruction group)."""
+        if (types_at(a) & types_at(b)) - ignored:
             return True
         return any(
-            any(a in grid.wormhole_positions(t) for t in group - excluded)
-            and any(b in grid.wormhole_positions(t) for t in group - excluded)
+            any(a in grid.wormhole_positions(t) for t in group - ignored)
+            and any(b in grid.wormhole_positions(t) for t in group - ignored)
             for group in grid.linked_wormholes
         )
 
     hub_types = types_at(hub)
+    ignored = hub_types - chosen
+    if not ignored:
+        return set()
     candidates = set().union(*(
-        grid.wormhole_positions(kind) for kind in hub_types & excluded
-    )) if hub_types & excluded else set()
+        grid.wormhole_positions(kind) for kind in ignored
+    ))
     pairs: set[frozenset[str]] = set()
     for other in candidates:
         if other == hub or other in included:
             continue
         if grid.linked_without_wormhole(hub, other) or still_linked(hub, other):
-            continue  # geometry, or another non-excluded type, keeps them adjacent
+            continue  # geometry, or another non-ignored type, keeps them adjacent
         if linked_pair(hub, other):
             pairs.add(frozenset((hub, other)))
     return pairs
@@ -920,8 +946,7 @@ def _pax_taivra_cut_pairs(grid: HexGrid, effect: Any) -> set[frozenset[str]]:
 @register(POINT_ADJACENCY_CUT_FOR_PLAYER, HookSource(SOURCE_EFFECT, PAX_TAIVRA_LINK),
           HookKind.FORBID, covers=f"leaders:{AGENT}", variant=variants.BLACK_SPECTRUM)
 def pax_taivra_cut(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> set[str]:
-    """Every player treats the hub as not containing an excluded type: its wormhole edges to
-    other systems of that type are cut (the card says "you make players")."""
+    """Every player ignores the hub's own types: its wormhole edges of ignored types are cut."""
     grid = board_graph.bound_grid()
     position = str(ctx.get("position") or "")
     if grid is None or not position:

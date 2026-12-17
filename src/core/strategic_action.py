@@ -704,6 +704,9 @@ def begin_hero_primary(
     Wskazani płacą żeton jak zwykle (F_winnu). Karta z krokami ustawia ``pending_strategy``
     i kończy się w ``submit_primary_step``.
     """
+    # The hero's primary replaces the current timing window (the secondary window it was
+    # played from is closed before the primary starts).
+    timing.clear_windows(state)
     spec = _spec(initiative)
     if spec.primary_steps:
         _begin_steps(

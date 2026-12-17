@@ -671,11 +671,18 @@ def _dispose(
 # Notes placed in the play area when RECEIVED although the data flag is false: the PAX text
 # says so in its first clause (Gift of Prescience, R67.8). Same variant gate as a hook.
 _VARIANT_RECEIVED: set[tuple[str, str]] = set()
+# PAX notes placed faceup only when received FROM THEIR OWNER ([color] player, P18 SftT).
+_VARIANT_FROM_OWNER: set[tuple[str, str]] = set()
 
 
 def place_on_receive(template: str, *, variant: str) -> None:
     """The replaced note is placed faceup in the receiver's play area on receipt."""
     _VARIANT_RECEIVED.add((variant, template))
+
+
+def receive_from_owner(template: str, *, variant: str) -> None:
+    """The replaced note is placed faceup only when received from its owner ([color] player)."""
+    _VARIANT_FROM_OWNER.add((variant, template))
 
 
 def _placed_on_receive(registry: StaticDataRegistry, template: str) -> bool:
@@ -685,7 +692,14 @@ def _placed_on_receive(registry: StaticDataRegistry, template: str) -> bool:
     return source is not None and (source, template) in _VARIANT_RECEIVED
 
 
-def on_received(state: GameState, receiver_id: str, note_id: str) -> None:
+def _receives_from_owner(registry: StaticDataRegistry, template: str) -> bool:
+    source = registry.variant_replaced.get(effect_key(template))
+    return source is not None and (source, template) in _VARIANT_FROM_OWNER
+
+
+def on_received(
+    state: GameState, receiver_id: str, note_id: str, giver_id: str | None = None
+) -> None:
     """„When you receive this card… place it faceup in your play area" (MUTUJE ``state``).
 
     Wołane centralnie przez ``promissory_notes.transfer``. Efekt przy położeniu (np. +1 VP) to
@@ -699,6 +713,12 @@ def on_received(state: GameState, receiver_id: str, note_id: str) -> None:
     except ValueError:
         return
     if not _placed_on_receive(registry, template) or owner == receiver_id or owner is None:
+        return
+    if (
+        giver_id is not None
+        and _receives_from_owner(registry, template)
+        and giver_id != owner
+    ):
         return
     promissory_notes.place_in_play(state, receiver_id, note_id)
     effect = rules_hooks.effect_for(effect_key(template))

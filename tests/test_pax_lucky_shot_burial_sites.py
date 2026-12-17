@@ -457,5 +457,8 @@ def test_official_lucky_shot_and_ancient_burial_sites_are_unchanged(
         assert pax_lucky is not official_lucky and pax_abs is not official_abs
         assert pax_lucky.__name__ == "lucky_shot_pax"
         assert pax_abs.__name__ == "ancient_burial_sites_pax"
-        assert rules_hooks.inputs_for(key_lucky).__name__ == "lucky_pax_inputs"
-        assert rules_hooks.inputs_for(key_abs).__name__ == "abs_pax_inputs"
+        lucky_inputs = rules_hooks.inputs_for(key_lucky)
+        abs_inputs = rules_hooks.inputs_for(key_abs)
+        assert lucky_inputs is not None and abs_inputs is not None
+        assert lucky_inputs.__name__ == "lucky_pax_inputs"
+        assert abs_inputs.__name__ == "abs_pax_inputs"

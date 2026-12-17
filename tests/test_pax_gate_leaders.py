@@ -515,26 +515,40 @@ def _offer_inputs(state: GameState, offer: PendingOffer) -> list[dict[str, Any]]
 # --- Mathis Mathinus (PAX hero) ------------------------------------------------------------------
 
 
-def _mathis_pax_state() -> GameState:
+def _mathis_pax_state(*, active: str = "p2") -> GameState:
     state = GameState(
         phase=Phase.ACTION,
-        active_player_id="p1",
+        active_player_id=active,
         players=_two_players("winnu"),
         systems={},
         rng_seed=1,
     )
     state.players["p1"].leader_states = {"winnuhero": leaders.UNLOCKED}
-    state.players["p1"].strategy_cards = [1]
+    state.players["p2"].strategy_cards = [1]  # the other player's strategy card
     return state
 
 
-def _fire_mathis(state: GameState, ability: str) -> None:
+def _open_mathis_secondary(
+    state: GameState,
+    *,
+    responder: str = "p1",
+    initiative: int = 1,
+    extra: dict[str, str | int] | None = None,
+) -> GameState:
+    context: dict[str, str | int] = {"initiative": initiative, "free": "", "cost": 0}
+    context.update(extra or {})
+    return timing.open_window(
+        state, WindowType.STRATEGY_SECONDARY, [responder], context=context
+    )
+
+
+def _fire_mathis(state: GameState, ability: str, *, subject: str = "p1") -> None:
     triggers.fire(
         state,
         GameEvent.STRATEGIC_ACTION,
         Moment.AFTER,
-        subject="p1",
-        ctx={"player": "p1", "ability": ability, "initiative": 1},
+        subject=subject,
+        ctx={"player": subject, "ability": ability, "initiative": 1},
     )
 
 
@@ -549,16 +563,50 @@ def test_pax_mathis_offered_after_secondary_performs_primary_alone(
     _fire_mathis(primary_only, "primary")
     assert not any(o.label.startswith("Mathis") for o in primary_only.pending_offers)
 
-    state = _mathis_pax_state()
+    state = _open_mathis_secondary(_mathis_pax_state())
     _fire_mathis(state, "secondary")
     _accept_offer(state, "Mathis Mathinus")
     assert state.players["p1"].leader_states["winnuhero"] == leaders.PURGED
+    assert state.pending_window is None  # the hero primary replaced the secondary window
     pending = state.pending_strategy
     assert pending is not None and pending.initiative == 1  # that card's primary is performing
     assert pending.secondary_players == []  # nobody is offered its secondary
-    assert state.pending_window is None or (
-        state.pending_window.window_type is not WindowType.STRATEGY_SECONDARY
-    )
+
+
+@pax_ruling("C_leaders/mathis-mathinus/1")
+def test_pax_mathis_requires_the_other_players_strategy_secondary_in_that_action(
+    pax: StaticDataRegistry,
+) -> None:
+    """P15: only after the secondary of ANOTHER player's strategy card during THAT player's
+    strategic action - not your own, not a non-strategy window, not the official hero."""
+    rules_hooks.bind_registry(pax)
+
+    def offered(state: GameState) -> bool:
+        return any(o.label.startswith("Mathis") for o in state.pending_offers)
+
+    # Own secondary: the Winnu is the active player and owns the card.
+    own = _mathis_pax_state(active="p1")
+    own.players["p1"].strategy_cards = [1]
+    own = _open_mathis_secondary(own)
+    _fire_mathis(own, "secondary")
+    assert not offered(own)
+
+    # Another player is active but the card is not theirs.
+    wrong_card = _mathis_pax_state()
+    wrong_card.players["p2"].strategy_cards = []
+    wrong_card = _open_mathis_secondary(wrong_card)
+    _fire_mathis(wrong_card, "secondary")
+    assert not offered(wrong_card)
+
+    # No strategy-card secondary window is open (not during a strategic action).
+    no_window = _mathis_pax_state()
+    _fire_mathis(no_window, "secondary")
+    assert not offered(no_window)
+
+    # Official Mathis Mathinus' hero secondary window is not a strategic action.
+    hero_window = _open_mathis_secondary(_mathis_pax_state(), extra={"hero": 1})
+    _fire_mathis(hero_window, "secondary")
+    assert not offered(hero_window)
 
 
 @pax_ruling("C_leaders/mathis-mathinus/2")
@@ -585,16 +633,17 @@ def test_pax_mathis_primary_is_not_a_strategic_action_for_acquiescence(
     """Acquiescence triggers on a strategic action; the hero's primary is not one, so the
     note holder gets no window and cannot play it - unlike a normal secondary window."""
     rules_hooks.bind_registry(pax)
-    state = _mathis_pax_state()
+    state = _open_mathis_secondary(_mathis_pax_state())
     state.players["p2"].private.promissory_notes = ["acq"]
     _fire_mathis(state, "secondary")
     _accept_offer(state, "Mathis Mathinus")
+    assert state.pending_window is None  # the hero primary replaced the secondary window
     assert state.pending_strategy is not None  # the hero's primary is performing
     assert winnu_hooks.acquiescence_window(state) == []
     assert winnu_hooks._acq_condition(state, pax, "p2", None) is not None  # type: ignore[arg-type]
 
     # Positive control: a normal Winnu secondary window does offer Acquiescence.
-    control = _mathis_pax_state()
+    control = _mathis_pax_state(active="p1")
     control.players["p2"].private.promissory_notes = ["acq"]
     control = timing.open_window(
         control,

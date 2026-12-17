@@ -50,7 +50,7 @@ def transfer(
     # „When you receive this card … place it faceup in your play area" (RULES.md 61.2).
     from src.core import promissory_play  # lokalnie: promissory_play importuje ten moduł
 
-    promissory_play.on_received(state, receiver_id, note_id)
+    promissory_play.on_received(state, receiver_id, note_id, giver_id=giver_id)
 
 
 def gain_into_hand(state: GameState, player_id: str, note_id: str) -> None:

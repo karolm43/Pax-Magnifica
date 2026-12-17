@@ -327,6 +327,24 @@ def test_malevolency(pax_registry: StaticDataRegistry) -> None:
     assert "malevolency" in state.players["p1"].private.promissory_notes  # back to the hand
 
 
+@pax_ruling("C_promissory_notes/malevolency/6")
+def test_pax_malevolency_condition_rejects_another_players_tactical_action(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """P19: the note's condition refuses a timing window whose subject is another player."""
+    from src.core.hooks import promissory_pax
+    from src.core.reaction_cards import OpenWindow
+
+    rules_hooks.bind_registry(pax_registry)
+    state = _state()
+    _faction(state, "firmament")
+    window = OpenWindow(GameEvent.TACTICAL_ACTION, Moment.END, {"player": "p2"})
+    reason = promissory_pax._malevolency_condition_pax(  # noqa: SLF001
+        state, pax_registry, "p1", window
+    )
+    assert reason == "Malevolency is played at the end of your own tactical action."
+
+
 def test_military_support(pax_registry: StaticDataRegistry) -> None:
     def setup(state: GameState, _registry: StaticDataRegistry) -> None:
         _hold(state, "ms")
@@ -857,6 +875,19 @@ def test_gift_places_in_play_and_the_token(pax_registry: StaticDataRegistry) -> 
     assert "gift" in state.players["p2"].private.promissory_notes
 
 
+@pax_ruling("C_promissory_notes/support-for-the-throne/13")
+def test_support_extra_token_ignores_tokens_of_other_promissory_notes(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Only another Support for the Throne copy with a token blocks the extra token."""
+    rules_hooks.bind_registry(pax_registry)
+    state = _support_state()
+    state.promissory_tokens = {"blue_ac": ["p3"]}
+    _support_tokens(state)
+    assert state.promissory_tokens["red_sftt"] == ["p2", "p2"]
+
+
+@pax_ruling("C_promissory_notes/support-for-the-throne/14")
 def test_support_for_the_throne_tokens_and_loss(pax_registry: StaticDataRegistry) -> None:
     rules_hooks.bind_registry(pax_registry)
     state = _state()
@@ -1163,10 +1194,11 @@ def test_gift_phase_end_moves_the_telepathic_token(pax_registry: StaticDataRegis
     assert initiative_zero.holder(state) == "p1"
 
 
-def test_support_extra_token_ignores_the_same_holders_other_copy(
+@pax_ruling("C_promissory_notes/support-for-the-throne/13")
+def test_support_extra_token_counts_every_copy_including_the_same_holders(
     pax_registry: StaticDataRegistry,
 ) -> None:
-    """The extra token asks for another PLAYER's token: two copies held by one player both get 2."""
+    """P18: every Support copy counts, including other copies in the holder's own play area."""
     rules_hooks.bind_registry(pax_registry)
     state = _state()
     state.players["p3"] = PlayerState(player_id="p3", color="green", faction="arborec")
@@ -1181,9 +1213,9 @@ def test_support_extra_token_ignores_the_same_holders_other_copy(
         Moment.WHEN,
         ctx={"step": "reveal_public_objective", "number": 2},
     )
-    assert state.promissory_tokens["red_sftt"] == ["p2", "p2"]
-    assert state.promissory_tokens["green_sftt"] == ["p2", "p2"]
-    assert state.players["p2"].victory_points == 4
+    assert state.promissory_tokens["red_sftt"] == ["p2", "p2"]  # no other copy had a token
+    assert state.promissory_tokens["green_sftt"] == ["p2"]  # p2's other copy already has one
+    assert state.players["p2"].victory_points == 3
 
 
 def test_support_extra_token_needs_another_players_token(
@@ -1866,7 +1898,7 @@ def test_pax_support_tokens_after_score_step_and_the_second_token_rule(
 def test_pax_support_activation_loses_the_tokens_and_returns_the_card(
     pax_registry: StaticDataRegistry,
 ) -> None:
-    """Activating a system with the owner's units loses the VPs/tokens and returns the card."""
+    """Activating a system with the owner's units discards the tokens and returns the card."""
     rules_hooks.bind_registry(pax_registry)
     state = _support_state()
     _support_tokens(state)
@@ -1883,13 +1915,15 @@ def test_pax_support_activation_loses_the_tokens_and_returns_the_card(
     assert state.players["p2"].victory_points == 0
     assert "red_sftt" in state.players["p1"].private.promissory_notes
     assert "red_sftt" not in state.players["p2"].promissory_notes_in_play
+    note = state.ability_notes[-1]
+    assert "discarded 2 control token(s)" in str(note.get("detail"))
 
 
 @pax_ruling("C_promissory_notes/support-for-the-throne/9")
 def test_pax_support_elimination_loses_the_tokens_and_returns_the_card(
     pax_registry: StaticDataRegistry,
 ) -> None:
-    """The owner eliminated: VPs and tokens are lost and the card leaves the holder."""
+    """The owner eliminated: the tokens are discarded with their VP and the card leaves."""
     from src.core import elimination
 
     rules_hooks.bind_registry(pax_registry)
@@ -1900,6 +1934,29 @@ def test_pax_support_elimination_loses_the_tokens_and_returns_the_card(
     assert state.promissory_tokens == {}
     assert state.players["p2"].victory_points == 0
     assert "red_sftt" not in state.players["p2"].promissory_notes_in_play
+    note = state.ability_notes[-1]
+    assert "discarded 2 control token(s)" in str(note.get("detail"))
+
+
+@pax_ruling("C_promissory_notes/support-for-the-throne/15")
+def test_pax_support_placed_faceup_only_when_received_from_its_owner(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """P18 text: the note is placed faceup only when received from the [color] player."""
+    rules_hooks.bind_registry(pax_registry)
+    state = _state()
+    state.players["p3"] = PlayerState(player_id="p3", color="green", faction="arborec")
+    state.seating_order = ["p1", "p2", "p3"]
+    # p1 (red) gives red_sftt to p2: from its owner -> faceup in p2's play area.
+    state.players["p1"].private.promissory_notes.append("red_sftt")
+    promissory_notes.transfer(state, "p1", "p2", "red_sftt")
+    assert "red_sftt" in state.players["p2"].promissory_notes_in_play
+    # A non-owner holding the note in hand gives it to a third player: it stays in hand.
+    state.players["p2"].promissory_notes_in_play.remove("red_sftt")
+    state.players["p2"].private.promissory_notes.append("red_sftt")
+    promissory_notes.transfer(state, "p2", "p3", "red_sftt")
+    assert "red_sftt" in state.players["p3"].private.promissory_notes
+    assert "red_sftt" not in state.players["p3"].promissory_notes_in_play
 
 
 @pax_ruling("C_promissory_notes/support-for-the-throne/10")

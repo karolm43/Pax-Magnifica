@@ -2325,13 +2325,34 @@ def test_shielding_pax_space_cannon_keeps_the_ship(
 def test_shielding_pax_action_card_keeps_the_owners_ship(
     pax_registry: StaticDataRegistry,
 ) -> None:
-    """Lucky Shot destroys a destroyer; its owner's Metali Void Shielding may cancel it."""
+    """PAX Lucky Shot after p1's Space Cannon Defense roll destroys p2's destroyer; its
+    owner's Metali Void Shielding may cancel it."""
+    from src.core.game_state import InvasionPhase, InvasionState
+
     state = _shielding_state(pax_registry, mine={}, theirs={}, owner="p2")
     state.active_combat = None
     state.active_system = "102"
     state.tactical_step = None
     state.systems["101"].space_units = {}
     state.systems["102"].space_units = {"p2": {"destroyer": 1}}
+    planet = pax_registry.systems[state.systems["102"].system_id].planets[0]
+    defense_roll = {
+        "phase": "DEFENSE",
+        "planet": planet,
+        "defender": "p1",
+        "rolls": [{
+            "owner": "p1", "baseType": "pds", "name": "PDS", "count": 1,
+            "hitsOn": 5, "dice": [6], "hits": 0, "modifier": 0, "extraDice": 0,
+        }],
+        "hits": 0,
+        "passed": False,
+        "losses": {},
+        "sustained": {},
+    }
+    state.invasion = InvasionState(
+        position="102", attacker="p2", phase=InvasionPhase.SPACE_CANNON_DEFENSE,
+        log=[defense_roll],
+    )
     grid = build_demo_grid(pax_registry)
     with bound_registry(pax_registry):
         rules_hooks.ensure_loaded()
@@ -2339,7 +2360,17 @@ def test_shielding_pax_action_card_keeps_the_owners_ship(
         assert effect is not None
         effect(
             state, pax_registry, "p1",
-            {"position": "102", "owner": "p2", "base_type": "destroyer"},
+            {
+                "__window": {
+                    "event": "unit.ability_used",
+                    "moment": "after",
+                    "ctx": {
+                        "ability": "space_cannon", "kind": "defense",
+                        "planet": planet, "player": "p1",
+                    },
+                },
+                "target_0": "102|space|p2|destroyer",
+            },
         )
         offer = _shielding_offer(state)
         accepted = offers.accept(

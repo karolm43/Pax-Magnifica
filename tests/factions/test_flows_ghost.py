@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from src.core import breakthrough, variants
+from src.core import active_effects, breakthrough, variants
+from src.core.game_events import Duration
 from src.core.game_state import GameState
 from src.core.hex_grid import HexGrid
 from src.core.registry import StaticDataRegistry
@@ -297,7 +298,8 @@ def test_iff_w_umowie_wiazace_tylko_gdy_notka_juz_w_rece(registry: StaticDataReg
 
 @covers("pax:leaders:ghostagent")
 def test_pax_taivra_reshapes_wormholes(pax_registry: StaticDataRegistry) -> None:
-    """PAX Emissary Taivra: the active system treats each type as present or absent."""
+    """PAX Emissary Taivra: choose alpha/beta/gamma types on the board; the active system
+    ignores its own wormholes and contains exactly the chosen types."""
     flow = Flow(pax_registry, "ghost", pax=True)
     flow.player(lambda p: p["leader_states"].update(ghostagent="unlocked"))
     grid = flow.grid()
@@ -307,10 +309,14 @@ def test_pax_taivra_reshapes_wormholes(pax_registry: StaticDataRegistry) -> None
     )
     flow.activate(position)
     offer = flow.offer("Emissary Taivra")
-    params = {row["key"]: "include" for row in offer["inputs"]}
-    flow.accept("Emissary Taivra", params)
+    field = next(row for row in offer["inputs"] if row["key"] == "types")
+    assert field["min"] == 1
+    options = [str(option["value"]) for option in field["options"]]
+    assert set(options) <= {"ALPHA", "BETA", "GAMMA"}
+    chosen = options[-1]
+    flow.accept("Emissary Taivra", {"types": [chosen]})
     effects = [e for e in flow.state()["active_effects"] if e["key"].endswith(":pax_link")]
-    assert effects and effects[-1]["data"]["include"]
+    assert effects and effects[-1]["data"]["types"] == [chosen]
 
 
 @covers("pax:leaders:ghostcommander")
@@ -320,9 +326,21 @@ def test_pax_sai_seravus_may_allow_passage(pax_registry: StaticDataRegistry) -> 
     flow.player(lambda p: p["leader_states"].update(ghostcommander="unlocked"))
     flow.space(flow.home, flow.me, {"flagship": 1})
     flow.player(lambda p: p.update(technologies=["lwd"]), flow.other)  # can pass foreign ships
+    # PAX Light/Wave Deflector permits passage only during its exhausted movement (T-0653):
+    # seed that movement permit so the rival can pass the flagship's system this action.
+    service = flow.client.app.state.ctx.service  # type: ignore[attr-defined]
+    prepared = service.current_state().clone()
+    active_effects.add_effect(
+        prepared, "technologies:lwd:movement", Duration.TACTICAL_ACTION,
+        owner=flow.other, data={"silent": True},
+    )
+    service.replace_state(prepared, label="test")
     flow.pass_and_end(flow.me)
     position = next(iter(flow.grid().neighbors(flow.home)))  # the flagship system is on the way
     flow.activate(position)
+    for offer in flow.offers(flow.other):  # the rival answers first in the reaction window
+        if not offer["mandatory"]:
+            flow.post("/offers/decline", {"actor_id": flow.other, "offer_id": offer["id"]})
     flow.accept("Sai Seravus")
     effects = [e for e in flow.state()["active_effects"] if e["key"].endswith(":pax_allow")]
     assert effects and effects[-1]["data"]["mover"] == flow.other

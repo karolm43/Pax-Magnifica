@@ -40,8 +40,8 @@ Unique cards: **252** (copies of one card share a row; `Copies` column).
 |---|---:|
 | numbers only | 12 |
 | official text + addition | 87 |
-| partly changed | 97 |
-| mostly new | 39 |
+| partly changed | 98 |
+| mostly new | 38 |
 | no official counterpart | 12 |
 | identical reprint | 1 |
 | — | 4 |
@@ -210,7 +210,7 @@ is in this class - a unit's card text is not identical after masking.
 | `bsp_letnevhero` | Darktalon Treilla | black_spectrum | `letnevhero` | official text + addition | `coded` | 1 |
 | `bsp_arboreccommander` | Dirzuga Rophal | black_spectrum | `arboreccommander` | official text + addition | `coded` | 1 |
 | `bsp_xxchacommander` | Elder Qanoj | black_spectrum | `xxchacommander` | official text + addition | `coded` | 1 |
-| `bsp_ghostagent` | Emissary Taivra | black_spectrum | `ghostagent` | mostly new | `coded` | 1 |
+| `bsp_ghostagent` | Emissary Taivra | black_spectrum | `ghostagent` | partly changed | `coded` | 1 |
 | `bsp_solagent` | Evelyn DeLouis | black_spectrum | `solagent` | partly changed | `coded` | 1 |
 | `bsp_xxchaagent` | Ggrocuto Rinn | black_spectrum | `xxchaagent` | mostly new | `coded` | 1 |
 | `bsp_l1z1xagent` | I48S | black_spectrum | `l1z1xagent` | partly changed | `coded` | 1 |

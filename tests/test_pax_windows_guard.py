@@ -40,7 +40,9 @@ KNOWN_WINDOWS: dict[str, str | None] = {
         "After 1 or more other players place a command token in a system that contains 1 or "
         "more of your units with PRODUCTION:"
     ),
-    "bsp_ghostagent": "After a player activates a system that contains a non-delta wormhole:",
+    "bsp_ghostagent": (
+        "After a player activates a system that contains a non-delta, non-epsilon wormhole:"
+    ),
     "bsp_l1z1xagent": (
         "After a player's BOMBARDMENT roll destroys 1 or more ground forces:"
     ),
@@ -54,7 +56,8 @@ KNOWN_WINDOWS: dict[str, str | None] = {
     "bsp_solagent": "At the start of a ground combat round:",
     "bsp_winnucommander": "During combat:",
     "bsp_winnuhero": (
-        "After you perform the secondary ability of a strategy card:"
+        "After you perform the secondary ability of another player's strategy card during "
+        "their strategic action:"
     ),
     "bsp_xxchaagent": "At any time:",
     "bsp_l1z1xcommander": None,

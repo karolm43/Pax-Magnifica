@@ -405,6 +405,7 @@ def test_pax_ragh_refuses_a_planet_the_saar_player_controlled(
 
 
 @pax_ruling("C_promissory_notes/malevolency/1")
+@pax_ruling("C_promissory_notes/malevolency/6")
 @covers("pax:promissory_notes:malevolency")
 def test_pax_malevolency_gives_the_note_to_a_neighbor(
     pax_registry: StaticDataRegistry,
@@ -906,12 +907,13 @@ def test_pax_malevolency_status_reveal_returns_a_fleet_token(
         )
 
 
-@pax_ruling("C_promissory_notes/malevolency/4")
+@pax_ruling("C_promissory_notes/malevolency/6")
+@pax_ruling("F_firmament/x-malevolency/4")
 @covers("pax:promissory_notes:malevolency")
 def test_pax_malevolency_at_the_end_of_any_players_tactical_action(
     pax_registry: StaticDataRegistry,
 ) -> None:
-    """PAX drops "your" from the timing: the holder may give it at any player's action end."""
+    """P19: the give clause is offered only at the end of the holder's own tactical action."""
     flow = Flow(pax_registry, "firmament", other="sol", third="hacan", pax=True)
     note = _give(flow, "malevolency")
     target, _near = flow.plain_pair()
@@ -923,10 +925,18 @@ def test_pax_malevolency_at_the_end_of_any_players_tactical_action(
     flow.decline_all()
     flow.post("/tactical/end")
     playable, reason = _playable(flow, note)
-    assert playable, reason
-    flow.play_note(flow.other, note, {"player": flow.me, "planets": [], "trade_goods": 1})
-    flow.pass_reactions()  # T-0353: elapse any pause the play queued in
-    assert note in flow.state()["players"][flow.me]["private"]["promissory_notes"]
+    assert not playable
+    assert reason
+    refused = flow.post(
+        "/promissory/play",
+        {
+            "player_id": flow.other, "note_id": note,
+            "params": {"player": flow.me, "planets": [], "trade_goods": 1},
+        },
+        ok=False,
+    )
+    assert refused.status_code == 422
+    assert note in flow.state()["players"][flow.other]["private"]["promissory_notes"]
 
 
 def _ms_secondary_state(pax_registry: StaticDataRegistry) -> GameState:

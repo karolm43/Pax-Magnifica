@@ -314,10 +314,6 @@
     "status": "not-engine",
     "reason": "dropped in PAX 1.1 (2026-12-16): P20, a system with another player's units no longer counts"
   },
-  "C_leaders/emissary-taivra/7": {
-    "status": "todo",
-    "reason": "T-0655: P13 as changed by the user: delta and epsilon are never offered"
-  },
   "C_leaders/t-ro/6": {
     "status": "todo",
     "reason": "T-0647: P14: the 2 infantry come from reinforcements and go on one planet"
@@ -325,25 +321,5 @@
   "C_objectives/intimidate-council/3": {
     "status": "todo",
     "reason": "T-0647: ships in 3 non-Fracture systems"
-  },
-  "C_promissory_notes/support-for-the-throne/13": {
-    "status": "todo",
-    "reason": "T-0655: P18: every copy counts for 'no other Support for the Throne has a token'"
-  },
-  "C_promissory_notes/support-for-the-throne/14": {
-    "status": "todo",
-    "reason": "T-0655: P18: victory points are continuous, 1 per token"
-  },
-  "C_promissory_notes/support-for-the-throne/15": {
-    "status": "todo",
-    "reason": "T-0655: beta 0.1 text: placed faceup only when received from the [color] player"
-  },
-  "C_promissory_notes/malevolency/6": {
-    "status": "todo",
-    "reason": "T-0655: P19: the give clause only at the end of the holder's own tactical action"
-  },
-  "F_firmament/x-malevolency/4": {
-    "status": "todo",
-    "reason": "T-0655: P19: the give clause only at the end of the holder's own tactical action"
   }
 }

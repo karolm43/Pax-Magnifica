@@ -42,6 +42,8 @@ from src.core.game_state import (
     PlayerState,
     SystemState,
     TacticalStep,
+    TimingWindow,
+    WindowType,
 )
 from src.core.hooks.factions import ghost as ghost_hooks
 from src.core.invasion import BombardAssignment
@@ -127,7 +129,7 @@ def _effect(state: GameState, component: str) -> Any:
     return effect
 
 
-# --- ghostagent: per-type include/exclude -------------------------------------------------------
+# --- ghostagent: chosen types replace the hub's own wormholes -----------------------------------
 
 
 def _ghost_agent_setup(state: GameState, _registry: StaticDataRegistry) -> None:
@@ -138,6 +140,7 @@ def _ghost_agent_setup(state: GameState, _registry: StaticDataRegistry) -> None:
     state.tactical_step = TacticalStep.MOVEMENT
     system = _system(state, SYSTEM, "102")  # Andeara: ALPHA wormhole
     system.space_units = {"p1": {"cruiser": 1}}
+    _system(state, OTHER, "40")  # Beta Wormhole: a choosable type on the board
 
 
 def _ghost_agent_act(game: PaxGame) -> None:
@@ -147,7 +150,7 @@ def _ghost_agent_act(game: PaxGame) -> None:
             ctx={"player": "p1", "position": SYSTEM},
         )
         if _pax(game):
-            _accept(game.state, "Emissary Taivra", {"type:ALPHA": "exclude"})
+            _accept(game.state, "Emissary Taivra", {"types": ["BETA"]})
         else:
             _accept(game.state, "Emissary Taivra")
 
@@ -161,7 +164,7 @@ def _ghost_agent_case() -> PaxCardCase:
         assert "ALPHA" in wormholes(run)
 
     def expect_pax(run: PaxRun) -> None:
-        assert "ALPHA" not in wormholes(run)  # "as if it did not contain it"
+        assert wormholes(run) == ("BETA",)  # own ALPHA ignored, chosen BETA only
 
     return PaxCardCase(
         component_key="leaders:ghostagent",
@@ -293,8 +296,8 @@ def test_sai_consent_needs_a_mover_that_can_pass() -> None:
         board_graph.bind_grid_provider(previous)
 
 
-def test_taivra_missing_answer_leaves_the_type_untouched() -> None:
-    """A missing answer is not an error: that type keeps its old treatment."""
+def test_taivra_pax_refuses_empty_and_delta_epsilon_choices() -> None:
+    """P13: at least 1 type must be chosen; delta and epsilon can never be chosen."""
     registry = StaticDataRegistry(content_set=variants.PAX)
     rules_hooks.bind_registry(registry)
     state = GameState(
@@ -307,11 +310,16 @@ def test_taivra_missing_answer_leaves_the_type_untouched() -> None:
     state.tactical_step = TacticalStep.MOVEMENT
     _system(state, SYSTEM, "102")  # Andeara: ALPHA
     _system(state, "103", "82b")  # Mallice: ALPHA/BETA/GAMMA
-    ghost_hooks.emissary_taivra_pax(
-        state, "p1", {"position": SYSTEM, "params": {"type:ALPHA": "exclude"}}
-    )
-    assert "ALPHA" not in board_graph.wormhole_list(state, registry, SYSTEM)
-    assert "GAMMA" in board_graph.wormhole_list(state, registry, "103")
+    bad_params: list[dict[str, Any]] = [
+        {}, {"types": []}, {"types": ["DELTA"]}, {"types": ["EPSILON"]},
+    ]
+    for params in bad_params:
+        with pytest.raises(ValueError, match="Choose"):
+            ghost_hooks.emissary_taivra_pax(
+                state, "p1", {"position": SYSTEM, "params": params}
+            )
+    assert state.players["p1"].leader_states["ghostagent"] == leaders.UNLOCKED
+    assert not any(e.key.endswith("pax_link") for e in state.active_effects)
 
 
 def test_trrakan_remote_needs_a_grid() -> None:
@@ -588,13 +596,19 @@ def _winnu_commander_case() -> PaxCardCase:
 def _winnu_hero_setup(state: GameState, _registry: StaticDataRegistry) -> None:
     _players(state, "winnu", "sol")
     state.players["p1"].leader_states = {"winnuhero": leaders.UNLOCKED}
-    state.players["p1"].strategy_cards = [1]
+    state.players["p2"].strategy_cards = [1]  # another player's strategy card
+    state.active_player_id = "p2"
     state.players["p1"].tactical_cc = 0
     state.players["p1"].fleet_cc = 0
     state.players["p1"].strategic_cc = 0
 
 
 def _winnu_hero_act(game: PaxGame) -> None:
+    game.state.pending_window = TimingWindow(
+        window_type=WindowType.STRATEGY_SECONDARY,
+        queue=["p1"],
+        context={"initiative": 1, "free": "", "cost": 0},
+    )
     _fire(
         game.state, GameEvent.STRATEGIC_ACTION, Moment.AFTER, subject="p1",
         ctx={"player": "p1", "ability": "secondary", "initiative": 1},
@@ -1538,23 +1552,28 @@ def test_elder_qanoj_pax_destination_needs_another_players_ground_force() -> Non
 @pax_ruling("C_leaders/emissary-taivra/1")
 @pax_ruling("C_leaders/emissary-taivra/2")
 def test_taivra_pax_needs_a_non_delta_wormhole_delta_does_not_stop_it() -> None:
-    """PAX Taivra /1+/2: the activated system must hold a non-delta wormhole at activation;
-    a delta wormhole alongside (or a token) does not stop the ability, delta alone is not enough."""
+    """PAX Taivra /1+/2: the activated system must hold a wormhole that is neither delta nor
+    epsilon; a delta/epsilon alongside a real type does not stop the ability."""
     registry = _pax375()
     state = _state375(registry, "ghost")
     state.players["p1"].leader_states = {"ghostagent": leaders.UNLOCKED}
     state.systems = {
         "102": SystemState(position="102", system_id="102"),  # ALPHA tile
         "105": SystemState(position="105", system_id="17"),  # DELTA tile only
+        "106": SystemState(position="106", system_id="94"),  # EPSILON tile only
         "104": SystemState(position="104", system_id="19"),  # no wormhole
     }
     assert ghost_hooks._taivra_ready(state, "p1", {"position": "102"})  # noqa: SLF001
     assert not ghost_hooks._taivra_ready(state, "p1", {"position": "105"})  # noqa: SLF001
+    assert not ghost_hooks._taivra_ready(state, "p1", {"position": "106"})  # noqa: SLF001
     assert not ghost_hooks._taivra_ready(state, "p1", {"position": "104"})  # noqa: SLF001
     state.systems["105"].wormhole_tokens = ["GAMMA"]  # delta + non-delta token
     assert ghost_hooks._taivra_ready(state, "p1", {"position": "105"})  # noqa: SLF001
+    state.systems["106"].wormhole_tokens = ["GAMMA"]  # epsilon + non-delta token
+    assert ghost_hooks._taivra_ready(state, "p1", {"position": "106"})  # noqa: SLF001
     # And through the real trigger: an offer only for the wormhole system.
     state.systems["105"].wormhole_tokens = []
+    state.systems["106"].wormhole_tokens = []
     _fire(
         state, GameEvent.SYSTEM_ACTIVATED, Moment.AFTER, subject="p2",
         ctx={"player": "p2", "position": "105"},
@@ -1586,7 +1605,7 @@ def _taivra375_state(registry: StaticDataRegistry) -> GameState:
 
 @pax_ruling("C_leaders/emissary-taivra/3")
 def test_taivra_pax_reaches_the_inactive_nexus_and_moving_there_flips_it() -> None:
-    """PAX Taivra /3: including GAMMA links the hub to the inactive Wormhole Nexus (82a) with
+    """PAX Taivra /3: choosing GAMMA links the hub to the inactive Wormhole Nexus (82a) with
     no gamma wormhole of one's own, and a ship arriving flips the nexus to 82b."""
     from src.core import nexus
 
@@ -1598,7 +1617,7 @@ def test_taivra_pax_reaches_the_inactive_nexus_and_moving_there_flips_it() -> No
     previous = _bind_state_grid(state, registry)
     try:
         ghost_hooks.emissary_taivra_pax(
-            state, "p1", {"position": "102", "params": {"type:GAMMA": "include"}}
+            state, "p1", {"position": "102", "params": {"types": ["GAMMA"]}}
         )
         grid = state_grid.grid_from_state(state, registry)
         from src.core import action_adjacency
@@ -1613,32 +1632,38 @@ def test_taivra_pax_reaches_the_inactive_nexus_and_moving_there_flips_it() -> No
 
 
 @pax_ruling("C_leaders/emissary-taivra/4")
-def test_taivra_pax_answers_per_board_type_missing_stays_printed() -> None:
-    """PAX Taivra /4: one include/exclude answer per wormhole type present on the board;
-    an unanswered type stays as printed."""
+@pax_ruling("C_leaders/emissary-taivra/7")
+def test_taivra_pax_inputs_offer_only_board_alpha_beta_gamma() -> None:
+    """PAX Taivra /4+/7: one multi-choice of alpha/beta/gamma types present on the board;
+    delta and epsilon are never offered. Choosing beta replaces the hub's own alpha."""
     registry = _pax375()
     state = _taivra375_state(registry)
-    inputs = ghost_hooks.pax_taivra_inputs(state, registry, "p1", {})
-    assert [row["key"] for row in inputs] == ["type:ALPHA", "type:BETA", "type:GAMMA"]
-    assert all(
-        {option["value"] for option in row["options"]} == {"include", "exclude"}
-        for row in inputs
+    state.systems["105"] = SystemState(
+        position="105", system_id="115", wormhole_tokens=["DELTA"]
     )
+    state.systems["106"] = SystemState(
+        position="106", system_id="115", wormhole_tokens=["EPSILON"]
+    )
+    inputs = ghost_hooks.pax_taivra_inputs(state, registry, "p1", {})
+    assert len(inputs) == 1 and inputs[0]["key"] == "types"
+    assert [option["value"] for option in inputs[0]["options"]] == [
+        "ALPHA", "BETA", "GAMMA",
+    ]
+    assert inputs[0]["min"] == 1 and inputs[0]["max"] == 3
     before_103 = set(board_graph.wormhole_list(state, registry, "103"))
     ghost_hooks.emissary_taivra_pax(
-        state, "p1", {"position": "102", "params": {"type:ALPHA": "exclude"}}
+        state, "p1", {"position": "102", "params": {"types": ["BETA"]}}
     )
     effect = next(e for e in state.active_effects if e.key.endswith("pax_link"))
-    assert effect.data["exclude"] == ["ALPHA"]
-    assert effect.data["include"] == []  # BETA/GAMMA unanswered -> unchanged
+    assert effect.data["types"] == ["BETA"]
     assert set(board_graph.wormhole_list(state, registry, "103")) == before_103
-    assert "ALPHA" not in board_graph.wormhole_list(state, registry, "102")
+    assert board_graph.wormhole_list(state, registry, "102") == ["BETA"]
 
 
 @pax_ruling("C_leaders/emissary-taivra/5")
-def test_taivra_pax_excluding_cuts_only_wormhole_only_adjacency() -> None:
-    """PAX Taivra /5: excluding a type removes adjacency that came only from that wormhole,
-    while printed-border (and other-wormhole) neighbours stay adjacent."""
+def test_taivra_pax_chosen_types_replace_the_hubs_own_wormholes() -> None:
+    """PAX Taivra /5: choosing only BETA in an ALPHA system makes it adjacent to beta systems
+    and no longer to alpha systems for every player; printed borders stay adjacent."""
     registry = _pax375()
     state = _taivra375_state(registry)
     previous = _bind_state_grid(state, registry)
@@ -1647,43 +1672,24 @@ def test_taivra_pax_excluding_cuts_only_wormhole_only_adjacency() -> None:
         # Baseline: 501 (far ALPHA) is linked by the ALPHA wormhole.
         assert "501" in board_graph.neighbors_for_player(state, grid, "p2", "102")
         ghost_hooks.emissary_taivra_pax(
-            state, "p1",
-            {"position": "102", "params": {
-                "type:ALPHA": "exclude", "type:BETA": "exclude", "type:GAMMA": "exclude"}},
+            state, "p1", {"position": "102", "params": {"types": ["BETA"]}}
         )
         grid = state_grid.grid_from_state(state, registry)
-        near = board_graph.neighbors_for_player(state, grid, "p2", "102")
-        assert "501" not in near  # wormhole-only link cut
-        assert "502" not in near
-        assert "101" in near  # printed border stays adjacent
-        assert "103" in near  # printed border stays adjacent
-    finally:
-        board_graph.bind_grid_provider(previous)
-    # Reviewer scenario (attempt 2): BOTH systems also share a BETA token, so excluding
-    # only ALPHA must NOT cut the pair - a non-excluded linking type keeps them adjacent.
-    state = _taivra375_state(registry)
-    for pos in ("102", "501"):
-        state.systems[pos].faction_tokens = {"space": {"creussbeta": "p1"}}
-    previous = _bind_state_grid(state, registry)
-    try:
-        grid = state_grid.grid_from_state(state, registry)
-        assert "501" in board_graph.neighbors_for_player(state, grid, "p2", "102")
-        ghost_hooks.emissary_taivra_pax(
-            state, "p1", {"position": "102", "params": {"type:ALPHA": "exclude"}}
-        )
-        grid = state_grid.grid_from_state(state, registry)
-        near = board_graph.neighbors_for_player(state, grid, "p2", "102")
-        assert "501" in near  # BETA still links them: only ALL-excluded pairs are cut
-        assert "ALPHA" not in board_graph.wormhole_list(state, registry, "102")
-        assert "BETA" in board_graph.wormhole_list(state, registry, "102")
+        for pid in ("p1", "p2"):
+            near = board_graph.neighbors_for_player(state, grid, pid, "102")
+            assert "502" in near  # chosen BETA: the far Beta system is adjacent
+            assert "501" not in near  # own ALPHA ignored: the far Alpha system is cut
+            assert "101" in near  # printed border stays adjacent
+            assert "103" in near  # printed border stays adjacent
+        assert board_graph.wormhole_list(state, registry, "102") == ["BETA"]
     finally:
         board_graph.bind_grid_provider(previous)
 
 
 @pax_ruling("C_leaders/emissary-taivra/6")
 def test_taivra_pax_including_links_every_player_this_action() -> None:
-    """PAX Taivra /6: treating the hub as containing a type makes it adjacent to that type's
-    systems for every player during the tactical action (effect scoped to the action)."""
+    """PAX Taivra /6: treating the hub as containing a chosen type makes it adjacent to that
+    type's systems for every player during the tactical action (effect scoped to the action)."""
     from src.core import action_adjacency
     from src.core.game_events import Duration
 
@@ -1692,7 +1698,7 @@ def test_taivra_pax_including_links_every_player_this_action() -> None:
     previous = _bind_state_grid(state, registry)
     try:
         ghost_hooks.emissary_taivra_pax(
-            state, "p1", {"position": "102", "params": {"type:BETA": "include"}}
+            state, "p1", {"position": "102", "params": {"types": ["BETA"]}}
         )
         # The Ghost player used it; the link is global (owner None), scoped to this action.
         effect = next(e for e in state.active_effects if e.key.endswith("pax_link"))

@@ -827,20 +827,38 @@ def imperial_seal(
 
 
 def _mathis_pax_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
-    return (
-        ctx.get("player") == player_id
-        and ctx.get("ability") == "secondary"
-        and int(ctx.get("initiative") or 0) in CARDS
-        and leaders.is_ready(state, _registry(), player_id, HERO)
-    )
+    """PAX Imperial Seal (P15): only after the secondary of ANOTHER player's strategy card
+    during THAT player's strategic action (trigger 701, 845)."""
+    hero = HERO
+    if ctx.get("player") != player_id or ctx.get("ability") != "secondary":
+        return False
+    initiative = int(ctx.get("initiative") or 0)
+    if initiative not in CARDS or not leaders.is_ready(
+        state, _registry(), player_id, hero
+    ):
+        return False
+    active = state.active_player_id
+    if active is None or active == player_id or active not in state.players:
+        return False
+    if initiative not in state.players[active].strategy_cards:
+        return False  # not that player's strategy card
+    window = state.pending_window
+    if (
+        window is None
+        or window.window_type is not WindowType.STRATEGY_SECONDARY
+        or int(window.context.get("initiative") or 0) != initiative
+        or window.context.get(strategic_action.HERO_KEY)
+    ):
+        return False
+    return True
 
 
 @faction_components.blocker("leader", HERO, variant=variants.BLACK_SPECTRUM)
 def _mathis_pax_blocker(
     _state: GameState, _registry: StaticDataRegistry, _player_id: str
 ) -> str | None:
-    return ("Mathis Mathinus is used after you perform the secondary ability of a strategy "
-            "card, not as an ACTION.")
+    return ("Mathis Mathinus is used after you perform the secondary ability of another "
+            "player's strategy card during their strategic action, not as an ACTION.")
 
 
 @on_event(
@@ -849,9 +867,9 @@ def _mathis_pax_blocker(
     variant=variants.BLACK_SPECTRUM, label="Mathis Mathinus: perform the primary",
 )
 def imperial_seal_pax(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
-    """PAX Mathis Mathinus: after you perform the secondary ability of a strategy card, purge
-    this card to perform the primary ability of that strategy card (no secondary of others -
-    unlike the official ACTION)."""
+    """PAX Mathis Mathinus: after you perform the secondary ability of another player's
+    strategy card during their strategic action, purge this card to perform the primary ability
+    of that strategy card (no secondary of others - unlike the official ACTION)."""
     initiative = int(ctx.get("initiative") or 0)
     if initiative not in CARDS:
         raise ValueError("Choose a strategy card.")

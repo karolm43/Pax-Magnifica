@@ -1936,7 +1936,7 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         # condition, hook or the template it resolves from a hand). ``promissory_play`` gates
         # each of them on the replacement source (R67.8 point 7).
         "<module>": {
-            "<color>_sftt": ("registration", 2),
+            "<color>_sftt": ("registration", 3),
             "ambuscade": ("registration", 2),
             "antivirus": ("registration", 2),
             "convoys": ("registration", 2),
@@ -1970,6 +1970,7 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         "_iff_unstoppable": {"iff": ("registration", 1)},
         "_malevolency_condition_pax": {"malevolency": ("registration", 1)},
         "_ms_condition": {"ms": ("registration", 2)},
+        "_other_copy_has_token": {"<color>_sftt": ("registration", 1)},
         "_own_sftt_given_away": {"<color>_sftt": ("registration", 1)},
         "_pop_condition": {"pop": ("registration", 2)},
         "_ragh_condition": {"ragh": ("registration", 2)},

@@ -95,6 +95,9 @@ NOTES = (
     SUPPORT, TEKKLAR, CONVOYS, WAR_FUNDING,
 )
 
+# Support for the Throne (PAX text): placed faceup only when received from the [color] player.
+promissory_play.receive_from_owner(SUPPORT, variant=PAX)
+
 # Global note effects that must run for EVERY player (the holder is not the source owner:
 # Support for the Throne's colour, a returned note, the highest-initiative turn...).
 _RULE = rules_hooks.declare_rule_source("pax:promissory_notes")
@@ -517,8 +520,9 @@ def gift_returns(state: GameState, _player_id: str, _ctx: Mapping[str, Any]) -> 
 
 
 # ================================================================================= Malevolency
-# "At the end of a tactical action: Spend 1 influence to give this card to your neighbor; you can
-# use this ability even if you are the Obsidian player.
+# "At the end of your tactical action:
+# Spend 1 influence to give this card to your neighbor; you can use this ability even if you are
+# the Obsidian player.
 # At the end of the status phase, if this card is in your hand and you are not the Obsidian
 # player, you must reveal it and remove 1 command token from your fleet pool. Then, take it back
 # to your hand."
@@ -527,6 +531,8 @@ def gift_returns(state: GameState, _player_id: str, _ctx: Mapping[str, Any]) -> 
 def _malevolency_condition_pax(
     state: GameState, registry: StaticDataRegistry, player_id: str, window: OpenWindow
 ) -> str | None:
+    if window.ctx.get("player") != player_id:
+        return "Malevolency is played at the end of your own tactical action."
     return firmament._malevolency_condition(state, registry, player_id, window)
 
 
@@ -1434,14 +1440,13 @@ def war_funding_pax(
 
 
 # ==================================================================== Support for the Throne
-# "When you receive this card and you are not the [color] player, place it in your play area.
-# After the Score Objectives step, if this card has no tokens and your Support for the Throne is
-# not in the [color] player's play area, place your control token on this card. Then, if no other
-# player has a token on any Support for the Throne, place an additional token; gain 1 VP for each
-# token on this card.
-# If the [color] player is eliminated, or if you activate a system containing their units, lose
-# VPs equal to the number of tokens on this card, discard them, and return this card to the
-# [color] player."
+# "When you receive this card from the [color] player, place it faceup in your play area.
+# After the "Score Objectives" step, if this card has no tokens and your own "Support for the
+# Throne" is not in the [color] player's play area, place 1 of your control tokens on it, or 2
+# if no other "Support for the Throne" has a token.
+# This card gives you 1 victory point for each token.
+# If the [color] player is eliminated, or if you activate a system that contains any of their
+# units, discard the tokens and return this card to that player."
 
 
 def _sftt_holders(
@@ -1476,15 +1481,22 @@ def _own_sftt_given_away(state: GameState, holder: str, owner: str) -> bool:
     )
 
 
-def _other_player_token(state: GameState, holder: str) -> bool:
-    """Does another PLAYER have a control token on any Support for the Throne?
+def _other_copy_has_token(state: GameState, note_id: str) -> bool:
+    """Does any OTHER Support for the Throne copy have a control token (P18)?
 
-    The card asks for another player's token; further copies held by the same player (and
-    that player's own tokens on other copies) do not block the extra token (C_notes).
+    Every copy counts, including other copies in the holder's own play area.
     """
-    return any(
-        token != holder for tokens in state.promissory_tokens.values() for token in tokens
-    )
+    registry = _registry()
+    for other_id, tokens in state.promissory_tokens.items():
+        if other_id == note_id or not tokens:
+            continue
+        try:
+            template, _owner = promissory_play.resolve(state, registry, other_id)
+        except ValueError:
+            continue
+        if template == SUPPORT:
+            return True
+    return False
 
 
 @on_event(GameEvent.STATUS_STEP, Moment.WHEN, _RULE,
@@ -1503,7 +1515,7 @@ def support_tokens(state: GameState, player_id: str, _ctx: Mapping[str, Any]) ->
             continue  # your own SftT in the colour player's area blocks the tokens
         tokens = _sftt_tokens(state, note_id)
         tokens.append(holder)
-        if not _other_player_token(state, holder):
+        if not _other_copy_has_token(state, note_id):
             tokens.append(holder)
         _set_sftt_tokens(state, note_id, tokens)
         objectives.award_points(state, holder, len(tokens), source=objectives.SOURCE_SFTT)
@@ -1514,7 +1526,10 @@ def _sftt_lose(state: GameState, holder: str, note_id: str, owner: str | None) -
     tokens = _sftt_tokens(state, note_id)
     if tokens:
         objectives.award_points(state, holder, -len(tokens), source=objectives.SOURCE_SFTT)
-        _note(state, holder, SUPPORT, f"lost {len(tokens)} VP and their tokens")
+        _note(
+            state, holder, SUPPORT,
+            f"discarded {len(tokens)} control token(s), lost {len(tokens)} VP",
+        )
     _set_sftt_tokens(state, note_id, [])
     if note_id in state.players[holder].promissory_notes_in_play:
         if owner is None or owner not in state.players:
@@ -1566,7 +1581,10 @@ def settle_eliminated(
             objectives.award_points(
                 state, token_holder, -lost, source=objectives.SOURCE_SFTT
             )
-            _note(state, token_holder, SUPPORT, f"lost {lost} VP and their tokens")
+            _note(
+                state, token_holder, SUPPORT,
+                f"discarded {lost} control token(s), lost {lost} VP",
+            )
         _set_sftt_tokens(state, note_id, [])
 
 
