@@ -12,7 +12,14 @@ import copy
 from enum import StrEnum
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_serializer,
+    field_validator,
+    model_validator,
+)
 
 from src.core.expedition_state import ExpeditionState, FractureState
 
@@ -753,6 +760,13 @@ class SetupState(BaseModel):
     home_ready: set[str] = Field(default_factory=set)
     tech_pending: dict[str, int] = Field(default_factory=dict)
     custodians_placed: bool = False
+
+    @field_serializer("home_placed", "home_ready", when_used="json")
+    def _sorted_set_fields(self, value: set[str]) -> list[str]:
+        # Sets iterate in hash order, which can differ after a JSON round-trip
+        # (rebuilt set); dumping sorted makes the JSON byte-stable. The
+        # in-memory type stays ``set`` (python-mode dumps are unaffected).
+        return sorted(value)
 
 
 class PlayerState(BaseModel):
