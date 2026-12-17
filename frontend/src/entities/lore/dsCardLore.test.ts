@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { abilities, breakthroughs, factions } from "@/entities/data/dsCodex";
+import {
+  abilities,
+  breakthroughs,
+  factions,
+  promissoryNotes,
+  technologies,
+} from "@/entities/data/dsCodex";
 import { CARD_LORE, type LoreKind } from "./cardLore";
 import { DS_CARD_LORE } from "./dsCardLore";
 import { lookupCardLore } from "./lookupLore";
@@ -10,12 +16,23 @@ import { typeset } from "./typography";
  * (`frontend/src/entities/data/dsCodex.ts`) must carry non-empty lore. Later DS
  * lore tickets (T-0680..T-0682) add their kind here as they fill it.
  */
-const COMPLETE_KINDS = ["ability", "breakthrough"] as const satisfies readonly LoreKind[];
+const COMPLETE_KINDS = [
+  "ability",
+  "breakthrough",
+  "technology",
+  "promissoryNote",
+] as const satisfies readonly LoreKind[];
 
 /** Every DS id the mirror references for a complete kind, faction by faction. */
 function referencedDsIds(kind: (typeof COMPLETE_KINDS)[number]): string[] {
   if (kind === "ability") {
     return Object.values(factions).flatMap((faction) => faction.abilities);
+  }
+  if (kind === "technology") {
+    return Object.values(factions).flatMap((faction) => faction.faction_tech);
+  }
+  if (kind === "promissoryNote") {
+    return Object.values(factions).flatMap((faction) => faction.promissory_notes);
   }
   return Object.values(factions).flatMap((faction) =>
     faction.breakthrough ? [faction.breakthrough] : [],
@@ -25,6 +42,8 @@ function referencedDsIds(kind: (typeof COMPLETE_KINDS)[number]): string[] {
 const ALL_DS_IDS: Record<(typeof COMPLETE_KINDS)[number], string[]> = {
   ability: Object.keys(abilities),
   breakthrough: Object.keys(breakthroughs),
+  technology: Object.keys(technologies),
+  promissoryNote: Object.keys(promissoryNotes),
 };
 
 describe("dsCardLore", () => {
@@ -63,7 +82,7 @@ describe("dsCardLore", () => {
         }
       }
     }
-    // No DS ability or breakthrough reuses an official id today.
+    // No DS component of a complete kind reuses an official id today.
     for (const kind of COMPLETE_KINDS) {
       for (const id of ALL_DS_IDS[kind]) {
         expect(CARD_LORE[kind]).not.toHaveProperty(id);
