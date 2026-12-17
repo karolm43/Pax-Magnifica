@@ -28,7 +28,7 @@ type PlanetType =
 export type TileData = {
   id: string;
   name?: string | null;
-  /** Opis fabularny systemu (lore) — wpisywany ręcznie w systems.ts; pusty = brak. */
+  /** System flavour/lore text — preserved by id by scripts/gen_frontend_mirrors.py when systems.ts is regenerated; empty/absent = none. */
   flavourText?: string;
   aliases?: string[] | null;
   imagePath: string;

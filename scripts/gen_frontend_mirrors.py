@@ -1,6 +1,7 @@
-"""Generator for the 15 non-action-card mirrors in ``frontend/src/entities/data/``.
+"""Generator for the 15 non-action-card mirrors in ``frontend/src/entities/data/``,
+plus the systems mirror (``systems.ts``, T-0698) with its own scope rule.
 
-Each mirror holds only the entries of the sources enabled in
+The 15 mirrors hold only the entries of the sources enabled in
 ``assets/enabled_sources.json`` (read through ``config.load_enabled_sources()``),
 selected with the same rules the engine uses (``core.component_loader.select_entries``:
 source filter, fan-file rule of R37.3, user exclusions, id conflicts) - the T-0320
@@ -21,6 +22,17 @@ written in the frontend-local form the previous mirrors used (root-relative hove
 image path; strategy cards as ``/strat_cards/<imageFileName>.png``), so no external
 URL reaches a mirror. Engine-only asset fields (``notes`` and friends) stay in
 ``assets/``.
+
+The systems mirror (``TileData``) is generated from ``assets/systems/`` (one JSON
+object per file, fields mapping 1:1 onto ``TileData``; asset fields absent from the
+frontend type, e.g. ``isFracture``, are not emitted). Its scope (T-0698 director
+decision) is deliberately wider than enabled-only: an asset system is emitted when
+its ``source`` is enabled **or** its id is already present in the current mirror
+(the PAX/DS Codex and drafts may read those disabled-source tiles, so nothing
+currently shown is trimmed), plus ``silver_flame``. Ids with no asset file (the
+former ``as01``..``as05``) are dropped. ``flavourText`` is frontend-only lore and
+is preserved from the current mirror by id. Entries are emitted in sorted asset
+file name order, stably.
 
 Run: ``uv run python scripts/gen_frontend_mirrors.py``.
 Guard: ``tests/test_frontend_mirrors_sync.py``.
@@ -250,8 +262,11 @@ class _LiteralParser:
                 self.pos += 1
 
 
-_ENTRY_RE = re.compile(r"(?ms)^  \{\n(.*?)^  \},")
-_ID_RE = re.compile(r'^    (?:id|alias):\s*"((?:[^"\\]|\\.)*)"', re.MULTILINE)
+# The trailing comma is optional: the pre-T-0698 ``systems.ts`` omitted it on its last entry.
+_ENTRY_RE = re.compile(r"(?ms)^  \{\n(.*?)^  \},?")
+# Keys may be bare (the generated mirrors) or double-quoted (the pre-T-0698
+# hand-kept ``systems.ts``), so the preservation source parses both forms.
+_ID_RE = re.compile(r'^    "?(?:id|alias)"?\s*:\s*"((?:[^"\\]|\\.)*)"', re.MULTILINE)
 
 
 def _preserved_values(mirror_path: Path, fields: Collection[str]) -> dict[str, dict[str, Any]]:
@@ -267,7 +282,7 @@ def _preserved_values(mirror_path: Path, fields: Collection[str]) -> dict[str, d
         entry_id = str(json.loads(f'"{id_match.group(1)}"'))
         values: dict[str, Any] = {}
         for field in fields:
-            field_match = re.search(rf"^    {re.escape(field)}:", block, re.MULTILINE)
+            field_match = re.search(rf'^    "?{re.escape(field)}"?\s*:', block, re.MULTILINE)
             if field_match is not None:
                 values[field] = _LiteralParser(block, field_match.end()).parse()
         preserved[entry_id] = values
@@ -365,9 +380,93 @@ def render(spec: MirrorSpec, enabled: Collection[str] | None = None) -> str:
     return "\n".join(lines) + "\n"
 
 
+SYSTEMS_FILE_NAME = "systems.ts"
+SYSTEMS_TYPE_NAME = "TileData"
+# T-0698: emitted even though it was missing from the hand-kept mirror (its
+# source ``thunders_edge`` is enabled today, so this also guards that case).
+SYSTEMS_ALWAYS_INCLUDED = frozenset({"silver_flame"})
+# Only used for the ``imageURL`` locality rule (same helper as the other mirrors).
+SYSTEMS_SPEC = MirrorSpec(SYSTEMS_FILE_NAME, "systems", SYSTEMS_TYPE_NAME,
+                          config.SYSTEMS_DIR, ComponentCategory.SYSTEM, "id")
+
+
+def render_systems(enabled: Collection[str] | None = None) -> str:
+    """Build ``systems.ts`` from ``assets/systems/`` (T-0698; see module docstring).
+
+    Scope: source enabled, or id already in the current mirror, or
+    ``SYSTEMS_ALWAYS_INCLUDED``. Fields are exactly the ``TileData`` fields of
+    ``types.ts`` in type order; an asset field present in the entry (even when
+    ``null``) wins, ``flavourText`` alone comes from the current mirror by id, and
+    engine-only asset fields outside the type are not emitted. Entries follow the
+    sorted asset file names (file stem == id), stably.
+    """
+    enabled_sources = set(enabled) if enabled is not None else set(config.load_enabled_sources())
+    fields = type_fields(SYSTEMS_TYPE_NAME)
+    # The kept disabled-source ids come from the current mirror, so a missing or
+    # emptied ``systems.ts`` would silently shrink the mirror to enabled-only
+    # (T-0698 review): refuse loudly instead of regenerating a trimmed mirror.
+    mirror_path = DATA_DIR / SYSTEMS_FILE_NAME
+    if not mirror_path.is_file():
+        raise ValueError(
+            f"systems mirror {mirror_path} is missing; refusing to regenerate "
+            "systems.ts from enabled sources only, which would drop the kept "
+            "disabled-source tiles (T-0698). Restore the file first."
+        )
+    preserved_by_id = _preserved_values(mirror_path, ("flavourText",))
+    if not preserved_by_id:
+        raise ValueError(
+            f"systems mirror {mirror_path} parses to zero entries; refusing to "
+            "regenerate systems.ts from enabled sources only, which would drop "
+            "the kept disabled-source tiles (T-0698). Restore the file first."
+        )
+    lines = [
+        "// Auto-generated by scripts/gen_frontend_mirrors.py - do not edit; "
+        "regenerate with `uv run python scripts/gen_frontend_mirrors.py` (T-0698)",
+        "",
+        f'import {{ {SYSTEMS_TYPE_NAME} }} from "./types";',
+        "",
+        f"export const systems: {SYSTEMS_TYPE_NAME}[] = [",
+    ]
+    seen: set[str] = set()
+    for path in sorted(config.SYSTEMS_DIR.glob("*.json")):
+        entry = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(entry, dict):
+            raise ValueError(f"system asset {path.name} is not a JSON object")
+        entry_id = entry.get("id")
+        if not isinstance(entry_id, str) or not entry_id:
+            raise ValueError(f"system asset {path.name} has no string id")
+        if entry_id in seen:
+            raise ValueError(f"duplicate system id {entry_id!r} in assets/systems/")
+        seen.add(entry_id)
+        if (
+            entry.get("source") not in enabled_sources
+            and entry_id not in preserved_by_id
+            and entry_id not in SYSTEMS_ALWAYS_INCLUDED
+        ):
+            continue
+        preserved = preserved_by_id.get(entry_id, {})
+        lines.append("  {")
+        for field in fields:
+            if field.name == "flavourText":
+                if field.name in preserved:
+                    value = preserved[field.name]
+                    lines.append(f"    {field.name}: {json.dumps(value, ensure_ascii=False)},")
+            elif field.name in entry:
+                value = entry[field.name]
+                if field.name == "imageURL":
+                    value = _local_image_url(value, SYSTEMS_SPEC, entry)
+                value = _clean_asset_value(value)
+                lines.append(f"    {field.name}: {json.dumps(value, ensure_ascii=False)},")
+        lines.append("  },")
+    lines.append("];")
+    return "\n".join(lines) + "\n"
+
+
 def render_all(enabled: Collection[str] | None = None) -> dict[str, str]:
-    """All 15 mirrors as ``file name -> TS content``."""
-    return {spec.file_name: render(spec, enabled) for spec in MIRRORS}
+    """All mirrors (the 15 specs plus ``systems.ts``) as ``file name -> TS content``."""
+    rendered = {spec.file_name: render(spec, enabled) for spec in MIRRORS}
+    rendered[SYSTEMS_FILE_NAME] = render_systems(enabled)
+    return rendered
 
 
 def main() -> None:

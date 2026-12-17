@@ -571,7 +571,7 @@ describe("evaluateRowAlignment (T-0668)", () => {
         alignCenter: true,
         items: [
           item(
-            'small "301 · Ordinian/Revelation (Bastion)"',
+            'small "301 · Ordinian/Revelation - Bastion"',
             { x: 34, y: 38, width: 140, height: 13 },
             46,
           ),
