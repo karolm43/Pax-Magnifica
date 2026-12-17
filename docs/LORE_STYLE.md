@@ -124,11 +124,56 @@ that person does something in the scene, never as a tag. Four-card sets (`dh1`..
 `mb1`..`mb4` Morale Boost, `mjets1`..`mjets4` Maneuvering Jets) tell one short story across the copies, one
 beat per card.
 
-**How official lines open.** Most open on a named person doing something physical ("Berekon strode down
-the corridor", "Artuno shoved the slug pistol", "Suffi vaulted excitedly"), on an event already under way
-("The blast doors exploded inwards", "Enemy fire lashed the abandoned positions"), on a line of speech, or on
-a time hinge that sets up a turn ("Three times, the freetrader ship had flown...", "Once, Artuno was the head
-of security..."). They almost never open by describing a setting or summarising a faction.
+**Openings.** Printed flavour, and leader cards most of all, usually opens on someone speaking or on the
+scene. The named character comes in later, sometimes only by a title or a role, sometimes only in the
+signature under a quote. The T-0688 Discordant Stars leader map opened on "<Name> verb-ed ..." far more
+often than the printed leaders do (counted on 2026-12-17: 51 of our 103 entries, 15 of the 90 printed ones),
+and the user noticed it at the checkpoint. The printed leaders open in several ways.
+
+The scene comes first and the leader steps into it:
+
+`muaathero` (Adjudicator Ba'al)
+> The star's corona began to boil and writhe, bathing the doomed worlds around it in a terrible glow. Aboard the war sun, Ba'al spread his arms wide. "Behold," he said, "The instrument of your deliverance."
+
+Someone else speaks first, and the leader answers:
+
+`winnuhero` (Mathis Mathinus)
+> "You cannot enter," the Custodian shouted, struggling against the Winnu soldiers' grips. "It is forbidden!" Mathinus paused before the doorway to the hidden vault. "We are the children of the Lazax. Nothing of theirs is forbidden to us."
+
+The leader acts and is never named, only seen:
+
+`yssarilagent` (Ssruu)
+> The black shadow dropped from the skylight and into the bedroom. The sleeping man did not stir as it plucked the communicator from his wrist and activated it. "This is Governor Singh," the figure said in a voice that was not its own. "On my authority, deactivate the defense grid."
+
+The leader speaks and the only person named is the listener:
+
+`hacancommander` (Gila the Silvertongue)
+> "Elder Qanoj. I have heard the Xxcha's work to restore Archon Tau has run short of resources. Perhaps the Emirates may be of some assistance?"
+
+In `keleresagent` (section 3) the leader is "the man" and the only name is Suffi An's, in the signature.
+Other printed openings start on an event already under way ("The blast doors exploded inwards" in
+`mentakhero`) or on a time hinge that sets up a turn ("Three times, the freetrader ship had flown..." in
+`cabalagent`, "Once, Artuno was the head of security..." in `nomadagentartuno`). Opening on the name is
+printed usage too ("Berekon strode down the corridor" in `winnuagent`); it reads well when the cards around
+it start some other way. Printed lines almost never open by describing a setting or summarising a faction.
+
+Two openings from the T-0688 map, each with a rewrite that keeps every fact and only changes where the line
+starts:
+
+`vadenagent` (Yudri Sukhov)
+> Yudri Sukhov walked the governor's capital at dusk and counted its lit windows into a small black book. The governor took it as a compliment.
+
+Rewrite, scene first:
+> Lights came on across the governor's capital at dusk, one window at a time, and Yudri Sukhov walked beneath them counting each one into a small black book. The governor took it as a compliment.
+
+`tnelisagent` (Davish S'Norri)
+> Davish S'Norri looked at the destroyer's flak batteries, then at the fortress below, and asked the gunnery officer whether the guns knew the difference. The officer admitted that they did not.
+
+Rewrite, speech first:
+> "Do the guns know the difference?" Davish S'Norri asked, looking from the destroyer's flak batteries to the fortress below. The gunnery officer admitted that they did not.
+
+Either original would be fine on its own. Read in a row, a map where most leaders open on the name and a
+verb sounds like one template with the names swapped.
 
 **How official lines end.** On the last spoken words; on a consequence the reader sees ("The fourth time,
 the freetrader ship did not return." in `cabalagent`); on a short deflating beat ("Ciel was furious." in
@@ -348,6 +393,9 @@ file (`naalucommander`).
 Pitfalls: the leader describing their own personality; the narrator listing their values; the leader's line
 addressed to nobody (in the corpus a leader's speech nearly always has a listener: Elder Qanoj in
 `hacancommander`, a roaring crowd in `yinagent`).
+
+Openings: printed leader lines usually start on speech or on the scene and bring the leader in later; see
+"Openings" in section 2 before opening on the leader's name.
 
 `ghostagent` (Emissary Taivra)
 > When the Jol-Nar fleet emerged from their hidden ambush amongst the planet's rings, they found...nothing. The Creuss convoy had simply vanished. All that remained was a message drone for the Hylar commodore from Taivra, regretting that they would not be able to meet in person.
@@ -959,7 +1007,7 @@ Fix (card: place traps, then fighters at every trapped world):
 
 A writer answers these before handing an entry over, and a reviewer answers them again. Most can be answered
 from the entry alone. Questions 7 and 10 need the card text in `assets/` and the faction lore at hand, and
-question 9 needs the entries around it in the lore file. Any "no" sends the entry back.
+questions 9 and 13 need the entries around it in the lore file. Any "no" sends the entry back.
 
 1. Could this line sit on a printed card next to `winnuagent` or `decoy` without standing out?
 2. Is there one thing in it I can picture: an object, a gesture, a ship, a place?
@@ -976,6 +1024,8 @@ question 9 needs the entries around it in the lore file. Any "no" sends the entr
     touches the effect at all?
 11. Is every sentence whole English, with its articles and verbs where they belong?
 12. If there is a comparison ("like", "the way"), does it show something a plain sentence could not?
+13. Would this opening sit among the printed openings of the same kind, or does it start with the name like
+    its neighbours do?
 
 ## 7. Process for rewrite tickets
 
@@ -995,6 +1045,10 @@ question 9 needs the entries around it in the lore file. Any "no" sends the entr
    that sounds weaker or out of place, go back to step 3. Then read it among our own entries of the same
    kind; if it shares their shape, change one of them.
 8. Answer the checklist in section 6.
+9. For a ticket that rewrites a whole map (the LORE-1 tickets T-0689..T-0695), read the map top to bottom
+   once more when every entry is done, looking only at how each entry opens. Where a run of entries starts
+   the same way (the name and a verb, "Every ...", "When ...", a quoted line), rewrite some of them so the
+   openings vary the way the printed ones do ("Openings" in section 2).
 
 Rewrite freely. An entry that exists is not a reason to keep it; keeping a weak line because it is already
 in the file is the failure this guide exists to stop.

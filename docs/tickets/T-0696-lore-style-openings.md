@@ -1,7 +1,7 @@
----
+﻿---
 id: T-0696
 title: LORE_STYLE.md gains an "Openings" passage - printed leader cards rarely open on the leader's name
-status: open
+status: done
 owner: scribe
 scope: docs
 created: 2026-12-17
@@ -51,3 +51,30 @@ uv run pytest -q tests/test_tickets.py
 ## Out of scope
 
 - Any lore file under `frontend/`; other sections of the guide beyond the four edits above.
+
+## Result
+
+Only `docs/LORE_STYLE.md` changed. No frontend file was edited.
+
+1. §2: the old "How official lines open" paragraph said most printed lines open on a named person. That
+   contradicts the measured leader figures, so the new "**Openings.**" passage replaces it and keeps its
+   valid parts: event under way, time hinge, and "almost never a setting or a faction summary", now with
+   ids, plus `winnuagent` as printed name-first usage. Verbatim official openings (each id checked against
+   `lore_provenance.py --provenance official --ids`): `muaathero` (scene, then the leader), `winnuhero`
+   (someone else speaks first), `yssarilagent` (the leader is never named), `hacancommander` (only the
+   listener is named), with a pointer to `keleresagent` for the signature case. Contrast pairs from the
+   T-0688 `dsCardLore.ts` leader map: `vadenagent` (rewritten scene first) and `tnelisagent` (rewritten
+   speech first). Both rewrites keep every fact of the original. The 51/103 and 15/90 figures appear once,
+   as the reason for the passage. No target is set.
+2. §4 Leader: one "Openings:" line after the pitfalls, pointing to §2.
+3. §6: question 13 has the ticket's wording. The intro sentence now says "questions 9 and 13 need the
+   entries around it", because 13 also needs the neighbours.
+4. §7: new step 9 adds a last read of how each entry opens, across the whole map, for the LORE-1 tickets
+   T-0689..T-0695.
+
+Note: T-0697 rewrites the DS leader openings, so the two quoted `dsCardLore.ts` lines will no longer match
+the file afterwards. The passage labels them "from the T-0688 map" so the dates stay clear, as §5 already
+does for its anti-patterns.
+
+QA: `uv run pytest -q tests/test_tickets.py`: 6 passed. Per instructions, e2e and the full suite were not
+run.

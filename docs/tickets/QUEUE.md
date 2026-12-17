@@ -553,7 +553,7 @@ PAX ruling slices (T-0342 wave 3; tests only; never two tickets on the same test
 | T-0686 lore provenance script (published vs ours, component source) | builder | - (block LORE-1, first) | `+scripts/lore_provenance.py`, `+tests/test_lore_provenance.py` | done (nits: `--component-class` untested in CLI test; duplicate asset keys resolve first-by-sorted-path, so `component_class` is arbitrary for ~11 rows) |
 | T-0687 lore style guide from the published TI4 flavour - scribe on Opus #high + humanizer | scribe | T-0686 | `+docs/LORE_STYLE.md`, `docs/README.md` (one row) | done (Opus review APPROVE attempt 2; user review: tonal registers + signed-quote form; humanizer Lore Mode section rewritten by the user, local git-ignored file) |
 | T-0688 DS leader lore rewritten from scratch - Opus + humanizer | builder | T-0687 | `frontend/src/entities/lore/dsCardLore.ts` (`leader` map), `dsFactionLore.ts` (one string: Bayari -> Bayan, user 2026-12-17), `+docs/audit/2026-12-17/lore/T-0688.md` | done (blind round 2: 17/20 ours clean vs 6/10 official; 3 flagged + tics fixed in attempt 3; attempt-2 text landed in 04830ef6 via the parallel session; awaiting USER CHECKPOINT before T-0689/T-0691) |
-| T-0696 LORE_STYLE.md "Openings" passage (user note 2026-12-17: DS leaders open on the name far more than printed cards) | scribe | T-0688; PARKED until T-0257 is done (user 2026-12-17: lore after the tests) | `docs/LORE_STYLE.md` | open |
+| T-0696 LORE_STYLE.md "Openings" passage (user note 2026-12-17: DS leaders open on the name far more than printed cards) | scribe | T-0688; PARKED until T-0257 is done (user 2026-12-17: lore after the tests) | `docs/LORE_STYLE.md` | done (Opus #high scribe; Opus review APPROVE, 2 nits accepted) |
 | T-0697 DS leader lore: break up "Name verb-ed ..." openings + blind round, then USER CHECKPOINT (10 entries) | builder | T-0696 | `frontend/src/entities/lore/dsCardLore.ts` (`leader` map), `+docs/audit/2026-12-17/lore/T-0697.md` | open |
 | T-0689 DS ability / breakthrough / note lore rewritten - Opus + humanizer | builder | T-0697 + user checkpoint (user notes into LORE_STYLE first) | `frontend/src/entities/lore/dsCardLore.ts` (`ability`, `breakthrough`, `promissoryNote`), `+docs/audit/2026-12-17/lore/T-0689.md` | open |
 | T-0690 DS technology / unit / token lore rewritten + whole-file read - Opus + humanizer | builder | T-0689 | `frontend/src/entities/lore/dsCardLore.ts`, `+docs/audit/2026-12-17/lore/T-0690.md` | open |
@@ -570,7 +570,9 @@ PAX ruling slices (T-0342 wave 3; tests only; never two tickets on the same test
 Plan without the designer (director 2026-12-17; Astra limit not back, user: "do what does not need it"):
 - Now, two lanes, disjoint files: **engine** T-0699 -> T-0700 -> T-0701 (one pytest-on-tests/engine run at a
   time); **data** T-0698.
-- **Lore parked (user 2026-12-17: "lore after the tests"):** block LORE-1 (T-0696 -> T-0697 -> USER CHECKPOINT ->
+- **Lore UNPARKED (user 2026-12-17 evening: "puść też tych od loru"):** T-0696 -> T-0697 -> USER CHECKPOINT run beside
+  T-0574 (lore is text work; only light vitest on `src/entities/lore` during the sweep).
+- (superseded) **Lore parked (user 2026-12-17: "lore after the tests"):** block LORE-1 (T-0696 -> T-0697 -> USER CHECKPOINT ->
   T-0689/T-0691 lanes) resumes only after T-0574 and T-0257 are done. Exception: the gate row A leak
   (`cardLore.ts` "silence") stays a step-11 bug fix.
 - Waiting for the designer: T-0618 (briefing look); T-0574 waits for T-0618 (user 2026-12-17: sweep once, on final
