@@ -1,7 +1,7 @@
----
+﻿---
 id: T-0689
 title: Discordant Stars ability, breakthrough and promissory-note lore rewritten from scratch (Opus + humanizer)
-status: open
+status: done
 owner: builder
 scope: frontend
 created: 2026-12-17
@@ -62,3 +62,59 @@ npx vitest --run src/entities/lore
 ## Out of scope
 
 - `leader`, `technology`, `unit`, `feature`, `attachment` maps; other lore files; lookup / coverage code.
+
+## Result
+
+Changed files:
+- `frontend/src/entities/lore/dsCardLore.ts`: all 162 string values in `promissoryNote` (37), `breakthrough`
+  (34) and `ability` (91) rewritten. Diff hunks fall only inside those three maps (lines 124-160, 243-276,
+  281-371); keys, trailing comments and structure are unchanged (the patch script asserts the
+  `"id": "...", // comment` shape on every line it rewrites, plus no em/en dashes, `--`, curly quotes or "Bayari").
+- `docs/audit/2026-12-17/lore/T-0689.md` (new): kept ids (none, with the reason), method, whole-map
+  openings read, 8 before -> after pairs.
+
+Names: Mortheus hero is Bayan (`dspnmort`); `mortheusbt` and `facsimile` no longer name anyone, which removes
+the "Bayari" typo. No new named people, worlds or institutions; Bentor redacted blocks untouched.
+
+QA (light, per orchestrator: a CPU screenshot sweep is running), run in `frontend/`:
+- `npx tsc --noEmit -p tsconfig.app.json`: exit 0.
+- `npx eslint src/entities/lore`: exit 0.
+- `npx vitest --run src/entities/lore`: 6 files, 36 tests passed (`dsCardLore.test.ts` 5/5).
+
+Skipped: backend QA (frontend-only lore strings). Anti-vacuity: not applicable, since this is a content
+rewrite with no behaviour change and the guard test only checks presence and lookup.
+
+Open questions: none. Blind review (T-0688 protocol) is the orchestrator's next step.
+
+### Attempt 2
+
+Blind round 1: ours 14/20 clean, official 4/10. The main problem was a set-level template, mostly in
+`ability`: a habit statement that named the faction, then a short deflating closer.
+- About 80 entries (mostly `ability`, plus 12 breakthroughs and 5 notes) were rewritten into single moments:
+  speech, scene, document or overheard order. Most no longer name the faction, and the endings vary.
+- All six flagged entries are fixed (`desperados`, `collateralized_loans`, `cloaked_fleets`,
+  `plausible_deniability`, `ghotibt`, `treasure_hunters`).
+- Reflex "three" and triads are gone. "three" stays only where it is the point (`rule_of_two`, `kortalibt`, `voidsailors`).
+- Audit note `docs/audit/2026-12-17/lore/T-0689.md` has a new `## Attempt 2` section.
+- No new names; every name was checked against `dsFactionLore.ts` or the DS card names (Erasure Corps, Bannerhalls).
+- Only string values in the three maps changed; the diff is still 162/162 lines.
+
+QA (frontend/): `npx tsc --noEmit -p tsconfig.app.json` exit 0; `npx eslint src/entities/lore` exit 0;
+`npx vitest --run src/entities/lore` 6 files, 36 tests passed. Anti-vacuity: not applicable (text-only).
+
+### Attempt 3
+
+Blind round 2: ours 15/20 clean, official 6/10. This is the last rework round. About 30 entries changed; every
+entry the round judged clean was kept.
+- All five flagged entries are fixed: `mirvedabt`, `treasure_hunters`, `conspirators`, `information_brokers`,
+  `orbital_foundries`.
+- The "quoted question, the <role> asked, witty deflection" entries were recast as scenes.
+- "Envoy" now appears only in the three Edyn entries.
+- "before ..." closers were cut.
+- About 18 entries moved from dry wit to cold command, zeal, dread, warmth or black political comedy.
+- Only `teeming` and `black_markets` keep an all-caps document header.
+- Details are in the audit note under `## Attempt 3`.
+- Diff is still 162/162 lines, all inside the three maps.
+
+QA (frontend/): `npx tsc --noEmit -p tsconfig.app.json` exit 0; `npx eslint src/entities/lore` exit 0;
+`npx vitest --run src/entities/lore` 6 files, 36 tests passed. Anti-vacuity: not applicable (text-only).

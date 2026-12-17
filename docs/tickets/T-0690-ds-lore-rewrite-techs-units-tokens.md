@@ -1,4 +1,4 @@
----
+﻿---
 id: T-0690
 title: Discordant Stars technology, unit, token and attachment lore rewritten from scratch (Opus + humanizer)
 status: open
@@ -37,6 +37,12 @@ the official cards, and the whole DS file reads as one body of work after T-0688
   faction voice and cross-entry repetition.
 - Process (user decision 2026-12-17): early calibration (~20 entries, blind round) before the rest; batches with a
   whole-map read after each; see docs/LORE_STYLE.md §7.
+- **Carried over from T-0689 (blind round 3, orchestrator 2026-12-17):** in `dsCardLore.ts` the ability / breakthrough /
+  note maps still need: `collateralized_loans` (closer spells out the swap; strained speech tag), `arms_dealers`,
+  `axisbt`, `probability_algorithms` (rules terms in the fiction: 'forbidden to cash them', 'until the end of the
+  engagement', 'the next objective'), `cheiranbt` (fragment opener, 'brood/pens' repeated). Set-level: quote -> role tag ->
+  quote shape; long runs of 'The <role> verb-ed' openers; closers on an office reacting; dry wit ahead of dread and
+  zeal; no motto, log or signed-quote forms. T-0690's whole-file read fixes these in those maps too.
 
 ## Steps
 
