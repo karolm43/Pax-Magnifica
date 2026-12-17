@@ -9,6 +9,7 @@ import { useBoardEditor } from "@/api/useBoardEditor";
 import { useGameData } from "@/state/useGameContext";
 import { useAppStore } from "@/state/appStore";
 import { getPlanetData } from "@/entities/lookup/planets";
+import type { PlayerDataResponse } from "@/entities/data/types";
 import { useMapPick } from "@/domains/strategy/mapPick";
 import { useCanActAsFaction } from "@/domains/network/useNetworkMe";
 import { ActiveTechs } from "@/shared/ui/ActiveTechs/ActiveTechs";
@@ -89,8 +90,27 @@ const COMPONENT_COMMIT_HINT =
 
 function invasionAdvanceLabel(phase: InvasionPhase): string {
   if (phase === "BOMBARDMENT") return "Continue to commit";
+  if (phase === "COMMIT") return "Continue";
   if (phase === "SPACE_CANNON_DEFENSE") return "Continue to ground combat";
   return "Continue to establish control";
+}
+
+/**
+ * A decision that holds the invasion after ground forces are committed: a pending offer
+ * (Viper EX-23 / Research Team coexist choice, whoever owns it) or a reaction pause window.
+ * Calling `next` while one is open is rejected (422).
+ */
+function landingBlocked(
+  state: PlayerDataResponse["gameState"] | null | undefined,
+): boolean {
+  if (!state) return false;
+  return (
+    state.reactionPause != null ||
+    state.heldPlay != null ||
+    state.pendingWindow != null ||
+    state.activeCombat != null ||
+    (state.pendingOffers ?? []).length > 0
+  );
 }
 
 /**
@@ -189,6 +209,9 @@ function InvasionSession({
   const actions = useInvasionActions();
   const [busy, setBusy] = useState(false);
   const [stage, setStage] = useState<Stage>({});
+  // A landing confirm committed its units but the follow-up `next` waited for a decision
+  // (commit choice / reaction pause); auto-continue advances once the decision resolves.
+  const [advanceOwed, setAdvanceOwed] = useState(false);
   const [armedType, setArmedType] = useState<string | null>(null);
   const [userPlan, setUserPlan] = useState<BombardPlan | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -397,10 +420,7 @@ function InvasionSession({
   const total = stageTotal(stage);
   const mustLand = custodians?.claimed === true && total === 0;
 
-  const landing = async () => {
-    if (total > 0) await actions.commit(stageList(stage));
-    await actions.next();
-    setStage({});
+  const announceResults = async () => {
     const after = await fetchJson<InvasionView>(
       "/bot/tactical/invasion",
       "invasion",
@@ -418,6 +438,32 @@ function InvasionSession({
     setNotice(text || "No landing.", "info");
   };
 
+  const landing = async () => {
+    const cargoBefore = cargo.reduce((sum, u) => sum + u.count, 0);
+    if (total > 0) {
+      await actions.commit(stageList(stage));
+      // The landing is done as soon as the commit succeeded - clear the stage before the
+      // optional `next` so already-landed units are never staged or re-sent.
+      setStage({});
+    }
+    // The commit may open a decision (Viper EX-23, Research Team) or a reaction pause that
+    // holds the invasion; `next` would be rejected with 422. `actions.commit` awaited the
+    // fresh game state, so read it to decide whether to advance now or after the decision.
+    const fresh = queryClient.getQueryData<PlayerDataResponse>([
+      "playerData",
+      gameId,
+    ]);
+    if (landingBlocked(fresh?.gameState ?? gameState)) {
+      // No cargo left after this landing (or "Land nothing"): advance on its own once the
+      // decision resolves. With cargo left the panel stays at COMMIT to land more first.
+      setAdvanceOwed(total === 0 || cargoBefore - total === 0);
+      return;
+    }
+    setAdvanceOwed(false);
+    await actions.next();
+    await announceResults();
+  };
+
   const allDefenseDone = view.defense.every((d) => d.status === "resolved");
   const optionalCombats = view.optionalCombats ?? {};
   const hasOptionalCombats =
@@ -432,6 +478,21 @@ function InvasionSession({
             view.combatPlanets.length === 0 &&
             !hasOptionalCombats
           : false;
+  // The landing confirm is done once units are committed on the server and no cargo is left
+  // in orbit. Deriving the owed advance from the view (not only local state) lets a fresh
+  // mount / reload mid-decision recover once the decision resolves. Component invasions
+  // already committed by their ability keep their explicit confirm.
+  const committedOnServer = view.planets.some((p) =>
+    Object.values(p.committed).some((n) => n > 0),
+  );
+  const cargoLeft = cargo.some((u) => u.count > 0);
+  const serverAdvanceOwed =
+    phase === "COMMIT" &&
+    isAttacker &&
+    !view.source &&
+    committedOnServer &&
+    !cargoLeft;
+  const owedAdvance = advanceOwed || serverAdvanceOwed;
 
   const activePlayerColor =
     gameState?.activeTurnPlayer ?? gameState?.activePlayer ?? null;
@@ -441,24 +502,29 @@ function InvasionSession({
   const ownOffer = (gameState?.pendingOffers ?? []).some(
     (offer) => offer.playerId === activeSeat?.discordId,
   );
+  // Any pending offer (the attacker's or a defender's) can hold the invasion decision.
+  const anyOffer = (gameState?.pendingOffers ?? []).length > 0;
   const flowWait =
     gameState?.reactionPause != null ||
     gameState?.heldPlay != null ||
     gameState?.pendingWindow != null ||
     gameState?.activeCombat != null ||
-    ownOffer;
+    ownOffer ||
+    anyOffer;
   const autoStatus = useAutoContinue({
     enabled:
       view.active &&
-      nothingToDecide &&
+      (nothingToDecide || owedAdvance) &&
       !busy &&
       !holding &&
       !flowWait &&
       gameState?.activeExploration == null,
-    stepKey: `${view.position ?? ""}:${phase}`,
+    stepKey: `${view.position ?? ""}:${phase}${owedAdvance ? ":commit-next" : ""}`,
     activePlayerColor,
     onNext: async () => {
       await actions.next();
+      setAdvanceOwed(false);
+      await announceResults();
     },
   });
 
@@ -751,16 +817,18 @@ function InvasionSession({
         ))}
       </div>
 
-      {isAttacker && nothingToDecide && autoStatus === "failed" && (
-        <button
-          type="button"
-          className={buttonClass("default", "lg")}
-          disabled={busy}
-          onClick={() => void run(actions.next)}
-        >
-          {invasionAdvanceLabel(phase)}
-        </button>
-      )}
+      {isAttacker &&
+        (nothingToDecide || owedAdvance) &&
+        autoStatus === "failed" && (
+          <button
+            type="button"
+            className={buttonClass("default", "lg")}
+            disabled={busy}
+            onClick={() => void run(owedAdvance ? landing : actions.next)}
+          >
+            {invasionAdvanceLabel(phase)}
+          </button>
+        )}
     </div>
   );
 }

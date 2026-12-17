@@ -44,7 +44,10 @@ const mocks = vi.hoisted(() => {
 
 vi.mock("react-router-dom", () => ({ useParams: () => ({ mapid: "g" }) }));
 vi.mock("@tanstack/react-query", () => ({
-  useQueryClient: () => ({ invalidateQueries: () => Promise.resolve() }),
+  useQueryClient: () => ({
+    invalidateQueries: () => Promise.resolve(),
+    getQueryData: () => ({ gameState: mocks.state }),
+  }),
 }));
 vi.mock("@/api/useGameState", () => ({
   useGameState: () => ({ data: mocks.state }),
@@ -307,6 +310,234 @@ describe("InvasionPanelBody", () => {
       ),
     );
     await waitFor(() => expect(mocks.actions.next).toHaveBeenCalledTimes(1));
+  });
+
+  it("clears the stage when a commit opens a choice and advances once the choice resolves", async () => {
+    mocks.view = makeView({ cargo: [unit("infantry", "gf", "Spec Ops", 1)] });
+    mocks.actions.commit.mockImplementation(() => {
+      mocks.state = baseState({
+        pendingOffers: [
+          { id: "offer-1", playerId: "p2", mandatory: true, label: "Viper EX-23" },
+        ],
+      });
+      return Promise.resolve();
+    });
+    // The engine rejects `next` while the commit choice holds the invasion.
+    mocks.nextImpl = () =>
+      (mocks.state.pendingOffers as unknown[]).length > 0
+        ? Promise.reject(new Error("Viper EX-23: waiting for that choice first."))
+        : Promise.resolve();
+    const { rerender } = render(
+      <StrictMode>
+        <InvasionPanelBody />
+      </StrictMode>,
+    );
+
+    act(() => mocks.mapPick.onPick!("horizon"));
+    fireEvent.click(screen.getByRole("button", { name: /^Land 1 unit$/ }));
+
+    await waitFor(() =>
+      expect(mocks.actions.commit).toHaveBeenCalledWith([
+        { planet: "horizon", baseType: "infantry", count: 1 },
+      ]),
+    );
+    // Stage is cleared right after the commit, even though the follow-up `next` is held.
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /^Land nothing$/ })).toBeEnabled(),
+    );
+    expect(mocks.actions.next).not.toHaveBeenCalled();
+
+    // The choice is answered: the invasion advances on its own, without a second commit.
+    mocks.state = baseState({ activeInvasion: { phase: "COMMIT" } });
+    mocks.view = makeView({ cargo: [] });
+    rerender(
+      <StrictMode>
+        <InvasionPanelBody />
+      </StrictMode>,
+    );
+    await waitFor(() => expect(mocks.actions.next).toHaveBeenCalledTimes(1));
+    expect(mocks.actions.commit).toHaveBeenCalledTimes(1);
+    expect(mocks.setNotice).toHaveBeenCalledWith("Horizon: captured", "info");
+  });
+
+  it("lands more units after the choice resolves while cargo is left", async () => {
+    mocks.view = makeView({
+      cargo: [unit("infantry", "gf", "Spec Ops", 2)],
+      planets: [planet("horizon"), planet("elnath")],
+    });
+    let commitCalls = 0;
+    mocks.actions.commit.mockImplementation(() => {
+      commitCalls += 1;
+      if (commitCalls === 1) {
+        mocks.state = baseState({
+          pendingOffers: [
+            { id: "offer-1", playerId: "p2", mandatory: true, label: "Viper EX-23" },
+          ],
+        });
+      }
+      return Promise.resolve();
+    });
+    mocks.nextImpl = () => Promise.resolve();
+    const { rerender } = render(
+      <StrictMode>
+        <InvasionPanelBody />
+      </StrictMode>,
+    );
+
+    act(() => mocks.mapPick.onPick!("horizon"));
+    fireEvent.click(screen.getByRole("button", { name: /^Land 1 unit$/ }));
+    await waitFor(() =>
+      expect(mocks.actions.commit).toHaveBeenCalledWith([
+        { planet: "horizon", baseType: "infantry", count: 1 },
+      ]),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /^Land nothing$/ })).toBeEnabled(),
+    );
+    expect(mocks.actions.next).not.toHaveBeenCalled();
+
+    // The choice is answered; cargo is left, so the panel stays at COMMIT for more landings.
+    mocks.state = baseState({ activeInvasion: { phase: "COMMIT" } });
+    mocks.view = makeView({
+      cargo: [unit("infantry", "gf", "Spec Ops", 1)],
+      planets: [planet("horizon"), planet("elnath")],
+    });
+    rerender(
+      <StrictMode>
+        <InvasionPanelBody />
+      </StrictMode>,
+    );
+    await waitFor(() => expect(mocks.mapPick.enabled).toBe(true));
+    expect(mocks.actions.next).not.toHaveBeenCalled();
+    expect(
+      screen.getByRole("button", { name: /Spec Ops \(1 left\)/ }),
+    ).toBeEnabled();
+
+    act(() => mocks.mapPick.onPick!("elnath"));
+    fireEvent.click(screen.getByRole("button", { name: /^Land 1 unit$/ }));
+    await waitFor(() =>
+      expect(mocks.actions.commit).toHaveBeenLastCalledWith([
+        { planet: "elnath", baseType: "infantry", count: 1 },
+      ]),
+    );
+    expect(mocks.actions.commit).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(mocks.actions.next).toHaveBeenCalledTimes(1));
+  });
+
+  it("keeps the stage when the commit itself is rejected and does not advance", async () => {
+    mocks.actions.commit.mockRejectedValueOnce(
+      new Error("Only 0 infantry in the space area."),
+    );
+    render(
+      <StrictMode>
+        <InvasionPanelBody />
+      </StrictMode>,
+    );
+
+    act(() => mocks.mapPick.onPick!("horizon"));
+    fireEvent.click(screen.getByRole("button", { name: /^Land 1 unit$/ }));
+    await waitFor(() =>
+      expect(mocks.actions.commit).toHaveBeenCalledWith([
+        { planet: "horizon", baseType: "infantry", count: 1 },
+      ]),
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.getByRole("button", { name: /^Land 1 unit$/ })).toBeEnabled();
+    expect(mocks.actions.next).not.toHaveBeenCalled();
+  });
+
+  it("holds the landing advance while a reaction pause is open after the commit", async () => {
+    mocks.view = makeView({ cargo: [unit("infantry", "gf", "Spec Ops", 1)] });
+    mocks.actions.commit.mockImplementation(() => {
+      mocks.state = baseState({
+        reactionPause: { label: "After units are committed" },
+      });
+      return Promise.resolve();
+    });
+    mocks.nextImpl = () =>
+      mocks.state.reactionPause != null
+        ? Promise.reject(new Error("Reaction window is open."))
+        : Promise.resolve();
+    const { rerender } = render(
+      <StrictMode>
+        <InvasionPanelBody />
+      </StrictMode>,
+    );
+
+    act(() => mocks.mapPick.onPick!("horizon"));
+    fireEvent.click(screen.getByRole("button", { name: /^Land 1 unit$/ }));
+    await waitFor(() =>
+      expect(mocks.actions.commit).toHaveBeenCalledWith([
+        { planet: "horizon", baseType: "infantry", count: 1 },
+      ]),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /^Land nothing$/ })).toBeEnabled(),
+    );
+    expect(mocks.actions.next).not.toHaveBeenCalled();
+
+    mocks.state = baseState({ activeInvasion: { phase: "COMMIT" } });
+    mocks.view = makeView({
+      cargo: [],
+      planets: [planet("horizon", { committed: { infantry: 1 } })],
+    });
+    rerender(
+      <StrictMode>
+        <InvasionPanelBody />
+      </StrictMode>,
+    );
+    await waitFor(() => expect(mocks.actions.next).toHaveBeenCalledTimes(1));
+    expect(mocks.actions.commit).toHaveBeenCalledTimes(1);
+  });
+
+  it("recovers a deferred commit advance on a fresh mount after a reload (StrictMode)", async () => {
+    mocks.state = baseState({
+      activeInvasion: { phase: "COMMIT" },
+      pendingOffers: [
+        { id: "offer-1", playerId: "p1", mandatory: true, label: "Viper EX-23" },
+      ],
+    });
+    mocks.view = makeView({
+      cargo: [],
+      planets: [planet("horizon", { committed: { infantry: 1 } })],
+      custodians: {
+        onBoard: false,
+        claimed: true,
+        canReturn: false,
+        canClaim: false,
+        reason: null,
+        cost: 6,
+        influence: {},
+        tradeGoods: 0,
+        blockedPlanets: ["horizon"],
+      },
+    });
+    const { rerender } = render(
+      <StrictMode>
+        <InvasionPanelBody />
+      </StrictMode>,
+    );
+    // Fresh mount with the pending choice already present: nothing advances yet.
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(mocks.actions.next).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: /^Land nothing$/ })).toBeDisabled();
+
+    // The choice resolves: the owed advance fires exactly once, without a remount.
+    mocks.state = baseState({ activeInvasion: { phase: "COMMIT" } });
+    rerender(
+      <StrictMode>
+        <InvasionPanelBody />
+      </StrictMode>,
+    );
+    await waitFor(() => expect(mocks.actions.next).toHaveBeenCalledTimes(1));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+    expect(mocks.actions.next).toHaveBeenCalledTimes(1);
   });
 
   it("renders no advance button in a settled phase and advances by itself once (StrictMode)", async () => {
