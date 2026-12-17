@@ -1,31 +1,23 @@
 ## Stan
-Orchestrator session 2026-12-17 done: block DS-0 (T-0676..T-0684) is committed on top of the user's menu/portrait commit 916ca0b5; unrelated PAX 1.1 / designer work runs in a parallel session and is not ours. Start the next block in a fresh session from this file + `docs/tickets/QUEUE.md`.
+Orchestrator session 2026-12-17 (PAX 1.1 block 9a + designer lane 9b) is committed: block 9a fully closed, designer lane stopped after T-0673 on user's word. Next block starts in a fresh session from this file + `docs/tickets/QUEUE.md`.
 
 ## Zrobione
-- DS-0 all done (QUEUE.md rows marked `done`): T-0676 cb212cb7, T-0677 e1e7ff2f, T-0678 0238ec7e, T-0679 fb25dd7f, T-0680 8db466eb, T-0681 d8655c15, T-0682 37df4d05, T-0683 17a6e1fd, T-0684 5fa2fd91; T-0654 faction cards 8dfde839, T-0653 techs b7334f79 (parallel lane).
-- DS Codex mirror: `scripts/gen_ds_codex.py` -> `frontend/src/entities/data/dsCodex.ts` + `assets/config/ds_codex.json`; 34 DS factions, PAX-only, read-only pages in `frontend/src/pages/public/codex/**`.
-- DS lore in `frontend/src/entities/lore/dsCardLore.ts` (+ tests): abilities, breakthroughs, faction techs, promissory notes, leaders, units; lookup via `frontend/src/entities/lore/lookupLore.ts`.
-- `docs/PROGRESS.md` entry for DS-0 being added by scribe (uncommitted so far).
+- Block 9a PAX 1.1 closed: T-0652 001886a4, T-0653 b7334f79, T-0654 8dfde839, T-0655 56c74f20, T-0656 df574304 (docs + PROGRESS), T-0685 c44dcd86 (rulings: Lucky Shot keeps kills after Scramble Frequency reroll, leaves normal SCD hits intact; T-Ro / Intimidate Council tested; no PAX todo rulings left).
+- Designer lane 9b: T-0675 363cf9a6 (headings back to pre-T-0670 faces), T-0668 356e4cd4 (warning-only audit checks), T-0671 eae9da64 (invasion/battle scenes), T-0672 13d5f359 (front of house + DS primitives + lobby seat map), T-0673 04830ef6 (in-game HUD).
 
 ## Do zrobienia
-- T-0672 (designer, front of house + DS primitives, `docs/tickets/T-0672-surface-front-of-house-and-ds-primitives.md`) is unblocked by T-0677/T-0678 once T-0671 (designer lane, parallel session) is done.
-- Parallel session in progress - do not touch its files: T-0653, T-0656, T-0668, T-0671 (uncommitted under `src/core/hooks/**`, `assets/data/{leaders,promissory_notes}/black_spectrum.json`, `frontend/src/domains/{battle,invasion,game-shell}/**`, `frontend/e2e/audit/**`, `docs/tickets/T-0655*`, `T-0668*`, `T-0671*`).
-- Known gaps/NITs: T-0684 residual NITs in the ticket (uniform 2-line documents, a few tail-echo sentences); DS flagship/mech have no sprite art (generic sprite); T-0676 all 112 DS units mirrored (87 referenced).
-- `tests/test_gen_lore_template.py` is red only because of the parallel session's uncommitted `docs/PAX_COVERAGE.md`; re-check after that commits. No backend restart needed for DS-0.
+- Director writes and orders fix tickets from `docs/tickets/QUEUE.md` Backlog 2026-12-17 entries, first the bot engine suite (open item 1 below).
+- Not started: T-0618 briefing window look (`docs/tickets/T-0618-*.md`, designer, all deps done) - only when user reopens the designer lane.
 
 ## Decyzje
-- Reviewer runs on Muse Ember 1.1 (`opencode-go/muse-ember-1.1#high`), user 2026-12-17; AGENTS.md + orchestrator.md updated.
-- DS faction names carry the "The " prefix, data rule in `assets/config/ds_codex.json` (user 2026-12-17).
-- DS faction pages reuse the official components; DS leader images = `assets/emojis/leaders/ds/*.png` (user 2026-12-17).
-- DS lore follows the measured official style guide in T-0684: quotes in several shapes from that faction's DS_FACTION_LORE people; docs only for machine/corporate factions (user 2026-12-17).
-- DS lore written with Muse Ember 1.1 + humanizer (user).
+- Bot engine suite is red: `uv run pytest -n auto tests/engine` = 11 failed / 321 passed, identical 8 failures at cb212cb7 (pre-PAX 1.1); worst is fuzz "JSON round-trip changes fields ['setup']" mid-setup - treat as possible real save/load bug.
+- PAX lore leaves as is: 248 of 275 PAX cards show official lore or their own text, 0 empty (user).
+- Backend restart required on next run: PAX 1.1 hooks/assets, T-0660 coexist_declined, T-0665 invasionPossible.
 
 ## Otwarte pytania
+- Other Backlog 2026-12-17 items: `/relic/use` unmapped in bot_http (test_route_coverage); `frontend/src/entities/data/systems.ts` hand-kept mirror says "Luthien IV" (should be VI) - generate from `assets/systems`; `frontend/trailer` still selects "PAX 1.0 expansion" label; T-0673 unverified (AG-12 Council + Fleet Pool overlap, populated multi-round Activity rail, live action->status band, 1366 hand fan "+1 >" overlaps card 4); T-0672 nits; T-0668 audit false positives (ObjectiveTable text vs cell, StoresGauge gutter, hint chip svg).
+- ⚠️ ASSUMPTION: T-0673 checks unverified only because nobody looked on a populated save; no report says they fail.
 
 ## Pliki
-- docs/handoff/ACTIVE.md (rewritten)
-- docs/tickets/QUEUE.md, docs/PROGRESS.md (uncommitted, scribe/orchestrator)
-- scripts/gen_ds_codex.py, assets/config/ds_codex.json, frontend/src/entities/data/dsCodex.ts, tests/test_ds_codex_mirror.py
-- frontend/src/entities/lore/{dsCardLore.ts,dsCardLore.test.ts,lookupLore.ts,cardLore.ts,dsFactionLore.ts}
-- frontend/src/pages/public/{CodexPage.tsx,codex/**}, frontend/src/domains/setup/{FactionSummary.tsx,factionComponents.ts,factionVariants.ts,preview/FactionPreview.tsx}
-- not ours, uncommitted: start.ps1, frontend/playwright.config.ts + parallel session files listed in `git status`
+- docs/handoff/ACTIVE.md (this file; not committed)
+- parallel session only, do not touch: docs/tickets/T-0688-ds-lore-rewrite-leaders.md, docs/tickets/T-0691-pax-lore-sweep.md, docs/audit/2026-12-17/
