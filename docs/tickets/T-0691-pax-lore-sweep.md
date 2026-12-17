@@ -38,6 +38,15 @@ lore it still shows now contradicts it, it gets its own PAX text.
     `frontend/src/entities/lore/dsFactionLore.ts` (read only). Check how `lookupLore.ts` resolves system ids
     (`d01` vs aliases) and add the entries where the lookup finds them; report any lookup gap in `## Result`
     instead of changing `lookupLore.ts`.
+  - **Relics (user 2026-12-17, "some relics are new"):** orchestrator check found PAX relics in
+    `assets/config/pax.json` with no lore entry at all: `bsp_metalivoidarmaments` (no printed flavour -> write
+    ours), `bsp_metalivoidshielding` (has printed `flavorText` -> add it verbatim, provenance `variant`),
+    `bsp_thesilverflame` (check whether the lookup falls back to `thesilverflame`; if not, add the published
+    text verbatim when it is a reprint). Also review the Absol relic entries whose text is ours
+    (`absol_luxarchtreatise`, `absol_plenaryorbital`, `absol_syncretone`, `absol_tyrantslament`,
+    `absol_shardofthethrone2`/`3`; `edited_published: true` - compare with Absol's printed flavour and restore it
+    where it is better, as the T-0687 Result says for Syncretone). Re-run the relic check at the end: every relic
+    in an official source or in `pax.json` resolves to lore.
   - Never touch an entry with provenance `official` or `variant` (published text).
 - **Review, then rewrite.** Unlike the DS leader file, this text is uneven (the director's sample: the Absol
   agenda entries in `paxLore.ts` are mostly sound scenes; some planet / system texts are generic). Read each

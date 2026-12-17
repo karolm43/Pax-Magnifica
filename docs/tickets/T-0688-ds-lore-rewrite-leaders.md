@@ -1,7 +1,7 @@
 ---
 id: T-0688
 title: Discordant Stars leader lore rewritten from scratch in the official card voice (Opus + humanizer)
-status: open
+status: done
 owner: builder
 scope: frontend
 created: 2026-12-17
@@ -34,6 +34,8 @@ own personality.
   "Bayari" is a typo. Fix the one string `quoteAuthor: "Bayari, Deep Magenta"` in `dsFactionLore.ts` to
   `"Bayan, Deep Magenta"` (the only allowed change in that file). The Ol'radin ore-crusher saboteur is
   **Typp Half-Ear** (`dsFactionLore.ts`), not "Knak Halfear" as in the current `olradincommander` entry.
+  General rule (user 2026-12-17): when a card and `dsFactionLore.ts` spell a name differently, the faction lore
+  wins - **Krill Drakkon** (not Kwill), **Kenn Tucc** (not Ken). Trailing `// card name` comments stay as they are.
 - No quotas. Do not count words, speech shares or shapes; T-0684 did and the prose got worse. Vary form because
   the moment asks for it, judged by reading against official neighbours (`cardLore.ts` `leader` map, entries
   whose provenance is `official` in `uv run python scripts/lore_provenance.py --file cardLore --kind leader --provenance official --ids`).
@@ -84,3 +86,92 @@ npx vitest --run src/entities/lore
 
 - Every other map in `dsCardLore.ts` (T-0689, T-0690); `cardLore.ts`, `paxLore.ts`, `factionLore.ts`;
   `dsFactionLore.ts` except the one Bayan string above; lookup and coverage code.
+
+## Result
+
+Changed files:
+- `frontend/src/entities/lore/dsCardLore.ts`: all 103 `leader` values rewritten from scratch, faction by faction,
+  then a whole-map pass that removed a repeated "The admiral had..." opener, five "By <time>..." closers and
+  pronouns guessed for leaders whose gender the sources do not give. None of the old entries was kept.
+  `freesystemscommander` and `kortaliagent` use the guide's own section-5 fixes word for word.
+- `frontend/src/entities/lore/dsFactionLore.ts`: `quoteAuthor: "Bayari, Deep Magenta"` -> `"Bayan, Deep Magenta"` (only change).
+- `docs/audit/2026-12-17/lore/T-0688.md` (new): kept ids (none) and 8 before -> after pairs.
+
+Facts used: card name, title and ability from `assets/data/leaders/ds.json`; people, places and customs from
+`dsFactionLore.ts` (no Bentor `redacted` content: Hau, Benc and the Wayfinder are left out). No new named
+people, worlds or institutions. Unnamed roles carry the signed quotes ("Federation picket commander", "border
+survey log", "landing report, Gghurn Theta"). `olradincommander` no longer credits Knak Halfear with Typp
+Half-Ear's sabotage.
+
+QA (run in `frontend/`, this session):
+- `npx tsc --noEmit -p tsconfig.app.json`: exit 0.
+- `npx eslint src/entities/lore`: exit 0, no output.
+- `npx vitest --run src/entities/lore`: 6 files, 36 tests passed (including `dsCardLore.test.ts` 5/5 and `dsFactionLore.test.ts` 3/3).
+- `git diff -U0` on `dsCardLore.ts`: one hunk (`@@ -14,103 +14,103 @@` in `const leader`); a script confirmed that
+  all 103 removed and added lines keep the same key prefix and trailing comment, with no other lines changed. The
+  leader block has no em/en dashes, `--` or curly quotes.
+
+### Anti-vacuity
+Lore prose only. No behaviour changed and no test was added, so no anti-vacuity run applies. The existing
+coverage guard `dsCardLore.test.ts` still passes.
+
+Skipped: the blind Opus review and the user checkpoint belong to the orchestrator.
+
+Attempt 1 open question (resolved in attempt 2 by the user decision of 2026-12-17: `dsFactionLore.ts` spelling
+wins): Kwill/Krill Drakkon and Ken/Kenn Tucc.
+
+### Attempt 2
+
+Blind review flagged six sampled entries. All six were rewritten: `zealotshero`, `lanefircommander`,
+`gledgehero`, `veldyragent`, `vadenagent`, `lanefirhero`.
+
+I then read all 103 entries for the tics the reviewer named and rewrote the entries where they clustered:
+- Deadline closers: `celdauriagent`, `celdaurihero`, `edynagent`, `florzenagent`, `gheminaherolady`, `ghotiagent`,
+  `rohdhnahero`, `tneliscommander`, `vaylerianagent`, `veldyrhero`, `zealotsagent`, `bentorhero`. `axisagent`
+  loses "by the end of the shift".
+- Document read, flat act, quiet consequence: `mirvedaagent`, `nivynagent`, `cymiaecommander`.
+- Trader's catch: `axishero`, `nokaragent`, `rohdhnacommander`, `vadenagent`. Only `axisagent` still uses "invoice";
+  `kolleccagent` and the `bentorcommander` advertisement remain as the other merchant voices.
+- Habit statements: `gledgehero`, `veldyragent`, `mykomentorihero`, `rohdhnacommander`.
+- Counted-surplus endings: `ghotiagent`, `khraskcommander`, `lizhoagent`.
+
+Several rewrites move toward the under-used registers. Dread: `nivynagent`, `ghotiagent`, `mykomentorihero`,
+`cymiaecommander`, `zealotshero`. Zeal: `zealotsagent`. Warmth: `celdauriagent`, `celdaurihero`, `edynagent`,
+`gledgehero`. Cold: `veldyrhero` (edict form), `axishero`, `tneliscommander`.
+
+Name spellings (user decision 2026-12-17, `dsFactionLore.ts` wins; trailing `// card name` comments unchanged):
+`nivynhero` now says "King Krill Drakkon", `bentorhero` "Kenn Tucc", `rohdhnahero` "Roh'vhin Dhna Mk4".
+I checked every leader name used in the map against `dsFactionLore.ts`. Mismatches between card and faction lore:
+- Kwill Drakkon (card) / Krill Drakkon (lore): lore spelling used.
+- Ken Tucc (card) / Kenn Tucc (lore): lore spelling used.
+- Roh'Vhin Dhna mk4 (card) / Roh'vhin Dhna Mk1..Mk4 (lore): lore spelling used. The lore is not consistent with
+  itself either; it also writes "Roh'vhn Dhna Mk3" (line 1177).
+- Title formatting only, no change needed: "Midir - Living Will" (card) / "Midir, The Living Will" (lore);
+  "Ygegnad, The Thunder" (card) / "Ygegnad, the Thunder" (lore). Entries follow the lore.
+- Bayari / Bayan: fixed in attempt 1.
+- Not a leader name: the Augers lore text writes "Augurs" several times, while the faction name is "Augers".
+
+Audit file: regenerated. The `khraskcommander` "after" text changed; the other seven pairs are unchanged.
+
+QA (attempt 2, `frontend/`, this session): `npx tsc --noEmit -p tsconfig.app.json` exit 0; `npx eslint src/entities/lore`
+exit 0; `npx vitest --run src/entities/lore` 6 files, 36 tests passed. The diff check still shows 103 -/+ lines in
+one hunk of the `leader` map, every key and trailing comment identical, and no em/en dashes, `--` or curly quotes.
+
+### Attempt 3
+
+Blind round 2 flagged three entries, now rewritten:
+- `veldyrhero`: now a signed quote ending " - Chairman Auberon Elyrin"; the title names who he is.
+- `veldyragent`: "still singed" now belongs to Morden, and the signing is the last beat.
+- `kolleccagent`: Dust buys the shard cheaply and sells it at a large markup, so the turn is clear.
+
+Cross-entry tics:
+- (a) `vadenagent` is now a scene with a narrator's closing line; `vadencommander` is a signed clan saying. Only `gledgehero` keeps the "title said" ending.
+- (b) `mortheusagent` drops the double joke; `mortheuscommander` keeps the reflection.
+- (c) `rohdhnacommander` no longer closes on "Then...".
+
+The audit file is unchanged: none of these ids is among its 8 pairs.
+
+QA (attempt 3, `frontend/`, this session): `npx tsc --noEmit -p tsconfig.app.json` exit 0;
+`npx eslint src/entities/lore` exit 0; `npx vitest --run src/entities/lore` 6 files, 36 tests passed. The diff
+against HEAD is 7 -/+ lines, all in the `leader` map; keys and trailing comments are identical, and there are no
+em/en dashes, `--` or curly quotes.
