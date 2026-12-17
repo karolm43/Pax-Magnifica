@@ -1,23 +1,20 @@
 ## Stan
-Orchestrator session 2026-12-17 (PAX 1.1 block 9a + designer lane 9b) is committed: block 9a fully closed, designer lane stopped after T-0673 on user's word. Next block starts in a fresh session from this file + `docs/tickets/QUEUE.md`.
-
+Block LORE-1 (card lore in the official voice) is paused at the USER CHECKPOINT after T-0688. Orchestrator session 2026-12-17; next block starts fresh from this file + `docs/tickets/QUEUE.md`. Tree clean at aee3fa56.
 ## Zrobione
-- Block 9a PAX 1.1 closed: T-0652 001886a4, T-0653 b7334f79, T-0654 8dfde839, T-0655 56c74f20, T-0656 df574304 (docs + PROGRESS), T-0685 c44dcd86 (rulings: Lucky Shot keeps kills after Scramble Frequency reroll, leaves normal SCD hits intact; T-Ro / Intimidate Council tested; no PAX todo rulings left).
-- Designer lane 9b: T-0675 363cf9a6 (headings back to pre-T-0670 faces), T-0668 356e4cd4 (warning-only audit checks), T-0671 eae9da64 (invasion/battle scenes), T-0672 13d5f359 (front of house + DS primitives + lobby seat map), T-0673 04830ef6 (in-game HUD).
-
+- T-0686 provenance script `scripts/lore_provenance.py` + `tests/test_lore_provenance.py` (770915ce).
+- T-0687 `docs/LORE_STYLE.md` (ebc61926): two Opus reviews + user review (tonal registers, signed-quote form, punctuation); humanizer skill Lore Mode (git-ignored) now defers to it.
+- T-0688 DS leader lore rewritten: `dsCardLore.ts` leader map, `dsFactionLore.ts` Bayari->Bayan (aee3fa56); attempt 3 fixed last 3 blind-test flags + tics; audit `docs/audit/2026-12-17/lore/T-0688.md`. Attempt-2 text was swept into the parallel session's commit 04830ef6.
 ## Do zrobienia
-- Director writes and orders fix tickets from `docs/tickets/QUEUE.md` Backlog 2026-12-17 entries, first the bot engine suite (open item 1 below).
-- Not started: T-0618 briefing window look (`docs/tickets/T-0618-*.md`, designer, all deps done) - only when user reopens the designer lane.
-
+- Show user the T-0688 checkpoint (10 entries from `docs/audit/2026-12-17/lore/T-0688.md`) if not confirmed; scribe puts their notes into `docs/LORE_STYLE.md`.
+- Then in parallel (disjoint files): DS lane T-0689 -> T-0690 (`dsCardLore.ts`); cardLore lane T-0691 -> T-0692 -> T-0693 -> T-0694 -> T-0695 (`cardLore.ts`, after both lanes). Block end: scribe PROGRESS.md entry for LORE-1.
 ## Decyzje
-- Bot engine suite is red: `uv run pytest -n auto tests/engine` = 11 failed / 321 passed, identical 8 failures at cb212cb7 (pre-PAX 1.1); worst is fuzz "JSON round-trip changes fields ['setup']" mid-setup - treat as possible real save/load bug.
-- PAX lore leaves as is: 248 of 275 PAX cards show official lore or their own text, 0 empty (user).
-- Backend restart required on next run: PAX 1.1 hooks/assets, T-0660 coexist_declined, T-0665 invasionPossible.
-
+- Lore need not state the card effect, may hint; variety across neighbours is the aim. Names follow `dsFactionLore.ts` when they differ: Bayan, Krill Drakkon, Kenn Tucc, Typp Half-Ear (user 2026-12-17).
+- T-0691 = Uncharted Space d100-d123 + new lore for the 37 DS tiles d01-d36 (home systems + anomalies) + PAX relics without lore (bsp_metalivoidarmaments, bsp_metalivoidshielding, bsp_thesilverflame) + Absol relic texts; DS/US relics not in pax.json are skipped.
+- Writers `builder`/`claude-agent/opus#medium`; lore reviewer `reviewer`/`claude-agent/opus#high`. Blind test: orchestrator builds 20 ours + 10 official same-kind entries via seeded shuffle (inline python via shell), keeps key; reviewer reads only `docs/LORE_STYLE.md` + list.
+- Orchestrator/scribe cannot edit `.agents/**`. Always `git status` + log before commit: a parallel session sweeps files.
 ## Otwarte pytania
-- Other Backlog 2026-12-17 items: `/relic/use` unmapped in bot_http (test_route_coverage); `frontend/src/entities/data/systems.ts` hand-kept mirror says "Luthien IV" (should be VI) - generate from `assets/systems`; `frontend/trailer` still selects "PAX 1.0 expansion" label; T-0673 unverified (AG-12 Council + Fleet Pool overlap, populated multi-round Activity rail, live action->status band, 1366 hand fan "+1 >" overlaps card 4); T-0672 nits; T-0668 audit false positives (ObjectiveTable text vs cell, StoresGauge gutter, hint chip svg).
-- ⚠️ ASSUMPTION: T-0673 checks unverified only because nobody looked on a populated save; no report says they fail.
-
+- T-0686 nit: `--component-class` CLI option untested.
 ## Pliki
-- docs/handoff/ACTIVE.md (this file; not committed)
-- parallel session only, do not touch: docs/tickets/T-0688-ds-lore-rewrite-leaders.md, docs/tickets/T-0691-pax-lore-sweep.md, docs/audit/2026-12-17/
+- docs/handoff/ACTIVE.md (this file; not committed), docs/tickets/QUEUE.md, docs/LORE_STYLE.md
+- scripts/lore_provenance.py, tests/test_lore_provenance.py
+- frontend/src/entities/lore/dsCardLore.ts, frontend/src/entities/lore/dsFactionLore.ts, docs/audit/2026-12-17/lore/T-0688.md
