@@ -597,6 +597,8 @@ export type GameState = {
   tacticalMoved?: boolean;
   /** Inwazja tej akcji taktycznej jest już zamknięta - nie startuje ponownie (RULES.md 40.1). */
   invasionResolved?: boolean;
+  /** W kroku INVASION jest co bombardować/lądować, a inwazja nie jest jeszcze otwarta. */
+  invasionPossible?: boolean;
   /** Aktywny gracz ma w tej akcji premię „+1 do ruchu jednego statku" z karty (Ionian Fuel Refinery). */
   extraMoveBoostActive?: boolean;
   /** Zużyto już premię Ionian Fuel Refinery w tej akcji taktycznej. */

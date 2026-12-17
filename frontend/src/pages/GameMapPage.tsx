@@ -27,7 +27,6 @@ import { NotificationArea } from "@/domains/game-shell/components/Notifications"
 import { AudioDirector } from "@/shared/audio/AudioDirector";
 import { RelicRevealWatcher } from "@/domains/relics/RelicRevealWatcher";
 import { InvasionOverlay } from "@/domains/invasion/InvasionOverlay";
-import { InvasionDefenderPanel } from "@/domains/invasion/InvasionDefenderPanel";
 import { ExplorationOverlay } from "@/domains/exploration/ExplorationOverlay";
 import { DecisionCenter } from "@/domains/offers/AbilityPrompts";
 import { ThundersEdgeOverlay } from "@/domains/thunders-edge/ThundersEdgeOverlay";
@@ -326,12 +325,9 @@ function GameMapContent() {
       <ProductionOverlay />
       {/* Okno RADY GALAKTYCZNEJ (RULES.md 51) - faza agendy: ujawnienie, głosowanie, wynik. */}
       <AgendaOverlay />
-      {/* Inwazja w akcji taktycznej żyje w panelu akcji (T-0640); pełnoekranowe okno inwazji
-          zostaje tylko dla inwazji komponentów poza krokiem INVASION (np. Quantum Dissemination). */}
+      {/* Fullscreen invasion scene (RULES.md 40, T-0665): hosts the one invasion body for
+          tactical and component invasions; involved network seats see the same scene. */}
       <InvasionOverlay />
-      {/* Sieciowa gra: strona broniąca dostaje to samo ciało inwazji, gdy panel akcji mają tylko
-          gracze przy stole (T-0640 attempt 2). */}
-      <InvasionDefenderPanel />
       {/* Okno EKSPLORACJI (RULES.md 46) - po Establish Control, nad oknem inwazji. */}
       <ExplorationOverlay />
       {/* Thunder's Edge (RULES.md 50): rzut na The Fracture, żetony ingress, Thunder's Edge. */}

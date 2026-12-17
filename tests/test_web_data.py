@@ -17,6 +17,7 @@ from fastapi.testclient import TestClient
 from src.api.app import create_app
 from src.api.seats import SEAT_TOKEN_HEADER
 from src.core.event_store import EventStore
+from src.core.game_state import Phase, TacticalStep
 from src.core.map_string import mecatol_system_id
 from src.core.registry import StaticDataRegistry
 from tests.setup_helpers import ApiClientFactory, enter_client, finish_setup
@@ -457,6 +458,53 @@ def test_web_data_has_game_state(client: TestClient) -> None:
     active = state["active_player_id"]
     assert gs["activePlayer"] == state["players"][active]["color"]
     assert gs["activeSystem"] is None
+
+
+def _set_invasion_step_state(client: TestClient, *, ground_in_space: bool) -> None:
+    """Hold the INVASION step with no invasion open yet (p1 Sol on home system 301)."""
+    ctx = client.app.state.ctx  # type: ignore[attr-defined]
+    state = ctx.service.current_state().clone()
+    state.phase = Phase.ACTION
+    state.active_player_id = "p1"
+    state.active_system = "301"
+    state.tactical_step = TacticalStep.INVASION
+    state.invasion = None
+    state.invasion_resolved = False
+    system = state.systems["301"]
+    system.space_units = {"p1": {"infantry": 1}} if ground_in_space else {}
+    system.planet_units = {}
+    ctx.service.replace_state(state, label="test:invasion-step")
+
+
+def test_web_data_invasion_possible_field_is_view_only(client: TestClient) -> None:
+    """The additive web-data field tells "startable" from an empty INVASION step.
+
+    True only when the core empty-step rule sees landable/bombardable work with no
+    invasion open; false for an empty step held by a pause. Not part of the saved state.
+    """
+    client.post("/map/load", json={"map_string": SAMPLE_MAP_STRING})
+    client.post(
+        "/setup/player",
+        json={
+            "player_id": "p1",
+            "faction_id": "sol",
+            "color": "red",
+            "home_position": "301",
+        },
+    )
+
+    _set_invasion_step_state(client, ground_in_space=False)
+    gs = _web_data(client)["gameState"]
+    assert gs["tacticalStep"] == "INVASION"
+    assert gs["activeInvasion"] is None
+    assert gs["invasionResolved"] is False
+    assert gs["invasionPossible"] is False
+
+    _set_invasion_step_state(client, ground_in_space=True)
+    gs = _web_data(client)["gameState"]
+    assert gs["invasionPossible"] is True
+    raw = client.get("/state").json()["state"]
+    assert "invasionPossible" not in raw and "invasion_possible" not in raw
 
 
 def test_web_data_command_counters(client: TestClient) -> None:

@@ -148,6 +148,7 @@ const actions: PlanetActions = {
   onPickTarget: vi.fn(),
   onBump: vi.fn(),
   onLandAll: vi.fn(),
+  onPickPlanet: vi.fn(),
   onFight: vi.fn(),
   onDeclare: vi.fn(),
   onDefenseFire: vi.fn(),

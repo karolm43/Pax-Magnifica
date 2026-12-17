@@ -17,7 +17,7 @@ import { useGameData } from "@/state/useGameContext";
 import { getPlanetData } from "@/entities/lookup/planets";
 import { getTileById } from "@/entities/lookup/systems";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
-import { InvasionPanelBody } from "@/domains/invasion/InvasionPanelBody";
+import { useInvasionActions } from "@/domains/invasion/useInvasion";
 import { TacticalProductionStep } from "@/domains/production/ProductionPanelBody";
 import { useFlightPlan } from "@/domains/movement/useFlightPlan";
 import { MovementStepPanel } from "../MovementStepPanel";
@@ -29,7 +29,7 @@ import {
   stepPrompt,
   type StepContext,
 } from "./tacticalSteps";
-import { useAutoContinue } from "./useAutoContinue";
+import { useAutoContinue, useOwnActiveTurn } from "./useAutoContinue";
 import { HelpPopover } from "@/domains/tutorial/HelpPopover";
 import { tutorialTarget } from "@/domains/tutorial/targets";
 import { buttonClass } from "@/ds";
@@ -74,8 +74,8 @@ function PlanetSummary({ position }: { position: string }) {
  * context-aware primary action (Fly the flight plan, Next step, Return to battle, Finish
  * action), Undo and Minimize on the left and the rule lock - phrased as what to do - right
  * above it. The top-bar trail shows the step progress; this panel shows only the current step.
- * The battle scene opens by itself when a combat runs; invasion and production are bodies
- * rendered inside this panel (T-0640, T-0641).
+ * The battle and invasion scenes open by themselves while a combat or invasion runs (the
+ * panel stays hidden then); production is a body rendered inside this panel (T-0641, T-0665).
  *
  * Without an active system it shows the "Activate system" starter (Action phase panel).
  */
@@ -93,6 +93,7 @@ export function TacticalActionPanel({
   onMinimize?: () => void;
 }) {
   const { tacticalNextStep, endTactical, battleStart, undoMove } = useBoardEditor();
+  const invasionActions = useInvasionActions();
   const activateMode = useAppStore((s) => s.activateMode);
   const toggleActivateMode = useAppStore((s) => s.toggleActivateMode);
   const setBattleHidden = useAppStore((s) => s.setBattleHidden);
@@ -185,6 +186,7 @@ export function TacticalActionPanel({
     invasionEstablish:
       tacticalStep === "INVASION" && gameState?.activeInvasion?.phase === "ESTABLISH",
     invasionResolved: gameState?.invasionResolved === true,
+    invasionPossible: gameState?.invasionPossible === true,
     reactionPause: gameState?.reactionPause != null,
     heldPlay: gameState?.heldPlay != null,
     ownOffer,
@@ -203,7 +205,12 @@ export function TacticalActionPanel({
       if (!ok) throw new Error("Tactical next step failed");
     },
   });
+  const ownTurn = useOwnActiveTurn(activePlayerColor);
   const showPrimary = !auto || autoStatus === "failed";
+
+  // A fullscreen scene (invasion or battle) owns the screen: the action panel stays out of
+  // the way completely and resumes when the scene ends.
+  if (gameState?.activeInvasion != null || gameState?.activeCombat != null) return null;
 
   if (!activeSystem) {
     return (
@@ -225,16 +232,33 @@ export function TacticalActionPanel({
   // "Finish invasion"); the footer "Next step" must not compete with it. "Return to battle"
   // stays available in ground combat.
   const invasionOwns = tacticalStep === "INVASION" && gameState?.activeInvasion != null;
+  // The backend may hold opening the invasion while a window / pause blocks step entry
+  // (`src/core/tactical.py:494-497`): tacticalStep is INVASION, invasion is still null and
+  // `invasionPossible` comes from the core empty-step rule (web_game.py). The active player
+  // starts it by hand (never automatically); an empty step or another seat keeps Next / note.
+  const canStartInvasion =
+    ownTurn &&
+    tacticalStep === "INVASION" &&
+    gameState?.activeInvasion == null &&
+    gameState?.invasionPossible === true &&
+    gameState?.invasionResolved !== true;
+  const invasionNote =
+    tacticalStep === "INVASION" &&
+    gameState?.activeInvasion == null &&
+    (gameState?.invasionResolved === true || gameState?.invasionPossible !== true);
   // The production body owns the PRODUCTION step: its one finish control produces and ends the
   // action, so the footer has no second "Finish action" or "End action now" (T-0641). Also while
   // TacticalProductionStep waits on another player's grant there is no legal footer action:
   // `_check_can_leave` refuses to leave the action while a foreign production grant is open
   // (`src/core/tactical.py:296`, called by `end_action` at :366 and `next_step` at :388).
   const productionOwns = tacticalStep === "PRODUCTION";
-  const hidePrimary = (invasionOwns && primary.kind === "next") || productionOwns;
+  const hidePrimary =
+    ((invasionOwns || canStartInvasion) && primary.kind === "next") || productionOwns;
+  // The start waits while the same block that kept the backend from auto-opening stands.
+  const actionLock = lockReason(ctx, null);
   // Ending the action early: legal unless something is unresolved (backend: tactical.end_action).
   const endLock =
-    lockReason(ctx, null) ??
+    actionLock ??
     (combatOwed && ["MOVEMENT", "SPACE_CANNON", "SPACE_COMBAT"].includes(tacticalStep ?? "")
       ? "Space combat is mandatory - resolve it first."
       : null);
@@ -278,7 +302,28 @@ export function TacticalActionPanel({
           <MovementStepPanel activeSystem={activeSystem} activePlayerColor={activePlayerColor} />
         )}
         {tacticalStep === "SPACE_CANNON" && <SpaceCannonStepPanel />}
-        {tacticalStep === "INVASION" && <InvasionPanelBody />}
+        {canStartInvasion && (
+          <div>
+            <button
+              type="button"
+              className={buttonClass("primary", "lg")}
+              disabled={busy || actionLock !== null}
+              title={actionLock ?? undefined}
+              onClick={() => void run(invasionActions.begin)}
+            >
+              <IconRocket size={14} aria-hidden="true" /> Start invasion
+            </button>
+            <span className={styles.prompt}>
+              Land ground forces from orbit. Bombardment, Space Cannon and ground
+              combat open only when someone defends.
+            </span>
+          </div>
+        )}
+        {invasionNote && (
+          <span className={styles.prompt} role="status">
+            Invasion resolved for this action - go on to the next step.
+          </span>
+        )}
         {tacticalStep === "PRODUCTION" && <TacticalProductionStep />}
       </div>
 

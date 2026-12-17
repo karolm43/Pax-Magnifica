@@ -541,13 +541,16 @@ test("one full tactical action: click budget per step, action panel position, sh
   // Closing the battle continues the action by itself (T-0639): no "Next step" click.
 
   // --- INVASION: BOMBARDMENT ------------------------------------------------------
-  // T-0640: the invasion lives in the action panel (no fullscreen invasion window).
-  const rollBombard = panel.getByRole("button", { name: "Roll bombardment" });
-  await expect(rollBombard).toBeVisible({ timeout: 20_000 });
+  // T-0665: the invasion opens the fullscreen scene on the system's planets; the action
+  // panel is hidden while the scene is open.
+  const invasion = page.getByRole("dialog", { name: /^Invasion of / });
+  await expect(invasion).toBeVisible({ timeout: 20_000 });
+  const rollBombard = invasion.getByRole("button", { name: "Roll bombardment" });
+  await expect(rollBombard).toBeVisible({ timeout: 15_000 });
   await waitForTrail(page, "Bombardment");
   await stepShot(page, "INVASION_BOMBARDMENT");
   await clickStep(page, "INVASION_BOMBARDMENT", rollBombard);
-  const bombardAssign = panel.getByRole("group", { name: "Bombardment" });
+  const bombardAssign = invasion.getByRole("group", { name: "Bombardment" });
   await expect(bombardAssign).toBeVisible({ timeout: 20_000 });
   await clickStep(
     page,
@@ -560,26 +563,29 @@ test("one full tactical action: click budget per step, action panel position, sh
   // Settled bombardment advances by itself to Commit (T-0640): no "Continue to commit" click.
 
   // --- INVASION: COMMIT GROUND FORCES --------------------------------------------
-  // Planets are picked on the map; the armed unit chip defaults to the only cargo type.
-  const horizonCircle = page.locator('#tile-101 [data-search-key="planet:horizon"]');
-  const elnathCircle = page.locator('#tile-101 [data-search-key="planet:elnath"]');
-  const unitChips = panel.getByRole("group", { name: "Unit to land" });
+  // The landing target is picked on the planet cards inside the scene; the armed unit chip
+  // defaults to the only cargo type.
+  const horizonCard = invasion.getByRole("article", { name: "Planet Horizon" });
+  const elnathCard = invasion.getByRole("article", { name: "Planet El'Nath" });
+  const horizonName = horizonCard.getByText("Horizon", { exact: true });
+  const elnathName = elnathCard.getByText("El'Nath", { exact: true });
+  const unitChips = invasion.getByRole("group", { name: "Unit to land" });
   await expect(unitChips).toBeVisible({ timeout: 15_000 });
   await waitForTrail(page, "Commit ground forces");
-  await expect(horizonCircle).toHaveCSS("z-index", "1241", { timeout: 15_000 });
-  await expect(elnathCircle).toHaveCSS("z-index", "1241");
-  await clickStep(page, "INVASION_COMMIT", horizonCircle);
-  await clickStep(page, "INVASION_COMMIT", horizonCircle);
-  await clickStep(page, "INVASION_COMMIT", elnathCircle);
-  await clickStep(page, "INVASION_COMMIT", elnathCircle);
+  await expect(horizonCard).toBeVisible({ timeout: 15_000 });
+  await expect(elnathCard).toBeVisible();
+  await clickStep(page, "INVASION_COMMIT", horizonName);
+  await clickStep(page, "INVASION_COMMIT", horizonName);
+  await clickStep(page, "INVASION_COMMIT", elnathName);
+  await clickStep(page, "INVASION_COMMIT", elnathName);
   await stepShot(page, "INVASION_COMMIT");
-  const landUnits = panel.getByRole("button", { name: /^Land \d+ units?$/ });
+  const landUnits = invasion.getByRole("button", { name: /^Land \d+ units?$/ });
   await expect(landUnits).toBeEnabled();
   await clickStep(page, "INVASION_COMMIT", landUnits);
   // "Land N units" commits and advances in one click: no "Continue to Space Cannon Defense".
 
   // --- INVASION: SPACE CANNON DEFENSE --------------------------------------------
-  const defensePass = panel.getByRole("button", { name: "Don't fire", exact: true });
+  const defensePass = invasion.getByRole("button", { name: "Don't fire", exact: true });
   await expect(defensePass).toBeVisible({ timeout: 15_000 });
   await waitForTrail(page, "Space cannon defense");
   await stepShot(page, "INVASION_SPACE_CANNON_DEFENSE");
@@ -587,18 +593,21 @@ test("one full tactical action: click budget per step, action panel position, sh
   // Settled Space Cannon Defense advances by itself to ground combat (T-0640).
 
   // --- INVASION: GROUND COMBAT ---------------------------------------------------
-  const fight = panel.getByRole("button", { name: "Fight for El'Nath", exact: true });
+  const fight = invasion.getByRole("button", { name: "Fight for El'Nath", exact: true });
   await expect(fight).toBeVisible({ timeout: 15_000 });
   await clickStep(page, "INVASION_GROUND_COMBAT", fight);
   await playBattle(page, "Ground", "INVASION_GROUND_COMBAT");
-  // Closing the battle returns to the panel, which advances to Establish Control by itself.
+  // Closing the ground battle returns to the invasion scene, which advances to Establish
+  // Control by itself.
+  await expect(invasion).toBeVisible({ timeout: 15_000 });
 
   // --- INVASION: ESTABLISH CONTROL ------------------------------------------------
-  const finishInvasion = panel.getByRole("button", { name: "Finish invasion", exact: true });
+  const finishInvasion = invasion.getByRole("button", { name: "Finish invasion", exact: true });
   await expect(finishInvasion).toBeVisible({ timeout: 15_000 });
   await waitForTrail(page, "Establish control");
   await stepShot(page, "INVASION_ESTABLISH");
   await clickStep(page, "INVASION_ESTABLISH", finishInvasion);
+  await expect(invasion).toBeHidden({ timeout: 15_000 });
 
   // --- INVASION CLOSE (footer Next step) -----------------------------------------
   await expect(panel).toBeVisible({ timeout: 15_000 });

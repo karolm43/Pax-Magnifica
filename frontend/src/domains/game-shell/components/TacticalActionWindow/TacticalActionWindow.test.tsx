@@ -225,16 +225,12 @@ describe("TacticalActionWindow over the player areas", () => {
     expect(within(win).getByRole("button", { name: "Open" })).toBeInTheDocument();
   });
 
-  it("shows only the Return to battle button in the space combat box", () => {
+  it("hides the action panel while the space combat battle scene is open", () => {
     mocks.step = "SPACE_COMBAT";
     mocks.combat = true;
     render(<TacticalActionWindow />);
-    const win = tacticalWindow()!;
-    expect(
-      within(win).getByRole("heading", { name: "Space combat · 101" }),
-    ).toBeInTheDocument();
-    expect(within(win).getByRole("button", { name: "Return to battle" })).toBeInTheDocument();
-    expect(within(win).queryByRole("button", { name: /Open the battle window/ })).toBeNull();
+    expect(tacticalWindow()).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Space combat · 101" })).toBeNull();
   });
 
   it("lets the production body own its step: one finish control, no footer Finish action or End action now", () => {
@@ -247,33 +243,35 @@ describe("TacticalActionWindow over the player areas", () => {
     expect(within(win).queryByRole("button", { name: /^Produce \d+ for/ })).toBeNull();
   });
 
-  it("lets the invasion body own its step: no competing Next step, Return to battle stays in ground combat", () => {
+  it("hides the action panel completely while the invasion or battle scene is open and returns when the scene ends", () => {
     mocks.step = "INVASION";
     mocks.activeInvasion = { phase: "COMMIT" };
     const { rerender } = render(<TacticalActionWindow />);
-    expect(
-      within(tacticalWindow()!).getByText("Invasion controls"),
-    ).toBeInTheDocument();
-    expect(
-      within(tacticalWindow()!).queryByRole("button", { name: "Next step" }),
-    ).toBeNull();
+    expect(tacticalWindow()).toBeNull();
+    // No fold pill either, even in the areas table view.
+    act(() => setTableView("areas"));
+    expect(screen.queryByRole("button", { name: "Tactical action" })).toBeNull();
+    act(() => setTableView("board"));
+    expect(screen.queryByText("Invasion controls")).toBeNull();
 
+    // Ground combat battle scene is open: the panel stays hidden.
     mocks.activeInvasion = { phase: "GROUND_COMBAT" };
     mocks.combat = true;
     rerender(<TacticalActionWindow />);
-    expect(
-      within(tacticalWindow()!).getByRole("button", { name: "Return to battle" }),
-    ).toBeInTheDocument();
-    expect(
-      within(tacticalWindow()!).queryByRole("button", { name: "Next step" }),
-    ).toBeNull();
+    expect(tacticalWindow()).toBeNull();
 
+    // The scene ended (invasion resolved): the panel returns in its fixed place at INVASION.
     mocks.activeInvasion = null;
     mocks.combat = false;
     mocks.invasionResolved = true;
     rerender(<TacticalActionWindow />);
+    const win = tacticalWindow();
+    expect(win).toBeInTheDocument();
     expect(
-      within(tacticalWindow()!).getByRole("button", { name: "Next step" }),
+      within(win!).getByText(/Invasion resolved for this action/),
+    ).toBeInTheDocument();
+    expect(
+      within(win!).getByRole("button", { name: "Next step" }),
     ).toBeInTheDocument();
   });
 
@@ -425,9 +423,7 @@ describe("TacticalActionWindow over the player areas", () => {
       await Promise.resolve();
     });
     expect(mocks.tacticalNextStep).not.toHaveBeenCalled();
-    expect(
-      within(tacticalWindow()!).getByRole("button", { name: "Return to battle" }),
-    ).toBeInTheDocument();
+    expect(tacticalWindow()).toBeNull();
 
     const next = deferred();
     mocks.tacticalNextStep.mockImplementationOnce(() => next.promise);

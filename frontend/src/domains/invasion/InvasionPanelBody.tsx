@@ -10,7 +10,6 @@ import { useGameData } from "@/state/useGameContext";
 import { useAppStore } from "@/state/appStore";
 import { getPlanetData } from "@/entities/lookup/planets";
 import type { PlayerDataResponse } from "@/entities/data/types";
-import { useMapPick } from "@/domains/strategy/mapPick";
 import { useCanActAsFaction } from "@/domains/network/useNetworkMe";
 import { ActiveTechs } from "@/shared/ui/ActiveTechs/ActiveTechs";
 import {
@@ -74,7 +73,7 @@ const HINT: Record<InvasionPhase, string> = {
   BOMBARDMENT:
     "Choose a planet for each bombarding ship. If you bombard, every unit with Bombardment must be used.",
   COMMIT:
-    "Click a highlighted planet on the map to land one unit of the chosen type, or use + / - and All here.",
+    "Click a planet card to land one unit of the chosen type, drag a unit onto it, or use + / - and All here.",
   SPACE_CANNON_DEFENSE:
     "Space Cannon on the planets you landed on may fire at your ground forces.",
   GROUND_COMBAT:
@@ -114,11 +113,11 @@ function landingBlocked(
 }
 
 /**
- * Tactical-action invasion body (RULES.md 40) rendered inside the action panel (T-0640).
- * One body for simple and full invasions: bombardment, landing (map pick + unit chips),
- * Space Cannon Defense, the ground-combat hand-off and Establish Control. A phase with
- * nothing left to decide is advanced through `POST /tactical/invasion/next` without a
- * button; each real decision has exactly one confirm.
+ * Invasion body (RULES.md 40) rendered inside the fullscreen invasion scene (T-0665).
+ * One body for simple, full and component invasions: bombardment, landing (planet cards
+ * inside the scene + unit chips), Space Cannon Defense, the ground-combat hand-off and
+ * Establish Control. A phase with nothing left to decide is advanced through
+ * `POST /tactical/invasion/next` without a button; each real decision has exactly one confirm.
  */
 export function InvasionPanelBody() {
   const params = useParams<{ mapid: string }>();
@@ -221,11 +220,6 @@ function InvasionSession({
   const phase = view.phase ?? "BOMBARDMENT";
   const attacker = view.attacker ? look(view.attacker) : null;
   const planetName = (id: string) => getPlanetData(id)?.name ?? id;
-
-  // Every game-state change (battle closed, another player's move…) refreshes the view.
-  useEffect(() => {
-    void queryClient.invalidateQueries({ queryKey: ["invasion"] });
-  }, [gameState, queryClient]);
 
   // New log entries = a fresh roll: dice on the shared stage (physical throw); the result
   // and effect volley wait until the dice land. Derived in render (no flicker).
@@ -339,6 +333,16 @@ function InvasionSession({
     extraByGroup(extraSources, extraGroups, picks),
   ).reduce((sum, n) => sum + n, 0);
 
+  // Landing: the armed unit type is a chip and the target planet is picked inside the scene
+  // on the planet cards (click or drag); + / - and "All here" stay on the card. One confirm
+  // ("Land N units") commits and moves on.
+  const cargo = view.cargo;
+  const custodians = view.custodians;
+  const armed =
+    cargo.find(
+      (u) => u.baseType === armedType && remainingOf(cargo, stage, u.baseType) > 0,
+    ) ?? cargo.find((u) => remainingOf(cargo, stage, u.baseType) > 0);
+
   const cardActions: PlanetActions = {
     busy,
     stage,
@@ -361,6 +365,12 @@ function InvasionSession({
       setStage((s) => bumpStage(s, view.cargo, planet, baseType, delta)),
     onLandAll: (planet: string) =>
       setStage((s) => landAll(s, view.cargo, planet)),
+    onPickPlanet: (planet: string) => {
+      if (!armed || busy) return;
+      if (view.inCombat || gameState?.activeCombat != null) return;
+      if (view.custodians?.blockedPlanets.includes(planet)) return;
+      setStage((s) => bumpStage(s, cargo, planet, armed.baseType, 1));
+    },
     onFight: (planet: string) =>
       void run(async () => {
         setBattleHidden(false);
@@ -386,36 +396,6 @@ function InvasionSession({
       p: Parameters<typeof actions.assignDefense>[2],
     ) => void run(() => actions.assignDefense(planet, faction, p)),
   };
-
-  // Landing: the target planet is picked by clicking it on the map; the armed unit type is a
-  // chip; + / - and "All here" stay on the planet card. One click commits and moves on.
-  const cargo = view.cargo;
-  const armed =
-    cargo.find(
-      (u) => u.baseType === armedType && remainingOf(cargo, stage, u.baseType) > 0,
-    ) ?? cargo.find((u) => remainingOf(cargo, stage, u.baseType) > 0);
-  const landingOpen =
-    isAttacker &&
-    phase === "COMMIT" &&
-    !view.inCombat &&
-    gameState?.activeCombat == null;
-  const custodians = view.custodians;
-  const pickTargets = landingOpen
-    ? view.planets
-        .map((p) => p.planet)
-        .filter((id) => !custodians?.blockedPlanets.includes(id))
-    : [];
-  useMapPick(
-    "planet",
-    pickTargets,
-    (planet) => {
-      if (armed) setStage((s) => bumpStage(s, cargo, planet, armed.baseType, 1));
-    },
-    {
-      hue: `rgb(${look(view.attacker ?? "").rgb})`,
-      enabled: landingOpen && armed != null && !busy,
-    },
-  );
 
   const total = stageTotal(stage);
   const mustLand = custodians?.claimed === true && total === 0;
@@ -720,7 +700,7 @@ function InvasionSession({
           {view.cargo.length > 0 && (
             <>
               <span className={inv.note}>
-                Click a highlighted planet on the map to land one unit.
+                Click a planet card to land one unit, or drag a unit onto it.
               </span>
               <div
                 className={styles.armedRow}
@@ -736,7 +716,15 @@ function InvasionSession({
                       className={styles.armed}
                       aria-pressed={armed?.baseType === u.baseType}
                       disabled={left === 0}
+                      draggable={left > 0}
+                      onDragStart={(e) => {
+                        e.dataTransfer.effectAllowed = "move";
+                        e.dataTransfer.setData("text/x-basetype", u.baseType);
+                        setDragging(true);
+                      }}
+                      onDragEnd={() => setDragging(false)}
                       onClick={() => setArmedType(u.baseType)}
+                      title="Drag onto a planet card (Shift = all), or click to arm and click a planet"
                     >
                       {u.name} ({left} left)
                     </button>

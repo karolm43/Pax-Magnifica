@@ -78,6 +78,8 @@ export type StepContext = {
   /** The invasion reached Establish Control: the invasion panel owns the step and closes it. */
   invasionEstablish: boolean;
   invasionResolved: boolean;
+  /** The INVASION step has work and no invasion is open yet - the player may start it by hand. */
+  invasionPossible: boolean;
   /** A protective reaction pause is open (RULES.md 54.10) - leaving the step must wait. */
   reactionPause: boolean;
   /** A played card waits for Sabotage (RULES.md 53.6) - leaving the step must wait. */
@@ -120,8 +122,11 @@ export function stepPrompt(step: string | null, ctx: StepContext): string {
     case "INVASION":
       if (ctx.inCombat) return "Ground combat is underway. Resolve it in the battle window.";
       if (ctx.invasionResolved) return "Invasion resolved. Go on to the next step.";
-      return ctx.invasionOpen
-        ? "Bombard, then land ground forces on planets, or skip the invasion."
+      if (ctx.invasionOpen) {
+        return "Bombard, then land ground forces on planets, or skip the invasion.";
+      }
+      return ctx.invasionPossible
+        ? "An invasion can start here. Start it to bombard or land ground forces."
         : "Nothing to land here. Go on to the next step.";
     case "PRODUCTION":
       return "Build units with the PRODUCTION of your units in this system, then finish the action.";

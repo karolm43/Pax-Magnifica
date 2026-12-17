@@ -15,11 +15,6 @@ const mocks = vi.hoisted(() => {
     view: null as unknown,
     afterView: null as unknown,
     nextImpl: never as () => Promise<void>,
-    mapPick: {
-      targets: [] as string[],
-      enabled: false,
-      onPick: null as ((planet: string) => void) | null,
-    },
     actions: {
       begin: vi.fn(async () => {}),
       bombard: vi.fn(async () => {}),
@@ -86,19 +81,6 @@ vi.mock("@/api/fetchJson", () => ({ fetchJson: mocks.fetchJson }));
 vi.mock("./useInvasion", () => ({
   useInvasion: () => ({ data: mocks.view }),
   useInvasionActions: () => mocks.actions,
-}));
-vi.mock("@/domains/strategy/mapPick", () => ({
-  useMapPick: (
-    _kind: string,
-    targets: string[],
-    onPick: (planet: string) => void,
-    options?: { enabled?: boolean },
-  ) => {
-    mocks.mapPick.targets = targets;
-    mocks.mapPick.enabled = options?.enabled === true;
-    mocks.mapPick.onPick = onPick;
-    return { active: true, registered: true, claim: () => {} };
-  },
 }));
 vi.mock("@/domains/dice/HoldRollButton", () => ({
   HoldRollButton: ({
@@ -228,9 +210,6 @@ beforeEach(() => {
     ],
   });
   mocks.nextImpl = () => new Promise<void>(() => {});
-  mocks.mapPick.targets = [];
-  mocks.mapPick.enabled = false;
-  mocks.mapPick.onPick = null;
   for (const fn of Object.values(mocks.actions)) {
     fn.mockReset();
     fn.mockResolvedValue(undefined);
@@ -245,7 +224,7 @@ beforeEach(() => {
 });
 
 describe("InvasionPanelBody", () => {
-  it("picks a planet from the map pick, stages one unit and lands with one confirm", async () => {
+  it("picks a planet card inside the scene, stages one unit and lands with one confirm", async () => {
     mocks.actions.next.mockResolvedValue(undefined);
     render(
       <StrictMode>
@@ -253,9 +232,8 @@ describe("InvasionPanelBody", () => {
       </StrictMode>,
     );
 
-    expect(mocks.mapPick.enabled).toBe(true);
-    expect(mocks.mapPick.targets).toEqual(["horizon", "elnath"]);
-    act(() => mocks.mapPick.onPick!("horizon"));
+    const horizon = screen.getByRole("article", { name: "Planet Horizon" });
+    fireEvent.click(horizon);
 
     const land = screen.getByRole("button", { name: /^Land 1 unit$/ });
     expect(land).toBeEnabled();
@@ -333,7 +311,7 @@ describe("InvasionPanelBody", () => {
       </StrictMode>,
     );
 
-    act(() => mocks.mapPick.onPick!("horizon"));
+    fireEvent.click(screen.getByRole("article", { name: "Planet Horizon" }));
     fireEvent.click(screen.getByRole("button", { name: /^Land 1 unit$/ }));
 
     await waitFor(() =>
@@ -384,7 +362,7 @@ describe("InvasionPanelBody", () => {
       </StrictMode>,
     );
 
-    act(() => mocks.mapPick.onPick!("horizon"));
+    fireEvent.click(screen.getByRole("article", { name: "Planet Horizon" }));
     fireEvent.click(screen.getByRole("button", { name: /^Land 1 unit$/ }));
     await waitFor(() =>
       expect(mocks.actions.commit).toHaveBeenCalledWith([
@@ -407,13 +385,15 @@ describe("InvasionPanelBody", () => {
         <InvasionPanelBody />
       </StrictMode>,
     );
-    await waitFor(() => expect(mocks.mapPick.enabled).toBe(true));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /^Land nothing$/ })).toBeEnabled(),
+    );
     expect(mocks.actions.next).not.toHaveBeenCalled();
     expect(
       screen.getByRole("button", { name: /Spec Ops \(1 left\)/ }),
     ).toBeEnabled();
 
-    act(() => mocks.mapPick.onPick!("elnath"));
+    fireEvent.click(screen.getByRole("article", { name: "Planet El'Nath" }));
     fireEvent.click(screen.getByRole("button", { name: /^Land 1 unit$/ }));
     await waitFor(() =>
       expect(mocks.actions.commit).toHaveBeenLastCalledWith([
@@ -434,7 +414,7 @@ describe("InvasionPanelBody", () => {
       </StrictMode>,
     );
 
-    act(() => mocks.mapPick.onPick!("horizon"));
+    fireEvent.click(screen.getByRole("article", { name: "Planet Horizon" }));
     fireEvent.click(screen.getByRole("button", { name: /^Land 1 unit$/ }));
     await waitFor(() =>
       expect(mocks.actions.commit).toHaveBeenCalledWith([
@@ -466,7 +446,7 @@ describe("InvasionPanelBody", () => {
       </StrictMode>,
     );
 
-    act(() => mocks.mapPick.onPick!("horizon"));
+    fireEvent.click(screen.getByRole("article", { name: "Planet Horizon" }));
     fireEvent.click(screen.getByRole("button", { name: /^Land 1 unit$/ }));
     await waitFor(() =>
       expect(mocks.actions.commit).toHaveBeenCalledWith([

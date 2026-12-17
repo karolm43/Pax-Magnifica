@@ -46,10 +46,14 @@ export const EXPECTED_TRAIL: Record<FlowStep, string> = {
   PRODUCTION: "Production",
 };
 
-/** Steps whose main surface is the fullscreen battle scene: excluded from the position check. */
-const BATTLE_STEPS: ReadonlySet<FlowStep> = new Set([
+/** Steps whose main surface is a fullscreen scene (battle or invasion): excluded from the position check. */
+const SCENE_STEPS: ReadonlySet<FlowStep> = new Set([
   "SPACE_COMBAT",
+  "INVASION_BOMBARDMENT",
+  "INVASION_COMMIT",
+  "INVASION_SPACE_CANNON_DEFENSE",
   "INVASION_GROUND_COMBAT",
+  "INVASION_ESTABLISH",
 ]);
 
 const DEFAULT_SHOTS_DIR = "fuzz_reports/flow";
@@ -205,7 +209,7 @@ export async function extraShot(page: Page, name: string): Promise<string> {
 
 function movesOf(order: FlowStep[], panels: Map<FlowStep, PanelBox | null>): PanelMove[] {
   const moves: PanelMove[] = [];
-  const checked = order.filter((step) => !BATTLE_STEPS.has(step));
+  const checked = order.filter((step) => !SCENE_STEPS.has(step));
   for (let i = 1; i < checked.length; i++) {
     const from = checked[i - 1];
     const to = checked[i];

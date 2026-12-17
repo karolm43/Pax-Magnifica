@@ -1,4 +1,9 @@
-import { type CSSProperties, type DragEvent, useState } from "react";
+import {
+  type CSSProperties,
+  type DragEvent,
+  type MouseEvent,
+  useState,
+} from "react";
 import {
   defaultPicks,
   extraByGroup,
@@ -109,6 +114,8 @@ export type PlanetActions = {
   onPickTarget: (key: string, faction: string) => void;
   onBump: (planet: string, baseType: string, delta: number) => void;
   onLandAll: (planet: string) => void;
+  /** Landing target picked inside the scene: click on the planet card. */
+  onPickPlanet: (planet: string) => void;
   onFight: (planet: string) => void;
   /** Coexistence: start an optional ground combat against ``faction``. */
   onDeclare: (planet: string, faction: string) => void;
@@ -425,6 +432,17 @@ export function InvasionPlanetCard({
       }
     }
   };
+  const onCardClick = (e: MouseEvent<HTMLElement>) => {
+    if (!landingDrop) return;
+    // Steppers / All here / Clear keep their own clicks.
+    if (
+      (e.target as HTMLElement).closest(
+        "button, a, input, select, textarea, [role='button']",
+      )
+    )
+      return;
+    actions.onPickPlanet(info.planet);
+  };
 
   return (
     <article
@@ -438,6 +456,7 @@ export function InvasionPlanetCard({
       onDragLeave={onDragLeave}
       onDragOver={onDragOver}
       onDrop={onDrop}
+      onClick={onCardClick}
       aria-label={`Planet ${data?.name ?? info.planet}`}
     >
       <PlanetStage

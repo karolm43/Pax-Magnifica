@@ -1,8 +1,7 @@
 import { StrictMode } from "react";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { InvasionDefenderPanel } from "./InvasionDefenderPanel";
-import { InvasionPanelBody } from "./InvasionPanelBody";
+import { InvasionOverlay } from "./InvasionOverlay";
 import type {
   InvasionPlanet,
   InvasionUnit,
@@ -48,16 +47,14 @@ const mocks = vi.hoisted(() => ({
   setNotice: vi.fn(),
   fetchJson: vi.fn(() => Promise.resolve(null)),
   throwDice: vi.fn(),
-  mapPick: {
-    targets: [] as string[],
-    enabled: false,
-    onPick: null as ((planet: string) => void) | null,
-  },
 }));
 
 vi.mock("react-router-dom", () => ({ useParams: () => ({ mapid: "g" }) }));
 vi.mock("@tanstack/react-query", () => ({
-  useQueryClient: () => ({ invalidateQueries: () => Promise.resolve() }),
+  useQueryClient: () => ({
+    invalidateQueries: () => Promise.resolve(),
+    getQueryData: () => ({ gameState: mocks.state }),
+  }),
 }));
 vi.mock("@/api/useGameState", () => ({
   useGameState: () => ({ data: mocks.state }),
@@ -83,6 +80,10 @@ vi.mock("@/domains/network/useIsSpectator", () => ({
 vi.mock("@/domains/game-shell/components/TurnControls/useDeskPlayer", () => ({
   useDeskPlayer: () => mocks.desk,
 }));
+vi.mock("@/domains/game-shell/components/KeyMoments/heroBoardFx", () => ({
+  useHeroFx: (selector: (state: { stageBusy: boolean }) => unknown) =>
+    selector({ stageBusy: false }),
+}));
 vi.mock("@/state/appStore", () => ({
   useAppStore: (selector: (state: Record<string, unknown>) => unknown) =>
     selector({
@@ -98,19 +99,21 @@ vi.mock("./useInvasion", () => ({
   useInvasion: () => ({ data: mocks.view }),
   useInvasionActions: () => mocks.actions,
 }));
-vi.mock("@/domains/strategy/mapPick", () => ({
-  useMapPick: (
-    _kind: string,
-    targets: string[],
-    onPick: (planet: string) => void,
-    options?: { enabled?: boolean },
-  ) => {
-    mocks.mapPick.targets = targets;
-    mocks.mapPick.enabled = options?.enabled === true;
-    mocks.mapPick.onPick = onPick;
-    return { active: true, registered: true, claim: () => {} };
-  },
+vi.mock("@/ds", () => ({
+  FullscreenWindow: ({
+    label,
+    children,
+  }: {
+    label?: string;
+    children?: React.ReactNode;
+  }) => (
+    <div role="dialog" aria-label={label}>
+      {children}
+    </div>
+  ),
+  buttonClass: () => "",
 }));
+vi.mock("@/hooks/useDecisionZone", () => ({ KEEPS_HAND: {} }));
 vi.mock("@/domains/dice/HoldRollButton", () => ({
   HoldRollButton: ({
     children,
@@ -226,6 +229,8 @@ const baseState = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
+const scene = () => screen.queryByRole("dialog", { name: /^Invasion of / });
+
 beforeEach(() => {
   mocks.state = baseState();
   mocks.view = makeView();
@@ -242,8 +247,8 @@ beforeEach(() => {
   mocks.throwDice.mockReset();
 });
 
-describe("InvasionDefenderPanel (network seats, T-0640)", () => {
-  it("remote defender sees and uses bombardment casualty assignment", async () => {
+describe("InvasionOverlay network seats (T-0665 - same scene for defenders)", () => {
+  it("remote defender sees the scene and uses bombardment casualty assignment", async () => {
     mocks.view = makeView({
       phase: "BOMBARDMENT",
       planets: [
@@ -274,10 +279,11 @@ describe("InvasionDefenderPanel (network seats, T-0640)", () => {
     });
     render(
       <StrictMode>
-        <InvasionDefenderPanel />
+        <InvasionOverlay />
       </StrictMode>,
     );
-    const panel = screen.getByRole("complementary", { name: "Invasion" });
+    const panel = scene();
+    expect(panel).not.toBeNull();
     const assign = screen.getByRole("group", { name: "Bombardment" });
     expect(panel).toContainElement(assign);
     fireEvent.click(within(assign).getByRole("button", { name: "Auto" }));
@@ -326,7 +332,8 @@ describe("InvasionDefenderPanel (network seats, T-0640)", () => {
         ],
       },
     });
-    render(<InvasionDefenderPanel />);
+    render(<InvasionOverlay />);
+    expect(scene()).not.toBeNull();
     const assign = screen.getByRole("group", { name: "Bombardment" });
     fireEvent.click(within(assign).getByRole("button", { name: "Auto" }));
     fireEvent.click(
@@ -377,7 +384,8 @@ describe("InvasionDefenderPanel (network seats, T-0640)", () => {
         },
       ],
     });
-    render(<InvasionDefenderPanel />);
+    render(<InvasionOverlay />);
+    expect(scene()).not.toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Fire" }));
     await waitFor(() =>
       expect(mocks.actions.defenseFire).toHaveBeenCalledWith("horizon", null),
@@ -412,26 +420,29 @@ describe("InvasionDefenderPanel (network seats, T-0640)", () => {
       },
       planets: [planet("horizon", { bombardable: true })],
     });
-    render(<InvasionDefenderPanel />);
+    render(<InvasionOverlay />);
+    expect(scene()).not.toBeNull();
     expect(screen.queryByRole("button", { name: /Roll bombardment/ })).toBeNull();
     expect(screen.getByText(/Waiting for the attacker to bombard/)).toBeInTheDocument();
   });
 
-  it("spectators and bystanders see nothing; the turn player keeps the attacker body", () => {
+  it("spectators and bystanders see nothing; the turn player keeps the attacker scene", () => {
     mocks.me = { network: true, player_id: null, host: false, spectator: true };
     mocks.desk = undefined;
-    const spectator = render(<InvasionDefenderPanel />);
+    const spectator = render(<InvasionOverlay />);
     expect(spectator.container).toBeEmptyDOMElement();
+    expect(scene()).toBeNull();
     spectator.unmount();
 
     // Bystander seat (letnev, not involved in the Sol/Hacan invasion).
     mocks.me = { network: true, player_id: "p3", host: false, spectator: false };
     mocks.desk = { faction: "letnev", color: "green", discordId: "p3" };
-    const bystander = render(<InvasionDefenderPanel />);
+    const bystander = render(<InvasionOverlay />);
     expect(bystander.container).toBeEmptyDOMElement();
+    expect(scene()).toBeNull();
     bystander.unmount();
 
-    // Turn player: no defender mount, the action-panel body still has attacker controls.
+    // Turn player: the same fullscreen scene with attacker controls.
     mocks.me = { network: true, player_id: "p1", host: false, spectator: false };
     mocks.desk = { faction: "sol", color: "red", discordId: "p1" };
     mocks.view = makeView({
@@ -457,13 +468,8 @@ describe("InvasionDefenderPanel (network seats, T-0640)", () => {
       },
       planets: [planet("horizon", { bombardable: true })],
     });
-    render(
-      <>
-        <InvasionDefenderPanel />
-        <InvasionPanelBody />
-      </>,
-    );
-    expect(screen.queryByRole("complementary", { name: "Invasion" })).toBeNull();
+    render(<InvasionOverlay />);
+    expect(scene()).not.toBeNull();
     expect(
       screen.getByRole("button", { name: /Roll bombardment/ }),
     ).toBeInTheDocument();

@@ -7,14 +7,29 @@ import type { InvasionView } from "./useInvasion";
 const mocks = vi.hoisted(() => ({
   state: {} as Record<string, unknown>,
   view: null as unknown,
+  invalidate: vi.fn(() => Promise.resolve()),
   actions: {
+    begin: vi.fn(async () => {}),
+    bombard: vi.fn(async () => {}),
+    declareCombat: vi.fn(async () => {}),
+    assignBombard: vi.fn(async () => {}),
+    commit: vi.fn(async () => {}),
+    claimCustodians: vi.fn(async () => {}),
+    returnCustodians: vi.fn(async () => {}),
+    defenseFire: vi.fn(async () => {}),
+    defensePass: vi.fn(async () => {}),
+    assignDefense: vi.fn(async () => {}),
     next: vi.fn(async () => {}),
+    skip: vi.fn(async () => {}),
   },
 }));
 
 vi.mock("react-router-dom", () => ({ useParams: () => ({ mapid: "g" }) }));
 vi.mock("@tanstack/react-query", () => ({
-  useQueryClient: () => ({ invalidateQueries: () => Promise.resolve() }),
+  useQueryClient: () => ({
+    invalidateQueries: mocks.invalidate,
+    getQueryData: () => ({ gameState: mocks.state }),
+  }),
 }));
 vi.mock("@/api/useGameState", () => ({
   useGameState: () => ({ data: mocks.state }),
@@ -33,6 +48,9 @@ vi.mock("@/domains/network/useNetworkMe", () => ({
   useNetworkMe: () => ({ data: { network: false } }),
   useCanActAsFaction: () => () => true,
 }));
+vi.mock("@/domains/network/useIsSpectator", () => ({
+  useIsSpectator: () => false,
+}));
 vi.mock("@/domains/game-shell/components/TurnControls/useDeskPlayer", () => ({
   useDeskPlayer: () => ({ faction: "sol", color: "red", discordId: "p1" }),
 }));
@@ -46,6 +64,9 @@ vi.mock("@/state/appStore", () => ({
 }));
 vi.mock("@/api/useBoardEditor", () => ({
   useBoardEditor: () => ({ battleStart: vi.fn(async () => {}) }),
+}));
+vi.mock("@/api/fetchJson", () => ({
+  fetchJson: vi.fn(() => Promise.resolve(mocks.view)),
 }));
 vi.mock("./useInvasion", () => ({
   useInvasion: () => ({ data: mocks.view }),
@@ -154,10 +175,13 @@ beforeEach(() => {
       },
     ],
   });
-  mocks.actions.next.mockReset().mockResolvedValue(undefined);
+  mocks.invalidate.mockReset().mockResolvedValue(undefined);
+  for (const fn of Object.values(mocks.actions)) {
+    fn.mockReset().mockResolvedValue(undefined);
+  }
 });
 
-describe("InvasionOverlay (component invasions outside the tactical step)", () => {
+describe("InvasionOverlay (one fullscreen scene for tactical and component invasions)", () => {
   it("shows the component invasion window when the tactical step is not INVASION", () => {
     render(<InvasionOverlay />);
     expect(
@@ -168,15 +192,69 @@ describe("InvasionOverlay (component invasions outside the tactical step)", () =
     ).toBeInTheDocument();
   });
 
-  it("stays hidden for a tactical-action invasion (the action panel owns it)", () => {
+  it("opens the fullscreen scene for a tactical-action invasion too", () => {
     mocks.state = {
       tacticalStep: "INVASION",
-      activeInvasion: { phase: "SPACE_CANNON_DEFENSE" },
+      activeInvasion: { phase: "COMMIT" },
       speaker: null,
     };
-    render(<InvasionOverlay />);
-    expect(screen.queryByRole("dialog", { name: /^Invasion of / })).toBeNull();
+    mocks.view = makeView({ phase: "COMMIT", planets: [makeView().planets[0]] });
+    render(
+      <StrictMode>
+        <InvasionOverlay />
+      </StrictMode>,
+    );
+    expect(screen.getAllByRole("dialog", { name: /^Invasion of / })).toHaveLength(1);
+    expect(
+      screen.getByRole("article", { name: "Planet card" }),
+    ).toBeInTheDocument();
+    expect(mocks.invalidate).toHaveBeenCalledTimes(1);
     expect(mocks.actions.next).not.toHaveBeenCalled();
+  });
+
+  it("returns to the tactical invasion scene after the ground battle closes", () => {
+    mocks.state = {
+      tacticalStep: "INVASION",
+      activeInvasion: { phase: "GROUND_COMBAT" },
+      activeCombat: { id: "c1" },
+      speaker: null,
+    };
+    mocks.view = makeView({
+      phase: "GROUND_COMBAT",
+      planets: [makeView().planets[0]],
+      combatPlanets: ["horizon"],
+      inCombat: true,
+    });
+    const { rerender } = render(
+      <StrictMode>
+        <InvasionOverlay />
+      </StrictMode>,
+    );
+    expect(
+      screen.getByRole("dialog", { name: /^Invasion of / }),
+    ).toBeInTheDocument();
+
+    // Ground battle closed: the battle window is gone and the invasion scene is in front.
+    mocks.state = {
+      tacticalStep: "INVASION",
+      activeInvasion: { phase: "GROUND_COMBAT" },
+      activeCombat: null,
+      speaker: null,
+    };
+    mocks.view = makeView({
+      phase: "GROUND_COMBAT",
+      planets: [makeView().planets[0]],
+      combatPlanets: ["horizon"],
+      inCombat: false,
+    });
+    rerender(
+      <StrictMode>
+        <InvasionOverlay />
+      </StrictMode>,
+    );
+    expect(
+      screen.getByRole("dialog", { name: /^Invasion of / }),
+    ).toBeInTheDocument();
   });
 
   it("hides a trivial component invasion and advances it once (StrictMode)", async () => {

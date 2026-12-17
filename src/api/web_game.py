@@ -11,6 +11,7 @@ from src.core import (
     card_hold,
     component_text,
     faction_components,
+    invasion,
     reaction_prefs,
     rules_hooks,
     strategy_phase,
@@ -19,7 +20,7 @@ from src.core import (
 from src.core import chronicle as chronicle_core
 from src.core import epilogue as epilogue_core
 from src.core.components import ActionCardDef, ComponentCategory
-from src.core.game_state import GameState, PlayerState
+from src.core.game_state import GameState, PlayerState, TacticalStep
 from src.core.hex_grid import HexGrid
 from src.core.registry import StaticDataRegistry
 
@@ -568,6 +569,15 @@ def _build_game_state(
         # - samą aktywację) i czy inwazja tej akcji jest już zamknięta (bez ponownego startu).
         "tacticalMoved": state.tactical_moved,
         "invasionResolved": state.invasion_resolved,
+        # There is landable/bombardable work and no invasion open yet (a blocked entry into the
+        # INVASION step keeps tacticalStep=INVASION with invasion=None). Computed by the core
+        # empty-step rule (`invasion.is_empty_step`), view-only - never stored in the state/save.
+        "invasionPossible": (
+            state.tactical_step is TacticalStep.INVASION
+            and state.invasion is None
+            and not state.invasion_resolved
+            and not invasion.is_empty_step(state, registry, grid)
+        ),
         # Czy aktywny gracz ma w tej akcji taktycznej premię „+1 do ruchu jednego statku" z karty
         # (Ionian Fuel Refinery) - UI pokazuje wtedy ten sam przełącznik co dla Gravity Drive.
         "extraMoveBoostActive": any(

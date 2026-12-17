@@ -95,6 +95,9 @@ export function TacticalActionWindow() {
   // A spectator has no desk player, so the desk check below cannot hide this wizard for them.
   if (spectator) return null;
   if (!activeSystem) return null;
+  // While a fullscreen scene (invasion or battle) is open the action panel is hidden
+  // completely - no panel and no fold pill - and returns in its fixed place when it ends.
+  if (gameState?.activeInvasion != null || gameState?.activeCombat != null) return null;
   const turnColor = gameState?.activeTurnPlayer ?? gameState?.activePlayer ?? null;
   if (me?.network && desk && turnColor && desk.color !== turnColor) return null;
 

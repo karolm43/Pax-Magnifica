@@ -20,6 +20,7 @@ const ctx = (over: Partial<StepContext> = {}): StepContext => ({
   invasionOpen: false,
   invasionEstablish: false,
   invasionResolved: false,
+  invasionPossible: false,
   reactionPause: false,
   heldPlay: false,
   ownOffer: false,
