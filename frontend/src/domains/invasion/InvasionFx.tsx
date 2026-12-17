@@ -112,6 +112,7 @@ export function PlanetStage({
 }) {
   usePodSounds(ships);
   return (
+    <div className={styles.orbitFrame}>
     <div className={styles.stage} style={globeVars(globeR)}>
       <div className={styles.orbitRow} aria-label="Ships in orbit">
         {ships.map((ship, n) => (
@@ -153,6 +154,7 @@ export function PlanetStage({
         {children}
       </div>
       {strike}
+    </div>
     </div>
   );
 }

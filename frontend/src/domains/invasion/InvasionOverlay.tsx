@@ -65,6 +65,7 @@ function InvasionScene({ view }: { view: InvasionView }) {
       // The hand stays visible and usable like in the battle scene (user decision
       // 2026-12-09, T-0662): action cards reacting to the invasion stay under the hand.
       data-fullscreen-overlay=""
+      data-invasion-scene=""
       {...KEEPS_HAND}
       label={`Invasion of ${systemName ?? ""}`}
       style={{ "--att-rgb": attacker?.rgb ?? "148 163 184" } as CSSProperties}
@@ -74,8 +75,8 @@ function InvasionScene({ view }: { view: InvasionView }) {
         style={{ backgroundImage: `url("${INVASION_BG}")` }}
         aria-hidden="true"
       />
-      <header className={styles.topBar}>
-        <span className={styles.title}>
+      <header data-scene-heading="">
+        <span>
           <IconRocket size={18} aria-hidden="true" />
           Invasion
           <small>
@@ -100,14 +101,7 @@ function InvasionScene({ view }: { view: InvasionView }) {
           </button>
         </span>
       </header>
-      <div
-        className={styles.planets}
-        style={{
-          flexDirection: "column",
-          alignItems: "stretch",
-          justifyContent: "flex-start",
-        }}
-      >
+      <div className={styles.planets}>
         <InvasionPanelBody />
       </div>
     </FullscreenWindow>

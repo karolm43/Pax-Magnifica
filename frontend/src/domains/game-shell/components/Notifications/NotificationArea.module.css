@@ -24,12 +24,21 @@
 
 /* Okno pełnoekranowe zakrywa nagłówek — komunikaty na środku jego paska tytułu. */
 :global(body:has([data-fullscreen-overlay])) .area {
-  top: max(12px, calc(var(--banner-slot-h, 0px) + 8px));
+  top: max(calc(var(--map-viewport-top, 0px) + 12px), calc(var(--banner-slot-h, 0px) + 8px));
 }
 
 /* A reaction banner over a full-screen window: below it (its measured bottom edge when it floats). */
 :global(body:has([data-reaction-banner]):has([data-fullscreen-overlay])) .area {
-  top: max(86px, calc(var(--banner-slot-h, 0px) + 8px));
+  top: max(calc(var(--map-viewport-top, 0px) + 12px), calc(var(--banner-slot-h, 0px) + 8px));
+}
+
+/* Match the reserved middle track of the invasion heading. A ground battle
+   above it has its own versus caption and must not inherit this placement. */
+:global(body:has([data-invasion-scene]):not(:has([data-fullscreen-overlay][data-kind]))) .area {
+  top: calc(max(var(--map-viewport-top, 0px), var(--banner-slot-h, 0px)) + 8px + var(--ds-window-head) / 2);
+  /* A second message grows down, never into the reaction slot. */
+  transform: translate(-50%, -17px);
+  width: min(32vw, 460px);
 }
 
 /* The Galactic Council: the agenda card stands in the middle, so messages use the column of the

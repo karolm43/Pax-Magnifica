@@ -13,16 +13,14 @@
    tactical trail and any held play visible; retain the shell's live hand reserve. */
 .overlay[data-fullscreen-overlay] {
   top: max(var(--map-viewport-top, 0px), var(--banner-slot-h, 0px));
-  padding-inline: 0;
-  padding-top: 0;
+  padding: 8px clamp(12px, 1.4vw, 28px);
   color: var(--ds-ink);
   background-color: var(--ds-deck);
 }
 
-/* Carry the dock inset inside the scenery. The outer clip must extend past the scrolling
-   column, not share its last pixel and clip roll/retreat controls at the same edge. */
+/* Keep the entire frame, including the bottom rule, above the live hand. */
 .overlay[data-fullscreen-overlay][data-keeps-hand] {
-  padding-bottom: 0;
+  padding-bottom: calc(var(--hand-dock-clear, 54px) + 10px);
 }
 
 .stage {
@@ -33,9 +31,10 @@
   min-height: 0;
   flex: 1;
   gap: var(--ds-space-tight);
-  padding: 8px 20px calc(var(--hand-dock-clear, 54px) + 12px);
+  padding-bottom: var(--ds-space-sm);
+  border: 1px solid var(--ds-h22);
+  border-radius: var(--ds-radius-overlay);
   overflow: hidden;
-  animation: overlayIn var(--ds-dur-fast) ease-out both;
 }
 
 /* Grafika tła (podmienna) + przyciemnienie i winieta dla czytelności paneli. */
@@ -79,22 +78,11 @@
 
 /* --- Pasek tytułu --- */
 .topBar {
-  position: relative;
-  min-height: var(--ds-window-head);
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  align-items: center;
-  gap: 12px;
-  padding: 8px 16px;
-  border: 1px solid rgb(var(--ds-cta-rgb) / 0.28);
-  background: var(--ds-deck);
-  backdrop-filter: blur(6px);
-  animation: frameGlow 6s ease-in-out infinite;
+  isolation: isolate;
 }
 
 /* One plate for the whole window (both combats): cut corners as in the other TI windows. The
    fleets have none: they fly in one scene (`.scene`) behind both sides. */
-.topBar,
 .center {
   border-radius: var(--ds-radius-xs);
   clip-path: polygon(
@@ -107,27 +95,7 @@
   );
 }
 
-.topTitle {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  font-family: var(--ti-font-title);
-  font-size: 18px;
-  font-weight: var(--weight-title);
-  letter-spacing: 0.08em;
-  white-space: nowrap;
-  text-transform: uppercase;
-  color: color-mix(in oklab, var(--ti-gold-hi) 14%, var(--ds-ink-hi));
-}
-
 .topTitle small {
-  font-family: var(--font-text);
-  font-size: 14px;
-  font-weight: 500;
-  letter-spacing: 0.02em;
-  text-transform: none;
-  color: var(--ds-ink-lo);
   /* T-0438 (review item 11): the planet + system name wraps to a second line, never "...";
      the full text is in `title`. */
   min-width: 0;
@@ -201,13 +169,15 @@
 /* --- Pole bitwy --- */
 .field {
   position: relative;
+  container-type: size;
   flex: 1 1 auto;
   min-height: 0;
   isolation: isolate;
   display: grid;
   grid-template-columns: minmax(0, 1fr) clamp(378px, 26vw, 448px) minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr);
-  gap: 12px;
+  /* Both fleets share the height of the taller roster, including during losses. */
+  grid-template-rows: auto auto minmax(0, 1fr) fit-content(40%);
+  gap: 8px 12px;
 }
 
 .field[data-hits] {
@@ -217,8 +187,10 @@
 /* --- Flota --- */
 .fleet {
   position: relative;
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-row: 1 / -1;
+  grid-template-rows: subgrid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   min-width: 0;
   min-height: 0;
@@ -283,11 +255,35 @@
   display: flex;
   align-items: center;
   gap: 10px;
+  min-height: 4em;
+  padding-inline: var(--ds-space-sm);
+  background: linear-gradient(90deg, var(--ds-deck), transparent);
+  border-inline-start: 2px solid rgb(var(--side-rgb));
 }
 
 .fleet[data-align="right"] .fleetHead {
   flex-direction: row-reverse;
   text-align: right;
+  background: linear-gradient(270deg, var(--ds-deck), transparent);
+  border-inline: 0 solid rgb(var(--side-rgb));
+  border-inline-end-width: 2px;
+}
+
+/* A stacked reaction and a full hand can leave a very shallow field. Free
+   space for the actual formation instead of laying it over the two captions. */
+@container (height < 300px) {
+  .fleet {
+    gap: 3px;
+    padding-block: 2px;
+  }
+
+  .fleetHead {
+    min-height: 0;
+  }
+
+  .fleet .rosterHold {
+    min-height: 0 !important;
+  }
 }
 
 .fleetWho {
@@ -1353,9 +1349,11 @@
 
 /* Spis jednostek strony. */
 .rosterHold {
-  flex: none;
+  grid-row: 4;
   display: flex;
-  align-items: flex-end;
+  align-items: start;
+  overflow-y: auto;
+  background: var(--ds-backdrop);
 }
 
 .roster {
@@ -1364,7 +1362,6 @@
   table-layout: fixed;
   border-collapse: collapse;
   font-size: 14px;
-  background: rgb(4 6 12 / 0.5);
 }
 
 .roster th {
@@ -1460,7 +1457,9 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  align-self: stretch;
+  grid-row: 1 / -1;
+  align-self: start;
+  max-height: 100%;
   min-height: 0;
   min-width: 0;
   scrollbar-gutter: stable both-edges;
@@ -1469,13 +1468,13 @@
      (the bottom tone of the plate's gradient). */
   --center-pad-x: 14px;
   --center-pad-y: 16px;
-  --center-floor: rgb(9 12 20);
+  --center-floor: var(--ds-deck);
   padding: var(--center-pad-y) var(--center-pad-x);
   overflow-y: auto;
-  border: 1px solid rgb(var(--ds-cta-rgb) / 0.3);
-  background: linear-gradient(180deg, rgba(16, 20, 33, 0.92), rgba(8, 11, 19, 0.9));
+  border: 1px solid var(--ds-h22);
+  background: linear-gradient(var(--ds-ground), var(--ds-deck));
   backdrop-filter: blur(6px);
-  animation: frameGlow 6s ease-in-out infinite;
+  box-shadow: var(--ds-bevel);
 }
 
 .roundBadge {
@@ -3101,15 +3100,6 @@
 }
 
 /* ================================ Animacje ================================ */
-@keyframes overlayIn {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
 @keyframes drift {
   to {
     transform: translate(260px, 130px);
@@ -3431,22 +3421,6 @@
   }
 }
 
-@keyframes frameGlow {
-  0%,
-  100% {
-    box-shadow:
-      0 0 0 1px rgb(var(--ds-cta-rgb) / 0.14),
-      0 0 22px rgb(var(--ds-cta-rgb) / 0.08),
-      inset 0 0 24px rgb(var(--ds-cta-rgb) / 0.04);
-  }
-  50% {
-    box-shadow:
-      0 0 0 1px rgb(var(--ds-cta-rgb) / 0.3),
-      0 0 34px rgb(var(--ds-cta-rgb) / 0.18),
-      inset 0 0 34px rgb(var(--ds-cta-rgb) / 0.08);
-  }
-}
-
 @keyframes screenShake {
   0%,
   100% {
@@ -3639,6 +3613,15 @@
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto;
     overflow-y: auto;
+  }
+
+  .fleet,
+  .center {
+    grid-row: auto;
+  }
+
+  .fleet {
+    grid-template-rows: auto auto minmax(160px, 1fr) auto;
   }
 
   .stage {
@@ -4145,6 +4128,10 @@
   justify-content: space-between;
   gap: 8px 24px;
   padding: 4px 18px;
+}
+
+.techBar:empty {
+  display: none;
 }
 
 /* ── PLANSZA NOWEJ RUNDY (RoundStamp) ───────────────────────────────────────

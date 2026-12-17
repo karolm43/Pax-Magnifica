@@ -1,16 +1,32 @@
-/* Invasion body inside the tactical action panel (T-0640): the simple-path landing chips
-   and the unified body layout. */
+/* The same stage and command strip stay in place for every step. Exceptional
+   extra groups (Plasma Scoring, Custodians) can grow the outer scroll. */
 .body {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(210px, 1fr) auto minmax(56px, auto);
+  justify-items: center;
+  align-items: center;
+  min-height: 0;
   min-width: 0;
+}
+
+.brief {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
+  background: var(--ds-ground);
+  border-top: 1px solid var(--ds-h22);
 }
 
 .box {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: var(--ds-space-md);
+  padding: 4px;
 }
 
 .note {
@@ -26,19 +42,19 @@
 
 .armed {
   flex: 1 1 130px;
-  min-height: var(--ds-btn-h-xl);
+  min-height: var(--ds-btn-h-lg);
   padding: 4px 10px;
-  font-size: 12px;
+  font-size: var(--ds-fz-sm);
   font-weight: 700;
-  color: var(--ds-ink, #e2e8f0);
+  color: var(--ds-ink);
   border-radius: var(--ds-radius-md);
   cursor: pointer;
-  border: 1px solid var(--ds-h14, rgba(255, 255, 255, 0.14));
+  border: 1px solid var(--ds-h22);
   background: var(--ds-ground-2);
 }
 
 .armed[aria-pressed="true"] {
-  color: var(--ds-ink-hi, #fff);
+  color: var(--ds-ink-hi);
   background: var(--ds-select-wash);
   border-color: var(--ds-select);
 }
@@ -53,62 +69,30 @@
   outline-offset: var(--ds-focus-gap);
 }
 
-/* One centred planet stage per row. */
+/* Size containment gives the orbit art a reference height independent of
+   the card contents. A single target stays centred, never page-wide. */
 .targets {
+  grid-row: 1;
+  align-self: stretch;
+  width: 100%;
+  container-type: size;
   display: flex;
-  flex-direction: column;
-  gap: 10px;
+  justify-content: safe center;
+  gap: var(--ds-space-sm);
   min-width: 0;
+  overflow: auto;
+  padding: 10px;
 }
 
 .targets > article {
   box-sizing: border-box;
-  clip-path: none;
-  border-radius: var(--ds-radius-md);
-  background: var(--ds-ground-2);
-  padding: 10px;
-  flex: none;
-  width: 100%;
-  max-width: none;
+  flex: 1 0 min(350px, 100%);
+  max-width: 600px;
 }
 
-.body[data-landing-panel] {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  scrollbar-gutter: stable;
-  scrollbar-width: thin;
-}
-
-.body[data-landing-panel] > .box {
-  order: -1;
-  flex: none;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(124px, 42%);
-  align-items: stretch;
-}
-
-.body[data-landing-panel] > .box > button {
-  height: auto;
-  white-space: normal;
-}
-
-/* The full landing hint below the picker already explains the map gesture. */
+/* The full landing hint above the picker already explains the gesture. */
 .body[data-landing-panel] > .box > span:has(+ .armedRow) {
   display: none;
-}
-
-.body[data-landing-panel] .targets {
-  flex: 1 0 196px;
-  overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-gutter: stable;
-  overscroll-behavior: contain;
-}
-
-.body[data-landing-panel] .armed {
-  min-height: var(--ds-btn-h-lg);
-  overflow-wrap: anywhere;
 }
 
 /* Defender-side mount in a networked tactical invasion (same anchor as the action panel). */

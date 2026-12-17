@@ -172,6 +172,13 @@ function scrollGeometry(el: HTMLElement, { height, view, top }: { height: number
   fireEvent.scroll(el);
 }
 
+it("shares the roster track between fleets without stretching short round cards", () => {
+  expect(rule(".fleet")).toContain("grid-template-rows: subgrid");
+  expect(rule(".rosterHold")).toContain("align-items: start");
+  expect(rule(".center")).toContain("align-self: start");
+  expect(rule(".center")).toContain("max-height: 100%");
+});
+
 describe("assign hits with Munitions Reserves and a reroll block (review N1)", () => {
   it("keeps both roll columns before the pinned assignment controls and their cue", () => {
     renderCenter(assignView());
@@ -199,7 +206,7 @@ describe("assign hits with Munitions Reserves and a reroll block (review N1)", (
     expect(sticky).toMatch(/bottom:\s*0/);
     expect(sticky).toMatch(/background:\s*var\(--center-floor\)/);
     expect(sticky).toMatch(/0 var\(--center-pad-y, 16px\) 0 var\(--center-floor\)/);
-    expect(rule(".center")).toMatch(/--center-floor:\s*rgb\(\d+ \d+ \d+\)/);
+    expect(rule(".center")).toContain("--center-floor: var(--ds-deck)");
   });
 });
 
@@ -317,6 +324,10 @@ it("clears the entire battle scene once, including its header, not just the Roun
     /max\(var\(--map-viewport-top, 0px\), var\(--banner-slot-h, 0px\)\)/,
   );
   expect(rule(".center")).not.toContain("--banner-clear");
+  expect(rule(".overlay[data-fullscreen-overlay][data-keeps-hand]")).toContain(
+    "padding-bottom: calc(var(--hand-dock-clear, 54px) + 10px)",
+  );
+  expect(rule(".stage")).not.toContain("--hand-dock-clear");
 });
 
 describe("battle unit tags show the whole name (T-0494, WINDOWS_VERIFY G)", () => {

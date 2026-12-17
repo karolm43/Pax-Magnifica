@@ -40,6 +40,103 @@
   margin: auto;
 }
 
+/* A fine lit edge ties the independent Council and grant frames to the research
+   and combat scenes. Don't change their measured header heights or portal order. */
+:global([data-council]) > header,
+:global([data-grant-window]) > header,
+.sceneShell[data-fullscreen-overlay] > div > header,
+:global([data-scene-heading]) {
+  background: linear-gradient(90deg, var(--ds-ground), var(--ds-deck) 48%, var(--ds-ground));
+  box-shadow: var(--ds-bevel), inset 0 2px var(--ds-cta);
+  border-bottom: 1px solid var(--ds-h22);
+}
+
+/* Keep the same aperture through the approach, battle and return. The dark
+   surround continues behind the hand, but the art stops at the frame. */
+:global([data-fullscreen-overlay][data-keeps-hand])::before {
+  content: "";
+  position: fixed;
+  inset: var(--map-viewport-top, 0px) 0 auto;
+  height: max(0px, calc(var(--banner-slot-h, 0px) - var(--map-viewport-top, 0px)));
+  background: var(--ds-deck);
+  pointer-events: none;
+}
+
+:global([data-scene-heading]) {
+  position: relative;
+  flex: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--ds-space-md);
+  min-height: var(--ds-window-head);
+  padding: 6px var(--ds-space-lg);
+}
+
+:global([data-scene-heading]) > :first-child {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-sm);
+  min-width: 0;
+  font: var(--weight-title) var(--ds-h3)/1.1 var(--ds-font-display);
+  color: var(--ds-ink-hi);
+  white-space: nowrap;
+}
+
+:global([data-scene-heading]) > :first-child > svg {
+  flex: none;
+  color: var(--ds-cta);
+}
+
+:global([data-scene-heading]) small {
+  font: 500 var(--ds-fz-sm)/1.2 var(--ds-font-text);
+  color: var(--ds-ink-lo);
+  white-space: normal;
+}
+
+:global([data-scene-heading]) > :last-child {
+  justify-self: end;
+}
+
+/* A three-planet location must not lose the last name to the versus column. */
+@media (max-width: 1440px) {
+  :global([data-scene-heading]) > :first-child {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    row-gap: 0;
+  }
+
+  :global([data-scene-heading]) > :first-child > svg {
+    grid-row: span 2;
+  }
+
+  :global([data-scene-heading]) small {
+    grid-column: 2;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* The invasion remains mounted below ground combat. On removal of the
+     battle, bring that same surface back into focus, without a timer. */
+  :global([data-invasion-scene]) {
+    transition: filter 260ms ease-out;
+  }
+
+  :global(#ds-scene-portal-root:has([data-kind="ground"][data-keeps-hand]) [data-invasion-scene]) {
+    filter: brightness(0.45);
+  }
+
+  .sceneShell[data-kind="ground"] {
+    transition: opacity 260ms ease-out;
+  }
+
+  @starting-style {
+    .sceneShell[data-kind="ground"] {
+      opacity: 0;
+    }
+  }
+}
+
 /*
  * "More below" cue anchor: the last child of the scrolling shell, zero tall so it takes no room,
  * stuck to the bottom of the visible part (the AppModal `FloatingBodyCue` pattern); the cue

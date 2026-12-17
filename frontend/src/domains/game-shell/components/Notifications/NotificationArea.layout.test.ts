@@ -13,8 +13,13 @@ describe("the notification column clears the reaction banner slot (T-0520)", () 
     const council = /data-council[\s\S]*?\.area\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
     expect(council).toMatch(/top:\s*max\(62px,\s*calc\(var\(--banner-slot-h, 0px\) \+ 8px\)\)/);
     expect(council).not.toMatch(/top:\s*62px\s*;/);
-    // All four placements clear the slot the same way.
-    expect(css.match(/var\(--banner-slot-h/g)).toHaveLength(5);
+    expect(css.match(/var\(--banner-slot-h/g)).toHaveLength(6);
+  });
+
+  it("limits invasion notices to the reserved centre track", () => {
+    const invasion = /data-invasion-scene[\s\S]*?\.area\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(invasion).toContain("var(--ds-window-head) / 2");
+    expect(invasion).toContain("width: min(32vw, 460px)");
   });
 
   it("the Council column keeps its old bottom edge when the banner pushes it down", () => {

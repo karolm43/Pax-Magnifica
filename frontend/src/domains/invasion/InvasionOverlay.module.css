@@ -8,27 +8,36 @@
  */
 .overlay {
   position: fixed;
-  inset: 0;
+  inset: max(var(--map-viewport-top, 0px), var(--banner-slot-h, 0px)) 0 0;
   z-index: var(--z-invasion-overlay, 2800);
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 14px 20px 18px;
+  padding: 8px clamp(12px, 1.4vw, 28px);
   color: var(--ds-ink);
-  background-color: #05070c;
+  background-color: var(--ds-deck);
   overflow: hidden;
-  animation: invIn 0.25s ease-out both;
+}
+
+.overlay[data-fullscreen-overlay][data-keeps-hand] {
+  padding-bottom: calc(var(--hand-dock-clear, 54px) + 10px);
+}
+
+.overlay > header {
+  grid-template-columns: minmax(0, 1fr) min(32vw, 460px) minmax(0, 1fr);
+  border: 1px solid var(--ds-h22);
+  border-radius: var(--ds-radius-overlay) var(--ds-radius-overlay) 0 0;
 }
 
 .backdrop {
   position: absolute;
-  inset: 0;
+  inset: 8px clamp(12px, 1.4vw, 28px) calc(var(--hand-dock-clear, 54px) + 10px);
+  border-radius: var(--ds-radius-overlay);
+  overflow: hidden;
   pointer-events: none;
-  background-color: #05070c;
+  background-color: var(--ds-ground-2);
   background-position: center;
   background-size: cover;
   background-repeat: no-repeat;
-  transition: background-image 0.4s;
 }
 
 /* Przyciemnienie + winieta + poświata koloru atakującego (czytelność kart nad grafiką). */
@@ -38,55 +47,11 @@
   inset: 0;
   background:
     radial-gradient(ellipse 70% 60% at 50% 40%, rgb(var(--att-rgb) / 0.12), transparent 70%),
-    linear-gradient(180deg, rgba(5, 7, 14, 0.22), rgba(4, 6, 12, 0.5));
+    linear-gradient(180deg, transparent, var(--ds-backdrop) 68%, var(--ds-deck) 88%);
 }
 
 .overlay > :not(.backdrop) {
   position: relative;
-}
-
-@keyframes invIn {
-  from {
-    opacity: 0;
-    transform: scale(0.99);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-/* --- Pasek --- */
-.topBar {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 16px;
-  padding: 8px 14px;
-  border: 1px solid rgba(214, 178, 94, 0.28);
-  border-radius: 10px;
-  background: linear-gradient(180deg, rgba(18, 22, 36, 0.9), rgba(9, 12, 20, 0.85));
-}
-
-.title {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-family: var(--ti-font-title);
-  font-size: 16px;
-  font-weight: var(--weight-title);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: color-mix(in oklab, var(--ti-gold-hi) 14%, var(--ds-ink-hi));
-}
-
-.title small {
-  font-family: var(--font-text);
-  font-size: 12px;
-  font-weight: 500;
-  letter-spacing: 0.02em;
-  text-transform: none;
-  color: var(--ds-ink-lo);
 }
 
 .phases {
@@ -162,18 +127,13 @@
    brightest ink readable over any art, whatever the picture behind it shows. */
 .hint {
   align-self: center;
-  width: min(920px, 100%);
   margin: 0;
-  padding: 6px 16px;
-  font-size: 12.5px;
+  padding: 5px 16px;
+  font-size: var(--ds-fz-sm);
   line-height: 1.45;
   text-align: center;
   color: var(--ds-ink-hi);
-  border: 1px solid var(--ds-h22);
-  border-radius: var(--ds-radius-overlay);
-  background: rgba(5, 7, 12, 0.82);
-  box-shadow: var(--ds-shadow-sm);
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+  background: var(--ds-ground);
 }
 
 /* Żeton Custodians (Mecatol Rex): baner nad kartami planet. */
@@ -188,36 +148,23 @@
   flex: 1;
   min-height: 0;
   display: flex;
-  justify-content: center;
-  align-items: stretch;
-  gap: 16px;
   overflow: auto;
-  padding: 4px;
+  border: 1px solid var(--ds-h22);
+  border-top: none;
+  border-radius: 0 0 var(--ds-radius-overlay) var(--ds-radius-overlay);
 }
 
 .planet {
   position: relative;
-  overflow: hidden;
-  flex: 1 1 340px;
-  max-width: 520px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 12px 14px;
-  --cut: 18px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-top-color: rgb(var(--ti-gold-rgb) / 0.3);
-  /* Płyta TI: ścięte rogi jak w pozostałych oknach (styles/tiChrome.css). */
-  border-radius: var(--ds-radius-xs);
-  clip-path: polygon(
-    var(--cut) 0,
-    100% 0,
-    100% calc(100% - var(--cut)),
-    calc(100% - var(--cut)) 100%,
-    0 100%,
-    0 var(--cut)
-  );
-  background: radial-gradient(ellipse 90% 45% at 50% 28%, rgba(60, 80, 130, 0.22), transparent 70%), linear-gradient(180deg, rgba(14, 18, 32, 0.8), rgba(7, 10, 18, 0.88));
+  overflow: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(44px, auto) minmax(0, 1fr) clamp(74px, 18cqh, 108px) 92px;
+  gap: 4px;
+  padding: 8px 10px;
+  border: 1px solid var(--ds-h22);
+  border-radius: var(--ds-radius-md);
+  background: linear-gradient(var(--ds-deck), var(--ds-backdrop) 32%, var(--ds-ground-2) 74%);
   transition: border-color 0.15s, box-shadow 0.15s;
 }
 
@@ -248,7 +195,7 @@
 /* Header row of the card: the planet and its state come from the shared
    `shared/ui/PlanetCard` core; this module only owns the row's layout. */
 .planetHead {
-  order: -1;
+  grid-row: 1;
   display: flex;
   flex: none;
   align-items: flex-start;
@@ -290,25 +237,29 @@
 /* Keep a heading and one force row visible in constrained cards (T-0498 S2).
    In the tactical column the card itself has room to grow with its contents. */
 .sides {
+  grid-column: 1;
+  grid-row: 3;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   min-height: 60px;
   overflow-y: auto;
   gap: 6px;
+  scrollbar-width: thin;
 }
 
 .side {
   min-width: 0;
-  padding: 6px 8px;
+  padding: 4px 6px;
   overflow-wrap: anywhere;
-  border-radius: 9px;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  text-align: center;
+  background: var(--ds-ground);
+  border-top: 1px solid var(--ds-h22);
 }
 
 .side h4,
 .orbit h4 {
-  margin: 0 0 6px;
+  margin: 0 0 3px;
+  line-height: 1.15;
   font-size: var(--text-data);
   letter-spacing: 0.16em;
   text-transform: uppercase;
@@ -329,9 +280,10 @@
 
 .structures {
   display: flex;
+  justify-content: center;
   flex-wrap: wrap;
   gap: 4px;
-  margin-top: 6px;
+  margin-top: 2px;
 }
 
 .chip {
@@ -346,6 +298,7 @@
    structure chips above - a full garrison no longer grows the card token by token. */
 .forceList {
   display: flex;
+  justify-content: center;
   flex-wrap: wrap;
   gap: 5px;
   margin: 0;
@@ -357,7 +310,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 3px 8px 3px 4px;
+  padding: 2px 6px;
   font-size: var(--text-data);
   color: var(--ds-ink);
   border: 1px solid rgba(255, 255, 255, 0.1);
@@ -366,12 +319,14 @@
 }
 
 .forceChip b {
+  white-space: nowrap;
   color: var(--ds-ink-hi);
   font-variant-numeric: tabular-nums;
 }
 
 .forceNote {
   color: var(--ds-ink-lo);
+  line-height: 1.1;
 }
 
 /* Sprite fits the box through --unit-fit (unitSprites.css), never fixed width/height. */
@@ -464,11 +419,40 @@ button.token {
 /* --- Stopka karty (działania podkroku) --- */
 /* Never shrinks and never pushed out (T-0498 S2): the force lists above scroll instead. */
 .foot {
+  grid-row: 4;
   display: flex;
   flex: none;
   flex-direction: column;
-  gap: 7px;
-  margin-top: auto;
+  gap: 4px;
+  justify-content: safe center;
+  overflow: auto;
+  text-align: center;
+}
+
+.foot:has(.waitReveal, .plasma) {
+  grid-column: 1 / -1;
+  grid-row: 2 / 5;
+  position: relative;
+  background: var(--ds-ground-2);
+}
+
+.foot:has(.waitReveal) .tokens,
+.foot:has(.waitReveal) .assignActions {
+  justify-content: center;
+}
+
+.foot:has(.stepper + .stepper) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.foot:has(.stepper + .stepper) .row {
+  grid-column: 1 / -1;
+}
+
+.foot > .note,
+.foot > .row {
+  justify-content: center;
 }
 
 .row {
@@ -506,16 +490,11 @@ button.token {
 }
 
 .stepSprite {
+  --unit-fit: 30px;
   display: grid;
   place-items: center;
   width: 30px;
   height: 34px;
-}
-
-.stepSprite :global(.unit-sprite),
-.stepSprite img {
-  height: 30px;
-  width: auto;
 }
 
 /* Stała szerokość liczby i przycisków: nic nie skacze, gdy liczba się zmienia. */
@@ -564,7 +543,7 @@ button.token {
   cursor: not-allowed;
 }
 .outcome {
-  align-self: flex-start;
+  align-self: center;
   padding: 4px 12px;
   font-size: 12px;
   font-weight: 800;
@@ -714,8 +693,11 @@ button.token {
 
 .bombardList {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 6px var(--ds-space-lg);
+  padding: 4px;
 }
 
 .bombardRow {
@@ -728,7 +710,8 @@ button.token {
 
 .bombardName {
   display: flex;
-  flex-direction: column;
+  align-items: baseline;
+  gap: 6px;
 }
 
 .bombardName small {
@@ -807,7 +790,7 @@ button.token {
 }
 
 @media (max-width: 900px) {
-  .topBar {
+  .overlay > header {
     grid-template-columns: 1fr;
   }
 
@@ -829,33 +812,122 @@ button.token {
 }
 
 /* --- Scena planety: orbita + okrągły glob --- */
-/* Preserve the flight geometry for bombardment and defence. The fullscreen
-   component window can compress the stage; tactical cards grow in a list. */
+/* InvasionFx positions shots, ships and globe in one 350px coordinate system.
+   Scale the whole artwork to its track, never the text or the controls. */
+.orbitFrame {
+  grid-row: 2;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  container-type: size;
+  overflow: clip;
+}
+
 .stage {
   position: relative;
-  flex: 0 1 350px;
+  align-self: center;
   height: 350px;
-  margin: 0 -4px;
+  transform: scale(min(1, tan(atan2(100cqh, 350px)), tan(atan2(100cqw, 240px))));
 }
 
-/* Show the tactical landing controls before the force summary and artwork. */
-[data-landing-panel] .planetHead {
-  order: -2;
+/* With an open hand there is more space beside the planet than below it.
+   The orbit and volley share the left track; the two forces stay paired. */
+@container (height < 470px) {
+  .planet {
+    grid-template-columns: minmax(0, 1fr) minmax(264px, 60%);
+    grid-template-rows: minmax(40px, auto) minmax(0, 1fr) 80px;
+    column-gap: 8px;
+  }
+
+  .planetHead {
+    grid-column: 1 / -1;
+  }
+
+  .orbitFrame {
+    grid-column: 1;
+    grid-row: 2 / 4;
+  }
+
+  .sides {
+    grid-column: 2;
+    grid-row: 2;
+    align-self: center;
+    height: min(100%, 104px);
+  }
+
+  .side {
+    display: flex;
+    flex-direction: column;
+    justify-content: safe center;
+    padding-inline: 3px;
+  }
+
+  .forceChip {
+    gap: 3px;
+    padding: 2px;
+    overflow-wrap: normal;
+    line-height: 1.1;
+  }
+
+  .forceSprite {
+    --unit-fit: 24px;
+  }
+
+  .foot {
+    grid-column: 2;
+    grid-row: 3;
+  }
+
+  .foot:has(.waitReveal) {
+    grid-row: 2 / 4;
+  }
+
+  .foot:has(.plasma) {
+    grid-column: 2;
+    grid-row: 2 / 4;
+  }
+
+  .planet:has(.stepper + .stepper) {
+    grid-template-rows: minmax(40px, auto) minmax(0, 1fr) 120px;
+  }
+
+  .foot:has(.stepper + .stepper) {
+    display: flex;
+  }
+
+  .foot:has(.stepper) .row {
+    flex-wrap: wrap;
+  }
+
+  .stepper {
+    grid-template-columns: minmax(0, 1fr) 36px 3ch 36px;
+  }
+
+  .stepBtn {
+    width: 36px;
+    height: 36px;
+  }
+
+  .stagedNote {
+    min-width: 0;
+  }
 }
 
-[data-landing-panel] .planet > .foot {
-  order: -1;
-  margin-top: 0;
+@container (height < 240px) {
+  .planet {
+    padding-block: 4px;
+    gap: 2px;
+  }
+
+  .side {
+    padding-block: 2px;
+  }
+
+  .forceSprite {
+    --unit-fit: 20px;
+  }
 }
 
 @media (max-height: 900px) {
-  /* The fullscreen component card has even less height below its phase
-     track. Only collapse artwork when landing steppers need that room. */
-  [data-landing-panel] .stage,
-  .planets .planet:has(.stepper) .stage {
-    display: none;
-  }
-
   .stepper {
     grid-template-columns: minmax(0, 1fr) 36px 3ch 36px;
   }
@@ -869,11 +941,6 @@ button.token {
     gap: 4px;
   }
 
-  .planets .planet:has(.stepper) {
-    gap: 5px;
-    padding-block: 6px;
-    min-height: min-content;
-  }
 }
 
 
@@ -1508,15 +1575,10 @@ button.token {
 }
 
 .pod {
+  --unit-fit: 34px;
   display: grid;
   place-items: center;
   filter: drop-shadow(0 0 6px rgba(251, 146, 60, 0.8));
-}
-
-.pod :global(.unit-sprite),
-.pod img {
-  height: 34px;
-  width: auto;
 }
 
 /* Zrzut z orbity na powierzchnię (krok Commit). */
@@ -1585,6 +1647,10 @@ button.token {
   flex-wrap: wrap;
   gap: 6px 24px;
   padding: 0 16px;
+}
+
+.techRow:empty {
+  display: none;
 }
 
 /* Znaczniki przy rzucie: modyfikator wyniku (Antimass) i dodatkowa kość (Plasma Scoring). */

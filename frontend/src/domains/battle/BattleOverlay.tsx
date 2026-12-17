@@ -529,7 +529,7 @@ function Battlefield({
         aria-hidden="true"
       />
       <div className={styles.stars} aria-hidden="true" />
-      <header className={styles.topBar}>
+      <header className={styles.topBar} data-scene-heading="">
         <span className={styles.topTitle}>
           <IconSwords size={18} aria-hidden="true" />
           {view.kind === "ground" ? "Ground Combat" : "Space Combat"}

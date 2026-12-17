@@ -66,6 +66,31 @@
   pointer-events: auto;
 }
 
+/* The map HUD is behind these scenes. Its two slot widths would squeeze the
+   active player's name into the first tab and pull the hand off centre. */
+:global(body:has([data-keeps-hand])) .dock {
+  --dock-left-min: 12px;
+  --dock-right-clear: 12px;
+  --dock-side: 12px;
+}
+
+/* The active player is already named in the visible site bar. Give that
+   column to the six categories and reaction tools, even at full tray width. */
+@container hand-dock (width > 420px) {
+  :global(body:has([data-keeps-hand])) .bar {
+    grid-template-columns: auto auto;
+    justify-content: space-between;
+  }
+
+  :global(body:has([data-keeps-hand])) .who {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
 /* Pasek nagłówka: kto, segmenty kategorii, przycisk zwijania. */
 /* Three columns: who | category tabs | tools. The tools column never shrinks below its
    content (contextual buttons such as Boosts must not slide under the Techs tab); the
@@ -715,7 +740,7 @@
 }
 
 /* Bardzo wąski dok: narzędzia tylko ikonami (nazwa i opis zostają w dymku i dla czytników). */
-@container hand-dock (max-width: 780px) {
+@container hand-dock (max-width: 900px) {
   /* No room for a name: the emblem says who, the name stays for screen readers. */
   .whoName {
     position: absolute;

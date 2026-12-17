@@ -69,6 +69,9 @@ the shared primitives, in the game too. The designer owns the look and compositi
 - Stage I reveal at 1280/1366/1920: back and face are one card at its real proportions, nothing stretched, the flip
   reads as the card turning over, both cards balanced and readable; reduced motion shows the face without a flip.
 - T-0668 row-misalignment and side-inset findings are zero for DS primitives and for these screens.
+- Lobby room seat map preview (top right, `fuzz_reports/shell/shots/lobby-room__1366.png`; user report 2026-12-17):
+  the seat markers fit the map hexes (today the P1..P6 hexes are larger than the map tiles and overlap them), the
+  map is large enough to read the layout, and the caption is readable (not small grey text).
 - No text under 12 px; `tokenDiscipline.test.ts`, DS, styles and page tests green; Opus shot check on the after-shots.
 
 ## QA

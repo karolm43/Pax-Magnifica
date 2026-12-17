@@ -518,6 +518,7 @@ function InvasionSession({
         { "--att-rgb": attacker?.rgb ?? "148 163 184" } as CSSProperties
       }
     >
+      <div className={styles.brief}>
       <p className={inv.hint}>
         {view.source && phase === "COMMIT"
           ? COMPONENT_COMMIT_HINT
@@ -541,6 +542,7 @@ function InvasionSession({
           ))}
       </div>
 
+      </div>
       {isAttacker &&
         view.custodians &&
         (phase === "BOMBARDMENT" || phase === "COMMIT") &&

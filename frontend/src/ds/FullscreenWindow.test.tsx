@@ -166,6 +166,15 @@ describe("FullscreenWindow", () => {
     expect(scrollTop).toBe(140);
   });
 
+  it("only dissolves into and out of ground combat when motion is allowed", () => {
+    const css = readFileSync(resolve(__dirname, "FullscreenWindow.module.css"), "utf-8");
+    const [base, motion] = css.split("@media (prefers-reduced-motion: no-preference)");
+    expect(base).not.toContain("transition:");
+    expect(motion).toContain('[data-kind="ground"][data-keeps-hand]');
+    expect(motion).toContain("transition: filter 260ms");
+    expect(motion).toMatch(/@starting-style\s*{\s*\.sceneShell\[data-kind="ground"\]\s*{\s*opacity: 0/);
+  });
+
   // The browser visual check (T-0529) measured dy -29px: the global
   // `[data-fullscreen-overlay]` rule in styles/overlays.css reserves the hand dock's height at
   // the bottom and outranks the shell's `padding: 20px`. Both sides now derive from the one

@@ -205,8 +205,17 @@ describe("InvasionOverlay.module.css layout contract (T-0498)", () => {
 
   it("F: the hint has a scrim background and the brightest ink over the planet art", () => {
     const hint = block(".hint");
-    expect(hint).toMatch(/background:\s*rgba\(5, 7, 12, 0\.\d+\)/);
+    expect(hint).toMatch(/background:\s*var\(--ds-ground\)/);
     expect(hint).toMatch(/color:\s*var\(--ds-ink-hi\)/);
+  });
+
+  it("keeps the orbit, paired forces and controls on the same tracks during landing", () => {
+    expect(block(".orbitFrame")).toContain("grid-row: 2");
+    expect(block(".orbitFrame")).toContain("container-type: size");
+    expect(block(".sides")).toContain("grid-row: 3");
+    expect(block(".foot")).toContain("grid-row: 4");
+    expect(css).not.toContain("[data-landing-panel] .stage");
+    expect(block(".overlay")).toContain("max(var(--map-viewport-top, 0px), var(--banner-slot-h, 0px))");
   });
 
   it("S2: the force sides shrink and scroll, the footer never does", () => {

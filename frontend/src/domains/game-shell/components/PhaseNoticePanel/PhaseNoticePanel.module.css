@@ -98,6 +98,26 @@
   background: var(--ds-h14);
 }
 
+/* Invasion reserves the centre of its header for short notices. */
+:global(body:has([data-invasion-scene])) .panel {
+  width: fit-content;
+  max-width: 100%;
+  padding: 2px 8px;
+  border: 1px solid var(--ds-h22);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-ground-2);
+  box-shadow: none;
+  animation: none;
+  gap: var(--ds-space-sm);
+}
+
+:global(body:has([data-invasion-scene])) .text {
+  flex: 1;
+  flex-direction: row;
+  align-items: baseline;
+  gap: var(--ds-space-sm);
+}
+
 /* Błąd — mocniejszy akcent (border-left już nadany inline przez --accent). */
 .panel[data-kind="error"] {
   border-left-color: rgb(var(--ds-sig-danger) / 0.9);
