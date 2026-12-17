@@ -35,6 +35,8 @@ the official cards, and the whole DS file reads as one body of work after T-0688
 - Reviewer: Opus in a fresh session, blind test as defined in T-0688 Context (~20 entries from these maps + ~10
   official, shuffled, unlabelled), then a second unblinded read of 3 whole factions (all their DS entries) for
   faction voice and cross-entry repetition.
+- Process (user decision 2026-12-17): early calibration (~20 entries, blind round) before the rest; batches with a
+  whole-map read after each; see docs/LORE_STYLE.md §7.
 
 ## Steps
 

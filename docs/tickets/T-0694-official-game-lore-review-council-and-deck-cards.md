@@ -31,6 +31,8 @@ flavour. Good entries stay; weak ones are rewritten; printed flavour is never to
 - Facts: card texts in `assets/data/**`; faction and Council lore in `frontend/src/entities/lore/factionLore.ts`
   (read only).
 - Guards and reviewer: as in T-0692.
+- Process (user decision 2026-12-17): early calibration (~20 entries, blind round) before the rest; batches with a
+  whole-map read after each; see docs/LORE_STYLE.md §7.
 
 ## Steps
 

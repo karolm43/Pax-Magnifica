@@ -30,6 +30,8 @@ the guide says, what was rewritten where, and the best before / after pairs.
   (read only) first.
 - Guards and reviewer: as in T-0692.
 - Summary inputs: `docs/LORE_STYLE.md`, `docs/audit/2026-12-17/lore/T-0688.md` .. `T-0694.md`.
+- Process (user decision 2026-12-17): early calibration (~20 entries, blind round) before the rest; batches with a
+  whole-map read after each; see docs/LORE_STYLE.md §7.
 
 ## Steps
 

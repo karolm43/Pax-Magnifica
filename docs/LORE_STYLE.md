@@ -9,7 +9,8 @@ variant texts of Black Spectrum, Absol and Discordant Stars (`assets/data/**`, `
 The guide teaches by example. It has no length targets and no shares of anything: every rule here is a
 judgement you make by reading one entry next to a printed one. Each official example is quoted exactly as it
 appears in the corpus, `*italics*` and line breaks included; the id in backticks is its key in the lore file.
-Entries marked "model" were written for this guide and are not in any lore file.
+Entries marked "model" were written for this guide and are not in any lore file. They show the standard to
+reach, not a shape to follow: do not reproduce their structure across a set (section 7).
 
 ## 1. What card flavour is for
 
@@ -1049,6 +1050,28 @@ questions 9 and 13 need the entries around it in the lore file. Any "no" sends t
    once more when every entry is done, looking only at how each entry opens. Where a run of entries starts
    the same way (the name and a verb, "Every ...", "When ...", a quoted line), rewrite some of them so the
    openings vary the way the printed ones do ("Openings" in section 2).
+
+A ticket that rewrites a whole map also follows three rules (user decision 2026-12-17):
+
+- Early calibration. The writer first writes about 20 entries spread across the ticket's scope. The
+  orchestrator runs a blind review on them, and only then does the writer write the rest, with the
+  reviewer's notes applied. The final blind round on a fresh sample still runs at the end.
+- Batches. Write one faction, or a dozen or so entries, at a time. After each batch, read the whole map
+  written so far for repeated openers, closers, registers and scene templates. Step 9 is this same read; do
+  it after every batch as well as at the end.
+- Models. The model entries in this guide show the standard to reach. Do not copy their structure: a set of
+  system entries that all end on how crews behave there is the `d121` and empty-system models repeated.
+
+The LORE-1 blind rounds kept finding templates that each entry passed on its own and that showed only when
+many entries were read together. Check every batch for these:
+
+- a statement of the faction's habit, then a short dry closer naming the faction;
+- a council chamber and the delegates' reaction;
+- a quoted question, "the envoy asked", and a witty deflection;
+- a turn on dusk or nightfall;
+- closers about who comes later: witnesses who arrive afterwards, visitors who stay;
+- a setting sentence followed by "crews do X";
+- dry wit crowding out the other registers of section 2.
 
 Rewrite freely. An entry that exists is not a reason to keep it; keeping a weak line because it is already
 in the file is the failure this guide exists to stop.

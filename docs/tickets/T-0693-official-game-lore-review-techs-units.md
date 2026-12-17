@@ -28,6 +28,8 @@ rewritten.
   (read only). Read the T-0692 entries of the same faction first so a faction keeps one voice.
 - Guards and reviewer: as in T-0692 (string values only; reviewer not Opus, 25 rewritten + 5 kept, checklist,
   flags only).
+- Process (user decision 2026-12-17): early calibration (~20 entries, blind round) before the rest; batches with a
+  whole-map read after each; see docs/LORE_STYLE.md §7.
 
 ## Steps
 

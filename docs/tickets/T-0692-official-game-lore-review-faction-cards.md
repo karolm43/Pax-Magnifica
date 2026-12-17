@@ -33,6 +33,8 @@ rewritten; printed flavour is never touched.
   structure unchanged; string values only.
 - Reviewer: Opus in a fresh session, blind test as defined in T-0688 Context (~15 rewritten + ~5 kept entries
   + ~10 official leader / action-card entries, shuffled, unlabelled).
+- Process (user decision 2026-12-17): early calibration (~20 entries, blind round) before the rest; batches with a
+  whole-map read after each; see docs/LORE_STYLE.md §7.
 
 ## Steps
 
