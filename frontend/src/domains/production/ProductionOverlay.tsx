@@ -26,9 +26,9 @@ import styles from "./ProductionOverlay.module.css";
  * (`ActionPanelFrame`), at the same anchor. Tactical production lives inside `TacticalActionWindow`
  * (the action panel already on screen), so this host stays out of its way while the panel owns the
  * step. Only the producing player's seat sees it; spectators/bystanders see nothing. A card grant
- * during combat mounts on `--z-grant-window` (3180), while the battle sits in `#ds-portal-root`
- * (`--z-app-modal` 3500) above it: the battle stays visible and is never covered by this panel
- * (T-0569 re-check).
+ * during combat mounts in #root on `--z-grant-window` (2950), below the battle's KEEPS_HAND scene
+ * portal layer (`--z-scene-portal` 3000) and the hand dock (3050): the battle stays visible and
+ * is never covered by this panel (T-0569 re-check; T-0662 user order dock > battle > grant).
  */
 export function ProductionOverlay() {
   const params = useParams<{ mapid: string }>();

@@ -926,9 +926,11 @@ export function BattleOverlay() {
       />
     );
   }
-  // T-0569 re-check: the battle is a FullscreenWindow in #ds-portal-root (--z-app-modal 3500),
-  // above a production grant panel (--z-grant-window 3180), so production never covers a pending
-  // battle. It stays rendered and needs no "waiting" pill.
+  // T-0569 re-check + T-0662 (user 2026-12-17 order dock > battle > grant): the battle is a
+  // KEEPS_HAND FullscreenWindow in #ds-scene-portal-root (--z-scene-portal 3000), above a
+  // production grant panel in #root (--z-grant-window 2950) and below the hand dock (3050), so
+  // production never covers a pending battle while the hand stays playable. It stays rendered and
+  // needs no "waiting" pill.
   return (
     <Battlefield
       view={view}

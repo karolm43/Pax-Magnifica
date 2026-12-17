@@ -46,20 +46,28 @@
   --z-invasion-overlay: 2800;
   --z-exploration-overlay: 2850;
   --z-battle-overlay: 2900;
+  /* Stacking context of the hand-keeping scenes (`ds/base.css` #ds-scene-portal-root,
+     `FullscreenWindow` with data-keeps-hand: battle and invasion): below the hand dock (3050)
+     so the hand stays visible and playable over a battle, above the map UI. Covering scenes
+     (relic reveal, exploration, setup) and modals/popovers stay in #ds-portal-root at
+     --z-app-modal. */
+  --z-scene-portal: 3000;
   --z-bottom-dock: 3050;
   --z-hold-banner: 3070;
   --z-toast: 3100;
   --z-table-roll: 3150;
-  /* A production granted by a card during combat (T-0440): its owner acts in the production
-     window while the battle stays mounted underneath, so it sits above the battle window
-     (2900) and the hand dock (3050), yet below modals (3500) and the reaction banner (3550). */
-  --z-grant-window: 3180;
+  /* A production granted by a card during combat (T-0440), final order by the user decision
+     2026-12-17 recorded in T-0662: dock (3050) > battle (scene portal 3000) > grant (2950).
+     The owner acts in the production window while the battle stays mounted above it (T-0569)
+     and the hand dock stays above the battle. Above Council/technology (2700), below modals
+     (3500) and the reaction banner (3550). */
+  --z-grant-window: 2950;
 
   /* MODALS - Settings, shortcuts and popovers (3000-3999) */
   --z-header-menu: 3300;
-  /* Relic reveal scene (T-0529): was a hard-coded 3300 in RelicReveal.module.css; the token
-     keeps exactly that stacking - above the battle window and dock, below modals (3500) and the
-     reaction banner (3550). */
+  /* Relic reveal scene (T-0529): was a hard-coded 3300 in RelicReveal.module.css; the covering
+     scene keeps the old modal portal root (#ds-portal-root, T-0662) and this local layer keeps
+     it above the battle window and dock, below modals (3500) and the reaction banner (3550). */
   --z-relic-reveal: 3300;
   /* Guided UI Tour spotlight, callout and offer card: above the hand dock and dice, below modals. */
   --z-tutorial: 3400;
@@ -73,9 +81,9 @@
   --z-app-modal: 3500;
   --z-smooth-popover: 3500;
   /* Reaction / held-play banner (ReactionBannerShell): one fixed top slot that no decision window,
-     Decisions panel or strategy-card fan covers - user decision 2026-12-09 (AGENTS.md "Window
-     layout", T-0434). Above every modal, below tooltips. `--z-hold-banner` stays for the hold
-     controls and the claimable-objectives chip, which must not rise above modals. */
+     Decisions panel, strategy-card fan or scene portal covers - user decision 2026-12-09 (AGENTS.md
+     "Window layout", T-0434). Above every modal, below tooltips. `--z-hold-banner` stays for the
+     hold controls and the claimable-objectives chip, which must not rise above modals. */
   --z-reaction-banner: 3550;
 
   /* TOOLTIPS/POPOVERS - Hover tooltips, popovers (4000-4999) */
@@ -83,6 +91,8 @@
   --z-map-unit-details: 4100;
   --z-map-planet-details: 4100;
   --z-tooltip: 4500;
+  /* Game setup is a covering scene and stays in #ds-portal-root (T-0662); this layer orders it
+     in that modal context above the modal default and below the faction briefing / intro. */
   --z-setup-overlay: 4500;
   /* Faction briefing window (T-0617): opens on top of the setup overlay and below the intro. */
   --z-faction-briefing: 4501;

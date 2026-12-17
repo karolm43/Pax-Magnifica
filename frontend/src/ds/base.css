@@ -71,9 +71,17 @@ body {
   background: rgb(var(--ds-accent-rgb) / 0.35);
 }
 
+/* Modal layer (Modals, Drawers, Popovers, Tooltips): above the hand dock. */
 #ds-portal-root {
   position: relative;
   z-index: var(--z-app-modal, 3500);
+}
+
+/* Scene layer (FullscreenWindow scenes: battle, exploration, invasion, relic, setup): below the
+   hand dock so the hand stays visible and playable during a battle, above the map UI. */
+#ds-scene-portal-root {
+  position: relative;
+  z-index: var(--z-scene-portal, 3000);
 }
 
 /* hiddenFrom / visibleFrom. Only the sm breakpoint is used; add a pair here

@@ -25,22 +25,36 @@ import { radius, spacing, type SizeKey } from "./styleProps";
 import { playUi } from "@/shared/audio/uiSounds";
 import classes from "./ds.module.css";
 
-/* ── Portal root ──────────────────────────────────────────────────────────
- * Every floating surface portals into one node, so closed overlays never
- * leave a trail of empty divs on <body>. */
+/* ── Portal roots ─────────────────────────────────────────────────────────
+ * Two nodes on <body>, each its own stacking context, so closed overlays never leave a trail of
+ * empty divs. - #ds-portal-root (modal layer, --z-app-modal): Modals, Drawers, Popovers, Tooltips,
+ *   above the hand dock. - #ds-scene-portal-root (scene layer, --z-scene-portal): FullscreenWindow
+ *   scenes, below the hand dock so the hand stays visible and playable. Both roots are created
+ *   lazily and reused (StrictMode double renders never duplicate them). */
 
 let portalRoot: HTMLElement | null = null;
-export function getPortalRoot() {
+let scenePortalRoot: HTMLElement | null = null;
+
+function ensurePortalRoot(id: string, cached: HTMLElement | null): HTMLElement | null {
   if (typeof document === "undefined") return null;
-  if (!portalRoot) {
-    portalRoot = document.getElementById("ds-portal-root");
-    if (!portalRoot) {
-      portalRoot = document.createElement("div");
-      portalRoot.id = "ds-portal-root";
-      document.body.appendChild(portalRoot);
-    }
+  if (cached?.isConnected) return cached;
+  let root = document.getElementById(id);
+  if (!root) {
+    root = document.createElement("div");
+    root.id = id;
+    document.body.appendChild(root);
   }
+  return root;
+}
+
+export function getPortalRoot() {
+  portalRoot = ensurePortalRoot("ds-portal-root", portalRoot);
   return portalRoot;
+}
+
+export function getScenePortalRoot() {
+  scenePortalRoot = ensurePortalRoot("ds-scene-portal-root", scenePortalRoot);
+  return scenePortalRoot;
 }
 
 /* ── Position mapping ──────────────────────────────────────────────────── */

@@ -60,13 +60,14 @@
 }
 
 /*
- * Okna pełnoekranowe (walka, inwazja, agenda, produkcja, technologie, eksploracja):
- * dok ręki leży nad nimi (z-index 3050) — zwinięty pasek zajmuje ~54 px u dołu, więc okno
- * zostawia tam miejsce, żeby nie zasłaniał tabel jednostek ani przycisków. Wysokość doku mierzy
- * BottomHandDock (`--hand-dock-clear`, T-0520); rezerwa rośnie razem z nią, a scena-skorupa
- * (`ds/FullscreenWindow.module.css`) dokłada tę samą zmienną do swojego górnego odstępu, więc
- * centrowanie w wolnym obszarze nie zależy od wysokości doku (T-0529 attempt 3).
- * Podwójny atrybut = wyższa specyficzność niż `.overlay` z modułów.
+ * Fullscreen windows (battle, invasion, exploration, production, technology, Council): every
+ * FullscreenWindow scene portals into #ds-scene-portal-root (--z-scene-portal, below the hand dock
+ * --z-bottom-dock); modals and popovers stay in #ds-portal-root (--z-app-modal) above the dock.
+ * The dock is above the scenes: the collapsed bar takes ~54 px at the bottom, so a window leaves
+ * that room so the dock never covers unit tables or buttons. BottomHandDock publishes the live
+ * height as `--hand-dock-clear` (T-0520); the scene shell (`ds/FullscreenWindow.module.css`) adds
+ * the same token to its top padding, so centring in the free area does not depend on the dock
+ * height (T-0529 attempt 3). Double attribute = higher specificity than a module `.overlay`.
  */
 [data-fullscreen-overlay][data-fullscreen-overlay] {
   padding-bottom: calc(var(--hand-dock-clear, 54px) + 12px);

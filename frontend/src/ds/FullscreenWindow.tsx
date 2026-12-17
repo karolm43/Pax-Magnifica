@@ -1,7 +1,7 @@
 import { Dialog } from "@base-ui/react/dialog";
 import cx from "clsx";
 import { useRef, type CSSProperties, type HTMLAttributes, type ReactNode } from "react";
-import { getPortalRoot } from "./overlays";
+import { getPortalRoot, getScenePortalRoot } from "./overlays";
 import { MoreBelowAnchor } from "./MoreBelowAnchor";
 import styles from "./FullscreenWindow.module.css";
 
@@ -69,6 +69,11 @@ export function SceneShell({ label, className, style, sceneZ, children, ...rest 
  * returns to the previously focused element when the window unmounts. The caller keeps its own
  * layout through `className` (the window is mounted while it is open and unmounted when not).
  *
+ * Only hand-keeping scenes (`KEEPS_HAND`: battle, invasion) portal into `#ds-scene-portal-root`
+ * (the scene layer below the hand dock), so the hand stays visible and playable during a battle
+ * while real modals above it still cover the dock. Covering scenes (relic reveal, exploration,
+ * setup) keep the old `#ds-portal-root` order (T-0662).
+ *
  * Clicking outside never closes it, and neither does focus leaving: these windows end when the
  * game state moves on, not by accident.
  */
@@ -83,6 +88,8 @@ export function FullscreenWindow({
   ...rest
 }: FullscreenWindowProps) {
   const popupRef = useRef<HTMLDivElement>(null);
+  const keepsHand = rest["data-keeps-hand"] !== undefined;
+  const portalRoot = keepsHand ? getScenePortalRoot() : getPortalRoot();
   const content = layout === "scene"
     ? sceneLayout({ className, style, sceneZ, children })
     : { className, style, children };
@@ -95,7 +102,7 @@ export function FullscreenWindow({
         if (details.reason === "escape-key" && onClose) onClose();
       }}
     >
-      <Dialog.Portal container={getPortalRoot()}>
+      <Dialog.Portal container={portalRoot}>
         <Dialog.Popup
           ref={popupRef}
           initialFocus={popupRef}

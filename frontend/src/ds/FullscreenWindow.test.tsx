@@ -2,12 +2,13 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useState } from "react";
+import { StrictMode, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { FullscreenWindow, SceneShell } from "@/ds";
+import { FullscreenWindow, Modal, SceneShell } from "@/ds";
+import { KEEPS_HAND } from "@/hooks/useDecisionZone";
 import shellStyles from "./FullscreenWindow.module.css";
 
-function Host({ scene = false }: { scene?: boolean }) {
+function Host({ scene = false, keepsHand = false }: { scene?: boolean; keepsHand?: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -19,6 +20,7 @@ function Host({ scene = false }: { scene?: boolean }) {
           {...(scene
             ? { layout: "scene" as const, sceneZ: "var(--z-exploration-overlay)" }
             : {})}
+          {...(keepsHand ? KEEPS_HAND : {})}
         >
           <button onClick={() => setOpen(false)}>Done</button>
         </FullscreenWindow>
@@ -59,6 +61,60 @@ describe("SceneShell", () => {
 });
 
 describe("FullscreenWindow", () => {
+  // T-0662: only hand-keeping scenes (KEEPS_HAND: battle layout="scene", invasion default layout)
+  // portal into the scene layer below the dock; covering scenes (relic reveal, exploration,
+  // setup) keep the old modal-layer root and its order.
+  it.each([false, true])(
+    "portals a KEEPS_HAND fullscreen window into the scene layer (scene=%s)",
+    async (scene) => {
+      const user = userEvent.setup();
+      render(<Host scene={scene} keepsHand />);
+      await user.click(screen.getByRole("button", { name: "Open window" }));
+      const dialog = await screen.findByRole("dialog", { name: "Production in Mecatol Rex" });
+      expect(dialog.closest("#ds-scene-portal-root")).not.toBeNull();
+      expect(dialog.closest("#ds-portal-root")).toBeNull();
+    },
+  );
+
+  it.each([false, true])(
+    "keeps a covering fullscreen window in the modal layer (scene=%s)",
+    async (scene) => {
+      const user = userEvent.setup();
+      render(<Host scene={scene} />);
+      await user.click(screen.getByRole("button", { name: "Open window" }));
+      const dialog = await screen.findByRole("dialog", { name: "Production in Mecatol Rex" });
+      expect(dialog.closest("#ds-portal-root")).not.toBeNull();
+      expect(dialog.closest("#ds-scene-portal-root")).toBeNull();
+    },
+  );
+
+  it("portals a modal into the modal layer, not the scene layer, under StrictMode", async () => {
+    render(
+      <StrictMode>
+        <Modal opened onClose={() => undefined} title="Settings">
+          Body
+        </Modal>
+      </StrictMode>,
+    );
+    const dialog = await screen.findByRole("dialog", { name: "Settings" });
+    expect(dialog.closest("#ds-portal-root")).not.toBeNull();
+    expect(dialog.closest("#ds-scene-portal-root")).toBeNull();
+    expect(document.querySelectorAll("#ds-portal-root")).toHaveLength(1);
+  });
+
+  it("creates one scene root under StrictMode (no duplicated portals)", async () => {
+    const user = userEvent.setup();
+    render(
+      <StrictMode>
+        <Host scene keepsHand />
+      </StrictMode>,
+    );
+    await user.click(screen.getByRole("button", { name: "Open window" }));
+    await screen.findByRole("dialog", { name: "Production in Mecatol Rex" });
+    expect(document.querySelectorAll("#ds-scene-portal-root")).toHaveLength(1);
+    expect(document.querySelectorAll("#ds-portal-root")).toHaveLength(1);
+  });
+
   it("is a named modal dialog, Esc does not dismiss it, focus returns to the opener on unmount", async () => {
     const user = userEvent.setup();
     render(<Host />);

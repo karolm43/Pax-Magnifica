@@ -193,6 +193,62 @@ async function factionDisplayName(page: Page, faction: string): Promise<string> 
   return body.name;
 }
 
+/** Bottom edge of the real top chrome: site header + map tab strip. */
+async function topChromeBottom(page: Page): Promise<number> {
+  return page.evaluate(() => {
+    const parts = [
+      // Scope to the site top bar inside #root (the battle dialog is portaled outside #root).
+      document.querySelector("#root header"),
+      document.querySelector('main [role="tablist"]'),
+    ];
+    const bottoms = parts
+      .filter((element): element is HTMLElement => element instanceof HTMLElement)
+      .map((element) => element.getBoundingClientRect())
+      .filter((rect) => rect.width > 0 && rect.height > 0)
+      .map((rect) => rect.bottom);
+    if (bottoms.length === 0) throw new Error("top chrome not found");
+    return Math.max(...bottoms);
+  });
+}
+
+/**
+ * T-0662: the battle scene sits directly under the top chrome and the hand dock stays visible and
+ * clickable over the scene (its centre is not covered by the battle dialog).
+ */
+async function expectSceneUnderChromeAndDock(page: Page, dialog: Locator): Promise<void> {
+  // CSS selector: the battle dialog is a modal Dialog, which marks the rest of the page
+  // aria-hidden, so a role query would not see the dock even though it is visible and clickable.
+  const dock = page.locator('section[aria-label="Your hand"]');
+  await expect(dock).toBeVisible();
+  const dockBox = await dock.boundingBox();
+  expect(dockBox, "hand dock has a layout box").not.toBeNull();
+  const hit = await page.evaluate(
+    ({ x, y }: { x: number; y: number }) => {
+      const top = document.elementFromPoint(x, y);
+      const dockEl = document.querySelector('section[aria-label="Your hand"]');
+      return {
+        inDock: !!top && !!dockEl && (dockEl === top || dockEl.contains(top)),
+        covering: top
+          ? `${top.tagName.toLowerCase()}${top.className ? `.${String(top.className)}` : ""}`
+          : "nothing",
+      };
+    },
+    {
+      x: dockBox!.x + dockBox!.width / 2,
+      y: dockBox!.y + dockBox!.height / 2,
+    },
+  );
+  expect(hit.inDock, `hand dock centre is covered by ${hit.covering}`).toBe(true);
+
+  const dialogBox = await dialog.boundingBox();
+  expect(dialogBox, "battle dialog has a layout box").not.toBeNull();
+  const chromeBottom = await topChromeBottom(page);
+  expect(
+    Math.abs(dialogBox!.y - chromeBottom),
+    `battle top ${dialogBox!.y}px vs top chrome bottom ${chromeBottom}px`,
+  ).toBeLessThanOrEqual(1);
+}
+
 /** Waits until the top-bar trail shows `label` (the view and game state refresh in turn). */
 async function waitForTrail(page: Page, label: string): Promise<void> {
   await expect
@@ -219,6 +275,7 @@ async function playBattle(
   await expect(
     dialog.getByRole("button", { name: /^(Stand and fight|Roll)$/ }).first(),
   ).toBeVisible({ timeout: 20_000 });
+  await expectSceneUnderChromeAndDock(page, dialog);
   await stepShot(page, step);
 
   for (let guard = 0; guard < 30; guard++) {

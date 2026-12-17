@@ -25,6 +25,8 @@
    * --app-header-height must match APP_HEADER_HEIGHT in shared/ui/AppHeader.tsx,
    * which is what AppShell is given. --map-tabs-height is asserted on .tabsList
    * rather than measured, so the value below is the contract, not a guess.
+   * The real per-width offsets are resolved at :root (media blocks at the end of this
+   * file, T-0662) so portaled scene windows read the same --map-viewport-top as the map.
    */
   --app-header-height: 60px;
   --map-tabs-height: 54px;
@@ -190,4 +192,34 @@
   --scrollbar-corner-bg: rgba(8, 10, 14, 0.85);
   --scrollbar-color-thumb: rgba(148, 163, 184, 0.4);
   --scrollbar-color-track: rgba(8, 10, 14, 0.85);
+}
+
+/*
+ * Real tab-strip height per width, mirrored at :root (T-0662): portaled scene windows read
+ * --map-viewport-top outside `.mainBackground`, so the map and every scene share one value.
+ * --map-tabs-height is asserted on .tabsList rather than measured, so the value is the contract.
+ */
+@media (min-width: 48em) {
+  :root {
+    --map-tabs-height: 44px;
+    --map-viewport-top: calc(var(--app-header-height) + var(--map-tabs-height));
+    --map-viewport-height: calc(100vh - var(--map-viewport-top));
+  }
+}
+
+/* Below `sm` the Discord channel links stack a second row under the tool rack (80px strip). */
+@media (max-width: 47.99375em) {
+  :root:has([data-channel-links]) {
+    --map-tabs-height: 80px;
+    --map-viewport-top: calc(var(--app-header-height) + var(--map-tabs-height));
+    --map-viewport-height: calc(100vh - var(--map-viewport-top));
+  }
+}
+
+/* Clean view (cleanView.css zeroes --app-header-height on html[data-clean-view]) hides the
+   chrome, so the map area fills the window. */
+:root[data-clean-view] {
+  --map-tabs-height: 0px;
+  --map-viewport-top: 0px;
+  --map-viewport-height: 100vh;
 }

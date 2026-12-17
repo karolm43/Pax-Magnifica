@@ -11,8 +11,9 @@
   position: fixed;
   /* Taca przyklejona do dolnej krawędzi ekranu (bez „wiszącej" szczeliny pod spodem). */
   bottom: 0;
-  /* Nad nakładkami walki / produkcji / inwazji / agendy (2700-2900), pod modalami (3500):
-     karty reakcji wolno zagrywać w trakcie tych okien (RULES.md 53.5). */
+  /* Above the scene portal layer (--z-scene-portal, which holds portaled FullscreenWindow scenes
+     below this dock), below modals (3500): reaction cards stay playable during those scenes
+     (RULES.md 53.5). */
   z-index: var(--z-bottom-dock, 3050);
   /*
    * SLOT „dół środek" (hooks/useHudMetric.ts): dok stoi między lewym a prawym slotem HUD
