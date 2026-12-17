@@ -6,8 +6,8 @@ import styles from "./BootOpening.module.css";
 // Trailer L1/L2 (trailer/openingCards.mjs). A reload starts a new screening,
 // but route changes, including a trip through the library, do not.
 const credits = {
-  adeptus: ["a project by", "STUDIO ADEPTUS RETARDES"],
-  jugo: ["co-financed by", "SKN JUGOSŁAWIA"],
+  adeptus: ["A project by", "STUDIO ADEPTUS RETARDES"],
+  jugo: ["Co-Founded By", "SKN JUGOSŁAWIA"],
 };
 let played = false;
 type Scene = keyof typeof credits | "loader";

@@ -250,7 +250,7 @@ export const DS_FACTION_LORE: Record<string, FactionLore> = {
   // Savages of Cymiae
   cymiae: {
     quote:
-      "A thousand throats, one scream. Do you feel it now? Look behind you.",
+      "A thousand throats. One scream. You feel it too, don't you?",
     quoteAuthor: "Jatta Pake",
     lore: [
       {
@@ -995,7 +995,7 @@ export const DS_FACTION_LORE: Record<string, FactionLore> = {
   // Myko-Mentori
   mykomentori: {
     quote:
-      "Technically, they do not predict the future—they remember it. Fortunately, they don't seem to remember it well.",
+      "Technically, it's not that they predict the future; it's more like they remember it. Fortunately, they don't seem to remember it very well.",
     quoteAuthor: "Veldyr Scientist",
     lore: [
       {

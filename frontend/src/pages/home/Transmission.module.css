@@ -528,6 +528,31 @@
   }
 }
 
+/* Small badge at the bottom of Discordant Stars channels (PAX 2.0 preview). */
+.dsBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 10px 2px 7px;
+  margin-top: 2px;
+  border: 1px solid rgb(var(--ds-sig-relic) / 0.65);
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--ds-socket) 78%, rgb(var(--ds-sig-relic) / 0.16));
+  box-shadow: 0 0 12px rgb(var(--ds-sig-relic) / 0.14);
+  font-family: var(--ds-font-display);
+  font-size: var(--ds-fz-xs);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  color: rgb(var(--ds-sig-relic));
+  animation: riseIn 0.8s var(--ds-ease) var(--divider-d, 620ms) both;
+}
+
+.dsBadgeIcon {
+  flex: none;
+  display: block;
+}
+
 /* Small round speaker-icon button centred under the quote/author (T-0598):
    out of the title line, so the title stays centred. Voice line on click. */
 .speakerButton {
@@ -604,6 +629,7 @@
   .quote,
   .char,
   .author,
+  .dsBadge,
   .speakerButton {
     animation: none;
   }
@@ -620,6 +646,7 @@
 .reduced .quote,
 .reduced .char,
 .reduced .author,
+.reduced .dsBadge,
 .reduced .speakerButton {
   animation: none;
 }

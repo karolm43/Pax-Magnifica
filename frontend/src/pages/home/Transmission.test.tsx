@@ -655,9 +655,9 @@ describe("Transmission", () => {
     const { container } = render(<Transmission factions={FACTIONS} />);
     const framed = framedElement(container);
     expect(framed).toBeDefined();
-    expect(framed?.style.getPropertyValue("--portrait-scale")).toBe("0.987");
-    expect(framed?.style.getPropertyValue("--portrait-x")).toBe("-0.65%");
-    expect(framed?.style.getPropertyValue("--portrait-y")).toBe("0.65%");
+    expect(framed?.style.getPropertyValue("--portrait-scale")).toBe("1.017");
+    expect(framed?.style.getPropertyValue("--portrait-x")).toBe("0.85%");
+    expect(framed?.style.getPropertyValue("--portrait-y")).toBe("-0.85%");
   });
 
   it("consumes the framing variables in the CSS module transform", () => {
@@ -1061,5 +1061,39 @@ describe("Transmission — Discordant Stars channels (T-0610)", () => {
     render(<Transmission factions={FACTIONS} pax />);
     await settleDs();
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows a 'Coming in PAX 2.0' badge only on Discordant Stars channels", async () => {
+    dsLore.DS_FACTION_LORE.axis = {
+      quote: "Steel remembers every hand.",
+      quoteAuthor: "The Axis Founders",
+    };
+    stubDsFetch();
+    stubDsImages(() => "load");
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    render(<Transmission factions={FACTIONS} pax />);
+    await settleDs();
+
+    // Official channels have no PAX 2.0 badge.
+    expect(channelLabelText()).toContain("The Emirates of Hacan");
+    expect(screen.queryByText("Coming in PAX 2.0")).toBeNull();
+    advanceOneChannel();
+    expect(channelLabelText()).toContain("The Barony of Letnev");
+    expect(screen.queryByText("Coming in PAX 2.0")).toBeNull();
+
+    // DS channel displays the badge inside the bottom overlay under the quote/author.
+    advanceOneChannel();
+    expect(channelLabelText()).toContain("Shipwrights of Axis");
+    const badge = screen.getByText("Coming in PAX 2.0");
+    expect(badge).toBeInTheDocument();
+    const author = screen.getByText("— The Axis Founders");
+    expect(
+      author.compareDocumentPosition(badge) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    // Advancing back to an official channel hides the badge again.
+    advanceOneChannel();
+    expect(channelLabelText()).toContain("The Emirates of Hacan");
+    expect(screen.queryByText("Coming in PAX 2.0")).toBeNull();
   });
 });

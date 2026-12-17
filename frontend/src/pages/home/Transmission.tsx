@@ -19,7 +19,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import type { FactionInfo } from "@/api/useNewGame";
-import { buttonClass } from "@/ds";
+import { buttonClass, PaxIcon } from "@/ds";
 import { portraitCandidates, useFactionAccent } from "@/domains/setup/FactionBackdrop";
 import { DS_FACTION_LORE } from "@/entities/lore/dsFactionLore";
 import {
@@ -626,6 +626,14 @@ export default function Transmission({
               </button>
             </div>
           </>
+        )}
+
+        {/* Small badge marking Discordant Stars factions as upcoming in PAX 2.0. */}
+        {channel?.ds && (
+          <span key={`ds-${textKey}`} className={styles.dsBadge}>
+            <PaxIcon size={14} className={styles.dsBadgeIcon} />
+            Coming in PAX 2.0
+          </span>
         )}
 
         {/* Speaker centred under the quote/author, out of the title line.

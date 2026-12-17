@@ -70,10 +70,14 @@ describe("portraitFraming", () => {
     expect(PORTRAIT_FRAMING.nekro?.x).toBe(-4.92);
     // Channels already cropped by the edge keep their T-0539 centring.
     expect(PORTRAIT_FRAMING.deepwrought?.x).toBe(13);
-    // Redrawn portraits: check the visible left edge, not just the box.
-    for (const [id, inset] of Object.entries({ yin: 166, letnev: 126, kollecc: 183 })) {
+    // Redrawn portraits: check the visible left edge (fractional inset), not just the box.
+    for (const [id, leftFrac] of Object.entries({
+      yin: 340 / 1752,
+      letnev: 0,
+      kollecc: 183 / 864,
+    })) {
       const { x, scale } = framingFor(id);
-      expect(x - 50 * (scale - 1) + (100 * scale * inset) / 864, id).toBeCloseTo(0, 2);
+      expect(x - 50 * (scale - 1) + 100 * scale * leftFrac, id).toBeCloseTo(0, 2);
     }
   });
 
