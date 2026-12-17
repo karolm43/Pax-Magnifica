@@ -116,11 +116,16 @@ def _load_json_entries(directory: Path, file_name: str, source: str) -> list[dic
     return entries
 
 
-def _load_overrides() -> dict[str, dict[str, Any]]:
-    """Per-faction display overrides from ``assets/config/ds_codex.json``."""
+def _load_config() -> Mapping[str, Any]:
+    """Display config from ``assets/config/ds_codex.json``."""
     raw = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
     if not isinstance(raw, Mapping):
         raise ValueError(f"{CONFIG_PATH}: expected a JSON object")
+    return raw
+
+
+def _load_overrides(raw: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
+    """Per-faction display overrides from ``assets/config/ds_codex.json``."""
     overrides = raw.get("overrides", {})
     if not isinstance(overrides, Mapping):
         raise ValueError(f"{CONFIG_PATH}: 'overrides' must be an object")
@@ -130,6 +135,14 @@ def _load_overrides() -> dict[str, dict[str, Any]]:
             raise ValueError(f"{CONFIG_PATH}: override {faction_id!r} must be an object")
         result[str(faction_id)] = dict(value)
     return result
+
+
+def _faction_name_prefix(raw: Mapping[str, Any]) -> str:
+    """The faction-name prefix from the config rule (user decision 2026-12-17)."""
+    prefix = raw.get("factionNamePrefix")
+    if not isinstance(prefix, str) or not prefix:
+        raise ValueError(f"{CONFIG_PATH}: 'factionNamePrefix' must be a non-empty string")
+    return prefix
 
 
 def _apply_blue_reverie(
@@ -197,6 +210,7 @@ def _build_factions(
     raw_factions: list[dict[str, Any]],
     breakthroughs: Mapping[str, Mapping[str, Any]],
     overrides: Mapping[str, Mapping[str, Any]],
+    name_prefix: str,
 ) -> dict[str, dict[str, Any]]:
     breakthrough_by_faction = {
         str(entry["faction"]): alias for alias, entry in breakthroughs.items()
@@ -204,6 +218,9 @@ def _build_factions(
     result: dict[str, dict[str, Any]] = {}
     for raw in raw_factions:
         faction_id = str(raw["alias"])
+        faction_name = str(raw.get("factionName") or "")
+        if not faction_name.startswith(name_prefix):
+            faction_name = f"{name_prefix}{faction_name}"
         starting_fleet = raw.get("startingFleet")
         starting_units: list[dict[str, Any]] = []
         if isinstance(starting_fleet, str) and starting_fleet:
@@ -219,7 +236,7 @@ def _build_factions(
                 )
         record: dict[str, Any] = {
             "id": faction_id,
-            "name": raw.get("factionName"),
+            "name": faction_name,
             "source": raw.get("source"),
             "home_system": raw.get("homeSystem"),
             "home_planets": list(raw.get("homePlanets") or []),
@@ -291,7 +308,9 @@ def build_codex() -> dict[str, dict[str, dict[str, Any]]]:
     raw_factions = _load_json_entries(
         config.FACTIONS_DATA_DIR, "ds.json", DS_SOURCE
     )
-    overrides = _load_overrides()
+    config_data = _load_config()
+    overrides = _load_overrides(config_data)
+    name_prefix = _faction_name_prefix(config_data)
     breakthroughs = _breakthroughs(_section_entries(
         next(s for s in SECTIONS if s.export_name == "breakthroughs"), raw_factions
     ))
@@ -308,7 +327,9 @@ def build_codex() -> dict[str, dict[str, dict[str, Any]]]:
     }
 
     result: dict[str, dict[str, dict[str, Any]]] = {
-        "factions": _build_factions(raw_factions, breakthroughs, overrides),
+        "factions": _build_factions(
+            raw_factions, breakthroughs, overrides, name_prefix
+        ),
         "breakthroughs": breakthroughs,
     }
     for section in SECTIONS:

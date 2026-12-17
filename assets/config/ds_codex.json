@@ -6,8 +6,11 @@
     "edyn.startingTechText is verbatim from the user's Blue Reverie paste (2026-12-17):",
     "  'Choose any 2 technologies that have different colors and no prerequisites.'",
     "edyn.startingTechOptions is intentionally empty: the Codex shows startingTechText instead of the",
-    "outdated 8-option DS list (startingTechAmount 3 was overridden to 2)."
+    "outdated 8-option DS list (startingTechAmount 3 was overridden to 2).",
+    "factionNamePrefix: user decision 2026-12-17 - DS faction names get the 'The' prefix like official",
+    "factions (applied by scripts/gen_ds_codex.py; a name that already starts with it is left as is)."
   ],
+  "factionNamePrefix": "The ",
   "overrides": {
     "edyn": {
       "startingTechText": "Choose any 2 technologies that have different colors and no prerequisites.",

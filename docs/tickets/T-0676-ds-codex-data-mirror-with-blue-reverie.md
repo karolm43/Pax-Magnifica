@@ -161,3 +161,30 @@ Open questions: none.
 
 
 Orchestrator: reviewer APPROVE, QA green (61 passed, ruff/mypy/tsc clean, official mirrors byte-identical). NIT left: units not filtered to referenced ones (112 vs 87), display-only.
+
+### Follow-up (user 2026-12-17): The prefix
+
+- `assets/config/ds_codex.json`: added `"factionNamePrefix": "The "` with a `_doc` line recording the
+  2026-12-17 user decision (DS faction names get the "The" prefix like official factions); no names listed.
+- `scripts/gen_ds_codex.py`: `_build_factions` prefixes every faction `name` from that config key, skipping a
+  name that already starts with the prefix; ids and component texts are unchanged.
+- `frontend/src/entities/data/dsCodex.ts`: regenerated (34 faction names now start with `"The "`, e.g.
+  `"The Augers of Ilyxum"`, `"The Bentor Conglomerate"`; no `"The The "`).
+- `tests/test_ds_codex_mirror.py`: added `test_faction_names_have_the_config_prefix` (prefix read from config,
+  every name equals prefix + raw name, starts with `"The "`, no doubled prefix); updated the faction-name check.
+- Ticket status stays `done`.
+
+QA:
+
+- `uv run python scripts/gen_ds_codex.py` — wrote `frontend/src/entities/data/dsCodex.ts`
+  (`git diff --stat frontend/src/entities/data`: 34 faction `name` lines changed, 34+/34-).
+- `uv run pytest -q tests/test_ds_codex_mirror.py tests/test_frontend_mirrors_sync.py
+  tests/test_card_source_guard.py` — 45 passed.
+- `uv run ruff check scripts/gen_ds_codex.py tests/test_ds_codex_mirror.py` — no issues.
+- `uv run mypy scripts/gen_ds_codex.py tests/test_ds_codex_mirror.py` — no issues.
+- `cd frontend && npx tsc --noEmit -p tsconfig.app.json` — no errors.
+
+Anti-vacuity: temporarily removed `factionNamePrefix` from `assets/config/ds_codex.json`; ran
+`pytest -q tests/test_ds_codex_mirror.py -k faction_names` ->
+`test_faction_names_have_the_config_prefix` failed at `tests/test_ds_codex_mirror.py:140` with
+`KeyError: 'factionNamePrefix'`. Restored the key; `pytest -q tests/test_ds_codex_mirror.py` — 9 passed.

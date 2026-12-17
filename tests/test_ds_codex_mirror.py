@@ -126,12 +126,27 @@ def test_mirror_has_34_ds_factions() -> None:
         raw = next(f for f in raw_factions if f["alias"] == faction_id)
         assert faction["id"] == faction_id
         assert faction["source"] == "ds"
-        assert faction["name"] == raw["factionName"]
+        assert faction["name"].endswith(raw["factionName"])
         assert faction["home_system"] == raw["homeSystem"]
         assert faction["home_planets"] == raw["homePlanets"]
         assert faction["starting_units"], f"{faction_id}: no starting_units parsed"
         assert isinstance(faction["breakthrough"], str)
         assert faction["implemented"] is False
+
+
+def test_faction_names_have_the_config_prefix() -> None:
+    config = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+    assert any("factionNamePrefix" in line for line in config["_doc"])
+    prefix = config["factionNamePrefix"]
+    assert prefix == "The "
+    raw_names = {str(f["alias"]): str(f["factionName"]) for f in _raw_factions()}
+    for faction_id, faction in _codex()["factions"].items():
+        name = str(faction["name"])
+        base = raw_names[faction_id]
+        expected = base if base.startswith(prefix) else f"{prefix}{base}"
+        assert name == expected, f"{faction_id}: {name!r} != {expected!r}"
+        assert name.startswith("The "), f"{faction_id}: missing The prefix"
+        assert "The The " not in name, f"{faction_id}: doubled The prefix"
 
 
 def test_every_faction_reference_resolves_in_the_mirror() -> None:

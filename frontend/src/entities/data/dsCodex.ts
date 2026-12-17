@@ -45,7 +45,7 @@ export type DsFactionInfo = {
 export const factions: Record<string, DsFactionInfo> = {
   "augers": {
     id: "augers",
-    name: "Augers of Ilyxum",
+    name: "The Augers of Ilyxum",
     source: "ds",
     home_system: "d19",
     home_planets: ["chrion", "demis"],
@@ -69,7 +69,7 @@ export const factions: Record<string, DsFactionInfo> = {
   },
   "axis": {
     id: "axis",
-    name: "Shipwrights of Axis",
+    name: "The Shipwrights of Axis",
     source: "ds",
     home_system: "d27",
     home_planets: ["axis"],
@@ -93,7 +93,7 @@ export const factions: Record<string, DsFactionInfo> = {
   },
   "bentor": {
     id: "bentor",
-    name: "Bentor Conglomerate",
+    name: "The Bentor Conglomerate",
     source: "ds",
     home_system: "d07",
     home_planets: ["benc", "hau"],
@@ -117,7 +117,7 @@ export const factions: Record<string, DsFactionInfo> = {
   },
   "celdauri": {
     id: "celdauri",
-    name: "Celdauri Trade Confederation",
+    name: "The Celdauri Trade Confederation",
     source: "ds",
     home_system: "d16",
     home_planets: ["louk", "auldane"],
@@ -141,7 +141,7 @@ export const factions: Record<string, DsFactionInfo> = {
   },
   "cheiran": {
     id: "cheiran",
-    name: "Cheiran Hordes",
+    name: "The Cheiran Hordes",
     source: "ds",
     home_system: "d08",
     home_planets: ["arche", "gghurntheta"],
@@ -165,7 +165,7 @@ export const factions: Record<string, DsFactionInfo> = {
   },
   "cymiae": {
     id: "cymiae",
-    name: "Savages of Cymiae",
+    name: "The Savages of Cymiae",
     source: "ds",
     home_system: "d30",
     home_planets: ["cymiae"],
@@ -189,7 +189,7 @@ export const factions: Record<string, DsFactionInfo> = {
   },
   "dihmohn": {
     id: "dihmohn",
-    name: "Dih-Mohn Flotilla",
+    name: "The Dih-Mohn Flotilla",
     source: "ds",
     home_system: "d29",
     home_planets: ["abyssus"],
@@ -213,7 +213,7 @@ export const factions: Record<string, DsFactionInfo> = {
   },
   "edyn": {
     id: "edyn",
-    name: "Edyn Mandate",
+    name: "The Edyn Mandate",
     source: "ds",
     home_system: "d03",
     home_planets: ["edyn", "ekko", "okke"],
@@ -238,7 +238,7 @@ export const factions: Record<string, DsFactionInfo> = {
   },
   "florzen": {
     id: "florzen",
-    name: "Florzen Profiteers",
+    name: "The Florzen Profiteers",
     source: "ds",
     home_system: "d18",
     home_planets: ["delmor", "kyd"],
@@ -262,7 +262,7 @@ export const factions: Record<string, DsFactionInfo> = {
   },
   "freesystems": {
     id: "freesystems",
-    name: "Free Systems Compact",
+    name: "The Free Systems Compact",
     source: "ds",
     home_system: "d13",
     home_planets: ["idyn", "kroll", "cyrra"],
@@ -286,7 +286,7 @@ export const factions: Record<string, DsFactionInfo> = {
   },
   "ghemina": {
     id: "ghemina",
-    name: "Ghemina Raiders",
+    name: "The Ghemina Raiders",
     source: "ds",
     home_system: "d20",
     home_planets: ["drah", "trykk"],
@@ -310,7 +310,7 @@ export const factions: Record<string, DsFactionInfo> = {
   },
   "ghoti": {
     id: "ghoti",
-    name: "Ghoti Wayfarers",
+    name: "The Ghoti Wayfarers",
     source: "ds",
     home_system: "d11",
     home_planets: ["ghoti"],
@@ -334,7 +334,7 @@ export const factions: Record<string, DsFactionInfo> = {
   },
   "gledge": {
     id: "gledge",
-    name: "Gledge Union",
+    name: "The Gledge Union",
     source: "ds",
     home_system: "d09",
     home_planets: ["laststop"],
@@ -358,7 +358,7 @@ export const factions: Record<string, DsFactionInfo> = {
   },
   "khrask": {
     id: "khrask",
-    name: "L'Tokk Khrask",
+    name: "The L'Tokk Khrask",
     source: "ds",
     home_system: "d33",
     home_planets: ["bohldhur"],
@@ -382,7 +382,7 @@ export const factions: Record<string, DsFactionInfo> = {
   },
   "kjalengard": {
     id: "kjalengard",
-    name: "Berserkers of Kjalengard",
+    name: "The Berserkers of Kjalengard",
     source: "ds",
     home_system: "d02",
     home_planets: ["kjalengard", "hulgade"],
@@ -406,7 +406,7 @@ export const factions: Record<string, DsFactionInfo> = {
   },
   "kollecc": {
     id: "kollecc",
-    name: "Kollecc Society",
+    name: "The Kollecc Society",
     source: "ds",
     home_system: "d34",
     home_planets: ["susuros"],
@@ -430,7 +430,7 @@ export const factions: Record<string, DsFactionInfo> = {
   },
   "kolume": {
     id: "kolume",
-    name: "Monks of Kolume",
+    name: "The Monks of Kolume",
     source: "ds",
     home_system: "d06",
     home_planets: ["alesna", "azle"],
@@ -454,7 +454,7 @@ export const factions: Record<string, DsFactionInfo> = {
   },
   "kortali": {
     id: "kortali",
-    name: "Kortali Tribunal",
+    name: "The Kortali Tribunal",
     source: "ds",
     home_system: "d24",
     home_planets: ["ogdun", "brthkul"],
@@ -478,7 +478,7 @@ export const factions: Record<string, DsFactionInfo> = {
   },
   "kyro": {
     id: "kyro",
-    name: "Kyro Sodality",
+    name: "The Kyro Sodality",
     source: "ds",
     home_system: "d10",
     home_planets: ["avicenna"],
@@ -502,7 +502,7 @@ export const factions: Record<string, DsFactionInfo> = {
   },
   "lanefir": {
     id: "lanefir",
-    name: "Lanefir Remnants",
+    name: "The Lanefir Remnants",
     source: "ds",
     home_system: "d05",
     home_planets: ["aysisrest", "solitude"],
@@ -526,7 +526,7 @@ export const factions: Record<string, DsFactionInfo> = {
   },
   "lizho": {
     id: "lizho",
-    name: "Li-Zho Dynasty",
+    name: "The Li-Zho Dynasty",
     source: "ds",
     home_system: "d14",
     home_planets: ["pax", "vess", "kyr"],
@@ -550,7 +550,7 @@ export const factions: Record<string, DsFactionInfo> = {
   },
   "mirveda": {
     id: "mirveda",
-    name: "Mirveda Protectorate",
+    name: "The Mirveda Protectorate",
     source: "ds",
     home_system: "d23",
     home_planets: ["aldra", "beata"],
@@ -574,7 +574,7 @@ export const factions: Record<string, DsFactionInfo> = {
   },
   "mortheus": {
     id: "mortheus",
-    name: "Glimmer of Mortheus",
+    name: "The Glimmer of Mortheus",
     source: "ds",
     home_system: "d17",
     home_planets: ["biaheo", "empero"],
@@ -598,7 +598,7 @@ export const factions: Record<string, DsFactionInfo> = {
   },
   "mykomentori": {
     id: "mykomentori",
-    name: "Myko-Mentori",
+    name: "The Myko-Mentori",
     source: "ds",
     home_system: "d32",
     home_planets: ["shihalaum"],
@@ -622,7 +622,7 @@ export const factions: Record<string, DsFactionInfo> = {
   },
   "nivyn": {
     id: "nivyn",
-    name: "Nivyn Star Kings",
+    name: "The Nivyn Star Kings",
     source: "ds",
     home_system: "d25",
     home_planets: ["ellas"],
@@ -646,7 +646,7 @@ export const factions: Record<string, DsFactionInfo> = {
   },
   "nokar": {
     id: "nokar",
-    name: "Nokar Sellships",
+    name: "The Nokar Sellships",
     source: "ds",
     home_system: "d04",
     home_planets: ["zarr", "nokk"],
@@ -670,7 +670,7 @@ export const factions: Record<string, DsFactionInfo> = {
   },
   "olradin": {
     id: "olradin",
-    name: "Olradin League",
+    name: "The Olradin League",
     source: "ds",
     home_system: "d22",
     home_planets: ["sanctuary"],
@@ -694,7 +694,7 @@ export const factions: Record<string, DsFactionInfo> = {
   },
   "rohdhna": {
     id: "rohdhna",
-    name: "Roh'Dhna Mechatronics",
+    name: "The Roh'Dhna Mechatronics",
     source: "ds",
     home_system: "d31",
     home_planets: ["prind"],
@@ -718,7 +718,7 @@ export const factions: Record<string, DsFactionInfo> = {
   },
   "tnelis": {
     id: "tnelis",
-    name: "Tnelis Syndicate",
+    name: "The Tnelis Syndicate",
     source: "ds",
     home_system: "d21",
     home_planets: ["discordia"],
@@ -742,7 +742,7 @@ export const factions: Record<string, DsFactionInfo> = {
   },
   "vaden": {
     id: "vaden",
-    name: "Vaden Banking Clans",
+    name: "The Vaden Banking Clans",
     source: "ds",
     home_system: "d26",
     home_planets: ["vadarian", "norvus"],
@@ -766,7 +766,7 @@ export const factions: Record<string, DsFactionInfo> = {
   },
   "vaylerian": {
     id: "vaylerian",
-    name: "Vaylerian Scourge",
+    name: "The Vaylerian Scourge",
     source: "ds",
     home_system: "d28",
     home_planets: ["vaylar"],
@@ -790,7 +790,7 @@ export const factions: Record<string, DsFactionInfo> = {
   },
   "veldyr": {
     id: "veldyr",
-    name: "Veldyr Sovereignty",
+    name: "The Veldyr Sovereignty",
     source: "ds",
     home_system: "d01",
     home_planets: ["rhune"],
@@ -814,7 +814,7 @@ export const factions: Record<string, DsFactionInfo> = {
   },
   "zealots": {
     id: "zealots",
-    name: "Zealots of Rhodun",
+    name: "The Zealots of Rhodun",
     source: "ds",
     home_system: "d15",
     home_planets: ["poh", "orad"],
@@ -838,7 +838,7 @@ export const factions: Record<string, DsFactionInfo> = {
   },
   "zelian": {
     id: "zelian",
-    name: "Zelian Purifier",
+    name: "The Zelian Purifier",
     source: "ds",
     home_system: "d12",
     home_planets: ["zelian", "gen"],
