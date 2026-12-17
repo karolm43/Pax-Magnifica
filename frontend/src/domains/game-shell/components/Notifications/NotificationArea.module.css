@@ -11,7 +11,7 @@
     calc(var(--app-header-height, 60px) + var(--map-tabs-height, 54px) + 12px),
     calc(var(--banner-slot-h, 0px) + 8px)
   );
-  left: 50%;
+  left: calc((100% - var(--activity-w, 0px)) / 2);
   transform: translateX(-50%);
   z-index: var(--z-toast, 3100);
   display: flex;

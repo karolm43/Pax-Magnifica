@@ -93,11 +93,11 @@ function sideWidth(): number {
  * map is scrolling its `.dragscroll` area, so a `scroll` on that scroller (plus a ResizeObserver
  * on it) is the pan signal; pointer-up and wheel stay for the drag end and the zoom gesture.
  */
-function useDockSide(shown: boolean) {
+export function useDockSide(shown: boolean, hand?: HTMLElement | null) {
   const ref = useRef<HTMLDivElement>(null);
   const topRect = useRef<Box | null>(null);
   const [side, setSide] = useState<DockSide>("top");
-  const pick = useAppStore((s) => s.mapPick);
+  const pick = useAppStore((s) => s.mapPick) ?? null;
   const tiles = useGameData()?.tiles;
   const positions = useMemo(() => pickPositions(pick, tiles), [pick, tiles]);
   const key = positions.join("|");
@@ -109,14 +109,20 @@ function useDockSide(shown: boolean) {
     }
     let frame = 0;
     const measure = () => {
-      const el = ref.current;
+      const el = hand ?? ref.current;
       if (!el) return;
       // Always measure against a fresh TOP rectangle, even while stepped aside: drop the side
       // attribute for this synchronous measurement (no paint in between), then restore it if the
       // decision keeps the dock aside. React reconciles the attribute from `side` afterwards.
       const aside = el.getAttribute("data-dock-side");
       if (aside) el.removeAttribute("data-dock-side");
-      topRect.current = el.getBoundingClientRect();
+      const rect = el.getBoundingClientRect();
+      // The folded hand unmounts its cards. Test the expanded footprint until the
+      // target moves away, otherwise every fold immediately undoes itself.
+      topRect.current = hand && !hand.hasAttribute("data-open") && topRect.current
+        ? { left: rect.left, right: rect.right, bottom: rect.bottom,
+            top: rect.bottom - (topRect.current.bottom - topRect.current.top) }
+        : rect;
       const dock = topRect.current;
       if (!dock) return;
       const root = mapScroller();
@@ -127,7 +133,7 @@ function useDockSide(shown: boolean) {
         })
         .filter((b): b is Box => b != null);
       const next = dockSideFor(dock, targets, window.innerWidth, sideWidth());
-      if (next !== "top") el.setAttribute("data-dock-side", next);
+      if (!hand && next !== "top") el.setAttribute("data-dock-side", next);
       setSide(next);
     };
     const schedule = () => {
@@ -145,6 +151,7 @@ function useDockSide(shown: boolean) {
     const observer =
       scroller && typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => schedule()) : null;
     if (observer && scroller) observer.observe(scroller);
+    if (observer && hand) observer.observe(hand);
     measure();
     window.addEventListener("resize", schedule);
     window.addEventListener("pointerup", schedule);
@@ -161,7 +168,7 @@ function useDockSide(shown: boolean) {
       document.removeEventListener("scroll", onScroll, { capture: true });
     };
     // `positions` is keyed by `key` (a fresh array on every pick update).
-  }, [shown, key]);
+  }, [shown, key, hand]);
 
   return { ref, side };
 }

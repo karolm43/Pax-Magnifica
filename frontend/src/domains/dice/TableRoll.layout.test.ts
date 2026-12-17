@@ -25,12 +25,18 @@ describe("the table-roll toast clears the hand (PT-06)", () => {
   });
 
   it("shifts left of the strategy-card slot instead of reaching into it (T-0520)", () => {
-    // The slot publishes its left edge as --hud-right-w (TurnControls). A centred toast at
-    // 1366 + two cards had its right edge inside the slot whenever the dock was folded.
-    expect(toast).toMatch(/transform:\s*translateX\([\s\S]*--hud-right-w/);
+    // T-0673: the action panel publishes the shared left edge of the stacked card and action slots.
+    const controls = read("../game-shell/components/TurnControls/TurnControls.module.css");
+    for (const selector of ["cardZone", "actionZone"]) {
+      const slot = new RegExp(`^\\.${selector}\\s*\\{([^}]*)\\}`, "m").exec(controls)?.[1] ?? "";
+      expect(slot).toMatch(/^\s*right:\s*calc\(var\(--activity-w, 0px\) \+ 16px\);/m);
+      expect(slot).toMatch(/^\s*width:\s*268px;/m);
+    }
     expect(read("../game-shell/components/TurnControls/TurnControls.tsx")).toMatch(
-      /useHudMetric\(\s*cardDrag\.el,\s*"--hud-right-w"/,
+      /useHudMetric\(\s*actionDrag\.el,\s*"--hud-right-w",\s*\(rect\) => window\.innerWidth - rect\.left,\s*!actionDrag\.isMoved && !folded/,
     );
+    expect(toast).toMatch(/max-width:\s*min\(92vw, 520px\)/);
+    expect(toast).toMatch(/transform:\s*translateX\(\s*calc\(\s*-50% - min\(\s*max\(0px,\s*calc\(var\(--hud-right-w, 0px\) \+ 272px - 50vw\)\)/);
     // The shift is clamped so the toast's left edge keeps an 8px margin on narrow windows.
     expect(toast).toMatch(/max\(0px,\s*calc\(50vw - 268px\)\)/);
   });

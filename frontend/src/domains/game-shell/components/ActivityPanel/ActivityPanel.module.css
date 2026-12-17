@@ -29,6 +29,7 @@
 }
 
 .chip {
+  white-space: nowrap;
   --ek: var(--gd-gray);
   flex: none;
   display: inline-flex;
@@ -77,6 +78,8 @@
 
 /* Player filter --------------------------------------------------------- */
 .players {
+  overflow-x: auto;
+  scrollbar-width: thin;
   flex: none;
   display: flex;
   gap: 6px;
@@ -169,11 +172,20 @@ section:first-child > .band {
 .row {
   --ek: var(--gd-gray);
   display: grid;
-  grid-template-columns: 16px 1fr;
+  grid-template-columns: 16px minmax(0, 1fr);
   align-items: start;
   gap: 8px;
-  padding: 6px 12px;
+  padding: 5px 0;
   border-bottom: 1px solid var(--ds-h10);
+}
+
+.row[data-quiet] {
+  opacity: 0.72;
+}
+
+.row a:hover, .row button:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .row:hover {
@@ -279,10 +291,24 @@ section:first-child > .band {
 .searchInput {
   flex: 1;
   min-width: 0;
+  height: 30px;
+  padding-inline: 9px;
+  background: var(--ds-trough);
+  border: 1px solid var(--ds-h22);
+  border-radius: var(--ds-radius-sm);
+  color: var(--ds-ink-hi);
   font-size: var(--text-data);
 }
 
 .exportButton {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  background: var(--ds-field);
+  color: var(--ds-ink);
+  border: 1px solid var(--ds-h14);
+  border-radius: var(--ds-radius-sm);
   flex: none;
   font-size: var(--text-meta);
   cursor: pointer;
@@ -318,7 +344,7 @@ section:first-child > .band {
 }
 
 .roundHeader {
-  font-family: var(--font-display);
+  font-family: var(--ds-font-heading-gothic);
   font-weight: var(--weight-title);
   color: var(--ds-ink-hi);
 }
@@ -328,6 +354,8 @@ section:first-child > .band {
 }
 
 .phaseHeader {
+  border-bottom: 1px solid var(--ds-h10);
+  font-weight: var(--weight-title);
   font-size: var(--text-data);
   color: var(--ds-ink);
 }
@@ -342,7 +370,7 @@ section:first-child > .band {
 }
 
 .step {
-  padding-left: 10px;
+  padding-left: 6px;
 }
 
 .stepHeader {

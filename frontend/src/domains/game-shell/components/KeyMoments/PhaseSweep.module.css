@@ -5,45 +5,39 @@
  */
 .layer {
   position: fixed;
-  inset: 0;
+  inset: max(var(--map-viewport-top), var(--banner-slot-h, 0px)) var(--activity-w, 0px) var(--hand-dock-clear, 0px) 0;
   z-index: var(--z-phase-banner, 2450);
   pointer-events: none;
   display: grid;
-  align-items: start;
-  padding-top: 22vh;
+  align-items: center;
+  overflow: hidden;
 }
 
 .band {
   /* Ton fazy (rgb) — nadpisywany per wariant. */
-  --tone: 255 211 74;
+  --tone: var(--ds-cta-rgb);
   position: relative;
   display: grid;
   justify-items: center;
   gap: 10px;
-  padding: 18px 0 20px;
-  background: linear-gradient(
-    90deg,
-    transparent,
-    rgb(4 8 18 / 0.78) 22%,
-    rgb(4 8 18 / 0.86) 50%,
-    rgb(4 8 18 / 0.78) 78%,
-    transparent
-  );
+  padding: 18px 0;
+  text-align: center;
+  background: color-mix(in srgb, var(--ds-ground) 94%, transparent);
   animation: bandLife var(--sweep-ms, 1600ms) cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 
 .band[data-variant="strategy"],
-.band[data-variant="round"] { --tone: 255 211 74; }
-.band[data-variant="action"] { --tone: 255 120 84; }
-.band[data-variant="status"] { --tone: 94 214 196; }
-.band[data-variant="agenda"] { --tone: 150 160 255; }
-.band[data-variant="turn"] { --tone: var(--pc, 255 211 74); }
+.band[data-variant="round"] { --tone: var(--ds-cta-rgb); }
+.band[data-variant="action"] { --tone: var(--ds-sig-stage1); }
+.band[data-variant="status"] { --tone: var(--ds-sig-break); }
+.band[data-variant="agenda"] { --tone: var(--ds-sig-stage2); }
+.band[data-variant="turn"] { --tone: var(--pc, var(--ds-cta-rgb)); }
 
 .line {
   display: block;
-  width: min(760px, 86vw);
+  width: 100%;
   height: 1px;
-  background: linear-gradient(90deg, transparent, rgb(var(--tone)) 30%, #fff 50%, rgb(var(--tone)) 70%, transparent);
+  background: linear-gradient(90deg, transparent, rgb(var(--tone)) 30%, var(--ds-ink-hi) 50%, rgb(var(--tone)) 70%, transparent);
   box-shadow: 0 0 12px rgb(var(--tone) / 0.8);
   transform-origin: center;
   animation: lineDraw 520ms cubic-bezier(0.3, 0.8, 0.2, 1) both;
@@ -60,18 +54,20 @@
 }
 
 .title {
+  line-height: 1.1;
   font-family: var(--ti-font-title, var(--ds-font-display));
   font-size: clamp(26px, 3.4vw, 44px);
   font-weight: 700;
   text-transform: uppercase;
-  color: #fff;
+  color: var(--ds-ink-hi);
   text-shadow:
     0 0 18px rgb(var(--tone) / 0.75),
-    0 2px 0 rgb(0 0 0 / 0.6);
+    0 2px 0 var(--ds-trough);
   animation: titleFocus 620ms cubic-bezier(0.2, 0.8, 0.2, 1) 80ms both;
 }
 
 .subtitle {
+  line-height: 1.3;
   font-family: var(--ti-font-title, var(--ds-font-display));
   font-size: 13px;
   letter-spacing: 0.42em;
@@ -86,10 +82,6 @@
 }
 
 /* „Your turn”: krótszy, mniejszy, w kolorze gracza. */
-.band[data-variant="turn"] {
-  padding: 18px 0 20px;
-}
-
 .band[data-variant="turn"] .title {
   font-size: clamp(30px, 3.6vw, 52px);
 }

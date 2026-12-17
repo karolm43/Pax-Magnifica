@@ -20,9 +20,9 @@
   display: flex;
   align-items: center;
   gap: 15px;
-  padding: 15px 18px 15px 20px;
+  padding: 14px 18px;
   border: 1px solid var(--ds-h22);
-  border-left: 4px solid rgb(var(--accent) / 0.9);
+  border-color: rgb(var(--accent) / 0.55);
   border-radius: var(--ds-radius-overlay);
   background:
     linear-gradient(
@@ -81,7 +81,7 @@
   justify-content: center;
   width: 28px;
   height: 28px;
-  margin-left: 6px;
+  margin-left: auto;
   padding: 0;
   border: 1px solid transparent;
   border-radius: var(--ds-radius-md);

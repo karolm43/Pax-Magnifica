@@ -13,15 +13,24 @@
   margin: 0 14px 0 8px;
 }
 
-/* The free room of the tab bar. Groups are whole or absent, never cut (fitStrip.ts). */
+/* Use a dedicated track on compact desktops, not a cropped tail of the utility row. */
 .slot {
   /* About the strip without "Optimal": the search field next to it shrinks first. */
   flex: 1 1 680px;
   min-width: 0;
   display: flex;
-  justify-content: flex-end;
-  overflow: hidden;
+  justify-content: safe flex-end;
+  overflow-x: auto;
+  scrollbar-width: thin;
   margin: 0 8px;
+}
+
+@media (min-width: 48em) and (max-width: 1750px) {
+  .slot {
+    position: absolute;
+    inset: auto 0 3px;
+    justify-content: safe center;
+  }
 }
 
 .bar[data-strip] {
@@ -155,13 +164,8 @@
   background: rgb(var(--ds-cta-rgb) / 0.14);
 }
 
-/* Dropped one by one, in this order, when the tab bar is short of room (fitStrip.ts). */
-.bar[data-hide~="optimal"] .group[data-group="optimal"],
 .bar[data-hide~="labels"] .group > small,
-.bar[data-hide~="ships"] .group[data-group="ships"],
-.bar[data-hide~="fragments"] .fragments,
-.bar[data-hide~="help"] .help,
-.bar[data-hide~="total"] .group[data-group="total"] {
+.bar[data-hide~="help"] .help {
   display: none;
 }
 

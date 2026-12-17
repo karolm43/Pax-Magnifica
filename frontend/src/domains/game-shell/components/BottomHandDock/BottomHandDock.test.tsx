@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { useState } from "react";
+import { useAppStore } from "@/state/appStore";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /*
@@ -65,7 +66,6 @@ vi.mock("@/domains/navigation/useTableView", () => ({ useTableView: () => "map" 
 vi.mock("@/domains/navigation/cleanView", () => ({ leaveCleanView: () => {} }));
 vi.mock("@/shared/audio/uiSounds", () => ({ playUi: () => {} }));
 vi.mock("./useDockCovered", () => ({ useDockCovered: () => false }));
-vi.mock("./useHandDockClear", () => ({ useHandDockClear: () => {} }));
 vi.mock("./UndoControls", () => ({ UndoControls: () => null }));
 vi.mock("./HoldControls", () => ({ HoldControls: () => null }));
 vi.mock("./BoostsButton", () => ({ BoostsButton: () => null }));
@@ -268,6 +268,33 @@ beforeEach(() => {
 });
 
 describe("BottomHandDock: Planets tab and tab filter (T-0588)", () => {
+  it("yields to a pick under the expanded hand without changing the saved choice", async () => {
+    const map = document.createElement("div");
+    map.dataset.tableScroller = "";
+    map.innerHTML = '<div id="tile-101" data-map-tile-visual="true"></div>';
+    document.body.append(map);
+    const box = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      if (this === map.firstChild) return new DOMRect(450, 600, 80, 80);
+      if (this.getAttribute("aria-label") === "Your hand") {
+        return this.hasAttribute("data-open") ? new DOMRect(350, 560, 500, 208) : new DOMRect(350, 720, 500, 48);
+      }
+      return new DOMRect();
+    });
+    try {
+      localStorage.setItem("ti4_bottom_hand_dock_open", "true");
+      useAppStore.setState({ mapPick: { systems: ["101"], planets: [], onPick: () => {} } });
+      renderDock();
+      await waitFor(() => expect(screen.getByRole("region", { name: "Your hand" })).not.toHaveAttribute("data-open"));
+      expect(document.documentElement.style.getPropertyValue("--hand-dock-clear")).toBe(`${innerHeight - 720}px`);
+      expect(localStorage.getItem("ti4_bottom_hand_dock_open")).toBe("true");
+    } finally {
+      cleanup();
+      useAppStore.setState({ mapPick: null });
+      box.mockRestore();
+      map.remove();
+    }
+  });
+
   it("lists a button per controlled planet; an exhausted planet is marked exhausted", () => {
     mockDesk.player.planets = ["jord", "darien"];
     mockDesk.player.exhaustedPlanets = ["darien"];

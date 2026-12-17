@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { FloatingMapToolbar } from "./FloatingMapToolbar";
 
@@ -30,6 +30,29 @@ function rule(css: string, selector: string): string {
   // Starts after the previous rule's `}` (or a comment's `*/`), so `.b` never matches inside `.a,\n.b`.
   return new RegExp(`(?:^|\\}|\\*/)\\s*${escaped}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? "";
 }
+
+it("defaults to a rail at 1440, then remembers an explicit fold across resizes", async () => {
+  render(<FloatingMapToolbar gameId="g" rightOffset="16px" />);
+  const events = screen.getByRole("button", { name: "Events" });
+  const resize = (width: number) => {
+    vi.stubGlobal("innerWidth", width);
+    fireEvent(window, new Event("resize"));
+  };
+  try {
+    resize(1366);
+    expect(events).toHaveAttribute("aria-expanded", "false");
+    resize(1440);
+    await waitFor(() =>
+      expect(screen.getByRole("complementary", { name: "Activity & History" })).toBeVisible(),
+    );
+    fireEvent.click(events);
+    resize(1920);
+    expect(events).toHaveAttribute("aria-expanded", "false");
+  } finally {
+    vi.unstubAllGlobals();
+    localStorage.removeItem("ti4_activity_rail");
+  }
+});
 
 describe("the 'Your cards' chip clears the turn panel (PT-05)", () => {
   it("renders at the right offset the shell passes", () => {

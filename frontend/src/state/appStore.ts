@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { initialRailOpen } from "./activityRail";
 import type { Tile } from "@/entities/game/types";
 import { isMobileDevice } from "@/utils/isTouchDevice";
 import {
@@ -698,9 +699,12 @@ export const useAppStore = create<AppStore>((set, get) => {
     agendaHidden: false,
     setAgendaHidden: (hidden: boolean) => set({ agendaHidden: hidden }),
 
-    activityPanelOpen: false,
-    toggleActivityPanel: () => set((s) => ({ activityPanelOpen: !s.activityPanelOpen })),
-    setActivityPanelOpen: (open: boolean) => set({ activityPanelOpen: open }),
+    activityPanelOpen: initialRailOpen(),
+    toggleActivityPanel: () => get().setActivityPanelOpen(!get().activityPanelOpen),
+    setActivityPanelOpen: (open: boolean) => {
+      saveStoredChoice("ti4_activity_rail", String(open), "Activity rail");
+      set({ activityPanelOpen: open });
+    },
     chatOpen: false,
     toggleChat: () => set((s) => ({ chatOpen: !s.chatOpen })),
     setChatOpen: (open: boolean) => set({ chatOpen: open }),

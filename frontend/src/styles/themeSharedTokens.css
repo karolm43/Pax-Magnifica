@@ -207,6 +207,14 @@
   }
 }
 
+@media (min-width: 48em) and (max-width: 1750px) {
+  :root:has([data-strip][aria-label="Your stores"]) {
+    --map-tabs-height: 80px;
+    --map-viewport-top: calc(var(--app-header-height) + var(--map-tabs-height));
+    --map-viewport-height: calc(100vh - var(--map-viewport-top));
+  }
+}
+
 /* Below `sm` the Discord channel links stack a second row under the tool rack (80px strip). */
 @media (max-width: 47.99375em) {
   :root:has([data-channel-links]) {

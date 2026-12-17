@@ -57,7 +57,7 @@ const hidden = () => document.querySelector<HTMLElement>("[data-label]")?.datase
 beforeEach(() => {
   observers.length = 0;
   reads = 0;
-  room = 780;
+  room = 380;
   vi.stubGlobal("ResizeObserver", FakeResizeObserver);
 });
 
@@ -68,8 +68,8 @@ afterEach(() => {
 describe("useFitStrip", () => {
   it("fits on mount and on a real change of the room, not on every render", async () => {
     const { rerender } = render(<Strip label="one" />);
-    // 260 + 6 x 100 = 860 > 780: Optimal goes; 760 fits.
-    expect(hidden()).toBe("optimal");
+    // 260 + 2 x 100 = 460 > 380: help goes; 360 fits.
+    expect(hidden()).toBe("help");
     const fitted = reads;
 
     // A new render with the same numbers does not measure the page again.

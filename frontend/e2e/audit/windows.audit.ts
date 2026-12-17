@@ -76,6 +76,7 @@ const SHOTS = path.join(WINDOWS, "shots");
 const SIZES = [
   { width: 1920, height: 1080 },
   { width: 1366, height: 768 },
+  { width: 1280, height: 720 },
 ] as const;
 
 const MIN_FONT_PX = 12;

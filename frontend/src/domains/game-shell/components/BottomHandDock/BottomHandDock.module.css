@@ -33,8 +33,8 @@
    * it slides left until it ends 12 px before the slot (--hud-right-w), never past the left slot
    * (--hud-left-w). The fan therefore ends at the slot's edge and scrolls (cue in `.fanMore`).
    */
-  --dock-left-min: max(12px, calc(var(--hud-left-w, 0px) + 12px));
-  --dock-right-clear: max(12px, calc(var(--hud-right-w, 0px) + 12px));
+  --dock-left-min: max(332px, calc(var(--hud-left-w, 0px) + 12px));
+  --dock-right-clear: max(calc(var(--activity-w, 0px) + 296px), calc(var(--hud-right-w, 0px) + 12px));
   /* Room actually left between the two HUD slots. At 1280 px with the tactical dock up
      (--hud-left-w ~396) AND two strategy cards (--hud-right-w ~564) that is only ~296 px: the
      560 px floor used to win over BOTH clamps and the dock ran ~124 px under the slot (T-0520).
@@ -46,14 +46,13 @@
      queries below). */
   --dock-avail: calc(100% - var(--dock-left-min) - var(--dock-right-clear));
   --dock-w: min(
-    1120px,
-    max(560px, calc(100% - 2 * var(--dock-side))),
+    880px,
     max(0px, var(--dock-avail)),
     calc(100% - 24px)
   );
   left: max(
     var(--dock-left-min),
-    min(calc((100% - var(--dock-w)) / 2), calc(100% - var(--dock-right-clear) - var(--dock-w)))
+    calc(var(--dock-left-min) + (var(--dock-avail) - var(--dock-w)) / 2)
   );
   width: var(--dock-w);
   /* Wąski dok (zapytanie kontenerowe niżej) chowa podpisy segmentów — zostają ikony i liczniki. */
@@ -286,12 +285,27 @@
 /* Planets tab: the same planet cards as the player panel, in a horizontal strip. */
 .planetFan {
   display: flex;
+  justify-content: safe center;
   align-items: flex-start;
   gap: 4px;
-  padding: 8px 10px 10px;
+  padding: 12px 14px 6px;
+  mask-image: linear-gradient(to right, transparent, var(--ds-ground) 12px calc(100% - 12px), transparent);
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: thin;
+}
+
+.planetFan > div { flex: none; }
+.planetFan > div > * + * { margin-inline-start: -8px; }
+.planetFan > div > * { transition: translate var(--ds-dur-fast) var(--ds-ease); }
+.planetFan [data-pickable] {
+  border-radius: var(--ds-radius-sm);
+  box-shadow: 0 0 8px rgb(var(--ds-cta-rgb) / 0.55);
+}
+.planetFan [data-picked] { outline: 2px solid var(--ds-accent); }
+.planetFan > div > :is(:hover, :focus-within, [data-picked]) { translate: 0 -6px; }
+@media (prefers-reduced-motion: reduce) {
+  .planetFan > div > * { transition: none; }
 }
 
 .collapse:hover {
@@ -314,7 +328,7 @@
   border-top: 1px solid var(--ds-h10, rgba(255, 255, 255, 0.08));
   display: flex;
   flex-direction: column;
-  min-height: 176px;
+  min-height: 0;
 }
 
 /* Empty tab: just the message line instead of the tray's minimum height. */
@@ -330,7 +344,7 @@
    (kafelek .card niżej) - plansza zyskuje ~40 px. */
 @media (max-height: 900px) {
   .body {
-    min-height: 140px;
+    min-height: 0;
   }
 }
 
@@ -357,7 +371,26 @@
 .fanFrame > .fan {
   flex: 1 1 auto;
   min-width: 0;
+  justify-content: safe center;
+  align-items: stretch;
 }
+
+/* A landscape tile keeps the whole card back and leaves two readable text
+   columns' worth of space for the name and play window, even at 720p. */
+.fan .card {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+  width: 184px;
+  max-width: none;
+  min-height: 78px;
+}
+
+.fan .cardMeta { margin-top: 0; gap: 4px; }
+.fan .cardName { display: block; overflow: visible; overflow-wrap: anywhere; }
+.fan .cardTagText { white-space: normal; overflow-wrap: anywhere; }
+.fan .cardTag { letter-spacing: normal; text-transform: none; line-height: 1.25; }
 
 /* Cards remain to the right: the last visible tile fades out instead of ending under the edge. */
 .fanFrame[data-more]::after {
@@ -774,6 +807,20 @@
    buttons stay, counts stay in the aria-labels); the counters that matter for play stay - action cards,
    secrets, promissory notes, pause (Hold), expand. Both rows wrap under extreme squeeze instead of
    spilling. The emblem + tools separator go entirely; names/labels stay for screen readers. */
+@container hand-dock (max-width: 880px) {
+  .who, .toolsSep { display: none; }
+  .bar { grid-template-columns: auto auto; justify-content: space-between; gap: 4px; padding: 4px 8px; }
+  .tabs, .tools { justify-content: center; flex-wrap: wrap; }
+  .tab { gap: 4px; padding-inline: 5px; }
+  .tools { gap: 4px; }
+}
+
+@container hand-dock (max-width: 630px) {
+  .bar, :global(body:has([data-keeps-hand])) .bar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 @container hand-dock (max-width: 420px) {
   .who {
     display: none;

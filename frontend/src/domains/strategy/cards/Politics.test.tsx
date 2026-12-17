@@ -77,7 +77,9 @@ describe("Politics full names (T-0438)", () => {
       "title",
       expect.stringContaining(agenda),
     );
-    expect(screen.getByRole("button", { name: card })).toBeTruthy();
+    expect(screen.getByRole("button", { name: card })).toHaveTextContent(card);
+    expect(screen.getByRole("button", { name: "To bottom" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: /Place the cards/ })).toBeEnabled();
     const name = block(".agendaName");
     expect(name).toMatch(/-webkit-line-clamp:\s*3/);
     expect(name).toMatch(/height:\s*3\.6em/);

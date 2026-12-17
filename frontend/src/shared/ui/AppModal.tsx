@@ -56,8 +56,9 @@ function bannerClearTop(gap: string | number, floating: boolean): string {
  */
 const CUE_ANCHOR: CSSProperties = {
   position: "sticky",
-  bottom: 8,
-  height: 0,
+  // Sticky offsets are relative to the padded body. Seal the gap below the cue.
+  bottom: "calc(-1 * var(--ds-space-md))",
+  background: "var(--ds-ground)",
   display: "flex",
   justifyContent: "center",
   alignItems: "flex-end",
@@ -265,7 +266,16 @@ export function AppModal({
   const top = bannerClearTop(centered ? "var(--ds-space-md)" : yOffset, floating);
   const inner = props.fullScreen
     ? slotStyles.inner
-    : ({ paddingTop: top, "--ds-modal-top": top, ...slotStyles.inner } as CSSProperties);
+    : ({
+        paddingTop: top,
+        "--ds-modal-top": top,
+        ...(floating ? {
+          paddingBottom: "calc(var(--hand-dock-clear, 0px) + 8px)",
+          right: "var(--activity-w, 0px)",
+          alignItems: "center",
+        } : {}),
+        ...slotStyles.inner,
+      } as CSSProperties);
 
   return (
     <>
@@ -286,6 +296,10 @@ export function AppModal({
         styles={{
           ...slotStyles,
           inner,
+          content: floating && !props.fullScreen ? {
+            maxWidth: "var(--hud-dialog-max, 100%)",
+            ...slotStyles.content,
+          } : slotStyles.content,
           header: { padding: "14px 16px 12px", ...slotStyles.header },
         }}
         {...props}

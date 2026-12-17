@@ -75,7 +75,8 @@ describe("the strategy-card table never slices the own slot (PT-04)", () => {
     const dock = read("../BottomHandDock/BottomHandDock.module.css");
     const rule = /\.dock\s*\{([^}]*)\}/.exec(dock)?.[1] ?? "";
     expect(rule).toMatch(/--dock-right-clear:[^;]*--hud-right-w/);
-    expect(rule).toMatch(/left:\s*max\([\s\S]*--dock-left-min[\s\S]*--dock-right-clear/);
+    expect(rule).toMatch(/left:\s*max\([\s\S]*--dock-left-min[\s\S]*--dock-avail/);
+    expect(rule).toContain("calc(100% - var(--dock-left-min) - var(--dock-right-clear))");
     expect(rule).not.toMatch(/margin-inline:\s*auto/);
   });
 

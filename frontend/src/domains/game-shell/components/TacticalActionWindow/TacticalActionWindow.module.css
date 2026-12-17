@@ -64,6 +64,13 @@
   }
 }
 
+/* Keep the production total in view alongside a mandatory removal decision. */
+@media (min-width: 1280px) {
+  .window[data-grant-window]:not([data-minimized]) {
+    max-width: var(--grant-track-w, max(300px, calc(100vw - 344px - var(--hud-right-w, 0px))));
+  }
+}
+
 /* Minimized: a slim bar - the board is free to inspect, the panel stays mounted. */
 .window[data-minimized] {
   height: auto;

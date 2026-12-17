@@ -176,12 +176,12 @@ export function TurnControls() {
   // The strategy table is up: the own slot steps out (CSS hides it in the same frame; this flag
   // makes it inert and takes it out of the tour while hidden - T-0520).
   const strategyTableUp = useDomPresence(STRATEGY_TABLE_UP_SELECTOR);
-  // Slot HUD „prawy dół": ręka (dół środek) kończy się przed kartą strategii.
+  // The hand and roll toast clear the shared left edge of the action panel and the cards above it.
   useHudMetric(
-    cardDrag.el,
+    actionDrag.el,
     "--hud-right-w",
     (rect) => window.innerWidth - rect.left,
-    !cardDrag.isMoved && !folded,
+    !actionDrag.isMoved && !folded,
   );
   // Slot HUD „prawy dół” od góry: centrum decyzji (prawa góra) kończy się NAD panelem akcji i
   // kartą strategii, zamiast chować pod nimi swoje przyciski.
@@ -1180,6 +1180,7 @@ export function StrategyCardImage({
           onBlur={() => setHovered(false)}
         >
           <div className={styles.cardInner}>
+            <span className={styles.summary}>{card.initiative} · {name}</span>
             {showImage ? (
               <img
                 className={styles.cardImage}

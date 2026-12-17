@@ -10,7 +10,7 @@
     calc(var(--banner-slot-h, 0px) + 8px)
   );
   position: fixed;
-  right: 16px;
+  right: calc(var(--activity-w, 0px) + 16px);
   top: var(--decisions-top);
   z-index: var(--z-app-modal, 3500);
   /* Bar, the scrolling body, the cue row: the body alone shrinks to the slot (T-0496). */
@@ -211,7 +211,7 @@
 /* Zwinięte centrum: pastylka w miejscu kolumny (prawy górny róg). */
 .pill {
   position: fixed;
-  right: 16px;
+  right: calc(var(--activity-w, 0px) + 16px);
   top: calc(var(--map-viewport-top, 114px) + 60px);
   z-index: var(--z-app-modal, 3500);
   display: inline-flex;

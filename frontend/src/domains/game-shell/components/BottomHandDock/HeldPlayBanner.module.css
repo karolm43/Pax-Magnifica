@@ -3,7 +3,7 @@
    `--banner-slot-h` (ReactionBannerShell, AppModal). */
 .banner {
   position: fixed;
-  left: 50%;
+  left: calc((100% - var(--activity-w, 0px)) / 2);
   top: calc(var(--map-viewport-top, 114px) + 8px);
   bottom: auto;
   z-index: var(--z-reaction-banner, 3550);

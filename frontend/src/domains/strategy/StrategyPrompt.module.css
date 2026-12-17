@@ -453,6 +453,31 @@
   gap: 8px;
 }
 
+/* Preserve HandCard's preview and semantics, but use the available width for its name. */
+.cardList > div { flex: 1 1 180px; min-width: 0; }
+.cardList button[aria-expanded] {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  max-width: none;
+}
+.cardList button[aria-expanded] b { display: block; overflow: visible; }
+.cardList button[aria-expanded] small span {
+  white-space: normal;
+  letter-spacing: normal;
+  text-transform: none;
+  overflow: visible;
+  line-height: 1.25;
+}
+
+.shell:has(.agendaSides, .chipRow) { gap: 6px; }
+.shell:has(.agendaSides, .chipRow) .head { padding-block: 4px; }
+.shell:has(.agendaSides, .chipRow) .section { gap: 4px; }
+.shell:has(.agendaSides, .chipRow) .hint { line-height: 1.25; }
+.chips:has(.chipRow) { row-gap: 4px; }
+
 /* --- Agendy z Politics: kafelki jak karty w talii/ręce, bez długich wierszy tekstu --- */
 .agendaSides {
   display: grid;
@@ -460,6 +485,10 @@
   gap: 12px;
   align-items: start;
 }
+
+/* Give the occupied pile two slots, without wasting half the window on None. */
+.agendaSides:has(> :first-child .agendaSlot + .agendaSlot) { grid-template-columns: 2fr 1fr; }
+.agendaSides:has(> :last-child .agendaSlot + .agendaSlot) { grid-template-columns: 1fr 2fr; }
 
 .agendaRow {
   display: flex;
@@ -497,7 +526,7 @@
 
 .agendaArt {
   width: 100%;
-  aspect-ratio: 5 / 7;
+  height: 36px;
   border-radius: 4px;
   background-position: center;
   background-size: cover;
@@ -523,23 +552,26 @@
 }
 
 .agendaSlot {
-  width: 92px;
+  width: min(162px, 100%);
 }
 
 .agendaSlot .agendaTile {
   width: 100%;
+  display: grid;
+  grid-template-columns: 32px 1fr;
+  align-items: center;
+  gap: 6px;
   flex: none;
 }
 
-/* Strzałki w jednym rzędzie, przycisk strony pod nimi - tak samo przy każdej liczbie kart. */
+/* Keep reorder and change-pile controls in one row. */
 .agendaSlot .stepper {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 28px 28px 1fr;
   width: 100%;
 }
 
 .agendaSlot .stepper .chip {
-  grid-column: 1 / -1;
   justify-content: center;
   padding: 4px 6px;
   font-size: 12px;
@@ -552,13 +584,13 @@
 /* --- Nieblokujący dok kroku: u GÓRY ekranu (nie zasłania kart przy dolnej krawędzi) --- */
 .topDock {
   position: fixed;
-  left: 50%;
+  left: calc((100% - var(--activity-w, 0px)) / 2);
   /* Never over the top bar or an open reaction banner (layout rule 2026-12-09, T-0456). */
   top: max(70px, calc(var(--map-viewport-top, 0px) + 8px), calc(var(--banner-slot-h, 0px) + 8px));
   transform: translateX(-50%);
   z-index: var(--z-app-modal, 3500);
   width: min(var(--decision-w-wide, 560px), calc(100vw - 32px));
-  max-height: calc(100vh - 120px);
+  max-height: calc(100dvh - max(var(--map-viewport-top), var(--banner-slot-h, 0px)) - var(--hand-dock-clear, 0px) - 16px);
   overflow: auto;
   padding: 12px;
   border-radius: 12px;
@@ -580,7 +612,7 @@
 
 .topDock[data-dock-side="right"] {
   left: auto;
-  right: 16px;
+  right: calc(var(--activity-w, 0px) + 16px);
   /* Below the map zoom float (top-right: `--map-viewport-top` + 12 px, 36 px tall, + 8 px gap),
      so stepping aside to the right does not cover it; a reaction banner still pushes it down. */
   top: max(

@@ -10,7 +10,7 @@ import { HandCard } from "./HandCard";
 
 const dockCss = readFileSync(resolve(__dirname, "BottomHandDock.module.css"), "utf-8");
 const block = (selector: string) =>
-  new RegExp(`${selector.replace(/[.[\]]/g, "\\$&")}\\s*\\{([^}]*)\\}`).exec(dockCss)?.[1] ?? "";
+  new RegExp(`^${selector.replace(/[.[\]]/g, "\\$&")}\\s*\\{([^}]*)\\}`, "m").exec(dockCss)?.[1] ?? "";
 
 // Sabotage: a short name, a long timing window and flavour text.
 const CARD = "sabo1";
@@ -123,6 +123,9 @@ describe("HandCard (hand dock card tile)", () => {
     const tile = block(".card");
     expect(tile).toMatch(/width:\s*min-content/);
     expect(tile).toMatch(/min-width:\s*84px/);
+    expect(block(".fan .card")).toMatch(/grid-template-columns:\s*42px minmax\(0, 1fr\)/);
+    expect(block(".fan .cardName")).toMatch(/display:\s*block;\s*overflow:\s*visible/);
+    expect(block(".fan .cardTagText")).toMatch(/white-space:\s*normal/);
     // The ellipsis tag never widens the tile.
     expect(dockCss).toMatch(/^\.cardTag\s*\{[^}]*contain:\s*inline-size/m);
   });

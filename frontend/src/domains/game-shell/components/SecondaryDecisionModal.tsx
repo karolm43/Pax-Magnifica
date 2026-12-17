@@ -330,7 +330,7 @@ export function SecondaryDecisionModal() {
       {inputView ? (
         inputView
       ) : (
-      <Stack gap="md" {...PHASE_WINDOW} {...tutorialTarget("secondary-decision")}>
+      <Stack gap="xs" {...PHASE_WINDOW} {...tutorialTarget("secondary-decision")}>
         {/* Kto teraz decyduje. */}
         <Group gap="sm" wrap="nowrap">
           {responder?.faction ? (

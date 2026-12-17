@@ -119,6 +119,11 @@
  * Ready / waiting chips: one slot with a reserved height, in the flow under the columns
  * (never over content), so the swap after Ready does not move anything.
  */
+.footer button:focus-visible:not(:hover) {
+  background: var(--ds-cta);
+  outline-color: var(--ds-ink-hi);
+}
+
 .footerSlot {
   align-self: stretch;
   padding-bottom: clamp(10px, 2vh, 24px);

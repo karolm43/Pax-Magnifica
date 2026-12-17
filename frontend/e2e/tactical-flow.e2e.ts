@@ -481,7 +481,13 @@ test("one full tactical action: click budget per step, action panel position, sh
     localStorage.setItem("tutorial:tips-off", "1");
   });
   await page.setViewportSize({ width: 1600, height: 900 });
+  // On a cold module graph the empty route is not yet a table with no overlays.
+  const tableReady = page.waitForResponse(
+    (response) => response.url().endsWith("/web-data") && response.ok(),
+    { timeout: 90_000 },
+  );
   await page.goto("/game");
+  await tableReady;
   await dismissStartOverlays(page);
   await expect(page.locator("#tile-101 [data-planet-circle]").first()).toBeVisible({
     timeout: 30_000,

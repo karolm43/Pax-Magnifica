@@ -947,7 +947,7 @@ export const DS_FACTION_LORE: Record<string, FactionLore> = {
   // Glimmer of Mortheus
   mortheus: {
     quote: "You do not see. You will know.",
-    quoteAuthor: "Bayari, Deep Magenta",
+    quoteAuthor: "Bayan, Deep Magenta",
     lore: [
       {
         kind: "paragraph",

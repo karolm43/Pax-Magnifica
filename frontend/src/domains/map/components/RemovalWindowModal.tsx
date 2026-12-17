@@ -135,9 +135,32 @@ export function RemovalWindowModal({
       closeOnClickOutside={false}
       closeOnEscape={false}
       title={title}
-      size={520}
+      size={460}
+      classNames={{ inner: styles.removalTrack }}
+      footer={
+        <Group justify="space-between" gap="xs" style={{ width: "100%" }}>
+          <Button
+            size="xs"
+            variant="default"
+            leftSection={<IconRotate size={14} />}
+            disabled={busy || removedTotal === 0}
+            onClick={() => setRemove({})}
+          >
+            Reset
+          </Button>
+          <Button
+            leftSection={<IconCheck size={16} />}
+            disabled={verdict.status !== "exact"}
+            loading={busy}
+            onClick={confirm}
+          >
+            Remove {removedTotal} {unitNoun}
+            {plural(removedTotal)}
+          </Button>
+        </Group>
+      }
     >
-      <Stack gap="md">
+      <Stack gap="sm">
         <Group gap="sm" wrap="nowrap">
           {player?.faction ? (
             <CircularFactionIcon faction={player.faction} size={34} />
@@ -227,29 +250,6 @@ export function RemovalWindowModal({
             <IconAlertTriangle size={15} aria-hidden="true" /> {notice.text}
           </div>
         )}
-
-        <Group justify="space-between" gap="xs">
-          <Group gap="xs">
-            <Button
-              size="xs"
-              variant="default"
-              leftSection={<IconRotate size={14} />}
-              disabled={busy || removedTotal === 0}
-              onClick={() => setRemove({})}
-            >
-              Reset
-            </Button>
-          </Group>
-          <Button
-            leftSection={<IconCheck size={16} />}
-            disabled={verdict.status !== "exact"}
-            loading={busy}
-            onClick={confirm}
-          >
-            Remove {removedTotal} {unitNoun}
-            {plural(removedTotal)}
-          </Button>
-        </Group>
 
         {remaining > 1 && (
           <Text size="xs" c="dimmed">

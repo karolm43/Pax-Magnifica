@@ -17,12 +17,14 @@
 .cardZone {
   position: fixed;
   /* 22 (margines) + 268 (panel akcji) + 16 (odstęp) - karta nie nachodzi na panel. */
-  right: 306px;
-  bottom: 20px;
+  right: calc(var(--activity-w, 0px) + 16px);
+  bottom: calc(100vh - var(--hud-action-top, 100vh) + 6px);
+  width: 268px;
+  padding-right: 64px;
   z-index: 200;
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
+  align-items: center;
   pointer-events: none; /* klikają tylko karty/przyciski w środku */
 }
 
@@ -93,7 +95,7 @@
 .cards {
   display: flex;
   align-items: flex-end;
-  gap: 16px;
+  gap: 8px;
   pointer-events: auto;
 }
 /* Podczas przeciągania karta nie reaguje na hover (bez „skakania"). */
@@ -107,7 +109,7 @@
 
 /* Wspólna wysokość slotu/karty. */
 .cardZone {
-  --card-h: clamp(160px, 27vh, 280px);
+  --card-h: 120px;
 }
 
 /*
@@ -328,18 +330,18 @@
 .playedBadge {
   position: absolute;
   left: 50%;
-  top: 50%;
+  top: 85%;
   transform: translate(-50%, -50%);
-  padding: 6px 16px;
+  padding: 2px 4px;
   font-family: var(--font-display);
-  font-size: clamp(20px, 3.2vh, 34px);
+  font-size: var(--text-data);
   font-weight: var(--weight-title);
-  letter-spacing: 0.18em;
+  letter-spacing: 0.03em;
   text-transform: uppercase;
   white-space: nowrap;
   color: rgb(var(--ds-sig-ok));
   background: color-mix(in oklab, var(--ds-ground) 78%, transparent);
-  border: 3px solid rgb(var(--ds-sig-ok) / 0.9);
+  border: 1px solid rgb(var(--ds-sig-ok) / 0.9);
   border-radius: 8px;
   box-shadow: 0 4px 18px rgba(0, 0, 0, 0.6);
   text-shadow: 0 2px 8px rgba(0, 0, 0, 0.7);
@@ -347,7 +349,10 @@
 }
 
 /* Opened from its tab in the areas view: over the tab (navigation/FoldTab). */
-.cardZone[data-aside],
+.cardZone[data-aside] {
+  bottom: calc(100vh - var(--hud-action-top, 100vh) + 6px);
+}
+
 .actionZone[data-aside] {
   bottom: 42px;
 }
@@ -355,8 +360,10 @@
 /* ====================== STREFA PRZYCISKÓW (prawy dół) ====================== */
 .actionZone {
   position: fixed;
-  right: 22px;
-  bottom: 20px;
+  right: calc(var(--activity-w, 0px) + 16px);
+  bottom: 12px;
+  max-height: calc(var(--map-viewport-height) - 198px);
+  overflow-y: auto;
   z-index: 200;
   display: flex;
   flex-direction: column;
@@ -373,7 +380,8 @@
 
 /* Nagłówek: faza + aktywny gracz (ikona frakcji). */
 .actionHead {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
   align-items: center;
   gap: 9px;
   padding: 2px 4px 8px;
@@ -381,19 +389,23 @@
 }
 
 .actionHeadText {
-  display: grid;
+  display: contents;
   min-width: 0;
 }
 
 .actionPhase {
+  grid-area: 1 / 2;
+  white-space: nowrap;
+  letter-spacing: 0.02em;
   font-family: var(--ds-label-font);
   font-size: var(--text-micro, 12px);
-  letter-spacing: var(--ds-label-track);
   text-transform: uppercase;
   color: var(--ds-ink-lo);
 }
 
 .actionWho {
+  grid-area: 2 / 1 / auto / -1;
+  min-height: 2.4em;
   font-family: var(--font-display);
   font-size: var(--text-body, 13px);
   font-weight: var(--weight-title);
@@ -532,7 +544,7 @@
 .hintPassed {
   --chip: var(--ds-sig-warn);
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 7px;
   margin: 0;
   padding: 8px 4px 0;
@@ -553,7 +565,6 @@
 .hint svg,
 .hintPassed svg {
   flex: none;
-  margin-top: 2px;
   color: rgb(var(--chip));
 }
 
@@ -742,9 +753,48 @@
 /* Niski ekran (laptop 768-900 px): mniejsza karta strategii i ciaśniejsze przyciski -
    panel akcji i karta mieszczą się nad dolną krawędzią, nie wchodzą pod rękę ani centrum
    decyzji (sloty HUD: hooks/useHudMetric.ts). */
+.summary { display: none; }
+
 @media (max-height: 900px) {
   .cardZone {
-    --card-h: clamp(136px, 21vh, 280px);
+    --card-h: 66px;
+  }
+  .dragGrip {
+    height: 16px;
+    margin-bottom: 4px;
+  }
+  .slot {
+    width: 98px;
+    padding: 3px;
+    border-radius: var(--ds-radius-sm);
+    background: var(--ds-ground);
+  }
+  .card, .cardInner { width: 100%; }
+  .cardImage, .cardFallback { display: none; }
+  .summary {
+    display: block;
+    padding: 4px 1px;
+    border-top: 2px solid var(--sc-hue);
+    text-align: center;
+    color: var(--ds-ink-hi);
+    font-weight: var(--weight-title);
+    font-size: var(--text-data);
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+  }
+  .playedBadge {
+    top: auto;
+    bottom: 0;
+    transform: translateX(-50%);
+  }
+  .playOverlay {
+    inset: auto 0 0;
+    grid-auto-flow: column;
+    place-items: center;
+    font-size: var(--text-data);
+    opacity: 1;
+    background: var(--ds-field);
+    color: var(--ds-ink-hi);
   }
 
   .actionBtns > .tile {

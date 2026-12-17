@@ -20,6 +20,10 @@
  * the agenda variant runs past 1200px in a large game and used to overflow the
  * map area entirely with no way to scroll it.
  */
+:global(:root:has([data-table-scroller]):not(:has([data-fullscreen-overlay]))) {
+  --hud-dialog-max: min(100%, max(460px, calc(100vw - var(--activity-w, 0px) - 648px)));
+}
+
 .gameStateOverlay {
   position: absolute;
   left: 12px;
@@ -30,6 +34,8 @@
   /* Kończy się nad ikoną czatu (lewy dolny róg) - nigdy jej nie zasłania. */
   max-height: calc(100% - 88px);
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-gutter: stable;
   overscroll-behavior: contain;
   z-index: var(--z-game-state-overlay);
 }
@@ -249,6 +255,10 @@
     align-items: center;
     padding: 4px 0 0;
   }
+}
+
+@media (min-width: 48em) and (max-width: 1750px) {
+  .tabsList:has([data-strip]) { padding-bottom: 36px; }
 }
 
 /* The five tabs, apart from the tools that share their bar. */

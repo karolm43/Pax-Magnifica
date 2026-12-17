@@ -4,7 +4,7 @@ import { useLayoutEffect, type RefObject } from "react";
  * What the strip gives up when the tab bar has no room, one step at a time. The command pools
  * (T / F / S) and the trade goods are never on the list: they stay on every tab and width.
  */
-export const STRIP_DROPS = ["optimal", "labels", "ships", "fragments", "help", "total"] as const;
+export const STRIP_DROPS = ["help", "labels"] as const;
 
 /** Hides as little as needed (`data-hide`, read by the CSS) for `bar` to fit in `available` px. */
 export function fitStrip(bar: HTMLElement, available: number): void {

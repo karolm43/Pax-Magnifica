@@ -37,14 +37,14 @@
 }
 
 .face > div { flex-shrink: 0; }
-.face > div:first-child { min-height: 36%; justify-content: center; }
+.face > div:first-child { min-height: 29%; justify-content: center; }
 .face > div:first-child > div > div { justify-content: center; text-wrap: balance; }
-.face > div:nth-child(2) { flex: 1 0 auto; align-content: center; text-wrap: pretty; }
+.face > div:nth-child(2) { flex: 1 0 auto; align-content: start; padding-top: var(--ds-space-md); text-wrap: pretty; }
 .face > div:nth-child(2) p { font-size: var(--text-title); color: var(--ds-ink-hi); }
 .face > div:last-child > p:only-child {
   display: -webkit-box;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
+  -webkit-line-clamp: 4;
   overflow: hidden;
   font-family: var(--ds-font-serif);
 }

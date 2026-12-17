@@ -407,7 +407,7 @@ describe("PromptDock steps aside from map-pick targets (T-0497)", () => {
       const css = readFileSync(resolve(__dirname, "StrategyPrompt.module.css"), "utf8");
       expect(css).toMatch(/\.topDock\[data-dock-side\]\s*\{[^}]*transform:\s*none/);
       expect(css).toMatch(/\.topDock\[data-dock-side="left"\]\s*\{[^}]*left:\s*16px/);
-      expect(css).toMatch(/\.topDock\[data-dock-side="right"\]\s*\{[^}]*right:\s*16px/);
+      expect(css).toMatch(/\.topDock\[data-dock-side="right"\]\s*\{[^}]*right:\s*calc\(var\(--activity-w, 0px\) \+ 16px\)/);
       // Right side dock sits below the zoom float (`--map-viewport-top` + 12 px + 36 px tall + gap).
       expect(css).toMatch(
         /\.topDock\[data-dock-side="right"\]\s*\{[^}]*top:\s*max\([^}]*--map-viewport-top[^}]*36px/,

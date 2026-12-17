@@ -218,7 +218,7 @@ export function PannableMapView({ gameId }: { gameId: string }) {
           <ReplayAutoScroll mapContainerRef={mapContainerRef} />
           <FloatingMapToolbar
             gameId={gameId}
-            rightOffset="16px"
+            rightOffset="calc(var(--activity-w, 0px) + 16px)"
             renderControls={
               // The zoom is the board's: on a visit only the log and the sound stay.
               hideZoomControls || visiting
@@ -241,7 +241,7 @@ export function PannableMapView({ gameId }: { gameId: string }) {
         className={`dragscroll ${classes.mapArea}`}
         {...{ [TABLE_SCROLLER_ATTR]: "" }}
         {...tutorialTarget(TUTORIAL_TARGETS.map)}
-        style={{ width: "100%" }}
+        style={{ width: "calc(100% - var(--activity-w, 0px))" }}
       >
         <div ref={topRef} className={classes.mapTop} aria-hidden="true" />
         {isMobile && !hideZoomControls && (

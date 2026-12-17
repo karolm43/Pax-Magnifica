@@ -78,6 +78,10 @@
 
 .seatSpeaker {
   filter: drop-shadow(0 0 7px var(--ds-cta));
+  display: grid;
+  grid-template-columns: auto auto;
+  place-items: center;
+  align-content: center;
 }
 
 .seatSpeaker:hover {
@@ -92,13 +96,6 @@
 .seat img {
   width: min(6cqw, 28px);
   height: min(6cqw, 28px);
-}
-
-.seatSpeaker {
-  display: grid;
-  grid-template-columns: auto auto;
-  place-items: center;
-  align-content: center;
 }
 
 .seatSpeaker .seatName {

@@ -18,7 +18,7 @@
   background: linear-gradient(180deg, rgb(16 20 33 / 0.96), rgb(8 11 19 / 0.96));
   box-shadow: 0 10px 34px rgb(0 0 0 / 0.55);
   /* Centred over the window - but shifted left by however much its right edge would pass the
-     strategy-card slot (.cardZone publishes its left edge as --hud-right-w): at 1366 with two
+     strategy-card slot (.actionZone publishes their shared edge as --hud-right-w): at 1366 with two
      cards the centred toast's right edge reached into the slot whenever the dock was folded
      (T-0520). 272px = half the 520px max-width + the 12px gap to the slot; the cap keeps the
      left edge on screen. With no slot published the shift is 0 and the toast stays centred.

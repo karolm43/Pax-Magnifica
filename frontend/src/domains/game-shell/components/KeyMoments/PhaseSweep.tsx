@@ -6,9 +6,9 @@ import { useActivityFeed } from "@/api/useBoardEditor";
 import { useNetworkMe } from "@/domains/network/useNetworkMe";
 import { useGameData } from "@/state/useGameContext";
 import { getPersonName, getPlayerFactionDisplayName } from "@/entities/game/playerUtils";
-import { useAppStore, useSettingsStore } from "@/state/appStore";
+import { useSettingsStore } from "@/state/appStore";
 import { seatColorStyle } from "@/domains/game-shell/components/FactionsInGame/seatColor";
-import { mainPhaseOf, phaseNotice, phaseSweep, type Sweep } from "./keyMoments";
+import { mainPhaseOf, phaseSweep, type Sweep } from "./keyMoments";
 import styles from "./PhaseSweep.module.css";
 
 /** Czas życia paska (ms) — zsynchronizowany z keyframes w CSS. */
@@ -35,16 +35,14 @@ function useMyColor(): string | null {
 }
 
 /**
- * Szybkie przejście między fazami (RULES.md 64.3) — zastępuje pełnoekranowe banery. Wąski
- * pasek nad mapą: nazwa fazy + runda (nowa runda = „ROUND N” z mocniejszym akcentem), oraz
- * „YOUR TURN”, gdy tura przechodzi do gracza tej przeglądarki. Czysta dekoracja:
- * `pointer-events: none`, `aria-hidden`; tryb `adminFastMode` go wyłącza.
+ * A narrow band over the map announces the phase and round (RULES.md 64.3).
+ * The “Your turn” band appears when play passes to this viewer. The band announces
+ * changes via role="status" without intercepting clicks. adminFastMode disables it.
  */
 export function PhaseSweep() {
   const params = useParams<{ mapid: string }>();
   const gameId = params.mapid ?? DEFAULT_GAME_ID;
   const adminFastMode = useSettingsStore((s) => s.settings.adminFastMode);
-  const setNotice = useAppStore((s) => s.setNotice);
   const { data: gameState } = useGameState(gameId);
   const gameData = useGameData();
   const round = gameData?.gameRound;
@@ -67,10 +65,6 @@ export function PhaseSweep() {
     const sweep = phaseSweep(before, { phase, round });
     if (sweep) {
       next.push(sweep);
-      // T-0276: the phase advances by itself now, so every change is announced as an info
-      // notice (the speaker no longer clicks "Next phase"). "Round N begins" on a new round.
-      const notice = phaseNotice(before, { phase, round });
-      if (notice) setNotice(notice, "info");
     }
     const turnArrived = turnColor !== null && turnColor !== before.turn;
     // Strategy phase (picking a card) is a turn too; agenda/status are skipped because the
@@ -88,7 +82,7 @@ export function PhaseSweep() {
       });
     }
     if (next.length > 0) setQueue((cur) => [...cur, ...next].slice(-3));
-  }, [phase, round, turnColor, myColor, adminFastMode, setNotice]);
+  }, [phase, round, turnColor, myColor, adminFastMode]);
 
   const current = queue[0];
   useEffect(() => {
@@ -103,7 +97,8 @@ export function PhaseSweep() {
     ...(current.variant === "turn" && myColor ? seatColorStyle(myColor) : undefined),
   } as CSSProperties;
   return (
-    <div className={styles.layer} aria-hidden="true">
+    <div className={styles.layer} role="status"
+      aria-label={current.variant === "turn" ? current.title : `${current.title} begins`}>
       <div
         key={current.id}
         className={styles.band}

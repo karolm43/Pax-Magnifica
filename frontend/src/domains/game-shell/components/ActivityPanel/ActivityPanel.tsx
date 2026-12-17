@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from "react";
 import { flushSync } from "react-dom";
+import { IconDownload } from "@tabler/icons-react";
 import { Loader, Text } from "@/ds";
 import cx from "clsx";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
@@ -116,6 +117,7 @@ function Row({
   return (
     <div
       className={classes.row}
+      data-quiet={a.facts.some((fact) => fact.type.endsWith("_skipped")) || undefined}
       data-undone={undone || undefined}
       data-since={since || undefined}
       style={toneStyle(view.tone)}
@@ -393,10 +395,12 @@ export function ActivityPanel() {
         <button
           type="button"
           className={classes.exportButton}
+          aria-label="Export the log"
+          title="Export the log"
           onClick={handleExport}
           disabled={visibleEntries.length === 0}
         >
-          Export the log
+          <IconDownload size={16} aria-hidden="true" />
         </button>
       </div>
       <div className={classes.filters} role="toolbar" aria-label="Filter activity">

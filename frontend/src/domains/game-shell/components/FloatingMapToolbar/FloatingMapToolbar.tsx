@@ -13,6 +13,7 @@ import type { PlayerHandData } from "@/shared/types/playerHand";
 import zoomClasses from "@/shared/ui/map/ZoomControls.module.css";
 import { TUTORIAL_TARGETS, tutorialTarget } from "@/domains/tutorial/targets";
 import { useAppStore } from "@/state/appStore";
+import { initialRailOpen } from "@/state/activityRail";
 import classes from "./FloatingMapToolbar.module.css";
 
 type FloatingPanel = "events" | "cards";
@@ -30,9 +31,6 @@ type Props = {
    */
   renderControls?: (eventsButton: ReactNode) => ReactNode;
 };
-
-const CONTROLS_HEIGHT = 36;
-const PANEL_GAP = 8;
 
 function EventsButton({
   open,
@@ -161,6 +159,13 @@ export function FloatingMapToolbar({
   const activityPanelOpen = useAppStore((s) => s.activityPanelOpen);
   const setActivityPanelOpen = useAppStore((s) => s.setActivityPanelOpen);
   const [cardsOpen, setCardsOpen] = useState(false);
+  useEffect(() => {
+    // The hand borrows the panel without changing the saved rail preference.
+    if (cardsOpen) return;
+    const adapt = () => useAppStore.setState({ activityPanelOpen: initialRailOpen() });
+    window.addEventListener("resize", adapt);
+    return () => window.removeEventListener("resize", adapt);
+  }, [cardsOpen]);
   const openPanel: FloatingPanel | null = activityPanelOpen
     ? "events"
     : cardsOpen
@@ -182,12 +187,13 @@ export function FloatingMapToolbar({
       if (!activityPanelOpen) setCardsOpen(false);
     } else {
       setCardsOpen((current) => !current);
-      if (!cardsOpen) setActivityPanelOpen(false);
+      useAppStore.setState({ activityPanelOpen: cardsOpen && initialRailOpen() });
     }
   };
 
   const closePanels = () => {
-    setActivityPanelOpen(false);
+    if (cardsOpen) useAppStore.setState({ activityPanelOpen: initialRailOpen() });
+    else setActivityPanelOpen(false);
     setCardsOpen(false);
   };
 
@@ -212,7 +218,6 @@ export function FloatingMapToolbar({
     topOffset !== undefined
       ? `${topOffset}px`
       : "calc(var(--map-viewport-top) + 12px)";
-  const eventsTop = `calc(${controlsTop} + ${CONTROLS_HEIGHT + PANEL_GAP}px)`;
   const renderedPanel = openPanel ?? lastPanel;
 
   const eventsButton = (
@@ -271,14 +276,11 @@ export function FloatingMapToolbar({
             )}
             style={{
               ...transitionStyles,
-              right: rightOffset,
-              ...(renderedPanel === "events"
-                ? {
-                    top: eventsTop,
-                    maxHeight: `calc(100vh - ${eventsTop} - 16px)`,
-                  }
-                : {}),
+              right: renderedPanel === "cards" ? rightOffset : 0,
             }}
+            data-activity-rail={openPanel === "events" || undefined}
+            role={renderedPanel === "events" ? "complementary" : undefined}
+          aria-label={renderedPanel === "events" ? "Activity & History" : undefined}
           >
             {renderedPanel === "cards" ? (
               <>

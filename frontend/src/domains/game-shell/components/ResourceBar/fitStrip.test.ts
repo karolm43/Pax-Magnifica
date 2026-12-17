@@ -20,12 +20,12 @@ describe("fitStrip", () => {
     expect(bar.dataset.hide).toBe("");
   });
 
-  it("drops Optimal first, then the labels, and only as much as needed", () => {
+  it("sheds only help and labels, never counters, even at minimum width", () => {
     const bar = strip();
-    fitStrip(bar, 760);
-    expect(bar.dataset.hide).toBe("optimal");
-    fitStrip(bar, 700);
-    expect(bar.dataset.hide).toBe("optimal labels");
+    fitStrip(bar, 360);
+    expect(bar.dataset.hide).toBe("help");
+    fitStrip(bar, 260);
+    expect(bar.dataset.hide).toBe("help labels");
   });
 
   it("gives everything back when the room returns", () => {

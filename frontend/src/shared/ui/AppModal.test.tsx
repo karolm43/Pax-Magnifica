@@ -187,7 +187,7 @@ describe("AppModal below the top bar (T-0435 step 3)", () => {
     expect(inner.style.getPropertyValue("--ds-modal-top")).toContain("--map-viewport-top");
   });
 
-  it("a floating frame is top-aligned and its height is bound to the free space (T-0495)", () => {
+  it("centres a floating frame in the free band above the measured dock", () => {
     render(
       <AppModal floating opened onClose={() => undefined} title="Politics">
         body
@@ -197,6 +197,8 @@ describe("AppModal below the top bar (T-0435 step 3)", () => {
     const inner = dialog.parentElement as HTMLElement;
     // The bound is measured from the same top the frame starts at.
     expect(inner.style.getPropertyValue("--ds-modal-top")).toBe(inner.style.paddingTop);
+    expect(inner.style.paddingBottom).toContain("--hand-dock-clear");
+    expect(inner.style.alignItems).toBe("center");
     const rule = (name: string) =>
       dsCss.slice(dsCss.indexOf(`:where(.${name})`), dsCss.indexOf("}", dsCss.indexOf(`:where(.${name})`)));
     expect(rule("modalInnerFloating")).toMatch(/align-items:\s*flex-start/);

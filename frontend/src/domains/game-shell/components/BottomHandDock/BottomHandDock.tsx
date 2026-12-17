@@ -44,6 +44,7 @@ import {
   saveStoredChoice,
 } from "@/utils/localStorageSettings";
 import { useDeskPlayer } from "@/domains/game-shell/components/TurnControls/useDeskPlayer";
+import { useDockSide } from "@/domains/strategy/PromptDock";
 import { useGameData } from "@/state/useGameContext";
 import type { PlayerData } from "@/entities/data/types";
 import { HoldControls } from "./HoldControls";
@@ -478,7 +479,8 @@ export function BottomHandDock() {
     (hand?.actionCards.length ?? 0) > 0,
   );
   const mustDiscard = handLimit?.discard ?? 0;
-  const overlayOpen = covered || (inAreas && mustDiscard === 0);
+  const { side } = useDockSide(!!dockNode && !paymentOpen && mustDiscard === 0, dockNode);
+  const overlayOpen = covered || side !== "top" || (inAreas && mustDiscard === 0);
   useEffect(() => {
     if (!overlayOpen) setPeek(false);
   }, [overlayOpen]);
