@@ -36,6 +36,7 @@ its own factions, so a human can play a full game against the computer.
 | [`UI_DECISIONS.md`](UI_DECISIONS.md) | You touch the tactical action, activation confirm, activity feed, hand dock or window layout: player-facing UI decisions. |
 | [`ds/STYLE.md`](../frontend/src/ds/STYLE.md) | You touch how the game table or its windows look: the designer's visual style for pre-game and in-game UI (T-0633). |
 | [`WARIANTY.md`](WARIANTY.md) | You add a fan deck, an erratum or a custom component. |
+| [`LORE_STYLE.md`](LORE_STYLE.md) | You write or review card flavour in `frontend/src/entities/lore/`: the official voice and forms with printed examples, per-kind guidance, DS anti-patterns, the per-entry checklist (T-0687). |
 
 **Generated — never edit by hand:**
 

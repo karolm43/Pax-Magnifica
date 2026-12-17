@@ -30,6 +30,10 @@ own personality.
   `frontend/src/entities/lore/dsFactionLore.ts` (read only; the user's curated lore and quotes; names of people
   and places come from here). Bentor `redacted` blocks stay unrevealed. The lore must not contradict the ability
   and must not restate it in rules words.
+- **Names fixed by the user 2026-12-17:** the Mortheus hero is **Bayan** (as in `assets/data/leaders/ds.json`);
+  "Bayari" is a typo. Fix the one string `quoteAuthor: "Bayari, Deep Magenta"` in `dsFactionLore.ts` to
+  `"Bayan, Deep Magenta"` (the only allowed change in that file). The Ol'radin ore-crusher saboteur is
+  **Typp Half-Ear** (`dsFactionLore.ts`), not "Knak Halfear" as in the current `olradincommander` entry.
 - No quotas. Do not count words, speech shares or shapes; T-0684 did and the prose got worse. Vary form because
   the moment asks for it, judged by reading against official neighbours (`cardLore.ts` `leader` map, entries
   whose provenance is `official` in `uv run python scripts/lore_provenance.py --file cardLore --kind leader --provenance official --ids`).
@@ -78,5 +82,5 @@ npx vitest --run src/entities/lore
 
 ## Out of scope
 
-- Every other map in `dsCardLore.ts` (T-0689, T-0690); `cardLore.ts`, `paxLore.ts`, `dsFactionLore.ts`,
-  `factionLore.ts`; lookup and coverage code.
+- Every other map in `dsCardLore.ts` (T-0689, T-0690); `cardLore.ts`, `paxLore.ts`, `factionLore.ts`;
+  `dsFactionLore.ts` except the one Bayan string above; lookup and coverage code.

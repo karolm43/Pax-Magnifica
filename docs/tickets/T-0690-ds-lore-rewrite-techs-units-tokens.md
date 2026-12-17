@@ -15,6 +15,9 @@ the official cards, and the whole DS file reads as one body of work after T-0688
 
 ## Context
 
+- **Name (user 2026-12-17):** the Mortheus hero is **Bayan**, never "Bayari" (current `facsimile` uses the
+  typo); the whole-file read greps `Bayari` to zero.
+
 - **Writer: `builder` on Opus** - `model: "claude-agent/opus#medium"`, `humanizer` skill loaded,
   `docs/LORE_STYLE.md` read in full first (its technology / unit / token sections are the brief). Block LORE-1,
   user request 2026-12-17: rewrite freely.

@@ -15,6 +15,9 @@ cards use, never a rules paraphrase.
 
 ## Context
 
+- **Name (user 2026-12-17):** the Mortheus hero is **Bayan**, never "Bayari" (current `dspnmort`, `mortheusbt`
+  use the typo).
+
 - **Writer: `builder` on Opus** - `model: "claude-agent/opus#medium"`, `humanizer` skill loaded,
   `docs/LORE_STYLE.md` (T-0687) read in full first; its section for these kinds (printed TI4 has no flavour on
   them, the guide names the official form each one borrows) is the brief. Block LORE-1, user request

@@ -28,6 +28,16 @@ lore it still shows now contradicts it, it gets its own PAX text.
     `absol_tyrantslament`, `absol_plenaryorbital`, `absol_syncretone`, `absol_shardofthethrone2`/`3`).
     If the script reports `unknown` component class for DS systems/planets, resolve them via
     `assets/systems/*.json` and say so in `## Result`.
+  - **User request 2026-12-17:** review the systems and planets of both Discordant Stars (`source: ds`) and
+    Uncharted Space (`source: uncharted_space`, e.g. `assets/systems/d104.json`, `d118.json`, `d119.json`).
+    Orchestrator check 2026-12-17: `cardLore.ts` has system lore for all 24 Uncharted Space tiles (`d100`..`d123`),
+    these are reviewed and rewritten where weak. `assets/systems/d01`..`d34` are the 34 DS faction home systems
+    and `d35a`/`d35b`/`d36` DS anomaly tiles (asteroids / supernova); none has system lore. User decision
+    2026-12-17: write system lore for all 37 (`d01`..`d34`, `d35a`, `d35b`, `d36`) and planet lore for every DS
+    home planet that the lore lookup does not resolve yet; facts from the tile JSON and
+    `frontend/src/entities/lore/dsFactionLore.ts` (read only). Check how `lookupLore.ts` resolves system ids
+    (`d01` vs aliases) and add the entries where the lookup finds them; report any lookup gap in `## Result`
+    instead of changing `lookupLore.ts`.
   - Never touch an entry with provenance `official` or `variant` (published text).
 - **Review, then rewrite.** Unlike the DS leader file, this text is uneven (the director's sample: the Absol
   agenda entries in `paxLore.ts` are mostly sound scenes; some planet / system texts are generic). Read each
