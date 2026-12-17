@@ -424,3 +424,14 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - New objectives, Hack Election, Overrule (T-0650, T-0651 `d51a45c1`): 4 public and 3 secret objectives score by the Beta 0.1 texts; Hack Election moves a voter's votes, Overrule plays the previous controller's strategy card (non-tactical gain is a recorded gap).
 - Next: PAX 1.1 chain T-0652 -> T-0653 -> T-0654 -> T-0655 -> T-0656 steps 3-4; designer lane T-0636 -> T-0571 -> T-0586 -> T-0618; then T-0574, T-0257 (CPU alone).
 - Restart backend for manual play (core and assets changed).
+
+## Block DS-0 (2026-12-17): Discordant Stars in the Faction Codex
+
+- DS Codex mirror (T-0676 `cb212cb7`, `67616567`): `frontend/src/entities/data/dsCodex.ts` is generated from `assets/config/ds_codex.json` by `scripts/gen_ds_codex.py` - 34 DS factions and components, Blue Reverie DS reworks only (Radiance, Desperados, Plausible Deniability, Stealth Insertion, Daedalon, Edyn agent, Ghemina commander), Edyn starting tech text, the "The " name prefix rule (user decision); DS stays a disabled source.
+- Faction Codex: DS group (T-0677 `e1e7ff2f`): with PAX on, the Codex shows a Discordant Stars group; DS pages render through the same chips and cards as official pages (faction icons), DS leader images from `assets/emojis/leaders/ds`, no Try it, DS ids resolve only in the Codex.
+- Official component lore (T-0678 `0238ec7e`): official faction-component chips show lore (new: Naalu 0, Dimensional Tear, Lost Station).
+- DS lore (T-0679..T-0682 `fb25dd7f` `8db466eb` `d8655c15` `37df4d05`): lore for every DS faction component (abilities, breakthroughs, techs, notes, leaders, units, tokens, attachments) in `dsCardLore.ts` with a coverage guard.
+- Codex faction page (T-0683 `17a6e1fd`): closes on outside click or Escape, prev/next pinned at the top, arrow keys.
+- DS lore style pass (T-0684 `5fa2fd91`): after a measured audit against official card lore - dialogue shapes, aphorisms, machine transmissions, length spread; residual lore NITs are listed in T-0684.
+- Process: `tests/test_gen_lore_template.py` is red only from another session's uncommitted `docs/PAX_COVERAGE.md`; frontend only, no backend restart.
+- Also in the block: the user's menu commit `916ca0b5` (redrawn portraits, DS badge on transmission channels).
