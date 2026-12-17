@@ -1203,6 +1203,10 @@ class InvasionState(BaseModel):
     # Planets where the attacker chose to coexist instead of fighting (Research Team, RULES.md
     # 62.26): no combat, no control gain, the choice survives Establish Control.
     coexist_planets: list[str] = Field(default_factory=list)
+    # ``(planet, player)`` pairs whose "choose to coexist" (Viper EX-23, Research Team) was
+    # DECLINED in this invasion (user decision 2026-12-16, RULES.md 40.1 I7b): later commits to
+    # that planet fight without a new prompt. Default empty so old saves still load.
+    coexist_declined: list[tuple[str, str]] = Field(default_factory=list)
     # Coexistence (R_coexistence 12, 13, 15): ground combats the attacker CHOSE to start,
     # ``{planet: [opponents]}``, and planets it already won a combat on before another one.
     declared: dict[str, list[str]] = Field(default_factory=dict)

@@ -957,6 +957,67 @@ def test_viper_lets_the_firmament_coexist_when_committing(registry: StaticDataRe
     assert _offers(_commit(defending, "p2", {"infantry": 1}), "p1", "Viper EX-23")
 
 
+@ruling("units:firmament_mech#1", "F_firmament/o-viper-ex23/1")
+def test_viper_decline_is_asked_once_per_planet_per_invasion(
+    registry: StaticDataRegistry,
+) -> None:
+    """User decision 2026-12-16 (RULES.md 40.1 I7b): a declined coexist choice is remembered for
+    the planet for the rest of the invasion - later commits fight, the next invasion asks again."""
+    from src.core import invasion
+    from src.core.game_state import InvasionPhase, InvasionState
+
+    state = _state(registry)
+    committed = _commit(state, "p1", {"mech": 1})
+    declined = _accept(committed, "p1", "Viper EX-23", {"choice": "fight"})
+    assert declined.invasion is not None
+    assert ("jord", "p1") in declined.invasion.coexist_declined
+    assert "jord" not in declined.invasion.coexist_planets
+    # Later commit to the same planet in the same invasion: no prompt, the planet is contested.
+    work = declined.clone()
+    work.systems[JORD].space_units.setdefault("p1", {})["infantry"] = 1
+    second = invasion.commit_ground_forces(work, registry_of(), {"jord": {"infantry": 1}})
+    assert not _offers(second, "p1", "Viper EX-23")
+    advanced = invasion.advance(second, grid_from_state(second, registry), registry)
+    assert advanced.invasion is not None
+    assert advanced.invasion.phase is InvasionPhase.GROUND_COMBAT
+    assert "jord" in invasion.combat_planets(advanced, registry)
+    # A new invasion of the same system asks again.
+    fresh = declined.clone()
+    fresh.invasion = InvasionState(position=JORD, attacker="p1", phase=InvasionPhase.COMMIT)
+    fresh.systems[JORD].space_units.setdefault("p1", {})["infantry"] = 1
+    next_invasion = invasion.commit_ground_forces(fresh, registry_of(), {"jord": {"infantry": 1}})
+    assert _offers(next_invasion, "p1", "Viper EX-23")
+
+
+def test_invasion_declined_coexist_roundtrips_and_loads_old_saves() -> None:
+    """The new ``InvasionState.coexist_declined`` field serialises and old saves still load."""
+    import json
+
+    from src.core import save_migrations
+    from src.core.game_state import InvasionPhase, InvasionState
+
+    state = GameState(players={"p1": PlayerState(player_id="p1")})
+    state.invasion = InvasionState(
+        position=JORD, attacker="p1", phase=InvasionPhase.COMMIT,
+        coexist_declined=[("jord", "p1")],
+    )
+    loaded = save_migrations.load_state(
+        state.model_dump_json(), save_migrations.CURRENT_SAVE_VERSION
+    )
+    assert loaded.invasion is not None
+    assert loaded.invasion.coexist_declined == [("jord", "p1")]
+    # A save written before the field existed loads with an empty list.
+    old = json.loads(state.model_dump_json())
+    invasion_raw = old["invasion"]
+    assert isinstance(invasion_raw, dict)
+    invasion_raw.pop("coexist_declined")
+    old_loaded = save_migrations.load_state(
+        json.dumps(old), save_migrations.CURRENT_SAVE_VERSION
+    )
+    assert old_loaded.invasion is not None
+    assert old_loaded.invasion.coexist_declined == []
+
+
 @ruling("units:obsidian_mech#1", "units:obsidian_mech#2")
 def test_viper_hollow_takes_control_when_flipped(registry: StaticDataRegistry) -> None:
     state = _place(_state(registry), fm.ASSAIL, "p2")

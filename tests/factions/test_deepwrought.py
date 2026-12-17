@@ -209,6 +209,54 @@ def test_attacker_coexisting_takes_no_control(registry: StaticDataRegistry) -> N
     assert work.invasion.results[0]["outcome"] == "coexisting"
 
 
+@ruling("F_deepwrought/research-team/1")
+def test_research_team_decline_is_asked_once_per_planet_per_invasion(
+    registry: StaticDataRegistry,
+) -> None:
+    """User decision 2026-12-16 (RULES.md 40.1 I7b): a declined coexist choice is remembered for
+    the planet for the rest of the invasion - later commits fight, the next invasion asks again."""
+    state = _state()
+    _own(state, ARENA, WELLON, "p2")
+    declined = _accept(
+        _commit(state, "p1", ARENA, WELLON), "p1", "Research Team", {"choice": "fight"}
+    )
+    assert declined.invasion is not None
+    assert (WELLON, "p1") in declined.invasion.coexist_declined
+    assert WELLON not in declined.invasion.coexist_planets
+    # Second commit to the same planet in the same invasion: no prompt, combat happens there.
+    work = declined.clone()
+    work.systems[ARENA].space_units.setdefault("p1", {})["infantry"] = 1
+    second = invasion.commit_ground_forces(
+        work, registry, {WELLON: {"infantry": 1}}
+    )
+    assert not _offers(second, "p1", "Research Team")
+    advanced = invasion.advance(second, _grid(second, registry), registry)
+    assert advanced.invasion is not None
+    assert advanced.invasion.phase is InvasionPhase.GROUND_COMBAT
+    assert invasion.combat_planets(advanced, registry) == [WELLON]
+    # A new invasion of the same system asks again.
+    fresh = declined.clone()
+    fresh.invasion = InvasionState(position=ARENA, attacker="p1", phase=InvasionPhase.COMMIT)
+    fresh.systems[ARENA].space_units.setdefault("p1", {})["infantry"] = 1
+    next_invasion = invasion.commit_ground_forces(
+        fresh, registry, {WELLON: {"infantry": 1}}
+    )
+    assert _offers(next_invasion, "p1", "Research Team")
+    # The defender declining is remembered too.
+    defended = _state()
+    _own(defended, ARENA, WELLON, "p1")
+    defense_declined = _accept(
+        _commit(defended, "p2", ARENA, WELLON), "p1", "Research Team", {"choice": "fight"}
+    )
+    work = defense_declined.clone()
+    work.systems[ARENA].space_units.setdefault("p2", {})["infantry"] = 1
+    second_defense = invasion.commit_ground_forces(
+        work, registry, {WELLON: {"infantry": 1}}
+    )
+    assert not _offers(second_defense, "p1", "Research Team")
+    assert invasion.combat_planets(second_defense, registry) == [WELLON]
+
+
 def test_already_coexisting_attacker_may_fight_or_stay(registry: StaticDataRegistry) -> None:
     state = _state()
     _own(state, ARENA, WELLON, "p2")

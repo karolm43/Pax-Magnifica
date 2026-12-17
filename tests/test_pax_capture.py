@@ -1537,6 +1537,41 @@ def test_pax_viper_ex23_usable_by_the_active_player(pax_registry: StaticDataRegi
         assert not _fm_offers(plain, "p1", "Viper EX-23")
 
 
+@pax_ruling("F_firmament/o-viper-ex23/1")
+def test_pax_viper_decline_is_asked_once_per_planet_per_invasion(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """User decision 2026-12-16 (RULES.md 40.1 I7b): the PAX mech's declined coexist choice is
+    remembered for the planet for the rest of the invasion; the next invasion asks again."""
+    with bound_registry(pax_registry):
+        state = _fm_state(pax_registry)
+        committed = _fm_commit(state, pax_registry, "p1", {"mech": 1})
+        declined = _fm_accept(committed, "p1", "Viper EX-23", {"choice": "fight"})
+        assert declined.invasion is not None
+        assert ("jord", "p1") in declined.invasion.coexist_declined
+        work = declined.clone()
+        work.systems[FM_JORD].space_units.setdefault("p1", {})["infantry"] = 1
+        second = invasion.commit_ground_forces(
+            work, pax_registry, {"jord": {"infantry": 1}}
+        )
+        assert not _fm_offers(second, "p1", "Viper EX-23")
+        advanced = invasion.advance(
+            second, grid_from_state(second, pax_registry), pax_registry
+        )
+        assert advanced.invasion is not None
+        assert advanced.invasion.phase is InvasionPhase.GROUND_COMBAT
+        assert "jord" in invasion.combat_planets(advanced, pax_registry)
+        fresh = declined.clone()
+        fresh.invasion = InvasionState(
+            position=FM_JORD, attacker="p1", phase=InvasionPhase.COMMIT
+        )
+        fresh.systems[FM_JORD].space_units.setdefault("p1", {})["infantry"] = 1
+        next_invasion = invasion.commit_ground_forces(
+            fresh, pax_registry, {"jord": {"infantry": 1}}
+        )
+        assert _fm_offers(next_invasion, "p1", "Viper EX-23")
+
+
 @pax_ruling("F_firmament/o-viper-ex23/3", "F_firmament/o-viper-ex23/4")
 def test_pax_viper_deploy_targets_exclude_homes_and_secret_scorers(
     pax_registry: StaticDataRegistry,

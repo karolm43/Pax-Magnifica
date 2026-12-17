@@ -1311,9 +1311,15 @@ def viper_inputs(
           where={"ability": VIPER_CHOICE}, condition=_is_target, decide=True,
           inputs=viper_inputs, covers=f"units:{MECH_F}", label="Viper EX-23")
 def viper_choice(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
-    if str(_params(ctx).get("choice") or "fight") != "coexist" or state.invasion is None:
+    if state.invasion is None:
         return
-    position, planet = str(ctx["position"]), str(ctx["planet"])
+    planet = str(ctx.get("planet") or "")
+    if str(_params(ctx).get("choice") or "fight") != "coexist":
+        from src.core.hooks.factions import deepwrought  # local: shared Research Team rule
+
+        deepwrought.record_decline(state, planet, player_id)
+        return
+    position = str(ctx["position"])
     if str(ctx.get("attacker")) == player_id:
         state.invasion.coexist_planets = sorted({*state.invasion.coexist_planets, planet})
     coexistence.choose(state, position, planet, player_id)

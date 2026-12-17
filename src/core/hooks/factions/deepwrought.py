@@ -251,18 +251,32 @@ def _commit_planets(state: GameState) -> tuple[str, list[str]]:
     return inv.position, sorted(p for p, units in inv.last_commit.items() if any(units.values()))
 
 
+def record_decline(state: GameState, planet: str, player_id: str) -> None:
+    """Remember a declined "choose to coexist" for the rest of this invasion (MUTATES ``state``).
+
+    User decision 2026-12-16 (RULES.md 40.1 I7b): the choice is made once per planet per invasion;
+    after a decline, further landings on that planet fight without a new prompt.
+    """
+    if state.invasion is None:
+        return
+    pair = (planet, player_id)
+    if pair not in state.invasion.coexist_declined:
+        state.invasion.coexist_declined = sorted({*state.invasion.coexist_declined, pair})
+
+
 def team_planets(state: GameState, player_id: str, attacker: str) -> list[str]:
     """Planets of this commit where Research Team may be used by ``player_id``."""
     position, planets = _commit_planets(state)
     system = state.systems.get(position)
     if system is None:
         return []
+    declined = set(state.invasion.coexist_declined) if state.invasion is not None else set()
     found: list[str] = []
     for planet in planets:
         present = coexistence.players_on(system, planet)
         already = player_id in system.coexisting.get(planet, [])
         owner = system.planet_owners.get(planet)
-        if player_id not in present or already:
+        if player_id not in present or already or (planet, player_id) in declined:
             continue
         if attacker == player_id:
             if present - {player_id} and owner != player_id:
@@ -310,9 +324,13 @@ def team_inputs(
     covers=f"abilities:{RESEARCH_TEAM}", label="Research Team",
 )
 def research_team_choice(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
-    if str(_params(ctx).get("choice") or _FIGHT) != _COEXIST or state.invasion is None:
+    if state.invasion is None:
         return
-    position, planet = str(ctx["position"]), str(ctx["planet"])
+    planet = str(ctx.get("planet") or "")
+    if str(_params(ctx).get("choice") or _FIGHT) != _COEXIST:
+        record_decline(state, planet, player_id)
+        return
+    position = str(ctx["position"])
     attacker = str(ctx["attacker"])
     if attacker == player_id:
         state.invasion.coexist_planets = sorted({*state.invasion.coexist_planets, planet})

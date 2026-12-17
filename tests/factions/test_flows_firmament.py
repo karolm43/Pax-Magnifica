@@ -210,6 +210,33 @@ def test_viper_lets_the_defender_coexist(registry: StaticDataRegistry) -> None:
     assert flow.me in flow.state()["systems"][flow.home]["coexisting"].get(target, [])
 
 
+@covers("units:firmament_mech")
+def test_viper_declined_choice_is_not_asked_again(registry: StaticDataRegistry) -> None:
+    flow = Flow(registry, "firmament")
+    target = flow.planets(flow.home)[0]
+
+    def setup(s: Json) -> None:
+        system = s["systems"][flow.home]
+        system["planet_units"][target] = {flow.me: {"mech": 1}}
+        system["space_units"] = {flow.other: {"carrier": 1, "infantry": 2}}
+
+    flow.edit(setup, active=flow.other)
+    flow.player(lambda p: p["leader_states"].__setitem__("firmamentagent", "exhausted"))
+    flow.activate(flow.home)
+    flow.to_step("INVASION")
+    for _ in range(6):
+        if (flow.state().get("invasion") or {}).get("phase") == "COMMIT":
+            break
+        flow.post("/tactical/invasion/next", ok=False)
+    flow.post("/tactical/invasion/commit", {"commits": [
+        {"planet": target, "baseType": "infantry", "count": 1}]})
+    flow.accept("Viper EX-23", {"choice": "fight"})
+    flow.post("/tactical/invasion/commit", {"commits": [
+        {"planet": target, "baseType": "infantry", "count": 1}]})
+    assert not flow.has_offer("Viper EX-23")
+    flow.post("/tactical/invasion/next")
+
+
 @covers("technologies:planesplitter-obs")
 def test_planesplitter_when_the_strategy_card_is_played(registry: StaticDataRegistry) -> None:
     flow = _obsidian_flow(registry)
