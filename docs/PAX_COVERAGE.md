@@ -26,12 +26,12 @@ effect is in `core` and the data supplies the amount, so no per-card hook is nee
 
 ## Summary
 
-Unique cards: **251** (copies of one card share a row; `Copies` column).
+Unique cards: **252** (copies of one card share a row; `Copies` column).
 
 | Status | Cards |
 |---|---:|
 | `partial` | 0 |
-| `coded` | 247 |
+| `coded` | 248 |
 | `inherits-official` | 0 |
 | `text-only` | 0 |
 | `official` | 4 |
@@ -39,9 +39,9 @@ Unique cards: **251** (copies of one card share a row; `Copies` column).
 | Change class | Cards |
 |---|---:|
 | numbers only | 12 |
-| official text + addition | 86 |
-| partly changed | 97 |
-| mostly new | 39 |
+| official text + addition | 87 |
+| partly changed | 98 |
+| mostly new | 38 |
 | no official counterpart | 12 |
 | identical reprint | 1 |
 | — | 4 |
@@ -131,20 +131,20 @@ is in this class - a unit's card text is not identical after masking.
 | `bsp_te` | Threaten Enemies | black_spectrum | `te` | official text + addition | `coded` | 1 |
 | `bsp_uf` | Unveil Flagship | black_spectrum | `uf` | mostly new | `coded` | 1 |
 
-## P4 - Technologies and mechs (54)
+## P4 - Technologies and mechs (55)
 
-### technologies (46)
+### technologies (47)
 
 | Id | Name | Source | Official id | Change class | Status | Copies |
 |---|---|---|---|---|---|---:|
 | `bsp_helios2`, `bsp_bastion_spacedock2` | 4X41C "Helios" V2 | black_spectrum | `helios2` | official text + addition | `coded` | 1 |
 | `bsp_ac2`, `bsp_sol_carrier2` | Advanced Carrier II | black_spectrum | `ac2` | official text + addition | `coded` | 1 |
 | `bsp_ah` | Aerie Hololattice | black_spectrum | `ah` | official text + addition | `coded` | 1 |
-| `bsp_amd` | Antimass Deflectors | black_spectrum | `amd` | official text + addition | `coded` | 1 |
+| `bsp_amd` | Antimass Deflectors | black_spectrum | `amd` | partly changed | `coded` | 1 |
 | `bsp_asc` | Assault Cannon | black_spectrum | `asc` | official text + addition | `coded` | 1 |
 | `bsp_bio` | Bioplasmosis | black_spectrum | `bio` | partly changed | `coded` | 1 |
 | `bsp_cl2`, `bsp_mahact_infantry2` | Crimson Legionnaire II | black_spectrum | `cl2` | partly changed | `coded` | 1 |
-| `bsp_dxa` | Dacxive Animators | black_spectrum | `dxa` | partly changed | `coded` | 1 |
+| `bsp_dxa` | Dacxive Animators | black_spectrum | `dxa` | official text + addition | `coded` | 1 |
 | `bsp_ds` | Dimensional Splicer | black_spectrum | `ds` | partly changed | `coded` | 1 |
 | `bsp_dt2`, `bsp_cabal_spacedock2` | Dimensional Tear II | black_spectrum | `dt2` | official text + addition | `coded` | 1 |
 | `bsp_da` | Duranium Armor | black_spectrum | `da` | partly changed | `coded` | 1 |
@@ -163,6 +163,7 @@ is in this class - a unit's card text is not identical after masking.
 | `bsp_l4` | L4 Disruptors | black_spectrum | `l4` | mostly new | `coded` | 1 |
 | `bsp_lgf` | Lazax Gate Folding | black_spectrum | `lgf` | mostly new | `coded` | 1 |
 | `bsp_lw2`, `bsp_arborec_infantry2` | Letani Warrior II | black_spectrum | `lw2` | partly changed | `coded` | 1 |
+| `bsp_lwd` | Light/Wave Deflector | black_spectrum | `lwd` | official text + addition | `coded` | 1 |
 | `bsp_md` | Magen Defense Grid | black_spectrum | `md` | mostly new | `coded` | 1 |
 | `bsp_mr` | Magmus Reactor | black_spectrum | `mr` | official text + addition | `coded` | 1 |
 | `bsp_nm` | Neural Motivator | black_spectrum | `nm` | official text + addition | `coded` | 1 |
@@ -170,7 +171,7 @@ is in this class - a unit's card text is not identical after masking.
 | `bsp_pi` | Predictive Intelligence | black_spectrum | `pi` | partly changed | `coded` | 1 |
 | `bsp_pm` | Production Biomes | black_spectrum | `pm` | partly changed | `coded` | 1 |
 | `bsp_pws2`, `bsp_muaat_warsun2` | Prototype War Sun II | black_spectrum | `pws2` | official text + addition | `coded` | 1 |
-| `bsp_pa` | Psychoarchaeology | black_spectrum | `pa` | mostly new | `coded` | 1 |
+| `bsp_pa` | Psychoarchaeology | black_spectrum | `pa` | partly changed | `coded` | 1 |
 | `bsp_st` | Sarween Tools | black_spectrum | `st` | official text + addition | `coded` | 1 |
 | `bsp_sdn` | Scanlink Drone Network | black_spectrum | `sdn` | official text + addition | `coded` | 1 |
 | `bsp_sar` | Self-Assembly Routines | black_spectrum | `sar` | mostly new | `coded` | 1 |

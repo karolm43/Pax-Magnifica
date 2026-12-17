@@ -25,7 +25,9 @@ from collections.abc import Mapping
 from typing import Any
 
 from src.core import (
+    ability_notes,
     active_effects,
+    battle_rerolls,
     board_graph,
     command_tokens,
     damage,
@@ -34,6 +36,7 @@ from src.core import (
     exhaust,
     fleet_pool,
     movement,
+    movement_paths,
     payment,
     planet_stats,
     rules_hooks,
@@ -47,7 +50,7 @@ from src.core import offer_inputs as oi
 from src.core.combat import resolve_unit_variant
 from src.core.direct_move import GROUND_FORCES
 from src.core.game_events import Duration, GameEvent, Moment
-from src.core.game_state import GameState, ProductionGrant
+from src.core.game_state import GameState, ProductionGrant, TacticalStep
 from src.core.hooks import technologies as official
 from src.core.hooks import technologies_actions as actions
 from src.core.hooks import technologies_choices as choices
@@ -67,9 +70,9 @@ from src.core.rules_hooks import (
     POINT_HOME_TREATED_PLANETS,
     POINT_MOVEMENT_ENTER_ASTEROIDS,
     POINT_MOVEMENT_MOVE_VALUE,
+    POINT_MOVEMENT_PASS_FOREIGN_SHIPS,
     POINT_PRODUCTION_COST,
     POINT_SPACE_CANNON_EXTRA_DICE,
-    POINT_SPACE_CANNON_ROLL_MODIFIER,
     POINT_SPACE_CANNON_SHOOTER_MODIFIER,
     POINT_STATUS_ACTION_CARDS,
     POINT_TECHNOLOGY_READY_COST,
@@ -92,6 +95,7 @@ from src.core.unit_catalog import is_space_unit
 PAX = variants.BLACK_SPECTRUM
 
 ANTIMASS = "amd"
+LIGHT_WAVE = official.LIGHT_WAVE_ALIAS
 GRAVITON = "gls"
 PLASMA_SCORING = "ps"
 NEURAL_MOTIVATOR = "nm"
@@ -115,6 +119,7 @@ HYPER = "hm"
 # Effect keys (SOURCE_EFFECT) - the scopes expire with the round / tactical action.
 ANTIMASS_RETREAT = "pax_amd_retreat"
 ASSAULT_ROUND = "pax_asc_round"
+LIGHT_WAVE_MOVEMENT = "technologies:lwd:movement"
 _GRAVITY_RIFT = "GRAVITY_RIFT"
 _SUPERNOVA = "SUPERNOVA"
 _GROUND = GROUND_FORCES
@@ -171,14 +176,12 @@ def _same_clause(
 # --- Antimass Deflectors ----------------------------------------------------------------------
 
 
+# Asteroid movement is the shared clause and stays passive (works while exhausted).
 _same_clause(
     POINT_MOVEMENT_ENTER_ASTEROIDS, ANTIMASS, HookKind.PERMIT,
     official.antimass_enter_asteroids,
 )
-_same_clause(
-    POINT_SPACE_CANNON_ROLL_MODIFIER, ANTIMASS, HookKind.MODIFY,
-    official.antimass_space_cannon,
-)
+# PAX 1.1 (P9): the Space Cannon -1 is gone from the card (official only).
 
 
 @on_event(
@@ -193,9 +196,10 @@ _same_clause(
 def antimass_retreat_penalty(
     state: GameState, player_id: str, ctx: Mapping[str, Any]
 ) -> None:
-    """Antimass PAX: announcing a retreat gives the opponent -2 to each combat roll this round.
+    """Antimass PAX: announcing a retreat gives the opponent -1 to each combat roll this round.
 
     The penalty is a combat-round effect owned by the OPPONENT, so only their rolls see it.
+    It is passive and keeps working while the card is exhausted.
     """
     if ctx.get("kind") not in (None, "space"):
         return
@@ -228,8 +232,286 @@ def _retreat_opponent(
 def antimass_retreat_roll(
     _state: GameState, _player_id: str, ctx: Mapping[str, Any]
 ) -> int:
-    """-2 to the opponent's combat rolls in the round in which the Antimass player retreated."""
-    return -2 if ctx.get("kind", "space") == "space" else 0
+    """-1 to the opponent's combat rolls in the round in which the Antimass player retreated."""
+    return -1 if ctx.get("kind", "space") == "space" else 0
+
+
+def _anomaly_or_wormhole(state: GameState, position: str) -> bool:
+    """Is the system an anomaly by the current game state or contains any wormhole?"""
+    registry = rules_hooks.bound_registry()
+    if registry is None or not position:
+        return False
+    from src.core import state_grid  # local: avoids a heavy import at module load
+
+    grid = state_grid.grid_from_state(state, registry)
+    return bool(grid.anomalies_at(position)) or position in grid.all_wormhole_positions()
+
+
+def _combat_dice_options(
+    state: GameState, owner: str
+) -> list[dict[str, Any]]:
+    """One option per combat die of ``owner`` in the current round."""
+    combat = state.active_combat
+    if combat is None:
+        return []
+    options: list[dict[str, Any]] = []
+    for index, entry in enumerate(combat.rolls.get(owner, [])):
+        name = str(entry.get("name", entry.get("baseType", "")))
+        hits_on = int(entry.get("hitsOn") or 0)
+        modifier = int(entry.get("modifier", 0))
+        for die, value in enumerate(entry.get("dice", [])):
+            hit = int(value) + modifier >= hits_on
+            options.append(
+                oi.option(
+                    f"{index}:{die}",
+                    f"{name}: {value} ({'hit' if hit else 'miss'})",
+                    meta=oi.die_meta(int(value), hits_on, str(entry.get("baseType", ""))),
+                )
+            )
+    return options
+
+
+def _amd_reroll_ready(
+    state: GameState, player_id: str, ctx: Mapping[str, Any]
+) -> bool:
+    """Defender's Antimass PAX reroll: space combat, after the attacker's combat roll,
+    in an anomaly or a wormhole system, card ready, at least one attacker die."""
+    combat = state.active_combat
+    if combat is None or combat.kind != "space":
+        return False
+    if ctx.get("kind") != "combat":
+        return False
+    if combat.defender != player_id or ctx.get("player") != combat.attacker:
+        return False
+    if not _ready(state, player_id, ANTIMASS):
+        return False
+    return _anomaly_or_wormhole(state, combat.position)
+
+
+def antimass_reroll_inputs(
+    state: GameState, _registry: Any, _player_id: str, _ctx: Mapping[str, Any]
+) -> list[dict[str, Any]]:
+    """Up to 2 of the attacker's combat dice, chosen after seeing the roll."""
+    combat = state.active_combat
+    options = _combat_dice_options(state, combat.attacker) if combat is not None else []
+    return [
+        oi.multi(
+            "dice", "Attacker's dice to reroll (up to 2)", options,
+            1, max(1, min(2, len(options))),
+        )
+    ]
+
+
+@on_event(
+    GameEvent.COMBAT_ROLL,
+    Moment.AFTER,
+    _src(ANTIMASS),
+    optional=True,
+    condition=_amd_reroll_ready,
+    inputs=antimass_reroll_inputs,
+    covers=f"technologies:{ANTIMASS}",
+    label="Antimass Deflectors: reroll up to 2 attacker dice",
+    variant=PAX,
+)
+def antimass_reroll(
+    state: GameState, player_id: str, ctx: Mapping[str, Any]
+) -> None:
+    """Antimass PAX: exhaust to reroll up to 2 of the attacker's combat rolls.
+
+    Combat rolls only (never ANTI-FIGHTER BARRAGE or another unit ability); once per exhaust.
+    """
+    combat = state.active_combat
+    if combat is None or combat.kind != "space" or combat.defender != player_id:
+        raise ValueError("There is no space combat roll by an attacker against you.")
+    attacker = combat.attacker
+    raw = ctx.get("params", {}).get("dice") or []
+    chosen: set[tuple[int, int]] = set()
+    for item in raw:
+        left, sep, right = str(item).partition(":")
+        if not sep:
+            raise ValueError(f"Unknown die: {item}")
+        try:
+            chosen.add((int(left), int(right)))
+        except ValueError as exc:
+            raise ValueError(f"Unknown die: {item}") from exc
+    if not chosen or len(chosen) > 2:
+        raise ValueError("Choose 1 or 2 of the attacker's dice to reroll.")
+    position = combat.position
+    exhaust.exhaust_technology(state, player_id, ANTIMASS)
+    battle_rerolls.reroll_combat_dice(
+        state, attacker, chosen, "antimass", "Antimass Deflectors", roller=player_id,
+    )
+    ability_notes.note(
+        state, player_id, f"technologies:{ANTIMASS}",
+        f"rerolled {len(chosen)} of the attacker's dice",
+        position=position,
+    )
+
+
+# --- Light/Wave Deflector (PAX 1.1, P5) -------------------------------------------------------
+
+
+def _lwd_has_movable_ships(state: GameState, player_id: str) -> bool:
+    """At least one of the player's ships stands outside the active system."""
+    for position, system in state.systems.items():
+        if position == state.active_system:
+            continue
+        if any(
+            count > 0 and is_space_unit(base_type)
+            for base_type, count in system.space_units.get(player_id, {}).items()
+        ):
+            return True
+    return False
+
+
+def _lwd_exhaust_ready(
+    state: GameState, player_id: str, ctx: Mapping[str, Any]
+) -> bool:
+    """The movement-panel offer: own activation, Movement step, card ready, ships to move."""
+    return (
+        ctx.get("player") == player_id
+        and state.active_player_id == player_id
+        and state.tactical_step is TacticalStep.MOVEMENT
+        and _ready(state, player_id, LIGHT_WAVE)
+        and _lwd_has_movable_ships(state, player_id)
+    )
+
+
+@on_event(
+    GameEvent.SYSTEM_ACTIVATED,
+    Moment.AFTER,
+    _src(LIGHT_WAVE),
+    optional=True,
+    condition=_lwd_exhaust_ready,
+    covers=f"technologies:{LIGHT_WAVE}",
+    label="Light/Wave Deflector: exhaust for this movement",
+    variant=PAX,
+)
+def light_wave_exhaust(
+    state: GameState, player_id: str, _ctx: Mapping[str, Any]
+) -> None:
+    """Light/Wave Deflector PAX: exhaust for this movement; ships may pass foreign ships."""
+    if not _ready(state, player_id, LIGHT_WAVE):
+        raise ValueError("Light/Wave Deflector is not ready.")
+    exhaust.exhaust_technology(state, player_id, LIGHT_WAVE)
+    active_effects.add_effect(
+        state, LIGHT_WAVE_MOVEMENT, Duration.TACTICAL_ACTION, owner=player_id,
+        data={"silent": True},
+    )
+
+
+def _light_wave_movement_active(state: GameState, player_id: str) -> bool:
+    """Is the card's exhausted permit for the current movement in force?"""
+    return active_effects.has_effect(state, player_id, LIGHT_WAVE_MOVEMENT)
+
+
+@register(
+    POINT_MOVEMENT_PASS_FOREIGN_SHIPS,
+    _src(LIGHT_WAVE),
+    HookKind.PERMIT,
+    covers=f"technologies:{LIGHT_WAVE}",
+    variant=PAX,
+)
+def light_wave_pax_pass(
+    state: GameState, player_id: str, _ctx: Mapping[str, Any]
+) -> bool:
+    """Light/Wave Deflector PAX: pass other players' ships only in the exhausted movement."""
+    return _light_wave_movement_active(state, player_id)
+
+
+def _lwd_passed_systems(
+    state: GameState, player_id: str, ctx: Mapping[str, Any]
+) -> list[str]:
+    """Distinct systems containing other players' ships that the ships moved through."""
+    route = ctx.get("route")
+    if not isinstance(route, (list, tuple)) or len(route) < 2:
+        route = [str(ctx.get("from") or ""), str(ctx.get("position") or "")]
+    passed: list[str] = []
+    for node in route[1:-1]:
+        position = str(node)
+        if position and position not in passed and movement_paths._ships_of_other_players(  # noqa: SLF001
+            state, position, player_id
+        ):
+            passed.append(position)
+    return passed
+
+
+def _lwd_ready_condition(
+    state: GameState, player_id: str, ctx: Mapping[str, Any]
+) -> bool:
+    if ctx.get("player") != player_id:
+        return False
+    player = state.players.get(player_id)
+    if (
+        player is None
+        or LIGHT_WAVE not in player.exhausted_technologies
+        or not active_effects.has_effect(state, player_id, LIGHT_WAVE_MOVEMENT)
+    ):
+        return False
+    cost = len(_lwd_passed_systems(state, player_id, ctx))
+    if cost == 0:
+        return True
+    registry = rules_hooks.bound_registry()
+    return registry is not None and _can_pay(state, registry, player_id, cost)
+
+
+def light_wave_ready_inputs(
+    state: GameState, registry: StaticDataRegistry, player_id: str, ctx: Mapping[str, Any]
+) -> list[dict[str, Any]]:
+    cost = len(_lwd_passed_systems(state, player_id, ctx))
+    if cost <= 0:
+        return []
+    return _pay_inputs(
+        state, registry, player_id, cost,
+        f"Spend {cost} resource(s) to ready Light/Wave Deflector "
+        f"({cost} passed system(s) with other players' ships).",
+    )
+
+
+@on_event(
+    GameEvent.SHIPS_MOVED,
+    Moment.AFTER,
+    _src(LIGHT_WAVE),
+    optional=True,
+    condition=_lwd_ready_condition,
+    covers=f"technologies:{LIGHT_WAVE}",
+    label="Light/Wave Deflector: ready for 1 resource per passed system",
+    inputs=light_wave_ready_inputs,
+    variant=PAX,
+)
+def light_wave_ready(
+    state: GameState, player_id: str, ctx: Mapping[str, Any]
+) -> None:
+    """Light/Wave Deflector PAX: after the movement, ready it by normal payment."""
+    registry = rules_hooks.bound_registry()
+    cost = len(_lwd_passed_systems(state, player_id, ctx))
+    if cost:
+        if registry is None:
+            return
+        _pay(state, registry, player_id, ctx.get("params", {}), cost)
+    exhaust.ready_technology(state, player_id, LIGHT_WAVE)
+    active_effects.remove_by_key(state, LIGHT_WAVE_MOVEMENT, owner=player_id)
+
+
+@on_event(
+    GameEvent.SHIPS_MOVED,
+    Moment.AFTER,
+    _src(LIGHT_WAVE),
+    condition=lambda s, pid, ctx: (
+        ctx.get("player") == pid
+        and active_effects.has_effect(s, pid, LIGHT_WAVE_MOVEMENT)
+    ),
+    variant=PAX,
+)
+def light_wave_end_movement(
+    state: GameState, player_id: str, _ctx: Mapping[str, Any]
+) -> None:
+    """Light/Wave Deflector PAX: the permit covers exactly one movement (one SHIPS_MOVED event).
+
+    Runs after the ready offer hook has captured this movement, so a declined (or accepted)
+    ready answer leaves no permit behind for a second move in the same tactical action.
+    """
+    active_effects.remove_by_key(state, LIGHT_WAVE_MOVEMENT, owner=player_id)
 
 
 # --- Graviton Laser System --------------------------------------------------------------------
@@ -1050,6 +1332,15 @@ def _matching_specialties(
     return counts
 
 
+def _pa_ready_planets(state: GameState, player_id: str) -> list[str]:
+    """Any ready planet the player controls, with or without a technology specialty."""
+    player = state.players.get(player_id)
+    if player is None:
+        return []
+    exhausted = set(player.exhausted_planets)
+    return sorted({planet for planet in player.controlled_planets if planet not in exhausted})
+
+
 def _pa_targets(
     state: GameState, registry: StaticDataRegistry, player_id: str
 ) -> list[tuple[str, str, str]]:
@@ -1059,29 +1350,28 @@ def _pa_targets(
         return []
     if PSYCHOARCHAEOLOGY in player.exhausted_technologies:
         return []
-    exhausted = set(player.exhausted_planets)
+    planets = _pa_ready_planets(state, player_id)
+    if not planets:
+        return []
     matching = _matching_specialties(state, registry, player_id)
     found: list[tuple[str, str, str]] = []
-    seen: set[tuple[str, str]] = set()
-    for planet, colors in sorted(_specialty_planets(state, registry, player_id).items()):
-        if planet in exhausted:
-            continue  # the planet is exhausted as a cost, so it must be ready
-        for tech_id in player.technologies:
-            tech = registry.technologies.get(tech_id)
-            color = technology.tech_color(tech) if tech is not None else None
-            if tech is None or color is None or color not in colors:
-                continue
-            if tech_id == PSYCHOARCHAEOLOGY:
-                continue  # never itself: it is exhausted as the cost of this very ability
-            # A technology that is already readied is still offered (C_technology
-            # psychoarchaeology 5): readying it then does nothing.
-            if technology.prerequisites(tech).get(color, 0) > matching[color]:
-                continue
-            if not payment.can_ready_tech(state, registry, player_id, tech_id):
-                continue  # PAX Hyper Metabolism is offered only when its cost can be paid
-            if (planet, tech_id) in seen:
-                continue
-            seen.add((planet, tech_id))
+    for tech_id in sorted(player.technologies):
+        if tech_id not in player.exhausted_technologies:
+            continue  # only an exhausted technology can be chosen (P7)
+        if tech_id == PSYCHOARCHAEOLOGY:
+            continue  # never itself: it is exhausted as the cost of this very ability
+        tech = registry.technologies.get(tech_id)
+        color = technology.tech_color(tech) if tech is not None else None
+        if tech is None or color is None:
+            continue
+        # 1 matching-colour specialty per prerequisite, minimum 1; every controlled planet
+        # (exhausted ones and the planet paid as the cost included) counts its specialties.
+        required = max(technology.prerequisites(tech).get(color, 0), 1)
+        if matching[color] < required:
+            continue
+        if not payment.can_ready_tech(state, registry, player_id, tech_id):
+            continue  # PAX Hyper Metabolism is offered only when its cost can be paid
+        for planet in planets:
             found.append((planet, tech_id, color))
     return found
 
@@ -1090,7 +1380,7 @@ def _pa_targets(
 def psychoarchaeology_pax_inputs(
     state: GameState, registry: StaticDataRegistry, player_id: str
 ) -> list[dict[str, Any]]:
-    """One planet with a technology specialty and one matching exhausted technology."""
+    """Any ready planet the player controls and one exhausted technology to ready."""
     targets = _pa_targets(state, registry, player_id)
     options = []
     for planet, tech_id, color in targets:
@@ -1125,11 +1415,11 @@ def psychoarchaeology_pax_inputs(
 def psychoarchaeology_pax(
     state: GameState, registry: StaticDataRegistry, player_id: str, params: Mapping[str, Any]
 ) -> None:
-    """Psychoarchaeology PAX: exhaust the card and a planet with a technology specialty to ready
-    1 technology of the matching color (prerequisites no higher than your matching specialties).
+    """Psychoarchaeology PAX: exhaust the card and 1 ready planet to ready 1 exhausted
+    technology whose colour has 1 matching specialty per prerequisite (minimum 1).
 
-    The planet is exhausted as a cost, so the effect is "using" that specialty for synergy and
-    other game effects; the ready card needs no separate payment.
+    This counts as using those specialties for SYNERGY and other game effects; the ready card
+    needs no separate payment.
     """
     if state.phase.name != "ACTION" or state.active_player_id != player_id:
         raise ValueError("Psychoarchaeology can be used only during your own turn.")
@@ -1145,7 +1435,10 @@ def psychoarchaeology_pax(
     raw = str(params.get("target") or "")
     planet, _, tech_id = raw.partition("|")
     if (planet, tech_id) not in {(p, t) for p, t, _c in _pa_targets(state, registry, player_id)}:
-        raise ValueError("Choose a planet with a technology specialty and a matching technology.")
+        raise ValueError(
+            "Choose a ready planet you control and an exhausted technology with matching "
+            "specialties."
+        )
     cost = payment.pay_ready_cost(state, registry, player_id, params, tech_id)
     exhaust.exhaust_technology(state, player_id, PSYCHOARCHAEOLOGY)
     exhaust.exhaust_planets(state, player_id, [planet])
@@ -1175,33 +1468,45 @@ on_event(
 # --- Dacxive Animators ------------------------------------------------------------------------
 
 
-def _dxa_marker_key(planet: str) -> str:
-    return f"technologies:{DACXIVE}:{planet}"
+def _dxa_marker_key() -> str:
+    return f"technologies:{DACXIVE}"
 
 
-def _dxa_used(state: GameState, player_id: str, planet: str) -> bool:
-    """Was the effect already resolved on ``planet`` in this action?"""
-    action = state.players[player_id].actions_this_turn
+def _dxa_action_id(state: GameState, player_id: str) -> int:
+    """The current game action's counter (the active player's; own turns for fallback)."""
+    actor = state.active_player_id or player_id
+    player = state.players.get(actor) or state.players.get(player_id)
+    return int(player.actions_this_turn) if player is not None else 0
+
+
+def _dxa_used(state: GameState, player_id: str) -> bool:
+    """Was the effect already resolved in this action (once per action in total)?"""
+    action = _dxa_action_id(state, player_id)
+    actor = state.active_player_id or player_id
     return any(
         int(effect.data.get("action", -1)) == action
-        for effect in active_effects.effects_for(state, player_id, _dxa_marker_key(planet))
+        and str(effect.data.get("actor", "")) == actor
+        for effect in active_effects.effects_for(state, player_id, _dxa_marker_key())
     )
 
 
-def _dxa_mark(state: GameState, player_id: str, planet: str) -> None:
+def _dxa_mark(state: GameState, player_id: str) -> None:
     active_effects.add_effect(
-        state, _dxa_marker_key(planet), Duration.TURN, owner=player_id,
-        data={"action": state.players[player_id].actions_this_turn, "silent": True},
+        state, _dxa_marker_key(), Duration.TURN, owner=player_id,
+        data={
+            "action": _dxa_action_id(state, player_id),
+            "actor": state.active_player_id or player_id,
+            "silent": True,
+        },
     )
 
 
-def _dxa_available(state: GameState, player_id: str, planet: str) -> bool:
+def _dxa_available(state: GameState, player_id: str) -> bool:
     from src.core import production  # local: production imports the hooks package
 
     if (
-        planet in ("", "space")
-        or DACXIVE not in state.players[player_id].technologies
-        or _dxa_used(state, player_id, planet)
+        DACXIVE not in state.players[player_id].technologies
+        or _dxa_used(state, player_id)
     ):
         return False
     left = production.reinforcements_left(state, player_id, "infantry")
@@ -1209,8 +1514,24 @@ def _dxa_available(state: GameState, player_id: str, planet: str) -> bool:
 
 
 def _dxa_win_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
-    return choices._won_ground_combat(state, player_id, ctx) and _dxa_available(  # noqa: SLF001
-        state, player_id, str(ctx.get("planet") or "")
+    planet = str(ctx.get("planet") or "")
+    return (
+        choices._won_ground_combat(state, player_id, ctx)  # noqa: SLF001
+        and planet not in ("", "space")
+        and state.systems.get(str(ctx.get("position") or "")) is not None
+        and _dxa_available(state, player_id)
+    )
+
+
+def _dxa_place(
+    state: GameState, player_id: str, system: Any, planet: str
+) -> None:
+    unit_ops.place_units(state, system, planet, player_id, "infantry", 1)
+    _dxa_mark(state, player_id)
+    ability_notes.note(
+        state, player_id, f"technologies:{DACXIVE}",
+        "places 1 infantry from reinforcements", position=system.position, planet=planet,
+        units={"infantry": 1},
     )
 
 
@@ -1225,14 +1546,13 @@ def _dxa_win_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> 
     variant=PAX,
 )
 def dacxive_pax_win(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
-    """Dacxive PAX: after winning a ground combat place 1 infantry on that planet (once per
-    planet in an action, shared with the destroyed-infantry clause)."""
+    """Dacxive PAX: after winning a ground combat place 1 infantry from reinforcements on that
+    planet (once per action in total, shared with the destroyed-infantry clause)."""
     system = state.systems.get(str(ctx.get("position") or ""))
     planet = str(ctx.get("planet") or "")
     if system is None:
         return
-    unit_ops.place_units(state, system, planet, player_id, "infantry", 1)
-    _dxa_mark(state, player_id, planet)
+    _dxa_place(state, player_id, system, planet)
 
 
 def _dxa_destroyed_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
@@ -1241,7 +1561,7 @@ def _dxa_destroyed_ready(state: GameState, player_id: str, ctx: Mapping[str, Any
         and ctx.get("base_type") == "infantry"
         and ctx.get("zone") not in (None, "space")
         and int(ctx.get("count") or 0) > 0
-        and _dxa_available(state, player_id, str(ctx.get("zone") or ""))
+        and _dxa_available(state, player_id)
         and (state.systems.get(str(ctx.get("position") or "")) is not None)
     )
 
@@ -1257,13 +1577,13 @@ def _dxa_destroyed_ready(state: GameState, player_id: str, ctx: Mapping[str, Any
     variant=PAX,
 )
 def dacxive_pax_destroyed(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
-    """Dacxive PAX: when your infantry on a planet is destroyed, place 1 infantry on it."""
+    """Dacxive PAX: when your infantry on a planet is destroyed, place 1 infantry from
+    reinforcements on it (once per action in total, one trigger per destruction event)."""
     system = state.systems.get(str(ctx.get("position") or ""))
     planet = str(ctx.get("zone") or "")
     if system is None:
         return
-    unit_ops.place_units(state, system, planet, player_id, "infantry", 1)
-    _dxa_mark(state, player_id, planet)
+    _dxa_place(state, player_id, system, planet)
 
 
 # --- Sling Relay ------------------------------------------------------------------------------
@@ -1363,43 +1683,59 @@ def sling_relay_pax(
 # --- Integrated Economy -----------------------------------------------------------------------
 
 
-def _ie_systems(
+def _ie_units(
     state: GameState, registry: StaticDataRegistry, player_id: str
-) -> list[str]:
+) -> dict[str, tuple[str, Any]]:
+    """``"position|zone|base type" -> (position, producer)``: units using PRODUCTION."""
     from src.core import production  # local: production imports the hooks package
 
-    return [
-        position
-        for position in sorted(state.systems)
-        if production.producers(state, registry, player_id, position)
-    ]
+    found: dict[str, tuple[str, Any]] = {}
+    for position in sorted(state.systems):
+        for producer in production.producers(state, registry, player_id, position):
+            key = f"{position}|{producer.zone}|{producer.base_type}"
+            found[key] = (position, producer)
+    return found
 
 
 @register_effect_inputs(f"technologies:{INTEGRATED}", variant=PAX)
 def integrated_economy_pax_inputs(
     state: GameState, registry: StaticDataRegistry, player_id: str
 ) -> list[dict[str, Any]]:
-    systems = [
-        oi.option(position, f"System {position}")
-        for position in _ie_systems(state, registry, player_id)
-    ]
-    if not command_tokens.can_spend_strategy_token(state, player_id):
-        # The ACTION costs 1 strategy token: without one there is no legal answer, so the
-        # technology form must not offer the use (T-0111 review).
-        return [oi.choice("system", "System whose units use PRODUCTION", [])]
-    inputs = [oi.choice("system", "System whose units use PRODUCTION", systems)]
-    inputs += command_tokens.strategy_token_input(state, player_id)
-    if command_tokens.reinforcements(state, player_id) > 0:
-        inputs.append(
-            oi.choice(
-                "pool", "Pool for the command token gained in your home system",
-                [
-                    oi.option("tactical", "Tactic pool"),
-                    oi.option("fleet", "Fleet pool"),
-                    oi.option("strategic", "Strategy pool"),
-                ],
-            )
-        )
+    from src.core.hooks import card_labels  # local: avoids a hooks import cycle
+
+    options: list[dict[str, Any]] = []
+    for value, (position, producer) in _ie_units(state, registry, player_id).items():
+        where = card_labels.describe_system(state, registry, position)
+        planet = None if producer.zone == "space" else producer.zone
+        if producer.base_type in registry.planets:  # planet PRODUCTION (Custodia Vigilia, Aerie)
+            options.append(oi.option(
+                value,
+                f"{card_labels.planet_name(registry, producer.base_type)} "
+                f"(PRODUCTION {producer.per_unit}) - {where}",
+                meta={"position": position, "planet": producer.base_type},
+            ))
+            continue
+        name = fleet_pool.unit_name(state, registry, player_id, producer.base_type)
+        options.append(oi.option(
+            value,
+            f"{name} (PRODUCTION {producer.per_unit}) - {where}",
+            meta=oi.unit_at(
+                state, player_id, producer.base_type, position=position, planet=planet
+            ),
+        ))
+    if (
+        not _ready(state, player_id, INTEGRATED)
+        or not options
+        or not _can_pay(state, registry, player_id, 2)
+    ):
+        # The ACTION costs 2 resources: without a payable unit there is no legal answer, so
+        # the technology form must not offer the use.
+        return [oi.choice("unit", "Unit whose PRODUCTION you use", [])]
+    inputs = [oi.choice("unit", "Unit whose PRODUCTION you use", options, always=True)]
+    inputs += _pay_inputs(
+        state, registry, player_id, 2,
+        "Spend 2 resources to use the PRODUCTION ability of 1 of your units.",
+    )
     return inputs
 
 
@@ -1407,37 +1743,39 @@ def integrated_economy_pax_inputs(
 def integrated_economy_pax(
     state: GameState, registry: StaticDataRegistry, player_id: str, params: Mapping[str, Any]
 ) -> None:
-    """Integrated Economy PAX ACTION: exhaust, spend 1 strategy token, use the PRODUCTION
-    abilities in 1 system; in the home system gain 1 command token.
+    """Integrated Economy PAX ACTION: exhaust the card and spend 2 resources to use the
+    PRODUCTION ability of 1 of your units in 1 system (no command token; Sarween Tools applies).
 
     The fresh-placement clause ("for every 2 structures place 1 produced unit in an adjacent
     system") is the ``adjacent`` field of ``production.produce`` (``production.
     integrated_economy_allowance`` is its ONE limit).
     """
-    from src.core.strategy_cards import common as strategy_common
-
     if not _ready(state, player_id, INTEGRATED):
         raise ValueError("Integrated Economy is not ready.")
     if state.production_grant is not None:
         raise ValueError("Another production is still open - finish it first.")
-    position = str(params.get("system") or "")
-    if position not in _ie_systems(state, registry, player_id):
-        raise ValueError("Choose a system where your units have PRODUCTION.")
-    command_tokens.spend_strategy_token(
-        state, player_id, source=params.get("token_source")
-    )
+    chosen = _ie_units(state, registry, player_id).get(str(params.get("unit") or ""))
+    if chosen is None:
+        raise ValueError("Choose one of your units that has PRODUCTION.")
+    position, producer = chosen
+    _pay(state, registry, player_id, params, 2)
     exhaust.exhaust_technology(state, player_id, INTEGRATED)
-    from src.core import production  # lokalnie: production importuje rules_hooks
-
-    # The same home condition as the fresh placement: a PAX dock treated as home counts
-    # (user decision 2026-12-08).
-    if production.production_in_home_system(state, registry, player_id, position):
-        pool = str(params.get("pool") or "strategic")
-        if command_tokens.reinforcements(state, player_id) > 0:
-            command_tokens.gain_from_reinforcements(state, player_id, {pool: 1})
-    strategy_common.start_standalone_production(
-        state, player_id, position, source="Integrated Economy"
+    ability_notes.note(
+        state, player_id, f"technologies:{INTEGRATED}", "spends 2 resources to use PRODUCTION",
+        position=position,
     )
+    state.production_grant = ProductionGrant(
+        player_id=player_id,
+        position=position,
+        standalone=True,
+        zone=producer.zone,
+        producer_types=[producer.base_type],
+        single_unit=True,
+        source="Integrated Economy",
+    )
+    state.production_used = 0
+    state.production_placed = {}
+    state.production_adjacent = {}
 
 
 # --- Fleet Logistics --------------------------------------------------------------------------

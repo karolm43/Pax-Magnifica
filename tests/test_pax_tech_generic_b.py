@@ -437,12 +437,13 @@ def _ie_setup(state: GameState, _registry: StaticDataRegistry) -> None:
     _techs(state, "p1", "ie")
     state.players["p1"].home_position = "000"
     state.players["p1"].strategic_cc = 1
+    state.players["p1"].trade_goods = 2
 
 
 def _ie_act(game: PaxGame) -> GameState:
     technology_abilities.run_action_effect(
         game.state, game.registry, "p1", "ie",
-        {"system": "000", "pool": "tactical", "planets": [], "trade_goods": 0},
+        {"unit": "000|wellon|spacedock", "planets": [], "trade_goods": 2},
     )
     return game.state
 
@@ -466,8 +467,8 @@ def _ie_case() -> PaxCardCase:
             "official Integrated Economy: no ACTION",
         ),
         expect_pax=lambda run: _check(
-            _ie_result(run) == ("Integrated Economy", 4, True),
-            "PAX Integrated Economy: ACTION production, home-system token refund",
+            _ie_result(run) == ("Integrated Economy", 3, True),
+            "PAX Integrated Economy: ACTION pays 2 resources for production, no token",
         ),
         outcome=_ie_result,
         label="component-action:ie",
@@ -658,7 +659,7 @@ def test_pax_integrated_economy_needs_a_home_system_production(
     with bound_registry(pax_registry):
         technology_abilities.run_action_effect(
             started, pax_registry, "p1", "ie",
-            {"system": "101", "pool": "tactical", "planets": [], "trade_goods": 0},
+            {"unit": "101|andeara|spacedock", "planets": [], "trade_goods": 2},
         )
     assert started.production_grant is not None
     assert started.production_grant.position == "101"
@@ -693,27 +694,33 @@ def test_pax_integrated_economy_treats_a_space_dock_two_as_home(
     assert out.production_adjacent == {"000": {"space": {"destroyer": 1}}}
 
 
-def test_pax_integrated_economy_action_returns_the_token_from_a_treated_dock(
+def test_pax_integrated_economy_action_spends_two_resources_not_a_token(
     pax_registry: StaticDataRegistry,
 ) -> None:
-    """The ACTION's command token comes back when the chosen system is the treated home.
+    """The PAX 1.1 ACTION spends 2 resources and no command token.
 
-    The ACTION spends 1 strategy token and, "if you use the PRODUCTION abilities in your home
-    system", gains 1 command token; the treated dock counts (user decision 2026-12-08).
+    A Space Dock II outside the true home still counts as home for the fresh-placement clause
+    (user decision 2026-12-08), but the ACTION itself pays 2 resources and never touches a
+    command-token pool.
     """
     state = _ie_treated_dock_state()
     state.production_grant = None
     state.players["p1"].strategic_cc = 1
     started = state.clone()
+    strategic_before = started.players["p1"].strategic_cc
     tactical_before = started.players["p1"].tactical_cc
+    trade_goods_before = started.players["p1"].trade_goods
     with bound_registry(pax_registry):
         technology_abilities.run_action_effect(
             started, pax_registry, "p1", "ie",
-            {"system": "101", "pool": "tactical", "planets": [], "trade_goods": 0},
+            {"unit": "101|andeara|spacedock", "planets": [], "trade_goods": 2},
         )
     assert started.production_grant is not None
     assert started.production_grant.position == "101"
-    assert started.players["p1"].tactical_cc == tactical_before + 1
+    assert started.players["p1"].strategic_cc == strategic_before
+    assert started.players["p1"].tactical_cc == tactical_before
+    assert started.players["p1"].trade_goods == trade_goods_before - 2
+    assert "ie" in started.players["p1"].exhausted_technologies
 
 
 def test_pax_integrated_economy_adjacent_allowance_is_per_production_use(
@@ -2113,17 +2120,19 @@ def test_pax_scanlink_keeps_the_card_ready_with_distant_suns(
     assert "sdn" in paid.players["p1"].exhausted_technologies
 
 
-def test_pax_integrated_economy_action_needs_a_strategy_token(
+def test_pax_integrated_economy_action_needs_two_resources(
     pax_registry: StaticDataRegistry,
 ) -> None:
+    """The ACTION needs 2 payable resources and no command token at all (PAX 1.1, P6)."""
     state = _ie_state(1)
     _techs(state, "p1", "ie")
     state.players["p1"].strategic_cc = 0
-    state.players["p1"].cc_reinf = 0
+    state.players["p1"].trade_goods = 0
+    state.players["p1"].exhausted_planets = ["wellon"]  # no ready planet to pay with
     with bound_registry(pax_registry):
         info = technology_abilities.form(state, pax_registry, "p1", "ie")
         assert info["inputs"][0]["options"] == []
-        state.players["p1"].strategic_cc = 1
+        state.players["p1"].trade_goods = 2  # no strategy token needed
         info = technology_abilities.form(state, pax_registry, "p1", "ie")
         assert info["inputs"][0]["options"] != []
 
@@ -2918,27 +2927,22 @@ def test_pax_psychoarchaeology_use_counts_as_using_the_specialty(
     assert "wellon" in done.players["p1"].exhausted_planets  # the specialty was used
 
 
-@pax_ruling("C_technology/psychoarchaeology/5")
-def test_pax_psychoarchaeology_offers_an_already_ready_technology(
+@pax_ruling("C_technology/psychoarchaeology/8")
+def test_pax_psychoarchaeology_offers_only_an_exhausted_technology(
     pax_registry: StaticDataRegistry,
 ) -> None:
-    """The ability is offered even when the technology is already readied; using it then
-    readies nothing (the card and planet are still exhausted as the cost)."""
+    """PAX 1.1 (P7): the ability targets only an exhausted technology; a ready one is not
+    offered (the old already-ready offer was dropped)."""
     state = _pa_state(1)
     _techs(state, "p1", "pa", "sdn")
     state.players["p1"].exhausted_technologies = []  # sdn is already ready
     state.players["p1"].controlled_planets = ["wellon"]
-    state.players["p1"].trade_goods = 3
     with bound_registry(pax_registry):
         info = technology_abilities.form(state, pax_registry, "p1", "pa")
+        assert _option_values(info["inputs"]) == []
+        state.players["p1"].exhausted_technologies = ["sdn"]
+        info = technology_abilities.form(state, pax_registry, "p1", "pa")
         assert "wellon|sdn" in _option_values(info["inputs"])
-        done = technology_abilities.use_free_ability(
-            state, pax_registry, "p1", "pa", {"target": "wellon|sdn"}
-        )
-    assert "sdn" not in done.players["p1"].exhausted_technologies
-    assert "pa" in done.players["p1"].exhausted_technologies
-    assert "wellon" in done.players["p1"].exhausted_planets
-    assert done.players["p1"].trade_goods == 3  # paying then does nothing
 
 
 @pax_ruling("C_technology/predictive-intelligence/1")
@@ -3007,11 +3011,11 @@ def test_pax_dacxive_any_infantry_destruction_counts_mech_does_not(
 
 
 @pax_ruling("C_technology/dacxive-animators/2")
-def test_pax_dacxive_limit_is_keyed_by_planet_and_action(
+def test_pax_dacxive_limit_is_once_per_action_total(
     pax_registry: StaticDataRegistry,
 ) -> None:
-    """Once per planet per action: another planet still offers in the same action, and the
-    same planet offers again in the next action."""
+    """Once per action in total: after one resolution no other planet offers in the same
+    action, and the first planet offers again in the next action."""
     state = _dxa_state(1)
     _techs(state, "p1", "dxa")
     state.players["p1"].actions_this_turn = 1
@@ -3026,14 +3030,13 @@ def test_pax_dacxive_limit_is_keyed_by_planet_and_action(
         )
         offer = next(o for o in state.pending_offers if o.player_id == "p1")
         state = triggers.accept_offer(state, "p1", offer.id, {})
-        # A different planet in the same action is not spent yet.
+        # A different planet in the same action does not get a second offer.
         unit_ops.remove_units(
             state, state.systems["101"], "pl2", "p1", "infantry", 1,
             unit_ops.UnitCause.DESTROYED,
         )
-        offer = next(o for o in state.pending_offers if o.player_id == "p1")
-        state = triggers.accept_offer(state, "p1", offer.id, {})
-        # The next action on the first planet offers again.
+        assert not [o for o in state.pending_offers if o.player_id == "p1"]
+        # The next action offers again.
         state.systems["000"].planet_units["wellon"].setdefault("p1", {})["infantry"] = 1
         state.players["p1"].actions_this_turn = 2
         unit_ops.remove_units(
@@ -3198,39 +3201,25 @@ def test_pax_integrated_economy_action_is_regular_production_for_sarween(
     assert done.players["p1"].trade_goods == 5  # 6 - 1 (discounted cruiser)
 
 
-@pax_ruling("C_technology/integrated-economy/4")
-def test_pax_integrated_economy_action_token_from_strategy_pool_home_only(
+def test_pax_integrated_economy_action_pays_two_resources_by_normal_payment(
     pax_registry: StaticDataRegistry,
 ) -> None:
-    """The token comes from the strategy pool and is gained back only in the home system."""
+    """The ACTION spends 2 resources through the central payment (a planet and trade goods)."""
     with bound_registry(pax_registry):
-        home = _ie_state(1)
+        home = _ie_state(1)  # controls Wellon (1 resource); 0 TG to start
         _techs(home, "p1", "ie")
-        home.players["p1"].home_position = "000"
+        home.players["p1"].trade_goods = 1
         home.players["p1"].strategic_cc = 1
-        tactical_before = home.players["p1"].tactical_cc
         technology_abilities.run_action_effect(
             home, pax_registry, "p1", "ie",
-            {"system": "000", "pool": "tactical", "planets": [], "trade_goods": 0},
+            {"unit": "000|wellon|spacedock", "planets": ["wellon"], "trade_goods": 1},
         )
-        assert home.players["p1"].strategic_cc == 0  # spent from the strategy pool
-        assert home.players["p1"].tactical_cc == tactical_before + 1  # gained back (home)
-
-        away = _ie_state(1)
-        _techs(away, "p1", "ie")
-        away.players["p1"].home_position = "000"
-        away.systems["101"] = SystemState(
-            position="101", system_id="102", planet_units={"andeara": {"p1": {"spacedock": 1}}}
-        )
-        away.systems["101"].planet_owners["andeara"] = "p1"
-        away.players["p1"].strategic_cc = 1
-        tactical_before = away.players["p1"].tactical_cc
-        technology_abilities.run_action_effect(
-            away, pax_registry, "p1", "ie",
-            {"system": "101", "pool": "tactical", "planets": [], "trade_goods": 0},
-        )
-        assert away.players["p1"].strategic_cc == 0  # still spent
-        assert away.players["p1"].tactical_cc == tactical_before  # but not gained back
+        assert home.players["p1"].trade_goods == 0
+        assert "wellon" in home.players["p1"].exhausted_planets
+        assert home.players["p1"].strategic_cc == 1  # the ACTION spends no command token
+        assert home.production_grant is not None
+        assert home.production_grant.source == "Integrated Economy"
+        assert "ie" in home.players["p1"].exhausted_technologies
 
 
 @pax_ruling("C_technology/integrated-economy/7")
@@ -3251,3 +3240,319 @@ def test_pax_integrated_economy_ship_alone_where_a_ground_force_cannot_go(
             adjacent=[production.AdjacentPlacement("101", "destroyer", 1)],
         )
     assert done.systems["101"].space_units["p1"] == {"fighter": 1, "destroyer": 1}
+
+
+# ================================================================= T-0653: Psychoarchaeology
+
+@pax_ruling("C_technology/psychoarchaeology/6")
+def test_pax_psychoarchaeology_exhausts_any_ready_planet_without_specialty(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The planet paid for the ability can be any ready controlled planet, no specialty needed."""
+    state = _pa_state(1)
+    accoen = SystemState(position="112", system_id="69")  # Accoen has no specialty
+    accoen.planet_owners["accoen"] = "p1"
+    state.systems["112"] = accoen
+    _techs(state, "p1", "pa", "sdn")
+    state.players["p1"].exhausted_technologies = ["sdn"]
+    state.players["p1"].controlled_planets = ["wellon", "accoen"]
+    with bound_registry(pax_registry):
+        info = technology_abilities.form(state, pax_registry, "p1", "pa")
+        assert {"wellon|sdn", "accoen|sdn"} <= set(_option_values(info["inputs"]))
+        done = technology_abilities.use_free_ability(
+            state, pax_registry, "p1", "pa", {"target": "accoen|sdn"}
+        )
+    assert "accoen" in done.players["p1"].exhausted_planets
+    assert "sdn" not in done.players["p1"].exhausted_technologies
+    assert "pa" in done.players["p1"].exhausted_technologies
+
+
+@pax_ruling("C_technology/psychoarchaeology/7")
+def test_pax_psychoarchaeology_minimum_one_and_exhausted_planets_count(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """A zero-prerequisite technology still needs 1 matching specialty; exhausted planets and
+    the planet paid as the cost still count; Tiamat's two specialties count twice."""
+    # A technology with no prerequisites (Sarween Tools: CYBERNETIC, 0 prerequisites) needs 1
+    # CYBERNETIC specialty, not 0.
+    state = _pa_state(1)  # controls Wellon (CYBERNETIC)
+    _techs(state, "p1", "pa", "st")
+    state.players["p1"].exhausted_technologies = ["st"]
+    state.players["p1"].controlled_planets = ["wellon"]
+    with bound_registry(pax_registry):
+        info = technology_abilities.form(state, pax_registry, "p1", "pa")
+        assert "wellon|st" in _option_values(info["inputs"])
+
+        plain = state.clone()
+        plain.players["p1"].controlled_planets = ["accoen"]  # no CYBERNETIC specialty
+        info = technology_abilities.form(plain, pax_registry, "p1", "pa")
+        assert _option_values(info["inputs"]) == []
+
+        # The chosen planet itself counts its specialty even as it is exhausted as the cost;
+        # an exhausted specialty planet also still counts for a chosen plain ready planet.
+        count_state = _pa_state(1)
+        accoen = SystemState(position="112", system_id="69")
+        accoen.planet_owners["accoen"] = "p1"
+        count_state.systems["112"] = accoen
+        _techs(count_state, "p1", "pa", "st")
+        count_state.players["p1"].exhausted_technologies = ["st"]
+        count_state.players["p1"].controlled_planets = ["wellon", "accoen"]
+        count_state.players["p1"].exhausted_planets = ["wellon"]
+        info = technology_abilities.form(count_state, pax_registry, "p1", "pa")
+        assert "accoen|st" in _option_values(info["inputs"])
+        assert "wellon|st" not in _option_values(info["inputs"])
+
+        tiamat = _pa_state(1)
+        system = SystemState(position="102", system_id="107")  # Tiamat: CYBERNETIC x2
+        system.planet_units["tiamat"] = {"p1": {"pds": 1}}
+        system.planet_owners["tiamat"] = "p1"
+        tiamat.systems["102"] = system
+        _techs(tiamat, "p1", "pa", "td")
+        tiamat.players["p1"].exhausted_technologies = ["td"]  # 2 prerequisites
+        tiamat.players["p1"].controlled_planets = ["tiamat"]
+        info = technology_abilities.form(tiamat, pax_registry, "p1", "pa")
+        assert "tiamat|td" in _option_values(info["inputs"])
+
+
+@pax_ruling("C_technology/psychoarchaeology/9")
+def test_pax_psychoarchaeology_clause1_works_while_exhausted(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The first clause keeps working (specialties without exhausting planets) while the card
+    is exhausted."""
+    from src.core import technology as technology_core
+    from tests.test_technology import _first
+    from tests.test_technology import _state as _research_state
+
+    tier2 = _first(pax_registry, "CYBERNETIC", 2)
+    state = _research_state(pax_registry, ["pa"], ["tiamat"])
+    state.players["p1"].trade_goods = 10
+    state.players["p1"].exhausted_technologies = ["pa"]
+    with bound_registry(pax_registry):
+        assert rules_hooks.permits(
+            rules_hooks.POINT_TECHNOLOGY_SPECIALTY_FREE, state, "p1"
+        )
+        done = technology_core.research(state, pax_registry, "p1", tier2, ["tiamat"])
+    assert tier2 in done.players["p1"].technologies
+
+
+# ========================================================================== T-0653: Dacxive
+
+@pax_ruling("C_technology/dacxive-animators/4")
+def test_pax_dacxive_one_trigger_per_destruction_event(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Destroying several of the player's infantry in one destruction event opens one offer
+    and places exactly 1 infantry."""
+    state = _dxa_state(1)
+    state.systems["000"].planet_units["wellon"]["p1"]["infantry"] = 2
+    _techs(state, "p1", "dxa")
+    state.players["p1"].actions_this_turn = 1
+    with bound_registry(pax_registry):
+        unit_ops.remove_units(
+            state, state.systems["000"], "wellon", "p1", "infantry", 2,
+            unit_ops.UnitCause.DESTROYED,
+        )
+        offers_p1 = [
+            o for o in state.pending_offers
+            if o.player_id == "p1" and "Dacxive" in o.label
+        ]
+        assert len(offers_p1) == 1
+        done = triggers.accept_offer(state, "p1", offers_p1[0].id, {})
+    assert done.systems["000"].planet_units["wellon"]["p1"]["infantry"] == 1
+
+
+@pax_ruling("C_technology/dacxive-animators/5")
+def test_pax_dacxive_places_from_reinforcements_and_none_left_places_nothing(
+    pax_registry: StaticDataRegistry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The infantry comes from reinforcements (unlimited tokens in the engine); when the
+    reinforcements have none left, nothing is offered or placed."""
+    with bound_registry(pax_registry):
+        assert production.reinforcements_left(_dxa_state(1), "p1", "infantry") is None
+        state = _dxa_state(1)
+        _techs(state, "p1", "dxa")
+        state.players["p1"].actions_this_turn = 1
+        unit_ops.remove_units(
+            state, state.systems["000"], "wellon", "p1", "infantry", 1,
+            unit_ops.UnitCause.DESTROYED,
+        )
+        offer = next(o for o in state.pending_offers if o.player_id == "p1")
+        placed = triggers.accept_offer(state, "p1", offer.id, {})
+        assert placed.systems["000"].planet_units["wellon"]["p1"]["infantry"] == 1
+
+    monkeypatch.setattr(production, "reinforcements_left", lambda *a, **k: 0)
+    with bound_registry(pax_registry):
+        empty = _dxa_state(1)
+        _techs(empty, "p1", "dxa")
+        empty.players["p1"].actions_this_turn = 1
+        unit_ops.remove_units(
+            empty, empty.systems["000"], "wellon", "p1", "infantry", 1,
+            unit_ops.UnitCause.DESTROYED,
+        )
+        assert not [o for o in empty.pending_offers if o.player_id == "p1"]
+        assert empty.systems["000"].planet_units["wellon"].get("p1", {}).get("infantry", 0) == 0
+
+
+# ================================================================== T-0653: Integrated Economy
+
+@pax_ruling("C_technology/integrated-economy/8")
+def test_pax_integrated_economy_clause1_only_during_your_turn_and_counts_all_structures(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Clause 1 works only during the player's turn, counts all structures, and shares one
+    floor(structures / 2) allowance across produce calls."""
+    state = _ie_production_state()
+    with bound_registry(pax_registry):
+        assert production.integrated_economy_allowance(state, pax_registry, "p1") == 1
+        state.active_player_id = "p2"
+        assert production.integrated_economy_allowance(state, pax_registry, "p1") == 0
+        with pytest.raises(ValueError, match="No effect lets you"):
+            production.produce(
+                state, _grid(), pax_registry, "p1",
+                [ProductionOrder("destroyer", 1)],
+                adjacent=[production.AdjacentPlacement("101", "destroyer", 1)],
+            )
+        active = _ie_production_state()
+        active.systems["101"].planet_units["andeara"] = {"p1": {"pds": 1}}
+        assert production.integrated_economy_allowance(active, pax_registry, "p1") == 1
+        active.systems["000"].planet_units["wellon"]["p1"]["spacedock"] = 2
+        assert production.integrated_economy_allowance(active, pax_registry, "p1") == 2
+
+        home = _ie_production_state()
+        home.production_grant = None
+        home.tactical_step = TacticalStep.PRODUCTION
+        first = production.produce(
+            home, _grid(), pax_registry, "p1",
+            [ProductionOrder("destroyer", 1)],
+            adjacent=[production.AdjacentPlacement("101", "destroyer", 1)],
+        )
+        assert first.production_adjacent == {"101": {"space": {"destroyer": 1}}}
+        with pytest.raises(ValueError, match="at most 1"):
+            production.produce(
+                first, _grid(), pax_registry, "p1",
+                [ProductionOrder("destroyer", 1)],
+                adjacent=[production.AdjacentPlacement("101", "destroyer", 1)],
+            )
+
+
+@pax_ruling("C_technology/integrated-economy/9")
+def test_pax_integrated_economy_action_uses_a_unit_with_hook_granted_production(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The ACTION picks any one of the player's units with PRODUCTION, including one granted
+    by a technology hook (Aerie Hololattice's planet PRODUCTION 1)."""
+    state = _state(
+        {
+            "000": SystemState(
+                position="000", system_id="19",
+                planet_owners={"wellon": "p1"},
+                planet_units={"wellon": {"p1": {"pds": 1}}},
+            )
+        },
+        techs=("ie", "ah"), trade_goods=2, step=None, active="p1",
+    )
+    with bound_registry(pax_registry):
+        producers = production.producers(state, pax_registry, "p1", "000")
+        assert any(producer.zone == "wellon" for producer in producers)
+        technology_abilities.run_action_effect(
+            state, pax_registry, "p1", "ie",
+            {"unit": "000|wellon|wellon", "planets": [], "trade_goods": 2},
+        )
+    assert state.production_grant is not None
+    assert state.production_grant.position == "000"
+    assert state.players["p1"].trade_goods == 0
+    assert "ie" in state.players["p1"].exhausted_technologies
+
+
+@pax_ruling("C_technology/integrated-economy/9")
+def test_pax_integrated_economy_action_uses_only_chosen_unit_production(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The ACTION uses the PRODUCTION ability of 1 chosen unit, not the whole system.
+
+    Two space docks in one system: on cealdri (0 resources) PRODUCTION 2, on wellon
+    (1 resource) PRODUCTION 3 - together 5. Choosing either one leaves exactly that unit's
+    value, not 5; a unit without PRODUCTION is not an option and is rejected.
+    """
+    home = SystemState(
+        position="000", system_id="19",
+        planet_owners={"wellon": "p1", "cealdri": "p1"},
+        planet_units={
+            "wellon": {"p1": {"spacedock": 1, "pds": 1}},
+            "cealdri": {"p1": {"spacedock": 1}},
+        },
+    )
+    state = _state({"000": home}, techs=("ie",), trade_goods=2, step=None, active="p1")
+    with bound_registry(pax_registry):
+        info = technology_abilities.form(state, pax_registry, "p1", "ie")
+        values = _option_values(info["inputs"])
+        assert "000|cealdri|spacedock" in values
+        assert "000|wellon|spacedock" in values
+        assert not any(value.endswith("|pds") for value in values)
+        assert sum(
+            producer.per_unit
+            for producer in production.producers(state, pax_registry, "p1", "000")
+        ) == 5
+        for chosen, value in (
+            ("000|cealdri|spacedock", 2),
+            ("000|wellon|spacedock", 3),
+        ):
+            work = state.clone()
+            technology_abilities.run_action_effect(
+                work, pax_registry, "p1", "ie",
+                {"unit": chosen, "planets": [], "trade_goods": 2},
+            )
+            assert work.production_grant is not None
+            assert (
+                production.remaining_production(work, _grid(), pax_registry, "p1")
+                == value
+            )
+            assert work.production_grant.zone == chosen.split("|")[1]
+            assert work.production_grant.producer_types == [chosen.split("|")[2]]
+            assert work.production_grant.single_unit is True
+        with pytest.raises(ValueError, match="Choose a valid option"):
+            technology_abilities.run_action_effect(
+                state.clone(), pax_registry, "p1", "ie",
+                {"unit": "000|wellon|pds", "planets": [], "trade_goods": 2},
+            )
+
+
+@pax_ruling("C_technology/integrated-economy/10")
+def test_pax_integrated_economy_action_in_home_system_gets_clause1(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """An ACTION production in the home system also gets the adjacent placement."""
+    state = _ie_production_state()
+    state.production_grant = None
+    state.players["p1"].home_position = "000"
+    with bound_registry(pax_registry):
+        technology_abilities.run_action_effect(
+            state, pax_registry, "p1", "ie",
+            {"unit": "000|wellon|spacedock", "planets": [], "trade_goods": 2},
+        )
+        assert state.production_grant is not None
+        done = production.produce(
+            state, _grid(), pax_registry, "p1",
+            [ProductionOrder("destroyer", 1)],
+            adjacent=[production.AdjacentPlacement("101", "destroyer", 1)],
+        )
+    assert done.systems["101"].space_units["p1"] == {"fighter": 1, "destroyer": 1}
+
+
+@pax_ruling("C_technology/integrated-economy/11")
+def test_pax_integrated_economy_clause1_works_while_exhausted_and_treated_dock_counts(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Clause 1 is passive (works with the card exhausted), and a PAX Space Dock II whose text
+    treats its planet as home counts."""
+    state = _ie_treated_dock_state()
+    state.players["p1"].exhausted_technologies = ["ie"]
+    with bound_registry(pax_registry):
+        assert production.integrated_economy_allowance(state, pax_registry, "p1") == 1
+        done = production.produce(
+            state, _grid(), pax_registry, "p1",
+            [ProductionOrder("destroyer", 1)],
+            adjacent=[production.AdjacentPlacement("000", "destroyer", 1)],
+        )
+    assert done.systems["000"].space_units["p1"]["destroyer"] == 1

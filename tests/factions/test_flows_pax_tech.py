@@ -100,9 +100,9 @@ def test_pax_integrated_economy_from_a_treated_space_dock_two(
     """PAX Integrated Economy ACTION from a Space Dock II outside the home system (T-0225).
 
     User decision 2026-12-08: "During your turn, you may treat this space dock and this planet as
-    if they were in your home system" lifts the card's "in your home system" condition for both
-    clauses - the produced unit goes to an adjacent system and the ACTION's command token comes
-    back to the chosen pool.
+    if they were in your home system" lifts the card's "in your home system" condition for the
+    fresh placement. PAX 1.1: the ACTION spends 2 resources (no command token) and uses the
+    PRODUCTION ability of 1 of your units; the produced unit goes to an adjacent system.
     """
     flow = Flow(pax_registry, "letnev", pax=True)
     position, near = flow.plain_pair()
@@ -122,15 +122,39 @@ def test_pax_integrated_economy_from_a_treated_space_dock_two(
         state["systems"][near]["space_units"] = {flow.me: {"carrier": 1}}
 
     flow.edit(setup)
-    tactical_before = int(flow.state()["players"][flow.me]["tactical_cc"])
+    before = flow.state()["players"][flow.me]
+    tactical_before = int(before["tactical_cc"])
+    strategic_before = int(before["strategic_cc"])
+    trade_goods_before = int(before["trade_goods"])
+    refused = flow.post("/tactical/component-action", {
+        "player_id": flow.me,
+        "component_id": "ie",
+        "params": {
+            "unit": f"{position}|{planet}|pds",
+            "planets": [],
+            "trade_goods": 2,
+        },
+    }, ok=False)
+    assert refused.status_code == 422  # a unit without PRODUCTION is not an offered choice
     flow.post("/tactical/component-action", {
         "player_id": flow.me,
         "component_id": "ie",
-        "params": {"system": position, "pool": "tactical"},
+        "params": {
+            "unit": f"{position}|{planet}|spacedock",
+            "planets": [],
+            "trade_goods": 2,
+        },
     })
     started = flow.state()
-    assert started["production_grant"]["position"] == position
-    assert int(started["players"][flow.me]["tactical_cc"]) == tactical_before + 1
+    grant = started["production_grant"]
+    assert grant["position"] == position
+    assert grant["zone"] == planet
+    assert grant["producer_types"] == ["spacedock"]
+    assert grant["single_unit"] is True
+    assert int(started["players"][flow.me]["tactical_cc"]) == tactical_before
+    assert int(started["players"][flow.me]["strategic_cc"]) == strategic_before
+    assert int(started["players"][flow.me]["trade_goods"]) == trade_goods_before - 2
+    assert "ie" in started["players"][flow.me]["exhausted_technologies"]
 
     faction = started["players"][flow.me]["faction"]
     flow.post("/tactical/produce", {
@@ -1356,7 +1380,11 @@ def test_pax_yin_spinner_triggers_on_integrated_economy_production(
         flow.post("/tactical/component-action", {
             "player_id": flow.me,
             "component_id": "ie",
-            "params": {"system": position, "pool": "tactical"},
+            "params": {
+                "unit": f"{position}|{planet}|spacedock",
+                "planets": [],
+                "trade_goods": 2,
+            },
         })
         flow.post("/tactical/produce", {
             "faction": flow.state()["players"][flow.me]["faction"],
@@ -1887,3 +1915,183 @@ def test_pax_scc_usable_without_a_unit_in_the_activated_system(
         _t39_offer(empty, "Spatial Conduit Cylinders", "p1")  # no unit needed there
         answered = _t39_answer(empty, "Spatial Conduit Cylinders", "p1", {})
         assert "scc" in answered.players["p1"].exhausted_technologies
+
+
+# ============================================================ T-0653: PAX general tech flows
+
+def test_pax_psychoarchaeology_free_ability_through_the_api(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """PAX Psychoarchaeology free ability: exhaust the card and a ready planet to ready an
+    exhausted technology (real ``/technology/ability`` route)."""
+    flow = Flow(pax_registry, "letnev", pax=True)
+    try:
+        position, _ = flow.plain_pair()
+        flow.set_tile(position, "19")  # Wellon (CYBERNETIC)
+        flow.ground(position, "wellon", flow.me, {"pds": 1})
+
+        def setup(p: Json) -> None:
+            p["technologies"] = [*p["technologies"], "pa", "sdn"]
+            p["exhausted_technologies"] = [*p["exhausted_technologies"], "sdn"]
+            if "wellon" not in p["controlled_planets"]:
+                p["controlled_planets"].append("wellon")
+
+        flow.player(setup)
+        form = flow.client.get(
+            "/technology/pa/form", params={"player_id": flow.me}
+        ).json()
+        assert "wellon|sdn" in [
+            option["value"]
+            for field in form["inputs"]
+            for option in field.get("options", [])
+        ]
+        flow.post("/technology/ability", {
+            "actor_id": flow.me, "tech_id": "pa", "params": {"target": "wellon|sdn"},
+        })
+        state = flow.state()
+        mine = state["players"][flow.me]
+        assert "wellon" in mine["exhausted_planets"]
+        assert "pa" in mine["exhausted_technologies"]
+        assert "sdn" not in mine["exhausted_technologies"]
+    finally:
+        flow.close()
+
+
+def test_pax_antimass_reroll_offer_through_the_api(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """PAX Antimass Deflectors: in a wormhole system, the defender is offered the reroll of the
+    attacker's combat dice and accepting exhausts the card (real ``/offers`` route)."""
+    flow = Flow(pax_registry, "letnev", pax=True)
+    try:
+        position, _ = flow.plain_pair()
+        flow.set_tile(position, "39")  # Alpha Wormhole
+        flow.player(lambda p: p["technologies"].append("amd"), flow.other)
+        flow.space(position, flow.me, {"cruiser": 2})
+        flow.space(position, flow.other, {"cruiser": 1})
+        flow.activate(position)
+        flow.to_step("SPACE_COMBAT")
+        flow.start_space_combat()
+        flow.fight(stop=lambda: flow.has_offer("Antimass Deflectors", flow.other))
+        assert flow.has_offer("Antimass Deflectors", flow.other)
+        offer = flow.offer("Antimass Deflectors", flow.other)
+        values = [
+            option["value"]
+            for field in offer["inputs"]
+            for option in field.get("options", [])
+        ]
+        assert values
+        flow.accept("Antimass Deflectors", {"dice": values[:1]}, pid=flow.other)
+        state = flow.state()
+        assert "amd" in state["players"][flow.other]["exhausted_technologies"]
+    finally:
+        flow.close()
+
+
+def test_pax_light_wave_deflector_offer_and_ready_through_the_api(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """PAX Light/Wave Deflector: the activation offers the exhaust (no auto), the exhausted
+    movement can pass enemy ships, and after it the ready offer charges 1 resource."""
+    flow = Flow(pax_registry, "letnev", pax=True)
+    try:
+        state = flow.state()
+        grid = flow.grid()
+        homes = {flow.home, flow.other_home}
+        route = next(
+            (
+                [source, middle, target]
+                for source in sorted(state["systems"])
+                if source not in homes
+                for middle in sorted(grid.neighbors(source))
+                if middle in state["systems"] and middle not in homes
+                for target in sorted(grid.neighbors(middle))
+                if target in state["systems"] and target not in homes and target != source
+            ),
+            None,
+        )
+        assert route is not None, "no three-system chain outside the home systems"
+        source, middle, target = route
+        flow.player(lambda p: p.update(
+            technologies=[*p["technologies"], "lwd"], trade_goods=1
+        ))
+        flow.space(source, flow.me, {"cruiser": 1})
+        flow.space(middle, flow.other, {"destroyer": 1})
+        flow.clear_space(target)
+
+        flow.activate(target)
+        assert flow.has_offer("Light/Wave Deflector", flow.me)
+        offer = flow.offer("Light/Wave Deflector", flow.me)
+        assert "exhaust" in offer["label"]
+        flow.accept("Light/Wave Deflector", {}, pid=flow.me)
+        assert "lwd" in flow.state()["players"][flow.me]["exhausted_technologies"]
+
+        faction = flow.state()["players"][flow.me]["faction"]
+        flow.post("/tactical/move", {
+            "faction": faction,
+            "fromPosition": source,
+            "ships": [{"baseType": "cruiser", "count": 1}],
+            "cargo": [],
+            "route": [source, middle, target],
+        })
+        moved = flow.state()
+        assert moved["systems"][target]["space_units"][flow.me]["cruiser"] == 1
+        assert flow.has_offer("Light/Wave Deflector", flow.me)
+        ready = flow.offer("Light/Wave Deflector", flow.me)
+        assert "ready" in ready["label"]
+        flow.accept("Light/Wave Deflector", {"planets": [], "trade_goods": 1}, pid=flow.me)
+        after = flow.state()
+        assert after["players"][flow.me]["trade_goods"] == 0
+        assert "lwd" not in after["players"][flow.me]["exhausted_technologies"]
+    finally:
+        flow.close()
+
+
+def test_pax_light_wave_deflector_foreign_ship_pass_without_exhaust_is_422(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """PAX LWD: a ready card alone does not let a fleet pass foreign ships; declining the
+    exhaust offer leaves the route through the foreign-ship system refused with 422."""
+    flow = Flow(pax_registry, "letnev", pax=True)
+    try:
+        state = flow.state()
+        grid = flow.grid()
+        homes = {flow.home, flow.other_home}
+        route = next(
+            (
+                [source, middle, target]
+                for source in sorted(state["systems"])
+                if source not in homes
+                for middle in sorted(grid.neighbors(source))
+                if middle in state["systems"] and middle not in homes
+                for target in sorted(grid.neighbors(middle))
+                if target in state["systems"] and target not in homes and target != source
+            ),
+            None,
+        )
+        assert route is not None, "no three-system chain outside the home systems"
+        source, middle, target = route
+        flow.player(lambda p: p.update(
+            technologies=[*p["technologies"], "lwd"], trade_goods=1
+        ))
+        flow.space(source, flow.me, {"cruiser": 1})
+        flow.space(middle, flow.other, {"destroyer": 1})
+        flow.clear_space(target)
+
+        flow.activate(target)
+        assert flow.has_offer("Light/Wave Deflector", flow.me)
+        flow.decline_all()  # the card stays ready: no permission for this movement
+        faction = flow.state()["players"][flow.me]["faction"]
+        refused = flow.post("/tactical/move", {
+            "faction": faction,
+            "fromPosition": source,
+            "ships": [{"baseType": "cruiser", "count": 1}],
+            "cargo": [],
+            "route": [source, middle, target],
+        }, ok=False)
+        assert refused.status_code == 422
+        after = flow.state()
+        assert after["systems"][source]["space_units"][flow.me]["cruiser"] == 1
+        assert after["systems"][target]["space_units"].get(flow.me, {}).get("cruiser", 0) == 0
+    finally:
+        flow.close()

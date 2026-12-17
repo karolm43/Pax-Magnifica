@@ -493,6 +493,23 @@ def test_integrated_economy_adjacent_allowance_is_per_production_use(
         )
 
 
+def test_integrated_economy_clause1_works_only_during_the_owners_turn(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """PAX 1.1: "During your turn" - an off-turn production gets no adjacent placement."""
+    state = _integrated_economy_state()
+    with bound_registry(pax_registry):
+        assert production.integrated_economy_allowance(state, pax_registry, "p1") == 1
+        state.active_player_id = "p2"
+        assert production.integrated_economy_allowance(state, pax_registry, "p1") == 0
+        with pytest.raises(ValueError, match="No effect lets you"):
+            production.produce(
+                state, _integrated_economy_grid(), pax_registry, "p1",
+                [ProductionOrder("destroyer", 1)],
+                adjacent=[production.AdjacentPlacement("101", "destroyer", 1)],
+            )
+
+
 def test_integrated_economy_adjacent_placed_sums_the_whole_use() -> None:
     """`adjacent_placed` is the `placed` the production view sends (T-0231).
 

@@ -476,7 +476,7 @@ def test_pax_dacxive_replaces_destroyed_infantry(pax_registry: StaticDataRegistr
     The PAX text triggers on destruction, not only on winning: an invasion where the
     attacker's infantry dies opens the offer mid-combat; accepting puts 1 infantry back.
     """
-    assert "when your infantry" in (pax_registry.technologies["dxa"].text or "").lower()
+    assert "after 1 of your infantry" in (pax_registry.technologies["dxa"].text or "").lower()
     for seed in range(1, 25):
         flow = Flow(pax_registry, "sol", pax=True)
         try:

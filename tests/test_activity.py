@@ -3852,3 +3852,143 @@ def test_pax_ancient_burial_sites_exhausted_planets_in_the_feed() -> None:
         ("p1", cultural[0]),
         ("p2", cultural[1]),
     ]
+
+
+# --- T-0653: PAX general technology facts -----------------------------------------------------
+
+
+def test_pax_antimass_reroll_reaches_the_feed(pax_registry: StaticDataRegistry) -> None:
+    """PAX Antimass Deflectors: accepting the reroll exhausts the card and notes the reroll."""
+    from tests.test_pax_tech_generic_a import _amd_roll, _amd_roll_state, _antimass_offer
+
+    with bound_registry(pax_registry):
+        state = _amd_roll(_amd_roll_state("43"), pax_registry)
+        offer = _antimass_offer(state)
+        assert offer is not None
+        before = state.clone()
+        after = triggers.accept_offer(state, "p2", offer.id, {"dice": ["0:0"]})
+        entry = derive_activity(f"offer:accept:{offer.id}", before, after)
+    assert entry is not None
+    facts = [(fact.type, fact.player_id, fact.value, fact.detail) for fact in entry.facts]
+    assert ("tech_exhausted", "p2", "amd", None) in facts
+    assert (
+        "ability_used",
+        "p2",
+        "technologies:amd",
+        "rerolled 1 of the attacker's dice",
+    ) in facts
+
+
+def test_pax_light_wave_exhaust_and_ready_reach_the_feed(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """PAX Light/Wave Deflector: the exhaust and the post-movement ready are both visible."""
+    from src.core import movement as movement_core
+    from src.core.game_events import GameEvent, Moment
+    from tests.test_pax_tech_generic_a import _lwd_fire_state, _lwd_ready_offer, _lwd_state
+
+    with bound_registry(pax_registry):
+        state, _grid = _lwd_state(trade_goods=1)
+        triggers.fire(
+            state, GameEvent.SYSTEM_ACTIVATED, Moment.AFTER, subject="p1",
+            ctx={"player": "p1", "position": "201"},
+        )
+        offer = next(
+            o for o in state.pending_offers
+            if o.player_id == "p1" and "exhaust" in o.label
+        )
+        before = state.clone()
+        after = triggers.accept_offer(state, "p1", offer.id, {})
+        entry = derive_activity(f"offer:accept:{offer.id}", before, after)
+        assert entry is not None
+        assert (
+            "tech_exhausted", "p1", "lwd"
+        ) in {(f.type, f.player_id, f.value) for f in entry.facts}
+
+        ready_state = _lwd_fire_state(("101",), trade_goods=1)
+        movement_core.fire_ships_moved(
+            ready_state, "p1", "201", "000", {"cruiser": 1},
+            route=["000", "101", "201"],
+        )
+        ready = _lwd_ready_offer(ready_state)
+        assert ready is not None
+        ready_before = ready_state.clone()
+        readied = triggers.accept_offer(
+            ready_state, "p1", ready.id, {"planets": [], "trade_goods": 1}
+        )
+        ready_entry = derive_activity(f"offer:accept:{ready.id}", ready_before, readied)
+    assert ready_entry is not None
+    assert (
+        "tech_readied", "p1", "lwd"
+    ) in {(f.type, f.player_id, f.value) for f in ready_entry.facts}
+
+
+def test_pax_integrated_economy_action_reaches_the_feed(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """PAX Integrated Economy ACTION: exhausts the card and notes the resource spend."""
+    from src.core import technology_abilities
+
+    state = _state()
+    state.active_system = "000"
+    state.systems["000"] = SystemState(
+        position="000", system_id="19",
+        planet_owners={"wellon": "p1"},
+        planet_units={"wellon": {"p1": {"spacedock": 1}}},
+    )
+    state.players["p1"].technologies = ["ie"]
+    state.players["p1"].trade_goods = 2
+    state.players["p1"].home_position = "000"
+    before = state.clone()
+    with bound_registry(pax_registry):
+        technology_abilities.run_action_effect(
+            state, pax_registry, "p1", "ie",
+            {"unit": "000|wellon|spacedock", "planets": [], "trade_goods": 2},
+        )
+        entry = derive_activity("component-action:ie", before, state)
+    assert entry is not None
+    assert (entry.action, entry.subject) == ("tactical.component", "ie")
+    facts = [(fact.type, fact.player_id, fact.value, fact.detail) for fact in entry.facts]
+    assert ("tech_exhausted", "p1", "ie", None) in facts
+    assert (
+        "ability_used",
+        "p1",
+        "technologies:ie",
+        "spends 2 resources to use PRODUCTION",
+    ) in facts
+
+
+def test_pax_dacxive_placement_reaches_the_feed(pax_registry: StaticDataRegistry) -> None:
+    """PAX Dacxive: the placement from reinforcements is an ability note with its planet."""
+    from src.core import unit_ops
+
+    state = _state()
+    state.active_system = "000"
+    state.systems["000"] = SystemState(
+        position="000", system_id="19",
+        planet_units={"wellon": {"p1": {"infantry": 1}}},
+        planet_owners={"wellon": "p2"},
+    )
+    state.players["p1"].technologies = ["dxa"]
+    state.players["p1"].actions_this_turn = 1
+    state.players["p1"].took_action_this_turn = True
+    with bound_registry(pax_registry):
+        unit_ops.remove_units(
+            state, state.systems["000"], "wellon", "p1", "infantry", 1,
+            unit_ops.UnitCause.DESTROYED,
+        )
+        offer = next(
+            o for o in state.pending_offers
+            if o.player_id == "p1" and "Dacxive" in o.label
+        )
+        before = state.clone()
+        after = triggers.accept_offer(state, "p1", offer.id, {})
+        entry = derive_activity(f"offer:accept:{offer.id}", before, after)
+    assert entry is not None
+    fact = next(
+        f for f in entry.facts
+        if f.type == "ability_used" and f.value == "technologies:dxa"
+    )
+    assert (fact.player_id, fact.position, fact.planet, fact.units) == (
+        "p1", "000", "wellon", {"infantry": 1}
+    )

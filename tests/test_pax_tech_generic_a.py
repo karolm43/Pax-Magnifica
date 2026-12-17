@@ -14,6 +14,7 @@ from typing import Any
 import pytest
 
 from src.core import (
+    active_effects,
     battle,
     combat_bombardment,
     damage,
@@ -146,10 +147,10 @@ def _amd_case() -> PaxCardCase:
             "official Antimass: no retreat penalty, asteroid movement unchanged",
         ),
         expect_pax=lambda run: _check(
-            _amd_modifier(run) == -2
+            _amd_modifier(run) == -1
             and [e.owner for e in run.after.active_effects if e.key == "pax_amd_retreat"]
             == ["p2"],
-            "PAX Antimass: -2 to the opponent's combat rolls after the retreat",
+            "PAX Antimass: -1 to the opponent's combat rolls after the retreat",
         ),
         outcome=_amd_modifier,
         visible=False,
@@ -1464,10 +1465,10 @@ def test_pax_replaced_card_without_registration_is_inert(
             assert rules_hooks.modify(point, state, "p1", 0) == 0
 
 
-@pax_ruling("C_technology/antimass-deflectors/1")
-def test_pax_antimass_minus_one_in_offense_and_defense(
+def test_pax_antimass_has_no_space_cannon_modifier(
     pax_registry: StaticDataRegistry,
 ) -> None:
+    """PAX 1.1 (P9): the card has no Space Cannon -1 clause (official only)."""
     from tests.test_invasion import _PL1
     from tests.test_invasion import _grid as inv_grid
     from tests.test_invasion import _state as inv_state
@@ -1481,9 +1482,9 @@ def test_pax_antimass_minus_one_in_offense_and_defense(
         )
         opened = space_cannon.open_offense(state, cannon_grid(), pax_registry)
         fired = space_cannon.fire_offense(opened, cannon_grid(), pax_registry, "p2", "p1")
-        assert _sc_modifier(fired) == -1
+        assert _sc_modifier(fired) == 0
 
-        # Space Cannon Defense: the same -1 on the defender's roll (the attacker owns amd).
+        # Space Cannon Defense: no modifier either.
         def defense(techs: list[str]) -> int:
             grid = inv_grid()
             inv = inv_state(
@@ -1498,7 +1499,7 @@ def test_pax_antimass_minus_one_in_offense_and_defense(
             return int(done.invasion.log[-1]["rolls"][0]["modifier"])
 
         assert defense([]) == 0
-        assert defense(["amd"]) == -1
+        assert defense(["amd"]) == 0
 
 
 @pax_ruling("C_technology/antimass-deflectors/2")
@@ -1555,7 +1556,7 @@ def test_pax_antimass_retreat_penalty_is_space_only_for_that_round(
         assert effects[0].owner == "p2"  # the opponent's rolls carry the penalty
         assert effects[0].scope == Duration.COMBAT_ROUND
         roll = rules_hooks.POINT_COMBAT_ROLL_MODIFIER
-        assert rules_hooks.modify(roll, state, "p2", 0, {"kind": "space"}) == -2
+        assert rules_hooks.modify(roll, state, "p2", 0, {"kind": "space"}) == -1
         assert rules_hooks.modify(roll, state, "p2", 0, {"kind": "ground"}) == 0
         assert rules_hooks.modify(roll, state, "p1", 0, {"kind": "space"}) == 0
 
@@ -1575,7 +1576,7 @@ def test_pax_antimass_retreat_penalty_misses_anti_fighter_barrage(
         # The combat-roll penalty really is live for p2 in this round ...
         assert rules_hooks.modify(
             rules_hooks.POINT_COMBAT_ROLL_MODIFIER, started, "p2", 0, {"kind": "space"}
-        ) == -2
+        ) == -1
         resolved = battle.resolve_afb(started, _grid(), pax_registry)
         combat = resolved.active_combat
         assert combat is not None
@@ -2290,4 +2291,512 @@ def test_pax_duranium_resolves_at_round_end_once_per_round(
         damage.set_damaged(repaired.systems["000"], "space", "p1", "dreadnought", 1)
         triggers.fire(repaired, GameEvent.COMBAT_ROUND, Moment.END, ctx=_da_ctx(2))
         assert [o for o in repaired.pending_offers if o.player_id == "p1"]
+
+
+# ================================================================ T-0653: Antimass reroll
+
+def _amd_roll_state(system_id: str, seed: int = 1) -> GameState:
+    state = battle_state({"p1": {"cruiser": 3}, "p2": {"cruiser": 1}}, seed=seed)
+    state.active_player_id = "p1"
+    state.systems["000"].system_id = system_id
+    state.players["p1"].technologies = []
+    _techs(state, "p2", "amd")
+    return state
+
+
+def _antimass_offer(state: GameState) -> Any:
+    found = [
+        o for o in state.pending_offers
+        if o.player_id == "p2" and "Antimass Deflectors" in o.label
+    ]
+    return found[0] if found else None
+
+
+def _amd_roll(state: GameState, pax_registry: StaticDataRegistry) -> GameState:
+    from tests.test_battle import _grid
+
+    started = battle.start_combat(state, _grid(), pax_registry)
+    return battle.roll_round(started, _grid(), pax_registry)
+
+
+@pax_ruling("C_technology/antimass-deflectors/5")
+def test_pax_antimass_reroll_offered_in_anomaly_or_wormhole_after_attacker_roll(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Defender in space combat, after the attacker's roll: choose up to 2 attacker dice.
+
+    The offer appears in an anomaly (supernova) or a wormhole system and not in an ordinary
+    system; the defender picks the dice after seeing them.
+    """
+    with bound_registry(pax_registry):
+        ordinary = _amd_roll(_amd_roll_state("18"), pax_registry)
+        assert _antimass_offer(ordinary) is None
+        for system_id in ("43", "39"):  # supernova (anomaly) / Alpha wormhole
+            rolled = _amd_roll(_amd_roll_state(system_id), pax_registry)
+            offer = _antimass_offer(rolled)
+            assert offer is not None, system_id
+            assert offer.player_id == "p2"
+            view = offers.offer_view(rolled, pax_registry, offer)
+            field = view["inputs"][0]
+            assert field["kind"] == "multi" and field["max"] == 2
+            values = [option["value"] for option in field["options"]]
+            assert len(values) == 3  # the attacker's 3 cruiser dice are displayed
+            accepted = triggers.accept_offer(
+                rolled, "p2", offer.id, {"dice": values[:2]}
+            )
+            assert "amd" in accepted.players["p2"].exhausted_technologies
+            assert accepted.table_rolls[-1]["kind"] == "antimass"
+            assert len(accepted.table_rolls[-1]["dice"]) == 2
+
+        # A ground combat is not "against your ships in space combat".
+        ground = _duel_state(1)
+        _techs(ground, "p2", "amd")
+        ground.systems["000"].system_id = "43"
+        ground.active_combat = ActiveCombat(
+            kind="ground", position="000", attacker="p1", defender="p2"
+        )
+        triggers.fire(
+            ground, GameEvent.COMBAT_ROLL, Moment.AFTER, subject="p1",
+            ctx={"kind": "combat", "player": "p1", "hits": 0},
+        )
+        assert _antimass_offer(ground) is None
+
+
+@pax_ruling("C_technology/antimass-deflectors/6")
+def test_pax_antimass_reroll_is_combat_rolls_only_and_once_per_exhaust(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """ANTI-FIGHTER BARRAGE never opens the reroll; after one exhaust the card stays exhausted
+    and cannot be used again in that round."""
+    from tests.test_battle import _grid
+
+    with bound_registry(pax_registry):
+        afb = battle_state({"p1": {"destroyer": 2}, "p2": {"cruiser": 1}})
+        afb.systems["000"].system_id = "43"
+        _techs(afb, "p2", "amd")
+        started = battle.start_combat(afb, _grid(), pax_registry)
+        resolved = battle.resolve_afb(started, _grid(), pax_registry)
+        assert _antimass_offer(resolved) is None
+        assert resolved.players["p2"].exhausted_technologies == []
+
+        rolled = _amd_roll(_amd_roll_state("43"), pax_registry)
+        offer = _antimass_offer(rolled)
+        assert offer is not None
+        values = [
+            option["value"]
+            for option in offers.offer_view(rolled, pax_registry, offer)["inputs"][0]["options"]
+        ]
+        accepted = triggers.accept_offer(rolled, "p2", offer.id, {"dice": values[:1]})
+        assert "amd" in accepted.players["p2"].exhausted_technologies
+        assert _antimass_offer(accepted) is None
+        triggers.fire(
+            accepted, GameEvent.COMBAT_ROLL, Moment.AFTER, subject="p1",
+            ctx={"kind": "combat", "player": "p1", "hits": 0},
+        )
+        assert _antimass_offer(accepted) is None
+
+
+@pax_ruling("C_technology/antimass-deflectors/7")
+def test_pax_antimass_passive_clauses_work_while_exhausted(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Asteroid movement and the retreat -1 stay active with the card exhausted."""
+    from tests.test_movement import _line_grid, _state_with_destroyer_at
+
+    state = _duel_state(1)
+    _techs(state, "p1", "amd")
+    state.players["p1"].exhausted_technologies = ["amd"]
+    with bound_registry(pax_registry):
+        assert rules_hooks.permits(
+            rules_hooks.POINT_MOVEMENT_ENTER_ASTEROIDS, state, "p1"
+        ) is True
+        _fire_amd_retreat(state)
+        assert rules_hooks.modify(
+            rules_hooks.POINT_COMBAT_ROLL_MODIFIER, state, "p2", 0, {"kind": "space"}
+        ) == -1
+
+        grid = _line_grid([("000", "18", {"ASTEROID_FIELD"}), ("101", "20", set())])
+        moving = _state_with_destroyer_at("101", "000")
+        moving.players["p1"].technologies = ["amd"]
+        moving.players["p1"].exhausted_technologies = ["amd"]
+        ok, reason = movement.can_move(
+            moving, grid, pax_registry, "101", "destroyer", "p1"
+        )
+        assert ok, reason  # into an asteroid field
+
+        line = HexGrid()
+        for pos, q in (("000", 0), ("101", 1), ("201", 2)):
+            anomalies = {"ASTEROID_FIELD"} if pos == "101" else set()
+            line.place_system(pos, "20", anomalies=anomalies, hex_override=Hex(q, 0, -q))
+        line.build_edges()
+        through = _state_with_destroyer_at("000", "201")
+        through.players["p1"].technologies = ["amd"]
+        through.players["p1"].exhausted_technologies = ["amd"]
+        ok, reason = movement.can_move(
+            through, line, pax_registry, "000", "destroyer", "p1"
+        )
+        assert ok, reason  # through an asteroid field
+
+
+# ========================================================== T-0653: Light/Wave Deflector
+
+def _lwd_line_grid() -> HexGrid:
+    grid = HexGrid()
+    for index, position in enumerate(("000", "101", "201")):
+        grid.place_system(position, "20", hex_override=Hex(index, 0, -index))
+    grid.build_edges()
+    return grid
+
+
+def _lwd_state(
+    *, p2_in_101: bool = True, trade_goods: int = 0, active: str = "p1"
+) -> tuple[GameState, HexGrid]:
+    systems = {
+        "000": SystemState(
+            position="000", system_id="20",
+            space_units={"p1": {"cruiser": 1}},
+        ),
+        "101": SystemState(
+            position="101", system_id="21",
+            space_units={"p2": {"destroyer": 1}} if p2_in_101 else {},
+        ),
+        "201": SystemState(position="201", system_id="22"),
+    }
+    state = GameState(
+        phase=Phase.ACTION,
+        active_player_id=active,
+        active_system="201",
+        tactical_step=TacticalStep.MOVEMENT,
+        seating_order=["p1", "p2"],
+        players={
+            "p1": PlayerState(
+                player_id="p1", color="red", technologies=["lwd"], trade_goods=trade_goods
+            ),
+            "p2": PlayerState(player_id="p2", color="blue"),
+        },
+        systems=systems,
+        rng_seed=1,
+    )
+    return state, _lwd_line_grid()
+
+
+def _lwd_fire_state(passed: tuple[str, ...], *, trade_goods: int = 0) -> GameState:
+    """A state ready for a movement event; ``passed`` systems hold another player's ships."""
+    systems = {
+        "000": SystemState(position="000", system_id="20"),
+        "101": SystemState(position="101", system_id="21"),
+        "102": SystemState(position="102", system_id="22"),
+        "201": SystemState(position="201", system_id="23"),
+    }
+    for position in passed:
+        systems[position].space_units = {"p2": {"destroyer": 1}}
+    systems["000"].planet_owners["wellon"] = "p1"
+    state = GameState(
+        phase=Phase.ACTION,
+        active_player_id="p1",
+        active_system="201",
+        tactical_step=TacticalStep.MOVEMENT,
+        seating_order=["p1", "p2"],
+        players={
+            "p1": PlayerState(
+                player_id="p1", color="red", technologies=["lwd"],
+                exhausted_technologies=["lwd"], trade_goods=trade_goods,
+            ),
+            "p2": PlayerState(player_id="p2", color="blue"),
+        },
+        systems=systems,
+        rng_seed=1,
+    )
+    active_effects.add_effect(
+        state, "technologies:lwd:movement", Duration.TACTICAL_ACTION, owner="p1",
+        data={"silent": True},
+    )
+    return state
+
+
+def _lwd_ready_offer(state: GameState) -> Any:
+    found = [
+        o for o in state.pending_offers
+        if o.player_id == "p1" and "ready for 1 resource" in o.label
+        and "Light/Wave Deflector" in o.label
+    ]
+    return found[0] if found else None
+
+
+def _lwd_accept_exhaust(state: GameState, pax_registry: StaticDataRegistry) -> GameState:
+    triggers.fire(
+        state, GameEvent.SYSTEM_ACTIVATED, Moment.AFTER, subject="p1",
+        ctx={"player": "p1", "position": str(state.active_system)},
+    )
+    offer = next(
+        o for o in state.pending_offers
+        if o.player_id == "p1" and "Light/Wave Deflector" in o.label and "exhaust" in o.label
+    )
+    return triggers.accept_offer(state, "p1", offer.id, {})
+
+
+@pax_ruling("C_technology/light-wave-deflector/1")
+def test_pax_light_wave_exhaust_scopes_permit_to_one_movement(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Without exhausting, a fleet cannot pass enemy ships; accepting the exhaust offer allows
+    the movement; afterwards the permit is gone and the card is exhausted."""
+    state, grid = _lwd_state(trade_goods=1)
+    route = ["000", "101", "201"]
+    with bound_registry(pax_registry):
+        assert movement.route_error(state, grid, route, "p1", "cruiser") is not None
+        # The permit is not available merely because the card is owned (ready).
+        assert rules_hooks.permits(
+            rules_hooks.POINT_MOVEMENT_PASS_FOREIGN_SHIPS, state, "p1", {"position": "101"}
+        ) is False
+        accepted = _lwd_accept_exhaust(state, pax_registry)
+        assert "lwd" in accepted.players["p1"].exhausted_technologies
+        assert movement.route_error(accepted, grid, route, "p1", "cruiser") is None
+        moved = movement.move_fleet(
+            accepted, grid, pax_registry, "000", {"cruiser": 1}, {}, "p1", route=route
+        )
+        ready = _lwd_ready_offer(moved)
+        assert ready is not None  # ready offer after the movement
+        # The permit ended with that movement: a second move in the same action cannot pass.
+        assert rules_hooks.permits(
+            rules_hooks.POINT_MOVEMENT_PASS_FOREIGN_SHIPS, moved, "p1", {"position": "101"}
+        ) is False
+        assert movement.route_error(moved, grid, route, "p1", "cruiser") is not None
+        declined = triggers.decline_offer(moved, "p1", ready.id)
+        assert "lwd" in declined.players["p1"].exhausted_technologies
+
+
+@pax_ruling("C_technology/light-wave-deflector/2")
+def test_pax_light_wave_ready_cost_counts_distinct_passed_systems(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Only intermediate systems with foreign ships count, once each; start/destination and a
+    repeated system do not add cost."""
+    state = _lwd_fire_state(("101", "102"), trade_goods=2)
+    # Foreign ships in the start and destination systems are not "moved through".
+    state.systems["000"].space_units = {"p2": {"destroyer": 1}}
+    state.systems["201"].space_units = {"p2": {"destroyer": 1}}
+    with bound_registry(pax_registry):
+        movement.fire_ships_moved(
+            state, "p1", "201", "000", {"cruiser": 1},
+            route=["000", "101", "102", "101", "201"],
+        )
+        offer = _lwd_ready_offer(state)
+        assert offer is not None
+        blocks = [
+            item for item in offers.offer_view(state, pax_registry, offer)["inputs"]
+            if "payment" in item
+        ]
+        assert [block["payment"]["cost"] for block in blocks] == [2]  # 101 and 102 once each
+
+
+@pax_ruling("C_technology/light-wave-deflector/3")
+def test_pax_light_wave_ready_offer_charges_one_per_system_and_is_optional(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """A 1-system pass costs 1 resource by normal payment (a planet); 2 systems cost 2 TG; the
+    answer is optional and 0 systems readies for free."""
+    with bound_registry(pax_registry):
+        one = _lwd_fire_state(("101",))
+        movement.fire_ships_moved(
+            one, "p1", "201", "000", {"cruiser": 1}, route=["000", "101", "201"]
+        )
+        offer = _lwd_ready_offer(one)
+        assert offer is not None
+        blocks = [
+            item for item in offers.offer_view(one, pax_registry, offer)["inputs"]
+            if "payment" in item
+        ]
+        assert [block["payment"]["cost"] for block in blocks] == [1]
+        declined = triggers.decline_offer(one, "p1", offer.id)
+        assert "lwd" in declined.players["p1"].exhausted_technologies
+        accepted = triggers.accept_offer(
+            one, "p1", offer.id, {"planets": ["wellon"], "trade_goods": 0}
+        )
+        assert "lwd" not in accepted.players["p1"].exhausted_technologies
+        assert "wellon" in accepted.players["p1"].exhausted_planets
+
+        two = _lwd_fire_state(("101", "102"), trade_goods=2)
+        movement.fire_ships_moved(
+            two, "p1", "201", "000", {"cruiser": 1},
+            route=["000", "101", "102", "201"],
+        )
+        offer_two = _lwd_ready_offer(two)
+        assert offer_two is not None
+        blocks_two = [
+            item for item in offers.offer_view(two, pax_registry, offer_two)["inputs"]
+            if "payment" in item
+        ]
+        assert [block["payment"]["cost"] for block in blocks_two] == [2]
+        paid = triggers.accept_offer(
+            two, "p1", offer_two.id, {"planets": [], "trade_goods": 2}
+        )
+        assert paid.players["p1"].trade_goods == 0
+        assert "lwd" not in paid.players["p1"].exhausted_technologies
+
+        free = _lwd_fire_state(())
+        movement.fire_ships_moved(
+            free, "p1", "201", "000", {"cruiser": 1}, route=["000", "101", "201"]
+        )
+        offer_free = _lwd_ready_offer(free)
+        assert offer_free is not None
+        assert not [
+            item for item in offers.offer_view(free, pax_registry, offer_free)["inputs"]
+            if "payment" in item
+        ]
+        readied = triggers.accept_offer(free, "p1", offer_free.id, {})
+        assert "lwd" not in readied.players["p1"].exhausted_technologies
+
+
+@pax_ruling("C_technology/light-wave-deflector/4")
+def test_pax_light_wave_pickup_and_no_production_next_to_foreign_ships(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Official rulings still apply: a ship may pass through foreign ships and pick up units
+    there, and the card never allows producing in a system with foreign ships."""
+    grid = _lwd_line_grid()
+    state = GameState(
+        phase=Phase.ACTION,
+        active_player_id="p1",
+        active_system="000",
+        tactical_step=TacticalStep.MOVEMENT,
+        seating_order=["p1", "p2"],
+        players={
+            "p1": PlayerState(
+                player_id="p1", color="red", technologies=["cv2", "lwd"],
+                exhausted_technologies=["lwd"],
+            ),
+            "p2": PlayerState(player_id="p2", color="blue"),
+        },
+        systems={
+            "000": SystemState(position="000", system_id="20"),
+            "101": SystemState(
+                position="101", system_id="21",
+                space_units={"p2": {"destroyer": 1}},
+                planet_units={"wellon": {"p1": {"infantry": 2}}},
+                planet_owners={"wellon": "p1"},
+            ),
+            "201": SystemState(
+                position="201", system_id="22", space_units={"p1": {"carrier": 1}}
+            ),
+        },
+        rng_seed=1,
+    )
+    state.players["p1"].controlled_planets = ["wellon"]
+    pickup = movement.CargoPickup("infantry", 2, "wellon", "101")
+    with bound_registry(pax_registry):
+        active_effects.add_effect(
+            state, "technologies:lwd:movement", Duration.TACTICAL_ACTION, owner="p1",
+            data={"silent": True},
+        )
+        done = movement.move_fleet(
+            state, grid, pax_registry, "201", {"carrier": 1}, [pickup], "p1",
+            route=["201", "101", "000"],
+        )
+        assert done.systems["000"].space_units["p1"] == {"carrier": 1, "infantry": 2}
+        assert done.systems["101"].space_units["p2"] == {"destroyer": 1}
+
+        prod = GameState(
+            phase=Phase.ACTION,
+            active_player_id="p1",
+            active_system="000",
+            tactical_step=TacticalStep.PRODUCTION,
+            seating_order=["p1", "p2"],
+            players={
+                "p1": PlayerState(
+                    player_id="p1", color="red", technologies=["lwd"], trade_goods=10
+                ),
+                "p2": PlayerState(player_id="p2", color="blue"),
+            },
+            systems={
+                "000": SystemState(
+                    position="000", system_id="19",
+                    space_units={"p2": {"destroyer": 1}},
+                    planet_owners={"wellon": "p1"},
+                    planet_units={"wellon": {"p1": {"spacedock": 1}}},
+                ),
+            },
+            rng_seed=1,
+        )
+        with pytest.raises(ValueError, match="enemy ships"):
+            production.produce(
+                prod, HexGrid(), pax_registry, "p1",
+                [production.ProductionOrder("fighter", 2)],
+            )
+
+
+@pax_ruling("C_technology/light-wave-deflector/5")
+def test_pax_light_wave_hololattice_still_blocks_and_ysia_already_passes(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Aerie Hololattice blocks a PAX LWD mover; Y'sia Y'ssrila already has its own permit."""
+    state = GameState(
+        phase=Phase.ACTION,
+        active_player_id="p1",
+        active_system="201",
+        tactical_step=TacticalStep.MOVEMENT,
+        seating_order=["p1", "p2"],
+        players={
+            "p1": PlayerState(
+                player_id="p1", color="red", technologies=["lwd"],
+                exhausted_technologies=["lwd"],
+            ),
+            "p2": PlayerState(player_id="p2", color="blue", technologies=["ah"]),
+        },
+        systems={
+            "000": SystemState(
+                position="000", system_id="20", space_units={"p1": {"cruiser": 1}}
+            ),
+            "101": SystemState(
+                position="101", system_id="21",
+                space_units={"p2": {"destroyer": 1}},
+                planet_units={"wellon": {"p2": {"pds": 1}}},
+                planet_owners={"wellon": "p2"},
+            ),
+            "201": SystemState(position="201", system_id="22"),
+        },
+        rng_seed=1,
+    )
+    grid = _lwd_line_grid()
+    route = ["000", "101", "201"]
+    with bound_registry(pax_registry):
+        active_effects.add_effect(
+            state, "technologies:lwd:movement", Duration.TACTICAL_ACTION, owner="p1",
+            data={"silent": True},
+        )
+        assert movement.route_error(state, grid, route, "p1", "cruiser") is not None
+        clear = state.clone()
+        clear.players["p2"].technologies = []
+        assert movement.route_error(clear, grid, route, "p1", "cruiser") is None
+
+        yssaril = GameState(
+            phase=Phase.ACTION,
+            active_player_id="p1",
+            seating_order=["p1", "p2"],
+            players={
+                "p1": PlayerState(
+                    player_id="p1", color="red", faction="yssaril", technologies=["lwd"]
+                ),
+                "p2": PlayerState(player_id="p2", color="blue"),
+            },
+            systems={},
+        )
+        ctx = {"position": "101", "from": "000"}
+        # A flagship passes through foreign ships with or without the card's permit.
+        assert rules_hooks.permits(
+            rules_hooks.POINT_MOVEMENT_PASS_FOREIGN_SHIPS, yssaril, "p1",
+            {**ctx, "base_type": "flagship"},
+        ) is True
+        assert rules_hooks.permits(
+            rules_hooks.POINT_MOVEMENT_PASS_FOREIGN_SHIPS, yssaril, "p1",
+            {**ctx, "base_type": "carrier"},
+        ) is False
+        active_effects.add_effect(
+            yssaril, "technologies:lwd:movement", Duration.TACTICAL_ACTION, owner="p1",
+            data={"silent": True},
+        )
+        assert rules_hooks.permits(
+            rules_hooks.POINT_MOVEMENT_PASS_FOREIGN_SHIPS, yssaril, "p1",
+            {**ctx, "base_type": "flagship"},
+        ) is True  # no extra effect needed
 

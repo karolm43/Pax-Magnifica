@@ -1840,21 +1840,23 @@ def test_pax_integrated_economy_treated_home_counts_for_both_clauses(
     treated home: here the only dock is a PAX Space Dock II away from the true home."""
     with bound_registry(pax_registry):
         state = _u_dock_state(pax_registry, ["sd2", "ie"])
-        state.players["p1"].strategic_cc = 1
+        state.players["p1"].trade_goods = 2
         state.systems[DOCK_SYSTEM].planet_units[JORD]["p1"]["pds"] = 1
         grid = _r39_tiles([("000", "19", []), ("101", "20", [])])
         with _r39_grid(grid):
             assert production.production_in_home_system(state, pax_registry, "p1", "000")
             assert production.integrated_economy_allowance(state, pax_registry, "p1") == 1
+            strategy_before = state.players["p1"].strategic_cc
             tactical_before = state.players["p1"].tactical_cc
             effect = rules_hooks.effect_for("technologies:ie")
             assert effect is not None
             effect(
                 state, pax_registry, "p1",
-                {"system": "000", "token_source": "strategic", "pool": "tactical"},
+                {"unit": f"{DOCK_SYSTEM}|{JORD}|spacedock", "planets": [], "trade_goods": 2},
             )
-            assert state.players["p1"].strategic_cc == 0
-            assert state.players["p1"].tactical_cc == tactical_before + 1
+            assert state.players["p1"].strategic_cc == strategy_before
+            assert state.players["p1"].tactical_cc == tactical_before
+            assert state.players["p1"].trade_goods == 0
             assert "ie" in state.players["p1"].exhausted_technologies
             assert state.production_grant is not None
 
@@ -2440,6 +2442,13 @@ def test_pax_cannot_move_through_foreign_fighters(pax_registry: StaticDataRegist
             )
             state.systems["101"].space_units = {"p2": {"fighter": 2}}
             state.players["p1"].technologies = ["lwd"]
+            state.players["p1"].exhausted_technologies = ["lwd"]
+            from src.core import active_effects
+
+            active_effects.add_effect(
+                state, "technologies:lwd:movement", Duration.TACTICAL_ACTION, owner="p1",
+                data={"silent": True},
+            )
             assert movement_paths._node_passable_intermediate(  # noqa: SLF001
                 grid, state, "101", "p1", can_enter_asteroids=True
             )

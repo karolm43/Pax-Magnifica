@@ -1358,16 +1358,20 @@ def integrated_economy_allowance(
     """How many produced units may go to an adjacent system now: floor(structures / 2) (PAX
     Integrated Economy).
 
-    0 in an official game, when the player does not own the card, during a free card grant
-    ("produce", not "use PRODUCTION"), or when the PRODUCTION use is NOT in the player's home
-    system: the card says "When you use the PRODUCTION abilities in your home system". A PAX
-    space dock treated as home counts as home (``production_in_home_system``).
+    0 in an official game, when the player does not own the card, outside the player's turn,
+    during a free card grant ("produce", not "use PRODUCTION"), or when the PRODUCTION use is
+    NOT in the player's home system: the card says "During your turn, when you use PRODUCTION
+    abilities in your home system". A PAX space dock treated as home counts as home
+    (``production_in_home_system``). The clause is passive and stays active while the card is
+    exhausted.
     """
     if not integrated_economy_pax(registry):
         return 0
     player = state.players.get(player_id)
     if player is None or INTEGRATED not in player.technologies:
         return 0
+    if state.active_player_id != player_id:
+        return 0  # "During your turn" (PAX 1.1, P6)
     if active_grant(state, player_id) is not None:
         return 0
     if not production_in_home_system(state, registry, player_id):

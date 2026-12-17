@@ -2367,9 +2367,13 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
             "amd": ("registration", 1),
             "fl": ("registration", 1),
             "hm": ("registration", 1),
+            "lwd": ("registration", 1),
             "nm": ("registration", 1),
             "ps": ("registration", 1),
             "st": ("registration", 1),
+        },
+        "light_wave_pass_foreign_ships": {
+            "lwd": ("registration", 2),
         },
         "antimass_enter_asteroids": {
             "amd": ("registration", 2),
@@ -2524,7 +2528,7 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         # T-0110 (ten cards) and T-0111 (nine more): every literal keys a registration (source,
         # covers or declaration); the PAX gate makes those registrations inert in an official game.
         "<module>": {
-            "amd": ("registration", 4),
+            "amd": ("registration", 3),
             "asc": ("registration", 4),
             "da": ("registration", 2),
             "dxa": ("registration", 2),
@@ -2580,8 +2584,17 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         "_x89_prevention_ready": {
             "x89c4": ("registration", 1),
         },
+        "_amd_reroll_ready": {
+            "amd": ("registration", 1),
+        },
+        "_dxa_place": {
+            "dxa": ("registration", 1),
+        },
         "antimass_retreat_penalty": {
             "amd": ("registration", 2),
+        },
+        "antimass_reroll": {
+            "amd": ("registration", 4),
         },
         "assault_cannon_round": {
             "asc": ("registration", 3),
@@ -2623,11 +2636,10 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
             "hm": ("registration", 4),
         },
         "integrated_economy_pax": {
-            "ie": ("registration", 3),
+            "ie": ("registration", 4),
         },
         "integrated_economy_pax_inputs": {
-            "ie": ("registration", 1),
-            "tactical": ("display", 1),
+            "ie": ("registration", 2),
         },
         "magen_hits": {
             "md": ("registration", 2),
@@ -2916,6 +2928,7 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
             "hm": ("registration", 1),
             "ie": ("registration", 1),
             "inf2": ("registration", 1),
+            "lwd": ("registration", 1),
             "md": ("registration", 1),
             "nm": ("registration", 1),
             "pa": ("registration", 1),

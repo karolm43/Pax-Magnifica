@@ -32,7 +32,7 @@ from src.core import (
     unit_states,
     variants,
 )
-from src.core.game_events import GameEvent, Moment
+from src.core.game_events import Duration, GameEvent, Moment
 from src.core.game_state import (
     ActiveCombat,
     CombatStep,
@@ -276,7 +276,14 @@ def test_sai_consent_needs_a_mover_that_can_pass() -> None:
             ctx={"player": "p2", "position": "103"},
         )
         assert not any(o.label.startswith("Sai Seravus") for o in state.pending_offers)
+        from src.core import active_effects
+
         state.players["p2"].technologies = ["lwd"]  # Light/Wave Deflector
+        state.players["p2"].exhausted_technologies = ["lwd"]
+        active_effects.add_effect(
+            state, "technologies:lwd:movement", Duration.TACTICAL_ACTION, owner="p2",
+            data={"silent": True},
+        )
         _fire(
             state, GameEvent.SYSTEM_ACTIVATED, Moment.AFTER, subject="p2",
             ctx={"player": "p2", "position": "103"},

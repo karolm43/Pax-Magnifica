@@ -17,7 +17,7 @@
             "CYBERNETIC"
         ],
         "requirements": "YYY",
-        "text": "When you use the PRODUCTION abilities in your home system, for every 2 of your structures on the game board, you may place 1 of the produced units in adjacent systems that contain your units.\n\nACTION: Exhaust this card and spend 1 command token from your strategy pool to use the PRODUCTION abilities of your units in 1 system. If that system is your home system, gain 1 command token.",
+        "text": "During your turn, when you use PRODUCTION abilities in your home system, for every 2 of your structures on the game board, you may place 1 of the produced units in any adjacent systems that contain your units.\n\nACTION: Exhaust this card and spend 2 resources to use the PRODUCTION ability of 1 of your units.",
         "homebrewReplacesID": "ie",
         "initials": "IE",
         "source": "black_spectrum"
@@ -75,7 +75,7 @@
         "types": [
             "BIOTIC"
         ],
-        "text": "When researching technology, you may use technology specialties without exhausting planets, even if they are exhausted.\n\nDuring your turn, you may exhaust this card and a planet with a technology specialty to ready 1 technology you own of a matching color. That technology cannot have more prerequisites than the number of matching specialties on planets you control. This counts as using specialties for SYNERGY and other game effects.",
+        "text": "When researching technology, you may use technology specialties without exhausting planets, even if they are exhausted.\n\nDuring your turn, you may exhaust this card and 1 planet to ready 1 of your technologies. Planets you control must have 1 technology specialty of that technology's color for each of its prerequisites, minimum 1. This counts as using those specialties for SYNERGY and other game effects.",
         "homebrewReplacesID": "pa",
         "initials": "P",
         "source": "black_spectrum"
@@ -109,7 +109,7 @@
             "BIOTIC"
         ],
         "requirements": "G",
-        "text": "When your infantry on a planet is destroyed or after you win a ground combat, you may place 1 infantry on that planet. This effect can be resolved only once per planet in an action.",
+        "text": "Once per action, after 1 of your infantry on a planet is destroyed, or after you win a ground combat, you may place 1 infantry from your reinforcements on that planet.",
         "homebrewReplacesID": "dxa",
         "initials": "DA",
         "source": "black_spectrum"
@@ -228,7 +228,7 @@
         "types": [
             "PROPULSION"
         ],
-        "text": "Your ships can move into and through asteroid fields.\n\nWhen other players\u2019 units use SPACE CANNON against your units, apply -1 to the result of each die roll.\n\nIf you announce a retreat, your opponent applies -2 to the result of each of their combat rolls during this combat round.",
+        "text": "Your ships can move into and through asteroid fields.\n\nAfter you announce a retreat, apply -1 to the result of each of your opponent's combat rolls during this combat round.\n\nAfter the attacker makes combat rolls against your ships in an anomaly or a system that contains a wormhole, you may exhaust this card to reroll up to 2 of their dice.",
         "homebrewReplacesID": "amd",
         "initials": "AD",
         "source": "black_spectrum"
@@ -437,6 +437,18 @@
         "requirements": "GG",
         "text": "Cost 1(x2), Combat 7\nAfter this unit is destroyed, roll 1 die. If the result is 6-10, capture it. At the start of your turn, you may place captured infantry in your home system or in a space area with a war sun.\n\nWhen you gain control of a planet, if you have more infantry on that planet than its resource value, gain that planet readied.",
         "homebrewReplacesID": "inf2",
+        "source": "black_spectrum"
+    },
+    {
+        "alias": "bsp_lwd",
+        "name": "Light/Wave Deflector",
+        "types": [
+            "PROPULSION"
+        ],
+        "requirements": "BBB",
+        "text": "When your ships move, you may exhaust this card; during that movement, your ships can move through systems that contain other players' ships. After that movement, you may spend 1 resource for each of those systems your ships moved through to ready this card.",
+        "homebrewReplacesID": "lwd",
+        "initials": "L/W",
         "source": "black_spectrum"
     },
     {
