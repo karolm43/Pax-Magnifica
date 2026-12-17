@@ -13,9 +13,10 @@
  * - The Keleres family collapses to one gallery card and one prev/next slot.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import type { ReactNode } from "react";
+import { MemoryRouter, Route, Routes, useLocation, useParams } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FactionInfo } from "@/api/useNewGame";
 import { fetchLabIndex, loadLab, openLabGame } from "@/domains/library/labApi";
@@ -171,6 +172,44 @@ function renderCodex(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[`/codex/${faction.id}`]}>
         <FactionCodexPage faction={faction} factions={factions} pax={pax} />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+/** Renders the current route as text so navigation is observable by ARIA role. */
+function CurrentRoute() {
+  const location = useLocation();
+  return (
+    <span role="status" aria-label="Current route">
+      {location.pathname}
+      {location.search}
+    </span>
+  );
+}
+
+/** Routed faction page backed by the static test list (T-0683 nav/exit tests). */
+function RoutedFactionCodex({ factions = ALL }: { factions?: readonly FactionInfo[] }) {
+  const { faction: factionParam } = useParams<{ faction: string }>();
+  const faction =
+    factions.find((candidate) => candidate.id === factionParam) ?? factions[0];
+  return <FactionCodexPage faction={faction} factions={factions} pax={false} />;
+}
+
+/** Interactive codex routes: `/codex` gallery marker and `/codex/:faction` page. */
+function renderInteractiveCodex(path = "/codex/hacan", chrome?: ReactNode) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={[path]}>
+        {chrome}
+        <CurrentRoute />
+        <Routes>
+          <Route path="/codex" element={<h1>Faction gallery</h1>} />
+          <Route path="/codex/:faction" element={<RoutedFactionCodex />} />
+        </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -418,6 +457,186 @@ describe("faction codex page", () => {
     // Let the lab effect settle: the button must stay absent, not just not-yet-rendered.
     await waitFor(() => expect(fetchLabIndex).toHaveBeenCalled());
     expect(screen.queryByRole("button", { name: /try it/i })).toBeNull();
+  });
+});
+
+describe("faction codex exits and pinned navigation (T-0683)", () => {
+  it("returns to the gallery on a click outside the scene, keeping return context", async () => {
+    const user = userEvent.setup();
+    renderInteractiveCodex("/codex/hacan?from=game&game=local");
+
+    expect(screen.getByRole("heading", { name: "The Emirates of Hacan" })).toBeVisible();
+    expect(screen.getByRole("status", { name: "Current route" })).toHaveTextContent(
+      "/codex/hacan?from=game&game=local",
+    );
+
+    await user.click(document.body);
+
+    expect(await screen.findByRole("heading", { name: "Faction gallery" })).toBeVisible();
+    expect(screen.getByRole("status", { name: "Current route" })).toHaveTextContent(
+      "/codex?from=game&game=local",
+    );
+  });
+
+  it("keeps the page open on a click inside the scene side panel", async () => {
+    const user = userEvent.setup();
+    renderInteractiveCodex();
+
+    await user.click(
+      screen.getByRole("region", { name: /abilities and faction components/i }),
+    );
+
+    expect(screen.getByRole("heading", { name: "The Emirates of Hacan" })).toBeVisible();
+    expect(screen.getByRole("status", { name: "Current route" })).toHaveTextContent(
+      "/codex/hacan",
+    );
+  });
+
+  it("keeps the page open on a click inside an opened component detail popover", async () => {
+    const user = userEvent.setup();
+    renderInteractiveCodex();
+
+    await user.click(screen.getByRole("button", { name: /Carth of Golden Sands/ }));
+    const detail = await screen.findByText("Tripartite Governor");
+    await user.click(detail);
+
+    expect(screen.getByRole("heading", { name: "The Emirates of Hacan" })).toBeVisible();
+    expect(screen.getByRole("status", { name: "Current route" })).toHaveTextContent(
+      "/codex/hacan",
+    );
+  });
+
+  it("keeps the page open on a click on the top bar", async () => {
+    const user = userEvent.setup();
+    renderInteractiveCodex("/codex/hacan", <header>Faction Codex</header>);
+
+    await user.click(screen.getByText("Faction Codex"));
+
+    expect(screen.getByRole("heading", { name: "The Emirates of Hacan" })).toBeVisible();
+    expect(screen.getByRole("status", { name: "Current route" })).toHaveTextContent(
+      "/codex/hacan",
+    );
+  });
+
+  it("returns to the gallery on Escape", async () => {
+    const user = userEvent.setup();
+    renderInteractiveCodex();
+
+    await user.keyboard("{Escape}");
+
+    expect(await screen.findByRole("heading", { name: "Faction gallery" })).toBeVisible();
+  });
+
+  it("Escape closes an open component popover without leaving the faction page", async () => {
+    const user = userEvent.setup();
+    renderInteractiveCodex();
+
+    await user.click(screen.getByRole("button", { name: /Carth of Golden Sands/ }));
+    expect(await screen.findByText("Tripartite Governor")).toBeVisible();
+
+    await user.keyboard("{Escape}");
+
+    await waitFor(() => expect(screen.queryByText("Tripartite Governor")).toBeNull());
+    expect(screen.getByRole("heading", { name: "The Emirates of Hacan" })).toBeVisible();
+    expect(screen.getByRole("status", { name: "Current route" })).toHaveTextContent(
+      "/codex/hacan",
+    );
+  });
+
+  it("moves to the next / previous faction with ArrowRight / ArrowLeft", async () => {
+    const user = userEvent.setup();
+    renderInteractiveCodex();
+
+    expect(screen.getByRole("heading", { name: "The Emirates of Hacan" })).toBeVisible();
+
+    await user.keyboard("{ArrowRight}");
+    expect(await screen.findByRole("heading", { name: "Federation of Sol" })).toBeVisible();
+    expect(screen.getByRole("status", { name: "Current route" })).toHaveTextContent("/codex/sol");
+
+    await user.keyboard("{ArrowLeft}");
+    expect(await screen.findByRole("heading", { name: "The Emirates of Hacan" })).toBeVisible();
+    expect(screen.getByRole("status", { name: "Current route" })).toHaveTextContent(
+      "/codex/hacan",
+    );
+
+    await user.keyboard("{ArrowLeft}");
+    expect(await screen.findByRole("heading", { name: "The Arborec" })).toBeVisible();
+    expect(screen.getByRole("status", { name: "Current route" })).toHaveTextContent(
+      "/codex/arborec",
+    );
+  });
+
+  it("does not navigate with arrow keys while a component detail popover is open", async () => {
+    const user = userEvent.setup();
+    renderInteractiveCodex();
+
+    await user.click(screen.getByRole("button", { name: /Carth of Golden Sands/ }));
+    expect(await screen.findByText("Tripartite Governor")).toBeVisible();
+
+    await user.keyboard("{ArrowRight}");
+
+    expect(screen.getByRole("heading", { name: "The Emirates of Hacan" })).toBeVisible();
+    expect(screen.getByRole("status", { name: "Current route" })).toHaveTextContent(
+      "/codex/hacan",
+    );
+  });
+
+  it("does not navigate with arrow keys inside a horizontally scrollable strip", () => {
+    renderInteractiveCodex();
+    const strip = document.createElement("div");
+    strip.style.overflowX = "auto";
+    const item = document.createElement("button");
+    item.textContent = "Strip item";
+    strip.appendChild(item);
+    document.body.appendChild(strip);
+    Object.defineProperty(strip, "scrollWidth", { configurable: true, value: 800 });
+    Object.defineProperty(strip, "clientWidth", { configurable: true, value: 400 });
+    try {
+      item.focus();
+      fireEvent.keyDown(item, { key: "ArrowRight" });
+      expect(screen.getByRole("status", { name: "Current route" })).toHaveTextContent(
+        "/codex/hacan",
+      );
+    } finally {
+      strip.remove();
+    }
+  });
+
+  it("does not navigate with arrow keys while focus is in a text field", () => {
+    renderInteractiveCodex();
+    const input = document.createElement("input");
+    document.body.appendChild(input);
+    try {
+      input.focus();
+      fireEvent.keyDown(input, { key: "ArrowRight" });
+      expect(screen.getByRole("status", { name: "Current route" })).toHaveTextContent(
+        "/codex/hacan",
+      );
+    } finally {
+      input.remove();
+    }
+  });
+
+  it("renders prev/next once, pinned above the scroll container", () => {
+    renderInteractiveCodex();
+
+    const nav = screen.getByRole("navigation", { name: "Faction navigation" });
+    expect(
+      screen.getAllByRole("link", { name: "Previous faction: The Arborec" }),
+    ).toHaveLength(1);
+    expect(
+      screen.getAllByRole("link", { name: "Next faction: Federation of Sol" }),
+    ).toHaveLength(1);
+
+    const summary = screen.getByRole("region", {
+      name: /abilities and faction components/i,
+    });
+    const scrollContainer = summary.parentElement;
+    expect(scrollContainer).not.toBeNull();
+    expect(scrollContainer!.contains(nav)).toBe(false);
+    expect(
+      nav.compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 });
 

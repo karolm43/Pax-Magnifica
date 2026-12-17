@@ -5,13 +5,15 @@
  * the shared, router-free `FactionPreview`
  * (T-0525); this page only owns what is route-shaped: the back link and the
  * lab "Try it" (header slot), prev/next navigation in the gallery order
- * (footer slot) and variant switching by navigation.
+ * (scene nav bar, T-0683), variant switching by navigation, and the page-level
+ * exits: a click outside the scene composition or Escape returns to the
+ * gallery, ArrowLeft / ArrowRight move to the neighbours (T-0683).
  *
  * One leaders presentation: the preview runs `FactionSummary` with
  * `hideLeaders`, so the big-art leaders strip (following the stage faction,
  * derived preview included) is each viewed faction's only one.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import type { FactionInfo } from "@/api/useNewGame";
 import {
@@ -33,6 +35,7 @@ import { fetchLabIndex, type LabIndex } from "@/domains/library/labApi";
 import { withReturnContext } from "@/domains/rules/topicHref";
 import type { FactionCatalog } from "@/domains/setup/FactionSummary";
 import { FactionPreview } from "@/domains/setup/preview/FactionPreview";
+import { ESCAPE_PRIORITY, useEscapeLayer } from "@/ds";
 import { codexEntries, codexEntryOf } from "./codexFactions";
 import "@/domains/chronicle/chronicleTokens.css";
 import styles from "./FactionCodexPage.module.css";
@@ -52,6 +55,48 @@ const dsCodexCatalog: FactionCatalog = {
   getPromissoryNote: (id) => dsPromissoryNotes[id],
   getBreakthrough: (id) => dsBreakthroughs[id] ?? getBreakthroughData(id),
 };
+
+/** True when the key event belongs to a text field the arrows should not steal. */
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const contentEditableAttr = target.getAttribute("contenteditable");
+  return (
+    target.tagName === "INPUT" ||
+    target.tagName === "TEXTAREA" ||
+    target.tagName === "SELECT" ||
+    target.isContentEditable ||
+    target.contentEditable === "true" ||
+    target.contentEditable === "" ||
+    (contentEditableAttr !== null && contentEditableAttr !== "false")
+  );
+}
+
+/** An open details card / popover / design-system modal owns Escape until it closes. */
+function hasOpenDetailsCard(): boolean {
+  return document.querySelector("#ds-portal-root [data-open]") !== null;
+}
+
+/** True when the event target sits inside a strip that scrolls horizontally. */
+function isInHorizontalScroll(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false;
+  for (let el: Element | null = target; el && el !== document.body; el = el.parentElement) {
+    const overflowX = getComputedStyle(el).overflowX;
+    if (
+      (overflowX === "auto" || overflowX === "scroll") &&
+      el.scrollWidth > el.clientWidth
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Page chrome (top bar, controls) and portal popovers are never the "backdrop
+ * around the scene"; a click there must not count as an outside click.
+ */
+const OUTSIDE_CLICK_IGNORE =
+  "header, a, button, input, select, textarea, label, [role='button'], [role='link'], [contenteditable], #ds-portal-root, [data-open]";
 
 /** Lab component keys for this faction, in the order its summary presents them. */
 function labKeysFor(faction: FactionInfo): string[] {
@@ -132,20 +177,68 @@ export function FactionCodexPage({
 }) {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
+  const pageRef = useRef<HTMLDivElement>(null);
   // DS factions are display only: no lab "Try it" and no seat action.
   const isDs = faction.source === "ds" || faction.id in dsFactions;
 
+  const galleryHref = withReturnContext("/codex", searchParams);
   const entries = useMemo(() => codexEntries(factions), [factions]);
   const entryIndex = codexEntryOf(entries, faction.id);
-  const neighbour = (offset: number) => {
-    if (entries.length === 0 || entryIndex < 0) return null;
-    return entries[(entryIndex + offset + entries.length) % entries.length] ?? null;
-  };
+  const neighbour = useCallback(
+    (offset: number) => {
+      if (entries.length === 0 || entryIndex < 0) return null;
+      return entries[(entryIndex + offset + entries.length) % entries.length] ?? null;
+    },
+    [entries, entryIndex],
+  );
   const previous = neighbour(-1);
   const next = neighbour(1);
+  const hasNeighbours = entries.length > 1 && (previous !== null || next !== null);
+
+  // Click on the page backdrop around the scene composition returns to the
+  // gallery. Clicks inside the scene (portrait, side panel, pinned prev/next)
+  // and on portaled details cards / popovers never close the page.
+  useEffect(() => {
+    const onPointerDown = (event: PointerEvent) => {
+      if (event.button !== 0) return;
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      if (pageRef.current?.contains(target)) return;
+      if (target.closest(OUTSIDE_CLICK_IGNORE)) return;
+      navigate(galleryHref);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [navigate, galleryHref]);
+
+  // Escape behaves like the outside click, unless a details card / popover is
+  // open: returning false passes the key down the shared Escape stack to it.
+  useEscapeLayer(ESCAPE_PRIORITY.takeover, () => {
+    if (hasOpenDetailsCard()) return false;
+    navigate(galleryHref);
+  });
+
+  // ArrowLeft / ArrowRight move through the gallery order like the links.
+  // They yield to text fields, horizontally scrolling strips and open
+  // details cards / popovers / design-system modals (same guard as Escape).
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.altKey || event.ctrlKey || event.metaKey) return;
+      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+      if (isEditableTarget(event.target)) return;
+      if (isInHorizontalScroll(event.target)) return;
+      if (hasOpenDetailsCard()) return;
+      const target = event.key === "ArrowLeft" ? previous : next;
+      if (!hasNeighbours || !target) return;
+      event.preventDefault();
+      navigate(withReturnContext(`/codex/${target.faction.id}`, searchParams));
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [previous, next, hasNeighbours, navigate, searchParams]);
 
   return (
-    <div className={styles.page}>
+    <div ref={pageRef} className={styles.page}>
       <FactionPreview
         factionId={faction.id}
         factions={factions}
@@ -157,17 +250,14 @@ export function FactionCodexPage({
         }
         headerSlot={
           <div className={styles.topRow}>
-            <Link
-              to={withReturnContext("/codex", searchParams)}
-              className={styles.backLink}
-            >
+            <Link to={galleryHref} className={styles.backLink}>
               ← All factions
             </Link>
             {!isDs && <LabTryIt faction={faction} />}
           </div>
         }
-        footerSlot={
-          entries.length > 1 && (previous || next) ? (
+        sceneNavSlot={
+          hasNeighbours ? (
             <nav aria-label="Faction navigation" className={styles.prevNext}>
               {previous ? (
                 <Link

@@ -1,7 +1,7 @@
----
+﻿---
 id: T-0683
 title: Codex faction page closes on a click outside it, and previous/next faction is always visible
-status: in-progress
+status: done
 owner: builder
 scope: frontend
 created: 2026-12-17
@@ -65,3 +65,83 @@ npx vitest --run src/pages/public src/domains/setup src/styles
 
 - Gallery layout, faction page content, lore, the lobby / setup preview (`layout="page"` callers stay unchanged).
 - Backend, other routes, `frontend/e2e/audit/**`.
+
+## Result
+
+Changed files:
+
+- `frontend/src/pages/public/codex/FactionCodexPage.tsx` — outside-click on the page backdrop (excluding the scene,
+  pinned controls, portaled details cards/popovers, interactive chrome and the top bar), Escape via the shared
+  `useEscapeLayer` (passes through while a details card/popover is open), ArrowLeft/ArrowRight navigation (ignores
+  text fields), and prev/next moved from the scroll footer to `sceneNavSlot`.
+- `frontend/src/pages/public/codex/FactionCodexPage.module.css` — `.prevNext` is now a plain row for the pinned bar.
+- `frontend/src/pages/public/codex/FactionCodexPage.test.tsx` — routed interactive tests for outside click (keeps
+  return context), clicks inside the side panel and inside an opened component popover, Escape (with and without an
+  open popover), ArrowRight/ArrowLeft, arrow keys in a text field, and one pinned prev/next pair outside the scroll
+  container.
+- `frontend/src/domains/setup/preview/FactionPreview.tsx` + `FactionPreview.module.css` — new `sceneNavSlot` prop
+  rendered in a non-scrolling `.sceneNav` row above `.sceneScroll` in the scene layout; page layout and modal callers
+  unchanged.
+- `fuzz_reports/codex/t0683-{official,ds}-{1366x768,1920x1080}.png` (git-ignored shots; scratch script kept outside
+  the repo in the temp scratchpad). Both sizes show the nav bar at y≈97-145 below the 64px top bar, visible without
+  scrolling, for official Hacan and DS Tnelis with PAX on; live outside click and Escape both returned to `/codex`.
+
+QA:
+
+- `cd frontend; npx tsc --noEmit -p tsconfig.app.json` — passed (exit 0).
+- `cd frontend; npx eslint src/pages/public src/domains/setup/preview` — passed (exit 0).
+- `cd frontend; npx vitest --run src/pages/public src/domains/setup src/styles` — 35 files, 389 tests passed.
+- Playwright standalone script against isolated servers (:8111/:5281), since stopped: 4 shots captured, nav visible
+  in viewport at both sizes, outside clicks at the left backdrop returned to `/codex`, Escape returned to `/codex`,
+  no console errors.
+
+Skipped checks: backend QA (no backend change). `frontend/e2e/audit/**` not touched (parallel session).
+
+### Anti-vacuity
+
+- Temporarily commented out `document.addEventListener("pointerdown", onPointerDown)` in `FactionCodexPage.tsx`,
+  ran `npx vitest --run src/pages/public/codex/FactionCodexPage.test.tsx -t "returns to the gallery on a click outside"`:
+  failed at `FactionCodexPage.test.tsx:473` (`expect(await screen.findByRole("heading", { name: "Faction gallery" }))`
+  could not find the gallery heading because the page did not close). Restored the listener; the same test passes.
+
+Open questions: none.
+
+### Attempt 2
+
+Review fixes:
+
+- `FactionCodexPage.tsx` — arrow-key handler now yields when a details card / popover / DS modal is open
+  (`hasOpenDetailsCard()`, same guard as Escape) and when the event target is inside a horizontally scrollable
+  ancestor (`isInHorizontalScroll`). Dropped `[data-popup-open]`; open-overlay detection uses
+  `#ds-portal-root [data-open]` (the DS Popover popup / modal attribute used across the app) and outside-click
+  ignore uses `#ds-portal-root, [data-open]`.
+- `FactionPreview.tsx` — header comment updated to describe `sceneNavSlot` for the Codex prev/next bar.
+- `FactionPreview.tsx` + `FactionPreview.module.css` — `.sceneScrollWithNav` reduces the scroll top padding to
+  `--ds-space-md` when the pinned nav bar is present, removing the ~60px gap before "← All factions" (modal callers
+  keep the hosted close-control clearance).
+- `FactionCodexPage.test.tsx` — added: ArrowRight with an open component popover does not navigate; ArrowRight in a
+  horizontally scrollable strip does not navigate; click on the top bar `<header>` does not close the page.
+
+QA (attempt 2):
+
+- `cd frontend; npx tsc --noEmit -p tsconfig.app.json` — passed (exit 0).
+- `cd frontend; npx eslint src/pages/public src/domains/setup/preview` — passed (exit 0).
+- `cd frontend; npx vitest --run src/pages/public src/domains/setup src/styles` — 35 files, 392 tests passed.
+- Retook all four shots under `fuzz_reports/codex/` (`t0683-{official,ds}-{1366x768,1920x1080}.png`) with the
+  isolated servers (:8111/:5281, stopped afterwards): nav bar visible below the top bar, header row sits under the
+  nav bar with normal spacing, outside click and Escape returned to `/codex`, no console errors.
+
+Anti-vacuity (attempt 2):
+
+- Disabled `if (hasOpenDetailsCard()) return;` in the arrow handler; `does not navigate with arrow keys while a
+  component detail popover is open` failed at `FactionCodexPage.test.tsx:578` (`getByRole("heading", { name: "The
+  Emirates of Hacan" })` not found after navigating to Sol). Restored; green.
+- Removed `header, ` from `OUTSIDE_CLICK_IGNORE`; `keeps the page open on a click on the top bar` failed at
+  `FactionCodexPage.test.tsx:515` (`getByRole("heading", { name: "The Emirates of Hacan" })` not found because it
+  navigated to `/codex`). Restored; green.
+- Disabled `if (isInHorizontalScroll(event.target)) return;`; `does not navigate with arrow keys inside a
+  horizontally scrollable strip` failed at `FactionCodexPage.test.tsx:597` (expected `/codex/hacan`, received
+  `/codex/sol`). Restored; green.
+
+
+Orchestrator: attempt 2 reviewer APPROVE, QA green (vitest 392, tsc/eslint clean). Opus shot check: OK (fuzz_reports/codex/t0683-{official,ds}-{1366x768,1920x1080}.png) - nav bar pinned at the top of the side panel, visible without scrolling, header gap closed, top bar uncovered.

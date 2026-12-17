@@ -8,8 +8,9 @@
  *
  * Nothing here knows about routes: the caller supplies the variant-applied
  * faction list (`factions`), the id to show, and optional `headerSlot` /
- * `footerSlot` content (the Codex page's back link + lab "Try it" on top and
- * its prev/next navigation at the bottom). Variant-family switching (Keleres)
+ * `sceneNavSlot` / `footerSlot` content (the Codex page's back link + lab
+ * "Try it" in the header slot and its prev/next navigation in the pinned
+ * scene nav bar). Variant-family switching (Keleres)
  * is reported through `onVariantSelect` when given; without it the preview
  * cycles variants locally, so it still works standalone (e.g. in tests).
  *
@@ -72,7 +73,12 @@ export interface FactionPreviewProps {
   catalog?: FactionCatalog;
   /** Caller-owned content above the stage (Codex: back link + lab "Try it"). */
   headerSlot?: ReactNode;
-  /** Caller-owned content below the summary (Codex: prev/next navigation). */
+  /**
+   * Caller-owned control bar pinned above the side scroll in the scene layout
+   * (Codex: prev/next navigation). Always on screen, outside the scroll area.
+   */
+  sceneNavSlot?: ReactNode;
+  /** Caller-owned content below the summary (page layout footer slot). */
   footerSlot?: ReactNode;
   /**
    * Reports a variant-family switch (Keleres Mentak/Xxcha/Argent). Without it
@@ -158,6 +164,7 @@ export function FactionPreview({
   pax = false,
   catalog = officialFactionCatalog,
   headerSlot,
+  sceneNavSlot,
   footerSlot,
   onVariantSelect,
   layout = "page",
@@ -306,7 +313,11 @@ export function FactionPreview({
           {portraitBlock}
         </div>
         <div className={styles.sceneSide}>
-          <div className={styles.sceneScroll} ref={sideRef}>
+          {sceneNavSlot ? <div className={styles.sceneNav}>{sceneNavSlot}</div> : null}
+          <div
+            className={`${styles.sceneScroll} ${sceneNavSlot ? styles.sceneScrollWithNav : ""}`}
+            ref={sideRef}
+          >
             {headerSlot}
             {summary}
             {leaders}

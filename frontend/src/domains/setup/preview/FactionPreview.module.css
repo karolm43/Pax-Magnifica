@@ -267,6 +267,16 @@
   background: color-mix(in oklab, var(--ds-ground) 72%, transparent);
 }
 
+/* Always-visible caller control bar above the side scroll (scene layout,
+   T-0683). Its own flex row: never scrolls away with the column content and
+   never covers the portrait or the page top bar. */
+.sceneNav {
+  flex: none;
+  padding: var(--ds-space-sm) var(--ds-space-lg);
+  border-bottom: 1px solid var(--ds-h10);
+  background: color-mix(in oklab, var(--ds-ground-2) 72%, transparent);
+}
+
 .sceneScroll {
   flex: 1 1 auto;
   min-height: 0;
@@ -279,6 +289,13 @@
   padding: calc(var(--ds-space-lg) + 28px) var(--ds-space-lg) var(--ds-space-lg);
   scrollbar-width: thin;
   scrollbar-color: rgb(var(--ds-cta-rgb) / 0.35) transparent;
+}
+
+/* With the pinned nav bar above (Codex, T-0683) there is no hosted close
+   control to clear, so the scroll content starts right under the bar with
+   normal DS spacing. */
+.sceneScrollWithNav {
+  padding-top: var(--ds-space-md);
 }
 
 /* The header plate heads the portrait column, centred above the figure
@@ -368,6 +385,10 @@
 @media (max-width: 700px) {
   .stageInner {
     --portrait-w: 100%;
+  }
+
+  .sceneNav {
+    padding-inline: var(--ds-space-md);
   }
 
   .sceneScroll {

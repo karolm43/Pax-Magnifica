@@ -1,8 +1,8 @@
 /*
  * Faction character page (T-0481): the page-owned frame around the shared
- * `FactionPreview` (T-0525) — back link + lab "Try it" row on top and the
- * prev/next navigation at the bottom. The portrait stage, lore, leader art
- * and summary styles moved with the preview (`FactionPreview.module.css`).
+ * `FactionPreview` (T-0525) — back link + lab "Try it" row on top; prev/next
+ * live in the scene's pinned bar (T-0683). The portrait stage, lore, leader
+ * art and summary styles moved with the preview (`FactionPreview.module.css`).
  */
 
 .page {
@@ -83,8 +83,6 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--ds-space-sm);
-  padding-top: var(--ds-space-md);
-  border-top: 1px solid var(--ds-h10);
 }
 
 .prevNextLink {
