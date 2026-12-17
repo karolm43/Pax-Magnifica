@@ -64,6 +64,8 @@ One line per idea: date - what - who asked. Promoted to a ticket only after the 
 - 2026-12-17 - `tests/engine/fuzz.py:127` `FUZZ_NOT_YET_COVERED` lacks `phase_next` (T-0276), so `--coverage-gate`
   fails; `test_fuzzer_documented_gaps_are_known_here` checks one direction only; `_Probe` couples web-data
   frequency with the round-trip/projection `heavy` flag - orchestrator (T-0700 review).
+- 2026-12-18 - `scripts/window_sheets.py` puts leftover PNGs from saves that failed to load in the current sweep on the
+  contact sheets (14 stale Ember rows in T-0574 run 1); it should use only shots from loaded saves - orchestrator (T-0574).
 - 2026-12-17 - `enigmaticdevice` (PoK fake relic) has no lore entry; the only relic left without lore after T-0691 -
   orchestrator (T-0691).
 - 2026-12-17 - Discordant Stars factions playable in PAX (rules + hooks for the 34 factions, with the Blue Reverie DS
