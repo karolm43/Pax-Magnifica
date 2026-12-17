@@ -1,7 +1,7 @@
 ---
 id: T-0571
 title: Floating decision modals stay clear of the hand dock and centred; Politics shows full card names
-status: open
+status: done
 owner: designer
 scope: frontend
 created: 2026-12-14
@@ -62,3 +62,8 @@ npx vitest --run src/shared/ui src/domains/map/components src/domains/strategy/c
 ## Out of scope
 
 - `frontend/src/ds/**`, `PillTray.tsx` (T-0569), removal and Politics rules.
+
+## Result
+
+Not executed. Superseded by T-0673 (director 2026-12-17, user: one large designer ticket per surface instead of
+small ones); its findings are part of the T-0673 brief (floating-windows checkpoint). No code changed.

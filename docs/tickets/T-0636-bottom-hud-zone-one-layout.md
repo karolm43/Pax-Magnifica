@@ -1,7 +1,7 @@
 ---
 id: T-0636
 title: Bottom HUD zone in one pass - hand dock (incl. planet cards), follow prompt, own strategy card and turn panel never overlap; dock yields to map picks
-status: open
+status: done
 owner: designer
 scope: frontend
 created: 2026-12-16
@@ -88,3 +88,8 @@ npx vitest --run src/domains/game-shell/components/BottomHandDock src/domains/ga
 
 - Hand dock behaviour (tabs, filter, payment from planets: T-0588, T-0589); turn panel logic (T-0634); the top bar
   (T-0635); the action panel (T-0640..T-0642); `PromptDock` behaviour; banner components (T-0563).
+
+## Result
+
+Not executed. Superseded by T-0673 (director 2026-12-17, user: one large designer ticket per surface instead of
+small ones); its problem list is part of the T-0673 brief (bottom-zone checkpoint). No code changed.

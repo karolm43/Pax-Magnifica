@@ -1,7 +1,7 @@
 ---
 id: T-0586
 title: Activity feed docked as the right rail (foldable) and styled as the turn log, in one pass (absorbs T-0587)
-status: open
+status: done
 owner: designer
 scope: frontend
 created: 2026-12-14
@@ -72,3 +72,8 @@ npm run build
 ## Out of scope
 
 - Feed content (T-0584, T-0585), chat, mobile sheet, the hand dock.
+
+## Result
+
+Not executed. Superseded by T-0673 (director 2026-12-17, user: one large designer ticket per surface instead of
+small ones); its behaviour and look are part of the T-0673 brief (right-rail checkpoint). No code changed.
