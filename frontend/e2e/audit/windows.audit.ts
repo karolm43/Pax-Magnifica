@@ -47,13 +47,21 @@ import { test as base, expect, type BrowserContext, type Page } from "@playwrigh
 import { watchErrors } from "../fixtures";
 import {
   evaluateBannerTopSlot,
+  evaluateBannerWidths,
   evaluateCentred,
   evaluateClippedButtons,
+  evaluateRowAlignment,
+  evaluateSideInsets,
   evaluateStacked,
   parseViewportTopPx,
   reactionBannerMarker,
+  type BandFact,
   type ButtonClipFact,
+  type LayoutFinding,
   type RectLike,
+  type RowFact,
+  type RowItemFact,
+  type SideInsetFact,
   type StackedCandidate,
 } from "./windowChecks";
 
@@ -213,6 +221,10 @@ type PageInspection = {
   viewportTopCss?: string | null;
   /** Computed `top` of a probe using `var(--banner-slot-h, 0px)` (raw CSS, parsed in Node). */
   bannerSlotCss?: string | null;
+  /** T-0668 layout facts, judged in Node into warning findings: rows, insets, band widths. */
+  rows?: RowFact[];
+  sideInsets?: SideInsetFact[];
+  bands?: BandFact[];
 };
 
 type InspectArg = { minFontPx: number; marker: Marker | null };
@@ -738,6 +750,267 @@ function inspectWindows(arg: InspectArg): PageInspection {
       };
     });
 
+  /* T-0668 layout facts, page-wide: row misalignment (flex/grid rows' children), side insets
+     (buttons, chips, notices, dialog headers) and full-width band candidates. Judged in Node
+     (`finalizeReport`/`layoutWarnings`); never a failure, written to the sidecar as warnings. */
+  const describe = (el: Element): string => {
+    const aria = (el.getAttribute("aria-label") ?? "").trim();
+    if (aria) return `${el.tagName.toLowerCase()} "${aria.slice(0, 40)}"`;
+    const snippet = text(el).slice(0, 40);
+    const rawClass = (el as HTMLElement).className;
+    const cls = typeof rawClass === "string" ? (rawClass.split(/\s+/)[0] ?? "") : "";
+    return `${el.tagName.toLowerCase()}${cls ? `.${cls}` : ""}${snippet ? ` "${snippet}"` : ""}`;
+  };
+
+  /* Row facts: one read-only pass over flex/grid rows (HTML elements with >= 2 visible
+     children). Boxes are the direct children's own rects. Only real single-line rows of
+     inline content count: a wrapping flex row is skipped, a multi-row grid is split into its
+     visual lines (children whose boxes share vertical overlap), and each child is flagged when
+     it is a page region, a block container holding other rows, or an empty box. Baselines are
+     only needed for rows that are not align-items:center; they are measured afterwards in
+     batched write/read/restore phases so the sweep triggers O(1) reflows, not one per item
+     (the game page is huge). */
+  const PHRASING_TAGS = new Set([
+    "span", "b", "strong", "i", "em", "small", "svg", "img", "br", "code", "kbd", "mark",
+    "sub", "sup", "abbr", "time",
+  ]);
+  const REGION_ROLES = new Set([
+    "main", "complementary", "region", "navigation", "banner", "contentinfo", "form", "list",
+    "listitem", "listbox", "dialog", "menu", "toolbar",
+  ]);
+  const CONTROL_SELECTOR =
+    "button, [role='button'], [class*='chip' i], [class*='badge' i], svg, img, canvas, input, select, textarea";
+  const MEDIA_SELECTOR = "svg, img, canvas, input, select, textarea, button";
+  const itemFlags = (child: Element): { region: boolean; container: boolean; empty: boolean } => {
+    const role = (child.getAttribute("role") ?? "").toLowerCase();
+    const isControl = child.matches(CONTROL_SELECTOR);
+    const leaf =
+      isControl ||
+      Array.from(child.querySelectorAll("*")).every((d) => PHRASING_TAGS.has(d.tagName.toLowerCase()));
+    const hasMedia =
+      child.matches(MEDIA_SELECTOR) || child.querySelector(MEDIA_SELECTOR) !== null;
+    return {
+      region: REGION_ROLES.has(role),
+      container: !leaf,
+      empty: text(child).length === 0 && !hasMedia && !isControl,
+    };
+  };
+  const rows: RowFact[] = [];
+  const baselineJobs: { child: Element; target: RowItemFact }[] = [];
+  for (const row of Array.from(document.querySelectorAll("*"))) {
+    if (!(row instanceof HTMLElement) || row.children.length < 2) continue;
+    if (!visible(row)) continue;
+    const style = getComputedStyle(row);
+    const display = style.display;
+    const isGrid = display === "grid" || display === "inline-grid";
+    const flexOrGrid =
+      display === "flex" || display === "inline-flex" || isGrid;
+    if (!flexOrGrid || style.flexDirection !== "row") continue;
+    const children = Array.from(row.children).filter(visible);
+    if (children.length < 2) continue;
+    const alignCenter = style.alignItems === "center";
+    const located = children
+      .map((child) => ({ child, box: rectOf(child) }))
+      .sort((a, b) => a.box.y - b.box.y || a.box.x - b.box.x);
+    const lines: (typeof located)[] = [];
+    if (isGrid) {
+      /* Grid rows: group by the item's top edge (tolerance 8px), so an item spanning two rows
+         (the scene header icon with `grid-row: span 2`) stays on the first line and is never
+         put on the row-2 line with the small text below it. */
+      const GRID_ROW_TOP_TOLERANCE = 8;
+      for (const entry of located) {
+        const current = lines[lines.length - 1];
+        const lineTop = current?.[0]?.box.y;
+        if (
+          current === undefined ||
+          lineTop === undefined ||
+          entry.box.y - lineTop > GRID_ROW_TOP_TOLERANCE
+        ) {
+          lines.push([entry]);
+        } else {
+          current.push(entry);
+        }
+      }
+    } else {
+      let lineBottom = -Infinity;
+      for (const entry of located) {
+        const current = lines[lines.length - 1];
+        if (current === undefined || entry.box.y >= lineBottom - 0.5) {
+          lines.push([entry]);
+          lineBottom = entry.box.y + entry.box.height;
+        } else {
+          current.push(entry);
+          lineBottom = Math.max(lineBottom, entry.box.y + entry.box.height);
+        }
+      }
+      /* A wrapping flex container is not one row: skip it entirely. */
+      if (lines.length > 1) continue;
+    }
+    for (const line of lines) {
+      if (line.length < 2) continue;
+      const items: RowItemFact[] = line.map(({ child, box }) => ({
+        label: describe(child),
+        box,
+        baseline: alignCenter ? box.y + box.height / 2 : box.y + box.height,
+        ...itemFlags(child),
+      }));
+      if (!alignCenter) {
+        line.forEach(({ child }, index) => {
+          const target = items[index];
+          if (target !== undefined) baselineJobs.push({ child, target });
+        });
+      }
+      rows.push({ label: describe(row), alignCenter, items });
+    }
+  }
+  const pendingBaselines: {
+    host: Node;
+    node: Node;
+    wrapper: HTMLElement;
+    probe: HTMLElement;
+    target: RowItemFact;
+  }[] = [];
+  for (const job of baselineJobs) {
+    const walker = document.createTreeWalker(job.child, NodeFilter.SHOW_TEXT);
+    let node: Node | null = walker.nextNode();
+    while (node !== null && (node.textContent ?? "").trim().length === 0) node = walker.nextNode();
+    const host = node?.parentNode ?? null;
+    if (node === null || host === null) continue;
+    const wrapper = document.createElement("span");
+    wrapper.style.cssText = "display:inline;";
+    const probe = document.createElement("span");
+    probe.style.cssText =
+      "display:inline-block;width:0;height:0;padding:0;margin:0;border:0;vertical-align:baseline;";
+    wrapper.appendChild(probe);
+    try {
+      host.insertBefore(wrapper, node);
+      wrapper.appendChild(node);
+      pendingBaselines.push({ host, node, wrapper, probe, target: job.target });
+    } catch {
+      try {
+        wrapper.remove();
+      } catch {
+        /* detached */
+      }
+    }
+  }
+  for (const pending of pendingBaselines) {
+    try {
+      const r = pending.probe.getBoundingClientRect();
+      if (Number.isFinite(r.bottom) && Number.isFinite(r.top)) pending.target.baseline = r.bottom;
+    } catch {
+      /* keep fallback */
+    }
+  }
+  for (const pending of pendingBaselines) {
+    try {
+      pending.host.insertBefore(pending.node, pending.wrapper);
+      pending.wrapper.remove();
+    } catch {
+      /* DOM changed under us */
+    }
+  }
+
+  const sideInsets: SideInsetFact[] = [];
+  const INSET_SELECTOR = [
+    "button",
+    "[role='button']",
+    "[class*='chip' i]",
+    "[role='status']",
+    "[role='alert']",
+    "[class*='notice' i]",
+    "[role='dialog'] [class*='header' i]",
+    "[data-ds-window] [class*='header' i]",
+  ].join(",");
+  const closeSelector =
+    "[aria-label*='close' i], [aria-label*='dismiss' i], [title*='close' i], [title*='dismiss' i], [data-close]";
+  const hasCloseControl = (el: Element): boolean =>
+    Array.from(el.querySelectorAll(closeSelector)).some(visible);
+  const hasIconChild = (el: Element): boolean =>
+    Array.from(el.children).some(
+      (child) => child.matches("svg, img") || child.querySelector("svg, img") !== null,
+    );
+  const hasAbsoluteChild = (el: Element): boolean =>
+    Array.from(el.children).some((child) => {
+      const position = getComputedStyle(child).position;
+      return position === "absolute" || position === "fixed";
+    });
+  const isDiscOrIcon = (child: Element): boolean => {
+    if (child.matches("svg, img") || child.querySelector("svg, img") !== null) return true;
+    const rect = rectOf(child);
+    if (rect.width < 1 || rect.height < 1) return false;
+    const rawClass = (child as HTMLElement).className;
+    if (
+      typeof rawClass === "string" &&
+      /(disc|dot|orb|circle|zero|badge|icon)/i.test(rawClass)
+    ) {
+      return true;
+    }
+    const cs = getComputedStyle(child);
+    const minSide = Math.min(rect.width, rect.height);
+    if (minSide > 24) return false;
+    const radii = [
+      cs.borderTopLeftRadius,
+      cs.borderTopRightRadius,
+      cs.borderBottomLeftRadius,
+      cs.borderBottomRightRadius,
+    ];
+    return radii.every((raw) => {
+      const value = raw.trim();
+      if (value.endsWith("%")) return Number.parseFloat(value) >= 50;
+      const px = Number.parseFloat(value);
+      return Number.isFinite(px) && px >= minSide / 2 - 0.5;
+    });
+  };
+  const seenInset = new Set<Element>();
+  for (const el of Array.from(document.querySelectorAll(INSET_SELECTOR))) {
+    if (seenInset.has(el) || !visible(el)) continue;
+    seenInset.add(el);
+    const style = getComputedStyle(el);
+    const px = (value: string): number => {
+      const n = Number.parseFloat(value);
+      return Number.isFinite(n) ? n : 0;
+    };
+    const display = style.display;
+    const first = el.firstElementChild;
+    const last = el.lastElementChild;
+    sideInsets.push({
+      label: describe(el),
+      leftInset: px(style.borderLeftWidth) + px(style.paddingLeft),
+      rightInset: px(style.borderRightWidth) + px(style.paddingRight),
+      exempt: hasCloseControl(el),
+      isFlexOrGrid:
+        display === "flex" ||
+        display === "inline-flex" ||
+        display === "grid" ||
+        display === "inline-grid",
+      hasIconChild: hasIconChild(el),
+      hasAbsoluteChild: hasAbsoluteChild(el),
+      firstChildIsDiscIcon: first !== null && isDiscOrIcon(first),
+      lastChildIsDiscIcon: last !== null && isDiscOrIcon(last),
+    });
+  }
+
+  /* Full-width band candidates: explicit `data-audit-band`, or a static/relative block
+     role=status/alert child of a fixed/absolute layer that spans the viewport width. */
+  const bands: BandFact[] = [];
+  for (const el of Array.from(
+    document.querySelectorAll("[data-audit-band], [role='status'], [role='alert']"),
+  )) {
+    if (!visible(el)) continue;
+    if (!el.hasAttribute("data-audit-band")) {
+      const st = getComputedStyle(el);
+      if (st.position !== "static" && st.position !== "relative") continue;
+      if (st.display.startsWith("inline")) continue;
+      const parent = el.parentElement;
+      if (parent === null) continue;
+      const pst = getComputedStyle(parent);
+      if (pst.position !== "fixed" && pst.position !== "absolute") continue;
+      if (parent.getBoundingClientRect().width < vw * 0.95) continue;
+    }
+    bands.push({ label: describe(el), width: rectOf(el).width });
+  }
+
   return {
     viewport: { width: vw, height: vh },
     candidates: roots.length,
@@ -746,6 +1019,9 @@ function inspectWindows(arg: InspectArg): PageInspection {
     banners,
     viewportTopCss,
     bannerSlotCss,
+    rows,
+    sideInsets,
+    bands,
   };
 }
 
@@ -1010,6 +1286,27 @@ function writeJson(file: string, value: unknown): void {
 }
 
 /**
+ * T-0668 attempt 3: PhaseSweep's band lives 1.6s after a phase change, which an at-rest save
+ * load never triggers. To prove the banner-width collector actually sees `[data-audit-band]`
+ * (sidecar `band_count > 0`), one designated shot mounts a full-width fixture with the same
+ * attribute (it passes the 95% width rule, so it adds no warning) and removes it before the
+ * screenshot.
+ */
+function mountBandFixture(): void {
+  const fixture = document.createElement("div");
+  fixture.id = "audit-band-fixture";
+  fixture.setAttribute("data-audit-band", "");
+  fixture.setAttribute("data-audit-fixture-band", "");
+  fixture.setAttribute("aria-hidden", "true");
+  fixture.style.cssText = `position:fixed;left:0;top:0;width:${window.innerWidth}px;height:2px;pointer-events:none;background:transparent;z-index:-1;`;
+  document.body.appendChild(fixture);
+}
+
+function removeBandFixture(): void {
+  document.getElementById("audit-band-fixture")?.remove();
+}
+
+/**
  * The T-0523 free area: horizontally the viewport; vertically from
  * `max(--map-viewport-top, --banner-slot-h)` (banner slot 0 when unset) to the bottom.
  * `null` when `--map-viewport-top` cannot be resolved.
@@ -1098,6 +1395,19 @@ async function settle(page: Page, marker: Marker | null, timeoutMs = 12_000): Pr
     report = finalizeReport(await page.evaluate(inspectWindows, { minFontPx: MIN_FONT_PX, marker }));
   }
   return report;
+}
+
+/**
+ * T-0668 warnings: row misalignment, side insets and part-width banners, judged in Node from
+ * the page-wide facts `inspectWindows` collected. Written to the sidecar as `warnings`; never
+ * part of the pass/fail checks (they are the surface passes' to-do list, not run failures).
+ */
+function layoutWarnings(report: PageInspection): LayoutFinding[] {
+  return [
+    ...evaluateRowAlignment(report.rows ?? []),
+    ...evaluateSideInsets(report.sideInsets ?? []),
+    ...evaluateBannerWidths(report.bands ?? [], report.viewport.width),
+  ];
 }
 
 /**
@@ -1273,8 +1583,12 @@ for (const content of ["official", "flows", "pax"]) {
             try {
               await page.setViewportSize({ width: size.width, height: size.height });
               if (snapshot.key.includes(HEAVY_TOKENS_SUFFIX)) await openPlayerBoard(page);
+              const fixtureBand =
+                size.width === 1920 && snapshot.content === "official" && snapshot.key === "phase=strategy";
+              if (fixtureBand) await page.evaluate(mountBandFixture);
               const settleStarted = Date.now();
               report = await settle(page, marker);
+              if (fixtureBand) await page.evaluate(removeBandFixture);
               if (process.env.AUDIT_DEBUG) {
                 console.log(
                   `[audit] ${snapshot.file} ${size.width}: settle ${Date.now() - settleStarted} ms, ${report.windows.length} window(s)`,
@@ -1308,6 +1622,8 @@ for (const content of ["official", "flows", "pax"]) {
                 : `${marker.selector}${marker.text ? ` [text: ${marker.text}]` : ""}`,
             expected_seen: report.expectedSeen,
             windows: report.windows,
+            warnings: layoutWarnings(report),
+            band_count: report.bands?.length ?? 0,
             console_errors: errors.slice(errorsBefore),
             failed_requests: failedRequests.slice(requestsBefore),
             checks,

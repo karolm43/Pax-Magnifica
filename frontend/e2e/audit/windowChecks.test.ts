@@ -1,16 +1,23 @@
 import { describe, expect, it } from "vitest";
 import {
   evaluateBannerTopSlot,
+  evaluateBannerWidths,
   evaluateCentred,
   evaluateClippedButtons,
+  evaluateRowAlignment,
+  evaluateSideInsets,
   evaluateStacked,
   isRectInside,
   parseViewportTopPx,
   reactionBannerMarker,
   rectsIntersect,
   type BannerTopSlotInput,
+  type BandFact,
   type ButtonClipFact,
   type RectLike,
+  type RowFact,
+  type RowItemFact,
+  type SideInsetFact,
   type StackedCandidate,
   type StackedLowerWindow,
 } from "./windowChecks";
@@ -375,5 +382,429 @@ describe("evaluateClippedButtons", () => {
 
   it("passes an empty window (some windows legitimately have no buttons here)", () => {
     expect(evaluateClippedButtons([]).ok).toBe(true);
+  });
+});
+
+describe("evaluateRowAlignment (T-0668)", () => {
+  const item = (
+    label: string,
+    box: RectLike,
+    baseline: number,
+    extra: Partial<RowItemFact> = {},
+  ): RowItemFact => ({ label, box, baseline, ...extra });
+  const row = (overrides: Partial<RowFact>): RowFact => ({
+    label: "div.row",
+    alignCenter: true,
+    items: [
+      item("Icon", { x: 10, y: 10, width: 16, height: 16 }, 23),
+      item("Label", { x: 34, y: 10, width: 80, height: 16 }, 23),
+    ],
+    ...overrides,
+  });
+
+  it("passes an align-items:center row whose children share a vertical centre line", () => {
+    const findings = evaluateRowAlignment([row({ alignCenter: true })]);
+    expect(findings).toEqual([]);
+  });
+
+  it("fails an align-items:center row whose children's centres differ by more than 2px", () => {
+    const findings = evaluateRowAlignment([
+      row({
+        alignCenter: true,
+        items: [
+          item("Icon", { x: 10, y: 10, width: 16, height: 16 }, 23),
+          item("Label", { x: 34, y: 15, width: 80, height: 16 }, 28), // centre 23 vs 18 (5px lower)
+        ],
+      }),
+    ]);
+    expect(findings).toHaveLength(1);
+    expect(findings[0]?.kind).toBe("row-misalignment");
+    expect(findings[0]?.detail).toContain("vertical centres");
+  });
+
+  it("fails a baseline row whose first-line baselines differ by more than 2px", () => {
+    const findings = evaluateRowAlignment([
+      row({
+        alignCenter: false,
+        items: [
+          item("Title", { x: 10, y: 10, width: 80, height: 20 }, 26),
+          item("Meta", { x: 100, y: 10, width: 40, height: 20 }, 31),
+        ],
+      }),
+    ]);
+    expect(findings).toHaveLength(1);
+    expect(findings[0]?.kind).toBe("row-misalignment");
+    expect(findings[0]?.detail).toContain("baselines");
+  });
+
+  it("passes within the 2px tolerance and ignores a single child, hidden and zero-size items", () => {
+    const within = evaluateRowAlignment([
+      row({
+        items: [
+          item("Icon", { x: 10, y: 10, width: 16, height: 16 }, 23),
+          item("Label", { x: 34, y: 12, width: 80, height: 16 }, 25),
+        ],
+      }),
+    ]);
+    expect(within).toEqual([]);
+
+    const single = evaluateRowAlignment([
+      row({ alignCenter: false, items: [item("Alone", { x: 10, y: 10, width: 80, height: 16 }, 22)] }),
+    ]);
+    expect(single).toEqual([]);
+
+    const ignored = evaluateRowAlignment([
+      row({
+        alignCenter: true,
+        items: [
+          item("Visible", { x: 10, y: 10, width: 16, height: 16 }, 18),
+          { ...item("Hidden", { x: 34, y: 40, width: 80, height: 16 }, 48), hidden: true },
+          item("Zero", { x: 34, y: 50, width: 0, height: 0 }, 50),
+        ],
+      }),
+    ]);
+    expect(ignored).toEqual([]);
+  });
+
+  it("uses the centre line (not the baseline) when align-items is center", () => {
+    // Same centres, baselines differ by 6px: a centred row must pass.
+    expect(
+      evaluateRowAlignment([
+        row({
+          alignCenter: true,
+          items: [
+            item("Icon", { x: 10, y: 10, width: 16, height: 16 }, 16),
+            item("Label", { x: 34, y: 10, width: 80, height: 16 }, 22),
+          ],
+        }),
+      ]),
+    ).toEqual([]);
+    // Same baselines, centres differ by 6px: a centred row must fail.
+    expect(
+      evaluateRowAlignment([
+        row({
+          alignCenter: true,
+          items: [
+            item("Icon", { x: 10, y: 10, width: 16, height: 16 }, 22),
+            item("Label", { x: 34, y: 16, width: 80, height: 24 }, 22),
+          ],
+        }),
+      ]),
+    ).toHaveLength(1);
+  });
+
+  /* False-positive shapes from the T-0668 sample shot: none of them is a real single-line row
+     of inline content, so none may warn. */
+
+  it("ignores page/region containers (the map sidebar vs the strategy card)", () => {
+    expect(
+      evaluateRowAlignment([
+        row({
+          label: "div._mapContainer",
+          alignCenter: false,
+          items: [
+            item("div._sidebar", { x: 0, y: 60, width: 300, height: 900 }, 700),
+            item("div.YourStrategyCard", { x: 1660, y: 60, width: 260, height: 900 }, 700),
+          ],
+        }),
+      ]),
+    ).toEqual([]);
+    // Marked as a region even when short.
+    expect(
+      evaluateRowAlignment([
+        row({
+          alignCenter: true,
+          items: [
+            item("main", { x: 0, y: 10, width: 80, height: 20 }, 20, { region: true }),
+            item("Label", { x: 90, y: 20, width: 80, height: 20 }, 30),
+          ],
+        }),
+      ]),
+    ).toEqual([]);
+  });
+
+  it("ignores a label next to a content block (section label vs sides block)", () => {
+    expect(
+      evaluateRowAlignment([
+        row({
+          label: "div._section 'Turn order (initiative)'",
+          alignCenter: false,
+          items: [
+            item("span._label", { x: 10, y: 10, width: 120, height: 18 }, 24),
+            item("div.sides", { x: 140, y: 10, width: 200, height: 48 }, 46, {
+              container: true,
+            }),
+          ],
+        }),
+      ]),
+    ).toEqual([]);
+  });
+
+  it("ignores a title next to an actions block (Battle! title vs actions)", () => {
+    expect(
+      evaluateRowAlignment([
+        row({
+          label: "div._body 'Battle!'",
+          alignCenter: false,
+          items: [
+            item("b._title", { x: 10, y: 10, width: 80, height: 24 }, 30),
+            item("div._actions", { x: 100, y: 10, width: 260, height: 44 }, 52, {
+              container: true,
+            }),
+          ],
+        }),
+      ]),
+    ).toEqual([]);
+  });
+
+  it("ignores a spanning grid icon next to a row-2 item (per-line split, Ordinian/Revelation header)", () => {
+    // The collector puts a row-spanning grid icon and the row-2 small text on separate lines,
+    // so each emitted RowFact has a single item and neither can warn.
+    const rows: RowFact[] = [
+      row({
+        label: 'span "Invasion301 · Ordinian/Revelation (Basti"',
+        alignCenter: true,
+        items: [item("svg", { x: 10, y: 10, width: 18, height: 36 }, 28)],
+      }),
+      row({
+        label: 'span "Invasion301 · Ordinian/Revelation (Basti"',
+        alignCenter: true,
+        items: [
+          item(
+            'small "301 · Ordinian/Revelation (Bastion)"',
+            { x: 34, y: 38, width: 140, height: 13 },
+            46,
+          ),
+        ],
+      }),
+    ];
+    expect(evaluateRowAlignment(rows)).toEqual([]);
+  });
+
+  it("ignores stacked / wrapped list lines (collector emits one RowFact per visual line)", () => {
+    // A column list emits nothing; a wrapped list's lines are emitted separately, each single.
+    expect(evaluateRowAlignment([])).toEqual([]);
+    expect(
+      evaluateRowAlignment([
+        row({
+          label: "ul._lines",
+          alignCenter: false,
+          items: [item("li:first", { x: 10, y: 10, width: 120, height: 16 }, 22)],
+        }),
+        row({
+          label: "ul._lines",
+          alignCenter: false,
+          items: [item("li:second", { x: 10, y: 34, width: 120, height: 16 }, 46)],
+        }),
+      ]),
+    ).toEqual([]);
+  });
+
+  it("ignores equal-size full-height grid cells (VP track squares, dense cells) and empty boxes", () => {
+    // VP track: 64px cells, first-line baselines differ by 7.8px between cells.
+    expect(
+      evaluateRowAlignment([
+        row({
+          label: 'div._track "12345678910"',
+          alignCenter: false,
+          items: [
+            item('div._square "1"', { x: 0, y: 0, width: 124, height: 64 }, 62.8),
+            item('div._square "2"', { x: 124, y: 0, width: 124, height: 64 }, 55),
+          ],
+        }),
+      ]),
+    ).toEqual([]);
+    // Dense unit cells: 52x46, 3px baseline difference.
+    expect(
+      evaluateRowAlignment([
+        row({
+          label: 'div._denseGrid "46368"',
+          alignCenter: false,
+          items: [
+            item('div._denseCell "4"', { x: 0, y: 0, width: 52, height: 46 }, 30),
+            item('div._denseCell "0"', { x: 55, y: 0, width: 52, height: 46 }, 27),
+          ],
+        }),
+      ]),
+    ).toEqual([]);
+    // Small equal boxes (< 40px) are not full-height cells: they still warn.
+    expect(
+      evaluateRowAlignment([
+        row({
+          alignCenter: false,
+          items: [
+            item("span", { x: 0, y: 0, width: 40, height: 16 }, 22),
+            item("span", { x: 50, y: 0, width: 40, height: 16 }, 26),
+          ],
+        }),
+      ]),
+    ).toHaveLength(1);
+    // Empty cell boxes are skipped individually.
+    expect(
+      evaluateRowAlignment([
+        row({
+          label: "div._track",
+          alignCenter: true,
+          items: [
+            item("div.square", { x: 10, y: 10, width: 16, height: 16 }, 18, { empty: true }),
+            item("div.square", { x: 30, y: 14, width: 16, height: 16 }, 22),
+          ],
+        }),
+      ]),
+    ).toEqual([]);
+  });
+
+  /* True positives from the sample shot: an icon next to a short label in one centred row. */
+
+  it("warns on the trade-goods text/icon pair (centres differ by 3.2px)", () => {
+    const findings = evaluateRowAlignment([
+      row({
+        label: "div._tradeGoodsContainer '0'",
+        alignCenter: true,
+        items: [
+          item("p._text '0'", { x: 10, y: 10, width: 18, height: 16 }, 23),
+          item("img._tradeGoodsImage", { x: 34, y: 13.2, width: 18, height: 16 }, 26.2),
+        ],
+      }),
+    ]);
+    expect(findings).toHaveLength(1);
+    expect(findings[0]?.kind).toBe("row-misalignment");
+    expect(findings[0]?.detail).toContain("vertical centres");
+    expect(findings[0]?.detail).toContain("3.2px");
+  });
+
+  it("warns on the commodities text/icon pair (centres differ by 2.4px)", () => {
+    const findings = evaluateRowAlignment([
+      row({
+        label: "div._commoditiesContainer '0/2'",
+        alignCenter: true,
+        items: [
+          item("p._text '0/2'", { x: 10, y: 10, width: 26, height: 16 }, 23),
+          item("img._commoditiesImage", { x: 42, y: 12.4, width: 18, height: 16 }, 25.4),
+        ],
+      }),
+    ]);
+    expect(findings).toHaveLength(1);
+    expect(findings[0]?.detail).toContain("vertical centres");
+    expect(findings[0]?.detail).toContain("2.4px");
+  });
+});
+
+describe("evaluateSideInsets (T-0668)", () => {
+  const fact = (overrides: Partial<SideInsetFact>): SideInsetFact => ({
+    label: "button.Primary",
+    leftInset: 12,
+    rightInset: 12,
+    exempt: false,
+    ...overrides,
+  });
+
+  it("passes an evenly inset box and one within the 4px tolerance", () => {
+    expect(evaluateSideInsets([fact({})])).toEqual([]);
+    expect(evaluateSideInsets([fact({ leftInset: 12, rightInset: 15.5 })])).toEqual([]);
+  });
+
+  it("fails a box whose content sits closer to one side by more than 4px", () => {
+    const findings = evaluateSideInsets([fact({ leftInset: 24, rightInset: 19 })]);
+    expect(findings).toHaveLength(1);
+    expect(findings[0]?.kind).toBe("side-inset");
+    expect(findings[0]?.detail).toContain("left inset 24px vs right inset 19px");
+  });
+
+  it("exempts a box with a close/dismiss control", () => {
+    const closeButton = evaluateSideInsets([fact({ leftInset: 24, rightInset: 12, exempt: true })]);
+    expect(closeButton).toEqual([]);
+  });
+
+  it("exempts any direct child containing one icon, or an absolutely positioned child", () => {
+    expect(
+      evaluateSideInsets([fact({ leftInset: 24, rightInset: 12, hasIconChild: true })]),
+    ).toEqual([]);
+    expect(
+      evaluateSideInsets([fact({ leftInset: 24, rightInset: 12, hasAbsoluteChild: true })]),
+    ).toEqual([]);
+    // Without either fact the same box is an offender.
+    expect(evaluateSideInsets([fact({ leftInset: 24, rightInset: 12 })])).toHaveLength(1);
+  });
+
+  it("exempts a flex/grid row whose first/last child is a disc/icon on the low-padding side", () => {
+    // StrategyCard _plate: padding 0 14px 0 4px - leading disc sits on the 4px (left) side.
+    expect(
+      evaluateSideInsets([
+        fact({
+          label: "div._plate",
+          leftInset: 4,
+          rightInset: 14,
+          isFlexOrGrid: true,
+          firstChildIsDiscIcon: true,
+        }),
+      ]),
+    ).toEqual([]);
+    // A trailing disc on the right (low) side is exempt too.
+    expect(
+      evaluateSideInsets([
+        fact({
+          leftInset: 14,
+          rightInset: 4,
+          isFlexOrGrid: true,
+          lastChildIsDiscIcon: true,
+        }),
+      ]),
+    ).toEqual([]);
+    // A disc on the high-padding side does not explain the imbalance.
+    expect(
+      evaluateSideInsets([
+        fact({
+          leftInset: 14,
+          rightInset: 4,
+          isFlexOrGrid: true,
+          firstChildIsDiscIcon: true,
+        }),
+      ]),
+    ).toHaveLength(1);
+    // The row exemption only applies to flex/grid boxes.
+    expect(
+      evaluateSideInsets([
+        fact({
+          leftInset: 4,
+          rightInset: 14,
+          isFlexOrGrid: false,
+          firstChildIsDiscIcon: true,
+        }),
+      ]),
+    ).toHaveLength(1);
+  });
+
+  it("reports every non-exempt offender", () => {
+    const findings = evaluateSideInsets([
+      fact({ label: "one", leftInset: 0, rightInset: 10 }),
+      fact({ label: "two", leftInset: 4, rightInset: 4 }),
+      fact({ label: "three", leftInset: 20, rightInset: 10, exempt: true }),
+      fact({ label: "four", leftInset: 10, rightInset: 20 }),
+    ]);
+    expect(findings.map((finding) => finding.label)).toEqual(["one", "four"]);
+  });
+});
+
+describe("evaluateBannerWidths (T-0668)", () => {
+  const band = (width: number): BandFact => ({ label: "div.band", width });
+  const VIEWPORT_WIDTH = 1920;
+
+  it("passes a full-width band and one exactly at the 95% edge", () => {
+    expect(evaluateBannerWidths([band(1920)], VIEWPORT_WIDTH)).toEqual([]);
+    expect(evaluateBannerWidths([band(VIEWPORT_WIDTH * 0.95)], VIEWPORT_WIDTH)).toEqual([]);
+  });
+
+  it("fails a part-width banner that covers less than 95% of the map viewport", () => {
+    const findings = evaluateBannerWidths([band(960)], VIEWPORT_WIDTH);
+    expect(findings).toHaveLength(1);
+    expect(findings[0]?.kind).toBe("banner-width");
+    expect(findings[0]?.detail).toContain("960px of the 1920px viewport (50%");
+  });
+
+  it("judges each band against the viewport width (other sweep sizes too)", () => {
+    expect(evaluateBannerWidths([band(1366)], 1366)).toEqual([]);
+    expect(evaluateBannerWidths([band(1250)], 1366)).toHaveLength(1);
+    expect(evaluateBannerWidths([band(800)], 1366)).toHaveLength(1);
   });
 });

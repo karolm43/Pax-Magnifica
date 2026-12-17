@@ -104,7 +104,13 @@ export function PhaseSweep() {
   } as CSSProperties;
   return (
     <div className={styles.layer} aria-hidden="true">
-      <div key={current.id} className={styles.band} data-variant={current.variant} style={style}>
+      <div
+        key={current.id}
+        className={styles.band}
+        data-variant={current.variant}
+        data-audit-band=""
+        style={style}
+      >
         <span className={styles.line} />
         <div className={styles.text}>
           <span className={styles.title}>{current.title}</span>

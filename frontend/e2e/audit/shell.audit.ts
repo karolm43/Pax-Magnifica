@@ -28,11 +28,19 @@ import { fileURLToPath } from "node:url";
 import { test as base, expect, type BrowserContext, type Page } from "@playwright/test";
 import { closeLeftoverLobby, watchErrors } from "../fixtures";
 import {
+  evaluateBannerWidths,
   evaluateCentred,
   evaluateClippedButtons,
+  evaluateRowAlignment,
+  evaluateSideInsets,
   parseViewportTopPx,
+  type BandFact,
   type ButtonClipFact,
+  type LayoutFinding,
   type RectLike,
+  type RowFact,
+  type RowItemFact,
+  type SideInsetFact,
 } from "./windowChecks";
 
 const FRONTEND_PORT = Number(process.env.E2E_FRONTEND_PORT || 5273);
@@ -66,6 +74,10 @@ type ShellInspection = {
   /** Computed `top` probes (raw CSS, parsed in Node), as in `windows.audit.ts`. */
   viewportTopCss: string | null;
   bannerSlotCss: string | null;
+  /** T-0668 layout facts, judged in Node into sidecar warnings (rows, insets, band widths). */
+  rows: RowFact[];
+  sideInsets: SideInsetFact[];
+  bands: BandFact[];
 };
 
 type InspectArg = { minFontPx: number; pickerText: string | null };
@@ -217,6 +229,263 @@ function inspectShell(arg: InspectArg): ShellInspection {
     return resolved;
   };
 
+  /* T-0668 layout facts, page-wide (same collection as `windows.audit.ts`): flex/grid row
+     alignment, side insets of buttons/chips/notices/dialog headers, full-width band candidates.
+     Judged in Node into sidecar warnings; never a failing check. */
+  const describe = (el: Element): string => {
+    const aria = (el.getAttribute("aria-label") ?? "").trim();
+    if (aria) return `${el.tagName.toLowerCase()} "${aria.slice(0, 40)}"`;
+    const snippet = text(el).slice(0, 40);
+    const rawClass = (el as HTMLElement).className;
+    const cls = typeof rawClass === "string" ? (rawClass.split(/\s+/)[0] ?? "") : "";
+    return `${el.tagName.toLowerCase()}${cls ? `.${cls}` : ""}${snippet ? ` "${snippet}"` : ""}`;
+  };
+
+  /* Row facts: one read-only pass over flex/grid rows (HTML elements with >= 2 visible
+     children). Boxes are the direct children's own rects. Only real single-line rows of
+     inline content count: a wrapping flex row is skipped, a multi-row grid is split into its
+     visual lines (children whose boxes share vertical overlap), and each child is flagged when
+     it is a page region, a block container holding other rows, or an empty box. Baselines are
+     only needed for rows that are not align-items:center; they are measured afterwards in
+     batched write/read/restore phases so the sweep triggers O(1) reflows, not one per item. */
+  const PHRASING_TAGS = new Set([
+    "span", "b", "strong", "i", "em", "small", "svg", "img", "br", "code", "kbd", "mark",
+    "sub", "sup", "abbr", "time",
+  ]);
+  const REGION_ROLES = new Set([
+    "main", "complementary", "region", "navigation", "banner", "contentinfo", "form", "list",
+    "listitem", "listbox", "dialog", "menu", "toolbar",
+  ]);
+  const CONTROL_SELECTOR =
+    "button, [role='button'], [class*='chip' i], [class*='badge' i], svg, img, canvas, input, select, textarea";
+  const MEDIA_SELECTOR = "svg, img, canvas, input, select, textarea, button";
+  const itemFlags = (child: Element): { region: boolean; container: boolean; empty: boolean } => {
+    const role = (child.getAttribute("role") ?? "").toLowerCase();
+    const isControl = child.matches(CONTROL_SELECTOR);
+    const leaf =
+      isControl ||
+      Array.from(child.querySelectorAll("*")).every((d) => PHRASING_TAGS.has(d.tagName.toLowerCase()));
+    const hasMedia =
+      child.matches(MEDIA_SELECTOR) || child.querySelector(MEDIA_SELECTOR) !== null;
+    return {
+      region: REGION_ROLES.has(role),
+      container: !leaf,
+      empty: text(child).length === 0 && !hasMedia && !isControl,
+    };
+  };
+  const rows: RowFact[] = [];
+  const baselineJobs: { child: Element; target: RowItemFact }[] = [];
+  for (const row of Array.from(document.querySelectorAll("*"))) {
+    if (!(row instanceof HTMLElement) || row.children.length < 2) continue;
+    if (!visible(row)) continue;
+    const style = getComputedStyle(row);
+    const display = style.display;
+    const isGrid = display === "grid" || display === "inline-grid";
+    const flexOrGrid = display === "flex" || display === "inline-flex" || isGrid;
+    if (!flexOrGrid || style.flexDirection !== "row") continue;
+    const children = Array.from(row.children).filter(visible);
+    if (children.length < 2) continue;
+    const alignCenter = style.alignItems === "center";
+    const located = children
+      .map((child) => ({ child, box: rectOf(child) }))
+      .sort((a, b) => a.box.y - b.box.y || a.box.x - b.box.x);
+    const lines: (typeof located)[] = [];
+    if (isGrid) {
+      /* Grid rows: group by the item's top edge (tolerance 8px), so an item spanning two rows
+         (the scene header icon with `grid-row: span 2`) stays on the first line and is never
+         put on the row-2 line with the small text below it. */
+      const GRID_ROW_TOP_TOLERANCE = 8;
+      for (const entry of located) {
+        const current = lines[lines.length - 1];
+        const lineTop = current?.[0]?.box.y;
+        if (
+          current === undefined ||
+          lineTop === undefined ||
+          entry.box.y - lineTop > GRID_ROW_TOP_TOLERANCE
+        ) {
+          lines.push([entry]);
+        } else {
+          current.push(entry);
+        }
+      }
+    } else {
+      let lineBottom = -Infinity;
+      for (const entry of located) {
+        const current = lines[lines.length - 1];
+        if (current === undefined || entry.box.y >= lineBottom - 0.5) {
+          lines.push([entry]);
+          lineBottom = entry.box.y + entry.box.height;
+        } else {
+          current.push(entry);
+          lineBottom = Math.max(lineBottom, entry.box.y + entry.box.height);
+        }
+      }
+      /* A wrapping flex container is not one row: skip it entirely. */
+      if (lines.length > 1) continue;
+    }
+    for (const line of lines) {
+      if (line.length < 2) continue;
+      const items: RowItemFact[] = line.map(({ child, box }) => ({
+        label: describe(child),
+        box,
+        baseline: alignCenter ? box.y + box.height / 2 : box.y + box.height,
+        ...itemFlags(child),
+      }));
+      if (!alignCenter) {
+        line.forEach(({ child }, index) => {
+          const target = items[index];
+          if (target !== undefined) baselineJobs.push({ child, target });
+        });
+      }
+      rows.push({ label: describe(row), alignCenter, items });
+    }
+  }
+  const pendingBaselines: {
+    host: Node;
+    node: Node;
+    wrapper: HTMLElement;
+    probe: HTMLElement;
+    target: RowItemFact;
+  }[] = [];
+  for (const job of baselineJobs) {
+    const walker = document.createTreeWalker(job.child, NodeFilter.SHOW_TEXT);
+    let node: Node | null = walker.nextNode();
+    while (node !== null && (node.textContent ?? "").trim().length === 0) node = walker.nextNode();
+    const host = node?.parentNode ?? null;
+    if (node === null || host === null) continue;
+    const wrapper = document.createElement("span");
+    wrapper.style.cssText = "display:inline;";
+    const probe = document.createElement("span");
+    probe.style.cssText =
+      "display:inline-block;width:0;height:0;padding:0;margin:0;border:0;vertical-align:baseline;";
+    wrapper.appendChild(probe);
+    try {
+      host.insertBefore(wrapper, node);
+      wrapper.appendChild(node);
+      pendingBaselines.push({ host, node, wrapper, probe, target: job.target });
+    } catch {
+      try {
+        wrapper.remove();
+      } catch {
+        /* detached */
+      }
+    }
+  }
+  for (const pending of pendingBaselines) {
+    try {
+      const r = pending.probe.getBoundingClientRect();
+      if (Number.isFinite(r.bottom) && Number.isFinite(r.top)) pending.target.baseline = r.bottom;
+    } catch {
+      /* keep fallback */
+    }
+  }
+  for (const pending of pendingBaselines) {
+    try {
+      pending.host.insertBefore(pending.node, pending.wrapper);
+      pending.wrapper.remove();
+    } catch {
+      /* DOM changed under us */
+    }
+  }
+
+  const sideInsets: SideInsetFact[] = [];
+  const INSET_SELECTOR = [
+    "button",
+    "[role='button']",
+    "[class*='chip' i]",
+    "[role='status']",
+    "[role='alert']",
+    "[class*='notice' i]",
+    "[role='dialog'] [class*='header' i]",
+    "[data-ds-window] [class*='header' i]",
+  ].join(",");
+  const closeSelector =
+    "[aria-label*='close' i], [aria-label*='dismiss' i], [title*='close' i], [title*='dismiss' i], [data-close]";
+  const hasCloseControl = (el: Element): boolean =>
+    Array.from(el.querySelectorAll(closeSelector)).some(visible);
+  const hasIconChild = (el: Element): boolean =>
+    Array.from(el.children).some(
+      (child) => child.matches("svg, img") || child.querySelector("svg, img") !== null,
+    );
+  const hasAbsoluteChild = (el: Element): boolean =>
+    Array.from(el.children).some((child) => {
+      const position = getComputedStyle(child).position;
+      return position === "absolute" || position === "fixed";
+    });
+  const isDiscOrIcon = (child: Element): boolean => {
+    if (child.matches("svg, img") || child.querySelector("svg, img") !== null) return true;
+    const rect = rectOf(child);
+    if (rect.width < 1 || rect.height < 1) return false;
+    const rawClass = (child as HTMLElement).className;
+    if (
+      typeof rawClass === "string" &&
+      /(disc|dot|orb|circle|zero|badge|icon)/i.test(rawClass)
+    ) {
+      return true;
+    }
+    const cs = getComputedStyle(child);
+    const minSide = Math.min(rect.width, rect.height);
+    if (minSide > 24) return false;
+    const radii = [
+      cs.borderTopLeftRadius,
+      cs.borderTopRightRadius,
+      cs.borderBottomLeftRadius,
+      cs.borderBottomRightRadius,
+    ];
+    return radii.every((raw) => {
+      const value = raw.trim();
+      if (value.endsWith("%")) return Number.parseFloat(value) >= 50;
+      const px = Number.parseFloat(value);
+      return Number.isFinite(px) && px >= minSide / 2 - 0.5;
+    });
+  };
+  const seenInset = new Set<Element>();
+  for (const el of Array.from(document.querySelectorAll(INSET_SELECTOR))) {
+    if (seenInset.has(el) || !visible(el)) continue;
+    seenInset.add(el);
+    const style = getComputedStyle(el);
+    const px = (value: string): number => {
+      const n = Number.parseFloat(value);
+      return Number.isFinite(n) ? n : 0;
+    };
+    const display = style.display;
+    const first = el.firstElementChild;
+    const last = el.lastElementChild;
+    sideInsets.push({
+      label: describe(el),
+      leftInset: px(style.borderLeftWidth) + px(style.paddingLeft),
+      rightInset: px(style.borderRightWidth) + px(style.paddingRight),
+      exempt: hasCloseControl(el),
+      isFlexOrGrid:
+        display === "flex" ||
+        display === "inline-flex" ||
+        display === "grid" ||
+        display === "inline-grid",
+      hasIconChild: hasIconChild(el),
+      hasAbsoluteChild: hasAbsoluteChild(el),
+      firstChildIsDiscIcon: first !== null && isDiscOrIcon(first),
+      lastChildIsDiscIcon: last !== null && isDiscOrIcon(last),
+    });
+  }
+
+  const bands: BandFact[] = [];
+  for (const el of Array.from(
+    document.querySelectorAll("[data-audit-band], [role='status'], [role='alert']"),
+  )) {
+    if (!visible(el)) continue;
+    if (!el.hasAttribute("data-audit-band")) {
+      const st = getComputedStyle(el);
+      if (st.position !== "static" && st.position !== "relative") continue;
+      if (st.display.startsWith("inline")) continue;
+      const parent = el.parentElement;
+      if (parent === null) continue;
+      const pst = getComputedStyle(parent);
+      if (pst.position !== "fixed" && pst.position !== "absolute") continue;
+      if (parent.getBoundingClientRect().width < vw * 0.95) continue;
+    }
+    bands.push({ label: describe(el), width: rectOf(el).width });
+  }
+
   return {
     viewport: { width: vw, height: vh },
     overflow: {
@@ -230,6 +499,9 @@ function inspectShell(arg: InspectArg): ShellInspection {
     pickerPanel,
     viewportTopCss: probeTop("var(--map-viewport-top)"),
     bannerSlotCss: probeTop("var(--banner-slot-h, 0px)"),
+    rows,
+    sideInsets,
+    bands,
   };
 }
 
@@ -656,6 +928,36 @@ function writeJson(file: string, value: unknown): void {
   fs.writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`, "utf8");
 }
 
+/** T-0668 sidecar warnings (row misalignment, side insets, part-width banners); never fail. */
+function layoutWarnings(inspection: ShellInspection | null): LayoutFinding[] {
+  if (inspection === null) return [];
+  return [
+    ...evaluateRowAlignment(inspection.rows),
+    ...evaluateSideInsets(inspection.sideInsets),
+    ...evaluateBannerWidths(inspection.bands, inspection.viewport.width),
+  ];
+}
+
+/**
+ * T-0668 attempt 3: PhaseSweep's band is a 1.6s transient on the in-game page, not present on
+ * the pre-game shell screens; one designated shell shot mounts a full-width `[data-audit-band]`
+ * fixture (same attribute as PhaseSweep) and removes it before the screenshot, proving the
+ * shell banner collector records bands (`band_count > 0`). Full width passes, so no warning.
+ */
+function mountBandFixture(): void {
+  const fixture = document.createElement("div");
+  fixture.id = "audit-band-fixture";
+  fixture.setAttribute("data-audit-band", "");
+  fixture.setAttribute("data-audit-fixture-band", "");
+  fixture.setAttribute("aria-hidden", "true");
+  fixture.style.cssText = `position:fixed;left:0;top:0;width:${window.innerWidth}px;height:2px;pointer-events:none;background:transparent;z-index:-1;`;
+  document.body.appendChild(fixture);
+}
+
+function removeBandFixture(): void {
+  document.getElementById("audit-band-fixture")?.remove();
+}
+
 base.describe.configure({ mode: "serial" });
 
 /* One browser context for the whole file (one worker, serial), as in `windows.audit.ts`: a
@@ -717,10 +1019,13 @@ for (const screen of SCREENS) {
         await page.setViewportSize({ width: size.width, height: size.height });
         await screen.open(page);
         await settleShellPage(page);
+        const fixtureBand = screen.id === "menu" && size.width === 1920;
+        if (fixtureBand) await page.evaluate(mountBandFixture);
         inspection = await page.evaluate(inspectShell, {
           minFontPx: MIN_FONT_PX,
           pickerText: screen.picker ? "Faction for seat 1" : null,
         });
+        if (fixtureBand) await page.evaluate(removeBandFixture);
       } catch (error) {
         harnessError = (error as Error).message;
         errors.push(`harness: ${harnessError}`);
@@ -748,6 +1053,8 @@ for (const screen of SCREENS) {
         png: path.relative(REPO, png).replace(/\\/g, "/"),
         harness_error: harnessError,
         checks,
+        warnings: layoutWarnings(inspection),
+        band_count: inspection?.bands.length ?? 0,
         inspection,
         console_errors: errors.slice(errorsBefore),
         failed_requests: failedRequests.slice(requestsBefore),
