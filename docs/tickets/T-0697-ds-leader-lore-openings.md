@@ -1,7 +1,7 @@
----
+﻿---
 id: T-0697
 title: DS leader lore - break up the "Name verb-ed ..." openings (T-0688 rework) + blind round + user checkpoint
-status: open
+status: done
 owner: builder
 scope: frontend
 created: 2026-12-17
@@ -64,3 +64,51 @@ npx vitest --run src/entities/lore
 
 - Other maps in `dsCardLore.ts` (T-0689, T-0690); `cardLore.ts`, `paxLore.ts`, `factionLore.ts`,
   `dsFactionLore.ts`; `docs/LORE_STYLE.md` (T-0696, scribe).
+
+## Result
+
+Changed files:
+- `frontend/src/entities/lore/dsCardLore.ts`: 44 string values in the `leader` map. Keys, `// Name (Faction)`
+  comments and structure are unchanged. `git diff --numstat` gives 44/44, and the last hunk is at line 111, inside `leader`.
+- `docs/audit/2026-12-17/lore/T-0697.md` (new): the reworked ids, 6 ids left name-first with a reason for each, and 8 before -> after pairs.
+
+Process: first pass over the name-first openings, faction by faction. Then a whole-map read of the openings,
+which found new repeats: runs of "The <noun>", three "The governor" openers and five `"...," Name told the X`
+quote tags. A second pass fixed 10 entries; one of them, `kolleccagent`, went back to its original name-first text.
+The map now opens on scenes, speech, documents, time hinges and objects. About 19 of 103 entries open on a quote.
+That figure is a description, not a target. Names follow `dsFactionLore.ts`. No new people, worlds or
+institutions were added. Bentor `redacted` is untouched.
+
+QA (frontend/):
+- `npx tsc --noEmit -p tsconfig.app.json`: exit 0
+- `npx eslint src/entities/lore`: exit 0
+- `npx vitest --run src/entities/lore`: 6 files, 36 tests passed (including `dsCardLore.test.ts`, 5 tests)
+
+### Anti-vacuity
+Not applicable: these are content-only string edits with no behaviour change. The guard test checks structure, and structure is unchanged.
+
+Skipped: backend QA, e2e and pytest (frontend content only; the orchestrator asked to skip them because a screenshot
+sweep is running). The blind review is the orchestrator's job.
+
+Open questions: none.
+
+### Attempt 2
+
+Blind round 1: ours 16/20 clean, official 3/10. Fixed the flagged entries and the map-wide templates: 15 more
+`leader` values reworked (kyrohero, edyncommander, edynhero, augerscommander, cymiaehero, celdaurihero,
+kjalengardagent, kjalengardcommander, gheminaherolady, rohdhnahero, gledgehero, olradincommander, edynagent,
+nivyncommander, mykomentoriagent). Details are in `docs/audit/2026-12-17/lore/T-0697.md`, "Attempt 2". `Roh'Vhin Dhna mk4`
+now follows `ds.json` / `dsCodex.ts`. The diff is now 47/47 lines, all inside `leader` (the last hunk is at line 111).
+
+QA (frontend/): `npx tsc --noEmit -p tsconfig.app.json` exit 0; `npx eslint src/entities/lore` exit 0;
+`npx vitest --run src/entities/lore`: 6 files, 36 tests passed. Skipped: backend, e2e and pytest (same reason as above).
+
+### Attempt 3
+
+Blind round 2: ours 19/20 clean. Reworked 6 more `leader` values: axishero (flagged; setting clause and filler cut,
+closing dialogue kept), axiscommander and mirvedaagent (trial-verdict template), kolumeagent and edynhero
+(dusk/nightfall openers; cymiaeagent and vadenagent are the two left), and mykomentorihero (uncanny-aftermath closer). Details
+are in the audit note, "Attempt 3". The diff is still 47/47 lines, all inside `leader`.
+
+QA (frontend/): tsc exit 0; `npx eslint src/entities/lore` exit 0; `npx vitest --run src/entities/lore`: 6 files,
+36 tests passed. Skipped: backend, e2e and pytest.
