@@ -115,7 +115,7 @@
   width: min(100%, 460px);
   height: 2px;
   border-radius: 2px;
-  background: linear-gradient(270deg, #f24a21 0%, var(--ds-cta) 40%, var(--ds-cta-hi) 70%, transparent 100%);
+  background: linear-gradient(270deg, var(--ds-cta), transparent);
   box-shadow: 0 0 14px rgb(246 121 42 / 0.45);
 }
 
@@ -162,7 +162,7 @@
   align-items: flex-end;
   gap: 2px;
   width: 100%;
-  padding: 9px 18px 9px 16px;
+  padding: 9px 16px;
   border: 0;
   border-right: 2px solid transparent;
   border-radius: var(--ds-radius-md) 0 0 var(--ds-radius-md);
@@ -212,11 +212,7 @@
 /* Główna akcja (Play / Continue): większa, w gradiencie TI4 wyciętym w literach. */
 .navItemPrimary .navLabel {
   font-size: clamp(1.45rem, 1.9vw, 1.95rem);
-  background: linear-gradient(180deg, #f6792a 0%, var(--ds-cta) 45%, var(--ds-cta-hi) 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  color: transparent;
+  color: var(--ds-cta);
   text-shadow: none;
   filter: drop-shadow(0 2px 8px rgb(0 0 0 / 0.7));
 }
@@ -290,7 +286,7 @@
   border: 1px solid rgb(var(--ds-cta-rgb) / 0.55);
   border-radius: var(--ds-radius-sm);
   background: rgb(var(--ds-cta-rgb) / 0.1);
-  color: rgb(255 211 74);
+  color: var(--ds-cta);
   font-family: var(--ds-font-display);
   font-size: var(--text-data);
   letter-spacing: 0.12em;
@@ -345,7 +341,7 @@
   background: radial-gradient(circle at 35% 30%, rgb(var(--ds-cta-rgb) / 0.35), rgb(0 0 0 / 0.6));
   font-family: var(--ds-font-display);
   font-weight: 700;
-  color: rgb(255 211 74);
+  color: var(--ds-cta);
 }
 
 .profileText {

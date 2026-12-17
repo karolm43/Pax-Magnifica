@@ -250,13 +250,7 @@
   margin-block: 0.22em;
 
   /* Gradient TI4 wycięty w glifach. */
-  background: linear-gradient(
-    180deg,
-    #f24a21 0%,
-    #f6792a 32%,
-    var(--ds-cta) 62%,
-    var(--ds-cta-hi) 100%
-  );
+  background: var(--ds-cta-gradient);
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;

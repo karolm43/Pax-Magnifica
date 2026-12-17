@@ -145,7 +145,7 @@
 
 .visibilityOn {
   background: rgb(var(--ds-cta-rgb) / 0.2);
-  color: rgb(255 211 74);
+  color: var(--ds-cta);
 }
 
 .topAction {
@@ -203,9 +203,10 @@
 
 .mapHint {
   margin: 0;
-  font-size: var(--ds-fz-xs);
-  line-height: 1.35;
-  color: var(--ds-ink);
+  font-size: var(--text-title);
+  line-height: var(--lh-sm);
+  color: var(--ds-ink-hi);
+  text-wrap: balance;
   text-align: center;
 }
 
@@ -271,43 +272,6 @@
 
 .startButton {
   width: 100%;
-  min-height: 44px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  padding: 10px 20px;
-  border: 1px solid rgb(255 211 74 / 0.75);
-  border-radius: var(--ds-radius-md);
-  font-family: var(--ds-font-display);
-  font-weight: 700;
-  font-size: clamp(1rem, 1.2vw, 1.3rem);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: #1a0f05;
-  background: linear-gradient(180deg, var(--ds-cta-hi), var(--ds-cta) 55%, #f6792a);
-  box-shadow:
-    0 0 24px rgb(246 121 42 / 0.45),
-    0 4px 14px rgb(0 0 0 / 0.5),
-    inset 0 1px 0 rgb(255 255 255 / 0.45);
-  cursor: pointer;
-  transition:
-    transform var(--ds-dur-fast) var(--ds-ease-standard),
-    filter var(--ds-dur-fast) var(--ds-ease-standard);
-}
-
-.startButton:hover:not(:disabled) {
-  transform: translateY(-2px);
-  filter: brightness(1.08);
-}
-
-.startButton:disabled {
-  cursor: not-allowed;
-  color: var(--ds-ink-lo);
-  background: rgb(30 22 12 / 0.7);
-  border-color: rgb(var(--ds-cta-rgb) / 0.35);
-  box-shadow: none;
-  filter: none;
 }
 
 .startArrow {
@@ -319,7 +283,7 @@
   margin: 0;
   font-size: var(--ds-fz-xs);
   line-height: 1.35;
-  color: rgb(252 214 150);
+  color: var(--ds-cta-hi);
   text-align: center;
 }
 
@@ -419,7 +383,7 @@
 
   .tab[aria-pressed="true"] {
     background: color-mix(in oklab, var(--ds-ground) 72%, transparent);
-    color: rgb(255 211 74);
+    color: var(--ds-cta);
   }
 
   /* Show only the slot the narrow tab names (Board = centre/faction board). */
@@ -486,20 +450,4 @@
   background: none;
   color: var(--ds-ink-hi);
   -webkit-text-fill-color: currentColor;
-}
-.startButton, .startButton:disabled,
-:global([role="dialog"] button[aria-label="Previous faction"] + button) {
-  min-height: var(--ds-btn-h-lg);
-  padding: 0 18px;
-  border: 1px solid var(--ds-cta-edge);
-  border-radius: var(--ds-btn-radius);
-  background: var(--ds-cta);
-  color: var(--ds-cta-ink);
-  font: 700 var(--ds-fz-sm)/1 var(--ds-font-display);
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  box-shadow: none;
-}
-.startButton:disabled, :global([role="dialog"] button[aria-label="Previous faction"] + button:disabled) {
-  opacity: 0.45;
 }

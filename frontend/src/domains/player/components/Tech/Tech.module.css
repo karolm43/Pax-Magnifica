@@ -7,7 +7,7 @@
 .tech {
   --k: var(--gd-gray);
   --k2: var(--k);
-  padding: 0 16px 0 10px;
+  padding: 0 12px;
   background:
     linear-gradient(315deg, rgba(var(--k), 0.28) 0 4px, transparent 4.5px),
     rgba(var(--k), 0.052);

@@ -264,10 +264,6 @@
 .stripHead, .startRow { flex-direction: column; gap: 2px; }
 .stripHead { flex: 0 1 330px; }
 .startRow { flex: 0 1 260px; text-align: center; }
-.startRow button {
-  font: 700 var(--ds-fz-sm)/1 var(--ds-font-display);
-  text-transform: uppercase;
-}
 .startRow button:disabled {
   background: var(--ds-cta);
   color: var(--ds-cta-ink);

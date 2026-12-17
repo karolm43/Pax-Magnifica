@@ -82,7 +82,7 @@
 .segmentItemOn,
 .segmentItemOn:hover {
   background: rgb(var(--ds-cta-rgb) / 0.2);
-  color: rgb(255 211 74);
+  color: var(--ds-cta);
 }
 
 .segmentItem:focus-visible,

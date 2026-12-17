@@ -5,7 +5,7 @@
   overflow: hidden;
   text-align: center;
   background: radial-gradient(ellipse at 50% 43%, #100f12, #040508 52%, #010103);
-  color: #ffeac0;
+  color: var(--ds-ink-hi);
   font: 16px/1.5 system-ui, sans-serif;
   transition: opacity var(--fade) ease-in-out;
   --serif: Georgia, serif;
@@ -50,7 +50,7 @@
 
 .jugo {
   height: min(31vh, 330px);
-  filter: drop-shadow(0 0 32px rgb(255 184 77 / 24%));
+  filter: drop-shadow(0 0 32px rgb(var(--ds-cta-rgb) / 24%));
 }
 
 .credit {
@@ -66,7 +66,7 @@
   margin: 0.16em 0 0;
   font: 700 clamp(16px, min(3.65vw, 6.6vh), 96px)/1.2 var(--display);
   letter-spacing: 0.045em;
-  background: linear-gradient(#fff6d8 10%, #f5d490 48%, #b47830 92%);
+  background: var(--ds-cta-gradient);
   background-clip: text;
   color: transparent;
 }
@@ -94,7 +94,7 @@
   height: 1px;
   width: min(78vw, 850px);
   margin: 0 auto 4vh;
-  background: linear-gradient(90deg, transparent, #ffcb74, transparent);
+  background: linear-gradient(90deg, transparent, var(--ds-cta), transparent);
 }
 
 .rule i {
@@ -102,8 +102,8 @@
   height: 12px;
   rotate: 45deg;
   translate: 0 -50%;
-  background: #ffe5aa;
-  box-shadow: 0 0 16px #ffae46, 0 0 42px #ff8415;
+  background: var(--ds-cta-hi);
+  box-shadow: 0 0 16px var(--ds-cta), 0 0 42px var(--ds-cta-deep);
   animation: kindle 1s ease-in-out infinite alternate;
 }
 
@@ -125,34 +125,8 @@
 
 .skip {
   position: absolute;
-  bottom: 5vh;
-  right: 4vw;
-  padding: 12px 20px;
-  border: 1px solid #e6ca8b52;
-  border-radius: 4px;
-  background: #07080bb3;
-  color: #ebdabc;
-  font: 500 13px/1.5 system-ui, sans-serif;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  cursor: pointer;
-}
-
-.skip::after {
-  content: "";
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  border-top: 1px solid;
-  border-right: 1px solid;
-  rotate: 45deg;
-  margin-left: 12px;
-}
-
-.skip:hover,
-.skip:focus-visible {
-  background: #362715;
-  border-color: #ffda92;
+  top: clamp(12px, 2.4vh, 28px);
+  right: clamp(14px, 2vw, 32px);
 }
 
 @keyframes screening {

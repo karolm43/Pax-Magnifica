@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from "react";
-import { Button } from "@/ds";
+import { Button, buttonClass } from "@/ds";
 import { useReducedMotion } from "@/shared/motion/motionPolicy";
 import styles from "./BootOpening.module.css";
 
@@ -134,7 +134,7 @@ export default function BootOpening({ ready, error, onRetry, children }: Props) 
               )}
             </section>
           )}
-          {canSkip && <button className={styles.skip} type="button">Skip</button>}
+          {canSkip && <button className={buttonClass("default", "md", styles.skip)} type="button">Skip</button>}
         </div>
       )}
     </>

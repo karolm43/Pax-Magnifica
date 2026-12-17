@@ -110,6 +110,14 @@ export async function waitForTableCode(page: Page): Promise<void> {
  * żeton mówcy człowiekowi.
  */
 export async function startSoloGame(page: Page, faction = "The Federation of Sol"): Promise<void> {
+  await openSoloIntro(page, faction);
+  await page.getByRole("button", { name: "Skip", exact: true }).click();
+  await expect(page).toHaveURL(/\/game$/);
+  await closeFactionBriefing(page, faction);
+  await makeHumanSpeaker(page);
+}
+
+export async function openSoloIntro(page: Page, faction: string): Promise<void> {
   await closeLeftoverLobby(page);
   await page.goto("/");
   await page.getByRole("button", { name: "Play", exact: true }).click();
@@ -129,8 +137,4 @@ export async function startSoloGame(page: Page, faction = "The Federation of Sol
   // once the table's lazy chunk has loaded (StartScreen preloads it in the lobby).
   const skipIntro = page.getByRole("button", { name: "Skip", exact: true });
   await expect(skipIntro).toHaveCSS("opacity", "1");
-  await skipIntro.click();
-  await expect(page).toHaveURL(/\/game$/);
-  await closeFactionBriefing(page, faction);
-  await makeHumanSpeaker(page);
 }

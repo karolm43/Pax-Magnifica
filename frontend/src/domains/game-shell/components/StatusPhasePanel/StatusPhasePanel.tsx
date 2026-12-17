@@ -20,6 +20,7 @@ import type {
   StatusStepName,
 } from "@/entities/data/types";
 import { getPublicObjective } from "@/entities/lookup/publicObjectives";
+import { ObjectiveReveal } from "@/domains/cards/components/ObjectiveDetailsCard/ObjectiveDetailsCard";
 import { getSecretObjectiveData } from "@/entities/lookup/secretObjectives";
 import { reasonText } from "@/domains/victory/endReason";
 import { getPlayerFactionDisplayName } from "@/entities/game/playerUtils";
@@ -389,7 +390,7 @@ export function StepTip({
 }) {
   const entries = (status.log as Entry[]).filter((e) => e.step === n);
   const lines: string[] = [];
-  let card: { name: string; points: number; text?: string } | null = null;
+  let card: { objectiveKey: string; name: string; points: number } | null = null;
 
   for (const entry of entries) {
     if (entry.label === "scored") {
@@ -405,7 +406,7 @@ export function StepTip({
       card = {
         name: objective?.name ?? key,
         points: objective?.pointValue ?? 1,
-        text: getPublicObjective(key)?.text,
+        objectiveKey: key,
       };
     } else if (entry.label === "game_end_no_objectives") {
       lines.push("No public objectives left — the game ended.");
@@ -436,10 +437,7 @@ export function StepTip({
       {card && (
         <div className={styles.tipCard}>
           <small>Revealed</small>
-          <strong>
-            {card.name} <i>+{card.points} VP</i>
-          </strong>
-          {card.text && <span>{card.text}</span>}
+          <ObjectiveReveal {...card} />
         </div>
       )}
       {lines.length > 0 && (

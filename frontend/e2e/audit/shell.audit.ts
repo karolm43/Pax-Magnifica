@@ -379,7 +379,9 @@ function inspectShell(arg: InspectArg): ShellInspection {
       /* keep fallback */
     }
   }
-  for (const pending of pendingBaselines) {
+  // A grid cell and its nested control can probe the same text (e.g. Milty's
+  // first tab). Unwind inside out or the inner wrapper detaches the label.
+  for (const pending of pendingBaselines.reverse()) {
     try {
       pending.host.insertBefore(pending.node, pending.wrapper);
       pending.wrapper.remove();

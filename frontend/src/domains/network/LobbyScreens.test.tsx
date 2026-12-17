@@ -5,6 +5,9 @@ import { afterEach, expect, it, vi } from "vitest";
 import { LoadGameModal } from "./LobbyScreens";
 import { SAVES_KEY } from "./useLobby";
 
+// Opening a modal may fetch the audio manifest. Keep this spy exclusive to save previews.
+vi.mock("@/shared/audio/uiSounds", () => ({ playUi: vi.fn() }));
+
 afterEach(() => vi.unstubAllGlobals());
 
 it("identifies matching saves by file and previews standings only for readable rows", async () => {

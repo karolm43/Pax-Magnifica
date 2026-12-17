@@ -88,51 +88,9 @@
   cursor: default;
 }
 
-/* The centred pick action: the old scene's warm primary button. */
 .pickButton {
   justify-self: center;
-  min-height: 52px;
-  display: inline-flex;
-  align-items: center;
-  padding: var(--ds-space-sm) var(--ds-space-xl);
-  border: 1px solid rgb(255 211 74 / 0.75);
-  border-radius: 999px;
-  background: linear-gradient(180deg, var(--ds-cta-hi), var(--ds-cta) 55%, #f6792a);
-  box-shadow:
-    0 0 24px rgb(246 121 42 / 0.4),
-    0 4px 14px rgb(0 0 0 / 0.5),
-    inset 0 1px 0 rgb(255 255 255 / 0.45);
-  color: #1a0f05;
-  font-family: var(--ds-font-brand);
-  font-size: var(--ds-fz-lg);
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  cursor: pointer;
-  transition:
-    transform var(--ds-dur-fast) var(--ds-ease-standard),
-    filter var(--ds-dur-fast) var(--ds-ease-standard);
-}
-
-.pickButton:hover:not(:disabled) {
-  transform: translateY(-1px);
-  filter: brightness(1.08);
-}
-
-.pickButton:focus-visible {
-  outline: 2px solid var(--ds-accent);
-  outline-offset: 2px;
-}
-
-/* Taken faction: a muted disabled chip in the same centred slot. */
-.pickButton:disabled {
-  background: rgb(30 22 12 / 0.7);
-  border-color: rgb(var(--ds-cta-rgb) / 0.35);
-  box-shadow: none;
-  color: var(--ds-ink-lo);
-  cursor: default;
-  transform: none;
-  filter: none;
+  min-width: min(12rem, 100%);
 }
 
 @media (max-width: 700px) {

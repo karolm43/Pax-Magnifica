@@ -101,13 +101,7 @@
   transform: scaleY(1.45);
   transform-origin: center;
   margin-block: 0.22em;
-  background: linear-gradient(
-    180deg,
-    #f24a21 0%,
-    #f6792a 32%,
-    var(--ds-cta) 62%,
-    var(--ds-cta-hi) 100%
-  );
+  background: var(--ds-cta-gradient);
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
@@ -123,13 +117,13 @@
   background: linear-gradient(
     90deg,
     transparent 0%,
-    #f24a21 12%,
+    var(--ds-cta-deep) 12%,
     var(--ds-cta) 50%,
     var(--ds-cta-hi) 72%,
-    #f24a21 88%,
+    var(--ds-cta-deep) 88%,
     transparent 100%
   );
-  box-shadow: 0 0 16px rgb(246 121 42 / 0.5);
+  box-shadow: 0 0 16px rgb(var(--ds-cta-rgb) / 0.5);
 }
 
 .edition {
@@ -228,7 +222,7 @@
   text-transform: uppercase;
   letter-spacing: 0.1em;
   text-indent: 0.1em;
-  background: linear-gradient(180deg, #f24a21 0%, #f6792a 32%, var(--ds-cta) 62%, var(--ds-cta-hi) 100%);
+  background: var(--ds-cta-gradient);
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
@@ -883,23 +877,25 @@
   margin: 0;
   padding: 0;
   width: 100%;
-  display: flex;
-  /* One row (T-0614): wrapping 6 cards at 1366 pushed the second row over the
-     title. Cards shrink below their basis instead. */
-  flex-wrap: nowrap;
+  /* One row (T-0614). Share the longest heading and quote across all cards,
+     leaving the remainder for the portrait, never for a second row. */
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, clamp(150px, 15.5vw, 270px));
+  min-height: var(--stage-h);
+  grid-template-rows: minmax(84px, 1fr) repeat(4, auto);
   justify-content: center;
-  gap: clamp(8px, 1vw, 18px);
+  column-gap: clamp(8px, 1vw, 18px);
 }
 
 .card {
   position: relative;
-  flex: 0 1 clamp(150px, 15.5vw, 270px);
-  /* min-height: karta rośnie, gdy cytat jest długi (równe wysokości w rzędzie), zamiast ucinać. */
-  min-height: var(--stage-h);
+  grid-row: 1 / -1;
+  min-height: 0;
   min-width: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-template-columns: minmax(0, 1fr);
   overflow: hidden;
   background: linear-gradient(
     180deg,
@@ -966,24 +962,29 @@
 }
 
 .cardInfo {
-  position: relative;
-  padding: 36px 10px 10px;
+  display: grid;
+  grid-row: 2 / -1;
+  grid-template-rows: subgrid;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 16px 10px 10px;
   text-align: center;
-  background: linear-gradient(to top, rgb(5 4 3 / 0.94) 55%, transparent);
+  background: linear-gradient(to top, var(--ds-ground) 10%, color-mix(in srgb, var(--ds-ground) 88%, transparent) 80%, transparent);
+  isolation: isolate;
 }
 
 .cardCrest {
   position: absolute;
-  top: 0;
-  left: 50%;
+  top: var(--ds-space-sm);
+  left: var(--ds-space-sm);
   width: clamp(26px, 2.4vw, 40px);
   height: clamp(26px, 2.4vw, 40px);
-  transform: translate(-50%, -4px);
   object-fit: contain;
   filter: drop-shadow(0 0 8px var(--accent, var(--ds-cta)));
 }
 
 .cardFaction {
+  align-self: center;
+  text-wrap: balance;
   margin: 0;
   font-family: var(--ds-font-heading-gothic-brand);
   font-weight: 700;
@@ -997,6 +998,10 @@
 
 /* Cytat frakcji — kursywa, pełny (bez ucinania; karta dopasowuje wysokość). */
 .cardQuote {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  text-wrap: balance;
   margin: 5px 0 0;
   font-family: var(--ds-font-serif);
   font-style: italic;
@@ -1013,6 +1018,7 @@
 }
 
 .cardPlayer {
+  grid-row: 3;
   margin: 4px 0 0;
   display: flex;
   align-items: center;
@@ -1054,29 +1060,8 @@
 }
 
 .begin {
-  padding: 0.7em 2.6em;
-  border: 1.5px solid var(--ds-cta);
-  border-radius: 2px;
-  cursor: pointer;
-  font-family: var(--ds-font-heading-gothic-brand);
-  font-weight: 700;
-  font-size: clamp(0.9rem, 1.3vw, 1.2rem);
-  letter-spacing: 0.3em;
-  text-indent: 0.3em;
-  text-transform: uppercase;
-  color: #1a0f04;
-  background: linear-gradient(180deg, var(--ds-cta-hi), var(--ds-cta) 55%, #f6792a);
-  box-shadow: 0 0 26px rgb(var(--ds-cta-rgb) / 0.45);
+  min-width: 12rem;
   animation: beginIn 1.1s ease-out both;
-  transition:
-    box-shadow 0.2s,
-    transform 0.2s;
-}
-
-.begin:hover,
-.begin:focus-visible {
-  box-shadow: 0 0 40px rgb(255 211 74 / 0.7);
-  transform: translateY(-1px);
 }
 
 .begin:focus-visible,
@@ -1100,25 +1085,7 @@
   position: absolute;
   top: clamp(12px, 2.4vh, 28px);
   right: clamp(14px, 2vw, 32px);
-  padding: 0.45em 1.1em;
-  border: 1px solid rgb(246 234 208 / 0.3);
-  border-radius: 2px;
-  background: rgb(0 0 0 / 0.35);
-  color: rgb(246 234 208 / 0.75);
-  cursor: pointer;
-  font-family: var(--ds-font-heading-gothic-brand);
-  font-size: 0.75rem;
-  letter-spacing: 0.25em;
-  text-transform: uppercase;
   animation: overlayIn 1.2s ease-out 1.5s both;
-  transition:
-    color 0.2s,
-    border-color 0.2s;
-}
-
-.skip:hover {
-  color: var(--ds-cta-hi);
-  border-color: var(--ds-cta);
 }
 
 @media (prefers-reduced-motion: reduce) {

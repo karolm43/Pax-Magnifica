@@ -24,16 +24,11 @@ import { useGameState } from "@/api/useGameState";
 import { useBoardEditor } from "@/api/useBoardEditor";
 import { useGameData } from "@/state/useGameContext";
 import { assetUrl } from "@/shared/assets/resolveAsset";
-import { getPublicObjective } from "@/entities/lookup/publicObjectives";
 import { getSecretObjectiveData } from "@/entities/lookup/secretObjectives";
 import { SecretObjectiveCard } from "@/domains/cards/components/SecretObjectiveCard";
-import { ObjectiveDetailsCard } from "@/domains/cards/components/ObjectiveDetailsCard/ObjectiveDetailsCard";
-import { publicObjectives } from "@/entities/data/publicObjectives";
-import { DetailsCard } from "@/shared/ui/DetailsCard";
-import { CardLore } from "@/shared/ui/DetailsCard/CardLore";
-import { PaxCardMark } from "@/shared/ui/PaxCardMark";
+import { ObjectiveReveal } from "@/domains/cards/components/ObjectiveDetailsCard/ObjectiveDetailsCard";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
-import type { GameSetup, GameSetupPlayer, PublicObjective } from "@/entities/data/types";
+import type { GameSetup, GameSetupPlayer } from "@/entities/data/types";
 import { getTableName } from "@/entities/game/playerUtils";
 import { useNetworkMe } from "@/domains/network/useNetworkMe";
 import { useSettingsStore } from "@/state/appStore";
@@ -482,7 +477,7 @@ function RevealStage({ revealedKeys }: { revealedKeys: string[] }) {
             count={Math.max(STAGE_SLOTS - REVEAL_COUNT, 0)}
           />
           {openKeys.map((key, i) => (
-            <RevealedObjective key={key ?? `slot-${i}`} objectiveKey={key} back={stage1Back} index={i} />
+            <ObjectiveReveal key={i} objectiveKey={key} points={1} delay={1 + i * 0.45} />
           ))}
         </section>
         <section className={styles.stageGroup} aria-label="Stage II objectives">
@@ -495,40 +490,6 @@ function RevealStage({ revealedKeys }: { revealedKeys: string[] }) {
         the Status Phase.
       </p>
     </div>
-  );
-}
-
-/**
- * A variant-only Stage I objective (not in the static data): the same DetailsCard frame,
- * title line and requirement section as `ObjectiveDetailsCard`, filled from the
- * variant-aware lookup so name, text and VP always show.
- */
-function VariantStageOneCard({
-  objectiveKey,
-  data,
-}: {
-  objectiveKey: string;
-  data: PublicObjective;
-}) {
-  const meta = [data.phase ? `${data.phase} phase` : null, `${data.points} VP`].filter(
-    (item): item is string => item !== null,
-  );
-  return (
-    <DetailsCard width={340} color="orange">
-      <DetailsCard.Title
-        title={
-          <>
-            {data.name ?? objectiveKey}{" "}
-            <PaxCardMark category="public_objectives" id={objectiveKey} />
-          </>
-        }
-        type="Stage I objective"
-        meta={meta}
-        icon={<DetailsCard.Icon shape="round" icon="I" />}
-      />
-      {data.text ? <DetailsCard.Section title="Requirement" content={data.text} /> : null}
-      <CardLore kind="publicObjective" id={objectiveKey} />
-    </DetailsCard>
   );
 }
 
@@ -550,50 +511,6 @@ function DeckPile({ label, back, count }: { label: string; back: string; count: 
       </div>
       <h2 className={styles.deckLabel}>{label}</h2>
       <span className={styles.deckCount}>{count} face down</span>
-    </div>
-  );
-}
-
-/**
- * One revealed Stage I objective: the same card the objectives panel shows
- * (`ObjectiveDetailsCard`), flipping over from its back. Until the web-data refresh brings
- * the key, the slot keeps the card back at the same reserved size.
- */
-function RevealedObjective({
-  objectiveKey,
-  back,
-  index,
-}: {
-  objectiveKey: string | undefined;
-  back: string;
-  index: number;
-}) {
-  // Variant-aware lookup: PAX / homebrew objectives (e.g. `bsp_*`) exist only in the
-  // variant payload, not in the static data `ObjectiveDetailsCard` reads.
-  const known = objectiveKey ? getPublicObjective(objectiveKey) : undefined;
-  const inStaticData =
-    objectiveKey !== undefined && publicObjectives.some((o) => o.alias === objectiveKey);
-  return (
-    <div
-      className={styles.revealSlot}
-      style={{ "--i": index, "--back": `url("${back}")` } as CSSProperties}
-    >
-      {known && objectiveKey ? (
-        <div className={styles.revealFront}>
-          {inStaticData ? (
-            <ObjectiveDetailsCard
-              objectiveKey={objectiveKey}
-              playerData={[]}
-              color="orange"
-              showFactionProgress={false}
-            />
-          ) : (
-            <VariantStageOneCard objectiveKey={objectiveKey} data={known} />
-          )}
-        </div>
-      ) : (
-        <img className={styles.revealPending} src={back} alt="Hidden objective" />
-      )}
     </div>
   );
 }

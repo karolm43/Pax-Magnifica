@@ -449,8 +449,6 @@
 .cue { position: sticky; bottom: 0; display: flex; justify-content: center; align-items: end; height: 0; }
 .form .actions button[type="submit"] {
   min-width: 196px;
-  font: 700 var(--ds-fz-sm)/1 var(--ds-font-display);
-  text-transform: uppercase;
 }
 .root > .section, .root > .lockSet > .section {
   background: var(--pg-panel);

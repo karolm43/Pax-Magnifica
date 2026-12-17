@@ -120,6 +120,7 @@
 
 .hint {
   display: flex;
+  align-items: center;
   gap: 8px;
   margin: 0;
   padding: 10px 12px;
@@ -131,7 +132,6 @@
 
 .hint svg {
   flex: none;
-  margin-top: 2px;
   color: var(--ds-cta);
 }
 

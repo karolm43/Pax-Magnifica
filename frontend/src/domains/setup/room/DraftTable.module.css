@@ -14,7 +14,7 @@
   display: grid;
   /* Seats floor raised 240px → 264px (attempt 2): player and faction names
      must read at 1366px without wrapping to ellipses. */
-  grid-template-columns: clamp(290px, 22vw, 372px) minmax(0, 1fr) clamp(304px, 24vw, 440px);
+  grid-template-columns: clamp(290px, 22vw, 372px) minmax(0, 1fr) clamp(320px, 26vw, 480px);
   gap: 10px;
   padding: 10px;
   grid-template-rows: minmax(0, auto) minmax(0, 1fr);

@@ -1,7 +1,9 @@
 import { Image } from "@/ds";
 import { IconCheck } from "@tabler/icons-react";
 import { publicObjectives } from "@/entities/data/publicObjectives";
-import { PlayerData } from "@/entities/data/types";
+import type { PlayerData, PublicObjective } from "@/entities/data/types";
+import { getPublicObjective } from "@/entities/lookup/publicObjectives";
+import { assetUrl } from "@/shared/assets/resolveAsset";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
 import { DetailsCard } from "@/shared/ui/DetailsCard";
 import { CardLore } from "@/shared/ui/DetailsCard/CardLore";
@@ -15,6 +17,7 @@ const CARD_COLORS = { orange: "orange", blue: "sky", gray: "none" } as const;
 const STAGE_GLYPH = { orange: "I", blue: "II", gray: "" } as const;
 
 type Props = {
+  reveal?: Pick<PublicObjective, "name" | "points" | "phase" | "text">;
   objectiveKey: string;
   playerData: PlayerData[];
   hasRedTape?: boolean;
@@ -62,6 +65,7 @@ function FactionProgress({
 }
 
 export function ObjectiveDetailsCard({
+  reveal,
   objectiveKey,
   playerData,
   hasRedTape,
@@ -71,7 +75,7 @@ export function ObjectiveDetailsCard({
   progressThreshold = 0,
   showFactionProgress = true,
 }: Props) {
-  const objectiveData = publicObjectives.find(
+  const objectiveData = reveal ?? publicObjectives.find(
     (obj) => obj.alias === objectiveKey
   );
 
@@ -99,20 +103,20 @@ export function ObjectiveDetailsCard({
   );
 
   return (
-    <DetailsCard width={340} color={CARD_COLORS[color]}>
+    <DetailsCard width={reveal ? undefined : 340} color={CARD_COLORS[color]} className={reveal && classes.face}>
       <DetailsCard.Title
         title={
           <>
             {objectiveData.name}{" "}
-            <PaxCardMark category="public_objectives" id={objectiveData.alias} />
+            <PaxCardMark category="public_objectives" id={objectiveKey} />
           </>
         }
         type={
           color === "gray" ? "Objective" : `Stage ${STAGE_GLYPH[color]} objective`
         }
-        meta={[`${objectiveData.phase} phase`, `${objectiveData.points} VP`]}
+        meta={[objectiveData.phase && `${objectiveData.phase} phase`, `${objectiveData.points} VP`]}
         icon={
-          glyph ? <DetailsCard.Icon shape="round" icon={glyph} /> : undefined
+          glyph && !reveal ? <DetailsCard.Icon shape="round" icon={glyph} /> : undefined
         }
       />
       <DetailsCard.Section title="Requirement" content={objectiveData.text} />
@@ -124,5 +128,34 @@ export function ObjectiveDetailsCard({
       )}
       <CardLore kind="publicObjective" id={objectiveKey} />
     </DetailsCard>
+  );
+}
+
+/** Both the opening ceremony and the speaker's recap use the variant-aware face. */
+export function ObjectiveReveal({ objectiveKey, name, points, delay = 0 }: {
+  objectiveKey?: string;
+  name?: string;
+  points: number;
+  delay?: number;
+}) {
+  const data = objectiveKey ? getPublicObjective(objectiveKey) : undefined;
+  const title = name ?? data?.name ?? objectiveKey;
+  const ready = objectiveKey && title && (data || name);
+  const back = assetUrl(`/player_area/cardback_public${points}.png`);
+  return (
+    <article className={classes.slot} aria-label={ready ? title : "Hidden objective"}>
+      <div className={ready ? classes.turn : classes.pending} style={{ animationDelay: `${delay}s` }}>
+        <img className={classes.back} src={back} alt={ready ? "" : "Hidden objective"} />
+        {ready && (
+          <ObjectiveDetailsCard
+            objectiveKey={objectiveKey}
+            reveal={{ name: title, points, phase: data?.phase ?? "", text: data?.text ?? "" }}
+            color={points === 1 ? "orange" : "blue"}
+            playerData={[]}
+            showFactionProgress={false}
+          />
+        )}
+      </div>
+    </article>
   );
 }

@@ -19,7 +19,7 @@
  */
 import { useMemo, useState } from "react";
 import { PaxBadge } from "@/shared/ui/PaxBadge";
-import { Tabs } from "@/ds";
+import { buttonClass, Tabs } from "@/ds";
 import { useLobby, useLobbyActions } from "@/domains/network/useLobby";
 import { useLobbyRole } from "@/domains/network/setupSync";
 import { useNetworkMe } from "@/domains/network/useNetworkMe";
@@ -483,7 +483,7 @@ export function LobbyRoom({
               <div className={styles.startZone}>
                 <button
                   type="button"
-                  className={styles.startButton}
+                  className={buttonClass("primary", "lg", styles.startButton)}
                   disabled={startDisabled}
                   onClick={() => void startGame()}
                 >

@@ -57,6 +57,11 @@ describe("SeatBoard", () => {
     );
     // Unknown tile ids fall back to their id text; the cells are labelled.
     expect(screen.getByRole("img", { name: "zz42 at 101" })).toHaveTextContent("zz42");
+    const tile = screen.getByRole("img", { name: "zz42 at 101" });
+    for (const seat of screen.getAllByRole("button")) {
+      expect(seat.style.width).toBe(tile.style.width);
+      expect(seat.style.height).toBe(tile.style.height);
+    }
     expect(screen.getByRole("img", { name: "zz43 at 302" })).toBeTruthy();
     expect(screen.getByRole("img", { name: "zz44 at 318" })).toBeTruthy();
     // An unknown position is skipped, never thrown.

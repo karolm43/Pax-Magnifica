@@ -188,8 +188,6 @@
 /* The one loud button of the screen: the same amber plate as "Start game". */
 .createButton {
   margin-top: 4px;
-  font: 700 var(--ds-fz-sm)/1 var(--ds-font-display);
-  text-transform: uppercase;
 }
 
 .soloButton {
@@ -373,7 +371,7 @@
 }
 
 .tabOn .tabCount {
-  background: rgb(255 211 74 / 0.85);
+  background: var(--ds-cta);
   color: #1c1405;
 }
 

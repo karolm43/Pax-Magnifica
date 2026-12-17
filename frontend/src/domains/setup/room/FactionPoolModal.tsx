@@ -5,7 +5,7 @@
  * the pool (`null` = all factions).
  */
 import { useEffect, useMemo, useState } from "react";
-import { Modal, TextInput } from "@/ds";
+import { buttonClass, Modal, TextInput } from "@/ds";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon/CircularFactionIcon";
 import type { FactionInfo } from "@/api/useNewGame";
 import type { FactionPool } from "./lobbySettings";
@@ -100,7 +100,7 @@ export function FactionPoolModal({
           <button type="button" className={styles.action} onClick={onClose}>
             Cancel
           </button>
-          <button type="button" className={styles.apply} onClick={apply}>
+          <button type="button" className={buttonClass("primary", "lg")} onClick={apply}>
             Apply faction pool
           </button>
         </div>

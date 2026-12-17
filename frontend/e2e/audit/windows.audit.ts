@@ -902,7 +902,8 @@ function inspectWindows(arg: InspectArg): PageInspection {
       /* keep fallback */
     }
   }
-  for (const pending of pendingBaselines) {
+  // Restore nested grid/control probes inside out, as in the shell gallery.
+  for (const pending of pendingBaselines.reverse()) {
     try {
       pending.host.insertBefore(pending.node, pending.wrapper);
       pending.wrapper.remove();

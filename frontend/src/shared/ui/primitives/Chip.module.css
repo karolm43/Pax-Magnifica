@@ -6,6 +6,7 @@
 .gray { --accent-rgb: var(--gd-gray); }
 
 .chip {
+    line-height: var(--lh-xs);
     --chip-inner-padding: 4px 6px;
     --chip-inner-min-height: 28px;
     --chip-inner-gap: 6px;

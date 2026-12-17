@@ -74,19 +74,19 @@ const POSITION_AXIAL: ReadonlyMap<string, readonly [number, number]> = (() => {
   return map;
 })();
 
-const SEAT_SCALE = 1.9;
-const WIDTH = 2 * (4.5 * S + SEAT_SCALE * S) + 8;
-const HEIGHT = 2 * (3 * SQRT3 * S + SEAT_SCALE * SQRT3 * S * 0.5) + 8;
+// The active ring occupies the gutter, never the next cell.
+const CELL_SCALE = 0.9;
+const WIDTH = 11 * S;
+const HEIGHT = 7 * SQRT3 * S;
 
 function hexBox(
   q: number,
   r: number,
   scale: number,
-  shrink = 1,
 ): CSSProperties {
   const { x, y } = center(q, r);
-  const w = 2 * S * scale * shrink;
-  const h = SQRT3 * S * scale * shrink;
+  const w = 2 * S * scale;
+  const h = SQRT3 * S * scale;
   // Percentages of the board box (T-0528): the board scales to its column
   // via CSS `width: 100%` + the aspect-ratio below; fixed px here would
   // pin it to its old 264px size in the wider right column.
@@ -143,7 +143,7 @@ export function SeatBoard({
       aria-label="Seats around the galaxy"
     >
       {RING_CELLS.map(([q, r]) => (
-        <span key={`${q},${r}`} className={styles.cell} style={hexBox(q, r, 1, 0.9)} aria-hidden />
+        <span key={`${q},${r}`} className={styles.cell} style={hexBox(q, r, CELL_SCALE)} aria-hidden />
       ))}
 
       {tileLayer?.map(({ position, tile }) => {
@@ -157,7 +157,7 @@ export function SeatBoard({
           <span
             key={position}
             className={styles.tileCell}
-            style={hexBox(q, r, 1, 0.9)}
+            style={hexBox(q, r, CELL_SCALE)}
             role="img"
             aria-label={`${name} at ${position}`}
             title={`${name} (${tile})`}
@@ -189,7 +189,7 @@ export function SeatBoard({
               {mine && (
                 <span
                   className={styles.activeRing}
-                  style={hexBox(q, r, SEAT_SCALE, 1.18)}
+                  style={hexBox(q, r, 1)}
                   aria-hidden
                 />
               )}
@@ -197,7 +197,7 @@ export function SeatBoard({
                 type="button"
                 className={`${styles.seat} ${isSpeaker ? styles.seatSpeaker : ""}`}
                 style={{
-                  ...hexBox(q, r, SEAT_SCALE),
+                  ...hexBox(q, r, CELL_SCALE),
                   background: occupant ? colorSwatchBackground(occupant.color) : undefined,
                   color: textColor,
                 }}
@@ -245,7 +245,7 @@ export function SeatBoard({
             {mine && (
               <span
                 className={styles.activeRing}
-                style={hexBox(q, r, SEAT_SCALE, 1.18)}
+                style={hexBox(q, r, 1)}
                 aria-hidden
               />
             )}
@@ -253,7 +253,7 @@ export function SeatBoard({
               type="button"
               className={`${styles.seat} ${isSpeaker ? styles.seatSpeaker : ""}`}
               style={{
-                ...hexBox(q, r, SEAT_SCALE),
+                ...hexBox(q, r, CELL_SCALE),
                 background: occupant ? colorSwatchBackground(occupant.color) : undefined,
                 color: textColor,
               }}

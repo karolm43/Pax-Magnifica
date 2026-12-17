@@ -1,7 +1,7 @@
----
+﻿---
 id: T-0672
 title: Surface pass - front of house - boot, intro, menu, lobby and the objective reveal as one product, on aligned DS primitives (absorbs T-0669)
-status: open
+status: done
 owner: designer
 scope: frontend
 created: 2026-12-17
@@ -89,3 +89,29 @@ npm run e2e:windows
 
 - Behaviour of lobby, draft, settings, save loading; menu content (quotes, portraits).
 - In-game HUD (T-0673) and scenes (T-0671) beyond what they inherit from the primitives.
+
+## Progress
+
+- Baseline from existing T-0668 sidecars: shell 24 row / 21 inset (numberGroup, tutorial hint, Tech, PromissoryNote); windows tree 6715 / 5431 including HUD. SeatBoard.tsx:77 scales markers 1.9x. Both public back assets are square WebP with visible art 92x128; StatusPhasePanel.tsx:402 also renders a reveal. Next: primitives, shell and shared reveal.
+- Aligned primitives (ds.module.css:37,339), hint and chips. Shared Skip/Begin plates at BootOpening.tsx:137 and GameIntro.tsx:316, menu gold and SeatBoard.tsx:77 cell geometry + regression test ready. Starting shell sweep; next shared reveal and real opening shots.
+- ObjectiveDetailsCard.tsx:135 now owns the paired faces and StepTip uses it; setup retains 1s/1.45s starts. Removed local CTA overrides and documented control geometry. Added opening.e2e.ts:4 for aspect ratio, motion and photos. Next: tsc, lint, Vitest, opening gallery, build and window sample.
+- tsc and scoped ESLint clean. BootOpening.module.css:69 now uses the same gradient even for studio credit text. Next: production build; targeted windows status-COMPLETE baseline 12 sidecars, 46 row / 36 inset (full windows tree is 1074 sidecars).
+- Opening capture timed out on cold GameMapPage import at fixtures.ts:104; retry with explicit Playwright CLI timeout. The Milty Slices label vanished after nested audit baseline probes (shell.audit.ts:383 restores outer probes before inner ones); centre the tab list while stretching each tab in ds.module.css:237. Refresh affected gallery shots.
+- Shell 22 passed, 66 sidecars 0 row / 0 inset, windows status-COMPLETE 6 passed (46/12, remaining HUD). Corrected probe cleanup order only at shell.audit.ts:383 / windows.audit.ts:905 to restore labels before shots. Vitest 1096 passed; isolated modal audio in LobbyScreens.test.tsx:8 after its unrelated manifest request tripped the save spy. Next rerun failed test, refresh gallery with final chrome and inspect.
+- Vitest save test + audit 60 passed; additional lint and build clean (chunk warning). Opening photos showed variable roster title baselines and crests over faces, now a shared grid at GameIntro.module.css:874. Opening.e2e.ts:39 now releases the back capture before checking motion preference (WAAPI pause froze the reverse). Next: retry gallery.
+- Final room photo at 1366 shows a ~320px wide galaxy, ~53px equal-width cells, a 14px balanced caption and controls outside the scroll list. New spec lint clean. Awaiting opening and final shell/windows capture.
+- Opening E2E passed, including both motion settings. Photo review caught a portrait regression: nested subgrid did not propagate the stage minimum to the shared tracks. GameIntro.module.css:884 now reserves the portrait track on the roster itself, crest inside cardArt. Next: recapture and verify intro.
+- Recapture passed; verified portraits, title/quote rows and bottom action at 1280/1366/1920. Milty Slices tab restored. Final combined window sample pending.
+
+## Result
+
+- `frontend/src/ds/{ds.module.css,STYLE.md}`, `shared/ui/primitives/Chip.module.css`, player `Tech`/`PromissoryNote`, tutorial `HowToPlayModal`: centred labels/icons, stepper faces, switches, notice and even chip insets. The existing font-size helpers already share the ladder.
+- `pages/{StartScreen,MainMenu,home/BootOpening}`, `domains/network/{LobbyBrowser,LobbyRow,LobbyScreens.test}`, `domains/setup/{creator/LobbyCreator,preview/FactionPreviewModal,room/**,GameIntro,GameSetupOverlay}`: gold and type roles, primary/skip controls, seat geometry and caption, aligned roster. `domains/cards/components/ObjectiveDetailsCard` and `game-shell/components/StatusPhasePanel` share the 92:128 turn, including variant text. No game flow, API or layer changes.
+- QA files: `SeatBoard.test.tsx`, `GameSetupOverlay.test.tsx`, `e2e/{fixtures.ts,opening.e2e.ts,audit/{shell,windows}.audit.ts}`. The only ancillary fixes are restoring nested audit probes in reverse order (no checks changed), and isolating modal audio from the load-preview fetch spy. No unrelated visual changes.
+- `fuzz_reports/shell/shots/<name>__{1280,1366,1920}.png`: `boot`, `boot-partner`, `menu`, `menu-pax`, `settings`, `how-to-play`, `load-game`, `lobby-browser`, `lobby-creator`, `lobby-room`, `faction-picker`, `creator-milty`, `slice-settings`, `milty-preview`, `milty-lobby`, `milty-lobby-draft`, `milty-lobby-factions`, `milty-lobby-positions`, `game-intro`, `objective-backs`, `objective-reveal`. `OPENING_SHOTS=1` enables the extra captures with `npx playwright test opening.e2e.ts`.
+- (f) at 1280/1366/1920: centred studio credits and fixed Skip; stable menu navigation and flanking Transmission controls; settings tabs and aligned stepper ends, guide footer, repeated save rows; browser and creator panels with separate action slots; fixed seat/map and scrollable board, uniform slices and position tiles, centred picker action. Opening E2E verified two equal objective boxes at the printed ratio, actual animations in motion mode, no transform under reduce, and the footer fully visible at every size. The square 128px back files include transparent gutters and remain low-resolution when enlarged.
+- QA: `tsc --noEmit -p tsconfig.app.json`, scoped ESLint and `npm run build` passed (large chunk warning). Scoped Vitest 1096 passed + the isolated save-preview test passed on rerun; 59 audit tests passed. `npm run e2e:shell`: 22 passed, 66 shots; 24/21 row/inset to 0/0. Used existing baseline rather than rerunning the pre-change suites. Backend, full 1074-sidecar windows corpus and unrelated e2e skipped. Opus visual approval remains with the orchestrator.
+- Final `opening.e2e.ts` passed on 8135/5335 (3.2m); GameIntro lint and 10 tests passed after portrait adjustment. Combined review crops: `fuzz_reports/shell/T0672-review.png`.
+
+- Opus shot check: OK (`fuzz_reports/shell/shots/{lobby-room,game-intro,lobby-browser,milty-lobby-draft}__1366.png`, `{menu,objective-reveal}__1920.png`): seat-map hexes now tile-sized, map larger, caption readable; menu/intro/lobby consistent. Polish left for the next designer pass (Astra hit its usage limit; not Done-when failures): objective-reveal cards have a tall empty band between header and requirement and the autofocused Begin the Strategy Phase reads yellower than the other primary CTAs; lobby browser left column has a large gap between Your name and Create a lobby at 1366. Reviewer APPROVE (nits: duplicate .seatSpeaker block, -webkit-line-clamp only, empty Requirement section when a variant has no text, partial uiSounds mock). Orchestrator ran the designer QA via reviewer: tsc 0, vitest 1051 passed.
+

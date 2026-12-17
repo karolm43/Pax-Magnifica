@@ -68,13 +68,12 @@
 
 .title {
   margin: 0;
+  font-family: var(--ds-font-display);
+  line-height: var(--lh-tight);
   font-size: clamp(1.6rem, min(4vw, 4.6vh), 2.6rem);
   font-weight: 700;
   letter-spacing: 0.08em;
-  background: linear-gradient(#ffe9b0, var(--ds-cta));
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: var(--ds-cta);
 }
 
 /* Short screens (1366x768): a tighter header so home + secret + Ready fit without scroll. */
@@ -344,16 +343,21 @@
 
 .ceremony {
   --back-w: clamp(84px, 13vh, 124px);
-  --flip-start: 1s;
   width: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: clamp(12px, 2.6vh, 28px);
+  gap: clamp(12px, 2vh, 24px);
 }
 
 .custodians {
-  gap: 8px;
+  gap: var(--ds-space-xs);
+}
+
+.ceremony > .lead {
+  max-width: none;
+  font-size: var(--text-title);
+  text-wrap: balance;
 }
 
 /* The token falls from above, lands with a small settle, and a ring spreads from the
@@ -377,7 +381,7 @@
 }
 
 .custodianToken {
-  width: clamp(80px, 13vh, 140px);
+  width: clamp(68px, 10vh, 110px);
   height: auto;
   filter: drop-shadow(0 0 18px rgb(var(--ds-cta-rgb) / 0.5));
   animation: tokenDrop 0.8s cubic-bezier(0.5, 0, 0.75, 0) both;
@@ -442,7 +446,7 @@
 .deckPile {
   position: relative;
   width: var(--back-w);
-  aspect-ratio: 5 / 7;
+  aspect-ratio: 92 / 128;
   margin: 0 0 6px 12px;
 }
 
@@ -459,99 +463,21 @@
 
 .deckLabel {
   margin: 0;
-  font-size: 0.8rem;
+  font: 700 var(--text-title)/var(--lh-xs) var(--ds-font-display);
   letter-spacing: 0.25em;
   text-transform: uppercase;
-  color: rgb(246 234 208 / 0.8);
+  color: var(--ds-ink-hi);
 }
 
 .deckCount {
   font-size: var(--text-data);
-  color: rgb(246 234 208 / 0.6);
-}
-
-/* Reserved size for one open card, so the late web-data refresh does not move the row. */
-.revealSlot {
-  align-self: stretch;
-  display: flex;
-  justify-content: center;
-  width: 340px;
-  min-height: calc(var(--back-w) * 1.4 + 40px);
-  perspective: 1200px;
-}
-
-.revealFront > * {
-  flex: 1;
-}
-
-/* Story text of the open cards (only child of the card's last section): at most three
-   lines, two on short screens, so random story lengths never push Begin below the fold. */
-.revealFront > * > div:last-child > p:only-child {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  line-clamp: 3;
-  overflow: hidden;
-}
-
-@media (max-height: 860px) {
-  .revealFront > * > div:last-child > p:only-child {
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-  }
-}
-
-.revealPending {
-  align-self: center;
-  width: var(--back-w);
-  aspect-ratio: 5 / 7;
-  object-fit: cover;
-  border-radius: 7px;
-  box-shadow: 0 4px 14px rgb(0 0 0 / 0.55);
-}
-
-/* The open card turns over from its back: the back is the card's own reverse face
-   (rotated half a turn), the front shows once it faces the player. Both open cards take the
-   taller one's height (one size for the same kind of card). */
-.revealFront {
-  display: flex;
-  flex: 1;
-  position: relative;
-  transform-style: preserve-3d;
-  border-radius: 10px;
-  box-shadow: 0 0 26px rgb(var(--ds-cta-rgb) / 0.3);
-  animation: cardFlip 0.9s cubic-bezier(0.3, 0.7, 0.2, 1) both;
-  animation-delay: calc(var(--flip-start) + var(--i) * 0.45s);
-}
-
-.revealFront > * {
-  backface-visibility: hidden;
-}
-
-.revealFront::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: 10px;
-  background: var(--back) center / cover no-repeat;
-  transform: rotateY(180deg);
-  backface-visibility: hidden;
-}
-
-@keyframes cardFlip {
-  from {
-    transform: rotateY(-180deg);
-  }
-  to {
-    transform: rotateY(0);
-  }
+  color: var(--ds-ink);
 }
 
 @media (prefers-reduced-motion: reduce) {
   .panel,
   .custodianToken,
-  .tokenLanding::after,
-  .revealFront {
+  .tokenLanding::after {
     animation: none;
   }
 

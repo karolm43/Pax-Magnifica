@@ -20,6 +20,7 @@ import {
   type CSSProperties,
 } from "react";
 import { createPortal } from "react-dom";
+import { buttonClass } from "@/ds";
 import { portraitCandidates, useFactionAccent } from "./FactionBackdrop";
 import { attribution, quoted } from "@/entities/lore/typography";
 import { artStyle, globeRadiusOf } from "@/entities/lookup/planetTileArt";
@@ -312,7 +313,7 @@ export default function GameIntro({ players, onFinish }: GameIntroProps) {
           {arrived && (
             <button
               type="button"
-              className={styles.begin}
+              className={buttonClass("primary", "lg", styles.begin)}
               onClick={finish}
               autoFocus
             >
@@ -322,7 +323,7 @@ export default function GameIntro({ players, onFinish }: GameIntroProps) {
         </div>
       </div>
 
-      <button type="button" className={styles.skip} onClick={finish}>
+      <button type="button" className={buttonClass("default", "md", styles.skip)} onClick={finish}>
         Skip
       </button>
     </div>,
@@ -671,8 +672,6 @@ function RosterCard({
           portraitClass={styles.cardPortrait}
           iconClass={styles.cardIcon}
         />
-      </div>
-      <div className={styles.cardInfo}>
         <img
           src={`/static/factions/${player.faction.id}.png`}
           alt=""
@@ -681,6 +680,8 @@ function RosterCard({
             e.currentTarget.style.display = "none";
           }}
         />
+      </div>
+      <div className={styles.cardInfo}>
         <h2 className={styles.cardFaction}>{player.faction.name}</h2>
         {quote && (
           <blockquote className={styles.cardQuote}>

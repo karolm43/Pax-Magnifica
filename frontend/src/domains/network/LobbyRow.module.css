@@ -125,7 +125,7 @@
 .dot_open {
   background: rgb(0 0 0 / 0.45);
   border-style: dashed;
-  border-color: rgb(255 211 74 / 0.75);
+  border-color: var(--ds-cta-edge);
 }
 
 .rowClosed .dot_human {

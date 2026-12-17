@@ -312,6 +312,10 @@ describe("GameSetupOverlay", () => {
     expect(screen.getByText(/lands on Mecatol Rex/)).toBeVisible();
 
     const stage1 = screen.getByRole("region", { name: "Stage I objectives" });
+    const cards = within(stage1).getAllByRole("article");
+    expect(cards).toHaveLength(2);
+    expect(cards[0].firstElementChild).toHaveStyle({ animationDelay: "1s" });
+    expect(cards[1].firstElementChild).toHaveStyle({ animationDelay: "1.45s" });
     expect(within(stage1).getByText("Corner the Market")).toBeVisible();
     expect(within(stage1).getByText("Develop Weaponry")).toBeVisible();
     expect(within(stage1).getAllByText("1 VP")).toHaveLength(2);

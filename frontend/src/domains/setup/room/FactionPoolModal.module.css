@@ -71,8 +71,7 @@
   justify-content: flex-end;
 }
 
-.action,
-.apply {
+.action {
   min-height: 40px;
   padding: 8px 16px;
   border-radius: var(--ds-radius-md);
@@ -90,14 +89,4 @@
 .action:hover {
   color: var(--ds-ink-hi);
   border-color: var(--ds-h28);
-}
-
-.apply {
-  border: 1px solid rgb(255 211 74 / 0.75);
-  background: linear-gradient(180deg, var(--ds-cta-hi), var(--ds-cta) 55%, #f6792a);
-  color: #1a0f05;
-}
-
-.apply:hover {
-  filter: brightness(1.08);
 }

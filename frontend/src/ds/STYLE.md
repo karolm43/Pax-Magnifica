@@ -28,6 +28,14 @@ not window backgrounds. Blue in the controls means keyboard focus, not selection
 
 ## Frame and voice
 
+- Cinematics put the quiet `Skip` plate at the top right; centre the large primary plate
+  under the roster or ceremony. Menu navigation leads with the active gold verb. On a
+  working page keep the submit plate in the action area of its owning column, outside
+  the scroll area. In a modal keep it in the pinned footer, last after secondary actions.
+- Centre inline controls and icons on the cross axis, use `--lh-xs` for control labels,
+  and give compact controls equal inline padding. Keep stepper ends stretched across
+  the full input height. Never move a control to compensate for a font's metrics.
+
 - Keep `--pg-panel` over `--pg-scrim` before play. Over a moving map use opaque `--ds-rail`
   for docked furniture, `--ds-ground` for windows, `--ds-ground-2` for inset rows and cards.
   Separate groups with space and a `--ds-rule` line in `--ds-h14`, not boxes inside boxes.

@@ -24,7 +24,7 @@
  * scale), which the token layer already gates for reduced motion.
  */
 import { useCallback, useEffect, useMemo } from "react";
-import { Modal, WindowControls } from "@/ds";
+import { buttonClass, Modal, WindowControls } from "@/ds";
 import type { FactionInfo } from "@/api/useNewGame";
 import { variantData, withVariant } from "@/entities/lookup/variantData";
 import { familyOfVariant } from "../factionVariants";
@@ -205,11 +205,11 @@ export function FactionPreviewModal({
 
           {picking ? (
             isTaken ? (
-              <button type="button" className={styles.pickButton} disabled>
+              <button type="button" className={buttonClass("primary", "lg", styles.pickButton)} disabled>
                 Taken by {taken}
               </button>
             ) : (
-              <button type="button" className={styles.pickButton} onClick={pick}>
+              <button type="button" className={buttonClass("primary", "lg", styles.pickButton)} onClick={pick}>
                 {pickLabel ?? (seat ? `Choose for ${seat}` : "Choose this faction")}
               </button>
             )
