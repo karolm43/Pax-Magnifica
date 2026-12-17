@@ -19,11 +19,12 @@
  */
 import { useMemo } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
-import { useFactions } from "@/api/useNewGame";
+import { useFactions, type FactionInfo } from "@/api/useNewGame";
 import { useContentSetVariantData } from "@/api/useContentSetVariantData";
 import { useGameDocument } from "@/api/usePlayerData";
 import { DEFAULT_GAME_ID } from "@/config";
 import { withReturnContext } from "@/domains/rules/topicHref";
+import { factions as dsFactions } from "@/entities/data/dsCodex";
 import { isPaxGame } from "@/entities/data/officialSources";
 import { variantData, withVariant } from "@/entities/lookup/variantData";
 import { useSettingsStore } from "@/state/appStore";
@@ -36,27 +37,40 @@ import styles from "./codex/CodexPage.module.css";
 function CodexBody({
   factionParam,
   pax,
+  pending = false,
 }: {
   factionParam?: string;
   /** Effective content set, matching the variant payload the display list was built from. */
   pax: boolean;
+  /** The running game's document (PAX flag + variant payload) is still loading. */
+  pending?: boolean;
 }) {
   const [searchParams] = useSearchParams();
   const { data: factions, isLoading, isError } = useFactions();
+  const loading = isLoading || pending;
 
   // PAX may change a faction's own record (name, leaders, complexity, …). The variant
   // payload object is the dependency, so the list re-maps the moment the payload is
   // applied or cleared — the same pattern as the components library's faction list.
+  // Discordant Stars factions exist only here, and only while PAX is on (display only:
+  // they never enter /bot/factions, the lobby, a game or the engine).
   const factionVariants = variantData().entries.factions;
+  const dsList = useMemo(
+    () => (pax ? (Object.values(dsFactions) as FactionInfo[]) : []),
+    [pax],
+  );
   const displayFactions = useMemo(
-    () => (factions ?? []).map((faction) => withVariant("factions", faction.id, faction) ?? faction),
-    [factions, factionVariants],
+    () =>
+      [...(factions ?? []), ...dsList].map(
+        (faction) => withVariant("factions", faction.id, faction) ?? faction,
+      ),
+    [factions, dsList, factionVariants],
   );
 
   if (!factionParam) {
     return (
       <PublicPageShell title="Faction Codex">
-        {isLoading ? (
+        {loading ? (
           <p>Loading the codex…</p>
         ) : isError ? (
           <p role="status">The faction list could not be loaded. Try reloading the page.</p>
@@ -79,7 +93,7 @@ function CodexBody({
     );
   }
 
-  if (isLoading) {
+  if (loading) {
     return (
       <PublicPageShell title="Faction Codex">
         <p>Loading the codex entry for “{factionParam}”…</p>
@@ -122,9 +136,9 @@ function CodexFromMenu({ factionParam }: { factionParam?: string }) {
  */
 function CodexFromGame({ factionParam }: { factionParam?: string }) {
   const [searchParams] = useSearchParams();
-  const { data } = useGameDocument(searchParams.get("game") ?? DEFAULT_GAME_ID);
+  const { data, isLoading } = useGameDocument(searchParams.get("game") ?? DEFAULT_GAME_ID);
   const pax = data !== undefined && isPaxGame(data.cardPool);
-  return <CodexBody factionParam={factionParam} pax={pax} />;
+  return <CodexBody factionParam={factionParam} pax={pax} pending={isLoading} />;
 }
 
 export function CodexPage() {

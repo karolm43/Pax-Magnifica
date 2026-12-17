@@ -1,4 +1,5 @@
 import { useState, type CSSProperties } from "react";
+import type { PromissoryNote as PromissoryNoteData } from "@/entities/data/types";
 import { getPromissoryNoteData } from "@/entities/lookup/promissoryNotes";
 import { useFactionColors } from "@/hooks/useFactionColors";
 import { PromissoryNoteCard } from "@/domains/cards/components/PromissoryNoteCard";
@@ -16,6 +17,8 @@ import styles from "./PromissoryNote.module.css";
 
 type Props = {
   promissoryNoteId: string;
+  /** Faction record override (Codex DS catalog; omitted = official lookup). */
+  promissoryNote?: PromissoryNoteData;
   onClick?: () => void;
   showDetails?: boolean;
 };
@@ -44,15 +47,20 @@ export function getOwnerRgb(
  */
 export function PromissoryNote({
   promissoryNoteId,
+  promissoryNote,
   onClick,
   showDetails = true,
 }: Props) {
   const [opened, setOpened] = useState(false);
   const factionColorMap = useFactionColors();
-  const promissoryNoteData = getPromissoryNoteData(
-    promissoryNoteId,
-    factionColorMap,
-  );
+  const promissoryNoteData = promissoryNote
+    ? {
+        noteData: promissoryNote,
+        faction: promissoryNote.faction ?? "",
+        color: promissoryNote.color || undefined,
+        displayName: promissoryNote.name,
+      }
+    : getPromissoryNoteData(promissoryNoteId, factionColorMap);
 
   if (!promissoryNoteData) return null;
 
@@ -84,7 +92,10 @@ export function PromissoryNote({
     <SmoothPopover opened={opened} onChange={setOpened}>
       <SmoothPopover.Target>{shell}</SmoothPopover.Target>
       <SmoothPopover.Dropdown p={0}>
-        <PromissoryNoteCard promissoryNoteId={promissoryNoteId} />
+        <PromissoryNoteCard
+          promissoryNoteId={promissoryNoteId}
+          promissoryNote={promissoryNote}
+        />
       </SmoothPopover.Dropdown>
     </SmoothPopover>
   );

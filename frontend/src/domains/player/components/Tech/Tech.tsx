@@ -2,6 +2,7 @@ import type { CSSProperties } from "react";
 import cx from "clsx";
 import styles from "./Tech.module.css";
 import { searchKey } from "@/domains/search/searchKeys";
+import type { Tech as TechData } from "@/entities/data/types";
 import { getFactionImage } from "@/entities/lookup/factions";
 import { TechCard } from "@/domains/cards/components/TechCard/TechCard";
 import { SmoothPopover } from "@/shared/ui/SmoothPopover";
@@ -22,6 +23,8 @@ import {
 
 type Props = {
   techId: string;
+  /** Faction record override (Codex DS catalog; omitted = official lookups). */
+  tech?: TechData;
   isExhausted?: boolean;
   synergy?: string[];
   breakthroughUnlocked?: boolean;
@@ -88,6 +91,7 @@ function CardBody({ requirements, text }: { requirements?: string; text?: string
 /** Circuit module: accent edge, trace into the glyph, chamfer wedge, tier pips. */
 export function Tech({
   techId,
+  tech: techOverride,
   isExhausted = false,
   synergy,
   breakthroughUnlocked = false,
@@ -101,7 +105,7 @@ export function Tech({
   const opened = controlledOpened ?? disclosure.opened;
   const setOpened = onOpenChange ?? disclosure.setOpened;
   const toggle = () => setOpened(!opened);
-  const techData = getTechData(techId);
+  const techData = techOverride ?? getTechData(techId);
 
   if (!techData) return null;
 
@@ -153,7 +157,7 @@ export function Tech({
         </ObjectShell>
       </SmoothPopover.Target>
       <SmoothPopover.Dropdown p={0}>
-        <TechCard techId={techId} />
+        <TechCard techId={techId} tech={techData} />
       </SmoothPopover.Dropdown>
     </SmoothPopover>
   );

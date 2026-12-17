@@ -14,13 +14,44 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import type { FactionInfo } from "@/api/useNewGame";
+import {
+  abilities as dsAbilities,
+  breakthroughs as dsBreakthroughs,
+  factions as dsFactions,
+  leaders as dsLeaders,
+  planets as dsPlanets,
+  promissoryNotes as dsPromissoryNotes,
+  technologies as dsTechnologies,
+  units as dsUnits,
+} from "@/entities/data/dsCodex";
+import { getBreakthroughData } from "@/entities/lookup/breakthroughs";
+import { getPlanetData } from "@/entities/lookup/planets";
+import { getTechData } from "@/entities/lookup/tech";
+import { getUnitData } from "@/entities/lookup/units";
 import { LabAction } from "@/domains/library/ComponentsLibraryBody";
 import { fetchLabIndex, type LabIndex } from "@/domains/library/labApi";
 import { withReturnContext } from "@/domains/rules/topicHref";
+import type { FactionCatalog } from "@/domains/setup/FactionSummary";
 import { FactionPreview } from "@/domains/setup/preview/FactionPreview";
 import { codexEntries, codexEntryOf } from "./codexFactions";
 import "@/domains/chronicle/chronicleTokens.css";
 import styles from "./FactionCodexPage.module.css";
+
+/**
+ * Codex-only Discordant Stars catalog (T-0677). DS ids resolve here and only
+ * on a DS faction page; the global `entities/lookup/*` maps stay official.
+ * Generic base units/techs a DS faction lists still come from the official
+ * lookups.
+ */
+const dsCodexCatalog: FactionCatalog = {
+  getAbility: (id) => dsAbilities[id],
+  getLeader: (id) => dsLeaders[id],
+  getTech: (id) => dsTechnologies[id] ?? getTechData(id),
+  getUnit: (id) => dsUnits[id] ?? getUnitData(id),
+  getPlanet: (id) => dsPlanets[id] ?? getPlanetData(id),
+  getPromissoryNote: (id) => dsPromissoryNotes[id],
+  getBreakthrough: (id) => dsBreakthroughs[id] ?? getBreakthroughData(id),
+};
 
 /** Lab component keys for this faction, in the order its summary presents them. */
 function labKeysFor(faction: FactionInfo): string[] {
@@ -101,6 +132,8 @@ export function FactionCodexPage({
 }) {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
+  // DS factions are display only: no lab "Try it" and no seat action.
+  const isDs = faction.source === "ds" || faction.id in dsFactions;
 
   const entries = useMemo(() => codexEntries(factions), [factions]);
   const entryIndex = codexEntryOf(entries, faction.id);
@@ -117,6 +150,7 @@ export function FactionCodexPage({
         factionId={faction.id}
         factions={factions}
         pax={pax}
+        catalog={isDs ? dsCodexCatalog : undefined}
         layout="scene"
         onVariantSelect={(id) =>
           navigate(withReturnContext(`/codex/${id}`, searchParams))
@@ -129,7 +163,7 @@ export function FactionCodexPage({
             >
               ← All factions
             </Link>
-            <LabTryIt faction={faction} />
+            {!isDs && <LabTryIt faction={faction} />}
           </div>
         }
         footerSlot={

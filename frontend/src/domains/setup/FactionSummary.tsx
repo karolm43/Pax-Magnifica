@@ -31,12 +31,24 @@ import { UnitDetailsCard } from "@/domains/cards/components/UnitDetailsCard/Unit
 import { PlanetDetailsCard } from "@/domains/cards/components/PlanetDetailsCard";
 import { Unit } from "@/shared/ui/Unit";
 import { DetailsCard } from "@/shared/ui/DetailsCard";
+import { getFactionImage } from "@/entities/lookup/factions";
 import { getLeaderById } from "@/entities/lookup/leaders";
 import { getUnitData } from "@/entities/lookup/units";
 import { getAbility } from "@/entities/lookup/abilities";
 import { getColorAlias } from "@/entities/lookup/colors";
 import { getTechData } from "@/entities/lookup/tech";
 import { getPlanetData } from "@/entities/lookup/planets";
+import { getBreakthroughData } from "@/entities/lookup/breakthroughs";
+import { promissoryNotes as officialPromissoryNotes } from "@/entities/data/promissoryNotes";
+import type {
+  Ability as AbilityData,
+  Breakthrough as BreakthroughData,
+  LeaderData,
+  Planet as PlanetData,
+  PromissoryNote as PromissoryNoteData,
+  Tech as TechData,
+  Unit as UnitData,
+} from "@/entities/data/types";
 import {
   variantData,
   withVariant,
@@ -56,6 +68,40 @@ import styles from "./FactionSummary.module.css";
 
 /** Kolejność slotów liderów — jak w panelu gracza (agent → commander → hero). */
 const LEADER_ORDER = ["agent", "commander", "hero"] as const;
+
+/**
+ * Lookup resolver for a faction's components. The default is the official
+ * lookups (every existing caller stays unchanged); the Codex passes a
+ * Discordant Stars catalog for a DS faction so DS ids resolve only on that
+ * page and never through the global `entities/lookup/*` maps (T-0677).
+ */
+export interface FactionCatalog {
+  getAbility(id: string): AbilityData | undefined;
+  getLeader(id: string): LeaderData | undefined;
+  getTech(id: string): TechData | undefined;
+  getUnit(id: string): UnitData | undefined;
+  getPlanet(id: string): PlanetData | undefined;
+  getPromissoryNote(id: string): PromissoryNoteData | undefined;
+  getBreakthrough(id: string): BreakthroughData | undefined;
+}
+
+const officialNotesByAlias = new Map(
+  officialPromissoryNotes
+    .filter((note) => !note.homebrewReplacesID)
+    .map((note) => [note.alias, note]),
+);
+
+/** Official-only resolver: the default for every caller outside the DS Codex. */
+export const officialFactionCatalog: FactionCatalog = {
+  getAbility,
+  getLeader: getLeaderById,
+  getTech: getTechData,
+  getUnit: getUnitData,
+  getPlanet: getPlanetData,
+  getPromissoryNote: (id) =>
+    withVariant("promissory_notes", id, officialNotesByAlias.get(id)),
+  getBreakthrough: getBreakthroughData,
+};
 
 /**
  * Mapa „frakcja → jej frakcja pochodna" (rozwinięcie, osobny komplet komponentów).
@@ -81,9 +127,13 @@ function cleanUnitName(name: string): string {
  * wariant BAZOWY (bez `upgradesFromUnitId`), bo na starcie gracz ma pierwszy poziom.
  * Gdy frakcja nie ma własnego wariantu danego typu, zwraca generyczny `base_type`.
  */
-function resolveFleetUnitId(baseType: string, factionUnitIds: string[]): string {
+function resolveFleetUnitId(
+  baseType: string,
+  factionUnitIds: string[],
+  catalog: FactionCatalog,
+): string {
   const candidates = factionUnitIds
-    .map((id) => getUnitData(id))
+    .map((id) => catalog.getUnit(id))
     .filter((u) => u !== undefined && u.faction !== undefined && u.baseType === baseType);
   if (candidates.length === 0) return baseType;
   const base = candidates.find((u) => !u!.upgradesFromUnitId);
@@ -91,8 +141,8 @@ function resolveFleetUnitId(baseType: string, factionUnitIds: string[]): string 
 }
 
 /** Pełna nazwa typu jednostki po `base_type` — wariant frakcyjny, jeśli istnieje. */
-function unitTypeName(baseType: string, factionUnitIds: string[]): string {
-  const data = getUnitData(resolveFleetUnitId(baseType, factionUnitIds));
+function unitTypeName(baseType: string, factionUnitIds: string[], catalog: FactionCatalog): string {
+  const data = catalog.getUnit(resolveFleetUnitId(baseType, factionUnitIds, catalog));
   return data ? cleanUnitName(data.name) : baseType;
 }
 
@@ -181,14 +231,15 @@ type DetailControl = {
 /** Pojedyncza jednostka frakcyjna: sprite (neutralny kolor) + podgląd `UnitDetailsCard`. */
 function FactionUnit({
   unitId,
+  catalog = officialFactionCatalog,
   action,
   ...detail
-}: { unitId: string; action?: React.ReactNode } & DetailControl) {
+}: { unitId: string; catalog?: FactionCatalog; action?: React.ReactNode } & DetailControl) {
   const disclosure = useDisclosure(false);
   const opened = detail.opened ?? disclosure.opened;
   const setOpened = detail.onOpenChange ?? disclosure.setOpened;
   const toggle = () => setOpened(!opened);
-  const unitData = getUnitData(unitId);
+  const unitData = catalog.getUnit(unitId);
   if (!unitData) return null;
 
   const label = cleanUnitName(unitData.name || unitData.baseType);
@@ -220,7 +271,7 @@ function FactionUnit({
         </button>
       </SmoothPopover.Target>
       <SmoothPopover.Dropdown p={0}>
-        <UnitDetailsCard unitId={unitId} />
+        <UnitDetailsCard unitId={unitId} unit={unitData} />
       </SmoothPopover.Dropdown>
     </SmoothPopover>
     </PaxTagged>
@@ -232,8 +283,14 @@ function FactionUnit({
  * ten sam sprite co lista jednostek frakcyjnych, ale w mniejszym, stałej wysokości boxie.
  * Gdy typ nie ma danych sprite'a, nie rysuje nic (nie psuje chipa).
  */
-function FleetUnitIcon({ unitId }: { unitId: string }) {
-  const unitData = getUnitData(unitId);
+function FleetUnitIcon({
+  unitId,
+  catalog = officialFactionCatalog,
+}: {
+  unitId: string;
+  catalog?: FactionCatalog;
+}) {
+  const unitData = catalog.getUnit(unitId);
   if (!unitData) return null;
   return (
     <span className={styles.fleetSprite} aria-hidden>
@@ -310,9 +367,16 @@ function FactionComponentChip({ component }: { component: FactionComponent }) {
  * planety (`PlanetDetailsCard`: nazwa, typ/„Faction homeworld", resources/influence,
  * tech-skip, opis). Ta sama karta co w grze (po kliknięciu w planetę na mapie).
  */
-function PlanetItem({ planetId }: { planetId: string }) {
+function PlanetItem({
+  planetId,
+  catalog = officialFactionCatalog,
+}: {
+  planetId: string;
+  catalog?: FactionCatalog;
+}) {
   const { opened, setOpened, toggle } = useDisclosure(false);
-  const data = getPlanetData(planetId);
+  const official = getPlanetData(planetId);
+  const data = official ?? catalog.getPlanet(planetId);
   const name = data?.name ?? planetId;
   return (
     <li className={styles.planetItem}>
@@ -336,7 +400,11 @@ function PlanetItem({ planetId }: { planetId: string }) {
           </button>
         </SmoothPopover.Target>
         <SmoothPopover.Dropdown p={0}>
-          <PlanetDetailsCard planetId={planetId} />
+          {official ? (
+            <PlanetDetailsCard planetId={planetId} />
+          ) : data ? (
+            <PlanetDetailsCard planetId={planetId} planet={data} />
+          ) : null}
         </SmoothPopover.Dropdown>
       </SmoothPopover>
     </li>
@@ -344,11 +412,17 @@ function PlanetItem({ planetId }: { planetId: string }) {
 }
 
 /** Lista planet startowych — każda klikalna, z kartą szczegółów w popoverze. */
-function PlanetList({ planetIds }: { planetIds: string[] }) {
+function PlanetList({
+  planetIds,
+  catalog = officialFactionCatalog,
+}: {
+  planetIds: string[];
+  catalog?: FactionCatalog;
+}) {
   return (
     <ul className={styles.planetList}>
       {planetIds.map((id) => (
-        <PlanetItem key={id} planetId={id} />
+        <PlanetItem key={id} planetId={id} catalog={catalog} />
       ))}
     </ul>
   );
@@ -396,6 +470,11 @@ export interface FactionSummaryProps {
    * big-art strip above the summary, so the chips would duplicate them).
    */
   hideLeaders?: boolean;
+  /**
+   * Component lookup resolver. Absent = the official lookups (every existing
+   * caller); the DS Codex passes a catalog that also resolves DS ids.
+   */
+  catalog?: FactionCatalog;
 }
 
 /**
@@ -412,6 +491,7 @@ export function FactionSummary({
   keepDetailsOpen = false,
   componentAction,
   hideLeaders = false,
+  catalog = officialFactionCatalog,
 }: FactionSummaryProps) {
   // Id frakcji pochodnej aktualnie oglądanej (np. "obsidian") albo null.
   const [derivedId, setDerivedId] = useState<string | null>(null);
@@ -482,6 +562,7 @@ export function FactionSummary({
             keepDetailsOpen={keepDetailsOpen}
             componentAction={componentAction}
             hideLeaders={hideLeaders}
+            catalog={catalog}
           />
         )}
       </div>
@@ -501,6 +582,7 @@ export function FactionSummary({
         keepDetailsOpen={keepDetailsOpen}
         componentAction={componentAction}
         hideLeaders={hideLeaders}
+        catalog={catalog}
       />
       {footer && <div className={styles.footer}>{footer}</div>}
     </div>
@@ -517,6 +599,7 @@ function SummaryBody({
   keepDetailsOpen = false,
   componentAction,
   hideLeaders = false,
+  catalog = officialFactionCatalog,
 }: {
   faction: FactionInfo;
   variantSwitch?: VariantSwitch;
@@ -526,6 +609,7 @@ function SummaryBody({
   keepDetailsOpen?: boolean;
   componentAction?: FactionSummaryProps["componentAction"];
   hideLeaders?: boolean;
+  catalog?: FactionCatalog;
 }) {
   // The component detail the library keeps open across a content-set change, keyed by the
   // component's identity (the official id both versions share). Only the library controls it;
@@ -569,11 +653,11 @@ function SummaryBody({
 
   // Liderzy w kanonicznej kolejności (agent → commander → hero), reszta na końcu.
   const leadersByType = (type: string) =>
-    faction.leaders.filter((id) => getLeaderById(id)?.type === type);
+    faction.leaders.filter((id) => catalog.getLeader(id)?.type === type);
   const orderedLeaders = [
     ...LEADER_ORDER.flatMap((type) => leadersByType(type)),
     ...faction.leaders.filter(
-      (id) => !LEADER_ORDER.includes(getLeaderById(id)?.type as never),
+      (id) => !LEADER_ORDER.includes(catalog.getLeader(id)?.type as never),
     ),
   ];
 
@@ -587,7 +671,7 @@ function SummaryBody({
   // Jednostki frakcyjne = warianty specyficzne dla frakcji (mają pole `faction`), ale BEZ
   // jednostki z przełomu — tę pokazujemy osobno w sekcji „Breakthrough component".
   const factionUnits = faction.units.filter(
-    (id) => getUnitData(id)?.faction !== undefined && !btUnitIds.has(id),
+    (id) => catalog.getUnit(id)?.faction !== undefined && !btUnitIds.has(id),
   );
 
   // Specjalne żetony/karty frakcji (Sleepers, Plots, Breach, Void Tether...) — patrz
@@ -605,9 +689,9 @@ function SummaryBody({
   const fleetItems = [...fleetByType.entries()].map(([baseType, count]) => ({
     baseType,
     count,
-    name: unitTypeName(baseType, faction.units),
+    name: unitTypeName(baseType, faction.units, catalog),
     // Konkretna jednostka do narysowania: wariant frakcyjny, jeśli frakcja go ma.
-    unitId: resolveFleetUnitId(baseType, faction.units),
+    unitId: resolveFleetUnitId(baseType, faction.units, catalog),
   }));
 
   // Frakcje z ODROCZONYM wyborem technologii (Keleres, Deepwrought) wybierają w grze,
@@ -616,14 +700,23 @@ function SummaryBody({
   const deferredNotice = hasDeferredStartingTech(faction.id)
     ? deferredStartingTechNotice(faction.id)
     : null;
-  const requiresTechChoice = !deferredNotice && faction.starting_tech_amount > 0;
+  // DS factions may carry a verbatim starting-tech sentence (Edyn, Blue Reverie);
+  // it replaces the option chips.
+  const startingTechText = (
+    faction as FactionInfo & { startingTechText?: string }
+  ).startingTechText;
+  const requiresTechChoice =
+    !deferredNotice && !startingTechText && faction.starting_tech_amount > 0;
+  const breakthroughData = faction.breakthrough
+    ? catalog.getBreakthrough(faction.breakthrough)
+    : undefined;
 
   return (
     <>
       {/* Prosty nagłówek: lokalna ikona frakcji + nazwa + złożoność + akcje. */}
       <div className={`${styles.header} ${styles.fadeIn}`} key={faction.id}>
         <img
-          src={`/static/factions/${faction.id}.png`}
+          src={getFactionImage(faction.id)}
           alt=""
           className={styles.headerIcon}
           onError={(e) => {
@@ -699,14 +792,18 @@ function SummaryBody({
                   id={id}
                   action={componentAction?.("abilities", id)}
                 >
-                  <Ability id={id} {...detailControl("abilities", id)} />
+                  <Ability
+                    id={id}
+                    ability={catalog.getAbility(id)}
+                    {...detailControl("abilities", id)}
+                  />
                 </PaxTagged>
               ))}
             </div>
           </Section>
         )}
 
-        {faction.breakthrough && (
+        {faction.breakthrough && breakthroughData && (
           <Section title="Breakthrough">
             <div className={styles.chipRow}>
               <PaxTagged
@@ -714,7 +811,11 @@ function SummaryBody({
                 id={faction.breakthrough}
                 action={componentAction?.("breakthroughs", faction.breakthrough)}
               >
-                <Breakthrough breakthroughId={faction.breakthrough} unlocked />
+                <Breakthrough
+                  breakthroughId={faction.breakthrough}
+                  breakthrough={breakthroughData}
+                  unlocked
+                />
               </PaxTagged>
             </div>
           </Section>
@@ -727,12 +828,12 @@ function SummaryBody({
               {btComponents.unitIds.length > 0 && (
                 <div className={styles.unitRow}>
                   {btComponents.unitIds.map((id) => (
-                    <FactionUnit key={id} unitId={id} />
+                    <FactionUnit key={id} unitId={id} catalog={catalog} />
                   ))}
                 </div>
               )}
               {btComponents.planetIds.length > 0 && (
-                <PlanetList planetIds={btComponents.planetIds} />
+                <PlanetList planetIds={btComponents.planetIds} catalog={catalog} />
               )}
             </Section>
           )}
@@ -747,7 +848,12 @@ function SummaryBody({
                   id={id}
                   action={componentAction?.("technologies", id)}
                 >
-                  <Tech techId={id} unresearched {...detailControl("technologies", id)} />
+                  <Tech
+                    techId={id}
+                    tech={catalog.getTech(id)}
+                    unresearched
+                    {...detailControl("technologies", id)}
+                  />
                 </PaxTagged>
               ))}
             </div>
@@ -761,6 +867,7 @@ function SummaryBody({
                 <FactionUnit
                   key={id}
                   unitId={id}
+                  catalog={catalog}
                   action={componentAction?.("units", id)}
                   {...detailControl("units", id)}
                 />
@@ -779,7 +886,7 @@ function SummaryBody({
               </div>
             )}
             {componentPlanets.length > 0 && (
-              <PlanetList planetIds={componentPlanets} />
+              <PlanetList planetIds={componentPlanets} catalog={catalog} />
             )}
           </Section>
         )}
@@ -788,7 +895,7 @@ function SummaryBody({
           <Section title="Leaders">
             <div className={styles.leaderGrid}>
               {orderedLeaders.map((id) => {
-                const data = getLeaderById(id);
+                const data = catalog.getLeader(id);
                 const type = (data?.type ?? "agent") as
                   | "agent"
                   | "commander"
@@ -802,6 +909,7 @@ function SummaryBody({
                   >
                     <LeaderChip
                       id={id}
+                      leader={data}
                       type={type}
                       exhausted={false}
                       // W podglądzie frakcji (setup) pokazujemy WSZYSTKICH liderów jako
@@ -828,7 +936,10 @@ function SummaryBody({
                   id={id}
                   action={componentAction?.("promissory_notes", id)}
                 >
-                  <PromissoryNote promissoryNoteId={id} />
+                  <PromissoryNote
+                    promissoryNoteId={id}
+                    promissoryNote={catalog.getPromissoryNote(id)}
+                  />
                 </PaxTagged>
               ))}
             </div>
@@ -844,6 +955,13 @@ function SummaryBody({
                   <p className={styles.deferredNotice}>{deferredNotice}</p>
                 </dd>
               </div>
+            ) : startingTechText ? (
+              <div className={styles.startRowFull}>
+                <dt>Starting technologies</dt>
+                <dd>
+                  <p className={styles.deferredNotice}>{startingTechText}</p>
+                </dd>
+              </div>
             ) : requiresTechChoice ? (
               <div className={styles.startRowFull}>
                 <dt>Starting technologies</dt>
@@ -855,7 +973,7 @@ function SummaryBody({
                     </Text>
                     <div className={styles.startChips}>
                       {faction.starting_tech_options.map((id) => (
-                        <Tech key={id} techId={id} />
+                        <Tech key={id} techId={id} tech={catalog.getTech(id)} />
                       ))}
                     </div>
                   </Stack>
@@ -867,7 +985,7 @@ function SummaryBody({
                   <dt>Starting technologies</dt>
                   <dd className={styles.startChips}>
                     {faction.starting_tech.map((id) => (
-                      <Tech key={id} techId={id} />
+                      <Tech key={id} techId={id} tech={catalog.getTech(id)} />
                     ))}
                   </dd>
                 </div>
@@ -877,7 +995,7 @@ function SummaryBody({
               <div className={styles.startRowFull}>
                 <dt>Planets</dt>
                 <dd>
-                  <PlanetList planetIds={faction.home_planets} />
+                  <PlanetList planetIds={faction.home_planets} catalog={catalog} />
                 </dd>
               </div>
             )}
@@ -888,7 +1006,7 @@ function SummaryBody({
                   {fleetItems.map((item) => (
                     <span key={item.baseType} className={styles.fleetChip}>
                       <span className={styles.fleetCount}>{item.count}</span>
-                      <FleetUnitIcon unitId={item.unitId} />
+                      <FleetUnitIcon unitId={item.unitId} catalog={catalog} />
                       <span className={styles.fleetName}>{item.name}</span>
                     </span>
                   ))}

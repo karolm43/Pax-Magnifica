@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import type { Breakthrough as BreakthroughData } from "@/entities/data/types";
 import { DetailsCard } from "@/shared/ui/DetailsCard";
 import { CardLore } from "@/shared/ui/DetailsCard/CardLore";
 import { FactionIcon } from "@/shared/ui/FactionIcon";
@@ -6,6 +7,8 @@ import { getBreakthroughData } from "@/entities/lookup/breakthroughs";
 
 type Props = {
   breakthroughId: string;
+  /** Faction record override (Codex DS catalog; omitted = official lookup). */
+  breakthrough?: BreakthroughData;
 };
 
 const SYNERGY_SIGNAL: Record<string, string> = {
@@ -29,8 +32,11 @@ function synergyStyle(synergy: string[] | undefined) {
   return { "--s1": s1, "--s2": SYNERGY_SIGNAL[second ?? ""] ?? s1 } as CSSProperties;
 }
 
-export function BreakthroughCard({ breakthroughId }: Props) {
-  const data = getBreakthroughData(breakthroughId);
+export function BreakthroughCard({
+  breakthroughId,
+  breakthrough: breakthroughOverride,
+}: Props) {
+  const data = breakthroughOverride ?? getBreakthroughData(breakthroughId);
   if (!data) return null;
 
   const synergyTypes = (data.synergy ?? []).filter((type) => SYNERGY_LABEL[type]);

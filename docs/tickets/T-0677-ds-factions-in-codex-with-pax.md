@@ -1,7 +1,7 @@
----
+﻿---
 id: T-0677
 title: With PAX on, the Faction Codex shows the 34 Discordant Stars factions with all their components (read-only)
-status: open
+status: done
 owner: builder
 scope: frontend
 created: 2026-12-17
@@ -86,3 +86,68 @@ npx vitest --run src/pages/public src/domains/setup src/entities/lore
 - Any visual redesign (no designer; reuse the layout). Lore for DS components (T-0679..T-0682).
 - Backend, registry, enabled sources, lobby, game UI, engine.
 - Editing `frontend/src/entities/data/dsCodex.ts` by hand (regenerate via T-0676's script).
+
+## Result
+
+### Changed files
+- `frontend/src/domains/setup/FactionSummary.tsx` — `FactionCatalog` resolver (default = official lookups; `ds` flag for the Codex-only DS catalog), DS component chips/cards (abilities, techs, units, breakthroughs, leaders, notes, planets), `startingTechText` rendering (Edyn), catalog passed through fleet/planet/leader/component resolution.
+- `frontend/src/domains/setup/preview/FactionPreview.tsx` — optional `catalog` prop; leaders strip resolves DS leaders and opens DS leader details; passes catalog to `FactionSummary`.
+- `frontend/src/domains/setup/factionComponents.ts` — DS token/attachment entries with owning faction, role line and asset `file:line` source comment per entry. Included tokens: `glory` (kjalengard), `wound` (nivyn), `gledge_core` (gledge), `sigil` (edyn); attachments: all 17 (`encryptionkey`, `gledgebase`, 7 `lizhotrap*`, 4 `veldyr*`, `automatons`, `garden_worlds`, `olradin_mech_res`, `olradin_mech_inf`). Omitted tokens not referenced by any DS asset text: `blight`, `freesystems_raccoon`, `freepeople` (no DS asset text names a role for them).
+- `frontend/src/domains/setup/factionVariants.ts` — `ds` expansion group/function/label, plus `CODEX_EXPANSION_ORDER` so the lobby's `EXPANSION_ORDER` stays unchanged.
+- `frontend/src/pages/public/CodexPage.tsx` — appends `dsCodex.factions` to the display list only when `pax` is true.
+- `frontend/src/pages/public/codex/CodexGallery.tsx` — renders the Discordant Stars filter chip only when DS entries are present.
+- `frontend/src/pages/public/codex/FactionCodexPage.tsx` — DS catalog built from `dsCodex.ts` with official fallbacks for generic units/techs/planets; hides `LabTryIt` for DS factions.
+- `frontend/src/entities/lore/dsFactionLore.ts` — header comment lines 6-7 only.
+- `frontend/src/pages/public/codex/FactionCodexPage.test.tsx` — PAX-off absence + DS URL not found; PAX-on gallery 34 DS; Tnelis page components + Blue Reverie Daedalon text + no Try it; Edyn starting-tech text + Sigil token.
+- `frontend/src/domains/setup/FactionSummary.test.tsx` — default catalog leaves every DS id unresolved for an official faction.
+
+### QA
+- `cd frontend && npx tsc --noEmit -p tsconfig.app.json` — PASS (exit 0).
+- `npx eslint src/pages/public src/domains/setup src/entities/lore` — PASS (exit 0).
+- `npx vitest --run src/pages/public src/domains/setup src/entities/lore` — PASS: 37 test files, 376 tests passed.
+
+### Anti-vacuity
+- Temporarily removed the PAX gate in `CodexPage.tsx` (`dsList` always `Object.values(dsFactions)`).
+- Ran `npx vitest --run src/pages/public/codex/FactionCodexPage.test.tsx -t "PAX off: no Discordant Stars group"` — FAILED at `FactionCodexPage.test.tsx:510`: `expect(screen.queryByRole("button", { name: "Discordant Stars" })).toBeNull()` — received the Discordant Stars button (DS group rendered with PAX off). The sibling PAX-off direct-URL test also failed at line 518 (`No codex entry for` missing; DS page resolved).
+- Restored the PAX gate; reran the full QA command — PASS (376 tests).
+
+### Skipped checks
+- Screenshots `fuzz_reports/shell/shots/t0677-codex-ds-{gallery,edyn}__{1366,1920}.png`: skipped. Adding the two shots requires editing `frontend/e2e/audit/shell.audit.ts` (`SCREENS`), and that file currently has uncommitted changes owned by another session; per instructions it was left untouched.
+
+### Open questions
+- None.
+
+### Attempt 2
+
+#### Changed files / fixes
+- Removed every parallel `Ds*` chip/card component from `FactionSummary.tsx`. DS items now render through the same components official pages use, with an optional record override (official callers omit it and keep global lookups):
+  - `Ability` / `AbilityDetailsCard`, `Tech` / `TechCard`, `Breakthrough` / `BreakthroughCard`, `PromissoryNote` / `PromissoryNoteCard` (under `domains/player/components` and `domains/cards/components`).
+  - `LeaderChip` / `LeaderDetailsCard` (+ `leaderPortraitSrc` in `entities/lookup/showLeader.ts`), `PlanetDetailsCard` (+ `planet` override in `shared/ui/PlanetCard/planetCardModel.ts`), `UnitDetailsCard`.
+  - `FactionSummary` / `FactionPreview` pass catalog records; DS icons come from existing shared rendering (`getFactionImage` / `FactionIcon`): faction tech, promissory note, breakthrough and home planet card all show the DS faction icon; unit sprites stay the generic frame fallback (no new art).
+- DS leader portraits as data: `LeaderData.imagePath?` added in `entities/data/types.ts`; `scripts/gen_ds_codex.py` maps DS leaders deterministically to `assets/emojis/leaders/ds/<CamelCase>.png` by faction + role (case-insensitive id match; Ghemina `gheminaherolady`/`gheminaherolord` mapped to `GheminaHeroLady.png`/`GheminaHeroLord.png`). All 103 DS leaders matched, 0 unmatched; 27 extra emoji files belong to factions outside the 34-faction mirror. Regenerated `frontend/src/entities/data/dsCodex.ts`; `tests/test_ds_codex_mirror.py` now asserts every mapped portrait exists on disk and matches the leader id. Leader components use `assetUrl(imagePath)` when present, else the existing `/leaders/<id>.webp` → faction-icon fallback.
+- Running PAX game (`?from=game`): `CodexFromGame` passes `useGameDocument().isLoading` as `pending` to `CodexBody`; loading gate now covers not-found and DS gallery rendering, with tests for the DS URL and DS gallery from-game paths.
+- `FactionSummary.test.tsx`: planet leg now explicitly asserts the raw-id fallback (`discordia`) and two `?` values (no longer vacuous).
+- `factionComponents.ts`: Glory comment now also cites `assets/data/abilities/ds.json:362-367` (Valor).
+- Header faction icon path verified: all 34 DS `assets/factions/<id>.png` exist and all are in `assetManifest.json` (including `factions/tnelis.png`); `FactionSummary`/`FactionHeader` now resolve it through `getFactionImage` (assetUrl) instead of the raw `/static/factions/...` string.
+- Tests added: shared-component record path via DS page component test; DS faction icon on faction tech, promissory note, breakthrough detail cards and home planet card; DS leader emoji image src; from-game DS URL + DS gallery loading waits.
+
+#### QA
+- `uv run python scripts/gen_ds_codex.py` — PASS (`Wrote frontend\src\entities\data\dsCodex.ts`).
+- `uv run pytest -q tests/test_ds_codex_mirror.py tests/test_frontend_mirrors_sync.py tests/test_card_source_guard.py` — PASS (46 passed).
+- `uv run ruff check scripts/gen_ds_codex.py tests/test_ds_codex_mirror.py` — PASS (No issues found).
+- `uv run mypy scripts/gen_ds_codex.py tests/test_ds_codex_mirror.py` — PASS (No issues found).
+- `cd frontend && npx tsc --noEmit -p tsconfig.app.json` — PASS (exit 0).
+- `npx eslint src/pages/public src/domains/setup src/shared src/entities/lookup` — PASS (exit 0).
+- `npx vitest --run src/pages/public src/domains/setup src/shared/ui` — PASS: 53 test files, 546 tests passed.
+
+#### Anti-vacuity (Attempt 2)
+- Leader portrait path: temporarily ignored `imagePath` in `FactionPreview.tsx`; Tnelis DS-page test failed at `FactionCodexPage.test.tsx:571` (`Davish S'Norri` expected `src=/static/emojis/leaders/ds/TnelisAgent.png`); restored → green.
+- From-game wait: removed `pending={isLoading}` from `CodexFromGame`; both new from-game tests failed at `FactionCodexPage.test.tsx:730` (DS URL rendered `No codex entry for "tnelis"` while loading) and `:768` (gallery lost the loading state and rendered without DS); restored → green.
+- Shared component record override: temporarily ignored `techOverride` in `Tech.tsx`; DS page test failed (`Daedalon Flight System` missing); restored → green.
+- Planet fallback test: temporarily changed the unresolved planet fallback name to `Discordia`; `FactionSummary` isolation test failed at the new `Discordia` assertion (`FactionSummary.test.tsx:228-229`); restored → green.
+
+#### Skipped checks (Attempt 2)
+- Screenshots remain skipped: adding shots requires editing `frontend/e2e/audit/shell.audit.ts`, which still has another session's uncommitted changes.
+
+
+Orchestrator: attempt 2 reviewer APPROVE (shared-component overrides strictly additive), QA green (pytest mirror 10, tsc/eslint clean, vitest 79 files / 720). Shots skipped: shell.audit.ts held by a parallel session; user checks the Codex visually.

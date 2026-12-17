@@ -4383,6 +4383,7 @@ export const leaders: Record<string, LeaderData> = {
     unlockCondition: "Always Unlocked",
     source: "ds",
     shortName: "Shipmngr Zsknck",
+    imagePath: "/emojis/leaders/ds/AxisAgent.png",
   },
   "bentoragent": {
     id: "bentoragent",
@@ -4394,6 +4395,7 @@ export const leaders: Record<string, LeaderData> = {
     abilityText: "Exhaust this card and choose 1 player. For each Fragment token on your faction sheet, that player gains 1 commodity. For each commodity they would gain in excess of their commodity value, they gain 1 trade good instead.",
     unlockCondition: "Always Unlocked",
     source: "ds",
+    imagePath: "/emojis/leaders/ds/BentorAgent.png",
   },
   "celdauriagent": {
     id: "celdauriagent",
@@ -4405,6 +4407,7 @@ export const leaders: Record<string, LeaderData> = {
     abilityText: "You may exhaust this card to allow that player to spend 2 trade goods or 2 commodities to place 1 space dock from their reinforcements on a planet they control in the active system.",
     unlockCondition: "Always Unlocked",
     source: "ds",
+    imagePath: "/emojis/leaders/ds/CeldauriAgent.png",
   },
   "cheiranagent": {
     id: "cheiranagent",
@@ -4416,6 +4419,7 @@ export const leaders: Record<string, LeaderData> = {
     abilityText: "Exhaust this card to allow that player to remove 1 of their command tokens from the game board and place that token in an adjacent system that contains 1 or more of their structures and none of their command tokens.",
     unlockCondition: "Always Unlocked",
     source: "ds",
+    imagePath: "/emojis/leaders/ds/CheiranAgent.png",
   },
   "cymiaeagent": {
     id: "cymiaeagent",
@@ -4427,6 +4431,7 @@ export const leaders: Record<string, LeaderData> = {
     abilityText: "You may exhaust this card to allow that player to draw 1 action card.",
     unlockCondition: "Always Unlocked",
     source: "ds",
+    imagePath: "/emojis/leaders/ds/CymiaeAgent.png",
   },
   "dihmohnagent": {
     id: "dihmohnagent",
@@ -4438,6 +4443,7 @@ export const leaders: Record<string, LeaderData> = {
     abilityText: "You may exhaust this card to allow that player to place 1 infantry from their reinforcements on that planet.",
     unlockCondition: "Always Unlocked",
     source: "ds",
+    imagePath: "/emojis/leaders/ds/DihmohnAgent.png",
   },
   "edynagent": {
     id: "edynagent",
@@ -4449,6 +4455,7 @@ export const leaders: Record<string, LeaderData> = {
     abilityText: "You may exhaust this card to allow that player to place those units into coexistence instead.",
     unlockCondition: "Always Unlocked",
     source: "blue_reverie",
+    imagePath: "/emojis/leaders/ds/EdynAgent.png",
   },
   "freesystemsagent": {
     id: "freesystemsagent",
@@ -4460,6 +4467,7 @@ export const leaders: Record<string, LeaderData> = {
     abilityText: "While ready, this card has the text ability of each legendary planet ability card any player controls, even if that card is exhausted. You may allow another player to use this card's ability.",
     unlockCondition: "Always Unlocked",
     source: "ds",
+    imagePath: "/emojis/leaders/ds/FreesystemsAgent.png",
   },
   "florzenagent": {
     id: "florzenagent",
@@ -4471,6 +4479,7 @@ export const leaders: Record<string, LeaderData> = {
     abilityText: "You may exhaust this card to allow that player to remove an attachment from a non-home planet they control and attach it to a non-home planet they control other than Mecatol Rex adjacent to that planet's system.",
     unlockCondition: "Always Unlocked",
     source: "ds",
+    imagePath: "/emojis/leaders/ds/FlorzenAgent.png",
   },
   "gheminaagent": {
     id: "gheminaagent",
@@ -4482,6 +4491,7 @@ export const leaders: Record<string, LeaderData> = {
     abilityText: "You may exhaust this card to allow that player to produce 1 additional hit.",
     unlockCondition: "Always Unlocked",
     source: "ds",
+    imagePath: "/emojis/leaders/ds/GheminaAgent.png",
   },
   "ghotiagent": {
     id: "ghotiagent",
@@ -4493,6 +4503,7 @@ export const leaders: Record<string, LeaderData> = {
     abilityText: "You may exhaust this card to allow that player to either produce 2 additional units or gain 1 trade good.",
     unlockCondition: "Always Unlocked",
     source: "ds",
+    imagePath: "/emojis/leaders/ds/GhotiAgent.png",
   },
   "gledgeagent": {
     id: "gledgeagent",
@@ -4504,6 +4515,7 @@ export const leaders: Record<string, LeaderData> = {
     abilityText: "You may exhaust this card to apply +3 to the total PRODUCTION value of that player's units.",
     unlockCondition: "Always Unlocked",
     source: "ds",
+    imagePath: "/emojis/leaders/ds/GledgeAgent.png",
   },
   "augersagent": {
     id: "augersagent",
@@ -4515,6 +4527,7 @@ export const leaders: Record<string, LeaderData> = {
     abilityText: "You may exhaust this card to allow that player to gain 2 trade goods.",
     unlockCondition: "Always Unlocked",
     source: "ds",
+    imagePath: "/emojis/leaders/ds/AugersAgent.png",
   },
   "kjalengardagent": {
     id: "kjalengardagent",
@@ -4528,6 +4541,7 @@ export const leaders: Record<string, LeaderData> = {
     source: "ds",
     shortName: "Merkism'thr Asvand",
     shrinkName: true,
+    imagePath: "/emojis/leaders/ds/KjalengardAgent.png",
   },
   "kolleccagent": {
     id: "kolleccagent",
@@ -4539,6 +4553,7 @@ export const leaders: Record<string, LeaderData> = {
     abilityText: "You may exhaust this card to allow that player to reveal the top 2 cards of an exploration deck that matches a planet they control. They gain any relic fragments that they revealed and discard the rest.",
     unlockCondition: "Always Unlocked",
     source: "ds",
+    imagePath: "/emojis/leaders/ds/KolleccAgent.png",
   },
   "kolumeagent": {
     id: "kolumeagent",
@@ -4550,6 +4565,7 @@ export const leaders: Record<string, LeaderData> = {
     abilityText: "Exhaust this card to allow a player to redistribute 1 of their command tokens on their command sheet.",
     unlockCondition: "Always Unlocked",
     source: "ds",
+    imagePath: "/emojis/leaders/ds/KolumeAgent.png",
   },
   "kortaliagent": {
     id: "kortaliagent",
@@ -4561,6 +4577,7 @@ export const leaders: Record<string, LeaderData> = {
     abilityText: "You may exhaust this card to allow that player to take 1 relic fragment their opponent owns, at random, if able.",
     unlockCondition: "Always Unlocked",
     source: "ds",
+    imagePath: "/emojis/leaders/ds/KortaliAgent.png",
   },
   "kyroagent": {
     id: "kyroagent",
@@ -4572,6 +4589,7 @@ export const leaders: Record<string, LeaderData> = {
     abilityText: "You may exhaust this card to allow that player to replenish their commodities; place a number of infantry equal to 1 less than their commodity value on 1 planet you control.",
     unlockCondition: "Always Unlocked",
     source: "ds",
+    imagePath: "/emojis/leaders/ds/KyroAgent.png",
   },
   "lanefiragent": {
     id: "lanefiragent",
@@ -4583,6 +4601,7 @@ export const leaders: Record<string, LeaderData> = {
     abilityText: "you may exhaust this card to allow that player to discard 1 exploration card they drew and draw another.",
     unlockCondition: "Always Unlocked",
     source: "ds",
+    imagePath: "/emojis/leaders/ds/LanefirAgent.png",
   },
   "lizhoagent": {
     id: "lizhoagent",
@@ -4594,6 +4613,7 @@ export const leaders: Record<string, LeaderData> = {
     abilityText: "You may exhaust this card to allow that player to place 2 fighters from their reinforcements in the space area of a system that contains 1 or more of their ships.",
     unlockCondition: "Always Unlocked",
     source: "ds",
+    imagePath: "/emojis/leaders/ds/LiZhoAgent.png",
   },
   "khraskagent": {
     id: "khraskagent",
@@ -4605,6 +4625,7 @@ export const leaders: Record<string, LeaderData> = {
     abilityText: "You may exhaust this card to allow that player to spend the resources of 1 non-home planet they control as influence, in addition to its influence.",
     unlockCondition: "Always Unlocked",
     source: "ds",
+    imagePath: "/emojis/leaders/ds/KhraskAgent.png",
   },
   "mirvedaagent": {
     id: "mirvedaagent",
@@ -4616,6 +4637,7 @@ export const leaders: Record<string, LeaderData> = {
     abilityText: "You may exhaust this card to allow that player to spend 1 command token from their strategy pool to research 1 technology of the same color as any 1 of that unit upgrade's prerequisites.",
     unlockCondition: "Always Unlocked",
     source: "ds",
+    imagePath: "/emojis/leaders/ds/MirvedaAgent.png",
   },
   "mortheusagent": {
     id: "mortheusagent",
@@ -4627,6 +4649,7 @@ export const leaders: Record<string, LeaderData> = {
     abilityText: "You may exhaust this card to allow that player to place 1 of the produced units in the space area of an adjacent system that does not contain another player's ships.",
     unlockCondition: "Always Unlocked",
     source: "ds",
+    imagePath: "/emojis/leaders/ds/MortheusAgent.png",
   },
   "mykomentoriagent": {
     id: "mykomentoriagent",
@@ -4638,6 +4661,7 @@ export const leaders: Record<string, LeaderData> = {
     abilityText: "You may instead exhaust this card and choose 1 Omen die near the Myko-Mentori player's faction sheet. Resolve that die roll as if it had the result of that Omen die.",
     unlockCondition: "Always Unlocked",
     source: "ds",
+    imagePath: "/emojis/leaders/ds/MykoMentoriAgent.png",
   },
   "nivynagent": {
     id: "nivynagent",
@@ -4649,6 +4673,7 @@ export const leaders: Record<string, LeaderData> = {
     abilityText: "You may exhaust this card to prevent that unit from using that unit ability.",
     unlockCondition: "Always Unlocked",
     source: "ds",
+    imagePath: "/emojis/leaders/ds/NivynAgent.png",
   },
   "nokaragent": {
     id: "nokaragent",
@@ -4660,6 +4685,7 @@ export const leaders: Record<string, LeaderData> = {
     abilityText: "You may exhaust this card to allow 1 player with 1 or more ships in the active system to place 1 destroyer from their reinforcements in that system. Then, you may resolve 1 transaction with that player.",
     unlockCondition: "Always Unlocked",
     source: "ds",
+    imagePath: "/emojis/leaders/ds/NokarAgent.png",
   },
   "olradinagent": {
     id: "olradinagent",
@@ -4671,6 +4697,7 @@ export const leaders: Record<string, LeaderData> = {
     abilityText: "You may exhaust this card to allow that player to ready a planet they control of a different trait than that planet.",
     unlockCondition: "Always Unlocked",
     source: "ds",
+    imagePath: "/emojis/leaders/ds/OlradinAgent.png",
   },
   "zealotsagent": {
     id: "zealotsagent",
@@ -4682,6 +4709,7 @@ export const leaders: Record<string, LeaderData> = {
     abilityText: "You may exhaust this card to allow that player to produce 1 ship in their home system or a system that contains a planet they control that has a technology specialty.",
     unlockCondition: "Always Unlocked",
     source: "ds",
+    imagePath: "/emojis/leaders/ds/ZealotsAgent.png",
   },
   "rohdhnaagent": {
     id: "rohdhnaagent",
@@ -4693,6 +4721,7 @@ export const leaders: Record<string, LeaderData> = {
     abilityText: "You may exhaust this card to allow that player to gain 1 command token.",
     unlockCondition: "Always Unlocked",
     source: "ds",
+    imagePath: "/emojis/leaders/ds/RohDhnaAgent.png",
   },
   "tnelisagent": {
     id: "tnelisagent",
@@ -4704,6 +4733,7 @@ export const leaders: Record<string, LeaderData> = {
     abilityText: "You may exhaust this card to choose 1 ship in the active system. During this invasion, that ship may use its ANTI-FIGHTER BARRAGE as if it were BOMBARDMENT.",
     unlockCondition: "Always Unlocked",
     source: "ds",
+    imagePath: "/emojis/leaders/ds/TnelisAgent.png",
   },
   "vadenagent": {
     id: "vadenagent",
@@ -4715,6 +4745,7 @@ export const leaders: Record<string, LeaderData> = {
     abilityText: "You may exhaust this card to allow that player to choose 1 planet they control. That player gains a number of commodities equal to that planet's influence value.",
     unlockCondition: "Always Unlocked",
     source: "ds",
+    imagePath: "/emojis/leaders/ds/VadenAgent.png",
   },
   "vaylerianagent": {
     id: "vaylerianagent",
@@ -4726,6 +4757,7 @@ export const leaders: Record<string, LeaderData> = {
     abilityText: "You may exhaust this card to allow that player to draw 1 action card.",
     unlockCondition: "Always Unlocked",
     source: "ds",
+    imagePath: "/emojis/leaders/ds/VaylerianAgent.png",
     tfName: "Gamble Genome",
   },
   "veldyragent": {
@@ -4738,6 +4770,7 @@ export const leaders: Record<string, LeaderData> = {
     abilityText: "You may exhaust this card to allow that player to spend the influence of 1 planet they control as resources.",
     unlockCondition: "Always Unlocked",
     source: "ds",
+    imagePath: "/emojis/leaders/ds/VeldyrAgent.png",
   },
   "zelianagent": {
     id: "zelianagent",
@@ -4749,6 +4782,7 @@ export const leaders: Record<string, LeaderData> = {
     abilityText: "You may exhaust this card to allow the active player to replace 1 of their infantry in the space area of the active system with 1 mech from their reinforcements.",
     unlockCondition: "Always Unlocked",
     source: "ds",
+    imagePath: "/emojis/leaders/ds/ZelianAgent.png",
   },
   "axiscommander": {
     id: "axiscommander",
@@ -4760,6 +4794,7 @@ export const leaders: Record<string, LeaderData> = {
     abilityText: "You may spend 6 resources to gain the corresponding unit's unit upgrade technology.",
     unlockCondition: "Have 4 Axis Order cards of different unit types in 1 or more players' play areas.",
     source: "ds",
+    imagePath: "/emojis/leaders/ds/AxisCommander.png",
   },
   "bentorcommander": {
     id: "bentorcommander",
@@ -4771,6 +4806,7 @@ export const leaders: Record<string, LeaderData> = {
     abilityText: "Your commodity value is increased by 1.",
     unlockCondition: "Have 3 Fragment tokens on your faction sheet.",
     source: "ds",
+    imagePath: "/emojis/leaders/ds/BentorCommander.png",
   },
   "celdauricommander": {
     id: "celdauricommander",
@@ -4782,6 +4818,7 @@ export const leaders: Record<string, LeaderData> = {
     abilityText: "After you activate a system that contains 1 or more of your space docks, gain 1 commodity. \n\nYour ships may treat systems that contain 1 or more of your space docks as adjacent to each other.",
     unlockCondition: "Have 1 space dock on the game board that is not in or adjacent to your home system.",
     source: "ds",
+    imagePath: "/emojis/leaders/ds/CeldauriCommander.png",
   },
   "cheirancommander": {
     id: "cheirancommander",
@@ -4793,6 +4830,7 @@ export const leaders: Record<string, LeaderData> = {
     abilityText: "After another player produces 1 or more hits against your units during ground combat, you may spend 1 commodity or 1 trade good to cancel 1 of those hits.",
     unlockCondition: "Have 4 structures on non-home planets.",
     source: "ds",
+    imagePath: "/emojis/leaders/ds/CheiranCommander.png",
   },
   "cymiaecommander": {
     id: "cymiaecommander",
@@ -4804,6 +4842,7 @@ export const leaders: Record<string, LeaderData> = {
     abilityText: "You may discard 1 action card to place or move 1 mech onto that planet.",
     unlockCondition: "Have 10 or more infantry on the board.",
     source: "ds",
+    imagePath: "/emojis/leaders/ds/CymiaeCommander.png",
   },
   "dihmohncommander": {
     id: "dihmohncommander",
@@ -4815,6 +4854,7 @@ export const leaders: Record<string, LeaderData> = {
     abilityText: "This card satisfies a red technology prerequisite. At the start of a space combat in a system that contains 3 or more different types of your non-fighter ships, produce 1 hit against your opponent's ships.",
     unlockCondition: "Research a ship unit upgrade technology.",
     source: "ds",
+    imagePath: "/emojis/leaders/ds/DihmohnCommander.png",
   },
   "edyncommander": {
     id: "edyncommander",
@@ -4826,6 +4866,7 @@ export const leaders: Record<string, LeaderData> = {
     abilityText: "You may instead draw 1 secret objective.",
     unlockCondition: "Have 1 or more laws in play.",
     source: "ds",
+    imagePath: "/emojis/leaders/ds/EdynCommander.png",
   },
   "freesystemscommander": {
     id: "freesystemscommander",
@@ -4837,6 +4878,7 @@ export const leaders: Record<string, LeaderData> = {
     abilityText: "If you have 1 or more ships in the active system, you may produce 1 ship in that system.",
     unlockCondition: "Each non-legendary planet on the game board is controlled.",
     source: "ds",
+    imagePath: "/emojis/leaders/ds/FreesystemsCommander.png",
   },
   "florzencommander": {
     id: "florzencommander",
@@ -4848,6 +4890,7 @@ export const leaders: Record<string, LeaderData> = {
     abilityText: "You may ready 1 planet you control. Explore that planet, if able.",
     unlockCondition: "Have the outcome you voted for or predicted on an agenda resolved.",
     source: "ds",
+    imagePath: "/emojis/leaders/ds/FlorzenCommander.png",
   },
   "gheminacommander": {
     id: "gheminacommander",
@@ -4860,6 +4903,7 @@ export const leaders: Record<string, LeaderData> = {
     unlockCondition: "Have 2 flagships on the game board.",
     source: "blue_reverie",
     shortName: "Jarls Vel & Jotrun",
+    imagePath: "/emojis/leaders/ds/GheminaCommander.png",
   },
   "ghoticommander": {
     id: "ghoticommander",
@@ -4871,6 +4915,7 @@ export const leaders: Record<string, LeaderData> = {
     abilityText: "You may treat systems that contain no planets as adjacent to each other during this tactical action.",
     unlockCondition: "Have units in 3 systems that do not contain planets.",
     source: "ds",
+    imagePath: "/emojis/leaders/ds/GhotiCommander.png",
   },
   "gledgecommander": {
     id: "gledgecommander",
@@ -4882,6 +4927,7 @@ export const leaders: Record<string, LeaderData> = {
     abilityText: "You may increase the total PRODUCTION value of those units by 1 for each space dock you control.",
     unlockCondition: "Control non-fighter ships with a total combined cost value of at least 10 in 1 system.",
     source: "ds",
+    imagePath: "/emojis/leaders/ds/GledgeCommander.png",
   },
   "augerscommander": {
     id: "augerscommander",
@@ -4893,6 +4939,7 @@ export const leaders: Record<string, LeaderData> = {
     abilityText: "This card satisfies a yellow technology prerequisite.When you cast at least 1 vote, cast 1 additional vote for every 2 technologies you own.",
     unlockCondition: "Win a combat in a system that contains a legendary planet or a planet that has a technology specialty.",
     source: "ds",
+    imagePath: "/emojis/leaders/ds/AugersCommander.png",
   },
   "kjalengardcommander": {
     id: "kjalengardcommander",
@@ -4904,6 +4951,7 @@ export const leaders: Record<string, LeaderData> = {
     abilityText: "Each of your unit upgrade technologies may satisfy 1 prerequisite it shares with the technology you are researching",
     unlockCondition: "Have 2 Glory tokens on the game board.",
     source: "ds",
+    imagePath: "/emojis/leaders/ds/KjalengardCommander.png",
   },
   "kollecccommander": {
     id: "kollecccommander",
@@ -4915,6 +4963,7 @@ export const leaders: Record<string, LeaderData> = {
     abilityText: "This card satisfies a blue technology prerequisite. When you retreat, if the active system does not contain 1 of your command tokens, you do not place a command token in the system your ships retreated to.",
     unlockCondition: "Have 4 relic fragments.",
     source: "ds",
+    imagePath: "/emojis/leaders/ds/KolleccCommander.png",
   },
   "kolumecommander": {
     id: "kolumecommander",
@@ -4926,6 +4975,7 @@ export const leaders: Record<string, LeaderData> = {
     abilityText: "Apply +1 to each of your unit's ability rolls.",
     unlockCondition: "During the action phase, ready 1 of your technologies.",
     source: "ds",
+    imagePath: "/emojis/leaders/ds/KolumeCommander.png",
   },
   "kortalicommander": {
     id: "kortalicommander",
@@ -4937,6 +4987,7 @@ export const leaders: Record<string, LeaderData> = {
     abilityText: "You may cancel 1 hit produced against your units.",
     unlockCondition: "Destroy the last of a player's units in a system.",
     source: "ds",
+    imagePath: "/emojis/leaders/ds/KortaliCommander.png",
   },
   "kyrocommander": {
     id: "kyrocommander",
@@ -4948,6 +4999,7 @@ export const leaders: Record<string, LeaderData> = {
     abilityText: "When you cast votes: You may remove up to 4 of your infantry from the game board to cast 1 additional vote for each unit removed.",
     unlockCondition: "Have 6 infantry and 6 fighters on the game board.",
     source: "ds",
+    imagePath: "/emojis/leaders/ds/KyroCommander.png",
   },
   "lanefircommander": {
     id: "lanefircommander",
@@ -4959,6 +5011,7 @@ export const leaders: Record<string, LeaderData> = {
     abilityText: "You may place 1 infantry from your reinforcements on that planet.",
     unlockCondition: "7 relic fragments have been purged.",
     source: "ds",
+    imagePath: "/emojis/leaders/ds/LanefirCommander.png",
   },
   "lizhocommander": {
     id: "lizhocommander",
@@ -4970,6 +5023,7 @@ export const leaders: Record<string, LeaderData> = {
     abilityText: "You may choose 1 of your units in that combat, that unit rolls 1 additional combat die.",
     unlockCondition: "Have 3 trap attachments on the game board.",
     source: "ds",
+    imagePath: "/emojis/leaders/ds/LiZhoCommander.png",
   },
   "khraskcommander": {
     id: "khraskcommander",
@@ -4981,6 +5035,7 @@ export const leaders: Record<string, LeaderData> = {
     abilityText: "You may place 1 infantry unit from your reinforcements in the active system's space area if you have unused capacity in that system.",
     unlockCondition: "Win a ground combat on a planet you do not control.",
     source: "ds",
+    imagePath: "/emojis/leaders/ds/KhraskCommander.png",
   },
   "mirvedacommander": {
     id: "mirvedacommander",
@@ -4992,6 +5047,7 @@ export const leaders: Record<string, LeaderData> = {
     abilityText: "For each infantry you transport, you may replace that unit with 1 fighter.\n\nYou may use the SPACE CANNON of 1 of your units against ships that are adjacent to that unit's system.",
     unlockCondition: "Own 2 unit upgrade technologies.",
     source: "ds",
+    imagePath: "/emojis/leaders/ds/MirvedaCommander.png",
   },
   "mortheuscommander": {
     id: "mortheuscommander",
@@ -5003,6 +5059,7 @@ export const leaders: Record<string, LeaderData> = {
     abilityText: "Choose 1 of your non-fighter ships in the active system to gain SUSTAIN DAMAGE until the end of combat.",
     unlockCondition: "Have ships in 3 systems not adjacent to or including your home system",
     source: "ds",
+    imagePath: "/emojis/leaders/ds/MortheusCommander.png",
   },
   "mykomentoricommander": {
     id: "mykomentoricommander",
@@ -5014,6 +5071,7 @@ export const leaders: Record<string, LeaderData> = {
     abilityText: "You may spend 1 commodity or 1 trade good to cancel 1 of those hits.",
     unlockCondition: "Have 4 commodities on your faction sheet.",
     source: "ds",
+    imagePath: "/emojis/leaders/ds/MykoMentoriCommander.png",
   },
   "nivyncommander": {
     id: "nivyncommander",
@@ -5025,6 +5083,7 @@ export const leaders: Record<string, LeaderData> = {
     abilityText: "When 1 or more of your damaged units make a combat roll, up to 2 of those units may roll an additional combat die.",
     unlockCondition: "Have units in 2 different non-home anomalies.",
     source: "ds",
+    imagePath: "/emojis/leaders/ds/NivynCommander.png",
   },
   "nokarcommander": {
     id: "nokarcommander",
@@ -5036,6 +5095,7 @@ export const leaders: Record<string, LeaderData> = {
     abilityText: "If you announced a retreat, cancel up to 2 hits. During combat, you may treat the active system as adjacent to each system adjacent to your home system.",
     unlockCondition: "Another player moves 1 of your ships.",
     source: "ds",
+    imagePath: "/emojis/leaders/ds/NokarCommander.png",
   },
   "olradincommander": {
     id: "olradincommander",
@@ -5047,6 +5107,7 @@ export const leaders: Record<string, LeaderData> = {
     abilityText: "You may exhaust 1 non-home planet you control other than Mecatol Rex to gain a number of trade goods equal to that planet's resource or influence value.",
     unlockCondition: "Control 1 cultural planet, 1 hazardous planet, and 1 industrial planet.",
     source: "ds",
+    imagePath: "/emojis/leaders/ds/OlradinCommander.png",
   },
   "zealotscommander": {
     id: "zealotscommander",
@@ -5058,6 +5119,7 @@ export const leaders: Record<string, LeaderData> = {
     abilityText: "You may use the technology specialty of 1 planet you control to ignore any 1 prerequisite on the technology card you are researching.",
     unlockCondition: "Have a technology with 2 or more prerequisites.",
     source: "ds",
+    imagePath: "/emojis/leaders/ds/ZealotsCommander.png",
   },
   "rohdhnacommander": {
     id: "rohdhnacommander",
@@ -5069,6 +5131,7 @@ export const leaders: Record<string, LeaderData> = {
     abilityText: "You may resolve the primary ability instead.",
     unlockCondition: "Have units with a combined PRODUCTION value of at least 7 in a single system.",
     source: "ds",
+    imagePath: "/emojis/leaders/ds/RohDhnaCommander.png",
   },
   "tneliscommander": {
     id: "tneliscommander",
@@ -5080,6 +5143,7 @@ export const leaders: Record<string, LeaderData> = {
     abilityText: "You may produce and assign 1 hit to a non-fighter ship you control in a system to apply +1 to the move value of 1 of your ships in that system until the end of this tactical action.",
     unlockCondition: "Have 6 of your destroyers on the game board.",
     source: "ds",
+    imagePath: "/emojis/leaders/ds/TnelisCommander.png",
   },
   "vadencommander": {
     id: "vadencommander",
@@ -5091,6 +5155,7 @@ export const leaders: Record<string, LeaderData> = {
     abilityText: "Gain 1 trade good for each secret objective you have scored and 1 commodity for each public objective you have scored.",
     unlockCondition: "Have 1 or more different players' control tokens on your faction sheet for every 2 players in this game.",
     source: "ds",
+    imagePath: "/emojis/leaders/ds/VadenCommander.png",
   },
   "vayleriancommander": {
     id: "vayleriancommander",
@@ -5102,6 +5167,7 @@ export const leaders: Record<string, LeaderData> = {
     abilityText: "Choose 1 ship you control with a capacity value, apply +2 to that value during this tactical action.",
     unlockCondition: "Control 3 planets that each have the same trait.",
     source: "ds",
+    imagePath: "/emojis/leaders/ds/VaylerianCommander.png",
   },
   "veldyrcommander": {
     id: "veldyrcommander",
@@ -5113,6 +5179,7 @@ export const leaders: Record<string, LeaderData> = {
     abilityText: "You may ignore 1 prerequisite on that technology.",
     unlockCondition: "2 other players control 1 or more planets that have Branch Office attachments.",
     source: "ds",
+    imagePath: "/emojis/leaders/ds/VeldyrCommander.png",
   },
   "zeliancommander": {
     id: "zeliancommander",
@@ -5124,6 +5191,7 @@ export const leaders: Record<string, LeaderData> = {
     abilityText: "Each of your Dreadnoughts and War Suns without ANTI-FIGHTER BARRAGE gains ANTI-FIGHTER BARRAGE 5.",
     unlockCondition: "Have 1 or more ships in 2 systems that contain an asteroid field.",
     source: "ds",
+    imagePath: "/emojis/leaders/ds/ZelianCommander.png",
   },
   "axishero": {
     id: "axishero",
@@ -5136,6 +5204,7 @@ export const leaders: Record<string, LeaderData> = {
     unlockCondition: "Have 3 scored objectives.",
     source: "ds",
     abilityName: "Galactic Field Test - Aggressive Marketing",
+    imagePath: "/emojis/leaders/ds/AxisHero.png",
   },
   "bentorhero": {
     id: "bentorhero",
@@ -5148,6 +5217,7 @@ export const leaders: Record<string, LeaderData> = {
     unlockCondition: "Have 3 scored objectives.",
     source: "ds",
     abilityName: "Primordial Data Core - Grand Reveal",
+    imagePath: "/emojis/leaders/ds/BentorHero.png",
   },
   "celdaurihero": {
     id: "celdaurihero",
@@ -5160,6 +5230,7 @@ export const leaders: Record<string, LeaderData> = {
     unlockCondition: "Have 3 scored objectives.",
     source: "ds",
     abilityName: "Trader Mobilization Act - Merchant Rearmament",
+    imagePath: "/emojis/leaders/ds/CeldauriHero.png",
   },
   "cheiranhero": {
     id: "cheiranhero",
@@ -5172,6 +5243,7 @@ export const leaders: Record<string, LeaderData> = {
     unlockCondition: "Have 3 scored objectives.",
     source: "ds",
     abilityName: "Contingency Plan - Biomass Event",
+    imagePath: "/emojis/leaders/ds/CheiranHero.png",
   },
   "cymiaehero": {
     id: "cymiaehero",
@@ -5184,6 +5256,7 @@ export const leaders: Record<string, LeaderData> = {
     unlockCondition: "Have 3 scored objectives.",
     source: "ds",
     abilityName: "The Scream - Symphony of Agony",
+    imagePath: "/emojis/leaders/ds/CymiaeHero.png",
   },
   "dihmohnhero": {
     id: "dihmohnhero",
@@ -5196,6 +5269,7 @@ export const leaders: Record<string, LeaderData> = {
     unlockCondition: "Have 3 scored objectives.",
     source: "ds",
     abilityName: "Defense Matrix Overload - Volatile EMP Burst",
+    imagePath: "/emojis/leaders/ds/DihmohnHero.png",
   },
   "edynhero": {
     id: "edynhero",
@@ -5208,6 +5282,7 @@ export const leaders: Record<string, LeaderData> = {
     unlockCondition: "Have 3 scored objectives.",
     source: "ds",
     abilityName: "Peace Eternal",
+    imagePath: "/emojis/leaders/ds/EdynHero.png",
   },
   "freesystemshero": {
     id: "freesystemshero",
@@ -5220,6 +5295,7 @@ export const leaders: Record<string, LeaderData> = {
     unlockCondition: "Have 3 scored objectives.",
     source: "ds",
     abilityName: "Heart of Rebellion - Freedom or Death",
+    imagePath: "/emojis/leaders/ds/FreesystemsHero.png",
   },
   "florzenhero": {
     id: "florzenhero",
@@ -5232,6 +5308,7 @@ export const leaders: Record<string, LeaderData> = {
     unlockCondition: "Have 3 scored objectives.",
     source: "ds",
     abilityName: "Sleeper Cells - Shady Acquisitions",
+    imagePath: "/emojis/leaders/ds/FlorzenHero.png",
   },
   "gheminaherolady": {
     id: "gheminaherolady",
@@ -5244,6 +5321,7 @@ export const leaders: Record<string, LeaderData> = {
     unlockCondition: "Have 3 scored objectives.",
     source: "ds",
     abilityName: "Raze Order - Fear and Ash",
+    imagePath: "/emojis/leaders/ds/GheminaHeroLady.png",
   },
   "gheminaherolord": {
     id: "gheminaherolord",
@@ -5256,6 +5334,7 @@ export const leaders: Record<string, LeaderData> = {
     unlockCondition: "Have 3 scored objectives.",
     source: "ds",
     abilityName: "Destiny Drive - Alleged Birthright",
+    imagePath: "/emojis/leaders/ds/GheminaHeroLord.png",
   },
   "ghotihero": {
     id: "ghotihero",
@@ -5268,6 +5347,7 @@ export const leaders: Record<string, LeaderData> = {
     unlockCondition: "Have 3 scored objectives.",
     source: "ds",
     abilityName: "Transcendence - The Ghoti Arise",
+    imagePath: "/emojis/leaders/ds/GhotiHero.png",
   },
   "gledgehero": {
     id: "gledgehero",
@@ -5280,6 +5360,7 @@ export const leaders: Record<string, LeaderData> = {
     unlockCondition: "Have 3 scored objectives.",
     source: "ds",
     abilityName: "Magnum Opus - World Shapers",
+    imagePath: "/emojis/leaders/ds/GledgeHero.png",
   },
   "augershero": {
     id: "augershero",
@@ -5292,6 +5373,7 @@ export const leaders: Record<string, LeaderData> = {
     unlockCondition: "Have 3 scored objectives.",
     source: "ds",
     abilityName: "Synchronicity Algorithm - Woven Fate",
+    imagePath: "/emojis/leaders/ds/AugersHero.png",
   },
   "kjalengardhero": {
     id: "kjalengardhero",
@@ -5305,6 +5387,7 @@ export const leaders: Record<string, LeaderData> = {
     source: "ds",
     abilityName: "A Tale of Legends - For Eternal Glory",
     shrinkName: true,
+    imagePath: "/emojis/leaders/ds/KjalengardHero.png",
   },
   "kollecchero": {
     id: "kollecchero",
@@ -5317,6 +5400,7 @@ export const leaders: Record<string, LeaderData> = {
     unlockCondition: "Have 3 scored objectives.",
     source: "ds",
     abilityName: "Shadowcaster - Stealth Expedition",
+    imagePath: "/emojis/leaders/ds/KolleccHero.png",
   },
   "kolumehero": {
     id: "kolumehero",
@@ -5329,6 +5413,7 @@ export const leaders: Record<string, LeaderData> = {
     unlockCondition: "Have 3 scored objectives.",
     source: "ds",
     abilityName: "Coil Overcharge - Streaks in the Night",
+    imagePath: "/emojis/leaders/ds/KolumeHero.png",
   },
   "kortalihero": {
     id: "kortalihero",
@@ -5341,6 +5426,7 @@ export const leaders: Record<string, LeaderData> = {
     unlockCondition: "Have 3 scored objectives.",
     source: "ds",
     abilityName: "Calling of the Queens - Mother Goddesses",
+    imagePath: "/emojis/leaders/ds/KortaliHero.png",
   },
   "kyrohero": {
     id: "kyrohero",
@@ -5353,6 +5439,7 @@ export const leaders: Record<string, LeaderData> = {
     unlockCondition: "Have 3 scored objectives.",
     source: "ds",
     abilityName: "Brikk Strain - Galactic Blight",
+    imagePath: "/emojis/leaders/ds/KyroHero.png",
   },
   "lanefirhero": {
     id: "lanefirhero",
@@ -5365,6 +5452,7 @@ export const leaders: Record<string, LeaderData> = {
     unlockCondition: "Have 3 scored objectives.",
     source: "ds",
     abilityName: "Resonance Cascade - Broken Legacy",
+    imagePath: "/emojis/leaders/ds/LanefirHero.png",
   },
   "lizhohero": {
     id: "lizhohero",
@@ -5377,6 +5465,7 @@ export const leaders: Record<string, LeaderData> = {
     unlockCondition: "Have 3 scored objectives.",
     source: "ds",
     abilityName: "The Empress' Plan - Closing Moves",
+    imagePath: "/emojis/leaders/ds/LiZhoHero.png",
   },
   "khraskhero": {
     id: "khraskhero",
@@ -5389,6 +5478,7 @@ export const leaders: Record<string, LeaderData> = {
     unlockCondition: "Have 3 scored objectives.",
     source: "ds",
     abilityName: "Crystal Chorus - Worlds Awaken",
+    imagePath: "/emojis/leaders/ds/KhraskHero.png",
   },
   "mirvedahero": {
     id: "mirvedahero",
@@ -5401,6 +5491,7 @@ export const leaders: Record<string, LeaderData> = {
     unlockCondition: "Have 3 scored objectives.",
     source: "ds",
     abilityName: "Dhor's Hammer - Peace at Last",
+    imagePath: "/emojis/leaders/ds/MirvedaHero.png",
   },
   "mortheushero": {
     id: "mortheushero",
@@ -5413,6 +5504,7 @@ export const leaders: Record<string, LeaderData> = {
     unlockCondition: "Have 3 scored objectives.",
     source: "ds",
     abilityName: "Weavelink Replicator - Two by Two",
+    imagePath: "/emojis/leaders/ds/MortheusHero.png",
   },
   "mykomentorihero": {
     id: "mykomentorihero",
@@ -5425,6 +5517,7 @@ export const leaders: Record<string, LeaderData> = {
     unlockCondition: "Have 3 scored objectives.",
     source: "ds",
     abilityName: "Soul Cage - Rise Again",
+    imagePath: "/emojis/leaders/ds/MykoMentoriHero.png",
   },
   "nivynhero": {
     id: "nivynhero",
@@ -5437,6 +5530,7 @@ export const leaders: Record<string, LeaderData> = {
     unlockCondition: "Have 3 scored objectives.",
     source: "ds",
     abilityName: "Singularity Cradle - Eye of the Abyss",
+    imagePath: "/emojis/leaders/ds/NivynHero.png",
   },
   "nokarhero": {
     id: "nokarhero",
@@ -5449,6 +5543,7 @@ export const leaders: Record<string, LeaderData> = {
     unlockCondition: "Have 3 scored objectives.",
     source: "ds",
     abilityName: "Irrefutable Offer - Galactic Press Gang",
+    imagePath: "/emojis/leaders/ds/NokarHero.png",
   },
   "olradinhero": {
     id: "olradinhero",
@@ -5461,6 +5556,7 @@ export const leaders: Record<string, LeaderData> = {
     unlockCondition: "Have 3 scored objectives.",
     source: "ds",
     abilityName: "Shadow Council - Change of Plans",
+    imagePath: "/emojis/leaders/ds/OlradinHero.png",
   },
   "zealotshero": {
     id: "zealotshero",
@@ -5473,6 +5569,7 @@ export const leaders: Record<string, LeaderData> = {
     unlockCondition: "Have 3 scored objectives.",
     source: "ds",
     abilityName: "Blessing of the Ancients - Forgotten Sorcery",
+    imagePath: "/emojis/leaders/ds/ZealotsHero.png",
   },
   "rohdhnahero": {
     id: "rohdhnahero",
@@ -5485,6 +5582,7 @@ export const leaders: Record<string, LeaderData> = {
     unlockCondition: "Have 3 scored objectives.",
     source: "ds",
     abilityName: "Primespace Actualization - Subversive Automation",
+    imagePath: "/emojis/leaders/ds/RohDhnaHero.png",
   },
   "tnelishero": {
     id: "tnelishero",
@@ -5497,6 +5595,7 @@ export const leaders: Record<string, LeaderData> = {
     unlockCondition: "Have 3 scored objectives.",
     source: "ds",
     abilityName: "Contract Network - Friends in Low Places",
+    imagePath: "/emojis/leaders/ds/TnelisHero.png",
   },
   "vadenhero": {
     id: "vadenhero",
@@ -5509,6 +5608,7 @@ export const leaders: Record<string, LeaderData> = {
     unlockCondition: "Have 3 scored objectives.",
     source: "ds",
     abilityName: "Acula Network - Debts Come Due",
+    imagePath: "/emojis/leaders/ds/VadenHero.png",
   },
   "vaylerianhero": {
     id: "vaylerianhero",
@@ -5521,6 +5621,7 @@ export const leaders: Record<string, LeaderData> = {
     unlockCondition: "Have 3 scored objectives.",
     source: "ds",
     abilityName: "Spear of Vaylar - Hidden Vanguard",
+    imagePath: "/emojis/leaders/ds/VaylerianHero.png",
     tfName: "Spear of Vaylar",
   },
   "veldyrhero": {
@@ -5534,6 +5635,7 @@ export const leaders: Record<string, LeaderData> = {
     unlockCondition: "Have 3 scored objectives.",
     source: "ds",
     abilityName: "Twilight Protocol - A New Dawn",
+    imagePath: "/emojis/leaders/ds/VeldyrHero.png",
   },
   "zelianhero": {
     id: "zelianhero",
@@ -5546,6 +5648,7 @@ export const leaders: Record<string, LeaderData> = {
     unlockCondition: "Have 3 scored objectives.",
     source: "ds",
     abilityName: "Cataclysm - Celestial Impact",
+    imagePath: "/emojis/leaders/ds/ZelianHero.png",
     tfName: "Cataclysm",
     tfTitle: "Zelian Paradigm",
   },

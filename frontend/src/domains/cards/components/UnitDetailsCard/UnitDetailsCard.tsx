@@ -9,7 +9,7 @@ import { PaxCardMark } from "@/shared/ui/PaxCardMark";
 import { unitLoreId } from "@/entities/lore/lookupLore";
 import { FactionIcon } from "@/shared/ui/FactionIcon";
 import { useGameData } from "@/state/useGameContext";
-import type { PlayerData } from "@/entities/data/types";
+import type { PlayerData, Unit as UnitData } from "@/entities/data/types";
 import {
   getAssimilatedAbilitiesForNekroFlagship,
   getInheritedAbilitiesForPinktfFlagship,
@@ -28,6 +28,8 @@ import styles from "./UnitDetailsCard.module.css";
 
 type Props = {
   unitId: string;
+  /** Faction record override (Codex DS catalog; omitted = official lookup). */
+  unit?: UnitData;
   color?: string;
   bonusCombatDice?: number;
   combatValueModifier?: number;
@@ -49,6 +51,7 @@ function UnitOwner({ owner }: { owner: PlayerData }) {
 
 export function UnitDetailsCard({
   unitId,
+  unit: unitOverride,
   color,
   bonusCombatDice,
   combatValueModifier,
@@ -58,7 +61,7 @@ export function UnitDetailsCard({
   allPlayerData,
 }: Props) {
   const gameData = useGameData();
-  const unitData = getUnitData(unitId);
+  const unitData = unitOverride ?? getUnitData(unitId);
   if (!unitData) return null;
 
   const owner = color

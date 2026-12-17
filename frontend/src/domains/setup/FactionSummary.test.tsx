@@ -196,6 +196,43 @@ describe("FactionSummary without a component action", () => {
   });
 });
 
+describe("FactionSummary DS catalog isolation (T-0677)", () => {
+  it("an official faction never resolves DS ids through the default catalog", () => {
+    const MIXED: FactionInfo = {
+      ...SOL,
+      id: "sol",
+      abilities: ["oracle_ai"],
+      faction_tech: ["dstneldd"],
+      leaders: ["tnelisagent"],
+      units: ["tnelis_mech"],
+      promissory_notes: ["dspntnel"],
+      breakthrough: "tnelisbt",
+      home_planets: ["discordia"],
+    };
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={client}>
+        <FactionSummary faction={MIXED} />
+      </QueryClientProvider>,
+    );
+
+    // Every DS id stays unresolved: none of its names or texts render.
+    expect(screen.queryByRole("button", { name: /Oracle AI/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Daedalon Flight System/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Davish S'Norri/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Daedalon/ })).toBeNull();
+    expect(screen.queryByText("Hidden Hardpoints")).toBeNull();
+    expect(screen.queryByText("Plots Within Plots")).toBeNull();
+    // The unresolved DS planet keeps the raw-id fallback and "?" values (not the
+    // DS record's name/values), so an accidental DS resolution fails this leg.
+    expect(screen.queryByText("Discordia")).toBeNull();
+    expect(screen.getByText("discordia")).toBeVisible();
+    expect(screen.getAllByText("?")).toHaveLength(2);
+  });
+});
+
 describe("FactionSummary starting technologies (T-0595)", () => {
   it("shows a tech-choosing faction's options read-only for the start of the game", () => {
     const WINNU: FactionInfo = {

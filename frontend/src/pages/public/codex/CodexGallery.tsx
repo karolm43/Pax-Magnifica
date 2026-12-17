@@ -14,8 +14,8 @@ import { TextInput } from "@/ds";
 import type { FactionInfo } from "@/api/useNewGame";
 import { portraitCandidates } from "@/domains/setup/FactionBackdrop";
 import {
+  CODEX_EXPANSION_ORDER,
   EXPANSION_LABEL,
-  EXPANSION_ORDER,
   expansionGroup,
   type ExpansionGroup,
 } from "@/domains/setup/factionVariants";
@@ -117,6 +117,18 @@ export function CodexGallery({ factions }: { factions: readonly FactionInfo[] })
     });
   }, [entries, query, expansion, complexity]);
 
+  // Discordant Stars is a Codex-only group (PAX on); with PAX off the codex
+  // shows the same chips as before — no DS chip for an empty group.
+  const expansionGroups = useMemo(
+    () =>
+      CODEX_EXPANSION_ORDER.filter(
+        (group) =>
+          group !== "ds" ||
+          entries.some((entry) => expansionGroup(entry.faction.source) === "ds"),
+      ),
+    [entries],
+  );
+
   const chipClass = (active: boolean) =>
     `${styles.chip} ${active ? styles.chipActive : ""}`;
 
@@ -142,7 +154,7 @@ export function CodexGallery({ factions }: { factions: readonly FactionInfo[] })
           >
             All expansions
           </button>
-          {EXPANSION_ORDER.map((group) => (
+          {expansionGroups.map((group) => (
             <button
               key={group}
               type="button"

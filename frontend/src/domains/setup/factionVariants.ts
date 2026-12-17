@@ -153,31 +153,42 @@ export function collapseVariants(factions: FactionInfo[]): FactionListEntry[] {
   return entries;
 }
 
-// ── Grupowanie wg dodatków (Base Game / Prophecy of Kings / Thunder's Edge) ─────────
+// ── Grupowanie wg dodatków (Base Game / Prophecy of Kings / Thunder's Edge / Discordant Stars) ──
 
 /**
  * Klucze grup dodatków — stały, uporządkowany zbiór. Kolejność wyznacza kolejność
- * sekcji na liście wyboru.
+ * sekcji na liście wyboru. `ds` is the Codex-only Discordant Stars group (never in the
+ * lobby list: DS is not an enabled source).
  */
 export const EXPANSION_ORDER = ["base", "pok", "thunders_edge"] as const;
-export type ExpansionGroup = (typeof EXPANSION_ORDER)[number];
+/** Playable expansion groups plus the Codex-only `ds` group (never in the lobby). */
+export type ExpansionGroup = (typeof EXPANSION_ORDER)[number] | "ds";
+
+/** Codex gallery order: the playable groups plus Discordant Stars (PAX on only). */
+export const CODEX_EXPANSION_ORDER = [
+  ...EXPANSION_ORDER,
+  "ds",
+] as const satisfies readonly ExpansionGroup[];
 
 /** Czytelna nazwa sekcji dodatku. */
 export const EXPANSION_LABEL: Record<ExpansionGroup, string> = {
   base: "Base Game",
   pok: "Prophecy of Kings",
   thunders_edge: "Thunder's Edge",
+  ds: "Discordant Stars",
 };
 
 /**
  * Mapuje źródło frakcji (`FactionInfo.source`) na grupę dodatku. Keleres ma w danych
  * źródło „codex3", ale na życzenie trafia do Thunder's Edge — tak jak wszystkie źródła
- * spoza base/pok (codexy, thunders_edge). Nieznane/puste → Thunder's Edge (najnowszy
- * worek), by nic nie wypadło z listy.
+ * spoza base/pok/ds (codexy, thunders_edge). DS (`source: "ds"`) gets its own group (only
+ * listed in the Codex with PAX on). Nieznane/puste → Thunder's Edge (najnowszy worek),
+ * by nic nie wypadło z listy.
  */
 export function expansionGroup(source: string): ExpansionGroup {
   if (source === "base") return "base";
   if (source === "pok") return "pok";
+  if (source === "ds") return "ds";
   return "thunders_edge";
 }
 

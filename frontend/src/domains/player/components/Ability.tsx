@@ -1,4 +1,5 @@
 import { useDisclosure } from "@/hooks/useDisclosure";
+import type { Ability as AbilityData } from "@/entities/data/types";
 import { getAbility, getAbilityKind } from "@/entities/lookup/abilities";
 import { SmoothPopover } from "@/shared/ui/SmoothPopover";
 import { AbilityDetailsCard } from "@/domains/cards/components/AbilityDetailsCard";
@@ -14,6 +15,8 @@ import classes from "./Ability.module.css";
 
 type Props = {
   id: string;
+  /** Faction record override (Codex DS catalog; omitted = official lookups). */
+  ability?: AbilityData;
   /** Accepted for API parity; the inscription has one weight. */
   strong?: boolean;
   /** Components library: the parent owns the popover so its detail survives a content-set change. */
@@ -28,6 +31,7 @@ type Props = {
  */
 export function Ability({
   id,
+  ability: abilityOverride,
   opened: controlledOpened,
   onOpenChange,
   keepOpen = false,
@@ -36,7 +40,7 @@ export function Ability({
   const opened = controlledOpened ?? disclosure.opened;
   const setOpened = onOpenChange ?? disclosure.setOpened;
   const toggle = () => setOpened(!opened);
-  const abilityData = getAbility(id);
+  const abilityData = abilityOverride ?? getAbility(id);
   if (!abilityData) return null;
 
   const kind = getAbilityKind(abilityData);
@@ -59,7 +63,7 @@ export function Ability({
         </ObjectShell>
       </SmoothPopover.Target>
       <SmoothPopover.Dropdown p={0}>
-        <AbilityDetailsCard abilityId={id} />
+        <AbilityDetailsCard abilityId={id} ability={abilityData} />
       </SmoothPopover.Dropdown>
     </SmoothPopover>
   );

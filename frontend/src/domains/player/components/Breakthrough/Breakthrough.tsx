@@ -2,6 +2,7 @@ import type { CSSProperties } from "react";
 import cx from "clsx";
 import { useDisclosure } from "@/hooks/useDisclosure";
 import { SmoothPopover } from "@/shared/ui/SmoothPopover";
+import type { Breakthrough as BreakthroughData } from "@/entities/data/types";
 import { getBreakthroughData } from "@/entities/lookup/breakthroughs";
 import { TECH_TYPE_COLOR, type TechColor } from "@/entities/lookup/tech";
 import { BreakthroughCard } from "@/domains/cards/components/BreakthroughCard";
@@ -13,6 +14,8 @@ import styles from "./Breakthrough.module.css";
 
 type Props = {
   breakthroughId: string;
+  /** Faction record override (Codex DS catalog; omitted = official lookups). */
+  breakthrough?: BreakthroughData;
   exhausted?: boolean;
   tradeGoodsStored?: number;
   unlocked?: boolean;
@@ -63,6 +66,7 @@ function CycleGlyph() {
  */
 export function Breakthrough({
   breakthroughId,
+  breakthrough: breakthroughOverride,
   exhausted = false,
   tradeGoodsStored,
   unlocked = true,
@@ -71,7 +75,7 @@ export function Breakthrough({
   chipClassName,
 }: Props) {
   const { opened, setOpened, toggle } = useDisclosure(false);
-  const data = getBreakthroughData(breakthroughId);
+  const data = breakthroughOverride ?? getBreakthroughData(breakthroughId);
 
   if (!data) return null;
 
@@ -116,7 +120,7 @@ export function Breakthrough({
         </ObjectShell>
       </SmoothPopover.Target>
       <SmoothPopover.Dropdown p={0}>
-        <BreakthroughCard breakthroughId={breakthroughId} />
+        <BreakthroughCard breakthroughId={breakthroughId} breakthrough={data} />
       </SmoothPopover.Dropdown>
     </SmoothPopover>
   );

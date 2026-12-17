@@ -278,6 +278,175 @@ const FACTION_COMPONENTS: Record<string, FactionComponent[]> = {
   ],
   firmament: PLOT_CARDS,
   obsidian: PLOT_CARDS,
+  // Discordant Stars (display-only Codex mirror, T-0676/T-0677). Owning faction and
+  // role line come from the DS asset text that names the token/attachment; tokens no
+  // DS text references (blight, freesystems_raccoon, freepeople) are intentionally
+  // absent (see T-0677 `## Result`).
+  kjalengard: [
+    {
+      // assets/data/abilities/ds.json:329-333 (Glory); assets/data/abilities/ds.json:362-367 (Valor);
+      // 3 tokens: assets/data/tokens/ds.json:3-30.
+      id: "glory",
+      name: "Glory tokens",
+      count: 3,
+      description:
+        "Placed or moved into the active system by Kjalengard's Glory ability; Valor gives each result of 10 in its system 1 additional hit.",
+      icon: "/tokens/token_ds_glory.png",
+    },
+  ],
+  nivyn: [
+    {
+      // assets/data/abilities/ds.json:573-576 (Singularity Point); assets/data/units/ds.json:1426 (nivyn_mech).
+      id: "wound",
+      name: "Wound token",
+      count: 1,
+      description:
+        "The system containing the Wound token is a nebula and a gravity rift; Nivyn's Voidflare Warden mech can place or move it.",
+      icon: "/tokens/token_ds_wound.png",
+    },
+  ],
+  gledge: [
+    {
+      // assets/data/abilities/ds.json:274-277, 290-294 (Celestial Reclamation, Mantle Cracking).
+      id: "gledge_core",
+      name: "Core token",
+      count: 1,
+      description:
+        "Placed on a non-home planet by Mantle Cracking; planets with a Core token have 2 resources and 0 influence, and it cannot be removed.",
+      icon: "/tokens/token_ds_gledgecore.png",
+    },
+    {
+      // assets/data/promissory_notes/ds.json:132-141 (Gledge Base, faction gledge).
+      id: "gledgebase",
+      name: "Gledge Base",
+      count: 1,
+      description:
+        "Attached to a non-home planet you control by Gledge's Gledge Base promissory note; the planet's resource value is increased by 2.",
+      icon: "/attachment_token/attachment_gledgebase.png",
+    },
+  ],
+  edyn: [
+    {
+      // assets/data/units/ds.json:453-465 (edyn_mech names the Edyn Sigil token); assets/data/abilities/ds.json:169-173 (Radiance).
+      id: "sigil",
+      name: "Sigil token",
+      count: 1,
+      description:
+        "Placed in a system by Edyn's Radiance; the system is a Sigil anomaly.",
+      icon: "/tokens/token_ds_sigil.png",
+    },
+  ],
+  bentor: [
+    {
+      // assets/data/promissory_notes/ds.json:22-31 (Encryption Key, faction bentor).
+      id: "encryptionkey",
+      name: "Encryption Key",
+      count: 1,
+      description:
+        "Attached to a non-home planet you control by Bentor's Encryption Key promissory note; the planet has 1 technology specialty of any color.",
+      icon: "/attachment_token/attachment_encryptionkey.png",
+    },
+  ],
+  lizho: [
+    // assets/data/abilities/ds.json:492-504 (Cunning, Subterfuge: Trap card / Trap attachments, faction lizho);
+    // assets/data/attachments/ds.json:21-69 lists the 7 Lizho Trap attachment ids.
+    ...[
+      ["lizhotrap", "attachment_lizhotrap.png"],
+      ["lizhotrap1", "attachment_lizhotrap1.png"],
+      ["lizhotrap2", "attachment_lizhotrap2.png"],
+      ["lizhotrap3", "attachment_lizhotrap3.png"],
+      ["lizhotrap4", "attachment_lizhotrap4.png"],
+      ["lizhotrap5", "attachment_lizhotrap5.png"],
+      ["lizhotrap6", "attachment_lizhotrap6.png"],
+    ].map(([id, image]) => ({
+      id,
+      name: "Lizho Trap",
+      count: 1,
+      description:
+        "Trap attachment: attached face-down by Cunning; remains hidden until revealed and does not count toward fulfilling objectives.",
+      icon: `/attachment_token/${image}`,
+    })),
+  ],
+  veldyr: [
+    {
+      // assets/data/promissory_notes/ds.json:317-325 (Branch Office - Tax Haven, faction veldyr).
+      id: "veldyrtaxhaven",
+      name: "Tax Haven",
+      count: 1,
+      description:
+        "Branch Office attachment: attached to a non-home planet without a Branch Office; its influence value is increased by 1.",
+      icon: "/attachment_token/attachment_veldyrtaxhaven.png",
+    },
+    {
+      // assets/data/promissory_notes/ds.json:330-338 (Branch Office - Broadcast Hub, faction veldyr).
+      id: "veldyrbroadcasthub",
+      name: "Broadcast Hub",
+      count: 1,
+      description:
+        "Branch Office attachment: attached to a non-home planet without a Branch Office; its influence value is increased by 1.",
+      icon: "/attachment_token/attachment_veldyrbroadcasthub.png",
+    },
+    {
+      // assets/data/promissory_notes/ds.json:343-351 (Branch Office - Reserve Bank, faction veldyr).
+      id: "veldyrreservebank",
+      name: "Reserve Bank",
+      count: 1,
+      description:
+        "Branch Office attachment: attached to a non-home planet without a Branch Office; its resource value is increased by 1.",
+      icon: "/attachment_token/attachment_veldyrreservebank.png",
+    },
+    {
+      // assets/data/promissory_notes/ds.json:356-364 (Branch Office - Orbital Shipyard, faction veldyr).
+      id: "veldyrorbitalshipyard",
+      name: "Orbital Shipyard",
+      count: 1,
+      description:
+        "Branch Office attachment: attached to a non-home planet without a Branch Office; its resource value is increased by 1.",
+      icon: "/attachment_token/attachment_veldyrorbitalshipyard.png",
+    },
+  ],
+  rohdhna: [
+    {
+      // assets/data/promissory_notes/ds.json:278-286 (Automatons, faction rohdhna).
+      id: "automatons",
+      name: "Automatons",
+      count: 1,
+      description:
+        "Attached by Rohdhna's Automatons promissory note; the planet has PRODUCTION 3 as if it were a unit.",
+      icon: "/attachment_token/attachment_automatons.png",
+    },
+  ],
+  khrask: [
+    {
+      // assets/data/abilities/ds.json:298-302 (Garden Worlds, faction khrask).
+      id: "garden_worlds",
+      name: "Garden World",
+      count: 1,
+      description:
+        "Garden Worlds ability: apply +1 to the resource values of planets you control that do not contain 1 or more ground forces.",
+      icon: "/attachment_token/attachment_garden_worlds.png",
+    },
+  ],
+  olradin: [
+    {
+      // assets/data/units/ds.json:1557-1569 (Exemplar Malus, faction olradin).
+      id: "olradin_mech_res",
+      name: "Exemplar Resource",
+      count: 1,
+      description:
+        "Exemplar Malus: if this planet contains no more than 1 of your mechs, apply +1 to its resource value.",
+      icon: "/attachment_token/attachment_olradin_mech_res.png",
+    },
+    {
+      // assets/data/units/ds.json:1573-1585 (Exemplar Bonum, faction olradin).
+      id: "olradin_mech_inf",
+      name: "Exemplar Influence",
+      count: 1,
+      description:
+        "Exemplar Bonum: if this planet contains no more than 1 of your mechs, apply +1 to its influence value.",
+      icon: "/attachment_token/attachment_olradin_mech_inf.png",
+    },
+  ],
 };
 
 /** Specjalne komponenty frakcji o danym id (pusta lista, gdy frakcja nie ma żadnych). */

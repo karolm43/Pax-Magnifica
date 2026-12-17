@@ -202,6 +202,30 @@ def test_no_official_blue_reverie_component_leaks_into_the_mirror() -> None:
     assert reworked == {target for _category, target, _fields in BLUE_REVERIE_REWORKS}
 
 
+def test_ds_leaders_map_to_existing_emoji_portraits() -> None:
+    codex = _codex()
+    leaders = codex["leaders"]
+    mapped = {
+        leader_id: str(record["imagePath"])
+        for leader_id, record in leaders.items()
+        if record.get("imagePath")
+    }
+    assert mapped, "no DS leader portraits mapped"
+    unmatched = sorted(set(leaders) - set(mapped))
+    assert unmatched == [], f"unmatched DS leaders: {unmatched}"
+    for leader_id, image_path in mapped.items():
+        assert image_path.startswith("/emojis/leaders/ds/"), (leader_id, image_path)
+        assert (ROOT / "assets" / image_path.lstrip("/")).is_file(), (
+            f"{leader_id}: {image_path} missing on disk"
+        )
+        assert Path(image_path).stem.casefold() == leader_id.casefold(), (
+            f"{leader_id}: unexpected portrait {image_path}"
+        )
+    # Ghemina has two heroes; each maps to its own file.
+    assert mapped["gheminaherolady"].endswith("/GheminaHeroLady.png")
+    assert mapped["gheminaherolord"].endswith("/GheminaHeroLord.png")
+
+
 def test_edyn_uses_the_blue_reverie_starting_tech_override() -> None:
     config = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
     assert any("not an enabled game source" in line for line in config["_doc"])

@@ -13,12 +13,13 @@
  * - The Keleres family collapses to one gallery card and one prev/next slot.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FactionInfo } from "@/api/useNewGame";
 import { fetchLabIndex, loadLab, openLabGame } from "@/domains/library/labApi";
+import { factions as dsFactions } from "@/entities/data/dsCodex";
 import { PAX_CONTENT_SET } from "@/entities/data/officialSources";
 import {
   setVariantData,
@@ -498,6 +499,161 @@ describe("keleres family page", () => {
   });
 });
 
+describe("codex Discordant Stars (PAX only)", () => {
+  it("PAX off: no Discordant Stars group and no page for a DS URL", async () => {
+    mockCodexFetch([SOL_SOURCE]);
+    renderCodexRoute("/codex");
+
+    expect(
+      await screen.findByRole("link", { name: "Federation of Sol" }),
+    ).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Discordant Stars" })).toBeNull();
+    expect(screen.queryByRole("link", { name: /Tnelis Syndicate/i })).toBeNull();
+  });
+
+  it("PAX off: a direct DS URL shows the not-found state", async () => {
+    mockCodexFetch([SOL_SOURCE]);
+    renderCodexRoute("/codex/tnelis");
+
+    expect(await screen.findByText(/No codex entry for/)).toBeVisible();
+    expect(screen.getByText(/tnelis/)).toBeVisible();
+  });
+
+  it("PAX on: the gallery shows a Discordant Stars group with 34 factions", async () => {
+    const user = userEvent.setup();
+    useSettingsStore.getState().updateSettings({ paxDefault: true });
+    mockCodexFetch([]);
+    renderCodexRoute("/codex");
+
+    const chip = await screen.findByRole("button", { name: "Discordant Stars" });
+    await user.click(chip);
+
+    const list = await screen.findByRole("list", { name: "Factions" });
+    expect(within(list).getAllByRole("link")).toHaveLength(34);
+    expect(Object.keys(dsFactions)).toHaveLength(34);
+    expect(
+      within(list).getByRole("link", { name: dsFactions.tnelis.name }),
+    ).toHaveAttribute("href", "/codex/tnelis");
+  });
+
+  it("PAX on: a DS page shows its components, Blue Reverie text and no Try it", async () => {
+    const user = userEvent.setup();
+    useSettingsStore.getState().updateSettings({ paxDefault: true });
+    vi.mocked(fetchLabIndex).mockClear();
+    vi.mocked(fetchLabIndex).mockResolvedValue({
+      "units:tnelis_mech": [
+        { file: "tnelis_mech.json", test: "t", seat: "p1", content: null, name: "Daedalon" },
+      ],
+    });
+    mockCodexFetch([SOL_SOURCE]);
+    renderCodexRoute("/codex/tnelis");
+
+    expect(
+      await screen.findByRole("heading", { name: dsFactions.tnelis.name }),
+    ).toBeVisible();
+
+    const summary = screen.getByRole("region", { name: /abilities and faction components/i });
+    for (const text of [
+      "Plausible Deniability",
+      "Information Brokers",
+      "Stealth Corps",
+      "Blockade Runner II",
+      "Daedalon Flight System",
+      "Hidden Hardpoints",
+      "Plots Within Plots",
+      "Principia Aneris",
+      "Daedalon",
+    ]) {
+      expect(summary).toHaveTextContent(text);
+    }
+
+    // Leaders strip resolves the DS leader records and their emoji portraits.
+    expect(screen.getByRole("img", { name: "Davish S'Norri" })).toHaveAttribute(
+      "src",
+      "/static/emojis/leaders/ds/TnelisAgent.png",
+    );
+    expect(screen.getByRole("img", { name: "Fillipo Rois" })).toBeVisible();
+    expect(screen.getByRole("img", { name: "Turra Sveyar" })).toBeVisible();
+
+    // The mech is the Blue Reverie rework (Daedalon text).
+    await user.click(screen.getByRole("button", { name: /Daedalon$/ }));
+    expect(
+      await screen.findByText(/After you move 1 or more destroyers into a non-home system/),
+    ).toBeVisible();
+
+    // Display only: no lab save lookup and no "Try it" button.
+    expect(fetchLabIndex).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: /try it/i })).toBeNull();
+  });
+
+  /** A DS page's component detail card shows the DS faction icon (same component as official). */
+  function factionIconImg() {
+    return screen
+      .getAllByRole("img")
+      .find((img) => img.getAttribute("src") === "/static/factions/tnelis.png");
+  }
+
+  it.each([
+    ["faction tech", /Daedalon Flight System/],
+    ["promissory note", /Plots Within Plots/],
+    ["breakthrough", /Hidden Hardpoints/],
+  ])("PAX on: a DS page shows the faction icon on the %s card", async (_kind, name) => {
+    const user = userEvent.setup();
+    useSettingsStore.getState().updateSettings({ paxDefault: true });
+    mockCodexFetch([SOL_SOURCE]);
+    renderCodexRoute("/codex/tnelis");
+
+    expect(
+      await screen.findByRole("heading", { name: dsFactions.tnelis.name }),
+    ).toBeVisible();
+    await user.click(await screen.findByRole("button", { name }));
+    expect(factionIconImg()).toBeDefined();
+  });
+
+  it("PAX on: a DS home planet card shows the faction icon", async () => {
+    const user = userEvent.setup();
+    useSettingsStore.getState().updateSettings({ paxDefault: true });
+    mockCodexFetch([SOL_SOURCE]);
+    renderCodexRoute("/codex/tnelis");
+
+    expect(
+      await screen.findByRole("heading", { name: dsFactions.tnelis.name }),
+    ).toBeVisible();
+    await user.click(screen.getByRole("button", { name: /Discordia/ }));
+    // The faction-homeworld flag is decorative (alt=""), so locate it in the
+    // opened planet dossier by its type line, then check its image source.
+    const typeLine = await screen.findByText("Faction homeworld");
+    let node: HTMLElement | null = typeLine;
+    let planetIcon: HTMLImageElement | null = null;
+    while (node && node !== document.body) {
+      const found = node.querySelector<HTMLImageElement>(
+        'img[src="/static/factions/tnelis.png"]',
+      );
+      if (found) {
+        planetIcon = found;
+        break;
+      }
+      node = node.parentElement;
+    }
+    expect(planetIcon).not.toBeNull();
+  });
+
+  it("PAX on: Edyn shows the Blue Reverie starting-tech sentence and its Sigil token", async () => {
+    useSettingsStore.getState().updateSettings({ paxDefault: true });
+    mockCodexFetch([SOL_SOURCE]);
+    renderCodexRoute("/codex/edyn");
+
+    expect(
+      await screen.findByRole("heading", { name: dsFactions.edyn.name }),
+    ).toBeVisible();
+    expect(
+      screen.getByText("Choose any 2 technologies that have different colors and no prerequisites."),
+    ).toBeVisible();
+    const summary = screen.getByRole("region", { name: /abilities and faction components/i });
+    expect(summary).toHaveTextContent("Sigil token");
+  });
+});
+
 describe("codex PAX content set", () => {
   it("shows the PAX variant consistently in the gallery with PAX on from the menu", async () => {
     useSettingsStore.getState().updateSettings({ paxDefault: true });
@@ -542,6 +698,82 @@ describe("codex PAX content set", () => {
     expect(calls.some((url) => url.includes("/web-data"))).toBe(true);
     expect(calls.some((url) => url.includes("/api/public/variant-data/"))).toBe(false);
     expect(calls.some((url) => url.includes("/public/game/local/variant-data"))).toBe(false);
+  });
+
+  it("waits for the running PAX game document before deciding a DS URL is not found", async () => {
+    let resolveFactions!: (response: Response) => void;
+    const factions = new Promise<Response>((resolve) => {
+      resolveFactions = resolve;
+    });
+    let resolveWebData!: (response: Response) => void;
+    const webData = new Promise<Response>((resolve) => {
+      resolveWebData = resolve;
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const url = urlOf(input);
+        if (url.endsWith("/factions")) return factions;
+        if (url.includes("/web-data")) return webData;
+        if (url.includes("/variant-data")) return json(PAX_PAYLOAD);
+        return json({});
+      }),
+    );
+    renderCodexRoute("/codex/tnelis?from=game&game=local");
+
+    // The game document (and with it the PAX flag) is still loading: no false not-found.
+    expect(await screen.findByText(/Loading the codex entry for/)).toBeVisible();
+    await act(async () => {
+      resolveFactions(await json([SOL_SOURCE]));
+    });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(screen.getByText(/Loading the codex entry for/)).toBeVisible();
+    expect(screen.queryByText(/No codex entry for/)).toBeNull();
+
+    await act(async () => {
+      resolveWebData(await json({ cardPool: { variants: [PAX_CONTENT_SET] } }));
+    });
+    expect(
+      await screen.findByRole("heading", { name: dsFactions.tnelis.name }),
+    ).toBeVisible();
+  });
+
+  it("waits for the running PAX game document before showing the DS gallery group", async () => {
+    let resolveFactions!: (response: Response) => void;
+    const factions = new Promise<Response>((resolve) => {
+      resolveFactions = resolve;
+    });
+    let resolveWebData!: (response: Response) => void;
+    const webData = new Promise<Response>((resolve) => {
+      resolveWebData = resolve;
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const url = urlOf(input);
+        if (url.endsWith("/factions")) return factions;
+        if (url.includes("/web-data")) return webData;
+        if (url.includes("/variant-data")) return json(PAX_PAYLOAD);
+        return json({});
+      }),
+    );
+    renderCodexRoute("/codex?from=game&game=local");
+
+    expect(await screen.findByText(/Loading the codex/)).toBeVisible();
+    await act(async () => {
+      resolveFactions(await json([SOL_SOURCE]));
+    });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    // Still waiting on the game document: the gallery (without DS) must not flash.
+    expect(screen.getByText(/Loading the codex/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Discordant Stars" })).toBeNull();
+
+    await act(async () => {
+      resolveWebData(await json({ cardPool: { variants: [PAX_CONTENT_SET] } }));
+    });
+    expect(
+      await screen.findByRole("button", { name: "Discordant Stars" }),
+    ).toBeVisible();
   });
 
   it("shows the PAX variant from a running PAX game (from-game, positive)", async () => {

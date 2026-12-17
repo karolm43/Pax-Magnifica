@@ -1,3 +1,4 @@
+import type { Ability as AbilityData } from "@/entities/data/types";
 import { getAbility, getAbilityKind } from "@/entities/lookup/abilities";
 import { DetailsCard } from "@/shared/ui/DetailsCard";
 import { CardLore } from "@/shared/ui/DetailsCard/CardLore";
@@ -6,10 +7,12 @@ import { ABILITY_KIND_LABEL, AbilityMark } from "./AbilityMark";
 
 type Props = {
   abilityId: string;
+  /** Faction record override (Codex DS catalog; omitted = official lookup). */
+  ability?: AbilityData;
 };
 
-export function AbilityDetailsCard({ abilityId }: Props) {
-  const ability = getAbility(abilityId);
+export function AbilityDetailsCard({ abilityId, ability: abilityOverride }: Props) {
+  const ability = abilityOverride ?? getAbility(abilityId);
 
   if (!ability) return null;
 

@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import type { Planet } from "@/entities/data/types";
 import { PlanetCardCore, usePlanetCardModel } from "@/shared/ui/PlanetCard";
 import { lookupLoreOr } from "@/entities/lore/lookupLore";
 import { DetailsCard } from "@/shared/ui/DetailsCard";
@@ -8,6 +9,8 @@ import { PlanetActionCardsSection } from "../PlanetAbilityDetailsCard/PlanetActi
 type Props = {
   planetId: string;
   planetTile?: TilePlanet;
+  /** Record override (Codex DS catalog; omitted = official lookup). */
+  planet?: Planet;
 };
 
 /**
@@ -16,8 +19,8 @@ type Props = {
  * legendary ability and attachments; this file only stacks them into
  * `DetailsCard` and adds the sheet's own lore/action-card sections.
  */
-export function PlanetDetailsCard({ planetId, planetTile }: Props) {
-  const model = usePlanetCardModel(planetId, { tile: planetTile });
+export function PlanetDetailsCard({ planetId, planetTile, planet }: Props) {
+  const model = usePlanetCardModel(planetId, { tile: planetTile, planet });
   if (!model) return null;
 
   const planetLore = lookupLoreOr(

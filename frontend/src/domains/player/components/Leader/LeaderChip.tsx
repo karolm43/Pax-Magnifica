@@ -2,9 +2,10 @@ import type { KeyboardEvent } from "react";
 import { IconLock } from "@tabler/icons-react";
 import { useDisclosure } from "@/hooks/useDisclosure";
 import { SmoothPopover } from "@/shared/ui/SmoothPopover";
+import type { LeaderData } from "@/entities/data/types";
 import { LeaderDetailsCard } from "@/domains/cards/components/LeaderDetailsCard";
 import { getLeaderById } from "@/entities/lookup/leaders";
-import { showLeader } from "@/entities/lookup/showLeader";
+import { leaderPortraitSrc } from "@/entities/lookup/showLeader";
 import styles from "./Leader.module.css";
 import { RankChevrons } from "./RankChevrons";
 import { lowPriorityImageProps } from "@/shared/ui/imageLoading";
@@ -12,6 +13,8 @@ import { searchKey, searchTarget } from "@/domains/search/searchKeys";
 
 type Props = {
   id: string;
+  /** Faction record override (Codex DS catalog; omitted = official lookup). */
+  leader?: LeaderData;
   type: "agent" | "commander" | "hero";
   exhausted: boolean;
   locked: boolean;
@@ -43,6 +46,7 @@ function getLeaderState(exhausted: boolean, locked: boolean, purged = false) {
  */
 export function LeaderChip({
   id,
+  leader: leaderOverride,
   type,
   exhausted,
   locked,
@@ -57,11 +61,12 @@ export function LeaderChip({
   const opened = controlledOpened ?? disclosure.opened;
   const setOpened = onOpenChange ?? disclosure.setOpened;
   const toggle = () => setOpened(!opened);
-  const leaderData = getLeaderById(id);
+  const leaderData = leaderOverride ?? getLeaderById(id);
   if (!leaderData) return null;
 
   const state = getLeaderState(exhausted, locked, purged);
-  const showPortrait = !locked && showLeader(leaderData.source);
+  const portraitSrc = leaderPortraitSrc(leaderData);
+  const showPortrait = !locked && portraitSrc !== undefined;
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== "Enter" && event.key !== " ") return;
     event.preventDefault();
@@ -89,7 +94,7 @@ export function LeaderChip({
             {showPortrait ? (
               <img
                 {...lowPriorityImageProps}
-                src={`/leaders/${id}.webp`}
+                src={portraitSrc}
                 alt=""
               />
             ) : (
@@ -122,7 +127,7 @@ export function LeaderChip({
         </div>
       </SmoothPopover.Target>
       <SmoothPopover.Dropdown p={0}>
-        <LeaderDetailsCard leaderId={id} />
+        <LeaderDetailsCard leaderId={id} leader={leaderData} />
       </SmoothPopover.Dropdown>
     </SmoothPopover>
   );

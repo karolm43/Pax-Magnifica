@@ -58,6 +58,7 @@ DS_SOURCE = "ds"
 BLUE_REVERIE_SOURCE = "blue_reverie"
 CONFIG_PATH = config.ASSETS_DIR / "config" / "ds_codex.json"
 OUTPUT_PATH = DATA_DIR / "dsCodex.ts"
+LEADER_EMOJI_DIR = config.ASSETS_DIR / "emojis" / "leaders" / "ds"
 
 PLANET_HOME_SOURCES = frozenset({DS_SOURCE, "eronous"})
 
@@ -196,6 +197,46 @@ def _emit_entry(section: Section, entry: Mapping[str, Any]) -> dict[str, Any]:
             value = _clean_url(value, section, entry)
         emitted[field.name] = _clean_asset_value(value)
     return emitted
+
+
+def _leader_image_index() -> dict[str, str]:
+    """Case-folded leader-id stem -> logical asset path of its DS emoji portrait."""
+    index: dict[str, str] = {}
+    if LEADER_EMOJI_DIR.is_dir():
+        for path in sorted(LEADER_EMOJI_DIR.glob("*.png")):
+            index[path.stem.casefold()] = f"/emojis/leaders/ds/{path.name}"
+    return index
+
+
+def _leader_image_path(
+    leader_id: str,
+    faction: str,
+    role: str,
+    index: Mapping[str, str],
+) -> str | None:
+    """DS leader portrait, matched deterministically by faction + role.
+
+    Filenames are CamelCase of `<faction><role>` (e.g. ``AugersAgent.png``,
+    ``LiZhoAgent.png``); Ghemina's two heroes use ``HeroLady``/``HeroLord``,
+    which matches the leader id suffix (``gheminaherolady``/``gheminaherolord``).
+    """
+    stem = leader_id.casefold()
+    role_prefix = f"{faction}{role}".casefold()
+    if not faction or not stem.startswith(role_prefix):
+        return None
+    return index.get(stem)
+
+
+def _attach_leader_images(entries: list[dict[str, Any]], id_field: str) -> None:
+    """Set ``imagePath`` on every leader whose DS emoji portrait exists on disk."""
+    index = _leader_image_index()
+    for entry in entries:
+        leader_id = str(entry.get(id_field) or "")
+        faction = str(entry.get("faction") or "")
+        role = str(entry.get("type") or "")
+        image_path = _leader_image_path(leader_id, faction, role, index)
+        if image_path is not None:
+            entry["imagePath"] = image_path
 
 
 def _breakthroughs(raw: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
@@ -341,6 +382,8 @@ def build_codex() -> dict[str, dict[str, dict[str, Any]]]:
             ]
         if section.export_name == "breakthroughs":
             continue
+        if section.export_name == "leaders":
+            _attach_leader_images(entries, section.id_field)
         result[section.export_name] = {
             str(entry[section.id_field]): _emit_entry(section, entry)
             for entry in entries

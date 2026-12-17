@@ -1,4 +1,5 @@
 import { Image } from "@/ds";
+import type { PromissoryNote as PromissoryNoteData } from "@/entities/data/types";
 import { getPromissoryNoteData } from "@/entities/lookup/promissoryNotes";
 import { getAllianceCommander } from "@/entities/lookup/leaders";
 import { useFactionColors } from "@/hooks/useFactionColors";
@@ -15,6 +16,8 @@ import styles from "./PromissoryNoteCard.module.css";
 
 type Props = {
   promissoryNoteId: string;
+  /** Faction record override (Codex DS catalog; omitted = official lookup). */
+  promissoryNote?: PromissoryNoteData;
 };
 
 type Commander = NonNullable<ReturnType<typeof getAllianceCommander>>;
@@ -46,10 +49,20 @@ function CommanderAbility({ commander }: { commander: Commander }) {
   );
 }
 
-export function PromissoryNoteCard({ promissoryNoteId }: Props) {
+export function PromissoryNoteCard({
+  promissoryNoteId,
+  promissoryNote,
+}: Props) {
   const factionColorMap = useFactionColors();
   const gameData = useGameData();
-  const noteData = getPromissoryNoteData(promissoryNoteId, factionColorMap);
+  const noteData = promissoryNote
+    ? {
+        noteData: promissoryNote,
+        faction: promissoryNote.faction ?? "",
+        color: promissoryNote.color || undefined,
+        displayName: promissoryNote.name,
+      }
+    : getPromissoryNoteData(promissoryNoteId, factionColorMap);
 
   if (!noteData) return null;
 

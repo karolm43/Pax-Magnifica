@@ -258,10 +258,12 @@ export function buildPlanetCardModel(
     isExhausted?: boolean;
     /** Live values of a relic pseudo-planet (a real planet ignores them). */
     values?: PseudoPlanetValues;
+    /** Record override (Codex DS catalog; omitted = official lookup). */
+    planet?: Planet;
   } = {},
 ): PlanetCardModel | null {
   const pseudoData = buildPseudoPlanetData(planetId, options.values);
-  const data = pseudoData ?? getPlanetData(planetId);
+  const data = pseudoData ?? options.planet ?? getPlanetData(planetId);
   if (!data) return null;
 
   const isPseudoPlanet = pseudoData !== null;
@@ -335,14 +337,16 @@ export function usePlanetCardModel(
     tile?: TilePlanet;
     isExhausted?: boolean;
     values?: PseudoPlanetValues;
+    /** Record override (Codex DS catalog; omitted = official lookup). */
+    planet?: Planet;
   } = {},
 ): PlanetCardModel | null {
   const tileFromGame = usePlanet(planetId);
   const tile = options.tile ?? tileFromGame;
-  const { isExhausted, values } = options;
+  const { isExhausted, values, planet } = options;
 
   return useMemo(
-    () => buildPlanetCardModel(planetId, { tile, isExhausted, values }),
-    [planetId, tile, isExhausted, values],
+    () => buildPlanetCardModel(planetId, { tile, isExhausted, values, planet }),
+    [planetId, tile, isExhausted, values, planet],
   );
 }

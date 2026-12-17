@@ -199,6 +199,8 @@ export type LeaderData = {
   shrinkName?: boolean;
   searchTags?: string[];
   homebrewReplacesID?: string;
+  /** DS Codex-only portrait (logical asset path, e.g. `/emojis/leaders/ds/AugersAgent.png`). */
+  imagePath?: string;
   tfName?: string;
   tfTitle?: string;
   tfAbilityWindow?: string;

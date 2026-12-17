@@ -1,4 +1,5 @@
 import { Image } from "@/ds";
+import type { Tech as TechData } from "@/entities/data/types";
 import { DetailsCard } from "@/shared/ui/DetailsCard";
 import { CardLore } from "@/shared/ui/DetailsCard/CardLore";
 import { PaxCardMark } from "@/shared/ui/PaxCardMark";
@@ -16,6 +17,8 @@ import { assetUrl } from "@/shared/assets/resolveAsset";
 
 type Props = {
   techId: string;
+  /** Faction record override (Codex DS catalog; omitted = official lookup). */
+  tech?: TechData;
   /** Szerokość kontenera zamiast stałych 340 px (karta w liście wyboru). */
   fluid?: boolean;
 };
@@ -29,8 +32,6 @@ const TECH_TYPE_LABEL: Record<string, string> = {
   NONE: "Special",
   GENERICTF: "Special",
 };
-
-type TechData = NonNullable<ReturnType<typeof getTechData>>;
 
 function unitUpgradeImage(techId: string, techData: TechData) {
   if (!techData.types.includes("UNITUPGRADE")) return undefined;
@@ -71,8 +72,8 @@ function Prerequisites({ requirements }: { requirements?: string }) {
   );
 }
 
-export function TechCard({ techId, fluid = false }: Props) {
-  const techData = getTechData(techId);
+export function TechCard({ techId, tech: techOverride, fluid = false }: Props) {
+  const techData = techOverride ?? getTechData(techId);
 
   if (!techData) return null;
 

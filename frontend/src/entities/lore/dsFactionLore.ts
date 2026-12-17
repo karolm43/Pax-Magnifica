@@ -3,8 +3,8 @@
 // ───────────────────────────────────────────────────────────────────────────
 // WHERE TO PUT WHAT (all inside `DS_FACTION_LORE`, key = faction id, e.g. "axis"):
 //
-// Shown ONLY in the main menu transmission when PAX is switched on. These factions are
-// not playable and do not appear in the Codex, the lobby or anywhere else.
+// Shown in the main menu transmission and the read-only Faction Codex when PAX is switched
+// on. These factions are not playable and do not appear in the lobby or anywhere else.
 //
 // A faction appears in the rotation only when it has BOTH:
 //   1) a QUOTE (`quote`) — typed here; the menu shows only the quote (and `quoteAuthor`,

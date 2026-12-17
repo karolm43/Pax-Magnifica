@@ -33,7 +33,11 @@ import {
   FactionPortraitLayer,
   useFactionAccent,
 } from "@/domains/setup/FactionBackdrop";
-import { FactionSummary } from "@/domains/setup/FactionSummary";
+import {
+  FactionSummary,
+  officialFactionCatalog,
+  type FactionCatalog,
+} from "@/domains/setup/FactionSummary";
 import {
   familyOfVariant,
   VARIANT_FAMILIES,
@@ -43,8 +47,8 @@ import { DS_FACTION_LORE } from "@/entities/lore/dsFactionLore";
 import { getFactionLore, loreToBlocks } from "@/entities/lore/factionLore";
 import { LeaderDetailsCard } from "@/domains/cards/components/LeaderDetailsCard";
 import { useDisclosure } from "@/hooks/useDisclosure";
-import { getLeaderById } from "@/entities/lookup/leaders";
 import { variantData, withVariant } from "@/entities/lookup/variantData";
+import { assetUrl } from "@/shared/assets/resolveAsset";
 import { SmoothPopover } from "@/shared/ui/SmoothPopover";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon/CircularFactionIcon";
 import { MoreBelowCue, useMoreBelow } from "@/ds";
@@ -61,6 +65,11 @@ export interface FactionPreviewProps {
   factions: readonly FactionInfo[];
   /** PAX content set being created/shown; passed through to the summary. */
   pax?: boolean;
+  /**
+   * Component lookup resolver. Absent = the official lookups; the DS Codex
+   * passes a catalog that also resolves DS ids (leaders strip + summary).
+   */
+  catalog?: FactionCatalog;
   /** Caller-owned content above the stage (Codex: back link + lab "Try it"). */
   headerSlot?: ReactNode;
   /** Caller-owned content below the summary (Codex: prev/next navigation). */
@@ -89,12 +98,21 @@ export interface FactionPreviewProps {
  * `LeaderChip` in `FactionSummary` (which this strip replaces via
  * `hideLeaders`) and the other chips in the summary.
  */
-function LeaderArt({ leaderId, factionId }: { leaderId: string; factionId: string }) {
+function LeaderArt({
+  leaderId,
+  factionId,
+  catalog,
+}: {
+  leaderId: string;
+  factionId: string;
+  catalog: FactionCatalog;
+}) {
   const [failed, setFailed] = useState(false);
   const { opened, setOpened, toggle } = useDisclosure(false);
-  const data = getLeaderById(leaderId);
+  const data = catalog.getLeader(leaderId);
   const name = data?.name ?? leaderId;
   const role = data?.type ?? "leader";
+  const portraitSrc = data?.imagePath ? assetUrl(data.imagePath) : `/leaders/${leaderId}.webp`;
 
   return (
     <SmoothPopover opened={opened} onChange={setOpened}>
@@ -113,7 +131,7 @@ function LeaderArt({ leaderId, factionId }: { leaderId: string; factionId: strin
               </span>
             ) : (
               <img
-                src={`/leaders/${leaderId}.webp`}
+                src={portraitSrc}
                 alt={name}
                 className={styles.leaderPortrait}
                 loading="lazy"
@@ -128,7 +146,7 @@ function LeaderArt({ leaderId, factionId }: { leaderId: string; factionId: strin
         </button>
       </SmoothPopover.Target>
       <SmoothPopover.Dropdown p={0}>
-        <LeaderDetailsCard leaderId={leaderId} />
+        <LeaderDetailsCard leaderId={leaderId} leader={data} />
       </SmoothPopover.Dropdown>
     </SmoothPopover>
   );
@@ -138,6 +156,7 @@ export function FactionPreview({
   factionId,
   factions,
   pax = false,
+  catalog = officialFactionCatalog,
   headerSlot,
   footerSlot,
   onVariantSelect,
@@ -199,14 +218,14 @@ export function FactionPreview({
   const orderedLeaders = useMemo(() => {
     if (!stage) return [];
     const byType = (type: string) =>
-      stage.leaders.filter((id) => getLeaderById(id)?.type === type);
+      stage.leaders.filter((id) => catalog.getLeader(id)?.type === type);
     return [
       ...LEADER_ORDER.flatMap((type) => byType(type)),
       ...stage.leaders.filter(
-        (id) => !LEADER_ORDER.includes(getLeaderById(id)?.type as (typeof LEADER_ORDER)[number]),
+        (id) => !LEADER_ORDER.includes(catalog.getLeader(id)?.type as (typeof LEADER_ORDER)[number]),
       ),
     ];
-  }, [stage]);
+  }, [stage, catalog]);
 
   const family = faction ? familyOfVariant(faction.id) : null;
   const variantSwitch =
@@ -244,7 +263,7 @@ export function FactionPreview({
       <h2 className={styles.sectionHeading}>Leaders</h2>
       <div className={styles.leaderRow}>
         {orderedLeaders.map((id) => (
-          <LeaderArt key={id} leaderId={id} factionId={stage.id} />
+          <LeaderArt key={id} leaderId={id} factionId={stage.id} catalog={catalog} />
         ))}
       </div>
     </section>
@@ -256,6 +275,7 @@ export function FactionPreview({
       <FactionSummary
         faction={faction}
         pax={pax}
+        catalog={catalog}
         variantSwitch={variantSwitch}
         onActiveFactionChange={handleActiveFactionChange}
         hideLeaders

@@ -7,6 +7,7 @@
 
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { FactionInfo } from "@/api/useNewGame";
+import { getFactionImage } from "@/entities/lookup/factions";
 import { getLeaderById } from "@/entities/lookup/leaders";
 import { DS_FACTION_LORE } from "@/entities/lore/dsFactionLore";
 import {
@@ -256,7 +257,7 @@ export function FactionHeader({ faction }: { faction: FactionInfo }) {
     >
       <div className={styles.headInner}>
         <img
-          src={`/static/factions/${faction.id}.png`}
+          src={getFactionImage(faction.id)}
           alt=""
           className={styles.headIcon}
           onError={(e) => {
