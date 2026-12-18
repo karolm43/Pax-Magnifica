@@ -4,12 +4,33 @@ import { Select as BaseSelect } from "@base-ui/react/select";
 import { NumberField } from "@base-ui/react/number-field";
 import { Field } from "@base-ui/react/field";
 import cx from "clsx";
-import { useId, type CSSProperties, type ReactNode, type Ref } from "react";
+import { useId, type ComponentProps, type CSSProperties, type ReactNode, type Ref } from "react";
 import { Box, type BoxProps } from "./Box";
 import { CheckIcon } from "./buttons";
 import { getPortalRoot } from "./overlays";
 import type { SizeKey } from "./styleProps";
 import classes from "./ds.module.css";
+
+type RangeProps = Omit<ComponentProps<"input">, "type" | "min" | "max" | "value" | "defaultValue"> & {
+  min: number;
+  max: number;
+  value: number;
+};
+
+export function Range({ min, max, value, className, style, ...props }: RangeProps) {
+  const fraction = max > min ? Math.min(1, Math.max(0, (value - min) / (max - min))) : 0;
+  return (
+    <input
+      {...props}
+      type="range"
+      min={min}
+      max={max}
+      value={value}
+      className={cx(classes.range, className)}
+      style={{ ...style, "--range-fill": `${fraction * 100}%` } as CSSProperties}
+    />
+  );
+}
 
 /* ── Tabs ─────────────────────────────────────────────────────────────── */
 

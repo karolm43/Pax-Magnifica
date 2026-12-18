@@ -82,6 +82,8 @@
   --ds-ground-2: #101012;
   --ds-field: #0c0c0d;
   --ds-rail: #121214;
+  --ds-glass-rail: color-mix(in srgb, var(--ds-rail) 38%, transparent);
+  --ds-glass-filter: blur(3px) saturate(1.15);
   --ds-socket: #050506;
   --ds-trough: #070708;
   --ds-hair-rgb: 190 190 196;

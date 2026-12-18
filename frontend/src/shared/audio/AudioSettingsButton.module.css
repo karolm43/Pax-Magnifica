@@ -23,17 +23,6 @@
   text-align: right;
 }
 
-.range {
-  width: 100%;
-  accent-color: var(--ds-accent);
-  cursor: pointer;
-}
-
-.range:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
 .skip {
   display: inline-flex;
   align-items: center;

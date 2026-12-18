@@ -241,7 +241,7 @@ export function PannableMapView({ gameId }: { gameId: string }) {
         className={`dragscroll ${classes.mapArea}`}
         {...{ [TABLE_SCROLLER_ATTR]: "" }}
         {...tutorialTarget(TUTORIAL_TARGETS.map)}
-        style={{ width: "calc(100% - var(--activity-w, 0px))" }}
+        style={{ width: "100%" }}
       >
         <div ref={topRef} className={classes.mapTop} aria-hidden="true" />
         {isMobile && !hideZoomControls && (

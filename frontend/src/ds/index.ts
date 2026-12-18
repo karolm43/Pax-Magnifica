@@ -82,6 +82,7 @@ export {
   MultiSelect,
   TextInput,
   NumberInput,
+  Range,
   type SwitchProps,
   type ToggleChipProps,
   type SegmentedControlProps,

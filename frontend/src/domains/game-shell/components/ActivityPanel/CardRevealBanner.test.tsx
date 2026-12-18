@@ -1,4 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Activity, ActivityEntry } from "@/api/useBoardEditor";
 import { getExploration } from "@/entities/lookup/explorations";
@@ -102,6 +104,20 @@ describe("card reveals resolved by the engine (core.card_reveal)", () => {
       /Ala revealed 1 card/,
     );
     expect(within(region).getByRole("listitem")).toHaveTextContent(getExploration("aw1")!.name);
+  });
+
+  it.each([2, 3])("caps a %i-card reveal at the Council column width", (count) => {
+    const css = readFileSync(resolve(__dirname, "CardRevealBanner.module.css"), "utf8");
+    const rule = css.split(`.panel:has(.item:nth-child(${count}))`)[1]?.split("}")[0];
+    expect(rule).toContain(`width: min(100%, calc(${count} * var(--face-width)`);
+    expect(rule).toContain("var(--face-gap)");
+  });
+
+  it("centres incomplete reveal rows and aligns outcomes below equal-height faces", () => {
+    const css = readFileSync(resolve(__dirname, "CardRevealBanner.module.css"), "utf8");
+    expect(css).toMatch(/\.cards\s*\{[^}]*justify-content:\s*center/);
+    expect(css).toMatch(/\.item > :first-child\s*\{[^}]*flex:\s*1;/);
+    expect(css).toMatch(/\.outcome\s*\{[^}]*align-self:\s*center/);
   });
 
   it("the Activity feed tells each card and its fate, never a raw id", () => {

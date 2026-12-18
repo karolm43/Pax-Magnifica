@@ -376,22 +376,29 @@
   align-items: stretch;
 }
 
-/* A landscape tile keeps the whole card back and leaves two readable text
-   columns' worth of space for the name and play window, even at 720p. */
+/* Portrait tiles keep a whole back above the title, not beside it. */
 .fan .card {
-  display: grid;
-  grid-template-columns: 42px minmax(0, 1fr);
-  gap: 8px;
+  flex-direction: column;
+  gap: 5px;
   align-items: center;
-  width: 184px;
-  max-width: none;
-  min-height: 78px;
+  width: 108px;
+  text-align: center;
 }
 
-.fan .cardMeta { margin-top: 0; gap: 4px; }
+.fan .cardArt { max-width: clamp(42px, calc(5vh / var(--ui-scale)), 52px); }
+.fan .cardMeta { flex: 1; width: 100%; margin-top: 0; gap: 4px; align-content: space-between; }
 .fan .cardName { display: block; overflow: visible; overflow-wrap: anywhere; }
-.fan .cardTagText { white-space: normal; overflow-wrap: anywhere; }
-.fan .cardTag { letter-spacing: normal; text-transform: none; line-height: 1.25; }
+/* The full timing window is in the card inspector. A long trigger must not
+   stretch the whole row over the board. */
+.fan .cardTagText {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+.fan .cardTag { justify-content: center; letter-spacing: normal; text-transform: none; line-height: 1.25; }
 
 /* Cards remain to the right: the last visible tile fades out instead of ending under the edge. */
 .fanFrame[data-more]::after {
@@ -650,7 +657,7 @@
 /* Karta akcji, której nie wolno teraz zagrać: muted, grey edge + lock glyph (the quick view
    still works; the reason is in the tooltip and the quick view). */
 .card[data-locked] {
-  opacity: 0.55;
+  opacity: 0.78;
   filter: saturate(0.6);
 }
 
@@ -900,7 +907,7 @@
   display: flex;
   align-items: flex-start;
   gap: 6px;
-  max-width: 300px;
+  max-width: 262px;
   margin: 0;
   padding: 8px 12px;
   font-size: var(--text-meta, 12px);
@@ -910,7 +917,7 @@
 
 /* Quick view: how a playable card goes on the table (drag = the primary way, button = the other). */
 .cardHint {
-  max-width: 300px;
+  max-width: 262px;
   margin: 0;
   padding: 8px 12px;
   font-size: var(--text-meta, 12px);

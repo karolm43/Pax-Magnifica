@@ -84,7 +84,7 @@ Use measured tracks separated by `--ds-hud-gap`. Layers come only from `zIndexVa
 |---|---|
 | Top | Keep phase, tactical trail and current substep visible above labelled resources. Reserve the right end for utilities. Nothing covers the bar or the fixed reaction/held-play slot immediately below it. Use the shell’s lower clearance boundary, even in Council. |
 | Left | Turn order above guidance; chat takes the guidance slot, never the player rows. Put the latest notification in a reserved line here; history lives in Activity. |
-| Far right | Foldable Activity rail: searchable, exportable Round → Phase → player turn → step, timed headers and player-coloured names. Opening it takes width from the board. |
+| Far right | Foldable Activity rail: searchable, exportable Round → Phase → player turn → step, timed headers and player-coloured names. Glass overlays the board below the banner slot. Floating controls clear it; opening it never resizes the board. |
 | Inside right | Map tools at the top with counts inside their targets. Turn controls at the foot, phase above the full-width name. Own strategy cards directly above controls, status beside title, not stamped over text. |
 | Bottom centre | One hand between side tracks, counts on tabs, planets first. Keep payment exhaustion reachable; retract for map picks. No second hand summary. |
 | Centre | Fit all systems in the remainder. One small tactical step box; confirm every activation at its hex. Choose planets and systems on-map, technologies only in `TechnologyOverlay`. Keep shared VP badges in a row beside their mark; put objectives, laws and effects in readable panels, not map scenery. |

@@ -155,16 +155,19 @@
   border-radius: var(--ds-radius-lg);
 }
 
+/* Only floating controls clear the glass. The map scroller stays full width. */
 :global(:root:has([data-activity-rail]):not(:has([data-fullscreen-overlay]))) {
   --activity-w: clamp(340px, calc(19vw / var(--ui-scale)), 380px);
 }
 
 .eventsPanel {
-  top: var(--map-viewport-top);
+  top: max(var(--map-viewport-top), var(--banner-slot-h, 0px));
   bottom: 0;
   width: clamp(340px, calc(19vw / var(--ui-scale)), 380px);
-  background: var(--ds-ground);
-  border-left: 1px solid var(--ds-h14);
+  background: var(--ds-glass-rail);
+  backdrop-filter: var(--ds-glass-filter);
+  text-shadow: 0 1px 3px var(--ds-socket);
+  border-left: 1px solid var(--ds-h22);
   border-radius: 0;
 }
 

@@ -383,3 +383,53 @@
 
 :where(.modalFooter) { display: flex; align-items: center; justify-content: flex-end; gap: 8px; border-top: 1px solid var(--ds-h14); background: rgb(0 0 0 / 0.18); flex: none; }
 :where(.modal):focus-visible { outline: none; }
+.range {
+  --range-thumb: 14px;
+  --range-colour: var(--ds-cta);
+  appearance: none;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: var(--ds-btn-h-xs);
+  margin: 0;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  /* The thumb centre stops half a thumb short of either end. */
+  background: linear-gradient(to right, var(--range-colour) var(--range-fill), var(--ds-h35) 0)
+    center / calc(100% - var(--range-thumb)) 4px no-repeat;
+}
+
+.range:enabled:is(:hover, :active) {
+  --range-colour: var(--ds-cta-hi);
+}
+
+.range:focus-visible {
+  outline: var(--ds-focus-ring);
+  outline-offset: var(--ds-focus-gap);
+}
+
+.range:disabled {
+  --range-colour: var(--ds-ink-lo);
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* Engines drop the entire selector list if the other thumb is unknown. */
+.range::-webkit-slider-thumb {
+  appearance: none;
+  width: var(--range-thumb);
+  height: var(--range-thumb);
+  border-radius: 50%;
+  background: var(--range-colour);
+  box-shadow: 0 0 0 2px var(--ds-ground);
+}
+
+.range::-moz-range-thumb {
+  width: var(--range-thumb);
+  height: var(--range-thumb);
+  border: none;
+  border-radius: 50%;
+  background: var(--range-colour);
+  box-shadow: 0 0 0 2px var(--ds-ground);
+}

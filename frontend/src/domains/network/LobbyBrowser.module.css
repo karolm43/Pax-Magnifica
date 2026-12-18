@@ -32,7 +32,8 @@
 
 .content {
   gap: var(--ds-space-md);
-  height: clamp(510px, calc(74dvh / var(--ui-scale)), 590px);
+  margin-block: auto;
+  height: clamp(510px, calc(70dvh / var(--ui-scale)), 740px);
   display: flex;
   align-items: stretch;
 }

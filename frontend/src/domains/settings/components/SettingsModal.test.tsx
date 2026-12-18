@@ -48,11 +48,14 @@ describe("SettingsModal", () => {
     const stored = JSON.parse(localStorage.getItem("ti4_settings") ?? "{}") as Record<string, unknown>;
     expect(stored.uiScale).toBe(1.25);
     // Readout shows effective = auto x slider (auto derived from this window).
-    expect(screen.getByText(/\(auto \d+% x 125%\)/)).toBeInTheDocument();
+    expect(slider).toHaveAttribute("aria-valuetext", "125%");
+    expect(screen.getByText("125%")).toBeVisible();
+    expect(screen.getByText(/Auto \d+% · Effective \d+%/)).toBeVisible();
 
     await user.click(screen.getByRole("button", { name: "Reset" }));
     expect(useSettingsStore.getState().settings.uiScale).toBe(1);
     expect(slider).toHaveValue("1");
+    expect(slider).toHaveAttribute("aria-valuetext", "100%");
   });
 
   // T-0080: the eight variant switches are gone; PAX lives in the menu and the setup wizard.

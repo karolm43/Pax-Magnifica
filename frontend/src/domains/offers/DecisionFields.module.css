@@ -95,6 +95,20 @@
   align-items: flex-start;
 }
 
+/* ShownCards: centre the final row of read-only reveals as a group. */
+.tiles[data-rich][role="list"] {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.tiles[data-rich] > [role="listitem"] {
+  display: grid;
+  flex: 1 1 min(210px, 100%);
+  max-width: 320px;
+  min-width: 0;
+}
+
 .descr {
   display: block;
   margin-top: 2px;

@@ -19,7 +19,8 @@
   /* 22 (margines) + 268 (panel akcji) + 16 (odstęp) - karta nie nachodzi na panel. */
   right: calc(var(--activity-w, 0px) + 16px);
   bottom: calc(calc(100vh / var(--ui-scale)) - var(--hud-action-top, calc(100vh / var(--ui-scale))) + 6px);
-  width: 268px;
+  width: max-content;
+  min-width: 268px;
   padding-right: 64px;
   z-index: 200;
   display: flex;
@@ -109,7 +110,7 @@
 
 /* Wspólna wysokość slotu/karty. */
 .cardZone {
-  --card-h: 120px;
+  --card-h: clamp(154px, calc(19vh / var(--ui-scale)), 228px);
 }
 
 /*
@@ -124,8 +125,8 @@
   align-items: center;
   justify-content: center;
   height: var(--card-h);
-  aspect-ratio: 400 / 499;
-  padding: 7px;
+  width: calc(var(--card-h) * 0.74);
+  padding: 4px;
   border: 1px solid var(--ds-h22);
   border-radius: 14px;
   background:
@@ -145,7 +146,8 @@
 /* Wypełniony slot: subtelniejsza ramka (karta wypełnia miejsce). Nie przycina
    uniesionej na hover karty. */
 .slot[data-filled] {
-  border-color: var(--ds-h14);
+  background: var(--ds-ground);
+  border-color: var(--ds-h22);
   overflow: visible;
 }
 
@@ -175,6 +177,7 @@
  */
 .card {
   position: relative;
+  width: 100%;
   height: 100%;
   pointer-events: auto;
   animation: cardDeal 0.3s var(--ds-ease) both;
@@ -206,6 +209,10 @@
 
 .cardInner {
   position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
   height: 100%;
   transform-origin: bottom center;
   filter: drop-shadow(0 10px 20px rgba(0, 0, 0, 0.5));
@@ -224,7 +231,7 @@
 /* Zagrana karta — wygaszona. */
 .card[data-played] .cardImage,
 .card[data-played] .cardFallback {
-  filter: grayscale(1) brightness(0.45) contrast(0.9);
+  filter: saturate(0.45) brightness(0.8);
   transition: filter var(--ds-dur) var(--ds-ease);
 }
 
@@ -239,8 +246,9 @@
 
 .cardImage {
   display: block;
-  height: 100%;
-  width: auto;
+  min-height: 0;
+  flex: 1;
+  width: 100%;
   object-fit: contain; /* PNG: cały obraz, zero czarnego kafla */
   border-radius: 8px;
 }
@@ -248,6 +256,8 @@
 /* Fallback tekstowy (brak/zła grafika) — jedyny przypadek z tłem i ramką. */
 .cardFallback {
   display: grid;
+  min-height: 0;
+  flex: 1;
   place-content: center;
   gap: 8px;
   height: 100%;
@@ -328,10 +338,7 @@
 
 /* Znacznik „Played" — plakietka u dołu zagranej karty. */
 .playedBadge {
-  position: absolute;
-  left: 50%;
-  top: 85%;
-  transform: translate(-50%, -50%);
+  flex: none;
   padding: 2px 4px;
   font-family: var(--font-display);
   font-size: var(--text-data);
@@ -753,39 +760,26 @@
 /* Niski ekran (laptop 768-900 px): mniejsza karta strategii i ciaśniejsze przyciski -
    panel akcji i karta mieszczą się nad dolną krawędzią, nie wchodzą pod rękę ani centrum
    decyzji (sloty HUD: hooks/useHudMetric.ts). */
-.summary { display: none; }
+.summary {
+  width: 100%;
+  padding-block: 4px;
+  border-top: 3px solid var(--sc-hue);
+  border-radius: var(--ds-radius-sm);
+  text-align: center;
+  color: var(--ds-ink-hi);
+  font-weight: var(--weight-title);
+  font-size: var(--ds-fz-sm);
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
 
 @media (max-height: 900px) {
-  .cardZone {
-    --card-h: 66px;
-  }
   .dragGrip {
     height: 16px;
     margin-bottom: 4px;
   }
-  .slot {
-    width: 98px;
-    padding: 3px;
-    border-radius: var(--ds-radius-sm);
-    background: var(--ds-ground);
-  }
-  .card, .cardInner { width: 100%; }
-  .cardImage, .cardFallback { display: none; }
   .summary {
-    display: block;
-    padding: 4px 1px;
-    border-top: 2px solid var(--sc-hue);
-    text-align: center;
-    color: var(--ds-ink-hi);
-    font-weight: var(--weight-title);
     font-size: var(--text-data);
-    line-height: 1.15;
-    overflow-wrap: anywhere;
-  }
-  .playedBadge {
-    top: auto;
-    bottom: 0;
-    transform: translateX(-50%);
   }
   .playOverlay {
     inset: auto 0 0;

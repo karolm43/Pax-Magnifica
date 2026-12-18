@@ -3,7 +3,7 @@
  * przycisku na mapie (`AudioSettingsButton`) i zakładki „Sound” w Settings (menu i gra).
  */
 import { IconPlayerSkipForward } from "@tabler/icons-react";
-import { Switch } from "@/ds";
+import { Range, Switch } from "@/ds";
 import { useAudioSettings, type AudioSettings } from "./audioSettings";
 import { skipTrack } from "./music";
 import classes from "./AudioSettingsButton.module.css";
@@ -28,9 +28,7 @@ export function AudioSettingsPanel({ showSkip = true }: { showSkip?: boolean }) 
       {SLIDERS.map(({ key, label }) => (
         <label key={key} className={classes.row}>
           <span className={classes.label}>{label}</span>
-          <input
-            type="range"
-            className={classes.range}
+          <Range
             min={0}
             max={100}
             step={5}

@@ -144,11 +144,18 @@
   scrollbar-color: var(--ds-h28) transparent;
 }
 
+/* Keep type legible even when a bright planet pans directly behind the log.
+   The unused portion of the rail stays clear. */
+.list > section,
+.list > .empty {
+  background: color-mix(in srgb, var(--ds-socket) 58%, transparent);
+}
+
 .empty {
   margin: 0;
   padding: 16px 12px;
   font-size: var(--text-data);
-  color: var(--ds-ink-lo);
+  color: var(--ds-ink-hi);
 }
 
 .band {

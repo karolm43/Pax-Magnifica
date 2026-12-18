@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useParams } from "react-router-dom";
-import { Loader, Text, Tooltip } from "@/ds";
+import { Loader, Range, Text, Tooltip } from "@/ds";
 import {
   IconMap2,
   IconPlayerPauseFilled,
@@ -300,10 +300,7 @@ function Scrubber({
             R{mark.round}
           </span>
         ))}
-        <span className={classes.fill} style={{ width: `${pct(position)}%` }} />
-        <span className={classes.knob} style={{ left: `${pct(position)}%` }} />
-        <input
-          type="range"
+        <Range
           className={classes.range}
           min={0}
           max={total}

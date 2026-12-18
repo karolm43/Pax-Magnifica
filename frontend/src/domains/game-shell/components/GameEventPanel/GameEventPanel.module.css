@@ -523,18 +523,8 @@ section:first-child > .band {
 
 .track {
   position: relative;
-  height: 26px;
-}
-
-.track::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 12px;
-  height: 2px;
-  border-radius: 1px;
-  background: var(--ds-h22);
+  height: var(--ds-btn-h-xs);
+  margin-inline: 7px;
 }
 
 .track i {
@@ -544,27 +534,6 @@ section:first-child > .band {
   width: 1px;
   height: 8px;
   background: rgba(var(--ek), 0.4);
-  pointer-events: none;
-}
-
-.fill {
-  position: absolute;
-  left: 0;
-  top: 12px;
-  height: 2px;
-  background: var(--ds-accent);
-  pointer-events: none;
-}
-
-.knob {
-  position: absolute;
-  top: 6px;
-  width: 14px;
-  height: 14px;
-  margin-left: -7px;
-  border-radius: 50%;
-  background: var(--ds-ink-hi);
-  box-shadow: 0 0 0 3px rgb(var(--ds-accent-rgb) / 0.5);
   pointer-events: none;
 }
 
@@ -578,19 +547,11 @@ section:first-child > .band {
   pointer-events: none;
 }
 
-.range {
+.track .range {
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  opacity: 0;
-  cursor: pointer;
-}
-
-.range:focus-visible + .knob,
-.track:focus-within .knob {
-  box-shadow: 0 0 0 3px var(--ds-accent);
+  top: 0;
+  left: calc(var(--range-thumb) / -2);
+  width: calc(100% + var(--range-thumb));
 }
 
 .when {

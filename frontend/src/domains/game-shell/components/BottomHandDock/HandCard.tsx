@@ -359,7 +359,7 @@ export function HandCard({
           data-locked={locked || undefined}
           data-queued={state === "queued" || undefined}
           onClick={() => setOpen((v) => !v)}
-          // The full name is the accessible name (the tile clamps it to 2 lines); a queued
+          // The full name is the accessible name; a queued
           // tile names its state in the accessible name too, the reason stays the description.
           aria-label={state === "queued" ? `${name} (queued)` : name}
           aria-expanded={open}

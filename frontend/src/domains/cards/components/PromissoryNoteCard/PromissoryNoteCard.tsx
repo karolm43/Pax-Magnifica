@@ -97,7 +97,7 @@ export function PromissoryNoteCard({
   );
 
   return (
-    <DetailsCard width={340} color="cyan">
+    <DetailsCard width={264} color="cyan">
       <DetailsCard.Title
         title={
           <>

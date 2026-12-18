@@ -1,5 +1,5 @@
 import { useId, useState, useEffect, type ReactNode } from "react";
-import { Button, MoreBelowAnchor, NumberInput, Switch, SegmentedControl, Tabs } from "@/ds";
+import { Button, MoreBelowAnchor, NumberInput, Range, Switch, SegmentedControl, Tabs } from "@/ds";
 import frame from "@/ds/MenuModal.module.css";
 import { useSettingsStore } from "@/state/appStore";
 import { AppModal } from "@/shared/ui/AppModal";
@@ -308,25 +308,24 @@ export function SettingsModal({ opened, onClose, gameId }: SettingsModalProps) {
           <SettingGroup label="Interface">
             <SettingRow
               label="UI scale"
-              description="Size of the whole interface in this window. The automatic part follows the window size (1080p reference); this slider multiplies it. Remembered in this browser."
+              description="Adjust the automatic scale for this window. Saved in this browser only."
               htmlFor={uiScaleId}
             >
-              <span style={{ display: "inline-flex", gap: 8, alignItems: "center" }}>
-                <input
+              <span className={styles.scale}>
+                <Range
                   id={uiScaleId}
-                  type="range"
                   min={0.75}
                   max={1.5}
                   step={0.05}
                   value={settings.uiScale}
                   aria-label="UI scale"
+                  aria-valuetext={`${Math.round(settings.uiScale * 100)}%`}
                   onChange={(event) =>
                     handlers.updateSettings({ uiScale: Number(event.currentTarget.value) })
                   }
                 />
-                <span aria-live="polite">
-                  {Math.round(uiEffectiveScale * 100)}% (auto {Math.round(uiAutoScale * 100)}% x{" "}
-                  {Math.round(settings.uiScale * 100)}%)
+                <span className={styles.multiplier}>
+                  {Math.round(settings.uiScale * 100)}%
                 </span>
                 <Button
                   size="xs"
@@ -335,6 +334,9 @@ export function SettingsModal({ opened, onClose, gameId }: SettingsModalProps) {
                 >
                   Reset
                 </Button>
+                <span className={styles.scaleSummary} aria-live="polite">
+                  Auto {Math.round(uiAutoScale * 100)}% · Effective {Math.round(uiEffectiveScale * 100)}%
+                </span>
               </span>
             </SettingRow>
           </SettingGroup>

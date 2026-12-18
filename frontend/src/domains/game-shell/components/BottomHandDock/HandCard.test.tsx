@@ -123,7 +123,9 @@ describe("HandCard (hand dock card tile)", () => {
     const tile = block(".card");
     expect(tile).toMatch(/width:\s*min-content/);
     expect(tile).toMatch(/min-width:\s*84px/);
-    expect(block(".fan .card")).toMatch(/grid-template-columns:\s*42px minmax\(0, 1fr\)/);
+    expect(block(".fan .card")).toMatch(/flex-direction:\s*column/);
+    expect(block(".fan .card")).toMatch(/width:\s*108px/);
+    expect(block(".fan .cardTag")).toMatch(/justify-content:\s*center/);
     expect(block(".fan .cardName")).toMatch(/display:\s*block;\s*overflow:\s*visible/);
     expect(block(".fan .cardTagText")).toMatch(/white-space:\s*normal/);
     // The ellipsis tag never widens the tile.

@@ -1,9 +1,17 @@
 /* Reveal banner (CardRevealBanner): cards the engine revealed face up, each with its fate. */
 .panel {
+  --face-width: 264px;
+  --face-gap: 10px;
+  /* Padding, border and room for the list scrollbar. */
+  --frame: 36px;
+  box-sizing: border-box;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 10px;
-  width: 100%;
+  width: min(100%, 384px);
+  max-width: calc(100vw / var(--ui-scale) - var(--activity-w, 0px) - 32px);
+  max-height: calc(100dvh / var(--ui-scale) - max(var(--map-viewport-top, 0px), var(--banner-slot-h, 0px)) - var(--hand-dock-clear, 54px) - 32px);
   padding: 12px;
   color: var(--ds-ink);
   border: 1px solid var(--ds-h14);
@@ -11,6 +19,13 @@
   background: linear-gradient(180deg, rgb(16 20 33 / 0.98), rgb(8 11 19 / 0.98));
   box-shadow: 0 12px 34px rgb(0 0 0 / 0.55);
   pointer-events: auto;
+}
+
+.panel:has(.item:nth-child(2)) {
+  width: min(100%, calc(2 * var(--face-width) + var(--face-gap) + var(--frame)));
+}
+.panel:has(.item:nth-child(3)) {
+  width: min(100%, calc(3 * var(--face-width) + 2 * var(--face-gap) + var(--frame)));
 }
 
 .head {
@@ -21,6 +36,8 @@
 
 .title {
   flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
   margin: 0;
   font-size: 0.95rem;
 }
@@ -29,6 +46,27 @@
   font-size: max(var(--text-data), 0.8333em); /* bare <small> would fall under 12px (T-0296) */
   font-weight: 400;
   opacity: 0.8;
+}
+
+/* In the narrow seat column give the sentence its own line below the controls. */
+:global(body:has([data-council][data-fullscreen-overlay])) .head {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+:global(body:has([data-council][data-fullscreen-overlay])) .head > :first-child {
+  margin-right: auto;
+}
+
+:global(body:has([data-council][data-fullscreen-overlay])) .title {
+  order: 1;
+  flex-basis: 100%;
+  font-family: var(--ds-font-text);
+  font-size: var(--ds-fz-md);
+  line-height: 1.35;
+  letter-spacing: normal;
+  text-transform: none;
+  text-wrap: balance;
 }
 
 .close {
@@ -86,7 +124,9 @@
 .cards {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  justify-content: center;
+  overflow-y: auto;
+  gap: var(--face-gap);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -94,10 +134,18 @@
 
 .item {
   display: flex;
-  flex: 1 1 180px;
+  flex: 1 1 min(100%, 216px);
   flex-direction: column;
   gap: 6px;
-  max-width: 240px;
+  max-width: var(--face-width);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Exploration faces and action dossiers share a baseline for their outcomes. */
+.item > :first-child {
+  flex: 1;
+  max-width: 100%;
 }
 
 .outcome {

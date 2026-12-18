@@ -72,7 +72,7 @@ export function CardRevealPanel({
   const whoName = playerName(ctx, reveal.player);
   const count = reveal.cards.length;
   return (
-    <section className={classes.panel} role="region" aria-label="Revealed cards">
+    <section className={classes.panel} data-card-reveal role="region" aria-label="Revealed cards">
       <header className={classes.head}>
         {who?.faction ? (
           <CircularFactionIcon faction={who.faction} size={28} />

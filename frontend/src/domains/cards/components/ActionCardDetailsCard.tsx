@@ -29,7 +29,7 @@ export function ActionCardDetailsCard({ actionCardId, quick = false }: Props) {
 
   if (quick) {
     return (
-      <DetailsCard width={300} color="yellow">
+      <DetailsCard width={264} color="yellow">
         <DetailsCard.Title
           title={title}
           type="Action card"
@@ -45,7 +45,7 @@ export function ActionCardDetailsCard({ actionCardId, quick = false }: Props) {
   }
 
   return (
-    <DetailsCard width={340} color="yellow">
+    <DetailsCard width={264} color="yellow">
       <DetailsCard.Title
         title={title}
         type="Action card"

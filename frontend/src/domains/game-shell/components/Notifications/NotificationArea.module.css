@@ -22,6 +22,16 @@
   pointer-events: none;
 }
 
+/* Give multi-card reveals room on the board only. Council and invasion keep
+   their own track widths below; sibling notices retain the usual measure. */
+.area:where(:has(> [data-card-reveal])) {
+  width: min(838px, calc(100vw / var(--ui-scale) - var(--activity-w, 0px) - 32px));
+}
+
+.area:where(:has(> [data-card-reveal])) > :where(:not([data-card-reveal])) {
+  max-width: min(460px, 100%);
+}
+
 /* Okno pełnoekranowe zakrywa nagłówek — komunikaty na środku jego paska tytułu. */
 :global(body:has([data-fullscreen-overlay])) .area {
   top: max(calc(var(--map-viewport-top, 0px) + 12px), calc(var(--banner-slot-h, 0px) + 8px));
@@ -43,14 +53,14 @@
 
 /* The Galactic Council: the agenda card stands in the middle, so messages use the column of the
    left-hand seats, which holds no buttons. A floating reaction banner still owns the top slot
-   (T-0520): the column starts below it like every other rule above, instead of the old fixed
-   62px. The max-height keeps the column's bottom edge where it was (calc(100vh / var(--ui-scale)) - 278px) either way. */
+   (T-0520). Reserve the same 278px at the bottom regardless of which top slot is taller. */
 :global(body:has([data-council][data-fullscreen-overlay])) .area,
 :global(body:has([data-reaction-banner]):has([data-council][data-fullscreen-overlay])) .area {
-  top: max(62px, calc(var(--banner-slot-h, 0px) + 8px));
+  --council-notice-top: calc(max(var(--map-viewport-top), var(--banner-slot-h, 0px)) + 8px);
+  top: var(--council-notice-top);
   left: 16px;
   transform: none;
   width: 264px;
-  max-height: min(calc(calc(100vh / var(--ui-scale)) - 340px), calc(calc(100vh / var(--ui-scale)) - 286px - var(--banner-slot-h, 0px)));
+  max-height: calc(100vh / var(--ui-scale) - var(--council-notice-top) - 278px);
   overflow-y: auto;
 }
