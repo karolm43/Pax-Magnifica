@@ -1,6 +1,11 @@
 import { useEffect } from "react";
 import { prefersReducedMotion } from "@/shared/motion/motionPolicy";
-import { clientRectToLayoutRect, layoutViewportSize } from "@/utils/layoutViewport";
+import {
+  clientRectToLayoutRect,
+  clientToLayoutPx,
+  layoutViewportSize,
+} from "@/utils/layoutViewport";
+import { activityRailWidth, mapBand } from "@/state/activityRail";
 import type { SearchKey } from "./searchKeys";
 
 const MATCH_ATTR = "data-search-match";
@@ -55,6 +60,39 @@ function clearMarks(attribute: string) {
 const OVERSIZED_SHARE = 0.6;
 
 /**
+ * Centres a map hit in the visible map band left of the Activity glass, so a
+ * planet or system jump never lands under the rail (T-0720). Returns false when
+ * the hit has no measured map scroller (embedded maps, jsdom), so the caller
+ * falls back to `scrollIntoView`.
+ */
+function scrollMapHitIntoBand(hit: HTMLElement, behavior: ScrollBehavior): boolean {
+  const scroller = hit.closest<HTMLElement>("[data-table-scroller]");
+  if (!scroller) return false;
+  const scrollerRect = scroller.getBoundingClientRect();
+  const hitRect = hit.getBoundingClientRect();
+  if (!(scrollerRect.width > 0 && scrollerRect.height > 0)) return false;
+
+  // Layout px (T-0703): rect diffs are converted together with the scroller size.
+  const viewportWidth = clientToLayoutPx(scrollerRect.width);
+  const viewportHeight = clientToLayoutPx(scrollerRect.height);
+  const band = mapBand(viewportWidth, activityRailWidth());
+  const hitLeft = clientToLayoutPx(hitRect.left - scrollerRect.left);
+  const hitTop = clientToLayoutPx(hitRect.top - scrollerRect.top);
+  const hitWidth = clientToLayoutPx(hitRect.width);
+  const hitHeight = clientToLayoutPx(hitRect.height);
+  const left =
+    hitWidth > band.width * OVERSIZED_SHARE
+      ? scroller.scrollLeft + hitLeft
+      : scroller.scrollLeft + hitLeft + hitWidth / 2 - band.centre;
+  const top =
+    hitHeight > viewportHeight * OVERSIZED_SHARE
+      ? scroller.scrollTop + hitTop
+      : scroller.scrollTop + hitTop + hitHeight / 2 - viewportHeight / 2;
+  scroller.scrollTo({ left: Math.max(0, left), top: Math.max(0, top), behavior });
+  return true;
+}
+
+/**
  * Moves the "you are here" mark to one hit and brings it into view. A target
  * wider or taller than most of the viewport (a whole player card) is aligned by
  * its leading edge, since centring it would push its header off screen.
@@ -66,9 +104,10 @@ export function focusSearchHit(hit: HTMLElement) {
   // Layout px (T-0703): rect and viewport converted together (ratio unchanged).
   const rect = clientRectToLayoutRect(hit.getBoundingClientRect());
   const viewport = layoutViewportSize();
-  const reduceMotion = prefersReducedMotion();
+  const behavior: ScrollBehavior = prefersReducedMotion() ? "auto" : "smooth";
+  if (isMapHit(hit) && scrollMapHitIntoBand(hit, behavior)) return;
   hit.scrollIntoView({
-    behavior: reduceMotion ? "auto" : "smooth",
+    behavior,
     block: rect.height > viewport.height * OVERSIZED_SHARE ? "start" : "center",
     inline: rect.width > viewport.width * OVERSIZED_SHARE ? "start" : "center",
   });

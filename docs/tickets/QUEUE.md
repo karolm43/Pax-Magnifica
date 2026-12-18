@@ -73,6 +73,7 @@ One line per idea: date - what - who asked. Promoted to a ticket only after the 
 - 2026-12-17 - Discordant Stars factions playable in PAX (rules + hooks for the 34 factions, with the Blue Reverie DS
   reworks; DS action cards and relics decided then); the Codex block DS-0 only displays them - user.
 - 2026-12-18 - T-0715 review nits: a same-event offer from a later nested fire joins the REACTION queue at the tail, not at its 54.2 position (`src/core/triggers.py:409-417`, untested); R54.7(b) citation omits `R_abilities rules-reference/18` (agenda/strategy clockwise); `_ANSWER_IN_FLIGHT` keyed by player id only (ContextVar would be cleaner) - orchestrator (T-0715).
+- 2026-12-18 - replay auto-scroll (`frontend/src/hooks/useScrollToReplayHighlight.ts:36-40`) still centres in the full map width, under the Activity glass; reuse the T-0720 band helper - orchestrator (T-0720 review).
 
 ## Active Queue
 
@@ -586,7 +587,7 @@ PAX ruling slices (T-0342 wave 3; tests only; never two tickets on the same test
 | T-0707 pending decision always has a window (O6) | builder | T-0708 (one e2e at a time) | `frontend/src/domains/offers/{AbilityPrompts,OffersModal,DecisionColumn}.tsx` (+ tests), `frontend/src/domains/game-shell/components/BottomHandDock/ReactionPauseBanner.tsx` | done |
 | T-0719 trading table visible to the opener (O7) | builder | T-0707 (same `domains/offers`) | `frontend/src/domains/offers/TransactionOfferPrompt.tsx` (+ test) | open |
 | T-0709 window sheets skip stale shots | builder | - (block 10a; not during a narrowed e2e of another ticket) | `scripts/window_sheets.py`, `tests/test_window_sheets.py`, `frontend/e2e/audit/windows.audit.ts` | done |
-| T-0720 fit board / scroll-to-planet centre beside the Activity glass | builder | T-0719 (frontend lane serial) | `frontend/src/domains/game-shell/components/layouts/PannableMapView.tsx`, scroll-to-planet helper, `frontend/src/state/activityRail.ts`, `+.../layouts/fitBoard.test.ts` | open |
+| T-0720 fit board / scroll-to-planet centre beside the Activity glass | builder | T-0719 (frontend lane serial) | `frontend/src/domains/game-shell/components/layouts/PannableMapView.tsx`, scroll-to-planet helper, `frontend/src/state/activityRail.ts`, `+.../layouts/fitBoard.test.ts` | done |
 | T-0714 width/height breakpoints follow the scaled layout width | builder | T-0720, T-0711 (touches every CSS file: no designer may run beside it) | `frontend/src/state/uiScale.ts` (+ test), every `frontend/src/**/*.css` with a width/height `@media`, `+frontend/src/styles/noWindowMediaQueries.test.ts` | open |
 | T-0710 designer: battle + invasion scenes fit (O1, S2, N3) | designer | T-0708 | `frontend/src/domains/battle/**`, `frontend/src/domains/invasion/**`, `frontend/src/domains/map/components/{CapacityModal,FleetPoolModal}*` (look) | open |
 | T-0711 designer: decision windows and action panel fit (O2, O3, O5, O9, N2, N5) | designer | T-0710 (one designer at a time), T-0708 | `frontend/src/domains/production/**`, `frontend/src/domains/strategy/**`, `frontend/src/shared/ui/AppModal.tsx`, `frontend/src/ds/**`, `StatusPhasePanel/**`, tactical action panel (look) | open |

@@ -1,4 +1,4 @@
-import { useRef, type RefObject } from "react";
+import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { Box } from "@/ds";
 import classes from "@/shared/ui/map/MapUI.module.css";
 import { InteractiveMapRenderer } from "@/domains/map/components/renderer/InteractiveMapRenderer";
@@ -39,6 +39,17 @@ import { TABLE_SCROLLER_ATTR, useTableNav } from "@/domains/navigation/tableNav"
 import { useTableView, useTableViewObserver } from "@/domains/navigation/useTableView";
 import { SeatBar } from "@/domains/navigation/SeatBar";
 import { useCleanView } from "@/domains/navigation/cleanView";
+import { UI_SCALE_EVENT } from "@/utils/layoutViewport";
+import {
+  activityRailWidth,
+  fitBoardScrollLeft,
+  fitBoardWidth,
+  mapBand,
+} from "@/state/activityRail";
+import {
+  FULLSCREEN_OVERLAY_SELECTOR,
+  useDomPresence,
+} from "@/hooks/useDecisionZone";
 
 /** DESIGN.md's stated gap between the board's outermost paint and the chrome. */
 const BOARD_CLEARANCE = 20;
@@ -58,12 +69,17 @@ export function boardGeometry(
   unscaledWidth: number,
   zoom: number,
   painted: ContentSize["bounds"] = contentSize.bounds,
+  activityInset = 0,
 ) {
   const { bleed } = contentSize;
   const width = unscaledWidth * zoom;
   const paintedLeft = painted.left * zoom;
   const paintedRight = painted.right * zoom;
   const paintedSpan = painted.right - painted.left;
+  const centredMargin =
+    activityInset > 0
+      ? `calc((100% - ${activityInset}px - ${paintedLeft + paintedRight}px) / 2)`
+      : `calc((100% - ${paintedLeft + paintedRight}px) / 2)`;
   return {
     unscaledWidth,
     unscaledHeight: contentSize.height,
@@ -78,10 +94,30 @@ export function boardGeometry(
          follow; that overflow becomes margin above the board. */
       marginTop:
         Math.max(bleed.top, -painted.top) * zoom + BOARD_CLEARANCE,
-      marginLeft: `max(${BOARD_CLEARANCE - paintedLeft}px, calc((100% - ${paintedLeft + paintedRight}px) / 2))`,
+      /* Centre inside the band left of the Activity glass, not under it. */
+      marginLeft: `max(${BOARD_CLEARANCE - paintedLeft}px, ${centredMargin})`,
       marginRight: "auto",
     },
   };
+}
+
+/** Layout-px width of the open Activity glass (`--activity-w`), tracked reactively. */
+function useActivityInset(): number {
+  const opened = useAppStore((state) => state.activityPanelOpen);
+  // A fullscreen overlay zeroes --activity-w in CSS; re-measure when one mounts/unmounts.
+  const fullscreenOpen = useDomPresence(FULLSCREEN_OVERLAY_SELECTOR);
+  const [inset, setInset] = useState(0);
+  useLayoutEffect(() => {
+    const measure = () => setInset(opened ? activityRailWidth() : 0);
+    measure();
+    window.addEventListener("resize", measure);
+    window.addEventListener(UI_SCALE_EVENT, measure);
+    return () => {
+      window.removeEventListener("resize", measure);
+      window.removeEventListener(UI_SCALE_EVENT, measure);
+    };
+  }, [opened, fullscreenOpen]);
+  return inset;
 }
 
 function ReplayAutoScroll({
@@ -127,6 +163,7 @@ export function PannableMapView({ gameId }: { gameId: string }) {
   const mapLayout = getMapLayoutConfig("pannable");
   const contentSize = useMapContentSize("pannable");
   const zoom = computeMapZoom(storeZoom, contentSize.width + 150);
+  const activityInset = useActivityInset();
   /* The board is painted upright; a viewer-specific turn only moves tile
      positions inside it (Display settings → `GameData.boardTurns`), so the box
      reserved for scrolling is the painted one. */
@@ -135,6 +172,7 @@ export function PannableMapView({ gameId }: { gameId: string }) {
     contentSize.width + mapLayout.mapWidthExtra,
     zoom,
     contentSize.bounds,
+    activityInset,
   );
   const hideZoomControls = shouldHideZoomControls();
   const mapContainerRef = useRef<HTMLDivElement>(null);
@@ -150,14 +188,14 @@ export function PannableMapView({ gameId }: { gameId: string }) {
   const handleFitBoard = () => {
     const area = mapContainerRef.current;
     if (!area) return;
+    const band = mapBand(area.clientWidth, activityRailWidth());
     const fitZoom = handleZoomFitToWidth(
       board.paintedWidth,
-      area.clientWidth - BOARD_CLEARANCE * 2,
+      fitBoardWidth(band, BOARD_CLEARANCE),
     );
     requestAnimationFrame(() => {
-      const boardCentre = BOARD_CLEARANCE + (board.paintedWidth * fitZoom) / 2;
       area.scrollTo({
-        left: Math.max(0, boardCentre - area.clientWidth / 2),
+        left: fitBoardScrollLeft(band, board.paintedWidth, fitZoom, BOARD_CLEARANCE),
         top: 0,
         behavior: "smooth",
       });
