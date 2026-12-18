@@ -35,7 +35,8 @@ Order (two lanes run in parallel; disjoint files per the table):
 | 9 | - | superseded 2026-12-17 by the surface passes in 9b (T-0636, T-0571, T-0586 -> T-0673); T-0618 briefing look stays, after T-0673 |
 | 9a | **PAX 1.1 block** (Black Spectrum Beta 0.1, user decision 2026-12-16 - freeze exception: it runs BEFORE the whole-game tests 10-12 so they test 1.1): T-0646 version -> T-0647 numbers/wording -> T-0648 rules (P1-P24 answered 2026-12-16) -> T-0649 -> T-0650 -> T-0651 -> T-0652 -> T-0653 -> T-0654 -> T-0655 -> T-0656 docs | designer lane unaffected (only T-0646 touches one frontend constant) |
 | 9b | **UI regression block** (user report 2026-12-16, freeze exception: regressions of built UI + a stuck invasion): T-0660 (pytest lane, parallel) ; T-0664 scribe first ; frontend builders in order: T-0661 -> T-0662 -> T-0665 (invasion is a scene again - user priority 2026-12-17) -> T-0670 (one gold #fca22b, Slider + Ambroise, one size ladder, token guard) -> T-0668 (audit checks) | **Surface passes (user decision 2026-12-17: one large designer ticket per surface, no micro-tickets):** T-0671 scenes (after T-0665, T-0670; absorbs T-0663, T-0666) -> T-0672 front of house + DS primitives (after T-0670, T-0668; absorbs T-0669) -> T-0673 in-game HUD (after T-0672; absorbs T-0636, T-0571, T-0586, T-0667; zone checkpoints may commit separately) -> T-0618 |
-| 10 | T-0574 full window re-sweep, gate row E refreshed (CPU alone) | - |
+| **9c** | **UI SCALE block (user 2026-12-18, freeze exception: "zróbmy przed blokadą" - before step 10, so the re-sweep shoots the scaled UI at 2560x1440):** T-0702 scribe (parallel) ; T-0703 UI scale + Settings slider -> T-0704 sweep 2560 viewport (disjoint files, may run beside T-0703) | T-0705 look at 2560 (after T-0703; user reviews) |
+| 10 | T-0574 full window re-sweep, gate row E refreshed (CPU alone). **Its `npm run e2e:windows` waits for T-0703, T-0704, T-0705 committed**; the save regeneration (fuzz pax + flows) may run before | - |
 | 11 | T-0257 night audit, gate row D refreshed; its failures become bug tickets and are fixed; gate row A leak (`cardLore.ts` planet id "silence" collides with a disabled action-card alias - false positive; fix = an `ALLOWED` entry in `src/audit/card_sources.py`, not a lore edit, so no clash with the lore lane) fixed as a bug | - |
 | 12 | Human playtest of one full game (gate row F) by the user; blockers fixed | - |
 | 13 | T-0248 online beta | - |
@@ -68,10 +69,6 @@ One line per idea: date - what - who asked. Promoted to a ticket only after the 
   contact sheets (14 stale Ember rows in T-0574 run 1); it should use only shots from loaded saves - orchestrator (T-0574).
 - 2026-12-17 - `enigmaticdevice` (PoK fake relic) has no lore entry; the only relic left without lore after T-0691 -
   orchestrator (T-0691).
-- 2026-12-18 - UI scale: the HUD is fixed-px with no global scale, so on 2560x1440 / 4K panels look small; add
-  auto scale for large screens (1440p+) and a "UI scale" slider in Settings - user.
-- 2026-12-18 - window sweep shoots only 1920x1080, 1366x768, 1280x720 (`frontend/e2e/audit/windows.audit.ts:77-79`);
-  add a 2560x1440 viewport (the user plays at 1440p) - user.
 - 2026-12-17 - Discordant Stars factions playable in PAX (rules + hooks for the 34 factions, with the Blue Reverie DS
   reworks; DS action cards and relics decided then); the Codex block DS-0 only displays them - user.
 
@@ -574,6 +571,15 @@ PAX ruling slices (T-0342 wave 3; tests only; never two tickets on the same test
 | T-0700 engine suite: stale phase_next / reaction_pause_release expectations, fragile greedy + legal_choices tests | builder | T-0699 (engine suite runs serial) | `tests/engine/{test_passive_games,test_actions_parity,test_greedy,test_legal_choices,test_fuzz_games,test_bot_runner,test_simulate}.py` | done (full `-n auto tests/engine` 330 passed / 1 failed = `/relic/use`, T-0701; warfare on seed 14; per-test timeouts for slow simulations, global 300 s kept) |
 | T-0701 bots use any-time relics via `/relic/use`; no RelicPlay for them | builder | T-0700 (same `test_actions_parity.py`) | `src/engine/{actions,actions_components,legal_components}.py`, `src/api/bot_http.py`, `tests/engine/{test_parity_components,test_actions_parity}.py` | done (`RelicUse` -> `/relic/use`, mapped; RelicPlay only for ACTION relics; engine suite green; nits: playability computed twice per scan, no engine-side no-dock negative case) |
 | T-0698 frontend systems mirror generated from `assets/systems` (stale tile names) | builder | - (parallel with lore + engine lanes; not during an e2e/sweep run) | `scripts/gen_frontend_mirrors.py`, `frontend/src/entities/data/systems.ts`, `tests/test_frontend_mirrors_sync.py`, frontend tests asserting old tile names | done (627 tiles: 231 enabled + 396 kept; generator refuses a missing/empty mirror; builder Muse Ember 1.1, reviewer DeepSeek) |
+| T-0702 UI decisions: 2560x1440 primary viewport + UI scale model | scribe | - (block 9c) | `docs/UI_DECISIONS.md`, `frontend/src/ds/STYLE.md`, `docs/tickets/README.md` | done |
+| T-0703 UI scale: auto from window size (1080p reference) + Settings slider 75-150% | builder | - (block 9c, before T-0574's e2e run) | `+frontend/src/state/uiScale.ts`, `+frontend/src/state/uiScale.test.ts`, `+frontend/src/utils/layoutViewport.ts`, `frontend/src/state/appStore.ts`, `frontend/src/domains/settings/components/SettingsModal.tsx` (+ test), `frontend/src/styles/themeSharedTokens.css`, the JS viewport sites listed in the ticket (`utils/keepOnScreen.ts`, `hooks/useVisualViewport.ts`, `hooks/useDraggablePanel.ts`, `hooks/useResizablePanel.ts`, `ds/styleProps.ts`, `state/activityRail.ts`, `domains/map/**` pointer hooks, `domains/strategy/PromptDock.tsx`, `ContextMenu.tsx`, `MapTooltipPositioner.tsx`, `shared/ui/visualViewportModal.ts`, ...), app root mount; if the map-zoom check fails: `domains/game-shell/components/layouts/BoardHud.tsx`, `shared/ui/map/MapUI.module.css` | open |
+| T-0704 window + shell sweeps shoot 2560x1440; sheets prefer it | builder | - (block 9c; parallel with T-0703) | `frontend/e2e/audit/windows.audit.ts`, `frontend/e2e/audit/shell.audit.ts`, `frontend/e2e/opening.e2e.ts`, `scripts/window_sheets.py` (+ its test) | open |
+| T-0705 designer: whole UI judged at 2560x1440 with the UI scale + Settings slider look | designer | T-0703, T-0702 | `frontend/src/**` look (designer authority), minimum `frontend/src/domains/settings/**`, `frontend/src/ds/**`; never `frontend/src/entities/lore/**` | open |
+
+**Block 9c UI scale (director 2026-12-18, user: before step 10):** T-0702 (scribe) and T-0704 (e2e/script files)
+run now beside T-0703 (builder, `frontend/src` scale + helpers). T-0705 (designer, 2560x1440 first) after T-0703.
+T-0574 may regenerate its saves meanwhile, but `npm run e2e:windows` starts only after T-0703/T-0704/T-0705 are
+committed. Lore lane unaffected (`entities/lore/**` only; no save into `frontend/src/**` during an e2e run).
 
 Plan without the designer (director 2026-12-17; Astra limit not back, user: "do what does not need it"):
 - Now, two lanes, disjoint files: **engine** T-0699 -> T-0700 -> T-0701 (one pytest-on-tests/engine run at a
