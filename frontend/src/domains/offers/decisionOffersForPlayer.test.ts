@@ -19,7 +19,7 @@ vi.mock("@/api/useOffers", () => ({
   useOfferActions: () => ({}),
 }));
 
-const { decisionOffersForPlayer } = await import("./OffersModal");
+const { controlsAllSeats, decisionOffersForPlayer } = await import("./OffersModal");
 
 const offer = (id: string, playerId: string): OfferView => ({
   id,
@@ -69,5 +69,16 @@ describe("decisionOffersForPlayer (T-0514)", () => {
   it("no offers in, no offers out", () => {
     expect(decisionOffersForPlayer(undefined, "p1")).toEqual([]);
     expect(decisionOffersForPlayer([], "p1")).toEqual([]);
+  });
+
+  it("controlsAllSeats: local play and host test mode only (T-0707)", () => {
+    expect(controlsAllSeats(undefined)).toBe(false);
+    expect(controlsAllSeats({ network: false })).toBe(true);
+    expect(controlsAllSeats({ network: true, host: true, player_id: null })).toBe(true);
+    expect(controlsAllSeats({ network: true, host: true, player_id: "p1" })).toBe(false);
+    expect(controlsAllSeats({ network: true, host: false, player_id: null })).toBe(false);
+    expect(controlsAllSeats({ network: true, host: true, player_id: "" })).toBe(true);
+    expect(controlsAllSeats({ network: true, host: true, player_id: null, spectator: true })).toBe(false);
+    expect(controlsAllSeats({ network: false, spectator: true })).toBe(false);
   });
 });

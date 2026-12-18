@@ -1,0 +1,230 @@
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { OfferView } from "@/api/useOffers";
+import { DecisionCenter } from "./AbilityPrompts";
+
+/*
+ * T-0707: whenever the top bar says the controlled seat is deciding ("deciding whether to use an
+ * ability" / "making a required choice"), a decision surface exists on screen. The sweep caught
+ * host test mode (network host without a seat, `controlAll`) where the Decisions column filtered
+ * every offer out; a REACTION `pendingWindow` without a `reactionPause` renders no banner either.
+ */
+
+const meRef: {
+  current: {
+    network: boolean;
+    host?: boolean;
+    player_id?: string | null;
+    authenticated?: boolean;
+    spectator?: boolean;
+  };
+} = {
+  current: { network: true, host: true, player_id: null, authenticated: true, spectator: false },
+};
+const gameStateRef: { current: Record<string, unknown> } = { current: {} };
+const offersRef: { current: OfferView[] } = { current: [] };
+
+const offer = (over: Partial<OfferView>): OfferView => ({
+  id: "of15",
+  player_id: "p4",
+  owner_id: "p4",
+  name: "Self-Assembly Routines: place a mech",
+  label: "Self-Assembly Routines: place a mech",
+  text: "",
+  mandatory: false,
+  inputs: [],
+  ...over,
+});
+
+function setState({
+  me = { network: true, host: true, player_id: null, authenticated: true, spectator: false },
+  offers = [],
+  pendingOffers = [],
+  pendingWindow = null,
+}: {
+  me?: typeof meRef.current;
+  offers?: OfferView[];
+  pendingOffers?: { id: string; playerId: string; mandatory: boolean; label: string }[];
+  pendingWindow?: unknown;
+}) {
+  meRef.current = me;
+  offersRef.current = offers;
+  gameStateRef.current = {
+    pendingOffers,
+    pendingWindow,
+    reactionPause: null,
+    heldPlay: null,
+    queuedPlays: [],
+    transactionTables: [],
+  };
+}
+
+vi.mock("@tanstack/react-query", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tanstack/react-query")>()),
+  useQuery: () => ({ data: [], refetch: vi.fn() }),
+}));
+vi.mock("@/api/useGameState", () => ({
+  useGameState: () => ({ data: gameStateRef.current }),
+}));
+vi.mock("@/api/useOffers", () => ({
+  useOffers: () => ({ data: offersRef.current, refetch: vi.fn() }),
+  useOfferActions: () => ({ accept: vi.fn(), decline: vi.fn() }),
+}));
+vi.mock("@/api/useBoardEditor", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/api/useBoardEditor")>()),
+  useActivityFeed: () => ({ data: undefined }),
+}));
+vi.mock("@/api/useOpenWindows", () => ({
+  useOpenWindows: () => ({ data: [] }),
+}));
+vi.mock("@/state/useGameContext", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/state/useGameContext")>()),
+  useGameData: () => ({ playerData: [] }),
+}));
+vi.mock("@/domains/network/useNetworkMe", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/domains/network/useNetworkMe")>()),
+  useNetworkMe: () => ({ data: meRef.current }),
+}));
+vi.mock("@/domains/network/useIsSpectator", () => ({
+  useIsSpectator: () => false,
+}));
+vi.mock("@/domains/game-shell/components/TurnControls/useDeskPlayer", () => ({
+  useDeskPlayer: () => null,
+}));
+vi.mock("@/shared/audio/uiSounds", () => ({ playUi: vi.fn() }));
+vi.mock("./ResearchOfferOverlay", () => ({
+  isResearchOffer: (offer: OfferView) => offer.inputs.some((input) => input.kind === "research"),
+  ResearchOfferOverlay: ({ offer }: { offer: OfferView }) => (
+    <div role="dialog" aria-label={`Research: ${offer.name}`} />
+  ),
+}));
+vi.mock("./TransactionOfferPrompt", () => ({ TransactionOfferPrompt: () => null }));
+vi.mock("./HandReactionPrompts", () => ({ HandReactionRows: () => null }));
+vi.mock("@/domains/game-shell/components/TurnControls/ActionCardPlayModal", () => ({
+  ActionCardPlayModal: () => null,
+}));
+vi.mock("@/domains/game-shell/components/TurnControls/FactionComponentUseModal", () => ({
+  FactionComponentUseModal: () => null,
+}));
+vi.mock("@/domains/game-shell/components/ActivityPanel/RecentActivity", () => ({
+  RecentActivity: () => null,
+}));
+
+const center = () =>
+  render(
+    <MemoryRouter>
+      <DecisionCenter />
+    </MemoryRouter>,
+  );
+
+beforeEach(() => {
+  setState({});
+});
+
+afterEach(() => {
+  localStorage.clear();
+});
+
+describe("DecisionCenter decision surfaces (T-0707)", () => {
+  it("host test mode (network host with no seat) shows another seat's pending offer", () => {
+    setState({
+      offers: [offer({ id: "of15", player_id: "p4" })],
+      pendingOffers: [
+        { id: "of15", playerId: "p4", mandatory: false, label: "Self-Assembly Routines: place a mech" },
+      ],
+    });
+    center();
+    expect(
+      screen.getByRole("group", { name: "Decision: Self-Assembly Routines: place a mech" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Place a mech/ })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Decisions" })).toBeVisible();
+  });
+
+  it("a seated network player still sees only their own seat's offer", () => {
+    setState({
+      me: {
+        network: true,
+        host: true,
+        player_id: "p1",
+        authenticated: true,
+        spectator: false,
+      },
+      offers: [offer({ id: "of15", player_id: "p4" })],
+      pendingOffers: [
+        { id: "of15", playerId: "p4", mandatory: false, label: "Self-Assembly Routines: place a mech" },
+      ],
+    });
+    center();
+    expect(screen.queryByRole("group", { name: /Decision: Self-Assembly/ })).toBeNull();
+  });
+
+  it("host test mode shows a research offer through the full research overlay", () => {
+    setState({
+      offers: [
+        offer({
+          id: "of34",
+          player_id: "p1",
+          name: "Divert Funding",
+          label: "Divert Funding: research another technology",
+          mandatory: true,
+          inputs: [
+            { kind: "research", key: "research", label: "Research", hint: "", research: {} },
+          ],
+        }),
+      ],
+      pendingOffers: [
+        { id: "of34", playerId: "p1", mandatory: true, label: "Divert Funding: research another technology" },
+      ],
+    });
+    center();
+    expect(screen.getByRole("dialog", { name: "Research: Divert Funding" })).toBeInTheDocument();
+  });
+
+  it("yielded to a phase window: the Decisions pill stays visible and opens the offer", async () => {
+    setState({
+      offers: [offer({ id: "of15", player_id: "p4" })],
+      pendingOffers: [
+        { id: "of15", playerId: "p4", mandatory: false, label: "Self-Assembly Routines: place a mech" },
+      ],
+    });
+    render(
+      <MemoryRouter>
+        <DecisionCenter />
+        <div data-phase-window="" aria-label="Status phase" />
+      </MemoryRouter>,
+    );
+    const pill = await screen.findByRole("button", { name: /Decisions/ });
+    expect(pill).toHaveTextContent("+1");
+    expect(screen.queryByRole("group", { name: /Decision: Self-Assembly/ })).toBeNull();
+    await act(async () => {
+      fireEvent.click(pill);
+      await Promise.resolve();
+    });
+    expect(
+      await screen.findByRole("group", { name: "Decision: Self-Assembly Routines: place a mech" }),
+    ).toBeInTheDocument();
+  });
+
+  it("minimized: the Decisions pill stays visible and restores the offer", async () => {
+    setState({
+      offers: [offer({ id: "of15", player_id: "p4" })],
+      pendingOffers: [
+        { id: "of15", playerId: "p4", mandatory: false, label: "Self-Assembly Routines: place a mech" },
+      ],
+    });
+    center();
+    fireEvent.click(screen.getByRole("button", { name: "Minimize decisions to see the board" }));
+    const pill = await screen.findByRole("button", { name: /Decisions/ });
+    expect(pill).toHaveTextContent("+1");
+    expect(screen.queryByRole("group", { name: /Decision: Self-Assembly/ })).toBeNull();
+    await act(async () => {
+      fireEvent.click(pill);
+      await Promise.resolve();
+    });
+    expect(
+      await screen.findByRole("group", { name: "Decision: Self-Assembly Routines: place a mech" }),
+    ).toBeInTheDocument();
+  });
+});

@@ -1,9 +1,10 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { DEFAULT_GAME_ID } from "@/config";
 import { useGameState } from "@/api/useGameState";
 import { useGameData } from "@/state/useGameContext";
 import { postReactionPause } from "@/api/useActionCard";
+import { useOfferActions } from "@/api/useOffers";
 import { PlayerTag } from "@/shared/ui/PlayerTag";
 import { Named } from "../ActivityPanel/Named";
 import { RecentActivity } from "../ActivityPanel/RecentActivity";
@@ -14,7 +15,7 @@ import { ReactionQuickPass } from "./ReactionQuickPass";
 import { useWindowCountdown } from "./useWindowCountdown";
 import { buttonClass } from "@/ds";
 import type { ReactionPlayableRow } from "./reactionPlayables";
-import type { StrategyAbility } from "@/entities/data/types";
+import type { PendingWindow, StrategyAbility } from "@/entities/data/types";
 import styles from "./HeldPlayBanner.module.css";
 
 /**
@@ -108,6 +109,21 @@ export function ReactionPauseBanner({
   const shown = pause ? (left ?? pause.pauseSeconds) : null;
   const { showClock } = useBannerClock(1, shown);
 
+  // A REACTION timing window without a protective pause (T-0707) still gets a surface:
+  // reuse the reaction banner shell so the controlled seat sees the window and can pass
+  // (an optional pending offer) or answer in the Decisions column.
+  const timingWindow = gameState?.pendingWindow ?? null;
+  const reactionWindow =
+    timingWindow?.windowType === "REACTION" && !timingWindow.isComplete ? timingWindow : null;
+  if (!pause && reactionWindow) {
+    return (
+      <ReactionWindowSurface
+        viewerId={viewerId}
+        window={reactionWindow}
+        offers={gameState?.pendingOffers ?? []}
+      />
+    );
+  }
   if (!pause) return null;
 
   const playedBy = pause.playedBy;
@@ -218,5 +234,89 @@ export function ReactionPauseBanner({
         )}
       </div>
     </ReactionBannerShell>
+  );
+}
+
+type PendingOfferSummary = {
+  id: string;
+  playerId: string;
+  mandatory: boolean;
+  label: string;
+};
+
+function eventLabel(window: PendingWindow): string {
+  const raw = String(window.context?.event ?? "").replace(/[._]+/g, " ").trim();
+  return raw ? raw.charAt(0).toUpperCase() + raw.slice(1) : "";
+}
+
+/**
+ * The reaction window surface when `pendingWindow` is REACTION but no `reactionPause` exists
+ * (T-0707): same `ReactionBannerShell` look as the paused banner. A controlling viewer gets a
+ * Pass for an optional pending offer (declining it advances the REACTION queue) and the line
+ * points to the Decisions column for the full answer; everyone else sees the neutral wait.
+ */
+function ReactionWindowSurface({
+  viewerId,
+  window: pending,
+  offers,
+}: {
+  viewerId: string | null;
+  window: PendingWindow;
+  offers: readonly PendingOfferSummary[];
+}) {
+  const responderId = pending.currentResponderId;
+  const controlling = Boolean(viewerId && responderId && viewerId === responderId);
+  const responderOffers = offers.filter((offer) => offer.playerId === responderId);
+  const passable = controlling ? responderOffers.find((offer) => !offer.mandatory) : undefined;
+  const label = eventLabel(pending);
+  return (
+    <ReactionBannerShell label="Reaction window" order={1}>
+      <div className={styles.text}>
+        <h2 className={styles.heading}>
+          Reaction window{label ? `: ${label}` : ""}
+          {responderId && (
+            <>
+              {" · "}
+              <PlayerTag playerId={responderId} size={14} />
+            </>
+          )}
+        </h2>
+        <small>
+          {controlling
+            ? passable
+              ? "Answer your pending reaction in the Decisions panel, or pass."
+              : "Decide on your pending reaction in the Decisions panel."
+            : "Waiting for reactions..."}
+        </small>
+        <RecentActivity />
+      </div>
+      {passable && responderId && (
+        <div className={styles.side}>
+          <ReactionWindowPassButton playerId={responderId} offerId={passable.id} />
+        </div>
+      )}
+    </ReactionBannerShell>
+  );
+}
+
+/** Declines one optional pending offer (the Pass of a REACTION window without a pause). */
+function ReactionWindowPassButton({ playerId, offerId }: { playerId: string; offerId: string }) {
+  const actions = useOfferActions();
+  const [busy, setBusy] = useState(false);
+  return (
+    <button
+      type="button"
+      className={buttonClass("primary", "sm")}
+      disabled={busy}
+      onClick={() => {
+        setBusy(true);
+        void actions
+          .decline(playerId, offerId)
+          .catch(() => undefined)
+          .finally(() => setBusy(false));
+      }}
+    >
+      Pass
+    </button>
   );
 }

@@ -905,7 +905,12 @@ export function BottomHandDock() {
 
     {/* One top slot for both windows (T-0434): never two banners painted over each other. */}
     <ReactionBannerStack
-      live={Boolean(gameState?.heldPlay || gameState?.reactionPause)}
+      live={Boolean(
+        gameState?.heldPlay ||
+          gameState?.reactionPause ||
+          (gameState?.pendingWindow?.windowType === "REACTION" &&
+            !gameState.pendingWindow.isComplete),
+      )}
       label={
         gameState?.heldPlay && gameState?.reactionPause
           ? "Sabotage and reaction windows"

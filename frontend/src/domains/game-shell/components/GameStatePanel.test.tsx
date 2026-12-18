@@ -111,9 +111,18 @@ describe("GameStatePanel reaction line for a seatless viewer (T-0514)", () => {
     expect(status).not.toHaveTextContent("Decide on the pending offers");
   });
 
-  it("a seatless host sees no offers line, by role", () => {
+  it("host test mode (seatless host) controls every seat, so its pending offer shows the offers line (T-0707)", () => {
     meState.me = { network: true, authenticated: true, player_id: null, host: true };
     offersState.offers = [offer("o1", "p1")];
+    render(<WindowSection window={reactionWindow} playerData={playerData} variant="info" />);
+    const status = screen.getByRole("status");
+    expect(status).toHaveTextContent("Decide on the pending offers in the offers window.");
+    expect(status).not.toHaveTextContent("Waiting for");
+  });
+
+  it("a host with a seat sees only their own seat's offer (not test mode)", () => {
+    meState.me = { network: true, authenticated: true, player_id: "p1", host: true };
+    offersState.offers = [offer("o1", "p2")];
     render(<WindowSection window={reactionWindow} playerData={playerData} variant="info" />);
     const status = screen.getByRole("status");
     expect(status).toHaveTextContent("Waiting for The Vuil'Raith.");

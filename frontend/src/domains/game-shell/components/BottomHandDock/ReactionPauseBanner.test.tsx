@@ -1,22 +1,35 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { QueuedPlayData, ReactionPauseData } from "@/entities/data/types";
+import type { PendingWindow, QueuedPlayData, ReactionPauseData } from "@/entities/data/types";
 import { ReactionPauseBanner } from "./ReactionPauseBanner";
 
 const pauseRef: { current: ReactionPauseData | null } = { current: null };
 const queuedRef: { current: QueuedPlayData[] } = { current: [] };
+const windowRef: { current: PendingWindow | null } = { current: null };
+const offersRef: { current: { id: string; playerId: string; mandatory: boolean; label: string }[] } = {
+  current: [],
+};
 const post = vi.fn<(action: string, actor: string) => void>();
+const decline = vi.fn<(actor: string, offerId: string) => Promise<void>>();
 
 vi.mock("@/api/useGameState", () => ({
   useGameState: () => ({
-    data: { reactionPause: pauseRef.current, queuedPlays: queuedRef.current },
+    data: {
+      reactionPause: pauseRef.current,
+      queuedPlays: queuedRef.current,
+      pendingWindow: windowRef.current,
+      pendingOffers: offersRef.current,
+    },
   }),
 }));
 vi.mock("@/api/useActionCard", () => ({
   postReactionPause: (action: string, actor: string) => {
     post(action, actor);
   },
+}));
+vi.mock("@/api/useOffers", () => ({
+  useOfferActions: () => ({ accept: vi.fn(), decline }),
 }));
 vi.mock("@/shared/ui/PlayerTag", () => ({
   PlayerTag: ({ playerId }: { playerId: string }) => <span>{playerId}</span>,
@@ -45,8 +58,12 @@ const show = (viewer: string | null, onNeedHand = vi.fn()) =>
 describe("ReactionPauseBanner (RULES.md 54.10–54.11)", () => {
   beforeEach(() => {
     post.mockReset();
+    decline.mockReset();
+    decline.mockResolvedValue(undefined);
     pauseRef.current = null;
     queuedRef.current = [];
+    windowRef.current = null;
+    offersRef.current = [];
   });
 
   it("bez pauzy nic nie pokazuje", () => {
@@ -198,5 +215,66 @@ describe("ReactionPauseBanner (RULES.md 54.10–54.11)", () => {
     const banner = screen.getByRole("status", { name: "Reaction window" });
     expect(banner).toHaveTextContent("Secondary:");
     expect(banner).not.toHaveTextContent("you may follow");
+  });
+});
+
+const reactionWindow = (over: Partial<PendingWindow> = {}): PendingWindow => ({
+  windowType: "REACTION",
+  currentResponder: "red",
+  currentResponderId: "p1",
+  queue: ["red"],
+  cursor: 0,
+  remaining: 1,
+  responded: [],
+  context: { event: "player.passed", moment: "when" },
+  isComplete: false,
+  ...over,
+});
+
+describe("ReactionPauseBanner — REACTION pendingWindow without a pause (T-0707)", () => {
+  beforeEach(() => {
+    post.mockReset();
+    decline.mockReset();
+    decline.mockResolvedValue(undefined);
+    pauseRef.current = null;
+    queuedRef.current = [];
+    windowRef.current = null;
+    offersRef.current = [];
+  });
+
+  it("controlled seat: the reaction banner shows the window and Pass declines the optional offer", async () => {
+    windowRef.current = reactionWindow();
+    offersRef.current = [{ id: "of3", playerId: "p1", mandatory: false, label: "Hyperion" }];
+    show("p1");
+    const banner = screen.getByRole("status", { name: "Reaction window" });
+    expect(banner).toHaveTextContent("Player passed");
+    expect(banner).toHaveTextContent("p1");
+    expect(banner).toHaveTextContent("Decisions panel, or pass");
+    fireEvent.click(screen.getByRole("button", { name: "Pass" }));
+    await waitFor(() => expect(decline).toHaveBeenCalledWith("p1", "of3"));
+  });
+
+  it("another seat: the window is visible as a neutral wait with no Pass", () => {
+    windowRef.current = reactionWindow();
+    offersRef.current = [{ id: "of3", playerId: "p1", mandatory: false, label: "Hyperion" }];
+    show("p2");
+    const banner = screen.getByRole("status", { name: "Reaction window" });
+    expect(banner).toHaveTextContent("Waiting for reactions");
+    expect(screen.queryByRole("button", { name: "Pass" })).toBeNull();
+  });
+
+  it("a mandatory offer has no Pass, but the window surface is still shown", () => {
+    windowRef.current = reactionWindow();
+    offersRef.current = [{ id: "of3", playerId: "p1", mandatory: true, label: "Hyperion" }];
+    show("p1");
+    const banner = screen.getByRole("status", { name: "Reaction window" });
+    expect(banner).toHaveTextContent("Decide on your pending reaction in the Decisions panel");
+    expect(screen.queryByRole("button", { name: "Pass" })).toBeNull();
+  });
+
+  it("a completed window shows nothing", () => {
+    windowRef.current = reactionWindow({ isComplete: true });
+    show("p1");
+    expect(screen.queryByRole("status", { name: "Reaction window" })).toBeNull();
   });
 });

@@ -19,7 +19,7 @@ import { HandReactionRows, type HandPlay } from "./HandReactionPrompts";
 import { DecisionColumn } from "./DecisionColumn";
 import { TransactionOfferPrompt } from "./TransactionOfferPrompt";
 import { humanHandOwners } from "./handReactions";
-import { OfferCard, useDecisionOffers } from "./OffersModal";
+import { controlsAllSeats, OfferCard, useDecisionOffers } from "./OffersModal";
 import { isResearchOffer } from "./ResearchOfferOverlay";
 import { useDraggablePanel } from "@/hooks/useDraggablePanel";
 import { DraggablePill } from "@/shared/ui/DraggablePill";
@@ -133,7 +133,9 @@ export function DecisionCenter() {
   const mySeat = me?.network ? (me.player_id ?? "") : null;
   // Conservative while `/network/me` loads (like `useIsHost`): never flash every
   // offer to a network client before we know whether it even has a seat (attempt 2).
-  const showAll = me !== undefined && !me.network;
+  // Host test mode (network host with no seat) controls every seat - the top bar names
+  // every pending offer as "Your move", so its offers must be shown too (T-0707).
+  const showAll = controlsAllSeats(me);
   // Battle window open: the panel is docked in its centre column (never over a fleet), and
   // the offer ids it already shows itself (`handled`) are excluded here - a battle offer
   // is listed exactly once (T-0514).

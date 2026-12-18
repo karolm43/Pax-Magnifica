@@ -254,6 +254,27 @@ function OfferDock({ offer, queued }: { offer: OfferView; queued: number }) {
   );
 }
 
+/** The identity fields that decide whether a viewer acts for every seat. */
+export type SeatControl = {
+  network?: boolean;
+  host?: boolean;
+  player_id?: string | null;
+  spectator?: boolean;
+};
+
+/**
+ * Whether this viewer controls every seat on screen (T-0707):
+ * - local/solo play (not a network game);
+ * - a network host without a seat: host test mode, the same state the top bar's `controlAll`
+ *   names (`waitStatus.ts`) and `canActAs` allows (`useNetworkMe.ts`).
+ * A seated network player, spectator or anonymous viewer sees only their own seat; while
+ * `/network/me` is still loading (`undefined`) this stays false (the T-0514 conservative gate).
+ */
+export function controlsAllSeats(me: SeatControl | null | undefined): boolean {
+  if (!me || me.spectator === true) return false;
+  return me.network === false || (me.network === true && me.host === true && !me.player_id);
+}
+
 /** Scope of `decisionOffersForPlayer` / `useDecisionOffers` (T-0514). */
 export type DecisionOfferScope = {
   /**

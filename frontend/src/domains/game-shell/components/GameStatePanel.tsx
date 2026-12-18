@@ -58,7 +58,7 @@ import { useCrowdedOut } from "@/domains/navigation/hudRoom";
 import { jumpToArea, jumpToSeatOnBoard } from "@/domains/navigation/tableNav";
 import { useStepAside } from "@/domains/navigation/useTableView";
 import { TUTORIAL_TARGETS, tutorialTarget } from "@/domains/tutorial/targets";
-import { useDecisionOffers } from "@/domains/offers/OffersModal";
+import { controlsAllSeats, useDecisionOffers } from "@/domains/offers/OffersModal";
 import { useNetworkMe } from "@/domains/network/useNetworkMe";
 import { AgendaRow } from "./GameStateAgenda";
 import { StrategyCardPicker } from "@/shared/ui/StrategyCardPicker";
@@ -781,13 +781,13 @@ export function WindowSection({
   // points at the offers window only when that selector returns an offer for the
   // viewer - otherwise the panel says who the game is waiting for (T-0502).
   const { data: me } = useNetworkMe();
-  // Network: my seat only (a seatless spectator/host gets no offers, T-0514); local/solo
-  // passes the explicit `showAll` flag through the one selector.
+  // Network: my seat only (a seatless spectator gets no offers, T-0514); local/solo and
+  // host test mode (network host without a seat, T-0707) pass the shared `showAll` rule.
   const mySeat = me?.network ? (me.player_id ?? "") : null;
-  // Conservative while `/network/me` loads: `showAll` only once we KNOW it is local
-  // play, never during the loading flash (T-0514 attempt 2).
+  // Conservative while `/network/me` loads: `showAll` only once we KNOW the viewer's role
+  // (T-0514 attempt 2).
   const hasOwnOffer =
-    useDecisionOffers(mySeat, [], { showAll: me !== undefined && !me.network }).first !== null;
+    useDecisionOffers(mySeat, [], { showAll: controlsAllSeats(me) }).first !== null;
   // God-Mode (Settings → Testing): odsłania wentyl „Close window" dla okien,
   // które mają własny panel rozstrzygania.
   const godMode = useSettingsStore((s) => s.settings.skipPhases);
