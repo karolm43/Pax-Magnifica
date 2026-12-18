@@ -1,7 +1,7 @@
----
+﻿---
 id: T-0708
 title: Floating windows keep their height when the map tab is hidden (T-0574 O4)
-status: in-progress
+status: done
 owner: builder
 scope: frontend
 created: 2026-12-18
@@ -64,3 +64,36 @@ Back up `fuzz_reports/windows/shots/catalogue.json` before the narrowed run and 
 - The 120 px floor and window look in `ds.module.css` (designer).
 - Strategy window placement O5 (T-0711).
 - `frontend/src/entities/lore/**`.
+
+## Result
+
+- Changed: `frontend/src/domains/game-shell/components/BottomHandDock/useHandDockClear.ts` - `publish` now detects an
+  all-zero dock rect (hidden ancestor, e.g. the hidden map tab panel keeping the dock mounted) and writes `0px`
+  instead of the viewport height. `offsetParent` was not used because the dock is `position: fixed` and its
+  `offsetParent` is null even when visible. Existing visible-dock math is unchanged.
+- Changed: `frontend/src/domains/game-shell/components/BottomHandDock/useHandDockClear.test.tsx` - the ticket asked
+  for a new `useHandDockClear.test.ts`, but `useHandDockClear.test.tsx` already existed (added with T-0703); the
+  new cases were added there instead of creating a second test file for the same hook. Added: hidden dock -> `0px`,
+  visible -> `101px`, hidden/show folded switches; and observer re-measure of a re-shown dock without a React commit.
+- QA:
+  - `npx tsc --noEmit -p tsconfig.app.json` -> TypeScript: No errors found.
+  - `npx eslint src/domains/game-shell/components/BottomHandDock src/shared/ui` -> No issues found.
+  - `npx vitest --run src/domains/game-shell/components/BottomHandDock src/shared/ui` -> 38 files / 317 tests passed.
+  - Narrow sweep (`$env:AUDIT_ONLY="3543bc50"; npx playwright test -c e2e/audit/playwright.audit.config.ts windows.audit.ts`)
+    -> 2 passed (2.3 m). `catalogue.json` backed up to `%TEMP%` before and restored after.
+- `no-clipped-button` verdicts (key `pendingWindow=STRATEGY_SECONDARY|board=heavy-tokens`, files gw3-74 and gw3-83):
+  - 1366x768 -> `true` - "4 enabled button(s) fully inside their window" (window 391x325).
+  - 1920x1080 -> `true` - "4 enabled button(s) fully inside their window" (window 460x382).
+  - 2560x1440 -> `true` - "4 enabled button(s) fully inside their window" (window 498x413).
+  - (1280x720 also `true`, same detail, window 391x325.)
+- Skipped checks: other keys/windows were not run (narrowed sweep only), backend QA skipped (frontend-only change).
+
+### Anti-vacuity
+
+- With `useHandDockClear.ts` reverted to the original `top = clientToLayoutPx(rect.top)` formula,
+  `npx vitest --run src/domains/game-shell/components/BottomHandDock/useHandDockClear.test.tsx` failed 2/6:
+  - `clears 0 when the dock is hidden and re-measures when it becomes visible (T-0708)` -
+    `AssertionError: expected '768px' to be '0px'`.
+  - `re-measures a re-shown dock when the resize observer reports it (T-0708)` -
+    `AssertionError: expected '768px' to be '0px'`.
+- After restoring the fix: 6/6 passed.

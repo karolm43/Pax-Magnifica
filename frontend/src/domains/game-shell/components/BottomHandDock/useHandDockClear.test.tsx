@@ -19,7 +19,17 @@ class FakeResizeObserver {
 const OPEN_TOP = 768 - 101;
 const FOLDED_TOP = 768 - 49;
 
-function Probe({ open, top }: { open: boolean; top?: number }) {
+function Probe({
+  open,
+  top,
+  hidden,
+  rect,
+}: {
+  open: boolean;
+  top?: number;
+  hidden?: boolean;
+  rect?: DOMRect;
+}) {
   const [node, setNode] = useState<HTMLElement | null>(null);
   useHandDockClear(node, open);
   return (
@@ -27,17 +37,30 @@ function Probe({ open, top }: { open: boolean; top?: number }) {
       ref={(next) => {
         if (next) {
           next.getBoundingClientRect = () =>
-            ({
-              top: top ?? (next.hasAttribute("data-open") ? OPEN_TOP : FOLDED_TOP),
-              left: 0,
-              width: 560,
-              height: 0,
-              right: 560,
-              bottom: 768,
-              x: 0,
-              y: 0,
-              toJSON: () => ({}),
-            }) as DOMRect;
+            (rect ??
+              (hidden
+              ? {
+                  top: 0,
+                  left: 0,
+                  width: 0,
+                  height: 0,
+                  right: 0,
+                  bottom: 0,
+                  x: 0,
+                  y: 0,
+                  toJSON: () => ({}),
+                }
+              : {
+                  top: top ?? (next.hasAttribute("data-open") ? OPEN_TOP : FOLDED_TOP),
+                  left: 0,
+                  width: 560,
+                  height: 0,
+                  right: 560,
+                  bottom: 768,
+                  x: 0,
+                  y: 0,
+                  toJSON: () => ({}),
+                }));
         }
         setNode(next);
       }}
@@ -96,6 +119,56 @@ describe("useHandDockClear", () => {
     document.documentElement.style.setProperty("--ui-scale", "1.5");
     render(<Probe open />);
     expect(clear()).toBe("67px");
+  });
+
+  it("clears 0 when the dock is hidden and re-measures when it becomes visible (T-0708)", () => {
+    // Player tab open: the map panel (hidden) keeps the dock mounted with an all-zero rect.
+    const { rerender } = render(<Probe open hidden />);
+    expect(clear()).toBe("0px");
+
+    // Back on the map tab: the dock is laid out again; re-measure to its real height.
+    rerender(<Probe open />);
+    expect(clear()).toBe("101px");
+
+    // Hidden again and shown folded.
+    rerender(<Probe open={false} hidden />);
+    expect(clear()).toBe("0px");
+    rerender(<Probe open={false} />);
+    expect(clear()).toBe("49px");
+  });
+
+  it("re-measures a re-shown dock when the resize observer reports it (T-0708)", () => {
+    // A tab switch does not re-render the dock: the observer report is the signal that it is back.
+    const rect = {
+      top: OPEN_TOP,
+      left: 0,
+      width: 560,
+      height: 101,
+      right: 560,
+      bottom: 768,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    } as DOMRect;
+    render(<Probe open rect={rect} />);
+    expect(clear()).toBe("101px");
+
+    // Ancestor hidden: the box collapses to zero and the observer reports it.
+    Object.assign(rect, { top: 0, left: 0, width: 0, height: 0, right: 0, bottom: 0 });
+    observers.forEach((callback) => callback([], {} as ResizeObserver));
+    expect(clear()).toBe("0px");
+
+    // Back on the map tab, no React commit: observer reports the laid-out box again.
+    Object.assign(rect, {
+      top: OPEN_TOP,
+      left: 0,
+      width: 560,
+      height: 101,
+      right: 560,
+      bottom: 768,
+    });
+    observers.forEach((callback) => callback([], {} as ResizeObserver));
+    expect(clear()).toBe("101px");
   });
 
   it("keeps the value true when the dock changes size without a commit", () => {

@@ -23,8 +23,14 @@ function publish(dock: HTMLElement | null): void {
   }
   // One read: the dock stands on the bottom edge, so its top is what everything above needs.
   // Layout px (T-0703): rect and innerHeight are client px, the CSS var is layout px.
-  const top = clientToLayoutPx(dock.getBoundingClientRect().top);
-  const value = `${Math.max(0, Math.round(layoutViewportSize().height - top))}px`;
+  const rect = dock.getBoundingClientRect();
+  // T-0708: a hidden ancestor (`hidden` tab panel) leaves the dock in the DOM with an all-zero
+  // rect; a `fixed` element's offsetParent is null even when visible, so the rect is the signal.
+  // Publishing the viewport height then squashes floating windows to their floor.
+  const value =
+    rect.width === 0 && rect.height === 0
+      ? "0px"
+      : `${Math.max(0, Math.round(layoutViewportSize().height - clientToLayoutPx(rect.top)))}px`;
   if (root.style.getPropertyValue(HAND_DOCK_CLEAR) === value) return;
   root.style.setProperty(HAND_DOCK_CLEAR, value);
 }
