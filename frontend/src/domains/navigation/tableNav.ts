@@ -6,6 +6,7 @@ import {
 } from "@/domains/search/searchHits";
 import { searchKey } from "@/domains/search/searchKeys";
 import { prefersReducedMotion } from "@/shared/motion/motionPolicy";
+import { clientToLayoutPx } from "@/utils/layoutViewport";
 
 /**
  * Moving the eyes around the table: map <-> a player's area under it <-> the objectives. The keys
@@ -66,10 +67,12 @@ function goTo(target: HTMLElement, spot: TableSpot) {
     useTableNav.setState({ boardPlace: { left: room.scrollLeft, top: room.scrollTop } });
   }
   useTableNav.setState({ spot });
+  // Layout px (T-0703): the rect diff is client px, scrollTop is layout px.
   const top =
     room.scrollTop +
-    target.getBoundingClientRect().top -
-    room.getBoundingClientRect().top -
+    clientToLayoutPx(
+      target.getBoundingClientRect().top - room.getBoundingClientRect().top,
+    ) -
     SEAT_BAR_HEIGHT -
     TARGET_GAP;
   room.scrollTo({ top: Math.max(0, top), behavior: behavior() });

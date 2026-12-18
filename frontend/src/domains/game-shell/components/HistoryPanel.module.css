@@ -6,7 +6,7 @@
   padding: 6px;
   /* Lista migawek może urosnąć — ograniczamy wysokość i włączamy przewijanie,
      żeby nie wypychała panelu zdarzeń poza ekran. */
-  max-height: 40vh;
+  max-height: calc(40vh / var(--ui-scale));
   overflow-y: auto;
   overscroll-behavior: contain;
   flex: none;

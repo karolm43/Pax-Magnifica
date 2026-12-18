@@ -1,5 +1,5 @@
 import { Dialog } from "@base-ui/react/dialog";
-import { clampDragDelta } from "@/utils/keepOnScreen";
+import { clampDragDelta, layoutDragDelta } from "@/utils/keepOnScreen";
 import { Popover as BasePopover } from "@base-ui/react/popover";
 import { Tooltip as BaseTooltip } from "@base-ui/react/tooltip";
 import cx from "clsx";
@@ -176,7 +176,7 @@ function useFloatingDrag(key: string) {
       const box = popup?.getBoundingClientRect();
       const move = (e: globalThis.PointerEvent) => {
         const raw = { dx: e.clientX - start.x, dy: e.clientY - start.y };
-        const d = box ? clampDragDelta(box, raw.dx, raw.dy) : raw;
+        const d = box ? clampDragDelta(box, raw.dx, raw.dy) : layoutDragDelta(raw.dx, raw.dy);
         last = { x: base.x + d.dx, y: base.y + d.dy };
         setOffset(last);
       };
@@ -269,7 +269,7 @@ export function Modal({
   closeOnEscape = true,
   fullScreen,
   zIndex = "var(--z-app-modal, 3000)",
-  yOffset = "5dvh",
+  yOffset = "calc(5dvh / var(--ui-scale))",
   classNames = {},
   styles = {},
   className,

@@ -11,7 +11,7 @@
   display: grid;
   grid-template-columns: 210px minmax(0, 1fr);
   gap: 18px;
-  height: min(80vh, 900px);
+  height: min(calc(80vh / var(--ui-scale)), 900px);
   min-height: 0;
 }
 
@@ -68,7 +68,7 @@
 @media (max-width: 900px) {
   .page { display: block; height: auto; }
   .layoutPage .content { margin-top: var(--ds-space-md); }
-  .layoutPage .factionList { max-height: 35vh; }
+  .layoutPage .factionList { max-height: calc(35vh / var(--ui-scale)); }
 }
 
 /* ── Nawigacja sekcji ──────────────────────────────────────────────── */

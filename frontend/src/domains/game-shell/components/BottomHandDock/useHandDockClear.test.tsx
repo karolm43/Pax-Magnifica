@@ -57,6 +57,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   document.documentElement.style.removeProperty(HAND_DOCK_CLEAR);
+  document.documentElement.style.removeProperty("--ui-scale");
 });
 
 describe("useHandDockClear", () => {
@@ -86,6 +87,15 @@ describe("useHandDockClear", () => {
     expect(clear()).toBe("140px");
     rerender(<Probe open top={768 - 88} />);
     expect(clear()).toBe("88px");
+  });
+
+  // T-0703 attempt 3: at --ui-scale 1.5 the published height is layout px.
+  // Client top 667 of a 768 viewport -> layout height 512 - 667/1.5 = 67px
+  // (the unconverted client value would be 101px).
+  it("publishes layout px under a UI scale", () => {
+    document.documentElement.style.setProperty("--ui-scale", "1.5");
+    render(<Probe open />);
+    expect(clear()).toBe("67px");
   });
 
   it("keeps the value true when the dock changes size without a commit", () => {

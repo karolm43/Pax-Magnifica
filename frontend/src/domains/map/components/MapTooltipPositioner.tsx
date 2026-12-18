@@ -8,6 +8,7 @@ import {
 import { Box, type BoxProps } from "@/ds";
 import { useAppStore } from "@/state/appStore";
 import { getBrowserZoomScale } from "@/utils/zoom";
+import { clientRectToLayoutRect, clientToLayoutPx } from "@/utils/layoutViewport";
 import { decisionZoneOverlaps } from "@/hooks/useDecisionZone";
 import {
   getMapLayoutConfig,
@@ -27,11 +28,14 @@ const VIEWPORT_EDGE_GAP = 4;
  * phone is actually showing.
  */
 function shiftIntoVisualViewport(left: number, right: number): number {
+  // Layout px throughout (T-0703): inputs are layout rect edges, the visual
+  // viewport bounds are converted, and the shift feeds a layout transform.
   const viewport = window.visualViewport;
-  const minX = (viewport?.offsetLeft ?? 0) + VIEWPORT_EDGE_GAP;
+  const offsetLeft = clientToLayoutPx(viewport?.offsetLeft ?? 0);
+  const minX = offsetLeft + VIEWPORT_EDGE_GAP;
   const maxX =
-    (viewport?.offsetLeft ?? 0) +
-    (viewport?.width ?? window.innerWidth) -
+    offsetLeft +
+    clientToLayoutPx(viewport?.width ?? window.innerWidth) -
     VIEWPORT_EDGE_GAP;
 
   if (left < minX) return Math.round(minX - left);
@@ -113,8 +117,9 @@ export function MapTooltipPositioner({
       return;
     }
 
-    const rect = boxRef.current.getBoundingClientRect();
-    const containerRect = container.getBoundingClientRect();
+    // Layout px (T-0703): `screenY` below is a layout coordinate.
+    const rect = clientRectToLayoutRect(boxRef.current.getBoundingClientRect());
+    const containerRect = clientRectToLayoutRect(container.getBoundingClientRect());
     const overflowTop = rect.top < containerRect.top + 8;
     const overflowBottom = rect.bottom > containerRect.bottom - 8;
 
@@ -134,7 +139,7 @@ export function MapTooltipPositioner({
 
   useLayoutEffect(() => {
     if (!boxRef.current || screenX === null) return;
-    const rect = boxRef.current.getBoundingClientRect();
+    const rect = clientRectToLayoutRect(boxRef.current.getBoundingClientRect());
     setShiftX(shiftIntoVisualViewport(rect.left - shiftX, rect.right - shiftX));
   }, [screenX, screenY, placement, shiftX]);
 

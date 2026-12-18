@@ -45,7 +45,7 @@
    subtle glow behind the figure. */
 .stage {
   position: relative;
-  height: clamp(360px, 64vh, 620px);
+  height: clamp(360px, calc(64vh / var(--ui-scale)), 620px);
   overflow: hidden;
   border-radius: var(--ds-radius-md);
   border: 1px solid color-mix(in oklab, var(--accent, var(--ds-cta)) 45%, transparent);
@@ -58,7 +58,7 @@
     url("/static/extra/starfield.png") center / cover no-repeat,
     var(--ds-ground-2);
   --portrait-w: 100%;
-  --quote-h: clamp(150px, 23vh, 205px);
+  --quote-h: clamp(150px, calc(23vh / var(--ui-scale)), 205px);
   --t-portrait-fade: 1.2s;
   --t-portrait-unblur: 0.8s;
   --t-portrait-glow: 1.6s;
@@ -195,7 +195,7 @@
    component; global layers come only from zIndexVariables.css. */
 .previewScene {
   isolation: isolate;
-  --portrait-col: clamp(320px, 36vw, 600px);
+  --portrait-col: clamp(320px, calc(36vw / var(--ui-scale)), 600px);
   flex: 1 1 auto;
   min-height: 0;
   position: relative;
@@ -361,7 +361,7 @@
 
   .sceneMain {
     flex: none;
-    height: clamp(260px, 36vh, 340px);
+    height: clamp(260px, calc(36vh / var(--ui-scale)), 340px);
     border-right: none;
     border-bottom: 1px solid var(--ds-h14);
   }

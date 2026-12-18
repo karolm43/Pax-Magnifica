@@ -14,6 +14,7 @@ import { ESCAPE_PRIORITY, useEscapeLayer } from "@/ds";
 import { canActivateNow } from "../../useCanActivateSystem";
 import { useUnitHand } from "../../unitHandStore";
 import type { DragGhost } from "../UnitDragGhost";
+import { clientToLayoutPx, getUiScale } from "@/utils/layoutViewport";
 import { isShipUnit } from "../UnitStack/unitType";
 import { baseTypeOf, isCargoUnit, isStructureUnit, movesAsCargo } from "../UnitStack/cargo";
 import {
@@ -106,10 +107,14 @@ function effectKeyOf(effect: EffectMove | null, info: UnitDragData): string | nu
   return effect.dests[key] ? key : null;
 }
 
-/** Scale the map is drawn at, read from a node inside it (1 where there is no layout). */
+/**
+ * Scale the map is drawn at, read from a node inside it (1 where there is no layout).
+ * The rect/offset ratio is client/layout = mapZoom x uiScale; dividing out the UI
+ * scale (T-0703) leaves the map zoom, which is what the drag ghost sizes by.
+ */
 export function renderedScale(node: HTMLElement): number {
   const { width } = node.getBoundingClientRect();
-  return width > 0 && node.offsetWidth > 0 ? width / node.offsetWidth : 1;
+  return width > 0 && node.offsetWidth > 0 ? width / node.offsetWidth / getUiScale() : 1;
 }
 
 /** The right button outlived the drag: its context menu must not open on the map. */
@@ -627,7 +632,8 @@ export function useUnitDrag(data: UnitDragData | null) {
     const effectKey = effectKeyOf(effect, info);
     if (effect && effectKey) {
       // Ruch z efektu: świecą cele jednostki, kafelek pod kursorem zielony/czerwony.
-      setGhost({ x, y, pieces, scale: d.scale });
+      // Ghost position is layout px (T-0703); x/y stay client px for hit-testing below.
+      setGhost({ x: clientToLayoutPx(x), y: clientToLayoutPx(y), pieces, scale: d.scale });
       if (useAppStore.getState().effectMoveDrag !== effectKey) {
         useAppStore.getState().setEffectMoveDrag(effectKey);
       }
@@ -647,7 +653,13 @@ export function useUnitDrag(data: UnitDragData | null) {
     const group = groupFor(info);
     // W trybie grupy nie ma „włóż do statku" — cała grupa jedzie do aktywnego systemu.
     const loadShip = group ? null : loadShipAt(x, y, info);
-    setGhost({ x, y, pieces, scale: d.scale, loading: loadShip !== null });
+    setGhost({
+      x: clientToLayoutPx(x),
+      y: clientToLayoutPx(y),
+      pieces,
+      scale: d.scale,
+      loading: loadShip !== null,
+    });
     setDragLoadTarget(loadShip);
     // Podświetl kafelek-cel pod kursorem (planszówkowy feedback „tu upuścisz").
     // Gdy celujemy w statek-nosiciela, NIE pokazujemy zwykłego drop-highlightu
@@ -669,7 +681,10 @@ export function useUnitDrag(data: UnitDragData | null) {
       endDrag(e.clientX, e.clientY, true);
       return;
     }
-    const travel = Math.hypot(e.clientX - d.startX, e.clientY - d.startY);
+    const travel = Math.hypot(
+      clientToLayoutPx(e.clientX - d.startX),
+      clientToLayoutPx(e.clientY - d.startY),
+    );
     if (!d.active && travel < DRAG_THRESHOLD) return;
     if (!d.active) pickUp(d, info);
     e.preventDefault();

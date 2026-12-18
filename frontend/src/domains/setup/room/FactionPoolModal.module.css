@@ -15,7 +15,7 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
   gap: 8px;
-  max-height: 52dvh;
+  max-height: calc(52dvh / var(--ui-scale));
   overflow-y: auto;
   overscroll-behavior: contain;
   padding-right: 4px;

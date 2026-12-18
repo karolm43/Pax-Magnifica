@@ -1,5 +1,5 @@
-import { useId, type ReactNode } from "react";
-import { MoreBelowAnchor, NumberInput, Switch, SegmentedControl, Tabs } from "@/ds";
+import { useId, useState, useEffect, type ReactNode } from "react";
+import { Button, MoreBelowAnchor, NumberInput, Switch, SegmentedControl, Tabs } from "@/ds";
 import frame from "@/ds/MenuModal.module.css";
 import { useSettingsStore } from "@/state/appStore";
 import { AppModal } from "@/shared/ui/AppModal";
@@ -14,6 +14,7 @@ import {
 } from "./CurrentGameReactionWindow";
 import { AudioSettingsPanel } from "@/shared/audio/AudioSettingsPanel";
 import { FACTION_FX_LEVELS, type FactionFxLevel } from "@/shared/motion/factionFx";
+import { computeAutoScale, effectiveScale } from "@/state/uiScale";
 import styles from "./SettingsModal.module.css";
 
 /*
@@ -148,6 +149,18 @@ export function SettingsModal({ opened, onClose, gameId }: SettingsModalProps) {
   const handlers = useSettingsStore((state) => state.handlers);
   const tipsDisabled = useTutorialStore((state) => state.tipsDisabled);
   const setTipsEnabled = useTutorialStore((state) => state.setTipsEnabled);
+  const uiScaleId = useId();
+  // The automatic factor follows the window size; re-read it on resize so the
+  // readout stays true while the modal is open (T-0703 review).
+  const [uiAutoScale, setUiAutoScale] = useState(() =>
+    computeAutoScale(window.innerWidth, window.innerHeight),
+  );
+  useEffect(() => {
+    const onResize = () => setUiAutoScale(computeAutoScale(window.innerWidth, window.innerHeight));
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+  const uiEffectiveScale = effectiveScale(uiAutoScale, settings.uiScale);
 
   return (
     <AppModal opened={opened} onClose={onClose} title="Settings" size={700} padding={0}
@@ -292,6 +305,40 @@ export function SettingsModal({ opened, onClose, gameId }: SettingsModalProps) {
         </Tabs.Panel>
 
         <Tabs.Panel value="display" className={styles.panel}>
+          <SettingGroup label="Interface">
+            <SettingRow
+              label="UI scale"
+              description="Size of the whole interface in this window. The automatic part follows the window size (1080p reference); this slider multiplies it. Remembered in this browser."
+              htmlFor={uiScaleId}
+            >
+              <span style={{ display: "inline-flex", gap: 8, alignItems: "center" }}>
+                <input
+                  id={uiScaleId}
+                  type="range"
+                  min={0.75}
+                  max={1.5}
+                  step={0.05}
+                  value={settings.uiScale}
+                  aria-label="UI scale"
+                  onChange={(event) =>
+                    handlers.updateSettings({ uiScale: Number(event.currentTarget.value) })
+                  }
+                />
+                <span aria-live="polite">
+                  {Math.round(uiEffectiveScale * 100)}% (auto {Math.round(uiAutoScale * 100)}% x{" "}
+                  {Math.round(settings.uiScale * 100)}%)
+                </span>
+                <Button
+                  size="xs"
+                  disabled={settings.uiScale === 1}
+                  onClick={() => handlers.updateSettings({ uiScale: 1 })}
+                >
+                  Reset
+                </Button>
+              </span>
+            </SettingRow>
+          </SettingGroup>
+
           <SettingGroup label="Map">
             <SwitchRow
               label="Controller colours"

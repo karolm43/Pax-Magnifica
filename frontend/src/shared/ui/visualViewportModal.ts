@@ -12,7 +12,8 @@ type Options = {
 
 /**
  * Mantine Modal styles for a phone: a card pinned to exactly what is on
- * screen. Players pinch into the board, and a modal sized to the layout
+ * screen (the viewport rect is layout px, T-0703 - `useVisualViewport`
+ * already divides out the UI scale). Players pinch into the board, and a modal sized to the layout
  * viewport would then open several screens wide. The modal's frame is pinned
  * to the visual viewport and laid out at the unzoomed screen size, then scaled
  * back by the pinch factor, so the card reads the same at any zoom. It is only

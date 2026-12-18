@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
+import { clientToLayoutPx, layoutViewportSize } from "@/utils/layoutViewport";
 
 /** Rozmiar panelu (piksele). Null = jeszcze nieskalowany (trzyma rozmiar z CSS). */
 type Size = { w: number; h: number } | null;
@@ -71,8 +72,9 @@ export function useResizablePanel(
 
   const clamp = useCallback(
     (w: number, h: number): { w: number; h: number } => {
-      const maxW = Math.min(b.maxW, window.innerWidth - 24);
-      const maxH = Math.min(b.maxH, window.innerHeight - 24);
+      const viewport = layoutViewportSize();
+      const maxW = Math.min(b.maxW, viewport.width - 24);
+      const maxH = Math.min(b.maxH, viewport.height - 24);
       return {
         w: Math.min(Math.max(b.minW, w), Math.max(b.minW, maxW)),
         h: Math.min(Math.max(b.minH, h), Math.max(b.minH, maxH)),
@@ -89,8 +91,8 @@ export function useResizablePanel(
       if (!r) return;
       event.preventDefault();
       const next = clamp(
-        r.baseW + (event.clientX - r.startX),
-        r.baseH + (event.clientY - r.startY),
+        r.baseW + clientToLayoutPx(event.clientX - r.startX),
+        r.baseH + clientToLayoutPx(event.clientY - r.startY),
       );
       setSize(next);
     };
@@ -122,8 +124,9 @@ export function useResizablePanel(
     resizeRef.current = {
       startX: event.clientX,
       startY: event.clientY,
-      baseW: rect.width,
-      baseH: rect.height,
+      // Base size in layout px (T-0703): rect is client px.
+      baseW: clientToLayoutPx(rect.width),
+      baseH: clientToLayoutPx(rect.height),
     };
     // Nie pozwól, by gest skalowania zaczął też przeciąganie panelu / pan mapy.
     event.stopPropagation();

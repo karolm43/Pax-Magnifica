@@ -7,6 +7,11 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { ESCAPE_PRIORITY, getPortalRoot, useEscapeLayer } from "@/ds";
+import {
+  clientPointToLayoutPoint,
+  clientToLayoutPx,
+  layoutViewportSize,
+} from "@/utils/layoutViewport";
 import styles from "./ContextMenu.module.css";
 
 /**
@@ -26,6 +31,7 @@ export type ContextMenuItem = {
   danger?: boolean;
 };
 
+/** Menu position in layout px (T-0703): the menu is placed with style left/top. */
 type Position = { x: number; y: number };
 
 /**
@@ -41,7 +47,7 @@ export function useContextMenu() {
   const onContextMenu = useCallback((event: React.MouseEvent) => {
     event.preventDefault();
     event.stopPropagation();
-    setPosition({ x: event.clientX, y: event.clientY });
+    setPosition(clientPointToLayoutPoint({ x: event.clientX, y: event.clientY }));
   }, []);
 
   const close = useCallback(() => setPosition(null), []);
@@ -77,8 +83,9 @@ export function ContextMenu({
     }
     const rect = el.getBoundingClientRect();
     const margin = 6;
-    const x = Math.min(position.x, window.innerWidth - rect.width - margin);
-    const y = Math.min(position.y, window.innerHeight - rect.height - margin);
+    const viewport = layoutViewportSize();
+    const x = Math.min(position.x, viewport.width - clientToLayoutPx(rect.width) - margin);
+    const y = Math.min(position.y, viewport.height - clientToLayoutPx(rect.height) - margin);
     setAdjusted({ x: Math.max(margin, x), y: Math.max(margin, y) });
   }, [position]);
 

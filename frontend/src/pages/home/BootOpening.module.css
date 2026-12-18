@@ -38,25 +38,25 @@
   top: 40%;
   left: 50%;
   translate: -50% -50%;
-  max-width: 90vw;
+  max-width: calc(90vw / var(--ui-scale));
   object-fit: contain;
   animation: push var(--shot) linear both;
 }
 
 .adeptus {
-  height: 49vh;
+  height: calc(49vh / var(--ui-scale));
   mask-image: radial-gradient(ellipse 50% 50% at 50% 47%, black 57%, transparent);
 }
 
 .jugo {
-  height: min(31vh, 330px);
+  height: min(calc(31vh / var(--ui-scale)), 330px);
   filter: drop-shadow(0 0 32px rgb(var(--ds-cta-rgb) / 24%));
 }
 
 .credit {
   position: absolute;
   inset: 65% 0 auto;
-  font: 700 clamp(16px, 3vh, 36px)/1.4 var(--serif);
+  font: 700 clamp(16px, calc(3vh / var(--ui-scale)), 36px)/1.4 var(--serif);
   letter-spacing: 0.06em;
   animation: appear 360ms 230ms both;
 }
@@ -64,7 +64,7 @@
 .credit h1,
 .loader h1 {
   margin: 0.16em 0 0;
-  font: 700 clamp(16px, min(3.65vw, 6.6vh), 96px)/1.2 var(--display);
+  font: 700 clamp(16px, min(calc(3.65vw / var(--ui-scale)), calc(6.6vh / var(--ui-scale))), 96px)/1.2 var(--display);
   letter-spacing: 0.045em;
   background: var(--ds-cta-gradient);
   background-clip: text;
@@ -72,7 +72,7 @@
 }
 
 .loader {
-  padding-top: 50vh;
+  padding-top: calc(50vh / var(--ui-scale));
   background:
     radial-gradient(ellipse at center, #170d04a6, #020307ed 85%),
     url("/static/extra/main_menu.jpg") center / cover;
@@ -83,7 +83,7 @@
   position: absolute;
   inset: auto 0 54%;
   font-family: var(--serif);
-  font-size: clamp(20px, min(6vw, 10vh), 120px);
+  font-size: clamp(20px, min(calc(6vw / var(--ui-scale)), calc(10vh / var(--ui-scale))), 120px);
   letter-spacing: 0.09em;
   text-transform: uppercase;
 }
@@ -92,8 +92,8 @@
   display: grid;
   place-items: center;
   height: 1px;
-  width: min(78vw, 850px);
-  margin: 0 auto 4vh;
+  width: min(calc(78vw / var(--ui-scale)), 850px);
+  margin: 0 auto calc(4vh / var(--ui-scale));
   background: linear-gradient(90deg, transparent, var(--ds-cta), transparent);
 }
 
@@ -108,13 +108,13 @@
 }
 
 .loader [role="progressbar"] {
-  font-size: clamp(12px, 1.65vh, 20px);
+  font-size: clamp(12px, calc(1.65vh / var(--ui-scale)), 20px);
   letter-spacing: 0.2em;
   text-transform: uppercase;
 }
 
 .loader [role="alert"] {
-  width: min(90vw, 44ch);
+  width: min(calc(90vw / var(--ui-scale)), 44ch);
   margin: auto;
   text-wrap: balance;
 }
@@ -125,8 +125,8 @@
 
 .skip {
   position: absolute;
-  top: clamp(12px, 2.4vh, 28px);
-  right: clamp(14px, 2vw, 32px);
+  top: clamp(12px, calc(2.4vh / var(--ui-scale)), 28px);
+  right: clamp(14px, calc(2vw / var(--ui-scale)), 32px);
 }
 
 @keyframes screening {

@@ -26,7 +26,7 @@
   align-items: center;
   gap: 34px;
   padding-right: 14px;
-  font-size: clamp(20px, 2.2vw, 34px);
+  font-size: clamp(20px, calc(2.2vw / var(--ui-scale)), 34px);
   letter-spacing: 0.045em;
   text-wrap: balance;
 }
@@ -34,8 +34,8 @@
 .art {
   position: relative;
   flex: none;
-  width: clamp(92px, 14vh, 142px);
-  height: clamp(94px, 13vh, 132px);
+  width: clamp(92px, calc(14vh / var(--ui-scale)), 142px);
+  height: clamp(94px, calc(13vh / var(--ui-scale)), 132px);
   background: radial-gradient(ellipse at bottom, var(--brief-accent), transparent 80%);
 }
 
@@ -102,7 +102,7 @@
 
 .tagline {
   margin: 0;
-  font: italic clamp(17px, 1.4vw, 21px)/1.4 var(--ds-font-serif);
+  font: italic clamp(17px, calc(1.4vw / var(--ui-scale)), 21px)/1.4 var(--ds-font-serif);
   text-align: center;
   text-wrap: balance;
   color: var(--ds-ink-hi);
@@ -140,7 +140,7 @@
 .item {
   padding-left: 3px;
   color: var(--ds-gray-3);
-  font: 400 clamp(14px, 1vw, 16px)/1.42 var(--ds-font-text);
+  font: 400 clamp(14px, calc(1vw / var(--ui-scale)), 16px)/1.42 var(--ds-font-text);
   overflow-wrap: anywhere;
 }
 

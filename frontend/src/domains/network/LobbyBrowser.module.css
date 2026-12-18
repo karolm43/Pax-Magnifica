@@ -32,7 +32,7 @@
 
 .content {
   gap: var(--ds-space-md);
-  height: clamp(510px, 74dvh, 590px);
+  height: clamp(510px, calc(74dvh / var(--ui-scale)), 590px);
   display: flex;
   align-items: stretch;
 }
@@ -480,7 +480,7 @@
 
 .radar {
   position: relative;
-  width: clamp(100px, 16vh, 156px);
+  width: clamp(100px, calc(16vh / var(--ui-scale)), 156px);
   aspect-ratio: 1;
   margin-bottom: var(--ds-space-lg);
   overflow: hidden;

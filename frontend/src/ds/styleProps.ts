@@ -1,4 +1,5 @@
 import { useSyncExternalStore, type CSSProperties } from "react";
+import { UI_SCALE_EVENT, layoutViewportSize } from "@/utils/layoutViewport";
 
 /**
  * Style props: a small, typed vocabulary every primitive accepts so layout can
@@ -173,7 +174,9 @@ const listeners = new Set<() => void>();
 
 function readBreakpoint(): BreakpointKey {
   if (typeof window === "undefined") return "base";
-  const em = window.innerWidth / 16;
+  // Layout width (T-0703): the breakpoint describes the layout the player sees,
+  // so at 2560px with the 1.33 UI scale it reads the 1920 layout, not 2560.
+  const em = layoutViewportSize().width / 16;
   let bp: BreakpointKey = "base";
   for (const [key, min] of BREAKPOINTS) if (em >= min) bp = key;
   return bp;
@@ -181,12 +184,15 @@ function readBreakpoint(): BreakpointKey {
 
 if (typeof window !== "undefined") {
   currentBp = readBreakpoint();
-  window.addEventListener("resize", () => {
+  const onViewportChange = () => {
     const next = readBreakpoint();
     if (next === currentBp) return;
     currentBp = next;
     listeners.forEach((l) => l());
-  });
+  };
+  window.addEventListener("resize", onViewportChange);
+  // A slider change moves the layout width without a window resize (T-0703).
+  window.addEventListener(UI_SCALE_EVENT, onViewportChange);
 }
 
 function subscribe(listener: () => void) {

@@ -21,7 +21,7 @@
   grid-column: 1 / -1;
   margin: 0;
   font-family: var(--ds-font-display);
-  font-size: clamp(1.25rem, 1.8vw, 1.75rem);
+  font-size: clamp(1.25rem, calc(1.8vw / var(--ui-scale)), 1.75rem);
   letter-spacing: 0.05em;
   color: var(--ds-ink-hi);
 }
@@ -482,8 +482,8 @@
   .miltySection .poolButton { min-height: var(--ds-btn-h-md); padding-block: 6px; }
   .frame .root { min-height: 100%; align-content: stretch; grid-template-rows: auto minmax(max-content, 1fr) minmax(max-content, 1fr); }
   .frame .wideSection { align-content: space-evenly; }
-  .frame .gameSection { min-height: min(28vh, 285px); }
-  .frame .randomSection, .frame .miltySection { min-height: min(28vh, 285px); }
+  .frame .gameSection { min-height: min(calc(28vh / var(--ui-scale)), 285px); }
+  .frame .randomSection, .frame .miltySection { min-height: min(calc(28vh / var(--ui-scale)), 285px); }
 }
 @media (min-width: 900px) and (max-height: 800px) {
   .frame { --ds-space-lg: 12px; }

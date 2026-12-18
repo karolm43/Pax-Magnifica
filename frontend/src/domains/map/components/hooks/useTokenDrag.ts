@@ -7,6 +7,10 @@ import { prefersReducedMotion } from "@/shared/motion/motionPolicy";
 import { useAppStore } from "@/state/appStore";
 import { useCanActivateSystem } from "../../useCanActivateSystem";
 import { useConfirmAndActivate } from "../../useConfirmAndActivate";
+import {
+  clientPointToLayoutPoint,
+  clientToLayoutPx,
+} from "@/utils/layoutViewport";
 import type { DragGhost } from "../UnitDragGhost";
 import { DRAG_THRESHOLD, rawZoneAt, renderedScale } from "./useUnitDrag";
 
@@ -69,7 +73,12 @@ export function useTokenDrag(player: PlayerData) {
     const d = drag.current;
     if (!d) return;
     if (!d.active) {
-      if (Math.hypot(e.clientX - d.startX, e.clientY - d.startY) < DRAG_THRESHOLD) return;
+      if (
+        Math.hypot(
+          clientToLayoutPx(e.clientX - d.startX),
+          clientToLayoutPx(e.clientY - d.startY),
+        ) < DRAG_THRESHOLD
+      ) return;
       d.active = true;
       busy.current = true;
       useAppStore.getState().setDraggingUnit(true);
@@ -77,7 +86,13 @@ export function useTokenDrag(player: PlayerData) {
       useHeldStore.getState().setHeld(player.faction, TOKEN);
     }
     e.preventDefault();
-    setGhost({ x: e.clientX, y: e.clientY, pieces: TOKEN, scale: d.scale });
+    // Ghost position is layout px (T-0703); rawZoneAt below stays client px.
+    setGhost({
+      x: clientToLayoutPx(e.clientX),
+      y: clientToLayoutPx(e.clientY),
+      pieces: TOKEN,
+      scale: d.scale,
+    });
     const position = rawZoneAt(e.clientX, e.clientY)?.position;
     useAppStore
       .getState()
@@ -97,7 +112,7 @@ export function useTokenDrag(player: PlayerData) {
     }
     // Put down: the token waits where it was dropped until confirmed and the new state shows it.
     useTokenLanding.setState({ position, owner: player.faction });
-    const point = e ? { x: e.clientX, y: e.clientY } : undefined;
+    const point = e ? clientPointToLayoutPoint({ x: e.clientX, y: e.clientY }) : undefined;
     void confirmAndActivate(position, point).then(
       (activated) => {
         if (!activated) {
@@ -173,7 +188,10 @@ export function useTokenDrag(player: PlayerData) {
           drag.current = {
             startX: e.clientX,
             startY: e.clientY,
-            home: { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 },
+            home: {
+              x: clientToLayoutPx(rect.left + rect.width / 2),
+              y: clientToLayoutPx(rect.top + rect.height / 2),
+            },
             // Off the map (the resource bar) the token is as big as it will lie on the board.
             scale: renderedScale(
               top === node ? (document.querySelector<HTMLElement>("[id^='tile-']") ?? top) : top,

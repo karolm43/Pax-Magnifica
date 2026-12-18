@@ -13,6 +13,7 @@ import {
 import { createPortal } from "react-dom";
 import { create } from "zustand";
 import { useDomPresence } from "@/hooks/useDecisionZone";
+import { UI_SCALE_EVENT, clientToLayoutPx } from "@/utils/layoutViewport";
 import { tutorialTarget } from "@/domains/tutorial/targets";
 import styles from "./HeldPlayBanner.module.css";
 
@@ -41,15 +42,21 @@ function useBannerSlotHeight(ref: RefObject<HTMLElement | null>, floating: boole
     const root = document.documentElement;
     if (!el || !floating) return;
     const write = () => {
-      root.style.setProperty(BANNER_SLOT_VAR, `${Math.ceil(el.getBoundingClientRect().bottom)}px`);
+      // Layout px (T-0703): the rect is client px, the CSS var is consumed as layout px.
+      root.style.setProperty(
+        BANNER_SLOT_VAR,
+        `${Math.ceil(clientToLayoutPx(el.getBoundingClientRect().bottom))}px`,
+      );
     };
     write();
     const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(write) : null;
     observer?.observe(el);
     window.addEventListener("resize", write);
+    window.addEventListener(UI_SCALE_EVENT, write);
     return () => {
       observer?.disconnect();
       window.removeEventListener("resize", write);
+      window.removeEventListener(UI_SCALE_EVENT, write);
       root.style.removeProperty(BANNER_SLOT_VAR);
     };
   }, [ref, floating]);

@@ -2,7 +2,7 @@
   padding: 2rem;
   max-width: 1200px;
   margin: 0 auto;
-  min-height: 100vh;
+  min-height: calc(100vh / var(--ui-scale));
   background: var(--ds-dark-8);
   color: var(--ds-gray-0);
 }

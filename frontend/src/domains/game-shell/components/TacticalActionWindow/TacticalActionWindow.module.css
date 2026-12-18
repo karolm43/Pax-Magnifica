@@ -18,9 +18,9 @@
   flex-direction: column;
   width: 420px;
   height: 440px;
-  max-width: calc(100vw - var(--hud-right-w, 0px) - 40px);
+  max-width: calc(calc(100vw / var(--ui-scale)) - var(--hud-right-w, 0px) - 40px);
   /* Leave the bottom strip above the chat icon (ChatPanel: bottom 16 + 40 px). */
-  max-height: calc(100vh - var(--tactical-top) - 68px);
+  max-height: calc(calc(100vh / var(--ui-scale)) - var(--tactical-top) - 68px);
   font-variant-numeric: tabular-nums;
   background: var(--ds-ground);
   border: 1px solid var(--ds-h22);
@@ -40,9 +40,9 @@
    below its expanded turn order, and above the actual hand. */
 .window[data-grant-window] {
   --tactical-top: calc(max(var(--banner-slot-h, 0px), var(--map-viewport-top, 0px)) + 12px);
-  left: min(332px, 26vw);
-  max-height: calc(100dvh - var(--tactical-top) - var(--hand-dock-clear, 54px) - 12px);
-  max-width: max(300px, calc(100vw - 344px - var(--hud-right-w, 0px)));
+  left: min(332px, calc(26vw / var(--ui-scale)));
+  max-height: calc(calc(100dvh / var(--ui-scale)) - var(--tactical-top) - var(--hand-dock-clear, 54px) - 12px);
+  max-width: max(300px, calc(calc(100vw / var(--ui-scale)) - 344px - var(--hud-right-w, 0px)));
 }
 
 @media (min-width: 1680px) and (min-height: 920px) {
@@ -67,7 +67,7 @@
 /* Keep the production total in view alongside a mandatory removal decision. */
 @media (min-width: 1280px) {
   .window[data-grant-window]:not([data-minimized]) {
-    max-width: var(--grant-track-w, max(300px, calc(100vw - 344px - var(--hud-right-w, 0px))));
+    max-width: var(--grant-track-w, max(300px, calc(calc(100vw / var(--ui-scale)) - 344px - var(--hud-right-w, 0px))));
   }
 }
 
@@ -347,7 +347,7 @@
   left: 10px;
   top: auto;
   bottom: 10px;
-  width: calc(100vw - 20px);
+  width: calc(calc(100vw / var(--ui-scale)) - 20px);
   height: auto;
-  max-height: 52vh;
+  max-height: calc(52vh / var(--ui-scale));
 }

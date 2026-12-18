@@ -7,7 +7,7 @@
 .modalContent {
   display: flex;
   flex-direction: column;
-  max-height: min(90vh, 1060px);
+  max-height: min(calc(90vh / var(--ui-scale)), 1060px);
 }
 
 /* The body is the scroller; the scan's header and footer stick to its edges. */

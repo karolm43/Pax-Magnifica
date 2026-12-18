@@ -15,8 +15,8 @@
   align-items: center;
   gap: 8px 16px;
   box-sizing: border-box;
-  width: min(560px, calc(100vw - 48px));
-  max-height: calc(100dvh - var(--map-viewport-top, 114px) - 24px);
+  width: min(560px, calc(calc(100vw / var(--ui-scale)) - 48px));
+  max-height: calc(calc(100dvh / var(--ui-scale)) - var(--map-viewport-top, 114px) - 24px);
   overflow-y: auto;
   padding: 10px 14px;
   border: 1px solid rgba(255, 90, 90, 0.6);
@@ -235,7 +235,7 @@
 
 /* Quick passes: a second line before they take the room of the text. */
 .banner[data-in-row] .side > button ~ span {
-  max-width: 35vw;
+  max-width: calc(35vw / var(--ui-scale));
   row-gap: 0 !important;
 }
 

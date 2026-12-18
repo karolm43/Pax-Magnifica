@@ -54,8 +54,8 @@ function writeSize(size: Size): void {
 function maxSizeFor(style: CSSProperties): CSSProperties {
   if (typeof style.left !== "number" || typeof style.top !== "number") return {};
   return {
-    maxWidth: `calc(100vw - ${style.left + EDGE}px)`,
-    maxHeight: `calc(100vh - ${style.top + EDGE}px)`,
+    maxWidth: `calc(var(--vw-ui) - ${style.left + EDGE}px)`,
+    maxHeight: `calc(var(--vh-ui) - ${style.top + EDGE}px)`,
   };
 }
 

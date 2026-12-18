@@ -96,7 +96,7 @@
   color: #ff8a8a;
 }
 
-.window { max-height: calc(100dvh - 96px); }
+.window { max-height: calc(calc(100dvh / var(--ui-scale)) - 96px); }
 .header { height: 56px; }
 .cue { position: sticky; bottom: 0; height: 0; display: flex; justify-content: center; align-items: end; }
 .body [role="switch"][data-checked] { background: var(--ds-select); box-shadow: none; }

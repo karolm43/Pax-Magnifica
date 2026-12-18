@@ -18,7 +18,7 @@
   position: fixed;
   /* 22 (margines) + 268 (panel akcji) + 16 (odstęp) - karta nie nachodzi na panel. */
   right: calc(var(--activity-w, 0px) + 16px);
-  bottom: calc(100vh - var(--hud-action-top, 100vh) + 6px);
+  bottom: calc(calc(100vh / var(--ui-scale)) - var(--hud-action-top, calc(100vh / var(--ui-scale))) + 6px);
   width: 268px;
   padding-right: 64px;
   z-index: 200;
@@ -290,7 +290,7 @@
   justify-items: center;
   gap: 6px;
   font-family: var(--font-display);
-  font-size: clamp(14px, 1.9vh, 20px);
+  font-size: clamp(14px, calc(1.9vh / var(--ui-scale)), 20px);
   font-weight: var(--weight-title);
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -350,7 +350,7 @@
 
 /* Opened from its tab in the areas view: over the tab (navigation/FoldTab). */
 .cardZone[data-aside] {
-  bottom: calc(100vh - var(--hud-action-top, 100vh) + 6px);
+  bottom: calc(calc(100vh / var(--ui-scale)) - var(--hud-action-top, calc(100vh / var(--ui-scale))) + 6px);
 }
 
 .actionZone[data-aside] {
@@ -373,7 +373,7 @@
      i slot podpowiedzi są zawsze wyrenderowane (T-0634), a poza moją turą są tylko
      wyłącznie — rozmiar boxa nie zależy od tego, czyj jest ruch. */
   width: 268px;
-  max-width: calc(100vw - 16px);
+  max-width: calc(calc(100vw / var(--ui-scale)) - 16px);
   padding: 12px;
   animation: zoneRise 0.42s var(--ds-ease) both;
 }
@@ -597,7 +597,7 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  max-height: 48vh;
+  max-height: calc(48vh / var(--ui-scale));
   overflow-y: auto;
   padding-right: 2px;
 }
@@ -715,7 +715,7 @@
 :global(.mobile) .cardZone {
   right: 140px;
   bottom: 10px;
-  --card-h: clamp(120px, 20vh, 180px);
+  --card-h: clamp(120px, calc(20vh / var(--ui-scale)), 180px);
 }
 
 :global(.mobile) .actionZone {

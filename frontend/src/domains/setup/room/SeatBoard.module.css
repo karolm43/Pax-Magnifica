@@ -9,7 +9,7 @@
   position: relative;
   flex-shrink: 0;
   width: 100%;
-  max-width: min(520px, 44vh);
+  max-width: min(520px, calc(44vh / var(--ui-scale)));
   margin: 0 auto;
   container-type: inline-size;
 }

@@ -4,7 +4,7 @@
 
 .window {
   composes: content from "../../../ds/MenuModal.module.css";
-  height: min(600px, 100dvh - 96px);
+  height: min(600px, calc(100dvh / var(--ui-scale)) - 96px);
 }
 
 .tabList {

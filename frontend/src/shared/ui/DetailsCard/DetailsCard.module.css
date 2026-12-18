@@ -8,7 +8,7 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  max-width: calc(100vw - 16px);
+  max-width: calc(calc(100vw / var(--ui-scale)) - 16px);
   color: var(--ds-ink);
   background: linear-gradient(180deg, var(--ds-ground), var(--ds-ground-2));
   border: 1px solid var(--ds-h28);

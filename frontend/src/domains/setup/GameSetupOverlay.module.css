@@ -21,7 +21,7 @@
   display: flex;
   flex-direction: column;
   overflow: auto;
-  padding: clamp(12px, 2.5vh, 32px) clamp(12px, 3vw, 40px) 0;
+  padding: clamp(12px, calc(2.5vh / var(--ui-scale)), 32px) clamp(12px, calc(3vw / var(--ui-scale)), 40px) 0;
   color: #f6ead0;
   background:
     radial-gradient(ellipse at 50% 30%, rgb(var(--ds-cta-rgb) / 0.1), transparent 62%),
@@ -45,7 +45,7 @@
   width: min(1120px, 100%);
   display: flex;
   flex-direction: column;
-  gap: clamp(10px, 2vh, 20px);
+  gap: clamp(10px, calc(2vh / var(--ui-scale)), 20px);
   align-items: center;
   animation: setupIn 0.5s ease-out both;
 }
@@ -70,7 +70,7 @@
   margin: 0;
   font-family: var(--ds-font-display);
   line-height: var(--lh-tight);
-  font-size: clamp(1.6rem, min(4vw, 4.6vh), 2.6rem);
+  font-size: clamp(1.6rem, min(calc(4vw / var(--ui-scale)), calc(4.6vh / var(--ui-scale))), 2.6rem);
   font-weight: 700;
   letter-spacing: 0.08em;
   color: var(--ds-cta);
@@ -106,13 +106,13 @@
 /* The overlay has no bottom padding (the sticky footer sits flush with the edge); a window
    without a footer keeps the same breathing room below its body. */
 .body:last-child {
-  padding-bottom: clamp(12px, 3vh, 32px);
+  padding-bottom: clamp(12px, calc(3vh / var(--ui-scale)), 32px);
 }
 
 .footer {
   display: flex;
   justify-content: center;
-  padding-bottom: clamp(12px, 3vh, 32px);
+  padding-bottom: clamp(12px, calc(3vh / var(--ui-scale)), 32px);
 }
 
 /*
@@ -141,7 +141,7 @@
 
 .footerSlot {
   align-self: stretch;
-  padding-bottom: clamp(10px, 2vh, 24px);
+  padding-bottom: clamp(10px, calc(2vh / var(--ui-scale)), 24px);
 }
 
 .footerBand {
@@ -194,7 +194,7 @@
   width: 100%;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: clamp(12px, 2vw, 24px);
+  gap: clamp(12px, calc(2vw / var(--ui-scale)), 24px);
   align-items: stretch;
 }
 
@@ -209,7 +209,7 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: clamp(12px, 2vw, 20px);
+  padding: clamp(12px, calc(2vw / var(--ui-scale)), 20px);
   border: 1px solid rgb(246 234 208 / 0.18);
   border-radius: 12px;
   background: rgb(0 0 0 / 0.45);
@@ -365,12 +365,12 @@
 /* ── Reveal ceremony: Custodians token, then Stage I flips ──────────── */
 
 .ceremony {
-  --back-w: clamp(84px, 13vh, 124px);
+  --back-w: clamp(84px, calc(13vh / var(--ui-scale)), 124px);
   width: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: clamp(12px, 2vh, 24px);
+  gap: clamp(12px, calc(2vh / var(--ui-scale)), 24px);
 }
 
 .custodians {
@@ -404,7 +404,7 @@
 }
 
 .custodianToken {
-  width: clamp(68px, 10vh, 110px);
+  width: clamp(68px, calc(10vh / var(--ui-scale)), 110px);
   height: auto;
   filter: drop-shadow(0 0 18px rgb(var(--ds-cta-rgb) / 0.5));
   animation: tokenDrop 0.8s cubic-bezier(0.5, 0, 0.75, 0) both;
@@ -412,7 +412,7 @@
 
 @keyframes tokenDrop {
   0% {
-    transform: translateY(-38vh) scale(1.5);
+    transform: translateY(calc(-38vh / var(--ui-scale))) scale(1.5);
     opacity: 0;
   }
   20% {
@@ -450,7 +450,7 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: clamp(14px, 2vw, 28px);
+  gap: clamp(14px, calc(2vw / var(--ui-scale)), 28px);
 }
 
 .objectiveTable {

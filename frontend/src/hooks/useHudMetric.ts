@@ -1,4 +1,9 @@
 import { useEffect } from "react";
+import {
+  UI_SCALE_EVENT,
+  clientRectToLayoutRect,
+  type LayoutRect,
+} from "@/utils/layoutViewport";
 
 /**
  * SLOTY HUD — pływające panele gry nie nakładają się w swoich domyślnych miejscach.
@@ -46,8 +51,13 @@ export type HudMetric =
   | "--hud-action-top"
   | "--hud-card-top";
 
-/** Wymiar panelu liczony z jego prostokąta i rozmiaru okna. */
-export type HudMeasure = (rect: DOMRect) => number;
+/**
+ * Wymiar panelu liczony z jego prostokąta i rozmiaru okna. The rect is in
+ * LAYOUT px (T-0703): `flush` converts the client-space bounding rect, and the
+ * returned value is written as a CSS px variable. Measures that read the
+ * window size must use `layoutViewportSize()`, not `window.innerWidth`.
+ */
+export type HudMeasure = (rect: LayoutRect) => number;
 
 type Slot = { el: HTMLElement; name: HudMetric; measure: HudMeasure };
 
@@ -64,7 +74,16 @@ function flush(): void {
   const root = document.documentElement;
   // All reads first: nothing is written until every rectangle is known.
   const values = [...slots].map(
-    (slot) => [slot, Math.max(0, Math.round(slot.measure(slot.el.getBoundingClientRect())))] as const,
+    (slot) =>
+      [
+        slot,
+        Math.max(
+          0,
+          Math.round(
+            slot.measure(clientRectToLayoutRect(slot.el.getBoundingClientRect())),
+          ),
+        ),
+      ] as const,
   );
   for (const [slot, value] of values) {
     const next = `${value}px`;
@@ -99,6 +118,8 @@ export function useHudMetric(
       typeof ResizeObserver !== "undefined" ? new ResizeObserver(schedule) : null;
     observer?.observe(el);
     window.addEventListener("resize", schedule);
+    // A UI-scale slider change moves every edge without a resize (T-0703).
+    window.addEventListener(UI_SCALE_EVENT, schedule);
     // A transform-only entrance (zoneRise) moves the rectangle without resizing the box: re-measure
     // when it ends (and on any transition end), or the published edge is the mid-flight one (T-0520).
     el.addEventListener("animationend", schedule);
@@ -107,6 +128,7 @@ export function useHudMetric(
       slots.delete(slot);
       observer?.disconnect();
       window.removeEventListener("resize", schedule);
+      window.removeEventListener(UI_SCALE_EVENT, schedule);
       el.removeEventListener("animationend", schedule);
       el.removeEventListener("transitionend", schedule);
       root.style.removeProperty(name);

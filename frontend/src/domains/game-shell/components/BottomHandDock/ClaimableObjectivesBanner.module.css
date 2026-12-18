@@ -8,7 +8,7 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  width: min(420px, calc(100vw - 32px));
+  width: min(420px, calc(calc(100vw / var(--ui-scale)) - 32px));
   padding: 10px 12px;
   border: 1px solid var(--gd-red, rgba(255, 90, 90, 0.6));
   border-radius: 12px;
@@ -24,7 +24,7 @@
   bottom: auto;
   box-sizing: border-box;
   width: 264px;
-  max-height: calc(100vh - 340px);
+  max-height: calc(calc(100vh / var(--ui-scale)) - 340px);
   overflow-y: auto;
 }
 

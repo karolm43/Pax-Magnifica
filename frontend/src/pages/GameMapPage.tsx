@@ -206,7 +206,7 @@ function GameMapContent() {
           <Tabs
             value={activeTab}
             onChange={(value) => changeActiveTab(value || "map")}
-            h={{ base: "100vh", sm: "calc(100vh - var(--app-header-height))" }}
+            h={{ base: "var(--vh-ui)", sm: "calc(var(--vh-ui) - var(--app-header-height))" }}
             keepMounted
           >
             <Tabs.List className={classes.tabsList} data-chrome>

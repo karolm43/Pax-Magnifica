@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { UnitDetailsCard } from "@/domains/cards/components/UnitDetailsCard";
 import { placeHoverCard, type Box, type Size } from "./hoverPlacement";
+import { layoutViewportSize } from "@/utils/layoutViewport";
 import styles from "./BattleOverlay.module.css";
 
 /**
@@ -33,12 +34,15 @@ export function BattleUnitHover({
     const height = el.offsetHeight;
     if (width !== size.width || height !== size.height) setSize({ width, height });
   });
+  // Layout px throughout (T-0703): anchor/avoid arrive converted from
+  // BattleFleet, the card size is offsetWidth/Height (layout), and the style
+  // below is layout px - so the viewport is the layout viewport too.
   const place = placeHoverCard({
     anchor,
     avoid,
     side,
     card: size,
-    viewport: { width: window.innerWidth, height: window.innerHeight },
+    viewport: layoutViewportSize(),
   });
   return createPortal(
     <div

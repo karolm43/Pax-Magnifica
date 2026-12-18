@@ -29,7 +29,7 @@ export function ComponentsLibrary({ opened, onClose, initialSection, initialId }
       opened
       onClose={onClose}
       title="Components"
-      size="min(1360px, 96vw)"
+      size="min(1360px, calc(96vw / var(--ui-scale)))"
       centered
     >
       <ComponentsLibraryBody

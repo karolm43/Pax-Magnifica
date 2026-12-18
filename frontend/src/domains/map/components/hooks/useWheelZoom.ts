@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
+import { clientToLayoutPx } from "@/utils/layoutViewport";
 
 /*
  * Ctrl + kółko myszy (oraz „pinch" na touchpadzie — Chrome/Edge/Firefox wysyłają go jako
@@ -49,8 +50,10 @@ export function useWheelZoom({
       const zoomIn = accumulated < 0;
       accumulated = 0;
       const rect = area!.getBoundingClientRect();
-      const offsetX = event.clientX - rect.left;
-      const offsetY = event.clientY - rect.top;
+      // Layout px (T-0703): scrollLeft/Top and the anchor math are layout space;
+      // the client-space cursor offset is divided by the UI scale.
+      const offsetX = clientToLayoutPx(event.clientX - rect.left);
+      const offsetY = clientToLayoutPx(event.clientY - rect.top);
       const current = zoomRef.current;
       anchor.current = {
         boardX: (area!.scrollLeft + offsetX - clearance) / current,

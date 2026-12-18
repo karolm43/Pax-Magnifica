@@ -172,9 +172,9 @@ export function FactionPreviewModal({
       opened={opened}
       onClose={onClose}
       ariaLabel={dialogName}
-      size="min(94vw, 1760px)"
+      size="min(calc(94vw / var(--ui-scale)), 1760px)"
       classNames={{ content: styles.window, body: styles.windowBody }}
-      styles={{ content: { height: "92dvh", maxHeight: "92dvh" }, body: { padding: 0 } }}
+      styles={{ content: { height: "calc(92dvh / var(--ui-scale))", maxHeight: "calc(92dvh / var(--ui-scale))" }, body: { padding: 0 } }}
     >
       <div className={styles.layout}>
         <div className={styles.windowControls}>

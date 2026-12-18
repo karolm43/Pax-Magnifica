@@ -15,7 +15,7 @@ describe("strategy window layout (T-0435)", () => {
   it("the Trade primary is capped by the side HUD on both sides, up to 1080 px", () => {
     const trade = String(PRIMARY_MODAL_SIZE[5]);
     expect(trade).toContain("1080px");
-    expect(trade).toContain(`100vw - 2 * ${SIDE_HUD_CLEAR}`);
+    expect(trade).toContain(`var(--vw-ui) - 2 * ${SIDE_HUD_CLEAR}`);
     // The turn panel (with "Activate system") publishes its width; the clearance reads it.
     expect(SIDE_HUD_CLEAR).toContain("--hud-right-w");
   });

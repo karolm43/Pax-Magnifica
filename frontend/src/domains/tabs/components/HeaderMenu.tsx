@@ -1,6 +1,7 @@
 import { Tabs } from "@/ds";
 import { useEffect, useRef, useState } from "react";
 import { isMobileDevice } from "@/utils/isTouchDevice";
+import { layoutViewportSize } from "@/utils/layoutViewport";
 import type { EnrichedTab } from "@/domains/tabs/hooks/useTabManagement";
 import {
   useTabLabelEditing,
@@ -32,7 +33,8 @@ function useTabOverflow(
 
   useEffect(() => {
     const checkForOverflow = () => {
-      if (widthThreshold && window.innerWidth > widthThreshold) {
+      // Layout width (T-0703): the threshold is remembered in the same unit.
+      if (widthThreshold && layoutViewportSize().width > widthThreshold) {
         setWidthThreshold(null);
         setOverflowing(false);
         return;
@@ -41,7 +43,7 @@ function useTabOverflow(
       const tabsList = tabsListRef.current;
       if (!tabsList || overflowing) return;
       if (tabsList.scrollWidth <= tabsList.clientWidth) return;
-      setWidthThreshold(window.innerWidth);
+      setWidthThreshold(layoutViewportSize().width);
       setOverflowing(true);
     };
 

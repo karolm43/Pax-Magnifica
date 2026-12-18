@@ -1,4 +1,9 @@
 import { useEffect, useLayoutEffect } from "react";
+import {
+  UI_SCALE_EVENT,
+  clientToLayoutPx,
+  layoutViewportSize,
+} from "@/utils/layoutViewport";
 
 /** The height of the hand dock above the bottom edge, read by every window that sits over it. */
 export const HAND_DOCK_CLEAR = "--hand-dock-clear";
@@ -17,8 +22,9 @@ function publish(dock: HTMLElement | null): void {
     return;
   }
   // One read: the dock stands on the bottom edge, so its top is what everything above needs.
-  const top = dock.getBoundingClientRect().top;
-  const value = `${Math.max(0, Math.round(window.innerHeight - top))}px`;
+  // Layout px (T-0703): rect and innerHeight are client px, the CSS var is layout px.
+  const top = clientToLayoutPx(dock.getBoundingClientRect().top);
+  const value = `${Math.max(0, Math.round(layoutViewportSize().height - top))}px`;
   if (root.style.getPropertyValue(HAND_DOCK_CLEAR) === value) return;
   root.style.setProperty(HAND_DOCK_CLEAR, value);
 }
@@ -54,9 +60,11 @@ export function useHandDockClear(dock: HTMLElement | null, open: boolean): void 
     observer?.observe(dock);
     const onResize = () => publish(dock);
     window.addEventListener("resize", onResize);
+    window.addEventListener(UI_SCALE_EVENT, onResize);
     return () => {
       observer?.disconnect();
       window.removeEventListener("resize", onResize);
+      window.removeEventListener(UI_SCALE_EVENT, onResize);
       root.style.removeProperty(HAND_DOCK_CLEAR);
     };
   }, [dock]);

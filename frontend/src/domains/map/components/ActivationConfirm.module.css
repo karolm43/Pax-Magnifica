@@ -3,7 +3,7 @@
   position: fixed;
   z-index: var(--z-smooth-popover);
   box-sizing: border-box;
-  width: min(328px, calc(100vw - 16px));
+  width: min(328px, calc(calc(100vw / var(--ui-scale)) - 16px));
   padding: 14px;
   color: var(--ds-ink);
   background: var(--ds-ground);

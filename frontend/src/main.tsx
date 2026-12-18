@@ -40,6 +40,8 @@ import { isMobileDevice } from "./utils/isTouchDevice";
 import { getPortalRoot } from "./ds";
 import { playUi } from "./shared/audio/uiSounds";
 import { installActorIdentity } from "./api/actorIdentity";
+import { useSettingsStore } from "./state/appStore";
+import { useUiScale } from "./state/uiScale";
 import { installConsoleCapture } from "./domains/bug-report/consoleCapture";
 
 // Tożsamość aktora (RULES.md 44.1a): `?seat=<player_id>` → nagłówek X-Actor-Id do backendu.
@@ -201,9 +203,19 @@ if (import.meta.env.DEV) {
 const root = ReactDOM.createRoot(
   document.getElementById("root") as HTMLElement,
 );
+/*
+ * UI scale (T-0703): CSS `zoom` on <html> - automatic window factor x the Settings
+ * slider. Mounted once at the router root so the main menu, lobby and game all scale.
+ */
+function UiScaleRoot() {
+  const slider = useSettingsStore((state) => state.settings.uiScale);
+  useUiScale(slider);
+  return <RouterProvider router={router} />;
+}
+
 const app = (
   <QueryClientProvider client={queryClient}>
-    <RouterProvider router={router} />
+    <UiScaleRoot />
   </QueryClientProvider>
 );
 // StrictMode stays on by default: it is the only dev check for impure renders and

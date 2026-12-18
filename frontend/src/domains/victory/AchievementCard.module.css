@@ -117,7 +117,7 @@
   white-space: nowrap;
   font-family: var(--ds-font-brand);
   font-weight: 700;
-  font-size: clamp(1.05rem, 1.5vw, 1.4rem);
+  font-size: clamp(1.05rem, calc(1.5vw / var(--ui-scale)), 1.4rem);
   letter-spacing: 0.04em;
   color: #fff3d6;
   text-shadow: 0 0 14px color-mix(in oklab, var(--tone) 60%, transparent);
@@ -126,7 +126,7 @@
 .title {
   margin: 0;
   font-family: var(--ds-font-heading-gothic-brand);
-  font-size: clamp(0.95rem, 1.15vw, 1.15rem);
+  font-size: clamp(0.95rem, calc(1.15vw / var(--ui-scale)), 1.15rem);
   font-weight: 700;
   line-height: 1.2;
   letter-spacing: 0.08em;
@@ -137,7 +137,7 @@
 .detail {
   margin: 0;
   font-family: var(--ds-font-serif);
-  font-size: clamp(0.85rem, 0.95vw, 0.98rem);
+  font-size: clamp(0.85rem, calc(0.95vw / var(--ui-scale)), 0.98rem);
   line-height: 1.45;
   color: rgb(246 234 208 / 0.88);
 }
@@ -200,7 +200,7 @@
   align-items: center;
   gap: 12px;
   font-family: var(--ds-font-heading-gothic-brand);
-  font-size: clamp(0.8rem, 1.1vw, 1rem);
+  font-size: clamp(0.8rem, calc(1.1vw / var(--ui-scale)), 1rem);
   font-weight: 400;
   letter-spacing: 0.35em;
   text-transform: uppercase;

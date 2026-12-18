@@ -4,7 +4,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--ds-space-sm);
-  max-height: min(70dvh, 560px);
+  max-height: min(calc(70dvh / var(--ui-scale)), 560px);
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: var(--ds-space-sm);

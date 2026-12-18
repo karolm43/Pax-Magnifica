@@ -3,6 +3,11 @@ import {
   HAND_COVERING_OVERLAY_SELECTOR,
   decisionZoneOverlaps,
 } from "@/hooks/useDecisionZone";
+import {
+  clientToLayoutPx,
+  layoutToClientPx,
+  layoutViewportSize,
+} from "@/utils/layoutViewport";
 
 /** Wysokość rozwiniętego doku, zanim pierwszy raz go zmierzymy (wachlarz kart + pasek). */
 const FALLBACK_OPEN_HEIGHT = 220;
@@ -34,8 +39,13 @@ export function useDockCovered(dockNode: HTMLElement | null): boolean {
         return;
       }
       const rect = dockNode.getBoundingClientRect();
-      if (dockNode.hasAttribute("data-open")) openTop.current = rect.top;
-      const top = openTop.current ?? window.innerHeight - FALLBACK_OPEN_HEIGHT;
+      // The remembered open top is cached in layout px (T-0703 review), so a
+      // scale change cannot leave it in the old scale's client px.
+      if (dockNode.hasAttribute("data-open")) openTop.current = clientToLayoutPx(rect.top);
+      const topLayout =
+        openTop.current ?? layoutViewportSize().height - FALLBACK_OPEN_HEIGHT;
+      // decisionZoneOverlaps compares client rects, so the box goes back to client px.
+      const top = layoutToClientPx(topLayout);
       setCovered(
         decisionZoneOverlaps(
           { left: rect.left, right: rect.right, top, bottom: window.innerHeight },

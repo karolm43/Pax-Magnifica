@@ -12,6 +12,7 @@ import { systemDisplayName } from "@/entities/lookup/systems";
 import { useDeskPlayer } from "@/domains/game-shell/components/TurnControls/useDeskPlayer";
 import { useGameData } from "@/state/useGameContext";
 import { useAppStore } from "@/state/appStore";
+import { clientToLayoutPx, layoutViewportSize } from "@/utils/layoutViewport";
 import { hasOwnToken, useCanActivateSystem } from "../useCanActivateSystem";
 import styles from "./ActivationConfirm.module.css";
 
@@ -120,10 +121,13 @@ export function ActivationConfirm({ gameId }: { gameId: string }) {
     const el = boxRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
+    // Layout px (T-0703): the bubble is positioned with style left/top.
+    const width = clientToLayoutPx(rect.width);
+    const height = clientToLayoutPx(rect.height);
     setBox((prev) =>
-      prev && prev.width === rect.width && prev.height === rect.height
+      prev && prev.width === width && prev.height === height
         ? prev
-        : { width: rect.width, height: rect.height },
+        : { width, height },
     );
   }, [ask]);
   useLayoutEffect(() => {
@@ -150,8 +154,11 @@ export function ActivationConfirm({ gameId }: { gameId: string }) {
       top: clearance,
     };
   } else {
-    const viewportWidth = typeof window !== "undefined" ? window.innerWidth : ask.x;
-    const viewportHeight = typeof window !== "undefined" ? window.innerHeight : ask.y;
+    // ask.x/y are layout px (converted at the click sites, T-0703); the clamp
+    // and the style below are layout space too.
+    const viewport = typeof window !== "undefined" ? layoutViewportSize() : null;
+    const viewportWidth = viewport?.width ?? ask.x;
+    const viewportHeight = viewport?.height ?? ask.y;
     const width = box?.width ?? 0;
     const height = box?.height ?? 0;
     const x = Math.max(MARGIN, Math.min(ask.x - width / 2, viewportWidth - width - MARGIN));

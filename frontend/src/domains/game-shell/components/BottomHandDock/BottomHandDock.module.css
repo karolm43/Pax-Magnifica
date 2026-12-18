@@ -886,7 +886,7 @@
    popover dropdown itself is unstyled, so the footer carries the card's surface. */
 .cardFooter {
   display: grid;
-  max-width: calc(100vw - 16px);
+  max-width: calc(calc(100vw / var(--ui-scale)) - 16px);
   margin-top: 6px;
   color: var(--ds-ink);
   background: linear-gradient(180deg, var(--ds-ground), var(--ds-ground-2));

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { layoutViewportSize } from "@/utils/layoutViewport";
 import { useNetworkMe } from "@/domains/network/useNetworkMe";
 import { useIsSpectator } from "@/domains/network/useIsSpectator";
 import { useParams } from "react-router-dom";
@@ -180,7 +181,7 @@ export function TurnControls() {
   useHudMetric(
     actionDrag.el,
     "--hud-right-w",
-    (rect) => window.innerWidth - rect.left,
+    (rect) => layoutViewportSize().width - rect.left,
     !actionDrag.isMoved && !folded,
   );
   // Slot HUD „prawy dół” od góry: centrum decyzji (prawa góra) kończy się NAD panelem akcji i

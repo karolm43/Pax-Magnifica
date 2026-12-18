@@ -8,6 +8,10 @@ import { DraggablePill } from "@/shared/ui/DraggablePill";
 import { MinimizeButton, WaitingWindows, useWindowStack } from "@/shared/ui/AppModal";
 import { focusFirstFocusable, pillStorageKey } from "@/shared/ui/PillTray";
 import modalStyles from "@/shared/ui/AppModal.module.css";
+import {
+  clientRectToLayoutRect,
+  layoutViewportSize,
+} from "@/utils/layoutViewport";
 import styles from "./StrategyPrompt.module.css";
 
 /** Where the dock sits: top centre (default) or stepped aside to a side edge (T-0497). */
@@ -66,7 +70,10 @@ export function tileBox(el: Element): Box | null {
     : el.querySelector('[data-map-tile-visual="true"]');
   if (!visual) return null;
   const r = visual.getBoundingClientRect();
-  return r.width > 0 && r.height > 0 ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom } : null;
+  if (!(r.width > 0 && r.height > 0)) return null;
+  // Layout px (T-0703): every box `dockSideFor` compares lives in layout space.
+  const layout = clientRectToLayoutRect(r);
+  return { left: layout.left, top: layout.top, right: layout.right, bottom: layout.bottom };
 }
 
 /**
@@ -83,7 +90,7 @@ function mapScroller(): HTMLElement | null {
 function sideWidth(): number {
   const raw = getComputedStyle(document.documentElement).getPropertyValue("--decision-w");
   const value = Number.parseFloat(raw);
-  return Math.min(Number.isFinite(value) && value > 0 ? value : SIDE_WIDTH_FALLBACK, window.innerWidth - 2 * EDGE);
+  return Math.min(Number.isFinite(value) && value > 0 ? value : SIDE_WIDTH_FALLBACK, layoutViewportSize().width - 2 * EDGE);
 }
 
 /**
@@ -116,7 +123,7 @@ export function useDockSide(shown: boolean, hand?: HTMLElement | null) {
       // decision keeps the dock aside. React reconciles the attribute from `side` afterwards.
       const aside = el.getAttribute("data-dock-side");
       if (aside) el.removeAttribute("data-dock-side");
-      const rect = el.getBoundingClientRect();
+      const rect = clientRectToLayoutRect(el.getBoundingClientRect());
       // The folded hand unmounts its cards. Test the expanded footprint until the
       // target moves away, otherwise every fold immediately undoes itself.
       topRect.current = hand && !hand.hasAttribute("data-open") && topRect.current
@@ -132,7 +139,7 @@ export function useDockSide(shown: boolean, hand?: HTMLElement | null) {
           return tileEl ? tileBox(tileEl) : null;
         })
         .filter((b): b is Box => b != null);
-      const next = dockSideFor(dock, targets, window.innerWidth, sideWidth());
+      const next = dockSideFor(dock, targets, layoutViewportSize().width, sideWidth());
       if (!hand && next !== "top") el.setAttribute("data-dock-side", next);
       setSide(next);
     };

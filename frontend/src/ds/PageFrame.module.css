@@ -1,8 +1,8 @@
 .frame {
-  --gutter: clamp(24px, 2vw, 32px);
+  --gutter: clamp(24px, calc(2vw / var(--ui-scale)), 32px);
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
-  height: 100dvh;
+  height: calc(100dvh / var(--ui-scale));
   background: var(--pg-scrim), url("/static/extra/main_menu.jpg") center / cover no-repeat var(--ds-page);
   color: var(--ds-ink);
   font: var(--ds-fz-md) / var(--ds-lh-lg) var(--ds-font-text);

@@ -74,8 +74,8 @@
   z-index: var(--z-chat-panel, 2750);
   display: flex;
   flex-direction: column;
-  width: min(340px, calc(100vw - 32px));
-  height: min(400px, 60vh);
+  width: min(340px, calc(calc(100vw / var(--ui-scale)) - 32px));
+  height: min(400px, calc(60vh / var(--ui-scale)));
   font-family: var(--ds-font-text);
   font-size: 13px;
 }

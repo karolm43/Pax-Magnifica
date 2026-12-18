@@ -9,6 +9,7 @@
  * pays the one layout the roll needs anyway; the ships after it are read against that clean layout.
  * Nothing is read again later, so a volley never lays the page out a second time.
  */
+import { clientRectToLayoutRect } from "@/utils/layoutViewport";
 
 export type Placed = {
   /** Centre of the element, px of the field. */
@@ -44,7 +45,9 @@ function push(map: Map<string, HTMLElement[]>, key: string, el: HTMLElement) {
 
 /** The one DOM read of a salvo. */
 export function measureField(field: HTMLElement): FieldMeasure {
-  const box = field.getBoundingClientRect();
+  // Layout px (T-0703): rects are client px, but `placed` positions elements in
+  // the field and sits next to `clientWidth/Height` (layout) below.
+  const box = clientRectToLayoutRect(field.getBoundingClientRect());
   const ships = [...field.querySelectorAll<HTMLElement>(SHIP)];
   const zones = [...field.querySelectorAll<HTMLElement>(ZONE)];
   const bySide = new Map<string, HTMLElement[]>();
@@ -53,7 +56,7 @@ export function measureField(field: HTMLElement): FieldMeasure {
   const placed = new Map<Element, Placed>();
   // Ships and zones together: one rect each, all before the caller writes a single style.
   for (const el of [...ships, ...zones]) {
-    const r = el.getBoundingClientRect();
+    const r = clientRectToLayoutRect(el.getBoundingClientRect());
     placed.set(el, {
       x: r.left - box.left + r.width / 2,
       y: r.top - box.top + r.height / 2,

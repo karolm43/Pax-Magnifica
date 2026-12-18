@@ -5,7 +5,7 @@
 
 .root {
   --devui-header-h: 52px;
-  min-height: 100dvh;
+  min-height: calc(100dvh / var(--ui-scale));
   background: var(--ds-page);
   color: var(--ds-ink);
   font-family: var(--ds-font-text);

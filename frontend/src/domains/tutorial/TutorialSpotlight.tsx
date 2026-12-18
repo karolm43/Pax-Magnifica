@@ -3,6 +3,11 @@ import { createPortal } from "react-dom";
 import { getPortalRoot } from "@/ds";
 import { TABLE_SCROLLER_ATTR } from "@/domains/navigation/tableNav";
 import { prefersReducedMotion } from "@/shared/motion/motionPolicy";
+import {
+  clientRectToLayoutRect,
+  layoutPointToClientPoint,
+  layoutViewportSize,
+} from "@/utils/layoutViewport";
 import { TUTORIAL_ATTR, TUTORIAL_TARGETS, findTutorialTarget, type TutorialTargetId } from "./targets";
 import {
   isHuge,
@@ -93,8 +98,9 @@ function scrollerOf(el: HTMLElement): HTMLElement | null {
 function bringIntoView(el: HTMLElement) {
   const room = scrollerOf(el);
   if (!room || typeof room.scrollTo !== "function") return;
-  const r = el.getBoundingClientRect();
-  const view = room.getBoundingClientRect();
+  // Layout px (T-0703): the scroll deltas below feed scrollTop/scrollLeft.
+  const r = clientRectToLayoutRect(el.getBoundingClientRect());
+  const view = clientRectToLayoutRect(room.getBoundingClientRect());
   const tall = r.height > view.height * 0.8;
   const visible =
     r.top >= view.top + EDGE &&
@@ -111,7 +117,8 @@ function bringIntoView(el: HTMLElement) {
 }
 
 const boxOf = (el: Element): Box => {
-  const r = el.getBoundingClientRect();
+  // Layout px (T-0703): rings are positioned with style left/top/width/height.
+  const r = clientRectToLayoutRect(el.getBoundingClientRect());
   return {
     top: Math.round(r.top),
     left: Math.round(r.left),
@@ -125,7 +132,12 @@ const onBoard = (el: HTMLElement) => el.dataset.searchScope?.startsWith("map") ?
 /** Another panel or window lies over the middle of it, so a ring would mark the wrong thing. */
 function isCovered(el: HTMLElement, box: Box, callout: Element | null): boolean {
   if (typeof document.elementFromPoint !== "function") return false;
-  const top = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+  // elementFromPoint takes client px; the box is layout px (T-0703).
+  const centre = layoutPointToClientPoint({
+    x: box.left + box.width / 2,
+    y: box.top + box.height / 2,
+  });
+  const top = document.elementFromPoint(centre.x, centre.y);
   if (!top || el.contains(top) || top.contains(el) || callout?.contains(top)) return false;
   // Pieces and planets lie on a system; only what is not part of the table covers it.
   const table = el.closest(`[${TABLE_SCROLLER_ATTR}]`);
@@ -146,7 +158,7 @@ function scrolledAway(el: HTMLElement, box: Box): boolean {
 }
 
 function measure(targets: HTMLElement[], callout: HTMLElement | null): Screen {
-  const viewport = { width: window.innerWidth, height: window.innerHeight };
+  const viewport = layoutViewportSize();
   const places: Ring[] = [];
   const regions: Box[] = [];
   let hidden = 0;

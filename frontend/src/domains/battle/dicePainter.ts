@@ -13,6 +13,7 @@ import {
   type Vec,
 } from "./dieGeometry";
 import type { DieSide } from "./diceRoll";
+import { clientToLayoutPx, getUiScale } from "@/utils/layoutViewport";
 
 /**
  * Draws the d10s of a throw on ONE 2D canvas. Each die is the solid of `dieGeometry`: its faces are
@@ -261,11 +262,15 @@ export class DicePainter {
     const ctx = canvas.getContext("2d");
     const table = canvas.parentElement;
     if (!ctx || !table) return null;
-    const dpr = window.devicePixelRatio || 1;
+    // Poses and die sizes are layout px (T-0703): the painter's scale factor is
+    // dpr x uiScale, so layout coords land one backing px per physical px - the
+    // dice stay sharp and UI-sized at any scale. The canvas CSS box is layout px.
+    const uiScale = getUiScale();
+    const dpr = (window.devicePixelRatio || 1) * uiScale;
     // Every value first (one read of the page), the canvas written after: a `getComputedStyle`
     // after resizing and restyling the canvas would lay the whole page out a second time (T-0061).
     const rect = table.getBoundingClientRect();
-    const [w, h] = [window.innerWidth, window.innerHeight];
+    const [w, h] = [clientToLayoutPx(window.innerWidth, uiScale), clientToLayoutPx(window.innerHeight, uiScale)];
     const css = getComputedStyle(table);
     const rgb = (name: string) =>
       (css.getPropertyValue(name).match(/[\d.]+/g) ?? ["148", "163", "184"]).slice(0, 3).map(Number);
@@ -275,15 +280,15 @@ export class DicePainter {
     canvas.width = Math.round(w * dpr);
     canvas.height = Math.round(h * dpr);
     Object.assign(canvas.style, {
-      left: `${-rect.left}px`,
-      top: `${-rect.top}px`,
+      left: `${clientToLayoutPx(-rect.left, uiScale)}px`,
+      top: `${clientToLayoutPx(-rect.top, uiScale)}px`,
       width: `${w}px`,
       height: `${h}px`,
     });
     return new DicePainter(
       ctx,
       dpr,
-      { x: rect.left, y: rect.top },
+      { x: clientToLayoutPx(rect.left, uiScale), y: clientToLayoutPx(rect.top, uiScale) },
       { left, right },
       font,
       size,

@@ -1,4 +1,4 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useSettingsStore } from "@/state/appStore";
@@ -32,6 +32,27 @@ describe("SettingsModal", () => {
     });
     await user.click(others);
     expect(useSettingsStore.getState().settings.showPlayerHands).toBe(false);
+  });
+
+  // T-0703: the UI scale slider lives on Display, persists, and resets to 100%.
+  it("changes the UI scale live, persists it, and resets to 100%", async () => {
+    const user = userEvent.setup();
+    render(<SettingsModal opened onClose={() => {}} />);
+    await user.click(screen.getByRole("tab", { name: "Display" }));
+
+    const slider = screen.getByRole("slider", { name: /UI scale/i });
+    expect(slider).toHaveValue("1");
+
+    fireEvent.change(slider, { target: { value: "1.25" } });
+    expect(useSettingsStore.getState().settings.uiScale).toBe(1.25);
+    const stored = JSON.parse(localStorage.getItem("ti4_settings") ?? "{}") as Record<string, unknown>;
+    expect(stored.uiScale).toBe(1.25);
+    // Readout shows effective = auto x slider (auto derived from this window).
+    expect(screen.getByText(/\(auto \d+% x 125%\)/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Reset" }));
+    expect(useSettingsStore.getState().settings.uiScale).toBe(1);
+    expect(slider).toHaveValue("1");
   });
 
   // T-0080: the eight variant switches are gone; PAX lives in the menu and the setup wizard.

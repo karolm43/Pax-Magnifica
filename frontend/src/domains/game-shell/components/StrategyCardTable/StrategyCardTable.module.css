@@ -35,9 +35,9 @@
   flex-direction: column;
   align-items: center;
   gap: var(--ds-space-sm);
-  max-width: 98vw;
+  max-width: calc(98vw / var(--ui-scale));
   /* Responsive floor: the arc needs room at the bottom for the dropped edges. */
-  padding: 0 clamp(8px, 2vw, 32px) clamp(60px, 12vh, 130px);
+  padding: 0 clamp(8px, calc(2vw / var(--ui-scale)), 32px) clamp(60px, calc(12vh / var(--ui-scale)), 130px);
   color: var(--ds-ink);
 }
 
@@ -80,7 +80,7 @@
 
 /* Collapsed: tight bar with the banner only (cards unmounted by the picker). */
 .table[data-minimized] {
-  padding: 6px clamp(12px, 2vw, 28px);
+  padding: 6px clamp(12px, calc(2vw / var(--ui-scale)), 28px);
 }
 
 .table[data-minimized]::before {
@@ -101,7 +101,7 @@
 .minimizeBtn {
   position: absolute;
   top: 50%;
-  right: clamp(8px, 1vw, 14px);
+  right: clamp(8px, calc(1vw / var(--ui-scale)), 14px);
   transform: translateY(-50%);
   z-index: 6;
   display: grid;

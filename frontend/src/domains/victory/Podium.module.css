@@ -11,12 +11,12 @@
   display: grid;
   grid-template-columns: 1fr 1.18fr 1fr;
   align-items: end;
-  gap: clamp(8px, 1.4vw, 20px);
+  gap: clamp(8px, calc(1.4vw / var(--ui-scale)), 20px);
 }
 
 .place {
   --metal: #c9ced6;
-  --portrait-h: clamp(13rem, 30vh, 20rem);
+  --portrait-h: clamp(13rem, calc(30vh / var(--ui-scale)), 20rem);
   --plinth-h: 7.5rem;
   min-width: 0;
   animation: rise 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) var(--delay, 0s) both;
@@ -25,13 +25,13 @@
 
 .place[data-place="1"] {
   --metal: var(--ds-cta-hi);
-  --portrait-h: clamp(16rem, 38vh, 25rem);
+  --portrait-h: clamp(16rem, calc(38vh / var(--ui-scale)), 25rem);
   --plinth-h: 9.5rem;
 }
 
 .place[data-place="3"] {
   --metal: #d08a52;
-  --portrait-h: clamp(11.5rem, 26vh, 17rem);
+  --portrait-h: clamp(11.5rem, calc(26vh / var(--ui-scale)), 17rem);
   --plinth-h: 6.5rem;
 }
 
@@ -156,14 +156,14 @@
   margin-top: -2px;
   font-family: var(--ds-font-brand);
   font-weight: 700;
-  font-size: clamp(1.8rem, 3.4vw, 2.6rem);
+  font-size: clamp(1.8rem, calc(3.4vw / var(--ui-scale)), 2.6rem);
   line-height: 1;
   color: var(--metal);
   text-shadow: 0 0 18px color-mix(in oklab, var(--metal) 60%, transparent);
 }
 
 .place[data-place="1"] .rank {
-  font-size: clamp(2.2rem, 4.2vw, 3.2rem);
+  font-size: clamp(2.2rem, calc(4.2vw / var(--ui-scale)), 3.2rem);
 }
 
 .name {
@@ -172,7 +172,7 @@
   gap: 8px;
   max-width: 100%;
   font-family: var(--ds-font-heading-gothic-brand);
-  font-size: clamp(0.78rem, 1.05vw, 1rem);
+  font-size: clamp(0.78rem, calc(1.05vw / var(--ui-scale)), 1rem);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: #f6ead0;

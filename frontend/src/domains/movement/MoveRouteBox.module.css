@@ -4,22 +4,22 @@
      rozciąga wtedy panel w stronę kursora, zamiast przesuwać go w przeciwną stronę. */
   position: fixed;
   /* Domyślnie z zapasem miejsca po prawej, żeby było w co rozciągnąć panel. */
-  left: max(8px, calc(100vw - 560px));
+  left: max(8px, calc(calc(100vw / var(--ui-scale)) - 560px));
   top: 96px;
   z-index: var(--z-app-modal, 3500);
   display: flex;
   flex-direction: column;
   gap: 10px;
   box-sizing: border-box;
-  width: min(340px, calc(100vw - 16px));
+  width: min(340px, calc(calc(100vw / var(--ui-scale)) - 16px));
   /* Kończy się nad ręką (slot „dół środek", --hand-dock-clear). */
-  height: min(560px, calc(100vh - 112px - var(--hand-dock-clear, 8px)));
+  height: min(560px, calc(calc(100vh / var(--ui-scale)) - 112px - var(--hand-dock-clear, 8px)));
   min-width: 260px;
   min-height: 180px;
   /* Maksimum = miejsce od lewego-górnego rogu do krawędzi okna (komponent nadpisuje po
      przesunięciu), więc rozciąganie nigdy nie wypycha panelu i nie każe mu „uciekać". */
-  max-width: min(552px, calc(100vw - 16px));
-  max-height: calc(100vh - 104px);
+  max-width: min(552px, calc(calc(100vw / var(--ui-scale)) - 16px));
+  max-height: calc(calc(100vh / var(--ui-scale)) - 104px);
   overflow: auto;
   resize: both;
   padding: 10px 12px 12px;
@@ -33,7 +33,7 @@
 /* Slot „prawa góra" zajmuje centrum decyzji (AbilityPrompts, 420 px + 16 px marginesu):
    gdy ma otwarte monity, trasa ruchu startuje na lewo od niego zamiast go przykrywać. */
 :global(body:has([data-hud-slot="decisions"])) .box {
-  left: max(8px, calc(100vw - 16px - 420px - 12px - min(340px, calc(100vw - 16px))));
+  left: max(8px, calc(calc(100vw / var(--ui-scale)) - 16px - 420px - 12px - min(340px, calc(calc(100vw / var(--ui-scale)) - 16px))));
 }
 
 /* Leg editor inside the tactical window: same content, flows in the window's step body. */

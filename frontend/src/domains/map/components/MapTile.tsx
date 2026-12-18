@@ -38,6 +38,7 @@ import { getTileById, systemDisplayName } from "@/entities/lookup/systems";
 import { getPlanetData } from "@/entities/lookup/planets";
 import { useHeroFx } from "@/domains/game-shell/components/KeyMoments/heroBoardFx";
 import { isMobileDevice } from "@/utils/isTouchDevice";
+import { clientPointToLayoutPoint } from "@/utils/layoutViewport";
 import { searchKey, searchTarget } from "@/domains/search/searchKeys";
 import { IconInfoCircle, IconTarget } from "@tabler/icons-react";
 import {
@@ -184,7 +185,8 @@ export const MapTile = React.memo<Props>(
       if (isRoutePickTarget && routePick) return routePick.onPick(mapTile.position);
       if (mapPick) return; // tryb wyboru: klik obok celu nic nie robi
       if (moveMode) return pickMoveTile(mapTile.position);
-      const point = { x: event.clientX, y: event.clientY };
+      // Layout px (T-0703): the activation bubble/menu consumers position in layout space.
+      const point = clientPointToLayoutPoint({ x: event.clientX, y: event.clientY });
       if (activateMode) {
         if (!canActivateTileNow) {
           useAppStore.getState().setNotice(

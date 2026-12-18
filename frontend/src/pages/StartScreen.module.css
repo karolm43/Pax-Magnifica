@@ -21,7 +21,7 @@
    * zoomed screen is clipped here.
    */
   position: relative;
-  height: 100vh;
+  height: calc(100vh / var(--ui-scale));
   overflow: hidden;
   background:
     radial-gradient(
@@ -60,7 +60,7 @@
   position: relative;
   z-index: 2; /* above the vignette */
   display: grid;
-  height: 100vh;
+  height: calc(100vh / var(--ui-scale));
 }
 
 /* Leaving state (and resting state of the hidden screen). */
@@ -114,9 +114,9 @@
   position: absolute;
   top: 50%;
   left: 50%;
-  width: 60vmax;
-  height: 60vmax;
-  margin: -30vmax 0 0 -30vmax;
+  width: calc(60vmax / var(--ui-scale));
+  height: calc(60vmax / var(--ui-scale));
+  margin: calc(-30vmax / var(--ui-scale)) 0 0 calc(-30vmax / var(--ui-scale));
   border-radius: 50%;
   opacity: 0;
 }
@@ -190,7 +190,7 @@
 .menuScreen {
   position: relative;
   width: 100%;
-  height: 100vh;
+  height: calc(100vh / var(--ui-scale));
 }
 
 /*
@@ -204,11 +204,11 @@
  */
 .setupScreen {
   width: 100%;
-  height: 100vh;
+  height: calc(100vh / var(--ui-scale));
   overflow-y: auto;
   overscroll-behavior: contain;
   scroll-behavior: smooth;
-  padding: clamp(24px, 6vh, 64px) var(--ds-space-xl);
+  padding: clamp(24px, calc(6vh / var(--ui-scale)), 64px) var(--ds-space-xl);
   -webkit-overflow-scrolling: touch;
 }
 
@@ -231,7 +231,7 @@
   margin: 0;
   font-family: var(--ds-font-brand);
   font-weight: 700;
-  font-size: clamp(2.75rem, 8vw, 5.5rem);
+  font-size: clamp(2.75rem, calc(8vw / var(--ui-scale)), 5.5rem);
   line-height: 1;
   text-transform: uppercase;
   /* Szersze odstępy między literami (dostojny, „rozstrzelony" napis). */

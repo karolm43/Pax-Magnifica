@@ -1,5 +1,10 @@
 import { useEffect, useState } from "react";
 import { create } from "zustand";
+import {
+  UI_SCALE_EVENT,
+  clientToLayoutPx,
+  layoutViewportSize,
+} from "@/utils/layoutViewport";
 
 /** The tactical window (its smallest height) and the chat button under it, at the left edge. */
 const TACTICAL_ROOM = 460;
@@ -30,15 +35,18 @@ export function useCrowdedOut(panel: HTMLElement | null): boolean {
     }
     let bottom = 0;
     const check = () => {
-      bottom = Math.max(bottom, panel.getBoundingClientRect().bottom);
-      setCrowded(bottom > window.innerHeight - TACTICAL_ROOM);
+      // Layout px (T-0703): rect is client px, TACTICAL_ROOM is layout px.
+      bottom = Math.max(bottom, clientToLayoutPx(panel.getBoundingClientRect().bottom));
+      setCrowded(bottom > layoutViewportSize().height - TACTICAL_ROOM);
     };
     check();
     window.addEventListener("resize", check);
+    window.addEventListener(UI_SCALE_EVENT, check);
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(check);
     observer?.observe(panel);
     return () => {
       window.removeEventListener("resize", check);
+      window.removeEventListener(UI_SCALE_EVENT, check);
       observer?.disconnect();
     };
   }, [tactical, panel]);

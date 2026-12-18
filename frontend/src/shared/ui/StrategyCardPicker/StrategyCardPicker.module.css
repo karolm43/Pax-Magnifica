@@ -51,11 +51,11 @@
   gap: 6px;
   width: max-content;
   /* Sits between the phase plate (top left) and the decision centre (top right). */
-  max-width: min(92vw, 1100px, max(560px, calc(100vw - 2 * 460px)));
+  max-width: min(calc(92vw / var(--ui-scale)), 1100px, max(560px, calc(calc(100vw / var(--ui-scale)) - 2 * 460px)));
   margin-bottom: var(--ds-space-md);
   /* Wider right padding reserves room for the collapse button passed in as chrome. */
-  padding: clamp(8px, 1.4vh, 16px) clamp(44px, 4vw, 70px)
-    clamp(8px, 1.4vh, 16px) clamp(22px, 3vw, 54px);
+  padding: clamp(8px, calc(1.4vh / var(--ui-scale)), 16px) clamp(44px, calc(4vw / var(--ui-scale)), 70px)
+    clamp(8px, calc(1.4vh / var(--ui-scale)), 16px) clamp(22px, calc(3vw / var(--ui-scale)), 54px);
   background:
     linear-gradient(180deg, rgb(var(--ti-gold-rgb) / 0.1), transparent 60%),
     linear-gradient(180deg, rgb(10 11 14 / 0.94), rgb(10 11 14 / 0.86));
@@ -79,8 +79,8 @@
 .header::after {
   content: "";
   position: absolute;
-  left: clamp(18px, 2.5vw, 44px);
-  right: clamp(18px, 2.5vw, 44px);
+  left: clamp(18px, calc(2.5vw / var(--ui-scale)), 44px);
+  right: clamp(18px, calc(2.5vw / var(--ui-scale)), 44px);
   height: 1px;
   background: linear-gradient(
     90deg,
@@ -121,7 +121,7 @@
 .heading {
   margin: 0;
   font-family: var(--ti-font-title);
-  font-size: clamp(var(--ds-h5), 2vw, var(--ds-h2));
+  font-size: clamp(var(--ds-h5), calc(2vw / var(--ui-scale)), var(--ds-h2));
   line-height: var(--ds-lh-sm);
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -146,7 +146,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--ds-space-xs);
-  font-size: clamp(var(--ds-fz-sm), 1.3vw, var(--ds-fz-xl));
+  font-size: clamp(var(--ds-fz-sm), calc(1.3vw / var(--ui-scale)), var(--ds-fz-xl));
   line-height: var(--ds-lh-sm);
 }
 
@@ -256,7 +256,7 @@
 
 /* Collapsed table: compact bar, smaller title and flow row. */
 .root[data-collapsed] .header {
-  padding: 6px clamp(16px, 2vw, 32px);
+  padding: 6px clamp(16px, calc(2vw / var(--ui-scale)), 32px);
   gap: 2px;
   margin-bottom: 0;
 }
@@ -267,7 +267,7 @@
 }
 
 .root[data-collapsed] .heading {
-  font-size: clamp(var(--ds-fz-md), 1.3vw, var(--ds-h5));
+  font-size: clamp(var(--ds-fz-md), calc(1.3vw / var(--ui-scale)), var(--ds-h5));
 }
 
 .root[data-collapsed] .meta {
@@ -275,7 +275,7 @@
 }
 
 .root[data-collapsed] .metaItem {
-  font-size: clamp(var(--ds-fz-xs), 1vw, var(--ds-fz-sm));
+  font-size: clamp(var(--ds-fz-xs), calc(1vw / var(--ui-scale)), var(--ds-fz-sm));
 }
 
 /* -------------------------------------------------- panel: picking now ---- */
@@ -432,7 +432,7 @@
   align-items: flex-end;
   width: 100%;
   max-width: 100%;
-  gap: clamp(4px, 0.6vw, 12px);
+  gap: clamp(4px, calc(0.6vw / var(--ui-scale)), 12px);
   overflow: visible;
   /* Room for the owner badge above a picked card. */
   padding-top: calc(var(--ds-space-xl) + 26px);
@@ -458,7 +458,7 @@
 
 .cardsPlaceholder {
   width: 100%;
-  height: clamp(180px, 20vw, 320px);
+  height: clamp(180px, calc(20vw / var(--ui-scale)), 320px);
   pointer-events: none;
 }
 
@@ -470,7 +470,7 @@
   position: relative;
   flex: 0 0 auto;
   /* Eight cards + arc spread fit the viewport (budget ≈ 8.5 cards + gaps). */
-  width: clamp(96px, min(10.4vw, 24vh), 230px);
+  width: clamp(96px, min(calc(10.4vw / var(--ui-scale)), calc(24vh / var(--ui-scale))), 230px);
   /* Fixed card ratio (source art ≈ 400x499) so every card renders the same size. */
   aspect-ratio: 400 / 499;
   display: block;
@@ -627,7 +627,7 @@
 /* Trade goods parked on the card — pill at the bottom edge. */
 .tg {
   position: absolute;
-  bottom: clamp(8px, 1vw, 14px);
+  bottom: clamp(8px, calc(1vw / var(--ui-scale)), 14px);
   left: 50%;
   transform: translateX(-50%);
   display: inline-flex;
@@ -647,14 +647,14 @@
 
 .tgIcon {
   display: block;
-  width: clamp(14px, 1.4vw, 20px);
-  height: clamp(14px, 1.4vw, 20px);
+  width: clamp(14px, calc(1.4vw / var(--ui-scale)), 20px);
+  height: clamp(14px, calc(1.4vw / var(--ui-scale)), 20px);
   object-fit: contain;
   filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.6));
 }
 
 .tgCount {
-  font-size: clamp(var(--ds-fz-xs), 1.1vw, var(--ds-fz-md));
+  font-size: clamp(var(--ds-fz-xs), calc(1.1vw / var(--ui-scale)), var(--ds-fz-md));
   font-weight: 700;
   line-height: 1;
   color: var(--ds-ink-hi);
@@ -716,7 +716,7 @@
   }
 
   .header {
-    max-width: min(94vw, max(560px, 100vw - 660px));
+    max-width: min(calc(94vw / var(--ui-scale)), max(560px, calc(100vw / var(--ui-scale)) - 660px));
     margin-bottom: 0;
     gap: 2px;
     padding-block: 8px;

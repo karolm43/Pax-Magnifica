@@ -19,7 +19,8 @@ import { useGameState } from "@/api/useGameState";
 import { useStrategyCards } from "@/api/useBoardEditor";
 import { DEFAULT_GAME_ID } from "@/config";
 import { StrategyCardPicker } from "@/shared/ui/StrategyCardPicker";
-import { clampDragDelta } from "@/utils/keepOnScreen";
+import { clampDragDelta, layoutDragDelta } from "@/utils/keepOnScreen";
+import { clientToLayoutPx } from "@/utils/layoutViewport";
 import { TUTORIAL_TARGETS, tutorialTarget } from "@/domains/tutorial/targets";
 import { useCanActAs } from "@/domains/network/useNetworkMe";
 import { useTableView } from "@/domains/navigation/useTableView";
@@ -71,7 +72,7 @@ export function StrategyCardTable(): ReactElement | null {
         const d = dragRef.current;
         if (!d) return;
         const raw = { dx: ev.clientX - d.startX, dy: ev.clientY - d.startY };
-        const step = box ? clampDragDelta(box, raw.dx, raw.dy) : raw;
+        const step = box ? clampDragDelta(box, raw.dx, raw.dy) : layoutDragDelta(raw.dx, raw.dy);
         setOffset({ dx: d.baseDx + step.dx, dy: d.baseDy + step.dy });
       };
       const onUp = () => {
@@ -102,7 +103,8 @@ export function StrategyCardTable(): ReactElement | null {
       // Never back up over the top of the slot (the top bar / a reaction banner, T-0496 D): a
       // fan taller than the slot keeps its head visible and lets its empty bottom padding go.
       const slotTop = el.parentElement?.getBoundingClientRect().top;
-      if (slotTop !== undefined) fix.dy = Math.max(fix.dy, Math.min(0, slotTop - rect.top));
+      if (slotTop !== undefined)
+        fix.dy = Math.max(fix.dy, Math.min(0, clientToLayoutPx(slotTop - rect.top)));
       if (fix.dx === 0 && fix.dy === 0) return;
       setOffset((cur) => ({ dx: cur.dx + fix.dx, dy: cur.dy + fix.dy }));
     };

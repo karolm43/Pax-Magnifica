@@ -67,7 +67,7 @@
 .kicker {
   margin: 0;
   font-family: var(--ds-font-heading-gothic-brand);
-  font-size: clamp(0.75rem, 1.1vw, 0.95rem);
+  font-size: clamp(0.75rem, calc(1.1vw / var(--ui-scale)), 0.95rem);
   letter-spacing: 0.4em;
   text-indent: 0.4em;
   text-transform: uppercase;
@@ -87,17 +87,17 @@
   align-items: center;
   justify-content: center;
   gap: 16px;
-  min-height: clamp(48px, 7vh, 64px);
+  min-height: clamp(48px, calc(7vh / var(--ui-scale)), 64px);
 }
 
 /* ── 1. Triumph ────────────────────────────────────────────────────────── */
 
 .triumph {
   /* Pas portretu jak na scenie wyboru frakcji: postać przy lewej i dolnej krawędzi ekranu. */
-  --portrait-w: clamp(360px, 64vw, 1100px);
+  --portrait-w: clamp(360px, calc(64vw / var(--ui-scale)), 1100px);
   --quote-h: 0px;
   /* Początek tekstu: prawa krawędź sylwetki (2 × środek) z lekkim nachodzeniem (~14%). */
-  --text-left: clamp(34vw, calc(var(--figure-cx, 40vw) * 2 * 0.86), 64vw);
+  --text-left: clamp(calc(34vw / var(--ui-scale)), calc(var(--figure-cx, calc(40vw / var(--ui-scale))) * 2 * 0.86), calc(64vw / var(--ui-scale)));
 }
 
 /*
@@ -109,20 +109,20 @@
   top: 0;
   right: 0;
   bottom: 0;
-  left: calc(var(--text-left) - clamp(70px, 9vw, 160px));
+  left: calc(var(--text-left) - clamp(70px, calc(9vw / var(--ui-scale)), 160px));
   z-index: 1;
   box-sizing: border-box;
-  padding: 0 clamp(20px, 5vw, 90px) 0 clamp(70px, 9vw, 160px);
+  padding: 0 clamp(20px, calc(5vw / var(--ui-scale)), 90px) 0 clamp(70px, calc(9vw / var(--ui-scale)), 160px);
   display: flex;
   flex-direction: column;
   justify-content: center;
   align-items: center;
   text-align: center;
-  gap: clamp(8px, 1.6vh, 18px);
+  gap: clamp(8px, calc(1.6vh / var(--ui-scale)), 18px);
   background: linear-gradient(
     to right,
     transparent 0%,
-    rgb(5 4 3 / 0.78) clamp(70px, 9vw, 160px),
+    rgb(5 4 3 / 0.78) clamp(70px, calc(9vw / var(--ui-scale)), 160px),
     rgb(5 4 3 / 0.82) 100%
   );
 }
@@ -173,7 +173,7 @@
   margin: 0;
   font-family: var(--ds-font-brand);
   font-weight: 700;
-  font-size: clamp(3rem, min(9vw, 14vh), 7rem);
+  font-size: clamp(3rem, min(calc(9vw / var(--ui-scale)), calc(14vh / var(--ui-scale))), 7rem);
   line-height: 1;
   text-transform: uppercase;
   letter-spacing: 0.12em;
@@ -196,7 +196,7 @@
   margin: 0;
   font-family: var(--ds-font-heading-gothic-brand);
   font-weight: 700;
-  font-size: clamp(1.4rem, 2.8vw, 2.6rem);
+  font-size: clamp(1.4rem, calc(2.8vw / var(--ui-scale)), 2.6rem);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--accent, var(--ds-cta));
@@ -209,7 +209,7 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  font-size: clamp(1rem, 1.6vw, 1.5rem);
+  font-size: clamp(1rem, calc(1.6vw / var(--ui-scale)), 1.5rem);
 }
 
 .winnerPlayer b {
@@ -226,7 +226,7 @@
   max-width: 34rem;
   font-family: var(--ds-font-serif);
   font-style: italic;
-  font-size: clamp(0.95rem, 1.4vw, 1.3rem);
+  font-size: clamp(0.95rem, calc(1.4vw / var(--ui-scale)), 1.3rem);
   line-height: 1.5;
   color: rgb(246 234 208 / 0.85);
 }
@@ -238,8 +238,8 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: clamp(14px, 2.6vh, 28px);
-  padding: clamp(16px, 4vh, 48px) clamp(16px, 4vw, 64px);
+  gap: clamp(14px, calc(2.6vh / var(--ui-scale)), 28px);
+  padding: clamp(16px, calc(4vh / var(--ui-scale)), 48px) clamp(16px, calc(4vw / var(--ui-scale)), 64px);
   overflow-y: auto;
 }
 
@@ -257,7 +257,7 @@
   margin: 0;
   font-family: var(--ds-font-brand);
   font-weight: 700;
-  font-size: clamp(1.8rem, min(4.4vw, 7vh), 3.6rem);
+  font-size: clamp(1.8rem, min(calc(4.4vw / var(--ui-scale)), calc(7vh / var(--ui-scale))), 3.6rem);
   line-height: 1.1;
   text-transform: uppercase;
   letter-spacing: 0.1em;
@@ -273,7 +273,7 @@
   margin: 0;
   max-width: 40rem;
   font-family: var(--ds-font-serif);
-  font-size: clamp(0.9rem, 1.3vw, 1.15rem);
+  font-size: clamp(0.9rem, calc(1.3vw / var(--ui-scale)), 1.15rem);
   line-height: 1.55;
   color: rgb(246 234 208 / 0.8);
 }
@@ -282,7 +282,7 @@
   --cut: 14px;
   width: min(100%, 46rem);
   box-sizing: border-box;
-  padding: clamp(14px, 2.4vh, 26px);
+  padding: clamp(14px, calc(2.4vh / var(--ui-scale)), 26px);
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -305,7 +305,7 @@
 
 .ballotWho b {
   font-family: var(--ds-font-heading-gothic-brand);
-  font-size: clamp(1rem, 1.5vw, 1.35rem);
+  font-size: clamp(1rem, calc(1.5vw / var(--ui-scale)), 1.35rem);
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
@@ -340,7 +340,7 @@
 
 .choice b {
   font-family: var(--ds-font-heading-gothic-brand);
-  font-size: clamp(1rem, 1.5vw, 1.35rem);
+  font-size: clamp(1rem, calc(1.5vw / var(--ui-scale)), 1.35rem);
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--tone);
@@ -458,7 +458,7 @@
 .verdictTitle {
   margin: 0;
   font-family: var(--ds-font-brand);
-  font-size: clamp(1.6rem, 3.6vw, 3rem);
+  font-size: clamp(1.6rem, calc(3.6vw / var(--ui-scale)), 3rem);
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
@@ -484,8 +484,8 @@
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   justify-items: center;
-  gap: clamp(8px, 1.6vh, 18px);
-  padding: clamp(14px, 3vh, 36px) clamp(16px, 3vw, 48px) clamp(10px, 2vh, 24px);
+  gap: clamp(8px, calc(1.6vh / var(--ui-scale)), 18px);
+  padding: clamp(14px, calc(3vh / var(--ui-scale)), 36px) clamp(16px, calc(3vw / var(--ui-scale)), 48px) clamp(10px, calc(2vh / var(--ui-scale)), 24px);
 }
 
 .chronicleHead {
@@ -513,7 +513,7 @@
   visibility: hidden;
   text-align: center;
   font-family: var(--ds-font-serif);
-  font-size: clamp(1rem, min(1.55vw, 2.7vh), 1.45rem);
+  font-size: clamp(1rem, min(calc(1.55vw / var(--ui-scale)), calc(2.7vh / var(--ui-scale))), 1.45rem);
   line-height: 1.75;
   text-shadow: 0 2px 12px rgb(0 0 0 / 0.9);
 }
@@ -555,7 +555,7 @@
   margin: 0 auto 1.2em;
   max-width: 54rem;
   font-family: var(--ds-font-brand);
-  font-size: clamp(1.35rem, min(2.4vw, 4vh), 2.15rem);
+  font-size: clamp(1.35rem, min(calc(2.4vw / var(--ui-scale)), calc(4vh / var(--ui-scale))), 2.15rem);
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -589,7 +589,7 @@
   font-family: var(--ds-font-brand);
   font-weight: 700;
   white-space: nowrap;
-  font-size: clamp(1.6rem, min(5.2vw, 10vh), 5rem);
+  font-size: clamp(1.6rem, min(calc(5.2vw / var(--ui-scale)), calc(10vh / var(--ui-scale))), 5rem);
   line-height: 1.1;
   text-transform: uppercase;
   letter-spacing: 0.1em;
@@ -614,8 +614,8 @@
 
 .skip {
   position: absolute;
-  top: clamp(12px, 2.4vh, 28px);
-  right: clamp(14px, 2vw, 32px);
+  top: clamp(12px, calc(2.4vh / var(--ui-scale)), 28px);
+  right: clamp(14px, calc(2vw / var(--ui-scale)), 32px);
   padding: 0.45em 1.1em;
   border: 1px solid rgb(246 234 208 / 0.3);
   border-radius: 2px;
@@ -639,8 +639,8 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: clamp(12px, 2.2vh, 24px);
-  padding: clamp(14px, 3.4vh, 40px) clamp(14px, 3vw, 48px) clamp(10px, 2vh, 24px);
+  gap: clamp(12px, calc(2.2vh / var(--ui-scale)), 24px);
+  padding: clamp(14px, calc(3.4vh / var(--ui-scale)), 40px) clamp(14px, calc(3vw / var(--ui-scale)), 48px) clamp(10px, calc(2vh / var(--ui-scale)), 24px);
   overflow-y: auto;
 }
 
@@ -871,11 +871,11 @@
 
 .flash {
   position: absolute;
-  max-width: min(360px, 76vw);
+  max-width: min(360px, calc(76vw / var(--ui-scale)));
   pointer-events: none;
   z-index: 4;
   color: rgb(225 58 64 / 0.84);
-  font-size: clamp(0.75rem, 1.3vw, 0.96rem);
+  font-size: clamp(0.75rem, calc(1.3vw / var(--ui-scale)), 0.96rem);
   letter-spacing: 0.16em;
   text-transform: uppercase;
   text-shadow: 0 0 14px rgb(190 24 32 / 0.65);

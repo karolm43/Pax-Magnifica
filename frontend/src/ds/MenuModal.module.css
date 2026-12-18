@@ -1,8 +1,8 @@
 /* AppModal slots for the menu. Reserve both the title and the scroll area
    before the first query settles or the reader changes tabs. */
 .content {
-  height: min(760px, 100dvh - 96px);
-  max-height: calc(100dvh - max(48px, var(--ds-modal-top, 0px)) - 48px);
+  height: min(760px, calc(100dvh / var(--ui-scale)) - 96px);
+  max-height: calc(calc(100dvh / var(--ui-scale)) - max(48px, var(--ds-modal-top, 0px)) - 48px);
 }
 
 .header {

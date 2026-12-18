@@ -134,8 +134,8 @@ function RulesScreen({ pax }: RulesScreenProps) {
           style={{
             // Na wąskich ekranach indeks dostaje ograniczoną, przewijalną wysokość;
             // na szerokich — stała szerokość kolumny i pełna wysokość (Req 9.5).
-            flex: isNarrow ? "0 0 32vh" : "0 0 320px",
-            maxHeight: isNarrow ? "40vh" : undefined,
+            flex: isNarrow ? "0 0 calc(32vh / var(--ui-scale))" : "0 0 320px",
+            maxHeight: isNarrow ? "calc(40vh / var(--ui-scale))" : undefined,
             minHeight: 0,
             overflow: "hidden",
             padding: "var(--ds-space-sm)",
@@ -154,7 +154,7 @@ function RulesScreen({ pax }: RulesScreenProps) {
           withBorder
           style={{
             flex: 1,
-            minHeight: isNarrow ? "40vh" : 0,
+            minHeight: isNarrow ? "calc(40vh / var(--ui-scale))" : 0,
             overflow: "hidden",
           }}
         >

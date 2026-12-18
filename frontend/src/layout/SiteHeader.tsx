@@ -15,7 +15,7 @@ type SiteHeaderProps = {
 export function SiteHeader({ currentMapId, children }: SiteHeaderProps) {
   return (
     <AppHeader groupProps={{ className: mapClasses.newHeaderGroup }}>
-      <div style={{ flex: "0 1 auto", minWidth: 0, maxWidth: "15vw" }}>
+      <div style={{ flex: "0 1 auto", minWidth: 0, maxWidth: "calc(15vw / var(--ui-scale))" }}>
         <GamesBar currentMapId={currentMapId} />
       </div>
       {/* „Kim gram" — zawsze widoczne w rogu (gra sieciowa: moje miejsce z tokenu). */}

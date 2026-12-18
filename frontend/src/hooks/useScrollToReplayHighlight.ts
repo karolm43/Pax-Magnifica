@@ -1,5 +1,6 @@
 import { useEffect, type RefObject } from "react";
 import { useMapReplay } from "@/state/useGameContext";
+import { clientToLayoutPx } from "@/utils/layoutViewport";
 
 const VIEWPORT_MARGIN = 80;
 
@@ -34,9 +35,10 @@ export function useScrollToReplayHighlight(
       const targetCenterY = target.top + target.height / 2;
       const viewportCenterX = viewport.left + viewport.width / 2;
       const viewportCenterY = viewport.top + viewport.height / 2;
+      // Layout px (T-0703): the centre diffs are client px, scrollLeft/Top are layout px.
       container.scrollTo({
-        left: container.scrollLeft + targetCenterX - viewportCenterX,
-        top: container.scrollTop + targetCenterY - viewportCenterY,
+        left: container.scrollLeft + clientToLayoutPx(targetCenterX - viewportCenterX),
+        top: container.scrollTop + clientToLayoutPx(targetCenterY - viewportCenterY),
         behavior: "smooth",
       });
     });

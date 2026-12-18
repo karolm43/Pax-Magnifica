@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
+import {
+  clientRectToLayoutRect,
+  clientToLayoutPx,
+  layoutViewportSize,
+} from "@/utils/layoutViewport";
 
 /**
  * Pozycja panelu (piksele od lewego-górnego rogu obszaru planszy). Null = jeszcze
@@ -87,8 +92,9 @@ export function useDraggablePanel(storageKey: string): DraggablePanel {
       const h = drag?.height ?? HANDLE_STRIP;
       // CAŁY panel (przyciski, nie tylko pasek) zostaje na ekranie; panel wyższy od okna
       // trzyma górę (uchwyt) w zasięgu.
-      const maxX = Math.max(margin, window.innerWidth - w - margin);
-      const maxY = Math.max(margin, window.innerHeight - h - margin);
+      const viewport = layoutViewportSize();
+      const maxX = Math.max(margin, viewport.width - w - margin);
+      const maxY = Math.max(margin, viewport.height - h - margin);
       return {
         x: Math.min(Math.max(margin, x), maxX),
         y: Math.min(Math.max(margin, y), maxY),
@@ -110,8 +116,8 @@ export function useDraggablePanel(storageKey: string): DraggablePanel {
       const drag = dragRef.current;
       if (!drag) return;
       const next = clampToViewport(
-        event.clientX - drag.offsetX,
-        event.clientY - drag.offsetY,
+        clientToLayoutPx(event.clientX) - drag.offsetX,
+        clientToLayoutPx(event.clientY) - drag.offsetY,
       );
       setPosition(next);
     };
@@ -148,11 +154,13 @@ export function useDraggablePanel(storageKey: string): DraggablePanel {
     const handle = event.currentTarget as HTMLElement;
     const panel = handle.closest("[data-draggable-panel]");
     const rect = (panel ?? handle).getBoundingClientRect();
+    // Stored drag state is layout px (T-0703): the position is written to
+    // `style.left/top` and persisted, so client coords are divided by the scale.
     dragRef.current = {
-      offsetX: event.clientX - rect.left,
-      offsetY: event.clientY - rect.top,
-      width: rect.width,
-      height: rect.height,
+      offsetX: clientToLayoutPx(event.clientX - rect.left),
+      offsetY: clientToLayoutPx(event.clientY - rect.top),
+      width: clientToLayoutPx(rect.width),
+      height: clientToLayoutPx(rect.height),
     };
     setIsDragging(true);
   }, []);
@@ -171,12 +179,13 @@ export function useDraggablePanel(storageKey: string): DraggablePanel {
     if (!hasPosition || !panelEl) return;
     const fit = () => {
       if (dragRef.current) return;
-      const rect = panelEl.getBoundingClientRect();
+      const rect = clientRectToLayoutRect(panelEl.getBoundingClientRect());
+      const viewport = layoutViewportSize();
       setPosition((current) => {
         if (!current) return current;
         const margin = 4;
-        const maxX = Math.max(margin, window.innerWidth - rect.width - margin);
-        const maxY = Math.max(margin, window.innerHeight - rect.height - margin);
+        const maxX = Math.max(margin, viewport.width - rect.width - margin);
+        const maxY = Math.max(margin, viewport.height - rect.height - margin);
         const x =Math.min(Math.max(margin, current.x), maxX);
         const y = Math.min(Math.max(margin, current.y), maxY);
         return x === current.x && y === current.y ? current : { x, y };
@@ -206,7 +215,7 @@ export function useDraggablePanel(storageKey: string): DraggablePanel {
         bottom: "auto",
         // Góra panelu jest stała; zjechany niżej panel nie wychodzi poza ekran (przewija się
         // w środku, jeśli ma overflow), a uchwyt zostaje w zasięgu.
-        maxHeight: `max(${HANDLE_STRIP * 2}px, calc(100vh - ${position.y}px - 8px))`,
+        maxHeight: `max(${HANDLE_STRIP * 2}px, calc(var(--vh-ui) - ${position.y}px - 8px))`,
       }
     : {};
 

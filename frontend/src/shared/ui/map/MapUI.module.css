@@ -4,7 +4,7 @@
  */
 .newHeaderGroup {
   flex-wrap: nowrap;
-  max-width: 100vw;
+  max-width: calc(100vw / var(--ui-scale));
   background: var(--ds-tex-rail), var(--header-bg);
   border-bottom: 1px solid var(--ds-h22);
   box-shadow: 0 1px 0 var(--ds-edge-accent);
@@ -21,7 +21,7 @@
  * map area entirely with no way to scroll it.
  */
 :global(:root:has([data-table-scroller]):not(:has([data-fullscreen-overlay]))) {
-  --hud-dialog-max: min(100%, max(460px, calc(100vw - var(--activity-w, 0px) - 648px)));
+  --hud-dialog-max: min(100%, max(460px, calc(calc(100vw / var(--ui-scale)) - var(--activity-w, 0px) - 648px)));
 }
 
 .gameStateOverlay {
@@ -30,7 +30,7 @@
   top: 12px;
   width: max-content;
   min-width: 260px;
-  max-width: min(420px, calc(100vw - 32px));
+  max-width: min(420px, calc(calc(100vw / var(--ui-scale)) - 32px));
   /* Kończy się nad ikoną czatu (lewy dolny róg) - nigdy jej nie zasłania. */
   max-height: calc(100% - 88px);
   overflow-y: auto;
@@ -52,7 +52,7 @@
   .gameStateOverlay {
     left: 8px;
     top: 8px;
-    max-width: calc(100vw - 16px);
+    max-width: calc(calc(100vw / var(--ui-scale)) - 16px);
     max-height: 45%;
   }
 }
@@ -218,7 +218,7 @@
 
 .mainBackground {
   background: var(--main-bg);
-  min-height: calc(100vh - 60px);
+  min-height: calc(calc(100vh / var(--ui-scale)) - 60px);
 }
 
 /*
@@ -468,7 +468,7 @@
  * Scoped to the deck so the Objectives tab's own copies keep their sizing.
  */
 .hudFitScreen {
-  width: calc(100vw - 32px);
+  width: calc(calc(100vw / var(--ui-scale)) - 32px);
   max-width: 100%;
 }
 

@@ -3,8 +3,8 @@
   left: 0;
   top: 0;
   width: 400px;
-  max-width: 90vw;
-  height: 100vh;
+  max-width: calc(90vw / var(--ui-scale));
+  height: calc(100vh / var(--ui-scale));
   background: var(--sidebar-bg, var(--ds-dark-8));
   border-right: var(--sidebar-border, 1px solid var(--ds-dark-4));
   z-index: var(--z-decal-sidebar);

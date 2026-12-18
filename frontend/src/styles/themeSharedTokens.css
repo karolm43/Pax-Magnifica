@@ -31,7 +31,17 @@
   --app-header-height: 60px;
   --map-tabs-height: 54px;
   --map-viewport-top: calc(var(--app-header-height) + var(--map-tabs-height));
-  --map-viewport-height: calc(100vh - var(--map-viewport-top));
+  /*
+   * UI scale (T-0703): `useUiScale` sets --ui-scale on <html> together with the CSS
+   * `zoom`. Inside a zoomed root, `100vh`/`100vw` resolve against the physical
+   * window and then get zoomed a second time, overflowing it; dividing by the
+   * scale yields the layout length that renders exactly the window. Route every
+   * viewport unit through these two tokens (or `calc(<n>vh / var(--ui-scale))`).
+   */
+  --ui-scale: 1;
+  --vh-ui: calc(100vh / var(--ui-scale));
+  --vw-ui: calc(100vw / var(--ui-scale));
+  --map-viewport-height: calc(var(--vh-ui) - var(--map-viewport-top));
 
   /*
    * Surface language for data panels (objective cards, score tracker, game
@@ -203,7 +213,7 @@
   :root {
     --map-tabs-height: 44px;
     --map-viewport-top: calc(var(--app-header-height) + var(--map-tabs-height));
-    --map-viewport-height: calc(100vh - var(--map-viewport-top));
+    --map-viewport-height: calc(var(--vh-ui) - var(--map-viewport-top));
   }
 }
 
@@ -211,7 +221,7 @@
   :root:has([data-strip][aria-label="Your stores"]) {
     --map-tabs-height: 80px;
     --map-viewport-top: calc(var(--app-header-height) + var(--map-tabs-height));
-    --map-viewport-height: calc(100vh - var(--map-viewport-top));
+    --map-viewport-height: calc(var(--vh-ui) - var(--map-viewport-top));
   }
 }
 
@@ -220,7 +230,7 @@
   :root:has([data-channel-links]) {
     --map-tabs-height: 80px;
     --map-viewport-top: calc(var(--app-header-height) + var(--map-tabs-height));
-    --map-viewport-height: calc(100vh - var(--map-viewport-top));
+    --map-viewport-height: calc(var(--vh-ui) - var(--map-viewport-top));
   }
 }
 
@@ -229,5 +239,5 @@
 :root[data-clean-view] {
   --map-tabs-height: 0px;
   --map-viewport-top: 0px;
-  --map-viewport-height: 100vh;
+  --map-viewport-height: var(--vh-ui);
 }

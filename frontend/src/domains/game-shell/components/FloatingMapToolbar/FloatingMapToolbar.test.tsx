@@ -66,8 +66,9 @@ describe("the 'Your cards' chip clears the turn panel (PT-05)", () => {
     const css = read("./FloatingMapToolbar.module.css");
     const shared = rule(css, ".hand,\n.handPanel");
     // The turn panel (TurnControls .actionZone) publishes its top edge as --hud-action-top.
+    // 100vh is divided by --ui-scale (T-0703): layout viewport height, like --hud-action-top.
     expect(shared).toMatch(
-      /--hand-chip-bottom:\s*max\(16px,\s*calc\(100vh - var\(--hud-action-top, 100vh\) \+ 12px\)\)/,
+      /--hand-chip-bottom:\s*max\(16px,\s*calc\(calc\(100vh \/ var\(--ui-scale\)\) - var\(--hud-action-top, calc\(100vh \/ var\(--ui-scale\)\)\) \+ 12px\)\)/,
     );
     expect(read("../TurnControls/TurnControls.tsx")).toMatch(/useHudMetric\(actionDrag\.el,\s*"--hud-action-top"/);
     expect(rule(css, ".hand")).toMatch(/bottom:\s*var\(--hand-chip-bottom\)/);
@@ -82,7 +83,7 @@ describe("the 'Your cards' chip clears the turn panel (PT-05)", () => {
     expect(panel).toMatch(/--hand-panel-bottom:[\s\S]*calc\(var\(--hand-chip-bottom\) \+ 54px\)/);
     expect(panel).toMatch(/bottom:\s*var\(--hand-panel-bottom\)/);
     expect(panel).toMatch(
-      /top:\s*max\(\s*calc\(var\(--map-viewport-top\) \+ 8px\),\s*calc\(100vh - var\(--hand-panel-bottom\) - 520px\)\s*\)/,
+      /top:\s*max\(\s*calc\(var\(--map-viewport-top\) \+ 8px\),\s*calc\(calc\(100vh \/ var\(--ui-scale\)\) - var\(--hand-panel-bottom\) - 520px\)\s*\)/,
     );
     expect(panel).not.toMatch(/(^|\n)\s*height:/);
     expect(panel).not.toMatch(/max-height:/);
@@ -97,11 +98,11 @@ describe("the 'Your cards' chip clears the turn panel (PT-05)", () => {
     // panel simply opens short above the chip and never covers it.
     const panel = rule(read("./FloatingMapToolbar.module.css"), ".handPanel");
     expect(panel).toMatch(
-      /--hand-panel-bottom:\s*max\(\s*8px,\s*min\(\s*calc\(var\(--hand-chip-bottom\) \+ 54px\),\s*calc\(100vh - var\(--map-viewport-top\) - 128px\)\s*\)\s*\)/,
+      /--hand-panel-bottom:\s*max\(\s*8px,\s*min\(\s*calc\(var\(--hand-chip-bottom\) \+ 54px\),\s*calc\(calc\(100vh \/ var\(--ui-scale\)\) - var\(--map-viewport-top\) - 128px\)\s*\)\s*\)/,
     );
     // Every edge calc is clamped: bottom >= 8px (never below the viewport), top >= top bar + 8px.
     expect(panel).toMatch(/max\(\s*8px,/);
-    expect(panel).not.toMatch(/calc\(100vh - var\(--map-viewport-top\) - var\(--hand-chip-bottom\) - 62px\)/);
+    expect(panel).not.toMatch(/calc\(calc\(100vh \/ var\(--ui-scale\)\) - var\(--map-viewport-top\) - var\(--hand-chip-bottom\) - 62px\)/);
     expect(panel).not.toMatch(/max\(140px,/);
   });
 });

@@ -199,7 +199,7 @@ export function AppModal({
   minimizable,
   title,
   opened,
-  yOffset = "5dvh",
+  yOffset = "calc(5dvh / var(--ui-scale))",
   floating = false,
   children,
   ...props

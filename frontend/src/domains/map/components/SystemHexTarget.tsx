@@ -1,5 +1,6 @@
 import { useRef } from "react";
 import { tileOutline } from "@/entities/geometry/tileOutline";
+import { clientToLayoutPx } from "@/utils/layoutViewport";
 import classes from "./SystemHexTarget.module.css";
 
 type Props = {
@@ -46,8 +47,8 @@ export function SystemHexTarget({ onOpen, systemId }: Props) {
           pointerDown.current = null;
           if (down) {
             const travel = Math.hypot(
-              event.clientX - down.x,
-              event.clientY - down.y
+              clientToLayoutPx(event.clientX - down.x),
+              clientToLayoutPx(event.clientY - down.y)
             );
             if (travel > 6) return;
           }

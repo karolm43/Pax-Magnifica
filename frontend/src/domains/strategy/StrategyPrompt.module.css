@@ -589,8 +589,8 @@
   top: max(70px, calc(var(--map-viewport-top, 0px) + 8px), calc(var(--banner-slot-h, 0px) + 8px));
   transform: translateX(-50%);
   z-index: var(--z-app-modal, 3500);
-  width: min(var(--decision-w-wide, 560px), calc(100vw - 32px));
-  max-height: calc(100dvh - max(var(--map-viewport-top), var(--banner-slot-h, 0px)) - var(--hand-dock-clear, 0px) - 16px);
+  width: min(var(--decision-w-wide, 560px), calc(calc(100vw / var(--ui-scale)) - 32px));
+  max-height: calc(calc(100dvh / var(--ui-scale)) - max(var(--map-viewport-top), var(--banner-slot-h, 0px)) - var(--hand-dock-clear, 0px) - 16px);
   overflow: auto;
   padding: 12px;
   border-radius: 12px;
@@ -603,7 +603,7 @@
    side edge, narrower, same top line, so the planets it asks for stay visible and clickable. */
 .topDock[data-dock-side] {
   transform: none;
-  width: min(var(--decision-w, 460px), calc(100vw - 32px));
+  width: min(var(--decision-w, 460px), calc(calc(100vw / var(--ui-scale)) - 32px));
 }
 
 .topDock[data-dock-side="left"] {

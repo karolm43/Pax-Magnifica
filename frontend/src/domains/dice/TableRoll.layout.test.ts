@@ -33,12 +33,13 @@ describe("the table-roll toast clears the hand (PT-06)", () => {
       expect(slot).toMatch(/^\s*width:\s*268px;/m);
     }
     expect(read("../game-shell/components/TurnControls/TurnControls.tsx")).toMatch(
-      /useHudMetric\(\s*actionDrag\.el,\s*"--hud-right-w",\s*\(rect\) => window\.innerWidth - rect\.left,\s*!actionDrag\.isMoved && !folded/,
+      /useHudMetric\(\s*actionDrag\.el,\s*"--hud-right-w",\s*\(rect\) => layoutViewportSize\(\)\.width - rect\.left,\s*!actionDrag\.isMoved && !folded/,
     );
-    expect(toast).toMatch(/max-width:\s*min\(92vw, 520px\)/);
-    expect(toast).toMatch(/transform:\s*translateX\(\s*calc\(\s*-50% - min\(\s*max\(0px,\s*calc\(var\(--hud-right-w, 0px\) \+ 272px - 50vw\)\)/);
+    // Viewport units are divided by --ui-scale (T-0703): the layout width is what the toast sees.
+    expect(toast).toMatch(/max-width:\s*min\(calc\(92vw \/ var\(--ui-scale\)\), 520px\)/);
+    expect(toast).toMatch(/transform:\s*translateX\(\s*calc\(\s*-50% - min\(\s*max\(0px,\s*calc\(var\(--hud-right-w, 0px\) \+ 272px - calc\(50vw \/ var\(--ui-scale\)\)\)\)/);
     // The shift is clamped so the toast's left edge keeps an 8px margin on narrow windows.
-    expect(toast).toMatch(/max\(0px,\s*calc\(50vw - 268px\)\)/);
+    expect(toast).toMatch(/max\(0px,\s*calc\(calc\(50vw \/ var\(--ui-scale\)\) - 268px\)\)/);
   });
 
   it("takes its layer from zIndexVariables.css", () => {

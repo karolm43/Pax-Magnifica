@@ -81,7 +81,7 @@
 
 .detail {
   min-width: 290px;
-  max-height: calc(100dvh - var(--map-viewport-top) - 24px);
+  max-height: calc(calc(100dvh / var(--ui-scale)) - var(--map-viewport-top) - 24px);
   overflow-y: auto;
 }
 

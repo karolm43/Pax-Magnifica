@@ -29,6 +29,7 @@ import { FleetPoolStatusMeter } from "@/domains/map/components/FleetPoolWarning"
 import { CommandPools } from "@/shared/ui/CommandPools/CommandPools";
 import { ActiveTechs } from "@/shared/ui/ActiveTechs/ActiveTechs";
 import { useDraggablePanel } from "@/hooks/useDraggablePanel";
+import { clientToLayoutPx, layoutViewportSize } from "@/utils/layoutViewport";
 import { useCanActAs, useNetworkMe } from "@/domains/network/useNetworkMe";
 import { ObjectiveSpendForm } from "./ObjectiveSpendForm";
 import styles from "./StatusPhasePanel.module.css";
@@ -96,8 +97,11 @@ export function StatusPhasePanel() {
     const plate = findTutorialTarget(TUTORIAL_TARGETS.phasePanel);
     const toolbar = findTutorialTarget(TUTORIAL_TARGETS.mapToolbar);
     const measure = () => {
-      const left = plate?.getBoundingClientRect().right ?? 0;
-      const right = toolbar ? window.innerWidth - toolbar.getBoundingClientRect().left : 0;
+      // Layout px (T-0703): the edges are published as CSS px variables.
+      const left = plate ? clientToLayoutPx(plate.getBoundingClientRect().right) : 0;
+      const right = toolbar
+        ? layoutViewportSize().width - clientToLayoutPx(toolbar.getBoundingClientRect().left)
+        : 0;
       panel.style.setProperty("--upper-edge", `${Math.max(left, right)}px`);
     };
     measure();

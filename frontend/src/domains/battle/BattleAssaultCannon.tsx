@@ -11,6 +11,7 @@ import {
   playBattleSound,
   } from "./battleSound";
 import type { FlightDirector } from "./flightDirector";
+import { clientRectToLayoutRect } from "@/utils/layoutViewport";
 import styles from "./BattleOverlay.module.css";
 
 /** Okręt strzelający z Assault Cannon: największy z floty właściciela. */
@@ -81,12 +82,14 @@ export function AssaultCannonLayer({
     const measure = window.setTimeout(() => {
       const field = fieldRef.current;
       if (!field) return;
-      const box = field.getBoundingClientRect();
+      // Layout px (T-0703): shots position in the field's layout space, like
+      // `flight.locate` and `volleyField`'s placed centres.
+      const box = clientRectToLayoutRect(field.getBoundingClientRect());
       const center = (el: Element, ms: number) => {
         // Ships on patrol: aim at the place where they are when the cannon fires.
         const planned = flight?.locate(el, ms);
         if (planned) return planned;
-        const r = el.getBoundingClientRect();
+        const r = clientRectToLayoutRect(el.getBoundingClientRect());
         return { x: r.left - box.left + r.width / 2, y: r.top - box.top + r.height / 2 };
       };
       const shots: CannonShot[] = [];

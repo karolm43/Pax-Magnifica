@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { clientToLayoutPx } from "@/utils/layoutViewport";
 
 export type VisualViewportRect = {
   left: number;
@@ -8,22 +9,27 @@ export type VisualViewportRect = {
   scale: number;
 };
 
+/*
+ * All fields but `scale` are layout px (T-0703): the raw visualViewport and
+ * inner sizes are client px, so they are divided by the UI scale. `scale` is
+ * the pinch factor, which CSS zoom does not change.
+ */
 function readVisualViewport(): VisualViewportRect {
   const viewport = window.visualViewport;
   if (!viewport) {
     return {
       left: 0,
       top: 0,
-      width: window.innerWidth,
-      height: window.innerHeight,
+      width: clientToLayoutPx(window.innerWidth),
+      height: clientToLayoutPx(window.innerHeight),
       scale: 1,
     };
   }
   return {
-    left: viewport.offsetLeft,
-    top: viewport.offsetTop,
-    width: viewport.width,
-    height: viewport.height,
+    left: clientToLayoutPx(viewport.offsetLeft),
+    top: clientToLayoutPx(viewport.offsetTop),
+    width: clientToLayoutPx(viewport.width),
+    height: clientToLayoutPx(viewport.height),
     scale: viewport.scale || 1,
   };
 }

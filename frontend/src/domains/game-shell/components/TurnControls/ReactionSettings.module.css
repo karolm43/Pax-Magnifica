@@ -30,8 +30,8 @@
 }
 
 .panel {
-  width: min(380px, calc(100vw - 32px));
-  max-height: min(640px, calc(100vh - 120px));
+  width: min(380px, calc(calc(100vw / var(--ui-scale)) - 32px));
+  max-height: min(640px, calc(calc(100vh / var(--ui-scale)) - 120px));
   overflow-y: auto;
   padding: 12px 14px;
 }

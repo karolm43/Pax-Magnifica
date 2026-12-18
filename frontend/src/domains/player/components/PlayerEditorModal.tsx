@@ -316,7 +316,7 @@ export function PlayerEditorModal({ opened, onClose }: Props) {
                 </Tabs.Tab>
               </Tabs.List>
 
-              <ScrollArea mah="min(68vh, 620px)" offsetScrollbars>
+              <ScrollArea mah="min(calc(68vh / var(--ui-scale)), 620px)" offsetScrollbars>
                 <div className={styles.tabBody}>
                   {/* === GENERAL === */}
                   <Tabs.Panel value="general">

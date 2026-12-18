@@ -8,7 +8,7 @@
    the removal decision in the remaining track, not over the cost and units. */
 @media (min-width: 1280px) {
   :global(body:has([data-grant-window]:not([data-minimized])):not(:has([data-fullscreen-overlay]))):has(.removalTrack:not([hidden])) {
-    --grant-track-w: clamp(300px, calc(100vw - var(--activity-w, 0px) - 1100px), 480px);
+    --grant-track-w: clamp(300px, calc(calc(100vw / var(--ui-scale)) - var(--activity-w, 0px) - 1100px), 480px);
   }
   :global(body:has([data-grant-window]:not([data-minimized])):not(:has([data-fullscreen-overlay]))) .removalTrack {
     padding-inline: min(calc(344px + var(--grant-track-w)), calc(100% - 616px)) 296px;

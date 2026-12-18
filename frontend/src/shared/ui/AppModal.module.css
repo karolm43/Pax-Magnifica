@@ -21,7 +21,7 @@
   align-items: center;
   gap: 8px;
   width: max-content;
-  max-width: calc(100vw - 32px);
+  max-width: calc(calc(100vw / var(--ui-scale)) - 32px);
   /* The row itself never catches clicks meant for the board; only its pills do. */
   pointer-events: none;
 }
@@ -37,7 +37,7 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  max-width: min(420px, calc(100vw - 32px));
+  max-width: min(420px, calc(calc(100vw / var(--ui-scale)) - 32px));
   padding: 9px 16px;
   border-radius: 999px;
   border: 1px solid var(--ds-edge-accent);

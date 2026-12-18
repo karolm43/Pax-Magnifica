@@ -417,7 +417,7 @@
   gap: var(--ds-space-md);
   margin: auto;
   max-width: 560px;
-  padding: clamp(26px, 4vw, 44px);
+  padding: clamp(26px, calc(4vw / var(--ui-scale)), 44px);
   text-align: center;
 }
 

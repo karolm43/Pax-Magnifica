@@ -25,10 +25,10 @@
 .hero {
   position: relative;
   flex: none;
-  min-height: 100vh;
-  min-height: 100svh;
+  min-height: calc(100vh / var(--ui-scale));
+  min-height: calc(100svh / var(--ui-scale));
   display: grid;
-  grid-template-columns: 1fr minmax(440px, 36vw);
+  grid-template-columns: 1fr minmax(440px, calc(36vw / var(--ui-scale)));
   overflow: hidden;
 }
 
@@ -41,7 +41,7 @@
   position: absolute;
   z-index: var(--z-ring-position);
   inset: 0 0 0 auto;
-  width: min(62vw, 980px);
+  width: min(calc(62vw / var(--ui-scale)), 980px);
   pointer-events: none;
   background: linear-gradient(
     270deg,
@@ -69,8 +69,8 @@
   flex-direction: column;
   justify-content: safe center;
   overflow-y: auto;
-  gap: clamp(24px, 5vh, 56px);
-  padding: clamp(32px, 6vh, 72px) clamp(28px, 4vw, 72px) clamp(24px, 5vh, 56px);
+  gap: clamp(24px, calc(5vh / var(--ui-scale)), 56px);
+  padding: clamp(32px, calc(6vh / var(--ui-scale)), 72px) clamp(28px, calc(4vw / var(--ui-scale)), 72px) clamp(24px, calc(5vh / var(--ui-scale)), 56px);
   min-height: 0;
 }
 
@@ -123,7 +123,7 @@
   margin: 4px 0 0;
   text-align: right;
   font-family: var(--ds-font-display);
-  font-size: clamp(0.8rem, 1vw, 0.95rem);
+  font-size: clamp(0.8rem, calc(1vw / var(--ui-scale)), 0.95rem);
   letter-spacing: min(0.26em, 0.78cqi);
   text-transform: uppercase;
   color: rgb(var(--ds-cta-rgb) / 0.85);
@@ -207,7 +207,7 @@
   align-items: center;
   gap: 10px;
   font-family: var(--ds-font-heading-gothic);
-  font-size: clamp(1.15rem, 1.45vw, 1.5rem);
+  font-size: clamp(1.15rem, calc(1.45vw / var(--ui-scale)), 1.5rem);
   letter-spacing: 0.09em;
   text-transform: uppercase;
   line-height: 1.15;
@@ -216,7 +216,7 @@
 
 /* Główna akcja (Play / Continue): większa, w gradiencie TI4 wyciętym w literach. */
 .navItemPrimary .navLabel {
-  font-size: clamp(1.45rem, 1.9vw, 1.95rem);
+  font-size: clamp(1.45rem, calc(1.9vw / var(--ui-scale)), 1.95rem);
   color: var(--ds-cta);
   text-shadow: none;
   filter: drop-shadow(0 2px 8px rgb(0 0 0 / 0.7));
@@ -324,8 +324,8 @@
 .profile {
   position: absolute;
   z-index: var(--z-control-border);
-  top: clamp(14px, 2.6vh, 28px);
-  left: clamp(16px, 2.4vw, 40px);
+  top: clamp(14px, calc(2.6vh / var(--ui-scale)), 28px);
+  left: clamp(16px, calc(2.4vw / var(--ui-scale)), 40px);
   display: flex;
   align-items: center;
   gap: 10px;
@@ -380,7 +380,7 @@
   gap: var(--ds-space-md);
   border-top: 1px solid var(--ds-h10);
   background: color-mix(in oklab, var(--ds-page) 94%, transparent);
-  padding: var(--ds-space-sm) clamp(28px, 4vw, 72px) var(--ds-space-md);
+  padding: var(--ds-space-sm) clamp(28px, calc(4vw / var(--ui-scale)), 72px) var(--ds-space-md);
   font-size: var(--text-data);
   letter-spacing: 0.06em;
   color: var(--ds-ink-lo);
@@ -450,8 +450,8 @@
     font-size: var(--text-body);
   }
   .menuColumn {
-    gap: clamp(18px, 4vh, 40px);
-    padding-top: clamp(20px, 3.6vh, 44px);
+    gap: clamp(18px, calc(4vh / var(--ui-scale)), 40px);
+    padding-top: clamp(20px, calc(3.6vh / var(--ui-scale)), 44px);
   }
   .nav {
     gap: 0;

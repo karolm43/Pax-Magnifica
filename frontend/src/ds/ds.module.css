@@ -136,7 +136,7 @@
   position: relative;
   pointer-events: auto;
   display: flex; flex-direction: column;
-  max-width: 100%; max-height: calc(100dvh - 2 * var(--ds-space-md));
+  max-width: 100%; max-height: calc(calc(100dvh / var(--ui-scale)) - 2 * var(--ds-space-md));
   background:
     linear-gradient(180deg, var(--ds-ground), var(--ds-ground-2)) padding-box,
     linear-gradient(100deg, rgb(var(--ti-gold-rgb, var(--ds-cta-rgb)) / 0.5), var(--ds-h28) 38%, var(--ds-h22)) border-box;
@@ -154,7 +154,7 @@
    and footer stay; the body (`.modalBody`, `min-height: 0`) scrolls. This rule must come AFTER
    `.modal`: both are zero-specificity `:where`, so the later max-height wins. */
 :where(.modalFloating) {
-  max-height: max(120px, calc(100dvh - var(--ds-modal-top, 0px) - var(--hand-dock-clear, 0px) - var(--ds-space-md)));
+  max-height: max(120px, calc(calc(100dvh / var(--ui-scale)) - var(--ds-modal-top, 0px) - var(--hand-dock-clear, 0px) - var(--ds-space-md)));
 }
 :where(.modal)::before, :where(.modal)::after {
   content: "";
@@ -173,7 +173,7 @@
   background: linear-gradient(135deg, transparent calc(50% - 1.1px), var(--ds-h28) calc(50% - 1.1px), var(--ds-h28) calc(50% + 0.2px), transparent calc(50% + 0.2px));
 }
 :where(.modal[data-starting-style]), :where(.modal[data-ending-style]) { opacity: 0; transform: translateY(10px) scale(0.985); }
-:where(.modalFull .modal) { max-height: 100dvh; height: 100dvh; border-radius: 0; clip-path: none; }
+:where(.modalFull .modal) { max-height: calc(100dvh / var(--ui-scale)); height: calc(100dvh / var(--ui-scale)); border-radius: 0; clip-path: none; }
 :where(.modalFull .modal)::before, :where(.modalFull .modal)::after { content: none; }
 /* Linia akcentu pod nagłówkiem „rysuje się" od lewej przy każdym otwarciu okna. */
 :where(.modalHeader) { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--ds-h14); flex: none; }
@@ -197,7 +197,7 @@
 :where(.modalBody) { overflow-y: auto; min-height: 0; flex: 1 1 auto; }
 
 :where(.drawer) { position: fixed; display: flex; flex-direction: column; background: linear-gradient(180deg, var(--ds-ground), var(--ds-ground-2)); color: var(--ds-ink); outline: none; transition: transform var(--ds-dur-slow) var(--ds-ease); }
-:where(.drawer_right) { top: 0; bottom: 0; right: 0; max-width: 100vw; border-left: 1px solid transparent; border-image: linear-gradient(180deg, rgb(var(--ti-gold-rgb, var(--ds-cta-rgb)) / 0.5), var(--ds-h28) 30%) 1; box-shadow: -16px 0 48px rgb(0 0 0 / 0.55); }
+:where(.drawer_right) { top: 0; bottom: 0; right: 0; max-width: calc(100vw / var(--ui-scale)); border-left: 1px solid transparent; border-image: linear-gradient(180deg, rgb(var(--ti-gold-rgb, var(--ds-cta-rgb)) / 0.5), var(--ds-h28) 30%) 1; box-shadow: -16px 0 48px rgb(0 0 0 / 0.55); }
 :where(.drawer_right[data-starting-style]), :where(.drawer_right[data-ending-style]) { transform: translateX(100%); }
 :where(.drawerBody) { overflow-y: auto; flex: 1 1 auto; min-height: 0; }
 
@@ -226,7 +226,7 @@
   border: 1px solid var(--ds-h28);
   border-radius: var(--ds-radius-md);
   box-shadow: var(--ds-shadow-md);
-  max-width: min(44ch, 100vw - 16px);
+  max-width: min(44ch, calc(100vw / var(--ui-scale)) - 16px);
   white-space: normal;
   overflow-wrap: anywhere;
   transition: opacity var(--ds-dur-fast) var(--ds-ease);
@@ -376,9 +376,9 @@
 :where(.navLinkDescription) { font-size: var(--text-meta, 12px); color: var(--ds-ink-lo); }
 
 /* ── App shell ─────────────────────────────────────────────────────────── */
-:where(.shell) { min-height: 100dvh; }
+:where(.shell) { min-height: calc(100dvh / var(--ui-scale)); }
 :where(.shellHeader) { position: fixed; top: 0; left: 0; right: 0; height: var(--app-shell-header-height); z-index: var(--z-app-header, 200); }
-:where(.shellMain) { padding-top: var(--app-shell-header-height); padding-bottom: var(--app-shell-footer-height); min-height: 100dvh; }
+:where(.shellMain) { padding-top: var(--app-shell-header-height); padding-bottom: var(--app-shell-footer-height); min-height: calc(100dvh / var(--ui-scale)); }
 :where(.shellFooter) { position: fixed; left: 0; right: 0; bottom: 0; z-index: var(--z-app-header, 200); }
 
 :where(.modalFooter) { display: flex; align-items: center; justify-content: flex-end; gap: 8px; border-top: 1px solid var(--ds-h14); background: rgb(0 0 0 / 0.18); flex: none; }

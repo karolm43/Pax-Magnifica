@@ -20,7 +20,7 @@
    The full height returns as soon as the player folds the cards. */
 @media (min-width: 1100px) and (max-height: 850px) {
   :global(body:has([data-tutorial-id="strategy-cards"][data-decision-zone]:not([data-collapsed]))) .panel {
-    max-height: 28dvh;
+    max-height: calc(28dvh / var(--ui-scale));
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-gutter: stable;

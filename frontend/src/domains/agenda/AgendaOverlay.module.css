@@ -8,7 +8,7 @@
  */
 .overlay {
   --plate: 206px;
-  --card: clamp(370px, 30vw, 460px);
+  --card: clamp(370px, calc(30vw / var(--ui-scale)), 460px);
   --bend: 84px;
   --side-gap: 14px;
   --for: #6fcf8a;
@@ -1050,7 +1050,7 @@
 .options[data-wide] {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: center;
-  max-width: min(36vw, 500px);
+  max-width: min(calc(36vw / var(--ui-scale)), 500px);
 }
 
 .btnRow,
@@ -1233,7 +1233,7 @@
 .waitingPill {
   position: fixed;
   top: calc(max(var(--map-viewport-top, 0px), var(--banner-slot-h, 0px)) + 48px);
-  left: calc(100vw - 20px);
+  left: calc(calc(100vw / var(--ui-scale)) - 20px);
   transform: translateX(-100%);
   z-index: var(--z-minimized-pill, 3490);
   box-shadow: 0 6px 22px rgb(0 0 0 / 0.5);
@@ -1247,7 +1247,7 @@
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  max-width: min(760px, calc(100vw - 32px));
+  max-width: min(760px, calc(calc(100vw / var(--ui-scale)) - 32px));
   padding: 8px 10px 8px 16px;
   transform: translateX(-50%);
   font-size: 14px;

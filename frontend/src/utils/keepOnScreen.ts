@@ -1,8 +1,28 @@
+import {
+  clientRectToLayoutRect,
+  clientToLayoutPx,
+  layoutViewportSize,
+} from "@/utils/layoutViewport";
+
 /**
- * Przesunięcie okna przeciąganego za uchwyt, przycięte tak, żeby okno zostało CAŁE na ekranie
- * (każde przeciągane okno: pływające ``Modal``, stół kart strategii; ``useDraggablePanel`` ma
- * własne przycinanie). ``rect`` = prostokąt okna w chwili chwycenia, ``dx/dy`` = ruch kursora od
- * tej chwili. Okno większe od ekranu może się przesuwać tylko tak, by któraś krawędź była widać.
+ * A raw cursor delta (client px) as a layout-space delta, for drags whose
+ * element box could not be read (no clamp available). Drag deltas - like the
+ * persisted panel positions built from them - are layout px (T-0703).
+ */
+export function layoutDragDelta(dx: number, dy: number): { dx: number; dy: number } {
+  return { dx: clientToLayoutPx(dx), dy: clientToLayoutPx(dy) };
+}
+
+/**
+ * Clamps the drag of a window by its handle so the window stays WHOLE on screen
+ * (every draggable window: floating ``Modal``, the strategy card table;
+ * ``useDraggablePanel`` has its own clamping). ``rect`` is the window's rect when
+ * grabbed, ``dx/dy`` the cursor movement since that moment. A window bigger than
+ * the screen can only move so far that one of its edges stays visible.
+ *
+ * ``rect`` and ``dx/dy`` come in client px (rect / cursor movement); the returned
+ * delta is in layout px, ready to add to a layout-space offset (T-0703, see
+ * `layoutViewport.ts`).
  */
 export function clampDragDelta(
   rect: { left: number; top: number; right: number; bottom: number },
@@ -10,10 +30,12 @@ export function clampDragDelta(
   dy: number,
   margin = 4,
 ): { dx: number; dy: number } {
+  const layoutRect = clientRectToLayoutRect({ ...rect, width: rect.right - rect.left, height: rect.bottom - rect.top, x: rect.left, y: rect.top });
+  const viewport = layoutViewportSize();
   const range = (low: number, high: number, v: number) =>
     Math.min(Math.max(v, Math.min(low, high)), Math.max(low, high));
   return {
-    dx: range(margin - rect.left, window.innerWidth - margin - rect.right, dx),
-    dy: range(margin - rect.top, window.innerHeight - margin - rect.bottom, dy),
+    dx: range(margin - layoutRect.left, viewport.width - margin - layoutRect.right, clientToLayoutPx(dx)),
+    dy: range(margin - layoutRect.top, viewport.height - margin - layoutRect.bottom, clientToLayoutPx(dy)),
   };
 }

@@ -1,5 +1,5 @@
 .slot {
-  width: clamp(226px, 32vh, 286px);
+  width: clamp(226px, calc(32vh / var(--ui-scale)), 286px);
   aspect-ratio: 92 / 128;
   perspective: 1200px;
   position: relative;

@@ -129,6 +129,25 @@ describe("ReactionBannerStack (T-0434)", () => {
     expect(screen.getByRole("status", { name: "Reaction window" })).toBe(before);
   });
 
+  // T-0703 attempt 3: at --ui-scale 1.5 the published slot is layout px
+  // (client bottom 180 -> 120px; the unconverted client value would be 180px).
+  it("publishes --banner-slot-h in layout px under a UI scale", () => {
+    document.documentElement.style.setProperty("--ui-scale", "1.5");
+    try {
+      stateRef.current = { heldPlay: null, reactionPause: pause, queuedPlays: [] };
+      render(<Dock />);
+      const frame = frames()[0];
+      Object.defineProperty(frame, "getBoundingClientRect", {
+        value: () => ({ bottom: 180 }),
+        configurable: true,
+      });
+      void act(() => window.dispatchEvent(new Event("resize")));
+      expect(document.documentElement.style.getPropertyValue(BANNER_SLOT_VAR)).toBe("120px");
+    } finally {
+      document.documentElement.style.removeProperty("--ui-scale");
+    }
+  });
+
   it("a floating frame publishes --banner-slot-h and clears it when the window closes", () => {
     stateRef.current = { heldPlay: null, reactionPause: pause, queuedPlays: [] };
     const view = render(<Dock />);

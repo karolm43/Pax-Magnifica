@@ -19,7 +19,7 @@
 }
 
 .panel {
-  width: min(320px, calc(100vw - 32px));
+  width: min(320px, calc(calc(100vw / var(--ui-scale)) - 32px));
   padding: 10px 12px;
 }
 

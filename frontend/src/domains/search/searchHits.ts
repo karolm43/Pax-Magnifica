@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { prefersReducedMotion } from "@/shared/motion/motionPolicy";
+import { clientRectToLayoutRect, layoutViewportSize } from "@/utils/layoutViewport";
 import type { SearchKey } from "./searchKeys";
 
 const MATCH_ATTR = "data-search-match";
@@ -62,12 +63,14 @@ export function focusSearchHit(hit: HTMLElement) {
   clearMarks(CURRENT_ATTR);
   hit.setAttribute(CURRENT_ATTR, "");
 
-  const rect = hit.getBoundingClientRect();
+  // Layout px (T-0703): rect and viewport converted together (ratio unchanged).
+  const rect = clientRectToLayoutRect(hit.getBoundingClientRect());
+  const viewport = layoutViewportSize();
   const reduceMotion = prefersReducedMotion();
   hit.scrollIntoView({
     behavior: reduceMotion ? "auto" : "smooth",
-    block: rect.height > window.innerHeight * OVERSIZED_SHARE ? "start" : "center",
-    inline: rect.width > window.innerWidth * OVERSIZED_SHARE ? "start" : "center",
+    block: rect.height > viewport.height * OVERSIZED_SHARE ? "start" : "center",
+    inline: rect.width > viewport.width * OVERSIZED_SHARE ? "start" : "center",
   });
 }
 

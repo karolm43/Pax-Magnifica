@@ -16,6 +16,25 @@ async function loadStore(stored: Record<string, unknown> | null) {
   return importStore();
 }
 
+// T-0703: the UI scale slider is per browser; old settings without the key load as 100%.
+describe("uiScale setting", () => {
+  it("starts a fresh browser at 1.0", async () => {
+    const settings = (await loadStore(null)).getState().settings;
+    expect(settings.uiScale).toBe(1);
+  });
+
+  it("loads as 1.0 when the stored settings predate the key", async () => {
+    const settings = (await loadStore({ chessClockEnabled: true })).getState().settings;
+    expect(settings.uiScale).toBe(1);
+  });
+
+  it("keeps a stored in-range value and clamps an out-of-range one", async () => {
+    expect((await loadStore({ uiScale: 1.35 })).getState().settings.uiScale).toBe(1.35);
+    expect((await loadStore({ uiScale: 9 })).getState().settings.uiScale).toBe(1.5);
+    expect((await loadStore({ uiScale: "big" })).getState().settings.uiScale).toBe(1);
+  });
+});
+
 // T-0442: a map pick carries either one selected id or a list (multi-select windows).
 describe("isMapPickSelected", () => {
   it("matches a single id, a list, and nothing when empty", async () => {

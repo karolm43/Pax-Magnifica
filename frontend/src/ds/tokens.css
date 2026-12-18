@@ -189,7 +189,7 @@
   --ds-radius-pill: 999px;
   --ds-rule: 1px;
   --ds-window-head: 3.5rem;
-  --ds-hud-gap: clamp(var(--ds-space-tight), 2vw - 1rem, var(--ds-space-md));
+  --ds-hud-gap: clamp(var(--ds-space-tight), calc(2vw / var(--ui-scale)) - 1rem, var(--ds-space-md));
   --ds-row: 26px;
   --ds-control-h: 30px;
   --ds-control-h-sm: 26px;

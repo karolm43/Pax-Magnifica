@@ -81,8 +81,8 @@
 .callout {
   top: 0;
   left: 0;
-  width: min(340px, calc(100vw - 24px));
-  max-height: calc(100vh - 24px);
+  width: min(340px, calc(calc(100vw / var(--ui-scale)) - 24px));
+  max-height: calc(calc(100vh / var(--ui-scale)) - 24px);
   overflow: auto;
   padding: 12px 14px;
   border: 1px solid var(--ds-h28);

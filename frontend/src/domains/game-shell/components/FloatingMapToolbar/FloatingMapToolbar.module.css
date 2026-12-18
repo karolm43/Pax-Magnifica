@@ -61,7 +61,7 @@
  */
 .hand,
 .handPanel {
-  --hand-chip-bottom: max(16px, calc(100vh - var(--hud-action-top, 100vh) + 12px));
+  --hand-chip-bottom: max(16px, calc(calc(100vh / var(--ui-scale)) - var(--hud-action-top, calc(100vh / var(--ui-scale))) + 12px));
 }
 
 .hand {
@@ -156,13 +156,13 @@
 }
 
 :global(:root:has([data-activity-rail]):not(:has([data-fullscreen-overlay]))) {
-  --activity-w: clamp(340px, 19vw, 380px);
+  --activity-w: clamp(340px, calc(19vw / var(--ui-scale)), 380px);
 }
 
 .eventsPanel {
   top: var(--map-viewport-top);
   bottom: 0;
-  width: clamp(340px, 19vw, 380px);
+  width: clamp(340px, calc(19vw / var(--ui-scale)), 380px);
   background: var(--ds-ground);
   border-left: 1px solid var(--ds-h14);
   border-radius: 0;
@@ -187,15 +187,15 @@
     8px,
     min(
       calc(var(--hand-chip-bottom) + 54px),
-      calc(100vh - var(--map-viewport-top) - 128px)
+      calc(calc(100vh / var(--ui-scale)) - var(--map-viewport-top) - 128px)
     )
   );
   bottom: var(--hand-panel-bottom);
   top: max(
     calc(var(--map-viewport-top) + 8px),
-    calc(100vh - var(--hand-panel-bottom) - 520px)
+    calc(calc(100vh / var(--ui-scale)) - var(--hand-panel-bottom) - 520px)
   );
-  width: min(380px, calc(100vw - 96px));
+  width: min(380px, calc(calc(100vw / var(--ui-scale)) - 96px));
 }
 
 .panelHeader {

@@ -26,14 +26,14 @@
      slot (180px in the check) shrinks the card by a share of the slot too, so the stack still
      fits under a banner instead of scrolling with the cue over the flavour text. At 1080p the
      clamp caps near the old 230px-wide card, so the scene looks as before. */
-  --card-h: clamp(150px, calc(30vh - var(--banner-slot-h, 0px) * 0.35), 349px);
+  --card-h: clamp(150px, calc(calc(30vh / var(--ui-scale)) - var(--banner-slot-h, 0px) * 0.35), 349px);
   position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: clamp(8px, 1.4vh, 14px);
+  gap: clamp(8px, calc(1.4vh / var(--ui-scale)), 14px);
   width: min(560px, 100%);
-  padding: clamp(10px, 1.4vh, 16px);
+  padding: clamp(10px, calc(1.4vh / var(--ui-scale)), 16px);
 }
 
 .stage[data-source="fragments"] {
@@ -97,7 +97,7 @@
   margin: 8px 0 0;
   font-family: var(--ds-font-display);
   /* Width- and height-driven (attempt 3 fit): 4vw alone ignored the 768px-tall free area. */
-  font-size: clamp(20px, min(4vw, 3.6vh), 34px);
+  font-size: clamp(20px, min(calc(4vw / var(--ui-scale)), calc(3.6vh / var(--ui-scale))), 34px);
   letter-spacing: 0.04em;
   text-shadow: 0 0 18px rgb(var(--tone-rgb) / 0.6);
 }
@@ -114,7 +114,7 @@
 
 .stage[data-empty] .hero {
   height: auto;
-  width: min(230px, 52vw);
+  width: min(230px, calc(52vw / var(--ui-scale)));
   aspect-ratio: 2 / 1;
 }
 
@@ -133,7 +133,7 @@
 }
 
 .fragment {
-  --r: min(210px, 34vw);
+  --r: min(210px, calc(34vw / var(--ui-scale)));
   position: absolute;
   left: -36px;
   top: -36px;
@@ -166,9 +166,9 @@
 /* --- The Fracture: pęknięcie i snop światła --- */
 .crack {
   position: absolute;
-  left: max(-300px, -45vw);
+  left: max(-300px, calc(-45vw / var(--ui-scale)));
   top: -60px;
-  width: min(600px, 90vw);
+  width: min(600px, calc(90vw / var(--ui-scale)));
   height: 120px;
   overflow: visible;
 }
@@ -203,8 +203,8 @@
 
 .beam {
   position: absolute;
-  left: max(-260px, -40vw);
-  width: min(520px, 80vw);
+  left: max(-260px, calc(-40vw / var(--ui-scale)));
+  width: min(520px, calc(80vw / var(--ui-scale)));
   top: -1px;
   height: 2px;
   background: radial-gradient(ellipse at center, rgb(255 255 255 / 0.95), rgb(var(--tone-rgb) / 0.6) 35%, transparent 70%);
@@ -470,7 +470,7 @@
 .relicName {
   margin: 0 0 4px;
   font-family: var(--ds-font-display);
-  font-size: clamp(19px, 2.6vh, 24px);
+  font-size: clamp(19px, calc(2.6vh / var(--ui-scale)), 24px);
   color: rgb(var(--tone-rgb));
 }
 

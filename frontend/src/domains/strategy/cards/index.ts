@@ -71,5 +71,5 @@ export const SIDE_HUD_CLEAR = "max(324px, calc(var(--hud-right-w, 0px) + 12px))"
  * about 1208 px (560 + 2 × 324) the floor wins and the window does reach over the side HUD again.
  */
 export const PRIMARY_MODAL_SIZE: Record<number, number | string> = {
-  5: `min(1080px, max(560px, calc(100vw - 2 * ${SIDE_HUD_CLEAR})))`,
+  5: `min(1080px, max(560px, calc(var(--vw-ui) - 2 * ${SIDE_HUD_CLEAR})))`,
 };

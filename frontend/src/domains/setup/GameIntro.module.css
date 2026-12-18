@@ -44,16 +44,16 @@
 
 .content {
   /* One height for the stage slot, the spotlight band and the roster cards. */
-  --stage-h: clamp(250px, 38vh, 400px);
+  --stage-h: clamp(250px, calc(38vh / var(--ui-scale)), 400px);
   /* Equal side columns of the band (portrait | ... | dossier): symmetric. */
-  --side-w: clamp(200px, 18vw, 300px);
+  --side-w: clamp(200px, calc(18vw / var(--ui-scale)), 300px);
   height: 100%;
   box-sizing: border-box;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto auto;
   justify-items: center;
-  gap: clamp(8px, 1.6vh, 18px);
-  padding: clamp(14px, 3vh, 36px) clamp(16px, 3vw, 48px) clamp(10px, 2vh, 24px);
+  gap: clamp(8px, calc(1.6vh / var(--ui-scale)), 18px);
+  padding: clamp(14px, calc(3vh / var(--ui-scale)), 36px) clamp(16px, calc(3vw / var(--ui-scale)), 48px) clamp(10px, calc(2vh / var(--ui-scale)), 24px);
   transition: opacity 0.7s ease-in;
 }
 
@@ -93,7 +93,7 @@
   margin: 0;
   font-family: var(--ds-font-brand);
   font-weight: 700;
-  font-size: clamp(2rem, min(5.4vw, 8vh), 4.2rem);
+  font-size: clamp(2rem, min(calc(5.4vw / var(--ui-scale)), calc(8vh / var(--ui-scale))), 4.2rem);
   line-height: 1;
   text-transform: uppercase;
   letter-spacing: 0.12em;
@@ -111,7 +111,7 @@
 }
 
 .titleRule {
-  width: min(64vw, 520px);
+  width: min(calc(64vw / var(--ui-scale)), 520px);
   height: 3px;
   border-radius: 2px;
   background: linear-gradient(
@@ -129,7 +129,7 @@
 .edition {
   margin: 0;
   font-family: var(--ds-font-heading-gothic-brand);
-  font-size: clamp(0.75rem, 1.3vw, 1rem);
+  font-size: clamp(0.75rem, calc(1.3vw / var(--ui-scale)), 1rem);
   letter-spacing: 0.4em;
   text-indent: 0.4em;
   text-transform: uppercase;
@@ -162,7 +162,7 @@
   visibility: hidden; /* do czasu pomiaru trasy (inaczej mignęłoby u góry okna) */
   text-align: center;
   font-family: var(--ds-font-serif);
-  font-size: clamp(1rem, min(1.55vw, 2.7vh), 1.45rem);
+  font-size: clamp(1rem, min(calc(1.55vw / var(--ui-scale)), calc(2.7vh / var(--ui-scale))), 1.45rem);
   line-height: 1.75;
   text-shadow: 0 2px 12px rgb(0 0 0 / 0.9);
 }
@@ -217,7 +217,7 @@
   white-space: nowrap;
   /* 15cqh of the crawl box: both mottos + the closing line fit the box at
      1280/1366/1920, so the end card rests whole below the title (T-0614). */
-  font-size: clamp(1.6rem, min(5.2vw, 15cqh), 5rem);
+  font-size: clamp(1.6rem, min(calc(5.2vw / var(--ui-scale)), 15cqh), 5rem);
   line-height: 1.1;
   text-transform: uppercase;
   letter-spacing: 0.1em;
@@ -292,11 +292,11 @@
  * the slot length of `useIntroSpotlight`); the inner parts reveal in sequence.
  */
 .spotlight {
-  --cut: clamp(10px, 1vw, 16px);
+  --cut: clamp(10px, calc(1vw / var(--ui-scale)), 16px);
   --ink-quote: rgb(241 231 211);
   --text-shadow-crisp: 0 1px 2px rgb(0 0 0 / 0.95), 0 0 10px rgb(0 0 0 / 0.6);
-  --pad-y: clamp(10px, 1.8vh, 20px);
-  --pad-x: clamp(16px, 1.8vw, 30px);
+  --pad-y: clamp(10px, calc(1.8vh / var(--ui-scale)), 20px);
+  --pad-x: clamp(16px, calc(1.8vw / var(--ui-scale)), 30px);
   position: relative;
   box-sizing: border-box;
   /* Sized to its content: a faction without dossier or globes (DS) gets a
@@ -307,7 +307,7 @@
   min-height: var(--stage-h);
   display: flex;
   align-items: stretch;
-  gap: clamp(14px, 1.8vw, 32px);
+  gap: clamp(14px, calc(1.8vw / var(--ui-scale)), 32px);
   /* Portrait flush left; the right column is dossier + `--pad-x`, which
      together equal the portrait width (`--side-w`): balanced sides. */
   padding: var(--pad-y) var(--pad-x) var(--pad-y) 0;
@@ -436,7 +436,7 @@
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  gap: clamp(10px, 1.2vw, 18px);
+  gap: clamp(10px, calc(1.2vw / var(--ui-scale)), 18px);
 }
 
 .spotlightPlanets:not(:has(figure)) {
@@ -447,7 +447,7 @@
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: clamp(6px, 1vh, 12px);
+  gap: clamp(6px, calc(1vh / var(--ui-scale)), 12px);
 }
 
 /* `min-content`: the figure is as wide as its globe, so a long planet name
@@ -537,7 +537,7 @@
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: clamp(4px, 0.7vh, 8px);
+  gap: clamp(4px, calc(0.7vh / var(--ui-scale)), 8px);
 }
 
 .spotlightKicker {
@@ -555,7 +555,7 @@
   margin: 0;
   font-family: var(--ds-font-heading-gothic-brand);
   font-weight: 700;
-  font-size: clamp(1.15rem, min(1.9vw, 3.4vh), 2rem);
+  font-size: clamp(1.15rem, min(calc(1.9vw / var(--ui-scale)), calc(3.4vh / var(--ui-scale))), 2rem);
   line-height: 1.1;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -602,7 +602,7 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 4px 10px;
-  font-size: clamp(var(--ds-fz-sm), 1.1vw, var(--ds-fz-lg));
+  font-size: clamp(var(--ds-fz-sm), calc(1.1vw / var(--ui-scale)), var(--ds-fz-lg));
   color: var(--ds-ink-hi);
   text-shadow: var(--text-shadow-crisp);
   animation: riseIn 0.9s var(--ds-ease) 0.8s both;
@@ -658,7 +658,7 @@
   max-width: 62ch;
   font-family: var(--ds-font-serif);
   font-style: italic;
-  font-size: clamp(0.875rem, min(1.15vw, 2.1vh), 1.1875rem);
+  font-size: clamp(0.875rem, min(calc(1.15vw / var(--ui-scale)), calc(2.1vh / var(--ui-scale))), 1.1875rem);
   line-height: 1.5;
   color: var(--ink-quote);
   text-shadow: var(--text-shadow-crisp);
@@ -674,7 +674,7 @@
  */
 .spotlightCompact {
   min-width: 0;
-  padding-right: clamp(28px, 3.4vw, 64px);
+  padding-right: clamp(28px, calc(3.4vw / var(--ui-scale)), 64px);
 }
 
 .spotlightCompact .spotlightBody {
@@ -682,7 +682,7 @@
 }
 
 .spotlightCompact .spotlightName {
-  font-size: clamp(1.5rem, min(2.6vw, 4.6vh), 2.6rem);
+  font-size: clamp(1.5rem, min(calc(2.6vw / var(--ui-scale)), calc(4.6vh / var(--ui-scale))), 2.6rem);
 }
 
 .spotlightCompact .spotlightRule {
@@ -831,7 +831,7 @@
   padding-bottom: 6px;
   border-bottom: 1px dashed rgb(246 234 208 / 0.2);
   font-family: var(--ds-font-heading-gothic);
-  font-size: clamp(var(--ds-fz-sm), 1.05vw, var(--ds-fz-lg));
+  font-size: clamp(var(--ds-fz-sm), calc(1.05vw / var(--ui-scale)), var(--ds-fz-lg));
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -872,7 +872,7 @@
 }
 
 .roster {
-  --cut: clamp(8px, 0.8vw, 14px);
+  --cut: clamp(8px, calc(0.8vw / var(--ui-scale)), 14px);
   list-style: none;
   margin: 0;
   padding: 0;
@@ -881,11 +881,11 @@
      leaving the remainder for the portrait, never for a second row. */
   display: grid;
   grid-auto-flow: column;
-  grid-auto-columns: minmax(0, clamp(150px, 15.5vw, 270px));
+  grid-auto-columns: minmax(0, clamp(150px, calc(15.5vw / var(--ui-scale)), 270px));
   min-height: var(--stage-h);
   grid-template-rows: minmax(84px, 1fr) repeat(4, auto);
   justify-content: center;
-  column-gap: clamp(8px, 1vw, 18px);
+  column-gap: clamp(8px, calc(1vw / var(--ui-scale)), 18px);
 }
 
 .card {
@@ -976,8 +976,8 @@
   position: absolute;
   top: var(--ds-space-sm);
   left: var(--ds-space-sm);
-  width: clamp(26px, 2.4vw, 40px);
-  height: clamp(26px, 2.4vw, 40px);
+  width: clamp(26px, calc(2.4vw / var(--ui-scale)), 40px);
+  height: clamp(26px, calc(2.4vw / var(--ui-scale)), 40px);
   object-fit: contain;
   filter: drop-shadow(0 0 8px var(--accent, var(--ds-cta)));
 }
@@ -988,7 +988,7 @@
   margin: 0;
   font-family: var(--ds-font-heading-gothic-brand);
   font-weight: 700;
-  font-size: clamp(0.8rem, 1.05vw, 1.1rem);
+  font-size: clamp(0.8rem, calc(1.05vw / var(--ui-scale)), 1.1rem);
   line-height: 1.2;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -1005,7 +1005,7 @@
   margin: 5px 0 0;
   font-family: var(--ds-font-serif);
   font-style: italic;
-  font-size: clamp(0.75rem, 0.78vw, 0.8rem);
+  font-size: clamp(0.75rem, calc(0.78vw / var(--ui-scale)), 0.8rem);
   line-height: 1.35;
   color: rgb(246 234 208 / 0.85);
 }
@@ -1024,7 +1024,7 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  font-size: clamp(0.8rem, 1vw, 1rem);
+  font-size: clamp(0.8rem, calc(1vw / var(--ui-scale)), 1rem);
   color: #f6ead0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1043,7 +1043,7 @@
 
 .cardControl {
   margin: 2px 0 0;
-  font-size: clamp(0.75rem, 0.8vw, 0.8rem);
+  font-size: clamp(0.75rem, calc(0.8vw / var(--ui-scale)), 0.8rem);
   letter-spacing: 0.18em;
   text-transform: uppercase;
   color: rgb(246 234 208 / 0.6);
@@ -1053,7 +1053,7 @@
 
 .footer {
   grid-row: 4;
-  min-height: clamp(48px, 7vh, 64px);
+  min-height: clamp(48px, calc(7vh / var(--ui-scale)), 64px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1083,8 +1083,8 @@
 
 .skip {
   position: absolute;
-  top: clamp(12px, 2.4vh, 28px);
-  right: clamp(14px, 2vw, 32px);
+  top: clamp(12px, calc(2.4vh / var(--ui-scale)), 28px);
+  right: clamp(14px, calc(2vw / var(--ui-scale)), 32px);
   animation: overlayIn 1.2s ease-out 1.5s both;
 }
 

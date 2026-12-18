@@ -104,7 +104,7 @@
   width: 78%;
   height: auto;
   max-height: 62%;
-  margin-bottom: 18vh;
+  margin-bottom: calc(18vh / var(--ui-scale));
   opacity: 0.85;
   filter: drop-shadow(0 0 44px color-mix(in oklab, var(--accent) 45%, transparent));
   -webkit-mask-image: none;
@@ -117,7 +117,7 @@
   display: grid;
   place-items: center;
   justify-items: start;
-  padding-left: 6vw;
+  padding-left: calc(6vw / var(--ui-scale));
   width: 100%;
   height: 100%;
   opacity: 0.8;
@@ -190,19 +190,19 @@
   /* T-0658: centre under the shared frame, not the changing silhouette
      (up to 258px of horizontal travel at 1080p). Respect .drift's width cap. */
   --caption-width: 520px;
-  --frame-centre: min(35.08svh, 34vw, 520px);
+  --frame-centre: min(calc(35.08svh / var(--ui-scale)), calc(34vw / var(--ui-scale)), 520px);
   left: clamp(
     12px,
     calc(var(--frame-centre) - var(--caption-width) / 2),
-    calc(100vw - max(36vw, 440px) - var(--caption-width) - 12px)
+    calc(calc(100vw / var(--ui-scale)) - max(calc(36vw / var(--ui-scale)), 440px) - var(--caption-width) - 12px)
   );
   right: auto;
   /* T-0601: the speaker slot ends ~16px above the SCREEN bottom (no bottom
      padding): was a 68px empty band at 1080p (48px offset + 20px padding).
      The hero can be a few px taller than the viewport (at 1366x768 the menu
-     column makes it ~777px), so the overlap past 100svh is added back and
+     column makes it ~777px), so the overlap past calc(100svh / var(--ui-scale)) is added back and
      the block never slides under the screen edge. */
-  bottom: calc(max(0px, 100% - 100svh) + clamp(12px, 1.5vh, 18px));
+  bottom: calc(max(0px, 100% - calc(100svh / var(--ui-scale))) + clamp(12px, calc(1.5vh / var(--ui-scale)), 18px));
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -229,7 +229,7 @@
 
 @media (1100px < width <= 1366px) {
   .overlay {
-    --caption-width: min(34vw, 444px);
+    --caption-width: min(calc(34vw / var(--ui-scale)), 444px);
     padding-inline: var(--ds-space-md);
   }
 }
@@ -320,7 +320,7 @@
 /* T-0611: the quote block. The prev/next arrows are positioned against the
    overlay (see .arrowButton), not laid out in this row. */
 .quoteRow {
-  --quote-fz: clamp(var(--ds-fz-md), 1.35vw, var(--ds-fz-xl));
+  --quote-fz: clamp(var(--ds-fz-md), calc(1.35vw / var(--ui-scale)), var(--ds-fz-xl));
   display: flex;
   justify-content: center;
   width: 100%;
@@ -680,8 +680,8 @@
     /* The strip layout (≤1100px) centres the block in the strip itself. */
     left: 50%;
     transform: translateX(-50%);
-    width: min(92vw, 520px);
-    max-width: min(92vw, 520px);
+    width: min(calc(92vw / var(--ui-scale)), 520px);
+    max-width: min(calc(92vw / var(--ui-scale)), 520px);
     padding: var(--ds-space-sm) var(--ds-space-md) var(--ds-space-xs);
     /* Arrows stay level with the speaker above the bottom padding. */
     --arrow-bottom: calc(var(--ds-space-xs) + 2px);

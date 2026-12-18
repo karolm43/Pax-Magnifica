@@ -5,7 +5,7 @@ import classes from "./AppHeader.module.css";
 
 const defaultGroupStyle: CSSProperties = {
   flexWrap: "nowrap",
-  maxWidth: "100vw",
+  maxWidth: "var(--vw-ui)",
 };
 
 export const APP_HEADER_HEIGHT = 60;

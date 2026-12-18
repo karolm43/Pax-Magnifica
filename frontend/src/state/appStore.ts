@@ -21,6 +21,7 @@ import {
 import type { SeparateOrder, StagedLeg } from "@/domains/movement/flightPlan";
 import type { SeatSide } from "@/domains/map/boardRotation";
 import { FACTION_FX_LEVELS, type FactionFxLevel } from "@/shared/motion/factionFx";
+import { resolveUiScaleSlider } from "./uiScale";
 
 const STORAGE_KEY = "ti4_settings";
 const THEME_STORAGE_KEY = "ti4_theme";
@@ -94,6 +95,8 @@ const DEFAULT_SETTINGS: Settings = {
   reactionWindowSeconds: 10,
   // Internal marker for the one-shot 4/5/20 s -> 10 s migration; the loader sets it to true.
   reactionWindowMigrated10: false,
+  // UI scale multiplier over the automatic window scale (T-0703); 1.0 = 100%.
+  uiScale: 1.0,
 };
 
 /** Legacy settings stored a boolean `showControlTokens` instead of the mode. */
@@ -132,6 +135,8 @@ function loadSettingsFromStorage(): Settings {
     // ignored on purpose: one content set replaced the eight variant modules.
     paxDefault: stored?.paxDefault === true,
     paxShardCopies: resolvePaxShardCopies(stored?.paxShardCopies),
+    // UI scale slider (this computer, T-0703): old saved settings have no key -> 1.0.
+    uiScale: resolveUiScaleSlider(stored?.uiScale),
     seatRotationSide: stored?.seatRotationSide === "bottom" ? "bottom" : "top",
     factionFx: FACTION_FX_LEVELS.includes(stored?.factionFx as FactionFxLevel)
       ? (stored?.factionFx as FactionFxLevel)
@@ -991,6 +996,11 @@ export type Settings = {
   reactionWindowSeconds: number;
   /** Internal: the 4/5/20 s -> 10 s default migration already ran for this stored settings blob. */
   reactionWindowMigrated10: boolean;
+  /*
+   * "UI scale" slider (Settings -> Display, this browser only, T-0703): multiplies the
+   * automatic window scale. 0.75-1.50 in 0.05 steps, default 1.0; see `state/uiScale.ts`.
+   */
+  uiScale: number;
 };
 
 type BooleanSettingKey = {

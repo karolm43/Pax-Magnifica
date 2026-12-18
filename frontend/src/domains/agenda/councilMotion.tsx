@@ -3,6 +3,7 @@ import type { AgendaPhaseData } from "@/entities/data/types";
 import { playUi } from "@/shared/audio/uiSounds";
 import { useMotionPolicy } from "@/shared/motion/motionPolicy";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
+import { clientRectToLayoutRect } from "@/utils/layoutViewport";
 import { outcomeColor } from "./agendaView";
 import type { LookOf } from "./usePlayers";
 import styles from "./AgendaOverlay.module.css";
@@ -98,13 +99,16 @@ function FlyingToken({
   const ref = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
     const el = ref.current;
-    const from = room.current?.querySelector(flight.from)?.getBoundingClientRect();
-    const to = room.current?.querySelector(flight.to)?.getBoundingClientRect();
+    // Layout px (T-0703): the flight transforms are layout-space px.
+    const fromEl = room.current?.querySelector(flight.from);
+    const toEl = room.current?.querySelector(flight.to);
+    const from = fromEl ? clientRectToLayoutRect(fromEl.getBoundingClientRect()) : undefined;
+    const to = toEl ? clientRectToLayoutRect(toEl.getBoundingClientRect()) : undefined;
     if (!el || !from || !to || typeof el.animate !== "function") {
       onDone(flight.key);
       return;
     }
-    const at = (r: DOMRect, scale: number) =>
+    const at = (r: { left: number; top: number; width: number; height: number }, scale: number) =>
       `translate(${r.left + r.width / 2}px, ${r.top + r.height / 2}px) translate(-50%, -50%) scale(${scale})`;
     const run = el.animate(
       [

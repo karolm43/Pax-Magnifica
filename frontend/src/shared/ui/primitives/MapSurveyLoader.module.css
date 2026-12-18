@@ -15,7 +15,7 @@
   position: relative;
   box-sizing: border-box;
   /* 332px of lattice plus the bracket gutters, and never wider than a phone. */
-  width: min(380px, calc(100vw - 24px));
+  width: min(380px, calc(calc(100vw / var(--ui-scale)) - 24px));
   /* The bottom gutter has to clear the brackets' vertical arms, or a long game
      id and the elapsed readout run into them. */
   padding: 24px 24px 32px;
@@ -280,7 +280,7 @@
 /* A short landscape viewport has no room for a 366px lattice above a readout. */
 @media (max-height: 660px) {
   .instrument {
-    width: min(300px, calc(100vw - 24px));
+    width: min(300px, calc(calc(100vw / var(--ui-scale)) - 24px));
     padding: 20px 24px 28px;
     gap: 14px;
   }

@@ -36,7 +36,7 @@
    MoreBelowAnchor shows "More below" while cards sit under the edge. */
 .techScroll {
   position: relative;
-  max-height: clamp(200px, 27vh, 340px);
+  max-height: clamp(200px, calc(27vh / var(--ui-scale)), 340px);
   overflow-y: auto;
   overscroll-behavior: contain;
   padding-right: 4px;

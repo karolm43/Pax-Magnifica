@@ -239,7 +239,7 @@ describe("Transmission", () => {
       css.match(new RegExp(`${selector}\\s*\\{([^}]*)`))?.[1] ?? "";
     // No fixed height / reserved quote height left to open a gap under the
     // title for short quotes; the T-0539 left anchoring is kept.
-    expect(block("\\.overlay")).toContain("35.08svh");
+    expect(block("\\.overlay")).toContain("calc(35.08svh / var(--ui-scale))");
     expect(block("\\.overlay")).toContain("gap: var(--ds-space-xs)");
     expect(css).not.toContain("height: clamp(240px");
     expect(css).not.toContain("min-height: 108px");
@@ -265,14 +265,18 @@ describe("Transmission", () => {
     const overlay = block("\\.overlay");
     // Gap under the block gone: small bottom offset, no bottom padding (was
     // clamp(20px,4.5vh,48px) + lg padding = a 68px band at 1080p).
-    expect(overlay).toContain("bottom: calc(max(0px, 100% - 100svh) + clamp(12px, 1.5vh, 18px))");
+    expect(overlay).toContain(
+      "bottom: calc(max(0px, 100% - calc(100svh / var(--ui-scale))) + clamp(12px, calc(1.5vh / var(--ui-scale)), 18px))",
+    );
     expect(overlay).toContain("padding: var(--ds-space-lg) var(--ds-space-xl) 0");
     expect(overlay).not.toContain("4.5vh");
     // Both desktop widths use the same fixed centre throughout rotation.
-    expect(overlay).toContain("--frame-centre: min(35.08svh, 34vw, 520px)");
+    expect(overlay).toContain(
+      "--frame-centre: min(calc(35.08svh / var(--ui-scale)), calc(34vw / var(--ui-scale)), 520px)",
+    );
     expect(overlay).toContain("calc(var(--frame-centre) - var(--caption-width) / 2)");
     expect(overlay).toContain("width: var(--caption-width)");
-    expect(css).toContain("--caption-width: min(34vw, 444px)");
+    expect(css).toContain("--caption-width: min(calc(34vw / var(--ui-scale)), 444px)");
     // Speaker stays centred under title/quote/author (same flex centre line).
     expect(overlay).toContain("align-items: center");
     // One light radial pool, shifted left (less haze on the right), reaching

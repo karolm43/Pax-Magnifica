@@ -10,7 +10,7 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  max-width: min(92vw, 520px);
+  max-width: min(calc(92vw / var(--ui-scale)), 520px);
   padding: 12px 16px;
   color: #e5e7eb;
   border: 1px solid rgb(var(--ds-cta-rgb) / 0.55);
@@ -26,8 +26,8 @@
   transform: translateX(
     calc(
       -50% - min(
-          max(0px, calc(var(--hud-right-w, 0px) + 272px - 50vw)),
-          max(0px, calc(50vw - 268px))
+          max(0px, calc(var(--hud-right-w, 0px) + 272px - calc(50vw / var(--ui-scale)))),
+          max(0px, calc(calc(50vw / var(--ui-scale)) - 268px))
         )
     )
   );

@@ -7,6 +7,11 @@ import {
   type CSSProperties,
 } from "react";
 import { useGameData } from "@/state/useGameContext";
+import {
+  clientRectToLayoutRect,
+  clientToLayoutPx,
+  type LayoutRect,
+} from "@/utils/layoutViewport";
 import { BattleUnitHover } from "./BattleUnitHover";
 import { lookupUnit } from "@/entities/lookup/units";
 import {
@@ -327,13 +332,14 @@ function ShipToken({
     const frame = hull.querySelector<HTMLElement>(`.${styles.emerge}`) ?? hull;
     const h = frame.getBoundingClientRect();
     const r = img.getBoundingClientRect();
+    // Layout px (T-0703): rect diffs are client px, --ex/--ey position parts in layout px.
     hull.style.setProperty(
       "--ex",
-      `${(r.left + r.width / 2 - (h.left + h.width / 2)).toFixed(1)}px`,
+      `${clientToLayoutPx(r.left + r.width / 2 - (h.left + h.width / 2)).toFixed(1)}px`,
     );
     hull.style.setProperty(
       "--ey",
-      `${(r.top + r.height / 2 - (h.top + h.height / 2)).toFixed(1)}px`,
+      `${clientToLayoutPx(r.top + r.height / 2 - (h.top + h.height / 2)).toFixed(1)}px`,
     );
     // Obrazek obrócony ~45°: kadłub leży wzdłuż przekątnej; rufa ≈ 0,5 × przekątnej boku.
     const side = (img.offsetWidth + img.offsetHeight) / 2;
@@ -919,10 +925,11 @@ export function BattleFleet({
   // Unit description card on hover - beside the fleet panel, never over its ships
   // (`BattleUnitHover`).
   const fleetRef = useRef<HTMLElement>(null);
+  // Layout px (T-0703): BattleUnitHover places its card in layout space.
   const [hover, setHover] = useState<{
     ship: ShipEntity;
-    rect: DOMRect;
-    panel: DOMRect;
+    rect: LayoutRect;
+    panel: LayoutRect;
   } | null>(null);
   const onHover = (ship: ShipEntity | null, el?: HTMLElement) =>
     setHover((prev) =>
@@ -931,8 +938,8 @@ export function BattleFleet({
         : ship && el
         ? {
             ship,
-            rect: el.getBoundingClientRect(),
-            panel: (fleetRef.current ?? el).getBoundingClientRect(),
+            rect: clientRectToLayoutRect(el.getBoundingClientRect()),
+            panel: clientRectToLayoutRect((fleetRef.current ?? el).getBoundingClientRect()),
           }
         : null,
     );
