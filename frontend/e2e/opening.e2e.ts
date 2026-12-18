@@ -3,7 +3,7 @@ import { closeFactionBriefing, expect, openSoloIntro, test } from "./fixtures";
 // The shell gallery stops at the lobby. Exercise the real transition into setup too.
 test.describe.configure({ timeout: 240_000 });
 test("the opening reveals two equal, upright objective cards", async ({ page }) => {
-  const sizes = [[1280, 720], [1366, 768], [1920, 1080]] as const;
+  const sizes = [[2560, 1440], [1280, 720], [1366, 768], [1920, 1080]] as const;
   const shot = async (scene: string, width: number) => {
     if (process.env.OPENING_SHOTS) {
       await page.screenshot({ path: `../fuzz_reports/shell/shots/${scene}__${width}.png` });

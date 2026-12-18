@@ -3,8 +3,8 @@
  *
  * The window sweep (`windows.audit.ts`) only photographs the in-game decision windows, so the
  * screens a player meets before the game — main menu, lobby browser, lobby room, faction
- * picker, codex — were never pictured. This file photographs each of them at 1920x1080,
- * 1366x768 and 1280x720 into `fuzz_reports/shell/shots/<screen>__<width>.png`, with a sidecar
+ * picker, codex — were never pictured. This file photographs each of them at 2560x1440,
+ * 1920x1080, 1366x768 and 1280x720 into `fuzz_reports/shell/shots/<screen>__<width>.png`, with a sidecar
  * JSON per shot:
  * horizontal page overflow (`scrollWidth > clientWidth`), text under 12px, clipped buttons
  * (the pure `evaluateClippedButtons` from `./windowChecks`, fed with shell-scoped facts) and,
@@ -51,6 +51,7 @@ const REPO = path.resolve(HERE, "../../..");
 const SHOTS = path.join(REPO, "fuzz_reports", "shell", "shots");
 
 const SIZES = [
+  { width: 2560, height: 1440 },
   { width: 1920, height: 1080 },
   { width: 1366, height: 768 },
   { width: 1280, height: 720 },

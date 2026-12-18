@@ -1,7 +1,7 @@
 ---
 id: T-0704
 title: Window and shell sweeps shoot 2560x1440 (the user's screen) and contact sheets prefer it
-status: in-progress
+status: done
 owner: builder
 scope: frontend
 created: 2026-12-18
@@ -37,7 +37,7 @@ The review sheets show the 2560 shot first, so the eye review looks at what the 
 3. `frontend/e2e/opening.e2e.ts`: add `[2560, 1440]`.
 4. `scripts/window_sheets.py`: prefer 2560, then fall back to 1366 -> 1920 for older shot sets, and update the
    docstring. Update its test if one exists (`tests/test_window_sheets*.py`).
-5. Run one smoke: `npx playwright test -c e2e/playwright.audit.config.ts e2e/audit/shell.audit.ts` (or the
+5. Run one smoke: `npx playwright test -c e2e/audit/playwright.audit.config.ts e2e/audit/shell.audit.ts` (or the
    project's documented single-spec audit command). Confirm a `__2560` shot is produced and the 12 px
    `no-tiny-font` check still passes at 2560.
 
@@ -53,7 +53,7 @@ The review sheets show the 2560 shot first, so the eye review looks at what the 
 cd frontend
 npx tsc --noEmit -p tsconfig.app.json
 npx eslint e2e/audit/windows.audit.ts e2e/audit/shell.audit.ts e2e/opening.e2e.ts
-npx playwright test -c e2e/playwright.audit.config.ts e2e/audit/shell.audit.ts
+npx playwright test -c e2e/audit/playwright.audit.config.ts e2e/audit/shell.audit.ts
 cd ..
 uv run ruff check scripts/window_sheets.py
 uv run pytest -q tests/test_tickets.py
@@ -63,3 +63,55 @@ uv run pytest -q tests/test_tickets.py
 
 - Running the full window sweep (T-0574).
 - Any `frontend/src/**` change.
+
+## Result
+
+Done (builder, 2026-12-18). Changed files:
+
+- `frontend/e2e/audit/windows.audit.ts`: `{ width: 2560, height: 1440 }` is now the first `SIZES`
+  entry; header comment lists all four sizes.
+- `frontend/e2e/audit/shell.audit.ts`: same first `SIZES` entry; header comment updated.
+- `frontend/e2e/opening.e2e.ts`: `[2560, 1440]` added to `sizes`.
+- `scripts/window_sheets.py`: `PREFERRED_WIDTH = 1366` replaced by
+  `WIDTH_ORDER = (2560, 1366, 1920)`; `_rank` ranks by that order (missing image still last,
+  then content official -> pax -> flows). Module docstring and the generated `index.md`
+  wording updated to "2560 px shots first, then 1366 px, then 1920 px".
+- `tests/test_window_sheets.py` (new; none existed): 2560 wins over 1366/1920/1280, fallback
+  without 2560 picks 1366 then 1920, a missing screenshot ranks last.
+
+No `frontend/src/**` touched, `fuzz_reports/windows/**` untouched, `npm run e2e:windows` not run.
+
+### QA
+
+- `npx tsc --noEmit -p tsconfig.app.json` (in `frontend/`): exit 0, no output.
+- `npx eslint e2e/audit/windows.audit.ts e2e/audit/shell.audit.ts e2e/opening.e2e.ts`: exit 0.
+- Shell smoke: the ticket's `-c e2e/audit/playwright.audit.config.ts` path does not exist; the real
+  config is `e2e/audit/playwright.audit.config.ts` (per `frontend/package.json` `e2e:shell`), so
+  ran `npx playwright test -c e2e/audit/playwright.audit.config.ts shell.audit.ts`:
+  **22 passed (15.2 m)**, exit 0. 25 `__2560.png` shots produced under
+  `fuzz_reports/shell/shots/` (git-ignored), incl. `menu__2560`, `faction-picker__2560`,
+  `codex__2560`. No tiny-font (`no-tiny-font` / `tinyText`) failures in any of the 22 `__2560`
+  sidecars at 2560. One recorded finding (findings never fail the run): `centred` on
+  `faction-picker__2560` (`dy -52px`, panel 2347x1325) - reported, not fixed: T-0703 is editing
+  `frontend/src` live (its UI-scale work; the run also logged a transient Vite pre-transform
+  error in `StatusPhasePanel.tsx` from those in-progress edits, tests still passed).
+- `uv run ruff check scripts/window_sheets.py`: no issues (also clean with the new test).
+- `uv run mypy scripts/window_sheets.py tests/test_window_sheets.py`: no issues.
+- `uv run pytest -q tests/test_tickets.py tests/test_window_sheets.py` (re-run after this Result
+  was appended): **9 passed**.
+
+### Anti-vacuity
+
+New tests in `tests/test_window_sheets.py`. Temporarily reverted the production change by
+editing only `scripts/window_sheets.py` (`WIDTH_ORDER = (1366, 1920, 2560)`), then:
+
+- `uv run pytest -q tests/test_window_sheets.py` -> **1 failed, 2 passed**:
+  `test_width_order_prefers_2560_then_1366_then_1920` failed at
+  `assert WIDTH_ORDER == (2560, 1366, 1920)` (`assert (1366, 1920, 2560) == (2560, 1366, 1920)`).
+- Restored `WIDTH_ORDER = (2560, 1366, 1920)` -> `uv run pytest -q tests/test_window_sheets.py`
+  -> **3 passed**.
+
+### Open questions
+
+- None. Note for the orchestrator: the ticket QA config path (`e2e/playwright.audit.config.ts`)
+  is stale; the working path is `e2e/audit/playwright.audit.config.ts`.

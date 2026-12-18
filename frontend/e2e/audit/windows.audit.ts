@@ -4,7 +4,8 @@
  * One test per saved game in `fuzz_reports/windows/{official,flows,pax}/index.json` (T-0252,
  * T-0258, T-0253): `POST /saves/load` on the isolated E2E backend (`scripts/e2e_server.py
  * --seed-saves`, temporary saves dir — the user's `saves/` is never touched), open the table with
- * `page.goto("/game")`, then at 1920x1080 and 1366x768 check the visible decision windows and
+ * `page.goto("/game")`, then at 2560x1440, 1920x1080, 1366x768 and 1280x720 check the visible
+ * decision windows and
  * photograph the screen into `fuzz_reports/windows/shots/<content>/<save>__<width>.png`.
  *
  * The checks (per ticket): the window is visible and inside the viewport; nothing else covers it at
@@ -74,6 +75,7 @@ const WINDOWS = path.join(REPO, "fuzz_reports", "windows");
 const SHOTS = path.join(WINDOWS, "shots");
 
 const SIZES = [
+  { width: 2560, height: 1440 },
   { width: 1920, height: 1080 },
   { width: 1366, height: 768 },
   { width: 1280, height: 720 },

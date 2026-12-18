@@ -7,7 +7,7 @@ key down to the window it is about and tiles four crops per sheet - the human re
 
 One crop per key:
 
-* the save is picked by preference 1366 px -> 1920 px, content official -> pax -> flows;
+* the save is picked by preference 2560 px -> 1366 px -> 1920 px, content official -> pax -> flows;
 * the crop is the union of the sidecar's decision-window rects plus a 16 px margin, clamped to the
   image; a sidecar with no usable rect falls back to the whole viewport (recorded in ``index.md``);
 * the crop is scaled so its longest side stays under 900 px, and again so it fits a 1600x1600 sheet.
@@ -44,7 +44,9 @@ FRONTEND = ROOT / "frontend"
 
 #: Selection preference, cheapest review first: official flow beats the pax variant.
 CONTENT_ORDER = ("official", "pax", "flows")
-PREFERRED_WIDTH = 1366
+#: Width preference, reviewer's screen first: 2560 is the user's play viewport (T-0704);
+#: 1366 -> 1920 keeps older shot sets usable.
+WIDTH_ORDER = (2560, 1366, 1920)
 MARGIN = 16
 MAX_CROP_SIDE = 900
 
@@ -193,12 +195,13 @@ def _read_sidecar(path: Path, content: str) -> Shot | None:
 
 
 def _rank(shot: Shot) -> tuple[int, int, int, str]:
-    """Missing image last, then the preferred width, then official / pax / flows."""
+    """Missing image last, then WIDTH_ORDER (2560 -> 1366 -> 1920), then official / pax / flows."""
     content = (
         CONTENT_ORDER.index(shot.content) if shot.content in CONTENT_ORDER else len(CONTENT_ORDER)
     )
-    return (0 if shot.size else 1, 0 if _width(shot) == PREFERRED_WIDTH else 1, content,
-            shot.json_path.name)
+    width = _width(shot)
+    width_rank = WIDTH_ORDER.index(width) if width in WIDTH_ORDER else len(WIDTH_ORDER)
+    return (0 if shot.size else 1, width_rank, content, shot.json_path.name)
 
 
 def _width(shot: Shot) -> int:
@@ -464,7 +467,8 @@ def _index_md(total: int, keys: int, rows: list[tuple[int, int, Tile]]) -> str:
         f"{keys} distinct key strings, {total} sheet(s), up to 4 crops per sheet, "
         f"{SHEET_SIDE}x{SHEET_SIDE} px max.",
         "",
-        "Each crop is one save of that key: 1366 px shots first, then official before pax before "
+        "Each crop is one save of that key: 2560 px shots first, then 1366 px, then 1920 px, "
+        "then official before pax before "
         f"flows; the crop is the union of the sidecar's window rects plus {MARGIN} px, scaled so "
         f"the longest side stays under {MAX_CROP_SIDE} px.",
         "",
