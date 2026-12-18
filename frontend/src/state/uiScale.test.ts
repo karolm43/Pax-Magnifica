@@ -8,10 +8,11 @@ import {
   useUiScale,
 } from "./uiScale";
 
-// Reference window 1920x1080 (user decision 2026-12-18, T-0703).
+// Reference window 1920x1080 (user decision 2026-12-18, T-0703; gentler
+// growth above 1080p in T-0706: auto = 1 + 0.25 x (r - 1) for r > 1).
 describe("computeAutoScale", () => {
-  it("scales 2560x1440 by 1.333 (height and width agree)", () => {
-    expect(computeAutoScale(2560, 1440)).toBeCloseTo(4 / 3, 10);
+  it("scales 2560x1440 by ~1.083, gently above 1080p (height and width agree)", () => {
+    expect(computeAutoScale(2560, 1440)).toBeCloseTo(1.083, 3);
   });
 
   it("is 1.0 at the 1920x1080 reference", () => {
@@ -19,16 +20,21 @@ describe("computeAutoScale", () => {
   });
 
   it("floors at 0.85 on a small laptop (1280x720)", () => {
+    expect(computeAutoScale(1366, 768)).toBe(0.85);
     expect(computeAutoScale(1280, 720)).toBe(0.85);
     expect(computeAutoScale(800, 600)).toBe(0.85);
   });
 
-  it("caps at 2.0 on 3840x2160", () => {
-    expect(computeAutoScale(3840, 2160)).toBe(2);
+  it("caps at 2.0 on a huge window (10000x6000)", () => {
+    expect(computeAutoScale(10000, 6000)).toBe(2);
+  });
+
+  it("is 1.25 on 3840x2160 (4K grows gently too, not the 2.0 cap)", () => {
+    expect(computeAutoScale(3840, 2160)).toBe(1.25);
   });
 
   it("is governed by the smaller ratio (ultrawide 3440x1440 follows height)", () => {
-    expect(computeAutoScale(3440, 1440)).toBeCloseTo(4 / 3, 10);
+    expect(computeAutoScale(3440, 1440)).toBeCloseTo(1.083, 3);
   });
 
   it("falls back to 1 for a degenerate window", () => {
@@ -87,7 +93,7 @@ describe("useUiScale", () => {
     Object.defineProperty(window, "innerWidth", { value: 3840, configurable: true });
     Object.defineProperty(window, "innerHeight", { value: 2160, configurable: true });
     void act(() => window.dispatchEvent(new Event("resize")));
-    expect(result.current).toBe(2);
-    expect(document.documentElement.style.getPropertyValue("--ui-scale")).toBe("2");
+    expect(result.current).toBe(1.25);
+    expect(document.documentElement.style.getPropertyValue("--ui-scale")).toBe("1.25");
   });
 });

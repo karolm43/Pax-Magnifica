@@ -174,8 +174,9 @@ const listeners = new Set<() => void>();
 
 function readBreakpoint(): BreakpointKey {
   if (typeof window === "undefined") return "base";
-  // Layout width (T-0703): the breakpoint describes the layout the player sees,
-  // so at 2560px with the 1.33 UI scale it reads the 1920 layout, not 2560.
+  // Layout width (T-0703, T-0706): the breakpoint describes the layout the player sees,
+  // so at 2560px with the ~1.083 UI scale (gentler above 1080p) it reads a ~2363-wide
+  // layout, not 2560.
   const em = layoutViewportSize().width / 16;
   let bp: BreakpointKey = "base";
   for (const [key, min] of BREAKPOINTS) if (em >= min) bp = key;

@@ -78,8 +78,9 @@ header and keep the hand dock visible at the bottom; the stage ends cleanly abov
 
 - **Primary viewport: 2560x1440.** The user plays and watches the game mainly there, so it is the viewport for
   designing and for screenshot review. 1920x1080, 1366x768 and 1280x720 stay as "nothing breaks" checks.
-- **Auto scale** follows the window size in CSS px:
-  `clamp(min(w / 1920, h / 1080), 0.85, 2.0)`. That gives 2560x1440 = 1.33x, 1920x1080 = 1.0x, and
+- **Auto scale** follows the window size in CSS px, gently above 1080p (T-0706, user decision 2026-12-18):
+  with `r = min(w / 1920, h / 1080)`, `auto = r <= 1 ? max(r, 0.85) : min(1 + 0.25 * (r - 1), 2.0)`. That gives
+  2560x1440 = ~1.08x, 3440x1440 = ~1.08x, 3840x2160 = 1.25x, 1920x1080 = 1.0x, and
   1366x768 / 1280x720 = 0.85x (the floor; below it 12 px text would stop being readable).
 - **Effective scale = auto x user slider.** The "UI scale" slider in Settings (Display tab) runs 75-150% in 5%
   steps, defaults to 100%, is stored per browser ("this computer only") and is not part of the game state.
@@ -88,4 +89,4 @@ header and keep the hand dock visible at the bottom; the stage ends cleanly abov
   (Ctrl + plus/minus) still works and stacks with the scale.
 - The 12 px floor (`frontend/src/styles/minFontSize.test.ts`) applies to CSS px at scale 1.0. At the 0.85 floor,
   12 px text is drawn at ~10 device px; the user accepted this.
-- Code: T-0703 (scale), T-0704 (sweep viewport) (user decisions 2026-12-18).
+- Code: T-0703 (scale), T-0704 (sweep viewport), T-0706 (gentler auto above 1080p) (user decisions 2026-12-18).

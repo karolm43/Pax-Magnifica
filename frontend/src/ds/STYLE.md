@@ -89,10 +89,12 @@ Use measured tracks separated by `--ds-hud-gap`. Layers come only from `zIndexVa
 | Bottom centre | One hand between side tracks, counts on tabs, planets first. Keep payment exhaustion reachable; retract for map picks. No second hand summary. |
 | Centre | Fit all systems in the remainder. One small tactical step box; confirm every activation at its hex. Choose planets and systems on-map, technologies only in `TechnologyOverlay`. Keep shared VP badges in a row beside their mark; put objectives, laws and effects in readable panels, not map scenery. |
 
-**2560 × 1440 is the primary viewport** (auto UI scale 1.33×): design and judge every surface there first,
+**2560 × 1440 is the primary viewport** (auto UI scale ~1.08×): design and judge every surface there first,
 then check 1920 × 1080 and 1366 × 768. Baseline and verification shots of designer tickets include
-2560 × 1440. The scale model is in `docs/UI_DECISIONS.md` section (i). Auto scale =
-`clamp(min(w / 1920, h / 1080), 0.85, 2.0)` (2560 × 1440 = 1.33×, 1920 × 1080 = 1.0×,
+2560 × 1440. The scale model is in `docs/UI_DECISIONS.md` section (i). Auto scale grows gently above
+1080p: with `r = min(w / 1920, h / 1080)`,
+`auto = r <= 1 ? max(r, 0.85) : min(1 + 0.25 * (r - 1), 2.0)` (2560 × 1440 = ~1.08×,
+3440 × 1440 = ~1.08×, 3840 × 2160 = 1.25×, 1920 × 1080 = 1.0×,
 1366 × 768 / 1280 × 720 = 0.85×), times the Settings "UI scale" slider (75-150%).
 
 **1280 × 720:** fold optional rails by default, page the hand, group utilities under More

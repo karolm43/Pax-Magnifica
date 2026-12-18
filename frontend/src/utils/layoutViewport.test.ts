@@ -19,7 +19,7 @@ describe("layoutViewport conversions", () => {
     expect(layoutToClientPx(clientToLayoutPx(1234, 1.3333), 1.3333)).toBeCloseTo(1234, 6);
   });
 
-  it("layout viewport at 2560x1440 with the 1.333 auto scale is 1920x1080", () => {
+  it("layout viewport at 2560x1440 with an explicit 4/3 zoom is 1920x1080", () => {
     const size = layoutViewportSize(4 / 3, { innerWidth: 2560, innerHeight: 1440 });
     expect(size.width).toBeCloseTo(1920, 6);
     expect(size.height).toBeCloseTo(1080, 6);
