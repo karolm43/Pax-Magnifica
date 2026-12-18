@@ -30,6 +30,17 @@ rewritten.
   flags only).
 - Process (user decision 2026-12-17): early calibration (~20 entries, blind round) before the rest; batches with a
   whole-map read after each; see docs/LORE_STYLE.md §7.
+- **Carried over from T-0692 (blind rounds 1-3, orchestrator 2026-12-18):** templates the blind reviewer kept
+  finding in `cardLore.ts` - check every batch for them from the start: time-span hinges ("eleven days", "For
+  years", "By the time ..."); the interrupted-action hinge ("had not finished ... when", "was still ... when",
+  "before X had finished"); "the ones behind found ... already" consequences; a "which of the two did it" joke
+  per faction; council chamber + delegates reacting; habit statement + dry closer; ~half dry-wit endings (zeal,
+  cold military and dread were missing); "The + noun + past verb" openers (still ~30% after T-0692); almost every
+  entry third-person past narration (use overheard lines, inscriptions, signed quotes, observer asides where they
+  fit); machine logs must not restate the card rule in system jargon; American spelling. Residual T-0692 flags:
+  `bmf`, `creuss_gate`, `reclamation`, `terragenesis` still turn on "found". Name-check every proper noun against
+  `factionLore.ts` / `assets/` before the blind round (T-0692 removed "the Core", an Empyrean "gloved hand",
+  "Custodian Chronicle", "Plateau Imperia", "First Empire").
 
 ## Steps
 
