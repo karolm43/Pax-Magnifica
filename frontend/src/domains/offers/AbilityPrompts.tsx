@@ -17,7 +17,7 @@ import { useNetworkMe } from "@/domains/network/useNetworkMe";
 import { useIsSpectator } from "@/domains/network/useIsSpectator";
 import { HandReactionRows, type HandPlay } from "./HandReactionPrompts";
 import { DecisionColumn } from "./DecisionColumn";
-import { TransactionOfferPrompt } from "./TransactionOfferPrompt";
+import { TransactionOfferPrompt, tradingTableRows } from "./TransactionOfferPrompt";
 import { humanHandOwners } from "./handReactions";
 import { controlsAllSeats, OfferCard, useDecisionOffers } from "./OffersModal";
 import { isResearchOffer } from "./ResearchOfferOverlay";
@@ -231,9 +231,7 @@ export function DecisionCenter() {
     if (!phaseOpen) setPeek(false);
   }, [phaseOpen]);
   const yielded = phaseOpen && !peek;
-  const invites = (gameState?.transactionTables ?? []).filter(
-    (t) => handOwners.includes(t.partner) || (t.prefilled && handOwners.includes(t.opener)),
-  ).length;
+  const invites = tradingTableRows(gameState?.transactionTables, handOwners, me).length;
   const waiting = waitingDecisions({
     offers: offer.first && !research ? 1 + offer.queued : 0,
     moments: moments.length,

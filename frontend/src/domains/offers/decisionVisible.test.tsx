@@ -37,16 +37,20 @@ const offer = (over: Partial<OfferView>): OfferView => ({
   ...over,
 });
 
+type OpenTable = { opener: string; partner: string; ready: string[]; prefilled: boolean; stamp: number };
+
 function setState({
   me = { network: true, host: true, player_id: null, authenticated: true, spectator: false },
   offers = [],
   pendingOffers = [],
   pendingWindow = null,
+  transactionTables = [],
 }: {
   me?: typeof meRef.current;
   offers?: OfferView[];
   pendingOffers?: { id: string; playerId: string; mandatory: boolean; label: string }[];
   pendingWindow?: unknown;
+  transactionTables?: OpenTable[];
 }) {
   meRef.current = me;
   offersRef.current = offers;
@@ -56,7 +60,7 @@ function setState({
     reactionPause: null,
     heldPlay: null,
     queuedPlays: [],
-    transactionTables: [],
+    transactionTables,
   };
 }
 
@@ -99,7 +103,22 @@ vi.mock("./ResearchOfferOverlay", () => ({
     <div role="dialog" aria-label={`Research: ${offer.name}`} />
   ),
 }));
-vi.mock("./TransactionOfferPrompt", () => ({ TransactionOfferPrompt: () => null }));
+// Keep the real share row logic (tradingTableRows) for the pill count; only replace the renderer
+// with a stand-in row so a column exists to minimize.
+vi.mock("./TransactionOfferPrompt", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./TransactionOfferPrompt")>();
+  return {
+    ...actual,
+    TransactionOfferPrompt: ({
+      gameState,
+    }: {
+      gameState?: { transactionTables?: unknown[] };
+    }) =>
+      (gameState?.transactionTables ?? []).length > 0 ? (
+        <div role="group" aria-label="Trading table with p2" data-decision-zone="" />
+      ) : null,
+  };
+});
 vi.mock("./HandReactionPrompts", () => ({ HandReactionRows: () => null }));
 vi.mock("@/domains/game-shell/components/TurnControls/ActionCardPlayModal", () => ({
   ActionCardPlayModal: () => null,
@@ -205,6 +224,55 @@ describe("DecisionCenter decision surfaces (T-0707)", () => {
     expect(
       await screen.findByRole("group", { name: "Decision: Self-Assembly Routines: place a mech" }),
     ).toBeInTheDocument();
+  });
+
+  it("minimized: only the opener's open table still shows the Decisions pill with +1", async () => {
+    setState({
+      me: { network: true, host: false, player_id: "p1", authenticated: true, spectator: false },
+      transactionTables: [
+        { opener: "p1", partner: "p2", ready: [], prefilled: false, stamp: 1 },
+      ],
+    });
+    center();
+    expect(await screen.findByRole("group", { name: /Trading table/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Minimize decisions to see the board" }));
+    const pill = await screen.findByRole("button", { name: /Decisions/ });
+    expect(pill).toHaveTextContent("+1");
+    expect(screen.queryByRole("group", { name: /Trading table/ })).toBeNull();
+  });
+
+  it("yielded behind a phase window: the opener's open table yields a Decisions pill with +1", async () => {
+    setState({
+      me: { network: true, host: false, player_id: "p1", authenticated: true, spectator: false },
+      transactionTables: [
+        { opener: "p1", partner: "p2", ready: [], prefilled: false, stamp: 1 },
+      ],
+    });
+    render(
+      <MemoryRouter>
+        <DecisionCenter />
+        <div data-phase-window="" aria-label="Status phase" />
+      </MemoryRouter>,
+    );
+    const pill = await screen.findByRole("button", { name: /Decisions/ });
+    expect(pill).toHaveTextContent("+1");
+    expect(screen.queryByRole("group", { name: /Trading table/ })).toBeNull();
+  });
+
+  it("yielded in host test mode (seatless host) counts one per open table", async () => {
+    setState({
+      transactionTables: [
+        { opener: "p1", partner: "p2", ready: [], prefilled: false, stamp: 1 },
+      ],
+    });
+    render(
+      <MemoryRouter>
+        <DecisionCenter />
+        <div data-phase-window="" aria-label="Status phase" />
+      </MemoryRouter>,
+    );
+    const pill = await screen.findByRole("button", { name: /Decisions/ });
+    expect(pill).toHaveTextContent("+1");
   });
 
   it("minimized: the Decisions pill stays visible and restores the offer", async () => {
