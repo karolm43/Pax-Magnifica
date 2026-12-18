@@ -1,21 +1,24 @@
 ## Stan
-Block LORE-1 (card lore in the official voice) is paused at the USER CHECKPOINT after T-0688. Orchestrator session 2026-12-17; next block starts fresh from this file + `docs/tickets/QUEUE.md`. Tree clean at aee3fa56.
+Block closed 2026-12-18: T-0574 window re-sweep committed, gate row E RED 17; LORE-1 paused and FROZEN. Director (2026-12-18) ticketed ALL T-0574 findings + the 7 PAX stalls + follow-ups as block **10a** in `docs/tickets/QUEUE.md`: T-0707..T-0721 (run 3 = T-0721 last). Block 10a runs BEFORE T-0257. User decisions 2026-12-18: an unresolved primary blocks phase/round change; Crisis Pact Warfare makes its owner active (T-0717 records both). The handoff items below are covered by those tickets.
+
 ## Zrobione
-- T-0686 provenance script `scripts/lore_provenance.py` + `tests/test_lore_provenance.py` (770915ce).
-- T-0687 `docs/LORE_STYLE.md` (ebc61926): two Opus reviews + user review (tonal registers, signed-quote form, punctuation); humanizer skill Lore Mode (git-ignored) now defers to it.
-- T-0688 DS leader lore rewritten: `dsCardLore.ts` leader map, `dsFactionLore.ts` Bayari->Bayan (aee3fa56); attempt 3 fixed last 3 blind-test flags + tics; audit `docs/audit/2026-12-17/lore/T-0688.md`. Attempt-2 text was swept into the parallel session's commit 04830ef6.
+- T-0703 c6ab33dc (UI scale + Settings slider), T-0704 61944de6 (sweeps 2560 first), T-0706 535981d0 (gentler auto scale: 2560x1440 ~1.083, 4K 1.25).
+- T-0705 e3c6a7f7: designer look at 2560 (DS Range, bigger strategy cards, card-shaped action cards/notes, translucent Activity overlay not shifting the board, centred reveals, Council notice under the tab strip) — user accepted.
+- T-0574 4abf8358: window re-sweep, `docs/audit/2026-12-15/WINDOWS_VERIFY.md`, Open findings 17, gate row E RED 17.
+
 ## Do zrobienia
-- FIRST (user note 2026-12-17): DS leader lore opens on the leader's name far more often than the printed cards. Measured on the leader maps: official 15/90 open on the name and 35/90 on a quote; ours 51/103 on the name and 12/103 on a quote. Scribe adds an "Openings" passage to `docs/LORE_STYLE.md` §2 (observation and examples, no quota): printed leader cards mostly open on speech or on a scene, and the leader enters later or by title. Then a short builder rework of the T-0688 `leader` map breaks up the "Name verb-ed..." openers, followed by a blind round. Apply the same check to T-0689..T-0695.
-- Show user the T-0688 checkpoint (10 entries from `docs/audit/2026-12-17/lore/T-0688.md`) if not confirmed; scribe puts their notes into `docs/LORE_STYLE.md`.
-- Then in parallel (disjoint files): DS lane T-0689 -> T-0690 (`dsCardLore.ts`); cardLore lane T-0691 -> T-0692 -> T-0693 -> T-0694 -> T-0695 (`cardLore.ts`, after both lanes). Block end: scribe PROGRESS.md entry for LORE-1.
+- Director: ticket the T-0574 findings + unticketed builder follow-ups: fit-board / scroll-to-planet centre under the Activity glass (`PannableMapView.tsx:150-165`); width media queries see the real window when the UI scale slider >100% (top-bar counters clip, Warfare over strategy cards; t705 shot `2560-150-hud.jpg`); `state/activityRail.ts:6-7` comment cites the old 1.33 scale; `window_sheets.py` should skip PNGs older than the run (5 stale PAX 1.0 keys).
+- Findings: high O1 battle column at 1366, O4 secondary window over top bar, O6 no window for a pending decision, S2 SCD buttons cut by planet card (17 total).
+- 7 PAX fuzz stalls (seeds 2, 24, 37, 44, 58, 84, 87: Leadership distribute, Warfare primary, reaction windows; `fuzz_reports/pax/fuzz_*_seed*.json`).
+- LORE-1 FROZEN: never stage/restore/edit `frontend/src/entities/lore/{cardLore,dsCardLore,paxLore}.ts` until the user says done; `relics.test.ts:66` fails meanwhile. After "done": lore QA (`lore_provenance.py`, tsc, eslint `src/entities/lore`, vitest `src/entities/lore`) and commit those 3 files. T-0694/T-0695 wait for the user.
+- T-0257 overnight fuzz runs alone on the CPU.
+
 ## Decyzje
-- Lore need not state the card effect, may hint; variety across neighbours is the aim. Names follow `dsFactionLore.ts` when they differ: Bayan, Krill Drakkon, Kenn Tucc, Typp Half-Ear (user 2026-12-17).
-- T-0691 = Uncharted Space d100-d123 + new lore for the 37 DS tiles d01-d36 (home systems + anomalies) + PAX relics without lore (bsp_metalivoidarmaments, bsp_metalivoidshielding, bsp_thesilverflame) + Absol relic texts; DS/US relics not in pax.json are skipped.
-- Writers `builder`/`claude-agent/opus#medium`; lore reviewer `reviewer`/`claude-agent/opus#high`. Blind test: orchestrator builds 20 ours + 10 official same-kind entries via seeded shuffle (inline python via shell), keeps key; reviewer reads only `docs/LORE_STYLE.md` + list.
-- Orchestrator/scribe cannot edit `.agents/**`. Always `git status` + log before commit: a parallel session sweeps files.
+- Auto UI scale: 2560x1440 ~1.083, 4K 1.25; T-0705 look accepted by user — do not revert.
+- The 3 lore files are the user's hand-mix of old (aee3fa56^) vs new (HEAD) entries; treat as user-owned, not repo state.
+
 ## Otwarte pytania
-- T-0686 nit: `--component-class` CLI option untested.
+- Parallel session's portraits/bentor notes were NOT in ACTIVE.md when this brief was written (file held only the LORE/T-0574 text), so nothing was preserved; tree has uncommitted `frontend/src/pages/home/portraitFraming.ts`, `frontend/public/faction_portraits/bentor.png` and untracked `bentor2.png` — not ours, do not stage.
+
 ## Pliki
-- docs/handoff/ACTIVE.md (this file; not committed), docs/tickets/QUEUE.md, docs/LORE_STYLE.md
-- scripts/lore_provenance.py, tests/test_lore_provenance.py
-- frontend/src/entities/lore/dsCardLore.ts, frontend/src/entities/lore/dsFactionLore.ts, docs/audit/2026-12-17/lore/T-0688.md
+docs/handoff/ACTIVE.md, docs/audit/2026-12-15/WINDOWS_VERIFY.md, docs/audit/gate_manual.json; frontend/src/entities/lore/cardLore.ts, dsCardLore.ts, paxLore.ts (FROZEN, user-owned); frontend/src/pages/home/portraitFraming.ts, frontend/public/faction_portraits/bentor.png, bentor2.png (parallel session)
