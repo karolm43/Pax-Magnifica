@@ -68,6 +68,10 @@ One line per idea: date - what - who asked. Promoted to a ticket only after the 
   contact sheets (14 stale Ember rows in T-0574 run 1); it should use only shots from loaded saves - orchestrator (T-0574).
 - 2026-12-17 - `enigmaticdevice` (PoK fake relic) has no lore entry; the only relic left without lore after T-0691 -
   orchestrator (T-0691).
+- 2026-12-18 - UI scale: the HUD is fixed-px with no global scale, so on 2560x1440 / 4K panels look small; add
+  auto scale for large screens (1440p+) and a "UI scale" slider in Settings - user.
+- 2026-12-18 - window sweep shoots only 1920x1080, 1366x768, 1280x720 (`frontend/e2e/audit/windows.audit.ts:77-79`);
+  add a 2560x1440 viewport (the user plays at 1440p) - user.
 - 2026-12-17 - Discordant Stars factions playable in PAX (rules + hooks for the 34 factions, with the Blue Reverie DS
   reworks; DS action cards and relics decided then); the Codex block DS-0 only displays them - user.
 
