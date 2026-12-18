@@ -48,11 +48,6 @@ vi.mock("@/shared/ui/Unit", () => ({ Unit: () => null }));
 vi.mock("@/shared/ui/CircularFactionIcon", () => ({
   CircularFactionIcon: () => null,
 }));
-vi.mock("@/shared/ui/ExtraDicePicker", () => ({
-  defaultPicks: () => ({}),
-  extraByGroup: () => ({}),
-  ExtraDicePicker: () => null,
-}));
 
 const unit = (
   baseType: string,
@@ -216,6 +211,22 @@ describe("InvasionOverlay.module.css layout contract (T-0498)", () => {
     expect(block(".foot")).toContain("grid-row: 4");
     expect(css).not.toContain("[data-landing-panel] .stage");
     expect(block(".overlay")).toContain("max(var(--map-viewport-top, 0px), var(--banner-slot-h, 0px))");
+  });
+
+  it("S2: reserves the full picker and action height even with just one defender", () => {
+    const single = { ...info, forces: { ...info.forces, letnev: [unit("infantry", "gf", "Infantry", 1)] } };
+    const defense = [{ ...view.defense[0], extraDice: [{ key: "plasma", name: "Plasma Scoring", dice: 1 }] }];
+    render(<InvasionPlanetCard view={{ ...view, defense, planets: [single] }} info={single} actions={actions} />);
+    const picker = screen.getByRole("radiogroup", { name: /Plasma Scoring/ });
+    const footer = picker.closest("[data-defense-open]");
+    expect(footer).toContainElement(screen.getByRole("button", { name: "Fire" }));
+    expect(footer).toContainElement(screen.getByRole("button", { name: "Don't fire" }));
+    // Both the stacked and side-by-side grids must give the live decision its intrinsic height.
+    expect(css).toMatch(/\.planet:has\(> \.foot\[data-defense-open\]\)\s*\{[^}]*--defense-height: max-content;/);
+    expect(block(".planet")).toContain("var(--defense-height, 92px)");
+    expect(css.split("@container (height < 470px)")[1]).toMatch(
+      /\.planet\s*\{[^}]*grid-template-rows:[^;]*minmax\(0, 1fr\) var\(--defense-height, 80px\);/,
+    );
   });
 
   it("S2: the force sides shrink and scroll, the footer never does", () => {

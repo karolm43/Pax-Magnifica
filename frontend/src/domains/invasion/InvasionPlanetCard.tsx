@@ -741,7 +741,7 @@ export function InvasionPlanetCard({
       )}
 
       {phase === "SPACE_CANNON_DEFENSE" && defense && (
-        <div className={styles.foot}>
+        <div className={styles.foot} data-defense-open={defense.status === "open" || undefined}>
           <span className={styles.note}>
             <IconCrosshair size={13} />
             {defense.shooters

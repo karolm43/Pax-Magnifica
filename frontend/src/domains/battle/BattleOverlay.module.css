@@ -25,6 +25,7 @@
 
 .stage {
   position: relative;
+  container-type: size;
   display: flex;
   flex-direction: column;
   width: 100%;
@@ -182,6 +183,14 @@
 
 .field[data-hits] {
   animation: screenShake 0.5s ease-in-out calc(var(--dice-ms, 0ms) + 0.7s) both;
+}
+
+/* A banner and an open hand can consume most of a laptop screen. Trade
+   some formation width for fewer wrapped lines on the command plate. */
+@container (height < 590px) and (width > 1250px) {
+  .field {
+    grid-template-columns: minmax(0, 1fr) min(39cqw, 600px) minmax(0, 1fr);
+  }
 }
 
 /* --- Flota --- */
@@ -4656,6 +4665,125 @@
 @keyframes cueNudge {
   50% {
     translate: 0 2px;
+  }
+}
+
+/* Use the actual field left below the banner, not the viewport. Keep the
+   current step and the outcome together before the scrollable history. */
+@container (height < 500px) {
+  .wiped {
+    padding-inline: var(--ds-space-sm);
+  }
+
+  .center {
+    --center-pad-y: 6px;
+    --center-pad-x: 9px;
+    gap: 4px;
+  }
+
+  .roundBadge {
+    display: flex;
+    justify-content: center;
+    align-items: baseline;
+    gap: 8px;
+  }
+
+  .roundBadge b,
+  .result > b {
+    font-size: 18px;
+  }
+
+  .track li {
+    gap: 3px;
+  }
+
+  .status,
+  .actionCard {
+    padding: 5px 8px;
+    gap: 5px;
+  }
+
+  .status p,
+  .actionCard p,
+  .summaryStory {
+    font-size: 13px;
+    line-height: 1.3;
+  }
+
+  .actionCard[data-assign]:has(.scrollCue) {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+  }
+
+  .actionCard[data-assign] > .scrollCue {
+    grid-area: 1 / 1;
+    padding: 0;
+    border: 0;
+  }
+
+  .actionCard[data-assign]:has(.scrollCue) .assignMeter {
+    grid-area: 1 / 2;
+  }
+
+  .actionCard[data-assign] > :is(p, .assignBtns) {
+    grid-column: 1 / -1;
+  }
+
+  .result {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: baseline;
+    gap: 3px 8px;
+    padding-top: 4px;
+  }
+
+  .result > svg {
+    display: none;
+  }
+
+  .summary {
+    flex: 1 0 100%;
+    margin-top: 2px;
+    gap: 4px;
+  }
+
+  .summarySide {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px 6px;
+    gap: 5px;
+  }
+
+  .summaryIcon {
+    --unit-fit: 22px;
+    width: 24px;
+    height: 24px;
+  }
+
+  .result .summaryNone {
+    white-space: nowrap;
+  }
+
+  .result .summaryWho b {
+    flex: 0 1 auto;
+  }
+
+  .closeBar {
+    padding-top: 0;
+  }
+
+  /* The cue must not add another row that keeps an otherwise fitting
+     summary in overflow after a resize. */
+  .closeBar:has(.scrollCue) {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .closeBar > .scrollCue,
+  .cueDock > .scrollCue {
+    padding-block: 0;
+    border: 0;
   }
 }
 

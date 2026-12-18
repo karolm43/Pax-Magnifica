@@ -16,6 +16,12 @@
 }
 
 @media (min-width: 1680px) and (min-height: 920px) {
+  /* The battle already has a centre plate. Use the right wing for the
+     removable decision, leaving the round, status and result intact. */
+  :global(body:has([data-fullscreen-overlay][data-kind="space"])) .removalTrack {
+    padding-inline-start: calc(50% + 240px);
+  }
+
   :global(body:has([data-slotted]:not([data-minimized])):not(:has([data-fullscreen-overlay]))) .removalTrack {
     padding-inline: calc(var(--hud-left-w, 752px) + 12px) 296px;
   }

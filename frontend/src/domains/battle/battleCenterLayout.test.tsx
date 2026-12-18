@@ -210,6 +210,28 @@ describe("assign hits with Munitions Reserves and a reroll block (review N1)", (
   });
 });
 
+describe("short battle fields (O1)", () => {
+  const compact = css.split("@container (height < 500px)")[1]?.split("\n}")[0] ?? "";
+
+  it("uses the space left by the banner and hand, not the viewport height", () => {
+    expect(rule(".field")).toContain("container-type: size");
+    expect(compact).toMatch(/\.actionCard\s*\{[^}]*padding:/);
+    expect(compact).toMatch(/\.result\s*\{[^}]*display: flex;[^}]*flex-wrap: wrap;/);
+    expect(compact).toMatch(/\.summary\s*\{[^}]*flex: 1 0 100%/);
+  });
+
+  it("fits the assignment cue beside the meter instead of spending a tracker-height row", () => {
+    renderCenter(assignView());
+    const box = screen.getByRole("group", { name: "Assign hits" });
+    const steps = screen.getByRole("list", { name: "Combat steps" });
+    expect(steps.parentElement).toBe(box.parentElement);
+    scrollGeometry(box.parentElement!, { height: 900, view: 290, top: 0 });
+    expect(within(box).getByRole("button", { name: "More below" })).toBeVisible();
+    expect(compact).toMatch(/\.actionCard\[data-assign\]:has\(\.scrollCue\)\s*\{[^}]*grid-template-columns: auto minmax\(0, 1fr\)/);
+    expect(compact).toMatch(/\.assignMeter\s*\{[^}]*grid-area: 1 \/ 2/);
+  });
+});
+
 describe("Close battle under the summary (review item 4)", () => {
   it("pages a tall round-two summary from the close footer without closing combat", () => {
     renderCenter({ ...doneView(), round: 2 });
