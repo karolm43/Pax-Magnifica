@@ -43,6 +43,7 @@ from src.core.game_state import (
     Phase,
     QueuedSecondary,
     StrategyResolution,
+    TimingWindow,
     WindowType,
 )
 from src.core.hex_grid import HexGrid
@@ -283,22 +284,38 @@ def _finish_primary(
         _open_offers_window_for(state, step_offers + after_offers)
         return state
     free = [p for p in queue if p in chosen_free]
-    # Defer only when primary-step offers are still waiting and no window opened meanwhile
-    # (a WHEN/primary fire that already opened one keeps the previous behaviour).
-    defer = bool(step_offers) and state.pending_window is None
+    secondary_context = {
+        "initiative": initiative,
+        _FREE_KEY: ",".join(free),
+        # Czy follow kosztuje żeton (UI pokazuje koszt / blokuje Follow bez żetonu).
+        "cost": 1 if spec.secondary_costs_token else 0,
+        # Kto rozstrzyga secondary bez żetonu (Masters of Trade) - UI nie żąda żetonu.
+        **_no_cost_context(state, queue, initiative),
+        **({HERO_KEY: 1} if secondary_players is not None else {}),
+    }
+    if state.pending_window is not None:
+        # The primary's effects left a REACTION window open - e.g. paying with a planet fired
+        # "when a planet is exhausted" and PAX Nano-Forge offered to ready it. Resolving that
+        # "when" reaction is part of resolving the payment (R54 54.2/54.7), so the secondary
+        # waits behind it through the same deferred-secondary stack the step-offers path
+        # below uses (``park_deferred_secondary``, T-0509): closing the reaction restores it.
+        deferred = TimingWindow(
+            window_type=WindowType.STRATEGY_SECONDARY,
+            queue=list(queue),
+            cursor=0,
+            responded=[],
+            context=secondary_context,
+        )
+        timing.park_deferred_secondary(state, deferred)
+        return state
+    # Defer only when primary-step offers are still waiting (no window is open here: a
+    # payment-triggered reaction window took the branch above).
+    defer = bool(step_offers)
     opened = timing.open_window(
         state,
         WindowType.STRATEGY_SECONDARY,
         queue,
-        context={
-            "initiative": initiative,
-            _FREE_KEY: ",".join(free),
-            # Czy follow kosztuje żeton (UI pokazuje koszt / blokuje Follow bez żetonu).
-            "cost": 1 if spec.secondary_costs_token else 0,
-            # Kto rozstrzyga secondary bez żetonu (Masters of Trade) - UI nie żąda żetonu.
-            **_no_cost_context(state, queue, initiative),
-            **({HERO_KEY: 1} if secondary_players is not None else {}),
-        },
+        context=secondary_context,
     )
     if not defer:
         return _auto_resolve_free(opened, ctx)

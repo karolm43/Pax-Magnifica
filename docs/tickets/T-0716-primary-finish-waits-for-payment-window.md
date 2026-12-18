@@ -1,7 +1,7 @@
----
+﻿---
 id: T-0716
 title: A strategy primary whose payment opens a reaction window finishes after it (Leadership + Nano-Forge stall)
-status: open
+status: done
 owner: builder
 scope: backend
 created: 2026-12-18
@@ -68,3 +68,65 @@ If the flags differ, check `--help` and record the command used. Never write int
 
 - The Fleet Regulations gain-under-cap question (rulings 2026-12-18 noted it; not part of this stall).
 - `src/core/triggers.py` queue logic (T-0715).
+
+## Result
+
+### Cause confirmed on the recorded PAX fuzz reports
+
+- `fuzz_reports/pax/fuzz_combat_seed24.json`: `planet_attachments.rarron = ["nanoforge"]`; p2
+  (Winnu) owns `rarron` and stalls on Leadership `distribute` with
+  `draft.planets = ['rarron']`. `_finish_primary` -> Leadership `_primary` -> `apply_payment` ->
+  `exhaust_planets` -> `triggers.fire(PLANETS_EXHAUSTED, WHEN)` -> PAX Nano-Forge optional offer
+  opens a REACTION window -> `timing.open_window(STRATEGY_SECONDARY)` raises
+  `Another timing window is already open - cannot open a new one.`, aborting the transaction.
+- `fuzz_reports/pax/fuzz_mixed_seed58.json`: same chain with `planet_attachments.tiamat =
+  ["nanoforge"]` and `draft.planets = ['tiamat', 'tallin']`.
+- `fuzz_reports/pax/fuzz_combat_seed87.json`: same chain with `planet_attachments.loki =
+  ["nanoforge"]` and `draft.planets = ['loki']`.
+
+### Changed files
+
+- `src/core/strategic_action.py`: in `_finish_primary`, if the primary's effects left
+  `state.pending_window` open (a payment-triggered REACTION window), build the secondary window
+  and park it behind that reaction through the existing `timing.park_deferred_secondary` stack
+  (same deferral used by the step-offers path, T-0509). The generic reaction close restores the
+  secondary window; no new mechanism and no `HOOK-CANDIDATE` needed.
+- `tests/test_strategic_action_steps.py`: added the PAX-bound regression tests for Leadership and
+  Technology paying with a planet attached to a ready Nano-Forge, plus deferral/invariant/resume
+  assertions.
+- `docs/tickets/T-0716-primary-finish-waits-for-payment-window.md`.
+
+### QA
+
+- `uv run pytest -q tests/test_strategic_action_steps.py tests/test_strategic_action.py tests/test_strategy_leadership.py tests/test_timing.py` -> 74 passed.
+- `uv run pytest -q -n auto tests/rulings_general tests/factions` -> 3718 passed in 148.28s.
+- `uv run ruff check src/core/strategic_action.py tests/test_strategic_action_steps.py` -> clean.
+- `uv run mypy src/core/strategic_action.py tests/test_strategic_action_steps.py` -> clean.
+- Replays: the ticket's shorthand flags omit the recorded params (rounds/until_vp/illegal/faction/
+  deal_rotation/components/web_data_every), so `--replay-file` was used as in T-0715 to replay the
+  bundle's stored flags:
+  `uv run python -m tests.engine.fuzz --replay-file fuzz_reports/pax/fuzz_combat_seed24.json --out C:/Users/Karol/AppData/Local/Temp/opencode/fuzz_t0716`
+  (and same with `fuzz_mixed_seed58.json`, `fuzz_combat_seed87.json`; output never written to
+  `fuzz_reports/pax/`).
+  - seed 24 combat: old stall at 335 steps (round 2) -> new `OK seed=24 combat players=6 round=8 steps=1699 0 failed`.
+  - seed 58 mixed: old stall at 776 steps (round 5) -> new `OK seed=58 mixed players=4 round=9 steps=1568 0 failed`.
+  - seed 87 combat: old stall at 1283 steps (round 8) -> new `OK seed=87 combat players=4 round=9 steps=1451 0 failed`.
+- Skipped: full backend suite and remaining `tests/engine/` tests (out of scope; ticket QA and
+  rulings/factions suites were run, plus the 3 replays).
+
+### Anti-vacuity
+
+- Temporarily changed the new branch condition to `if False and state.pending_window is not None:`
+  and ran `uv run pytest -q tests/test_strategic_action_steps.py -k "planet_exhaustion_offer"`.
+  Both new tests failed:
+  - `test_leadership_primary_waits_for_planet_exhaustion_offer`
+  - `test_technology_primary_waits_for_planet_exhaustion_offer`
+  with `src/core/timing.py:85: ValueError: Another timing window is already open - cannot open a new one.`
+  raised from `strategic_action.py:314` (`timing.open_window`) via `submit_primary_step:698`.
+  Result: `2 failed, 19 deselected in 1.57s`.
+- Restored the condition; the same selection passed (`2 passed in 1.31s`) and the full ticket test
+  command passed (74 passed).
+
+### Open questions
+
+- None.

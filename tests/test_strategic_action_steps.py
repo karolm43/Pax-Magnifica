@@ -2,13 +2,23 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+
 import pytest
 from fastapi.testclient import TestClient
 
 from src.api.app import create_app
-from src.core import strategic_action, turn_flow
+from src.core import (
+    rules_hooks,
+    strategic_action,
+    technology,
+    timing,
+    triggers,
+    turn_flow,
+    variants,
+)
 from src.core.event_store import EventStore
-from src.core.game_state import GameState, Phase, PlayerState, WindowType
+from src.core.game_state import GameState, Phase, PlayerState, SystemState, WindowType
 from src.core.registry import StaticDataRegistry
 
 
@@ -215,3 +225,129 @@ def test_free_player_after_a_regular_responder(registry: StaticDataRegistry) -> 
     state = strategic_action.resolve_secondary(state, registry, "p2", execute=False)
     assert state.pending_window is None  # p3 automatycznie, potem koniec
     assert state.players["p3"].commodities == 2
+
+
+# --- T-0716: a payment-triggered reaction window defers the secondary window ----------------
+
+_PAX_PLANET = "jord"
+
+
+@pytest.fixture
+def pax(pax_registry: StaticDataRegistry) -> Iterator[StaticDataRegistry]:
+    """Bind the PAX registry for the test (Nano-Forge's offer hook is PAX-only)."""
+    previous = rules_hooks.bound_registry()
+    rules_hooks.bind_registry(pax_registry)
+    try:
+        yield pax_registry
+    finally:
+        rules_hooks.bind_registry(previous)
+
+
+def _nano_state(initiative: int) -> GameState:
+    """p1 (active, holder of ``initiative``) controls Jord with a ready attached Nano-Forge."""
+    state = GameState(
+        phase=Phase.ACTION,
+        active_player_id="p1",
+        seating_order=["p1", "p2", "p3"],
+        systems={
+            "101": SystemState(
+                position="101", system_id="1", planet_owners={_PAX_PLANET: "p1"}
+            )
+        },
+        players={
+            "p1": PlayerState(
+                player_id="p1", color="red", strategy_cards=[initiative], trade_goods=10
+            ),
+            "p2": PlayerState(player_id="p2", color="green"),
+            "p3": PlayerState(player_id="p3", color="blue"),
+        },
+    )
+    state.decks.content_set = variants.PAX
+    state.players["p1"].relics = ["nanoforge"]
+    state.planet_attachments[_PAX_PLANET] = ["nanoforge"]
+    return state
+
+
+def _assert_deferred_behind_nano_forge(state: GameState) -> None:
+    """The primary finished; its planet payment opened the Nano-Forge offer window and the
+    secondary waits parked behind that REACTION window (window invariant clean)."""
+    assert state.pending_strategy is None
+    assert timing.window_invariant_violations(state) == []
+    window = state.pending_window
+    assert window is not None and window.window_type is WindowType.REACTION
+    parked = state.suspended_window
+    assert parked is not None and parked.window_type is WindowType.STRATEGY_SECONDARY
+    assert parked.queue == ["p2", "p3"]
+    offers = [offer for offer in state.pending_offers if offer.player_id == "p1"]
+    assert len(offers) == 1
+    assert offers[0].event == "planet.exhausted"
+    assert _PAX_PLANET in state.players["p1"].exhausted_planets
+
+
+def _accept_nano_forge(state: GameState, initiative: int, cost: int) -> GameState:
+    """Answer the Nano-Forge offer; closing the reaction restores the deferred secondary."""
+    offer = next(offer for offer in state.pending_offers if offer.player_id == "p1")
+    after = triggers.accept_offer(state, "p1", offer.id, {"planet": _PAX_PLANET})
+    assert timing.window_invariant_violations(after) == []
+    assert after.pending_offers == []
+    assert after.suspended_window is None
+    assert _PAX_PLANET not in after.players["p1"].exhausted_planets
+    assert "nanoforge" in after.players["p1"].exhausted_relics
+    window = after.pending_window
+    assert window is not None and window.window_type is WindowType.STRATEGY_SECONDARY
+    assert window.queue == ["p2", "p3"]
+    assert window.current_responder == "p2"
+    assert window.context == {"initiative": initiative, "free": "", "cost": cost}
+    assert "deferred_behind_reaction" not in window.context
+    return after
+
+
+def test_leadership_primary_waits_for_planet_exhaustion_offer(
+    pax: StaticDataRegistry,
+) -> None:
+    """T-0716: paying the Leadership primary exhausts Jord -> the PAX Nano-Forge "when a planet
+    is exhausted" offer opens a REACTION window; the secondary waits for it (no 422 stall)."""
+    state = strategic_action.play_strategy_card(_nano_state(1), pax, "p1", 1)
+    state = strategic_action.submit_primary_step(
+        state, pax, "p1", {"planets": [_PAX_PLANET]}
+    )
+    assert state.pending_strategy is not None
+    gain = int(state.pending_strategy.draft["gain"])
+    # Before the fix this last step raised "Another timing window is already open".
+    state = strategic_action.submit_primary_step(state, pax, "p1", {"tactical": gain})
+    _assert_deferred_behind_nano_forge(state)
+    state = _accept_nano_forge(state, initiative=1, cost=0)
+    # The restored secondary resolves normally for the other players.
+    state = strategic_action.resolve_secondary(state, pax, "p2", execute=False)
+    state = strategic_action.resolve_secondary(state, pax, "p3", execute=False)
+    assert state.pending_window is None
+
+
+def _tech(registry: StaticDataRegistry, color: str, symbols: int) -> str:
+    for tech in technology.generic_pool(registry).values():
+        if technology.tech_color(tech) == color and sum(
+            technology.prerequisites(tech).values()
+        ) == symbols:
+            return tech.id
+    raise AssertionError((color, symbols))
+
+
+def test_technology_primary_waits_for_planet_exhaustion_offer(
+    pax: StaticDataRegistry,
+) -> None:
+    """T-0716 second card: the paid Technology research exhausts the planet during the step;
+    the resulting Nano-Forge offer window defers the secondary instead of colliding with it."""
+    free = _tech(pax, "BIOTIC", 0)
+    paid = _tech(pax, "BIOTIC", 1)
+    state = strategic_action.play_strategy_card(_nano_state(7), pax, "p1", 7)
+    state = strategic_action.submit_primary_step(state, pax, "p1", {"tech": free})
+    # The paid step never completes the second research (the old open_window crash).
+    state = strategic_action.submit_primary_step(
+        state, pax, "p1",
+        {"tech": paid, "planets": [_PAX_PLANET], "trade_goods": 6},
+    )
+    assert free in state.players["p1"].technologies
+    assert paid in state.players["p1"].technologies
+    _assert_deferred_behind_nano_forge(state)
+    state = _accept_nano_forge(state, initiative=7, cost=1)
+    assert paid in state.players["p1"].technologies

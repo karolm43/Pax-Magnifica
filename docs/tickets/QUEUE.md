@@ -74,6 +74,7 @@ One line per idea: date - what - who asked. Promoted to a ticket only after the 
   reworks; DS action cards and relics decided then); the Codex block DS-0 only displays them - user.
 - 2026-12-18 - T-0715 review nits: a same-event offer from a later nested fire joins the REACTION queue at the tail, not at its 54.2 position (`src/core/triggers.py:409-417`, untested); R54.7(b) citation omits `R_abilities rules-reference/18` (agenda/strategy clockwise); `_ANSWER_IN_FLIGHT` keyed by player id only (ContextVar would be cleaner) - orchestrator (T-0715).
 - 2026-12-18 - replay auto-scroll (`frontend/src/hooks/useScrollToReplayHighlight.ts:36-40`) still centres in the full map width, under the Activity glass; reuse the T-0720 band helper - orchestrator (T-0720 review).
+- 2026-12-19 - T-0716 review nits: `_finish_primary` parks the secondary only behind a REACTION window (any other pending window raises - unreachable today); step offers with `open_window=False` plus a payment reaction would resolve after the secondary; no test for an unpayable first responder after restore - orchestrator (T-0716).
 
 ## Active Queue
 
@@ -581,7 +582,7 @@ PAX ruling slices (T-0342 wave 3; tests only; never two tickets on the same test
 | T-0705 designer: whole UI judged at 2560x1440 with the UI scale + Settings slider look | designer | T-0703, T-0702 | `frontend/src/**` look (designer authority), minimum `frontend/src/domains/settings/**`, `frontend/src/ds/**`; never `frontend/src/entities/lore/**` | done |
 | T-0717 RULES: unresolved primary blocks phase/round change; Crisis Pact Warfare owner active; R30.2/30.3 refreshed | scribe | - (block 10a) | `docs/rules/R30.md`, `docs/rules/R51.md`, `docs/rules/R53.md`, `tests/rulings_status.json` (only if the guard asks) | done |
 | T-0715 same-event offer joins the open REACTION window; empty responders skipped (PAX seeds 2, 44, 84) | builder | - (block 10a; parallel with T-0717) | `src/core/triggers.py`, `docs/rules/R54.md` (54.7 b sentence), `tests/test_triggers.py` | done |
-| T-0716 primary finish waits for a payment-triggered window (Leadership + Nano-Forge; PAX seeds 24, 58, 87) | builder | T-0715 (backend lane serial) | `src/core/strategic_action.py`, `tests/test_strategic_action_steps.py` | open |
+| T-0716 primary finish waits for a payment-triggered window (Leadership + Nano-Forge; PAX seeds 24, 58, 87) | builder | T-0715 (backend lane serial) | `src/core/strategic_action.py`, `tests/test_strategic_action_steps.py` | done |
 | T-0718 phase gate on `pending_strategy` + Crisis Pact Warfare owner active (PAX seed 37) | builder | T-0717, T-0716 | `src/core/turn_flow.py`, `src/core/phase_flow.py`, `src/core/status_phase.py`, `src/core/agenda_phase.py`, `src/core/strategic_action.py`, `src/core/game_state.py` (restore field), `tests/test_turn_flow.py`, `tests/test_pax_agendas_2.py` | open |
 | T-0708 hand-dock clearance ignores a hidden dock (O4) | builder | - (block 10a, frontend lane first) | `frontend/src/domains/game-shell/components/BottomHandDock/useHandDockClear.ts`, `+.../useHandDockClear.test.ts` | done |
 | T-0707 pending decision always has a window (O6) | builder | T-0708 (one e2e at a time) | `frontend/src/domains/offers/{AbilityPrompts,OffersModal,DecisionColumn}.tsx` (+ tests), `frontend/src/domains/game-shell/components/BottomHandDock/ReactionPauseBanner.tsx` | done |
