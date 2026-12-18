@@ -71,6 +71,22 @@ _depth = 0
 # nested ``fire`` skips them (no run, no offer). Each unit is a separate object (notes/6.1) - its
 # repeats go through ``repeat_offer``, not through a nested window.
 _RESOLVING: set[tuple[int, str]] = set()
+# Players whose accepted offer is being resolved: their pending offer was taken by
+# ``_take_offer`` and the hook may renew it (``repeat_offer``), so the REACTION queue must not
+# skip them while it runs.
+_ANSWER_IN_FLIGHT: set[str] = set()
+
+
+@contextmanager
+def _answering(player_id: str) -> Iterator[None]:
+    """Marks an accepted-offer hook as running for ``player_id``; always clears in ``finally``."""
+    nested = player_id in _ANSWER_IN_FLIGHT
+    _ANSWER_IN_FLIGHT.add(player_id)
+    try:
+        yield
+    finally:
+        if not nested:
+            _ANSWER_IN_FLIGHT.discard(player_id)
 
 
 @contextmanager
@@ -369,21 +385,99 @@ def _publish_offers(
     open_window: bool,
     context: dict[str, Any] | None = None,
 ) -> None:
-    """Zapisuje oferty w stanie i otwiera okno REACTION (o ile nic innego nie trwa)."""
+    """Zapisuje oferty w stanie i otwiera okno REACTION (o ile nic innego nie trwa).
+
+    When a REACTION window for the same event and moment is already open, the new offers
+    belong to it: their owners join its queue in 54.2 order and responders without offers are
+    skipped (RULES.md 54.7 b, R_abilities rules-reference/16-17, notes/8.1).
+    """
     if not result.offers:
         return
     state.pending_offers = [*state.pending_offers, *result.offers]
-    if not open_window or state.pending_window is not None:
-        return  # jedno okno naraz: oferty czekają w stanie na swoją kolej
+    if _join_open_reaction_window(
+        state, [offer.player_id for offer in result.offers], event.value, moment.value,
+        result.offers[0].ctx,
+    ):
+        return  # one window at a time; same-event offers already joined it, others wait in state
+    if not open_window:
+        return
     offered = {offer.player_id for offer in result.offers}
     queue = [pid for pid in order if pid in offered]
     _open_reaction_window(state, _reaction_window(queue, event.value, moment.value, context))
+
+
+def _join_window_queue(window: TimingWindow, player_ids: Collection[str]) -> None:
+    """Appends players with new offers for the open window to its queue (MUTATES).
+
+    A responder already in the remaining tail keeps their place. Offers of one ``fire`` are
+    already in 54.2 order; separate fires of the same event and moment keep the order the
+    engine fired them in (R_abilities rules-reference/16-17)."""
+    for player_id in player_ids:
+        if player_id not in window.queue[window.cursor:]:
+            window.queue = [*window.queue, player_id]
+
+
+def _context_key(ctx: Mapping[str, Any]) -> dict[str, Any]:
+    """The event-occurrence context of an offer/window, without answer or framing keys."""
+    ignored = (*_ANSWER_KEYS, "event", "moment")
+    return {k: v for k, v in ctx.items() if k not in ignored}
+
+
+def _join_open_reaction_window(
+    state: GameState,
+    player_ids: Collection[str],
+    event: str,
+    moment: str,
+    offer_ctx: Mapping[str, Any],
+) -> bool:
+    """Joins ``player_ids`` to an open REACTION window for the same event, moment and event
+    context, and settles the queue (MUTATES). Returns True when a window is still open (nothing
+    to open); offers of another event/moment/occurrence stay parked in ``pending_offers``
+    (RULES.md 54.7 b)."""
+    window = _reaction_window_for_queue(state)
+    if state.pending_window is None:
+        return False
+    if (
+        window is not None
+        and (window.context.get("event"), window.context.get("moment")) == (event, moment)
+        and _context_key(window.event_ctx) == _context_key(offer_ctx)
+    ):
+        _join_window_queue(window, player_ids)
+    if window is not None:
+        _settle_queue(state)
+    return state.pending_window is not None
+
+
+def _reaction_window_for_queue(state: GameState) -> TimingWindow | None:
+    """The REACTION window whose queue may move now: the open one, or the one a limit window
+    interrupted into ``suspended_window`` (``timing.interrupt``, RULES.md 42.1)."""
+    window = state.pending_window
+    if window is not None and window.window_type is WindowType.REACTION:
+        return window
+    suspended = state.suspended_window
+    if (
+        window is not None
+        and window.window_type in timing.LIMIT_WINDOWS
+        and suspended is not None
+        and suspended.window_type is WindowType.REACTION
+    ):
+        return suspended
+    return None
+
+
+def _close_reaction_window(state: GameState, window: TimingWindow) -> None:
+    """Closes a completed REACTION window, leaving a limit window above it untouched."""
+    if state.pending_window is window:
+        timing.set_pending_window(state, None)
+    elif state.suspended_window is window:
+        state.suspended_window = None
 
 
 def _open_reaction_window(state: GameState, window: TimingWindow) -> None:
     """Opens a new REACTION window (MUTATES); offers declined in an earlier one are gone."""
     state.declined_offers = []
     timing.set_pending_window(state, window)
+    _settle_queue(state)
 
 
 def _reaction_window(
@@ -451,12 +545,17 @@ def open_offers_window(state: GameState, result: FireResult, event: GameEvent,
     gdy nic innego nie trwa (MUTUJE). Np. „after primary” (Peace Accords), gdy nikt nie robi
     secondary - inaczej oferty czekają w oknie secondary (RULES.md 62.9)."""
     pending = {o.id for o in state.pending_offers}
-    offered = {o.player_id for o in result.offers if o.id in pending}
-    if not offered or state.pending_window is not None:
+    live = [o for o in result.offers if o.id in pending]
+    offered = {o.player_id for o in live}
+    if not offered:
+        return
+    ordered = [pid for pid in resolution_order(state) if pid in offered]
+    if _join_open_reaction_window(
+        state, ordered, event.value, moment.value, live[0].ctx
+    ):
         return
     _open_reaction_window(state, _reaction_window(
-        [pid for pid in resolution_order(state) if pid in offered], event.value, moment.value,
-        next(o.ctx for o in result.offers if o.id in pending),
+        ordered, event.value, moment.value, live[0].ctx
     ))
 
 
@@ -485,12 +584,14 @@ def restore_offers(
     if not kept:
         return
     state.pending_offers = [*state.pending_offers, *kept]
-    if state.pending_window is not None:
-        return
     offered = {o.player_id for o in kept}
+    ordered = [pid for pid in resolution_order(state) if pid in offered]
+    if _join_open_reaction_window(
+        state, ordered, event.value, moment.value, kept[0].ctx
+    ):
+        return
     _open_reaction_window(state, _reaction_window(
-        [pid for pid in resolution_order(state) if pid in offered], event.value, moment.value,
-        kept[0].ctx,
+        ordered, event.value, moment.value, kept[0].ctx
     ))
 
 
@@ -752,8 +853,13 @@ def offers_for(state: GameState, player_id: str) -> list[PendingOffer]:
 
 def _settle_queue(state: GameState) -> None:
     """Skips REACTION responders with no offers; a complete queue closes the window (MUTATES)."""
-    window = state.pending_window
-    if window is None or window.window_type is not WindowType.REACTION:
+    window = _reaction_window_for_queue(state)
+    if window is None:
+        return
+    current = window.current_responder
+    if current is not None and current in _ANSWER_IN_FLIGHT:
+        # The responder's accepted offer is being resolved: their taken offer may be renewed
+        # by the hook (``repeat_offer``), so an empty ``offers_for`` is not "no turn".
         return
     # Gracz, którego oferty wygasły po zdolności poprzednika (Nova Seed -> Foresight), nie
     # dostaje tury w kolejce - nie ma na co odpowiadać.
@@ -765,7 +871,7 @@ def _settle_queue(state: GameState) -> None:
         window.responded = [*window.responded, window.current_responder]
         window.cursor += 1
     if window.is_complete:
-        timing.set_pending_window(state, None)
+        _close_reaction_window(state, window)
         state.declined_offers = []  # everybody declined in a row: the window is over (8.3)
 
 
@@ -777,8 +883,8 @@ def _advance_window(state: GameState, player_id: str, *, resolved: bool = False)
     player with more optional offers goes to the back of the queue when someone after them still
     has offers. A mandatory follow-up of the same ability keeps the turn (rules-reference/7).
     """
-    window = state.pending_window
-    if window is None or window.window_type is not WindowType.REACTION:
+    window = _reaction_window_for_queue(state)
+    if window is None:
         return
     if window.current_responder != player_id:
         return
@@ -803,7 +909,9 @@ def add_offer(state: GameState, offer: PendingOffer) -> None:
     """Adds an offer made outside an event - a requested deal (RULES.md 54.15) - and opens a
     REACTION window for its decider when nothing else is open (MUTATES)."""
     state.pending_offers = [*state.pending_offers, offer]
-    if state.pending_window is None:
+    if not _join_open_reaction_window(
+        state, [offer.player_id], offer.event, offer.moment, offer.ctx
+    ):
         _open_reaction_window(
             state, _reaction_window([offer.player_id], offer.event, offer.moment, offer.ctx)
         )
@@ -966,7 +1074,7 @@ def accept_offer(
     )
     cleaned = offer_inputs.validate_params(inputs, dict(params or {}))
     context = {**offer.ctx, "decider": player_id, "params": cleaned, "accepted": True}
-    with _resolving(hook, owner), spend_forms.answer_scope(owner, context):
+    with _resolving(hook, owner), spend_forms.answer_scope(owner, context), _answering(player_id):
         hook.fn(work, owner, context)
     _drop_stale_offers(work, offer)
     _reopen_for_decliners(work, offer, player_id)

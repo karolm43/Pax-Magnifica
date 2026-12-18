@@ -105,6 +105,11 @@ def _refresh_after_dice_change(
     for pid in (combat.defender, combat.attacker):
         if pid == NEUTRAL_PLAYER_ID:
             _auto_assign_neutral(state, grid, registry, pid)
+    if combat.step is CombatStep.TRIGGERS and combat.resume == _RESUME_ASSIGN:
+        # After-roll offers (Antimass Deflectors, ...) still hold the open REACTION window:
+        # keep that window and its queue; ``resume_after_triggers`` opens hit assignment once
+        # the offers resolve (with the updated hits).
+        return state
     queue = [
         pid
         for pid in (combat.defender, combat.attacker)

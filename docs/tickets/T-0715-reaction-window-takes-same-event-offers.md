@@ -1,7 +1,7 @@
----
+﻿---
 id: T-0715
 title: An offer for the open REACTION window's event joins its queue; responders without offers are skipped (PAX fuzz stalls)
-status: open
+status: done
 owner: builder
 scope: backend
 created: 2026-12-18
@@ -73,3 +73,44 @@ into `fuzz_reports/pax/`.
 
 - Bot strategy (`src/engine/**`), unless the replay shows a separate engine bug. In that case record it and stop.
 - Frontend (T-0707 owns the decision surface).
+
+## Result
+
+### Scope extension (orchestrator, 2026-12-18)
+
+Seeds 2/84 exposed a separate cause outside `triggers.py`: `battle_rerolls._refresh_after_dice_change` overwrote an open after-roll REACTION window's queue while `CombatStep.TRIGGERS` (`_RESUME_ASSIGN`). Scope was extended to `src/core/battle_rerolls.py` plus its regression test in `tests/test_relics.py`. Seed 44 additionally exposed that a lapsed offer inside a REACTION window suspended behind a `FLEET_POOL` limit window never advanced the suspended queue; fixed in `triggers.py` (`_reaction_window_for_queue` / `_close_reaction_window`) with a regression test in `tests/test_triggers.py`. No further out-of-scope cause remained.
+
+### Changed files
+
+- `docs/rules/R54.md` — 54.7 (b): one sentence (same-event offer belongs to the open REACTION window, owner joins in 54.2 order, responders without offers are skipped; source `R_abilities` rules-reference/16-17, notes/8.1).
+- `src/core/triggers.py`:
+  - `_publish_offers` / `open_offers_window` / `restore_offers` / `add_offer`: an offer published while a REACTION window for the same event, moment and occurrence context is open joins its queue (appended in fire order; one fire's offers are already in 54.2 order); the queue is settled on open and after publishing; a stale/complete window closes and a new window opens for the just-published offers if nothing else is open; offers of another event/moment/occurrence stay parked in `pending_offers` (54.7 b).
+  - `_reaction_window_for_queue` / `_close_reaction_window`: `_settle_queue` / `_advance_window` now also advance/close a REACTION window suspended behind a `FLEET_POOL`/`CAPACITY` limit window (seed 44) without disturbing the limit window.
+  - `_ANSWER_IN_FLIGHT` (module-level mutable `set[str]`, same process-wide pattern as `_RESOLVING`): marks players whose accepted-offer hook is running so `_settle_queue` does not skip them before `repeat_offer` can renew their offer (Sardakk Exotrireme II). It is never stored in `GameState`/saves; `_answering(player_id)` always clears it in a `finally` block and is nested-safe (`nested = player_id in _ANSWER_IN_FLIGHT`, only non-nested exit discards). Separate pytest/fuzz workers are separate processes.
+- `src/core/battle_rerolls.py` — `_refresh_after_dice_change` returns after updating dice hits/log/`pending_hits` when `combat.step is CombatStep.TRIGGERS and combat.resume == _RESUME_ASSIGN`, keeping the open after-roll REACTION window and its offers; hit assignment opens with the recomputed hits once the offers resolve (`resume_after_triggers` -> `_open_assign`).
+- `tests/test_triggers.py` — new tests: same-event offer joins and skips a responder without offers; different-event offer stays parked; mandatory same-event offer answered before close; 54.2 order in action and agenda phases; open-window settling; suspended REACTION behind a limit window advances/closes on lapse.
+- `tests/test_relics.py` — new regression test `test_die_change_keeps_after_roll_reaction_window` (Heart of Ixth die change during `CombatStep.TRIGGERS` keeps the open REACTION window/offer; hit assignment opens after the offer is declined).
+
+### QA
+
+- `uv run pytest -q tests/test_triggers.py tests/test_timing.py tests/test_ruling_coverage.py` — 76 passed.
+- `uv run pytest -q tests/test_triggers.py tests/test_timing.py tests/test_ruling_coverage.py tests/test_relics.py tests/test_pax_relics_a.py tests/rulings_general/test_rulings_relics.py` — 326 passed.
+- `uv run pytest -q -n auto tests/rulings_general tests/factions` — 3718 passed.
+- `uv run ruff check src/core/triggers.py src/core/battle_rerolls.py tests/test_triggers.py tests/test_relics.py` — clean.
+- `uv run mypy src/core/triggers.py src/core/battle_rerolls.py tests/test_triggers.py tests/test_relics.py` — clean.
+- Fuzz replays (all on final code; ticket commands were extended with the reports' params/rounds because default `mixed` rounds=4 stopped before the recorded stall steps; outputs under `C:/Users/Karol/AppData/Local/Temp/opencode/fuzz_t0715`, never `fuzz_reports/pax/`):
+  - `uv run python -m tests.engine.fuzz --content pax --scenario mixed --replay 2 --rounds 8 --until-vp 10 --faction argent --illegal 0.1 --deal-rotation --components --web-data-every 5 --out C:/Users/Karol/AppData/Local/Temp/opencode/fuzz_t0715` — `OK seed=2 mixed players=3 round=8 steps=655` (old stall: round 7, step 584).
+  - `uv run python -m tests.engine.fuzz --content pax --scenario mixed --replay 44 --rounds 6 --until-vp 10 --faction keleresa --illegal 0.1 --deal-rotation --components --web-data-every 5 --out C:/Users/Karol/AppData/Local/Temp/opencode/fuzz_t0715` — `OK seed=44 mixed players=6 round=6 steps=909` (old stall: round 5, step 906).
+  - `uv run python -m tests.engine.fuzz --content pax --scenario late --replay 84 --rounds 9 --until-vp 10 --faction naalu --illegal 0.1 --deal-rotation --components --web-data-every 5 --out C:/Users/Karol/AppData/Local/Temp/opencode/fuzz_t0715` — `1 games, 1807 steps, 0 failed` (old stall: round 8, step 1629).
+- Skipped: full repo `tests/` run and frontend checks (untouched); no engine changes needed.
+- `uv run pytest -q tests/test_tickets.py` — T-0715 itself follows the contract; the suite currently fails only on another worker's untouched `docs/tickets/T-0710-battle-and-invasion-scenes-fit.md` (`status 'in_progress'` with underscore).
+
+### Anti-vacuity
+
+- Triggers join/settle tests — with the fix temporarily reverted (`_join_open_reaction_window` parked without joining/settling; `_open_reaction_window` without `_settle_queue`): `test_same_event_offer_joins_open_window_and_skips_responder_without_offers` failed at `assert window.queue == ["p2", "p3"]` (`['p2']`); `test_mandatory_same_event_offer_is_answered_before_window_closes` failed at `assert window is not None and window.current_responder == "p2"` (`'p1'`); `test_same_event_offers_keep_54_2_order_in_action_and_agenda` failed at `assert window.queue == ["p2", "p3", "p1"]` (`['p2']`); `test_open_window_skips_responders_without_offers_and_closes_empty` failed at `assert state.pending_window.responded == ["p1"]` (`[]`). After restore: all green (76 passed). `test_other_event_offer_stays_parked_behind_open_reaction_window` stayed green throughout (guard, expected).
+- Suspended-window test — with the suspended branch removed from `_reaction_window_for_queue`: `test_lapsed_offer_advances_reaction_window_suspended_behind_limit` failed at `assert state.suspended_window is None` (still REACTION `queue=['p1']`). After restore: green (326 passed combined).
+- Battle reroll test — with the `CombatStep.TRIGGERS` guard removed: `test_die_change_keeps_after_roll_reaction_window` failed at `assert adjusted.pending_window.queue == ["p2"]` (`['p1']`, exact seed-2/84 corruption). After restore: green (326 passed combined).
+
+### Open questions
+
+None.

@@ -557,6 +557,140 @@ def test_oferta_przy_otwartym_oknie_czeka_w_stanie() -> None:
     assert state.pending_window.window_type is WindowType.SPACE_CANNON  # cudze okno nietknięte
 
 
+def test_lapsed_offer_advances_reaction_window_suspended_behind_limit(
+    registry: StaticDataRegistry,
+) -> None:
+    """A FLEET_POOL/CAPACITY limit window interrupts a REACTION window; a lapsed responder
+    still moves the suspended queue, so closing the limit does not restore a stale window
+    (PAX fuzz seed 44)."""
+    state = _state()
+    with rules_hooks.temporary_hooks():
+        empty, _real = _register_offer_hooks()
+        state.pending_offers = [_mandatory_offer(empty, "p1")]
+        state.pending_window = TimingWindow(
+            window_type=WindowType.FLEET_POOL, queue=["p1"], context={"position": "101"}
+        )
+        state.suspended_window = TimingWindow(
+            window_type=WindowType.REACTION, queue=["p1"], cursor=0,
+            context={"event": "turn", "moment": "end"},
+        )
+        triggers.drop_unanswerable_offers(state)
+    assert state.pending_offers == []
+    assert state.pending_window is not None
+    assert state.pending_window.window_type is WindowType.FLEET_POOL
+    assert state.suspended_window is None  # the stale REACTION window completed and closed
+
+
+def test_same_event_offer_joins_open_window_and_skips_responder_without_offers() -> None:
+    """An offer for the open REACTION window's event joins its queue; a responder with no
+    offer is skipped (RULES.md 54.7 b, R_abilities rules-reference/16-17, notes/8.1)."""
+    state = _state(phase=Phase.ACTION, active_player_id="p1")
+    for pid, card in (("p1", 5), ("p2", 1), ("p3", 3)):
+        state.players[pid].strategy_cards = [card]
+    assert triggers.resolution_order(state) == ["p1", "p2", "p3"]
+    _reaction_window(state, ["p2"])  # p2 is waiting although it has no offer
+    with rules_hooks.temporary_hooks():
+        rules_hooks.on_event(
+            GameEvent.TURN, Moment.END, LAW, optional=True, label="Same event may",
+            condition=lambda _s, pid, _c: pid == "p3",
+        )(lambda *_a: None)
+        triggers.fire(state, GameEvent.TURN, Moment.END)
+    assert [o.player_id for o in state.pending_offers] == ["p3"]
+    window = state.pending_window
+    assert window is not None and window.window_type is WindowType.REACTION
+    assert window.queue == ["p2", "p3"]  # p3 joins after p2 in 54.2 order
+    assert window.responded == ["p2"] and window.current_responder == "p3"
+
+
+def test_other_event_offer_stays_parked_behind_open_reaction_window() -> None:
+    """An offer of another event/moment keeps waiting in ``pending_offers`` (54.7 b)."""
+    state = _state()
+    state.pending_window = TimingWindow(
+        window_type=WindowType.REACTION, queue=["p1"], cursor=0,
+        context={"event": "turn", "moment": "start"},
+    )
+    with rules_hooks.temporary_hooks():
+        rules_hooks.on_event(GameEvent.TURN, Moment.END, LAW, optional=True, label="Other may")(
+            lambda *_a: None
+        )
+        triggers.fire(state, GameEvent.TURN, Moment.END)
+    assert len(state.pending_offers) == 3
+    window = state.pending_window
+    assert window is not None
+    assert window.queue == ["p1"] and window.current_responder == "p1"
+    assert window.context == {"event": "turn", "moment": "start"}
+
+
+def test_mandatory_same_event_offer_is_answered_before_window_closes(
+    registry: StaticDataRegistry,
+) -> None:
+    """A mandatory same-event offer joins the open window and is answered, not skipped (54.7 b)."""
+    state = _state()
+    _reaction_window(state, ["p1"])  # p1 has no offer
+    with rules_hooks.temporary_hooks():
+        rules_hooks.on_event(
+            GameEvent.TURN, Moment.END, LAW, decide=True, label="Mandatory same event",
+            condition=lambda _s, pid, _c: pid == "p2",
+            inputs=lambda _s, _r, _p, _c: _CHOICE,
+        )(lambda *_a: None)
+        triggers.fire(state, GameEvent.TURN, Moment.END)
+        window = state.pending_window
+        assert window is not None and window.current_responder == "p2"
+        assert [(o.player_id, o.mandatory) for o in state.pending_offers] == [("p2", True)]
+        after = triggers.accept_offer(state, "p2", state.pending_offers[0].id, {"x": "a"})
+    assert after.pending_offers == []
+    assert after.pending_window is None  # closed only after the mandatory offer was answered
+
+
+def test_same_event_offers_keep_54_2_order_in_action_and_agenda() -> None:
+    """Joining offers are inserted in 54.2 order: initiative from the active player, or
+    clockwise from the speaker in the agenda phase (R_abilities rules-reference/16-17)."""
+    state = _state(phase=Phase.ACTION, active_player_id="p2")
+    for pid, card in (("p1", 5), ("p2", 1), ("p3", 3)):
+        state.players[pid].strategy_cards = [card]
+    assert triggers.resolution_order(state) == ["p2", "p3", "p1"]
+    _reaction_window(state, ["p2"])  # the first responder in 54.2 order waits, no offer yet
+    with rules_hooks.temporary_hooks():
+        rules_hooks.on_event(GameEvent.TURN, Moment.END, LAW, optional=True, label="All may")(
+            lambda *_a: None
+        )
+        triggers.fire(state, GameEvent.TURN, Moment.END)
+    window = state.pending_window
+    assert window is not None
+    assert window.queue == ["p2", "p3", "p1"]  # 54.2 order, p2 kept once
+    assert window.current_responder == "p2"
+
+    agenda = _state(phase=Phase.AGENDA, speaker_id="p3")
+    assert triggers.resolution_order(agenda) == ["p3", "p1", "p2"]
+    _reaction_window(agenda, ["p3"])
+    with rules_hooks.temporary_hooks():
+        rules_hooks.on_event(GameEvent.TURN, Moment.END, LAW, optional=True, label="All may")(
+            lambda *_a: None
+        )
+        triggers.fire(agenda, GameEvent.TURN, Moment.END)
+    agenda_window = agenda.pending_window
+    assert agenda_window is not None
+    assert agenda_window.queue == ["p3", "p1", "p2"]  # clockwise from the speaker
+
+
+def test_open_window_skips_responders_without_offers_and_closes_empty() -> None:
+    """Settling the queue on open skips a responder with no offers and closes an empty one."""
+    state = _state()
+    state.pending_offers = [_waiting_offer("p2", 1)]
+    triggers._open_reaction_window(
+        state, triggers._reaction_window(["p1", "p2"], "turn", "end", {"subject": "p1"})
+    )
+    assert state.pending_window is not None
+    assert state.pending_window.responded == ["p1"]
+    assert state.pending_window.current_responder == "p2"
+
+    empty = _state()
+    triggers._open_reaction_window(
+        empty, triggers._reaction_window(["p1"], "turn", "end", {"subject": "p1"})
+    )
+    assert empty.pending_window is None
+
+
 def test_oferta_wymaga_wciaz_posiadanego_zrodla() -> None:
     state = _state()
     with rules_hooks.temporary_hooks():

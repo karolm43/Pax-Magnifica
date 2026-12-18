@@ -1128,6 +1128,53 @@ def test_adjust_die_with_heart_of_ixth(
         )
 
 
+def test_die_change_keeps_after_roll_reaction_window(
+    registry: StaticDataRegistry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A relic die change while an after-roll REACTION window is open (TRIGGERS) must keep
+    that window's queue and offers; hit assignment opens only after the offers resolve."""
+    grid = build_demo_grid(registry)
+    state = _combat_state(registry, ["heartofixth"])
+    state.decks.agenda_laws["spy_law"] = "for"
+    state.systems["101"].space_units = {"p1": {"carrier": 1}, "p2": {"cruiser": 1}}
+    monkeypatch.setattr(battle, "roll_dice", _fixed_dice(9))
+    law = rules_hooks.HookSource(rules_hooks.SOURCE_AGENDA, "spy_law")
+    with rules_hooks.temporary_hooks():
+        rules_hooks.on_event(
+            GameEvent.COMBAT_ROLL, Moment.AFTER, law, optional=True,
+            label="Test after-roll reaction",
+            condition=lambda _s, pid, c: pid == "p2" and c.get("player") == "p2",
+        )(lambda *_a: None)
+        state = battle.roll_round(state, grid, registry)
+        assert state.active_combat is not None
+        assert state.active_combat.step is CombatStep.TRIGGERS
+        assert state.pending_window is not None
+        assert state.pending_window.window_type is WindowType.REACTION
+        assert state.pending_window.queue == ["p2"]
+        # p1's carrier hits on 9 and misses on 8: lowering its die changes the hits, but
+        # p2's after-roll offer still owns the open REACTION window (p2 is not replaced by
+        # the hit-assignment queue ["p1"]).
+        adjusted = battle_rerolls.adjust_die_with_relic(
+            state, grid, registry, "p1", target="p1", entry_index=0, die_index=0, delta=-1
+        )
+        assert adjusted.active_combat is not None
+        assert adjusted.active_combat.rolls["p1"][0]["dice"][0] == 8
+        assert adjusted.active_combat.pending_hits["p1"] > 0
+        assert adjusted.pending_window is not None
+        assert adjusted.pending_window.window_type is WindowType.REACTION
+        assert adjusted.pending_window.queue == ["p2"]
+        assert adjusted.pending_window.current_responder == "p2"
+        assert [o.player_id for o in adjusted.pending_offers] == ["p2"]
+        # Once the offer is answered, hit assignment opens with the recalculated hits.
+        offer = adjusted.pending_offers[0]
+        declined = offers.decline(adjusted, grid, registry, "p2", offer.id)
+        assert declined.active_combat is not None
+        assert declined.active_combat.step is CombatStep.ASSIGN
+        assert declined.pending_window is not None
+        assert declined.pending_window.window_type is WindowType.COMBAT_ASSIGN_HITS
+        assert declined.pending_window.queue == ["p1"]
+
+
 def test_thalnos_reroll_destroys_units_without_hits(
     registry: StaticDataRegistry, monkeypatch: pytest.MonkeyPatch
 ) -> None:
