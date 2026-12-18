@@ -17,6 +17,10 @@ cropped by an ``overflow:hidden`` frame - a real crop, the surrounding UI is nev
 rasterized with the Playwright CLI that already ships in ``frontend/node_modules``. The frontend
 analogue of this tool is ``frontend/scripts/fx-sheets.mjs`` (unit previews).
 
+By default only shots from the last full sweep run (``catalogue.json``'s ``last_full_run``)
+or newer narrowed re-shoots are used, so leftover screenshots from earlier runs never reach
+the sheets; ``--include-stale`` restores the unfiltered gallery (T-0709).
+
 Run: uv run python scripts/window_sheets.py
 Output: fuzz_reports/windows/sheets/sheet_<nn>.png + index.md (git-ignored).
 
@@ -33,6 +37,7 @@ import struct
 import subprocess
 import sys
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from math import ceil
 from pathlib import Path
 from typing import Any, cast
@@ -40,6 +45,7 @@ from typing import Any, cast
 ROOT = Path(__file__).resolve().parents[1]
 SHOTS = ROOT / "fuzz_reports" / "windows" / "shots"
 OUT = ROOT / "fuzz_reports" / "windows" / "sheets"
+CATALOGUE_NAME = "catalogue.json"
 FRONTEND = ROOT / "frontend"
 
 #: Selection preference, cheapest review first: official flow beats the pax variant.
@@ -72,6 +78,8 @@ class Shot:
     rects: tuple[tuple[float, float, float, float], ...]
     failed: tuple[str, ...]
     load_error: str | None
+    #: ISO start time of the sweep process that wrote this sidecar (T-0709).
+    run: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -182,6 +190,7 @@ def _read_sidecar(path: Path, content: str) -> Shot | None:
         return None
     png = _png_path(path, data)
     load_error = data.get("load_error")
+    run = data.get("run")
     return Shot(
         key=key,
         content=content,
@@ -191,35 +200,112 @@ def _read_sidecar(path: Path, content: str) -> Shot | None:
         rects=tuple(_rects(data.get("windows"))),
         failed=_failed_checks(data),
         load_error=load_error if isinstance(load_error, str) and load_error else None,
+        run=run if isinstance(run, str) and run else None,
     )
 
 
-def _rank(shot: Shot) -> tuple[int, int, int, str]:
-    """Missing image last, then WIDTH_ORDER (2560 -> 1366 -> 1920), then official / pax / flows."""
+def _run_rank(shot: Shot) -> float:
+    """Newer sweep runs rank first; missing or unreadable run ids rank last."""
+    if not shot.run:
+        return float("inf")
+    try:
+        stamp = datetime.fromisoformat(shot.run.replace("Z", "+00:00"))
+    except ValueError:
+        return float("inf")
+    if stamp.tzinfo is None:
+        stamp = stamp.replace(tzinfo=UTC)
+    return -stamp.timestamp()
+
+
+def _rank(shot: Shot) -> tuple[int, float, int, int, str]:
+    """Missing image last, then newest run, WIDTH_ORDER, content and filename."""
     content = (
         CONTENT_ORDER.index(shot.content) if shot.content in CONTENT_ORDER else len(CONTENT_ORDER)
     )
     width = _width(shot)
     width_rank = WIDTH_ORDER.index(width) if width in WIDTH_ORDER else len(WIDTH_ORDER)
-    return (0 if shot.size else 1, width_rank, content, shot.json_path.name)
+    return (0 if shot.size else 1, _run_rank(shot), width_rank, content, shot.json_path.name)
 
 
 def _width(shot: Shot) -> int:
     return shot.size[0] if shot.size else 0
 
 
-def collect_shots() -> dict[str, list[Shot]]:
-    """Every sidecar under ``shots/<content>/`` grouped by its key string."""
+def _catalogue_last_full_run(catalogue_path: Path) -> tuple[str | None, str | None]:
+    """Read ``last_full_run`` from the sweep catalogue; returns ``(value, warning)``."""
+    if not catalogue_path.is_file():
+        return None, f"warning: {_relative(catalogue_path)} is missing - keeping every shot"
+    try:
+        data = _load_json(catalogue_path)
+    except (OSError, json.JSONDecodeError):
+        return None, f"warning: {_relative(catalogue_path)} is unreadable - keeping every shot"
+    value = data.get("last_full_run")
+    if not isinstance(value, str) or not value:
+        return (
+            None,
+            f"warning: {_relative(catalogue_path)} has no last_full_run - keeping every shot",
+        )
+    return value, None
+
+
+def _filter_stale(
+    by_key: dict[str, list[Shot]], last_full_run: str
+) -> tuple[dict[str, list[Shot]], dict[str, int]]:
+    """Keep shots whose ``run`` equals ``last_full_run`` or is newer; count drops per content."""
+    kept: dict[str, list[Shot]] = {}
+    dropped: dict[str, int] = {}
+    for key, shots in by_key.items():
+        fresh = [shot for shot in shots if shot.run is not None and shot.run >= last_full_run]
+        for shot in shots:
+            if shot.run is None or shot.run < last_full_run:
+                dropped[shot.content] = dropped.get(shot.content, 0) + 1
+        if fresh:
+            kept[key] = fresh
+    return kept, dropped
+
+
+def _report_dropped(dropped: dict[str, int]) -> None:
+    if not dropped:
+        print("dropped 0 stale sidecar(s)")
+        return
+    for content in CONTENT_ORDER:
+        count = dropped.get(content, 0)
+        if count:
+            print(f"dropped {count} stale sidecar(s) from {content}")
+
+
+def collect_shots(
+    shots_dir: Path = SHOTS, *, include_stale: bool = False
+) -> dict[str, list[Shot]]:
+    """Every sidecar under ``shots/<content>/`` grouped by its key string.
+
+    By default only shots from ``catalogue.json``'s ``last_full_run`` or newer are kept.
+    ``include_stale`` restores the unfiltered gallery; a missing catalogue or a gallery
+    with no run ids anywhere warns and keeps everything.
+    """
     by_key: dict[str, list[Shot]] = {}
     for content in CONTENT_ORDER:
-        folder = SHOTS / content
+        folder = shots_dir / content
         if not folder.is_dir():
             continue
         for path in sorted(folder.glob("*.json")):
             shot = _read_sidecar(path, content)
             if shot is not None:
                 by_key.setdefault(shot.key, []).append(shot)
-    return by_key
+    if include_stale:
+        return by_key
+    if not any(shot.run for shots in by_key.values() for shot in shots):
+        print("warning: no sidecar carries a run id - keeping every shot", file=sys.stderr)
+        _report_dropped({})
+        return by_key
+    last_full_run, warning = _catalogue_last_full_run(shots_dir / CATALOGUE_NAME)
+    if last_full_run is None:
+        print(warning or "warning: no last_full_run - keeping every shot", file=sys.stderr)
+        _report_dropped({})
+        return by_key
+    kept, dropped = _filter_stale(by_key, last_full_run)
+    _report_dropped(dropped)
+    return kept
 
 
 def _crop_box(shot: Shot) -> tuple[tuple[int, int, int, int], bool]:
@@ -419,6 +505,11 @@ def main(argv: list[str]) -> int:
     parser.add_argument(
         "--only", default="", help="build only sheets holding a key that contains this substring"
     )
+    parser.add_argument(
+        "--include-stale",
+        action="store_true",
+        help="keep shots from older sweep runs as well (skip the last_full_run filter)",
+    )
     args = parser.parse_args(argv)
     out = Path(str(args.out))
     only = str(args.only)
@@ -426,7 +517,7 @@ def main(argv: list[str]) -> int:
     if not (FRONTEND / "node_modules" / "@playwright" / "test").is_dir():
         raise SystemExit("frontend/node_modules is missing - run `npm install` in frontend/")
 
-    by_key = collect_shots()
+    by_key = collect_shots(include_stale=bool(args.include_stale))
     if not by_key:
         raise SystemExit(f"no sidecars under {_relative(SHOTS)}")
     keys = sorted(by_key)

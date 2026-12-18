@@ -1,7 +1,7 @@
----
+﻿---
 id: T-0709
 title: Window contact sheets show only shots from the latest sweep run
-status: open
+status: done
 owner: builder
 scope: mixed
 created: 2026-12-18
@@ -57,3 +57,46 @@ npx eslint e2e/audit/windows.audit.ts
 - Re-running the full sweep.
 - Window checks themselves.
 - Deleting files from `fuzz_reports/windows/shots/`.
+
+## Result
+
+Changed files:
+- `frontend/e2e/audit/windows.audit.ts` - `RUN_ID` (ISO start time per process) written as `run`
+  into every sidecar; `catalogue.json` now carries `run`, `only` and `last_full_run` (full runs set
+  it to `RUN_ID`, narrowed runs preserve the previous catalogue's `last_full_run`).
+- `scripts/window_sheets.py` - sidecar `run` read into `Shot`; `_rank` prefers the newer run;
+  `collect_shots` keeps only shots with `run >= last_full_run` by default, drops sidecars without
+  `run` or older, prints dropped counts per content, warns and keeps everything when the catalogue
+  is missing/unreadable/has no `last_full_run` or when no sidecar has a `run`; `--include-stale`
+  restores the old unfiltered behaviour.
+- `tests/test_window_sheets.py` - added cases for stale drop, newer narrowed shot over full-run
+  shot of the same key, `--include-stale`, missing catalogue warning (keep all), and no-run-anywhere
+  warning (keep all).
+
+QA (all run in this session):
+- `uv run pytest -q tests/test_window_sheets.py` - 8 passed.
+- `uv run ruff check scripts/window_sheets.py tests/test_window_sheets.py` - no issues.
+- `uv run mypy scripts/window_sheets.py tests/test_window_sheets.py` - no issues.
+- `cd frontend && npx tsc --noEmit -p tsconfig.app.json` - no errors.
+- `cd frontend && npx eslint e2e/audit/windows.audit.ts` - no issues.
+- `uv run python scripts/window_sheets.py --help` - shows `--include-stale`.
+- Dry check on today's folder (no committed sheets overwritten; output in temp):
+  `uv run python scripts/window_sheets.py --out C:/Users/Karol/AppData/Local/Temp/opencode/t0709 --only phase=strategy`
+  printed `dropped 0 stale sidecar(s)`, `warning: no sidecar carries a run id - keeping every shot`
+  (stderr), rendered 1 sheet in temp.
+
+Skipped checks: none. Full sweep not re-run (out of scope); committed sheets/shots untouched.
+
+### Anti-vacuity
+
+Temporarily disabled the filter in `scripts/window_sheets.py` (early `return by_key` + old `_rank`
+tuple), ran `uv run pytest -q tests/test_window_sheets.py`: 3 passed, 5 failed -
+- `test_stale_sidecar_dropped` (`tests/test_window_sheets.py:82`) `assert {'fresh-key', 'stale-key'} == {'fresh-key'}`
+- `test_newer_narrowed_shot_kept_over_full_run_shot_of_same_key` (`tests/test_window_sheets.py:98`) `assert 'full__2560.json' == 'narrowed__2560.json'`
+- `test_include_stale_keeps_all` (`tests/test_window_sheets.py:112`) default call kept `stale-key`/`norun-key`
+- `test_missing_catalogue_warns_and_keeps_all` (`tests/test_window_sheets.py:129`) `assert 'dropped 0 stale sidecar(s)' in ''`
+- `test_no_run_anywhere_warns_and_keeps_everything` (`tests/test_window_sheets.py:145`) `assert 'dropped 0 stale sidecar(s)' in ''`
+
+Restored the change: `uv run pytest -q tests/test_window_sheets.py` - 8 passed.
+
+Open questions: none.

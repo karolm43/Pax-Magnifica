@@ -1233,6 +1233,8 @@ const only = (process.env.AUDIT_ONLY ?? "")
   .split(",")
   .map((token) => token.trim())
   .filter(Boolean);
+/** T-0709: one ISO start-time id per sweep process, stamped into every sidecar and catalogue. */
+const RUN_ID = new Date().toISOString();
 const snapshots = collected.snapshots.filter(
   (snap) => only.length === 0 || only.some((token) => snap.key.includes(token) || snap.file.includes(token)),
 );
@@ -1606,6 +1608,7 @@ for (const content of ["official", "flows", "pax"]) {
           }
           const checks = verdict(report, expected, marker);
           writeJson(json, {
+            run: RUN_ID,
             key: snapshot.key,
             content: snapshot.content,
             game_content: snapshot.gameContent,
@@ -1640,8 +1643,26 @@ for (const content of ["official", "flows", "pax"]) {
   });
 }
 
+/**
+ * T-0709: the previous catalogue's `last_full_run`, so a narrowed `AUDIT_ONLY` run keeps the
+ * last full sweep's id instead of forgetting it; `null` when no readable catalogue exists.
+ */
+function previousLastFullRun(): string | null {
+  try {
+    const file = path.join(SHOTS, "catalogue.json");
+    if (!fs.existsSync(file)) return null;
+    const prior = JSON.parse(fs.readFileSync(file, "utf8")) as { last_full_run?: unknown };
+    return typeof prior.last_full_run === "string" && prior.last_full_run
+      ? prior.last_full_run
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 base.afterAll(() => {
   const failed = counters.failedChecks;
+  const lastFullRun = only.length === 0 ? RUN_ID : previousLastFullRun();
   // Coverage describes what the INDEXES contain (every key the sweep is meant to reach), not just
   // the tests of this run: a narrowed `AUDIT_ONLY` run must not report kinds as "never seen".
   const seenKeys = [...new Set(collected.snapshots.map((snap) => snap.key))];
@@ -1653,6 +1674,9 @@ base.afterAll(() => {
   });
   writeJson(path.join(SHOTS, "catalogue.json"), {
     generated: new Date().toISOString(),
+    run: RUN_ID,
+    only,
+    last_full_run: lastFullRun,
     counts: { ...counters, failedChecks: failed },
     missing_indexes: collected.missing,
     keys: seenKeys.length,
