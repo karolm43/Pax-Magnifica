@@ -106,7 +106,7 @@ ticketed as T-0761..T-0767.
 | T-0756 Silver Flame transaction test green (registry bound) | builder | - | `tests/test_transaction.py` | open |
 | T-0757 playtest auto report records the breaking request | builder | - | `src/api/app.py`, `src/api/playtest_watch.py`, `scripts/bug_case.py`, `tests/test_playtest_watch.py`, `tests/test_bug_report_cases.py` | open |
 | T-0758 arena replay of a replay keeps novelty off | builder | - (not while an arena/fuzz CPU run uses `src/arena`) | `src/arena/config.py`, `src/arena/match.py`, `tests/engine/test_arena.py` | open |
-| T-0759 full bot test: runner crash retried on resume, summary counts consistent | builder | before the T-0737 real full run | `scripts/full_bot_test.py`, `tests/test_full_bot_test.py` | open |
+| T-0759 full bot test: runner crash retried on resume, summary counts consistent | builder | before the T-0737 real full run | `scripts/full_bot_test.py`, `tests/test_full_bot_test.py` | done |
 | T-0760 chat launcher in the left column slot | designer | T-0741 committed (extends its spec); never with another e2e run | `frontend/src/domains/chat/**`, `frontend/src/styles/windowSlots.css`, `frontend/e2e/window-slots.e2e.ts` | open |
 | T-0761 window contact sheets skip shots of saves that failed to load | builder | - | `scripts/window_sheets.py`, its test | open |
 | T-0762 replay highlight scrolls into the visible map band | builder | - | `frontend/src/hooks/useScrollToReplayHighlight.ts` (+ test) | open |

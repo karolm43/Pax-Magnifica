@@ -242,6 +242,7 @@ def write_finished_marker(phase_path: Path, record: PhaseRecord) -> None:
 
 def write_skipped_record(phase_path: Path, record: PhaseRecord) -> None:
     write_json_atomic(skipped_marker_path(phase_path), asdict(record))
+    finished_marker_path(phase_path).unlink(missing_ok=True)
 
 
 def load_phase_record(phase_path: Path) -> PhaseRecord | None:
@@ -584,8 +585,9 @@ def render_summary(
     if not groups:
         lines.append("No findings.")
     else:
+        occurrences = sum(group.count for group in groups)
         lines.append(
-            f"{len(findings)} finding(s), {len(groups)} distinct by signature "
+            f"{occurrences} occurrence(s) in {len(groups)} distinct finding(s), by signature "
             "(failure kind + exception type + innermost `src/` frame + decision window key)."
         )
         lines.append("")
@@ -1464,7 +1466,7 @@ def main(argv: list[str] | None = None) -> int:
                 path = phase_dir(run_dir, phase)
                 path.mkdir(parents=True, exist_ok=True)
                 now = _now_text()
-                write_finished_marker(
+                write_skipped_record(
                     path,
                     PhaseRecord(
                         phase=phase,

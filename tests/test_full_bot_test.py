@@ -309,7 +309,7 @@ def test_summary_rendering_dedupes_findings_and_lists_components() -> None:
     summary = fbt.render_summary([saves, deep], findings)
     assert "| saves | done | 0 | 12.5s | 4 | 400 | 30 | [`saves`](saves) |" in summary
     assert "| deep | capped | - | 60.0s | 3 | 900 | 5 |" in summary
-    assert "3 finding(s), 2 distinct by signature" in summary
+    assert "3 occurrence(s) in 2 distinct finding(s)" in summary
     assert "saves, deep" in summary
     assert shared_repro in summary
     assert "2 component(s) never fired: `effect:example_effect`, `hook:example_hook`" in (
@@ -320,3 +320,122 @@ def test_summary_rendering_dedupes_findings_and_lists_components() -> None:
     assert "No findings." in fbt.render_summary([saves], [])
     no_components = fbt.render_summary([saves], [])
     assert "No `--components` phase ran to completion in this run." in no_components
+
+
+def test_runner_error_is_retried_on_resume(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_root = tmp_path / "full"
+    monkeypatch.setattr(fbt, "RUN_ROOT", run_root)
+
+    def boom(*args: object, **kwargs: object) -> fbt.PhaseRecord:
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(fbt, "run_phase", boom)
+    assert fbt.main(["--phases", "api"]) == 1
+
+    run_dir = fbt.latest_run_dir(run_root)
+    assert run_dir is not None
+    api_dir = fbt.phase_dir(run_dir, "api")
+    assert not fbt.has_finished_marker(api_dir)
+    assert fbt.phases_to_run(["api"], run_dir, resume=True) == ["api"]
+    record = fbt.load_phase_record(api_dir)
+    assert record is not None
+    assert record.status == "failed"
+    assert record.reason == "runner error: RuntimeError: boom"
+    summary = (run_dir / fbt.SUMMARY_FILE).read_text(encoding="utf-8")
+    assert "| api | failed |" in summary
+    assert "runner error: RuntimeError: boom" in summary
+
+
+def test_runner_error_after_finished_marker_is_retried_on_resume(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_root = tmp_path / "full"
+    monkeypatch.setattr(fbt, "RUN_ROOT", run_root)
+
+    def fake_run_phase(
+        phase: str,
+        run_dir: Path,
+        *,
+        jobs: int,
+        cap_seconds: float,
+        dry_run: bool = False,
+    ) -> fbt.PhaseRecord:
+        path = fbt.phase_dir(run_dir, phase)
+        path.mkdir(parents=True, exist_ok=True)
+        record = fbt.PhaseRecord(
+            phase=phase,
+            status="done",
+            exit_code=0,
+            wall_seconds=0.0,
+            started="t1",
+            ended="t2",
+            report_path=None,
+            games=None,
+            steps=None,
+            new_seen=None,
+        )
+        fbt.write_finished_marker(path, record)
+        raise RuntimeError("after marker")
+
+    monkeypatch.setattr(fbt, "run_phase", fake_run_phase)
+    assert fbt.main(["--phases", "api"]) == 1
+
+    run_dir = fbt.latest_run_dir(run_root)
+    assert run_dir is not None
+    api_dir = fbt.phase_dir(run_dir, "api")
+    assert not fbt.has_finished_marker(api_dir)
+    assert fbt.phases_to_run(["api"], run_dir, resume=True) == ["api"]
+    record = fbt.load_phase_record(api_dir)
+    assert record is not None
+    assert record.status == "failed"
+    summary = (run_dir / fbt.SUMMARY_FILE).read_text(encoding="utf-8")
+    assert "| api | failed |" in summary
+
+
+def test_summary_header_occurrences_match_count_column() -> None:
+    findings = [
+        fbt.Finding(
+            kind="exception",
+            exception_type="KeyError",
+            src_frame="src/core/a.py:b",
+            window_key="-",
+            bundle="a.json",
+            reproducer="repro a",
+            phase="api",
+            occurrences=2,
+        ),
+        fbt.Finding(
+            kind="exception",
+            exception_type="KeyError",
+            src_frame="src/core/a.py:b",
+            window_key="-",
+            bundle="b.json",
+            reproducer="repro b",
+            phase="api",
+            occurrences=3,
+        ),
+        fbt.Finding(
+            kind="exception",
+            exception_type="ValueError",
+            src_frame="src/core/c.py:d",
+            window_key="-",
+            bundle="c.json",
+            reproducer="repro c",
+            phase="api",
+            occurrences=4,
+        ),
+    ]
+    summary = fbt.render_summary([], findings)
+    lines = summary.splitlines()
+    header = next(line for line in lines if line.startswith("| Failure kind |"))
+    table_start = lines.index(header)
+    counts: list[int] = []
+    for line in lines[table_start + 2 :]:
+        if not line.startswith("|"):
+            break
+        counts.append(int(line.split("|")[5].strip()))
+    assert counts == [5, 4]
+    assert sum(counts) == 9
+    assert "9 occurrence(s) in 2 distinct finding(s)" in summary
