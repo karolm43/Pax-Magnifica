@@ -8,25 +8,25 @@ permissions:
     resource: "*"
     effect: deny
   - action: edit
-    resource: "docs/plans/**"
+    resource: "docs/**"
     effect: allow
   - action: edit
-    resource: "docs/agents/**"
+    resource: "CLAUDE.md"
     effect: allow
   - action: edit
-    resource: "docs/tickets/**"
+    resource: "**/CLAUDE.md"
     effect: allow
   - action: edit
-    resource: "docs/rules/**"
+    resource: "AGENTS.md"
     effect: allow
   - action: edit
-    resource: "docs/rules_pax/**"
+    resource: "GLOSSARY.md"
     effect: allow
   - action: edit
-    resource: "docs/rules_tirules/**"
+    resource: "GLOSSARY-MAP.md"
     effect: allow
   - action: edit
-    resource: "docs/handoff/**"
+    resource: ".agents/**"
     effect: allow
   - action: shell
     resource: "*"
