@@ -24,26 +24,16 @@
   --hud-dialog-max: min(100%, max(460px, calc(calc(100vw / var(--ui-scale)) - var(--activity-w, 0px) - 648px)));
 }
 
+/* Place and caps (the left column, under the clock row, above an open chat):
+   `styles/windowSlots.css`, frame `[data-slot-frame="game-state"]` (T-0740). */
 .gameStateOverlay {
-  position: absolute;
-  left: 12px;
-  top: 12px;
   width: max-content;
   min-width: 260px;
-  max-width: min(420px, calc(calc(100vw / var(--ui-scale)) - 32px));
-  /* Kończy się nad ikoną czatu (lewy dolny róg) - nigdy jej nie zasłania. */
-  max-height: calc(100% - 88px);
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-gutter: stable;
   overscroll-behavior: contain;
   z-index: var(--z-game-state-overlay);
-}
-
-/* Opened over the player areas: under the seat bar. */
-.gameStateOverlay[data-aside] {
-  top: 62px;
-  max-height: calc(100% - 138px);
 }
 
 /* On a phone the plate is the only turn readout, so it stays, but tucked

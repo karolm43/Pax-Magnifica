@@ -486,6 +486,7 @@ export function TurnControls() {
         style={folded ? { ...cardDrag.style, display: "none" } : cardDrag.style}
         data-aside={aside || undefined}
         data-chrome
+        data-window-slot="turn-cards"
         data-draggable-panel
         data-dragging={cardDrag.isDragging || undefined}
       >
@@ -534,6 +535,7 @@ export function TurnControls() {
         style={folded ? { ...actionDrag.style, display: "none" } : actionDrag.style}
         data-aside={aside || undefined}
         data-chrome
+        data-window-slot="turn-actions"
         data-draggable-panel
         data-dragging={actionDrag.isDragging || undefined}
       >

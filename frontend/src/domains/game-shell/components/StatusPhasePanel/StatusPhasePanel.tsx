@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useMemo, useRef, useState, type CSSProperties } from "react";
 import { useParams } from "react-router-dom";
 import {
   IconAlertTriangle,
@@ -29,14 +29,13 @@ import { FleetPoolStatusMeter } from "@/domains/map/components/FleetPoolWarning"
 import { CommandPools } from "@/shared/ui/CommandPools/CommandPools";
 import { ActiveTechs } from "@/shared/ui/ActiveTechs/ActiveTechs";
 import { useDraggablePanel } from "@/hooks/useDraggablePanel";
-import { clientToLayoutPx, layoutViewportSize } from "@/utils/layoutViewport";
 import { useCanActAs } from "@/domains/network/useNetworkMe";
 import { useDeskPlayer } from "../TurnControls/useDeskPlayer";
 import { ObjectiveSpendForm } from "./ObjectiveSpendForm";
 import styles from "./StatusPhasePanel.module.css";
 import { PlayerTag } from "@/shared/ui/PlayerTag";
 import { useActivityContext } from "@/domains/game-shell/components/ActivityPanel/useActivityContext";
-import { findTutorialTarget, TUTORIAL_TARGETS, tutorialTarget } from "@/domains/tutorial/targets";
+import { tutorialTarget } from "@/domains/tutorial/targets";
 import { PHASE_WINDOW } from "@/hooks/useDecisionZone";
 import { MoreBelowCue, useMoreBelow } from "@/shared/ui/MoreBelow";
 
@@ -90,31 +89,6 @@ export function StatusPhasePanel() {
   const { data: webData } = usePlayerData(gameId);
   const { statusScore, statusFinishScoring, statusRedistribute } = useBoardEditor();
   const drag = useDraggablePanel("phase");
-  // The shell publishes the lower slots' widths, but only the game-state
-  // plate's bottom. Measure the upper edges locally, without changing the dock.
-  useLayoutEffect(() => {
-    const panel = drag.el;
-    if (!panel) return;
-    const plate = findTutorialTarget(TUTORIAL_TARGETS.phasePanel);
-    const toolbar = findTutorialTarget(TUTORIAL_TARGETS.mapToolbar);
-    const measure = () => {
-      // Layout px (T-0703): the edges are published as CSS px variables.
-      const left = plate ? clientToLayoutPx(plate.getBoundingClientRect().right) : 0;
-      const right = toolbar
-        ? layoutViewportSize().width - clientToLayoutPx(toolbar.getBoundingClientRect().left)
-        : 0;
-      panel.style.setProperty("--upper-edge", `${Math.max(left, right)}px`);
-    };
-    measure();
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
-    if (plate) observer?.observe(plate);
-    if (toolbar) observer?.observe(toolbar);
-    window.addEventListener("resize", measure);
-    return () => {
-      observer?.disconnect();
-      window.removeEventListener("resize", measure);
-    };
-  }, [drag.el]);
   // Gra sieciowa (RULES.md 44.3): każdy klient decyduje tylko za siebie; reszta = „czeka na”.
   const canActAs = useCanActAs();
   const desk = useDeskPlayer();
@@ -172,6 +146,7 @@ export function StatusPhasePanel() {
       {...tutorialTarget("status-panel")}
       // Okno fazy (U3): centrum Decisions czeka jako „+N”, dymki mapy go nie zasłaniają.
       {...PHASE_WINDOW}
+      data-window-slot="phase"
       data-draggable-panel
       data-dragging={drag.isDragging || undefined}
     >

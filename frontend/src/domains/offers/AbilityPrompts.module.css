@@ -5,38 +5,16 @@
    An open reaction banner owns the top slot: the column starts below it (`--banner-slot-h`,
    T-0434/T-0435). */
 .stack {
-  --decisions-top: max(
-    calc(var(--map-viewport-top, 114px) + 60px),
-    calc(var(--banner-slot-h, 0px) + 8px)
-  );
+  /* Place, width and the free height above the turn panel (anything longer scrolls with a
+     "More below" cue, T-0496): `styles/windowSlots.css`, slot `decisions-column` (T-0740). */
   position: fixed;
-  right: calc(var(--activity-w, 0px) + 16px);
-  top: var(--decisions-top);
   z-index: var(--z-app-modal, 3500);
   /* Bar, the scrolling body, the cue row: the body alone shrinks to the slot (T-0496). */
   display: flex;
   flex-direction: column;
   gap: 6px;
-  width: min(var(--decision-w, 460px), calc(calc(100vw / var(--ui-scale)) - 32px));
-  /* The free slot above the turn panel, never more (T-0496, finding E): the old 240 px floor
-     ran the column under the panel at 1366. The floor left only keeps the bar and the top of a
-     card when there is no slot at all; anything longer scrolls with a "More below" cue. */
-  max-height: max(
-    96px,
-    calc(
-      min(var(--hud-action-top, calc(calc(100vh / var(--ui-scale)) - 360px)), var(--hud-card-top, calc(100vh / var(--ui-scale)))) -
-        var(--decisions-top) - 12px
-    )
-  );
   /* Przezroczysta reszta kolumny nie łapie kliknięć nad mapą - tylko pasek i karty. */
   pointer-events: none;
-}
-
-/* Concurrent trading tables need a column beside the turn controls, not
-   the shallow strip above the player's cards. Leave dragged panels alone. */
-:where(:global(html[data-lh-max-1200])) .stack[data-hud-slot="decisions"]:not([data-collapsed]):has([data-transaction-title]) {
-  right: calc(var(--hud-right-w, var(--activity-w, 0px)) + 12px);
-  max-height: calc(100dvh / var(--ui-scale) - var(--decisions-top) - var(--hand-dock-clear, 0px) - 8px);
 }
 
 /* Only the bar, the rows and the section heading catch clicks; gaps stay click-through. */
@@ -106,6 +84,7 @@
   top: auto;
   right: auto;
   z-index: auto;
+  width: min(var(--decision-w, 460px), 100%);
   max-height: none;
 }
 
@@ -218,8 +197,9 @@
 /* Zwinięte centrum: pastylka w miejscu kolumny (prawy górny róg). */
 .pill {
   position: fixed;
-  right: calc(var(--activity-w, 0px) + 16px);
-  top: calc(var(--map-viewport-top, 114px) + 60px);
+  /* The Decisions column's own corner (windowSlots.css), so an open banner is never covered. */
+  right: var(--slot-right-inset, calc(var(--activity-w, 0px) + 16px));
+  top: var(--slot-right-top, calc(var(--map-viewport-top, 114px) + 60px));
   z-index: var(--z-app-modal, 3500);
   display: inline-flex;
   align-items: center;

@@ -35,7 +35,8 @@
  *  - chess-clock 560 x 70: ChessClockPanel .bar with 8 seats (8 * 64 px + gaps + padding) and
  *    its two text lines.
  *
- * Placeholders may overlap today - T-0740 fixes the default places. Dev-only: the route lives in
+ * Default places (T-0740): the columns of `styles/windowSlots.css`; only `EXCLUSIVE_SLOT_PAIRS` and the
+ * `decision` box over `DECISION_MAY_COVER` may intersect. Dev-only: the route lives in
  * the `devRoutes` block of `main.tsx`; the shipped bundle has no `/dev*` routes at all.
  */
 import {
@@ -203,11 +204,10 @@ function DecisionSlot() {
 /** The game-state plate sits in the real `.gameStateOverlay` wrapper at the map area's corner. */
 function GameStateSlot() {
   return (
-    <div className={mapStyles.gameStateOverlay}>
+    <div className={mapStyles.gameStateOverlay} data-slot-frame="game-state">
       <DraggableSlot
         slot="game-state"
-        className={cx(hud.plate, gameStateStyles.panel)}
-        boxSize={SLOT_SIZES["game-state"]}
+        className={cx(hud.plate, gameStateStyles.panel, styles.gameStateBox)}
       />
     </div>
   );

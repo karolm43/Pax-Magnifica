@@ -2,24 +2,17 @@
 .box {
   /* Kotwica od LEWEJ/GÓRY (nie right/bottom): natywny uchwyt resize w prawym dolnym rogu
      rozciąga wtedy panel w stronę kursora, zamiast przesuwać go w przeciwną stronę. */
+  /* Place and default size (the foot of the action column): `styles/windowSlots.css`, slot
+     `move-route` (T-0740). After a drag the component caps the size to the window edge. */
   position: fixed;
-  /* Domyślnie z zapasem miejsca po prawej, żeby było w co rozciągnąć panel. */
-  left: max(8px, calc(calc(100vw / var(--ui-scale)) - 560px));
-  top: 96px;
   z-index: var(--z-app-modal, 3500);
   display: flex;
   flex-direction: column;
   gap: 10px;
   box-sizing: border-box;
-  width: min(340px, calc(calc(100vw / var(--ui-scale)) - 16px));
-  /* Kończy się nad ręką (slot „dół środek", --hand-dock-clear). */
-  height: min(560px, calc(calc(100vh / var(--ui-scale)) - 112px - var(--hand-dock-clear, 8px)));
   min-width: 260px;
   min-height: 180px;
-  /* Maksimum = miejsce od lewego-górnego rogu do krawędzi okna (komponent nadpisuje po
-     przesunięciu), więc rozciąganie nigdy nie wypycha panelu i nie każe mu „uciekać". */
   max-width: min(552px, calc(calc(100vw / var(--ui-scale)) - 16px));
-  max-height: calc(calc(100vh / var(--ui-scale)) - 104px);
   overflow: auto;
   resize: both;
   padding: 10px 12px 12px;
@@ -28,12 +21,6 @@
   border: 1px solid var(--ds-edge-accent, rgba(252, 211, 77, 0.5));
   background: var(--ds-deck, #0f1420);
   box-shadow: 0 12px 34px rgb(0 0 0 / 0.55);
-}
-
-/* Slot „prawa góra" zajmuje centrum decyzji (AbilityPrompts, 420 px + 16 px marginesu):
-   gdy ma otwarte monity, trasa ruchu startuje na lewo od niego zamiast go przykrywać. */
-:global(body:has([data-hud-slot="decisions"])) .box {
-  left: max(8px, calc(calc(100vw / var(--ui-scale)) - 16px - 420px - 12px - min(340px, calc(calc(100vw / var(--ui-scale)) - 16px))));
 }
 
 /* Leg editor inside the tactical window: same content, flows in the window's step body. */

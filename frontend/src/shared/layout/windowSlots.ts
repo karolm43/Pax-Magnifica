@@ -72,7 +72,38 @@ export const EXCLUSIVE_SLOT_PAIRS: readonly (readonly [WindowSlotId, WindowSlotI
   ["response", "phase"],
   // A movement route box exists only inside a tactical action.
   ["move-route", "phase"],
+  // The Decisions column shrinks to its bar while a ds window is open (DecisionColumn.tsx, T-0435).
+  ["decision", "decisions-column"],
+  // The status panel is a phase window: the Decisions column waits as its bar (T-0435).
+  ["phase", "decisions-column"],
+  // The tactical window is the active seat's, the response window only a non-active seat's.
+  ["action", "response"],
+  // A route draft belongs to the active seat's tactical action; the response is a non-active seat's.
+  ["move-route", "response"],
 ];
+
+/**
+ * Waiting windows the `decision` slot may cover (user decision 2026-12-19, T-0740 option 1).
+ * Below 2560x1440 the centre column can be narrower than a readable decision window; the
+ * decision window then keeps its minimum (~720 px, `--slot-decision-min` in
+ * `styles/windowSlots.css`) and grows left over these slots - the player answers the decision
+ * first, these wait behind it. It never covers any other slot, the top bar or the banner slot.
+ * T-0741's geometric check allows a `decision` box to intersect exactly these slots.
+ */
+export const DECISION_MAY_COVER: readonly WindowSlotId[] = [
+  "action",
+  "response",
+  "move-route",
+  "phase",
+  "game-state",
+  "chat",
+];
+
+/**
+ * Class of the floating decision window's full-screen frame (`AppModal floating`): the
+ * `decision` slot's place in `styles/windowSlots.css` keys on it.
+ */
+export const WINDOW_SLOT_DECISION_CLASS = "window-slot-decision";
 
 /** localStorage key of one slot's saved position. */
 export function slotStorageKey(slot: WindowSlotId): string {

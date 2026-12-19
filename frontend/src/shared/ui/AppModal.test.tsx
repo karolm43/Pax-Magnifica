@@ -11,8 +11,17 @@ import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppModal, useFloatingStack } from "./AppModal";
 import { DecisionFrame } from "./DecisionFrame";
+import { WINDOW_SLOT_DECISION_CLASS } from "@/shared/layout/windowSlots";
 
 const dsCss = readFileSync(resolve(__dirname, "../../ds/ds.module.css"), "utf8");
+const slotsCss = readFileSync(resolve(__dirname, "../../styles/windowSlots.css"), "utf8");
+
+/** The decision slot's frame rule (`.window-slot-decision { ... }`). */
+function decisionRule(): string {
+  const start = slotsCss.indexOf(`.${WINDOW_SLOT_DECISION_CLASS} {`);
+  expect(start).toBeGreaterThanOrEqual(0);
+  return slotsCss.slice(start, slotsCss.indexOf("}", start));
+}
 
 /** Local state of a window's content (like Construction's `pick`): must survive waiting. */
 function Picker() {
@@ -175,16 +184,36 @@ describe("AppModal stacking (T-0435 step 4)", () => {
 });
 
 describe("AppModal below the top bar (T-0435 step 3)", () => {
-  it("a floating frame starts below --map-viewport-top and the banner slot", () => {
+  it("a floating frame takes the decision slot: below --map-viewport-top and the banner slot (T-0740)", () => {
     render(
       <AppModal floating opened onClose={() => undefined} title="Politics">
         body
       </AppModal>,
     );
     const inner = screen.getByRole("dialog", { name: "Politics" }).parentElement as HTMLElement;
-    expect(inner.style.paddingTop).toContain("--map-viewport-top");
+    expect(inner).toHaveClass(WINDOW_SLOT_DECISION_CLASS);
+    // No inline padding may override the slot's place.
+    expect(inner.style.paddingTop).toBe("");
+    expect(inner.style.paddingBottom).toBe("");
+    expect(inner.style.right).toBe("");
+    expect(slotsCss).toMatch(
+      /--slot-top:\s*calc\(max\(var\(--map-viewport-top, 0px\), var\(--banner-slot-h, 0px\)\) \+ var\(--slot-gap\)\)/,
+    );
+    expect(decisionRule()).toMatch(/--ds-modal-top:\s*var\(--slot-decision-top\)/);
+    expect(decisionRule()).toMatch(/padding:\s*var\(--slot-decision-top\)/);
+    // The top never goes above --slot-top: the clock shift is clamped at 0 from below.
+    expect(slotsCss).toMatch(/--slot-decision-top:\s*calc\(\s*var\(--slot-top\) \+\s*clamp\(\s*0px,/);
+  });
+
+  it("a centred (non-floating) window still clears an open banner", () => {
+    render(
+      <AppModal opened onClose={() => undefined} title="Settings">
+        body
+      </AppModal>,
+    );
+    const inner = screen.getByRole("dialog", { name: "Settings" }).parentElement as HTMLElement;
+    expect(inner).not.toHaveClass(WINDOW_SLOT_DECISION_CLASS);
     expect(inner.style.paddingTop).toContain("--banner-slot-h");
-    expect(inner.style.getPropertyValue("--ds-modal-top")).toContain("--map-viewport-top");
   });
 
   it("centres a floating frame in the free band above the measured dock", () => {
@@ -195,9 +224,9 @@ describe("AppModal below the top bar (T-0435 step 3)", () => {
     );
     const dialog = screen.getByRole("dialog", { name: "Politics" });
     const inner = dialog.parentElement as HTMLElement;
-    // The bound is measured from the same top the frame starts at.
-    expect(inner.style.getPropertyValue("--ds-modal-top")).toBe(inner.style.paddingTop);
-    expect(inner.style.paddingBottom).toContain("--hand-dock-clear");
+    // The slot pads the frame down to the measured hand; the window is at most that wide.
+    expect(decisionRule()).toMatch(/calc\(var\(--hand-dock-clear, var\(--slot-dock-reserve\)\) \+ var\(--slot-gap\)\)/);
+    expect(dialog.style.maxWidth).toBe("100%");
     expect(inner.style.alignItems).toBe("center");
     const rule = (name: string) =>
       dsCss.slice(dsCss.indexOf(`:where(.${name})`), dsCss.indexOf("}", dsCss.indexOf(`:where(.${name})`)));

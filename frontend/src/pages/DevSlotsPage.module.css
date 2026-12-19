@@ -55,7 +55,17 @@
   pointer-events: none;
 }
 
+/* The game-state placeholder is the part of the panel visible in its frame: the real frame
+   scrolls a taller panel (windowSlots.css), so the measured box is at most the frame's cap. */
+.gameStateBox {
+  width: 300px;
+  height: min(480px, var(--slot-game-state-h, 480px));
+}
+
+/* The real rail is anchored to the right edge by the toolbar; the placeholder must say so itself
+   (it rendered at the left edge over the left column, T-0740 shots). */
 .rail {
+  right: 0;
   align-items: center;
   justify-content: center;
   padding: 12px;
@@ -135,14 +145,11 @@
   white-space: nowrap;
 }
 
-/* The decision box is 720 px tall until the viewport's floating max-height (AppModal) caps it. */
+/* The decision box is 720 px tall until the floating window's max-height (ds .modalFloating from
+   the decision slot's top, windowSlots.css) caps it - the box never outgrows its window. */
 .decisionBox {
   height: min(
     720px,
-    calc(
-      var(--vh-ui) -
-        max(var(--map-viewport-top, 0px) + 8px, var(--banner-slot-h, 0px) + 8px) -
-        var(--hand-dock-clear, 54px) - 16px
-    )
+    calc(var(--vh-ui) - var(--slot-decision-top) - var(--hand-dock-clear, 54px) - var(--ds-space-md))
   );
 }

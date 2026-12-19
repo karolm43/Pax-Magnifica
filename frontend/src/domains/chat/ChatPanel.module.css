@@ -67,10 +67,9 @@
   text-align: center;
 }
 
+/* Place and height cap (the foot of the left column): `styles/windowSlots.css`, slot `chat`. */
 .panel {
   position: fixed;
-  left: 16px;
-  bottom: 16px;
   z-index: var(--z-chat-panel, 2750);
   display: flex;
   flex-direction: column;

@@ -1,0 +1,236 @@
+/*
+ * Window slots - the default place of every floating window, declared once (T-0740).
+ *
+ * User decision 2026-12-19 (T-0740 option 1): fixed columns, every window capped to its column
+ * and scrolling inside; below 2560x1440 the `decision` window keeps a readable minimum (~720 px)
+ * and may cover only the waiting windows of `DECISION_MAY_COVER`
+ * (`shared/layout/windowSlots.ts`). Nothing covers the top bar or the reaction / held-play banner
+ * slot - the decision window included: every column starts at `--slot-top`.
+ *
+ * Windows mark their positioned element with `data-window-slot="<WindowSlotId>"`; two wrappers
+ * that position a window from outside use their own hook (`data-slot-frame="game-state"`, the
+ * floating modal's `.window-slot-decision` inner). Component CSS keeps only the look (size,
+ * surface, motion); the place lives here. A dragged window sets inline left/top (T-0738) and
+ * leaves these defaults. Layers are not set here (`zIndexVariables.css`).
+ *
+ * Columns, in layout px (T-0703 UI scale), left to right:
+ *
+ *   | left (300)        | action (340-420)    | centre (rest)        | right (300-460)        | Activity
+ *   | chess-clock (top) | action / response   | decision             | map tools (48 high)    | rail
+ *   | game-state        | move-route (foot)   | phase (from the      | decisions-column       |
+ *   | chat (foot)       |                     |  action column on)   | turn-cards, turn-actions (foot)
+ *
+ * Side columns end `--slot-dock-reserve` + gap above the window bottom (the folded hand bar), so
+ * they never jump when the hand opens; the centre windows end above the measured hand
+ * (`--hand-dock-clear`). Optional windows reserve their room only while mounted (`:has`).
+ */
+
+:root {
+  --slot-edge: 16px;
+  --slot-gap: var(--ds-hud-gap, 12px);
+  /* The folded hand bar (`useHudMetric.ts` fallback of --hand-dock-clear). */
+  --slot-dock-reserve: 54px;
+  /* The map tools row at the top of the right column (FloatingMapToolbar). */
+  --slot-tools-h: 48px;
+
+  /* Vertical band: below the top bar AND below an open banner, above the folded hand. */
+  --slot-top: calc(max(var(--map-viewport-top, 0px), var(--banner-slot-h, 0px)) + var(--slot-gap));
+  --slot-bottom: calc(var(--vh-ui) - var(--slot-dock-reserve) - var(--slot-gap));
+  --slot-h: calc(var(--slot-bottom) - var(--slot-top));
+  --slot-centre-bottom: calc(var(--vh-ui) - var(--hand-dock-clear, var(--slot-dock-reserve)) - var(--slot-gap));
+
+  /* Columns. The action and right columns give way (down to 340 / 300) before they touch. */
+  --slot-free-w: calc(var(--vw-ui) - var(--activity-w, 0px));
+  --slot-left-w: 300px;
+  --slot-action-w: clamp(
+    340px,
+    calc(var(--slot-free-w) - 2 * var(--slot-edge) - 3 * var(--slot-gap) - var(--slot-left-w) - var(--decision-w, 460px)),
+    420px
+  );
+  --slot-right-w: clamp(
+    300px,
+    calc(var(--slot-free-w) - 2 * var(--slot-edge) - 3 * var(--slot-gap) - var(--slot-left-w) - var(--slot-action-w)),
+    var(--decision-w, 460px)
+  );
+  --slot-left-x: var(--slot-edge);
+  --slot-action-x: calc(var(--slot-edge) + var(--slot-left-w) + var(--slot-gap));
+  --slot-centre-x: calc(var(--slot-action-x) + var(--slot-action-w) + var(--slot-gap));
+  --slot-right-inset: calc(var(--activity-w, 0px) + var(--slot-edge));
+  --slot-right-x: calc(var(--slot-free-w) - var(--slot-edge) - var(--slot-right-w));
+  --slot-centre-end: calc(var(--slot-right-x) - var(--slot-gap));
+
+  /* Right column: map tools, the Decisions column, then the turn stack at the foot. The turn
+     panels publish their real top edges (--hud-action-top / --hud-card-top); without them the
+     caps below stand in. */
+  --slot-right-top: calc(var(--slot-top) + var(--slot-tools-h));
+  --slot-right-h: calc(var(--slot-bottom) - var(--slot-right-top));
+  --slot-turn-actions-max: calc(var(--slot-right-h) * 0.42);
+  --slot-turn-cards-max: calc(var(--slot-right-h) * 0.36);
+  --slot-turn-actions-top: var(--hud-action-top, calc(var(--slot-bottom) - var(--slot-turn-actions-max)));
+  --slot-turn-cards-top: var(--hud-card-top, calc(var(--slot-turn-actions-top) - 6px - var(--slot-turn-cards-max)));
+
+  /* Left column: the clock row on top and the chat at the foot, each only while shown. */
+  --slot-clock-h: 128px;
+  --slot-clock-reserve: 0px;
+  --slot-chat-h: min(400px, calc(var(--slot-h) * 0.4));
+  --slot-chat-reserve: 0px;
+
+  /* Action column: the movement route box at the foot while a route is drafted. */
+  --slot-route-h: min(560px, calc((var(--slot-h) - var(--slot-gap)) / 2));
+  --slot-route-reserve: 0px;
+
+  /* Centre: the decision window. Narrower than its minimum, it grows left over the waiting
+     windows (DECISION_MAY_COVER), never past the screen edge; reaching the left column it
+     starts below the clock row, which is not a waiting window. */
+  --slot-decision-min: 720px;
+  --slot-decision-left: max(
+    var(--slot-edge),
+    min(var(--slot-centre-x), calc(var(--slot-centre-end) - var(--slot-decision-min)))
+  );
+  --slot-decision-top: calc(
+    var(--slot-top) +
+      clamp(
+        0px,
+        calc((var(--slot-action-x) - var(--slot-gap) - var(--slot-decision-left)) * 1000),
+        var(--slot-clock-reserve)
+      )
+  );
+  /* The status phase panel never shares the screen with the action column's windows. */
+  --slot-phase-w: calc(var(--slot-centre-end) - var(--slot-action-x));
+}
+
+:root:has([data-window-slot="chess-clock"]) {
+  --slot-clock-reserve: calc(var(--slot-clock-h) + var(--slot-gap));
+}
+
+:root:has([data-window-slot="chat"]) {
+  --slot-chat-reserve: calc(var(--slot-chat-h) + var(--slot-gap));
+}
+
+:root:has([data-window-slot="move-route"]) {
+  --slot-route-reserve: calc(var(--slot-route-h) + var(--slot-gap));
+}
+
+/* ── Left column ──────────────────────────────────────────────────────────── */
+
+[data-window-slot="chess-clock"] {
+  position: fixed;
+  left: var(--slot-left-x);
+  top: var(--slot-top);
+  transform: none;
+  max-width: var(--slot-left-w);
+  max-height: var(--slot-clock-h);
+  overflow-y: auto;
+}
+
+[data-slot-frame="game-state"] {
+  --slot-game-state-h: calc(var(--slot-h) - var(--slot-clock-reserve) - var(--slot-chat-reserve));
+  position: fixed;
+  left: var(--slot-left-x);
+  top: calc(var(--slot-top) + var(--slot-clock-reserve));
+  max-width: var(--slot-left-w);
+  max-height: var(--slot-game-state-h);
+}
+
+/* Opened over the player areas: under their seat bar. */
+[data-slot-frame="game-state"][data-aside] {
+  --slot-game-state-h: calc(var(--slot-h) - var(--slot-clock-reserve) - var(--slot-chat-reserve) - 50px);
+  top: calc(var(--slot-top) + var(--slot-clock-reserve) + 50px);
+}
+
+/* The frame is the scroller (MapUI .gameStateOverlay, overflow-y: auto): a panel taller than the
+   cap (agenda variant) scrolls inside it. The panel itself is never capped - it clips its own
+   overflow, so a cap there would cut its lower rows off unreachably (T-0740 review). */
+
+[data-window-slot="chat"] {
+  position: fixed;
+  left: var(--slot-left-x);
+  top: auto;
+  bottom: calc(var(--vh-ui) - var(--slot-bottom));
+  max-width: var(--slot-left-w);
+  max-height: var(--slot-chat-h);
+}
+
+/* ── Action column ────────────────────────────────────────────────────────── */
+
+/* The tactical action keeps this one place for the whole action (UI_DECISIONS (a)); the
+   Space Cannon response of a non-active seat opens in the same place. */
+[data-window-slot="action"],
+[data-window-slot="response"] {
+  position: fixed;
+  left: var(--slot-action-x);
+  top: var(--slot-top);
+  max-width: calc(var(--vw-ui) - 2 * var(--slot-edge));
+  max-height: calc(var(--slot-h) - var(--slot-route-reserve));
+}
+
+[data-window-slot="action"][data-slotted]:not([data-grant-window]),
+[data-window-slot="response"][data-slotted] {
+  max-width: var(--slot-action-w);
+}
+
+[data-window-slot="move-route"] {
+  position: fixed;
+  left: var(--slot-action-x);
+  top: calc(var(--slot-bottom) - var(--slot-route-h));
+  width: min(340px, var(--slot-action-w));
+  height: var(--slot-route-h);
+  /* A resized (inline) height still ends at the column foot. */
+  max-height: var(--slot-route-h);
+}
+
+/* ── Centre ───────────────────────────────────────────────────────────────── */
+
+/* The floating decision window (AppModal `floating`): its full-screen inner pads the window into
+   the centre column; the popup is at most that wide (`max-width: 100%`). */
+.window-slot-decision {
+  --ds-modal-top: var(--slot-decision-top);
+  padding: var(--slot-decision-top) calc(var(--vw-ui) - var(--slot-centre-end))
+    calc(var(--hand-dock-clear, var(--slot-dock-reserve)) + var(--slot-gap)) var(--slot-decision-left);
+}
+
+/* Status phase: from the action column (never open together) to the right column, top-aligned,
+   so a banner only moves it down. A drag sets --drag-x / --drag-y, still clamped on screen. */
+[data-window-slot="phase"] {
+  --start: var(--slot-top);
+  --end: var(--slot-centre-bottom);
+  --frame-h: min(600px, calc(var(--end) - var(--start)));
+  --frame-w: min(1100px, var(--slot-phase-w));
+  --centre-x: calc(var(--slot-action-x) + (var(--slot-phase-w) - var(--frame-w)) / 2);
+  position: fixed;
+  top: clamp(var(--start), var(--drag-y, var(--start)), calc(var(--end) - var(--frame-h)));
+  left: clamp(var(--slot-edge), var(--drag-x, var(--centre-x)), calc(var(--vw-ui) - var(--frame-w) - var(--slot-edge)));
+}
+
+/* ── Right column ─────────────────────────────────────────────────────────── */
+
+[data-window-slot="decisions-column"] {
+  position: fixed;
+  right: var(--slot-right-inset);
+  top: var(--slot-right-top);
+  width: min(var(--decision-w, 460px), var(--slot-right-w));
+  max-height: max(
+    96px,
+    calc(min(var(--slot-turn-actions-top), var(--slot-turn-cards-top)) - var(--slot-right-top) - var(--slot-gap))
+  );
+}
+
+/* A concurrent trading table needs the full height beside the turn controls (lower screens). */
+:where(html[data-lh-max-1200]) [data-window-slot="decisions-column"]:not([data-collapsed]):has([data-transaction-title]) {
+  right: calc(var(--hud-right-w, var(--activity-w, 0px)) + var(--slot-gap));
+  max-height: calc(var(--slot-centre-bottom) - var(--slot-right-top));
+}
+
+[data-window-slot="turn-cards"] {
+  position: fixed;
+  right: var(--slot-right-inset);
+  bottom: calc(var(--vh-ui) - var(--slot-turn-actions-top) + 6px);
+  max-height: var(--slot-turn-cards-max);
+}
+
+[data-window-slot="turn-actions"] {
+  position: fixed;
+  right: var(--slot-right-inset);
+  bottom: calc(var(--vh-ui) - var(--slot-bottom));
+  max-height: var(--slot-turn-actions-max);
+}

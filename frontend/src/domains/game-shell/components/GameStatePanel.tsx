@@ -1478,6 +1478,7 @@ function GameStatePanelContent({
         ref={drag.ref}
         data-open={open || undefined}
         data-dragging={(dragEnabled && drag.isDragging) || undefined}
+        data-window-slot="game-state"
         data-draggable-panel
       >
         <PlateHeader

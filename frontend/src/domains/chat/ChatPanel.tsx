@@ -186,6 +186,7 @@ export function ChatPanel() {
       {...tutorialTarget(TUTORIAL_TARGETS.chat)}
       ref={drag.ref}
       style={drag.style}
+      data-window-slot="chat"
       data-draggable-panel
       data-dragging={drag.isDragging || undefined}
     >

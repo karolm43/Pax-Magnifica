@@ -3,18 +3,16 @@
  * Każdy gracz to „kafelek" z paskiem w jego kolorze; kafelek gracza, który teraz
  * decyduje (holder), jest podświetlony i pokazuje czas bieżącej tury.
  */
+/* Place (top of the left column, never over the top bar; seats wrap into rows of the column
+   width, scrolling past --slot-clock-h): `styles/windowSlots.css`, slot `chess-clock` (T-0740). */
 .bar {
   position: fixed;
-  top: calc(60px + 10px); /* APP_HEADER_HEIGHT + odstęp */
-  left: 50%;
-  transform: translateX(-50%);
   z-index: var(--z-game-state-overlay);
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
   align-items: center;
   gap: 6px;
-  max-width: calc(calc(100vw / var(--ui-scale)) - 32px);
   padding: 5px 6px;
   border: 1px solid var(--ds-h14);
   border-radius: 8px;

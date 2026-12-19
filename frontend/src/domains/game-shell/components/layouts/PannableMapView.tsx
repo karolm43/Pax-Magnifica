@@ -249,7 +249,7 @@ export function PannableMapView({ gameId }: { gameId: string }) {
         <ChessClockPanel gameId={gameId} />
       </Box>
       {inAreas && <SeatBar />}
-      <Box className={classes.gameStateOverlay} data-aside={inAreas || undefined}>
+      <Box className={classes.gameStateOverlay} data-slot-frame="game-state" data-aside={inAreas || undefined}>
         <GameStatePanel />
         {/* Card_Table_View — nakładka „na stole" obok panelu; sama pilnuje
             gatingu fazy (render tylko w fazie strategii). Zadanie 9.1/9.2. */}

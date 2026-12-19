@@ -333,11 +333,19 @@ function renderPanel() {
 afterEach(cleanup);
 
 describe("Status token layout", () => {
-  it("bounds the frame by both HUD slots and live upper controls, including after drag", () => {
+  it("takes its place from the phase slot: action column to right column, clamped after drag (T-0740)", () => {
     const panel = rule(".panel");
-    expect(panel).toMatch(/--side: max\(312px, var\(--hud-left-w, 0px\) \+ 12px, var\(--hud-right-w, 0px\) \+ 12px\)/);
-    expect(panel).toMatch(/--frame-w:.*var\(--side\).*var\(--upper-clear\)/);
-    expect(panel).toMatch(/left: clamp\(var\(--upper-clear\).*var\(--upper-clear\)/);
+    // The component keeps only its look; the place is declared once in windowSlots.css.
+    expect(panel).not.toMatch(/(^|\n)\s*(left|top):/);
+    expect(panel).toMatch(/width: var\(--frame-w, 1100px\)/);
+    const slots = readFileSync(resolve(__dirname, "../../../../styles/windowSlots.css"), "utf8");
+    const phase = slots.slice(slots.indexOf('[data-window-slot="phase"] {'));
+    const body = phase.slice(0, phase.indexOf("}"));
+    expect(body).toMatch(/--start: var\(--slot-top\)/);
+    expect(body).toMatch(/--frame-w: min\(1100px, var\(--slot-phase-w\)\)/);
+    expect(body).toMatch(/top: clamp\(var\(--start\), var\(--drag-y, var\(--start\)\)/);
+    expect(body).toMatch(/left: clamp\(var\(--slot-edge\), var\(--drag-x, var\(--centre-x\)\)/);
+    expect(slots).toMatch(/--slot-phase-w: calc\(var\(--slot-centre-end\) - var\(--slot-action-x\)\)/);
   });
 
   afterEach(() => {

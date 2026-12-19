@@ -15,10 +15,9 @@
  * do prawej (align: flex-end), żeby „dociskała się" do panelu przycisków.
  */
 .cardZone {
+  /* Place (right column, 6 px above the turn panel's top edge): `styles/windowSlots.css`,
+     slot `turn-cards` (T-0740). */
   position: fixed;
-  /* 22 (margines) + 268 (panel akcji) + 16 (odstęp) - karta nie nachodzi na panel. */
-  right: calc(var(--activity-w, 0px) + 16px);
-  bottom: calc(calc(100vh / var(--ui-scale)) - var(--hud-action-top, calc(100vh / var(--ui-scale))) + 6px);
   width: max-content;
   min-width: 268px;
   padding-right: 64px;
@@ -366,10 +365,9 @@
 
 /* ====================== STREFA PRZYCISKÓW (prawy dół) ====================== */
 .actionZone {
+  /* Place and height cap (the foot of the right column): `styles/windowSlots.css`, slot
+     `turn-actions` (T-0740). */
   position: fixed;
-  right: calc(var(--activity-w, 0px) + 16px);
-  bottom: 12px;
-  max-height: calc(var(--map-viewport-height) - 198px);
   overflow-y: auto;
   z-index: 200;
   display: flex;

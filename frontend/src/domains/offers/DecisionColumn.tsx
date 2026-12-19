@@ -139,6 +139,7 @@ export function DecisionColumn({
       data-inline={inline || undefined}
       data-docked={docked || undefined}
       data-collapsed={collapsed || undefined}
+      data-window-slot={docked || inline ? undefined : "decisions-column"}
       data-draggable-panel={!docked || undefined}
       data-dragging={dragging || undefined}
       data-hud-slot={hudSlot}

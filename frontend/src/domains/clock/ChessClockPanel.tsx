@@ -64,6 +64,7 @@ export function ChessClockPanel({ gameId }: { gameId: string }) {
     <div
       className={styles.bar}
       style={style}
+      data-window-slot="chess-clock"
       data-draggable-panel
       data-dragging={drag.isDragging || undefined}
       data-testid="chess-clock"

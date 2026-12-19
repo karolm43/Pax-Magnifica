@@ -140,6 +140,7 @@ export function TacticalActionWindow() {
           "data-chrome": mustAnswer ? undefined : "",
           "data-needs-viewer": mustAnswer || undefined,
           "data-aside": aside || undefined,
+          "data-window-slot": "action",
           "data-draggable-panel": "",
           "data-production": step === "PRODUCTION" ? "" : undefined,
           "data-step": step ?? undefined,

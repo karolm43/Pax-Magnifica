@@ -3,24 +3,14 @@
  * Layout: [window header = drag grip] + [panel: scrolling part (system, prompt, step body) +
  * footer]. The footer never scrolls and never leaves the window, at any size.
  */
+/* Place and column caps: `styles/windowSlots.css` (slots `action` / `response`, T-0740). */
 .window {
   position: fixed;
-  left: 20px;
-  /* The phase plate folds during combat. Reserve its header, not its changing
-     body height, so returning from combat cannot move the action panel. */
-  --tactical-top: max(
-    calc(var(--banner-slot-h, 0px) + 12px),
-    calc(var(--map-viewport-top, 0px) + 60px)
-  );
-  top: var(--tactical-top);
   z-index: calc(var(--z-game-state-overlay) + 1);
   display: flex;
   flex-direction: column;
   width: 420px;
   height: 440px;
-  max-width: calc(calc(100vw / var(--ui-scale)) - var(--hud-right-w, 0px) - 40px);
-  /* Leave the bottom strip above the chat icon (ChatPanel: bottom 16 + 40 px). */
-  max-height: calc(calc(100vh / var(--ui-scale)) - var(--tactical-top) - 68px);
   font-variant-numeric: tabular-nums;
   background: var(--ds-ground);
   border: 1px solid var(--ds-h22);
@@ -35,30 +25,18 @@
   height: 840px;
 }
 
-/* Production can use the whole column above the hand. The tactical hand
-   sits alongside its rail, so retain the old desktop height when the hand
-   expands. The frame's max-height still wins on laptops and for grants. */
+/* Production can use the whole action column (the column's max-height caps it). */
 .window[data-production]:not([data-minimized]) {
-  height: max(840px, calc(100dvh / var(--ui-scale) - var(--tactical-top) - var(--hand-dock-clear, 54px) - 12px));
+  height: var(--slot-h, 840px);
 }
 
-/* A grant has no left HUD reservation. Stand beside the phase plate, not
-   below its expanded turn order, and above the actual hand. */
+/* A grant shows the production total beside a mandatory removal: wider than the column. */
 .window[data-grant-window] {
-  --tactical-top: calc(max(var(--banner-slot-h, 0px), var(--map-viewport-top, 0px)) + 12px);
-  left: min(332px, calc(26vw / var(--ui-scale)));
-  max-height: calc(calc(100dvh / var(--ui-scale)) - var(--tactical-top) - var(--hand-dock-clear, 54px) - 12px);
   max-width: max(300px, calc(calc(100vw / var(--ui-scale)) - 344px - var(--hud-right-w, 0px)));
 }
 
 :where(:global(html[data-lw-min-1680][data-lh-min-920])) .window[data-grant-window] {
   width: 560px;
-}
-
-/* The tall layout can show the complete phase plate alongside the action. */
-:where(:global(html[data-lw-min-1680][data-lh-min-920])) .window[data-slotted] {
-  left: 332px;
-  --tactical-top: calc(max(var(--banner-slot-h, 0px), var(--map-viewport-top, 0px)) + 12px);
 }
 
 /* Laptop: keep room for the hand between both measured HUD tracks. */

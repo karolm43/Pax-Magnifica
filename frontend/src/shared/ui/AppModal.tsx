@@ -13,6 +13,7 @@ import { ActionIcon, Modal, MoreBelowAnchor, type ModalProps } from "@/ds";
 import cx from "clsx";
 import { DraggablePill } from "./DraggablePill";
 import { labelText, pillStorageKey } from "./PillTray";
+import { WINDOW_SLOT_DECISION_CLASS } from "@/shared/layout/windowSlots";
 import styles from "./AppModal.module.css";
 
 type AppModalProps = ModalProps & {
@@ -40,14 +41,13 @@ export function MinimizeButton({ onClick }: { onClick: () => void }) {
 }
 
 /**
- * Top padding of a window's frame: its own gap, but never above the bottom edge of an open
- * reaction banner (`--banner-slot-h` is 0 without one). A floating decision window also stays
- * inside the map viewport: never over the top bar (`--map-viewport-top`, T-0435).
+ * Top padding of a centred (non-floating) window's frame: its own gap, but never above the
+ * bottom edge of an open reaction banner (`--banner-slot-h` is 0 without one). A floating
+ * decision window takes `--slot-decision-top` from its slot instead (T-0740).
  */
-function bannerClearTop(gap: string | number, floating: boolean): string {
+function bannerClearTop(gap: string | number): string {
   const own = typeof gap === "number" ? `${gap}px` : gap;
-  const bar = floating ? ", calc(var(--map-viewport-top, 0px) + 8px)" : "";
-  return `max(${own}${bar}, calc(var(--banner-slot-h, 0px) + 8px))`;
+  return `max(${own}, calc(var(--banner-slot-h, 0px) + 8px))`;
 }
 
 /**
@@ -263,19 +263,15 @@ export function AppModal({
 
   // The window starts below an open reaction banner (`--banner-slot-h`, ReactionBannerShell):
   // the top slot is never covered (layout rule 2026-12-09, T-0434). Full-screen windows keep it.
-  const top = bannerClearTop(centered ? "var(--ds-space-md)" : yOffset, floating);
+  // A floating decision window takes its place from the `decision` slot instead
+  // (`styles/windowSlots.css`, `.window-slot-decision`, T-0740): the centre column, below the
+  // top bar and the banner, above the measured hand; no inline padding may override it.
+  const top = bannerClearTop(centered ? "var(--ds-space-md)" : yOffset);
   const inner = props.fullScreen
     ? slotStyles.inner
-    : ({
-        paddingTop: top,
-        "--ds-modal-top": top,
-        ...(floating ? {
-          paddingBottom: "calc(var(--hand-dock-clear, 0px) + 8px)",
-          right: "var(--activity-w, 0px)",
-          alignItems: "center",
-        } : {}),
-        ...slotStyles.inner,
-      } as CSSProperties);
+    : floating
+      ? ({ paddingTop: undefined, alignItems: "center", ...slotStyles.inner } as CSSProperties)
+      : ({ paddingTop: top, "--ds-modal-top": top, ...slotStyles.inner } as CSSProperties);
 
   return (
     <>
@@ -290,6 +286,7 @@ export function AppModal({
         headerActions={headerActions}
         classNames={{
           ...classNames,
+          inner: floating && !props.fullScreen ? cx(WINDOW_SLOT_DECISION_CLASS, classNames.inner) : classNames.inner,
           content: cx(dialogClass, classNames.content),
           header: cx("overlay-modal-header", classNames.header),
         }}
@@ -297,7 +294,8 @@ export function AppModal({
           ...slotStyles,
           inner,
           content: floating && !props.fullScreen ? {
-            maxWidth: "var(--hud-dialog-max, 100%)",
+            // The slot frame's padding is the centre column: the window is at most that wide.
+            maxWidth: "100%",
             ...slotStyles.content,
           } : slotStyles.content,
           header: { padding: "14px 16px 12px", ...slotStyles.header },

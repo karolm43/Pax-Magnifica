@@ -255,6 +255,7 @@ export function MoveRouteBox({
       className={embedded ? styles.embedded : styles.box}
       role="group"
       aria-label={`Move from ${systemName(draft.from)}`}
+      data-window-slot={embedded ? undefined : "move-route"}
       data-draggable-panel={embedded ? undefined : true}
       data-dragging={(!embedded && drag.isDragging) || undefined}
       style={

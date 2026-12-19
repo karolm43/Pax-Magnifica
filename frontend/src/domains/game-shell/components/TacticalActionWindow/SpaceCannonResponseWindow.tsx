@@ -76,6 +76,7 @@ export function SpaceCannonResponseWindow() {
       style={{ ...drag.style, ...(minimized ? {} : resize.style) }}
       aria-label="Space Cannon response"
       data-needs-viewer={role === "fire" || role === "assign" || undefined}
+      data-window-slot="response"
       data-draggable-panel
       data-minimized={minimized || undefined}
       data-dragging={drag.isDragging || undefined}

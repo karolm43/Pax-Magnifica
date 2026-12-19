@@ -6,27 +6,15 @@
  */
 .panel {
   --ph: var(--ds-hair-rgb);
+  /* Place and frame size (--frame-w / --frame-h, the same work surface across steps, clamped
+     even after a drag): `styles/windowSlots.css`, slot `phase` (T-0740). */
   position: fixed;
-  /* Reserve the same work surface across steps. Clamp even a saved drag after
-     a resize, banner opening or hand expansion. */
-  --start: calc(max(var(--map-viewport-top, 0px), var(--banner-slot-h, 0px)) + 12px);
-  --end: calc(min(calc(100dvh / var(--ui-scale)) - var(--hand-dock-clear, 54px), var(--hud-card-top, calc(100dvh / var(--ui-scale)))) - 12px);
-  --frame-h: min(600px, var(--end) - var(--start));
-  /* Mirror the hand's HUD tracks. A wide strategy fan is below --end, so
-     keep room for three seats where the measured upper edges allow it. */
-  --side: max(312px, var(--hud-left-w, 0px) + 12px, var(--hud-right-w, 0px) + 12px);
-  --upper-clear: clamp(16px, max(var(--upper-edge, 0px), var(--hud-left-w, 0px)) + 12px, calc(50vw / var(--ui-scale)) - 280px);
-  --frame-w: min(1100px, max(720px, calc(100vw / var(--ui-scale)) - 2 * var(--side)), calc(100vw / var(--ui-scale)) - 2 * var(--upper-clear));
-  --centre-x: calc((calc(100vw / var(--ui-scale)) - var(--frame-w)) / 2);
-  --centre-y: calc((var(--start) + var(--end) - var(--frame-h)) / 2);
-  top: clamp(var(--start), var(--drag-y, var(--centre-y)), var(--end) - var(--frame-h));
-  left: clamp(var(--upper-clear), var(--drag-x, var(--centre-x)), calc(100vw / var(--ui-scale)) - var(--frame-w) - var(--upper-clear));
   z-index: calc(var(--z-phase-banner) - 1);
   container: status / size;
   display: flex;
   flex-direction: column;
-  width: var(--frame-w);
-  height: var(--frame-h);
+  width: var(--frame-w, 1100px);
+  height: var(--frame-h, 600px);
   box-sizing: border-box;
   overflow: hidden;
   color: var(--ds-ink);

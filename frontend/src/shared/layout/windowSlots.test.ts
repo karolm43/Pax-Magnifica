@@ -1,7 +1,10 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   cleanupLegacyWindowPositionsOnce,
   clearSlotPosition,
+  DECISION_MAY_COVER,
   EXCLUSIVE_SLOT_PAIRS,
   LEGACY_CLEANUP_FLAG_KEY,
   LEGACY_PANEL_KEYS,
@@ -133,10 +136,42 @@ describe("window slot store (T-0738)", () => {
       ["action", "phase"],
       ["response", "phase"],
       ["move-route", "phase"],
+      // T-0740: the four pairs that can never be open in one browser at once.
+      ["decision", "decisions-column"],
+      ["phase", "decisions-column"],
+      ["action", "response"],
+      ["move-route", "response"],
     ]);
     for (const [a, b] of EXCLUSIVE_SLOT_PAIRS) {
       expect(WINDOW_SLOTS).toContain(a);
       expect(WINDOW_SLOTS).toContain(b);
+      expect(a).not.toBe(b);
+    }
+    // Every pair carries its one-line reason in the source (the list's own contract).
+    const source = readFileSync(resolve(__dirname, "windowSlots.ts"), "utf8");
+    const start = source.indexOf("EXCLUSIVE_SLOT_PAIRS:");
+    const block = source.slice(start, source.indexOf("];", start));
+    const pairLines = block.split("\n").filter((line) => /^\s*\["/.test(line));
+    expect(pairLines).toHaveLength(EXCLUSIVE_SLOT_PAIRS.length);
+    const lines = block.split("\n");
+    for (const pairLine of pairLines) {
+      expect(lines[lines.indexOf(pairLine) - 1]).toMatch(/^\s*\/\/ \S/);
+    }
+  });
+
+  it("lets the decision window cover only waiting windows (T-0740 user decision)", () => {
+    expect(DECISION_MAY_COVER).toEqual([
+      "action",
+      "response",
+      "move-route",
+      "phase",
+      "game-state",
+      "chat",
+    ]);
+    for (const slot of DECISION_MAY_COVER) expect(WINDOW_SLOTS).toContain(slot);
+    // Never the chrome-like slots the player reads while deciding.
+    for (const kept of ["decision", "decisions-column", "turn-cards", "turn-actions", "chess-clock"]) {
+      expect(DECISION_MAY_COVER).not.toContain(kept);
     }
   });
 });

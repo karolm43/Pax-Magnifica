@@ -180,8 +180,11 @@ describe("production battery copied into the action panel (migrated T-0565 check
     const frame = readFileSync(resolve(__dirname,
       "../game-shell/components/TacticalActionWindow/TacticalActionWindow.module.css"), "utf8");
     const rule = frame.match(/\.window\[data-production\]:not\(\[data-minimized\]\)\s*\{([^}]*)\}/)?.[1];
-    expect(rule).toMatch(/height:\s*max\(840px,\s*calc\(100dvh \/ var\(--ui-scale\)/);
-    expect(rule).toContain("- var(--tactical-top) - var(--hand-dock-clear, 54px)");
+    // T-0740: the whole action column (`--slot-h`, windowSlots.css); its max-height caps it.
+    expect(rule).toMatch(/height:\s*var\(--slot-h, 840px\)/);
+    const slots = readFileSync(resolve(__dirname, "../../styles/windowSlots.css"), "utf8");
+    expect(slots).toMatch(/--slot-h:\s*calc\(var\(--slot-bottom\) - var\(--slot-top\)\)/);
+    expect(slots).toMatch(/\[data-window-slot="action"\],\s*\[data-window-slot="response"\]\s*\{[^}]*max-height:\s*calc\(var\(--slot-h\)/);
   });
 
   it("keeps the unit card layout and the readable planet tile floor", () => {
