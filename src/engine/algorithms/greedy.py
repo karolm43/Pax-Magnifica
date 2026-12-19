@@ -21,6 +21,10 @@ short. The shape of every algorithm behind ``compute.decide`` is the same:
    MEAN (not their maximum), so a lucky sample cannot carry it.
 6. RETURN THE ORDER. ``DecisionResult.order`` = candidate indices, best first. Ties keep the
    generator's order, so the safe default stays in front and the bot never loops on free moves.
+7. EXPLORE MODE. ``explore`` (probability 0..1, default 0) moves one random-kind accepted,
+   non-ending candidate to the front of the order after scoring: the bot as an app tester reaches
+   components the evaluation cannot see (RULES.md 65.8). With ``explore`` 0 or absent the order and
+   the RNG draws are unchanged.
 
 The file is meant to be copied: change ``_lookahead`` / ``evaluate`` and keep the rest.
 
@@ -32,6 +36,7 @@ loop below keeps the generator's order only so the safe default is always first.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from random import Random
 
 from src.core.actor import ActorError
@@ -67,6 +72,7 @@ def greedy(request: DecisionRequest, context: DecisionContext) -> DecisionResult
     weights = evaluate.weights_from(settings)
     samples = max(1, int(settings.get("samples", 1)))
     continuation = max(0, int(settings.get("continuation", 0)))
+    explore = min(1.0, max(0.0, float(settings.get("explore", 0.0))))
     player_id = request.observation.player_id
 
     table = simulate.Table(
@@ -105,8 +111,11 @@ def greedy(request: DecisionRequest, context: DecisionContext) -> DecisionResult
     # one sample finished, the best order so far is the one partial sample gave us.
     samples_used = completed or ([partial] if partial is not None else [])
     scores, rejected, untried = _aggregate(samples_used, len(request.legal))
+    order = _order(scores, rejected, untried)
+    if explore > 0.0 and context.rng.random() < explore:
+        order = _explore_first(request.legal, scores, order, context.rng)
     return DecisionResult(
-        order=_order(scores, rejected, untried),
+        order=order,
         algorithm=NAME,
         state_seq=request.state_seq,
         iterations=iterations,
@@ -202,6 +211,24 @@ def _order(
     """Candidate indices: best mean first, ties in generator order, untried, then rejected."""
     best_first = sorted(scores, key=lambda index: (-scores[index], index))
     return tuple([*best_first, *untried, *rejected])
+
+
+def _explore_first(
+    legal: Sequence[Action],
+    scores: dict[int, float],
+    order: tuple[int, ...],
+    rng: Random,
+) -> tuple[int, ...]:
+    """Move one random-kind accepted, non-ending candidate to the front (explore mode)."""
+    accepted = sorted(scores)
+    pool = [index for index in accepted if legal[index].kind not in _ENDING] or accepted
+    if not pool:
+        return order
+    by_kind: dict[str, list[int]] = {}
+    for index in pool:
+        by_kind.setdefault(legal[index].kind, []).append(index)
+    chosen = rng.choice(by_kind[rng.choice(sorted(by_kind))])
+    return (chosen, *(index for index in order if index != chosen))
 
 
 __all__ = ["NAME", "greedy"]

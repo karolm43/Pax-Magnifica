@@ -139,6 +139,7 @@ def _run(
     params: dict[str, Any] | None = None,
     seed: int = 0,
     max_iterations: int | None = 200,
+    rng: random.Random | None = None,
 ) -> tuple[Any, list[act.Action], compute.DecisionResult]:
     """One greedy decision on ``state``; returns the observation, candidates and result."""
     ctx = EngineContext(registry=registry, grid=grid, now=NOW)
@@ -155,7 +156,7 @@ def _run(
     context = compute.DecisionContext(
         engine=ctx,
         budget=compute.Budget(max_iterations=max_iterations),
-        rng=random.Random(seed),
+        rng=rng if rng is not None else random.Random(seed),
     )
     return observation, legal, greedy_module.greedy(request, context)
 
@@ -349,6 +350,127 @@ def test_greedy_never_mutates_the_observation() -> None:
     )
 
     assert observation.model_dump(mode="json") == before
+
+
+# --- Explore mode (T-0727) ---------------------------------------------------------------------
+
+
+class _CountingRandom(random.Random):
+    """A seeded RNG that counts ``random`` calls (explore=0 must add none)."""
+
+    def __init__(self, seed: int) -> None:
+        super().__init__(seed)
+        self.calls = 0
+
+    def random(self) -> float:
+        self.calls += 1
+        return super().random()
+
+
+def test_explore_absent_and_zero_keep_the_default_order_and_rng_draws() -> None:
+    state, grid, registry, _target, _planet = _action_fixture()
+    rng_absent = _CountingRandom(7)
+    rng_zero = _CountingRandom(7)
+
+    absent = _run(state, grid, registry, seed=7, rng=rng_absent)[2]
+    zero = _run(state, grid, registry, params={"explore": 0.0}, seed=7, rng=rng_zero)[2]
+
+    assert absent.order == zero.order
+    assert absent.order == (4, 5, 0, 1, 3, 2)  # the order greedy gave before explore existed
+    # 385 = determinize/scoring draws for this fixture and seed; explore=0/absent adds none.
+    assert rng_absent.calls == 385
+    assert rng_zero.calls == 385
+    assert rng_absent.getstate() == rng_zero.getstate()
+
+
+def test_explore_one_moves_a_non_ending_candidate_first_across_kinds() -> None:
+    state, grid, registry, _target, _planet = _action_fixture()
+    first_kinds: set[str] = set()
+    for seed in range(16):
+        baseline = _run(state, grid, registry, seed=seed)[2]
+        _obs, legal, explored = _run(
+            state, grid, registry, params={"explore": 1.0}, seed=seed
+        )
+        chosen = explored.order[0]
+        assert legal[chosen].kind not in greedy_module._ENDING
+        # Only the chosen candidate moved: the rest keeps the _order sequence.
+        assert explored.order == (
+            chosen,
+            *(index for index in baseline.order if index != chosen),
+        )
+        first_kinds.add(legal[chosen].kind)
+    assert len(first_kinds) > 1  # several kinds can come first, not only the most common one
+
+
+def test_explore_never_moves_a_rejected_candidate_to_the_front() -> None:
+    state, grid, registry, _target, _planet = _action_fixture()
+    ctx = EngineContext(registry=registry, grid=grid, now=NOW)
+    observation = observe(state, ctx, "p1")
+    _obs, legal, _result = _run(state, grid, registry, seed=0)
+    rejected = legal[1].model_copy(update={"player_id": "p2"})  # core refuses p2's activation
+    candidates = (legal[0], legal[1], rejected)
+    for seed in range(12):
+        request = compute.DecisionRequest(
+            observation=observation,
+            legal=candidates,
+            algorithm=greedy_module.NAME,
+            params={"explore": 1.0},
+            seed=seed,
+            max_iterations=200,
+        )
+        result = greedy_module.greedy(
+            request,
+            compute.DecisionContext(
+                engine=ctx,
+                budget=compute.Budget(max_iterations=200),
+                rng=random.Random(seed),
+            ),
+        )
+        assert result.order[-1] == 2  # the rejected activation stays last
+        assert result.order[0] == 1  # the only accepted non-ending candidate
+
+
+def test_explore_falls_back_to_all_accepted_when_every_candidate_is_ending(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    state, grid, registry, _target, _planet = _action_fixture()
+    ctx = EngineContext(registry=registry, grid=grid, now=NOW)
+    observation = observe(state, ctx, "p1")
+    legal = (act.TurnPass(player_id="p1"),) * 3
+    scores = [1.0, 5.0, 3.0]  # best order without explore: (1, 2, 0)
+    calls = {"n": 0}
+
+    def fake_evaluate(*_args: Any) -> float:
+        value = scores[calls["n"]]
+        calls["n"] += 1
+        return value
+
+    monkeypatch.setattr(evaluate, "evaluate", fake_evaluate)
+    firsts: set[int] = set()
+    for seed in range(12):
+        calls["n"] = 0
+        request = compute.DecisionRequest(
+            observation=observation,
+            legal=legal,
+            algorithm=greedy_module.NAME,
+            params={"explore": 1.0},
+            seed=seed,
+            max_iterations=200,
+        )
+        result = greedy_module.greedy(
+            request,
+            compute.DecisionContext(
+                engine=ctx,
+                budget=compute.Budget(max_iterations=200),
+                rng=random.Random(seed),
+            ),
+        )
+        assert sorted(result.order) == [0, 1, 2]
+        firsts.add(result.order[0])
+    # TurnPass is an ending kind; the fallback still moves an accepted candidate, so the
+    # best-scored index 1 is not the only one that can come first.
+    assert firsts != {1}
+    assert firsts <= {0, 1, 2}
 
 
 # --- Every evaluation term moves in the right direction ---------------------------------------

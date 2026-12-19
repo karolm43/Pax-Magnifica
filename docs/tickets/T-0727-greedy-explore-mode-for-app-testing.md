@@ -1,7 +1,7 @@
 ---
 id: T-0727
 title: Greedy explore mode - the arena bot plays every kind of move so games test the whole app
-status: open
+status: review
 owner: builder
 scope: backend
 created: 2026-12-19
@@ -87,3 +87,74 @@ uv run pytest -q tests/test_tickets.py
 - Evaluation terms and weights (T-0728).
 - Fixing bugs the smoke run finds. Report them; the director tickets them.
 - Live-game defaults (`explore` stays 0 there), the fuzzer, new algorithms.
+
+## Result
+
+Changed files:
+- `src/engine/algorithms/greedy.py` - `explore` setting (default 0 when absent); after scoring,
+  when `explore > 0`, one `context.rng.random()` draw decides whether to call `_explore_first`,
+  which picks a kind uniformly among the distinct kinds of the accepted non-ending pool (fallback:
+  all accepted) and one candidate of that kind uniformly, then moves it to the front. With `explore`
+  0 or absent nothing is drawn and the order is unchanged. Module docstring gains point 7.
+- `assets/config/engine_config.json` - `algorithm_params.greedy.explore = 0.0` and its `_comment`
+  mention (0 for live games, arena sets it per contestant).
+- `docs/rules/R65.md` §65.8 - `⚠️ ASSUMPTION` bullet for explore mode; arena example
+  `--bots "explorer=greedy:explore=0.3"` matches `src/engine/contestants.py` (`label=name:key=value`).
+- `tests/engine/test_greedy.py` - regression test (absent and `explore=0.0`: same order as before,
+  same RNG calls/state), `explore=1.0` test (order[0] accepted non-ending, only it moved, more than
+  one kind first across seeds), rejected-candidate test (core rejects p2's activation; never first).
+
+QA commands run:
+- `uv run pytest -q tests/engine/test_greedy.py` - 23 passed in 135.49s (after final edit).
+- `uv run ruff check src/engine/algorithms/greedy.py tests/engine/test_greedy.py` - No issues found.
+- `uv run mypy src/engine/algorithms/greedy.py tests/engine/test_greedy.py` - No issues found.
+- `uv run pytest -q tests/test_tickets.py` - 6 passed in 0.92s.
+
+Skipped checks:
+- Step 5 smoke arena run - pending (CPU busy with a fuzz run; the orchestrator runs Step 5).
+
+### Anti-vacuity
+
+Temporarily disabled the front-move in `greedy.py` (commented out the `if explore > 0.0 ...`
+block), ran `uv run pytest -q tests/engine/test_greedy.py -k "explore_one or rejected"`:
+- `test_explore_one_moves_a_non_ending_candidate_first_across_kinds` failed at
+  `tests/engine/test_greedy.py:400`: `assert len(first_kinds) > 1` -> `assert 1 > 1`
+  (`len({'tactical_activate'})`).
+- `test_explore_never_moves_a_rejected_candidate_to_the_front` failed at
+  `tests/engine/test_greedy.py:428`: `assert result.order[0] == 1` -> `assert 0 == 1`.
+Restored the block; the same test file then passed 23/23 (green run above).
+
+Open questions:
+- Step 5 pending (CPU).
+
+### Attempt 2 (reviewer changes)
+
+Fixed:
+1. `tests/engine/test_greedy.py` - the "zero extra draws" assertion is now absolute: the
+   determinize/scoring path for the seed-7 fixture makes 385 `rng.random()` calls and the test asserts
+   `rng_absent.calls == 385` and `rng_zero.calls == 385` (plus equal final RNG state). Deleting the
+   `explore > 0.0` guard adds one draw (386) and fails.
+2. `docs/rules/R65.md` §65.8 - the explore bullet now names the fallback to all accepted candidates
+   when none is non-ending.
+3. `src/engine/algorithms/greedy.py` - `explore` is clamped to `[0, 1]` after reading the setting;
+   at 0 or absent no draw happens.
+4. `tests/engine/test_greedy.py` - new `test_explore_falls_back_to_all_accepted_when_every_candidate_is_ending`
+   (three `TurnPass` candidates; explore=1.0 moves a candidate even though all are ending).
+5. Operational note: a running server must be restarted to pick up an edited `explore` in
+   `assets/config/engine_config.json` (config is read at startup); arena worker processes read it fresh.
+
+Anti-vacuity (guard removal):
+- With the `explore > 0.0 and` guard IN place, restored code: `rng.random()` calls = **385** (seed 7
+  fixture), and the full explore regression test passes.
+- Temporarily changed line 115 to `if context.rng.random() < explore:` (guard removed):
+  `uv run pytest -q tests/engine/test_greedy.py -k "absent_and_zero"` failed at
+  `tests/engine/test_greedy.py:381`: `assert 386 == 385` (calls = 386, one extra draw for explore=0).
+- Restored `if explore > 0.0 and context.rng.random() < explore:`; no ANTI-VACUITY comment remains in
+  `src/engine/algorithms/greedy.py`.
+
+Attempt 2 QA (after final edit):
+- `uv run pytest -q tests/engine/test_greedy.py` - 24 passed in 137.40s.
+- `uv run ruff check src/engine/algorithms/greedy.py tests/engine/test_greedy.py` - No issues found.
+- `uv run mypy src/engine/algorithms/greedy.py tests/engine/test_greedy.py` - No issues found.
+- `uv run pytest -q tests/test_tickets.py` - 6 passed (re-run after this ticket edit).
+- Step 5 pending (CPU).
