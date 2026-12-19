@@ -31,9 +31,15 @@
 
 /* Use the same width throughout: the hand reserves the frame's right edge. */
 .window[data-step="INVASION"],
-.window[data-step="SPACE_CANNON"],
-.window[data-production] {
+.window[data-step="SPACE_CANNON"] {
   height: 840px;
+}
+
+/* Production can use the whole column above the hand. The tactical hand
+   sits alongside its rail, so retain the old desktop height when the hand
+   expands. The frame's max-height still wins on laptops and for grants. */
+.window[data-production]:not([data-minimized]) {
+  height: max(840px, calc(100dvh / var(--ui-scale) - var(--tactical-top) - var(--hand-dock-clear, 54px) - 12px));
 }
 
 /* A grant has no left HUD reservation. Stand beside the phase plate, not
@@ -197,6 +203,11 @@
 }
 
 /* The only scrolling part of the window: the footer below always keeps its full height. */
+.cue {
+  flex: none;
+  align-self: center;
+}
+
 .scroll {
   flex: 1 1 auto;
   min-height: 0;

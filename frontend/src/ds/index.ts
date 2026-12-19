@@ -48,6 +48,7 @@ export {
 export { buttonClass, type ButtonRole, type ButtonVariant } from "./buttonClass";
 export {
   Modal,
+  ModalDescription,
   Drawer,
   Popover,
   Tooltip,

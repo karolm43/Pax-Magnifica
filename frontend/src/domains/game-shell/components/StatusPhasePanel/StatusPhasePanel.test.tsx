@@ -16,11 +16,15 @@ import { ObjectiveRow, ScoreStep, StatusPhasePanel, StepTip } from "./StatusPhas
 import styles from "./StatusPhasePanel.module.css";
 
 vi.mock("@/shared/ui/CircularFactionIcon", () => ({ CircularFactionIcon: () => null }));
+vi.mock("../TurnControls/useDeskPlayer", () => ({
+  useDeskPlayer: () => mocks.desk,
+}));
 
 /** Full-panel renders (PT-11/PT-19): the data hooks return the fixtures set per test. */
 const mocks = vi.hoisted(() => ({
   gameState: null as unknown,
   webData: null as unknown,
+  desk: undefined as PlayerData | undefined,
   me: { network: false, host: true, authenticated: true, player_id: null } as NetworkMe,
 }));
 
@@ -338,6 +342,25 @@ describe("Status token layout", () => {
 
   afterEach(() => {
     mocks.me = { network: false, host: true, authenticated: true, player_id: null };
+    mocks.desk = undefined;
+  });
+
+  it("puts the desk player's allocation first even when the host can act for every seat", () => {
+    const desk = { ...panelPlayer(), discordId: "p3", faction: "sol", color: "blue" };
+    mocks.desk = desk;
+    mocks.webData = {
+      ...panelWebData(),
+      playerData: [panelPlayer(), { ...panelPlayer(), discordId: "p2", color: "green" }, desk],
+    };
+    const game = panelGameState({});
+    mocks.gameState = { ...game, status: { ...game.status, unassignedCc: { p1: 2, p2: 1, p3: 0 } } };
+    renderPanel();
+    const allocations = screen.getByRole("group", { name: "Command token allocations" });
+    const buttons = within(allocations).getAllByRole("button", { name: "Confirm" });
+    expect(buttons).toHaveLength(3);
+    expect(buttons[0]).toBeEnabled();
+    expect(buttons[1]).toBeDisabled();
+    expect(buttons[2]).toBeDisabled();
   });
 
   it.each(["p2", null])("only offers the network viewer's allocation (seat %s)", (seat) => {

@@ -26,7 +26,7 @@ import {
 import { DEFAULT_GAME_ID } from "@/config";
 import { useGameState } from "@/api/useGameState";
 import { useAfterDice } from "@/domains/dice/diceGate";
-import { buttonClass, ToggleChip } from "@/ds";
+import { buttonClass, MoreBelowCue, ToggleChip, useMoreBelow } from "@/ds";
 import { ActiveTechs } from "@/shared/ui/ActiveTechs/ActiveTechs";
 import { useBoardEditor } from "@/api/useBoardEditor";
 import { useAppStore } from "@/state/appStore";
@@ -87,6 +87,8 @@ const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
  * spent from the hand toggle the same payment as the planet cards here.
  */
 export function ProductionPanelBody({ view }: { view: ProductionBody }) {
+  const catalogue = useRef<HTMLDivElement>(null);
+  const [more, scrollOn] = useMoreBelow(catalogue);
   const gameData = useGameData();
   const look = usePlayerLook();
   const notice = useAppStore((s) => s.notice);
@@ -459,14 +461,8 @@ export function ProductionPanelBody({ view }: { view: ProductionBody }) {
           ? "Produce the order and end the action"
           : "End the tactical action";
 
-  return (
-    <div
-      className={styles.body}
-      style={{ "--att-rgb": player?.rgb ?? "148 163 184" } as CSSProperties}
-      data-tour-cart={queued}
-      {...tutorialTarget("production")}
-    >
-      <div className={styles.catalogue} role="region" aria-label="Production planning">
+  const overview = (
+    <>
       <div className={styles.topStats}>
         {costCap == null ? (
           <span className={styles.stat}>
@@ -486,8 +482,21 @@ export function ProductionPanelBody({ view }: { view: ProductionBody }) {
           }
         >
           <b>{readyRes}</b> {grant?.influenceAsResources ? "res/inf" : "res"} +{" "}
-          <img className={styles.tgIcon} src="/tg.png" alt="Trade goods" />{" "}
-          <b>{tradeGoods}</b>
+          <img className={styles.tgIcon} src="/tg.png" alt="Trade goods" />
+          <span className={styles.stepper}>
+            <button type="button" className={styles.stepBtn}
+              disabled={payment.tradeGoods === 0 || busy}
+              onClick={() => setTradeGoods(-1)} aria-label="Spend fewer trade goods">
+              <IconMinus size={18} />
+            </button>
+            <b className={styles.stepVal}>{payment.tradeGoods}</b>
+            <button type="button" className={styles.stepBtn}
+              disabled={payment.tradeGoods >= tradeGoods || busy}
+              onClick={() => setTradeGoods(1)} aria-label="Spend more trade goods">
+              <IconPlus size={18} />
+            </button>
+          </span>
+          of <b>{tradeGoods}</b>
         </span>
         <span className={styles.stat} data-kind="cost" data-bad={short > 0 || undefined}>
           Order cost {discounted && <s className={styles.oldCost}>{fmt(rawCost)}</s>}{" "}
@@ -499,6 +508,24 @@ export function ProductionPanelBody({ view }: { view: ProductionBody }) {
           </span>
         )}
       </div>
+
+      {zoneChoices.length > 0 && (
+        <div className={styles.zones} role="group" aria-label="Place ground forces on">
+          <strong>Place ground forces on</strong>
+          {zoneChoices.map((z) => (
+            <button
+              type="button"
+              key={z}
+              className={styles.zoneChip}
+              data-active={z === activeZone || undefined}
+              aria-pressed={z === activeZone}
+              onClick={() => setZone(z)}
+            >
+              {nameOf(z)}
+            </button>
+          ))}
+        </div>
+      )}
 
       {notice && (
         <div className={styles.notice} data-kind={notice.kind} role="alert">
@@ -540,7 +567,13 @@ export function ProductionPanelBody({ view }: { view: ProductionBody }) {
         </div>
       )}
 
-      {/* --- Production capacity --- */}
+      <FleetPoolWarning extra={queuedShips} extraFighters={queuedFighters} />
+    </>
+  );
+
+  // The balance and fleet warning stay first. Put the full breakdown after
+  // the choices so a long list of producers cannot push the unit grid away.
+  const capacity = (
       <section className={styles.panel} aria-label="Production capacity">
         <div className={styles.panelScroll}>
           <h3>Capacity</h3>
@@ -584,8 +617,6 @@ export function ProductionPanelBody({ view }: { view: ProductionBody }) {
               </div>
             </>
           )}
-
-          <FleetPoolWarning extra={queuedShips} extraFighters={queuedFighters} />
 
           <h4>{grant ? "Granted production" : "Producing units"}</h4>
           <div className={styles.producers}>
@@ -641,26 +672,6 @@ export function ProductionPanelBody({ view }: { view: ProductionBody }) {
             </p>
           )}
 
-          {zoneChoices.length > 0 && (
-            <>
-              <h4>Place ground forces on</h4>
-              <div className={styles.zones}>
-                {zoneChoices.map((z) => (
-                  <button
-                    type="button"
-                    key={z}
-                    className={styles.zoneChip}
-                    data-active={z === activeZone || undefined}
-                    aria-pressed={z === activeZone}
-                    onClick={() => setZone(z)}
-                  >
-                    {nameOf(z)}
-                  </button>
-                ))}
-              </div>
-            </>
-          )}
-
           {/* PAX Integrated Economy: production in the home system may send units next door. */}
           <IntegratedEconomySection
             view={view}
@@ -675,6 +686,17 @@ export function ProductionPanelBody({ view }: { view: ProductionBody }) {
         </div>
       </section>
 
+  );
+
+  return (
+    <div
+      className={styles.body}
+      style={{ "--att-rgb": player?.rgb ?? "148 163 184" } as CSSProperties}
+      data-tour-cart={queued}
+      {...tutorialTarget("production")}
+    >
+      <div ref={catalogue} className={styles.catalogue} role="region" aria-label="Production planning">
+      {overview}
       {/* --- Units --- */}
       <section className={styles.panel} aria-label="Units" {...tutorialTarget("production-units")}>
         <div className={styles.panelScroll}>
@@ -739,33 +761,6 @@ export function ProductionPanelBody({ view }: { view: ProductionBody }) {
             })}
           </div>
 
-          <div className={styles.tgRow}>
-            <span className={styles.tgLabel}>
-              <img className={styles.tgIcon} src="/tg.png" alt="" aria-hidden="true" /> Trade goods
-            </span>
-            <span className={styles.stepper}>
-              <button
-                type="button"
-                className={styles.stepBtn}
-                disabled={payment.tradeGoods === 0 || busy}
-                onClick={() => setTradeGoods(-1)}
-                aria-label="Spend fewer trade goods"
-              >
-                <IconMinus size={18} />
-              </button>
-              <b className={styles.stepVal}>{payment.tradeGoods}</b>
-              <button
-                type="button"
-                className={styles.stepBtn}
-                disabled={payment.tradeGoods >= tradeGoods || busy}
-                onClick={() => setTradeGoods(1)}
-                aria-label="Spend more trade goods"
-              >
-                <IconPlus size={18} />
-              </button>
-            </span>
-            <small>of {tradeGoods}</small>
-          </div>
           <CommoditiesSwitch
             available={lendable}
             checked={useCommodities}
@@ -782,6 +777,7 @@ export function ProductionPanelBody({ view }: { view: ProductionBody }) {
         </div>
       </section>
 
+        {capacity}
         <section className={styles.queue} aria-label="Order">
           <h4>Order</h4>
           {cart.length === 0 ? (
@@ -852,6 +848,7 @@ export function ProductionPanelBody({ view }: { view: ProductionBody }) {
           )}
         </section>
       </div>
+      {more && <MoreBelowCue className={styles.cue} onClick={scrollOn} />}
       <footer className={styles.dock}>
         <div className={styles.costBox} data-state={costState} aria-live="polite">
           <span className={styles.costLabel}>Total cost</span>

@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Button, Group, Stack, Text } from "@/ds";
+import { Button, Group, ModalDescription, Stack, Text } from "@/ds";
 import {
   IconAlertTriangle,
   IconCheck,
@@ -160,7 +160,7 @@ export function RemovalWindowModal({
         </Group>
       }
     >
-      <Stack gap="sm">
+      <Stack gap={6}>
         <Group gap="sm" wrap="nowrap">
           {player?.faction ? (
             <CircularFactionIcon faction={player.faction} size={34} />
@@ -174,10 +174,7 @@ export function RemovalWindowModal({
           </Stack>
         </Group>
 
-        <Text size="sm">{intro}</Text>
-        {extra?.(byType)}
-
-        <Stack gap={8}>
+        <Stack gap={4}>
           {rows.map((c) => {
             const n = remove[c.baseType] ?? 0;
             return (
@@ -243,6 +240,11 @@ export function RemovalWindowModal({
             </>
           )}
         </div>
+
+        {extra?.(byType)}
+        <ModalDescription render={<div />}>
+          <Text size="sm">{intro}</Text>
+        </ModalDescription>
 
         {/* Powód odmowy serwera (422) - modal przykrywa panel komunikatów, więc pokazujemy go tu. */}
         {notice?.kind === "error" && (

@@ -38,7 +38,7 @@ export function PromptShell({
       <div className={styles.head}>
         <span className={styles.disc}>{initiative}</span>
         <span className={styles.headText}>
-          <span className={styles.headTitle}>{title}</span>
+          <span className={styles.headTitle} role="heading" aria-level={2}>{title}</span>
           {subtitle ? <span className={styles.headSub}>{subtitle}</span> : null}
         </span>
         <span className={styles.badge}>{badge}</span>

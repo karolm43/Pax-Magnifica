@@ -19,6 +19,7 @@ import { useDeskPlayer } from "@/domains/game-shell/components/TurnControls/useD
 import { SpaceCannonStepPanel } from "../SpaceCannonStepPanel";
 import { spaceCannonRole } from "./spaceCannonRole";
 import { buttonClass } from "@/ds";
+import { StepScroll } from "./StepScroll";
 import hud from "@/shared/ui/hudChrome.module.css";
 import styles from "./TacticalActionWindow.module.css";
 
@@ -119,7 +120,7 @@ export function SpaceCannonResponseWindow() {
         )}
       </header>
       <div className={styles.windowBody} hidden={minimized}>
-        <div className={styles.scroll}>
+        <StepScroll>
           <header className={styles.head}>
             <div className={styles.system}>
               <IconTarget size={16} aria-hidden="true" />
@@ -135,7 +136,7 @@ export function SpaceCannonResponseWindow() {
           <div className={styles.body}>
             <SpaceCannonStepPanel />
           </div>
-        </div>
+        </StepScroll>
       </div>
       {!minimized && (
         <span

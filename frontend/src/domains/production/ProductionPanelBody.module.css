@@ -15,6 +15,7 @@
 }
 
 .catalogue {
+  container: catalogue / inline-size;
   display: grid;
   align-content: start;
   grid-template-columns: minmax(0, 1fr);
@@ -29,6 +30,7 @@
 
 .topStats {
   display: flex;
+  align-items: center;
   justify-content: flex-start;
   flex-wrap: wrap;
   gap: 6px;
@@ -290,6 +292,8 @@
 
 .zones {
   display: flex;
+  align-items: center;
+  font-size: var(--text-meta);
   flex-wrap: wrap;
   gap: 6px;
 }
@@ -499,34 +503,20 @@
   color: #fcd34d;
 }
 
-.tgRow {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-top: 14px;
-  padding: 8px 10px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.04);
+.cue {
+  align-self: center;
+  flex: none;
 }
 
-.tgRow .stepper {
-  grid-area: unset;
-  margin-left: auto;
+.stat:has(.stepper) {
+  flex-wrap: wrap;
+  border-radius: var(--ds-radius-md);
 }
 
-.tgLabel {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
-  font-weight: 600;
-  color: #fcd34d;
-}
-
-.tgRow small {
-  font-size: var(--text-data);
-  color: var(--ds-ink-lo);
+.stat .stepBtn {
+  width: var(--ds-btn-h-sm);
+  height: var(--ds-btn-h-sm);
+  border-radius: var(--ds-radius-sm);
 }
 
 .sum {
@@ -937,6 +927,34 @@
   line-height: 1;
   font-variant-numeric: tabular-nums;
   color: var(--ds-ink-hi);
+}
+
+/* A single wide tile has room for the stepper beside both lines. Keep
+   reserve figures together rather than isolating them below the cost. */
+@container catalogue (340px <= width < 506px) {
+  .unitCard {
+    grid-template-areas:
+      "sprite name step"
+      "sprite info step"
+      "why why why";
+    gap: 2px 6px;
+    padding-block: 6px;
+  }
+  .unitCard .stepper {
+    align-self: center;
+  }
+  .unitInfo {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 8px;
+  }
+  .unitInfo .costLine b {
+    font-size: var(--text-title);
+  }
+  .panel h3 + h4 {
+    margin-top: 4px;
+  }
 }
 
 .ieMeter small {

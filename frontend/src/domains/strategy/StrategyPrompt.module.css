@@ -364,6 +364,26 @@
   cursor: not-allowed;
 }
 
+/* A short viewport can't fit the speaker ring and confirm. Keep seating
+   order, names and tokens, but lay out equal seats in reading order. */
+@media (max-height: 900px) {
+  .table {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 12px 4px;
+    width: 100%;
+    height: auto;
+  }
+  .tableFelt { display: none; }
+  .table .seat {
+    position: static;
+    transform: none;
+    flex: 0 0 calc(25% - 4px);
+  }
+  .shell:has(.table) { gap: 8px; }
+}
+
 .seatIcon {
   position: relative;
   display: grid;
@@ -625,6 +645,68 @@
 /* Waiting behind a newer floating window (T-0456): mounted, not drawn. */
 .topDock[hidden] {
   display: none;
+}
+
+/* Map choices keep their selected side. Compact the header rather than
+   moving the prompt back across the highlighted systems. */
+[data-primary-step] .topDock[data-dock-side="right"] {
+  padding: 6px 10px;
+  max-height: calc(100dvh / var(--ui-scale) - var(--hand-dock-clear, 0px) -
+    max(var(--map-viewport-top, 0px) + 56px, var(--banner-slot-h, 0px) + 8px) - 8px);
+}
+[data-primary-step] .topDock[data-dock-side] .shell { gap: 5px; }
+[data-primary-step] .topDock[data-dock-side] .head { padding-block: 4px; }
+[data-primary-step] .topDock[data-dock-side] .hint { line-height: 1.3; }
+
+/* Deep banners can consume the entire slot above the player's cards.
+   Dock beside that rail instead of reducing the body to one line. */
+[data-primary-step="choose_system"] .topDock[data-dock-side="right"],
+:global(body:has([data-reaction-banner])) [data-primary-step^="place_structure"] .topDock[data-dock-side="right"] {
+  right: calc(var(--hud-right-w, var(--activity-w, 0px)) + 12px);
+}
+
+/* Put the map action alongside its title on short displays. The directions
+   span both columns, leaving the marked planets free on the left. */
+@media (max-height: 900px) {
+  [data-primary-step^="place_structure"] .topDock[data-dock-side] .shell {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+  [data-primary-step^="place_structure"] .topDock[data-dock-side] .head {
+    gap: 6px;
+    padding: 2px 6px;
+  }
+  [data-primary-step^="place_structure"] .topDock[data-dock-side] .badge {
+    display: none;
+  }
+  [data-primary-step^="place_structure"] .topDock[data-dock-side] .footer {
+    grid-area: 1 / 2;
+  }
+  [data-primary-step^="place_structure"] .topDock[data-dock-side] .shell > :not(.head, .footer) {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Warfare's reminder has no input. Yield the scene during combat and
+   otherwise start after the tactical frame, including the tall left rail. */
+:global(body:has([data-fullscreen-overlay])) [data-primary-step="tactical_action"] .topDock {
+  display: none;
+}
+:global(body:has([data-slotted]:not([data-minimized]))) [data-primary-step="tactical_action"] .topDock {
+  --start: calc(var(--hud-left-w, 0px) + 12px);
+  left: var(--start);
+  transform: none;
+  width: clamp(280px, calc(100% - var(--start) - var(--hud-right-w, 0px) - 12px), var(--decision-w-wide, 560px));
+}
+
+/* Let the ingress text share its first line with the window controls. */
+:global(body:has([data-tutorial-id="strategy-cards"][data-decision-zone]:not([data-collapsed]))) .topDock:has(> .dockBar) {
+  padding-block: 6px;
+}
+.topDock > .dockBar:has(+ .hint) {
+  float: right;
+  margin: 0 0 4px 8px;
 }
 
 .dockBar {

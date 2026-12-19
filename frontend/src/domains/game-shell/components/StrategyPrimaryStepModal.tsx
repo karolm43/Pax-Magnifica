@@ -116,7 +116,7 @@ export function StrategyPrimaryStepModal() {
   // as the scene closes (T-0490).
   if (mode === "dock")
     return (
-      <div hidden={blocked || undefined}>
+      <div hidden={blocked || undefined} data-primary-step={pending.step}>
         <PromptDock label={label}>{body}</PromptDock>
       </div>
     );

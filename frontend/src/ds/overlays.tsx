@@ -84,6 +84,9 @@ type SlotStyles = Partial<Record<Slot, CSSProperties>>;
 
 const MODAL_SIZE: Record<SizeKey, number> = { xs: 320, sm: 380, md: 440, lg: 620, xl: 780 };
 
+/** Registers the explanation on the dialog even if rendered below its controls. */
+export const ModalDescription = Dialog.Description;
+
 export type ModalProps = {
   opened: boolean;
   onClose: () => void;

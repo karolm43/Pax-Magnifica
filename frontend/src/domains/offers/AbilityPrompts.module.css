@@ -32,6 +32,15 @@
   pointer-events: none;
 }
 
+/* Concurrent trading tables need a column beside the turn controls, not
+   the shallow strip above the player's cards. Leave dragged panels alone. */
+@media (max-height: 1200px) {
+  .stack[data-hud-slot="decisions"]:not([data-collapsed]):has([data-transaction-title]) {
+    right: calc(var(--hud-right-w, var(--activity-w, 0px)) + 12px);
+    max-height: calc(100dvh / var(--ui-scale) - var(--decisions-top) - var(--hand-dock-clear, 0px) - 8px);
+  }
+}
+
 /* Only the bar, the rows and the section heading catch clicks; gaps stay click-through. */
 .bar,
 .section > *,

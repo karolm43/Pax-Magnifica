@@ -30,7 +30,8 @@ import { CommandPools } from "@/shared/ui/CommandPools/CommandPools";
 import { ActiveTechs } from "@/shared/ui/ActiveTechs/ActiveTechs";
 import { useDraggablePanel } from "@/hooks/useDraggablePanel";
 import { clientToLayoutPx, layoutViewportSize } from "@/utils/layoutViewport";
-import { useCanActAs, useNetworkMe } from "@/domains/network/useNetworkMe";
+import { useCanActAs } from "@/domains/network/useNetworkMe";
+import { useDeskPlayer } from "../TurnControls/useDeskPlayer";
 import { ObjectiveSpendForm } from "./ObjectiveSpendForm";
 import styles from "./StatusPhasePanel.module.css";
 import { PlayerTag } from "@/shared/ui/PlayerTag";
@@ -116,7 +117,7 @@ export function StatusPhasePanel() {
   }, [drag.el]);
   // Gra sieciowa (RULES.md 44.3): każdy klient decyduje tylko za siebie; reszta = „czeka na”.
   const canActAs = useCanActAs();
-  const { data: networkMe } = useNetworkMe();
+  const desk = useDeskPlayer();
   // PT-11: position -> system name from the live board (same lookup ExcessNotice uses),
   // so the fleet-pool meter names the system instead of printing the raw position.
   const { systemName } = useActivityContext(undefined);
@@ -153,12 +154,11 @@ export function StatusPhasePanel() {
   const waitingTokens = players.filter((p) => !status.done.includes(p.discordId));
   const myTokens = waitingTokens.filter((p) => canActAs(p.discordId));
   const othersTokens = waitingTokens.filter((p) => !canActAs(p.discordId));
-  // The tutorials ring the box of the player AT THIS SCREEN: the network seat, or (local, where
-  // one host acts for everybody) the first box shown.
-  const viewerCard =
-    (networkMe?.network
-      ? myTokens.find((p) => p.discordId === networkMe.player_id)
-      : undefined) ?? myTokens[0];
+  // Match the hand even when a local host can allocate for multiple seats.
+  const viewerCard = myTokens.find((p) => p.discordId === desk?.discordId) ?? myTokens[0];
+  const orderedSeats = viewerCard
+    ? [viewerCard, ...myTokens.filter((player) => player !== viewerCard)]
+    : myTokens;
 
   return (
     <aside
@@ -259,7 +259,7 @@ export function StatusPhasePanel() {
                 myTokens.length === 2 || myTokens.length === 4 ? styles.pairs : styles.trios
               }`}
             >
-              {myTokens.map((player) => {
+              {orderedSeats.map((player) => {
                   const unassigned = status.unassignedCc[player.discordId] ?? 0;
                   const base = allocOf(player);
                   const alloc = allocs[player.discordId] ?? base;

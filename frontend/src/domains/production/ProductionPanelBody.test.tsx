@@ -176,6 +176,14 @@ afterEach(() => {
 });
 
 describe("production battery copied into the action panel (migrated T-0565 checks)", () => {
+  it("expands the default production frame to the hand without resizing minimized windows", () => {
+    const frame = readFileSync(resolve(__dirname,
+      "../game-shell/components/TacticalActionWindow/TacticalActionWindow.module.css"), "utf8");
+    const rule = frame.match(/\.window\[data-production\]:not\(\[data-minimized\]\)\s*\{([^}]*)\}/)?.[1];
+    expect(rule).toMatch(/height:\s*max\(840px,\s*calc\(100dvh \/ var\(--ui-scale\)/);
+    expect(rule).toContain("- var(--tactical-top) - var(--hand-dock-clear, 54px)");
+  });
+
   it("keeps the unit card layout and the readable planet tile floor", () => {
     const css = readFileSync(resolve(__dirname, "ProductionPanelBody.module.css"), "utf-8").replace(
       /\/\*[\s\S]*?\*\//g,
@@ -200,6 +208,28 @@ describe("production battery copied into the action panel (migrated T-0565 check
 });
 
 describe("ProductionPanelBody - one finish control", () => {
+  it("keeps trade spending ahead of the unit list and the scroll cue outside the catalogue", () => {
+    render(<ProductionPanelBody view={mocks.view} />);
+    const plan = screen.getByRole("region", { name: "Production planning" });
+    const spend = screen.getByRole("button", { name: "Spend more trade goods" });
+    const units = screen.getByRole("region", { name: "Units" });
+    expect(spend.compareDocumentPosition(units) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const breakdown = screen.getByRole("region", { name: "Production capacity" });
+    const funds = screen.getByRole("region", { name: "Funds" });
+    expect(units.compareDocumentPosition(funds) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(funds.compareDocumentPosition(breakdown) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    Object.defineProperties(plan, {
+      clientHeight: { value: 250 },
+      scrollHeight: { value: 650 },
+      scrollTop: { value: 0, writable: true },
+    });
+    fireEvent.scroll(plan);
+    const cue = screen.getByRole("button", { name: /More below/i });
+    expect(plan).not.toContainElement(cue);
+    fireEvent.scroll(plan, { target: { scrollTop: 400 } });
+    expect(screen.queryByRole("button", { name: /More below/i })).toBeNull();
+  });
+
   it("shows one finish control in tactical production (End action; then Produce and end action) and no second Finish/End action now", () => {
     render(<ProductionPanelBody view={mocks.view} />);
     const plan = screen.getByRole("region", { name: "Production planning" });

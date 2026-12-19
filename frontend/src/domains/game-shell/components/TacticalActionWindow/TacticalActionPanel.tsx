@@ -33,6 +33,7 @@ import { useAutoContinue, useOwnActiveTurn } from "./useAutoContinue";
 import { HelpPopover } from "@/domains/tutorial/HelpPopover";
 import { tutorialTarget } from "@/domains/tutorial/targets";
 import { buttonClass } from "@/ds";
+import { StepScroll } from "./StepScroll";
 import styles from "./TacticalActionWindow.module.css";
 
 /* Ships (asyncId) - who has a fleet in the system (space combat, RULES.md 39 W2). */
@@ -285,7 +286,7 @@ export function TacticalActionPanel({
 
   return (
     <div className={styles.panel} {...tutorialTarget("tactical-action")}>
-      <div className={styles.scroll}>
+      <StepScroll cue={tacticalStep !== "PRODUCTION" && tacticalStep !== "INVASION"}>
       <header className={styles.head} aria-label={systemLabel ?? activeSystem}>
         <div className={styles.system}>
           <HelpPopover help="tacticalAction" />
@@ -327,7 +328,7 @@ export function TacticalActionPanel({
         {tacticalStep === "PRODUCTION" && <TacticalProductionStep />}
       </div>
 
-      </div>
+      </StepScroll>
 
       <footer className={styles.foot} data-tactical-foot>
         {callout && (
