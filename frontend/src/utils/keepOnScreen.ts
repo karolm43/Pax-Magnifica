@@ -30,7 +30,18 @@ export function clampDragDelta(
   dy: number,
   margin = 4,
 ): { dx: number; dy: number } {
-  const layoutRect = clientRectToLayoutRect({ ...rect, width: rect.right - rect.left, height: rect.bottom - rect.top, x: rect.left, y: rect.top });
+  // DOMRect's fields are prototype getters: an object spread (`{ ...rect }`) copies none of
+  // them in a real browser, so read the edges explicitly (T-0741).
+  const layoutRect = clientRectToLayoutRect({
+    left: rect.left,
+    top: rect.top,
+    right: rect.right,
+    bottom: rect.bottom,
+    width: rect.right - rect.left,
+    height: rect.bottom - rect.top,
+    x: rect.left,
+    y: rect.top,
+  });
   const viewport = layoutViewportSize();
   const range = (low: number, high: number, v: number) =>
     Math.min(Math.max(v, Math.min(low, high)), Math.max(low, high));

@@ -30,6 +30,12 @@
  *   inside a full-viewport fixed layer) covering less than 95 % of the map viewport width.
  */
 
+import {
+  DECISION_MAY_COVER,
+  EXCLUSIVE_SLOT_PAIRS,
+  WINDOW_SLOTS,
+} from "../../src/shared/layout/windowSlots";
+
 export type RectLike = { x: number; y: number; width: number; height: number };
 
 /** Rect tolerance in px, matching `EPS` in `inspectWindows`. */
@@ -131,6 +137,324 @@ export function evaluateBannerTopSlot(input: BannerTopSlotInput): { ok: boolean;
     ok: true,
     detail: `top ${Math.round(top)}px within the slot (<= ${Math.round(viewportTopPx)}px + ${BANNER_TOP_TOLERANCE_PX}px), uncovered`,
   };
+}
+
+/* ------------------------------------------------------------ Window slots (T-0741) ----------- */
+
+/** One `[data-window-slot]` box, in layout px (T-0703 UI scale divided out). */
+export type SlotBoxFact = { slot: string; rect: RectLike };
+
+/** Raw facts collected from `/dev/slots` in the browser; every verdict is judged in Node. */
+export type SlotPageFacts = {
+  /** Layout viewport size (client px / UI scale). */
+  viewport: { width: number; height: number };
+  /** Computed `top` of probes resolving the CSS custom properties (layout px strings). */
+  viewportTopCss: string | null;
+  bannerSlotCss: string | null;
+  handDockClearCss: string | null;
+  activityWCss: string | null;
+  decisionMinCss: string | null;
+  slotEdgeCss: string | null;
+  centreEndCss: string | null;
+  /**
+   * Width of the floating decision frame (`[data-floating]`, layout px). The slot marker sits
+   * inside the modal's 1px border, so the marker box itself is `--slot-decision-min - 2`; the
+   * frame is the window box the minimum applies to.
+   */
+  decisionFrameWidth: number | null;
+  boxes: SlotBoxFact[];
+};
+
+export type SlotLayoutFailure = {
+  viewport: string;
+  query: string;
+  slots: string[];
+  rule: string;
+  detail: string;
+};
+
+export type SlotLayoutVerdict = {
+  failures: SlotLayoutFailure[];
+  decisionMinEdgeClamped: boolean;
+};
+
+/**
+ * The only viewport/query combos whose decision window may use the viewport edge-clamp
+ * exception: at 1280x720 with the Activity rail open the available width
+ * (`--slot-centre-end - --slot-edge`) is below `--slot-decision-min` 720 px, so the decision
+ * window takes all the room the edge leaves. Any other combo clamping - or one of these
+ * stopping - is a drift failure (see `evaluateDecisionEdgeClampDrift`).
+ */
+export const EXPECTED_DECISION_MIN_EDGE_CLAMP: readonly string[] = [
+  "1280x720 /dev/slots?activity=1",
+  "1280x720 /dev/slots?banner=1&activity=1",
+];
+
+export type DecisionEdgeClampDrift = {
+  /** The viewport label, e.g. `1280x720`. */
+  viewport: string;
+  /** The query path, e.g. `/dev/slots?activity=1`. */
+  query: string;
+  /** `unexpected`: this combo clamped but is not expected to; `missing`: an expected combo did not. */
+  kind: "unexpected" | "missing";
+  detail: string;
+};
+
+function splitCombo(combo: string): { viewport: string; query: string } {
+  const space = combo.indexOf(" ");
+  if (space < 0) return { viewport: "", query: combo };
+  return { viewport: combo.slice(0, space), query: combo.slice(space + 1) };
+}
+
+/**
+ * `decision-edge-clamp-drift` (T-0741): the combos that used the decision-minimum viewport
+ * edge-clamp exception must equal the expected set exactly - a new combo silently clamping,
+ * or an expected combo stopping, is a layout drift worth a gate failure (not just an expect).
+ * Comparison is set-based, so collection order does not matter. One entry per drifted combo.
+ */
+export function evaluateDecisionEdgeClampDrift(
+  actual: readonly string[],
+  expected: readonly string[] = EXPECTED_DECISION_MIN_EDGE_CLAMP,
+): { ok: boolean; drifted: DecisionEdgeClampDrift[] } {
+  const actualSet = new Set(actual);
+  const expectedSet = new Set(expected);
+  const drifted: DecisionEdgeClampDrift[] = [];
+  for (const combo of actualSet) {
+    if (expectedSet.has(combo)) continue;
+    const { viewport, query } = splitCombo(combo);
+    drifted.push({
+      viewport,
+      query,
+      kind: "unexpected",
+      detail: `${combo} used the decision-minimum viewport edge-clamp exception but is not in the expected set (${[...expectedSet].join(", ")})`,
+    });
+  }
+  for (const combo of expectedSet) {
+    if (actualSet.has(combo)) continue;
+    const { viewport, query } = splitCombo(combo);
+    drifted.push({
+      viewport,
+      query,
+      kind: "missing",
+      detail: `expected ${combo} to use the decision-minimum viewport edge-clamp exception, but it did not`,
+    });
+  }
+  return { ok: drifted.length === 0, drifted };
+}
+
+const KNOWN_SLOTS: ReadonlySet<string> = new Set<string>(WINDOW_SLOTS);
+const DECISION_COVER_SET: ReadonlySet<string> = new Set<string>(DECISION_MAY_COVER);
+const EXCLUSIVE_PAIRS: ReadonlySet<string> = new Set<string>(
+  EXCLUSIVE_SLOT_PAIRS.map(([a, b]) => (a < b ? `${a}|${b}` : `${b}|${a}`)),
+);
+
+/** Pairs allowed to overlap: EXCLUSIVE_SLOT_PAIRS, plus `decision` over DECISION_MAY_COVER. */
+function isAllowedIntersection(a: string, b: string): boolean {
+  if (EXCLUSIVE_PAIRS.has(a < b ? `${a}|${b}` : `${b}|${a}`)) return true;
+  if (a === "decision" && DECISION_COVER_SET.has(b)) return true;
+  if (b === "decision" && DECISION_COVER_SET.has(a)) return true;
+  return false;
+}
+
+function roundPx(value: number): number {
+  return Math.round(value * 10) / 10;
+}
+
+function formatRect(rect: RectLike): string {
+  return `x=${roundPx(rect.x)} y=${roundPx(rect.y)} w=${roundPx(rect.width)} h=${roundPx(rect.height)}`;
+}
+
+/**
+ * Judge one `/dev/slots` viewport + query measurement against the slot rules:
+ *
+ *   (a) every slot box is inside the viewport;
+ *   (b) its top is at or below `max(--map-viewport-top, --banner-slot-h)`;
+ *   (c) its bottom is at or above the hand-dock clearance (`--hand-dock-clear` from the bottom);
+ *   (d) two boxes intersect only when the pair is in EXCLUSIVE_SLOT_PAIRS or is the `decision`
+ *       box over a slot of DECISION_MAY_COVER (both lists are read from windowSlots.ts);
+ *   (e) with the Activity rail open no slot's right edge goes under the rail (`--activity-w`,
+ *       which must resolve to a positive px value while the rail is open);
+ *   (f) the `decision` window keeps its `--slot-decision-min` width unless the viewport edge
+ *       clamp wins (no room from the left edge to the right column even at the edge:
+ *       `--slot-centre-end - --slot-edge < --slot-decision-min`); an edge-clamped decision box
+ *       must still fill the available width.
+ *
+ * Also every WINDOW_SLOTS id renders exactly one box and no unknown slot renders. A failure
+ * names the viewport, the query, the slot ids and the rule.
+ */
+export function evaluateSlotFacts(
+  viewport: string,
+  query: string,
+  facts: SlotPageFacts,
+): SlotLayoutVerdict {
+  const failures: SlotLayoutFailure[] = [];
+  const push = (rule: string, slots: string[], detail: string): void => {
+    failures.push({ viewport, query, slots, rule, detail });
+  };
+
+  // Every WINDOW_SLOTS id renders exactly one box, and no unknown slot renders.
+  const counts = new Map<string, number>();
+  for (const box of facts.boxes) counts.set(box.slot, (counts.get(box.slot) ?? 0) + 1);
+  for (const slot of WINDOW_SLOTS) {
+    const count = counts.get(slot) ?? 0;
+    if (count === 0) {
+      push("missing-slot", [slot], `expected one [data-window-slot="${slot}"], found none`);
+    } else if (count > 1) {
+      push(
+        "duplicate-slot",
+        [slot],
+        `expected one [data-window-slot="${slot}"], found ${count}`,
+      );
+    }
+  }
+  for (const slot of counts.keys()) {
+    if (!KNOWN_SLOTS.has(slot)) {
+      push("unknown-slot", [slot], `[data-window-slot="${slot}"] is not in WINDOW_SLOTS`);
+    }
+  }
+
+  const viewportTopPx = parseViewportTopPx(facts.viewportTopCss);
+  const bannerSlotPx = parseViewportTopPx(facts.bannerSlotCss);
+  const handDockClearPx = parseViewportTopPx(facts.handDockClearCss);
+  const activityWPx = parseViewportTopPx(facts.activityWCss);
+  const activityOpen = query.includes("activity=1");
+  const topLimitPx =
+    viewportTopPx !== null && bannerSlotPx !== null
+      ? Math.max(viewportTopPx, bannerSlotPx)
+      : null;
+  const viewportRect: RectLike = {
+    x: 0,
+    y: 0,
+    width: facts.viewport.width,
+    height: facts.viewport.height,
+  };
+
+  // One box per id: duplicates already failed, so judge the first box of each id.
+  const bySlot = new Map<string, RectLike>();
+  for (const box of facts.boxes) {
+    if (box.slot !== "" && !bySlot.has(box.slot)) bySlot.set(box.slot, box.rect);
+  }
+
+  for (const [slot, rect] of bySlot) {
+    // (a) fully inside the viewport.
+    if (!isRectInside(rect, viewportRect)) {
+      push(
+        "outside-viewport",
+        [slot],
+        `${slot} (${formatRect(rect)}) is outside the viewport (${formatRect(viewportRect)})`,
+      );
+    }
+    // (b) top at or below max(--map-viewport-top, --banner-slot-h).
+    if (topLimitPx === null) {
+      push(
+        "unresolved-top-clearance",
+        [slot],
+        `could not resolve --map-viewport-top (${facts.viewportTopCss ?? "null"}) or --banner-slot-h (${facts.bannerSlotCss ?? "null"})`,
+      );
+    } else if (rect.y < topLimitPx - GEOMETRY_EPS_PX) {
+      push(
+        "above-top-clearance",
+        [slot],
+        `${slot} top ${roundPx(rect.y)} is above max(--map-viewport-top=${roundPx(viewportTopPx ?? 0)}, --banner-slot-h=${roundPx(bannerSlotPx ?? 0)}) = ${roundPx(topLimitPx)}`,
+      );
+    }
+    // (c) bottom at or above the hand-dock clearance.
+    if (handDockClearPx === null) {
+      push(
+        "unresolved-hand-dock-clearance",
+        [slot],
+        `could not resolve --hand-dock-clear (${facts.handDockClearCss ?? "null"})`,
+      );
+    } else {
+      const bottomLimit = facts.viewport.height - handDockClearPx;
+      const bottom = rect.y + rect.height;
+      if (bottom > bottomLimit + GEOMETRY_EPS_PX) {
+        push(
+          "covers-hand-dock",
+          [slot],
+          `${slot} bottom ${roundPx(bottom)} is below the hand-dock clearance ${roundPx(bottomLimit)} (viewport height ${roundPx(facts.viewport.height)} - --hand-dock-clear ${roundPx(handDockClearPx)})`,
+        );
+      }
+    }
+    // (e) with the Activity rail open, no slot's right edge goes under the rail.
+    if (activityOpen) {
+      if (activityWPx === null || !(activityWPx > 0)) {
+        push(
+          "unresolved-activity-clearance",
+          [slot],
+          `could not resolve a positive --activity-w (${facts.activityWCss ?? "null"})`,
+        );
+      } else {
+        const rightLimit = facts.viewport.width - activityWPx;
+        const right = rect.x + rect.width;
+        if (right > rightLimit + GEOMETRY_EPS_PX) {
+          push(
+            "covers-activity-rail",
+            [slot],
+            `${slot} right ${roundPx(right)} exceeds the Activity rail clearance ${roundPx(rightLimit)} (viewport width ${roundPx(facts.viewport.width)} - --activity-w ${roundPx(activityWPx)})`,
+          );
+        }
+      }
+    }
+  }
+
+  // (d) no two boxes intersect unless the pair may coexist in one place.
+  const entries = [...bySlot.entries()];
+  for (let i = 0; i < entries.length; i += 1) {
+    for (let j = i + 1; j < entries.length; j += 1) {
+      const [slotA, rectA] = entries[i];
+      const [slotB, rectB] = entries[j];
+      if (!rectsIntersect(rectA, rectB)) continue;
+      if (isAllowedIntersection(slotA, slotB)) continue;
+      push(
+        "overlap",
+        [slotA, slotB],
+        `${slotA} (${formatRect(rectA)}) intersects ${slotB} (${formatRect(rectB)})`,
+      );
+    }
+  }
+
+  // (f) the decision window keeps --slot-decision-min, except where the live geometry leaves
+  // no room even from the left edge to the right column (the viewport edge clamp wins).
+  let decisionMinEdgeClamped = false;
+  const decisionRect = bySlot.get("decision");
+  if (decisionRect) {
+    const decisionMinPx = parseViewportTopPx(facts.decisionMinCss);
+    const slotEdgePx = parseViewportTopPx(facts.slotEdgeCss);
+    const centreEndPx = parseViewportTopPx(facts.centreEndCss);
+    if (
+      decisionMinPx === null ||
+      slotEdgePx === null ||
+      centreEndPx === null ||
+      facts.decisionFrameWidth === null
+    ) {
+      push(
+        "unresolved-decision-minimum",
+        ["decision"],
+        `could not resolve --slot-decision-min (${facts.decisionMinCss ?? "null"}), --slot-edge (${facts.slotEdgeCss ?? "null"}), --slot-centre-end (${facts.centreEndCss ?? "null"}) or the decision frame width (${String(facts.decisionFrameWidth)})`,
+      );
+    } else {
+      const availableWidth = centreEndPx - slotEdgePx;
+      decisionMinEdgeClamped = availableWidth < decisionMinPx - GEOMETRY_EPS_PX;
+      if (decisionMinEdgeClamped) {
+        if (facts.decisionFrameWidth < availableWidth - GEOMETRY_EPS_PX) {
+          push(
+            "decision-below-minimum",
+            ["decision"],
+            `decision frame width ${roundPx(facts.decisionFrameWidth)} is below the available width ${roundPx(availableWidth)} (--slot-centre-end ${roundPx(centreEndPx)} - --slot-edge ${roundPx(slotEdgePx)}) under the viewport edge clamp (--slot-decision-min ${roundPx(decisionMinPx)})`,
+          );
+        }
+      } else if (facts.decisionFrameWidth < decisionMinPx - GEOMETRY_EPS_PX) {
+        push(
+          "decision-below-minimum",
+          ["decision"],
+          `decision frame width ${roundPx(facts.decisionFrameWidth)} is below --slot-decision-min ${roundPx(decisionMinPx)} (available width ${roundPx(availableWidth)} = --slot-centre-end ${roundPx(centreEndPx)} - --slot-edge ${roundPx(slotEdgePx)})`,
+        );
+      }
+    }
+  }
+
+  return { failures, decisionMinEdgeClamped };
 }
 
 export type StackedCandidate = {

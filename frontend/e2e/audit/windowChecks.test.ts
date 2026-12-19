@@ -1,11 +1,15 @@
 import { describe, expect, it } from "vitest";
+import { WINDOW_SLOTS, type WindowSlotId } from "../../src/shared/layout/windowSlots";
 import {
+  EXPECTED_DECISION_MIN_EDGE_CLAMP,
   evaluateBannerTopSlot,
   evaluateBannerWidths,
   evaluateCentred,
   evaluateClippedButtons,
+  evaluateDecisionEdgeClampDrift,
   evaluateRowAlignment,
   evaluateSideInsets,
+  evaluateSlotFacts,
   evaluateStacked,
   isRectInside,
   parseViewportTopPx,
@@ -18,6 +22,8 @@ import {
   type RowFact,
   type RowItemFact,
   type SideInsetFact,
+  type SlotBoxFact,
+  type SlotPageFacts,
   type StackedCandidate,
   type StackedLowerWindow,
 } from "./windowChecks";
@@ -806,5 +812,327 @@ describe("evaluateBannerWidths (T-0668)", () => {
     expect(evaluateBannerWidths([band(1366)], 1366)).toEqual([]);
     expect(evaluateBannerWidths([band(1250)], 1366)).toHaveLength(1);
     expect(evaluateBannerWidths([band(800)], 1366)).toHaveLength(1);
+  });
+});
+
+describe("evaluateSlotFacts (T-0741)", () => {
+  /** Non-overlapping 100x100 boxes for every WINDOW_SLOTS id inside the 1920x1080 viewport. */
+  function slotBoxes(overrides: Partial<Record<WindowSlotId, RectLike>> = {}): SlotBoxFact[] {
+    return WINDOW_SLOTS.map((slot, index) => ({
+      slot,
+      rect:
+        overrides[slot] ?? {
+          x: 10 + (index % 4) * 120,
+          y: 120 + Math.floor(index / 4) * 120,
+          width: 100,
+          height: 100,
+        },
+    }));
+  }
+
+  function facts(overrides: Partial<SlotPageFacts> = {}): SlotPageFacts {
+    return {
+      viewport: { width: 1920, height: 1080 },
+      viewportTopCss: "114px",
+      bannerSlotCss: "0px",
+      handDockClearCss: "54px",
+      activityWCss: "0px",
+      decisionMinCss: "720px",
+      slotEdgeCss: "16px",
+      centreEndCss: "1428px",
+      decisionFrameWidth: 720,
+      boxes: slotBoxes(),
+      ...overrides,
+    };
+  }
+
+  const verdict = (query: string, input: SlotPageFacts) =>
+    evaluateSlotFacts("1920x1080", query, input);
+
+  const rules = (query: string, input: SlotPageFacts): string[] =>
+    verdict(query, input).failures.map((failure) => failure.rule);
+
+  it("passes the base layout with no failures and no edge clamp", () => {
+    expect(verdict("/dev/slots", facts())).toEqual({
+      failures: [],
+      decisionMinEdgeClamped: false,
+    });
+  });
+
+  it("fails a slot box outside the viewport", () => {
+    const out = verdict(
+      "/dev/slots",
+      facts({ boxes: slotBoxes({ chat: { x: 1900, y: 120, width: 100, height: 100 } }) }),
+    );
+    expect(out.failures).toEqual([
+      expect.objectContaining({ rule: "outside-viewport", slots: ["chat"] }),
+    ]);
+  });
+
+  it("fails missing, duplicate and unknown slot boxes naming the slot", () => {
+    const missing = verdict(
+      "/dev/slots",
+      facts({ boxes: slotBoxes().filter((box) => box.slot !== "chat") }),
+    );
+    expect(missing.failures).toEqual([
+      expect.objectContaining({ rule: "missing-slot", slots: ["chat"] }),
+    ]);
+
+    const duplicate = verdict(
+      "/dev/slots",
+      facts({
+        boxes: [
+          ...slotBoxes(),
+          { slot: "chat", rect: { x: 600, y: 600, width: 100, height: 100 } },
+        ],
+      }),
+    );
+    expect(duplicate.failures).toEqual([
+      expect.objectContaining({
+        rule: "duplicate-slot",
+        slots: ["chat"],
+        query: "/dev/slots",
+      }),
+    ]);
+
+    const unknown = verdict(
+      "/dev/slots",
+      facts({
+        boxes: [
+          ...slotBoxes(),
+          { slot: "bogus", rect: { x: 600, y: 600, width: 100, height: 100 } },
+        ],
+      }),
+    );
+    expect(unknown.failures.map((failure) => [failure.rule, failure.slots])).toEqual([
+      ["unknown-slot", ["bogus"]],
+    ]);
+  });
+
+  it("fails a slot above max(--map-viewport-top, --banner-slot-h), with EPS slack", () => {
+    const above = verdict(
+      "/dev/slots",
+      facts({ boxes: slotBoxes({ chat: { x: 10, y: 112, width: 100, height: 100 } }) }),
+    );
+    expect(above.failures).toEqual([
+      expect.objectContaining({ rule: "above-top-clearance", slots: ["chat"] }),
+    ]);
+    // 114 - EPS(1.5) = 112.5 is the exact boundary.
+    expect(
+      rules(
+        "/dev/slots",
+        facts({ boxes: slotBoxes({ chat: { x: 10, y: 112.5, width: 100, height: 100 } }) }),
+      ),
+    ).toEqual([]);
+    // An open banner raises the limit to --banner-slot-h (140px).
+    const underBanner = verdict(
+      "/dev/slots?banner=1",
+      facts({
+        bannerSlotCss: "140px",
+        boxes: slotBoxes({ chat: { x: 10, y: 130, width: 100, height: 100 } }),
+      }),
+    );
+    expect(underBanner.failures).toContainEqual(
+      expect.objectContaining({ rule: "above-top-clearance", slots: ["chat"] }),
+    );
+    expect(rules("/dev/slots", facts({ viewportTopCss: "auto" }))).toContain(
+      "unresolved-top-clearance",
+    );
+  });
+
+  it("fails a slot covering the hand dock and an unresolved --hand-dock-clear", () => {
+    // Bottom 1030 > 1080 - 54 + 1.5 = 1027.5.
+    const covers = verdict(
+      "/dev/slots",
+      facts({ boxes: slotBoxes({ chat: { x: 10, y: 950, width: 100, height: 80 } }) }),
+    );
+    expect(covers.failures).toEqual([
+      expect.objectContaining({ rule: "covers-hand-dock", slots: ["chat"] }),
+    ]);
+    // The exact boundary (bottom 1027.5) passes.
+    expect(
+      rules(
+        "/dev/slots",
+        facts({ boxes: slotBoxes({ chat: { x: 10, y: 947.5, width: 100, height: 80 } }) }),
+      ),
+    ).toEqual([]);
+    expect(rules("/dev/slots", facts({ handDockClearCss: "auto" }))).toContain(
+      "unresolved-hand-dock-clearance",
+    );
+  });
+
+  it("fails a slot under the open Activity rail, and requires a positive --activity-w", () => {
+    const railFacts = (x: number) =>
+      facts({
+        activityWCss: "380px",
+        boxes: slotBoxes({ chat: { x, y: 120, width: 100, height: 100 } }),
+      });
+    // Right 1541.6 > 1920 - 380 + 1.5 = 1541.5.
+    const covers = verdict("/dev/slots?activity=1", railFacts(1441.6));
+    expect(covers.failures).toEqual([
+      expect.objectContaining({ rule: "covers-activity-rail", slots: ["chat"] }),
+    ]);
+    // At the EPS boundary (right 1541.5) it passes.
+    expect(rules("/dev/slots?activity=1", railFacts(1441.5))).toEqual([]);
+    // Closed rail: the rail probe is ignored.
+    expect(
+      rules(
+        "/dev/slots",
+        facts({
+          activityWCss: "auto",
+          boxes: slotBoxes({ chat: { x: 1441.6, y: 120, width: 100, height: 100 } }),
+        }),
+      ),
+    ).toEqual([]);
+    // Open rail with an unresolved or zero width must fail, not pass vacuously.
+    for (const css of ["auto", "0px", null]) {
+      expect(rules("/dev/slots?activity=1", facts({ activityWCss: css }))).toContain(
+        "unresolved-activity-clearance",
+      );
+    }
+  });
+
+  it("fails overlapping coexisting slots; allows EXCLUSIVE_SLOT_PAIRS and decision over DECISION_MAY_COVER", () => {
+    // chat moved onto game-state's base box (10, 360): they can coexist, so this overlaps.
+    const overlap = verdict(
+      "/dev/slots",
+      facts({ boxes: slotBoxes({ chat: { x: 10, y: 360, width: 100, height: 100 } }) }),
+    );
+    expect(overlap.failures).toEqual([
+      expect.objectContaining({ rule: "overlap", slots: ["game-state", "chat"] }),
+    ]);
+    // Exclusive pair action + phase (never open together): allowed.
+    expect(
+      rules(
+        "/dev/slots",
+        facts({ boxes: slotBoxes({ phase: { x: 130, y: 120, width: 100, height: 100 } }) }),
+      ),
+    ).toEqual([]);
+    // decision may cover DECISION_MAY_COVER (action).
+    expect(
+      rules(
+        "/dev/slots",
+        facts({
+          boxes: slotBoxes({ decision: { x: 130, y: 120, width: 100, height: 100 } }),
+        }),
+      ),
+    ).toEqual([]);
+    // But not a slot outside DECISION_MAY_COVER (chess-clock's base box).
+    const onClock = verdict(
+      "/dev/slots",
+      facts({
+        boxes: slotBoxes({
+          decision: { x: 250, y: 360, width: 100, height: 100 },
+        }),
+      }),
+    );
+    expect(onClock.failures).toEqual([
+      expect.objectContaining({ rule: "overlap", slots: ["decision", "chess-clock"] }),
+    ]);
+  });
+
+  it("fails the decision frame below --slot-decision-min with EPS slack; rejects unresolved probes", () => {
+    // 720 - EPS(1.5) = 718.5 is the boundary (available 1412, not edge-clamped).
+    expect(rules("/dev/slots", facts({ decisionFrameWidth: 718.5 }))).toEqual([]);
+    const below = verdict("/dev/slots", facts({ decisionFrameWidth: 718.4 }));
+    expect(below.failures).toEqual([
+      expect.objectContaining({ rule: "decision-below-minimum", slots: ["decision"] }),
+    ]);
+    expect(below.decisionMinEdgeClamped).toBe(false);
+    expect(rules("/dev/slots", facts({ decisionMinCss: "auto" }))).toContain(
+      "unresolved-decision-minimum",
+    );
+    expect(rules("/dev/slots", facts({ decisionFrameWidth: null }))).toContain(
+      "unresolved-decision-minimum",
+    );
+  });
+
+  it("edge-clamps only below --slot-decision-min - EPS and still requires the available width", () => {
+    // available = 1428 - 16 = 1412 >= 720 - 1.5, so a narrow frame is not edge-clamped.
+    expect(verdict("/dev/slots", facts({ decisionFrameWidth: 700 })).decisionMinEdgeClamped).toBe(
+      false,
+    );
+    // available 700 < 718.5 is edge-clamped; the frame must still fill availableWidth - EPS.
+    const shortFacts = (decisionFrameWidth: number) =>
+      facts({ slotEdgeCss: "16px", centreEndCss: "716px", decisionFrameWidth });
+    expect(verdict("/dev/slots", shortFacts(698.5))).toEqual({
+      failures: [],
+      decisionMinEdgeClamped: true,
+    });
+    const tooShort = verdict("/dev/slots", shortFacts(698.4));
+    expect(tooShort.decisionMinEdgeClamped).toBe(true);
+    expect(tooShort.failures).toEqual([
+      expect.objectContaining({ rule: "decision-below-minimum", slots: ["decision"] }),
+    ]);
+    // Available exactly --slot-decision-min - EPS (718.5) does not trigger the exception.
+    const atThreshold = verdict(
+      "/dev/slots",
+      facts({ centreEndCss: "734.5px", decisionFrameWidth: 718.5 }),
+    );
+    expect(atThreshold.decisionMinEdgeClamped).toBe(false);
+    expect(atThreshold.failures).toEqual([]);
+  });
+});
+
+describe("evaluateDecisionEdgeClampDrift (T-0741)", () => {
+  it("passes when the clamped set equals the expected set (order-independent)", () => {
+    expect(EXPECTED_DECISION_MIN_EDGE_CLAMP).toEqual([
+      "1280x720 /dev/slots?activity=1",
+      "1280x720 /dev/slots?banner=1&activity=1",
+    ]);
+    expect(evaluateDecisionEdgeClampDrift(EXPECTED_DECISION_MIN_EDGE_CLAMP)).toEqual({
+      ok: true,
+      drifted: [],
+    });
+    expect(
+      evaluateDecisionEdgeClampDrift([...EXPECTED_DECISION_MIN_EDGE_CLAMP].reverse()),
+    ).toEqual({ ok: true, drifted: [] });
+  });
+
+  it("reports one unexpected combo with its viewport and query split out", () => {
+    const result = evaluateDecisionEdgeClampDrift([
+      ...EXPECTED_DECISION_MIN_EDGE_CLAMP,
+      "1366x768 /dev/slots?activity=1",
+    ]);
+    expect(result.ok).toBe(false);
+    expect(result.drifted).toHaveLength(1);
+    expect(result.drifted[0]).toMatchObject({
+      viewport: "1366x768",
+      query: "/dev/slots?activity=1",
+      kind: "unexpected",
+    });
+    expect(result.drifted[0]?.detail).toContain(
+      "1366x768 /dev/slots?activity=1 used the decision-minimum viewport edge-clamp exception but is not in the expected set",
+    );
+  });
+
+  it("reports a missing expected combo and both kinds when sets diverge both ways", () => {
+    const onlyOne = evaluateDecisionEdgeClampDrift([
+      "1280x720 /dev/slots?activity=1",
+    ]);
+    expect(onlyOne.ok).toBe(false);
+    expect(onlyOne.drifted).toHaveLength(1);
+    expect(onlyOne.drifted[0]).toMatchObject({
+      viewport: "1280x720",
+      query: "/dev/slots?banner=1&activity=1",
+      kind: "missing",
+    });
+    expect(onlyOne.drifted[0]?.detail).toContain(
+      "expected 1280x720 /dev/slots?banner=1&activity=1 to use the decision-minimum viewport edge-clamp exception, but it did not",
+    );
+
+    const bothWays = evaluateDecisionEdgeClampDrift(
+      ["1920x1080 /dev/slots"],
+      ["1280x720 /dev/slots?activity=1"],
+    );
+    expect(bothWays.drifted.map((drift) => [drift.kind, drift.viewport, drift.query])).toEqual([
+      ["unexpected", "1920x1080", "/dev/slots"],
+      ["missing", "1280x720", "/dev/slots?activity=1"],
+    ]);
+
+    // An empty set drifts against the default expected set (both expected combos missing).
+    const none = evaluateDecisionEdgeClampDrift([]);
+    expect(none.ok).toBe(false);
+    expect(none.drifted.map((drift) => drift.kind)).toEqual(["missing", "missing"]);
   });
 });
