@@ -55,7 +55,9 @@ import json
 import os
 import random
 import re
+import shutil
 import sys
+import tempfile
 import time
 import traceback
 import zlib
@@ -87,8 +89,9 @@ from src.core import (
 from src.core import offers as offer_rules
 from src.core.actor import ActorError
 from src.core.custodians import SCORE_KEY as CUSTODIANS_KEY
-from src.core.event_store import EventStore, SnapshotDraft
-from src.core.game_state import GameState, Phase, PlayerPrivateState, TacticalStep
+from src.core.event_store import MAP_META_KEY, EventStore, SnapshotDraft
+from src.core.game_state import ControlType, GameState, Phase, PlayerPrivateState, TacticalStep
+from src.core.hex_grid import HexGrid
 from src.core.map_string import random_map_string
 from src.core.registry import StaticDataRegistry
 from src.core.setup_service import variant_mentor
@@ -628,6 +631,8 @@ class GameResult:
     dealt_relics: dict[str, list[str]] = field(default_factory=dict)
     failure: str | None = None
     failure_file: str | None = None
+    from_save: str | None = None  # --from-saves: the save that started the game
+    from_seq: int | None = None  # the chosen snapshot seq in that save
     seconds: float = 0.0
 
 
@@ -1709,6 +1714,123 @@ class _StateCache:
         return self.state
 
 
+def from_save_files(path: Path) -> list[Path]:
+    """The saved games named by ``--from-saves``: the file itself or ``*.db`` recursively.
+
+    Directory results are sorted by their relative POSIX path, so a run visits saves in a
+    stable order on every platform.
+    """
+    if path.is_file():
+        return [path]
+    if path.is_dir():
+        return sorted(
+            (found for found in path.rglob("*.db") if found.is_file()),
+            key=lambda found: found.relative_to(path).as_posix(),
+        )
+    return []
+
+
+def _snapshot_grid(store: EventStore) -> HexGrid:
+    """The map stored beside a save's snapshots (``MAP_META_KEY``); a required part of a save."""
+    raw = store.get_meta(MAP_META_KEY)
+    if not raw:
+        raise ValueError("save has no map metadata (MAP_META_KEY)")
+    try:
+        grid = HexGrid.from_placements(json.loads(raw))
+    except (ValueError, KeyError, TypeError) as exc:
+        raise ValueError(f"save has broken map metadata (MAP_META_KEY): {exc}") from exc
+    if not grid.positions:
+        raise ValueError("save has empty map metadata (MAP_META_KEY)")
+    return grid
+
+
+def load_snapshot(
+    path: Path,
+    *,
+    seq: int | None = None,
+    round_number: int | None = None,
+) -> tuple[int, GameState, HexGrid]:
+    """Reads one snapshot from a save without touching the original file.
+
+    The save is copied to a temporary file first: ``EventStore`` initialises/migrates the SQLite
+    schema in place (ALTER TABLE on old saves), so opening the source directly could rewrite it
+    (and a missing path used to create a new database). The temporary copy is cleaned up.
+
+    Precedence: ``seq`` (an exact snapshot), else ``round_number`` = the first snapshot in
+    chronological history whose round is at least that value (the last snapshot when the save
+    never reached it), else the save's current snapshot. Old saves migrate through the
+    ``EventStore`` parser (``core.save_migrations.load_state``). Raises on a broken file, a
+    missing path or unusable map metadata.
+    """
+    if not path.is_file():
+        raise FileNotFoundError(f"save file not found: {path}")
+    with tempfile.TemporaryDirectory(prefix="fuzz-save-") as temp_dir:
+        copy = Path(temp_dir) / "save.db"
+        shutil.copyfile(path, copy)
+        store = EventStore(copy)
+        try:
+            history = store.history()
+            if not history:
+                raise ValueError("save has no snapshots")
+            chosen: int
+            state: GameState | None = None
+            if seq is not None:
+                chosen = seq
+                state = store.load(seq)
+                if state is None:
+                    raise KeyError(f"snapshot seq={seq} not found")
+            elif round_number is not None:
+                chosen = history[-1][0]
+                for candidate_seq, _label, _is_current in history:
+                    candidate = store.load(candidate_seq)
+                    if candidate is not None and candidate.round_number >= round_number:
+                        chosen, state = candidate_seq, candidate
+                        break
+                if state is None:
+                    chosen = history[-1][0]
+                    state = store.load(chosen)
+                    if state is None:
+                        raise KeyError(f"snapshot seq={chosen} not found")
+            else:
+                current = store.current_seq()
+                chosen = current if current is not None else history[-1][0]
+                state = store.load(chosen)
+                if state is None:
+                    raise KeyError(f"snapshot seq={chosen} not found")
+            if not state.players:
+                raise ValueError("snapshot has no players")
+            return chosen, state, _snapshot_grid(store)
+        finally:
+            store.close()
+
+
+def snapshot_factions(state: GameState) -> list[str]:
+    """The snapshot's factions in seat order (``p1``, ``p2``, ...), for the scaffold table."""
+
+    def seat_key(player_id: str) -> tuple[int, str]:
+        suffix = player_id[1:] if player_id.startswith("p") else ""
+        return (int(suffix), player_id) if suffix.isdigit() else (1 << 30, player_id)
+
+    return [
+        state.players[player_id].faction or "sol"
+        for player_id in sorted(state.players, key=seat_key)
+    ]
+
+
+def prepare_snapshot_state(state: GameState, seed: int) -> None:
+    """Reseeds the snapshot's RNG with the fuzz seed and makes every seat a BOT (in place).
+
+    The save keeps its own ``rng_seed``; reseeding before the inject lets several seeds from one
+    snapshot diverge through dice and bluff windows too. Every seat becomes the fuzzer's passive
+    BOT (``control_type=BOT``, ``bot_autonomy=False`` - an arena save's autonomous seats included).
+    """
+    state.rng_seed = seed
+    state.rng_counter = 0
+    for player in state.players.values():
+        player.control_type = ControlType.BOT
+        player.bot_autonomy = False
+
+
 def run_game(
     registry: StaticDataRegistry,
     seed: int,
@@ -1729,6 +1851,9 @@ def run_game(
     deal_rotation: bool = False,
     seats: str | None = None,
     iterations: int | None = None,
+    from_save: str | Path | None = None,
+    from_round: int | None = None,
+    from_seq: int | None = None,
 ) -> GameResult:
     """One random game; every exception/mismatch/stall is stored as ``failure``.
 
@@ -1739,7 +1864,10 @@ def run_game(
     ``deal_rotation`` deals every seat action cards and a relic so the whole deck is used over the
     run (both are test-side only, never bot logic). ``seats`` is a ``--seats`` spec (one contestant
     per seat, cycled; ``catalog`` = today's scenario policy) and ``iterations`` is the algorithm
-    seat budget (default: the arena default)."""
+    seat budget (default: the arena default). ``from_save`` starts from a saved game snapshot
+    (``from_seq`` or the first snapshot with round >= ``from_round``; absent = its current
+    snapshot): the state keeps its own factions, map and content set, reseeded with ``seed`` and
+    with every seat set to BOT. ``--rounds``/``until_vp`` count from that snapshot."""
     preset = SCENARIOS[scenario]
     # The arguments as passed: replaying with them (same seed) draws the same random stream.
     params: dict[str, Any] = {
@@ -1748,6 +1876,10 @@ def run_game(
         "illegal": illegal, "faction": faction, "components": components,
         "deal_rotation": deal_rotation, "seats": seats, "iterations": iterations,
     }
+    if from_save is not None:
+        params["from_save"] = str(from_save)
+        params["from_round"] = from_round
+        params["from_seq"] = from_seq
     if rounds is not None and rounds < 1:
         raise ValueError(f"rounds must be >= 1 (got {rounds}): 0 would end the game instantly")
     if iterations is not None and iterations < 1:
@@ -1756,12 +1888,43 @@ def run_game(
     rounds = rounds if rounds is not None else preset.rounds
     until_vp = until_vp if until_vp is not None else preset.until_vp
     max_steps = max_steps if max_steps is not None else 1000 * max(rounds, 4)
+    snapshot_state: GameState | None = None
+    snapshot_grid: HexGrid | None = None
+    snapshot_seq: int | None = None
+    if from_save is not None:
+        try:
+            snapshot_seq, snapshot_state, snapshot_grid = load_snapshot(
+                Path(from_save), seq=from_seq, round_number=from_round
+            )
+        except Exception as exc:  # noqa: BLE001 - a broken save is reported, the run continues
+            result = GameResult(
+                seed=seed, factions=[], scenario=scenario, content_set=content_set,
+                params=params,
+                resolved={
+                    "rounds": rounds, "until_vp": until_vp, "max_steps": max_steps,
+                    "from_save": str(from_save),
+                    "from_seq": from_seq,
+                },
+                failure=f"load failure: {from_save}: {type(exc).__name__}: {exc}",
+                from_save=str(from_save),
+                from_seq=from_seq,
+            )
+            if out_dir is not None:
+                result.failure_file = str(
+                    _dump_failure(out_dir, result, _Probe([], heavy_every=web_data_every), [])
+                )
+            return result
+        content_set = snapshot_state.decks.content_set
+        registry = _registry_for(content_set, registry)
+        params["from_seq"] = snapshot_seq
     rng = random.Random(seed)
-    if factions is None:
+    if snapshot_state is not None:
+        factions = snapshot_factions(snapshot_state)
+    elif factions is None:
         factions = sample_factions(
             registry, rng, rng.randint(3, 6), implemented=not all_factions
         )
-    if faction is not None:
+    if snapshot_state is None and faction is not None:
         family = registry.faction_family(registry.factions[faction])
         count = len(factions)
         # The forced seat must not clash with a Keleres variant or its mentor (The Tribunii).
@@ -1808,6 +1971,8 @@ def run_game(
     result = GameResult(
         seed=seed, factions=factions, scenario=scenario, content_set=content_set,
         map_string=map_str, params=params or {},
+        from_save=str(from_save) if from_save is not None else None,
+        from_seq=snapshot_seq,
     )
     started = time.perf_counter()
     table_ref: list[BotTable] = []
@@ -1847,12 +2012,23 @@ def run_game(
         return any(p.victory_points >= until_vp for p in state.players.values())
 
     custodians = rng.random() < preset.custodians_removed
-    controls = ["HUMAN" if rng.random() < preset.humans else "BOT" for _ in factions]
+    if snapshot_state is not None:
+        controls = ["BOT"] * len(factions)
+    else:
+        controls = ["HUMAN" if rng.random() < preset.humans else "BOT" for _ in factions]
+    start_round = snapshot_state.round_number if snapshot_state is not None else 1
+    until_round = start_round + rounds if snapshot_state is not None else rounds
     result.resolved = {
         "rounds": rounds, "until_vp": until_vp, "max_steps": max_steps,
         "custodians_removed": custodians, "controls": controls,
         "seats": seat_texts, "iterations": resolved_iterations,
     }
+    if snapshot_state is not None:
+        result.resolved.update({
+            "from_save": str(from_save), "from_seq": snapshot_seq,
+            "start_round": start_round, "until_round": until_round,
+        })
+        prepare_snapshot_state(snapshot_state, seed)
     report = Report()
     try:
         table = BotTable(
@@ -1870,6 +2046,8 @@ def run_game(
             pax=content_set == variants.PAX,
         )
         table_ref.append(table)
+        if snapshot_state is not None:
+            table.inject(snapshot_state, grid=snapshot_grid)
         probe.start(table.state)
         if deal_rotation:
             # The rotation deals through the table and resolves each gain's offers/windows, so
@@ -1880,7 +2058,7 @@ def run_game(
             # A dealt relic is not a component that "fired": baseline the usage counters after
             # the harness deal (and the steps that resolved it).
             used_before = set(_USAGE)
-        if preset.siege:
+        if preset.siege and snapshot_state is None:
             # Play setup first (starting fleets, tokens, objectives), then place the siege board.
             table.run(
                 until_round=rounds,
@@ -1889,7 +2067,7 @@ def run_game(
                 report=report,
             )
             table.inject(_siege_state(table.state.clone()))
-        table.run(until_round=rounds, max_steps=max_steps, stop=stop, report=report)
+        table.run(until_round=until_round, max_steps=max_steps, stop=stop, report=report)
         if report.mismatches:
             result.failure = "mismatch: " + " | ".join(report.mismatches[:3])
         elif report.stalled is not None:
@@ -1969,6 +2147,9 @@ def _dump_failure(
         ),
         "state": table.state.model_dump(mode="json") if table is not None else None,
     }
+    if result.from_save is not None:
+        doc["from_save"] = result.from_save
+        doc["from_seq"] = result.from_seq
     path.write_text(json.dumps(doc, ensure_ascii=False, indent=1), encoding="utf-8")
     return path
 
@@ -2048,7 +2229,7 @@ _WORKER_REGISTRY: StaticDataRegistry | None = None
 # corpus and in failure bundles; ``rounds`` is stored separately, resolved).
 _REPLAY_KEYS = (
     "until_vp", "all_factions", "faction", "illegal", "max_steps", "deal_rotation",
-    "seats", "iterations",
+    "seats", "iterations", "from_save", "from_round", "from_seq",
 )
 
 
@@ -2091,6 +2272,9 @@ def _jobs(args: argparse.Namespace) -> list[tuple[int, dict[str, Any]]]:
     if args.replay_file is not None:
         doc = json.loads(args.replay_file.read_text(encoding="utf-8"))
         params = dict(doc.get("params") or {})
+        if doc.get("from_save") is not None:
+            params["from_save"] = str(doc["from_save"])
+            params["from_seq"] = doc.get("from_seq")
         # The bundle stores the arguments as passed; the resolved round count makes a bundle
         # written without --rounds replay for as long as the original game ran.
         rounds = (doc.get("resolved") or {}).get("rounds") or params.get("rounds")
@@ -2100,6 +2284,19 @@ def _jobs(args: argparse.Namespace) -> list[tuple[int, dict[str, Any]]]:
                                     ),
                                     "rounds": rounds,
                                     "scenario": doc.get("scenario", "mixed")})]
+    if args.from_saves is not None:
+        files = from_save_files(Path(args.from_saves))
+        scenarios = list(SCENARIOS) if args.scenario == "all" else [args.scenario]
+        return [
+            (args.seed + index, {
+                **common,
+                "scenario": scenarios[index % len(scenarios)],
+                "rounds": args.rounds, "faction": None,
+                "from_save": str(files[index % len(files)]),
+                "from_round": args.from_round,
+            })
+            for index in range(args.games)
+        ]
     if args.corpus:
         # A corpus entry without a usable round count (old entries stored 0) falls back to the
         # scenario default instead of ending the game at once. ``content`` in the entry wins.
@@ -2173,6 +2370,16 @@ def main(argv: list[str] | None = None) -> int:
         help="re-run the game of a failure bundle (seed + arguments stored in the JSON)",
     )
     parser.add_argument(
+        "--from-saves", type=Path, default=None, metavar="PATH",
+        help="start games from saved snapshots: a .db file or a directory searched "
+             "recursively for *.db",
+    )
+    parser.add_argument(
+        "--from-round", type=int, default=None, metavar="R",
+        help="snapshot start: the first snapshot whose round is >= R "
+             "(default: the save's current snapshot)",
+    )
+    parser.add_argument(
         "--max-first-rejected", type=int, default=None,
         help="fail when the generator's default candidate was rejected more often than this "
              "(0 = the generator must never offer something core refuses as its first move); "
@@ -2233,6 +2440,17 @@ def main(argv: list[str] | None = None) -> int:
         help="replace the snapshot files already in DIR/<content> (refused otherwise)",
     )
     args = parser.parse_args(argv)
+    if args.from_saves is not None:
+        save_path = Path(args.from_saves)
+        if not save_path.exists():
+            parser.error(f"--from-saves path does not exist: {save_path}")
+        if not from_save_files(save_path):
+            parser.error(f"no .db saves found under: {save_path}")
+    if args.from_round is not None:
+        if args.from_round < 1:
+            parser.error(f"--from-round must be >= 1 (got {args.from_round})")
+        if args.from_saves is None and args.replay_file is None:
+            parser.error("--from-round requires --from-saves")
     if args.dump_windows is not None:
         # A stale file that no index points at would still be copied by a consumer; refuse
         # instead of silently mixing two runs, unless the caller says to replace the folder.

@@ -24,6 +24,7 @@ from src.core import card_draw, relics
 from src.core.actor import ActorError
 from src.core.event_store import EventStore
 from src.core.game_state import GameState
+from src.core.hex_grid import HexGrid
 from src.core.registry import StaticDataRegistry
 from src.engine.actions import Action, EngineContext, apply_and_settle
 from src.engine.legal import legal_actions
@@ -311,9 +312,18 @@ class BotTable:
             suffix = f" :: {'; '.join(details)}" if details else ""
             report.mismatches.append(f"{action.kind}: fields differ {diff}{suffix}")
 
-    def inject(self, state: GameState) -> None:
-        """Podmienia stan serwera (sytuacja testowa ułożona w ``core``, jak God-Mode)."""
-        self.app.state.ctx.service.replace_state(state, label="replace")
+    def inject(self, state: GameState, *, grid: HexGrid | None = None) -> None:
+        """Podmienia stan serwera (sytuacja testowa ułożona w ``core``, jak God-Mode).
+
+        ``grid`` replaces the live map (a loaded save has its own board). The registry is the one
+        the caller passed to ``BotTable`` - it is not derived here; a snapshot game resolves the
+        save's content set before constructing the table, so the saved state and the registry
+        already belong together.
+        """
+        ctx = self.app.state.ctx
+        if grid is not None:
+            ctx.current_grid = grid
+        ctx.service.replace_state(state, label="replace")
 
     def check(self, action: Action) -> list[str]:
         """Jedna akcja: katalog vs HTTP na bieżącym stanie; zwraca rozjazdy (pusta = zgodnie)."""
