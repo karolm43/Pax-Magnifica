@@ -89,8 +89,17 @@ One line per idea: date - what - who asked. Promoted to a ticket only after the 
 | T-0724 DS lore empty closers trimmed (user sample gate at Step 2) | builder (writer `claude-agent/opus#medium`, reviewer `opencode-go/subq-savant-1.4-free#high`) | T-0723; not while `e2e:windows` runs | `frontend/src/entities/lore/dsCardLore.ts`, `+docs/audit/2026-12-19/DS_CLOSERS.md` | done |
 | T-0725 QUEUE.md slimmed, history archived | scribe | T-0723 (both edit `docs/tickets/README.md`); no other session editing `QUEUE.md` | `docs/tickets/QUEUE.md`, `+docs/tickets/QUEUE_HISTORY.md`, `docs/tickets/README.md` (Lifecycle line), `AGENTS.md` (read-first list) | done |
 | T-0726 quick check: greedy plays PAX components, evaluation weights see them | builder | Step 1 done; Step 2 after T-0727 + T-0728 committed and the CPU is free (not with T-0721 or T-0257) | `+docs/audit/2026-12-19/GREEDY_PAX.md`, `fuzz_reports/greedy/pax_check/**` (runs only) | open |
-| T-0727 greedy explore mode (bot as app tester) | builder | - (code + unit tests any time; Step 5 smoke run only when the CPU is free) | `src/engine/algorithms/greedy.py`, `tests/engine/test_greedy.py`, `assets/config/engine_config.json`, `docs/rules/R65.md`, `fuzz_reports/greedy/explore_smoke/**` | open |
+| T-0727 greedy explore mode (bot as app tester) | builder | - (code + unit tests any time; Step 5 smoke run only when the CPU is free) | `src/engine/algorithms/greedy.py`, `tests/engine/test_greedy.py`, `assets/config/engine_config.json`, `docs/rules/R65.md`, `fuzz_reports/greedy/explore_smoke/**` | review - **REWORK before commit (director 2026-12-19):** `greedy.py:115` draws `context.rng.random()` on every decision (the `explore > 0.0 and` guard was lost after the anti-vacuity revert; the `# ANTI-VACUITY: guard removed temporarily` comment is still there). The regression test cannot see it: absent and `0.0` both draw, and `385` was counted on the buggy code. Restore the guard, drop the comment, the count must fall to 384 |
 | T-0728 greedy evaluation: exhausted planets term, forge-positive fragment weight | builder | T-0727 (shares `engine_config.json`, `R65.md`) | `src/engine/evaluate.py`, `tests/test_engine_evaluate.py`, `assets/config/engine_config.json`, `docs/rules/R65.md` | open |
+| T-0729 fuzz per-seat policies (greedy / random / catalog at one table, over HTTP) | builder | T-0727 committed | `tests/engine/driver.py`, `tests/engine/fuzz.py`, `+tests/engine/test_fuzz_seats.py`, `fuzz_reports/t0729/**` | open |
+| T-0730 fuzz starts from saved mid/late-game snapshots | builder | T-0729 (same files) | `tests/engine/driver.py`, `tests/engine/fuzz.py`, `+tests/engine/test_fuzz_from_saves.py` | open |
+| T-0731 fuzz oracles: web-data + save/load must survive a reload; heavy flags split; `phase_next` gap | builder | T-0730 (same files) | `tests/engine/fuzz.py`, `tests/engine/test_fuzz_probes.py` | open |
+| T-0732 greedy novelty mode (prefer unseen move signatures) | builder | T-0728 (shares `greedy.py` / config / R65 via T-0727) | `+src/engine/signature.py`, `src/engine/algorithms/greedy.py`, `tests/engine/test_greedy.py`, `+tests/engine/test_signature.py`, `assets/config/engine_config.json`, `docs/rules/R65.md` | open |
+| T-0733 novelty fed by fuzz + arena, `--seen-file`, stop when stale | builder | T-0731, T-0732 | `tests/engine/fuzz.py`, `src/arena/match.py`, `src/arena/config.py`, `src/arena/__main__.py`, `tests/engine/test_arena.py`, `+tests/engine/test_fuzz_novelty.py` | open |
+| T-0734 API double-submit / concurrent submit tests (findings as strict xfail) | builder | - (any time; disjoint) | `+tests/test_api_double_submit.py` | open |
+| T-0735 API schema fuzz (Schemathesis, new dev dependency) | builder | - (any time; disjoint); user may veto the dependency | `pyproject.toml`, `uv.lock`, `+scripts/api_schema_fuzz.py`, `+docs/audit/2026-12-19/API_SCHEMA_FUZZ.md`, `fuzz_reports/api_schema/**` | open |
+| T-0736 UI monkey + "must see a control" watchdog with live bots; 5xx fails e2e | builder | T-0727 committed; never with T-0721, T-0257 or another e2e run | `scripts/e2e_server.py`, `frontend/e2e/fixtures.ts`, `+frontend/e2e/audit/monkey.playtest.ts`, `frontend/e2e/audit/playwright.playtest.config.ts`, `fuzz_reports/monkey/**` | open |
+| T-0737 full bot test runner (`scripts/full_bot_test.py`, phases, caps, deduped SUMMARY.md) | builder | T-0733, T-0734, T-0735, T-0736 | `+scripts/full_bot_test.py`, `+tests/test_full_bot_test.py`, `fuzz_reports/full/**` | open |
 
 Block 90 notes (director, 2026-12-19; live steps 10-11):
 - T-0721 window sweep run 3 never runs with T-0257 or another pytest/e2e run; no write to `frontend/src/**`
@@ -100,6 +109,19 @@ Block 90 notes (director, 2026-12-19; live steps 10-11):
   the app - hangs, errors - and play everything; it does not need to be balanced". Order T-0727 -> T-0728 ->
   T-0726 Step 2. When T-0257 runs its greedy games after these are committed, it uses an
   `explorer=greedy:explore=0.3` contestant (the orchestrator records the exact command in T-0257's Result).
+
+Block 91 notes (director, 2026-12-19) - full bot test:
+- User decision 2026-12-19 (Polish): "mi zależy głównie na porządnym sprawdzeniu ale nie chcę robić bezsensownych
+  przejść, bo one trwają bardzo długo, dłużej niż mówisz ... chcę żeby ten pełny test botów miał wszystkie
+  mechanizmy". Overrides the freeze for T-0729..T-0737. The user also counts this as approval of the Schemathesis
+  dev dependency (T-0735); if they withdraw it, T-0735 goes `blocked`.
+- Lanes (disjoint files): fuzz lane T-0729 -> T-0730 -> T-0731; greedy lane T-0727 rework -> T-0728 -> T-0732;
+  both join at T-0733. T-0734 and T-0735 any time. T-0736 alone on the CPU (e2e). T-0737 last.
+- Smoke runs inside these tickets are short by design (1-2 rounds). No long run until T-0737 is done.
+- T-0257 (night audit) is re-planned to run `scripts/full_bot_test.py` after T-0737 instead of its
+  phases 1-4; the orchestrator records the command and per-phase caps in T-0257's Result.
+- Not ticketed on purpose: Hypothesis state machine and a delta-debugging minimizer (fuzz bundles already give
+  one-step reproducers); revisit if multi-step findings (state drift) appear.
 
 ## Parked (user decision 2026-12-11)
 
