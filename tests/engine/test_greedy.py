@@ -511,6 +511,13 @@ def _improve(
     elif term == "planets":
         after.systems[target].planet_owners[planet] = "p1"
         player.controlled_planets.append(planet)
+    elif term == "exhausted_planets":
+        candidate = next(
+            planet_id
+            for planet_id in player.controlled_planets
+            if planet_id not in player.exhausted_planets
+        )
+        player.exhausted_planets.append(candidate)
     elif term == "fleet":
         after.systems[home].space_units["p1"]["carrier"] += 1
     elif term == "ground_forces":

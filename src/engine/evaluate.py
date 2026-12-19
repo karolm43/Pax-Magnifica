@@ -75,6 +75,27 @@ def planets_value(state: GameState, ctx: EngineContext, player_id: str) -> float
     return total
 
 
+def exhausted_planets_value(state: GameState, ctx: EngineContext, player_id: str) -> float:
+    """Resources + influence of the controlled planets that are currently exhausted.
+
+    Same per-planet statistic as ``planets_value``; a negative weight in the configuration
+    discounts an exhausted planet until it readies again. Relic pseudo-planets are not part
+    of this term.
+    """
+    player = state.players.get(player_id)
+    if player is None:
+        return 0.0
+    exhausted = set(player.exhausted_planets)
+    total = 0.0
+    for planet_id in player.controlled_planets:
+        if planet_id not in exhausted:
+            continue
+        stats = planet_stats.planet_stats(state, ctx.registry, planet_id)
+        if stats is not None:
+            total += float(stats.resources + stats.influence)
+    return total
+
+
 def _unit_cost(ctx: EngineContext, player: PlayerState, base_type: str) -> float:
     """Printed cost of the player's variant of ``base_type`` (0 when the data has none)."""
     unit = resolve_unit_variant(
@@ -158,6 +179,7 @@ TERMS: dict[str, Term] = {
     "victory_points": victory_points,
     "objective_progress": objective_progress_value,
     "planets": planets_value,
+    "exhausted_planets": exhausted_planets_value,
     "fleet": fleet_value,
     "ground_forces": ground_forces_value,
     "technologies": technologies_value,
