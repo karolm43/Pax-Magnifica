@@ -50,6 +50,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import itertools
 import json
 import os
 import random
@@ -57,13 +58,15 @@ import re
 import sys
 import time
 import traceback
+import zlib
 from collections import Counter, deque
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
+from src.arena.config import DEFAULT_ITERATIONS
 from src.arena.match import arena_registry
 from src.core import (
     actor,
@@ -96,10 +99,12 @@ from src.core.unit_catalog import (
 )
 from src.engine import actions as act
 from src.engine import actions_tactical as tac
+from src.engine import compute
 from src.engine.actions import ACTION_KINDS, Action, apply_and_settle
+from src.engine.contestants import Contestant, _starts_contestant, parse_contestants
 from src.engine.legal import legal_actions
 from src.engine.observation import observe
-from tests.engine.driver import BotTable, Report
+from tests.engine.driver import BotTable, Report, SeatPolicy
 
 _HISTORY = 30
 _TOKEN_UNITS = frozenset({"fighter", "infantry"})  # replacement tokens: no plastic limit
@@ -288,6 +293,195 @@ def scenario_policy(
     return policy
 
 
+# --- Per-seat policies (--seats) -------------------------------------------------------------
+
+_CATALOG = "catalog"
+"""Seat spec meaning today's scenario policy (the table-wide catalog order)."""
+
+
+def _allowed_seat_params(algorithm: str, registry: StaticDataRegistry | None) -> set[str]:
+    """Parameter keys one seat algorithm accepts (from its ``engine_config`` block)."""
+    if algorithm == _CATALOG:
+        return set()
+    config = (registry or StaticDataRegistry()).engine_config.bot.algorithm_params
+    return {key for key in config.get(algorithm, {}) if not key.startswith("_")}
+
+
+def parse_seats(
+    text: str, *, registry: StaticDataRegistry | None = None
+) -> list[Contestant]:
+    """Parses ``--seats`` into one contestant per seat, allowing repeated algorithms.
+
+    The grammar is ``parse_contestants`` (``name``, ``label=name``, ``label=name:key=value,...``;
+    ``;`` separates seats unambiguously). ``parse_contestants`` requires unique labels across a
+    whole run, but seats repeat algorithms (``greedy:explore=0.3,greedy,random,catalog``), so
+    each seat is split with the parser's own "starts a contestant" rule and parsed by it.
+    Unknown algorithms and parameters are rejected (``catalog`` takes no parameters).
+    """
+    known = set(compute.algorithm_names()) | {_CATALOG}
+    chunks: list[list[str]] = []
+    for group in text.replace("\n", ";").split(";"):
+        segments = [segment.strip() for segment in group.split(",") if segment.strip()]
+        if not segments:
+            continue
+        chunks.append([segments[0]])
+        for segment in segments[1:]:
+            if _starts_contestant(segment, known):
+                chunks.append([segment])
+            else:
+                chunks[-1].append(segment)
+    if not chunks:
+        raise ValueError("No seats given (try --seats greedy,random,catalog).")
+    contestants: list[Contestant] = []
+    for chunk in chunks:
+        parsed = parse_contestants(",".join(chunk), known_algorithms=known)
+        if len(parsed) != 1:
+            raise ValueError(f"Expected one seat in {chunk!r}, got {len(parsed)}.")
+        contestants.append(parsed[0])
+    for contestant in contestants:
+        if contestant.algorithm not in known:
+            choices = ", ".join(sorted(known))
+            raise ValueError(
+                f"Unknown seat algorithm {contestant.algorithm!r}; registered: {choices}."
+            )
+        allowed = _allowed_seat_params(contestant.algorithm, registry)
+        unknown = sorted(set(contestant.params) - allowed)
+        if unknown:
+            choices = ", ".join(sorted(allowed)) or "none"
+            raise ValueError(
+                f"Unknown parameter(s) for seat algorithm {contestant.algorithm!r}: {unknown}; "
+                f"allowed: {choices}."
+            )
+    return contestants
+
+
+def seat_lineup(contestants: list[Contestant], count: int) -> list[Contestant]:
+    """One contestant per seat (``p1``..``pN``), cycling ``contestants`` when shorter."""
+    if not contestants:
+        raise ValueError("No seats given.")
+    return [contestants[index % len(contestants)] for index in range(count)]
+
+
+def _contestant_text(contestant: Contestant) -> str:
+    """Readable ``[label=]algorithm[:key=value,...]`` for the summary/resolved bundle."""
+    text = (
+        contestant.algorithm
+        if contestant.label == contestant.algorithm
+        else f"{contestant.label}={contestant.algorithm}"
+    )
+    if contestant.params:
+        text += ":" + ",".join(f"{key}={value}" for key, value in contestant.params.items())
+    return text
+
+
+def _decision_seed(game_seed: int, step: int, player_id: str) -> int:
+    """Seeded from ``(game seed, per-seat decision ordinal, seat)`` like the arena recipe.
+
+    Independent of ``PYTHONHASHSEED``; each seat owns its counter, so adding or changing
+    another seat's line-up never shifts this seat's decision stream.
+    """
+    return zlib.crc32(f"{game_seed}:{step}:{player_id}".encode())
+
+
+@dataclass
+class SeatStats:
+    """Fallbacks/errors of algorithm seats, keyed by contestant label (like arena stats)."""
+
+    fallbacks: Counter[str] = field(default_factory=Counter)
+    examples: list[str] = field(default_factory=list)
+
+
+def seat_policies(
+    lineup: list[Contestant],
+    *,
+    seed: int,
+    iterations: int,
+    table_ref: list[BotTable],
+    stats: SeatStats | None = None,
+) -> dict[str, SeatPolicy]:
+    """Per-seat policies for every non-catalog seat (``p1``...); catalog seats fall back.
+
+    Each seat builds its decision like the arena: ``observe(state, ctx, player_id)`` (strict
+    projection, never the full state), ``DecisionRequest(algorithm, params, seed from
+    (game seed, this seat's decision ordinal, seat), max_iterations=iterations, placements)``
+    and ``compute.decide`` with ``DecisionContext(engine, Budget(max_iterations), Random(seed))``;
+    an algorithm exception falls back to ``compute.default_result`` and is recorded in ``stats``.
+    """
+    stats = stats if stats is not None else SeatStats()
+    policies: dict[str, SeatPolicy] = {}
+    for index, contestant in enumerate(lineup):
+        if contestant.algorithm == _CATALOG:
+            continue
+        policies[f"p{index + 1}"] = _algorithm_seat_policy(
+            contestant,
+            seed=seed,
+            iterations=iterations,
+            table_ref=table_ref,
+            steps=itertools.count(),
+            stats=stats,
+        )
+    return policies
+
+
+def _algorithm_seat_policy(
+    contestant: Contestant,
+    *,
+    seed: int,
+    iterations: int,
+    table_ref: list[BotTable],
+    steps: Iterator[int],
+    stats: SeatStats,
+) -> SeatPolicy:
+    algorithm = contestant.algorithm
+    params = dict(contestant.params)
+    label = contestant.label
+
+    def record(step: int, player_id: str, state: GameState, text: str) -> None:
+        stats.fallbacks[label] += 1
+        if len(stats.examples) < 10:
+            stats.examples.append(
+                f"step {step} {player_id} {label} (round {state.round_number}): {text}"
+            )
+
+    def policy(state: GameState, player_id: str, candidates: list[Action]) -> list[Action]:
+        table = table_ref[0]
+        ctx = table.ctx()
+        step = next(steps)
+        request = compute.DecisionRequest(
+            observation=observe(state, ctx, player_id),
+            legal=tuple(candidates),
+            algorithm=algorithm,
+            params=dict(params),
+            seed=_decision_seed(seed, step, player_id),
+            max_iterations=iterations,
+            placements=tuple(ctx.grid.to_placements()),
+        )
+        try:
+            decision = compute.decide(
+                request,
+                compute.DecisionContext(
+                    engine=ctx,
+                    budget=compute.Budget(max_iterations=iterations),
+                    rng=random.Random(request.seed),
+                ),
+            )
+        except Exception as exc:  # noqa: BLE001 - the arena falls back to the default move too
+            error = f"{type(exc).__name__}: {exc}"
+            decision = compute.default_result(request, error=error)
+            record(step, player_id, state, error)
+        else:
+            if decision.fallback or decision.error is not None:
+                record(
+                    step,
+                    player_id,
+                    state,
+                    f"fallback: {decision.error or 'no reason given'}",
+                )
+        return decision.moves(candidates)
+
+    return policy
+
+
 # --- Siege scenario / component usage counters -----------------------------------------------
 
 _SIEGE_SPACE = {"dreadnought": 1, "carrier": 1, "fighter": 2}
@@ -417,6 +611,10 @@ class GameResult:
     # the generator offered something core always refuses (generator quality, audit H9).
     first_rejected: Counter[str] = field(default_factory=Counter)
     first_rejected_examples: list[str] = field(default_factory=list)
+    # Algorithm seats whose decision raised or returned the fallback move (label -> count) and
+    # the first examples (like arena contestant stats); the game still plays the default move.
+    algorithm_fallbacks: Counter[str] = field(default_factory=Counter)
+    algorithm_fallback_examples: list[str] = field(default_factory=list)
     rejections: int = 0  # every rejected candidate (the random policy tries several per step)
     # How to replay the game: the arguments exactly as passed (``params``) and what they resolved
     # to (``resolved``: rounds, VP target, step budget, Custodians, seat control).
@@ -1529,6 +1727,8 @@ def run_game(
     components: bool = False,
     dump_windows: Path | None = None,
     deal_rotation: bool = False,
+    seats: str | None = None,
+    iterations: int | None = None,
 ) -> GameResult:
     """One random game; every exception/mismatch/stall is stored as ``failure``.
 
@@ -1537,17 +1737,22 @@ def run_game(
     on: the caller's ``registry`` must be the one for that content set (``arena_registry``).
     ``dump_windows`` saves the game the first time a decision-window key appears (T-0252);
     ``deal_rotation`` deals every seat action cards and a relic so the whole deck is used over the
-    run (both are test-side only, never bot logic)."""
+    run (both are test-side only, never bot logic). ``seats`` is a ``--seats`` spec (one contestant
+    per seat, cycled; ``catalog`` = today's scenario policy) and ``iterations`` is the algorithm
+    seat budget (default: the arena default)."""
     preset = SCENARIOS[scenario]
     # The arguments as passed: replaying with them (same seed) draws the same random stream.
     params: dict[str, Any] = {
         "scenario": scenario, "rounds": rounds, "until_vp": until_vp, "max_steps": max_steps,
         "factions": factions, "all_factions": all_factions, "web_data_every": web_data_every,
         "illegal": illegal, "faction": faction, "components": components,
-        "deal_rotation": deal_rotation,
+        "deal_rotation": deal_rotation, "seats": seats, "iterations": iterations,
     }
     if rounds is not None and rounds < 1:
         raise ValueError(f"rounds must be >= 1 (got {rounds}): 0 would end the game instantly")
+    if iterations is not None and iterations < 1:
+        raise ValueError(f"iterations must be >= 1 (got {iterations})")
+    resolved_iterations = iterations if iterations is not None else DEFAULT_ITERATIONS
     rounds = rounds if rounds is not None else preset.rounds
     until_vp = until_vp if until_vp is not None else preset.until_vp
     max_steps = max_steps if max_steps is not None else 1000 * max(rounds, 4)
@@ -1590,6 +1795,12 @@ def run_game(
             rest.append(candidate)
             used_families.add(candidate_family)
         factions = _mentor_safe(registry, [faction, *rest][:count], pool)
+    lineup = (
+        seat_lineup(parse_seats(seats, registry=registry), len(factions))
+        if seats is not None
+        else []
+    )
+    seat_texts = [_contestant_text(contestant) for contestant in lineup]
     if components:
         install_usage_counters()
     used_before = set(_USAGE)
@@ -1613,8 +1824,20 @@ def run_game(
         rng=random.Random(seed * 7919 + 1), windows=dump,
     )
     policy = scenario_policy(preset, rng, _StateCache(table_ref))
+    seat_stats = SeatStats()
+    seat_policy_map = (
+        seat_policies(
+            lineup,
+            seed=seed,
+            iterations=resolved_iterations,
+            table_ref=table_ref,
+            stats=seat_stats,
+        )
+        if lineup
+        else {}
+    )
 
-    def seats(order: list[str]) -> list[str]:
+    def seat_order(order: list[str]) -> list[str]:
         rng.shuffle(order)
         return order
 
@@ -1628,6 +1851,7 @@ def run_game(
     result.resolved = {
         "rounds": rounds, "until_vp": until_vp, "max_steps": max_steps,
         "custodians_removed": custodians, "controls": controls,
+        "seats": seat_texts, "iterations": resolved_iterations,
     }
     report = Report()
     try:
@@ -1637,7 +1861,8 @@ def run_game(
             seed=seed,
             patch={"custodians_removed": True} if custodians else None,
             policy=policy,
-            seat_order=seats,
+            policies=seat_policy_map,
+            seat_order=seat_order,
             after_step=probe,
             map_string=map_str,
             controls=controls,
@@ -1676,6 +1901,8 @@ def run_game(
     result.illegal = probe.illegal_stats
     result.first_rejected = report.first_rejected
     result.first_rejected_examples = report.first_rejected_examples
+    result.algorithm_fallbacks = seat_stats.fallbacks
+    result.algorithm_fallback_examples = seat_stats.examples
     result.rejections = len(report.rejections)
     result.usage = sorted(set(_USAGE) - used_before)
     if dump is not None:
@@ -1726,6 +1953,8 @@ def _dump_failure(
         "resolved": result.resolved,
         "first_rejected": dict(result.first_rejected),
         "first_rejected_examples": result.first_rejected_examples,
+        "algorithm_fallbacks": dict(result.algorithm_fallbacks),
+        "algorithm_fallback_examples": result.algorithm_fallback_examples,
         "wait_reasons": _wait_entries(table.state) if table is not None else [],
         "last_actions": list(probe.history),
         # One-step repro: ``BotTable.inject(pre_state)`` then apply ``attempt`` (the action under
@@ -1819,6 +2048,7 @@ _WORKER_REGISTRY: StaticDataRegistry | None = None
 # corpus and in failure bundles; ``rounds`` is stored separately, resolved).
 _REPLAY_KEYS = (
     "until_vp", "all_factions", "faction", "illegal", "max_steps", "deal_rotation",
+    "seats", "iterations",
 )
 
 
@@ -1855,7 +2085,8 @@ def _jobs(args: argparse.Namespace) -> list[tuple[int, dict[str, Any]]]:
         "web_data_every": args.web_data_every, "illegal": args.illegal,
         "until_vp": args.until_vp, "components": args.components,
         "content_set": content_set, "dump_windows": args.dump_windows,
-        "deal_rotation": args.deal_rotation,
+        "deal_rotation": args.deal_rotation, "seats": args.seats,
+        "iterations": args.iterations,
     }
     if args.replay_file is not None:
         doc = json.loads(args.replay_file.read_text(encoding="utf-8"))
@@ -1944,7 +2175,18 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--max-first-rejected", type=int, default=None,
         help="fail when the generator's default candidate was rejected more often than this "
-             "(0 = the generator must never offer something core refuses as its first move)",
+             "(0 = the generator must never offer something core refuses as its first move); "
+             "counts every seat, whatever policy orders its candidates",
+    )
+    parser.add_argument(
+        "--seats", default=None,
+        help="comma list of contestants, one per seat in seat order, cycled when shorter "
+             "(grammar of parse_contestants, e.g. 'greedy:explore=0.3,greedy,random,catalog'); "
+             "'catalog' = today's behaviour; default: every seat catalog",
+    )
+    parser.add_argument(
+        "--iterations", type=int, default=None,
+        help=f"iteration budget of algorithm seats (default: arena {DEFAULT_ITERATIONS})",
     )
     parser.add_argument("--corpus", action="store_true", help="seeds from fuzz_seeds.json")
     parser.add_argument("--record", action="store_true", help="append failure seeds to the corpus")
@@ -2014,6 +2256,15 @@ def main(argv: list[str] | None = None) -> int:
         known = registry.factions.get(args.faction)
         if known is None or not known.is_playable:
             parser.error(f"faction is not playable: {args.faction}")
+    if args.iterations is not None and args.iterations < 1:
+        parser.error(f"--iterations must be >= 1 (got {args.iterations})")
+    if args.seats is not None:
+        try:
+            parse_seats(
+                args.seats, registry=arena_registry(content_set_of(args.content))
+            )
+        except ValueError as exc:
+            parser.error(str(exc))
 
     jobs = _jobs(args)
     failures: dict[str, list[GameResult]] = {}
@@ -2027,9 +2278,14 @@ def main(argv: list[str] | None = None) -> int:
         illegal.update(res.illegal)
         total_steps += res.steps
         mark = "OK " if res.failure is None else "ERR"
+        lineup_text = (
+            f" seats={'/'.join(str(seat) for seat in res.resolved['seats'])}"
+            if res.resolved.get("seats")
+            else ""
+        )
         print(
             f"{mark} seed={res.seed:<6} {res.scenario:<7} players={len(res.factions)} "
-            f"round={res.rounds} steps={res.steps:<5} {res.seconds:5.1f}s",
+            f"round={res.rounds} steps={res.steps:<5} {res.seconds:5.1f}s{lineup_text}",
             flush=True,
         )
         if res.failure is not None:
@@ -2039,6 +2295,14 @@ def main(argv: list[str] | None = None) -> int:
 
     failed = sum(map(len, failures.values()))
     print(f"\n{len(jobs)} games, {total_steps} steps, {failed} failed")
+    lineup = next(
+        (res.resolved["seats"] for res in results if res.resolved.get("seats")), None
+    )
+    if lineup:
+        print(
+            "seat line-up:",
+            ", ".join(f"p{index + 1}={seat}" for index, seat in enumerate(lineup)),
+        )
     print("action kinds:", dict(kinds.most_common()))
     print("never seen:", sorted(ACTION_KINDS - set(kinds)))
     if illegal:
@@ -2053,6 +2317,14 @@ def main(argv: list[str] | None = None) -> int:
     for res in results:
         for example in res.first_rejected_examples[:3]:
             print(f"   seed {res.seed}/{res.scenario}: {example[:300]}")
+    fallbacks: Counter[str] = Counter()
+    for res in results:
+        fallbacks.update(res.algorithm_fallbacks)
+    if fallbacks:
+        print(f"algorithm fallbacks: {dict(fallbacks.most_common())}")
+        for res in results:
+            for example in res.algorithm_fallback_examples[:3]:
+                print(f"   seed {res.seed}/{res.scenario}: {example[:300]}")
     if args.components:
         used = set().union(*(set(r.usage) for r in results)) if results else set()
         seen = {key.split(":", 1)[-1] for key in used}

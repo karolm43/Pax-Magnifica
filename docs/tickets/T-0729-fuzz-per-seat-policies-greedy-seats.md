@@ -1,7 +1,7 @@
 ---
 id: T-0729
 title: Fuzzer seats can be played by greedy, random or the catalog order (mixed tables over HTTP)
-status: open
+status: done
 owner: builder
 scope: backend
 created: 2026-12-19
@@ -85,3 +85,113 @@ uv run pytest -q tests/test_tickets.py
 - Starting from saved games (T-0730), new oracles (T-0731), novelty (T-0732, T-0733).
 - `src/arena/**` and `src/engine/algorithms/**` (no change to how greedy decides).
 - Long runs: the smoke command above only.
+
+## Result
+
+### Attempt 1
+
+Changed files:
+- `tests/engine/driver.py` — `SeatPolicy = Callable[[GameState, str, list[Action]], list[Action]]`
+  and `policies: dict[str, SeatPolicy] | None` on `BotTable` (keyed by `p1`.., unknown seat ids
+  rejected). `step` calls the per-seat policy with `(state, pid, candidates)`, falling back to the
+  existing table-wide `policy` for seats without an entry. `first_rejected` counts generator-default
+  rejections only for catalog seats (no per-seat policy); algorithm-seat rejections still count in
+  `rejections` and are retried normally.
+- `tests/engine/fuzz.py` — `parse_seats`/`seat_lineup`/`seat_policies`/`_contestant_text`/
+  `_decision_seed`. `--seats SPEC` (one contestant per seat, cycled; `catalog` = existing scenario
+  policy; registered algorithms via `compute.decide` with the arena `DecisionRequest` recipe,
+  `observe(state, ctx, pid)`, CRC32 seed from `(seed, decision step, seat)`, `Budget` from
+  `--iterations`, `default_result` fallback) and `--iterations N` (default arena
+  `DEFAULT_ITERATIONS`). `seats`/`iterations` stored in `params`/`resolved` (failure bundle and
+  corpus replay keys) and passed through `_jobs`; line-up printed per game and in the summary only
+  when `--seats` is given. `--max-first-rejected` help text says it counts catalog seats only.
+- `tests/engine/test_fuzz_seats.py` — four cases (a)-(d) from the ticket.
+
+QA run this session:
+- `uv run ruff check tests/engine/driver.py tests/engine/fuzz.py tests/engine/test_fuzz_seats.py`
+  — No issues found.
+- `uv run mypy tests/engine/driver.py tests/engine/fuzz.py tests/engine/test_fuzz_seats.py`
+  — No issues found.
+- `uv run pytest -q tests/engine/test_fuzz_seats.py tests/engine/test_fuzz_probes.py`
+  — 24 passed in 81.20s.
+- `uv run pytest -q tests/test_tickets.py` — 6 passed in 0.42s (re-run after this Result edit).
+- `uv run python -m tests.engine.fuzz --games 1 --rounds 2 --seats "greedy:explore=0.3,random,catalog" --seed 5 --out fuzz_reports/t0729`
+  — OK `seed=5 mixed players=5 round=2 steps=197 213.8s seats=greedy:explore=0.3/random/catalog/greedy:explore=0.3/random`;
+  0 failed, `rejected candidates: 1 (default candidate rejected: {})`, summary printed
+  `seat line-up: p1=greedy:explore=0.3, p2=random, p3=catalog, p4=greedy:explore=0.3, p5=random`.
+
+Skipped checks: full `tests/engine` suite and `pytest -n auto` on `tests/engine` (forbidden by
+orchestrator due to cost; not touched). No frontend changes.
+
+Anti-vacuity:
+- Driver wiring reverted (`seat_policy = None` in `tests/engine/driver.py` step) and re-run:
+  `tests/engine/test_fuzz_seats.py -k "random_and_catalog or greedy_seat"` → 0 passed, 2 failed:
+  `test_random_and_catalog_seat_take_different_moves_at_same_decision`
+  (`AssertionError: the random seat policy was never asked by the driver` at
+  `test_fuzz_seats.py:99`) and
+  `test_greedy_seat_small_budget_plays_through_http_and_passes_probe`
+  (`assert calls["greedy"] >= 1`, `assert 0 >= 1` at `test_fuzz_seats.py:132`).
+  Restored → full file 4 passed.
+- Failure-bundle params reverted (removed `seats`/`iterations` keys from `run_game` params) and
+  re-run `test_failure_bundle_round_trips_seats` → failed `KeyError: 'seats'` at
+  `test_fuzz_seats.py:164`; restored → passed.
+- Default-path mutation (made absent `--seats` build a `random` lineup) and re-run
+  `test_without_seats_keeps_todays_moves` → failed `assert 94 == 95` at
+  `test_fuzz_seats.py:57` (game step log changed); restored → passed (digest
+  `32a2de8b…` matches the pre-change step log).
+- All temporary edits fully restored; `ANTI-VACUITY` grep is empty. The full QA test runs above
+  were executed after restoration.
+
+### Attempt 2
+
+Review fixes:
+
+1. `first_rejected` (driver + fuzz help): `default` is recorded for every seat again, so a
+   generator candidate core refuses is counted and exampled even when an algorithm seat reorders
+   it; `--max-first-rejected` is meaningful for the whole table and the help text says so.
+   Catalog/default path is unchanged (test (a) digest stays green). New test:
+   `test_algorithm_seat_generator_default_rejection_is_counted`.
+2. Algorithm fallbacks/errors: `SeatStats` (`fallbacks` counter per contestant label + first 10
+   examples) is filled by every algorithm seat on an exception or `decision.fallback/error`
+   (the arena pattern), copied to `GameResult.algorithm_fallbacks` /
+   `algorithm_fallback_examples`, written into the failure bundle, and shown in the summary
+   (`algorithm fallbacks: {...}` + seed examples). New tests:
+   `test_raising_algorithm_is_reported` and
+   `test_algorithm_fallback_is_shown_in_summary`.
+3. Decision seed: each seat owns its `itertools.count()` ordinal, so the seed is
+   `CRC32(f"{gameSeed}:{seatOrdinal}:{player_id}")` per seat; `_decision_seed`/`seat_policies`
+   docstrings say so. No `--seats` path is untouched (test (a) byte-identical step log). New test:
+   `test_decision_seed_is_per_seat_not_shared_across_seats`.
+4. `parse_seats(text, *, registry=None)` validates algorithm parameters against the algorithm's
+   `engine_config.algorithm_params` keys (underscore comment keys ignored); `catalog` accepts no
+   parameters, `random,x=bogus` / `catalog:foo=1` / `greedy:bogus=1` / unknown algorithms raise
+   `ValueError`. CLI validation passes the content registry. New parametrized test:
+   `test_parse_seats_rejects_unknown_algorithms_and_parameters`.
+5. Test (c) now uses `web_data_every=20`, with `result.steps >= 20`, so the heavy round-trip +
+   web-data probe fires at least once.
+
+QA (Attempt 2):
+- `uv run ruff check tests/engine/driver.py tests/engine/fuzz.py tests/engine/test_fuzz_seats.py`
+  — No issues found.
+- `uv run mypy tests/engine/driver.py tests/engine/fuzz.py tests/engine/test_fuzz_seats.py`
+  — No issues found.
+- `uv run pytest -q tests/engine/test_fuzz_seats.py tests/engine/test_fuzz_probes.py`
+  — 32 passed in 94.55s.
+- `uv run pytest -q tests/engine/test_fuzz_games.py -k "replay or bundle or old"`
+  — 2 passed in 115.22s; selected ids:
+  `tests/engine/test_fuzz_games.py::test_replay_file_reruns_a_bundle`,
+  `tests/engine/test_fuzz_games.py::test_stale_window_folder_is_refused_or_cleared`.
+- `uv run pytest -q tests/test_tickets.py` — 6 passed in 0.93s (re-run after the Attempt 2 edits).
+- `uv run python -m tests.engine.fuzz --games 1 --rounds 2 --seats "greedy:explore=0.3,random,catalog" --seed 5 --out fuzz_reports/t0729`
+  — OK `seed=5 mixed players=5 round=2 steps=204 298.0s seats=greedy:explore=0.3/random/catalog/greedy:explore=0.3/random`;
+  0 failed, `rejected candidates: 1 (default candidate rejected: {})`, no algorithm fallbacks,
+  summary printed `seat line-up: p1=greedy:explore=0.3, p2=random, p3=catalog, p4=greedy:explore=0.3, p5=random`.
+
+Anti-vacuity (Attempt 2):
+- `driver.py` default scoped to catalog seats again → `test_algorithm_seat_generator_default_rejection_is_counted`
+  failed at `test_fuzz_seats.py:217` (`assert report.first_rejected[bad_ref[0].kind] == 1`, `assert 0 == 1`); restored.
+- `fuzz.py` exception `record(...)` removed → `test_raising_algorithm_is_reported` failed at
+  `test_fuzz_seats.py:245` (`assert result.algorithm_fallbacks["random"] == 1`, `assert 0 == 1`); restored.
+- `fuzz.py` shared step counter across seats → `test_decision_seed_is_per_seat_not_shared_across_seats`
+  failed at `test_fuzz_seats.py:295` (index 1 `('p2', 3316638053) != ('p2', 2098431488)`); restored.
+- All temporary edits restored; full QA test runs above were executed after restoration.

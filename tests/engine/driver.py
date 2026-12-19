@@ -38,6 +38,14 @@ _WAIT_SECONDS = 10.0
 
 Policy = Callable[[list[Action]], list[Action]]
 """Kolejność prób kandydatów (domyślnie bez zmian = bot pasywny; fuzzer: losowo)."""
+SeatPolicy = Callable[[GameState, str, list[Action]], list[Action]]
+"""Per-seat try order: ``(state, player_id, candidates) -> reordered candidates``.
+
+Test-side policy (fuzzer): it receives the current server state and the candidates already
+filtered by ``without_repeated_asks``; a seat standing for a bot algorithm builds its decision
+from ``observe(state, ctx, player_id)`` only. Seats without an entry use the table-wide ``policy``
+(catalog behaviour).
+"""
 SeatOrder = Callable[[list[str]], list[str]]
 """Kolejność pytanych graczy (domyślnie kolejność miejsc; fuzzer: losowo, jak w sieci)."""
 AfterStep = Callable[[Action], None]
@@ -126,6 +134,7 @@ class BotTable:
         patch: dict[str, Any] | None = None,
         control: str = "BOT",
         policy: Policy | None = None,
+        policies: dict[str, SeatPolicy] | None = None,
         seat_order: SeatOrder | None = None,
         after_step: AfterStep | None = None,
         map_string: str | None = None,
@@ -138,6 +147,13 @@ class BotTable:
         # Reaction cards in the generator (``legal_actions(reactions=True)``) - the fuzzer.
         self.reactions = reactions
         self.policy: Policy = policy or (lambda candidates: candidates)
+        # Per-seat policies keyed by player id (``p1``...); a seat without an entry uses
+        # ``self.policy`` (catalog behaviour). The driver validates the ids against the seats.
+        self.policies: dict[str, SeatPolicy] = dict(policies or {})
+        seat_ids = {f"p{index + 1}" for index in range(len(factions))}
+        unknown_seats = sorted(set(self.policies) - seat_ids)
+        if unknown_seats:
+            raise ValueError(f"policies has seats not in the table: {unknown_seats}")
         self.seat_order: SeatOrder = seat_order or (lambda seats: seats)
         self.after_step = after_step
         self.pre_state: GameState | None = None
@@ -226,10 +242,17 @@ class BotTable:
             candidates = without_repeated_asks(state, pid, candidates)
             # Index 0 = the generator's default move (first_rejected statistic). It is recorded
             # BEFORE the policy reorders the list, and reset per seat so a policy that drops or
-            # rebuilds actions cannot inherit another player's default.
+            # rebuilds actions cannot inherit another player's default. A generator default that
+            # core refuses is counted for EVERY seat: an algorithm may reorder it, but the
+            # candidate itself is still a move the generator offered.
+            seat_policy = self.policies.get(pid)
             default = candidates[0] if candidates else None
             if candidates:
-                candidates = self.policy(candidates)
+                candidates = (
+                    seat_policy(state, pid, candidates)
+                    if seat_policy is not None
+                    else self.policy(candidates)
+                )
             for action in candidates:
                 self.attempt = action
                 # The input state must stay untouched: the HTTP request below is applied to the
