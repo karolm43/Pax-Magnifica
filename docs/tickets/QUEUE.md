@@ -46,12 +46,19 @@ Order (two lanes run in parallel; disjoint files per the table):
 | 12 | Human playtest of one full game (gate row F) by the user; blockers fixed | - |
 | 13 | T-0248 online beta | - |
 
-Base is reached when steps 0-12 are done and `docs/audit/GATE.md` rows A-E are green.
+Base is reached when steps 0-12 are done and `docs/audit/GATE.md` rows A-E are green. **v1 = official content only
+(user decision 2026-12-19):** after T-0742 only the official column decides a row; PAX 1.1 is v1.1, its findings stay
+informational. Step 10 (window sweep) is retired: row E comes from T-0741 + T-0748 (T-0749).
 
 ## Backlog (not scheduled until the base is reached)
 
 One line per idea: date - what - who asked. Promoted to a ticket only after the base.
 
+- 2026-12-19 - "Start from a situation" dev menu (space combat vs faction X, agenda Y, card Z in hand) built on
+  God-Mode, to test rare cards in 30 s - director proposal, after the first full game.
+- 2026-12-19 - Player conveniences to verify then ticket: "your turn" notification (sound / tab title) in network
+  games, bot takes a disconnected seat and gives it back, hotkeys (end turn, pass, hand), "why can't I play this"
+  reason on a greyed card, one-click "resume last game" - director proposal, after the first full game.
 - 2026-12-16 - T-0596 residuals (Winnu 1366 "More below" cue over tech text, empty band under ship chips at 1920,
   `VariantStageOneCard` variant-aware lookup, `.homeStatus` 2 lines) - director.
 - 2026-12-17 - `tests/engine/test_route_coverage.py::test_every_actor_post_route_is_mapped_or_exempt` fails: `/relic/use` (route since 24749fe1) is neither in `bot_http.HTTP` nor exempt - map it or exempt it - orchestrator (T-0685 QA).
@@ -104,6 +111,14 @@ One line per idea: date - what - who asked. Promoted to a ticket only after the 
 | T-0739 Settings "Reset window positions" + `/dev/slots` board | builder | T-0738 | `frontend/src/domains/settings/components/SettingsModal.tsx`, `SettingsModal.test.tsx`, `+frontend/src/pages/DevSlotsPage.tsx`, `+frontend/src/pages/DevSlotsPage.test.tsx`, `frontend/src/main.tsx`, `frontend/src/pages/DevIndexPage.tsx`, `DevIndexPage.test.tsx` | open |
 | T-0740 default places of the window slots (no overlap out of the box, 4 viewports) | designer | T-0738, T-0739 | window CSS of the slot windows, `+frontend/src/styles/windowSlots.css` (or the designer's one place), placement tests named in the ticket; designer authority for the rest of `frontend/src` except files of running tickets | open |
 | T-0741 geometric e2e: slots never overlap / cover bar, banner, dock | builder | T-0740; never with T-0736, T-0257 or another e2e run | `+frontend/e2e/window-slots.e2e.ts`, `docs/UI_DECISIONS.md` | open |
+| T-0742 gate counts official only (v1); PAX column informational | builder | - (any time) | `src/audit/gate.py`, `tests/test_gate.py`, `docs/audit/GATE.md`, `AGENTS.md` (gate bullet), `docs/tickets/README.md` (Release gate), `docs/tickets/QUEUE.md` (base line) | open |
+| T-0743 PAX choice is one remembered setting, never flips back | builder | - | `frontend/src/domains/setup/**`, `frontend/src/domains/network/setupSync.ts` (+ tests), `frontend/src/pages/StartScreen.tsx`, `frontend/src/pages/MainMenu.tsx` (copy line only), `frontend/src/state/appStore.ts` | open |
+| T-0744 main menu shows PAX 1.1 exists and its state above the fold | designer | T-0743; one designer at a time (after T-0740 or before it, not together) | `frontend/src/pages/MainMenu.*`, `frontend/src/shared/ui/PaxDlcTile.*` | open |
+| T-0745 playtest mode: live invariants + stall -> auto bug report (server) | builder | - | `src/api/__main__.py`, `+src/api/playtest_watch.py`, `src/api/state_service.py`, `start.ps1`, `+tests/test_playtest_watch.py` | open |
+| T-0746 client auto bug report on UI crash / 5xx + error boundary | builder | T-0738 committed (both touch `frontend/src/shared/ui`) | `+frontend/src/domains/bug-report/autoReport.ts` (+ test), `frontend/src/api/fetchJson.ts` (+ test), `+frontend/src/shared/ui/WindowErrorBoundary.tsx` (+ test), mount points in `frontend/src/main.tsx` / shell, toast call | open |
+| T-0747 auto report -> strict-xfail regression test in one command | builder | T-0745 | `scripts/bug_case.py`, `tests/bug_cases/**`, `tests/test_bug_report_cases.py` | open |
+| T-0748 visual approval baselines per official window kind (`e2e:visual`) | builder | never with T-0736, T-0257, T-0741 or another e2e run; user approves the baselines before commit | `+frontend/e2e/visual/**`, `frontend/package.json` (scripts), `fuzz_reports/visual/**` | open |
+| T-0749 gate row E from T-0741 + T-0748 summaries | builder | T-0741, T-0742, T-0748 | `src/audit/gate.py`, `tests/test_gate.py`, `docs/audit/gate_manual.json`, `docs/audit/GATE.md`, `AGENTS.md` (gate bullet), `docs/tickets/QUEUE.md` | open |
 
 Block 90 notes (director, 2026-12-19; live steps 10-11):
 - T-0721 window sweep run 3 never runs with T-0257 or another pytest/e2e run; no write to `frontend/src/**`
@@ -137,6 +152,18 @@ Block 92 notes (director, 2026-12-19) - window slots:
   lanes (T-0729..T-0737), but T-0741's e2e never runs with T-0736 or T-0257.
 - User decision 2026-12-19 (orchestrator session): T-0741's geometric test replaces the screenshot sweep in gate
   row E. Director: write the gate follow-up (`src/audit/gate.py` row E, `gate_manual.json`, GATE.md) after T-0741.
+
+Block 93 notes (director, 2026-12-19) - release scope and self-testing:
+- User decisions 2026-12-19 (Polish): (1) v1 ships official content only, PAX 1.1 is v1.1 and an optional DLC
+  switch, plus "nobody sees the PAX bar in the menu, show that it can be enabled, and it must not uncheck itself";
+  (2) ticket the director's testing ideas 1-4 (live invariants, auto reports, report -> test, visual approval);
+  ideas 5 and the conveniences wait in the Backlog until after the first full game; (3) the geometric test and the
+  approved baselines replace the screenshot sweep in gate row E. Overrides the freeze for T-0742..T-0749.
+- Priority: T-0742 and T-0745 first (they turn every game into a test before the user's playtest, step 12);
+  T-0743 -> T-0744; T-0746 after T-0738; T-0747 after T-0745; T-0748 then T-0749 last.
+- T-0257 night audit scope: official content first (PAX runs are informational for v1).
+- File overlaps: T-0742 and T-0749 both edit `gate.py` (T-0749 after T-0742); T-0742/T-0749 edit `QUEUE.md` and
+  `AGENTS.md` - one at a time, and not while another session edits `QUEUE.md`.
 
 ## Parked (user decision 2026-12-11)
 

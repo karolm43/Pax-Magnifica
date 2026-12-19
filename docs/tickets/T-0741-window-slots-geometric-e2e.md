@@ -39,7 +39,9 @@ screenshots are looked at; the check is rectangles only, so layout regressions a
    new slot cannot be skipped.
 2. Drag check in the same file: drag the `decision` box by its header 200 px, reload, it stays; press Settings >
    Display > "Reset window positions" (or call it through the page), it is back at the default rect.
-3. `docs/UI_DECISIONS.md` section (e) - one line: the slot layout is guarded by `frontend/e2e/window-slots.e2e.ts`.
+3. Write `fuzz_reports/window_slots/summary.json` after the run (`{date, viewports, failures: [{viewport, query,
+   slots: [a, b] | [a], rule}]}`) - gate row E reads it (T-0749).
+4. `docs/UI_DECISIONS.md` section (e) - one line: the slot layout is guarded by `frontend/e2e/window-slots.e2e.ts`.
 
 ## Done when
 
@@ -63,6 +65,6 @@ npx playwright test window-slots.e2e.ts
 - Changing the release gate row E or `docs/audit/gate_manual.json` in this ticket. User decision 2026-12-19
   (orchestrator session, Polish: "tak, niech zastąpi"): this geometric test REPLACES the screenshot sweep in gate
   row E. The gate change (`src/audit/gate.py` row E source, `gate_manual.json`, `docs/audit/GATE.md` regenerated) is
-  a separate follow-up ticket the director writes after this one is done.
+  T-0749, which reads this ticket's `fuzz_reports/window_slots/summary.json`.
 - `frontend/src/**` except reading it; `frontend/e2e/fixtures.ts` (T-0736 owns it); `frontend/e2e/audit/**` helpers
   (read only).
