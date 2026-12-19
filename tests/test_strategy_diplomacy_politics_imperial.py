@@ -287,9 +287,9 @@ def test_imperial_secondary_opens_after_favour_resolved_without_strategy_token(
 ) -> None:
     """(a) The Favour is answered without a strategy-pool token (the mandatory decide offer
     cannot be declined outright - ``decline_offer`` rejects it, and the Custodia hook is out
-    of this ticket's scope - so the holder puts both tokens elsewhere): the deferred Imperial
-    secondary still opens for every other player in order, and p3's queued "Don't follow" is
-    applied when its turn comes."""
+    of this ticket's scope - so the holder puts both tokens elsewhere): when the reaction
+    closes, the tokenless first responder p2 is skipped (RULES.md 30.1a) and p3's queued
+    "Don't follow" closes the deferred Imperial secondary."""
     state = _submit_imperial_primary(_imperial_with_custodia_holder(registry), registry)
     offer = state.pending_offers[0]
     assert offer.mandatory
@@ -300,18 +300,13 @@ def test_imperial_secondary_opens_after_favour_resolved_without_strategy_token(
     holder = state.players["p2"]
     assert (holder.tactical_cc, holder.fleet_cc, holder.strategic_cc) == (4, 4, 0)
     assert holder.cc_reinf == 2
-    # The secondary window is open again, in the original order, marker stripped.
+    # p2 cannot pay the secondary token, so p2 is skipped; p3's queued pass closes it.
     assert state.suspended_window is None
-    assert state.pending_window is not None
-    assert state.pending_window.window_type.value == "STRATEGY_SECONDARY"
-    assert state.pending_window.queue == ["p2", "p3"]
-    assert state.pending_window.current_responder == "p2"
-    assert "deferred_behind_reaction" not in state.pending_window.context
-    # p2 passes (no strategy token was gained); p3's queued pass closes the window.
-    state = strategic_action.resolve_secondary(state, registry, "p2", execute=False)
-    _healthy(state)
     assert state.pending_window is None
     assert state.secondary_queue == {}
+    skips = [e for e in state.ability_notes if e.get("secondary_skipped")]
+    assert [skip["player"] for skip in skips] == ["p2"]
+    assert skips[0]["detail"] == "cannot_pay:no_strategy_token"
     assert state.players["p2"].private.secret_objectives == []
     assert state.players["p3"].private.secret_objectives == []
 

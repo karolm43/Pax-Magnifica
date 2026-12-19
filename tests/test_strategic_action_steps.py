@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from src.api.app import create_app
 from src.core import (
     rules_hooks,
+    save_migrations,
     strategic_action,
     technology,
     timing,
@@ -20,6 +21,7 @@ from src.core import (
 from src.core.event_store import EventStore
 from src.core.game_state import GameState, Phase, PlayerState, SystemState, WindowType
 from src.core.registry import StaticDataRegistry
+from src.core.state_grid import grid_from_state
 
 
 @pytest.fixture(scope="module")
@@ -351,3 +353,154 @@ def test_technology_primary_waits_for_planet_exhaustion_offer(
     _assert_deferred_behind_nano_forge(state)
     state = _accept_nano_forge(state, initiative=7, cost=1)
     assert paid in state.players["p1"].technologies
+
+
+# --- T-0765: deferred secondary edge cases --------------------------------------------------
+
+
+def test_non_reaction_window_blocks_the_last_primary_step(
+    registry: StaticDataRegistry,
+) -> None:
+    """At ``_finish_primary`` the only window a primary's own effects leave open is a REACTION
+    window. The other window type that can be pending on a final step is a limit window
+    (FLEET_POOL / CAPACITY); it must block the step through the shared limit gate instead of
+    reaching the deferral and raising from ``park_deferred_secondary``."""
+    for window_type in (WindowType.FLEET_POOL, WindowType.CAPACITY):
+        base = _state()
+        base.players["p1"].strategy_cards = [1]  # Leadership
+        state = strategic_action.play_strategy_card(base, registry, "p1", 1)
+        state = strategic_action.submit_primary_step(state, registry, "p1", {})
+        limited = timing.open_window(
+            state, window_type, ["p2"], context={"position": "101"}
+        )
+        assert limited.pending_window is not None
+        with pytest.raises(ValueError, match="exceed the fleet pool|exceed capacity"):
+            strategic_action.submit_primary_step(limited, registry, "p1", {"tactical": 3})
+        assert limited.pending_window is not None
+        assert limited.pending_window.window_type is window_type
+        assert limited.suspended_window is None
+
+
+def _imperial_payment_and_favour_state(pax: StaticDataRegistry) -> GameState:
+    """PAX Imperial with two windows due from one step: p1 pays a public objective with
+    Nano-Forge-attached Abyz (payment reaction) while p2 holds Custodia Vigilia (Favour)."""
+    state = GameState(
+        phase=Phase.ACTION,
+        active_player_id="p1",
+        speaker_id="p2",
+        seating_order=["p1", "p2", "p3"],
+        systems={
+            "101": SystemState(
+                position="101",
+                system_id="26",
+                planet_owners={
+                    "lodor": "p1",
+                    "abyz": "p1",
+                    "centauri": "p1",
+                    "custodiavigilia": "p2",
+                },
+            ),
+            "000": SystemState(
+                position="000", system_id="18", planet_owners={"mecatolrex": "p1"}
+            ),
+        },
+        players={
+            "p1": PlayerState(
+                player_id="p1", color="red", strategy_cards=[8], trade_goods=8
+            ),
+            "p2": PlayerState(player_id="p2", color="green", strategic_cc=1),
+            "p3": PlayerState(player_id="p3", color="blue"),
+        },
+    )
+    state.decks.content_set = variants.PAX
+    state.decks.secret_objective_deck = ["s1", "s2", "s3"]
+    state.objectives.revealed = ["monument"]
+    state.players["p2"].controlled_planets.append("custodiavigilia")
+    state.players["p1"].relics = ["nanoforge"]
+    state.planet_attachments["abyz"] = ["nanoforge"]
+    return state
+
+
+def test_step_offer_resolves_before_secondary_with_payment_reaction(
+    pax: StaticDataRegistry,
+) -> None:
+    """T-0765 (b): Imperial's step scores a paid objective (Nano-Forge payment reaction opens a
+    REACTION window) and then fires the Mecatol VP with ``open_window=False`` (Custodian's Favour
+    offer). Both the payment reaction and the step offer resolve BEFORE the secondary window; the
+    Favour opens its own REACTION window once the payment window closes."""
+    state = _imperial_payment_and_favour_state(pax)
+    grid = grid_from_state(state, pax)
+    state = strategic_action.play_strategy_card(state, pax, "p1", 8, grid=grid)
+    state = strategic_action.submit_primary_step(
+        state,
+        pax,
+        "p1",
+        {
+            "objective": "monument",
+            "payment": {"planets": ["abyz", "centauri"], "trade_goods": 8},
+        },
+        grid=grid,
+    )
+    assert timing.window_invariant_violations(state) == []
+    assert state.pending_window is not None
+    assert state.pending_window.window_type is WindowType.REACTION
+    assert state.pending_window.context.get("event") == "planet.exhausted"
+    assert state.suspended_window is not None
+    assert state.suspended_window.window_type is WindowType.STRATEGY_SECONDARY
+    nano = next(o for o in state.pending_offers if o.event == "planet.exhausted")
+    [favour] = [o for o in state.pending_offers if o.player_id == "p2"]
+    assert favour.label.startswith("Custodian's Favour")
+    state = triggers.decline_offer(state, "p1", nano.id)
+    assert timing.window_invariant_violations(state) == []
+    # The step offer now owns the open REACTION window; the secondary is still parked behind it.
+    assert state.pending_window is not None
+    assert state.pending_window.window_type is WindowType.REACTION
+    assert state.pending_window.context.get("event") == "strategy.imperial_victory_point"
+    assert state.pending_window.current_responder == "p2"
+    assert state.suspended_window is not None
+    assert state.suspended_window.window_type is WindowType.STRATEGY_SECONDARY
+    state = triggers.accept_offer(state, "p2", favour.id, {"pools": ["tactical", "fleet"]})
+    assert timing.window_invariant_violations(state) == []
+    assert state.suspended_window is None
+    window = state.pending_window
+    assert window is not None and window.window_type is WindowType.STRATEGY_SECONDARY
+    assert window.queue == ["p2", "p3"]
+    assert window.current_responder == "p2"
+    assert "deferred_step_offers" not in window.context
+    assert "deferred_behind_reaction" not in window.context
+
+
+def test_deferred_secondary_skips_unpayable_first_responder_after_save_restore(
+    pax: StaticDataRegistry,
+) -> None:
+    """T-0765 (c): a save taken while the payment reaction window holds a deferred secondary
+    restores cleanly; once the reaction closes the tokenless first responder is skipped
+    (RULES.md 30.1a) and the next payable respondent is asked."""
+    free = _tech(pax, "BIOTIC", 0)
+    paid = _tech(pax, "BIOTIC", 1)
+    state = _nano_state(7)  # Technology secondary costs a strategy token
+    state.players["p2"].strategic_cc = 0
+    state = strategic_action.play_strategy_card(state, pax, "p1", 7)
+    state = strategic_action.submit_primary_step(state, pax, "p1", {"tech": free})
+    state = strategic_action.submit_primary_step(
+        state, pax, "p1",
+        {"tech": paid, "planets": [_PAX_PLANET], "trade_goods": 6},
+    )
+    _assert_deferred_behind_nano_forge(state)
+    restored = save_migrations.load_state(
+        state.model_dump_json(), save_migrations.CURRENT_SAVE_VERSION
+    )
+    assert timing.window_invariant_violations(restored) == []
+    assert restored.pending_window is not None
+    assert restored.pending_window.window_type is WindowType.REACTION
+    offer = next(o for o in restored.pending_offers if o.player_id == "p1")
+    after = triggers.decline_offer(restored, "p1", offer.id)
+    assert timing.window_invariant_violations(after) == []
+    window = after.pending_window
+    assert window is not None and window.window_type is WindowType.STRATEGY_SECONDARY
+    assert window.queue == ["p2", "p3"]
+    assert "p2" in window.responded
+    assert window.current_responder == "p3"
+    skips = [e for e in after.ability_notes if e.get("secondary_skipped")]
+    assert [s["player"] for s in skips] == ["p2"]
+    assert skips[0]["detail"] == "cannot_pay:no_strategy_token"

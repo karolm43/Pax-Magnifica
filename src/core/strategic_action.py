@@ -178,6 +178,12 @@ _WHEN_FIRED = "_when_fired"  # szkic: „when” karty już rozstrzygnięte przy
 # how ``declared_strategic_action`` (reactions_stop) recognises an announced, not-yet-started
 # strategic action, and a baseline there would hide that window (and its pause).
 _STEP_OFFER_BASELINE = "_step_offer_baseline"
+# Deferred-secondary context key: ids of primary-step offers still pending behind the REACTION
+# window the secondary is parked behind. A payment reaction can open during the step before a
+# step offer (e.g. Imperial's Mecatol VP fires Custodian's Favour with ``open_window=False``):
+# when the payment window closes, the step offers open their own REACTION window before the
+# secondary (T-0765) and the key is popped.
+_DEFERRED_STEP_OFFERS_KEY = "deferred_step_offers"
 
 
 def _begin_steps(
@@ -304,12 +310,17 @@ def _finish_primary(
         # "when" reaction is part of resolving the payment (R54 54.2/54.7), so the secondary
         # waits behind it through the same deferred-secondary stack the step-offers path
         # below uses (``park_deferred_secondary``, T-0509): closing the reaction restores it.
+        deferred_context = dict(secondary_context)
+        if step_offers:
+            deferred_context[_DEFERRED_STEP_OFFERS_KEY] = ",".join(
+                offer.id for offer in step_offers
+            )
         deferred = TimingWindow(
             window_type=WindowType.STRATEGY_SECONDARY,
             queue=list(queue),
             cursor=0,
             responded=[],
-            context=secondary_context,
+            context=deferred_context,
         )
         timing.park_deferred_secondary(state, deferred)
         return state
@@ -535,6 +546,37 @@ def _skip_unpayable_at_head(state: GameState) -> GameState:
         current = _advance_window(current, responder)
 
 
+def resume_deferred_secondary(state: GameState) -> None:
+    """Resumes a just-restored deferred ``STRATEGY_SECONDARY`` window (MUTATES ``state``).
+
+    Called by ``timing`` when ``set_pending_window(None)`` / ``close_window`` brings a secondary
+    parked behind a REACTION window back. If primary-step offers were still waiting behind that
+    reaction, their REACTION window opens first and the secondary parks behind it again (the
+    step offers resolve before the secondary, custodia-vigilia/8); otherwise the queue head gets
+    the cannot-pay skip (RULES.md 30.1a) now that the reaction has had its chance to grant a
+    token (T-0765).
+    """
+    window = state.pending_window
+    if window is None or window.window_type is not WindowType.STRATEGY_SECONDARY:
+        return
+    context = dict(window.context)
+    raw = context.pop(_DEFERRED_STEP_OFFERS_KEY, None)
+    if raw is not None:
+        window.context = context
+    if raw:
+        ids = {item for item in str(raw).split(",") if item}
+        offers = [offer for offer in state.pending_offers if offer.id in ids]
+        if offers:
+            timing.park_deferred_secondary(state, window)
+            _open_offers_window_for(state, offers)
+            if state.pending_window is None:
+                timing.restore_deferred_secondary(state)
+            return
+    skipped = _skip_unpayable_at_head(state)
+    if skipped is not state:
+        state.adopt(skipped)
+
+
 def _auto_resolve_free(state: GameState, ctx: CardContext) -> GameState:
     """Rozstrzyga AUTOMATYCZNIE secondary graczy „free" (Trade), gdy przychodzi ich kolej.
 
@@ -671,6 +713,7 @@ def submit_primary_step(
         ValueError: Brak rozstrzygania primary, to nie właściciel, albo zły payload.
     """
     timing.require_no_reaction_pause(state)  # pauza ochronna (RULES.md 54.10)
+    timing.require_no_limit_window(state)  # nadwyżka puli floty / pojemności najpierw (42.1)
     pending = state.pending_strategy
     if pending is None:
         raise ValueError("No strategy card primary is awaiting a choice.")

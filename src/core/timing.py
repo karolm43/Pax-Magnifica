@@ -188,6 +188,23 @@ def restore_deferred_secondary(state: GameState) -> bool:
     return True
 
 
+def _restore_suspended(state: GameState) -> None:
+    """Brings back ``suspended_window`` (stripping the deferred marker) and resumes a deferred
+    secondary (MUTATES): ``strategic_action`` opens any still-pending step-offer window before it
+    and then runs the head-of-queue cannot-pay skip (RULES.md 30.1a)."""
+    restored = state.suspended_window
+    state.pending_window = restored
+    state.suspended_window = None
+    if restored is None:
+        return
+    deferred = _is_deferred_secondary(restored)
+    _strip_deferred_marker(restored)
+    if deferred:
+        from src.core import strategic_action  # local: strategic_action imports timing
+
+        strategic_action.resume_deferred_secondary(state)
+
+
 def set_pending_window(state: GameState, window: TimingWindow | None) -> None:
     """The single writer of ``state.pending_window`` (audit 4: it used to be written directly in
     11 modules). Keeps the invariant "one open window, at most one suspended window, and a
@@ -200,11 +217,7 @@ def set_pending_window(state: GameState, window: TimingWindow | None) -> None:
       window over a parked deferred secondary.
     """
     if window is None:
-        restored = state.suspended_window
-        state.pending_window = restored
-        state.suspended_window = None
-        if restored is not None:
-            _strip_deferred_marker(restored)
+        _restore_suspended(state)
         return
     if state.suspended_window is not None and window.window_type not in LIMIT_WINDOWS:
         if not (
@@ -421,9 +434,5 @@ def close_window(state: GameState) -> GameState:
     new_state = state.clone()
     # Okno przerwane przez okno limitu wraca, gdy nadwyżka zniknęła (RULES.md 42.1); odparko-
     # wane secondary wraca bez markera odroczenia (T-0509).
-    restored = new_state.suspended_window
-    new_state.pending_window = restored
-    new_state.suspended_window = None
-    if restored is not None:
-        _strip_deferred_marker(restored)
+    _restore_suspended(new_state)
     return new_state
