@@ -3,10 +3,10 @@ HEAD 20874e18, block 2026-12-19 committed (T-0722..T-0751). Orchestrator next: c
 
 ## Zrobione
 - Committed: T-0738 fa47f601, T-0743 5d859197, T-0727 66a78cd9, T-0739 1720ccc3, T-0744 6456bd5f, T-0730 335fc165, T-0736 4d061709, T-0731 dc17a032, T-0746 9d68905d, T-0740 b5fa5228 (+ docs/UI_DECISIONS.md (e) e0b6632a), T-0733 8e020d4c, T-0737 5eadabb7, plan T-0750/T-0751 3303672e, T-0751 20874e18. Earlier: T-0722..T-0725, T-0728, T-0729, T-0732, T-0734, T-0735, T-0742, T-0745, T-0747.
-- Uncommitted: T-0726 Step 2 arena run in progress (builder ses_d70ec25a9ffe05fT4RsSpqY7nr) fills "Step 2 runs" in docs/audit/2026-12-19/GREEDY_PAX.md + ticket Result; T-0750 review APPROVED; T-0741 Attempt 2 code done.
+- Uncommitted: T-0726 Step 2 done, awaiting review (builder ses_d70ec25a9ffe05fT4RsSpqY7nr); T-0750 review APPROVED; T-0741 Attempt 2 code done.
 
 ## Do zrobienia
-- T-0726 Step 2: check docs/tickets/T-0726-greedy-pax-quick-check.md Result (still running or finished); review + commit (docs only).
+- T-0726 Step 2: run FINISHED (status review, uncommitted: docs/audit/2026-12-19/GREEDY_PAX.md + ticket). 6/6 matches ok, 34m29s, 0 errors; PAX objectives/techs/exploration/xxchaagent used; plots, Absol laws/ministers, PAX relics/breakthroughs/action cards/promissory notes/units never legal in 5 rounds. Second setting (explore=0.3) skipped - open question. Next: reviewer on the two docs, then commit.
 - T-0750 (uncommitted: src/api/routers/invasion.py, src/api/routers/space_cannon.py, tests/rulings_general/test_rulings_fix_neutral.py, ticket; builder ses_d70e52b58ffeycjvId4zFuDBGH): seed-83 fuzz replay (fuzz_reports/pax/fuzz_siege_seed83.json, out fuzz_reports/replay_t0750/) with 0 failed on free CPU, then commit; server restart needed (route change).
 - T-0741 (uncommitted: +frontend/e2e/window-slots.e2e.ts, frontend/src/utils/keepOnScreen.ts, +frontend/src/utils/keepOnScreen.test.ts, ticket; builder ses_d710002fcffeT2UxgrkV0vAH55, reviewer ses_d70ed5ff5ffeHg3UQGe4MQRFQA): run playwright spec (alone) + anti-vacuity for the two new rules (decision min-width with live-derived edge-clamp exception; Activity rail clearance), re-review, commit.
 - Then: T-0737 real full run (scripts/full_bot_test.py, CPU free, never with e2e); T-0748 visual baselines (user approval before commit, e2e lane); T-0749 gate row E (after T-0741 + T-0748); T-0257 (CPU, after e2e lanes). One scribe entry for this block in docs/PROGRESS.md missing.
