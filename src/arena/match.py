@@ -762,9 +762,9 @@ def replay_document(path: Path) -> tuple[ArenaConfig, Match]:
     config = config_from_dict(config_doc)
     seen = document.get("seen")
     if isinstance(seen, list):
-        config = replace(
-            config, seen_input=tuple(str(entry) for entry in seen), disable_seen=False
-        )
+        # Keep the persisted disable_seen (T-0758): a replay of a legacy replay still writes
+        # "seen": [], and must not turn novelty back on. Old files without the key default False.
+        config = replace(config, seen_input=tuple(str(entry) for entry in seen))
     elif "match" in document:
         # A failure file written before T-0733 has no "seen" key: replay the old behaviour
         # (no params["seen"], so greedy novelty stays off even with novelty > 0).

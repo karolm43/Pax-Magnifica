@@ -923,6 +923,69 @@ def test_arena_old_failure_without_seen_replays_without_seen(
     assert all("seen" not in request.params for request in requests)
 
 
+def test_arena_replay_of_legacy_replay_keeps_novelty_off(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    contestants = (
+        Contestant("novelty", "greedy", {"novelty": 1}),
+        Contestant("random", "random"),
+    )
+    config = _config(
+        tmp_path,
+        contestants=contestants,
+        iterations=1,
+        step_limit=3,
+    )
+    match = Match(
+        seed=1,
+        start=0,
+        rotation=0,
+        factions=("sol", "hacan", "xxcha"),
+        contestants=(contestants[0], contestants[1], contestants[1]),
+    )
+    result = play_match(config, match)
+    assert result.failure_file is not None
+    document = json.loads(Path(result.failure_file).read_text(encoding="utf-8"))
+    # A pre-T-0733 failure file: no "seen" key and no new config keys.
+    document.pop("seen", None)
+    document["config"].pop("seen_file", None)
+    document["config"].pop("disable_seen", None)
+    old_path = tmp_path / "old_failure.json"
+    old_path.write_text(json.dumps(document), encoding="utf-8")
+
+    requests: list[DecisionRequest] = []
+    decisions: list[tuple[bool, int, tuple[Action, ...]]] = []
+    original_decide = compute.decide
+
+    def recording_decide(
+        request: DecisionRequest, context: DecisionContext
+    ) -> DecisionResult:
+        requests.append(request)
+        decision = original_decide(request, context)
+        decisions.append(("seen" in request.params, decision.index, decision.actions))
+        return decision
+
+    monkeypatch.setattr(compute, "decide", recording_decide)
+
+    first_config, first_match = replay_document(old_path)
+    assert first_config.disable_seen is True
+    first = play_match(first_config, first_match)
+    assert first.reason == "step_limit"
+    assert first.failure_file is not None
+    assert requests and all("seen" not in request.params for request in requests)
+    first_decisions = list(decisions)
+
+    requests.clear()
+    decisions.clear()
+    second_config, second_match = replay_document(Path(first.failure_file))
+    assert second_config.disable_seen is True
+    second = play_match(second_config, second_match)
+    assert second.reason == "step_limit"
+    assert requests
+    assert all("seen" not in request.params for request in requests)
+    assert decisions == first_decisions
+
+
 def test_arena_corrupt_seen_file_is_reported_not_crashing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
