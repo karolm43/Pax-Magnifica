@@ -29,6 +29,11 @@ import uvicorn
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from src.api.app import create_app  # noqa: E402
+from src.api.bot_runner import (  # noqa: E402
+    BotChoiceError,
+    BotOverride,
+    bot_override_from_cli,
+)
 from src.core.registry import StaticDataRegistry  # noqa: E402
 
 # Frozen server clock for the seeded window sweep (T-0500). SWEEP_NOW mirrors the dump
@@ -124,9 +129,41 @@ def main() -> None:
             "screen with ffmpeg at the same time)"
         ),
     )
+    parser.add_argument(
+        "--bot",
+        metavar="NAME[:key=value,...]",
+        default=None,
+        help=(
+            "bot algorithm for every BOT seat with --bots, passed through bot_override_from_cli "
+            "(the same NAME[:key=value,...] syntax as the live server's --bot)"
+        ),
+    )
+    parser.add_argument(
+        "--saves-dir",
+        type=Path,
+        default=None,
+        metavar="DIR",
+        help=(
+            "write the server's saves into DIR instead of a temporary directory (the monkey "
+            "harness copies a failing game's save out of it)"
+        ),
+    )
     args = parser.parse_args()
-    saves_dir = Path(tempfile.mkdtemp(prefix="custodian-e2e-"))
+    if args.bot is not None and not args.bots:
+        raise SystemExit("--bot requires --bots (it overrides the bot seats of the running loop).")
+    bot_override: BotOverride | None = None
+    if args.bot is not None:
+        try:
+            bot_override = bot_override_from_cli(args.bot)
+        except BotChoiceError as exc:
+            raise SystemExit(str(exc)) from exc
     seeded = args.seed_saves is not None
+    created_temp = args.saves_dir is None
+    if args.saves_dir is not None:
+        args.saves_dir.mkdir(parents=True, exist_ok=True)
+        saves_dir = args.saves_dir
+    else:
+        saves_dir = Path(tempfile.mkdtemp(prefix="custodian-e2e-"))
     try:
         if args.seed_saves is not None:
             try:
@@ -149,6 +186,7 @@ def main() -> None:
             saves_dir=saves_dir,
             bug_reports_dir=saves_dir / "bug_reports",
             bots=args.bots,
+            bot_override=bot_override,
             bot_config=bot_config,
             now=frozen_now,
         )
@@ -160,7 +198,7 @@ def main() -> None:
         print(f"[e2e] Fresh backend on 127.0.0.1:{args.port} (saves: {saves_dir})")
         uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning")
     finally:
-        if seeded:
+        if seeded and created_temp:
             shutil.rmtree(saves_dir, ignore_errors=True)
 
 

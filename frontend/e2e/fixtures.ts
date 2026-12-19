@@ -11,6 +11,11 @@ import { test as base, expect, type Page } from "@playwright/test";
  */
 const IGNORED_CONSOLE = [/ws-stomp/];
 
+/** T-0736: repo-relative root of the monkey harness's findings and the e2e server's saves dir. */
+export const MONKEY_REPORT_DIR = "fuzz_reports/monkey";
+export const MONKEY_SAVES_DIR = `${MONKEY_REPORT_DIR}/saves`;
+
+/** T-0736: 5xx responses fail every spec using this fixture too (method, path, status, detail head). */
 export function watchErrors(page: Page): string[] {
   const errors: string[] = [];
   page.on("pageerror", (err) => errors.push(`pageerror: ${err.message}`));
@@ -19,6 +24,43 @@ export function watchErrors(page: Page): string[] {
     const text = msg.text();
     if (IGNORED_CONSOLE.some((re) => re.test(text))) return;
     errors.push(`console: ${text}`);
+  });
+  page.on("response", (response) => {
+    const status = response.status();
+    if (status < 500) return;
+    const method = response.request().method();
+    let target = response.url();
+    try {
+      const parsed = new URL(target);
+      for (const key of [...parsed.searchParams.keys()]) {
+        if (key.toLowerCase().includes("token")) parsed.searchParams.set(key, "REDACTED");
+      }
+      target = `${parsed.pathname}${parsed.search}`;
+    } catch {
+      // Keep the raw URL when it cannot be parsed.
+    }
+    const index = errors.push(`http ${status} ${method} ${target}`) - 1;
+    // Best effort: the synchronous http line above already fails the test; the detail head is
+    // filled in when the async body read lands (it may not have landed when a test ends).
+    void response
+      .text()
+      .then((body) => {
+        let detail = body.trim();
+        try {
+          const parsed = JSON.parse(body) as { detail?: unknown };
+          if (parsed?.detail !== undefined) {
+            detail =
+              typeof parsed.detail === "string"
+                ? parsed.detail
+                : JSON.stringify(parsed.detail);
+          }
+        } catch {
+          // Plain or empty body: keep its head as the detail.
+        }
+        detail = detail.replace(/\s+/g, " ").slice(0, 200);
+        if (detail) errors[index] = `http ${status} ${method} ${target} — ${detail}`;
+      })
+      .catch(() => undefined);
   });
   return errors;
 }
@@ -29,7 +71,7 @@ export const test = base.extend<{ errors: string[] }>({
     async ({ page }, use) => {
       const errors = watchErrors(page);
       await use(errors);
-      expect(errors, "błędy JS / konsoli podczas testu").toEqual([]);
+      expect(errors, "błędy JS / konsoli / 5xx podczas testu").toEqual([]);
     },
     { auto: true },
   ],
