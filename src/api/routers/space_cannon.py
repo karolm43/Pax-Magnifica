@@ -266,6 +266,20 @@ async def post_space_cannon_assign(
             state, actor, [neutral.decision_maker(state, NEUTRAL_PLAYER_ID)],
             "Assign neutral Space Cannon hits",
         )
+        # Trusted mode (no actor): any real player group is accepted (the speaker's own
+        # faction is the documented form), but a string resolving to no player is still bogus.
+        allowed_groups = (
+            {NEUTRAL_PLAYER_ID, *state.players} if actor is None
+            else {NEUTRAL_PLAYER_ID, actor}
+        )
+        if claimed not in allowed_groups:
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    f"Unknown Space Cannon hit group {request.faction!r}: "
+                    f"the speaker answers for {NEUTRAL_PLAYER_ID!r}"
+                ),
+            )
     else:
         owner, decider = claimed, claimed
         actor_rules.check(state, actor, request.faction, None, "Assign Space Cannon hits")

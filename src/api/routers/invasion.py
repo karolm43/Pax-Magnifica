@@ -409,6 +409,20 @@ async def post_bombard_assign(
             state, actor, [decision_maker(state, NEUTRAL_PLAYER_ID)],
             "Assign neutral bombardment hits",
         )
+        # Trusted mode (no actor): any real player group is accepted (the speaker's own
+        # faction is the documented form), but a string resolving to no player is still bogus.
+        allowed_groups = (
+            {NEUTRAL_PLAYER_ID, *state.players} if actor is None
+            else {NEUTRAL_PLAYER_ID, actor}
+        )
+        if claimed not in allowed_groups:
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    f"Unknown bombardment hit group {request.faction!r} on {request.planet}: "
+                    f"the speaker answers for {NEUTRAL_PLAYER_ID!r}"
+                ),
+            )
     else:
         owner, decider = claimed, claimed
         actor_rules.check(state, actor, request.faction, None, "Assign bombardment hits")

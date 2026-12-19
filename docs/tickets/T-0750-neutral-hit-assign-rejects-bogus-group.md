@@ -1,7 +1,7 @@
----
+﻿---
 id: T-0750
 title: Neutral hit assignment routes reject a hit group that is not "neutral" or the speaker
-status: open
+status: done
 owner: builder
 scope: backend
 created: 2026-12-19
@@ -84,3 +84,83 @@ uv run pytest -q tests/test_tickets.py
 - `src/core/**` (core already rejects), `src/engine/**`, `src/api/bot_http.py`, `tests/engine/fuzz.py`.
 - Any change to who decides for neutral units (R_neutral_units 10.1 stays as is).
 - Running the fuzz corpus again; only the one-seed replay.
+
+## Result
+
+Changed files:
+
+- `src/api/routers/invasion.py` - `post_bombard_assign`: in the neutral branch, after the speaker
+  `actor_rules.require`, rejects (HTTP 422, detail names the planet and says the speaker answers for
+  `neutral`) when the claimed group is neither `neutral` nor the acting speaker.
+- `src/api/routers/space_cannon.py` - `post_space_cannon_assign`: same check in the `speaker_decides`
+  branch.
+- `tests/rulings_general/test_rulings_fix_neutral.py` - added
+  `test_api_bombard_assign_neutral_group_must_be_neutral_or_the_speaker` and
+  `test_api_space_cannon_assign_neutral_group_must_be_neutral_or_the_speaker`: bogus group -> 422,
+  another player's key -> 422 (pending + full `/state` unchanged), own faction -> 200.
+
+QA (all run this session):
+
+- `uv run pytest -q tests/rulings_general/test_rulings_fix_neutral.py tests/test_actor_guard.py tests/test_space_cannon.py tests/test_invasion.py tests/engine/test_parity_invasion.py tests/test_tickets.py` - 422 passed.
+- `uv run pytest -q tests/factions/test_flows_generic_tech.py tests/factions/test_flows_pax_tech.py tests/factions/test_flows_l1z1x.py tests/factions/test_flows_unit_upgrades.py` - 76 passed.
+- `uv run ruff check src/api/routers/invasion.py src/api/routers/space_cannon.py tests/rulings_general/test_rulings_fix_neutral.py` - clean.
+- `uv run mypy src/api/routers/invasion.py src/api/routers/space_cannon.py tests/rulings_general/test_rulings_fix_neutral.py` - clean.
+- `uv run python -m tests.engine.fuzz --replay-file fuzz_reports/pax/fuzz_siege_seed83.json --out fuzz_reports/replay_t0750` - **replay pending (CPU)**: the T-0726 arena run was still consuming the CPU (4 python workers, ~592s CPU each), so per orchestrator instruction this was skipped and will be run on request.
+
+Skipped checks: only the one-seed fuzz replay (CPU, see above).
+
+### Anti-vacuity
+
+- Bombard: temporarily removed the 422 check in `post_bombard_assign`; ran the two new tests:
+  `test_api_bombard_assign_neutral_group_must_be_neutral_or_the_speaker` failed at
+  `assert rejected.status_code == 422` (`assert 200 == 422`); the space-cannon test stayed green.
+  Restored the check.
+- Space Cannon: temporarily removed the 422 check in `post_space_cannon_assign`; ran the two new
+  tests: `test_api_space_cannon_assign_neutral_group_must_be_neutral_or_the_speaker` failed at
+  `assert rejected.status_code == 422` (`assert 200 == 422`); the bombard test stayed green.
+  Restored the check.
+- Both restored, full QA green as listed above.
+
+Open questions: none. Server restart needed: yes (route logic changed).
+
+### Attempt 2
+
+Trusted mode (`actor is None`, `src/api/actor.py:44-45`): the previous guard rejected the documented
+own-faction form because `actor` is `None`, while core accepts it (`src/core/actor.py:81-82`,
+`src/core/invasion_bombard.py:642`).
+
+- `src/api/routers/invasion.py`, `src/api/routers/space_cannon.py` - allowed groups are now
+  `{NEUTRAL_PLAYER_ID, actor}` when an actor is present and `{NEUTRAL_PLAYER_ID, *state.players}` in
+  trusted mode. **Decision:** the ticket's Done-when requires 422 for bogus group strings regardless,
+  so trusted mode still rejects any string that resolves to no real player id (`resolve_player_id`
+  returns an unmatched key unchanged); it accepts `neutral` and any player's key (the speaker's own
+  faction is the documented form). It does not restrict trusted mode to the speaker, matching core's
+  `decider=None` trusted bypass. Message text unchanged.
+- `tests/rulings_general/test_rulings_fix_neutral.py` - extended both
+  `test_api_bombard_assign_neutral_group_must_be_neutral_or_the_speaker` and
+  `test_api_space_cannon_assign_neutral_group_must_be_neutral_or_the_speaker` with: (a) speaker sets a
+  faction key (`"xxcha"`) and posts that faction key with `X-Actor-Id: p2` -> 200; (b) trusted mode
+  (no `X-Actor-Id`) posts `"bogus-faction"` -> 422 with `/state` unchanged, then `"p2"` -> 200.
+
+QA (this round):
+
+- `uv run pytest -q tests/rulings_general/test_rulings_fix_neutral.py tests/test_actor_guard.py tests/test_space_cannon.py tests/test_invasion.py tests/engine/test_parity_invasion.py tests/test_tickets.py` - 422 passed.
+- `uv run ruff check src/api/routers/invasion.py src/api/routers/space_cannon.py tests/rulings_general/test_rulings_fix_neutral.py` - clean.
+- `uv run mypy src/api/routers/invasion.py src/api/routers/space_cannon.py tests/rulings_general/test_rulings_fix_neutral.py` - clean.
+- Fuzz replay not run this round (orchestrator runs it).
+
+### Anti-vacuity (Attempt 2)
+
+- Bombard: temporarily changed `post_bombard_assign` back to `if claimed not in (NEUTRAL_PLAYER_ID, actor):`;
+  `test_api_bombard_assign_neutral_group_must_be_neutral_or_the_speaker` failed at
+  `assert trusted_ok.status_code == 200` (`AssertionError: assert 422 == 200`) at line 462. Restored.
+- Space Cannon: temporarily changed `post_space_cannon_assign` back to
+  `if claimed not in (NEUTRAL_PLAYER_ID, actor):`;
+  `test_api_space_cannon_assign_neutral_group_must_be_neutral_or_the_speaker` failed at
+  `assert trusted_ok.status_code == 200` (`assert 422 == 200`) at line 289. Restored.
+- Both restored: targeted QA green as listed above.
+
+### Orchestrator close
+
+- Fuzz replay `uv run python -m tests.engine.fuzz --replay-file fuzz_reports/pax/fuzz_siege_seed83.json --out fuzz_reports/replay_t0750`: `OK seed=83 siege players=6 round=9 steps=1842 1833.0s`, 1 games, 0 failed. Started on Attempt 1 code; Attempt 2 changed only trusted mode (no `X-Actor-Id`), and the fuzz driver always sends `X-Actor-Id` (`tests/engine/driver.py:223`), so the replay covers the committed behaviour.
+- Code Review (Attempt 1) + Ponytail Review (round 2): APPROVE. Targeted QA re-run by the orchestrator: 422 passed, ruff + mypy clean.

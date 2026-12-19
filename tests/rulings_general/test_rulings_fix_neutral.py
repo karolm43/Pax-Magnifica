@@ -220,6 +220,75 @@ def test_api_only_the_speaker_assigns_space_cannon_hits_against_neutral_ships(
     assert neutral_ships == {"cruiser": 1}
 
 
+@ruling("R_neutral_units/notes/10.1")
+def test_api_space_cannon_assign_neutral_group_must_be_neutral_or_the_speaker(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0750: a bogus or another player's group is rejected (422), state untouched; the
+    speaker's own faction is the documented alternative to ``neutral``."""
+    state = _state(
+        space={_NEUTRAL: {"destroyer": 1, "cruiser": 1}},
+        planets={_PLANET: {"p1": {"pds": 1}}},
+    )
+    client = _client(registry, _space_cannon_hit(state, registry))
+    before_state = client.get("/state").json()["state"]
+    before_pending = client.get("/tactical/space-cannon").json()["pending"]
+
+    for faction in ("bogus-faction", "p1"):
+        rejected = client.post(
+            "/tactical/space-cannon/assign",
+            json={"faction": faction, "losses": [{"baseType": "destroyer", "count": 1}]},
+            headers={"X-Actor-Id": "p2"},
+        )
+        assert rejected.status_code == 422
+        detail = rejected.json()["detail"]
+        assert "neutral" in detail and "speaker" in detail
+        assert client.get("/tactical/space-cannon").json()["pending"] == before_pending
+        assert client.get("/state").json()["state"] == before_state
+
+    assigned = client.post(
+        "/tactical/space-cannon/assign",
+        json={"faction": "p2", "losses": [{"baseType": "destroyer", "count": 1}]},
+        headers={"X-Actor-Id": "p2"},
+    )
+    assert assigned.status_code == 200
+    neutral_ships = assigned.json()["state"]["systems"]["000"]["space_units"][_NEUTRAL]
+    assert neutral_ships == {"cruiser": 1}
+
+    # Documented own-faction form: the speaker's faction key resolves to the speaker.
+    keyed = _state(
+        space={_NEUTRAL: {"destroyer": 1, "cruiser": 1}},
+        planets={_PLANET: {"p1": {"pds": 1}}},
+    )
+    keyed.players["p2"].faction = "xxcha"
+    keyed_client = _client(registry, _space_cannon_hit(keyed, registry))
+    by_faction = keyed_client.post(
+        "/tactical/space-cannon/assign",
+        json={"faction": "xxcha", "losses": [{"baseType": "destroyer", "count": 1}]},
+        headers={"X-Actor-Id": "p2"},
+    )
+    assert by_faction.status_code == 200
+
+    # Trusted mode (no X-Actor-Id): the speaker's own group is accepted, a bogus one is not.
+    trusted_state = _state(
+        space={_NEUTRAL: {"destroyer": 1, "cruiser": 1}},
+        planets={_PLANET: {"p1": {"pds": 1}}},
+    )
+    trusted_client = _client(registry, _space_cannon_hit(trusted_state, registry))
+    trusted_before = trusted_client.get("/state").json()["state"]
+    trusted_bogus = trusted_client.post(
+        "/tactical/space-cannon/assign",
+        json={"faction": "bogus-faction", "losses": [{"baseType": "destroyer", "count": 1}]},
+    )
+    assert trusted_bogus.status_code == 422
+    assert trusted_client.get("/state").json()["state"] == trusted_before
+    trusted_ok = trusted_client.post(
+        "/tactical/space-cannon/assign",
+        json={"faction": "p2", "losses": [{"baseType": "destroyer", "count": 1}]},
+    )
+    assert trusted_ok.status_code == 200
+
+
 def _bombarded_neutral(
     registry: StaticDataRegistry,
 ) -> tuple[GameState, int]:
@@ -304,3 +373,90 @@ def test_api_only_the_speaker_assigns_bombardment_hits_against_neutral_ground_fo
     left = sum(u["count"] for u in planet["forces"].get(_NEUTRAL, []))
     assert left == max(0, 3 - required)
     assert pending > 0
+
+
+@ruling("R_neutral_units/notes/10.1")
+def test_api_bombard_assign_neutral_group_must_be_neutral_or_the_speaker(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0750: a bogus or another player's group is rejected (422), state untouched; the
+    speaker's own faction is the documented alternative to ``neutral``."""
+    rolled, pending = _bombarded_neutral(registry)
+    assert rolled.invasion is not None
+    required = invasion.required_bombard_hits(rolled, _grid(), registry, _PLANET)
+    client = _client(registry, rolled)
+    before_state = client.get("/state").json()["state"]
+    before_pending = client.get("/tactical/invasion").json()["bombard"]["pending"]
+
+    for faction in ("bogus-faction", "p1"):
+        body = {
+            "planet": _PLANET,
+            "faction": faction,
+            "destroy": [{"baseType": "infantry", "count": required}],
+        }
+        rejected = client.post(
+            "/tactical/invasion/bombard/assign", json=body, headers={"X-Actor-Id": "p2"}
+        )
+        assert rejected.status_code == 422
+        detail = rejected.json()["detail"]
+        assert _PLANET in detail and "neutral" in detail
+        assert client.get("/tactical/invasion").json()["bombard"]["pending"] == before_pending
+        assert client.get("/state").json()["state"] == before_state
+
+    assigned = client.post(
+        "/tactical/invasion/bombard/assign",
+        json={
+            "planet": _PLANET,
+            "faction": "p2",
+            "destroy": [{"baseType": "infantry", "count": required}],
+        },
+        headers={"X-Actor-Id": "p2"},
+    )
+    assert assigned.status_code == 200
+    view: dict[str, Any] = client.get("/tactical/invasion").json()
+    assert view["bombard"]["pending"] == []
+    planet = next(p for p in view["planets"] if p["planet"] == _PLANET)
+    left = sum(u["count"] for u in planet["forces"].get(_NEUTRAL, []))
+    assert left == max(0, 3 - required)
+    assert pending > 0
+
+    # Documented own-faction form: the speaker's faction key resolves to the speaker.
+    keyed, _ = _bombarded_neutral(registry)
+    keyed.players["p2"].faction = "xxcha"
+    keyed_required = invasion.required_bombard_hits(keyed, _grid(), registry, _PLANET)
+    keyed_client = _client(registry, keyed)
+    by_faction = keyed_client.post(
+        "/tactical/invasion/bombard/assign",
+        json={
+            "planet": _PLANET,
+            "faction": "xxcha",
+            "destroy": [{"baseType": "infantry", "count": keyed_required}],
+        },
+        headers={"X-Actor-Id": "p2"},
+    )
+    assert by_faction.status_code == 200
+
+    # Trusted mode (no X-Actor-Id): the speaker's own group is accepted, a bogus one is not.
+    trusted, _ = _bombarded_neutral(registry)
+    trusted_required = invasion.required_bombard_hits(trusted, _grid(), registry, _PLANET)
+    trusted_client = _client(registry, trusted)
+    trusted_before = trusted_client.get("/state").json()["state"]
+    trusted_bogus = trusted_client.post(
+        "/tactical/invasion/bombard/assign",
+        json={
+            "planet": _PLANET,
+            "faction": "bogus-faction",
+            "destroy": [{"baseType": "infantry", "count": trusted_required}],
+        },
+    )
+    assert trusted_bogus.status_code == 422
+    assert trusted_client.get("/state").json()["state"] == trusted_before
+    trusted_ok = trusted_client.post(
+        "/tactical/invasion/bombard/assign",
+        json={
+            "planet": _PLANET,
+            "faction": "p2",
+            "destroy": [{"baseType": "infantry", "count": trusted_required}],
+        },
+    )
+    assert trusted_ok.status_code == 200
