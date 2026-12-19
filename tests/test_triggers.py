@@ -644,7 +644,7 @@ def test_mandatory_same_event_offer_is_answered_before_window_closes(
 
 def test_same_event_offers_keep_54_2_order_in_action_and_agenda() -> None:
     """Joining offers are inserted in 54.2 order: initiative from the active player, or
-    clockwise from the speaker in the agenda phase (R_abilities rules-reference/16-17)."""
+    clockwise from the speaker in the agenda phase (R_abilities rules-reference/16-18)."""
     state = _state(phase=Phase.ACTION, active_player_id="p2")
     for pid, card in (("p1", 5), ("p2", 1), ("p3", 3)):
         state.players[pid].strategy_cards = [card]
@@ -671,6 +671,207 @@ def test_same_event_offers_keep_54_2_order_in_action_and_agenda() -> None:
     agenda_window = agenda.pending_window
     assert agenda_window is not None
     assert agenda_window.queue == ["p3", "p1", "p2"]  # clockwise from the speaker
+
+
+def test_nested_same_event_offer_joins_queue_in_54_2_order() -> None:
+    """A nested fire during a reaction offers the same event to a player who sits before the
+    remaining responders in 54.2 order: they are inserted there, not at the tail
+    (RULES.md 54.7 b, R_abilities rules-reference/16-18, notes/8.1)."""
+    state = _state(phase=Phase.ACTION, active_player_id="p1")
+    for pid, card in (("p1", 5), ("p2", 1), ("p3", 3)):
+        state.players[pid].strategy_cards = [card]
+    assert triggers.resolution_order(state) == ["p1", "p2", "p3"]
+    with rules_hooks.temporary_hooks():
+        rules_hooks.on_event(
+            GameEvent.TURN, Moment.END, LAW, optional=True, label="Outer may",
+            condition=lambda _s, pid, _c: pid == "p1",
+        )(lambda s, _pid, _c: triggers.fire(
+            s, GameEvent.TURN, Moment.END,
+            hook_filter=lambda h: h.label == "Nested may",
+        ))
+        rules_hooks.on_event(
+            GameEvent.TURN, Moment.END, LAW, optional=True, label="Later may",
+            condition=lambda _s, pid, _c: pid == "p3",
+        )(lambda *_a: None)
+        rules_hooks.on_event(
+            GameEvent.TURN, Moment.END, LAW, optional=True, label="Nested may",
+            condition=lambda _s, pid, _c: pid == "p2",
+        )(lambda *_a: None)
+        triggers.fire(
+            state, GameEvent.TURN, Moment.END,
+            hook_filter=lambda h: h.label != "Nested may",  # p2 joins only from the nested fire
+        )
+        window = state.pending_window
+        assert window is not None and window.queue == ["p1", "p3"]
+        outer = next(o for o in state.pending_offers if o.player_id == "p1")
+        after = triggers.accept_offer(state, "p1", outer.id)
+    nested_window = after.pending_window
+    assert nested_window is not None
+    assert nested_window.queue == ["p1", "p2", "p3"]  # p2 before the remaining p3
+    assert nested_window.current_responder == "p2"
+    assert sorted(o.player_id for o in after.pending_offers) == ["p2", "p3"]
+
+
+def test_same_event_offer_for_already_asked_player_requeues_at_tail() -> None:
+    """A player already asked who gets a new same-event offer re-queues at the tail (next
+    round, R_abilities notes/1, notes/8.4) instead of being dropped with a live offer; the
+    window closes with no pending offer left (RULES.md 54.7 b)."""
+    state = _state(phase=Phase.ACTION, active_player_id="p1")
+    for pid, card in (("p1", 5), ("p2", 1), ("p3", 3)):
+        state.players[pid].strategy_cards = [card]
+    state.pending_offers = [_waiting_offer("p3", 1)]
+    _reaction_window(state, ["p1", "p3"])
+    window = state.pending_window
+    assert window is not None
+    window.responded = ["p1"]
+    window.cursor = 1  # p1 already asked; p3 has the floor
+    with rules_hooks.temporary_hooks():
+        rules_hooks.on_event(
+            GameEvent.TURN, Moment.END, LAW, optional=True, label="p1 again",
+            condition=lambda _s, pid, _c: pid == "p1",
+        )(lambda *_a: None)
+        triggers.fire(state, GameEvent.TURN, Moment.END)
+    window = state.pending_window
+    assert window is not None
+    assert window.queue == ["p1", "p3", "p1"]  # p1 re-queued at the tail, next round
+    assert window.current_responder == "p3"
+    assert sorted(o.player_id for o in state.pending_offers) == ["p1", "p3"]
+    p3_offer = next(o for o in state.pending_offers if o.player_id == "p3")
+    p1_offer = next(o for o in state.pending_offers if o.player_id == "p1")
+    after_p3 = triggers.decline_offer(state, "p3", p3_offer.id)
+    assert after_p3.pending_window is not None
+    assert after_p3.pending_window.current_responder == "p1"
+    after = triggers.decline_offer(after_p3, "p1", p1_offer.id)
+    assert after.pending_window is None
+    assert after.pending_offers == []  # no offer survives the closed window
+
+
+def test_nested_offer_for_before_current_responder_wraps_to_tail() -> None:
+    """New player ranking before an in-flight current responder: queue [p2, p3], p2
+    resolving, nested offer for p1 -> p2 -> p3 -> p1; p2 marked responded and advanced
+    (RULES.md 54.7 b, R_abilities rules-reference/16-18, notes/8.1)."""
+    state = _state(phase=Phase.ACTION, active_player_id="p1")
+    for pid, card in (("p1", 5), ("p2", 1), ("p3", 3)):
+        state.players[pid].strategy_cards = [card]
+    assert triggers.resolution_order(state) == ["p1", "p2", "p3"]
+    with rules_hooks.temporary_hooks():
+        rules_hooks.on_event(
+            GameEvent.TURN, Moment.END, LAW, optional=True, label="Outer may",
+            condition=lambda _s, pid, _c: pid == "p2",
+        )(lambda s, _pid, _c: triggers.fire(
+            s, GameEvent.TURN, Moment.END,
+            hook_filter=lambda h: h.label == "Nested may",
+        ))
+        rules_hooks.on_event(
+            GameEvent.TURN, Moment.END, LAW, optional=True, label="Later may",
+            condition=lambda _s, pid, _c: pid == "p3",
+        )(lambda *_a: None)
+        rules_hooks.on_event(
+            GameEvent.TURN, Moment.END, LAW, optional=True, label="Nested may",
+            condition=lambda _s, pid, _c: pid == "p1",
+        )(lambda *_a: None)
+        triggers.fire(
+            state, GameEvent.TURN, Moment.END,
+            hook_filter=lambda h: h.label != "Nested may",
+        )
+        window = state.pending_window
+        assert window is not None and window.queue == ["p2", "p3"]
+        outer = next(o for o in state.pending_offers if o.player_id == "p2")
+        after = triggers.accept_offer(state, "p2", outer.id)
+    nested_window = after.pending_window
+    assert nested_window is not None
+    assert nested_window.queue == ["p2", "p3", "p1"]
+    assert "p2" in nested_window.responded
+    assert nested_window.cursor == 1
+    assert nested_window.current_responder == "p3"
+    assert sorted(o.player_id for o in after.pending_offers) == ["p1", "p3"]
+
+
+def test_p4_interleave_to_back_and_nested_offer_before_wrapped_tail() -> None:
+    """p4 resolving with another offer left interleaves to the back; a wrapped tail is not
+    rank-sorted, so a nested offer for p1 lands before the wrapped p4, not in round two or
+    before the current responder (RULES.md 54.7 b, R_abilities notes/8.1)."""
+    state = _state(phase=Phase.ACTION, active_player_id="p4")
+    state.players["p4"] = PlayerState(player_id="p4", color="yellow", faction="xxcha")
+    state.seating_order = ["p1", "p2", "p3", "p4"]
+    for pid, card in (("p1", 1), ("p2", 2), ("p3", 3), ("p4", 4)):
+        state.players[pid].strategy_cards = [card]
+    assert triggers.resolution_order(state) == ["p4", "p1", "p2", "p3"]
+    with rules_hooks.temporary_hooks():
+        rules_hooks.on_event(
+            GameEvent.TURN, Moment.END, LAW, optional=True, label="p4 first",
+            condition=lambda _s, pid, _c: pid == "p4",
+        )(lambda *_a: None)
+        rules_hooks.on_event(
+            GameEvent.TURN, Moment.END, LAW, optional=True, label="p4 second",
+            condition=lambda _s, pid, _c: pid == "p4",
+        )(lambda *_a: None)
+        rules_hooks.on_event(
+            GameEvent.TURN, Moment.END, LAW, optional=True, label="p2 may",
+            condition=lambda _s, pid, _c: pid == "p2",
+        )(lambda *_a: None)
+        rules_hooks.on_event(
+            GameEvent.TURN, Moment.END, LAW, optional=True, label="p1 nested",
+            condition=lambda _s, pid, _c: pid == "p1",
+        )(lambda *_a: None)
+        triggers.fire(
+            state, GameEvent.TURN, Moment.END,
+            hook_filter=lambda h: h.label != "p1 nested",
+        )
+        window = state.pending_window
+        assert window is not None and window.queue == ["p4", "p2"]
+        first = next(
+            o for o in state.pending_offers
+            if o.player_id == "p4" and o.label == "p4 first"
+        )
+        after_p4 = triggers.accept_offer(state, "p4", first.id)
+        p4_window = after_p4.pending_window
+        assert p4_window is not None
+        assert p4_window.queue == ["p4", "p2", "p4"]  # p4 interleaves to the back
+        assert p4_window.current_responder == "p2"
+        triggers.fire(
+            after_p4, GameEvent.TURN, Moment.END,
+            hook_filter=lambda h: h.label == "p1 nested",
+        )
+    wrapped = after_p4.pending_window
+    assert wrapped is not None
+    assert wrapped.queue == ["p4", "p2", "p1", "p4"]  # before the wrapped round and p2
+    assert wrapped.current_responder == "p2"
+
+
+def test_nested_same_event_offer_in_agenda_joins_clockwise() -> None:
+    """Agenda phase: a nested same-event offer joins clockwise from the speaker
+    (RULES.md 54.7 b, R_abilities rules-reference/18, notes/8.1)."""
+    agenda = _state(phase=Phase.AGENDA, speaker_id="p3")
+    assert triggers.resolution_order(agenda) == ["p3", "p1", "p2"]
+    with rules_hooks.temporary_hooks():
+        rules_hooks.on_event(
+            GameEvent.TURN, Moment.END, LAW, optional=True, label="Outer may",
+            condition=lambda _s, pid, _c: pid == "p3",
+        )(lambda s, _pid, _c: triggers.fire(
+            s, GameEvent.TURN, Moment.END,
+            hook_filter=lambda h: h.label == "Nested may",
+        ))
+        rules_hooks.on_event(
+            GameEvent.TURN, Moment.END, LAW, optional=True, label="Later may",
+            condition=lambda _s, pid, _c: pid == "p2",
+        )(lambda *_a: None)
+        rules_hooks.on_event(
+            GameEvent.TURN, Moment.END, LAW, optional=True, label="Nested may",
+            condition=lambda _s, pid, _c: pid == "p1",
+        )(lambda *_a: None)
+        triggers.fire(
+            agenda, GameEvent.TURN, Moment.END,
+            hook_filter=lambda h: h.label != "Nested may",
+        )
+        window = agenda.pending_window
+        assert window is not None and window.queue == ["p3", "p2"]
+        outer = next(o for o in agenda.pending_offers if o.player_id == "p3")
+        after = triggers.accept_offer(agenda, "p3", outer.id)
+    agenda_window = after.pending_window
+    assert agenda_window is not None
+    assert agenda_window.queue == ["p3", "p1", "p2"]  # clockwise: p1 before p2
+    assert agenda_window.current_responder == "p1"
 
 
 def test_open_window_skips_responders_without_offers_and_closes_empty() -> None:

@@ -28,6 +28,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Collection, Iterator, Mapping
 from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -74,19 +75,19 @@ _RESOLVING: set[tuple[int, str]] = set()
 # Players whose accepted offer is being resolved: their pending offer was taken by
 # ``_take_offer`` and the hook may renew it (``repeat_offer``), so the REACTION queue must not
 # skip them while it runs.
-_ANSWER_IN_FLIGHT: set[str] = set()
+_ANSWER_IN_FLIGHT: ContextVar[frozenset[str]] = ContextVar(
+    "triggers_answer_in_flight", default=frozenset()
+)
 
 
 @contextmanager
 def _answering(player_id: str) -> Iterator[None]:
     """Marks an accepted-offer hook as running for ``player_id``; always clears in ``finally``."""
-    nested = player_id in _ANSWER_IN_FLIGHT
-    _ANSWER_IN_FLIGHT.add(player_id)
+    token = _ANSWER_IN_FLIGHT.set(_ANSWER_IN_FLIGHT.get() | {player_id})
     try:
         yield
     finally:
-        if not nested:
-            _ANSWER_IN_FLIGHT.discard(player_id)
+        _ANSWER_IN_FLIGHT.reset(token)
 
 
 @contextmanager
@@ -389,7 +390,7 @@ def _publish_offers(
 
     When a REACTION window for the same event and moment is already open, the new offers
     belong to it: their owners join its queue in 54.2 order and responders without offers are
-    skipped (RULES.md 54.7 b, R_abilities rules-reference/16-17, notes/8.1).
+    skipped (RULES.md 54.7 b, R_abilities rules-reference/16-18, notes/8.1).
     """
     if not result.offers:
         return
@@ -406,15 +407,69 @@ def _publish_offers(
     _open_reaction_window(state, _reaction_window(queue, event.value, moment.value, context))
 
 
-def _join_window_queue(window: TimingWindow, player_ids: Collection[str]) -> None:
-    """Appends players with new offers for the open window to its queue (MUTATES).
+def _join_window_queue(
+    state: GameState, window: TimingWindow, player_ids: Collection[str]
+) -> None:
+    """Inserts players with new offers for the open window among the responders not asked
+    yet at their 54.2 position, never before the current responder (MUTATES; RULES.md 54.7 b).
 
-    A responder already in the remaining tail keeps their place. Offers of one ``fire`` are
-    already in 54.2 order; separate fires of the same event and moment keep the order the
-    engine fired them in (R_abilities rules-reference/16-17)."""
+    The rank search is bounded to the first-round segment of the remaining tail (up to the
+    first rank drop): players appended by ``_advance_window`` or ``_reopen_for_decliners``
+    form later rounds. A responder already in the tail keeps their place. A player already
+    asked who gets a new offer is never dropped: their ability may trigger in the window it
+    was gained (R_abilities notes/1) and another player resolved after their pass (notes/8.4),
+    so they re-queue at the tail in resolution order from the resolver, like
+    ``_reopen_for_decliners`` (rules-reference/16-18, notes/8.1)."""
+    order = resolution_order(state)
+    rank = {pid: index for index, pid in enumerate(order)}
+    last = len(order)
+    already_asked: list[str] = []
     for player_id in player_ids:
-        if player_id not in window.queue[window.cursor:]:
-            window.queue = [*window.queue, player_id]
+        tail = window.queue[window.cursor:]
+        if player_id in tail:
+            continue
+        if player_id in window.responded or player_id in window.queue[:window.cursor]:
+            if player_id not in already_asked:
+                already_asked.append(player_id)
+            continue
+        current, rest = (tail[0], tail[1:]) if tail else (None, [])
+        if current is None:
+            window.queue.append(player_id)
+            continue
+        current_rank = rank.get(current, last)
+        segment_len = 0
+        previous = current_rank
+        while segment_len < len(rest):
+            entry_rank = rank.get(rest[segment_len], last)
+            if entry_rank <= previous:
+                break  # wrapped round appended after the first-round segment
+            previous = entry_rank
+            segment_len += 1
+        new_rank = rank.get(player_id, last)
+        if new_rank > current_rank:
+            offset = next(
+                (
+                    index
+                    for index in range(segment_len)
+                    if rank.get(rest[index], last) > new_rank
+                ),
+                segment_len,
+            )
+        else:
+            offset = segment_len  # wraps behind the remaining first-round responders
+        window.queue.insert(window.cursor + 1 + offset, player_id)
+    if not already_asked:
+        return
+    in_flight = _ANSWER_IN_FLIGHT.get()
+    resolver = next((pid for pid in order if pid in in_flight), None)
+    start = order.index(resolver) + 1 if resolver is not None else 0
+    rotated = order[start:] + order[:start]
+    for pid in rotated:
+        if pid in already_asked:
+            window.queue = [*window.queue, pid]
+            already_asked.remove(pid)
+    for pid in already_asked:
+        window.queue = [*window.queue, pid]
 
 
 def _context_key(ctx: Mapping[str, Any]) -> dict[str, Any]:
@@ -442,7 +497,7 @@ def _join_open_reaction_window(
         and (window.context.get("event"), window.context.get("moment")) == (event, moment)
         and _context_key(window.event_ctx) == _context_key(offer_ctx)
     ):
-        _join_window_queue(window, player_ids)
+        _join_window_queue(state, window, player_ids)
     if window is not None:
         _settle_queue(state)
     return state.pending_window is not None
@@ -534,8 +589,7 @@ def offer_new_source(state: GameState, player_id: str, covers: str) -> list[Pend
     if not new:
         return []
     state.pending_offers = [*state.pending_offers, *new]
-    if player_id not in window.queue[window.cursor:]:
-        window.queue = [*window.queue, player_id]
+    _join_window_queue(state, window, [player_id])
     return new
 
 
@@ -857,7 +911,7 @@ def _settle_queue(state: GameState) -> None:
     if window is None:
         return
     current = window.current_responder
-    if current is not None and current in _ANSWER_IN_FLIGHT:
+    if current is not None and current in _ANSWER_IN_FLIGHT.get():
         # The responder's accepted offer is being resolved: their taken offer may be renewed
         # by the hook (``repeat_offer``), so an empty ``offers_for`` is not "no turn".
         return
