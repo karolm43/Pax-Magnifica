@@ -17,9 +17,10 @@ cropped by an ``overflow:hidden`` frame - a real crop, the surrounding UI is nev
 rasterized with the Playwright CLI that already ships in ``frontend/node_modules``. The frontend
 analogue of this tool is ``frontend/scripts/fx-sheets.mjs`` (unit previews).
 
-By default only shots from the last full sweep run (``catalogue.json``'s ``last_full_run``)
-or newer narrowed re-shoots are used, so leftover screenshots from earlier runs never reach
-the sheets; ``--include-stale`` restores the unfiltered gallery (T-0709).
+Shots whose sidecar records a ``load_error`` are always dropped. By default only shots from the
+last full sweep run (``catalogue.json``'s ``last_full_run``) or newer narrowed re-shoots are
+used as well, so leftover screenshots from earlier runs never reach the sheets;
+``--include-stale`` skips only that run filter (T-0709).
 
 Run: uv run python scripts/window_sheets.py
 Output: fuzz_reports/windows/sheets/sheet_<nn>.png + index.md (git-ignored).
@@ -264,24 +265,26 @@ def _filter_stale(
     return kept, dropped
 
 
-def _report_dropped(dropped: dict[str, int]) -> None:
+def _report_dropped(dropped: dict[str, int], unloaded: int) -> None:
     if not dropped:
         print("dropped 0 stale sidecar(s)")
-        return
-    for content in CONTENT_ORDER:
-        count = dropped.get(content, 0)
-        if count:
-            print(f"dropped {count} stale sidecar(s) from {content}")
+    else:
+        for content in CONTENT_ORDER:
+            count = dropped.get(content, 0)
+            if count:
+                print(f"dropped {count} stale sidecar(s) from {content}")
+    print(f"dropped {unloaded} load-error sidecar(s)")
 
 
 def collect_shots(
     shots_dir: Path = SHOTS, *, include_stale: bool = False
 ) -> dict[str, list[Shot]]:
-    """Every sidecar under ``shots/<content>/`` grouped by its key string.
+    """Every loaded sidecar under ``shots/<content>/`` grouped by its key string.
 
-    By default only shots from ``catalogue.json``'s ``last_full_run`` or newer are kept.
-    ``include_stale`` restores the unfiltered gallery; a missing catalogue or a gallery
-    with no run ids anywhere warns and keeps everything.
+    Shots whose sidecar recorded a ``load_error`` are always dropped. By default only shots
+    from ``catalogue.json``'s ``last_full_run`` or newer are kept; ``include_stale`` skips only
+    that run filter. A missing catalogue or a gallery with no run ids anywhere warns and keeps
+    the rest.
     """
     by_key: dict[str, list[Shot]] = {}
     for content in CONTENT_ORDER:
@@ -292,19 +295,28 @@ def collect_shots(
             shot = _read_sidecar(path, content)
             if shot is not None:
                 by_key.setdefault(shot.key, []).append(shot)
+    loaded: dict[str, list[Shot]] = {}
+    unloaded = 0
+    for key, shots in by_key.items():
+        loaded_shots = [shot for shot in shots if shot.load_error is None]
+        unloaded += len(shots) - len(loaded_shots)
+        if loaded_shots:
+            loaded[key] = loaded_shots
+    by_key = loaded
     if include_stale:
+        _report_dropped({}, unloaded)
         return by_key
     if not any(shot.run for shots in by_key.values() for shot in shots):
         print("warning: no sidecar carries a run id - keeping every shot", file=sys.stderr)
-        _report_dropped({})
+        _report_dropped({}, unloaded)
         return by_key
     last_full_run, warning = _catalogue_last_full_run(shots_dir / CATALOGUE_NAME)
     if last_full_run is None:
         print(warning or "warning: no last_full_run - keeping every shot", file=sys.stderr)
-        _report_dropped({})
+        _report_dropped({}, unloaded)
         return by_key
     kept, dropped = _filter_stale(by_key, last_full_run)
-    _report_dropped(dropped)
+    _report_dropped(dropped, unloaded)
     return kept
 
 
@@ -508,7 +520,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument(
         "--include-stale",
         action="store_true",
-        help="keep shots from older sweep runs as well (skip the last_full_run filter)",
+        help="keep shots from older sweep runs as well (skip only the last_full_run filter)",
     )
     args = parser.parse_args(argv)
     out = Path(str(args.out))

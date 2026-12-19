@@ -25,8 +25,17 @@ def _shot(width: int | None, *, content: str = "official", name: str | None = No
     )
 
 
+_OMIT = object()
+
+
 def _write_sidecar(
-    shots_dir: Path, content: str, name: str, *, key: str, run: str | None
+    shots_dir: Path,
+    content: str,
+    name: str,
+    *,
+    key: str,
+    run: str | None,
+    load_error: object = _OMIT,
 ) -> Path:
     folder = shots_dir / content
     folder.mkdir(parents=True, exist_ok=True)
@@ -34,6 +43,8 @@ def _write_sidecar(
     data: dict[str, object] = {"key": key, "content": content, "windows": [], "checks": []}
     if run is not None:
         data["run"] = run
+    if load_error is not _OMIT:
+        data["load_error"] = load_error
     path.write_text(json.dumps(data), encoding="utf-8")
     return path
 
@@ -83,6 +94,98 @@ def test_stale_sidecar_dropped(
     assert [shot.run for shot in by_key["fresh-key"]] == [FULL_RUN]
     out = capsys.readouterr().out
     assert "dropped 1 stale sidecar(s) from pax" in out
+
+
+def test_load_error_sidecar_dropped_while_loaded_shot_kept(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _write_catalogue(tmp_path, FULL_RUN)
+    _write_sidecar(tmp_path, "official", "fresh__2560", key="fresh-key", run=FULL_RUN)
+    _write_sidecar(
+        tmp_path,
+        "pax",
+        "broken__2560",
+        key="broken-key",
+        run=FULL_RUN,
+        load_error="save failed to load",
+    )
+    _write_sidecar(
+        tmp_path,
+        "official",
+        "broken_newer__2560",
+        key="fresh-key",
+        run=NARROWED_RUN,
+        load_error="save failed to load",
+    )
+
+    by_key = collect_shots(tmp_path)
+
+    assert set(by_key) == {"fresh-key"}
+    assert [shot.json_path.name for shot in by_key["fresh-key"]] == ["fresh__2560.json"]
+    tiles = build_tiles(["fresh-key"], by_key)
+    assert tiles[0].source.endswith("fresh__2560.json")
+    out = capsys.readouterr().out
+    assert "dropped 2 load-error sidecar(s)" in out
+
+
+def test_load_error_shot_dropped_when_catalogue_missing(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _write_sidecar(tmp_path, "official", "fresh__2560", key="fresh-key", run=FULL_RUN)
+    _write_sidecar(
+        tmp_path,
+        "pax",
+        "broken__2560",
+        key="broken-key",
+        run=FULL_RUN,
+        load_error="save failed to load",
+    )
+
+    by_key = collect_shots(tmp_path)
+
+    assert set(by_key) == {"fresh-key"}
+    captured = capsys.readouterr()
+    assert "dropped 1 load-error sidecar(s)" in captured.out
+    assert "warning:" in captured.err
+
+
+def test_include_stale_still_drops_load_error_shot(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _write_catalogue(tmp_path, FULL_RUN)
+    _write_sidecar(tmp_path, "official", "fresh__2560", key="fresh-key", run=FULL_RUN)
+    _write_sidecar(tmp_path, "pax", "stale__2560", key="stale-key", run=STALE_RUN)
+    _write_sidecar(
+        tmp_path,
+        "pax",
+        "broken__2560",
+        key="broken-key",
+        run=FULL_RUN,
+        load_error="save failed to load",
+    )
+
+    by_key = collect_shots(tmp_path, include_stale=True)
+
+    assert set(by_key) == {"fresh-key", "stale-key"}
+    assert "dropped 1 load-error sidecar(s)" in capsys.readouterr().out
+
+
+def test_null_and_empty_load_error_treated_as_loaded(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _write_catalogue(tmp_path, FULL_RUN)
+    _write_sidecar(
+        tmp_path, "official", "null__2560", key="null-key", run=FULL_RUN, load_error=None
+    )
+    _write_sidecar(
+        tmp_path, "official", "empty__2560", key="empty-key", run=FULL_RUN, load_error=""
+    )
+
+    by_key = collect_shots(tmp_path)
+
+    assert set(by_key) == {"null-key", "empty-key"}
+    assert all(shot.load_error is None for shots in by_key.values() for shot in shots)
+    assert "dropped 0 load-error sidecar(s)" in capsys.readouterr().out
 
 
 def test_newer_narrowed_shot_kept_over_full_run_shot_of_same_key(tmp_path: Path) -> None:

@@ -108,7 +108,7 @@ ticketed as T-0761..T-0767.
 | T-0758 arena replay of a replay keeps novelty off | builder | - (not while an arena/fuzz CPU run uses `src/arena`) | `src/arena/config.py`, `src/arena/match.py`, `tests/engine/test_arena.py` | done |
 | T-0759 full bot test: runner crash retried on resume, summary counts consistent | builder | before the T-0737 real full run | `scripts/full_bot_test.py`, `tests/test_full_bot_test.py` | done |
 | T-0760 chat launcher in the left column slot | designer | T-0741 committed (extends its spec); never with another e2e run | `frontend/src/domains/chat/**`, `frontend/src/styles/windowSlots.css`, `frontend/e2e/window-slots.e2e.ts` | open |
-| T-0761 window contact sheets skip shots of saves that failed to load | builder | - | `scripts/window_sheets.py`, its test | open |
+| T-0761 window contact sheets skip shots of saves that failed to load | builder | - | `scripts/window_sheets.py`, its test | done |
 | T-0762 replay highlight scrolls into the visible map band | builder | - | `frontend/src/hooks/useScrollToReplayHighlight.ts` (+ test) | done |
 | T-0763 fuzz round-trip frequency independent of `--web-data-every` | builder | - (not while a fuzz CPU run is active) | `tests/engine/fuzz.py`, `tests/engine/test_fuzz_probes.py` | open |
 | T-0764 nested same-event offer joins the REACTION queue in 54.2 order (+ R54.7(b) citation) | builder | rulings check first (in ticket) | `src/core/triggers.py`, `docs/rules/R54.md`, the triggers test module | open |
