@@ -1,6 +1,7 @@
 import { useEffect, type RefObject } from "react";
+import { activityRailWidth, mapBand } from "@/state/activityRail";
 import { useMapReplay } from "@/state/useGameContext";
-import { clientToLayoutPx } from "@/utils/layoutViewport";
+import { clientToLayoutPx, layoutToClientPx } from "@/utils/layoutViewport";
 
 const VIEWPORT_MARGIN = 80;
 
@@ -24,20 +25,27 @@ export function useScrollToReplayHighlight(
 
       const viewport = container.getBoundingClientRect();
       const target = tileVisual.getBoundingClientRect();
+      // Layout px (T-0703, T-0762): centre in the map band left of the Activity
+      // glass; rect diffs are client px, scrollLeft/Top are layout px.
+      const band = mapBand(clientToLayoutPx(viewport.width), activityRailWidth());
+      const bandRight = viewport.left + layoutToClientPx(band.width);
       const isVisible =
         target.left >= viewport.left + VIEWPORT_MARGIN &&
-        target.right <= viewport.right - VIEWPORT_MARGIN &&
+        target.right <= bandRight - VIEWPORT_MARGIN &&
         target.top >= viewport.top + VIEWPORT_MARGIN &&
         target.bottom <= viewport.bottom - VIEWPORT_MARGIN;
       if (isVisible) return;
 
-      const targetCenterX = target.left + target.width / 2;
       const targetCenterY = target.top + target.height / 2;
-      const viewportCenterX = viewport.left + viewport.width / 2;
       const viewportCenterY = viewport.top + viewport.height / 2;
-      // Layout px (T-0703): the centre diffs are client px, scrollLeft/Top are layout px.
       container.scrollTo({
-        left: container.scrollLeft + clientToLayoutPx(targetCenterX - viewportCenterX),
+        left: Math.max(
+          0,
+          container.scrollLeft +
+            clientToLayoutPx(target.left - viewport.left) +
+            clientToLayoutPx(target.width) / 2 -
+            band.centre,
+        ),
         top: container.scrollTop + clientToLayoutPx(targetCenterY - viewportCenterY),
         behavior: "smooth",
       });
