@@ -602,7 +602,15 @@ export const useSetupStore = create<SetupStore>((set) => ({
 
   setMiltySettings: (value) => set({ miltySettings: normalizeMiltySettings(value) }),
 
-  setPax: (value) => set({ pax: value }),
+  setPax: (value) => {
+    // One remembered PAX choice (T-0743): the creator's switch and the menu DLC
+    // tile share `settings.paxDefault`, so the next lobby keeps the host's choice.
+    // Guests follow the draft through `setState` in `setupSync`, never this setter.
+    if (useSettingsStore.getState().settings.paxDefault !== value) {
+      useSettingsStore.getState().updateSettings({ paxDefault: value });
+    }
+    set({ pax: value });
+  },
 
   setPaxShardCopies: (value) =>
     set({

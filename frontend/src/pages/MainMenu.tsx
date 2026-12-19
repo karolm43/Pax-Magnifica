@@ -276,7 +276,7 @@ export default function MainMenu({
           <PaxDlcTile
             enabled={paxDefault}
             onChange={(on) => updateSettings({ paxDefault: on })}
-            description="On by default for every new game you host."
+            description="Off by default. When on, every new game you host includes PAX 1.1."
           />
         </section>
       </div>

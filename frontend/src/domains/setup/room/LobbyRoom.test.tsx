@@ -202,13 +202,37 @@ describe("LobbyRoom", () => {
     expect(screen.getByText("12 VP")).toBeTruthy();
   });
 
+  it("the host sees PAX locked in Game settings and the remembered value stays on (T-0743 attempt 2)", async () => {
+    vi.stubGlobal("PointerEvent", MouseEvent);
+    useSettingsStore.getState().updateSettings({ paxDefault: true });
+    useSetupStore.getState().reset();
+    useSetupStore.setState({ slots: [makeSlot(0), makeSlot(1)], playerCount: 2 });
+    seedRole({ pax: true });
+    renderRoom();
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("button", { name: "Game settings" }));
+    const dialog = screen.getByRole("dialog", { name: "Game settings" });
+    const pax = within(dialog).getByRole("switch", { name: "PAX" });
+    expect(pax).toBeChecked();
+    expect(pax).toHaveAttribute("data-disabled");
+    expect(within(dialog).getByText("Fixed once the lobby is open.")).toBeTruthy();
+    fireEvent.click(pax);
+    expect(pax).toBeChecked();
+    await user.click(within(dialog).getByRole("button", { name: "Save settings" }));
+    expect(useSetupStore.getState().pax).toBe(true);
+    expect(useSettingsStore.getState().settings.paxDefault).toBe(true);
+  });
+
   it("a guest sees the host settings summary read-only, and only their own row editable", () => {
     useSetupStore.setState({ slots: [makeSlot(0), makeSlot(1)], playerCount: 2 });
     seedRole({ isGuest: true, mySlot: 1 });
     renderRoom();
 
     expect(screen.getByText("10 VP")).toBeTruthy();
+    // Read-only host settings (T-0743): a guest has no editor and no PAX switch.
     expect(screen.queryByRole("button", { name: "Game settings" })).toBeNull();
+    expect(screen.queryByRole("switch", { name: "PAX" })).toBeNull();
     expect(screen.queryByRole("radiogroup", { name: "Victory points" })).toBeNull();
     expect(screen.getByRole("button", { name: /Faction for seat 1/ })).toBeDisabled();
     expect(screen.getByRole("button", { name: /Faction for seat 2/ })).not.toBeDisabled();

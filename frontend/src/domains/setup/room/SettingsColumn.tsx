@@ -86,8 +86,8 @@ export function SettingsColumn({
 
   // The creator in edit mode: commit ONLY the editable fields (points, undo,
   // clock, Random map + speaker) plus the lobby facts the top bar also owns.
-  // Fixed fields arrive disabled and are ignored here; the server refuses
-  // them besides.
+  // Fixed fields (PAX included, R44.5c) arrive disabled and are ignored here;
+  // the server refuses them besides.
   const saveCreator = async (value: CreatorValue) => {
     room.setVpsToWin(value.vpsToWin);
     room.setUndoPolicy(value.undoPolicy);

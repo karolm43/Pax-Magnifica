@@ -169,6 +169,17 @@ describe("MainMenu", () => {
     expect(within(nav).queryByText("Connected to host")).toBeNull();
   });
 
+  it("describes the PAX switch truthfully: off by default (T-0743)", () => {
+    setup({ network: false, authenticated: true, player_id: null, host: true });
+    const section = screen.getByRole("region", { name: "Expansions (DLC)" });
+    expect(
+      within(section).getByText(
+        "Off by default. When on, every new game you host includes PAX 1.1.",
+      ),
+    ).toBeInTheDocument();
+    expect(within(section).queryByText(/On by default/)).toBeNull();
+  });
+
   // T-0080: one plain PAX switch in "Expansions (DLC)" sets the default for new games.
   it("toggles the PAX default from the Expansions (DLC) section", async () => {
     vi.stubGlobal("PointerEvent", MouseEvent);

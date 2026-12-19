@@ -8,8 +8,15 @@ import { StrictMode, type ReactNode } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useSetupStore } from "@/domains/setup/useSetupStore";
+import { useSettingsStore } from "@/state/appStore";
 import { LOBBY_KEY, type LobbyView } from "./useLobby";
-import { putInitialDraft, rebase, useSetupSync, type LobbyDraft } from "./setupSync";
+import {
+  putInitialDraft,
+  rebase,
+  useLobbyRole,
+  useSetupSync,
+  type LobbyDraft,
+} from "./setupSync";
 
 type Body = { draft?: LobbyDraft; step?: number; slots?: Record<string, object> };
 
@@ -53,8 +60,14 @@ function fakeServer() {
 }
 
 describe("setup sync under latency", () => {
-  beforeEach(() => useSetupStore.getState().reset());
-  afterEach(() => vi.unstubAllGlobals());
+  beforeEach(() => {
+    useSettingsStore.getState().updateSettings({ paxDefault: false });
+    useSetupStore.getState().reset();
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    useSettingsStore.getState().updateSettings({ paxDefault: false });
+  });
 
   it("keeps a step change and a name typed while the first draft is being saved", async () => {
     const server = fakeServer();
@@ -135,6 +148,37 @@ describe("setup sync under latency", () => {
       await new Promise((resolve) => setTimeout(resolve, 50));
     });
     expect(puts).toBe(1);
+  });
+
+  it("the host's lobby role falls back to the remembered PAX default before the first draft (T-0743)", async () => {
+    useSettingsStore.getState().updateSettings({ paxDefault: true });
+    useSetupStore.getState().reset();
+    const view = (): LobbyView =>
+      ({
+        open: true,
+        name: "L",
+        host_name: "H",
+        listed: true,
+        members: [],
+        game_started: false,
+        addresses: [],
+        save_name: null,
+        draft: null,
+        you: "host",
+      }) as LobbyView;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => Promise.resolve(new Response(JSON.stringify(view()), { status: 200 }))),
+    );
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>
+        <MemoryRouter>{children}</MemoryRouter>
+      </QueryClientProvider>
+    );
+    renderHook(() => useSetupSync(true), { wrapper });
+    await waitFor(() => expect(useLobbyRole.getState().active).toBe(true));
+    expect(useLobbyRole.getState().pax).toBe(true);
   });
 
   it("merges my late change with what others changed on the server", () => {

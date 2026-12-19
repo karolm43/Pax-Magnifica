@@ -4,7 +4,7 @@
  * mode disabling the fixed fields with the reason while points stay editable.
  * Pure model helpers (summary lines, speaker clamp) are covered here too.
  */
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useSettingsStore } from "@/state/appStore";
@@ -302,6 +302,19 @@ describe("LobbyCreator (create)", () => {
     expect(screen.getByRole("button", { name: "Generate draft" })).toBeTruthy();
   });
 
+  it("switching PAX in the creator is remembered for the next lobby (T-0743)", async () => {
+    renderCreator();
+    const user = userEvent.setup();
+    const pax = screen.getByRole("switch", { name: "PAX" });
+    expect(pax).not.toBeChecked();
+    await user.click(pax);
+    expect(pax).toBeChecked();
+    // One remembered choice: the menu tile and the creator share paxDefault.
+    expect(useSettingsStore.getState().settings.paxDefault).toBe(true);
+    useSetupStore.getState().reset();
+    expect(useSetupStore.getState().pax).toBe(true);
+  });
+
   it("toggling PAX forgets the reported slice maximum", async () => {
     const onGenerateMilty = vi.fn((_request: MiltyGenerateRequest) => Promise.resolve(PROPOSAL));
     renderCreator({ onGenerateMilty, onAcceptMilty: () => Promise.resolve() });
@@ -441,14 +454,32 @@ describe("LobbyCreator (edit)", () => {
     const counts = screen.getByRole("radiogroup", { name: "Number of players" });
     expect(within(counts).getByRole("radio", { name: "4" })).toBeDisabled();
     expect(screen.getByRole("switch", { name: "PAX" })).toHaveAttribute("data-disabled");
+    expect(screen.getByText("Fixed once the lobby is open.")).toBeTruthy();
     expect(screen.getByRole("radio", { name: "Random factions" })).toBeDisabled();
-    expect(screen.getAllByText("Fixed when the lobby opened.").length).toBeGreaterThanOrEqual(3);
+    expect(screen.getAllByText("Fixed when the lobby opened.").length).toBeGreaterThanOrEqual(2);
 
     // Editable: points, undo, clock, map, speaker.
     await user.click(screen.getByRole("radio", { name: "12" }));
     expect(screen.getByRole("radio", { name: "12" })).toBeChecked();
     await user.click(screen.getByRole("button", { name: "Save settings" }));
     expect(submitted(onSubmit).vpsToWin).toBe(12);
+  });
+
+  it("the host sees PAX locked in edit mode and the remembered value stays shown (T-0743 attempt 2)", () => {
+    useSettingsStore.getState().updateSettings({ paxDefault: true });
+    useSetupStore.getState().reset();
+    renderCreator({ mode: "edit" });
+    const pax = screen.getByRole("switch", { name: "PAX" });
+    // R44.5c: PAX and the Shard count are fixed once the lobby is open, host included.
+    expect(pax).toBeChecked();
+    expect(pax).toHaveAttribute("data-disabled");
+    expect(screen.getByText("Fixed once the lobby is open.")).toBeTruthy();
+    const shards = screen.getByRole("radiogroup", { name: "Shard of the Throne copies" });
+    expect(within(shards).getByRole("radio", { name: "2" })).toBeDisabled();
+    fireEvent.click(pax);
+    expect(pax).toBeChecked();
+    expect(useSettingsStore.getState().settings.paxDefault).toBe(true);
+    expect(useSetupStore.getState().pax).toBe(true);
   });
 
   it("reopening a Milty lobby keeps every Milty setting disabled with the fixed reason", async () => {

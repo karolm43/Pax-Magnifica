@@ -44,6 +44,7 @@ import {
   normalizeMiltySettings,
   type MiltySettings,
 } from "@/domains/setup/creator/miltySettings";
+import { useSettingsStore } from "@/state/appStore";
 import { LOBBY_KEY, useLobby, type LobbyView } from "./useLobby";
 import { NETWORK_ME_KEY } from "./useNetworkMe";
 
@@ -318,11 +319,16 @@ export function creatorFieldsFromDraft(
   };
 }
 
-/** Server PAX fields with pre-T-0084 drafts (no keys) mapped to the official game. */
-function draftPax(d: LobbyDraft): { pax: boolean; paxShardCopies: number } {
+/**
+ * Server PAX fields over the local choice (T-0743): a draft without a `pax` key
+ * (pre-T-0084 or an old server) keeps the local value instead of forcing the
+ * official game, so a remembered "on" never flips back by itself.
+ */
+export function draftPax(d: LobbyDraft): { pax: boolean; paxShardCopies: number } {
+  const local = useSetupStore.getState();
   return {
-    pax: d.pax === true,
-    paxShardCopies: d.paxShardCopies ?? useSetupStore.getState().paxShardCopies,
+    pax: typeof d.pax === "boolean" ? d.pax : local.pax,
+    paxShardCopies: d.paxShardCopies ?? local.paxShardCopies,
   };
 }
 
@@ -475,9 +481,14 @@ export function useSetupSync(enabled: boolean, onGuestStarted?: () => void): voi
       hostName: lobby.host_name,
       listed: lobby.listed,
       // Guests render the PAX badge from the host's draft, before the game exists.
+      // Before the host's first draft there is nothing on the server yet: the
+      // host's role shows the remembered default, a guest stays off (T-0743).
       ...(draft
         ? draftPax(draft)
-        : { pax: false, paxShardCopies: useSetupStore.getState().paxShardCopies }),
+        : {
+            pax: isHost ? useSettingsStore.getState().settings.paxDefault : false,
+            paxShardCopies: useSetupStore.getState().paxShardCopies,
+          }),
       // Server-dealt draw-two offers (read-only here; the deal writes them, T-0469).
       factionOffers: draft?.factionOffers ?? {},
       factionPicked: draft?.factionPicked ?? {},

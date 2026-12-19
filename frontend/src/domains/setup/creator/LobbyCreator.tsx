@@ -3,9 +3,10 @@
  * lobby exists, and every game setting lives here. "Open lobby" then opens the
  * lobby (seats only). The host reopens it from the lobby via "Game settings"
  * (`mode="edit"`): fixed fields (lobby type, player count, PAX/sources + Shard,
- * faction mode, pool, draw two) are disabled with the reason, and only points,
- * undo, clock and — Random only — map and first speaker can change; the server
- * refuses changes to the fixed ones regardless (``api/lobby_draft.py``).
+ * faction mode, pool, draw two) are disabled with the reason (R44.5c: PAX is
+ * fixed once the lobby is open, T-0743 attempt 2), and only points, undo,
+ * clock and — Random only — map and first speaker can change; guests never
+ * open edit mode.
  *
  * The controls are the setting groups moved out of the lobby's old
  * `SettingsColumn` (segmented chips, clock presets, PAX tile, map modes); this
@@ -23,6 +24,7 @@ import { CountStepper } from "@/ds/forms";
 import { IconSettings } from "@tabler/icons-react";
 import { PAX_VERSION_LABEL } from "@/entities/data/officialSources";
 import { PaxDlcTile } from "@/shared/ui/PaxDlcTile";
+import { useSettingsStore } from "@/state/appStore";
 import type { FactionInfo } from "@/api/useNewGame";
 import {
   MAX_PLAYERS,
@@ -514,7 +516,10 @@ export function LobbyCreator({
           ))}
         </SegmentedGroup>
 
-        <FixedGroup disabled={fixed}>
+        {/* The creator toggle writes the host's remembered `settings.paxDefault`
+            (T-0743). Once the lobby is open, R44.5c fixes PAX and the Shard count
+            for everyone, the host included; guests only see the read-only summary. */}
+        <FixedGroup disabled={fixed} reason="Fixed once the lobby is open.">
           <section className={styles.section}>
             <h2 className={styles.sectionTitle}>Expansions (DLC)</h2>
             <PaxDlcTile
@@ -524,6 +529,7 @@ export function LobbyCreator({
                 // reported slice maximum no longer applies (T-0535 attempt 2).
                 setMaxSlices(null);
                 patch({ pax });
+                useSettingsStore.getState().updateSettings({ paxDefault: pax });
               }}
               disabled={fixed}
               description={`${PAX_VERSION_LABEL} fan cards and a PAX relic deck for this game.`}

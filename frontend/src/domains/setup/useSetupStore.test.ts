@@ -22,6 +22,7 @@ import {
   AVAILABLE_COLORS,
 } from "./useSetupStore";
 import type { FactionInfo } from "@/api/useNewGame";
+import { useSettingsStore } from "@/state/appStore";
 import { familyOfVariant, variantMentor } from "./factionVariants";
 
 /** Minimalny slot gracza o poprawnej (unikalnej) barwie — frakcja do nadpisania. */
@@ -479,6 +480,22 @@ describe("lobby settings (T-0473)", () => {
     expect(state.clock.preset).toBe("off");
     expect(state.factionPool).toBeNull();
     expect(state.drawTwo).toBe(false);
+  });
+});
+
+describe("PAX remembered choice (T-0743)", () => {
+  it("setPax writes the remembered default so reset keeps the choice", () => {
+    useSettingsStore.getState().updateSettings({ paxDefault: false });
+    useSetupStore.getState().reset();
+    try {
+      useSetupStore.getState().setPax(true);
+      expect(useSettingsStore.getState().settings.paxDefault).toBe(true);
+      useSetupStore.getState().reset();
+      expect(useSetupStore.getState().pax).toBe(true);
+    } finally {
+      useSetupStore.getState().setPax(false);
+      expect(useSettingsStore.getState().settings.paxDefault).toBe(false);
+    }
   });
 });
 

@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
   GUEST_FIELDS,
   canEditSlot,
+  draftPax,
   lobbySettingsPatch,
   lobbySettingsWire,
   miltySettingsFromDraft,
@@ -12,6 +13,7 @@ import {
   settingsFromDraft,
   type LobbyDraft,
 } from "./setupSync";
+import { useSetupStore } from "@/domains/setup/useSetupStore";
 import { MILTY_DEFAULTS } from "@/domains/setup/creator/miltySettings";
 import {
   DEFAULT_LOBBY_SETTINGS,
@@ -216,5 +218,20 @@ describe("canEditSlot", () => {
     const guest = { ...base, active: true, isGuest: true, mySlot: 2 };
     expect(canEditSlot(guest, 2)).toBe(true);
     expect(canEditSlot(guest, 0)).toBe(false);
+  });
+});
+
+describe("draftPax (T-0743)", () => {
+  it("a draft without a pax field keeps the local choice instead of forcing off", () => {
+    useSetupStore.setState({ pax: true, paxShardCopies: 2 });
+    try {
+      // Older drafts/servers have no `pax` key: the player's "on" stays on.
+      expect(draftPax({} as unknown as LobbyDraft)).toEqual({ pax: true, paxShardCopies: 2 });
+      expect(draftPax({ pax: true } as LobbyDraft).pax).toBe(true);
+      // An explicit server value still wins (host authority reaches guests).
+      expect(draftPax({ pax: false } as LobbyDraft).pax).toBe(false);
+    } finally {
+      useSetupStore.setState({ pax: false, paxShardCopies: 3 });
+    }
   });
 });
