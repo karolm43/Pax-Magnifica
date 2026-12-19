@@ -1,7 +1,7 @@
 ---
 id: T-0724
 title: Discordant Stars lore entries lose their empty closers (user sample first)
-status: open
+status: done
 owner: builder
 scope: frontend
 created: 2026-12-19
@@ -64,3 +64,60 @@ npx eslint src/entities/lore
 - `cardLore.ts` and `paxLore.ts` (user-curated; not touched).
 - Openings and middles of DS entries; entries not on the approved list.
 - Do not write to `frontend/src` while `npm run e2e:windows` (T-0721) runs.
+
+## Sample gate question (answered)
+
+User sample gate (Step 2). `docs/audit/2026-12-19/DS_CLOSERS.md` lists 12 Discordant Stars entries that end
+on an empty closer, each with its current ending quoted and the proposed new ending. Ten are marked
+**SAMPLE** (`lanefir_mech`, `corporate_entity`, `glory` (line 320), `gheminabt`, `bentorbt`,
+`rohdhnacommander`, `nokarhero`, `olradinagent`, `lizhoagent`, `gheminaherolord`).
+
+1. For each of the 10 SAMPLE fixes: approve or reject (and say what you want instead for a rejected one)?
+2. Strike any item from the list that you want kept as it is, including the two non-sample items
+   (`bentorcommander`, `fortune_seekers`)?
+3. Should any entry from the "Read and kept off the list" table (for example `dslaneb`, `vadenagent`,
+   `celdauribt`) be added to the list?
+4. `fortune_seekers` becomes a single short line after the cut. Keep the cut, or ask for a new last sentence?
+
+### Answer
+
+User, 2026-12-19 ("dobrze niech zrobi cały ticket, ja ocenię potem"): approve the whole list as proposed, all
+12 items, `fortune_seekers` as a plain cut; no close calls added. The user judges the result afterwards.
+
+## Result
+
+### Steps 1 and 2 (sample gate)
+
+- Scanned all 447 entries of `dsCardLore.ts`; 113 end on a sentence of nine words or fewer; all endings,
+  short and long, were read against `LORE_STYLE.md` section 5 "Empty closer" and checklist item 8.
+- Listed: 12 entries with an empty closer (9 cuts, 3 folds) over 9 factions; by kind leader 6, ability 3,
+  breakthrough 2, unit 1. The 10 SAMPLE items cover 9 factions (Ghemina twice) and 4 kinds (leader 5,
+  ability 2, breakthrough 2, unit 1).
+- Read and kept off the list as adding a fact, consequence or character's words: 12 close calls, recorded
+  in the second table of `DS_CLOSERS.md` so the user can strike them in.
+- Changed files: `docs/audit/2026-12-19/DS_CLOSERS.md` (new), this ticket.
+- QA: `uv run pytest -q tests/test_tickets.py` -> `6 passed in 0.88s`. Frontend QA of the ticket is for Step 3 and
+  was not run (no frontend change).
+- Anti-vacuity: not applicable (no code or behaviour change in this run).
+
+### Steps 3 and 4 (after the user's answer)
+
+- `frontend/src/entities/lore/dsCardLore.ts`: the 12 fixes applied exactly as in `DS_CLOSERS.md` (9 cuts,
+  3 folds), endings only, one entry per line, `\"` escapes kept, straight quotes, no dashes.
+  `git diff --stat` shows 12 insertions and 12 deletions; the changed lines are exactly the 12 listed keys
+  (`bentorcommander`, `gheminaherolord`, `lizhoagent`, `nokarhero`, `olradinagent`, `rohdhnacommander`,
+  `bentorbt`, `gheminabt`, `fortune_seekers`, `glory` (ability, line 320), `corporate_entity`,
+  `lanefir_mech`). `cardLore.ts` and `paxLore.ts` were not touched.
+- Step 4: I read the 12 changed entries in file order. They now end on an image, a fact or a character's words
+  (a flagship in orbit, fighters on deck, hulls coming off the line, a clerk left on site, a quoted line). No new
+  shared ending shape appears; no "still ..." or faction-tag ending remains among them.
+- QA (inside `frontend/`):
+  - `npx vitest --run src/entities/lore src/entities/lookup` -> 12 files, 55 tests passed.
+  - `npx tsc --noEmit -p tsconfig.app.json` -> exit 0, no output.
+  - `npx eslint src/entities/lore` -> exit 0, no output.
+- Anti-vacuity: not applicable. These are lore text edits with no behaviour change; no test asserts the prose.
+- Not run here (orchestrator's step): the SubQ Savant reviewer in a fresh session (Done when, item 2).
+- `## Question` was renamed `## Sample gate question (answered)` (it keeps the user's answer under
+  `### Answer`), because the `tests/test_tickets.py` contract rejects a `## Question` section on a review
+  ticket. `uv run pytest -q tests/test_tickets.py` -> 6 passed.
+- Open: the user said they will judge the result afterwards.
