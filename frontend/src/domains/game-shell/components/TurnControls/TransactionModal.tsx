@@ -8,7 +8,7 @@ import type { PlayerData } from "@/entities/data/types";
 import { useBoardEditor, useTransactionState } from "@/api/useBoardEditor";
 import { useGameState } from "@/api/useGameState";
 import { PromiseDots, isEmptySide } from "./transactionItems";
-import { TradingFooter, TradingTable } from "./TradingTable";
+import { TradingFooter, TradingTable, useTableGuard } from "./TradingTable";
 import styles from "./TransactionModal.module.css";
 
 type Props = {
@@ -31,11 +31,13 @@ function PlayerPick({
   player,
   selected,
   note,
+  disabled,
   onPick,
 }: {
   player: PlayerData;
   selected: boolean;
   note?: string;
+  disabled: boolean;
   onPick: () => void;
 }) {
   return (
@@ -44,6 +46,7 @@ function PlayerPick({
       className={styles.pick}
       data-selected={selected || undefined}
       aria-pressed={selected}
+      disabled={disabled}
       onClick={onPick}
     >
       {player.faction && <CircularFactionIcon faction={player.faction} size={22} />}
@@ -61,10 +64,14 @@ function PlayerPick({
  */
 export function TransactionModal({ opened, onClose, gameId, me, players }: Props) {
   const { openTable, returnDebtTokens, closeTable, setTableReady } = useBoardEditor();
-  const [busy, setBusy] = useState(false);
+  const { busy, isBusy, run } = useTableGuard();
   const [partnerId, setPartnerId] = useState<string | null>(null);
   const stamp = useTableStamp(gameId, [me.neighbors, me.transactedWith ?? []]);
-  const { data: tradeState } = useTransactionState(stamp, me.discordId);
+  const { data: tradeState, isPlaceholderData } = useTransactionState(stamp, me.discordId);
+  // Placeholder data is the previous query key's table: lock every table control until the
+  // fresh view arrives (T-0751).
+  const stale = isPlaceholderData === true;
+  const locked = busy || stale;
   // Faza agendy (RULES.md 47.5): każda para raz na agendę, bez sąsiedztwa.
   const { data: gameState } = useGameState(gameId);
   const inAgenda = gameState?.phase?.startsWith("agenda") === true;
@@ -79,14 +86,10 @@ export function TransactionModal({ opened, onClose, gameId, me, players }: Props
   const partner = others.find((p) => p.discordId === selectedId) ?? null;
   const table = selectedId ? tableWith(selectedId) : null;
 
-  const run = (fn: () => Promise<void>) => {
-    if (busy) return;
-    setBusy(true);
-    void fn()
-      .catch(() => undefined) // komunikat błędu pokazuje już useBoardEditor.post
-      .finally(() => setBusy(false));
-  };
   const pick = (id: string) => {
+    // Never drop a request silently: a chip click while busy (or on a stale view) is ignored
+    // and the chips are disabled, so `partnerId` and the table request stay in sync.
+    if (stale || isBusy()) return;
     setPartnerId(id);
     if (!tableWith(id)) run(() => openTable(me.discordId, id));
   };
@@ -119,7 +122,7 @@ export function TransactionModal({ opened, onClose, gameId, me, players }: Props
           <TradingFooter
             ready={table.myReady}
             partnerName={getPlayerFactionDisplayName(partner)}
-            busy={busy}
+            busy={locked}
             empty={isEmptySide(table.mine) && isEmptySide(table.theirs)}
             onLeave={() => run(() => closeTable(me.discordId, partner.discordId))}
             onReady={(ready) => run(() => setTableReady(me.discordId, partner.discordId, ready))}
@@ -144,6 +147,7 @@ export function TransactionModal({ opened, onClose, gameId, me, players }: Props
               player={p}
               selected={p.discordId === selectedId}
               note={noteFor(p.discordId)}
+              disabled={locked}
               onPick={() => pick(p.discordId)}
             />
           ))}
@@ -157,6 +161,8 @@ export function TransactionModal({ opened, onClose, gameId, me, players }: Props
             table={table}
             myPlanets={tradeState?.myPlanets ?? []}
             footer={false}
+            guard={{ busy, isBusy, run }}
+            stale={stale}
           />
         )}
 

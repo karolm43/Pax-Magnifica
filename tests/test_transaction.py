@@ -241,6 +241,18 @@ def test_stol_wymiana_po_dwoch_ready(client: TestClient) -> None:
     assert _put(client, "p1", "p2", trade_goods=1) == 422
 
 
+def test_table_side_without_table_is_422(client: TestClient) -> None:
+    """T-0751: side edit of a table that is gone -> 422 with the message, state unchanged."""
+    before = client.get("/api/public/game/g/web-data").json()
+    resp = client.post(
+        "/transactions/table/side",
+        json={"player_id": "p1", "partner_id": "p2", "side": {"debt_tokens": 1}},
+    )
+    assert resp.status_code == 422
+    assert resp.json()["detail"] == "There is no transaction table with this player."
+    assert client.get("/api/public/game/g/web-data").json() == before
+
+
 def test_stol_tylko_wlasne_rzeczy_i_tylko_strona(client: TestClient) -> None:
     _sit(client, "p1", "p2")
     # Nie da się położyć cudzej notki ani więcej TG, niż się ma.

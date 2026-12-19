@@ -182,35 +182,45 @@ export type PlayerEdit = {
 export function useBoardEditor() {
   const queryClient = useQueryClient();
 
-  const refresh = useCallback((): Promise<void> => {
-    noteLocalRefresh();
-    // Busy states must not clear before the new state is on screen (a double click would
-    // hit a 422, and a picked card would look unpicked for one round trip). So we await
-    // the web-data document and the strategy cards (the gates read those); every other query
-    // is marked stale and reloads in the background, so the action does not wait for all.
-    for (const key of [
-      "history",
-      "combat",
-      "production",
-      "moveRange",
-      "moveRoute",
-      "spaceCannon",
-      "transactionState",
-      "battle",
-      "capacity",
-      "fleetPool",
-      "playerHand",
-      "actionCardPlayable",
-      "relicPlayable",
-    ]) {
-      void queryClient.invalidateQueries({ queryKey: [key] });
-    }
-    return Promise.all([
-      queryClient.invalidateQueries({ queryKey: ["playerData"] }),
-      // Separate fetch that gates the strategy-card pickers (picked_by / exhausted).
-      queryClient.invalidateQueries({ queryKey: ["strategyCards"] }),
-    ]).then(() => undefined);
-  }, [queryClient]);
+  // `awaitTransactionState` (T-0751) is for the four table calls only: they must not clear
+  // their busy state until the fresh table view is on screen, so a stale control cannot post
+  // a side edit to a table the server already removed. Every other caller keeps the default.
+  const refresh = useCallback(
+    (awaitTransactionState = false): Promise<void> => {
+      noteLocalRefresh();
+      // Busy states must not clear before the new state is on screen (a double click would
+      // hit a 422, and a picked card would look unpicked for one round trip). So we await
+      // the web-data document and the strategy cards (the gates read those); every other query
+      // is marked stale and reloads in the background, so the action does not wait for all.
+      const pending: Promise<void>[] = [];
+      for (const key of [
+        "history",
+        "combat",
+        "production",
+        "moveRange",
+        "moveRoute",
+        "spaceCannon",
+        "transactionState",
+        "battle",
+        "capacity",
+        "fleetPool",
+        "playerHand",
+        "actionCardPlayable",
+        "relicPlayable",
+      ]) {
+        const invalidation = queryClient.invalidateQueries({ queryKey: [key] });
+        if (awaitTransactionState && key === "transactionState") pending.push(invalidation);
+        else void invalidation;
+      }
+      return Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["playerData"] }),
+        // Separate fetch that gates the strategy-card pickers (picked_by / exhausted).
+        queryClient.invalidateQueries({ queryKey: ["strategyCards"] }),
+        ...pending,
+      ]).then(() => undefined);
+    },
+    [queryClient],
+  );
 
   const editUnit = useCallback(
     async ({ position, zone, faction, asyncId, delta }: EditUnitArgs) => {
@@ -626,7 +636,7 @@ export function useBoardEditor() {
   const openTable = useCallback(
     async (playerId: string, partnerId: string) => {
       await post("/transactions/table/open", { player_id: playerId, partner_id: partnerId });
-      await refresh();
+      await refresh(true);
     },
     [refresh],
   );
@@ -652,7 +662,7 @@ export function useBoardEditor() {
           deal_terms: s.dealTerms ?? [],
         },
       });
-      await refresh();
+      await refresh(true);
     },
     [refresh],
   );
@@ -664,7 +674,7 @@ export function useBoardEditor() {
         partner_id: partnerId,
         ready,
       });
-      await refresh();
+      await refresh(true);
     },
     [refresh],
   );
@@ -672,7 +682,7 @@ export function useBoardEditor() {
   const closeTable = useCallback(
     async (playerId: string, partnerId: string) => {
       await post("/transactions/table/close", { player_id: playerId, partner_id: partnerId });
-      await refresh();
+      await refresh(true);
     },
     [refresh],
   );

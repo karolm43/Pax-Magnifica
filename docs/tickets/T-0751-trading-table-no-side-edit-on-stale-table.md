@@ -1,7 +1,7 @@
 ---
 id: T-0751
 title: Trading table never sends a side edit for a table that is gone (no 422 after Ready / bot accept)
-status: open
+status: done
 owner: builder
 scope: mixed
 created: 2026-12-19
@@ -104,3 +104,89 @@ uv run mypy tests/test_transaction.py
 - `src/core/**`, `src/api/**` (the 422 is correct).
 - Layout / look of the trading window (designer); `frontend/e2e/**` (T-0741, T-0748 run e2e).
 - Re-running the UI monkey (T-0737 runner does that later).
+
+## Result
+
+Changed files:
+
+- `frontend/src/domains/game-shell/components/TurnControls/TradingTable.tsx` — exported `TableGuard` /
+  `useTableGuard()` (synchronous ref guard + busy state, same pattern as `ProductionPanelBody.tsx`);
+  `TradingTable` takes optional `guard` and `stale` props, uses the shared guard (or its own when standalone),
+  and disables every control + the footer when `busy || stale`; `put` ignores stale clicks.
+- `frontend/src/domains/game-shell/components/TurnControls/TransactionModal.tsx` — uses `useTableGuard()`
+  for open/ready/close/debt-return, reads `isPlaceholderData` (locks chips, table, footer while placeholder),
+  passes the shared guard and `stale` to `TradingTable`, `PlayerPick` accepts `disabled`, and `pick` ignores
+  clicks while stale/pending (chips disabled; `partnerId` and the table request stay in sync).
+- `frontend/src/api/useBoardEditor.ts` — `refresh(awaitTransactionState = false)`; the four table calls
+  (`openTable`, `setTableSide`, `setTableReady`, `closeTable`) call `refresh(true)`, awaiting the
+  `transactionState` invalidation/refetch before resolving. All other callers keep the old default.
+- `frontend/src/api/boardQueries.ts` — unchanged (react-query already exposes `isPlaceholderData` on
+  `useTransactionState`; consumers read it).
+- `frontend/src/domains/strategy/cards/Trade.tsx` — `negotiate` goes through `useTableGuard()` (no double
+  submit), uses `isPlaceholderData` as `stale`, passes `guard`/`stale` to `TradingTable`, Negotiate disabled
+  while busy/stale.
+- `frontend/src/domains/game-shell/components/TurnControls/TransactionModal.test.tsx` — new vitest: (a) Ready
+  in flight locks Less/More Debt tokens and partner chips, clicking More sends no `setTableSide`; (b) refetch
+  with no table removes the table view/footer and a click sends no `setTableSide`; (c) placeholder data locks
+  side controls/chips/Ready; (d) two fast chip clicks send one `openTable("p1","p2")`.
+- `tests/test_transaction.py` — `test_table_side_without_table_is_422`: `table/side` with no table -> 422
+  with `"There is no transaction table with this player."` and unchanged web-data state.
+
+QA:
+
+- `cd frontend && npx tsc --noEmit -p tsconfig.app.json` — pass (no output).
+- `npx eslint src/domains/game-shell/components/TurnControls src/api src/domains/strategy/cards` — pass (no output).
+- `npx vitest --run src/domains/game-shell/components/TurnControls src/domains/strategy src/domains/offers src/api` — 50 files, 267 tests passed.
+- `uv run pytest -q tests/test_transaction.py tests/test_tickets.py` — 24 passed, 1 failed:
+  `tests/test_transaction.py::test_silver_flame_may_be_exchanged_without_black_market_dealings`
+  (`ValueError: The static data registry is not bound` at `src/core/relics.py:119`). Pre-existing/unrelated
+  to this ticket (also fails alone with `-k silver_flame`; untouched files). New test passes:
+  `uv run pytest -q tests/test_transaction.py -k table_side_without_table` — 1 passed.
+- `uv run ruff check tests/test_transaction.py` — pass.
+- `uv run mypy tests/test_transaction.py` — pass.
+
+### Anti-vacuity
+
+Temporarily replaced `const { busy, run } = guard ?? ownGuard;` with `const { busy, run } = ownGuard;` in
+`TradingTable.tsx` (shared guard ignored; modal Ready no longer locks the table controls), then ran
+`npx vitest --run .../TransactionModal.test.tsx --reporter=verbose`:
+
+- Failing: `TransactionModal table guard (T-0751) > locks table controls and partner chips while Ready is in
+  flight`, `Error: expect(element).toBeDisabled()` at `TransactionModal.test.tsx:147`
+  (`expect(less).toBeDisabled()`), 1 failed | 3 passed.
+- Restored the line and re-ran: 4 passed; full vitest scope 267 passed.
+
+Open note (resolved in Attempt 2): `TradeCard`'s Add/In-deal buttons live in `transactionItems.tsx`; the
+orchestrator extended scope and they now take `disabled={locked}`.
+
+### Decision
+
+- Orchestrator scope extension (review SHOULD_FIX): `frontend/src/domains/game-shell/components/TurnControls/transactionItems.tsx`
+  is now owned for `TradeCard` only — added optional `disabled?: boolean` (default `false`) applied to the
+  Add/In deal button, and `TradingTable` passes `disabled={locked}` at the three picker sites (promissory
+  notes, tradable relics, action cards). `TradeSummary` usages have no `onToggle`, so no button/summary change.
+
+### Attempt 2
+
+- `transactionItems.tsx`: `TradeCard` optional `disabled` prop; `TradingTable.tsx`: `disabled={locked}` at the
+  three TradeCard picker sites.
+- `TransactionModal.test.tsx`: added a test that the TradeCard "Add to deal" and "Remove from deal" (In deal)
+  buttons are enabled initially and disabled while Ready is in flight (`getByRole` + `toBeDisabled`); added a
+  rejection test using the real `useBoardEditor` (fetch stubbed, `useTransactionState` mocked) where POST
+  `table/ready` returns 422 "There is no transaction table with this player." — asserts `useAppStore.notice`
+  shows the message and the guard re-enables the controls; existing tests now assert fetch request bodies and
+  the absence of `table/side` POSTs. 6 tests total.
+- QA: `npx tsc --noEmit -p tsconfig.app.json` pass; `npx eslint src/domains/game-shell/components/TurnControls
+  src/api src/domains/strategy/cards` pass; `npx vitest --run src/domains/game-shell/components/TurnControls
+  src/domains/strategy src/domains/offers src/api` 50 files / 269 tests passed (TransactionModal.test.tsx 6
+  passed after lint-only tweaks); no e2e. Backend unchanged since Attempt 1 (`tests/test_transaction.py` +
+  `tests/test_tickets.py`: 24 passed, 1 pre-existing failure below; ruff+mypy pass).
+- Anti-vacuity (Attempt 2): (1) temporarily removed `disabled={locked}` from the note TradeCard picker in
+  `TradingTable.tsx` -> `disables TradeCard Add and In deal buttons while a table request is in flight` failed at
+  `TransactionModal.test.tsx:259` (`expect(inDeal).toBeDisabled()`), 1 failed | 5 passed; restored -> 6 passed.
+  (2) temporarily removed `useAppStore.getState().setNotice(message, "error")` in `useBoardEditor.ts` ->
+  `re-enables controls and shows the 422 notice when the table request is rejected` failed at
+  `TransactionModal.test.tsx:277` (`expected null to deeply equal {…}`), 1 failed | 5 skipped; restored -> 6 passed.
+- Note for director: `tests/test_transaction.py::test_silver_flame_may_be_exchanged_without_black_market_dealings`
+  fails on HEAD alone ("The static data registry is not bound", `src/core/relics.py:119`) — pre-existing, not
+  this ticket.

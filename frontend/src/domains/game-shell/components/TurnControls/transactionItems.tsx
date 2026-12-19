@@ -94,11 +94,14 @@ export function TradeCard({
   kind,
   id,
   selected,
+  disabled = false,
   onToggle,
 }: {
   kind: CardKind;
   id: string;
   selected?: boolean;
+  /** Lock the Add/In deal button while a table request is in flight or the view is stale. */
+  disabled?: boolean;
   onToggle?: () => void;
 }) {
   const info = useTradeCardInfo()(kind, id);
@@ -119,6 +122,7 @@ export function TradeCard({
           className={styles.pickBtn}
           aria-pressed={selected}
           aria-label={`${selected ? "Remove from deal" : "Add to deal"}: ${info.name}`}
+          disabled={disabled}
           onClick={onToggle}
         >
           {selected ? (

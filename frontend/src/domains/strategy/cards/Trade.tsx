@@ -7,6 +7,7 @@ import { usePlayerData } from "@/api/usePlayerData";
 import {
   EMPTY_SIDE,
   TradingTable,
+  useTableGuard,
 } from "@/domains/game-shell/components/TurnControls/TradingTable";
 import { useTableStamp } from "@/domains/game-shell/components/TurnControls/TransactionModal";
 import { ConfirmButton, Hint, PromptShell, Section } from "../PromptParts";
@@ -27,9 +28,13 @@ export function TradePrimary({ shell, players, owner, busy, submit }: PrimaryVie
   const [chosen, setChosen] = useState<string[]>([]);
   const [talking, setTalking] = useState<string | null>(null);
   const { openTable, setTableSide } = useBoardEditor();
+  const tableGuard = useTableGuard();
+  const { busy: tableBusy, isBusy, run: runTable } = tableGuard;
   const ownerId = owner?.discordId ?? null;
   const stamp = useTableStamp(gameId);
-  const { data: tradeState } = useTransactionState(stamp, ownerId);
+  const { data: tradeState, isPlaceholderData } = useTransactionState(stamp, ownerId);
+  // Placeholder data is an older query key's view: keep the table controls locked (T-0751).
+  const stale = isPlaceholderData === true;
   const { data: webData } = usePlayerData(gameId);
   const others = players.filter((p) => p.discordId !== ownerId);
   const deals = tradeState?.dealPlayers ?? [];
@@ -39,12 +44,14 @@ export function TradePrimary({ shell, players, owner, busy, submit }: PrimaryVie
   const toggle = (id: string) =>
     setChosen((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
   const negotiate = (id: string) => {
-    if (!ownerId) return;
+    if (!ownerId || stale || isBusy()) return;
     setTalking(id);
     if (tableWith(id)) return;
-    void openTable(ownerId, id)
-      .then(() => setTableSide(ownerId, id, { ...EMPTY_SIDE, tradeSecondary: true }))
-      .catch(() => undefined); // powód 422 pokazuje panel komunikatów
+    runTable(() =>
+      openTable(ownerId, id).then(() =>
+        setTableSide(ownerId, id, { ...EMPTY_SIDE, tradeSecondary: true }),
+      ),
+    ); // powód 422 pokazuje panel komunikatów (useBoardEditor.post -> notice)
   };
   const picked = [...new Set([...chosen, ...deals])];
   const meData = dataOf(ownerId);
@@ -92,7 +99,7 @@ export function TradePrimary({ shell, players, owner, busy, submit }: PrimaryVie
                     type="button"
                     className={styles.ghostBtn}
                     aria-pressed={talking === p.discordId}
-                    disabled={busy}
+                    disabled={busy || tableBusy || stale}
                     onClick={() => negotiate(p.discordId)}
                   >
                     <IconArrowsExchange size={14} aria-hidden="true" /> Negotiate
@@ -111,6 +118,8 @@ export function TradePrimary({ shell, players, owner, busy, submit }: PrimaryVie
             partner={partnerData}
             table={table}
             myPlanets={tradeState?.myPlanets ?? []}
+            guard={tableGuard}
+            stale={stale}
           />
         </Section>
       )}

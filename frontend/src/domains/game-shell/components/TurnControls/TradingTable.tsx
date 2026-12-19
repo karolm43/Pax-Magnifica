@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from "react";
+import { useCallback, useRef, useState, type CSSProperties } from "react";
 import {
   IconArrowsExchange,
   IconCheck,
@@ -56,6 +56,40 @@ export const EMPTY_SIDE: TransactionSide = {
   dealTerms: [],
 };
 
+/**
+ * One in-flight guard for the whole trading window (T-0751): a table request is never posted
+ * while another one is pending (Ready, side edit, open, close). The synchronous ref survives
+ * two clicks in the same tick, before the busy state has re-rendered.
+ */
+export type TableGuard = {
+  busy: boolean;
+  /** Synchronous pending read for handlers that run before the re-render. */
+  isBusy: () => boolean;
+  /** Runs `fn` unless a table request is already in flight; returns whether it started. */
+  run: (fn: () => Promise<void>) => boolean;
+};
+
+/** Shared table-request guard (see `TableGuard`). */
+export function useTableGuard(): TableGuard {
+  const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
+  const isBusy = useCallback(() => busyRef.current, []);
+  const run = useCallback((fn: () => Promise<void>): boolean => {
+    // Synchronous guard: a same-tick double click cannot post twice.
+    if (busyRef.current) return false;
+    busyRef.current = true;
+    setBusy(true);
+    void fn()
+      .catch(() => undefined) // the reason (422) is shown by useBoardEditor.post -> notice
+      .finally(() => {
+        busyRef.current = false;
+        setBusy(false);
+      });
+    return true;
+  }, []);
+  return { busy, isBusy, run };
+}
+
 type Props = {
   gameId: string;
   /** Ja — kładę wyłącznie własne rzeczy (widzę tylko swoją rękę). */
@@ -69,6 +103,10 @@ type Props = {
    * footer instead, so it stays on screen while the table's middle scrolls.
    */
   footer?: boolean;
+  /** Shared guard with the parent window; a standalone table keeps its own. */
+  guard?: TableGuard;
+  /** The table view is placeholder data from an older query key (T-0751): lock every control. */
+  stale?: boolean;
 };
 
 /** Kolor gracza jako zmienna CSS ``--pc`` (obwódka miejsca i połowy stołu). */
@@ -228,23 +266,31 @@ export function DealTermOfferRow({
   );
 }
 
-export function TradingTable({ gameId, me, partner, table, myPlanets, footer = true }: Props) {
+export function TradingTable({
+  gameId,
+  me,
+  partner,
+  table,
+  myPlanets,
+  footer = true,
+  guard,
+  stale = false,
+}: Props) {
   const { setTableSide, setTableReady, closeTable } = useBoardEditor();
-  const [busy, setBusy] = useState(false);
+  const ownGuard = useTableGuard();
+  const { busy, run } = guard ?? ownGuard;
+  // Disabled while a table request is in flight or while the view is stale placeholder data.
+  const locked = busy || stale;
   const { data: myHand } = usePlayerHand(gameId, { ignoreAuthGate: true, player: me.discordId });
   const mine: TransactionSide = { ...EMPTY_SIDE, ...table.mine };
   const meId = me.discordId;
   const partnerId = partner.discordId;
   const partnerName = getPlayerFactionDisplayName(partner);
 
-  const run = (fn: () => Promise<void>) => {
-    if (busy) return;
-    setBusy(true);
-    void fn()
-      .catch(() => undefined) // komunikat błędu pokazuje już useBoardEditor.post
-      .finally(() => setBusy(false));
+  const put = (next: TransactionSide) => {
+    if (stale) return;
+    run(() => setTableSide(meId, partnerId, next));
   };
-  const put = (next: TransactionSide) => run(() => setTableSide(meId, partnerId, next));
 
   // Umowa Trade: komponenty i wash przejdą po uzupełnieniu (tylko z sąsiadem / Guild Ships).
   const tradeDeal = table.tradeHolder || table.tradePartner;
@@ -337,7 +383,7 @@ export function TradingTable({ gameId, me, partner, table, myPlanets, footer = t
               type="button"
               className={styles.dealToggle}
               aria-pressed={Boolean(mine.tradeSecondary)}
-              disabled={busy}
+              disabled={locked}
               onClick={() => put({ ...mine, tradeSecondary: !mine.tradeSecondary })}
             >
               <IconRefresh size={15} aria-hidden="true" />
@@ -351,7 +397,7 @@ export function TradingTable({ gameId, me, partner, table, myPlanets, footer = t
                 type="button"
                 className={styles.dealToggle}
                 aria-pressed={mine.wash != null}
-                disabled={busy}
+                disabled={locked}
                 onClick={() => put({ ...mine, wash: mine.wash == null ? 1 : null })}
               >
                 <IconArrowsExchange size={15} aria-hidden="true" />
@@ -365,7 +411,7 @@ export function TradingTable({ gameId, me, partner, table, myPlanets, footer = t
                   value={mine.wash}
                   max={9}
                   hint={`they give ${mine.wash} trade good${mine.wash === 1 ? "" : "s"} less`}
-                  disabled={busy}
+                  disabled={locked}
                   onChange={(v) => put({ ...mine, wash: v })}
                 />
               )}
@@ -378,7 +424,7 @@ export function TradingTable({ gameId, me, partner, table, myPlanets, footer = t
                 icon={<IconCoins size={15} aria-hidden="true" />}
                 value={mine.tradeGoods}
                 max={Math.max(me.tg, mine.tradeGoods)}
-                disabled={busy}
+                disabled={locked}
                 onChange={(v) => put({ ...mine, tradeGoods: v })}
               />
               <Stepper
@@ -386,7 +432,7 @@ export function TradingTable({ gameId, me, partner, table, myPlanets, footer = t
                 icon={<IconCoins size={15} aria-hidden="true" />}
                 value={mine.commodities}
                 max={Math.max(me.commodities, mine.commodities)}
-                disabled={busy}
+                disabled={locked}
                 onChange={(v) => put({ ...mine, commodities: v })}
               />
               <div className={styles.group}>
@@ -403,6 +449,7 @@ export function TradingTable({ gameId, me, partner, table, myPlanets, footer = t
                         kind="note"
                         id={id}
                         selected={mine.promissoryNote === id}
+                        disabled={locked}
                         onToggle={() =>
                           put({
                             ...mine,
@@ -425,7 +472,7 @@ export function TradingTable({ gameId, me, partner, table, myPlanets, footer = t
                         className={styles.fragChip}
                         aria-pressed={mine.relicFragments.includes(f.id)}
                         data-selected={mine.relicFragments.includes(f.id) || undefined}
-                        disabled={busy}
+                        disabled={locked}
                         onClick={() => toggleFragment(f.id)}
                       >
                         <FragmentIcon id={f.id} />
@@ -445,6 +492,7 @@ export function TradingTable({ gameId, me, partner, table, myPlanets, footer = t
                         kind="relic"
                         id={id}
                         selected={(mine.relics ?? []).includes(id)}
+                        disabled={locked}
                         onToggle={() => toggleRelic(id)}
                       />
                     ))}
@@ -463,6 +511,7 @@ export function TradingTable({ gameId, me, partner, table, myPlanets, footer = t
                         kind="action"
                         id={id}
                         selected={(mine.actionCards ?? []).includes(id)}
+                        disabled={locked}
                         onToggle={() => toggleCard(id)}
                       />
                     ))}
@@ -491,7 +540,7 @@ export function TradingTable({ gameId, me, partner, table, myPlanets, footer = t
                       value={pickedCaptured.get(baseType) ?? 0}
                       max={held}
                       hint={`${held} captured`}
-                      disabled={busy}
+                      disabled={locked}
                       onChange={(v) =>
                         bumpCaptured(baseType, v - (pickedCaptured.get(baseType) ?? 0))
                       }
@@ -516,7 +565,7 @@ export function TradingTable({ gameId, me, partner, table, myPlanets, footer = t
                         <div className={styles.tradeCardHead}>
                           <ToggleChip
                             checked={Boolean(entry)}
-                            disabled={busy || others.length === 0}
+                            disabled={locked || others.length === 0}
                             onChange={() => togglePlanet(planet)}
                             label={<b>{planetName(planet)}</b>}
                           />
@@ -525,7 +574,7 @@ export function TradingTable({ gameId, me, partner, table, myPlanets, footer = t
                           <UnitsDestination
                             current={entry.split(">")[1] ?? ""}
                             choices={others}
-                            disabled={busy}
+                            disabled={locked}
                             onPick={(target) =>
                               put({
                                 ...mine,
@@ -553,7 +602,7 @@ export function TradingTable({ gameId, me, partner, table, myPlanets, footer = t
                   key={`${offer.kind}:${termField(offer.term, "note")}`}
                   offer={offer}
                   terms={mine.dealTerms ?? []}
-                  disabled={busy}
+                  disabled={locked}
                   onChange={(dealTerms) => put({ ...mine, dealTerms })}
                 />
               ))}
@@ -565,7 +614,7 @@ export function TradingTable({ gameId, me, partner, table, myPlanets, footer = t
             value={mine.debtTokens ?? 0}
             max={20}
             hint="your tokens as a promise (table custom)"
-            disabled={busy}
+            disabled={locked}
             onChange={(v) => put({ ...mine, debtTokens: v })}
           />
           {!components && (
@@ -621,7 +670,7 @@ export function TradingTable({ gameId, me, partner, table, myPlanets, footer = t
         <TradingFooter
           ready={table.myReady}
           partnerName={partnerName}
-          busy={busy}
+          busy={locked}
           empty={isEmptySide(mine) && theirsEmpty}
           onLeave={() => run(() => closeTable(meId, partnerId))}
           onReady={(ready) => run(() => setTableReady(meId, partnerId, ready))}
