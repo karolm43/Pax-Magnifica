@@ -20,7 +20,8 @@ An automatic playtest report (T-0745: ``client.json`` with ``"auto": true`` and
 ``"kind": "invariant" | "stall"``) can also get its regression test in one command with
 ``--write-test``: one function is appended to ``tests/bug_cases/test_auto_cases.py`` that stands
 in the reported state and asserts the breach is gone, marked ``xfail(strict=True)`` until the
-fixing ticket removes the mark.
+fixing ticket removes the mark. Client automatic reports (T-0746: ``server-5xx``/``ui-crash``)
+have no state predicate; promote them without ``--write-test``.
 
 A fixture is a state snapshot, not an action log: we replay the state, never the clicks.
 """
@@ -50,7 +51,11 @@ COPIES = ("state.json", "state_before.json", "client.json", "history.json", "rep
 """Files a fixture keeps: snapshots, report metadata, history and report text (when present)."""
 
 AUTO_KINDS = ("invariant", "stall")
-"""Breach kinds of an automatic playtest report (``src/api/playtest_watch.py``)."""
+"""Server breach kinds of an automatic playtest report (``src/api/playtest_watch.py``).
+
+The only kinds ``--write-test`` can generate; shared with ``tests/bug_cases/harness.py`` so a
+client automatic report (T-0746: ``server-5xx``/``ui-crash``) stays under the generic guard.
+"""
 
 _SLUG = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
 """A folder name: lowercase letters, digits and ``-`` (readable in a test and in git)."""
@@ -77,8 +82,8 @@ def _check_state(source: Path) -> None:
         raise ValueError(f"Cannot read {source}: {exc}") from exc
 
 
-def auto_kind(folder: Path) -> str | None:
-    """Breach kind of an automatic playtest report, or ``None`` for a normal/hand-made report."""
+def _auto_client(folder: Path) -> dict[str, object] | None:
+    """The ``client.json`` dict of an automatic report (``auto: true``), else ``None``."""
     path = folder / "client.json"
     if not path.is_file():
         return None
@@ -87,6 +92,14 @@ def auto_kind(folder: Path) -> str | None:
     except (OSError, ValueError):
         return None
     if not isinstance(client, dict) or client.get("auto") is not True:
+        return None
+    return client
+
+
+def auto_kind(folder: Path) -> str | None:
+    """Breach kind of an automatic playtest report, or ``None`` for a normal/hand-made report."""
+    client = _auto_client(folder)
+    if client is None:
         return None
     kind = client.get("kind")
     return kind if isinstance(kind, str) and kind in AUTO_KINDS else None
@@ -216,7 +229,8 @@ def promote(
 
     Raises:
         ValueError: bad slug, missing/unreadable ``state.json`` (or ``state_before.json``), an
-            existing folder without ``force``, or ``write_test`` on a non-automatic report;
+            existing folder without ``force``, ``write_test`` on a non-automatic report, or
+            ``write_test`` on a client automatic report (promote it without ``--write-test``);
             nothing is written before every check passes.
     """
     if not _SLUG.fullmatch(slug):
@@ -232,6 +246,11 @@ def promote(
         _check_state(before)
     kind = auto_kind(report_dir)
     if write_test and kind is None:
+        if _auto_client(report_dir) is not None:
+            raise ValueError(
+                f"{report_dir} is a client automatic bug report: client auto reports have no "
+                "state predicate; promote without --write-test."
+            )
         raise ValueError(
             f"{report_dir} is not an automatic bug report: client.json must have "
             '\'auto\': true and \'kind\': "invariant" or "stall"; write the test by hand.'

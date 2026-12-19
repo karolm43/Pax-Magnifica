@@ -70,6 +70,7 @@ import { MobileEventsSheet } from "@/domains/game-shell/components/GameEventPane
 import { useSecretHandAccess } from "@/domains/game-shell/components/SecretHand/useSecretHandAccess";
 import { getTableName } from "@/entities/game/playerUtils";
 import { useCleanViewStore } from "@/domains/navigation/cleanView";
+import { WindowErrorBoundary } from "@/shared/ui/WindowErrorBoundary";
 
 const REQUIRED_VERSION_SCHEMA = 5;
 
@@ -307,39 +308,69 @@ function GameMapContent() {
         </Box>
       </AppShell.Main>
 
-      <SettingsModal
-        opened={settings.settingsModalOpened}
-        onClose={() => handlers.setSettingsModalOpened(false)}
-        gameId={gameId}
-      />
+      <WindowErrorBoundary name="Settings">
+        <SettingsModal
+          opened={settings.settingsModalOpened}
+          onClose={() => handlers.setSettingsModalOpened(false)}
+          gameId={gameId}
+        />
+      </WindowErrorBoundary>
 
-      <SystemDossierModal />
-      <MoveUnitsModal />
-      <MoveQuantityModal />
+      <WindowErrorBoundary name="System dossier">
+        <SystemDossierModal />
+      </WindowErrorBoundary>
+      <WindowErrorBoundary name="Move units">
+        <MoveUnitsModal />
+      </WindowErrorBoundary>
+      <WindowErrorBoundary name="Move quantity">
+        <MoveQuantityModal />
+      </WindowErrorBoundary>
       <MultiSelectHud />
-      <LoadTransportModal />
-      <CombatModal />
+      <WindowErrorBoundary name="Load transport">
+        <LoadTransportModal />
+      </WindowErrorBoundary>
+      <WindowErrorBoundary name="Combat dialog">
+        <CombatModal />
+      </WindowErrorBoundary>
       {/* Okno POLA BITWY — pełny ekran, samo pojawia się, gdy trwa walka (RULES.md 39). */}
       {/* Produkcja (RULES.md 33.3): krok PRODUCTION żyje w panelu akcji (T-0641); ten montaż
           obsługuje tylko produkcje przyznane kartami/zdolnościami, w tej samej ramce panelu. */}
-      <ProductionOverlay />
+      <WindowErrorBoundary name="Production grant">
+        <ProductionOverlay />
+      </WindowErrorBoundary>
       {/* Okno RADY GALAKTYCZNEJ (RULES.md 51) - faza agendy: ujawnienie, głosowanie, wynik. */}
-      <AgendaOverlay />
+      <WindowErrorBoundary name="Agenda">
+        <AgendaOverlay />
+      </WindowErrorBoundary>
       {/* Fullscreen invasion scene (RULES.md 40, T-0665): hosts the one invasion body for
           tactical and component invasions; involved network seats see the same scene. */}
-      <InvasionOverlay />
+      <WindowErrorBoundary name="Invasion">
+        <InvasionOverlay />
+      </WindowErrorBoundary>
       {/* Okno EKSPLORACJI (RULES.md 46) - po Establish Control, nad oknem inwazji. */}
-      <ExplorationOverlay />
+      <WindowErrorBoundary name="Exploration">
+        <ExplorationOverlay />
+      </WindowErrorBoundary>
       {/* Thunder's Edge (RULES.md 50): rzut na The Fracture, żetony ingress, Thunder's Edge. */}
-      <ThundersEdgeOverlay />
+      <WindowErrorBoundary name="Thunder's Edge">
+        <ThundersEdgeOverlay />
+      </WindowErrorBoundary>
       {/* Setup startowy (RULES.md 45): tajne cele, żeton Custodians, odkrycie celów —
           pełny ekran do domknięcia setupu, zanim ruszy faza strategii. */}
-      <GameSetupOverlay />
-      <FactionBriefingAutoOpen gameId={gameId} />
-      <BattleOverlay />
+      <WindowErrorBoundary name="Game setup">
+        <GameSetupOverlay />
+      </WindowErrorBoundary>
+      <WindowErrorBoundary name="Faction briefing">
+        <FactionBriefingAutoOpen gameId={gameId} />
+      </WindowErrorBoundary>
+      <WindowErrorBoundary name="Battle">
+        <BattleOverlay />
+      </WindowErrorBoundary>
       {/* Wspólna scena kości (RULES.md / docs: dice) - Space Cannon, bombardowanie, Fracture,
           karty akcji. Pole bitwy ma własny stół. */}
-      <DiceStageHost />
+      <WindowErrorBoundary name="Dice stage">
+        <DiceStageHost />
+      </WindowErrorBoundary>
       <TableRollWatcher />
       {/* Wszystkie komunikaty w jednym miejscu (u góry na środku): odrzucone akcje
           i powiadomienia „kto co zrobił" z feedu Activity; same znikają. */}
@@ -349,34 +380,50 @@ function GameMapContent() {
       {/* Dźwięk: kliknięcia UI, muzyka tła wg nastroju, kwestie frakcji z feedu Activity. */}
       <AudioDirector />
       {/* Odsłonięcie reliktu (fragmenty, The Fracture) - scena u wszystkich (RULES.md 59.8). */}
-      <RelicRevealWatcher />
+      <WindowErrorBoundary name="Relic reveal">
+        <RelicRevealWatcher />
+      </WindowErrorBoundary>
       {/* Limit pojemności (RULES.md 39.6) — modal nad mapą i nad polem bitwy, sam się pokazuje
           przy oknie CAPACITY (myśliwce, piechota, mechy w przestrzeni ponad capacity). */}
-      <CapacityModal />
+      <WindowErrorBoundary name="Capacity">
+        <CapacityModal />
+      </WindowErrorBoundary>
       {/* Fleet pool (RULES.md 42) - statki ponad pulę floty trzeba zwrócić do rezerwy. */}
-      <FleetPoolModal />
+      <WindowErrorBoundary name="Fleet pool">
+        <FleetPoolModal />
+      </WindowErrorBoundary>
       {/* Popup decyzji „follow / don't follow" secondary karty strategii — pyta
           bieżącego respondenta okna STRATEGY_SECONDARY (RULES.md 29.2, 31.6). */}
-      <SecondaryDecisionModal />
+      <WindowErrorBoundary name="Secondary decision">
+        <SecondaryDecisionModal />
+      </WindowErrorBoundary>
       {/* Decyzje graczy (RULES.md 56): technologie/zdolności z „may" i wybory celu - gracz zawsze
           decyduje sam, silnik nigdy nie wybiera za niego. */}
       {/* Jedno centrum decyzji: oferty, transakcje, okna kart z ręki, „Available now”. */}
-      <DecisionCenter />
+      <WindowErrorBoundary name="Decisions">
+        <DecisionCenter />
+      </WindowErrorBoundary>
 
       {/* Koniec gry: zwycięzca → głosowanie (honor) → Kronika epilogu → podsumowanie.
           Pojawia się natychmiast, gdy backend ustawi `winnerId` (próg VP / koniec rund). */}
-      <VictoryScreen />
+      <WindowErrorBoundary name="Victory">
+        <VictoryScreen />
+      </WindowErrorBoundary>
 
       {/* Samouczek: okno How to play (podpowiedź „What now?” żyje w panelu fazy). */}
-      <HowToPlayModal />
+      <WindowErrorBoundary name="How to play">
+        <HowToPlayModal />
+      </WindowErrorBoundary>
       {/* Guided UI Tour (first-visit offer, spotlight) and first-time milestone tips. */}
       <TutorialTour />
       <MilestoneTips />
 
-      <KeyboardShortcutsModal
-        opened={settings.keyboardShortcutsModalOpened}
-        onClose={() => handlers.setKeyboardShortcutsModalOpened(false)}
-      />
+      <WindowErrorBoundary name="Keyboard shortcuts">
+        <KeyboardShortcutsModal
+          opened={settings.keyboardShortcutsModalOpened}
+          onClose={() => handlers.setKeyboardShortcutsModalOpened(false)}
+        />
+      </WindowErrorBoundary>
 
       <NavigationDrawer
         opened={drawerOpened}

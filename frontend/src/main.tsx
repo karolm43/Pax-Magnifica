@@ -43,6 +43,7 @@ import { installActorIdentity } from "./api/actorIdentity";
 import { useSettingsStore } from "./state/appStore";
 import { applyUiScale, computeAutoScale, effectiveScale, useUiScale } from "./state/uiScale";
 import { installConsoleCapture } from "./domains/bug-report/consoleCapture";
+import { WindowErrorBoundary } from "./shared/ui/WindowErrorBoundary";
 
 // Tożsamość aktora (RULES.md 44.1a): `?seat=<player_id>` → nagłówek X-Actor-Id do backendu.
 installActorIdentity();
@@ -228,7 +229,11 @@ const root = ReactDOM.createRoot(
 function UiScaleRoot() {
   const slider = useSettingsStore((state) => state.settings.uiScale);
   useUiScale(slider);
-  return <RouterProvider router={router} />;
+  return (
+    <WindowErrorBoundary name="app">
+      <RouterProvider router={router} />
+    </WindowErrorBoundary>
+  );
 }
 
 const app = (

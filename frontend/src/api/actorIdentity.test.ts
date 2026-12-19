@@ -1,8 +1,18 @@
 /*
  * Testy tożsamości aktora (RULES.md 44.1a): nagłówek tylko do backendu, `?seat=` pamiętane w karcie.
  */
-import { beforeEach, describe, expect, it } from "vitest";
-import { ACTOR_HEADER, readActingSeat, readSeatToken, withActorHeader } from "./actorIdentity";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fetchJson } from "./fetchJson";
+import {
+  ACTOR_HEADER,
+  installActorIdentity,
+  readActingSeat,
+  readSeatToken,
+  withActorHeader,
+} from "./actorIdentity";
+
+const sendAutoReport = vi.hoisted(() => vi.fn());
+vi.mock("@/domains/bug-report/autoReport", () => ({ sendAutoReport }));
 
 function headerOf(init: RequestInit | undefined): string | null {
   return new Headers(init?.headers).get(ACTOR_HEADER);
@@ -53,5 +63,62 @@ describe("token miejsca (gra sieciowa, RULES.md 44.2)", () => {
     expect(readSeatToken("?token=abc")).toBe("abc");
     expect(readSeatToken("")).toBe("abc");
     expect(readSeatToken("?token=")).toBeNull();
+  });
+});
+
+describe("automatic server-5xx reports (T-0746)", () => {
+  const originalFetch = window.fetch;
+
+  function stubUnderlyingFetch(makeResponse: () => Response) {
+    const underlying = vi.fn(
+      (_input: RequestInfo | URL, _init?: RequestInit): Promise<Response> =>
+        Promise.resolve(makeResponse()),
+    );
+    window.fetch = underlying;
+    installActorIdentity();
+    return underlying;
+  }
+
+  beforeEach(() => {
+    sessionStorage.clear();
+    sendAutoReport.mockClear();
+  });
+
+  afterEach(() => {
+    window.fetch = originalFetch;
+  });
+
+  it("a 5xx from a direct fetch() call reports once", async () => {
+    stubUnderlyingFetch(() => new Response("", { status: 503 }));
+    const response = await fetch("/bot/api/public/game/local/web-data");
+    expect(response.status).toBe(503);
+    expect(sendAutoReport).toHaveBeenCalledTimes(1);
+    expect(sendAutoReport).toHaveBeenCalledWith(
+      "server-5xx",
+      "GET /bot/api/public/game/local/web-data 503",
+    );
+  });
+
+  it("a 5xx through fetchJson still reports exactly once (no double hook)", async () => {
+    stubUnderlyingFetch(() => new Response("", { status: 500 }));
+    await expect(
+      fetchJson("/bot/state?seat=p2", "state", { init: { method: "post" } }),
+    ).rejects.toThrow();
+    expect(sendAutoReport).toHaveBeenCalledTimes(1);
+    expect(sendAutoReport).toHaveBeenCalledWith("server-5xx", "POST /bot/state 500");
+  });
+
+  it("never reports 4xx refusals from a direct fetch() call", async () => {
+    stubUnderlyingFetch(() => new Response('{"detail":"nope"}', { status: 422 }));
+    const response = await fetch("/bot/state", { method: "POST" });
+    expect(response.status).toBe(422);
+    expect(sendAutoReport).not.toHaveBeenCalled();
+  });
+
+  it("never reports the bug-report request itself (no loop)", async () => {
+    stubUnderlyingFetch(() => new Response("", { status: 500 }));
+    await fetch("/bot/bug-report", { method: "POST" });
+    await fetch("/bug-report", { method: "POST" });
+    expect(sendAutoReport).not.toHaveBeenCalled();
   });
 });

@@ -13,6 +13,8 @@
  *   przy udostępnianiu ekranu / zrzucie).
  */
 
+import { sendAutoReport } from "@/domains/bug-report/autoReport";
+
 export const ACTOR_HEADER = "X-Actor-Id";
 export const SEAT_TOKEN_HEADER = "X-Seat-Token";
 const STORAGE_KEY = "custodian.seat";
@@ -120,6 +122,30 @@ export function withActorHeader(
   return { ...init, headers };
 }
 
+function requestUrlOf(input: RequestInfo | URL): string {
+  if (typeof input === "string") return input;
+  if (input instanceof URL) return input.href;
+  return input.url;
+}
+
+function requestMethodOf(input: RequestInfo | URL, init?: RequestInit): string {
+  if (init?.method) return init.method.toUpperCase();
+  if (typeof Request !== "undefined" && input instanceof Request) return input.method.toUpperCase();
+  return "GET";
+}
+
+function requestPath(url: string): string {
+  try {
+    return new URL(url, window.location.origin).pathname;
+  } catch {
+    return url;
+  }
+}
+
+function isBugReportPath(path: string): boolean {
+  return path === "/bug-report" || path === "/bot/bug-report";
+}
+
 /** Instaluje opakowanie `fetch` (raz, przy starcie aplikacji; zawsze — token może dojść później). */
 export function installActorIdentity(): void {
   actingSeat = readActingSeat();
@@ -128,6 +154,14 @@ export function installActorIdentity(): void {
   const original = window.fetch.bind(window);
   window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     const response = await original(input, withActorHeader(input, init, actingSeat, seatToken));
+    if (response.status >= 500 && response.status < 600) {
+      const path = requestPath(requestUrlOf(input));
+      // The bug-report POST itself is never reported: no report loop.
+      if (!isBugReportPath(path)) {
+        const method = requestMethodOf(input, init);
+        void sendAutoReport("server-5xx", `${method} ${path} ${response.status}`);
+      }
+    }
     if (response.status === 403 && isBackendUrl(input)) notifyForbidden(response);
     return response;
   };

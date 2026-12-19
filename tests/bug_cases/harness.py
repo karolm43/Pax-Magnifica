@@ -25,6 +25,7 @@ from typing import cast
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from scripts.bug_case import AUTO_KINDS
 from src.api.app import create_app
 from src.core.event_store import EventStore
 from src.core.game_state import GameState
@@ -57,6 +58,10 @@ def is_open_auto_case(slug: str, *, root: Path | None = None) -> bool:
     guard in ``test_bug_cases.py`` skips it and the generated strict-xfail test covers it. The
     fixing ticket sets ``"fixed": true`` in the fixture's ``client.json`` (and removes the
     xfail mark), after which the generic checks apply again.
+
+    Only the server kinds ``scripts/bug_case.py --write-test`` can generate (``invariant``,
+    ``stall``) are skipped. Client automatic reports (T-0746: ``server-5xx``/``ui-crash``) have
+    no state predicate, so they stay under the generic guard like a manual fixture.
     """
     path = (FIXTURES if root is None else root) / slug / "client.json"
     if not path.is_file():
@@ -65,9 +70,12 @@ def is_open_auto_case(slug: str, *, root: Path | None = None) -> bool:
         client = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return False
+    if not isinstance(client, dict) or client.get("auto") is not True:
+        return False
+    kind = client.get("kind")
     return (
-        isinstance(client, dict)
-        and client.get("auto") is True
+        isinstance(kind, str)
+        and kind in AUTO_KINDS
         and client.get("fixed") is not True
     )
 

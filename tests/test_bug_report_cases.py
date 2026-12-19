@@ -495,6 +495,53 @@ def test_open_auto_promotion_keeps_the_generic_guard_green(
         _call(module, test_name)
 
 
+@pytest.mark.parametrize("kind", ["invariant", "stall"])
+def test_only_server_auto_kinds_count_as_open_auto_cases(
+    tmp_path: Path, kind: str
+) -> None:
+    report = _auto_report(tmp_path, kind=kind, state=_state())
+    cases = tmp_path / "cases"
+    promote(report, "server-auto", root=cases)
+    assert harness.is_open_auto_case("server-auto", root=cases)
+
+
+@pytest.mark.parametrize("kind", ["server-5xx", "ui-crash"])
+def test_client_auto_report_stays_under_the_generic_guard(
+    tmp_path: Path, kind: str
+) -> None:
+    report = _auto_report(
+        tmp_path, kind=kind, state=_state(round_number=2, commodities=-1)
+    )
+    cases = tmp_path / "cases"
+    promote(report, "client-auto", root=cases)
+
+    # No generated test can cover a client auto report, so the generic guard must run on it.
+    assert not harness.is_open_auto_case("client-auto", root=cases)
+    with pytest.raises(AssertionError, match="broken state"):
+        run_generic_guard(cases, extra_sources=["client-auto"])
+
+
+@pytest.mark.parametrize("kind", ["server-5xx", "ui-crash"])
+def test_write_test_rejects_a_client_auto_report(tmp_path: Path, kind: str) -> None:
+    report = _auto_report(tmp_path, kind=kind, state=_state())
+    cases = tmp_path / "cases"
+    test_file = tmp_path / "test_auto_cases.py"
+
+    with pytest.raises(
+        ValueError,
+        match="client auto reports have no state predicate; promote without --write-test",
+    ):
+        promote(
+            report,
+            "client-auto",
+            root=cases,
+            write_test=True,
+            test_file=test_file,
+        )
+    assert not (cases / "client-auto").exists()
+    assert not test_file.exists()
+
+
 def test_repromote_with_another_kind_replaces_the_stale_entry(
     tmp_path: Path,
 ) -> None:
