@@ -71,7 +71,7 @@ export const PORTRAIT_FRAMING: Record<string, PortraitFraming> = {
   augers: { scale: 1.159, x: 3.93, y: -7.95 },
   axis: { scale: 0.983, x: -0.85, y: 0.85 },
   bastion: { scale: 0.997, x: -0.15, y: 0.1 },
-  bentor: { scale: 1.015, x: -3.13, y: -0.75 },
+  bentor: { scale: 1.006, x: 0.3, y: -0.3 },
   cabal: { scale: 1.123, x: 3.1, y: -6.1 },
   celdauri: { scale: 1.06, x: -14.18, y: -3 },
   cheiran: { scale: 1.056, x: 2.8, y: -2.8 },
