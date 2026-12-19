@@ -490,6 +490,13 @@ def test_history_list_and_goto(client: TestClient) -> None:
     assert all(s["base_type"] != "cruiser" for s in tile["space_units"])
 
 
+def test_history_goto_out_of_range_is_422(client: TestClient) -> None:
+    """API schema fuzz (T-0754): seq outside the SQLite INTEGER range is a 422, not a 500."""
+    client.post("/game/new", json={"players": [{"faction_id": "sol"}]})
+    assert client.post("/history/goto/7599336330253913442766835129778176").status_code == 422
+    assert client.post("/history/goto/-1").status_code == 422
+
+
 def test_game_events_stub_empty(client: TestClient) -> None:
     resp = client.get("/api/public/game/local/events")
     assert resp.status_code == 200

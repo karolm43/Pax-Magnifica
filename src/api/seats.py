@@ -84,6 +84,14 @@ def _new_token() -> str:
     return secrets.token_urlsafe(18)
 
 
+def _token_matches(given: str, expected: str) -> bool:
+    """Compare tokens as bytes; ``hmac.compare_digest`` rejects non-ASCII ``str``."""
+    return hmac.compare_digest(
+        given.encode("utf-8", "surrogatepass"),
+        expected.encode("utf-8", "surrogatepass"),
+    )
+
+
 def clean_name(raw: str) -> str | None:
     """Whitespace-normalised name cut to ``MAX_NAME``; empty → ``None`` (RULES.md 44.5b)."""
     text = " ".join(raw.split())[:MAX_NAME]
@@ -280,20 +288,20 @@ class SeatRegistry:
             return LOCAL if local else None
         self._prune_expired_spectators(self._now())
         if token:
-            if hmac.compare_digest(token, self.bot_token):
+            if _token_matches(token, self.bot_token):
                 return BOT
-            if hmac.compare_digest(token, self.host_token):
+            if _token_matches(token, self.host_token):
                 return self._host()
             member_id = next(
                 (
                     m.member_id
                     for m in self._members.values()
-                    if hmac.compare_digest(token, m.token)
+                    if _token_matches(token, m.token)
                 ),
                 None,
             )
             for player_id, seat_token in self._seat_tokens.items():
-                if hmac.compare_digest(token, seat_token):
+                if _token_matches(token, seat_token):
                     host = player_id == self.host_seat
                     return Identity(
                         network=True, player_id=player_id, host=host, member_id=member_id
@@ -304,7 +312,7 @@ class SeatRegistry:
                 (
                     w
                     for w in self._spectators.values()
-                    if hmac.compare_digest(token, w.token)
+                    if _token_matches(token, w.token)
                 ),
                 None,
             )
@@ -431,7 +439,7 @@ class SeatRegistry:
                 (
                     watcher
                     for watcher in self._spectators.values()
-                    if hmac.compare_digest(token, watcher.token)
+                    if _token_matches(token, watcher.token)
                 ),
                 None,
             )

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Path
 from pydantic import ValidationError
 
 from src.api.actor import HostOnly
@@ -80,7 +80,7 @@ def get_activity(ctx: AppContext = Depends(get_ctx)) -> ActivityFeed:
 
 @router.post("/history/goto/{seq}", dependencies=[HostOnly], response_model=StateEnvelope)
 async def post_history_goto(
-    seq: int, ctx: AppContext = Depends(get_ctx)
+    seq: int = Path(ge=0, le=2**63 - 1), ctx: AppContext = Depends(get_ctx)
 ) -> StateEnvelope:
     """Przeskok do wskazanej migawki historii (undo/redo do punktu)."""
     envelope = ctx.service.goto(seq)

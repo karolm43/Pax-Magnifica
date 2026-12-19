@@ -241,6 +241,17 @@ def test_stol_wymiana_po_dwoch_ready(client: TestClient) -> None:
     assert _put(client, "p1", "p2", trade_goods=1) == 422
 
 
+def test_transactions_state_with_stale_active_player_is_200(client: TestClient) -> None:
+    """API schema fuzz (T-0754): an active_player_id missing from players is no active player."""
+    service = client.app.state.service  # type: ignore[attr-defined]
+    state = service.current_state().clone()
+    state.active_player_id = "ghost"
+    service.replace_state(state, label="test:stale-active")
+    resp = client.get("/transactions/state?player=p1")
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["partners"]
+
+
 def test_table_side_without_table_is_422(client: TestClient) -> None:
     """T-0751: side edit of a table that is gone -> 422 with the message, state unchanged."""
     before = client.get("/api/public/game/g/web-data").json()

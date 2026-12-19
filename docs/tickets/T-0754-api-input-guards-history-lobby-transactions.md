@@ -1,7 +1,7 @@
----
+﻿---
 id: T-0754
 title: Three API routes answer 4xx instead of 500 on odd input (history goto, lobby watch token, transactions state)
-status: open
+status: done
 owner: builder
 scope: backend
 created: 2026-12-19
@@ -56,3 +56,38 @@ uv run mypy src/api/routers/history.py src/api/seats.py src/api/routers/transact
 
 - A `GameState` validator tying `active_player_id` to `players`; the other `state.players[...]` reads listed
   by explore (only `transactions.py:138` is a reported 5xx); the sustain trace 5xx (T-0753).
+
+## Result
+
+Changed files:
+
+- `src/api/routers/history.py` â€” `post_history_goto(seq: int = Path(ge=0, le=2**63 - 1))`.
+- `src/api/seats.py` â€” `_token_matches` compares token bytes (`utf-8`, `surrogatepass`); used at all six
+  `resolve`/`watch` call sites.
+- `src/api/routers/transactions.py` â€” `get_transaction_state` ignores an `active_player_id` absent from
+  `state.players`.
+- `tests/test_api.py` â€” `test_history_goto_out_of_range_is_422`.
+- `tests/test_network_game.py` â€” `test_watch_non_ascii_token_is_not_500` (fuzz payload, JSON-escaped).
+- `tests/test_transaction.py` â€” `test_transactions_state_with_stale_active_player_is_200`.
+
+QA (all run in this session):
+
+- `uv run pytest -q tests/test_actor_guard.py tests/test_transaction.py tests/test_tickets.py` â€” 374 passed.
+- `uv run pytest -q -n auto -k "history or lobby or seat or spectator or transaction" tests` â€” 408 passed.
+- `uv run ruff check src/api/routers/history.py src/api/seats.py src/api/routers/transactions.py` â€” clean.
+- `uv run mypy src/api/routers/history.py src/api/seats.py src/api/routers/transactions.py` â€” clean.
+- Targeted new tests â€” 3 passed.
+- Skipped: full suite, e2e, fuzz/schemathesis, arena (per brief).
+
+### Anti-vacuity
+
+- `test_history_goto_out_of_range_is_422`: reverted the `Path(...)` bound -> failed with
+  `OverflowError: Python int too large to convert to SQLite INTEGER` at `src/core/event_store.py:324`;
+  restored -> 422, green.
+- `test_watch_non_ascii_token_is_not_500`: reverted `_token_matches` to `hmac.compare_digest(given, expected)`
+  -> failed with `TypeError: comparing strings with non-ASCII characters is not supported` at `src/api/seats.py:89`;
+  restored -> 200, green.
+- `test_transactions_state_with_stale_active_player_is_200`: removed `and active in state.players` -> failed
+  with `KeyError: 'ghost'` at `src/api/routers/transactions.py:141`; restored -> 200, green.
+
+Open questions: none.

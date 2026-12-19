@@ -135,7 +135,12 @@ async def get_transaction_state(
     ]
     done = set(state.players[viewer].transacted_with)
     active = state.active_player_id
-    if active is not None and active != viewer and viewer in state.players[active].transacted_with:
+    if (
+        active is not None
+        and active in state.players
+        and active != viewer
+        and viewer in state.players[active].transacted_with
+    ):
         done.add(active)
     partners = [
         TransactionPartnerView(

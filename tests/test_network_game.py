@@ -1137,6 +1137,27 @@ def test_watch_dedupes_resent_token_and_caps_spectators(client: TestClient) -> N
     assert back.json()["member_id"] == first.json()["member_id"]
 
 
+def test_watch_non_ascii_token_is_not_500(client: TestClient) -> None:
+    """API schema fuzz (T-0754): a non-ASCII wrong token after a real spectator is no match."""
+    first = client.post("/lobby/watch", json={"name": "Watcher"}, headers=REMOTE)
+    assert first.status_code == 200, first.text
+    # JSON-escaped on purpose: httpx's json= encoder cannot carry lone surrogates.
+    payload = (
+        r'{"name": "p \udb61\udef85\uda03\udf0c\u00ef\u00f1\u00f0\ud95e\udcd8", '
+        r'"token": ":\u0003O\u00ba\u00edG\u00f8\ud876\udf0aO\u00c8\u0015'
+        r'\udab6\udfae\udbbc\udf389\ud973\ude81\u00e6\ud81e\ude8c\u00d9\u00df'
+        r'\u0091\u00f6\u00b8\u5cc7L\u0083\u00dcd"}'
+    )
+    res = client.post(
+        "/lobby/watch",
+        content=payload,
+        headers={**REMOTE, "Content-Type": "application/json"},
+    )
+    assert res.status_code == 200, res.text
+    assert res.json()["member_id"] != first.json()["member_id"]
+    assert client.get("/lobby").json()["spectators"] == 2
+
+
 def test_watch_after_game_end_is_422(client: TestClient) -> None:
     """T-0471 attempt 2 nit: a finished game cannot be newly watched."""
     service = client.app.state.service  # type: ignore[attr-defined]
