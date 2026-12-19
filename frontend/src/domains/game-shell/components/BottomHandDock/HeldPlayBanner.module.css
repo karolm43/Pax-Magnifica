@@ -63,6 +63,13 @@
   gap: 1px;
 }
 
+/* In the Council row the text runs on one line: keep the in-row column gap so a name never runs
+   into its status ("Imperial RiderWaiting for reactions...", T-0713, N1). The Sabotage grid (a
+   visible card text) keeps its own `gap: 0 20px`. */
+.banner[data-in-row][data-stack]:has(> .row + .row) .text:not(:has(> span:not([hidden]))) {
+  gap: 1px 16px;
+}
+
 /* "What just happened" (RecentActivity) opened: its list scrolls inside a fixed cap, so the slot
    keeps its height instead of growing over the map or the Council row. */
 .text ul {

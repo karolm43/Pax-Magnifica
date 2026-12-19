@@ -335,3 +335,30 @@ describe("AppModal under the top slot (T-0434 step 4)", () => {
     expect((dialog.parentElement as HTMLElement).style.paddingTop).not.toContain("--banner-slot-h");
   });
 });
+
+describe("Council strip keeps names and statuses apart (T-0713, N1)", () => {
+  const css = readFileSync(resolve(__dirname, "HeldPlayBanner.module.css"), "utf-8");
+
+  it("the two-row stack in the Council row keeps a column gap between heading and status", () => {
+    // The stack's 1 px gap used to win over the in-row 16 px column gap:
+    // "Imperial RiderWaiting for reactions...".
+    // Scoped away from the Sabotage grid (a visible card text), which keeps its own gap.
+    const selector =
+      ".banner[data-in-row][data-stack]:has(> .row + .row) .text:not(:has(> span:not([hidden])))";
+    const start = css.indexOf(`\n${selector} {`);
+    expect(start).toBeGreaterThanOrEqual(0);
+    const body = css.slice(start, css.indexOf("}", start));
+    const gap = /gap:\s*(\d+)px\s+(\d+)px/.exec(body);
+    expect(gap).not.toBeNull();
+    expect(Number(gap?.[2])).toBeGreaterThanOrEqual(12);
+  });
+
+  it("the Sabotage grid in the Council row keeps its 20 px column gap", () => {
+    const selector = ".banner[data-in-row] .text:has(> span:not([hidden]))";
+    const start = css.indexOf(`\n${selector} {`);
+    expect(start).toBeGreaterThanOrEqual(0);
+    expect(css.slice(start, css.indexOf("}", start))).toMatch(/gap:\s*0 20px/);
+    // No later rule for every stacked in-row .text may override it.
+    expect(css).not.toMatch(/\n\.banner\[data-in-row\]\[data-stack\]:has\(> \.row \+ \.row\) \.text \{/);
+  });
+});

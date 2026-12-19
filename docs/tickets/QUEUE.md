@@ -593,7 +593,7 @@ PAX ruling slices (T-0342 wave 3; tests only; never two tickets on the same test
 | T-0710 designer: battle + invasion scenes fit (O1, S2, N3) | designer | T-0708 | `frontend/src/domains/battle/**`, `frontend/src/domains/invasion/**`, `frontend/src/domains/map/components/{CapacityModal,FleetPoolModal}*` (look) | done |
 | T-0711 designer: decision windows and action panel fit (O2, O3, O5, O9, N2, N5) | designer | T-0710 (one designer at a time), T-0708 | `frontend/src/domains/production/**`, `frontend/src/domains/strategy/**`, `frontend/src/shared/ui/AppModal.tsx`, `frontend/src/ds/**`, `StatusPhasePanel/**`, tactical action panel (look) | done |
 | T-0712 designer: strategy fan, board HUD, top bar at every scale (O8, N4) | designer | T-0711, T-0714 | `StrategyCardTable/**`, `shared/ui/StrategyCardPicker/**`, `layouts/BoardHud.tsx`, `ResourceBar/**` (look) | done |
-| T-0713 designer: Council tallies + reaction strip, Trade chips (O11, O12, N1) | designer | T-0712 | `frontend/src/domains/agenda/**`, Trade primary in `frontend/src/domains/strategy/**`, `BottomHandDock/HeldPlayBanner*` (look) | open |
+| T-0713 designer: Council tallies + reaction strip, Trade chips (O11, O12, N1) | designer | T-0712 | `frontend/src/domains/agenda/**`, Trade primary in `frontend/src/domains/strategy/**`, `BottomHandDock/HeldPlayBanner*` (look) | done |
 | T-0721 window sweep run 3 + gate row E | orchestrator | T-0707..T-0720 all done; never with T-0257 | `+docs/audit/2026-12-18/WINDOWS_VERIFY.md`, `docs/audit/gate_manual.json`, `docs/audit/GATE.md`, `fuzz_reports/**` | open |
 
 **Block 9c UI scale (director 2026-12-18, user: before step 10):** T-0702 (scribe) and T-0704 (e2e/script files)

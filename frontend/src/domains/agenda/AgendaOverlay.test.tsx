@@ -378,3 +378,47 @@ describe("AgendaOverlay - the chamber shows who votes when and how", () => {
     expect(screen.getByText(/Trade goods cannot buy votes/)).toBeTruthy();
   });
 });
+
+describe("AgendaOverlay - For / Against tallies share one baseline (T-0713, O12)", () => {
+  const rule = (selector: string) => {
+    const start = css.indexOf(`\n${selector} {`);
+    expect(start).toBeGreaterThanOrEqual(0);
+    return css.slice(start, css.indexOf("}", start));
+  };
+
+  it("a rider tag under one side does not lift that side's label and count", () => {
+    // The tags sit in a strip at the bottom, out of the centred flow...
+    const tags = rule(".outcomes[data-sides] .outcome > .chips");
+    expect(tags).toMatch(/position:\s*absolute/);
+    expect(tags).toMatch(/bottom:/);
+    // ...and both sides reserve that strip while any side carries a rider, so both centre alike.
+    expect(rule(".outcomes[data-sides]:has(> .outcome > .chips) .outcome")).toMatch(
+      /padding-bottom:\s*calc\([^;]*var\(--rider-strip\)/,
+    );
+  });
+
+  it("two riders on one side stay on the one reserved line instead of growing over the count", () => {
+    show({
+      predictions: [
+        { playerId: "p2", card: "abs", cardName: "Ancient Burial Sites", outcome: "for", outcomeLabel: "For" },
+        { playerId: "p2", card: "dpr", cardName: "Diplomacy Rider", outcome: "for", outcomeLabel: "For" },
+      ],
+    });
+    window();
+    const forSide = within(screen.getByRole("list", { name: "Outcomes" }))
+      .getAllByRole("listitem")
+      .find((li) => li.getAttribute("data-outcome") === "for");
+    expect(forSide).toBeTruthy();
+    const tags = within(forSide as HTMLElement).getByLabelText("Riders on this outcome");
+    expect(tags.children).toHaveLength(2);
+    expect(tags.className).toBe(styles.chips);
+    // The strip is one tag line tall and never wraps; long names ellipsize inside the tag.
+    const strip = rule(".outcomes[data-sides] .outcome > .chips");
+    expect(strip).toMatch(/height:\s*var\(--rider-strip\)/);
+    expect(strip).toMatch(/flex-wrap:\s*nowrap/);
+    expect(strip).toMatch(/overflow:\s*hidden/);
+    expect(rule(".outcomes[data-sides] .outcome > .chips > .chip > :last-child")).toMatch(
+      /text-overflow:\s*ellipsis/,
+    );
+  });
+});

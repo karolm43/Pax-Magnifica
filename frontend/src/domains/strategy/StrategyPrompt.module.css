@@ -722,9 +722,11 @@
 }
 
 /* Trade (RULES.md 47.4): gracz + przycisk negocjacji przy stole transakcji. */
+/* Trade: a faction chip and its Negotiate pill are one even pair (T-0713, O11) - the pill takes the
+   chip's height and pill shape instead of a fixed 28 px button beside a 46 px chip. */
 .chipRow {
   display: inline-flex;
-  align-items: center;
+  align-items: stretch;
   gap: 4px;
 }
 
@@ -732,10 +734,10 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  height: 28px;
+  /* Same width as before T-0713: only the height and shape change, so the row wraps exactly as before. */
   padding: 0 8px;
   font-size: 12px;
-  border-radius: 6px;
+  border-radius: var(--ds-radius-pill);
   border: 1px solid var(--ds-h22);
   background: var(--ds-ground-2);
   color: var(--ds-ink-hi);

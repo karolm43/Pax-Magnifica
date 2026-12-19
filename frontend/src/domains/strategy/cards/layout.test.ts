@@ -26,3 +26,20 @@ describe("strategy window layout (T-0435)", () => {
     expect(overlay).toMatch(/inset:\s*max\(\s*var\(--map-viewport-top[^;]*--banner-slot-h/);
   });
 });
+
+describe("Trade primary chip row (T-0713, O11)", () => {
+  const css = readFileSync(resolve(__dirname, "../StrategyPrompt.module.css"), "utf-8");
+  const rule = (selector: string) => {
+    const start = css.indexOf(`\n${selector} {`);
+    expect(start).toBeGreaterThanOrEqual(0);
+    return css.slice(start, css.indexOf("}", start));
+  };
+
+  it("each faction chip and its Negotiate pill share one height and one pill shape", () => {
+    // The pill stretches to the chip instead of a fixed 28 px button beside a 46 px chip.
+    expect(rule(".chipRow")).toMatch(/align-items:\s*stretch/);
+    const ghost = rule(".ghostBtn");
+    expect(ghost).not.toMatch(/(^|[\s;])height:\s*\d/);
+    expect(ghost).toMatch(/border-radius:\s*var\(--ds-radius-pill\)/);
+  });
+});

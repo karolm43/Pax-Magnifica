@@ -661,6 +661,42 @@
   justify-content: center;
 }
 
+/* A rider tag under one side must not lift that side's label and count (T-0713, O12): the tags sit
+   in a strip at the bottom, out of the centred flow, and while any side carries a rider both sides
+   reserve that strip, so For and Against centre in equal boxes and share one baseline.
+   The strip is exactly one tag line (--rider-strip) and never wraps: two or more riders share the
+   line and their names ellipsize (full name in the tag's label and the card hint on hover/focus),
+   so a second line can never grow upward over the count or the vote bar. */
+.outcomes[data-sides] {
+  --rider-strip: 24px;
+}
+
+.outcomes[data-sides] .outcome > .chips {
+  position: absolute;
+  inset-inline: 14px;
+  bottom: 12px;
+  height: var(--rider-strip);
+  flex-wrap: nowrap;
+  align-items: center;
+  overflow: hidden;
+}
+
+.outcomes[data-sides] .outcome > .chips > .chip {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.outcomes[data-sides] .outcome > .chips > .chip > :last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.outcomes[data-sides]:has(> .outcome > .chips) .outcome {
+  padding-bottom: calc(12px + var(--rider-strip) + 10px);
+}
+
 .bar {
   display: flex;
   height: 5px;
