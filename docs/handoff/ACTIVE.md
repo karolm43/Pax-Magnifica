@@ -1,25 +1,25 @@
 ## Stan
-HEAD 19b96707. Block 2026-12-19 committed (T-0722..T-0734: lore follow-ups, slimmed queue, greedy bot as app tester). **T-0721** Step 2 (PAX corpus regen, `--clear-windows`) is RUNNING in background since ~10:10 — never edit `tests/engine/fuzz.py`/`driver.py` or frontend during the run.
+HEAD 20874e18, block 2026-12-19 committed (T-0722..T-0751). Orchestrator next: close T-0726 Step 2, T-0750, T-0741, then T-0737 real full run, T-0748, T-0749, T-0257.
+
 ## Zrobione
-- Greedy bot: T-0727 Steps 1-4 `90eac0fb` (explore mode, default 0), T-0732 `588dab91` (novelty mode, `src/engine/signature.py`), T-0728 `23e5b882` (exhausted planets half, relics 8, fragments 1 -> always forge) in `src/engine/evaluate.py`, `assets/config/engine_config.json`, `docs/rules/R65.md`.
-- T-0734 `69ccb94b` `tests/test_api_double_submit.py`; T-0722 `4986ca91` `frontend/src/entities/lookup/relics.test.ts`; T-0723 `b2f4ce2a` `docs/LORE_STYLE.md`.
-- T-0724 `6c6972b3`: 12 DS closers cut in `frontend/src/entities/lore/dsCardLore.ts` + `docs/audit/2026-12-19/DS_CLOSERS.md`. T-0725 `3b63cefb`: `docs/tickets/QUEUE.md` live-only, history in `QUEUE_HISTORY.md`.
-- T-0726 Step 1 `5b3246f4`: `docs/audit/2026-12-19/GREEDY_PAX.md`; T-0726..T-0737 queue plan `7185051e`.
+- Committed: T-0738 fa47f601, T-0743 5d859197, T-0727 66a78cd9, T-0739 1720ccc3, T-0744 6456bd5f, T-0730 335fc165, T-0736 4d061709, T-0731 dc17a032, T-0746 9d68905d, T-0740 b5fa5228 (+ docs/UI_DECISIONS.md (e) e0b6632a), T-0733 8e020d4c, T-0737 5eadabb7, plan T-0750/T-0751 3303672e, T-0751 20874e18. Earlier: T-0722..T-0725, T-0728, T-0729, T-0732, T-0734, T-0735, T-0742, T-0745, T-0747.
+- Uncommitted: T-0726 Step 2 arena run in progress (builder ses_d70ec25a9ffe05fT4RsSpqY7nr) fills "Step 2 runs" in docs/audit/2026-12-19/GREEDY_PAX.md + ticket Result; T-0750 review APPROVED; T-0741 Attempt 2 code done.
+
 ## Do zrobienia
-- Wait for T-0721 PAX regen (command in `docs/tickets/T-0574-windows-resweep-and-gate-row-e.md` "Regeneration commands", `--clear-windows`; log `C:/Users/Karol/AppData/Local/Temp/opencode/t721/step2-pax-fuzz.log`; ~10/96 seeds after 1.5 h, 6p games 40+ min). Then flows regen, `npm run e2e:windows` (~3 h), `window_sheets.py`, eye review (3 non-Opus vision workers + Opus verifier), `docs/audit/2026-12-18/WINDOWS_VERIFY.md`, `gate_manual.json`, `uv run python -m src.audit.gate --write`.
-- Blocked on that run (CPU / file locks): T-0729..T-0731, T-0733, T-0736, T-0726 Step 2, T-0727 Step 5. T-0735 (Schemathesis dev dep) needs the user first; T-0737 after T-0733..T-0736; T-0257 after T-0721 (never with T-0721/T-0736).
+- T-0726 Step 2: check docs/tickets/T-0726-greedy-pax-quick-check.md Result (still running or finished); review + commit (docs only).
+- T-0750 (uncommitted: src/api/routers/invasion.py, src/api/routers/space_cannon.py, tests/rulings_general/test_rulings_fix_neutral.py, ticket; builder ses_d70e52b58ffeycjvId4zFuDBGH): seed-83 fuzz replay (fuzz_reports/pax/fuzz_siege_seed83.json, out fuzz_reports/replay_t0750/) with 0 failed on free CPU, then commit; server restart needed (route change).
+- T-0741 (uncommitted: +frontend/e2e/window-slots.e2e.ts, frontend/src/utils/keepOnScreen.ts, +frontend/src/utils/keepOnScreen.test.ts, ticket; builder ses_d710002fcffeT2UxgrkV0vAH55, reviewer ses_d70ed5ff5ffeHg3UQGe4MQRFQA): run playwright spec (alone) + anti-vacuity for the two new rules (decision min-width with live-derived edge-clamp exception; Activity rail clearance), re-review, commit.
+- Then: T-0737 real full run (scripts/full_bot_test.py, CPU free, never with e2e); T-0748 visual baselines (user approval before commit, e2e lane); T-0749 gate row E (after T-0741 + T-0748); T-0257 (CPU, after e2e lanes). One scribe entry for this block in docs/PROGRESS.md missing.
+
 ## Decyzje
-- User 2026-12-19: greedy bot is an app tester first; explore/novelty modes default 0 for live games. Live server needs a restart to pick up `engine_config.json` changes.
-- `cardLore.ts`/`paxLore.ts` stay user-curated; `dsCardLore.ts` only changed with user approval.
-- `QUEUE.md` slimmed; never read `QUEUE_HISTORY.md` in full. Avoid PowerShell 5 `Set-Content -Encoding utf8` (adds BOM): edit files via Python `encoding="utf-8", newline=""`.
-- T-0721 never with T-0257; no `frontend/src` writes during `e2e:windows`.
+- No two e2e at once; CPU-heavy runs (arena/fuzz/T-0257) never with e2e.
+- docs/UI_DECISIONS.md is not editable by agents: T-0741 Step 4 guard line was permission-denied; proposed line sits in that ticket's Result for the user.
+
 ## Otwarte pytania
-- T-0724: user verdict on the 12 DS endings — pending.
-- T-0735: dependency veto (uv.lock changes the venv) not asked yet — blocks T-0735.
-- T-0721: gate row E count unknown until the regen + e2e finish.
+- ⚠️ Director follow-ups not ticketed: 7 API 5xx bugs in docs/audit/2026-12-19/API_SCHEMA_FUZZ.md; invasion.py:404-405 coexistence key planet@neutral not recognised as neutral (pre-existing, from T-0750 review); tests/test_transaction.py::test_silver_flame_may_be_exchanged_without_black_market_dealings fails on HEAD ("static data registry is not bound", src/core/relics.py:119); T-0747 playtest_watch records no move payload; T-0731 NITs (phase_next known gap); T-0740 NITs (720 px min unreachable at 1280x720 + Activity; chat launcher outside slot); T-0733 NIT (arena second-generation replay re-enables seen); T-0737 NITs (runner error marks finished.json; finding count vs occurrences).
+- T-0748: user approval pending — blocks its commit.
+
 ## Pliki
-docs/handoff/ACTIVE.md, docs/PROGRESS.md, docs/tickets/QUEUE.md, docs/tickets/QUEUE_HISTORY.md, docs/tickets/T-0574-windows-resweep-and-gate-row-e.md
-docs/audit/2026-12-19/GREEDY_PAX.md, docs/audit/2026-12-19/DS_CLOSERS.md, docs/LORE_STYLE.md, docs/rules/R65.md
-src/engine/algorithms/greedy.py, src/engine/evaluate.py, src/engine/signature.py, assets/config/engine_config.json
-tests/test_api_double_submit.py, tests/engine/test_greedy.py, tests/engine/test_signature.py, tests/test_engine_evaluate.py
-frontend/src/entities/lookup/relics.test.ts, frontend/src/entities/lore/dsCardLore.ts
+docs/handoff/ACTIVE.md, docs/tickets/T-0741-window-slots-geometric-e2e.md, docs/tickets/T-0750-neutral-hit-assign-rejects-bogus-group.md
+frontend/e2e/window-slots.e2e.ts, frontend/src/utils/keepOnScreen.ts, frontend/src/utils/keepOnScreen.test.ts
+src/api/routers/invasion.py, src/api/routers/space_cannon.py, tests/rulings_general/test_rulings_fix_neutral.py
