@@ -1,7 +1,7 @@
 ---
 id: T-0722
 title: Relic copy test checks which lore entry a copy reads, not its prose
-status: open
+status: done
 owner: builder
 scope: frontend
 created: 2026-12-19
@@ -56,3 +56,27 @@ npx eslint src/entities/lookup
 - Any lore text, `cardLore.ts`, `dsCardLore.ts`, `paxLore.ts`, `lookupLore.ts`.
 - Other relic tests.
 - Do not run while `npm run e2e:windows` (T-0721) is running: no `frontend/src` writes then.
+
+## Result
+
+- Changed: `frontend/src/entities/lookup/relics.test.ts` - replaced the two prose `toContain` assertions with
+  `expect(lores).toEqual([lookupLoreOr("relic", "shard"), lookupLoreOr("relic", "absol_shardofthethrone2"), lookupLoreOr("relic", "absol_shardofthethrone3")])`. Kept the distinct-set and non-empty checks. No lore file touched.
+- QA:
+  - `npx vitest --run src/entities/lookup src/entities/lore` -> PASS (55), FAIL (0).
+  - `npx tsc --noEmit -p tsconfig.app.json` -> No errors found.
+  - `npx eslint src/entities/lookup` -> No issues found.
+  - `git status --short` -> only `frontend/src/entities/lookup/relics.test.ts` and this ticket modified.
+
+### Anti-vacuity
+
+- Temporarily edited `frontend/src/entities/lookup/relics.ts` so copy 2 returned alias
+  `absol_shardofthethrone3` and copy 3 returned `absol_shardofthethrone2` (names unchanged, so only the lore
+  assertion could catch it); `npx vitest --run src/entities/lookup/relics.test.ts` failed at
+  `relics.test.ts:66` (`expect(lores).toEqual([...])`): "AssertionError: expected [ …(3) ] to deeply equal
+  [ …(3) ]", showing Qanoj's text as the third element instead of the second.
+- Restored `relics.ts` to its original single `return` line by edit; `git diff` for `relics.ts` and
+  `frontend/src/entities/lore` is empty. Re-ran the QA commands above green.
+
+### Skipped
+
+- None.

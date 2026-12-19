@@ -1,4 +1,4 @@
-﻿## Road to the base (user decision 2026-12-16) - READ FIRST
+## Road to the base (user decision 2026-12-16) - READ FIRST
 
 User: "do everything that is already ticketed, except the trailer and the animations; do not start new things,
 record them; I want a base to build on." This list is the execution order; it overrides older block notes where
@@ -595,7 +595,7 @@ PAX ruling slices (T-0342 wave 3; tests only; never two tickets on the same test
 | T-0712 designer: strategy fan, board HUD, top bar at every scale (O8, N4) | designer | T-0711, T-0714 | `StrategyCardTable/**`, `shared/ui/StrategyCardPicker/**`, `layouts/BoardHud.tsx`, `ResourceBar/**` (look) | done |
 | T-0713 designer: Council tallies + reaction strip, Trade chips (O11, O12, N1) | designer | T-0712 | `frontend/src/domains/agenda/**`, Trade primary in `frontend/src/domains/strategy/**`, `BottomHandDock/HeldPlayBanner*` (look) | done |
 | T-0721 window sweep run 3 + gate row E | orchestrator | T-0707..T-0720 all done; never with T-0257 | `+docs/audit/2026-12-18/WINDOWS_VERIFY.md`, `docs/audit/gate_manual.json`, `docs/audit/GATE.md`, `fuzz_reports/**` | open |
-| T-0722 relic copy test checks routing, not prose | builder | - (before T-0721 reaches `e2e:windows`) | `frontend/src/entities/lookup/relics.test.ts` | open |
+| T-0722 relic copy test checks routing, not prose | builder | - (before T-0721 reaches `e2e:windows`) | `frontend/src/entities/lookup/relics.test.ts` | done |
 | T-0723 lore style guide: user verdict, no narrator closers | scribe | - (parallel with anything) | `docs/LORE_STYLE.md`, `.agents/skills/humanizer/SKILL.md` (Lore Mode only), `docs/tickets/README.md` (LORE-1 paragraph) | open |
 | T-0724 DS lore empty closers trimmed (user sample gate at Step 2) | builder (writer `claude-agent/opus#medium`, reviewer `opencode-go/subq-savant-1.4-free#high`) | T-0723; not while `e2e:windows` runs | `frontend/src/entities/lore/dsCardLore.ts`, `+docs/audit/2026-12-19/DS_CLOSERS.md` | open |
 | T-0725 QUEUE.md slimmed, history archived | scribe | T-0723 (both edit `docs/tickets/README.md`); no other session editing `QUEUE.md` | `docs/tickets/QUEUE.md`, `+docs/tickets/QUEUE_HISTORY.md`, `docs/tickets/README.md` (Lifecycle line), `AGENTS.md` (read-first list) | open |

@@ -61,9 +61,13 @@ describe("getRelicCopyData (T-0245)", () => {
     });
     expect(new Set(lores).size).toBe(3);
     expect(lores.every((text) => Boolean(text))).toBe(true);
-    // Copy 1 reads the official card's lore, copy 2 its own.
-    expect(lores[0]).toContain("broken piece of the Throne");
-    expect(lores[1]).toContain("Qanoj watched the light");
+    // Each copy reads its own lore slot: copy 1 through the shard alias (base entry),
+    // copies 2 and 3 their own entries — compared to the lore module, not pinned prose.
+    expect(lores).toEqual([
+      lookupLoreOr("relic", "shard"),
+      lookupLoreOr("relic", "absol_shardofthethrone2"),
+      lookupLoreOr("relic", "absol_shardofthethrone3"),
+    ]);
   });
 
   it("falls back to the base card without a copy number or a payload entry", () => {
