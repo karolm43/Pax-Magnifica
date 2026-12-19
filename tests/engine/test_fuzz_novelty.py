@@ -195,7 +195,7 @@ def test_probe_adds_the_chosen_action_signature_after_an_accepted_step(
     table = BotTable(registry, ["sol", "hacan", "xxcha"], seed=3)
     seen: set[str] = set()
     accepted: list[Action] = []
-    probe = fuzz._Probe([table], web_data_every=1000, seen=seen)
+    probe = fuzz._Probe([table], web_data_every=1000, roundtrip_every=1000, seen=seen)
 
     def after_step(action: Action) -> None:
         accepted.append(action)
@@ -406,6 +406,7 @@ def test_old_bundle_without_seen_replays_with_seen_none(
         iterations=1,
         seen=None,
         web_data_every=1000,
+        roundtrip_every=1000,
     )
     assert requests
     assert all("seen" not in request.params for request in requests)
@@ -432,6 +433,7 @@ def test_failure_bundle_replays_the_seen_input(
         seen=seen_input,
         out_dir=tmp_path,
         web_data_every=1000,
+        roundtrip_every=1000,
     )
     monkeypatch.setattr(fuzz, "check_invariants", original)
 

@@ -234,6 +234,7 @@ def test_two_seeds_from_same_snapshot_diverge(
             rounds=1,
             scenario="random",
             web_data_every=1000,
+            roundtrip_every=1000,
         )
         assert result.failure is None, result.failure
         assert current_start, "the probe never baselined on the injected snapshot"
@@ -371,6 +372,7 @@ def test_failure_bundle_replays_from_save(
         scenario="random",
         out_dir=tmp_path,
         web_data_every=1000,
+        roundtrip_every=1000,
     )
     monkeypatch.setattr(fuzz, "check_invariants", original)
 
@@ -496,6 +498,7 @@ def test_same_seed_from_save_reproduces_the_game(
             rounds=1,
             scenario="random",
             web_data_every=1000,
+            roundtrip_every=1000,
         )
         assert result.failure is None, result.failure
         return list(current_log), result.steps, result.kinds
@@ -521,6 +524,7 @@ def test_seats_and_from_saves_smoke(
         seats="random,catalog",
         iterations=1,
         web_data_every=1000,
+        roundtrip_every=1000,
     )
 
     assert result.failure is None, result.failure
@@ -548,6 +552,7 @@ def test_corpus_entry_replays_the_exact_snapshot_seq(
         rounds=1,
         scenario="random",
         web_data_every=1000,
+        roundtrip_every=1000,
     )
     monkeypatch.setattr(fuzz, "check_invariants", original)
 

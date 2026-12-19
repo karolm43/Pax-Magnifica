@@ -534,9 +534,11 @@ def test_split_heavy_flags_fire_at_their_own_periods(
         return {"ok": True}, None
 
     roundtrip_calls: list[int] = []
+    heavy_calls: list[bool] = []
     reload_calls: list[int] = []
     original_roundtrip = fuzz.roundtrip_state
     original_reload = fuzz.save_load_roundtrip
+    original_check = Invariants.check
 
     def fake_roundtrip(state: GameState) -> GameState:
         roundtrip_calls.append(current["step"])
@@ -546,13 +548,19 @@ def test_split_heavy_flags_fire_at_their_own_periods(
         reload_calls.append(current["step"])
         return original_reload(table_arg, state)
 
+    def fake_check(self: Invariants, state: GameState, *, heavy: bool = True) -> list[str]:
+        heavy_calls.append(heavy)
+        return original_check(self, state, heavy=heavy)
+
     monkeypatch.setattr(fuzz, "fetch_web_data", fake_fetch)
     monkeypatch.setattr(fuzz, "roundtrip_state", fake_roundtrip)
     monkeypatch.setattr(fuzz, "save_load_roundtrip", fake_reload)
+    monkeypatch.setattr(Invariants, "check", fake_check)
 
     def play(probe: Any, steps: int) -> Counter[int]:
         fetch_calls.clear()
         roundtrip_calls.clear()
+        heavy_calls.clear()
         reload_calls.clear()
         probe.start(table.state)
         for step in range(1, steps + 1):
@@ -590,3 +598,12 @@ def test_split_heavy_flags_fire_at_their_own_periods(
     )
     assert roundtrip_calls == [3]
     assert counts == {2: viewers, 3: 2 * viewers, 4: viewers}
+
+    # T-0763: thinning web-data alone keeps round-trip / heavy at the default period (1).
+    probe = fuzz._Probe([table], web_data_every=50, reload_every=0)
+    counts = play(probe, 3)
+    assert probe.roundtrip_every == 1
+    assert roundtrip_calls == [1, 2, 3]
+    assert heavy_calls == [True, True, True]
+    # Without the per-step round-trip oracle web-data would fetch nothing here (50 > 3).
+    assert counts == {1: 2 * viewers, 2: 2 * viewers, 3: 2 * viewers}

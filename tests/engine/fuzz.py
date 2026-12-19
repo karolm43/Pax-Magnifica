@@ -8,8 +8,9 @@ After EVERY accepted action we check:
 - state invariants (``check_invariants`` + ``Invariants``: command token conservation, no negative
   units, a fleet pool excess only with an open window, action cards never multiply),
 - every ``--web-data-every`` steps: the web-data document for every player must be valid JSON,
-- every ``--roundtrip-every`` steps (default: ``--web-data-every``): GameState JSON round-trip,
-  projections, and every viewer's web-data identical before/after the round-trip inject,
+- every ``--roundtrip-every`` steps (default 1, independent of ``--web-data-every``): GameState
+  JSON round-trip, projections, and every viewer's web-data identical before/after the round-trip
+  inject,
 - every ``--reload-every`` steps (default 0: off): write the state to a temp ``EventStore`` save,
   read it back through the migrations, inject it and require the GameState and every viewer's
   web-data unchanged (the game then continues from the reloaded state),
@@ -27,7 +28,8 @@ removed, voting), ``cards`` (action cards and reactions, offers accepted), ``lat
 
 Manual runs (large sample)::
 
-    uv run python -m tests.engine.fuzz --games 300 --rounds 4 --web-data-every 10 --jobs 8
+    uv run python -m tests.engine.fuzz --games 300 --rounds 4 \\
+        --web-data-every 10 --roundtrip-every 10 --jobs 8
     uv run python -m tests.engine.fuzz --games 10 --rounds 6 --require-kinds battle_roll,agenda_vote
     uv run python -m tests.engine.fuzz --games 40 --coverage-gate   # every ACTION_KINDS or a reason
     uv run python -m tests.engine.fuzz --replay 1234 --scenario combat   # one game from a seed
@@ -1847,9 +1849,9 @@ class _Probe:
         self.table_ref = table_ref
         self.history: deque[dict[str, Any]] = deque(maxlen=_HISTORY)
         self.web_data_every = max(1, web_data_every)
-        self.roundtrip_every = max(
-            1, self.web_data_every if roundtrip_every is None else roundtrip_every
-        )
+        # Own default (1), independent of web_data_every (T-0763); absent in legacy bundles;
+        # resolves to 1.
+        self.roundtrip_every = max(1, 1 if roundtrip_every is None else roundtrip_every)
         self.reload_every = max(0, reload_every)
         self.illegal = illegal
         self.rng = rng or random.Random(0)
@@ -2824,12 +2826,13 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--web-data-every", type=int, default=1,
-        help="every N steps: web-data fetch + JSON parse for every viewer (large runs: 5-10)",
+        help="every N steps: web-data fetch + JSON parse for every viewer (large runs: 5-10); "
+             "does not change --roundtrip-every",
     )
     parser.add_argument(
-        "--roundtrip-every", type=int, default=None,
+        "--roundtrip-every", type=int, default=1,
         help="every N steps: GameState JSON round-trip + projections and web-data unchanged "
-             "across the round-trip inject (default: --web-data-every)",
+             "across the round-trip inject (default: 1, independent of --web-data-every)",
     )
     parser.add_argument(
         "--reload-every", type=int, default=0,
@@ -2899,7 +2902,7 @@ def main(argv: list[str] | None = None) -> int:
             parser.error(f"faction is not playable: {args.faction}")
     if args.iterations is not None and args.iterations < 1:
         parser.error(f"--iterations must be >= 1 (got {args.iterations})")
-    if args.roundtrip_every is not None and args.roundtrip_every < 1:
+    if args.roundtrip_every < 1:
         parser.error(f"--roundtrip-every must be >= 1 (got {args.roundtrip_every})")
     if args.reload_every < 0:
         parser.error(f"--reload-every must be >= 0 (got {args.reload_every})")

@@ -55,6 +55,7 @@ def test_without_seats_keeps_todays_moves(
         factions=["sol", "hacan", "xxcha"],
         scenario="random",
         web_data_every=1000,
+        roundtrip_every=1000,
     )
 
     assert result.failure is None, result.failure
@@ -127,6 +128,7 @@ def test_greedy_seat_small_budget_plays_through_http_and_passes_probe(
         seats="greedy,catalog",
         iterations=2,
         web_data_every=20,
+        roundtrip_every=20,
     )
 
     assert result.failure is None, result.failure
@@ -157,6 +159,7 @@ def test_failure_bundle_round_trips_seats(
         iterations=3,
         out_dir=tmp_path,
         web_data_every=1000,
+        roundtrip_every=1000,
     )
     monkeypatch.setattr(fuzz, "check_invariants", original)
 
@@ -240,6 +243,7 @@ def test_raising_algorithm_is_reported(
         seats="random",
         iterations=2,
         web_data_every=20,
+        roundtrip_every=20,
     )
 
     assert result.algorithm_fallbacks["random"] == 1

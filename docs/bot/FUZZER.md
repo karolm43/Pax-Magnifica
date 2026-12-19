@@ -121,7 +121,8 @@ disfavored ×5. The combat scenarios additionally prefer hostile activations and
 | `--all-factions` | off | draw from all playable factions, not only implemented ones |
 | `--faction X` | — | force one seat to faction `X`; `all` rotates every implemented faction across games |
 | `--components` | off | count executed effects and fired hooks; report components that never fired |
-| `--web-data-every N` | 1 | web-data + JSON round-trip every N steps (large runs: 5–10) |
+| `--web-data-every N` | 1 | web-data document + JSON parse every N steps (large runs: 5–10); independent of `--roundtrip-every` |
+| `--roundtrip-every N` | 1 | GameState JSON round-trip + projections + before/after web-data check every N steps (thinning a run needs this flag too: 5–10) |
 | `--illegal P` | 0 | probability of an illegal-action probe after a step |
 | `--jobs N` | 1 | worker processes (`ProcessPoolExecutor`) |
 | `--require-kinds a,b` | — | fail unless every listed kind appears; `all` = coverage gate |
@@ -271,7 +272,9 @@ part of `tests/test_turn_flow.py::test_puppets_bonus_action_allows_pass_after_st
 ## 10. Performance and determinism
 
 - State cloning is ~0.4 ms; a 4-round game is 350–600 steps and 1–4 minutes. `--jobs` scales
-  linearly; `--web-data-every 5–10` removes most of the HTTP document work from big runs.
+  linearly; `--web-data-every 5–10 --roundtrip-every 5–10` removes most of the HTTP document
+  and round-trip work from big runs (thinning only `--web-data-every` leaves the round-trip
+  with its before/after web-data fetches running every step).
 - Everything is seeded: factions, map, setup (`/game/new` seed), decks, policy, illegal probes (`seed * 7919 + 1`) and the
   server clock (only advanced on purpose). The same seed + flags = the same game. Caveat: string-set iteration order depends on `PYTHONHASHSEED`, so a replay in another process can diverge - `pre_state` + `attempt` in the bundle are the reliable repro.
 - `--rounds` is never stored as 0 (it used to be, so every corpus replay ended instantly as OK); `run_game` rejects `rounds < 1`.
