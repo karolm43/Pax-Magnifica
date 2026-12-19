@@ -60,7 +60,9 @@ npx playwright test window-slots.e2e.ts
 
 ## Out of scope
 
-- Changing the release gate row E or `docs/audit/gate_manual.json` (the user has not decided whether this test
-  replaces the screenshot sweep; the director asks).
+- Changing the release gate row E or `docs/audit/gate_manual.json` in this ticket. User decision 2026-12-19
+  (orchestrator session, Polish: "tak, niech zastąpi"): this geometric test REPLACES the screenshot sweep in gate
+  row E. The gate change (`src/audit/gate.py` row E source, `gate_manual.json`, `docs/audit/GATE.md` regenerated) is
+  a separate follow-up ticket the director writes after this one is done.
 - `frontend/src/**` except reading it; `frontend/e2e/fixtures.ts` (T-0736 owns it); `frontend/e2e/audit/**` helpers
   (read only).

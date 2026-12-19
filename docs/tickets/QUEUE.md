@@ -135,8 +135,8 @@ Block 92 notes (director, 2026-12-19) - window slots:
   pills (`AppModal.tsx:73-120`). The user did not ask to change it.
 - Order: T-0738 -> T-0739 -> T-0740 (designer, user reviews) -> T-0741. Frontend lane only; disjoint from the bot
   lanes (T-0729..T-0737), but T-0741's e2e never runs with T-0736 or T-0257.
-- Open with the user: should T-0741's geometric test replace the screenshot sweep in gate row E? Until they decide,
-  row E stays as it is.
+- User decision 2026-12-19 (orchestrator session): T-0741's geometric test replaces the screenshot sweep in gate
+  row E. Director: write the gate follow-up (`src/audit/gate.py` row E, `gate_manual.json`, GATE.md) after T-0741.
 
 ## Parked (user decision 2026-12-11)
 
