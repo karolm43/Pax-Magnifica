@@ -2,6 +2,22 @@ import { describe, expect, it } from "vitest";
 import { boardGeometry } from "./PannableMapView";
 
 describe("boardGeometry", () => {
+  it("reserves the scrollport above the deck without stretching the rendered board", () => {
+    const geom = boardGeometry(
+      {
+        width: 2000,
+        height: 1800,
+        bleed: { top: 40, right: 0, bottom: 100, left: 0 },
+        bounds: { left: 0, right: 2000, top: -60, bottom: 1900 },
+      },
+      2000,
+      0.5,
+    );
+    // At fit: top margin 50 + wrapper + bottom bleed 50 + deck gap 20 = one screen.
+    expect(geom.margins.minHeight).toBe("calc(100% - 120px)");
+    expect(geom.height).toBe(900);
+  });
+
   it("centers the painted tile bounds rather than the asymmetric wrapper box", () => {
     const geom = boardGeometry(
       {

@@ -50,8 +50,8 @@
   text-align: center;
   gap: 6px;
   width: max-content;
-  /* Sits between the phase plate (top left) and the decision centre (top right). */
-  max-width: min(calc(92vw / var(--ui-scale)), 1100px, max(560px, calc(calc(100vw / var(--ui-scale)) - 2 * 460px)));
+  /* Let long pick orders use the same free band as the cards. */
+  max-width: min(94cqi, 1100px);
   margin-bottom: var(--ds-space-md);
   /* Wider right padding reserves room for the collapse button passed in as chrome. */
   padding: clamp(8px, calc(1.4vh / var(--ui-scale)), 16px) clamp(44px, calc(4vw / var(--ui-scale)), 70px)
@@ -424,6 +424,14 @@
 
 /* ---------------------------------------------------------------- cards --- */
 
+.root[data-layout="fan"] {
+  --fan-gap: clamp(6px, 0.75cqi, 12px);
+  /* Leave part of a card on either side for rotation about the bottom
+     edge, owner badges and hover enlargement. */
+  --fan-width: min(230px, calc(24vh / var(--ui-scale)),
+    calc((100cqi - (var(--fan-count) - 1) * var(--fan-gap)) / (var(--fan-count) + 0.85)));
+}
+
 .cards {
   display: flex;
   flex-direction: row;
@@ -432,7 +440,7 @@
   align-items: flex-end;
   width: 100%;
   max-width: 100%;
-  gap: clamp(4px, calc(0.6vw / var(--ui-scale)), 12px);
+  gap: var(--fan-gap);
   overflow: visible;
   /* Room for the owner badge above a picked card. */
   padding-top: calc(var(--ds-space-xl) + 26px);
@@ -458,7 +466,7 @@
 
 .cardsPlaceholder {
   width: 100%;
-  height: clamp(180px, calc(20vw / var(--ui-scale)), 320px);
+  height: calc(var(--fan-width) * 499 / 400 + var(--ds-space-xl) + 26px);
   pointer-events: none;
 }
 
@@ -469,8 +477,7 @@
   --scale: 1;
   position: relative;
   flex: 0 0 auto;
-  /* Eight cards + arc spread fit the viewport (budget ≈ 8.5 cards + gaps). */
-  width: clamp(96px, min(calc(10.4vw / var(--ui-scale)), calc(24vh / var(--ui-scale))), 230px);
+  width: var(--fan-width);
   /* Fixed card ratio (source art ≈ 400x499) so every card renders the same size. */
   aspect-ratio: 400 / 499;
   display: block;
@@ -708,6 +715,18 @@
   filter: grayscale(1) brightness(0.7) contrast(1.05);
 }
 
+@container (max-width: 1100px) {
+  .root[data-layout="fan"] {
+    --arc-depth: 0.44;
+  }
+
+  .cards[data-layout="fan"] .ownerTag {
+    max-width: 99%;
+    padding-inline: 3px;
+    gap: 2px;
+  }
+}
+
 /* Leave the dock clear when the pick order wraps on laptop screens. */
 :where(:global(html[data-lh-max-850])) .root[data-layout="fan"] {
   --arc-depth: 0.36;
@@ -715,7 +734,6 @@
 }
 
 :where(:global(html[data-lh-max-850])) .header {
-  max-width: min(calc(94vw / var(--ui-scale)), max(560px, calc(100vw / var(--ui-scale)) - 660px));
   margin-bottom: 0;
   gap: 2px;
   padding-block: 8px;

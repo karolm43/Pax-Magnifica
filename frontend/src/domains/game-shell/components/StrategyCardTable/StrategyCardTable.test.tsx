@@ -80,6 +80,12 @@ describe("StrategyCardTable - kto wybrał jaką kartę", () => {
     });
     vi.useRealTimers();
 
+    const fan = screen.getByRole("list", { name: "Strategy cards" });
+    expect(fan).toHaveAttribute("data-layout", "fan");
+    expect(fan.parentElement?.style.getPropertyValue("--fan-count")).toBe(
+      String(within(fan).getAllByRole("listitem").length),
+    );
+
     // Karta wybrana: plakietka frakcji nad nią; wolna karta - bez banera.
     const picked = screen.getByRole("img", { name: "Leadership" }).closest("button");
     expect(picked).toHaveAttribute("data-picked");

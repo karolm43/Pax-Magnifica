@@ -20,6 +20,12 @@
 .overlay {
   position: fixed;
   inset: max(var(--map-viewport-top, 0px), calc(var(--banner-slot-h, 0px) + 8px)) 0 0 0;
+  /* The 300px phase plate sits 12px in from the left. Keep another 12px
+     clear, and measure the fan against the remaining band, not the board. */
+  left: min(324px, 22%);
+  right: var(--activity-w, 0px);
+  container-type: inline-size;
+  grid-template-columns: minmax(0, 1fr);
   z-index: calc(var(--z-phase-banner, 2450) - 1);
   display: grid;
   /* `safe`: a fan taller than the slot (1366 with a banner) starts at the slot's top and spills
@@ -35,9 +41,9 @@
   flex-direction: column;
   align-items: center;
   gap: var(--ds-space-sm);
-  max-width: calc(98vw / var(--ui-scale));
+  max-width: 100%;
   /* Responsive floor: the arc needs room at the bottom for the dropped edges. */
-  padding: 0 clamp(8px, calc(2vw / var(--ui-scale)), 32px) clamp(60px, calc(12vh / var(--ui-scale)), 130px);
+  padding-bottom: clamp(60px, calc(12vh / var(--ui-scale)), 130px);
   color: var(--ds-ink);
 }
 

@@ -202,6 +202,7 @@ export function StrategyCardPicker({
     <div
       className={styles.root}
       data-layout={layout}
+      style={isFan ? pickerStyle({ "--fan-count": String(picker.cards.length) }) : undefined}
       data-intro={(isFan && intro) || undefined}
       data-collapsed={(collapsed && isFan) || undefined}
     >

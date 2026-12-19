@@ -76,6 +76,8 @@ export function boardGeometry(
   const paintedLeft = painted.left * zoom;
   const paintedRight = painted.right * zoom;
   const paintedSpan = painted.right - painted.left;
+  const marginTop = Math.max(bleed.top, -painted.top) * zoom + BOARD_CLEARANCE;
+  const bleedBottom = bleed.bottom * zoom;
   const centredMargin =
     activityInset > 0
       ? `calc((100% - ${activityInset}px - ${paintedLeft + paintedRight}px) / 2)`
@@ -85,15 +87,17 @@ export function boardGeometry(
     unscaledHeight: contentSize.height,
     width,
     height: contentSize.height * zoom,
-    bleedBottom: bleed.bottom * zoom,
+    bleedBottom,
     /** Painted extent across all map and stat tiles. */
     paintedWidth:
       paintedSpan > 0 ? paintedSpan : unscaledWidth + bleed.left + bleed.right,
     margins: {
       /* A turned board can reach above the scroll origin, where scrolling cannot
          follow; that overflow becomes margin above the board. */
-      marginTop:
-        Math.max(bleed.top, -painted.top) * zoom + BOARD_CLEARANCE,
+      marginTop,
+      // Only extend the outer scroll wrapper, never the map transform. The deck
+      // follows the bottom bleed and clearance, just below the first screen.
+      minHeight: `calc(100% - ${marginTop + bleedBottom + BOARD_CLEARANCE}px)`,
       /* Centre inside the band left of the Activity glass, not under it. */
       marginLeft: `max(${BOARD_CLEARANCE - paintedLeft}px, ${centredMargin})`,
       marginRight: "auto",
