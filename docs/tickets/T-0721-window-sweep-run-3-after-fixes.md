@@ -1,7 +1,7 @@
 ---
 id: T-0721
 title: Window sweep run 3 after the T-0707..T-0720 fixes; gate row E refreshed
-status: open
+status: done
 owner: orchestrator
 scope: mixed
 created: 2026-12-18
@@ -39,6 +39,12 @@ verified its own keys with a narrowed sweep.
   the automatic check results into the report and marks each run-2 finding fixed / open from the checks and the
   user's notes.
 
+- 2026-12-19, later (Polish: "pominiemy te okna, nie ma to sensu, sam przejrzę grę, a przecież można zrobić okna
+  tak, żeby nie zasłaniały, zgodnie ze szkieletem"): **T-0721 cancelled by the user.** No `e2e:windows`, no gallery,
+  no report. The user checks windows by playing; window overlap is to be prevented by the layout skeleton
+  (director to plan). The PAX corpus regeneration of Step 2 was let finish because it also measures stalls for
+  T-0257 (log `C:/Users/Karol/AppData/Local/Temp/opencode/t721/step2-pax-fuzz.log`).
+
 ## Done when
 
 - Every run-2 finding (O1-O12 minus O10, S2, N1-N5) has a fixed or open verdict with a shot.
@@ -55,3 +61,10 @@ uv run pytest -q tests/test_window_sheets.py
 
 - Fixing new findings (the director tickets them).
 - T-0257 night audit.
+
+## Result
+
+- Cancelled by the user 2026-12-19 (see `## Decision`), not executed: no `e2e:windows` run, no
+  `WINDOWS_VERIFY.md`, gate row E not refreshed (stays at the run-2 count, 17 findings, 2026-12-18).
+- Step 2 PAX corpus regeneration on pax-1.1 was run (started ~10:10) and let finish for its stall data; at
+  87/96 games one error, `seed=83 siege players=6 round=5` (ERR). Final counts go to T-0257.
