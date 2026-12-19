@@ -43,6 +43,10 @@ Tickets: T-0588..T-0590 (planned) (user decision 2026-12-14).
 
 See `AGENTS.md` Frontend conventions (user decision 2026-12-09); the rule is not repeated here.
 
+- Windows open in named slots (`frontend/src/shared/layout/windowSlots.ts`).
+- The slot remembers where the player dragged the window; the next window of that slot opens there.
+- One reset clears all saved window and pill positions (user decision 2026-12-19, T-0738..T-0741).
+
 ## (f) Balanced layout, no jumping
 
 Windows stay good-looking, and are balanced where balance makes sense. This is **not** "mirror everything":

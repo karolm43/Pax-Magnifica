@@ -23,7 +23,6 @@ import { StepScroll } from "./StepScroll";
 import hud from "@/shared/ui/hudChrome.module.css";
 import styles from "./TacticalActionWindow.module.css";
 
-const POS_KEY = "ti4_space_cannon_response_pos";
 const SIZE_KEY = "ti4_space_cannon_response_size";
 
 /**
@@ -42,7 +41,7 @@ export function SpaceCannonResponseWindow() {
   const { data: me } = useNetworkMe();
   const desk = useDeskPlayer();
   const [minimized, setMinimized] = useState(false);
-  const drag = useDraggablePanel(POS_KEY);
+  const drag = useDraggablePanel("response");
   const resize = useResizablePanel(SIZE_KEY, {
     minW: 340,
     minH: 260,

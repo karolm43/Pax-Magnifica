@@ -103,7 +103,7 @@ export function MoveRouteBox({
   const movePlan = useAppStore((s) => s.movePlan);
   const setMoveDraftStorm = useAppStore((s) => s.setMoveDraftStorm);
   const editStagedLeg = useAppStore((s) => s.editStagedLeg);
-  const drag = useDraggablePanel("moveRouteBox.pos.v1");
+  const drag = useDraggablePanel("move-route");
   // Rozmiar ustawiony uchwytem w rogu: zapamiętany w localStorage, wraca przy kolejnym otwarciu.
   const [savedSize] = useState(readSize);
   const observerRef = useRef<ResizeObserver | null>(null);

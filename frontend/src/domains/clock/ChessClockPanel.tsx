@@ -44,7 +44,7 @@ export function useChessClockView(gameId: string) {
 export function ChessClockPanel({ gameId }: { gameId: string }) {
   const view = useChessClockView(gameId);
   const actions = useClockActions(gameId);
-  const drag = useDraggablePanel("chessClock.pos");
+  const drag = useDraggablePanel("chess-clock");
   const [now, setNow] = useState(() => Date.now());
   const ticking = isTicking(view);
 

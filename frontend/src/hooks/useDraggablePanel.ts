@@ -1,10 +1,18 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
 import {
   clientRectToLayoutRect,
   clientToLayoutPx,
   layoutViewportSize,
 } from "@/utils/layoutViewport";
+import {
+  clearSlotPosition,
+  readSlotPosition,
+  subscribeWindowPositionsReset,
+  subscribeWindowSlot,
+  writeSlotPosition,
+  type WindowSlotId,
+} from "@/shared/layout/windowSlots";
 
 /**
  * Pozycja panelu (piksele od lewego-górnego rogu obszaru planszy). Null = jeszcze
@@ -32,13 +40,31 @@ type DraggablePanel = {
 /** Ile pikseli od góry panelu (pasek uchwytu) musi zostać w oknie - reszta może zjechać niżej. */
 const HANDLE_STRIP = 48;
 
-function readPosition(storageKey: string): Position {
+/** A position store behind the hook: a named slot, or one pill's own key. */
+type PositionStore = {
+  read: () => Position;
+  write: (next: Position) => void;
+  subscribe: (listener: () => void) => () => void;
+};
+
+function samePosition(a: Position, b: Position): boolean {
+  if (a === null || b === null) return a === b;
+  return a.x === b.x && a.y === b.y;
+}
+
+/** Per-key read for `DraggablePill` (its own key, tolerant of corrupt/missing entries). */
+function readKeyedPosition(storageKey: string): Position {
   try {
     const raw = localStorage.getItem(storageKey);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as { x: number; y: number };
-    if (typeof parsed.x === "number" && typeof parsed.y === "number") {
-      return parsed;
+    const parsed = JSON.parse(raw) as { x?: unknown; y?: unknown };
+    if (
+      typeof parsed.x === "number" &&
+      typeof parsed.y === "number" &&
+      Number.isFinite(parsed.x) &&
+      Number.isFinite(parsed.y)
+    ) {
+      return { x: parsed.x, y: parsed.y };
     }
   } catch {
     /* uszkodzony/niedostępny wpis — wracamy do domyślnej pozycji */
@@ -46,7 +72,7 @@ function readPosition(storageKey: string): Position {
   return null;
 }
 
-function writePosition(storageKey: string, next: Position): void {
+function writeKeyedPosition(storageKey: string, next: Position): void {
   try {
     if (next) localStorage.setItem(storageKey, JSON.stringify(next));
     else localStorage.removeItem(storageKey);
@@ -57,15 +83,46 @@ function writePosition(storageKey: string, next: Position): void {
 
 /**
  * Czyni panel przesuwalnym myszą/dotykiem za uchwyt (nagłówek). Pozycja jest
- * zapamiętywana w ``localStorage`` pod ``storageKey`` (przeżywa przeładowanie).
- * Dopóki użytkownik nie przesunie panelu, zwracany ``style`` jest pusty i panel
- * trzyma pozycję z CSS (lewy-górny róg planszy). Panel jest utrzymywany w
- * granicach okna, żeby nie uciekł poza ekran.
+ * zapamiętywana w ``localStorage`` w slotem okna (``WindowSlotId``, patrz
+ * ``shared/layout/windowSlots.ts``) - slot pamięta miejsce gracza, więc kolejne okno
+ * tego slotu otwiera się tam samo. Dopóki użytkownik nie przesunie panelu, zwracany
+ * ``style`` jest pusty i panel trzyma pozycję z CSS (lewy-górny róg planszy). Panel
+ * jest utrzymywany w granicach okna, żeby nie uciekł poza ekran.
  */
-export function useDraggablePanel(storageKey: string): DraggablePanel {
-  const [position, setPosition] = useState<Position>(() =>
-    readPosition(storageKey),
+export function useDraggablePanel(slot: WindowSlotId): DraggablePanel {
+  const store = useMemo<PositionStore>(
+    () => ({
+      read: () => readSlotPosition(slot),
+      write: (next) => {
+        if (next) writeSlotPosition(slot, next);
+        else clearSlotPosition(slot);
+      },
+      subscribe: (listener) => subscribeWindowSlot(slot, listener),
+    }),
+    [slot],
   );
+  return useDraggableStore(store);
+}
+
+/**
+ * Sibling entry point for minimized pills (`DraggablePill`): they are not window slots and
+ * keep their own per-label key (`minimizedPill.pos.v2:<label>`), but still jump back to their
+ * default place when `resetAllWindowPositions()` runs.
+ */
+export function useDraggablePill(storageKey: string): DraggablePanel {
+  const store = useMemo<PositionStore>(
+    () => ({
+      read: () => readKeyedPosition(storageKey),
+      write: (next) => writeKeyedPosition(storageKey, next),
+      subscribe: (listener) => subscribeWindowPositionsReset(listener),
+    }),
+    [storageKey],
+  );
+  return useDraggableStore(store);
+}
+
+function useDraggableStore(store: PositionStore): DraggablePanel {
+  const [position, setPosition] = useState<Position>(() => store.read());
   const [isDragging, setIsDragging] = useState(false);
   // Element panelu trzymany w state: panel może się zamontować później niż hook
   // (np. TurnControls renderuje się warunkowo), a efekt ma się wtedy przepiąć.
@@ -79,9 +136,17 @@ export function useDraggablePanel(storageKey: string): DraggablePanel {
     height: number;
   } | null>(null);
 
-  const persist = useCallback(
-    (next: Position) => writePosition(storageKey, next),
-    [storageKey],
+  const persist = store.write;
+
+  // Reset z Settings albo zmiana slotu przez inne okno: wczytaj zapisane miejsce ponownie
+  // bez przeładowania (nie zależy od tego, które okno było zamontowane pierwsze).
+  useEffect(
+    () =>
+      store.subscribe(() => {
+        const next = store.read();
+        setPosition((current) => (samePosition(current, next) ? current : next));
+      }),
+    [store],
   );
 
   const clampToViewport = useCallback(
@@ -186,7 +251,7 @@ export function useDraggablePanel(storageKey: string): DraggablePanel {
         const margin = 4;
         const maxX = Math.max(margin, viewport.width - rect.width - margin);
         const maxY = Math.max(margin, viewport.height - rect.height - margin);
-        const x =Math.min(Math.max(margin, current.x), maxX);
+        const x = Math.min(Math.max(margin, current.x), maxX);
         const y = Math.min(Math.max(margin, current.y), maxY);
         return x === current.x && y === current.y ? current : { x, y };
       });

@@ -89,7 +89,7 @@ export function StatusPhasePanel() {
   const { data: gameState } = useGameState(gameId);
   const { data: webData } = usePlayerData(gameId);
   const { statusScore, statusFinishScoring, statusRedistribute } = useBoardEditor();
-  const drag = useDraggablePanel("statusPanel.pos.v3");
+  const drag = useDraggablePanel("phase");
   // The shell publishes the lower slots' widths, but only the game-state
   // plate's bottom. Measure the upper edges locally, without changing the dock.
   useLayoutEffect(() => {

@@ -23,8 +23,7 @@ import { stepTitle } from "./tacticalSteps";
 import { buttonClass } from "@/ds";
 import styles from "./TacticalActionWindow.module.css";
 
-/** Saved position / size of the window (localStorage) - kept between sessions. */
-const POS_KEY = "ti4_tactical_window_pos";
+/** Saved size of the window (localStorage) - kept between sessions. Position: window slot. */
 const SIZE_KEY = "ti4_tactical_window_size";
 
 /**
@@ -40,7 +39,7 @@ export function TacticalActionWindow() {
   const params = useParams<{ mapid: string }>();
   const { data: gameState } = useGameState(params.mapid ?? DEFAULT_GAME_ID);
   const gameData = useGameData();
-  const drag = useDraggablePanel(POS_KEY);
+  const drag = useDraggablePanel("action");
   // Minimum height leaves room for the header and the whole footer (incl. the lock callout):
   // measured from the rendered pieces below so a wrapped callout or button never clips.
   const [minH, setMinH] = useState(140);

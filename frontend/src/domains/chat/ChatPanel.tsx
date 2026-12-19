@@ -84,7 +84,7 @@ export function ChatPanel() {
   const me = humanHandOwners(networkMe, feed?.players)[0] ?? null;
   const { data: messages = [] } = useChat(me);
   const { sendChat } = useBoardEditor();
-  const drag = useDraggablePanel("panel:chat");
+  const drag = useDraggablePanel("chat");
   /* Open state in the app store (T-0425) so the C shortcut toggles this panel. */
   const open = useAppStore((s) => s.chatOpen);
   const setOpen = useAppStore((s) => s.setChatOpen);

@@ -170,8 +170,8 @@ export function TurnControls() {
   const [busy, setBusy] = useState(false);
   // Oba boxy (karta strategii i panel przycisków) są PRZESUWALNE; pozycje zapisują
   // się w localStorage, dwuklik na uchwycie resetuje do domyślnej.
-  const cardDrag = useDraggablePanel("turnControls.cardZone.pos");
-  const actionDrag = useDraggablePanel("turnControls.actionZone.pos");
+  const cardDrag = useDraggablePanel("turn-cards");
+  const actionDrag = useDraggablePanel("turn-actions");
   // Both step aside together while the player areas are on screen.
   const { aside, folded, toggle } = useStepAside();
   // The strategy table is up: the own slot steps out (CSS hides it in the same frame; this flag

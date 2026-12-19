@@ -23,6 +23,13 @@ import {
 import { CloseButton } from "./buttons";
 import { radius, spacing, type SizeKey } from "./styleProps";
 import { playUi } from "@/shared/audio/uiSounds";
+import {
+  clearSlotPosition,
+  readSlotPosition,
+  subscribeWindowSlot,
+  writeSlotPosition,
+  type WindowSlotId,
+} from "@/shared/layout/windowSlots";
 import classes from "./ds.module.css";
 
 /* ── Portal roots ─────────────────────────────────────────────────────────
@@ -119,10 +126,11 @@ export type ModalProps = {
   headerActions?: ReactNode;
   /**
    * Okno pływające (decyzje w grze): bez tła i blokady planszy, przeciągane za nagłówek,
-   * klik poza oknem go nie zamyka. Pozycja zapamiętana pod ``floatingKey`` (domyślnie tytuł).
+   * klik poza oknem go nie zamyka. Pozycja zapamiętana w slocie okna ``floatingKey``
+   * (domyślnie ``decision`` - wspólny dla wszystkich okien decyzji, T-0738).
    */
   floating?: boolean;
-  floatingKey?: string;
+  floatingKey?: WindowSlotId;
   /**
    * Accessible name of the dialog when its content draws its own visible header
    * (otherwise the `title` names it). Lands on the dialog element itself.
@@ -137,28 +145,25 @@ export type ModalProps = {
 
 type Offset = { x: number; y: number };
 
-function readOffset(key: string): Offset {
-  try {
-    const raw = localStorage.getItem(`ds.floating.${key}`);
-    const parsed = raw ? (JSON.parse(raw) as Offset) : null;
-    if (parsed && typeof parsed.x === "number" && typeof parsed.y === "number") return parsed;
-  } catch {
-    /* brak/uszkodzony wpis - pozycja domyślna */
-  }
-  return { x: 0, y: 0 };
-}
+const ZERO_OFFSET: Offset = { x: 0, y: 0 };
 
-function writeOffset(key: string, offset: Offset): void {
-  try {
-    localStorage.setItem(`ds.floating.${key}`, JSON.stringify(offset));
-  } catch {
-    /* prywatne okno / zablokowany storage - pozycja tylko na tę sesję */
-  }
+function storedOffset(slot: WindowSlotId): Offset {
+  return readSlotPosition(slot) ?? ZERO_OFFSET;
 }
 
 /** Przeciąganie pływającego okna za nagłówek (przesunięcie od pozycji domyślnej). */
-function useFloatingDrag(key: string) {
-  const [offset, setOffset] = useState<Offset>(() => readOffset(key));
+function useFloatingDrag(slot: WindowSlotId) {
+  const [offset, setOffset] = useState<Offset>(() => storedOffset(slot));
+  // The slot is shared by every floating decision window: a drag in one (or the reset from
+  // Settings) updates a window that is already mounted without a reload.
+  useEffect(
+    () =>
+      subscribeWindowSlot(slot, () => {
+        const next = storedOffset(slot);
+        setOffset((cur) => (cur.x === next.x && cur.y === next.y ? cur : next));
+      }),
+    [slot],
+  );
   const onPointerDown = useCallback(
     (event: PointerEvent) => {
       if (event.button !== 0) return;
@@ -186,17 +191,17 @@ function useFloatingDrag(key: string) {
       const up = () => {
         window.removeEventListener("pointermove", move);
         window.removeEventListener("pointerup", up);
-        writeOffset(key, last);
+        writeSlotPosition(slot, last);
       };
       window.addEventListener("pointermove", move);
       window.addEventListener("pointerup", up);
     },
-    [key, offset],
+    [slot, offset],
   );
   const reset = useCallback(() => {
-    setOffset({ x: 0, y: 0 });
-    writeOffset(key, { x: 0, y: 0 });
-  }, [key]);
+    setOffset(ZERO_OFFSET);
+    clearSlotPosition(slot);
+  }, [slot]);
   /**
    * Przycina BIEŻĄCE przesunięcie, gdy okno wyszłoby poza ekran (zapisana pozycja z większego
    * monitora, zmniejszone okno przeglądarki). Bez zapisu - po powiększeniu wraca zapisane miejsce.
@@ -286,7 +291,7 @@ export function Modal({
   ariaLabel,
 }: ModalProps) {
   const popupRef = useRef<HTMLDivElement>(null);
-  const drag = useFloatingDrag(floatingKey ?? (typeof title === "string" ? title : "window"));
+  const drag = useFloatingDrag(floatingKey ?? "decision");
   const { refit } = drag;
   const visibleOpen = opened && !concealed;
   const prevOpen = useRef(false);

@@ -1,7 +1,7 @@
 ---
 id: T-0738
 title: Window slots - one named slot per floating window, one position store
-status: open
+status: done
 owner: builder
 scope: frontend
 created: 2026-12-19
@@ -118,3 +118,29 @@ npx vitest --run src/shared src/hooks src/ds src/domains/game-shell src/domains/
   strategy `PromptDock` (CSS-docked, not draggable), `AgendaOverlay`, `CouncilWindow`, `ProductionOverlay`.
 - `frontend/src/styles/zIndexVariables.css` (layer order stays as decided).
 - Backend, `frontend/e2e/**`.
+
+## Result
+
+Changed files:
+- `+frontend/src/shared/layout/windowSlots.ts` — `WindowSlotId`/`WINDOW_SLOTS`, `windowSlot.v1:<slotId>` read/write/clear (finite-number guard, corrupt/missing -> default, failing storage only loses persistence), `resetAllWindowPositions()` (clears slot, `minimizedPill.pos.*` and legacy `ds.floating.*` + ten old panel keys; notifies slot and reset subscribers), one-time legacy cleanup on module load (`LEGACY_CLEANUP_FLAG_KEY`; drops old keys, keeps pill keys), `EXCLUSIVE_SLOT_PAIRS` with reason comments.
+- `frontend/src/hooks/useDraggablePanel.ts` — argument is `WindowSlotId`, storage through `windowSlots`, subscribes to slot changes (reset without reload); clamp/refit/`isMoved` and return shape unchanged; sibling `useDraggablePill(storageKey)` for pills (own key, still listens to reset).
+- `frontend/src/ds/overlays.tsx` — `floatingKey?: WindowSlotId`, default `decision`; `useFloatingDrag` stores in the slot, subscribes to slot changes/reset; header double-click still resets; old `readOffset`/`writeOffset` removed.
+- `frontend/src/shared/ui/DraggablePill.tsx` — uses `useDraggablePill(ownKey)`.
+- Caller files with slot ids: `AbilityPrompts.tsx` (`decisions-column`), `TacticalActionWindow.tsx` (`action`), `MoveRouteBox.tsx` (`move-route`), `SpaceCannonResponseWindow.tsx` (`response`), `StatusPhasePanel.tsx` (`phase`), `TurnControls.tsx` (`turn-cards`, `turn-actions`), `GameStatePanel.tsx` (`game-state`), `ChatPanel.tsx` (`chat`), `ChessClockPanel.tsx` (`chess-clock`); unused `POS_KEY`/`PANEL_POS_KEY` constants deleted.
+- Tests: `+frontend/src/shared/layout/windowSlots.test.ts`, `+frontend/src/hooks/useDraggablePanel.test.ts` (`.ts` kept per ticket, no JSX), `frontend/src/ds/overlays.test.tsx` (shared `decision` slot + reset).
+- `docs/UI_DECISIONS.md` section (e) — three lines added.
+
+QA (run in this session, from `frontend/`):
+- `npx tsc --noEmit -p tsconfig.app.json` — no errors.
+- `npx eslint src/shared/layout src/hooks src/ds src/shared/ui src/domains/offers src/domains/game-shell src/domains/movement src/domains/chat src/domains/clock` — no issues.
+- `npx vitest --run src/shared src/hooks src/ds src/domains/game-shell src/domains/offers src/domains/strategy` — 1353 passed, 0 failed (includes AppModal, DraggablePill, PillTray, TurnControls, overlays tests).
+- Targeted new/existing run: 82 passed, 0 failed.
+- Skipped: e2e/Playwright (ticket QA does not require it; `frontend/e2e/**` out of scope); no backend QA (frontend-only). Default geometry unchanged: no CSS or default-position code touched; empty style until moved.
+
+### Anti-vacuity
+
+- Probe: temporarily changed `overlays.tsx` Modal from the shared `floatingKey ?? "decision"` slot to per-title slots (`title === "Secondary" ? "action" : "phase"`), simulating pre-T-0738 behaviour; ran `npx vitest --run src/ds/overlays.test.tsx`.
+- Failure: `Modal floating window slot (T-0738) two floating modals with different titles share the decision slot; reset returns to zero` — `AssertionError: expected '0px 0px' to be '60px 34px'` at `frontend/src/ds/overlays.test.tsx:143:38` (second window did not pick up the dragged slot offset); 5 passed, 1 failed.
+- Restored the single line to `useFloatingDrag(floatingKey ?? "decision")`; green again: targeted 82 passed / 0 failed and full QA vitest 1353 passed / 0 failed; tsc and eslint re-run clean after restore.
+
+Open questions: none. New routes/state fields: none (frontend-only localStorage store).

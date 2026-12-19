@@ -1,6 +1,7 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { resetAllWindowPositions } from "@/shared/layout/windowSlots";
 import { Modal, WindowControls } from "./overlays";
 
 /**
@@ -82,5 +83,69 @@ describe("Modal window controls in a custom header", () => {
     const header = await screen.findByTestId("own-header");
     expect(within(header).queryByRole("button")).toBeNull();
     expect(screen.getAllByRole("button", { name: "Minimize" })).toHaveLength(1);
+  });
+});
+
+/**
+ * Window slots (T-0738): all floating decision windows share the `decision` slot, so moving
+ * one moves where the next one opens; reset puts them back at the centred default.
+ */
+describe("Modal floating window slot (T-0738)", () => {
+  beforeAll(() => {
+    // jsdom has no PointerEvent - without it the event loses the cursor coordinates.
+    window.PointerEvent ??= MouseEvent as unknown as typeof PointerEvent;
+  });
+  beforeEach(() => localStorage.clear());
+
+  /** A centred popup box inside the default jsdom viewport (no refit correction). */
+  function centredRect(): DOMRect {
+    return {
+      left: 300,
+      top: 100,
+      right: 500,
+      bottom: 400,
+      width: 200,
+      height: 300,
+      x: 300,
+      y: 100,
+      toJSON: () => ({}),
+    } as DOMRect;
+  }
+
+  it("two floating modals with different titles share the decision slot; reset returns to zero", async () => {
+    function Pair({ second }: { second: boolean }) {
+      return (
+        <>
+          <Modal opened={!second} floating onClose={() => {}} title="Secondary">
+            <span>first body</span>
+          </Modal>
+          <Modal opened={second} floating onClose={() => {}} title="Transaction">
+            <span>second body</span>
+          </Modal>
+        </>
+      );
+    }
+    // Every popup reports a box inside the viewport, so the open refit has nothing to fix.
+    const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(centredRect());
+    try {
+      const view = render(<Pair second={false} />);
+      const first = await screen.findByRole("dialog", { name: "Secondary" });
+
+      // Drag the Secondary header by (60, 34).
+      fireEvent.pointerDown(screen.getByText("Secondary"), { button: 0, clientX: 100, clientY: 100 });
+      fireEvent.pointerMove(window, { clientX: 160, clientY: 134 });
+      fireEvent.pointerUp(window);
+      expect(first.style.translate).toBe("60px 34px");
+
+      // Opening Transaction (different title, same `decision` slot) opens at that offset.
+      act(() => view.rerender(<Pair second />));
+      const second = await screen.findByRole("dialog", { name: "Transaction" });
+      expect(second.style.translate).toBe("60px 34px");
+
+      act(() => resetAllWindowPositions());
+      expect(second.style.translate).toBe("0px 0px");
+    } finally {
+      rect.mockRestore();
+    }
   });
 });

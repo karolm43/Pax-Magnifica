@@ -1,6 +1,6 @@
 import { useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { useDraggablePanel } from "@/hooks/useDraggablePanel";
+import { useDraggablePill } from "@/hooks/useDraggablePanel";
 import { useBlockingSceneOpen } from "@/hooks/useBlockingScene";
 import { usePillKey, usePillTray } from "./PillTray";
 
@@ -75,7 +75,7 @@ function DraggablePillInner({
   tray?: boolean;
   children: ReactNode;
 }) {
-  const drag = useDraggablePanel(ownKey);
+  const drag = useDraggablePill(ownKey);
   const start = useRef<{ x: number; y: number } | null>(null);
   const inTray = tray && !drag.isMoved;
   // A dragged-out pill lets go of the tray, so the last one out leaves no empty tray behind.

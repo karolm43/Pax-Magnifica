@@ -247,7 +247,6 @@ function nowPhrase(phase: GamePhase, system: string | null): string {
 }
 
 const PANEL_OPEN_KEY = "ti4_game_state_panel_open";
-const PANEL_POS_KEY = "ti4_game_state_panel_pos";
 
 /**
  * Whether the plate is expanded, remembered across games and reloads. The
@@ -1420,7 +1419,7 @@ function GameStatePanelContent({
   locations: Locations;
 }) {
   const [isOpen, setIsOpen] = useGameStatePanelOpen();
-  const drag = useDraggablePanel(PANEL_POS_KEY);
+  const drag = useDraggablePanel("game-state");
   // Na telefonie panel dokuje się paskiem nad planszą (CSS), więc nie pozwalamy
   // mu „pływać" — przesuwanie ma sens tylko na desktopie z wolną przestrzenią.
   const dragEnabled = !isMobileDevice();

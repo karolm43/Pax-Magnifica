@@ -125,7 +125,7 @@ export function DecisionCenter() {
   const [using, setUsing] = useState<AvailableNow | null>(null);
   const [playing, setPlaying] = useState<HandPlay | null>(null);
   const [minimized, setMinimized] = useState(false);
-  const drag = useDraggablePanel("decisionCenter.pos.v2");
+  const drag = useDraggablePanel("decisions-column");
   const { data: me } = useNetworkMe();
   // Gra sieciowa: widzę tylko decyzje MOJEGO miejsca (cudze okna nic mi nie dają). Brak
   // miejsca w grze sieciowej (widz / gospodarz bez miejsca) nie pokazuje NIC; lokalnie/solo
