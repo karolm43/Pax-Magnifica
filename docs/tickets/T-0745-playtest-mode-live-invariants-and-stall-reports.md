@@ -1,7 +1,7 @@
 ---
 id: T-0745
 title: Playtest mode - the server checks invariants and stalls after every move and files a bug report itself
-status: open
+status: done
 owner: builder
 scope: backend
 created: 2026-12-19
@@ -69,3 +69,66 @@ uv run pytest -q -n auto --dist worksteal --ignore=tests/engine
 
 - Frontend (T-0746 adds the client-side auto reports), the fuzz harness, `src/core/invariants.py` rules themselves
   (a new invariant is its own ticket), fixing the bugs it finds (each becomes a bug ticket).
+
+## Result
+
+### Changed files
+
+- `src/api/playtest_watch.py` (new): `PlaytestWatch.after_commit(before, after)` runs
+  `state_violations(after)` and the stall check (started game = `state.players` non-empty, no
+  `winner_id`, no `reaction_pause` / `held_play`, and `describe_wait_reasons` has no blocking
+  reason; stall signature = phase + pending window type). One report per signature per server
+  run; writes `write_bug_report` (`actor=None`, description `auto: invariant - <text>` /
+  `auto: stall - <reason>`, `client={"auto": True, "kind": "invariant" | "stall"}`) plus
+  `state_before.json`, then logs one `WARNING` naming the folder.
+- `src/api/state_service.py`: `set_playtest_watch(...)`, `_watch_playtest(before, after)` called
+  after the store commit in both `replace_state` and `commit_many`; wrapped in try/except so a
+  failing watcher logs a warning and the move still succeeds. StateService stays the only state
+  mutator; the watcher is read-only.
+- `src/api/__main__.py`: `--playtest` / `--no-playtest` flag (`BooleanOptionalAction`, default
+  on); `build_server_app` attaches the watcher to `ctx.service` when playtest is on and
+  `ctx.bug_reports_dir` is set. No `app.py` / `context.py` edit (outside owns) - the watcher is
+  installed on `ctx.service` right after `create_app`.
+- `start.ps1`: header comment documents `--no-playtest` (nothing new passed to the backend).
+- `tests/test_playtest_watch.py` (new): CLI defaults, breach folder (`report.md`, `state.json`,
+  `state_before.json`, client.json auto/kind), dedup of the same breach, healthy commit writes
+  nothing, stalled state writes one stall report, `--no-playtest` writes nothing, watcher
+  exception does not fail the HTTP request.
+
+### QA
+
+- `uv run pytest -q tests/test_playtest_watch.py` -> 7 passed (after the fix below; the final
+  combined run also includes all 7).
+- `uv run pytest -q tests/test_playtest_watch.py tests/test_bug_report.py tests/test_api_double_submit.py tests/test_tickets.py`
+  -> 23 passed in 16.82s.
+- `uv run ruff check src/api/playtest_watch.py src/api/state_service.py src/api/__main__.py tests/test_playtest_watch.py`
+  -> No issues found.
+- `uv run mypy src/api tests/test_playtest_watch.py` -> No issues found.
+- `uv run pytest -q -n auto --dist worksteal --ignore=tests/engine` -> 11585 passed, 2 failed,
+  112 skipped in 517.48s. Both failures are outside this ticket's files and untouched here:
+  `tests/test_card_source_guard.py::test_no_disabled_action_card_alias_outside_assets`
+  (`scripts/api_schema_fuzz.py:120 cache`, T-0735 file) and
+  `tests/test_gen_lore_template.py::test_generated_files_are_in_sync` (generated lore template).
+- Performance: the per-commit check (`state_violations` + `describe_wait_reasons` with the
+  registry) measured ~0.63 ms on a 2-player ACTION state; read-only, no state mutation.
+- Skipped: manual playtest on `start.cmd` ("play two turns, `bug_reports/` unchanged") - it is
+  the manual check in Done when; the automated healthy-commit test covers the same path.
+- **Server restart required:** new CLI flag `--playtest` / `--no-playtest` and the `StateService`
+  watcher hook need a server restart (and the frontend/backend processes restarted with it).
+
+### Anti-vacuity
+
+- Disabled `self._watch_playtest(before, after)` in `src/api/state_service.py` `replace_state`
+  (commented out, edit tool only), ran
+  `uv run pytest -q tests/test_playtest_watch.py::test_breach_writes_one_folder_with_before_state tests/test_playtest_watch.py::test_stalled_state_writes_one_report`
+  -> 0 passed, 2 failed:
+  - `test_breach_writes_one_folder_with_before_state`: `tests/test_playtest_watch.py:92: assert 0 == 1` (`len(folders) == 1`)
+  - `test_stalled_state_writes_one_report`: `tests/test_playtest_watch.py:146: assert 0 == 1`
+- Restored the call, then re-ran `uv run pytest -q tests/test_playtest_watch.py ...` -> 23 passed
+  (and the full non-engine suite green except the two unrelated files above).
+
+### Open questions
+
+- None. (Note: in the watcher the "started game" guard is `bool(state.players)`, matching
+  `game_in_progress` in `app.py`; a setup-stage state has blocking setup waits so it is not a
+  stall.)

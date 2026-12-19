@@ -2,6 +2,9 @@
 #  Custodian Engine - uruchom backend + frontend jednym poleceniem.
 #  Uzycie:  w katalogu repo:  ./start.ps1   (lub kliknij start.cmd)
 #           ./start.ps1 --bot greedy      (argumenty leca do backendu, np. --bot/--network)
+#           ./start.ps1 --no-playtest     (playtest mode is on by default: after every move the
+#                                          server checks invariants/stalls and writes an auto bug
+#                                          report into bug_reports/; this flag turns it off)
 #
 #  Startuje backend (FastAPI :8000) i frontend (Vite :5173) w osobnych oknach,
 #  czeka az wstana i otwiera przegladarke na ekranie startowym.

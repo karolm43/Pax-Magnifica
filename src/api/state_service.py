@@ -8,10 +8,12 @@ prawdy, a frontend tylko odzwierciedla rozesłany stan.
 
 from __future__ import annotations
 
+import logging
 import time
 from collections.abc import Callable, Mapping, Sequence
 
 from src.api.connection_manager import ConnectionManager
+from src.api.playtest_watch import PlaytestWatch
 from src.api.schemas import GodModePatch, HistoryInfo, StateEnvelope
 from src.api.seats import Identity, current_author, current_identity
 from src.core import activity, card_hold, cooperative, reaction_pause, rules_hooks, step_settle
@@ -19,6 +21,8 @@ from src.core.event_store import EventStore, SnapshotDraft
 from src.core.game_state import GameState
 from src.core.registry import StaticDataRegistry
 from src.core.visibility import project_strict
+
+log = logging.getLogger(__name__)
 
 # Jeden wpis feedu aktywności: ``(seq, label, is_current, created_at, wpis)``.
 _ActivityEntry = tuple[int, str, bool, float | None, activity.Activity | None]
@@ -45,6 +49,8 @@ class StateService:
         # Cache feedu aktywności: ``(seq, wpisy)`` — unika ponownego parsowania JSON
         # każdego wpisu przy każdym odczycie ``/history/activity`` (H10).
         self._activity_cache: tuple[int | None, tuple[_ActivityEntry, ...]] | None = None
+        # Playtest mode (T-0745): called after every committed snapshot, only when installed.
+        self._playtest_watch: PlaytestWatch | None = None
         # Zapewnij, że historia ma co najmniej jedną migawkę (stan bazowy).
         if self._store.current() is None:
             self._store.commit(initial_state or GameState(), label="initial")
@@ -112,8 +118,9 @@ class StateService:
         before = (
             self._store.load(branch_from) if branch_from is not None else self._store.current()
         )
-        draft, _after = self._draft(state, label, settle=settle, before=before)
+        draft, after = self._draft(state, label, settle=settle, before=before)
         self._store.commit_many([draft], branch_from=branch_from)
+        self._watch_playtest(before, after)
         return self.envelope()
 
     def _draft(
@@ -162,13 +169,32 @@ class StateService:
             ValueError: Krok nielegalny wg reguł „po każdym kroku".
         """
         before = self._store.current()
+        previous = before
+        after: GameState | None = None
         drafts: list[SnapshotDraft] = []
         for index, (state, label) in enumerate(steps):
             do_settle = settle if isinstance(settle, bool) else settle[index]
-            draft, before = self._draft(state, label, settle=do_settle, before=before)
+            draft, after = self._draft(state, label, settle=do_settle, before=before)
+            before = after
             drafts.append(draft)
         self._store.commit_many(drafts, meta=meta)
+        if after is not None:
+            self._watch_playtest(previous, after)
         return self.envelope()
+
+    def set_playtest_watch(self, watch: PlaytestWatch | None) -> None:
+        """Install (or remove) the playtest watcher called after every committed snapshot."""
+        self._playtest_watch = watch
+
+    def _watch_playtest(self, before: GameState | None, after: GameState) -> None:
+        """Run the playtest watchdog on a fresh snapshot (T-0745); never fail the move."""
+        watch = self._playtest_watch
+        if watch is None:
+            return
+        try:
+            watch.after_commit(before, after)
+        except Exception:  # noqa: BLE001 — a broken watcher must not break the player's move
+            log.warning("Playtest watcher failed; the move still succeeded", exc_info=True)
 
     def replace_store_with(
         self,

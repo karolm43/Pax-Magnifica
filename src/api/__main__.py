@@ -36,6 +36,7 @@ from src.api.app import create_app
 from src.api.bot_runner import BotChoiceError, BotOverride, bot_override_from_cli
 from src.api.context import DEFAULT_LAB_DIR
 from src.api.lobby_discovery import DISCOVERY_PORT
+from src.api.playtest_watch import PlaytestWatch
 from src.api.saves import SaveManager
 from src.core import game_clock
 from src.core.event_store import EventStore
@@ -172,6 +173,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="miejsca bota przejmują pełną kontrolę w nowych grach (--no-bot-autonomy: bot "
         "pasywny); bez flagi decyduje engine_config.json",
     )
+    parser.add_argument(
+        "--playtest",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="playtest mode: after every committed move check the runtime invariants and for a "
+        "stall, and write an auto bug report into bug_reports/ (default on; --no-playtest turns "
+        "it off)",
+    )
     return parser
 
 
@@ -218,6 +227,22 @@ def build_server_app(
         public_port=public_port,
         release=release,
     )
+    ctx = server_app.state.ctx
+    # Playtest mode (T-0745): every committed move is also a test - live invariants + stall
+    # watchdog writing an auto bug report into bug_reports/. CLI default is on; --no-playtest off.
+    if bool(getattr(args, "playtest", True)) and ctx.bug_reports_dir is not None:
+        ctx.service.set_playtest_watch(
+            PlaytestWatch(
+                root=ctx.bug_reports_dir,
+                registry=lambda: ctx.registry,
+                save_name=lambda: ctx.save_name,
+                now=ctx.service.now,
+                history=lambda limit: [
+                    (seq, label, author)
+                    for seq, label, author, _state in ctx.service.recent_steps(limit)
+                ],
+            )
+        )
     server_app.state.ctx.save_name = path.name
     print(f"[save] {'Resumed game from' if resumed else 'New save file'} {path}")
     if bot_override is not None:
