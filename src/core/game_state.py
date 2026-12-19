@@ -2016,6 +2016,37 @@ class GameState(BaseModel):
     # Ślad Sustain Damage poza walką (Space Cannon Offense): ``{player, base_type, count, by,
     # position}`` - okno Direct Hit trwa do następnego kroku Space Cannon (RULES.md 53.5.c).
     sustain_trace: list[dict[str, Any]] = Field(default_factory=list)
+
+    @field_validator("sustain_trace", mode="after")
+    @classmethod
+    def _validate_sustain_trace(
+        cls, value: list[dict[str, Any]]
+    ) -> list[dict[str, Any]]:
+        """Refuse a malformed sustain record at ingestion (save load, ``PUT /state``).
+
+        Readers index the keys directly (``reactions_combat``), so a record without them
+        must fail here with a readable error instead of a 500 on every later request.
+        """
+        for index, record in enumerate(value):
+            for key in ("player", "base_type", "by", "position"):
+                if key not in record:
+                    raise ValueError(
+                        f"sustain_trace record {index} is missing required key {key!r}"
+                    )
+                if not isinstance(record[key], str):
+                    raise ValueError(
+                        f"sustain_trace record {index} key {key!r} must be a string"
+                    )
+            if "count" not in record:
+                raise ValueError(
+                    f"sustain_trace record {index} is missing required key 'count'"
+                )
+            count = record["count"]
+            if isinstance(count, bool) or not isinstance(count, int) or count <= 0:
+                raise ValueError(
+                    f"sustain_trace record {index} key 'count' must be a positive integer"
+                )
+        return value
     # Generator losowy silnika (rzuty kośćmi — ``core/dice.py``). ``rng_seed`` = 0 oznacza
     # „jeszcze nie zasiane": pierwszy rzut losuje ziarno i zapisuje je w stanie. Ziarno +
     # licznik są częścią stanu, więc Undo/Redo i powtórka migawki dają TE SAME wyniki.

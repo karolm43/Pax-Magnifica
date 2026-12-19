@@ -45,6 +45,67 @@ def test_gamestate_json_roundtrip() -> None:
     assert restored.asks[0].kind == "table_open"
 
 
+def _sustain_record(**overrides: Any) -> dict[str, Any]:
+    record: dict[str, Any] = {
+        "player": "p1",
+        "base_type": "dreadnought",
+        "by": "p2",
+        "position": "000",
+        "count": 1,
+    }
+    record.update(overrides)
+    return record
+
+
+def test_sustain_trace_rejects_empty_record() -> None:
+    with pytest.raises(ValueError, match="missing required key 'player'"):
+        GameState.model_validate({"sustain_trace": [{}]})
+
+
+def test_sustain_trace_rejects_record_without_player() -> None:
+    record = _sustain_record()
+    del record["player"]
+    with pytest.raises(ValueError, match="missing required key 'player'"):
+        GameState.model_validate({"sustain_trace": [record]})
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("player", 1),
+        ("base_type", None),
+        ("by", []),
+        ("position", 0),
+        ("count", 0),
+        ("count", -1),
+        ("count", "1"),
+        ("count", True),
+    ],
+)
+def test_sustain_trace_rejects_bad_field_values(key: str, value: Any) -> None:
+    with pytest.raises(ValueError, match=key):
+        GameState.model_validate({"sustain_trace": [_sustain_record(**{key: value})]})
+
+
+def test_sustain_trace_accepts_battle_sustain_records() -> None:
+    from src.core.battle import sustain_records
+
+    records = sustain_records(
+        {"player": "p1", "base_type": "dreadnought", "by": "p2", "position": "000"},
+        2,
+        None,
+    )
+    assert GameState.model_validate({"sustain_trace": records}).sustain_trace == records
+
+
+def test_sustain_trace_json_roundtrip_is_unchanged() -> None:
+    trace = [_sustain_record(zone="space"), _sustain_record(count=2, galvanized=True)]
+    state = GameState(sustain_trace=trace)
+    restored = GameState.model_validate_json(state.model_dump_json())
+    assert restored == state
+    assert restored.sustain_trace == trace
+
+
 def test_gamestate_clone_is_independent() -> None:
     state = GameState(players={"p1": PlayerState(player_id="p1", victory_points=1)})
     clone = state.clone()

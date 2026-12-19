@@ -269,6 +269,14 @@ def test_put_state_replaces_and_records_history(client: TestClient) -> None:
     assert body["history"]["can_undo"] is True
 
 
+def test_put_state_rejects_malformed_sustain_trace(client: TestClient) -> None:
+    """T-0753: a broken Direct Hit / sustain record is refused on ingest (422, not 500)."""
+    payload = GameState().model_dump(mode="json")
+    payload["sustain_trace"] = [{}]
+    resp = client.put("/state", json=payload)
+    assert resp.status_code == 422
+
+
 # --- POST /god-mode/patch -----------------------------------------------
 
 
