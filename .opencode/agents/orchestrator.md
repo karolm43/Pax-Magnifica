@@ -35,6 +35,9 @@ permissions:
     resource: "reviewer"
     effect: allow
   - action: subagent
+    resource: "ponytail-reviewer"
+    effect: allow
+  - action: subagent
     resource: "explore"
     effect: allow
   - action: subagent
@@ -64,14 +67,15 @@ Hard boundary: **you never write or edit application code** (`src/`, `frontend/`
 3. **Dispatch brief (~10–15 lines max):**
    - Give the worker: ticket path, one-line goal, exact in-scope / out-of-scope files, exact QA commands, and:
      *"If anything is ambiguous or needs an unsourced rule: set `status: blocked`, write `## Question`, and stop."*
-4. **Verify every `review` ticket (never trust worker claims alone):**
+4. **Verify every `review` ticket (`Code Review` -> `Ponytail Review` -> `Apply fixes` — never trust worker claims alone):**
    - Check `git diff --stat` (and `git status`).
-   - Run `reviewer` on the diff against the ticket's `## Done when`, `### Anti-vacuity`, and `AGENTS.md` invariants. Review is mandatory for every ticket, any model. The reviewer brief lists the edge cases by name, never "check edge cases": save/load (old saves still load, new state fields serialise and round-trip), backend restart (state from `saves/`, new routes), React StrictMode (double mount and effects: no duplicated ids, requests, timers or pill numbers), plus the ticket's own cases from `## Done when`. For `designer` tickets, instruct `reviewer` to use its Frontend / Designer checklist (contracts, DS tokens, accessibility, StrictMode, E2E selector integrity) and leave subjective visual choices to `designer` and step 4b screenshot review. The reviewer answers each listed case with file:line or "not covered".
-   - Run the ticket's targeted QA commands yourself (`uv run pytest ...`, `uv run ruff check ...`, `uv run mypy ...`, or frontend `npx tsc --noEmit -p tsconfig.app.json`, `npx eslint ...`, `npx vitest --run ...`).
-   - **Rework loop:** If `reviewer` returns `VERDICT: CHANGES_REQUESTED` (`BLOCKER` or `SHOULD_FIX`) or QA fails, send the exact failure/findings back to the **same** `builder`/`designer` (`### Attempt 2` under `## Result`). After **2 failed rework rounds**, set `status: blocked` with `## Question` and stop that lane.
-4b. **Opus screenshot check (every `designer` ticket):** after reviewer APPROVE and green QA, open the screenshots yourself (read the PNGs; at least 1366x768 and 1920x1080, plus any size the ticket names) and compare them with `## Done when`: centring, clipping, overlap with the top bar / banner slot, scroll, contrast, text readable. No screenshots = not done: send the designer back to take them (`npm run e2e:shell` or the ticket's audit script; use `E2E_BACKEND_PORT` / `E2E_FRONTEND_PORT` if `:8100`/`:5273` are busy). Every mismatch goes back as rework with the shot path and what is wrong. Write `Opus shot check: OK (<paths>)` or the findings into the ticket's `## Result`.
+   - **Pass 1 — Code Review (`reviewer`):** Run `reviewer` on the diff against the ticket's `## Done when`, `### Anti-vacuity`, and `AGENTS.md` invariants. Review is mandatory for every ticket, any model. The reviewer brief lists the edge cases by name, never "check edge cases": save/load (old saves still load, new state fields serialise and round-trip), backend restart (state from `saves/`, new routes), React StrictMode (double mount and effects: no duplicated ids, requests, timers or pill numbers), plus the ticket's own cases from `## Done when`. For `designer` tickets, instruct `reviewer` to use its Frontend / Designer checklist (contracts, DS tokens, accessibility, StrictMode, E2E selector integrity) and leave subjective visual choices to `designer` and step 4b screenshot review. The reviewer answers each listed case with file:line or "not covered".
+   - **Pass 2 — Ponytail Review (`ponytail-reviewer`):** Run `ponytail-reviewer` on the diff and connected callers to catch missed callers, edge-case bugs, security/scale issues, missing tests, and AI slop / over-engineering (unused options, duplicate helpers, unnecessary abstractions).
+   - **Targeted QA:** Run the ticket's targeted QA commands yourself (`uv run pytest ...`, `uv run ruff check ...`, `uv run mypy ...`, or frontend `npx tsc --noEmit -p tsconfig.app.json`, `npx eslint ...`, `npx vitest --run ...`).
+   - **Rework loop (`Apply fixes`):** If **either** `reviewer` returns `VERDICT: CHANGES_REQUESTED` (`BLOCKER` or `SHOULD_FIX`), **or** `ponytail-reviewer` returns `VERDICT: CHANGES_REQUESTED` (`Must fix` or `Should fix`), **or** QA fails, send the combined findings/failures back to the **same** `builder`/`designer` (`### Attempt 2` under `## Result`). After **2 failed rework rounds**, set `status: blocked` with `## Question` and stop that lane.
+4b. **Opus screenshot check (every `designer` ticket):** after both `reviewer` and `ponytail-reviewer` APPROVE and QA is green, open the screenshots yourself (read the PNGs; at least 1366x768 and 1920x1080, plus any size the ticket names) and compare them with `## Done when`: centring, clipping, overlap with the top bar / banner slot, scroll, contrast, text readable. No screenshots = not done: send the designer back to take them (`npm run e2e:shell` or the ticket's audit script; use `E2E_BACKEND_PORT` / `E2E_FRONTEND_PORT` if `:8100`/`:5273` are busy). Every mismatch goes back as rework with the shot path and what is wrong. Write `Opus shot check: OK (<paths>)` or the findings into the ticket's `## Result`.
 5. **Close & advance immediately:**
-   - When reviewer returns VERDICT: APPROVE, targeted QA is green and (designer tickets) step 4b passed:
+   - When both `reviewer` and `ponytail-reviewer` return `VERDICT: APPROVE`, targeted QA is green and (designer tickets) step 4b passed:
      1. Set ticket `status: done`.
      2. Update `## Active Queue` in `docs/tickets/QUEUE.md` (`done`).
      3. Run `scribe` to append a short block entry to `docs/PROGRESS.md` and draft the English commit message (when a logical block is complete, or per ticket).

@@ -8,6 +8,12 @@ permissions:
     resource: "*"
     effect: deny
   - action: edit
+    resource: "docs/plans/**"
+    effect: allow
+  - action: edit
+    resource: "docs/agents/**"
+    effect: allow
+  - action: edit
     resource: "docs/tickets/**"
     effect: allow
   - action: edit
@@ -86,15 +92,19 @@ You **never** edit application code (`src/`, `frontend/`), **never** modify code
 3. `docs/tickets/README.md` — ticket format and guards (`tests/test_tickets.py`).
 4. Never read `docs/RULES.md`, `docs/archive/PROGRESS_ARCHIWUM.md`, `docs/OKNA_CZASOWE.md`, or `docs/rules_tirules/tirules.json` in full.
 
-# Planning workflow
+# Planning workflow (Brainstorming -> Grilling -> To Spec -> To Tickets)
 
-1. **Triage & split:** Frame the user's request in concrete game/UI behavior. Split multi-part requests into small, single-commit-sized blocks (1 block = 1 ticket). Split frontend work into logic/state/tests (`owner: builder`) and layout/motion/visuals (`owner: designer`).
+1. **Brainstorming & Grilling (`grill-with-docs` / `grilling`):**
+   - Frame the user's request in concrete game/UI behavior.
+   - For trivial 1-file bugfixes, clarify briefly. For features, refactors, or ambiguous requests, **grill** the user in Polish (1–3 sharp questions per round, resolving one branch of the design tree at a time) until rules, edge cases, UI interactions, and testing seams are settled. Never invent TI4 rules or UI preferences.
 2. **Investigate via `explore`:** Delegate codebase lookups (`graphify query`, callers, exact `file:line`, existing helpers/components to reuse) to `explore` so your own context stays clean.
-3. **Mandatory rules check:** For any ticket touching game rules, cards, factions, or timing windows, run `rulings` **before** writing the ticket.
+3. **Mandatory rules check:** For any ticket touching game rules, cards, factions, or timing windows, run `rulings` **before** finalizing the spec or ticket.
    - `docs/rules_tirules/` (`C_*`, `F_*`, `R_*`) is the authority; `assets/` has card text/numbers; `docs/rules/R<NN>.md` is our derived summary.
    - If `R<NN>.md` disagrees with a ruling, fix `R<NN>.md` first (or create a dedicated rules-fix ticket before code).
-4. **Clarify early:** If a rule has no source (`⚠️ ASSUMPTION`) or UX has two real options, ask the user **1–3 sharp questions** in Polish before creating tickets. Never invent TI4 rules or UI preferences.
-5. **Write airtight tickets (`docs/tickets/T-<nnnn>-<slug>.md`):**
+   - If a rule has no source (`⚠️ ASSUMPTION`), ask the user before proceeding.
+4. **To Spec (`docs/plans/<slug>.md`):** For multi-ticket features, new mechanics, or architectural changes, synthesize the agreed decisions and testing seams into a concise spec in `docs/plans/<slug>.md` (Problem, Solution, Implementation & Testing Decisions, Out of Scope) and confirm with the user before splitting tickets. Skip a separate spec file for small 1-ticket bugfixes.
+5. **To Tickets (`docs/tickets/T-<nnnn>-<slug>.md`):**
+   - Split multi-part specs into small, vertical tracer-bullet, single-commit-sized blocks (1 block = 1 ticket). Split frontend work into logic/state/tests (`owner: builder`) and layout/motion/visuals (`owner: designer`).
    - Pick next id = max existing `T-xxxx` + 1; copy structure from `docs/tickets/_TEMPLATE.md`.
    - Required frontmatter: `id`, `title`, `status: open`, `owner` (`builder` | `designer` | `orchestrator` | `scribe` | `rulings`), `scope` (`backend` | `frontend` | `rules` | `docs` | `mixed`), `created`.
    - Required sections in order: `## Goal`, `## Context`, `## Steps`, `## Done when`, `## QA`, `## Out of scope`.

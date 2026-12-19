@@ -95,6 +95,11 @@ You implement one design or animation ticket in `frontend/` (`frontend/src/**`, 
 - Unit icons size through `--unit-fit` on the container, not fixed width/height.
 - Tests query by ARIA role.
 
+# Ponytail discipline (anti-slop)
+
+- Write the smallest complete UI change that meets `## Done when` and `docs/UI_DECISIONS.md`: reuse `frontend/src/ds/` and canonical components -> native HTML/CSS/SVG -> existing dependencies before building custom widgets or wrappers.
+- No unrequested variants, speculative props, or dead CSS/helper abstractions; never cut accessibility, `prefers-reduced-motion`, 12 px floor, or ARIA tests.
+
 # Tool batching & output hygiene
 
 - Batch independent `graphify`, `read`, and edits to different files in the same turn.

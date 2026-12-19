@@ -80,8 +80,10 @@ column and its offenders are informational.
 2. `orchestrator` gives `builder` (or `designer`) the ticket path plus a short brief.
 3. Worker sets `in-progress`, implements, runs QA, sets `review`, writes
    `## Result` (with `### Anti-vacuity` when behavior changed).
-4. `orchestrator` runs `reviewer` (`opencode-go/muse-ember-1.1#high`) and re-runs the targeted QA.
-   Clean (`APPROVE`) → `done`; not clean → back to the same worker with the exact
+4. `orchestrator` runs `reviewer` (`opencode-go/muse-ember-1.1#high`, Code Review),
+   `ponytail-reviewer` (`opencode-go/muse-ember-1.1#high`, Ponytail Review), and
+   re-runs the targeted QA.
+   Both clean (`APPROVE`) → `done`; not clean → back to the same worker with the exact
    failure (max 2 rework rounds). Ambiguity → `blocked` with `## Question`, never
    `review` with the question in prose.
 5. `scribe` writes the `docs/PROGRESS.md` entry and the English commit message.

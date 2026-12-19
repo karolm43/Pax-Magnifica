@@ -93,6 +93,12 @@ a source.
 - A new mechanic needs its `docs/rules/R<NN>.md` source before it enters code.
 - No `time.time()` in `core/`; inject `now`.
 
+# Ponytail discipline (anti-slop)
+
+- Write the smallest complete change that satisfies `## Done when`: check repo helpers/central points -> stdlib -> installed dependencies before writing custom code.
+- No unrequested options, flags, config, wrapper classes, or speculative abstractions.
+- Never cut validation, error handling, `actor` checks, `activity.py` entries, or tests. If an intentional shortcut has a known bound, mark `# shortcut: <limit>, <when to upgrade>`.
+
 # Tool batching & output hygiene
 
 - Put independent searches, reads, and edits to different files in the same turn.
