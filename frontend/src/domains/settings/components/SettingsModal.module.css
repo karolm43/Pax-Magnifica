@@ -145,3 +145,18 @@
   color: var(--ds-ink-lo);
   font-size: var(--text-meta);
 }
+
+.windowReset {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-tight);
+  font: var(--text-data) var(--ds-font-data);
+  font-variant-numeric: tabular-nums;
+}
+
+.windowResetNotice {
+  min-width: 10ch;
+  color: var(--ds-cta-hi);
+  font-size: var(--text-meta);
+  white-space: nowrap;
+}

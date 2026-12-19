@@ -97,6 +97,12 @@ const devRoutes = import.meta.env.DEV
         lazy: () =>
           import("./pages/DevSceneFxPage").then((m) => ({ Component: m.DevSceneFxPage })),
       },
+      {
+        // Every window slot at its default place at once, with the banner and rail states (T-0739).
+        path: "/dev/slots",
+        lazy: () =>
+          import("./pages/DevSlotsPage").then((m) => ({ Component: m.DevSlotsPage })),
+      },
     ]
   : [];
 

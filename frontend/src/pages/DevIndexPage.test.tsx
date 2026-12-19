@@ -141,6 +141,10 @@ describe("/dev index", () => {
       "href",
       "/dev/ui",
     );
+    expect(screen.getByRole("link", { name: /Window slots board/ })).toHaveAttribute(
+      "href",
+      "/dev/slots",
+    );
   });
 
   it("links the wall of every unit preview (T-0171)", () => {

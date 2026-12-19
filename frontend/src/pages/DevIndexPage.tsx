@@ -176,6 +176,10 @@ export function DevIndexPage() {
             <span className={styles.label}>Component gallery</span>
             <code className={styles.id}>windows, forms, decision frames, notices</code>
           </Link>
+          <Link to="/dev/slots" className={styles.head}>
+            <span className={styles.label}>Window slots board</span>
+            <code className={styles.id}>every slot at once, ?banner=1, ?activity=1</code>
+          </Link>
         </section>
       </main>
     </div>

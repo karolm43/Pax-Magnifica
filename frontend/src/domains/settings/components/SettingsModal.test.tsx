@@ -58,6 +58,23 @@ describe("SettingsModal", () => {
     expect(slider).toHaveAttribute("aria-valuetext", "100%");
   });
 
+  // T-0739: one click puts every window and minimized pill back at its default place.
+  it("resets every saved window position and confirms in a polite live region", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem("windowSlot.v1:decision", JSON.stringify({ x: 120, y: 80 }));
+    localStorage.setItem("minimizedPill.pos.v2:x", JSON.stringify({ x: 10, y: 20 }));
+    render(<SettingsModal opened onClose={() => {}} />);
+    await user.click(screen.getByRole("tab", { name: "Display" }));
+
+    await user.click(screen.getByRole("button", { name: "Reset window positions" }));
+
+    expect(localStorage.getItem("windowSlot.v1:decision")).toBeNull();
+    expect(localStorage.getItem("minimizedPill.pos.v2:x")).toBeNull();
+    const notice = screen.getByText("Windows reset");
+    expect(notice).toBeVisible();
+    expect(notice).toHaveAttribute("aria-live", "polite");
+  });
+
   // T-0080: the eight variant switches are gone; PAX lives in the menu and the setup wizard.
   it("has no Variants tab", () => {
     render(<SettingsModal opened onClose={() => {}} />);

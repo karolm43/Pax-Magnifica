@@ -15,6 +15,7 @@ import {
 import { AudioSettingsPanel } from "@/shared/audio/AudioSettingsPanel";
 import { FACTION_FX_LEVELS, type FactionFxLevel } from "@/shared/motion/factionFx";
 import { computeAutoScale, effectiveScale } from "@/state/uiScale";
+import { resetAllWindowPositions } from "@/shared/layout/windowSlots";
 import styles from "./SettingsModal.module.css";
 
 /*
@@ -161,6 +162,13 @@ export function SettingsModal({ opened, onClose, gameId }: SettingsModalProps) {
     return () => window.removeEventListener("resize", onResize);
   }, []);
   const uiEffectiveScale = effectiveScale(uiAutoScale, settings.uiScale);
+  // T-0739: a short polite confirmation after the reset button (cleared by its own timer).
+  const [windowsReset, setWindowsReset] = useState(false);
+  useEffect(() => {
+    if (!windowsReset) return;
+    const timer = window.setTimeout(() => setWindowsReset(false), 2500);
+    return () => window.clearTimeout(timer);
+  }, [windowsReset]);
 
   return (
     <AppModal opened={opened} onClose={onClose} title="Settings" size={700} padding={0}
@@ -336,6 +344,25 @@ export function SettingsModal({ opened, onClose, gameId }: SettingsModalProps) {
                 </Button>
                 <span className={styles.scaleSummary} aria-live="polite">
                   Auto {Math.round(uiAutoScale * 100)}% · Effective {Math.round(uiEffectiveScale * 100)}%
+                </span>
+              </span>
+            </SettingRow>
+            <SettingRow
+              label="Window positions"
+              description="Put every window back in its default place. Saved in this browser only."
+            >
+              <span className={styles.windowReset}>
+                <Button
+                  size="xs"
+                  onClick={() => {
+                    resetAllWindowPositions();
+                    setWindowsReset(true);
+                  }}
+                >
+                  Reset window positions
+                </Button>
+                <span className={styles.windowResetNotice} aria-live="polite">
+                  {windowsReset ? "Windows reset" : ""}
                 </span>
               </span>
             </SettingRow>

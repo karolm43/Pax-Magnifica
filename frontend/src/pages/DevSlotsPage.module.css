@@ -1,0 +1,148 @@
+/*
+ * /dev/slots (T-0739) - empty board plus every window slot placeholder at its default place.
+ * The placeholders borrow the real windows' default-positioning classes; this file only adds the
+ * placeholder label chrome, the reserved chrome drawings and the board.
+ */
+
+.root {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: var(--ds-page);
+  color: var(--ds-ink);
+  font-family: var(--ds-font-text);
+}
+
+.board {
+  position: fixed;
+  inset: var(--map-viewport-top) 0 0 0;
+  background:
+    radial-gradient(circle at 50% 45%, var(--ds-ground-2), transparent 72%),
+    var(--ds-page);
+  pointer-events: none;
+}
+
+.topBar {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: var(--z-app-header);
+  display: grid;
+  place-items: center;
+  height: var(--map-viewport-top);
+  border-bottom: 1px solid var(--ds-h22);
+  background: var(--ds-ground-2);
+  color: var(--ds-ink-lo);
+  font-size: var(--text-data);
+  pointer-events: none;
+}
+
+.handDock {
+  position: fixed;
+  left: calc((100% - var(--activity-w, 0px)) / 2);
+  bottom: 0;
+  transform: translateX(-50%);
+  z-index: var(--z-bottom-dock);
+  display: grid;
+  place-items: center;
+  width: min(880px, calc(calc(100vw / var(--ui-scale)) - var(--activity-w, 0px) - 24px));
+  height: 54px;
+  border: 1px solid var(--ds-h22);
+  border-bottom: 0;
+  border-radius: var(--ds-radius-md) var(--ds-radius-md) 0 0;
+  background: var(--ds-ground);
+  color: var(--ds-ink-lo);
+  font-size: var(--text-data);
+  pointer-events: none;
+}
+
+.rail {
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  color: var(--ds-ink-lo);
+  font-size: var(--text-data);
+  text-align: center;
+  pointer-events: none;
+}
+
+.bannerText {
+  color: var(--ds-ink-hi);
+  font-size: var(--text-data);
+}
+
+/* Placeholder chrome on top of whichever real default class the box carries. */
+[data-window-slot].placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 0;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  text-align: left;
+  font-family: var(--ds-font-text);
+  pointer-events: auto;
+  outline: 2px dashed var(--ds-h35);
+  outline-offset: -2px;
+}
+
+.slotHead {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 24px;
+  padding: 3px 8px;
+  border-bottom: 1px solid var(--ds-h14);
+  background: var(--ds-tex-rail);
+  color: var(--ds-ink-hi);
+  font-size: var(--text-data);
+  font-weight: var(--weight-title);
+  cursor: grab;
+  user-select: none;
+}
+
+.slotHead:active {
+  cursor: grabbing;
+}
+
+.slotName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.slotSize {
+  flex: none;
+  font-family: var(--ds-font-data);
+  font-size: var(--text-meta);
+  color: var(--ds-ink-lo);
+}
+
+.slotBody {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  padding: 8px;
+  background: color-mix(in oklab, var(--ds-ground) 88%, transparent);
+  color: var(--ds-ink-lo);
+  font-family: var(--ds-font-data);
+  font-size: var(--text-data);
+  white-space: nowrap;
+}
+
+/* The decision box is 720 px tall until the viewport's floating max-height (AppModal) caps it. */
+.decisionBox {
+  height: min(
+    720px,
+    calc(
+      var(--vh-ui) -
+        max(var(--map-viewport-top, 0px) + 8px, var(--banner-slot-h, 0px) + 8px) -
+        var(--hand-dock-clear, 54px) - 16px
+    )
+  );
+}
