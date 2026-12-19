@@ -1,7 +1,7 @@
 ---
 id: T-0734
 title: API tests - the same move sent twice or at the same time never corrupts the game
-status: open
+status: done
 owner: builder
 scope: backend
 created: 2026-12-19
@@ -54,3 +54,62 @@ uv run pytest -q tests/test_tickets.py
 
 - Any change in `src/**` (fixes come as separate tickets).
 - Network-level tests with real sockets.
+
+## Result
+
+Changed files:
+- `+tests/test_api_double_submit.py` - six API double-submit/concurrency scenarios, built through
+  `create_app(registry=..., store=EventStore(":memory:"), now=...)` with an async `httpx2` client;
+  each move covers (a) sequential duplicate, (b) concurrent `asyncio.gather` duplicate against a
+  single-apply reference plus `check_invariants` / `Invariants` from `tests/engine/fuzz.py`, and
+  (c) stale re-post after another player's move (with the prepared request first proven legal on
+  a clone of the starting state).
+
+QA commands and outcome:
+- `uv run pytest -q tests/test_api_double_submit.py` - 6 passed.
+- `uv run ruff check tests/test_api_double_submit.py` - no issues.
+- `uv run mypy tests/test_api_double_submit.py` - no issues.
+- `uv run pytest -q tests/test_tickets.py` - 6 passed (run together with the new test file: 12 passed).
+
+Skipped checks: full backend suite / `src/**` QA (only tests changed; shared CPU with the running
+fuzz job); network-level socket tests (out of scope).
+
+Findings (no `src/**` failures found; no `xfail` needed):
+- `strategy/pick` (`strategy:pick:p2:1`) - sequential duplicate 200 then 422 (`Initiative card 1 is
+  already taken.`), concurrent 200 + 422 (one applied, history once), stale after other player's
+  pick 200 then 422. State diff on first apply: card 1 assigned to p2, next picker p1; duplicate /
+  stale diffs: none.
+- `tactical/activate` (`tactical:activate:102`) - sequential 200 then 422 (`Cannot activate a
+  system that already contains your command token.`), concurrent 200 + 422, stale after p1 ends
+  turn and p2 activates another system 200 then 403. State diff on first apply: p1 tactical CC -1,
+  command token on 102, active system set; duplicate / stale diffs: none.
+- `turn/end` (`turn:end`) - sequential 200 then 403 (`Turn: ... may not do this (allowed: ...)`),
+  concurrent 200 + 403, stale after p2's activation 200 then 403. State diff on first apply:
+  active player p1 -> p2, active system cleared; duplicate / stale diffs: none.
+- `action-card/play` (`action-card:fs1`) - sequential 200 then 422 (`You do not have Flank Speed in
+  your hand.`), concurrent 200 + 422, stale after end turn + p2 activation 200 then 422. State diff
+  on first apply: fs1 leaves p1 hand to action-card discard and its lasting effect is registered
+  (`held: false`); duplicate / stale diffs: none.
+- `agenda/vote` (`agenda:vote:p2`) - sequential 200 then 422 (next voter / already voted), concurrent
+  200 + 422, stale after p1 votes 200 then 422. State diff on first apply: p2 vote recorded and its
+  vote planet exhausted; duplicate / stale diffs: none.
+- `reaction-pause/pass` (`reaction-pause:pass:p1`) - sequential 200 then 422 (`The Federation of Sol
+  (red) has already passed.`), concurrent 200 + 422, stale after p2 passes and closes the pause
+  200 then 422 (`Nobody is waiting for reactions right now.`). State diff on first apply: passed list
+  gains p1 (plus the existing presence snapshot); duplicate / stale diffs: none (concurrent history
+  and Activity content match the single-apply reference exactly).
+
+### Anti-vacuity
+
+Test: `tests/test_api_double_submit.py::test_double_submit_activate_system`.
+Temporarily added a duplicate commit right after the second identical POST in `_check_sequential`:
+`app.state.ctx.service.replace_state(GameState.model_validate(after_first_state), label=scenario.move_label)`
+(simulates a duplicate handler committing the move snapshot a second time). Captured failure:
+```
+tests/test_api_double_submit.py:337: in _check_sequential
+E   AssertionError: sequential duplicate added a history snapshot
+E   assert 4 == 3
+```
+Removed the temporary hunk and re-ran: `uv run pytest -q tests/test_api_double_submit.py
+tests/test_tickets.py` -> 12 passed (6 new + 6 ticket guard). No production code was changed or
+reverted (this ticket is test-only).
