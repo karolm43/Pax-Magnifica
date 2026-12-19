@@ -52,6 +52,7 @@ See `AGENTS.md` Frontend conventions (user decision 2026-12-09); the rule is not
   capped to its column and scrolls inside. Windows open at the same time never overlap, except that below
   2560x1440 the decision window keeps a readable minimum (~720 px) and may cover the waiting windows of
   `DECISION_MAY_COVER`. Nothing, the decision window included, covers the top bar or the banner slot.
+- The slot layout is guarded by `frontend/e2e/window-slots.e2e.ts` (T-0741).
 ## (f) Balanced layout, no jumping
 
 Windows stay good-looking, and are balanced where balance makes sense. This is **not** "mirror everything":
