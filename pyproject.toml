@@ -23,6 +23,7 @@ dev = [
     "pytest-xdist>=3.8.0",
     "pytest-testmon>=2.3.0",
     "pytest-timeout>=2.3",
+    "schemathesis>=4.36.4",
 ]
 
 [build-system]

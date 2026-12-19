@@ -1,7 +1,7 @@
 ---
 id: T-0735
 title: API schema fuzz - every endpoint answers malformed input with 4xx, never 500 (Schemathesis)
-status: open
+status: done
 owner: builder
 scope: backend
 created: 2026-12-19
@@ -59,3 +59,70 @@ uv run pytest -q tests/test_tickets.py
 
 - 2026-12-19 (orchestrator session, Polish: "zgadzam się na schemathesis"): the user approved Schemathesis as a dev
   dependency. Start only after the T-0721 PAX regeneration ends (`uv add` rewrites the venv the running fuzz uses).
+
+## Result
+
+- Changed files:
+  - `pyproject.toml` — added `schemathesis>=4.36.4` to `[project.optional-dependencies] dev`
+    (`uv add --optional dev schemathesis`; the project's dev extra is the optional-dependencies group
+    used by `uv sync --extra dev`).
+  - `uv.lock` — only new packages (schemathesis 4.36.4 + requests/urllib3/certifi/charset-normalizer/
+    werkzeug/graphql-core/hypothesis-graphql/jsonschema-rs/markdown-it-py/markupsafe/mdurl/
+    pyrate-limiter/rich/tomli/harfile). No existing package version changed; in particular
+    fastapi, starlette, pydantic, httpx2, hypothesis, pytest stayed at their previous locked versions.
+  - `scripts/api_schema_fuzz.py` (new) — in-process app (temp saves/bug-reports/lab, in-memory
+    store, fixed clock), 3-player official game, `X-Actor-Id`, Schemathesis 4.36.4 fuzzing phase
+    only with `not_a_server_error`, `--minutes`/`--max-examples`/`--seed`, writes
+    `fuzz_reports/api_schema/<stamp>/report.json` (route, method, path, query, payload, status,
+    exception type, traceback head, curl, per-route summary) and prints a per-route summary.
+  - `docs/audit/2026-12-19/API_SCHEMA_FUZZ.md` (new) — the 20-minute findings: 7 distinct 5xx
+    (route + method + exception type) with reproducer payloads, plus report path and seed.
+  - `fuzz_reports/api_schema/**` — local reports (git-ignored); referenced 20-minute report:
+    `fuzz_reports/api_schema/2026-12-19T13-56-17/report.json`.
+  - No `src/**` change (out of scope).
+- QA (run this session, final tree):
+  - `uv sync --extra dev` — Resolved 71 packages / Checked 68 packages, up to date.
+  - `uv run ruff check scripts/api_schema_fuzz.py` — No issues found.
+  - `uv run mypy scripts/api_schema_fuzz.py` — No issues found.
+  - `uv run python scripts/api_schema_fuzz.py --minutes 2` — exit 0, 245/245 routes seen,
+    2 distinct 5xx on this random seed (`POST /lobby/watch` TypeError, `GET /transactions/state`
+    KeyError 'p3'); report `fuzz_reports/api_schema/2026-12-19T14-18-54/report.json`.
+  - `uv run pytest -q tests/test_tickets.py` — 6 passed.
+  - Audit run: `uv run python scripts/api_schema_fuzz.py --minutes 20` (defaults
+    `--max-examples 20`, seed `645207649`) — stop `max_time` at 1200.0 s, 245/245 routes seen,
+    4424 success / 33 failure / 1101 skip scenarios, 0 engine errors, 7 distinct 5xx; report
+    `fuzz_reports/api_schema/2026-12-19T13-56-17/report.json`.
+- ### Anti-vacuity
+  - Same fixed seed `1089658963`, `--minutes 2`. Temporarily changed
+    `scripts/api_schema_fuzz.py` config hunk `"not_a_server_error": {"enabled": True}` →
+    `{"enabled": False}`; run output: `Distinct 5xx findings (route + method + exception type): 0`
+    (report `2026-12-19T13-51-59`; no failure scenarios). Restored `enabled: True`; same command
+    output: `Distinct 5xx findings (route + method + exception type): 1`, line
+    `  POST /lobby/watch: status=500 TypeError x7 | TypeError: comparing strings with non-ASCII
+    characters is not supported` (report `2026-12-19T13-54-07`). No `git stash`/`checkout`/`reset`
+    used; only edit tool on the script file.
+- Skipped checks: full backend suite (`pytest -q -n auto --dist worksteal`) not run (ticket QA
+  scoped to `tests/test_tickets.py`); frontend QA not applicable (no frontend changes).
+- Open questions: none. The audit marks state-dependent findings (shared game state mutated by
+  earlier fuzz requests) and notes fresh-game behavior for those rows.
+
+### Attempt 2
+
+- Fixed `.schemathesis/` repo mutation: `scripts/api_schema_fuzz.py` now passes
+  `"cache": {"directory": str(tmp_root / "schemathesis_cache")}` to the Schemathesis config
+  (`_build_config`), so cache files live in the run's `TemporaryDirectory` and are removed with it.
+  Inspected and deleted the existing repo-root `.schemathesis/` dir first (it held only
+  `default/cache/entries.jsonl` + `default/cache/manifest.json`).
+- Added `traceback_tail` (last 6 frames including the raising frame and exception line) to every
+  finding in `report.json` (`_traceback_tail` in `scripts/api_schema_fuzz.py`); backfilled the
+  referenced 20-minute report `fuzz_reports/api_schema/2026-12-19T13-56-17/report.json` from its
+  stored `message` fields. Audit doc citations follow the tail: `/history/goto/{seq}` now cites
+  `src/core/event_store.py:324-325` (raising frame `event_store.py:324` in `EventStore.goto`).
+- QA (run this session on final tree):
+  - `uv run ruff check scripts/api_schema_fuzz.py` — No issues found.
+  - `uv run mypy scripts/api_schema_fuzz.py` — No issues found.
+  - `uv run python scripts/api_schema_fuzz.py --minutes 1` — exit 0, 245 routes, report
+    `fuzz_reports/api_schema/2026-12-19T14-24-56/report.json` (0 distinct 5xx on that random seed);
+    `Test-Path .schemathesis` -> `False` after the run.
+  - `uv run pytest -q tests/test_tickets.py` — 6 passed.
+- Status: review. No commit.
