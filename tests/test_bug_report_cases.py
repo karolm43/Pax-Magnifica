@@ -7,13 +7,18 @@ a new report records the last 20 steps, the host can reopen the exact state, and
 
 from __future__ import annotations
 
+import importlib.util
 import json
+from collections.abc import Callable
 from pathlib import Path
+from types import ModuleType
+from typing import cast
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from scripts import bug_case as bug_case_script
 from scripts.bug_case import promote
 from src.api.app import create_app
 from src.api.bug_reports import (
@@ -24,24 +29,92 @@ from src.api.bug_reports import (
 )
 from src.api.seats import SEAT_TOKEN_HEADER, current_author
 from src.core.event_store import EventStore
-from src.core.game_state import GameState, Phase, PlayerState
+from src.core.game_state import (
+    GameState,
+    Phase,
+    PlayerState,
+    TimingWindow,
+    WindowType,
+)
 from src.core.registry import StaticDataRegistry
+from tests.bug_cases import harness
+from tests.bug_cases.test_bug_cases import run_generic_guard
 
 HOST = "host-token-for-tests"
 REMOTE = {"X-Forwarded-For": "10.147.17.5"}
 
 
-def _state(*, round_number: int = 3, active: str = "p1") -> GameState:
+def _state(
+    *, round_number: int = 3, active: str = "p1", commodities: int = 0
+) -> GameState:
     return GameState(
         round_number=round_number,
         phase=Phase.ACTION,
         active_player_id=active,
         speaker_id="p2",
         players={
+            "p1": PlayerState(
+                player_id="p1", faction="arborec", color="green", commodities=commodities
+            ),
+            "p2": PlayerState(player_id="p2", faction="sol", color="blue"),
+        },
+    )
+
+
+def _stalled_state() -> GameState:
+    """A started game whose REACTION window has no responder and nobody is active (T-0745)."""
+    return GameState(
+        round_number=3,
+        phase=Phase.ACTION,
+        active_player_id=None,
+        speaker_id=None,
+        seating_order=["p1", "p2"],
+        pending_window=TimingWindow(window_type=WindowType.REACTION, queue=[]),
+        players={
             "p1": PlayerState(player_id="p1", faction="arborec", color="green"),
             "p2": PlayerState(player_id="p2", faction="sol", color="blue"),
         },
     )
+
+
+def _auto_report(
+    tmp_path: Path,
+    *,
+    kind: str,
+    state: GameState,
+    before: GameState | None = None,
+    now: float = 1_700_000_000,
+) -> Path:
+    """Writes an automatic playtest report folder (T-0745 shape) under ``tmp_path/reports``."""
+    report = write_bug_report(
+        tmp_path / "reports",
+        state=state,
+        actor=None,
+        report=BugReportInput(
+            description=f"auto: {kind}",
+            screenshot=None,
+            client={"auto": True, "kind": kind},
+        ),
+        now=now,
+    )
+    if before is not None:
+        (report / "state_before.json").write_text(
+            before.model_dump_json(indent=2), encoding="utf-8"
+        )
+    return report
+
+
+def _load_generated(path: Path, name: str) -> ModuleType:
+    spec = importlib.util.spec_from_file_location(name, path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _call(module: ModuleType, name: str) -> None:
+    function = cast(Callable[[], None], getattr(module, name))
+    function()
 
 
 @pytest.fixture(scope="module")
@@ -231,6 +304,7 @@ def test_promote_copies_the_case_without_the_screenshot(tmp_path: Path) -> None:
     assert target == tmp_path / "cases" / "warfare-card-stuck"
     assert {path.name for path in target.iterdir()} == {
         "state.json",
+        "client.json",
         "history.json",
         "report.md",
     }
@@ -249,3 +323,317 @@ def test_promote_copies_the_case_without_the_screenshot(tmp_path: Path) -> None:
         promote(report, "Not A Slug", root=tmp_path / "cases")
     with pytest.raises(ValueError, match="no state.json"):
         promote(tmp_path, "missing-state", root=tmp_path / "cases")
+
+
+# --- T-0747: an automatic playtest report becomes a strict-xfail regression test ---
+
+
+def test_harness_load_state_reads_both_snapshots(tmp_path: Path) -> None:
+    broken = _state(round_number=2, commodities=-1)
+    healthy = _state(round_number=1)
+    report = _auto_report(
+        tmp_path, kind="invariant", state=broken, before=healthy
+    )
+    cases = tmp_path / "cases"
+    promote(report, "sample-case", root=cases)
+
+    assert harness.load_state("sample-case", root=cases) == broken
+    assert harness.load_state("sample-case", "state_before", root=cases) == healthy
+    with pytest.raises(ValueError, match="Unknown snapshot"):
+        harness.load_state("sample-case", "nope", root=cases)
+    with pytest.raises(FileNotFoundError):
+        harness.load_state("missing-case", root=cases)
+
+
+def test_promote_auto_report_copies_before_and_client(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    broken = _state(round_number=2, commodities=-1)
+    healthy = _state(round_number=1)
+    report = _auto_report(
+        tmp_path, kind="invariant", state=broken, before=healthy
+    )
+    cases = tmp_path / "cases"
+    test_file = tmp_path / "test_auto_cases.py"
+
+    target = promote(
+        report,
+        "negative-commodities",
+        root=cases,
+        write_test=True,
+        test_file=test_file,
+    )
+    assert target == cases / "negative-commodities"
+    assert {path.name for path in target.iterdir()} == {
+        "state.json",
+        "state_before.json",
+        "client.json",
+        "history.json",
+        "report.md",
+    }
+    assert harness.load_state("negative-commodities", root=cases) == broken
+    assert (
+        harness.load_state("negative-commodities", "state_before", root=cases) == healthy
+    )
+
+    source = test_file.read_text(encoding="utf-8")
+    assert (
+        '@pytest.mark.xfail(strict=True, reason="negative-commodities: open bug")'
+        in source
+    )
+    assert "def test_auto_negative_commodities() -> None:" in source
+    assert 'load_state("negative-commodities")' in source
+    assert "assert state_violations(state) == []" in source
+    assert "keeps ``state_before.json`` but not the move between the snapshots" in source
+    assert 'load_state("negative-commodities", "state_before")' in source
+
+    # Re-promoting the same report does not append a second copy of the function.
+    promote(
+        report,
+        "negative-commodities",
+        root=cases,
+        force=True,
+        write_test=True,
+        test_file=test_file,
+    )
+    assert (
+        test_file.read_text(encoding="utf-8").count(
+            "def test_auto_negative_commodities("
+        )
+        == 1
+    )
+
+    # The generated function fails on the bad state and passes once the state is healthy.
+    monkeypatch.setattr(harness, "FIXTURES", cases)
+    module = _load_generated(test_file, "generated_invariant_case")
+    with pytest.raises(AssertionError):
+        _call(module, "test_auto_negative_commodities")
+    (target / "state.json").write_text(
+        _state(round_number=2).model_dump_json(indent=2), encoding="utf-8"
+    )
+    _call(module, "test_auto_negative_commodities")
+
+
+def test_generated_test_xfails_when_bad_and_xpasses_when_healthy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    report = _auto_report(
+        tmp_path, kind="invariant", state=_state(round_number=2, commodities=-1)
+    )
+    cases = tmp_path / "cases"
+    test_file = tmp_path / "test_generated_invariant_cases.py"
+    promote(
+        report, "negative-commodities", root=cases, write_test=True, test_file=test_file
+    )
+    monkeypatch.setattr(harness, "FIXTURES", cases)
+    args = [str(test_file), "-q", "-p", "no:cacheprovider", "--rootdir", str(tmp_path)]
+
+    assert pytest.main(args) == 0  # the assertion fails on the bad state -> strict xfail
+
+    (cases / "negative-commodities" / "state.json").write_text(
+        _state(round_number=2).model_dump_json(indent=2), encoding="utf-8"
+    )
+    assert pytest.main(args) != 0  # XPASS(strict) turns red until the mark is removed
+
+
+def test_generated_stall_test_xfails_when_stalled_and_xpasses_when_playable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    report = _auto_report(
+        tmp_path,
+        kind="stall",
+        state=_stalled_state(),
+        before=_state(round_number=2),
+    )
+    cases = tmp_path / "cases"
+    test_file = tmp_path / "test_generated_stall_cases.py"
+    promote(report, "stalled-window", root=cases, write_test=True, test_file=test_file)
+    monkeypatch.setattr(harness, "FIXTURES", cases)
+    args = [str(test_file), "-q", "-p", "no:cacheprovider", "--rootdir", str(tmp_path)]
+
+    assert pytest.main(args) == 0  # no blocking wait reason -> strict xfail
+
+    (cases / "stalled-window" / "state.json").write_text(
+        _state(round_number=3).model_dump_json(indent=2), encoding="utf-8"
+    )
+    assert pytest.main(args) != 0  # playable state -> XPASS(strict) is red
+
+
+def test_open_auto_promotion_keeps_the_generic_guard_green(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    slug = "-".join(("open", "auto", "case"))
+    test_name = "test_auto_" + slug.replace("-", "_")
+    report = _auto_report(
+        tmp_path,
+        kind="invariant",
+        state=_state(round_number=2, commodities=-1),
+        before=_state(round_number=1),
+    )
+    cases = tmp_path / "cases"
+    test_file = tmp_path / "test_auto_cases.py"
+    target = promote(report, slug, root=cases, write_test=True, test_file=test_file)
+    generated = test_file.read_text(encoding="utf-8")
+
+    # The generic guard over the tmp root skips the open auto fixture (it is expected to be
+    # broken) but still requires it to be named; the generated test provides the name.
+    assert run_generic_guard(cases, extra_sources=[generated]) == [slug]
+
+    # Marking it fixed brings the generic checks back, so they catch the still-broken state.
+    client_path = target / "client.json"
+    client = json.loads(client_path.read_text(encoding="utf-8"))
+    client["fixed"] = True
+    client_path.write_text(json.dumps(client), encoding="utf-8")
+    with pytest.raises(AssertionError, match="broken state"):
+        run_generic_guard(cases, extra_sources=[generated])
+
+    # The generated test stands in the bad state: its body fails while the strict xfail marks
+    # it as the only expected failure.
+    monkeypatch.setattr(harness, "FIXTURES", cases)
+    module = _load_generated(test_file, "generated_guard_case")
+    with pytest.raises(AssertionError):
+        _call(module, test_name)
+
+
+def test_repromote_with_another_kind_replaces_the_stale_entry(
+    tmp_path: Path,
+) -> None:
+    invariant_report = _auto_report(
+        tmp_path,
+        kind="invariant",
+        state=_state(round_number=2, commodities=-1),
+        now=1_700_000_000,
+    )
+    stall_report = _auto_report(
+        tmp_path,
+        kind="stall",
+        state=_stalled_state(),
+        now=1_700_000_100,
+    )
+    cases = tmp_path / "cases"
+    test_file = tmp_path / "test_auto_cases.py"
+
+    promote(
+        invariant_report, "kind-switch", root=cases, write_test=True, test_file=test_file
+    )
+    assert "assert state_violations(state) == []" in test_file.read_text(encoding="utf-8")
+
+    promote(
+        stall_report,
+        "kind-switch",
+        root=cases,
+        force=True,
+        write_test=True,
+        test_file=test_file,
+    )
+    source = test_file.read_text(encoding="utf-8")
+    assert source.count("def test_auto_kind_switch(") == 1
+    assert "from src.core.actor import describe_wait_reasons" in source
+    assert "state_violations" not in source
+
+
+def test_promote_stall_report_writes_blocking_wait_reason_test(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    report = _auto_report(
+        tmp_path,
+        kind="stall",
+        state=_stalled_state(),
+        before=_state(round_number=2),
+    )
+    cases = tmp_path / "cases"
+    test_file = tmp_path / "test_auto_cases.py"
+    promote(report, "stalled-window", root=cases, write_test=True, test_file=test_file)
+    assert (cases / "stalled-window" / "state_before.json").is_file()
+
+    source = test_file.read_text(encoding="utf-8")
+    assert '@pytest.mark.xfail(strict=True, reason="stalled-window: open bug")' in source
+    assert "from src.core.actor import describe_wait_reasons" in source
+    assert 'load_state("stalled-window")' in source
+    assert "assert any(reason.blocking for reason in reasons)" in source
+
+    monkeypatch.setattr(harness, "FIXTURES", cases)
+    module = _load_generated(test_file, "generated_stall_case")
+    with pytest.raises(AssertionError):
+        _call(module, "test_auto_stalled_window")
+    (cases / "stalled-window" / "state.json").write_text(
+        _state(round_number=3).model_dump_json(indent=2), encoding="utf-8"
+    )
+    _call(module, "test_auto_stalled_window")
+
+
+def test_write_test_rejects_a_hand_made_report(tmp_path: Path) -> None:
+    report = write_bug_report(
+        tmp_path / "reports",
+        state=_state(),
+        actor="p1",
+        report=BugReportInput("manual bug", None, {}),
+        now=1_700_000_000,
+    )
+    cases = tmp_path / "cases"
+    test_file = tmp_path / "test_auto_cases.py"
+
+    with pytest.raises(ValueError, match="not an automatic bug report"):
+        promote(
+            report,
+            "manual-bug",
+            root=cases,
+            write_test=True,
+            test_file=test_file,
+        )
+    assert not (cases / "manual-bug").exists()
+    assert not test_file.exists()
+
+
+def test_promote_tolerates_old_reports_without_new_files(tmp_path: Path) -> None:
+    folder = tmp_path / "old-report"
+    folder.mkdir()
+    (folder / "state.json").write_text(
+        _state().model_dump_json(indent=2), encoding="utf-8"
+    )
+    (folder / "report.md").write_text("# Bug report\n", encoding="utf-8")
+
+    target = promote(folder, "old-case", root=tmp_path / "cases")
+    assert {path.name for path in target.iterdir()} == {"state.json", "report.md"}
+
+
+def test_promote_rejects_a_broken_state_before(tmp_path: Path) -> None:
+    report = _auto_report(
+        tmp_path, kind="invariant", state=_state(commodities=-1)
+    )
+    (report / "state_before.json").write_text("not a state", encoding="utf-8")
+    cases = tmp_path / "cases"
+    with pytest.raises(ValueError, match="Cannot read"):
+        promote(
+            report,
+            "broken-before",
+            root=cases,
+            write_test=True,
+            test_file=tmp_path / "test_auto_cases.py",
+        )
+    assert not (cases / "broken-before").exists()
+
+
+def test_cli_write_test_flag_promotes_and_appends(tmp_path: Path) -> None:
+    report = _auto_report(
+        tmp_path, kind="invariant", state=_state(round_number=2, commodities=-1)
+    )
+    cases = tmp_path / "cases"
+    test_file = tmp_path / "test_auto_cases.py"
+    code = bug_case_script.main(
+        [
+            str(report),
+            "cli-negative",
+            "--root",
+            str(cases),
+            "--write-test",
+            "--test-file",
+            str(test_file),
+        ]
+    )
+    assert code == 0
+    assert (cases / "cli-negative" / "state.json").is_file()
+    assert "def test_auto_cli_negative() -> None:" in test_file.read_text(
+        encoding="utf-8"
+    )
+    assert bug_case_script.AUTO_TEST_FILE.name == "test_auto_cases.py"
