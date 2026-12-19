@@ -88,12 +88,18 @@ One line per idea: date - what - who asked. Promoted to a ticket only after the 
 | T-0721 window sweep run 3 + gate row E | orchestrator | T-0707..T-0720 all done; never with T-0257 | `+docs/audit/2026-12-18/WINDOWS_VERIFY.md`, `docs/audit/gate_manual.json`, `docs/audit/GATE.md`, `fuzz_reports/**` | open |
 | T-0724 DS lore empty closers trimmed (user sample gate at Step 2) | builder (writer `claude-agent/opus#medium`, reviewer `opencode-go/subq-savant-1.4-free#high`) | T-0723; not while `e2e:windows` runs | `frontend/src/entities/lore/dsCardLore.ts`, `+docs/audit/2026-12-19/DS_CLOSERS.md` | done |
 | T-0725 QUEUE.md slimmed, history archived | scribe | T-0723 (both edit `docs/tickets/README.md`); no other session editing `QUEUE.md` | `docs/tickets/QUEUE.md`, `+docs/tickets/QUEUE_HISTORY.md`, `docs/tickets/README.md` (Lifecycle line), `AGENTS.md` (read-first list) | done |
-| T-0726 quick check: greedy plays PAX components, evaluation weights see them | builder | - (Step 1 any time; Step 2 runs only when the CPU is free: not with T-0721 or T-0257) | `+docs/audit/2026-12-19/GREEDY_PAX.md`, `fuzz_reports/greedy/pax_check/**` (runs only) | open |
+| T-0726 quick check: greedy plays PAX components, evaluation weights see them | builder | Step 1 done; Step 2 after T-0727 + T-0728 committed and the CPU is free (not with T-0721 or T-0257) | `+docs/audit/2026-12-19/GREEDY_PAX.md`, `fuzz_reports/greedy/pax_check/**` (runs only) | open |
+| T-0727 greedy explore mode (bot as app tester) | builder | - (code + unit tests any time; Step 5 smoke run only when the CPU is free) | `src/engine/algorithms/greedy.py`, `tests/engine/test_greedy.py`, `assets/config/engine_config.json`, `docs/rules/R65.md`, `fuzz_reports/greedy/explore_smoke/**` | open |
+| T-0728 greedy evaluation: exhausted planets term, forge-positive fragment weight | builder | T-0727 (shares `engine_config.json`, `R65.md`) | `src/engine/evaluate.py`, `tests/test_engine_evaluate.py`, `assets/config/engine_config.json`, `docs/rules/R65.md` | open |
 
 Block 90 notes (director, 2026-12-19; live steps 10-11):
 - T-0721 window sweep run 3 never runs with T-0257 or another pytest/e2e run; no write to `frontend/src/**`
   while `npm run e2e:windows` runs.
 - T-0257 night audit runs after T-0721.
+- Greedy as app tester (user decision 2026-12-19, overrides the freeze for T-0727/T-0728): "the bot should test
+  the app - hangs, errors - and play everything; it does not need to be balanced". Order T-0727 -> T-0728 ->
+  T-0726 Step 2. When T-0257 runs its greedy games after these are committed, it uses an
+  `explorer=greedy:explore=0.3` contestant (the orchestrator records the exact command in T-0257's Result).
 
 ## Parked (user decision 2026-12-11)
 

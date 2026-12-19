@@ -1,7 +1,7 @@
 ---
 id: T-0726
 title: Quick check - does the greedy bot use PAX components, and do its weights see them
-status: open
+status: in-progress
 owner: builder
 scope: backend
 created: 2026-12-19
@@ -33,6 +33,13 @@ director tickets the fixes from the report.
   list action kinds; count them from the saved games (history / activity).
 - CPU: T-0721 (window sweep run 3) is using the machine. Step 1 is code reading only and may run any time.
   Step 2 runs only when the orchestrator says the CPU is free (no fuzz, pytest -n or e2e run at the same time).
+- Director correction 2026-12-19 (after Step 1): arena seats are autonomous by default
+  (`src/arena/config.py:61-62`, `src/arena/match.py:369-370`), and `legal.py:146` offers reaction cards and notes
+  to an autonomous seat without `reactions=True`. The Step 1 claim "arena greedy never gets reactions" is true
+  only under `--no-autonomy`. Fix that row text and the summary in Step 3.
+- Director 2026-12-19: Step 2 runs AFTER T-0727 (explore mode) and T-0728 (evaluation) are committed, with two
+  contestant settings on the same seed: plain `greedy` and `explorer=greedy:explore=0.3`. The verdicts compare
+  the two.
 
 ## Steps
 
@@ -68,3 +75,11 @@ git status --short
 - Changing weights, terms, the greedy algorithm, the arena or the fuzzer (the director tickets them).
 - 10 VP full games and 4p runs (T-0257 does those).
 - Running Step 2 while T-0721 or any other fuzz / pytest -n / e2e run uses the CPU.
+
+## Result
+
+### Attempt 1 - Step 1 done, Step 2 pending CPU
+
+- Wrote `+docs/audit/2026-12-19/GREEDY_PAX.md` with the Step 1 static map of 15 enabled-PAX component families (plots, Absol laws, Absol ministers, PAX relics, breakthroughs, expeditions/Thunder's Edge, PAX action cards, PAX promissory notes, Absol Political Secret, PAX exploration cards, PAX technologies, PAX units/mechs, PAX leaders, PAX public/secret objectives, PAX map tiles), each row backed by file:line, with `FUZZ_NOT_YET_COVERED` and evaluation-term/invisible columns.
+- 6 of 15 families are invisible to evaluation (Absol laws, Absol ministers, plots, breakthroughs, leader state, Absol Political Secret); promissory notes and expeditions are mixed.
+- Step 2 arena run not started (CPU busy with T-0721); the placeholder section "Step 2 runs: pending (CPU busy with T-0721)" is in the audit file. QA: `uv run pytest -q tests/test_tickets.py` and `git status --short`.
