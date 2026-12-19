@@ -452,3 +452,16 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - Raised secondary text contrast, separated gold selections from keyboard focus, and made long tooltips wrap. Updated menu, lobby, settings, deck tabs and compact hand labels.
 - Home setup explains what still blocks Ready. The strategy fan leaves room for the hand on short screens and shows how to confirm a pick. The guide and fan wait for blocking key moments.
 - Checked the public reference pages and the solo flow in Chromium, including the strategy table at 1280×720, 1366×768 and 1920×1080.
+
+## 2026-12-19 - Greedy bot as app tester: PAX map, explore and novelty modes, weights, API concurrency tests, lore verdict
+
+- LORE-1 closed after the user's lore merge (T-0694 and T-0695 cancelled, `34e24e51`); `cardLore.ts` and `paxLore.ts` stay user-curated. Relic copy test (T-0722 `4986ca91`): the Shard of the Throne copies assert which lore entry each copy reads, not its prose. Lore guide (T-0723 `b2f4ce2a`): the user's verdict - older official lore is the model, empty narrator closers are an anti-pattern, a user-approved sample before any bulk run, writer and reviewer from different model families. DS lore (T-0724 `6c6972b3`): 12 empty closers cut or folded into the image before them, all 12 approved by the user.
+- Queue (T-0725 `3b63cefb`): `QUEUE.md` keeps only live work; finished rows and old session notes moved verbatim to `QUEUE_HISTORY.md`, and T-0726 was queued.
+- Greedy PAX map (T-0726 Step 1 `5b3246f4`): `docs/audit/2026-12-19/GREEDY_PAX.md` maps the 15 enabled-PAX component families; 6 are invisible to evaluation (Absol laws, Absol ministers, plots, breakthroughs, leader state, Absol Political Secret). User: the bot is an app tester first, so the bot test block T-0727..T-0737 was queued (`5b3246f4`, `7185051e`: per-seat fuzz policies, saved-game starts, oracles, novelty, API double-submit and schema fuzz, UI monkey, full runner).
+- Explore mode (T-0727 Steps 1-4 `90eac0fb`): `greedy.explore` (default 0, arena sets it per contestant) plays an accepted move of a random kind first so bot games reach components the evaluation cannot see; no extra RNG draw at 0. Step 5 smoke run pending.
+- Evaluation (T-0728 `23e5b882`): exhausted planets count half through a new `exhausted_planets` term, relics weigh 8 and fragments 1, so the bot forges a relic whenever it can (user decision); R65 §65.8 records the numbers.
+- Novelty mode (T-0732 `588dab91`): `greedy.novelty` (default 0) plays an unseen accepted move first, before explore; `src/engine/signature.py` builds the signature from pending window or phase, `action.kind` and component ids only.
+- API double submit (T-0734 `69ccb94b`): six move scenarios sent twice, concurrently and stale answer 422 or 403, apply once, and match the single-apply state and history; no findings.
+- QA: targeted pytest/ruff/mypy/vitest/tsc/eslint green per ticket, each with an anti-vacuity check.
+- Open: T-0721 sweep run 3 (PAX corpus regeneration running), T-0726 Step 2, T-0727 Step 5, T-0729..T-0731, T-0733, T-0735..T-0737, T-0257.
+- Restart the backend before a live game: the bot weight changes in `engine_config.json` are read at start.
