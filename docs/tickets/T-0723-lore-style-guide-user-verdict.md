@@ -1,7 +1,7 @@
 ---
 id: T-0723
 title: Lore guide and humanizer record the user's verdict - old official lore is the model, punchlines must earn their place, a sample before every bulk run
-status: open
+status: done
 owner: scribe
 scope: docs
 created: 2026-12-19
@@ -87,3 +87,30 @@ git diff --stat
 
 - `frontend/src/entities/lore/**` (T-0724 handles the DS endings).
 - Humanizer sections outside "Pax Magnifica Lore Mode (TI4)"; other README sections.
+
+## Result
+
+Changed `docs/LORE_STYLE.md` (User verdict 2026-12-19; section 3 punchline-is-one-form note; section 5 Empty closer
+anti-pattern; checklist item 8; section 7 LORE-1 closure, user sample gate, model families),
+`.agents/skills/humanizer/SKILL.md` (Lore Mode only: narrowed the §2 and understatement exemptions and added
+empty closers to the lore-in-full patterns), and `docs/tickets/README.md` (LORE-1 exception paragraph only).
+No lore file was touched. `.agents/skills/humanizer/SKILL.md` is listed in `.gitignore`, so it was edited in
+place and does not appear in `git diff --stat`.
+
+Quoted entries, all verified with `rg -F` (the endings quoted from `lanefir_mech`, `corporate_entity` and
+`fortune_seekers` are substrings of their entries):
+
+- `frontend/src/entities/lore/cardLore.ts:734` - `ghost_ship`
+- `frontend/src/entities/lore/cardLore.ts:716` - `distinguished`
+- `frontend/src/entities/lore/cardLore.ts:735` - `ghost_squad`
+- `frontend/src/entities/lore/dsCardLore.ts:456` - `lanefir_mech` ("The walker stood up.")
+- `frontend/src/entities/lore/dsCardLore.ts:364` - `corporate_entity` ("Dividends, first.")
+- `frontend/src/entities/lore/dsCardLore.ts:288` - `fortune_seekers` ("Billing it as a survey.")
+- `frontend/src/entities/lore/cardLore.ts:697` - `const_rider` ("Ciel was furious.")
+- `frontend/src/entities/lore/cardLore.ts:726` - `fire_team` ("Backup had arrived.")
+- `frontend/src/entities/lore/cardLore.ts:716` - `distinguished` ("Magmus hated everything about him.")
+- `frontend/src/entities/lore/cardLore.ts:819` - `veto` ("The Muaat reject your proposal.")
+
+QA: `uv run pytest -q tests/test_tickets.py` passed; `git diff --stat` shows `docs/LORE_STYLE.md` and
+`docs/tickets/README.md` (plus files from a parallel session, untouched). Skipped: no code or lore files changed,
+so no backend/frontend test suite was run.

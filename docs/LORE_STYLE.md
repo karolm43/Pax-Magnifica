@@ -12,6 +12,22 @@ appears in the corpus, `*italics*` and line breaks included; the id in backticks
 Entries marked "model" were written for this guide and are not in any lore file. They show the standard to
 reach, not a shape to follow: do not reproduce their structure across a set (section 7).
 
+**User verdict 2026-12-19.** The official-game entries in `cardLore.ts` as they stand at `7091eadd` are the house
+reference for official content. The LORE-1 rewrites of official entries (T-0691..T-0693) were rejected; the
+Discordant Stars rewrites (T-0688..T-0690) stay. The user kept the older captions, for example:
+
+`ghost_ship` (Ghost Ship)
+> Reports of Creuss vessels sighted in the area had surely been exaggerated. After all, the Creuss had no business this far from the Shaleri passage, and usually kept to themselves.
+
+`distinguished` (Distinguished Councilor)
+> Elder Junn was a wonder to behold. He knew the name of every senator, made small talk effortlessly, and commanded attention when he spoke. Magmus hated everything about him.
+
+`ghost_squad` (Ghost Squad)
+> The L1 advance team was expecting to find the outpost abandoned. What they found - unfortunately for them - was Connor.
+
+A punchline ending is fine; every LORE-1 punchline was the same bad kind, a narrator's comment or restatement
+(section 5, "Empty closer").
+
 ## 1. What card flavour is for
 
 A flavour line shows one glimpse of the galaxy: a moment, a person, a faction, a place. The reader should
@@ -190,7 +206,9 @@ entries (`saaragent`, `hacanagent`). When a printed line is weaker than its neig
 ## 3. The forms
 
 Nearly every official entry uses one of these shapes. Pick the shape before writing the sentence, and pick a
-different one from the cards around it when you can.
+different one from the cards around it when you can. The punchline form below is one form among several, not
+the default: many official entries simply stop on the strongest image or fact, with no turn at the end. Vary
+the endings across a set as carefully as the openings (section 5, "Empty closer").
 
 ### Scene, then the punchline in dialogue
 
@@ -1004,6 +1022,27 @@ Wrong: a court cannot speak a line, and "admire her and fear her" is said twice.
 Fix (card: place traps, then fighters at every trapped world):
 > The enemy admiral had spent a month clearing Li-Zho snares from his worlds. The Empress sent him a letter praising his diligence. It arrived on the same morning as her fighters, which were waiting over every snare he had missed.
 
+### Empty closer
+
+A short last sentence that only comments on the scene, winks at the reader, restates what came before or tags
+the faction. The user rejected the LORE-1 endings of this kind on 2026-12-19. Three from
+`frontend/src/entities/lore/dsCardLore.ts`:
+
+`lanefir_mech` (Troubadour) ends on "The walker stood up." The fragment burning in the Troubadour's chest is
+the image the entry already has; the last sentence adds only a beat the reader can picture without it.
+
+`corporate_entity` (Corporate Entity) ends on "Dividends, first." The notice on the embassy door has already
+made the joke; the tag is the narrator's wink.
+
+`fortune_seekers` (Fortune Seekers) ends on "Billing it as a survey." The agent's report of finding nothing
+already carries the scene; the closing line only tells the reader how to feel about him.
+
+Official short endings carry something the scene has not shown yet: a fact, a consequence or a character's own
+words (`const_rider`: "Ciel was furious."; `fire_team`: "Backup had arrived."; `distinguished`: "Magmus hated
+everything about him."; `veto`: "The Muaat reject your proposal."). A punchline stays when it adds something
+the scene has not shown yet; it is cut when it only tells the reader how to feel about what they just read.
+Punchline endings must not become the house shape either: read the set and vary the endings.
+
 ## 6. Per-entry checklist
 
 A writer answers these before handing an entry over, and a reviewer answers them again. Most can be answered
@@ -1018,7 +1057,9 @@ questions 9 and 13 need the entries around it in the lore file. Any "no" sends t
 6. Is every proper noun earning its place, so that the line would lose something without it?
 7. Does every name, world and institution come from the card, `factionLore.ts`, `dsFactionLore.ts` or the
    assets?
-8. Does it end on its strongest beat, with nothing after it that explains or restates?
+8. Does it end on its strongest beat, with nothing after it that explains or restates, and if it ends on a
+   short punchline, does that line add a fact, a consequence or a character's words, rather than comment on
+   the scene?
 9. Read next to the entries around it in the file, does it sound like its own card rather than the same
    template as its neighbours (another form, voice, register, length or angle)?
 10. Is it free of anything the card text or the faction lore contradicts, and free of rules words if it
@@ -1046,21 +1087,26 @@ questions 9 and 13 need the entries around it in the lore file. Any "no" sends t
    that sounds weaker or out of place, go back to step 3. Then read it among our own entries of the same
    kind; if it shares their shape, change one of them.
 8. Answer the checklist in section 6.
-9. For a ticket that rewrites a whole map (the LORE-1 tickets T-0689..T-0695), read the map top to bottom
-   once more when every entry is done, looking only at how each entry opens. Where a run of entries starts
-   the same way (the name and a verb, "Every ...", "When ...", a quoted line), rewrite some of them so the
-   openings vary the way the printed ones do ("Openings" in section 2).
+9. For a ticket that rewrites a whole map (the LORE-1 tickets T-0689..T-0695, now closed), read the map top
+   to bottom once more when every entry is done, looking only at how each entry opens. Where a run of entries
+   starts the same way (the name and a verb, "Every ...", "When ...", a quoted line), rewrite some of them so
+   the openings vary the way the printed ones do ("Openings" in section 2).
 
-A ticket that rewrites a whole map also follows three rules (user decision 2026-12-17):
+LORE-1 is closed. T-0694 and T-0695 were cancelled by the user on 2026-12-19, and the official-game rewrites of
+T-0691..T-0693 were rejected. No ticket rewrites official-game entries in bulk unless the user asks for it.
 
-- Early calibration. The writer first writes about 20 entries spread across the ticket's scope. The
-  orchestrator runs a blind review on them, and only then does the writer write the rest, with the
-  reviewer's notes applied. The final blind round on a fresh sample still runs at the end.
+Every lore ticket also follows these rules (user decisions 2026-12-17 and 2026-12-19):
+
+- User sample gate. Every lore ticket first writes about 10 entries spread over its scope, stops with
+  `status: blocked` and a `## Question`, and waits. The user approves or rejects the sample; the rest is
+  written only after approval, with the user's notes applied. The user's verdict on the sample is final.
 - Batches. Write one faction, or a dozen or so entries, at a time. After each batch, read the whole map
   written so far for repeated openers, closers, registers and scene templates. Step 9 is this same read; do
   it after every batch as well as at the end.
 - Models. The model entries in this guide show the standard to reach. Do not copy their structure: a set of
   system entries that all end on how crews behave there is the `d121` and empty-system models repeated.
+- Model families. Writer and reviewer come from different model families: the reviewer never reviews text
+  written by their own family.
 
 The LORE-1 blind rounds kept finding templates that each entry passed on its own and that showed only when
 many entries were read together. Check every batch for these:
