@@ -1,7 +1,7 @@
 ---
 id: T-0742
 title: Release gate counts the official content only; PAX becomes v1.1 information
-status: open
+status: done
 owner: builder
 scope: mixed
 created: 2026-12-19
@@ -62,3 +62,81 @@ uv run pytest -q tests/test_tickets.py
 - Row E's source (T-0749) - this ticket only changes which column decides it.
 - Removing or hiding PAX anywhere in the app (it stays an optional DLC; menu work is T-0743/T-0744).
 - `assets/enabled_sources.json`, `src/core/sources.py`, any fuzz run.
+
+## Result
+
+Changed files:
+
+- `src/audit/gate.py` - `RELEASE_SETS = (variants.OFFICIAL,)` (user decision 2026-12-19), rows B/C/D
+  compute `red` from it; PAX offenders keep their informational prefix `PAX (v1.1, informational):`
+  and never turn a row red; row D coverage asks for "a full official game" + official 3-4 player game
+  and both target texts updated; render header `Official (v1)` / `PAX (v1.1, info)`, intro line that
+  only the Official column decides state, and PAX informational offenders listed below the table even
+  for green rows.
+- `tests/test_gate.py` - PAX-only broken card stays row B green; PAX-only failure dump stays row D
+  green; official dump turns row D red; coverage offender names "full official game"; header/intro text;
+  green row lists PAX informational offenders; existing fixtures updated to official coverage/prefixes.
+- `docs/audit/GATE.md` - regenerated with `uv run python -m src.audit.gate --write`.
+- `AGENTS.md` (Release gate bullet), `docs/tickets/README.md` (Release gate section),
+  `docs/tickets/QUEUE.md` (base line only) - official only decides v1; PAX column informational.
+
+QA:
+
+- `uv run pytest -q tests/test_gate.py` - 19 passed (166.08s).
+- `uv run ruff check src/audit/gate.py tests/test_gate.py` - no issues.
+- `uv run mypy src/audit/gate.py tests/test_gate.py` - no issues.
+- `uv run python -m src.audit.gate --write` - wrote `docs/audit/GATE.md`. Row colours before:
+  A GREEN, B GREEN, C GREEN, D RED, E RED, F not run. After: A RED, B GREEN, C GREEN, D RED, E RED,
+  F not run. A turned RED because of the parallel T-0735 uncommitted `scripts/api_schema_fuzz.py:120
+  cache` leak (whole-tree row A is unchanged by this ticket); D stayed RED from the existing official
+  failure dumps plus missing official coverage; PAX offenders now appear as informational lines.
+- `uv run pytest -q tests/test_tickets.py` - 6 passed (0.55s).
+
+Skipped checks: none. Full backend suite not run (not in ticket QA); parallel tickets touch unrelated
+files. Open questions: none.
+
+### Anti-vacuity
+
+Temporarily set `RELEASE_SETS` to `(variants.OFFICIAL, variants.PAX)` in `src/audit/gate.py`, then ran
+`uv run pytest -q tests/test_gate.py -k "pax_only"`:
+
+- `test_pax_only_failure_dump_keeps_row_d_green` - failed at `tests/test_gate.py:196`:
+  `AssertionError: assert not True` (row D red from the PAX dump).
+- `test_pax_only_broken_card_keeps_row_b_green` - failed at `tests/test_gate.py:345`:
+  `AssertionError: assert not True` (row B red from the PAX broken card).
+
+Restored `RELEASE_SETS = (variants.OFFICIAL,)` and reran the same command: `2 passed in 0.85s`.
+
+### Attempt 2 — reviewer CHANGES_REQUESTED (2026-12-19)
+
+Fixes:
+
+- `tests/test_gate.py` - added `_card_window` helper and direct `_windows_row` tests:
+  `test_row_c_official_slip_turns_red` (official slip -> `row.red`) and
+  `test_pax_only_slip_keeps_row_c_green` (PAX-only slip -> green, informational offender).
+- `tests/test_gate.py` - `test_row_b_offenders_carry_content_set_prefix` now also asserts
+  `row.red` for the official-broken case.
+- `docs/audit/GATE.md` - regenerated with `uv run python -m src.audit.gate --write`; row A is GREEN again
+  (0, 0) after `bfa7e1b6`. Row colours: A GREEN, B GREEN, C GREEN, D RED, E RED, F not run.
+- `docs/tickets/QUEUE.md` untouched in this attempt (orchestrator edits preserved).
+
+QA:
+
+- `uv run pytest -q tests/test_gate.py tests/test_tickets.py` - 27 passed (61.78s).
+- `uv run ruff check src/audit/gate.py tests/test_gate.py` - no issues.
+- `uv run mypy src/audit/gate.py tests/test_gate.py` - no issues.
+- `uv run python -m src.audit.gate --write` - wrote `docs/audit/GATE.md`.
+
+### Anti-vacuity — Attempt 2
+
+Temporarily set `RELEASE_SETS` to `(variants.OFFICIAL, variants.PAX)`, then ran
+`uv run pytest -q tests/test_gate.py -k "pax_only"`:
+
+- `test_pax_only_failure_dump_keeps_row_d_green` - failed at `tests/test_gate.py:196`:
+  `AssertionError: assert not True`.
+- `test_pax_only_slip_keeps_row_c_green` - failed at `tests/test_gate.py:388`:
+  `AssertionError: assert not True`.
+- `test_pax_only_broken_card_keeps_row_b_green` - failed at `tests/test_gate.py:402`:
+  `AssertionError: assert not True`.
+
+Restored `RELEASE_SETS = (variants.OFFICIAL,)` and reran the same command: `3 passed in 0.38s`.

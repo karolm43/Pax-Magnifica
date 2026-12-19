@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from src.audit import gate
+from src.audit import action_card_windows, component_windows, gate
 from src.audit.card_sources import Leak
 from src.audit.compliance_sweep import BROKEN, UNTESTED, Sweep
 from src.audit.compliance_sweep import Row as SweepRow
@@ -42,7 +42,8 @@ def test_row_b_and_c_shapes(real_gate: gate.Gate) -> None:
     assert len(row_b.offenders) <= gate.MAX_OFFENDERS
     assert all(" - " in offender for offender in row_b.offenders)
     assert all(
-        offender.startswith(("official ", "PAX ")) for offender in row_b.offenders
+        offender.startswith(("official ", gate.PAX_INFO_PREFIX))
+        for offender in row_b.offenders
     )
     row_c = real_gate.rows[2]
     assert "slips" in row_c.official and "unreachable" in row_c.pax
@@ -125,16 +126,16 @@ def test_fixture_fuzz_bundle_one_failure_is_red(tmp_path: Path) -> None:
 def test_fixture_fuzz_bundles_covering_targets_is_green(tmp_path: Path) -> None:
     fuzz_dir = tmp_path / "fuzz_reports"
     _write_bundle(
-        fuzz_dir / "pax",
+        fuzz_dir / "official",
         "arena_report.json",
-        _arena_payload(players=3, content="pax", matches=1),
+        _arena_payload(players=3, content="official", matches=1),
     )
 
     row = gate._fuzz_row(fuzz_dir)
 
     assert not row.red
-    assert row.pax == "1 games, 0 failures"
-    assert row.official == "0 failure dumps (0 stalls)"
+    assert row.official == "1 games, 0 failures"
+    assert row.pax == "0 failure dumps (0 stalls)"
 
 
 def test_stale_dump_older_than_run_summary_is_ignored(tmp_path: Path) -> None:
@@ -163,6 +164,83 @@ def test_stale_dump_older_than_run_summary_is_ignored(tmp_path: Path) -> None:
     assert row.official == "2 games, 0 failures"
     assert "failure dumps" not in row.official
     assert not any("seed 7" in offender for offender in row.offenders)
+
+
+def _failure_dump(seed: int, content_set: str) -> dict[str, object]:
+    return {
+        "seed": seed,
+        "scenario": "cards",
+        "content_set": content_set,
+        "factions": ["a", "b", "c", "d"],
+        "failure": "stalled: round 2",
+    }
+
+
+def test_pax_only_failure_dump_keeps_row_d_green(tmp_path: Path) -> None:
+    fuzz_dir = tmp_path / "fuzz_reports"
+    _write_bundle(
+        fuzz_dir / "official",
+        "arena_report.json",
+        _arena_payload(players=4, content="official"),
+        when=datetime(2026, 12, 1, 12, 0, 0),
+    )
+    _write_bundle(
+        fuzz_dir / "pax",
+        "fuzz_cards_seed60.json",
+        _failure_dump(60, variants.PAX),
+        when=datetime(2026, 12, 2, 12, 0, 0),
+    )
+
+    row = gate._fuzz_row(fuzz_dir)
+
+    assert not row.red
+    assert any(
+        offender.startswith(gate.PAX_INFO_PREFIX) and "seed 60" in offender
+        for offender in row.offenders
+    )
+
+
+def test_official_dump_turns_row_d_red(tmp_path: Path) -> None:
+    fuzz_dir = tmp_path / "fuzz_reports"
+    _write_bundle(
+        fuzz_dir / "official",
+        "arena_report.json",
+        _arena_payload(players=4, content="official"),
+        when=datetime(2026, 12, 1, 12, 0, 0),
+    )
+    _write_bundle(
+        fuzz_dir / "official",
+        "fuzz_cards_seed7.json",
+        _failure_dump(7, variants.OFFICIAL),
+        when=datetime(2026, 12, 2, 12, 0, 0),
+    )
+
+    row = gate._fuzz_row(fuzz_dir)
+
+    assert row.red
+    assert any(
+        offender.startswith("official ") and "seed 7" in offender
+        for offender in row.offenders
+    )
+
+
+def test_coverage_offender_names_full_official_game(tmp_path: Path) -> None:
+    fuzz_dir = tmp_path / "fuzz_reports"
+    _write_bundle(
+        fuzz_dir / "pax",
+        "arena_report.json",
+        _arena_payload(players=3, content=variants.PAX, matches=1),
+    )
+
+    row = gate._fuzz_row(fuzz_dir)
+
+    assert row.red
+    assert "no full official game on record" in row.offenders
+    assert "no 3-4 player game on record" in row.offenders
+    assert all("full PAX" not in offender for offender in row.offenders)
+    assert row.target == (
+        "0 failures; at least one full official game and one 3-4 player game"
+    )
 
 
 def test_dump_newer_than_run_summary_is_current(tmp_path: Path) -> None:
@@ -250,7 +328,81 @@ def test_row_b_offenders_carry_content_set_prefix() -> None:
         }
     )
 
-    assert row.offenders == ("official blitz - untested", "PAX paxonly - broken")
+    assert row.red
+    assert row.offenders == (
+        "official blitz - untested",
+        f"{gate.PAX_INFO_PREFIX} paxonly - broken",
+    )
+
+
+def _card_window(content_set: str, card_id: str, klass: str) -> action_card_windows.Window:
+    return action_card_windows.Window(
+        content_set=content_set,
+        card_id=card_id,
+        name="",
+        source="",
+        timing="",
+        reaction=False,
+        points=(),
+        providers=(),
+        contexts=(),
+        klass=klass,
+        basis="",
+        closes="",
+        block=None,
+        rewindable=False,
+    )
+
+
+def _windows_row(
+    official_cards: list[action_card_windows.Window],
+    pax_cards: list[action_card_windows.Window],
+) -> gate.Row:
+    cards: dict[str, list[action_card_windows.Window]] = {
+        variants.OFFICIAL: official_cards,
+        variants.PAX: pax_cards,
+    }
+    components: dict[str, list[component_windows.Window]] = {
+        variants.OFFICIAL: [],
+        variants.PAX: [],
+    }
+    return gate._windows_row(cards, components)
+
+
+def test_row_c_official_slip_turns_red() -> None:
+    row = _windows_row(
+        [_card_window(variants.OFFICIAL, "blitz", action_card_windows.SLIPS)],
+        [],
+    )
+
+    assert row.red
+    assert row.offenders == ("official blitz - slips",)
+
+
+def test_pax_only_slip_keeps_row_c_green() -> None:
+    row = _windows_row(
+        [],
+        [_card_window(variants.PAX, "paxslide", action_card_windows.SLIPS)],
+    )
+
+    assert not row.red
+    assert row.official == "slips 0, unreachable 0"
+    assert row.pax == "slips 1, unreachable 0"
+    assert row.offenders == (f"{gate.PAX_INFO_PREFIX} paxslide - slips",)
+
+
+def test_pax_only_broken_card_keeps_row_b_green() -> None:
+    row = gate._compliance_row(
+        {
+            variants.OFFICIAL: _fake_sweep(variants.OFFICIAL, ()),
+            variants.PAX: _fake_sweep(variants.PAX, (_sweep_row("paxonly", BROKEN),)),
+        }
+    )
+
+    assert not row.red
+    assert row.official == "broken 0, untested 0"
+    assert row.pax == "broken 1, untested 0"
+    assert row.offenders == (f"{gate.PAX_INFO_PREFIX} paxonly - broken",)
 
 
 def test_planted_leak_tree_turns_row_a_red(tmp_path: Path) -> None:
@@ -306,6 +458,34 @@ def test_manual_zero_findings_is_green(tmp_path: Path) -> None:
     assert row_e.official == "0 open findings"
     assert row_e.measured == "2026-12-10"
     assert row_f.not_run
+
+
+def test_render_header_names_release_scope() -> None:
+    text = gate.render_markdown(gate.Gate(rows=()), date(2026, 12, 19))
+
+    assert (
+        "| Row | Official (v1) | PAX (v1.1, info) | Target | Source | Measured | State |"
+        in text
+    )
+    assert (
+        "Only the Official (v1) column decides each row's state; "
+        "the PAX (v1.1, info) column is informational."
+        in text
+    )
+
+
+def test_render_lists_pax_informational_offenders_for_green_row() -> None:
+    row = gate._compliance_row(
+        {
+            variants.OFFICIAL: _fake_sweep(variants.OFFICIAL, ()),
+            variants.PAX: _fake_sweep(variants.PAX, (_sweep_row("paxonly", BROKEN),)),
+        }
+    )
+    text = gate.render_markdown(gate.Gate(rows=(row,)), date(2026, 12, 19))
+
+    assert "| GREEN |" in text
+    assert "## B Card does what the text says - PAX (v1.1, informational)" in text
+    assert f"- {gate.PAX_INFO_PREFIX} paxonly - broken" in text
 
 
 def test_render_uses_injected_date_and_caps_offenders() -> None:

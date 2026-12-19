@@ -1,10 +1,13 @@
 """Release gate scoreboard (T-0321): six readiness rows in one generated table.
 
 One command shows how far the application is from "tested, every card matches
-its text and can be played": rows A-F, official and PAX side by side, each with
-a target of zero, the date it was last measured, and - for a red row - its top
-offenders (capped at 20). The director writes the next fix tickets from the red
-rows of ``docs/audit/GATE.md``.
+its text and can be played": rows A-F, official (v1) and PAX (v1.1,
+informational) side by side, each with a target of zero, the date it was last
+measured, and - for a red row - its top offenders (capped at 20). Only the
+release sets (``RELEASE_SETS``, official content for v1 - user decision
+2026-12-19) decide a row's state; PAX offenders stay listed but informational.
+The director writes the next fix tickets from the red rows of
+``docs/audit/GATE.md``.
 
 Rows:
 A Content - disabled-source action-card aliases outside ``assets/``
@@ -51,6 +54,16 @@ _FUZZ_SOURCE = (
 )
 
 _BAD_WINDOW_CLASSES = ("slips", "unreachable")
+
+# v1 ships the official content only (user decision 2026-12-19): only these
+# content sets decide the state of rows B, C and D; PAX 1.1 stays visible as
+# an informational column for v1.1.
+RELEASE_SETS: tuple[str, ...] = (variants.OFFICIAL,)
+PAX_INFO_PREFIX = "PAX (v1.1, informational):"
+
+
+def _set_label(content_set: str) -> str:
+    return "official" if content_set == variants.OFFICIAL else PAX_INFO_PREFIX
 
 
 @dataclass(frozen=True)
@@ -131,13 +144,14 @@ def _compliance_row(sweeps: dict[str, Sweep]) -> Row:
     per_set = {
         content_set: numbers(sweeps[content_set]) for content_set in variants.CONTENT_SETS
     }
+    offenders_by_set = {
+        content_set: offenders(sweeps[content_set], _set_label(content_set))
+        for content_set in variants.CONTENT_SETS
+    }
     all_offenders = [
         text
         for content_set in variants.CONTENT_SETS
-        for text in offenders(
-            sweeps[content_set],
-            "official" if content_set == variants.OFFICIAL else "PAX",
-        )
+        for text in offenders_by_set[content_set]
     ]
     capped, total = _capped(all_offenders)
     official_broken, official_untested = per_set[variants.OFFICIAL]
@@ -150,7 +164,10 @@ def _compliance_row(sweeps: dict[str, Sweep]) -> Row:
         target="0 broken, 0 untested",
         source="src/audit/compliance_sweep.collect(registry) per content set",
         measured=None,
-        red=any(broken or untested for broken, untested in per_set.values()),
+        red=any(
+            per_set[content_set][0] or per_set[content_set][1]
+            for content_set in RELEASE_SETS
+        ),
         offenders=capped,
         offender_total=total,
     )
@@ -181,18 +198,25 @@ def _windows_row(
         return Counter(row.klass for row in rows if row.klass in _BAD_WINDOW_CLASSES)
 
     per_set: dict[str, Counter[str]] = {}
-    offenders: list[str] = []
+    offenders_by_set: dict[str, list[str]] = {
+        content_set: [] for content_set in variants.CONTENT_SETS
+    }
     for content_set in variants.CONTENT_SETS:
-        label = "official" if content_set == variants.OFFICIAL else "PAX"
+        label = _set_label(content_set)
         combined: Counter[str] = Counter()
         for rows in (action_windows[content_set], component_w[content_set]):
             combined.update(counts(rows))
             for row in rows:
                 if row.klass in _BAD_WINDOW_CLASSES:
                     ident = getattr(row, "card_id", None) or getattr(row, "component_id", "")
-                    offenders.append(f"{label} {ident} - {row.klass}")
+                    offenders_by_set[content_set].append(f"{label} {ident} - {row.klass}")
         per_set[content_set] = combined
-    capped, total = _capped(offenders)
+    all_offenders = [
+        text
+        for content_set in variants.CONTENT_SETS
+        for text in offenders_by_set[content_set]
+    ]
+    capped, total = _capped(all_offenders)
     return Row(
         letter="C",
         title="Playable before the window closes",
@@ -207,7 +231,7 @@ def _windows_row(
         target="0 slips, 0 unreachable",
         source="src/audit/action_card_windows.analyse_all + component_windows.analyse_all",
         measured=None,
-        red=bool(offenders),
+        red=any(offenders_by_set[content_set] for content_set in RELEASE_SETS),
         offenders=capped,
         offender_total=total,
     )
@@ -227,6 +251,8 @@ class _SetStats:
     dump_stalls: int = 0
     undated_dumps: int = 0
     undated_stalls: int = 0
+    full_game: bool = False
+    mid_game: bool = False
 
 
 def _players(data: dict[str, Any]) -> int:
@@ -259,11 +285,11 @@ def _is_run_artefact(data: dict[str, Any]) -> bool:
 def _fuzz_row(fuzz_dir: Path) -> Row:
     """D: existing fuzz/arena artefacts only - this row never runs a game."""
     stats: dict[str, _SetStats] = {variants.OFFICIAL: _SetStats(), variants.PAX: _SetStats()}
-    offenders: list[str] = []
+    offenders_by_set: dict[str, list[str]] = {
+        content_set: [] for content_set in variants.CONTENT_SETS
+    }
     newest: str | None = None
     artefacts = 0
-    has_full_pax = False
-    has_mid_game = False
 
     def note_mtime(path: Path) -> None:
         nonlocal newest, artefacts
@@ -276,7 +302,6 @@ def _fuzz_row(fuzz_dir: Path) -> Row:
             newest = day
 
     def add_arena(data: dict[str, Any], path: Path, fallback_set: str) -> None:
-        nonlocal has_full_pax, has_mid_game
         summary = data.get("summary")
         if not isinstance(summary, dict):
             return
@@ -303,19 +328,21 @@ def _fuzz_row(fuzz_dir: Path) -> Row:
         if not attributed:
             content = str(summary.get("content", ""))
             attributed = [(variants.PAX if "pax" in content else fallback_set, matches, invalid)]
+        players = _players(data)
         for content_set_value, sec_matches, sec_invalid in attributed:
             key = variants.PAX if content_set_value == variants.PAX else variants.OFFICIAL
             stats[key].arena_seen = True
             stats[key].games += sec_matches
             stats[key].failures += sec_invalid
             sec_valid = sec_matches - sec_invalid
-            if key == variants.PAX and sec_valid > 0:
-                has_full_pax = True
-        players = _players(data)
-        if 3 <= players <= 4:
-            has_mid_game = True
-        if invalid:
-            offenders.append(f"{path.name} - arena invalid {invalid}")
+            if sec_valid > 0:
+                stats[key].full_game = True
+            if 3 <= players <= 4:
+                stats[key].mid_game = True
+            if sec_invalid:
+                offenders_by_set[key].append(
+                    f"{_set_label(key)} {path.name} - arena invalid {sec_invalid}"
+                )
 
     json_paths: list[Path] = []
     for dirname in ("official", "pax"):
@@ -392,8 +419,9 @@ def _fuzz_row(fuzz_dir: Path) -> Row:
             if stalled:
                 stats[key].dump_stalls += 1
         seed = data.get("seed")
-        set_label = "official" if key == variants.OFFICIAL else "PAX"
-        offenders.append(f"{set_label} seed {seed} ({path.name}) - {_snip(text)}")
+        offenders_by_set[key].append(
+            f"{_set_label(key)} seed {seed} ({path.name}) - {_snip(text)}"
+        )
 
     def display(key: str) -> str:
         item = stats[key]
@@ -416,27 +444,34 @@ def _fuzz_row(fuzz_dir: Path) -> Row:
             title="Game never stalls",
             official="not run",
             pax="not run",
-            target="0 failures; at least one full PAX game and one 3-4 player game",
+            target="0 failures; at least one full official game and one 3-4 player game",
             source=_FUZZ_SOURCE,
             measured=None,
             red=True,
             not_run=True,
         )
     coverage: list[str] = []
-    if not has_full_pax:
-        coverage.append("no full PAX game on record")
-    if not has_mid_game:
+    if not stats[variants.OFFICIAL].full_game:
+        coverage.append("no full official game on record")
+    if not stats[variants.OFFICIAL].mid_game:
         coverage.append("no 3-4 player game on record")
-    capped, total = _capped([*offenders, *coverage])
+    all_offenders = [
+        text
+        for content_set in variants.CONTENT_SETS
+        for text in offenders_by_set[content_set]
+    ]
+    all_offenders.extend(coverage)
+    capped, total = _capped(all_offenders)
     return Row(
         letter="D",
         title="Game never stalls",
         official=display(variants.OFFICIAL),
         pax=display(variants.PAX),
-        target="0 failures; at least one full PAX game and one 3-4 player game",
+        target="0 failures; at least one full official game and one 3-4 player game",
         source=_FUZZ_SOURCE,
         measured=newest,
-        red=bool(offenders or coverage),
+        red=bool(coverage)
+        or any(offenders_by_set[content_set] for content_set in RELEASE_SETS),
         offenders=capped,
         offender_total=total,
     )
@@ -519,11 +554,14 @@ def render_markdown(gate: Gate, generated_on: date) -> str:
         "",
         f"Generated on {generated_on.isoformat()} by `uv run python -m src.audit.gate --write`.",
         "Regenerate instead of editing: `uv run python -m src.audit.gate --write`.",
+        "Only the Official (v1) column decides each row's state; the PAX (v1.1, info) "
+        "column is informational.",
         "The gate reads existing artefacts only - it never starts a fuzz, arena or "
         "Playwright run. Slow rows (D, E, F) are refreshed by their own runs.",
-        "A red row lists its top offenders below the table (capped at 20).",
+        "A red row lists its top offenders below the table (capped at 20); PAX (v1.1) "
+        "findings are informational.",
         "",
-        "| Row | Official | PAX | Target | Source | Measured | State |",
+        "| Row | Official (v1) | PAX (v1.1, info) | Target | Source | Measured | State |",
         "| --- | --- | --- | --- | --- | --- | --- |",
     ]
     for row in gate.rows:
@@ -547,13 +585,24 @@ def render_markdown(gate: Gate, generated_on: date) -> str:
         )
     lines.append("")
     for row in gate.rows:
-        if not row.red or not row.offenders:
+        if row.red and row.offenders:
+            lines.append(f"## {row.letter} {row.title} - top offenders")
+            lines.append("")
+            lines.extend(f"- {_cell(offender)}" for offender in row.offenders)
+            if row.offender_total > len(row.offenders):
+                lines.append(f"- … and {row.offender_total - len(row.offenders)} more")
+            lines.append("")
             continue
-        lines.append(f"## {row.letter} {row.title} - top offenders")
+        if row.red:
+            continue
+        info = [offender for offender in row.offenders if offender.startswith(PAX_INFO_PREFIX)]
+        if not info:
+            continue
+        lines.append(f"## {row.letter} {row.title} - PAX (v1.1, informational)")
         lines.append("")
-        lines.extend(f"- {_cell(offender)}" for offender in row.offenders)
-        if row.offender_total > len(row.offenders):
-            lines.append(f"- … and {row.offender_total - len(row.offenders)} more")
+        lines.extend(f"- {_cell(offender)}" for offender in info)
+        if row.offender_total > len(info):
+            lines.append(f"- … and {row.offender_total - len(info)} more")
         lines.append("")
     return "\n".join(lines) + ("\n" if not lines[-1] else "")
 
