@@ -661,6 +661,80 @@ def test_promote_rejects_a_broken_state_before(tmp_path: Path) -> None:
     assert not (cases / "broken-before").exists()
 
 
+def test_generated_test_includes_the_request_when_present(tmp_path: Path) -> None:
+    report = _auto_report(
+        tmp_path,
+        kind="invariant",
+        state=_state(round_number=2, commodities=-1),
+        before=_state(round_number=1),
+    )
+    request = {
+        "method": "POST",
+        "path": "/god-mode/patch",
+        "actor": "p1",
+        "body": {"round_number": 2, "players": {"p1": {"commodities": -1}}},
+    }
+    (report / "request.json").write_text(json.dumps(request), encoding="utf-8")
+    cases = tmp_path / "cases"
+    test_file = tmp_path / "test_auto_cases.py"
+
+    target = promote(
+        report, "with-request", root=cases, write_test=True, test_file=test_file
+    )
+    assert (target / "request.json").is_file()
+    source = test_file.read_text(encoding="utf-8")
+    assert "# Reproduce: POST /god-mode/patch (actor p1), body " in source
+    assert '"commodities": -1' in source
+
+
+def test_repromote_with_another_request_replaces_the_stale_entry(
+    tmp_path: Path,
+) -> None:
+    report = _auto_report(
+        tmp_path, kind="invariant", state=_state(round_number=2, commodities=-1)
+    )
+    request_path = report / "request.json"
+    request_path.write_text(
+        json.dumps(
+            {
+                "method": "POST",
+                "path": "/god-mode/patch",
+                "actor": "p1",
+                "body": {"round_number": 2, "first": 1},
+            }
+        ),
+        encoding="utf-8",
+    )
+    cases = tmp_path / "cases"
+    test_file = tmp_path / "test_auto_cases.py"
+    promote(report, "request-switch", root=cases, write_test=True, test_file=test_file)
+
+    request_path.write_text(
+        json.dumps(
+            {
+                "method": "POST",
+                "path": "/god-mode/patch",
+                "actor": "p2",
+                "body": {"round_number": 3, "second": 2},
+            }
+        ),
+        encoding="utf-8",
+    )
+    promote(
+        report,
+        "request-switch",
+        root=cases,
+        force=True,
+        write_test=True,
+        test_file=test_file,
+    )
+    source = test_file.read_text(encoding="utf-8")
+    assert source.count("def test_auto_request_switch(") == 1
+    assert "# Reproduce: POST /god-mode/patch (actor p2), body " in source
+    assert '"second": 2' in source
+    assert '"first": 1' not in source
+
+
 def test_cli_write_test_flag_promotes_and_appends(tmp_path: Path) -> None:
     report = _auto_report(
         tmp_path, kind="invariant", state=_state(round_number=2, commodities=-1)

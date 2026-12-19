@@ -24,6 +24,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.responses import Response
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
 from src import config
@@ -34,6 +35,7 @@ from src.api.connection_manager import ConnectionManager
 from src.api.context import MAP_META_KEY, SEATS_META_KEY, AppContext
 from src.api.demo_map import build_demo_grid
 from src.api.lobby_discovery import LobbyDiscovery, build_ad
+from src.api.playtest_watch import REQUEST_BODY_LIMIT, RequestInfo, current_request
 from src.api.routers import (
     action_cards,
     agenda,
@@ -101,6 +103,80 @@ from src.core.models import BotConfig
 from src.core.registry import StaticDataRegistry
 
 _LOOPBACK = {"127.0.0.1", "::1", "localhost", "::ffff:127.0.0.1", "testclient"}
+_MUTATING_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+
+
+def _request_body(raw: bytes, *, truncated: bool) -> object:
+    """Recorded request body: parsed JSON, raw text, ``None`` or a truncation marker (T-0757)."""
+    text = raw.decode("utf-8", errors="replace")
+    if truncated:
+        return {"_truncated": True, "prefix": text}
+    if not text:
+        return None
+    try:
+        return json.loads(text)
+    except ValueError:
+        return text
+
+
+class _PlaytestRequestCapture:
+    """ASGI middleware: record the mutating request for playtest reports (T-0757).
+
+    Only reads a body while a ``PlaytestWatch`` is installed. Records at most
+    ``REQUEST_BODY_LIMIT`` bytes; replay buffers the messages read so far (bounded in practice
+    by the server's chunk size), so the request body is never consumed.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or scope["method"] not in _MUTATING_METHODS:
+            await self.app(scope, receive, send)
+            return
+        service = scope["app"].state.ctx.service
+        if not service.playtest_watch_active:
+            await self.app(scope, receive, send)
+            return
+        buffered: list[Message] = []
+        body = bytearray()
+        truncated = False
+        while True:
+            message = await receive()
+            buffered.append(message)
+            if message["type"] == "http.request":
+                chunk: bytes = message.get("body", b"")
+                room = REQUEST_BODY_LIMIT - len(body)
+                if len(chunk) > room:
+                    body.extend(chunk[:room])
+                    truncated = True
+                    break
+                body.extend(chunk)
+                if not message.get("more_body", False):
+                    break
+            elif message["type"] == "http.disconnect":
+                break
+        info = RequestInfo(
+            method=scope["method"],
+            path=scope["path"],
+            actor=current_author.get(),
+            body=_request_body(bytes(body), truncated=truncated),
+        )
+        reset = current_request.set(info)
+        index = 0
+
+        async def replay_receive() -> Message:
+            nonlocal index
+            if index < len(buffered):
+                message = buffered[index]
+                index += 1
+                return message
+            return await receive()
+
+        try:
+            await self.app(scope, replay_receive, send)
+        finally:
+            current_request.reset(reset)
 
 
 def _is_local(forwarded_for: str | None, client: object) -> bool:
@@ -321,6 +397,12 @@ def create_app(
                 )
         return await call_next(request)
 
+    # Playtest request capture (T-0757): registered here so, by Starlette's stacking (last added =
+    # outermost), it runs just INSIDE ``_seat_identity`` (actor from ``current_author``, set below)
+    # and inside ``_game_lock`` (after ``settle_due``); server-initiated presence/settle commits
+    # happen outside its ContextVar scope and record ``request.json = null``.
+    app.add_middleware(_PlaytestRequestCapture)
+
     # Pauza ochronna, hold-play i wygasłe boosty (RULES.md 54.10-54.15): zegar serwera dosiada je
     # RAZ (``StateService.settle_due``), wewnątrz locka gry i PRZED walidacją żądania - patrz
     # ``_game_lock``. Dzięki temu 403/422/404 nie tworzą migawek, a niespójny stan nie daje 500.
@@ -387,13 +469,11 @@ def create_app(
     # Zapobiega wyścigowi człowiek ↔ bot (lost update): drugie żądanie czeka na lock,
     # widzi nowy ``state_seq`` i odrzuca wynik (``BotRunner.step`` → ``current_seq() != seq``).
     # GET i WebSocket nie mutują stanu → nie blokowane.
-    _mutating_methods = frozenset({"POST", "PUT", "PATCH", "DELETE"})
-
     @app.middleware("http")
     async def _game_lock(
         request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
-        if request.method in _mutating_methods:
+        if request.method in _MUTATING_METHODS:
             ctx = request.app.state.ctx
             path = request.url.path
             # Zegar serwera: hold-play, pauza ochronna i boosty po czasie (RULES.md 54.10-54.15)

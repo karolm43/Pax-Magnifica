@@ -186,6 +186,11 @@ class StateService:
         """Install (or remove) the playtest watcher called after every committed snapshot."""
         self._playtest_watch = watch
 
+    @property
+    def playtest_watch_active(self) -> bool:
+        """Whether a playtest watcher is installed (T-0757 request-capture gate)."""
+        return self._playtest_watch is not None
+
     def _watch_playtest(self, before: GameState | None, after: GameState) -> None:
         """Run the playtest watchdog on a fresh snapshot (T-0745); never fail the move."""
         watch = self._playtest_watch

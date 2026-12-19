@@ -104,7 +104,7 @@ ticketed as T-0761..T-0767.
 | T-0754 API input guards: history goto seq, lobby token compare, transactions state stale active | builder | T-0756 committed (both touch `tests/test_transaction.py`) | `src/api/routers/history.py`, `src/api/seats.py`, `src/api/routers/transactions.py`, their test modules | done |
 | T-0755 speaker assigns neutral bombard hits on a `planet@neutral` key | builder | T-0750 committed (same files) | `src/api/routers/invasion.py`, `src/api/routers/space_cannon.py`, `tests/rulings_general/test_rulings_fix_neutral.py` | open |
 | T-0756 Silver Flame transaction test green (registry bound) | builder | - | `tests/test_transaction.py` | done |
-| T-0757 playtest auto report records the breaking request | builder | - | `src/api/app.py`, `src/api/playtest_watch.py`, `scripts/bug_case.py`, `tests/test_playtest_watch.py`, `tests/test_bug_report_cases.py` | open |
+| T-0757 playtest auto report records the breaking request | builder | - | `src/api/app.py`, `src/api/playtest_watch.py`, `scripts/bug_case.py`, `tests/test_playtest_watch.py`, `tests/test_bug_report_cases.py` | done |
 | T-0758 arena replay of a replay keeps novelty off | builder | - (not while an arena/fuzz CPU run uses `src/arena`) | `src/arena/config.py`, `src/arena/match.py`, `tests/engine/test_arena.py` | done |
 | T-0759 full bot test: runner crash retried on resume, summary counts consistent | builder | before the T-0737 real full run | `scripts/full_bot_test.py`, `tests/test_full_bot_test.py` | done |
 | T-0760 chat launcher in the left column slot | designer | T-0741 committed (extends its spec); never with another e2e run | `frontend/src/domains/chat/**`, `frontend/src/styles/windowSlots.css`, `frontend/e2e/window-slots.e2e.ts` | open |

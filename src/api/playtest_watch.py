@@ -10,17 +10,20 @@ is also a test. After each committed snapshot ``StateService`` calls
 
 The first breach of a signature (invariant text, or stall + phase + window type) in this server
 run writes an automatic bug report folder into ``bug_reports/`` - the same format as the
-"Report bug" button, plus ``state_before.json`` so the move can be replayed. Later hits of the
-same signature are ignored; a failure in the watcher is caught by ``StateService`` and logged,
-so a move is never broken by the watchdog.
+"Report bug" button, plus ``state_before.json`` so the move can be replayed and ``request.json``
+with the HTTP request that committed the move (``null`` for a commit outside a request, e.g. a
+bot turn; T-0757). Later hits of the same signature are ignored; a failure in the watcher is
+caught by ``StateService`` and logged, so a move is never broken by the watchdog.
 
 Read-only observer: nothing here mutates ``GameState``.
 """
 
 from __future__ import annotations
 
+import json
 import logging
 from collections.abc import Callable, Sequence
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -35,7 +38,37 @@ log = logging.getLogger(__name__)
 STATE_BEFORE_FILE = "state_before.json"
 """The snapshot committed just before the move that raised this report (T-0745)."""
 
+REQUEST_FILE = "request.json"
+"""The HTTP request that committed this state (T-0757); ``null`` outside a request."""
+
+REQUEST_BODY_LIMIT = 64 * 1024
+"""Bytes of the request body kept in ``request.json`` (a full state patch can be large)."""
+
 HistorySteps = Sequence[tuple[int, str, str | None]]
+
+
+@dataclass(frozen=True)
+class RequestInfo:
+    """Server-side record of the HTTP request being served (T-0757)."""
+
+    method: str
+    path: str
+    actor: str | None
+    body: object
+
+    def to_json(self) -> dict[str, object]:
+        return {
+            "method": self.method,
+            "path": self.path,
+            "actor": self.actor,
+            "body": self.body,
+        }
+
+
+current_request: ContextVar[RequestInfo | None] = ContextVar(
+    "playtest_current_request", default=None
+)
+"""Request being served in this task; ``None`` outside an HTTP request (bot turns)."""
 
 
 @dataclass
@@ -71,6 +104,15 @@ class PlaytestWatch:
             (folder / STATE_BEFORE_FILE).write_text(
                 before.model_dump_json(indent=2), encoding="utf-8"
             )
+        request = current_request.get()
+        (folder / REQUEST_FILE).write_text(
+            json.dumps(
+                request.to_json() if request is not None else None,
+                indent=2,
+                ensure_ascii=False,
+            ),
+            encoding="utf-8",
+        )
         self.reported.add(signature)
         log.warning("Playtest %s: auto bug report written to %s", kind, folder)
 

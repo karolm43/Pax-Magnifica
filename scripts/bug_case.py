@@ -5,9 +5,9 @@ Usage::
     uv run python scripts/bug_case.py bug_reports/2026-11-11_21-12-40_p1 warfare-card-stuck
 
 Copies into ``tests/fixtures/bug_cases/<slug>/`` the state snapshot (``state.json``), the
-history (``history.json``) and the report text (``report.md``), plus ``state_before.json`` and
-``client.json`` when the report has them - NEVER the screenshot (large, not needed in the
-repository). For a hand-made report, add a test that names this folder (the guard
+history (``history.json``) and the report text (``report.md``), plus ``state_before.json``,
+``client.json`` and ``request.json`` when the report has them - NEVER the screenshot (large, not
+needed in the repository). For a hand-made report, add a test that names this folder (the guard
 ``tests/bug_cases/test_bug_cases.py`` requires it), e.g.::
 
     from tests.bug_cases.harness import legal_moves, load_case
@@ -47,8 +47,18 @@ FIXTURES = REPO / "tests" / "fixtures" / "bug_cases"
 AUTO_TEST_FILE = REPO / "tests" / "bug_cases" / "test_auto_cases.py"
 """Default target of ``--write-test``: generated strict-xfail tests for automatic reports."""
 
-COPIES = ("state.json", "state_before.json", "client.json", "history.json", "report.md")
-"""Files a fixture keeps: snapshots, report metadata, history and report text (when present)."""
+COPIES = (
+    "state.json",
+    "state_before.json",
+    "client.json",
+    "history.json",
+    "request.json",
+    "report.md",
+)
+"""Files a fixture keeps: snapshots, report metadata, history, request and report text."""
+
+REPRO_BODY_LIMIT = 400
+"""Characters of the request body shown in the generated test's reproduction comment."""
 
 AUTO_KINDS = ("invariant", "stall")
 """Server breach kinds of an automatic playtest report (``src/api/playtest_watch.py``).
@@ -82,16 +92,21 @@ def _check_state(source: Path) -> None:
         raise ValueError(f"Cannot read {source}: {exc}") from exc
 
 
-def _auto_client(folder: Path) -> dict[str, object] | None:
-    """The ``client.json`` dict of an automatic report (``auto: true``), else ``None``."""
-    path = folder / "client.json"
+def _read_json_dict(path: Path) -> dict[str, object] | None:
+    """Parsed JSON object at ``path``; ``None`` when missing, unreadable or not an object."""
     if not path.is_file():
         return None
     try:
-        client = json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
-    if not isinstance(client, dict) or client.get("auto") is not True:
+    return data if isinstance(data, dict) else None
+
+
+def _auto_client(folder: Path) -> dict[str, object] | None:
+    """The ``client.json`` dict of an automatic report (``auto: true``), else ``None``."""
+    client = _read_json_dict(folder / "client.json")
+    if client is None or client.get("auto") is not True:
         return None
     return client
 
@@ -109,12 +124,42 @@ def _test_name(slug: str) -> str:
     return "test_auto_" + slug.replace("-", "_")
 
 
-def auto_test_entry(slug: str, kind: str, *, has_before: bool = False) -> str:
+def _read_request(folder: Path) -> dict[str, object] | None:
+    """The ``request.json`` dict of an automatic report (T-0757), or ``None``."""
+    return _read_json_dict(folder / "request.json")
+
+
+def _one_line(value: object) -> str:
+    return " ".join(str(value).split())
+
+
+def _request_note(request: dict[str, object] | None) -> str:
+    """Indented comment naming the request that produced the report (T-0757), when present."""
+    if request is None:
+        return ""
+    method = _one_line(request.get("method") or "?")
+    path = _one_line(request.get("path") or "?")
+    actor = _one_line(request.get("actor") or "host")
+    body = json.dumps(request.get("body"), ensure_ascii=False, sort_keys=True)
+    if len(body) > REPRO_BODY_LIMIT:
+        body = body[:REPRO_BODY_LIMIT] + "…"
+    return f"    # Reproduce: {method} {path} (actor {actor}), body {body}\n"
+
+
+def auto_test_entry(
+    slug: str,
+    kind: str,
+    *,
+    has_before: bool = False,
+    request: dict[str, object] | None = None,
+) -> str:
     """Python source of the strict-xfail regression test for one automatic report.
 
     The report carries the two snapshots and display-only history labels, not the move between
     them (``api/playtest_watch.py`` writes no action). The test therefore stands in the reported
     ``state.json``; the docstring states that limitation when ``state_before.json`` exists.
+    When ``request.json`` is present, the request that caused the report is kept as a
+    reproduction comment (T-0757).
     """
     name = _test_name(slug)
     if kind == "invariant":
@@ -150,6 +195,7 @@ def auto_test_entry(slug: str, kind: str, *, has_before: bool = False) -> str:
             "    The report carries no move to replay, so this test guards the reported state\n"
             "    directly; a fix in the move that produced it cannot flip the test to XPASS.\n"
         )
+    repro = _request_note(request)
     return (
         f'@pytest.mark.xfail(strict=True, reason="{slug}: open bug")\n'
         f"def {name}() -> None:\n"
@@ -159,6 +205,7 @@ def auto_test_entry(slug: str, kind: str, *, has_before: bool = False) -> str:
         "\n"
         f"{note}"
         '    """\n'
+        f"{repro}"
         f"{body}"
     )
 
@@ -187,14 +234,20 @@ def _find_entry(lines: list[str], slug: str) -> tuple[int, int] | None:
 
 
 def ensure_auto_test(
-    path: Path, slug: str, kind: str, *, has_before: bool = False
+    path: Path,
+    slug: str,
+    kind: str,
+    *,
+    has_before: bool = False,
+    request: dict[str, object] | None = None,
 ) -> bool:
     """Writes the generated test for ``slug``; ``False`` when the file already matches.
 
-    Keyed on slug + kind (and the before-snapshot note): re-promoting the same case with another
-    report kind replaces the stale function instead of leaving two definitions behind.
+    Keyed on slug + kind (and the before-snapshot/request notes): re-promoting the same case
+    with another report kind or request replaces the stale function instead of leaving two
+    definitions behind.
     """
-    entry = auto_test_entry(slug, kind, has_before=has_before)
+    entry = auto_test_entry(slug, kind, has_before=has_before, request=request)
     if not path.is_file():
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(AUTO_TEST_HEADER + "\n\n" + entry, encoding="utf-8", newline="\n")
@@ -265,7 +318,13 @@ def promote(
             shutil.copy2(copy, target / name)
     if write_test:
         assert kind is not None
-        ensure_auto_test(test_file, slug, kind, has_before=before.is_file())
+        ensure_auto_test(
+            test_file,
+            slug,
+            kind,
+            has_before=before.is_file(),
+            request=_read_request(report_dir),
+        )
     return target
 
 
