@@ -27,6 +27,7 @@ from src.engine.actions import apply_and_settle
 from src.engine.algorithms import greedy as greedy_module
 from src.engine.legal import legal_actions
 from src.engine.observation import observe
+from src.engine.signature import action_signature
 
 NOW = 1_000_000.0
 
@@ -471,6 +472,132 @@ def test_explore_falls_back_to_all_accepted_when_every_candidate_is_ending(
     # best-scored index 1 is not the only one that can come first.
     assert firsts != {1}
     assert firsts <= {0, 1, 2}
+
+
+# --- Novelty mode (T-0732) ---------------------------------------------------------------------
+
+
+def test_novelty_absent_zero_and_seen_keep_the_default_order_and_rng_draws() -> None:
+    state, grid, registry, _target, _planet = _action_fixture()
+    rng_absent = _CountingRandom(7)
+    rng_zero = _CountingRandom(7)
+
+    absent = _run(state, grid, registry, seed=7, rng=rng_absent)[2]
+    zero = _run(
+        state,
+        grid,
+        registry,
+        params={"novelty": 0.0, "seen": ["phase:ACTION|tactical_activate"]},
+        seed=7,
+        rng=rng_zero,
+    )[2]
+
+    assert absent.order == zero.order
+    assert absent.order == (4, 5, 0, 1, 3, 2)
+    # 385 = determinize/scoring draws for this fixture and seed; novelty=0 adds none.
+    assert rng_absent.calls == 385
+    assert rng_zero.calls == 385
+    assert rng_absent.getstate() == rng_zero.getstate()
+
+
+def test_novelty_one_moves_an_unseen_non_ending_candidate_first() -> None:
+    state, grid, registry, _target, _planet = _action_fixture()
+    observation, legal, baseline = _run(state, grid, registry, seed=0)
+    # Every tactical activation is seen (they share one signature); only the faction
+    # component (index 5) is unseen, while the baseline top (index 4) is a seen activation.
+    seen = [action_signature(legal[1], observation)]
+    _obs, _legal, novel = _run(
+        state, grid, registry, params={"novelty": 1.0, "seen": seen}, seed=0
+    )
+
+    chosen = novel.order[0]
+    assert baseline.order[0] == 4
+    assert chosen == 5
+    assert legal[chosen].kind == "faction_component_play"
+    assert action_signature(legal[chosen], observation) not in seen
+    assert novel.order == (
+        chosen,
+        *(index for index in baseline.order if index != chosen),
+    )
+
+
+def test_novelty_prefers_the_rarest_kind_among_unseen_candidates() -> None:
+    """With everything unseen, the single-candidate kind wins over the four-variant one."""
+    state, grid, registry, _target, _planet = _action_fixture()
+    _obs, legal, baseline = _run(state, grid, registry, seed=0)
+    _obs, _legal, novel = _run(
+        state, grid, registry, params={"novelty": 1.0, "seen": []}, seed=0
+    )
+
+    assert legal[5].kind == "faction_component_play"
+    assert novel.order[0] == 5
+    assert novel.order == (5, *(index for index in baseline.order if index != 5))
+
+
+def test_novelty_with_every_candidate_seen_moves_nothing() -> None:
+    state, grid, registry, _target, _planet = _action_fixture()
+    observation, legal, baseline = _run(state, grid, registry, seed=0)
+    seen = [action_signature(action, observation) for action in legal]
+    _obs, _legal, novel = _run(
+        state, grid, registry, params={"novelty": 1.0, "seen": seen}, seed=0
+    )
+
+    assert novel.order == baseline.order
+
+
+def test_novelty_never_moves_a_rejected_candidate_to_the_front() -> None:
+    state, grid, registry, _target, _planet = _action_fixture()
+    ctx = EngineContext(registry=registry, grid=grid, now=NOW)
+    observation = observe(state, ctx, "p1")
+    _obs, legal, _result = _run(state, grid, registry, seed=0)
+    rejected = legal[1].model_copy(update={"player_id": "p2"})  # core refuses p2's activation
+    candidates = (legal[0], legal[1], rejected)
+    for seed in range(4):
+        request = compute.DecisionRequest(
+            observation=observation,
+            legal=candidates,
+            algorithm=greedy_module.NAME,
+            params={"novelty": 1.0, "seen": []},
+            seed=seed,
+            max_iterations=200,
+        )
+        result = greedy_module.greedy(
+            request,
+            compute.DecisionContext(
+                engine=ctx,
+                budget=compute.Budget(max_iterations=200),
+                rng=random.Random(seed),
+            ),
+        )
+        assert result.order[-1] == 2  # the rejected activation stays last
+        assert result.order[0] == 1  # the only accepted non-ending candidate
+
+
+def test_novelty_moving_something_skips_the_explore_draw() -> None:
+    state, grid, registry, _target, _planet = _action_fixture()
+    rng_only = _CountingRandom(0)
+    rng_both = _CountingRandom(0)
+
+    only = _run(
+        state,
+        grid,
+        registry,
+        params={"novelty": 1.0, "seen": [], "explore": 0.0},
+        seed=0,
+        rng=rng_only,
+    )[2]
+    both = _run(
+        state,
+        grid,
+        registry,
+        params={"novelty": 1.0, "seen": [], "explore": 1.0},
+        seed=0,
+        rng=rng_both,
+    )[2]
+
+    assert only.order == both.order
+    assert rng_only.calls == rng_both.calls  # explore did not draw after novelty moved
+    assert rng_only.getstate() == rng_both.getstate()
 
 
 # --- Every evaluation term moves in the right direction ---------------------------------------

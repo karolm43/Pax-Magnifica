@@ -1,7 +1,7 @@
 ---
 id: T-0732
 title: Greedy novelty mode - prefer a legal move of a kind/component not yet played in this run
-status: open
+status: done
 owner: builder
 scope: backend
 created: 2026-12-19
@@ -69,3 +69,68 @@ uv run pytest -q tests/engine/test_layer_guard.py tests/test_tickets.py
 
 - Feeding `seen` from the fuzzer or arena (T-0733).
 - Evaluation weights (T-0728), live-game defaults.
+
+## Result
+
+Changed files:
+- `+src/engine/signature.py` - pure `action_signature(action, observation) -> str` and
+  `decision_context(observation)`: `window:<WindowType>` when `pending_window` is open, else
+  `phase:<Phase>`, then `action.kind`, then component ids from ONE allowlist table
+  `COMPONENT_ID_FIELDS` (`card`, `card_id`, `component_id`, `law`, `note_id`, `objective_id`,
+  `relic_id`, `tech_id`; field -> stable label). Unit ids, coordinates, counts and payment splits
+  are not in the table and never enter the signature.
+- `src/engine/algorithms/greedy.py` - `novelty` setting (clamped 0..1, default 0); docstring point 8.
+  `params["seen"]` is read into a `frozenset`; when `novelty > 0` and `seen` is given, one
+  `context.rng.random()` coin is drawn, then `_novelty_first` moves the rarest-kind unseen accepted
+  non-ending candidate to the front (`min` on `(count, kind)`, then `rng.choice` among its
+  indices). Ending kinds, rejected and untried candidates are excluded; empty pool returns the order
+  unchanged and `False`. Novelty runs before explore; explore is skipped (no draw) only when novelty
+  actually moved something. With `novelty` 0/absent no extra draw (verified: order `(4,5,0,1,3,2)`,
+  385 calls/state unchanged). No `DecisionResult` field added; callers call `action_signature`.
+- `assets/config/engine_config.json` - `algorithm_params.greedy.novelty = 0.0` and `_comment`
+  mention (0 for live games, fuzzer/arena passes seen signatures in T-0733).
+- `docs/rules/R65.md` §65.8 - one `⚠️ ASSUMPTION` bullet for novelty mode, signature contents,
+  explore interaction and live default 0.
+- `tests/engine/test_greedy.py` - 6 novelty tests: absent/0 with `seen` keeps order and 385 RNG
+  calls (same state); novelty 1 moves the unseen non-ending candidate (faction component 5) first
+  while baseline top 4 is seen; rarest kind wins with everything unseen (`5` over the four
+  `tactical_activate` variants); every candidate seen moves nothing; rejected activation stays
+  last and only the accepted non-ending index 1 comes first; novelty moving something skips the
+  explore draw (same RNG call count and state as `explore=0`).
+- `+tests/engine/test_signature.py` - 12 tests: tactical moves with different units share a
+  signature; different action cards differ (same card with other params shares); coordinates,
+  counts and payment splits ignored; component id fields separate signatures with their labels;
+  every table field is a real string field on some action; pending-window context vs phase and two
+  window types differ.
+
+QA (run in this session):
+- `uv run pytest -q tests/engine/test_greedy.py tests/engine/test_signature.py` - 43 passed in
+  181.56s.
+- `uv run ruff check src/engine/signature.py src/engine/algorithms/greedy.py
+  tests/engine/test_greedy.py tests/engine/test_signature.py` - No issues found.
+- `uv run mypy src/engine/signature.py src/engine/algorithms/greedy.py
+  tests/engine/test_greedy.py tests/engine/test_signature.py` - No issues found.
+- `uv run pytest -q tests/engine/test_layer_guard.py tests/test_tickets.py` - 10 passed in 1.37s.
+
+Skipped checks: full engine suite / `-n` (shared CPU per brief); arena/fuzz/smoke feeding of
+`seen` is out of scope (T-0733); frontend QA (backend-only change).
+
+### Anti-vacuity
+
+Temporarily changed the novelty guard line in `src/engine/algorithms/greedy.py` to
+`if False and novelty > 0.0 and seen is not None and context.rng.random() < novelty:` (disabling
+the novelty preference), ran
+`uv run pytest -q tests/engine/test_greedy.py -k "novelty_one or rarest or rejected or skips"`:
+- `test_novelty_one_moves_an_unseen_non_ending_candidate_first` failed at
+  `tests/engine/test_greedy.py:515`: `assert chosen == 5` -> `assert 4 == 5`.
+- `test_novelty_prefers_the_rarest_kind_among_unseen_candidates` failed at
+  `tests/engine/test_greedy.py:533`: `assert novel.order[0] == 5` -> `assert 4 == 5`.
+- `test_novelty_never_moves_a_rejected_candidate_to_the_front` failed at
+  `tests/engine/test_greedy.py:573`: `assert result.order[0] == 1` -> `assert 0 == 1`.
+- `test_novelty_moving_something_skips_the_explore_draw` failed at
+  `tests/engine/test_greedy.py:598`: `assert (4, 5, 0, 1, 3, 2) == (5, 4, 0, 1, 3, 2)`.
+
+Restored the exact original guard line (verified no `if False` / `ANTI-VACUITY` remains anywhere in
+the changed files); the full QA run above then passed 43/43.
+
+Open questions: none.

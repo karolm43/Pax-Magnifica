@@ -25,6 +25,12 @@ short. The shape of every algorithm behind ``compute.decide`` is the same:
    non-ending candidate to the front of the order after scoring: the bot as an app tester reaches
    components the evaluation cannot see (RULES.md 65.8). With ``explore`` 0 or absent the order and
    the RNG draws are unchanged.
+8. NOVELTY MODE. ``novelty`` (probability 0..1, default 0) runs before explore when the caller
+   passes ``params["seen"]``: among accepted, non-ending candidates whose signature
+   (``signature.action_signature``) is not in ``seen``, the rarest kind is picked (ties by kind
+   name), then one candidate of it with the seeded RNG, and moved to the front with probability
+   ``novelty``. When novelty moved something, explore does not draw. With ``novelty`` 0 or absent
+   there is no extra RNG draw and the order is unchanged.
 
 The file is meant to be copied: change ``_lookahead`` / ``evaluate`` and keep the rest.
 
@@ -50,7 +56,8 @@ from src.engine.compute import (
     register_algorithm,
 )
 from src.engine.legal import legal_actions
-from src.engine.observation import observe
+from src.engine.observation import Observation, observe
+from src.engine.signature import action_signature
 
 NAME = "greedy"
 """Algorithm name in ``request.algorithm`` / ``--bots`` / ``engine_config.json``."""
@@ -73,6 +80,11 @@ def greedy(request: DecisionRequest, context: DecisionContext) -> DecisionResult
     samples = max(1, int(settings.get("samples", 1)))
     continuation = max(0, int(settings.get("continuation", 0)))
     explore = min(1.0, max(0.0, float(settings.get("explore", 0.0))))
+    novelty = min(1.0, max(0.0, float(settings.get("novelty", 0.0))))
+    raw_seen = request.params.get("seen")
+    seen: frozenset[str] | None = (
+        frozenset(str(item) for item in raw_seen) if raw_seen is not None else None
+    )
     player_id = request.observation.player_id
 
     table = simulate.Table(
@@ -112,7 +124,12 @@ def greedy(request: DecisionRequest, context: DecisionContext) -> DecisionResult
     samples_used = completed or ([partial] if partial is not None else [])
     scores, rejected, untried = _aggregate(samples_used, len(request.legal))
     order = _order(scores, rejected, untried)
-    if explore > 0.0 and context.rng.random() < explore:
+    moved = False
+    if novelty > 0.0 and seen is not None and context.rng.random() < novelty:
+        order, moved = _novelty_first(
+            request.legal, scores, order, seen, request.observation, context.rng
+        )
+    if explore > 0.0 and not moved and context.rng.random() < explore:
         order = _explore_first(request.legal, scores, order, context.rng)
     return DecisionResult(
         order=order,
@@ -211,6 +228,36 @@ def _order(
     """Candidate indices: best mean first, ties in generator order, untried, then rejected."""
     best_first = sorted(scores, key=lambda index: (-scores[index], index))
     return tuple([*best_first, *untried, *rejected])
+
+
+def _novelty_first(
+    legal: Sequence[Action],
+    scores: dict[int, float],
+    order: tuple[int, ...],
+    seen: frozenset[str],
+    observation: Observation,
+    rng: Random,
+) -> tuple[tuple[int, ...], bool]:
+    """Move one accepted, non-ending candidate whose signature is unseen to the front.
+
+    The rarest kind among the unseen pool wins (ties by kind name, deterministic); one
+    candidate of that kind is picked with the seeded RNG. Returns the order unchanged and
+    ``False`` when every accepted non-ending candidate was seen.
+    """
+    pool = [
+        index
+        for index in sorted(scores)
+        if legal[index].kind not in _ENDING
+        and action_signature(legal[index], observation) not in seen
+    ]
+    if not pool:
+        return order, False
+    by_kind: dict[str, list[int]] = {}
+    for index in pool:
+        by_kind.setdefault(legal[index].kind, []).append(index)
+    rarest = min(by_kind, key=lambda kind: (len(by_kind[kind]), kind))
+    chosen = rng.choice(by_kind[rarest])
+    return (chosen, *(index for index in order if index != chosen)), True
 
 
 def _explore_first(
