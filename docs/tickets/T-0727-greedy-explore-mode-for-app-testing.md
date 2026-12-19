@@ -1,7 +1,7 @@
 ---
 id: T-0727
 title: Greedy explore mode - the arena bot plays every kind of move so games test the whole app
-status: review
+status: done
 owner: builder
 scope: backend
 created: 2026-12-19
@@ -158,3 +158,22 @@ Attempt 2 QA (after final edit):
 - `uv run mypy src/engine/algorithms/greedy.py tests/engine/test_greedy.py` - No issues found.
 - `uv run pytest -q tests/test_tickets.py` - 6 passed (re-run after this ticket edit).
 - Step 5 pending (CPU).
+
+### Step 5 smoke
+
+- HEAD: `be6b1afc` (T-0727 Steps 1-4 committed in `90eac0fb`; T-0728 and T-0732 are in HEAD too).
+- Command: `uv run python -m src.arena --bots "explorer=greedy:explore=0.3" --content pax
+  --players 3 --games 1 --seed 301 --max-rounds 2 --jobs 1 --out fuzz_reports/greedy/explore_smoke`
+  (grammar `label=name:key=value` matches `src/engine/contestants.py`; 3 matches = 1 base seed x
+  1 line-up x 3 seat rotations).
+- Wall time: **1374.2 s** (~22.9 min), exit 0.
+- Completed: 3/3 matches `ok`, `valid`: 3, `invalid`: 0; all ended at the round cap (`reason:
+  max_rounds`, 3 rounds, 212 steps each vs step limit 5000). Stalls: none; step-limit hits: none.
+- Errors: 0; fallbacks: 0; rejected composed/generated: 0 (no 422s). Decisions: 636 (avg 1966.2 ms,
+  p95 13528.5 ms, max 40555.0 ms).
+- Content: pax-1.1; factions cabal / crimson / mahact; explorer avg VP 0.67, wins 3.0 (33.3%).
+- Report: `fuzz_reports/greedy/explore_smoke/arena_1g3p_seed301_20261219-151217.json`.
+- Action kinds the explorer played: **not available** - the arena report carries per-match totals
+  only (no move log) and the run used the default `save_games=false`, so no saved game was emitted.
+- Kinds that loop: none detected (no stall, every match 212 steps), but per-kind repetition cannot be
+  audited without a move log / saved game; no code or bug fix attempted.
