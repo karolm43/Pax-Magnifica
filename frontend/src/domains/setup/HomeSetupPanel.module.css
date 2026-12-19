@@ -4,8 +4,8 @@
  * share one frame; this file lays out what is inside the home column.
  *
  * Balance (docs/UI_DECISIONS.md (f)): the column is stretched to the secret objective
- * column's height. Content starts under the heading (planets, then the ships in space);
- * a lone home planet is drawn larger and centred so a 1-planet home fills its column.
+ * column's height. Planets, then the ships in space, sit centred in the free height;
+ * a lone home planet is drawn larger so a 1-planet home fills its column.
  * The problems slot keeps a reserved height on the bottom line, so placing units never
  * pushes the column around.
  */
@@ -64,30 +64,38 @@
   flex: 1;
 }
 
-/* Same place as the scene shell's cue: zero tall, stuck to the visible bottom edge. */
+/* Zero tall, stuck to the visible bottom edge; its fade stays out of the scroll extent. */
 .techCue {
   position: sticky;
-  bottom: 8px;
+  bottom: 0;
   height: 0;
   margin: 0;
+  pointer-events: none;
+}
+
+/* Fade the last partial row under the cue, not through its label (T-0766; same pattern as
+   FactionBriefing / MenuModal). Fades to black: the setup panel stack is near-black over the
+   menu art (GameSetupOverlay `.overlay` + `.columnPanel`), in every theme. */
+.techCue > div {
+  position: absolute;
+  inset: auto 0 0;
   display: flex;
   justify-content: center;
-  align-items: flex-end;
-  pointer-events: none;
+  padding: 28px 0 6px;
+  background: linear-gradient(transparent, color-mix(in srgb, var(--ds-black) 96%, transparent) 45%);
 }
 
 /* ── Planets + ships ─────────────────────────────────────────────────── */
 
+/* Planets + ships sit centred in the column's free height (T-0766): a column stretched to the
+   secret objective column splits its slack above and below the group instead of leaving one
+   empty band under the ship chips. */
 .homeMain {
   flex: 1 1 auto;
   display: flex;
   flex-direction: column;
-  gap: 14px;
-}
-
-/* One planet: the planet group sits centred in the column's free height. */
-.homeMainSingle {
   justify-content: center;
+  gap: 14px;
 }
 
 /* Strips wrap; a lone last planet is centred under the row above (no ragged half-row). */
@@ -226,23 +234,25 @@
   gap: 8px;
 }
 
-/* Reserved for two lines of problems: a message appearing or the last error clearing
-   does not move anything above or beside it. */
+/* Reserved for two lines of problems: a message appearing or the last error clearing does
+   not move anything above or beside it. The message and the problems run inline, separated
+   by dots (T-0766), so the usual one or two problems fill one line instead of a list. */
 .homeStatus {
   min-height: calc(2 * 1.4 * 0.85rem);
-}
-
-.validation {
-  margin: 0;
   font-size: 0.85rem;
   line-height: 1.4;
   color: #ffb38a;
 }
 
-.validationList {
+.validation,
+.validationList,
+.validationList > li {
+  display: inline;
   margin: 0;
-  padding-left: 18px;
-  font-size: 0.85rem;
-  line-height: 1.4;
-  color: #ffb38a;
+  padding: 0;
+}
+
+.validation + .validationList::before,
+.validationList > li + li::before {
+  content: " · ";
 }

@@ -113,7 +113,7 @@ ticketed as T-0761..T-0767.
 | T-0763 fuzz round-trip frequency independent of `--web-data-every` | builder | - (not while a fuzz CPU run is active) | `tests/engine/fuzz.py`, `tests/engine/test_fuzz_probes.py` | done |
 | T-0764 nested same-event offer joins the REACTION queue in 54.2 order (+ R54.7(b) citation) | builder | rulings check first (in ticket) | `src/core/triggers.py`, `docs/rules/R54.md`, the triggers test module | done |
 | T-0765 deferred strategy secondary edge cases pinned by tests | builder | - | `src/core/strategic_action.py`, `src/core/timing.py`, the strategic-action test module | done |
-| T-0766 home setup panel residuals (Winnu cue, 1920 band, status line) | designer | one designer at a time (after or before T-0760, not together) | `frontend/src/domains/setup/HomeSetupPanel.*` | open |
+| T-0766 home setup panel residuals (Winnu cue, 1920 band, status line) | designer | one designer at a time (after or before T-0760, not together) | `frontend/src/domains/setup/HomeSetupPanel.*` | done |
 | T-0775 exploration window header belongs to the window (user request 2026-12-19) | designer (`claude-agent/opus#medium`, user decision while Astra is over its limit) | T-0766 (one designer at a time); its baseline in T-0748 is re-shot after | `frontend/src/domains/exploration/ExplorationOverlay.*` (+ designer authority, not files of running tickets) | open |
 | T-0767 Enigmatic Device lore line (user picks the text) | builder | user approval before commit | `frontend/src/entities/lore/cardLore.ts` (one entry) | open |
 | T-0768 activity feed backend: legendary ACTION id, no false rider, law-token spender, boost match, Reverse Engineer on empty deck | builder | - | `src/core/activity.py`, `tests/test_activity.py` | open |
