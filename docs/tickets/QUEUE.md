@@ -1,4 +1,4 @@
-# Ticket Queue
+﻿# Ticket Queue
 
 Finished rows move to `QUEUE_HISTORY.md` when their block closes.
 
@@ -73,7 +73,7 @@ ticketed as T-0761..T-0767.
 | T-0721 window sweep run 3 + gate row E | orchestrator | T-0707..T-0720 all done; never with T-0257 | `+docs/audit/2026-12-18/WINDOWS_VERIFY.md`, `docs/audit/gate_manual.json`, `docs/audit/GATE.md`, `fuzz_reports/**` | done (cancelled by the user 2026-12-19, not executed) |
 | T-0724 DS lore empty closers trimmed (user sample gate at Step 2) | builder (writer `claude-agent/opus#medium`, reviewer `opencode-go/subq-savant-1.4-free#high`) | T-0723; not while `e2e:windows` runs | `frontend/src/entities/lore/dsCardLore.ts`, `+docs/audit/2026-12-19/DS_CLOSERS.md` | done |
 | T-0725 QUEUE.md slimmed, history archived | scribe | T-0723 (both edit `docs/tickets/README.md`); no other session editing `QUEUE.md` | `docs/tickets/QUEUE.md`, `+docs/tickets/QUEUE_HISTORY.md`, `docs/tickets/README.md` (Lifecycle line), `AGENTS.md` (read-first list) | done |
-| T-0726 quick check: greedy plays PAX components, evaluation weights see them | builder | Step 1 done; Step 2 after T-0727 + T-0728 committed and the CPU is free (not with T-0721 or T-0257) | `+docs/audit/2026-12-19/GREEDY_PAX.md`, `fuzz_reports/greedy/pax_check/**` (runs only) | open |
+| T-0726 quick check: greedy plays PAX components, evaluation weights see them | builder | Step 1 done; Step 2 after T-0727 + T-0728 committed and the CPU is free (not with T-0721 or T-0257) | `+docs/audit/2026-12-19/GREEDY_PAX.md`, `fuzz_reports/greedy/pax_check/**` (runs only) | done |
 | T-0727 greedy explore mode (bot as app tester) | builder | - (code + unit tests any time; Step 5 smoke run only when the CPU is free) | `src/engine/algorithms/greedy.py`, `tests/engine/test_greedy.py`, `assets/config/engine_config.json`, `docs/rules/R65.md`, `fuzz_reports/greedy/explore_smoke/**` | review - **REWORK before commit (director 2026-12-19):** `greedy.py:115` draws `context.rng.random()` on every decision (the `explore > 0.0 and` guard was lost after the anti-vacuity revert; the `# ANTI-VACUITY: guard removed temporarily` comment is still there). The regression test cannot see it: absent and `0.0` both draw, and `385` was counted on the buggy code. Restore the guard, drop the comment, the count must fall to 384 |
 | T-0728 greedy evaluation: exhausted planets term, forge-positive fragment weight | builder | T-0727 (shares `engine_config.json`, `R65.md`) | `src/engine/evaluate.py`, `tests/test_engine_evaluate.py`, `assets/config/engine_config.json`, `docs/rules/R65.md` | done |
 | T-0729 fuzz per-seat policies (greedy / random / catalog at one table, over HTTP) | builder | T-0727 committed | `tests/engine/driver.py`, `tests/engine/fuzz.py`, `+tests/engine/test_fuzz_seats.py`, `fuzz_reports/t0729/**` | done |
@@ -137,8 +137,8 @@ Block 90 notes (director, 2026-12-19; live steps 10-11):
   `explorer=greedy:explore=0.3` contestant (the orchestrator records the exact command in T-0257's Result).
 
 Block 91 notes (director, 2026-12-19) - full bot test:
-- User decision 2026-12-19 (Polish): "mi zależy głównie na porządnym sprawdzeniu ale nie chcę robić bezsensownych
-  przejść, bo one trwają bardzo długo, dłużej niż mówisz ... chcę żeby ten pełny test botów miał wszystkie
+- User decision 2026-12-19 (Polish): "mi zaleĹĽy gĹ‚Ăłwnie na porzÄ…dnym sprawdzeniu ale nie chcÄ™ robiÄ‡ bezsensownych
+  przejĹ›Ä‡, bo one trwajÄ… bardzo dĹ‚ugo, dĹ‚uĹĽej niĹĽ mĂłwisz ... chcÄ™ ĹĽeby ten peĹ‚ny test botĂłw miaĹ‚ wszystkie
   mechanizmy". Overrides the freeze for T-0729..T-0737. The user also counts this as approval of the Schemathesis
   dev dependency (T-0735); if they withdraw it, T-0735 goes `blocked`.
 - Lanes (disjoint files): fuzz lane T-0729 -> T-0730 -> T-0731; greedy lane T-0727 rework -> T-0728 -> T-0732;
