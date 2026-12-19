@@ -8,10 +8,9 @@ User: "do everything that is already ticketed, except the trailer and the animat
 record them; I want a base to build on." This list is the execution order; it overrides older block notes where
 they differ. Rows of the table below stay the source of truth for `Owns (files)`.
 
-**Freeze rule.** Until the last step below is done, no new feature, look or polish ticket enters the queue. A new
-idea or review finding goes to `## Backlog` (one line, no ticket). Allowed new tickets: only a bug that breaks
-something already built (stall, crash, wrong rule, 422 in a normal flow) - e.g. the gate row D failures found by
-T-0257. T-0632 / T-0574 findings: blockers become tickets, everything else goes to the Backlog.
+**Freeze rule - LIFTED (user decision 2026-12-19).** The user lifted the freeze: review findings, NITs and
+follow-ups may become tickets directly (director decides the order). The order below still stands for the base;
+`## Backlog` stays the parking place for ideas the director has not ticketed yet.
 
 **Designer authority (user decision 2026-12-17).** The designer owns the look of the whole frontend: any CSS,
 presentational markup, DS primitive, icon, motion or layout in `frontend/src`, and may fix visual defects outside
@@ -59,33 +58,12 @@ One line per idea: date - what - who asked. Promoted to a ticket only after the 
 - 2026-12-19 - Player conveniences to verify then ticket: "your turn" notification (sound / tab title) in network
   games, bot takes a disconnected seat and gives it back, hotkeys (end turn, pass, hand), "why can't I play this"
   reason on a greyed card, one-click "resume last game" - director proposal, after the first full game.
-- 2026-12-16 - T-0596 residuals (Winnu 1366 "More below" cue over tech text, empty band under ship chips at 1920,
-  `VariantStageOneCard` variant-aware lookup, `.homeStatus` 2 lines) - director.
-- 2026-12-17 - `tests/engine/test_route_coverage.py::test_every_actor_post_route_is_mapped_or_exempt` fails: `/relic/use` (route since 24749fe1) is neither in `bot_http.HTTP` nor exempt - map it or exempt it - orchestrator (T-0685 QA).
-- 2026-12-17 - bot engine suite red BEFORE PAX 1.1 (the same 8 fail at cb212cb7; PAX 1.1 added none):
-  `uv run pytest -n auto tests/engine` = 11 failed / 321 passed. (1) fuzz `JSON round-trip changes fields ['setup']`
-  while p2 nekro / p6 cabal are still "choosing their setup" in STRATEGY round 1 (`test_fuzz_games` random seed 11,
-  pax seed 1; random seeds 2/125 and pax seed 2 fail the same way only under xdist) - possible real save/load bug of
-  mid-setup state, suspect the lobby/draft commits (T-0624 era); (2) `test_passive_games` bots_6p, bots_6p_agenda,
-  humans_4p_agenda: the scenario never exercises `phase_next` / `reaction_pause_release`; (3)
-  `test_greedy_takes_a_free_planet_next_to_home`: greedy returns an empty order; (4) `test_legal_choices` warfare
-  seed 11: no `tactical_move` seen; (5) `/relic/use` unmapped (entry above). Director: split into fix tickets, (1)
-  first - orchestrator.
-- 2026-12-17 - `frontend/src/entities/data/systems.ts` is a hand-kept mirror, not generated: tile 110 says
-  "Horizon/El'Nath/Luthien IV" while `assets/systems/110.json` and the planet say "Luthien VI"; generate the
-  systems mirror from `assets/systems/` (like T-0405) and audit other stale names - orchestrator (T-0671 shots).
-- 2026-12-17 - `tests/engine/fuzz.py:127` `FUZZ_NOT_YET_COVERED` lacks `phase_next` (T-0276), so `--coverage-gate`
-  fails; `test_fuzzer_documented_gaps_are_known_here` checks one direction only; `_Probe` couples web-data
-  frequency with the round-trip/projection `heavy` flag - orchestrator (T-0700 review).
-- 2026-12-18 - `scripts/window_sheets.py` puts leftover PNGs from saves that failed to load in the current sweep on the
-  contact sheets (14 stale Ember rows in T-0574 run 1); it should use only shots from loaded saves - orchestrator (T-0574).
-- 2026-12-17 - `enigmaticdevice` (PoK fake relic) has no lore entry; the only relic left without lore after T-0691 -
-  orchestrator (T-0691).
 - 2026-12-17 - Discordant Stars factions playable in PAX (rules + hooks for the 34 factions, with the Blue Reverie DS
   reworks; DS action cards and relics decided then); the Codex block DS-0 only displays them - user.
-- 2026-12-18 - T-0715 review nits: a same-event offer from a later nested fire joins the REACTION queue at the tail, not at its 54.2 position (`src/core/triggers.py:409-417`, untested); R54.7(b) citation omits `R_abilities rules-reference/18` (agenda/strategy clockwise); `_ANSWER_IN_FLIGHT` keyed by player id only (ContextVar would be cleaner) - orchestrator (T-0715).
-- 2026-12-18 - replay auto-scroll (`frontend/src/hooks/useScrollToReplayHighlight.ts:36-40`) still centres in the full map width, under the Activity glass; reuse the T-0720 band helper - orchestrator (T-0720 review).
-- 2026-12-19 - T-0716 review nits: `_finish_primary` parks the secondary only behind a REACTION window (any other pending window raises - unreachable today); step offers with `open_window=False` plus a payment reaction would resolve after the secondary; no test for an unpayable first responder after restore - orchestrator (T-0716).
+
+Cleared 2026-12-19 (director, verified by explore runs): engine suite red, `/relic/use` unmapped, `systems.ts`
+mirror, `phase_next` fuzz gap and `VariantStageOneCard` were already fixed (T-0698..T-0701, T-0672); the rest is
+ticketed as T-0761..T-0767.
 
 ## Active Queue
 
@@ -121,6 +99,33 @@ One line per idea: date - what - who asked. Promoted to a ticket only after the 
 | T-0749 gate row E from T-0741 + T-0748 summaries | builder | T-0741, T-0742, T-0748 | `src/audit/gate.py`, `tests/test_gate.py`, `docs/audit/gate_manual.json`, `docs/audit/GATE.md`, `AGENTS.md` (gate bullet), `docs/tickets/QUEUE.md` | open |
 | T-0750 neutral hit assign routes reject a bogus hit group (PAX fuzz seed 83) | builder | - (any time; fuzz replay only when the CPU is free) | `src/api/routers/invasion.py`, `src/api/routers/space_cannon.py`, `tests/rulings_general/test_rulings_fix_neutral.py`, `fuzz_reports/replay_t0750/**` | open |
 | T-0751 trading table: one in-flight guard, no side edit on a stale/removed table (monkey 422) | builder | - (frontend unit tests only; no e2e) | `frontend/src/domains/game-shell/components/TurnControls/TransactionModal.tsx`, `TradingTable.tsx`, `+TransactionModal.test.tsx`, `frontend/src/api/useBoardEditor.ts` (four table calls only), `frontend/src/api/boardQueries.ts` (`useTransactionState`), `frontend/src/domains/strategy/cards/Trade.tsx`, `tests/test_transaction.py` | done |
+| T-0752 UI_DECISIONS (e) stray edit reverted + slot-guard line; PROGRESS entry for the 2026-12-19 block | scribe | - (any time) | `docs/UI_DECISIONS.md`, `docs/PROGRESS.md` | open |
+| T-0753 sustain trace records validated on ingest (4 schema-fuzz 5xx) | builder | - | `src/core/game_state.py`, its test module, the `PUT /state` test module | open |
+| T-0754 API input guards: history goto seq, lobby token compare, transactions state stale active | builder | T-0756 committed (both touch `tests/test_transaction.py`) | `src/api/routers/history.py`, `src/api/seats.py`, `src/api/routers/transactions.py`, their test modules | open |
+| T-0755 speaker assigns neutral bombard hits on a `planet@neutral` key | builder | T-0750 committed (same files) | `src/api/routers/invasion.py`, `src/api/routers/space_cannon.py`, `tests/rulings_general/test_rulings_fix_neutral.py` | open |
+| T-0756 Silver Flame transaction test green (registry bound) | builder | - | `tests/test_transaction.py` | open |
+| T-0757 playtest auto report records the breaking request | builder | - | `src/api/app.py`, `src/api/playtest_watch.py`, `scripts/bug_case.py`, `tests/test_playtest_watch.py`, `tests/test_bug_report_cases.py` | open |
+| T-0758 arena replay of a replay keeps novelty off | builder | - (not while an arena/fuzz CPU run uses `src/arena`) | `src/arena/config.py`, `src/arena/match.py`, `tests/engine/test_arena.py` | open |
+| T-0759 full bot test: runner crash retried on resume, summary counts consistent | builder | before the T-0737 real full run | `scripts/full_bot_test.py`, `tests/test_full_bot_test.py` | open |
+| T-0760 chat launcher in the left column slot | designer | T-0741 committed (extends its spec); never with another e2e run | `frontend/src/domains/chat/**`, `frontend/src/styles/windowSlots.css`, `frontend/e2e/window-slots.e2e.ts` | open |
+| T-0761 window contact sheets skip shots of saves that failed to load | builder | - | `scripts/window_sheets.py`, its test | open |
+| T-0762 replay highlight scrolls into the visible map band | builder | - | `frontend/src/hooks/useScrollToReplayHighlight.ts` (+ test) | open |
+| T-0763 fuzz round-trip frequency independent of `--web-data-every` | builder | - (not while a fuzz CPU run is active) | `tests/engine/fuzz.py`, `tests/engine/test_fuzz_probes.py` | open |
+| T-0764 nested same-event offer joins the REACTION queue in 54.2 order (+ R54.7(b) citation) | builder | rulings check first (in ticket) | `src/core/triggers.py`, `docs/rules/R54.md`, the triggers test module | open |
+| T-0765 deferred strategy secondary edge cases pinned by tests | builder | - | `src/core/strategic_action.py`, `src/core/timing.py`, the strategic-action test module | open |
+| T-0766 home setup panel residuals (Winnu cue, 1920 band, status line) | designer | one designer at a time (after or before T-0760, not together) | `frontend/src/domains/setup/HomeSetupPanel.*` | open |
+| T-0767 Enigmatic Device lore line (user picks the text) | builder | user approval before commit | `frontend/src/entities/lore/cardLore.ts` (one entry) | open |
+
+Block 94 notes (director, 2026-12-19) - follow-ups, freeze lifted:
+- User decisions 2026-12-19 (Polish): freeze rule lifted; every open follow-up of the 2026-12-19 block is
+  ticketed (T-0752..T-0760); T-0726 closes without the second (`explore=0.3`) run.
+- Order: first close T-0726, T-0750, T-0741 (uncommitted, see `docs/handoff/ACTIVE.md`); T-0752 scribe any time.
+  T-0759 before the T-0737 real full run. T-0756 -> T-0754. T-0750 -> T-0755. T-0741 -> T-0760 (e2e lane, one at
+  a time with T-0748). T-0753, T-0757, T-0758 any time (disjoint).
+- T-0731 NIT "phase_next known gap" is already closed (`tests/engine/fuzz.py:155-157`,
+  `tests/engine/test_fuzz_probes.py:101-105`); no ticket.
+- T-0740 NIT "720 px minimum unreachable at 1280x720 + Activity" is accepted as the T-0741 edge-clamp exception;
+  no ticket unless the user wants the layout changed.
 
 Block 90 notes (director, 2026-12-19; live steps 10-11):
 - T-0721 window sweep run 3 never runs with T-0257 or another pytest/e2e run; no write to `frontend/src/**`
