@@ -9,12 +9,14 @@ Crisis primary, the ministers' triggers) are proven by direct tests below throug
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from typing import Any
 
 import pytest
 
 from src.core import (
+    action_cards,
     active_effects,
     activity,
     agenda_phase,
@@ -34,6 +36,7 @@ from src.core import (
     space_cannon,
     status_phase,
     strategic_action,
+    tactical,
     technology,
     triggers,
 )
@@ -876,6 +879,165 @@ def test_crisis_tie_goes_to_the_speaker(pax_registry: StaticDataRegistry) -> Non
         state = _answer_all_single(state, pax_registry)
         assert state.pending_strategy is not None
         assert state.pending_strategy.owner_id == "p1"
+
+
+def _crisis_warfare_grid() -> HexGrid:
+    grid = HexGrid()
+    grid.place_system("000", "18")
+    grid.place_system("101", "20")
+    grid.build_edges()
+    return grid
+
+
+def test_crisis_pact_warfare_primary_runs_with_its_owner_active(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """T-0718 (RULES.md 51.9, 30.11): Galactic Crisis Pact elects Warfare - the top voter is
+    the active player for the primary and its tactical action, moves, ends the action and
+    redistributes; another player cannot play Flank Speed; the speaker is active again and the
+    agenda continues. The saved active player survives a save/load mid-action."""
+    out = _agenda_state(
+        pax_registry, card="crisis", owners=_by_planet(_three_planets(pax_registry))
+    )
+    out.players["p1"].strategic_cc = 1  # the top voter buys the primary
+    out.players["p1"].private.action_cards = ["fs4"]  # the top voter holds Flank Speed
+    out.players["p2"].private.action_cards = ["fs4"]  # the speaker holds Flank Speed
+    out.systems["000"] = SystemState(
+        position="000", system_id="18", space_units={"p1": {"destroyer": 1}}
+    )
+    grid = _crisis_warfare_grid()
+    with BoundRegistry(pax_registry):
+        state = agenda_phase.reveal_agenda(out, pax_registry, "p2")
+        for pid, outcome, planets in (
+            ("p3", "3", [_planet_of(state, "p3")]),
+            ("p1", "6", [_planet_of(state, "p1")]),  # Warfare, 3 votes: p1 is the top voter
+            ("p2", "8", [_planet_of(state, "p2")]),
+        ):
+            state = agenda_phase.cast_vote(state, pax_registry, pid, outcome, planets)
+        state = agenda_phase.confirm_outcome(state, pax_registry, "p2")
+        state = _resolve_crisis_secondaries(state, pax_registry)
+        pending = state.pending_strategy
+        assert pending is not None
+        assert (pending.initiative, pending.owner_id, pending.step) == (
+            6, "p1", "redistribute_before",
+        )
+        assert state.active_player_id == "p1"  # the primary's owner, not the speaker
+        assert state.strategy_restore_active == "p2"
+        # Redistribute, then activate a system (the Warfare primary steps).
+        state = strategic_action.submit_primary_step(state, pax_registry, "p1", {}, grid=grid)
+        state = strategic_action.submit_primary_step(
+            state, pax_registry, "p1", {"system": "101"}, grid=grid
+        )
+        assert state.pending_strategy is not None
+        assert state.pending_strategy.step == "tactical_action"
+        assert state.active_system == "101" and state.tactical_step is TacticalStep.MOVEMENT
+        assert state.active_player_id == "p1"
+        # Another player cannot play Flank Speed during the top voter's tactical action.
+        rows = action_cards.playability(state, pax_registry, "p2")
+        assert next(r for r in rows if r["card_id"] == "fs4")["playable"] is False
+        with pytest.raises(ValueError):
+            action_cards.play_action_card(state, pax_registry, "p2", "fs4", {})
+        assert "fs4" in state.players["p2"].private.action_cards
+        assert not any(
+            effect.key == "action_cards:fs4" for effect in state.active_effects
+        )
+        # Positive case: the active top voter can play Flank Speed during the action.
+        rows = action_cards.playability(state, pax_registry, "p1")
+        assert next(r for r in rows if r["card_id"] == "fs4")["playable"] is True
+        state, implemented = action_cards.play_action_card(
+            state, pax_registry, "p1", "fs4", {}
+        )
+        assert implemented
+        assert any(
+            effect.key == "action_cards:fs4" and effect.owner == "p1"
+            for effect in state.active_effects
+        )
+        # Move with the owner's ships, then round-trip the state mid-action.
+        state = movement.move_fleet(
+            state, grid, pax_registry, "000", {"destroyer": 1}, {}, "p1"
+        )
+        assert state.systems["101"].space_units["p1"]["destroyer"] == 1
+        loaded = GameState.model_validate_json(state.model_dump_json())
+        assert loaded.active_player_id == "p1"
+        assert loaded.strategy_restore_active == "p2"
+        assert loaded.pending_strategy is not None
+        assert loaded.pending_strategy.step == "tactical_action"
+        assert loaded.systems["101"].space_units["p1"]["destroyer"] == 1
+        old_raw = json.loads(state.model_dump_json())
+        old_raw.pop("strategy_restore_active")  # a save from before the field existed
+        old = GameState.model_validate_json(json.dumps(old_raw))
+        assert old.strategy_restore_active is None
+        state = loaded
+        # End the tactical action and redistribute: the speaker is active again.
+        state = tactical.end_action(state, pax_registry)
+        assert state.active_system is None and state.tactical_step is None
+        assert state.pending_strategy is not None
+        assert state.pending_strategy.step == "redistribute_after"
+        assert state.active_player_id == "p1"
+        state = strategic_action.submit_primary_step(state, pax_registry, "p1", {}, grid=grid)
+        assert state.pending_strategy is None
+        assert state.strategy_restore_active is None
+        assert state.active_player_id == "p2"
+        # The agenda continues as usual with the speaker active (a second agenda is revealed).
+        state = agenda_phase.continue_agenda(state, pax_registry, "p2")
+        assert state.phase is Phase.AGENDA
+        assert state.active_player_id == "p2"
+        assert state.agenda is not None
+        assert state.agenda.agenda_number == 2 and state.agenda.step is AgendaStep.REVEAL
+
+
+def test_crisis_pact_warfare_primary_under_executive_order_switches_active(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """T-0718 review: a Crisis Pact primary resolved inside an Executive Order agenda runs in
+    ACTION with the executive player active - keying the switch on the active player still makes
+    the top voter active and restores the executive player when the primary ends."""
+    out = _agenda_state(
+        pax_registry, card="crisis", owners=_by_planet(_three_planets(pax_registry))
+    )
+    out.agenda = None
+    out.phase = Phase.ACTION
+    out.active_player_id = "p2"  # the Executive Order player (the speaker of this agenda)
+    out.players["p1"].strategic_cc = 1
+    grid = _crisis_warfare_grid()
+    with BoundRegistry(pax_registry):
+        state = agenda_phase.open_executive_agenda(out.clone(), pax_registry, "p2")
+        assert state.agenda is not None and state.agenda.executive == "p2"
+        for pid, outcome, planets in (
+            ("p3", "3", [_planet_of(state, "p3")]),
+            ("p1", "6", [_planet_of(state, "p1")]),
+        ):
+            state = agenda_phase.cast_vote(state, pax_registry, pid, outcome, planets)
+        # The executive player's planets vote with their resources too (RULES.md 62.25) - abstain
+        # so the top voter for Warfare is p1.
+        state = agenda_phase.abstain(state, pax_registry, "p2")
+        state = agenda_phase.confirm_outcome(state, pax_registry, "p2")
+        state = _resolve_crisis_secondaries(state, pax_registry)
+        pending = state.pending_strategy
+        assert pending is not None
+        assert (pending.initiative, pending.owner_id, pending.step) == (
+            6, "p1", "redistribute_before",
+        )
+        assert state.active_player_id == "p1"  # the top voter, not the executive player
+        assert state.strategy_restore_active == "p2"
+        state = strategic_action.submit_primary_step(state, pax_registry, "p1", {}, grid=grid)
+        state = strategic_action.submit_primary_step(
+            state, pax_registry, "p1", {"system": "101"}, grid=grid
+        )
+        assert state.pending_strategy is not None
+        assert state.pending_strategy.step == "tactical_action"
+        assert state.active_player_id == "p1"
+        state = tactical.end_action(state, pax_registry)
+        assert state.pending_strategy is not None
+        assert state.pending_strategy.step == "redistribute_after"
+        state = strategic_action.submit_primary_step(state, pax_registry, "p1", {}, grid=grid)
+        assert state.pending_strategy is None
+        assert state.strategy_restore_active is None
+        assert state.active_player_id == "p2"  # the executive player is active again
+        state = agenda_phase.continue_agenda(state, pax_registry, "p2")
+        assert state.agenda is None
+        assert state.phase is Phase.ACTION
+        assert state.active_player_id == "p2"
 
 
 def test_arbiter_paid_swap_and_notes(

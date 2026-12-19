@@ -30,6 +30,7 @@ def _clear_blockers(state: GameState) -> None:
     timing.clear_windows(state)
     triggers.drop_all_offers(state)  # decyzje graczy też blokują przejście fazy (RULES.md 54.8)
     state.pending_strategy = None
+    state.strategy_restore_active = None
     state.active_combat = None
     custodians.return_token(state)
     state.invasion = None

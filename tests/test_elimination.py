@@ -4,9 +4,16 @@ from __future__ import annotations
 
 import pytest
 
-from src.core import elimination, rules_hooks, strategy_phase, turn_flow
+from src.core import elimination, rules_hooks, strategic_action, strategy_phase, turn_flow
 from src.core.activity import derive_activity
-from src.core.game_state import EliminatedPlayer, GameState, Phase, PlayerState, SystemState
+from src.core.game_state import (
+    EliminatedPlayer,
+    GameState,
+    Phase,
+    PlayerState,
+    StrategyResolution,
+    SystemState,
+)
 from src.core.registry import StaticDataRegistry
 from tests.rulings import ruling
 
@@ -284,4 +291,57 @@ def test_non_active_player_eliminated_mid_window_the_window_continues(
     assert [o.player_id for o in state.pending_offers] == ["p3"]
     assert state.pending_window is not None
     assert state.pending_window.current_responder == "p3"
+
+
+def test_eliminating_the_primary_owner_clears_it_and_restores_the_active_player(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0718: a primary whose owner leaves the game cannot stay pending; the active player
+    saved by the overrule switch comes back."""
+    state = _state()
+    state.phase = Phase.AGENDA
+    state.speaker_id = "p2"
+    state.active_player_id = "p1"
+    state.pending_strategy = StrategyResolution(
+        initiative=6, owner_id="p1", step="tactical_action", no_secondary=True
+    )
+    state.strategy_restore_active = "p2"
+
+    elimination.eliminate(state, registry, "p1")
+
+    assert "p1" not in state.players
+    assert state.pending_strategy is None
+    assert state.strategy_restore_active is None
+    assert state.active_player_id == "p2"
+
+
+def test_eliminating_the_saved_restore_player_falls_back_to_a_live_player(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0718: if the player saved to be restored is eliminated mid-primary, the restore falls
+    back to a live player (the new speaker) and never restores a non-player."""
+    state = _state()
+    state.phase = Phase.AGENDA
+    state.speaker_id = "p2"
+    state.active_player_id = "p1"
+    state.pending_strategy = StrategyResolution(
+        initiative=1, owner_id="p1", step="distribute", draft={"gain": 0}, no_secondary=True
+    )
+    state.strategy_restore_active = "p2"
+
+    elimination.eliminate(state, registry, "p2")
+
+    assert "p2" not in state.players
+    assert state.pending_strategy is not None and state.pending_strategy.owner_id == "p1"
+    assert state.active_player_id == "p1"
+    assert state.strategy_restore_active == "p3"  # the speaker after p2's elimination
+    assert state.strategy_restore_active in state.players
+
+    done = strategic_action.submit_primary_step(
+        state, registry, "p1", {"tactical": 0, "fleet": 0, "strategic": 0}
+    )
+    assert done.pending_strategy is None
+    assert done.strategy_restore_active is None
+    assert done.active_player_id == "p3"
+    assert done.active_player_id in done.players
 

@@ -1964,6 +1964,10 @@ class GameState(BaseModel):
     # Trwające wieloetapowe PRIMARY karty strategii (wybory aktywnego gracza) — None, gdy
     # brak. Blokuje End turn i inne akcje do czasu rozstrzygnięcia (RULES.md 30.5).
     pending_strategy: StrategyResolution | None = None
+    # Active player to restore when a strategy primary resolved OUTSIDE the action phase
+    # (PAX Galactic Crisis Pact Warfare, RULES.md 51.9, T-0718) finishes or is cancelled.
+    # None = no switch in progress. Default None keeps older saves loading unchanged.
+    strategy_restore_active: str | None = None
     # Zagrana karta akcji czekająca na ewentualne Sabotage (``core/card_hold.py``, RULES.md 53.6).
     held_play: HeldPlay | None = None
     # Pauza ochronna w kluczowym oknie reakcji (``core/reaction_pause.py``, RULES.md 54.10) i klucze

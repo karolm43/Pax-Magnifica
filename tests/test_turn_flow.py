@@ -21,6 +21,7 @@ from src.core.game_state import (
     ReactionPause,
     StatusPhaseState,
     StatusStep,
+    StrategyResolution,
     SystemState,
     TacticalStep,
     TimingWindow,
@@ -726,6 +727,10 @@ def _open_gate(state: GameState, gate: str) -> None:
         )
     elif gate == "held_play":
         state.held_play = HeldPlay(player_id="p2", card_id="sabo1", opened_at=0.0)
+    elif gate == "pending_strategy":
+        state.pending_strategy = StrategyResolution(
+            initiative=6, owner_id="p2", step="tactical_action"
+        )
     elif gate == "active_combat":
         state.active_combat = ActiveCombat(
             kind="space", position="101", attacker="p1", defender="p2"
@@ -752,6 +757,7 @@ def _open_gate(state: GameState, gate: str) -> None:
         "hand_limit",
         "reaction_pause",
         "held_play",
+        "pending_strategy",
         "active_combat",
         "invasion",
         "exploration",
@@ -806,6 +812,71 @@ def test_finish_agenda_refuses_while_a_card_waits_for_sabotage(
     state.held_play = HeldPlay(player_id="p2", card_id="sabo1", opened_at=0.0)
     with pytest.raises(ValueError, match="Sabotage"):
         agenda_phase.finish_agenda(state, registry)
+
+
+def _with_pending_primary(state: GameState) -> GameState:
+    state.pending_strategy = StrategyResolution(
+        initiative=6, owner_id="p2", step="tactical_action"
+    )
+    return state
+
+
+def test_next_phase_refuses_while_a_primary_is_pending() -> None:
+    """RULES.md 30.5 (user decision 2026-12-18): no phase or round begins while a strategy
+    card's primary is still unresolved (T-0718)."""
+    state = _with_pending_primary(_free_action())
+    reason = turn_flow.open_decisions_reason(state)
+    assert reason is not None
+    assert "resolve the strategy card's primary first" in reason
+    assert turn_flow.can_advance_phase(state) is False
+    with pytest.raises(ValueError, match="resolve the strategy card's primary first"):
+        turn_flow.next_phase(state)
+    assert state.phase is Phase.ACTION and state.pending_strategy is not None
+
+
+def test_finish_status_refuses_while_a_primary_is_pending(
+    registry: StaticDataRegistry,
+) -> None:
+    state = _with_pending_primary(_free_status())
+    with pytest.raises(ValueError, match="resolve the strategy card's primary first"):
+        status_phase.finish_status(state, registry)
+
+
+def test_finish_agenda_refuses_while_a_primary_is_pending(
+    registry: StaticDataRegistry,
+) -> None:
+    state = _with_pending_primary(_free_agenda())
+    with pytest.raises(ValueError, match="resolve the strategy card's primary first"):
+        agenda_phase.finish_agenda(state, registry)
+
+
+def test_next_round_and_announce_next_round_refuse_while_a_primary_is_pending(
+    registry: StaticDataRegistry,
+) -> None:
+    """POST /round/next must not begin a round while a primary is unresolved (T-0718 review)."""
+    state = _with_pending_primary(_free_agenda())
+    with pytest.raises(ValueError, match="resolve the strategy card's primary first"):
+        phase_flow.announce_next_round(state, registry)
+    with pytest.raises(ValueError, match="resolve the strategy card's primary first"):
+        turn_flow.next_round(state)
+    assert state.phase is Phase.AGENDA and state.pending_strategy is not None
+
+
+def test_round_next_api_refuses_while_a_primary_is_pending(
+    registry: StaticDataRegistry,
+) -> None:
+    from fastapi.testclient import TestClient
+
+    from src.api.actor import ACTOR_HEADER
+    from src.api.app import create_app
+    from src.core.event_store import EventStore
+
+    state = _with_pending_primary(_free_agenda())
+    app = create_app(registry=registry, store=EventStore(":memory:"), initial_state=state)
+    client = TestClient(app)
+    res = client.post("/round/next", headers={ACTOR_HEADER: "p1"})
+    assert res.status_code == 422
+    assert "resolve the strategy card's primary first" in res.json()["detail"]
 
 
 def test_status_scoring_waits_for_start_of_status_offers(registry: StaticDataRegistry) -> None:

@@ -267,6 +267,11 @@ def _finish_primary(
         open_window=False,
     )
     state.pending_strategy = None
+    if state.strategy_restore_active is not None:
+        # A primary resolved outside the action phase (PAX Galactic Crisis Pact Warfare,
+        # RULES.md 51.9, T-0718): the previous active player (the agenda speaker) is back.
+        state.active_player_id = state.strategy_restore_active
+        state.strategy_restore_active = None
     still_pending = {offer.id for offer in state.pending_offers}
     step_offers = [offer for offer in step_offers if offer.id in still_pending]
     after_offers = [offer for offer in after.offers if offer.id in still_pending]
@@ -627,6 +632,8 @@ def play_strategy_card(
         )
 
     new_state = state.clone()
+    # An action-phase primary never switches the active player.
+    new_state.strategy_restore_active = None
     # Oznacz kartę jako zagraną (idempotentnie) + akcja strategiczna = akcja tury
     # (RULES.md 31.7: End turn przestaje być zablokowany „brakiem akcji").
     exhaust.exhaust_strategy_card(new_state, player_id, initiative)
@@ -724,6 +731,7 @@ def begin_hero_primary(
     # The hero's primary replaces the current timing window (the secondary window it was
     # played from is closed before the primary starts).
     timing.clear_windows(state)
+    state.strategy_restore_active = None
     spec = _spec(initiative)
     if spec.primary_steps:
         _begin_steps(
@@ -766,7 +774,19 @@ def begin_overrule_primary(
     akcji tury (akcją jest zagranie karty akcji) i NIE otwiera okna secondary. Karta z krokami
     ustawia ``pending_strategy`` z ``no_secondary`` (gracz dalej używa ``submit_primary_step``);
     karta bez kroków stosuje primary od razu.
+
+    When ``player_id`` is not the active player (PAX Galactic Crisis Pact in the agenda or in an
+    Executive Order agenda, RULES.md 51.9): the player resolving the primary is the active player
+    for it, including Warfare's tactical action, and the previous active player is restored when
+    the primary finishes (``_finish_primary``). The saved player lives in
+    ``strategy_restore_active`` so it survives save/load (T-0718). Official Overrule's player is
+    already active, so it is unchanged.
     """
+    if player_id != state.active_player_id:
+        state.strategy_restore_active = state.active_player_id
+        state.active_player_id = player_id
+    else:
+        state.strategy_restore_active = None
     spec = _spec(initiative)
     if spec.primary_steps:
         _begin_steps(
@@ -807,6 +827,7 @@ def begin_borrowed_primary(
     if player_id not in state.players or player_id == card_owner:
         raise ValueError("The plot's controller performs the strategic action.")
     exhaust.exhaust_strategy_card(state, card_owner, initiative)
+    state.strategy_restore_active = None
     spec = _spec(initiative)
     ctx = CardContext(registry, grid)
     if spec.primary_steps:

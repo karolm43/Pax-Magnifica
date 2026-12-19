@@ -248,6 +248,22 @@ def _next_seat(state: GameState, player_id: str) -> str | None:
     return seats[(seats.index(player_id) + 1) % len(seats)]
 
 
+def _clear_pending_primary(state: GameState, player_id: str) -> None:
+    """A strategy primary whose owner leaves the game cannot be resolved (T-0718).
+
+    The primary is cleared and, when an overrule primary had switched the active player, that
+    saved player is restored (if they are still at the table).
+    """
+    pending = state.pending_strategy
+    if pending is None or pending.owner_id != player_id:
+        return
+    state.pending_strategy = None
+    restore = state.strategy_restore_active
+    state.strategy_restore_active = None
+    if restore is not None and restore != player_id and restore in state.players:
+        state.active_player_id = restore
+
+
 def eliminate(state: GameState, registry: StaticDataRegistry, player_id: str) -> None:
     """Eliminuje gracza: wszystkie skutki R_elimination i usunięcie z gry (mutuje)."""
     player = state.players[player_id]
@@ -274,6 +290,7 @@ def eliminate(state: GameState, registry: StaticDataRegistry, player_id: str) ->
         relics.purge_relic(state, player_id, relic_id)
     if state.speaker_id == player_id:
         strategy_phase.set_speaker(state, _next_seat(state, player_id))
+    _clear_pending_primary(state, player_id)
     triggers.drop_player_offers(state, player_id)
     state.eliminated_players = [
         *state.eliminated_players,
@@ -286,6 +303,13 @@ def eliminate(state: GameState, registry: StaticDataRegistry, player_id: str) ->
     ]
     del state.players[player_id]
     state.seating_order = [pid for pid in state.seating_order if pid != player_id]
+    restore = state.strategy_restore_active
+    if restore is not None and restore not in state.players:
+        # The saved active player left the game mid-primary: fall back to a live player the
+        # way ``settle`` does, never restore a non-player when the primary finishes (T-0718).
+        state.strategy_restore_active = (
+            state.speaker_id or next(iter(state.seating_order), None)
+        )
     for other in state.players.values():
         other.transacted_with = [pid for pid in other.transacted_with if pid != player_id]
 

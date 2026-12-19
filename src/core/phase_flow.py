@@ -73,6 +73,11 @@ def announce_next_round(state: GameState, registry: StaticDataRegistry) -> GameS
 
     Kolejność jak dotąd w routerze ``/round/next``: zwrot kart → ``next_round``.
     """
+    if state.pending_strategy is not None:  # RULES.md 30.5, same block as held_play
+        raise ValueError(
+            "A strategy card's primary is still unresolved - "
+            "resolve the strategy card's primary first."
+        )
     state = strategy_phase.close_round_cards(state, registry)
     return turn_flow.next_round(state)
 
@@ -106,6 +111,10 @@ def ready_to_auto_advance(state: GameState) -> bool:
     if state.reaction_pause is not None:
         return False
     if state.held_play is not None:
+        return False
+    if state.pending_strategy is not None:
+        # RULES.md 30.5 (user decision 2026-12-18): no phase or round begins while a strategy
+        # card's primary is still unresolved.
         return False
     if state.active_combat is not None:
         return False

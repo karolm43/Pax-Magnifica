@@ -1719,6 +1719,11 @@ def finish_agenda(state: GameState, registry: StaticDataRegistry) -> GameState:
     _require_agenda(state, AgendaStep.COMPLETE)
     if state.held_play is not None:  # a played card waits for Sabotage (RULES.md 53.6)
         raise ValueError("A played card is waiting for a possible Sabotage - wait for it.")
+    if state.pending_strategy is not None:  # RULES.md 30.5, same block as held_play
+        raise ValueError(
+            "A strategy card's primary is still unresolved - "
+            "resolve the strategy card's primary first."
+        )
     turn_flow.require_no_open_decisions(state)
     work = state.clone()
     return turn_flow.next_round(work)

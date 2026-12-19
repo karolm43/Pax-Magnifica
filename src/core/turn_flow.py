@@ -149,6 +149,13 @@ def open_decisions_reason(state: GameState) -> str | None:
         return "Players are still responding in an open timing window - wait for their decisions."
     if state.pending_offers:
         return "Players still have decisions to make (abilities on offer) - resolve them first."
+    if state.pending_strategy is not None:
+        # RULES.md 30.5 (user decision 2026-12-18): no phase or round may begin while a
+        # strategy card's primary is still unresolved (same block as a held play, 53.6).
+        return (
+            "A strategy card's primary is still unresolved - "
+            "resolve the strategy card's primary first."
+        )
     return hand_limit.over_limit_reason(state)
 
 
@@ -666,6 +673,11 @@ def next_phase(state: GameState) -> GameState:
     """
     if state.held_play is not None:  # okno hold-play (core/card_hold.py, RULES.md 53.6)
         raise ValueError("A played card is waiting for a possible Sabotage - wait for it.")
+    if state.pending_strategy is not None:  # RULES.md 30.5, same block as held_play
+        raise ValueError(
+            "A strategy card's primary is still unresolved - "
+            "resolve the strategy card's primary first."
+        )
     require_no_open_decisions(state)
     # Pauza ochronna (RULES.md 54.10): przejście fazy zeruje ślady okien reakcji
     # (``reset_turn`` dla każdego gracza poniżej), więc przy otwartej pauzie faza nie
@@ -681,6 +693,7 @@ def next_phase(state: GameState) -> GameState:
     if state.phase is Phase.STRATEGY:
         ensure_strategy_complete(state)
     new_state = state.clone()
+    new_state.strategy_restore_active = None  # a new phase starts from a fresh active player
     if new_state.phase is Phase.STRATEGY:
         # The last choice of the phase is final: its trade goods are gained (RULES.md 53.7).
         collect_pick_trade_goods(new_state)
@@ -753,6 +766,11 @@ def next_phase(state: GameState) -> GameState:
 
 def next_round(state: GameState) -> GameState:
     """Rozpoczyna nową rundę: runda +1, faza = strategia, reset pasów i aktywnego."""
+    if state.pending_strategy is not None:  # RULES.md 30.5, same block as held_play
+        raise ValueError(
+            "A strategy card's primary is still unresolved - "
+            "resolve the strategy card's primary first."
+        )
     new_state = state.clone()
     triggers.fire(
         new_state, GameEvent.PHASE, Moment.END,
@@ -763,6 +781,7 @@ def next_round(state: GameState) -> GameState:
     new_state.phase = Phase.STRATEGY
     new_state.status = None
     new_state.agenda = None
+    new_state.strategy_restore_active = None  # a new round has no overrule primary in flight
     for player in new_state.players.values():
         player.passed = False
     # Nowa runda zaczyna się fazą strategii: wybiera mówca (RULES.md 24).
