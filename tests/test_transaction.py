@@ -14,6 +14,7 @@ from src.api.app import create_app
 from src.core import action_budget, debt, transaction, turn_flow
 from src.core.game_state import GameState, Phase, PlayerState, SystemState
 from src.core.hex_grid import HexGrid
+from src.core.registry import StaticDataRegistry
 from src.core.transaction import TransactionSide
 
 
@@ -186,7 +187,6 @@ def test_debt_tokens_validation_and_no_neighbor_needed() -> None:
 @pytest.fixture
 def client() -> TestClient:
     from src.core.event_store import EventStore
-    from src.core.registry import StaticDataRegistry
 
     app = create_app(
         registry=StaticDataRegistry(), store=EventStore(":memory:"), initial_state=_state()
@@ -330,7 +330,9 @@ def test_endpoint_debt_tokens_return(client: TestClient) -> None:
     assert done.status_code == 200
 
 
-def test_silver_flame_may_be_exchanged_without_black_market_dealings() -> None:
+def test_silver_flame_may_be_exchanged_without_black_market_dealings(
+    registry: StaticDataRegistry,
+) -> None:
     """The Silver Flame: „may be exchanged as part of a transaction”; inne relikty - nie."""
     import src.core.hooks  # noqa: F401 - rejestracja hooków reliktów
 
@@ -350,23 +352,23 @@ def test_silver_flame_may_be_exchanged_without_black_market_dealings() -> None:
     assert new.players["p1"].relics == ["emelpar"]
 
 
-
 def test_stol_relikt_przez_api_przechodzi() -> None:
     """The table API carries relics (The Silver Flame "may be exchanged as part of a
     transaction"): the relic put down is shown on the table and changes hands on two Ready."""
     from src.core.event_store import EventStore
-    from src.core.registry import StaticDataRegistry
 
     state = _state()
-    state.players["p1"].relics = ["thesilverflame"]
+    state.players["p1"].relics = ["thesilverflame", "emelpar"]
     client = TestClient(create_app(
         registry=StaticDataRegistry(), store=EventStore(":memory:"), initial_state=state
     ))
     _sit(client, "p1", "p2")
+    assert _put(client, "p1", "p2", relics=["emelpar"]) == 422
     assert _put(client, "p1", "p2", relics=["thesilverflame"]) == 200
     view = client.get("/transactions/state?player=p2").json()["tables"][0]
     assert view["theirs"]["relics"] == ["thesilverflame"]
     assert isinstance(view["dealTermOffers"], list)
     assert _ready(client, "p1", "p2") == 200 and _ready(client, "p2", "p1") == 200
     after = client.app.state.ctx.service.current_state()  # type: ignore[attr-defined]
-    assert after.players["p2"].relics == ["thesilverflame"] and after.players["p1"].relics == []
+    assert after.players["p2"].relics == ["thesilverflame"]
+    assert after.players["p1"].relics == ["emelpar"]
