@@ -6,8 +6,9 @@
  * kotwiczony po LEWEJ (z głosem i cytatem w pages/home/Transmission, zanika w prawo),
  * a po PRAWEJ logo, pitch, nawigacja (duże pozycje z podpisem; główna akcja w złotym
  * gradiencie TI4). Lewy górny róg: profil.
- * Pod bohaterem: kafelki „Learn", karta sagi (T-0479 — ostatnia partia jako okładka
- * kroniki z home/SagaCard; zastąpiła panel „Recent games") oraz sekcja DLC.
+ * Between the logo and the nav: the compact PAX expansion strip (T-0744, above the fold).
+ * Pod bohaterem: kafelki „Learn" i karta sagi (T-0479 — ostatnia partia jako okładka
+ * kroniki z home/SagaCard; zastąpiła panel „Recent games").
  * Stopka: status serwera (lokalny / lobby).
  *
  * A guest on another player's server gets the SAME menu (RULES.md 44.5b) without the host-only
@@ -172,6 +173,18 @@ export default function MainMenu({
               Command a faction, bargain with rivals, and take Mecatol Rex — with friends
               online, or against the bots.
             </p>
+
+            {/* Expansions (DLC), T-0744: the one PAX switch closes the brand block, above the
+                nav, so every viewport shows that the expansion exists, its state and the switch
+                without scrolling. It sets the default for new games (T-0743). */}
+            <section className={styles.dlc} aria-label="Expansions (DLC)">
+              <PaxDlcTile
+                compact
+                enabled={paxDefault}
+                onChange={(on) => updateSettings({ paxDefault: on })}
+                description="Off by default. When on, every new game you host includes PAX 1.1."
+              />
+            </section>
           </div>
 
           <nav className={styles.nav} aria-label="Main menu">
@@ -255,8 +268,8 @@ export default function MainMenu({
         <ProfileChip isGuest={isGuest} />
       </section>
 
-      {/* Below the hero: Learn tiles, the saga cover (T-0479, replacing the old
-          Recent games panel) and the Expansions (DLC) switch. */}
+      {/* Below the hero: Learn tiles and the saga cover (T-0479, replacing the old
+          Recent games panel). The Expansions (DLC) switch moved into the hero (T-0744). */}
       <div className={styles.below}>
         <LearnTiles />
 
@@ -269,16 +282,6 @@ export default function MainMenu({
             onAllSaves={onLoad}
           />
         )}
-
-        {/* Expansions (DLC): the PAX 1.0 tile sets the default for new games (T-0081). */}
-        <section className={styles.dlc} aria-label="Expansions (DLC)">
-          <h2 className={styles.dlcTitle}>Expansions (DLC)</h2>
-          <PaxDlcTile
-            enabled={paxDefault}
-            onChange={(on) => updateSettings({ paxDefault: on })}
-            description="Off by default. When on, every new game you host includes PAX 1.1."
-          />
-        </section>
       </div>
 
       <footer className={styles.footer}>

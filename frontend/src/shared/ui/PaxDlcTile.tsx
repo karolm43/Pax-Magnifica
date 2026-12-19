@@ -1,6 +1,7 @@
 /**
  * The PAX expansion as a DLC tile (T-0081): icon, name, subtitle, one-line description
- * and the on/off switch, in the main menu and in the lobby "Expansions (DLC)" section.
+ * and the on/off switch, in the main-menu hero (`compact`, T-0744) and in the lobby
+ * "Expansions (DLC)" section.
  *
  * Turning it on plays the activation once (~900 ms, CSS only): the laurel draws itself, a
  * gold light sweeps across the tile, the hexagon pulses, and the tile settles lit with an
@@ -32,6 +33,11 @@ type Props = {
   /** Extra controls shown under the tile while it is on (lobby: Shard copies). */
   children?: ReactNode;
   className?: string;
+  /**
+   * Slim strip for the main-menu hero (T-0744): smaller icon well, an "Expansion" kicker in
+   * place of the subtitle, so the DLC sits above the fold without pushing the nav away.
+   */
+  compact?: boolean;
 };
 
 export function PaxDlcTile({
@@ -41,6 +47,7 @@ export function PaxDlcTile({
   description = "Fan cards, amended agendas and a PAX relic deck.",
   children,
   className,
+  compact = false,
 }: Props) {
   const { reduced, fast } = useMotionPolicy();
   const [shown, setShown] = useState(enabled);
@@ -69,17 +76,19 @@ export function PaxDlcTile({
         aria-label={`${PAX_VERSION_LABEL} expansion`}
         data-state={enabled ? "on" : "off"}
         data-fx={fx ?? undefined}
+        data-size={compact ? "compact" : undefined}
       >
         <span className={styles.sweep} aria-hidden />
         <span className={styles.well} aria-hidden>
-          <PaxIcon size={40} className={styles.icon} />
+          <PaxIcon size={compact ? 26 : 40} className={styles.icon} />
         </span>
         <span className={styles.body}>
           <span className={styles.head}>
             <span className={styles.name}>{PAX_VERSION_LABEL}</span>
             <span className={styles.tag}>{enabled ? "Enabled" : "Off"}</span>
+            {compact && <span className={styles.kicker}>Expansion</span>}
           </span>
-          <span className={styles.subtitle}>Pact of Amended eXpansions</span>
+          {!compact && <span className={styles.subtitle}>Pact of Amended eXpansions</span>}
           <span className={styles.description}>{description}</span>
         </span>
         <Switch

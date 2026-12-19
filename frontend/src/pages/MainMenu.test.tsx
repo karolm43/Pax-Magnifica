@@ -9,6 +9,7 @@ import type { NetworkMe } from "@/domains/network/useNetworkMe";
 import { NETWORK_ME_KEY } from "@/domains/network/useNetworkMe";
 import { SAVES_KEY } from "@/domains/network/useLobby";
 import { markWhatsNewSeen } from "@/content/whatsNew";
+import { PAX_VERSION_LABEL } from "@/entities/data/officialSources";
 import { useSettingsStore } from "@/state/appStore";
 import MainMenu from "./MainMenu";
 
@@ -178,6 +179,30 @@ describe("MainMenu", () => {
       ),
     ).toBeInTheDocument();
     expect(within(section).queryByText(/On by default/)).toBeNull();
+  });
+
+  // T-0744: the expansion is visible from the top of the menu: its region comes before the
+  // nav and the Learn tiles (in the hero, not under it), names PAX 1.1 and its state, and
+  // holds the only PAX switch on the page.
+  it("shows PAX 1.1, its state and the one switch above the nav (T-0744)", () => {
+    useSettingsStore.getState().updateSettings({ paxDefault: false });
+    setup({ network: false, authenticated: true, player_id: null, host: true });
+    const section = screen.getByRole("region", { name: "Expansions (DLC)" });
+    const nav = screen.getByRole("navigation", { name: "Main menu" });
+    const learn = screen.getByRole("link", { name: /Faction Codex/ });
+    expect(section.compareDocumentPosition(nav) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(section.compareDocumentPosition(learn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const tile = within(section).getByRole("group", { name: `${PAX_VERSION_LABEL} expansion` });
+    expect(within(tile).getByText(PAX_VERSION_LABEL)).toBeVisible();
+    expect(within(tile).getByText("Off")).toBeVisible();
+    expect(within(tile).getByText("Expansion")).toBeVisible();
+    expect(screen.getAllByRole("switch", { name: "PAX" })).toHaveLength(1);
+  });
+
+  it("shows a guest the same PAX strip at the top of the menu", () => {
+    setup({ network: true, authenticated: false, player_id: null, host: false });
+    const section = screen.getByRole("region", { name: "Expansions (DLC)" });
+    expect(within(section).getByRole("switch", { name: "PAX" })).toBeInTheDocument();
   });
 
   // T-0080: one plain PAX switch in "Expansions (DLC)" sets the default for new games.

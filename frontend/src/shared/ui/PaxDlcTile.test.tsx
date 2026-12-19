@@ -88,6 +88,17 @@ describe("PaxDlcTile", () => {
     expect(screen.getByText("Shard copies")).toBeVisible();
   });
 
+  it("compact strip keeps name, state and the PAX switch, with a kicker instead of the subtitle", () => {
+    render(<PaxDlcTile enabled={false} compact description="Off by default." />);
+    expect(tile()).toHaveAttribute("data-size", "compact");
+    expect(screen.getByText(PAX_VERSION_LABEL)).toBeVisible();
+    expect(screen.getByText("Off")).toBeVisible();
+    expect(screen.getByText("Expansion")).toBeVisible();
+    expect(screen.getByText("Off by default.")).toBeVisible();
+    expect(screen.queryByText("Pact of Amended eXpansions")).toBeNull();
+    expect(screen.getByRole("switch", { name: "PAX" })).not.toBeChecked();
+  });
+
   it("is read-only for a guest", () => {
     render(<PaxDlcTile enabled disabled />);
     expect(screen.getByRole("switch", { name: "PAX" })).toHaveAttribute("aria-disabled", "true");

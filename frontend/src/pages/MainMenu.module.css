@@ -3,8 +3,8 @@
  * przewijania (root StartScreen tnie do jednego viewportu): najpierw pełnoekranowy
  * bohater „Incoming transmission" (Transmission: portret frakcji po lewej, z cytatem
  * i głosem, na oryginalnej grafice menu z StartScreen), na nim po PRAWEJ
- * logo/pitch/navigation; under the hero the Learn section,
- * okładka sagi (SagaCard) i sekcja DLC; na końcu stopka.
+ * logo/pitch, the compact PAX expansion strip (T-0744) and the navigation; under the
+ * hero the Learn section and the saga cover (SagaCard); na końcu stopka.
  * Kolory: dekoracje w cieple TI4 (bursztyn / gradient czerwień→złoto), niebieski akcent
  * DS wyłącznie jako sygnał interakcji (focus). Bez ozdobnych pasków u góry ekranu.
  */
@@ -256,23 +256,17 @@
   background: linear-gradient(270deg, var(--ds-h22), transparent);
 }
 
-/* ── Expansions (DLC): plain switch below the hero ─────────────────────── */
-
+/*
+ * ── Expansions (DLC) in the hero (T-0744) ────────────────────────────────
+ * The compact PAX strip closes the brand block (no extra column gap), right-aligned with
+ * the logo and as wide as the nav, so it is above the fold at every viewport. It rises in
+ * with the brand; the strip itself (dim when off, lit gold when on) is PaxDlcTile.
+ */
 .dlc {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ds-space-xs);
+  align-self: flex-end;
+  width: min(100%, 460px);
   min-width: 0;
-}
-
-.dlcTitle {
-  margin: 0;
-  font-family: var(--ds-font-display);
-  font-size: var(--ds-fz-sm);
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--ds-cta);
+  margin-top: 10px;
 }
 
 /* ── Pod bohaterem: Learn tiles + saga cover + DLC ─────────────────────── */
@@ -445,18 +439,34 @@
 /* Niskie okno (laptopy 1280x720, 1366x768, 1920x900): menu z „Continue" jest o jedną
    pozycję dłuższe, więc odstępy schodzą niżej i wszystko mieści się nad stopką bez
    przewijania. Powyżej 940 px wysokości wygląd zostaje bez zmian. */
+/* T-0744: up to 1200 layout px tall (1920x1080 at 100%) the PAX strip in the brand block is
+   paid for by slightly tighter rows and top padding, so the menu with "Continue" still ends
+   above the fold. The 940 / 800 rules below tighten further. */
+:where(:global(html[data-lh-max-1200])) .menuColumn {
+  padding-top: clamp(28px, calc(4.4vh / var(--ui-scale)), 48px);
+}
+:where(:global(html[data-lh-max-1200])) .navItem {
+  padding-block: 6px;
+}
 :where(:global(html[data-lh-max-940])) .navCaption {
   font-size: var(--text-body);
 }
 :where(:global(html[data-lh-max-940])) .menuColumn {
-  gap: clamp(18px, calc(4vh / var(--ui-scale)), 40px);
+  gap: clamp(14px, calc(3vh / var(--ui-scale)), 32px);
   padding-top: clamp(20px, calc(3.6vh / var(--ui-scale)), 44px);
 }
 :where(:global(html[data-lh-max-940])) .nav {
   gap: 0;
 }
+/* 1280x720 and 1366x768 land here (auto scale 0.85: ~847 / ~903 layout px tall). */
 :where(:global(html[data-lh-max-940])) .navItem {
-  padding-block: 5px;
+  padding-block: 3px;
+}
+:where(:global(html[data-lh-max-940])) .navDivider {
+  margin-block: 4px;
+}
+:where(:global(html[data-lh-max-940])) .dlc {
+  margin-top: 6px;
 }
 
 :where(:global(html[data-lh-max-800][data-lw-min-1101])) .pitch {
@@ -465,6 +475,9 @@
 :where(:global(html[data-lh-max-800][data-lw-min-1101])) .menuColumn {
   gap: 18px;
   padding-block: 18px;
+}
+:where(:global(html[data-lh-max-800][data-lw-min-1101])) .navItem {
+  padding-block: 2px;
 }
 
 /*

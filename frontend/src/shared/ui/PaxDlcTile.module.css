@@ -142,6 +142,49 @@
   z-index: 1;
 }
 
+/* ── Compact strip (main-menu hero, T-0744) ── */
+
+.tile[data-size="compact"] {
+  gap: var(--ds-space-xs);
+  padding: 6px 12px 6px 6px;
+  border-radius: var(--ds-radius-md);
+}
+
+.tile[data-size="compact"] .well {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--ds-radius-md);
+}
+
+.tile[data-size="compact"] .head {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+
+/* "Expansion" kicker: says what PAX is without the long subtitle line. */
+.kicker {
+  font-family: var(--ds-font-display);
+  font-size: var(--text-data);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ds-ink-lo);
+}
+
+.tile[data-state="on"] .kicker {
+  color: rgb(var(--pax) / 0.85);
+}
+
+.tile[data-size="compact"] .description {
+  color: var(--ds-ink);
+  text-wrap: pretty;
+}
+
+/* Off in the hero still has to read as "available": one ink step up from the lobby tile. */
+.tile[data-size="compact"][data-state="off"] .well,
+.tile[data-size="compact"][data-state="off"] .kicker {
+  color: var(--ds-ink);
+}
+
 /* The DLC switch lights in the PAX gold instead of the interaction blue. */
 .switchTrack[data-checked] {
   background: color-mix(in oklab, rgb(var(--pax)) 55%, var(--ds-socket));
