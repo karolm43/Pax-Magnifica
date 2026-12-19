@@ -68,3 +68,7 @@ uv run pytest -q tests/test_window_sheets.py
   `WINDOWS_VERIFY.md`, gate row E not refreshed (stays at the run-2 count, 17 findings, 2026-12-18).
 - Step 2 PAX corpus regeneration on pax-1.1 was run (started ~10:10) and let finish for its stall data; at
   87/96 games one error, `seed=83 siege players=6 round=5` (ERR). Final counts go to T-0257.
+- Final (exit 1): 95/96 OK, 0 stalls (the 7 run-2 stall seeds now finish). One failure: seed 83/siege,
+  `AssertionError: illegal bad_target (invasion_bombard_assign): core rejected, HTTP 200` - an illegal bombardment
+  assignment got HTTP 200 (dump `fuzz_reports/pax/fuzz_siege_seed83.json`, Xxcha invasion bombardment, round 5).
+  Coverage gate failed only on `phase_next` (known gap, T-0731). Components fired 494/744. 222 PAX window saves.
