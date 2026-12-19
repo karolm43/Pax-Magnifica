@@ -7,7 +7,12 @@ After EVERY accepted action we check:
 - the action catalog against HTTP (the ``BotTable`` driver),
 - state invariants (``check_invariants`` + ``Invariants``: command token conservation, no negative
   units, a fleet pool excess only with an open window, action cards never multiply),
-- every ``--web-data-every`` steps: the JSON round-trip and the web-data document for every player,
+- every ``--web-data-every`` steps: the web-data document for every player must be valid JSON,
+- every ``--roundtrip-every`` steps (default: ``--web-data-every``): GameState JSON round-trip,
+  projections, and every viewer's web-data identical before/after the round-trip inject,
+- every ``--reload-every`` steps (default 0: off): write the state to a temp ``EventStore`` save,
+  read it back through the migrations, inject it and require the GameState and every viewer's
+  web-data unchanged (the game then continues from the reloaded state),
 - with ``--illegal P``: with probability P we mutate a legal action (wrong actor, bad target, too
   small a payment, negative numbers). When the ``core`` referee rejects it, HTTP must answer 403/422
   and NOT change the state (and ``core`` must not mutate its input).
@@ -64,6 +69,7 @@ import zlib
 from collections import Counter, deque
 from collections.abc import Callable, Iterable, Iterator
 from concurrent.futures import ProcessPoolExecutor
+from copy import deepcopy
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
@@ -134,6 +140,10 @@ def content_label(content_set: str) -> str:
 
 FUZZ_NOT_YET_COVERED: dict[str, str] = {
     # Covered by targeted tests in ``test_actions_parity`` (God-Mode states, hand limit).
+    "phase_next": (
+        "T-0276: the phase advances by itself (phase_flow auto-advance) and "
+        "legal.py never emits PhaseNext"
+    ),
     "phase_step": "only a status phase without steps (God-Mode state) - test_actions_parity",
     "round_next": "only an agenda without steps (God-Mode state) - test_actions_parity",
     "discard_excess": "hand limit 7 is rarely exceeded in a few rounds - test_actions_parity",
@@ -1636,21 +1646,183 @@ def probe_illegal(table: BotTable, rng: random.Random, stats: Counter[str]) -> l
 # --- Sonda po kroku --------------------------------------------------------------------------
 
 
+WEB_DATA_VOLATILE_PATHS: tuple[str, ...] = (
+    # The chess clock is rendered from the injected server clock at fetch time, so its remaining
+    # milliseconds can differ between two fetches of the SAME state (timestamps from ``now``).
+    "chessClock",
+    # Wall-clock turn start (None until a clock feature sets it) - a timestamp, never game state.
+    "gameState.turnStartedAt",
+)
+"""Web-data paths allowed to differ across a reload, with the reason above each one.
+
+The document has no connection/presence fields today; if one is added, list it here with a
+comment rather than ignoring it silently. Everything else must be byte-identical.
+"""
+
+
+def _strip_volatile_web_data(document: dict[str, Any]) -> dict[str, Any]:
+    """Copy of a web-data document without :data:`WEB_DATA_VOLATILE_PATHS` (never mutates input)."""
+    result: dict[str, Any] = deepcopy(document)
+    for path in WEB_DATA_VOLATILE_PATHS:
+        node: Any = result
+        parts = path.split(".")
+        for part in parts[:-1]:
+            if not isinstance(node, dict):
+                node = None
+                break
+            node = node.get(part)
+        if isinstance(node, dict):
+            node.pop(parts[-1], None)
+    return result
+
+
+def json_diff_paths(before: Any, after: Any, *, limit: int = 8) -> list[str]:
+    """First differing JSON paths between two documents (dicts and lists), at most ``limit``."""
+    found: list[str] = []
+
+    def walk(left: Any, right: Any, path: str) -> None:
+        if len(found) >= limit or left == right:
+            return
+        if isinstance(left, dict) and isinstance(right, dict):
+            for key in sorted(set(left) | set(right), key=str):
+                child = f"{path}.{key}" if path else str(key)
+                if key not in left or key not in right:
+                    found.append(child)
+                else:
+                    walk(left[key], right[key], child)
+                if len(found) >= limit:
+                    return
+            return
+        if isinstance(left, list) and isinstance(right, list):
+            if len(left) != len(right):
+                found.append(f"{path}.length" if path else "length")
+            for index, (one, other) in enumerate(zip(left, right, strict=False)):
+                walk(one, other, f"{path}[{index}]")
+                if len(found) >= limit:
+                    return
+            return
+        found.append(path or "<root>")
+
+    walk(before, after, "")
+    return found[:limit]
+
+
+def fetch_web_data(
+    table: BotTable, viewer: str
+) -> tuple[dict[str, Any] | None, str | None]:
+    """GET web-data for one viewer: ``(document, None)`` or ``(None, problem)`` (valid JSON)."""
+    resp = table.client.get(
+        "/api/public/game/fuzz/web-data", params={"viewing_player": viewer}
+    )
+    if resp.status_code != 200:
+        return None, f"web-data[{viewer}] HTTP {resp.status_code}: {resp.text[:300]}"
+    try:
+        document = resp.json()
+    except ValueError as exc:
+        return None, f"web-data[{viewer}] body is not valid JSON: {exc}"
+    if not isinstance(document, dict):
+        return None, f"web-data[{viewer}] JSON body is {type(document).__name__}, not an object"
+    return document, None
+
+
+def fetch_all_web_data(
+    table: BotTable, viewers: Iterable[str], problems: list[str]
+) -> dict[str, dict[str, Any]]:
+    """Fetches web-data for every viewer; HTTP/JSON problems are appended to ``problems``."""
+    documents: dict[str, dict[str, Any]] = {}
+    for viewer in viewers:
+        document, error = fetch_web_data(table, viewer)
+        if error is not None:
+            problems.append(error)
+        elif document is not None:
+            documents[viewer] = document
+    return documents
+
+
+def web_data_differences(
+    label: str,
+    before: dict[str, dict[str, Any]],
+    after: dict[str, dict[str, Any]],
+) -> list[str]:
+    """Problems for each viewer whose web-data changed across ``label`` (volatile excluded)."""
+    problems: list[str] = []
+    for viewer in sorted(set(before) | set(after)):
+        if viewer not in before:
+            problems.append(f"web-data[{viewer}] missing before {label}")
+            continue
+        if viewer not in after:
+            problems.append(f"web-data[{viewer}] missing after {label}")
+            continue
+        clean_before = _strip_volatile_web_data(before[viewer])
+        clean_after = _strip_volatile_web_data(after[viewer])
+        if clean_before != clean_after:
+            paths = json_diff_paths(clean_before, clean_after)
+            problems.append(
+                f"web-data[{viewer}] differs after {label}: {', '.join(paths)}"
+            )
+    return problems
+
+
+def roundtrip_state(state: GameState) -> GameState:
+    """The GameState JSON round-trip (JSON-mode dump validated back into a fresh state)."""
+    return GameState.model_validate(state.model_dump(mode="json"))
+
+
+def inject_state(table: BotTable, state: GameState, *, grid: HexGrid | None = None) -> None:
+    """Replaces the server state like a loaded save: raw (no post-step settle), optional grid.
+
+    ``StateService.replace_state(..., settle=False)`` commits the state exactly as given; the
+    full ``settle=True`` path would run step rules (e.g. pruning cooperative boosts) on a state
+    that already passed them, which is not what ``AppContext.load_state_file`` does on load.
+    """
+    ctx = table.app.state.ctx
+    if grid is not None:
+        ctx.current_grid = grid
+    ctx.service.replace_state(state, label="replace", settle=False)
+
+
+def save_load_roundtrip(table: BotTable, state: GameState) -> tuple[GameState, HexGrid]:
+    """Writes ``state`` to a temp EventStore save and reads it back the way the app loads saves.
+
+    The file carries the map/seat meta (like a real save) and is read through
+    ``EventStore.current()`` -> ``save_migrations.load_state`` (via :func:`load_snapshot`), so
+    schema migrations run exactly as for ``POST /saves/load`` / ``load_state_file``.
+    """
+    with tempfile.TemporaryDirectory(prefix="fuzz-reload-") as folder:
+        path = Path(folder) / "reload.db"
+        store = EventStore(path)
+        try:
+            store.commit_many(
+                [SnapshotDraft(state, "fuzz:reload")],
+                meta=dict(table.app.state.ctx.map_meta()),
+            )
+        finally:
+            store.close()
+        _seq, reloaded, grid = load_snapshot(path)
+        return reloaded, grid
+
+
 class _Probe:
-    """After-step hook: invariants (+ the round-trip and web-data every N steps), illegal probes."""
+    """After-step hook: invariants, web-data / round-trip / save-load oracles, illegal probes."""
 
     def __init__(
         self,
         table_ref: list[BotTable],
         *,
-        heavy_every: int = 1,
+        web_data_every: int = 1,
+        roundtrip_every: int | None = None,
+        reload_every: int = 0,
         illegal: float = 0.0,
         rng: random.Random | None = None,
         windows: WindowDump | None = None,
     ) -> None:
         self.table_ref = table_ref
         self.history: deque[dict[str, Any]] = deque(maxlen=_HISTORY)
-        self.heavy_every = max(1, heavy_every)
+        self.web_data_every = max(1, web_data_every)
+        self.roundtrip_every = max(
+            1, self.web_data_every if roundtrip_every is None else roundtrip_every
+        )
+        self.reload_every = max(0, reload_every)
         self.illegal = illegal
         self.rng = rng or random.Random(0)
         self.steps = 0
@@ -1669,27 +1841,46 @@ class _Probe:
         table = self.table_ref[0]
         self.history.append(action.model_dump(mode="json"))
         self.steps += 1
-        heavy = self.steps % self.heavy_every == 0
+        web_data_step = self.steps % self.web_data_every == 0
+        roundtrip_step = self.steps % self.roundtrip_every == 0
+        reload_step = self.reload_every > 0 and self.steps % self.reload_every == 0
         state = table.state
-        problems = check_invariants(state, round_trip=heavy)
+        problems = check_invariants(state, round_trip=roundtrip_step)
         if self.invariants is not None:
-            problems.extend(self.invariants.check(state, heavy=heavy))
-        if heavy:
-            for pid in state.players:
-                resp = table.client.get(
-                    "/api/public/game/fuzz/web-data", params={"viewing_player": pid}
+            problems.extend(self.invariants.check(state, heavy=roundtrip_step))
+        documents: dict[str, dict[str, Any]] | None = None
+        if web_data_step or roundtrip_step or reload_step:
+            documents = fetch_all_web_data(table, state.players, problems)
+        if roundtrip_step:
+            reloaded = roundtrip_state(table.state)
+            inject_state(table, reloaded)
+            after = fetch_all_web_data(table, table.state.players, problems)
+            problems.extend(
+                web_data_differences("JSON round-trip", documents or {}, after)
+            )
+            documents = after
+        if reload_step:
+            current = table.state
+            original = current.model_dump(mode="json")
+            reloaded, grid = save_load_roundtrip(table, current)
+            reloaded_dump = reloaded.model_dump(mode="json")
+            if reloaded_dump != original:
+                paths = json_diff_paths(original, reloaded_dump)
+                problems.append(
+                    f"save/load changes GameState fields: {', '.join(paths) or '<root>'}"
                 )
-                if resp.status_code != 200:
-                    problems.append(
-                        f"web-data[{pid}] HTTP {resp.status_code}: {resp.text[:300]}"
-                    )
+            inject_state(table, reloaded, grid=grid)
+            after = fetch_all_web_data(table, table.state.players, problems)
+            problems.extend(
+                web_data_differences("save/load", documents or {}, after)
+            )
         if self.illegal > 0 and self.rng.random() < self.illegal:
             problems.extend(probe_illegal(table, self.rng, self.illegal_stats))
         if problems:
             raise AssertionError("; ".join(problems))
         # Only green states are worth screenshotting; a broken one is a failure bundle instead.
         if self.windows is not None:
-            self.windows.maybe(state, table, self.steps)
+            self.windows.maybe(table.state, table, self.steps)
 
 
 # --- Partia ----------------------------------------------------------------------------------
@@ -1844,6 +2035,8 @@ def run_game(
     content_set: str = variants.OFFICIAL,
     until_vp: int | None = None,
     web_data_every: int = 1,
+    roundtrip_every: int | None = None,
+    reload_every: int = 0,
     illegal: float = 0.0,
     faction: str | None = None,
     components: bool = False,
@@ -1873,6 +2066,7 @@ def run_game(
     params: dict[str, Any] = {
         "scenario": scenario, "rounds": rounds, "until_vp": until_vp, "max_steps": max_steps,
         "factions": factions, "all_factions": all_factions, "web_data_every": web_data_every,
+        "roundtrip_every": roundtrip_every, "reload_every": reload_every,
         "illegal": illegal, "faction": faction, "components": components,
         "deal_rotation": deal_rotation, "seats": seats, "iterations": iterations,
     }
@@ -1911,7 +2105,17 @@ def run_game(
             )
             if out_dir is not None:
                 result.failure_file = str(
-                    _dump_failure(out_dir, result, _Probe([], heavy_every=web_data_every), [])
+                    _dump_failure(
+                        out_dir,
+                        result,
+                        _Probe(
+                            [],
+                            web_data_every=web_data_every,
+                            roundtrip_every=roundtrip_every,
+                            reload_every=reload_every,
+                        ),
+                        [],
+                    )
                 )
             return result
         content_set = snapshot_state.decks.content_set
@@ -1985,8 +2189,13 @@ def run_game(
         else None
     )
     probe = _Probe(
-        table_ref, heavy_every=web_data_every, illegal=illegal,
-        rng=random.Random(seed * 7919 + 1), windows=dump,
+        table_ref,
+        web_data_every=web_data_every,
+        roundtrip_every=roundtrip_every,
+        reload_every=reload_every,
+        illegal=illegal,
+        rng=random.Random(seed * 7919 + 1),
+        windows=dump,
     )
     policy = scenario_policy(preset, rng, _StateCache(table_ref))
     seat_stats = SeatStats()
@@ -2263,7 +2472,10 @@ def _jobs(args: argparse.Namespace) -> list[tuple[int, dict[str, Any]]]:
     content_set = content_set_of(args.content)
     common: dict[str, Any] = {
         "out_dir": args.out, "all_factions": args.all_factions,
-        "web_data_every": args.web_data_every, "illegal": args.illegal,
+        "web_data_every": args.web_data_every,
+        "roundtrip_every": args.roundtrip_every,
+        "reload_every": args.reload_every,
+        "illegal": args.illegal,
         "until_vp": args.until_vp, "components": args.components,
         "content_set": content_set, "dump_windows": args.dump_windows,
         "deal_rotation": args.deal_rotation, "seats": args.seats,
@@ -2411,7 +2623,17 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--web-data-every", type=int, default=1,
-        help="every N steps: web-data + JSON round-trip (large runs: 5-10)",
+        help="every N steps: web-data fetch + JSON parse for every viewer (large runs: 5-10)",
+    )
+    parser.add_argument(
+        "--roundtrip-every", type=int, default=None,
+        help="every N steps: GameState JSON round-trip + projections and web-data unchanged "
+             "across the round-trip inject (default: --web-data-every)",
+    )
+    parser.add_argument(
+        "--reload-every", type=int, default=0,
+        help="every N steps: save/load the state through a temp EventStore and require "
+             "GameState + web-data unchanged, then continue from the reloaded state (0 = off)",
     )
     parser.add_argument(
         "--illegal", type=float, default=0.0,
@@ -2476,6 +2698,10 @@ def main(argv: list[str] | None = None) -> int:
             parser.error(f"faction is not playable: {args.faction}")
     if args.iterations is not None and args.iterations < 1:
         parser.error(f"--iterations must be >= 1 (got {args.iterations})")
+    if args.roundtrip_every is not None and args.roundtrip_every < 1:
+        parser.error(f"--roundtrip-every must be >= 1 (got {args.roundtrip_every})")
+    if args.reload_every < 0:
+        parser.error(f"--reload-every must be >= 0 (got {args.reload_every})")
     if args.seats is not None:
         try:
             parse_seats(

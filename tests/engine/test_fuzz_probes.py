@@ -15,9 +15,12 @@ Regressions this file guards:
 
 from __future__ import annotations
 
+import json
 import random
 from collections import Counter
+from copy import deepcopy
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -29,9 +32,11 @@ from src.engine import actions as act
 from src.engine.legal import legal_actions, offer_param_variants
 from src.engine.legal_tactical import param_variants
 from src.engine.observation import observe
+from tests.engine import fuzz
 from tests.engine.driver import BotTable
 from tests.engine.fuzz import (
     FUZZ_NOT_YET_COVERED,
+    WEB_DATA_VOLATILE_PATHS,
     GameResult,
     Invariants,
     _mentor_safe,
@@ -46,6 +51,7 @@ from tests.engine.fuzz import (
     probe_illegal,
     record_failures,
     run_game,
+    web_data_differences,
 )
 from tests.engine.test_passive_games import FOUR
 
@@ -77,6 +83,26 @@ def test_coverage_gate_accepts_documented_gaps() -> None:
 
     assert coverage_gaps(full) == []
     assert coverage_gaps(Counter()) == sorted(act.ACTION_KINDS - set(FUZZ_NOT_YET_COVERED))
+
+
+def test_fuzzer_documented_gaps_are_known_here() -> None:
+    """T-0731: fuzzer gaps and the parity coverage lists agree in BOTH directions."""
+    from tests.engine.test_actions_parity import NOT_YET_COVERED, TARGETED_KINDS
+    from tests.engine.test_passive_games import SCENARIO_KINDS
+
+    known = SCENARIO_KINDS | TARGETED_KINDS | set(NOT_YET_COVERED)
+    # Forward: every fuzzer gap is classified in the parity tests (a scenario, a targeted test,
+    # or an explicit reason) and is a real action kind with a non-empty reason.
+    assert set(FUZZ_NOT_YET_COVERED) <= known, sorted(set(FUZZ_NOT_YET_COVERED) - known)
+    assert set(FUZZ_NOT_YET_COVERED) <= set(act.ACTION_KINDS), sorted(
+        set(FUZZ_NOT_YET_COVERED) - set(act.ACTION_KINDS)
+    )
+    assert all(reason.strip() for reason in FUZZ_NOT_YET_COVERED.values())
+    # Reverse: a kind the parity list says bots never reach (T-0276 phase_next) has to be a
+    # documented fuzzer gap too, otherwise --coverage-gate fails on it.
+    assert "phase_next" in NOT_YET_COVERED
+    assert "phase_next" in FUZZ_NOT_YET_COVERED
+    assert "phase_next" not in coverage_gaps(Counter())
 
 
 def test_corpus_records_each_failure_once(tmp_path: Path) -> None:
@@ -404,3 +430,163 @@ def test_mentor_safe_lineup_avoids_keleres_conflict(registry: StaticDataRegistry
     for faction in lineup:
         mentor = variant_mentor(registry, faction)
         assert mentor is None or mentor not in lineup
+
+
+def _probe_table(registry: StaticDataRegistry) -> tuple[BotTable, str]:
+    """A small table whose p1 holds 5 trade goods (a public field visible in web-data)."""
+    table = BotTable(registry, ["sol", "hacan", "xxcha"])
+    state = table.state.clone()
+    state.players["p1"].trade_goods = 5
+    fuzz.inject_state(table, state)
+    return table, "p1"
+
+
+def test_roundtrip_oracle_reports_viewer_and_paths_on_broken_serializer(
+    registry: StaticDataRegistry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Step 2: a field that does not survive the JSON round-trip fails with viewer + path."""
+    table, pid = _probe_table(registry)
+    action = act.PhaseNext(player_id=pid)
+    original_dump = GameState.model_dump
+
+    def broken_dump(self: GameState, *args: Any, **kwargs: Any) -> dict[str, Any]:
+        data = original_dump(self, *args, **kwargs)
+        if kwargs.get("mode") == "json":
+            players = data.get("players")
+            if isinstance(players, dict) and pid in players:
+                players[pid]["trade_goods"] = 99
+        return data
+
+    monkeypatch.setattr(GameState, "model_dump", broken_dump)
+    probe = fuzz._Probe([table], web_data_every=1000, roundtrip_every=1, reload_every=0)
+    probe.start(table.state)
+    with pytest.raises(AssertionError) as caught:
+        probe(action)
+
+    message = str(caught.value)
+    assert "JSON round-trip" in message
+    assert "web-data[" in message and ".tg" in message
+
+
+def test_reload_oracle_reports_changed_state_and_web_data(
+    registry: StaticDataRegistry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Step 3: a field lost through the save file fails with GameState path + viewer paths."""
+    table, pid = _probe_table(registry)
+    action = act.PhaseNext(player_id=pid)
+    original_dump_json = GameState.model_dump_json
+
+    def broken_dump_json(self: GameState, *args: Any, **kwargs: Any) -> str:
+        data = json.loads(original_dump_json(self, *args, **kwargs))
+        players = data.get("players")
+        if isinstance(players, dict) and pid in players:
+            players[pid]["trade_goods"] = 42
+        return json.dumps(data)
+
+    monkeypatch.setattr(GameState, "model_dump_json", broken_dump_json)
+    probe = fuzz._Probe([table], web_data_every=1000, roundtrip_every=1000, reload_every=1)
+    probe.start(table.state)
+    with pytest.raises(AssertionError) as caught:
+        probe(action)
+
+    message = str(caught.value)
+    assert f"save/load changes GameState fields: players.{pid}.trade_goods" in message
+    assert "web-data[" in message and ".tg" in message
+
+
+def test_volatile_web_data_fields_are_explicit_and_ignored() -> None:
+    """Documented volatile fields do not cause a diff; real differences still are reported."""
+    assert "chessClock" in WEB_DATA_VOLATILE_PATHS
+    assert "gameState.turnStartedAt" in WEB_DATA_VOLATILE_PATHS
+    before: dict[str, Any] = {
+        "chessClock": {"playerId": "p1", "remainingMs": 1000},
+        "gameState": {"turnStartedAt": None, "phase": "action"},
+        "playerData": [{"tg": 0}],
+    }
+    volatile_only = deepcopy(before)
+    volatile_only["chessClock"]["remainingMs"] = 999
+    volatile_only["gameState"]["turnStartedAt"] = 12345.0
+
+    assert web_data_differences("save/load", {"p1": before}, {"p1": volatile_only}) == []
+
+    broken = deepcopy(before)
+    broken["playerData"][0]["tg"] = 1
+    problems = web_data_differences("save/load", {"p1": before}, {"p1": broken})
+
+    assert problems == [
+        "web-data[p1] differs after save/load: playerData[0].tg"
+    ], problems
+
+
+def test_split_heavy_flags_fire_at_their_own_periods(
+    registry: StaticDataRegistry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``--web-data-every`` / ``--roundtrip-every`` / ``--reload-every`` are independent."""
+    table, pid = _probe_table(registry)
+    action = act.PhaseNext(player_id=pid)
+    fetch_calls: list[tuple[int, str]] = []
+    current = {"step": 0}
+
+    def fake_fetch(
+        _table: BotTable, viewer: str
+    ) -> tuple[dict[str, Any] | None, str | None]:
+        fetch_calls.append((current["step"], viewer))
+        return {"ok": True}, None
+
+    roundtrip_calls: list[int] = []
+    reload_calls: list[int] = []
+    original_roundtrip = fuzz.roundtrip_state
+    original_reload = fuzz.save_load_roundtrip
+
+    def fake_roundtrip(state: GameState) -> GameState:
+        roundtrip_calls.append(current["step"])
+        return original_roundtrip(state)
+
+    def fake_reload(table_arg: BotTable, state: GameState) -> tuple[GameState, Any]:
+        reload_calls.append(current["step"])
+        return original_reload(table_arg, state)
+
+    monkeypatch.setattr(fuzz, "fetch_web_data", fake_fetch)
+    monkeypatch.setattr(fuzz, "roundtrip_state", fake_roundtrip)
+    monkeypatch.setattr(fuzz, "save_load_roundtrip", fake_reload)
+
+    def play(probe: Any, steps: int) -> Counter[int]:
+        fetch_calls.clear()
+        roundtrip_calls.clear()
+        reload_calls.clear()
+        probe.start(table.state)
+        for step in range(1, steps + 1):
+            current["step"] = step
+            probe(action)
+        return Counter(step for step, _viewer in fetch_calls)
+
+    viewers = len(table.state.players)
+    # web-data only, every 2 steps: one fetch per viewer on steps 2 and 4.
+    counts = play(
+        fuzz._Probe([table], web_data_every=2, roundtrip_every=1000, reload_every=0), 5
+    )
+    assert counts == {2: viewers, 4: viewers}
+    assert roundtrip_calls == [] and reload_calls == []
+
+    # round-trip only, every 2 steps: before + after fetch per viewer on steps 2 and 4.
+    counts = play(
+        fuzz._Probe([table], web_data_every=1000, roundtrip_every=2, reload_every=0), 5
+    )
+    assert roundtrip_calls == [2, 4]
+    assert reload_calls == []
+    assert counts == {2: 2 * viewers, 4: 2 * viewers}
+
+    # reload only, every 3 steps: before + after fetch per viewer on step 3.
+    counts = play(
+        fuzz._Probe([table], web_data_every=1000, roundtrip_every=1000, reload_every=3), 4
+    )
+    assert reload_calls == [3]
+    assert roundtrip_calls == []
+    assert counts == {3: 2 * viewers}
+
+    # independent periods at once: web-data 2, round-trip 3, reload off.
+    counts = play(
+        fuzz._Probe([table], web_data_every=2, roundtrip_every=3, reload_every=0), 4
+    )
+    assert roundtrip_calls == [3]
+    assert counts == {2: viewers, 3: 2 * viewers, 4: viewers}
