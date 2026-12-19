@@ -1,7 +1,7 @@
 ---
 id: T-0694
 title: Official-game lore we wrote for agendas, objectives, plots, relics, explorations, action cards, attachments and features reviewed, failures rewritten (Opus + humanizer)
-status: open
+status: done
 owner: builder
 scope: frontend
 created: 2026-12-17
@@ -59,3 +59,10 @@ npx vitest --run src/entities/lore
 ## Out of scope
 
 - Every other kind and lore file (T-0691..T-0693, T-0695, T-0688..T-0690).
+
+## Result
+
+Cancelled by the user 2026-12-19, not executed. The user rejected the LORE-1 rewrites of official-game lore
+(T-0691..T-0693) and restored the older `cardLore.ts` entries by hand (commit `7091eadd`); no further bulk
+review of official content. Follow-ups: T-0723 (style guide verdict), T-0724 (DS closers). No files changed,
+no QA run.

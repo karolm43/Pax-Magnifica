@@ -1,7 +1,7 @@
 ---
 id: T-0695
 title: Official-game system and planet lore reviewed, failures rewritten; LORE-1 summary for the user (Opus + humanizer)
-status: open
+status: done
 owner: builder
 scope: mixed
 created: 2026-12-17
@@ -66,3 +66,9 @@ npx vitest --run src/entities/lore
 ## Out of scope
 
 - Every other kind and lore file; voice lines, chronicle and battle lore; `factionLore.ts`, `dsFactionLore.ts`.
+
+## Result
+
+Cancelled by the user 2026-12-19, not executed. The user rejected the LORE-1 rewrites of official-game lore
+(T-0691..T-0693) and restored the older `cardLore.ts` entries by hand (commit `7091eadd`); system and planet
+captions stay as the user curated them. Follow-ups: T-0723, T-0724. No files changed, no QA run.

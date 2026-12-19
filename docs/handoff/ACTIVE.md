@@ -12,7 +12,7 @@ Block 10a (T-0574 fix block) done: all fixes committed, HEAD 169fdc85, 7 PAX sta
 ## Decyzje
 - T-0721 never with T-0257; no `frontend/src` writes during `e2e:windows`.
 - Designer: Astra limit hit in T-0713; fallback `claude-agent/opus#medium` works (pass model on the subagent call).
-- FROZEN/user-owned, never stage/edit: `frontend/src/entities/lore/{cardLore,dsCardLore,paxLore}.ts`, `frontend/src/pages/home/portraitFraming.ts`, `frontend/public/faction_portraits/{bentor,bentor2}.png`. LORE-1 (T-0694/T-0695) waits for the user.
+- LORE-1 CLOSED (user 2026-12-19, merge committed in `7091eadd`): T-0694/T-0695 cancelled. `cardLore.ts`, `paxLore.ts` stay user-curated (no edits unless the user asks); `dsCardLore.ts` only via T-0724. New tickets T-0722 (relics test), T-0723 (style guide), T-0724 (DS closers, user checkpoint) - see QUEUE Active Queue. Gate row A already 0.
 ## Otwarte pytania
 - T-0721 verdicts (gate row E count) unknown until run 3 completes.
 - ⚠️ ASSUMPTION: `t721` backup suffices to restore state if PAX regen fails — not verified.
