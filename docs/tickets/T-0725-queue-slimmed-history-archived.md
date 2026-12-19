@@ -1,7 +1,7 @@
 ---
 id: T-0725
 title: QUEUE.md holds only live work; finished rows and old session notes move to an archive file
-status: open
+status: done
 owner: scribe
 scope: docs
 created: 2026-12-19
@@ -69,3 +69,48 @@ uv run ruff check scripts/ticket_board.py
 - `scripts/ticket_board.py` code (if the board breaks, stop and report; do not patch the parser here).
 - Editing ticket files `T-*.md`; changing any row's content while moving it.
 - Do not run while another session is editing `QUEUE.md` (check `git status` first).
+
+## Result
+
+`docs/tickets/QUEUE.md` keeps only live work; all finished rows, finished block notes and old session history
+moved verbatim to `docs/tickets/QUEUE_HISTORY.md`. No commit made.
+
+- Line counts: `QUEUE.md` 1150 -> 104 lines (224652 -> 9850 bytes), `QUEUE_HISTORY.md` new 1081 lines (216579
+  bytes); combined 1185 lines, at least the old 1150 minus shortened road rows. Both files are UTF-8 without BOM
+  with LF line endings.
+- `QUEUE.md`: added a title and the line "Finished rows move to `QUEUE_HISTORY.md` when their block closes.";
+  finished road rows DS-0, LORE-1, 0-9c and 10a shortened to one line each with `Details: QUEUE_HISTORY.md`;
+  `## Backlog` and `## Parked` kept verbatim; `## Active Queue` keeps its heading, column layout and the four
+  non-done rows T-0257, T-0721 (T-0707..T-0720 done note kept), T-0724, T-0725. The step 11 road note (T-0257 and
+  gate row A resolved) stays. Finished block notes and the 2026-12-11..16 notes moved to history, newest first.
+- `QUEUE_HISTORY.md`: done Active Queue rows with the original table header in reverse (newest-first) order;
+  finished road rows in full; finished block/session notes verbatim; the old session history sections verbatim
+  with their headings.
+- `docs/tickets/README.md`: Lifecycle item 7 added.
+- `AGENTS.md`: `docs/tickets/QUEUE_HISTORY.md` added to the "Never read in full" list (the file is git-ignored,
+  so it does not appear in `git status`).
+- Non-done diff (`before.txt` / `after.txt` in `C:/Users/Karol/AppData/Local/Temp/opencode/t725/`): 712 ticket
+  lines in both. Only `T-0724 in-progress -> review` differs, caused by the concurrent orchestrator run editing
+  its ticket file during this block (its `T-*.md` diff is not ours); every other ticket, including all non-done
+  statuses, matches. `after.txt` was dumped at Step 6 before this ticket moved to `review`.
+- Spot check (10 random old Active Queue rows, seed 725, lines 83, 108, 126, 147, 322, 410, 435, 438, 439, 500):
+  all 10 found verbatim in `QUEUE_HISTORY.md`.
+- Board parser check: `parse_queue_markdown` returns the 4 live entries, 9 parked ids, 0 block notes;
+  `build_board_payload` total 712, active_total 4, active_remaining 4, parked 9.
+- QA: `uv run pytest -q tests/test_ticket_board.py tests/test_tickets.py` -> 9 passed; `uv run ruff check
+  scripts/ticket_board.py` -> no issues. Skipped checks: full backend/frontend suites (docs-only change).
+
+### Attempt 2 — keep the board's block-notes panel live
+
+Reviewer SHOULD_FIX: after the move `parse_queue_markdown` returned 0 block notes (the four it read at HEAD -
+Blocks 73, 74, 75, 89 - are finished blocks and now live in `QUEUE_HISTORY.md` by design). Added one live note
+to `QUEUE.md` under `## Active Queue`, in the parser's `Block N notes` format: `Block 90 notes (director,
+2026-12-19; live steps 10-11)` with the T-0721/T-0257 run-exclusivity and `npm run e2e:windows` rules. Do not
+edit `scripts/ticket_board.py`.
+
+- Board parse check: `parse_queue_markdown` now returns 1 block note (Block 90 notes); `build_board_payload`
+  exposes it in `block_notes`. The four finished notes (Blocks 73, 74, 75, 89) are no longer on the board by
+  design; they stayed verbatim in `QUEUE_HISTORY.md`.
+- `QUEUE.md` is 109 lines, still UTF-8 without BOM and LF.
+- QA: `uv run pytest -q tests/test_ticket_board.py tests/test_tickets.py` -> 9 passed; board parse count of
+  block notes = 1. Skipped checks: full backend/frontend suites (docs-only change).

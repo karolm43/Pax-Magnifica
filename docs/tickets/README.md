@@ -85,6 +85,7 @@ T-0294, the user's game). Row F follows `docs/audit/PLAYTEST_CHECKLIST.md`.
 5. `scribe` writes the `docs/PROGRESS.md` entry and the English commit message.
 6. `orchestrator` commits the explicit files. Never `git add .`, never
    `git push` without the user's consent.
+7. When a block closes, `orchestrator` moves its `done` rows from `docs/tickets/QUEUE.md` to `docs/tickets/QUEUE_HISTORY.md`.
 
 ## Rules of thumb
 
