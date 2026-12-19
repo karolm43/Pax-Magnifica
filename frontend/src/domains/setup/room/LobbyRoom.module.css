@@ -333,77 +333,73 @@
 
 /* Short screens: trim the column chrome so the seat rows (rename input
    always visible, T-0528 attempt 2) still fit without scrolling. */
-@media (max-width: 1500px) {
-  .topBar {
-    padding-top: 6px;
-    padding-bottom: 6px;
-  }
+:where(:global(html[data-lw-max-1500])) .topBar {
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
 
-  .seatsInner {
-    gap: 6px;
-  }
+:where(:global(html[data-lw-max-1500])) .seatsInner {
+  gap: 6px;
+}
 
-  .seatList {
-    gap: 4px;
-  }
+:where(:global(html[data-lw-max-1500])) .seatList {
+  gap: 4px;
+}
 
-  .startZone {
-    padding-top: 8px;
-  }
+:where(:global(html[data-lw-max-1500])) .startZone {
+  padding-top: 8px;
+}
 
-  .startButton {
-    min-height: 40px;
-  }
+:where(:global(html[data-lw-max-1500])) .startButton {
+  min-height: 40px;
 }
 
 /* ── Narrow: tabs instead of three columns ───────────────────────────── */
 
-@media (max-width: 1100px) {
-  .tabs {
-    display: flex;
-    gap: 2px;
-    padding: var(--ds-space-sm) var(--ds-space-lg) 0;
-  }
+:where(:global(html[data-lw-max-1100])) .tabs {
+  display: flex;
+  gap: 2px;
+  padding: var(--ds-space-sm) var(--ds-space-lg) 0;
+}
 
-  .tab {
-    flex: 1;
-    min-height: 44px;
-    padding: 8px 10px;
-    border: 1px solid var(--ds-h14);
-    border-radius: var(--ds-radius-md) var(--ds-radius-md) 0 0;
-    border-bottom: 0;
-    background: var(--ds-socket);
-    color: var(--ds-ink-lo);
-    font-size: var(--ds-fz-sm);
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    cursor: pointer;
-  }
+:where(:global(html[data-lw-max-1100])) .tab {
+  flex: 1;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid var(--ds-h14);
+  border-radius: var(--ds-radius-md) var(--ds-radius-md) 0 0;
+  border-bottom: 0;
+  background: var(--ds-socket);
+  color: var(--ds-ink-lo);
+  font-size: var(--ds-fz-sm);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+}
 
-  .tab[aria-pressed="true"] {
-    background: color-mix(in oklab, var(--ds-ground) 72%, transparent);
-    color: var(--ds-cta);
-  }
+:where(:global(html[data-lw-max-1100])) .tab[aria-pressed="true"] {
+  background: color-mix(in oklab, var(--ds-ground) 72%, transparent);
+  color: var(--ds-cta);
+}
 
-  /* Show only the slot the narrow tab names (Board = centre/faction board). */
-  .columns[data-tab="board"] [data-slot="seats"],
-  .columns[data-tab="board"] [data-slot="map"],
-  .columns[data-tab="board"] [data-slot="side"],
-  .columns[data-tab="seats"] [data-slot="centre"],
-  .columns[data-tab="seats"] [data-slot="map"],
-  .columns[data-tab="seats"] [data-slot="side"],
-  .columns[data-tab="map"] [data-slot="seats"],
-  .columns[data-tab="map"] [data-slot="centre"],
-  .columns[data-tab="map"] [data-slot="side"],
-  .columns[data-tab="settings"] [data-slot="seats"],
-  .columns[data-tab="settings"] [data-slot="centre"],
-  .columns[data-tab="settings"] [data-slot="map"],
-  .columns[data-tab="chat"] [data-slot="seats"],
-  .columns[data-tab="chat"] [data-slot="centre"],
-  .columns[data-tab="chat"] [data-slot="map"] {
-    display: none;
-  }
+/* Show only the slot the narrow tab names (Board = centre/faction board). */
+:where(:global(html[data-lw-max-1100])) .columns[data-tab="board"] [data-slot="seats"],
+:where(:global(html[data-lw-max-1100])) .columns[data-tab="board"] [data-slot="map"],
+:where(:global(html[data-lw-max-1100])) .columns[data-tab="board"] [data-slot="side"],
+:where(:global(html[data-lw-max-1100])) .columns[data-tab="seats"] [data-slot="centre"],
+:where(:global(html[data-lw-max-1100])) .columns[data-tab="seats"] [data-slot="map"],
+:where(:global(html[data-lw-max-1100])) .columns[data-tab="seats"] [data-slot="side"],
+:where(:global(html[data-lw-max-1100])) .columns[data-tab="map"] [data-slot="seats"],
+:where(:global(html[data-lw-max-1100])) .columns[data-tab="map"] [data-slot="centre"],
+:where(:global(html[data-lw-max-1100])) .columns[data-tab="map"] [data-slot="side"],
+:where(:global(html[data-lw-max-1100])) .columns[data-tab="settings"] [data-slot="seats"],
+:where(:global(html[data-lw-max-1100])) .columns[data-tab="settings"] [data-slot="centre"],
+:where(:global(html[data-lw-max-1100])) .columns[data-tab="settings"] [data-slot="map"],
+:where(:global(html[data-lw-max-1100])) .columns[data-tab="chat"] [data-slot="seats"],
+:where(:global(html[data-lw-max-1100])) .columns[data-tab="chat"] [data-slot="centre"],
+:where(:global(html[data-lw-max-1100])) .columns[data-tab="chat"] [data-slot="map"] {
+  display: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

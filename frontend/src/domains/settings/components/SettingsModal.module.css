@@ -105,26 +105,24 @@
   justify-self: end;
 }
 
-@media (max-width: 36em) {
-  .tabList {
-    padding-inline: var(--ds-space-tight);
-    flex-wrap: wrap;
-  }
+:where(:global(html[data-lw-max-576])) .tabList {
+  padding-inline: var(--ds-space-tight);
+  flex-wrap: wrap;
+}
 
-  .tab {
-    flex: 1 0 45%;
-    min-height: var(--ds-btn-h-md);
-  }
-  .row {
-    grid-template-columns: minmax(0, 1fr);
-  }
+:where(:global(html[data-lw-max-576])) .tab {
+  flex: 1 0 45%;
+  min-height: var(--ds-btn-h-md);
+}
+:where(:global(html[data-lw-max-576])) .row {
+  grid-template-columns: minmax(0, 1fr);
+}
 
-  .control {
-    grid-row: auto;
-    grid-column: 1;
-    justify-self: start;
-    margin-top: 4px;
-  }
+:where(:global(html[data-lw-max-576])) .control {
+  grid-row: auto;
+  grid-column: 1;
+  justify-self: start;
+  margin-top: 4px;
 }
 .scale {
   display: grid;

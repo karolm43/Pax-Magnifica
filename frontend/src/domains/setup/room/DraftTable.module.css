@@ -136,10 +136,8 @@
   backdrop-filter: blur(10px);
 }
 
-@media (max-width: 1500px) {
-  .seats {
-    padding: 8px var(--ds-space-md) 8px;
-  }
+:where(:global(html[data-lw-max-1500])) .seats {
+  padding: 8px var(--ds-space-md) 8px;
 }
 
 .table :is(.centre, .seats, .map, .side) {
@@ -152,34 +150,32 @@
 .panel { padding-top: 10px; }
 .orderStrip { background: none; border: 0; }
 
-@media (max-width: 1100px) {
-  /* One slot at a time (LobbyRoom hides the rest by `data-slot`): a simple
-     column takes whatever slot stayed visible. */
-  .table,
-  .table.hasOrder {
-    display: flex;
-    flex-direction: column;
-  }
+/* One slot at a time (LobbyRoom hides the rest by `data-slot`): a simple
+   column takes whatever slot stayed visible. */
+:where(:global(html[data-lw-max-1100])) .table,
+:where(:global(html[data-lw-max-1100])) .table.hasOrder {
+  display: flex;
+  flex-direction: column;
+}
 
-  .orderStrip {
-    order: -1;
-    flex: none;
-  }
+:where(:global(html[data-lw-max-1100])) .orderStrip {
+  order: -1;
+  flex: none;
+}
 
-  .seats,
-  .centre,
-  .map,
-  .side {
-    flex: 1;
-    min-height: 0;
-  }
+:where(:global(html[data-lw-max-1100])) .seats,
+:where(:global(html[data-lw-max-1100])) .centre,
+:where(:global(html[data-lw-max-1100])) .map,
+:where(:global(html[data-lw-max-1100])) .side {
+  flex: 1;
+  min-height: 0;
+}
 
-  .seats,
-  .side {
-    border-right: 0;
-  }
+:where(:global(html[data-lw-max-1100])) .seats,
+:where(:global(html[data-lw-max-1100])) .side {
+  border-right: 0;
+}
 
-  .map {
-    border-left: 0;
-  }
+:where(:global(html[data-lw-max-1100])) .map {
+  border-left: 0;
 }

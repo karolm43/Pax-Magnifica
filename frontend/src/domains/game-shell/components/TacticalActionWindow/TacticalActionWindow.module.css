@@ -51,30 +51,24 @@
   max-width: max(300px, calc(calc(100vw / var(--ui-scale)) - 344px - var(--hud-right-w, 0px)));
 }
 
-@media (min-width: 1680px) and (min-height: 920px) {
-  .window[data-grant-window] {
-    width: 560px;
-  }
+:where(:global(html[data-lw-min-1680][data-lh-min-920])) .window[data-grant-window] {
+  width: 560px;
+}
 
-  /* The tall layout can show the complete phase plate alongside the action. */
-  .window[data-slotted] {
-    left: 332px;
-    --tactical-top: calc(max(var(--banner-slot-h, 0px), var(--map-viewport-top, 0px)) + 12px);
-  }
+/* The tall layout can show the complete phase plate alongside the action. */
+:where(:global(html[data-lw-min-1680][data-lh-min-920])) .window[data-slotted] {
+  left: 332px;
+  --tactical-top: calc(max(var(--banner-slot-h, 0px), var(--map-viewport-top, 0px)) + 12px);
 }
 
 /* Laptop: keep room for the hand between both measured HUD tracks. */
-@media (max-width: 1400px) {
-  .window {
-    width: 376px;
-  }
+:where(:global(html[data-lw-max-1400])) .window {
+  width: 376px;
 }
 
 /* Keep the production total in view alongside a mandatory removal decision. */
-@media (min-width: 1280px) {
-  .window[data-grant-window]:not([data-minimized]) {
-    max-width: var(--grant-track-w, max(300px, calc(calc(100vw / var(--ui-scale)) - 344px - var(--hud-right-w, 0px))));
-  }
+:where(:global(html[data-lw-min-1280])) .window[data-grant-window]:not([data-minimized]) {
+  max-width: var(--grant-track-w, max(300px, calc(calc(100vw / var(--ui-scale)) - 344px - var(--hud-right-w, 0px))));
 }
 
 /* Minimized: a slim bar - the board is free to inspect, the panel stays mounted. */

@@ -223,11 +223,11 @@ describe("map viewport top at :root (T-0662)", () => {
   const baseRoot = cssBlockBody(themeTokensCss, /:root\s*\{([^}]*)\}/);
   const desktopRoot = cssBlockBody(
     themeTokensCss,
-    /@media \(min-width: 48em\)\s*\{\s*:root\s*\{([^}]*)\}\s*\}/,
+    /:root:where\(\[data-lw-min-768\]\)\s*\{([^}]*)\}/,
   );
   const channelRoot = cssBlockBody(
     themeTokensCss,
-    /@media \(max-width: 47\.99375em\)\s*\{\s*:root:has\(\[data-channel-links\]\)\s*\{([^}]*)\}\s*\}/,
+    /:root:where\(\[data-lw-max-767_9\]\):has\(\[data-channel-links\]\)\s*\{([^}]*)\}/,
   );
   const cleanRoot = cssBlockBody(themeTokensCss, /:root\[data-clean-view\]\s*\{([^}]*)\}/);
 

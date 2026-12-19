@@ -87,15 +87,13 @@
   box-shadow: var(--trough-inset);
 }
 
-@media (max-width: 1500px) {
-  .root {
-    min-width: 118px;
-    margin-left: 8px;
-  }
+:where(:global(html[data-lw-max-1500])) .root {
+  min-width: 118px;
+  margin-left: 8px;
+}
 
-  .kbd {
-    display: none;
-  }
+:where(:global(html[data-lw-max-1500])) .kbd {
+  display: none;
 }
 
 /* Dropdown lift: this list floats over the board. */

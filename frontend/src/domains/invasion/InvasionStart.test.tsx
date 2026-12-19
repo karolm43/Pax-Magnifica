@@ -136,6 +136,8 @@ vi.mock("@/ds", () => ({
     </div>
   ),
   buttonClass: () => "",
+  useMoreBelow: () => [false, () => undefined],
+  MoreBelowCue: () => null,
 }));
 vi.mock("@/hooks/useDecisionZone", () => ({ KEEPS_HAND: {} }));
 vi.mock("@/domains/dice/HoldRollButton", () => ({

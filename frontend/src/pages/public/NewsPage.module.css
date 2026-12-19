@@ -36,7 +36,5 @@
 .entries a:is(:hover, :focus-visible) { color: var(--ds-cta-hi); text-decoration: underline; }
 .entries p { margin: 0; }
 
-@media (max-width: 660px) {
-  .entries article { display: flex; flex-direction: column; }
-  .entries time { order: -1; border: 0; }
-}
+:where(:global(html[data-lw-max-660])) .entries article { display: flex; flex-direction: column; }
+:where(:global(html[data-lw-max-660])) .entries time { order: -1; border: 0; }

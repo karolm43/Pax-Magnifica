@@ -77,24 +77,22 @@
 }
 
 /* Short screens (1366x768): a tighter header so home + secret + Ready fit without scroll. */
-@media (max-height: 860px) {
-  .panel {
-    gap: 10px;
-  }
+:where(:global(html[data-lh-max-860])) .panel {
+  gap: 10px;
+}
 
-  .header {
-    gap: 0;
-  }
+:where(:global(html[data-lh-max-860])) .header {
+  gap: 0;
+}
 
-  /* Parent-qualified: these base rules come later in the file. */
-  .split .columnPanel {
-    gap: 10px;
-    padding: 14px 16px;
-  }
+/* Parent-qualified: these base rules come later in the file. */
+:where(:global(html[data-lh-max-860])) .split .columnPanel {
+  gap: 10px;
+  padding: 14px 16px;
+}
 
-  .panel .footerSlot {
-    padding-bottom: 8px;
-  }
+:where(:global(html[data-lh-max-860])) .panel .footerSlot {
+  padding-bottom: 8px;
 }
 
 .body {
@@ -133,10 +131,8 @@
   font: var(--ds-fz-sm)/var(--ds-lh-sm) var(--ds-font-text);
 }
 
-@media (max-width: 700px) {
-  .readyRow {
-    grid-template-columns: 1fr auto;
-  }
+:where(:global(html[data-lw-max-700])) .readyRow {
+  grid-template-columns: 1fr auto;
 }
 
 .footerSlot {
@@ -198,10 +194,8 @@
   align-items: stretch;
 }
 
-@media (max-width: 900px) {
-  .split {
-    grid-template-columns: minmax(0, 1fr);
-  }
+:where(:global(html[data-lw-max-900])) .split {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .columnPanel {
@@ -321,10 +315,8 @@
   overflow: hidden;
 }
 
-@media (max-height: 860px) {
-  .choice > * > div:last-child:has(> p:only-child) {
-    display: none;
-  }
+:where(:global(html[data-lh-max-860])) .choice > * > div:last-child:has(> p:only-child) {
+  display: none;
 }
 
 /* ── Waiting chips ───────────────────────────────────────────────────── */

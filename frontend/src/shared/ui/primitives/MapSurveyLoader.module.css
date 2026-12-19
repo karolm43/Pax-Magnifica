@@ -278,12 +278,10 @@
 /* ---- Bounds ----------------------------------------------------------- */
 
 /* A short landscape viewport has no room for a 366px lattice above a readout. */
-@media (max-height: 660px) {
-  .instrument {
-    width: min(300px, calc(calc(100vw / var(--ui-scale)) - 24px));
-    padding: 20px 24px 28px;
-    gap: 14px;
-  }
+:where(:global(html[data-lh-max-660])) .instrument {
+  width: min(300px, calc(calc(100vw / var(--ui-scale)) - 24px));
+  padding: 20px 24px 28px;
+  gap: 14px;
 }
 
 @media (prefers-reduced-motion: reduce) {

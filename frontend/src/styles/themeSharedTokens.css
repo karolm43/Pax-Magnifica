@@ -209,29 +209,23 @@
  * --map-viewport-top outside `.mainBackground`, so the map and every scene share one value.
  * --map-tabs-height is asserted on .tabsList rather than measured, so the value is the contract.
  */
-@media (min-width: 48em) {
-  :root {
-    --map-tabs-height: 44px;
-    --map-viewport-top: calc(var(--app-header-height) + var(--map-tabs-height));
-    --map-viewport-height: calc(var(--vh-ui) - var(--map-viewport-top));
-  }
+:root:where([data-lw-min-768]) {
+  --map-tabs-height: 44px;
+  --map-viewport-top: calc(var(--app-header-height) + var(--map-tabs-height));
+  --map-viewport-height: calc(var(--vh-ui) - var(--map-viewport-top));
 }
 
-@media (min-width: 48em) and (max-width: 1750px) {
-  :root:has([data-strip][aria-label="Your stores"]) {
-    --map-tabs-height: 80px;
-    --map-viewport-top: calc(var(--app-header-height) + var(--map-tabs-height));
-    --map-viewport-height: calc(var(--vh-ui) - var(--map-viewport-top));
-  }
+:root:where([data-lw-min-768][data-lw-max-1750]):has([data-strip][aria-label="Your stores"]) {
+  --map-tabs-height: 80px;
+  --map-viewport-top: calc(var(--app-header-height) + var(--map-tabs-height));
+  --map-viewport-height: calc(var(--vh-ui) - var(--map-viewport-top));
 }
 
 /* Below `sm` the Discord channel links stack a second row under the tool rack (80px strip). */
-@media (max-width: 47.99375em) {
-  :root:has([data-channel-links]) {
-    --map-tabs-height: 80px;
-    --map-viewport-top: calc(var(--app-header-height) + var(--map-tabs-height));
-    --map-viewport-height: calc(var(--vh-ui) - var(--map-viewport-top));
-  }
+:root:where([data-lw-max-767_9]):has([data-channel-links]) {
+  --map-tabs-height: 80px;
+  --map-viewport-top: calc(var(--app-header-height) + var(--map-tabs-height));
+  --map-viewport-height: calc(var(--vh-ui) - var(--map-viewport-top));
 }
 
 /* Clean view (cleanView.css zeroes --app-header-height on html[data-clean-view]) hides the

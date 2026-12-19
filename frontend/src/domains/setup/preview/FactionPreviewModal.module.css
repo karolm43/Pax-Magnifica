@@ -93,11 +93,9 @@
   min-width: min(12rem, 100%);
 }
 
-@media (max-width: 700px) {
-  .pickButton {
-    padding: var(--ds-space-sm) var(--ds-space-md);
-    font-size: var(--ds-fz-md);
-  }
+:where(:global(html[data-lw-max-700])) .pickButton {
+  padding: var(--ds-space-sm) var(--ds-space-md);
+  font-size: var(--ds-fz-md);
 }
 
 @media (prefers-reduced-motion: reduce) {

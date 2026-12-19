@@ -99,20 +99,18 @@
 }
 
 /* A three-planet location must not lose the last name to the versus column. */
-@media (max-width: 1440px) {
-  :global([data-scene-heading]) > :first-child {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    row-gap: 0;
-  }
+:where(:global(html[data-lw-max-1440])) :global([data-scene-heading]) > :first-child {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  row-gap: 0;
+}
 
-  :global([data-scene-heading]) > :first-child > svg {
-    grid-row: span 2;
-  }
+:where(:global(html[data-lw-max-1440])) :global([data-scene-heading]) > :first-child > svg {
+  grid-row: span 2;
+}
 
-  :global([data-scene-heading]) small {
-    grid-column: 2;
-  }
+:where(:global(html[data-lw-max-1440])) :global([data-scene-heading]) small {
+  grid-column: 2;
 }
 
 @media (prefers-reduced-motion: no-preference) {

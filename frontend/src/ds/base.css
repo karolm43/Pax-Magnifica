@@ -86,8 +86,8 @@ body {
 
 /* hiddenFrom / visibleFrom. Only the sm breakpoint is used; add a pair here
    before passing another breakpoint. */
-@media (min-width: 48em) { .ds-hidden-from-sm { display: none !important; } }
-@media (max-width: 47.99em) { .ds-visible-from-sm { display: none !important; } }
+:where(html[data-lw-min-768]) .ds-hidden-from-sm { display: none !important; }
+:where(html[data-lw-max-767_84]) .ds-visible-from-sm { display: none !important; }
 
 /* Themed scrollbars. Browsers that support scrollbar-color use it and ignore
    the -webkit- rules, which remain for Safari. */

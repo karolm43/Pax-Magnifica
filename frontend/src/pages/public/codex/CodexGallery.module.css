@@ -75,9 +75,7 @@
   min-width: 0;
 }
 
-@media (max-width: 1100px) {
-  .gridItem { flex-basis: min(100%, 220px); }
-}
+:where(:global(html[data-lw-max-1100])) .gridItem { flex-basis: min(100%, 220px); }
 
 .card {
   display: flex;

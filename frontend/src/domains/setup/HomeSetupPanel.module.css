@@ -42,10 +42,8 @@
   padding-right: 4px;
 }
 
-@media (max-height: 860px) {
-  .techScroll {
-    max-height: 160px;
-  }
+:where(:global(html[data-lh-max-860])) .techScroll {
+  max-height: 160px;
 }
 
 /* Presentation hook on StartingTechChoice's Stack -> options list. */
@@ -123,10 +121,8 @@
   zoom: 1.45;
 }
 
-@media (min-height: 900px) {
-  .homeMainSingle .homePlanet {
-    zoom: 1.8;
-  }
+:where(:global(html[data-lh-min-900])) .homeMainSingle .homePlanet {
+  zoom: 1.8;
 }
 
 /* With the starting-tech chooser above it the column is already full: normal size. */

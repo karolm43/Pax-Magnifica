@@ -27,11 +27,16 @@ describe("the table-roll toast clears the hand (PT-06)", () => {
   it("shifts left of the strategy-card slot instead of reaching into it (T-0520)", () => {
     // T-0673: the action panel publishes the shared left edge of the stacked card and action slots.
     const controls = read("../game-shell/components/TurnControls/TurnControls.module.css");
-    for (const selector of ["cardZone", "actionZone"]) {
-      const slot = new RegExp(`^\\.${selector}\\s*\\{([^}]*)\\}`, "m").exec(controls)?.[1] ?? "";
+    const slotOf = (selector: string) =>
+      new RegExp(`^\\.${selector}\\s*\\{([^}]*)\\}`, "m").exec(controls)?.[1] ?? "";
+    const cardZone = slotOf("cardZone");
+    const actionZone = slotOf("actionZone");
+    for (const slot of [cardZone, actionZone]) {
       expect(slot).toMatch(/^\s*right:\s*calc\(var\(--activity-w, 0px\) \+ 16px\);/m);
-      expect(slot).toMatch(/^\s*width:\s*268px;/m);
     }
+    // T-0705: the strategy slot hugs the card (max-content) but never below the action panel width.
+    expect(cardZone).toMatch(/^\s*min-width:\s*268px;/m);
+    expect(actionZone).toMatch(/^\s*width:\s*268px;/m);
     expect(read("../game-shell/components/TurnControls/TurnControls.tsx")).toMatch(
       /useHudMetric\(\s*actionDrag\.el,\s*"--hud-right-w",\s*\(rect\) => layoutViewportSize\(\)\.width - rect\.left,\s*!actionDrag\.isMoved && !folded/,
     );

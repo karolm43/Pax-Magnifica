@@ -239,14 +239,12 @@
   row-gap: 0 !important;
 }
 
-@media (max-width: 1180px) {
-  .banner[data-in-row]:not([data-stack]),
-  .banner[data-in-row] .row,
-  .banner[data-in-row] .text {
-    flex-wrap: wrap;
-  }
+:where(:global(html[data-lw-max-1180])) .banner[data-in-row]:not([data-stack]),
+:where(:global(html[data-lw-max-1180])) .banner[data-in-row] .row,
+:where(:global(html[data-lw-max-1180])) .banner[data-in-row] .text {
+  flex-wrap: wrap;
+}
 
-  .banner[data-in-row] .text {
-    flex-basis: 100%;
-  }
+:where(:global(html[data-lw-max-1180])) .banner[data-in-row] .text {
+  flex-basis: 100%;
 }

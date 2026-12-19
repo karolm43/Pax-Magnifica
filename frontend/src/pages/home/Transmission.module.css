@@ -227,11 +227,9 @@
   pointer-events: none;
 }
 
-@media (1100px < width <= 1366px) {
-  .overlay {
-    --caption-width: min(calc(34vw / var(--ui-scale)), 444px);
-    padding-inline: var(--ds-space-md);
-  }
+:where(:global(html[data-lw-gt-1100][data-lw-max-1366])) .overlay {
+  --caption-width: min(calc(34vw / var(--ui-scale)), 444px);
+  padding-inline: var(--ds-space-md);
 }
 
 .overlay > * {
@@ -661,37 +659,35 @@
  * column would cover) and takes its own 330 px strip in normal flow — portrait
  * and quote on top, the menu column below, nothing overlapping.
  */
-@media (max-width: 1100px) {
-  .root {
-    position: relative;
-    inset: auto;
-    height: 330px;
-    flex: none;
-  }
-  .drift {
-    width: 100%;
-    opacity: 0.6;
-  }
-  .overlay {
-    /* Content-height (T-0598) in the strip too; capped so a very long quote
-       never grows past the strip's top edge. */
-    max-height: calc(100% - 28px);
-    bottom: 14px;
-    /* The strip layout (≤1100px) centres the block in the strip itself. */
-    left: 50%;
-    transform: translateX(-50%);
-    width: min(calc(92vw / var(--ui-scale)), 520px);
-    max-width: min(calc(92vw / var(--ui-scale)), 520px);
-    padding: var(--ds-space-sm) var(--ds-space-md) var(--ds-space-xs);
-    /* Arrows stay level with the speaker above the bottom padding. */
-    --arrow-bottom: calc(var(--ds-space-xs) + 2px);
-  }
-  .quoteRow {
-    --quote-fz: 0.95rem;
-  }
-  /* Long faction names may wrap at spaces in the narrow strip (hyphenated
-     tokens still cannot split: their hyphens render non-breaking). */
-  .channelName {
-    white-space: normal;
-  }
+:where(:global(html[data-lw-max-1100])) .root {
+  position: relative;
+  inset: auto;
+  height: 330px;
+  flex: none;
+}
+:where(:global(html[data-lw-max-1100])) .drift {
+  width: 100%;
+  opacity: 0.6;
+}
+:where(:global(html[data-lw-max-1100])) .overlay {
+  /* Content-height (T-0598) in the strip too; capped so a very long quote
+     never grows past the strip's top edge. */
+  max-height: calc(100% - 28px);
+  bottom: 14px;
+  /* The strip layout (≤1100px) centres the block in the strip itself. */
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(calc(92vw / var(--ui-scale)), 520px);
+  max-width: min(calc(92vw / var(--ui-scale)), 520px);
+  padding: var(--ds-space-sm) var(--ds-space-md) var(--ds-space-xs);
+  /* Arrows stay level with the speaker above the bottom padding. */
+  --arrow-bottom: calc(var(--ds-space-xs) + 2px);
+}
+:where(:global(html[data-lw-max-1100])) .quoteRow {
+  --quote-fz: 0.95rem;
+}
+/* Long faction names may wrap at spaces in the narrow strip (hyphenated
+   tokens still cannot split: their hyphens render non-breaking). */
+:where(:global(html[data-lw-max-1100])) .channelName {
+  white-space: normal;
 }

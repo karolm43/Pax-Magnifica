@@ -24,9 +24,7 @@
  * so the prompt covered both. It docks to the bottom edge instead: one fixed
  * spot within thumb reach, clear of every control.
  */
-@media (max-width: 47.99375em) {
-  .anchor {
-    top: auto;
-    bottom: calc(16px + env(safe-area-inset-bottom, 0px));
-  }
+:where(:global(html[data-lw-max-767_9])) .anchor {
+  top: auto;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
 }

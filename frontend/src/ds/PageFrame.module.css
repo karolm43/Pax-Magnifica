@@ -67,7 +67,5 @@
   outline-offset: 2px;
 }
 
-@media (max-width: 1000px) {
-  .row { padding-block: var(--ds-space-xs); }
-  .frame { --gutter: 14px; }
-}
+:where(:global(html[data-lw-max-1000])) .row { padding-block: var(--ds-space-xs); }
+:where(:global(html[data-lw-max-1000])) .frame { --gutter: 14px; }

@@ -20,9 +20,7 @@
   min-width: 0;
 }
 
-@media (min-width: 500px) {
-  .grid {
-    grid-template-columns: repeat(3, auto);
-  }
+:where(:global(html[data-lw-min-500])) .grid {
+  grid-template-columns: repeat(3, auto);
 }
 

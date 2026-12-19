@@ -4,10 +4,8 @@
   gap: 16px 24px;
 }
 
-@media (max-width: 36em) {
-  .keys {
-    grid-template-columns: 1fr;
-  }
+:where(:global(html[data-lw-max-576])) .keys {
+  grid-template-columns: 1fr;
 }
 
 .column {
@@ -71,8 +69,6 @@
   grid-column: 1 / -1;
 }
 
-@media (max-width: 36em) {
-  .column:last-child {
-    grid-column: auto;
-  }
+:where(:global(html[data-lw-max-576])) .column:last-child {
+  grid-column: auto;
 }

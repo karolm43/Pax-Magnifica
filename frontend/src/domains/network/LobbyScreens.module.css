@@ -64,15 +64,13 @@
   gap: 6px;
 }
 
-@media (max-width: 840px) {
-  .save {
-    grid-template-columns: minmax(0, 1fr) 108px;
-    row-gap: 6px;
-  }
-  .save > button {
-    grid-area: 1 / 2 / 3;
-  }
-  .scores {
-    justify-content: flex-start;
-  }
+:where(:global(html[data-lw-max-840])) .save {
+  grid-template-columns: minmax(0, 1fr) 108px;
+  row-gap: 6px;
+}
+:where(:global(html[data-lw-max-840])) .save > button {
+  grid-area: 1 / 2 / 3;
+}
+:where(:global(html[data-lw-max-840])) .scores {
+  justify-content: flex-start;
 }

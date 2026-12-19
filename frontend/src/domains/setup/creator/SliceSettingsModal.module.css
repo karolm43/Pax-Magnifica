@@ -118,8 +118,6 @@
   margin-right: auto;
 }
 
-@media (max-width: 560px) {
-  .grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
+:where(:global(html[data-lw-max-560])) .grid {
+  grid-template-columns: minmax(0, 1fr);
 }

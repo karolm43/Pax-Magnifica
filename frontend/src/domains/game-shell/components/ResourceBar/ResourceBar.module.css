@@ -25,12 +25,10 @@
   margin: 0 8px;
 }
 
-@media (min-width: 48em) and (max-width: 1750px) {
-  .slot {
-    position: absolute;
-    inset: auto 0 3px;
-    justify-content: safe center;
-  }
+:where(:global(html[data-lw-min-768][data-lw-max-1750])) .slot {
+  position: absolute;
+  inset: auto 0 3px;
+  justify-content: safe center;
 }
 
 .bar[data-strip] {

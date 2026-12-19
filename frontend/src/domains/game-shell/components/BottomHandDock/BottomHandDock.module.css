@@ -343,10 +343,8 @@
 
 /* Niski ekran (laptop 768-900 px): niższa rozwinięta ręka z mniejszymi kafelkami kart
    (kafelek .card niżej) - plansza zyskuje ~40 px. */
-@media (max-height: 900px) {
-  .body {
-    min-height: 0;
-  }
+:where(:global(html[data-lh-max-900])) .body {
+  min-height: 0;
 }
 
 /* Wachlarz kart — pozioma, przewijalna taśma kafelków (whole cards, user decision 2026-11-29). */
@@ -503,10 +501,8 @@
     opacity 120ms ease;
 }
 
-@media (max-height: 900px) {
-  .card {
-    min-width: 68px;
-  }
+:where(:global(html[data-lh-max-900])) .card {
+  min-width: 68px;
 }
 
 .card:hover,

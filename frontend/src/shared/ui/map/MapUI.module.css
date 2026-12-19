@@ -48,13 +48,11 @@
 
 /* On a phone the plate is the only turn readout, so it stays, but tucked
    tighter into the corner and capped so an agenda vote can't bury the board. */
-@media (max-width: 47.99375em) {
-  .gameStateOverlay {
-    left: 8px;
-    top: 8px;
-    max-width: calc(calc(100vw / var(--ui-scale)) - 16px);
-    max-height: 45%;
-  }
+:where(:global(html[data-lw-max-767_9])) .gameStateOverlay {
+  left: 8px;
+  top: 8px;
+  max-width: calc(calc(100vw / var(--ui-scale)) - 16px);
+  max-height: 45%;
 }
 
 /*
@@ -249,17 +247,13 @@
   border-bottom: 1px solid var(--ds-h14);
 }
 
-@media (max-width: 47.99375em) {
-  .tabsList {
-    flex-wrap: wrap;
-    align-items: center;
-    padding: 4px 0 0;
-  }
+:where(:global(html[data-lw-max-767_9])) .tabsList {
+  flex-wrap: wrap;
+  align-items: center;
+  padding: 4px 0 0;
 }
 
-@media (min-width: 48em) and (max-width: 1750px) {
-  .tabsList:has([data-strip]) { padding-bottom: 36px; }
-}
+:where(:global(html[data-lw-min-768][data-lw-max-1750])) .tabsList:has([data-strip]) { padding-bottom: 36px; }
 
 /* The five tabs, apart from the tools that share their bar. */
 .tabGroup {
@@ -311,15 +305,13 @@
 }
 
 /* Laptop widths: the resource strip needs the room for resources and influence. */
-@media (min-width: 48em) and (max-width: 1500px) {
-  .tabsTab {
-    gap: 5px;
-    padding: 0 10px;
-  }
+:where(:global(html[data-lw-min-768][data-lw-max-1500])) .tabsTab {
+  gap: 5px;
+  padding: 0 10px;
+}
 
-  .tabsTab:last-of-type {
-    margin-right: 4px;
-  }
+:where(:global(html[data-lw-min-768][data-lw-max-1500])) .tabsTab:last-of-type {
+  margin-right: 4px;
 }
 
 .mapContainer {

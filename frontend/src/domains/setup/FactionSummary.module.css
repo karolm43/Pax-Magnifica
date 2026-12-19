@@ -712,10 +712,8 @@
   border-top: 1px solid var(--ds-h10);
 }
 
-@media (max-width: 720px) {
-  .startRow {
-    grid-template-columns: 1fr;
-    gap: 2px;
-  }
+:where(:global(html[data-lw-max-720])) .startRow {
+  grid-template-columns: 1fr;
+  gap: 2px;
 }
 

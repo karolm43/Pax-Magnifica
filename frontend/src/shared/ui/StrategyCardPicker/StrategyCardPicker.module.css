@@ -709,40 +709,32 @@
 }
 
 /* Leave the dock clear when the pick order wraps on laptop screens. */
-@media (max-height: 850px) {
-  .root[data-layout="fan"] {
-    --arc-depth: 0.36;
-    gap: var(--ds-space-tight);
-  }
-
-  .header {
-    max-width: min(calc(94vw / var(--ui-scale)), max(560px, calc(100vw / var(--ui-scale)) - 660px));
-    margin-bottom: 0;
-    gap: 2px;
-    padding-block: 8px;
-  }
-
-  .pickOrder { gap: 4px; }
-  .pickSeat { padding: 2px 6px 2px 3px; font-size: var(--text-body); }
-  .cards[data-layout="fan"] { padding-top: 32px; }
+:where(:global(html[data-lh-max-850])) .root[data-layout="fan"] {
+  --arc-depth: 0.36;
+  gap: var(--ds-space-tight);
 }
 
-@media (max-width: 1400px) {
-  .card {
-    --hover-scale: 1.035;
-  }
+:where(:global(html[data-lh-max-850])) .header {
+  max-width: min(calc(94vw / var(--ui-scale)), max(560px, calc(100vw / var(--ui-scale)) - 660px));
+  margin-bottom: 0;
+  gap: 2px;
+  padding-block: 8px;
 }
 
-@media (max-width: 1100px) {
-  .card {
-    --hover-scale: 1.03;
-  }
+:where(:global(html[data-lh-max-850])) .pickOrder { gap: 4px; }
+:where(:global(html[data-lh-max-850])) .pickSeat { padding: 2px 6px 2px 3px; font-size: var(--text-body); }
+:where(:global(html[data-lh-max-850])) .cards[data-layout="fan"] { padding-top: 32px; }
+
+:where(:global(html[data-lw-max-1400])) .card {
+  --hover-scale: 1.035;
 }
 
-@media (max-width: 860px) {
-  .card {
-    --hover-scale: 1.025;
-  }
+:where(:global(html[data-lw-max-1100])) .card {
+  --hover-scale: 1.03;
+}
+
+:where(:global(html[data-lw-max-860])) .card {
+  --hover-scale: 1.025;
 }
 
 @media (prefers-reduced-motion: reduce) {

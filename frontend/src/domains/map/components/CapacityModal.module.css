@@ -6,25 +6,21 @@
 /* --- Ładownia --- */
 /* A production frame can sit beside the phase plate on large screens. Centre
    the removal decision in the remaining track, not over the cost and units. */
-@media (min-width: 1280px) {
-  :global(body:has([data-grant-window]:not([data-minimized])):not(:has([data-fullscreen-overlay]))):has(.removalTrack:not([hidden])) {
-    --grant-track-w: clamp(300px, calc(calc(100vw / var(--ui-scale)) - var(--activity-w, 0px) - 1100px), 480px);
-  }
-  :global(body:has([data-grant-window]:not([data-minimized])):not(:has([data-fullscreen-overlay]))) .removalTrack {
-    padding-inline: min(calc(344px + var(--grant-track-w)), calc(100% - 616px)) 296px;
-  }
+:where(:global(html[data-lw-min-1280])) :global(body:has([data-grant-window]:not([data-minimized])):not(:has([data-fullscreen-overlay]))):has(.removalTrack:not([hidden])) {
+  --grant-track-w: clamp(300px, calc(calc(100vw / var(--ui-scale)) - var(--activity-w, 0px) - 1100px), 480px);
+}
+:where(:global(html[data-lw-min-1280])) :global(body:has([data-grant-window]:not([data-minimized])):not(:has([data-fullscreen-overlay]))) .removalTrack {
+  padding-inline: min(calc(344px + var(--grant-track-w)), calc(100% - 616px)) 296px;
 }
 
-@media (min-width: 1680px) and (min-height: 920px) {
-  /* The battle already has a centre plate. Use the right wing for the
-     removable decision, leaving the round, status and result intact. */
-  :global(body:has([data-fullscreen-overlay][data-kind="space"])) .removalTrack {
-    padding-inline-start: calc(50% + 240px);
-  }
+/* The battle already has a centre plate. Use the right wing for the
+   removable decision, leaving the round, status and result intact. */
+:where(:global(html[data-lw-min-1680][data-lh-min-920])) :global(body:has([data-fullscreen-overlay][data-kind="space"])) .removalTrack {
+  padding-inline-start: calc(50% + 240px);
+}
 
-  :global(body:has([data-slotted]:not([data-minimized])):not(:has([data-fullscreen-overlay]))) .removalTrack {
-    padding-inline: calc(var(--hud-left-w, 752px) + 12px) 296px;
-  }
+:where(:global(html[data-lw-min-1680][data-lh-min-920])) :global(body:has([data-slotted]:not([data-minimized])):not(:has([data-fullscreen-overlay]))) .removalTrack {
+  padding-inline: calc(var(--hud-left-w, 752px) + 12px) 296px;
 }
 
 .hold {

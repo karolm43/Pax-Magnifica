@@ -41,7 +41,7 @@ import { getPortalRoot } from "./ds";
 import { playUi } from "./shared/audio/uiSounds";
 import { installActorIdentity } from "./api/actorIdentity";
 import { useSettingsStore } from "./state/appStore";
-import { useUiScale } from "./state/uiScale";
+import { applyUiScale, computeAutoScale, effectiveScale, useUiScale } from "./state/uiScale";
 import { installConsoleCapture } from "./domains/bug-report/consoleCapture";
 
 // Tożsamość aktora (RULES.md 44.1a): `?seat=<player_id>` → nagłówek X-Actor-Id do backendu.
@@ -176,6 +176,18 @@ const router = createBrowserRouter([
 ]);
 
 document.body.classList.toggle("mobile", isMobileDevice());
+
+/*
+ * UI scale + layout breakpoint attributes (T-0703, T-0714): apply the initial
+ * effective scale onto <html> before React mounts, so the first paint has the
+ * zoom, the --ui-scale token and the layout-size attributes (no flash).
+ */
+applyUiScale(
+  effectiveScale(
+    computeAutoScale(window.innerWidth, window.innerHeight),
+    useSettingsStore.getState().settings.uiScale,
+  ),
+);
 
 /*
  * Every overlay portals into this one node (see ds/overlays.tsx), so closed

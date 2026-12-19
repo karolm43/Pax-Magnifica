@@ -445,30 +445,26 @@
 /* Niskie okno (laptopy 1280x720, 1366x768, 1920x900): menu z „Continue" jest o jedną
    pozycję dłuższe, więc odstępy schodzą niżej i wszystko mieści się nad stopką bez
    przewijania. Powyżej 940 px wysokości wygląd zostaje bez zmian. */
-@media (max-height: 940px) {
-  .navCaption {
-    font-size: var(--text-body);
-  }
-  .menuColumn {
-    gap: clamp(18px, calc(4vh / var(--ui-scale)), 40px);
-    padding-top: clamp(20px, calc(3.6vh / var(--ui-scale)), 44px);
-  }
-  .nav {
-    gap: 0;
-  }
-  .navItem {
-    padding-block: 5px;
-  }
+:where(:global(html[data-lh-max-940])) .navCaption {
+  font-size: var(--text-body);
+}
+:where(:global(html[data-lh-max-940])) .menuColumn {
+  gap: clamp(18px, calc(4vh / var(--ui-scale)), 40px);
+  padding-top: clamp(20px, calc(3.6vh / var(--ui-scale)), 44px);
+}
+:where(:global(html[data-lh-max-940])) .nav {
+  gap: 0;
+}
+:where(:global(html[data-lh-max-940])) .navItem {
+  padding-block: 5px;
 }
 
-@media (max-height: 800px) and (min-width: 1101px) {
-  .pitch {
-    display: none;
-  }
-  .menuColumn {
-    gap: 18px;
-    padding-block: 18px;
-  }
+:where(:global(html[data-lh-max-800][data-lw-min-1101])) .pitch {
+  display: none;
+}
+:where(:global(html[data-lh-max-800][data-lw-min-1101])) .menuColumn {
+  gap: 18px;
+  padding-block: 18px;
 }
 
 /*
@@ -477,25 +473,23 @@
  * idzie pod nim. Bez tego pełnowysokościowa kolumna (z-52) przykrywałaby overlay
  * transmisji (quote and voice button), leaving the speaker button unclickable.
  */
-@media (max-width: 1100px) {
-  .hero {
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
-    overflow: visible;
-  }
-  .hero::before {
-    inset: 0;
-    width: auto;
-    background: linear-gradient(180deg, transparent 0%, rgb(0 0 0 / 0.5) 100%);
-  }
-  .menuColumn {
-    flex: none;
-    overflow: visible;
-    justify-content: flex-start;
-    padding-top: 28px;
-  }
-  .footerNote {
-    display: none;
-  }
+:where(:global(html[data-lw-max-1100])) .hero {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: visible;
+}
+:where(:global(html[data-lw-max-1100])) .hero::before {
+  inset: 0;
+  width: auto;
+  background: linear-gradient(180deg, transparent 0%, rgb(0 0 0 / 0.5) 100%);
+}
+:where(:global(html[data-lw-max-1100])) .menuColumn {
+  flex: none;
+  overflow: visible;
+  justify-content: flex-start;
+  padding-top: 28px;
+}
+:where(:global(html[data-lw-max-1100])) .footerNote {
+  display: none;
 }

@@ -1263,145 +1263,139 @@
 }
 
 /* --- Sizes of the room --- */
-@media (min-width: 1600px) and (min-height: 900px) {
-  .overlay {
-    --plate: 270px;
-    --card: 430px;
-    --bend: 140px;
-    --side-gap: 24px;
-  }
+:where(:global(html[data-lw-min-1600][data-lh-min-900])) .overlay {
+  --plate: 270px;
+  --card: 430px;
+  --bend: 140px;
+  --side-gap: 24px;
+}
 
-  .seat {
-    grid-template-columns: 52px minmax(0, 1fr);
-    min-height: 96px;
-    font-size: 14px;
-  }
+:where(:global(html[data-lw-min-1600][data-lh-min-900])) .seat {
+  grid-template-columns: 52px minmax(0, 1fr);
+  min-height: 96px;
+  font-size: 14px;
+}
 
-  .seatText,
-  .seatRole {
-    font-size: 14px;
-  }
+:where(:global(html[data-lw-min-1600][data-lh-min-900])) .seatText,
+:where(:global(html[data-lw-min-1600][data-lh-min-900])) .seatRole {
+  font-size: 14px;
+}
 
-  .seatText > b {
-    font-size: 16px;
-  }
+:where(:global(html[data-lw-min-1600][data-lh-min-900])) .seatText > b {
+  font-size: 16px;
+}
 
-  .topBar {
-    min-height: var(--ds-window-head);
-  }
+:where(:global(html[data-lw-min-1600][data-lh-min-900])) .topBar {
+  min-height: var(--ds-window-head);
+}
 
-  .agendaCard header b {
-    font-size: 28px;
-  }
+:where(:global(html[data-lw-min-1600][data-lh-min-900])) .agendaCard header b {
+  font-size: 28px;
+}
 
-  .agendaText {
-    padding: 18px 24px;
-    gap: 12px;
-  }
+:where(:global(html[data-lw-min-1600][data-lh-min-900])) .agendaText {
+  padding: 18px 24px;
+  gap: 12px;
+}
 
-  .agendaText p {
-    font-size: 17px;
-  }
+:where(:global(html[data-lw-min-1600][data-lh-min-900])) .agendaText p {
+  font-size: 17px;
+}
 
-  .agendaText p.agendaLore {
-    padding-top: 12px;
-    font-size: 14.5px;
-  }
+:where(:global(html[data-lw-min-1600][data-lh-min-900])) .agendaText p.agendaLore {
+  padding-top: 12px;
+  font-size: 14.5px;
+}
 
-  .outcomes[data-sides] .outcome {
-    min-height: 260px;
-  }
+:where(:global(html[data-lw-min-1600][data-lh-min-900])) .outcomes[data-sides] .outcome {
+  min-height: 260px;
+}
 
-  .outcomes[data-sides] .outcomeVotes {
-    font-size: 84px;
-  }
+:where(:global(html[data-lw-min-1600][data-lh-min-900])) .outcomes[data-sides] .outcomeVotes {
+  font-size: 84px;
+}
 
-  .outcomeBtn {
-    font-size: 16px;
-  }
+:where(:global(html[data-lw-min-1600][data-lh-min-900])) .outcomeBtn {
+  font-size: 16px;
+}
 
-  .outcomeInfo {
-    font-size: 13px;
-  }
+:where(:global(html[data-lw-min-1600][data-lh-min-900])) .outcomeInfo {
+  font-size: 13px;
+}
 
-  .status p {
-    font-size: 18px;
-  }
+:where(:global(html[data-lw-min-1600][data-lh-min-900])) .status p {
+  font-size: 18px;
 }
 
 /* Keep the rules and lore scrollable together on a laptop. */
-@media (max-height: 860px) {
-  .agendaCard header {
-    gap: 2px;
-    padding-block: 4px;
-  }
+:where(:global(html[data-lh-max-860])) .agendaCard header {
+  gap: 2px;
+  padding-block: 4px;
+}
 
-  .agendaCard header b {
-    font-size: 19px;
-  }
+:where(:global(html[data-lh-max-860])) .agendaCard header b {
+  font-size: 19px;
+}
 
-  .stamp b {
-    font-size: 18px;
-  }
+:where(:global(html[data-lh-max-860])) .stamp b {
+  font-size: 18px;
 }
 
 /* Narrow window: seats in a row above the card, everything scrolls as one page. */
-@media (max-width: 1180px) {
-  .overlay {
-    overflow-y: auto;
-  }
+:where(:global(html[data-lw-max-1180])) .overlay {
+  overflow-y: auto;
+}
 
-  .topBar,
-  .foot {
-    flex-wrap: wrap;
-  }
+:where(:global(html[data-lw-max-1180])) .topBar,
+:where(:global(html[data-lw-max-1180])) .foot {
+  flex-wrap: wrap;
+}
 
-  .chamber {
-    flex: none;
-    display: grid;
-    gap: 12px;
-  }
+:where(:global(html[data-lw-max-1180])) .chamber {
+  flex: none;
+  display: grid;
+  gap: 12px;
+}
 
-  .senate,
-  .podium {
-    position: relative;
-    inset: auto;
-  }
+:where(:global(html[data-lw-max-1180])) .senate,
+:where(:global(html[data-lw-max-1180])) .podium {
+  position: relative;
+  inset: auto;
+}
 
-  .arcs {
-    display: none;
-  }
+:where(:global(html[data-lw-max-1180])) .arcs {
+  display: none;
+}
 
-  .seats {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
+:where(:global(html[data-lw-max-1180])) .seats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 
-  .seat,
-  .seat[data-side="right"] {
-    position: static;
-    transform: none;
-  }
+:where(:global(html[data-lw-max-1180])) .seat,
+:where(:global(html[data-lw-max-1180])) .seat[data-side="right"] {
+  position: static;
+  transform: none;
+}
 
-  .vote {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto;
-    height: auto;
-  }
+:where(:global(html[data-lw-max-1180])) .vote {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto;
+  height: auto;
+}
 
-  .foot,
-  .foot:not(:has(.vote)) {
-    height: auto;
-  }
+:where(:global(html[data-lw-max-1180])) .foot,
+:where(:global(html[data-lw-max-1180])) .foot:not(:has(.vote)) {
+  height: auto;
+}
 
-  .podium {
-    min-height: 360px;
-  }
+:where(:global(html[data-lw-max-1180])) .podium {
+  min-height: 360px;
+}
 
-  .record {
-    width: 100%;
-  }
+:where(:global(html[data-lw-max-1180])) .record {
+  width: 100%;
 }
 
 @media (prefers-reduced-motion: reduce) {

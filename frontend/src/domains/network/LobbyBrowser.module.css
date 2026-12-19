@@ -557,19 +557,17 @@
   flex-basis: 100%;
 }
 
-@media (max-width: 900px) {
-  .content {
-    height: auto;
-    flex-direction: column;
-  }
-  .side {
-    flex: 0 0 auto;
-    border-right: 0;
-    border-bottom: 1px solid var(--ds-h10);
-  }
-  .list {
-    overflow: visible;
-  }
+:where(:global(html[data-lw-max-900])) .content {
+  height: auto;
+  flex-direction: column;
+}
+:where(:global(html[data-lw-max-900])) .side {
+  flex: 0 0 auto;
+  border-right: 0;
+  border-bottom: 1px solid var(--ds-h10);
+}
+:where(:global(html[data-lw-max-900])) .list {
+  overflow: visible;
 }
 
 @media (prefers-reduced-motion: reduce) {

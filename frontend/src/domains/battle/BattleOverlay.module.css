@@ -1418,26 +1418,24 @@
 }
 
 /* Niski ekran: ciaśniejsze wiersze, żeby okrętom zostało pole. */
-@media (max-height: 860px) {
-  .roster {
-    font-size: 13px;
-  }
+:where(:global(html[data-lh-max-860])) .roster {
+  font-size: 13px;
+}
 
-  .roster th {
-    padding: 2px 8px;
-    font-size: var(--text-data);
-  }
+:where(:global(html[data-lh-max-860])) .roster th {
+  padding: 2px 8px;
+  font-size: var(--text-data);
+}
 
-  .roster td {
-    height: 26px;
-    padding: 0 8px;
-  }
+:where(:global(html[data-lh-max-860])) .roster td {
+  height: 26px;
+  padding: 0 8px;
+}
 
-  .rosterIcon {
-    --unit-fit: 22px;
-    width: 28px;
-    height: 24px;
-  }
+:where(:global(html[data-lh-max-860])) .rosterIcon {
+  --unit-fit: 22px;
+  width: 28px;
+  height: 24px;
 }
 
 .dmgTag,
@@ -1953,60 +1951,56 @@
 }
 
 /* Niski ekran: wynik dużej bitwy mieści się bez przewijania. */
-@media (max-height: 860px) {
-  .result > svg {
-    display: none;
-  }
-
-  .result > b {
-    font-size: 20px;
-  }
-
-  .summary {
-    gap: 8px;
-    margin-top: 2px;
-  }
-
-  .summarySide {
-    gap: 6px;
-    padding: 7px;
-  }
-
-  .summaryLosses {
-    gap: 4px 6px;
-  }
-
-  .summaryIcon {
-    --unit-fit: 26px;
-    width: 28px;
-    height: 28px;
-  }
-
-  .center {
-    gap: 8px;
-    --center-pad-x: 10px;
-    --center-pad-y: 10px;
-  }
+:where(:global(html[data-lh-max-860])) .result > svg {
+  display: none;
 }
 
-@media (max-height: 820px) {
-  .roundBadge {
-    display: flex;
-    justify-content: center;
-    align-items: baseline;
-    gap: var(--ds-space-sm);
-  }
+:where(:global(html[data-lh-max-860])) .result > b {
+  font-size: 20px;
+}
 
-  .roundBadge b {
-    font-size: var(--ds-h4);
-  }
+:where(:global(html[data-lh-max-860])) .summary {
+  gap: 8px;
+  margin-top: 2px;
+}
 
-  .status,
-  .actionCard[data-assign],
-  .volley {
-    padding: 7px 9px;
-    gap: 6px;
-  }
+:where(:global(html[data-lh-max-860])) .summarySide {
+  gap: 6px;
+  padding: 7px;
+}
+
+:where(:global(html[data-lh-max-860])) .summaryLosses {
+  gap: 4px 6px;
+}
+
+:where(:global(html[data-lh-max-860])) .summaryIcon {
+  --unit-fit: 26px;
+  width: 28px;
+  height: 28px;
+}
+
+:where(:global(html[data-lh-max-860])) .center {
+  gap: 8px;
+  --center-pad-x: 10px;
+  --center-pad-y: 10px;
+}
+
+:where(:global(html[data-lh-max-820])) .roundBadge {
+  display: flex;
+  justify-content: center;
+  align-items: baseline;
+  gap: var(--ds-space-sm);
+}
+
+:where(:global(html[data-lh-max-820])) .roundBadge b {
+  font-size: var(--ds-h4);
+}
+
+:where(:global(html[data-lh-max-820])) .status,
+:where(:global(html[data-lh-max-820])) .actionCard[data-assign],
+:where(:global(html[data-lh-max-820])) .volley {
+  padding: 7px 9px;
+  gap: 6px;
 }
 
 /* Ostatnia salwa (taca z kośćmi). */
@@ -3617,25 +3611,23 @@
 
 }
 
-@media (max-width: 980px) {
-  .field {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto;
-    overflow-y: auto;
-  }
+:where(:global(html[data-lw-max-980])) .field {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto;
+  overflow-y: auto;
+}
 
-  .fleet,
-  .center {
-    grid-row: auto;
-  }
+:where(:global(html[data-lw-max-980])) .fleet,
+:where(:global(html[data-lw-max-980])) .center {
+  grid-row: auto;
+}
 
-  .fleet {
-    grid-template-rows: auto auto minmax(160px, 1fr) auto;
-  }
+:where(:global(html[data-lw-max-980])) .fleet {
+  grid-template-rows: auto auto minmax(160px, 1fr) auto;
+}
 
-  .stage {
-    padding-inline: 10px;
-  }
+:where(:global(html[data-lw-max-980])) .stage {
+  padding-inline: 10px;
 }
 
 /* =====================================================================================

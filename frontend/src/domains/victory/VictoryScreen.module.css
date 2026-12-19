@@ -734,22 +734,20 @@
   color: var(--ds-cta-hi);
 }
 
-@media (max-width: 900px) {
-  /* Wąski ekran: portret za całością, tekst na dole na ciemnym gradiencie. */
-  .triumph {
-    --portrait-w: 100%;
-  }
-  .triumphText {
-    left: 0;
-    justify-content: flex-end;
-    align-items: center;
-    text-align: center;
-    padding: 0 16px 24px;
-    background: linear-gradient(to top, rgb(5 4 3 / 0.92) 55%, transparent);
-  }
-  .choices {
-    grid-template-columns: 1fr;
-  }
+/* Wąski ekran: portret za całością, tekst na dole na ciemnym gradiencie. */
+:where(:global(html[data-lw-max-900])) .triumph {
+  --portrait-w: 100%;
+}
+:where(:global(html[data-lw-max-900])) .triumphText {
+  left: 0;
+  justify-content: flex-end;
+  align-items: center;
+  text-align: center;
+  padding: 0 16px 24px;
+  background: linear-gradient(to top, rgb(5 4 3 / 0.92) 55%, transparent);
+}
+:where(:global(html[data-lw-max-900])) .choices {
+  grid-template-columns: 1fr;
 }
 
 @media (prefers-reduced-motion: reduce) {

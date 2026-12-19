@@ -133,14 +133,12 @@
   grid-row: 1 / span 2;
 }
 
-@media (max-width: 36em) {
-  .compact .card {
-    grid-template-columns: 1fr;
-  }
+:where(:global(html[data-lw-max-576])) .compact .card {
+  grid-template-columns: 1fr;
+}
 
-  .compact .button {
-    grid-column: 1;
-    grid-row: auto;
-    width: 100%;
-  }
+:where(:global(html[data-lw-max-576])) .compact .button {
+  grid-column: 1;
+  grid-row: auto;
+  width: 100%;
 }

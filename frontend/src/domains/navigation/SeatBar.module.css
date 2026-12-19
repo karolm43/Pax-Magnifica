@@ -127,16 +127,14 @@
   box-shadow: inset 0 0 0 1px var(--ds-h22);
 }
 
-@media (max-width: 1500px) {
-  .bar {
-    gap: 6px;
-    padding-right: 136px;
-  }
+:where(:global(html[data-lw-max-1500])) .bar {
+  gap: 6px;
+  padding-right: 136px;
+}
 
-  .seat {
-    gap: 5px;
-    padding: 0 8px 0 5px;
-  }
+:where(:global(html[data-lw-max-1500])) .seat {
+  gap: 5px;
+  padding: 0 8px 0 5px;
 }
 
 @media (prefers-reduced-motion: reduce) {

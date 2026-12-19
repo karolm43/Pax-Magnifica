@@ -166,11 +166,9 @@
 }
 
 /* Below 1600 px the colour counters are icon + number (the icon's alt names the colour). */
-@media (max-width: 1600px) {
-  .statLabel,
-  .playerName {
-    display: none;
-  }
+:where(:global(html[data-lw-max-1600])) .statLabel,
+:where(:global(html[data-lw-max-1600])) .playerName {
+  display: none;
 }
 
 .topActions {
@@ -866,26 +864,24 @@
   box-shadow: 0 6px 22px rgba(0, 0, 0, 0.5);
 }
 
-@media (max-width: 1200px) {
-  /* T-0564: one column - the window grows to its content and the scene shell scrolls it as one
-     page (with the shell's own cue); neither the grid nor the panes scroll. */
-  .window {
-    flex: none;
-  }
+/* T-0564: one column - the window grows to its content and the scene shell scrolls it as one
+   page (with the shell's own cue); neither the grid nor the panes scroll. */
+:where(:global(html[data-lw-max-1200])) .window {
+  flex: none;
+}
 
-  .grid,
-  .grid[data-detail="empty"] {
-    grid-template-columns: 1fr;
-    grid-template-rows: none;
-  }
+:where(:global(html[data-lw-max-1200])) .grid,
+:where(:global(html[data-lw-max-1200])) .grid[data-detail="empty"] {
+  grid-template-columns: 1fr;
+  grid-template-rows: none;
+}
 
-  .panelScroll {
-    overflow: visible;
-  }
+:where(:global(html[data-lw-max-1200])) .panelScroll {
+  overflow: visible;
+}
 
-  .tree {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+:where(:global(html[data-lw-max-1200])) .tree {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 @media (prefers-reduced-motion: reduce) {

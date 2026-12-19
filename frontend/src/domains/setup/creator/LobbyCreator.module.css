@@ -67,11 +67,9 @@
 /* The Game panel's five groups pack denser than the type panels: three
    columns at full-screen widths so the creator fits 1080p without scroll.
    The Milty panel packs the same way (attempt 2: fit 1366x768). */
-@media (min-width: 900px) {
-  .section.wideSection.gameSection,
-  .section.wideSection.miltySection {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
+:where(:global(html[data-lw-min-900])) .section.wideSection.gameSection,
+:where(:global(html[data-lw-min-900])) .section.wideSection.miltySection {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .section {
@@ -317,116 +315,108 @@
 
 /* Laptop-height screens (1080p included): trim the chrome so the whole
    form fits one screen before the short-screen rules below bite. */
-@media (max-height: 1250px) {
-  .root {
-    gap: var(--ds-space-sm);
-  }
+:where(:global(html[data-lh-max-1250])) .root {
+  gap: var(--ds-space-sm);
+}
 
-  .wideSection {
-    gap: var(--ds-space-sm);
-  }
+:where(:global(html[data-lh-max-1250])) .wideSection {
+  gap: var(--ds-space-sm);
+}
 
-  .root > .section,
-  .root > .lockSet > .section {
-    padding-top: var(--ds-space-sm);
-    padding-bottom: var(--ds-space-sm);
-  }
+:where(:global(html[data-lh-max-1250])) .root > .section,
+:where(:global(html[data-lh-max-1250])) .root > .lockSet > .section {
+  padding-top: var(--ds-space-sm);
+  padding-bottom: var(--ds-space-sm);
+}
 
-  .segmentItem {
-    min-height: 34px;
-  }
+:where(:global(html[data-lh-max-1250])) .segmentItem {
+  min-height: 34px;
+}
 
-  .section {
-    gap: 8px;
-  }
+:where(:global(html[data-lh-max-1250])) .section {
+  gap: 8px;
 }
 
 /* Short screens: trim further (as the draft table does at <=1500px
    width) so the whole form fits 768px tall. */
-@media (max-height: 860px) {
-  .root {
-    gap: 6px;
-    padding-top: 8px;
-    padding-bottom: 8px;
-  }
-
-  .root > .section,
-  .root > .lockSet > .section {
-    padding: 8px var(--ds-space-md);
-  }
-
-  .wideSection {
-    gap: 6px;
-  }
-
-  .segmentItem {
-    min-height: 28px;
-    padding-top: 3px;
-    padding-bottom: 3px;
-  }
-
-  .root > .lockSet > .section .segmentItem {
-    min-height: 36px;
-  }
-
-  .poolButton {
-    min-height: 34px;
-    padding-top: 5px;
-    padding-bottom: 5px;
-  }
-
-  .section {
-    gap: 5px;
-  }
-
-  .sectionTitle {
-    padding-bottom: 2px;
-    line-height: 1.25;
-  }
-
-  .hint {
-    line-height: 1.3;
-  }
-
-  .title {
-    font-size: 1.05rem;
-  }
-
-  .input {
-    padding-top: 4px;
-    padding-bottom: 4px;
-    line-height: 1.3;
-  }
-
-  .option {
-    padding: 6px 8px;
-  }
-
-  .textarea {
-    min-height: 56px;
-  }
-
-  .actions {
-    padding-top: 6px;
-    padding-bottom: 6px;
-  }
+:where(:global(html[data-lh-max-860])) .root {
+  gap: 6px;
+  padding-top: 8px;
+  padding-bottom: 8px;
 }
 
-@media (max-width: 560px) {
-  .section.lobbySection {
-    grid-template-columns: minmax(0, 1fr);
-  }
+:where(:global(html[data-lh-max-860])) .root > .section,
+:where(:global(html[data-lh-max-860])) .root > .lockSet > .section {
+  padding: 8px var(--ds-space-md);
 }
 
-@media (max-width: 820px) {
-  .root,
-  .section.wideSection {
-    grid-template-columns: minmax(0, 1fr);
-  }
+:where(:global(html[data-lh-max-860])) .wideSection {
+  gap: 6px;
+}
 
-  .optionList {
-    grid-template-columns: minmax(0, 1fr);
-  }
+:where(:global(html[data-lh-max-860])) .segmentItem {
+  min-height: 28px;
+  padding-top: 3px;
+  padding-bottom: 3px;
+}
+
+:where(:global(html[data-lh-max-860])) .root > .lockSet > .section .segmentItem {
+  min-height: 36px;
+}
+
+:where(:global(html[data-lh-max-860])) .poolButton {
+  min-height: 34px;
+  padding-top: 5px;
+  padding-bottom: 5px;
+}
+
+:where(:global(html[data-lh-max-860])) .section {
+  gap: 5px;
+}
+
+:where(:global(html[data-lh-max-860])) .sectionTitle {
+  padding-bottom: 2px;
+  line-height: 1.25;
+}
+
+:where(:global(html[data-lh-max-860])) .hint {
+  line-height: 1.3;
+}
+
+:where(:global(html[data-lh-max-860])) .title {
+  font-size: 1.05rem;
+}
+
+:where(:global(html[data-lh-max-860])) .input {
+  padding-top: 4px;
+  padding-bottom: 4px;
+  line-height: 1.3;
+}
+
+:where(:global(html[data-lh-max-860])) .option {
+  padding: 6px 8px;
+}
+
+:where(:global(html[data-lh-max-860])) .textarea {
+  min-height: 56px;
+}
+
+:where(:global(html[data-lh-max-860])) .actions {
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
+:where(:global(html[data-lw-max-560])) .section.lobbySection {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+:where(:global(html[data-lw-max-820])) .root,
+:where(:global(html[data-lw-max-820])) .section.wideSection {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+:where(:global(html[data-lw-max-820])) .optionList {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .frame { position: absolute; inset: 0; }
@@ -466,27 +456,23 @@
 .customClock button { flex-shrink: 0; }
 .customClock button:disabled { opacity: 0.45; }
 .poolButton { background: var(--ds-ground); border-color: var(--ds-h22); text-align: center; }
-@media (min-width: 900px) {
-  .gameSection > fieldset:first-of-type > section { grid-area: 2 / 3 / span 2; }
-  .section.wideSection.randomSection { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-  .randomSection > fieldset > section { grid-column: span 2; }
-  .randomSection > section { grid-column: span 3; }
-  .randomSection > section .segmentItem { padding-inline: 5px; }
-  .miltySection .customClock { grid-area: 2 / 1; }
-  .miltySection fieldset > .hint { grid-area: 3 / 1; }
-  .miltySection fieldset > section:first-of-type { grid-area: 2 / 2 / span 2; align-self: center; }
-  .miltySection fieldset > section:last-of-type { grid-area: 2 / 3; }
-  .miltySection fieldset > button { grid-area: 3 / 3; }
-  .lobbySection .input { height: 40px; }
-  .miltySection .customClock input { height: var(--ds-btn-h-md); }
-  .miltySection .poolButton { min-height: var(--ds-btn-h-md); padding-block: 6px; }
-  .frame .root { min-height: 100%; align-content: stretch; grid-template-rows: auto minmax(max-content, 1fr) minmax(max-content, 1fr); }
-  .frame .wideSection { align-content: space-evenly; }
-  .frame .gameSection { min-height: min(calc(28vh / var(--ui-scale)), 285px); }
-  .frame .randomSection, .frame .miltySection { min-height: min(calc(28vh / var(--ui-scale)), 285px); }
-}
-@media (min-width: 900px) and (max-height: 800px) {
-  .frame { --ds-space-lg: 12px; }
-  .frame .wideSection { row-gap: 6px; }
-  .frame .gameSection, .frame .randomSection, .frame .miltySection { min-height: 0; }
-}
+:where(:global(html[data-lw-min-900])) .gameSection > fieldset:first-of-type > section { grid-area: 2 / 3 / span 2; }
+:where(:global(html[data-lw-min-900])) .section.wideSection.randomSection { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+:where(:global(html[data-lw-min-900])) .randomSection > fieldset > section { grid-column: span 2; }
+:where(:global(html[data-lw-min-900])) .randomSection > section { grid-column: span 3; }
+:where(:global(html[data-lw-min-900])) .randomSection > section .segmentItem { padding-inline: 5px; }
+:where(:global(html[data-lw-min-900])) .miltySection .customClock { grid-area: 2 / 1; }
+:where(:global(html[data-lw-min-900])) .miltySection fieldset > .hint { grid-area: 3 / 1; }
+:where(:global(html[data-lw-min-900])) .miltySection fieldset > section:first-of-type { grid-area: 2 / 2 / span 2; align-self: center; }
+:where(:global(html[data-lw-min-900])) .miltySection fieldset > section:last-of-type { grid-area: 2 / 3; }
+:where(:global(html[data-lw-min-900])) .miltySection fieldset > button { grid-area: 3 / 3; }
+:where(:global(html[data-lw-min-900])) .lobbySection .input { height: 40px; }
+:where(:global(html[data-lw-min-900])) .miltySection .customClock input { height: var(--ds-btn-h-md); }
+:where(:global(html[data-lw-min-900])) .miltySection .poolButton { min-height: var(--ds-btn-h-md); padding-block: 6px; }
+:where(:global(html[data-lw-min-900])) .frame .root { min-height: 100%; align-content: stretch; grid-template-rows: auto minmax(max-content, 1fr) minmax(max-content, 1fr); }
+:where(:global(html[data-lw-min-900])) .frame .wideSection { align-content: space-evenly; }
+:where(:global(html[data-lw-min-900])) .frame .gameSection { min-height: min(calc(28vh / var(--ui-scale)), 285px); }
+:where(:global(html[data-lw-min-900])) .frame .randomSection, :where(:global(html[data-lw-min-900])) .frame .miltySection { min-height: min(calc(28vh / var(--ui-scale)), 285px); }
+:where(:global(html[data-lw-min-900][data-lh-max-800])) .frame { --ds-space-lg: 12px; }
+:where(:global(html[data-lw-min-900][data-lh-max-800])) .frame .wideSection { row-gap: 6px; }
+:where(:global(html[data-lw-min-900][data-lh-max-800])) .frame .gameSection, :where(:global(html[data-lw-min-900][data-lh-max-800])) .frame .randomSection, :where(:global(html[data-lw-min-900][data-lh-max-800])) .frame .miltySection { min-height: 0; }

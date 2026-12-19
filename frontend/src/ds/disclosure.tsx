@@ -161,6 +161,12 @@ export const AppShell = Object.assign(AppShellRoot, { Header: AppShellHeader, Ma
 
 /* ── useMediaQuery ────────────────────────────────────────────────────── */
 
+/**
+ * Generic `matchMedia` subscription for OS/preference queries. Window-size
+ * breakpoints must use `useLayoutBreakpoint` in `state/uiScale.ts` instead:
+ * raw `@media`/`matchMedia` sees client px and ignores the UI-scale zoom
+ * (T-0714).
+ */
 export function useMediaQuery(query: string, initialValue?: boolean) {
   const [matches, setMatches] = useState(() =>
     typeof window !== "undefined" ? window.matchMedia(query).matches : initialValue ?? false,

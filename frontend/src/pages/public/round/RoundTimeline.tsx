@@ -6,10 +6,11 @@
  * tab↔panel wiring. Panels stay mounted (hidden), so every tab's
  * `aria-controls` always resolves to a real panel.
  *
- * Orientation follows the layout: horizontal on wide screens, vertical under
- * 720 px (the same breakpoint as the CSS track), so ArrowUp/ArrowDown move
- * between stations there. A `matchMedia` listener flips the DS `orientation`
- * prop with the viewport instead of leaving the wrong arrow keys in charge.
+ * Orientation follows the layout width (UI-scale aware, T-0714): horizontal on
+ * wide screens, vertical under 720 layout px (the same `data-lw-max-720`
+ * breakpoint as the CSS track), so ArrowUp/ArrowDown move between stations
+ * there. `useLayoutBreakpoint` flips the DS `orientation` prop with the
+ * viewport instead of leaving the wrong arrow keys in charge.
  *
  * The panel is deliberately only the station's title + intro line (verbatim
  * from `CHAPTERS` in `tutorialContent.ts`), the art, the rules links and a
@@ -29,9 +30,10 @@
  * R_strategy_card, R_action_phase, R_tactical_action, R_strategic_action,
  * R_status_phase, R_objective_cards, R_agenda_phase, R_agenda_card.
  */
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Tabs } from "@/ds";
+import { useLayoutBreakpoint } from "@/state/uiScale";
 import { chapterById, type ChapterId } from "@/domains/tutorial/tutorialContent";
 import { topicHref } from "@/domains/rules/topicHref";
 import { getStrategyCardByInitiative } from "@/entities/lookup/strategyCards";
@@ -97,23 +99,11 @@ const STATIONS: Station[] = [
  */
 const FAN_INITIATIVES = [1, 4, 6, 8];
 
-/** Viewport narrower than this: the CSS track stacks vertical, so the tabs do too. */
-const NARROW_QUERY = "(max-width: 720px)";
+/** Layout width below this: the CSS track stacks vertical, so the tabs do too. */
+const NARROW_MAX_LAYOUT_WIDTH = 720;
 
 function useNarrowLayout() {
-  const [narrow, setNarrow] = useState(
-    () => typeof window !== "undefined" && window.matchMedia?.(NARROW_QUERY).matches === true,
-  );
-  useEffect(() => {
-    // jsdom has no matchMedia: stay at the wide default there.
-    if (typeof window.matchMedia !== "function") return;
-    const query = window.matchMedia(NARROW_QUERY);
-    const update = () => setNarrow(query.matches);
-    update();
-    query.addEventListener?.("change", update);
-    return () => query.removeEventListener?.("change", update);
-  }, []);
-  return narrow;
+  return useLayoutBreakpoint("max", NARROW_MAX_LAYOUT_WIDTH);
 }
 
 /** One real strategy card face (image, or the initiative plate when art is missing). */

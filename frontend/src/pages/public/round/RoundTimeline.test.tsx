@@ -22,6 +22,10 @@ function renderTimeline(path = "/round") {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  document.documentElement.style.removeProperty("--ui-scale");
+  document.documentElement.style.zoom = "";
+  Object.defineProperty(window, "innerWidth", { value: 1024, configurable: true });
+  Object.defineProperty(window, "innerHeight", { value: 768, configurable: true });
 });
 
 describe("RoundTimeline", () => {
@@ -101,20 +105,11 @@ describe("RoundTimeline", () => {
     expect(agendaTab).toHaveAttribute("aria-selected", "true");
   });
 
-  it("uses vertical orientation under 720px, where ArrowDown moves between stations", async () => {
-    // jsdom has no matchMedia; stub only the timeline's 720px query as matching.
-    vi.stubGlobal(
-      "matchMedia",
-      (query: string) => ({
-        matches: query.includes("720px"),
-        media: query,
-        addEventListener: vi.fn(),
-        removeEventListener: vi.fn(),
-        addListener: vi.fn(),
-        removeListener: vi.fn(),
-        dispatchEvent: vi.fn(),
-      }),
-    );
+  it("uses vertical orientation under 720px layout width, where ArrowDown moves between stations", async () => {
+    // 900 px window at UI scale 1.5 = 600 layout px <= 720 (T-0714: not raw matchMedia).
+    Object.defineProperty(window, "innerWidth", { value: 900, configurable: true });
+    Object.defineProperty(window, "innerHeight", { value: 768, configurable: true });
+    document.documentElement.style.setProperty("--ui-scale", "1.5");
     renderTimeline();
     const user = userEvent.setup();
 

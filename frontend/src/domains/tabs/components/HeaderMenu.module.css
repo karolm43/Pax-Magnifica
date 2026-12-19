@@ -183,10 +183,8 @@
   cursor: pointer;
 }
 
-@media (max-width: 768px) {
-  .tabsList {
-    padding: 3px;
-  }
+:where(:global(html[data-lw-max-768])) .tabsList {
+  padding: 3px;
 }
 
 /* Primary navigation: engraved labels on the bar, lit on hover. */

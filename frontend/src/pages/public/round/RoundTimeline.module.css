@@ -271,30 +271,28 @@
 }
 
 /* Narrow screens: the track turns vertical, stations in a column. */
-@media (max-width: 720px) {
-  .tablist {
-    flex-direction: column;
-  }
+:where(:global(html[data-lw-max-720])) .tablist {
+  flex-direction: column;
+}
 
-  .tablist::before {
-    left: calc(var(--ds-space-md) + var(--ds-space-xs) + 17px);
-    right: auto;
-    top: calc(var(--ds-space-md) + 24px);
-    bottom: calc(var(--ds-space-sm) + 24px);
-    width: 2px;
-    height: auto;
-  }
+:where(:global(html[data-lw-max-720])) .tablist::before {
+  left: calc(var(--ds-space-md) + var(--ds-space-xs) + 17px);
+  right: auto;
+  top: calc(var(--ds-space-md) + 24px);
+  bottom: calc(var(--ds-space-sm) + 24px);
+  width: 2px;
+  height: auto;
+}
 
-  .tab {
-    flex-direction: row;
-    align-items: center;
-    justify-content: flex-start;
-    text-align: left;
-  }
+:where(:global(html[data-lw-max-720])) .tab {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  text-align: left;
+}
 
-  .panelInner {
-    grid-template-columns: 1fr;
-  }
+:where(:global(html[data-lw-max-720])) .panelInner {
+  grid-template-columns: 1fr;
 }
 
 @media (prefers-reduced-motion: reduce) {

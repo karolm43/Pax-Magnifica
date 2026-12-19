@@ -391,132 +391,128 @@
    SH-13). The rename input and the bot labels stay always visible: the
    name is edited in a compact underlined input under the name line, and
    Difficulty/Personality keep a small caption over their selects. */
-@media (max-width: 1500px) {
-  .positionChip {
-    min-height: 28px;
-  }
-
-  .openHint {
-    display: none;
-  }
-
-  .row {
-    gap: 3px;
-    padding-top: 6px;
-    padding-bottom: 6px;
-  }
-
-  .main {
-    row-gap: 3px;
-  }
-
-  .nameLine {
-    /* Badges wrap under the name instead of overflowing into the colour
-       swatch ("♛ Speake…" cut by the swatch, attempt 2). */
-    flex-wrap: wrap;
-  }
-
-  .name {
-    font-size: 0.8125rem;
-    /* Attempt 2: the player name wraps instead of truncating to "P…" in the
-       narrow column (the title carries the full name as a tooltip). */
-    white-space: normal;
-    overflow-wrap: anywhere;
-    flex: 1 1 56px;
-  }
-
-  .plateName {
-    /* Faction names wrap to a second line rather than ellipsising
-       ("The Nekro …") at compact widths. */
-    white-space: normal;
-  }
-
-  .badge {
-    padding: 1px 4px;
-  }
-
-  .nameInput {
-    height: 22px;
-    padding: 1px 2px;
-    border: 0;
-    border-bottom: 1px solid var(--ds-h28);
-    border-radius: 0;
-    background: transparent;
-  }
-
-  .nameInput:hover {
-    border-bottom-color: var(--ds-cta-edge);
-  }
-
-  .plateSub {
-    display: none;
-  }
-
-  .plateSubOffer {
-    display: block;
-  }
-
-  /* The Milty sub-line (slice letter · position) stays visible at compact
-     widths: it is the seat's whole draft state in the seats column. */
-  .plateSubMilty {
-    display: block;
-    /* The Milty sub-line wraps instead of ellipsising mid-word. */
-    white-space: normal;
-  }
-
-  .plateArt {
-    width: 26px;
-    height: 26px;
-  }
-
-  .factionPlate {
-    min-height: 32px;
-    padding-top: 3px;
-    padding-bottom: 3px;
-  }
-
-  .action {
-    min-height: 26px;
-  }
-
-  .moveButton {
-    min-width: 24px;
-    min-height: 24px;
-  }
-
-  .plateIcon img {
-    width: 22px;
-    height: 22px;
-  }
-
-  .colourSwatch {
-    width: 28px;
-    height: 28px;
-  }
-
-  .field {
-    gap: 2px;
-  }
-
-  .fieldLabel {
-    font-size: 12px;
-    line-height: 1.1;
-    letter-spacing: 0.04em;
-  }
-
-  .select {
-    height: 24px;
-  }
+:where(:global(html[data-lw-max-1500])) .positionChip {
+  min-height: 28px;
 }
 
-@media (max-width: 700px) {
-  .secondary {
-    grid-template-columns: 1fr;
-  }
+:where(:global(html[data-lw-max-1500])) .openHint {
+  display: none;
+}
 
-  .moveSet {
-    justify-self: start;
-  }
+:where(:global(html[data-lw-max-1500])) .row {
+  gap: 3px;
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
+:where(:global(html[data-lw-max-1500])) .main {
+  row-gap: 3px;
+}
+
+:where(:global(html[data-lw-max-1500])) .nameLine {
+  /* Badges wrap under the name instead of overflowing into the colour
+     swatch ("♛ Speake…" cut by the swatch, attempt 2). */
+  flex-wrap: wrap;
+}
+
+:where(:global(html[data-lw-max-1500])) .name {
+  font-size: 0.8125rem;
+  /* Attempt 2: the player name wraps instead of truncating to "P…" in the
+     narrow column (the title carries the full name as a tooltip). */
+  white-space: normal;
+  overflow-wrap: anywhere;
+  flex: 1 1 56px;
+}
+
+:where(:global(html[data-lw-max-1500])) .plateName {
+  /* Faction names wrap to a second line rather than ellipsising
+     ("The Nekro …") at compact widths. */
+  white-space: normal;
+}
+
+:where(:global(html[data-lw-max-1500])) .badge {
+  padding: 1px 4px;
+}
+
+:where(:global(html[data-lw-max-1500])) .nameInput {
+  height: 22px;
+  padding: 1px 2px;
+  border: 0;
+  border-bottom: 1px solid var(--ds-h28);
+  border-radius: 0;
+  background: transparent;
+}
+
+:where(:global(html[data-lw-max-1500])) .nameInput:hover {
+  border-bottom-color: var(--ds-cta-edge);
+}
+
+:where(:global(html[data-lw-max-1500])) .plateSub {
+  display: none;
+}
+
+:where(:global(html[data-lw-max-1500])) .plateSubOffer {
+  display: block;
+}
+
+/* The Milty sub-line (slice letter · position) stays visible at compact
+   widths: it is the seat's whole draft state in the seats column. */
+:where(:global(html[data-lw-max-1500])) .plateSubMilty {
+  display: block;
+  /* The Milty sub-line wraps instead of ellipsising mid-word. */
+  white-space: normal;
+}
+
+:where(:global(html[data-lw-max-1500])) .plateArt {
+  width: 26px;
+  height: 26px;
+}
+
+:where(:global(html[data-lw-max-1500])) .factionPlate {
+  min-height: 32px;
+  padding-top: 3px;
+  padding-bottom: 3px;
+}
+
+:where(:global(html[data-lw-max-1500])) .action {
+  min-height: 26px;
+}
+
+:where(:global(html[data-lw-max-1500])) .moveButton {
+  min-width: 24px;
+  min-height: 24px;
+}
+
+:where(:global(html[data-lw-max-1500])) .plateIcon img {
+  width: 22px;
+  height: 22px;
+}
+
+:where(:global(html[data-lw-max-1500])) .colourSwatch {
+  width: 28px;
+  height: 28px;
+}
+
+:where(:global(html[data-lw-max-1500])) .field {
+  gap: 2px;
+}
+
+:where(:global(html[data-lw-max-1500])) .fieldLabel {
+  font-size: 12px;
+  line-height: 1.1;
+  letter-spacing: 0.04em;
+}
+
+:where(:global(html[data-lw-max-1500])) .select {
+  height: 24px;
+}
+
+:where(:global(html[data-lw-max-700])) .secondary {
+  grid-template-columns: 1fr;
+}
+
+:where(:global(html[data-lw-max-700])) .moveSet {
+  justify-self: start;
 }
 
 .row { flex-shrink: 0; background: var(--ds-ground-2); }
@@ -526,10 +522,8 @@
 .nameInput { width: 100%; padding-inline: 5px; background: var(--ds-socket); }
 .identity { min-height: 42px; justify-content: center; }
 .plateName { font-size: var(--ds-fz-sm); }
-@media (max-height: 800px) {
-  .row { padding-block: 4px; gap: 2px; }
-  .main { row-gap: 2px; }
-  .badge { padding-block: 0; }
-  .secondary { row-gap: 2px; }
-  .identity { min-height: 36px; }
-}
+:where(:global(html[data-lh-max-800])) .row { padding-block: 4px; gap: 2px; }
+:where(:global(html[data-lh-max-800])) .main { row-gap: 2px; }
+:where(:global(html[data-lh-max-800])) .badge { padding-block: 0; }
+:where(:global(html[data-lh-max-800])) .secondary { row-gap: 2px; }
+:where(:global(html[data-lh-max-800])) .identity { min-height: 36px; }

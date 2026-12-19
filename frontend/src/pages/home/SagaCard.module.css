@@ -470,20 +470,18 @@
   }
 }
 
-@media (max-width: 900px) {
-  .cover {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .plate {
-    min-height: 190px;
-    border-right: 0;
-    border-bottom: 1px solid rgb(var(--chronicle-gold-rgb) / 0.25);
-  }
-  .plateImgIcon {
-    margin-bottom: 40px;
-  }
-  .plateIcon,
-  .plateGlyph {
-    margin-bottom: 52px;
-  }
+:where(:global(html[data-lw-max-900])) .cover {
+  grid-template-columns: minmax(0, 1fr);
+}
+:where(:global(html[data-lw-max-900])) .plate {
+  min-height: 190px;
+  border-right: 0;
+  border-bottom: 1px solid rgb(var(--chronicle-gold-rgb) / 0.25);
+}
+:where(:global(html[data-lw-max-900])) .plateImgIcon {
+  margin-bottom: 40px;
+}
+:where(:global(html[data-lw-max-900])) .plateIcon,
+:where(:global(html[data-lw-max-900])) .plateGlyph {
+  margin-bottom: 52px;
 }

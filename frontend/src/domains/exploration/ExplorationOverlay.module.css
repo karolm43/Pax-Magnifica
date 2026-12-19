@@ -153,10 +153,8 @@ h4 {
   align-items: start;
 }
 
-@media (max-width: 720px) {
-  .stage {
-    grid-template-columns: minmax(0, 1fr);
-  }
+:where(:global(html[data-lw-max-720])) .stage {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .card {

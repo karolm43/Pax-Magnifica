@@ -1,5 +1,10 @@
 import { useEffect, useLayoutEffect, useState } from "react";
-import { notifyUiScaleChanged } from "@/utils/layoutViewport";
+import {
+  UI_SCALE_EVENT,
+  getUiScale,
+  layoutViewportSize,
+  notifyUiScaleChanged,
+} from "@/utils/layoutViewport";
 
 /**
  * Automatic UI scale (T-0703, gentler above 1080p in T-0706, user decision
@@ -17,6 +22,43 @@ import { notifyUiScaleChanged } from "@/utils/layoutViewport";
  * by. `window.innerWidth/innerHeight` do not change under CSS zoom, so the
  * automatic scale has no feedback loop. The map keeps its own zoom ladder;
  * this scale multiplies the whole UI, board included, exactly like browser zoom.
+ *
+ * Layout breakpoints follow the scaled layout width (T-0714)
+ * ------------------------------------------------------------
+ * CSS `@media (min-width/max-width/min-height/max-height)` compares the raw
+ * window (client px), so it ignored `zoom` on `<html>`. Every width/height
+ * media query in the stylesheets under `frontend/src` is therefore replaced by
+ * an attribute selector on `<html>` driven by the *layout* viewport size
+ * (`innerWidth/innerHeight / scale`, see `utils/layoutViewport.ts`), so a
+ * compact or wide layout switches at the same layout width/height at every
+ * UI scale (and at 1920x1080 / 100% the breakpoints are byte-identical).
+ * `styles/noWindowMediaQueries.test.ts` guards that no window-dimension
+ * `@media` comes back. Container queries already measure layout px and are
+ * left alone.
+ *
+ * This module writes boolean attributes on `<html>` for every threshold T in
+ * layout px (em media thresholds: 1em = 16 layout px):
+ *
+ *   data-lw-max-<key>  width  <= T     data-lw-min-<key>  width  >= T
+ *   data-lw-lt-<key>   width  <  T     data-lw-gt-<key>   width  >  T
+ *   data-lh-max-<key>  height <= T     data-lh-min-<key>  height >= T
+ *   data-lh-lt-<key>   height <  T     data-lh-gt-<key>   height >  T
+ *
+ * `<key>` is T with `.` written as `_` (767.9 -> `767_9`), preserving the old
+ * inclusive/exclusive media-query bounds exactly. CSS adds zero specificity:
+ * modules use `:where(:global(html[data-lw-max-1400])) .class` and plain CSS
+ * uses `:where(html[...]) .class` / `:root:where([data-lw-min-768])`, so the
+ * cascade order is unchanged.
+ *
+ * Bucket list in layout px:
+ *   width:  500 560 576 640 660 700 720 767.84 767.9 768 800 820 840 860
+ *           900 960 980 991.84 1000 1024 1100 1101 1180 1199 1200 1280
+ *           1366 1400 1440 1500 1600 1680 1750
+ *   height: 660 800 820 850 860 900 920 940 1200 1250
+ *
+ * They are recomputed by `applyUiScale` (every scale change), by the resize
+ * listener in `useUiScale`, and once before React mounts in `main.tsx`, so
+ * the first paint already has the right attributes.
  */
 export const UI_SCALE_AUTO_MIN = 0.85;
 export const UI_SCALE_AUTO_MAX = 2.0;
@@ -28,6 +70,26 @@ export const UI_SCALE_SLIDER_STEP = 0.05;
 export const UI_SCALE_SLIDER_DEFAULT = 1.0;
 const REFERENCE_WIDTH = 1920;
 const REFERENCE_HEIGHT = 1080;
+
+/** Layout-width thresholds (layout px) mirrored as `data-lw-*` attributes on `<html>`. */
+export const LAYOUT_WIDTH_THRESHOLDS = [
+  500, 560, 576, 640, 660, 700, 720, 767.84, 767.9, 768, 800, 820, 840, 860, 900,
+  960, 980, 991.84, 1000, 1024, 1100, 1101, 1180, 1199, 1200, 1280, 1366, 1400,
+  1440, 1500, 1600, 1680, 1750,
+] as const;
+
+/** Layout-height thresholds (layout px) mirrored as `data-lh-*` attributes on `<html>`. */
+export const LAYOUT_HEIGHT_THRESHOLDS = [
+  660, 800, 820, 850, 860, 900, 920, 940, 1200, 1250,
+] as const;
+
+/** Attribute-key form of a layout threshold: `1400` -> `1400`, `767.9` -> `767_9`. */
+export function layoutThresholdKey(threshold: number): string {
+  const text = Number.isInteger(threshold)
+    ? String(threshold)
+    : threshold.toFixed(4).replace(/0+$/, "");
+  return text.replace(".", "_");
+}
 
 /** The automatic factor for a window of `width` x `height` (real, unzoomed px). */
 export function computeAutoScale(width: number, height: number): number {
@@ -55,11 +117,110 @@ export function effectiveScale(auto: number, slider: number): number {
   return auto * clampUiScaleSlider(slider);
 }
 
-/** Write the effective scale onto `<html>`: the `zoom` and the `--ui-scale` token. */
+/**
+ * Names of the layout breakpoint attributes active for a layout viewport of
+ * `width` x `height` layout px (pure, for tests).
+ */
+export function layoutBreakpointAttributeNames(width: number, height: number): string[] {
+  if (!Number.isFinite(width) || !Number.isFinite(height)) return [];
+  const names: string[] = [];
+  const append = (axis: "lw" | "lh", threshold: number, size: number) => {
+    const key = layoutThresholdKey(threshold);
+    if (size <= threshold) names.push(`data-${axis}-max-${key}`);
+    if (size >= threshold) names.push(`data-${axis}-min-${key}`);
+    if (size < threshold) names.push(`data-${axis}-lt-${key}`);
+    if (size > threshold) names.push(`data-${axis}-gt-${key}`);
+  };
+  for (const threshold of LAYOUT_WIDTH_THRESHOLDS) append("lw", threshold, width);
+  for (const threshold of LAYOUT_HEIGHT_THRESHOLDS) append("lh", threshold, height);
+  return names;
+}
+
+/**
+ * Recompute the layout breakpoint attributes on `<html>` from the current
+ * layout viewport (`innerWidth/innerHeight / scale`). `scale` defaults to the
+ * `--ui-scale` token on `<html>`. Stale `data-lw-*` / `data-lh-*` attributes
+ * are derived from the live DOM (survives HMR resets).
+ */
+export function syncLayoutBreakpoints(scale: number = getUiScale()): void {
+  if (typeof document === "undefined") return;
+  const root = document.documentElement;
+  const { width, height } = layoutViewportSize(scale);
+  const next = layoutBreakpointAttributeNames(width, height);
+  const nextSet = new Set(next);
+  for (const attr of Array.from(root.attributes)) {
+    if (
+      (attr.name.startsWith("data-lw-") || attr.name.startsWith("data-lh-")) &&
+      !nextSet.has(attr.name)
+    ) {
+      root.removeAttribute(attr.name);
+    }
+  }
+  for (const name of next) root.setAttribute(name, "");
+}
+
+/** Comparison applied to the layout viewport by `useLayoutBreakpoint`. */
+export type LayoutBreakpointOp = "min" | "max" | "lt" | "gt";
+
+/** Pure comparison shared by the CSS attribute buckets and `useLayoutBreakpoint`. */
+export function matchesLayoutBreakpoint(
+  size: number,
+  op: LayoutBreakpointOp,
+  threshold: number,
+): boolean {
+  switch (op) {
+    case "max":
+      return size <= threshold;
+    case "min":
+      return size >= threshold;
+    case "lt":
+      return size < threshold;
+    case "gt":
+      return size > threshold;
+  }
+}
+
+function currentLayoutBreakpoint(
+  op: LayoutBreakpointOp,
+  threshold: number,
+  axis: "width" | "height",
+): boolean {
+  if (typeof window === "undefined") return false;
+  const { width, height } = layoutViewportSize(getUiScale());
+  return matchesLayoutBreakpoint(axis === "width" ? width : height, op, threshold);
+}
+
+/**
+ * React hook: does the current *layout* viewport width (or height) satisfy
+ * `op threshold`, e.g. `useLayoutBreakpoint("max", 720)` mirrors the CSS
+ * `html[data-lw-max-720]` attribute. Re-evaluates on window resize and
+ * `UI_SCALE_EVENT`, so JS and CSS switch together at every UI scale (T-0714).
+ */
+export function useLayoutBreakpoint(
+  op: LayoutBreakpointOp,
+  threshold: number,
+  axis: "width" | "height" = "width",
+): boolean {
+  const [matches, setMatches] = useState(() => currentLayoutBreakpoint(op, threshold, axis));
+  useEffect(() => {
+    const update = () => setMatches(currentLayoutBreakpoint(op, threshold, axis));
+    update();
+    window.addEventListener("resize", update);
+    window.addEventListener(UI_SCALE_EVENT, update);
+    return () => {
+      window.removeEventListener("resize", update);
+      window.removeEventListener(UI_SCALE_EVENT, update);
+    };
+  }, [op, threshold, axis]);
+  return matches;
+}
+
+/** Write the effective scale onto `<html>`: the `zoom`, the `--ui-scale` token and the layout breakpoint attributes. */
 export function applyUiScale(effective: number): void {
   const root = document.documentElement;
   root.style.zoom = `${effective}`;
   root.style.setProperty("--ui-scale", `${effective}`);
+  syncLayoutBreakpoints(effective);
   notifyUiScaleChanged();
 }
 
@@ -84,6 +245,14 @@ export function useUiScale(slider: number): number {
   }, []);
 
   const effective = effectiveScale(auto, slider);
+
+  // Resizing inside the scale floor/cap keeps `effective` unchanged, so the
+  // layout breakpoint attributes still have to follow the new window size.
+  useEffect(() => {
+    const onResize = () => syncLayoutBreakpoints(effective);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, [effective]);
   // Layout effect (T-0703 review): the zoom lands before the first paint, so
   // the app never flashes at scale 1 on load/resize.
   useLayoutEffect(() => {

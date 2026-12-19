@@ -795,18 +795,16 @@ button.token {
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5);
 }
 
-@media (max-width: 900px) {
-  .overlay > header {
-    grid-template-columns: 1fr;
-  }
+:where(:global(html[data-lw-max-900])) .overlay > header {
+  grid-template-columns: 1fr;
+}
 
-  .planets {
-    flex-direction: column;
-  }
+:where(:global(html[data-lw-max-900])) .planets {
+  flex-direction: column;
+}
 
-  .dock {
-    grid-template-columns: 1fr;
-  }
+:where(:global(html[data-lw-max-900])) .dock {
+  grid-template-columns: 1fr;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -937,20 +935,17 @@ button.token {
   }
 }
 
-@media (max-height: 900px) {
-  .stepper {
-    grid-template-columns: minmax(0, 1fr) 36px 3ch 36px;
-  }
+:where(:global(html[data-lh-max-900])) .stepper {
+  grid-template-columns: minmax(0, 1fr) 36px 3ch 36px;
+}
 
-  .stepBtn {
-    width: 36px;
-    height: 36px;
-  }
+:where(:global(html[data-lh-max-900])) .stepBtn {
+  width: 36px;
+  height: 36px;
+}
 
-  .foot:has(.stepper) {
-    gap: 4px;
-  }
-
+:where(:global(html[data-lh-max-900])) .foot:has(.stepper) {
+  gap: 4px;
 }
 
 

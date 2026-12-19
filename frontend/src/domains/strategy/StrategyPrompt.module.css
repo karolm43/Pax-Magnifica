@@ -366,23 +366,21 @@
 
 /* A short viewport can't fit the speaker ring and confirm. Keep seating
    order, names and tokens, but lay out equal seats in reading order. */
-@media (max-height: 900px) {
-  .table {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 12px 4px;
-    width: 100%;
-    height: auto;
-  }
-  .tableFelt { display: none; }
-  .table .seat {
-    position: static;
-    transform: none;
-    flex: 0 0 calc(25% - 4px);
-  }
-  .shell:has(.table) { gap: 8px; }
+:where(:global(html[data-lh-max-900])) .table {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px 4px;
+  width: 100%;
+  height: auto;
 }
+:where(:global(html[data-lh-max-900])) .tableFelt { display: none; }
+:where(:global(html[data-lh-max-900])) .table .seat {
+  position: static;
+  transform: none;
+  flex: 0 0 calc(25% - 4px);
+}
+:where(:global(html[data-lh-max-900])) .shell:has(.table) { gap: 8px; }
 
 .seatIcon {
   position: relative;
@@ -667,25 +665,23 @@
 
 /* Put the map action alongside its title on short displays. The directions
    span both columns, leaving the marked planets free on the left. */
-@media (max-height: 900px) {
-  [data-primary-step^="place_structure"] .topDock[data-dock-side] .shell {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-  }
-  [data-primary-step^="place_structure"] .topDock[data-dock-side] .head {
-    gap: 6px;
-    padding: 2px 6px;
-  }
-  [data-primary-step^="place_structure"] .topDock[data-dock-side] .badge {
-    display: none;
-  }
-  [data-primary-step^="place_structure"] .topDock[data-dock-side] .footer {
-    grid-area: 1 / 2;
-  }
-  [data-primary-step^="place_structure"] .topDock[data-dock-side] .shell > :not(.head, .footer) {
-    grid-column: 1 / -1;
-  }
+:where(:global(html[data-lh-max-900])) [data-primary-step^="place_structure"] .topDock[data-dock-side] .shell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+:where(:global(html[data-lh-max-900])) [data-primary-step^="place_structure"] .topDock[data-dock-side] .head {
+  gap: 6px;
+  padding: 2px 6px;
+}
+:where(:global(html[data-lh-max-900])) [data-primary-step^="place_structure"] .topDock[data-dock-side] .badge {
+  display: none;
+}
+:where(:global(html[data-lh-max-900])) [data-primary-step^="place_structure"] .topDock[data-dock-side] .footer {
+  grid-area: 1 / 2;
+}
+:where(:global(html[data-lh-max-900])) [data-primary-step^="place_structure"] .topDock[data-dock-side] .shell > :not(.head, .footer) {
+  grid-column: 1 / -1;
 }
 
 /* Warfare's reminder has no input. Yield the scene during combat and

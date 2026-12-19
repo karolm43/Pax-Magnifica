@@ -232,11 +232,7 @@ button.miniTile:is(:hover, :focus-visible) img { transform: scale(.94); clip-pat
   overflow: hidden;
   text-overflow: ellipsis;
 }
-@media (max-height: 800px) {
-  .sliceCard { gap: 4px; padding-bottom: 5px; }
-  .miniMap { width: min(95%, calc(29vh / var(--ui-scale))); }
-}
-@media (max-width: 960px) {
-  .root { grid-template-columns: 1fr; height: auto; grid-template-rows: auto; }
-  .sliceGrid > article { flex-basis: min(220px, 100%); }
-}
+:where(:global(html[data-lh-max-800])) .sliceCard { gap: 4px; padding-bottom: 5px; }
+:where(:global(html[data-lh-max-800])) .miniMap { width: min(95%, calc(29vh / var(--ui-scale))); }
+:where(:global(html[data-lw-max-960])) .root { grid-template-columns: 1fr; height: auto; grid-template-rows: auto; }
+:where(:global(html[data-lw-max-960])) .sliceGrid > article { flex-basis: min(220px, 100%); }

@@ -773,29 +773,27 @@
   overflow-wrap: anywhere;
 }
 
-@media (max-height: 900px) {
-  .dragGrip {
-    height: 16px;
-    margin-bottom: 4px;
-  }
-  .summary {
-    font-size: var(--text-data);
-  }
-  .playOverlay {
-    inset: auto 0 0;
-    grid-auto-flow: column;
-    place-items: center;
-    font-size: var(--text-data);
-    opacity: 1;
-    background: var(--ds-field);
-    color: var(--ds-ink-hi);
-  }
+:where(:global(html[data-lh-max-900])) .dragGrip {
+  height: 16px;
+  margin-bottom: 4px;
+}
+:where(:global(html[data-lh-max-900])) .summary {
+  font-size: var(--text-data);
+}
+:where(:global(html[data-lh-max-900])) .playOverlay {
+  inset: auto 0 0;
+  grid-auto-flow: column;
+  place-items: center;
+  font-size: var(--text-data);
+  opacity: 1;
+  background: var(--ds-field);
+  color: var(--ds-ink-hi);
+}
 
-  .actionBtns > .tile {
-    padding-block: 6px;
-  }
+:where(:global(html[data-lh-max-900])) .actionBtns > .tile {
+  padding-block: 6px;
+}
 
-  .hintSlot {
-    min-height: 34px;
-  }
+:where(:global(html[data-lh-max-900])) .hintSlot {
+  min-height: 34px;
 }

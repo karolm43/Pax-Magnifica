@@ -18,9 +18,10 @@
  * obsługują wejście z menu głównego i z panelu gry (jedna implementacja — Req 10.2);
  * kontekst powrotu (`?from=`) jest zachowywany przez `ReturnControl`/`TopicIndexPanel`.
  *
- * Responsywność (Req 9.5): przy szerokości ≤768px panele układają się pionowo
- * (stack), tak aby zarówno pełny indeks, jak i treść otwartego tematu były dostępne
- * bez przycinania uniemożliwiającego odczyt. Na szerszych ekranach — układ dwukolumnowy.
+ * Responsywność (Req 9.5): przy szerokości ≤768px layoutu (UI-scale aware, T-0714)
+ * panele układają się pionowo (stack), tak aby zarówno pełny indeks, jak i treść
+ * otwartego tematu były dostępne bez przycinania uniemożliwiającego odczyt. Na
+ * szerszych ekranach — układ dwukolumnowy.
  *
  * Reset scrolla przy Internal_Link (Req 4.5): `ScrollArea` panelu treści dostaje
  * `scrollViewportRef`, który `MarkdownView` wykorzystuje do przewinięcia obszaru
@@ -31,13 +32,14 @@
 
 import { useMemo, useRef } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
-import { Box, Group, Loader, Paper, Text, useMediaQuery } from "@/ds";
+import { Box, Group, Loader, Paper, Text } from "@/ds";
 import { FetchJsonError } from "@/api/fetchJson";
 import { useGameDocument } from "@/api/usePlayerData";
 import { useContentSetVariantData } from "@/api/useContentSetVariantData";
 import { DEFAULT_GAME_ID } from "@/config";
 import { isPaxGame } from "@/entities/data/officialSources";
 import { useSettingsStore } from "@/state/appStore";
+import { useLayoutBreakpoint } from "@/state/uiScale";
 import { AttributionNotice } from "@/domains/rules/components/AttributionNotice";
 import { PublicPageShell } from "@/pages/public/PublicPageShell";
 import styles from "./RulesBrowserPage.module.css";
@@ -46,8 +48,8 @@ import { TopicIndexPanel } from "@/domains/rules/components/TopicIndexPanel";
 import { useRulesIndex } from "@/domains/rules/hooks/useRulesIndex";
 import { useTopicContent } from "@/domains/rules/hooks/useTopicContent";
 
-/** Próg responsywności: ≤768px → układ pionowy (Req 9.5). */
-const NARROW_QUERY = "(max-width: 768px)";
+/** Próg responsywności: ≤768px szerokości layoutu → układ pionowy (Req 9.5, T-0714). */
+const NARROW_MAX_LAYOUT_WIDTH = 768;
 
 /**
  * Rozpoznaje błąd braku tematu (HTTP 404) na podstawie statusu błędu `fetchJson`.
@@ -75,7 +77,7 @@ type RulesScreenProps = {
 
 function RulesScreen({ pax }: RulesScreenProps) {
   const { slug } = useParams<{ slug: string }>();
-  const isNarrow = useMediaQuery(NARROW_QUERY);
+  const isNarrow = useLayoutBreakpoint("max", NARROW_MAX_LAYOUT_WIDTH);
 
   // Ref viewportu przewijanego obszaru treści — do resetu scrolla przy zmianie tematu.
   const scrollViewportRef = useRef<HTMLDivElement>(null);

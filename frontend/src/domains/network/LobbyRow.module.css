@@ -205,19 +205,17 @@
 
 /* ── Narrow ───────────────────────────────────────────────────────────── */
 
-@media (max-width: 800px) {
-  .row {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas:
+:where(:global(html[data-lw-max-800])) .row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
       "identity actions"
       "seats seats"
       "details details";
-  }
+}
 
-  .hostLine,
-  .rowName {
-    white-space: normal;
-  }
+:where(:global(html[data-lw-max-800])) .hostLine,
+:where(:global(html[data-lw-max-800])) .rowName {
+  white-space: normal;
 }
 
 @media (prefers-reduced-motion: reduce) {

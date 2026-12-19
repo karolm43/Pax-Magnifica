@@ -182,11 +182,9 @@
   color: var(--ds-ink-lo);
 }
 
-@media (max-width: 700px) {
-  .stage {
-    /* The figure is height-bound, so the centred layer keeps the full width. */
-    --portrait-w: 100%;
-  }
+:where(:global(html[data-lw-max-700])) .stage {
+  /* The figure is height-bound, so the centred layer keeps the full width. */
+  --portrait-w: 100%;
 }
 
 /* ── Scene variant (modal + Codex page, T-0526) ────────────────────────── */
@@ -352,48 +350,44 @@
 /* Under 1200px: the portrait becomes a top band and the content column
    below it is still the single scroll (same inner scroll box, cue row
    under it) — the scene root itself never scrolls. */
-@media (max-width: 1199px) {
-  .previewScene {
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-  }
-
-  .sceneMain {
-    flex: none;
-    height: clamp(260px, calc(36vh / var(--ui-scale)), 340px);
-    border-right: none;
-    border-bottom: 1px solid var(--ds-h14);
-  }
-
-  .stageInner {
-    /* Height-bound figure: the centred layer spans the band either way. */
-    --portrait-w: 100%;
-  }
-
-  .sceneQuote {
-    padding: var(--ds-space-sm) var(--ds-space-md);
-  }
-
-  .sceneSide {
-    flex: 1 1 auto;
-    min-height: 0;
-    border-left: none;
-  }
+:where(:global(html[data-lw-max-1199])) .previewScene {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 
-@media (max-width: 700px) {
-  .stageInner {
-    --portrait-w: 100%;
-  }
+:where(:global(html[data-lw-max-1199])) .sceneMain {
+  flex: none;
+  height: clamp(260px, calc(36vh / var(--ui-scale)), 340px);
+  border-right: none;
+  border-bottom: 1px solid var(--ds-h14);
+}
 
-  .sceneNav {
-    padding-inline: var(--ds-space-md);
-  }
+:where(:global(html[data-lw-max-1199])) .stageInner {
+  /* Height-bound figure: the centred layer spans the band either way. */
+  --portrait-w: 100%;
+}
 
-  .sceneScroll {
-    padding: var(--ds-space-md) var(--ds-space-md) var(--ds-space-md);
-  }
+:where(:global(html[data-lw-max-1199])) .sceneQuote {
+  padding: var(--ds-space-sm) var(--ds-space-md);
+}
+
+:where(:global(html[data-lw-max-1199])) .sceneSide {
+  flex: 1 1 auto;
+  min-height: 0;
+  border-left: none;
+}
+
+:where(:global(html[data-lw-max-700])) .stageInner {
+  --portrait-w: 100%;
+}
+
+:where(:global(html[data-lw-max-700])) .sceneNav {
+  padding-inline: var(--ds-space-md);
+}
+
+:where(:global(html[data-lw-max-700])) .sceneScroll {
+  padding: var(--ds-space-md) var(--ds-space-md) var(--ds-space-md);
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -38,19 +38,15 @@
 }
 
 /* Narrower screens: the rail becomes a two-up band above the tech list. */
-@media (max-width: 64em) {
-  .general {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .rail {
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--rail-w)), 1fr));
-    align-items: start;
-  }
+:where(:global(html[data-lw-max-1024])) .general {
+  grid-template-columns: minmax(0, 1fr);
 }
 
-@media (max-width: 47.99375em) {
-  .general {
-    padding: 8px;
-  }
+:where(:global(html[data-lw-max-1024])) .rail {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--rail-w)), 1fr));
+  align-items: start;
+}
+
+:where(:global(html[data-lw-max-767_9])) .general {
+  padding: 8px;
 }

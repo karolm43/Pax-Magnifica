@@ -123,11 +123,9 @@
   }
 }
 
-@media (max-width: 900px) {
-  .grid {
-    grid-template-columns: 1fr;
-  }
-  .tile {
-    min-height: 150px;
-  }
+:where(:global(html[data-lw-max-900])) .grid {
+  grid-template-columns: 1fr;
+}
+:where(:global(html[data-lw-max-900])) .tile {
+  min-height: 150px;
 }
