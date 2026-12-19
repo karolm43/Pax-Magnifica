@@ -121,3 +121,4 @@ User, 2026-12-19 ("dobrze niech zrobi cały ticket, ja ocenię potem"): approve 
   `### Answer`), because the `tests/test_tickets.py` contract rejects a `## Question` section on a review
   ticket. `uv run pytest -q tests/test_tickets.py` -> 6 passed.
 - Open: the user said they will judge the result afterwards.
+- User verdict 2026-12-19 (orchestrator session, Polish: "mogą być te lore"): the 12 changed endings are accepted.

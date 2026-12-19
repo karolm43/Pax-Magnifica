@@ -54,3 +54,8 @@ uv run pytest -q tests/test_tickets.py
 ## Out of scope
 
 - Fixing the 5xx found (the director tickets them). Any `src/**` change.
+
+## Decision
+
+- 2026-12-19 (orchestrator session, Polish: "zgadzam się na schemathesis"): the user approved Schemathesis as a dev
+  dependency. Start only after the T-0721 PAX regeneration ends (`uv add` rewrites the venv the running fuzz uses).
