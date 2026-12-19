@@ -32,6 +32,13 @@ verified its own keys with a narrowed sweep.
 4. Write the result into `+docs/audit/2026-12-18/WINDOWS_VERIFY.md`, update `docs/audit/gate_manual.json`, and run
    `uv run python -m src.audit.gate --write`.
 
+## Decision
+
+- 2026-12-19 (orchestrator session, Polish: "tak pomiń, ja obejrzę"): no agent eye review in Step 3. The user reviews
+  the gallery `fuzz_reports/windows/shots/index.html` (`frontend/e2e/audit/gallery.mjs`) themselves. Opus only writes
+  the automatic check results into the report and marks each run-2 finding fixed / open from the checks and the
+  user's notes.
+
 ## Done when
 
 - Every run-2 finding (O1-O12 minus O10, S2, N1-N5) has a fixed or open verdict with a shot.
