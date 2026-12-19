@@ -72,6 +72,7 @@ class Leak(NamedTuple):
 VOCABULARY: dict[str, str] = {
     "audit": "'audit' directory / sweep vocabulary, not an action-card reference",
     "breakthrough": "breakthrough component-kind vocabulary, not an action-card reference",
+    "cache": "Schemathesis config key / API cache vocabulary, not an action-card reference",
     "invasion": "invasion step/event vocabulary, not an action-card reference",
     "reinforcements": "reinforcements token-origin vocabulary, not an action-card reference",
 }

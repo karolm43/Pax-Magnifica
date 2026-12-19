@@ -126,3 +126,19 @@ uv run pytest -q tests/test_tickets.py
     `Test-Path .schemathesis` -> `False` after the run.
   - `uv run pytest -q tests/test_tickets.py` — 6 passed.
 - Status: review. No commit.
+
+### Attempt 3 - gate row A
+
+- `src/audit/card_sources.py`: added `"cache": "Schemathesis config key / API cache vocabulary,
+  not an action-card reference"` to `VOCABULARY` (ordinary vocabulary word; the module rule says
+  generic words are allowed once by alias, not per file in `ALLOWED`). The Schemathesis config key
+  name stays unchanged. No test list needed updating (`tests/test_card_source_guard.py` derives
+  its checks from `VOCABULARY`/`ALLOWED`).
+- QA (run this session):
+  - `uv run pytest -q tests/test_card_source_guard.py tests/test_tickets.py` — 12 passed.
+  - `uv run ruff check src/audit/card_sources.py` — No issues found.
+  - `uv run mypy src/audit/card_sources.py` — No issues found.
+  - `uv run python -c "from pathlib import Path; from src.audit import card_sources as c;
+    leaks=c.find_leaks(Path('.')); print('total', len(leaks)); print([x for x in leaks if
+    'api_schema_fuzz' in x.path])"` — `total 25`, `[]` (no `scripts/api_schema_fuzz.py` entry).
+- Status: review. No commit.
