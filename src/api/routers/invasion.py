@@ -48,6 +48,7 @@ from src.core import (
     unit_states,
 )
 from src.core.game_state import GameState, InvasionPhase, SystemState
+from src.core.invasion_bombard import pending_key
 from src.core.neutral import NEUTRAL_PLAYER_ID, decision_maker
 from src.core.unit_catalog import ASYNC_ID_BY_BASE_TYPE
 
@@ -401,8 +402,17 @@ async def post_bombard_assign(
     inv = state.invasion
     neutral_owner = False
     if inv is not None:
-        with contextlib.suppress(ValueError):  # no such pending key: the core raises below
-            neutral_owner = invasion.bombard_defender(inv, request.planet) == NEUTRAL_PLAYER_ID
+        # Coexistence keys are ``planet@defender`` (see ``pending_key``). Probe the group named
+        # by ``claimed`` first: on a shared planet both a player's and the neutral group can have
+        # pending hits. Fall back to the neutral key so the speaker's own-faction form still
+        # answers for the neutral group when no group of theirs is waiting.
+        for candidate in (claimed, NEUTRAL_PLAYER_ID):
+            with contextlib.suppress(ValueError):  # no such pending key: the core raises below
+                key = pending_key(inv, request.planet, candidate)
+                if key not in inv.bombard_pending:
+                    continue
+                neutral_owner = invasion.bombard_defender(inv, key) == NEUTRAL_PLAYER_ID
+                break
     if neutral_owner:
         owner, decider = NEUTRAL_PLAYER_ID, actor
         actor_rules.require(
