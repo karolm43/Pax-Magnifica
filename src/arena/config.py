@@ -8,13 +8,230 @@ from this module.
 
 from __future__ import annotations
 
-from collections.abc import Collection, Mapping
+import json
+import os
+import tempfile
+import time
+from collections.abc import Collection, Iterable, Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from src.core import variants
 from src.engine.contestants import Contestant, parse_contestants
+
+SEEN_FILE_VERSION = 1
+"""Version of the shared novelty seen file (versioned JSON, atomic, never inside saves/)."""
+
+_SEEN_LOCK_SECONDS = 30.0
+"""How long a seen-file lock may live before it is considered orphaned (and the wait cap)."""
+
+_SEEN_LOCK_GRACE_SECONDS = 0.25
+"""Grace period for a lock file whose pid/timestamp payload is not readable yet."""
+
+_SEEN_LOCK_POLL_SECONDS = 0.05
+"""Sleep between seen-file lock acquisition attempts."""
+
+
+def move_signatures(entries: Iterable[str]) -> list[str]:
+    """Raw move signatures for greedy ``params['seen']`` (``move:`` prefix stripped, sorted)."""
+    return sorted({entry[len("move:"):] for entry in entries if entry.startswith("move:")})
+
+
+def inside_saves(path: Path) -> bool:
+    """Whether ``path`` resolves inside a ``saves/`` directory (the seen file must never)."""
+    resolved = path.expanduser().resolve(strict=False)
+    return any(part.lower() == "saves" for part in resolved.parts)
+
+
+def read_seen_file(path: Path) -> tuple[list[str], str | None]:
+    """Reads a versioned seen file: ``(sorted entries, warning)``.
+
+    A missing file is an empty set; a corrupt or older-version file is REPORTED (warning
+    string, never an exception) and treated as empty so a long run continues.
+    """
+    if not path.exists():
+        return [], None
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        return [], f"cannot read seen file {path}: {exc}"
+    try:
+        document = json.loads(text)
+    except ValueError as exc:
+        return [], f"seen file {path} is not valid JSON ({exc}); starting with an empty set"
+    if not isinstance(document, dict):
+        return [], (
+            f"seen file {path} is not a JSON object (got {type(document).__name__}); "
+            "starting with an empty set"
+        )
+    version = document.get("version")
+    if version != SEEN_FILE_VERSION:
+        return [], (
+            f"seen file {path} has unsupported version {version!r} "
+            f"(expected {SEEN_FILE_VERSION}); starting with an empty set"
+        )
+    raw = document.get("entries")
+    if not isinstance(raw, list) or any(not isinstance(item, str) for item in raw):
+        return [], f"seen file {path} has no usable 'entries' list; starting with an empty set"
+    return sorted(set(raw)), None
+
+
+def write_seen_file(path: Path, entries: Iterable[str]) -> Path:
+    """Writes a versioned JSON seen file atomically (same-directory temp file + replace)."""
+    if inside_saves(path):
+        raise ValueError(f"refusing to write the seen file inside saves/: {path}")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    document = {
+        "version": SEEN_FILE_VERSION,
+        "entries": sorted({str(entry) for entry in entries}),
+    }
+    text = json.dumps(document, ensure_ascii=False, indent=1) + "\n"
+    fd, temp_name = tempfile.mkstemp(
+        dir=path.parent, prefix=f".{path.name}.", suffix=".tmp"
+    )
+    temp_path = Path(temp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(text)
+        os.replace(temp_path, path)
+    except BaseException:
+        temp_path.unlink(missing_ok=True)
+        raise
+    return path
+
+
+def _load_lock_payload(lock: Path) -> dict[str, Any] | None:
+    """The ``{"pid", "created"}`` payload of a lock file, or ``None`` when unreadable."""
+    try:
+        text = lock.read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+    if not text:
+        return None
+    try:
+        document = json.loads(text)
+    except ValueError:
+        return None
+    return document if isinstance(document, dict) else None
+
+
+def _pid_alive(pid: int) -> bool:
+    """Whether ``pid`` names a running process (never sends a terminating signal)."""
+    if pid <= 0:
+        return False
+    if pid == os.getpid():
+        return True
+    if os.name == "nt":
+        import ctypes
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        handle = kernel32.OpenProcess(0x1000, False, pid)  # QUERY_LIMITED_INFORMATION
+        if not handle:
+            return bool(ctypes.get_last_error() == 5)  # ACCESS_DENIED: probably alive
+        try:
+            exit_code = ctypes.c_ulong()
+            if not kernel32.GetExitCodeProcess(handle, ctypes.byref(exit_code)):
+                return True
+            return bool(exit_code.value == 259)  # STILL_ACTIVE
+        finally:
+            kernel32.CloseHandle(handle)
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except (PermissionError, OSError):
+        return True
+    return True
+
+
+def _break_stale_lock(lock: Path) -> bool:
+    """Removes an orphaned lock (dead pid or older than the timeout): True = retry acquire."""
+    try:
+        stat = lock.stat()
+    except FileNotFoundError:
+        return True
+    except OSError:
+        return False
+    now = time.time()
+    payload = _load_lock_payload(lock)
+    if payload is not None:
+        pid = payload.get("pid")
+        created = payload.get("created")
+        if isinstance(pid, int) and pid > 0 and not _pid_alive(pid):
+            stale = True
+        elif isinstance(created, (int, float)) and now - float(created) > _SEEN_LOCK_SECONDS:
+            stale = True
+        else:
+            stale = now - stat.st_mtime > _SEEN_LOCK_SECONDS
+    else:
+        # A writer creates the file then writes its payload immediately; only an unreadable
+        # payload older than the grace period is an orphan.
+        stale = now - stat.st_mtime > _SEEN_LOCK_GRACE_SECONDS
+    if not stale:
+        return False
+    try:
+        lock.unlink(missing_ok=True)
+    except OSError:
+        return False
+    return True
+
+
+@contextmanager
+def _seen_lock(path: Path) -> Iterator[None]:
+    """Cross-process lock next to the seen file (O_EXCL lock file, stale locks broken).
+
+    The lock records ``{"pid", "created"}``. A lock whose process is dead or that is older
+    than :data:`_SEEN_LOCK_SECONDS` is broken and re-acquired; the critical section never
+    runs without the lock - if acquisition still fails after the timeout it raises.
+    """
+    lock = path.with_name(f"{path.name}.lock")
+    deadline = time.monotonic() + _SEEN_LOCK_SECONDS + 1.0
+    while True:
+        try:
+            fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        except FileExistsError:
+            if _break_stale_lock(lock):
+                continue
+            if time.monotonic() >= deadline:
+                raise TimeoutError(
+                    f"could not acquire seen file lock {lock} within "
+                    f"{_SEEN_LOCK_SECONDS:.0f}s"
+                ) from None
+            time.sleep(_SEEN_LOCK_POLL_SECONDS)
+            continue
+        try:
+            payload = json.dumps({"pid": os.getpid(), "created": time.time()}) + "\n"
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                handle.write(payload)
+        except BaseException:
+            lock.unlink(missing_ok=True)
+            raise
+        break
+    try:
+        yield
+    finally:
+        lock.unlink(missing_ok=True)
+
+
+def merge_seen_file(path: Path, entries: Iterable[str]) -> tuple[list[str], str | None]:
+    """Union of the file's entries and ``entries``, written back atomically under a lock.
+
+    Returns ``(merged sorted entries, warning about an unreadable existing file)``. No
+    exceptions for a corrupt existing file: it is reported and replaced by the new union.
+    An orphaned lock (dead pid, or older than the timeout) is broken and re-acquired; the
+    merge never writes without holding the lock.
+    """
+    if inside_saves(path):
+        raise ValueError(f"refusing to write the seen file inside saves/: {path}")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    warning: str | None = None
+    with _seen_lock(path):
+        existing, warning = read_seen_file(path)
+        merged = sorted(set(existing) | {str(entry) for entry in entries})
+        write_seen_file(path, merged)
+    return merged, warning
 
 DEFAULT_OUT = Path("arena_reports")
 """Default output directory (git-ignored): reports, failure files and saved games."""
@@ -63,6 +280,12 @@ class ArenaConfig:
     autonomy: bool = True
     # Content set of the whole run (T-0079): official or pax.
     content: str = "official"
+    # Shared novelty seen file (T-0733): read at match start, union written back at match end.
+    seen_file: Path | None = None
+    # Replay-only: the exact seen entries the original match started with (from a failure file).
+    seen_input: tuple[str, ...] | None = None
+    # Legacy replay (a pre-T-0733 failure file with no "seen" key): supply no params["seen"].
+    disable_seen: bool = False
 
     def content_set(self) -> str:
         """The state/registry content set of this run (``official`` or ``pax-1.1``)."""
@@ -116,6 +339,8 @@ class ArenaConfig:
             raise ValueError(f"--iterations must be >= 1 (got {self.iterations}).")
         if self.time_limit is not None and self.time_limit <= 0:
             raise ValueError(f"--time-limit must be > 0 (got {self.time_limit}).")
+        if self.seen_file is not None and inside_saves(self.seen_file):
+            raise ValueError(f"--seen-file must not be inside saves/ (got {self.seen_file}).")
         if self.factions is not None:
             if len(self.factions) != self.players:
                 raise ValueError(
@@ -172,6 +397,8 @@ def config_to_dict(config: ArenaConfig) -> dict[str, Any]:
         "save_games": config.save_games,
         "autonomy": config.autonomy,
         "content": config.content,
+        "seen_file": str(config.seen_file) if config.seen_file is not None else None,
+        "disable_seen": config.disable_seen,
     }
 
 
@@ -189,6 +416,7 @@ def config_from_dict(doc: Mapping[str, Any]) -> ArenaConfig:
         for entry in raw_contestants
     )
     factions = doc.get("factions")
+    seen_file = doc.get("seen_file")
     return ArenaConfig(
         contestants=contestants,
         games=int(doc.get("games", DEFAULT_GAMES)),
@@ -205,6 +433,8 @@ def config_from_dict(doc: Mapping[str, Any]) -> ArenaConfig:
         save_games=bool(doc.get("save_games", False)),
         autonomy=bool(doc.get("autonomy", True)),
         content=str(doc.get("content", "official")),
+        seen_file=None if seen_file is None else Path(str(seen_file)),
+        disable_seen=bool(doc.get("disable_seen", False)),
     )
 
 
@@ -217,7 +447,13 @@ __all__ = [
     "DEFAULT_MAX_ROUNDS",
     "DEFAULT_OUT",
     "DEFAULT_STEP_LIMIT",
+    "SEEN_FILE_VERSION",
     "config_from_dict",
     "config_to_dict",
+    "inside_saves",
+    "merge_seen_file",
+    "move_signatures",
     "parse_contestants",
+    "read_seen_file",
+    "write_seen_file",
 ]

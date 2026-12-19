@@ -21,7 +21,14 @@ import pytest
 from src import config as project_config
 from src.api.context import MAP_META_KEY as API_MAP_META_KEY
 from src.arena import match as arena_match
-from src.arena.config import ArenaConfig, Contestant, parse_contestants
+from src.arena.config import (
+    SEEN_FILE_VERSION,
+    ArenaConfig,
+    Contestant,
+    parse_contestants,
+    read_seen_file,
+    write_seen_file,
+)
 from src.arena.match import (
     VALID_REASONS,
     LoopGuard,
@@ -766,3 +773,182 @@ def test_a_failing_report_keeps_the_raw_match_results(
     replay_config, replay_match = replay_document(raw[0])
     assert replay_match.seed == result.seed
     assert replay_config.players == config.players
+
+
+# --- Novelty seen feed (T-0733) ---------------------------------------------------------------
+
+
+def test_arena_passes_seen_only_to_novelty_contestants(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    requests: list[tuple[str, dict[str, Any]]] = []
+    original_decide = compute.decide
+
+    def recording_decide(
+        request: DecisionRequest, context: DecisionContext
+    ) -> DecisionResult:
+        requests.append((request.observation.player_id, dict(request.params)))
+        return original_decide(request, context)
+
+    monkeypatch.setattr(compute, "decide", recording_decide)
+    seen_path = tmp_path / "seen.json"
+    write_seen_file(seen_path, ["move:phase:ACTION|tactical_activate"])
+    contestants = (
+        Contestant("novelty", "greedy", {"novelty": 1}),
+        Contestant("plain", "greedy"),
+        Contestant("random", "random"),
+    )
+    config = _config(
+        tmp_path,
+        contestants=contestants,
+        iterations=1,
+        step_limit=15,
+        seen_file=seen_path,
+    )
+    match = Match(
+        seed=1,
+        start=0,
+        rotation=0,
+        factions=("sol", "hacan", "xxcha"),
+        contestants=contestants,
+    )
+
+    result = play_match(config, match)
+
+    assert result.steps > 0
+    by_seat: dict[str, list[dict[str, Any]]] = {}
+    for player_id, params in requests:
+        by_seat.setdefault(player_id, []).append(params)
+    assert by_seat.get("p1"), requests
+    assert by_seat.get("p2"), requests
+    assert all("seen" in params for params in by_seat["p1"])
+    assert all(isinstance(params["seen"], list) for params in by_seat["p1"])
+    assert all("seen" not in params for params in by_seat["p2"])
+    assert all("seen" not in params for params in by_seat["p3"])
+    assert any(entry.startswith("move:") for entry in result.seen)
+    entries, warning = read_seen_file(seen_path)
+    assert warning is None
+    assert set(entries) <= set(result.seen) | {"move:phase:ACTION|tactical_activate"}
+    assert json.loads(seen_path.read_text(encoding="utf-8"))["version"] == SEEN_FILE_VERSION
+
+
+def test_arena_failure_file_stores_seen_and_replay_uses_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen_path = tmp_path / "seen.json"
+    initial = ["move:phase:ACTION|tactical_activate"]
+    write_seen_file(seen_path, initial)
+    contestants = (
+        Contestant("novelty", "greedy", {"novelty": 1}),
+        Contestant("random", "random"),
+    )
+    config = _config(
+        tmp_path,
+        contestants=contestants,
+        iterations=1,
+        step_limit=4,
+        seen_file=seen_path,
+    )
+    match = Match(
+        seed=1,
+        start=0,
+        rotation=0,
+        factions=("sol", "hacan", "xxcha"),
+        contestants=(contestants[0], contestants[1], contestants[1]),
+    )
+    result = play_match(config, match)
+
+    assert not result.valid and result.reason == "step_limit"
+    assert result.failure_file is not None
+    document = json.loads(Path(result.failure_file).read_text(encoding="utf-8"))
+    assert document["seen"] == initial
+
+    # The match merged its reached moves into the shared file; replay must still start from the
+    # document's stored input, not from the now-larger file.
+    reached, _warning = read_seen_file(seen_path)
+    assert len(reached) >= len(initial)
+    replayed_config, replayed_match = replay_document(Path(result.failure_file))
+    assert replayed_config.seen_input == tuple(initial)
+    replayed = play_match(replayed_config, replayed_match)
+    assert replayed.reason == result.reason
+
+
+def test_arena_old_failure_without_seen_replays_without_seen(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    contestants = (
+        Contestant("novelty", "greedy", {"novelty": 1}),
+        Contestant("random", "random"),
+    )
+    config = _config(
+        tmp_path,
+        contestants=contestants,
+        iterations=1,
+        step_limit=3,
+    )
+    match = Match(
+        seed=1,
+        start=0,
+        rotation=0,
+        factions=("sol", "hacan", "xxcha"),
+        contestants=(contestants[0], contestants[1], contestants[1]),
+    )
+    result = play_match(config, match)
+    assert result.failure_file is not None
+    document = json.loads(Path(result.failure_file).read_text(encoding="utf-8"))
+    assert "seen" in document
+    # Simulate a pre-T-0733 failure file: no "seen" key and no new config keys.
+    document.pop("seen", None)
+    document["config"].pop("seen_file", None)
+    document["config"].pop("disable_seen", None)
+    old_path = tmp_path / "old_failure.json"
+    old_path.write_text(json.dumps(document), encoding="utf-8")
+
+    replayed_config, replayed_match = replay_document(old_path)
+    assert replayed_config.disable_seen is True
+    requests: list[DecisionRequest] = []
+    original_decide = compute.decide
+
+    def recording_decide(
+        request: DecisionRequest, context: DecisionContext
+    ) -> DecisionResult:
+        requests.append(request)
+        return original_decide(request, context)
+
+    monkeypatch.setattr(compute, "decide", recording_decide)
+    replayed = play_match(replayed_config, replayed_match)
+
+    assert replayed.reason == "step_limit"
+    assert requests
+    assert all("seen" not in request.params for request in requests)
+
+
+def test_arena_corrupt_seen_file_is_reported_not_crashing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    seen_path = tmp_path / "seen.json"
+    seen_path.write_text("{broken", encoding="utf-8")
+    contestants = (
+        Contestant("novelty", "greedy", {"novelty": 1}),
+        Contestant("random", "random"),
+    )
+    config = _config(
+        tmp_path,
+        contestants=contestants,
+        iterations=1,
+        step_limit=3,
+        seen_file=seen_path,
+    )
+    match = Match(
+        seed=1,
+        start=0,
+        rotation=0,
+        factions=("sol", "hacan", "xxcha"),
+        contestants=(contestants[0], contestants[1], contestants[1]),
+    )
+
+    result = play_match(config, match)
+
+    assert result.reason == "step_limit"
+    assert "not valid JSON" in capsys.readouterr().err
+    assert json.loads(seen_path.read_text(encoding="utf-8"))["version"] == SEEN_FILE_VERSION

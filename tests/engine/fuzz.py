@@ -68,13 +68,19 @@ import traceback
 import zlib
 from collections import Counter, deque
 from collections.abc import Callable, Iterable, Iterator
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, Future, ProcessPoolExecutor, wait
 from copy import deepcopy
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
-from src.arena.config import DEFAULT_ITERATIONS
+from src.arena.config import (
+    DEFAULT_ITERATIONS,
+    inside_saves,
+    merge_seen_file,
+    move_signatures,
+    read_seen_file,
+)
 from src.arena.match import arena_registry
 from src.core import (
     actor,
@@ -113,11 +119,19 @@ from src.engine.actions import ACTION_KINDS, Action, apply_and_settle
 from src.engine.contestants import Contestant, _starts_contestant, parse_contestants
 from src.engine.legal import legal_actions
 from src.engine.observation import observe
+from src.engine.signature import action_signature
 from tests.engine.driver import BotTable, Report, SeatPolicy
 
 _HISTORY = 30
 _TOKEN_UNITS = frozenset({"fighter", "infantry"})  # replacement tokens: no plastic limit
 SEED_CORPUS = Path(__file__).with_name("fuzz_seeds.json")
+
+
+class _UnsetSeen:
+    """Sentinel: ``run_game`` was called without ``seen`` (fresh run auto-tracks greedy)."""
+
+
+_UNSET_SEEN = _UnsetSeen()
 
 # ``--content`` label -> content-set id (``core/variants.py``). The CLI says ``pax``; the state
 # and the registry use the manifest id (``pax-1.1``).
@@ -411,6 +425,7 @@ def seat_policies(
     iterations: int,
     table_ref: list[BotTable],
     stats: SeatStats | None = None,
+    seen: set[str] | None = None,
 ) -> dict[str, SeatPolicy]:
     """Per-seat policies for every non-catalog seat (``p1``...); catalog seats fall back.
 
@@ -419,6 +434,8 @@ def seat_policies(
     (game seed, this seat's decision ordinal, seat), max_iterations=iterations, placements)``
     and ``compute.decide`` with ``DecisionContext(engine, Budget(max_iterations), Random(seed))``;
     an algorithm exception falls back to ``compute.default_result`` and is recorded in ``stats``.
+    ``seen`` is the live prefixed seen set (T-0733): greedy seats receive its ``move:`` entries
+    (prefix stripped) in ``params["seen"]``, so novelty searches the moves already reached.
     """
     stats = stats if stats is not None else SeatStats()
     policies: dict[str, SeatPolicy] = {}
@@ -432,6 +449,7 @@ def seat_policies(
             table_ref=table_ref,
             steps=itertools.count(),
             stats=stats,
+            seen=seen,
         )
     return policies
 
@@ -444,6 +462,7 @@ def _algorithm_seat_policy(
     table_ref: list[BotTable],
     steps: Iterator[int],
     stats: SeatStats,
+    seen: set[str] | None = None,
 ) -> SeatPolicy:
     algorithm = contestant.algorithm
     params = dict(contestant.params)
@@ -460,11 +479,14 @@ def _algorithm_seat_policy(
         table = table_ref[0]
         ctx = table.ctx()
         step = next(steps)
+        request_params = dict(params)
+        if algorithm == "greedy" and seen is not None:
+            request_params["seen"] = move_signatures(seen)
         request = compute.DecisionRequest(
             observation=observe(state, ctx, player_id),
             legal=tuple(candidates),
             algorithm=algorithm,
-            params=dict(params),
+            params=request_params,
             seed=_decision_seed(seed, step, player_id),
             max_iterations=iterations,
             placements=tuple(ctx.grid.to_placements()),
@@ -643,6 +665,11 @@ class GameResult:
     failure_file: str | None = None
     from_save: str | None = None  # --from-saves: the save that started the game
     from_seq: int | None = None  # the chosen snapshot seq in that save
+    # T-0733 novelty feed: prefixed entries reached in this game (union with its seen input).
+    seen: list[str] = field(default_factory=list)
+    # Entries this game added that were not already in the run's merged set (parent sets it;
+    # direct ``run_game`` calls count against their own ``seen`` input).
+    new_seen: int = 0
     seconds: float = 0.0
 
 
@@ -1815,6 +1842,7 @@ class _Probe:
         illegal: float = 0.0,
         rng: random.Random | None = None,
         windows: WindowDump | None = None,
+        seen: set[str] | None = None,
     ) -> None:
         self.table_ref = table_ref
         self.history: deque[dict[str, Any]] = deque(maxlen=_HISTORY)
@@ -1830,17 +1858,31 @@ class _Probe:
         self.illegal_stats: Counter[str] = Counter()
         self.start_state: GameState | None = None
         self.windows = windows
+        self.seen = seen  # live per-game seen set (T-0733); None = tracking off
+
+    def _add_window(self, state: GameState) -> None:
+        if self.seen is None or not self.table_ref:
+            return
+        window = decision_window(state, self.table_ref[0].registry)
+        if window is not None:
+            self.seen.add(f"window:{window.key}")
 
     def start(self, state: GameState) -> None:
         self.start_state = state
         self.invariants = Invariants(state, self.table_ref[0].registry)
         if self.windows is not None and self.table_ref:
             self.windows.maybe(state, self.table_ref[0], 0)
+        self._add_window(state)
 
     def __call__(self, action: Action) -> None:
         table = self.table_ref[0]
         self.history.append(action.model_dump(mode="json"))
         self.steps += 1
+        if self.seen is not None:
+            decision_state = table.pre_state if table.pre_state is not None else table.state
+            observation = observe(decision_state, table.ctx(), action.player_id)
+            self.seen.add("move:" + action_signature(action, observation))
+            self._add_window(table.state)
         web_data_step = self.steps % self.web_data_every == 0
         roundtrip_step = self.steps % self.roundtrip_every == 0
         reload_step = self.reload_every > 0 and self.steps % self.reload_every == 0
@@ -2047,6 +2089,7 @@ def run_game(
     from_save: str | Path | None = None,
     from_round: int | None = None,
     from_seq: int | None = None,
+    seen: Iterable[str] | None | _UnsetSeen = _UNSET_SEEN,
 ) -> GameResult:
     """One random game; every exception/mismatch/stall is stored as ``failure``.
 
@@ -2074,6 +2117,20 @@ def run_game(
         params["from_save"] = str(from_save)
         params["from_round"] = from_round
         params["from_seq"] = from_seq
+    seen_input: list[str] = []
+    if isinstance(seen, _UnsetSeen):
+        seen_supplied = False
+        auto_track_seen = True
+    elif seen is None:
+        # Legacy replay (an old failure bundle without "seen"): no params["seen"] at all,
+        # so greedy novelty stays off exactly as before T-0733.
+        seen_supplied = False
+        auto_track_seen = False
+    else:
+        seen_supplied = True
+        auto_track_seen = False
+        seen_input = sorted({str(entry) for entry in seen})
+        params["seen"] = seen_input
     if rounds is not None and rounds < 1:
         raise ValueError(f"rounds must be >= 1 (got {rounds}): 0 would end the game instantly")
     if iterations is not None and iterations < 1:
@@ -2168,6 +2225,13 @@ def run_game(
         else []
     )
     seat_texts = [_contestant_text(contestant) for contestant in lineup]
+    # Track the per-game seen set when a seen input is supplied, or on a fresh run (no explicit
+    # seen argument) with a greedy seat that can use novelty; an explicit seen=None replay keeps
+    # the pre-T-0733 behaviour and the default catalog path stays untouched.
+    track_seen = seen_supplied or (
+        auto_track_seen and any(contestant.algorithm == "greedy" for contestant in lineup)
+    )
+    seen_set: set[str] | None = set(seen_input) if track_seen else None
     if components:
         install_usage_counters()
     used_before = set(_USAGE)
@@ -2196,6 +2260,7 @@ def run_game(
         illegal=illegal,
         rng=random.Random(seed * 7919 + 1),
         windows=dump,
+        seen=seen_set,
     )
     policy = scenario_policy(preset, rng, _StateCache(table_ref))
     seat_stats = SeatStats()
@@ -2206,6 +2271,7 @@ def run_game(
             iterations=resolved_iterations,
             table_ref=table_ref,
             stats=seat_stats,
+            seen=seen_set,
         )
         if lineup
         else {}
@@ -2292,6 +2358,11 @@ def run_game(
     result.algorithm_fallback_examples = seat_stats.examples
     result.rejections = len(report.rejections)
     result.usage = sorted(set(_USAGE) - used_before)
+    if seen_set is not None:
+        for usage_key in result.usage:
+            seen_set.add("component:" + usage_key.split(":", 1)[-1])
+        result.seen = sorted(seen_set)
+        result.new_seen = len(_novelty_entries(set(result.seen) - set(seen_input)))
     if dump is not None:
         result.windows = dump.entries
     if table_ref:
@@ -2441,6 +2512,13 @@ _REPLAY_KEYS = (
     "seats", "iterations", "from_save", "from_round", "from_seq",
 )
 
+_SEEN_PREFIXES = ("move:", "window:", "component:")
+
+
+def _novelty_entries(entries: Iterable[str]) -> set[str]:
+    """Seen-file entries that count for the saturation stop (moves, windows, components)."""
+    return {entry for entry in entries if entry.startswith(_SEEN_PREFIXES)}
+
 
 def _worker_init(content_set: str) -> None:
     global _WORKER_REGISTRY
@@ -2490,12 +2568,17 @@ def _jobs(args: argparse.Namespace) -> list[tuple[int, dict[str, Any]]]:
         # The bundle stores the arguments as passed; the resolved round count makes a bundle
         # written without --rounds replay for as long as the original game ran.
         rounds = (doc.get("resolved") or {}).get("rounds") or params.get("rounds")
-        return [(int(doc["seed"]), {**common, **params,
-                                    "content_set": content_set_of(
-                                        doc.get("content_set"), content_set
-                                    ),
-                                    "rounds": rounds,
-                                    "scenario": doc.get("scenario", "mixed")})]
+        job: dict[str, Any] = {
+            **common,
+            **params,
+            "content_set": content_set_of(doc.get("content_set"), content_set),
+            "rounds": rounds,
+            "scenario": doc.get("scenario", "mixed"),
+        }
+        # A bundle written before T-0733 has no "seen" key: pass seen=None explicitly so the
+        # replay keeps the old greedy behaviour instead of the engine's fresh-run default.
+        job.setdefault("seen", None)
+        return [(int(doc["seed"]), job)]
     if args.from_saves is not None:
         files = from_save_files(Path(args.from_saves))
         scenarios = list(SCENARIOS) if args.scenario == "all" else [args.scenario]
@@ -2542,21 +2625,126 @@ def _jobs(args: argparse.Namespace) -> list[tuple[int, dict[str, Any]]]:
     ]
 
 
+def _run_tracks_seen(
+    args: argparse.Namespace, jobs: list[tuple[int, dict[str, Any]]]
+) -> bool:
+    """Whether this run keeps and feeds the shared seen set (T-0733)."""
+    if getattr(args, "seen_file", None) is not None:
+        return True
+    if getattr(args, "stop_when_stale", None) is not None:
+        return True
+    for _seed, kwargs in jobs:
+        if kwargs.get("seen") is not None:
+            return True
+        seats = kwargs.get("seats")
+        if isinstance(seats, str) and "greedy" in seats:
+            return True
+    return False
+
+
 def _run_all(
     args: argparse.Namespace, jobs: list[tuple[int, dict[str, Any]]]
 ) -> Iterable[GameResult]:
     content_set = content_set_of(args.content)
-    if args.jobs > 1 and len(jobs) > 1:
-        with ProcessPoolExecutor(
-            max_workers=args.jobs, initializer=_worker_init, initargs=(content_set,)
-        ) as pool:
-            yield from pool.map(_worker_run, jobs)
-        return
-    registry = arena_registry(content_set)
-    for seed, kwargs in jobs:
-        yield run_game(
-            _registry_for(str(kwargs.get("content_set", content_set)), registry), seed, **kwargs
-        )
+    seen_file: Path | None = getattr(args, "seen_file", None)
+    stop_k: int | None = getattr(args, "stop_when_stale", None)
+    deterministic = bool(getattr(args, "deterministic_seen", False))
+    track = _run_tracks_seen(args, jobs)
+    initial_seen: list[str] = []
+    if track and seen_file is not None:
+        initial_seen, warning = read_seen_file(seen_file)
+        if warning is not None:
+            print(f"[seen] {warning}", file=sys.stderr, flush=True)
+    global_seen: set[str] = set(initial_seen)
+    fixed_seen: set[str] = set(initial_seen)
+    stale = 0
+    stopped = False
+
+    def prepare(seed: int, kwargs: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        job_kwargs = dict(kwargs)
+        if track and "seen" not in job_kwargs:
+            base = fixed_seen if deterministic else global_seen
+            job_kwargs["seen"] = sorted(base)
+        return seed, job_kwargs
+
+    def record(result: GameResult) -> None:
+        nonlocal stale, stopped
+        if not track:
+            return
+        # Even with --deterministic-seen (each game starts only from the file content), novelty
+        # is measured against the run's merged set: an entry another game already discovered
+        # counts as stale for this game and increments --stop-when-stale.
+        new_all = set(result.seen) - global_seen
+        global_seen.update(result.seen)
+        new_novelty = _novelty_entries(new_all)
+        result.new_seen = len(new_novelty)
+        if new_novelty:
+            stale = 0
+        else:
+            stale += 1
+        if stop_k is not None and not stopped and stale >= stop_k:
+            stopped = True
+            print(
+                f"[seen] stopping: {stale} finished game(s) in a row added nothing new "
+                f"(--stop-when-stale {stop_k})",
+                flush=True,
+            )
+
+    def flush_seen() -> None:
+        if track and seen_file is not None:
+            try:
+                _merged, warning = merge_seen_file(seen_file, global_seen)
+                if warning is not None:
+                    print(f"[seen] {warning}", file=sys.stderr, flush=True)
+            except Exception as exc:  # noqa: BLE001 - a bad path is reported, not a crash
+                print(
+                    f"[seen] could not write seen file {seen_file}: {exc}",
+                    file=sys.stderr,
+                    flush=True,
+                )
+
+    try:
+        if getattr(args, "jobs", 1) > 1 and len(jobs) > 1:
+            with ProcessPoolExecutor(
+                max_workers=args.jobs, initializer=_worker_init, initargs=(content_set,)
+            ) as pool:
+                pending: dict[Future[GameResult], int] = {}
+                next_index = 0
+                while True:
+                    while (
+                        next_index < len(jobs)
+                        and not stopped
+                        and len(pending) < args.jobs
+                    ):
+                        seed, kwargs = jobs[next_index]
+                        next_index += 1
+                        job_seed, job_kwargs = prepare(seed, kwargs)
+                        pending[pool.submit(_worker_run, (job_seed, job_kwargs))] = (
+                            next_index - 1
+                        )
+                    if not pending:
+                        break
+                    done, _ = wait(set(pending), return_when=FIRST_COMPLETED)
+                    for future in done:
+                        pending.pop(future)
+                        result = future.result()
+                        record(result)
+                        yield result
+            return
+        registry = arena_registry(content_set)
+        for seed, kwargs in jobs:
+            if stop_k is not None and stale >= stop_k:
+                break
+            job_seed, job_kwargs = prepare(seed, kwargs)
+            result = run_game(
+                _registry_for(str(job_kwargs.get("content_set", content_set)), registry),
+                job_seed,
+                **job_kwargs,
+            )
+            record(result)
+            yield result
+    finally:
+        flush_seen()
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -2606,6 +2794,19 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--iterations", type=int, default=None,
         help=f"iteration budget of algorithm seats (default: arena {DEFAULT_ITERATIONS})",
+    )
+    parser.add_argument(
+        "--seen-file", type=Path, default=None, metavar="FILE",
+        help="shared novelty seen file (versioned JSON): read at start, union written at end",
+    )
+    parser.add_argument(
+        "--deterministic-seen", action="store_true",
+        help="each game starts with only the --seen-file content (reproducible across --jobs); "
+             "--stop-when-stale still counts entries new to the merged run as novelty",
+    )
+    parser.add_argument(
+        "--stop-when-stale", type=int, default=None, metavar="K",
+        help="stop scheduling new games after K finished games in a row add no new seen entry",
     )
     parser.add_argument("--corpus", action="store_true", help="seeds from fuzz_seeds.json")
     parser.add_argument("--record", action="store_true", help="append failure seeds to the corpus")
@@ -2702,6 +2903,10 @@ def main(argv: list[str] | None = None) -> int:
         parser.error(f"--roundtrip-every must be >= 1 (got {args.roundtrip_every})")
     if args.reload_every < 0:
         parser.error(f"--reload-every must be >= 0 (got {args.reload_every})")
+    if args.stop_when_stale is not None and args.stop_when_stale < 1:
+        parser.error(f"--stop-when-stale must be >= 1 (got {args.stop_when_stale})")
+    if args.seen_file is not None and inside_saves(args.seen_file):
+        parser.error(f"--seen-file must not be inside saves/ (got {args.seen_file})")
     if args.seats is not None:
         try:
             parse_seats(
@@ -2727,9 +2932,15 @@ def main(argv: list[str] | None = None) -> int:
             if res.resolved.get("seats")
             else ""
         )
+        novelty_text = (
+            f" novelty=+{res.new_seen}"
+            if args.seen_file is not None or args.stop_when_stale is not None
+            else ""
+        )
         print(
             f"{mark} seed={res.seed:<6} {res.scenario:<7} players={len(res.factions)} "
-            f"round={res.rounds} steps={res.steps:<5} {res.seconds:5.1f}s{lineup_text}",
+            f"round={res.rounds} steps={res.steps:<5} {res.seconds:5.1f}s"
+            f"{lineup_text}{novelty_text}",
             flush=True,
         )
         if res.failure is not None:
@@ -2749,6 +2960,9 @@ def main(argv: list[str] | None = None) -> int:
         )
     print("action kinds:", dict(kinds.most_common()))
     print("never seen:", sorted(ACTION_KINDS - set(kinds)))
+    if args.seen_file is not None or args.stop_when_stale is not None:
+        counts = ", ".join(f"seed {res.seed}: +{res.new_seen}" for res in results)
+        print(f"novelty per game: {counts or 'none'}")
     if illegal:
         print("illegal probes:", dict(illegal.most_common()))
     first_rejected: Counter[str] = Counter()

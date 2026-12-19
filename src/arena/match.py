@@ -29,16 +29,24 @@ from __future__ import annotations
 
 import json
 import random
+import sys
 import time
 import traceback
 import zlib
 from collections import deque
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any, cast
 
-from src.arena.config import ArenaConfig, Contestant, config_to_dict
+from src.arena.config import (
+    ArenaConfig,
+    Contestant,
+    config_to_dict,
+    merge_seen_file,
+    move_signatures,
+    read_seen_file,
+)
 from src.core import actor, variants
 from src.core.actor import ActorError
 from src.core.event_store import MAP_META_KEY, EventStore, SnapshotDraft
@@ -51,6 +59,7 @@ from src.core.sources import AGENDA_STANDARD
 from src.engine import compute, simulate
 from src.engine.actions import Action
 from src.engine.observation import observe
+from src.engine.signature import action_signature
 
 VALID_REASONS = frozenset({"winner", "max_rounds"})
 """Match endings that count (every other reason makes the match invalid)."""
@@ -183,6 +192,7 @@ class MatchResult:
     failure_file: str | None = None
     save_file: str | None = None
     content_set: str = variants.OFFICIAL
+    seen: list[str] = field(default_factory=list)
 
     @property
     def match(self) -> Match:
@@ -262,6 +272,14 @@ def match_rng_seed(seed: int) -> int:
 def _example(stats: ContestantStats, text: str) -> None:
     if len(stats.examples) < _EXAMPLES:
         stats.examples.append(text)
+
+
+def wants_seen(params: Mapping[str, Any]) -> bool:
+    """Whether contestant params ask for novelty memory (``novelty > 0``)."""
+    try:
+        return float(params.get("novelty", 0.0)) > 0.0
+    except (TypeError, ValueError):
+        return False
 
 
 def rank_seats(
@@ -344,6 +362,31 @@ def play_match(
     started = now()
     registry = arena_registry(match.content_set)
 
+    supply_seen = not config.disable_seen
+    track_seen = supply_seen and any(
+        wants_seen(contestant.params) for contestant in match.contestants
+    )
+    novelty_seats = (
+        {
+            f"p{index + 1}"
+            for index, contestant in enumerate(match.contestants)
+            if wants_seen(contestant.params)
+        }
+        if supply_seen
+        else set()
+    )
+    if not supply_seen:
+        seen_input = []
+    elif config.seen_input is not None:
+        seen_input = sorted(set(str(entry) for entry in config.seen_input))
+    elif config.seen_file is not None:
+        seen_input, seen_warning = read_seen_file(config.seen_file)
+        if seen_warning is not None:
+            print(f"arena: {seen_warning}", file=sys.stderr, flush=True)
+    else:
+        seen_input = []
+    match_seen: set[str] = set(seen_input)
+
     if len(match.contestants) != len(match.factions):
         raise ValueError(
             f"Match {match.name} has {len(match.contestants)} contestants "
@@ -418,11 +461,14 @@ def play_match(
             for player_id, legal in table.iter_seats():
                 record = by_player[player_id]
                 contestant_stats = stats[record.label]
+                request_params = dict(record.params)
+                if track_seen and player_id in novelty_seats:
+                    request_params["seen"] = move_signatures(match_seen)
                 request = compute.DecisionRequest(
                     observation=observe(table.state, table.context(), player_id),
                     legal=tuple(legal),
                     algorithm=record.algorithm,
-                    params=dict(record.params),
+                    params=request_params,
                     seed=_decision_seed(match.seed, step, player_id),
                     max_iterations=config.iterations,
                     deadline_s=config.time_limit,
@@ -479,6 +525,8 @@ def play_match(
                         _example(contestant_stats, f"rejected {kind} {action.kind}: {exc}")
                         continue
                     history.append(action.model_dump(mode="json"))
+                    if track_seen:
+                        match_seen.add("move:" + action_signature(action, request.observation))
                     if config.save_games:
                         snapshots.append((table.state, action.kind))
                     moved = True
@@ -554,7 +602,19 @@ def play_match(
         stats=stats,
         seconds=now() - started,
         content_set=match.content_set,
+        seen=sorted(match_seen) if track_seen else [],
     )
+    if track_seen and config.seen_file is not None:
+        try:
+            _merged, seen_warning = merge_seen_file(config.seen_file, match_seen)
+            if seen_warning is not None:
+                print(f"arena: {seen_warning}", file=sys.stderr, flush=True)
+        except Exception as exc:  # noqa: BLE001 - a broken path is reported, not a crash
+            print(
+                f"arena: could not write seen file {config.seen_file}: {exc}",
+                file=sys.stderr,
+                flush=True,
+            )
     if not valid:
         result.failure_file = str(
             _write_failure(
@@ -567,6 +627,7 @@ def play_match(
                 history=list(history),
                 traceback_text=failure_traceback,
                 registry=registry,
+                seen_input=sorted(seen_input),
             )
         )
     if config.save_games:
@@ -585,6 +646,7 @@ def _write_failure(
     history: list[dict[str, Any]],
     traceback_text: str | None,
     registry: StaticDataRegistry,
+    seen_input: Sequence[str] = (),
 ) -> Path:
     """Writes everything needed to reproduce an invalid match (T-0010 step 6)."""
     waits, waits_text = _waits(final, registry)
@@ -599,6 +661,7 @@ def _write_failure(
         "traceback": traceback_text,
         "config": config_to_dict(config),
         "match": match_to_dict(match),
+        "seen": list(seen_input),
         "seats": [asdict(seat) for seat in result.seats],
         "last_actions": history,
         "pre_state": pre_state.model_dump(mode="json"),
@@ -696,7 +759,17 @@ def replay_document(path: Path) -> tuple[ArenaConfig, Match]:
     config_doc = document.get("config")
     if not isinstance(config_doc, dict):
         raise ValueError(f"{path} has no 'config' section.")
-    return config_from_dict(config_doc), match_from_dict(match_doc)
+    config = config_from_dict(config_doc)
+    seen = document.get("seen")
+    if isinstance(seen, list):
+        config = replace(
+            config, seen_input=tuple(str(entry) for entry in seen), disable_seen=False
+        )
+    elif "match" in document:
+        # A failure file written before T-0733 has no "seen" key: replay the old behaviour
+        # (no params["seen"], so greedy novelty stays off even with novelty > 0).
+        config = replace(config, seen_input=None, disable_seen=True)
+    return config, match_from_dict(match_doc)
 
 
 __all__ = [
@@ -712,8 +785,10 @@ __all__ = [
     "arena_variants",
     "match_from_dict",
     "match_to_dict",
+    "move_signatures",
     "play_match",
     "rank_seats",
     "replay_document",
     "shared_wins",
+    "wants_seen",
 ]

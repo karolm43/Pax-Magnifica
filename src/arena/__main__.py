@@ -144,6 +144,9 @@ def _parser() -> argparse.ArgumentParser:
                         help=f"output directory (default {DEFAULT_OUT})")
     parser.add_argument("--save-games", action="store_true",
                         help="write every match as a normal save (opens with --save FILE)")
+    parser.add_argument("--seen-file", type=Path, default=None, metavar="FILE",
+                        help="shared novelty seen file for contestants with novelty > 0: "
+                             "read at match start, union written back at match end")
     parser.add_argument("--list", action="store_true", help="list registered algorithms")
     parser.add_argument("--replay", type=Path, default=None, metavar="FILE",
                         help="repeat one match from a report or a failure file")
@@ -195,6 +198,7 @@ def _config_from_args(args: argparse.Namespace) -> ArenaConfig:
         save_games=args.save_games,
         autonomy=bool(getattr(args, "autonomy", True)),  # replays keep their own config
         content=args.content,
+        seen_file=args.seen_file,
     )
     config.validate(known)
     return config
