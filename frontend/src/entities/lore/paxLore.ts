@@ -13,16 +13,16 @@ const leader: LoreMap = {};
 
 /** Agendas (official deck + new Absol cards). */
 const agenda: LoreMap = {
-  "absol_affirmation": "The Hacan envoy wrapped her signed pledge in green silk and sent it up to the throne, as the new law required of every delegation. She had picked the one she least expected to need.", // Affimation of Divine Right [ABS]
-  "absol_spending": "The Council's grant reached Jord in a sealed strongbox. The Sol quartermaster had spent it on hull plate before the courier's ship had finished refuelling.", // Discretionary Spending [ABS]
-  "absol_emergency1": "\"Before you adjourn, Speaker.\" The archive page was still catching his breath, a sealed docket pressed to his chest, and half the delegations already had their coats on.", // Emergency Session [ABS]
-  "absol_emergency2": "Ushers went back through the residence wing knocking on doors. Most delegations came; the Hacan sent a junior clerk with a proxy and a note asking to be woken only for a tie.", // Emergency Session [ABS]
-  "absol_emergency3": "The tally boards lit up a little after midnight. Nobody had eaten, and the Speaker had stopped pretending to read the amendments.", // Emergency Session [ABS]
-  "absol_emergency4": "The night session ended with the new law passed and a courier already carrying it to the border. The garrison it was meant to save had surrendered an hour before.", // Emergency Session [ABS]
+  "absol_affirmation": "The clerk read the clause twice before inking it into the Roll of Sovereign Rights: whoever held the throne would collect one sealed writ from every delegation each cycle. Muad Di Faruuq stacked the envelopes without opening a single one.", // Affimation of Divine Right [ABS]
+  "absol_spending": "The appropriations window opened at the third bell, and the delegations queued along the vault corridor with their tax rolls in hand. \"Draw what your worlds are worth,\" the clerk said, \"and not a chit more.\"", // Discretionary Spending [ABS]
+  "absol_emergency1": "An archive page ran the length of the lower corridor with a wax-sealed docket pressed to his chest. An hour after the lamps went out, the Speaker's staff opened the rotunda side door. \"The floor is not closed,\" he said, out of breath.", // Emergency Session [ABS]
+  "absol_emergency2": "Only a handful of delegations remained in the rotunda as the Speaker's gavel came down again. The ushers had already begun stacking the unused voting slates when a clerk set one more sealed docket on the lectern.", // Emergency Session [ABS]
+  "absol_emergency3": "A courier came in through the side gate with the new docket under a leather cover and would not set it down until the Speaker lifted her seal ring from the box. \"One more,\" she said, and broke the wax.", // Emergency Session [ABS]
+  "absol_emergency4": "The gallery lamps were relit before dawn, and the pages carried fresh slates down every aisle. The Speaker turned the last sealed docket face up and waited for the chamber to wake.", // Emergency Session [ABS]
   "absol_hyperlane": "The navigators inked the new lane across three empty systems on the Core chart, and the first freighters cut their drives to drift through on momentum alone. A Letnev picket captain watched the convoy pass his bow and did not call the guns.", // Hyperlane Development Program [ABS]
-  "absol_pax": "On the border picket, the gunnery chief took the firing keys out of the console and hung them on a hook by the hatch. Through the scope she watched her opposite number do the same, and neither of them moved away from the hook.", // Pax Magnifica, Bellum Gloriosum [ABS]
-  "absol_sites": "The foreman read out the new permit schedule to the dig crew. Breaking ground on a factory world now needed a councillor's signature, and on a cultural world it needed two. Behind him, the drills on Emelpar had already gone quiet.", // Preservation of Historical Sites [ABS]
-  "absol_limits": "The former Speaker's daughter asked if she could keep the gavel's travel case, since her mother would not be needing it again. It sat on her shelf for years, full of seashells.", // Term Limits [ABS]
+  "absol_pax": "The ceasefire writs moved bench to bench before the Speaker finished the reading, each delegation passing its own to a rival across the aisle. Viscount Unlenn signed his without reading it and handed it to the Sol envoy.", // Pax Magnifica, Bellum Gloriosum [ABS]
+  "absol_sites": "The foreman held up the new permit and read the fees aloud: one sealed writ of tribute for an industrial site, two for anything the survey charts marked cultural. Behind him the drills on the Emelpar dig had gone quiet.", // Preservation of Historical Sites [ABS]
+  "absol_limits": "The clerk pinned the rotation list beside the Speaker's chair and struck through every name that had already held the gavel. When the next name was read, the former Speakers rose and left the floor to their replacements.", // Term Limits [ABS]
 };
 
 /** Promissory notes. */
@@ -58,7 +58,7 @@ const feature: LoreMap = {};
 
 /** Faction units (flagships, mechs, unique ships/ground forces). */
 const unit: LoreMap = {
-  "plenaryorbital": "When the ring's furnaces were lit for the first time, the Gashlai crews on the dock decks opened their visors to feel the heat on their faces.", // Plenary Orbital [ABS]
+  "plenaryorbital": "The ring was raised to seat every delegation of the Lazax Plenary at once, and its berths still hold that many hulls. No outside delegation has ever delivered a writ aboard it.", // Plenary Orbital [ABS]
   "tyrantslament": "It takes no orders from any admiral or court. Fleets that chart a way around a dying star find the black hull already waiting on the far side.", // Tyrant's Lament [ABS]
 };
 
@@ -71,10 +71,10 @@ const actionCard: LoreMap = {
 const relic: LoreMap = {
   "lightrailordnance": "A single sparkle was the only warning the Yin fleet had before a massive hole had been punched through the hull of the Van Hague.\nThen, searing light.", // Lightrail Ordnance [BSP]
   "absol_luxarchtreatise": "The brass-bound Treatise lay open on the admiral's plotting table, its margins crowded with the fleet orders of a war ten thousand years old. The admiral ran a finger down a Lazax supply route, then gave the order to throw the entire reserve fleet down it.", // Luxarch Treatise [ABS]
-  "absol_plenaryorbital": "The Gashlai dockmaster walked Magmus all the way round the ring, counting the berths aloud. Magmus heard him out to the last one, then asked where the guns were.", // Plenary Orbital [ABS]
+  "absol_plenaryorbital": "\"Every treaty of the Empire was signed beneath that ring,\" Elder Qanoj said, watching the Plenary settle into its new orbit. \"None of them was ever broken there.\"", // Plenary Orbital [ABS]
   "sigma_forgotten": "With the ability to access alternate realities, The Forgotten seemed to have a preference for those in which it remained undiscovered, at least for a few extra years.", // The Forgotten
-  "absol_syncretone": "", // The Syncretone [ABS]
-  "absol_tyrantslament": "", // Tyrant's Lament [ABS]
+  "absol_syncretone": "The Syncretone sat on the clerk's tray like a dropped button, and the tally board above the chamber jumped the moment the clerk entered it. Two days later, a Hacan convoy slipped through a Letnev blockade without a shot fired.", // The Syncretone [ABS]
+  "absol_tyrantslament": "The Lazax's last emperor laid its keel after he had already lost the throne it was meant to mourn. When the court fled Mecatol, the *Tyrant's Lament* stayed behind. No decree written since has bound it.", // Tyrant's Lament [ABS]
 };
 
 /** Exploration cards. */
