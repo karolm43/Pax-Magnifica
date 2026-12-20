@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { ActivityPlayer } from "@/api/useBoardEditor";
@@ -39,5 +41,16 @@ describe("BreakthroughScene (T-0105)", () => {
       />,
     );
     expect(screen.getByText(sol.text)).toBeInTheDocument();
+  });
+
+  it("puts the ability text on a solid DS box with the player-colour accent (T-0786)", () => {
+    // Read from disk: a `?raw` CSS import is not the source text under vitest.
+    const css = readFileSync(resolve(__dirname, "KeyMomentStage.module.css"), "utf8");
+    const rule = css.match(/\.abilityText\[data-full\]\s*\{([^}]*)\}/)?.[1] ?? "";
+    expect(rule).toMatch(/background:\s*var\(--ds-ground\)/);
+    expect(rule).toMatch(/color:\s*var\(--ds-ink-hi\)/);
+    expect(rule).toMatch(/border-top:[^;]*rgb\(var\(--pc\)\)/);
+    const px = Number(rule.match(/font-size:\s*(\d+(?:\.\d+)?)px/)?.[1]);
+    expect(px).toBeGreaterThanOrEqual(12);
   });
 });

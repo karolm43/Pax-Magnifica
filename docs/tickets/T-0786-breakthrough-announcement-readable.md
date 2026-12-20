@@ -1,7 +1,7 @@
 ---
 id: T-0786
 title: Breakthrough announcement is readable - text on a box
-status: open
+status: done
 owner: designer
 scope: frontend
 created: 2026-12-19
@@ -46,4 +46,24 @@ npx vitest --run <announcement component folder> src/styles
 - Backend; game logic.
 - `frontend/e2e/visual/**` (T-0748), `frontend/src/domains/exploration/**` (T-0775).
 
+## Progress
+
+- Done: box on `.abilityText[data-full]` (only the breakthrough scene uses it) + CSS test; QA green.
+
 ## Result
+
+Files:
+- `frontend/src/domains/game-shell/components/KeyMoments/KeyMomentStage.module.css` - `.abilityText[data-full]`
+  (the `BreakthroughScene` ability text, `KeyMomentStage.tsx:520`) now sits on a solid box: `background: var(--ds-ground)`,
+  1 px `--ds-h22` edge, 3 px player-colour top accent `rgb(var(--pc))` + a faint player-colour glow,
+  `--ds-radius-lg`, padding 14/20, `--ds-font-text` at 16 px (was 14 px), line-height 1.55, max-width 560 px.
+  Contrast pair: **`--ds-ink-hi` on `--ds-ground`** (about 16:1; AA needs 4.5:1). Gold `<b>` emphasis stays.
+- `frontend/src/domains/game-shell/components/KeyMoments/KeyMomentStage.breakthrough.test.tsx` - new case pins the
+  box background, the ink token, the player-colour accent and font >= 12 px.
+
+No markup, behaviour, label, request or z-index change. Raw-colour baseline unchanged (no new literals).
+
+QA (frontend/): `npx tsc --noEmit -p tsconfig.app.json` exit 0; `npx eslint KeyMomentStage.breakthrough.test.tsx`
+exit 0 (ESLint does not lint .css); `npx vitest --run src/domains/game-shell/components/KeyMoments src/styles`:
+31 files, 339 tests passed.
+Skipped: screenshots and e2e (user decision 2026-12-20).

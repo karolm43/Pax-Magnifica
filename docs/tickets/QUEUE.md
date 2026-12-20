@@ -118,7 +118,7 @@ ticketed as T-0761..T-0767.
 | T-0783 toast fits its content (user request 2026-12-19) | designer (`claude-agent/opus#medium`) | one designer at a time | toast component in `frontend/src/ds` / `shared` | done |
 | T-0784 battle window + hand dock side gaps (user request 2026-12-19) | designer (`claude-agent/opus#medium`) | one designer at a time | `frontend/src/domains/combat/**`, hand dock | done |
 | T-0785 combat unit hover info in a fixed place (user request 2026-12-19) | designer (`claude-agent/opus#medium`) | T-0784 | `frontend/src/domains/combat/**` | done |
-| T-0786 breakthrough announcement readable box (user request 2026-12-19) | designer (`claude-agent/opus#medium`) | one designer at a time | breakthrough announcement component | open - last UI pass, NO screenshots, one pass (user 2026-12-20) |
+| T-0786 breakthrough announcement readable box (user request 2026-12-19) | designer (`claude-agent/opus#medium`) | one designer at a time | breakthrough announcement component | done |
 | T-0787 old test screenshots deleted from local `fuzz_reports/` (images only; rewritten by the user 2026-12-20 - git untouched) | orchestrator | no e2e / fuzz run active | `fuzz_reports/**` (local, git-ignored) | open |
 | T-0767 Codex exploration tile shows the lore of every copy (Enigmatic Device ed1 + ed2; rewritten 2026-12-20) | builder | - | `frontend/src/domains/cards/model/cardPoolBrowser.ts`, the Codex tile consumer of `flavor`, their tests | open |
 | T-0768 activity feed backend: legendary ACTION id, no false rider, law-token spender, boost match, Reverse Engineer on empty deck | builder | - | `src/core/activity.py`, `tests/test_activity.py` | done |

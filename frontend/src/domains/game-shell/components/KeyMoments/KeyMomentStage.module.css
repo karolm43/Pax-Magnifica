@@ -165,11 +165,26 @@
   -webkit-line-clamp: 3;
 }
 
-/* Breakthrough (T-0105): the whole ability text, never clamped - the scene runs 7000 ms. */
+/* Breakthrough (T-0105): the whole ability text, never clamped - the scene runs 7000 ms.
+ * T-0786: the text sits on a solid DS box with the player's colour as the accent edge, so it
+ * reads over the rings and the map. Contrast pair: --ds-ink-hi on --ds-ground, ~16:1
+ * (AA needs 4.5:1). */
 .abilityText[data-full] {
   display: block;
   overflow: visible;
   -webkit-line-clamp: unset;
+  max-width: 560px;
+  padding: 14px 20px;
+  border: 1px solid var(--ds-h22);
+  border-top: 3px solid rgb(var(--pc));
+  border-radius: var(--ds-radius-lg);
+  background: var(--ds-ground);
+  box-shadow: 0 0 24px rgb(var(--pc) / 0.25);
+  font-family: var(--ds-font-text);
+  font-size: 16px;
+  line-height: 1.55;
+  color: var(--ds-ink-hi);
+  text-wrap: pretty;
 }
 
 .centerCopy {
