@@ -3008,7 +3008,6 @@ _T0114: dict[str, dict[str, dict[str, int]]] = {
     },
     "src/core/hooks/factions/arborec.py": {
         "<module>": {"bio": 2},
-        "_bio_pax_ready": {"bio": 2},
         "bioplasmosis_pax": {"bio": 4},
         "bioplasmosis_production_cost": {"bio": 3},
     },

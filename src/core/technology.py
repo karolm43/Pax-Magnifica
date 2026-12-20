@@ -1171,14 +1171,6 @@ def owned_cards(state: GameState, player_id: str) -> list[str]:
     return [t for t in player.technologies if t not in copies]
 
 
-def assimilation_owner(state: GameState, tech_id: str) -> str | None:
-    """The player whose Valefar Assimilator copies ``tech_id`` (None: no token on it)."""
-    for pid, player in state.players.items():
-        if tech_id in player.assimilated.values():
-            return pid
-    return None
-
-
 def _unit_upgrade_flag(tech_id: str) -> str:
     """``"true"`` dla ulepszenia jednostki (technologia bez koloru) - filtr ``where`` hooków."""
     registry = rules_hooks.bound_registry()

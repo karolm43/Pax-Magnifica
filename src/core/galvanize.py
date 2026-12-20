@@ -41,17 +41,6 @@ def count(system: SystemState | None, zone: str, player_id: str, base_type: str)
     return max(0, min(raw, _units_in(system, zone, player_id).get(base_type, 0)))
 
 
-def in_system(system: SystemState | None, player_id: str) -> int:
-    """All galvanized units of ``player_id`` in the system (every zone)."""
-    if system is None:
-        return 0
-    return sum(
-        count(system, zone, player_id, base_type)
-        for zone, by_player in system.galvanized_units.items()
-        for base_type in by_player.get(player_id, {})
-    )
-
-
 def of_type(
     system: SystemState | None, player_id: str, base_type: str, *, skip_zone: str | None = None
 ) -> int:

@@ -13,19 +13,11 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Protocol
 
 from src.core.components import AttachmentDef, ComponentCategory, ExplorationDef
 from src.core.game_state import GameState
 from src.core.models import PlanetDef
 from src.core.registry import StaticDataRegistry
-
-
-class PlanetLookup(Protocol):
-    """Cokolwiek, co udostępnia ``planets`` (rejestr albo ``EffectivePlanets``)."""
-
-    @property
-    def planets(self) -> Mapping[str, PlanetDef]: ...
 
 
 @dataclass(frozen=True)

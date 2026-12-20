@@ -1476,17 +1476,6 @@ def _variant_covered(registry: Any) -> set[str]:
     return found
 
 
-def covered_variant_components() -> frozenset[tuple[str, str]]:
-    """(źródło modułu, ``"<kategoria>:<id>"``) wersji wariantów, które mają hook lub efekt."""
-    _ensure_loaded()
-    found = {
-        (h.variant, h.covers)
-        for h in _REGISTRY
-        if h.variant is not None and h.covers is not None
-    }
-    return frozenset(found | set(_VARIANT_EFFECTS) | set(_VARIANT_ABILITIES))
-
-
 # Podgląd skutku efektu (UI: „dotyczy: …"): (stan, rejestr, gracz) -> krótki tekst.
 PreviewFn = Callable[[GameState, Any, str], str]
 _PREVIEWS: dict[str, PreviewFn] = {}

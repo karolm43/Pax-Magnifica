@@ -114,11 +114,6 @@ def _grid(state: GameState) -> HexGrid:
     return board_graph.bound_grid() or grid_from_state(state, _registry())
 
 
-def empyrean_player(state: GameState) -> str | None:
-    """The Empyrean player at the table (owner of the faction notes), or None."""
-    return next((pid for pid, p in sorted(state.players.items()) if p.faction == FACTION), None)
-
-
 def _has_units(state: GameState, player_id: str, position: str) -> bool:
     system = state.systems.get(position)
     if system is None:

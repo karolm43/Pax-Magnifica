@@ -376,16 +376,6 @@ def _bio_pax_routes(
     return routes
 
 
-def _bio_pax_ready(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> bool:
-    player = state.players.get(player_id)
-    return (
-        player is not None
-        and BIOPLASMOSIS in player.technologies
-        and BIOPLASMOSIS not in player.exhausted_technologies
-        and bool(_bio_pax_routes(state, player_id))
-    )
-
-
 def _bio_pax_prefix(src_pos: str, src: str, dst_pos: str, dst: str) -> str:
     return f"bio2:{src_pos}:{src}:{dst_pos}:{dst}"
 

@@ -126,11 +126,6 @@ def _is_nekro(state: GameState, player_id: str) -> bool:
     return _family(state, player_id) == FACTION
 
 
-def nekro_player(state: GameState) -> str | None:
-    """The Nekro player at the table (owner of Antivirus), or None."""
-    return next((pid for pid in sorted(state.players) if _is_nekro(state, pid)), None)
-
-
 def _name(state: GameState, player_id: str) -> str:
     return card_labels.describe_player(state, _registry(), player_id)
 

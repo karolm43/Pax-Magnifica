@@ -212,11 +212,6 @@ def relic_def(registry: StaticDataRegistry, relic_id: str) -> RelicDef:
     return card
 
 
-def relic_text(registry: StaticDataRegistry, relic_id: str) -> str:
-    """Pełny tekst karty reliktu (z assetów)."""
-    return " ".join(relic_def(registry, relic_id).texts.values())
-
-
 def is_action_relic(registry: StaticDataRegistry, relic_id: str) -> bool:
     """Czy relikt ma zdolność „ACTION:” (zagrywaną jako akcja komponentu)."""
     card = registry.catalog.get(ComponentCategory.RELIC, relic_id)

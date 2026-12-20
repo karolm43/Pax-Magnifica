@@ -117,15 +117,6 @@ def placement_of(base_type: str) -> Placement:
     return PLACEMENT_BY_BASE_TYPE[base_type]
 
 
-def async_id_of(base_type: str) -> str:
-    """Oficjalne ``asyncId`` (do grafik) dla danego ``baseType``.
-
-    Raises:
-        KeyError: Gdy ``baseType`` jest nieznany.
-    """
-    return ASYNC_ID_BY_BASE_TYPE[base_type]
-
-
 def is_space_unit(base_type: str) -> bool:
     """Czy jednostka stoi w przestrzeni systemu (statek)."""
     return PLACEMENT_BY_BASE_TYPE.get(base_type) is Placement.SPACE

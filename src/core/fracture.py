@@ -504,12 +504,3 @@ def choose_ingress(
     _settle_pending(new_state, registry, grid)
     announce_ingress_placed(new_state)
     return new_state
-
-
-def pending_candidates(
-    state: GameState, registry: StaticDataRegistry, grid: HexGrid
-) -> dict[str, list[str]]:
-    """Kandydaci per oczekujący kolor (dla UI)."""
-    return {
-        c.color: ingress_candidates(state, registry, grid, c.color) for c in state.fracture.pending
-    }

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from src.core import economy, payment, technology
+from src.core import economy, payment
 from src.core import offer_inputs as oi
 from src.core.components import ComponentCategory
 from src.core.fleet_pool import unit_name
@@ -40,24 +40,6 @@ _DECK_LABELS = {"cultural": "Cultural", "hazardous": "Hazardous", "industrial": 
 
 def _tech_options(techs: list[TechnologyDef]) -> list[dict[str, Any]]:
     return [_option(t.id, card_labels.describe_technology(t)) for t in techs]
-
-
-def _skip_input(state: GameState, registry: StaticDataRegistry, player_id: str) -> Input:
-    """Planety ze specjalnością (i AIDA), którymi można pokryć brakujące prerekwizyty."""
-    options = [
-        _option(planet, _planet_label(state, registry, planet, "skips 1 prerequisite"))
-        for planet in technology.specialty_planets(state, registry, player_id)
-    ]
-    if technology.aida_ready(state, player_id):
-        options.append(_option(technology.AIDA_SKIP, "AI Development Algorithm (unit upgrades)"))
-    return _multi(
-        "skips",
-        "Skips: exhaust to ignore a prerequisite",
-        options,
-        0,
-        len(options),
-        "Only the symbols you are missing; an unnecessary skip is refused.",
-    )
 
 
 @register_effect_inputs("action_cards:arch_expedition")

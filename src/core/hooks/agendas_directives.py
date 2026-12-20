@@ -1020,10 +1020,6 @@ def _redistribution_inputs(
     return [_choice("player", "Player with the fewest victory points to place 1 infantry", options)]
 
 
-def _redistribution_controller(state: GameState, _owner: str, ctx: Mapping[str, Any]) -> str:
-    return str(ctx.get("controller") or ctx.get("speaker") or "")
-
-
 @on_outcome("redistribution", once=True, label="Colonial Redistribution")
 def _redistribution(state: GameState, _pid: str, ctx: Mapping[str, Any]) -> None:
     _redistribution_run(state, {"planet": elected(ctx)})

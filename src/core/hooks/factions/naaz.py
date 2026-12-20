@@ -275,12 +275,6 @@ def fabrication(
                            "no command token in reinforcements - none gained")
 
 
-def _forgery_owner(state: GameState, registry: StaticDataRegistry) -> str | None:
-    from src.core import promissory_play  # lokalnie: promissory_play importuje hooki
-
-    return promissory_play.resolve(state, registry, FORGERY)[1]
-
-
 def _forgery_blocker(state: GameState, registry: StaticDataRegistry, player_id: str
                      ) -> str | None:
     # Pusta talia reliktów NIE blokuje: purge 2 fragmentów bez reliktu (F_naaz_rokha

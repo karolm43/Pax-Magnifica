@@ -146,7 +146,7 @@ ticketed as T-0761..T-0767.
 | T-0810 contract guard: every Activity action has its own feed headline (plan follow-up) | builder | T-0768 (`activity.py`), T-0769 (`describeActivity.tsx`) | `src/core/activity.py` (`ACTIVITY_ACTIONS` only), `+tests/test_activity_contract.py`, `describeActivity.tsx` + its tests only if cases are missing | done |
 | T-0813 bot move refused under the game lock on a stale seq (409 `X-Expected-Seq`) | builder | - | `src/api/bot_runner.py`, `src/api/app.py`, `tests/engine/test_bot_runner.py` | done |
 | T-0814 idle bot loop skips the legal scan on an unchanged, window-free seq | builder | T-0813 (same files) | `src/api/bot_runner.py`, `tests/engine/test_bot_runner.py` | open |
-| T-0815 delete core helpers nothing calls | builder | - | the 16 `src/core/**` files listed in the ticket, `tests/test_pax_literal_guard.py` | open |
+| T-0815 delete core helpers nothing calls | builder | - | the 16 `src/core/**` files listed in the ticket, `tests/test_pax_literal_guard.py` | done |
 | T-0816 tests call the production path; test-only core helpers deleted | builder | T-0815 (shares `fracture.py`, `galvanize.py`, `planet_stats.py`, `relic_actions.py`) | the 11 helper modules + test files listed in the ticket table | open |
 | T-0817 delete five unused frontend modules | builder | - | `frontend/src/domains/objectives/components/ObjectiveSeatMatrix/`, `frontend/src/shared/ui/Shimmer/`, `frontend/src/domains/cards/components/{ExplorationCardBack,RelicDeckCardBack,SecretDeckCardBack}/` | open |
 | T-0818 drop unused `postcss` / `prettier` dev dependencies | builder | T-0748 committed (`frontend/package.json`) | `frontend/package.json`, `frontend/package-lock.json`, `frontend/postcss.config.cjs` | open |

@@ -143,10 +143,6 @@ def _system_label(state: GameState, position: str) -> str:
     return card_labels.describe_system(state, _registry(), position)
 
 
-def ralnel_player(state: GameState) -> str | None:
-    return next((p for p, ps in sorted(state.players.items()) if ps.faction == FACTION), None)
-
-
 # ======================================================================== Survival Instinct
 
 

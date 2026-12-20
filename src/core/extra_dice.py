@@ -127,8 +127,3 @@ def assign_for_units(
     result = assign(other, groups, other_picks)
     result.update(assign(owner, safe, owner_picks))
     return result
-
-
-def as_view(extra: Sequence[ExtraDie]) -> list[dict[str, Any]]:
-    """Źródła dla UI: ``[{key, name, dice}]``."""
-    return [{"key": e.key, "name": e.name, "dice": e.dice} for e in extra]
