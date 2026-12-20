@@ -1,7 +1,7 @@
 ---
 id: T-0812
 title: Combat hit-assignment windows open through one helper; one hit-target parser
-status: open
+status: done
 owner: builder
 scope: backend
 created: 2026-12-20
@@ -85,3 +85,98 @@ uv run mypy src/core/battle.py tests/test_battle.py
 
 - Fixing any cleanup asymmetry (report only); `battle_rerolls.py`; space cannon / invasion bombard windows; T-0800,
   T-0801, T-0811 logic.
+
+## Result
+
+Changed files: `src/core/battle.py` (3430 -> 3409 lines, **-21** net; diff 130 insertions / 151 deletions),
+`tests/test_battle_assign_openers.py` (new, 567 lines). No other files touched; nothing staged/committed.
+
+Implementation:
+- One opener helper `_open_assign_window` (`battle.py:623`) used by `_open_start_assign`, `_open_assign`,
+  `_open_round_end_assign`, `_open_round_start_assign` and `_apply_afb`. Per-path differences are explicit arguments:
+  `source`, `flag`, `neutral`, `clear_on_empty`, `continuation`, `before_open`. `_open_assign` keeps its prevention
+  offer/pause and `_direct_hits_to_non_fighters` before the helper; its `_hits_produced` loop stays in `_open_assign`
+  as the helper's `before_open` callback (it needs the computed queue). `_open_round_start_assign` keeps its `bool`
+  return and its registry-None early return; it sets the returned window via `timing.set_pending_window`.
+- `_hit_target_view(target)` (`battle.py:366`) is the one hit-target parser used by both `_add_hit_target` and
+  `_check_hit_targets`; it keeps `_check_hit_targets`' explicit defaults (`plain_count: None` -> 0, `count` fallback
+  only without `per_type`). Side effect per ticket allowance: `_add_hit_target` with a legacy `plain_count: None`
+  now reads 0 instead of raising `TypeError`.
+- T-0800 Ponytail leftover merged: the plain and per-type `able`/`landed` near-copies in `_check_hit_targets` now go
+  through the nested `room()` helper (`battle.py:500`), with the same formulas for damaged/undamaged/any; both paths
+  are pinned by new `_check_hit_targets` tests below.
+- T-0811 Ponytail leftover removed: `round_end_bombardment = []` in the `round_start_assign` completion branch
+  (`_after_losses`) was clearly dead. `round_end_bombardment` is only written by `add_round_end_hits`
+  (`bombardment=True`, L1Z1X Harrow at COMBAT_ROUND/END) and always cleared through `_open_round_end_assign` or the
+  `round_end_assign` branch of `_after_losses` before the next round starts; round 1 starts empty.
+- Not folded: `_open_round`'s queue is the COMBAT_RETREAT queue (`pid != NEUTRAL` + `retreat_destinations`), and
+  `add_combat_hits`'s sustain-hold reopen opens a single-player `[against]` window in place through
+  `set_pending_window` with no queue/neutral/cleanup step - routing either through the helper would need extra flags
+  and could change behaviour. `battle_rerolls.py` untouched (out of scope).
+
+Characterization tests (all pass on the pre-refactor code and with the same assertions after):
+- Window openers, non-empty queue (window type, queue `["p2", "p1"]`, `context == {"position": "000"}`, step
+  `ASSIGN`, flag set, `pending_hits` moved, source cleared): `test_open_start_assign_opens_window_defender_first`,
+  `test_open_assign_opens_window_defender_first`, `test_open_round_end_assign_opens_window_defender_first`,
+  `test_open_round_start_assign_opens_window_defender_first`, `test_apply_afb_opens_window_defender_first`.
+- Window openers, empty queue (exact fields cleared, continuation called and its result returned; round-start returns
+  `False`; plus the registry-None branch): `test_open_start_assign_empty_queue_clears_and_continues`,
+  `test_open_assign_empty_queue_clears_nothing_and_continues`,
+  `test_open_round_end_assign_empty_queue_clears_and_continues`,
+  `test_open_round_start_assign_empty_queue_clears_and_returns_false`,
+  `test_open_round_start_assign_without_registry_clears_and_returns_false`,
+  `test_apply_afb_empty_queue_clears_and_continues`.
+- Parser `_add_hit_target`: fresh write shape/defaults, legacy keys merge, per-type write/merge, legacy entry with
+  `per_type` starting an empty plain part (`test_add_hit_target_*`, 5 tests).
+- Parser consumer `_check_hit_targets`: legacy keys, `plain_count: None` defaults to 0 (not `count`), plain
+  damaged/undamaged/any, per-type `:damaged`/`:undamaged`/any, explicit `plain_damaged: None` beating legacy
+  `damaged: True` (7 tests) - these pin both the merged view and the merged `room()` blocks.
+
+Cleanup asymmetries (all kept exactly via `clear_on_empty`; director decides follow-ups):
+- `_open_start_assign` empty: clears `start_assign`, `pending_hits`, `card_hits`; leaves `hit_targets` - **possible
+  bug**: the non-empty completion branch in `_after_losses` clears `hit_targets`, so a directed start-of-combat hit
+  target (Magen/Impulse/Dimensional Splicer) left on an empty path could constrain a later assignment of that player
+  in the same combat.
+- `_open_assign` empty: clears nothing (no flag; `pending_hits`/`card_hits` are cleared later by `_finish_round`, but
+  `hit_targets` is not) - **possible bug**: stale `hit_targets` from a roll nobody assigned can survive into a later
+  round for the same player; `assign_combat_hits` only pops a target when an assignment actually runs.
+- `_open_round_end_assign` empty: clears `round_end_assign`, `round_end_bombardment`, `pending_hits`, `card_hits`,
+  `hit_targets` -> `_finish_round` - **looks intended**: it matches the non-empty completion branch in `_after_losses`
+  and drops the Harrow/Make an Example bombardment marker with the hits it describes.
+- `_open_round_start_assign` empty and registry-None: clears `round_start_assign` (only on the empty branch; never set
+  on registry-None), `pending_hits`, `card_hits`; leaves `hit_targets` and callers go on to Roll Dice in the same
+  round - **possible bug**: the non-empty completion branch clears `hit_targets`; a stale round-start directed target
+  (Metali relic) could constrain that round's roll assignment.
+- `_apply_afb` empty: clears `afb_assign`, `pending_hits`, `card_hits`; leaves `hit_targets` - **looks intended /
+  benign**: Waylay carries no `hit_targets`; a plain AFB target exists only with a living fighter, which makes the
+  queue non-empty; only a neutral defender can leave the fighter target, and neutral assignment is automatic.
+
+### Anti-vacuity
+
+- Queue order swap in `_open_assign_window` (`(combat.attacker, combat.defender)`): `uv run pytest -q
+  tests/test_battle_assign_openers.py` -> 16 passed, 5 failed; all 5 failed on `assert ['p1', 'p2'] == ['p2', 'p1']`
+  at `tests/test_battle_assign_openers.py:98`, `:139`, `:179`, `:223`, `:279` (`test_open_start_assign_...`,
+  `test_open_assign_...`, `test_open_round_end_assign_...`, `test_open_round_start_assign_...`,
+  `test_apply_afb_...`). Restored; `uv run pytest -q tests/test_battle_assign_openers.py` -> 21 passed.
+- Parser mutation: removed the legacy plain-types fallback in `_hit_target_view` -> 19 passed, 2 failed:
+  `test_add_hit_target_reads_legacy_plain_keys_and_merges` (`tests/test_battle_assign_openers.py:359`, missing
+  `'dreadnought'` in `plain_types`) and `test_check_hit_targets_plain_legacy_keys` (`:468`, `DID NOT RAISE
+  ValueError`). Restored; `tests/test_battle_assign_openers.py` -> 21 passed.
+
+QA (real runs this session):
+- Pre-refactor characterization run: `uv run pytest -q tests/test_battle_assign_openers.py` -> 21 passed.
+- Ticket-targeted set: `uv run pytest -q tests/test_battle.py tests/test_battle_assign_openers.py
+  tests/factions/test_bastion.py tests/factions/test_l1z1x.py tests/factions/test_yin.py
+  tests/factions/test_argent.py tests/factions/test_letnev.py` -> 239 passed.
+- Wide combat filter: `uv run pytest -q -n auto -k "battle or combat or sustain or hit or bombard or afb" tests
+  --ignore=tests/engine` -> 807 passed.
+- Legal windows: `uv run pytest -q tests/engine/test_legal_windows.py` -> 47 passed.
+- `uv run ruff check src/core/battle.py tests/test_battle_assign_openers.py` -> clean.
+- `uv run mypy src/core/battle.py tests/test_battle_assign_openers.py` -> clean.
+- `uv run python -m tests.rulings R_combat R_space_combat R_ground_combat R_anti_fighter_barrage R_sustain_damage`
+  -> each output identical (SHA-256 match) to before the ticket.
+- Skipped: full backend suite (`pytest -q -n auto --dist worksteal`) and `tests/engine` simulation beyond
+  `test_legal_windows.py` - out of scope for this ticket; changed-code targeted checks and the wide combat filter are
+  green.
+
+Open questions: none.

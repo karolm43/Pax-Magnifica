@@ -10,7 +10,7 @@ Funkcje CZYSTE (``state -> state``). Walidacja twarda: ``ValueError`` → HTTP 4
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -363,6 +363,24 @@ def add_round_end_hits(
         combat.round_end_bombardment = [*combat.round_end_bombardment, against]
 
 
+def _hit_target_view(
+    target: Mapping[str, Any],
+) -> tuple[set[str], int, bool | None, dict[str, int], bool | None]:
+    """Reads a ``hit_targets`` entry: (plain_types, plain_count, plain_damaged, per_type,
+    damaged); missing legacy plain keys fall back to the old ones."""
+    per_type: dict[str, int] = dict(target.get("per_type") or {})
+    plain_types = (
+        set(target.get("plain_types") or []) if "plain_types" in target
+        else set(target.get("types") or []) if not per_type else set()
+    )
+    plain_count = (
+        int(target.get("plain_count") or 0) if "plain_count" in target
+        else int(target.get("count", 0)) if not per_type else 0
+    )
+    plain_damaged = target.get("plain_damaged", target.get("damaged"))
+    return plain_types, plain_count, plain_damaged, per_type, target.get("damaged")
+
+
 def _add_hit_target(
     combat: ActiveCombat,
     against: str,
@@ -382,15 +400,9 @@ def _add_hit_target(
     cur_plain_damaged: bool | None = None
     cur_per_type: dict[str, int] = {}
     if current is not None:
-        if "plain_types" in current:
-            cur_plain_types = set(current.get("plain_types") or [])
-        elif not current.get("per_type"):
-            cur_plain_types = set(current.get("types") or [])
-        cur_plain_count = int(current.get("plain_count", 0))
-        if "plain_count" not in (current or {}) and not current.get("per_type"):
-            cur_plain_count = int(current.get("count", 0))
-        cur_plain_damaged = current.get("plain_damaged", current.get("damaged"))
-        cur_per_type = dict(current.get("per_type") or {})
+        cur_plain_types, cur_plain_count, cur_plain_damaged, cur_per_type, _ = (
+            _hit_target_view(current)
+        )
 
     if per_type is not None:
         # Typed (per-unit) hit: merge per-type counts. The key may carry the damaged state
@@ -485,25 +497,26 @@ def _check_hit_targets(
     def _n(part: dict[str, int], bt: str) -> int:
         return max(0, part.get(bt, 0))
 
+    def room(bt: str, unit: CombatUnit, hurt: bool | None) -> tuple[int, int]:
+        """``(able, landed)`` hits for one unit type under a directed-hit requirement."""
+        if hurt is True:
+            return unit.damaged, _n(destroy_damaged, bt)
+        if hurt is False:
+            return (
+                (unit.count - unit.damaged) + (unit.sustainable or 0) * (cancels - 1),
+                _n(sustain, bt) * cancels + _n(destroy, bt),
+            )
+        return (
+            unit.count + (unit.sustainable or 0) * cancels,
+            _n(sustain, bt) * cancels + _n(destroy, bt) + _n(destroy_damaged, bt),
+        )
+
     # Hits cancelled by a hit shield (Quantum Manipulator, F_nomad 1: AFB hits too) are not
     # assigned to anything, so they are not directed hits any more.
     shielded = sum(_n(sustain, bt) * cancels for bt, u in units.items() if u.shield)
 
     # ---- Plain (legacy) requirement -----------------------------------------------
-    # Backward compat: entries without the new keys are plain.
-    if "plain_types" in target:
-        plain_types = set(target.get("plain_types") or [])
-    elif not target.get("per_type"):
-        plain_types = set(target.get("types") or [])
-    else:
-        plain_types = set()
-    if "plain_count" in target:
-        plain_count = int(target.get("plain_count") or 0)
-    elif not target.get("per_type"):
-        plain_count = int(target.get("count", 0))
-    else:
-        plain_count = 0
-    plain_damaged = target.get("plain_damaged", target.get("damaged"))
+    plain_types, plain_count, plain_damaged, per_type, global_damaged = _hit_target_view(target)
 
     # Repair a named damaged ship that was repaired in the meantime (Duranium Armor).
     if plain_types and plain_damaged is True and not any(
@@ -512,24 +525,13 @@ def _check_hit_targets(
         plain_damaged = False
 
     if plain_count > 0 and plain_types:
-        if plain_damaged is True:
-            able = sum(u.damaged for bt, u in units.items() if bt in plain_types)
-            landed = sum(_n(destroy_damaged, bt) for bt in plain_types)
-        elif plain_damaged is False:
-            able = sum(
-                (u.count - u.damaged) + (u.sustainable or 0) * (cancels - 1)
-                for bt, u in units.items() if bt in plain_types
-            )
-            landed = sum(_n(sustain, bt) * cancels + _n(destroy, bt) for bt in plain_types)
-        else:
-            able = sum(
-                u.count + (u.sustainable or 0) * cancels
-                for bt, u in units.items() if bt in plain_types
-            )
-            landed = sum(
-                _n(sustain, bt) * cancels + _n(destroy, bt) + _n(destroy_damaged, bt)
-                for bt in plain_types
-            )
+        able = 0
+        landed = 0
+        for bt, unit in units.items():
+            if bt in plain_types:
+                room_able, room_landed = room(bt, unit, plain_damaged)
+                able += room_able
+                landed += room_landed
         need = min(plain_count - shielded, required - shielded, able)
         if need < 0:
             need = 0
@@ -545,10 +547,8 @@ def _check_hit_targets(
             )
 
     # ---- Per-type exact requirement -----------------------------------------------
-    per_type = target.get("per_type")
-    global_damaged = target.get("damaged")
     reqs: list[tuple[str, int, bool | None]] = []
-    if isinstance(per_type, dict):
+    if per_type:
         for key, value in per_type.items():
             base = str(key)
             hurt: bool | None = None
@@ -569,20 +569,7 @@ def _check_hit_targets(
             if base not in units:
                 parsed.append((base, count, hurt, 0, 0))
                 continue
-            u = units[base]
-            if hurt is True:
-                able_r = u.damaged
-                landed_r = _n(destroy_damaged, base)
-            elif hurt is False:
-                able_r = (u.count - u.damaged) + (u.sustainable or 0) * (cancels - 1)
-                landed_r = _n(sustain, base) * cancels + _n(destroy, base)
-            else:
-                able_r = u.count + (u.sustainable or 0) * cancels
-                landed_r = (
-                    _n(sustain, base) * cancels
-                    + _n(destroy, base)
-                    + _n(destroy_damaged, base)
-                )
+            able_r, landed_r = room(base, units[base], hurt)
             parsed.append((base, count, hurt, able_r, landed_r))
 
         total_cap = sum(c for (_, c, _, _, _) in parsed)
@@ -633,31 +620,63 @@ def _check_hit_targets(
                 )
 
 
-def _open_start_assign(
-    state: GameState, grid: HexGrid, registry: StaticDataRegistry
-) -> GameState:
-    """Okno przypisania trafień ze startu walki (MUTUJE ``state``); bez pokrycia - dalej start."""
+def _open_assign_window(
+    state: GameState, grid: HexGrid, registry: StaticDataRegistry, *,
+    continuation: Callable[[GameState, HexGrid, StaticDataRegistry], GameState],
+    source: str = "", flag: str = "", neutral: bool = False,
+    clear_on_empty: tuple[str, ...] = (),
+    before_open: Callable[[list[str]], None] | None = None,
+) -> tuple[bool, GameState]:
+    """Opens the COMBAT_ASSIGN_HITS window for the combat's pending hits (MUTATES ``state``).
+
+    Returns ``(True, opened_state)``, or ``(False, continuation(...))`` after the empty-queue
+    cleanup. ``source`` = hits dict moved into ``pending_hits`` and cleared; ``flag`` = bool set
+    while the window is open; ``neutral`` = auto-assign neutrals first; ``clear_on_empty`` =
+    extra fields reset on the empty path; ``before_open(queue)`` runs before the window opens.
+    """
     combat = _combat(state)
-    combat.pending_hits = dict(combat.start_hits)
-    combat.start_hits = {}
-    combat.start_assign = True
-    for pid in list(combat.pending_hits):
-        if pid == NEUTRAL_PLAYER_ID:
-            _auto_assign_neutral(state, grid, registry, pid)
+    if source:
+        combat.pending_hits = dict(getattr(combat, source))
+        setattr(combat, source, {})
+    if flag:
+        setattr(combat, flag, True)
+    if neutral:
+        for pid in list(combat.pending_hits):
+            if pid == NEUTRAL_PLAYER_ID:
+                _auto_assign_neutral(state, grid, registry, pid)
     queue = [
         pid
         for pid in (combat.defender, combat.attacker)
         if required_hits(state, grid, registry, pid) > 0
     ]
     if not queue:
-        combat.start_assign = False
-        combat.pending_hits = {}
-        combat.card_hits = {}
-        return _after_start(state, grid, registry)
+        if flag:
+            setattr(combat, flag, False)
+        for name in clear_on_empty:
+            current = getattr(combat, name)
+            setattr(combat, name, [] if isinstance(current, list) else {})
+        return False, continuation(state, grid, registry)
+    if before_open is not None:
+        before_open(queue)
     combat.step = CombatStep.ASSIGN
-    return timing.open_window(
+    return True, timing.open_window(
         state, WindowType.COMBAT_ASSIGN_HITS, queue, context={"position": combat.position}
     )
+
+
+def _open_start_assign(
+    state: GameState, grid: HexGrid, registry: StaticDataRegistry
+) -> GameState:
+    """Okno przypisania trafień ze startu walki (MUTUJE ``state``); bez pokrycia - dalej start."""
+    _, result = _open_assign_window(
+        state, grid, registry,
+        continuation=_after_start,
+        source="start_hits",
+        flag="start_assign",
+        neutral=True,
+        clear_on_empty=("pending_hits", "card_hits"),
+    )
+    return result
 
 
 # Courageous to the End: the hook/effect id of the opponent's mandatory pick (RULES.md 53).
@@ -1567,28 +1586,16 @@ def _apply_afb(state: GameState, grid: HexGrid, registry: StaticDataRegistry) ->
         # Przeciwnik sam przypisuje trafienia AFB w kroku ASSIGN: Waylay - dowolne statki
         # (Sustain Damage), zwykłe AFB - tylko myśliwce (wymagany cel ``hit_targets``). Po nim
         # ``_after_losses`` kończy krok AFB (``afb_assign``).
-        combat.afb_assign = True
         combat.pending_hits = pending_hits
         combat.hit_targets.update(hit_targets)
-        for pid in combat.pending_hits:
-            if pid == NEUTRAL_PLAYER_ID:
-                _auto_assign_neutral(new_state, grid, registry, pid)
-        queue = [
-            pid
-            for pid in (combat.defender, combat.attacker)
-            if required_hits(new_state, grid, registry, pid) > 0
-        ]
-        if queue:
-            combat.step = CombatStep.ASSIGN
-            return timing.open_window(
-                new_state,
-                WindowType.COMBAT_ASSIGN_HITS,
-                queue,
-                context={"position": combat.position},
-            )
-        combat.afb_assign = False
-        combat.pending_hits = {}
-        combat.card_hits = {}
+        _, result = _open_assign_window(
+            new_state, grid, registry,
+            continuation=_after_losses,
+            flag="afb_assign",
+            neutral=True,
+            clear_on_empty=("pending_hits", "card_hits"),
+        )
+        return result
     return _after_losses(new_state, grid, registry)
 
 
@@ -1959,22 +1966,17 @@ def _open_assign(state: GameState, grid: HexGrid, registry: StaticDataRegistry,
             combat.resume = _RESUME_ASSIGN_X89
             return state
     _direct_hits_to_non_fighters(state, grid, registry, combat)
-    queue = [
-        pid
-        for pid in (combat.defender, combat.attacker)
-        if required_hits(state, grid, registry, pid) > 0
-    ]
-    for pid in queue:
-        _hits_produced(state, combat, pid, required_hits(state, grid, registry, pid))
-    if not queue:
-        return _after_losses(state, grid, registry)
-    combat.step = CombatStep.ASSIGN
-    return timing.open_window(
-        state,
-        WindowType.COMBAT_ASSIGN_HITS,
-        queue,
-        context={"position": combat.position},
+
+    def before_open(queue: list[str]) -> None:
+        for pid in queue:
+            _hits_produced(state, combat, pid, required_hits(state, grid, registry, pid))
+
+    _, result = _open_assign_window(
+        state, grid, registry,
+        continuation=_after_losses,
+        before_open=before_open,
     )
+    return result
 
 
 def _offer_ground_force_prevention(
@@ -2862,7 +2864,6 @@ def _after_losses(state: GameState, grid: HexGrid, registry: StaticDataRegistry)
         # Round-start hits assigned (Proxima Targeting VI): the round goes on to Roll Dice, or the
         # combat ends when a side has no units left (no round-end events - no roll was made).
         combat.round_start_assign = False
-        combat.round_end_bombardment = []
         combat.pending_hits = {}
         combat.card_hits = {}
         combat.hit_targets = {}
@@ -2975,29 +2976,15 @@ def _open_round_end_assign(
     state: GameState, grid: HexGrid, registry: StaticDataRegistry
 ) -> GameState:
     """Krok ASSIGN dla trafień po rundzie (Devotion, RULES.md 62.10) — MUTUJE ``state`` (klon)."""
-    combat = _combat(state)
-    combat.pending_hits = dict(combat.round_end_hits)
-    combat.round_end_hits = {}
-    combat.round_end_assign = True
-    for pid in list(combat.pending_hits):
-        if pid == NEUTRAL_PLAYER_ID:
-            _auto_assign_neutral(state, grid, registry, pid)
-    queue = [
-        pid
-        for pid in (combat.defender, combat.attacker)
-        if required_hits(state, grid, registry, pid) > 0
-    ]
-    if not queue:
-        combat.round_end_assign = False
-        combat.round_end_bombardment = []
-        combat.pending_hits = {}
-        combat.card_hits = {}
-        combat.hit_targets = {}
-        return _finish_round(state, grid, registry)
-    combat.step = CombatStep.ASSIGN
-    return timing.open_window(
-        state, WindowType.COMBAT_ASSIGN_HITS, queue, context={"position": combat.position}
+    _, result = _open_assign_window(
+        state, grid, registry,
+        continuation=_finish_round,
+        source="round_end_hits",
+        flag="round_end_assign",
+        neutral=True,
+        clear_on_empty=("round_end_bombardment", "pending_hits", "card_hits", "hit_targets"),
     )
+    return result
 
 
 def _finish_round(state: GameState, grid: HexGrid, registry: StaticDataRegistry) -> GameState:
@@ -3226,30 +3213,22 @@ def _open_round_start_assign(state: GameState, grid: HexGrid) -> bool:
     """ASSIGN step for round-start hits (MUTATES); False = nobody has to assign anything."""
     registry = rules_hooks.bound_registry()
     combat = _combat(state)
-    combat.pending_hits = dict(combat.start_hits)
-    combat.start_hits = {}
     if registry is None:
         combat.pending_hits = {}
+        combat.start_hits = {}
         combat.card_hits = {}
         return False
-    combat.round_start_assign = True
-    for pid in list(combat.pending_hits):
-        if pid == NEUTRAL_PLAYER_ID:
-            _auto_assign_neutral(state, grid, registry, pid)
-    queue = [
-        pid
-        for pid in (combat.defender, combat.attacker)
-        if required_hits(state, grid, registry, pid) > 0
-    ]
-    if not queue:
-        combat.round_start_assign = False
-        combat.pending_hits = {}
-        combat.card_hits = {}
+    opened, result = _open_assign_window(
+        state, grid, registry,
+        continuation=lambda s, _grid, _registry: s,
+        source="start_hits",
+        flag="round_start_assign",
+        neutral=True,
+        clear_on_empty=("pending_hits", "card_hits"),
+    )
+    if not opened:
         return False
-    combat.step = CombatStep.ASSIGN
-    timing.set_pending_window(state, timing.open_window(
-        state, WindowType.COMBAT_ASSIGN_HITS, queue, context={"position": combat.position}
-    ).pending_window)
+    timing.set_pending_window(state, result.pending_window)
     return True
 
 
