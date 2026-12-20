@@ -26,15 +26,19 @@ from src.core.game_state import GameState
 
 
 def _max_hits(units: Iterable[CombatUnit]) -> int:
-    """Hits a side produces in one round if every die hits (combat rolls only)."""
+    """Hits a side produces in one round if every die hits (combat rolls only).
+
+    Dice come from ``CombatUnit.total_dice`` (galvanized and roll-twice dice included);
+    only a group whose dice can hit at all (threshold within ``DIE_SIDES``) counts.
+    """
     total = 0
     for unit in units:
         if unit.shield or unit.count <= 0:
             continue
         if unit.hits_on - unit.single_bonus <= DIE_SIDES:
-            total += unit.count * unit.dice_per_unit + unit.bonus_dice
-        if unit.champion_hits_on is not None and unit.champion_hits_on <= DIE_SIDES:
-            total += unit.champion_dice - unit.dice_per_unit
+            total += unit.total_dice
+        elif unit.champion_hits_on is not None and unit.champion_hits_on <= DIE_SIDES:
+            total += unit.champion_dice
     return max(0, total)
 
 

@@ -677,6 +677,33 @@ def test_valefar_nes_duranium_stalemate_forces_retreat(registry: StaticDataRegis
     assert not battle_stalemate.is_stalemate(plain, sides)
 
 
+def test_stalemate_letnev_duranium_armor_vs_galvanized_cruiser(
+    registry: StaticDataRegistry,
+) -> None:
+    from src.core import battle_stalemate
+
+    state = _state(registry, other="letnev")
+    state.players["p2"].technologies = ["da"]
+    state.systems[EMPTY].space_units = {"p1": {"cruiser": 1}, "p2": {"dreadnought": 2}}
+    state.systems[EMPTY].galvanized_units = {"space": {"p1": {"cruiser": 1}}}
+    state.active_system = EMPTY
+    _combat(state)
+    grid = grid_from_state(state, registry)
+    sides = {pid: battle.side_units(state, grid, registry, pid) for pid in ("p1", "p2")}
+    assert not battle_stalemate.invulnerable(state, "p2", sides["p2"], sides["p1"])
+    assert not battle_stalemate.is_stalemate(state, sides)
+
+
+def test_stalemate_broken_by_galvanized_dreadnought(registry: StaticDataRegistry) -> None:
+    from src.core import battle_stalemate
+
+    state = _stalemate_combat(registry, ["nes", "da"])
+    state.systems[EMPTY].galvanized_units = {"space": {"p1": {"dreadnought": 1}}}
+    grid = grid_from_state(state, registry)
+    sides = {pid: battle.side_units(state, grid, registry, pid) for pid in ("p1", "p2")}
+    assert not battle_stalemate.is_stalemate(state, sides)
+
+
 @ruling("F_nekro/valefar-assimilator/10.5")
 def test_valefar_exotrireme_both_sides_alternate(registry: StaticDataRegistry) -> None:
     from src.core import offers

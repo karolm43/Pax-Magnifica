@@ -1,7 +1,7 @@
 ---
 id: T-0802
 title: Stalemate detection counts every die a unit rolls (galvanized, Assault Cannon roll-twice)
-status: open
+status: done
 owner: builder
 scope: backend
 created: 2026-12-19
@@ -48,3 +48,42 @@ uv run mypy src/core/battle_stalemate.py
 ## Out of scope
 
 - `src/core/battle.py` (T-0800, T-0801).
+
+## Result
+
+Changed files:
+- `src/core/battle_stalemate.py` — `_max_hits` counts a group's dice through `CombatUnit.total_dice`
+  (galvanized and roll-twice dice included; champion dice are part of `total_dice`); the champion `elif`
+  adds `champion_dice` when only the champion group can hit.
+- `tests/factions/test_rulings_nekro.py` — added:
+  - `test_stalemate_letnev_duranium_armor_vs_galvanized_cruiser`: the ticket board (Letnev with
+    Duranium Armor + 2 dreadnoughts vs one galvanized cruiser) is no longer invulnerable on the Letnev
+    side. Note: a lone cruiser has no SUSTAIN DAMAGE, so the cruiser side is never invulnerable and
+    `is_stalemate` is False both before and after; the failing assertion is `invulnerable(...)` (line 693).
+  - `test_stalemate_broken_by_galvanized_dreadnought`: the full `is_stalemate` flip on the existing
+    Nekro/Letnev stalemate board (`_stalemate_combat`) with one of the attacker's dreadnoughts galvanized
+    (second die pushes the opponent past its repair limit).
+
+`single_bonus` condition (`unit.hits_on - unit.single_bonus <= DIE_SIDES`): left unchanged - it can only
+differ from `hits_on <= DIE_SIDES` when `hits_on > DIE_SIDES` (10). Base combat values are at most 9 and in
+a Nekro-Letnev combat the only negative roll modifier is PAX Antimass retreat (-1, at most once per round),
+so `hits_on <= 10` and every die can hit with or without Gravleash's bonus. No real case exists to test.
+
+### Anti-vacuity
+
+With the Step 2 production change reverted in `src/core/battle_stalemate.py`:
+- `test_stalemate_letnev_duranium_armor_vs_galvanized_cruiser` — `tests/factions/test_rulings_nekro.py:693`:
+  `assert not battle_stalemate.invulnerable(...)` failed (returned `True`).
+- `test_stalemate_broken_by_galvanized_dreadnought` — `tests/factions/test_rulings_nekro.py:704`:
+  `assert not battle_stalemate.is_stalemate(state, sides)` failed (`assert not True`).
+After restoring the change, `-k stalemate` gives `3 passed`.
+
+QA:
+- `uv run pytest -q tests/factions/test_rulings_nekro.py tests/test_battle.py` — 66 passed.
+- `uv run pytest -q tests/factions/test_rulings_nekro.py tests/rulings_general/test_rulings_combat.py` —
+  108 passed (other module importing `battle_stalemate`).
+- `uv run pytest -q -n auto -k "stalemate or battle" tests --ignore=tests/engine` — 73 passed.
+- `uv run ruff check src/core/battle_stalemate.py tests/factions/test_rulings_nekro.py` — no issues.
+- `uv run mypy src/core/battle_stalemate.py tests/factions/test_rulings_nekro.py` — no issues.
+
+Skipped: `tests/engine/` (excluded by ticket QA, slow); frontend (out of scope). No open questions.
