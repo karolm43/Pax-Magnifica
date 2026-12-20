@@ -45,7 +45,7 @@ from src.core.registry import StaticDataRegistry
 from src.core.system_planets import planets_of_system
 from src.core.unit_catalog import (
     PLACEMENT_BY_BASE_TYPE,
-    is_space_dock,
+    dock_systems,
     space_dock_base_types,
 )
 
@@ -389,7 +389,11 @@ class View:
         return set(self.homes.values())
 
     def planets_of_system(self, position: str) -> list[str]:
-        return planets_of_system(self.state, self.registry, position)
+        return [
+            planet_id
+            for planet_id in planets_of_system(self.state, self.registry, position)
+            if self._counts_as_planet(planet_id)
+        ]
 
     def mecatol(self) -> str | None:
         for position in self.state.systems:
@@ -796,7 +800,11 @@ def _p_shared_system(v: View) -> int:
         system = v.state.systems.get(position or "")
         if system is None:
             continue
-        if any(owner != v.pid for owner in system.planet_owners.values()):
+        if any(
+            owner != v.pid
+            for planet_id, owner in system.planet_owners.items()
+            if v._counts_as_planet(planet_id)
+        ):
             count += 1
     return count
 
@@ -931,36 +939,13 @@ def _p_ship_systems(v: View) -> int:
     return sum(1 for pos in v.state.systems if v.ships_in(pos) > 0)
 
 
-def _has_space_dock(system: SystemState, player_id: str) -> bool:
-    """A space dock in the system: in space (Saar Floating Factory) or on any of its planets."""
-    from src.core import rules_hooks
-
-    reg = rules_hooks.bound_registry()
-    space_counts = system.space_units.get(player_id, {})
-    if reg is None:
-        if any(count > 0 and bt == "spacedock" for bt, count in space_counts.items()):
-            return True
-        return any(
-            count > 0 and bt == "spacedock"
-            for by_player in system.planet_units.values()
-            for bt, count in by_player.get(player_id, {}).items()
-        )
-    if any(count > 0 and is_space_dock(bt, reg) for bt, count in space_counts.items()):
-        return True
-    return any(
-        count > 0 and is_space_dock(bt, reg)
-        for by_player in system.planet_units.values()
-        for bt, count in by_player.get(player_id, {}).items()
-    )
-
-
 def _p_blockade_dock(v: View) -> int:
     count = 0
     for other_id in v.state.players:
         if other_id == v.pid:
             continue
-        for pos, system in v.state.systems.items():
-            if _has_space_dock(system, other_id) and v.ships_in(pos) > 0:
+        for pos in dock_systems(v.state, v.registry, other_id):
+            if v.ships_in(pos) > 0:
                 count += 1
     return count
 
@@ -1075,10 +1060,6 @@ def _pax_edge(v: View) -> int:
         and _not_fracture(pos)
         and _no_other_players_units(v, pos),
     )
-
-
-def _pax_outer_rim(v: View) -> int:
-    return _pax_edge(v)
 
 
 def _pax_no_planet_systems(v: View) -> int:
@@ -1431,22 +1412,9 @@ def _pax_foster_cohesion(v: View) -> int:
     return min(count, others)
 
 
-def _dock_positions(v: View) -> list[str]:
-    """Systems where the player has a space dock (a Saar Floating Factory still sits in space).
-
-    One entry per SYSTEM: the PAX text asks for "3 space docks in systems not adjacent to each
-    other", so a second dock in the same system adds no qualifying system.
-    """
-    return sorted(
-        position
-        for position, system in v.state.systems.items()
-        if _has_space_dock(system, v.pid)
-    )
-
-
 def _pax_space_docks(v: View) -> int:
     """3 docks in pairwise non-adjacent systems (2 = a non-adjacent pair, 1 = any dock)."""
-    positions = _dock_positions(v)
+    positions = dock_systems(v.state, v.registry, v.pid)
     adjacent = {position: set(v.grid.neighbors(position)) for position in positions}
     for index, first in enumerate(positions):
         for second_index in range(index + 1, len(positions)):
@@ -1610,11 +1578,11 @@ def controlled_ready_planets(
 ) -> list[str]:
     """Readied planets the player controls (no ocean/relic pseudo-planets).
 
-    One helper for the PAX planet-exhaust payment and its progress bars. ``View``'s
-    ``ready_planets`` adds cards spent like planets, which a card that says "planets" cannot
-    use (RULES.md 62.26). ``include_coexistence`` is for SCORING objectives: a coexisting
-    player considers the planet controlled (R_coexistence notes/36), while exhausting a planet
-    for a cost still needs control.
+    One helper for the PAX planet-exhaust payment and its progress bars.
+    ``payment.ready_planet_values`` adds cards spent like planets, which a card that says
+    "planets" cannot use (RULES.md 62.26). ``include_coexistence`` is for SCORING objectives:
+    a coexisting player considers the planet controlled (R_coexistence notes/36), while
+    exhausting a planet for a cost still needs control.
     """
     player = state.players.get(player_id)
     if player is None:
@@ -1741,7 +1709,7 @@ _PAX_OBJECTIVES: dict[str, ObjectiveLogic] = {
     "master_science": ObjectiveLogic(
         progress=_pax_master_science, threshold=_fixed_threshold(1)
     ),
-    "outer_rim": ObjectiveLogic(progress=_pax_outer_rim, threshold=_TEXT_AMOUNT_THRESHOLD),
+    "outer_rim": ObjectiveLogic(progress=_pax_edge, threshold=_TEXT_AMOUNT_THRESHOLD),
     "raise_fleet": ObjectiveLogic(
         progress=_pax_raise_fleet, threshold=_fixed_threshold(3)
     ),

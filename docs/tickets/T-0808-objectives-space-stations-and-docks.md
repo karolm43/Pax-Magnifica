@@ -1,7 +1,7 @@
 ---
 id: T-0808
 title: Objectives treat space stations as non-planets and find docks through the unit catalog
-status: open
+status: done
 owner: builder
 scope: backend
 created: 2026-12-19
@@ -63,3 +63,40 @@ uv run mypy src/core/objective_progress.py
 ## Out of scope
 
 - Spend objectives (T-0807), web-data caching (T-0809), `unit_catalog.py` changes.
+
+## Result
+
+### Changed files
+
+- `docs/rules/R23.md` — 23.1: space stations do not count as planets for scoring objectives; a station-only system has no planets (R_space_stations notes 13-14, lines 29-30).
+- `src/core/objective_progress.py`:
+  - `View.planets_of_system` filters stations through `_counts_as_planet` (covers Explore Deep Space / PAX variants and keeps all other callers on real planets).
+  - `_p_shared_system` ignores stations when checking another player's owned planets (Stake Your Claim).
+  - Deleted `_has_space_dock`, `_dock_positions` and `_pax_outer_rim`; `_p_blockade_dock` and `_pax_space_docks` use `unit_catalog.dock_systems` with `v.registry`; PAX `outer_rim` table entry points at `_pax_edge`.
+  - Reworded `controlled_ready_planets` docstring from deleted `View.ready_planets` to `payment.ready_planet_values` (T-0807 doc nit).
+- `tests/test_objective_conditions.py` — added the four tests below (not added to `OBJECTIVE_COVERS`, which the compliance sweep asserts is exactly the T-0503 set).
+
+### Anti-vacuity
+
+Reverted via edit tool only (no git checkout/stash) the three production hunks (`View.planets_of_system` station filter, `_p_shared_system` station filter, `_pax_space_docks` catalog lookup temporarily gated on `bound_registry()` to reproduce the old no-bound-registry fallback), then ran the new tests:
+
+- `test_stake_your_claim_ignores_another_players_space_station`: `tests/test_objective_conditions.py:486: assert (value, threshold) == (0, 1)` — `assert (1, 1) == (0, 1)`.
+- `test_explore_deep_space_counts_a_station_only_system`: `tests/test_objective_conditions.py:513: assert (value, threshold) == (1, 3)` — `assert (0, 3) == (1, 3)`.
+- `test_fuel_the_war_machine_counts_plenary_orbital_without_bound_registry`: `tests/test_objective_conditions.py:549: assert (value, threshold) == (3, 3)` — `assert (0, 3) == (3, 3)`.
+- `test_push_boundaries_threshold`: coverage test for the unchanged `_p_push_boundaries`; it passed before and after (also passed in the initial red run).
+
+After restoring the three hunks: all four new tests green (`4 passed`); `_pax_outer_rim` removal is a pure refactor with identical behaviour (no test).
+
+### QA
+
+- `uv run pytest -q tests/test_objective_conditions.py tests/test_objective_progress.py tests/test_objective_rulings.py tests/test_pax_objectives_secret.py` — 254 passed.
+- `uv run pytest -q -n auto -k "objective or station or score" tests --ignore=tests/engine` — 1188 passed in 88.49s (pytest printed an unrelated `PytestUnraisableExceptionWarning` weakref teardown warning; no test failed).
+- `uv run ruff check src/core/objective_progress.py tests/test_objective_conditions.py` — no issues.
+- `uv run mypy src/core/objective_progress.py` — success, no issues.
+- `uv run pytest -q tests/test_compliance_sweep.py -k "objective or archetype_mapping"` — 8 passed.
+
+Skipped: full suite, engine suite and frontend QA (out of scope for this ticket).
+
+### Open questions
+
+None.

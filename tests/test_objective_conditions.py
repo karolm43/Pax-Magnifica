@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import pytest
 
-from src.core import objective_progress
+from src.core import objective_progress, rules_hooks
 from src.core.game_state import GameState, Phase, PlayerState, SystemState
 from src.core.hex_grid import HexGrid
 from src.core.legendary_planets import MECATOL_PLANETS
@@ -466,6 +466,127 @@ def test_seize_an_icon_threshold(registry: StaticDataRegistry) -> None:
     )
     assert (value, threshold) == (1, goal)
     assert scoreable is True
+
+
+# --- space stations and docks (R_space_stations notes/13-14, T-0808) ---------
+
+
+def test_stake_your_claim_ignores_another_players_space_station(
+    registry: StaticDataRegistry,
+) -> None:
+    """Another player's space station is not a planet controlled in the system."""
+    state = _state(
+        a=SystemState(
+            position="a",
+            system_id="111",  # Tarana / Oluz Station
+            planet_owners={"tarana": "p1", "oluzstation": "p2"},
+        )
+    )
+    value, threshold, scoreable = _evaluate(state, registry, "syc")
+    assert (value, threshold) == (0, 1)
+    assert scoreable is False
+    # Another player's real planet in the same system still qualifies.
+    shared = _state(
+        a=SystemState(
+            position="a",
+            system_id="x",
+            planet_owners={"tarana": "p1", "jord": "p2"},
+        )
+    )
+    value, threshold, scoreable = _evaluate(shared, registry, "syc")
+    assert (value, threshold) == (1, 1)
+    assert scoreable is True
+
+
+def test_explore_deep_space_counts_a_station_only_system(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    """A station-only tile contains no planets (R_space_stations notes/13-14)."""
+    state = _state(
+        a=SystemState(
+            position="a",
+            system_id="117",  # The Watchtower: a space station and no planets
+            space_units={"p1": {"cruiser": 1}},
+        )
+    )
+    value, threshold, scoreable = _evaluate(state, registry, "deep_space")
+    assert (value, threshold) == (1, 3)
+    assert scoreable is False
+    pax_value, _pax_threshold, _pax_scoreable = _evaluate(
+        state, pax_registry, "deep_space"
+    )
+    assert pax_value == 1
+
+
+def test_fuel_the_war_machine_counts_plenary_orbital_without_bound_registry(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """PAX fwm uses the unit catalog, not a bound-registry fallback to ``spacedock``."""
+    state = _state(
+        a=SystemState(
+            position="a",
+            system_id="x",
+            planet_units={"jord": {"p1": {"plenaryorbital": 1}}},
+        ),
+        b=SystemState(
+            position="b",
+            system_id="x",
+            planet_units={"meer": {"p1": {"plenaryorbital": 1}}},
+        ),
+        c=SystemState(
+            position="c",
+            system_id="x",
+            planet_units={"abyz": {"p1": {"plenaryorbital": 1}}},
+        ),
+    )
+    previous = rules_hooks.bound_registry()
+    rules_hooks.bind_registry(None)
+    try:
+        assert rules_hooks.bound_registry() is None
+        value, threshold, scoreable = _evaluate(state, pax_registry, "fwm")
+    finally:
+        rules_hooks.bind_registry(previous)
+    assert (value, threshold) == (3, 3)
+    assert scoreable is True
+
+
+def test_push_boundaries_threshold(registry: StaticDataRegistry) -> None:
+    """Push Boundaries: more controlled planets than 2 neighbours; one planet fewer fails."""
+    objective_id = "push_boundaries"
+    goal = _goal(registry, objective_id)
+    assert goal == 2
+
+    def board(p1_planets: dict[str, str]) -> GameState:
+        return GameState(
+            phase=Phase.STATUS,
+            players={
+                "p1": PlayerState(player_id="p1", color="red"),
+                "p2": PlayerState(player_id="p2", color="blue"),
+                "p3": PlayerState(player_id="p3", color="green"),
+            },
+            systems={
+                "a": SystemState(
+                    position="a",
+                    system_id="x",
+                    planet_owners={**p1_planets, "jord": "p2"},
+                ),
+                "b": SystemState(
+                    position="b",
+                    system_id="x",
+                    planet_owners={"fria": "p3"},
+                    space_units={"p1": {"cruiser": 1}},
+                ),
+            },
+        )
+
+    at = board({"abyz": "p1", "meer": "p1"})
+    value, threshold, scoreable = _evaluate(at, registry, objective_id)
+    assert (value, threshold) == (goal, goal)
+    assert scoreable is True
+    below = board({"abyz": "p1"})
+    value, threshold, scoreable = _evaluate(below, registry, objective_id)
+    assert (value, threshold) == (0, goal)
+    assert scoreable is False
 
 
 # Explicit attribution for the compliance sweep (T-0503): test function name ->
