@@ -1,0 +1,309 @@
+"""Contract guard for the Activity feed (T-0810).
+
+Every ``action`` the backend can emit lives in ``ACTIVITY_ACTIONS`` (``core/activity.py``),
+and every one of them must have its own ``case`` in ``headlineFor``
+(``describeActivity.tsx``). The frontend's ``default:`` branch prettifies the raw key, so an
+unlisted action would reach players as "Tactical produce" instead of a real sentence.
+
+Both sides are read from source: the backend is AST-walked for action positions (the
+``action=`` keyword of ``Activity(...)`` and the action slot of the ``_parse_*`` helpers),
+the frontend is sliced to the ``headlineFor`` switch so other switches' cases never count.
+Unclassifiable action positions fail loudly instead of being skipped.
+"""
+
+from __future__ import annotations
+
+import ast
+import re
+from pathlib import Path
+
+from src.core.activity import _TABLE_STEPS, _TACTICAL_STEPS, ACTIVITY_ACTIONS
+
+ROOT = Path(__file__).resolve().parents[1]
+_ACTIVITY = ROOT / "src" / "core" / "activity.py"
+_DESCRIBE = (
+    ROOT
+    / "frontend"
+    / "src"
+    / "domains"
+    / "game-shell"
+    / "components"
+    / "ActivityPanel"
+    / "describeActivity.tsx"
+)
+
+# Explicit allow-list of recognised action positions the walk cannot classify, keyed by
+# ``(line, source expression)`` with a one-line reason. Empty today: every position resolves
+# to literals/families/locals or is the checked ``_parse`` tuple pass-through.
+_UNRESOLVED_ALLOWLIST: dict[tuple[int, str], str] = {}
+
+# The two dynamic families, expanded from the same source tuple/set the backend parses with.
+_FAMILY_STEPS: dict[str, tuple[str, ...] | frozenset[str]] = {
+    "tactical.": _TACTICAL_STEPS,
+    "transaction.": _TABLE_STEPS,
+}
+
+_CASE_RE = re.compile(r'^\s*case\s+"([^"]+)":', re.MULTILINE)
+
+_FunctionNode = ast.FunctionDef | ast.AsyncFunctionDef
+
+
+def _resolve(expr: ast.expr, env: dict[str, set[str]]) -> set[str] | None:
+    """String values an action expression can evaluate to, or None when not classifiable."""
+    if isinstance(expr, ast.Constant) and isinstance(expr.value, str):
+        return {expr.value}
+    if isinstance(expr, ast.IfExp):
+        body = _resolve(expr.body, env)
+        orelse = _resolve(expr.orelse, env)
+        if body is None or orelse is None:
+            return None
+        return body | orelse
+    if isinstance(expr, ast.Name):
+        values = env.get(expr.id)
+        return set(values) if values else None
+    if isinstance(expr, ast.JoinedStr):
+        parts = expr.values
+        if (
+            len(parts) == 2
+            and isinstance(parts[0], ast.Constant)
+            and isinstance(parts[0].value, str)
+            and isinstance(parts[1], ast.FormattedValue)
+        ):
+            steps = _FAMILY_STEPS.get(parts[0].value)
+            if steps is not None:
+                return {f"{parts[0].value}{step}" for step in steps}
+    return None
+
+
+def _own_nodes(func: _FunctionNode) -> list[ast.AST]:
+    """Nodes inside ``func`` in source order, excluding nested functions/lambdas/classes."""
+    nodes: list[ast.AST] = []
+
+    def visit(node: ast.AST) -> None:
+        nodes.append(node)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
+            return
+        for child in ast.iter_child_nodes(node):
+            visit(child)
+
+    for stmt in func.body:
+        visit(stmt)
+    return nodes
+
+
+def _local_env(nodes: list[ast.AST]) -> tuple[dict[str, set[str]], set[str]]:
+    """Local name -> string values, plus names assigned something unclassifiable."""
+    env: dict[str, set[str]] = {}
+    blocked: set[str] = set()
+    for node in nodes:
+        if isinstance(node, ast.Assign):
+            names = [target.id for target in node.targets if isinstance(target, ast.Name)]
+            values = _resolve(node.value, env)
+        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+            if node.value is None:
+                continue
+            names = [node.target.id]
+            values = _resolve(node.value, env)
+        else:
+            continue
+        if values is None:
+            for name in names:
+                blocked.add(name)
+                env.pop(name, None)
+        else:
+            for name in names:
+                if name not in blocked:
+                    env.setdefault(name, set()).update(values)
+    return env, blocked
+
+
+def _returns_parsed(func: _FunctionNode) -> bool:
+    returns = func.returns
+    return returns is not None and any(
+        isinstance(node, ast.Name) and node.id == "_Parsed"
+        for node in ast.walk(returns)
+    )
+
+
+def _passthrough_names(nodes: list[ast.AST]) -> set[str]:
+    """Names bound to the action slot by unpacking a local assigned from ``_parse(...)``."""
+    parsed_sources = {
+        target.id
+        for node in nodes
+        if isinstance(node, ast.Assign)
+        and isinstance(node.value, ast.Call)
+        and isinstance(node.value.func, ast.Name)
+        and node.value.func.id == "_parse"
+        for target in node.targets
+        if isinstance(target, ast.Name)
+    }
+    names: set[str] = set()
+    for node in nodes:
+        if (
+            isinstance(node, ast.Assign)
+            and isinstance(node.value, ast.Name)
+            and node.value.id in parsed_sources
+        ):
+            for target in node.targets:
+                if isinstance(target, ast.Tuple) and len(target.elts) > 1:
+                    second = target.elts[1]
+                    if isinstance(second, ast.Name):
+                        names.add(second.id)
+    return names
+
+
+def _is_none_literal(expr: ast.expr) -> bool:
+    return isinstance(expr, ast.Constant) and expr.value is None
+
+
+def _scan_activity(source: str) -> tuple[set[str], set[tuple[int, str]]]:
+    """Every action value source emits, plus every action position that cannot be resolved."""
+    tree = ast.parse(source)
+    functions = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+    ]
+    own_nodes = {id(func): _own_nodes(func) for func in functions}
+    emitted: set[str] = set()
+    unresolved: set[tuple[int, str]] = set()
+
+    # Phase 1: action slot (index 1) of every ``_Parsed`` tuple return.
+    parsed_actions: set[str] = set()
+    for func in functions:
+        if not _returns_parsed(func):
+            continue
+        env, blocked = _local_env(own_nodes[id(func)])
+        for node in own_nodes[id(func)]:
+            if not isinstance(node, ast.Return):
+                continue
+            value = node.value
+            if value is None or _is_none_literal(value):
+                continue
+            if func.name == "_parse" and isinstance(value, ast.Name):
+                continue  # the dispatcher returns one helper's already-walked tuple
+            if isinstance(value, ast.Tuple) and len(value.elts) > 1:
+                action_expr = value.elts[1]
+                values = _resolve(action_expr, env)
+            else:
+                action_expr = value
+                values = None
+            if values is None:
+                unresolved.add((action_expr.lineno, ast.unparse(action_expr)))
+            else:
+                parsed_actions |= values
+    emitted |= parsed_actions
+
+    # Phase 2: ``action=`` keywords of every ``Activity(...)`` call inside a function scope.
+    all_calls = {
+        id(node): node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == "Activity"
+    }
+    visited_calls: set[int] = set()
+    for func in functions:
+        nodes = own_nodes[id(func)]
+        env, blocked = _local_env(nodes)
+        passthrough = _passthrough_names(nodes)
+        for node in nodes:
+            if id(node) not in all_calls:
+                continue
+            visited_calls.add(id(node))
+            assert isinstance(node, ast.Call)
+            for keyword in node.keywords:
+                if keyword.arg != "action":
+                    continue
+                action_expr = keyword.value
+                values = _resolve(action_expr, env)
+                if (
+                    values is None
+                    and isinstance(action_expr, ast.Name)
+                    and action_expr.id in passthrough
+                    and action_expr.id not in blocked
+                ):
+                    values = set(parsed_actions)
+                if values is None:
+                    unresolved.add((action_expr.lineno, ast.unparse(action_expr)))
+                else:
+                    emitted |= values
+    for call_id, call in all_calls.items():
+        if call_id not in visited_calls:
+            unresolved.add((call.lineno, "Activity(...) outside a walked function scope"))
+    return emitted, unresolved
+
+
+def _headline_switch(source: str) -> str:
+    """Body of ``headlineFor``'s ``switch (a.action)``, found by brace-matching."""
+    start = source.index("function headlineFor(")
+    marker = "switch (a.action) {"
+    open_at = source.index(marker, start)
+    i = open_at + len(marker)
+    depth = 1
+    while i < len(source) and depth:
+        ch = source[i]
+        if ch == "/" and i + 1 < len(source) and source[i + 1] == "/":
+            newline = source.find("\n", i)
+            i = len(source) if newline == -1 else newline
+            continue
+        if ch == "/" and i + 1 < len(source) and source[i + 1] == "*":
+            end = source.find("*/", i + 2)
+            i = len(source) if end == -1 else end + 2
+            continue
+        if ch in "\"'`":
+            quote = ch
+            i += 1
+            while i < len(source):
+                if source[i] == "\\":
+                    i += 2
+                    continue
+                if source[i] == quote:
+                    i += 1
+                    break
+                i += 1
+            continue
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+        i += 1
+    assert depth == 0, "unbalanced braces in headlineFor's switch (a.action)"
+    return source[open_at + len(marker) : i - 1]
+
+
+def _headline_cases(source: str) -> set[str]:
+    """Case labels of ``headlineFor``'s ``switch (a.action)``, not of other switches."""
+    return set(_CASE_RE.findall(_headline_switch(source)))
+
+
+def test_activity_actions_match_what_the_module_emits() -> None:
+    source = _ACTIVITY.read_text(encoding="utf-8")
+    emitted, unresolved = _scan_activity(source)
+    unexpected = sorted(
+        f"line {line}: {expr}"
+        for line, expr in unresolved
+        if (line, expr) not in _UNRESOLVED_ALLOWLIST
+    )
+    assert unexpected == [], (
+        "unclassified action position(s) in src/core/activity.py: "
+        f"{unexpected}; write a literal/f-string family/local action or allow-list with a reason"
+    )
+    assert emitted, "the AST walk collected no actions - did the action shapes change?"
+    listed = set(ACTIVITY_ACTIONS)
+    assert emitted == listed, (
+        "ACTIVITY_ACTIONS drifted from src/core/activity.py: "
+        f"emitted but not listed: {sorted(emitted - listed)}; "
+        f"listed but not emitted: {sorted(listed - emitted)}"
+    )
+
+
+def test_every_activity_action_has_its_own_headline_case() -> None:
+    cases = _headline_cases(_DESCRIBE.read_text(encoding="utf-8"))
+    missing = sorted(set(ACTIVITY_ACTIONS) - cases)
+    assert missing == [], (
+        f"missing headline cases for actions {missing}: "
+        "add a headline case in describeActivity.tsx"
+    )
+    stale = sorted(cases - set(ACTIVITY_ACTIONS))
+    assert stale == [], f"stale headline cases not in ACTIVITY_ACTIONS: {stale}"

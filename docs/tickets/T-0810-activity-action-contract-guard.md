@@ -1,7 +1,7 @@
 ---
 id: T-0810
 title: Contract guard - every Activity action the backend emits has its own headline in the feed
-status: open
+status: done
 owner: builder
 scope: mixed
 created: 2026-12-20
@@ -86,3 +86,57 @@ npx vitest --run src/domains/game-shell/components/ActivityPanel
 - Fact types (`describeFact`) and icons (`ACTION_GLYPH`) - a later guard if the action one pays off.
 - Changing any existing headline wording; changing the `default:` fallback.
 - `tests/test_activity.py` (T-0768) and the T-0769 fixes.
+
+## Result
+
+- Changed `src/core/activity.py`: added `ACTIVITY_ACTIONS` (67 actions), hoisted
+  `_TACTICAL_STEPS` / `_TABLE_STEPS` as the source tuple/set the dynamic families expand from,
+  and updated the `ActivityFact` comment to point at the set and guard.
+- Added `tests/test_activity_contract.py`: AST completeness walk over `Activity(...)`
+  `action=` keywords and `_Parsed` return slot 1 (expanding the two f-string families), plus
+  `headlineFor` switch-slice contract test; `_NOT_ACTIONS` is empty.
+- Step 3 not needed: step 2 found no missing actions, so `describeActivity.tsx` is unchanged.
+- QA:
+  - `uv run pytest -q tests/test_activity_contract.py tests/test_activity.py tests/test_tickets.py` - 187 passed.
+  - `uv run ruff check src/core/activity.py tests/test_activity_contract.py` - clean.
+  - `uv run mypy src/core/activity.py tests/test_activity_contract.py` - clean.
+  - Frontend QA skipped (no frontend change).
+- Open questions: none.
+
+### Anti-vacuity
+
+- (a) Completeness: temporarily changed `_unlabelled_entry`'s `action="update"` to
+  `action="debug.fake"`; `test_activity_actions_match_what_the_module_emits` failed at
+  `tests/test_activity_contract.py:144` with
+  `AssertionError: ACTIVITY_ACTIONS drifted from src/core/activity.py: emitted but not listed: ['debug.fake']; listed but not emitted: []`.
+  Restored to `"update"`; test green.
+- (b) Contract: temporarily deleted `case "turn.undo":` from `headlineFor` in
+  `describeActivity.tsx`; `test_every_activity_action_has_its_own_headline_case` failed at
+  `tests/test_activity_contract.py:154` with
+  `AssertionError: missing headline cases for actions ['turn.undo']: add a headline case in describeActivity.tsx`.
+  Restored the case; test green, `describeActivity.tsx` has no diff.
+
+### Attempt 2
+
+- `tests/test_activity_contract.py`: the scan now returns `(emitted, unresolved)` and the test
+  fails on any unclassified recognised action position with its line and source expression;
+  `_NOT_ACTIONS` is replaced by `_UNRESOLVED_ALLOWLIST` (empty). `AnnAssign` locals are
+  resolved; blocked/unresolvable locals cannot pass through as parsed actions. The walk
+  covers every function scope (methods and nested functions), skips only their own nested
+  scopes, and flags any `Activity(...)` outside a walked scope. The `_parse` dispatcher's
+  `_Parsed` pass-through is resolved to the collected helper actions.
+- Frontend slicing: brace-matches the `headlineFor` `switch (a.action)` body (strings and
+  comments skipped) and anchors case labels with `^\s*case\s+"([^"]+)":` + `re.MULTILINE`.
+  The contract test also asserts no stale frontend cases (`cases - ACTIVITY_ACTIONS == set()`);
+  the old slice-guard test is folded into it.
+- QA: `uv run pytest -q tests/test_activity_contract.py tests/test_activity.py tests/test_tickets.py`
+  - 186 passed; `uv run ruff check src/core/activity.py tests/test_activity_contract.py` and
+  `uv run mypy src/core/activity.py tests/test_activity_contract.py` - clean. Frontend QA
+  skipped (no frontend change).
+- Anti-vacuity: temporarily replaced `_unlabelled_entry`'s `action="update"` with
+  `action=f"debug.{label}"`; the completeness test failed listing
+  `line 2424: f'debug.{label}'` as unclassified. Restored -> green. Temporarily commented out
+  `case "turn.undo":` in `headlineFor`; the contract test failed naming `['turn.undo']`.
+  Restored -> green, `describeActivity.tsx` has no diff. Synthetic scan checks also confirmed
+  `AnnAssign` resolves, unknown f-strings/module constants/BinOps/local tuple returns fail as
+  unresolved, and nested functions/methods are walked.

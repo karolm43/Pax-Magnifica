@@ -143,7 +143,7 @@ ticketed as T-0761..T-0767.
 | T-0809 objective evaluations once per web-data build (measure first) | builder | - | `src/api/web_data.py`, `src/api/web_objectives.py`, `src/api/web_points.py`, `+tests/test_web_objectives_memo.py` (+ `src/api/web_game.py`, `src/core/objectives.py` evaluator param) | done |
 | T-0811 Proxima Targeting VI stops writing the Harrow round-end bombardment marker (rulings 2026-12-20) | builder | T-0801 (same `battle.py`) | `src/core/battle.py`, `src/core/hooks/factions/bastion.py`, `tests/factions/test_bastion.py` | done |
 | T-0812 combat assign-window openers + hit-target parser merged (user: before the night run) | builder | T-0811 (same `battle.py`); characterization tests first | `src/core/battle.py`, `tests/test_battle.py` (or `+tests/test_battle_assign_openers.py`) | done |
-| T-0810 contract guard: every Activity action has its own feed headline (plan follow-up) | builder | T-0768 (`activity.py`), T-0769 (`describeActivity.tsx`) | `src/core/activity.py` (`ACTIVITY_ACTIONS` only), `+tests/test_activity_contract.py`, `describeActivity.tsx` + its tests only if cases are missing | open |
+| T-0810 contract guard: every Activity action has its own feed headline (plan follow-up) | builder | T-0768 (`activity.py`), T-0769 (`describeActivity.tsx`) | `src/core/activity.py` (`ACTIVITY_ACTIONS` only), `+tests/test_activity_contract.py`, `describeActivity.tsx` + its tests only if cases are missing | done |
 
 Block 96 notes (director, 2026-12-20) - everything ticketed runs BEFORE one single night run:
 - User decision 2026-12-20 (Polish): "nie chcę robić 2 nocnych przebiegów" - every open ticket below runs before

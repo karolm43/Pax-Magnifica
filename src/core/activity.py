@@ -189,7 +189,9 @@ class ActivityFact(BaseModel):
     # T-0561: "battle_retreat" (one per player who withdrew when a battle ended as a draw,
     # e.g. Skilled Retreat: player_id = who withdrew, value = destination system). Emitted by
     # ``_battle_summary`` at battle close, so the Chronicle reads a withdrawal, not annihilation.
-    # NOWY skutek gry => dopisz tu fakt i jego opis w ``describeActivity.tsx``.
+    # New game effect => add its fact here and its description in ``describeActivity.tsx``.
+    # New Activity ``action`` => list it in ``ACTIVITY_ACTIONS`` (guarded by
+    # ``tests/test_activity_contract.py``).
     type: str
     # Czyj skutek; None dla zdarzeń talii/stołu bez jednego właściciela.
     player_id: str | None = None
@@ -271,6 +273,82 @@ class Activity(BaseModel):
 
 # Wynik rozbioru etykiety: (kind, action, actor, target, subject, detail).
 _Parsed = tuple[ActivityKind, str, str | None, str | None, str | None, str | None]
+
+# Source tuples/sets of the two dynamic action families (``tactical.<step>`` and
+# ``transaction.<step>``); ``ACTIVITY_ACTIONS`` expands them from here, never retyped.
+_TACTICAL_STEPS = ("activate", "move", "produce")
+_TABLE_STEPS = frozenset({"opened", "agreed", "closed"})
+
+# Every ``action`` value ``derive_activity`` can emit. ``tests/test_activity_contract.py``
+# proves this equals the actions its AST walk finds in this module and that every one has
+# its own headline case in ``describeActivity.tsx``.
+ACTIVITY_ACTIONS: frozenset[str] = frozenset(
+    {
+        "agenda.abstain",
+        "agenda.cannot_vote",
+        "agenda.decide",
+        "agenda.discard",
+        "agenda.next",
+        "agenda.reveal",
+        "agenda.rider",
+        "agenda.vote",
+        "boost.request",
+        "capture.return_own",
+        "combat.end",
+        "combat.losses",
+        "combat.retreat",
+        "combat.retreat_announce",
+        "combat.start",
+        "component.use",
+        "debt.give",
+        "debt.return",
+        "explore.draw",
+        "explore.resolve",
+        "game.start",
+        "godmode.edit",
+        "invasion.begin",
+        "invasion.bombard",
+        "invasion.commit",
+        "invasion.defense",
+        "invasion.declare",
+        "invasion.establish",
+        "leader.state",
+        "objective.score",
+        "phase.start",
+        "promissory.play",
+        "reactions.passed",
+        "reactions.quick",
+        "reactions.wait",
+        "reactions.window",
+        "round.start",
+        "scoring.finish",
+        "scoring.redistribute",
+        "setup.faction",
+        "setup.home",
+        "spacecannon.fire",
+        "spacecannon.losses",
+        "speaker.set",
+        "station.convert",
+        "strategy.pick",
+        "strategy.play",
+        "strategy.secondary",
+        "tactical.capture",
+        "tactical.component",
+        "tactical.end",
+        "tech.ability",
+        "tech.exhaust",
+        "tech.gained",
+        "tech.research",
+        "transaction",
+        "turn.end",
+        "turn.next",
+        "turn.pass",
+        "turn.undo",
+        "update",
+    }
+    | {f"tactical.{arg}" for arg in _TACTICAL_STEPS}
+    | {f"transaction.{step}" for step in _TABLE_STEPS}
+)
 
 # Etykiety bez własnej treści — wpis powstaje tylko, gdy zmieniły się fakty.
 _QUIET_PREFIXES = (
@@ -414,7 +492,7 @@ def _parse_tactical(parts: list[str], active: str | None) -> _Parsed | None:
     arg = parts[1] if len(parts) > 1 else None
     if head == "tactical" and arg is not None:
         pos = parts[2] if len(parts) > 2 else None
-        if arg in ("activate", "move", "produce"):
+        if arg in _TACTICAL_STEPS:
             return "tactical", f"tactical.{arg}", active, None, pos, None
         if arg == "end":
             return "tactical", "tactical.end", active, None, None, None
@@ -577,9 +655,6 @@ def _combat_named(
             **base,
         )
     return None
-
-
-_TABLE_STEPS = frozenset({"opened", "agreed", "closed"})
 
 
 def _parse_economy_scoring(parts: list[str], active: str | None) -> _Parsed | None:
