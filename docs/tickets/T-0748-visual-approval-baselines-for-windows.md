@@ -1,7 +1,7 @@
 ---
 id: T-0748
 title: Visual approval - approved baseline shots per window kind; later runs show only what changed
-status: open
+status: review
 owner: builder
 scope: frontend
 created: 2026-12-19
@@ -27,6 +27,12 @@ change is one command.
 - Stability: dice, timers, clocks and animations must not change pixels - use Playwright `animations: "disabled"`,
   masks for clocks/timers, a fixed seed.
 - Never run with T-0736, T-0257 or another e2e run (CPU, ports).
+- **User decision 2026-12-20 (Polish): finish before the night run (one night run only).** Runs LAST in the UI lane,
+  after T-0775, T-0783, T-0784, T-0785, T-0786 and T-0760 are committed, so the baselines are shot once on the final
+  look. Remaining work (see `docs/handoff/ACTIVE.md` history): fresh review of the flake fixes
+  (`--disable-lcd-text --disable-gpu`, backdrop/animation freeze; flaky keys pendingStrategy=research, research_paid),
+  re-approve, 2 green compares, anti-vacuity, filtered-run red proof, contact sheet for the user's single OK.
+  Baselines and saves stay LOCAL-ONLY (user 2026-12-19): commit only the code.
 
 ## Steps
 
@@ -63,3 +69,155 @@ npm run e2e:visual
 
 - Fixing what the baseline review finds (designer tickets from the user's notes).
 - `frontend/e2e/audit/**` (read/import only), `frontend/e2e/fixtures.ts` (T-0736), `frontend/src/**`, the gate (T-0749).
+
+## Result
+
+Status: `review` — waiting for the user's OK on the baselines before the orchestrator commits.
+
+Changed files:
+- `+frontend/e2e/visual/saves/index.json` + `+frontend/e2e/visual/saves/official/*.db` — one official save per
+  window kind (the smallest variant from `fuzz_reports/windows/official/index.json`): 96 saves, **4,587,520 bytes
+  (4.38 MB)**, under the 15 MB cap. The index keeps the `files` list the seeded backend reads.
+- `.gitignore` — three-line exception so the root `saves/` / `*.db` rules do not hide
+  `frontend/e2e/visual/saves/` (needed for the fixtures to be committable).
+- `+frontend/e2e/visual/windows.visual.ts` — one test per window kind: `POST /bot/saves/load`, fresh `/game`,
+  wait for `/web-data`, `[aria-label='Loading']` gone, a decision surface mounted and fonts ready, then
+  `expect(page).toHaveScreenshot("<kind-slug>.png", { maxDiffPixelRatio: 0.01, animations: "disabled",
+  mask: [page.getByTestId("chess-clock")] })` at 2560×1440 (shared context, `reducedMotion: "reduce"`,
+  `adminFastMode` + `tips-off` init script, seeded backend frozen `now`). `windows.audit.ts` exports no helpers,
+  so its load/settle flow is mirrored minimally and `watchErrors` is imported from `../fixtures`; audit files are
+  untouched. Also writes a gallery sidecar per baseline (`__baselines__/<slug>.json`) so the existing
+  `gallery.mjs` renders the contact sheet.
+- `+frontend/e2e/visual/playwright.visual.config.ts` — baselines under
+  `frontend/e2e/visual/__baselines__/` (`snapshotPathTemplate`), HTML report
+  `fuzz_reports/visual/report/`, results/diffs `fuzz_reports/visual/test-results/`, isolated servers
+  (`--seed-saves frontend/e2e/visual/saves`, `E2E_BACKEND_PORT` / `E2E_FRONTEND_PORT` honoured), one worker.
+- `+frontend/e2e/visual/summaryReporter.ts` — writes `fuzz_reports/visual/summary.json`
+  (`{date, total, changed: [...], failed: [...]}`); screenshot mismatches/missing baseline go to `changed`,
+  other failures to `failed`.
+- `frontend/package.json` — only the two scripts: `e2e:visual` and `e2e:visual:approve` (`--update-snapshots`).
+- `+frontend/e2e/visual/__baselines__/` — 96 official baseline PNGs, 96 gallery sidecars and the generated
+  `index.html` from the approve run (uncommitted until user approval).
+
+QA (run inside `frontend/` unless noted):
+- `npx tsc --noEmit -p tsconfig.app.json` — No errors found (exit 0).
+- `npx eslint e2e/visual` — No issues found (exit 0).
+- `npx tsc --noEmit -p tsconfig.node.json` — no `e2e/visual` errors (only the pre-existing unrelated
+  `e2e/audit/shell.audit.ts` errors remain).
+- `npm run e2e:visual:approve` — 96 passed (9.7 m), wrote all baselines; `summary.json` clean.
+- `npm run e2e:visual` — **96 passed (8.8 m)** then **96 passed (9.1 m)** twice in a row, both clean
+  (`{total: 96, changed: [], failed: []}`).
+- Contact sheet: `frontend/e2e/visual/__baselines__/index.html` (from
+  `node frontend/e2e/audit/gallery.mjs --dir frontend/e2e/visual/__baselines__` — 96 shots, all images present).
+- `uv run pytest -q tests/test_tickets.py` — 6 passed.
+
+### Anti-vacuity
+
+Temporary one-line CSS change in one window: `frontend/src/domains/exploration/ExplorationOverlay.module.css`
+`.panel` `background` replaced with `#ff0000` (the exploration overlay is mounted only by the
+`activeExploration` save among the fixtures). `npm run e2e:visual` → **1 failed, 95 passed (9.0 m)**; the only
+failure is `activeExploration` at `frontend/e2e/visual/windows.visual.ts:158`
+(`await expect(page).toHaveScreenshot(\`${slug}.png\`, { ... })`): "203423 pixels (ratio 0.06 of all image pixels)
+are different", diff image written and confirmed at
+`fuzz_reports/visual/test-results/windows.visual.ts-activeExploration-chromium/activeExploration-diff.png`
+(294,101 bytes); `fuzz_reports/visual/summary.json` was `{total: 96, changed: ["activeExploration"], failed: []}`.
+Restored the line (`git diff -- frontend/src/domains/exploration/ExplorationOverlay.module.css` is empty) and
+re-ran `npm run e2e:visual`: **96 passed (9.4 m)**, `summary.json` back to `{total: 96, changed: [], failed: []}`.
+`git status --short frontend/src` shows only other sessions' pre-existing files (`keepOnScreen.ts` /
+`keepOnScreen.test.ts`, and `HomeSetupPanel.module.css` from T-0766); no T-0748 file remains changed.
+
+Skipped checks: backend QA (frontend-only change); no other e2e/playtest/fuzz run was started.
+
+Open questions: none for the builder; user approval of the baselines (`__baselines__/index.html`) is pending.
+
+### Attempt 2
+
+Rework after both reviews CHANGES_REQUESTED + user decision 2026-12-19: screenshot the decision window
+element (not the full frame), still at the 2560x1440 viewport (T-0741 already guards window position).
+The 175 MB full-frame baselines were deleted from `frontend/e2e/visual/__baselines__/` and never committed;
+new element baselines are **not generated yet** (Playwright pending, see below — current baseline size 0 MB).
+
+Changed / added files:
+- `+frontend/e2e/visual/visualFixtures.ts` — shared paths (`SAVES_INDEX = saves/official/index.json`,
+  `__baselines__`, repo root) and `readFixtures()` / `slugFor()` for the spec and reporter.
+- `frontend/e2e/visual/windows.visual.ts` — element screenshots:
+  `expect(windowLocator).toHaveScreenshot("<kind-slug>.png", { maxDiffPixels: 50, animations: "disabled",
+  mask: [page.getByTestId("chess-clock"), page.locator('[aria-label="Seconds left"]')] })`. Locator is
+  the primary surface marker (ported `markerFor` / `PRIORITY` / `primarySegment` from
+  `windows.audit.ts:1039-1105`), filtered `visible: true` (+ `hasText` when the marker has text), `.first()`.
+  `maxDiffPixels: 50` replaces the 1% ratio: locked headless Chromium runs are byte-identical, 50 px absorbs
+  only stray AA noise, and a recoloured button (hundreds/thousands of px) fails even in a large window.
+  Hard waits: `POST /bot/saves/load` status, `/web-data` response, `[aria-label='Loading']` gone, per-kind
+  marker visible (20 s), then a ported stable-rect settle (`windows.audit.ts:1380-1404`, 250 ms samples,
+  two equal rounded rects, hard fail at 12 s). Masks the chess clock **and** the ReactionPauseBanner /
+  HeldPlayBanner `[aria-label="Seconds left"]` countdown; header comment corrected. Gallery sidecar is
+  written only when `testInfo.config.updateSnapshots !== "none"` (approve runs), never on compare; header
+  comment notes the audit copy drift.
+- `frontend/e2e/visual/summaryReporter.ts` — invalidates `summary.json` in `onBegin`
+  (`status: "in-progress"`, `failed: ["in-progress"]`), records `FullResult.status` (`result`) plus
+  `status: "passed" | "failed"`, `total` / `expected` (fixture count 91). Filtered runs
+  (`total !== expected`), skipped tests, and a non-`passed` result with no other offender are pushed into
+  `failed`; gate row E can read `status` and/or `changed`/`failed`. On approve runs it also prunes orphan
+  baseline PNG/sidecar files not belonging to a current fixture kind.
+- `frontend/e2e/visual/playwright.visual.config.ts` — `updateSnapshots: "none"` so a compare run never
+  auto-approves a missing baseline and never writes into `__baselines__`; `e2e:visual:approve` keeps the CLI
+  `--update-snapshots` override. Header comment updated (element screenshots, summary reporter, ignored
+  contact sheet).
+- `+frontend/e2e/visual/saves/official/index.json` — moved from `saves/index.json` to the location
+  `scripts/e2e_server.py:55` (`--seed-saves frontend/e2e/visual/saves` globs `*/index.json`) actually reads;
+  per-key fields stripped to `{"files": [...]}` (the only field consumers read). 91 keys / 91 `.db` fixtures,
+  **4,395,008 bytes (4.19 MiB)**, under the 15 MB cap.
+- `+frontend/e2e/visual/__baselines__/.gitignore` — ignores generated `index.html` (contact sheet).
+
+Setup duplicate check (step 8): old baselines were `setup-CUSTODIANS/OBJECTIVES/SECRETS` byte-identical
+(SHA-256 prefix `50E7E15443661444`, 3,014,575 bytes) and `pendingWindow-REACTION-setup-CUSTODIANS/OBJECTIVES`
+byte-identical (`155D51E8739C7719`). Inspecting the shots + `GameSetupOverlay.tsx:187-227` confirmed all six
+show the same legacy fallback dialog ("This saved game uses an older setup flow", because the saved
+`setup.stage !== "HOME"`), not a timing bug. Kept one fixture `setup=CUSTODIANS`; removed the other five keys
+and their five `.db` files (`setup=OBJECTIVES`, `setup=SECRETS`, `pendingWindow=REACTION|setup=CUSTODIANS`,
+`pendingWindow=REACTION|setup=OBJECTIVES`, `pendingWindow=REACTION|setup=SECRETS`). 96 → 91 fixtures.
+
+Notes on the ported audit code (drift): `windows.audit.ts` exports nothing and `e2e/audit/**` is out of
+scope, so `markerFor`, `PRIORITY`, `primarySegment` and the stable-rect settle are copied. Differences:
+the settle measures the chosen locator's `boundingBox()` (not the full `inspectWindows` report) and hard-fails
+on timeout; the marker wait is a visible+`hasText` locator wait; for the three keys whose audit `markerFor` is
+`null` the spec names the one visible root they render (`pendingWindow=REACTION` → Reaction banner;
+`pendingOffers=generic` → `[data-decision-zone][aria-label^='Decision:']` DecisionFrame;
+`pendingOffers=research` → combat overlay or Technology research overlay). `frontend/e2e/audit/**` untouched.
+
+QA (T-0741 owns the e2e lane — no Playwright run in this attempt):
+- `npx tsc --noEmit -p tsconfig.app.json` — No errors found (exit 0).
+- `npx tsc --noEmit -p tsconfig.node.json` — no `e2e/visual` errors (only the pre-existing unrelated
+  `e2e/audit/shell.audit.ts` errors remain).
+- `npx eslint e2e/visual` — No issues found (exit 0).
+- **Playwright pending**: `e2e:visual:approve`, two green `e2e:visual` compare runs, anti-vacuity (one
+  full-size change and one small button colour change in one window), new element baseline size MB and the
+  contact sheet (`__baselines__/index.html`) are left for the orchestrator's go when T-0741 releases the
+  lane. Status stays `review`, waiting for that go + user approval before commit.
+
+#### Attempt 2 — timebox stop (current state)
+
+- Code now: element screenshots isolated on a neutral background (siblings `visibility: hidden`), seeded
+  `Math.random`, `waitForAssets` (images decoded + `fonts.ready`), permanent animation/transition freeze and
+  `backdrop-filter: none` during capture, `--disable-lcd-text --disable-gpu` launch flags, element tolerance
+  `maxDiffPixels: 50` (unchanged; no tolerance hacks applied), local-only fixtures/baselines git-ignored in root
+  `.gitignore` (no nested `.gitignore`), `e2e:visual:fixtures` generator in `visualFixtures.ts` + package.json,
+  summary reporter invalidates in `onBegin`, writes `no-fixtures` for absent fixture index, records
+  `FullResult.status`, marks filtered/skipped runs red. `tsc --noEmit -p tsconfig.app.json` and
+  `eslint e2e/visual` green; `tsc --noEmit -p tsconfig.node.json` has no `e2e/visual` errors.
+- Flaky keys found: `pendingStrategy=research`, `pendingStrategy=research_paid` (reproduced intermittently,
+  ~4590 differing pixels in the full-screen Technology overlay, mostly glyph rasterisation across the tech
+  tree; earlier also `pendingStrategy=score_and_draw`, `spend_influence`, `tactical_action`,
+  `pendingWindow=CAPACITY`, `pendingWindow=FLEET_POOL|reactionPause=economy.commodities_replenished.when`
+  caused by map background showing through clipped window edges, fixed by sibling isolation + seeded
+  `Math.random`). Best finding: composited `.panel` `backdrop-filter` / animation layer in the Technology
+  overlay makes Chromium glyph rasterisation alternate between runs (same layout metrics); adding
+  `backdrop-filter: none` + permanent animation freeze gave 8/8 passing repeats of the two research keys, but a
+  fresh full approve + two full green compares were not run after that final edit (timebox stop).
+- Not done / next: fresh `npm run e2e:visual:approve`, two consecutive green `npm run e2e:visual` runs,
+  anti-vacuity (a) panel colour and (b) button colour on a non-T-0775 window, filtered-run red summary,
+  contact sheet (`node frontend/e2e/audit/gallery.mjs --dir frontend/e2e/visual/__baselines__`), baseline MB
+  report. Baselines currently on disk are from the pre-last-edit approve and must be regenerated. All fixture
+  saves and baselines are ignored locally; no temporary `frontend/src` edit remains (our edit was reverted and
+  `git diff` of `GameSetupOverlay.module.css` is empty; the other modified `frontend/src` files are T-0775's).
+  Status `review`; never committed.

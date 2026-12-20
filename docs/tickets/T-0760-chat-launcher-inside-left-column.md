@@ -31,11 +31,12 @@ checked viewport.
 
 ## Steps
 
-1. Baseline shots of `/dev/slots` with chat closed at the four viewports.
-2. Place the launcher in the left-column foot (the designer chooses how), keeping the unread badge readable.
-3. `frontend/e2e/window-slots.e2e.ts` - include the launcher (chat closed) in the overlap/inside checks; update
+**User decision 2026-12-20 (Polish): NO screenshots, one pass.** The geometric e2e below is the check (it measures
+boxes, it takes no screenshots).
+
+1. Place the launcher in the left-column foot (the designer chooses how), keeping the unread badge readable.
+2. `frontend/e2e/window-slots.e2e.ts` - include the launcher (chat closed) in the overlap/inside checks; update
    `ChatPanel.test.tsx` only if selectors change.
-4. Verification shots at the four viewports; list them in `## Result`.
 
 ## Done when
 

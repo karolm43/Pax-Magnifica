@@ -1,25 +1,29 @@
 ## Stan
-HEAD 20874e18, block 2026-12-19 committed (T-0722..T-0751). Orchestrator next: close T-0726 Step 2, T-0750, T-0741, then T-0737 real full run, T-0748, T-0749, T-0257.
+HEAD 2e1ec42a. User 2026-12-20: ONE night run only - every open ticket runs before T-0257 (QUEUE.md Block 96 notes). No screenshots in UI tickets (one pass, user reviews in the game); T-0748 is the only screenshot work, last in the UI lane. Uncommitted in the tree: T-0775 code, T-0748 code, director docs (tickets T-0768..T-0812, QUEUE.md, plan, handoffs). Backend restart needed before manual tests (route/core changes in T-0750/53/54/55/57/64/65).
 
 ## Zrobione
-- Committed: T-0738 fa47f601, T-0743 5d859197, T-0727 66a78cd9, T-0739 1720ccc3, T-0744 6456bd5f, T-0730 335fc165, T-0736 4d061709, T-0731 dc17a032, T-0746 9d68905d, T-0740 b5fa5228 (+ docs/UI_DECISIONS.md (e) e0b6632a), T-0733 8e020d4c, T-0737 5eadabb7, plan T-0750/T-0751 3303672e, T-0751 20874e18. Earlier: T-0722..T-0725, T-0728, T-0729, T-0732, T-0734, T-0735, T-0742, T-0745, T-0747.
-- Uncommitted: T-0726 Step 2 done, awaiting review (builder ses_d70ec25a9ffe05fT4RsSpqY7nr); T-0750 review APPROVED; T-0741 Attempt 2 code done.
+- Committed: T-0726, T-0759, T-0753, T-0756, T-0758, T-0762, T-0761, T-0754, T-0752, T-0757, T-0765, T-0750, T-0764, T-0755, T-0763, T-0741, T-0766.
+- Director 2026-12-20: new T-0810 (Activity action contract guard), T-0811 (Proxima dead Harrow marker; rulings checked), T-0812 (battle.py assign-window openers + parser merged); T-0787 rewritten to local screenshot cleanup (git untouched); no-screenshot rule in T-0760, T-0783..T-0786; T-0748 remaining steps in its Context; T-0727 stale note cleared; T-0760 wrong "done" fixed.
 
-## Do zrobienia
-- T-0726 Step 2: run FINISHED (status review, uncommitted: docs/audit/2026-12-19/GREEDY_PAX.md + ticket). 6/6 matches ok, 34m29s, 0 errors; PAX objectives/techs/exploration/xxchaagent used; plots, Absol laws/ministers, PAX relics/breakthroughs/action cards/promissory notes/units never legal in 5 rounds. Second setting (explore=0.3) skipped - open question. Next: reviewer on the two docs, then commit.
-- T-0750 (uncommitted: src/api/routers/invasion.py, src/api/routers/space_cannon.py, tests/rulings_general/test_rulings_fix_neutral.py, ticket; builder ses_d70e52b58ffeycjvId4zFuDBGH): seed-83 fuzz replay (fuzz_reports/pax/fuzz_siege_seed83.json, out fuzz_reports/replay_t0750/) with 0 failed on free CPU, then commit; server restart needed (route change).
-- T-0741 (uncommitted: +frontend/e2e/window-slots.e2e.ts, frontend/src/utils/keepOnScreen.ts, +frontend/src/utils/keepOnScreen.test.ts, ticket; builder ses_d710002fcffeT2UxgrkV0vAH55, reviewer ses_d70ed5ff5ffeHg3UQGe4MQRFQA): run playwright spec (alone) + anti-vacuity for the two new rules (decision min-width with live-derived edge-clamp exception; Activity rail clearance), re-review, commit.
-- Then: T-0737 real full run (scripts/full_bot_test.py, CPU free, never with e2e); T-0748 visual baselines (user approval before commit, e2e lane); T-0749 gate row E (after T-0741 + T-0748); T-0257 (CPU, after e2e lanes). One scribe entry for this block in docs/PROGRESS.md missing.
+## Do zrobienia (orchestrator)
+1. Commit director docs (tickets, QUEUE.md, `docs/plans/hotspot-audit.md`, `docs/handoff/*`) - NOT the T-0775 / T-0748 code.
+2. T-0775: 2 Ponytail nits (drop unused `center` prop; invasion subtitle template string), ticket QA, commit without shots.
+3. Lanes in parallel (disjoint files, QUEUE.md Block 95/96): combat T-0800 -> T-0801 -> T-0811 -> T-0812; T-0806; production T-0803 -> T-0804 -> T-0805; objectives T-0807 -> T-0808; T-0809; agenda T-0770 -> T-0771 -> T-0780 -> T-0781 -> T-0782; T-0772; T-0768, T-0769 -> T-0810; T-0773; T-0774; T-0749; T-0767 (Codex shows lore of every exploration copy). UI: T-0783, T-0784 -> T-0785, T-0786, T-0760, then T-0748 last.
+4. T-0787 (delete images in `fuzz_reports/`, keep saves/summaries) when no e2e/fuzz runs.
+5. T-0257 night run (`scripts/full_bot_test.py`) - CPU alone; re-check its command after T-0763.
 
 ## Decyzje
-- No two e2e at once; CPU-heavy runs (arena/fuzz/T-0257) never with e2e.
-- docs/UI_DECISIONS.md is not editable by agents: T-0741 Step 4 guard line was permission-denied; proposed line sits in that ticket's Result for the user.
+- One night run; everything ticketed before it (user 2026-12-20).
+- UI tickets: no screenshots, one pass, no 1-3 px iteration (user 2026-12-20).
+- Gate row E = T-0741 + T-0748 summaries.
+- T-0787: never touch git history or game graphics (user 2026-12-20).
+- T-0748 baselines and saves are LOCAL-ONLY (user 2026-12-19).
+- Proxima Targeting VI does not score "Make an Example of Their World" (literal card text; no source says otherwise).
+- CPU-heavy runs never alongside e2e; no two e2e at once.
 
 ## Otwarte pytania
-- ⚠️ Director follow-ups not ticketed: 7 API 5xx bugs in docs/audit/2026-12-19/API_SCHEMA_FUZZ.md; invasion.py:404-405 coexistence key planet@neutral not recognised as neutral (pre-existing, from T-0750 review); tests/test_transaction.py::test_silver_flame_may_be_exchanged_without_black_market_dealings fails on HEAD ("static data registry is not bound", src/core/relics.py:119); T-0747 playtest_watch records no move payload; T-0731 NITs (phase_next known gap); T-0740 NITs (720 px min unreachable at 1280x720 + Activity; chat launcher outside slot); T-0733 NIT (arena second-generation replay re-enables seen); T-0737 NITs (runner error marks finished.json; finding count vs occurrences).
-- T-0748: user approval pending — blocks its commit.
+- After v1: rotating hot-spot audit per release, or stop at the stop rule? (`HOTSPOT_AUDIT.md`)
+- T-0766: spare height above/below a 2-planet home at 1920/2560 - unanswered.
 
 ## Pliki
-docs/handoff/ACTIVE.md, docs/tickets/T-0741-window-slots-geometric-e2e.md, docs/tickets/T-0750-neutral-hit-assign-rejects-bogus-group.md
-frontend/e2e/window-slots.e2e.ts, frontend/src/utils/keepOnScreen.ts, frontend/src/utils/keepOnScreen.test.ts
-src/api/routers/invasion.py, src/api/routers/space_cannon.py, tests/rulings_general/test_rulings_fix_neutral.py
+docs/handoff/ACTIVE.md, docs/handoff/HOTSPOT_AUDIT.md, docs/plans/hotspot-audit.md, docs/tickets/QUEUE.md, docs/tickets/T-0748*, T-0749*, T-0760*, T-0768..T-0812

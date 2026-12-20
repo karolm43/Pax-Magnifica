@@ -74,7 +74,7 @@ ticketed as T-0761..T-0767.
 | T-0724 DS lore empty closers trimmed (user sample gate at Step 2) | builder (writer `claude-agent/opus#medium`, reviewer `opencode-go/subq-savant-1.4-free#high`) | T-0723; not while `e2e:windows` runs | `frontend/src/entities/lore/dsCardLore.ts`, `+docs/audit/2026-12-19/DS_CLOSERS.md` | done |
 | T-0725 QUEUE.md slimmed, history archived | scribe | T-0723 (both edit `docs/tickets/README.md`); no other session editing `QUEUE.md` | `docs/tickets/QUEUE.md`, `+docs/tickets/QUEUE_HISTORY.md`, `docs/tickets/README.md` (Lifecycle line), `AGENTS.md` (read-first list) | done |
 | T-0726 quick check: greedy plays PAX components, evaluation weights see them | builder | Step 1 done; Step 2 after T-0727 + T-0728 committed and the CPU is free (not with T-0721 or T-0257) | `+docs/audit/2026-12-19/GREEDY_PAX.md`, `fuzz_reports/greedy/pax_check/**` (runs only) | done |
-| T-0727 greedy explore mode (bot as app tester) | builder | - (code + unit tests any time; Step 5 smoke run only when the CPU is free) | `src/engine/algorithms/greedy.py`, `tests/engine/test_greedy.py`, `assets/config/engine_config.json`, `docs/rules/R65.md`, `fuzz_reports/greedy/explore_smoke/**` | review - **REWORK before commit (director 2026-12-19):** `greedy.py:115` draws `context.rng.random()` on every decision (the `explore > 0.0 and` guard was lost after the anti-vacuity revert; the `# ANTI-VACUITY: guard removed temporarily` comment is still there). The regression test cannot see it: absent and `0.0` both draw, and `385` was counted on the buggy code. Restore the guard, drop the comment, the count must fall to 384 |
+| T-0727 greedy explore mode (bot as app tester) | builder | - (code + unit tests any time; Step 5 smoke run only when the CPU is free) | `src/engine/algorithms/greedy.py`, `tests/engine/test_greedy.py`, `assets/config/engine_config.json`, `docs/rules/R65.md`, `fuzz_reports/greedy/explore_smoke/**` | done (`90eac0fb`, `66a78cd9`) |
 | T-0728 greedy evaluation: exhausted planets term, forge-positive fragment weight | builder | T-0727 (shares `engine_config.json`, `R65.md`) | `src/engine/evaluate.py`, `tests/test_engine_evaluate.py`, `assets/config/engine_config.json`, `docs/rules/R65.md` | done |
 | T-0729 fuzz per-seat policies (greedy / random / catalog at one table, over HTTP) | builder | T-0727 committed | `tests/engine/driver.py`, `tests/engine/fuzz.py`, `+tests/engine/test_fuzz_seats.py`, `fuzz_reports/t0729/**` | done |
 | T-0730 fuzz starts from saved mid/late-game snapshots | builder | T-0729 (same files) | `tests/engine/driver.py`, `tests/engine/fuzz.py`, `+tests/engine/test_fuzz_from_saves.py` | done |
@@ -95,8 +95,8 @@ ticketed as T-0761..T-0767.
 | T-0745 playtest mode: live invariants + stall -> auto bug report (server) | builder | - | `src/api/__main__.py`, `+src/api/playtest_watch.py`, `src/api/state_service.py`, `start.ps1`, `+tests/test_playtest_watch.py` | done |
 | T-0746 client auto bug report on UI crash / 5xx + error boundary | builder | T-0738 committed (both touch `frontend/src/shared/ui`) | `+frontend/src/domains/bug-report/autoReport.ts` (+ test), `frontend/src/api/fetchJson.ts` (+ test), `+frontend/src/shared/ui/WindowErrorBoundary.tsx` (+ test), mount points in `frontend/src/main.tsx` / shell, toast call | done |
 | T-0747 auto report -> strict-xfail regression test in one command | builder | T-0745 | `scripts/bug_case.py`, `tests/bug_cases/**`, `tests/test_bug_report_cases.py` | done |
-| T-0748 visual approval baselines per official window kind (`e2e:visual`) | builder | never with T-0736, T-0257, T-0741 or another e2e run; user approves the baselines before commit | `+frontend/e2e/visual/**`, `frontend/package.json` (scripts), `fuzz_reports/visual/**` | open |
-| T-0749 gate row E from T-0741 + T-0748 summaries | builder | T-0741, T-0742, T-0748 | `src/audit/gate.py`, `tests/test_gate.py`, `docs/audit/gate_manual.json`, `docs/audit/GATE.md`, `AGENTS.md` (gate bullet), `docs/tickets/QUEUE.md` | open |
+| T-0748 visual approval baselines per official window kind (`e2e:visual`) | builder | never with T-0736, T-0257, T-0741 or another e2e run; user approves the baselines before commit | `+frontend/e2e/visual/**`, `frontend/package.json` (scripts), `fuzz_reports/visual/**` | review - **finish before the night run, LAST in the UI lane** (user 2026-12-20): after T-0775, T-0783, T-0784, T-0785, T-0786, T-0760 committed; remaining steps in the ticket Context; its uncommitted code stays in the tree untouched until then (do not stage it with other tickets) |
+| T-0749 gate row E from T-0741 + T-0748 summaries | builder | T-0741, T-0742; step 5 (`gate --write`) after T-0748 | `src/audit/gate.py`, `tests/test_gate.py`, `docs/audit/gate_manual.json`, `docs/audit/GATE.md`, `AGENTS.md` (gate bullet), `docs/tickets/QUEUE.md` | open |
 | T-0750 neutral hit assign routes reject a bogus hit group (PAX fuzz seed 83) | builder | - (any time; fuzz replay only when the CPU is free) | `src/api/routers/invasion.py`, `src/api/routers/space_cannon.py`, `tests/rulings_general/test_rulings_fix_neutral.py`, `fuzz_reports/replay_t0750/**` | done |
 | T-0751 trading table: one in-flight guard, no side edit on a stale/removed table (monkey 422) | builder | - (frontend unit tests only; no e2e) | `frontend/src/domains/game-shell/components/TurnControls/TransactionModal.tsx`, `TradingTable.tsx`, `+TransactionModal.test.tsx`, `frontend/src/api/useBoardEditor.ts` (four table calls only), `frontend/src/api/boardQueries.ts` (`useTransactionState`), `frontend/src/domains/strategy/cards/Trade.tsx`, `tests/test_transaction.py` | done |
 | T-0752 UI_DECISIONS (e) stray edit reverted + slot-guard line; PROGRESS entry for the 2026-12-19 block | scribe | - (any time) | `docs/UI_DECISIONS.md`, `docs/PROGRESS.md` | done |
@@ -107,15 +107,20 @@ ticketed as T-0761..T-0767.
 | T-0757 playtest auto report records the breaking request | builder | - | `src/api/app.py`, `src/api/playtest_watch.py`, `scripts/bug_case.py`, `tests/test_playtest_watch.py`, `tests/test_bug_report_cases.py` | done |
 | T-0758 arena replay of a replay keeps novelty off | builder | - (not while an arena/fuzz CPU run uses `src/arena`) | `src/arena/config.py`, `src/arena/match.py`, `tests/engine/test_arena.py` | done |
 | T-0759 full bot test: runner crash retried on resume, summary counts consistent | builder | before the T-0737 real full run | `scripts/full_bot_test.py`, `tests/test_full_bot_test.py` | done |
-| T-0760 chat launcher in the left column slot | designer | T-0741 committed (extends its spec); never with another e2e run | `frontend/src/domains/chat/**`, `frontend/src/styles/windowSlots.css`, `frontend/e2e/window-slots.e2e.ts` | done |
+| T-0760 chat launcher in the left column slot | designer | T-0741 committed (extends its spec); never with another e2e run | `frontend/src/domains/chat/**`, `frontend/src/styles/windowSlots.css`, `frontend/e2e/window-slots.e2e.ts` | open - was wrongly marked done, never implemented; NO screenshots, one pass (user 2026-12-20); its e2e never with another e2e or the night run |
 | T-0761 window contact sheets skip shots of saves that failed to load | builder | - | `scripts/window_sheets.py`, its test | done |
 | T-0762 replay highlight scrolls into the visible map band | builder | - | `frontend/src/hooks/useScrollToReplayHighlight.ts` (+ test) | done |
 | T-0763 fuzz round-trip frequency independent of `--web-data-every` | builder | - (not while a fuzz CPU run is active) | `tests/engine/fuzz.py`, `tests/engine/test_fuzz_probes.py` | done |
 | T-0764 nested same-event offer joins the REACTION queue in 54.2 order (+ R54.7(b) citation) | builder | rulings check first (in ticket) | `src/core/triggers.py`, `docs/rules/R54.md`, the triggers test module | done |
 | T-0765 deferred strategy secondary edge cases pinned by tests | builder | - | `src/core/strategic_action.py`, `src/core/timing.py`, the strategic-action test module | done |
 | T-0766 home setup panel residuals (Winnu cue, 1920 band, status line) | designer | one designer at a time (after or before T-0760, not together) | `frontend/src/domains/setup/HomeSetupPanel.*` | done |
-| T-0775 exploration window header belongs to the window (user request 2026-12-19) | designer (`claude-agent/opus#medium`, user decision while Astra is over its limit) | T-0766 (one designer at a time); its baseline in T-0748 is re-shot after | `frontend/src/domains/exploration/ExplorationOverlay.*` (+ designer authority, not files of running tickets) | open |
-| T-0767 Enigmatic Device lore line (user picks the text) | builder | user approval before commit | `frontend/src/entities/lore/cardLore.ts` (one entry) | open |
+| T-0775 exploration window header belongs to the window (user request 2026-12-19) | designer (`claude-agent/opus#medium`, user decision while Astra is over its limit) | T-0766 (one designer at a time); its baseline in T-0748 is re-shot after | `frontend/src/domains/exploration/ExplorationOverlay.*` (+ designer authority, not files of running tickets) | review - **finish now (user 2026-12-20):** orchestrator applies the 2 Ponytail nits (drop unused `center` prop of `SceneHeading`; invasion subtitle template string), runs the ticket's vitest/tsc/eslint QA and commits WITHOUT the designer shots; files: `ds/SceneHeading.*`, `ds/index.ts`, `ds/FullscreenWindow.module.css`, `domains/exploration/*`, `domains/invasion/*` (NOT the T-0748 files) |
+| T-0783 toast fits its content (user request 2026-12-19) | designer (`claude-agent/opus#medium`) | one designer at a time | toast component in `frontend/src/ds` / `shared` | open - NO screenshots, one pass (user 2026-12-20) |
+| T-0784 battle window + hand dock side gaps (user request 2026-12-19) | designer (`claude-agent/opus#medium`) | one designer at a time | `frontend/src/domains/combat/**`, hand dock | open - last UI pass, NO screenshots, one pass (user 2026-12-20) |
+| T-0785 combat unit hover info in a fixed place (user request 2026-12-19) | designer (`claude-agent/opus#medium`) | T-0784 | `frontend/src/domains/combat/**` | open - last UI pass, NO screenshots, one pass (user 2026-12-20) |
+| T-0786 breakthrough announcement readable box (user request 2026-12-19) | designer (`claude-agent/opus#medium`) | one designer at a time | breakthrough announcement component | open - last UI pass, NO screenshots, one pass (user 2026-12-20) |
+| T-0787 old test screenshots deleted from local `fuzz_reports/` (images only; rewritten by the user 2026-12-20 - git untouched) | orchestrator | no e2e / fuzz run active | `fuzz_reports/**` (local, git-ignored) | open |
+| T-0767 Codex exploration tile shows the lore of every copy (Enigmatic Device ed1 + ed2; rewritten 2026-12-20) | builder | - | `frontend/src/domains/cards/model/cardPoolBrowser.ts`, the Codex tile consumer of `flavor`, their tests | open |
 | T-0768 activity feed backend: legendary ACTION id, no false rider, law-token spender, boost match, Reverse Engineer on empty deck | builder | - | `src/core/activity.py`, `tests/test_activity.py` | open |
 | T-0769 activity feed text: capture planet, vote spacing, component / reveal-source names, infantry plural, host toggles | builder | - (fixture-based; T-0768 pins the contract) | `frontend/src/domains/game-shell/components/ActivityPanel/describeActivity.tsx`, `CardRevealBanner.tsx`, `describeActivity.*.test.tsx`, `CardRevealBanner.test.tsx` | open |
 | T-0770 "no additional votes" is one check (PAX Representative Government vs Blood Pact / Gila / Archon) | builder | - | `src/core/agenda_phase.py`, `src/core/hooks/reactions_agenda.py`, `src/core/hooks/factions/empyrean.py`, `hacan.py`, `keleres.py`, `tests/test_agenda_phase.py`, `tests/factions/test_empyrean.py`, `test_hacan.py`, `test_keleres.py` | open |
@@ -126,6 +131,38 @@ ticketed as T-0761..T-0767.
 | T-0780 riders resolve only after the agenda's own decisions are answered | builder | T-0771 (same `agenda_phase.py`) | `docs/rules/R51.md`, `src/core/agenda_phase.py`, `src/core/agenda_riders.py`, the decision-answer module named in the ticket, `tests/rulings_general/test_rulings_fix_riders.py` | open |
 | T-0781 Veto / Quash / Political Favor playable on an empty agenda deck (user decision: literal order) | builder | T-0780 (same `agenda_phase.py`, `R51.md`); T-0770 (`reactions_agenda.py`) | `docs/rules/R53.md`, `docs/rules/R51.md`, `src/core/agenda_phase.py`, `src/core/hooks/reactions_agenda.py`, `src/core/hooks/factions/xxcha.py`, `tests/rulings_general/test_rulings_ac_agenda_riders.py`, `tests/factions/test_rulings_xxcha.py`, `tests/test_reactions_agenda.py` | open |
 | T-0782 Predictive Intelligence needs ordinary votes (user decision) | builder | T-0781 (same `agenda_phase.py`) | `docs/rules/R57.md`, `docs/rules/R55.md`, `src/core/agenda_phase.py`, `tests/test_pax_tech_generic_b.py`, `tests/test_pax_gate_notes_relics_agendas.py`, `tests/test_technologies_review.py` | open |
+| T-0800 directed hits count a Sustain Damage use as the hits it cancels (NES stall), `sustain_one` Courageous guard, Hylarim input purity | builder | - (highest priority of wave 1: gate row D area) | `src/core/battle.py`, `tests/test_battle.py`, `tests/factions/test_l1z1x.py`, `tests/factions/test_yin.py` | open |
+| T-0801 Raid Formation never blocks hit assignment after its offer is gone | builder | T-0800 (same `battle.py`) | `src/core/battle.py`, `tests/factions/test_argent.py` | open |
+| T-0802 stalemate detection counts every die (galvanized, roll-twice) | builder | - | `src/core/battle_stalemate.py`, `tests/factions/test_rulings_nekro.py` | open |
+| T-0803 production validation uses the view's blockade and ready planets (planet-ships, off-board planets) | builder | - | `src/core/production.py`, `src/api/routers/production.py`, `tests/test_production.py`, `tests/factions/test_naaz.py` | open |
+| T-0804 card-grant units do not eat PRODUCTION; adjacent placements reach production hooks; lean reuses | builder | T-0803 (same `production.py`, `tests/test_production.py`) | `src/core/production.py`, `src/core/tactical.py` (`_DUAL_PRODUCTION` reuse only), `tests/test_production.py`, `tests/factions/test_saar.py` | open |
+| T-0805 production window prices and limits units like the server | builder | T-0803 (router), T-0804 (`tests/test_production.py`); not with a designer ticket on `frontend/src/domains/production/**` | `src/api/routers/production.py`, `tests/test_production.py`, `frontend/src/domains/production/productionMath.ts`, `ProductionPanelBody.tsx`, their tests, the production view type | open |
+| T-0806 reaction pause: second window in one step not skipped (Bribery), "More time" moves the bluff close, lean | builder | - | `src/core/reaction_pause.py`, `src/core/reaction_window.py`, `src/core/queued_plays.py`, `src/core/card_hold.py`, `tests/test_reaction_pause.py`, `tests/test_reaction_window.py` | open |
+| T-0807 spend objectives count trade goods (Mirror Computing) and The Triad like the payment | builder | - | `src/core/objective_progress.py`, `src/core/objective_payment.py`, `tests/test_objective_progress.py` | open |
+| T-0808 objectives: space stations are not planets (+ R23.1 line), catalog dock lookup, Push Boundaries test | builder | T-0807 (same `objective_progress.py`) | `docs/rules/R23.md`, `src/core/objective_progress.py`, `tests/test_objective_conditions.py` | open |
+| T-0809 objective evaluations once per web-data build (measure first) | builder | - | `src/api/web_data.py`, `src/api/web_objectives.py`, `src/api/web_points.py`, `+tests/test_web_objectives_memo.py` | open |
+| T-0811 Proxima Targeting VI stops writing the Harrow round-end bombardment marker (rulings 2026-12-20) | builder | T-0801 (same `battle.py`) | `src/core/battle.py`, `src/core/hooks/factions/bastion.py`, `tests/factions/test_bastion.py` | open |
+| T-0812 combat assign-window openers + hit-target parser merged (user: before the night run) | builder | T-0811 (same `battle.py`); characterization tests first | `src/core/battle.py`, `tests/test_battle.py` (or `+tests/test_battle_assign_openers.py`) | open |
+| T-0810 contract guard: every Activity action has its own feed headline (plan follow-up) | builder | T-0768 (`activity.py`), T-0769 (`describeActivity.tsx`) | `src/core/activity.py` (`ACTIVITY_ACTIONS` only), `+tests/test_activity_contract.py`, `describeActivity.tsx` + its tests only if cases are missing | open |
+
+Block 96 notes (director, 2026-12-20) - everything ticketed runs BEFORE one single night run:
+- User decision 2026-12-20 (Polish): "nie chcę robić 2 nocnych przebiegów" - every open ticket below runs before
+  T-0257, nothing is parked for later. (An earlier same-day "park the UI" note is withdrawn.)
+- UI lane, **no screenshots anywhere, one pass each, no iterating on 1-3 px**, the user reviews in the game:
+  T-0775 (2 nits + commit, first) -> T-0783, T-0784 -> T-0785, T-0786, T-0760 (one designer at a time; T-0760's
+  geometric e2e never with another e2e). **T-0748 runs LAST in the UI lane** (its baselines are shot once on the final
+  look; the user OKs one contact sheet - the only screenshots left). Until then its uncommitted code stays in the tree:
+  never stage it with another ticket.
+- T-0749: row E = T-0741 + T-0748 summaries (original scope kept); code + tests any time, `gate --write` after T-0748.
+- Combat lane: T-0800 -> T-0801 -> T-0811 (Proxima dead marker, rulings 2026-12-20) -> T-0812 (opener/parser merge,
+  user: before the night so the night tests it; characterization tests first).
+- New: T-0810 (Activity action contract guard, `docs/plans/hotspot-audit.md` follow-up), after T-0768 + T-0769.
+- T-0787 rewritten (user 2026-12-20): NOT graphics out of git / no history rewrite; it deletes old test screenshots
+  (images only) from the local `fuzz_reports/` (~23 GB). Any time no e2e / fuzz run is active; best right before the
+  night run.
+- T-0767 rewritten (user 2026-12-20): in-game lore of `ed1`/`ed2` already works; the Codex tile drops the lore of
+  later copies - it now shows every copy's official text. No text to choose.
+- T-0257 night run waits for ALL of the above committed.
 
 Block 95 notes (director, 2026-12-19) - hot-spot audit of existing code (`docs/plans/hotspot-audit.md`):
 - User decision 2026-12-19 (Polish): audit the most-changed modules with `ponytail-audit`, 4 per wave, fixes land
@@ -133,10 +170,16 @@ Block 95 notes (director, 2026-12-19) - hot-spot audit of existing code (`docs/p
   questions went through `rulings` + user decisions (2026-12-19: PI is only "additional votes", never the sole
   source; Veto on an empty deck follows the literal card order, the vetoed card may come back) -> T-0780..T-0782
   (T-0775 is taken by a parallel session's designer ticket). Wave 1 (`battle`, `production`, `reaction_pause`,
-  `objective_progress`) is running; its tickets follow.
+  `objective_progress`): 11 Must findings, all re-read by the director -> T-0800..T-0809 (ids from T-0800 to stay
+  clear of the parallel session's T-078x designer tickets). The stop rule did not fire; wave 2 follows the night run.
 - Lanes (disjoint files): T-0768 | T-0769 | T-0770 -> T-0771 -> T-0780 -> T-0781 -> T-0782 | T-0772 | T-0773 |
-  T-0774. All are targeted pytest / vitest only; none runs with an e2e or night run. T-0774 is optional (no bug,
-  guard tests only).
+  T-0774 | T-0800 -> T-0801 | T-0802 | T-0803 -> T-0804 -> T-0805 | T-0806 | T-0807 -> T-0808 | T-0809.
+  All are targeted pytest / vitest only; none runs with an e2e or night run. Priority inside the block: T-0800,
+  T-0801, T-0806 (stall / lost-window area of gate row D) first; T-0774 is optional (no bug, guard tests only).
+- Deferred to after the night run (not ticketed): the four near-copy hit-assignment window openers in `battle.py`
+  (`:628-652, 1919-1949, 2943-2969, 3194-3223`) and the duplicated hit-target parser (`:382-396` vs `:494-507`) -
+  a risky refactor in the stall area; the Proxima Targeting VI `bombardment` flag question (`battle.py:330-331`
+  vs `objective_events.py:621-626`, needs a rules check).
 
 Block 94 notes (director, 2026-12-19) - follow-ups, freeze lifted:
 - User decisions 2026-12-19 (Polish): freeze rule lifted; every open follow-up of the 2026-12-19 block is

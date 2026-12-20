@@ -17,25 +17,29 @@ longer part of the gate.
 ## Context
 
 - User decision 2026-12-19 (Polish): "tak" to replacing the screenshot sweep in row E with the geometric test and
-  approved baselines. T-0721 was already cancelled by the user (commit `639fa2fe`).
+  approved baselines. T-0721 was already cancelled by the user (commit `639fa2fe`). Confirmed 2026-12-20: T-0748 is
+  finished before the night run, so both sources stay.
 - `src/audit/gate.py`: row E is `_manual_row(root, "E", ..., "windows")` (`:509`, function `:460-495`, reads
   `docs/audit/gate_manual.json` key `windows` via `_manual_entry` `:448-457`). After T-0742 only the official column
   decides the state.
-- Artefacts: `fuzz_reports/window_slots/summary.json` (T-0741) and `fuzz_reports/visual/summary.json` (T-0748). The gate
-  reads artefacts only; it never starts Playwright (`docs/audit/GATE.md:5`).
+- Artefacts: `fuzz_reports/window_slots/summary.json` (T-0741) and `fuzz_reports/visual/summary.json` (T-0748). Read
+  their real shapes first (T-0741's bounded edge-clamp set is NOT a failure; T-0748's summary has red error/status
+  markers). The gate reads artefacts only; it never starts Playwright (`docs/audit/GATE.md:5`).
+- The code and tests can land before T-0748 is committed (use fixture summaries in tests); step 5 needs both real
+  summaries.
 - Tests: `tests/test_gate.py`.
 
 ## Steps
 
 1. `src/audit/gate.py` - new `_windows_auto_row(fuzz_dir)` for row E: reads both summaries; `not run` when either is
-   missing; red when the slot test has failures or the visual run has `changed` / `failed` entries; offenders name
-   the slot pair or the window kind; `measured` = the older of the two dates. Drop the `windows` key from row E (row F
-   keeps `gate_manual.json` key `playtest`).
+   missing; red when the slot test has failures or the visual run has `changed` / `failed` entries or an error status;
+   offenders name the slot pair or the window kind; `measured` = the older of the two dates. Drop the `windows` key
+   from row E (row F keeps `gate_manual.json` key `playtest`).
 2. `docs/audit/gate_manual.json` - remove the `windows` entry.
 3. `tests/test_gate.py` - both summaries clean -> green; a changed visual -> red naming the kind; a slot failure -> red
-   naming the pair; a missing summary -> not run.
+   naming the pair; edge-clamp entries only -> still green; a missing summary -> not run.
 4. `docs/tickets/QUEUE.md` - T-0574 row / notes: the window sweep is retired from the gate (user decision 2026-12-19);
-   `AGENTS.md` Release gate bullet: row E source.
+   `AGENTS.md` Release gate bullet: row E sources.
 5. `uv run python -m src.audit.gate --write`.
 
 ## Done when
