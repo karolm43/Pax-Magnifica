@@ -20,6 +20,7 @@ from src.core import (
     movement,
     production,
     rules_hooks,
+    save_migrations,
     space_cannon,
     triggers,
 )
@@ -453,6 +454,135 @@ def test_raid_formation_wybor_dopiero_po_zamknieciu_okna(
     out = battle.assign_combat_hits(out, grid, registry, "p2", sustain={},
                                     destroy={"fighter": 1}, destroy_damaged={})
     assert out.systems["102"].space_units["p2"].get("fighter", 0) == 0
+
+
+@ruling("F_argent/raid-formation/2", "F_argent/raid-formation/3")
+@pytest.mark.parametrize("drop", ["unanswerable", "player", "all"])
+def test_raid_formation_porzucona_oferta_nie_blokuje_przypisania(
+    registry: StaticDataRegistry, drop: str
+) -> None:
+    """A Raid Formation choice whose offer disappears without an answer (no legal answer left,
+    the Argent player eliminated, a God-Mode phase skip) does not deadlock hit assignment: the
+    assignment goes on and no Raid damage is applied (an unanswered choice simply did not
+    happen, RULES.md 62.11)."""
+    state = _afb_combat(_state(registry), {"destroyer": 1},
+                        {"fighter": 1, "dreadnought": 3}, [_afb_roll([9, 9, 1, 1])])
+    out = _apply(state, registry)
+    grid = grid_from_state(out, registry)
+    out = battle.assign_combat_hits(out, grid, registry, "p2", sustain={},
+                                    destroy={"fighter": 1}, destroy_damaged={})
+    offer = next(o for o in out.pending_offers if o.player_id == "p1")
+    assert battle._raid_choice_pending(out, "p1")
+    if drop == "unanswerable":
+        out.systems["102"].space_units["p2"].pop("dreadnought")  # no target left to choose
+        triggers.drop_unanswerable_offers(out)
+    elif drop == "player":
+        triggers.drop_player_offers(out, "p1")
+    else:
+        triggers.drop_all_offers(out)
+    assert offer.id not in {o.id for o in out.pending_offers}
+    out = battle.assign_combat_hits(out, grid, registry, "p2", sustain={},
+                                    destroy={"fighter": 1}, destroy_damaged={})
+    assert not out.systems["102"].damaged_units.get("space", {}).get("p2")
+    assert out.systems["102"].space_units.get("p2", {}).get("fighter", 0) == 0
+
+
+@ruling("F_argent/raid-formation/2", "F_argent/raid-formation/3")
+def test_raid_formation_porzucona_oferta_nie_blokuje_sustain_one(
+    registry: StaticDataRegistry,
+) -> None:
+    """The other assignment entry point, ``sustain_one``, also proceeds once the Raid choice
+    offer is gone without an answer: the dreadnought sustains and no Raid damage lands."""
+    state = _afb_combat(_state(registry), {"destroyer": 2},
+                        {"fighter": 3, "dreadnought": 3}, [_afb_roll([9, 9, 9, 9, 9, 1])])
+    active_effects.add_effect(state, "action_cards:waylay", Duration.COMBAT_ROUND, owner="p1")
+    out = _apply(state, registry)
+    grid = grid_from_state(out, registry)
+    out = battle.assign_combat_hits(out, grid, registry, "p2", sustain={"dreadnought": 1},
+                                    destroy={"fighter": 3, "dreadnought": 1},
+                                    destroy_damaged={})
+    offer = next(o for o in out.pending_offers if o.player_id == "p1")
+    triggers.drop_player_offers(out, "p1")
+    assert offer.id not in {o.id for o in out.pending_offers}
+    out = battle.sustain_one(out, grid, registry, "p2", "dreadnought")
+    assert out.systems["102"].damaged_units.get("space", {}).get("p2") == {"dreadnought": 1}
+    assert _raid_entry_of(out).get("damaged") is None
+    combat = out.active_combat
+    assert combat is not None and combat.pending_hits["p2"] == 4
+
+
+@ruling("F_argent/raid-formation/2", "F_argent/raid-formation/3")
+def test_raid_formation_koniec_kroku_afb_porzucona_oferta_wznawia(
+    registry: StaticDataRegistry,
+) -> None:
+    """A park with ``afb_raid_end`` resumes via ``resume_parked`` when its choice offer is
+    dropped without an answer: the AFB step ends and no Raid damage lands."""
+    state = _afb_combat(_state(registry), {"destroyer": 1},
+                        {"fighter": 1, "dreadnought": 3}, [_afb_roll([9, 9, 9, 1])])
+    out = _apply(state, registry)
+    grid = grid_from_state(out, registry)
+    out = battle._after_losses(out, grid, registry)
+    combat = out.active_combat
+    assert combat is not None and combat.step is CombatStep.TRIGGERS
+    assert combat.resume == battle._RESUME_AFB_END
+    offer = next(o for o in out.pending_offers if o.player_id == "p1")
+    assert not out.systems["102"].damaged_units.get("space", {}).get("p2")
+    out.pending_window = None  # the AFB step ended: its assign window is closed by now
+    triggers.drop_player_offers(out, "p1")
+    assert offer.id not in {o.id for o in out.pending_offers}
+    out = battle.resume_parked(out, registry)
+    combat = out.active_combat
+    assert combat is not None and combat.step is CombatStep.ANNOUNCE
+    assert combat.resume == ""
+    assert not out.systems["102"].damaged_units.get("space", {}).get("p2")
+
+
+@ruling("F_argent/raid-formation/2", "F_argent/raid-formation/3")
+def test_raid_formation_legacy_oferta_blokuje_przypisanie(
+    registry: StaticDataRegistry,
+) -> None:
+    """A legacy entry without recorded offer ids (save from before T-0801) still blocks the
+    assignment while the roller's Raid Formation offer is pending, and stops blocking once the
+    offer is dropped without an answer."""
+    state = _afb_combat(_state(registry), {"destroyer": 1},
+                        {"fighter": 1, "dreadnought": 3}, [_afb_roll([9, 9, 1, 1])])
+    out = _apply(state, registry)
+    grid = grid_from_state(out, registry)
+    out = battle.assign_combat_hits(out, grid, registry, "p2", sustain={},
+                                    destroy={"fighter": 1}, destroy_damaged={})
+    del _raid_entry_of(out)["offers"]  # legacy shape: the offer id was not recorded
+    assert battle._raid_choice_pending(out, "p1")
+    with pytest.raises(ValueError, match="Raid Formation"):
+        battle.assign_combat_hits(out, grid, registry, "p2", sustain={},
+                                  destroy={"fighter": 1}, destroy_damaged={})
+    triggers.drop_player_offers(out, "p1")
+    assert not battle._raid_choice_pending(out, "p1")
+    out = battle.assign_combat_hits(out, grid, registry, "p2", sustain={},
+                                    destroy={"fighter": 1}, destroy_damaged={})
+    assert not out.systems["102"].damaged_units.get("space", {}).get("p2")
+    assert out.systems["102"].space_units.get("p2", {}).get("fighter", 0) == 0
+
+
+def test_raid_formation_offers_przetrwaja_zapis(registry: StaticDataRegistry) -> None:
+    """The ``offers`` ids on the Raid Formation entry survive a save round-trip, so the pending
+    check still recognises the live choice after loading a saved game."""
+    state = _afb_combat(_state(registry), {"destroyer": 1},
+                        {"fighter": 1, "dreadnought": 3}, [_afb_roll([9, 9, 1, 1])])
+    out = _apply(state, registry)
+    grid = grid_from_state(out, registry)
+    out = battle.assign_combat_hits(out, grid, registry, "p2", sustain={},
+                                    destroy={"fighter": 1}, destroy_damaged={})
+    restored = save_migrations.load_state(
+        out.model_dump_json(), save_migrations.CURRENT_SAVE_VERSION
+    )
+    assert _raid_entry_of(restored)["offers"] == _raid_entry_of(out)["offers"]
+    assert battle._raid_choice_pending(restored, "p1")
+    grid = grid_from_state(restored, registry)
+    with pytest.raises(ValueError, match="Raid Formation"):
+        battle.assign_combat_hits(restored, grid, registry, "p2", sustain={},
+                                  destroy={"fighter": 1}, destroy_damaged={})
+    triggers.drop_player_offers(restored, "p1")
+    assert not battle._raid_choice_pending(restored, "p1")
 
 
 @ruling("F_argent/raid-formation/2")

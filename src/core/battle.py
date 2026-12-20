@@ -1341,9 +1341,11 @@ def _afb_raid(
         entry["pending"] = True
         from src.core import faction_components  # lokalnie: unika cyklu przy ładowaniu
 
-        before = len(state.pending_offers)
+        before = {offer.id for offer in state.pending_offers}
         faction_components.ability_used(state, pid, AFB_RAID, opponent)
-        offered = offered or len(state.pending_offers) > before
+        offers = [o.id for o in state.pending_offers if o.id not in before]
+        entry["offers"] = offers  # the choice is pending only while one of these offers lives
+        offered = offered or bool(offers)
     return offered
 
 
@@ -1352,16 +1354,34 @@ def _raid_choice_pending(state: GameState, roller: str) -> bool:
 
     The choice is offered while the opponent's COMBAT_ASSIGN_HITS window stays open; while it
     is pending the assignment must not proceed - Raid Formation damage lands BEFORE hit
-    assignment (RULES.md 62.11), never after it."""
+    assignment (RULES.md 62.11), never after it. Pending means the choice's own offer is still
+    live in ``state.pending_offers``: an offer that disappeared without an answer (no legal
+    answer left, the Argent player eliminated, a God-Mode phase skip) applies no damage and
+    must not block the assignment (T-0801)."""
     combat = state.active_combat
     if combat is None:
         return False
-    return any(
-        entry.get("kind") == AFB_RAID
-        and entry.get("player") == roller
-        and entry.get("pending")
-        for entry in combat.effects
-    )
+    live = {offer.id for offer in state.pending_offers}
+    for entry in combat.effects:
+        if (
+            entry.get("kind") != AFB_RAID
+            or entry.get("player") != roller
+            or not entry.get("pending")
+        ):
+            continue
+        offers = entry.get("offers")
+        if offers is None:
+            # Legacy entry (save from before T-0801) without recorded ids: its live choice is
+            # the roller's still-pending Raid Formation offer.
+            ids = {
+                o.id for o in state.pending_offers
+                if o.player_id == roller and o.ctx.get("ability") == AFB_RAID
+            }
+        else:
+            ids = set(offers)
+        if live.intersection(ids):
+            return True
+    return False
 
 
 _RESUME_AFB = "afb_apply"
