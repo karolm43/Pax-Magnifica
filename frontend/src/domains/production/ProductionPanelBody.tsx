@@ -57,10 +57,12 @@ import {
   countOf,
   fundsTotal,
   maxMore,
+  orderCost,
   paymentTotal,
   whyNotAdd,
   type CartLine,
   type Payment,
+  type Pricing,
 } from "./productionMath";
 import {
   skipProductionGrant,
@@ -126,21 +128,21 @@ export function ProductionPanelBody({ view }: { view: ProductionBody }) {
 
   const queued = slotsUsed(view, cart);
   const free = Math.max(0, view.remaining - queued);
-  // 2-for-1 units whose next copies cost nothing, from the same rules as the + button.
-  const freeExtras = freeExtra(view, cart, activeZone);
   // Integrated Economy: instead of slots the limit is the combined cost (planet resources).
   const costCap = grant?.maxCost ?? null;
   // Discounts (RULES.md 57): hooks (Sarween Tools) apply at once, AI Development Algorithm
   // only when the player deliberately exhausts it with the toggle.
   const [useAida, setUseAida] = useState(false);
-  const aidaOn = useAida && view.aida?.ready === true && queued > 0;
+  // T-0805: the toggles/commander TG feed the pricing even with an empty cart, so they can make
+  // the FIRST unit affordable (an empty order still costs 0 in `orderCost`).
+  const aidaOn = useAida && view.aida?.ready === true;
   // PAX Sarween Tools second clause (T-0110): exhaust for -1 per home-system dock.
   const [useSarween, setUseSarween] = useState(false);
-  const sarweenOn = useSarween && view.sarween?.ready === true && queued > 0;
+  const sarweenOn = useSarween && view.sarween?.ready === true;
   // Tungstantus (RULES.md 62.18): 1 TG gained BEFORE payment - can be spent on these units.
   // "Auto" = on; the player can switch it off.
   const [useCommanderTg, setUseCommanderTg] = useState(true);
-  const commanderTg = useCommanderTg && !!view.commanderTradeGood && queued > 0 ? 1 : 0;
+  const commanderTg = useCommanderTg && !!view.commanderTradeGood ? 1 : 0;
   // Xander (RULES.md 62.25): never preselected; the opt-in is for this one payment.
   const [useCommodities, setUseCommodities] = useState(false);
   const lendable = view.commodities ?? 0;
@@ -154,6 +156,20 @@ export function ProductionPanelBody({ view }: { view: ProductionBody }) {
   );
   const adjacent = trimMarks(adjacentMarks, cart, ieRoom);
   const rawCost = cartCost(view.units, paidCart(cart, amalgam));
+  // Server combined-cost cap (Integrated Economy) counts the printed cost of ALL orders.
+  const printedCost = cartCost(view.units, cart);
+  // T-0805: one effective cost / funds pair feeds the display and every add check (the server's
+  // `order_cost` plus the window's toggles, commander TG and commodities).
+  const funds = fundsTotal({ ...view, tradeGoods });
+  const discount =
+    (aidaOn ? (view.aida?.discount ?? 0) : 0) +
+    (sarweenOn ? (view.sarween?.discount ?? 0) : 0);
+  const pricing: Pricing = {
+    cost: (lines) =>
+      orderCost(view, lines, { discount, picks: trimPicks(picks, lines) }),
+    funds,
+  };
+  const cost = pricing.cost(cart);
   // Units produced without spending resources (Navarch Feng): their cost leaves the total.
   const freeDiscounts = (view.freeTypes ?? [])
     .map((free) => ({
@@ -164,23 +180,23 @@ export function ProductionPanelBody({ view }: { view: ProductionBody }) {
       ),
     }))
     .filter((d) => d.amount > 0);
-  const freeCost = freeDiscounts.reduce((sum, d) => sum + d.amount, 0);
-  const cost =
-    queued > 0
-      ? Math.max(
-          0,
-          rawCost - freeCost - (view.costReduction ?? 0) - (aidaOn ? (view.aida?.discount ?? 0) : 0) - (sarweenOn ? (view.sarween?.discount ?? 0) : 0),
-        )
-      : rawCost;
   // Discounts to show explicitly: each with its card's name (from data), AIDA only when on.
   const discounts = [
     ...freeDiscounts,
     ...(view.costReductionSources ?? []),
+    ...(grant?.costOverride != null && cost < rawCost
+      ? [{ name: grant.source, amount: rawCost - cost }]
+      : []),
+    ...(view.freeCost && cost < rawCost
+      ? [{ name: "Cost reduced to 0", amount: rawCost - cost }]
+      : []),
     ...(aidaOn && view.aida ? [{ name: "AI Development Algorithm", amount: view.aida.discount }] : []),
     ...(sarweenOn && view.sarween ? [{ name: "Sarween Tools (exhausted)", amount: view.sarween.discount }] : []),
   ];
-  const discounted = queued > 0 && cost < rawCost;
-  const funds = fundsTotal({ ...view, tradeGoods });
+  // T-0805: the old-cost strikethrough and footer discount only when a named discount explains it.
+  const discounted = queued > 0 && cost < rawCost && discounts.length > 0;
+  // 2-for-1 units whose next copies cost nothing, from the same rules as the + button.
+  const freeExtras = freeExtra(view, cart, activeZone, pricing);
   const payment = useMemo<Payment>(
     () => manual ?? autoPay(view.planets, tradeGoods, cost, view.tradeGoodValue),
     [manual, view.planets, tradeGoods, cost, view.tradeGoodValue],
@@ -351,8 +367,8 @@ export function ProductionPanelBody({ view }: { view: ProductionBody }) {
       base.reinforcements === null
         ? base
         : { ...base, reinforcements: base.reinforcements + picked.length };
-    const blocked = whyNotAdd(view, cart, u, activeZone);
-    const more = maxMore(view, cart, u, activeZone);
+    const blocked = whyNotAdd(view, cart, u, activeZone, pricing);
+    const more = maxMore(view, cart, u, activeZone, pricing);
     const showSources =
       base.reinforcements !== null &&
       (base.boardSources?.length ?? 0) > 0 &&
@@ -580,13 +596,13 @@ export function ProductionPanelBody({ view }: { view: ProductionBody }) {
           {costCap != null ? (
             <>
               <div className={styles.slotsHead}>
-                <b>{fmt(Math.max(0, costCap - rawCost))}</b>
+                <b>{fmt(Math.max(0, costCap - printedCost))}</b>
                 <span>of {fmt(costCap)} cost left (no limit on the number of units)</span>
               </div>
               <progress
-                value={Math.min(rawCost, costCap)}
+                value={Math.min(printedCost, costCap)}
                 max={Math.max(costCap, 1)}
-                aria-label={`Order cost ${fmt(rawCost)} of ${fmt(costCap)}`}
+                aria-label={`Order cost ${fmt(printedCost)} of ${fmt(costCap)}`}
               />
             </>
           ) : (

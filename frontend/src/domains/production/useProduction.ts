@@ -105,6 +105,14 @@ export type ProductionGrant = {
   shipsOnly?: boolean;
   /** Salvage Operations: tylko te typy (base_type); puste = bez ograniczenia. */
   allowedTypes?: string[];
+  /** Sling Relay (T-0805): mnożnik kosztu całego zamówienia (2 = podwojony). */
+  costMultiplier?: number;
+  /** Dirzuga Rophal (T-0805): koszt całego zamówienia staje się tą wartością (nadal płatny). */
+  costOverride?: number | null;
+  /** Subatomic Splicer (T-0805): maksymalna liczba sztuk każdego typu; puste = bez limitu. */
+  typeLimits?: Record<string, number>;
+  /** Umbat (T-0805): koszt jednej sztuki nie może przekroczyć tej wartości. */
+  maxUnitCost?: number | null;
 };
 
 export type ProductionBody = {
@@ -119,6 +127,8 @@ export type ProductionBody = {
   costReductionSources?: { name: string; amount: number }[];
   /** Unit types produced without spending resources (Navarch Feng: the flagship). */
   freeTypes?: { baseType: string; name: string }[];
+  /** Harrugh Gefhara: the whole order costs 0 for this PRODUCTION use (limits stay). */
+  freeCost?: boolean;
   /** AI Development Algorithm: gotowy i ile kosztu zdejmie (tylko gdy gracz go wyczerpie). */
   aida?: { ready: boolean; discount: number };
   /** PAX Sarween Tools second clause: exhaust for -1 per home-system dock. */

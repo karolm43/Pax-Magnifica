@@ -49,7 +49,28 @@ vi.mock("@/state/appStore", () => ({
 vi.mock("@/shared/ui/ActiveTechs/ActiveTechs", () => ({ ActiveTechs: () => null }));
 vi.mock("@/shared/ui/CircularFactionIcon", () => ({ CircularFactionIcon: () => null }));
 vi.mock("@/domains/map/components/FleetPoolWarning", () => ({ FleetPoolWarning: () => null }));
-vi.mock("@/domains/offers/CommoditiesSwitch", () => ({ CommoditiesSwitch: () => null }));
+vi.mock("@/domains/offers/CommoditiesSwitch", () => ({
+  CommoditiesSwitch: ({
+    available,
+    checked,
+    onChange,
+  }: {
+    available: number;
+    checked: boolean;
+    onChange: (next: boolean) => void;
+  }) => (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label="Pay with commodities"
+      disabled={available <= 0}
+      onClick={() => onChange(!checked)}
+    >
+      Pay with commodities
+    </button>
+  ),
+}));
 vi.mock("@/shared/ui/AutoButton/AutoButton", () => ({
   AutoButton: ({
     onClick,
@@ -533,6 +554,220 @@ describe("ProductionPanelBody - payment selection in one place", () => {
       "aria-pressed",
       "false",
     );
+  });
+});
+
+describe("T-0805 - production prices and limits units like the server", () => {
+  const flagshipUnit = unit({ baseType: "flagship", asyncId: "fs", name: "Flagship", cost: 8 });
+  const carrierUnit = unit({ baseType: "carrier", asyncId: "cv", name: "Carrier", cost: 2 });
+  const jord = (payValue: number) => ({
+    planet: "jord",
+    name: "Jord",
+    position: "101",
+    resources: payValue,
+    influence: 2,
+    payValue,
+    planetType: "cultural",
+    exhausted: false,
+    inActiveSystem: true,
+  });
+
+  it("Sling Relay grant doubles the shown cost", () => {
+    mocks.view = makeView({
+      grant: {
+        source: "Sling Relay",
+        units: 1,
+        influenceAsResources: false,
+        shipsOnly: true,
+        costMultiplier: 2,
+      },
+      limit: 1,
+      remaining: 1,
+      planets: [jord(4)],
+      units: [carrierUnit],
+    });
+    render(<ProductionPanelBody view={mocks.view} />);
+    fireEvent.click(screen.getByRole("button", { name: "More Carrier" }));
+    expect(screen.getByRole("button", { name: /^Produce 1 for 4$/ })).toBeInTheDocument();
+  });
+
+  it("Umbat grant disables a unit above the cost cap", () => {
+    mocks.view = makeView({
+      grant: { source: "Umbat", units: 2, influenceAsResources: false, maxUnitCost: 4 },
+      limit: 2,
+      remaining: 2,
+      planets: [jord(20)],
+      units: [carrierUnit, flagshipUnit],
+    });
+    render(<ProductionPanelBody view={mocks.view} />);
+    expect(screen.getByRole("button", { name: "More Carrier" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "More Flagship" })).toBeDisabled();
+    expect(screen.getByText(/Umbat produces only units that cost 4 or less/)).toBeInTheDocument();
+  });
+
+  it("Splicer type limit disables the second copy", () => {
+    mocks.view = makeView({
+      grant: {
+        source: "Crimson Subatomic Splicer",
+        units: 2,
+        influenceAsResources: false,
+        shipsOnly: true,
+        allowedTypes: ["carrier"],
+        typeLimits: { carrier: 1 },
+      },
+      limit: 2,
+      remaining: 2,
+      planets: [jord(20)],
+      units: [carrierUnit],
+    });
+    render(<ProductionPanelBody view={mocks.view} />);
+    fireEvent.click(screen.getByRole("button", { name: "More Carrier" }));
+    const more = screen.getByRole("button", { name: "More Carrier" });
+    expect(more).toBeDisabled();
+    expect(more.getAttribute("title")).toMatch(/at most 1 carrier/);
+  });
+
+  it("a free flagship with 2 resources can be added (Navarch Feng)", () => {
+    mocks.view = makeView({
+      planets: [jord(2)],
+      tradeGoods: 0,
+      units: [flagshipUnit],
+      freeTypes: [{ baseType: "flagship", name: "Navarch Feng" }],
+    });
+    render(<ProductionPanelBody view={mocks.view} />);
+    const more = screen.getByRole("button", { name: "More Flagship" });
+    expect(more).toBeEnabled();
+    fireEvent.click(more);
+    expect(
+      screen.getByRole("button", { name: /^Produce 1 for 0 and end action$/ }),
+    ).toBeInTheDocument();
+  });
+
+  it("Sarween discount lets the second cruiser in with funds 3", () => {
+    mocks.view = makeView({
+      planets: [jord(3)],
+      tradeGoods: 0,
+      costReduction: 1,
+      units: [
+        carrierUnit,
+        unit({ baseType: "cruiser", asyncId: "ca", name: "Cruiser", cost: 2 }),
+      ],
+    });
+    render(<ProductionPanelBody view={mocks.view} />);
+    fireEvent.click(screen.getByRole("button", { name: "More Cruiser" }));
+    const more = screen.getByRole("button", { name: "More Cruiser" });
+    expect(more).toBeEnabled();
+    fireEvent.click(more);
+    expect(
+      screen.getByRole("button", { name: /^Produce 2 for 3 and end action$/ }),
+    ).toBeInTheDocument();
+  });
+
+  it("commodities used as funds let a unit be added", () => {
+    mocks.view = makeView({
+      planets: [],
+      tradeGoods: 0,
+      commodities: 2,
+      units: [carrierUnit],
+    });
+    render(<ProductionPanelBody view={mocks.view} />);
+    expect(screen.getByRole("button", { name: "More Carrier" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("switch", { name: "Pay with commodities" }));
+    expect(screen.getByRole("button", { name: "More Carrier" })).toBeEnabled();
+  });
+
+  const destroyerUnit = unit({
+    baseType: "destroyer",
+    asyncId: "dd",
+    name: "Destroyer",
+    cost: 3,
+  });
+
+  it("AIDA toggle on an empty cart makes the first unit affordable", () => {
+    mocks.view = makeView({
+      planets: [jord(2)],
+      tradeGoods: 0,
+      units: [destroyerUnit],
+      aida: { ready: true, discount: 1 },
+    });
+    render(<ProductionPanelBody view={mocks.view} />);
+    expect(screen.getByRole("button", { name: "More Destroyer" })).toBeDisabled();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Exhaust AI Development Algorithm (-1 cost)" }),
+    );
+    expect(screen.getByRole("button", { name: "More Destroyer" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "More Destroyer" }));
+    expect(
+      screen.getByRole("button", { name: /^Produce 1 for 2 and end action$/ }),
+    ).toBeInTheDocument();
+  });
+
+  it("Sarween exhaust toggle on an empty cart makes the first unit affordable", () => {
+    mocks.view = makeView({
+      planets: [jord(2)],
+      tradeGoods: 0,
+      units: [destroyerUnit],
+      sarween: { ready: true, discount: 1 },
+    });
+    render(<ProductionPanelBody view={mocks.view} />);
+    expect(screen.getByRole("button", { name: "More Destroyer" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Exhaust Sarween Tools (-1 cost)" }));
+    expect(screen.getByRole("button", { name: "More Destroyer" })).toBeEnabled();
+  });
+
+  it("Tungstantus commander TG counts for the first unit on an empty cart", () => {
+    mocks.view = makeView({
+      planets: [jord(2)],
+      tradeGoods: 0,
+      commanderTradeGood: "Tungstantus",
+      units: [destroyerUnit],
+    });
+    render(<ProductionPanelBody view={mocks.view} />);
+    expect(screen.getByRole("button", { name: "More Destroyer" })).toBeEnabled();
+  });
+
+  it("Harrugh Gefhara free-cost view lets a unit be added with no funds", () => {
+    mocks.view = makeView({
+      planets: [],
+      tradeGoods: 0,
+      freeCost: true,
+      units: [carrierUnit],
+    });
+    render(<ProductionPanelBody view={mocks.view} />);
+    expect(screen.getByRole("button", { name: "More Carrier" })).toBeEnabled();
+  });
+
+  it("Dirzuga override shows its source instead of an orphan discount", () => {
+    mocks.view = makeView({
+      grant: { source: "Dirzuga Rophal", units: 1, influenceAsResources: false, costOverride: 1 },
+      limit: 1,
+      remaining: 1,
+      planets: [jord(4)],
+      units: [carrierUnit],
+    });
+    render(<ProductionPanelBody view={mocks.view} />);
+    fireEvent.click(screen.getByRole("button", { name: "More Carrier" }));
+    expect(screen.getByRole("button", { name: /^Produce 1 for 1$/ })).toBeInTheDocument();
+    expect(
+      screen.getByRole("status", { name: "Cost discounts" }),
+    ).toHaveTextContent("Dirzuga Rophal");
+  });
+
+  it("Integrated Economy capacity headroom counts the printed cost of all orders", () => {
+    mocks.view = makeView({
+      grant: { source: "Integrated Economy", units: 1, influenceAsResources: false, maxCost: 2 },
+      limit: 2,
+      remaining: 2,
+      planets: [jord(4)],
+      captured: [{ baseType: "carrier", owner: "p2", count: 1, faction: "sol", color: "red" }],
+      units: [carrierUnit],
+    });
+    render(<ProductionPanelBody view={mocks.view} />);
+    fireEvent.click(screen.getByRole("button", { name: "More Carrier" }));
+    fireEvent.click(screen.getByRole("button", { name: "Return one more captured Carrier" }));
+    expect(
+      screen.getByRole("progressbar", { name: "Order cost 2 of 2" }),
+    ).toBeInTheDocument();
   });
 });
 

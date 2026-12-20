@@ -22,6 +22,7 @@ from src.core import (
     payment,
     production,
     relic_planets,
+    rules_hooks,
     strategic_action,
     tactical,
 )
@@ -212,6 +213,11 @@ async def get_production_view(ctx: AppContext = Depends(get_ctx)) -> dict[str, A
                 "maxCost": grant.max_cost,
                 "shipsOnly": grant.ships_only,
                 "allowedTypes": list(grant.allowed_types),
+                # T-0805: price/limit units like order_cost and validate_production.
+                "costMultiplier": grant.cost_multiplier,
+                "costOverride": grant.cost_override,
+                "typeLimits": dict(grant.type_limits),
+                "maxUnitCost": grant.max_unit_cost,
             }
             if grant is not None
             else None
@@ -231,6 +237,10 @@ async def get_production_view(ctx: AppContext = Depends(get_ctx)) -> dict[str, A
             {"baseType": bt, "name": name}
             for bt, name in production.free_type_sources(state, registry, player_id)
         ],
+        # Harrugh Gefhara (T-0805): the order costs 0 in this PRODUCTION use (limits stay).
+        "freeCost": rules_hooks.permits(
+            rules_hooks.POINT_PRODUCTION_FREE, state, player_id
+        ),
         "aida": {
             "ready": production.aida_ready(state, player_id) and grant is None,
             "discount": production.aida_discount(state, registry, player_id),

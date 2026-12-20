@@ -129,6 +129,43 @@ export const fundsTotal = (view: ProductionBody): number =>
   readyPlanets(view.planets).reduce((n, p) => n + p.payValue, 0) +
   view.tradeGoods * (view.tradeGoodValue ?? 1);
 
+/**
+ * Effective order cost: mirror of `production.order_cost` for the view's grant fields
+ * (`costOverride`, `costMultiplier`), free unit types, flat discounts and the free-cost permit
+ * (`freeCost`), plus the window's own discount toggles (AIDA, Sarween) and Amalgamation picks.
+ * ONE function for the displayed total and every `whyNotAdd` probe.
+ */
+export function orderCost(
+  view: ProductionBody,
+  cart: CartLine[],
+  opts: { discount?: number; picks?: CapturedPick } = {},
+): number {
+  const paid = paidCart(cart, opts.picks ?? {});
+  if (cartCount(paid) === 0) return 0;
+  const free = new Set((view.freeTypes ?? []).map((f) => f.baseType));
+  const priced = free.size > 0 ? paid.filter((l) => !free.has(l.baseType)) : paid;
+  let total = cartCost(view.units, priced);
+  const grant = view.grant;
+  if (grant?.costOverride != null) total = grant.costOverride;
+  if (grant?.costMultiplier != null && grant.costMultiplier !== 1)
+    total *= grant.costMultiplier;
+  total = Math.max(0, total - (view.costReduction ?? 0));
+  total = Math.max(0, total - (opts.discount ?? 0));
+  if (view.freeCost) return 0; // Harrugh Gefhara: pinned after every other cost effect
+  return total;
+}
+
+/** Cost / funds pair shared by the window's display and its add checks. */
+export type Pricing = {
+  cost: (cart: CartLine[]) => number;
+  funds: number;
+};
+
+export const viewPricing = (view: ProductionBody): Pricing => ({
+  cost: (cart) => orderCost(view, cart),
+  funds: fundsTotal(view),
+});
+
 /** ``tgValue`` = ile zasobów jest wart 1 TG (Mirror Computing: 2; RULES.md 62.8). */
 export const paymentTotal = (
   planets: ProductionPlanet[],
@@ -218,6 +255,7 @@ export function whyNotAdd(
   cart: CartLine[],
   unit: ProductionUnit,
   zone: string | null,
+  pricing: Pricing = viewPricing(view),
 ): string | null {
   const grant = view.grant;
   // Integrated Economy: brak limitu sztuk, liczy się tylko łączny koszt (poniżej).
@@ -228,6 +266,11 @@ export function whyNotAdd(
   if (grant?.shipsOnly && unit.placement === "planet") return `${grant.source} produces ships only`;
   if (grant?.allowedTypes?.length && !grant.allowedTypes.includes(unit.baseType))
     return `${grant.source}: only a ship type destroyed in the combat`;
+  if (grant?.maxUnitCost != null && unit.cost > grant.maxUnitCost)
+    return `${grant.source} produces only units that cost ${grant.maxUnitCost} or less`;
+  const typeLimit = grant?.typeLimits?.[unit.baseType];
+  if (typeLimit != null && countOf(cart, unit.baseType) >= typeLimit)
+    return `${grant?.source ?? "This ability"} can produce at most ${typeLimit} ${unit.baseType}`;
   if (unit.placement === "space" && view.blockaded)
     return "Blockaded: enemy ships in the system";
   if (
@@ -245,10 +288,9 @@ export function whyNotAdd(
       ? "The rest of your PRODUCTION can't make this unit"
       : "No production slots left";
   }
-  const nextCost = cartCost(view.units, next);
-  if (grant?.maxCost != null && nextCost > grant.maxCost)
+  if (grant?.maxCost != null && cartCost(view.units, next) > grant.maxCost)
     return `Over the planet's resource value (${grant.maxCost})`;
-  if (nextCost > fundsTotal(view)) return "Not enough resources";
+  if (pricing.cost(next) > pricing.funds) return "Not enough resources";
   return null;
 }
 
@@ -265,8 +307,9 @@ export function freeExtra(
   view: ProductionBody,
   cart: CartLine[],
   zone: string | null,
+  pricing: Pricing = viewPricing(view),
 ): FreeExtra[] {
-  const baseCost = cartCost(view.units, cart);
+  const baseCost = pricing.cost(cart);
   const out: FreeExtra[] = [];
   for (const u of view.units) {
     const n = countOf(cart, u.baseType);
@@ -277,9 +320,9 @@ export function freeExtra(
     const missing = u.unitsPerCost - (n % u.unitsPerCost);
     // At most the copies missing from the last group; stop at the first one the + button refuses
     // or the first one that would raise the cost.
-    while (count < missing && whyNotAdd(view, probe, u, zone) === null) {
+    while (count < missing && whyNotAdd(view, probe, u, zone, pricing) === null) {
       const next = bumpCart(probe, u.baseType, target, 1);
-      if (cartCost(view.units, next) !== baseCost) break;
+      if (pricing.cost(next) !== baseCost) break;
       probe = next;
       count += 1;
     }
@@ -294,11 +337,12 @@ export function maxMore(
   cart: CartLine[],
   unit: ProductionUnit,
   zone: string | null,
+  pricing: Pricing = viewPricing(view),
 ): number {
   const target = unit.placement === "space" ? SPACE : (zone ?? "");
   let probe = cart;
   let n = 0;
-  while (n < 99 && whyNotAdd(view, probe, unit, zone) === null) {
+  while (n < 99 && whyNotAdd(view, probe, unit, zone, pricing) === null) {
     probe = bumpCart(probe, unit.baseType, target, 1);
     n += 1;
   }

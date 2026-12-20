@@ -11,8 +11,11 @@ import {
   paidCart,
   trimPicks,
   maxMore,
+  orderCost,
   slotsUsed,
+  viewPricing,
   whyNotAdd,
+  type Pricing,
 } from "./productionMath";
 import type {
   ProductionBody,
@@ -209,6 +212,155 @@ describe("Vuil'raith Cabal (RULES.md 62.17)", () => {
     ];
     expect(freeSmall(v, cart)).toBe(2);
     expect(slotsUsed(v, cart)).toBe(2);
+  });
+});
+
+describe("T-0805: effective cost and funds match the server", () => {
+  it("Sling Relay grant doubles the shown cost and what the player can afford", () => {
+    const v = view({
+      grant: {
+        source: "Sling Relay",
+        units: 1,
+        influenceAsResources: false,
+        shipsOnly: true,
+        costMultiplier: 2,
+      },
+      limit: 1,
+      remaining: 1,
+      planets: [planet("jord", 3)],
+      tradeGoods: 0,
+    });
+    const cart = bumpCart([], "cruiser", "space", 1);
+    expect(orderCost(v, cart)).toBe(4);
+    expect(whyNotAdd(v, [], v.units[0], null)).toBe("Not enough resources");
+    const rich = view({ ...v, planets: [planet("jord", 4)] });
+    expect(whyNotAdd(rich, [], rich.units[0], null)).toBeNull();
+  });
+
+  it("Dirzuga Rophal grant overrides the order cost", () => {
+    const v = view({
+      grant: {
+        source: "Dirzuga Rophal",
+        units: 1,
+        influenceAsResources: false,
+        costOverride: 1,
+      },
+      limit: 1,
+      remaining: 1,
+      planets: [planet("jord", 1)],
+      tradeGoods: 0,
+    });
+    const cart = bumpCart([], "cruiser", "space", 1);
+    expect(orderCost(v, cart)).toBe(1);
+    expect(whyNotAdd(v, [], v.units[0], null)).toBeNull();
+  });
+
+  it("Umbat grant disables a unit above the cost cap", () => {
+    const flagship = unit({ baseType: "flagship", asyncId: "fs", name: "Flagship", cost: 8 });
+    const v = view({
+      grant: { source: "Umbat", units: 2, influenceAsResources: false, maxUnitCost: 4 },
+      limit: 2,
+      remaining: 2,
+      planets: [planet("jord", 20)],
+      tradeGoods: 0,
+      units: [unit({}), flagship],
+    });
+    expect(whyNotAdd(v, [], v.units[0], null)).toBeNull();
+    expect(whyNotAdd(v, [], flagship, null)).toBe(
+      "Umbat produces only units that cost 4 or less",
+    );
+  });
+
+  it("Splicer type limit disables the second copy", () => {
+    const v = view({
+      grant: {
+        source: "Crimson Subatomic Splicer",
+        units: 2,
+        influenceAsResources: false,
+        shipsOnly: true,
+        allowedTypes: ["cruiser"],
+        typeLimits: { cruiser: 1 },
+      },
+      limit: 2,
+      remaining: 2,
+      planets: [planet("jord", 20)],
+      tradeGoods: 0,
+    });
+    const cruiser = v.units[0];
+    expect(whyNotAdd(v, [], cruiser, null)).toBeNull();
+    const one = bumpCart([], "cruiser", "space", 1);
+    expect(whyNotAdd(v, one, cruiser, null)).toBe(
+      "Crimson Subatomic Splicer can produce at most 1 cruiser",
+    );
+  });
+
+  it("Navarch Feng: a free flagship can be added with 2 resources", () => {
+    const flagship = unit({ baseType: "flagship", asyncId: "fs", name: "Flagship", cost: 8 });
+    const v = view({
+      planets: [planet("jord", 2)],
+      tradeGoods: 0,
+      units: [flagship],
+      freeTypes: [{ baseType: "flagship", name: "Navarch Feng" }],
+    });
+    const cart = bumpCart([], "flagship", "space", 1);
+    expect(orderCost(v, cart)).toBe(0);
+    expect(whyNotAdd(v, [], flagship, null)).toBeNull();
+  });
+
+  it("Sarween Tools discount lets the second cruiser in with funds 3", () => {
+    const cruiser = unit({});
+    const cart = bumpCart([], "cruiser", "space", 1);
+    const v = view({
+      planets: [planet("jord", 3)],
+      tradeGoods: 0,
+      costReduction: 1,
+      units: [cruiser],
+    });
+    expect(whyNotAdd(v, cart, cruiser, null)).toBeNull();
+    const without = view({ planets: [planet("jord", 3)], tradeGoods: 0, units: [cruiser] });
+    expect(whyNotAdd(without, cart, cruiser, null)).toBe("Not enough resources");
+  });
+
+  it("uses the passed pricing (effective funds) instead of re-deriving the view", () => {
+    const v = view({
+      planets: [planet("jord", 1)],
+      tradeGoods: 0,
+      units: [unit({})],
+    });
+    expect(whyNotAdd(v, [], v.units[0], null)).toBe("Not enough resources");
+    const pricing = { cost: viewPricing(v).cost, funds: 2 };
+    expect(whyNotAdd(v, [], v.units[0], null, pricing)).toBeNull();
+  });
+
+  it("Harrugh Gefhara free-cost permit prices the order at 0", () => {
+    const v = view({
+      planets: [planet("jord", 0)],
+      tradeGoods: 0,
+      freeCost: true,
+      units: [unit({})],
+    });
+    const cart = bumpCart([], "cruiser", "space", 1);
+    expect(orderCost(v, cart)).toBe(0);
+    expect(whyNotAdd(v, [], v.units[0], null)).toBeNull();
+  });
+
+  it("Amalgamation picks keep the probed cost free for whyNotAdd", () => {
+    const v = view({
+      planets: [],
+      tradeGoods: 0,
+      units: [unit({})],
+      captured: [{ baseType: "cruiser", owner: "p2", count: 1, faction: "sol", color: "red" }],
+    });
+    const picks = { cruiser: { p2: 1 } };
+    const pricing: Pricing = {
+      cost: (lines) => orderCost(v, lines, { picks: trimPicks(picks, lines) }),
+      funds: 0,
+    };
+    const one = bumpCart([], "cruiser", "space", 1);
+    expect(orderCost(v, one, { picks })).toBe(0);
+    expect(whyNotAdd(v, [], v.units[0], null, pricing)).toBeNull();
+    // The single captured unit cannot cover the second probed cruiser.
+    expect(whyNotAdd(v, one, v.units[0], null, pricing)).toBe("Not enough resources");
   });
 });
 

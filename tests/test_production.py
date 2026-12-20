@@ -379,6 +379,52 @@ def test_production_view_shows_a_card_grant_discount(
     assert {"name": "The Forgotten", "amount": 4.0} in view["costReductionSources"]
 
 
+def test_production_view_carries_grant_cost_and_limit_fields(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0805: the window receives the grant's multiplier, override and unit limits."""
+    state = _state_with_dock_on_jord()
+    state.production_grant = ProductionGrant(
+        player_id="p1",
+        position="000",
+        units=1,
+        free=True,
+        ships_only=True,
+        cost_multiplier=2.0,
+        cost_override=1.0,
+        max_unit_cost=4.0,
+        type_limits={"cruiser": 1},
+        source="Sling Relay",
+    )
+    client = TestClient(
+        create_app(registry=registry, store=EventStore(":memory:"), initial_state=state)
+    )
+    view = client.get("/tactical/production/view").json()
+    grant = view["grant"]
+    assert grant["costMultiplier"] == 2.0
+    assert grant["costOverride"] == 1.0
+    assert grant["typeLimits"] == {"cruiser": 1}
+    assert grant["maxUnitCost"] == 4.0
+    assert view["freeCost"] is False
+
+
+def test_production_view_reports_the_free_cost_permit(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0805: Harrugh Gefhara's free-cost permit reaches the window so it prices at 0."""
+    from src.core import active_effects
+    from src.core.game_events import Duration
+    from src.core.hooks.factions.hacan import HERO_FREE
+
+    state = _state_with_dock_on_jord()
+    active_effects.add_effect(state, HERO_FREE, Duration.TACTICAL_ACTION, owner="p1")
+    client = TestClient(
+        create_app(registry=registry, store=EventStore(":memory:"), initial_state=state)
+    )
+    view = client.get("/tactical/production/view").json()
+    assert view["freeCost"] is True
+
+
 def test_production_view_lists_the_triad_by_name(
     registry: StaticDataRegistry,
 ) -> None:
