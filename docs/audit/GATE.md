@@ -1,6 +1,6 @@
 # Release gate
 
-Generated on 2026-12-19 by `uv run python -m src.audit.gate --write`.
+Generated on 2026-12-20 by `uv run python -m src.audit.gate --write`.
 Regenerate instead of editing: `uv run python -m src.audit.gate --write`.
 Only the Official (v1) column decides each row's state; the PAX (v1.1, info) column is informational.
 The gate reads existing artefacts only - it never starts a fuzz, arena or Playwright run. Slow rows (D, E, F) are refreshed by their own runs.
@@ -8,11 +8,11 @@ A red row lists its top offenders below the table (capped at 20); PAX (v1.1) fin
 
 | Row | Official (v1) | PAX (v1.1, info) | Target | Source | Measured | State |
 | --- | --- | --- | --- | --- | --- | --- |
-| A Content | 0 | 0 | 0 | src/audit/card_sources.find_leaks minus ALLOWED (single whole-tree count) | 2026-12-19 | GREEN |
-| B Card does what the text says | broken 0, untested 0 | broken 0, untested 0 | 0 broken, 0 untested | src/audit/compliance_sweep.collect(registry) per content set | 2026-12-19 | GREEN |
-| C Playable before the window closes | slips 0, unreachable 0 | slips 0, unreachable 0 | 0 slips, 0 unreachable | src/audit/action_card_windows.analyse_all + component_windows.analyse_all | 2026-12-19 | GREEN |
-| D Game never stalls | 4 undated failure dumps (4 stalls) | 11 undated failure dumps (7 stalls) | 0 failures; at least one full official game and one 3-4 player game | fuzz_reports/official, fuzz_reports/pax, fuzz_reports/greedy (existing artefacts only) | 2026-12-19 | RED |
-| E Decision windows look right | 17 open findings | 17 open findings | 0 open findings | docs/audit/gate_manual.json (windows) | 2026-12-18 | RED |
+| A Content | 0 | 0 | 0 | src/audit/card_sources.find_leaks minus ALLOWED (single whole-tree count) | 2026-12-20 | GREEN |
+| B Card does what the text says | broken 0, untested 0 | broken 0, untested 0 | 0 broken, 0 untested | src/audit/compliance_sweep.collect(registry) per content set | 2026-12-20 | GREEN |
+| C Playable before the window closes | slips 0, unreachable 0 | slips 0, unreachable 0 | 0 slips, 0 unreachable | src/audit/action_card_windows.analyse_all + component_windows.analyse_all | 2026-12-20 | GREEN |
+| D Game never stalls | 4 undated failure dumps (4 stalls) | 9 games, 0 failures; 11 undated failure dumps (7 stalls) | 0 failures; at least one full official game and one 3-4 player game | fuzz_reports/official, fuzz_reports/pax, fuzz_reports/greedy (existing artefacts only) | 2026-12-19 | RED |
+| E Decision windows look right | slots 1 failures, visual 91/91 passed | slots 1 failures, visual 91/91 passed | 0 slot failures, 0 changed or failed windows | fuzz_reports/window_slots/summary.json (T-0741 geometric slot test) + fuzz_reports/visual/summary.json (T-0748 visual approval); existing artefacts only | 2026-12-20 | RED |
 | F Human playtest | not run | not run | 0 open findings | docs/audit/gate_manual.json (playtest) | not run | not run |
 
 ## D Game never stalls - top offenders
@@ -37,5 +37,5 @@ A red row lists its top offenders below the table (capped at 20); PAX (v1.1) fin
 
 ## E Decision windows look right - top offenders
 
-- docs/audit/2026-12-15/WINDOWS_VERIFY.md - 17 open findings
+- slots 1920x1080 /dev/slots?activity=1 turn-actions - covers-hand-dock
 

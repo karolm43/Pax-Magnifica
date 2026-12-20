@@ -439,25 +439,294 @@ def test_manual_zero_findings_is_green(tmp_path: Path) -> None:
     (manual_dir / "gate_manual.json").write_text(
         json.dumps(
             {
-                "windows": {
+                "playtest": {
                     "date": "2026-12-10",
                     "open_findings": 0,
-                    "report": "docs/audit/2026-12-10/WINDOWS.md",
+                    "report": "docs/audit/2026-12-10/PLAYTEST.md",
                 },
-                "playtest": None,
+                "playtest_agent": None,
             }
         ),
         encoding="utf-8",
     )
 
-    row_e = gate._manual_row(tmp_path, "E", "Decision windows look right", "windows")
     row_f = gate._manual_row(tmp_path, "F", "Human playtest", "playtest")
+    missing = gate._manual_row(tmp_path, "E", "Missing key", "windows")
 
-    assert not row_e.red
-    assert not row_e.not_run
-    assert row_e.official == "0 open findings"
-    assert row_e.measured == "2026-12-10"
-    assert row_f.not_run
+    assert not row_f.red
+    assert not row_f.not_run
+    assert row_f.official == "0 open findings"
+    assert row_f.measured == "2026-12-10"
+    assert missing.not_run
+
+
+def test_manual_row_without_date_is_unknown(tmp_path: Path) -> None:
+    manual_dir = tmp_path / "docs/audit"
+    manual_dir.mkdir(parents=True)
+    (manual_dir / "gate_manual.json").write_text(
+        json.dumps({"playtest": {"open_findings": 0}}), encoding="utf-8"
+    )
+
+    row = gate._manual_row(tmp_path, "F", "Human playtest", "playtest")
+    text = gate.render_markdown(gate.Gate(rows=(row,)), date(2026, 12, 25))
+
+    assert row.measured == "unknown"
+    assert "| unknown | GREEN |" in text
+
+
+def _slot_summary(
+    failures: list[dict[str, object]] | None = None,
+    *,
+    edge_clamp: list[str] | None = None,
+    date: str = "2026-12-20T10:00:00.000Z",
+) -> dict[str, object]:
+    return {
+        "date": date,
+        "viewports": ["1920x1080"],
+        "failures": failures or [],
+        "decisionMinEdgeClamp": edge_clamp or [],
+    }
+
+
+def _visual_summary(
+    *,
+    changed: list[str] | None = None,
+    failed: list[str] | None = None,
+    status: str = "passed",
+    date: str = "2026-12-20T13:00:00.000Z",
+) -> dict[str, object]:
+    return {
+        "date": date,
+        "status": status,
+        "result": "passed" if status == "passed" else "failed",
+        "total": 91,
+        "expected": 91,
+        "changed": changed or [],
+        "failed": failed or [],
+    }
+
+
+def _write_summaries(
+    fuzz_dir: Path,
+    slots: dict[str, object] | None = None,
+    visual: dict[str, object] | None = None,
+) -> None:
+    if slots is not None:
+        _write_bundle(fuzz_dir / "window_slots", "summary.json", slots)
+    if visual is not None:
+        _write_bundle(fuzz_dir / "visual", "summary.json", visual)
+
+
+def test_windows_auto_row_both_clean_is_green(tmp_path: Path) -> None:
+    fuzz_dir = tmp_path / "fuzz_reports"
+    _write_summaries(
+        fuzz_dir,
+        _slot_summary(date="2026-12-19T08:00:00.000Z"),
+        _visual_summary(date="2026-12-20T13:37:35.830Z"),
+    )
+
+    row = gate._windows_auto_row(fuzz_dir)
+
+    assert not row.red
+    assert not row.not_run
+    assert row.official == "slots 0 failures, visual 91/91 passed"
+    assert row.offenders == ()
+    assert row.measured == "2026-12-19"
+
+
+def test_windows_auto_row_changed_visual_is_red_naming_kind(tmp_path: Path) -> None:
+    fuzz_dir = tmp_path / "fuzz_reports"
+    _write_summaries(
+        fuzz_dir,
+        _slot_summary(),
+        _visual_summary(changed=["agenda"]),
+    )
+
+    row = gate._windows_auto_row(fuzz_dir)
+
+    assert row.red
+    assert row.offenders == ("visual changed: agenda",)
+
+
+def test_windows_auto_row_failed_visual_is_red(tmp_path: Path) -> None:
+    fuzz_dir = tmp_path / "fuzz_reports"
+    _write_summaries(
+        fuzz_dir,
+        _slot_summary(),
+        _visual_summary(failed=["corner"], status="failed"),
+    )
+
+    row = gate._windows_auto_row(fuzz_dir)
+
+    assert row.red
+    assert row.offenders == ("visual failed: corner", "visual status: failed")
+
+
+def test_windows_auto_row_in_progress_status_is_red(tmp_path: Path) -> None:
+    fuzz_dir = tmp_path / "fuzz_reports"
+    _write_summaries(fuzz_dir, _slot_summary(), _visual_summary(status="in-progress"))
+
+    row = gate._windows_auto_row(fuzz_dir)
+
+    assert row.red
+    assert row.offenders == ("visual status: in-progress",)
+
+
+def test_windows_auto_row_missing_counts_is_red(tmp_path: Path) -> None:
+    fuzz_dir = tmp_path / "fuzz_reports"
+    visual = _visual_summary()
+    del visual["total"]
+    del visual["expected"]
+    _write_summaries(fuzz_dir, _slot_summary(), visual)
+
+    row = gate._windows_auto_row(fuzz_dir)
+
+    assert row.red
+    assert row.offenders == (
+        "visual summary: missing or invalid total",
+        "visual summary: missing or invalid expected",
+    )
+
+
+def test_windows_auto_row_total_not_expected_is_red(tmp_path: Path) -> None:
+    fuzz_dir = tmp_path / "fuzz_reports"
+    visual = _visual_summary()
+    visual["total"] = 90
+    _write_summaries(fuzz_dir, _slot_summary(), visual)
+
+    row = gate._windows_auto_row(fuzz_dir)
+
+    assert row.red
+    assert row.offenders == ("visual summary: total 90 != expected 91",)
+
+
+def test_windows_auto_row_invalid_date_is_red_and_not_rendered_as_today(
+    tmp_path: Path,
+) -> None:
+    fuzz_dir = tmp_path / "fuzz_reports"
+    _write_summaries(
+        fuzz_dir,
+        _slot_summary(date="2026-13-99T08:00:00.000Z"),
+        _visual_summary(),
+    )
+
+    row = gate._windows_auto_row(fuzz_dir)
+    text = gate.render_markdown(gate.Gate(rows=(row,)), date(2026, 12, 25))
+
+    assert row.red
+    assert row.offenders == ("slots summary: missing or invalid date",)
+    assert row.measured == "unknown"
+    assert "| unknown | RED |" in text
+    assert "| 2026-12-25 | RED |" not in text
+
+
+def test_windows_auto_row_zero_expected_is_red(tmp_path: Path) -> None:
+    fuzz_dir = tmp_path / "fuzz_reports"
+    visual = _visual_summary()
+    visual["total"] = 0
+    visual["expected"] = 0
+    _write_summaries(fuzz_dir, _slot_summary(), visual)
+
+    row = gate._windows_auto_row(fuzz_dir)
+
+    assert row.red
+    assert row.offenders == ("visual summary: expected must be positive",)
+
+
+def test_render_live_row_without_date_uses_generation_date() -> None:
+    live_row = gate.Row(
+        letter="A",
+        title="Content",
+        official="0",
+        pax="0",
+        target="0",
+        source="test source",
+        measured=None,
+        red=False,
+    )
+    text = gate.render_markdown(gate.Gate(rows=(live_row,)), date(2026, 12, 25))
+
+    assert "| 2026-12-25 | GREEN |" in text
+    assert "| unknown |" not in text
+
+
+def test_windows_auto_row_malformed_summary_is_not_run(tmp_path: Path) -> None:
+    fuzz_dir = tmp_path / "fuzz_reports"
+    slot_path = fuzz_dir / "window_slots" / "summary.json"
+    slot_path.parent.mkdir(parents=True)
+    slot_path.write_text("{not json", encoding="utf-8")
+    _write_summaries(fuzz_dir, None, _visual_summary())
+
+    row = gate._windows_auto_row(fuzz_dir)
+
+    assert row.not_run
+    assert row.red
+    assert row.official == "not run"
+    assert row.measured is None
+
+
+def test_windows_auto_row_slot_failure_is_red_naming_pair(tmp_path: Path) -> None:
+    fuzz_dir = tmp_path / "fuzz_reports"
+    _write_summaries(
+        fuzz_dir,
+        _slot_summary(
+            [
+                {
+                    "viewport": "1920x1080",
+                    "query": "/dev/slots?activity=1",
+                    "slots": ["turn-actions"],
+                    "rule": "covers-hand-dock",
+                }
+            ]
+        ),
+        _visual_summary(),
+    )
+
+    row = gate._windows_auto_row(fuzz_dir)
+
+    assert row.red
+    assert row.offenders == (
+        "slots 1920x1080 /dev/slots?activity=1 turn-actions - covers-hand-dock",
+    )
+
+
+def test_windows_auto_row_edge_clamp_only_is_green(tmp_path: Path) -> None:
+    fuzz_dir = tmp_path / "fuzz_reports"
+    _write_summaries(
+        fuzz_dir,
+        _slot_summary(
+            edge_clamp=[
+                "1280x720 /dev/slots?activity=1",
+                "1280x720 /dev/slots?banner=1&activity=1",
+            ]
+        ),
+        _visual_summary(),
+    )
+
+    row = gate._windows_auto_row(fuzz_dir)
+
+    assert not row.red
+    assert row.offenders == ()
+
+
+@pytest.mark.parametrize("missing", ["slots", "visual", "both"])
+def test_windows_auto_row_missing_summary_is_not_run(
+    tmp_path: Path, missing: str
+) -> None:
+    fuzz_dir = tmp_path / "fuzz_reports"
+    _write_summaries(
+        fuzz_dir,
+        _slot_summary() if missing == "visual" else None,
+        _visual_summary() if missing == "slots" else None,
+    )
+
+    row = gate._windows_auto_row(fuzz_dir)
+
+    assert row.not_run
+    assert row.red
+    assert row.official == "not run"
+    assert row.pax == "not run"
+    assert row.measured is None
 
 
 def test_render_header_names_release_scope() -> None:

@@ -19,8 +19,11 @@ D Game never stalls - existing fuzz/arena artefacts only; the gate never starts
   writes one only on failure), never games; games played/failed come only from
   arena/run-summary artefacts, and a dump older than the newest such artefact
   in its folder is stale and ignored (without one it counts as undated).
-E Decision windows look right, F Human playtest - manual rows from
-  ``docs/audit/gate_manual.json`` (``null`` = not run).
+E Decision windows look right - the geometric window slot summary (T-0741,
+  ``fuzz_reports/window_slots/summary.json``) and the visual approval summary
+  (T-0748, ``fuzz_reports/visual/summary.json``); existing artefacts only.
+F Human playtest - manual row from ``docs/audit/gate_manual.json``
+  (``null`` = not run).
 
 The "generated on" date is injected into :func:`render_markdown` so tests are
 deterministic; audit modules may read files and mtimes.
@@ -35,7 +38,7 @@ from collections import Counter
 from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeGuard
 
 from src.audit import action_card_windows, component_windows
 from src.audit.card_sources import ALLOWED, find_leaks
@@ -101,6 +104,15 @@ def _cell(text: str) -> str:
 def _snip(text: str, limit: int = 120) -> str:
     flat = " ".join(text.split())
     return flat if len(flat) <= limit else flat[: limit - 1] + "…"
+
+
+def _read_summary(path: Path) -> dict[str, Any] | None:
+    """Read a JSON object artefact; unreadable or non-object files are ``None``."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return None
+    return data if isinstance(data, dict) else None
 
 
 # ------------------------------------------------------------------------------------- row A
@@ -373,11 +385,8 @@ def _fuzz_row(fuzz_dir: Path) -> Row:
     for path in json_paths:
         note_mtime(path)
         stamp = mtime_of(path)
-        try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
-            data = None
-        if not isinstance(data, dict):
+        data = _read_summary(path)
+        if data is None:
             parsed.append((path, None, stamp))
             continue
         parsed.append((path, data, stamp))
@@ -480,13 +489,128 @@ def _fuzz_row(fuzz_dir: Path) -> Row:
 # ------------------------------------------------------------------------------------- rows E/F
 
 
-def _manual_entry(root: Path, key: str) -> dict[str, Any] | None:
-    path = root / "docs/audit/gate_manual.json"
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+def _summary_day(data: dict[str, Any]) -> str | None:
+    """Return the ISO day of ``date``, or ``None`` when it is not a real ISO datetime."""
+    raw = data.get("date")
+    if not isinstance(raw, str):
         return None
-    if not isinstance(data, dict):
+    try:
+        return datetime.fromisoformat(raw.replace("Z", "+00:00")).date().isoformat()
+    except ValueError:
+        return None
+
+
+def _is_int(value: object) -> TypeGuard[int]:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _windows_auto_row(fuzz_dir: Path) -> Row:
+    """E: T-0741 slot geometry + T-0748 visual approval summaries only."""
+    slots = _read_summary(fuzz_dir / "window_slots" / "summary.json")
+    visual = _read_summary(fuzz_dir / "visual" / "summary.json")
+    source = (
+        "fuzz_reports/window_slots/summary.json (T-0741 geometric slot test) + "
+        "fuzz_reports/visual/summary.json (T-0748 visual approval); existing artefacts only"
+    )
+    target = "0 slot failures, 0 changed or failed windows"
+    if slots is None or visual is None:
+        return Row(
+            letter="E",
+            title="Decision windows look right",
+            official="not run",
+            pax="not run",
+            target=target,
+            source=source,
+            measured=None,
+            red=True,
+            not_run=True,
+        )
+    offenders: list[str] = []
+    slot_day = _summary_day(slots)
+    visual_day = _summary_day(visual)
+    if slot_day is None:
+        offenders.append("slots summary: missing or invalid date")
+    if visual_day is None:
+        offenders.append("visual summary: missing or invalid date")
+    raw_failures = slots.get("failures")
+    if not isinstance(raw_failures, list):
+        offenders.append("slots summary: failures is not a list")
+        raw_failures = []
+    for failure in raw_failures:
+        if not isinstance(failure, dict):
+            offenders.append(f"slots failure: {_snip(str(failure))}")
+            continue
+        raw_slots = failure.get("slots")
+        pair = (
+            "+".join(str(slot) for slot in raw_slots)
+            if isinstance(raw_slots, list)
+            else str(raw_slots or "")
+        )
+        offenders.append(
+            f"slots {failure.get('viewport', '')} {failure.get('query', '')} "
+            f"{pair} - {failure.get('rule', '')}".strip()
+        )
+    if slots.get("error"):
+        offenders.append(f"slots error: {_snip(str(slots['error']))}")
+    raw_changed = visual.get("changed")
+    if not isinstance(raw_changed, list):
+        offenders.append("visual summary: changed is not a list")
+        raw_changed = []
+    for kind in raw_changed:
+        offenders.append(f"visual changed: {kind}")
+    raw_failed = visual.get("failed")
+    if not isinstance(raw_failed, list):
+        offenders.append("visual summary: failed is not a list")
+        raw_failed = []
+    for kind in raw_failed:
+        offenders.append(f"visual failed: {kind}")
+    status = visual.get("status")
+    status_label = status if isinstance(status, str) and status else "missing"
+    if status != "passed":
+        offenders.append(f"visual status: {status_label}")
+    visual_total = visual.get("total")
+    visual_expected = visual.get("expected")
+    if not _is_int(visual_total):
+        offenders.append("visual summary: missing or invalid total")
+    if not _is_int(visual_expected):
+        offenders.append("visual summary: missing or invalid expected")
+    if _is_int(visual_expected) and visual_expected <= 0:
+        offenders.append("visual summary: expected must be positive")
+    if (
+        _is_int(visual_total)
+        and _is_int(visual_expected)
+        and visual_total != visual_expected
+    ):
+        offenders.append(
+            f"visual summary: total {visual_total} != expected {visual_expected}"
+        )
+    capped, offender_total = _capped(offenders)
+    display = (
+        f"slots {len(raw_failures)} failures, "
+        f"visual {visual_total}/{visual_expected} {status_label}"
+    )
+    measured = (
+        min(slot_day, visual_day)
+        if slot_day is not None and visual_day is not None
+        else "unknown"
+    )
+    return Row(
+        letter="E",
+        title="Decision windows look right",
+        official=display,
+        pax=display,
+        target=target,
+        source=source,
+        measured=measured,
+        red=bool(offenders),
+        offenders=capped,
+        offender_total=offender_total,
+    )
+
+
+def _manual_entry(root: Path, key: str) -> dict[str, Any] | None:
+    data = _read_summary(root / "docs/audit/gate_manual.json")
+    if data is None:
         return None
     entry = data.get(key)
     return entry if isinstance(entry, dict) else None
@@ -523,7 +647,7 @@ def _manual_row(root: Path, letter: str, title: str, key: str) -> Row:
         pax=display,
         target=target,
         source=source,
-        measured=str(day) if day else None,
+        measured=str(day) if day else "unknown",
         red=open_findings > 0,
         offenders=offenders,
         offender_total=len(offenders),
@@ -541,7 +665,7 @@ def collect(root: Path, fuzz_dir: Path) -> Gate:
             _compliance_row(_collect_sweeps()),
             _windows_row(action_card_windows.analyse_all(), component_windows.analyse_all()),
             _fuzz_row(fuzz_dir),
-            _manual_row(root, "E", "Decision windows look right", "windows"),
+            _windows_auto_row(fuzz_dir),
             _manual_row(root, "F", "Human playtest", "playtest"),
         )
     )

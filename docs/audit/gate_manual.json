@@ -1,5 +1,4 @@
 {
-  "windows": {"date": "2026-12-18", "report": "docs/audit/2026-12-15/WINDOWS_VERIFY.md", "open_findings": 17},
   "playtest_agent": {"date": "2026-12-13", "report": "docs/audit/playtest_2026-12-13/REPORT.md", "open_findings": 21},
   "playtest": {"report": "docs/audit/PLAYTEST_CHECKLIST.md"}
 }
