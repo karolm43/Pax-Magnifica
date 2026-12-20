@@ -1,7 +1,7 @@
 ---
 id: T-0767
 title: Codex exploration tile shows the lore of every copy (Enigmatic Device ed1 + ed2 and all multi-copy cards)
-status: open
+status: done
 owner: builder
 scope: frontend
 created: 2026-12-19
@@ -57,3 +57,45 @@ npx vitest --run src/domains/cards src/entities/lore
 
 - `cardLore.ts`, `paxLore.ts`, `dsCardLore.ts` contents; the fake relic `enigmaticdevice`; other Codex categories
   (action cards with copies - a follow-up only if the same gap exists there, note it in `## Result`).
+
+## Result
+
+Changed files:
+
+- `frontend/src/domains/cards/model/cardPoolBrowser.ts` - `explorationPool` reads each copy's lore via
+  `lookupLoreOr`; a joining copy appends its lore to `PoolEntry.flavor` separated by `\n\n` unless the same
+  text is already there (deck order preserved, e.g. `ed1` before `ed2`). `PoolEntry.flavor` stays `string`.
+- `frontend/src/domains/cards/components/CardPoolBrowser/CardPoolBrowser.tsx` - renders each `\n\n`-separated
+  lore text as its own `<p>` inside the `.flavor` footer block.
+- `frontend/src/domains/cards/components/CardPoolBrowser/CardPoolBrowser.module.css` - zero paragraph margin
+  and a 0.6em gap between consecutive flavor paragraphs (no other styling change).
+- `frontend/src/domains/cards/model/cardPoolBrowser.test.ts` - Enigmatic Device tile (`copies: 2`, flavor
+  equals `ed1` + `\n\n` + `ed2` in deck order); shared-lore duplicate tile (variant-injected Frontier copies)
+  keeps one text.
+- `frontend/src/domains/cards/components/CardPoolBrowser/CardPoolBrowser.test.tsx` - tile renders two
+  flavor strings as two separate paragraphs.
+
+QA (run in `frontend/`):
+
+- `npx tsc --noEmit -p tsconfig.app.json` - pass (no output).
+- `npx eslint src/domains/cards` - pass (no output).
+- `npx vitest --run src/domains/cards src/entities/lore` - 12 files, 55 tests passed.
+
+Skipped checks: none (frontend-only scope). No commit/stage performed.
+
+### Anti-vacuity
+
+- Merge disabled in `cardPoolBrowser.ts` (existing-copy branch only bumps `copies`), ran
+  `npx vitest --run src/domains/cards/model/cardPoolBrowser.test.ts`:
+  `explorationPool - lore kopii na kafelku Codex > Enigmatic Device: copies 2 i oba teksty ed1 + ed2 w kolejności talii`
+  failed at `expect(entry?.flavor).toBe(`${ed1}\n\n${ed2}`)` (`cardPoolBrowser.test.ts:127`) - flavor had only the
+  `ed1` text. Restored merge -> file green.
+- Paragraph rendering reverted in `CardPoolBrowser.tsx` to a single `<p>{entry.flavor}</p>`, ran
+  `npx vitest --run src/domains/cards/components/CardPoolBrowser/CardPoolBrowser.test.tsx`:
+  `renders each copy's lore as its own paragraph` failed at `expect(paragraphs.map((p) => p.textContent)).toEqual([...])`
+  (`CardPoolBrowser.test.tsx:86`) - expected `["First lore", "Second lore"]`, received `[]`. Restored -> file green.
+
+Open questions / follow-up: `actionCardPool` has the same gap for action cards grouped by `automationID`/window
+(e.g. `direct_hit` `dh1`-`dh4` have different lore, only the first is kept); `deckPiles.entriesFromIds` also keeps
+only the first copy's lore for exploration/action groups. Left untouched per out-of-scope; a follow-up ticket can
+reuse the same paragraph merge.

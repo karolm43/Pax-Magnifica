@@ -103,6 +103,15 @@
   overflow-wrap: anywhere;
 }
 
+.flavor p {
+  margin: 0;
+}
+
+/* Osobne akapity dla kopii kart o różnym lore (np. Enigmatic Device ed1 + ed2). */
+.flavor p + p {
+  margin-top: 0.6em;
+}
+
 /* Szansa dobrania karty (% kopii w talii) - obok liczby kopii w nagłówku. */
 .chance {
   flex: none;

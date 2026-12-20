@@ -86,7 +86,11 @@ export function CardPoolBrowser({ groups, renderActions, deckId }: Props) {
                     <CardText text={entry.text} />
                   </p>
                   {entry.flavor && (
-                    <p className={styles.flavor}>{entry.flavor}</p>
+                    <div className={styles.flavor}>
+                      {entry.flavor.split("\n\n").map((paragraph, index) => (
+                        <p key={index}>{paragraph}</p>
+                      ))}
+                    </div>
                   )}
                   {entry.next && <div className={styles.next}>Next card</div>}
                   {renderActions && (

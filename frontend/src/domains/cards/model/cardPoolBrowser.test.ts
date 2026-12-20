@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { relicPool } from "./cardPoolBrowser";
+import { explorationPool, relicPool } from "./cardPoolBrowser";
 import { setVariantData } from "@/entities/lookup/variantData";
 import { PAX_CONTENT_SET } from "@/entities/data/officialSources";
+import { lookupLoreOr } from "@/entities/lore/lookupLore";
 
 afterEach(() => setVariantData(null));
 
@@ -110,5 +111,54 @@ describe("relicPool (biblioteka komponentów)", () => {
     const [group] = relicPool();
     const shard = group.entries.find((entry) => entry.alias === "shard");
     expect(shard?.copies).toBe(1);
+  });
+});
+
+describe("explorationPool - lore kopii na kafelku Codex", () => {
+  it("Enigmatic Device: copies 2 i oba teksty ed1 + ed2 w kolejności talii", () => {
+    const [group] = explorationPool("Frontier");
+    const entry = group.entries.find((item) => item.name === "Enigmatic Device");
+    const ed1 = lookupLoreOr("exploration", "ed1");
+    const ed2 = lookupLoreOr("exploration", "ed2");
+    expect(ed1).toBeTruthy();
+    expect(ed2).toBeTruthy();
+    expect(ed1).not.toBe(ed2);
+    expect(entry?.copies).toBe(2);
+    expect(entry?.flavor).toBe(`${ed1}\n\n${ed2}`);
+  });
+
+  it("kopia z tym samym lore nie powtarza tekstu", () => {
+    const shared = "*One shared story.*";
+    setVariantData({
+      variants: [],
+      badges: {},
+      entries: {
+        explores: {
+          dup1: {
+            id: "dup1",
+            type: "Frontier",
+            name: "Test Card",
+            text: "Gain 1 trade good.",
+            source: "pok",
+            flavorText: shared,
+          },
+          dup2: {
+            id: "dup2",
+            type: "Frontier",
+            name: "Test Card",
+            text: "Gain 1 trade good.",
+            source: "pok",
+            flavorText: shared,
+          },
+        },
+      },
+      decks: { explore: ["dup1", "dup2"] },
+    });
+    const [group] = explorationPool("Frontier");
+    expect(group.entries).toHaveLength(1);
+    const tile = group.entries[0];
+    expect(tile.copies).toBe(2);
+    expect(tile.flavor).toBe(lookupLoreOr("exploration", "dup1", shared));
+    expect(tile.flavor).not.toContain("\n\n");
   });
 });

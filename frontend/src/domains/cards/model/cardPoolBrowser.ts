@@ -245,6 +245,8 @@ const EXPLORE_TONE: Record<string, string> = {
  * cechę, ale część to KOPIE tej samej karty (np. 3× „Abandoned Keel"). Nie
  * zwijamy ich do unikatów — grupujemy identyczne karty (nazwa + treść) i
  * podajemy liczbę kopii, więc suma kopii odpowiada rozmiarowi fizycznej talii.
+ * Każda kopia dokłada własne lore (w kolejności talii, bez powtarzania identycznych zdań):
+ * np. Enigmatic Device pokazuje oba teksty `ed1` i `ed2` jako osobne akapity.
  * Źródło: `entities/data/explorations`.
  */
 export function explorationPool(type: string): PoolGroup[] {
@@ -255,9 +257,13 @@ export function explorationPool(type: string): PoolGroup[] {
     if (deck ? !deck.has(card.id) : !isOfficialSource(card.source)) continue;
     if ((card.type ?? "") !== type) continue;
     const key = `${card.name}\u0000${card.text}`;
+    const lore = lookupLoreOr("exploration", card.id, card.flavorText);
     const existing = byCard.get(key);
     if (existing) {
       existing.copies = (existing.copies ?? 1) + 1;
+      if (lore && !(existing.flavor ?? "").split("\n\n").includes(lore)) {
+        existing.flavor = existing.flavor ? `${existing.flavor}\n\n${lore}` : lore;
+      }
     } else {
       byCard.set(key, {
         alias: card.id,
@@ -265,7 +271,7 @@ export function explorationPool(type: string): PoolGroup[] {
         text: card.text,
         meta: card.resolution,
         copies: 1,
-        flavor: lookupLoreOr("exploration", card.id, card.flavorText),
+        flavor: lore,
         paxCategory: "explores",
       });
     }

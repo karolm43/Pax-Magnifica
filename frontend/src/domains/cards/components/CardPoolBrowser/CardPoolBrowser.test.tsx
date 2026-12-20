@@ -62,3 +62,30 @@ describe("CardPoolBrowser - one header height with and without the PAX mark", ()
     expect(headerRule).toContain("min-height: var(--card-header-min)");
   });
 });
+
+describe("CardPoolBrowser - multi-copy lore", () => {
+  it("renders each copy's lore as its own paragraph", () => {
+    const groups: PoolGroup[] = [
+      {
+        title: "Frontier exploration",
+        entries: [
+          {
+            alias: "ed1",
+            name: "Enigmatic Device",
+            text: "x",
+            copies: 2,
+            flavor: "First lore\n\nSecond lore",
+          },
+        ],
+      },
+    ];
+    const { container } = render(<CardPoolBrowser groups={groups} />);
+    const flavor = container.querySelector(`.${styles.flavor}`);
+    expect(flavor).not.toBeNull();
+    const paragraphs = [...(flavor?.querySelectorAll("p") ?? [])];
+    expect(paragraphs.map((p) => p.textContent)).toEqual([
+      "First lore",
+      "Second lore",
+    ]);
+  });
+});
