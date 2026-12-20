@@ -627,19 +627,32 @@ def _open_assign_window(
     clear_on_empty: tuple[str, ...] = (),
     before_open: Callable[[list[str]], None] | None = None,
 ) -> tuple[bool, GameState]:
-    """Opens the COMBAT_ASSIGN_HITS window for the combat's pending hits (MUTATES ``state``).
-
-    Returns ``(True, opened_state)``, or ``(False, continuation(...))`` after the empty-queue
-    cleanup. ``source`` = hits dict moved into ``pending_hits`` and cleared; ``flag`` = bool set
-    while the window is open; ``neutral`` = auto-assign neutrals first; ``clear_on_empty`` =
-    extra fields reset on the empty path; ``before_open(queue)`` runs before the window opens.
+    """Opens the COMBAT_ASSIGN_HITS window (MUTATES ``state``); returns ``(opened, state)``.
+    ``source`` = hits dict moved into ``pending_hits``; ``flag`` = bool set while open;
+    ``neutral`` = auto-assign neutrals first; ``clear_on_empty`` = extra fields reset when
+    nobody assigns; ``before_open(queue)`` runs before the window opens.
     """
     combat = _combat(state)
-    if source:
-        combat.pending_hits = dict(getattr(combat, source))
-        setattr(combat, source, {})
-    if flag:
-        setattr(combat, flag, True)
+    match source:
+        case "start_hits":
+            combat.pending_hits = dict(combat.start_hits)
+            combat.start_hits = {}
+        case "round_end_hits":
+            combat.pending_hits = dict(combat.round_end_hits)
+            combat.round_end_hits = {}
+
+    def set_flag(value: bool) -> None:
+        match flag:
+            case "start_assign":
+                combat.start_assign = value
+            case "round_end_assign":
+                combat.round_end_assign = value
+            case "round_start_assign":
+                combat.round_start_assign = value
+            case "afb_assign":
+                combat.afb_assign = value
+
+    set_flag(True)
     if neutral:
         for pid in list(combat.pending_hits):
             if pid == NEUTRAL_PLAYER_ID:
@@ -650,11 +663,17 @@ def _open_assign_window(
         if required_hits(state, grid, registry, pid) > 0
     ]
     if not queue:
-        if flag:
-            setattr(combat, flag, False)
+        set_flag(False)
         for name in clear_on_empty:
-            current = getattr(combat, name)
-            setattr(combat, name, [] if isinstance(current, list) else {})
+            match name:
+                case "pending_hits":
+                    combat.pending_hits = {}
+                case "card_hits":
+                    combat.card_hits = {}
+                case "hit_targets":
+                    combat.hit_targets = {}
+                case "round_end_bombardment":
+                    combat.round_end_bombardment = []
         return False, continuation(state, grid, registry)
     if before_open is not None:
         before_open(queue)

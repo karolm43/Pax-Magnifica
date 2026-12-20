@@ -180,3 +180,17 @@ QA (real runs this session):
   green.
 
 Open questions: none.
+
+### Attempt 2 (post-commit fix)
+
+Regression after commit `bdd679fa`: `test_central_points.py::test_setattr_tylko_w_dozwolonych_modulach`
+failed on `src/core/battle.py` (`setattr()` with a variable field name in `_open_assign_window`, lines 640/642/654/657).
+Fixed in `src/core/battle.py` only (no guard allow-list change): `_open_assign_window` now handles `source`, `flag`
+and `clear_on_empty` with small `match` statements on their literal field names (`start_hits` / `round_end_hits`,
+`start_assign` / `round_end_assign` / `round_start_assign` / `afb_assign`, and the four cleanup fields). No
+`setattr`/`getattr` remains; behaviour is identical. `battle.py` 3409 -> 3428 lines (still 2 below the 3430 baseline).
+
+QA:
+- `uv run pytest -q tests/test_central_points.py tests/test_battle_assign_openers.py tests/test_battle.py
+  tests/factions/test_bastion.py tests/factions/test_l1z1x.py` (serial, no `-n auto`) -> 145 passed.
+- `uv run ruff check src/core/battle.py` -> clean; `uv run mypy src/core/battle.py` -> clean.
