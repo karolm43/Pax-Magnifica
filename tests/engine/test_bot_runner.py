@@ -22,6 +22,7 @@ from src.api.actor import ACTOR_HEADER
 from src.api.app import create_app
 from src.api.bot_http import request_for
 from src.api.bot_runner import (
+    EXPECTED_SEQ_HEADER,
     BotChoiceError,
     BotOverride,
     BotRunner,
@@ -223,6 +224,72 @@ def test_runner_wakes_on_commit_inside_server(registry: StaticDataRegistry) -> N
         while time.monotonic() < deadline and runner.moves < 10:
             time.sleep(0.05)
     assert runner.moves >= 10
+
+
+# --- stale expected-seq guard (RULES.md 65.7) -------------------------------------------------
+
+
+def test_post_with_stale_expected_seq_is_refused(registry: StaticDataRegistry) -> None:
+    clock = [1_000_000.0]
+    app, _ = _bot_app(registry, clock)
+
+    async def scenario() -> None:
+        await _new_game(app, FOUR, ["BOT"] * len(FOUR))
+        service = app.state.ctx.service
+        seq = service.current_seq()
+        assert seq is not None
+        history_before = service.history_entries()
+
+        stale_status, _ = await asgi_post(
+            app, "/god-mode/patch", {"rng_seed": 11}, {EXPECTED_SEQ_HEADER: str(seq - 1)}
+        )
+        assert stale_status == 409
+        assert service.history_entries() == history_before
+
+        fresh_status, raw = await asgi_post(
+            app, "/god-mode/patch", {"rng_seed": 11}, {EXPECTED_SEQ_HEADER: str(seq)}
+        )
+        assert fresh_status == 200, raw
+        assert service.current_seq() != seq
+
+    asyncio.run(scenario())
+
+
+def test_bot_move_waiting_for_the_lock_is_dropped_after_a_human_commit(
+    registry: StaticDataRegistry,
+) -> None:
+    clock = [1_000_000.0]
+    app, runner = _bot_app(registry, clock)
+    assert runner.executor.mode == "inline"
+
+    async def scenario() -> None:
+        await _new_game(app, FOUR, ["BOT"] * len(FOUR))
+        service = app.state.ctx.service
+        lock = app.state.ctx.game_lock
+        seq = service.current_seq()
+        assert seq is not None
+
+        await lock.acquire()
+        try:
+            task = asyncio.create_task(runner.step())
+            for _ in range(50):
+                await asyncio.sleep(0)
+                if task.done():
+                    break
+            assert not task.done(), "step() did not reach the game lock"
+            # A human commit while the bot's POST waits for the lock moves the state on.
+            service.undo()
+            undone = service.current_seq()
+            assert undone != seq
+            history_before = service.history_entries()
+        finally:
+            lock.release()
+
+        assert await task is True
+        assert service.current_seq() == undone
+        assert service.history_entries() == history_before
+
+    asyncio.run(scenario())
 
 
 # --- pacing of combat rounds ------------------------------------------------------------------

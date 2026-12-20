@@ -30,7 +30,7 @@ from starlette.websockets import WebSocket, WebSocketDisconnect
 from src import config
 from src.api import presence
 from src.api.actor import ACTOR_HEADER
-from src.api.bot_runner import BotOverride, BotRunner
+from src.api.bot_runner import EXPECTED_SEQ_HEADER, BotOverride, BotRunner
 from src.api.connection_manager import ConnectionManager
 from src.api.context import MAP_META_KEY, SEATS_META_KEY, AppContext
 from src.api.demo_map import build_demo_grid
@@ -466,8 +466,9 @@ def create_app(
 
     # N4 — per-game lock: serializuje mutujące żądania HTTP (POST/PUT/PATCH/DELETE), także
     # mutacje w middleware (``_seat_identity``, ``_expire_reaction_pause``, held-play).
-    # Zapobiega wyścigowi człowiek ↔ bot (lost update): drugie żądanie czeka na lock,
-    # widzi nowy ``state_seq`` i odrzuca wynik (``BotRunner.step`` → ``current_seq() != seq``).
+    # Zapobiega wyścigowi człowiek ↔ bot: żądanie bota czeka na lock, a pod lockiem middleware
+    # porównuje jego ``X-Expected-Seq`` z bieżącym ``state_seq`` i odrzuca nieaktualny ruch
+    # (409), zanim trasa zdąży go zapisać (``BotRunner.step`` liczy wtedy od nowa).
     # GET i WebSocket nie mutują stanu → nie blokowane.
     @app.middleware("http")
     async def _game_lock(
@@ -488,7 +489,14 @@ def create_app(
                     hold=settles_window,
                     pause=not path.endswith("/reaction-pause/release"),
                 )
-                response = await call_next(request)
+                expected_seq = request.headers.get(EXPECTED_SEQ_HEADER)
+                if expected_seq is not None and expected_seq != str(ctx.service.current_seq()):
+                    response: Response = JSONResponse(
+                        status_code=409,
+                        content={"detail": "The game changed; recompute the move."},
+                    )
+                else:
+                    response = await call_next(request)
             # Broadcast dopiero po zwolnieniu locka (H10): nie trzymamy blokady przez wysyłkę.
             await ctx.service.flush_broadcast()
             return response

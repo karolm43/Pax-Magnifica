@@ -48,6 +48,9 @@ Sleep = Callable[[float], Awaitable[None]]
 # Bot actions that throw combat dice: paced per round (``BotConfig.combat_round_gap_s``).
 _COMBAT_ROLL_KINDS = frozenset({"battle_roll", "battle_afb"})
 _REACTION_PASS_KINDS = frozenset({"reaction_pause_pass"})
+# The ``state_seq`` a bot move was computed for: the server refuses the POST inside the game
+# lock when the current state moved on (RULES.md 65.7).
+EXPECTED_SEQ_HEADER = "X-Expected-Seq"
 
 
 class BotChoiceError(ValueError):
@@ -292,7 +295,7 @@ class BotRunner:
             if service.current_seq() != seq:
                 return True  # stan zmienił się w trakcie (człowiek, Undo) - liczymy od nowa
             for action in moves:
-                if await self._post(action):
+                if await self._post(action, seq):
                     self.moves += 1
                     return True
                 if service.current_seq() != seq:
@@ -370,9 +373,11 @@ class BotRunner:
             placements=tuple(grid.to_placements()),
         )
 
-    async def _post(self, action: Action) -> bool:
+    async def _post(self, action: Action, seq: int | None) -> bool:
         path, body = request_for(action)
         headers = {ACTOR_HEADER: action.player_id, SEAT_TOKEN_HEADER: self.ctx.seats.bot_token}
+        if seq is not None:
+            headers[EXPECTED_SEQ_HEADER] = str(seq)
         status, raw = await asgi_post(self.app, path, body, headers)
         if status == 200:
             return True
