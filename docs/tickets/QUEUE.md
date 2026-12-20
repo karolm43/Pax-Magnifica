@@ -115,7 +115,7 @@ ticketed as T-0761..T-0767.
 | T-0765 deferred strategy secondary edge cases pinned by tests | builder | - | `src/core/strategic_action.py`, `src/core/timing.py`, the strategic-action test module | done |
 | T-0766 home setup panel residuals (Winnu cue, 1920 band, status line) | designer | one designer at a time (after or before T-0760, not together) | `frontend/src/domains/setup/HomeSetupPanel.*` | done |
 | T-0775 exploration window header belongs to the window (user request 2026-12-19) | designer (`claude-agent/opus#medium`, user decision while Astra is over its limit) | T-0766 (one designer at a time); its baseline in T-0748 is re-shot after | `frontend/src/domains/exploration/ExplorationOverlay.*` (+ designer authority, not files of running tickets) | done (no shots, user 2026-12-20) |
-| T-0783 toast fits its content (user request 2026-12-19) | designer (`claude-agent/opus#medium`) | one designer at a time | toast component in `frontend/src/ds` / `shared` | open - NO screenshots, one pass (user 2026-12-20) |
+| T-0783 toast fits its content (user request 2026-12-19) | designer (`claude-agent/opus#medium`) | one designer at a time | toast component in `frontend/src/ds` / `shared` | done |
 | T-0784 battle window + hand dock side gaps (user request 2026-12-19) | designer (`claude-agent/opus#medium`) | one designer at a time | `frontend/src/domains/combat/**`, hand dock | open - last UI pass, NO screenshots, one pass (user 2026-12-20) |
 | T-0785 combat unit hover info in a fixed place (user request 2026-12-19) | designer (`claude-agent/opus#medium`) | T-0784 | `frontend/src/domains/combat/**` | open - last UI pass, NO screenshots, one pass (user 2026-12-20) |
 | T-0786 breakthrough announcement readable box (user request 2026-12-19) | designer (`claude-agent/opus#medium`) | one designer at a time | breakthrough announcement component | open - last UI pass, NO screenshots, one pass (user 2026-12-20) |
@@ -134,7 +134,7 @@ ticketed as T-0761..T-0767.
 | T-0800 directed hits count a Sustain Damage use as the hits it cancels (NES stall), `sustain_one` Courageous guard, Hylarim input purity | builder | - (highest priority of wave 1: gate row D area) | `src/core/battle.py`, `tests/test_battle.py`, `tests/factions/test_l1z1x.py`, `tests/factions/test_yin.py` | open |
 | T-0801 Raid Formation never blocks hit assignment after its offer is gone | builder | T-0800 (same `battle.py`) | `src/core/battle.py`, `tests/factions/test_argent.py` | open |
 | T-0802 stalemate detection counts every die (galvanized, roll-twice) | builder | - | `src/core/battle_stalemate.py`, `tests/factions/test_rulings_nekro.py` | open |
-| T-0803 production validation uses the view's blockade and ready planets (planet-ships, off-board planets) | builder | - | `src/core/production.py`, `src/api/routers/production.py`, `tests/test_production.py`, `tests/factions/test_naaz.py` | open |
+| T-0803 production validation uses the view's blockade and ready planets (planet-ships, off-board planets) | builder | - | `src/core/production.py`, `src/api/routers/production.py`, `tests/test_production.py`, `tests/factions/test_naaz.py` | done |
 | T-0804 card-grant units do not eat PRODUCTION; adjacent placements reach production hooks; lean reuses | builder | T-0803 (same `production.py`, `tests/test_production.py`) | `src/core/production.py`, `src/core/tactical.py` (`_DUAL_PRODUCTION` reuse only), `tests/test_production.py`, `tests/factions/test_saar.py` | open |
 | T-0805 production window prices and limits units like the server | builder | T-0803 (router), T-0804 (`tests/test_production.py`); not with a designer ticket on `frontend/src/domains/production/**` | `src/api/routers/production.py`, `tests/test_production.py`, `frontend/src/domains/production/productionMath.ts`, `ProductionPanelBody.tsx`, their tests, the production view type | open |
 | T-0806 reaction pause: second window in one step not skipped (Bribery), "More time" moves the bluff close, lean | builder | - | `src/core/reaction_pause.py`, `src/core/reaction_window.py`, `src/core/queued_plays.py`, `src/core/card_hold.py`, `tests/test_reaction_pause.py`, `tests/test_reaction_window.py` | open |
@@ -249,4 +249,6 @@ their ticket status stays as it is (`open` / `review`) so no history is lost.
 | T-0248 online beta (Cloudflare Tunnel, Supabase) | after the release gate is green |
 
 Not parked: T-0087 (player-facing error messages) - runs before the user's manual playtest (gate row F).
+
+re the user's manual playtest (gate row F).
 

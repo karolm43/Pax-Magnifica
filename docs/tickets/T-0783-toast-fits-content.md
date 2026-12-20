@@ -1,7 +1,7 @@
 ---
 id: T-0783
 title: Notice toast fits its content - no empty field before the close button
-status: open
+status: done
 owner: designer
 scope: frontend
 created: 2026-12-19
@@ -49,3 +49,13 @@ npx vitest --run <toast component folder> src/styles
 - `frontend/e2e/visual/**` (T-0748), `frontend/src/domains/exploration/**` (T-0775).
 
 ## Result
+
+- `frontend/src/domains/game-shell/components/PhaseNoticePanel/PhaseNoticePanel.module.css`: `.panel` is
+  `width: fit-content; max-width: 100%` (was `width: 100%`), so the close (x) sits right after the text and a long
+  text wraps at the notification column's 460 px max (`.text` keeps `min-width: 0`). The invasion override's now
+  redundant `width`/`max-width` lines were dropped. The column (`NotificationArea.module.css`) still centres the
+  panel; position, stacking and z-index untouched. No behaviour, request or label change.
+- New `PhaseNoticePanel.layout.test.ts` (2 tests) pins fit-content + max-width + wrapping.
+- QA (frontend/): `tsc --noEmit -p tsconfig.app.json` exit 0; `eslint PhaseNoticePanel/` exit 0;
+  `vitest --run PhaseNoticePanel Notifications src/styles` 8 files / 56 tests passed.
+- Skipped per user decision: screenshots, e2e. User checks it in the game.
