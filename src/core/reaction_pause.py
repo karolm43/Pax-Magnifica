@@ -72,7 +72,6 @@ from src.core import (
     reaction_cards,
     reaction_prefs,
     reaction_window,
-    timing,
     timing_view,
     variants,
 )
@@ -341,11 +340,6 @@ def _pause_label(window: OpenWindow) -> str:
     return _PAUSE_LABELS.get(point, timing_view.label(window.event, window.moment, window.ctx))
 
 
-def _seating(state: GameState) -> list[str]:
-    order = [pid for pid in state.seating_order if pid in state.players]
-    return order + [pid for pid in sorted(state.players) if pid not in order]
-
-
 def _family_relation_subjects(
     state: GameState,
     registry: StaticDataRegistry,
@@ -395,6 +389,8 @@ def eligible_players(
     state: GameState, registry: StaticDataRegistry, window: OpenWindow
 ) -> list[str]:
     """Kto może odpowiedzieć w pauzie (z informacji jawnej; pusto = pauza niepotrzebna)."""
+    from src.core.card_hold import _seating
+
     points_tuple = PAUSE_POINTS.get((window.event, window.moment), ())
     relation_subjects, points = _family_relation_subjects(state, registry, window, points_tuple)
     relations = set(relation_subjects)
@@ -625,6 +621,7 @@ def sync(state: GameState, registry: StaticDataRegistry, now: float) -> None:
                 played=state.reaction_pause.played,
             )
             state.reaction_pause = None  # „Quick windows”: nikt nie reaguje - bez pauzy (54.12)
+            continue  # a second unseen window in the same state may still pause
         return
 
 
@@ -652,6 +649,7 @@ def would_pause_stay(state: GameState, registry: StaticDataRegistry) -> bool:
         key = window_key(state, window)
         if key in seen:
             continue
+        seen.add(key)
         eligible = eligible_players(state, registry, window)
         if not eligible:
             continue
@@ -669,7 +667,7 @@ def would_pause_stay(state: GameState, registry: StaticDataRegistry) -> bool:
         if not state.quick_reaction_windows:
             return True
         if not reaction_window.bluffing(state):
-            return False
+            continue  # quick-settled at once; a later unseen window may still hold
         seconds = float(
             reaction_window.strategy_window_seconds(state)
             if (window.event, window.moment) == STRATEGY_POINT
@@ -682,18 +680,14 @@ def would_pause_stay(state: GameState, registry: StaticDataRegistry) -> bool:
             ),
             default=0.0,
         )
-        return latest > 0.0
+        if latest > 0.0:
+            return True
     return False
 
 
 def expired(pause: ReactionPause, now: float) -> bool:
     """Czy minął stały czas pauzy (z „More time”)."""
     return reaction_window.expired(pause, now)
-
-
-def require_clear(state: GameState) -> None:
-    """Brama kroku, który zamknąłby kluczowe okno (``timing.require_no_reaction_pause``)."""
-    timing.require_no_reaction_pause(state)
 
 
 def answer_pause(state: GameState, player_id: str) -> None:

@@ -1,7 +1,7 @@
 ---
 id: T-0806
 title: Reaction pause - a second window in the same step is not skipped; "More time" also moves the bluff close
-status: open
+status: done
 owner: builder
 scope: backend
 created: 2026-12-19
@@ -64,3 +64,45 @@ uv run mypy src/core/reaction_pause.py src/core/reaction_window.py src/core/queu
 ## Out of scope
 
 - `triggers.py` queue order (T-0764 done), frontend banner.
+
+## Result
+
+### Changed files
+
+- `src/core/reaction_pause.py`: `sync` continues to the next unseen window after a
+  quick-settle instead of returning; `would_pause_stay` mirrors that (continues past
+  quick-settled windows, tracks seen keys); deleted unused `require_clear` and the
+  `timing` import; `_seating` now imported from `card_hold`.
+- `src/core/reaction_window.py`: `ask_for_time` also adds `WAIT_EXTENSION_SECONDS` to
+  `closes_after` when it is set.
+- `src/core/queued_plays.py`: `_remember_window` uses `reaction_pause._SEEN_LIMIT`
+  instead of the literal `32`.
+- `tests/test_reaction_pause.py`: two-window agenda test (Bribery window not skipped)
+  and its `would_pause_stay` mirror test.
+- `tests/test_reaction_window.py`: `ask_for_time` after `closes_after` delays expiry.
+
+### QA
+
+- `uv run pytest -q tests/test_reaction_pause.py tests/test_reaction_window.py tests/test_reaction_bluff.py` -> 106 passed.
+- `uv run pytest -q -n auto -k "reaction or pause or bluff or timing or bribery" tests --ignore=tests/engine` -> 585 passed, 1 skipped.
+- 48 non-engine test modules importing the changed modules (`rg -l` on
+  `reaction_pause|reaction_window|queued_plays|card_hold`) -> 1871 passed.
+- `uv run ruff check ...` on changed files -> no issues.
+- `uv run mypy ...` on changed files -> no issues.
+- Skipped: `tests/engine/` importer modules (ticket QA ignores engine; slow bot/parity
+  simulations) and frontend QA (backend-only change).
+
+### Anti-vacuity
+
+Reverted Steps 2-3 by editing the production files back (`sync` returned after the first
+quick-settle, `would_pause_stay` returned `False` there, `ask_for_time` did not shift
+`closes_after`); ran the new tests:
+
+- `test_drugie_okno_pauzy_w_tym_samym_stanie_nie_jest_pominiete` failed at
+  `tests/test_reaction_pause.py:2365` - `assert pause is not None` -> `assert None is not None`.
+- `test_would_pause_stay_zgadza_sie_dla_drugiego_okna` failed at
+  `tests/test_reaction_pause.py:2375` - `AssertionError: assert False is True`.
+- `test_more_time_delays_bluff_close` failed at
+  `tests/test_reaction_window.py:133` - `assert 4.0 == (4.0 + 10)`.
+
+Restored the changes: those 3 tests passed, then the ticket QA runs above were green.

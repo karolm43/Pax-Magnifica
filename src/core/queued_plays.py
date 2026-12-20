@@ -359,7 +359,11 @@ def _remember_window(state: GameState, window_key: str) -> None:
     the Sabotage hold.
     """
     if window_key and window_key not in state.reaction_pause_seen:
-        state.reaction_pause_seen = [*state.reaction_pause_seen, window_key][-32:]
+        from src.core import reaction_pause  # local: reaction_pause pulls the window stack
+
+        state.reaction_pause_seen = [*state.reaction_pause_seen, window_key][
+            -reaction_pause._SEEN_LIMIT:
+        ]
 
 
 def _append_ability_note(state: GameState, entry: dict[str, Any]) -> None:

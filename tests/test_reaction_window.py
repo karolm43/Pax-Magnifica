@@ -115,6 +115,28 @@ def test_more_time_raz_na_gracza_takze_po_auto_pasie(registry: StaticDataRegistr
     ).reaction_pause is None
 
 
+def test_more_time_delays_bluff_close(registry: StaticDataRegistry) -> None:
+    """T-0806: ``ask_for_time`` also moves the private bluff close deadline (54.13)."""
+    state = _revealed(registry, [LAW, DIRECTIVE], {"p1": ["lead_rider"], "p3": ["salvage"]})
+    state.quick_reaction_windows = True
+    state.reaction_jitter_seconds = 8.0
+    state.rng_seed = 42
+    reaction_pause.sync(state, registry, now=100.0)
+    assert state.reaction_pause is not None
+    state = reaction_pause.pass_pause(state, "p1")  # everyone passed -> closes_after set
+    pause = state.reaction_pause
+    assert pause is not None and pause.closes_after is not None
+    deadline = pause.closes_after
+    longer = reaction_pause.ask_for_time(state, "p3")
+    extended = longer.reaction_pause
+    assert extended is not None
+    assert extended.closes_after == deadline + reaction_window.WAIT_EXTENSION_SECONDS
+    assert not reaction_pause.expired(extended, 100.0 + deadline + 0.1)
+    assert reaction_pause.release(
+        longer, now=100.0 + deadline + reaction_window.WAIT_EXTENSION_SECONDS
+    ).reaction_pause is None
+
+
 def test_more_time_w_oknie_sabotage(registry: StaticDataRegistry) -> None:
     card, planets = _industrial(registry)
     state = _state([card], ["sabo1"])

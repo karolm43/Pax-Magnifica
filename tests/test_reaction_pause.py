@@ -2322,3 +2322,54 @@ def test_pauza_ambuscade_przed_harrow_kolejkuje_notke(registry: StaticDataRegist
     assert combat is not None
     entry = next(e for e in combat.log if e.get("phase") == "BOMBARDMENT")
     assert sum(len(r["dice"]) for r in entry["rolls"]["p1"]) == 2  # dreadnought + Ambuscade
+
+
+# --- T-0806: a second pause window in the same state is not skipped -----------------------------
+
+
+def _two_window_state(
+    registry: StaticDataRegistry, monkeypatch: pytest.MonkeyPatch
+) -> GameState:
+    """After the speaker's vote two AGENDA_VOTES_CAST/AFTER windows are open (the "voted"
+    window and the speaker's Bribery window). The first is all-auto-passed with quick windows
+    and no bluff; the second has p2 holding a playable Bribery."""
+    from tests.test_reactions_agenda import _planet
+
+    state = _revealed(
+        registry, [LAW, DIRECTIVE], {"p2": ["bribery"], "p3": ["salvage"]}
+    )
+    state.quick_reaction_windows = True
+    state.reaction_jitter_seconds = 0.0
+    state = agenda_phase.cast_vote(state, registry, "p3", "for", [_planet(state, "p3")])
+    state = agenda_phase.abstain(state, registry, "p1")
+    state = agenda_phase.cast_vote(
+        state, registry, "p2", "against", [_planet(state, "p2")]
+    )
+    # Both p2 and p3 hold cards, so public eligibility includes both in the first window;
+    # narrow each window to make the first all-auto-passed and the second hold Bribery.
+    def eligible(
+        _state: GameState, _registry: StaticDataRegistry, window: reaction_cards.OpenWindow
+    ) -> list[str]:
+        return ["p3"] if window.ctx.get("kind") == "voted" else ["p2"]
+
+    monkeypatch.setattr(reaction_pause, "eligible_players", eligible)
+    return state
+
+
+def test_drugie_okno_pauzy_w_tym_samym_stanie_nie_jest_pominiete(
+    registry: StaticDataRegistry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    state = _two_window_state(registry, monkeypatch)
+    reaction_pause.sync(state, registry, now=100.0)
+    pause = state.reaction_pause
+    assert pause is not None
+    assert '"kind": "speaker"' in pause.key
+    assert pause.eligible == ["p2"] and pause.passed == []
+    assert any('"kind": "voted"' in key for key in state.reaction_pause_seen)
+
+
+def test_would_pause_stay_zgadza_sie_dla_drugiego_okna(
+    registry: StaticDataRegistry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    state = _two_window_state(registry, monkeypatch)
+    assert reaction_pause.would_pause_stay(state, registry) is True

@@ -444,6 +444,8 @@ def ask_for_time(window: TimedWindow, player_id: str) -> None:
         raise ValueError("You already asked for more time in this window.")
     window.extended_by = [*window.extended_by, player_id]
     window.seconds = float(window.seconds) + WAIT_EXTENSION_SECONDS
+    if window.closes_after is not None:
+        window.closes_after = float(window.closes_after) + WAIT_EXTENSION_SECONDS
 
 
 def set_auto_pass(state: GameState, player_id: str, enabled: bool) -> GameState:
