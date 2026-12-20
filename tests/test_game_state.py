@@ -6,8 +6,17 @@ from typing import Any, cast
 
 import pytest
 
+from src.core import variants
 from src.core.event_store import EventStore
-from src.core.game_state import AskRecord, GameState, Phase, PlayerState, SystemState
+from src.core.game_state import (
+    ActiveEffect,
+    AskRecord,
+    GameState,
+    Phase,
+    PlayerState,
+    SetupState,
+    SystemState,
+)
 
 # --- GameState -----------------------------------------------------------
 
@@ -111,6 +120,43 @@ def test_gamestate_clone_is_independent() -> None:
     clone = state.clone()
     clone.players["p1"].victory_points = 99
     assert state.players["p1"].victory_points == 1  # oryginał nienaruszony
+
+
+# --- Save-load content-set guard (T-0774) ---------------------------------
+
+
+def _pax_shard_manifest() -> variants.ShardCopies:
+    manifest = variants.pax_manifest()
+    assert manifest is not None
+    return manifest.shard_copies
+
+
+def _bad_content_set_payloads() -> list[dict[str, Any]]:
+    allowed = _pax_shard_manifest()
+    return [
+        {"decks": {"content_set": variants.OFFICIAL, "pax_shard_copies": 2}},
+        {"decks": {"content_set": variants.PAX, "pax_shard_copies": allowed.min - 1}},
+        {"decks": {"content_set": variants.PAX, "pax_shard_copies": allowed.max + 1}},
+    ]
+
+
+@pytest.mark.parametrize(
+    "payload",
+    _bad_content_set_payloads(),
+    ids=["official-with-shard-copies", "pax-below-min", "pax-above-max"],
+)
+def test_gamestate_validate_rejects_bad_content_set_payload(payload: dict[str, Any]) -> None:
+    with pytest.raises(ValueError):
+        GameState.model_validate(payload)
+
+
+def test_gamestate_validate_accepts_valid_pax_payload() -> None:
+    allowed = _pax_shard_manifest()
+    state = GameState.model_validate(
+        {"decks": {"content_set": variants.PAX, "pax_shard_copies": allowed.default}}
+    )
+    assert state.decks.content_set == variants.PAX
+    assert state.decks.pax_shard_copies == allowed.default
 
 
 # --- EventStore ----------------------------------------------------------
@@ -226,12 +272,34 @@ def test_undo_at_start_returns_none() -> None:
     store.close()
 
 
+def _assert_no_shared_containers(state: GameState, donor: GameState) -> None:
+    assert state.players is not donor.players
+    assert state.players["p1"] is not donor.players["p1"]
+    assert state.setup is not None
+    assert donor.setup is not None
+    assert state.setup is not donor.setup
+    assert state.setup.home_placed is not donor.setup.home_placed
+    assert state.systems is not donor.systems
+    assert state.systems["000"] is not donor.systems["000"]
+    assert state.active_effects is not donor.active_effects
+    assert state.active_effects[0] is not donor.active_effects[0]
+
+
 def test_adopt_does_not_alias_mutable_containers() -> None:
     """Audit 4: ``adopt`` used to share dicts with ``other`` (``n.players is s3.players``)."""
-    donor = GameState(players={"p1": PlayerState(player_id="p1", color="red")})
+    donor = GameState(
+        players={"p1": PlayerState(player_id="p1", color="red")},
+        setup=SetupState(home_placed={"p1"}),
+        systems={"000": SystemState(position="000", system_id="18")},
+        active_effects=[ActiveEffect(id="e1", key="k", scope="round")],
+    )
     target = GameState()
     target.adopt(donor)
-    assert target.players is not donor.players
-    assert target.players["p1"] is not donor.players["p1"]
+    _assert_no_shared_containers(target, donor)
     donor.players["p1"].trade_goods = 9
     assert target.players["p1"].trade_goods == 0
+    assert donor.setup is not None
+    donor.setup.home_placed.add("p2")
+    assert target.setup is not None
+    assert target.setup.home_placed == {"p1"}
+    _assert_no_shared_containers(donor.clone(), donor)
