@@ -14,6 +14,7 @@ from src.core import (
     battle,
     combat_bombardment,
     control,
+    damage,
     invasion,
     leaders,
     production,
@@ -34,6 +35,8 @@ from src.core.game_state import (
     StatusPhaseState,
     StatusStep,
     SystemState,
+    TimingWindow,
+    WindowType,
 )
 from src.core.hooks import reactions_combat, reactions_tactical
 from src.core.hooks.factions import l1z1x
@@ -516,8 +519,10 @@ def test_flagowiec_kieruje_trafienia_na_statki_niemysliwskie(
     units = {u.base_type: u for u in battle.side_units(state, grid, registry, "p2")}
     with pytest.raises(ValueError, match="Assign 1 hit"):
         # „if able”: tylko 1 krążownik może przyjąć trafienie, więc wymagane jest 1.
-        battle._check_hit_targets(combat, "p2", units, ({}, {"fighter": 3}, {}), 3)
-    battle._check_hit_targets(combat, "p2", units, ({}, {"fighter": 2, "cruiser": 1}, {}), 3)
+        battle._check_hit_targets(combat, "p2", units, ({}, {"fighter": 3}, {}), 3, 1)
+    battle._check_hit_targets(
+        combat, "p2", units, ({}, {"fighter": 2, "cruiser": 1}, {}), 3, 1
+    )
 
 
 def test_bez_flagowca_trafienia_dowolnie(registry: StaticDataRegistry) -> None:
@@ -526,6 +531,43 @@ def test_bez_flagowca_trafienia_dowolnie(registry: StaticDataRegistry) -> None:
     assert combat is not None
     battle._direct_hits_to_non_fighters(state, grid_from_state(state, registry), registry, combat)
     assert combat.hit_targets == {}
+
+
+def test_kierowane_trafienia_z_nes_nie_blokuja_przypisania(
+    registry: StaticDataRegistry,
+) -> None:
+    """Letnev + NES: 1 użycie Sustain anuluje 2 kierowane trafienia flagowca [0.0.1]."""
+    state = _state()
+    state.players["p2"].faction = "letnev"
+    state.players["p2"].technologies = ["nes"]
+    state.systems["103"].space_units = {
+        "p1": {"flagship": 1, "carrier": 1},
+        "p2": {"dreadnought": 1},
+    }
+    state.active_system = "103"
+    state.active_combat = ActiveCombat(
+        kind="space", position="103", attacker="p1", defender="p2", step=CombatStep.ASSIGN,
+    )
+    combat = state.active_combat
+    combat.rolls = {
+        "p1": [{"baseType": "flagship", "name": "[0.0.1]", "hits": 2}],
+        "p2": [],
+    }
+    combat.pending_hits = {"p2": 2}
+    grid = grid_from_state(state, registry)
+    battle._direct_hits_to_non_fighters(state, grid, registry, combat)
+    assert combat.hit_targets["p2"]["types"] == ["dreadnought"]
+    assert combat.hit_targets["p2"]["count"] == 2
+    assert battle.sustain_cancels(state, "p2") == 2
+    state.pending_window = TimingWindow(
+        window_type=WindowType.COMBAT_ASSIGN_HITS, queue=["p2"]
+    )
+    after = battle.assign_combat_hits(
+        state, grid, registry, "p2", sustain={"dreadnought": 1}, destroy={},
+        destroy_damaged={},
+    )
+    assert after.systems["103"].space_units["p2"] == {"dreadnought": 1}
+    assert damage.damaged_count(after.systems["103"], "space", "p2", "dreadnought") == 1
 
 
 # ============================================================================= Annihilator

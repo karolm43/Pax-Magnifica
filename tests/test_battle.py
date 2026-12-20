@@ -22,12 +22,15 @@ from src.core import (
 from src.core.combat import resolve_unit_variant
 from src.core.event_store import EventStore
 from src.core.game_state import (
+    ActiveCombat,
     CombatStep,
     GameState,
+    PendingOffer,
     Phase,
     PlayerState,
     SystemState,
     TacticalStep,
+    TimingWindow,
     WindowType,
 )
 from src.core.hex_grid import HexGrid
@@ -543,3 +546,122 @@ def test_a_parked_combat_resumes_when_nothing_is_pending(
     assert settled.active_combat is not None
     assert settled.active_combat.resume == ""
     assert settled.active_combat.step is not CombatStep.TRIGGERS
+
+
+# ------------------------------------------------------------------- T-0800: polish walki
+
+
+def test_sustain_one_czeka_na_wybor_courageous(registry: StaticDataRegistry) -> None:
+    state = _state({"p1": {"cruiser": 1}, "p2": {"dreadnought": 1}})
+    state.active_combat = ActiveCombat(
+        kind="space", position="000", attacker="p1", defender="p2", step=CombatStep.ASSIGN,
+    )
+    state.active_combat.pending_hits = {"p2": 1}
+    state.pending_window = TimingWindow(
+        window_type=WindowType.COMBAT_ASSIGN_HITS, queue=["p2"]
+    )
+    state.pending_offers = [
+        PendingOffer(
+            id="courageous-pick", player_id="p1", event="action_card_played", moment="after",
+            hook_seq=1, ctx={"card": battle.COURAGEOUS_PICK},
+        )
+    ]
+    with pytest.raises(ValueError, match="Courageous to the End"):
+        battle.sustain_one(state, _grid(), registry, "p2", "dreadnought")
+
+
+def _letnev_nes_directed(registry: StaticDataRegistry, *, per_type: bool) -> GameState:
+    """Letnev + NES: 2 directed hits on the undamaged dreadnought (plain or per-type target)."""
+    state = _state({"p1": {"cruiser": 1}, "p2": {"dreadnought": 1, "cruiser": 1}})
+    state.players["p2"].faction = "letnev"
+    state.players["p2"].technologies = ["nes"]
+    state.active_combat = ActiveCombat(
+        kind="space", position="000", attacker="p1", defender="p2", step=CombatStep.ASSIGN,
+    )
+    combat = state.active_combat
+    if per_type:
+        battle.add_round_end_hits(
+            state, "p2", 2, only=["dreadnought"], label="Test",
+            per_type={"dreadnought:undamaged": 2},
+        )
+    else:
+        battle.add_round_end_hits(
+            state, "p2", 2, only=["dreadnought"], damaged=False, label="Test"
+        )
+    combat.pending_hits = {"p2": 2}
+    state.pending_window = TimingWindow(
+        window_type=WindowType.COMBAT_ASSIGN_HITS, queue=["p2"]
+    )
+    assert battle.sustain_cancels(state, "p2") == 2
+    return state
+
+
+def test_directed_undamaged_plain_counts_nes_sustain_cancels(
+    registry: StaticDataRegistry,
+) -> None:
+    state = _letnev_nes_directed(registry, per_type=False)
+    grid = _grid()
+    with pytest.raises(ValueError, match="Assign 2 hit"):
+        battle.assign_combat_hits(
+            state, grid, registry, "p2", sustain={},
+            destroy={"dreadnought": 1, "cruiser": 1}, destroy_damaged={},
+        )
+    after = battle.assign_combat_hits(
+        state, grid, registry, "p2", sustain={"dreadnought": 1}, destroy={},
+        destroy_damaged={},
+    )
+    assert after.systems["000"].space_units["p2"] == {"dreadnought": 1, "cruiser": 1}
+    unit = next(
+        u for u in battle.side_units(after, grid, registry, "p2")
+        if u.base_type == "dreadnought"
+    )
+    assert unit.damaged == 1
+
+
+def test_directed_undamaged_per_type_counts_nes_sustain_cancels(
+    registry: StaticDataRegistry,
+) -> None:
+    state = _letnev_nes_directed(registry, per_type=True)
+    grid = _grid()
+    with pytest.raises(ValueError, match="Assign 2 hit"):
+        battle.assign_combat_hits(
+            state, grid, registry, "p2", sustain={},
+            destroy={"dreadnought": 1, "cruiser": 1}, destroy_damaged={},
+        )
+    after = battle.assign_combat_hits(
+        state, grid, registry, "p2", sustain={"dreadnought": 1}, destroy={},
+        destroy_damaged={},
+    )
+    assert after.systems["000"].space_units["p2"] == {"dreadnought": 1, "cruiser": 1}
+    unit = next(
+        u for u in battle.side_units(after, grid, registry, "p2")
+        if u.base_type == "dreadnought"
+    )
+    assert unit.damaged == 1
+
+
+def test_roll_round_hylarim_nie_mutuje_bufora_rzutu(registry: StaticDataRegistry) -> None:
+    base = _state({"p1": {"flagship": 1}, "p2": {"carrier": 1}})
+    base.players["p1"].faction = "jolnar"
+    base.active_combat = ActiveCombat(
+        kind="space", position="000", attacker="p1", defender="p2", step=CombatStep.ROLL,
+    )
+    for seed in range(1, 500):
+        candidate = base.clone()
+        candidate.rng_seed = seed
+        notes_before = [dict(n) for n in candidate.ability_notes]
+        seq_before = candidate.ability_note_seq
+        rolled = battle.roll_round(candidate, _grid(), registry)
+        combat = rolled.active_combat
+        assert combat is not None and combat.log
+        entries = combat.log[-1]["rolls"].get("p1") or []
+        flagship = next((e for e in entries if e.get("baseType") == "flagship"), None)
+        if flagship is None or not any(int(d) >= 9 for d in flagship.get("dice") or []):
+            continue
+        assert candidate.ability_notes == notes_before
+        assert candidate.ability_note_seq == seq_before
+        assert any(
+            n.get("component") == "units:jolnar_flagship" for n in rolled.ability_notes
+        )
+        return
+    raise AssertionError("no seed rolled 9-10 on the Jol-Nar flagship")

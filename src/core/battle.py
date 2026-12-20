@@ -473,10 +473,12 @@ def _check_hit_targets(
     units: dict[str, CombatUnit],
     plan_parts: tuple[dict[str, int], dict[str, int], dict[str, int]],
     required: int,
+    cancels: int,
 ) -> None:
     """Wymagany cel trafień (RULES.md 62.10): co najmniej ``count`` trafień na wskazane typy.
 
     „If able”: wymaganie obejmuje tyle trafień, ile jednostek tych typów może je przyjąć.
+    ``cancels`` = hits one SUSTAIN DAMAGE use cancels (``sustain_cancels``).
     """
     target = combat.hit_targets.get(player_id)
     if not target:
@@ -488,7 +490,7 @@ def _check_hit_targets(
 
     # Hits cancelled by a hit shield (Quantum Manipulator, F_nomad 1: AFB hits too) are not
     # assigned to anything, so they are not directed hits any more.
-    shielded = sum(_n(sustain, bt) for bt, u in units.items() if u.shield)
+    shielded = sum(_n(sustain, bt) * cancels for bt, u in units.items() if u.shield)
 
     # ---- Plain (legacy) requirement -----------------------------------------------
     # Backward compat: entries without the new keys are plain.
@@ -515,16 +517,21 @@ def _check_hit_targets(
     if plain_count > 0 and plain_types:
         if plain_damaged is True:
             able = sum(u.damaged for bt, u in units.items() if bt in plain_types)
-            landed = sum(max(0, _n(destroy_damaged, bt) - _n(sustain, bt)) for bt in plain_types)
+            landed = sum(_n(destroy_damaged, bt) for bt in plain_types)
         elif plain_damaged is False:
-            able = sum(u.count - u.damaged for bt, u in units.items() if bt in plain_types)
-            landed = sum(_n(sustain, bt) + _n(destroy, bt) for bt in plain_types)
+            able = sum(
+                (u.count - u.damaged) + (u.sustainable or 0) * (cancels - 1)
+                for bt, u in units.items() if bt in plain_types
+            )
+            landed = sum(_n(sustain, bt) * cancels + _n(destroy, bt) for bt in plain_types)
         else:
             able = sum(
-                u.count + (u.sustainable or 0) for bt, u in units.items() if bt in plain_types
+                u.count + (u.sustainable or 0) * cancels
+                for bt, u in units.items() if bt in plain_types
             )
             landed = sum(
-                _n(part, bt) for part in (sustain, destroy, destroy_damaged) for bt in plain_types
+                _n(sustain, bt) * cancels + _n(destroy, bt) + _n(destroy_damaged, bt)
+                for bt in plain_types
             )
         need = min(plain_count - shielded, required - shielded, able)
         if need < 0:
@@ -568,13 +575,17 @@ def _check_hit_targets(
             u = units[base]
             if hurt is True:
                 able_r = u.damaged
-                landed_r = max(0, _n(destroy_damaged, base) - _n(sustain, base))
+                landed_r = _n(destroy_damaged, base)
             elif hurt is False:
-                able_r = u.count - u.damaged
-                landed_r = _n(sustain, base) + _n(destroy, base)
+                able_r = (u.count - u.damaged) + (u.sustainable or 0) * (cancels - 1)
+                landed_r = _n(sustain, base) * cancels + _n(destroy, base)
             else:
-                able_r = u.count + (u.sustainable or 0)
-                landed_r = _n(sustain, base) + _n(destroy, base) + _n(destroy_damaged, base)
+                able_r = u.count + (u.sustainable or 0) * cancels
+                landed_r = (
+                    _n(sustain, base) * cancels
+                    + _n(destroy, base)
+                    + _n(destroy_damaged, base)
+                )
             parsed.append((base, count, hurt, able_r, landed_r))
 
         total_cap = sum(c for (_, c, _, _, _) in parsed)
@@ -1643,7 +1654,7 @@ def roll_round(
                 rules_hooks.POINT_COMBAT_HIT_MULTIPLIER, state, pid, 1,
                 {"kind": combat.kind, "base_type": unit.base_type},
             )
-            hits += natural_extra_hits(state, pid, combat.kind, unit.base_type, dice)
+            hits += natural_extra_hits(new_state, pid, combat.kind, unit.base_type, dice)
             total += hits
             entry = _roll_entry(unit, dice, unit.base_hits_on, hits)
             if any(bonus):
@@ -2342,14 +2353,16 @@ def assign_combat_hits(
 
     units = {u.base_type: u for u in assign_units(new_state, grid, registry, player_id)}
     required = required_hits(new_state, grid, registry, player_id)
+    cancels = sustain_cancels(new_state, player_id)
     plan = plan_losses(
-        units, sustain, destroy, destroy_damaged, required,
-        sustain_cancels(new_state, player_id),
+        units, sustain, destroy, destroy_damaged, required, cancels,
     )
     _check_card_hits(
         new_state, player_id, units, (sustain, destroy, destroy_damaged)
     )
-    _check_hit_targets(combat, player_id, units, (sustain, destroy, destroy_damaged), required)
+    _check_hit_targets(
+        combat, player_id, units, (sustain, destroy, destroy_damaged), required, cancels
+    )
 
     combat.hit_targets = {p: t for p, t in combat.hit_targets.items() if p != player_id}
     zone = _zone(combat.kind, combat.planet)
@@ -2648,6 +2661,7 @@ def sustain_one(
     """
     timing.require_no_reaction_pause(state)  # pauza ochronna (RULES.md 54.10)
     timing.require_no_limit_window(state)  # nadwyżka floty najpierw (RULES.md 42.1)
+    _require_ships_picked(state)
     _require_no_paused_destruction(state)
     combat = _combat(state)
     window = state.pending_window

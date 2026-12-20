@@ -4,7 +4,15 @@ from __future__ import annotations
 
 import pytest
 
-from src.core import battle, breakthrough, rules_hooks, technology, triggers, unit_ops
+from src.core import (
+    battle,
+    breakthrough,
+    damage,
+    rules_hooks,
+    technology,
+    triggers,
+    unit_ops,
+)
 from src.core.game_events import GameEvent, Moment
 from src.core.game_state import (
     ActiveCombat,
@@ -13,6 +21,8 @@ from src.core.game_state import (
     Phase,
     PlayerState,
     SystemState,
+    TimingWindow,
+    WindowType,
 )
 from src.core.hooks.factions import yin
 from src.core.reaction_cards import OpenWindow
@@ -77,6 +87,36 @@ def test_devotion_notatka_ma_system_statek_i_ofiare(registry: StaticDataRegistry
     assert note["position"] == "102"
     assert note["units"] == {"cruiser": 1}
     assert note["victim"] == "p2"
+
+
+def test_devotion_uszkodzony_cel_plus_sustain_innego_statku(
+    registry: StaticDataRegistry,
+) -> None:
+    """F_yin: trafienie Devotion na uszkodzonym pancerniku + Sustain drugiego pancernika
+    jest legalnym planem (1 ginie, drugi zostaje uszkodzony)."""
+    state = _state(registry)
+    system = state.systems["102"]
+    system.space_units = {"p1": {"cruiser": 1}, "p2": {"dreadnought": 2}}
+    damage.set_damaged(system, "space", "p2", "dreadnought", 1)
+    state.active_combat = ActiveCombat(
+        kind="space", position="102", attacker="p1", defender="p2", step=CombatStep.ASSIGN,
+    )
+    combat = state.active_combat
+    battle.add_round_end_hits(
+        state, "p2", 1, only=["dreadnought"], damaged=True, chooser="p1", label="Devotion"
+    )
+    combat.pending_hits = {"p2": 2}  # trafienie Devotion + zwykłe trafienie rundy
+    state.pending_window = TimingWindow(
+        window_type=WindowType.COMBAT_ASSIGN_HITS, queue=["p2"]
+    )
+    after = battle.assign_combat_hits(
+        state, grid_from_state(state, registry), registry, "p2",
+        sustain={"dreadnought": 1}, destroy={}, destroy_damaged={"dreadnought": 1},
+    )
+    after_system = after.systems["102"]
+    assert after_system.space_units["p2"] == {"dreadnought": 1}
+    assert damage.damaged_count(after_system, "space", "p2", "dreadnought") == 1
+    assert after_system.space_units["p1"] == {"cruiser": 1}
 
 
 # ------------------------------------------------------------------------------- Van Hauge
