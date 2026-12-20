@@ -7,7 +7,7 @@ import { DEFAULT_GAME_ID } from "@/config";
 import { useGameState } from "@/api/useGameState";
 import { useGameData } from "@/state/useGameContext";
 import { getTileById } from "@/entities/lookup/systems";
-import { FullscreenWindow, buttonClass } from "@/ds";
+import { FullscreenWindow, SceneHeading, buttonClass } from "@/ds";
 import { KEEPS_HAND } from "@/hooks/useDecisionZone";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
 import { useHeroFx } from "@/domains/game-shell/components/KeyMoments/heroBoardFx";
@@ -75,32 +75,29 @@ function InvasionScene({ view }: { view: InvasionView }) {
         style={{ backgroundImage: `url("${INVASION_BG}")` }}
         aria-hidden="true"
       />
-      <header data-scene-heading="">
-        <span>
-          <IconRocket size={18} aria-hidden="true" />
-          Invasion
-          <small>
-            {view.position} · {systemName}
-          </small>
-        </span>
-        <span aria-hidden="true" />
-        <span className={styles.topActions}>
-          {view.attacker && (
-            <span className={styles.attacker} title="Active player">
+      <SceneHeading
+        icon={<IconRocket size={18} aria-hidden="true" />}
+        title="Invasion"
+        subtitle={`${view.position} · ${systemName}`}
+        who={
+          view.attacker ? (
+            <>
               <CircularFactionIcon faction={view.attacker} size={22} />
               {attacker?.name}
-            </span>
-          )}
-          <button
-            type="button"
-            className={buttonClass("default", "sm")}
-            onClick={() => setHidden(true)}
-            title="Hide the invasion and look at the map"
-          >
-            <IconMinimize size={14} aria-hidden="true" /> Hide
-          </button>
-        </span>
-      </header>
+            </>
+          ) : undefined
+        }
+        whoTitle="Active player"
+      >
+        <button
+          type="button"
+          className={buttonClass("default", "sm")}
+          onClick={() => setHidden(true)}
+          title="Hide the invasion and look at the map"
+        >
+          <IconMinimize size={14} aria-hidden="true" /> Hide
+        </button>
+      </SceneHeading>
       <div className={styles.planets}>
         <InvasionPanelBody />
       </div>

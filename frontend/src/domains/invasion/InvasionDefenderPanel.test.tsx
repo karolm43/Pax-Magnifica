@@ -99,7 +99,8 @@ vi.mock("./useInvasion", () => ({
   useInvasion: () => ({ data: mocks.view }),
   useInvasionActions: () => mocks.actions,
 }));
-vi.mock("@/ds", () => ({
+vi.mock("@/ds", async () => ({
+  SceneHeading: (await import("@/ds/SceneHeading")).SceneHeading,
   FullscreenWindow: ({
     label,
     children,

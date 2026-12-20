@@ -100,21 +100,6 @@
   box-shadow: 0 0 10px rgb(var(--att-rgb) / 0.35);
 }
 
-.topActions {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.attacker {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--ds-ink-hi);
-}
-
 /* --- Przyciski --- */
 
 .stepBtn:focus-visible,

@@ -69,6 +69,7 @@ export {
   type FullscreenWindowProps,
   type SceneShellProps,
 } from "./FullscreenWindow";
+export { SceneHeading, type SceneHeadingProps } from "./SceneHeading";
 export { MoreBelowCue } from "./MoreBelowCue";
 export { MoreBelowAnchor } from "./MoreBelowAnchor";
 export { MORE_BELOW_MIN_STEP, MORE_BELOW_SLACK, useMoreBelow } from "./useMoreBelow";

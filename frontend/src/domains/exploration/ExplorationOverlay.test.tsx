@@ -4,7 +4,7 @@
  * its measured child - not just the source wiring the layout test greps for. The hooks around
  * the window are mocked with one revealed card; everything inside ExplorationWindow is real.
  */
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import shellStyles from "@/ds/FullscreenWindow.module.css";
 import styles from "./ExplorationOverlay.module.css";
@@ -65,5 +65,21 @@ describe("ExplorationOverlay on the scene shell", () => {
     expect(dialog).toHaveAttribute("data-blocking-scene");
     expect(dialog.firstElementChild?.className.split(" ")).toContain(styles.panel);
     expect(screen.getByText("Abandoned Keel")).toBeTruthy();
+  });
+
+  it("heads the panel with the shared scene heading: title, explorer and Hide (T-0775)", () => {
+    render(<ExplorationOverlay />);
+    const panel = screen.getByRole("dialog", { name: "Exploration of 000" }).firstElementChild!;
+    const header = panel.firstElementChild as HTMLElement;
+    expect(header.tagName).toBe("HEADER");
+    expect(header).toHaveAttribute("data-scene-heading");
+    expect(header.className.split(" ")).toContain(styles.head);
+    expect(header.textContent).toContain("Exploration");
+    expect(header.querySelector("small")?.textContent).toBe("000");
+    expect(within(header).getByTitle("Exploring player").textContent).toContain("Sol");
+
+    fireEvent.click(within(header).getByRole("button", { name: "Hide" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("button", { name: "Exploration - show" })).toBeTruthy();
   });
 });

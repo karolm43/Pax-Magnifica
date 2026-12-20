@@ -1,7 +1,7 @@
 ---
 id: T-0775
 title: Exploration window header belongs to the window (title bar, explorer chip, Hide)
-status: review
+status: done
 owner: designer
 scope: frontend
 created: 2026-12-19
@@ -112,3 +112,16 @@ clipped cleanly by the panel's cut top-left corner.
 
 1366x768, 1920x1080, 2560x1440 of an open exploration - waiting for the orchestrator (T-0748 owns the e2e lane).
 The `activeExploration` baseline in `frontend/e2e/visual/` changes with this ticket (not touched here).
+
+### Attempt 3
+
+Two Ponytail nits; no screenshots (user decision 2026-12-20).
+- `frontend/src/ds/SceneHeading.tsx`: dropped the unused `center` prop; the centre column is always the
+  aria-hidden spacer. `SceneHeading.test.tsx`: the second case no longer passes a centre, it only checks that the
+  subtitle and player chip are left out.
+- `frontend/src/domains/invasion/InvasionOverlay.tsx`: subtitle is now one template string
+  `` `${view.position} · ${systemName}` `` (same text).
+
+QA (frontend/): `npx tsc --noEmit -p tsconfig.app.json` - exit 0; `npx eslint src/domains/exploration
+src/domains/invasion src/ds` - exit 0; `npx vitest --run src/domains/exploration src/domains/invasion src/ds
+src/styles` - 26 files, 155 tests passed.

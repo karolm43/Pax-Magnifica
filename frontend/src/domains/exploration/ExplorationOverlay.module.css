@@ -33,7 +33,9 @@
   flex-direction: column;
   gap: 14px;
   width: min(960px, 100%);
-  padding: 16px 18px 18px;
+  --pad-y: 16px;
+  --pad-x: 18px;
+  padding: var(--pad-y) var(--pad-x) 18px;
   border: 1px solid rgba(214, 178, 94, 0.32);
   /* Płyta TI: ścięte rogi + bursztynowa górna krawędź (styles/tiChrome.css). */
   border-radius: var(--ds-radius-xs);
@@ -50,44 +52,10 @@
   box-shadow: 0 18px 60px rgba(0, 0, 0, 0.6);
 }
 
-.topBar {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  align-items: center;
-  gap: 14px;
-}
-
-.title {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-family: var(--ti-font-title);
-  font-size: 16px;
-  font-weight: var(--weight-title);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: color-mix(in oklab, var(--ti-gold-hi) 14%, var(--ds-ink-hi));
-}
-
-.title small {
-  font-family: var(--font-text);
-  font-size: 12px;
-  font-weight: 500;
-  letter-spacing: 0.02em;
-  text-transform: none;
-  color: var(--ds-ink-lo);
-}
-
-.who {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 12px 4px 6px;
-  font-size: 13px;
-  font-weight: 600;
-  border: 1px solid rgb(var(--att-rgb) / 0.6);
-  border-radius: 999px;
-  background: rgb(var(--att-rgb) / 0.16);
+/* Title bar = the shared `SceneHeading` (as in invasion). It bleeds over the panel padding so it
+   spans the window edge to edge, under the panel's cut corner, instead of floating inside it. */
+.head {
+  margin: calc(-1 * var(--pad-y)) calc(-1 * var(--pad-x)) 0;
 }
 
 h4 {

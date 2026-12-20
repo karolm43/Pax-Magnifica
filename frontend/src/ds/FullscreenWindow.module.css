@@ -98,6 +98,22 @@
   justify-self: end;
 }
 
+/* `SceneHeading` (ds/SceneHeading.tsx): actions column and the acting player's chip. */
+.sceneActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.sceneWho {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ds-ink-hi);
+}
+
 /* A three-planet location must not lose the last name to the versus column. */
 :where(:global(html[data-lw-max-1440])) :global([data-scene-heading]) > :first-child {
   display: grid;

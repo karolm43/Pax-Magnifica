@@ -1,10 +1,10 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
-import { FullscreenWindow, buttonClass } from "@/ds";
+import { FullscreenWindow, SceneHeading, buttonClass } from "@/ds";
 import { tutorialTarget } from "@/domains/tutorial/targets";
 import { useParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { IconArrowRight, IconCheck, IconCompass } from "@tabler/icons-react";
+import { IconArrowRight, IconCheck, IconCompass, IconMinimize } from "@tabler/icons-react";
 import { DEFAULT_GAME_ID } from "@/config";
 import { useGameState } from "@/api/useGameState";
 import { useAfterDice } from "@/domains/dice/diceGate";
@@ -128,25 +128,30 @@ function ExplorationWindow({ view }: { view: ExplorationView }) {
       style={{ "--att-rgb": player?.rgb ?? "148 163 184" } as CSSProperties}
     >
       <div className={styles.panel}>
-        <header className={styles.topBar}>
-          <span className={styles.title}>
-            <IconCompass size={20} aria-hidden="true" /> Exploration
-            <small>{systemName}</small>
-          </span>
-          {view.player && (
-            <span className={styles.who}>
-              <CircularFactionIcon faction={view.player} size={22} />
-              {player?.name}
-            </span>
-          )}
+        <SceneHeading
+          className={styles.head}
+          icon={<IconCompass size={18} aria-hidden="true" />}
+          title="Exploration"
+          subtitle={systemName}
+          who={
+            view.player ? (
+              <>
+                <CircularFactionIcon faction={view.player} size={22} />
+                {player?.name}
+              </>
+            ) : undefined
+          }
+          whoTitle="Exploring player"
+        >
           <button
             type="button"
-            className={buttonClass("default", "lg")}
+            className={buttonClass("default", "sm")}
             onClick={() => setHidden(true)}
+            title="Hide the exploration and look at the map"
           >
-            Hide
+            <IconMinimize size={14} aria-hidden="true" /> Hide
           </button>
-        </header>
+        </SceneHeading>
 
         {nextUp > 0 && (
           <section
