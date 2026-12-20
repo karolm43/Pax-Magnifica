@@ -466,12 +466,12 @@ def proxima_targeting(state: GameState, player_id: str, _ctx: Mapping[str, Any])
     hits = combat_bombardment.fixed_roll(
         state, player_id, opponent, _PROXIMA_HITS_ON, dice, label=label
     )
-    battle.add_round_start_hits(state, opponent, hits, bombardment=True)
+    battle.add_round_start_hits(state, opponent, hits)
     if _own_ground(state, player_id):
         own = combat_bombardment.fixed_roll(
             state, player_id, player_id, _PROXIMA_HITS_ON, dice, label=f"{label} (own forces)"
         )
-        battle.add_round_start_hits(state, player_id, own, bombardment=True)
+        battle.add_round_start_hits(state, player_id, own)
     ability_notes.note(
         state, player_id, f"technologies:{PROXIMA}", f"{hits} bombardment hits",
         position=_combat_position(state), victim=opponent,

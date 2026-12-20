@@ -308,7 +308,6 @@ def add_round_start_hits(
     against: str,
     amount: int,
     *,
-    bombardment: bool = False,
     only: list[str] | None = None,
     label: str = "",
 ) -> None:
@@ -327,8 +326,6 @@ def add_round_start_hits(
     combat.start_hits = {**combat.start_hits, against: combat.start_hits.get(against, 0) + amount}
     if only:
         _add_hit_target(combat, against, only, amount, label)
-    if bombardment and against not in combat.round_end_bombardment:
-        combat.round_end_bombardment = [*combat.round_end_bombardment, against]
 
 
 def add_round_end_hits(
@@ -3246,7 +3243,6 @@ def _open_round_start_assign(state: GameState, grid: HexGrid) -> bool:
     ]
     if not queue:
         combat.round_start_assign = False
-        combat.round_end_bombardment = []
         combat.pending_hits = {}
         combat.card_hits = {}
         return False

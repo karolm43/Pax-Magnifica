@@ -1,7 +1,7 @@
 ---
 id: T-0811
 title: Proxima Targeting VI stops writing the Harrow round-end bombardment marker
-status: open
+status: done
 owner: builder
 scope: backend
 created: 2026-12-20
@@ -51,6 +51,48 @@ uv run python -m tests.rulings bastion
 uv run ruff check src/core/battle.py src/core/hooks/factions/bastion.py tests/factions/test_bastion.py
 uv run mypy src/core/battle.py src/core/hooks/factions/bastion.py tests/factions/test_bastion.py
 ```
+
+## Result
+
+### Changed files
+- `src/core/battle.py` — dropped `bombardment` parameter and `round_end_bombardment` write from
+  `add_round_start_hits`; dropped the now-dead clear in `_open_round_start_assign`'s empty-queue path
+  (grep confirmed no other round-start writer; `add_round_end_hits` for Harrow untouched).
+- `src/core/hooks/factions/bastion.py` — dropped `bombardment=True` at the two `add_round_start_hits` calls.
+- `tests/factions/test_bastion.py` — updated existing `test_proxima_hits_are_assigned_before_the_roll` call
+  (removed `bombardment=True`); added `test_proxima_round_start_hits_do_not_mark_round_end_bombardment`
+  (Proxima round-start roll: hits assigned as before, `round_end_bombardment` stays empty through ASSIGN).
+
+### Anti-vacuity
+- Temporarily re-added the `bombardment` parameter/write in `add_round_start_hits` and `bombardment=True`
+  at the two `bastion.py` calls; ran the new test:
+  `tests/factions/test_bastion.py:453: AssertionError: assert ['p2'] == []` (failed).
+- Restored the change; new test green in the full run below.
+
+### QA
+- `uv run pytest -q tests/factions/test_bastion.py tests/factions/test_flows_bastion.py tests/test_battle.py` — 79 passed.
+- `uv run pytest -q -n auto -k "bastion or proxima or bombard or harrow" tests --ignore=tests/engine` — 175 passed.
+- `uv run python -m tests.rulings bastion` — ran clean (all F_bastion rulings green).
+- `uv run ruff check src/core/battle.py src/core/hooks/factions/bastion.py tests/factions/test_bastion.py` — no issues.
+- `uv run mypy src/core/battle.py src/core/hooks/factions/bastion.py tests/factions/test_bastion.py` — no issues.
+
+### Skipped / open
+- None. `tests/engine` skipped per instructions.
+
+### Attempt 2
+- Test now uses `state.rng_seed = 5` (both Proxima rolls hit once) and asserts
+  `combat.start_hits.get("p1", 0) == 1` alongside `p2 == 1` and `round_end_bombardment == []`.
+- Anti-vacuity, own-forces call only: temporarily re-added the `bombardment` param/write in
+  `add_round_start_hits` and `bombardment=True` only at the own-forces call in `bastion.py` → new
+  test failed: `tests/factions/test_bastion.py:454: AssertionError: assert ['p1'] == []`; restored.
+- Anti-vacuity, enemy call only: temporarily re-added the same and `bombardment=True` only at the
+  enemy call → new test failed: `tests/factions/test_bastion.py:454: AssertionError: assert ['p2'] == []`;
+  restored.
+- Restored change green; `battle.py:2865` left for T-0812.
+- QA re-run: `uv run pytest -q tests/factions/test_bastion.py tests/factions/test_flows_bastion.py
+  tests/test_battle.py` — 79 passed; `uv run pytest -q -n auto -k "bastion or proxima or bombard or harrow"
+  tests --ignore=tests/engine` — 175 passed; `uv run python -m tests.rulings bastion` — clean;
+  `uv run ruff check ...` — no issues; `uv run mypy ...` — no issues.
 
 ## Out of scope
 

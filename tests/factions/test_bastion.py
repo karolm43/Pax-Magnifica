@@ -428,7 +428,7 @@ def test_proxima_hits_are_assigned_before_the_roll(registry: StaticDataRegistry)
     state = _ground_combat(_state(), mine=3, theirs=3)
     combat = state.active_combat
     assert combat is not None
-    battle.add_round_start_hits(state, "p2", 2, bombardment=True)
+    battle.add_round_start_hits(state, "p2", 2)
     combat.step = CombatStep.TRIGGERS
     combat.resume = "round_start"
     grid = grid_from_state(state, registry)
@@ -438,6 +438,28 @@ def test_proxima_hits_are_assigned_before_the_roll(registry: StaticDataRegistry)
     assert after.active_combat.step is CombatStep.ASSIGN
     assert after.pending_window is not None
     assert after.pending_window.window_type is WindowType.COMBAT_ASSIGN_HITS
+
+
+def test_proxima_round_start_hits_do_not_mark_round_end_bombardment(
+    registry: StaticDataRegistry,
+) -> None:
+    state = _ground_combat(_state(), mine=3, theirs=3)
+    state.players["p1"].technologies = ["proxima"]
+    state.rng_seed = 5  # both rolls hit once
+    bastion.proxima_targeting(state, "p1", {"kind": "ground"})
+    combat = state.active_combat
+    assert combat is not None
+    assert combat.start_hits.get("p2", 0) == 1
+    assert combat.start_hits.get("p1", 0) == 1
+    assert combat.round_end_bombardment == []
+    combat.step = CombatStep.TRIGGERS
+    combat.resume = "round_start"
+    grid = grid_from_state(state, registry)
+    after = battle.resume_after_triggers(state, grid, registry)
+    assert after.active_combat is not None
+    assert after.active_combat.round_start_assign
+    assert after.active_combat.step is CombatStep.ASSIGN
+    assert after.active_combat.round_end_bombardment == []
 
 
 def test_proxima_needs_an_open_planet(registry: StaticDataRegistry) -> None:
