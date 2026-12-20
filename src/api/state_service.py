@@ -26,6 +26,8 @@ log = logging.getLogger(__name__)
 
 # Jeden wpis feedu aktywności: ``(seq, label, is_current, created_at, wpis)``.
 _ActivityEntry = tuple[int, str, bool, float | None, activity.Activity | None]
+# Parsed entry without ``is_current`` (that flag depends on the current history pointer).
+_ParsedActivity = tuple[int, str, float | None, activity.Activity | None]
 
 
 class StateService:
@@ -46,9 +48,13 @@ class StateService:
         self._listeners: list[Callable[[], None]] = []
         # Zlecone rozesłanie sygnału zmiany, odroczone do zwolnienia locka gry (H10).
         self._pending_broadcast = False
-        # Cache feedu aktywności: ``(seq, wpisy)`` — unika ponownego parsowania JSON
-        # każdego wpisu przy każdym odczycie ``/history/activity`` (H10).
-        self._activity_cache: tuple[int | None, tuple[_ActivityEntry, ...]] | None = None
+        # Activity feed cache: ``(store, seqs, parsed entries)`` - parses JSON only for
+        # history rows not seen yet instead of re-parsing the whole feed on every read
+        # (H10). Tagged with the store so a read racing ``swap_store`` cannot poison the
+        # new game's feed.
+        self._activity_cache: (
+            tuple[EventStore, tuple[int, ...], tuple[_ParsedActivity, ...]] | None
+        ) = None
         # Playtest mode (T-0745): called after every committed snapshot, only when installed.
         self._playtest_watch: PlaytestWatch | None = None
         # Zapewnij, że historia ma co najmniej jedną migawkę (stan bazowy).
@@ -312,27 +318,53 @@ class StateService:
         return self._store.current_seq()
 
     def activity_feed(self) -> list[_ActivityEntry]:
-        """Feed aktywności: ``(seq, label, is_current, created_at, wpis)`` chronologicznie.
+        """Chronological feed: ``(seq, label, is_current, created_at, entry)``.
 
-        Parsowanie JSON wpisów jest cache'owane per ``current_seq`` (H10): wpisy historii
-        są niezmienne, więc ponowne ``model_validate_json`` przy każdym odczycie to czysty
-        koszt (``/history/activity`` ma ``staleTime: 0`` i jest odpytywane po każdej akcji).
+        Entry JSON parsing is cached incrementally by ``seq`` (H10): history entries are
+        immutable, so re-running ``model_validate_json`` on every read is pure cost
+        (``/history/activity`` has ``staleTime: 0`` and is refetched after every action).
+        Undo/Goto only moves ``current_seq`` (``is_current`` is recomputed on every read),
+        while a commit after Undo truncates the history tail - when the stored rows no
+        longer extend the cached prefix, the cache is rebuilt from scratch.
         """
-        current = self._store.current_seq()
-        if self._activity_cache is not None and self._activity_cache[0] == current:
-            return list(self._activity_cache[1])
-        parsed = tuple(
+        store = self._store
+        current = store.current_seq()
+        rows = store.activity_rows()
+        cache = self._activity_cache
+        cached_parsed: tuple[_ParsedActivity, ...] = ()
+        if cache is not None and cache[0] is store:
+            cached_seqs, cached_parsed = cache[1], cache[2]
+            if len(rows) >= len(cached_parsed) and all(
+                row[0] == seq for row, seq in zip(rows, cached_seqs, strict=False)
+            ):
+                if len(rows) == len(cached_parsed):
+                    return [
+                        (seq, label, seq == current, created_at, entry)
+                        for seq, label, created_at, entry in cached_parsed
+                    ]
+                parsed = cached_parsed
+                pending = rows[len(cached_parsed) :]
+            else:
+                parsed = ()
+                pending = rows
+        else:
+            parsed = ()
+            pending = rows
+        parsed += tuple(
             (
                 seq,
                 label,
-                seq == current,
                 created_at,
                 activity.Activity.model_validate_json(raw) if raw else None,
             )
-            for seq, label, created_at, raw in self._store.activity_rows()
+            for seq, label, created_at, raw in pending
         )
-        self._activity_cache = (current, parsed)
-        return list(parsed)
+        if self._store is store:
+            self._activity_cache = (store, tuple(row[0] for row in parsed), parsed)
+        return [
+            (seq, label, seq == current, created_at, entry)
+            for seq, label, created_at, entry in parsed
+        ]
 
     def apply_patch(self, patch: GodModePatch) -> StateEnvelope:
         """Nakłada częściowy patch God-Mode na bieżący stan.

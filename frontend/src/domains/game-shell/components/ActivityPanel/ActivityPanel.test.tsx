@@ -3,6 +3,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Activity, ActivityEntry, ActivityFeed } from "@/api/useBoardEditor";
 import type { ActivityContext } from "./describeActivity";
+import { describeActivity } from "./describeActivity";
 import { ActivityPanel } from "./ActivityPanel";
 
 const ctx: ActivityContext = {
@@ -27,6 +28,10 @@ vi.mock("@/api/useBoardEditor", () => ({
 }));
 vi.mock("./useActivityContext", () => ({ useActivityContext: () => ctx }));
 vi.mock("@/hooks/useViewerSeat", () => ({ useViewerSeat: () => seatRef.current }));
+vi.mock("./describeActivity", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./describeActivity")>();
+  return { ...actual, describeActivity: vi.fn(actual.describeActivity) };
+});
 
 function makeEntry(
   seq: number,
@@ -108,6 +113,7 @@ beforeEach(() => {
 
 afterEach(() => {
   clickSpy.mockClear();
+  vi.mocked(describeActivity).mockClear();
 });
 
 describe("ActivityPanel turn log (T-0584)", () => {
@@ -320,6 +326,45 @@ describe("ActivityPanel turn log (T-0584)", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Turns/ }));
     expect(screen.getByText(/Round 1 begins/)).toBeInTheDocument();
     expect(screen.queryByText(/activated/)).toBeNull();
+  });
+
+  it("does not re-describe unchanged rows while typing, and keeps filter counts correct", () => {
+    setFeed([
+      makeEntry(1, { action: "tactical.activate", subject: "105", actor_id: "p1", turn_player: "p1", step: "ACTIVATION" }),
+      makeEntry(2, {
+        action: "tech.research",
+        subject: "gd",
+        actor_id: "p1",
+        turn_player: "p1",
+        step: "ACTIVATION",
+        kind: "misc",
+      }),
+      makeEntry(3, {
+        action: "godmode.edit",
+        actor_id: null,
+        turn_player: null,
+        step: null,
+        kind: "godmode",
+      }),
+    ]);
+    renderPanel();
+
+    expect(screen.getByRole("button", { name: /^All 2$/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Moves 1$/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Progress 1$/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^God Mode 1$/ })).toBeInTheDocument();
+
+    const describeSpy = vi.mocked(describeActivity);
+    const callsAfterRender = describeSpy.mock.calls.length;
+    expect(callsAfterRender).toBeGreaterThanOrEqual(2);
+
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search the log" }), {
+      target: { value: "sol" },
+    });
+    expect(screen.getByText(/activated/)).toBeInTheDocument();
+    expect(screen.getByText(/researched/)).toBeInTheDocument();
+    expect(describeSpy.mock.calls.length).toBe(callsAfterRender);
+    expect(screen.getByRole("button", { name: /^All 2$/ })).toBeInTheDocument();
   });
 
   it("marks undone rows past current_seq", () => {

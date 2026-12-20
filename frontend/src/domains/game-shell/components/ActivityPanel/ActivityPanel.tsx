@@ -1,4 +1,5 @@
 import {
+  memo,
   useEffect,
   useMemo,
   useRef,
@@ -16,13 +17,9 @@ import { useViewerSeat } from "@/hooks/useViewerSeat";
 import {
   useActivityFeed,
   type ActivityEntry,
-  type ActivityPlayer,
 } from "@/api/useBoardEditor";
-import {
-  formatAbsoluteTime,
-  prettifyId,
-} from "../GameEventPanel/eventFormatting";
-import { describeActivity, type ActivityContext } from "./describeActivity";
+import { formatAbsoluteTime } from "../GameEventPanel/eventFormatting";
+import { describeActivity, playerName, type ActivityContext } from "./describeActivity";
 import { activityDigest, isSinceOwnAction } from "./activityDigest";
 import { useActivityContext } from "./useActivityContext";
 import {
@@ -43,12 +40,6 @@ import classes from "./ActivityPanel.module.css";
 
 function toneStyle(tone: string): CSSProperties {
   return { "--ek": tone } as CSSProperties;
-}
-
-function displayName(id: string, player: ActivityPlayer | undefined): string {
-  if (player?.faction_name?.trim()) return player.faction_name.trim();
-  if (player?.display_name.trim()) return player.display_name.trim();
-  return player?.faction ? prettifyId(player.faction) : prettifyId(id);
 }
 
 /** Header time as HH:MM in local time; the full date lives in the tooltip. */
@@ -97,7 +88,7 @@ function LogHeader({
   );
 }
 
-function Row({
+const Row = memo(function Row({
   entry,
   ctx,
   undone,
@@ -131,7 +122,7 @@ function Row({
       </div>
     </div>
   );
-}
+});
 
 /**
  * Turn log (T-0584): oldest at the top, newest at the bottom (follows new entries
@@ -176,6 +167,16 @@ export function ActivityPanel() {
       return text.includes(normalizedSearch);
     });
   }, [data, filter, playerFilter, normalizedSearch, ctx, searchTextCache]);
+  const counts = useMemo(
+    () =>
+      Object.fromEntries(
+        ACTIVITY_FILTERS.map((f) => [
+          f.key,
+          data ? data.entries.filter((e) => matchesActivityFilter(e, f.key)).length : 0,
+        ]),
+      ) as Record<ActivityFilterKey, number>,
+    [data],
+  );
   const visualTree = useMemo(() => buildActivityTree(data?.entries ?? []), [data]);
   const visibleSeqs = useMemo(
     () => new Set(visibleEntries.map((e) => e.seq)),
@@ -212,12 +213,6 @@ export function ActivityPanel() {
     );
   }
 
-  const counts = Object.fromEntries(
-    ACTIVITY_FILTERS.map((f) => [
-      f.key,
-      data.entries.filter((e) => matchesActivityFilter(e, f.key)).length,
-    ]),
-  ) as Record<ActivityFilterKey, number>;
   const playerIds = Object.keys(data.players).filter((id) => data.players[id].faction);
 
   function toggleFold(key: string) {
@@ -294,7 +289,7 @@ export function ActivityPanel() {
   const renderTurn = (turn: ActivityTreeTurn) => {
     const open = isOpen(turn.key);
     const player = ctx.players[turn.playerId];
-    const name = displayName(turn.playerId, player);
+    const name = playerName(ctx, turn.playerId);
     return (
       <section key={turn.key} className={classes.turn} aria-label={`${name}'s turn`}>
         <LogHeader
@@ -427,8 +422,8 @@ export function ActivityPanel() {
               type="button"
               className={classes.playerButton}
               aria-pressed={playerFilter === id}
-              aria-label={displayName(id, ctx.players[id])}
-              title={displayName(id, ctx.players[id])}
+              aria-label={playerName(ctx, id)}
+              title={playerName(ctx, id)}
               onClick={() => setPlayerFilter((cur) => (cur === id ? null : id))}
             >
               <CircularFactionIcon faction={data.players[id].faction ?? ""} size={22} />

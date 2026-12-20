@@ -1,4 +1,4 @@
-import { useId, type CSSProperties } from "react";
+import { memo, useId, type CSSProperties } from "react";
 import { IconChevronDown, IconChevronUp } from "@tabler/icons-react";
 import { useActivityFeed, type ActivityEntry } from "@/api/useBoardEditor";
 import { useSettingsStore } from "@/state/appStore";
@@ -89,7 +89,7 @@ function RecentActivityBody({ id, limit }: { id: string; limit: number }) {
   );
 }
 
-function RecentRow({
+const RecentRow = memo(function RecentRow({
   entry,
   ctx,
 }: {
@@ -108,4 +108,4 @@ function RecentRow({
       </div>
     </li>
   );
-}
+});
