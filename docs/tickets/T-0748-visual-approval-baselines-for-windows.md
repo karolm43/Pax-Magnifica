@@ -1,7 +1,7 @@
 ---
 id: T-0748
 title: Visual approval - approved baseline shots per window kind; later runs show only what changed
-status: review
+status: done
 owner: builder
 scope: frontend
 created: 2026-12-19
@@ -221,3 +221,107 @@ QA (T-0741 owns the e2e lane — no Playwright run in this attempt):
   saves and baselines are ignored locally; no temporary `frontend/src` edit remains (our edit was reverted and
   `git diff` of `GameSetupOverlay.module.css` is empty; the other modified `frontend/src` files are T-0775's).
   Status `review`; never committed.
+
+### Attempt 3 — finish after UI lane (2026-12-20)
+
+All UI tickets this waited for (T-0775, T-0783, T-0784, T-0785, T-0786, T-0760) are committed; ran alone on
+CPU. No code changes to T-0748 files were needed: the flake fixes from Attempt 2 are in the tree as described
+(`launchOptions.args: ["--disable-lcd-text", "--disable-gpu"]`, permanent `animation/transition/backdrop-filter:
+none` freeze in `isolateSurface`, seeded `Math.random`, sibling isolation, `waitForAssets`). Verification:
+`pendingStrategy=research` and `pendingStrategy=research_paid` passed in all three full green compare runs
+(tests 50 and 51, 5.0–7.1 s each); no other key flaked.
+
+Runs (inside `frontend/`):
+- `npm run e2e:visual:approve` — **91 passed (8.3 m)**, regenerated all baselines; `summary.json`
+  `{status: passed, total: 91, expected: 91, changed: [], failed: []}`.
+- `npm run e2e:visual` #1 — **91 passed (9.2 m)**, `summary.json` passed/empty lists.
+- `npm run e2e:visual` #2 — **91 passed (10.1 m)**, `summary.json` passed/empty lists (two consecutive green).
+- Filtered-run red proof: `npx playwright test -c e2e/visual/playwright.visual.config.ts --grep
+  activeExploration` — 1 passed (45.9 s) but `summary.json` `{status: "failed", result: "passed", total: 1,
+  expected: 91, changed: [], failed: ["incomplete run: 1 of 91 tests ran"]}` (filtered runs are never green).
+- `npm run e2e:visual` #3 (after anti-vacuity revert) — **91 passed (8.2 m)**, `summary.json` passed/empty lists;
+  this is the current summary on disk.
+- Contact sheet: `node e2e/audit/gallery.mjs --dir frontend/e2e/visual/__baselines__` →
+  `[gallery] 91 shell screens / 91 shots / 0 with findings`, written to
+  `frontend/e2e/visual/__baselines__/index.html` (45,567 bytes) — path for the user's single OK.
+
+Baselines on disk: **91 PNG + 91 sidecars, 54.95 MB** total (`frontend/e2e/visual/__baselines__/`), local-only
+and git-ignored; fixture saves `frontend/e2e/visual/saves/official/` (91 `.db`, git-ignored) unchanged.
+
+#### Anti-vacuity
+
+Temporary one-line CSS change in one window: `frontend/src/domains/exploration/ExplorationOverlay.module.css`
+`.panel` `background` replaced with `#ff0000` (the exploration overlay is mounted only by the `activeExploration`
+fixture). `npm run e2e:visual` → **1 failed, 90 passed (9.0 m)**; the only failure is `activeExploration` at
+`frontend/e2e/visual/windows.visual.ts:393`
+(`await expect(locator).toHaveScreenshot(\`${slug}.png\`, { ... })`): "183966 pixels (ratio 0.05 of all image
+pixels) are different", diff image written at
+`fuzz_reports/visual/test-results/windows.visual.ts-activeExploration-chromium/activeExploration-diff.png`
+(240,502 bytes); `summary.json` `{status: "failed", total: 91, expected: 91, changed: ["activeExploration"],
+failed: []}`. Reverted the line (`git diff -- frontend/src` empty) and re-ran `npm run e2e:visual`: **91 passed
+(8.2 m)**, summary back to passed/empty lists.
+
+QA (inside `frontend/`):
+- `npx tsc --noEmit -p tsconfig.app.json` — No errors found (exit 0).
+- `npx eslint e2e/visual` — No issues found (exit 0).
+- Skipped: backend QA (no backend change); no other e2e/fuzz/playtest run started.
+
+Nothing staged or committed; no window was broken in the baselines (all 91 passed). Open question: the user's
+single OK on `frontend/e2e/visual/__baselines__/index.html`.
+
+### Attempt 4 — review fixes (2026-12-20, user approved the contact sheet)
+
+No re-approve: baselines, fixture saves and the contact sheet are untouched.
+
+Changed files:
+- `frontend/e2e/visual/visualFixtures.ts` → `+visualFixtures.mjs` (plain ESM so
+  `npm run e2e:visual:fixtures` runs on Node >= 20 without type stripping) + `+visualFixtures.d.mts`
+  (typed surface for TS importers). `windows.visual.ts` and `summaryReporter.ts` import
+  `./visualFixtures.mjs`; `package.json` script is `node e2e/visual/visualFixtures.mjs`. `VISUAL_SAVES`
+  and `SAVES_INDEX` are no longer exported; "committed" wording fixed; generated index `_comment`
+  says local-only / git-ignored.
+- `frontend/e2e/visual/summaryReporter.ts` — `onBegin` writes the in-progress failure marker
+  (`status: "in-progress", failed: ["in-progress"]`) FIRST, before reading the fixture index; a
+  `fixtureState()` parse failure (bad JSON, duplicate slugs) is caught and writes
+  `status: "failed", failed: ["fixture index invalid: ..."]`, held across `onEnd` via `fixtureError`
+  (never a stale green summary, never prunes orphans).
+- `frontend/e2e/audit/windowChecks.ts` — `Marker`, `markerFor`, `PRIORITY`, `primarySegment` moved
+  here from both specs (mechanical move, no behaviour change).
+- `frontend/e2e/audit/windows.audit.ts` — imports `markerFor`, `primarySegment`, `type Marker` from
+  `./windowChecks`; local copies and the now-unused `reactionBannerMarker` import removed.
+- `frontend/e2e/visual/windows.visual.ts` — imports the shared marker map (drops local copies);
+  per-test order is now `waitForSurface → isolateSurface → waitForAssets(page, locator) →
+  settleRect → screenshot`; `waitForAssets` waits only on `<img>` inside the surface (+
+  `document.fonts.ready`); `isBroadMarker` (`pendingStrategy=*`, `pendingOffers=research`) asserts
+  exactly one visible surface root instead of silent `.first()` — counts non-empty-box matches not
+  nested in another match (the raw selector also hits the strategy `[data-phase-window]` shell
+  nested in its `role=dialog`, and intermittently a dormant 0x0 shell outside it); comment notes
+  only `pageerror:` / HTTP 5xx fail because missing graphics are expected; header wording updated.
+- `frontend/e2e/visual/playwright.visual.config.ts` — dropped duplicate top-level `use.baseURL` and
+  `use.viewport` (spec sets `BASE_URL`, project use keeps 2560x1440); "committed fixtures" wording
+  fixed.
+
+QA (inside `frontend/`):
+- `node e2e/visual/visualFixtures.mjs` — `[visual-fixtures] 91 saves, 4395008 bytes` (exit 0).
+- `npx playwright test -c e2e/audit/playwright.audit.config.ts --list` — `Total: 606 tests in 2
+  files` (exit 0): the audit still compiles after the marker move.
+- `npx tsc --noEmit -p tsconfig.app.json` — No errors found (exit 0).
+- `npx tsc --noEmit -p tsconfig.node.json` — 0 errors in `e2e/visual`, `e2e/audit/windowChecks`,
+  `e2e/audit/windows.audit`; only the pre-existing unrelated `e2e/audit/shell.audit.ts` errors
+  remain (lines 611, 702).
+- `npx eslint e2e/visual e2e/audit` — No issues found (exit 0).
+- `npm run e2e:visual` (compare, no approve): the first run was **16 failed / 75 passed (10.2 m)** —
+  not a baseline diff; the new broad-marker assertion falsely failed every `pendingStrategy=*` key
+  because the raw selector matches the nested `role=dialog` + `[data-phase-window]` shell (debug
+  interrogation of `activate_system` showed `Warfare - primary` dialog + `_shell_` div). After
+  relaxing it to distinct visible surface roots, filtered debug runs (`pendingStrategy=` grep,
+  repeats) exposed the second phantom: an intermittent dormant `_shell_` with a 0x0 rect on
+  `redistribute_after`/`choose_free_players`; final assertion requires one non-empty top-level
+  root. Final full compare: **91 passed (9.2 m)**, `summary.json` `{status: "passed", result:
+  "passed", total: 91, expected: 91, changed: [], failed: []}`, exit 0 — all 91 shots match the
+  unchanged approved baselines. No approve run.
+- Skipped: backend QA (frontend-only); the summary-reporter parse-failure branch is covered by code
+  and types only (no run with a corrupted fixture index to keep `summary.json` green).
+
+Open question: none; user approval already recorded; baselines/saves remain local-only and
+git-ignored, contact sheet `frontend/e2e/visual/__baselines__/index.html` unchanged.

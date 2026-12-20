@@ -17,6 +17,9 @@
     "e2e:windows": "playwright test -c e2e/audit/playwright.audit.config.ts && node e2e/audit/gallery.mjs",
     "e2e:shell": "playwright test -c e2e/audit/playwright.audit.config.ts shell.audit.ts && node e2e/audit/gallery.mjs --dir fuzz_reports/shell/shots",
     "e2e:playtest": "playwright test -c e2e/audit/playwright.playtest.config.ts",
+    "e2e:visual": "playwright test -c e2e/visual/playwright.visual.config.ts",
+    "e2e:visual:approve": "playwright test -c e2e/visual/playwright.visual.config.ts --update-snapshots",
+    "e2e:visual:fixtures": "node e2e/visual/visualFixtures.mjs",
     "fx:geometry": "node scripts/fx-geometry.mjs",
     "fx:sheets": "node scripts/fx-sheets.mjs",
     "trailer:capture": "playwright test -c trailer/playwright.trailer.config.ts"

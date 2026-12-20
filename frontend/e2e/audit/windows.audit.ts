@@ -54,11 +54,13 @@ import {
   evaluateRowAlignment,
   evaluateSideInsets,
   evaluateStacked,
+  markerFor,
   parseViewportTopPx,
-  reactionBannerMarker,
+  primarySegment,
   type BandFact,
   type ButtonClipFact,
   type LayoutFinding,
+  type Marker,
   type RectLike,
   type RowFact,
   type RowItemFact,
@@ -231,9 +233,6 @@ type PageInspection = {
 };
 
 type InspectArg = { minFontPx: number; marker: Marker | null };
-
-/** What the key's primary surface must show: a root selector and, when needed, a text it contains. */
-type Marker = { selector: string; text: string | null };
 
 /**
  * Runs in the browser. Finds the roots that mark a decision window in the DOM
@@ -1027,110 +1026,6 @@ function inspectWindows(arg: InspectArg): PageInspection {
     sideInsets,
     bands,
   };
-}
-
-/* ---------------------------------------------------------------- expected surface ------------- */
-
-/**
- * The marker a key's PRIMARY surface must show, mirroring `_primary_surface` in
- * `tests/engine/fuzz.py`. `null` = the surface has no single stable root marker (a family of
- * panels), so only the presence of a decision window is asserted.
- */
-function markerFor(segment: string): Marker | null {
-  const [field, value = ""] = segment.split("=");
-  switch (field) {
-    case "setup":
-      return { selector: "[role='dialog'][aria-label='Game setup']", text: null };
-    case "heldPlay":
-      return { selector: reactionBannerMarker("Sabotage window"), text: null };
-    case "reactionPause":
-      return { selector: reactionBannerMarker("Reaction window"), text: null };
-    case "activeCombat":
-      return { selector: "[data-fullscreen-overlay][aria-label*='combat:']", text: null };
-    case "activeInvasion":
-      return { selector: "[data-fullscreen-overlay][aria-label^='Invasion of ']", text: null };
-    case "activeExploration":
-      return { selector: "[data-fullscreen-overlay][aria-label^='Exploration of ']", text: null };
-    case "productionGrant":
-    case "tacticalStep":
-      // T-0641: production mounts the action-panel frame: a granted production is the
-      // "Production in ..." aside, tactical production lives inside the "Tactical action"
-      // panel; both carry data-production while production is taking input.
-      return {
-        selector:
-          "[data-production][aria-label^='Production in '], [data-production][aria-label='Tactical action']",
-        text: null,
-      };
-    case "status":
-      return { selector: "[data-phase-window][aria-label='Status phase']", text: null };
-    case "agendaPhase":
-      return { selector: "[role='dialog'][aria-label^='Galactic Council']", text: null };
-    case "thundersEdge":
-      return {
-        selector:
-          "[role='dialog'][aria-label='Ingress tokens'], [role='dialog'][aria-label=\"Thunder's Edge\"]",
-        text: null,
-      };
-    case "transactionTables":
-      return { selector: "[data-decision-zone][aria-label^='Trading table']", text: null };
-    case "phase":
-      return { selector: "[aria-label='Strategy Cards on the table']", text: null };
-    case "pendingStrategy":
-      return { selector: "[data-phase-window], [role='dialog']", text: null };
-    case "pendingWindow":
-      switch (value) {
-        case "STRATEGY_SECONDARY":
-          return { selector: "[role='dialog']", text: "secondary" };
-        case "CAPACITY":
-          return { selector: "[role='dialog']", text: "capacity" };
-        case "FLEET_POOL":
-          return { selector: "[role='dialog']", text: "fleet pool" };
-        case "SPACE_CANNON":
-          return {
-            selector:
-              "[role='dialog'], [data-fullscreen-overlay], [data-decision-zone], [aria-label='Tactical action'], [aria-label='Space Cannon response']",
-            text: "space cannon",
-          };
-        case "COMBAT_ASSIGN_HITS":
-        case "COMBAT_RETREAT":
-          return { selector: "[data-fullscreen-overlay][aria-label*='combat:']", text: null };
-        default:
-          return null; // REACTION: a timing-window panel with no root marker of its own
-      }
-    case "pendingOffers":
-      return null; // offer classes render inside the Decisions column or the research window
-    default:
-      return null;
-  }
-}
-
-/** `_primary_surface` priority order from tests/engine/fuzz.py, used to pick the primary segment. */
-const PRIORITY = [
-  "setup",
-  "heldPlay",
-  "reactionPause",
-  "productionGrant",
-  "pendingWindow",
-  "pendingOffers",
-  "activeCombat",
-  "activeExploration",
-  "activeInvasion",
-  "pendingStrategy",
-  "tacticalStep",
-  "status",
-  "agendaPhase",
-  "thundersEdge",
-  "transactionTables",
-  "phase",
-];
-
-function primarySegment(key: string): string | null {
-  const segments = key.split("|");
-  for (const field of PRIORITY) {
-    const found = segments.find((segment) => segment.split("=")[0] === field);
-    if (found) return found;
-  }
-  return segments[0] ?? null;
 }
 
 /* ---------------------------------------------------------------- catalogue ------------------- */
