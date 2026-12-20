@@ -21,6 +21,7 @@ from src.core import (
     objectives,
     offer_inputs,
     rules_hooks,
+    step_settle,
     technology,
     triggers,
 )
@@ -2499,6 +2500,7 @@ def test_committee_pax_riders_resolve_before_the_election_matching_rider_pays(
         out = triggers.accept_offer(out, "p1", _committee_offer(out, "p1").id, {"player": "p3"})
         if out.agenda is not None and out.agenda.step is AgendaStep.COUNTED:
             out = agenda_phase.confirm_outcome(out, pax_registry, "p2")
+        out = step_settle.settle_step(out, pax_registry, 0.0, "test")  # riders after decisions
     assert out.agenda is not None and out.agenda.resolved_outcome == "p3"
     assert out.players["p1"].trade_goods == 5  # predicted p3: pays
     assert out.players["p3"].trade_goods == 0  # predicted p1: does not

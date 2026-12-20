@@ -1306,7 +1306,10 @@ def _resolve(
     if held:
         agenda_riders.restore(state, held)
         agenda_riders.collect(state, registry)
-        agenda_riders.settle_available(state, registry)
+        # Riders wait until the agenda's own decisions are answered (R51, R_agenda_phase 58):
+        # ``core.step_settle.settle_step`` settles them once the last open decision closes.
+        if turn_flow.agenda_decisions_reason(state) is None:
+            agenda_riders.settle_available(state, registry)
     return state
 
 
@@ -1621,11 +1624,11 @@ def continue_agenda(state: GameState, registry: StaticDataRegistry, player_id: s
     """
     agenda = _require_agenda(state, AgendaStep.RESOLVED)
     _require_speaker(state, player_id)
-    turn_flow.require_no_open_decisions(state)
-    if state.production_grant is not None and state.production_grant.standalone:
-        # A card-granted production window opened by an agenda effect (PAX Discretionary
-        # Spending / Pax Magnifica) must finish before the phase moves on (R51 §51.11).
-        raise ValueError("Finish the production window first.")
+    reason = turn_flow.agenda_decisions_reason(state)
+    if reason is not None:
+        # Includes a card-granted standalone production window opened by an agenda effect
+        # (PAX Discretionary Spending / Pax Magnifica, R51 §51.11).
+        raise ValueError(reason)
     chooser = agenda_riders.chooser(state)
     if chooser is not None:
         raise ValueError(f"{chooser} must choose the order of their successful riders first.")

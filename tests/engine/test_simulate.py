@@ -297,6 +297,35 @@ def test_a_redacted_offer_with_a_keyerror_hook_is_dropped(
     assert all(offer.id != "redacted-keyerror" for offer in result.pending_offers)
 
 
+def test_determinize_settles_waiting_riders_after_a_foreign_optional_offer() -> None:
+    """A declined foreign optional outcome offer can close the agenda's last decision: the
+    waiting rider settles in determinize, so the playout is not stalled."""
+    from src.core import agenda_phase
+    from src.engine.action_base import EngineContext
+    from tests.pax_kit import bound_registry
+    from tests.rulings_general.test_rulings_fix_riders import _resolve_electing
+    from tests.test_reactions_agenda import _play, _revealed
+
+    registry = StaticDataRegistry()
+    with bound_registry(registry):
+        state = _revealed(registry, ["grant_reallocation"], {"p2": ["imp_rider"]})
+        state = _play(state, registry, "p2", "imp_rider", outcome="p1")
+        state = _resolve_electing(registry, state)
+        # The elected player's mandatory research offer becomes a foreign optional offer; the
+        # viewer (p2) sees it redacted, so determinize declines it.
+        assert state.pending_offers[0].player_id == "p1"
+        state.pending_offers[0].mandatory = False
+        ctx = EngineContext(registry=registry, grid=HexGrid(), now=0.0)
+        observation = observe(state, ctx, "p2")
+        result = simulate.determinize(observation, ctx, random.Random(5))
+        assert result.agenda is not None and result.agenda.resolved_outcome == "p1"
+        assert not result.pending_offers
+        assert not result.agenda.pending_riders
+        assert result.players["p2"].victory_points == 1
+        # The speaker can move on (no soft-lock on "Resolve the remaining successful riders").
+        agenda_phase.continue_agenda(result.clone(), registry, "p2")
+
+
 def test_declining_a_redacted_offer_settles_on_the_filled_state(
     mid_game: simulate.Table, monkeypatch: pytest.MonkeyPatch
 ) -> None:

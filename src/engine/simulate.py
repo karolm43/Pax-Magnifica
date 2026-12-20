@@ -38,6 +38,7 @@ from src.core import (
     state_grid,
     step_settle,
     triggers,
+    turn_flow,
 )
 from src.core.actor import ActorError
 from src.core.card_hold import FREEZE_MAX_SECONDS
@@ -247,6 +248,14 @@ def determinize(observation: Observation, ctx: EngineContext, rng: random.Random
         triggers.park_offers(
             state, [offer for offer in state.pending_offers if offer.id in dropped_ids]
         )
+    if (
+        state.agenda is not None
+        and state.agenda.pending_riders
+        and turn_flow.agenda_decisions_reason(state) is None
+    ):
+        # Declining/parking a foreign offer can close the agenda's last open decision; riders
+        # wait for that and settle on the filled, seeded state (R51, R_agenda_phase 58).
+        state = step_settle.settle_step(state, ctx.registry, ctx.now, "determinize")
     return state
 
 

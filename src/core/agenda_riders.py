@@ -207,14 +207,24 @@ def choose(
     """The chooser picks which of their riders resolves next (new state).
 
     Raises:
-        ValueError: No order to choose now, it is another player's choice, a reaction window is
-            still open (players act between riders), or ``card`` is not one of the chooser's
-            pending riders.
+        ValueError: No order to choose now, it is another player's choice, the agenda's own
+            decision is still open, a reaction window is still open (players act between
+            riders), or ``card`` is not one of the chooser's pending riders.
     """
-    # Players resolve abilities between two riders: a window opened by the previous rider (or a
-    # card still waiting for reactions) goes first. ``pending_strategy`` is NOT checked - an
-    # Executive Order agenda runs inside a strategy card resolution.
-    if state.pending_window is not None or state.held_play is not None:
+    from src.core import turn_flow  # local: turn_flow imports triggers
+
+    # The agenda's own decisions (an outcome offer, hand limit, standalone production, ...)
+    # finish before any rider (R51, R_agenda_phase 58). A plain reaction window between two
+    # riders keeps its own message - an open outcome offer (or any other agenda decision) does
+    # not. ``pending_strategy`` is included on purpose (RULES.md 30.5): no phase or round may
+    # begin around an unresolved card primary, so rider choice waits for it.
+    reason = turn_flow.agenda_decisions_reason(state)
+    between_riders = state.held_play is not None or (
+        state.pending_window is not None and not state.pending_offers
+    )
+    if reason is not None and not between_riders:
+        raise ValueError(f"Finish the agenda's own decisions first - {reason}")
+    if between_riders:
         raise ValueError(
             "Resolve the open reaction window first - players may react between two riders."
         )

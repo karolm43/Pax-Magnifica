@@ -10,6 +10,7 @@ i zegar szachowy (58).
 from __future__ import annotations
 
 from src.core import (
+    agenda_riders,
     asks,
     battle,
     capture,
@@ -30,6 +31,7 @@ from src.core import (
     reaction_pause,
     reaction_prefs,
     triggers,
+    turn_flow,
     unit_ops,
 )
 from src.core.game_state import GameState
@@ -82,6 +84,7 @@ def settle_step(
     triggers.drop_unanswerable_offers(after)
     if not label.startswith(LIMITS_EXEMPT_LABELS):
         after = _apply_rules(after, registry, now)
+        _settle_pending_riders(after, registry)
         after = _auto_advance(after, registry, now)
     if before is not None:
         chronicle_log.record_step(before, after, label)
@@ -146,6 +149,22 @@ def _apply_rules(after: GameState, registry: StaticDataRegistry, now: float) -> 
     # again (C_relics/dynamis-core/1; user decision 2026-12-09). One row for every player.
     economy.settle_commodities(after)
     return after
+
+
+def _settle_pending_riders(after: GameState, registry: StaticDataRegistry) -> None:
+    """Settles riders queued behind an agenda once nothing is open (R51, R_agenda_phase 58).
+
+    An agenda outcome holds its riders until its own decisions are answered (MUTATES); this
+    central post-step chokepoint lets them resolve as usual when no decision, window or hand
+    limit remains. A chooser with 2+ successful riders keeps its pending order until
+    ``agenda_riders.choose``.
+    """
+    agenda = after.agenda
+    if agenda is None or not agenda.pending_riders:
+        return
+    if turn_flow.agenda_decisions_reason(after) is not None:
+        return
+    agenda_riders.settle_available(after, registry)
 
 
 def _auto_advance(after: GameState, registry: StaticDataRegistry, now: float) -> GameState:

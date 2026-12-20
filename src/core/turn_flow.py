@@ -166,6 +166,19 @@ def require_no_open_decisions(state: GameState) -> None:
         raise ValueError(reason)
 
 
+def agenda_decisions_reason(state: GameState) -> str | None:
+    """The agenda still waits for its own decisions: open decisions/windows/hand limit
+    (``open_decisions_reason``) plus a standalone production window opened by an agenda effect
+    (PAX Discretionary Spending / Pax Magnifica, R51 §51.11). The ONE predicate shared by
+    ``continue_agenda``, the rider settlement/choice gate and the bot's legal-move generator."""
+    reason = open_decisions_reason(state)
+    if reason is not None:
+        return reason
+    if state.production_grant is not None and state.production_grant.standalone:
+        return "Finish the production window first."
+    return None
+
+
 def can_advance_phase(state: GameState) -> bool:
     """Czy MÓWCA może już ogłosić przejście fazy (przycisk „Next phase" widoczny).
 

@@ -10,7 +10,7 @@ from collections.abc import Iterator
 
 import pytest
 
-from src.core import action_cards, agenda_phase, promissory_play, rules_hooks
+from src.core import action_cards, agenda_phase, promissory_play, rules_hooks, step_settle
 from src.core.game_state import AgendaStep, GameState
 from src.core.registry import StaticDataRegistry
 from tests.rulings import ruling
@@ -78,6 +78,7 @@ def test_committee_riders_first_then_matching_rider_pays(registry: StaticDataReg
     out = _accept(out, "p1", {"player": "p3"})
     if out.agenda is not None and out.agenda.step is AgendaStep.COUNTED:
         out = agenda_phase.confirm_outcome(out, registry, "p2")
+    out = step_settle.settle_step(out, registry, 0.0, "test")  # riders resolve after decisions
     assert out.agenda is not None and out.agenda.resolved_outcome == "p3"
     assert out.players["p1"].trade_goods == 5 and out.players["p3"].trade_goods == 0
 

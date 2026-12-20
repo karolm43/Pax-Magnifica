@@ -60,6 +60,7 @@ SETTLED: set[str] = {
     # Shared tails and service-level bookkeeping.
     "action-card:held-release",
     "boost:expire",
+    "determinize",  # bot determinization settles riders after a foreign offer (T-0780)
     "game:new",
     "reaction-pause:release",
     PRESENCE_LABEL,

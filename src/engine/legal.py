@@ -789,7 +789,9 @@ def _agenda_phase(s: GameState, ctx: EngineContext, pid: str) -> list[Action]:
     if chooser is not None:
         # R_agenda_phase notes/9: only the chooser orders their own successful riders; the
         # candidates keep the played order, so the default move (first candidate) is that order.
-        if chooser != pid:
+        # The agenda's own decisions come first (T-0780): no rider move while core would refuse
+        # choose_rider (``turn_flow.agenda_decisions_reason``).
+        if chooser != pid or turn_flow.agenda_decisions_reason(s) is not None:
             return []
         return [
             act.AgendaRider(player_id=pid, card=rider.card)
