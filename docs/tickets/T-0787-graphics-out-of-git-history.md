@@ -1,7 +1,7 @@
 ---
 id: T-0787
 title: Old test screenshots deleted from the local disk (fuzz_reports), git untouched
-status: open
+status: done
 owner: orchestrator
 scope: mixed
 created: 2026-12-19
@@ -51,3 +51,15 @@ uv run python -m src.audit.gate --write
 
 - Git, `.gitignore`, git history, game graphics; `fuzz_reports/visual/**`, `fuzz_reports/window_slots/**`,
   `frontend/e2e/visual/**`.
+
+## Result
+
+Orchestrator, 2026-12-20, user OK in chat.
+
+- Dry run (GB of images by folder): `playtest_2026-12-13` 11.05 (9424 files), `windows` 6.68 (6980),
+  `windows_backup_0574` 3.90 (4231; whole folder 3.95 GB, 9112 files), `shell` 0.77 (544), `playtest` 0.60 (529),
+  the rest < 0.05 each.
+- Deleted `fuzz_reports/windows_backup_0574/` whole and 17717 images elsewhere (none in `visual/`, `window_slots/`).
+- `fuzz_reports` 23.56 GB -> 0.29 GB; `.db/.json/.md` outside the backup: 17277 before = 17277 after; 0 images left
+  outside `visual/` and `window_slots/`.
+- `uv run python -m src.audit.gate --write` right after the delete: `GATE.md` unchanged (empty `git diff`).
