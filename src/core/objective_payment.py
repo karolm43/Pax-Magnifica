@@ -18,15 +18,15 @@ from src.core.game_state import GameState
 from src.core.hex_grid import HexGrid
 from src.core.objective_progress import (
     SPEND_OBJECTIVES,
-    View,
     controlled_ready_planets,
     diversify_plan,
     fragment_matches_planet,
     has_tech_specialty,
     logic_for,
     mixed_spend_plan,
+    mixed_spend_values,
+    mixed_trade_goods_needed,
     planet_traits,
-    spend_planets,
     threshold,
 )
 from src.core.payment import (
@@ -174,11 +174,10 @@ def auto_payment(
         return ObjectivePayment(fragments=fragments, planets=[planet])
     if kind == "cards":
         return ObjectivePayment(cards=list(player.private.action_cards[:goal]))
-    ready = View(state, registry, grid, player_id).ready_planets()
     if kind == "mixed":
+        values = mixed_spend_values(state, registry, player_id)
         plan = mixed_spend_plan(
-            ready, spend_planets(state, registry, player_id), player.trade_goods,
-            goal,
+            values, player.trade_goods, goal, trade_good_value(state, player_id)
         )
         if plan is None:
             raise ValueError("You cannot afford this objective.")
@@ -186,13 +185,12 @@ def auto_payment(
         return ObjectivePayment(
             resource_planets=res_planets, influence_planets=inf_planets, trade_goods=tg_spent
         )
-    spendable = spend_planets(state, registry, player_id).planets  # Archon's Gift (F_xxcha)
-    values = [
-        (p, (spendable[p].resources if kind == "resources" else spendable[p].influence))
-        for p in ready
-        if p in spendable
-    ]
-    spent, rest = _pick_planets(values, goal)
+    ready = (
+        ready_planet_values(state, registry, player_id, "resources")
+        if kind == "resources"
+        else ready_planet_values(state, registry, player_id, "influence")
+    )
+    spent, rest = _pick_planets(list(ready.items()), goal)
     rest = -(-rest // trade_good_value(state, player_id))
     if rest > player.trade_goods:
         raise ValueError("You cannot afford this objective.")
@@ -293,11 +291,10 @@ def _validate_mixed(
     influence = validate_payment(
         state, registry, player_id, "influence", payment.influence_planets, 0
     )
-    # Wymóg „N trade goods” liczy TG sztukami; braki wpływu/zasobów pokrywa TG po swojej wartości
-    # w płatności (Mirror Computing, RULES.md 62.8).
-    worth = trade_good_value(state, player_id)
-    needed = (
-        goal + -(-max(0, goal - resources) // worth) + -(-max(0, goal - influence) // worth)
+    # The "N trade goods" requirement counts trade goods by piece; resource/influence
+    # shortfalls are covered by trade goods at payment value (Mirror Computing, RULES.md 62.8).
+    needed = mixed_trade_goods_needed(
+        goal, resources, influence, trade_good_value(state, player_id)
     )
     if payment.trade_goods < needed:
         raise ValueError(

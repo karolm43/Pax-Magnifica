@@ -252,6 +252,71 @@ def test_spend_objectives_count_trade_goods_and_ready_planets(
     assert _progress(state, registry, "lead") == 5  # 3 taktyczne + 2 strategiczne
 
 
+def test_mirror_computing_counts_trade_goods_at_payment_value(
+    registry: StaticDataRegistry,
+) -> None:
+    state = _state()
+    player = state.players["p1"]
+    player.faction = "mentak"
+    player.technologies = ["mc"]
+    player.trade_goods = 4
+    assert objective_progress.evaluate(state, registry, HexGrid(), "p1", "monument") == (
+        8, 8, True,
+    )
+    assert objective_progress.evaluate(state, registry, HexGrid(), "p1", "sway_council") == (
+        8, 8, True,
+    )
+
+
+def test_mirror_computing_mixed_objective_and_auto_payment(
+    registry: StaticDataRegistry,
+) -> None:
+    state = _state()
+    player = state.players["p1"]
+    player.faction = "mentak"
+    player.technologies = ["mc"]
+    player.trade_goods = 7
+    assert objective_progress.evaluate(
+        state, registry, HexGrid(), "p1", "amass_wealth"
+    )[2]
+    pay = objective_payment.auto_payment(state, registry, HexGrid(), "p1", "amass_wealth")
+    assert pay.trade_goods == 7
+
+
+def test_the_triad_counts_for_spending_like_a_payment_planet(
+    registry: StaticDataRegistry,
+) -> None:
+    planet_id = next(
+        pid for pid, p in registry.planets.items()
+        if p.resources == 2 and p.planet_type != "SPACESTATION"
+    )
+    state = _state(
+        a=SystemState(position="a", system_id="x", planet_owners={planet_id: "p1"})
+    )
+    player = state.players["p1"]
+    player.relics = ["thetriad"]
+    player.relic_fragments = ["crf1", "hrf1", "irf1"]  # three fragment types -> value 6
+    assert objective_progress.evaluate(state, registry, HexGrid(), "p1", "monument") == (
+        8, 8, True,
+    )
+    pay = objective_payment.auto_payment(state, registry, HexGrid(), "p1", "monument")
+    assert "relic:thetriad" in pay.planets
+
+
+def test_the_triad_is_not_a_planet_for_planet_counts(registry: StaticDataRegistry) -> None:
+    planet_id = next(
+        pid for pid, p in registry.planets.items()
+        if p.resources == 2 and p.planet_type != "SPACESTATION"
+    )
+    state = _state(
+        a=SystemState(position="a", system_id="x", planet_owners={planet_id: "p1"})
+    )
+    player = state.players["p1"]
+    player.relics = ["thetriad"]
+    player.relic_fragments = ["crf1", "hrf1", "irf1"]
+    assert _progress(state, registry, "expand_borders") == 1
+
+
 def test_trait_and_structure_counting(registry: StaticDataRegistry) -> None:
     cultural = [
         pid for pid, p in registry.planets.items() if p.planet_type == "CULTURAL"
@@ -345,13 +410,17 @@ def test_evaluate_blocks_unmet_requirement(registry: StaticDataRegistry) -> None
 def test_mixed_spend_plan_uses_planets_then_trade_goods(registry: StaticDataRegistry) -> None:
     res_planet = next(p.id for p in registry.planets.values() if p.resources >= 3 > p.influence)
     inf_planet = next(p.id for p in registry.planets.values() if p.influence >= 3 > p.resources)
-    plan = objective_progress.mixed_spend_plan([res_planet, inf_planet], registry, 3, 3)
+    values = {
+        planet: (registry.planets[planet].resources, registry.planets[planet].influence)
+        for planet in (res_planet, inf_planet)
+    }
+    plan = objective_progress.mixed_spend_plan(values, 3, 3, 1)
     assert plan is not None
     res_list, inf_list, tg = plan
     assert res_list == [res_planet] and inf_list == [inf_planet] and tg == 3
     # Bez planet: 3 TG + 3 res z TG + 3 inf z TG = 9 TG.
-    assert objective_progress.mixed_spend_plan([], registry, 8, 3) is None
-    assert objective_progress.mixed_spend_plan([], registry, 9, 3) == ([], [], 9)
+    assert objective_progress.mixed_spend_plan({}, 8, 3, 1) is None
+    assert objective_progress.mixed_spend_plan({}, 9, 3, 1) == ([], [], 9)
 
 
 def test_pay_for_resource_objective_exhausts_planets(registry: StaticDataRegistry) -> None:

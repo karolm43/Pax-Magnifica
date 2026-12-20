@@ -27,6 +27,7 @@ from src.core import (
     invasion_common,
     objective_progress,
     objectives,
+    payment,
     production,
     promissory_notes,
     rules_hooks,
@@ -640,7 +641,9 @@ def test_coexisting_player_counts_the_planet_when_scoring(registry: StaticDataRe
     grid = inv_grid()
     p3 = objective_progress.View(state, registry, grid, "p3")
     assert set(p3.owned) == {_PL1, "jord"}  # both planets count for the coexisting player
-    assert p3.controlled == [] and p3.ready_planets() == []  # but it cannot spend them
+    assert p3.controlled == [] and not payment.ready_planet_values(
+        state, registry, "p3", "resources"
+    )  # but it cannot spend them
     p2 = objective_progress.View(state, registry, grid, "p2")
     assert set(p2.owned) == {_PL1, "jord"}  # the controller's own count is unchanged
     # Push Boundaries: p3's coexistence does not count as p3 controlling p2's planets.

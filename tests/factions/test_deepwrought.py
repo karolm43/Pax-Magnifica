@@ -314,7 +314,9 @@ def test_oceans_are_spent_and_vote_but_are_not_planets(registry: StaticDataRegis
     assert "ocean1" not in state.players["p1"].controlled_planets
     view = objective_progress.View(state, registry, _grid(state, registry), "p1")
     assert WELLON in view.owned and "ocean1" not in view.owned  # coexisting counts
-    assert "ocean1" in view.ready_planets()  # ... but it pays "spend" objectives
+    assert "ocean1" in payment.ready_planet_values(
+        state, registry, "p1", "resources"
+    )  # ... but it pays "spend" objectives
     state.players["p1"].exhausted_planets = ["ocean1"]
     exhaust.ready_all_planets(state, "p1")  # end of the agenda phase
     assert state.players["p1"].exhausted_planets == []

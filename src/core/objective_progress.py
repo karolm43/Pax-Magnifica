@@ -15,7 +15,7 @@ robi ``objective_payment`` przy zdobywaniu celu.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from functools import lru_cache
 
@@ -37,14 +37,7 @@ from src.core.hex_grid import HexGrid
 from src.core.legendary_planets import MECATOL_PLANETS
 from src.core.neighbors import neighbors_by_player
 from src.core.neutral import NEUTRAL_PLAYER_ID
-from src.core.planet_stats import (
-    EffectivePlanets,
-    PlanetLookup,
-    effective_planets,
-    is_legendary,
-    is_space_station,
-    planet_stats,
-)
+from src.core.planet_stats import is_legendary, is_space_station, planet_stats
 from src.core.planet_stats import (
     traits as planet_traits_with_attachments,
 )
@@ -489,26 +482,20 @@ class View:
         return counts
 
     # -- ekonomia --
-    def ready_planets(self) -> list[str]:
-        exhausted = set(self.player.exhausted_planets)
-        # Cards spent like planet cards: ocean cards pay, but are no planets (RULES.md 62.26).
-        return [p for p in (*self.controlled, *self.player.ocean_cards) if p not in exhausted]
-
     def planet_value(self, planet_id: str, kind: str) -> int:
         stats = planet_stats(self.state, self.registry, planet_id)
         if stats is None:
             return 0
         return stats.resources if kind == "res" else stats.influence
 
-    def spend_value(self, planet_id: str, kind: str) -> int:
-        """Wartość planety przy WYDAWANIU (cele „Spend…”): Archon's Gift - jedna albo druga."""
-        if payment.flex_spend(self.state, self.pid):
-            return max(self.planet_value(planet_id, "res"), self.planet_value(planet_id, "inf"))
-        return self.planet_value(planet_id, kind)
-
     def available(self, kind: str) -> int:
-        """Suma do wydania z gotowych planet (cele „Spend…”; NIE cele „Control…”, F_xxcha)."""
-        return sum(self.spend_value(p, kind) for p in self.ready_planets())
+        """Sum of spendable planet values (Spend objectives, never Control objectives)."""
+        values = (
+            payment.ready_planet_values(self.state, self.registry, self.pid, "resources")
+            if kind == "res"
+            else payment.ready_planet_values(self.state, self.registry, self.pid, "influence")
+        )
+        return sum(values.values())
 
 
 def _unit_total(system: SystemState, pid: str) -> int:
@@ -635,99 +622,109 @@ def _p_spend_both(objective_id: str) -> Callable[[View], int]:
 
 
 def threshold_progress_for_mixed(v: View, goal: int) -> int:
-    """Postęp celów „X influence + X resources + X trade goods" (amass/vast)."""
-    values = spend_planets(v.state, v.registry, v.pid)
-    plan = mixed_spend_plan(v.ready_planets(), values, v.payable_trade_goods(), goal)
+    """Progress of mixed "goal influence + goal resources + goal trade goods" objectives."""
+    values = mixed_spend_values(v.state, v.registry, v.pid)
+    trade_goods = v.payable_trade_goods()
+    plan = mixed_spend_plan(
+        values, trade_goods, goal, payment.trade_good_value(v.state, v.pid)
+    )
     if plan is not None:
         return goal * 3
     best = 0
-    for res, inf in _reachable_pairs(v.ready_planets(), values, goal):
-        total = min(res, goal) + min(inf, goal) + min(v.payable_trade_goods(), goal)
+    for res, inf in _reachable_pairs(values, goal):
+        total = min(res, goal) + min(inf, goal) + min(trade_goods, goal)
         best = max(best, total)
     return min(best, goal * 3 - 1)
 
 
 def _reachable_pairs(
-    planets: list[str], registry: PlanetLookup, goal: int
+    values: Mapping[str, tuple[int, int]], goal: int
 ) -> set[tuple[int, int]]:
     states: set[tuple[int, int]] = {(0, 0)}
-    for planet_id in planets:
-        planet = registry.planets.get(planet_id)
-        if planet is None:
-            continue
+    for planet_resources, planet_influence in values.values():
         new_states = set(states)
         for res, inf in states:
-            new_states.add((min(res + planet.resources, goal), inf))
-            new_states.add((res, min(inf + planet.influence, goal)))
+            new_states.add((min(res + planet_resources, goal), inf))
+            new_states.add((res, min(inf + planet_influence, goal)))
         states = new_states
     return states
 
 
-def spend_planets(
+def mixed_spend_values(
     state: GameState, registry: StaticDataRegistry, player_id: str
-) -> EffectivePlanets:
-    """Planety z wartościami do WYDANIA przez gracza (cele „Spend…”).
+) -> dict[str, tuple[int, int]]:
+    """Ready spendable planets with their (resources, influence) values.
 
-    Archon's Gift (``payment.flex_spend``): planeta daje swoją większą wartość jako zasoby ALBO
-    wpływ - „each planet they exhaust will contribute to either the resource requirement or the
-    influence requirement, but cannot partially contribute to both” (F_xxcha, Amass Wealth).
+    Uses the payment's single enumeration (``payment.ready_planet_values``): ocean cards and
+    relic pseudo-planets (The Triad) included, Archon's Gift already applied.
     """
-    values = effective_planets(state, registry)
-    if not payment.flex_spend(state, player_id):
-        return values
-    flexed = {
-        pid: planet.model_copy(update={
-            "resources": max(planet.resources, planet.influence),
-            "influence": max(planet.resources, planet.influence),
-        })
-        for pid, planet in values.planets.items()
+    resources = payment.ready_planet_values(state, registry, player_id, "resources")
+    influence = payment.ready_planet_values(state, registry, player_id, "influence")
+    return {
+        planet_id: (resources.get(planet_id, 0), influence.get(planet_id, 0))
+        for planet_id in resources
     }
-    return EffectivePlanets(flexed)
+
+
+def mixed_trade_goods_needed(
+    goal: int, resources: int, influence: int, tg_value: int
+) -> int:
+    """Trade goods a mixed objective needs: the piece requirement plus the resource and
+    influence shortfall, each covered by trade goods at their payment value (ceil each)."""
+    return (
+        goal
+        + -(-max(0, goal - resources) // tg_value)
+        + -(-max(0, goal - influence) // tg_value)
+    )
 
 
 def mixed_spend_plan(
-    planets: list[str], registry: PlanetLookup, trade_goods: int, goal: int
+    values: Mapping[str, tuple[int, int]],
+    trade_goods: int,
+    goal: int,
+    tg_value: int,
 ) -> tuple[list[str], list[str], int] | None:
-    """Plan wydania „goal res + goal inf + goal TG": (planety→res, planety→inf, TG).
+    """Spend plan "goal res + goal inf + goal TG": (planets→res, planets→inf, TG).
 
-    Planeta zasila ALBO zasoby ALBO wpływy (R_resources/R_influence). Brakujące punkty
-    dopłacają trade goods (TG liczą się jako zasoby/wpływy — R_trade_goods). Wybiera plan
-    o najmniejszej liczbie wydanych TG. ``None`` gdy niewykonalne.
+    A planet contributes either resources or influence (R_resources/R_influence). Any
+    shortfall is covered by trade goods at their payment value (``payment.trade_good_value``:
+    Mirror Computing, RULES.md 62.8). Picks the plan using the fewest trade goods; ``None``
+    when the objective is unaffordable.
     """
     states: dict[tuple[int, int], tuple[list[str], list[str]]] = {(0, 0): ([], [])}
-    for planet_id in planets:
-        planet = registry.planets.get(planet_id)
-        if planet is None:
-            continue
+    for planet_id, (planet_resources, planet_influence) in values.items():
         updated = dict(states)
         for (res, inf), (res_list, inf_list) in states.items():
-            key_r = (min(res + planet.resources, goal), inf)
-            key_i = (res, min(inf + planet.influence, goal))
-            if planet.resources > 0 and key_r not in updated:
+            key_r = (min(res + planet_resources, goal), inf)
+            key_i = (res, min(inf + planet_influence, goal))
+            if planet_resources > 0 and key_r not in updated:
                 updated[key_r] = ([*res_list, planet_id], inf_list)
-            if planet.influence > 0 and key_i not in updated:
+            if planet_influence > 0 and key_i not in updated:
                 updated[key_i] = (res_list, [*inf_list, planet_id])
         states = updated
     best: tuple[int, list[str], list[str]] | None = None
     for (res, inf), (res_list, inf_list) in states.items():
-        extra = max(0, goal - res) + max(0, goal - inf)
-        need_tg = goal + extra
+        need_tg = mixed_trade_goods_needed(goal, res, inf, tg_value)
         if need_tg > trade_goods:
             continue
-        cost = (extra, len(res_list) + len(inf_list))
+        cost = (need_tg, len(res_list) + len(inf_list))
         if best is None or cost < (best[0], len(best[1]) + len(best[2])):
-            best = (extra, res_list, inf_list)
+            best = (need_tg, res_list, inf_list)
     if best is None:
         return None
-    return best[1], best[2], goal + best[0]
+    return best[1], best[2], best[0]
 
 
 def _p_resources(v: View) -> int:
-    return v.available("res") + v.payable_trade_goods()
+    return v.available("res") + v.payable_trade_goods() * payment.trade_good_value(
+        v.state, v.pid
+    )
 
 
 def _p_influence(v: View) -> int:
-    return v.available("inf") + v.payable_trade_goods()
+    return v.available("inf") + v.payable_trade_goods() * payment.trade_good_value(
+        v.state, v.pid
+    )
 
 
 def _p_structures(v: View) -> int:
