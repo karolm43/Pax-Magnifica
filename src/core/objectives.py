@@ -14,7 +14,7 @@ potwierdza spełnienie wymagań (⚠️ ZAŁOŻENIE, RULES.md 41.4).
 from __future__ import annotations
 
 import random
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 from src.core import (
     board_graph,
@@ -37,6 +37,10 @@ from src.core.objective_progress import evaluate, logic_for
 from src.core.registry import StaticDataRegistry
 from src.core.sources import AGENDA_STANDARD
 from src.core.system_planets import planets_of_system
+
+ObjectiveEvaluator = Callable[
+    [GameState, StaticDataRegistry, HexGrid, str, str], tuple[int | None, int, bool]
+]
 
 # R_objective_cards: „Each game contains five stage I and five stage II public objective
 # cards"; mówca odkrywa dwa cele I etapu w setupie.
@@ -480,12 +484,15 @@ def scoreable_public_objectives(
     player_id: str,
     *,
     ignore_phase: bool = False,
+    evaluator: ObjectiveEvaluator | None = None,
 ) -> list[str]:
     """Odkryte cele publiczne, które gracz MOŻE teraz zdobyć (spełnia wymagania karty).
 
     ``ignore_phase=True`` pomija warunek „cel fazy statusu" - dla primary Imperial, które
-    pozwala zdobyć cel publiczny natychmiast, poza fazą statusu (R_imperial).
+    pozwala zdobyć cel publiczny natychmiast, poza fazą statusu (R_imperial). ``evaluator``
+    defaults to ``evaluate`` (a per-build caller may share one memoized evaluation).
     """
+    check = evaluator or evaluate
     if not controls_home_planets(state, registry, player_id):
         return []
     result: list[str] = []
@@ -495,16 +502,22 @@ def scoreable_public_objectives(
             continue
         if has_scored_public(state, player_id, objective_id) or is_retired(state, objective_id):
             continue
-        if not evaluate(state, registry, grid, player_id, objective_id)[2]:
+        if not check(state, registry, grid, player_id, objective_id)[2]:
             continue
         result.append(objective_id)
     return result
 
 
 def scoreable_secret_objectives(
-    state: GameState, registry: StaticDataRegistry, grid: HexGrid, player_id: str
+    state: GameState,
+    registry: StaticDataRegistry,
+    grid: HexGrid,
+    player_id: str,
+    *,
+    evaluator: ObjectiveEvaluator | None = None,
 ) -> list[str]:
     """Tajne cele z ręki gracza, które może teraz zdobyć w fazie statusu."""
+    check = evaluator or evaluate
     player = state.players.get(player_id)
     if player is None:
         return []
@@ -514,7 +527,7 @@ def scoreable_secret_objectives(
         if (
             definition is not None
             and definition.phase == STATUS_PHASE_LABEL
-            and evaluate(state, registry, grid, player_id, objective_id)[2]
+            and check(state, registry, grid, player_id, objective_id)[2]
         ):
             result.append(objective_id)
     return result

@@ -45,6 +45,90 @@ _VP_RELICS = ("shard", "emphidia", "bookoflatvinia", "thesilverflame")
 _STYX = "styx"
 
 
+class ObjectiveMemo:
+    """Per-build memo of objective evaluations (T-0809).
+
+    Keyed by ``(player_id, objective_id)``. ``progress`` returns ``evaluate()[0]`` so the
+    progress and evaluate callers share ONE evaluation per pair. Scoped to one web-data build
+    (no cross-build cache): a new state always gets a fresh memo, so results never go stale.
+    The memo is default-phase only (``ignore_phase=False``): the cached scoreable-public list
+    is never used for Imperial's ignore-phase lookup.
+    """
+
+    def __init__(
+        self,
+        state: GameState,
+        registry: StaticDataRegistry,
+        grid: HexGrid,
+    ) -> None:
+        self.state = state
+        self.registry = registry
+        self.grid = grid
+        self._evaluate: dict[tuple[str, str], tuple[int | None, int, bool]] = {}
+        self._scoreable_public: dict[str, tuple[str, ...]] = {}
+        self._scoreable_secret: dict[str, tuple[str, ...]] = {}
+
+    def evaluate(
+        self, player_id: str, objective_id: str
+    ) -> tuple[int | None, int, bool]:
+        key = (player_id, objective_id)
+        if key not in self._evaluate:
+            self._evaluate[key] = objective_progress.evaluate(
+                self.state, self.registry, self.grid, player_id, objective_id
+            )
+        return self._evaluate[key]
+
+    def progress(self, player_id: str, objective_id: str) -> int | None:
+        return self.evaluate(player_id, objective_id)[0]
+
+    def _scoreable_evaluator(
+        self,
+        _state: GameState,
+        _registry: StaticDataRegistry,
+        _grid: HexGrid,
+        player_id: str,
+        objective_id: str,
+    ) -> tuple[int | None, int, bool]:
+        return self.evaluate(player_id, objective_id)
+
+    def scoreable_public_objectives(self, player_id: str) -> list[str]:
+        if player_id not in self._scoreable_public:
+            self._scoreable_public[player_id] = tuple(
+                obj.scoreable_public_objectives(
+                    self.state, self.registry, self.grid, player_id,
+                    evaluator=self._scoreable_evaluator,
+                )
+            )
+        return list(self._scoreable_public[player_id])
+
+    def scoreable_secret_objectives(self, player_id: str) -> list[str]:
+        if player_id not in self._scoreable_secret:
+            self._scoreable_secret[player_id] = tuple(
+                obj.scoreable_secret_objectives(
+                    self.state, self.registry, self.grid, player_id,
+                    evaluator=self._scoreable_evaluator,
+                )
+            )
+        return list(self._scoreable_secret[player_id])
+
+
+def resolve_memo(
+    state: GameState,
+    registry: StaticDataRegistry,
+    grid: HexGrid,
+    memo: ObjectiveMemo | None,
+) -> ObjectiveMemo:
+    """``memo`` when it belongs to this exact state/registry/grid, else a fresh one."""
+    if (
+        memo is not None
+        and memo.state is state
+        and memo.registry is registry
+        and memo.grid is grid
+    ):
+        return memo
+    return ObjectiveMemo(state, registry, grid)
+
+
 def source_name(registry: StaticDataRegistry, source: str) -> str:
     """Pełna nazwa źródła punktu z danych (nigdy surowe id)."""
     if source in _FIXED_NAMES:
@@ -205,11 +289,12 @@ def _scored_entries(
 
 def _objective_chances(
     state: GameState, registry: StaticDataRegistry, grid: HexGrid, player_id: str,
-    player: PlayerState,
+    player: PlayerState, memo: ObjectiveMemo | None = None,
 ) -> list[dict[str, Any]]:
     """Cele, których gracz jeszcze nie zdobył: gotowe teraz albo możliwe (z postępem)."""
+    memo = resolve_memo(state, registry, grid, memo)
     entries: list[dict[str, Any]] = []
-    ready_public = set(obj.scoreable_public_objectives(state, registry, grid, player_id))
+    ready_public = set(memo.scoreable_public_objectives(player_id))
     for oid in state.objectives.revealed:
         if obj.has_scored_public(state, player_id, oid) or obj.is_retired(state, oid):
             continue
@@ -218,7 +303,7 @@ def _objective_chances(
         # A replaced objective with no variant logic is inert: no "potential" row, no meter.
         if not objective_progress.is_coded(registry, oid):
             continue
-        value, goal, _ok = objective_progress.evaluate(state, registry, grid, player_id, oid)
+        value, goal, _ok = memo.evaluate(player_id, oid)
         progress = (value, goal) if value is not None and goal > 0 else None
         entries.append(_entry(
             _objective_type(registry, oid),
@@ -226,7 +311,7 @@ def _objective_chances(
             _points(registry, oid), _name(registry, oid), objective_key=oid, progress=progress,
         ))
     # Tajne cele: własne (projekcja viewera) z nazwą, cudze tylko jako liczba.
-    ready_secret = set(obj.scoreable_secret_objectives(state, registry, grid, player_id))
+    ready_secret = set(memo.scoreable_secret_objectives(player_id))
     for oid in player.private.secret_objectives:
         if not objective_progress.is_coded(registry, oid):
             continue
@@ -267,11 +352,12 @@ def _other_chances(
 
 def _player_breakdown(
     state: GameState, registry: StaticDataRegistry, grid: HexGrid, player_id: str,
-    player: PlayerState,
+    player: PlayerState, memo: ObjectiveMemo | None = None,
 ) -> dict[str, Any]:
     """Wpisy toru punktów jednego gracza: zdobyte, potem gotowe, potem możliwe."""
+    memo = resolve_memo(state, registry, grid, memo)
     chances = [
-        *_objective_chances(state, registry, grid, player_id, player),
+        *_objective_chances(state, registry, grid, player_id, player, memo),
         *_other_chances(state, registry, player_id, player),
     ]
     ready = [e for e in chances if e["state"] == "QUALIFIES"]
@@ -284,9 +370,11 @@ def build_score_breakdowns(
     registry: StaticDataRegistry,
     grid: HexGrid,
     entity_keys: dict[str, str],
+    memo: ObjectiveMemo | None = None,
 ) -> dict[str, Any]:
     """Rozbicie punktów per gracz (klucz = tożsamość frakcji jak w ``playerData``)."""
+    memo = resolve_memo(state, registry, grid, memo)
     return {
-        entity_keys.get(pid, pid): _player_breakdown(state, registry, grid, pid, player)
+        entity_keys.get(pid, pid): _player_breakdown(state, registry, grid, pid, player, memo)
         for pid, player in sorted(state.players.items())
     }

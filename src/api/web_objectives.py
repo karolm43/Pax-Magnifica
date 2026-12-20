@@ -45,12 +45,14 @@ def _objective_entry(
     grid: HexGrid,
     objective_id: str,
     entity_keys: dict[str, str],
+    memo: web_points.ObjectiveMemo | None = None,
 ) -> dict[str, Any]:
+    memo = web_points.resolve_memo(state, registry, grid, memo)
     goal = objective_progress.threshold(objective_id, state, registry)
     progress: dict[str, int] = {}
     if goal > 0:
         for pid in state.players:
-            value = objective_progress.progress(state, registry, grid, pid, objective_id)
+            value = memo.progress(pid, objective_id)
             if value is None:
                 progress = {}
                 goal = 0  # warunek niemodelowany — bez miernika postępu
@@ -90,16 +92,18 @@ def build_objectives(
     registry: StaticDataRegistry,
     grid: HexGrid,
     entity_keys: dict[str, str],
+    memo: web_points.ObjectiveMemo | None = None,
 ) -> dict[str, Any]:
     """Struktura ``Objectives``: odkryte cele z podziałem na etapy + zakryte placeholdery."""
+    memo = web_points.resolve_memo(state, registry, grid, memo)
     state_obj = state.objectives
     stage1 = [
-        _objective_entry(state, registry, grid, oid, entity_keys)
+        _objective_entry(state, registry, grid, oid, entity_keys, memo)
         for oid in state_obj.revealed
         if obj.objective_stage(registry, oid) == 1
     ]
     stage2 = [
-        _objective_entry(state, registry, grid, oid, entity_keys)
+        _objective_entry(state, registry, grid, oid, entity_keys, memo)
         for oid in state_obj.revealed
         if obj.objective_stage(registry, oid) == 2
     ]
@@ -131,7 +135,10 @@ def secret_fields(player: PlayerState, registry: StaticDataRegistry) -> dict[str
 
 
 def build_status_payload(
-    state: GameState, registry: StaticDataRegistry, grid: HexGrid
+    state: GameState,
+    registry: StaticDataRegistry,
+    grid: HexGrid,
+    memo: web_points.ObjectiveMemo | None = None,
 ) -> dict[str, Any] | None:
     """Stan kroków fazy statusu dla panelu (``None`` poza zainicjowaną fazą statusu).
 
@@ -142,9 +149,10 @@ def build_status_payload(
     status = state.status
     if status is None:
         return None
+    memo = web_points.resolve_memo(state, registry, grid, memo)
 
     def option(pid: str, oid: str) -> dict[str, Any]:
-        value, goal, ok = objective_progress.evaluate(state, registry, grid, pid, oid)
+        value, goal, ok = memo.evaluate(pid, oid)
         coded = objective_progress.is_coded(registry, oid)
         return {
             "key": oid,
@@ -203,11 +211,11 @@ def build_status_payload(
         # Statki liczone do fleet pool per system — podgląd przy zmianie puli floty (RULES.md 42).
         "fleetShips": {pid: fleet_pool.ships_by_system(state, pid) for pid in state.players},
         "scoreablePublic": {
-            pid: obj.scoreable_public_objectives(state, registry, grid, pid)
+            pid: list(memo.scoreable_public_objectives(pid))
             for pid in state.players
         },
         "scoreableSecret": {
-            pid: obj.scoreable_secret_objectives(state, registry, grid, pid)
+            pid: list(memo.scoreable_secret_objectives(pid))
             for pid in state.players
         },
         "log": list(status.log),

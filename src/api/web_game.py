@@ -5,7 +5,7 @@ from __future__ import annotations
 import zlib
 from typing import Any
 
-from src.api import web_agenda, web_objectives
+from src.api import web_agenda, web_objectives, web_points
 from src.core import (
     action_budget,
     card_hold,
@@ -451,7 +451,10 @@ def _safe_pick_count(state: GameState) -> int | None:
 
 
 def _build_game_state(
-    state: GameState, registry: StaticDataRegistry, grid: HexGrid
+    state: GameState,
+    registry: StaticDataRegistry,
+    grid: HexGrid,
+    memo: web_points.ObjectiveMemo | None = None,
 ) -> dict[str, Any]:
     """Buduje obiekt ``gameState`` — zasila panel faz + kolejność tur we froncie.
 
@@ -511,7 +514,7 @@ def _build_game_state(
         "agendaPlacement": _agenda_placement(state),
         "galacticEvent": state.galactic_event or None,
         # Stan kroków fazy statusu (RULES.md 41) — None poza zainicjowaną fazą statusu.
-        "status": web_objectives.build_status_payload(state, registry, grid),
+        "status": web_objectives.build_status_payload(state, registry, grid, memo),
         "activeSystem": state.active_system,
         "tacticalStep": (
             state.tactical_step.value if state.tactical_step is not None else None

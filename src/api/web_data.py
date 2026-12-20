@@ -297,6 +297,9 @@ def _build_web_data_uncached(
     tile_unit_data, tile_positions = _build_tile_unit_data(
         grid, registry, projected, entity_keys
     )
+    # T-0809: one objective-evaluation memo per build, shared by the status panel (built
+    # inside ``_build_game_state``), objectives and score breakdowns.
+    memo = web_points.ObjectiveMemo(projected, registry, grid)
     return {
         "gameName": game_name,
         "gameRound": projected.round_number,
@@ -316,7 +319,7 @@ def _build_web_data_uncached(
         ),
         "statTilePositions": _build_stat_tile_positions(projected, grid, entity_keys),
         "gameState": {
-            **_build_game_state(projected, registry, grid),
+            **_build_game_state(projected, registry, grid, memo),
             # Covert Legislation: ukryta agenda tylko dla mówcy; Search Warrant: jawne tajne cele
             # właściciela; Checks and Balances: wybrana karta strategii idzie do innego gracza.
             "agendaCovertCard": web_agenda.covert_for_viewer(state, registry, viewer),
@@ -339,10 +342,10 @@ def _build_web_data_uncached(
         "lawsInPlay": web_agenda.build_laws_in_play(projected, registry, entity_keys),
         "strategyCards": _build_strategy_cards(projected, registry, entity_keys),
         "objectives": web_objectives.build_objectives(
-            projected, registry, grid, entity_keys
+            projected, registry, grid, entity_keys, memo
         ),
         "scoreBreakdowns": web_points.build_score_breakdowns(
-            projected, registry, grid, entity_keys
+            projected, registry, grid, entity_keys, memo
         ),
         # Tokens on system borders (Empyrean Void Tether, RULES.md 62.20) - ``BorderAnomalyLayer``.
         "borderAnomalies": build_border_anomalies(projected, grid),
