@@ -1,7 +1,7 @@
 ---
 id: T-0820
 title: TableRoll layout test reads the turn-controls slot from windowSlots.css
-status: open
+status: done
 owner: builder
 scope: frontend
 created: 2026-12-20
@@ -50,3 +50,15 @@ npx vitest --run
 ## Out of scope
 
 - Any CSS/TSX change, `frontend/e2e/**`, `frontend/package.json`.
+
+## Result
+
+- Changed `frontend/src/domains/dice/TableRoll.layout.test.ts` only: the slot `right:` checks now read `frontend/src/styles/windowSlots.css`. Asserts `[data-window-slot="turn-cards"]` and `[data-window-slot="turn-actions"]` use `right: var(--slot-right-inset);`, that `--slot-right-inset` is `calc(var(--activity-w, 0px) + var(--slot-edge))`, and `--slot-edge: 16px` (same value as before the T-0740 move; intent unchanged - slots stay left of the Activity feed). `.cardZone`/`.actionZone` min-width/width checks still read TurnControls.module.css.
+- QA: `npx tsc --noEmit -p tsconfig.app.json` ok; `npx eslint src/domains/dice` clean; `npx vitest --run src/domains/dice` 3 files / 9 tests green.
+- Full `npx vitest --run` (frontend): 497 passed, 1 failed - `src/domains/agenda/AgendaOverlaySpecial.test.tsx:248` (unrelated, T-0819 in progress on agenda). TableRoll.layout.test.ts green in the full run.
+- Skipped: e2e, CSS/TSX checks (out of scope, no non-test changes).
+
+### Anti-vacuity
+
+- Temporarily changed `right: var(--slot-right-inset);` to `right: 16px;` in `[data-window-slot="turn-cards"]` (windowSlots.css) -> `TableRoll.layout.test.ts` failed 1/4 at line 39 `expect(slot).toMatch(/^\s*right:\s*var\(--slot-right-inset\);/m);` ("shifts left of the strategy-card slot...").
+- Reverted the CSS line -> 4/4 green; `git diff -- src/styles/windowSlots.css` is empty.

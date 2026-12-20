@@ -31,9 +31,17 @@ describe("the table-roll toast clears the hand (PT-06)", () => {
       new RegExp(`^\\.${selector}\\s*\\{([^}]*)\\}`, "m").exec(controls)?.[1] ?? "";
     const cardZone = slotOf("cardZone");
     const actionZone = slotOf("actionZone");
-    for (const slot of [cardZone, actionZone]) {
-      expect(slot).toMatch(/^\s*right:\s*calc\(var\(--activity-w, 0px\) \+ 16px\);/m);
+    // T-0740: the slots' place (right edge left of the Activity feed) lives in windowSlots.css.
+    const slots = read("../../styles/windowSlots.css");
+    const windowSlotOf = (slot: string) =>
+      new RegExp(`\\[data-window-slot="${slot}"\\]\\s*\\{([^}]*)\\}`, "m").exec(slots)?.[1] ?? "";
+    for (const slot of [windowSlotOf("turn-cards"), windowSlotOf("turn-actions")]) {
+      expect(slot).toMatch(/^\s*right:\s*var\(--slot-right-inset\);/m);
     }
+    expect(slots).toMatch(/--slot-edge:\s*16px;/);
+    expect(slots).toMatch(
+      /--slot-right-inset:\s*calc\(var\(--activity-w, 0px\) \+ var\(--slot-edge\)\);/,
+    );
     // T-0705: the strategy slot hugs the card (max-content) but never below the action panel width.
     expect(cardZone).toMatch(/^\s*min-width:\s*268px;/m);
     expect(actionZone).toMatch(/^\s*width:\s*268px;/m);
