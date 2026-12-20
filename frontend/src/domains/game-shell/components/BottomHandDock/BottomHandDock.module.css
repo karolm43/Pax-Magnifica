@@ -66,11 +66,16 @@
 }
 
 /* The map HUD is behind these scenes. Its two slot widths would squeeze the
-   active player's name into the first tab and pull the hand off centre. */
+   active player's name into the first tab and pull the hand off centre.
+   T-0784: the scene (battle, invasion) reserves a full-width band for the hand, so the hand
+   spans that band edge to edge - the same side inset as the scene frame
+   (`--ds-scene-side`, the BattleOverlay / InvasionOverlay `.overlay` padding) - instead of an
+   880 px tray with empty dark fields left and right. `width` is restated so `.mobile .dock`
+   (width: 100%) cannot push it past the right edge. */
 :global(body:has([data-keeps-hand])) .dock {
-  --dock-left-min: 12px;
-  --dock-right-clear: 12px;
-  --dock-side: 12px;
+  --dock-w: calc(100% - 2 * var(--ds-scene-side));
+  left: var(--ds-scene-side);
+  width: var(--dock-w);
 }
 
 /* The active player is already named in the visible site bar. Give that

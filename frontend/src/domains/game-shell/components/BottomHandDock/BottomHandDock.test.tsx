@@ -659,3 +659,20 @@ describe("BottomHandDock: the hand-limit hint sits in the dock header (PT-07)", 
     expect(within(fan).getAllByRole("button")).toHaveLength(HAND.length);
   });
 });
+
+describe("hand under a battle or invasion scene (T-0784)", () => {
+  it("spans the scene frame edge to edge instead of an 880 px tray with empty side fields", () => {
+    const rule = /:global\(body:has\(\[data-keeps-hand\]\)\) \.dock \{([^}]*)\}/.exec(dockCss)?.[1] ?? "";
+    // One shared side inset (ds token) for the dock and both scene frames.
+    expect(rule).toMatch(/--dock-w:\s*calc\(100% - 2 \* var\(--ds-scene-side\)\)/);
+    expect(rule).toMatch(/left:\s*var\(--ds-scene-side\)/);
+    // Restated so `.mobile .dock { width: 100% }` cannot push the dock past the right edge.
+    expect(rule).toMatch(/width:\s*var\(--dock-w\)/);
+    const read = (path: string) => readFileSync(resolve(__dirname, path), "utf-8");
+    expect(read("../../../../ds/tokens.css")).toMatch(/--ds-scene-side:\s*clamp\(/);
+    expect(read("../../../battle/BattleOverlay.module.css")).toContain("padding: 8px var(--ds-scene-side)");
+    const invasion = read("../../../invasion/InvasionOverlay.module.css");
+    expect(invasion).toContain("padding: 8px var(--ds-scene-side)");
+    expect(invasion).toMatch(/inset: 8px var\(--ds-scene-side\) /);
+  });
+});

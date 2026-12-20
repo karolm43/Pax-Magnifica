@@ -13,7 +13,7 @@
    tactical trail and any held play visible; retain the shell's live hand reserve. */
 .overlay[data-fullscreen-overlay] {
   top: max(var(--map-viewport-top, 0px), var(--banner-slot-h, 0px));
-  padding: 8px clamp(12px, calc(1.4vw / var(--ui-scale)), 28px);
+  padding: 8px var(--ds-scene-side);
   color: var(--ds-ink);
   background-color: var(--ds-deck);
 }
