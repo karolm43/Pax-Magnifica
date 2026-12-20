@@ -244,8 +244,6 @@ def _quash_window(state: GameState, _registry: StaticDataRegistry, player_id: st
         return "Quash is used when an agenda is revealed."
     if not _has_strategy_token(state, player_id):
         return "Quash needs 1 command token in your strategy pool."
-    if not state.decks.agenda_deck:
-        return "The agenda deck is empty."
     return None
 
 
@@ -280,8 +278,6 @@ def _favor_condition(
     # „Remove 1 token" to nie wydanie - Scepter of Emelpar nie dotyczy, liczy się sama pula.
     if not owners or command_tokens.pool_count(state, owners[0], "strategic") < 1:
         return "The Xxcha player has no command token in their strategy pool."  # F_xxcha
-    if not state.decks.agenda_deck:
-        return "The agenda deck is empty."
     return None
 
 

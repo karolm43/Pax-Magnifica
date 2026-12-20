@@ -1501,6 +1501,7 @@ def _open_top_agenda(
     """
     objective_events.on_laws_changed(work)  # 3 prawa już w grze na starcie agendy: dp
     assert work.agenda is not None
+    seen_discarded: set[str] = set()
     while True:
         from_bottom = bottom  # the side this card came from (the hidden draw follows it)
         card = card_draw.draw_agenda(work, registry, bottom=bottom)
@@ -1515,7 +1516,14 @@ def _open_top_agenda(
         hidden: str | None = None
         if card == COVERT_LEGISLATION and covert_legislation_active(registry):
             hidden = _draw_hidden_agenda(work, registry, bottom=from_bottom)
-        if discarded_on_reveal(work, registry, agenda_def(registry, hidden or card)):
+        target = hidden or card
+        if (
+            discarded_on_reveal(work, registry, agenda_def(registry, target))
+            and target not in seen_discarded
+        ):
+            # ✅ User decision (2026-12-20, no rules source): if every remaining agenda is
+            # discarded on reveal, open the repeated card after one full pass (RULES.md R51).
+            seen_discarded.add(target)
             # „...discard this card and reveal another agenda" (przy Covert - obie karty).
             for discarded in (card, hidden):
                 if discarded is not None:
@@ -1998,11 +2006,9 @@ def veto_agenda(state: GameState, registry: StaticDataRegistry) -> GameState:
     (pierwsza/druga) się nie zmienia.
 
     Raises:
-        ValueError: Poza krokiem głosowania albo talia agend jest pusta.
+        ValueError: Poza krokiem głosowania.
     """
     agenda = _require_agenda(state, AgendaStep.VOTE)
-    if not state.decks.agenda_deck:
-        raise ValueError("The agenda deck is empty.")
     vetoed = agenda.agenda_id
     assert vetoed is not None
     for card in (vetoed, agenda.covert_card):

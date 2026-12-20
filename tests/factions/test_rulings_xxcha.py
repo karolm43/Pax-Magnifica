@@ -240,6 +240,43 @@ def test_political_favor_tekst_po_errata(registry: StaticDataRegistry) -> None:
     assert "favor" in played.players["p1"].private.promissory_notes
 
 
+@ruling("F_xxcha/quash/1", "R_component_limitations/rules-reference/5")
+def test_quash_with_an_empty_deck_is_still_offered(
+    registry: StaticDataRegistry,
+) -> None:
+    """User decision 2026-12-19: empty deck reshuffles the discard; the only card returns."""
+    state = _agenda_state(registry)
+    state.decks.agenda_deck = []  # the revealed agenda was the last card
+    assert state.agenda is not None
+    old = state.agenda.agenda_id
+    assert xxcha._quash_window(state, registry, "p1") is None
+    quashed, _ = faction_components.play(state, registry, "p1", "ability", "quash")
+    assert quashed.agenda is not None and quashed.agenda.agenda_id == old
+    assert quashed.agenda.step is AgendaStep.VOTE
+    assert quashed.players["p1"].strategic_cc == 1
+    assert not quashed.decks.agenda_deck and not quashed.decks.agenda_discard
+
+
+@ruling("F_xxcha/political-favor/1", "F_xxcha/political-favor/2",
+        "R_component_limitations/rules-reference/5")
+def test_political_favor_with_an_empty_deck_is_still_offered(
+    registry: StaticDataRegistry,
+) -> None:
+    """User decision 2026-12-19: empty deck reshuffles the discard; the only card returns."""
+    state = _agenda_state(registry)
+    state.decks.agenda_deck = []  # the revealed agenda was the last card
+    state.players["p2"].private.promissory_notes = ["favor"]
+    assert state.agenda is not None
+    old = state.agenda.agenda_id
+    assert _playable(promissory_play.playability(state, registry, "p2"), "note_id", "favor")
+    favored, _ = promissory_play.play(state, registry, "p2", "favor")
+    assert favored.agenda is not None and favored.agenda.agenda_id == old
+    assert favored.agenda.step is AgendaStep.VOTE
+    assert favored.players["p1"].strategic_cc == 1
+    assert "favor" in favored.players["p1"].private.promissory_notes
+    assert not favored.decks.agenda_deck and not favored.decks.agenda_discard
+
+
 # =========================================================================== Instinct Training
 
 

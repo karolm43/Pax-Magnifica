@@ -129,7 +129,7 @@ ticketed as T-0761..T-0767.
 | T-0773 activity feed cost does not grow with history (incremental parse, memoized rows) | builder | - | `src/api/state_service.py`, `+tests/test_activity_feed_cache.py`, `frontend/src/domains/game-shell/components/ActivityPanel/ActivityPanel.tsx`, `ActivityPanel.test.tsx`, `RecentActivity.tsx` | done |
 | T-0774 pin the save-load content-set guard and adopt() deep copy (tests only, optional) | builder | - (lowest priority of the block) | `tests/test_game_state.py` | done |
 | T-0780 riders resolve only after the agenda's own decisions are answered | builder | T-0771 (same `agenda_phase.py`) | `docs/rules/R51.md`, `src/core/agenda_phase.py`, `src/core/agenda_riders.py`, the decision-answer module named in the ticket, `tests/rulings_general/test_rulings_fix_riders.py` (final: `step_settle.py`, `turn_flow.py`, `engine/legal.py`, `engine/simulate.py` + tests) | done |
-| T-0781 Veto / Quash / Political Favor playable on an empty agenda deck (user decision: literal order) | builder | T-0780 (same `agenda_phase.py`, `R51.md`); T-0770 (`reactions_agenda.py`) | `docs/rules/R53.md`, `docs/rules/R51.md`, `src/core/agenda_phase.py`, `src/core/hooks/reactions_agenda.py`, `src/core/hooks/factions/xxcha.py`, `tests/rulings_general/test_rulings_ac_agenda_riders.py`, `tests/factions/test_rulings_xxcha.py`, `tests/test_reactions_agenda.py` | open |
+| T-0781 Veto / Quash / Political Favor playable on an empty agenda deck (user decision: literal order) | builder | T-0780 (same `agenda_phase.py`, `R51.md`); T-0770 (`reactions_agenda.py`) | `docs/rules/R53.md`, `docs/rules/R51.md`, `src/core/agenda_phase.py`, `src/core/hooks/reactions_agenda.py`, `src/core/hooks/factions/xxcha.py`, `tests/rulings_general/test_rulings_ac_agenda_riders.py`, `tests/factions/test_rulings_xxcha.py`, `tests/test_reactions_agenda.py` | done (user decision 2026-12-20: option B - after one full pass the discard-on-reveal card is opened) |
 | T-0782 Predictive Intelligence needs ordinary votes (user decision) | builder | T-0781 (same `agenda_phase.py`) | `docs/rules/R57.md`, `docs/rules/R55.md`, `src/core/agenda_phase.py`, `tests/test_pax_tech_generic_b.py`, `tests/test_pax_gate_notes_relics_agendas.py`, `tests/test_technologies_review.py` | open |
 | T-0800 directed hits count a Sustain Damage use as the hits it cancels (NES stall), `sustain_one` Courageous guard, Hylarim input purity | builder | - (highest priority of wave 1: gate row D area) | `src/core/battle.py`, `tests/test_battle.py`, `tests/factions/test_l1z1x.py`, `tests/factions/test_yin.py` | done |
 | T-0801 Raid Formation never blocks hit assignment after its offer is gone | builder | T-0800 (same `battle.py`) | `src/core/battle.py`, `tests/factions/test_argent.py` | done |
@@ -144,6 +144,19 @@ ticketed as T-0761..T-0767.
 | T-0811 Proxima Targeting VI stops writing the Harrow round-end bombardment marker (rulings 2026-12-20) | builder | T-0801 (same `battle.py`) | `src/core/battle.py`, `src/core/hooks/factions/bastion.py`, `tests/factions/test_bastion.py` | done |
 | T-0812 combat assign-window openers + hit-target parser merged (user: before the night run) | builder | T-0811 (same `battle.py`); characterization tests first | `src/core/battle.py`, `tests/test_battle.py` (or `+tests/test_battle_assign_openers.py`) | done |
 | T-0810 contract guard: every Activity action has its own feed headline (plan follow-up) | builder | T-0768 (`activity.py`), T-0769 (`describeActivity.tsx`) | `src/core/activity.py` (`ACTIVITY_ACTIONS` only), `+tests/test_activity_contract.py`, `describeActivity.tsx` + its tests only if cases are missing | done |
+| T-0813 bot move refused under the game lock on a stale seq (409 `X-Expected-Seq`) | builder | - | `src/api/bot_runner.py`, `src/api/app.py`, `tests/engine/test_bot_runner.py` | open |
+| T-0814 idle bot loop skips the legal scan on an unchanged, window-free seq | builder | T-0813 (same files) | `src/api/bot_runner.py`, `tests/engine/test_bot_runner.py` | open |
+| T-0815 delete core helpers nothing calls | builder | - | the 16 `src/core/**` files listed in the ticket, `tests/test_pax_literal_guard.py` | open |
+| T-0816 tests call the production path; test-only core helpers deleted | builder | T-0815 (shares `fracture.py`, `galvanize.py`, `planet_stats.py`, `relic_actions.py`) | the 11 helper modules + test files listed in the ticket table | open |
+| T-0817 delete five unused frontend modules | builder | - | `frontend/src/domains/objectives/components/ObjectiveSeatMatrix/`, `frontend/src/shared/ui/Shimmer/`, `frontend/src/domains/cards/components/{ExplorationCardBack,RelicDeckCardBack,SecretDeckCardBack}/` | open |
+| T-0818 drop unused `postcss` / `prettier` dev dependencies | builder | T-0748 committed (`frontend/package.json`) | `frontend/package.json`, `frontend/package-lock.json`, `frontend/postcss.config.cjs` | open |
+
+Block 97 notes (director, 2026-12-20) - ponytail repo audit, findings 1-6:
+- User decision 2026-12-20 (Polish): "przygotuj od 1 do 6". Source: the director's whole-repo ponytail audit
+  (bot runner measured on `saves/game-20261219-203317.db`: ~343 ms of event loop per idle tick with 4 bots).
+- Lanes (disjoint files): T-0813 -> T-0814 | T-0815 -> T-0816 | T-0817 | T-0818 (after T-0748). All targeted
+  pytest / vitest only. T-0813 / T-0814 go before the T-0257 night run (the night run plays bots).
+- Not ticketed: knip's ~440 unused frontend exports (finding 7, nice to have).
 
 Block 96 notes (director, 2026-12-20) - everything ticketed runs BEFORE one single night run:
 - User decision 2026-12-20 (Polish): "nie chcę robić 2 nocnych przebiegów" - every open ticket below runs before

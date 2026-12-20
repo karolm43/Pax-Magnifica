@@ -890,11 +890,7 @@ for _veto in ("veto", "veto3", "veto4"):
     register_effect(_effect_key(_veto))(_veto_effect)
 
 
-def _veto_ok(state: GameState, _r: StaticDataRegistry, _p: str, _w: OpenWindow) -> bool:
-    return bool(state.decks.agenda_deck)  # jest co ujawnić
-
-
-declare_reaction("veto", "veto3", "veto4", condition=_veto_ok)
+declare_reaction("veto", "veto3", "veto4")
 
 
 # =========================================================================================

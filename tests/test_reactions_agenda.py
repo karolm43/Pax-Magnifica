@@ -300,10 +300,34 @@ def test_veto_nie_po_riderze(registry: StaticDataRegistry) -> None:
     assert not _playable(state, registry, "p1", "dp1")  # Diplomatic Pressure - to samo okno
 
 
-def test_veto_bez_karty_w_talii_jest_niezagrywalne(registry: StaticDataRegistry) -> None:
+def test_veto_pusta_talia_ujawnia_odrzucona_agende_ponownie(registry: StaticDataRegistry) -> None:
+    """User decision 2026-12-19 (R_component_limitations: reshuffle): with an empty deck the
+    vetoed agenda goes to the discard first and comes back when it is the only card."""
     state = _revealed(registry, [LAW], {"p1": ["veto"]})
-    assert not state.decks.agenda_deck
-    assert not _playable(state, registry, "p1", "veto")
+    assert not state.decks.agenda_deck and not state.decks.agenda_discard
+    assert _playable(state, registry, "p1", "veto")
+    new = _play(state, registry, "p1", "veto")
+    assert new.agenda is not None and new.agenda.agenda_id == LAW
+    assert new.agenda.step is AgendaStep.VOTE
+    assert new.agenda.history[0].get("vetoed") is True
+    assert not new.decks.agenda_deck and not new.decks.agenda_discard
+
+
+@pytest.mark.timeout(5)
+def test_sole_discard_on_reveal_card_is_opened_after_one_pass(
+    registry: StaticDataRegistry,
+) -> None:
+    """User decision 2026-12-20 (no rules source): when every remaining agenda is discarded
+    on reveal, open the card anyway after one full pass instead of looping forever."""
+    state = _state(registry, ["abolishment"])
+    assert not state.decks.agenda_laws and not state.decks.agenda_discard
+    revealed = agenda_phase.reveal_agenda(state, registry, "p2")
+    assert revealed.agenda is not None and revealed.agenda.agenda_id == "abolishment"
+    assert revealed.agenda.step is AgendaStep.VOTE
+    assert revealed.agenda.history == [
+        {"number": 1, "agenda": "abolishment", "discarded": True}
+    ]
+    assert not revealed.decks.agenda_deck and not revealed.decks.agenda_discard
 
 
 def test_veto_mozna_powtorzyc(registry: StaticDataRegistry) -> None:

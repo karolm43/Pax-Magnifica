@@ -514,6 +514,35 @@ def test_replacement_agenda_allows_a_new_transaction(registry: StaticDataRegistr
     assert state.players["p3"].transacted_with == []
 
 
+@ruling("C_action_cards/veto/1", "R_component_limitations/rules-reference/5")
+def test_veto_with_an_empty_deck_reveals_from_the_reshuffled_discard(
+    registry: StaticDataRegistry,
+) -> None:
+    state = _revealed(registry, [LAW], {"p1": ["veto"]})
+    state.decks.agenda_discard = [DIRECTIVE]  # the discarded pile is the only source
+    assert not state.decks.agenda_deck
+    new = _play(state, registry, "p1", "veto")
+    assert new.agenda is not None and new.agenda.agenda_id in {LAW, DIRECTIVE}
+    assert new.agenda.step is AgendaStep.VOTE
+    assert new.decks.agenda_discard == []
+    remaining = DIRECTIVE if new.agenda.agenda_id == LAW else LAW
+    assert new.decks.agenda_deck == [remaining]
+
+
+@ruling("C_action_cards/veto/1", "R_component_limitations/rules-reference/5")
+def test_veto_with_an_empty_deck_and_discard_reveals_the_vetoed_agenda_again(
+    registry: StaticDataRegistry,
+) -> None:
+    state = _revealed(registry, [LAW], {"p1": ["veto"]})
+    assert not state.decks.agenda_deck and not state.decks.agenda_discard
+    assert _playable(state, registry, "p1", "veto")  # discard-first: the vetoed card returns
+    new = _play(state, registry, "p1", "veto")
+    assert new.agenda is not None and new.agenda.agenda_id == LAW
+    assert new.agenda.step is AgendaStep.VOTE
+    assert new.agenda.history[0].get("vetoed") is True
+    assert not new.decks.agenda_deck and not new.decks.agenda_discard
+
+
 # ============================================================================ Repeal Law
 
 
