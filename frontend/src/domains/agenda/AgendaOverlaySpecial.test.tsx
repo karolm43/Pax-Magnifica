@@ -238,13 +238,37 @@ describe("AgendaOverlay - the special cases of the agenda phase", () => {
     expect(mocks.api.agendaVote).toHaveBeenCalledWith("p2", "for", ["mr"], false, 1, true);
   });
 
+  it("Predictive Intelligence needs an ordinary vote before it can be switched on", () => {
+    show({ voters: { p2: voter({ predictive: { owned: true, ready: true, votes: 3 } }) } });
+    actAs("p2");
+    window();
+    const pi = screen.getByRole("button", {
+      name: /Predictive Intelligence: \+3 votes.*needs an ordinary vote/,
+    });
+    expect(pi).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "All ready" }));
+    expect(pi).toBeEnabled();
+    expect(screen.queryByRole("button", { name: /needs an ordinary vote/ })).toBeNull();
+    fireEvent.click(pi);
+    expect(pi).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Cast 9 votes" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    expect(pi).toBeDisabled();
+    expect(pi).toHaveAttribute("aria-pressed", "false");
+    expect(
+      screen.getByRole("button", {
+        name: /Predictive Intelligence: \+3 votes.*needs an ordinary vote/,
+      }),
+    ).toBeDisabled();
+  });
+
   it("Predictive Intelligence adds its votes once the player opts in", async () => {
     show({ voters: { p2: voter({ predictive: { owned: true, ready: true, votes: 3 } }) } });
     actAs("p2");
     window();
+    fireEvent.click(screen.getByRole("button", { name: "All ready" }));
     fireEvent.click(screen.getByRole("button", { name: /Predictive Intelligence: \+3 votes/ }));
     fireEvent.click(screen.getByRole("button", { name: /^For\b/ }));
-    fireEvent.click(screen.getByRole("button", { name: "All ready" }));
     fireEvent.click(screen.getByRole("button", { name: "Cast 9 votes: For" }));
     await settle();
     expect(mocks.api.agendaVote).toHaveBeenCalledWith("p2", "for", ["mr"], true, 0, false);

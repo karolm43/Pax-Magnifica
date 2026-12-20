@@ -17,6 +17,8 @@ import {
   castBlockReason,
   castBlockText,
   castLabel,
+  ordinaryBallotVotes,
+  predictiveBallotVotes,
   tradeGoodVoteMax,
 } from "./agendaView";
 import { outcomeLabel } from "./outcomeLabel";
@@ -102,13 +104,20 @@ export function VoteStep({
   const [useCommodities, setUseCommodities] = useState(false); // Xander (RULES.md 62.25)
   const planets = voter.planets;
   const predictive = voter.predictive;
-  const predictiveVotes = usePredictive && predictive.ready ? predictive.votes : 0;
   const single = voter.singleVote === true;
   const required = voter.requiredOutcome ?? null;
   const lendable = voter.commoditiesVotes ?? 0;
   const tgMax = tradeGoodVoteMax(voter, useCommodities);
   const tgSpent = Math.min(tgVotes, tgMax);
+  const ordinaryVotes = ordinaryBallotVotes(voter, picked, tgSpent);
+  const predictiveVotes = predictiveBallotVotes(voter, usePredictive, ordinaryVotes);
   const votes = ballotVotes(voter, picked, usePredictive, tgSpent);
+  const predictiveLabel = predictive.ready
+    ? predictive.exhaustUpFront
+      ? `Predictive Intelligence: +${predictive.votes} votes (exhausted now; readies if the outcome wins)`
+      : `Predictive Intelligence: +${predictive.votes} votes (exhausts if the outcome loses)`
+    : "Predictive Intelligence is exhausted";
+  const predictiveNeedsOrdinary = predictive.ready && ordinaryVotes <= 0;
 
   // A new voter gets a clean ballot.
   useEffect(() => {
@@ -117,6 +126,10 @@ export function VoteStep({
     setTgVotes(0);
     setUseCommodities(false);
   }, [voterId, agenda.agendaNumber, agenda.step]);
+  // Predictive Intelligence cannot stay chosen once no ordinary vote remains.
+  useEffect(() => {
+    if (ordinaryVotes <= 0) setUsePredictive(false);
+  }, [ordinaryVotes]);
   // Genetic Recombination: the bound voter's outcome is preselected.
   useEffect(() => {
     if (required) onSelect(required);
@@ -207,16 +220,13 @@ export function VoteStep({
         {predictive.owned ? (
           <ToggleChip
             size="xs"
-            label={
-              predictive.ready
-                ? predictive.exhaustUpFront
-                  ? `Predictive Intelligence: +${predictive.votes} votes (exhausted now; readies if the outcome wins)`
-                  : `Predictive Intelligence: +${predictive.votes} votes (exhausts if the outcome loses)`
-                : "Predictive Intelligence is exhausted"
+            label={predictiveLabel}
+            aria-label={
+              predictiveNeedsOrdinary ? `${predictiveLabel} - needs an ordinary vote` : undefined
             }
-            checked={usePredictive && predictive.ready}
+            checked={usePredictive && predictive.ready && ordinaryVotes > 0}
             onChange={(event) => setUsePredictive(event.currentTarget.checked)}
-            disabled={busy || !predictive.ready}
+            disabled={busy || !predictive.ready || ordinaryVotes <= 0}
           />
         ) : null}
         <ActiveTechs context="agenda" faction={look.faction} />

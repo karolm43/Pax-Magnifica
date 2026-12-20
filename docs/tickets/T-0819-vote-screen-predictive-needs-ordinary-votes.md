@@ -1,7 +1,7 @@
 ---
 id: T-0819
 title: The vote screen counts Predictive Intelligence only on top of ordinary votes
-status: open
+status: done
 owner: builder
 scope: frontend
 created: 2026-12-20
@@ -54,3 +54,41 @@ npx vitest --run src/domains/agenda
 ## Out of scope
 
 - Backend (`src/**`), layout/CSS, `frontend/e2e/visual/**`, `frontend/package.json`.
+
+## Result
+
+Changed files:
+- `frontend/src/domains/agenda/agendaView.ts` - `ballotVotes` gates PI on `influence + tgSpent > 0`;
+  `availableBallotVotes` gates PI on `voter.available + tgMax > 0`; `possibleVotes` returns 0 for a voter
+  with no ordinary seats (`available <= 0`).
+- `frontend/src/domains/agenda/VoteStep.tsx` - computes the ordinary ballot base (picked planet influence +
+  `tgSpent`), sends/checks PI only when it is > 0, disables the toggle without ordinary votes and clears
+  `usePredictive` when the ordinary base drops to 0.
+- `frontend/src/domains/agenda/agendaView.test.ts` - PI-alone `ballotVotes` expects 0; added ordinary+PI
+  cases, `availableBallotVotes` zero-ordinary cases and PI-alone `possibleVotes` case.
+- `frontend/src/domains/agenda/AgendaOverlaySpecial.test.tsx` - necessary neighbour (existing VoteStep test):
+  PI opt-in test now selects planets before toggling; added toggle-disabled + cleared-on-clear test.
+
+QA (frontend/, run in this session):
+- `npx tsc --noEmit -p tsconfig.app.json` - pass.
+- `npx eslint src/domains/agenda` - pass.
+- `npx vitest --run src/domains/agenda` - pass (9 files, 87 tests).
+
+Skipped checks: e2e/visual (not in scope, no e2e per ticket).
+Open questions: none.
+
+### Anti-vacuity
+
+Temporarily reverted step 1 (`ballotVotes` PI no longer gated on `ordinary > 0`), ran
+`npx vitest --run src/domains/agenda/agendaView.test.ts -t "conditional extra votes"`:
+FAIL at `agendaView.test.ts:259` - `expect(ballotVotes(v, [], true, 0)).toBe(0)` received 6.
+Restored the gate; the same run passes (1 passed).
+
+### Attempt 2
+
+- `agendaView.ts` - added `ordinaryBallotVotes(voter, picked, tgSpent)` and `predictiveBallotVotes(voter, wanted, ordinary)` as the single PI gate, now used by `ballotVotes`, `availableBallotVotes`, `possibleVotes` and `VoteStep`. `possibleVotes` gates PI on `available + (tradeGoodsVotes ?? 0) + (commoditiesVotes ?? 0) > 0`.
+- `VoteStep.tsx` - deleted its local ordinary sum and PI gate; uses the shared helpers. When PI is ready but disabled for lack of an ordinary vote, the chip's `aria-label` gains ` - needs an ordinary vote` (visible label unchanged).
+- `agendaView.test.ts` - added `possibleVotes` cases for TG-only and commodities-only voters with PI ready (expect 3 seats).
+- `AgendaOverlaySpecial.test.tsx` - asserts the disabled PI chip by role/name including "needs an ordinary vote", and that the reason disappears after "All ready" and returns after "Clear".
+- QA (frontend/): `npx tsc --noEmit -p tsconfig.app.json` pass; `npx eslint src/domains/agenda` pass; `npx vitest --run src/domains/agenda` 9 files / 87 tests pass.
+- Anti-vacuity: in `possibleVotes` temporarily narrowed `ordinarySeats` to `voter.available`; `npx vitest --run src/domains/agenda/agendaView.test.ts -t "possible votes"` failed at `agendaView.test.ts:139` (`expected 3, received 0`, TG-only case). Restored the sum; full agenda suite passes (included in the green run above).

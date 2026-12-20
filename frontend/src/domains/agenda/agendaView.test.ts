@@ -124,6 +124,27 @@ describe("real and possible votes", () => {
       possibleVotes(make({ voters: { p1: voter({ available: 39, predictive: { owned: true, ready: true, votes: 3 } }) } }), "p1"),
     ).toBe(1);
     expect(possibleVotes(make({ voters: { p1: voter({ predictive: { owned: true, ready: false, votes: 3 } }) } }), "p1")).toBe(0);
+    // No ordinary seats means no Predictive Intelligence seats to show (RULES.md 57).
+    expect(
+      possibleVotes(make({ voters: { p1: voter({ available: 0, predictive: { owned: true, ready: true, votes: 3 } }) } }), "p1"),
+    ).toBe(0);
+    // Executive Order trade goods and Xander's commodities are ordinary seats for PI.
+    const tgOnly = {
+      p1: voter({
+        available: 0,
+        tradeGoodsVotes: 2,
+        predictive: { owned: true, ready: true, votes: 3 },
+      }),
+    };
+    expect(possibleVotes(make({ voters: tgOnly }), "p1")).toBe(3);
+    const commoditiesOnly = {
+      p1: voter({
+        available: 0,
+        commoditiesVotes: 2,
+        predictive: { owned: true, ready: true, votes: 3 },
+      }),
+    };
+    expect(possibleVotes(make({ voters: commoditiesOnly }), "p1")).toBe(3);
     expect(possibleVotes(make({ votes: { p1: { outcome: "for", votes: 1, planets: [] } }, voters: ready }), "p1")).toBe(0);
     expect(possibleVotes(make({ abstained: ["p1"], voters: ready }), "p1")).toBe(0);
     expect(possibleVotes(make({ blocked: ["p1"], voters: ready }), "p1")).toBe(0);
@@ -236,21 +257,28 @@ describe("the current ballot", () => {
     expect(ballotVotes(v, ["mr"], true, 0)).toBe(10);
     expect(ballotVotes(v, ["mr"], false, 0)).toBe(7);
     expect(ballotVotes(v, ["mr", "jord"], false, 2)).toBe(11);
+    // Predictive Intelligence only counts on top of ordinary votes (RULES.md 57).
+    expect(ballotVotes(v, [], true, 0)).toBe(1);
+    expect(ballotVotes(v, [], true, 2)).toBe(1 + 3 + 2);
     expect(ballotVotes(voter({ singleVote: true, extra: 9 }), ["mr"], true, 4)).toBe(1);
     // A planet that is not the voter's adds nothing (the backend sends only that player's planets).
     expect(ballotVotes(v, ["jord", "unknown"], false, 0)).toBe(1 + 2);
   });
 
-  it("uses conditional extra votes only with an ordinary vote (picked planet, Predictive or TG)", () => {
+  it("uses conditional extra votes only with an ordinary vote (picked planet or TG)", () => {
     const v = voter({
       extra: 0,
       extraIfVoting: 3,
       predictive: { owned: true, ready: true, votes: 3 },
     });
     expect(ballotVotes(v, [], false, 0)).toBe(0);
-    expect(ballotVotes(v, [], true, 0)).toBe(6);
+    // Predictive Intelligence alone is not an ordinary vote.
+    expect(ballotVotes(v, [], true, 0)).toBe(0);
     expect(ballotVotes(v, [], false, 1)).toBe(4);
     expect(ballotVotes(v, ["mr"], false, 0)).toBe(6 + 3);
+    // With an ordinary base, PI and the conditional extra both apply.
+    expect(ballotVotes(v, ["mr"], true, 0)).toBe(6 + 3 + 3);
+    expect(ballotVotes(v, [], true, 1)).toBe(1 + 3 + 3);
     // Unconditional extra votes (PAX Miscount Disclosed) still count on an empty ballot.
     const unconditional = voter({ extra: 3, extraIfVoting: 3 });
     expect(ballotVotes(unconditional, [], false, 0)).toBe(3);
@@ -262,6 +290,10 @@ describe("the current ballot", () => {
     expect(availableBallotVotes(v, 0)).toBe(10);
     expect(availableBallotVotes(v, 4)).toBe(14);
     expect(availableBallotVotes(voter({ predictive: { owned: true, ready: false, votes: 3 } }), 0)).toBe(6);
+    // No available influence and no trade goods: no Predictive Intelligence either (RULES.md 57).
+    const empty = voter({ available: 0, predictive: { owned: true, ready: true, votes: 3 } });
+    expect(availableBallotVotes(empty, 0)).toBe(0);
+    expect(availableBallotVotes(empty, 2)).toBe(2 + 3);
     const conditional = voter({
       extra: 0,
       extraIfVoting: 3,

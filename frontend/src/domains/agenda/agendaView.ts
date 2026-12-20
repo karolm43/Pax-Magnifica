@@ -63,15 +63,41 @@ export function realVotes(agenda: AgendaPhaseData, id: string): number {
   return clampSeats(voterSeats(agenda.voters[id]));
 }
 
+/** Ordinary votes of the current ballot: picked planets' influence plus trade goods spent. */
+export function ordinaryBallotVotes(voter: AgendaVoter, picked: string[], tgSpent: number): number {
+  return (
+    voter.planets
+      .filter((p) => picked.includes(p.planet))
+      .reduce((n, p) => n + p.influence, 0) + tgSpent
+  );
+}
+
 /**
- * Seats shown as possible until the player votes: Predictive Intelligence (+3, player's choice),
- * capped by the seats the player can still fill and hidden once the vote is in.
+ * Predictive Intelligence votes: only when wanted, ready, and on top of ordinary votes
+ * (RULES.md 57); never a vote source alone.
+ */
+export function predictiveBallotVotes(
+  voter: AgendaVoter,
+  wanted: boolean,
+  ordinary: number,
+): number {
+  return wanted && voter.predictive.ready && ordinary > 0 ? voter.predictive.votes : 0;
+}
+
+/**
+ * Seats shown as possible until the player votes: Predictive Intelligence (+3, player's choice)
+ * on top of ordinary seats (RULES.md 57), capped by the seats the player can still fill and
+ * hidden once the vote is in.
  */
 export function possibleVotes(agenda: AgendaPhaseData, id: string): number {
   const state = seatState(agenda, id);
   if (state === "voted" || state === "abstained" || state === "blocked") return 0;
-  const predictive = agenda.voters[id]?.predictive;
-  const votes = predictive?.ready ? Math.max(0, predictive.votes) : 0;
+  const voter = agenda.voters[id];
+  if (!voter) return 0;
+  // Executive Order trade goods and Xander's commodities are ordinary votes too.
+  const ordinarySeats =
+    voter.available + (voter.tradeGoodsVotes ?? 0) + (voter.commoditiesVotes ?? 0);
+  const votes = Math.max(0, predictiveBallotVotes(voter, true, ordinarySeats));
   return Math.min(MAX_SEATS_PER_PLAYER - realVotes(agenda, id), votes);
 }
 
@@ -172,11 +198,9 @@ export function ballotVotes(
   tgSpent: number,
 ): number {
   if (voter.singleVote) return 1;
-  const influence = voter.planets
-    .filter((p) => picked.includes(p.planet))
-    .reduce((n, p) => n + p.influence, 0);
-  const predictive = usePredictive && voter.predictive.ready ? voter.predictive.votes : 0;
-  const base = influence + predictive + tgSpent;
+  const ordinary = ordinaryBallotVotes(voter, picked, tgSpent);
+  const predictive = predictiveBallotVotes(voter, usePredictive, ordinary);
+  const base = ordinary + predictive;
   // Conditional extra votes (Argent Zeal, ...) need at least one ordinary vote; unconditional
   // ones (PAX Miscount Disclosed) apply even to an empty ballot.
   const extra = base > 0 ? (voter.extraIfVoting ?? voter.extra) : voter.extra;
@@ -185,12 +209,9 @@ export function ballotVotes(
 
 /** The "of N available" number under the ballot. */
 export function availableBallotVotes(voter: AgendaVoter, tgMax: number): number {
-  return (
-    voter.available +
-    (voter.extraIfVoting ?? voter.extra) +
-    (voter.predictive.ready ? voter.predictive.votes : 0) +
-    tgMax
-  );
+  const ordinary = voter.available + tgMax;
+  const predictive = predictiveBallotVotes(voter, true, ordinary);
+  return ordinary + (voter.extraIfVoting ?? voter.extra) + predictive;
 }
 
 export type CastBlocker = "busy" | "reaction" | "no-outcome" | "no-votes" | "bound-outcome";
