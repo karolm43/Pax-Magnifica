@@ -384,14 +384,16 @@ def test_official_cast_vote_still_adds_the_predictive_votes(
     official: StaticDataRegistry,
 ) -> None:
     state = _agenda_state([LAW])
+    state.systems["102"] = SystemState(position="102", system_id="19")  # Wellon (2 influence)
+    state.systems["102"].planet_owners["wellon"] = "p1"
     state.players["p1"].technologies = [agenda_phase.PREDICTIVE_INTELLIGENCE]
     revealed = agenda_phase.reveal_agenda(state, official, "p2")
     revealed = agenda_phase.abstain(revealed, official, "p3")  # p3 votes first
     out = agenda_phase.cast_vote(
-        revealed, official, "p1", "for", [], use_predictive=True
+        revealed, official, "p1", "for", ["wellon"], use_predictive=True
     )
     assert out.agenda is not None
-    assert out.agenda.votes["p1"].votes == agenda_phase.PREDICTIVE_VOTES
+    assert out.agenda.votes["p1"].votes == 2 + agenda_phase.PREDICTIVE_VOTES
 
 
 # --- Variant registrations are active only in PAX ---------------------------------------------

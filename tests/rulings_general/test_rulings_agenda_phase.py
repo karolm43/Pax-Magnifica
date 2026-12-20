@@ -192,10 +192,12 @@ def test_payload_extra_votes_use_the_ready_influence_as_base(
 
 
 @ruling("R_agenda_phase/rules-reference/5.1", "F_argent/zeal/3")
-def test_payload_extra_votes_base_includes_ready_predictive_votes(
+def test_payload_extra_votes_base_ignores_predictive_without_ordinary_votes(
     registry: StaticDataRegistry,
 ) -> None:
-    """Argent Zeal with no ready planets still adds votes when Predictive Intelligence is used."""
+    """Predictive Intelligence is never an ordinary vote source (user decision 2026-12-19,
+    R57; F_hacan Gila ruling by analogy): with no ready planets and no trade goods it neither
+    triggers Argent Zeal's conditional extra votes nor may be cast alone."""
     from src.api import web_agenda
 
     state = _state(registry, [LAW])
@@ -211,15 +213,13 @@ def test_payload_extra_votes_base_includes_ready_predictive_votes(
     voter = payload["voters"]["p1"]
     assert voter["available"] == 0
     assert voter["predictive"]["ready"] is True
-    base = int(voter["predictive"]["votes"])  # offered and ready: part of votes_cast base
     assert voter["extra"] == 0
     assert voter["extraIfVoting"] == agenda_phase.extra_votes(
-        exhausted, registry, "p1", base_votes=base
+        exhausted, registry, "p1", base_votes=0
     )
-    assert voter["extraIfVoting"] == 3
-    voted = agenda_phase.cast_vote(exhausted, registry, "p1", "for", [], use_predictive=True)
-    assert voted.agenda is not None
-    assert voted.agenda.votes["p1"].votes == base + voter["extraIfVoting"]
+    assert voter["extraIfVoting"] == 0
+    with pytest.raises(ValueError, match="only to votes you cast"):
+        agenda_phase.cast_vote(exhausted, registry, "p1", "for", [], use_predictive=True)
 
 
 @ruling("R_agenda_phase/rules-reference/5.1")
@@ -319,6 +319,52 @@ def test_payload_extra_base_includes_trade_goods_as_votes(
     voted = agenda_phase.cast_vote(out, registry, "p1", "for", [], trade_goods=1)
     assert voted.agenda is not None
     assert voted.agenda.votes["p1"].votes == 1 + voter["extraIfVoting"]
+
+
+@ruling("R_agenda_phase/rules-reference/5.1", "F_keleres/odlynn-myrr-operation-archon/1")
+def test_payload_extra_base_includes_commodities_as_votes(
+    registry: StaticDataRegistry,
+) -> None:
+    """Executive Order with lent commodities (Xander) as votes: the payload's conditional-extras
+    base is the core ordinary base including commodities-as-votes
+    (R57, user decision 2026-12-19)."""
+    from src.api import web_agenda
+    from src.core.game_events import Duration
+    from src.core.game_state import ActiveEffect
+    from src.core.hooks.factions.keleres import ARCHON
+
+    state = _state(registry, [LAW])
+    out = _reveal(state, registry)
+    assert out.agenda is not None
+    out.agenda.executive = "p1"
+    out.players["p1"].faction = "keleresa"  # Xander Alexin Victori III lends commodities
+    out.players["p1"].commodities = 2
+    out.players["p1"].trade_goods = 0
+    out.players["p1"].exhausted_planets = [
+        str(row["planet"]) for row in agenda_phase.voting_planets(out, registry, "p1")
+    ]
+    out.active_effects.append(
+        ActiveEffect(
+            id="archon",
+            key=ARCHON,
+            scope=Duration.AGENDA.value,
+            owner="p1",
+            data={
+                "votes": 3,
+                "outcome": "for",
+                "agenda": out.agenda.agenda_id,
+                "done": False,
+            },
+        )
+    )
+    payload = web_agenda.build_agenda_payload(out, registry)
+    assert payload is not None
+    voter = payload["voters"]["p1"]
+    assert voter["available"] == 0
+    assert voter["tradeGoodsVotes"] == 0
+    assert voter["commoditiesVotes"] == 2
+    assert voter["extra"] == 0
+    assert voter["extraIfVoting"] == 3
 
 
 def test_payload_unconditional_extra_votes_count_with_no_ready_planets(

@@ -280,7 +280,7 @@ def _pi_act(game: PaxGame) -> GameState:
     revealed = agenda_phase.reveal_agenda(game.state, game.registry, "p2")
     revealed = agenda_phase.abstain(revealed, game.registry, "p3")
     return agenda_phase.cast_vote(
-        revealed, game.registry, "p1", "for", [], use_predictive=True
+        revealed, game.registry, "p1", "for", ["wellon"], use_predictive=True
     )
 
 
@@ -298,11 +298,11 @@ def _pi_case() -> PaxCardCase:
         setup=_pi_setup,
         act=_pi_act,
         expect_official=lambda run: _check(
-            _pi_result(run) == (3, False),
+            _pi_result(run) == (5, False),  # Wellon 2 + 3
             "official Predictive Intelligence: +3 votes, exhausted only on a losing outcome",
         ),
         expect_pax=lambda run: _check(
-            _pi_result(run) == (2, True)
+            _pi_result(run) == (4, True)  # Wellon 2 + 2 structures
             and run.entry is not None
             and _has_fact(run, "tech_exhausted", "pi"),
             "PAX Predictive Intelligence: 1 vote per structure, exhausted when cast",
@@ -1064,7 +1064,7 @@ def test_pax_predictive_votes_are_structures_and_ready_on_a_win(
         revealed = agenda_phase.reveal_agenda(state, pax_registry, "p2")
         revealed = agenda_phase.abstain(revealed, pax_registry, "p3")
         revealed = agenda_phase.cast_vote(
-            revealed, pax_registry, "p1", "for", [], use_predictive=True
+            revealed, pax_registry, "p1", "for", ["wellon"], use_predictive=True
         )
         assert revealed.players["p1"].exhausted_technologies == ["pi"]
         out = agenda_phase.abstain(revealed, pax_registry, "p2")  # speaker last
@@ -1079,14 +1079,17 @@ def test_pax_predictive_stays_exhausted_on_a_losing_outcome(
 ) -> None:
     monkeypatch.setattr(agenda_phase, "PAUSE_BEFORE_RESOLUTION_ALWAYS", False)
     state = _agenda_state(1)
+    state.systems["112"].planet_owners["jeolir"] = "p2"  # 3 more influence against p1
     with bound_registry(pax_registry):
         revealed = agenda_phase.reveal_agenda(state, pax_registry, "p2")
         revealed = agenda_phase.abstain(revealed, pax_registry, "p3")
         revealed = agenda_phase.cast_vote(
-            revealed, pax_registry, "p1", "for", [], use_predictive=True
+            revealed, pax_registry, "p1", "for", ["wellon"], use_predictive=True
         )
         # The speaker votes last with more votes against: p1's outcome loses.
-        out = agenda_phase.cast_vote(revealed, pax_registry, "p2", "against", ["accoen"])
+        out = agenda_phase.cast_vote(
+            revealed, pax_registry, "p2", "against", ["accoen", "jeolir"]
+        )
     assert out.agenda is not None
     assert out.agenda.resolved_outcome == "against"
     assert "pi" in out.players["p1"].exhausted_technologies
@@ -1097,6 +1100,72 @@ def test_pax_predictive_needs_a_structure(pax_registry: StaticDataRegistry) -> N
     with bound_registry(pax_registry):
         assert agenda_phase.predictive_ready(state, "p1", pax_registry) is False
         assert agenda_phase.predictive_votes(state, pax_registry, "p1") == 0
+
+
+@pytest.mark.parametrize("mode", ["official", "pax"])
+def test_predictive_intelligence_cannot_be_the_only_vote_source(
+    mode: str, registry: StaticDataRegistry, pax_registry: StaticDataRegistry,
+) -> None:
+    """Without an ordinary vote PI casts nothing: the ballot is refused (R57, user decision)."""
+    reg = registry if mode == "official" else pax_registry
+    state = _agenda_state(1)
+    _techs(state, "p1", "pi")
+    state.players["p1"].exhausted_planets = ["wellon"]
+    with bound_registry(reg):
+        revealed = agenda_phase.reveal_agenda(state, reg, "p2")
+        revealed = agenda_phase.abstain(revealed, reg, "p3")
+        assert agenda_phase.predictive_ready(revealed, "p1", reg) is True
+        sources = agenda_phase.vote_sources(revealed, reg, "p1")
+        # votes_cast itself never adds PI on an empty ordinary base.
+        assert agenda_phase.votes_cast(
+            revealed, reg, "p1", sources, [], use_predictive=True
+        ) == 0
+        with pytest.raises(ValueError, match="only to votes you cast"):
+            agenda_phase.cast_vote(revealed, reg, "p1", "for", [], use_predictive=True)
+
+
+@pytest.mark.parametrize("mode", ["official", "pax"])
+def test_predictive_intelligence_adds_votes_on_top_of_an_ordinary_vote(
+    mode: str, registry: StaticDataRegistry, pax_registry: StaticDataRegistry,
+) -> None:
+    """One ready planet plus PI counts the planet's influence plus the PI votes."""
+    reg = registry if mode == "official" else pax_registry
+    state = _agenda_state(1)
+    _techs(state, "p1", "pi")
+    with bound_registry(reg):
+        revealed = agenda_phase.reveal_agenda(state, reg, "p2")
+        revealed = agenda_phase.abstain(revealed, reg, "p3")
+        out = agenda_phase.cast_vote(
+            revealed, reg, "p1", "for", ["wellon"], use_predictive=True
+        )
+    assert out.agenda is not None
+    pi = agenda_phase.PREDICTIVE_VOTES if mode == "official" else 2  # 2 PDS structures
+    assert out.agenda.votes["p1"].votes == 2 + pi  # Wellon gives 2 influence
+
+
+@pytest.mark.parametrize("mode", ["official", "pax"])
+def test_predictive_intelligence_adds_votes_on_top_of_executive_trade_goods(
+    mode: str, registry: StaticDataRegistry, pax_registry: StaticDataRegistry,
+) -> None:
+    """Executive Order: trade goods spent as votes are an ordinary vote, so PI adds its votes
+    on top of them (R57, user decision 2026-12-19)."""
+    reg = registry if mode == "official" else pax_registry
+    state = _agenda_state(1)
+    _techs(state, "p1", "pi")
+    state.players["p1"].exhausted_planets = ["wellon"]
+    state.players["p1"].trade_goods = 2
+    with bound_registry(reg):
+        revealed = agenda_phase.reveal_agenda(state, reg, "p2")
+        assert revealed.agenda is not None
+        revealed.agenda.executive = "p1"
+        revealed = agenda_phase.abstain(revealed, reg, "p3")
+        out = agenda_phase.cast_vote(
+            revealed, reg, "p1", "for", [], use_predictive=True, trade_goods=2
+        )
+    assert out.agenda is not None
+    pi = agenda_phase.PREDICTIVE_VOTES if mode == "official" else 2  # 2 PDS structures
+    assert out.agenda.votes["p1"].votes == 2 + pi
+    assert out.players["p1"].trade_goods == 0
 
 
 @pax_ruling("C_technology/dacxive-animators/2")

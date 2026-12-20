@@ -896,6 +896,19 @@ def vote_sources(state: GameState, registry: StaticDataRegistry, player_id: str)
     )
 
 
+def ordinary_vote_base(
+    sources: VoteSources, planets: list[str], trade_goods: int = 0
+) -> int:
+    """Ordinary votes of one ballot: planets + trade goods (commodities passed as trade_goods)."""
+    return sum(sources.planets[planet] for planet in planets) + trade_goods
+
+
+def predictive_votes_allowed(ordinary: int) -> bool:
+    """Predictive Intelligence is never a vote source alone (R57, user decision 2026-12-19;
+    F_hacan Gila ruling by analogy): it adds votes only when the ballot has an ordinary vote."""
+    return ordinary > 0
+
+
 def votes_cast(
     state: GameState,
     registry: StaticDataRegistry,
@@ -910,14 +923,19 @@ def votes_cast(
 
     ``planets`` are names from ``sources.planets`` and ``trade_goods`` no more than
     ``sources.trade_goods``: ``cast_vote`` validates both before calling this.
+
+    The ordinary base is planets + trade goods (+ commodities passed as ``trade_goods``).
+    Predictive Intelligence adds its votes only when that base is positive (user decision
+    2026-12-19, R57) and is never part of ``base_votes`` for ``agenda.vote_modifier``.
     """
-    votes = sum(sources.planets[planet] for planet in planets) + trade_goods
-    if use_predictive:
-        votes += predictive_votes(state, registry, player_id)
+    base = ordinary_vote_base(sources, planets, trade_goods)
     if sources.lone_vote:
         return 1
+    votes = base
+    if use_predictive and predictive_votes_allowed(base):
+        votes += predictive_votes(state, registry, player_id)
     if not sources.planet_count:
-        votes += extra_votes(state, registry, player_id, base_votes=votes)
+        votes += extra_votes(state, registry, player_id, base_votes=base)
     return votes
 
 
@@ -1023,8 +1041,10 @@ def cast_vote(
 
     ``trade_goods`` - Executive Order: its player spends trade goods as votes (RULES.md 62.25).
 
-    ``use_predictive`` - Predictive Intelligence: +3 głosy (decyzja gracza, "may"). Karta
-    wyczerpuje się dopiero, gdy wybrany wynik NIE zostanie rozstrzygnięty (``_resolve``).
+    ``use_predictive`` - Predictive Intelligence: additional votes (3 official / 1 per structure
+    PAX), player's choice. Requires at least one ordinary vote (planets + trade goods; user
+    decision 2026-12-19, R57). Karta wyczerpuje się dopiero, gdy wybrany wynik NIE zostanie
+    rozstrzygnięty (``_resolve``).
 
     Raises:
         ValueError: Zły krok/kolejność, wynik spoza agendy, planeta nie gracza / wyczerpana /
@@ -1077,6 +1097,11 @@ def cast_vote(
                 "Political Secret: exhaust at most "
                 f"{cap} planets of each other player ({giver})."
             )
+    ordinary = ordinary_vote_base(sources, planets, trade_goods)
+    if use_predictive and not predictive_votes_allowed(ordinary):
+        raise ValueError(
+            "Predictive Intelligence adds votes only to votes you cast - abstain instead."
+        )
     votes = votes_cast(
         state, registry, player_id, sources, planets, trade_goods,
         use_predictive=use_predictive,

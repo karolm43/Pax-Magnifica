@@ -737,12 +737,14 @@ def _votes(s: GameState, ctx: EngineContext, pid: str) -> list[Action]:
     capped_foreign = [planet for planets in foreign.values() for planet in planets[:cap]]
     every_legal = [*own, *capped_foreign]
     tg = agenda_phase.trade_goods_as_votes(s, pid)
+    influence_by_planet = {str(row["planet"]): int(row["influence"]) for row in rows}
+    planet_votes = sum(influence_by_planet[planet] for planet in every_legal)
     spends: list[tuple[list[str], bool, int]]
     if agenda_phase.single_vote(s, pid):  # Representative Government: exactly 1 vote
         spends = [([], False, 0)]
     else:
         spends = []
-        if every_legal:
+        if every_legal and planet_votes > 0:
             spends.append((every_legal, False, 0))
             if len(every_legal) > 1:
                 spends.append((every_legal[:1], False, 0))
@@ -752,10 +754,11 @@ def _votes(s: GameState, ctx: EngineContext, pid: str) -> list[Action]:
         if (
             agenda_phase.predictive_ready(s, pid)
             and not agenda_phase.no_additional_votes(s, pid)
+            and agenda_phase.predictive_votes_allowed(planet_votes + tg)
         ):
-            # Predictive Intelligence adds votes, so this one is legal without planets; a law
-            # forbidding additional votes (Representative Government) refuses the spend.
-            spends.append((every_legal, True, 0))
+            # Predictive Intelligence adds votes only on top of ordinary votes (R57); when the
+            # planets add up to 0 votes (e.g. a 0-influence ocean card) it rides on trade goods.
+            spends.append((every_legal, True, 0 if planet_votes > 0 else tg))
         if tg > 0:
             # Executive Order (RULES.md 62.25): trade goods count as votes, alone or on top.
             spends.append(([], False, tg))

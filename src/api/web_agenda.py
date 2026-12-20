@@ -215,13 +215,17 @@ def build_agenda_payload(state: GameState, registry: StaticDataRegistry) -> dict
             )
         )
         trade_goods_votes = agenda_phase.trade_goods_as_votes(state, pid)
+        sources = agenda_phase.vote_sources(state, registry, pid)
         # Conditional extras (Argent Zeal, ...) need an ordinary vote and ``votes_cast``
-        # computes them on the base before them: ready influence + Predictive Intelligence
-        # when offered and ready + trade goods as votes (Executive Order). ``extra`` is what
-        # core grants at base 0 (unconditional, e.g. PAX Miscount Disclosed); a law forbidding
-        # additional votes zeroes both entirely.
-        extra_base = (
-            ready + (predictive_votes if predictive_ready else 0) + trade_goods_votes
+        # computes them on the base before them: the exact core ordinary base (ready planets +
+        # trade goods as votes, including commodities-as-votes), never Predictive Intelligence
+        # (core ``base_votes``, R57 user decision 2026-12-19). ``extra`` is what core grants at
+        # base 0 (unconditional, e.g. PAX Miscount Disclosed); a law forbidding additional votes
+        # zeroes both entirely.
+        extra_base = agenda_phase.ordinary_vote_base(
+            sources,
+            list(sources.planets),
+            sources.trade_goods + sources.commodities,
         )
         voters[pid] = {
             "planets": planets,
