@@ -656,6 +656,38 @@ def test_rowl_sarrig_mysliwce_do_innego_doku(registry: StaticDataRegistry) -> No
     assert after.systems[HOME].space_units["p1"]["fighter"] == 1
 
 
+def test_rowl_sarrig_moves_a_fighter_placed_in_an_adjacent_system(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry
+) -> None:
+    """T-0804: a fighter sent next door by PAX IE moves from where it is, without duplication."""
+    state = _state()
+    state.players["p1"].technologies = ["ie"]
+    state.players["p1"].leader_states = {"saarcommander": "unlocked"}
+    state.players["p1"].trade_goods = 5
+    state.systems[HOME].space_units["p1"]["fighter"] = 1  # older fighter stays put
+    # Second dock adjacent to the home system: structure for the Integrated Economy allowance
+    # and a Rowl Sarrig destination outside the producing system.
+    state.systems[PLAIN].space_units = {"p1": {"spacedock": 1}}
+    state.active_player_id = "p1"
+    state.active_system = HOME
+    state.tactical_step = TacticalStep.PRODUCTION
+    grid = grid_from_state(state, pax_registry)
+    with bound_registry(pax_registry):
+        assert production.integrated_economy_allowance(state, pax_registry, "p1") == 1
+        produced = production.produce(
+            state, grid, pax_registry, "p1",
+            [production.ProductionOrder("fighter", 1)],
+            adjacent=[production.AdjacentPlacement(PLAIN, "fighter", 1)],
+        )
+    assert produced.systems[PLAIN].space_units["p1"]["fighter"] == 1
+    assert produced.systems[HOME].space_units["p1"]["fighter"] == 1
+    assert _offers(produced, "p1", "Rowl Sarrig")
+    done = _accept(produced, "p1", "Rowl Sarrig",
+                   {"moves": [f"{PLAIN}@space|fighter|0>{HOME}"]})
+    assert done.systems[PLAIN].space_units["p1"] == {"spacedock": 1}
+    assert done.systems[HOME].space_units["p1"]["fighter"] == 2
+
+
 @ruling("F_saar/rowl-sarrig/1")
 def test_rowl_sarrig_nie_omija_blokady_produkcji(registry: StaticDataRegistry) -> None:
     """Commander przenosi tylko już wyprodukowane jednostki - produkcja w zablokowanym doku

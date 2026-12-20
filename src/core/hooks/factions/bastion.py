@@ -903,9 +903,31 @@ def _continue_apollo(
 # ========================================================================= The Icon (breakthrough)
 
 
-def produced_ships(ctx: Mapping[str, Any]) -> dict[str, int]:
-    space = dict((ctx.get("zones") or {}).get(_SPACE) or {})
+def _space_ships(zones: Mapping[str, Any]) -> dict[str, int]:
+    space = dict((zones or {}).get(_SPACE) or {})
     return {str(bt): int(n) for bt, n in space.items() if int(n) > 0 and is_space_unit(str(bt))}
+
+
+def produced_ship_origins(ctx: Mapping[str, Any]) -> dict[str, dict[str, int]]:
+    """Origin system -> ship type -> produced count (producing system + adjacent placements)."""
+    origins: dict[str, dict[str, int]] = {}
+    source = str(ctx.get("position") or "")
+    ships = _space_ships(ctx.get("zones") or {})
+    if ships:
+        origins[source] = ships
+    for position, zones in sorted((ctx.get("adjacent_zones") or {}).items()):
+        near = _space_ships(zones or {})
+        if near:
+            origins[str(position)] = near
+    return origins
+
+
+def produced_ships(ctx: Mapping[str, Any]) -> dict[str, int]:
+    totals: dict[str, int] = {}
+    for ships in produced_ship_origins(ctx).values():
+        for bt, n in ships.items():
+            totals[bt] = totals.get(bt, 0) + n
+    return totals
 
 
 def icon_targets(state: GameState, player_id: str, source: str) -> list[str]:
@@ -970,16 +992,23 @@ def the_icon(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
                          "player's ships.")
     ships = produced_ships(ctx)
     faction_components.pay_cost(state, _registry(), player_id, "breakthrough", BREAKTHROUGH, ctx)
-    src, dest = state.systems[source], state.systems[target]
+    dest = state.systems[target]
     moved_ships: dict[str, int] = {}
-    for base_type, n in sorted(ships.items()):
-        # New ships carry no token: plain units leave (``take_units``), no token moves along.
-        moved = min(n, unit_ops.count_in_zone(src, _SPACE, player_id, base_type))
-        if moved:
-            unit_ops.take_units(state, src, _SPACE, player_id, base_type, moved, UnitCause.MOVED)
-            unit_ops.place_units(state, dest, _SPACE, player_id, base_type, moved,
-                                 UnitCause.MOVED)
-            moved_ships[base_type] = moved
+    for origin, by_type in sorted(produced_ship_origins(ctx).items()):
+        src = state.systems.get(origin)
+        if src is None:
+            continue
+        for base_type, n in sorted(by_type.items()):
+            # New ships carry no token: plain units leave (``take_units``), no token moves along.
+            moved = min(n, unit_ops.count_in_zone(src, _SPACE, player_id, base_type))
+            if not moved:
+                continue
+            if origin != target:
+                unit_ops.take_units(state, src, _SPACE, player_id, base_type, moved,
+                                    UnitCause.MOVED)
+                unit_ops.place_units(state, dest, _SPACE, player_id, base_type, moved,
+                                     UnitCause.MOVED)
+            moved_ships[base_type] = moved_ships.get(base_type, 0) + moved
     active_effects.add_effect(
         state, ICON_RALLY, Duration.TURN, owner=player_id,
         data={"areas": {source: "icon_from", target: "icon_to"}, "units": moved_ships,

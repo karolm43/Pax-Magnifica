@@ -31,6 +31,7 @@ from src.core import (
     relic_planets,
     rules_hooks,
     ship_roles,
+    technology,
     timing,
     triggers,
     unit_abilities,
@@ -55,8 +56,18 @@ from src.core.unit_catalog import (
 from src.core.unit_ops import UnitCause
 
 # Jednostki produkowane podwójnie (2 sztuki za koszt) — RULES.md 22/33.2.
-_DUAL = {"fighter", "infantry"}
+_DUAL: frozenset[str] = frozenset({"fighter", "infantry"})
 _SYSTEM_PRODUCER = "system"  # producent-system (Magmus Reactor), nie jednostka
+# Card-grant production ("produce", not "use PRODUCTION") keeps its placements under a prefixed
+# zone in ``production_placed``: a grant does not consume the PRODUCTION limit (R46:31), so
+# ``used_by_type`` / ``produced_anywhere`` skip it, while a fresh unit still does not add
+# PRODUCTION in the same action (``producers``) and Auto-Factories still counts the ships.
+_GRANT_ZONE_PREFIX = "grant:"
+
+
+def _is_grant_zone(zone: str) -> bool:
+    """Is this ``production_placed`` / ``production_adjacent`` key a card-grant placement?"""
+    return zone.startswith(_GRANT_ZONE_PREFIX)
 
 
 @dataclass(frozen=True)
@@ -117,7 +128,7 @@ class Producer:
 
 
 # Struktury nie są "produkowane" przez PRODUCTION (to Construction) — poza zamówieniami.
-STRUCTURES = {"pds", "spacedock"}
+STRUCTURES = capture.STRUCTURES
 # Typy statków (producent w koegzystencji ich nie produkuje - R_coexistence 9).
 SHIP_TYPES = tuple(sorted(bt for bt in PLACEMENT_BY_BASE_TYPE if is_space_unit(bt)))
 
@@ -174,7 +185,11 @@ def _check_idle_producer_zones(
     prods = producers(state, registry, player_id, position)
     if any(p.zone == "space" for p in prods):
         return
-    placed = {zone: dict(by_type) for zone, by_type in state.production_placed.items()}
+    placed = {
+        zone: dict(by_type)
+        for zone, by_type in state.production_placed.items()
+        if not _is_grant_zone(zone)
+    }
     for o in orders:
         if o.zone not in (None, "space") and not is_space_unit(o.base_type):
             by_type = placed.setdefault(o.zone, {})
@@ -202,11 +217,6 @@ def _check_idle_producer_zones(
                 f"Units cannot be placed on {zone}: the unit with PRODUCTION there must also "
                 "produce at least 1 unit (e.g. an Arborec space dock with Letani Warrior infantry)."
             )
-
-
-def _planet_resources(state: GameState, registry: StaticDataRegistry, planet_id: str) -> int:
-    """Zasoby planety z attachmentami (0, gdy nieznana) — ``core/planet_stats``."""
-    return resources_of(state, registry, planet_id)
 
 
 # Znacznik: TG z „when your units use PRODUCTION” (Tungstantus) już wzięty w tym kroku produkcji.
@@ -315,7 +325,7 @@ def _unit_production_value(
         modifier = int(text.replace("+", "")) if text else 0
     except ValueError:
         return 0
-    base = _planet_resources(state, registry, planet_id) if planet_id is not None else 0
+    base = resources_of(state, registry, planet_id) if planet_id is not None else 0
     return base + modifier
 
 
@@ -407,13 +417,18 @@ def producers(
     # kroku), więc odejmujemy je od liczby sztuk w strefie.
     fresh = state.production_placed if position == production_system(state) else {}
 
+    def fresh_count(zone: str, base_type: str) -> int:
+        return fresh.get(zone, {}).get(base_type, 0) + fresh.get(
+            f"{_GRANT_ZONE_PREFIX}{zone}", {}
+        ).get(base_type, 0)
+
     result: list[Producer] = []
     # Entropic Scar (RULES.md 1.5): jednostki w bliźnie nie mają PRODUCTION - także tekst doku II
     # definiujący X przestaje działać (R_entropic_scars 2.2). Zdolności planet/systemu (Aerie
     # Hololattice, Magmus Reactor, Custodian's Favour) to zdolności tekstowe - zostają.
     scar = not ignore_scar and entropic_scar.unit_abilities_blocked(state, position, registry)
     for base_type, total in ({} if scar else system.space_units.get(player_id, {})).items():
-        count = total - fresh.get("space", {}).get(base_type, 0)
+        count = total - fresh_count("space", base_type)
         pv = _hooked_production_value(
             state, player_id, base_type, "space",
             _unit_production_value(state, registry, faction_id, technologies, base_type, None),
@@ -427,7 +442,7 @@ def producers(
             )
     for planet_id, by_player in system.planet_units.items():
         for base_type, total in ({} if scar else by_player.get(player_id, {})).items():
-            count = total - fresh.get(planet_id, {}).get(base_type, 0)
+            count = total - fresh_count(planet_id, base_type)
             pv = _hooked_production_value(
                 state, player_id, base_type, planet_id,
                 _unit_production_value(
@@ -511,9 +526,15 @@ def producers(
 
 
 def used_by_type(state: GameState) -> dict[str, int]:
-    """Ile sztuk każdego typu wyprodukowano w tej akcji (suma po strefach, także sąsiednich)."""
+    """Ile sztuk każdego typu wyprodukowano w tej akcji (suma po strefach, także sąsiednich).
+
+    Card-grant units ("produce", not "use PRODUCTION") do not consume the PRODUCTION limit
+    (R46:31), so their prefixed placements are skipped here.
+    """
     totals: dict[str, int] = {}
-    for by_type in state.production_placed.values():
+    for zone, by_type in state.production_placed.items():
+        if _is_grant_zone(zone):
+            continue
         for base_type, n in by_type.items():
             totals[base_type] = totals.get(base_type, 0) + n
     for by_zone in state.production_adjacent.values():
@@ -697,11 +718,11 @@ def ready_planets(
 def available_budget(
     state: GameState, registry: StaticDataRegistry, player_id: str
 ) -> int:
-    """Dostępny budżet gracza: suma zasobów GOTOWYCH planet + trade goods (RULES.md 33.2).
+    """Player's available budget: resources of READY planets + trade goods (RULES.md 33.2).
 
-    SPRAWDZENIE (opcja „b"): nie wydajemy realnie. Gotowe planety = kontrolowane przez
-    gracza (``planet_owners``) i NIE wyczerpane (``exhausted_planets``). Trade goods z
-    ``PlayerState.trade_goods``.
+    CHECK only (option "b"): nothing is spent here. The ready planets come from
+    ``payment.ready_planet_values`` (controlled, unexhausted; off-board planets, ocean cards
+    and relic pseudo-planets included) and the trade goods from ``PlayerState.trade_goods``.
     """
     if state.players.get(player_id) is None:
         return 0
@@ -810,9 +831,15 @@ _SMALL = ("fighter", "infantry")
 
 
 def produced_anywhere(state: GameState, types: tuple[str, ...]) -> int:
-    """Units of ``types`` this production placed already - adjacent systems included."""
+    """Units of ``types`` this PRODUCTION use placed already - adjacent systems included.
+
+    Card-grant units are skipped: a grant does not use PRODUCTION and does not consume its
+    allowances (R46:31).
+    """
     total = 0
-    for by_type in state.production_placed.values():
+    for zone, by_type in state.production_placed.items():
+        if _is_grant_zone(zone):
+            continue
         total += sum(n for bt, n in by_type.items() if bt in types)
     for by_zone in state.production_adjacent.values():
         for by_type in by_zone.values():
@@ -1372,12 +1399,7 @@ def aida_discount(state: GameState, registry: StaticDataRegistry, player_id: str
 
 def aida_ready(state: GameState, player_id: str) -> bool:
     """Czy gracz może wyczerpać AI Development Algorithm (posiada i nie jest wyczerpana)."""
-    player = state.players.get(player_id)
-    return (
-        player is not None
-        and AIDA in player.technologies
-        and AIDA not in player.exhausted_technologies
-    )
+    return player_id in state.players and technology.aida_ready(state, player_id)
 
 
 def sarween_ready(state: GameState, player_id: str) -> bool:
@@ -1835,9 +1857,15 @@ def produce(
     for o, zone in here:
         by_type = placed_zones.setdefault(zone, {})
         by_type[o.base_type] = by_type.get(o.base_type, 0) + o.count
-    # ``zones`` = gdzie stanęły jednostki tego zamówienia (agent Argent przenosi siły naziemne).
+    adjacent_zones: dict[str, dict[str, dict[str, int]]] = {}
+    for item in adjacent_items:
+        zone = "space" if is_space_unit(item.base_type) else str(item.zone)
+        by_type = adjacent_zones.setdefault(item.position, {}).setdefault(zone, {})
+        by_type[item.base_type] = by_type.get(item.base_type, 0) + item.count
+    # ``zones`` = placements in the producing system; ``adjacent_zones`` = PAX Integrated Economy
+    # adjacent placements (position -> zone -> type -> count) - UNITS_PRODUCED hooks read both.
     produced_ctx = {"player": player_id, "position": active, "units": dict(wanted),
-                    "zones": placed_zones}
+                    "zones": placed_zones, "adjacent_zones": adjacent_zones}
     outside = standalone_grant(state)
     if outside is not None:  # which units produced (Agency Supply Network, RULES.md 62.25)
         produced_ctx["producers"] = [
@@ -1901,9 +1929,10 @@ def produce(
             - free_cargo_units(state, registry, player_id, orders)
             - free_small_units(state, player_id, orders)
         )
+    placement_prefix = "" if uses_production else _GRANT_ZONE_PREFIX
     placed_now = {zone: dict(by_type) for zone, by_type in state.production_placed.items()}
     for o, zone in here:
-        by_type = placed_now.setdefault(zone, {})
+        by_type = placed_now.setdefault(f"{placement_prefix}{zone}", {})
         by_type[o.base_type] = by_type.get(o.base_type, 0) + o.count
     new_state.production_placed = placed_now
     adjacent_now = {

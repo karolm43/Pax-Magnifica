@@ -573,11 +573,15 @@ def _non_fighter_ships(units: Mapping[str, Any]) -> int:
 
 def _many_ships(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
     """✅ Decyzja użytkownika 2026-11-17: liczą się statki z CAŁEJ akcji (wszystkie zamówienia
-    produkcji, ``production_placed``), a przełom działa raz na akcję - w chwili, gdy suma
-    przekroczy próg (zamówienie, przed którym było mniej niż 3, a po którym jest 3+)."""
+    produkcji, ``production_placed`` + ``production_adjacent``), a przełom działa raz na akcję -
+    w chwili, gdy suma przekroczy próg (zamówienie, przed którym było mniej niż 3, a po którym
+    jest 3+)."""
     if ctx.get("player") != player_id:
         return False
     total = sum(_non_fighter_ships(by_type) for by_type in state.production_placed.values())
+    for by_zone in state.production_adjacent.values():
+        for by_type in by_zone.values():
+            total += _non_fighter_ships(by_type)
     before = total - _non_fighter_ships(ctx.get("units") or {})
     return before < _AUTO_FACTORIES_SHIPS <= total
 

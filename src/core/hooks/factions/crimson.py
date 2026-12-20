@@ -965,15 +965,42 @@ def ahk_siever(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None
 # ======================================================== Homesick Phantom (hero, Fragment Reality)
 
 
-def produced_ships(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> dict[str, int]:
-    """Ships just produced that are still in the producing system."""
-    system = state.systems.get(str(ctx.get("position")))
-    space = dict((ctx.get("zones") or {}).get(_SPACE) or {})
+def _origin_caps(
+    state: GameState, player_id: str, position: str, zones: Mapping[str, Any]
+) -> dict[str, int]:
+    """Produced ships still actually in ``position``'s space area, capped per type."""
+    system = state.systems.get(position)
+    space = dict((zones or {}).get(_SPACE) or {})
     return {
         str(bt): most for bt, n in sorted(space.items())
         if is_space_unit(str(bt))
         and (most := min(int(n), unit_ops.count_in_zone(system, _SPACE, player_id, str(bt)))) > 0
     }
+
+
+def produced_ship_origins(
+    state: GameState, player_id: str, ctx: Mapping[str, Any]
+) -> dict[str, dict[str, int]]:
+    """Origin system -> ship type -> eligible produced count (producing + adjacent systems)."""
+    origins: dict[str, dict[str, int]] = {}
+    source = str(ctx.get("position") or "")
+    ships = _origin_caps(state, player_id, source, ctx.get("zones") or {})
+    if ships:
+        origins[source] = ships
+    for position, zones in sorted((ctx.get("adjacent_zones") or {}).items()):
+        near = _origin_caps(state, player_id, str(position), zones or {})
+        if near:
+            origins[str(position)] = near
+    return origins
+
+
+def produced_ships(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> dict[str, int]:
+    """Ships just produced that are still in the producing or an adjacent system."""
+    totals: dict[str, int] = {}
+    for ships in produced_ship_origins(state, player_id, ctx).values():
+        for bt, n in ships.items():
+            totals[bt] = totals.get(bt, 0) + n
+    return totals
 
 
 def _phantom_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
@@ -1005,7 +1032,8 @@ limits.defer_while_offered(f"leaders:{HERO}")
 def phantom_store(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
     """Homesick Phantom: When you produce ships You may place any of those ships onto this card
     (only once the hero is unlocked - phantom/1)."""
-    params, system = _params(ctx), state.systems[str(ctx.get("position"))]
+    params = _params(ctx)
+    origins = produced_ship_origins(state, player_id, ctx)
     stored: list[str] = []
     card = dict(state.players[player_id].hero_ships)
     for bt, most in produced_ships(state, player_id, ctx).items():
@@ -1013,7 +1041,15 @@ def phantom_store(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> N
         if not 0 <= n <= most:
             raise ValueError("Choose only ships you have just produced.")
         if n:
-            unit_ops.take_units(state, system, _SPACE, player_id, bt, n, UnitCause.REMOVED)
+            left = n
+            for origin in sorted(origins):
+                take = min(left, origins[origin].get(bt, 0))
+                if take:
+                    unit_ops.take_units(
+                        state, state.systems[origin], _SPACE, player_id, bt, take,
+                        UnitCause.REMOVED,
+                    )
+                    left -= take
             card[bt] = card.get(bt, 0) + n
             stored.append(f"{n} {unit_name(state, _registry(), player_id, bt)}")
     state.players[player_id].hero_ships = card

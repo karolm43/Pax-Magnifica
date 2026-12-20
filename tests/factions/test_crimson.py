@@ -1027,6 +1027,25 @@ def test_phantom_stores_produced_ships_once_unlocked(registry: StaticDataRegistr
     assert production.reinforcements_left(work, "p1", "cruiser") == left
 
 
+def test_phantom_sees_a_ship_produced_in_an_adjacent_system(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0804: a ship placed next door by PAX IE can go onto Homesick Phantom's card."""
+    state = _state()
+    state.players["p1"].leader_states["crimsonhero"] = "unlocked"
+    _ships(state, VEFUT, "p1", cruiser=1)
+    work = state.clone()
+    triggers.fire(work, GameEvent.UNITS_PRODUCED, Moment.AFTER, subject="p1", ctx={
+        "player": "p1", "position": HOME, "units": {"cruiser": 1},
+        "zones": {}, "adjacent_zones": {VEFUT: {"space": {"cruiser": 1}}},
+    })
+    inputs = _inputs(work, _offers(work, "p1", "Homesick Phantom")[0])
+    assert {i["key"]: i["max"] for i in inputs} == {"ships:cruiser": 1}
+    done = _accept(work, "p1", "Homesick Phantom", {"ships:cruiser": 1})
+    assert done.players["p1"].hero_ships == {"cruiser": 1}
+    assert done.systems[VEFUT].space_units.get("p1", {}).get("cruiser", 0) == 0
+
+
 def _combat_start(state: GameState, attacker: str, defender: str) -> GameState:
     work = state.clone()
     work.active_system = VEFUT

@@ -1939,6 +1939,8 @@ class GameState(BaseModel):
     # Potrzebne, bo (1) osobne zdolności PRODUCTION mają ograniczenia typów (Arborec: dok nie
     # produkuje piechoty), (2) świeżo wyprodukowane jednostki NIE dokładają PRODUCTION w tym
     # samym kroku (np. piechota Arborec).
+    # Card-grant placements ("produce", not "use PRODUCTION") use a "grant:<zone>" key here:
+    # skipped by used_by_type / produced_anywhere, still subtracted as fresh by producers.
     production_placed: dict[str, dict[str, int]] = Field(default_factory=dict)
     # Jednostki wyprodukowane w systemie SĄSIEDNIM przez PAX Integrated Economy: pozycja → strefa
     # ("space"/id planety) → typ → sztuki. Osobno, bo ``production_placed`` jest kluczowane strefą

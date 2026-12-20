@@ -771,6 +771,28 @@ def test_the_icon_places_the_produced_ships_elsewhere(registry: StaticDataRegist
     assert effect.data["units"] == {"carrier": 1, "cruiser": 1, "fighter": 1}
 
 
+def test_the_icon_moves_a_ship_produced_in_an_adjacent_system(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0804: an adjacent-only produced ship is taken from its real system, not the home one."""
+    state = _state()
+    state.players["p1"].breakthrough_unlocked = True
+    state.systems[HOME].space_units = {"p1": {"carrier": 1}}
+    state.systems[EAST].command_tokens = ["p1"]
+    _own(state, EAST, ALBION, "p1", {"infantry": 1})
+    state.systems[RIVAL].space_units = {"p1": {"destroyer": 1}}
+    ctx = {"player": "p1", "position": HOME, "zones": {"space": {}},
+           "adjacent_zones": {RIVAL: {"space": {"destroyer": 1}}}}
+    assert bastion._icon_ready(state, "p1", ctx)
+    bastion.the_icon(state, "p1", {**ctx, "params": {"system": EAST}})
+    assert state.systems[EAST].space_units["p1"]["destroyer"] == 1
+    assert state.systems[RIVAL].space_units.get("p1", {}).get("destroyer", 0) == 0
+    assert state.systems[HOME].space_units["p1"] == {"carrier": 1}
+    assert state.players["p1"].breakthrough_exhausted
+    effect = next(e for e in state.active_effects if e.key == bastion.ICON_RALLY)
+    assert effect.data["units"] == {"destroyer": 1}
+
+
 def _apollo_in_combat(registry: StaticDataRegistry) -> tuple[GameState, Any]:
     """Ground combat on Wellon (Bastion defends), both sides hit once; the Bastion assigns first
     and loses its galvanized infantry."""

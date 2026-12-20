@@ -440,10 +440,12 @@ rules_hooks.declare_data_driven(f"units:{MECH}")
 
 def _produced_ground(ctx: Mapping[str, Any]) -> dict[str, dict[str, int]]:
     """Siły naziemne z tego zamówienia na PLANETACH: ``{planeta: {typ: n}}``."""
-    zones = ctx.get("zones") or {}
+    zones = [*(ctx.get("zones") or {}).items()]
+    for by_zone in (ctx.get("adjacent_zones") or {}).values():
+        zones.extend(by_zone.items())
     return {
         str(zone): {bt: int(n) for bt, n in by_type.items() if bt in _GROUND_FORCES and n > 0}
-        for zone, by_type in zones.items()
+        for zone, by_type in zones
         if zone != _SPACE and any(bt in _GROUND_FORCES and n > 0 for bt, n in by_type.items())
     }
 

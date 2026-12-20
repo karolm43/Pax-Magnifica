@@ -717,8 +717,8 @@ class ProductionHelp:
 
 # Jednostki produkowane „podwójnie" (2 sztuki za pojedynczy koszt) — reguła TI4
 # (fighter, infantry). Źródło: LRR „Producing Units"; standardowa reguła, dane kosztu
-# z UnitDef. Trzymane jawnie jako tabela (RULES.md 22).
-_DUAL_PRODUCTION: set[str] = {"fighter", "infantry"}
+# z UnitDef. Jedno źródło: ``production._DUAL`` (RULES.md 22).
+_DUAL_PRODUCTION: frozenset[str] = production._DUAL
 
 
 def _controlled_resources(

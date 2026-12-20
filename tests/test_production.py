@@ -6,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from src.api.app import create_app
-from src.core import production, variants
+from src.core import production, save_migrations, variants
 from src.core.event_store import EventStore
 from src.core.game_state import (
     GameState,
@@ -629,3 +629,99 @@ def test_non_arborec_dock_produces_infantry(registry: StaticDataRegistry) -> Non
     production.validate_production(
         state, grid, registry, "p1", [ProductionOrder("infantry", 6, zone="jord")]
     )
+
+
+# --- T-0804: produkcja z karty („produce”, bez użycia PRODUCTION) nie zużywa limitu ---
+
+
+def _card_grant_production_state(*, arborec: bool = False) -> GameState:
+    """PRODUCTION-6 dock on Jord plus a Freelancers-style one-shot grant in the active system."""
+    state = _state_with_dock_on_jord(trade_goods=20)
+    state.players["p1"].faction = "arborec" if arborec else "sol"
+    state.production_grant = ProductionGrant(
+        player_id="p1",
+        position="000",
+        units=1,
+        influence_as_resources=True,
+        source="Freelancers",
+    )
+    return state
+
+
+def test_card_grant_production_does_not_eat_the_dock_limit(
+    registry: StaticDataRegistry,
+) -> None:
+    """Grant units stay out of used_by_type: the PRODUCTION 6 dock still accepts 6 units."""
+    grid = _grid()
+    state = _card_grant_production_state()
+    after_grant = production.produce(
+        state, grid, registry, "p1",
+        [ProductionOrder("infantry", 1, zone="jord")],
+        production.Spend(trade_goods=1),
+    )
+    assert after_grant.systems["000"].planet_units["jord"]["p1"]["infantry"] == 1
+    assert after_grant.production_used == 0
+    assert production.used_by_type(after_grant) == {}
+    assert production.produced_anywhere(after_grant, ("infantry",)) == 0
+    production.validate_production(
+        after_grant, grid, registry, "p1",
+        [ProductionOrder("infantry", 6, zone="jord")],
+    )
+    done = production.produce(
+        after_grant, grid, registry, "p1",
+        [ProductionOrder("infantry", 6, zone="jord")],
+        production.Spend(trade_goods=3),
+    )
+    assert done.production_used == 6
+    assert done.systems["000"].planet_units["jord"]["p1"]["infantry"] == 7
+
+
+def test_arborec_dock_full_limit_survives_a_card_grant_infantry(
+    registry: StaticDataRegistry,
+) -> None:
+    """Arborec: a granted infantry is not a dock order in fits_producers; fresh unit adds no
+    PRODUCTION (the dock's 6 stays the limit)."""
+    grid = _grid()
+    state = _card_grant_production_state(arborec=True)
+    after_grant = production.produce(
+        state, grid, registry, "p1",
+        [ProductionOrder("infantry", 1, zone="jord")],
+        production.Spend(trade_goods=1),
+    )
+    assert after_grant.production_used == 0
+    assert production.used_by_type(after_grant) == {}
+    assert production.production_limit(after_grant, grid, registry, "p1") == 6
+    production.validate_production(
+        after_grant, grid, registry, "p1", [ProductionOrder("fighter", 6)]
+    )
+    done = production.produce(
+        after_grant, grid, registry, "p1",
+        [ProductionOrder("fighter", 6)],
+        production.Spend(trade_goods=3),
+    )
+    assert done.systems["000"].space_units["p1"]["fighter"] == 6
+    # The dock still cannot produce infantry itself.
+    with pytest.raises(ValueError, match="cannot produce them"):
+        production.validate_production(
+            after_grant, grid, registry, "p1", [ProductionOrder("infantry", 1, zone="jord")]
+        )
+
+
+def test_card_grant_placement_keys_survive_a_save_roundtrip(
+    registry: StaticDataRegistry,
+) -> None:
+    """The "grant:" key protocol in production_placed survives save -> load unchanged."""
+    grid = _grid()
+    state = _card_grant_production_state()
+    after_grant = production.produce(
+        state, grid, registry, "p1",
+        [ProductionOrder("infantry", 1, zone="jord")],
+        production.Spend(trade_goods=1),
+    )
+    assert after_grant.production_placed == {"grant:jord": {"infantry": 1}}
+    restored = save_migrations.load_state(
+        after_grant.model_dump_json(), save_migrations.CURRENT_SAVE_VERSION
+    )
+    assert restored.production_placed == after_grant.production_placed
+    assert production.used_by_type(restored) == {}
+    assert production.production_limit(restored, grid, registry, "p1") == 6

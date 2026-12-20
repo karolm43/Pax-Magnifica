@@ -171,6 +171,19 @@ def test_auto_factories_przy_trzech_statkach(registry: StaticDataRegistry) -> No
     assert state.players["p1"].fleet_cc == before + 1
 
 
+def test_auto_factories_counts_an_adjacent_placement(registry: StaticDataRegistry) -> None:
+    """T-0804: an adjacent placement (PAX IE) counts toward the action's non-fighter ships."""
+    state = _state()
+    state.players["p1"].breakthrough_unlocked = True
+    state.production_placed = {"space": {"cruiser": 2}}
+    state.production_adjacent = {"101": {"space": {"destroyer": 1}}}
+    ctx = {"player": "p1", "units": {"destroyer": 1}}
+    assert hacan._many_ships(state, "p1", ctx)
+    before = state.players["p1"].fleet_cc
+    hacan.auto_factories(state, "p1", ctx)
+    assert state.players["p1"].fleet_cc == before + 1
+
+
 def _voting_state() -> GameState:
     """Agenda phase at the vote step, Hacan (p1) is the current voter."""
     state = _state("hacan")

@@ -550,15 +550,29 @@ def rowl_destinations(state: GameState, player_id: str) -> dict[str, str]:
     return found
 
 
-def _rowl_units(ctx: Mapping[str, Any]) -> list[tuple[str, str, int]]:
-    """``(strefa, typ, sztuki)`` wyprodukowanych myśliwców / piechoty."""
-    zones = ctx.get("zones") or {}
-    return [
-        (str(zone), bt, int(n))
-        for zone, by_type in sorted(zones.items())
+def _rowl_units(ctx: Mapping[str, Any]) -> list[tuple[str, str, str, int]]:
+    """``(pozycja, strefa, typ, sztuki)`` wyprodukowanych myśliwców / piechoty."""
+    position = str(ctx.get("position") or "")
+    found = [
+        (position, str(zone), bt, int(n))
+        for zone, by_type in sorted((ctx.get("zones") or {}).items())
         for bt, n in sorted(by_type.items())
         if bt in _ROWL_TYPES and int(n) > 0
     ]
+    for near, zones in sorted((ctx.get("adjacent_zones") or {}).items()):
+        found.extend(
+            (str(near), str(zone), bt, int(n))
+            for zone, by_type in sorted(zones.items())
+            for bt, n in sorted(by_type.items())
+            if bt in _ROWL_TYPES and int(n) > 0
+        )
+    return found
+
+
+def _rowl_unit_id(origin: str, zone: str, bt: str, index: int, producing: str) -> str:
+    """Option id; an adjacent placement carries its origin system (``<pos>@<zone>|type|i``)."""
+    zone_key = zone if origin == producing else f"{origin}@{zone}"
+    return f"{zone_key}|{bt}|{index}"
 
 
 def _rowl_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
@@ -576,10 +590,11 @@ def rowl_inputs(
     """Ruch wyprodukowanych sztuk do systemów z dokami - przeciąganie na mapie."""
     position = str(ctx.get("position") or "")
     units = [
-        oi.option(f"{zone}|{bt}|{i}", unit_name(state, registry, player_id, bt),
-                  meta=oi.unit_at(state, player_id, bt, position=position,
+        oi.option(_rowl_unit_id(origin, zone, bt, i, position),
+                  unit_name(state, registry, player_id, bt),
+                  meta=oi.unit_at(state, player_id, bt, position=origin,
                                   planet=None if zone == _SPACE else zone))
-        for zone, bt, n in _rowl_units(ctx)
+        for origin, zone, bt, n in _rowl_units(ctx)
         for i in range(n)
     ]
     dests = sorted(rowl_destinations(state, player_id))
@@ -595,27 +610,29 @@ def rowl_sarrig(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> Non
     """Rowl Sarrig: When you produce fighters or infantry: You may place each of those units at
     any of your space docks that are not blockaded."""
     position = str(ctx.get("position") or "")
-    produced = {(zone, bt): n for zone, bt, n in _rowl_units(ctx)}
+    unit_origins: dict[str, tuple[str, str, str]] = {}
+    for origin, zone, bt, n in _rowl_units(ctx):
+        for i in range(n):
+            unit_origins[_rowl_unit_id(origin, zone, bt, i, position)] = (origin, zone, bt)
     dests = rowl_destinations(state, player_id)
-    used: dict[tuple[str, str], int] = {}
     seen: set[str] = set()
-    moves: list[tuple[str, str, str]] = []
+    moves: list[tuple[str, str, str, str]] = []
     for value in (ctx.get("params") or {}).get("moves") or []:
         unit, dest = oi.split_move(str(value))
-        zone, bt, _ = unit.split("|", 2)
         if unit in seen or dest not in dests:
             raise ValueError("Place each unit at most once, at a space dock that is not "
                              "blockaded.")
-        seen.add(unit)
-        used[(zone, bt)] = used.get((zone, bt), 0) + 1
-        if used[(zone, bt)] > produced.get((zone, bt), 0):
+        if unit not in unit_origins:
             raise ValueError("You can place only the units you just produced.")
-        moves.append((zone, bt, dest))
-    source = state.systems[position]
-    for zone, bt, dest in moves:
+        seen.add(unit)
+        origin, zone, bt = unit_origins[unit]
+        moves.append((origin, zone, bt, dest))
+    for origin, zone, bt, dest in moves:
         target_zone = _SPACE if bt == "fighter" else dests[dest]
-        unit_ops.transfer_units(state, source, zone, state.systems[dest], target_zone,
-                                player_id, bt, 1)
+        unit_ops.transfer_units(
+            state, state.systems[origin], zone, state.systems[dest], target_zone,
+            player_id, bt, 1,
+        )
     if moves:
         ability_notes.note(state, player_id, f"leaders:{COMMANDER}",
                            f"placed {len(moves)} unit(s) at space docks")
