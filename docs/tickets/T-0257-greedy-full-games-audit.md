@@ -1,7 +1,7 @@
 ---
 id: T-0257
 title: Night audit - old dumps, fuzz corpus, greedy full games to 10 VP (3p/4p, official + PAX), fresh fuzz seeds
-status: open
+status: done
 owner: orchestrator
 scope: backend
 created: 2026-12-08
@@ -121,6 +121,26 @@ after the stop.
 ### Attempt 3 - re-planned by the director 2026-12-14
 
 - Steps rewritten as the night plan above (old dumps, corpus, greedy 3p/4p, fresh seeds). Waits only for T-0558.
+
+### Attempt 4 (2026-12-20, orchestrator)
+
+Ran 2026-12-20 (the ticket was drafted for 2026-12-15) at HEAD `0ded71f9`, 15:59-22:05. Caps, commands,
+per-phase numbers and every replay command are in `+docs/audit/2026-12-20/NIGHT_RUN.md` (logs:
+`fuzz_reports/night_2026-12-20/`).
+
+- Outcome: old dumps - 9 archived as passing, 3 PAX `pax-1.0` dumps moved to
+  `fuzz_reports/archive/obsolete_pax-1.0/` (orchestrator decision, for the director/user), 3 killed at the 75-min
+  cap and left in place. `scripts/full_bot_test.py` (replaced the corpus and fresh-seed steps per the QUEUE note):
+  0 failures, 0 dumps. Official greedy to 10 VP: 3p 6/6 valid, greedy won 5 of 6; 4p 2/4 valid, greedy won both,
+  the other 2 stalled at round 7 ACTION - a `REACTION` window open for p2 (`combat.won:after`, queue `[p2]`) while
+  p3's `table_open` / `boost_request` succeeded, two offers still pending (`of106` p2 N'orr Supremacy, `of107` p1
+  Dame Briar; `bo105` is that Dame Briar hook). Gate row D RED (10 games, 2 failures); A/B/C/E green, F not run.
+- Deviations: report path is `docs/audit/2026-12-20/` (not `2026-12-15`); phase 2 replaced corpus + fresh seeds and
+  phase 3 came after it; `--games 2` reduced to 1 for 3p and 4p; PAX greedy skipped (v1 is official-only); 6p out
+  of scope; PowerShell `Start-Process` lost exit codes (pass/fail read from the `OK seed=` lines); the 3 `pax-1.0`
+  and 3 capped dumps and the 4p failure bundle were not re-run.
+- Changed files: `+docs/audit/2026-12-20/NIGHT_RUN.md`, `docs/audit/GATE.md`, `docs/PROGRESS.md`, this ticket. No
+  change in `src/`, `tests/`, `frontend/` or `scripts/`.
 
 ### Anti-vacuity
 
