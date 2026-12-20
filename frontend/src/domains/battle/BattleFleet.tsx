@@ -10,9 +10,12 @@ import { useGameData } from "@/state/useGameContext";
 import {
   clientRectToLayoutRect,
   clientToLayoutPx,
+  getUiScale,
+  UI_SCALE_EVENT,
   type LayoutRect,
 } from "@/utils/layoutViewport";
 import { BattleUnitHover } from "./BattleUnitHover";
+import type { Box } from "./hoverPlacement";
 import { lookupUnit } from "@/entities/lookup/units";
 import {
   advancedCarrierLevel,
@@ -922,27 +925,54 @@ export function BattleFleet({
     };
     // Tylko przy montowaniu: wejście floty gra raz.
   }, []);
-  // Unit description card on hover - beside the fleet panel, never over its ships
-  // (`BattleUnitHover`).
+  // Unit description card on hover - one fixed place under the centre column, never over the
+  // ships, dice or buttons (`BattleUnitHover`, T-0785).
   const fleetRef = useRef<HTMLElement>(null);
   // Layout px (T-0703): BattleUnitHover places its card in layout space.
   const [hover, setHover] = useState<{
     ship: ShipEntity;
-    rect: LayoutRect;
     panel: LayoutRect;
+    slot?: Box;
   } | null>(null);
+  // The fleet panel and the free space under the centre column (`.center` is a sibling in `.field`).
+  const measure = (panelEl: HTMLElement) => {
+    const scale = getUiScale();
+    const field = panelEl.parentElement;
+    const center = field?.querySelector<HTMLElement>(`.${styles.center}`);
+    const c = center && clientRectToLayoutRect(center.getBoundingClientRect(), scale);
+    const f = field && clientRectToLayoutRect(field.getBoundingClientRect(), scale);
+    return {
+      panel: clientRectToLayoutRect(panelEl.getBoundingClientRect(), scale),
+      slot: c && f ? { left: c.left, top: c.bottom, right: c.right, bottom: f.bottom } : undefined,
+    };
+  };
   const onHover = (ship: ShipEntity | null, el?: HTMLElement) =>
     setHover((prev) =>
       ship && prev?.ship.id === ship.id
         ? prev
         : ship && el
-        ? {
-            ship,
-            rect: clientRectToLayoutRect(el.getBoundingClientRect()),
-            panel: clientRectToLayoutRect((fleetRef.current ?? el).getBoundingClientRect()),
-          }
+        ? { ship, ...measure(fleetRef.current ?? el) }
         : null,
     );
+  // While a card is shown, re-measure when the centre column grows (dice, hit assignment), the
+  // window resizes or the UI scale changes - else the card would cover the new content.
+  const hoverShipId = hover?.ship.id;
+  useEffect(() => {
+    const panelEl = fleetRef.current;
+    if (!hoverShipId || !panelEl) return;
+    const refresh = () => setHover((prev) => (prev ? { ...prev, ...measure(panelEl) } : prev));
+    const observer = new ResizeObserver(refresh);
+    const center = panelEl.parentElement?.querySelector(`.${styles.center}`);
+    if (center) observer.observe(center);
+    window.addEventListener("resize", refresh);
+    window.addEventListener(UI_SCALE_EVENT, refresh);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", refresh);
+      window.removeEventListener(UI_SCALE_EVENT, refresh);
+    };
+    // `measure` only reads refs and the DOM: re-subscribe per hovered ship only.
+  }, [hoverShipId]);
   // A ship that blew up under the pointer sends no "mouse leave".
   const hovered =
     hover !== null && views.some((v) => v.ship.id === hover.ship.id && !v.dying && !v.leaving);
@@ -1103,7 +1133,7 @@ export function BattleFleet({
         <BattleUnitHover
           unitId={hoverUnitId}
           color={player?.color}
-          anchor={hover.rect}
+          slot={hover.slot}
           avoid={hover.panel}
           side={align}
         />

@@ -8,19 +8,19 @@ import styles from "./BattleOverlay.module.css";
 /**
  * The unit description card of a hovered ship (the same UnitDetailsCard as on the board).
  * Portal to body: the battlefield shakes on volleys (`translate`), which would break `fixed`
- * inside it. Placed BESIDE the hovered fleet's panel (`hoverPlacement`) so it never hides the
- * ships the player is about to click; it shrinks when there is no room.
+ * inside it. One fixed place, not following the ship (`hoverPlacement`, T-0785): under the
+ * centre column, else beside the hovered fleet's panel; it shrinks when there is no room.
  */
 export function BattleUnitHover({
   unitId,
   color,
-  anchor,
+  slot,
   avoid,
   side,
 }: {
   unitId: string;
   color?: string;
-  anchor: Box;
+  slot?: Box;
   avoid: Box;
   side: "left" | "right";
 }) {
@@ -34,11 +34,11 @@ export function BattleUnitHover({
     const height = el.offsetHeight;
     if (width !== size.width || height !== size.height) setSize({ width, height });
   });
-  // Layout px throughout (T-0703): anchor/avoid arrive converted from
+  // Layout px throughout (T-0703): slot/avoid arrive converted from
   // BattleFleet, the card size is offsetWidth/Height (layout), and the style
   // below is layout px - so the viewport is the layout viewport too.
   const place = placeHoverCard({
-    anchor,
+    slot,
     avoid,
     side,
     card: size,

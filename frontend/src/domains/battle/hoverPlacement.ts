@@ -1,9 +1,13 @@
 /*
  * Where the unit description card goes when a ship is hovered in the battle window.
  *
- * The card must never cover the hovered fleet (its ships are what the player clicks): it is
- * placed in free space BESIDE the whole fleet panel - outer side, inner side (towards the centre
- * column), below, above - and shrinks when no side has room for it at full size.
+ * One fixed place, never following the hovered ship (T-0785: the card jumped from ship to
+ * ship). First choice is the free space under the centre column (`slot`): centred under the
+ * dice and buttons, so it covers neither them nor any ship. The slot never shrinks the card
+ * (a transform would take its 12 px text below the floor). When the full card does not fit
+ * there - e.g. a tall centre column during hit assignment - it goes beside the whole fleet
+ * panel - outer side, inner side, below, above - top-aligned to the panel, and only there
+ * shrinks when no side has room (the previous behaviour).
  */
 
 export type Box = { left: number; top: number; right: number; bottom: number };
@@ -16,47 +20,46 @@ export const MIN_HOVER_SCALE = 0.5;
 const clamp = (value: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, value));
 
 /**
- * @param anchor  the hovered ship (the card is centred on it along the free side)
- * @param avoid   the fleet panel the card must not overlap
+ * @param slot    free space under the centre column (its width, from its bottom to the field's)
+ * @param avoid   the hovered fleet's panel the card must not overlap
  * @param side    which side of the field the fleet is on ("left" = outer side is the left)
  */
 export function placeHoverCard({
-  anchor,
+  slot,
   avoid,
   viewport,
   card,
   side,
-  margin = 12,
-  gap = 12,
 }: {
-  anchor: Box;
+  slot?: Box;
   avoid: Box;
   viewport: Size;
   card: Size;
   side: "left" | "right";
-  margin?: number;
-  gap?: number;
 }): HoverPlacement {
+  const margin = 12;
+  const gap = 12;
+  const fit = (width: number, height: number) =>
+    width <= 0 || height <= 0 ? 0 : Math.min(1, width / card.width, height / card.height);
+
+  if (slot && fit(slot.right - slot.left, slot.bottom - slot.top - gap) >= 1) {
+    return { left: (slot.left + slot.right) / 2 - card.width / 2, top: slot.top + gap, scale: 1 };
+  }
+
   const fullHeight = viewport.height - 2 * margin;
   const fullWidth = viewport.width - 2 * margin;
   const leftSpace = avoid.left - gap - margin;
   const rightSpace = viewport.width - margin - (avoid.right + gap);
   const aboveSpace = avoid.top - gap - margin;
   const belowSpace = viewport.height - margin - (avoid.bottom + gap);
-  const fit = (width: number, height: number) =>
-    width <= 0 || height <= 0 ? 0 : Math.min(1, width / card.width, height / card.height);
 
-  // Vertical placement for a card beside the panel: centred on the ship, kept on screen.
+  // Beside the panel: top-aligned to it, kept on screen.
   const besideTop = (scale: number) =>
-    clamp(
-      (anchor.top + anchor.bottom) / 2 - (card.height * scale) / 2,
-      margin,
-      viewport.height - margin - card.height * scale,
-    );
-  // Horizontal placement for a card above / below the panel.
+    clamp(avoid.top, margin, viewport.height - margin - card.height * scale);
+  // Above / below the panel: centred on it, kept on screen.
   const stackedLeft = (scale: number) =>
     clamp(
-      (anchor.left + anchor.right) / 2 - (card.width * scale) / 2,
+      (avoid.left + avoid.right) / 2 - (card.width * scale) / 2,
       margin,
       viewport.width - margin - card.width * scale,
     );
