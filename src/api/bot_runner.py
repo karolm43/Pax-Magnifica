@@ -214,12 +214,19 @@ class BotRunner:
         self._stuck: set[tuple[int | None, str]] = set()
         # state_seq of the last reported stall (one warning per stuck state, not one per tick).
         self._stalled_seq: int | None = None
+        # The seq whose legal scan found no action for any bot (no state change => nothing to scan).
+        self._idle_seq: int | None = None
         self.moves = 0
 
     # --- Cykl życia -----------------------------------------------------------------------
 
     def notify(self) -> None:
         """Budzi pętlę (słuchacz ``StateService``; bezpieczne z dowolnego wątku)."""
+        # A broadcast may follow a store swap (new game / load save) whose seq numbers collide
+        # with the previous game's — never trust state remembered by seq (idle, stuck, stalled).
+        self._idle_seq = None
+        self._stuck.clear()
+        self._stalled_seq = None
         if self._loop is not None and self._wake is not None:
             self._loop.call_soon_threadsafe(self._wake.set)
 
@@ -264,6 +271,14 @@ class BotRunner:
         service = self.ctx.service
         state = service.current_state()
         seq = service.current_seq()
+        if (
+            seq is not None
+            and seq == self._idle_seq
+            and state.held_play is None
+            and state.reaction_pause is None
+        ):
+            # Nothing changed since the last scan, and no timed window can open a move (R65.7).
+            return False
         bots = bot_ids(state)
         if not bots:
             return False
@@ -271,8 +286,10 @@ class BotRunner:
             registry=self.ctx.registry, grid=self.ctx.current_grid, now=service.now()
         )
         self.executor.registry = ectx.registry  # the CURRENT game's registry (variants)
+        clean_scan = True
         for pid in bots:
             if (seq, pid) in self._stuck:
+                clean_scan = False
                 continue
             obs = observe(state, ectx, pid)
             legal = legal_actions(obs, ectx)
@@ -302,7 +319,10 @@ class BotRunner:
                     return True
             log.warning("Bot %s: every candidate rejected at seq %s; %s", pid, seq, self._waits())
             self._stuck.add((seq, pid))
+            clean_scan = False
         self._report_stall(state, seq, bots)
+        if clean_scan:
+            self._idle_seq = seq
         return False
 
     async def _pace_combat_roll(self, state: GameState, action: Action | None) -> None:

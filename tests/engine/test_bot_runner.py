@@ -35,7 +35,10 @@ from src.core.event_store import EventStore
 from src.core.game_state import (
     ControlType,
     GameState,
+    HeldPlay,
     Phase,
+    PlayerState,
+    ReactionPause,
     StatusPhaseState,
     StatusStep,
 )
@@ -43,9 +46,9 @@ from src.core.registry import StaticDataRegistry
 from src.engine import actions as act
 from src.engine import actions_tactical as act_t
 from src.engine import algorithms, compute
-from src.engine.actions import EngineContext
+from src.engine.actions import Action, EngineContext
 from src.engine.legal import legal_actions
-from src.engine.observation import observe
+from src.engine.observation import Observation, observe
 from tests.engine.test_passive_games import FOUR, SIX
 
 _WAIT_SECONDS = 60.0
@@ -210,6 +213,136 @@ def test_bots_wait_for_the_human(registry: StaticDataRegistry) -> None:
     state = _state(app)
     humans = {pid for pid, p in state.players.items() if p.control_type is ControlType.HUMAN}
     assert {pid for pid, _ in awaiting(state)} & humans, reason
+
+
+def test_idle_runner_does_not_rescan_an_unchanged_state(
+    registry: StaticDataRegistry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Two ticks without a state change run the legal scan once; a new seq or a timed
+    window rescans (RULES.md 65.7)."""
+    clock = [1_000_000.0]
+    idle_state = GameState(
+        round_number=2,
+        phase=Phase.ACTION,
+        active_player_id="p1",
+        speaker_id="p2",
+        seating_order=["p1", "p2", "p3"],
+        players={
+            "p1": PlayerState(player_id="p1", faction="sol", color="blue"),
+            "p2": PlayerState(
+                player_id="p2",
+                faction="arborec",
+                color="red",
+                control_type=ControlType.BOT,
+                difficulty="EASY",
+            ),
+            "p3": PlayerState(
+                player_id="p3",
+                faction="sol",
+                color="green",
+                control_type=ControlType.BOT,
+                difficulty="EASY",
+            ),
+        },
+    )
+    config = registry.engine_config.bot.model_copy(
+        update={"executor": "inline", "move_delay_s": 0.0, "combat_round_gap_s": 0.0}
+    )
+    app = create_app(
+        registry=registry,
+        store=EventStore(":memory:"),
+        initial_state=idle_state,
+        now=lambda: clock[0],
+        bots=True,
+        bot_config=config,
+    )
+    runner: BotRunner = app.state.bot_runner
+    scanned: list[str] = []
+    real_legal = legal_actions
+
+    def counting_legal(obs: Observation, ctx: EngineContext) -> list[Action]:
+        scanned.append(obs.player_id)
+        return real_legal(obs, ctx)
+
+    monkeypatch.setattr("src.api.bot_runner.legal_actions", counting_legal)
+
+    async def scenario() -> None:
+        service = app.state.ctx.service
+        seq = service.current_seq()
+        assert await runner.step() is False
+        assert scanned == ["p2", "p3"]  # both bots, no legal action
+        scanned.clear()
+        assert await runner.step() is False
+        assert scanned == []  # same seq, no window: the scan is skipped
+
+        # A broadcast clears the idle skip and the seq-keyed stuck/stall memory (a new game or
+        # loaded save restarts its seq numbers).
+        runner._stuck.add((seq, "p2"))
+        runner._stalled_seq = seq
+        runner.notify()
+        assert runner._stuck == set()
+        assert runner._stalled_seq is None
+        scanned.clear()
+        assert await runner.step() is False
+        assert scanned == ["p2", "p3"]
+        scanned.clear()
+        assert await runner.step() is False
+        assert scanned == []
+
+        # A human commit moves the seq on: the next tick scans again.
+        assert await _human_step(app)
+        assert service.current_seq() != seq
+        scanned.clear()
+        await runner.step()
+        assert scanned
+
+        # An open reaction pause on the same seq always rescans (the release can fall due).
+        paused = service.current_state().clone()
+        paused.reaction_pause = ReactionPause(
+            key="k",
+            event="strategic_action",
+            moment="when",
+            label="a strategic action is announced",
+            opened_at=clock[0],
+            eligible=["p1"],
+        )
+        service.replace_state(paused, label="test reaction pause", settle=False)
+        paused_seq = service.current_seq()
+        scanned.clear()
+        assert await runner.step() is False
+        assert scanned == ["p2", "p3"]
+        assert service.current_seq() == paused_seq
+        scanned.clear()
+        assert await runner.step() is False
+        assert scanned == ["p2", "p3"]
+        assert service.current_seq() == paused_seq
+
+        # Once the pause's fixed time is up, the scan posts the release and the window closes.
+        clock[0] += 60.0
+        scanned.clear()
+        assert await runner.step() is True
+        assert service.current_state().reaction_pause is None
+        assert scanned == ["p2"]  # the first bot's release ends the tick
+
+        # An open hold-play window rescans on the same seq for the same reason.
+        held = service.current_state().clone()
+        held.reaction_pause = None
+        held.held_play = HeldPlay(
+            player_id="p1", card_id="c", opened_at=clock[0], eligible=[]
+        )
+        service.replace_state(held, label="test hold play", settle=False)
+        held_seq = service.current_seq()
+        scanned.clear()
+        assert await runner.step() is False
+        assert scanned == ["p2", "p3"]
+        assert service.current_seq() == held_seq
+        scanned.clear()
+        assert await runner.step() is False
+        assert scanned == ["p2", "p3"]
+        assert service.current_seq() == held_seq
+
+    asyncio.run(scenario())
+    runner.executor.close()
 
 
 def test_runner_wakes_on_commit_inside_server(registry: StaticDataRegistry) -> None:
