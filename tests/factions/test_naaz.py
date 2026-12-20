@@ -696,6 +696,26 @@ def test_eidolon_maximum_na_planecie_jest_statkiem(registry: StaticDataRegistry)
     assert not movement_paths._ships_of_other_players(state, PLAIN, "p2")
 
 
+def test_eidolon_maximum_blockades_ship_production(registry: StaticDataRegistry) -> None:
+    """An enemy Eidolon Maximum on a planet blockades ship production in that system."""
+    state = _state()
+    state.players["p1"].breakthrough_unlocked = True
+    state.players["p1"].breakthrough_flipped = True
+    state.systems[HOME].space_units = {}
+    state.systems[HOME].planet_owners = {ROKHA: "p1", NAAZIR: "p2"}
+    state.systems[HOME].planet_units = {
+        ROKHA: {"p1": {"mech": 1}},
+        NAAZIR: {"p2": {"spacedock": 1}},
+    }
+    state.active_system = HOME
+    state.active_player_id = "p2"
+    state.tactical_step = TacticalStep.PRODUCTION
+    with pytest.raises(ValueError, match="blockade"):
+        production.validate_production(
+            state, None, registry, "p2", [production.ProductionOrder("destroyer", 1)]
+        )
+
+
 def _skip_round_start(state: GameState, grid: Any, registry: StaticDataRegistry) -> GameState:
     """Przepuszcza okno „start of combat round” (nikt nie ma reakcji) i wznawia walkę."""
     from src.core import timing

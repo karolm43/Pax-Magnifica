@@ -703,24 +703,10 @@ def available_budget(
     gracza (``planet_owners``) i NIE wyczerpane (``exhausted_planets``). Trade goods z
     ``PlayerState.trade_goods``.
     """
-    player = state.players.get(player_id)
-    if player is None:
+    if state.players.get(player_id) is None:
         return 0
-    exhausted = set(player.exhausted_planets)
-    resources = 0
-    for system in state.systems.values():
-        for planet_id, owner in system.planet_owners.items():
-            if owner != player_id or planet_id in exhausted:
-                continue
-            resources += pay_value(state, registry, planet_id, player_id)
-    resources += sum(
-        pay_value(state, registry, card, player_id)
-        for card in player.ocean_cards if card not in exhausted
-    )
-    # Relic pseudo-planets (The Triad): ready spendable ones count like ready planet cards.
-    resources += sum(relic_planets.values(
-        state, registry, player_id, ready_only=True, spendable_only=True
-    ).values())
+    ready = payment.ready_planet_values(state, registry, player_id, "resources")
+    resources = sum(pay_value(state, registry, planet_id, player_id) for planet_id in ready)
     return resources + economy.spendable_trade_goods(state, player_id) * trade_good_value(
         state, player_id
     )
@@ -1074,14 +1060,7 @@ def validate_production(
         _check_idle_producer_zones(state, registry, player_id, active, orders, cumulative)
 
     # BLOKADA statków: obce statki w aktywnym systemie → statków nie produkujemy.
-    system = state.systems.get(active)
-    enemy_ships = False
-    if system is not None:
-        for owner, by_type in system.space_units.items():
-            if owner != player_id and any(c > 0 for c in by_type.values()):
-                enemy_ships = True
-                break
-    if enemy_ships:
+    if is_blockaded(state, player_id, active):
         for o in orders:
             if is_space_unit(o.base_type):
                 raise ValueError(

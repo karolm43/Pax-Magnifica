@@ -116,6 +116,24 @@ async def get_production_view(ctx: AppContext = Depends(get_ctx)) -> dict[str, A
                 }
             )
 
+    for planet_id, owner in sorted(state.offboard_planets.items()):  # Custodia Vigilia (62.25)
+        if owner != player_id:
+            continue
+        info = registry.planets.get(planet_id)
+        planets.append(
+            {
+                "planet": planet_id,
+                "name": info.name if info is not None else planet_id,
+                "position": "",
+                "resources": resources_of(state, registry, planet_id),
+                "influence": influence_of(state, registry, planet_id),
+                "payValue": production.pay_value(state, registry, planet_id, player_id),
+                "planetType": info.planet_type if info is not None else None,
+                "exhausted": planet_id in exhausted,
+                "inActiveSystem": False,
+            }
+        )
+
     for card in player.ocean_cards:  # spent like planet cards (RULES.md 62.26); not on the map
         info = registry.planets.get(card)
         planets.append(

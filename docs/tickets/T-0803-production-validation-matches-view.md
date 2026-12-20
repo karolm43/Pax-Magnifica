@@ -1,7 +1,7 @@
 ---
 id: T-0803
 title: Production validation uses the same blockade and the same ready planets as the production window
-status: open
+status: done
 owner: builder
 scope: backend
 created: 2026-12-19
@@ -60,3 +60,39 @@ uv run mypy src/core/production.py src/api/routers/production.py
 
 - Grant counters and Integrated Economy context (T-0804), the window's grant fields and affordability (T-0805),
   frontend.
+
+## Result
+
+### Changed files
+
+- `src/core/production.py` â€” `available_budget` now sums `pay_value` over the keys of
+  `payment.ready_planet_values(..., "resources")` (covers off-board planets, ocean cards and spendable
+  relic pseudo-planets, keeps Freelancers influence-as-resources); `validate_production` ship blockade uses
+  `is_blockaded` (counts planet-ships such as Naaz Eidolon Maximum).
+- `src/api/routers/production.py` â€” production view `planets` lists the player's off-board planets
+  (`position: ""`, `inActiveSystem: False`, same fields as map planets).
+- `tests/factions/test_naaz.py` â€” `test_eidolon_maximum_blockades_ship_production`.
+- `tests/test_production.py` â€” `test_budget_counts_offboard_planet`,
+  `test_produce_pays_with_an_offboard_planet`, `test_production_view_lists_offboard_planet`.
+
+No route signature changed â€” no server restart warning needed.
+
+### QA
+
+- `uv run pytest -q tests/test_production.py tests/factions/test_naaz.py` â€” 79 passed.
+- `uv run pytest -q -n auto -k "production or produce or blockade or payment" tests --ignore=tests/engine` â€” 275 passed.
+- `uv run ruff check src/core/production.py src/api/routers/production.py tests/test_production.py tests/factions/test_naaz.py` â€” clean.
+- `uv run mypy src/core/production.py src/api/routers/production.py tests/test_production.py tests/factions/test_naaz.py` â€” clean.
+- Skipped: none in ticket QA.
+
+### Anti-vacuity
+
+Reverted the Steps 2â€“3 hunks in `src/core/production.py` and `src/api/routers/production.py` (re-applied
+afterwards):
+
+- `test_eidolon_maximum_blockades_ship_production` â€” `Failed: DID NOT RAISE ValueError` at `pytest.raises(ValueError, match="blockade")`.
+- `test_budget_counts_offboard_planet` â€” `AssertionError: assert 0 == 2`.
+- `test_produce_pays_with_an_offboard_planet` â€” `ValueError: Not enough resources: cost 1 > available 0`.
+- `test_production_view_lists_offboard_planet` â€” `StopIteration` (off-board planet absent from view).
+
+With the changes restored all four pass (79 passed in the targeted suite above).

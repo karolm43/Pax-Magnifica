@@ -106,6 +106,43 @@ def test_budget_excludes_exhausted_triad(registry: StaticDataRegistry) -> None:
     assert production.available_budget(state, registry, "p1") == 4
 
 
+def test_budget_counts_offboard_planet(registry: StaticDataRegistry) -> None:
+    """Custodia Vigilia (off-board) is a ready planet for the production budget."""
+    state = _state_with_dock_on_jord(exhausted=True)
+    state.offboard_planets = {"custodiavigilia": "p1"}
+    assert production.available_budget(state, registry, "p1") == 2
+
+
+def test_produce_pays_with_an_offboard_planet(registry: StaticDataRegistry) -> None:
+    """A player whose only ready resource source is an off-board planet produces a unit."""
+    grid = _grid()
+    state = _state_with_dock_on_jord(exhausted=True)
+    state.offboard_planets = {"custodiavigilia": "p1"}
+    production.validate_production(
+        state, grid, registry, "p1", [ProductionOrder("destroyer", 1)]
+    )
+    new = production.produce(
+        state, grid, registry, "p1", [ProductionOrder("destroyer", 1)]
+    )
+    assert new.systems["000"].space_units["p1"]["destroyer"] == 1
+    assert "custodiavigilia" in new.players["p1"].exhausted_planets
+    assert production.available_budget(new, registry, "p1") == 0
+
+
+def test_production_view_lists_offboard_planet(registry: StaticDataRegistry) -> None:
+    state = _state_with_dock_on_jord()
+    state.offboard_planets = {"custodiavigilia": "p1"}
+    client = TestClient(
+        create_app(registry=registry, store=EventStore(":memory:"), initial_state=state)
+    )
+    view = client.get("/tactical/production/view").json()
+    card = next(p for p in view["planets"] if p["planet"] == "custodiavigilia")
+    assert card["name"] == "Custodia Vigilia"
+    assert card["position"] == "" and card["inActiveSystem"] is False
+    assert (card["resources"], card["influence"], card["payValue"]) == (2, 3, 2)
+    assert card["exhausted"] is False
+
+
 def test_validate_accepts_a_build_paid_with_the_triad(
     registry: StaticDataRegistry,
 ) -> None:
