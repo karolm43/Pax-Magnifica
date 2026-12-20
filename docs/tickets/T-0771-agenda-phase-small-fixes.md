@@ -1,7 +1,7 @@
 ---
 id: T-0771
 title: Agenda phase - "when revealed" window reset per agenda, blocking an already-voted player, dead code, real tie test
-status: open
+status: done
 owner: builder
 scope: backend
 created: 2026-12-19
@@ -69,3 +69,37 @@ uv run mypy src/core/agenda_phase.py src/core/hooks/reactions_stop.py tests/test
 
 - The "no additional votes" check (T-0770), the vote preview (T-0772), Predictive Intelligence / Veto on an
   empty deck / rider order (T-0780..T-0782 after the rulings check).
+
+## Result
+
+Changed files:
+- `src/core/agenda_phase.py`: `_clear_round_of_voting` resets `after_reveal_played`; `block_voter` returns
+  before touching `blocked` for a player who already voted/abstained; deleted `is_agenda_phase` and
+  `_ELECTION_KINDS` (`is_player_election` uses `_PLAYER_KINDS`); `_is_mecatol` made public as `is_mecatol`.
+- `src/core/hooks/reactions_stop.py`: uses `agenda_phase.is_mecatol`; removed duplicate `_is_mecatol` and
+  `_MECATOL_NAME`.
+- `tests/test_agenda_phase.py`: new tests `test_rider_after_reveal_resets_when_window_for_same_card` and
+  `test_block_voter_does_not_mark_player_who_already_voted`; `test_tie_limits_choice_to_tied_outcomes` now
+  uses two equal-influence planets and asserts the tie path unconditionally.
+
+QA runs (all this session, all green):
+- `uv run pytest -q tests/test_agenda_phase.py tests/test_agenda_tally.py tests/test_agenda_effects.py tests/test_reactions_agenda.py tests/rulings_general/test_rulings_agenda_phase.py` -> 148 passed.
+- `uv run pytest -q -n auto -k "agenda or rider or veto or quash" tests --ignore=tests/engine` -> 1297 passed, 9 skipped.
+- `uv run pytest -q -n auto -k "agenda or vote or rider" tests --ignore=tests/engine` -> 1361 passed, 8 skipped.
+- `uv run pytest -q -k "crash or landing or reactions_stop" tests --ignore=tests/engine` -> 27 passed, 1 skipped.
+- `uv run ruff check src/core/agenda_phase.py src/core/hooks/reactions_stop.py tests/test_agenda_phase.py` -> No issues found.
+- `uv run mypy src/core/agenda_phase.py src/core/hooks/reactions_stop.py tests/test_agenda_phase.py` -> No issues found.
+
+Skipped: `tests/engine/` (slow simulation, excluded by ticket QA); full suite not run (out of scope).
+
+### Anti-vacuity
+
+- `test_rider_after_reveal_resets_when_window_for_same_card`: with `agenda.after_reveal_played = None`
+  commented out in `_clear_round_of_voting`, failed `tests/test_agenda_phase.py:237`
+  `AssertionError: assert 'revolution' is None`. Restored -> green.
+- `test_block_voter_does_not_mark_player_who_already_voted`: with the `blocked` append moved back above the
+  voted/abstained return in `block_voter`, failed `tests/test_agenda_phase.py:252`
+  `AssertionError: assert 'p3' not in ['p3']`. Restored -> green.
+- `test_tie_limits_choice_to_tied_outcomes`: with the tie restriction in `decide_tie` disabled
+  (`if False and agenda.tied ...`), failed `tests/test_agenda_phase.py:216`
+  `Failed: DID NOT RAISE ValueError` on `pytest.raises(ValueError, match="tied")`. Restored -> green.

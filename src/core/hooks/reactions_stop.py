@@ -33,6 +33,7 @@ from typing import Any
 from src.core import (
     action_budget,
     active_effects,
+    agenda_phase,
     battle,
     board_graph,
     coexistence,
@@ -65,8 +66,6 @@ from src.core.rules_hooks import register_effect, register_effect_inputs
 from src.core.unit_catalog import is_space_unit
 
 declare_rewindable("disgrace", "coup", "stability", "crashlanding")
-
-_MECATOL_NAME = "mecatol rex"
 
 
 def _window_ctx(params: Mapping[str, Any]) -> Mapping[str, Any]:
@@ -304,11 +303,6 @@ def _grid() -> HexGrid:
     return board_graph.bound_grid() or HexGrid()
 
 
-def _is_mecatol(registry: StaticDataRegistry, planet_id: str) -> bool:
-    planet = registry.planets.get(planet_id)
-    return planet is not None and planet.name.strip().lower() == _MECATOL_NAME
-
-
 def _ground_in_orbit(system: SystemState, player_id: str) -> dict[str, int]:
     """Siły naziemne gracza w przestrzeni systemu (typ -> liczba)."""
     return {
@@ -322,7 +316,7 @@ def _landing_planets(registry: StaticDataRegistry, system: SystemState) -> list[
     """Planety systemu poza Mecatol Rex."""
     definition = registry.systems.get(system.system_id)
     planets = list(definition.planets) if definition is not None else []
-    return [p for p in planets if not _is_mecatol(registry, p)]
+    return [p for p in planets if not agenda_phase.is_mecatol(registry, p)]
 
 
 def _all_ships_hit(

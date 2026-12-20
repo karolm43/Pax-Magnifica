@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import pytest
 
-from src.core import agenda_phase, turn_flow
+from src.core import action_cards, agenda_phase, turn_flow
 from src.core.components import ComponentCategory
+from src.core.game_events import GameEvent, Moment
 from src.core.game_state import (
     AgendaPhaseState,
     AgendaStep,
@@ -14,6 +15,7 @@ from src.core.game_state import (
     PlayerState,
     SystemState,
 )
+from src.core.hooks import reactions_agenda
 from src.core.planet_stats import influence_of
 from src.core.registry import StaticDataRegistry
 from tests.pax_kit import bound_registry
@@ -195,19 +197,60 @@ def test_no_votes_means_speaker_decides(registry: StaticDataRegistry) -> None:
 
 
 def test_tie_limits_choice_to_tied_outcomes(registry: StaticDataRegistry) -> None:
-    state = agenda_phase.reveal_agenda(_state(registry, [DIRECTIVE, LAW]), registry, "p2")
-    state = agenda_phase.cast_vote(state, registry, "p3", "p3", [_planet_of(state, "p3")])
-    state = agenda_phase.cast_vote(state, registry, "p1", "p1", [_planet_of(state, "p1")])
+    state = _state(registry, [DIRECTIVE, LAW])
+    names = sorted(registry.planets)
+    equal = next(
+        (a, b)
+        for i, a in enumerate(names)
+        for b in names[i + 1:]
+        if influence_of(state, registry, a) == influence_of(state, registry, b) > 0
+    )
+    state.systems["101"].planet_owners = {equal[0]: "p3", equal[1]: "p1"}
+    state = agenda_phase.reveal_agenda(state, registry, "p2")
+    state = agenda_phase.cast_vote(state, registry, "p3", "p3", [equal[0]])
+    state = agenda_phase.cast_vote(state, registry, "p1", "p1", [equal[1]])
     state = agenda_phase.abstain(state, registry, "p2")
     assert state.agenda is not None
-    totals = agenda_phase.totals(state.agenda)
-    if totals["p3"] == totals["p1"]:
-        assert state.agenda.step is AgendaStep.TIEBREAK
-        assert sorted(state.agenda.tied) == ["p1", "p3"]
-        with pytest.raises(ValueError, match="tied"):
-            agenda_phase.decide_tie(state, registry, "p2", "p2")
-    else:
-        assert state.agenda.step is AgendaStep.RESOLVED
+    assert state.agenda.step is AgendaStep.TIEBREAK
+    assert sorted(state.agenda.tied) == ["p1", "p3"]
+    with pytest.raises(ValueError, match="tied"):
+        agenda_phase.decide_tie(state, registry, "p2", "p2")
+
+
+def test_rider_after_reveal_resets_when_window_for_same_card(
+    registry: StaticDataRegistry,
+) -> None:
+    state = _state(registry, [LAW, LAW])
+    state.players["p1"].private.action_cards = ["imp_rider"]
+    state = agenda_phase.reveal_agenda(state, registry, "p2")
+    state, implemented = action_cards.play_action_card(
+        state, registry, "p1", "imp_rider", {"outcome": "for"}
+    )
+    assert implemented
+    assert state.agenda is not None and state.agenda.after_reveal_played == LAW
+    state = agenda_phase.cast_vote(state, registry, "p3", "against", [_planet_of(state, "p3")])
+    state = agenda_phase.abstain(state, registry, "p2")
+    assert state.agenda is not None and state.agenda.step is AgendaStep.RESOLVED
+    state = agenda_phase.continue_agenda(state, registry, "p2")
+    state = agenda_phase.reveal_agenda(state, registry, "p2")
+    assert state.agenda is not None and state.agenda.agenda_id == LAW
+    assert state.agenda.after_reveal_played is None
+    assert any(
+        w.event is GameEvent.AGENDA_REVEALED and w.moment is Moment.WHEN
+        for w in reactions_agenda.agenda_windows(state)
+    )
+
+
+def test_block_voter_does_not_mark_player_who_already_voted(
+    registry: StaticDataRegistry,
+) -> None:
+    state = agenda_phase.reveal_agenda(_state(registry, [LAW, DIRECTIVE]), registry, "p2")
+    state = agenda_phase.cast_vote(state, registry, "p3", "for", [_planet_of(state, "p3")])
+    assert state.agenda is not None and "p3" in state.agenda.votes
+    out = agenda_phase.block_voter(state, registry, "p3")
+    assert out.agenda is not None
+    assert "p3" not in out.agenda.blocked
+    assert out.agenda.votes["p3"].outcome == "for"
 
 
 def test_full_phase_readies_planets_and_ends_round(registry: StaticDataRegistry) -> None:

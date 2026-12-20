@@ -363,7 +363,7 @@ def _home_planets(state: GameState, registry: StaticDataRegistry) -> set[str]:
     return homes
 
 
-def _is_mecatol(registry: StaticDataRegistry, planet_id: str) -> bool:
+def is_mecatol(registry: StaticDataRegistry, planet_id: str) -> bool:
     definition = registry.planets.get(planet_id)
     return definition is not None and definition.name.strip().lower() == "mecatol rex"
 
@@ -407,7 +407,7 @@ def candidate_outcomes(state: GameState, registry: StaticDataRegistry, kind: str
             # a station is not a planet and can never be the elected planet.
             if not planet_stats.is_space_station(registry, planet)
             and planet not in homes
-            and not (kind.endswith("not_mecatol") and _is_mecatol(registry, planet))
+            and not (kind.endswith("not_mecatol") and is_mecatol(registry, planet))
         )
     if kind == "planet_trait":
         return list(_PLANET_TRAITS)
@@ -776,7 +776,7 @@ def _planets_of(
         if owner != player_id:
             continue
         if planet_count:
-            value = 1 + (mecatol_extra if _is_mecatol(registry, planet) else 0)
+            value = 1 + (mecatol_extra if is_mecatol(registry, planet) else 0)
         else:
             value = influence_of(state, registry, planet) + per_planet
             if as_resources:
@@ -1430,6 +1430,7 @@ def _clear_round_of_voting(work: GameState) -> None:
     agenda.resolved_outcome = None
     agenda.decided_by_speaker = False
     agenda.last_vote_by = None
+    agenda.after_reveal_played = None
     agenda.pending_outcome = None
     agenda.pending_by_speaker = False
     agenda.tarrock_predictions = {}
@@ -1928,21 +1929,14 @@ def owned_laws(state: GameState, registry: StaticDataRegistry, player_id: str) -
     ]
 
 
-def is_agenda_phase(state: GameState) -> bool:
-    """Czy trwa zainicjowana faza agendy (steruje bramą ``Next phase`` i oknem UI)."""
-    return state.phase is Phase.AGENDA and state.agenda is not None
-
-
 # --- Efekty kart grywanych w trakcie agendy (RULES.md 53.5.a) ------------------------------
 # Funkcje MUTUJĄ przekazany stan (KLON roboczy wołającego, jak efekty kart akcji) i zwracają go.
 # Karty (``core/hooks/reactions_agenda.py``) zmieniają stan agendy WYŁĄCZNIE tędy.
 
-_ELECTION_KINDS = ("player", "player_techs", "player_or_against")
-
 
 def is_player_election(state: GameState) -> bool:
     """Czy bieżąca agenda wybiera GRACZA (Elect Player i pokrewne)."""
-    return state.agenda is not None and state.agenda.kind in _ELECTION_KINDS
+    return state.agenda is not None and state.agenda.kind in _PLAYER_KINDS
 
 
 def elected_player(state: GameState) -> str | None:
@@ -1969,10 +1963,10 @@ def block_voter(state: GameState, registry: StaticDataRegistry, player_id: str) 
         raise ValueError(UNKNOWN_PLAYER_MESSAGE)
     if vote_unblockable(state, player_id):
         return state  # Elder Qanoj: efekty gry nie mogą zabronić głosowania (F_xxcha)
-    if player_id not in agenda.blocked:
-        agenda.blocked = [*agenda.blocked, player_id]
     if player_id in agenda.votes or player_id in agenda.abstained:
         return state  # już zagłosował - zakaz dotyczy kolejnych głosowań (nic do zmiany)
+    if player_id not in agenda.blocked:
+        agenda.blocked = [*agenda.blocked, player_id]
     return _after_vote(state, registry)
 
 
