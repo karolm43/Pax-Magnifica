@@ -9,14 +9,3 @@ export type ColorKey =
   | "purple"
   | "gray"
   | "grey";
-
-export function getGradientClasses(color: ColorKey) {
-  const baseClass = `gradient-${color}`;
-
-  return {
-    border: `${baseClass} gradient-border`,
-    iconFilter: `${baseClass} gradient-icon-filter`,
-    pattern: `${baseClass} gradient-pattern`,
-    shimmerContainer: `shimmer-container ${baseClass}`,
-  };
-}
