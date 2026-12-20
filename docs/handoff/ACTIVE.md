@@ -1,20 +1,20 @@
 ## Stan
-2026-12-20 block committed: T-0767..T-0820 incl. T-0780/81/82, T-0813..T-0820, T-0748 (visual suite; user approved 91-window contact sheet; baselines/saves local-only) and T-0749 (gate row E). Nothing of ours uncommitted; `docs/LORE_STYLE.md` is modified by a parallel session. Backend restart needed before play.
+2026-12-20 session final: T-0767..T-0820, T-0748, T-0749 and T-0787 committed. Fresh T-0741 window-slot run passed with 0 failures (the 1920x1080 turn-actions/hand-dock overlap is gone, likely fixed by T-0760) and GATE.md row E is GREEN; no layout ticket needed. User chose NOT to start T-0257 now. Backend restart needed before play. Recommend starting the next block in a fresh session from this file.
 ## Zrobione
-- Agenda, bot locks, combat, production, objectives, activity and cleanup per last `docs/PROGRESS.md` block and `git log --oneline 4a1f692a^..HEAD`.
-- T-0748 `npm run e2e:visual` (91 fixtures) and T-0749 gate row E; row E is RED only because of the pre-existing 1920x1080 `/dev/slots?activity=1` turn-actions-covers-hand-dock failure.
+- T-0787 (4f2a1637): old test screenshots deleted from local `fuzz_reports` (23.56 GB -> 0.29 GB), data files kept.
+- T-0748 `npm run e2e:visual` (91 fixtures; baselines/saves local-only, re-approve only with the user's OK) and T-0749 gate row E reads T-0741 + T-0748 summaries.
+- Block work per last `docs/PROGRESS.md` block and `git log --oneline 4a1f692a^..HEAD`.
 ## Do zrobienia
-1. User decision pending: open a designer ticket for the pre-existing 1920x1080 `/dev/slots?activity=1` turn-actions-covers-hand-dock failure — do not open unasked.
-2. T-0257 night run on the orchestrator: CPU alone, nothing else running; plan in its ticket.
+1. T-0257 night run (orchestrator, CPU alone, nothing else running, plan in its ticket) is the only queued ticket.
+2. Then the director writes fix tickets from its results / red gate rows.
 3. Restart backend before manual play; leave `docs/LORE_STYLE.md` alone.
 ## Decyzje
-- T-0748 baselines and fixture saves stay local-only.
-- Gate row E = T-0741 + T-0748 summaries; missing/malformed/undated = red with named offenders.
+- T-0748 baselines and fixture saves stay local-only; re-approve only with the user's OK.
+- GATE.md row E is GREEN on the fresh window-slot and visual runs; no layout ticket for the old 1920x1080 overlap.
 - CPU-heavy runs never alongside e2e; no two e2e at once.
 ## Otwarte pytania
-- Designer ticket for the pre-existing 1920x1080 `/dev/slots?activity=1` turn-actions-covers-hand-dock failure? Blocks row E from green.
-- Unticketed ideas: Senate `voterSeats` ignores Executive Order trade goods; `actionCardPool` / `deckPiles.entriesFromIds` multi-copy lore gap.
 - T-0785: user still to judge the tall/narrow combat hover card in a live game.
+- Unticketed ideas: Senate `voterSeats` ignores Executive Order trade goods; `actionCardPool` / `deckPiles.entriesFromIds` multi-copy lore gap.
 ## Pliki
 docs/PROGRESS.md
 docs/tickets/ (T-0748, T-0749, T-0767..T-0820)
