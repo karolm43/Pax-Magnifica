@@ -108,6 +108,15 @@ describe("real and possible votes", () => {
     expect(realVotes(make(), "missing")).toBe(0);
   });
 
+  it("counts conditional extra seats only with ready votes, unconditional seats always", () => {
+    const conditional = { p1: voter({ available: 6, extra: 0, extraIfVoting: 3 }) };
+    expect(realVotes(make({ voters: conditional }), "p1")).toBe(9);
+    const noReady = { p1: voter({ available: 0, extra: 0, extraIfVoting: 3 }) };
+    expect(realVotes(make({ voters: noReady }), "p1")).toBe(0);
+    const unconditional = { p1: voter({ available: 0, extra: 3, extraIfVoting: 3 }) };
+    expect(realVotes(make({ voters: unconditional }), "p1")).toBe(3);
+  });
+
   it("possible votes come from a ready Predictive Intelligence and stop at the cap", () => {
     const ready = { p1: voter({ predictive: { owned: true, ready: true, votes: 3 } }) };
     expect(possibleVotes(make({ voters: ready }), "p1")).toBe(3);
@@ -227,10 +236,25 @@ describe("the current ballot", () => {
     expect(ballotVotes(v, ["mr"], true, 0)).toBe(10);
     expect(ballotVotes(v, ["mr"], false, 0)).toBe(7);
     expect(ballotVotes(v, ["mr", "jord"], false, 2)).toBe(11);
-    expect(ballotVotes(v, [], false, 0)).toBe(1);
     expect(ballotVotes(voter({ singleVote: true, extra: 9 }), ["mr"], true, 4)).toBe(1);
     // A planet that is not the voter's adds nothing (the backend sends only that player's planets).
     expect(ballotVotes(v, ["jord", "unknown"], false, 0)).toBe(1 + 2);
+  });
+
+  it("uses conditional extra votes only with an ordinary vote (picked planet, Predictive or TG)", () => {
+    const v = voter({
+      extra: 0,
+      extraIfVoting: 3,
+      predictive: { owned: true, ready: true, votes: 3 },
+    });
+    expect(ballotVotes(v, [], false, 0)).toBe(0);
+    expect(ballotVotes(v, [], true, 0)).toBe(6);
+    expect(ballotVotes(v, [], false, 1)).toBe(4);
+    expect(ballotVotes(v, ["mr"], false, 0)).toBe(6 + 3);
+    // Unconditional extra votes (PAX Miscount Disclosed) still count on an empty ballot.
+    const unconditional = voter({ extra: 3, extraIfVoting: 3 });
+    expect(ballotVotes(unconditional, [], false, 0)).toBe(3);
+    expect(ballotVotes(unconditional, ["mr"], false, 0)).toBe(6 + 3);
   });
 
   it("counts the available votes shown under the ballot", () => {
@@ -238,6 +262,13 @@ describe("the current ballot", () => {
     expect(availableBallotVotes(v, 0)).toBe(10);
     expect(availableBallotVotes(v, 4)).toBe(14);
     expect(availableBallotVotes(voter({ predictive: { owned: true, ready: false, votes: 3 } }), 0)).toBe(6);
+    const conditional = voter({
+      extra: 0,
+      extraIfVoting: 3,
+      predictive: { owned: true, ready: true, votes: 3 },
+    });
+    expect(availableBallotVotes(conditional, 0)).toBe(6 + 3 + 3);
+    expect(availableBallotVotes(conditional, 4)).toBe(6 + 3 + 3 + 4);
   });
 
   it("says why Cast is disabled, and stays silent when it is not", () => {

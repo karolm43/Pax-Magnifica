@@ -196,14 +196,50 @@ def build_agenda_payload(state: GameState, registry: StaticDataRegistry) -> dict
     for pid in state.players:
         planets = agenda_phase.voting_planets(state, registry, pid)
         ready = sum(int(p["influence"]) for p in planets if not p["exhausted"])
+        no_extra = agenda_phase.no_additional_votes(state, pid)
+        # Representative Government (official or PAX) forbids additional votes:
+        # ``cast_vote`` refuses ``use_predictive``, so the preview must not offer it.
+        predictive_ready = (
+            agenda_phase.predictive_ready(state, pid, registry) and not no_extra
+        )
+        # The official card's value is the constant +3 (the toggle is gated by ``ready``);
+        # the PAX card reports 1 per structure and 0 without one. A law forbidding additional
+        # votes sends 0 so the toggle never implies a usable card.
+        predictive_votes = (
+            0
+            if no_extra
+            else (
+                agenda_phase.PREDICTIVE_VOTES
+                if not agenda_phase.predictive_exhausts_up_front(registry)
+                else agenda_phase.predictive_votes(state, registry, pid)
+            )
+        )
+        trade_goods_votes = agenda_phase.trade_goods_as_votes(state, pid)
+        # Conditional extras (Argent Zeal, ...) need an ordinary vote and ``votes_cast``
+        # computes them on the base before them: ready influence + Predictive Intelligence
+        # when offered and ready + trade goods as votes (Executive Order). ``extra`` is what
+        # core grants at base 0 (unconditional, e.g. PAX Miscount Disclosed); a law forbidding
+        # additional votes zeroes both entirely.
+        extra_base = (
+            ready + (predictive_votes if predictive_ready else 0) + trade_goods_votes
+        )
         voters[pid] = {
             "planets": planets,
             "available": ready,
             "total": sum(int(p["influence"]) for p in planets),
-            "extra": agenda_phase.extra_votes(state, registry, pid),
+            "extra": (
+                0
+                if no_extra
+                else agenda_phase.extra_votes(state, registry, pid)
+            ),
+            "extraIfVoting": (
+                0
+                if no_extra
+                else agenda_phase.extra_votes(state, registry, pid, base_votes=extra_base)
+            ),
             # Representative Government: dokładnie 1 głos, bez planet i dodatkowych głosów.
             "singleVote": agenda_phase.single_vote(state, pid),
-            "tradeGoodsVotes": agenda_phase.trade_goods_as_votes(state, pid),
+            "tradeGoodsVotes": trade_goods_votes,
             # ... plus commodities with the opt-in (Xander, RULES.md 62.25).
             "commoditiesVotes": agenda_phase.commodities_as_votes(state, pid),
             # Genetic Recombination (RULES.md 62.23): the outcome this voter must vote for.
@@ -212,14 +248,8 @@ def build_agenda_payload(state: GameState, registry: StaticDataRegistry) -> dict
             # Official +3; PAX 1 per structure on the game board (R67 §67.8, T-0111).
             "predictive": {
                 "owned": agenda_phase.PREDICTIVE_INTELLIGENCE in state.players[pid].technologies,
-                "ready": agenda_phase.predictive_ready(state, pid, registry),
-                # The official card's value is the constant +3 (the toggle is gated by ``ready``);
-                # the PAX card reports 1 per structure and 0 without one.
-                "votes": (
-                    agenda_phase.PREDICTIVE_VOTES
-                    if not agenda_phase.predictive_exhausts_up_front(registry)
-                    else agenda_phase.predictive_votes(state, registry, pid)
-                ),
+                "ready": predictive_ready,
+                "votes": predictive_votes,
                 # PAX text: exhausted when the votes are cast (then readied on a win), not on a
                 # losing outcome - the ballot toggle labels the option from this flag.
                 "exhaustUpFront": agenda_phase.predictive_exhausts_up_front(registry),

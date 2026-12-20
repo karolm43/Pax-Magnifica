@@ -46,12 +46,21 @@ export function seatState(agenda: AgendaPhaseData, id: string): SeatState {
   return "waiting";
 }
 
-/** Seats a player really holds: the cast vote, otherwise available + extra votes. */
+/**
+ * Votes a voter can bring: available influence plus extra votes (conditional extras only when
+ * there is at least one ready vote, unconditional ones always).
+ */
+export function voterSeats(voter: AgendaVoter | undefined): number {
+  if (!voter) return 0;
+  const extra = voter.available > 0 ? (voter.extraIfVoting ?? voter.extra) : voter.extra;
+  return voter.available + extra;
+}
+
+/** Seats a player really holds: the cast vote, otherwise the voter's available + extra votes. */
 export function realVotes(agenda: AgendaPhaseData, id: string): number {
   const vote = agenda.votes[id];
   if (vote) return clampSeats(vote.votes);
-  const voter: AgendaVoter | undefined = agenda.voters[id];
-  return clampSeats((voter?.available ?? 0) + (voter?.extra ?? 0));
+  return clampSeats(voterSeats(agenda.voters[id]));
 }
 
 /**
@@ -167,12 +176,21 @@ export function ballotVotes(
     .filter((p) => picked.includes(p.planet))
     .reduce((n, p) => n + p.influence, 0);
   const predictive = usePredictive && voter.predictive.ready ? voter.predictive.votes : 0;
-  return influence + voter.extra + predictive + tgSpent;
+  const base = influence + predictive + tgSpent;
+  // Conditional extra votes (Argent Zeal, ...) need at least one ordinary vote; unconditional
+  // ones (PAX Miscount Disclosed) apply even to an empty ballot.
+  const extra = base > 0 ? (voter.extraIfVoting ?? voter.extra) : voter.extra;
+  return base + extra;
 }
 
 /** The "of N available" number under the ballot. */
 export function availableBallotVotes(voter: AgendaVoter, tgMax: number): number {
-  return voter.available + voter.extra + (voter.predictive.ready ? voter.predictive.votes : 0) + tgMax;
+  return (
+    voter.available +
+    (voter.extraIfVoting ?? voter.extra) +
+    (voter.predictive.ready ? voter.predictive.votes : 0) +
+    tgMax
+  );
 }
 
 export type CastBlocker = "busy" | "reaction" | "no-outcome" | "no-votes" | "bound-outcome";

@@ -4,6 +4,7 @@ import { useGameData } from "@/state/useGameContext";
 import { DEFAULT_GAME_ID } from "@/config";
 import { useGameState } from "@/api/useGameState";
 import { useDeskPlayer } from "@/domains/game-shell/components/TurnControls/useDeskPlayer";
+import { voterSeats } from "@/domains/agenda/agendaView";
 import { playerName, playerRgb } from "@/domains/strategy/PlayerChip";
 import { filterPlayersWithAssignedFaction } from "@/entities/game/playerUtils";
 import { PlayerBoard } from "./board/PlayerBoard";
@@ -99,7 +100,7 @@ export function PlayerTab() {
           player={player}
           vpsToWin={vpsToWin}
           rank={vpRank(player, players)}
-          votes={voter ? voter.available + voter.extra : null}
+          votes={voter ? voterSeats(voter) : null}
           scouting={scouting}
         />
       </div>

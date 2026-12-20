@@ -930,8 +930,10 @@ export type AgendaVoter = {
   /** Wpływ gotowych planet (głosy do wydania). */
   available: number;
   total: number;
-  /** Dodatkowe głosy z efektów gry (dziś 0). */
+  /** Extra votes granted even with no ordinary vote (unconditional effects). */
   extra: number;
+  /** Extra votes granted when the ballot has at least one ordinary vote (conditional effects). */
+  extraIfVoting?: number;
   /** Predictive Intelligence: opcjonalne +3 głosy (decyzja gracza). */
   predictive: { owned: boolean; ready: boolean; votes: number; exhaustUpFront?: boolean };
   /** Representative Government: dokładnie 1 głos, bez planet i dodatkowych głosów. */

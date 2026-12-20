@@ -159,6 +159,203 @@ def test_trade_goods_buy_no_votes(registry: StaticDataRegistry) -> None:
     assert agenda_phase.extra_votes(out, registry, "p3") == 0
 
 
+@ruling("R_agenda_phase/rules-reference/5.1", "F_argent/zeal/3")
+def test_payload_extra_votes_use_the_ready_influence_as_base(
+    registry: StaticDataRegistry,
+) -> None:
+    """Argent Zeal needs ordinary votes: the preview counts them with ``ready`` as the base."""
+    from src.api import web_agenda
+
+    state = _state(registry, [LAW])
+    state.players["p1"].faction = "argent"
+    out = _reveal(state, registry)
+    payload = web_agenda.build_agenda_payload(out, registry)
+    assert payload is not None
+    voter = payload["voters"]["p1"]
+    ready = int(voter["available"])
+    assert ready > 0
+    assert voter["extra"] == agenda_phase.extra_votes(out, registry, "p1") == 0
+    assert voter["extraIfVoting"] == agenda_phase.extra_votes(
+        out, registry, "p1", base_votes=ready
+    )
+    assert voter["extraIfVoting"] == 3  # 3 players (Argent Zeal)
+
+    exhausted = out.clone()
+    exhausted.players["p1"].exhausted_planets = [
+        str(row["planet"]) for row in agenda_phase.voting_planets(out, registry, "p1")
+    ]
+    payload = web_agenda.build_agenda_payload(exhausted, registry)
+    assert payload is not None
+    assert payload["voters"]["p1"]["available"] == 0
+    assert payload["voters"]["p1"]["extra"] == 0
+    assert payload["voters"]["p1"]["extraIfVoting"] == 0
+
+
+@ruling("R_agenda_phase/rules-reference/5.1", "F_argent/zeal/3")
+def test_payload_extra_votes_base_includes_ready_predictive_votes(
+    registry: StaticDataRegistry,
+) -> None:
+    """Argent Zeal with no ready planets still adds votes when Predictive Intelligence is used."""
+    from src.api import web_agenda
+
+    state = _state(registry, [LAW])
+    state.players["p1"].faction = "argent"
+    state.players["p1"].technologies = [agenda_phase.PREDICTIVE_INTELLIGENCE]
+    out = _reveal(state, registry)
+    exhausted = out.clone()
+    exhausted.players["p1"].exhausted_planets = [
+        str(row["planet"]) for row in agenda_phase.voting_planets(out, registry, "p1")
+    ]
+    payload = web_agenda.build_agenda_payload(exhausted, registry)
+    assert payload is not None
+    voter = payload["voters"]["p1"]
+    assert voter["available"] == 0
+    assert voter["predictive"]["ready"] is True
+    base = int(voter["predictive"]["votes"])  # offered and ready: part of votes_cast base
+    assert voter["extra"] == 0
+    assert voter["extraIfVoting"] == agenda_phase.extra_votes(
+        exhausted, registry, "p1", base_votes=base
+    )
+    assert voter["extraIfVoting"] == 3
+    voted = agenda_phase.cast_vote(exhausted, registry, "p1", "for", [], use_predictive=True)
+    assert voted.agenda is not None
+    assert voted.agenda.votes["p1"].votes == base + voter["extraIfVoting"]
+
+
+@ruling("R_agenda_phase/rules-reference/5.1")
+def test_payload_offers_no_extra_votes_under_representative_government(
+    registry: StaticDataRegistry,
+) -> None:
+    """Official Representative Government: single vote, no extras, no Predictive Intelligence."""
+    from src.api import web_agenda
+
+    state = _state(registry, [LAW])
+    state.players["p1"].faction = "argent"
+    state.players["p1"].technologies = [agenda_phase.PREDICTIVE_INTELLIGENCE]
+    state.decks.agenda_laws = {"rep_govt": "for"}
+    out = _reveal(state, registry)
+    payload = web_agenda.build_agenda_payload(out, registry)
+    assert payload is not None
+    voter = payload["voters"]["p1"]
+    assert voter["singleVote"] is True
+    assert voter["extra"] == 0
+    assert voter["extraIfVoting"] == 0
+    assert voter["predictive"]["ready"] is False
+    assert voter["predictive"]["votes"] == 0  # no usable card under the law
+    assert agenda_phase.current_voter(out) == "p1"  # Argent Zeal: p1 votes first
+    with pytest.raises(ValueError, match="Representative Government"):
+        agenda_phase.cast_vote(out, registry, "p1", "for", [], use_predictive=True)
+
+
+@ruling("R_agenda_phase/rules-reference/5.1")
+def test_payload_offers_no_predictive_votes_under_pax_representative_government(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """PAX Representative Government (planet-count votes) also forbids additional votes."""
+    from src.api import web_agenda
+    from tests.pax_kit import bound_registry
+
+    state = _state(pax_registry, [LAW])
+    state.players["p1"].faction = "argent"
+    state.players["p1"].technologies = [agenda_phase.PREDICTIVE_INTELLIGENCE]
+    state.systems["101"].space_units["p1"] = {"pds": 1}  # PAX PI: one structure, ready
+    state.decks.agenda_laws = {"rep_govt": "for"}
+    with bound_registry(pax_registry):
+        out = _reveal(state, pax_registry)
+        assert agenda_phase.predictive_ready(out, "p1", pax_registry)
+        payload = web_agenda.build_agenda_payload(out, pax_registry)
+        assert agenda_phase.current_voter(out) == "p1"  # Argent Zeal: p1 votes first
+        with pytest.raises(ValueError, match="Representative Government"):
+            agenda_phase.cast_vote(out, pax_registry, "p1", "for", [], use_predictive=True)
+    assert payload is not None
+    voter = payload["voters"]["p1"]
+    assert voter["singleVote"] is False  # votes by planet count, not exactly 1
+    assert voter["extra"] == 0
+    assert voter["extraIfVoting"] == 0
+    assert voter["predictive"]["ready"] is False
+    assert voter["predictive"]["votes"] == 0  # no usable card under the law
+
+
+@ruling("R_agenda_phase/rules-reference/5.1", "F_keleres/odlynn-myrr-operation-archon/1")
+def test_payload_extra_base_includes_trade_goods_as_votes(
+    registry: StaticDataRegistry,
+) -> None:
+    """Executive Order TG-only ballot still triggers conditional extra votes (Operation Archon)."""
+    from src.api import web_agenda
+    from src.core.game_events import Duration
+    from src.core.game_state import ActiveEffect
+    from src.core.hooks.factions.keleres import ARCHON
+
+    state = _state(registry, [LAW])
+    out = _reveal(state, registry)
+    assert out.agenda is not None
+    out.agenda.executive = "p1"
+    out.players["p1"].trade_goods = 2
+    out.players["p1"].exhausted_planets = [
+        str(row["planet"]) for row in agenda_phase.voting_planets(out, registry, "p1")
+    ]
+    out.active_effects.append(
+        ActiveEffect(
+            id="archon",
+            key=ARCHON,
+            scope=Duration.AGENDA.value,
+            owner="p1",
+            data={
+                "votes": 3,
+                "outcome": "for",
+                "agenda": out.agenda.agenda_id,
+                "done": False,
+            },
+        )
+    )
+    payload = web_agenda.build_agenda_payload(out, registry)
+    assert payload is not None
+    voter = payload["voters"]["p1"]
+    assert voter["available"] == 0
+    assert voter["tradeGoodsVotes"] == 2
+    assert voter["extra"] == 0
+    assert voter["extraIfVoting"] == 3
+    out = agenda_phase.abstain(out, registry, "p3")  # p1 votes next
+    voted = agenda_phase.cast_vote(out, registry, "p1", "for", [], trade_goods=1)
+    assert voted.agenda is not None
+    assert voted.agenda.votes["p1"].votes == 1 + voter["extraIfVoting"]
+
+
+def test_payload_unconditional_extra_votes_count_with_no_ready_planets(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """PAX Miscount Disclosed grants 1 vote per player even with an empty ballot (base 0)."""
+    from src.api import web_agenda
+    from src.core.game_events import Duration
+    from src.core.game_state import ActiveEffect
+    from src.core.hooks.agendas_pax_1 import MISCOUNT_EXTRA
+    from tests.pax_kit import bound_registry
+
+    state = _state(pax_registry, [LAW])
+    with bound_registry(pax_registry):
+        out = _reveal(state, pax_registry)
+        assert out.agenda is not None
+        out.active_effects.append(
+            ActiveEffect(
+                id="miscount-extra",
+                key=MISCOUNT_EXTRA,
+                scope=Duration.PHASE.value,
+                owner="p1",
+                data={"law": out.agenda.agenda_id},
+            )
+        )
+        out.players["p1"].exhausted_planets = [
+            str(row["planet"]) for row in agenda_phase.voting_planets(out, pax_registry, "p1")
+        ]
+        assert agenda_phase.extra_votes(out, pax_registry, "p1", base_votes=0) == 3
+        payload = web_agenda.build_agenda_payload(out, pax_registry)
+    assert payload is not None
+    voter = payload["voters"]["p1"]
+    assert voter["available"] == 0
+    assert voter["extra"] == 3
+    assert voter["extraIfVoting"] == 3
+
+
 @ruling("R_agenda_phase/rules-reference/13")
 def test_abstaining_exhausts_nothing(registry: StaticDataRegistry) -> None:
     out = agenda_phase.abstain(_voting(registry), registry, "p3")

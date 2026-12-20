@@ -1,3 +1,4 @@
+import { voterSeats } from "@/domains/agenda/agendaView";
 import type { NamedKind } from "@/domains/game-shell/components/ActivityPanel/Named";
 import type { AgendaPhaseData, Objective, PlayerData } from "@/entities/data/types";
 import type { EmpireStats } from "./empireStats";
@@ -128,7 +129,7 @@ function phaseTips(ctx: TipContext): Tip[] {
     });
   } else if (phase.startsWith("agenda") && agenda) {
     const voter = agenda.voters[player.discordId];
-    const votes = voter ? voter.available + voter.extra : 0;
+    const votes = voterSeats(voter);
     const place = agenda.voteOrder.indexOf(player.discordId);
     if (agenda.blocked.includes(player.discordId)) {
       tips.push({ id: "blocked", tone: "warn", text: "You cannot vote on this agenda." });

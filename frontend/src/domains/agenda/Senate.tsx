@@ -8,6 +8,7 @@ import {
   realVotes,
   seatPlaces,
   seatState,
+  voterSeats,
   votingOrder,
   type SeatPlace,
 } from "./agendaView";
@@ -64,7 +65,7 @@ function SenateSeat({
   const voter = agenda.voters[id];
   const isSpeaker = id === agenda.speakerId;
   const possible = possibleVotes(agenda, id);
-  const toSpend = (voter?.available ?? 0) + (voter?.extra ?? 0);
+  const toSpend = voterSeats(voter);
   return (
     <li
       className={styles.seat}
