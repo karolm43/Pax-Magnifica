@@ -48,8 +48,11 @@ import { getActionCard } from "@/entities/lookup/actionCards";
 import { getTechData } from "@/entities/lookup/tech";
 import { getAgenda } from "@/entities/lookup/agendas";
 import { getBreakthroughData } from "@/entities/lookup/breakthroughs";
+import { getPlanetData } from "@/entities/lookup/planets";
+import { getGenericUnitDataByAsyncId, getUnitData } from "@/entities/lookup/units";
 import { promissoryNotes } from "@/entities/data/promissoryNotes";
 import { Named, hintFor, plotName } from "./Named";
+import { phaseName } from "./activityTree";
 
 /** Faction names that can appear mid-game by a flip (RULES.md 62.30). */
 const FACTION_NAMES: Record<string, string> = {
@@ -156,6 +159,12 @@ function exploreCardName(id: string | null): string {
   return getExploration(id)?.name ?? prettifyId(id);
 }
 
+/** Shared unit plural rule: "2 cruisers", "1 carrier", "3 infantry". */
+function unitNoun(value: string, count: number): string {
+  const base = resolveUnitName(value).toLowerCase();
+  return base === "infantry" || Math.abs(count) <= 1 || base.endsWith("s") ? base : `${base}s`;
+}
+
 /** "2 cruisers, 1 carrier" - counts by unit type from a set of facts (T-0274), each name a hoverable `Named` (T-0585). */
 function unitList(facts: ActivityFact[], types: readonly string[]): ReactNode | null {
   const counts = new Map<string, number>();
@@ -167,17 +176,31 @@ function unitList(facts: ActivityFact[], types: readonly string[]): ReactNode | 
   if (counts.size === 0) return null;
   return (
     <>
-      {[...counts.entries()].map(([unit, n], index) => {
-        const name = resolveUnitName(unit).toLowerCase();
-        const noun = `${name}${n > 1 && !name.endsWith("s") ? "s" : ""}`;
-        return (
-          <span key={unit}>
-            {index > 0 ? ", " : ""}
-            {n} <Named kind="unit" id={unit}>{noun}</Named>
-          </span>
-        );
-      })}
+      {[...counts.entries()].map(([unit, n], index) => (
+        <span key={unit}>
+          {index > 0 ? ", " : ""}
+          {n} <Named kind="unit" id={unit}>{unitNoun(unit, n)}</Named>
+        </span>
+      ))}
     </>
+  );
+}
+
+/** Faction display name from the flip table, else a prettified id. */
+function factionLabel(id: string | null | undefined): string {
+  return id ? FACTION_NAMES[id] ?? prettifyId(id) : "";
+}
+
+/** The promissory note with this alias, if any. */
+function findPromissoryNote(id: string) {
+  return promissoryNotes.find((n) => n.alias === id);
+}
+
+/** A named system node with its planet hover hint, or null when no position is known. */
+function systemNode(ctx: ActivityContext, position: string | null | undefined): ReactNode {
+  if (!position) return null;
+  return (
+    <Named kind="system" id={position} name={ctx.systemName(position)} systemText={ctx.systemHint(position)} />
   );
 }
 
@@ -196,6 +219,14 @@ function componentName(id: string, kind: string | null): ReactNode {
   if (kind === "relic") {
     return <b>{getRelicData(id)?.name ?? resolveCardName("CARD_PLAY_RELIC", id)}</b>;
   }
+  if (id.startsWith("planet:")) {
+    const planetId = id.slice("planet:".length);
+    const planet = getPlanetData(planetId);
+    if (planet?.legendaryAbilityName) {
+      return <Named kind="legendary" id={planetId} name={planet.legendaryAbilityName} />;
+    }
+    if (planet) return <Named kind="planet" id={planetId} name={planet.name} />;
+  }
   const leader = getLeaderById(id);
   if (leader) return <Named kind="leader" id={id} name={leader.name} />;
   const ability = getAbility(id);
@@ -208,14 +239,12 @@ function componentName(id: string, kind: string | null): ReactNode {
   const breakthrough = getBreakthroughData(id);
   if (breakthrough) return <b>{breakthrough.name}</b>;
   if (getRelicData(id)) return <b>{resolveCardName("CARD_PLAY_RELIC", id)}</b>;
+  const unit = getUnitData(id) ?? getGenericUnitDataByAsyncId(id);
+  if (kind === "unit" || unit) {
+    return <Named kind="unit" id={id} name={unit?.name ?? resolveUnitName(id)} />;
+  }
   // No static entry for this id: say "a component" rather than print a raw id (T-0274 review).
   return <i>a component</i>;
-}
-
-function phaseLabel(phase: string | null): string {
-  if (!phase) return "";
-  const words = phase.replace(/[._]+/g, " ").trim().toLowerCase();
-  return words ? words[0].toUpperCase() + words.slice(1) : "";
 }
 
 /** Gracz w opisie zdarzenia: logo frakcji w obwódce koloru + nazwa w jego kolorze (``PlayerTag``). */
@@ -297,6 +326,21 @@ export function revealOutcomeText(outcome: string | null | undefined): string {
   return REVEAL_OUTCOME[outcome] ?? prettifyId(outcome).toLowerCase();
 }
 
+/** A ``<kind>:<id>`` reveal source (feed fact and CardRevealBanner) resolved from the catalog. */
+export function revealSource(
+  value: string | null | undefined,
+): { kind: string; id: string; name: string } | null {
+  if (!value) return null;
+  const [kind, id = ""] = value.split(":");
+  const name =
+    kind === "action_card"
+      ? resolveCardName("CARD_PLAY_ACTION_CARD", id)
+      : kind === "leaders"
+        ? getLeaderById(id)?.name ?? prettifyId(id)
+        : prettifyId(id || kind);
+  return name ? { kind, id, name } : null;
+}
+
 /** Where an exploration reveal happened: " on <planet>", or " in <system>" for a frontier
  *  (position only). Absent on old facts and engine reveals - renders nothing then. */
 function revealPlace(fact: ActivityFact, ctx: ActivityContext): ReactNode {
@@ -320,12 +364,10 @@ function revealPlace(fact: ActivityFact, ctx: ActivityContext): ReactNode {
 
 /** "2 cruisers" - a counted unit type (the same plural rule as ``unitList``), hoverable via `Named` (T-0585). */
 function unitCount(delta: number, value: string): ReactNode {
-  const base = resolveUnitName(value).toLowerCase();
   const n = Math.abs(delta);
-  const noun = base === "infantry" || n <= 1 || base.endsWith("s") ? base : `${base}s`;
   return (
     <>
-      {n} <Named kind="unit" id={value}>{noun}</Named>
+      {n} <Named kind="unit" id={value}>{unitNoun(value, n)}</Named>
     </>
   );
 }
@@ -447,16 +489,12 @@ function legendaryAbilityText(fact: ActivityFact, ctx: ActivityContext): ReactNo
       used <Named kind="planet" id={planetId} name={planetName} />
     </>
   );
-  const systemNode = (pos: string | null | undefined) =>
-    pos ? (
-      <Named kind="system" id={pos} name={ctx.systemName(pos)} systemText={ctx.systemHint(pos)} />
-    ) : null;
   const ship = unitCount(1, fact.detail ?? "cruiser");
   if (fact.value === "echo") {
     return (
       <>
         {used}: placed a frontier token
-        {fact.position && <> in {systemNode(fact.position)}</>}
+        {fact.position && <> in {systemNode(ctx, fact.position)}</>}
       </>
     );
   }
@@ -464,8 +502,8 @@ function legendaryAbilityText(fact: ActivityFact, ctx: ActivityContext): ReactNo
     return (
       <>
         {used}: moved {ship}
-        {fact.source_position && <> from {systemNode(fact.source_position)}</>}
-        {fact.position && <> to {systemNode(fact.position)}</>}
+        {fact.source_position && <> from {systemNode(ctx, fact.source_position)}</>}
+        {fact.position && <> to {systemNode(ctx, fact.position)}</>}
       </>
     );
   }
@@ -496,7 +534,7 @@ function legendaryAbilityText(fact: ActivityFact, ctx: ActivityContext): ReactNo
   return (
     <>
       {used}: placed {ship}
-      {fact.position && <> in {systemNode(fact.position)}</>}
+      {fact.position && <> in {systemNode(ctx, fact.position)}</>}
     </>
   );
 }
@@ -541,7 +579,7 @@ function explicitFactHeadline(fact: ActivityFact, a: Activity, ctx: ActivityCont
       return fact.detail
         ? <>Round {fact.detail} begins</>
         : fact.value
-          ? <>{phaseLabel(fact.value)} phase begins</>
+          ? <>{phaseName(fact.value)} phase begins</>
           : null;
     case "speaker":
       return who ? <>{who} became Speaker</> : null;
@@ -898,7 +936,7 @@ function headlineFor(
         </>
       );
     case "phase.start":
-      return <>{phaseLabel(a.subject)} phase begins</>;
+      return <>{phaseName(a.subject ?? "")} phase begins</>;
     case "round.start":
       return <>Round {a.subject} begins</>;
     case "speaker.set":
@@ -935,7 +973,7 @@ function headlineFor(
       return reactionsPassedLine(ctx, ids, a.subject);
     }
     case "setup.faction":
-      return <>{prettifyId(a.subject ?? "")} joined the table</>;
+      return <>{factionLabel(a.subject)} joined the table</>;
     case "setup.home":
       return <>{actor} set up their home</>;
     case "strategy.pick":
@@ -1014,7 +1052,7 @@ function headlineFor(
       return (
         <>
           {actor} took control of{" "}
-          {a.detail ? <Named kind="planet" id={a.detail} name={resolvePlanetName(a.detail)} /> : <i>a planet</i>}
+          {a.subject ? <Named kind="planet" id={a.subject} name={resolvePlanetName(a.subject)} /> : <i>a planet</i>}
         </>
       );
     case "tactical.component": {
@@ -1030,17 +1068,10 @@ function headlineFor(
       );
     }
     case "component.use":
-      // Lider / zdolność frakcji / przełom jako akcja komponentu (RULES.md 61.3).
+      // Leader / faction ability / breakthrough / unit as a component play (RULES.md 61.3).
       return (
         <>
-          {actor} used{" "}
-          {a.detail === "leader" ? (
-            <Named kind="leader" id={a.subject ?? ""} name={getLeaderById(a.subject ?? "")?.name ?? prettifyId(a.subject ?? "")} />
-          ) : a.detail === "technology" ? (
-            <Named kind="tech" id={a.subject ?? ""} name={resolveTechName(a.subject ?? "")} />
-          ) : (
-            <i>{prettifyId(a.subject ?? "")}</i>
-          )}
+          {actor} used {componentName(a.subject ?? "", a.detail)}
         </>
       );
     case "promissory.play":
@@ -1051,12 +1082,21 @@ function headlineFor(
           <Named kind="promissory" id={a.subject ?? ""} name={resolveCardName("CARD_PLAY_PROMISSORY_NOTE", a.subject ?? "")} />
         </>
       );
-    case "tech.exhaust":
+    case "tech.exhaust": {
+      // Host toggle: the fact names the affected player and whether it was exhausted or readied.
+      const change = a.facts.find(
+        (f) =>
+          (f.type === "tech_exhausted" || f.type === "tech_readied") &&
+          (!a.subject || f.value === a.subject),
+      );
+      const verb = change?.type === "tech_readied" ? "readied" : "exhausted";
       return (
         <>
-          {actor} exhausted <Named kind="tech" id={a.subject ?? ""} name={resolveTechName(a.subject ?? "")} />
+          {name(ctx, change?.player_id ?? a.actor_id)} {verb}{" "}
+          <Named kind="tech" id={a.subject ?? ""} name={resolveTechName(a.subject ?? "")} />
         </>
       );
+    }
     case "tech.research":
       // T-0274: a research the label did not name reads "researched Gravity Drive".
       return (
@@ -1078,13 +1118,18 @@ function headlineFor(
           {actor} used <Named kind="tech" id={a.subject ?? ""} name={resolveTechName(a.subject ?? "")} />
         </>
       );
-    case "leader.state":
+    case "leader.state": {
+      // Host toggle: the leader fact names the affected player, not the active one.
+      const change = a.facts.find(
+        (f) => f.type === "leader" && (!a.subject || f.value === a.subject),
+      );
       return (
         <>
-          {actor} {a.detail ?? "updated"}{" "}
+          {name(ctx, change?.player_id ?? a.actor_id)} {change?.detail ?? a.detail ?? "updated"}{" "}
           <Named kind="leader" id={a.subject ?? ""} name={getLeaderById(a.subject ?? "")?.name ?? prettifyId(a.subject ?? "")} />
         </>
       );
+    }
     case "combat.start":
       return (
         <>
@@ -1258,7 +1303,7 @@ function headlineFor(
     case "agenda.vote":
       return (
         <>
-          {actor} cast{a.detail ? <> <b>{a.detail}</b></> : " "}votes for{" "}
+          {actor} cast{a.detail ? <> <b>{a.detail}</b> </> : " "}votes for{" "}
           <b>{agendaOutcomeName(ctx, a.subject)}</b>
         </>
       );
@@ -1452,7 +1497,7 @@ function describeFact(
         text: fact.detail ? (
           <>Round {fact.detail} begins</>
         ) : (
-          <>{phaseLabel(fact.value)} phase begins</>
+          <>{phaseName(fact.value ?? "")} phase begins</>
         ),
       };
     case "tg":
@@ -1601,7 +1646,7 @@ function describeFact(
       };
     }
     case "planet_gained":
-      if (a.action === "tactical.capture" && fact.value === a.detail) return null;
+      if (a.action === "tactical.capture" && fact.value === a.subject) return null;
       return {
         key,
         tone: "good",
@@ -1818,14 +1863,17 @@ function describeFact(
         ),
       };
     case "card_reveal_source": {
-      const [kind, id] = (fact.value ?? "").split(":");
-      const source =
-        kind === "action_card" ? (
-          <Named kind="actionCard" id={id ?? ""} name={resolveCardName("CARD_PLAY_ACTION_CARD", id ?? "")} />
+      const source = revealSource(fact.value);
+      if (!source) return null;
+      const node =
+        source.kind === "action_card" ? (
+          <Named kind="actionCard" id={source.id} name={source.name} />
+        ) : source.kind === "leaders" ? (
+          <Named kind="leader" id={source.id} name={source.name} />
         ) : (
-          <>{prettifyId(id ?? "")}</>
+          source.name
         );
-      return { key, tone: "card", text: <>Revealed by {source}</> };
+      return { key, tone: "card", text: <>Revealed by {node}</> };
     }
     case "relic_fragment":
       return {
@@ -2108,7 +2156,7 @@ function describeFact(
     case "rider": {
       // Action-card riders and the Keleres Rider promissory note (RULES.md 62.25).
       const id = fact.value ?? "";
-      const note = promissoryNotes.find((n) => n.alias === id);
+      const note = findPromissoryNote(id);
       return {
         key,
         tone: "card",
@@ -2128,7 +2176,7 @@ function describeFact(
     case "rider_settled": {
       // R_agenda_phase notes/8-9: the rider resolved after the outcome (delta 1 = correct).
       const id = fact.value ?? "";
-      const note = promissoryNotes.find((n) => n.alias === id);
+      const note = findPromissoryNote(id);
       return {
         key,
         tone: delta > 0 ? "good" : "bad",
@@ -2195,7 +2243,7 @@ function describeFact(
       // names itself instead of falling back to "an exploration card".
       const id = fact.value ?? "";
       const leader = getLeaderById(id);
-      const note = leader ? undefined : promissoryNotes.find((n) => n.alias === id);
+      const note = leader ? undefined : findPromissoryNote(id);
       const agenda = leader || note ? undefined : getAgenda(id);
       const card = leader ? (
         <Named kind="leader" id={id} name={leader.name} />
@@ -2222,9 +2270,6 @@ function describeFact(
       // Creuss wormhole tokens (RULES.md 62.19): placed / moved / returned, in a system.
       if (isCreussWormholeToken(fact.value) && fact.position) {
         const name = wormholeTokenName(fact.value);
-        const system = (position: string) => (
-          <Named kind="system" id={position} name={ctx.systemName(position)} systemText={ctx.systemHint(position)} />
-        );
         const pair = a.facts.find(
           (x) =>
             x.value === fact.value &&
@@ -2234,18 +2279,18 @@ function describeFact(
         if (fact.type === "faction_token_removed") {
           // A move is described once, by its "placed" half.
           if (pair) return null;
-          return { key, tone: "bad", text: <>{name} returned to reinforcements from {system(fact.position)}</> };
+          return { key, tone: "bad", text: <>{name} returned to reinforcements from {systemNode(ctx, fact.position)}</> };
         }
         return {
           key,
           tone: "info",
           text: pair?.position ? (
             <>
-              {prefix}moved the {name} from {system(pair.position)} to {system(fact.position)}
+              {prefix}moved the {name} from {systemNode(ctx, pair.position)} to {systemNode(ctx, fact.position)}
             </>
           ) : (
             <>
-              {prefix}placed the {name} in {system(fact.position)}
+              {prefix}placed the {name} in {systemNode(ctx, fact.position)}
             </>
           ),
         };
@@ -2253,12 +2298,9 @@ function describeFact(
       // Empyrean Void Tether (RULES.md 62.20): a token on the BORDER of two systems.
       const border = tetherBorder(fact);
       if (border) {
-        const system = (position: string) => (
-          <Named kind="system" id={position} name={ctx.systemName(position)} systemText={ctx.systemHint(position)} />
-        );
         const between = ([p, q]: [string, string]) => (
           <>
-            {system(p)} and {system(q)}
+            {systemNode(ctx, p)} and {systemNode(ctx, q)}
           </>
         );
         const other = a.facts.find(
@@ -2290,17 +2332,14 @@ function describeFact(
       // Sever (Crimson Rebellion note, RULES.md 62.28): the token lies in a system.
       if (fact.value === SEVER_TOKEN && fact.position) {
         const where = fact.position;
-        const system = (
-          <Named kind="system" id={where} name={ctx.systemName(where)} systemText={ctx.systemHint(where)} />
-        );
         return {
           key,
           tone: "info",
           text:
             fact.type === "faction_token" ? (
-              <>Sever token placed in {system}: its wormholes have no effect during movement</>
+              <>Sever token placed in {systemNode(ctx, where)}: its wormholes have no effect during movement</>
             ) : (
-              <>Sever token removed from {system}</>
+              <>Sever token removed from {systemNode(ctx, where)}</>
             ),
         };
       }
@@ -2334,9 +2373,6 @@ function describeFact(
       if (!fact.position) return null;
       const type = fact.value ?? "";
       const name = `${type.charAt(0).toUpperCase()}${type.slice(1)} wormhole`;
-      const system = (position: string) => (
-        <Named kind="system" id={position} name={ctx.systemName(position)} systemText={ctx.systemHint(position)} />
-      );
       const pair = a.facts.find(
         (x) =>
           x.value === fact.value &&
@@ -2346,18 +2382,18 @@ function describeFact(
       );
       if (fact.type === "unit_wormhole_removed") {
         if (pair) return null; // a move is described once, by its "appeared" half
-        return { key, tone: "bad", text: <>{name} in {system(fact.position)} closed</> };
+        return { key, tone: "bad", text: <>{name} in {systemNode(ctx, fact.position)} closed</> };
       }
       return {
         key,
         tone: "info",
         text: pair?.position ? (
           <>
-            {name} moved with the ship from {system(pair.position)} to {system(fact.position)}
+            {name} moved with the ship from {systemNode(ctx, pair.position)} to {systemNode(ctx, fact.position)}
           </>
         ) : (
           <>
-            {name} opened in {system(fact.position)}
+            {name} opened in {systemNode(ctx, fact.position)}
           </>
         ),
       };
@@ -2478,15 +2514,12 @@ function describeFact(
       };
     }
     case "eanautic_dive": {
-      const system = (position: string) => (
-        <Named kind="system" id={position} name={ctx.systemName(position)} systemText={ctx.systemHint(position)} />
-      );
       return {
         key,
         tone: "info",
         text: (
           <>
-            {prefix}Eanautic dived from {system(fact.value ?? "")} home to {system(fact.detail ?? "")}
+            {prefix}Eanautic dived from {systemNode(ctx, fact.value ?? "")} home to {systemNode(ctx, fact.detail ?? "")}
           </>
         ),
       };
@@ -2517,15 +2550,12 @@ function describeFact(
     }
     case "icon_rally": {
       // The Icon (Last Bastion breakthrough): the produced ships were placed in another system.
-      const system = (position: string) => (
-        <Named kind="system" id={position} name={ctx.systemName(position)} systemText={ctx.systemHint(position)} />
-      );
       return {
         key,
         tone: "info",
         text: (
           <>
-            {prefix}rallied the ships produced in {system(fact.value ?? "")} to {system(fact.detail ?? "")}
+            {prefix}rallied the ships produced in {systemNode(ctx, fact.value ?? "")} to {systemNode(ctx, fact.detail ?? "")}
           </>
         ),
       };
@@ -2538,21 +2568,18 @@ function describeFact(
       const count = delta || 1;
       const active = fact.value === "active";
       const breach = count > 1 ? "breaches" : "breach";
-      const system = (
-        <Named kind="system" id={where} name={ctx.systemName(where)} systemText={ctx.systemHint(where)} />
-      );
       return {
         key,
         tone: "info",
         text:
           fact.type === "breach_flipped" ? (
             <>
-              {count} {breach} in {system} became {active ? "active" : "inactive"}
+              {count} {breach} in {systemNode(ctx, where)} became {active ? "active" : "inactive"}
             </>
           ) : (
             <>
               {count} {active ? "active" : "inactive"} {breach}{" "}
-              {fact.type === "breach_placed" ? "placed in" : "removed from"} {system}
+              {fact.type === "breach_placed" ? "placed in" : "removed from"} {systemNode(ctx, where)}
             </>
           ),
       };
@@ -2606,15 +2633,12 @@ function describeFact(
     }
     case "crimson_swap": {
       // Ahk Ravin: two ships of this player traded places (a swap, not a move).
-      const system = (position: string) => (
-        <Named kind="system" id={position} name={ctx.systemName(position)} systemText={ctx.systemHint(position)} />
-      );
       return {
         key,
         tone: "info",
         text: (
           <>
-            {prefix}swapped ships between {system(fact.value ?? "")} and {system(fact.detail ?? "")}
+            {prefix}swapped ships between {systemNode(ctx, fact.value ?? "")} and {systemNode(ctx, fact.detail ?? "")}
           </>
         ),
       };
@@ -2636,9 +2660,6 @@ function describeFact(
     }
     case "survival_instinct": {
       // Survival Instinct: ships moved into the active system from an adjacent one.
-      const system = (position: string) => (
-        <Named kind="system" id={position} name={ctx.systemName(position)} systemText={ctx.systemHint(position)} />
-      );
       const count = delta || 1;
       return {
         key,
@@ -2646,7 +2667,7 @@ function describeFact(
         text: (
           <>
             {prefix}Survival Instinct: {count} {count === 1 ? "ship" : "ships"} moved from{" "}
-            {system(fact.detail ?? "")} into {system(fact.value ?? "")}
+            {systemNode(ctx, fact.detail ?? "")} into {systemNode(ctx, fact.value ?? "")}
           </>
         ),
       };
@@ -2736,20 +2757,18 @@ function describeFact(
           </>
         ),
       };
-    case "faction_flipped": {
+    case "faction_flipped":
       // Puppets of the Blade -> The Blade's Orchestra: the Firmament becomes the Obsidian.
-      const label = (id: string | null | undefined) => (id ? FACTION_NAMES[id] ?? prettifyId(id) : "");
       return {
         key,
         tone: "good",
         text: (
           <>
-            {prefix}became <b>{label(fact.value)}</b>
-            {fact.detail ? <> (was {label(fact.detail)})</> : null} - the home system flipped
+            {prefix}became <b>{factionLabel(fact.value)}</b>
+            {fact.detail ? <> (was {factionLabel(fact.detail)})</> : null} - the home system flipped
           </>
         ),
       };
-    }
     case "obsidian_fx":
       return null; // board effect only (The Blade's Orchestra / Seethe - KeyMoments)
     case "planet_destroyed": {
@@ -2812,8 +2831,7 @@ function describeFact(
         ),
       };
     case "gravity_drive": {
-      const source =
-        fact.detail === "relics:dominusorb" ? "Dominus Orb" : "Gravity Drive";
+      const source = fact.detail ? resolveEffectName(fact.detail) : resolveTechName("gd");
       return {
         key,
         tone: "info",

@@ -4,12 +4,11 @@ import { useOtherWindowOpen } from "@/domains/offers/DecisionColumn";
 import { useActivityFeed, type ActivityEntry } from "@/api/useBoardEditor";
 import { getExploration } from "@/entities/lookup/explorations";
 import { getActionCard } from "@/entities/lookup/actionCards";
-import { getLeaderById } from "@/entities/lookup/leaders";
 import { prettifyId, resolvePlanetName } from "../GameEventPanel/eventFormatting";
 import { CardFace } from "@/domains/exploration/ExplorationOverlay";
 import { ActionCardDetailsCard } from "@/domains/cards/components/ActionCardDetailsCard";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
-import { playerName, revealOutcomeText, type ActivityContext } from "./describeActivity";
+import { playerName, revealOutcomeText, revealSource, type ActivityContext } from "./describeActivity";
 import { useActivityContext } from "./useActivityContext";
 import classes from "./CardRevealBanner.module.css";
 
@@ -25,15 +24,6 @@ export type RevealView = {
   position?: string | null;
 };
 
-/** Name of a ``<kind>:<id>`` reveal source from the catalog. */
-function sourceName(value: string | null | undefined): string | null {
-  if (!value) return null;
-  const [kind, id = ""] = value.split(":");
-  if (kind === "action_card") return getActionCard(id)?.name ?? prettifyId(id);
-  if (kind === "leaders") return getLeaderById(id)?.name ?? prettifyId(id);
-  return prettifyId(id || kind);
-}
-
 /** The reveal carried by an Activity entry (``card_revealed`` facts), or null. */
 export function revealFrom(entry: ActivityEntry): RevealView | null {
   const facts = entry.activity.facts;
@@ -48,7 +38,7 @@ export function revealFrom(entry: ActivityEntry): RevealView | null {
   return {
     seq: entry.seq,
     player: first?.player_id ?? entry.activity.actor_id,
-    source: sourceName(source?.value),
+    source: revealSource(source?.value)?.name ?? null,
     cards,
     planet: placed?.planet ?? null,
     position: placed?.position ?? null,

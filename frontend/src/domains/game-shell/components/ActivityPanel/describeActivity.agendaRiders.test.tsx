@@ -65,4 +65,13 @@ describe("describeActivity — agenda voting (T-0418)", () => {
     render(<>{described.headline}</>);
     expect(document.body.textContent ?? "").toMatch(/abstained/);
   });
+
+  it("a counted vote keeps a space between the number and votes", () => {
+    const described = describeActivity(
+      { ...activity("agenda.vote"), detail: "3", subject: "for" },
+      ctx,
+    );
+    render(<>{described.headline}</>);
+    expect(document.body.textContent ?? "").toMatch(/cast 3 votes for For/);
+  });
 });

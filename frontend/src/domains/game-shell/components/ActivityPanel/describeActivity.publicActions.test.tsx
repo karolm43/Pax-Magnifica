@@ -185,12 +185,29 @@ describe("describeActivity — public actions reach the feed (T-0274)", () => {
         facts: [
           { type: "units", player_id: "p1", value: "cruiser", delta: 2 },
           { type: "units", player_id: "p1", value: "carrier", delta: 1 },
+          { type: "units", player_id: "p1", value: "infantry", delta: 2 },
           // An upgrade consumes a ship in the same commit; only gains belong in the headline.
           { type: "units", player_id: "p1", value: "destroyer", delta: -1 },
         ],
       }),
     );
-    expect(headline).toHaveTextContent("Red produced 2 cruisers, 1 carrier in Mecatol Rex");
+    expect(headline).toHaveTextContent(
+      "Red produced 2 cruisers, 1 carrier, 2 infantry in Mecatol Rex",
+    );
+  });
+
+  it("capture names the planet from subject and skips the duplicate planet_gained line", () => {
+    const { headline, lines } = renderEntry(
+      activity({
+        action: "tactical.capture",
+        subject: "lodor",
+        detail: SYSTEM,
+        facts: [{ type: "planet_gained", player_id: "p1", value: "lodor" }],
+      }),
+    );
+    expect(headline).toHaveTextContent("Red took control of Lodor");
+    expect(headline.textContent).not.toMatch(/of 112/);
+    expect(lines.join(" ")).not.toContain("gained Lodor");
   });
 
   it("a score names the objective and the points", () => {

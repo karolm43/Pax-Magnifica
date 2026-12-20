@@ -100,6 +100,18 @@ describe("describeActivity — setup HOME and automatic reveal (T-0593)", () => 
     );
   });
 
+  it("setup.faction names a flipped faction like faction_flipped does", () => {
+    renderActivity(
+      activity({
+        action: "setup.faction",
+        actor_id: null,
+        subject: "obsidian",
+        facts: [],
+      }),
+    );
+    expect(screen.getByRole("heading")).toHaveTextContent("The Obsidian joined the table");
+  });
+
   it("a quiet commit closing setup is headed by the Custodians placement", () => {
     const view = renderActivity(
       activity({

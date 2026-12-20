@@ -1,7 +1,7 @@
 ---
 id: T-0769
 title: Activity feed text - capture names the planet, vote spacing, component and reveal-source names, infantry plural, host toggles
-status: open
+status: done
 owner: builder
 scope: frontend
 created: 2026-12-19
@@ -90,3 +90,48 @@ npx vitest --run src/domains/game-shell/components/ActivityPanel
 - `src/**` (backend; T-0768 owns `activity.py`).
 - `ActivityPanel.tsx`, `RecentActivity.tsx` (T-0773 owns render performance and `displayName`).
 - Visual styling of the feed.
+
+## Result
+
+Changed files:
+- `frontend/src/domains/game-shell/components/ActivityPanel/describeActivity.tsx`
+  - Capture reads `a.subject` (headline and `planet_gained` suppression).
+  - `agenda.vote` spaces the count from "votes".
+  - Shared `unitNoun` plural rule (`infantry` never takes an s) used by `unitList` and `unitCount`.
+  - `component.use` routed through `componentName`; `componentName` gained unit (`getUnitData` name / `resolveUnitName`) and `planet:<id>` (`legendaryAbilityName`, else planet name) branches.
+  - Exported shared `revealSource` helper; `card_reveal_source` uses it for card and leader sources, and returns no line for an empty value. `CardRevealBanner` uses the same helper (removed its private `sourceName`).
+  - `tech.exhaust` names the affected player and direction from `tech_exhausted` / `tech_readied`; `leader.state` names the affected player from the `leader` fact; both fall back to the old actor text when absent.
+  - `gravity_drive` source uses `resolveEffectName` / `resolveTechName("gd")`; `setup.faction` shares `factionLabel` with `faction_flipped` (kept `FACTION_NAMES` as the one existing faction-name source — no asset faction lookup exists in the frontend).
+  - Near-copies: module-level `systemNode` helper replaces the nine local `system` builders; local `phaseLabel` replaced by imported `phaseName`; one `findPromissoryNote` helper for the three lookups.
+- `frontend/src/domains/game-shell/components/ActivityPanel/CardRevealBanner.tsx` — imports the shared `revealSource` helper.
+- Tests: extended `describeActivity.publicActions.test.tsx` (capture, production infantry), `describeActivity.agendaRiders.test.tsx` (vote spacing), `describeActivity.setup.test.tsx` (setup.faction name), `CardRevealBanner.test.tsx` (leader reveal source, empty source); new `describeActivity.componentUse.test.tsx` (ability, breakthrough, unit, planet ability, legendary planet ACTION) and `describeActivity.hostToggles.test.tsx` (tech ready/exhaust, leader state, fallback).
+
+QA (run in `frontend/` this session):
+- `npx tsc --noEmit -p tsconfig.app.json` — passed (no output).
+- `npx eslint src/domains/game-shell/components/ActivityPanel` — passed (no output).
+- `npx vitest --run src/domains/game-shell/components/ActivityPanel` — 42 files, 218 tests passed, including unchanged `describeActivity.firmament.test.tsx`.
+- Skipped: backend QA (frontend-only ticket), `npm run build` (no asset/import/Vite changes beyond TS imports).
+
+### Anti-vacuity
+
+Production changes were temporarily reverted by editing the files and restored after each run:
+- Capture revert (`a.subject` -> `a.detail` in capture/planet_gained): `capture names the planet...` failed at `publicActions.test.tsx:208` (`Red took control of 112` vs `Red took control of Lodor`).
+- Vote spacing revert: `a counted vote keeps a space...` failed at `agendaRiders.test.tsx:75` (`Jace cast 3votes for For`).
+- Shared plural revert (removed `infantry` exception): `production names what came out of it` failed at `publicActions.test.tsx:194` (`2 infantrys`).
+- `setup.faction` revert to `prettifyId`: `setup.faction names a flipped faction...` failed at `setup.test.tsx:112` (`Obsidian joined the table`).
+- Finding 3 revert (old `component.use` ternary + disabled unit/planet branches in `componentName`): all 5 `describeActivity.componentUse.test.tsx` tests failed (`Laws Order`, `Cabalbt`, `Empyrean Mech`, `Planet:avernus`, `a component`); restored green.
+- `card_reveal_source` revert (old action_card-only branch): `the feed names a leader reveal source` failed at `CardRevealBanner.test.tsx:157`, and `an empty reveal source renders no Revealed by line` failed at `:178`.
+- Host toggles revert (old `tech.exhaust` / `leader.state` text): all 3 `describeActivity.hostToggles.test.tsx` tests failed at lines 47, 63, 77 (`Red ...` instead of `Green ...` / wrong verb).
+- Green re-run after restore: the full QA commands above passed (218 tests).
+
+Open questions: none. Note `FACTION_NAMES` remains the single faction-name source (no non-hardcoded official faction-name lookup exists in the frontend; `useFactions` is HTTP-only).
+
+### Attempt 2
+
+- Item 1: `systemNode(ctx, position)` now accepts `string | null | undefined` and returns `null` for an empty position; the local shadowing `systemNode` in `legendaryAbilityText` was deleted and its call sites use the module helper (`describeActivity.tsx`).
+- Item 2: `componentName` has one combined unit branch (`kind === "unit" || unit`) using `const unit = getUnitData(id) ?? getGenericUnitDataByAsyncId(id)` and names from `unit?.name` (fallback `resolveUnitName(id)` when an explicit `kind="unit"` has no lookup entry); removed the duplicate earlier branch.
+- Item 3: `revealSource` action-card arm now calls `resolveCardName("CARD_PLAY_ACTION_CARD", id)`.
+- Item 4: left unchanged — guarding unknown ids for the explicit action_card/technology/relic/unit kinds is more than one line, so per the instruction it was not added.
+- Test added: `describeActivity.componentUse.test.tsx` — unit named from its data entry even without `detail` kind (`empyrean_mech` -> `Watcher`).
+- Anti-vacuity for item 2: temporarily restored naming via `resolveUnitName` and the new test failed at `describeActivity.componentUse.test.tsx:69` (`Red used Empyrean Mech` vs `Red used Watcher`); restored green.
+- QA re-run (frontend/): `npx tsc --noEmit -p tsconfig.app.json` passed; `npx eslint src/domains/game-shell/components/ActivityPanel` passed; `npx vitest --run src/domains/game-shell/components/ActivityPanel` — 42 files, 219 tests passed.

@@ -137,6 +137,47 @@ describe("card reveals resolved by the engine (core.card_reveal)", () => {
     expect(revealOutcomeText("drawn")).toBe("drawn");
   });
 
+  it("the feed names a leader reveal source", () => {
+    const leaderEntry = {
+      ...activity,
+      facts: [
+        { type: "card_revealed", player_id: "p1", value: "sabo1", detail: "drawn" },
+        { type: "card_reveal_source", player_id: "p1", value: "leaders:keleresheroharka" },
+      ],
+    } as unknown as Activity;
+    const leaderView = describeActivity(leaderEntry, ctx);
+    render(
+      <ul>
+        {leaderView.facts.map((f) => (
+          <li key={f.key}>{f.text}</li>
+        ))}
+      </ul>,
+    );
+    const lines = screen.getAllByRole("listitem").map((li) => li.textContent ?? "");
+    expect(lines).toContain("Revealed by Harka Leeds");
+    expect(lines.join(" ")).not.toMatch(/keleresheroharka/);
+  });
+
+  it("an empty reveal source renders no Revealed by line", () => {
+    const emptyEntry = {
+      ...activity,
+      facts: [
+        { type: "card_revealed", player_id: "p1", value: "aw1", detail: "drawn" },
+        { type: "card_reveal_source", player_id: "p1", value: "" },
+      ],
+    } as unknown as Activity;
+    const emptyView = describeActivity(emptyEntry, ctx);
+    render(
+      <ul>
+        {emptyView.facts.map((f) => (
+          <li key={f.key}>{f.text}</li>
+        ))}
+      </ul>,
+    );
+    const emptyLines = screen.getAllByRole("listitem").map((li) => li.textContent ?? "");
+    expect(emptyLines.join(" ")).not.toContain("Revealed by");
+  });
+
   it("an exploration reveal names the explored planet in the banner (T-0487)", () => {
     const exploration = {
       ...activity,
