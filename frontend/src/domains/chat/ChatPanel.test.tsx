@@ -40,7 +40,9 @@ describe("ChatPanel - czat i szepty (RULES.md 47.6)", () => {
 
   it("zwinięty: mała ikonka z licznikiem nieprzeczytanych", () => {
     render(<ChatPanel />);
-    expect(screen.getByRole("button", { name: "Open chat (3 unread)" })).toBeTruthy();
+    const launcher = screen.getByRole("button", { name: "Open chat (3 unread)" });
+    // T-0760: the launcher sits in the chat slot (foot of the left column), like the open panel.
+    expect(launcher.getAttribute("data-window-slot")).toBe("chat");
     expect(screen.queryByRole("region", { name: "Chat" })).toBeNull();
   });
 

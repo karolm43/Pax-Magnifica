@@ -1,17 +1,15 @@
-/* Czat przy stole (RULES.md 47.6). Nad oknem Rady (2700), pod oknami modalnymi (3000).
-   Lewy dolny róg należy do czatu: ręka (BottomHandDock) stoi na środku z bocznym odstępem
-   ≥ 312 px, więc czat NIE liczy się z jej wysokością (--hand-dock-clear) - dawniej
-   rozwinięta ręka wypychała ikonę w górę, pod panel fazy. */
+/* Table chat (RULES.md 47.6). Above the Council window (2700), below modal windows (3000).
+   Both the launcher and the panel sit in the `chat` slot - the foot of the left column, above
+   the folded hand bar (`styles/windowSlots.css`); this file keeps only the look. */
 
+/* Place: `styles/windowSlots.css`, slot `chat` (T-0760). */
 .launcher {
   position: fixed;
-  left: 16px;
-  bottom: 16px;
   z-index: var(--z-chat-panel, 2750);
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
+  width: var(--slot-chat-launcher, 40px);
+  height: var(--slot-chat-launcher, 40px);
   border-radius: 50%;
   border: 1px solid var(--ds-h28);
   background: rgb(18 18 20 / 0.88);

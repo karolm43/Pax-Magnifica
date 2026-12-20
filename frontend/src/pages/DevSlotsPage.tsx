@@ -7,7 +7,7 @@
  * the decision slot, and the real reaction-banner / hand-dock / Activity-rail mechanics for the
  * reserved chrome. Query params: `?banner=1` adds a placeholder reaction banner in the top slot
  * (publishes `--banner-slot-h`), `?activity=1` opens the Activity rail placeholder (publishes
- * `--activity-w`). Each box carries `data-window-slot="<id>"` and is a `region` named by the id.
+ * `--activity-w`), `?chat=closed` puts the real closed-chat launcher in the chat slot (T-0760). Each box carries `data-window-slot="<id>"` and is a `region` named by the id.
  *
  * Placeholder sizes = the largest real window of that slot at 1920x1080 (UI scale 1, layout
  * viewport 1920x1080; `--map-viewport-top` = 60 + 44 = 104 px, `--hand-dock-clear` = 54 px),
@@ -68,6 +68,7 @@ import turnStyles from "@/domains/game-shell/components/TurnControls/TurnControl
 import gameStateStyles from "@/domains/game-shell/components/GameStatePanel.module.css";
 import mapStyles from "@/shared/ui/map/MapUI.module.css";
 import chatStyles from "@/domains/chat/ChatPanel.module.css";
+import { ChatLauncher } from "@/domains/chat/ChatPanel";
 import clockStyles from "@/domains/clock/ChessClockPanel.module.css";
 import heldBannerStyles from "@/domains/game-shell/components/BottomHandDock/HeldPlayBanner.module.css";
 import toolbarStyles from "@/domains/game-shell/components/FloatingMapToolbar/FloatingMapToolbar.module.css";
@@ -213,8 +214,12 @@ function GameStateSlot() {
   );
 }
 
-/** One placeholder per slot id, each through its real window's default-place path. */
-function SlotPlaceholder({ slot }: { slot: WindowSlotId }) {
+/**
+ * One placeholder per slot id, each through its real window's default-place path. With
+ * `chatClosed` the chat slot is the real closed-chat launcher (T-0760).
+ */
+function SlotPlaceholder({ slot, chatClosed }: { slot: WindowSlotId; chatClosed: boolean }) {
+  if (slot === "chat" && chatClosed) return <ChatLauncher unread={3} onOpen={() => undefined} />;
   switch (slot) {
     case "decision":
       return <DecisionSlot />;
@@ -369,6 +374,7 @@ export function DevSlotsPage() {
   const [searchParams] = useSearchParams();
   const banner = searchParams.get("banner") === "1";
   const activity = searchParams.get("activity") === "1";
+  const chatClosed = searchParams.get("chat") === "closed";
 
   return (
     <div className={cx(styles.root, themeClass)}>
@@ -381,7 +387,7 @@ export function DevSlotsPage() {
       {activity && <ActivityRailPlaceholder />}
       {banner && <BannerPlaceholder />}
       {WINDOW_SLOTS.map((slot) => (
-        <SlotPlaceholder key={slot} slot={slot} />
+        <SlotPlaceholder key={slot} slot={slot} chatClosed={chatClosed} />
       ))}
     </div>
   );

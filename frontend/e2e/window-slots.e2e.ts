@@ -3,8 +3,9 @@
  *
  * /dev/slots renders every slot of WINDOW_SLOTS through its real default-place path
  * (T-0739), with optional placeholders for the reaction banner (?banner=1) and the Activity
- * rail (?activity=1). At the four supported viewports x four banner/rail combinations this
- * spec measures the rectangles only (no screenshots):
+ * rail (?activity=1), and the closed-chat launcher in the chat slot (?chat=closed, T-0760). At
+ * the four supported viewports x six banner/rail/chat combinations this spec measures the
+ * rectangles only (no screenshots):
  *
  *   (a) every slot box is inside the viewport;
  *   (b) its top is at or below `max(--map-viewport-top, --banner-slot-h)` (the banner variable
@@ -57,7 +58,17 @@ const VIEWPORTS = [
   { width: 1280, height: 720 },
 ] as const;
 
-const QUERIES = ["", "?banner=1", "?activity=1", "?banner=1&activity=1"] as const;
+// `?chat=closed` swaps the chat panel for the closed-chat launcher in the same slot (T-0760),
+// so the launcher goes through every check (a)-(e) as the `chat` box. Without the Activity rail:
+// the launcher is in the left column, and the rail combos are already covered above.
+const QUERIES = [
+  "",
+  "?banner=1",
+  "?activity=1",
+  "?banner=1&activity=1",
+  "?chat=closed",
+  "?chat=closed&banner=1",
+] as const;
 
 /** Summary entry schema read by gate row E (T-0749). */
 type SummaryFailure = {
@@ -237,6 +248,27 @@ test.describe("window slot layout (T-0741)", () => {
       throw error;
     } finally {
       writeSummary(failures, decisionMinEdgeClamp, sweepError);
+    }
+    // The closed chat really is the launcher, inside the left column (T-0760).
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await openSlots(page, "?chat=closed");
+    const launcher = page.getByRole("button", { name: "Open chat (3 unread)" });
+    await expect(launcher).toHaveAttribute("data-window-slot", "chat");
+    const launcherBox = await launcher.boundingBox();
+    expect(launcherBox, "launcher rendered").not.toBeNull();
+    if (launcherBox) {
+      const leftColumn = await page.evaluate(() => {
+        const el = document.createElement("div");
+        el.style.cssText =
+          "position:absolute;visibility:hidden;left:var(--slot-left-x);width:var(--slot-left-w)";
+        document.documentElement.appendChild(el);
+        const style = getComputedStyle(el);
+        const box = { x: Number.parseFloat(style.left), w: Number.parseFloat(style.width) };
+        el.remove();
+        return box;
+      });
+      expect(launcherBox.x).toBeGreaterThanOrEqual(leftColumn.x - 1);
+      expect(launcherBox.x + launcherBox.width).toBeLessThanOrEqual(leftColumn.x + leftColumn.w + 1);
     }
     console.log(
       `decision-minimum edge-clamp exception used by: ${

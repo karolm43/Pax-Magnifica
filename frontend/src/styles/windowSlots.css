@@ -74,6 +74,8 @@
   --slot-clock-reserve: 0px;
   --slot-chat-h: min(400px, calc(var(--slot-h) * 0.4));
   --slot-chat-reserve: 0px;
+  /* The closed chat: a round launcher in the same foot (T-0760). */
+  --slot-chat-launcher: 40px;
 
   /* Action column: the movement route box at the foot while a route is drafted. */
   --slot-route-h: min(560px, calc((var(--slot-h) - var(--slot-gap)) / 2));
@@ -105,6 +107,12 @@
 
 :root:has([data-window-slot="chat"]) {
   --slot-chat-reserve: calc(var(--slot-chat-h) + var(--slot-gap));
+}
+
+/* Closed chat: the launcher reserves only its own room (the unread badge overhangs it by 4 px,
+   inside the gap). */
+:root:has([data-window-slot="chat"][data-chat-launcher]) {
+  --slot-chat-reserve: calc(var(--slot-chat-launcher) + var(--slot-gap));
 }
 
 :root:has([data-window-slot="move-route"]) {

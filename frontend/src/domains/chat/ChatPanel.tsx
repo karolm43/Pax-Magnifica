@@ -47,6 +47,39 @@ function clock(at: number): string {
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
+/**
+ * The closed chat (T-0760): a round button in the chat slot - the foot of the left column, where
+ * the panel opens (`styles/windowSlots.css`, `[data-chat-launcher]` reserves only its own room).
+ * Exported for /dev/slots, which measures it through the same slot.
+ */
+export function ChatLauncher({
+  unread,
+  alert = false,
+  onOpen,
+}: {
+  unread: number;
+  alert?: boolean;
+  onOpen: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className={styles.launcher}
+      data-chrome
+      data-window-slot="chat"
+      data-chat-launcher
+      data-alert={alert || undefined}
+      onClick={onOpen}
+      aria-label={unread ? `Open chat (${unread} unread)` : "Open chat"}
+      title="Chat"
+      {...tutorialTarget(TUTORIAL_TARGETS.chat)}
+    >
+      <IconMessageCircle size={18} aria-hidden="true" />
+      {unread > 0 && <span className={styles.badge}>{unread}</span>}
+    </button>
+  );
+}
+
 function Line({ m, me }: { m: ChatMessage; me: string | null }) {
   const mine = m.sender === me;
   const toMe = m.to != null && m.to === me;
@@ -158,22 +191,14 @@ export function ChatPanel() {
 
   if (!open) {
     return createPortal(
-      <button
-        type="button"
-        className={styles.launcher}
-        data-chrome
-        data-alert={whisperForMe || undefined}
-        onClick={() => {
+      <ChatLauncher
+        unread={unread.length}
+        alert={whisperForMe}
+        onOpen={() => {
           pendingFocus.current = true;
           setOpen(true);
         }}
-        aria-label={unread.length ? `Open chat (${unread.length} unread)` : "Open chat"}
-        title="Chat"
-        {...tutorialTarget(TUTORIAL_TARGETS.chat)}
-      >
-        <IconMessageCircle size={18} aria-hidden="true" />
-        {unread.length > 0 && <span className={styles.badge}>{unread.length}</span>}
-      </button>,
+      />,
       document.body,
     );
   }

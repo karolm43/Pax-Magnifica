@@ -119,6 +119,15 @@ describe("window slot default places (T-0740)", () => {
     }
   });
 
+  it("puts the closed-chat launcher in the chat slot, reserving only its own room (T-0760)", () => {
+    expect(read("../domains/chat/ChatPanel.tsx")).toMatch(/data-window-slot="chat"\s+data-chat-launcher/);
+    expect(block(slots, ':root:has([data-window-slot="chat"][data-chat-launcher])')).toMatch(
+      /--slot-chat-reserve:\s*calc\(var\(--slot-chat-launcher\) \+ var\(--slot-gap\)\)/,
+    );
+    const launcher = block(stripComments(read("../domains/chat/ChatPanel.module.css")), "\n.launcher");
+    expect(launcher).not.toMatch(/(^|;|\n)\s*(left|top|right|bottom|inset):/);
+  });
+
   it("sets no layer and no colour (layers: zIndexVariables.css, colours: ds tokens)", () => {
     expect(slots).not.toMatch(/z-index/);
     expect(slots).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(|oklch\(/i);
