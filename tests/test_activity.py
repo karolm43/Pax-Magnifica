@@ -171,6 +171,20 @@ def test_component_action_names_the_played_action_card() -> None:
     assert "secret_card" not in entry.model_dump_json()
 
 
+def test_component_action_keeps_the_legendary_planet_id() -> None:
+    """A legendary planet ACTION sends ``planet:<id>`` and the feed keeps the whole component id."""
+    entry = derive_activity("component-action:planet:primor", _state(), _state())
+    assert entry is not None
+    assert (entry.action, entry.subject) == ("tactical.component", "planet:primor")
+
+
+def test_tactical_capture_keeps_subject_planet_and_detail_position() -> None:
+    """Contract for the frontend reader (T-0769): subject = planet, detail = system position."""
+    entry = derive_activity("capture:101:lodor", _state(), _state())
+    assert entry is not None
+    assert (entry.action, entry.subject, entry.detail) == ("tactical.capture", "lodor", "101")
+
+
 def test_a_drawn_action_card_never_appears_in_the_feed() -> None:
     """R_action_cards/notes/3: a drawn card is hidden; only the count is public."""
     from src.core import card_draw
@@ -687,6 +701,25 @@ def test_card_taken_from_discard_is_public() -> None:
     """Reverse Engineer: the card taken from the discard pile is public; the hand stays hidden."""
     before = _state()
     before.decks.action_card_deck = ["hidden_deck_card"]
+    before.decks.action_card_discard = ["sabotage", "directhit"]
+    before.players["p2"].private.action_cards = ["reverse_engineer", "secret_card"]
+    after = before.clone()
+    after.players["p2"].private.action_cards = ["secret_card", "directhit"]
+    after.decks.action_card_discard = ["sabotage", "reverse_engineer"]
+    entry = derive_activity("action-card:play:reverse_engineer", before, after)
+    assert entry is not None
+    facts = [(f.type, f.player_id, f.value) for f in entry.facts if "action_card" in f.type]
+    assert facts == [
+        ("action_card", "p2", "reverse_engineer"),
+        ("action_card_taken", "p2", "directhit"),
+    ]
+    assert "secret_card" not in entry.model_dump_json()
+
+
+def test_card_taken_from_discard_with_empty_deck_is_public() -> None:
+    """Reverse Engineer with an empty action deck still reports the take and the played card."""
+    before = _state()
+    before.decks.action_card_deck = []
     before.decks.action_card_discard = ["sabotage", "directhit"]
     before.players["p2"].private.action_cards = ["reverse_engineer", "secret_card"]
     after = before.clone()
@@ -1530,6 +1563,35 @@ def test_boost_request_feed(registry: StaticDataRegistry) -> None:
         "p2", "p1", "saaragent", "2"
     )
     assert derive_activity("boost:request:p2:nope:0", before, before) is None
+
+
+def test_boost_request_points_at_the_requesters_own_deal() -> None:
+    """Two pending requests for one boost id: the label's requester picks its own deal."""
+    from src.core.game_state import PendingOffer
+
+    before = _state()
+    after = before.clone()
+    after.pending_offers = [
+        PendingOffer(
+            id="of1", player_id="p2", event="boost", moment="request", hook_seq=0,
+            ctx={"__deal": {
+                "boost": "b1", "requester": "p1", "owner": "p2",
+                "source": "leaders:otherleader",
+            }},
+        ),
+        PendingOffer(
+            id="of2", player_id="p1", event="boost", moment="request", hook_seq=0,
+            ctx={"__deal": {
+                "boost": "b1", "requester": "p2", "owner": "p1",
+                "source": "leaders:saaragent",
+            }},
+        ),
+    ]
+    entry = derive_activity("boost:request:p2:b1:2", before, after)
+    assert entry is not None
+    assert (entry.action, entry.actor_id, entry.target_id, entry.subject) == (
+        "boost.request", "p2", "p1", "saaragent"
+    )
 
 
 def test_nekro_devour_world_obszar_planeta_i_notatki() -> None:
@@ -2558,6 +2620,21 @@ def test_pax_confusing_legal_text_role_is_in_the_feed() -> None:
     assert entry is not None
     roles = [f for f in entry.facts if f.type == "role_declared"]
     assert [(f.player_id, f.value, f.detail) for f in roles] == [("p1", "proponent", "for")]
+    assert not [f for f in entry.facts if f.type == "rider"]
+
+
+def test_law_token_spend_actor_is_the_spender_not_the_active_player() -> None:
+    """A PAX law-token spend by a non-active player is credited to the spender."""
+    before = _state()
+    before.active_player_id = "p1"
+    before.decks.agenda_laws = {"travel_ban": "for"}
+    before.decks.agenda_law_tokens = {"travel_ban": {"p2": 1}}
+    after = before.clone()
+    after.decks.agenda_law_tokens = {}
+    ability_notes.note(after, "p2", "agendas:travel_ban", "discards a control token on the law")
+    entry = derive_activity("agenda:law-token:p2:travel_ban", before, after)
+    assert entry is not None
+    assert (entry.kind, entry.action, entry.actor_id) == ("misc", "update", "p2")
 
 
 def test_pax_confusing_legal_text_ranks_a_player_who_voted_otherwise_in_the_feed() -> None:

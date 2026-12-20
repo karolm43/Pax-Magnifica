@@ -38,6 +38,7 @@ from src.core import (
     unit_ops,
     variants,
 )
+from src.core.agenda_tally import ROLE_EFFECT
 from src.core.game_state import ActiveCombat, GameState, Phase, SystemState
 from src.core.neutral import NEUTRAL_PLAYER_ID
 
@@ -312,8 +313,6 @@ _GODMODE_PREFIXES = (
 # Labels whose own activity entry IS the phase/round start; no extra fact (T-0276).
 _PHASE_FLOW_LABELS = ("phase:next", "phase:skip", "round:next")
 
-# Effect key PAX Confusing Legal Text writes for its role clause (``core.agenda_tally``).
-_ROLE_EFFECT = "action_cards:confusing_role"
 _PAX_ABS_KEY = "action_cards:abs"
 _PAX_ABS_CARD = _PAX_ABS_KEY.partition(":")[2]
 
@@ -378,7 +377,8 @@ def _parse_flow(
         # Cooperative boost request (RULES.md 54.15): ``boost:request:<who>:<boost>:<paid>``.
         deal = next(
             (d for o in after.pending_offers
-             if isinstance(d := o.ctx.get("__deal"), dict) and d.get("boost") == parts[3]),
+             if isinstance(d := o.ctx.get("__deal"), dict)
+             and d.get("boost") == parts[3] and d.get("requester") == parts[2]),
             None,
         )
         if deal is None:
@@ -421,7 +421,7 @@ def _parse_tactical(parts: list[str], active: str | None) -> _Parsed | None:
     if head == "capture" and len(parts) > 2:
         return "tactical", "tactical.capture", active, None, parts[2], parts[1]
     if head == "component-action":
-        return "tactical", "tactical.component", active, None, arg, None
+        return "tactical", "tactical.component", active, None, ":".join(parts[1:]) or None, None
     if head == "tech-exhaust" and arg:
         return "tactical", "tech.exhaust", active, None, arg, None
     if head == "technology" and len(parts) > 2 and parts[1] == "ability":
@@ -658,6 +658,10 @@ def _parse_agenda(parts: list[str], before: GameState | None, after: GameState) 
         fresh = _new_rider_notes(before, after) if before is not None else []
         card = fresh[0][2] if fresh else None
         return "scoring", "agenda.rider", pid, None, card, None
+    if verb == "law-token" and pid is not None:
+        # PAX Absol law-token spend (``core.law_tokens.spend``): the label names the spender,
+        # who may be a non-active player.
+        return "misc", "update", pid, None, None, None
     del before
     return None
 
@@ -734,8 +738,9 @@ def _facts(before: GameState | None, after: GameState) -> list[ActivityFact]:
         for planet in old.controlled_planets:
             if planet not in new.controlled_planets:
                 facts.append(ActivityFact(type="planet_lost", player_id=pid, value=planet))
-    facts.extend(public_card_facts(before, after))
-    facts.extend(_resource_facts(before, after))
+    card_facts = public_card_facts(before, after)
+    facts.extend(card_facts)
+    facts.extend(_resource_facts(before, after, card_facts))
     facts.extend(_unit_facts(before, after))
     facts.extend(_repair_facts(before, after))
     facts.extend(_tech_exhaust_facts(before, after))
@@ -764,10 +769,10 @@ def _pax_action_card_facts(before: GameState, after: GameState) -> list[Activity
     seen = {
         (str(effect.owner), str(effect.data.get("role")), str(effect.data.get("outcome")))
         for effect in before.active_effects
-        if effect.key == _ROLE_EFFECT
+        if effect.key == ROLE_EFFECT
     }
     for effect in after.active_effects:
-        if effect.key != _ROLE_EFFECT:
+        if effect.key != ROLE_EFFECT:
             continue
         key = (str(effect.owner), str(effect.data.get("role")), str(effect.data.get("outcome")))
         if key in seen:
@@ -785,28 +790,30 @@ def _pax_action_card_facts(before: GameState, after: GameState) -> list[Activity
         and roll.get("kind") == "tactical_bombardment"
         and (previous is None or previous.get("seq") != roll.get("seq"))
     ):
-        for pid, new in after.players.items():
-            old = before.players.get(pid)
-            if old is None:
-                continue
-            for planet in new.exhausted_planets:
-                if planet not in old.exhausted_planets:
-                    facts.append(
-                        ActivityFact(type="planet_exhausted", player_id=pid, value=planet)
-                    )
+        facts.extend(_exhausted_planet_facts(before, after))
     # PAX Ancient Burial Sites (T-0652): every player's newly exhausted planets.
     if after.decks.content_set == variants.PAX and _card_was_played(
         before, after, _PAX_ABS_CARD
     ):
-        for pid, new in after.players.items():
-            old = before.players.get(pid)
-            if old is None:
-                continue
-            for planet in new.exhausted_planets:
-                if planet not in old.exhausted_planets:
-                    facts.append(
-                        ActivityFact(type="planet_exhausted", player_id=pid, value=planet)
-                    )
+        facts.extend(_exhausted_planet_facts(before, after))
+    return facts
+
+
+def _exhausted_planet_facts(
+    before: GameState, after: GameState, players: tuple[str, ...] | None = None
+) -> list[ActivityFact]:
+    """Facts for planets players newly exhausted (``players`` = only those; all when None)."""
+    facts: list[ActivityFact] = []
+    for pid in (tuple(after.players) if players is None else players):
+        old = before.players.get(pid)
+        new = after.players.get(pid)
+        if old is None or new is None:
+            continue
+        for planet in new.exhausted_planets:
+            if planet not in old.exhausted_planets:
+                facts.append(
+                    ActivityFact(type="planet_exhausted", player_id=pid, value=planet)
+                )
     return facts
 
 
@@ -978,7 +985,9 @@ def _copy_counter(
     return copies.get(relic_id, Counter())
 
 
-def _resource_facts(before: GameState, after: GameState) -> list[ActivityFact]:
+def _resource_facts(
+    before: GameState, after: GameState, card_facts: list[ActivityFact]
+) -> list[ActivityFact]:
     """Zasoby i komponenty graczy: commodities, żetony dowodzenia, ręce (tylko LICZBY), liderzy.
 
     Ręce są prywatne, więc ujawniamy wyłącznie zmianę liczby kart (kto dobrał/oddał), nigdy
@@ -986,7 +995,7 @@ def _resource_facts(before: GameState, after: GameState) -> list[ActivityFact]:
     (to pokazuje już fakt ``action_card``).
     """
     facts: list[ActivityFact] = []
-    played = {f.player_id for f in public_card_facts(before, after) if f.type == "action_card"}
+    played = {f.player_id for f in card_facts if f.type == "action_card"}
     for pid, new in after.players.items():
         old = before.players.get(pid)
         if old is None:
@@ -1370,6 +1379,8 @@ def _cannon_shot_facts(actor: str, after: GameState) -> list[ActivityFact]:
 def _rider_card(key: str) -> str | None:
     """The card of a rider prediction effect: ``action_cards:<card>`` or the Keleres Rider note
     ``promissory_notes:<note>:prediction`` (RULES.md 62.25); else ``None``."""
+    if key == ROLE_EFFECT:  # PAX Confusing Legal Text names a role, not a rider
+        return None
     if key.startswith("action_cards:"):
         return key.removeprefix("action_cards:")
     parts = key.split(":")
@@ -2050,12 +2061,17 @@ def _taken_from_discard(before: GameState, after: GameState) -> list[ActivityFac
 
     Which card was taken is public knowledge (C_action_cards/reverse-engineer/2). The hand is read
     only to find WHO took it. A reshuffle also empties the discard pile, and a card drawn from the
-    new deck must stay hidden - so with an empty deck before (a reshuffle may have happened) or a
-    deck that gained cards, nothing is reported.
+    new deck must stay hidden - so with a deck that gained cards, or an empty deck before and
+    after that leaves the discard pile empty (a one-card reshuffle drawn straight back), nothing
+    is reported.
     """
-    if not before.decks.action_card_deck:
-        return []
     if len(after.decks.action_card_deck) > len(before.decks.action_card_deck):
+        return []
+    if (
+        not before.decks.action_card_deck
+        and not after.decks.action_card_deck
+        and not after.decks.action_card_discard
+    ):
         return []
     removed = Counter(before.decks.action_card_discard) - Counter(after.decks.action_card_discard)
     facts: list[ActivityFact] = []
@@ -2100,12 +2116,33 @@ def _reshuffle_facts(before: GameState, after: GameState) -> list[ActivityFact]:
     ]
 
 
+def _discard_trace_hit(
+    before: GameState, after: GameState, cards: list[str]
+) -> bool:
+    """Whether this commit's ``last_action_discard`` trace records one of ``cards``."""
+    trace = after.last_action_discard
+    return trace is not None and trace != before.last_action_discard and trace.card in cards
+
+
+def _card_owner(before: GameState, after: GameState, card: str) -> str | None:
+    """The player who had ``card`` in hand before and not after (played or discarded it)."""
+    return next(
+        (
+            pid
+            for pid, old_player in before.players.items()
+            if pid in after.players
+            and card in old_player.private.action_cards
+            and card not in after.players[pid].private.action_cards
+        ),
+        None,
+    )
+
+
 def _skimmed_facts(before: GameState, after: GameState) -> list[ActivityFact]:
     """Action cards that went onto Data Skimmer instead of the discard pile (RULES.md 62.29):
     the same "played" / "discarded" fact as the discard pile gives, plus "skimmed" (player_id =
     the card's holder, value = card, detail = whose card it was)."""
     facts: list[ActivityFact] = []
-    trace = after.last_action_discard
     for holder, player in sorted(after.players.items()):
         old_player = before.players.get(holder)
         old = list(old_player.skimmed_action_cards) if old_player is not None else []
@@ -2113,18 +2150,9 @@ def _skimmed_facts(before: GameState, after: GameState) -> list[ActivityFact]:
         if len(new) <= len(old) or new[: len(old)] != old:
             continue
         added = new[len(old):]
-        discarded = (
-            trace is not None and trace != before.last_action_discard and trace.card in added
-        )
+        discarded = _discard_trace_hit(before, after, added)
         for card in added:
-            owner = next(
-                (
-                    pid for pid, was in before.players.items()
-                    if pid in after.players and card in was.private.action_cards
-                    and card not in after.players[pid].private.action_cards
-                ),
-                None,
-            )
+            owner = _card_owner(before, after, card)
             kind = "action_card_discarded" if discarded else "action_card"
             facts.append(ActivityFact(type=kind, player_id=owner, value=card))
             facts.append(ActivityFact(type="skimmed", player_id=holder, value=card, detail=owner))
@@ -2149,21 +2177,9 @@ def public_card_facts(before: GameState, after: GameState) -> list[ActivityFact]
         added = new_discard[len(kept) :]
         # Odrzucenie bez zagrania (limit ręki, koszt celu) zostawia ślad ``last_action_discard``
         # (``card_draw``); zagranie idzie przez ``deck_piles`` bez tego śladu.
-        trace = after.last_action_discard
-        discarded = (
-            trace is not None and trace != before.last_action_discard and trace.card in added
-        )
+        discarded = _discard_trace_hit(before, after, added)
         for card in added:
-            owner = next(
-                (
-                    pid
-                    for pid, old_player in before.players.items()
-                    if pid in after.players
-                    and card in old_player.private.action_cards
-                    and card not in after.players[pid].private.action_cards
-                ),
-                None,
-            )
+            owner = _card_owner(before, after, card)
             kind = "action_card_discarded" if discarded else "action_card"
             facts.append(ActivityFact(type=kind, player_id=owner, value=card))
     facts.extend(taken)
@@ -2379,6 +2395,7 @@ def derive_activity(label: str, before: GameState | None, after: GameState) -> A
     named = _combat_named(label, label.split(":"), before, after, facts)
     if named is not None:
         return named
+    parsed = _parse(label, before, after)
 
     # T-0333: a reaction pause settled-closed inside this commit (manual pass, expiry, quick
     # settle at ``closes_after``, or the window passing in ``sync``). The grouped facts ride
@@ -2402,7 +2419,7 @@ def derive_activity(label: str, before: GameState | None, after: GameState) -> A
         facts = [f for f in facts if f.type != "reactions_passed"]
         passed_facts = [f for f in passed_facts if f.player_id not in played]
         facts = [*passed_facts, *facts]
-        if passed_facts and (_is_quiet(label) or _parse(label, before, after) is None):
+        if passed_facts and (_is_quiet(label) or parsed is None):
             return Activity(
                 kind="turn",
                 action="reactions.passed",
@@ -2418,7 +2435,7 @@ def derive_activity(label: str, before: GameState | None, after: GameState) -> A
     # the commit (the previous respondent's exec/pass), the skips ride along as facts,
     # in seat order, and the feed renders one cannot-use line per skip.
     skip_facts = [f for f in facts if f.type == "secondary_skipped"]
-    if skip_facts and (_is_quiet(label) or _parse(label, before, after) is None):
+    if skip_facts and (_is_quiet(label) or parsed is None):
         first = skip_facts[0]
         return Activity(
             kind="strategy",
@@ -2433,7 +2450,6 @@ def derive_activity(label: str, before: GameState | None, after: GameState) -> A
     if _is_quiet(label):
         return _unlabelled_entry(facts, _active(before, after), base, label)
 
-    parsed = _parse(label, before, after)
     if parsed is None:
         return _unlabelled_entry(facts, _active(before, after), base, label)
     kind, action, actor, target, subject, detail = parsed
@@ -2566,9 +2582,5 @@ def _objective_scored_planet_facts(before: GameState, after: GameState) -> list[
             continue
         if not any(card not in old.scored_secrets for card in new.scored_secrets):
             continue
-        for planet in new.exhausted_planets:
-            if planet not in old.exhausted_planets:
-                facts.append(
-                    ActivityFact(type="planet_exhausted", player_id=pid, value=planet)
-                )
+        facts.extend(_exhausted_planet_facts(before, after, (pid,)))
     return facts

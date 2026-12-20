@@ -1,7 +1,7 @@
 ---
 id: T-0768
 title: Activity feed backend - legendary planet ACTION keeps its id, no false rider, law-token spender, boost match, Reverse Engineer on an empty deck
-status: open
+status: done
 owner: builder
 scope: backend
 created: 2026-12-19
@@ -97,3 +97,35 @@ uv run mypy src/core/activity.py tests/test_activity.py
 - `frontend/**` (T-0769), `src/api/state_service.py` (T-0773).
 - `card_draw.py`, `agenda_tally.py`, `law_tokens.py`, `cooperative.py` source changes (read only).
 - The `tactical.capture` field order (decided above: unchanged).
+
+## Result
+
+Changed files:
+- `src/core/activity.py`
+  - Step 1: no source change; added capture pin test.
+  - Step 2: `component-action` subject keeps `":".join(parts[1:]) or None`; `component-action:other` fallback unchanged.
+  - Step 3: imported `ROLE_EFFECT` from `agenda_tally`; `_rider_card` returns `None` for that key.
+  - Step 4: `_parse_agenda` branch for `agenda:law-token:<player>:<law>` returns `misc/update` with actor = label player.
+  - Step 5: boost deal lookup matches `boost` AND `requester`.
+  - Step 6: removed the blanket empty-before-deck return; a take with an empty deck is now reported. Deleting the guard entirely broke `test_reshuffled_discard_is_not_reported_as_taken` (a one-card discard reshuffled and drawn straight back leaves empty deck + empty discard and is indistinguishable from a take), so kept a narrow guard only when before/after decks are empty AND the after discard is empty.
+  - Step 7: `public_card_facts` computed once in `_facts` and passed to `_resource_facts`; `_parse` called once in `derive_activity`.
+  - Step 8: extracted `_exhausted_planet_facts` for the three loops and `_discard_trace_hit` / `_card_owner` helpers for both callers.
+- `tests/test_activity.py`: added contract/feature tests for Steps 1-6 and extended Confusing Legal Text test (no `rider` fact).
+- `docs/tickets/T-0768-activity-feed-parser-fixes.md`: status + Result only.
+
+QA (run in this session):
+- `uv run pytest -q tests/test_activity.py` — 178 passed.
+- `uv run pytest -q -n auto -k "activity or chronicle or history or law_token or cooperative" tests --ignore=tests/engine` — 341 passed.
+- `uv run ruff check src/core/activity.py tests/test_activity.py` — no issues.
+- `uv run mypy src/core/activity.py tests/test_activity.py` — no issues.
+- Skipped: none.
+
+### Anti-vacuity
+
+- Step 1 (`test_tactical_capture_keeps_subject_planet_and_detail_position`): contract pin, no production change to revert.
+- Step 2 (`test_component_action_keeps_the_legendary_planet_id`): with `arg = parts[1]` reverted, failed `assert ('tactical.component', 'planet') == ('tactical.component', 'planet:primor')` (tests/test_activity.py:177); restored, green.
+- Step 3 (`test_pax_confusing_legal_text_role_is_in_the_feed`): with the `ROLE_EFFECT` guard removed, failed `assert not [f for f in entry.facts if f.type == "rider"]` with `value='confusing_role'` (tests/test_activity.py:2623); restored, green.
+- Step 4 (`test_law_token_spend_actor_is_the_spender_not_the_active_player`): with the `law-token` branch removed, failed `('misc', 'update', 'p1') == ('misc', 'update', 'p2')` (tests/test_activity.py:2637); restored, green.
+- Step 5 (`test_boost_request_points_at_the_requesters_own_deal`): with `requester` match removed, failed with wrong deal `'p2'`/`'otherleader'` instead of `'p1'`/`'saaragent'` (tests/test_activity.py:1592); restored, green.
+- Step 6 (`test_card_taken_from_discard_with_empty_deck_is_public`): with old empty-deck early return restored, failed `assert entry is not None` (tests/test_activity.py:729); restored narrow guard, green. Also removed the whole guard: `test_reshuffled_discard_is_not_reported_as_taken` failed (tests/test_activity.py:745) as recorded above.
+- Steps 7-8: pure refactor/no output change; full activity + chronicle/history/law_token/cooperative suites green.
