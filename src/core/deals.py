@@ -99,12 +99,6 @@ def term_offers(state: GameState, giver: str, partner: str) -> list[dict[str, An
     return offers
 
 
-def term_kinds() -> list[str]:
-    """Registered (binding) term kinds."""
-    rules_hooks.ensure_loaded()
-    return sorted(_KINDS)
-
-
 def _registry() -> Any:
     registry = rules_hooks.bound_registry()
     if registry is None:

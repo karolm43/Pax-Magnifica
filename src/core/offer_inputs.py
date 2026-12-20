@@ -152,20 +152,6 @@ def condition_met(item: Input, params: Mapping[str, Any]) -> bool:
     return _answered(value)
 
 
-def active_inputs(inputs: list[Input], params: Mapping[str, Any]) -> list[Input]:
-    """Inputs that apply to ``params``: ``when`` evaluated against the earlier ACTIVE answers
-    (the same rule as ``activeInputs`` in ``frontend/src/api/useActionCard.ts``)."""
-    active: list[Input] = []
-    seen: dict[str, Any] = {}
-    for item in inputs:
-        if not condition_met(item, seen):
-            continue
-        active.append(item)
-        if str(item.get("key")) in params:
-            seen[str(item["key"])] = params[str(item["key"])]
-    return active
-
-
 def choice(
     key: str,
     label: str,

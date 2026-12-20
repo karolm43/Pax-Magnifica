@@ -157,7 +157,10 @@ def test_niewiazace_warunki_poza_silnikiem() -> None:
         transaction_table.set_side(
             table, _grid(), "p1", "p2", TransactionSide(deal_terms=({"kind": "promise"},))
         )
-    assert {"promissory", "sleeper"} <= set(deals.term_kinds())
+    for kind in ("promissory", "sleeper"):
+        with pytest.raises(ValueError) as err:
+            deals.validate(_state(), "p1", "p2", [{"kind": kind}])
+        assert "Unknown deal term" not in str(err.value)
 
 
 @ruling("R_deals/rules-reference/3.1")
@@ -335,7 +338,7 @@ def test_voting_deals_are_never_binding(registry: StaticDataRegistry) -> None:
     """User decision 2026-11-30: voting deals stay verbal agreements - never offered as a term
     and refused by the table, even when the player is about to vote."""
     state = _vote_state(registry)
-    assert "vote" not in deals.term_kinds()
+    assert "vote" not in deals._KINDS  # noqa: SLF001 - the registry production dispatch reads
     for giver, partner in (("p3", "p1"), ("p1", "p3")):
         assert not [o for o in deals.term_offers(state, giver, partner) if o["kind"] == "vote"]
         with pytest.raises(ValueError, match="never binding"):

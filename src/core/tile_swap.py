@@ -117,11 +117,6 @@ def purge_tile(state: GameState, registry: StaticDataRegistry, position: str) ->
     return planets
 
 
-def is_purged(state: GameState, position: str) -> bool:
-    """Whether the tile at ``position`` was purged (no system there any more)."""
-    return position in state.purged_systems
-
-
 def sync_grid(grid: HexGrid, state: GameState, registry: StaticDataRegistry) -> None:
     """Kafle mapy zgodne ze stanem: wymienione wg ``replaced_tiles``, cofnięte (Undo) z powrotem;
     purged tiles (``purged_systems``) removed, restored on Undo."""

@@ -15,6 +15,7 @@ from src.api.demo_map import build_demo_grid
 from src.core import (
     board_graph,
     command_tokens,
+    component_action,
     control,
     exhaust,
     legendary_planets,
@@ -370,18 +371,23 @@ def test_nucleus_is_an_action_that_places_units_in_a_war_sun_system(
     state.systems["102"].space_units["p1"] = {"warsun": 1}
     rows = {r["planet_id"]: r for r in planet_abilities.playability(state, registry, "p1")}
     assert rows["avernus"]["playable"]
-    done, implemented = planet_abilities.play_planet_ability(
-        state, registry, "p1", "avernus", {"position": "102", "unit": "fighters"}
+    assert rows["avernus"]["implemented"]
+    done = component_action.play_component_action(
+        state, "p1", planet_abilities.component_id("avernus"),
+        params={"position": "102", "unit": "fighters"},
     )
-    assert implemented
     assert done.systems["102"].space_units["p1"] == {"warsun": 1, "fighter": 2}
     assert "avernus" in done.players["p1"].exhausted_legendaries
     assert done.players["p1"].took_action_this_turn
     # nie zużywa żetonu dowodzenia
     assert (done.players["p1"].strategic_cc, done.players["p1"].cc_reinf) == (2, 4)
+    # Na kolejną turę karta nadal jest wyczerpana.
+    next_turn = done.clone()
+    next_turn.players["p1"].took_action_this_turn = False
     with pytest.raises(ValueError, match="exhausted"):
-        planet_abilities.play_planet_ability(
-            done, registry, "p1", "avernus", {"position": "102", "unit": "fighters"}
+        component_action.play_component_action(
+            next_turn, "p1", planet_abilities.component_id("avernus"),
+            params={"position": "102", "unit": "fighters"},
         )
 
 

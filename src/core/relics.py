@@ -86,14 +86,6 @@ def lost_effects_for(
     )
 
 
-def lost_effect_for(
-    registry: StaticDataRegistry | None, relic_id: str
-) -> LostFn | None:
-    """The effective loss effect (``None`` = none / replaced and inert)."""
-    entries = lost_effects_for(registry, relic_id)
-    return entries[-1] if entries else None
-
-
 # PAX relic units (R67.8, user decision 2026-12-07): a relic card that places ONE fixed unit and
 # the unit leave play together. The card registers the pair here. Purging the card removes the
 # unit, and ``transfer`` refuses to move such a card at all (the unit keeps it in play). The

@@ -19,8 +19,8 @@ from src.core.hex_grid import HexGrid
 from src.core.planet_stats import (
     PlanetStats,
     attachment_defs,
-    effective_planets,
     planet_stats,
+    resources_of,
 )
 from src.core.registry import StaticDataRegistry
 from tests.rulings import ruling
@@ -349,7 +349,7 @@ def test_attachments_change_planet_stats(registry: StaticDataRegistry) -> None:
     assert stats is not None
     assert (stats.resources, stats.influence) == (base.resources + 2, base.influence + 1)
     # Wspólny widok „efektywnych planet" dla kodu liczącego po rejestrze.
-    assert effective_planets(state, registry).planets[_PLAIN].resources == stats.resources
+    assert resources_of(state, registry, _PLAIN) == stats.resources
 
 
 def test_research_facility_gives_specialty_then_bonus_instead(

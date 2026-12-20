@@ -284,7 +284,7 @@ def test_devour_bombardowanie_nie_ale_afb_tak(registry: StaticDataRegistry) -> N
         destroy_damaged={},
     )
     assert after.systems[ARENA].planet_units[WELLON]["p2"]["infantry"] == 4 - need
-    assert capture.total_held(after, "p1") == 0  # Bombardment nie jest walką
+    assert capture.nombox(after, "p1") == {}  # Bombardment nie jest walką
 
     afb = _state()
     afb.active_player_id = "p1"
@@ -314,7 +314,7 @@ def test_devour_nie_bierze_struktur() -> None:
     state.systems[ARENA].planet_units = {WELLON: {"p1": {"infantry": 1}, "p2": {"pds": 1}}}
     _combat(state, kind="ground", planet=WELLON)
     _destroy(state, ARENA, WELLON, "p2", "pds")  # Hel Titan to PDS - struktura
-    assert capture.total_held(state, "p1") == 0
+    assert capture.nombox(state, "p1") == {}
 
 
 # ------------------------------------------------------------------ The Terror Between

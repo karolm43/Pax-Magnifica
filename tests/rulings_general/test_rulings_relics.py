@@ -925,7 +925,7 @@ def test_silver_flame_purges_the_home_tile_from_the_board(
     grid = grid_from_state(state, registry)
     assert "103" in grid.positions
     new_state, _ = relic_cards.play_relic(state, registry, "p1", "thesilverflame")
-    assert "103" not in new_state.systems and tile_swap.is_purged(new_state, "103")
+    assert "103" not in new_state.systems and "103" in new_state.purged_systems
     assert new_state.players["p2"].cc_reinf == reinf + 1
     assert "103" not in grid_from_state(new_state, registry).positions
     with pytest.raises(ValueError, match="purged"):

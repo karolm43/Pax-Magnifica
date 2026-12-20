@@ -179,35 +179,3 @@ def run_action_effect(
     inputs = inputs_fn(state, registry, player_id) if inputs_fn is not None else []
     effect(state, registry, player_id, offer_inputs.validate_params(inputs, params or {}))
     return True
-
-
-def play_planet_ability(
-    state: GameState,
-    registry: StaticDataRegistry,
-    player_id: str,
-    planet_id: str,
-    params: Mapping[str, Any] | None = None,
-    *,
-    actor_id: str | None = None,
-) -> tuple[GameState, bool]:
-    """Aktywny gracz zagrywa ACTION swojej karty zdolności legendarnej (akcja komponentu).
-
-    Błąd na dowolnym etapie = ``ValueError`` i ZERO zmian (praca na klonie).
-
-    Returns:
-        ``(nowy stan, implemented)``.
-    """
-    from src.core import component_action  # lokalnie: component_action importuje ten moduł
-
-    if actor_id is not None and actor_id != player_id:
-        raise ValueError(f"{actor_id} cannot play a legendary planet ability for {player_id}.")
-    info = form(state, registry, player_id, planet_id)
-    if info["kind"] != "action":
-        raise ValueError(f"{info['name']} has no ACTION - it works on its own.")
-    reason = block_reason(state, registry, player_id, planet_id)
-    if reason is not None:
-        raise ValueError(reason)
-    new_state = component_action.play_component_action(
-        state, player_id, component_id(planet_id), params=params
-    )
-    return new_state, bool(info["implemented"])

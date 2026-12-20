@@ -115,7 +115,7 @@ def _own(state: GameState, position: str, planet: str, pid: str,
 
 
 def _galv(state: GameState, position: str, zone: str, pid: str, base_type: str, n: int) -> None:
-    galvanize.set_count(state.systems[position], zone, pid, base_type, n)
+    galvanize.galvanize(state, position, zone, pid, base_type, n)
 
 
 def _offers(state: GameState, pid: str, label: str) -> list[Any]:
@@ -170,7 +170,7 @@ def test_galvanize_places_one_token_from_the_bastion_supply(registry: StaticData
         galvanize.galvanize(state, ARENA, "space", "p1", "cruiser")
     # Reinforcements empty: no token comes from the board (galvanize/1).
     state.systems[FAR].space_units = {"p2": {"destroyer": 9}}
-    galvanize.set_count(state.systems[FAR], "space", "p2", "destroyer", galvanize.SUPPLY - 2)
+    galvanize.galvanize(state, FAR, "space", "p2", "destroyer", galvanize.SUPPLY - 2)
     assert galvanize.supply_left(state) == 0
     system.space_units["p1"]["cruiser"] = 3
     with pytest.raises(ValueError, match="no galvanize tokens left"):

@@ -233,7 +233,7 @@ def test_struktury_nie_sa_przechwytywane() -> None:
     state.active_combat = ActiveCombat(kind="ground", position=ARENA, planet=WELLON,
                                        attacker="p1", defender="p2")
     remove_units(state, state.systems[ARENA], WELLON, "p2", "pds", 1, UnitCause.DESTROYED)
-    assert capture.total_held(state, "p1") == 0
+    assert capture.nombox(state, "p1") == {}
 
 
 def test_nombox_web_data() -> None:

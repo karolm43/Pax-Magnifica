@@ -22,7 +22,6 @@ from src.core import (
     board_graph,
     capacity,
     faction_components,
-    galvanize,
     invasion,
     leaders,
     rules_hooks,
@@ -1114,7 +1113,7 @@ def test_trrakan_pax_remote_afb_gets_the_extra_and_galvanized_dice() -> None:
     state, registry = _trrakan_afb_state()
     grid = state_grid.grid_from_state(state, registry)
     # One of the two remote destroyers carries a galvanize token.
-    galvanize.set_count(state.systems[OTHER], "space", "p1", "destroyer", 1)
+    state.systems[OTHER].galvanized_units = {"space": {"p1": {"destroyer": 1}}}
     started = battle.start_combat(state, grid, registry)
     assert started.active_combat is not None
     assert started.active_combat.step is CombatStep.AFB

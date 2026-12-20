@@ -11,12 +11,10 @@ o 1 (każda) ZAMIAST tego. Attachmenty stosujemy w kolejności przyczepienia.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
 from dataclasses import dataclass
 
 from src.core.components import AttachmentDef, ComponentCategory, ExplorationDef
 from src.core.game_state import GameState
-from src.core.models import PlanetDef
 from src.core.registry import StaticDataRegistry
 
 
@@ -27,13 +25,6 @@ class PlanetStats:
     resources: int
     influence: int
     tech_specialties: tuple[str, ...]
-
-
-@dataclass(frozen=True)
-class EffectivePlanets:
-    """Widok ``planets`` z podmienionymi wartościami planet z attachmentami."""
-
-    planets: Mapping[str, PlanetDef]
 
 
 _STAT_SUFFIX = "stat"
@@ -224,24 +215,3 @@ def influence_of(state: GameState, registry: StaticDataRegistry, planet_id: str)
     """Wpływy planety (0, gdy nieznana)."""
     stats = planet_stats(state, registry, planet_id)
     return stats.influence if stats is not None else 0
-
-
-def effective_planets(state: GameState, registry: StaticDataRegistry) -> EffectivePlanets:
-    """Mapa planet jak ``registry.planets``, ale z wartościami po attachmentach."""
-    planets: dict[str, PlanetDef] = dict(registry.planets)
-    bonus = {  # planets whose controller raises their values (Helios, RULES.md 62.27)
-        p for system in state.systems.values() for p in system.planet_owners
-        if p in registry.planets and resource_bonus(state, p)
-    }
-    for planet_id in sorted(set(state.planet_attachments) | bonus):
-        stats = planet_stats(state, registry, planet_id)
-        if stats is None:
-            continue
-        planets[planet_id] = registry.planets[planet_id].model_copy(
-            update={
-                "resources": stats.resources,
-                "influence": stats.influence,
-                "tech_specialties": [s.upper() for s in stats.tech_specialties],
-            }
-        )
-    return EffectivePlanets(planets)

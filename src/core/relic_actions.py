@@ -76,14 +76,6 @@ def blockers_for(registry: StaticDataRegistry, relic_id: str) -> list[BlockerFn]
     return _active(_BLOCKERS, _VARIANT_BLOCKERS, registry, relic_id)
 
 
-def blocker_for(
-    registry: StaticDataRegistry, relic_id: str
-) -> BlockerFn | None:
-    """The effective blocker (the variant delta when there is one), for single checks."""
-    entries = blockers_for(registry, relic_id)
-    return entries[-1] if entries else None
-
-
 # Relics that are agents (C_relics jrxs455o 1: "JR-XS455-O is an agent. All rules that apply to
 # agents apply to JR-XS455-O"). Declared by the relic's hook module.
 _AGENT_RELICS: set[str] = set()

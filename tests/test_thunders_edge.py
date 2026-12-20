@@ -15,10 +15,10 @@ from src.core.expedition_state import EXPEDITION_SLICES
 from src.core.fracture import (
     FRACTURE_POSITIONS,
     NEUTRAL_SETUP,
-    breakthrough_roll,
     choose_ingress,
     enter_play,
     ingress_candidates,
+    roll_for_fracture,
     sync_grid,
 )
 from src.core.game_state import (
@@ -210,18 +210,19 @@ def test_roll_is_seeded_and_success_enters_play(registry: StaticDataRegistry) ->
     for seed, success in ((hit, True), (miss, False)):
         start = base.clone()
         start.rng_seed = seed
-        rolled = breakthrough_roll(start, registry, grid, "p1", "arborecbt")
-        assert rolled.fracture.in_play is success
-        assert rolled.fracture.last_roll is not None
-        assert rolled.fracture.last_roll["success"] is success
+        roll_for_fracture(start, registry, grid, "p1", "arborecbt")
+        assert start.fracture.in_play is success
+        assert start.fracture.last_roll is not None
+        assert start.fracture.last_roll["success"] is success
         # Ten sam rzut idzie do sceny kości (jedna kość, trafiają 1 i 10).
-        assert rolled.table_roll is not None
-        assert rolled.table_roll["kind"] == "fracture"
-        assert rolled.table_roll["dice"] == [rolled.fracture.last_roll["result"]]
-        assert rolled.table_roll["hitValues"] == [1, 10]
+        assert start.table_roll is not None
+        assert start.table_roll["kind"] == "fracture"
+        assert start.table_roll["dice"] == [start.fracture.last_roll["result"]]
+        assert start.table_roll["hitValues"] == [1, 10]
     # Fracture już w grze -> brak rzutu.
     in_play = enter_play(base, registry, grid, "p1")
-    again = breakthrough_roll(in_play, registry, grid, "p2", None)
+    again = in_play.clone()
+    roll_for_fracture(again, registry, grid, "p2", None)
     assert again.fracture.last_roll == in_play.fracture.last_roll
 
 

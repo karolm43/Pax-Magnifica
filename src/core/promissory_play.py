@@ -183,14 +183,6 @@ def action_blockers_for(
     return _active(_ACTION_BLOCKERS, _VARIANT_ACTION_BLOCKERS, registry, template)
 
 
-def action_blocker_for(
-    registry: StaticDataRegistry, template: str
-) -> ActionBlocker | None:
-    """The effective blocker (the variant delta when there is one), for single checks."""
-    entries = action_blockers_for(registry, template)
-    return entries[-1] if entries else None
-
-
 # Notes that stay in play after their owner is eliminated and leave with their own effect
 # (Share Knowledge, RULES.md 62.26).
 _STAYS_AFTER_ELIMINATION: set[str] = set()

@@ -454,19 +454,6 @@ def roll_for_fracture(
         _enter(state, registry, grid, player_id, breakthrough_id)
 
 
-def breakthrough_roll(
-    state: GameState,
-    registry: StaticDataRegistry,
-    grid: HexGrid,
-    player_id: str,
-    breakthrough_id: str | None,
-) -> GameState:
-    """Czysta wersja :func:`roll_for_fracture` — zwraca nowy stan."""
-    new_state = state.clone()
-    roll_for_fracture(new_state, registry, grid, player_id, breakthrough_id)
-    return new_state
-
-
 def choose_ingress(
     state: GameState,
     registry: StaticDataRegistry,

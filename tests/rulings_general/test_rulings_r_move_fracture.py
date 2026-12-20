@@ -681,8 +681,8 @@ def test_breakthrough_roll_of_1_or_10_brings_the_fracture(registry: StaticDataRe
             continue
         start = base.clone()
         start.rng_seed = seed
-        rolled = fracture.breakthrough_roll(start, registry, grid, "p1", "arborecbt")
-        seen[result] = rolled.fracture.in_play
+        fracture.roll_for_fracture(start, registry, grid, "p1", "arborecbt")
+        seen[result] = start.fracture.in_play
         if len(seen) == DIE_SIDES:
             break
     assert seen == {r: r in (1, 10) for r in range(1, 11)}  # "0" face = 10 = success

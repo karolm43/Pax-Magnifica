@@ -153,8 +153,8 @@ def test_replaced_note_condition_is_not_reachable_in_pax(
 def test_replaced_note_action_blocker_is_not_reachable_in_pax(
     official: StaticDataRegistry, pax: StaticDataRegistry
 ) -> None:
-    assert promissory_play.action_blocker_for(official, "fires") is not None
-    assert promissory_play.action_blocker_for(pax, "fires") is None
+    assert promissory_play.action_blockers_for(official, "fires")
+    assert promissory_play.action_blockers_for(pax, "fires") == []
 
 
 def test_replaced_note_with_a_pax_registration_is_not_inert(
@@ -206,8 +206,8 @@ def test_note_registry_takes_a_variant_registration(
 def test_titan_prototype_blocker_and_agent_relic_have_a_pax_delta(
     official: StaticDataRegistry, pax: StaticDataRegistry
 ) -> None:
-    assert relic_actions.blocker_for(official, "titanprototype") is not None
-    assert relic_actions.blocker_for(pax, "titanprototype") is not None
+    assert relic_actions.blockers_for(official, "titanprototype")
+    assert relic_actions.blockers_for(pax, "titanprototype")
 
     rules_hooks.bind_registry(official)
     assert relic_actions.is_agent_relic("titanprototype") is True
@@ -218,10 +218,10 @@ def test_titan_prototype_blocker_and_agent_relic_have_a_pax_delta(
 def test_dynamis_core_on_lost_has_a_pax_delta(
     official: StaticDataRegistry, pax: StaticDataRegistry
 ) -> None:
-    official_effect = relics.lost_effect_for(official, "dynamiscore")
-    pax_effect = relics.lost_effect_for(pax, "dynamiscore")
-    assert official_effect is not None
-    assert pax_effect is not None and pax_effect is not official_effect
+    official_effects = relics.lost_effects_for(official, "dynamiscore")
+    pax_effects = relics.lost_effects_for(pax, "dynamiscore")
+    assert official_effects
+    assert pax_effects and pax_effects[-1] is not official_effects[-1]
 
 
 def test_dynamis_core_on_lost_caps_commodities_in_both(
@@ -412,8 +412,8 @@ def test_on_lost_variant_registration_is_active_only_in_pax(
     relics.on_lost(relic_id, variant=SOURCE)(lost)
     try:
         monkeypatch.setitem(pax.variant_replaced, f"relics:{relic_id}", SOURCE)
-        assert relics.lost_effect_for(pax, relic_id) is lost
-        assert relics.lost_effect_for(official, relic_id) is None
+        assert relics.lost_effects_for(pax, relic_id) == [lost]
+        assert relics.lost_effects_for(official, relic_id) == []
     finally:
         relics._VARIANT_ON_LOST.pop((SOURCE, relic_id), None)  # noqa: SLF001
 
@@ -433,8 +433,8 @@ def test_relic_blocker_variant_registration_is_active_only_in_pax(
     relic_actions.blocker(relic_id, variant=SOURCE)(check)
     try:
         monkeypatch.setitem(pax.variant_replaced, f"relics:{relic_id}", SOURCE)
-        assert relic_actions.blocker_for(pax, relic_id) is check
-        assert relic_actions.blocker_for(official, relic_id) is None
+        assert relic_actions.blockers_for(pax, relic_id) == [check]
+        assert relic_actions.blockers_for(official, relic_id) == []
     finally:
         relic_actions._VARIANT_BLOCKERS.pop((SOURCE, relic_id), None)  # noqa: SLF001
 

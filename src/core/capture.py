@@ -74,15 +74,6 @@ def held(state: GameState, capturer: str, base_type: str) -> dict[str, int]:
     }
 
 
-def total_held(state: GameState, capturer: str) -> int:
-    player = state.players.get(capturer)
-    if player is None:
-        return 0
-    return sum(player.captured_tokens.values()) + sum(
-        n for units in player.captured_units.values() for n in units.values()
-    )
-
-
 def _space_docks(state: GameState, player_id: str) -> list[str]:
     """Pozycje systemów z dokiem gracza (na planecie albo w przestrzeni — Floating Factory)."""
     reg = rules_hooks.bound_registry()

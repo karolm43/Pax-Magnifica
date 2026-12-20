@@ -91,16 +91,6 @@ def ungalvanized(system: SystemState | None, zone: str, player_id: str, base_typ
     )
 
 
-def set_count(
-    system: SystemState, zone: str, player_id: str, base_type: str, value: int
-) -> None:
-    """Sets the galvanized count of a group (clipped to its units; zero drops the entry)."""
-    limit = _units_in(system, zone, player_id).get(base_type, 0)
-    value = max(0, min(value, limit))
-    unit_states.store_count(system.galvanized_units, zone, player_id, base_type, value)
-    unit_states.normalize(system, zone, player_id, base_type)
-
-
 def galvanize(
     state: GameState, position: str, zone: str, player_id: str, base_type: str, amount: int = 1,
     *, damaged: bool = False,

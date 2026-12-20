@@ -80,7 +80,11 @@ def test_when_in_filters_per_player_fields() -> None:
     assert oi.validate_params(inputs, {"player": "b", "place_b": "pb"}) == {
         "player": "b", "place_b": "pb",
     }
-    assert [i["key"] for i in oi.active_inputs(inputs, {"player": "a"})] == ["player", "place_a"]
+    assert oi.validate_params(
+        inputs, {"player": "a", "place_a": "pa", "place_b": "pb"}
+    ) == {"player": "a", "place_a": "pa"}
+    with pytest.raises(ValueError, match="A's planet"):
+        oi.validate_params(inputs, {"player": "a"})
     # A dependent field with no options does not block the form up front.
     inputs[2]["options"] = []
     assert oi.has_legal_answer(inputs)
@@ -98,12 +102,13 @@ def _mercer_like() -> list[oi.Input]:
 def test_when_count_gte_shows_one_slot_per_pick() -> None:
     inputs = _mercer_like()
 
-    def keys(params: dict[str, list[str]]) -> list[str]:
-        return [str(i["key"]) for i in oi.active_inputs(inputs, params)]
-
-    assert keys({"forces": []}) == ["forces"]
-    assert keys({"forces": ["a"]}) == ["forces", "planet_1"]
-    assert keys({"forces": ["a", "b"]}) == ["forces", "planet_1", "planet_2"]
+    assert oi.minimal_params(inputs, {"forces": []}) == {"forces": []}
+    assert oi.minimal_params(inputs, {"forces": ["a"]}) == {
+        "forces": ["a"], "planet_1": "p1",
+    }
+    assert oi.minimal_params(inputs, {"forces": ["a", "b"]}) == {
+        "forces": ["a", "b"], "planet_1": "p1", "planet_2": "p1",
+    }
     # Hidden slot = not validated and dropped from the cleaned parameters.
     assert oi.validate_params(inputs, {"forces": ["a"], "planet_1": "p1", "planet_2": "zz"}) == {
         "forces": ["a"], "planet_1": "p1",
@@ -114,8 +119,8 @@ def test_when_count_gte_shows_one_slot_per_pick() -> None:
     # Numbers count by value.
     number_inputs = [oi.number("n", "N", 0, 3),
                      oi.choice("x", "X", [oi.option("x", "X")], when=oi.when_count_gte("n", 2))]
-    assert [i["key"] for i in oi.active_inputs(number_inputs, {"n": 2})] == ["n", "x"]
-    assert [i["key"] for i in oi.active_inputs(number_inputs, {"n": 1})] == ["n"]
+    assert oi.minimal_params(number_inputs, {"n": 2}) == {"n": 2, "x": "x"}
+    assert oi.minimal_params(number_inputs, {"n": 1}) == {"n": 1}
 
 
 def test_when_count_gte_bot_answers_are_valid() -> None:
