@@ -919,21 +919,7 @@ def _bribery_ok(
         and not active_effects.has_effect(state, player_id, HACK_ELECTION)
         # Representative Government "For": no additional votes (assets: the card is "useless
         # ... if representative government is in place").
-        and not _no_additional_votes(state, player_id)
-    )
-
-
-def _no_additional_votes(state: GameState, player_id: str) -> bool:
-    """Representative Government ("For"): players cannot cast additional votes at all.
-
-    The law's printed text (`assets/data/agendas/pok.json`, R51 51.6) overrides every card that
-    would cast additional votes, so the SAME check must gate both playability and the effect:
-    a card that cannot add a vote is not playable (`R_agenda_phase` 14). The PAX law instead
-    makes players vote by planet count (`agenda_phase.votes_by_planet_count`), which likewise
-    forbids additional votes.
-    """
-    return agenda_phase.single_vote(state, player_id) or agenda_phase.votes_by_planet_count(
-        state, player_id
+        and not agenda_phase.no_additional_votes(state, player_id)
     )
 
 
@@ -946,7 +932,7 @@ def _distinguished_ok(
         and agenda is not None
         and player_id in agenda.votes
         and not _outcome_changed(state)
-        and not _no_additional_votes(state, player_id)
+        and not agenda_phase.no_additional_votes(state, player_id)
     )
 
 
@@ -977,7 +963,7 @@ def bribery(
     if not isinstance(amount, int) or isinstance(amount, bool) or amount < 0:
         raise ValueError("Enter how many trade goods to spend ('trade_goods').")
     _agenda_or_fail(state)
-    if _no_additional_votes(state, player_id):
+    if agenda_phase.no_additional_votes(state, player_id):
         raise ValueError("Representative Government: players cannot cast additional votes.")
     if player_id not in (state.agenda.votes if state.agenda else {}):
         raise ValueError("You must have cast votes on this agenda to play Bribery.")
@@ -991,7 +977,7 @@ def distinguished(
 ) -> None:
     """Distinguished Councilor: Cast 5 additional votes for that outcome."""
     _agenda_or_fail(state)
-    if _no_additional_votes(state, player_id):
+    if agenda_phase.no_additional_votes(state, player_id):
         raise ValueError("Representative Government: players cannot cast additional votes.")
     agenda_phase.add_votes(state, registry, player_id, _DISTINGUISHED_VOTES)
 
@@ -1169,7 +1155,7 @@ def _bribery_pax_ok(
         vote is not None
         and vote.votes >= 1
         and not _outcome_changed(state)
-        and not _no_additional_votes(state, player_id)
+        and not agenda_phase.no_additional_votes(state, player_id)
     )
 
 
@@ -1200,7 +1186,7 @@ def bribery_pax(
     agenda = _agenda_or_fail(state)
     if agenda.step is not AgendaStep.COUNTED:
         raise ValueError("Play Bribery after the votes are tallied.")
-    if _no_additional_votes(state, player_id):
+    if agenda_phase.no_additional_votes(state, player_id):
         raise ValueError("Representative Government: players cannot cast additional votes.")
     if player_id not in agenda.votes:
         raise ValueError("You must have cast votes on this agenda to play Bribery.")

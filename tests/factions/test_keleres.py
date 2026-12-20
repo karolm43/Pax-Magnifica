@@ -62,6 +62,7 @@ from src.core.objective_progress import View
 from src.core.registry import StaticDataRegistry
 from src.core.state_grid import grid_from_state
 from tests.factions.completeness import missing_components
+from tests.pax_kit import bound_registry
 from tests.rulings import ruling
 
 MECATOL, HOME, EMPTY, EMPTY_B, RIVAL, WELLON = "000", "101", "102", "103", "104", "106"
@@ -1231,6 +1232,22 @@ def test_operation_archon_bez_glosow_pod_representative_government(
     control = _archon_state(registry, law=False)
     field = _offers(control, "p1", "Operation Archon")[0]
     assert [i["key"] for i in _inputs(control, registry, field)] == ["votes", "outcome"]
+
+
+def test_operation_archon_votes_not_offered_under_pax_representative_government(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """PAX Representative Government "For": no additional votes - Operation Archon's votes
+    field is not offered and a stale request counts as 0 (prediction/payout stay)."""
+    with bound_registry(pax_registry):
+        work = _archon_state(pax_registry, law=True)
+        offer = _offers(work, "p1", "Operation Archon")[0]
+        assert [i["key"] for i in _inputs(work, pax_registry, offer)] == ["outcome"]
+        work = _accept(work, "p1", "Operation Archon", {"votes": 3, "outcome": "for"})
+        effect = next(
+            e for e in work.active_effects if e.key == keleres.ARCHON and e.owner == "p1"
+        )
+        assert effect.data["votes"] == 0
 
 
 @ruling("F_keleres/odlynn-myrr-operation-archon/3")

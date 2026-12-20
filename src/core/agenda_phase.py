@@ -614,6 +614,18 @@ def votes_by_planet_count(state: GameState, player_id: str) -> bool:
     return rules_hooks.permits(rules_hooks.POINT_AGENDA_PLANET_COUNT_VOTES, state, player_id)
 
 
+def no_additional_votes(state: GameState, player_id: str) -> bool:
+    """Representative Government ("For"): players cannot cast additional votes at all.
+
+    The law's printed text (`assets/data/agendas/pok.json`, R51 51.6) overrides every card that
+    would cast additional votes, so the SAME check must gate both playability and the effect:
+    a card that cannot add a vote is not playable (`R_agenda_phase` 14). The PAX law instead
+    makes players vote by planet count (`agenda_phase.votes_by_planet_count`), which likewise
+    forbids additional votes.
+    """
+    return single_vote(state, player_id) or votes_by_planet_count(state, player_id)
+
+
 # The part of that spend paid with commodities (RULES.md 62.25) - refunded as commodities.
 VOTE_REFUND_COMMODITIES = "refund_commodities_on_abstain"
 VOTE_REFUND_KEY = "refund_trade_goods_on_abstain"  # data efektu: TG zwracane przy wstrzymaniu
@@ -2024,7 +2036,7 @@ def add_votes(
     )
     if amount < 0:
         raise ValueError("The number of additional votes cannot be negative.")
-    if amount > 0 and single_vote(state, player_id):
+    if amount > 0 and no_additional_votes(state, player_id):
         raise ValueError("Representative Government: players cannot cast additional votes.")
     vote = agenda.votes.get(player_id)
     if vote is None:

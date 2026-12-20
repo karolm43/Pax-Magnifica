@@ -554,7 +554,7 @@ def _blood_ready(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> b
     return (
         mine is not None and theirs is not None and mine.outcome == theirs.outcome
         and mine.votes > 0 and theirs.votes > 0
-        and not agenda_phase.single_vote(state, player_id)
+        and not agenda_phase.no_additional_votes(state, player_id)
     )
 
 

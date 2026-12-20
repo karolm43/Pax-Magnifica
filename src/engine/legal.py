@@ -749,8 +749,12 @@ def _votes(s: GameState, ctx: EngineContext, pid: str) -> list[Action]:
         if capped_foreign:
             # The secret's planets alone (the holder keeps their own planets unexhausted).
             spends.append((capped_foreign, False, 0))
-        if agenda_phase.predictive_ready(s, pid):
-            # Predictive Intelligence adds 3 votes, so this one is legal without planets.
+        if (
+            agenda_phase.predictive_ready(s, pid)
+            and not agenda_phase.no_additional_votes(s, pid)
+        ):
+            # Predictive Intelligence adds votes, so this one is legal without planets; a law
+            # forbidding additional votes (Representative Government) refuses the spend.
             spends.append((every_legal, True, 0))
         if tg > 0:
             # Executive Order (RULES.md 62.25): trade goods count as votes, alone or on top.

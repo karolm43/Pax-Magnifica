@@ -1,7 +1,7 @@
 ---
 id: T-0770
 title: "No additional votes" is one check - PAX Representative Government also stops Blood Pact, Gila and Archon
-status: open
+status: done
 owner: builder
 scope: backend
 created: 2026-12-19
@@ -65,3 +65,78 @@ uv run mypy src/core/agenda_phase.py src/core/hooks/reactions_agenda.py src/core
 
 - Any other `agenda_phase.py` change (T-0771, T-0780..T-0782).
 - Vote preview in `src/api/web_agenda.py` (T-0772).
+
+## Result
+
+Changed files:
+- `src/core/agenda_phase.py`: added public `no_additional_votes(state, player_id)` (moved
+  from `reactions_agenda._no_additional_votes`, same body/docstring); `add_votes` now raises
+  with it.
+- `src/core/hooks/reactions_agenda.py`: deleted `_no_additional_votes`; all 6 call sites use
+  `agenda_phase.no_additional_votes`.
+- `src/core/hooks/factions/empyrean.py`: `_blood_ready` uses `agenda_phase.no_additional_votes`.
+- `src/core/hooks/factions/hacan.py`: imported `no_additional_votes`; Gila's window and effect
+  use it instead of `single_vote`.
+- `src/core/hooks/factions/keleres.py`: `archon_inputs` and `operation_archon` use
+  `agenda_phase.no_additional_votes`.
+- `tests/test_agenda_phase.py`, `tests/factions/test_empyrean.py`,
+  `tests/factions/test_hacan.py`, `tests/factions/test_keleres.py`: four PAX Representative
+  Government "For" tests (PAX content set bound).
+
+QA:
+- `uv run pytest -q tests/test_agenda_phase.py tests/factions/test_empyrean.py tests/factions/test_hacan.py tests/factions/test_keleres.py tests/rulings_general/test_rulings_agenda_phase.py`
+  -> 170 passed.
+- `uv run pytest -q -n auto -k "agenda or vote or rider" tests --ignore=tests/engine`
+  -> 1359 passed, 8 skipped.
+- `uv run pytest -q tests/factions/test_flow_coverage.py tests/test_ruling_coverage.py`
+  -> 14 passed.
+- `uv run ruff check <5 src files + 4 test files>` -> No issues found.
+- `uv run mypy <5 src files + 4 test files>` -> No issues found.
+- Official Representative Government tests stay green (covered by the runs above).
+
+### Anti-vacuity
+
+Temporarily reverted the production hunks (`add_votes` back to `single_vote`; empyrean, hacan
+and keleres back to `single_vote`):
+- `tests/test_agenda_phase.py::test_add_votes_blocked_under_pax_representative_government`
+  failed at `with pytest.raises(ValueError, match="Representative Government"):` — `Failed:
+  DID NOT RAISE ValueError`.
+- `tests/factions/test_empyrean.py::test_blood_pact_no_extra_votes_under_pax_representative_government`
+  failed at `assert not empyrean._blood_ready(state, "p2", {})` — `AssertionError: assert not
+  True`.
+- `tests/factions/test_hacan.py::test_gila_no_extra_votes_under_pax_representative_government`
+  failed at `assert not row["playable"] and "Representative Government" in str(row["reason"])`
+  — `assert (not True)`.
+- `tests/factions/test_keleres.py::test_operation_archon_votes_not_offered_under_pax_representative_government`
+  failed at `assert [i["key"] for i in _inputs(work, pax_registry, offer)] == ["outcome"]` —
+  `['votes', 'outcome'] == ['outcome']`.
+
+After restoring the production hunks the same four tests passed (`4 passed in 2.67s`).
+
+Skipped checks: none beyond `tests/engine` (excluded by the ticket QA filter).
+Open questions: none.
+
+### Attempt 2
+
+Changed files:
+- `src/engine/legal.py`: `_votes` no longer emits a `use_predictive` spend when
+  `agenda_phase.no_additional_votes(s, pid)` is true (PAX Representative Government "For"):
+  `if agenda_phase.predictive_ready(s, pid) and not agenda_phase.no_additional_votes(s, pid):`.
+- `tests/engine/test_legal_no_additional_votes.py`: asserts the bot offers no `use_predictive`
+  `AgendaVote` candidate under PAX `rep_govt=for` while Predictive Intelligence is ready, and
+  that every candidate it does offer is accepted by `cast_vote`.
+
+QA:
+- `uv run pytest -q tests/test_agenda_phase.py tests/factions/test_empyrean.py tests/factions/test_hacan.py tests/factions/test_keleres.py tests/rulings_general/test_rulings_agenda_phase.py tests/engine/test_legal_no_additional_votes.py`
+  -> 171 passed.
+- `uv run ruff check src/engine/legal.py tests/engine/test_legal_no_additional_votes.py`
+  -> No issues found.
+- `uv run mypy src/engine/legal.py tests/engine/test_legal_no_additional_votes.py`
+  -> No issues found.
+
+Anti-vacuity: reverting the `legal.py` hunk made
+`tests/engine/test_legal_no_additional_votes.py::test_bot_never_offers_predictive_votes_under_pax_representative_government`
+fail at `assert not any(move.use_predictive for move in moves)` (`assert not True`); restoring
+it passed in the combined run above.
+
+Skipped checks: none. Open questions: none.

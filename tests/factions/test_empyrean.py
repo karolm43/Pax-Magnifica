@@ -50,6 +50,7 @@ from src.core.state_grid import grid_from_state
 from src.core.strategy_cards import diplomacy
 from tests import boosts
 from tests.factions.completeness import missing_components
+from tests.pax_kit import bound_registry
 from tests.rulings import ruling
 
 MECATOL, DARK, NEBULA, EMPTY, JORD, RIFT, TARMANN = "000", "101", "102", "103", "104", "105", "106"
@@ -574,6 +575,24 @@ def test_blood_pact_rozne_wyniki_albo_brak_glosu(registry: StaticDataRegistry) -
     _voted(state, "p2")
     assert state.agenda.votes["p2"].votes == 3
     assert agenda_phase.totals(state.agenda)["for"] == 3
+
+
+def test_blood_pact_no_extra_votes_under_pax_representative_government(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """PAX Representative Government "For": no additional votes - Blood Pact is not
+    offered and adds none (R51, R_agenda_phase 14)."""
+    with bound_registry(pax_registry):
+        state = _state(pax_registry)
+        state.decks.agenda_laws = {"rep_govt": "for"}
+        _pact(state, "blood_pact")
+        _agenda(state, {"p2": ("for", 3)})
+        _voted(state, "p2")
+        assert state.agenda is not None
+        state.agenda.votes["p1"] = AgendaVote(outcome="for", votes=2)
+        assert not empyrean._blood_ready(state, "p2", {})
+        _voted(state, "p1")
+        assert state.agenda.votes["p2"].votes == 3
 
 
 # ============================================================================ Dynamo (flagship)

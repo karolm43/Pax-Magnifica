@@ -16,6 +16,7 @@ from src.core.game_state import (
 )
 from src.core.planet_stats import influence_of
 from src.core.registry import StaticDataRegistry
+from tests.pax_kit import bound_registry
 
 LAW = "revolution"  # For/Against, Law (base)
 DIRECTIVE = "secret"  # Elect Player, Directive (base)
@@ -65,6 +66,22 @@ def _state(registry: StaticDataRegistry, deck: list[str]) -> GameState:
 def _planet_of(state: GameState, pid: str) -> str:
     owners = state.systems["101"].planet_owners
     return next(planet for planet, owner in owners.items() if owner == pid)
+
+
+def test_add_votes_blocked_under_pax_representative_government(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """PAX Representative Government "For": the central add_votes point refuses extra votes."""
+    state = _state(pax_registry, [LAW, DIRECTIVE])
+    state.decks.agenda_laws = {"rep_govt": "for"}
+    with bound_registry(pax_registry):
+        state = agenda_phase.reveal_agenda(state, pax_registry, "p2")
+        state = agenda_phase.cast_vote(
+            state, pax_registry, "p3", "for", [_planet_of(state, "p3")]
+        )
+        with pytest.raises(ValueError, match="Representative Government"):
+            agenda_phase.add_votes(state, pax_registry, "p3", 1)
+        assert state.agenda is not None and state.agenda.votes["p3"].votes == 1
 
 
 def test_classify_target() -> None:

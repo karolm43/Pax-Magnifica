@@ -25,6 +25,7 @@ from src.core.hooks.factions import hacan
 from src.core.registry import StaticDataRegistry
 from src.core.transaction import TransactionSide
 from tests.factions.completeness import missing_components
+from tests.pax_kit import bound_registry
 from tests.rulings import ruling
 
 
@@ -202,4 +203,24 @@ def test_gila_no_extra_votes_under_representative_government(
     assert state.players["p1"].trade_goods == 4
     state.decks.agenda_laws = {}  # without the law the ability is available again
     assert gila_row()["playable"]
+
+
+def test_gila_no_extra_votes_under_pax_representative_government(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """PAX Representative Government "For": no additional votes - Gila is not offered and
+    spends no trade goods when refused (R51, R_agenda_phase 14)."""
+    with bound_registry(pax_registry):
+        state = _voting_state()
+        state.decks.agenda_laws = {"rep_govt": "for"}
+
+        def gila_row() -> dict[str, object]:
+            rows = faction_components.playability(state, pax_registry, "p1")
+            return next(row for row in rows if row["component_id"] == hacan.COMMANDER)
+
+        row = gila_row()
+        assert not row["playable"] and "Representative Government" in str(row["reason"])
+        with pytest.raises(ValueError, match="Representative Government"):
+            hacan.gila_the_silvertongue(state, pax_registry, "p1", {"trade_goods": 4})
+        assert state.players["p1"].trade_goods == 4
 

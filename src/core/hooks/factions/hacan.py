@@ -31,7 +31,7 @@ from src.core.agenda_phase import (
     VOTE_REFUND_COMMODITIES,
     VOTE_REFUND_KEY,
     current_voter,
-    single_vote,
+    no_additional_votes,
     voting_open,
 )
 from src.core.game_events import Duration, GameEvent, Moment
@@ -396,7 +396,7 @@ def _commander_window(
         return "Use Gila the Silvertongue on your turn to vote."
     if economy.spendable_trade_goods(state, player_id) < 1:
         return "You have no trade goods to spend."
-    if single_vote(state, player_id):  # Representative Government "For": no additional votes
+    if no_additional_votes(state, player_id):  # Representative Government "For": no extra votes
         return "Representative Government: players cannot cast additional votes."
     return None
 
@@ -418,7 +418,7 @@ def gila_the_silvertongue(
     spent = int(params.get("trade_goods") or 0)
     if spent < 1:
         raise ValueError("Spend at least 1 trade good.")
-    if single_vote(state, player_id):
+    if no_additional_votes(state, player_id):
         raise ValueError("Representative Government: players cannot cast additional votes.")
     commodities = economy.spend_as_trade_goods(state, player_id, spent)
     active_effects.add_effect(

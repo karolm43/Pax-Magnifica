@@ -896,7 +896,7 @@ def archon_inputs(
     for the prediction (user decision 2026-12-03; R62 Odlynn Myrr).
     """
     inputs: list[dict[str, Any]] = []
-    if not agenda_phase.single_vote(state, decider):
+    if not agenda_phase.no_additional_votes(state, decider):
         inputs.append(
             oi.number("votes", "Additional votes (cast when you vote)", 0, ARCHON_MAX_VOTES)
         )
@@ -926,7 +926,7 @@ def operation_archon(state: GameState, player_id: str, ctx: Mapping[str, Any]) -
     votes = int(params.get("votes") or 0)
     if not 0 <= votes <= ARCHON_MAX_VOTES:
         raise ValueError(f"Cast 0-{ARCHON_MAX_VOTES} additional votes.")
-    if agenda_phase.single_vote(state, player_id):
+    if agenda_phase.no_additional_votes(state, player_id):
         # Representative Government "For": the form has no votes field; a stale request that still
         # sends one is validated away by `offer_inputs.validate_params` and counts as 0.
         votes = 0
