@@ -1,7 +1,7 @@
 ---
 id: T-0826
 title: Hardcoded component-id tables are pinned to the catalog and cannot grow unlisted
-status: open
+status: done
 owner: builder
 scope: backend
 created: 2026-12-20
@@ -62,3 +62,61 @@ uv run mypy tests/test_component_id_tables.py
 
 - Converting tables to runtime catalog queries or lazy registration.
 - Any change under `src/`.
+
+## Result
+
+- Changed files: `tests/test_component_id_tables.py` (new), `docs/tickets/T-0826-component-id-tables-guard.md`.
+- Guard covers every table named in `## Context`: 16 copy-pinned module constants plus the inline Veto
+  registration ids in `src.core.hooks.reactions_agenda` (there is no module constant for Veto, so it is
+  listed in `INLINE_TABLES` with explicit expected set + reason). The AST ratchet also found 13 existing
+  module-level constant tables not listed in Context (`_TECH_GROUPS`, objective id sets, `_CORE_EXPLORES`,
+  `RIDERS`, `TOKEN_LAWS`, etc.); all are listed in `TABLES` as `ExactSet` with explicit expected set + reason.
+  No stale/dangling id or missing catalog copy found; no xfail needed.
+- Ratchet scans module-level single-name constant assignments of tuple/list/set/frozenset strings (all
+  catalog ids across official + PAX). PAX copy names with a ` (N)` suffix (`Direct Hit (1)`) are normalized
+  for the name-pin check.
+- Note: parallel builders editing `src/core/reactions_*.py`, `action_cards_board.py`, `reaction_cards.py`,
+  etc. may change the number of AST-listed tables; current count is 29 keys in `TABLES` + 1 inline table.
+- QA:
+  - `uv run pytest -q tests/test_component_id_tables.py` -> 6 passed
+  - `uv run ruff check tests/test_component_id_tables.py` -> no issues
+  - `uv run mypy tests/test_component_id_tables.py` -> no issues
+  - `uv run pytest -q tests/test_tickets.py` -> 6 passed
+- Skipped checks: full suite (not requested; tests-only ticket).
+- Open questions: none.
+
+### Anti-vacuity
+
+Tests-only ticket (no `src/` change; production behaviour unchanged). The guard's negative cases are
+themselves tests: `test_fake_fifth_sabotage_copy_fails_subset_check` injects a `sabo5` "Sabotage" copy into a
+copied catalog and fails unless `_missing_copy_ids` reports `["sabo5"]`;
+`test_new_id_tuple_in_scratch_module_fails_ratchet` writes a scratch module with a new catalog-id tuple and
+fails unless the ratchet reports `scratch_module.NEW_TABLE`.
+
+### Attempt 2 — combined review findings
+
+- Changed files: `tests/test_component_id_tables.py`, `docs/tickets/T-0826-component-id-tables-guard.md`
+  (no `src/` edits).
+- Veto pin now reads production source: AST-extracts both the `for _veto in (...)` tuple and the
+  `declare_reaction(...)` positional args in `src/core/hooks/reactions_agenda.py` (ignores kwargs, so
+  T-0825's `reason`/`ruling` kwargs do not matter) and compares each to the expected set with missing/extra
+  ids in the message. `_inline_table_ids` removed.
+- Dropped `ExactSet` and its verbatim id copies; the 13 ratchet-discovered component-spanning tables are
+  now listed by key with a one-line reason, still checked for dangling ids via `_load_table`.
+- `CopyPin` checks now assert the name matches at least one component in the union of official+PAX
+  registries and that table ids are a subset of the named copies (stray id of another component fails).
+  Expected-set drift messages list missing/extra ids.
+- Ratchet accepts `set`/`tuple`/`list`/`frozenset` calls, yields every `Name` target of a multi-target
+  `Assign`, and recurses into `ExceptHandler` bodies (`ast.Try`/`ast.TryStar`). Documented remaining blind
+  spots (dict literals, starred elements, concatenated/computed expressions, `for` loop iterables) in the
+  module docstring. Sources are read through `src.audit.locality.collect_sources`; `_load_table` simplified.
+- Anti-vacuity: added `test_mutated_veto_spelling_fails_check` (mutates the extracted `"veto4"` spelling to
+  `"veto5"` and requires both spelling errors) and `test_set_call_table_in_scratch_module_fails_ratchet`
+  (`SET_TABLE = set(("sabo1", "sabo2"))` must be reported as `scratch_module.SET_TABLE`); existing fake
+  `sabo5` and scratch tuple cases retained.
+- QA:
+  - `uv run pytest -q tests/test_component_id_tables.py` -> 8 passed
+  - `uv run ruff check tests/test_component_id_tables.py` -> no issues
+  - `uv run mypy tests/test_component_id_tables.py` -> no issues
+  - `uv run pytest -q tests/test_tickets.py` -> 6 passed
+- Skipped checks: full suite (not requested; tests-only ticket). Open questions: none.
