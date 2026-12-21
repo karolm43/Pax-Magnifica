@@ -13,6 +13,12 @@
   --seat-well: var(--ds-well);
   --lane-gap: 8px;
   --l-seat: 88px;
+  /* The spine's colour bar (left) and inset edge line (right). Its content,
+     the lane header above it and the watermark all centre between the two, so
+     emblem, VP numeral and header share one axis (84px: the 32px emblem sits
+     on whole pixels). */
+  --seat-bar: 3px;
+  --seat-edge: 1px;
   --l-stores: 176px;
   --l-leaders: 212px;
   --l-hold: 214px;
@@ -98,7 +104,12 @@
   left: 0;
   z-index: 5;
   justify-content: center;
-  padding: 0;
+  padding: 0 var(--seat-edge) 0 var(--seat-bar);
+}
+
+/* Tracking trails the last letter; pull it back so "VP" inks on the axis. */
+.lhSeat .lhLabel {
+  margin-right: calc(-1 * var(--ds-label-track));
 }
 
 .lhLead {
@@ -162,23 +173,28 @@
   /* Runs through the panel's bottom padding so the spine meets its edge. */
   margin-bottom: -10px;
   display: grid;
+  /* One track exactly the spine's width: an item wider than it (a long VP
+     readout) must not widen the track, or every centred item shifts right. */
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto auto 1fr auto;
   justify-items: center;
   gap: 6px;
-  padding: 8px 0;
+  /* Centred in the gauge well, between the colour bar and the edge line. */
+  padding: 8px var(--seat-edge) 8px var(--seat-bar);
   overflow: hidden;
   background:
-    linear-gradient(90deg, rgba(var(--pc), 0.8) 0 3px, transparent 3px),
+    linear-gradient(90deg, rgba(var(--pc), 0.8) 0 var(--seat-bar), transparent var(--seat-bar)),
     linear-gradient(180deg, var(--ds-ground), var(--ds-ground-2));
   box-shadow:
-    inset -1px 0 0 rgba(var(--pc), 0.245),
+    inset calc(-1 * var(--seat-edge)) 0 0 rgba(var(--pc), 0.245),
     8px 0 12px -8px rgb(0 0 0 / 0.9);
 }
 
 .seat::before {
   content: "";
   position: absolute;
-  left: 50%;
+  /* The content axis: midway between the colour bar and the edge line. */
+  left: calc(50% + (var(--seat-bar) - var(--seat-edge)) / 2);
   bottom: -18px;
   width: 96px;
   height: 96px;
@@ -193,7 +209,7 @@
   content: "";
   position: absolute;
   inset: 0 auto 0 0;
-  width: 3px;
+  width: var(--seat-bar);
   background: rgb(var(--pc));
 }
 
@@ -214,7 +230,7 @@
  */
 .seat > .gauge {
   position: absolute;
-  inset: 0 0 0 3px;
+  inset: 0 0 0 var(--seat-bar);
   z-index: 0;
   pointer-events: none;
 }
@@ -276,6 +292,10 @@
   font-size: 24px;
   font-weight: var(--weight-regular);
   line-height: 0.9;
+  /* Slider's digits ink ~1px left of their advance box (side bearings plus
+     trailing tracking); a 1px lead puts the glyph on the emblem's axis. */
+  letter-spacing: 0;
+  padding-left: 1px;
   color: var(--ds-white);
   text-shadow: 0 2px 4px rgb(0 0 0 / 0.7);
 }
@@ -289,7 +309,10 @@
   font-size: var(--text-data);
   font-weight: var(--weight-data);
   letter-spacing: 0.02em;
-  white-space: nowrap;
+  /* "10 VP to win" is wider than the spine: break it as "10 VP / to win". */
+  max-width: 100%;
+  text-align: center;
+  text-wrap: balance;
   color: var(--ds-white);
   opacity: 0.85;
   text-shadow: 0 1px 2px rgb(0 0 0 / 0.8);
