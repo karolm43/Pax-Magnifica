@@ -41,7 +41,7 @@ const EXPECTED: Record<string, TimingWord | null> = {
   "At the start of the agenda phase": "START",
   "At the start of the first round of a space combat": "START",
   "At the start of the strategy phase": "START",
-  "At the start or end of a combat round": null,
+  "At the start or end of a combat round": "START/END",
   "Before you assign hits produced by another player's SPACE CANNON roll": "BEFORE",
   "Before you assign hits to your ships during a space combat": "BEFORE",
   "Before you roll dice for ANTI-FIGHTER BARRAGE": "BEFORE",
@@ -79,8 +79,12 @@ describe("timingWord (T-0847)", () => {
     expect(timingWord("At the end of any player's turn")).toBe("END");
   });
 
-  it("returns null for an ambiguous 'start or end' window, empty, or unrecognised text", () => {
-    expect(timingWord("At the start or end of a combat round")).toBeNull();
+  it("preserves both openings for a combined timing window", () => {
+    expect(timingWord("At the start or end of a combat round")).toBe("START/END");
+    expect(timingWord("At the end or start of a round")).toBe("START/END");
+  });
+
+  it("returns null for empty or unrecognised text", () => {
     expect(timingWord("")).toBeNull();
     expect(timingWord("Free-form timing")).toBeNull();
   });

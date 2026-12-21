@@ -104,32 +104,36 @@ describe("HandCard (hand dock card tile)", () => {
     expect(block(".cardArt")).toMatch(/width:\s*100%/);
   });
 
-  // T-0438 (review item 11): the longest catalog name wraps whole instead of one line cut with
-  // "..."; the full name is the accessible name + tooltip. T-0492 (group G): it wraps only between
-  // words - the tile widens to its longest word (min 84 px) instead of hyphenating mid-word.
-  it("long name: wraps between words at the 12 px floor, full name is the accessible name", () => {
+  it("keeps the full name and window accessible when the dock abbreviates them", () => {
     const name = getActionCard("assassin")!.name;
     expect(name.length).toBeGreaterThan(22);
     render(<HandCard tab="actions" id="assassin" onDragChange={() => {}} />);
     const card = screen.getByRole("button", { name });
     expect(card).toHaveAttribute("title", expect.stringContaining(name));
-    const css = block(".cardName");
-    expect(css).toMatch(/-webkit-line-clamp:\s*3/);
-    expect(css).toMatch(/hyphens:\s*manual/);
-    expect(css).toMatch(/overflow-wrap:\s*normal/);
-    expect(css).not.toMatch(/break-word|break-all|hyphens:\s*auto/);
-    expect(css).toMatch(/font-size:\s*var\(--text-data\)/);
-    expect(css).not.toMatch(/text-overflow|nowrap/);
-    const tile = block(".card");
-    expect(tile).toMatch(/width:\s*min-content/);
-    expect(tile).toMatch(/min-width:\s*84px/);
-    expect(block(".fan .card")).toMatch(/flex-direction:\s*column/);
-    expect(block(".fan .card")).toMatch(/width:\s*108px/);
-    expect(block(".fan .cardTag")).toMatch(/justify-content:\s*center/);
-    expect(block(".fan .cardName")).toMatch(/display:\s*block;\s*overflow:\s*visible/);
-    expect(block(".fan .cardTagText")).toMatch(/white-space:\s*normal/);
-    // The ellipsis tag never widens the tile.
-    expect(dockCss).toMatch(/^\.cardTag\s*\{[^}]*contain:\s*inline-size/m);
+    expect(card).toHaveTextContent(`${name}AFTER`);
+    expect(card.title).toContain(getActionCard("assassin")!.window);
+    for (const selector of [".fan .cardName", ".cardTagText"]) {
+      expect(block(selector)).toMatch(/white-space:\s*nowrap/);
+      expect(block(selector)).toMatch(/text-overflow:\s*ellipsis/);
+    }
+  });
+
+  it("shows both openings on Emergency Repairs even when locked", () => {
+    render(<HandCard tab="actions" id="emergency" play={{ playable: false, reason: "No combat" }} />);
+    const card = screen.getByRole("button", { name: "Emergency Repairs" });
+    expect(card).toHaveTextContent("Emergency RepairsSTART/END");
+    expect(card.title).toContain(getActionCard("emergency")!.window);
+    expect(card.title).toContain("No combat");
+  });
+
+  it("shares fixed portrait rows with techs only inside the dock", () => {
+    const grid = block('.fan .card,\\s*.techGroup [role="button"]');
+    expect(grid).toMatch(/width:\s*max\(78px/);
+    expect(grid).toMatch(/height:\s*146px/);
+    expect(grid).toMatch(/grid-template-rows:\s*minmax\(0, 1fr\) 1.2em 1.2em/);
+    expect(grid).toContain("12px / var(--ui-scale)");
+    expect(block(".fan .cardMeta")).toMatch(/display:\s*contents/);
+    expect(block(".cardMeta")).toMatch(/display:\s*grid/);
   });
 
   it("reaction window: a static amber marker on the tile, no pulse (DecisionCenter holds the signal)", () => {
@@ -145,9 +149,7 @@ describe("HandCard (hand dock card tile)", () => {
     const card = screen.getByRole("button", { name: "Sabotage" });
     expect(card).toHaveAttribute("data-state", "reaction");
     expect(card).toHaveTextContent("Window open now");
-    const marker = block(".card[data-reaction][data-playable]");
-    expect(marker).toMatch(/border-color:\s*rgb\(250, 204, 21\)/);
-    expect(marker).not.toMatch(/animation/);
+    expect(dockCss).toMatch(/\.card\[data-reaction\]\[data-playable\]\s*\{[^}]*border-color:\s*rgb\(250, 204, 21\)/);
     expect(block(".tab[data-reaction]")).toMatch(/border-color/);
     expect(block(".tab[data-reaction]")).not.toMatch(/animation/);
     expect(dockCss).not.toMatch(/@keyframes/);

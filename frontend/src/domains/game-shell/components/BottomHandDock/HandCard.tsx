@@ -282,7 +282,7 @@ export function HandCard({
   onPlay?: () => void;
 }) {
   const [open, setOpen] = useState(false);
-  const { name, tag, ownerRgb } = useCardLabel(tab, id, relicTag, frontier);
+  const { name, tag, timing, ownerRgb } = useCardLabel(tab, id, relicTag, frontier);
   const playableTab = PLAYABLE_TABS.has(tab);
   // A queued play stays in hand but is reserved (RULES.md 54.17): never draggable, never playable twice.
   const canDrag =
@@ -331,7 +331,7 @@ export function HandCard({
       ? STATE_LABEL.queued
       : state === "reaction"
         ? STATE_LABEL.reaction
-        : (tag ?? (state ? STATE_LABEL[state] : undefined));
+        : (timing ?? tag ?? (state ? STATE_LABEL[state] : undefined));
   return (
     // Wrapper (nie sam <button>) jest elementem przeciąganym: Firefox nie przeciąga przycisków.
     <div
@@ -371,7 +371,7 @@ export function HandCard({
           // tile names its state in the accessible name too, the reason stays the description.
           aria-label={state === "queued" ? `${name} (queued)` : name}
           aria-expanded={open}
-          title={hint}
+          title={state && tag ? `${hint}\n${tag}` : hint}
         >
           <span
             className={styles.cardArt}

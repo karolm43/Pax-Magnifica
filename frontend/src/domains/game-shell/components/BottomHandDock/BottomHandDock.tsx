@@ -610,9 +610,6 @@ export function BottomHandDock() {
 
   // Dock pojawia się tylko, gdy jest aktywny gracz (jego rękę pokazujemy).
   if (!active) return null;
-  const planetsCount =
-    (active.planets?.length ?? 0) + (active.pseudoPlanets?.length ?? 0);
-
   return (
     <>
     <section
@@ -701,20 +698,8 @@ export function BottomHandDock() {
         </div>
       )}
 
-      {/* The expanded part has a MINIMUM height (CSS ``.body``) and grows with extra rows
-          (relic fragments / forge) instead of scrolling. */}
       {open && (
-      <div
-        className={styles.body}
-        // Pusta zakładka (np. brak kart akcji na starcie) nie trzyma 176 px pustej tacy
-        // nad planszą - ręka kurczy się do jednej linii komunikatu.
-        data-empty={
-          (tab === "planets"
-            ? planetsCount === 0
-            : tab !== "techs" && tab !== "relics" && ids.length === 0 && shownPublics.length === 0) ||
-          undefined
-        }
-      >
+      <div className={styles.body}>
 
       {/* Fragmenty -> relikt (RULES.md 59.7): przycisk „Forge relic" nad reliktami. */}
       {tab === "relics" && active.discordId && (

@@ -128,20 +128,28 @@ const dockCss = readFileSync(resolve(__dirname, "BottomHandDock.module.css"), "u
 const block = (selector: string) =>
   new RegExp(`${selector.replace(/[.[\]]/g, "\\$&")}\\s*\\{([^}]*)\\}`).exec(dockCss)?.[1] ?? "";
 
-/** Lays the fan out as a browser would: 84 px tiles + 8 px gap in a `width` px strip. */
+/** Simulate the cards at default zoom with the fan's gap and inline padding. */
 function layOut(fan: HTMLElement, width: number, scrollLeft = 0) {
   const tiles = Array.from(fan.children) as HTMLElement[];
+  const card = 78;
+  const gap = 4;
   tiles.forEach((tile, i) => {
-    Object.defineProperty(tile, "offsetLeft", { configurable: true, value: 10 + i * 92 });
-    Object.defineProperty(tile, "offsetWidth", { configurable: true, value: 84 });
+    Object.defineProperty(tile, "offsetLeft", { configurable: true, value: 10 + i * (card + gap) });
+    Object.defineProperty(tile, "offsetWidth", { configurable: true, value: card });
   });
   Object.defineProperty(fan, "clientWidth", { configurable: true, value: width });
-  Object.defineProperty(fan, "scrollWidth", { configurable: true, value: 20 + tiles.length * 92 });
+  Object.defineProperty(fan, "scrollWidth", { configurable: true, value: 20 + tiles.length * (card + gap) - gap });
   Object.defineProperty(fan, "scrollLeft", { configurable: true, value: scrollLeft });
   fireEvent.scroll(fan);
 }
 
 describe("HandFan: a long hand shows that more cards remain (PT-08)", () => {
+  it("reserves the same tray for every tab, including empty hands and planets", () => {
+    expect(block(".body")).toMatch(/^\s*height:\s*176px/m);
+    expect(block(".body")).toMatch(/overflow-y:\s*auto/);
+    expect(block(".body[data-empty]")).not.toMatch(/height:/);
+  });
+
   it("adds a right-edge fade and a '+N more' button while tiles remain past the edge", async () => {
     render(
       <HandFan size={10}>
@@ -156,18 +164,18 @@ describe("HandFan: a long hand shows that more cards remain (PT-08)", () => {
     // Nothing measured yet (jsdom has no layout): no cue for a fan that fits.
     expect(screen.queryByRole("button", { name: /more card/ })).toBeNull();
 
-    // 10 tiles in a 560 px strip: tiles 6-10 end past the edge (6th ends at 10+5*92+84 = 554 -> fits).
-    layOut(fan, 560);
+    // Six cards fit; the seventh ends past the edge.
+    layOut(fan, 500);
     const more = await screen.findByRole("button", { name: "Show 4 more cards" });
     expect(fan.parentElement).toHaveAttribute("data-more");
 
     const scrollBy = vi.fn();
     fan.scrollBy = scrollBy as unknown as typeof fan.scrollBy;
     fireEvent.click(more);
-    expect(scrollBy).toHaveBeenCalledWith(expect.objectContaining({ left: 448 }));
+    expect(scrollBy).toHaveBeenCalledWith(expect.objectContaining({ left: 400 }));
 
     // Scrolled to the end: the cue and the fade go away.
-    layOut(fan, 560, 960 - 560);
+    layOut(fan, 500, fan.scrollWidth - fan.clientWidth);
     await waitFor(() => expect(screen.queryByRole("button", { name: /more card/ })).toBeNull());
     expect(fan.parentElement).not.toHaveAttribute("data-more");
   });

@@ -272,35 +272,21 @@
   transform: rotate(180deg);
 }
 
-/* Expanded part of the dock: a minimum height so tabs do not jump, but it GROWS with
-   extra content (relic fragments, forge row) instead of scrolling (user decision). */
+/* One tray for every category, including empty tabs. Extra forge rows scroll inside it. */
 .body {
   border-top: 1px solid var(--ds-h10, rgba(255, 255, 255, 0.08));
   display: flex;
   flex-direction: column;
-  min-height: 0;
-}
-
-/* Empty tab: just the message line instead of the tray's minimum height. */
-.body[data-empty] {
-  min-height: 0;
-}
-
-.body[data-empty] .empty {
-  padding: 8px;
-}
-
-/* Niski ekran (laptop 768-900 px): niższa rozwinięta ręka z mniejszymi kafelkami kart
-   (kafelek .card niżej) - plansza zyskuje ~40 px. */
-:where(:global(html[data-lh-max-900])) .body {
-  min-height: 0;
+  height: 176px;
+  overflow-y: auto;
+  scrollbar-width: thin;
 }
 
 /* Wachlarz kart — pozioma, przewijalna taśma kafelków (whole cards, user decision 2026-11-29). */
 .fan {
   display: flex;
   flex: 1 0 auto;
-  gap: 8px;
+  gap: 4px;
   align-items: flex-start;
   padding: 8px 10px 8px;
   overflow-x: auto;
@@ -320,32 +306,45 @@
   flex: 1 1 auto;
   min-width: 0;
   justify-content: safe center;
-  align-items: stretch;
+  align-items: flex-start;
 }
 
-/* Portrait tiles keep a whole back above the title, not beside it. */
-.fan .card {
-  flex-direction: column;
-  gap: 5px;
-  align-items: center;
-  width: 108px;
-  text-align: center;
+/* Dec 1 portraits, narrowed to fit seven in the centred 1920 tray.
+   Scope the grid to the dock: Politics lays out the same button horizontally. */
+.fan .card,
+.techGroup [role="button"] {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) 1.2em 1.2em;
+  gap: 2px;
+  width: max(78px, calc(78px / var(--ui-scale)));
+  min-width: 0;
+  height: 146px;
+  padding: 4px 2px;
+  font-size: max(var(--text-data), calc(12px / var(--ui-scale)));
+  line-height: 1.2;
 }
 
-.fan .cardArt { max-width: clamp(42px, calc(5vh / var(--ui-scale)), 52px); }
-.fan .cardMeta { flex: 1; width: 100%; margin-top: 0; gap: 4px; align-content: space-between; }
-.fan .cardName { display: block; overflow: visible; overflow-wrap: anywhere; }
-/* The full timing window is in the card inspector. A long trigger must not
-   stretch the whole row over the board. */
-.fan .cardTagText {
-  white-space: normal;
-  overflow-wrap: anywhere;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  line-clamp: 3;
+.fan .cardArt {
+  height: 100%;
+  aspect-ratio: auto;
 }
-.fan .cardTag { justify-content: center; letter-spacing: normal; text-transform: none; line-height: 1.25; }
+
+.fan .cardMeta { display: contents; }
+
+.fan .cardName {
+  display: block;
+  font-size: inherit;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.fan .cardTag {
+  gap: 1px;
+  font: 400 1em / 1.2 var(--ds-font-text);
+  letter-spacing: -0.025em;
+}
 
 /* Cards remain to the right: the last visible tile fades out instead of ending under the edge. */
 .fanFrame[data-more]::after {
@@ -401,17 +400,31 @@
 /* Zakładka „Techs": kafelki technologii (jak w panelu gracza) w grupach. */
 .techFan {
   display: flex;
-  flex-wrap: wrap;
+  justify-content: safe center;
   gap: 6px 14px;
   align-items: flex-start;
-  padding: 4px 10px 12px;
+  padding: 8px 10px;
+  overflow-x: auto;
+  scrollbar-width: thin;
 }
 
 .techGroup {
   display: flex;
-  flex-wrap: wrap;
+  flex: none;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
+}
+
+/* Keep Tech's own glyph, label and prerequisite pips in the three dock rows. */
+.techGroup [role="button"] > :first-child {
+  place-self: center;
+  scale: 2.5;
+}
+
+.techGroup [role="button"] > :nth-child(3) {
+  position: static;
+  width: auto;
+  justify-content: flex-start;
 }
 
 .techGroupLabel {
