@@ -133,6 +133,7 @@ class SeatRegistry:
         self,
         *,
         network: bool = False,
+        public: bool = False,
         host_token: str | None = None,
         saved: str | None = None,
         persist: Callable[[str], None] | None = None,
@@ -144,6 +145,7 @@ class SeatRegistry:
         ``now`` is required (T-0512 attempt 3): presence/expiry always run on
         the caller's injected clock (the service clock), never a fallback.
         ``game_in_progress`` feeds the legacy-save inference in ``load``.
+        ``public`` keeps network mode permanently on (T-0831): loopback is never the host.
         """
         self._lock = threading.RLock()
         self._now: Callable[[], float] = now
@@ -153,6 +155,7 @@ class SeatRegistry:
         # Token runnera bota: tylko w pamięci procesu, nigdy nie wysyłany ani zapisywany.
         self.bot_token = _new_token()
         self._explicit_network = network
+        self.public = public
         self._explicit_host_token = host_token
         self.load(saved, game_in_progress=game_in_progress)
 
@@ -179,7 +182,7 @@ class SeatRegistry:
         except (TypeError, ValueError):
             parsed = {}
         data: dict[str, object] = parsed if isinstance(parsed, dict) else {}
-        self.network = self._explicit_network or bool(data.get("network"))
+        self.network = self.public or self._explicit_network or bool(data.get("network"))
         stored_host = str(data.get("host_token") or "")
         self.host_token = self._explicit_host_token or stored_host or _new_token()
         seats = data.get("seats")
@@ -331,7 +334,12 @@ class SeatRegistry:
 
     @_locked
     def set_network(self, enabled: bool) -> None:
-        """Otwiera/zamyka lobby (tryb sieciowy). Zamknięte = tylko ten komputer."""
+        """Otwiera/zamyka lobby (tryb sieciowy). Zamknięte = tylko ten komputer.
+
+        Public mode (T-0831): the network cannot be turned off; closing the lobby is a no-op.
+        """
+        if self.public and not enabled:
+            return
         self.network = enabled
         self._save()
 

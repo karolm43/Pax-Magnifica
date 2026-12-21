@@ -212,6 +212,7 @@ def create_app(
     initial_state: GameState | None = None,
     now: Callable[[], float] | None = None,
     network: bool = False,
+    public: bool = False,
     host_token: str | None = None,
     saves_dir: Path | None = None,
     bug_reports_dir: Path | None = None,
@@ -232,6 +233,8 @@ def create_app(
         initial_state: Stan początkowy (domyślnie pusty ``GameState``).
         now: Źródło czasu (s UNIX) dla zegara szachowego (domyślnie ``time.time``).
         network: Tryb gry sieciowej (RULES.md 44.2): każde żądanie wymaga tokenu miejsca.
+        public: Public mode (behind a tunnel, T-0831): loopback is never the host, every
+            tokenless request is treated as remote; implies ``network``.
         host_token: Stały token hosta (domyślnie losowy; ``seats.host_token`` po starcie).
         saves_dir: Katalog zapisów (nowa gra = nowy plik, „Load game"); ``None`` = wyłączone.
         bug_reports_dir: Katalog zgłoszeń „Report bug" (na dysku hosta); ``None`` = wyłączone.
@@ -261,7 +264,8 @@ def create_app(
     # Miejsca przy stole / lobby — wznowione z pliku partii (RULES.md 44.4). Zapis idzie przez
     # serwis, bo bieżący plik partii zmienia się w trakcie (nowa gra, „Load game").
     seats = SeatRegistry(
-        network=network,
+        network=network or public,
+        public=public,
         host_token=host_token,
         saved=event_store.get_meta(SEATS_META_KEY),
         persist=lambda raw: service.set_meta(SEATS_META_KEY, raw),
@@ -415,7 +419,9 @@ def create_app(
         request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
         token = request.headers.get(SEAT_TOKEN_HEADER) or request.query_params.get(TOKEN_QUERY)
-        local = _is_local(request.headers.get("x-forwarded-for"), request.client)
+        local = not public and _is_local(
+            request.headers.get("x-forwarded-for"), request.client
+        )
         identity = seats.resolve(token, local=local)
         if identity is None:
             path = request.url.path
@@ -531,6 +537,7 @@ def create_app(
         milty_rng=milty_rng,
     )
     app.state.ctx = ctx
+    app.state.public = public
     # UDP lobby discovery (RULES.md 44.5b): only when a port was given (never in tests).
     # ``build_ad`` reads the seat registry lazily, so replies always describe the live lobby.
     if discovery_port is not None:
@@ -620,7 +627,9 @@ def create_app(
     async def ws_state(websocket: WebSocket) -> None:
         # Gra sieciowa: token w ``?token=`` (przeglądarka nie ustawi nagłówka WebSocketu).
         token = websocket.query_params.get(TOKEN_QUERY)
-        local = _is_local(websocket.headers.get("x-forwarded-for"), websocket.client)
+        local = not public and _is_local(
+            websocket.headers.get("x-forwarded-for"), websocket.client
+        )
         identity = seats.resolve(token, local=local)
         if identity is None:
             # Accept first: a close before accept is an HTTP handshake failure

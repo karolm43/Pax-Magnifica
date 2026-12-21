@@ -153,6 +153,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m src.api")
     parser.add_argument("--network", action="store_true", help="od razu otwórz lobby sieciowe")
     parser.add_argument(
+        "--public",
+        action="store_true",
+        help="online beta: behind a tunnel, loopback is never the host (implies --network)",
+    )
+    parser.add_argument(
         "--save", type=Path, default=None, help="konkretny plik partii (domyślnie ostatni w saves/)"
     )
     parser.add_argument("--fresh", action="store_true", help="zacznij w nowym pliku zapisu")
@@ -214,9 +219,11 @@ def build_server_app(
     path = args.save or (None if args.fresh else saves.latest()) or saves.new_path()
     store = _open_store(path, fresh=bool(args.save and args.fresh))
     resumed = store.current() is not None
+    public = bool(getattr(args, "public", False))
     server_app = create_app(
         store=store,
-        network=args.network,
+        network=bool(args.network),
+        public=public,
         host_token=os.environ.get("CUSTODIAN_HOST_TOKEN"),
         saves_dir=SAVES_DIR,
         bug_reports_dir=BUG_REPORTS_DIR,
@@ -228,6 +235,10 @@ def build_server_app(
         release=release,
     )
     ctx = server_app.state.ctx
+    if public:
+        print(
+            f"[public] Host link: http://localhost:{public_port}/?token={ctx.seats.host_token}"
+        )
     # Playtest mode (T-0745): every committed move is also a test - live invariants + stall
     # watchdog writing an auto bug report into bug_reports/. CLI default is on; --no-playtest off.
     if bool(getattr(args, "playtest", True)) and ctx.bug_reports_dir is not None:
