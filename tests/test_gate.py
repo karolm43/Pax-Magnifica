@@ -7,16 +7,27 @@ import os
 from collections import Counter
 from datetime import date, datetime
 from pathlib import Path
+from typing import Literal, cast, get_args
 
 import pytest
 
 from src.audit import action_card_windows, component_windows, gate
 from src.audit.card_sources import Leak
-from src.audit.compliance_sweep import BROKEN, UNTESTED, Sweep
+from src.audit.compliance_sweep import (
+    BROKEN,
+    PIN_OK,
+    UNTESTED,
+    UNUSED,
+    Sweep,
+)
 from src.audit.compliance_sweep import Row as SweepRow
+from src.audit.text_pins import PinKind
 from src.core import variants
 
 REPO: Path = Path(__file__).resolve().parent.parent
+
+_PIN_UNVERIFIED = cast(PinKind, get_args(PinKind)[0])
+_PIN_TEXT_CHANGED = cast(PinKind, get_args(PinKind)[1])
 
 # Built by concatenation on purpose: the whole alias must not appear as one
 # string literal in this file, or the leak guard would flag this test itself.
@@ -39,6 +50,8 @@ def test_row_b_and_c_shapes(real_gate: gate.Gate) -> None:
     row_b = real_gate.rows[1]
     assert row_b.official.startswith("broken ")
     assert "untested" in row_b.official and "untested" in row_b.pax
+    assert "unverified" in row_b.official and "text_changed" in row_b.official
+    assert "unverified" in row_b.pax and "text_changed" in row_b.pax
     assert len(row_b.offenders) <= gate.MAX_OFFENDERS
     assert all(" - " in offender for offender in row_b.offenders)
     assert all(
@@ -272,9 +285,15 @@ def test_dump_newer_than_run_summary_is_current(tmp_path: Path) -> None:
     assert any("seed 7" in offender for offender in row.offenders)
 
 
-def _sweep_row(component_id: str, severity: str) -> SweepRow:
+def _sweep_row(
+    component_id: str,
+    severity: str,
+    *,
+    key: str = "",
+    pin_state: PinKind | Literal["ok"] = PIN_OK,
+) -> SweepRow:
     return SweepRow(
-        key="",
+        key=key,
         category="",
         component_id=component_id,
         name="",
@@ -293,10 +312,16 @@ def _sweep_row(component_id: str, severity: str) -> SweepRow:
         pax_status=None,
         severity=severity,
         reason="",
+        pin_state=pin_state,
     )
 
 
-def _fake_sweep(content_set: str, rows: tuple[SweepRow, ...]) -> Sweep:
+def _fake_sweep(
+    content_set: str,
+    rows: tuple[SweepRow, ...],
+    *,
+    stale_pins: tuple[str, ...] = (),
+) -> Sweep:
     return Sweep(
         content_set=content_set,
         rows=rows,
@@ -315,6 +340,7 @@ def _fake_sweep(content_set: str, rows: tuple[SweepRow, ...]) -> Sweep:
         pax_points=0,
         pax_points_cited=0,
         pax_point_statuses=Counter(),
+        stale_pins=stale_pins,
     )
 
 
@@ -400,9 +426,134 @@ def test_pax_only_broken_card_keeps_row_b_green() -> None:
     )
 
     assert not row.red
-    assert row.official == "broken 0, untested 0"
-    assert row.pax == "broken 1, untested 0"
+    assert row.official == (
+        "broken 0, untested 0, unverified 0, text_changed 0, stale_pin 0"
+    )
+    assert row.pax == "broken 1, untested 0, unverified 0, text_changed 0, stale_pin 0"
     assert row.offenders == (f"{gate.PAX_INFO_PREFIX} paxonly - broken",)
+
+
+@pytest.mark.parametrize("state", [_PIN_UNVERIFIED, _PIN_TEXT_CHANGED])
+def test_official_pin_issue_turns_row_b_red_naming_key_and_state(state: PinKind) -> None:
+    official_row = _sweep_row(
+        "blitz", UNTESTED, key="action_cards:blitz", pin_state=state
+    )
+    row = gate._compliance_row(
+        {
+            variants.OFFICIAL: _fake_sweep(variants.OFFICIAL, (official_row,)),
+            variants.PAX: _fake_sweep(variants.PAX, ()),
+        }
+    )
+
+    assert row.red
+    assert f"unverified {int(state == _PIN_UNVERIFIED)}, " in row.official
+    assert f"text_changed {int(state == _PIN_TEXT_CHANGED)}, " in row.official
+    assert "stale_pin 0" in row.official
+    # one offender line combining severity + pin state (no second slot)
+    assert row.offenders == (
+        f"official action_cards:blitz - untested + {state}",
+    )
+    assert row.offender_total == 1
+
+
+def test_pax_only_pin_issue_keeps_row_b_green() -> None:
+    pax_row = _sweep_row(
+        "paxonly", "ok", key="action_cards:paxonly", pin_state=_PIN_UNVERIFIED
+    )
+    row = gate._compliance_row(
+        {
+            variants.OFFICIAL: _fake_sweep(variants.OFFICIAL, ()),
+            variants.PAX: _fake_sweep(variants.PAX, (pax_row,)),
+        }
+    )
+
+    assert not row.red
+    assert row.official == (
+        "broken 0, untested 0, unverified 0, text_changed 0, stale_pin 0"
+    )
+    assert row.pax == "broken 0, untested 0, unverified 1, text_changed 0, stale_pin 0"
+    assert row.offenders == (
+        f"{gate.PAX_INFO_PREFIX} action_cards:paxonly - unverified",
+    )
+
+
+def test_official_stale_pin_turns_row_b_red_and_is_named() -> None:
+    row = gate._compliance_row(
+        {
+            variants.OFFICIAL: _fake_sweep(
+                variants.OFFICIAL, (), stale_pins=("action_cards:orphan",)
+            ),
+            variants.PAX: _fake_sweep(variants.PAX, ()),
+        }
+    )
+
+    assert row.red
+    assert row.official == (
+        "broken 0, untested 0, unverified 0, text_changed 0, stale_pin 1"
+    )
+    assert row.offenders == ("official action_cards:orphan - stale_pin",)
+
+
+def test_pax_only_stale_pin_keeps_row_b_green() -> None:
+    row = gate._compliance_row(
+        {
+            variants.OFFICIAL: _fake_sweep(variants.OFFICIAL, ()),
+            variants.PAX: _fake_sweep(
+                variants.PAX, (), stale_pins=("action_cards:orphan",)
+            ),
+        }
+    )
+
+    assert not row.red
+    assert row.pax == "broken 0, untested 0, unverified 0, text_changed 0, stale_pin 1"
+    assert row.offenders == (
+        f"{gate.PAX_INFO_PREFIX} action_cards:orphan - stale_pin",
+    )
+
+
+def test_not_used_row_pin_issue_is_not_a_row_b_offender() -> None:
+    unused_row = _sweep_row(
+        "old", UNUSED, key="action_cards:old", pin_state=_PIN_UNVERIFIED
+    )
+    row = gate._compliance_row(
+        {
+            variants.OFFICIAL: _fake_sweep(variants.OFFICIAL, (unused_row,)),
+            variants.PAX: _fake_sweep(variants.PAX, ()),
+        }
+    )
+
+    assert not row.red
+    assert row.official == (
+        "broken 0, untested 0, unverified 0, text_changed 0, stale_pin 0"
+    )
+    assert row.offenders == ()
+
+
+def test_row_b_pin_offenders_are_capped() -> None:
+    rows = tuple(
+        _sweep_row(
+            f"card{index}",
+            "ok",
+            key=f"action_cards:card{index}",
+            pin_state=_PIN_UNVERIFIED,
+        )
+        for index in range(25)
+    )
+    row = gate._compliance_row(
+        {
+            variants.OFFICIAL: _fake_sweep(variants.OFFICIAL, rows),
+            variants.PAX: _fake_sweep(variants.PAX, ()),
+        }
+    )
+
+    assert row.red
+    assert row.official == (
+        "broken 0, untested 0, unverified 25, text_changed 0, stale_pin 0"
+    )
+    assert len(row.offenders) == gate.MAX_OFFENDERS
+    assert row.offender_total == 25
+    assert row.offenders[0] == "official action_cards:card0 - unverified"
+    assert all(offender.endswith(" - unverified") for offender in row.offenders)
 
 
 def test_planted_leak_tree_turns_row_a_red(tmp_path: Path) -> None:

@@ -12,7 +12,12 @@ The director writes the next fix tickets from the red rows of
 Rows:
 A Content - disabled-source action-card aliases outside ``assets/``
   (:func:`src.audit.card_sources.find_leaks` minus ``ALLOWED``).
-B Card does what the text says - compliance sweep ``broken`` / ``untested``.
+B Card does what the text says - compliance sweep ``broken`` / ``untested`` and
+  ``text_pins`` ``unverified`` / ``text_changed`` / ``stale_pin`` (T-0828). Text pins
+  cover catalog components only (leaders, technologies, units, abilities, breakthroughs,
+  planets and attachments are not pinned - T-0827 follow-up); a missing or corrupt pins
+  file counts as unpinned (all catalog components ``unverified``), never an abort. A
+  ``not-used`` row (outside the reachable universe) is not a row B pin offender.
 C Playable before the window closes - ``slips`` / ``unreachable`` window classes.
 D Game never stalls - existing fuzz/arena artefacts only; the gate never starts
   a fuzz, arena or Playwright run. Fuzz JSONs are failure dumps (the runner
@@ -38,12 +43,19 @@ from collections import Counter
 from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
-from typing import Any, TypeGuard
+from typing import Any, TypeGuard, get_args
 
 from src.audit import action_card_windows, component_windows
 from src.audit.card_sources import ALLOWED, find_leaks
-from src.audit.compliance_sweep import BROKEN, UNTESTED, Sweep
+from src.audit.compliance_sweep import (
+    BROKEN,
+    UNTESTED,
+    UNUSED,
+    Sweep,
+)
+from src.audit.compliance_sweep import Row as SweepRow
 from src.audit.compliance_sweep import collect as sweep_collect
+from src.audit.text_pins import PinKind
 from src.core import variants
 from src.core.registry import StaticDataRegistry
 
@@ -63,6 +75,10 @@ _BAD_WINDOW_CLASSES = ("slips", "unreachable")
 # an informational column for v1.1.
 RELEASE_SETS: tuple[str, ...] = (variants.OFFICIAL,)
 PAX_INFO_PREFIX = "PAX (v1.1, informational):"
+
+# Pin issue spellings come from text_pins.PinKind (T-0827): unverified, text_changed, stale_pin.
+_PIN_KIND_NAMES: tuple[str, ...] = tuple(str(name) for name in get_args(PinKind))
+_PIN_UNVERIFIED, _PIN_TEXT_CHANGED, _PIN_STALE = _PIN_KIND_NAMES
 
 
 def _set_label(content_set: str) -> str:
@@ -140,18 +156,61 @@ def _content_row(root: Path) -> Row:
 # ------------------------------------------------------------------------------------- row B
 
 
-def _compliance_row(sweeps: dict[str, Sweep]) -> Row:
-    """B: compliance ``broken`` and ``untested`` counts per content set."""
+def _pin_issue_rows(sweep: Sweep) -> tuple[SweepRow, ...]:
+    """Rows with an ``unverified`` or ``text_changed`` pin that count for row B (T-0828).
 
-    def numbers(sweep: Sweep) -> tuple[int, int]:
-        return len(sweep.of(BROKEN)), len(sweep.of(UNTESTED))
+    ``not-used`` rows are skipped: they are outside the reachable universe (no faction or
+    deck of the content set uses them), so their text is never in play and cannot turn row B
+    red; the pin state stays on the sweep row for the compliance report. Stale pins have no
+    row and are carried in ``Sweep.stale_pins``.
+    """
+    return tuple(
+        row
+        for row in sweep.rows
+        if row.pin_state in (_PIN_UNVERIFIED, _PIN_TEXT_CHANGED)
+        and row.severity != UNUSED
+    )
+
+
+def _compliance_row(sweeps: dict[str, Sweep]) -> Row:
+    """B: compliance ``broken``/``untested`` plus pin ``unverified``/``text_changed``/``stale_pin``.
+
+    One offender line per component combining its severity and pin state; ``not-used`` rows
+    never become pin offenders (see :func:`_pin_issue_rows`).
+    """
+
+    def numbers(sweep: Sweep) -> tuple[int, int, int, int, int]:
+        pin_rows = _pin_issue_rows(sweep)
+        return (
+            len(sweep.of(BROKEN)),
+            len(sweep.of(UNTESTED)),
+            sum(1 for row in pin_rows if row.pin_state == _PIN_UNVERIFIED),
+            sum(1 for row in pin_rows if row.pin_state == _PIN_TEXT_CHANGED),
+            len(sweep.stale_pins),
+        )
+
+    def display(counts: tuple[int, int, int, int, int]) -> str:
+        broken, untested, unverified, text_changed, stale_pin = counts
+        return (
+            f"broken {broken}, untested {untested}, unverified {unverified}, "
+            f"text_changed {text_changed}, stale_pin {stale_pin}"
+        )
 
     def offenders(sweep: Sweep, label: str) -> list[str]:
-        return [
-            f"{label} {row.component_id} - {row.severity}"
-            for severity in (BROKEN, UNTESTED)
-            for row in sweep.of(severity)
-        ]
+        pin_rows = {id(row) for row in _pin_issue_rows(sweep)}
+        lines: list[str] = []
+        for row in sweep.rows:
+            reasons: list[str] = []
+            if row.severity in (BROKEN, UNTESTED):
+                reasons.append(row.severity)
+            if id(row) in pin_rows:
+                reasons.append(row.pin_state)
+            if not reasons:
+                continue
+            ident = row.key or row.component_id
+            lines.append(f"{label} {ident} - {' + '.join(reasons)}")
+        lines.extend(f"{label} {key} - {_PIN_STALE}" for key in sweep.stale_pins)
+        return lines
 
     per_set = {
         content_set: numbers(sweeps[content_set]) for content_set in variants.CONTENT_SETS
@@ -166,19 +225,24 @@ def _compliance_row(sweeps: dict[str, Sweep]) -> Row:
         for text in offenders_by_set[content_set]
     ]
     capped, total = _capped(all_offenders)
-    official_broken, official_untested = per_set[variants.OFFICIAL]
-    pax_broken, pax_untested = per_set[variants.PAX]
     return Row(
         letter="B",
         title="Card does what the text says",
-        official=f"broken {official_broken}, untested {official_untested}",
-        pax=f"broken {pax_broken}, untested {pax_untested}",
-        target="0 broken, 0 untested",
-        source="src/audit/compliance_sweep.collect(registry) per content set",
+        official=display(per_set[variants.OFFICIAL]),
+        pax=display(per_set[variants.PAX]),
+        target=(
+            "0 broken, 0 untested, 0 unverified, 0 text_changed, 0 stale_pin "
+            "(catalog text pins only)"
+        ),
+        source=(
+            "src/audit/compliance_sweep.collect(registry) + src/audit/text_pins.check per "
+            "content set; text pins cover catalog components only (leaders, technologies, "
+            "units, abilities, breakthroughs, planets, attachments are not pinned - T-0827 "
+            "follow-up)"
+        ),
         measured=None,
         red=any(
-            per_set[content_set][0] or per_set[content_set][1]
-            for content_set in RELEASE_SETS
+            any(per_set[content_set]) for content_set in RELEASE_SETS
         ),
         offenders=capped,
         offender_total=total,

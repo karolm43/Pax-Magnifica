@@ -1,7 +1,7 @@
 ---
 id: T-0828
 title: Compliance sweep and release gate row B report components whose text is unverified or changed
-status: open
+status: done
 owner: builder
 scope: backend
 created: 2026-12-20
@@ -55,3 +55,87 @@ uv run mypy src/audit/compliance_sweep.py src/audit/gate.py tests/test_complianc
 
 - Re-verifying components; changing pin data except through regeneration.
 - Rows A, C-F.
+
+## Result
+
+Changed files:
+- `src/audit/compliance_sweep.py` - `Row.pin_state` (`ok` / `unverified` / `text_changed`, default
+  `ok`) filled from `text_pins.check(registry, pins)` in `collect`; severity classes and
+  `broken` / `untested` counts unchanged. Missing pins file reads as no pins (all `unverified`).
+- `src/audit/gate.py` - row B counts and displays `unverified` / `text_changed` per content set,
+  red when any of the four counts is > 0 in a `RELEASE_SETS` (official) set, pin offenders
+  `"<label> <key> - <pin_state>"`, PAX counts/offenders informational. Source text updated.
+- `tests/test_compliance_sweep.py` - pin state matches `text_pins.check` for every row; a
+  monkeypatched pin issue surfaces on its row without moving severity counts.
+- `tests/test_gate.py` - `_sweep_row(..., key=, pin_state=)`; official `unverified` and
+  `text_changed` turn row B red naming key + state; PAX-only pin issue stays green with PAX
+  prefix; 25 unverified rows cap offenders at 20 with `offender_total` 25; shape test covers the
+  new counts.
+- `docs/audit/GATE.md` - regenerated with `uv run python -m src.audit.gate --write` (row B:
+  official 0 unverified / 0 text_changed -> GREEN; PAX 34 unverified informational, top 20
+  offenders listed).
+
+QA:
+- `uv run pytest -q tests/test_compliance_sweep.py tests/test_gate.py` -> 105 passed
+- `uv run python -m src.audit.gate --write` -> wrote `docs/audit/GATE.md`
+- `uv run ruff check ...` -> No issues found
+- `uv run mypy ...` -> No issues found
+
+Skipped: full suite, fuzz/arena runs, frontend QA (backend-only scope).
+
+### Anti-vacuity
+
+- `tests/test_compliance_sweep.py::test_rows_carry_pin_state_from_text_pins` and
+  `::test_pin_issue_is_a_separate_column_and_keeps_severities`: with `collect` forcing
+  `pin_state=PIN_OK`, both fail (`tests/test_compliance_sweep.py:520` AssertionError;
+  `tests/test_compliance_sweep.py:544` `assert 'ok' == 'text_changed'`). Restored; green in the
+  105-passed run above.
+- `tests/test_gate.py::test_official_pin_issue_turns_row_b_red_naming_key_and_state[unverified]`,
+  `[text_changed]`, `::test_pax_only_pin_issue_keeps_row_b_green`,
+  `::test_row_b_pin_offenders_are_capped`: with row B's pin counts zeroed and pin offender loop
+  disabled, all 4 fail (`test_gate.py:458` etc.; `test_row_b_pin_offenders_are_capped` `assert
+  row.red` False). Restored; green in the 105-passed run above.
+
+Open questions: none.
+
+### Attempt 2
+
+Review findings addressed:
+1. `Sweep.stale_pins` carries sorted `stale_pin` keys per content set; row B counts
+   `stale_pin`, red when official > 0 (PAX informational) and lists
+   `"<label> <key> - stale_pin"` offenders. Test: orphan official pin turns row B red and is
+   named (plus PAX-only stale stays green).
+2. Row B target/source wording and gate docstrings now say text pins cover catalog components
+   only (leaders, technologies, units, abilities, breakthroughs, planets, attachments are not
+   pinned - T-0827 follow-up); no `unpinned` state invented.
+3. One offender line per component: `"<label> <key> - <severity> + <pin_state>"` (single
+   slot). Pin issues on `not-used` rows are skipped in both counts and offenders (outside the
+   reachable universe, not in play), documented in `_pin_issue_rows` and gate docstrings; this
+   drops one PAX unverified row (`promissory_notes:<color>_sftt`, not-used), so PAX shows 33.
+4. One shared `_pin_issue_rows(sweep)` pass feeds `numbers()` and `offenders()`; duplicate
+   pin-state constants removed - `Row.pin_state` is `text_pins.PinKind | Literal["ok"]` and gate
+   derives the issue spellings from `text_pins.PinKind` via `typing.get_args`.
+5. `_pin_issues` catches `OSError` / `JSONDecodeError` from `load_pins` and treats the file as
+   absent (`unverified` for every catalog component) instead of aborting. Tests cover missing
+   and corrupt pins JSON.
+
+QA (Attempt 2):
+- `uv run pytest -q tests/test_compliance_sweep.py tests/test_gate.py` -> 111 passed
+- `uv run python -m src.audit.gate --write` -> wrote `docs/audit/GATE.md`
+- `uv run ruff check src/audit/compliance_sweep.py src/audit/gate.py tests/test_compliance_sweep.py tests/test_gate.py` -> No issues found
+- `uv run mypy src/audit/compliance_sweep.py src/audit/gate.py tests/test_compliance_sweep.py tests/test_gate.py` -> No issues found
+
+Skipped: full suite, fuzz/arena runs, frontend QA (backend-only scope).
+
+### Anti-vacuity (Attempt 2)
+
+- `test_stale_pin_key_is_carried_on_the_sweep` and
+  `test_missing_or_corrupt_pins_file_reads_as_unverified[None]` / `[{not json]`: with
+  `stale_pins` forced empty and the try/except removed, all 3 fail (`JSONDecodeError` /
+  `FileNotFoundError` escapes; stale assertion fails). Restored; green above.
+- `test_not_used_row_pin_issue_is_not_a_row_b_offender`: with the `severity != UNUSED` guard
+  removed, fails `assert not row.red` (`test_gate.py:525`, unverified 1, red True). Restored.
+- `test_official_pin_issue_turns_row_b_red_naming_key_and_state[unverified]`, `[text_changed]`,
+  `test_pax_only_pin_issue_keeps_row_b_green`, `test_official_stale_pin_turns_row_b_red_and_is_named`,
+  `test_pax_only_stale_pin_keeps_row_b_green`: with pin issue rows disabled, stale count
+  zeroed and stale offender lines removed, all 5 fail. Restored; green above.

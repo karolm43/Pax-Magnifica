@@ -11,14 +11,20 @@ from __future__ import annotations
 import io
 import sys
 from collections.abc import Mapping
+from pathlib import Path
+from typing import cast, get_args
 
 import pytest
 
 from src.audit import compliance_sweep as sweep_module
-from src.audit import timing_reach
+from src.audit import text_pins, timing_reach
+from src.audit.text_pins import PinKind
 from src.core import rules_hooks, variants
 from src.core.components import ComponentCategory
 from src.core.registry import StaticDataRegistry
+
+_PIN_UNVERIFIED = cast(PinKind, get_args(PinKind)[0])
+_PIN_TEXT_CHANGED = cast(PinKind, get_args(PinKind)[1])
 
 Sweeps = Mapping[str, tuple[StaticDataRegistry, sweep_module.Sweep]]
 
@@ -508,6 +514,90 @@ def test_ruling_marks_are_the_guards_own() -> None:
     expected = frozenset(marked_ids())
     assert sweep_module.ruling_marks() == expected
     assert len(expected) >= 4000
+
+
+def test_rows_carry_pin_state_from_text_pins(sweeps: Sweeps) -> None:
+    """T-0828: every sweep row carries the ``text_pins.check`` state for its own key."""
+    pins = text_pins.load_pins()
+    for content_set in variants.CONTENT_SETS:
+        registry, sweep = sweeps[content_set]
+        issues = text_pins.check(registry, pins)
+        expected = {
+            issue.key: issue.kind for issue in issues if issue.kind != "stale_pin"
+        }
+        expected_stale = tuple(sorted(issue.key for issue in issues if issue.kind == "stale_pin"))
+        assert sweep.stale_pins == expected_stale
+        for row in sweep.rows:
+            assert row.pin_state == expected.get(row.key, sweep_module.PIN_OK), row.key
+        if content_set == variants.PAX:
+            unverified = {
+                row.key
+                for row in sweep.rows
+                if row.pin_state == _PIN_UNVERIFIED
+            }
+            assert unverified
+            assert all(expected[key] == _PIN_UNVERIFIED for key in unverified)
+
+
+def test_pin_issue_is_a_separate_column_and_keeps_severities(
+    sweeps: Sweeps, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """T-0828: an unverified / text_changed pin surfaces on its row without moving severity."""
+    registry, base = sweeps[variants.OFFICIAL]
+    issues = [
+        text_pins.PinIssue(
+            "action_cards:blitz", _PIN_TEXT_CHANGED, "pinned != current"
+        ),
+        text_pins.PinIssue("promissory_notes:cavalry", _PIN_UNVERIFIED, "no pin"),
+    ]
+    monkeypatch.setattr(text_pins, "check", lambda _registry, _pins: issues)
+    sweep = sweep_module.collect(registry)
+    assert _row(sweep, "action_cards:blitz").pin_state == _PIN_TEXT_CHANGED
+    assert _row(sweep, "promissory_notes:cavalry").pin_state == _PIN_UNVERIFIED
+    assert _row(sweep, "agendas:covert").pin_state == sweep_module.PIN_OK
+    assert sweep.severity == base.severity
+    assert len(sweep.of(sweep_module.BROKEN)) == len(base.of(sweep_module.BROKEN))
+    assert len(sweep.of(sweep_module.UNTESTED)) == len(base.of(sweep_module.UNTESTED))
+
+
+def test_stale_pin_key_is_carried_on_the_sweep(
+    sweeps: Sweeps, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """T-0828: a pinned key the catalog no longer has is kept in ``Sweep.stale_pins``."""
+    registry, base = sweeps[variants.OFFICIAL]
+    pins = text_pins.load_pins()
+    pins["official"] = {
+        **pins["official"],
+        "action_cards:audit_orphan": {
+            "hash": "0" * 64,
+            "verified": "2026-12-20",
+            "by": "baseline",
+        },
+    }
+    monkeypatch.setattr(text_pins, "load_pins", lambda _path: pins)
+    sweep = sweep_module.collect(registry)
+    assert sweep.stale_pins == ("action_cards:audit_orphan",)
+    assert _row(sweep, "action_cards:blitz").pin_state == sweep_module.PIN_OK
+    assert sweep.severity == base.severity
+
+
+@pytest.mark.parametrize("contents", [None, "{not json"])
+def test_missing_or_corrupt_pins_file_reads_as_unverified(
+    sweeps: Sweeps,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    contents: str | None,
+) -> None:
+    """T-0828: no pins file or an unreadable one never aborts the sweep - all unverified."""
+    registry, base = sweeps[variants.OFFICIAL]
+    path = tmp_path / "text_pins.json"
+    if contents is not None:
+        path.write_text(contents, encoding="utf-8")
+    monkeypatch.setattr(text_pins, "PINS_PATH", path)
+    sweep = sweep_module.collect(registry)
+    assert _row(sweep, "action_cards:blitz").pin_state == _PIN_UNVERIFIED
+    assert _row(sweep, "agendas:covert").pin_state == _PIN_UNVERIFIED
+    assert sweep.severity == base.severity
 
 
 def test_flow_scenarios_are_the_guards_own() -> None:

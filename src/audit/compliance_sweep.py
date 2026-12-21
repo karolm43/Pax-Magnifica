@@ -41,7 +41,12 @@ Every cell comes from an existing source; the guard readers are reused, not copi
   each test names the explore ids it proves instead of a fuzzy name match;
 * the PAX status - ``variants.pax_component_status`` (R67.8), and the card-level counts come
   from ``pax_coverage`` so the report matches ``docs/PAX_COVERAGE.md``; the PAX corpus guard is
-  ``tests/test_pax_ruling_coverage.py``.
+  ``tests/test_pax_ruling_coverage.py``;
+* the text pin state - ``text_pins.check`` for the component key (T-0828): ``ok`` /
+  ``unverified`` / ``text_changed``, a separate field on each row so the severity classes and
+  the ``broken`` / ``untested`` counts do not move; a pin key the catalog no longer has is
+  carried in ``Sweep.stale_pins``. A missing or unreadable pins file counts as no pins (every
+  catalog component ``unverified``) instead of aborting the sweep.
 
 This is a developer report: it reads the guard helpers and test decorators statically/through
 their public functions, never executes a scenario. ``src/core``, ``src/api`` and ``src/engine``
@@ -92,6 +97,7 @@ from __future__ import annotations
 import argparse
 import ast
 import io
+import json
 import subprocess
 import sys
 from collections import Counter, defaultdict
@@ -100,6 +106,10 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
+from typing import TYPE_CHECKING, Literal
+
+if TYPE_CHECKING:
+    from src.audit.text_pins import PinIssue, PinKind
 
 from src.audit import hook_coverage, pax_coverage, timing_catalog, timing_reach
 from src.core import (
@@ -133,6 +143,8 @@ NO_EFFECT = "no-effect"
 NO_TEXT = "no-text"
 UNUSED = "not-used"
 TOKEN_OF = "token-of"
+# Default text pin state of a row (T-0828); issue states are ``text_pins.PinKind`` spellings.
+PIN_OK: Literal["ok"] = "ok"
 SEVERITIES = (
     BROKEN,
     UNTESTED,
@@ -248,6 +260,7 @@ class Row:
     reason: str
     duplicate_of: str | None = None
     archetype_tested: bool = False
+    pin_state: PinKind | Literal["ok"] = PIN_OK
 
 
 @dataclass(frozen=True)
@@ -272,6 +285,7 @@ class Sweep:
     pax_points_cited: int
     pax_point_statuses: Counter[str]
     exclusions: tuple[Exclusion, ...] = ()
+    stale_pins: tuple[str, ...] = ()
 
     @property
     def total(self) -> int:
@@ -557,6 +571,22 @@ def _status_totals(
         if "requires" in entry:
             requires += 1
     return gaps, requires
+
+
+def _pin_issues(registry: StaticDataRegistry) -> list[PinIssue]:
+    """T-0827 ``text_pins.check`` issues for this content set (T-0828).
+
+    A missing or unreadable pins file (``OSError`` / ``JSONDecodeError``) counts as no pins:
+    every catalog component comes back ``unverified``, the honest state for text never checked
+    against the implementation, instead of aborting the sweep and the release gate.
+    """
+    from src.audit import text_pins
+
+    try:
+        pins = text_pins.load_pins(text_pins.PINS_PATH)
+    except (OSError, json.JSONDecodeError):
+        pins = {}
+    return list(text_pins.check(registry, pins))
 
 
 # ------------------------------------------------------------------------------ per component
@@ -1171,6 +1201,11 @@ def collect(registry: StaticDataRegistry) -> Sweep:
         else {}
     )
     agenda_deck = frozenset(variants.game_deck_ids(registry, "agenda"))
+    pin_issues = _pin_issues(registry)
+    pin_states = {issue.key: issue.kind for issue in pin_issues}
+    stale_pins = tuple(
+        sorted(issue.key for issue in pin_issues if issue.kind == "stale_pin")
+    )
     with _bound(registry):
         superseded = rules_hooks.superseded_components()
         engine, covered = _engine_keys(registry)
@@ -1258,6 +1293,7 @@ def collect(registry: StaticDataRegistry) -> Sweep:
                     reason=reason,
                     duplicate_of=duplicate_of,
                     archetype_tested=archetype_tested,
+                    pin_state=pin_states.get(component.key, PIN_OK),
                 )
             )
     by_category: dict[str, Counter[str]] = defaultdict(Counter)
@@ -1283,6 +1319,7 @@ def collect(registry: StaticDataRegistry) -> Sweep:
         pax_points_cited=corpus.cited if corpus is not None else 0,
         pax_point_statuses=corpus.statuses if corpus is not None else Counter(),
         exclusions=registry.exclusions,
+        stale_pins=stale_pins,
     )
 
 
