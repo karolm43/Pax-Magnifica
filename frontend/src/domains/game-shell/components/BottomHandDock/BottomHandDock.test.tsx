@@ -150,6 +150,13 @@ describe("HandFan: a long hand shows that more cards remain (PT-08)", () => {
     expect(block(".body[data-empty]")).not.toMatch(/height:/);
   });
 
+  it("wraps slightly enlarged player-panel tech tiles without restyling their buttons", () => {
+    expect(block(".techFan")).toMatch(/flex-wrap:\s*wrap/);
+    expect(block(".techGroup")).toMatch(/flex-wrap:\s*wrap/);
+    expect(block('.techGroup [role="listitem"]')).toMatch(/zoom:\s*1\.1;/);
+    expect(dockCss).not.toContain('.techGroup [role="button"]');
+  });
+
   it("adds a right-edge fade and a '+N more' button while tiles remain past the edge", async () => {
     render(
       <HandFan size={10}>

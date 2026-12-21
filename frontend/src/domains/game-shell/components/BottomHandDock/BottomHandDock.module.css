@@ -306,8 +306,7 @@
 
 /* Dec 1 portraits, narrowed to fit seven in the centred 1920 tray.
    Scope the grid to the dock: Politics lays out the same button horizontally. */
-.fan .card,
-.techGroup [role="button"] {
+.fan .card {
   box-sizing: border-box;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -395,31 +394,21 @@
 /* Zakładka „Techs": kafelki technologii (jak w panelu gracza) w grupach. */
 .techFan {
   display: flex;
-  justify-content: safe center;
+  flex-wrap: wrap;
   gap: 6px 14px;
   align-items: flex-start;
-  padding: 8px 10px;
-  overflow-x: auto;
-  scrollbar-width: thin;
+  padding: 4px 10px 12px;
 }
 
 .techGroup {
   display: flex;
-  flex: none;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
 }
 
-/* Keep Tech's own glyph, label and prerequisite pips in the three dock rows. */
-.techGroup [role="button"] > :first-child {
-  place-self: center;
-  scale: 2.5;
-}
-
-.techGroup [role="button"] > :nth-child(3) {
-  position: static;
-  width: auto;
-  justify-content: flex-start;
+.techGroup [role="listitem"] {
+  zoom: 1.1;
 }
 
 .techGroupLabel {

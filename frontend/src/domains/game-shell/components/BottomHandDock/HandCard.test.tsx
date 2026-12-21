@@ -126,8 +126,8 @@ describe("HandCard (hand dock card tile)", () => {
     expect(card.title).toContain("No combat");
   });
 
-  it("shares fixed portrait rows with techs only inside the dock", () => {
-    const grid = block('.fan .card,\\s*.techGroup [role="button"]');
+  it("keeps fixed portrait rows for dock hand cards only", () => {
+    const grid = block(".fan .card");
     expect(grid).toMatch(/width:\s*max\(78px/);
     expect(grid).toMatch(/height:\s*146px/);
     expect(grid).toMatch(/grid-template-rows:\s*minmax\(0, 1fr\) 1.2em 1.2em/);
