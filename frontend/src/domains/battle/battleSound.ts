@@ -47,6 +47,51 @@ export type SoundName =
   | "dropPod" // kapsuła desantowa spada z orbity
   | "podLand"; // kapsuła uderza w ziemię
 
+/**
+ * "When it plays" label per battle/map sound. Typed `Record<SoundName, string>` with
+ * `satisfies`: `tsc` fails when a `SoundName` has no label or a label names an unknown sound.
+ */
+const BATTLE_SOUND_LABELS = {
+  fleetEnter: "A fleet flies onto the map (swelling engine rumble)",
+  warp: "A jump / fleet flight across the map",
+  arrive: "A formation stops at its position (heavy thud)",
+  arriveHeavy: "Same, when the formation has a war sun / flagship / dreadnought",
+  dockForge: "Production in a dock on the map",
+  laser: "Ship laser shot",
+  plasma: "Plasma shot",
+  flak: "Anti-Fighter Barrage",
+  impact: "A hit lands",
+  explosion: "A ship explodes",
+  explosionHeavy: "A heavy ship explodes",
+  sustain: "Sustain Damage",
+  warSunEnter: "A war sun emerges from a wormhole",
+  sunfire: "A war sun fires",
+  missile: "A missile launches (rocket engine hiss)",
+  assaultCannon: "Assault Cannon: charging the gun, then the shot",
+  retreatHorn: "Retreat is announced",
+  retreat: "A fleet leaves the battle field",
+  diceThrow: "A handful of dice lands on the table",
+  diceClack: "One die knocks on the table",
+  rifle: "Infantry automatic rifle burst",
+  rifleShot: "Single rifle shot",
+  mechCannon: "Mech cannon",
+  groundBlast: "A shell explodes on the ground",
+  bulletHit: "A bullet hits infantry / ground",
+  armorHit: "A shell hits mech armor (also mech Sustain Damage)",
+  infantryDeath: "A dying soldier's shout",
+  bodyFall: "A body falls to the ground",
+  mechPowerDown: "Mech servos and reactor fading out",
+  mechCollapse: "A mech hull collapses to the ground",
+  mechStep: "Heavy mech step / crouch",
+  dropPod: "A drop pod falls from orbit",
+  podLand: "A drop pod hits the ground",
+} satisfies Record<SoundName, string>;
+
+/** Runtime catalog: one entry per `SoundName` with its "when it plays" label (for /dev/sounds). */
+export const BATTLE_SOUNDS: readonly { name: SoundName; label: string }[] = (
+  Object.keys(BATTLE_SOUND_LABELS) as SoundName[]
+).map((name) => ({ name, label: BATTLE_SOUND_LABELS[name] }));
+
 export type SoundOpts = {
   /** Panorama stereo −1 (lewo) … 1 (prawo). */
   pan?: number;
@@ -162,6 +207,21 @@ export function groupSampleFiles(data: {
   return out;
 }
 
+export type BattleSoundIndex = { sounds?: string[]; files?: string[] };
+
+let sampleIndex: Promise<BattleSoundIndex> | null = null;
+
+/**
+ * The `GET /bot/battle/sounds` manifest, fetched once and shared by `preloadBattleSounds`
+ * and the `/dev/sounds` page (no second request or parse). Never rejects.
+ */
+export function loadSampleIndex(): Promise<BattleSoundIndex> {
+  sampleIndex ??= fetch("/bot/battle/sounds")
+    .then((res) => (res.ok ? (res.json() as Promise<BattleSoundIndex>) : {}))
+    .catch(() => ({}));
+  return sampleIndex;
+}
+
 /**
  * Wczytuje próbki leżące NAPRAWDĘ w `assets/extra/sfx/` (`GET /battle/sounds`, pytane raz) —
  * bez tej listy każdy brak byłby czerwonym 404 w konsoli przeglądarki.
@@ -170,29 +230,22 @@ export function preloadBattleSounds(): void {
   const c = audio();
   if (!c || loadStarted) return;
   loadStarted = true;
-  void fetch("/bot/battle/sounds")
-    .then((res) =>
-      res.ok
-        ? (res.json() as Promise<{ sounds?: string[]; files?: string[] }>)
-        : {},
-    )
-    .catch(() => ({}))
-    .then((data) => {
-      for (const [name, files] of groupSampleFiles(data)) {
-        const list: AudioBuffer[] = [];
-        samples.set(name, list);
-        for (const file of files) {
-          void fetch(`${SFX_BASE}/${file}`)
-            .then((res) => {
-              if (!res.ok) throw new Error("no sample");
-              return res.arrayBuffer();
-            })
-            .then((buf) => c.decodeAudioData(buf))
-            .then((decoded) => list.push(decoded))
-            .catch(() => undefined);
-        }
+  void loadSampleIndex().then((data) => {
+    for (const [name, files] of groupSampleFiles(data)) {
+      const list: AudioBuffer[] = [];
+      samples.set(name, list);
+      for (const file of files) {
+        void fetch(`${SFX_BASE}/${file}`)
+          .then((res) => {
+            if (!res.ok) throw new Error("no sample");
+            return res.arrayBuffer();
+          })
+          .then((buf) => c.decodeAudioData(buf))
+          .then((decoded) => list.push(decoded))
+          .catch(() => undefined);
       }
-    });
+    }
+  });
 }
 
 /** Losuje wariant inny niż ostatnio zagrany (przy jednym wariancie — zawsze ten). Eksport dla testów. */

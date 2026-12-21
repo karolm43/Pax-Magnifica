@@ -145,6 +145,7 @@ describe("/dev index", () => {
       "href",
       "/dev/slots",
     );
+    expect(screen.getByRole("link", { name: /^Sounds/ })).toHaveAttribute("href", "/dev/sounds");
   });
 
   it("links the wall of every unit preview (T-0171)", () => {

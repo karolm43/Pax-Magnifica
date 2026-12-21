@@ -180,6 +180,10 @@ export function DevIndexPage() {
             <span className={styles.label}>Window slots board</span>
             <code className={styles.id}>every slot at once, ?banner=1, ?activity=1</code>
           </Link>
+          <Link to="/dev/sounds" className={styles.head}>
+            <span className={styles.label}>Sounds</span>
+            <code className={styles.id}>every UI, battle, voice and music sound</code>
+          </Link>
         </section>
       </main>
     </div>

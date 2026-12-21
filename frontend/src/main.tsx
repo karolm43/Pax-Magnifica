@@ -104,6 +104,12 @@ const devRoutes = import.meta.env.DEV
         lazy: () =>
           import("./pages/DevSlotsPage").then((m) => ({ Component: m.DevSlotsPage })),
       },
+      {
+        // Every sound in the game, with live UI recipe sliders and Copy recipe (T-0846).
+        path: "/dev/sounds",
+        lazy: () =>
+          import("./pages/DevSoundsPage").then((m) => ({ Component: m.DevSoundsPage })),
+      },
     ]
   : [];
 

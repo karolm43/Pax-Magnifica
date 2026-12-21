@@ -1,0 +1,193 @@
+/* /dev/sounds (T-0846): every sound in the game on one dev-only page. */
+.root {
+  min-height: calc(100dvh / var(--ui-scale));
+  background: var(--ds-page);
+  color: var(--ds-ink);
+  font-family: var(--ds-font-text);
+}
+
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 28px 32px 8px;
+}
+
+.title {
+  margin: 0;
+  font-family: var(--ds-font-display);
+  font-size: 24px;
+  color: var(--ds-ink-hi);
+}
+
+.lead {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ds-ink-lo);
+}
+
+.hint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--ds-ink-hi);
+}
+
+.hint p {
+  margin: 0;
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  max-width: 1180px;
+  padding: 16px 32px 48px;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sectionTitle {
+  margin: 0;
+  font-family: var(--ds-font-display);
+  font-size: 16px;
+  color: var(--ds-ink-hi);
+}
+
+.note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--ds-ink-lo);
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: 10px;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--ds-h14);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-deck);
+}
+
+.cardHead {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.soundName {
+  font-family: var(--ds-font-data);
+  font-size: 12px;
+  color: var(--ds-ink-hi);
+}
+
+.when {
+  font-size: 12px;
+  color: var(--ds-ink-lo);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.fields {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.field {
+  display: grid;
+  grid-template-columns: 150px 1fr 48px;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--ds-ink);
+}
+
+.fieldLabel {
+  color: var(--ds-ink-lo);
+}
+
+.fieldValue {
+  font-family: var(--ds-font-data);
+  font-size: 12px;
+  text-align: right;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--ds-h14);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-deck);
+}
+
+.rowBody {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.variants {
+  font-size: 12px;
+  color: var(--ds-ink-lo);
+}
+
+.trackList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.track {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--ds-ink);
+}
+
+/* Fallback copy box when the clipboard API failed: stays visible and selected for Ctrl+C. */
+.copyFallback {
+  position: fixed;
+  left: 16px;
+  bottom: 16px;
+  z-index: var(--z-toast, 3100);
+  width: min(680px, calc(100vw - 32px));
+  height: 160px;
+  font-family: var(--ds-font-data);
+  font-size: 12px;
+  color: var(--ds-ink-hi);
+  background: var(--ds-deck);
+  border: 1px solid var(--ds-h35);
+  border-radius: var(--ds-radius-md);
+}
