@@ -10,9 +10,11 @@ export type AudioManifest = {
   /** `{nastrój: [pliki]}` z `assets/music/<nastrój>/`; klucz "" = pliki wprost w `assets/music/`. */
   music: Record<string, string[]>;
   ui: string[];
+  /** `{pack: [pliki]}` from `assets/extra/sfx/ui_candidates/` (DEV audition candidates). */
+  ui_candidates: Record<string, string[]>;
 };
 
-const EMPTY: AudioManifest = { voices: {}, transmissions: [], music: {}, ui: [] };
+const EMPTY: AudioManifest = { voices: {}, transmissions: [], music: {}, ui: [], ui_candidates: {} };
 
 let pending: Promise<AudioManifest> | null = null;
 
@@ -32,3 +34,7 @@ export const musicUrl = (mood: string, file: string) =>
   mood
     ? `/static/music/${encodeURIComponent(mood)}/${encodeURIComponent(file)}`
     : `/static/music/${encodeURIComponent(file)}`;
+export const uiUrl = (file: string) => `/static/extra/sfx/ui/${encodeURIComponent(file)}`;
+/** Candidate audition path `"<pack>/<file>"` (each segment encoded). */
+export const uiCandidateUrl = (path: string) =>
+  `/static/extra/sfx/ui_candidates/${path.split("/").map(encodeURIComponent).join("/")}`;

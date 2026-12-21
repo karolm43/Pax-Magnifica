@@ -1,5 +1,9 @@
 /**
- * Interface sounds, synthesized in WebAudio from recipes (`uiSynthRecipes.ts`).
+ * Interface sounds. Resolution per role (plan U1): DEV audition override
+ * (`uiSoundFiles.ts`) -> shipped sample file(s) from the audio manifest
+ * (`assets/extra/sfx/ui/<role>[-n].ogg`, random variant) -> synthesized
+ * WebAudio recipe (`uiSynthRecipes.ts`) as fallback. A file that fails to
+ * play (locked audio, missing/undecodable) falls through to the next stage.
  *
  * `installUiSounds()` mounts ONE global listener each: click on a button/tab/link gives a sound,
  * and pointerover on a mouse gives a quiet hover tick once per clickable entry — no per-component
@@ -7,9 +11,11 @@
  * with `data-sound="none"` (also on an ancestor). Other events (turn, error, card drop…) call
  * `playUi(name)` directly.
  */
-import { unlockAudio } from "./audioEngine";
+import { playFile, unlockAudio } from "./audioEngine";
+import { audioManifest, uiCandidateUrl, uiUrl } from "./audioManifest";
 import { playRecipe } from "./uiSynth";
 import { uiRecipe } from "./uiSynthRecipes";
+import { getUiAudition, groupUiFiles, levelGain } from "./uiSoundFiles";
 
 export type UiSound =
   | "hover"
@@ -37,14 +43,66 @@ const MIN_GAP_MS = 60;
 /** Hover ticks have their own larger gap. */
 const HOVER_GAP_MS = 100;
 
+/** Shipped files by role; empty until the manifest has loaded (synth while loading). */
+let shippedFiles = new Map<UiSound, string[]>();
+let shippedPromise: Promise<void> | null = null;
+
+/**
+ * Loads the audio manifest once (lazy, first `playUi` / install) and groups
+ * the shipped UI files by role. Files decode on first play through
+ * `audioEngine.loadBuffer`'s cache — shortcut: no `preloadAudio` export
+ * exists in `audioEngine.ts` (out of this ticket's scope), upgrade when one
+ * is added. Never rejects.
+ */
+export function preloadUiSounds(): Promise<void> {
+  if (shippedPromise) return shippedPromise;
+  try {
+    shippedPromise = audioManifest()
+      .then((m) => {
+        shippedFiles = groupUiFiles(m.ui ?? []);
+      })
+      .catch(() => undefined);
+  } catch {
+    shippedPromise = Promise.resolve();
+  }
+  return shippedPromise;
+}
+
+function pickVariant(files: string[]): string {
+  return files[Math.floor(Math.random() * files.length)] ?? files[0];
+}
+
 export function playUi(name: UiSound, gain = 1): void {
+  void preloadUiSounds();
   const now = performance.now();
   const gap = name === "hover" ? HOVER_GAP_MS : MIN_GAP_MS;
   const last = lastPlayed.get(name);
   if (last !== undefined && now - last < gap) return;
   lastPlayed.set(name, now);
   const rate = MICRO_VARIATION.has(name) ? 0.97 + Math.random() * 0.06 : 1;
-  playRecipe(uiRecipe(name), gain, rate);
+
+  const playShippedOrSynth = (): void => {
+    const files = shippedFiles.get(name) ?? [];
+    if (files.length === 0) {
+      playRecipe(uiRecipe(name), gain, rate);
+      return;
+    }
+    void playFile(uiUrl(pickVariant(files)), "ui", { gain, rate }).then((ok) => {
+      if (!ok) playRecipe(uiRecipe(name), gain, rate);
+    });
+  };
+
+  const audition = getUiAudition()[name] ?? [];
+  if (audition.length > 0) {
+    void playFile(uiCandidateUrl(pickVariant(audition)), "ui", {
+      gain: gain * levelGain(name),
+      rate,
+    }).then((ok) => {
+      if (!ok) playShippedOrSynth();
+    });
+    return;
+  }
+  playShippedOrSynth();
 }
 
 const CLICKABLE =
@@ -121,6 +179,7 @@ let installed = false;
 export function installUiSounds(): () => void {
   if (installed || typeof document === "undefined") return () => undefined;
   installed = true;
+  void preloadUiSounds();
   const unlock = () => unlockAudio();
   const onClick = (event: MouseEvent) => {
     const sound = soundForClick(event.target instanceof Element ? event.target : null);

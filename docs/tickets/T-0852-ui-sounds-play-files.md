@@ -1,7 +1,7 @@
 ---
 id: T-0852
 title: Interface sounds play sample files (variants, synth fallback) with a DEV audition override
-status: open
+status: done
 owner: builder
 scope: frontend
 created: 2026-12-21
@@ -76,3 +76,87 @@ npx vitest --run src/shared/audio src/pages src/domains/setup
 - `soundForClick` / hover selection rules and `playUi` call sites.
 - Synth recipe values (`uiSynthRecipes.ts`), battle sounds, voices, music.
 - Backend, scripts, asset files.
+
+## Result
+
+Changed files:
+
+- `frontend/src/shared/audio/audioManifest.ts` — `ui_candidates` on the type + `EMPTY`;
+  `uiUrl(file)` -> `/static/extra/sfx/ui/<file>`, `uiCandidateUrl("pack/file")` ->
+  `/static/extra/sfx/ui_candidates/<pack>/<file>` (each segment encoded).
+- `+frontend/src/shared/audio/uiSoundFiles.ts` — `groupUiFiles` (role + `-N` variants,
+  unknown names ignored), `levelGain(role)` = `10^((level(role)-level("_candidate"))/20)`
+  from `uiSoundLevels.json`, DEV audition store (`getUiAudition` / `setUiAudition` /
+  `clearUiAudition`, `localStorage["audio.uiAudition"]`, all no-ops outside `import.meta.env.DEV`).
+- `frontend/src/shared/audio/uiSounds.ts` — manifest loaded lazily once via exported
+  `preloadUiSounds()` (also called from `installUiSounds`); `playUi` keeps gap +
+  micro-variation `rate` and resolves audition (gain * `levelGain`) -> shipped file
+  (random variant, `{gain, rate}`) -> synth recipe. A `playFile` that resolves `false`
+  falls through to the next stage. Shortcut noted in code: files decode on first play
+  via `audioEngine.loadBuffer`'s cache — `audioEngine.ts` has no `preloadAudio` export
+  and is out of this ticket's scope.
+- `frontend/src/shared/audio/audioSettings.ts` — `CHANNEL_TRIM.ui` 0.6 -> 0.35, comment fixed.
+- `frontend/src/shared/audio/audio.test.ts` — old "no longer fetches UI sample files" test
+  replaced by resolution-order cases (shipped `click.ogg` -> `playFile`, no synth; variants
+  reachable via stubbed `Math.random`; no file for `turn` -> synth; DEV audition for `hover`
+  -> candidate URL with gain `10^(-7/20)`; audition cleared -> shipped file again). Synth
+  recipe tests unchanged. `audioManifest`/`audioEngine.playFile` mocked in this file.
+- `+frontend/src/shared/audio/uiSoundFiles.test.ts` — grouping (incl. `LICENSES.md`/unknown
+  ignored), `levelGain`, audition store round-trip + malformed data.
+- `frontend/src/pages/DevSoundsPage.tsx` — ONE mechanical line only: `EMPTY_MANIFEST`
+  literal gained `ui_candidates: {}` so `tsc` passes against the extended `AudioManifest`
+  type. No T-0853 behaviour touched.
+
+Stale `uiUrl` mocks (VoiceStrip/FactionPreview/FactionPreviewModal/FactionCodexPage tests):
+checked — they compile/pass unchanged under the full QA run, so not edited.
+
+QA (in `frontend/`, this session):
+
+- `npx tsc --noEmit -p tsconfig.app.json` — exit 0 (after the DevSoundsPage literal fix).
+- `npx eslint src/shared/audio` — exit 0.
+- `npx vitest --run src/shared/audio src/pages src/domains/setup` — 48 files, 585 tests passed.
+- Re-ran `npx vitest --run src/shared/audio` after the anti-vacuity restore — 39 passed.
+
+Skipped: manual in-browser check (network tab `/static/extra/sfx/ui/...`) — `assets/extra/sfx/ui/`
+is currently empty (synth fallback by design), so there is no shipped file to hear yet;
+covered instead by the mocked-manifest unit tests above.
+
+### Anti-vacuity
+
+Temporarily disabled the new resolution in `playUi` (synth-only early return, edited only
+`uiSounds.ts`), ran `npx vitest --run src/shared/audio/audio.test.ts -t "playUi"`:
+
+- 4 failed, 1 passed (the `turn` synth-fallback case passes either way, as expected).
+- Failing assertions: shipped-file test — `playFile` expected with
+  `"/static/extra/sfx/ui/click.ogg"` (0 calls); variants test — same, 0 calls;
+  DEV audition hover — `expected "spy" to be called 1 times, but got 0 times`
+  (`audio.test.ts:459`); audition-cleared — last call `undefined` instead of the candidate URL.
+
+Restored the change exactly; `npx vitest --run src/shared/audio` green again (39 passed).
+
+Open questions: none. Note for T-0853: the audition API is `setUiAudition(role, ["pack/file.ogg"])`
+from `uiSoundFiles.ts`; `preloadUiSounds()` is exported from `uiSounds.ts`.
+
+### Attempt 2 (review rework)
+
+- SHOULD 1: `audio.test.ts` now mocks `./audioManifest` via `importOriginal` + spread,
+  overriding only `audioManifest()`; the real `uiUrl`/`uiCandidateUrl`/`musicUrl` etc. are
+  used. Added assertion: real `uiCandidateUrl("a b/c#1.ogg")` =
+  `"/static/extra/sfx/ui_candidates/a%20b/c%231.ogg"`.
+- SHOULD 2: two new fall-through tests — shipped `click.ogg` with `playFile -> false`
+  falls back to the synth recipe; auditioned `hover` with `playFile -> false` falls
+  through to the next stage (synth, no shipped hover file in the mock manifest).
+- SHOULD 3: `uiSoundFiles.ts` no longer duplicates the role list — `ROLE_SET` is derived
+  from `UI_SOUNDS` (`uiSynthRecipes.ts`); new test asserts every `UI_SOUNDS` role groups.
+- NIT: `shippedFiles` is a non-nullable `Map` initialised empty (comment fixed);
+  `soundOfFile` duplication left as-is, no `battleSound.ts` change.
+
+QA (attempt 2, this session): `npx tsc --noEmit -p tsconfig.app.json` exit 0;
+`npx eslint src/shared/audio` exit 0;
+`npx vitest --run src/shared/audio src/pages src/domains/setup` — 48 files, 589 tests passed
+(585 + encoding assertion + 2 fall-throughs + UI_SOUNDS derivation).
+
+Anti-vacuity (attempt 2): removed both `playFile -> false` fall-throughs in `uiSounds.ts`
+(`.then(() => undefined)`), ran `npx vitest --run src/shared/audio/audio.test.ts -t "fails to play"`:
+both new tests failed — `expected "playRecipe" to be called ... Number of calls: 0`
+(lines 497 and 510). Restored exactly; full QA green above.

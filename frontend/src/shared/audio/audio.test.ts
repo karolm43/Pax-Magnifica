@@ -1,13 +1,17 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Activity, ActivityAction, ActivityEntry } from "@/api/useBoardEditor";
 import { buildPlaylists, findMenuTheme, musicMoodOf, tracksFor } from "./music";
 import {
   installUiSounds,
   playUi,
+  preloadUiSounds,
   soundForClick,
   soundForHover,
   type UiSound,
 } from "./uiSounds";
+import { playFile } from "./audioEngine";
+import { uiCandidateUrl } from "./audioManifest";
+import { clearUiAudition, setUiAudition } from "./uiSoundFiles";
 import { renderRecipe, playRecipe } from "./uiSynth";
 import { UI_SOUNDS, uiRecipe, type UiSynthRecipe } from "./uiSynthRecipes";
 import { battleLines, cuesForEntry, type CueContext } from "./voiceCues";
@@ -16,6 +20,27 @@ import { buildVoiceBank, voiceCategory } from "./voices";
 vi.mock("./uiSynth", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./uiSynth")>();
   return { ...actual, playRecipe: vi.fn(actual.playRecipe) };
+});
+
+vi.mock("./audioEngine", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./audioEngine")>();
+  return { ...actual, playFile: vi.fn(() => Promise.resolve(true)) };
+});
+
+vi.mock("./audioManifest", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./audioManifest")>();
+  return {
+    ...actual,
+    audioManifest: vi.fn(() =>
+      Promise.resolve({
+        voices: {},
+        transmissions: [],
+        music: {},
+        ui: ["click.ogg", "click-1.ogg"],
+        ui_candidates: {},
+      }),
+    ),
+  };
 });
 
 function entry(over: Partial<Activity>): ActivityEntry {
@@ -357,19 +382,132 @@ describe("UI synth recipes", () => {
 });
 
 describe("playUi", () => {
-  it("plays the synth recipe and no longer fetches UI sample files", () => {
-    const play = vi.mocked(playRecipe);
+  const playFileMock = vi.mocked(playFile);
+  const play = vi.mocked(playRecipe);
+  const flush = async () => {
+    for (let i = 0; i < 3; i++) await Promise.resolve();
+  };
+
+  beforeEach(async () => {
+    localStorage.clear();
+    playFileMock.mockClear();
+    playFileMock.mockResolvedValue(true);
     play.mockClear();
-    const now = vi.spyOn(performance, "now").mockReturnValue(100_000);
-    const fetchSpy = vi.spyOn(globalThis, "fetch");
-    try {
-      playUi("click");
-      expect(play).toHaveBeenCalledWith(uiRecipe("click"), 1, expect.any(Number));
-      expect(fetchSpy).not.toHaveBeenCalled();
-    } finally {
-      fetchSpy.mockRestore();
+    await preloadUiSounds();
+  });
+
+  let restoreStubs: (() => void) | null = null;
+
+  afterEach(() => {
+    clearUiAudition();
+    restoreStubs?.();
+    restoreStubs = null;
+  });
+
+  // Monotonic across this describe (lastPlayed persists in the module) and
+  // kept well below 1000 so the hover-install tests' own small clocks still pass the gap.
+  // +70 per call clears the 60 ms click gap; hover calls are minutes apart in call count.
+  let clock = 100;
+  function stubClock(random: number) {
+    const now = vi.spyOn(performance, "now").mockImplementation(() => (clock += 70));
+    const rand = vi.spyOn(Math, "random").mockReturnValue(random);
+    restoreStubs = () => {
       now.mockRestore();
-    }
+      rand.mockRestore();
+    };
+  }
+
+  it("real uiCandidateUrl encodes each path segment", () => {
+    expect(uiCandidateUrl("a b/c#1.ogg")).toBe("/static/extra/sfx/ui_candidates/a%20b/c%231.ogg");
+  });
+
+  it("plays the shipped click.ogg file (no synth) when the manifest has it", async () => {
+    stubClock(0);
+    playUi("click");
+    expect(playFileMock).toHaveBeenCalledWith("/static/extra/sfx/ui/click.ogg", "ui", {
+      gain: 1,
+      rate: 0.97,
+    });
+    await flush();
+    expect(play).not.toHaveBeenCalled();
+  });
+
+  it("picks between variants at random (both URLs reachable)", async () => {
+    stubClock(0.99);
+    playUi("click");
+    expect(playFileMock).toHaveBeenCalledWith(
+      "/static/extra/sfx/ui/click-1.ogg",
+      "ui",
+      expect.objectContaining({ gain: 1 }),
+    );
+    await flush();
+    expect(play).not.toHaveBeenCalled();
+  });
+
+  it("falls back to the synth recipe when no file ships for the role", () => {
+    stubClock(0.5);
+    playUi("turn");
+    expect(playFileMock).not.toHaveBeenCalled();
+    expect(play).toHaveBeenCalledWith(uiRecipe("turn"), 1, 1);
+  });
+
+  it("DEV audition for hover plays the candidate at the role's levelled gain", async () => {
+    stubClock(0.5);
+    setUiAudition("hover", ["kenney-ui-audio/hover1.ogg"]);
+    playUi("hover");
+    expect(playFileMock).toHaveBeenCalledTimes(1);
+    const [url, channel, opts] = playFileMock.mock.calls[0];
+    expect(url).toBe("/static/extra/sfx/ui_candidates/kenney-ui-audio/hover1.ogg");
+    expect(channel).toBe("ui");
+    expect(opts?.gain).toBeCloseTo(10 ** (-7 / 20), 12);
+    expect(opts?.rate).toBeCloseTo(1, 12);
+    await flush();
+    expect(play).not.toHaveBeenCalled();
+  });
+
+  it("audition cleared -> the shipped file plays again", async () => {
+    stubClock(0);
+    setUiAudition("click", ["kenney-ui-audio/click1.ogg"]);
+    playUi("click");
+    expect(playFileMock).toHaveBeenLastCalledWith(
+      "/static/extra/sfx/ui_candidates/kenney-ui-audio/click1.ogg",
+      "ui",
+      expect.objectContaining({ gain: 1 }),
+    );
+    clearUiAudition();
+    playUi("click");
+    expect(playFileMock).toHaveBeenLastCalledWith(
+      "/static/extra/sfx/ui/click.ogg",
+      "ui",
+      expect.objectContaining({ gain: 1 }),
+    );
+    await flush();
+    expect(play).not.toHaveBeenCalled();
+  });
+
+  it("shipped file fails to play (playFile -> false) -> synth recipe", async () => {
+    stubClock(0);
+    playFileMock.mockResolvedValueOnce(false);
+    playUi("click");
+    expect(playFileMock).toHaveBeenCalledWith("/static/extra/sfx/ui/click.ogg", "ui", {
+      gain: 1,
+      rate: 0.97,
+    });
+    await flush();
+    expect(play).toHaveBeenCalledWith(uiRecipe("click"), 1, 0.97);
+  });
+
+  it("audition file fails to play (playFile -> false) -> next stage (synth for hover)", async () => {
+    stubClock(0.5);
+    playFileMock.mockResolvedValueOnce(false);
+    setUiAudition("hover", ["kenney-ui-audio/hover1.ogg"]);
+    playUi("hover");
+    expect(playFileMock).toHaveBeenCalledTimes(1);
+    expect(playFileMock.mock.calls[0][0]).toBe(
+      "/static/extra/sfx/ui_candidates/kenney-ui-audio/hover1.ogg",
+    );
+    await flush();
+    expect(play).toHaveBeenCalledWith(uiRecipe("hover"), 1, expect.any(Number));
   });
 });
 
