@@ -180,3 +180,7 @@ QA (attempt 3):
 #### Anti-vacuity (attempt 3)
 
 - The exclusive-branch test was written against the pre-fix code and FAILED there: `param_variants` returned `[{'planet': 'faunus'}, {'planet': 'faunus', 'player': 'p1'}, {'planet': 'faunus', 'player': 'p2'}]` - no player-only variant, and the two mixed answers fail `validate_params` ("Choose exactly one of..."). After the fix it passes, and the attempt-2 enumeration tests (Acropolis/Domna) still pass.
+
+### Follow-up (post-commit)
+
+Full-suite regression from attempt 2's `param_variants` change, decided as **intended**: `tests/test_offer_inputs_structure.py::test_bot_param_variants_are_valid` gained `{"source": "reinforcements", "planet": "h2"}` - the dependent `planet` field behind `source=reinforcements` now enumerates both options, exactly the dependent-choice variation attempts 2-3 added. Verified every emitted variant passes `validate_params` (cleaned == variant), so no production change; the test expectation was updated to the three variants and its legality loop strengthened to assert the cleaned answer. QA: `uv run pytest -q tests/test_offer_inputs_structure.py tests/engine/test_legal_choices.py -k "variant or param"` -> 24 passed; ruff and mypy on the touched files clean.

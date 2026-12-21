@@ -180,9 +180,16 @@ def test_minimal_params_is_a_valid_answer() -> None:
 def test_bot_param_variants_are_valid() -> None:
     inputs = _rearm_like()
     variants = param_variants(inputs)
-    assert variants == [{"source": None}, {"source": "reinforcements", "planet": "h1"}]
+    # Dependent-choice variation (T-0862): the ``planet`` field behind
+    # ``source=reinforcements`` enumerates both home planets, and every emitted
+    # answer is legal.
+    assert variants == [
+        {"source": None},
+        {"source": "reinforcements", "planet": "h1"},
+        {"source": "reinforcements", "planet": "h2"},
+    ]
     for params in variants:
-        oi.validate_params(inputs, params)
+        assert oi.validate_params(inputs, params) == params
 
 
 def _spend_at_least_form(
