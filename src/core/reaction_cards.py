@@ -27,6 +27,7 @@ hookiem o źródle ``SOURCE_EFFECT`` (``card_effect_source``) - wygasa przez ``t
 from __future__ import annotations
 
 import re
+import sys
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -80,11 +81,20 @@ Point = tuple[GameEvent, Moment]
 
 @dataclass(frozen=True)
 class ReactionSpec:
-    """Adres karty reakcji: punkty okien, relacja gracza do podmiotu i warunek dodatkowy."""
+    """Adres karty reakcji: punkty okien, relacja gracza do podmiotu i warunek dodatkowy.
+
+    ``reason`` / ``ruling`` justify an override whose points differ from the card's printed
+    window text (``_validate_overrides`` and ``tests/test_reaction_overrides.py`` guard it);
+    they stay on the override record only, never on the resolved spec. ``module`` records the
+    declaring module for guard errors.
+    """
 
     points: tuple[Point, ...]
     subject: str = ANY
     condition: ReactionCondition | None = None
+    reason: str | None = None
+    ruling: str | None = None
+    module: str | None = None
 
 
 _PROVIDERS: list[WindowProvider] = []
@@ -107,6 +117,8 @@ def declare_reaction(
     subject: str | None = None,
     condition: ReactionCondition | None = None,
     variant: str | None = None,
+    reason: str | None = None,
+    ruling: str | None = None,
 ) -> None:
     """Nadpisuje adres karty/kart reakcji (domyślnie liczony z tekstu okna karty).
 
@@ -118,15 +130,27 @@ def declare_reaction(
         variant: Wersja karty (``None`` = oficjalna). Nadpisanie wariantu działa tylko, gdy ten
             moduł podmienił kartę; nadpisanie oficjalne nie działa pod tekstem wariantu
             (R67 §67.8 point 7 - żadna logika oficjalna nie obsługuje karty PAX).
+        reason: Why the override's points differ from the card's printed window text.
+        ruling: Ruling id(s) backing a timing override that differs from the text; PAX ids
+            carry the ``pax:`` prefix.
     """
+    caller = sys._getframe(1).f_globals.get("__name__")
+    module = caller if isinstance(caller, str) else None
     for card_id in card_ids:
         key = (variant, card_id)
         previous = _OVERRIDES.get(key)
         base_points = tuple(points) if points is not None else (previous.points if previous else ())
+        # A changed point set invalidates the old justification: inherit it only when the
+        # points stay the same, otherwise a re-declaration could hide a new unexplained move.
+        same_points = previous is not None and set(base_points) == set(previous.points)
+        old = previous if same_points else None
         _OVERRIDES[key] = ReactionSpec(
             points=base_points,
             subject=subject or (previous.subject if previous else ""),
             condition=condition or (previous.condition if previous else None),
+            reason=reason if reason is not None else (old.reason if old else None),
+            ruling=ruling if ruling is not None else (old.ruling if old else None),
+            module=(old.module or module) if old is not None else module,
         )
 
 
@@ -215,6 +239,47 @@ def _ensure_loaded() -> None:
         return
     _loaded = True
     import src.core.hooks  # noqa: F401  (efekt uboczny importu: rejestracje)
+    _validate_overrides()
+
+
+def _text_points(registry: StaticDataRegistry, card_id: str) -> set[Point] | None:
+    """Timing points derived from the card's printed window text, or ``None`` without a card."""
+    card = registry.catalog.get(ComponentCategory.ACTION_CARD, card_id)
+    if not isinstance(card, ActionCardDef):
+        return None
+    ref = classify_window(card.window or "")
+    return {(ref.event, ref.moment)} if ref is not None else set()
+
+
+def _validate_overrides() -> None:
+    """Runtime guard (T-0825): a timing override that differs from the card text needs a ruling.
+
+    Runs once at load against the content set of the registry currently bound in ``rules_hooks``
+    (skipped when nothing is bound; the other content set is covered by the pytest guard).
+    """
+    from src.core import rules_hooks
+
+    registry = rules_hooks.bound_registry()
+    if registry is None:
+        return
+    problems: list[str] = []
+    for (variant, card_id), override in _OVERRIDES.items():
+        if card_version(registry, card_id) != variant:
+            continue
+        derived = _text_points(registry, card_id)
+        if derived is None or not override.points:
+            continue
+        if set(override.points) != derived and not (override.reason and override.ruling):
+            problems.append(
+                f"card {card_id!r} (variant {variant!r}, declared in {override.module}): "
+                f"override points {set(override.points)} differ from the card text "
+                f"{derived}; pass reason= and ruling= to declare_reaction"
+            )
+    if problems:
+        raise ValueError(
+            "Reaction timing overrides that differ from the card text need a reason and "
+            "ruling:\n" + "\n".join(problems)
+        )
 
 
 def open_windows(state: GameState) -> list[OpenWindow]:

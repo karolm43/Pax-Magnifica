@@ -1198,6 +1198,9 @@ declare_reaction(
     subject=ANY,
     condition=_bribery_pax_ok,
     variant=_PAX,
+    reason="PAX preamble: played after votes are tallied, before outcome-changing effects "
+    "(PAX /3); COUNTED pause.",
+    ruling="pax:C_action_cards/bribery/3",
 )
 
 
@@ -1277,6 +1280,9 @@ declare_reaction(
     subject=ANY,
     condition=_confusing_pax_ok,
     variant=_PAX,
+    reason="Before Drive the Debate / outcome resolution and after additional votes (PAX /2); "
+    "WHEN is only a hook in _resolve.",
+    ruling="pax:C_action_cards/confusing-legal-text/2",
 )
 
 

@@ -563,6 +563,10 @@ declare_reaction(
         (GameEvent.COMBAT_STEP, Moment.START),
     ),
     condition=_emergency_condition,
+    reason="Rulings /1-/3 add Space Cannon Offense step and end of last round; parser misses "
+    "'or end of a round'.",
+    ruling="C_action_cards/emergency-repairs/1, C_action_cards/emergency-repairs/2, "
+    "C_action_cards/emergency-repairs/3",
 )
 
 
@@ -1738,6 +1742,9 @@ def _salvage_pax_condition(
 declare_reaction(
     _SALVAGE, points=((GameEvent.HITS_ASSIGNED, Moment.BEFORE),), subject=OTHER,
     condition=_salvage_pax_condition, variant=_PAX,
+    reason="Assign Hits step start is the opponent's HITS_ASSIGNED/BEFORE pause "
+    "(PAX /1, R67 67.10), not HITS_ASSIGNED/START.",
+    ruling="pax:C_action_cards/salvage/1",
 )
 
 
