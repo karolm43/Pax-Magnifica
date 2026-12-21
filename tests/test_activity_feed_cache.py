@@ -30,14 +30,14 @@ def _new_service() -> tuple[EventStore, StateService]:
 
 
 def _spy_parse(monkeypatch: pytest.MonkeyPatch) -> list[str]:
-    original = activity.Activity.model_validate_json
+    original = activity.Activity.from_stored
     parsed: list[str] = []
 
     def spy(raw: str, *args: Any, **kwargs: Any) -> Any:
         parsed.append(raw)
         return original(raw, *args, **kwargs)
 
-    monkeypatch.setattr(activity.Activity, "model_validate_json", staticmethod(spy))
+    monkeypatch.setattr(activity.Activity, "from_stored", staticmethod(spy))
     return parsed
 
 
@@ -116,7 +116,7 @@ def test_swap_store_with_same_seq_count_serves_new_game_feed() -> None:
 def test_in_flight_read_during_store_swap_does_not_poison_new_game(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    original = activity.Activity.model_validate_json
+    original = activity.Activity.from_stored
     entered = threading.Event()
     release = threading.Event()
 
@@ -125,7 +125,7 @@ def test_in_flight_read_during_store_swap_does_not_poison_new_game(
         release.wait(timeout=5)
         return original(raw, *args, **kwargs)
 
-    monkeypatch.setattr(activity.Activity, "model_validate_json", staticmethod(blocking_spy))
+    monkeypatch.setattr(activity.Activity, "from_stored", staticmethod(blocking_spy))
     store_a, service = _new_service()
     store_a.commit(
         GameState(round_number=1), label="old-game", activity_json=_activity_json(1)

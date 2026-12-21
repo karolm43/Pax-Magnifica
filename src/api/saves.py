@@ -191,7 +191,7 @@ class SaveManager:
                     ).fetchall()
                     for row in reversed(rows):
                         try:
-                            entry = Activity.model_validate_json(str(row["activity_json"]))
+                            entry = Activity.from_stored(str(row["activity_json"]))
                         except Exception:  # noqa: BLE001 — one stale row must not hide the story
                             continue
                         story.entries.append(

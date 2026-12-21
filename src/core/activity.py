@@ -23,10 +23,12 @@ etykieta „krok".
 
 from __future__ import annotations
 
+import json
+import logging
 from collections import Counter
-from typing import Any, Literal
+from typing import Any, Literal, get_args
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from src.core import (
     board_graph,
@@ -56,143 +58,262 @@ ActivityKind = Literal[
 ]
 
 
+_log = logging.getLogger(__name__)
+_unknown_logged: set[tuple[str, str]] = set()
+
+
+def _log_unknown(kind: str, value: str) -> None:
+    """Log an unknown stored vocabulary value once per (kind, value) pair."""
+    if (kind, value) in _unknown_logged:
+        return
+    _unknown_logged.add((kind, value))
+    _log.warning("activity: unknown %s %r in stored entry", kind, value)
+
+
+# Fact types carried by ``ActivityFact`` (a closed vocabulary; mirrors ``describeFact`` in
+# ``describeActivity.tsx`` 1:1). New game effect => add its fact here and its description in
+# ``describeActivity.tsx``. New Activity ``action`` => add it to ``ActivityAction`` (guarded by
+# ``tests/test_activity_contract.py``).
+ActivityFactType = Literal[
+    # Player totals and board-visible diffs.
+    "vp",
+    "tech",
+    "tech_lost",
+    "tech_exhausted",
+    "tech_readied",
+    "repaired",
+    "ability_used",
+    "planet_gained",
+    "planet_lost",
+    "tg",
+    # Explicit cards/objectives the state diff alone cannot name.
+    "action_card",  # zagrana
+    "action_card_discarded",  # odrzucona bez zagrania
+    "action_card_taken",  # wzięta ze stosu odrzuconych do ręki - Reverse Engineer, The Codex
+    "action_card_revealed",  # shown from the hand by choice - R_action_cards/notes/3
+    "agenda",  # zużyta
+    "explore_card",  # ujawniona
+    "relic_fragment",
+    "promissory_in_play",
+    # a note changed hands; value = the note id only once it is public in play, else None -
+    # R_promissory_notes notes/3.1
+    "promissory_traded",
+    "objective_revealed",
+    "secret_scored",
+    # Resources and components.
+    "commodities",
+    "cc",  # value = the pool
+    "hand",  # value = the hand, a count only
+    "relic",
+    "frontier_card",
+    "leader",
+    # value = the id of the gained breakthrough, the same as ``breakthroughId`` in web-data;
+    # None when no static data is bound
+    "breakthrough_unlocked",
+    "strategy_card_gained",
+    # a card in the common play area, value = initiative, detail = "trade_goods" when its
+    # trade goods went to the supply - PAX 8.23
+    "strategy_card_exhausted",
+    "strategy_card_readied",  # PAX 81.6a
+    "strategy_card_returned",  # a card taken back during the strategy phase (Public Disgrace)
+    # Board facts.
+    "units",  # value = typ, delta = zmiana liczby
+    "system_token",
+    "law_enacted",
+    "law_repealed",
+    "attached",
+    "objective_scored",
+    "effect",
+    "speaker",
+    # Politics: value = "top"/"bottom", delta = how many viewed cards went there; no ids -
+    # R_politics notes/2.1
+    "agenda_placement",
+    "custodians_removed",
+    "custodians_returned",  # landing abandoned
+    "custodians_placed",  # setup: the token lands on Mecatol Rex automatically
+    # value = planet id, units = starting ground forces/structures placed there
+    "setup_placement",
+    "deck_reshuffled",  # value = deck name
+    "fracture_entered",  # player_id = kto wprowadził The Fracture
+    # player_id = wyeliminowany, value = frakcja, detail = nazwa gracza
+    "eliminated",
+    "winner",
+    # player_id = zwycięzca walki, detail = "winner"/"draw", delta = liczba rund
+    "battle_result",
+    # value = karta, detail = przewidziany wynik agendy; also for the Keleres Rider note
+    # (value = the note id)
+    "rider",
+    # a rider resolved after the outcome: value = card, detail = predicted outcome,
+    # delta = 1 correct / 0 missed - R_agenda_phase notes/8-9
+    "rider_settled",
+    # value = pozycja, detail = "<stary kafel>><nowy kafel>"; Nova Seed
+    "tile_replaced",
+    # value = planet id, detail = system position; Stellar Converter, The Silver Flame - the
+    # destroyed planet token lies there now
+    "planet_destroyed",
+    # value = rodzaj żetonu, detail = planeta / space, position = system; Creuss wormhole
+    # token moved = removed + placed in one entry
+    "faction_token",
+    "faction_token_removed",
+    # ruch floty: player_id, value = typ jednostki, delta = liczba, detail = pozycja celu —
+    # ruch sam się znosi w sumach, więc dopisujemy go osobno
+    "moved",
+    "landed",  # desant: value = typ, delta = liczba, detail = id planety
+    # T-0551, R60 60.7 DS legendaries: player_id = who used it, value = planet id,
+    # detail = ship type / "frontier_token", position = system the effect landed in,
+    # source_position = Domna's source system, units = the ship moved or placed
+    "legendary_ability",
+    # T-0552, R60 60.7: player_id = who predicted, value = "tarrock", detail = the predicted
+    # outcome, delta = 1 correct (a secret objective was drawn) / 0 missed. Prism's
+    # "legendary_ability" detail is "<purged tech>|<gained tech>".
+    "tarrock_result",
+    # value = planet id: the planet a hero acted on, from its effect's ``data.planets`` -
+    # Devour World, RULES.md 62.24; KeyMoments aim the board FX at it
+    "hero_planet",
+    # L1Z1X's Helmsman names the ships that really moved into the chosen system (RULES.md
+    # 64.4): player_id = owner or hero user, value = base type, delta = count
+    "hero_ship",
+    # one per fleet move: route/hops/anomalies, so every client replays the flight
+    "move_route",
+    # cargo of that move: value = unit type, delta = count, detail = source zone "space" /
+    # planet id
+    "carried",
+    # a ship / its cargo removed by a gravity rift roll on that move: value = unit type,
+    # delta = count, detail = the rift system
+    "rift_lost",
+    # that move's ship type that spent the one-ship +1 bonus: value = unit type,
+    # detail = "relics:dominusorb" when the PAX Dominus Orb supplied it, else Gravity Drive
+    "gravity_drive",
+    # one Space Cannon Offense roll group, ``spacecannon.fire``: value = target player,
+    # detail = shooter zone "space" / planet id, delta = hits, dice = dice thrown,
+    # route = [shooter system, active system]
+    "cannon_shot",
+    # a wormhole carried by a unit - Hil Colish's delta, RULES.md 62.19 - appeared in / left
+    # a system: player_id = owner, value = wormhole type in lower case, position = system;
+    # the ship moved = removed + appeared in one entry
+    "unit_wormhole",
+    "unit_wormhole_removed",
+    # TYLKO we wpisie z użyciem bohatera: value = pozycja systemu, detail = "gain" / "loss"
+    # jednostek gracza albo "token_removed" jego żetonu dowodzenia, "frontier" / "explore" -
+    # frontier token placed / explored by Multiverse Shift — miejsce efektu na planszy,
+    # RULES.md 64.4; feed go nie wypisuje. Also an effect's own word
+    # (``ActiveEffect.data["areas"]`` = {position: detail} of a hero effect that moves
+    # nothing: Ahk-Syl Siven's "time_warp" on the flagship's system and "time_warp_token" on
+    # systems with the Nomad's command tokens, RULES.md 62.21).
+    "area",
+    "frontier_tokens",  # delta = frontier tokens placed in this entry, RULES.md 62.20
+    # trade goods put on / taken off a leader card - Artuno the Betrayer: value = leader id,
+    # delta = change of the card's trade goods, RULES.md 62.21
+    "leader_tg",
+    # player_id = the Executive Order player, value = the agenda voted on in the action phase
+    "executive_agenda",
+    # player_id = who used Law's Order; every law is blank until the end of the turn
+    "laws_blanked",
+    # player_id = who may spend commodities as trade goods for one payment - Xander Alexin
+    # Victori III - RULES.md 62.25
+    "commodities_as_tg",
+    # ``core.card_reveal``: a card the engine revealed face up and resolved itself:
+    # player_id = who revealed, value = card id, detail = outcome "relic_fragment" /
+    # "discarded"; also the exploration card a draw revealed - R_exploration/notes/2: detail
+    # "drawn"
+    "card_revealed",
+    "card_reveal_source",  # value = "<kind>:<id>" of the component
+    # Deepwrought (RULES.md 62.26): value = card, detail "gained" / "discarded"
+    "ocean_card",
+    # player_id starts coexisting on planet ``value`` in system ``position``
+    "coexisting",
+    "eanautic_dive",  # value = system left, detail = home system reached
+    # Last Bastion (RULES.md 62.27): galvanize tokens placed: player_id = unit owner,
+    # value = unit type, detail = zone "space" / planet id, position = system, delta = count
+    "galvanized",
+    # The Icon: value = producing system, detail = system the ships went to
+    "icon_rally",
+    # Crimson Rebellion (RULES.md 62.28): value = side, position = system, delta = count
+    "breach_placed",
+    "breach_removed",
+    "breach_flipped",  # value = the NEW side
+    # player_id = owner of the destroyed units, position = Ahk Creuxx, delta = units
+    "sundered",
+    "crimson_swap",  # player_id = whose ships, value / detail = the two systems
+    # Ral Nel (RULES.md 62.29): an action card went onto Data Skimmer: player_id = its
+    # holder, value = card, detail = the discarding player
+    "skimmed",
+    # ships moved in: player_id = Ral Nel, value = active system, detail = source system,
+    # delta = ships
+    "survival_instinct",
+    # Miniaturization / Nano-Link: value = planet, position = system, detail = "space" or
+    # the source system, delta = structures
+    "structures_landed",
+    # value = destroyed unit type, detail = its owner, position = system
+    "last_dispatch",
+    # Firmament / Obsidian (RULES.md 62.30): player_id = Firmament, value = plot number,
+    # detail = player whose control token is on it
+    "plot_placed",
+    "plot_token",  # another token on plot ``value``: detail = that player
+    "plot_secret",  # Plots Within Plots: value = objective, detail = the player who scored it
+    "plot_revealed",  # value = plot card id, delta = number
+    # value = new faction, detail = previous faction, position = home system
+    "faction_flipped",
+    # value = system, detail = "obsidian_orchestra" / "obsidian_marionette" /
+    # "obsidian_seethe" - board effects of The Blade's Orchestra and Seethe
+    "obsidian_fx",
+    # PAX action cards (T-0204, T-0222): Confusing Legal Text: player_id = who chose the
+    # role, value = "proponent", the single role: the outcome's top voter, detail = the
+    # outcome it ranks first
+    "role_declared",
+    # Tactical Bombardment: player_id = the planet's owner, value = planet id
+    "planet_exhausted",
+    # Destruction prevention (T-0226a): player_id = the owner of the saved ground forces,
+    # value = planet id, position = system, delta = how many were kept, units = their types
+    # when the owner picked them
+    "destruction_prevented",
+    # T-0268: a MANDATORY offer whose condition no longer held, or whose effect a "cannot"
+    # forbade, was dropped instead of stalling the game: player_id = whose offer,
+    # value = the component key, detail = the short reason
+    "offer_lapsed",
+    # T-0276: an automatic phase transition inside the closing commit - the speaker no longer
+    # clicks "Next phase": value = the new phase, detail = the round when the round also
+    # changed, so "Action phase begins" / "Round 3 begins"
+    "phase_started",
+    # T-0333: one per passer in the grouped fact; player_id = who passed, detail = the closed
+    # pause's label. Recorded by ``reaction_window.record_pause_passed`` at the settled close
+    # of a reaction pause only - never while the window is open, and never distinguishing an
+    # engine auto-pass from a manual pass.
+    "reactions_passed",
+    # T-0353: a play queued in a protective pause ACTUALLY resolved in this commit:
+    # player_id = who played, value = the card/note/component id, detail = the queue kind.
+    # Recorded by ``queued_plays`` at resolution only - a queued play that returns unused gets
+    # no such fact, so it never appears as played before (or without) resolving.
+    "queued_played",
+    # T-0422: player_id = the skipped respondent, value = the card initiative,
+    # detail = "no_strategy_token": recorded by ``strategic_action`` when the queue reaches a
+    # player who cannot pay the secondary's token (RULES.md 30.1a).
+    "secondary_skipped",
+    # T-0561: one per player who withdrew when a battle ended as a draw, e.g. Skilled
+    # Retreat: player_id = who withdrew, value = destination system. Emitted by
+    # ``_battle_summary`` at battle close, so the Chronicle reads a withdrawal, not
+    # annihilation.
+    "battle_retreat",
+    # Prototype War Sun II (PAX): a system made a supernova for this action (R67.9);
+    # player_id = effect owner, position = system
+    "supernova",
+    # PAX 1.1 Hack Election: the voter whose ballot outcome changed on the agenda
+    # (value = the new outcome, detail = the old one, delta = all votes that moved,
+    # additional votes included)
+    "votes_moved",
+    # PAX 1.1 Overrule performed for one planet gained (value = initiative,
+    # detail = primary/secondary, planet/position set)
+    "overrule_performed",
+]
+_FACT_TYPES: frozenset[str] = frozenset(get_args(ActivityFactType))
+
+
 class ActivityFact(BaseModel):
     """Skutek akcji wyliczony z różnicy stanów przed/po."""
 
     model_config = ConfigDict(extra="forbid")
 
-    # "vp" | "tech" | "tech_lost" | "tech_exhausted" | "tech_readied" | "repaired" |
-    # "ability_used" | "planet_gained" | "planet_lost" | "tg"
-    # oraz JAWNE karty/cele:
-    # "action_card" (zagrana), "action_card_discarded" (odrzucona bez zagrania),
-    # "action_card_taken" (wzięta ze stosu odrzuconych do ręki - Reverse Engineer, The Codex),
-    # "action_card_revealed" (shown from the hand by choice - R_action_cards/notes/3),
-    # "agenda" (zużyta), "explore_card" (ujawniona),
-    # "relic_fragment", "promissory_in_play", "promissory_traded" (a note changed hands;
-    # value = the note id only once it is public in play, else None - R_promissory_notes
-    # notes/3.1), "objective_revealed", "secret_scored".
-    # Resources/components: "commodities", "cc" (value = the pool), "hand" (value = the hand,
-    # a count only), "relic", "frontier_card", "leader", "breakthrough_unlocked" (value = the id
-    # of the gained breakthrough, the same as ``breakthroughId`` in web-data; None when no static
-    # data is bound), "strategy_card_gained", "strategy_card_exhausted" (a card in the common play
-    # area, value = initiative, detail = "trade_goods" when its trade goods went to the supply -
-    # PAX 8.23) and "strategy_card_readied" (PAX 81.6a).
-    # Plansza: "units" (value = typ, delta = zmiana liczby), "system_token", "law_enacted",
-    # "law_repealed", "attached", "objective_scored", "effect", "speaker", "agenda_placement"
-    # (Politics: value = "top"/"bottom", delta = how many viewed cards went there; no ids -
-    # R_politics notes/2.1), "custodians_removed",
-    # "custodians_returned" (landing abandoned),
-    # "custodians_placed" (setup: the token lands on Mecatol Rex automatically),
-    # "setup_placement" (value = planet id, units = starting ground forces/structures placed there),
-    # "deck_reshuffled" (value = deck name),
-    # "fracture_entered" (player_id = kto wprowadził The Fracture),
-    # "eliminated" (player_id = wyeliminowany, value = frakcja, detail = nazwa gracza),
-    # "winner", "battle_result" (player_id = zwycięzca walki, detail = "winner"/"draw",
-    # delta = liczba rund), "rider" (value = karta, detail = przewidziany wynik agendy),
-    # "rider_settled" (a rider resolved after the outcome: value = card, detail = predicted
-    # outcome, delta = 1 correct / 0 missed - R_agenda_phase notes/8-9),
-    # "tile_replaced" (value = pozycja, detail = "<stary kafel>><nowy kafel>"; Nova Seed),
-    # "planet_destroyed" (value = planet id, detail = system position; Stellar Converter,
-    # The Silver Flame - the destroyed planet token lies there now),
-    # "faction_token" / "faction_token_removed" (value = rodzaj żetonu, detail = planeta / space,
-    # position = system; Creuss wormhole token moved = removed + placed in one entry),
-    # "moved" (ruch floty: player_id, value = typ jednostki, delta = liczba, detail = pozycja celu —
-    # ruch sam się znosi w sumach, więc dopisujemy go osobno), "landed" (desant: value = typ,
-    # delta = liczba, detail = id planety).
-    # "legendary_ability" (T-0551, R60 60.7 DS legendaries: player_id = who used it,
-    # value = planet id, detail = ship type / "frontier_token", position = system the
-    # effect landed in, source_position = Domna's source system, units = the ship moved
-    # or placed).
-    # "tarrock_result" (T-0552, R60 60.7: player_id = who predicted, value = "tarrock",
-    # detail = the predicted outcome, delta = 1 correct (a secret objective was drawn)
-    # / 0 missed). Prism's "legendary_ability" detail is "<purged tech>|<gained tech>".
-    # "hero_planet" (value = planet id: the planet a hero acted on, from its effect's
-    # ``data.planets`` - Devour World, RULES.md 62.24; KeyMoments aim the board FX at it),
-    # "move_route" (one per fleet move: route/hops/anomalies, so every client replays the flight),
-    # "carried" (cargo of that move: value = unit type, delta = count, detail = source zone
-    # "space" / planet id), "rift_lost" (a ship / its cargo removed by a gravity rift roll on
-    # that move: value = unit type, delta = count, detail = the rift system), "gravity_drive"
-    # (that move's ship type that spent the one-ship +1 bonus: value = unit type, detail =
-    # "relics:dominusorb" when the PAX Dominus Orb supplied it, else Gravity Drive),
-    # "cannon_shot" (one Space Cannon Offense roll group, ``spacecannon.fire``: value = target
-    # player, detail = shooter zone "space" / planet id, delta = hits, dice = dice thrown,
-    # route = [shooter system, active system]).
-    # "unit_wormhole" / "unit_wormhole_removed" (a wormhole carried by a unit - Hil Colish's
-    # delta, RULES.md 62.19 - appeared in / left a system: player_id = owner, value = wormhole
-    # type in lower case, position = system; the ship moved = removed + appeared in one entry).
-    # "area" (TYLKO we wpisie z użyciem bohatera: value = pozycja systemu, detail = "gain" / "loss"
-    # jednostek gracza albo "token_removed" jego żetonu dowodzenia, "frontier" / "explore" -
-    # frontier token placed / explored by Multiverse Shift — miejsce efektu na planszy,
-    # RULES.md 64.4; feed go nie wypisuje).
-    # "frontier_tokens" (delta = frontier tokens placed in this entry, RULES.md 62.20).
-    # "leader_tg" (trade goods put on / taken off a leader card - Artuno the Betrayer: value =
-    # leader id, delta = change of the card's trade goods, RULES.md 62.21).
-    # "area" with detail = an effect's own word (``ActiveEffect.data["areas"]`` = {position:
-    # detail} of a hero effect that moves nothing: Ahk-Syl Siven's "time_warp" on the flagship's
-    # system and "time_warp_token" on systems with the Nomad's command tokens, RULES.md 62.21).
-    # "executive_agenda" (player_id = the Executive Order player, value = the agenda voted on in
-    # the action phase), "laws_blanked" (player_id = who used Law's Order; every law is blank
-    # until the end of the turn), "commodities_as_tg" (player_id = who may spend commodities as
-    # trade goods for one payment - Xander Alexin Victori III) - RULES.md 62.25. "rider" also
-    # for the Keleres Rider note (value = the note id).
-    # "card_revealed" (``core.card_reveal``: a card the engine revealed face up and resolved itself:
-    # player_id = who revealed, value = card id, detail = outcome "relic_fragment" / "discarded";
-    # also the exploration card a draw revealed - R_exploration/notes/2: detail "drawn")
-    # + "card_reveal_source" (value = "<kind>:<id>" of the component).
-    # Deepwrought (RULES.md 62.26): "ocean_card" (value = card, detail "gained" / "discarded"),
-    # "coexisting" (player_id starts coexisting on planet ``value`` in system ``position``),
-    # "eanautic_dive" (value = system left, detail = home system reached).
-    # Last Bastion (RULES.md 62.27): "galvanized" (galvanize tokens placed: player_id = unit
-    # owner, value = unit type, detail = zone "space" / planet id, position = system, delta =
-    # count), "icon_rally" (The Icon: value = producing system, detail = system the ships went to).
-    # Crimson Rebellion (RULES.md 62.28): "breach_placed" / "breach_removed" (value = side,
-    # position = system, delta = count), "breach_flipped" (value = the NEW side), "sundered"
-    # (player_id = owner of the destroyed units, position = Ahk Creuxx, delta = units),
-    # "crimson_swap" (player_id = whose ships, value / detail = the two systems).
-    # Ral Nel (RULES.md 62.29): "skimmed" (an action card went onto Data Skimmer: player_id =
-    # its holder, value = card, detail = the discarding player), "survival_instinct" (ships moved
-    # in: player_id = Ral Nel, value = active system, detail = source system, delta = ships),
-    # "structures_landed" (Miniaturization / Nano-Link: value = planet, position = system, detail =
-    # "space" or the source system, delta = structures), "last_dispatch" (value = destroyed unit
-    # type, detail = its owner, position = system).
-    # Firmament / Obsidian (RULES.md 62.30): "plot_placed" (player_id = Firmament, value = plot
-    # number, detail = player whose control token is on it), "plot_token" (another token on plot
-    # ``value``: detail = that player), "plot_secret" (Plots Within Plots: value = objective,
-    # detail = the player who scored it), "plot_revealed" (value = plot card id, delta = number),
-    # "faction_flipped" (value = new faction, detail = previous faction, position = home system),
-    # "obsidian_fx" (value = system, detail = "obsidian_orchestra" / "obsidian_marionette" /
-    # "obsidian_seethe" - board effects of The Blade's Orchestra and Seethe).
-    # PAX action cards (T-0204, T-0222): "role_declared" (Confusing Legal Text: player_id = who
-    # chose the role, value = "proponent", the single role: the outcome's top voter, detail = the
-    # outcome it ranks first) and "planet_exhausted" (Tactical Bombardment: player_id = the
-    # planet's owner, value = planet id).
-    # Destruction prevention (T-0226a): "destruction_prevented" (player_id = the owner of the
-    # saved ground forces, value = planet id, position = system, delta = how many were kept,
-    # units = their types when the owner picked them).
-    # T-0268: "offer_lapsed" (a MANDATORY offer whose condition no longer held, or whose effect a
-    # "cannot" forbade, was dropped instead of stalling the game: player_id = whose offer,
-    # value = the component key, detail = the short reason).
-    # T-0276: "phase_started" (an automatic phase transition inside the closing commit - the
-    # speaker no longer clicks "Next phase": value = the new phase, detail = the round when the
-    # round also changed, so "Action phase begins" / "Round 3 begins").
-    # T-0333: "reactions_passed" (one per passer in the grouped fact; player_id = who passed,
-    # detail = the closed pause's label). Recorded by ``reaction_window.record_pause_passed``
-    # at the settled close of a reaction pause only - never while the window is open, and
-    # never distinguishing an engine auto-pass from a manual pass.
-    # T-0353: "queued_played" (a play queued in a protective pause ACTUALLY resolved in this
-    # commit: player_id = who played, value = the card/note/component id, detail = the queue
-    # kind). Recorded by ``queued_plays`` at resolution only - a queued play that returns
-    # unused gets no such fact, so it never appears as played before (or without) resolving.
-    # T-0422: "secondary_skipped" (player_id = the skipped respondent, value = the card
-    # initiative, detail = "no_strategy_token"): recorded by ``strategic_action`` when the
-    # queue reaches a player who cannot pay the secondary's token (RULES.md 30.1a).
-    # T-0561: "battle_retreat" (one per player who withdrew when a battle ended as a draw,
-    # e.g. Skilled Retreat: player_id = who withdrew, value = destination system). Emitted by
-    # ``_battle_summary`` at battle close, so the Chronicle reads a withdrawal, not annihilation.
-    # New game effect => add its fact here and its description in ``describeActivity.tsx``.
-    # New Activity ``action`` => list it in ``ACTIVITY_ACTIONS`` (guarded by
-    # ``tests/test_activity_contract.py``).
-    type: str
+    type: ActivityFactType
     # Czyj skutek; None dla zdarzeń talii/stołu bez jednego właściciela.
     player_id: str | None = None
     # Identyfikator techn./planety/karty (dla faktów nieliczbowych); None dla liczbowych.
@@ -249,13 +370,88 @@ class ActivityFact(BaseModel):
     marker: str | None = None
 
 
+# Every ``action`` value ``derive_activity`` can emit. Guarded by
+# ``tests/test_activity_contract.py`` (equals the actions its AST walk finds in this module and
+# every one has its own headline case in ``describeActivity.tsx``).
+ActivityAction = Literal[
+    "agenda.abstain",
+    "agenda.cannot_vote",
+    "agenda.decide",
+    "agenda.discard",
+    "agenda.next",
+    "agenda.reveal",
+    "agenda.rider",
+    "agenda.vote",
+    "boost.request",
+    "capture.return_own",
+    "combat.end",
+    "combat.losses",
+    "combat.retreat",
+    "combat.retreat_announce",
+    "combat.start",
+    "component.use",
+    "debt.give",
+    "debt.return",
+    "explore.draw",
+    "explore.resolve",
+    "game.start",
+    "godmode.edit",
+    "invasion.begin",
+    "invasion.bombard",
+    "invasion.commit",
+    "invasion.declare",
+    "invasion.defense",
+    "invasion.establish",
+    "leader.state",
+    "objective.score",
+    "phase.start",
+    "promissory.play",
+    "reactions.passed",
+    "reactions.quick",
+    "reactions.wait",
+    "reactions.window",
+    "round.start",
+    "scoring.finish",
+    "scoring.redistribute",
+    "setup.faction",
+    "setup.home",
+    "spacecannon.fire",
+    "spacecannon.losses",
+    "speaker.set",
+    "station.convert",
+    "strategy.pick",
+    "strategy.play",
+    "strategy.secondary",
+    "tactical.activate",
+    "tactical.capture",
+    "tactical.component",
+    "tactical.end",
+    "tactical.move",
+    "tactical.produce",
+    "tech.ability",
+    "tech.exhaust",
+    "tech.gained",
+    "tech.research",
+    "transaction",
+    "transaction.agreed",
+    "transaction.closed",
+    "transaction.opened",
+    "turn.end",
+    "turn.next",
+    "turn.pass",
+    "turn.undo",
+    "update",
+]
+ACTIVITY_ACTIONS: frozenset[str] = frozenset(get_args(ActivityAction))
+
+
 class Activity(BaseModel):
     """Jeden wpis feedu aktywności (powiązany z migawką historii)."""
 
     model_config = ConfigDict(extra="forbid")
 
     kind: ActivityKind
-    action: str
+    action: ActivityAction
     actor_id: str | None = None
     target_id: str | None = None
     subject: str | None = None
@@ -270,85 +466,51 @@ class Activity(BaseModel):
     step: str | None = None
     facts: list[ActivityFact] = Field(default_factory=list)
 
+    @classmethod
+    def from_stored(cls, raw: str) -> Activity:
+        """Read persisted ``activity_json``, tolerating values outside the closed vocabulary.
+
+        Unknown fact types are dropped from that entry and an unknown action becomes ``"update"``,
+        logged once per unknown value, so a legacy row never crashes a load.
+        """
+        try:
+            return cls.model_validate_json(raw)
+        except ValidationError:
+            pass
+        data = json.loads(raw)
+        if isinstance(data, dict):
+            action = data.get("action")
+            if isinstance(action, str) and action not in ACTIVITY_ACTIONS:
+                _log_unknown("action", action)
+                data["action"] = "update"
+            facts = data.get("facts")
+            if isinstance(facts, list):
+                kept: list[Any] = []
+                for fact in facts:
+                    fact_type = fact.get("type") if isinstance(fact, dict) else None
+                    if isinstance(fact_type, str) and fact_type not in _FACT_TYPES:
+                        _log_unknown("fact type", fact_type)
+                        continue
+                    kept.append(fact)
+                data["facts"] = kept
+        return cls.model_validate(data)
+
 
 # Wynik rozbioru etykiety: (kind, action, actor, target, subject, detail).
-_Parsed = tuple[ActivityKind, str, str | None, str | None, str | None, str | None]
+_Parsed = tuple[ActivityKind, ActivityAction, str | None, str | None, str | None, str | None]
 
-# Source tuples/sets of the two dynamic action families (``tactical.<step>`` and
-# ``transaction.<step>``); ``ACTIVITY_ACTIONS`` expands them from here, never retyped.
-_TACTICAL_STEPS = ("activate", "move", "produce")
-_TABLE_STEPS = frozenset({"opened", "agreed", "closed"})
-
-# Every ``action`` value ``derive_activity`` can emit. ``tests/test_activity_contract.py``
-# proves this equals the actions its AST walk finds in this module and that every one has
-# its own headline case in ``describeActivity.tsx``.
-ACTIVITY_ACTIONS: frozenset[str] = frozenset(
-    {
-        "agenda.abstain",
-        "agenda.cannot_vote",
-        "agenda.decide",
-        "agenda.discard",
-        "agenda.next",
-        "agenda.reveal",
-        "agenda.rider",
-        "agenda.vote",
-        "boost.request",
-        "capture.return_own",
-        "combat.end",
-        "combat.losses",
-        "combat.retreat",
-        "combat.retreat_announce",
-        "combat.start",
-        "component.use",
-        "debt.give",
-        "debt.return",
-        "explore.draw",
-        "explore.resolve",
-        "game.start",
-        "godmode.edit",
-        "invasion.begin",
-        "invasion.bombard",
-        "invasion.commit",
-        "invasion.defense",
-        "invasion.declare",
-        "invasion.establish",
-        "leader.state",
-        "objective.score",
-        "phase.start",
-        "promissory.play",
-        "reactions.passed",
-        "reactions.quick",
-        "reactions.wait",
-        "reactions.window",
-        "round.start",
-        "scoring.finish",
-        "scoring.redistribute",
-        "setup.faction",
-        "setup.home",
-        "spacecannon.fire",
-        "spacecannon.losses",
-        "speaker.set",
-        "station.convert",
-        "strategy.pick",
-        "strategy.play",
-        "strategy.secondary",
-        "tactical.capture",
-        "tactical.component",
-        "tactical.end",
-        "tech.ability",
-        "tech.exhaust",
-        "tech.gained",
-        "tech.research",
-        "transaction",
-        "turn.end",
-        "turn.next",
-        "turn.pass",
-        "turn.undo",
-        "update",
-    }
-    | {f"tactical.{arg}" for arg in _TACTICAL_STEPS}
-    | {f"transaction.{step}" for step in _TABLE_STEPS}
-)
+# Sources of the two dynamic action families (``tactical.<step>`` and ``transaction.<step>``);
+# the Literal above expands them explicitly, never retyped.
+_TACTICAL_ACTIONS: dict[str, ActivityAction] = {
+    "activate": "tactical.activate",
+    "move": "tactical.move",
+    "produce": "tactical.produce",
+}
+_TABLE_ACTIONS: dict[str, ActivityAction] = {
+    "opened": "transaction.opened",
+    "agreed": "transaction.agreed",
+    "closed": "transaction.closed",
+}
 
 # Etykiety bez własnej treści — wpis powstaje tylko, gdy zmieniły się fakty.
 _QUIET_PREFIXES = (
@@ -492,8 +654,8 @@ def _parse_tactical(parts: list[str], active: str | None) -> _Parsed | None:
     arg = parts[1] if len(parts) > 1 else None
     if head == "tactical" and arg is not None:
         pos = parts[2] if len(parts) > 2 else None
-        if arg in _TACTICAL_STEPS:
-            return "tactical", f"tactical.{arg}", active, None, pos, None
+        if arg in _TACTICAL_ACTIONS:
+            return "tactical", _TACTICAL_ACTIONS[arg], active, None, pos, None
         if arg == "end":
             return "tactical", "tactical.end", active, None, None, None
     if head == "capture" and len(parts) > 2:
@@ -635,6 +797,7 @@ def _combat_named(
     if head == "invasion" and invasion is not None and len(parts) > 1:
         verb = parts[1]
         planet = parts[2] if len(parts) > 2 else None
+        action: ActivityAction
         if verb in ("bombard", "bombard-assign"):
             action = "invasion.bombard"
         elif verb.startswith("defense"):
@@ -663,13 +826,13 @@ def _parse_economy_scoring(parts: list[str], active: str | None) -> _Parsed | No
         # ``transaction:<partner>[:<gracz>]`` - w fazie agendy stroną nie jest aktywny (47.5).
         actor = parts[2] if len(parts) > 2 else active
         return "economy", "transaction", actor, parts[1], None, None
-    if head == "transaction-table" and len(parts) > 3 and parts[1] in _TABLE_STEPS:
+    if head == "transaction-table" and len(parts) > 3 and parts[1] in _TABLE_ACTIONS:
         # Stół transakcji (RULES.md 47.1b): usiadł / umowa bez transakcji (dług, Trade) / wstał.
         # Kładzenie rzeczy i Ready to szczegóły negocjacji - poza feedem.
-        return "economy", f"transaction.{parts[1]}", parts[2], parts[3], None, None
+        return "economy", _TABLE_ACTIONS[parts[1]], parts[2], parts[3], None, None
     if head == "debt" and len(parts) > 2 and "->" in parts[2]:
         left, right = parts[2].split("->", 1)
-        action = "debt.give" if parts[1] == "give" else "debt.return"
+        action: ActivityAction = "debt.give" if parts[1] == "give" else "debt.return"
         return "economy", action, left, right, None, None
     if label_is(parts, "captured", "return-own") and len(parts) > 3:
         # ``captured:return-own:<gracz>:<etykieta jednostek>`` (R_capture notes/5).
@@ -2228,7 +2391,7 @@ def _skimmed_facts(before: GameState, after: GameState) -> list[ActivityFact]:
         discarded = _discard_trace_hit(before, after, added)
         for card in added:
             owner = _card_owner(before, after, card)
-            kind = "action_card_discarded" if discarded else "action_card"
+            kind: ActivityFactType = "action_card_discarded" if discarded else "action_card"
             facts.append(ActivityFact(type=kind, player_id=owner, value=card))
             facts.append(ActivityFact(type="skimmed", player_id=holder, value=card, detail=owner))
     return facts
@@ -2255,7 +2418,7 @@ def public_card_facts(before: GameState, after: GameState) -> list[ActivityFact]
         discarded = _discard_trace_hit(before, after, added)
         for card in added:
             owner = _card_owner(before, after, card)
-            kind = "action_card_discarded" if discarded else "action_card"
+            kind: ActivityFactType = "action_card_discarded" if discarded else "action_card"
             facts.append(ActivityFact(type=kind, player_id=owner, value=card))
     facts.extend(taken)
     facts.extend(_skimmed_facts(before, after))

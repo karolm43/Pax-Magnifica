@@ -17,7 +17,7 @@ from fastapi.testclient import TestClient
 from src.api.app import create_app
 from src.api.saves import SaveManager
 from src.api.seats import SEAT_TOKEN_HEADER
-from src.core.activity import Activity
+from src.core.activity import Activity, ActivityAction
 from src.core.event_store import EventStore
 from src.core.game_state import ControlType, GameState, Phase, PlayerState
 from src.core.registry import StaticDataRegistry
@@ -32,8 +32,15 @@ def registry() -> StaticDataRegistry:
     return StaticDataRegistry()
 
 
-def _activity(action: str, round_number: int) -> Activity:
+def _activity(action: ActivityAction, round_number: int) -> Activity:
     return Activity(kind="turn", action=action, round=round_number, phase="action")
+
+
+def _legacy_game_new_json(round_number: int) -> str:
+    """Raw stored entry with an action outside today's vocabulary; old saves still load."""
+    return json.dumps(
+        {"kind": "turn", "action": "game.new", "round": round_number, "phase": "action"}
+    )
 
 
 def _state(round_number: int, vp1: int, vp2: int) -> GameState:
@@ -71,7 +78,7 @@ def _craft_save(path: Path) -> None:
         store.commit(
             _state(1, 0, 0),
             label="game:new",
-            activity_json=_activity("game.new", 1).model_dump_json(),
+            activity_json=_legacy_game_new_json(1),
         )
         store.commit(
             _state(3, 4, 2),
@@ -127,7 +134,9 @@ def test_story_returns_public_facts_and_leaves_running_game_and_file_untouched(
     # Activity in the feed shape / order the live feed serves, last entries only on request.
     feed = story["activity"]
     assert [e["seq"] for e in feed["entries"]] == sorted(e["seq"] for e in feed["entries"])
-    assert [e["activity"]["action"] for e in feed["entries"]] == ["game.new", "objective.score"]
+    # The legacy "game.new" action is outside the closed vocabulary; from_stored maps it
+    # to "update".
+    assert [e["activity"]["action"] for e in feed["entries"]] == ["update", "objective.score"]
     assert feed["entries"][-1]["is_current"] is True
     assert feed["current_seq"] == feed["entries"][-1]["seq"]
     assert feed["players"]["p1"] == {
@@ -188,7 +197,7 @@ def test_legacy_save_still_tells_its_story(tmp_path: Path) -> None:
     path = saves / "old.db"
     store = EventStore(path)
     seq = store.commit(
-        _state(2, 1, 0), label="old", activity_json=_activity("game.new", 2).model_dump_json()
+        _state(2, 1, 0), label="old", activity_json=_legacy_game_new_json(2)
     )
     raw = json.loads(_state(2, 1, 0).model_dump_json())
     raw["auto_scored"] = {"p1": ["secret"]}  # a field the current model no longer knows

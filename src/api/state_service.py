@@ -355,7 +355,7 @@ class StateService:
                 seq,
                 label,
                 created_at,
-                activity.Activity.model_validate_json(raw) if raw else None,
+                activity.Activity.from_stored(raw) if raw else None,
             )
             for seq, label, created_at, raw in pending
         )

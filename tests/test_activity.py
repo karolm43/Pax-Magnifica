@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 import pytest
@@ -17,7 +18,7 @@ from src.core import (
     triggers,
     variants,
 )
-from src.core.activity import ActivityFact, derive_activity, public_card_facts
+from src.core.activity import Activity, ActivityFact, derive_activity, public_card_facts
 from src.core.event_store import EventStore
 from src.core.game_events import Duration
 from src.core.game_state import (
@@ -1750,7 +1751,7 @@ def test_deck_reshuffle_is_reported() -> None:
 
 def test_destruction_prevention_fact_names_the_planet_and_count() -> None:
     """X-89 PAX clause 2 (T-0226a): the one point's trace becomes one Activity fact."""
-    from src.core import active_effects, activity, destruction
+    from src.core import active_effects, destruction
     from src.core.game_events import Duration
     from src.core.game_state import GameState, PlayerState
 
@@ -1763,14 +1764,17 @@ def test_destruction_prevention_fact_names_the_planet_and_count() -> None:
             "units": {"infantry": 2}, "silent": True,
         },
     )
-    found = activity._destruction_facts(before, after)
+    entry = derive_activity("offer:accept:of1", before, after)
+    assert entry is not None
+    found = [f for f in entry.facts if f.type == "destruction_prevented"]
     assert len(found) == 1
     fact = found[0]
     assert (fact.type, fact.player_id, fact.value, fact.position, fact.delta) == (
         "destruction_prevented", "p1", "mr", "101", 2,
     )
     assert fact.units == {"infantry": 2}
-    assert activity._destruction_facts(after, after) == []  # an old trace is not repeated
+    # An old trace is not repeated.
+    assert derive_activity("offer:accept:of1", after, after) is None
 
 
 def test_shielding_ship_rescue_fact_names_the_system(
@@ -1814,9 +1818,10 @@ def test_crimson_facts_breaches_sundered_swap() -> None:
     )
 
     def facts(after: GameState) -> list[tuple[str, str | None, str | None, int | None]]:
+        entry = derive_activity("offer:accept:of1", before, after)
         return [
             (f.type, f.value, f.position, f.delta)
-            for f in activity._breach_facts(before, after)
+            for f in (entry.facts if entry is not None else [])
         ]
 
     flipped = before.clone()
@@ -1840,7 +1845,9 @@ def test_crimson_facts_breaches_sundered_swap() -> None:
         data={"areas": {"101": "crimson_swap_a", "102": "crimson_swap_b"},
               "units": {"cruiser": 1, "destroyer": 1}, "silent": True},
     )
-    found = {f.type: f for f in activity._breach_facts(before, effects)}
+    entry = derive_activity("offer:accept:of1", before, effects)
+    assert entry is not None
+    found = {f.type: f for f in entry.facts}
     assert (found["sundered"].player_id, found["sundered"].position) == ("p2", "101")
     assert found["sundered"].delta == 3
     assert found["sundered"].units == {"infantry": 2, "destroyer": 1}
@@ -1871,7 +1878,9 @@ def test_ralnel_facts_survival_landings_dispatch_skimmer() -> None:
     active_effects.add_effect(after, activity.DISPATCH_EFFECT, Duration.TURN, owner="p1",
                               data={"unit": "cruiser", "victim": "p2", "position": "104",
                                     "silent": True})
-    found = {f.type: f for f in activity._ralnel_facts(before, after)}
+    entry = derive_activity("offer:accept:of1", before, after)
+    assert entry is not None
+    found = {f.type: f for f in entry.facts}
     survival = found["survival_instinct"]
     assert (survival.value, survival.detail, survival.delta) == ("102", "103", 2)
     landed = found["structures_landed"]
@@ -3722,6 +3731,35 @@ def test_old_activity_entry_without_turn_or_step_loads_from_save(tmp_path: Any) 
         assert dumped["turn_player"] is None and dumped["step"] is None
     finally:
         reopened.close()
+
+
+def test_fact_type_is_closed() -> None:
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError):
+        ActivityFact.model_validate({"type": "no_such_fact_type"})
+
+
+def test_from_stored_drops_unknown_fact_type() -> None:
+    raw = json.dumps(
+        {
+            "kind": "misc",
+            "action": "update",
+            "facts": [
+                {"type": "vp", "player_id": "p1", "delta": 1},
+                {"type": "stale_fact_type", "player_id": "p1"},
+            ],
+        }
+    )
+    entry = Activity.from_stored(raw)
+    assert entry.action == "update"
+    assert [(f.type, f.player_id, f.delta) for f in entry.facts] == [("vp", "p1", 1)]
+
+
+def test_from_stored_maps_unknown_action_to_update() -> None:
+    raw = json.dumps({"kind": "turn", "action": "game.new"})
+    entry = Activity.from_stored(raw)
+    assert (entry.kind, entry.action) == ("turn", "update")
 
 
 # --- T-0593: setup HOME commit and automatic Custodians / Stage I reveal in the feed ---------

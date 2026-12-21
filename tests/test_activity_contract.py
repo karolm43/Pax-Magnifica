@@ -17,7 +17,7 @@ import ast
 import re
 from pathlib import Path
 
-from src.core.activity import _TABLE_STEPS, _TACTICAL_STEPS, ACTIVITY_ACTIONS
+from src.core.activity import ACTIVITY_ACTIONS
 
 ROOT = Path(__file__).resolve().parents[1]
 _ACTIVITY = ROOT / "src" / "core" / "activity.py"
@@ -37,41 +37,61 @@ _DESCRIBE = (
 # to literals/families/locals or is the checked ``_parse`` tuple pass-through.
 _UNRESOLVED_ALLOWLIST: dict[tuple[int, str], str] = {}
 
-# The two dynamic families, expanded from the same source tuple/set the backend parses with.
-_FAMILY_STEPS: dict[str, tuple[str, ...] | frozenset[str]] = {
-    "tactical.": _TACTICAL_STEPS,
-    "transaction.": _TABLE_STEPS,
-}
-
+# The two dynamic families are module-level `dict[str, ActivityAction]` literals; `_resolve`
+# reads their values from the source AST instead of importing private names.
 _CASE_RE = re.compile(r'^\s*case\s+"([^"]+)":', re.MULTILINE)
 
 _FunctionNode = ast.FunctionDef | ast.AsyncFunctionDef
 
 
-def _resolve(expr: ast.expr, env: dict[str, set[str]]) -> set[str] | None:
+def _module_dict_env(tree: ast.Module) -> dict[str, set[str]]:
+    """Top-level name -> string values of its dict literal (action-family lookups)."""
+    env: dict[str, set[str]] = {}
+    for node in tree.body:
+        targets: list[str]
+        value: ast.expr | None
+        if isinstance(node, ast.Assign):
+            targets = [t.id for t in node.targets if isinstance(t, ast.Name)]
+            value = node.value
+        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+            targets = [node.target.id]
+            value = node.value
+        else:
+            continue
+        if not isinstance(value, ast.Dict) or not value.values:
+            continue
+        values: set[str] = set()
+        ok = True
+        for item in value.values:
+            if isinstance(item, ast.Constant) and isinstance(item.value, str):
+                values.add(item.value)
+            else:
+                ok = False
+                break
+        if ok:
+            for target in targets:
+                env[target] = values
+    return env
+
+
+def _resolve(
+    expr: ast.expr, env: dict[str, set[str]], module_env: dict[str, set[str]]
+) -> set[str] | None:
     """String values an action expression can evaluate to, or None when not classifiable."""
     if isinstance(expr, ast.Constant) and isinstance(expr.value, str):
         return {expr.value}
     if isinstance(expr, ast.IfExp):
-        body = _resolve(expr.body, env)
-        orelse = _resolve(expr.orelse, env)
+        body = _resolve(expr.body, env, module_env)
+        orelse = _resolve(expr.orelse, env, module_env)
         if body is None or orelse is None:
             return None
         return body | orelse
     if isinstance(expr, ast.Name):
         values = env.get(expr.id)
         return set(values) if values else None
-    if isinstance(expr, ast.JoinedStr):
-        parts = expr.values
-        if (
-            len(parts) == 2
-            and isinstance(parts[0], ast.Constant)
-            and isinstance(parts[0].value, str)
-            and isinstance(parts[1], ast.FormattedValue)
-        ):
-            steps = _FAMILY_STEPS.get(parts[0].value)
-            if steps is not None:
-                return {f"{parts[0].value}{step}" for step in steps}
+    if isinstance(expr, ast.Subscript) and isinstance(expr.value, ast.Name):
+        values = module_env.get(expr.value.id)
+        return set(values) if values else None
     return None
 
 
@@ -91,19 +111,21 @@ def _own_nodes(func: _FunctionNode) -> list[ast.AST]:
     return nodes
 
 
-def _local_env(nodes: list[ast.AST]) -> tuple[dict[str, set[str]], set[str]]:
+def _local_env(
+    nodes: list[ast.AST], module_env: dict[str, set[str]]
+) -> tuple[dict[str, set[str]], set[str]]:
     """Local name -> string values, plus names assigned something unclassifiable."""
     env: dict[str, set[str]] = {}
     blocked: set[str] = set()
     for node in nodes:
         if isinstance(node, ast.Assign):
             names = [target.id for target in node.targets if isinstance(target, ast.Name)]
-            values = _resolve(node.value, env)
+            values = _resolve(node.value, env, module_env)
         elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
             if node.value is None:
                 continue
             names = [node.target.id]
-            values = _resolve(node.value, env)
+            values = _resolve(node.value, env, module_env)
         else:
             continue
         if values is None:
@@ -159,6 +181,7 @@ def _is_none_literal(expr: ast.expr) -> bool:
 def _scan_activity(source: str) -> tuple[set[str], set[tuple[int, str]]]:
     """Every action value source emits, plus every action position that cannot be resolved."""
     tree = ast.parse(source)
+    module_env = _module_dict_env(tree)
     functions = [
         node
         for node in ast.walk(tree)
@@ -173,7 +196,7 @@ def _scan_activity(source: str) -> tuple[set[str], set[tuple[int, str]]]:
     for func in functions:
         if not _returns_parsed(func):
             continue
-        env, blocked = _local_env(own_nodes[id(func)])
+        env, blocked = _local_env(own_nodes[id(func)], module_env)
         for node in own_nodes[id(func)]:
             if not isinstance(node, ast.Return):
                 continue
@@ -184,7 +207,7 @@ def _scan_activity(source: str) -> tuple[set[str], set[tuple[int, str]]]:
                 continue  # the dispatcher returns one helper's already-walked tuple
             if isinstance(value, ast.Tuple) and len(value.elts) > 1:
                 action_expr = value.elts[1]
-                values = _resolve(action_expr, env)
+                values = _resolve(action_expr, env, module_env)
             else:
                 action_expr = value
                 values = None
@@ -205,7 +228,7 @@ def _scan_activity(source: str) -> tuple[set[str], set[tuple[int, str]]]:
     visited_calls: set[int] = set()
     for func in functions:
         nodes = own_nodes[id(func)]
-        env, blocked = _local_env(nodes)
+        env, blocked = _local_env(nodes, module_env)
         passthrough = _passthrough_names(nodes)
         for node in nodes:
             if id(node) not in all_calls:
@@ -216,7 +239,7 @@ def _scan_activity(source: str) -> tuple[set[str], set[tuple[int, str]]]:
                 if keyword.arg != "action":
                     continue
                 action_expr = keyword.value
-                values = _resolve(action_expr, env)
+                values = _resolve(action_expr, env, module_env)
                 if (
                     values is None
                     and isinstance(action_expr, ast.Name)
