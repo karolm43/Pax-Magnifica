@@ -1,7 +1,7 @@
 ---
 id: T-0851
 title: UI sound candidates pipeline - fetch CC0 packs, level them, manifest lists them, old Kenney UI files out
-status: review
+status: done
 owner: builder
 scope: mixed
 created: 2026-12-21
@@ -177,3 +177,75 @@ QA (all run in this session):
 - Skipped: none of the ticket QA commands. `import` itself not run against the real tree
   (out of scope, T-0854); sandbox-smoked instead.
 - No commit made. `docs/PROGRESS.md` untouched.
+
+### Attempt 2 (combined review rework)
+
+All review MUST/SHOULD/NIT items addressed in `scripts/ui_sounds.py` +
+`tests/test_ui_sounds_script.py` (42 tests now; was 24):
+
+- **Zip-slip (Windows):** `_unzip` rejects entries with `\` or `:`, rejects `..`/absolute parts,
+  and asserts `out.resolve().is_relative_to(dest.resolve())` before writing. Tested with a crafted
+  zip (`../`, `..\..\`, `C:\`, `/abs`, `a:b` entries + one good file → only the good file lands).
+  Note: CPython's zipfile itself normalizes `\` → `/` when reading on Windows, so a backslash
+  escape arrives already converted and is then rejected by the `..` check; the dedicated test
+  asserts the security property (nothing written outside `dest`) for that case.
+- **ffmpeg preflight:** `_require_ffmpeg()` (`shutil.which`, clear "install ffmpeg" `RuntimeError`)
+  runs before any write/delete in both `prepare` and `import`.
+- **Import is render-then-swap:** every file renders to `.<target>.tmp.ogg` first; old
+  `ui/<role>*.ogg` are deleted and temps renamed only after all ffmpeg runs succeed; on failure
+  temps (incl. a partial render) are removed and existing files + `LICENSES.md` stay untouched.
+- **Licence gate:** `Source.cc0_verified` per pack. `scifi-oga` is now `manual`/skip (was an
+  auto-download scrape) until CC0 is verified on its page. Manual drop-ins are accepted only for
+  verified-CC0 packs, or when a `SOURCE.txt` with a CC0 `Licence:` line is present. `prepare`
+  refuses any pack without a recorded CC0 licence in `raw/<pack>/SOURCE.txt` (lines containing
+  `NOT CC0`/`UNVERIFIED` don't count — caught by a test). Foleykit stays verified (CC0 read in
+  `LICENSE-SOUNDS.md`) but still skip-reported while it has no release.
+- **Stem collisions:** `prepare` fails fast with `ValueError` on duplicate (case-insensitive)
+  stems before writing anything, keeping raw↔prepared 1:1. Tested (no prepared output created).
+- **`_get_bytes`** rejects any non-http(s) scheme before touching the network. Tested.
+- **New tests:** tmp-dir import with stubbed `_run_ffmpeg` — missing candidate raises and leaves
+  existing `ui/click.ogg` (+ no new files); 2 click + 1 hover writes `click-1.ogg`, `click-2.ogg`,
+  `hover.ogg` and `LICENSES.md`; ffmpeg failure mid-import leaves old files/licences untouched;
+  re-import of hover only keeps the click licence lines with exactly one header; missing ffmpeg
+  aborts import and prepare before any write.
+- **NITs:** dropped dead checks (`isinstance(key, str)`, `"." in parts`), inlined `_z`,
+  `load_levels` rejects bool/NaN/±Inf (tested).
+
+Anti-vacuity (attempt 2, edits reverted then restored via the edit tool):
+
+- Reverted `_unzip` guards → `test_unzip_rejects_windows_escape_entries` FAILED (the unguarded
+  code tried to write `C:\abs.ogg`). Restored → green.
+- Made `_licence_is_cc0` return `True` → `test_prepare_skips_pack_without_cc0_source` FAILED
+  (`assert 1 == 0`, pack prepared despite `Licence: Royalty-Free (NOT CC0)`). Restored → green.
+
+QA re-run: `uv run pytest -q tests/test_audio.py tests/test_ui_sounds_script.py` → **42 passed**;
+ruff clean; mypy strict clean; fetch+prepare re-run (kenney 52 prepared, others skipped with the
+new gate messages). Kenney deletions are left **unstaged** in the working tree (per orchestrator
+instruction: staged files get swept into other commits) — the orchestrator stages them with the
+T-0851 commit. Nothing else staged; still no commit.
+
+### Attempt 3 (ponytail final rework)
+
+- **CC0 encoded once:** dropped the `cc0_verified` field; gates now use
+  `source.licence.startswith("CC0")` and `_licence_is_cc0` = any SOURCE.txt line starting with
+  `LICENCE: CC0` (case-insensitive). All prior tests stay green unchanged.
+- **scifi-audex detail** now says only "Not CC0 (Royalty-Free) - skipped; do not download this
+  pack for the candidates pool." (no download/unzip instructions). The `kind == "manual"` branch
+  moved above the generic manual-drop branch, so a skipped manual pack always prints its own
+  detail (scifi-oga shows its CC0 SOURCE.txt instruction) — covered by the new
+  `test_fetch_manual_pack_skip_prints_its_detail`.
+- Deleted the duplicate `test_unzip_backslash_entry_cannot_escape` (first zip-slip test kept,
+  it already includes backslash entries).
+- **Temp names** in import no longer end in `.ogg` (`.<target>.tmp`), so a killed import's temp
+  can never appear in the audio manifest; `ffmpeg_args` gained explicit `-f ogg` (asserted in
+  `test_ffmpeg_args_level_and_mono`).
+- **prepare** checks `RAW_DIR` exists before the ffmpeg preflight.
+
+Anti-vacuity (attempt 3): removing `-f ogg` → `test_ffmpeg_args_level_and_mono` FAILED
+(`ValueError: list.index(x): x not in list`, tests/test_ui_sounds_script.py:62); disabling the
+manual branch → `test_fetch_manual_pack_skip_prints_its_detail` FAILED (`'SOURCE.txt' in out`
+AssertionError, tests/test_ui_sounds_script.py:163). Both restored → green.
+
+QA: `uv run pytest -q tests/test_audio.py tests/test_ui_sounds_script.py` → **42 passed**;
+ruff clean; mypy strict clean; fetch+prepare re-run (kenney 52 prepared; sfxmint/foleykit/oga/
+audex skipped with the new messages). Kenney deletions still unstaged; nothing staged; no commit.

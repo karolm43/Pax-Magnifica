@@ -56,11 +56,20 @@ def build_manifest(assets_dir: Path) -> dict[str, object]:
                 files = audio_files(sub)
                 if files:
                     music[sub.name] = files
+    candidates_dir = assets_dir / "extra" / "sfx" / "ui_candidates"
+    ui_candidates: dict[str, list[str]] = {}
+    if candidates_dir.is_dir():
+        for sub in sorted(candidates_dir.iterdir()):
+            if sub.is_dir() and sub.name != "raw":
+                files = audio_files(sub)
+                if files:
+                    ui_candidates[sub.name] = files
     return {
         "voices": voices,
         "transmissions": audio_files(voices_dir / "transmissions"),
         "music": music,
         "ui": audio_files(assets_dir / "extra" / "sfx" / "ui"),
+        "ui_candidates": ui_candidates,
     }
 
 

@@ -74,6 +74,7 @@ assets/config/*
 !assets/planets/
 !assets/alias/
 !assets/extra/
+assets/extra/sfx/ui_candidates/
 
 
 #ignorowanie plików asynca

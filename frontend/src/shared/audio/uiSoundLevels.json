@@ -1,0 +1,19 @@
+{
+  "hover": -34,
+  "click": -27,
+  "select": -27,
+  "tick": -30,
+  "close": -26,
+  "confirm": -24,
+  "open": -24,
+  "drop": -24,
+  "draw": -23,
+  "error": -22,
+  "transition": -22,
+  "activate": -21,
+  "notify": -21,
+  "tech": -20,
+  "relic": -20,
+  "turn": -20,
+  "_candidate": -27
+}

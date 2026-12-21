@@ -40,11 +40,34 @@ def test_manifest_lists_only_audio_files_by_folder(tmp_path: Path) -> None:
         "transmissions": ["transmission1.mp3"],
         "music": {"": ["loose.ogg"], "bitwa": ["a.mp3"]},
         "ui": ["click.ogg"],
+        "ui_candidates": {},
     }
 
 
 def test_manifest_without_folders_is_empty(tmp_path: Path) -> None:
-    assert build_manifest(tmp_path) == {"voices": {}, "transmissions": [], "music": {}, "ui": []}
+    assert build_manifest(tmp_path) == {
+        "voices": {},
+        "transmissions": [],
+        "music": {},
+        "ui": [],
+        "ui_candidates": {},
+    }
+
+
+def test_manifest_lists_ui_candidates_excluding_raw(tmp_path: Path) -> None:
+    base = tmp_path / "extra" / "sfx" / "ui_candidates"
+    _touch(base / "kenney-ui-audio" / "click1.ogg")
+    _touch(base / "kenney-ui-audio" / "SOURCE.txt")
+    _touch(base / "sfxmint-soft" / "ui-click-56.ogg")
+    _touch(base / "raw" / "kenney-ui-audio" / "click1.wav")
+    _touch(base / "empty-pack" / "notes.txt")
+
+    manifest = build_manifest(tmp_path)
+
+    assert manifest["ui_candidates"] == {
+        "kenney-ui-audio": ["click1.ogg"],
+        "sfxmint-soft": ["ui-click-56.ogg"],
+    }
 
 
 def test_manifest_endpoint_reads_assets_dir(
