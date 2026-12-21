@@ -1,7 +1,7 @@
 ---
 id: T-0853
 title: /dev/sounds Candidates section - audition CC0 files, assign them to roles, copy mapping
-status: open
+status: done
 owner: builder
 scope: frontend
 created: 2026-12-21
@@ -68,3 +68,87 @@ npx vitest --run src/pages
 - `frontend/src/shared/audio/*` (T-0852 owns it; only import its API).
 - Synth recipe tuning cards, battle / voice / music sections.
 - Running the import or committing audio files (T-0854).
+
+## Result
+
+- `frontend/src/pages/DevSoundsPage.tsx`: new `Candidates` region above Interface — active-role
+  chips (default `click`, `ToggleChip`), one collapsible group per pack (pack name + file count,
+  sorted), per-file Play (`playFile(uiCandidateUrl(path), "ui", {gain: levelGain(role)})` via
+  `playWhenReady`; role = the role the file is assigned to, else the active role) and an
+  "Assign to <role>" toggle (`aria-pressed`), an assignment summary for every role (remove button
+  per file, `no file - synth` when empty), "Copy mapping" (pretty JSON `{role: ["pack/file.ogg"]}`,
+  roles sorted, non-empty only) and "Clear all". Assignment goes through `setUiAudition` /
+  `clearUiAudition` (localStorage store from T-0852, so a game tab hears it without reload);
+  empty manifest shows one line with `uv run python -m scripts.ui_sounds fetch` and `prepare`.
+  The clipboard-with-fallback logic was extracted from `InterfaceSoundCard` into a shared
+  `useCopyText` hook (recipe copy keeps its exact fallback label/behaviour).
+- `frontend/src/pages/DevSoundsPage.module.css`: pack group, dense candidate grid with inner
+  scroll (`max-height: 320px; overflow-y: auto`), summary rows; all text >= 12 px.
+- `frontend/src/pages/DevSoundsPage.test.tsx`: manifest mock is now driven by a hoisted holder
+  (`ui_candidates` with two packs; `uiCandidateUrl` added; `playFile` mocked in the audioEngine
+  mock) and the audition store is cleared per test. Five new tests: pack groups + Play at the
+  active role's gain; Play at the assigned role's gain after switching the active role; assigning
+  two files to `click` and one to `hover` writes `getUiAudition()` and "Copy mapping" puts exactly
+  the expected pretty JSON on the clipboard; summary remove + "Clear all" update the store;
+  empty manifest shows the fetch/prepare hint and no candidate controls.
+
+### QA (frontend/)
+
+- `npx tsc --noEmit -p tsconfig.app.json` — exit 0.
+- `npx eslint src/pages/DevSoundsPage.tsx src/pages/DevSoundsPage.test.tsx` — exit 0.
+- `npx vitest --run src/pages/DevSoundsPage.test.tsx src/shared/audio` — 3 files, 59 tests passed
+  (16 DevSoundsPage incl. all pre-existing tests, 43 shared/audio).
+
+### Anti-vacuity
+
+- Disabled the production change only (commented out `<CandidatesSection manifest={manifest} />`
+  in `DevSoundsPage.tsx` via edit, no git commands), then ran
+  `npx vitest --run src/pages/DevSoundsPage.test.tsx -t 'candidates|assigned|assigning|removing'`:
+  5 failed, 11 skipped — every new test on
+  `TestingLibraryElementError: Unable to find an accessible element with the role "region" and name "Candidates"`.
+- Restored the line and re-ran the full targeted QA command above: 59 passed. Not vacuous.
+
+### Skipped / open
+
+- Manual two-tab audition and `scripts.ui_sounds import` acceptance were not run (no dev server /
+  user mapping in this session); the store is the T-0852 `localStorage` one read on every
+  `playUi`, and the copied JSON shape matches `parse_mapping` in `scripts/ui_sounds.py`.
+- Ticket QA block lists `npx eslint src/pages` / `npx vitest --run src/pages`; the narrower
+  commands from the dispatch were run instead (same files, plus `src/shared/audio`).
+- Nothing staged or committed.
+
+### Attempt 2 (review rework)
+
+- SHOULD 1: unassign branch tested — clicking an Assign chip twice returns the store to `{}`
+  with `aria-pressed="false"` (and `true` after the first click).
+- SHOULD 2: the candidates section subscribes to the `storage` event for
+  `UI_AUDITION_STORAGE_KEY` (key `null` included, pattern from `useUser.ts:75`) and re-reads
+  `getUiAudition()`; every local write (`applyAudition`, Clear all) also sets state from
+  `getUiAudition()` instead of merging locally, so a failed `localStorage` write cannot show
+  phantom assignments. Tested with dispatched `StorageEvent`s (unrelated key ignored,
+  audition key syncs the summary, `key: null` syncs back to empty).
+- SHOULD 3: `removeFallback` dropped from `useCopyText`'s return (internal use only).
+- NITs: Play gain prefers the active role when the file is assigned to it (test extended to
+  assign one file to both `click` and `hover` and play under each active role); only `.ogg`
+  candidates are listed (new test with `.wav`/`.mp3`/`.txt` entries filtered out, pack counts
+  reflect the filtered list); "Copy mapping" is disabled while nothing is assigned (asserted in
+  the unassign and storage tests); the hoisted manifest fixture is deduped into a
+  `makeManifest()` factory used by both the initial value and `beforeEach`.
+
+#### QA (frontend/)
+
+- `npx tsc --noEmit -p tsconfig.app.json` — exit 0.
+- `npx eslint src/pages/DevSoundsPage.tsx src/pages/DevSoundsPage.test.tsx` — exit 0.
+- `npx vitest --run src/pages/DevSoundsPage.test.tsx src/shared/audio` — 3 files, 62 tests
+  passed (19 DevSoundsPage incl. 3 new tests, 43 shared/audio).
+
+#### Anti-vacuity (attempt 2)
+
+- Temporarily mutated the five behaviours by editing only `DevSoundsPage.tsx` (storage handler
+  guard forced false, `.ogg` filter removed, active-role preference removed, unassign branch
+  replaced by always-add, Copy mapping `disabled` forced false), then ran
+  `npx vitest --run src/pages/DevSoundsPage.test.tsx -t 'Assign chip twice|re-syncs|only .ogg|preferring the active'`:
+  4 failed, 15 skipped — the gain test on the `playFile` spy assertion, the `.ogg` test on
+  `Unable to find an element with the text: mixed-pack (1 file)`, and the unassign/storage tests
+  on their store/disabled assertions.
+- Restored all mutations by edit and re-ran the full QA above: tsc/eslint exit 0, 62 passed.

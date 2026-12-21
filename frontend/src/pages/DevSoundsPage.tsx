@@ -1,8 +1,10 @@
 /**
  * /dev/sounds (T-0846): every sound the game can make on one dev-only page.
  *
- * Sections: Interface (synth recipes from `UI_SOUNDS` with live sliders, Reset and a
- * pasteable "Copy recipe" literal), Battle and map (`BATTLE_SOUNDS`), Faction voices
+ * Sections: Candidates (CC0 interface files from the manifest, auditioned and assigned to
+ * roles via the DEV audition store), Interface (synth recipes from `UI_SOUNDS` with live
+ * sliders, Reset and a pasteable "Copy recipe" literal), Battle and map (`BATTLE_SOUNDS`),
+ * Faction voices
  * (factions -> categories -> lines from the audio manifest) and Music (moods -> tracks
  * played on the "music" channel, stopped on leave). The shipped build has no /dev routes.
  */
@@ -12,10 +14,15 @@ import { Button, Range, SegmentedControl, ToggleChip } from "@/ds";
 import { usePageThemeClass } from "@/hooks/usePageThemeClass";
 import {
   connectMediaElement,
+  playFile,
   sharedAudioContext,
   unlockAudio,
 } from "@/shared/audio/audioEngine";
-import { audioManifest, type AudioManifest } from "@/shared/audio/audioManifest";
+import {
+  audioManifest,
+  uiCandidateUrl,
+  type AudioManifest,
+} from "@/shared/audio/audioManifest";
 import {
   buildPlaylists,
   findMenuTheme,
@@ -31,6 +38,15 @@ import {
   type UiSynthRecipe,
   type UiSoundEntry,
 } from "@/shared/audio/uiSynthRecipes";
+import {
+  UI_AUDITION_STORAGE_KEY,
+  clearUiAudition,
+  getUiAudition,
+  levelGain,
+  setUiAudition,
+  type UiAudition,
+} from "@/shared/audio/uiSoundFiles";
+import type { UiSound } from "@/shared/audio/uiSounds";
 import { buildVoiceBank, loadVoices, sayTransmission, sayVoice } from "@/shared/audio/voices";
 import {
   BATTLE_SOUNDS,
@@ -44,7 +60,13 @@ import {
 import { DevBackLink } from "./DevBackLink";
 import styles from "./DevSoundsPage.module.css";
 
-const EMPTY_MANIFEST: AudioManifest = { voices: {}, transmissions: [], music: {}, ui: [] };
+const EMPTY_MANIFEST: AudioManifest = {
+  voices: {},
+  transmissions: [],
+  music: {},
+  ui: [],
+  ui_candidates: {},
+};
 const MOODS: MusicMood[] = ["ambient", "battle", "agenda"];
 
 /** Unlocks on the click and runs the action once the context runs (a first click races resume). */
@@ -216,11 +238,10 @@ function recipeLiteral(entry: UiSoundEntry, recipe: UiSynthRecipe): string {
 
 type CopyState = "idle" | "copied" | "failed";
 
-function InterfaceSoundCard({ entry }: { entry: UiSoundEntry }) {
-  const [recipe, setRecipe] = useState<UiSynthRecipe>(() => structuredClone(entry.recipe));
+/** Clipboard copy with a selection fallback textarea (LAN HTTP has no clipboard API). */
+function useCopyText(fallbackLabel: string) {
   const [copyState, setCopyState] = useState<CopyState>("idle");
   const areaRef = useRef<HTMLTextAreaElement | null>(null);
-  const fields = useMemo(() => recipeFields(recipe), [recipe]);
 
   const removeFallback = () => {
     areaRef.current?.remove();
@@ -235,15 +256,13 @@ function InterfaceSoundCard({ entry }: { entry: UiSoundEntry }) {
     [],
   );
 
-  const reset = () => {
+  const resetCopyState = () => {
     removeFallback();
-    setRecipe(structuredClone(entry.recipe));
     setCopyState("idle");
   };
 
-  const copy = async () => {
+  const copyText = async (text: string) => {
     removeFallback();
-    const text = recipeLiteral(entry, recipe);
     if (navigator.clipboard?.writeText) {
       try {
         await navigator.clipboard.writeText(text);
@@ -257,7 +276,7 @@ function InterfaceSoundCard({ entry }: { entry: UiSoundEntry }) {
     const area = document.createElement("textarea");
     area.value = text;
     area.setAttribute("readonly", "");
-    area.setAttribute("aria-label", "Recipe to copy (press Ctrl+C)");
+    area.setAttribute("aria-label", fallbackLabel);
     area.className = styles.copyFallback;
     document.body.appendChild(area);
     area.focus();
@@ -277,6 +296,21 @@ function InterfaceSoundCard({ entry }: { entry: UiSoundEntry }) {
       setCopyState("failed");
     }
   };
+
+  return { copyState, resetCopyState, copyText };
+}
+
+function InterfaceSoundCard({ entry }: { entry: UiSoundEntry }) {
+  const [recipe, setRecipe] = useState<UiSynthRecipe>(() => structuredClone(entry.recipe));
+  const { copyState, resetCopyState, copyText } = useCopyText("Recipe to copy (press Ctrl+C)");
+  const fields = useMemo(() => recipeFields(recipe), [recipe]);
+
+  const reset = () => {
+    resetCopyState();
+    setRecipe(structuredClone(entry.recipe));
+  };
+
+  const copy = () => copyText(recipeLiteral(entry, recipe));
 
   const label =
     copyState === "copied" ? "Copied" : copyState === "failed" ? "Press Ctrl+C" : "Copy recipe";
@@ -319,8 +353,7 @@ function InterfaceSoundCard({ entry }: { entry: UiSoundEntry }) {
               aria-label={field.label}
               onChange={(event) => {
                 const value = Number(event.currentTarget.value);
-                removeFallback();
-                setCopyState("idle");
+                resetCopyState();
                 setRecipe((current) => field.apply(current, value));
               }}
             />
@@ -329,6 +362,203 @@ function InterfaceSoundCard({ entry }: { entry: UiSoundEntry }) {
         ))}
       </div>
     </article>
+  );
+}
+
+function CandidatesSection({ manifest }: { manifest: AudioManifest | null }) {
+  const [activeRole, setActiveRole] = useState<UiSound>("click");
+  const [audition, setAudition] = useState<UiAudition>(() => getUiAudition());
+  const { copyState, resetCopyState, copyText } = useCopyText("Mapping to copy (press Ctrl+C)");
+
+  // Another tab's assignments arrive as a storage event (same pattern as useUser).
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === null || event.key === UI_AUDITION_STORAGE_KEY) {
+        setAudition(getUiAudition());
+      }
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
+
+  const packs = useMemo(
+    () =>
+      (manifest ? Object.entries(manifest.ui_candidates ?? {}) : [])
+        .map(
+          ([pack, files]): [string, string[]] => [
+            pack,
+            files.filter((file) => file.toLowerCase().endsWith(".ogg")),
+          ],
+        )
+        .filter(([, files]) => files.length > 0)
+        .sort(([a], [b]) => a.localeCompare(b)),
+    [manifest],
+  );
+  const total = packs.reduce((sum, [, files]) => sum + files.length, 0);
+
+  const assignedRoleFor = (path: string): UiSound | undefined => {
+    if (audition[activeRole]?.includes(path)) return activeRole;
+    return UI_SOUNDS.find((entry) => audition[entry.name]?.includes(path))?.name;
+  };
+
+  const applyAudition = (role: UiSound, paths: string[]) => {
+    setUiAudition(role, paths);
+    // The store is the truth: a failed localStorage write must not show phantom assignments.
+    setAudition(getUiAudition());
+    resetCopyState();
+  };
+
+  const toggleAssign = (path: string) => {
+    const current = audition[activeRole] ?? [];
+    applyAudition(
+      activeRole,
+      current.includes(path) ? current.filter((p) => p !== path) : [...current, path],
+    );
+  };
+
+  const mappingJson = useMemo(() => {
+    const out: Record<string, string[]> = {};
+    for (const role of Object.keys(audition).sort()) {
+      const files = audition[role as UiSound];
+      if (files && files.length > 0) out[role] = files;
+    }
+    return JSON.stringify(out, null, 2);
+  }, [audition]);
+
+  const hasAssignments = Object.values(audition).some((files) => (files?.length ?? 0) > 0);
+  const copyLabel =
+    copyState === "copied" ? "Copied" : copyState === "failed" ? "Press Ctrl+C" : "Copy mapping";
+
+  return (
+    <section className={styles.section} aria-label="Candidates">
+      <h2 className={styles.sectionTitle}>Candidates</h2>
+      {manifest === null ? (
+        <p className={styles.note}>Loading the audio manifest…</p>
+      ) : total === 0 ? (
+        <p className={styles.note}>
+          No candidate interface sounds prepared. Run{" "}
+          <code>uv run python -m scripts.ui_sounds fetch</code> and{" "}
+          <code>uv run python -m scripts.ui_sounds prepare</code>.
+        </p>
+      ) : (
+        <>
+          <p className={styles.note}>
+            Pick the active role, audition files with Play (at that role&apos;s level, or the level
+            of the role the file is assigned to), and assign the ones you like. Several files per
+            role become random variants, heard live in a running game in another tab.
+          </p>
+          <div className={styles.chips} role="group" aria-label="Active role">
+            {UI_SOUNDS.map((entry) => (
+              <ToggleChip
+                key={entry.name}
+                checked={entry.name === activeRole}
+                onChange={() => setActiveRole(entry.name)}
+                label={entry.name}
+              />
+            ))}
+          </div>
+          {packs.map(([pack, files]) => (
+            <details key={pack} open className={styles.packGroup}>
+              <summary className={styles.packHead}>
+                {pack} ({files.length} {files.length === 1 ? "file" : "files"})
+              </summary>
+              <div className={styles.candidateGrid}>
+                {files.map((file) => {
+                  const path = `${pack}/${file}`;
+                  const playRole = assignedRoleFor(path) ?? activeRole;
+                  return (
+                    <div key={path} className={styles.candidateRow}>
+                      <Button
+                        size="compact-sm"
+                        aria-label={`Play ${path}`}
+                        onClick={() =>
+                          playWhenReady(() =>
+                            void playFile(uiCandidateUrl(path), "ui", {
+                              gain: levelGain(playRole),
+                            }),
+                          )
+                        }
+                      >
+                        ▶ Play
+                      </Button>
+                      <span className={styles.candidateName}>{file}</span>
+                      <ToggleChip
+                        checked={audition[activeRole]?.includes(path) ?? false}
+                        onChange={() => toggleAssign(path)}
+                        label={`Assign to ${activeRole}`}
+                        aria-label={`Assign ${path} to ${activeRole}`}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            </details>
+          ))}
+          <div className={styles.summary}>
+            <h3 className={styles.summaryTitle}>Assignment summary</h3>
+            <ul className={styles.summaryList}>
+              {UI_SOUNDS.map((entry) => {
+                const files = audition[entry.name] ?? [];
+                return (
+                  <li key={entry.name} className={styles.summaryRow}>
+                    <code className={styles.soundName}>{entry.name}</code>
+                    {files.length === 0 ? (
+                      <span className={styles.when}>no file - synth</span>
+                    ) : (
+                      files.map((path) => (
+                        <span key={path} className={styles.summaryFile}>
+                          <span>{path}</span>
+                          <Button
+                            size="compact-sm"
+                            variant="default"
+                            aria-label={`Remove ${path} from ${entry.name}`}
+                            onClick={() =>
+                              applyAudition(
+                                entry.name,
+                                files.filter((p) => p !== path),
+                              )
+                            }
+                          >
+                            × Remove
+                          </Button>
+                        </span>
+                      ))
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+          <div className={styles.actions}>
+            <Button
+              size="compact-sm"
+              variant="default"
+              disabled={!hasAssignments}
+              onClick={() => void copyText(mappingJson)}
+            >
+              {copyLabel}
+            </Button>
+            <Button
+              size="compact-sm"
+              variant="default"
+              onClick={() => {
+                clearUiAudition();
+                setAudition(getUiAudition());
+                resetCopyState();
+              }}
+            >
+              Clear all
+            </Button>
+          </div>
+          {copyState === "failed" && (
+            <p className={styles.note} role="status">
+              Clipboard is unavailable here. The mapping is selected in the textarea below - press
+              Ctrl+C.
+            </p>
+          )}
+        </>
+      )}
+    </section>
   );
 }
 
@@ -655,8 +885,9 @@ export function DevSoundsPage() {
       <header className={styles.header}>
         <h1 className={styles.title}>Sounds</h1>
         <p className={styles.lead}>
-          Every sound the game can make: interface synth recipes, battle and map SFX, faction voices
-          and music. Dev-only: the shipped build has no /dev routes.
+          Every sound the game can make: interface sound candidates to audition and assign,
+          interface synth recipes, battle and map SFX, faction voices and music. Dev-only: the
+          shipped build has no /dev routes.
         </p>
         {audioState === "suspended" && (
           <div className={styles.hint}>
@@ -669,6 +900,7 @@ export function DevSoundsPage() {
       </header>
 
       <main className={styles.content}>
+        <CandidatesSection manifest={manifest} />
         <section className={styles.section} aria-label="Interface">
           <h2 className={styles.sectionTitle}>Interface</h2>
           <p className={styles.note}>

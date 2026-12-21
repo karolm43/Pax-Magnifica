@@ -176,6 +176,82 @@
   color: var(--ds-ink);
 }
 
+.packGroup {
+  border: 1px solid var(--ds-h14);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-deck);
+  padding: 8px 10px;
+}
+
+.packHead {
+  font-family: var(--ds-font-data);
+  font-size: 13px;
+  color: var(--ds-ink-hi);
+  cursor: pointer;
+}
+
+.candidateGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 6px;
+  max-height: 320px;
+  overflow-y: auto;
+  margin-top: 8px;
+}
+
+.candidateRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--ds-ink);
+}
+
+.candidateName {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--ds-font-data);
+}
+
+.summary {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.summaryTitle {
+  margin: 0;
+  font-family: var(--ds-font-display);
+  font-size: 13px;
+  color: var(--ds-ink-hi);
+}
+
+.summaryList {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.summaryRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+}
+
+.summaryFile {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 /* Fallback copy box when the clipboard API failed: stays visible and selected for Ctrl+C. */
 .copyFallback {
   position: fixed;

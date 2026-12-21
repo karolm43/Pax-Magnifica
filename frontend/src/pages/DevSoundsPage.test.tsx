@@ -1,7 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { sharedAudioContext, unlockAudio } from "@/shared/audio/audioEngine";
+import { playFile, sharedAudioContext, unlockAudio } from "@/shared/audio/audioEngine";
+import {
+  UI_AUDITION_STORAGE_KEY,
+  clearUiAudition,
+  getUiAudition,
+  levelGain,
+} from "@/shared/audio/uiSoundFiles";
 import { playMenuTheme, stopMenuTheme } from "@/shared/audio/music";
 import { playRecipe } from "@/shared/audio/uiSynth";
 import { UI_SOUNDS, type UiSynthRecipe } from "@/shared/audio/uiSynthRecipes";
@@ -23,6 +29,7 @@ vi.mock("@/shared/audio/audioEngine", async (original) => ({
   ...(await original<typeof import("@/shared/audio/audioEngine")>()),
   sharedAudioContext: vi.fn(() => null),
   unlockAudio: vi.fn(),
+  playFile: vi.fn(() => Promise.resolve(true)),
 }));
 
 vi.mock("@/domains/battle/battleSound", async (original) => ({
@@ -31,19 +38,28 @@ vi.mock("@/domains/battle/battleSound", async (original) => ({
   preloadBattleSounds: vi.fn(),
 }));
 
+const manifestState = vi.hoisted(() => {
+  const makeManifest = () => ({
+    voices: { sol: ["battle-1.mp3", "battle-2.mp3"], hacan: ["joke-1.mp3"] },
+    transmissions: ["tx-1.mp3"],
+    music: { "": ["drift.ogg", "main theme.ogg"], battle: ["clash.ogg"], agenda: [] as string[] },
+    ui: [] as string[],
+    ui_candidates: {
+      "kenney-ui-audio": ["click1.ogg", "click2.ogg"],
+      "foleykit-ui": ["glass1.ogg", "soft1.ogg"],
+    } as Record<string, string[]>,
+  });
+  return { value: makeManifest(), makeManifest };
+});
+
 vi.mock("@/shared/audio/audioManifest", () => ({
-  audioManifest: vi.fn(() =>
-    Promise.resolve({
-      voices: { sol: ["battle-1.mp3", "battle-2.mp3"], hacan: ["joke-1.mp3"] },
-      transmissions: ["tx-1.mp3"],
-      music: { "": ["drift.ogg", "main theme.ogg"], battle: ["clash.ogg"], agenda: [] },
-      ui: [],
-    }),
-  ),
+  audioManifest: vi.fn(() => Promise.resolve(manifestState.value)),
   voiceUrl: (faction: string, file: string) => `/static/voices/${faction}/${file}`,
   transmissionUrl: (file: string) => `/static/voices/transmissions/${file}`,
   musicUrl: (mood: string, file: string) =>
     mood ? `/static/music/${mood}/${file}` : `/static/music/${file}`,
+  uiCandidateUrl: (path: string) =>
+    `/static/extra/sfx/ui_candidates/${path.split("/").map(encodeURIComponent).join("/")}`,
 }));
 
 vi.mock("@/shared/audio/voices", async (original) => ({
@@ -89,6 +105,10 @@ beforeEach(() => {
   vi.mocked(playMenuTheme).mockClear();
   vi.mocked(stopMenuTheme).mockClear();
   vi.mocked(unlockAudio).mockClear();
+  vi.mocked(playFile).mockClear();
+  vi.mocked(playFile).mockResolvedValue(true);
+  clearUiAudition();
+  manifestState.value = manifestState.makeManifest();
   vi.mocked(sharedAudioContext).mockReturnValue(null);
   setBattleMuted(false);
   writeText.mockClear();
@@ -381,5 +401,235 @@ describe("/dev/sounds", () => {
     act(() => listeners.forEach((listener) => listener()));
     expect(screen.queryByRole("status")).toBeNull();
     expect(screen.queryByRole("button", { name: "Unlock audio" })).toBeNull();
+  });
+
+  it("lists candidates by pack and plays one at the active role's gain", async () => {
+    await renderPage();
+    const candidates = screen.getByRole("region", { name: "Candidates" });
+
+    expect(within(candidates).getByText("kenney-ui-audio (2 files)")).toBeInTheDocument();
+    expect(within(candidates).getByText("foleykit-ui (2 files)")).toBeInTheDocument();
+    expect(within(candidates).getAllByRole("button", { name: /^Play \S+\// })).toHaveLength(4);
+
+    fireEvent.click(within(candidates).getByRole("button", { name: "hover" }));
+    fireEvent.click(
+      within(candidates).getByRole("button", { name: "Play kenney-ui-audio/click1.ogg" }),
+    );
+    expect(playFile).toHaveBeenCalledWith(
+      "/static/extra/sfx/ui_candidates/kenney-ui-audio/click1.ogg",
+      "ui",
+      { gain: levelGain("hover") },
+    );
+  });
+
+  it("plays an assigned file at its assigned role's gain, preferring the active role when assigned to it", async () => {
+    await renderPage();
+    const candidates = screen.getByRole("region", { name: "Candidates" });
+
+    // click is the default active role: assign the file to click, then switch to hover.
+    fireEvent.click(
+      within(candidates).getByRole("button", {
+        name: "Assign kenney-ui-audio/click1.ogg to click",
+      }),
+    );
+    fireEvent.click(within(candidates).getByRole("button", { name: "hover" }));
+    fireEvent.click(
+      within(candidates).getByRole("button", { name: "Play kenney-ui-audio/click1.ogg" }),
+    );
+    expect(playFile).toHaveBeenLastCalledWith(
+      "/static/extra/sfx/ui_candidates/kenney-ui-audio/click1.ogg",
+      "ui",
+      { gain: levelGain("click") },
+    );
+
+    // Assigned to hover too: with hover active it plays at hover's gain, and back at click's
+    // when click is active again (the active role wins over the first assigned role).
+    fireEvent.click(
+      within(candidates).getByRole("button", {
+        name: "Assign kenney-ui-audio/click1.ogg to hover",
+      }),
+    );
+    fireEvent.click(
+      within(candidates).getByRole("button", { name: "Play kenney-ui-audio/click1.ogg" }),
+    );
+    expect(playFile).toHaveBeenLastCalledWith(
+      "/static/extra/sfx/ui_candidates/kenney-ui-audio/click1.ogg",
+      "ui",
+      { gain: levelGain("hover") },
+    );
+    fireEvent.click(within(candidates).getByRole("button", { name: "click" }));
+    fireEvent.click(
+      within(candidates).getByRole("button", { name: "Play kenney-ui-audio/click1.ogg" }),
+    );
+    expect(playFile).toHaveBeenLastCalledWith(
+      "/static/extra/sfx/ui_candidates/kenney-ui-audio/click1.ogg",
+      "ui",
+      { gain: levelGain("click") },
+    );
+  });
+
+  it("assigning files writes the audition store and Copy mapping copies exactly that JSON", async () => {
+    await renderPage();
+    const candidates = screen.getByRole("region", { name: "Candidates" });
+
+    fireEvent.click(
+      within(candidates).getByRole("button", {
+        name: "Assign kenney-ui-audio/click1.ogg to click",
+      }),
+    );
+    fireEvent.click(
+      within(candidates).getByRole("button", {
+        name: "Assign kenney-ui-audio/click2.ogg to click",
+      }),
+    );
+    fireEvent.click(within(candidates).getByRole("button", { name: "hover" }));
+    fireEvent.click(
+      within(candidates).getByRole("button", { name: "Assign foleykit-ui/glass1.ogg to hover" }),
+    );
+
+    expect(getUiAudition()).toEqual({
+      click: ["kenney-ui-audio/click1.ogg", "kenney-ui-audio/click2.ogg"],
+      hover: ["foleykit-ui/glass1.ogg"],
+    });
+    expect(
+      within(candidates).getByRole("button", {
+        name: "Assign kenney-ui-audio/click1.ogg to hover",
+      }),
+    ).toHaveAttribute("aria-pressed", "false");
+    // Empty roles show the synth fallback in the summary.
+    expect(within(candidates).getAllByText("no file - synth").length).toBeGreaterThan(0);
+
+    fireEvent.click(within(candidates).getByRole("button", { name: "Copy mapping" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+    expect(writeText.mock.calls[0]?.[0]).toBe(
+      JSON.stringify(
+        {
+          click: ["kenney-ui-audio/click1.ogg", "kenney-ui-audio/click2.ogg"],
+          hover: ["foleykit-ui/glass1.ogg"],
+        },
+        null,
+        2,
+      ),
+    );
+    expect(await within(candidates).findByRole("button", { name: "Copied" })).toBeInTheDocument();
+  });
+
+  it("removing a file from the summary and Clear all update the audition store", async () => {
+    await renderPage();
+    const candidates = screen.getByRole("region", { name: "Candidates" });
+
+    fireEvent.click(
+      within(candidates).getByRole("button", {
+        name: "Assign kenney-ui-audio/click1.ogg to click",
+      }),
+    );
+    fireEvent.click(within(candidates).getByRole("button", { name: "hover" }));
+    fireEvent.click(
+      within(candidates).getByRole("button", { name: "Assign foleykit-ui/glass1.ogg to hover" }),
+    );
+    expect(getUiAudition()).toEqual({
+      click: ["kenney-ui-audio/click1.ogg"],
+      hover: ["foleykit-ui/glass1.ogg"],
+    });
+
+    fireEvent.click(
+      within(candidates).getByRole("button", {
+        name: "Remove foleykit-ui/glass1.ogg from hover",
+      }),
+    );
+    expect(getUiAudition()).toEqual({ click: ["kenney-ui-audio/click1.ogg"] });
+
+    fireEvent.click(within(candidates).getByRole("button", { name: "Clear all" }));
+    expect(getUiAudition()).toEqual({});
+    expect(within(candidates).getAllByText("no file - synth")).toHaveLength(UI_SOUNDS.length);
+  });
+
+  it("clicking an Assign chip twice unassigns the file (store {} and aria-pressed false)", async () => {
+    await renderPage();
+    const candidates = screen.getByRole("region", { name: "Candidates" });
+    const assign = () =>
+      within(candidates).getByRole("button", {
+        name: "Assign kenney-ui-audio/click1.ogg to click",
+      });
+
+    // Nothing assigned yet: Copy mapping is disabled.
+    expect(within(candidates).getByRole("button", { name: "Copy mapping" })).toBeDisabled();
+    expect(assign()).toHaveAttribute("aria-pressed", "false");
+
+    fireEvent.click(assign());
+    expect(getUiAudition()).toEqual({ click: ["kenney-ui-audio/click1.ogg"] });
+    expect(assign()).toHaveAttribute("aria-pressed", "true");
+    expect(within(candidates).getByRole("button", { name: "Copy mapping" })).toBeEnabled();
+
+    fireEvent.click(assign());
+    expect(getUiAudition()).toEqual({});
+    expect(assign()).toHaveAttribute("aria-pressed", "false");
+    expect(within(candidates).getByRole("button", { name: "Copy mapping" })).toBeDisabled();
+  });
+
+  it("re-syncs assignments when another tab writes the audition store (storage event)", async () => {
+    await renderPage();
+    const candidates = screen.getByRole("region", { name: "Candidates" });
+    const removeGlass = () =>
+      within(candidates).queryByRole("button", {
+        name: "Remove foleykit-ui/glass1.ogg from hover",
+      });
+    expect(removeGlass()).toBeNull();
+
+    // A storage event for an unrelated key must not sync.
+    localStorage.setItem(
+      UI_AUDITION_STORAGE_KEY,
+      JSON.stringify({ hover: ["foleykit-ui/glass1.ogg"] }),
+    );
+    act(() => {
+      window.dispatchEvent(new StorageEvent("storage", { key: "some-other-key" }));
+    });
+    expect(removeGlass()).toBeNull();
+
+    // The audition key syncs the summary (and therefore the assignment state).
+    act(() => {
+      window.dispatchEvent(new StorageEvent("storage", { key: UI_AUDITION_STORAGE_KEY }));
+    });
+    expect(removeGlass()).toBeInTheDocument();
+    expect(within(candidates).getByRole("button", { name: "Copy mapping" })).toBeEnabled();
+
+    // Clearing the store in the other tab (key null = localStorage.clear()) syncs back to empty.
+    localStorage.removeItem(UI_AUDITION_STORAGE_KEY);
+    act(() => {
+      window.dispatchEvent(new StorageEvent("storage", { key: null }));
+    });
+    expect(removeGlass()).toBeNull();
+    expect(within(candidates).getByRole("button", { name: "Copy mapping" })).toBeDisabled();
+  });
+
+  it("lists only .ogg candidates from each pack", async () => {
+    manifestState.value = {
+      ...manifestState.makeManifest(),
+      ui_candidates: {
+        "mixed-pack": ["soft.ogg", "click.wav", "notes.txt", "click.mp3"],
+        "text-only": ["LICENSE.txt"],
+      },
+    };
+    await renderPage();
+    const candidates = screen.getByRole("region", { name: "Candidates" });
+
+    expect(within(candidates).getByText("mixed-pack (1 file)")).toBeInTheDocument();
+    expect(
+      within(candidates).getByRole("button", { name: "Play mixed-pack/soft.ogg" }),
+    ).toBeInTheDocument();
+    expect(within(candidates).queryByText(/click\.wav|notes\.txt|LICENSE/)).toBeNull();
+    expect(within(candidates).queryByRole("button", { name: /^Play \S+\// })).not.toBeNull();
+    expect(within(candidates).getAllByRole("button", { name: /^Play \S+\// })).toHaveLength(1);
+  });
+
+  it("shows the fetch/prepare hint when the manifest has no candidates", async () => {
+    manifestState.value = { ...manifestState.value, ui_candidates: {} };
+    await renderPage();
+    const candidates = screen.getByRole("region", { name: "Candidates" });
+
+    expect(within(candidates).getByText(/scripts\.ui_sounds fetch/)).toBeInTheDocument();
+    expect(within(candidates).getByText(/scripts\.ui_sounds prepare/)).toBeInTheDocument();
+    expect(within(candidates).queryByRole("button", { name: /^Play \S+\// })).toBeNull();
+    expect(within(candidates).queryByRole("button", { name: "Copy mapping" })).toBeNull();
   });
 });
