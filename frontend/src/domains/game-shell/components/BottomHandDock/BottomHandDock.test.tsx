@@ -145,9 +145,42 @@ function layOut(fan: HTMLElement, width: number, scrollLeft = 0) {
 
 describe("HandFan: a long hand shows that more cards remain (PT-08)", () => {
   it("reserves the same tray for every tab, including empty hands and planets", () => {
-    expect(block(".body")).toMatch(/^\s*height:\s*176px/m);
+    expect(block(".body")).toMatch(/^\s*height:\s*150px/m);
     expect(block(".body")).toMatch(/overflow-y:\s*auto/);
     expect(block(".body[data-empty]")).not.toMatch(/height:/);
+  });
+
+  it("fits every tab's tiles in the 150 px tray (T-0859)", () => {
+    const px = (css: string, prop: string) => Number(new RegExp(`${prop}:\\s*(\\d+)px`).exec(css)?.[1]);
+    const pad = (css: string) => /padding:\s*(\d+)px \d+px (\d+)px/.exec(css)!.slice(1).map(Number);
+    const tray = px(block(".body"), "height");
+    const [fanTop, fanBottom] = pad(block(".fan"));
+    expect(fanTop + px(block(".fan .card"), "height") + fanBottom).toBeLessThanOrEqual(tray - 8);
+    const [planetTop, planetBottom] = pad(block(".planetFan"));
+    expect(block(".planetFan")).toMatch(/--planet-card-h:\s*132px/);
+    expect(planetTop + 132 + planetBottom).toBeLessThanOrEqual(tray - 4);
+    const planetCss = readFileSync(
+      resolve(__dirname, "../../../player/components/PlanetCard/PlanetCard.module.css"),
+      "utf-8",
+    );
+    for (const rule of [".mainStack", ".legendaryWrapper"]) {
+      const css = new RegExp(`^\\${rule}\\s*\\{([^}]*)\\}`, "m").exec(planetCss)?.[1] ?? "";
+      expect(css).toMatch(/height:\s*var\(--planet-card-h, 150px\)/);
+    }
+    // Techs: three rows of zoomed tiles (~34 px each, measured in the shell at 1366, T-0859) fit.
+    const [techTop, techBottom] = /padding:\s*(\d+)px \d+px (\d+)px/.exec(block(".techFan"))!.slice(1).map(Number);
+    const techRowGap = Number(/gap:\s*(\d+)px/.exec(block(".techFan"))?.[1]);
+    expect(techTop + 3 * 34 + 2 * techRowGap + techBottom).toBeLessThanOrEqual(tray);
+  });
+
+  it("the fan tag keeps the game's engraved label typography (T-0859)", () => {
+    const baseTag = /^\.cardTag\s*\{([^}]*)\}/m.exec(dockCss)?.[1] ?? "";
+    expect(baseTag).toMatch(/font-family:\s*var\(--ds-label-font\)/);
+    expect(baseTag).toMatch(/letter-spacing:\s*var\(--ds-label-track\)/);
+    expect(baseTag).toMatch(/font-weight:\s*var\(--weight-rail\)/);
+    const fanTag = block(".fan .cardTag");
+    expect(fanTag).not.toMatch(/(^|[\s;])font:|font-family|letter-spacing/);
+    expect(fanTag).toMatch(/font-size:\s*1em/);
   });
 
   it("wraps slightly enlarged player-panel tech tiles without restyling their buttons", () => {

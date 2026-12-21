@@ -229,11 +229,14 @@
 
 /* Planets tab: the same planet cards as the player panel, in a horizontal strip. */
 .planetFan {
+  /* The rack tile is 150 px in the player panel; the 150 px tray (T-0859) shortens only its art
+     window. Values and the vertical name are pinned to the bottom, so nothing is cut. */
+  --planet-card-h: 132px;
   display: flex;
   justify-content: safe center;
   align-items: flex-start;
   gap: 4px;
-  padding: 12px 14px 6px;
+  padding: 10px 14px 4px;
   mask-image: linear-gradient(to right, transparent, var(--ds-ground) 12px calc(100% - 12px), transparent);
   overflow-x: auto;
   overflow-y: hidden;
@@ -267,12 +270,13 @@
   transform: rotate(180deg);
 }
 
-/* One tray for every category, including empty tabs. Extra forge rows scroll inside it. */
+/* One tray for every category, including empty tabs. Extra forge rows scroll inside it.
+   150 px (T-0859, user decision 2026-12-21: about 15% lower than 176). */
 .body {
   border-top: 1px solid var(--ds-h10, rgba(255, 255, 255, 0.08));
   display: flex;
   flex-direction: column;
-  height: 176px;
+  height: 150px;
   overflow-y: auto;
   scrollbar-width: thin;
 }
@@ -283,7 +287,7 @@
   flex: 1 0 auto;
   gap: 4px;
   align-items: flex-start;
-  padding: 8px 10px 8px;
+  padding: 8px 10px 6px;
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: thin;
@@ -314,7 +318,7 @@
   gap: 2px;
   width: max(78px, calc(78px / var(--ui-scale)));
   min-width: 0;
-  height: 146px;
+  height: 124px;
   padding: 4px 2px;
   font-size: max(var(--text-data), calc(12px / var(--ui-scale)));
   line-height: 1.2;
@@ -334,10 +338,12 @@
   text-overflow: ellipsis;
 }
 
+/* Keeps the base engraved label (font, tracking, capitals); only the size follows the tile so it
+   stays at the 12 px floor under --ui-scale. */
 .fan .cardTag {
   gap: 1px;
-  font: 400 1em / 1.2 var(--ds-font-text);
-  letter-spacing: -0.025em;
+  font-size: 1em;
+  line-height: 1.2;
 }
 
 /* Cards remain to the right: the last visible tile fades out instead of ending under the edge. */
@@ -541,6 +547,7 @@
   contain: inline-size;
   font-family: var(--ds-label-font);
   font-size: var(--text-micro, 12px);
+  font-weight: var(--weight-rail);
   letter-spacing: var(--ds-label-track);
   text-transform: uppercase;
   color: rgb(var(--hk));

@@ -129,7 +129,7 @@ describe("HandCard (hand dock card tile)", () => {
   it("keeps fixed portrait rows for dock hand cards only", () => {
     const grid = block(".fan .card");
     expect(grid).toMatch(/width:\s*max\(78px/);
-    expect(grid).toMatch(/height:\s*146px/);
+    expect(grid).toMatch(/height:\s*124px/);
     expect(grid).toMatch(/grid-template-rows:\s*minmax\(0, 1fr\) 1.2em 1.2em/);
     expect(grid).toContain("12px / var(--ui-scale)");
     expect(block(".fan .cardMeta")).toMatch(/display:\s*contents/);
