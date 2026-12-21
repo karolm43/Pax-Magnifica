@@ -583,3 +583,10 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - QA (in `frontend/`): `npx tsc --noEmit -p tsconfig.app.json` clean, eslint clean on the two touched TS files, `npx vitest --run src/pages/DevSoundsPage.test.tsx src/shared/audio` 62 passed; anti-vacuity mutations reverted after the run.
 - Manual two-tab audition and the real `scripts.ui_sounds import` were not run here.
 - Next: user picks the sounds on `/dev/sounds` and copies the mapping; T-0854 runs the import that fills `assets/extra/sfx/ui/`.
+
+## 2026-12-21 - T-0849 turn panels on the left column
+
+- Strategy card zone and turn action panel now live in the left column under clock and game state; Decisions and chat sit in the right column beside the Events rail (`windowSlots.css`, `TurnControls.{tsx,module.css}`). Opening Events no longer squeezes the turn controls. `--hud-right-w` is now a CSS token (chat + Events clearance) and `--hud-card-top` is removed; consumers repointed: BottomHandDock, HoldControls, TableRoll toast, StrategyPrompt, CapacityModal, floating toolbar chip.
+- Compact strategy cards below 940 px layout height with a side grip, and three held cards shrink to fit the 300 px column. `MoreBelowAnchor` scroll cue in the turn panel; fold tabs (phase / turn / tactical) share the left foot; `/dev/slots` placeholders 300 px. The `docs/UI_DECISIONS.md` (e) column sentence was updated by the orchestrator. Attempts 1-3 and the full result notes are in `docs/tickets/T-0849-turn-panels-left-column.md`.
+- Result: at 1366x768 the hand shows 7 whole action cards instead of 3, in both Events states; 7 at 1920 and 2560. Dock unchanged (centred, 300 px floor, 176 px tray, 78x146 tiles).
+- QA (in `frontend/`): `npx tsc --noEmit -p tsconfig.app.json` clean, eslint clean, Vitest 1757 passed, Playwright `window-slots.e2e.ts` 2 passed (gate row E green, no geometry failures). Opus shot check OK (`fuzz_reports/T-0849/after/`, `fuzz_reports/T-0849/areas-1920x1080.png`). Backend and unrelated e2e skipped (frontend layout only).

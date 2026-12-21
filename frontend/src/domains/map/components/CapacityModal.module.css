@@ -10,7 +10,7 @@
   --grant-track-w: clamp(300px, calc(calc(100vw / var(--ui-scale)) - var(--activity-w, 0px) - 1100px), 480px);
 }
 :where(:global(html[data-lw-min-1280])) :global(body:has([data-grant-window]:not([data-minimized])):not(:has([data-fullscreen-overlay]))) .removalTrack {
-  padding-inline: min(calc(344px + var(--grant-track-w)), calc(100% - 616px)) 296px;
+  padding-inline: min(calc(344px + var(--grant-track-w)), calc(100% - var(--hud-right-w) - 320px)) var(--hud-right-w);
 }
 
 /* The battle already has a centre plate. Use the right wing for the
@@ -20,7 +20,7 @@
 }
 
 :where(:global(html[data-lw-min-1680][data-lh-min-920])) :global(body:has([data-slotted]:not([data-minimized])):not(:has([data-fullscreen-overlay]))) .removalTrack {
-  padding-inline: calc(var(--hud-left-w, 752px) + 12px) 296px;
+  padding-inline: calc(var(--hud-left-w, 752px) + 12px) var(--hud-right-w);
 }
 
 .hold {

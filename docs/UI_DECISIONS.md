@@ -48,8 +48,9 @@ See `AGENTS.md` Frontend conventions (user decision 2026-12-09); the rule is not
 - The slot remembers where the player dragged the window; the next window of that slot opens there.
 - One reset clears all saved window and pill positions (user decision 2026-12-19, T-0738..T-0741).
 - Default places are fixed columns declared once in `frontend/src/styles/windowSlots.css` (user decision
-  2026-12-19, T-0740): left = clock, game state, chat; next = action / response with the route box at its foot;
-  centre = decision and status panel; right = Decisions column above the turn cards and turn panel. Every window is
+  2026-12-19, T-0740; updated T-0849, 2026-12-21): left = clock, game state, strategy cards and turn actions;
+  next = action / response with the route box at its foot; centre = decision and status panel; right = Decisions
+  column above chat, beside the Events rail. Every window is
   capped to its column and scrolls inside. Windows open at the same time never overlap, except that below
   2560x1440 the decision window keeps a readable minimum (~720 px) and may cover the waiting windows of
   `DECISION_MAY_COVER`. Nothing, the decision window included, covers the top bar or the banner slot.

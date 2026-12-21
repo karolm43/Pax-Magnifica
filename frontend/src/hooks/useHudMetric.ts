@@ -18,10 +18,8 @@ import {
  *   lewa góra   — GameStatePanel            → ``--hud-gsp-bottom``
  *   lewy dół    — TacticalActionWindow      → ``--hud-left-w`` (prawa krawędź doku)
  *   prawa góra  — centrum decyzji (AbilityPrompts, stała szerokość 420 px)
- *   prawy dół   — panel akcji tury + karta strategii obok → ``--hud-right-w``
- *                 (odległość lewej krawędzi karty od prawej krawędzi okna) oraz górne
- *                 krawędzie ``--hud-action-top`` / ``--hud-card-top`` (centrum decyzji
- *                 kończy się nad nimi)
+ *   left foot   — turn actions → ``--hud-action-top`` (cards sit above the panel)
+ *   right foot  — chat and Events → ``--hud-right-w`` (CSS only, windowSlots.css)
  *   dół środek  — ręka (BottomHandDock)     → ``--hand-dock-clear`` (mierzy sama ręka);
  *                 nad nią StatusPhasePanel, MoveRouteBox i paski nakładek
  *
@@ -30,16 +28,14 @@ import {
  * carry their own: StatusPhasePanel 6px/0px, MoveRouteBox, TutorialTour 0px - migrate them
  * opportunistically; the variables themselves are the shared set, the fallback is what differs.)
  *   ``--hand-dock-clear``   54px  (the folded dock bar, while no dock publishes a height)
- *   ``--hud-left-w`` /
- *   ``--hud-right-w``        0px  (no slot stands there: nothing is reserved)
+ *   ``--hud-left-w``         0px  (no slot stands there: nothing is reserved)
  *   ``--hud-action-top`` /
- *   ``--hud-card-top`` /
  *   ``--hud-gsp-bottom``   100vh / 0px as the consumer's axis needs (see each usage)
  *   ``--banner-slot-h``      0px  (no floating reaction banner)
  *
- * A panel that only MOVES does not re-measure by itself: a CSS ``transform`` (the 18 px ``zoneRise``
+ * A panel that only MOVES does not re-measure by itself: a CSS ``transform`` (the ``zoneRise``
  * entrance of the turn panel) changes the rectangle without changing the box, so neither the
- * ResizeObserver nor a resize fires and the published edge stays up to 18 px stale until the panel
+ * ResizeObserver nor a resize fires and the published edge stays stale until the panel
  * next changes size (T-0493: the "Your cards" chip then overlapped the turn panel by ~6 px). The hook
  * therefore also re-measures on ``animationend`` / ``transitionend`` of the measured element (events
  * from its children bubble to it), i.e. once the entrance has settled at its final rectangle.
@@ -47,9 +43,7 @@ import {
 export type HudMetric =
   | "--hud-gsp-bottom"
   | "--hud-left-w"
-  | "--hud-right-w"
-  | "--hud-action-top"
-  | "--hud-card-top";
+  | "--hud-action-top";
 
 /**
  * Wymiar panelu liczony z jego prostokąta i rozmiaru okna. The rect is in

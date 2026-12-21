@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
-import { layoutViewportSize } from "@/utils/layoutViewport";
 import { useNetworkMe } from "@/domains/network/useNetworkMe";
 import { useIsSpectator } from "@/domains/network/useIsSpectator";
 import { useParams } from "react-router-dom";
@@ -41,7 +40,7 @@ import { SC_NAMES } from "@/entities/data/strategyCardColors";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
 import { SmoothPopover } from "@/shared/ui/SmoothPopover";
 import { DetailsCard, type DetailsCardColor } from "@/shared/ui/DetailsCard";
-import { Button, Group, Stack, Text, buttonClass } from "@/ds";
+import { Button, Group, MoreBelowAnchor, Stack, Text, buttonClass } from "@/ds";
 import { AppModal } from "@/shared/ui/AppModal";
 import { getPlayerFactionDisplayName } from "@/entities/game/playerUtils";
 import { useAppStore, useSettingsStore } from "@/state/appStore";
@@ -137,7 +136,7 @@ const SC_HUE: Record<number, string> = {
  *  - .cardZone (lewy dół): karta strategii jako DUŻY obrazek PNG, lekko przechylona
  *    (leży na stole), prostuje się i unosi na hover; zagranie = nakładka „Play"
  *    pojawiająca się na hover (NIE osobny przycisk);
- *  - .actionZone (prawy dół): elegancki panel akcji tury (faza + gracz w nagłówku,
+ *  - .actionZone (lewy dół): elegancki panel akcji tury (faza + gracz w nagłówku,
  *    duże przyciski z ikonami i poświatą) — Pass / Component action / End turn /
  *    Next phase. „Component action" (RULES.md 31.8) otwiera modal „co zagrałeś?"
  *    (karty akcji z oknem „Action" + opcja dla reliktu/techu/zdolności); na razie
@@ -177,20 +176,11 @@ export function TurnControls() {
   // The strategy table is up: the own slot steps out (CSS hides it in the same frame; this flag
   // makes it inert and takes it out of the tour while hidden - T-0520).
   const strategyTableUp = useDomPresence(STRATEGY_TABLE_UP_SELECTOR);
-  // The hand and roll toast clear the shared left edge of the action panel and the cards above it.
-  useHudMetric(
-    actionDrag.el,
-    "--hud-right-w",
-    (rect) => layoutViewportSize().width - rect.left,
-    !actionDrag.isMoved && !folded,
-  );
-  // Slot HUD „prawy dół” od góry: centrum decyzji (prawa góra) kończy się NAD panelem akcji i
-  // kartą strategii, zamiast chować pod nimi swoje przyciski.
+  // The cards follow the panel's top edge in the left column.
   useHudMetric(actionDrag.el, "--hud-action-top", (rect) => rect.top, !actionDrag.isMoved && !folded);
-  useHudMetric(cardDrag.el, "--hud-card-top", (rect) => rect.top, !cardDrag.isMoved && !folded);
   // Tryb aktywacji systemu (akcja taktyczna) — współdzielony ze store. Klik przycisku
   // włącza tryb „wskaż system", a klik w kafelek na mapie uruchamia aktywację (ten sam
-  // potok, który odbiera panel taktyczny). Blok A: wygodne wejście z prawego dolnego rogu.
+  // potok, który odbiera panel taktyczny).
   const activateMode = useAppStore((s) => s.activateMode);
   const toggleActivateMode = useAppStore((s) => s.toggleActivateMode);
   const activateRequest = useAppStore((s) => s.activateRequest);
@@ -459,7 +449,7 @@ export function TurnControls() {
     <>
       {aside && (
         <FoldTab
-          side="right"
+          slot="turn"
           name="Turn panel and Strategy Card"
           target={TUTORIAL_TARGETS.turnControls}
           open={!folded}
@@ -484,7 +474,6 @@ export function TurnControls() {
         {...(strategyTableUp ? {} : tutorialTarget(TUTORIAL_TARGETS.ownStrategyCard))}
         ref={cardDrag.ref}
         style={folded ? { ...cardDrag.style, display: "none" } : cardDrag.style}
-        data-aside={aside || undefined}
         data-chrome
         data-window-slot="turn-cards"
         data-draggable-panel
@@ -526,14 +515,12 @@ export function TurnControls() {
         </div>
       </div>
 
-      {/* STREFA PRZYCISKÓW (prawy dół) — elegancki panel akcji tury. */}
       <div
         className={`${hud.plate} ${styles.actionZone}`}
         aria-label="Turn actions"
         {...tutorialTarget(TUTORIAL_TARGETS.turnControls)}
         ref={actionDrag.ref}
         style={folded ? { ...actionDrag.style, display: "none" } : actionDrag.style}
-        data-aside={aside || undefined}
         data-chrome
         data-window-slot="turn-actions"
         data-draggable-panel
@@ -839,6 +826,7 @@ export function TurnControls() {
             )}
           </div>
         )}
+        <MoreBelowAnchor className={styles.moreBelow} />
       </div>
 
       {/* MODAL potwierdzenia pasa — osobny overlay, żeby panel akcji NIE zmieniał

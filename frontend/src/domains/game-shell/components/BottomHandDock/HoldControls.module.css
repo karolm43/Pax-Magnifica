@@ -66,7 +66,7 @@
 
 .panel {
   position: fixed;
-  right: max(calc(var(--activity-w, 0px) + 296px), calc(var(--hud-right-w, 0px) + 12px));
+  right: var(--hud-right-w);
   bottom: calc(var(--hand-dock-clear, 54px) + 12px);
   z-index: var(--z-hold-banner, 3070);
   width: min(420px, calc(calc(100vw / var(--ui-scale)) - 48px));

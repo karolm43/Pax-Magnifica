@@ -375,7 +375,7 @@ function GameMapContent() {
       {/* Wszystkie komunikaty w jednym miejscu (u góry na środku): odrzucone akcje
           i powiadomienia „kto co zrobił" z feedu Activity; same znikają. */}
       <NotificationArea />
-      {/* Czat przy stole + szepty (RULES.md 47.6) - zwinięty do małej ikonki w lewym dolnym rogu. */}
+      {/* Table chat and whispers (RULES.md 47.6) fold to the right foot. */}
       <ChatPanel />
       {/* Dźwięk: kliknięcia UI, muzyka tła wg nastroju, kwestie frakcji z feedu Activity. */}
       <AudioDirector />

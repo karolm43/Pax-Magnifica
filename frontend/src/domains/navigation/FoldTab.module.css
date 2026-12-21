@@ -1,14 +1,15 @@
-/* In line with the folded hand at the bottom edge: the corners left free by the chat button and
-   the hand (which keeps 312 px on both sides). Over the panel it opens, under every window. */
+/* Phase and turn share the 392px left margin of the hand. Tactical sits above both;
+   the right foot belongs to chat. */
 .tab {
   position: fixed;
+  left: var(--slot-left-x);
   bottom: 0;
   z-index: calc(var(--z-game-state-overlay) + 2);
   box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: 8px;
-  width: 232px;
+  width: 178px;
   height: 32px;
   padding: 0 10px;
   color: var(--ds-ink);
@@ -20,15 +21,12 @@
   cursor: pointer;
 }
 
-.tab[data-side="left"] {
-  left: 68px;
+.tab[data-fold-slot="turn"] {
+  left: calc(var(--slot-left-x) + 182px);
 }
 
-.tab[data-side="right"] {
-  right: 22px;
-}
-
-.tab[data-upper] {
+.tab[data-fold-slot="tactical"] {
+  width: 360px;
   bottom: 34px;
   border-bottom: 1px solid var(--ds-h22);
   border-radius: var(--ds-radius-sm);

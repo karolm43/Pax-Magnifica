@@ -16,7 +16,7 @@ describe("strategy window layout (T-0435)", () => {
     const trade = String(PRIMARY_MODAL_SIZE[5]);
     expect(trade).toContain("1080px");
     expect(trade).toContain(`var(--vw-ui) - 2 * ${SIDE_HUD_CLEAR}`);
-    // The turn panel (with "Activate system") publishes its width; the clearance reads it.
+    expect(SIDE_HUD_CLEAR).toContain("--slot-action-x");
     expect(SIDE_HUD_CLEAR).toContain("--hud-right-w");
   });
 

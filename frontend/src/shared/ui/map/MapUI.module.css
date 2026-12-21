@@ -24,7 +24,7 @@
   --hud-dialog-max: min(100%, max(460px, calc(calc(100vw / var(--ui-scale)) - var(--activity-w, 0px) - 648px)));
 }
 
-/* Place and caps (the left column, under the clock row, above an open chat):
+/* Place and caps (the left column, under the clock row, above the strategy cards):
    `styles/windowSlots.css`, frame `[data-slot-frame="game-state"]` (T-0740). */
 .gameStateOverlay {
   width: max-content;

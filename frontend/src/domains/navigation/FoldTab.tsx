@@ -4,10 +4,7 @@ import { tutorialTarget, type TutorialTargetId } from "@/domains/tutorial/target
 import styles from "./FoldTab.module.css";
 
 type Props = {
-  /** Bottom corner the tab sits in: next to the chat button, or in the right corner. */
-  side: "left" | "right";
-  /** Second tab of the same corner, on top of the first. */
-  upper?: boolean;
+  slot: "phase" | "turn" | "tactical";
   /** What the tab opens, for screen readers ("Turn panel"). */
   name: string;
   open: boolean;
@@ -22,8 +19,7 @@ type Props = {
 
 /** The slim edge of a floating panel that stepped aside (`useStepAside`); a click opens it there. */
 export function FoldTab({
-  side,
-  upper = false,
+  slot,
   name,
   open,
   onToggle,
@@ -36,8 +32,7 @@ export function FoldTab({
     <button
       type="button"
       className={styles.tab}
-      data-side={side}
-      data-upper={upper || undefined}
+      data-fold-slot={slot}
       data-alert={alert || undefined}
       data-chrome
       aria-label={name}

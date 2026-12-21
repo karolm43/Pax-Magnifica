@@ -56,13 +56,8 @@ export const SECONDARY_MODE: Record<number, StepMode> = {
   7: "overlay",
 };
 
-/**
- * Room the side HUD keeps on EACH side of a centred window: the game state panel with the
- * turn-order names (300 px at the left) and the turn panel with "Activate system" (right,
- * `--hud-right-w` when a strategy card stands beside it). Same rule as the hand dock
- * (`BottomHandDock.module.css` `--dock-side`).
- */
-export const SIDE_HUD_CLEAR = "max(324px, calc(var(--hud-right-w, 0px) + 12px))";
+/** Keep the wider of the left turn stack and right chat/Events clear on both sides. */
+export const SIDE_HUD_CLEAR = "max(var(--slot-action-x), var(--hud-right-w))";
 
 /**
  * Szerokość okna modalnego primary (domyślnie 560 px). Trade mieści stół transakcji

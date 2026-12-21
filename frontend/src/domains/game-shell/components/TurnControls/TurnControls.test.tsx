@@ -3,7 +3,7 @@
  * gets the same buttons and hint slot during the action phase; off-turn the buttons
  * are disabled and the hint slot names the turn player ("Turn - <player>").
  */
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -172,6 +172,20 @@ beforeEach(() => {
 });
 
 describe("TurnControls action panel stays the same size off-turn (T-0634)", () => {
+  it("offers a scroll cue until the bottom of a short turn panel is reached", () => {
+    renderPanel();
+    const panel = screen.getByRole("button", { name: /activate system/i }).closest('[data-window-slot="turn-actions"]')!;
+    Object.defineProperties(panel, {
+      clientHeight: { value: 250 },
+      scrollHeight: { value: 350 },
+    });
+    fireEvent.scroll(panel);
+    fireEvent.click(screen.getByRole("button", { name: /more below/i }));
+    expect(panel.scrollTop).toBeGreaterThan(0);
+    fireEvent.scroll(panel);
+    expect(screen.queryByRole("button", { name: /more below/i })).toBeNull();
+  });
+
   it("on another player's turn: the same buttons exist, all disabled, and the line names the turn player", () => {
     setTurn("blue");
     renderPanel();

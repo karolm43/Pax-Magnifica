@@ -54,7 +54,7 @@ it("defaults to a rail at 1440, then remembers an explicit fold across resizes",
   }
 });
 
-describe("the 'Your cards' chip clears the turn panel (PT-05)", () => {
+describe("the 'Your cards' chip and panel at the right foot", () => {
   it("renders at the right offset the shell passes", () => {
     render(<FloatingMapToolbar gameId="g" rightOffset="16px" />);
     const chip = screen.getByRole("button", { name: "Your cards" });
@@ -62,15 +62,11 @@ describe("the 'Your cards' chip clears the turn panel (PT-05)", () => {
     expect(chip).toHaveTextContent("2 actions · 1 secrets · 3 notes");
   });
 
-  it("stands above the turn panel's published top edge, not on the bottom corner", () => {
+  it("stands below chat independently of the left turn panel", () => {
     const css = read("./FloatingMapToolbar.module.css");
     const shared = rule(css, ".hand,\n.handPanel");
-    // The turn panel (TurnControls .actionZone) publishes its top edge as --hud-action-top.
-    // 100vh is divided by --ui-scale (T-0703): layout viewport height, like --hud-action-top.
-    expect(shared).toMatch(
-      /--hand-chip-bottom:\s*max\(16px,\s*calc\(calc\(100vh \/ var\(--ui-scale\)\) - var\(--hud-action-top, calc\(100vh \/ var\(--ui-scale\)\)\) \+ 12px\)\)/,
-    );
-    expect(read("../TurnControls/TurnControls.tsx")).toMatch(/useHudMetric\(actionDrag\.el,\s*"--hud-action-top"/);
+    expect(shared).toContain("--hand-chip-bottom: 12px");
+    expect(shared).not.toContain("--hud-action-top");
     expect(rule(css, ".hand")).toMatch(/bottom:\s*var\(--hand-chip-bottom\)/);
     expect(rule(css, ".hand")).not.toMatch(/bottom:\s*16px/);
   });
@@ -89,8 +85,8 @@ describe("the 'Your cards' chip clears the turn panel (PT-05)", () => {
     expect(panel).not.toMatch(/max-height:/);
   });
 
-  it("tall turn panel: the panel anchors to the top bar and extends down over the chip (attempt 2)", () => {
-    // A tall turn panel lifts the chip to within ~120px of the top bar: there is no usable room
+  it("when space is short, the panel anchors to the top bar and extends down over the chip", () => {
+    // If the chip is within ~120px of the top bar, there is no usable room
     // ABOVE the chip. The bottom edge is then capped by the room under the top bar (120px of
     // panel below it), so the panel takes its decided placement - anchored under the top bar,
     // extending down over the chip - instead of a negative max-height collapsing to `none` while

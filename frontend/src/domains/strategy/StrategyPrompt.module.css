@@ -656,11 +656,10 @@
 [data-primary-step] .topDock[data-dock-side] .head { padding-block: 4px; }
 [data-primary-step] .topDock[data-dock-side] .hint { line-height: 1.3; }
 
-/* Deep banners can consume the entire slot above the player's cards.
-   Dock beside that rail instead of reducing the body to one line. */
+/* Keep tall prompts beside chat and the Events rail. */
 [data-primary-step="choose_system"] .topDock[data-dock-side="right"],
 :global(body:has([data-reaction-banner])) [data-primary-step^="place_structure"] .topDock[data-dock-side="right"] {
-  right: calc(var(--hud-right-w, var(--activity-w, 0px)) + 12px);
+  right: var(--hud-right-w);
 }
 
 /* Put the map action alongside its title on short displays. The directions
@@ -693,7 +692,7 @@
   --start: calc(var(--hud-left-w, 0px) + 12px);
   left: var(--start);
   transform: none;
-  width: clamp(280px, calc(100% - var(--start) - var(--hud-right-w, 0px) - 12px), var(--decision-w-wide, 560px));
+  width: clamp(280px, calc(100% - var(--start) - var(--hud-right-w)), var(--decision-w-wide, 560px));
 }
 
 /* Let the ingress text share its first line with the window controls. */

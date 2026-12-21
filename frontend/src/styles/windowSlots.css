@@ -18,11 +18,11 @@
  *   | left (300)        | action (340-420)    | centre (rest)        | right (300-460)        | Activity
  *   | chess-clock (top) | action / response   | decision             | map tools (48 high)    | rail
  *   | game-state        | move-route (foot)   | phase (from the      | decisions-column       |
- *   | chat (foot)       |                     |  action column on)   | turn-cards, turn-actions (foot)
+ *   | turn-cards        |                     |  action column on)   | chat (foot)            |
+ *   | turn-actions      |                     |                      |                        |
  *
- * Side columns end `--slot-dock-reserve` + gap above the window bottom (the folded hand bar), so
- * they never jump when the hand opens; the centre windows end above the measured hand
- * (`--hand-dock-clear`). Optional windows reserve their room only while mounted (`:has`).
+ * The left column ends above the folded hand bar. Centre and right windows clear the measured
+ * hand (`--hand-dock-clear`). Optional windows reserve their room only while mounted (`:has`).
  */
 
 :root {
@@ -59,21 +59,22 @@
   --slot-right-x: calc(var(--slot-free-w) - var(--slot-edge) - var(--slot-right-w));
   --slot-centre-end: calc(var(--slot-right-x) - var(--slot-gap));
 
-  /* Right column: map tools, the Decisions column, then the turn stack at the foot. The turn
-     panels publish their real top edges (--hud-action-top / --hud-card-top); without them the
-     caps below stand in. */
-  --slot-right-top: calc(var(--slot-top) + var(--slot-tools-h));
-  --slot-right-h: calc(var(--slot-bottom) - var(--slot-right-top));
-  --slot-turn-actions-max: calc(var(--slot-right-h) * 0.42);
-  --slot-turn-cards-max: calc(var(--slot-right-h) * 0.36);
-  --slot-turn-actions-top: var(--hud-action-top, calc(var(--slot-bottom) - var(--slot-turn-actions-max)));
-  --slot-turn-cards-top: var(--hud-card-top, calc(var(--slot-turn-actions-top) - 6px - var(--slot-turn-cards-max)));
-
-  /* Left column: the clock row on top and the chat at the foot, each only while shown. */
+  /* Left: leave a scrollable game-state band between the clock and the turn stack. */
   --slot-clock-h: 128px;
   --slot-clock-reserve: 0px;
-  --slot-chat-h: min(400px, calc(var(--slot-h) * 0.4));
+  --slot-left-h: calc(var(--slot-h) - var(--slot-clock-reserve));
+  --slot-turn-actions-max: min(420px, var(--slot-left-h) * 0.48);
+  --slot-turn-cards-max: min(230px, var(--slot-left-h) * 0.26);
+  --slot-turn-actions-top: var(--hud-action-top, calc(var(--slot-bottom) - var(--slot-turn-actions-max)));
+  --slot-turn-top: var(--slot-bottom);
+
+  /* Right: map tools, Decisions, chat. Events can push chat over the centred hand. */
+  --slot-right-top: calc(var(--slot-top) + var(--slot-tools-h));
+  --slot-right-bottom: min(var(--slot-bottom), var(--slot-centre-bottom));
+  --slot-right-h: calc(var(--slot-right-bottom) - var(--slot-right-top));
+  --slot-chat-h: min(400px, var(--slot-right-h) * 0.55);
   --slot-chat-reserve: 0px;
+  --hud-right-w: calc(var(--slot-right-inset) + var(--slot-gap));
   /* The closed chat: a round launcher in the same foot (T-0760). */
   --slot-chat-launcher: 40px;
 
@@ -97,22 +98,40 @@
         var(--slot-clock-reserve)
       )
   );
+  /* Where the readable minimum reaches the left column, stop above the turn controls. */
+  --slot-decision-clear: max(
+    calc(var(--vh-ui) - var(--slot-centre-bottom) - var(--slot-gap)),
+    clamp(0px, (var(--slot-action-x) - var(--slot-gap) - var(--slot-decision-left)) * 1000,
+      var(--vh-ui) - var(--slot-turn-top))
+  );
   /* The status phase panel never shares the screen with the action column's windows. */
   --slot-phase-w: calc(var(--slot-centre-end) - var(--slot-action-x));
+}
+
+:root:where([data-lh-max-940]) {
+  /* At laptop scale keep the first two initiative rows above the compact cards. */
+  --slot-turn-cards-max: min(96px, var(--slot-left-h) * 0.21);
+  --slot-turn-actions-max: min(310px, var(--slot-left-h) * 0.48);
 }
 
 :root:has([data-window-slot="chess-clock"]) {
   --slot-clock-reserve: calc(var(--slot-clock-h) + var(--slot-gap));
 }
 
+:root:has([data-window-slot="turn-actions"]) {
+  --slot-turn-top: calc(var(--slot-turn-actions-top) - 6px - var(--slot-turn-cards-max));
+}
+
 :root:has([data-window-slot="chat"]) {
   --slot-chat-reserve: calc(var(--slot-chat-h) + var(--slot-gap));
+  --hud-right-w: calc(var(--slot-right-inset) + var(--slot-left-w) + var(--slot-gap));
 }
 
 /* Closed chat: the launcher reserves only its own room (the unread badge overhangs it by 4 px,
    inside the gap). */
 :root:has([data-window-slot="chat"][data-chat-launcher]) {
   --slot-chat-reserve: calc(var(--slot-chat-launcher) + var(--slot-gap));
+  --hud-right-w: calc(var(--slot-right-inset) + var(--slot-chat-launcher) + var(--slot-gap));
 }
 
 :root:has([data-window-slot="move-route"]) {
@@ -132,7 +151,7 @@
 }
 
 [data-slot-frame="game-state"] {
-  --slot-game-state-h: calc(var(--slot-h) - var(--slot-clock-reserve) - var(--slot-chat-reserve));
+  --slot-game-state-h: calc(var(--slot-turn-top) - var(--slot-top) - var(--slot-clock-reserve) - var(--slot-gap));
   position: fixed;
   left: var(--slot-left-x);
   top: calc(var(--slot-top) + var(--slot-clock-reserve));
@@ -142,7 +161,7 @@
 
 /* Opened over the player areas: under their seat bar. */
 [data-slot-frame="game-state"][data-aside] {
-  --slot-game-state-h: calc(var(--slot-h) - var(--slot-clock-reserve) - var(--slot-chat-reserve) - 50px);
+  max-height: calc(var(--slot-game-state-h) - 50px);
   top: calc(var(--slot-top) + var(--slot-clock-reserve) + 50px);
 }
 
@@ -150,13 +169,18 @@
    cap (agenda variant) scrolls inside it. The panel itself is never capped - it clips its own
    overflow, so a cap there would cut its lower rows off unreachably (T-0740 review). */
 
-[data-window-slot="chat"] {
+[data-window-slot="turn-cards"] {
   position: fixed;
   left: var(--slot-left-x);
-  top: auto;
+  bottom: calc(var(--vh-ui) - var(--slot-turn-actions-top) + 6px);
+  max-height: var(--slot-turn-cards-max);
+}
+
+[data-window-slot="turn-actions"] {
+  position: fixed;
+  left: var(--slot-left-x);
   bottom: calc(var(--vh-ui) - var(--slot-bottom));
-  max-width: var(--slot-left-w);
-  max-height: var(--slot-chat-h);
+  max-height: var(--slot-turn-actions-max);
 }
 
 /* ── Action column ────────────────────────────────────────────────────────── */
@@ -193,6 +217,7 @@
    the centre column; the popup is at most that wide (`max-width: 100%`). */
 .window-slot-decision {
   --ds-modal-top: var(--slot-decision-top);
+  --hand-dock-clear: var(--slot-decision-clear);
   padding: var(--slot-decision-top) calc(var(--vw-ui) - var(--slot-centre-end))
     calc(var(--hand-dock-clear, var(--slot-dock-reserve)) + var(--slot-gap)) var(--slot-decision-left);
 }
@@ -217,28 +242,14 @@
   right: var(--slot-right-inset);
   top: var(--slot-right-top);
   width: min(var(--decision-w, 460px), var(--slot-right-w));
-  max-height: max(
-    96px,
-    calc(min(var(--slot-turn-actions-top), var(--slot-turn-cards-top)) - var(--slot-right-top) - var(--slot-gap))
-  );
+  max-height: calc(var(--slot-right-h) - var(--slot-chat-reserve));
 }
 
-/* A concurrent trading table needs the full height beside the turn controls (lower screens). */
-:where(html[data-lh-max-1200]) [data-window-slot="decisions-column"]:not([data-collapsed]):has([data-transaction-title]) {
-  right: calc(var(--hud-right-w, var(--activity-w, 0px)) + var(--slot-gap));
-  max-height: calc(var(--slot-centre-bottom) - var(--slot-right-top));
-}
-
-[data-window-slot="turn-cards"] {
+[data-window-slot="chat"] {
   position: fixed;
   right: var(--slot-right-inset);
-  bottom: calc(var(--vh-ui) - var(--slot-turn-actions-top) + 6px);
-  max-height: var(--slot-turn-cards-max);
-}
-
-[data-window-slot="turn-actions"] {
-  position: fixed;
-  right: var(--slot-right-inset);
-  bottom: calc(var(--vh-ui) - var(--slot-bottom));
-  max-height: var(--slot-turn-actions-max);
+  top: auto;
+  bottom: calc(var(--vh-ui) - var(--slot-right-bottom));
+  max-width: var(--slot-left-w);
+  max-height: var(--slot-chat-h);
 }

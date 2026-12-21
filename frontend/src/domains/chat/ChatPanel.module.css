@@ -1,6 +1,5 @@
 /* Table chat (RULES.md 47.6). Above the Council window (2700), below modal windows (3000).
-   Both the launcher and the panel sit in the `chat` slot - the foot of the left column, above
-   the folded hand bar (`styles/windowSlots.css`); this file keeps only the look. */
+   The launcher and panel share the right foot above the hand (`styles/windowSlots.css`). */
 
 /* Place: `styles/windowSlots.css`, slot `chat` (T-0760). */
 .launcher {
@@ -65,7 +64,7 @@
   text-align: center;
 }
 
-/* Place and height cap (the foot of the left column): `styles/windowSlots.css`, slot `chat`. */
+/* Place and height cap (the foot of the right column): `styles/windowSlots.css`, slot `chat`. */
 .panel {
   position: fixed;
   z-index: var(--z-chat-panel, 2750);

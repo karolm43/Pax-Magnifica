@@ -6,7 +6,7 @@ import {
   layoutViewportSize,
 } from "@/utils/layoutViewport";
 
-/** The tactical window (its smallest height) and the chat button under it, at the left edge. */
+/** Minimum room for the tactical window and the folded tabs below it. */
 const TACTICAL_ROOM = 460;
 
 /** Whether the tactical window stands in its place at the left edge, under the phase panel. */

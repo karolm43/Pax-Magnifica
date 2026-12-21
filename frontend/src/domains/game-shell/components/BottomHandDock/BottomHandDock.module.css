@@ -17,19 +17,14 @@
   z-index: var(--z-bottom-dock, 3050);
   /*
    * T-0847: the dock is ALWAYS centred on the viewport and keeps its width when the Activity
-   * rail opens; on narrow screens the rail may cover its right edge. One symmetric side-clear
-   * keeps the left column (--hud-left-w) and the action-column window (--hud-right-w) clear;
-   * --activity-w is deliberately not an input. The width gives way to the side-clear, but a
+   * rail opens. Reserve the widest rail (380px + gap) or the tactical window, whichever
+   * is wider. The width gives way to the side-clear, but a
    * 300px floor (capped by the viewport - 24px) keeps the hand from disappearing when a side
-   * slot reaches half the screen; at those narrow widths the dock may sit under a side slot
-   * (T-0849 moves the turn panels left). The fan scrolls inside whatever remains (cue in
+   * slot reaches half the screen; at those narrow widths the dock may sit under a side slot.
+   * The fan scrolls inside whatever remains (cue in
    * `.fanMore`); below ~420px the header sheds its emblem/labels (container queries below).
    */
-  --dock-side: max(
-    332px,
-    calc(var(--hud-left-w, 0px) + 12px),
-    calc(var(--hud-right-w, 0px) + 12px)
-  );
+  --dock-side: max(392px, calc(var(--hud-left-w, 0px) + 12px));
   --dock-w: min(880px, max(min(300px, calc(100% - 24px)), calc(100% - 2 * var(--dock-side))));
   left: calc(50% - var(--dock-w) / 2);
   width: var(--dock-w);

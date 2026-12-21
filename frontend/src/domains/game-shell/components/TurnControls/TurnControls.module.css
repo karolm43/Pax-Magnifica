@@ -2,25 +2,17 @@
  * Sterowanie turą — „rzeczy przed graczem". Dwie przypięte strefy:
  *   .cardZone   (lewy dół)  — karta strategii jako duży obrazek, lekko przechylona,
  *                             z poświatą w barwie karty; prostuje się i unosi na hover.
- *   .actionZone (prawy dół) — elegancki panel akcji tury (nagłówek + przyciski
+ *   .actionZone (lewy dół) — elegancki panel akcji tury (nagłówek + przyciski
  *                             z ikonami, poświatą i stagger-animacją wejścia).
  * --sc-hue = barwa karty strategii (HEX). --i = indeks karty (kaskada wejścia).
  * --d = opóźnienie wejścia przycisku.
  */
 
-/* ===================== STREFA KARTY (prawy dół, przy przyciskach) =========
- * Karta siedzi MIĘDZY ręką (dok na środku dołu) a panelem przycisków (prawy
- * róg) — kotwiczona do PRAWEJ krawędzi, tuż na lewo od panelu akcji. Offset =
- * szerokość panelu przycisków (~212px min + 22px margines + odstęp). Ustawiona
- * do prawej (align: flex-end), żeby „dociskała się" do panelu przycisków.
- */
 .cardZone {
-  /* Place (right column, 6 px above the turn panel's top edge): `styles/windowSlots.css`,
+  /* Place (left column, 6 px above the turn panel's top edge): `styles/windowSlots.css`,
      slot `turn-cards` (T-0740). */
   position: fixed;
-  width: max-content;
-  min-width: 268px;
-  padding-right: 64px;
+  width: var(--slot-left-w);
   z-index: 200;
   display: flex;
   flex-direction: column;
@@ -41,8 +33,7 @@
    `:not([data-collapsed])`: minimised to its banner the table no longer slices anything, so
    the slot comes back. The React flag `data-strategy-table` (TurnControls.tsx, same selector)
    hides it too and makes it inert / untourable while hidden.
-   `visibility` rather than `display`: the box keeps its size, so the `--hud-right-w` slot it
-   publishes stays true and the hand does not jump. */
+   `visibility` keeps the left stack stable while the table is up. */
 :global(body:has([data-decision-zone][data-tutorial-id="strategy-cards"]:not([data-collapsed])))
   .cardZone,
 .cardZone[data-strategy-table] {
@@ -94,6 +85,9 @@
 
 .cards {
   display: flex;
+  /* Three held cards share the same row, including beside the compact grip. */
+  max-width: 100%;
+  min-width: 0;
   align-items: flex-end;
   gap: 8px;
   pointer-events: auto;
@@ -109,7 +103,7 @@
 
 /* Wspólna wysokość slotu/karty. */
 .cardZone {
-  --card-h: clamp(154px, calc(19vh / var(--ui-scale)), 228px);
+  --card-h: calc(var(--slot-turn-cards-max) - 34px);
 }
 
 /*
@@ -120,6 +114,7 @@
  */
 .slot {
   position: relative;
+  min-width: 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -354,18 +349,8 @@
   pointer-events: none;
 }
 
-/* Opened from its tab in the areas view: over the tab (navigation/FoldTab). */
-.cardZone[data-aside] {
-  bottom: calc(calc(100vh / var(--ui-scale)) - var(--hud-action-top, calc(100vh / var(--ui-scale))) + 6px);
-}
-
-.actionZone[data-aside] {
-  bottom: 42px;
-}
-
-/* ====================== STREFA PRZYCISKÓW (prawy dół) ====================== */
 .actionZone {
-  /* Place and height cap (the foot of the right column): `styles/windowSlots.css`, slot
+  /* Place and height cap (the foot of the left column): `styles/windowSlots.css`, slot
      `turn-actions` (T-0740). */
   position: fixed;
   overflow-y: auto;
@@ -377,7 +362,7 @@
      zawijają się w tej szerokości, nie rozpychają boxa). W fazie akcji przyciski
      i slot podpowiedzi są zawsze wyrenderowane (T-0634), a poza moją turą są tylko
      wyłącznie — rozmiar boxa nie zależy od tego, czyj jest ruch. */
-  width: 268px;
+  width: var(--slot-left-w);
   max-width: calc(calc(100vw / var(--ui-scale)) - 16px);
   padding: 12px;
   animation: zoneRise 0.42s var(--ds-ease) both;
@@ -691,7 +676,7 @@
 @keyframes zoneRise {
   from {
     opacity: 0;
-    transform: translateY(18px);
+    transform: translateY(min(8px, var(--slot-gap)));
   }
   to {
     opacity: 1;
@@ -717,15 +702,7 @@
 }
 
 /* ============================== Responsywność ============================= */
-:global(.mobile) .cardZone {
-  right: 140px;
-  bottom: 10px;
-  --card-h: clamp(120px, calc(20vh / var(--ui-scale)), 180px);
-}
-
 :global(.mobile) .actionZone {
-  right: 10px;
-  bottom: 10px;
   min-width: 0;
   padding: 10px;
 }
@@ -755,9 +732,7 @@
   }
 }
 
-/* Niski ekran (laptop 768-900 px): mniejsza karta strategii i ciaśniejsze przyciski -
-   panel akcji i karta mieszczą się nad dolną krawędzią, nie wchodzą pod rękę ani centrum
-   decyzji (sloty HUD: hooks/useHudMetric.ts). */
+/* Strategy-card caption, also visible on the compact row. */
 .summary {
   width: 100%;
   padding-block: 4px;
@@ -771,14 +746,44 @@
   overflow-wrap: anywhere;
 }
 
-:where(:global(html[data-lh-max-900])) .dragGrip {
-  height: 16px;
-  margin-bottom: 4px;
+.moreBelow {
+  position: sticky;
+  bottom: 0;
+  flex: 0 0 0;
+  margin-top: -8px;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  pointer-events: none;
 }
-:where(:global(html[data-lh-max-900])) .summary {
+
+/* A side grip leaves the full row height for the card titles and artwork. */
+:where(:global(html[data-lh-max-940])) .cardZone {
+  --card-h: var(--slot-turn-cards-max);
+  flex-direction: row;
+  gap: 6px;
+}
+:where(:global(html[data-lh-max-940])) .dragGrip {
+  width: 18px;
+  height: auto;
+  margin: 0;
+}
+:where(:global(html[data-lh-max-940])) .dragGrip > span {
+  width: 3px;
+  height: 24px;
+}
+:where(:global(html[data-lh-max-940])) .cards {
+  flex: 1;
+  justify-content: center;
+}
+:where(:global(html[data-lh-max-940])) .slot {
+  width: 134px;
+}
+:where(:global(html[data-lh-max-940])) .summary {
   font-size: var(--text-data);
+  padding-block: 2px;
 }
-:where(:global(html[data-lh-max-900])) .playOverlay {
+:where(:global(html[data-lh-max-940])) .playOverlay {
   inset: auto 0 0;
   grid-auto-flow: column;
   place-items: center;
@@ -788,10 +793,34 @@
   color: var(--ds-ink-hi);
 }
 
-:where(:global(html[data-lh-max-900])) .actionBtns > .tile {
-  padding-block: 6px;
+:where(:global(html[data-lh-max-940])) .actionZone {
+  padding: 6px 8px;
+  gap: 4px;
 }
-
-:where(:global(html[data-lh-max-900])) .hintSlot {
-  min-height: 34px;
+:where(:global(html[data-lh-max-940])) .actionHead {
+  row-gap: 2px;
+  padding-block: 0 3px;
+}
+:where(:global(html[data-lh-max-940])) .actionBtns {
+  gap: 4px;
+}
+:where(:global(html[data-lh-max-940])) .row,
+:where(:global(html[data-lh-max-940])) .tacticalLive {
+  --ds-btn-h: var(--ds-btn-h-sm);
+  min-height: var(--ds-btn-h-sm);
+}
+:where(:global(html[data-lh-max-940])) .actionBtns > .tile {
+  padding-block: 3px;
+  gap: 2px;
+}
+:where(:global(html[data-lh-max-940])) .tools,
+:where(:global(html[data-lh-max-940])) .hint,
+:where(:global(html[data-lh-max-940])) .hintPassed {
+  padding-top: 3px;
+}
+:where(:global(html[data-lh-max-940])) .hintSlot {
+  min-height: 38px;
+}
+:where(:global(html[data-lh-max-940])) .moreBelow {
+  margin-top: -4px;
 }

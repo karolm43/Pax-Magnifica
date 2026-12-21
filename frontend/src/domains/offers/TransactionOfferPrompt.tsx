@@ -151,7 +151,7 @@ function OwnerTables({
               </>
             }
             title={
-              <b className={styles.title} data-transaction-title>
+              <b className={styles.title}>
                 {t.prefilled ? "Confirm your Trade deal with " : own ? "Waiting for " : null}
                 <PlayerTag playerId={t.partner} size={18} fallback={from} />
                 {t.prefilled

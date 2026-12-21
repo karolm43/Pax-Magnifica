@@ -23,14 +23,14 @@
  *    height 440 (resizable up to 680 x 896 by hand).
  *  - phase: StatusPhasePanel computes its own frame - 1100 x 600 at 1920x1080
  *    (frame-w min(1100, 1920 - 2 * 312, ...) = 1100; frame-h min(600, 1014 - 116) = 600).
- *  - decisions-column 460 x 544: .stack width var(--decision-w) = 460, max-height with the HUD
- *    fallbacks min(1080 - 360, 1080) - 164 - 12 = 544.
- *  - turn-cards 268 x 240: .cardZone min-width 268; drag grip 28 + 6 gap + card slot
- *    clamp(154, 19vh, 228) = 205.2 -> ~240.
- *  - turn-actions 268 x 340: .actionZone width 268; the full action-phase buttons measured ~340
- *    (its max-height cap is 976 - 198 = 778).
+ *  - decisions-column 460 x 544: .stack width var(--decision-w); the right band less the
+ *    chat panel or launcher's reserve caps its height.
+ *  - turn-cards 300 x 230: left column width, capped at 26% of the band below the clock
+ *    (compact: 21%, at most 96px including the side grip).
+ *  - turn-actions 300 x 408: same width; measured with testing tools and hint. The cap is
+ *    48% of the band below the clock, at most 420px (compact: 310px).
  *  - game-state 300 x 480: GameStatePanel .panel width 300; expanded phase body measured ~480
- *    (the overlay cap is 976 - 88 = 888).
+ *    (the overlay ends above the turn cards).
  *  - chat 340 x 400: ChatPanel .panel width min(340px, ...) and height min(400px, 60vh) = 400.
  *  - chess-clock 560 x 70: ChessClockPanel .bar with 8 seats (8 * 64 px + gaps + padding) and
  *    its two text lines.
@@ -82,8 +82,8 @@ const SLOT_SIZES: Record<WindowSlotId, { width: number; height: number }> = {
   response: { width: 420, height: 440 },
   phase: { width: 1100, height: 600 },
   "decisions-column": { width: 460, height: 544 },
-  "turn-cards": { width: 268, height: 240 },
-  "turn-actions": { width: 268, height: 340 },
+  "turn-cards": { width: 300, height: 230 },
+  "turn-actions": { width: 300, height: 408 },
   "game-state": { width: 300, height: 480 },
   chat: { width: 340, height: 400 },
   "chess-clock": { width: 560, height: 70 },

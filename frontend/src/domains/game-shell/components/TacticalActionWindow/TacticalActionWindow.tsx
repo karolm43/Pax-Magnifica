@@ -112,8 +112,7 @@ export function TacticalActionWindow() {
     <>
       {aside && (
         <FoldTab
-          side="left"
-          upper
+          slot="tactical"
           name="Tactical action"
           target="tactical-action"
           open={!folded}

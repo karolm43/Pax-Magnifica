@@ -48,7 +48,7 @@ function clock(at: number): string {
 }
 
 /**
- * The closed chat (T-0760): a round button in the chat slot - the foot of the left column, where
+ * The closed chat (T-0760): a round button in the chat slot - the foot of the right column, where
  * the panel opens (`styles/windowSlots.css`, `[data-chat-launcher]` reserves only its own room).
  * Exported for /dev/slots, which measures it through the same slot.
  */

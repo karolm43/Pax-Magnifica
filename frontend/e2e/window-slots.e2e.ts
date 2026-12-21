@@ -60,7 +60,7 @@ const VIEWPORTS = [
 
 // `?chat=closed` swaps the chat panel for the closed-chat launcher in the same slot (T-0760),
 // so the launcher goes through every check (a)-(e) as the `chat` box. Without the Activity rail:
-// the launcher is in the left column, and the rail combos are already covered above.
+// the rail combos with the wider open panel are already covered above.
 const QUERIES = [
   "",
   "?banner=1",
@@ -249,7 +249,7 @@ test.describe("window slot layout (T-0741)", () => {
     } finally {
       writeSummary(failures, decisionMinEdgeClamp, sweepError);
     }
-    // The closed chat really is the launcher, inside the left column (T-0760).
+    // The closed chat really is the launcher, inside the right column.
     await page.setViewportSize({ width: 1920, height: 1080 });
     await openSlots(page, "?chat=closed");
     const launcher = page.getByRole("button", { name: "Open chat (3 unread)" });
@@ -257,18 +257,17 @@ test.describe("window slot layout (T-0741)", () => {
     const launcherBox = await launcher.boundingBox();
     expect(launcherBox, "launcher rendered").not.toBeNull();
     if (launcherBox) {
-      const leftColumn = await page.evaluate(() => {
+      const rightColumn = await page.evaluate(() => {
         const el = document.createElement("div");
         el.style.cssText =
-          "position:absolute;visibility:hidden;left:var(--slot-left-x);width:var(--slot-left-w)";
+          "position:absolute;visibility:hidden;left:var(--slot-right-x);width:var(--slot-right-w)";
         document.documentElement.appendChild(el);
-        const style = getComputedStyle(el);
-        const box = { x: Number.parseFloat(style.left), w: Number.parseFloat(style.width) };
+        const { x, width } = el.getBoundingClientRect();
         el.remove();
-        return box;
+        return { x, width };
       });
-      expect(launcherBox.x).toBeGreaterThanOrEqual(leftColumn.x - 1);
-      expect(launcherBox.x + launcherBox.width).toBeLessThanOrEqual(leftColumn.x + leftColumn.w + 1);
+      expect(launcherBox.x).toBeGreaterThanOrEqual(rightColumn.x - 1);
+      expect(launcherBox.x + launcherBox.width).toBeLessThanOrEqual(rightColumn.x + rightColumn.width + 1);
     }
     console.log(
       `decision-minimum edge-clamp exception used by: ${

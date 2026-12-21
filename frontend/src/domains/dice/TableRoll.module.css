@@ -1,7 +1,9 @@
 /* Result of a roll outside combat (Fracture, action cards) - shown AFTER the dice land. */
 .toast {
   position: fixed;
-  left: 50%;
+  left: var(--slot-action-x);
+  right: var(--hud-right-w);
+  margin-inline: auto;
   /* Above the hand dock, whatever its height (BottomHandDock publishes --hand-dock-clear), so
      the result never lies on the hand cards (PT-06). Fallback is the canonical folded-bar
      height, 54px, shared with every other --hand-dock-clear consumer (T-0520; was 84px). */
@@ -10,27 +12,13 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  max-width: min(calc(92vw / var(--ui-scale)), 520px);
+  max-width: 520px;
   padding: 12px 16px;
   color: #e5e7eb;
   border: 1px solid rgb(var(--ds-cta-rgb) / 0.55);
   border-radius: 12px;
   background: linear-gradient(180deg, rgb(16 20 33 / 0.96), rgb(8 11 19 / 0.96));
   box-shadow: 0 10px 34px rgb(0 0 0 / 0.55);
-  /* Centred over the window - but shifted left by however much its right edge would pass the
-     strategy-card slot (.actionZone publishes their shared edge as --hud-right-w): at 1366 with two
-     cards the centred toast's right edge reached into the slot whenever the dock was folded
-     (T-0520). 272px = half the 520px max-width + the 12px gap to the slot; the cap keeps the
-     left edge on screen. With no slot published the shift is 0 and the toast stays centred.
-     (toastIn animates the separate `translate` property, so this transform is untouched.) */
-  transform: translateX(
-    calc(
-      -50% - min(
-          max(0px, calc(var(--hud-right-w, 0px) + 272px - calc(50vw / var(--ui-scale)))),
-          max(0px, calc(calc(50vw / var(--ui-scale)) - 268px))
-        )
-    )
-  );
   animation: toastIn 0.35s ease-out both;
 }
 

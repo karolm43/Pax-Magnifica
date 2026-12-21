@@ -53,15 +53,10 @@
 }
 
 /* Hand ------------------------------------------------------------------ */
-/*
- * The chip shares the bottom-right corner with the turn panel (TurnControls .actionZone), which
- * publishes its top edge as `--hud-action-top` (hooks/useHudMetric.ts) while it stands in its
- * default place. The chip stands 12 px above that edge, so neither covers the other (PT-05). A
- * moved or folded panel gives the slot back and the chip returns to the corner.
- */
+/* Below the chat slot, in the folded hand's side margin. */
 .hand,
 .handPanel {
-  --hand-chip-bottom: max(16px, calc(calc(100vh / var(--ui-scale)) - var(--hud-action-top, calc(100vh / var(--ui-scale))) + 12px));
+  --hand-chip-bottom: 12px;
 }
 
 .hand {
@@ -175,16 +170,8 @@
    the list scrolls inside it. */
 .handPanel {
   /*
-   * Placement (T-0520 attempt 2): the panel STRETCHES between a top and a bottom edge - no height
-   * or max-height is declared, so no calc can go negative and invalidate to `none`.
-   *   bottom = just above the chip (chip ~48px + 6px gap), but never lower than 120px below the
-   *            top bar (+8px), and never below 8px from the viewport bottom;
-   *   top    = below the top bar (+8px), raised only to cap the height at 520px.
-   * Normal case: the panel opens above the chip at up to 520px tall, shrinking as the chip rises
-   * (a tall turn panel leaves it short - its body scrolls). Only when the chip itself is within
-   * ~120px of the top bar does the bottom cap engage: the panel then anchors under the top bar at
-   * a usable 120px height, extending DOWN over the chip area - the user opened it, its own header
-   * closes it, and the chip it covers is its own toggle.
+   * Stretch above the chip to at most 520px. When less than 120px is available,
+   * keep the panel below the top bar and let it cover its own toggle.
    */
   --hand-panel-bottom: max(
     8px,

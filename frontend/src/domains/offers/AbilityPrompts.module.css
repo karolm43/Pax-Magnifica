@@ -1,11 +1,6 @@
-/* Centrum decyzji: prawy GÓRNY róg pod paskiem narzędzi mapy. Prawy dół zajmują panele
-   karty strategii (`cardZone`) i akcji (`actionZone`) z TurnControls - kolumna kończy się NAD
-   ich górną krawędzią (sloty HUD `--hud-action-top` / `--hud-card-top`, zapas ~360px bez nich).
-   Za długa treść przewija się wewnątrz, a stopka karty decyzji jest przyklejona do dołu.
-   An open reaction banner owns the top slot: the column starts below it (`--banner-slot-h`,
-   T-0434/T-0435). */
+/* Decisions sit below the banner and map tools, above chat and beside Events. */
 .stack {
-  /* Place, width and the free height above the turn panel (anything longer scrolls with a
+  /* Place, width and the free height above chat (anything longer scrolls with a
      "More below" cue, T-0496): `styles/windowSlots.css`, slot `decisions-column` (T-0740). */
   position: fixed;
   z-index: var(--z-app-modal, 3500);

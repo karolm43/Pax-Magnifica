@@ -1455,7 +1455,7 @@ function GameStatePanelContent({
     <>
       {aside && (
         <FoldTab
-          side="left"
+          slot="phase"
           name="Phase panel"
           target={TUTORIAL_TARGETS.phasePanel}
           open={!folded}

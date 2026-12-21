@@ -34,7 +34,7 @@ function Panel() {
   return (
     <>
       {aside && (
-        <FoldTab side="right" name="Turn panel" open={!folded} onToggle={toggle} icon={null}>
+        <FoldTab slot="turn" name="Turn panel" open={!folded} onToggle={toggle} icon={null}>
           Your turn
         </FoldTab>
       )}
@@ -61,6 +61,7 @@ describe("panels in the areas view", () => {
     act(() => setTableView("areas"));
     expect(panel()).toBeNull();
     const tab = screen.getByRole("button", { name: "Turn panel" });
+    expect(tab).toHaveAttribute("data-fold-slot", "turn");
     expect(tab).toHaveAttribute("aria-expanded", "false");
     fireEvent.click(tab);
     expect(panel()).toBeInTheDocument();

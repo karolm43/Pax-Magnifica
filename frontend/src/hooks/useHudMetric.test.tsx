@@ -36,7 +36,7 @@ beforeEach(() => {
   events.length = 0;
   observers.length = 0;
   sizes["--hud-left-w"] = 400;
-  sizes["--hud-right-w"] = 1200;
+  sizes["--hud-gsp-bottom"] = 1200;
   vi.stubGlobal("ResizeObserver", FakeResizeObserver);
   const set = document.documentElement.style.setProperty.bind(document.documentElement.style);
   vi.spyOn(document.documentElement.style, "setProperty").mockImplementation((name, next) => {
@@ -48,7 +48,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
-  for (const name of ["--hud-left-w", "--hud-right-w", "--hud-action-top"] as HudMetric[]) {
+  for (const name of ["--hud-left-w", "--hud-gsp-bottom", "--hud-action-top"] as HudMetric[]) {
     document.documentElement.style.removeProperty(name);
   }
 });
@@ -58,19 +58,19 @@ describe("useHudMetric", () => {
     render(
       <>
         <Panel name="--hud-left-w" />
-        <Panel name="--hud-right-w" />
+        <Panel name="--hud-gsp-bottom" />
       </>,
     );
     // One task, one flush: reads of both panels, then both variables.
     await act(async () => {});
     expect(events).toEqual([
       "read--hud-left-w",
-      "read--hud-right-w",
+      "read--hud-gsp-bottom",
       "write--hud-left-w",
-      "write--hud-right-w",
+      "write--hud-gsp-bottom",
     ]);
     expect(value("--hud-left-w")).toBe("400px");
-    expect(value("--hud-right-w")).toBe("1200px");
+    expect(value("--hud-gsp-bottom")).toBe("1200px");
   });
 
   it("measures again on a real change of size, not on every render", async () => {
@@ -92,7 +92,7 @@ describe("useHudMetric", () => {
     expect(value("--hud-left-w")).toBe("520px");
   });
 
-  it("re-measures after a transform-only entrance settles (the 18 px zoneRise, T-0520)", async () => {
+  it("re-measures after a transform-only entrance settles (T-0520)", async () => {
     // A mounted panel whose rectangle MOVES without resizing: measured mid-rise its top is 18 px too
     // low, and neither ResizeObserver nor resize fires for a transform - only animationend tells us
     // the final rectangle is in place. The chip above the turn panel used to overlap it by ~6 px.

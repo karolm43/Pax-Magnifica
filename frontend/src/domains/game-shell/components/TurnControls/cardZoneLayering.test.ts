@@ -45,8 +45,7 @@ describe("the strategy-card table never slices the own slot (PT-04)", () => {
     expect(css, "the CSS hides on the same state-flag selector").toContain(SELECTOR);
     const rule = /body:has\([^)]*\)\)[\s\S]*?\.cardZone[^{]*\{([^}]*)\}/.exec(css);
     expect(rule, "body:has(<table state flags>) .cardZone rule").not.toBeNull();
-    // `visibility`, not `display`: the box keeps its size, so --hud-right-w (window width minus the
-    // slot's left edge) stays true and the hand does not jump while the slot is hidden.
+    // Keep the left stack stable while the strategy table is up.
     expect(rule?.[1]).toMatch(/visibility:\s*hidden/);
     expect(rule?.[1]).not.toMatch(/display:\s*none/);
     // Never the accessible name again (a rename must not silently un-hide the slot).
@@ -71,14 +70,26 @@ describe("the strategy-card table never slices the own slot (PT-04)", () => {
     expect(source).not.toMatch(/\{\.\.\.tutorialTarget\(TUTORIAL_TARGETS\.ownStrategyCard\)\}/);
   });
 
+  it("keeps the turn panel entrance inside the gap above the folded hand", () => {
+    expect(read("./TurnControls.module.css")).toMatch(
+      /@keyframes zoneRise\s*\{\s*from\s*\{[^}]*translateY\(min\(8px, var\(--slot-gap\)\)\)/,
+    );
+  });
+
+  it("allows three strategy cards to shrink inside the column and beside the compact grip", () => {
+    const css = read("./TurnControls.module.css");
+    expect(css).toMatch(/\.cards \{[^}]*max-width: 100%;[^}]*min-width: 0;/);
+    expect(css).toMatch(/\.slot \{[^}]*min-width: 0;/);
+    expect(css).toMatch(/data-lh-max-940\]\)\) \.cards \{[^}]*flex: 1;/);
+  });
+
   it("the hand dock is always centred on the viewport and ignores --activity-w (T-0847)", () => {
     const raw = read("../BottomHandDock/BottomHandDock.module.css");
     const dock = raw.replace(/\/\*[\s\S]*?\*\//g, "");
     const rule = /\.dock\s*\{([^}]*)\}/.exec(dock)?.[1] ?? "";
     // Symmetric side-clear keeps the left column and the action-column window clear.
-    expect(rule).toMatch(
-      /--dock-side:\s*max\([\s\S]*--hud-left-w[\s\S]*--hud-right-w/,
-    );
+    expect(rule).toMatch(/--dock-side:\s*max\([\s\S]*--hud-left-w/);
+    expect(rule).not.toContain("--hud-right-w");
     // Width = min(880px, max(300px floor capped by viewport - 24px, viewport - 2 * side-clear));
     // centred by half of the remaining gap. The floor keeps the hand from collapsing to 0px when
     // a side slot reaches half the viewport (at those widths the dock may sit under a side slot).

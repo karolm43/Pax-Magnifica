@@ -85,17 +85,27 @@ describe("window slot default places (T-0740)", () => {
     expect(slots).toMatch(
       /--slot-decision-left:\s*max\(\s*var\(--slot-edge\),\s*min\(var\(--slot-centre-x\), calc\(var\(--slot-centre-end\) - var\(--slot-decision-min\)\)\)\s*\)/,
     );
-    // It ends at the right column (never over the turn stack or the Decisions column's corner).
+    // It ends at the right column (never over chat or the Decisions column's corner).
     expect(block(slots, SLOT_SELECTOR.decision)).toMatch(/calc\(var\(--vw-ui\) - var\(--slot-centre-end\)\)/);
     // The left column's clock is not a waiting window.
     expect(DECISION_MAY_COVER).not.toContain("chess-clock");
     expect(slots).toMatch(/clamp\(\s*0px,[\s\S]*?var\(--slot-clock-reserve\)\s*\)/);
   });
 
+  it("keeps both turn slots on the left and reserves the right foot for chat", () => {
+    for (const id of ["turn-cards", "turn-actions"] as const) {
+      const panel = block(slots, SLOT_SELECTOR[id]);
+      expect(panel).toContain("left: var(--slot-left-x)");
+      expect(panel).not.toContain("right:");
+    }
+    expect(block(slots, SLOT_SELECTOR.chat)).toContain("right: var(--slot-right-inset)");
+    expect(block(slots, SLOT_SELECTOR["decisions-column"])).toContain("var(--slot-chat-reserve)");
+  });
+
   it("keeps a tall game-state panel reachable: the capped frame scrolls, the clipping panel is uncapped", () => {
     const frame = block(slots, SLOT_SELECTOR["game-state"]);
     expect(frame).toMatch(
-      /--slot-game-state-h:\s*calc\(var\(--slot-h\) - var\(--slot-clock-reserve\) - var\(--slot-chat-reserve\)\)/,
+      /--slot-game-state-h:\s*calc\(var\(--slot-turn-top\) - var\(--slot-top\) - var\(--slot-clock-reserve\) - var\(--slot-gap\)\)/,
     );
     expect(frame).toMatch(/max-height:\s*var\(--slot-game-state-h\)/);
     // The frame is the scroller (MapUI .gameStateOverlay) ...
