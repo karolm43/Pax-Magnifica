@@ -162,7 +162,7 @@ export function cuesForEntry(entry: ActivityEntry, ctx: CueContext): Cue[] {
         cues.push({ kind: "voice", player: a.actor_id, category: "joke" });
       }
       break;
-    case "transaction.proposed":
+    case "transaction.opened":
       if (isMe(a.target_id, ctx) && !isMe(a.actor_id, ctx)) cues.push({ kind: "transmission" });
       break;
     case "phase.start":

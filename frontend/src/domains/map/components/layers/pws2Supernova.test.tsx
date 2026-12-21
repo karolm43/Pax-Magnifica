@@ -87,7 +87,7 @@ const entry = (seq: number, facts: ActivityFact[]): ActivityEntry => ({
   created_at: null,
   activity: {
     kind: "combat",
-    action: "combat.assign_hits",
+    action: "update",
     actor_id: "p1",
     target_id: "p2",
     subject: null,

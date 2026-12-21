@@ -6,7 +6,7 @@ function activity(actor_id: string | null, kind: Activity["kind"] = "tactical"):
   return {
     kind,
     actor_id,
-    action: "test",
+    action: "update",
     target_id: null,
     subject: null,
     detail: null,

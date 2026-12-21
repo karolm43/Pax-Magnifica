@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ActivityEntry, ActivityFact } from "@/api/useBoardEditor";
+import type { ActivityEntry, ActivityFact, ActivityKind } from "@/api/useBoardEditor";
 import type { Tile } from "@/entities/game/types";
 import {
   HERO_BOARD_FX,
@@ -18,14 +18,14 @@ const fact = (f: Partial<ActivityFact> & { type: string }): ActivityFact => ({
   ...f,
 });
 
-function entry(facts: ActivityFact[], kind = "component"): ActivityEntry {
+function entry(facts: ActivityFact[], kind: ActivityKind = "misc"): ActivityEntry {
   return {
     seq: 44,
     is_current: true,
     created_at: null,
     activity: {
       kind,
-      action: "faction-component.play",
+      action: "component.use",
       actor_id: "p1",
       target_id: null,
       subject: null,
@@ -34,7 +34,7 @@ function entry(facts: ActivityFact[], kind = "component"): ActivityEntry {
       phase: "action",
       facts,
     },
-  } as ActivityEntry;
+  };
 }
 
 const tile = (position: string): Tile =>

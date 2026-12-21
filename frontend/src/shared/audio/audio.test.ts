@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Activity, ActivityEntry } from "@/api/useBoardEditor";
+import type { Activity, ActivityAction, ActivityEntry } from "@/api/useBoardEditor";
 import { buildPlaylists, findMenuTheme, musicMoodOf, tracksFor } from "./music";
 import { soundForClick } from "./uiSounds";
 import { battleLines, cuesForEntry, type CueContext } from "./voiceCues";
@@ -87,7 +87,7 @@ describe("cuesForEntry", () => {
 
   it("Yin: utrata flagowca (Van Hauge) daje kwestię bomb, Devotion już nie", () => {
     const yin = ctx({ factionOf: (pid) => (pid === "p4" ? "yin" : (factions[pid] ?? null)) });
-    const loss = (action: string) =>
+    const loss = (action: ActivityAction) =>
       entry({
         kind: "combat",
         action,
@@ -136,8 +136,12 @@ describe("cuesForEntry", () => {
   });
 
   it("propozycja transakcji do mnie -> transmisja; faza agendy -> przejście + transmisja", () => {
-    const offer = entry({ kind: "economy", action: "transaction.proposed", actor_id: "p1", target_id: "p2" });
+    const offer = entry({ kind: "economy", action: "transaction.opened", actor_id: "p1", target_id: "p2" });
     expect(cuesForEntry(offer, ctx())).toContainEqual({ kind: "transmission" });
+    const openerIsMe = entry({ kind: "economy", action: "transaction.opened", actor_id: "p2", target_id: "p1" });
+    expect(cuesForEntry(openerIsMe, ctx()).some((c) => c.kind === "transmission")).toBe(false);
+    const thirdParty = entry({ kind: "economy", action: "transaction.opened", actor_id: "p1", target_id: "p3" });
+    expect(cuesForEntry(thirdParty, ctx()).some((c) => c.kind === "transmission")).toBe(false);
     const agenda = entry({ kind: "turn", action: "phase.start", subject: "agenda.readyToFlip" });
     expect(cuesForEntry(agenda, ctx())).toEqual([{ kind: "ui", name: "transition" }, { kind: "transmission" }]);
   });

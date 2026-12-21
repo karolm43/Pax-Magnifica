@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ActivityEntry, ActivityFact } from "@/api/boardQueries";
+import type { ActivityAction, ActivityEntry, ActivityFact } from "@/api/boardQueries";
 import type { GameData } from "@/entities/game/types";
 import type { EntityStack } from "@/entities/positioning";
 import type { LiveMove } from "@/entities/replay/types";
@@ -36,7 +36,7 @@ function data(units: Record<string, number>): GameData {
   } as unknown as GameData;
 }
 
-function entry(facts: ActivityFact[], action = "tactical.move"): ActivityEntry {
+function entry(facts: ActivityFact[], action: ActivityAction = "tactical.move"): ActivityEntry {
   return {
     seq: 5,
     is_current: true,

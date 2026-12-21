@@ -10,7 +10,7 @@ function entry(kind: ActivityKind): ActivityEntry {
     created_at: null,
     activity: {
       kind,
-      action: "test",
+      action: "update",
       actor_id: null,
       target_id: null,
       subject: null,

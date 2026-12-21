@@ -15,7 +15,7 @@ const ctx: ActivityContext = {
 function activity(facts: Activity["facts"], actor = "p1"): Activity {
   return {
     kind: "combat",
-    action: "combat.round",
+    action: "update",
     actor_id: actor,
     target_id: null,
     subject: null,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ActivityEntry, ActivityFact } from "@/api/useBoardEditor";
+import type { ActivityEntry, ActivityFact, ActivityKind } from "@/api/useBoardEditor";
 import type { Tile } from "@/entities/game/types";
 import { CRIMSON_BOARD_FX, HERO_BOARD_FX, fxTargets } from "./heroBoardFx";
 import { momentsForEntry } from "./keyMoments";
@@ -12,14 +12,14 @@ const fact = (f: Partial<ActivityFact> & { type: string }): ActivityFact => ({
   ...f,
 });
 
-function entry(facts: ActivityFact[], kind = "combat"): ActivityEntry {
+function entry(facts: ActivityFact[], kind: ActivityKind = "combat"): ActivityEntry {
   return {
     seq: 21,
     is_current: true,
     created_at: null,
     activity: {
       kind,
-      action: "offer.accept",
+      action: "component.use",
       actor_id: "p1",
       target_id: null,
       subject: null,
@@ -28,7 +28,7 @@ function entry(facts: ActivityFact[], kind = "combat"): ActivityEntry {
       phase: "action",
       facts,
     },
-  } as ActivityEntry;
+  };
 }
 
 function tile(position: string): Tile {

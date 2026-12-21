@@ -1,7 +1,7 @@
 import { act, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ActivityEntry, ActivityFact, ActivityFeed } from "@/api/boardQueries";
+import type { ActivityAction, ActivityEntry, ActivityFact, ActivityFeed } from "@/api/boardQueries";
 import type { Tile } from "@/entities/game/types";
 import type { NetworkMe } from "@/domains/network/useNetworkMe";
 import { useSettingsStore } from "@/state/appStore";
@@ -44,9 +44,9 @@ const PLAYERS: ActivityFeed["players"] = {
 };
 
 let seq = 0;
-function entry(action: string, actor: string, subject: string | null, extra: {
+function entry(action: ActivityAction, actor: string, subject: string | null, extra: {
   detail?: string | null;
-  facts?: Partial<ActivityFact>[];
+  facts?: (Partial<ActivityFact> & Pick<ActivityFact, "type">)[];
 } = {}): ActivityEntry {
   seq += 1;
   return {
@@ -63,7 +63,6 @@ function entry(action: string, actor: string, subject: string | null, extra: {
       round: 1,
       phase: "action",
       facts: (extra.facts ?? []).map((f) => ({
-        type: "",
         player_id: actor,
         value: null,
         delta: null,

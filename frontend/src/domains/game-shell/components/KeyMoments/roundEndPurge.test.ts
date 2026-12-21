@@ -25,7 +25,7 @@ function entry(facts: ActivityFact[]): ActivityEntry {
     created_at: null,
     activity: {
       kind: "tactical",
-      action: "round:next",
+      action: "round.start",
       actor_id: "p1",
       target_id: null,
       subject: null,

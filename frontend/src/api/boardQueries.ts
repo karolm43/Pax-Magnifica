@@ -4,6 +4,13 @@ import { usePushStatus } from "@/api/pushStatus";
 import type { ExtraDie } from "@/shared/ui/ExtraDicePicker";
 import type { MoveRouteData } from "@/domains/movement/routeTypes";
 import type { TransactionStateView } from "@/api/useBoardEditor";
+import type {
+  ActivityAction,
+  ActivityFactType,
+  ActivityKind,
+} from "@/entities/data/activity.gen";
+
+export type { ActivityAction, ActivityFactType, ActivityKind } from "@/entities/data/activity.gen";
 
 /*
  * Zapytania planszy TYLKO do odczytu (react-query): walka, capacity, pula floty, transakcje,
@@ -679,7 +686,7 @@ export type ActivityFact = {
    *  relic, frontier_card, leader, breakthrough_unlocked, strategy_card_gained, strategy_card_returned,
    *  law_enacted, law_repealed, attached, objective_scored, effect, speaker,
    *  custodians_removed, fracture_entered, winner. Pełna lista: `core/activity.py`. */
-  type: string;
+  type: ActivityFactType;
   /** Null dla zdarzeń talii/stołu bez jednego właściciela. */
   player_id: string | null;
   value: string | null;
@@ -729,20 +736,9 @@ export type ActivityFact = {
   marker?: string | null;
 };
 
-export type ActivityKind =
-  | "turn"
-  | "strategy"
-  | "tactical"
-  | "combat"
-  | "economy"
-  | "scoring"
-  | "exploration"
-  | "misc"
-  | "godmode";
-
 export type Activity = {
   kind: ActivityKind;
-  action: string;
+  action: ActivityAction;
   actor_id: string | null;
   target_id: string | null;
   subject: string | null;

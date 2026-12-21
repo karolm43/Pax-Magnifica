@@ -12,7 +12,7 @@ const ctx: ActivityContext = {
 function activity(facts: Activity["facts"]): Activity {
   return {
     kind: "tactical",
-    action: "offer.accept",
+    action: "update",
     actor_id: "p1",
     target_id: null,
     subject: null,

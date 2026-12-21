@@ -16,7 +16,7 @@ const ctx: ActivityContext = {
 function renderFacts(facts: Activity["facts"]) {
   const activity = {
     kind: "exploration",
-    action: "expedition.breakthrough",
+    action: "update",
     actor_id: "p2",
     target_id: null,
     subject: null,

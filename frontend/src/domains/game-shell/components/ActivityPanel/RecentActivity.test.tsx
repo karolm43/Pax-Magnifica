@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ActivityFeed } from "@/api/useBoardEditor";
+import type { ActivityEntry, ActivityFeed } from "@/api/useBoardEditor";
 import { useSettingsStore } from "@/state/appStore";
 import { RecentActivity } from "./RecentActivity";
 import type { ActivityContext } from "./describeActivity";
@@ -15,7 +15,7 @@ const ctx: ActivityContext = {
 };
 
 /** A `round.start` entry: the feed wording is "Round <subject> begins". */
-function roundEntry(seq: number, round: number, kind: "turn" | "godmode" = "turn") {
+function roundEntry(seq: number, round: number, kind: "turn" | "godmode" = "turn"): ActivityEntry {
   return {
     seq,
     is_current: true,

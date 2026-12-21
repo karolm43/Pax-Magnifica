@@ -12,7 +12,7 @@ const ctx: ActivityContext = {
 function activity(facts: Activity["facts"]): Activity {
   return {
     kind: "misc",
-    action: "agenda:confirm",
+    action: "update",
     actor_id: null,
     target_id: null,
     subject: null,

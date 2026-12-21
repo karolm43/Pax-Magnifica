@@ -897,6 +897,20 @@ function updateHeadline(
   return <>{prettifyId(a.facts[0].type)}</>;
 }
 
+const loggedUnknownActivity = new Set<string>();
+
+/**
+ * Report a value that slipped past the generated vocabulary (e.g. an old save) in dev and tests.
+ * Production stays quiet and renders the neutral fallback returned by the caller.
+ */
+function warnUnknownActivity(scope: "action" | "fact type", value: never): void {
+  if (!import.meta.env.DEV) return;
+  const key = `${scope}:${String(value)}`;
+  if (loggedUnknownActivity.has(key)) return;
+  loggedUnknownActivity.add(key);
+  console.error(`Unknown activity ${scope}: ${String(value)}`);
+}
+
 function headlineFor(
   a: Activity,
   ctx: ActivityContext,
@@ -1374,8 +1388,11 @@ function headlineFor(
       // "State updated" remains only for an entry that carries no fact at all.
       return updateHeadline(a, ctx, factLines) ?? <>State updated</>;
     }
-    default:
-      return prettifyId(a.action.replace(/[._]/g, " "));
+    default: {
+      const unknown: never = a.action;
+      warnUnknownActivity("action", unknown);
+      return prettifyId(String(unknown).replace(/[._]/g, " "));
+    }
   }
 }
 
@@ -2887,8 +2904,15 @@ function describeFact(
         ),
       };
     }
-    default:
-      return null;
+    default: {
+      const unknown: never = fact.type;
+      warnUnknownActivity("fact type", unknown);
+      return {
+        key,
+        tone: "info",
+        text: prettifyId(String(fact.type)),
+      };
+    }
   }
 }
 

@@ -17,23 +17,22 @@ const fact = (f: Partial<ActivityFact> & { type: string }): ActivityFact => ({
   ...f,
 });
 
-const entry = (facts: ActivityFact[]): ActivityEntry =>
-  ({
-    seq: 40,
-    is_current: true,
-    created_at: null,
-    activity: {
-      kind: "combat",
-      action: "offer.accept",
-      actor_id: "p1",
-      target_id: null,
-      subject: null,
-      detail: null,
-      round: 3,
-      phase: "action",
-      facts,
-    },
-  }) as ActivityEntry;
+const entry = (facts: ActivityFact[]): ActivityEntry => ({
+  seq: 40,
+  is_current: true,
+  created_at: null,
+  activity: {
+    kind: "combat",
+    action: "component.use",
+    actor_id: "p1",
+    target_id: null,
+    subject: null,
+    detail: null,
+    round: 3,
+    phase: "action",
+    facts,
+  },
+});
 
 const isHero = (id: string) => id.endsWith("hero");
 
