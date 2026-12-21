@@ -18,25 +18,42 @@
  * the top slot (layout rule 2026-12-09): the fan starts below it too (T-0496, finding D).
  */
 .overlay {
+  /* The 300px left column sits 12px in from the left; keep another 12px clear. */
+  --sct-left: min(324px, 22vw);
+  --sct-right: var(--activity-w, 0px);
   position: fixed;
   inset: max(var(--map-viewport-top, 0px), calc(var(--banner-slot-h, 0px) + 8px)) 0 0 0;
-  /* The 300px phase plate sits 12px in from the left. Keep another 12px
-     clear, and measure the fan against the remaining band, not the board. */
-  left: min(324px, 22%);
-  right: var(--activity-w, 0px);
+  left: var(--sct-left);
+  right: var(--sct-right);
   container-type: inline-size;
-  grid-template-columns: minmax(0, 1fr);
   z-index: calc(var(--z-phase-banner, 2450) - 1);
-  display: grid;
+  /* T-0861: centre on the viewport, not on the band. A spacer on the side with the smaller inset
+     makes up the difference; it shrinks first (flex-shrink 1000), so when the fan does not fit the
+     table only slides as far as needed to clear the left column / Activity rail. */
+  display: flex;
+  justify-content: center;
   /* `safe`: a fan taller than the slot (1366 with a banner) starts at the slot's top and spills
      only its empty bottom padding past the screen, instead of spilling up under the banner. */
-  place-items: safe center;
+  align-items: safe center;
   pointer-events: none;
+}
+
+.overlay::before,
+.overlay::after {
+  content: "";
+  flex: 0 1000 max(0px, var(--sct-right) - var(--sct-left));
+  min-width: 0;
+}
+
+.overlay::after {
+  flex-basis: max(0px, var(--sct-left) - var(--sct-right));
 }
 
 .table {
   pointer-events: auto;
   position: relative;
+  flex: 0 1 auto;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: center;

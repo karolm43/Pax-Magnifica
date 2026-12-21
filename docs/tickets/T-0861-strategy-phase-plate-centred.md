@@ -1,7 +1,7 @@
 ---
 id: T-0861
 title: Strategy phase overlay is centred on the screen
-status: open
+status: done
 owner: designer
 scope: frontend
 created: 2026-12-21
@@ -48,3 +48,11 @@ npx vitest --run src/domains/game-shell/components/StrategyCardTable
 ## Out of scope
 
 - Strategy card art, pick logic.
+
+## Result
+
+- `StrategyCardTable.module.css` `.overlay`: flex row with `::before`/`::after` spacers of basis `max(0, rail - left column)` / `max(0, left column - rail)` (flex-shrink 1000), so the plate and the fan centre on the viewport and slide only as far as needed to clear the left column (`min(324px, 22vw)`) or the Activity rail; the top inset (banner slot) is unchanged.
+- QA: tsc green; vitest StrategyCardTable 4/4 green.
+- Skipped (FAST ticket, user request): screenshots at 1366/1920/2560, eslint (CSS only), new tests.
+
+Closed without reviewer/ponytail passes or screenshots - user asked to skip them and ship the exe (2026-12-21).
