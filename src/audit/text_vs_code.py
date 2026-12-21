@@ -601,6 +601,33 @@ def _group(faction: str | None, category: ComponentCategory) -> str:
     return faction or category.value
 
 
+def entry_for(
+    key: str,
+    component: compliance_sweep._Component,
+    content: str,
+    registry: StaticDataRegistry,
+    hooks: Mapping[str, Sequence[Hook]],
+) -> Entry:
+    """Builds one review entry of a component (text, code, inline hits, tests, rulings)."""
+    faction = _faction_of(registry, component)
+    sections = tuple(
+        section
+        for path in _section_candidates(content, faction, component.category)
+        for section in _sections(str(path))
+        if _name_forms(component.name) & _name_forms(section.heading)
+    )
+    return Entry(
+        key=key,
+        name=component.name,
+        group=_group(faction, component.category),
+        text=component.body,
+        code=_component_code(key, registry, hooks),
+        inline=_inline_hits(component.component_id),
+        tests=_tests_for(key, component.name, tuple(s.identifier for s in sections)),
+        rulings="\n\n".join(_render_section(section) for section in sections),
+    )
+
+
 def collect(content: str, registry: StaticDataRegistry | None = None) -> Packets:
     """Builds the packets of one content set (no file writes, deterministic)."""
     registry = registry if registry is not None else _registry_for(content)
@@ -616,25 +643,7 @@ def collect(content: str, registry: StaticDataRegistry | None = None) -> Packets
         if key not in engine and not inline:
             no_code.append(key)
             continue
-        faction = _faction_of(registry, component)
-        sections = tuple(
-            section
-            for path in _section_candidates(content, faction, component.category)
-            for section in _sections(str(path))
-            if _name_forms(component.name) & _name_forms(section.heading)
-        )
-        entries.append(
-            Entry(
-                key=key,
-                name=component.name,
-                group=_group(faction, component.category),
-                text=component.body,
-                code=_component_code(key, registry, hooks),
-                inline=inline,
-                tests=_tests_for(key, component.name, tuple(s.identifier for s in sections)),
-                rulings="\n\n".join(_render_section(section) for section in sections),
-            )
-        )
+        entries.append(entry_for(key, component, content, registry, hooks))
     return Packets(content=content, entries=tuple(entries), no_code=tuple(no_code))
 
 

@@ -1,0 +1,4472 @@
+{
+  "_doc": "Component text pins (T-0827). One section per content set (official, pax); every catalog component key '<category>:<id>' (the compliance sweep key format; catalog ComponentBase entries with text fields only - tokens, decks and no-text categories such as attachments are skipped, and leaders, abilities, technologies, units, breakthroughs and factions are not pinned) maps to its pin: 'hash' = sha256 of the normalised JSON of {texts, window} (sorted keys, whitespace collapsed, the agenda target clause included); 'verified' = the date (or the seed label 'baseline-2026-12-20') the text was last checked against the implementation, or null when unverified; 'by' = the ticket id or 'user' who verified it ('baseline' for the seed, null while unverified). Re-pin procedure: print the single-component packet with `uv run python -m src.audit.text_pins --packet <key>`, check the text against the code, then store the new hash with `uv run python -m src.audit.text_pins --pin <key> --by <T-xxxx|user>`. Check all components with `uv run python -m src.audit.text_pins --check`.",
+  "official": {
+    "action_cards:abs": {
+      "by": "baseline",
+      "hash": "a713de2d033041d8bd06b22d33e4ae3d874b04126f9bb54f1b587a9d6b95358d",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:arch_expedition": {
+      "by": "baseline",
+      "hash": "7b80be2ffbf508330c7013a4eedc22ec441229e3ab795a3839baab7a8a2bd68e",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:assassin": {
+      "by": "baseline",
+      "hash": "a3a9786333986c9eb5edea38edda6aae791c41238ba2c8604e6e520610c2a812",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:blackmarketdealing": {
+      "by": "baseline",
+      "hash": "35ab8a78cf2d576685669c45234b9e4949ec992271ea49520ac7316b3fe591e4",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:blitz": {
+      "by": "baseline",
+      "hash": "373e900c0ad27cba4c280fcce480a0518ae4bc81b6ccedc2125a54e9054a5ff5",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:bribery": {
+      "by": "baseline",
+      "hash": "c88752f6d577cd4313fb15a6cae53bceb46c3a821f4a9a6d121a884f9092ca5c",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:brilliance": {
+      "by": "baseline",
+      "hash": "a541dcde954ba0823e3a422e12f16eebde3403e2388499ad001924a747d3f4f6",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:bunker": {
+      "by": "baseline",
+      "hash": "e27fce3335debda3e5220dd83cf338f9a00ad9dcde6eb4773d1466e6e018b03c",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:confounding": {
+      "by": "baseline",
+      "hash": "663e1fa655066e1b7f07812f1ef0a817c59c819f0f3b87d121b06fa9c34042d2",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:confusing": {
+      "by": "baseline",
+      "hash": "37b2351ff657a7d958b3d1d83b90430f68f8c1ab336a98b393d5722faf85c1d3",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:const_rider": {
+      "by": "baseline",
+      "hash": "f0fa03637994aa188c4e4443e5d595443f23161a30e8cd8a84a81c121586a202",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:counterstroke": {
+      "by": "baseline",
+      "hash": "989d103deed44014049e8e91e6031c23a0f641b6259e49b40abcbc6a90821f76",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:coup": {
+      "by": "baseline",
+      "hash": "447bdc8a163045742798e903fb6ea3be777377b085efb86624d1104fa85b1c89",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:courageous": {
+      "by": "baseline",
+      "hash": "2a3c314bedb12001ecea4b438d2930aa662a9955e2f76b9f196d19c82af7b7e4",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:crashlanding": {
+      "by": "baseline",
+      "hash": "905ff5b331c3070787bf6f96cf7d93724d3c820e5a975228bbcac1bd7db567e9",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:cripple": {
+      "by": "baseline",
+      "hash": "826267b82dd9e2f14c437aa699f62f15b781076e94f43d03aceed3d8c303c491",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:crisis": {
+      "by": "baseline",
+      "hash": "35d19f1ab2d7ebfdbd44b744a9ea41d54495a1ffb3bab6d2c62f2aa74882dd4c",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:deadly_plot": {
+      "by": "baseline",
+      "hash": "6ff0ec1acd09473f61885cde68c302b93be8b03ee7f48e46b31451c762d1dbf1",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:decoy": {
+      "by": "baseline",
+      "hash": "285bc228677d166471d5b4f31edac1dfa48e31b87be1584f2d8bb05318aaafb0",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:dh1": {
+      "by": "baseline",
+      "hash": "7d8047201bf60a5b5459e760bf9083776ba290bc96ed1839feeba3c8c774686c",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:dh2": {
+      "by": "baseline",
+      "hash": "7d8047201bf60a5b5459e760bf9083776ba290bc96ed1839feeba3c8c774686c",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:dh3": {
+      "by": "baseline",
+      "hash": "7d8047201bf60a5b5459e760bf9083776ba290bc96ed1839feeba3c8c774686c",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:dh4": {
+      "by": "baseline",
+      "hash": "7d8047201bf60a5b5459e760bf9083776ba290bc96ed1839feeba3c8c774686c",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:diplo_rider": {
+      "by": "baseline",
+      "hash": "c345424b82cd8d44a7633dc6fe554e4b00a5616d841e86402d31180932251575",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:disable": {
+      "by": "baseline",
+      "hash": "50d5672401650775ffa5dfbddd27f09b11cf1c109b838f68c4bf8087aedabe8a",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:disgrace": {
+      "by": "baseline",
+      "hash": "bb6ee99f9a76c06bfae4d7c0b312fe60866b5e5ebf7e226464e31b4ded29e248",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:distinguished": {
+      "by": "baseline",
+      "hash": "87fb3f3ab622623df4ce8aa4a21ae6c647a29b00ccb5d1bbdcdcdc8188b5f32c",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:divert_funding": {
+      "by": "baseline",
+      "hash": "e9a087572691640f507f9c9f3fe40ef2898af1bf3944341af93fea2359b48366",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:dp1": {
+      "by": "baseline",
+      "hash": "935afccf477ce2eab3c5b08887f8533356b5e8a3b98677c48a05987d95ad59db",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:dp2": {
+      "by": "baseline",
+      "hash": "935afccf477ce2eab3c5b08887f8533356b5e8a3b98677c48a05987d95ad59db",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:dp3": {
+      "by": "baseline",
+      "hash": "935afccf477ce2eab3c5b08887f8533356b5e8a3b98677c48a05987d95ad59db",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:dp4": {
+      "by": "baseline",
+      "hash": "935afccf477ce2eab3c5b08887f8533356b5e8a3b98677c48a05987d95ad59db",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:economic_initiative": {
+      "by": "baseline",
+      "hash": "b98f20fade336df918731471b1c4d692fc987f66d905eba086998a631b8086fa",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:emergency": {
+      "by": "baseline",
+      "hash": "119b1b4a10cdb025e8884d362d40722ab1ccb4963b4b4e66a78663c4ed7c7ef5",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:exchangeprogram": {
+      "by": "baseline",
+      "hash": "b635eece58e3e97d3b95d1faed0b52ca4b71ee21d3a00b53775cdf9872b6bb2d",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:experimental": {
+      "by": "baseline",
+      "hash": "2508384198c02e7a56abafda6d2454161a7b8ecb337654547baf35930140f107",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:extremeduress": {
+      "by": "baseline",
+      "hash": "da6efac1436e932ed864589c43089139917d3d4b2a821d59a82fda9c7117d562",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:f_conscription": {
+      "by": "baseline",
+      "hash": "eda8520152a737f87e4fecd3c18161e16fb7e62bcd6bd5fb1bd881ee3a2ae75c",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:f_deployment": {
+      "by": "baseline",
+      "hash": "3a7a352755c39e278db5f1fcb9287057503c03bdff67991a5cf5690be1d61772",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:f_prototype": {
+      "by": "baseline",
+      "hash": "d037c478198543cf3b1611e6b463aabee05da59a5b3663e14cbe63c1bfb2daa7",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:f_researched": {
+      "by": "baseline",
+      "hash": "12cd5b3adc0c9cf6c383d5d6898b8fedd4ee57d2d11294ceb2a2b13a01c63767",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:fire_team": {
+      "by": "baseline",
+      "hash": "d3d73f2878fd5c9bcff111f5fafa10aa643a18f325aa7eb5132e83b92af88428",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:fs1": {
+      "by": "baseline",
+      "hash": "2dd862a98773327d16a5da8ca49d06c97f606e304d0cede67afacfb7f39a0a03",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:fs2": {
+      "by": "baseline",
+      "hash": "2dd862a98773327d16a5da8ca49d06c97f606e304d0cede67afacfb7f39a0a03",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:fs3": {
+      "by": "baseline",
+      "hash": "2dd862a98773327d16a5da8ca49d06c97f606e304d0cede67afacfb7f39a0a03",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:fs4": {
+      "by": "baseline",
+      "hash": "2dd862a98773327d16a5da8ca49d06c97f606e304d0cede67afacfb7f39a0a03",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:fsb": {
+      "by": "baseline",
+      "hash": "f611b3ba60785ae60c7d74c8a98334120cfa6cdd8b9e22ed506f9649767aad4f",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:ghost_ship": {
+      "by": "baseline",
+      "hash": "7879de058876ceb16fcc024fe0d9e06566d18b304c99ea038faf4f5aab5c3b97",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:ghost_squad": {
+      "by": "baseline",
+      "hash": "ef9dd62682753240ecc952008713e4bf9e4b02fcd0f9492e1b139f6a3f1e8bbc",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:hack": {
+      "by": "baseline",
+      "hash": "920e71b9326dcea714fa9f0f0588fd4dc3cc0b188903908c5c64a98aaf69b041",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:harness": {
+      "by": "baseline",
+      "hash": "3e851c4c2e4a88e08d2510878affdadd736f8722707ad261fed7a6811c488f51",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:imp_rider": {
+      "by": "baseline",
+      "hash": "439478da0b436aeda2ab434e894ecd9e9245033fdfca37ac10e234ef0e69da55",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:impersonation": {
+      "by": "baseline",
+      "hash": "0b21dfd18d6209b304a4a0f1e9045e33c4bd7c5a8971751004a513650a436de5",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:industrial_initiative": {
+      "by": "baseline",
+      "hash": "29222e590265ef0c483b5f5b7ef94d3e4282b0f00fab42f5cac172af3733e1b2",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:infiltrate": {
+      "by": "baseline",
+      "hash": "3691359f08cb1fb86b8c6d9da6af5d68ffdfea6910a0b02ee2175cc5ce43d750",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:insider": {
+      "by": "baseline",
+      "hash": "4ab3a26b588c550c5b50de6de7c00fac5a9cef54bb38b09849114a4c7092bdef",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:insub": {
+      "by": "baseline",
+      "hash": "a1cc94586ea3162aa9dc72d412fce5fc05f1fbed5822231a723ef935a3d2046e",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:intercept": {
+      "by": "baseline",
+      "hash": "5b3b32ab365dc26dd77a243bd33b1f37905dc2ba06271efa4733c146b3343185",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:investments": {
+      "by": "baseline",
+      "hash": "61044abe54f26bb1838ce442475dc59aa3ded8a575d46ce2610f56e69b220009",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:jamming": {
+      "by": "baseline",
+      "hash": "dd21be5719909a9349e1ef0273c911cd2348809620f236b3854f84411f950fdd",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:lead_rider": {
+      "by": "baseline",
+      "hash": "e764fc968fef6780d5858fcbc652599340b6aa3552d656aa1443f30c83f43d6e",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:lieinwait": {
+      "by": "baseline",
+      "hash": "6a8c12e60a0c355c35b8fe0a5a2f056188717e8b7e2c0d6023d0b26338421931",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:lost_star": {
+      "by": "baseline",
+      "hash": "957d242b327c05beb16a42cf503f831d36c86bbc386b5a7de7a4353680ea62f4",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:lucky": {
+      "by": "baseline",
+      "hash": "c09f1b5aa0ee7a110abecce66ed1d68775b3b64407c94cd152062808ed8411cd",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:master_plan": {
+      "by": "baseline",
+      "hash": "71435d6693f667d549ab587e471738026205fdc031fc6846a5234e841290f603",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:mb1": {
+      "by": "baseline",
+      "hash": "aad4e73e44629e33378f7fdb291bf8f3dfe31fdd41e5d93231d5c0a7ce0fdd79",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:mb2": {
+      "by": "baseline",
+      "hash": "aad4e73e44629e33378f7fdb291bf8f3dfe31fdd41e5d93231d5c0a7ce0fdd79",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:mb3": {
+      "by": "baseline",
+      "hash": "aad4e73e44629e33378f7fdb291bf8f3dfe31fdd41e5d93231d5c0a7ce0fdd79",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:mb4": {
+      "by": "baseline",
+      "hash": "aad4e73e44629e33378f7fdb291bf8f3dfe31fdd41e5d93231d5c0a7ce0fdd79",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:meltdown": {
+      "by": "baseline",
+      "hash": "7c7322c33bda3192679bfed0ff4fa6943e687d35cc37aaffb5ac361c2176cf14",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:mercenarycontract": {
+      "by": "baseline",
+      "hash": "682debf67b7936d7ec8d187f3e23b132d3ed7236be646bd88ed8c229db99638c",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:messiah": {
+      "by": "baseline",
+      "hash": "920980cb1bd6db67c047275bdc12b9af662cc5300fea5922a28faeaccec2d2f3",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:mining_initiative": {
+      "by": "baseline",
+      "hash": "64dfb1204c4ef8c46712b4feb080d813948eba2744773d7b61946795b63ea64b",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:mjets1": {
+      "by": "baseline",
+      "hash": "5595f6b5b93852fde2d7442e074d3796281573b53a649ed2960e54d623d15fdb",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:mjets2": {
+      "by": "baseline",
+      "hash": "5595f6b5b93852fde2d7442e074d3796281573b53a649ed2960e54d623d15fdb",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:mjets3": {
+      "by": "baseline",
+      "hash": "5595f6b5b93852fde2d7442e074d3796281573b53a649ed2960e54d623d15fdb",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:mjets4": {
+      "by": "baseline",
+      "hash": "5595f6b5b93852fde2d7442e074d3796281573b53a649ed2960e54d623d15fdb",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:nav_suite": {
+      "by": "baseline",
+      "hash": "a611b6f66b9c92449c48b5b0a709372b037e68e1321b82289c929987802b71b4",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:overrule": {
+      "by": "baseline",
+      "hash": "7c51ef47cbc609441dd12db3478ea592405ccc36ed3547fec1ac7f7780467cc1",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:parley": {
+      "by": "baseline",
+      "hash": "760f5fd64da1d06edd2c375f1ff77c5da68e8def8e89f30db493d9e276a84f6e",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:piratecontract1": {
+      "by": "baseline",
+      "hash": "94f826ef16ae793bd95f7a9a71b3d315f28c948766aad3c3f38c37b5a6b2b274",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:piratecontract2": {
+      "by": "baseline",
+      "hash": "94f826ef16ae793bd95f7a9a71b3d315f28c948766aad3c3f38c37b5a6b2b274",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:piratecontract3": {
+      "by": "baseline",
+      "hash": "94f826ef16ae793bd95f7a9a71b3d315f28c948766aad3c3f38c37b5a6b2b274",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:piratecontract4": {
+      "by": "baseline",
+      "hash": "94f826ef16ae793bd95f7a9a71b3d315f28c948766aad3c3f38c37b5a6b2b274",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:piratefleet": {
+      "by": "baseline",
+      "hash": "cb943460a697080df329ef238ea0fa768fcb858a0c907b138b644650c17d26bc",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:plagiarize": {
+      "by": "baseline",
+      "hash": "bcda2ff04e1ac409c013b95f8277201bf78d6783571c62e068b80d163812fdfb",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:plague": {
+      "by": "baseline",
+      "hash": "9f61a62c4d391bfb02f6aeefc676742a88948e238c5430600f73aaee17c1bfc5",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:politic_rider": {
+      "by": "baseline",
+      "hash": "27ad0027275e87a8588fc5969121b41f2755ebbdbc11ef2e625d69431adabb5e",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:probe": {
+      "by": "baseline",
+      "hash": "49755fc2dee47f0e5d024756d70f4740c5e2381fb898c30b0dcbeccbd53f832a",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:puppetsonastring": {
+      "by": "baseline",
+      "hash": "3b9e26f9f4dd46bffe94d138278c5bff6f78bc17f3bedbf95f11cc65a2c83f76",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:rally": {
+      "by": "baseline",
+      "hash": "0264db9652533fbd52a278ad971a7632ab0fd530e28e8564b3c2fc1b1910ea4d",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:refit": {
+      "by": "baseline",
+      "hash": "4b8ac5d66f77b78750794b2df6c90d7b2277e9aee0609da92dc1b97e68bafba4",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:reflective": {
+      "by": "baseline",
+      "hash": "454aa07d3e4644310d6e9922bc06ccf0e91917256dac71cfadfb5209a59ec791",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:reparations": {
+      "by": "baseline",
+      "hash": "c52bfc53c4de0c9f28131b9e2108e0c79a9c9bf0d7804145eb0b2a052b5c77a6",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:repeal": {
+      "by": "baseline",
+      "hash": "b3a230677749aac6f1e938bcee1c843be73e50b6c0ba8bd3dcf6c1a099a0b237",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:rescue": {
+      "by": "baseline",
+      "hash": "b4dedcd9fd4f3e1f00f917b94c09da4b778f5cc5c38b193e7911383b0fb6da5c",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:reveal_prototype": {
+      "by": "baseline",
+      "hash": "1ae9921ba301df99cf124455aee9825e0bcee7c17ff9b2c64302c5456ceced87",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:reverse_engineer": {
+      "by": "baseline",
+      "hash": "73240d5d758fb2fb52cd1a03a7378787b9f11658578bbce3df8da198b9aea60f",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:rout": {
+      "by": "baseline",
+      "hash": "b099f3bf8cdd334445efd3035d277e130800540f0392ce6aec51de586b40ddaf",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:s_retreat1": {
+      "by": "baseline",
+      "hash": "a0e9fae988440497cf905861b914b079a4502f90bc36d7fb500f3573b4eee8a9",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:s_retreat2": {
+      "by": "baseline",
+      "hash": "a0e9fae988440497cf905861b914b079a4502f90bc36d7fb500f3573b4eee8a9",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:s_retreat3": {
+      "by": "baseline",
+      "hash": "a0e9fae988440497cf905861b914b079a4502f90bc36d7fb500f3573b4eee8a9",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:s_retreat4": {
+      "by": "baseline",
+      "hash": "a0e9fae988440497cf905861b914b079a4502f90bc36d7fb500f3573b4eee8a9",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:sabo1": {
+      "by": "baseline",
+      "hash": "2bbd9993045833a4307dad914ea40dcc2dc06c3ea3b14efe9cfd6eb3039b9052",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:sabo2": {
+      "by": "baseline",
+      "hash": "2bbd9993045833a4307dad914ea40dcc2dc06c3ea3b14efe9cfd6eb3039b9052",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:sabo3": {
+      "by": "baseline",
+      "hash": "2bbd9993045833a4307dad914ea40dcc2dc06c3ea3b14efe9cfd6eb3039b9052",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:sabo4": {
+      "by": "baseline",
+      "hash": "2bbd9993045833a4307dad914ea40dcc2dc06c3ea3b14efe9cfd6eb3039b9052",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:salvage": {
+      "by": "baseline",
+      "hash": "0afebcce7dfc98a07949a3d35ac3b20e501776f96dc4b6d39b5baab6136695fb",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:sanction": {
+      "by": "baseline",
+      "hash": "54e4ef739e0531aa2d9ba5e42a88580a45c000b0c51e607076719e6698a46cb8",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:scramble": {
+      "by": "baseline",
+      "hash": "8c3138f99b4374cf88e5dc3486d08aad5591439c51ec4bce6b1127444ad08792",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:scuttle": {
+      "by": "baseline",
+      "hash": "27185b012e6840c8c96742b6008db1f0c4fc42019fce50f7371bbba1f80ad62d",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:seize": {
+      "by": "baseline",
+      "hash": "62f64339700a7d651f14c093f60abffbb541dfd619671a04fd77405122406d2c",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:sh1": {
+      "by": "baseline",
+      "hash": "e78b2a99e467ecbcbb0e1ddf429d55f862355a029838a0c5e7c1a41e05fa9b4f",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:sh2": {
+      "by": "baseline",
+      "hash": "e78b2a99e467ecbcbb0e1ddf429d55f862355a029838a0c5e7c1a41e05fa9b4f",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:sh3": {
+      "by": "baseline",
+      "hash": "e78b2a99e467ecbcbb0e1ddf429d55f862355a029838a0c5e7c1a41e05fa9b4f",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:sh4": {
+      "by": "baseline",
+      "hash": "e78b2a99e467ecbcbb0e1ddf429d55f862355a029838a0c5e7c1a41e05fa9b4f",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:silence_space": {
+      "by": "baseline",
+      "hash": "277d195fe404567847354f599f0115fcbba99486ce8bc1fbbd38c9ba95ce2566",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:solar_flare": {
+      "by": "baseline",
+      "hash": "08614ad3e116683bf89118782e2eb896758594791d09d91e922a398992f119e5",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:spy": {
+      "by": "baseline",
+      "hash": "990bbeb5c2c45597ab7e93abe887a7117744941e55018b5be83bbfde9f7d647a",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:stability": {
+      "by": "baseline",
+      "hash": "3ff03c78d26978a966eb236445f515c11d23e9cf7bad648e9df82b1087dd3820",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:strategize1": {
+      "by": "baseline",
+      "hash": "ccc3f80d38f48113cf0541662af4b6495385975fb19b4cf36f3460775766c517",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:strategize2": {
+      "by": "baseline",
+      "hash": "ccc3f80d38f48113cf0541662af4b6495385975fb19b4cf36f3460775766c517",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:strategize3": {
+      "by": "baseline",
+      "hash": "ccc3f80d38f48113cf0541662af4b6495385975fb19b4cf36f3460775766c517",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:strategize4": {
+      "by": "baseline",
+      "hash": "ccc3f80d38f48113cf0541662af4b6495385975fb19b4cf36f3460775766c517",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:summit": {
+      "by": "baseline",
+      "hash": "c49243df701439c48c129ba52566e682b3a3286c78de723e4e196f2c2e22da1a",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:tactical": {
+      "by": "baseline",
+      "hash": "7e3c0a3734d777c023bd02a5e4be4ff3782db793ede8f47129955575402706ec",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:tech_rider": {
+      "by": "baseline",
+      "hash": "324a7688df64cd16da3bf881e14688c206274153dd2a579c37c2d0ff06b77c37",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:trade_rider": {
+      "by": "baseline",
+      "hash": "9098829c4c220b45f383dc640f657f3cdbe79da2c3067a8abf8801d33d35f088",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:unexpected": {
+      "by": "baseline",
+      "hash": "3a6d7eeccac035f731866268e680fb418ad8e158f3936af65f38eae802de15f1",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:unstable": {
+      "by": "baseline",
+      "hash": "ba1c5e9f058c0a50868e897299c686cb3aec1fca2b88985db0002b8bee76802f",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:upgrade": {
+      "by": "baseline",
+      "hash": "185efc276cea1a9db17a9e1732c07831fd2185cc7b3a6617de7b1bf8ae3b0942",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:uprising": {
+      "by": "baseline",
+      "hash": "d390c5b03e954c75ed4e629ffcc7f1bc15b85e46d05ba22834e58d12b0b3f583",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:veto": {
+      "by": "baseline",
+      "hash": "d21b83dbb8b494023581e86a443d31e1f117446b944ce09df2298f2ca969fd16",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:veto3": {
+      "by": "baseline",
+      "hash": "d21b83dbb8b494023581e86a443d31e1f117446b944ce09df2298f2ca969fd16",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:veto4": {
+      "by": "baseline",
+      "hash": "d21b83dbb8b494023581e86a443d31e1f117446b944ce09df2298f2ca969fd16",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:war_effort": {
+      "by": "baseline",
+      "hash": "eff0a46a57b86204334c1c13d48bdcf9518868b70ef9738a3521ee1e2bf11935",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:war_machine1": {
+      "by": "baseline",
+      "hash": "08d185b3d43b7bcee41695064c798ca6cf8e5cd1bd227e8d339a06abb6a86803",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:war_machine2": {
+      "by": "baseline",
+      "hash": "08d185b3d43b7bcee41695064c798ca6cf8e5cd1bd227e8d339a06abb6a86803",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:war_machine3": {
+      "by": "baseline",
+      "hash": "08d185b3d43b7bcee41695064c798ca6cf8e5cd1bd227e8d339a06abb6a86803",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:war_machine4": {
+      "by": "baseline",
+      "hash": "08d185b3d43b7bcee41695064c798ca6cf8e5cd1bd227e8d339a06abb6a86803",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:war_rider": {
+      "by": "baseline",
+      "hash": "e64d7bae2804bcf47c177d9cb498e5a5102befe63b46f4bd10b2cd7392c27723",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:waylay": {
+      "by": "baseline",
+      "hash": "0c33434491991287d129d11ccf6fdb1ad27ab244e52d89e451d81950ba5349e2",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:abolishment": {
+      "by": "baseline",
+      "hash": "7fd797d1e991adbc5422db4d22a50f0ac2cfd1fce88a5be644cd25f93c52587b",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:arbiter": {
+      "by": "baseline",
+      "hash": "a462ec0420720806b859b435ce251e0bbebb5fd3e9a3ac8b2392b5473043fd41",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:arms_reduction": {
+      "by": "baseline",
+      "hash": "2f96138720ba58c22936eb04ee4a8d8c4ca231c45789338600b94a49da1dd353",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:articles_war": {
+      "by": "baseline",
+      "hash": "c2af37b0a09fb1edbc5591c75550f5641d1a6959ed55a7e74acbd31d28cd97fc",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:artifact": {
+      "by": "baseline",
+      "hash": "366bc94603655cb9a1132478738805bbca986cd8ff360c0b1ed635a5fbbf6335",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:censure": {
+      "by": "baseline",
+      "hash": "18dff7e8238ebd75f39065c2e5799cd85713082fe807e10a244b7b17ca2ef405",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:checks": {
+      "by": "baseline",
+      "hash": "16d979704400357538f9356c42d060a85455c1a608d4298ad36dfea2962ef1ff",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:cladenstine": {
+      "by": "baseline",
+      "hash": "7f74a66917c5bb5fb5c2a0b0425b1f47cece10a87ea376c6abf61ca1bd1dd587",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:classified": {
+      "by": "baseline",
+      "hash": "bea90429290461adc5aab90cf828e92b90276eca2f1be2d1d6f4ad31a6606c4c",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:committee": {
+      "by": "baseline",
+      "hash": "4f243a05cf0c3c21b1c55168ffa71799736fe77f7c1c15c2fa7ee660b59ab2aa",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:conscription": {
+      "by": "baseline",
+      "hash": "07d483049d37e23bc406c8e39a564f6575fc6a9715f621c9a1fe7c4f21191145",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:constitution": {
+      "by": "baseline",
+      "hash": "1ac29c0464758b91e7caa304e24a5732568700675cc1e42b29e36bb8b439712a",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:conventions": {
+      "by": "baseline",
+      "hash": "36fff148cfc06e7014e85f2f43880a2e1f96890f7ae34086d02cff41e2a42eda",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:core_mining": {
+      "by": "baseline",
+      "hash": "5f4468dc1f278c5a76a103f419143543dc2dc48c43e0f82f8c885498f12dae06",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:covert": {
+      "by": "baseline",
+      "hash": "a56a602621a939fb7f52d16fbe59acd1153770ea20cc039f006e46fed74af6de",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:crisis": {
+      "by": "baseline",
+      "hash": "57d797b76820e4fe54fc607818121463568e407fd71a52e256edb91e9be9e65f",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:crown_of_emphidia": {
+      "by": "baseline",
+      "hash": "c9148e5f4757e0ba825fc21eedaf025ffa4afc27540aec187b23eddc77b1445c",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:crown_of_thalnos": {
+      "by": "baseline",
+      "hash": "ef5765041e116c9bda9d417b04c4f9378c4c50f99533526162a539a50c2e0d92",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:defense_act": {
+      "by": "baseline",
+      "hash": "32189ab3320ff6ed4b8b79593489322d39cebef08b93a8a3db8867098f1a7e35",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:demilitarized_zone": {
+      "by": "baseline",
+      "hash": "4435975683e5219ef77df09c0de64046e624c4724610b1fb24ac718ec5b46a4b",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:disarmament": {
+      "by": "baseline",
+      "hash": "1ccd26122b73479f113a6441ce08dfd904302afaf41b1490f3da248ac432db43",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:economic_equality": {
+      "by": "baseline",
+      "hash": "0db56b6dc5b02288a2bb51c10d77d4ad19b44594c7a824b22ffd3cc8f48392fc",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:execution": {
+      "by": "baseline",
+      "hash": "6ce1d42bbb877703c3dd37d9ed728438b91940a7e771f172d0a5e30a32ac70ac",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:grant_reallocation": {
+      "by": "baseline",
+      "hash": "71049eebbdbf4343aee781cbecaed7d604cf85e9e3238a48f050c1179584fc22",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:holy_planet_of_ixth": {
+      "by": "baseline",
+      "hash": "4be7ae6e7d3d455b7781c18eb89eb2795c827712cf01b1b6973de509e695adc6",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:incentive": {
+      "by": "baseline",
+      "hash": "5b61dab8cd941f6b163f4deab7041282bbaf5faba1dcf80b78711524339cb248",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:minister_antiquities": {
+      "by": "baseline",
+      "hash": "33ff366d0b610af0843adefe1ca3f108ac808803766ad05d833591db614296a5",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:minister_commerce": {
+      "by": "baseline",
+      "hash": "3eccd4fef746247bcc6e8d3bfff3e13a0d30b378f7413b8bd61e8db2cf7ac77d",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:minister_exploration": {
+      "by": "baseline",
+      "hash": "960e8c56190625244e6e37e850409454b657140faa40a7c1e13d1f6d2a1a0d2d",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:minister_industry": {
+      "by": "baseline",
+      "hash": "73680448a8662a85d7cc28908bdb73a96cc52a9344318542a68ed35a865b4daa",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:minister_peace": {
+      "by": "baseline",
+      "hash": "7e7122cf71fd4ccc60b2ef7f04123cb4af15c2952cc94dcc27f741dcf2957985",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:minister_policy": {
+      "by": "baseline",
+      "hash": "a764835ab322fb33c46b0fa93fe6dfdfc5d7a0d06339f7423ddfda154cc0fc27",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:minister_sciences": {
+      "by": "baseline",
+      "hash": "793b2765c740dce6503d63c3e9932a9b7866f78050b07314bdc65b2df0222f67",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:minister_war": {
+      "by": "baseline",
+      "hash": "c226eaf0d5af87b55aa31af83125d0a9637f280fde0c6fa5121d16355f8c6feb",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:miscount": {
+      "by": "baseline",
+      "hash": "911c906724000297e2ba245e5beee0ca6e9c202de06fce8eca7d4d5fb56c838b",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:mutiny": {
+      "by": "baseline",
+      "hash": "00affe72b780944f2f6115d669576b757354c4d28410c2642a19db6437e483b6",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:nexus": {
+      "by": "baseline",
+      "hash": "0c622bf77d3f8fa04b2b8e0f00b8e001ea6427ace015370fdbdd5e63fc139f8b",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:plowshares": {
+      "by": "baseline",
+      "hash": "02b714ba4d953c1c7a5351a75301119428ed5f9f6b49e2fb87b555f7e7c30add",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:prophecy": {
+      "by": "baseline",
+      "hash": "50945711435f6784caaf10bd0396f778f74e1850f9501923e079e2ba0dd55e43",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:rearmament": {
+      "by": "baseline",
+      "hash": "13eb87948b1f211140a6d92016d2f37edb2094a4697e590d2a715098b35f2c53",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:redistribution": {
+      "by": "baseline",
+      "hash": "3c7d21bf7cbdd4075cf19fa037f049cee8003b9ac8bafd7d2ad570df77d92ee5",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:regulations": {
+      "by": "baseline",
+      "hash": "f755e6659acd0e917e3a8e2cf2bd0f1b2920f97eafa05c5bc0c96143d89436f3",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:rep_govt": {
+      "by": "baseline",
+      "hash": "dc936d151c2873b40607c3ce358a5f9dff51b90a838e9b0e6a8c16d18f4dfdd6",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:representative_government": {
+      "by": "baseline",
+      "hash": "37a879ded5d126ebab8dc0e7243e12b32a32ac3057911ce57b241543f3a04605",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:revolution": {
+      "by": "baseline",
+      "hash": "a48759753576654424c3def9f8e0ecda4462546913cb07b0c3b6ba6363249759",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:rt_biotic": {
+      "by": "baseline",
+      "hash": "5f817488a334de535c09a11ad2d7af85da011a42acade5b3fc4eaefd67ebd7ce",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:rt_cybernetic": {
+      "by": "baseline",
+      "hash": "81884274168a41a31f3ed3f9b7359224fbe57ca127a31ca4f6129b13766c35d3",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:rt_propulsion": {
+      "by": "baseline",
+      "hash": "0a83f82f8fe560caa6471af6e969f3bf44dfe4b9427576c60b015d5fc69f3a9c",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:rt_warfare": {
+      "by": "baseline",
+      "hash": "db118c36e5583f5c8f8257ed28bb74bc2355cdb9acc81ceac63e4ab18771fd06",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:sanctions": {
+      "by": "baseline",
+      "hash": "0a39f3814c3b44c800b2f39fdb5da97e2a6fb13f5c588e3fc581ad998cb1d61c",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:schematics": {
+      "by": "baseline",
+      "hash": "b98d04248b2360a2ae6196dea605df844b8867c0009d286e75750b5d4e4f0078",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:secret": {
+      "by": "baseline",
+      "hash": "3fe58fab65bf2ad107e47631ead4bda27dc2a75e5404eb9a38f9b19c1bfd6c7a",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:seed_empire": {
+      "by": "baseline",
+      "hash": "770e5161d14b0d369f94e6004bd54c97a88812b070cb94730b9ab717a9b2013b",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:senate_sanctuary": {
+      "by": "baseline",
+      "hash": "9ad7efcf6730590cf3f31f131d7b0301a3245567d3e0beb3011f8a37ca629e51",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:shard_of_the_throne": {
+      "by": "baseline",
+      "hash": "01465485f085269d7d868123678429ddfea9b43b4692c40605998921c0f88a6e",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:shared_research": {
+      "by": "baseline",
+      "hash": "87c7facda6148adda2d0accde276862196da0e966614ff252b2324ff3961492a",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:standardization": {
+      "by": "baseline",
+      "hash": "b70d41aff942c0a36856da37afa1b9b5cbbfd63a9cfac3e56a1425ada49fc220",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:terraforming_initiative": {
+      "by": "baseline",
+      "hash": "090f8236a7a1e7973937b621110222239158f4d3351e9cf5b892a1c45ec6ec18",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:travel_ban": {
+      "by": "baseline",
+      "hash": "34e2368b96b64d2fece464075a99f73aa9aede4b6b3d499887d743202f2edca3",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:unconventional": {
+      "by": "baseline",
+      "hash": "0771f0772cfbcb6299be80b16b2af2829934a515c940470c62b27ab8bf3d9436",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:warrant": {
+      "by": "baseline",
+      "hash": "c9f075981c601adcc70b732b6c027ba8304975dfb8633ae3baeadf25bc4e6ca5",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:wormhole_recon": {
+      "by": "baseline",
+      "hash": "8dfa1880c524840a8fb926dec37e43ec2c539cc2f6b698f4de758e18b9a03d56",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:wormhole_research": {
+      "by": "baseline",
+      "hash": "6d83254143f10306adadd1bfaa0260592702c24bd3c91790017984552e7e34c9",
+      "verified": "baseline-2026-12-20"
+    },
+    "border_anomalies:void_tether": {
+      "by": "baseline",
+      "hash": "752f811aeccb7f421eac3401f9bb17ca59e477a3316f19f742cb07c839c448ef",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:aw1": {
+      "by": "baseline",
+      "hash": "a1dc4ba5b2f734a2905801ba6485c754d155329e8d1481e810abc1a87c16a890",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:aw2": {
+      "by": "baseline",
+      "hash": "a1dc4ba5b2f734a2905801ba6485c754d155329e8d1481e810abc1a87c16a890",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:aw3": {
+      "by": "baseline",
+      "hash": "a1dc4ba5b2f734a2905801ba6485c754d155329e8d1481e810abc1a87c16a890",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:aw4": {
+      "by": "baseline",
+      "hash": "a1dc4ba5b2f734a2905801ba6485c754d155329e8d1481e810abc1a87c16a890",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:biotic": {
+      "by": "baseline",
+      "hash": "590fe8fdae16e8327e2875bd4ab3b2ef53b9e761e538efe2ad8b98e0f207a80b",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:cm1": {
+      "by": "baseline",
+      "hash": "98f77d6a33e4e0bae5cc0ae8e6fda9d9620e638b8843143532404c45a2b3ac7b",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:cm2": {
+      "by": "baseline",
+      "hash": "98f77d6a33e4e0bae5cc0ae8e6fda9d9620e638b8843143532404c45a2b3ac7b",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:cm3": {
+      "by": "baseline",
+      "hash": "98f77d6a33e4e0bae5cc0ae8e6fda9d9620e638b8843143532404c45a2b3ac7b",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:crf1": {
+      "by": "baseline",
+      "hash": "409194344834170a6a68932acc6fe875e00dcd4a01e93346fd49a4ae7ba85e02",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:crf2": {
+      "by": "baseline",
+      "hash": "409194344834170a6a68932acc6fe875e00dcd4a01e93346fd49a4ae7ba85e02",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:crf3": {
+      "by": "baseline",
+      "hash": "409194344834170a6a68932acc6fe875e00dcd4a01e93346fd49a4ae7ba85e02",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:crf4": {
+      "by": "baseline",
+      "hash": "409194344834170a6a68932acc6fe875e00dcd4a01e93346fd49a4ae7ba85e02",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:crf5": {
+      "by": "baseline",
+      "hash": "409194344834170a6a68932acc6fe875e00dcd4a01e93346fd49a4ae7ba85e02",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:crf6": {
+      "by": "baseline",
+      "hash": "409194344834170a6a68932acc6fe875e00dcd4a01e93346fd49a4ae7ba85e02",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:crf7": {
+      "by": "baseline",
+      "hash": "409194344834170a6a68932acc6fe875e00dcd4a01e93346fd49a4ae7ba85e02",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:crf8": {
+      "by": "baseline",
+      "hash": "409194344834170a6a68932acc6fe875e00dcd4a01e93346fd49a4ae7ba85e02",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:crf9": {
+      "by": "baseline",
+      "hash": "409194344834170a6a68932acc6fe875e00dcd4a01e93346fd49a4ae7ba85e02",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:cybernetic": {
+      "by": "baseline",
+      "hash": "793f6f84d44b7359c718591c9a4012e1c0dc9d6c194cc4070c63c3fe6c8e3a0f",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:dmz": {
+      "by": "baseline",
+      "hash": "12feae635a8d2215dc4848df8056c2420b39998301e11894e78a9b4a081594a1",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:ds": {
+      "by": "baseline",
+      "hash": "e74d8d66fa7be8c24a0f53a40abf4b51e074b66ec0d22acfbfd2bbc4b75dc0ff",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:dv1": {
+      "by": "baseline",
+      "hash": "b2cdfb85a1eee5d923deaf9cbc767d88077f1db13d5db596a477a0ba85adc5ac",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:dv2": {
+      "by": "baseline",
+      "hash": "b2cdfb85a1eee5d923deaf9cbc767d88077f1db13d5db596a477a0ba85adc5ac",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:dw": {
+      "by": "baseline",
+      "hash": "f17b6352797f3778834354e430f2b11be64967661dc95c714d05e3664e1ebc6f",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:ed1": {
+      "by": "baseline",
+      "hash": "22b271373f72da349a0ab05fcd3019db0d513c6153daf39863ec72b318206e6f",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:ed2": {
+      "by": "baseline",
+      "hash": "22b271373f72da349a0ab05fcd3019db0d513c6153daf39863ec72b318206e6f",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:ent": {
+      "by": "baseline",
+      "hash": "74088f6cfc3f01e4cf49cff2c51655e94ef29518c0e85fb3c40d1f09840c9c39",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:exp1": {
+      "by": "baseline",
+      "hash": "7694cc0453d0dfd46ab8b82e8123606493fa2376ed0b9cf1501c680b66207d28",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:exp2": {
+      "by": "baseline",
+      "hash": "7694cc0453d0dfd46ab8b82e8123606493fa2376ed0b9cf1501c680b66207d28",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:exp3": {
+      "by": "baseline",
+      "hash": "7694cc0453d0dfd46ab8b82e8123606493fa2376ed0b9cf1501c680b66207d28",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:fb1": {
+      "by": "baseline",
+      "hash": "635be56d317b3a995de3a79ea52436c9dafb6be8d7924cfc18e527df783d9a51",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:fb2": {
+      "by": "baseline",
+      "hash": "635be56d317b3a995de3a79ea52436c9dafb6be8d7924cfc18e527df783d9a51",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:fb3": {
+      "by": "baseline",
+      "hash": "635be56d317b3a995de3a79ea52436c9dafb6be8d7924cfc18e527df783d9a51",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:fb4": {
+      "by": "baseline",
+      "hash": "635be56d317b3a995de3a79ea52436c9dafb6be8d7924cfc18e527df783d9a51",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:frln1": {
+      "by": "baseline",
+      "hash": "3261ad27339c748b8f664da58e7df99be08e6a2ed9e1724d7b0d2a86dd0a9e32",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:frln2": {
+      "by": "baseline",
+      "hash": "3261ad27339c748b8f664da58e7df99be08e6a2ed9e1724d7b0d2a86dd0a9e32",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:frln3": {
+      "by": "baseline",
+      "hash": "3261ad27339c748b8f664da58e7df99be08e6a2ed9e1724d7b0d2a86dd0a9e32",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:gamma": {
+      "by": "baseline",
+      "hash": "6e52e0af708bedf23595fcde80e35127b1848ef9624178507b80807adc2d9bfc",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:gw": {
+      "by": "baseline",
+      "hash": "6e52e0af708bedf23595fcde80e35127b1848ef9624178507b80807adc2d9bfc",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:hrf1": {
+      "by": "baseline",
+      "hash": "170ce765536a1e3dd1f12ee52431180070dfa0e084d836f13acdc2c20a1e0798",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:hrf2": {
+      "by": "baseline",
+      "hash": "170ce765536a1e3dd1f12ee52431180070dfa0e084d836f13acdc2c20a1e0798",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:hrf3": {
+      "by": "baseline",
+      "hash": "170ce765536a1e3dd1f12ee52431180070dfa0e084d836f13acdc2c20a1e0798",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:hrf4": {
+      "by": "baseline",
+      "hash": "170ce765536a1e3dd1f12ee52431180070dfa0e084d836f13acdc2c20a1e0798",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:hrf5": {
+      "by": "baseline",
+      "hash": "170ce765536a1e3dd1f12ee52431180070dfa0e084d836f13acdc2c20a1e0798",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:hrf6": {
+      "by": "baseline",
+      "hash": "170ce765536a1e3dd1f12ee52431180070dfa0e084d836f13acdc2c20a1e0798",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:hrf7": {
+      "by": "baseline",
+      "hash": "170ce765536a1e3dd1f12ee52431180070dfa0e084d836f13acdc2c20a1e0798",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:ion": {
+      "by": "baseline",
+      "hash": "dbd704eb4ba74a745b2e306414c31206ced882fd9551cab2d83928616a292724",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:irf1": {
+      "by": "baseline",
+      "hash": "fa1a805dc529a8be27b74e976e6f02dacd6a61285d41c2ec0304c549bad93ab7",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:irf2": {
+      "by": "baseline",
+      "hash": "fa1a805dc529a8be27b74e976e6f02dacd6a61285d41c2ec0304c549bad93ab7",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:irf3": {
+      "by": "baseline",
+      "hash": "fa1a805dc529a8be27b74e976e6f02dacd6a61285d41c2ec0304c549bad93ab7",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:irf4": {
+      "by": "baseline",
+      "hash": "fa1a805dc529a8be27b74e976e6f02dacd6a61285d41c2ec0304c549bad93ab7",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:irf5": {
+      "by": "baseline",
+      "hash": "fa1a805dc529a8be27b74e976e6f02dacd6a61285d41c2ec0304c549bad93ab7",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:kel1": {
+      "by": "baseline",
+      "hash": "6faa72cf59a9a2f5c67e93b2d0b04cfc716fdff24ee353da9aaa5c3afd1f413d",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:kel2": {
+      "by": "baseline",
+      "hash": "6faa72cf59a9a2f5c67e93b2d0b04cfc716fdff24ee353da9aaa5c3afd1f413d",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:lc1": {
+      "by": "baseline",
+      "hash": "50b1bf4e6af34ce15da84e2451052d4c52e3f1715ebb0ccc2f6af124fa9e2ef4",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:lc2": {
+      "by": "baseline",
+      "hash": "50b1bf4e6af34ce15da84e2451052d4c52e3f1715ebb0ccc2f6af124fa9e2ef4",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:lf1": {
+      "by": "baseline",
+      "hash": "9de25bcfb6dea67a364482e4ac027da41f26b6bac683fc0cbf3e3af08d3d036a",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:lf2": {
+      "by": "baseline",
+      "hash": "9de25bcfb6dea67a364482e4ac027da41f26b6bac683fc0cbf3e3af08d3d036a",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:lf3": {
+      "by": "baseline",
+      "hash": "9de25bcfb6dea67a364482e4ac027da41f26b6bac683fc0cbf3e3af08d3d036a",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:lf4": {
+      "by": "baseline",
+      "hash": "9de25bcfb6dea67a364482e4ac027da41f26b6bac683fc0cbf3e3af08d3d036a",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:ls": {
+      "by": "baseline",
+      "hash": "2ddf51c1cd17905eb0614bdf72aa035a448181599b3357656ec193a2b29fc06d",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:majent": {
+      "by": "baseline",
+      "hash": "5399427e3f900fab78c006ca89e529620e0070c256965536b5e7149de3ddb9af",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:minent": {
+      "by": "baseline",
+      "hash": "e23cbd0adb456b5065d7b5cc347ab41b8f74f2bba18d1fb5e747d02925ce1519",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:mirage": {
+      "by": "baseline",
+      "hash": "ec193b91d43fb975adb5ae5c108340faf4661dd8ba2865ed509193c97cee087f",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:mo1": {
+      "by": "baseline",
+      "hash": "fa5fce8b6af0bb742ad902d69ebf04c7d3415fd7745ece2176fc56e1310f109b",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:mo2": {
+      "by": "baseline",
+      "hash": "fa5fce8b6af0bb742ad902d69ebf04c7d3415fd7745ece2176fc56e1310f109b",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:mo3": {
+      "by": "baseline",
+      "hash": "fa5fce8b6af0bb742ad902d69ebf04c7d3415fd7745ece2176fc56e1310f109b",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:ms1": {
+      "by": "baseline",
+      "hash": "9ad9747de43782399a17cc6e7aa5b735c51ea213dc4df755c2826fa6f9ba646d",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:ms2": {
+      "by": "baseline",
+      "hash": "9ad9747de43782399a17cc6e7aa5b735c51ea213dc4df755c2826fa6f9ba646d",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:mw": {
+      "by": "baseline",
+      "hash": "7ae7a97d6cc9a5ad85295a58763e2be9a3ee2491de639988ece4ce781d6b745f",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:propulsion": {
+      "by": "baseline",
+      "hash": "b82c3b0eb1017c2fb15a962e235e85a3246434bdcad1be93061e4006d0ad185d",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:pw": {
+      "by": "baseline",
+      "hash": "2f0fb4a679c00b6247c3c435c3d1c4502123a87355da0577751f90e878e9e557",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:rw": {
+      "by": "baseline",
+      "hash": "b8ba04c32d81763542cd8f144f5aede3c57543d7a08670fc23b24176bc9bd01e",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:toe": {
+      "by": "baseline",
+      "hash": "629e9f1a728909ee8f1163bce4a4e01ca0edd400d960d5b0c8c382a90f522a87",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:urf1": {
+      "by": "baseline",
+      "hash": "a392368f955a3d173ab09cc7d6ec1d57441c78e912f27cb4562a99e0703b27d2",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:urf2": {
+      "by": "baseline",
+      "hash": "a392368f955a3d173ab09cc7d6ec1d57441c78e912f27cb4562a99e0703b27d2",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:urf3": {
+      "by": "baseline",
+      "hash": "a392368f955a3d173ab09cc7d6ec1d57441c78e912f27cb4562a99e0703b27d2",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:vfs1": {
+      "by": "baseline",
+      "hash": "9bbacba143e54f495162e356b4a86b66db6925a5d0f51002c6370a36b80a00ec",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:vfs2": {
+      "by": "baseline",
+      "hash": "9bbacba143e54f495162e356b4a86b66db6925a5d0f51002c6370a36b80a00ec",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:vfs3": {
+      "by": "baseline",
+      "hash": "9bbacba143e54f495162e356b4a86b66db6925a5d0f51002c6370a36b80a00ec",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:warfare": {
+      "by": "baseline",
+      "hash": "6ef16b5c10e0ab6e7fb8bfdf61ba3eee7bbbc2b2233c78b2d31bfc43a20176ac",
+      "verified": "baseline-2026-12-20"
+    },
+    "genericcards:assail": {
+      "by": "baseline",
+      "hash": "517f280adaee266d0469617427ec53daeadab8dac62d0c798452bf2fea6d4471",
+      "verified": "baseline-2026-12-20"
+    },
+    "genericcards:enervate": {
+      "by": "baseline",
+      "hash": "fbc9c4b4744289c3f333e18ae3349df65aeadbc206026f8a1dea364295735a70",
+      "verified": "baseline-2026-12-20"
+    },
+    "genericcards:extract": {
+      "by": "baseline",
+      "hash": "7850756ac40c8259b97574fcb66868734fe0fdee547484c0624c9b03a95580bf",
+      "verified": "baseline-2026-12-20"
+    },
+    "genericcards:mutated_assail": {
+      "by": "baseline",
+      "hash": "57a2800be76e16eb9870f05062d9dd3f6d96ccd25f41d6892295ae7d60d2a780",
+      "verified": "baseline-2026-12-20"
+    },
+    "genericcards:mutated_enervate": {
+      "by": "baseline",
+      "hash": "57a2800be76e16eb9870f05062d9dd3f6d96ccd25f41d6892295ae7d60d2a780",
+      "verified": "baseline-2026-12-20"
+    },
+    "genericcards:mutated_extract": {
+      "by": "baseline",
+      "hash": "57a2800be76e16eb9870f05062d9dd3f6d96ccd25f41d6892295ae7d60d2a780",
+      "verified": "baseline-2026-12-20"
+    },
+    "genericcards:mutated_seethe": {
+      "by": "baseline",
+      "hash": "57a2800be76e16eb9870f05062d9dd3f6d96ccd25f41d6892295ae7d60d2a780",
+      "verified": "baseline-2026-12-20"
+    },
+    "genericcards:mutated_siphon": {
+      "by": "baseline",
+      "hash": "57a2800be76e16eb9870f05062d9dd3f6d96ccd25f41d6892295ae7d60d2a780",
+      "verified": "baseline-2026-12-20"
+    },
+    "genericcards:seethe": {
+      "by": "baseline",
+      "hash": "43f78b9b5cce91ece4373e43c0fb2c832b8190396b937a27782bb44b4c6212f3",
+      "verified": "baseline-2026-12-20"
+    },
+    "genericcards:siphon": {
+      "by": "baseline",
+      "hash": "a9753b1d999066f8e0668f750364899a4c225b503627478bdcf5cf97aa75833b",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:<color>_an": {
+      "by": "baseline",
+      "hash": "d200c7d7da7b0deeddae913171d338c0aa5c5904e1be77e62fea484837f6ebdb",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:<color>_cf": {
+      "by": "baseline",
+      "hash": "e8c3df5b78249d188b2f1d87ddc437f5051c78c9d1f01c95808f094dc422255f",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:<color>_ps": {
+      "by": "baseline",
+      "hash": "8741aa6e2b86f63c6ef5d9738acb7f0053a3122d88374f172d2417453c6065ee",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:<color>_sftt": {
+      "by": "baseline",
+      "hash": "ef4ee763579c89206d485e0e2d333f321b0fbdb899ca58497ee8f4183b5b6377",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:<color>_ta": {
+      "by": "baseline",
+      "hash": "d4f95f3a76854838350363c7a8f844a25b123a39cb37f21ca7d25b6f2d53b116",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:acq": {
+      "by": "baseline",
+      "hash": "61565a3e28a8ae97d3f3655af16c25d6a24f70839f1bb816cbf6cdfd3ef6e44a",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:ambuscade": {
+      "by": "baseline",
+      "hash": "e3792da59fe31ec00a662e74d785dc87e35c95f1592280d8caf66a373e6207ca",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:antivirus": {
+      "by": "baseline",
+      "hash": "94c4d0d6fc77d9e321c6525d4e4d7c4f7cdbd35ecba6c4e6379a059c0e6b0b9a",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:blackops": {
+      "by": "baseline",
+      "hash": "2fe09ef97693e8243118c16577073ec48fd9bcd2b4bb64a1a919055a20640509",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:blood_pact": {
+      "by": "baseline",
+      "hash": "564ade6c7e6e792c2d0502d5f25a40ba8de9ae4f3f2ea303d8efb8674358b716",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:bmf": {
+      "by": "baseline",
+      "hash": "9d298bf7dee14f13ee212e342e06d281b9049d1b453c50550f08e26464e2e29e",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:cavalry": {
+      "by": "baseline",
+      "hash": "330ee7f1e01a3e7f2749dcc297a927586ea5a73ec6094ae3de0d79523a56a4de",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:ce": {
+      "by": "baseline",
+      "hash": "2d4355ae97116a2fa584e184911b1aea4c0f8d9a5f98f8197035a1f7d9364a65",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:convoys": {
+      "by": "baseline",
+      "hash": "f480ed293d13362a272500977a64f00c40ed8a19b82589456aca097ce9fb6320",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:crucible": {
+      "by": "baseline",
+      "hash": "7b979172f8b1e3eb277878cdb594659cba12c47f97a40cc6e20771f9975404a4",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:dark_pact": {
+      "by": "baseline",
+      "hash": "2e01f23df44da071691dc6aa62c2cc6664f6d41d94982e0428299e88385cd175",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:favor": {
+      "by": "baseline",
+      "hash": "749754b853d68bfba814d27e4176e0ea50db1581d70941b968219296e44827a0",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:fires": {
+      "by": "baseline",
+      "hash": "6eb8a015f348bc0abfe9c987b1aab698c44503dfeaa53dfd406daa95e3d1abe0",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:gift": {
+      "by": "baseline",
+      "hash": "58059d89eaa83e08bd1970ecd6089a07c9f998672a219bc4179a37048ad35531",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:greyfire": {
+      "by": "baseline",
+      "hash": "93e78154bb709e9d3ae3306085d1657be78e97288c289f05d29e93d2347969da",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:iff": {
+      "by": "baseline",
+      "hash": "7cf8b72287b1081ecc5da05ef0a4500ce4401934ba244aa82f6abfb27119d433",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:malevolency": {
+      "by": "baseline",
+      "hash": "8a70e302b756305a3242747838f574e60a3969e8f5d4f1f701868d26c9f89c91",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:ms": {
+      "by": "baseline",
+      "hash": "ebe6599cc36cab31eff7a0bbf7f52e11453eda4371c2ed20bfd84c81a88438c7",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:nanolink": {
+      "by": "baseline",
+      "hash": "0a21dfdb73470b7959efdcd3b32aa44e09030e86e995f6565d099fd78664e990",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:pop": {
+      "by": "baseline",
+      "hash": "d023afbd262d58aa057f922bced88c63d9747da8bd668d5b7b9c7fba0e435624",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:ra": {
+      "by": "baseline",
+      "hash": "6ede61c981dcfdd5c38be95f098153f3b07e6eac39a16a66c077c6e902fc7c37",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:ragh": {
+      "by": "baseline",
+      "hash": "a6e7392b8562e1dea29d37e774b2e8c2095005ffdd74fd641c535dc608b7ab50",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:raisethestandard": {
+      "by": "baseline",
+      "hash": "d84b719d642e6447b5d6eee578a87a0b2ff18c2ece60e29f71148fd6ce5920eb",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:ridera": {
+      "by": "baseline",
+      "hash": "382bfdc445174165e8223eaef2417ccb0129f3776c82c9b9434b93442120299b",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:riderm": {
+      "by": "baseline",
+      "hash": "382bfdc445174165e8223eaef2417ccb0129f3776c82c9b9434b93442120299b",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:riderx": {
+      "by": "baseline",
+      "hash": "382bfdc445174165e8223eaef2417ccb0129f3776c82c9b9434b93442120299b",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:scepter": {
+      "by": "baseline",
+      "hash": "995f61578fd8b7e20f4a8c9bdd7f0258a32171718baa021b08d806b6e2cd775e",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:sever": {
+      "by": "baseline",
+      "hash": "b168ba8a26c26d27b9fc774d7263ea59799f4c2ea19984ecc5c2a6f2742f575d",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:shareknowledge": {
+      "by": "baseline",
+      "hash": "4b8f91ef38b4b87db39dc24b023233c8594eb91702fa920f096f17a8116cc337",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:spynet": {
+      "by": "baseline",
+      "hash": "1a8c185ad637635e0fbb00235504409a05cde08962af395b6960c29b73628539",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:stymie": {
+      "by": "baseline",
+      "hash": "7f16ee093dfe98298129392016f93a9a14b60588cc14ca581ba58de23f27e1f5",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:tekklar": {
+      "by": "baseline",
+      "hash": "62d63891d25faee514ba56f31afb7b2c47d85f1b08c20eed711c0e9522b0194c",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:terraform": {
+      "by": "baseline",
+      "hash": "ba06a67a446b01d604738a5729c666e01e0e44e8e80d5aa4cc8d1bd1b417abc2",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:war_funding": {
+      "by": "baseline",
+      "hash": "22735011aa553a93c10cc36477a098b0b9b83d376c6dbd4a120b6bfe5702378a",
+      "verified": "baseline-2026-12-20"
+    },
+    "public_objectives:amass_wealth": {
+      "by": "baseline",
+      "hash": "000065f6fae9e6a0adeeceaae367dcc187852184f4fc4a267adfdf46d8e31df0",
+      "verified": "baseline-2026-12-20"
+    },
+    "public_objectives:ancient_monuments": {
+      "by": "baseline",
+      "hash": "51a1a02f46b483c66f77bbed18317253f64ff51524283cee98e45cf6b3978ec7",
+      "verified": "baseline-2026-12-20"
+    },
+    "public_objectives:become_legend": {
+      "by": "baseline",
+      "hash": "064dc0ad1be03e00d2d79d25fe5a72237523c65e9abcb888547cf7e090a40b68",
+      "verified": "baseline-2026-12-20"
+    },
+    "public_objectives:brain_trust": {
+      "by": "baseline",
+      "hash": "92acc6addf7f28a6ceac99dd6c4da9a5b2b9e143b8680aeae8b43169ba9a29dd",
+      "verified": "baseline-2026-12-20"
+    },
+    "public_objectives:build_defenses": {
+      "by": "baseline",
+      "hash": "a390b98296d0b5b972bef9b87019d8d88555088e1180ed6a1b22cca4aa1bb465",
+      "verified": "baseline-2026-12-20"
+    },
+    "public_objectives:centralize_trade": {
+      "by": "baseline",
+      "hash": "79577dc79b259894f1b5fe689f0188f83784a3f93951816e4664bc5e0804db97",
+      "verified": "baseline-2026-12-20"
+    },
+    "public_objectives:command_armada": {
+      "by": "baseline",
+      "hash": "6bdd40efbba3d92e722286bc968ca18ea23ba4aa8ea23e9092a377d383f7bb24",
+      "verified": "baseline-2026-12-20"
+    },
+    "public_objectives:conquer": {
+      "by": "baseline",
+      "hash": "e06969b10d53c3ac2ff21ae62585e3470e11475ca02ebb7aa51f855c8b67712f",
+      "verified": "baseline-2026-12-20"
+    },
+    "public_objectives:control_borderlands": {
+      "by": "baseline",
+      "hash": "a2d66dedf68f6e255d594645a5ea797bee57ee70055c27aa4de03d08d8ae8459",
+      "verified": "baseline-2026-12-20"
+    },
+    "public_objectives:corner": {
+      "by": "baseline",
+      "hash": "1c2eb6f32a00b409abe88814457830b3076103a0b9a20a8e8d2a9f2a11680342",
+      "verified": "baseline-2026-12-20"
+    },
+    "public_objectives:deep_space": {
+      "by": "baseline",
+      "hash": "e89b919673e18af9ac3a4fe7e6fbf85d0ef079693d4dc1738a0cd2722839e2f5",
+      "verified": "baseline-2026-12-20"
+    },
+    "public_objectives:develop": {
+      "by": "baseline",
+      "hash": "23e9d88c9657f06f22b39215542753dca58ab1b41cd5e035d1b27519648b93ac",
+      "verified": "baseline-2026-12-20"
+    },
+    "public_objectives:distant_lands": {
+      "by": "baseline",
+      "hash": "b0e38a15cb172d9eb53c6cd52380aca3906345771d9efa26cd3c3298118cfd16",
+      "verified": "baseline-2026-12-20"
+    },
+    "public_objectives:diversify": {
+      "by": "baseline",
+      "hash": "8d972b0ab849e0d09059f32e564314d1f1b807e09256f49ccc07394c0822d8bc",
+      "verified": "baseline-2026-12-20"
+    },
+    "public_objectives:engineer_marvel": {
+      "by": "baseline",
+      "hash": "ca2c1046e770d94cc5493d521f3c838c270c9967dbc44efbc33a3bf80ec72ccd",
+      "verified": "baseline-2026-12-20"
+    },
+    "public_objectives:expand_borders": {
+      "by": "baseline",
+      "hash": "8bc144dd58c21c7691310d0dcb48fb9c2ad2b669211fd37ab5067b21944f411f",
+      "verified": "baseline-2026-12-20"
+    },
+    "public_objectives:galvanize": {
+      "by": "baseline",
+      "hash": "d229f1cc1d8e7ca6c7507e3e1cff9faf51b56e641359f4381b8d07fd1d29d9e7",
+      "verified": "baseline-2026-12-20"
+    },
+    "public_objectives:golden_age": {
+      "by": "baseline",
+      "hash": "fda2885e5c531ea550d1ca41c24866ecf501a16280fb8cfb22c4e2bf389a7dc2",
+      "verified": "baseline-2026-12-20"
+    },
+    "public_objectives:infrastructure": {
+      "by": "baseline",
+      "hash": "24bc38f170693fe8e84fc131d3f245c28e4e6341b4151b8add0f7df39a92716f",
+      "verified": "baseline-2026-12-20"
+    },
+    "public_objectives:intimidate": {
+      "by": "baseline",
+      "hash": "255a9112da8206e90882866db214fea550fec94a2b732cb58c57bfe531fc1cd6",
+      "verified": "baseline-2026-12-20"
+    },
+    "public_objectives:lead": {
+      "by": "baseline",
+      "hash": "10719a30dd34a4a5d3924dce40ee343ab271d96d561912d92616731afe395661",
+      "verified": "baseline-2026-12-20"
+    },
+    "public_objectives:lost_outposts": {
+      "by": "baseline",
+      "hash": "12518c7f38f5843f15f19a12460684e95154b48bbef2124a9e910fb6e749cd0e",
+      "verified": "baseline-2026-12-20"
+    },
+    "public_objectives:make_history": {
+      "by": "baseline",
+      "hash": "aa6b2a48e47c357acbbe6c0da0aec0612cda9d974b38f86ae2f3a0bd469d59b5",
+      "verified": "baseline-2026-12-20"
+    },
+    "public_objectives:manipulate_law": {
+      "by": "baseline",
+      "hash": "659c4d2475c1fe516551129766a7e0c864eaac51e2fa37452f21e912d4cf8dcc",
+      "verified": "baseline-2026-12-20"
+    },
+    "public_objectives:massive_cities": {
+      "by": "baseline",
+      "hash": "bf8db0f158987780ee1cf504d91e67d97c421231d00f40d3f9c76d86363c1cac",
+      "verified": "baseline-2026-12-20"
+    },
+    "public_objectives:master_science": {
+      "by": "baseline",
+      "hash": "fe05c25cfc82a17ee32800b887b6252567bb393a3cbdeabb2b2fa61865851ec7",
+      "verified": "baseline-2026-12-20"
+    },
+    "public_objectives:monument": {
+      "by": "baseline",
+      "hash": "88e4263a90d66484d2413c566f504329549c1dd5cc758fbe4bda1b6baa5d4e61",
+      "verified": "baseline-2026-12-20"
+    },
+    "public_objectives:outer_rim": {
+      "by": "baseline",
+      "hash": "f45f693709d72acbeb4111e4312408d72f71e87486cc045d8cb3f0c965806ee9",
+      "verified": "baseline-2026-12-20"
+    },
+    "public_objectives:protect_border": {
+      "by": "baseline",
+      "hash": "7d1dab5234970505162dd8dbafbc6abb3a0041b69611da8cbcbdb361b9985f7f",
+      "verified": "baseline-2026-12-20"
+    },
+    "public_objectives:push_boundaries": {
+      "by": "baseline",
+      "hash": "502643426bcb7c7632f3362d7a38f4371502873ec6be2eceae7c94a57e829d97",
+      "verified": "baseline-2026-12-20"
+    },
+    "public_objectives:raise_fleet": {
+      "by": "baseline",
+      "hash": "d622521df3dd5638cc164c002154d346d2aec32cf21bd03681ebfa8eebc9d200",
+      "verified": "baseline-2026-12-20"
+    },
+    "public_objectives:research_outposts": {
+      "by": "baseline",
+      "hash": "80f08b0196182500c150902568a51a1be424fa20bc330b49b2f558212c959cb3",
+      "verified": "baseline-2026-12-20"
+    },
+    "public_objectives:revolutionize": {
+      "by": "baseline",
+      "hash": "06e88e36a4d53d99caa479bca33f7b9fe22dbbb2b98e8198e47e776ab46f05b5",
+      "verified": "baseline-2026-12-20"
+    },
+    "public_objectives:subdue": {
+      "by": "baseline",
+      "hash": "754e75a14a957d6cc80b6989e789d95d006c5543ec2d5d8dbeecd28680d40615",
+      "verified": "baseline-2026-12-20"
+    },
+    "public_objectives:supremacy": {
+      "by": "baseline",
+      "hash": "1701b014279a28637d028120687f3cfda013fd8999475514fd2954dd654bfb92",
+      "verified": "baseline-2026-12-20"
+    },
+    "public_objectives:sway_council": {
+      "by": "baseline",
+      "hash": "9abbdd0e1bbef76a4e4221cf66af4f808d58b620c0ab5c00029945d3b0f8aa25",
+      "verified": "baseline-2026-12-20"
+    },
+    "public_objectives:trade_routes": {
+      "by": "baseline",
+      "hash": "7af9d185eda2f998327f9b3bde5e799e489aa047b0c477a9b0585486b1864c2b",
+      "verified": "baseline-2026-12-20"
+    },
+    "public_objectives:unify_colonies": {
+      "by": "baseline",
+      "hash": "c27bf52d99af744ee5671505221125f3dccd4802e1cdcd02770ca7c95b40e833",
+      "verified": "baseline-2026-12-20"
+    },
+    "public_objectives:vast_reserves": {
+      "by": "baseline",
+      "hash": "561dc311fb760fe7b53f5c6ba7c60bfd645a3aac6108967aacb307de030eb3f9",
+      "verified": "baseline-2026-12-20"
+    },
+    "public_objectives:vast_territories": {
+      "by": "baseline",
+      "hash": "d7c0806d8ee97eae00f5ea53608b1fc70afbecb7830466bb773cc4cbbe46739f",
+      "verified": "baseline-2026-12-20"
+    },
+    "relics:bookoflatvinia": {
+      "by": "baseline",
+      "hash": "d6accaa7baf885e2c99c30daa08011e425e6162b00a829fa5588442904281e4f",
+      "verified": "baseline-2026-12-20"
+    },
+    "relics:circletofthevoid": {
+      "by": "baseline",
+      "hash": "b49385d66f6ee1f9b107d3831c5efbb02308da7472675037ff95df27097cd20a",
+      "verified": "baseline-2026-12-20"
+    },
+    "relics:codex": {
+      "by": "baseline",
+      "hash": "77b74be69fb4e44bfbfdd7a92a7a67c70772f4599eabf654cd71200df76353d3",
+      "verified": "baseline-2026-12-20"
+    },
+    "relics:dominusorb": {
+      "by": "baseline",
+      "hash": "01b45d29b2b4d944fadc57c1c3ab58a7c3430414fd955a7f7410b8a5ca1dce4d",
+      "verified": "baseline-2026-12-20"
+    },
+    "relics:dynamiscore": {
+      "by": "baseline",
+      "hash": "d5aabd2296e00dae80709c47a99299716ef69f0cb1fc4d0aaa069f8a6ca3dd43",
+      "verified": "baseline-2026-12-20"
+    },
+    "relics:emelpar": {
+      "by": "baseline",
+      "hash": "6a3a9ebd42aade464bdbb866517140bb04f39f2960764d3715b7f2d05d83d311",
+      "verified": "baseline-2026-12-20"
+    },
+    "relics:emphidia": {
+      "by": "baseline",
+      "hash": "5491367e61e056301a622c125a6a106251e9e066c4ad716b56f8b16cabbaeb97",
+      "verified": "baseline-2026-12-20"
+    },
+    "relics:enigmaticdevice": {
+      "by": "baseline",
+      "hash": "f76b36b3493ed49a557a47178b883dfc31720822cc8b18357473949b261e124b",
+      "verified": "baseline-2026-12-20"
+    },
+    "relics:heartofixth": {
+      "by": "baseline",
+      "hash": "b4aae2ba07dc233efef897035794f5b218e7cc105726654d88e95670c53574ed",
+      "verified": "baseline-2026-12-20"
+    },
+    "relics:lightrailordnance": {
+      "by": "baseline",
+      "hash": "759a15dd83097f6196258cf10ecdab4022123ee0101327a2d9505c17b7d8a60d",
+      "verified": "baseline-2026-12-20"
+    },
+    "relics:mawofworlds": {
+      "by": "baseline",
+      "hash": "b5e35037f6240ee870b893a9be17611577eceba5e583f09e8b3268ca0b3ba65f",
+      "verified": "baseline-2026-12-20"
+    },
+    "relics:metalivoidarmaments": {
+      "by": "baseline",
+      "hash": "4987dd4e2ae004510e97634a37b8536e188460839bf0b8bec74a005fa1d4ae1b",
+      "verified": "baseline-2026-12-20"
+    },
+    "relics:metalivoidshielding": {
+      "by": "baseline",
+      "hash": "550315661f126eb5b06ab79cf55ffac978c82a86db52ab5d6dba257b1a3ef5b3",
+      "verified": "baseline-2026-12-20"
+    },
+    "relics:nanoforge": {
+      "by": "baseline",
+      "hash": "1ad9e4030785046ef70a31539321c33d6df7f4ecb90e04ac7dab6e4b31870a20",
+      "verified": "baseline-2026-12-20"
+    },
+    "relics:neuraloop": {
+      "by": "baseline",
+      "hash": "2e13c7313139b30505fd806ce4a4ce133b7e1c140ba58bdfc91330dd2d67a830",
+      "verified": "baseline-2026-12-20"
+    },
+    "relics:obsidian": {
+      "by": "baseline",
+      "hash": "448a1a7e6fe98f381f37698194751816b0f4848312c01e53bea03f0dceb3a475",
+      "verified": "baseline-2026-12-20"
+    },
+    "relics:prophetstears": {
+      "by": "baseline",
+      "hash": "54eb3127bdac7dd66cf3b9618f465bf876ce3827e77588ffbea6d1a32f7a4e54",
+      "verified": "baseline-2026-12-20"
+    },
+    "relics:quantumcore": {
+      "by": "baseline",
+      "hash": "fd1cacdf1f2ae6d73b313b322bb27c589f2c1f84824de8c8161c6da96323f377",
+      "verified": "baseline-2026-12-20"
+    },
+    "relics:shard": {
+      "by": "baseline",
+      "hash": "444f2adefa8988d92ff235572aa783f2c6b60d92ddf5081ad7638ef136800452",
+      "verified": "baseline-2026-12-20"
+    },
+    "relics:stellarconverter": {
+      "by": "baseline",
+      "hash": "72971cef99aa5c77ca43043c53bc37de8d65444031ae9a630af26ce9223f3b8d",
+      "verified": "baseline-2026-12-20"
+    },
+    "relics:thalnos": {
+      "by": "baseline",
+      "hash": "cffe2c7851a9845be6a50d943677f3b3601cda193839f8ab6a76484abdf2ba43",
+      "verified": "baseline-2026-12-20"
+    },
+    "relics:thesilverflame": {
+      "by": "baseline",
+      "hash": "68ad936d3ec9d36a443006610c73dbd876f5a01c31119a19ebacfa3c335b9024",
+      "verified": "baseline-2026-12-20"
+    },
+    "relics:thetriad": {
+      "by": "baseline",
+      "hash": "0d41fbb9cb34372ebd636a09725fd545e08b6f77317168621137a57425e5f818",
+      "verified": "baseline-2026-12-20"
+    },
+    "relics:titanprototype": {
+      "by": "baseline",
+      "hash": "97a1f5b11169cc182229898627cf726a9631be1d026ec8e1b066ce60ddff895c",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:ans": {
+      "by": "baseline",
+      "hash": "62dd7b73a9aa9012cfee49c261fcd23958ee2625f894562b354f43480c6e190a",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:baf": {
+      "by": "baseline",
+      "hash": "a777c22e8a6745b5ee0798e236028e3aea2d53bf40cc214bb2b9b1c013bd2125",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:bam": {
+      "by": "baseline",
+      "hash": "5eae9c066cae2697d64e82797b1ba0b590d47da8db01cfcf0912d3ba47445857",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:btgk": {
+      "by": "baseline",
+      "hash": "199dba897fbbfecf5138affb673139ad42cf1fe49438afffbeaffb18e5840589",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:btv": {
+      "by": "baseline",
+      "hash": "6f322d9daba1dd34a45a91592de61f28fc5a398796b60afdbb06d9a833437b70",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:csl": {
+      "by": "baseline",
+      "hash": "f8f4095977412eb438464a237283d3e239467d8b5f14b53e5662cf0493926b28",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:ctr": {
+      "by": "baseline",
+      "hash": "ada2854b959a97d0f0ea15f4ab4c7eacd09d1de50c37ed7cadc6e363576a4f40",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:dfat": {
+      "by": "baseline",
+      "hash": "de13b04a02416a817cd9a4c2a2a45052e9d68d620c36859264e8331b9279a6f9",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:dhw": {
+      "by": "baseline",
+      "hash": "8a1ab8d28b416459b16764f2e6e5ce13ed4d15b89cd1c4a1c185fadb0ddf3386",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:dp": {
+      "by": "baseline",
+      "hash": "0a27c4a1eb2d3741fd5fdd0a214af3a6f80e2334c5fc7221355d22317918bcc0",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:dtd": {
+      "by": "baseline",
+      "hash": "ac85e04cfe28d43869589c855782706ef76da23c9de343b1026d0053e8f4e3ec",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:dtgs": {
+      "by": "baseline",
+      "hash": "a53a840308967c6632bc502b772671ec777791e82ae91458727fc481983c3aa0",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:dts": {
+      "by": "baseline",
+      "hash": "573fc1c0492c6eccc21a592c21eb6c0f25203563ce62afbfb8caccb79275e18b",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:dyp": {
+      "by": "baseline",
+      "hash": "edb4f85185917b542e4245e8416d27f93e71a314f40620b1ed92193b67fbd7bb",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:eap": {
+      "by": "baseline",
+      "hash": "bbf24dd5de412f3621eb1c05f00a4921ddafe2fd82f1ad2ad873cd0c45148430",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:eh": {
+      "by": "baseline",
+      "hash": "b23046e9b00eec965608ca0ef3614484f866a5424433d9c2481fed5e967b1aed",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:faa": {
+      "by": "baseline",
+      "hash": "3bdb5d1f0ea43c9b194d3d91dd2c4bd2407e7f409f013cb15050ec0cfdfac0b4",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:fc": {
+      "by": "baseline",
+      "hash": "b5d0a04a87e7862237273b961c9763e5c66d77273f4c56f3831f34ba06b876d6",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:fsn": {
+      "by": "baseline",
+      "hash": "b86a6b739294e7cbc754a40349e660a6e4a2fa01f0e4430686d8196ed07bc427",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:fwm": {
+      "by": "baseline",
+      "hash": "7e5f6757da675d123f3ea3a7313a4d8f2432be740802cf6aa7b12feddb10c8b3",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:fwp": {
+      "by": "baseline",
+      "hash": "7cdf4ace1d161d494c67866ed65f84b365dc7c530ecb0184ed0ceaaffe651caa",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:gamf": {
+      "by": "baseline",
+      "hash": "c2d944f0732dafadd639f2ee63d1530d714bd1d149497c595c4e5b8b287b5741",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:hrm": {
+      "by": "baseline",
+      "hash": "7530a4a77948a26c5784d182b2e52bf8e88e4aaa8c725ccf6cbd82014a536054",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:lsc": {
+      "by": "baseline",
+      "hash": "84cce81297501aff5b5e818816bbc4799ee9a8231eb54f2969cb8e610577f769",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:mew": {
+      "by": "baseline",
+      "hash": "bc6da7aa27f8c181fc78f195f680eb31763deee5cdcd547d79ce32514062f46e",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:mlp": {
+      "by": "baseline",
+      "hash": "dda51e0ae329a38ab6ccb7a1fe72894304079d4b6b4dd82c5c5953967e01573e",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:mp": {
+      "by": "baseline",
+      "hash": "7c6142e9c1ca8af9f92c5ff26d5997cb55dfab4f171b8d21a9a1396c4e357d09",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:mrm": {
+      "by": "baseline",
+      "hash": "fe2cec9ba1e592d94681acaeca84d0222e35048e23bba45635e461d153d1de73",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:mtm": {
+      "by": "baseline",
+      "hash": "3b100d72946b3cf37ee4e34d4df38ff0eaaaa6ce6776d31fad0ecba5c9168b56",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:ose": {
+      "by": "baseline",
+      "hash": "ea1bab09792734d902f127fa0d76ba336810b8521938c84845a393eba9a32960",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:otf": {
+      "by": "baseline",
+      "hash": "b5535f122c5df08a3ba3a93a2c0205bf6bf3f2a1a3d8d3169b27b8466912be3b",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:pe": {
+      "by": "baseline",
+      "hash": "4ad1240e29ed7885e6dfdd7a070e8861899b7229abf3d9f92bbbd0a32ac6d172",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:pem": {
+      "by": "baseline",
+      "hash": "995657de91979615e41e97bcc0fc80cb651a548d05e522881a9299723f1d86e8",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:sai": {
+      "by": "baseline",
+      "hash": "22216022c87519420c797ef2b755b156bde8041c7c0b707a2df7933e12208d29",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:sar": {
+      "by": "baseline",
+      "hash": "629b5a48785dc41792dffc22d7c4d173e2cbe9ccaf4b3fd3402abce2265d68f8",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:sb": {
+      "by": "baseline",
+      "hash": "451b102af8aa4f8a3c29c5b0e8ada47afec25cb2e8146deba02aafd8187f4aec",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:syc": {
+      "by": "baseline",
+      "hash": "05d38c8d3f782ddbdf50832097883f27baf8c0a5ebdf1718899644ef2f88f4c0",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:te": {
+      "by": "baseline",
+      "hash": "264ff6221398cd812fed16be43581b5f067f5f7656e77edaea96e97cfa2c654f",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:ttfd": {
+      "by": "baseline",
+      "hash": "4283e699abe4ff543501f861eb4307dc3379cf58539fd38bf3bd3232161e6c15",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:uf": {
+      "by": "baseline",
+      "hash": "bcb4343b0a4b8f733f75d53d15f40a8847eac25a54f5efecd3e11fa7df766e30",
+      "verified": "baseline-2026-12-20"
+    }
+  },
+  "pax": {
+    "action_cards:abs": {
+      "by": null,
+      "hash": "1690668323868e1b1ccb8ff2007b4a930506d7716e1a647acfd72fea95fe49aa",
+      "verified": null
+    },
+    "action_cards:arch_expedition": {
+      "by": "baseline",
+      "hash": "7b80be2ffbf508330c7013a4eedc22ec441229e3ab795a3839baab7a8a2bd68e",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:assassin": {
+      "by": "baseline",
+      "hash": "a3a9786333986c9eb5edea38edda6aae791c41238ba2c8604e6e520610c2a812",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:blackmarketdealing": {
+      "by": "baseline",
+      "hash": "35ab8a78cf2d576685669c45234b9e4949ec992271ea49520ac7316b3fe591e4",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:blitz": {
+      "by": "baseline",
+      "hash": "373e900c0ad27cba4c280fcce480a0518ae4bc81b6ccedc2125a54e9054a5ff5",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:bribery": {
+      "by": "baseline",
+      "hash": "74cfe92ae8a86be95c566d86cf8e05ef52c3b4299babd216f6a7afee526e6e44",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:brilliance": {
+      "by": "baseline",
+      "hash": "a541dcde954ba0823e3a422e12f16eebde3403e2388499ad001924a747d3f4f6",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:bunker": {
+      "by": "baseline",
+      "hash": "e27fce3335debda3e5220dd83cf338f9a00ad9dcde6eb4773d1466e6e018b03c",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:confounding": {
+      "by": "baseline",
+      "hash": "663e1fa655066e1b7f07812f1ef0a817c59c819f0f3b87d121b06fa9c34042d2",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:confusing": {
+      "by": "baseline",
+      "hash": "71c2d0b55ccb1a392c752e57f7a3450e21abeb0eaaf8c3e143fe6bbeb4181bc5",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:const_rider": {
+      "by": "baseline",
+      "hash": "7c354acdda7163c87c9685ccaa6fb6b91a018eef9a20ef5e5b5cf1d83311920d",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:counterstroke": {
+      "by": "baseline",
+      "hash": "989d103deed44014049e8e91e6031c23a0f641b6259e49b40abcbc6a90821f76",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:coup": {
+      "by": "baseline",
+      "hash": "447bdc8a163045742798e903fb6ea3be777377b085efb86624d1104fa85b1c89",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:courageous": {
+      "by": "baseline",
+      "hash": "2a3c314bedb12001ecea4b438d2930aa662a9955e2f76b9f196d19c82af7b7e4",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:crashlanding": {
+      "by": "baseline",
+      "hash": "905ff5b331c3070787bf6f96cf7d93724d3c820e5a975228bbcac1bd7db567e9",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:cripple": {
+      "by": "baseline",
+      "hash": "826267b82dd9e2f14c437aa699f62f15b781076e94f43d03aceed3d8c303c491",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:crisis": {
+      "by": "baseline",
+      "hash": "35d19f1ab2d7ebfdbd44b744a9ea41d54495a1ffb3bab6d2c62f2aa74882dd4c",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:deadly_plot": {
+      "by": "baseline",
+      "hash": "6ff0ec1acd09473f61885cde68c302b93be8b03ee7f48e46b31451c762d1dbf1",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:decoy": {
+      "by": "baseline",
+      "hash": "285bc228677d166471d5b4f31edac1dfa48e31b87be1584f2d8bb05318aaafb0",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:dh1": {
+      "by": "baseline",
+      "hash": "7122fdd56c0e1b8e7cb941af0694d3f3860cc076795cb59b9bef112f85423286",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:dh2": {
+      "by": "baseline",
+      "hash": "7122fdd56c0e1b8e7cb941af0694d3f3860cc076795cb59b9bef112f85423286",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:dh3": {
+      "by": "baseline",
+      "hash": "7122fdd56c0e1b8e7cb941af0694d3f3860cc076795cb59b9bef112f85423286",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:dh4": {
+      "by": "baseline",
+      "hash": "7122fdd56c0e1b8e7cb941af0694d3f3860cc076795cb59b9bef112f85423286",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:diplo_rider": {
+      "by": "baseline",
+      "hash": "c345424b82cd8d44a7633dc6fe554e4b00a5616d841e86402d31180932251575",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:disable": {
+      "by": "baseline",
+      "hash": "50d5672401650775ffa5dfbddd27f09b11cf1c109b838f68c4bf8087aedabe8a",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:disgrace": {
+      "by": "baseline",
+      "hash": "bb6ee99f9a76c06bfae4d7c0b312fe60866b5e5ebf7e226464e31b4ded29e248",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:distinguished": {
+      "by": "baseline",
+      "hash": "87fb3f3ab622623df4ce8aa4a21ae6c647a29b00ccb5d1bbdcdcdc8188b5f32c",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:divert_funding": {
+      "by": "baseline",
+      "hash": "e9a087572691640f507f9c9f3fe40ef2898af1bf3944341af93fea2359b48366",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:dp1": {
+      "by": "baseline",
+      "hash": "935afccf477ce2eab3c5b08887f8533356b5e8a3b98677c48a05987d95ad59db",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:dp2": {
+      "by": "baseline",
+      "hash": "935afccf477ce2eab3c5b08887f8533356b5e8a3b98677c48a05987d95ad59db",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:dp3": {
+      "by": "baseline",
+      "hash": "935afccf477ce2eab3c5b08887f8533356b5e8a3b98677c48a05987d95ad59db",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:dp4": {
+      "by": "baseline",
+      "hash": "935afccf477ce2eab3c5b08887f8533356b5e8a3b98677c48a05987d95ad59db",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:economic_initiative": {
+      "by": "baseline",
+      "hash": "b98f20fade336df918731471b1c4d692fc987f66d905eba086998a631b8086fa",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:emergency": {
+      "by": "baseline",
+      "hash": "119b1b4a10cdb025e8884d362d40722ab1ccb4963b4b4e66a78663c4ed7c7ef5",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:exchangeprogram": {
+      "by": "baseline",
+      "hash": "b635eece58e3e97d3b95d1faed0b52ca4b71ee21d3a00b53775cdf9872b6bb2d",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:experimental": {
+      "by": "baseline",
+      "hash": "2508384198c02e7a56abafda6d2454161a7b8ecb337654547baf35930140f107",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:extremeduress": {
+      "by": "baseline",
+      "hash": "da6efac1436e932ed864589c43089139917d3d4b2a821d59a82fda9c7117d562",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:f_conscription": {
+      "by": "baseline",
+      "hash": "eda8520152a737f87e4fecd3c18161e16fb7e62bcd6bd5fb1bd881ee3a2ae75c",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:f_deployment": {
+      "by": "baseline",
+      "hash": "3a7a352755c39e278db5f1fcb9287057503c03bdff67991a5cf5690be1d61772",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:f_prototype": {
+      "by": "baseline",
+      "hash": "d037c478198543cf3b1611e6b463aabee05da59a5b3663e14cbe63c1bfb2daa7",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:f_researched": {
+      "by": "baseline",
+      "hash": "12cd5b3adc0c9cf6c383d5d6898b8fedd4ee57d2d11294ceb2a2b13a01c63767",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:fire_team": {
+      "by": "baseline",
+      "hash": "d3d73f2878fd5c9bcff111f5fafa10aa643a18f325aa7eb5132e83b92af88428",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:fs1": {
+      "by": "baseline",
+      "hash": "2dd862a98773327d16a5da8ca49d06c97f606e304d0cede67afacfb7f39a0a03",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:fs2": {
+      "by": "baseline",
+      "hash": "2dd862a98773327d16a5da8ca49d06c97f606e304d0cede67afacfb7f39a0a03",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:fs3": {
+      "by": "baseline",
+      "hash": "2dd862a98773327d16a5da8ca49d06c97f606e304d0cede67afacfb7f39a0a03",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:fs4": {
+      "by": "baseline",
+      "hash": "2dd862a98773327d16a5da8ca49d06c97f606e304d0cede67afacfb7f39a0a03",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:fsb": {
+      "by": "baseline",
+      "hash": "f611b3ba60785ae60c7d74c8a98334120cfa6cdd8b9e22ed506f9649767aad4f",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:ghost_ship": {
+      "by": "baseline",
+      "hash": "7879de058876ceb16fcc024fe0d9e06566d18b304c99ea038faf4f5aab5c3b97",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:ghost_squad": {
+      "by": "baseline",
+      "hash": "e4ddb6a5e63f5dfda1ff2020613bc1f9976bb65febcb76c43902a9a7c983af9b",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:hack": {
+      "by": null,
+      "hash": "97ff43041b415a91894bd62a0480bc7961d410dddb5cbc8a2b458528ce4bb7de",
+      "verified": null
+    },
+    "action_cards:harness": {
+      "by": "baseline",
+      "hash": "3e851c4c2e4a88e08d2510878affdadd736f8722707ad261fed7a6811c488f51",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:imp_rider": {
+      "by": "baseline",
+      "hash": "439478da0b436aeda2ab434e894ecd9e9245033fdfca37ac10e234ef0e69da55",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:impersonation": {
+      "by": "baseline",
+      "hash": "0b21dfd18d6209b304a4a0f1e9045e33c4bd7c5a8971751004a513650a436de5",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:industrial_initiative": {
+      "by": "baseline",
+      "hash": "29222e590265ef0c483b5f5b7ef94d3e4282b0f00fab42f5cac172af3733e1b2",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:infiltrate": {
+      "by": "baseline",
+      "hash": "3691359f08cb1fb86b8c6d9da6af5d68ffdfea6910a0b02ee2175cc5ce43d750",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:insider": {
+      "by": "baseline",
+      "hash": "4ab3a26b588c550c5b50de6de7c00fac5a9cef54bb38b09849114a4c7092bdef",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:insub": {
+      "by": "baseline",
+      "hash": "a1cc94586ea3162aa9dc72d412fce5fc05f1fbed5822231a723ef935a3d2046e",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:intercept": {
+      "by": "baseline",
+      "hash": "5b3b32ab365dc26dd77a243bd33b1f37905dc2ba06271efa4733c146b3343185",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:investments": {
+      "by": "baseline",
+      "hash": "61044abe54f26bb1838ce442475dc59aa3ded8a575d46ce2610f56e69b220009",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:jamming": {
+      "by": "baseline",
+      "hash": "dd21be5719909a9349e1ef0273c911cd2348809620f236b3854f84411f950fdd",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:lead_rider": {
+      "by": "baseline",
+      "hash": "e764fc968fef6780d5858fcbc652599340b6aa3552d656aa1443f30c83f43d6e",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:lieinwait": {
+      "by": "baseline",
+      "hash": "6a8c12e60a0c355c35b8fe0a5a2f056188717e8b7e2c0d6023d0b26338421931",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:lost_star": {
+      "by": "baseline",
+      "hash": "957d242b327c05beb16a42cf503f831d36c86bbc386b5a7de7a4353680ea62f4",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:lucky": {
+      "by": null,
+      "hash": "82967c5ec2f35af425c5ca1c905a61e9af12dd2074337ddbd7111e2a2b0b3151",
+      "verified": null
+    },
+    "action_cards:master_plan": {
+      "by": "baseline",
+      "hash": "71435d6693f667d549ab587e471738026205fdc031fc6846a5234e841290f603",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:mb1": {
+      "by": "baseline",
+      "hash": "aad4e73e44629e33378f7fdb291bf8f3dfe31fdd41e5d93231d5c0a7ce0fdd79",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:mb2": {
+      "by": "baseline",
+      "hash": "aad4e73e44629e33378f7fdb291bf8f3dfe31fdd41e5d93231d5c0a7ce0fdd79",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:mb3": {
+      "by": "baseline",
+      "hash": "aad4e73e44629e33378f7fdb291bf8f3dfe31fdd41e5d93231d5c0a7ce0fdd79",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:mb4": {
+      "by": "baseline",
+      "hash": "aad4e73e44629e33378f7fdb291bf8f3dfe31fdd41e5d93231d5c0a7ce0fdd79",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:meltdown": {
+      "by": "baseline",
+      "hash": "7c7322c33bda3192679bfed0ff4fa6943e687d35cc37aaffb5ac361c2176cf14",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:mercenarycontract": {
+      "by": "baseline",
+      "hash": "682debf67b7936d7ec8d187f3e23b132d3ed7236be646bd88ed8c229db99638c",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:messiah": {
+      "by": "baseline",
+      "hash": "920980cb1bd6db67c047275bdc12b9af662cc5300fea5922a28faeaccec2d2f3",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:mining_initiative": {
+      "by": "baseline",
+      "hash": "64dfb1204c4ef8c46712b4feb080d813948eba2744773d7b61946795b63ea64b",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:mjets1": {
+      "by": "baseline",
+      "hash": "5595f6b5b93852fde2d7442e074d3796281573b53a649ed2960e54d623d15fdb",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:mjets2": {
+      "by": "baseline",
+      "hash": "5595f6b5b93852fde2d7442e074d3796281573b53a649ed2960e54d623d15fdb",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:mjets3": {
+      "by": "baseline",
+      "hash": "5595f6b5b93852fde2d7442e074d3796281573b53a649ed2960e54d623d15fdb",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:mjets4": {
+      "by": "baseline",
+      "hash": "5595f6b5b93852fde2d7442e074d3796281573b53a649ed2960e54d623d15fdb",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:nav_suite": {
+      "by": "baseline",
+      "hash": "a611b6f66b9c92449c48b5b0a709372b037e68e1321b82289c929987802b71b4",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:overrule": {
+      "by": null,
+      "hash": "72fdb767ae564b467d5861b7199b384c077287d3a94e264de3f85e5cd8f26e98",
+      "verified": null
+    },
+    "action_cards:parley": {
+      "by": "baseline",
+      "hash": "760f5fd64da1d06edd2c375f1ff77c5da68e8def8e89f30db493d9e276a84f6e",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:piratecontract1": {
+      "by": "baseline",
+      "hash": "94f826ef16ae793bd95f7a9a71b3d315f28c948766aad3c3f38c37b5a6b2b274",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:piratecontract2": {
+      "by": "baseline",
+      "hash": "94f826ef16ae793bd95f7a9a71b3d315f28c948766aad3c3f38c37b5a6b2b274",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:piratecontract3": {
+      "by": "baseline",
+      "hash": "94f826ef16ae793bd95f7a9a71b3d315f28c948766aad3c3f38c37b5a6b2b274",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:piratecontract4": {
+      "by": "baseline",
+      "hash": "94f826ef16ae793bd95f7a9a71b3d315f28c948766aad3c3f38c37b5a6b2b274",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:piratefleet": {
+      "by": "baseline",
+      "hash": "cb943460a697080df329ef238ea0fa768fcb858a0c907b138b644650c17d26bc",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:plagiarize": {
+      "by": "baseline",
+      "hash": "bcda2ff04e1ac409c013b95f8277201bf78d6783571c62e068b80d163812fdfb",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:plague": {
+      "by": "baseline",
+      "hash": "9f61a62c4d391bfb02f6aeefc676742a88948e238c5430600f73aaee17c1bfc5",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:politic_rider": {
+      "by": "baseline",
+      "hash": "27ad0027275e87a8588fc5969121b41f2755ebbdbc11ef2e625d69431adabb5e",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:probe": {
+      "by": "baseline",
+      "hash": "49755fc2dee47f0e5d024756d70f4740c5e2381fb898c30b0dcbeccbd53f832a",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:puppetsonastring": {
+      "by": "baseline",
+      "hash": "3b9e26f9f4dd46bffe94d138278c5bff6f78bc17f3bedbf95f11cc65a2c83f76",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:rally": {
+      "by": "baseline",
+      "hash": "0264db9652533fbd52a278ad971a7632ab0fd530e28e8564b3c2fc1b1910ea4d",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:refit": {
+      "by": "baseline",
+      "hash": "4b8ac5d66f77b78750794b2df6c90d7b2277e9aee0609da92dc1b97e68bafba4",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:reflective": {
+      "by": "baseline",
+      "hash": "454aa07d3e4644310d6e9922bc06ccf0e91917256dac71cfadfb5209a59ec791",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:reparations": {
+      "by": "baseline",
+      "hash": "c52bfc53c4de0c9f28131b9e2108e0c79a9c9bf0d7804145eb0b2a052b5c77a6",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:repeal": {
+      "by": "baseline",
+      "hash": "b3a230677749aac6f1e938bcee1c843be73e50b6c0ba8bd3dcf6c1a099a0b237",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:rescue": {
+      "by": "baseline",
+      "hash": "b4dedcd9fd4f3e1f00f917b94c09da4b778f5cc5c38b193e7911383b0fb6da5c",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:reveal_prototype": {
+      "by": "baseline",
+      "hash": "1ae9921ba301df99cf124455aee9825e0bcee7c17ff9b2c64302c5456ceced87",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:reverse_engineer": {
+      "by": "baseline",
+      "hash": "73240d5d758fb2fb52cd1a03a7378787b9f11658578bbce3df8da198b9aea60f",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:rout": {
+      "by": "baseline",
+      "hash": "b099f3bf8cdd334445efd3035d277e130800540f0392ce6aec51de586b40ddaf",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:s_retreat1": {
+      "by": "baseline",
+      "hash": "a0e9fae988440497cf905861b914b079a4502f90bc36d7fb500f3573b4eee8a9",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:s_retreat2": {
+      "by": "baseline",
+      "hash": "a0e9fae988440497cf905861b914b079a4502f90bc36d7fb500f3573b4eee8a9",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:s_retreat3": {
+      "by": "baseline",
+      "hash": "a0e9fae988440497cf905861b914b079a4502f90bc36d7fb500f3573b4eee8a9",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:s_retreat4": {
+      "by": "baseline",
+      "hash": "a0e9fae988440497cf905861b914b079a4502f90bc36d7fb500f3573b4eee8a9",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:sabo1": {
+      "by": "baseline",
+      "hash": "2bbd9993045833a4307dad914ea40dcc2dc06c3ea3b14efe9cfd6eb3039b9052",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:sabo2": {
+      "by": "baseline",
+      "hash": "2bbd9993045833a4307dad914ea40dcc2dc06c3ea3b14efe9cfd6eb3039b9052",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:sabo3": {
+      "by": "baseline",
+      "hash": "2bbd9993045833a4307dad914ea40dcc2dc06c3ea3b14efe9cfd6eb3039b9052",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:sabo4": {
+      "by": "baseline",
+      "hash": "2bbd9993045833a4307dad914ea40dcc2dc06c3ea3b14efe9cfd6eb3039b9052",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:salvage": {
+      "by": null,
+      "hash": "cc82a696b868506ed552e02726319aeec901e44840c2125acc8bece443184647",
+      "verified": null
+    },
+    "action_cards:sanction": {
+      "by": "baseline",
+      "hash": "54e4ef739e0531aa2d9ba5e42a88580a45c000b0c51e607076719e6698a46cb8",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:scramble": {
+      "by": "baseline",
+      "hash": "8c3138f99b4374cf88e5dc3486d08aad5591439c51ec4bce6b1127444ad08792",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:scuttle": {
+      "by": "baseline",
+      "hash": "27185b012e6840c8c96742b6008db1f0c4fc42019fce50f7371bbba1f80ad62d",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:seize": {
+      "by": "baseline",
+      "hash": "62f64339700a7d651f14c093f60abffbb541dfd619671a04fd77405122406d2c",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:sh1": {
+      "by": "baseline",
+      "hash": "e78b2a99e467ecbcbb0e1ddf429d55f862355a029838a0c5e7c1a41e05fa9b4f",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:sh2": {
+      "by": "baseline",
+      "hash": "e78b2a99e467ecbcbb0e1ddf429d55f862355a029838a0c5e7c1a41e05fa9b4f",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:sh3": {
+      "by": "baseline",
+      "hash": "e78b2a99e467ecbcbb0e1ddf429d55f862355a029838a0c5e7c1a41e05fa9b4f",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:sh4": {
+      "by": "baseline",
+      "hash": "e78b2a99e467ecbcbb0e1ddf429d55f862355a029838a0c5e7c1a41e05fa9b4f",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:silence_space": {
+      "by": "baseline",
+      "hash": "277d195fe404567847354f599f0115fcbba99486ce8bc1fbbd38c9ba95ce2566",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:solar_flare": {
+      "by": "baseline",
+      "hash": "08614ad3e116683bf89118782e2eb896758594791d09d91e922a398992f119e5",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:spy": {
+      "by": "baseline",
+      "hash": "990bbeb5c2c45597ab7e93abe887a7117744941e55018b5be83bbfde9f7d647a",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:stability": {
+      "by": "baseline",
+      "hash": "3ff03c78d26978a966eb236445f515c11d23e9cf7bad648e9df82b1087dd3820",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:strategize1": {
+      "by": "baseline",
+      "hash": "ccc3f80d38f48113cf0541662af4b6495385975fb19b4cf36f3460775766c517",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:strategize2": {
+      "by": "baseline",
+      "hash": "ccc3f80d38f48113cf0541662af4b6495385975fb19b4cf36f3460775766c517",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:strategize3": {
+      "by": "baseline",
+      "hash": "ccc3f80d38f48113cf0541662af4b6495385975fb19b4cf36f3460775766c517",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:strategize4": {
+      "by": "baseline",
+      "hash": "ccc3f80d38f48113cf0541662af4b6495385975fb19b4cf36f3460775766c517",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:summit": {
+      "by": "baseline",
+      "hash": "c49243df701439c48c129ba52566e682b3a3286c78de723e4e196f2c2e22da1a",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:tactical": {
+      "by": null,
+      "hash": "743d580766020e7aeaf6295e52fda8cf49957494dca304273b55e1f40d7b71aa",
+      "verified": null
+    },
+    "action_cards:tech_rider": {
+      "by": "baseline",
+      "hash": "324a7688df64cd16da3bf881e14688c206274153dd2a579c37c2d0ff06b77c37",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:trade_rider": {
+      "by": "baseline",
+      "hash": "9098829c4c220b45f383dc640f657f3cdbe79da2c3067a8abf8801d33d35f088",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:unexpected": {
+      "by": "baseline",
+      "hash": "3a6d7eeccac035f731866268e680fb418ad8e158f3936af65f38eae802de15f1",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:unstable": {
+      "by": "baseline",
+      "hash": "ba1c5e9f058c0a50868e897299c686cb3aec1fca2b88985db0002b8bee76802f",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:upgrade": {
+      "by": "baseline",
+      "hash": "185efc276cea1a9db17a9e1732c07831fd2185cc7b3a6617de7b1bf8ae3b0942",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:uprising": {
+      "by": "baseline",
+      "hash": "d390c5b03e954c75ed4e629ffcc7f1bc15b85e46d05ba22834e58d12b0b3f583",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:veto": {
+      "by": "baseline",
+      "hash": "d21b83dbb8b494023581e86a443d31e1f117446b944ce09df2298f2ca969fd16",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:veto3": {
+      "by": "baseline",
+      "hash": "d21b83dbb8b494023581e86a443d31e1f117446b944ce09df2298f2ca969fd16",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:veto4": {
+      "by": "baseline",
+      "hash": "d21b83dbb8b494023581e86a443d31e1f117446b944ce09df2298f2ca969fd16",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:war_effort": {
+      "by": "baseline",
+      "hash": "eff0a46a57b86204334c1c13d48bdcf9518868b70ef9738a3521ee1e2bf11935",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:war_machine1": {
+      "by": "baseline",
+      "hash": "08d185b3d43b7bcee41695064c798ca6cf8e5cd1bd227e8d339a06abb6a86803",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:war_machine2": {
+      "by": "baseline",
+      "hash": "08d185b3d43b7bcee41695064c798ca6cf8e5cd1bd227e8d339a06abb6a86803",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:war_machine3": {
+      "by": "baseline",
+      "hash": "08d185b3d43b7bcee41695064c798ca6cf8e5cd1bd227e8d339a06abb6a86803",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:war_machine4": {
+      "by": "baseline",
+      "hash": "08d185b3d43b7bcee41695064c798ca6cf8e5cd1bd227e8d339a06abb6a86803",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:war_rider": {
+      "by": "baseline",
+      "hash": "e64d7bae2804bcf47c177d9cb498e5a5102befe63b46f4bd10b2cd7392c27723",
+      "verified": "baseline-2026-12-20"
+    },
+    "action_cards:waylay": {
+      "by": "baseline",
+      "hash": "0c33434491991287d129d11ccf6fdb1ad27ab244e52d89e451d81950ba5349e2",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:abolishment": {
+      "by": "baseline",
+      "hash": "f3002c9b1848433e5c73deb0f9a9e9850a477abc242085f9082741e2c2f5bfa2",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:absol_affirmation": {
+      "by": "baseline",
+      "hash": "eb31899b2343387578a92aed0265d7733b2690db42e370fd3b9d2aaec296aa5b",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:absol_emergency1": {
+      "by": "baseline",
+      "hash": "705484584646fa8fa1fd309d09242be5f5252ef73fb6f644b1f4e4e745030e24",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:absol_emergency2": {
+      "by": "baseline",
+      "hash": "705484584646fa8fa1fd309d09242be5f5252ef73fb6f644b1f4e4e745030e24",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:absol_emergency3": {
+      "by": "baseline",
+      "hash": "705484584646fa8fa1fd309d09242be5f5252ef73fb6f644b1f4e4e745030e24",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:absol_emergency4": {
+      "by": "baseline",
+      "hash": "705484584646fa8fa1fd309d09242be5f5252ef73fb6f644b1f4e4e745030e24",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:absol_hyperlane": {
+      "by": "baseline",
+      "hash": "fcbbbb11a2c79af4de58a47c7f490f8115fbff864ebb3abc7cc89903675d26cc",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:absol_limits": {
+      "by": "baseline",
+      "hash": "ebad614a8322094c850be19a34ea03dd892a18f2cd3db7ddbecdfca141bb0326",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:absol_pax": {
+      "by": "baseline",
+      "hash": "7b96b06c1c7f4e561402f4580a89e06c3f8a4c8ec87c2b5eb7d4f59ca4a17a73",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:absol_sites": {
+      "by": "baseline",
+      "hash": "1a870f8ac13276ed628503d7fec315a7532bcfd698254d9a81ba2b7718e67be4",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:absol_spending": {
+      "by": "baseline",
+      "hash": "f840569277a28373d19cb34637e6f9f6572e19dc6abd0cfee9a92ef7a9853b37",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:arbiter": {
+      "by": null,
+      "hash": "d73f30aed31bef4668a414092b8388d2db8ac1c746ab41b0cbb78c128accd2cd",
+      "verified": null
+    },
+    "agendas:arms_reduction": {
+      "by": "baseline",
+      "hash": "f8b5f51b32c344625722a2ad1b370e3d8a8f190661b010e2fb2c5a2c7eb4e9c6",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:articles_war": {
+      "by": "baseline",
+      "hash": "4a2cf0a379d3bbf00553382caf031d803e4989b2531b3c1297eb701fbc32b9e4",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:artifact": {
+      "by": "baseline",
+      "hash": "b5c25fe3dd02f828cee5bfd79995095f56026b5ca3fdc5ba4d748fec8d7f9342",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:censure": {
+      "by": "baseline",
+      "hash": "671ba64641b45835918f5b8a4db551a24774aa1f83cd888e4cd0d0d58a05db98",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:checks": {
+      "by": "baseline",
+      "hash": "95b531201a69aa5757e37835242660db426a1fa44ffe48a92a1d726aa81205c7",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:cladenstine": {
+      "by": "baseline",
+      "hash": "cbc211200ac77ceafe08459398084768ab61874ba2dbce64b140fe0dc0e138a4",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:classified": {
+      "by": "baseline",
+      "hash": "99f40b60661b42e0da5da2867f9ec4b2b2ca30e047b85d3d6d6a54e865d28428",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:committee": {
+      "by": "baseline",
+      "hash": "8ba93b33e8c069c0db2bb634593bc0ac6cfe627d7ee32abe0d086987f65155fd",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:conscription": {
+      "by": "baseline",
+      "hash": "7fbc7d7f1ddb5b8abf42c55973b0d434d0d63cea1d280c2de385ebb7110469ea",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:constitution": {
+      "by": "baseline",
+      "hash": "93226f261876b29ef96e280803ce4515c76ba451e3f67e1e109469402adcf123",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:conventions": {
+      "by": "baseline",
+      "hash": "7f2993e8b93cb254877a7a21f81625a210003de2476cc64a1ba75178e5f99ba8",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:core_mining": {
+      "by": "baseline",
+      "hash": "5f4468dc1f278c5a76a103f419143543dc2dc48c43e0f82f8c885498f12dae06",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:covert": {
+      "by": "baseline",
+      "hash": "09b65658ea00d6a5f5954bc6276b96bbfe2634d74cb72e08787689dabb930f39",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:crisis": {
+      "by": "baseline",
+      "hash": "f61bf9b9092d639642d516ec75f439a578b87a638a6fa35c57e7ff0a286ecf41",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:crown_of_emphidia": {
+      "by": "baseline",
+      "hash": "c9148e5f4757e0ba825fc21eedaf025ffa4afc27540aec187b23eddc77b1445c",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:crown_of_thalnos": {
+      "by": "baseline",
+      "hash": "ef5765041e116c9bda9d417b04c4f9378c4c50f99533526162a539a50c2e0d92",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:defense_act": {
+      "by": "baseline",
+      "hash": "49a3d1015102872988473a33b20878fdc89f6edeacc21136614976f2cc4f3531",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:demilitarized_zone": {
+      "by": "baseline",
+      "hash": "4435975683e5219ef77df09c0de64046e624c4724610b1fb24ac718ec5b46a4b",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:disarmament": {
+      "by": "baseline",
+      "hash": "23f9595a5cffd6c04b619081938ad9d755e9a627136f25c63f6266382be207db",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:economic_equality": {
+      "by": "baseline",
+      "hash": "28a1051dbb4ab1ee556570e88203a6f96fb5a5a4074da43413ef0bf6ee90ab79",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:execution": {
+      "by": "baseline",
+      "hash": "787f1bece743a47f138d61cb48a607a15317defe39cfda23d954ef241279b33a",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:grant_reallocation": {
+      "by": "baseline",
+      "hash": "4e6a4a96ed8e36a449a92cd985fbd26122741958e3f5dc9912bbd5d6605fb8f7",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:holy_planet_of_ixth": {
+      "by": "baseline",
+      "hash": "4be7ae6e7d3d455b7781c18eb89eb2795c827712cf01b1b6973de509e695adc6",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:incentive": {
+      "by": "baseline",
+      "hash": "f6d7652dd57f8835f9b8f3d5cfec80e7b353ea8a3fd1c5e97d4c841f39a09c88",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:minister_antiquities": {
+      "by": "baseline",
+      "hash": "51ed3a9a55519dadd784d09f77d99ac16f3e53856072ac274a91d2a1ef952a62",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:minister_commerce": {
+      "by": "baseline",
+      "hash": "301e8383c4d0ba589a00e8b457d671d1f47ddb226687c8d3b03d2446d9e2ca69",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:minister_exploration": {
+      "by": "baseline",
+      "hash": "911a01376bbe3afdcd0494e15d194a28d59e37038a0dbc7efee920d15ad85337",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:minister_industry": {
+      "by": "baseline",
+      "hash": "63b8586b224f37b6bbb5adba864503387abc993f62321f3f0916e7418bbfc41f",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:minister_peace": {
+      "by": "baseline",
+      "hash": "6e7473f4c34307464199f5125e3605afb564401da060f7123e195dadc33f6135",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:minister_policy": {
+      "by": "baseline",
+      "hash": "7c5e83412a00841b2c4627d3e40f48678201ed5f41dccd4a29c715e1c424a66e",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:minister_sciences": {
+      "by": "baseline",
+      "hash": "038ca34cc204a87adbab31e62cde4c74d6d894ce1e3666e80a18451a84f8e1c1",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:minister_war": {
+      "by": "baseline",
+      "hash": "f154a5501c09b1e0d4a9992c5d70590fc6a3faf8d9fe09ca9a588ba2778ec868",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:miscount": {
+      "by": "baseline",
+      "hash": "7e52e9d7f970b6fb5bfc25e4ff925dea077c70fcfc11ff340ddc220fe7bfac43",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:mutiny": {
+      "by": "baseline",
+      "hash": "51b777d82c9efb94e8c99922ae6db1a11c6f130bcab863003a67af1c7d44c7da",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:nexus": {
+      "by": "baseline",
+      "hash": "23de1b4f2db6b15a087d4a9b3b73b969634fd3dea0b2c2a574024b911c0e6562",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:plowshares": {
+      "by": "baseline",
+      "hash": "7552e82cb615eea62dff3a0fbff96a01028473c5913e848bde0acb0b0c1e4e68",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:prophecy": {
+      "by": "baseline",
+      "hash": "8f5a8fa8c72b0c81545f883eeb9a2df11436ebddd33fbb0acb5acc6adef7f986",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:rearmament": {
+      "by": "baseline",
+      "hash": "dc03dc10ddf5e2ce4e58756e1283996557bf40459e3924261bfb53b5268164ea",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:redistribution": {
+      "by": "baseline",
+      "hash": "857046be0cd6e03a1b91d31b27e629505a02037f17d51862acd446607fc0086f",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:regulations": {
+      "by": "baseline",
+      "hash": "a89eb59d3947212dd0c844e44ec282922aa9106aba79d9de6f4d3589d6faa088",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:rep_govt": {
+      "by": "baseline",
+      "hash": "b41fccd4d69a76f36505cea020b65c98899388ec4466507a378bee0f01aa9f03",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:representative_government": {
+      "by": "baseline",
+      "hash": "37a879ded5d126ebab8dc0e7243e12b32a32ac3057911ce57b241543f3a04605",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:revolution": {
+      "by": "baseline",
+      "hash": "ff29c5efe0f84dcfdf92fd57993295e53c2bd8fb9cc27f1179824975e12010c9",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:rt_biotic": {
+      "by": "baseline",
+      "hash": "5f817488a334de535c09a11ad2d7af85da011a42acade5b3fc4eaefd67ebd7ce",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:rt_cybernetic": {
+      "by": "baseline",
+      "hash": "81884274168a41a31f3ed3f9b7359224fbe57ca127a31ca4f6129b13766c35d3",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:rt_propulsion": {
+      "by": "baseline",
+      "hash": "0a83f82f8fe560caa6471af6e969f3bf44dfe4b9427576c60b015d5fc69f3a9c",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:rt_warfare": {
+      "by": "baseline",
+      "hash": "db118c36e5583f5c8f8257ed28bb74bc2355cdb9acc81ceac63e4ab18771fd06",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:sanctions": {
+      "by": "baseline",
+      "hash": "d6013265a13a09a9005190ae54d481a5c28ed631aad1faddf89eea351e67e2a5",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:schematics": {
+      "by": "baseline",
+      "hash": "59d1d60257664316c4edc6446384088f68e0f30ccc53031c6cbb3bd911f78595",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:secret": {
+      "by": "baseline",
+      "hash": "8e916262064c2639964bdf3ce2a0ee88f4defd62043f664a3dfe6c8aca01bb06",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:seed_empire": {
+      "by": "baseline",
+      "hash": "e962bad4a404435f10eff261e78cdd143e8c1daec099581b5bd666974fff47af",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:senate_sanctuary": {
+      "by": "baseline",
+      "hash": "9ad7efcf6730590cf3f31f131d7b0301a3245567d3e0beb3011f8a37ca629e51",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:shard_of_the_throne": {
+      "by": "baseline",
+      "hash": "01465485f085269d7d868123678429ddfea9b43b4692c40605998921c0f88a6e",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:shared_research": {
+      "by": "baseline",
+      "hash": "ef12bb493fb3173e2ec0553ef3b34e93d43476dd4d925c4538b350f573fb8df3",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:standardization": {
+      "by": "baseline",
+      "hash": "3aa0347f64dca73b6a4e50db77ec3a6665ebe735894ff4245b74a9b466634200",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:terraforming_initiative": {
+      "by": "baseline",
+      "hash": "090f8236a7a1e7973937b621110222239158f4d3351e9cf5b892a1c45ec6ec18",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:travel_ban": {
+      "by": "baseline",
+      "hash": "2f7a5bd3fd5fb280f304184bd576826853e8e37dcb469178ac07e7d37996847b",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:unconventional": {
+      "by": "baseline",
+      "hash": "0bfb6e4f839910c12ce1c2dcb6d9e91c18320864a9ea90114ac11e2fccbc2d43",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:warrant": {
+      "by": "baseline",
+      "hash": "fef9451f413338dfdcb140c3857ea2506057f8b306250daa7c8ef4ecb96992c1",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:wormhole_recon": {
+      "by": "baseline",
+      "hash": "d39aaf4129320e9c3db78370dc382a5958803d7ba6cea7eeccd6a1855f03665d",
+      "verified": "baseline-2026-12-20"
+    },
+    "agendas:wormhole_research": {
+      "by": "baseline",
+      "hash": "abb067074e8067d53a536eb20184e088a32abdf0b6cee224631c50e2b0575eae",
+      "verified": "baseline-2026-12-20"
+    },
+    "border_anomalies:void_tether": {
+      "by": "baseline",
+      "hash": "752f811aeccb7f421eac3401f9bb17ca59e477a3316f19f742cb07c839c448ef",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:aw1": {
+      "by": "baseline",
+      "hash": "51dcd15f2c4d7c4c507d7fd2628702a4849029513da029006a58c112bfdeeeb2",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:aw2": {
+      "by": "baseline",
+      "hash": "51dcd15f2c4d7c4c507d7fd2628702a4849029513da029006a58c112bfdeeeb2",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:aw3": {
+      "by": "baseline",
+      "hash": "51dcd15f2c4d7c4c507d7fd2628702a4849029513da029006a58c112bfdeeeb2",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:aw4": {
+      "by": "baseline",
+      "hash": "51dcd15f2c4d7c4c507d7fd2628702a4849029513da029006a58c112bfdeeeb2",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:biotic": {
+      "by": "baseline",
+      "hash": "590fe8fdae16e8327e2875bd4ab3b2ef53b9e761e538efe2ad8b98e0f207a80b",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:cm1": {
+      "by": "baseline",
+      "hash": "98f77d6a33e4e0bae5cc0ae8e6fda9d9620e638b8843143532404c45a2b3ac7b",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:cm2": {
+      "by": "baseline",
+      "hash": "98f77d6a33e4e0bae5cc0ae8e6fda9d9620e638b8843143532404c45a2b3ac7b",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:cm3": {
+      "by": "baseline",
+      "hash": "98f77d6a33e4e0bae5cc0ae8e6fda9d9620e638b8843143532404c45a2b3ac7b",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:crf1": {
+      "by": "baseline",
+      "hash": "409194344834170a6a68932acc6fe875e00dcd4a01e93346fd49a4ae7ba85e02",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:crf2": {
+      "by": "baseline",
+      "hash": "409194344834170a6a68932acc6fe875e00dcd4a01e93346fd49a4ae7ba85e02",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:crf3": {
+      "by": "baseline",
+      "hash": "409194344834170a6a68932acc6fe875e00dcd4a01e93346fd49a4ae7ba85e02",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:crf4": {
+      "by": "baseline",
+      "hash": "409194344834170a6a68932acc6fe875e00dcd4a01e93346fd49a4ae7ba85e02",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:crf5": {
+      "by": "baseline",
+      "hash": "409194344834170a6a68932acc6fe875e00dcd4a01e93346fd49a4ae7ba85e02",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:crf6": {
+      "by": "baseline",
+      "hash": "409194344834170a6a68932acc6fe875e00dcd4a01e93346fd49a4ae7ba85e02",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:crf7": {
+      "by": "baseline",
+      "hash": "409194344834170a6a68932acc6fe875e00dcd4a01e93346fd49a4ae7ba85e02",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:crf8": {
+      "by": "baseline",
+      "hash": "409194344834170a6a68932acc6fe875e00dcd4a01e93346fd49a4ae7ba85e02",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:crf9": {
+      "by": "baseline",
+      "hash": "409194344834170a6a68932acc6fe875e00dcd4a01e93346fd49a4ae7ba85e02",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:cybernetic": {
+      "by": "baseline",
+      "hash": "793f6f84d44b7359c718591c9a4012e1c0dc9d6c194cc4070c63c3fe6c8e3a0f",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:dmz": {
+      "by": "baseline",
+      "hash": "bbfaa7b6a4ac65198c576e13b62e1d7b1a5ccb41ab37e0c1e3916ea401913c60",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:ds": {
+      "by": "baseline",
+      "hash": "e74d8d66fa7be8c24a0f53a40abf4b51e074b66ec0d22acfbfd2bbc4b75dc0ff",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:dv1": {
+      "by": "baseline",
+      "hash": "b2cdfb85a1eee5d923deaf9cbc767d88077f1db13d5db596a477a0ba85adc5ac",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:dv2": {
+      "by": "baseline",
+      "hash": "b2cdfb85a1eee5d923deaf9cbc767d88077f1db13d5db596a477a0ba85adc5ac",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:dw": {
+      "by": "baseline",
+      "hash": "f17b6352797f3778834354e430f2b11be64967661dc95c714d05e3664e1ebc6f",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:ed1": {
+      "by": "baseline",
+      "hash": "22b271373f72da349a0ab05fcd3019db0d513c6153daf39863ec72b318206e6f",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:ed2": {
+      "by": "baseline",
+      "hash": "22b271373f72da349a0ab05fcd3019db0d513c6153daf39863ec72b318206e6f",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:ent": {
+      "by": "baseline",
+      "hash": "74088f6cfc3f01e4cf49cff2c51655e94ef29518c0e85fb3c40d1f09840c9c39",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:exp1": {
+      "by": "baseline",
+      "hash": "7694cc0453d0dfd46ab8b82e8123606493fa2376ed0b9cf1501c680b66207d28",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:exp2": {
+      "by": "baseline",
+      "hash": "7694cc0453d0dfd46ab8b82e8123606493fa2376ed0b9cf1501c680b66207d28",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:exp3": {
+      "by": "baseline",
+      "hash": "7694cc0453d0dfd46ab8b82e8123606493fa2376ed0b9cf1501c680b66207d28",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:fb1": {
+      "by": "baseline",
+      "hash": "635be56d317b3a995de3a79ea52436c9dafb6be8d7924cfc18e527df783d9a51",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:fb2": {
+      "by": "baseline",
+      "hash": "635be56d317b3a995de3a79ea52436c9dafb6be8d7924cfc18e527df783d9a51",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:fb3": {
+      "by": "baseline",
+      "hash": "635be56d317b3a995de3a79ea52436c9dafb6be8d7924cfc18e527df783d9a51",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:fb4": {
+      "by": "baseline",
+      "hash": "635be56d317b3a995de3a79ea52436c9dafb6be8d7924cfc18e527df783d9a51",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:frln1": {
+      "by": "baseline",
+      "hash": "2c3e4028154fe167c511a3e45d4c28a805d962f6644c27b250e485da69e5557d",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:frln2": {
+      "by": "baseline",
+      "hash": "2c3e4028154fe167c511a3e45d4c28a805d962f6644c27b250e485da69e5557d",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:frln3": {
+      "by": "baseline",
+      "hash": "2c3e4028154fe167c511a3e45d4c28a805d962f6644c27b250e485da69e5557d",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:gamma": {
+      "by": "baseline",
+      "hash": "6e52e0af708bedf23595fcde80e35127b1848ef9624178507b80807adc2d9bfc",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:gw": {
+      "by": "baseline",
+      "hash": "6e52e0af708bedf23595fcde80e35127b1848ef9624178507b80807adc2d9bfc",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:hrf1": {
+      "by": "baseline",
+      "hash": "170ce765536a1e3dd1f12ee52431180070dfa0e084d836f13acdc2c20a1e0798",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:hrf2": {
+      "by": "baseline",
+      "hash": "170ce765536a1e3dd1f12ee52431180070dfa0e084d836f13acdc2c20a1e0798",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:hrf3": {
+      "by": "baseline",
+      "hash": "170ce765536a1e3dd1f12ee52431180070dfa0e084d836f13acdc2c20a1e0798",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:hrf4": {
+      "by": "baseline",
+      "hash": "170ce765536a1e3dd1f12ee52431180070dfa0e084d836f13acdc2c20a1e0798",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:hrf5": {
+      "by": "baseline",
+      "hash": "170ce765536a1e3dd1f12ee52431180070dfa0e084d836f13acdc2c20a1e0798",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:hrf6": {
+      "by": "baseline",
+      "hash": "170ce765536a1e3dd1f12ee52431180070dfa0e084d836f13acdc2c20a1e0798",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:hrf7": {
+      "by": "baseline",
+      "hash": "170ce765536a1e3dd1f12ee52431180070dfa0e084d836f13acdc2c20a1e0798",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:ion": {
+      "by": "baseline",
+      "hash": "dbd704eb4ba74a745b2e306414c31206ced882fd9551cab2d83928616a292724",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:irf1": {
+      "by": "baseline",
+      "hash": "fa1a805dc529a8be27b74e976e6f02dacd6a61285d41c2ec0304c549bad93ab7",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:irf2": {
+      "by": "baseline",
+      "hash": "fa1a805dc529a8be27b74e976e6f02dacd6a61285d41c2ec0304c549bad93ab7",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:irf3": {
+      "by": "baseline",
+      "hash": "fa1a805dc529a8be27b74e976e6f02dacd6a61285d41c2ec0304c549bad93ab7",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:irf4": {
+      "by": "baseline",
+      "hash": "fa1a805dc529a8be27b74e976e6f02dacd6a61285d41c2ec0304c549bad93ab7",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:irf5": {
+      "by": "baseline",
+      "hash": "fa1a805dc529a8be27b74e976e6f02dacd6a61285d41c2ec0304c549bad93ab7",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:kel1": {
+      "by": "baseline",
+      "hash": "6faa72cf59a9a2f5c67e93b2d0b04cfc716fdff24ee353da9aaa5c3afd1f413d",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:kel2": {
+      "by": "baseline",
+      "hash": "6faa72cf59a9a2f5c67e93b2d0b04cfc716fdff24ee353da9aaa5c3afd1f413d",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:lc1": {
+      "by": "baseline",
+      "hash": "50b1bf4e6af34ce15da84e2451052d4c52e3f1715ebb0ccc2f6af124fa9e2ef4",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:lc2": {
+      "by": "baseline",
+      "hash": "50b1bf4e6af34ce15da84e2451052d4c52e3f1715ebb0ccc2f6af124fa9e2ef4",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:lf1": {
+      "by": "baseline",
+      "hash": "9de25bcfb6dea67a364482e4ac027da41f26b6bac683fc0cbf3e3af08d3d036a",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:lf2": {
+      "by": "baseline",
+      "hash": "9de25bcfb6dea67a364482e4ac027da41f26b6bac683fc0cbf3e3af08d3d036a",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:lf3": {
+      "by": "baseline",
+      "hash": "9de25bcfb6dea67a364482e4ac027da41f26b6bac683fc0cbf3e3af08d3d036a",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:lf4": {
+      "by": "baseline",
+      "hash": "9de25bcfb6dea67a364482e4ac027da41f26b6bac683fc0cbf3e3af08d3d036a",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:ls": {
+      "by": "baseline",
+      "hash": "2ddf51c1cd17905eb0614bdf72aa035a448181599b3357656ec193a2b29fc06d",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:majent": {
+      "by": "baseline",
+      "hash": "5399427e3f900fab78c006ca89e529620e0070c256965536b5e7149de3ddb9af",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:minent": {
+      "by": "baseline",
+      "hash": "e23cbd0adb456b5065d7b5cc347ab41b8f74f2bba18d1fb5e747d02925ce1519",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:mirage": {
+      "by": "baseline",
+      "hash": "ec193b91d43fb975adb5ae5c108340faf4661dd8ba2865ed509193c97cee087f",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:mo1": {
+      "by": "baseline",
+      "hash": "fa5fce8b6af0bb742ad902d69ebf04c7d3415fd7745ece2176fc56e1310f109b",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:mo2": {
+      "by": "baseline",
+      "hash": "fa5fce8b6af0bb742ad902d69ebf04c7d3415fd7745ece2176fc56e1310f109b",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:mo3": {
+      "by": "baseline",
+      "hash": "fa5fce8b6af0bb742ad902d69ebf04c7d3415fd7745ece2176fc56e1310f109b",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:ms1": {
+      "by": "baseline",
+      "hash": "9ad9747de43782399a17cc6e7aa5b735c51ea213dc4df755c2826fa6f9ba646d",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:ms2": {
+      "by": "baseline",
+      "hash": "9ad9747de43782399a17cc6e7aa5b735c51ea213dc4df755c2826fa6f9ba646d",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:mw": {
+      "by": "baseline",
+      "hash": "7ae7a97d6cc9a5ad85295a58763e2be9a3ee2491de639988ece4ce781d6b745f",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:propulsion": {
+      "by": "baseline",
+      "hash": "b82c3b0eb1017c2fb15a962e235e85a3246434bdcad1be93061e4006d0ad185d",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:pw": {
+      "by": "baseline",
+      "hash": "2f0fb4a679c00b6247c3c435c3d1c4502123a87355da0577751f90e878e9e557",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:rw": {
+      "by": "baseline",
+      "hash": "b8ba04c32d81763542cd8f144f5aede3c57543d7a08670fc23b24176bc9bd01e",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:toe": {
+      "by": "baseline",
+      "hash": "629e9f1a728909ee8f1163bce4a4e01ca0edd400d960d5b0c8c382a90f522a87",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:urf1": {
+      "by": "baseline",
+      "hash": "a392368f955a3d173ab09cc7d6ec1d57441c78e912f27cb4562a99e0703b27d2",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:urf2": {
+      "by": "baseline",
+      "hash": "a392368f955a3d173ab09cc7d6ec1d57441c78e912f27cb4562a99e0703b27d2",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:urf3": {
+      "by": "baseline",
+      "hash": "a392368f955a3d173ab09cc7d6ec1d57441c78e912f27cb4562a99e0703b27d2",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:vfs1": {
+      "by": "baseline",
+      "hash": "9bbacba143e54f495162e356b4a86b66db6925a5d0f51002c6370a36b80a00ec",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:vfs2": {
+      "by": "baseline",
+      "hash": "9bbacba143e54f495162e356b4a86b66db6925a5d0f51002c6370a36b80a00ec",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:vfs3": {
+      "by": "baseline",
+      "hash": "9bbacba143e54f495162e356b4a86b66db6925a5d0f51002c6370a36b80a00ec",
+      "verified": "baseline-2026-12-20"
+    },
+    "explores:warfare": {
+      "by": "baseline",
+      "hash": "6ef16b5c10e0ab6e7fb8bfdf61ba3eee7bbbc2b2233c78b2d31bfc43a20176ac",
+      "verified": "baseline-2026-12-20"
+    },
+    "genericcards:assail": {
+      "by": "baseline",
+      "hash": "493ac5731a2c4b01c6229aa93992dcd89cb2776896ba2219429b43eae903e397",
+      "verified": "baseline-2026-12-20"
+    },
+    "genericcards:enervate": {
+      "by": "baseline",
+      "hash": "e80119b8e881876f86a4c6367d1cb0768ac161d5fab18f7af899bf7b664c82b0",
+      "verified": "baseline-2026-12-20"
+    },
+    "genericcards:extract": {
+      "by": "baseline",
+      "hash": "734751905846dec13f0f603572e136a0adbfb22319e075d90f6e5246a7ba7641",
+      "verified": "baseline-2026-12-20"
+    },
+    "genericcards:mutated_assail": {
+      "by": "baseline",
+      "hash": "57a2800be76e16eb9870f05062d9dd3f6d96ccd25f41d6892295ae7d60d2a780",
+      "verified": "baseline-2026-12-20"
+    },
+    "genericcards:mutated_enervate": {
+      "by": "baseline",
+      "hash": "57a2800be76e16eb9870f05062d9dd3f6d96ccd25f41d6892295ae7d60d2a780",
+      "verified": "baseline-2026-12-20"
+    },
+    "genericcards:mutated_extract": {
+      "by": "baseline",
+      "hash": "57a2800be76e16eb9870f05062d9dd3f6d96ccd25f41d6892295ae7d60d2a780",
+      "verified": "baseline-2026-12-20"
+    },
+    "genericcards:mutated_seethe": {
+      "by": "baseline",
+      "hash": "57a2800be76e16eb9870f05062d9dd3f6d96ccd25f41d6892295ae7d60d2a780",
+      "verified": "baseline-2026-12-20"
+    },
+    "genericcards:mutated_siphon": {
+      "by": "baseline",
+      "hash": "57a2800be76e16eb9870f05062d9dd3f6d96ccd25f41d6892295ae7d60d2a780",
+      "verified": "baseline-2026-12-20"
+    },
+    "genericcards:seethe": {
+      "by": "baseline",
+      "hash": "40f454a4f4a105c7f046f3e055774d10057d53fbbcf12ca9b5a2281966162707",
+      "verified": "baseline-2026-12-20"
+    },
+    "genericcards:siphon": {
+      "by": "baseline",
+      "hash": "c8b33b77c2e7d4be906bf8cf002243cb0fdeb1f87d582e27a5bdfafcc1c653c1",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:<color>_an": {
+      "by": "baseline",
+      "hash": "d200c7d7da7b0deeddae913171d338c0aa5c5904e1be77e62fea484837f6ebdb",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:<color>_cf": {
+      "by": "baseline",
+      "hash": "e8c3df5b78249d188b2f1d87ddc437f5051c78c9d1f01c95808f094dc422255f",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:<color>_ps": {
+      "by": "baseline",
+      "hash": "bf90ff2a61bf0b387e615d1b6eb465a8abd2cbc9e50a1f92ce2bf96aaaa6bd59",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:<color>_sftt": {
+      "by": null,
+      "hash": "9f9d12bb15ab6890f49af3fe47b952a70db72b60e64a6869392b7c25c3d85b6c",
+      "verified": null
+    },
+    "promissory_notes:<color>_ta": {
+      "by": "baseline",
+      "hash": "d4f95f3a76854838350363c7a8f844a25b123a39cb37f21ca7d25b6f2d53b116",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:acq": {
+      "by": "baseline",
+      "hash": "61565a3e28a8ae97d3f3655af16c25d6a24f70839f1bb816cbf6cdfd3ef6e44a",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:ambuscade": {
+      "by": "baseline",
+      "hash": "ed5709c8e2b4e83cdc8ced8fbcaa8ec13625fa14901a98b607571b6ef3c91ba4",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:antivirus": {
+      "by": "baseline",
+      "hash": "2c25b68f0ea60f84714e8dbcc3c1b56bbc8ff7623a9a1bac3a7e2f5ff684b670",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:blackops": {
+      "by": "baseline",
+      "hash": "2fe09ef97693e8243118c16577073ec48fd9bcd2b4bb64a1a919055a20640509",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:blood_pact": {
+      "by": "baseline",
+      "hash": "564ade6c7e6e792c2d0502d5f25a40ba8de9ae4f3f2ea303d8efb8674358b716",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:bmf": {
+      "by": "baseline",
+      "hash": "9d298bf7dee14f13ee212e342e06d281b9049d1b453c50550f08e26464e2e29e",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:cavalry": {
+      "by": "baseline",
+      "hash": "330ee7f1e01a3e7f2749dcc297a927586ea5a73ec6094ae3de0d79523a56a4de",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:ce": {
+      "by": "baseline",
+      "hash": "2d4355ae97116a2fa584e184911b1aea4c0f8d9a5f98f8197035a1f7d9364a65",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:convoys": {
+      "by": "baseline",
+      "hash": "bf2778bb63a3c59df3cf9b1a4174a37c6597c941bc9806b739ad46ddf8a8f8a0",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:crucible": {
+      "by": "baseline",
+      "hash": "7b979172f8b1e3eb277878cdb594659cba12c47f97a40cc6e20771f9975404a4",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:dark_pact": {
+      "by": "baseline",
+      "hash": "2e01f23df44da071691dc6aa62c2cc6664f6d41d94982e0428299e88385cd175",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:favor": {
+      "by": "baseline",
+      "hash": "a642768f677063270dc49e4f7bbeaeb494078f9fbd977a8569bcd887d4081615",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:fires": {
+      "by": "baseline",
+      "hash": "190b81f7e5222688029913d91a209cfbf4949b7697307d093d289f1d77f3e1b4",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:gift": {
+      "by": "baseline",
+      "hash": "2d872c5c993ecc7ec1cb4d2d5a63ec58048ba99afeb513ebc7dbd82416ffcdb4",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:greyfire": {
+      "by": "baseline",
+      "hash": "93e78154bb709e9d3ae3306085d1657be78e97288c289f05d29e93d2347969da",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:iff": {
+      "by": "baseline",
+      "hash": "1535ecb1cf5562e5eea0e8152515e6d968f95bc978cfd1587beb19cff1bec53c",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:malevolency": {
+      "by": null,
+      "hash": "97d522785d55101032a770a6f8b9692566325edd23fdad1b70880c16d27aaad6",
+      "verified": null
+    },
+    "promissory_notes:ms": {
+      "by": "baseline",
+      "hash": "5fdae2818e667b845f0c68aebdcf590f5d1eda29df08885dfdec730debbaf5c8",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:nanolink": {
+      "by": "baseline",
+      "hash": "0a21dfdb73470b7959efdcd3b32aa44e09030e86e995f6565d099fd78664e990",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:pop": {
+      "by": "baseline",
+      "hash": "93b465837d12f5c6fa8166c397c4bce21c5e819105d6ea9508d6bcc1fcd97f25",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:ra": {
+      "by": "baseline",
+      "hash": "6ede61c981dcfdd5c38be95f098153f3b07e6eac39a16a66c077c6e902fc7c37",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:ragh": {
+      "by": "baseline",
+      "hash": "5201afb906ae9ca39dcfd74224eee0538f0e9eac2524e96694e18dd2e27eaa1c",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:raisethestandard": {
+      "by": "baseline",
+      "hash": "d84b719d642e6447b5d6eee578a87a0b2ff18c2ece60e29f71148fd6ce5920eb",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:ridera": {
+      "by": "baseline",
+      "hash": "382bfdc445174165e8223eaef2417ccb0129f3776c82c9b9434b93442120299b",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:riderm": {
+      "by": "baseline",
+      "hash": "382bfdc445174165e8223eaef2417ccb0129f3776c82c9b9434b93442120299b",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:riderx": {
+      "by": "baseline",
+      "hash": "382bfdc445174165e8223eaef2417ccb0129f3776c82c9b9434b93442120299b",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:scepter": {
+      "by": "baseline",
+      "hash": "995f61578fd8b7e20f4a8c9bdd7f0258a32171718baa021b08d806b6e2cd775e",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:sever": {
+      "by": "baseline",
+      "hash": "b168ba8a26c26d27b9fc774d7263ea59799f4c2ea19984ecc5c2a6f2742f575d",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:shareknowledge": {
+      "by": "baseline",
+      "hash": "4b8f91ef38b4b87db39dc24b023233c8594eb91702fa920f096f17a8116cc337",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:spynet": {
+      "by": "baseline",
+      "hash": "862b9507e511e4cca1258d6bcbd7ff5dfab43f2313417da71944802738266015",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:stymie": {
+      "by": "baseline",
+      "hash": "7f16ee093dfe98298129392016f93a9a14b60588cc14ca581ba58de23f27e1f5",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:tekklar": {
+      "by": "baseline",
+      "hash": "b94c9c94c492081f591af033742d1f411553b22ec68a0acab14a0631e4b579c4",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:terraform": {
+      "by": "baseline",
+      "hash": "ba06a67a446b01d604738a5729c666e01e0e44e8e80d5aa4cc8d1bd1b417abc2",
+      "verified": "baseline-2026-12-20"
+    },
+    "promissory_notes:war_funding": {
+      "by": "baseline",
+      "hash": "b4db84969de8bcb8e1ea0f8d555fdcd55201de48f57c45813b52055afa547955",
+      "verified": "baseline-2026-12-20"
+    },
+    "public_objectives:amass_wealth": {
+      "by": null,
+      "hash": "13612cec2c62b88a9b70f65b87cd1a6248899dbbf781d0f0ef7865c1f5850570",
+      "verified": null
+    },
+    "public_objectives:ancient_monuments": {
+      "by": "baseline",
+      "hash": "2d66727ce46121e145aa8da22b872270c369f603a28e3809b55bb19bdc0e9ac2",
+      "verified": "baseline-2026-12-20"
+    },
+    "public_objectives:become_legend": {
+      "by": null,
+      "hash": "4c9a2f911d06da724b24a5f569e17d76651e13251ec7d5fcf5978fad648b2356",
+      "verified": null
+    },
+    "public_objectives:brain_trust": {
+      "by": "baseline",
+      "hash": "92acc6addf7f28a6ceac99dd6c4da9a5b2b9e143b8680aeae8b43169ba9a29dd",
+      "verified": "baseline-2026-12-20"
+    },
+    "public_objectives:build_defenses": {
+      "by": null,
+      "hash": "e036268efcbd641cc93e6c6a7ee59c9d2124b3164a2669a3fa58e45b4bfa35a5",
+      "verified": null
+    },
+    "public_objectives:centralize_trade": {
+      "by": null,
+      "hash": "752e21cac1678eebc2c63a620a0e6b1ce62062cdb2674911ab3adab118c63b91",
+      "verified": null
+    },
+    "public_objectives:command_armada": {
+      "by": "baseline",
+      "hash": "648566fc810b169551ade5b7c8a42195f07dca5165323811c35d0cd581ca538f",
+      "verified": "baseline-2026-12-20"
+    },
+    "public_objectives:conquer": {
+      "by": "baseline",
+      "hash": "e06969b10d53c3ac2ff21ae62585e3470e11475ca02ebb7aa51f855c8b67712f",
+      "verified": "baseline-2026-12-20"
+    },
+    "public_objectives:control_borderlands": {
+      "by": null,
+      "hash": "9cd674fb92a823c6f376ff1b280ee128a041896d8228c9acf9c51e520b3e396d",
+      "verified": null
+    },
+    "public_objectives:corner": {
+      "by": "baseline",
+      "hash": "1c2eb6f32a00b409abe88814457830b3076103a0b9a20a8e8d2a9f2a11680342",
+      "verified": "baseline-2026-12-20"
+    },
+    "public_objectives:deep_space": {
+      "by": "baseline",
+      "hash": "d9ac3c959ee849fc32cd64cc6cb8c508498a97bc182ca6582f5e28eed7d1ae1d",
+      "verified": "baseline-2026-12-20"
+    },
+    "public_objectives:develop": {
+      "by": "baseline",
+      "hash": "25ba5324939b1f82d19b8ab1a8fd1e45a0dbf569f4d4b9369692abb3f9b73e70",
+      "verified": "baseline-2026-12-20"
+    },
+    "public_objectives:distant_lands": {
+      "by": "baseline",
+      "hash": "b0e38a15cb172d9eb53c6cd52380aca3906345771d9efa26cd3c3298118cfd16",
+      "verified": "baseline-2026-12-20"
+    },
+    "public_objectives:diversify": {
+      "by": "baseline",
+      "hash": "c5761661370193a7c9c9274402426d44ee904748d52cb54abf64d4e5cee1beb3",
+      "verified": "baseline-2026-12-20"
+    },
+    "public_objectives:engineer_marvel": {
+      "by": null,
+      "hash": "492130b9babb292c22fced9a3f83a5339f6c6ba7f2f28fe19705fe9d75d167ae",
+      "verified": null
+    },
+    "public_objectives:expand_borders": {
+      "by": "baseline",
+      "hash": "52adb640c31ea58cab9158d4587ea2e63425770790a0deeed01d7eec5ec54b8e",
+      "verified": "baseline-2026-12-20"
+    },
+    "public_objectives:galvanize": {
+      "by": null,
+      "hash": "c533dc916b3feb7ed23c6d221e83ee2c6ddc031c7512be63b760a2afe8fc3131",
+      "verified": null
+    },
+    "public_objectives:golden_age": {
+      "by": null,
+      "hash": "14476c0fed5c262a1e1e27e6442e0df6c968f277465993c407c531b80bea9bf9",
+      "verified": null
+    },
+    "public_objectives:infrastructure": {
+      "by": null,
+      "hash": "8f24375f36d9f520273507230ff02a2435866881957993f68f0ef82ea3eedabe",
+      "verified": null
+    },
+    "public_objectives:intimidate": {
+      "by": null,
+      "hash": "172160b4cd3e4223d9d98257c10044807b605898a5fb8fe50d28b1a7153e445f",
+      "verified": null
+    },
+    "public_objectives:lead": {
+      "by": null,
+      "hash": "41d1495d3e45471e6bbca12fac9a90aa3c9a8810628b2822be76f0b85762ba7b",
+      "verified": null
+    },
+    "public_objectives:lost_outposts": {
+      "by": "baseline",
+      "hash": "12518c7f38f5843f15f19a12460684e95154b48bbef2124a9e910fb6e749cd0e",
+      "verified": "baseline-2026-12-20"
+    },
+    "public_objectives:make_history": {
+      "by": null,
+      "hash": "c59c520017ef2520ed66ae90a9873a833a5e3f9bcd3d0eff1314288a8567bdfd",
+      "verified": null
+    },
+    "public_objectives:manipulate_law": {
+      "by": null,
+      "hash": "8173f23fa5230f0718edfab83cc8ebdbacc8a1058e56ad399b143170249daf9f",
+      "verified": null
+    },
+    "public_objectives:massive_cities": {
+      "by": null,
+      "hash": "3d1b48d9d56b8fea5a2955e019cc0e2a455416b3bd34ed121d5ae773aa137595",
+      "verified": null
+    },
+    "public_objectives:master_science": {
+      "by": "baseline",
+      "hash": "2409c076f08044739eb6a34a2f41a8bda46d8ac7a1f57331b8f97bb79b4c2064",
+      "verified": "baseline-2026-12-20"
+    },
+    "public_objectives:monument": {
+      "by": null,
+      "hash": "edb3fe12c83c360cbb5a8342d0a008088ee8dcd9d9cbfe2532695dccf3135818",
+      "verified": null
+    },
+    "public_objectives:outer_rim": {
+      "by": null,
+      "hash": "d431b596a8881a2ae7b8ab96356debaa393ef089836049323e5618595fc2133e",
+      "verified": null
+    },
+    "public_objectives:protect_border": {
+      "by": null,
+      "hash": "e0c818278d63c91e5dd53320149bc5e5cb015f6f02e67172a5daefe04af3f90f",
+      "verified": null
+    },
+    "public_objectives:push_boundaries": {
+      "by": "baseline",
+      "hash": "502643426bcb7c7632f3362d7a38f4371502873ec6be2eceae7c94a57e829d97",
+      "verified": "baseline-2026-12-20"
+    },
+    "public_objectives:raise_fleet": {
+      "by": null,
+      "hash": "9244a0284e43b857c4d35087e1df380e561d81875aad954974711be301ca44ab",
+      "verified": null
+    },
+    "public_objectives:research_outposts": {
+      "by": "baseline",
+      "hash": "80f08b0196182500c150902568a51a1be424fa20bc330b49b2f558212c959cb3",
+      "verified": "baseline-2026-12-20"
+    },
+    "public_objectives:revolutionize": {
+      "by": null,
+      "hash": "f98b7473264bb045eecff8ecc4e1fd43298a8f80d1bb9c4eefac0465c4af79f6",
+      "verified": null
+    },
+    "public_objectives:subdue": {
+      "by": "baseline",
+      "hash": "f870b5c8a501928ab1fd38c5223bbc8ceb0e3e38bb50802b45f8f4a6a10dfcc7",
+      "verified": "baseline-2026-12-20"
+    },
+    "public_objectives:supremacy": {
+      "by": "baseline",
+      "hash": "1701b014279a28637d028120687f3cfda013fd8999475514fd2954dd654bfb92",
+      "verified": "baseline-2026-12-20"
+    },
+    "public_objectives:sway_council": {
+      "by": null,
+      "hash": "ac62998c888b1201b218dfb7f3da5edf9413785f9481208ba7aa9c7811157aa2",
+      "verified": null
+    },
+    "public_objectives:trade_routes": {
+      "by": null,
+      "hash": "158f496f630274102343983865121b7a94d0202f70f4495dd0fe82f1c54a41ea",
+      "verified": null
+    },
+    "public_objectives:unify_colonies": {
+      "by": "baseline",
+      "hash": "c27bf52d99af744ee5671505221125f3dccd4802e1cdcd02770ca7c95b40e833",
+      "verified": "baseline-2026-12-20"
+    },
+    "public_objectives:vast_reserves": {
+      "by": null,
+      "hash": "9724ec1b80351e99abb5cb37fdbcc8f023cde441a27390f4d51ca4f2e642479d",
+      "verified": null
+    },
+    "public_objectives:vast_territories": {
+      "by": "baseline",
+      "hash": "711e3b1b1ef287fba988533657624724e47c6f46b0c219b20347cf98da8f4914",
+      "verified": "baseline-2026-12-20"
+    },
+    "relics:absol_luxarchtreatise": {
+      "by": "baseline",
+      "hash": "12df424af8d3040fcbf6732b53e34343fd64328be2fbb0ac3f317f176de6766f",
+      "verified": "baseline-2026-12-20"
+    },
+    "relics:absol_plenaryorbital": {
+      "by": "baseline",
+      "hash": "d84859c6b6b3cb74435263f3f01545d4aec7f0317708d2643073ab86e6530279",
+      "verified": "baseline-2026-12-20"
+    },
+    "relics:absol_syncretone": {
+      "by": "baseline",
+      "hash": "9b692743db4e5a2a0fe88ffb94966bd1ed697d8252e359d5f3210d0ef6f49a0a",
+      "verified": "baseline-2026-12-20"
+    },
+    "relics:absol_tyrantslament": {
+      "by": "baseline",
+      "hash": "7abcd871ff90281c5fe13c44df54c1d954f3ad2aa3ca1a2caa04e64f4c2ff44f",
+      "verified": "baseline-2026-12-20"
+    },
+    "relics:bookoflatvinia": {
+      "by": "baseline",
+      "hash": "d6accaa7baf885e2c99c30daa08011e425e6162b00a829fa5588442904281e4f",
+      "verified": "baseline-2026-12-20"
+    },
+    "relics:circletofthevoid": {
+      "by": "baseline",
+      "hash": "b49385d66f6ee1f9b107d3831c5efbb02308da7472675037ff95df27097cd20a",
+      "verified": "baseline-2026-12-20"
+    },
+    "relics:codex": {
+      "by": "baseline",
+      "hash": "e9c40faddb626ed9905c2446fa8be0b7a480614fdafcf683650cc1bf47e591d7",
+      "verified": "baseline-2026-12-20"
+    },
+    "relics:dominusorb": {
+      "by": "baseline",
+      "hash": "73734f848b608fc7632e9df4acbf49bb29ce60cadbfffb1cca452ae31421e94a",
+      "verified": "baseline-2026-12-20"
+    },
+    "relics:dynamiscore": {
+      "by": "baseline",
+      "hash": "76df767b18b83872263df4865743c5bcf63c4619db10630de684bab9051d748a",
+      "verified": "baseline-2026-12-20"
+    },
+    "relics:emelpar": {
+      "by": "baseline",
+      "hash": "86d395c850ac1a75c938fbc9bac3f5625b3426582e3dcf6a047de84ebf2d35ad",
+      "verified": "baseline-2026-12-20"
+    },
+    "relics:emphidia": {
+      "by": "baseline",
+      "hash": "a678b33720c8e22be7c9e9da509947f683139bd5501b9c981e39a74f9788a119",
+      "verified": "baseline-2026-12-20"
+    },
+    "relics:enigmaticdevice": {
+      "by": "baseline",
+      "hash": "f76b36b3493ed49a557a47178b883dfc31720822cc8b18357473949b261e124b",
+      "verified": "baseline-2026-12-20"
+    },
+    "relics:heartofixth": {
+      "by": "baseline",
+      "hash": "2bf1eeda4330bfa2641debefd4713db13c7d5d86e857955e495c711f51529eb4",
+      "verified": "baseline-2026-12-20"
+    },
+    "relics:lightrailordnance": {
+      "by": "baseline",
+      "hash": "2b9161830eaeeb3d5faccd860510a3e5aaec300271c5fffcc0888c35e4eb9a19",
+      "verified": "baseline-2026-12-20"
+    },
+    "relics:mawofworlds": {
+      "by": "baseline",
+      "hash": "1d05214fa8e5144fd1f1d730f3410eb0a60bf107e347564e30837269dff0e104",
+      "verified": "baseline-2026-12-20"
+    },
+    "relics:metalivoidarmaments": {
+      "by": "baseline",
+      "hash": "8820d1e4e271a4ed1f243d5f5e899a888b3e6f3a605663ff6d51dae1bb807a52",
+      "verified": "baseline-2026-12-20"
+    },
+    "relics:metalivoidshielding": {
+      "by": "baseline",
+      "hash": "84aef67d343e18eaf0591be37859c39ef2926ae7c5e2282d887cc331bdd6eaec",
+      "verified": "baseline-2026-12-20"
+    },
+    "relics:nanoforge": {
+      "by": "baseline",
+      "hash": "7ae29fc481416c09ed589ce90f5ab6da9b3a3ab79762c82e8b31e5e80a384ed3",
+      "verified": "baseline-2026-12-20"
+    },
+    "relics:neuraloop": {
+      "by": "baseline",
+      "hash": "2e13c7313139b30505fd806ce4a4ce133b7e1c140ba58bdfc91330dd2d67a830",
+      "verified": "baseline-2026-12-20"
+    },
+    "relics:obsidian": {
+      "by": "baseline",
+      "hash": "448a1a7e6fe98f381f37698194751816b0f4848312c01e53bea03f0dceb3a475",
+      "verified": "baseline-2026-12-20"
+    },
+    "relics:prophetstears": {
+      "by": "baseline",
+      "hash": "30e6096c11005f27ff371115951ea01f875fd57e67b4e9102b7d321df705ec8f",
+      "verified": "baseline-2026-12-20"
+    },
+    "relics:quantumcore": {
+      "by": "baseline",
+      "hash": "c974cf471cdddf701991a13f463c0cacaf8299190b3749a72949479b683d84f8",
+      "verified": "baseline-2026-12-20"
+    },
+    "relics:shard": {
+      "by": "baseline",
+      "hash": "09de5d74c8dc236753b25d81c64ae7f12a3b70a4596070cb391f1c258b1c17e6",
+      "verified": "baseline-2026-12-20"
+    },
+    "relics:sigma_forgotten": {
+      "by": "baseline",
+      "hash": "9f3fd83766b29d7b480c2fea4525f034ca6e6558c5224b429b74f0cbb45132d2",
+      "verified": "baseline-2026-12-20"
+    },
+    "relics:stellarconverter": {
+      "by": "baseline",
+      "hash": "a9bf281150cdb2f9b36d8e58f0a98525b6da2429f31b6c6eb9c3e8ed2f51ca50",
+      "verified": "baseline-2026-12-20"
+    },
+    "relics:thalnos": {
+      "by": "baseline",
+      "hash": "a00fca9f55058108f83c74246581d6a02ad9e2a2b06951801f4bbf6c8a61fe7d",
+      "verified": "baseline-2026-12-20"
+    },
+    "relics:thesilverflame": {
+      "by": "baseline",
+      "hash": "3b624df8e3a9a7661a00c09b33addf8c7b733b5418f3ad5d34506b28715ff0b7",
+      "verified": "baseline-2026-12-20"
+    },
+    "relics:thetriad": {
+      "by": "baseline",
+      "hash": "0d41fbb9cb34372ebd636a09725fd545e08b6f77317168621137a57425e5f818",
+      "verified": "baseline-2026-12-20"
+    },
+    "relics:titanprototype": {
+      "by": "baseline",
+      "hash": "ae407466a2ce51a6422a8dbaa23d5e96d516934b78fbf949e5fc185c7a0205c9",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:ans": {
+      "by": "baseline",
+      "hash": "b4df0add923d66e08fcaebddb561321ad8259e1c91d3645ce3cc55a58068c6db",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:baf": {
+      "by": "baseline",
+      "hash": "a777c22e8a6745b5ee0798e236028e3aea2d53bf40cc214bb2b9b1c013bd2125",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:bam": {
+      "by": "baseline",
+      "hash": "5eae9c066cae2697d64e82797b1ba0b590d47da8db01cfcf0912d3ba47445857",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:btgk": {
+      "by": "baseline",
+      "hash": "70a118c2cb43645b36411ed5ca5b26c386000bb401dd3e01cc0ab1c1ee0bec34",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:btv": {
+      "by": "baseline",
+      "hash": "820ae9e29e91e6c5e7bb0a381519f3c04d3f0803dc4538c0bd4215417d1a7ee5",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:csl": {
+      "by": "baseline",
+      "hash": "f8f4095977412eb438464a237283d3e239467d8b5f14b53e5662cf0493926b28",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:ctr": {
+      "by": "baseline",
+      "hash": "ada2854b959a97d0f0ea15f4ab4c7eacd09d1de50c37ed7cadc6e363576a4f40",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:dfat": {
+      "by": "baseline",
+      "hash": "de13b04a02416a817cd9a4c2a2a45052e9d68d620c36859264e8331b9279a6f9",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:dhw": {
+      "by": null,
+      "hash": "f97b833dd9062acfb472cb533256d8eff8e1d8fac246dd8a0b925064120504b7",
+      "verified": null
+    },
+    "secret_objectives:dp": {
+      "by": "baseline",
+      "hash": "6bbffd3a7d14e09644797ee54c2b14561149bcddb0aded69678903994592df68",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:dtd": {
+      "by": "baseline",
+      "hash": "ac85e04cfe28d43869589c855782706ef76da23c9de343b1026d0053e8f4e3ec",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:dtgs": {
+      "by": "baseline",
+      "hash": "a53a840308967c6632bc502b772671ec777791e82ae91458727fc481983c3aa0",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:dts": {
+      "by": "baseline",
+      "hash": "573fc1c0492c6eccc21a592c21eb6c0f25203563ce62afbfb8caccb79275e18b",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:dyp": {
+      "by": "baseline",
+      "hash": "987e9573c38f102f6d312c57ac83c9cb1d3e47e230ab2a2949ec97c0cc239835",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:eap": {
+      "by": "baseline",
+      "hash": "bbf24dd5de412f3621eb1c05f00a4921ddafe2fd82f1ad2ad873cd0c45148430",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:eh": {
+      "by": "baseline",
+      "hash": "28079aa012f406ab08ffc34784ea9486630eb7f6d449dfe493eef2c9a27a3a7f",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:faa": {
+      "by": "baseline",
+      "hash": "3bdb5d1f0ea43c9b194d3d91dd2c4bd2407e7f409f013cb15050ec0cfdfac0b4",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:fc": {
+      "by": "baseline",
+      "hash": "418988dbf4379bee949f42e9dae8685f92b28b0eecceaab56502152915fbd329",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:fsn": {
+      "by": null,
+      "hash": "27b782c97800f41c023761a6554c4f34739c604b077fdcb92d4fc1a594b56d80",
+      "verified": null
+    },
+    "secret_objectives:fwm": {
+      "by": "baseline",
+      "hash": "1b1e0ffcea16656d1aa02489156e755c4009b6fc4f700f119477cb9a1c47fe80",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:fwp": {
+      "by": "baseline",
+      "hash": "7cdf4ace1d161d494c67866ed65f84b365dc7c530ecb0184ed0ceaaffe651caa",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:gamf": {
+      "by": "baseline",
+      "hash": "91c31383ccb78cc929b869f7feac3164c4aa36ca130754a0917c184bc03a75c7",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:hrm": {
+      "by": "baseline",
+      "hash": "1a072d9bc26ef7969b8de7c58138f92ccb797d6bf71f38f9e96ae026d30e0600",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:lsc": {
+      "by": "baseline",
+      "hash": "59387db483a31aed091d879c3244be66365cc7cdbc051686ad542a8ff7a69b32",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:mew": {
+      "by": "baseline",
+      "hash": "bc6da7aa27f8c181fc78f195f680eb31763deee5cdcd547d79ce32514062f46e",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:mlp": {
+      "by": "baseline",
+      "hash": "f2a35fd981c3d924d5b1c7655d5b044a4194d6d79169e6ac4243ab9e4eb0534f",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:mp": {
+      "by": "baseline",
+      "hash": "7c6142e9c1ca8af9f92c5ff26d5997cb55dfab4f171b8d21a9a1396c4e357d09",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:mrm": {
+      "by": "baseline",
+      "hash": "fe2cec9ba1e592d94681acaeca84d0222e35048e23bba45635e461d153d1de73",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:mtm": {
+      "by": "baseline",
+      "hash": "83e65a189a3d64192951769bdb0fa4ca63607709daa1f86ea1cfb6434c69d4d7",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:ose": {
+      "by": "baseline",
+      "hash": "ea1bab09792734d902f127fa0d76ba336810b8521938c84845a393eba9a32960",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:otf": {
+      "by": "baseline",
+      "hash": "b5535f122c5df08a3ba3a93a2c0205bf6bf3f2a1a3d8d3169b27b8466912be3b",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:pe": {
+      "by": "baseline",
+      "hash": "4ad1240e29ed7885e6dfdd7a070e8861899b7229abf3d9f92bbbd0a32ac6d172",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:pem": {
+      "by": null,
+      "hash": "1e3eeff1ac912634f8ac548f71a1a0d11043ccb9f29b94fe5581de4e85dd1974",
+      "verified": null
+    },
+    "secret_objectives:sai": {
+      "by": "baseline",
+      "hash": "d08b4fe039cab192435b3799fe6f2b260996aabf28e1fef831efbd175baa9cd9",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:sar": {
+      "by": "baseline",
+      "hash": "4c7e28c5c7772e004655c70a50488d9e85cfee1fc801ccaaa628a04743ae690d",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:sb": {
+      "by": "baseline",
+      "hash": "3292bb8893750749ec8b02ac4d5f7c579514574d31e621a5c458e0d29a153690",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:syc": {
+      "by": "baseline",
+      "hash": "05d38c8d3f782ddbdf50832097883f27baf8c0a5ebdf1718899644ef2f88f4c0",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:te": {
+      "by": "baseline",
+      "hash": "22b4fd17fa644f0f24c605a71fdef89a5665dd03728985cb77619c0c8e97c01e",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:ttfd": {
+      "by": "baseline",
+      "hash": "4283e699abe4ff543501f861eb4307dc3379cf58539fd38bf3bd3232161e6c15",
+      "verified": "baseline-2026-12-20"
+    },
+    "secret_objectives:uf": {
+      "by": "baseline",
+      "hash": "7696944290bf5870f5a1ecc3551d6b7ab737bb6f23b716dff818609896421279",
+      "verified": "baseline-2026-12-20"
+    }
+  }
+}
