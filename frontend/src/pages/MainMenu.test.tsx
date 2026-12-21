@@ -173,9 +173,10 @@ describe("MainMenu", () => {
   it("describes the PAX switch truthfully: off by default (T-0743)", () => {
     setup({ network: false, authenticated: true, player_id: null, host: true });
     const section = screen.getByRole("region", { name: "Expansions (DLC)" });
+    expect(within(section).getByRole("switch", { name: "PAX" })).not.toBeChecked();
     expect(
       within(section).getByText(
-        "Off by default. When on, every new game you host includes PAX 1.1.",
+        "Pact of Amended eXpansions is a fan-made expansion for Twilight Imperium 4. It adds new factions, units, and mechanics to the game, as well as a rebalance of the base game.",
       ),
     ).toBeInTheDocument();
     expect(within(section).queryByText(/On by default/)).toBeNull();
