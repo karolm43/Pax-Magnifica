@@ -22,10 +22,10 @@
       "model": "opencode-go/deepseek-v4.1-flash#high"
     },
     "title": {
-      "model": "opencode-go/deepseek-v4.1-flash#low"
+      "model": "opencode-go/hy4-flash#high"
     },
     "summary": {
-      "model": "opencode-go/deepseek-v4.1-flash#low"
+      "model": "opencode-go/hy4-flash#high"
     },
     "compaction": {
       "model": "opencode-go/deepseek-v4.1-flash#high"
