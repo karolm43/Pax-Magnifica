@@ -1,7 +1,7 @@
 ---
 id: T-0822
 title: Python-to-TS contract generator emits the Activity vocabularies, with a staleness guard
-status: open
+status: done
 owner: builder
 scope: mixed
 created: 2026-12-20
@@ -63,3 +63,51 @@ npx eslint src/entities/data
 - `frontend/src/api/boardQueries.ts`, `describeActivity.tsx` (T-0823).
 - Pydantic model support, web-data types (phase 03).
 - `scripts/gen_frontend_mirrors.py` (do not merge the two scripts).
+
+## Result
+
+Changed files:
+- `scripts/gen_frontend_contracts.py` — new generator: one `ModuleContract` entry for `activity.gen.ts`
+  (three `Literal`s from `core/activity.py`, sorted members; `ACTIVITY_FACT_TYPES` and `ACTIVITY_ACTIONS`
+  runtime `as const` arrays); `--check` compares committed bytes and exits 1 on drift; writes LF/utf-8.
+- `frontend/src/entities/data/activity.gen.ts` — generated (LF, utf-8, header line).
+- `tests/test_frontend_contracts_sync.py` — byte sync guard with regenerate command in failure message;
+  second test proves a fake member added to a copied `Literal` changes the rendered output.
+
+QA run:
+- `uv run python scripts/gen_frontend_contracts.py --check` — exit 0 ("Generated contracts are up to date.")
+- `uv run pytest -q tests/test_frontend_contracts_sync.py tests/test_frontend_mirrors_sync.py` — 36 passed
+- `uv run ruff check scripts/gen_frontend_contracts.py tests/test_frontend_contracts_sync.py` — clean
+- `uv run mypy scripts/gen_frontend_contracts.py tests/test_frontend_contracts_sync.py` — clean
+- `npx tsc --noEmit -p tsconfig.app.json` — no errors
+- `npx eslint src/entities/data` — no issues
+
+Skipped: none. Open questions: none.
+
+### Anti-vacuity
+- Edited `activity.gen.ts` (only own generated file) changing `"turn"` to `"turn_"`:
+  `test_activity_gen_matches_generator` failed at `tests/test_frontend_contracts_sync.py:42`
+  (`AssertionError: activity.gen.ts is stale; Run: uv run python scripts/gen_frontend_contracts.py`).
+  Restored the line and re-ran: both tests pass (36 passed with mirrors guard).
+
+### Attempt 2
+Rework after combined review:
+- `scripts/gen_frontend_contracts.py`: `--check` now compares `path.read_text(encoding="utf-8") == text`;
+  dropped `ConstContract` and the name lookup/unreachable error (`consts` is `(name, literal)` pairs).
+- `tests/test_frontend_contracts_sync.py`: guard compares `read_text(encoding="utf-8") == text` and targets
+  the hardcoded `ACTIVITY_GEN` / `ACTIVITY_CONTRACT` via `render_module`, not `render_all()`.
+- `frontend/src/entities/data/activity.gen.ts`: unchanged (sha256
+  `e06a9472636b2e85deb025058a959217ec13e78def900316e085d4e1255cf04f` before and after).
+
+QA run:
+- `uv run python scripts/gen_frontend_contracts.py --check` — exit 0
+- `uv run pytest -q tests/test_frontend_contracts_sync.py tests/test_frontend_mirrors_sync.py` — 36 passed
+- `uv run ruff check scripts/gen_frontend_contracts.py tests/test_frontend_contracts_sync.py` — clean
+- `uv run mypy scripts/gen_frontend_contracts.py tests/test_frontend_contracts_sync.py` — clean
+- `npx tsc --noEmit -p tsconfig.app.json` — no errors
+- `npx eslint src/entities/data` — no issues
+
+Anti-vacuity (re-run after rework): changed `"turn"` to `"turn_"` in `activity.gen.ts`;
+`test_activity_gen_matches_generator` failed at `tests/test_frontend_contracts_sync.py:48` with
+`activity.gen.ts is stale; Run: uv run python scripts/gen_frontend_contracts.py`; restored and green
+(sha256 matches original).
