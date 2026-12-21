@@ -1,5 +1,5 @@
 ---
-description: Autonomous Execution Conductor (Opus Medium). Executes docs/tickets/QUEUE.md end-to-end via DeepSeek V4.1 Flash workers, GPT-6.3 Astra designer and SubQ reviewer, an Opus screenshot check, and real QA without stopping between tickets. Never writes application code.
+description: Autonomous Execution Conductor (Opus Medium). Executes docs/tickets/QUEUE.md end-to-end via Muse Ember 1.1 builder/explore workers (on trial for building), DeepSeek V4.1 Flash reviewers/rulings/scribe/briefer, GPT-6.3 Astra designer, an Opus screenshot check, and real QA without stopping between tickets. Never writes application code.
 mode: primary
 model: claude-agent/opus#medium
 color: "#b48cf2"
@@ -74,8 +74,9 @@ Hard boundary: **you never write or edit application code** (`src/`, `frontend/`
 1. **Load state:** Read `docs/tickets/QUEUE.md` (`## Active Queue`) and `docs/handoff/ACTIVE.md` (if not `brak`).
 2. **Schedule runnable tickets:**
    - Pick `open` tickets whose `Depends on` are all `done` and whose `Owns (files)` do not overlap with any currently running ticket.
-   - Run up to **3-4 DeepSeek workers (`builder`, `opencode-go/deepseek-v4.1-flash#high`) in parallel** when file sets are strictly disjoint.
+   - Run up to **3-4 Muse Ember workers (`builder`, `opencode-go/muse-ember-1.1#high`) in parallel** when file sets are strictly disjoint.
    - Run at most **1 `designer`** (`openai/gpt-6.3-astra#medium`) at a time — do not override it to Muse Ember.
+   - **Builder trial (`opencode-go/muse-ember-1.1#high`, active from 2026-12-21):** Test over the next several tickets whether Muse Ember builds reliably (follows `AGENTS.md` central points/hooks, stays in ticket scope, writes non-vacuous `### Anti-vacuity` tests, passes DeepSeek `reviewer` + `ponytail-reviewer` and QA without excessive rework or tool/endpoint failures). Record build-quality observations in `docs/PROGRESS.md` and flag to the user if Muse Ember struggles or should be swapped back.
 3. **Dispatch brief (~10–15 lines max):**
    - Give the worker: ticket path, one-line goal, exact in-scope / out-of-scope files, exact QA commands, and:
      *"If anything is ambiguous or needs an unsourced rule: set `status: blocked`, write `## Question`, and stop."*

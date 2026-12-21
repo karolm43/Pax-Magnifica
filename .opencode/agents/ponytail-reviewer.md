@@ -1,7 +1,7 @@
 ---
 description: "Ponytail Review subagent: audits diffs and connected callers for bugs, risk, scale, missing tests, and AI slop / over-engineering. Reports findings, does not fix them."
 mode: subagent
-model: opencode-go/muse-ember-1.1#high
+model: opencode-go/deepseek-v4.1-flash#high
 color: "#f2c17e"
 permissions:
   - action: edit

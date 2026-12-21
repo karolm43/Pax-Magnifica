@@ -1,7 +1,7 @@
 ---
 description: Fast read-only codebase search — file patterns, keywords, endpoints, "where is X". Runs on a cheap model so broad greps do not burn a premium one.
 mode: subagent
-model: opencode-go/deepseek-v4.1-flash#high
+model: opencode-go/muse-ember-1.1#high
 color: "#a8b8c0"
 permissions:
   - action: edit
