@@ -14,8 +14,9 @@
   position: fixed;
   width: var(--slot-left-w);
   z-index: 200;
-  display: flex;
-  flex-direction: column;
+  /* The grip and card row share one track sized by the cards. */
+  display: grid;
+  justify-content: center;
   align-items: center;
   pointer-events: none; /* klikają tylko karty/przyciski w środku */
 }
@@ -760,7 +761,7 @@
 /* A side grip leaves the full row height for the card titles and artwork. */
 :where(:global(html[data-lh-max-940])) .cardZone {
   --card-h: var(--slot-turn-cards-max);
-  flex-direction: row;
+  display: flex;
   gap: 6px;
 }
 :where(:global(html[data-lh-max-940])) .dragGrip {

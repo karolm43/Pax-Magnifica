@@ -76,6 +76,16 @@ describe("the strategy-card table never slices the own slot (PT-04)", () => {
     );
   });
 
+  it("centres one content-sized track for the grip and cards, keeping the compact side grip", () => {
+    const css = read("./TurnControls.module.css");
+    const zone = /^\.cardZone \{([^}]*)\}/m.exec(css)?.[1];
+    expect(zone).toContain("display: grid;");
+    expect(zone).toContain("justify-content: center;");
+    expect(css).toMatch(/^\.dragGrip \{[^}]*width: auto;/m);
+    expect(css).toMatch(/data-lh-max-940\]\)\) \.cardZone \{[^}]*display: flex;/);
+    expect(css).toMatch(/data-lh-max-940\]\)\) \.dragGrip \{[^}]*width: 18px;/);
+  });
+
   it("allows three strategy cards to shrink inside the column and beside the compact grip", () => {
     const css = read("./TurnControls.module.css");
     expect(css).toMatch(/\.cards \{[^}]*max-width: 100%;[^}]*min-width: 0;/);
