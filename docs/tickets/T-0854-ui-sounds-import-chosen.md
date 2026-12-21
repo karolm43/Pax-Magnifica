@@ -53,3 +53,6 @@ Which files go to which role? Paste the "Copy mapping" JSON from `/dev/sounds` (
 `{"click": ["kenney-ui-audio/click1.ogg"], "hover": ["sfxmint-soft/hover.ogg"]}`. Options: a full mapping; a
 partial mapping (unmapped roles keep the synth); or reject all candidates (close this ticket, look for other
 packs).
+
+Deferred (user decision 2026-12-21): none of the current candidates (Kenney UI Audio) is good enough. The ticket
+stays blocked until new candidate packs are found; the game keeps the synth UI sounds meanwhile.
