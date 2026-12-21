@@ -5,6 +5,7 @@ import { fetchJson } from "@/api/fetchJson";
 import { useAppStore } from "@/state/appStore";
 import { planItems, type BattleAssignPlan } from "@/api/useBoardEditor";
 import { mergeGalvanized, splitGalvanized } from "@/entities/units/galvanized";
+import type { GameState } from "@/entities/data/types";
 
 /*
  * Okno INWAZJI (RULES.md 40): odczyt stanu (`GET /tactical/invasion`) i akcje podkroków.
@@ -190,6 +191,25 @@ export type InvasionView = {
     }
   >;
 };
+
+/**
+ * Simple tactical invasion (RULES.md 40, T-0857): an active tactical invasion nobody
+ * defends (`simple` from the backend view, which already implies `source` empty).
+ * The `activeInvasion` gate matters: after the invasion closes the react-query cache
+ * still holds the last (simple) view, and that stale view must not mount the landing
+ * body, hide the panel or open the scene a second time.
+ */
+export function isSimpleTacticalInvasion(
+  activeInvasion: GameState["activeInvasion"],
+  view: Pick<InvasionView, "simple" | "source"> | null | undefined,
+): boolean {
+  return (
+    activeInvasion != null &&
+    view != null &&
+    view.simple === true &&
+    !view.source
+  );
+}
 
 /** Stan okna inwazji; `enabled` = trwa inwazja (gameState.activeInvasion). */
 export function useInvasion(enabled: boolean) {

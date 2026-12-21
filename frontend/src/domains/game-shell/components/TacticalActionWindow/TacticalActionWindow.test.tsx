@@ -16,6 +16,8 @@ const mocks = vi.hoisted(() => ({
   pendingOffers: [] as { id: string; playerId: string; mandatory: boolean; label: string }[],
   pendingWindow: null as { windowType: string } | null,
   activeInvasion: null as { phase: string } | null,
+  invasionView: null as { simple: boolean; source: string } | null,
+  invasionBegin: vi.fn(async () => {}),
   invasionResolved: false,
   rangeSources: { "102": ["carrier"] } as Record<string, string[]>,
   rangeFetching: false,
@@ -112,6 +114,16 @@ vi.mock("../SpaceCannonStepPanel", () => ({
 vi.mock("@/domains/invasion/InvasionPanelBody", () => ({
   InvasionPanelBody: () => <div>Invasion controls</div>,
 }));
+vi.mock("@/domains/invasion/useInvasion", async (importOriginal) => {
+  // Keep the real `isSimpleTacticalInvasion` helper under test (T-0857 Attempt 3).
+  const actual =
+    await importOriginal<typeof import("@/domains/invasion/useInvasion")>();
+  return {
+    ...actual,
+    useInvasion: () => ({ data: mocks.invasionView }),
+    useInvasionActions: () => ({ begin: mocks.invasionBegin }),
+  };
+});
 vi.mock("@/domains/production/useProduction", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/domains/production/useProduction")>();
   return {
@@ -178,6 +190,7 @@ describe("TacticalActionWindow over the player areas", () => {
     mocks.pendingOffers = [];
     mocks.pendingWindow = null;
     mocks.activeInvasion = null;
+    mocks.invasionView = null;
     mocks.invasionResolved = false;
     mocks.rangeSources = { "102": ["carrier"] };
     mocks.rangeFetching = false;
@@ -246,6 +259,8 @@ describe("TacticalActionWindow over the player areas", () => {
   it("hides the action panel completely while the invasion or battle scene is open and returns when the scene ends", () => {
     mocks.step = "INVASION";
     mocks.activeInvasion = { phase: "COMMIT" };
+    // Non-simple: the fullscreen scene opens, so the panel must hide.
+    mocks.invasionView = { simple: false, source: "" };
     const { rerender } = render(<TacticalActionWindow />);
     expect(tacticalWindow()).toBeNull();
     // No fold pill either, even in the areas table view.
@@ -273,6 +288,48 @@ describe("TacticalActionWindow over the player areas", () => {
     expect(
       within(win!).getByRole("button", { name: "Next step" }),
     ).toBeInTheDocument();
+  });
+
+  it("keeps the action panel with the landing body for a simple invasion (no fullscreen scene)", async () => {
+    mocks.step = "INVASION";
+    mocks.activeInvasion = { phase: "COMMIT" };
+    mocks.invasionView = { simple: true, source: "" };
+    const { rerender } = render(<TacticalActionWindow />);
+    const win = tacticalWindow();
+    expect(win).toBeInTheDocument();
+    expect(within(win!).getByText("Invasion controls")).toBeInTheDocument();
+
+    // The invasion closed (resolved): the panel auto-advances by itself - no
+    // "Next step" click and no "Finish invasion" click on the way to production.
+    // The cached invasion view still says `simple` (stale query cache after close).
+    mocks.activeInvasion = null;
+    mocks.invasionResolved = true;
+    rerender(<TacticalActionWindow />);
+    await waitFor(() => expect(mocks.tacticalNextStep).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText("Invasion controls")).toBeNull();
+
+    // The backend answered with the production step.
+    await act(async () => {
+      mocks.step = "PRODUCTION";
+      rerender(<TacticalActionWindow />);
+      await Promise.resolve();
+    });
+    expect(
+      within(tacticalWindow()!).getByRole("button", { name: "End action" }),
+    ).toBeInTheDocument();
+    expect(mocks.tacticalNextStep).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not mount the landing body from a stale cached simple view when no invasion is active", () => {
+    mocks.step = "INVASION";
+    mocks.activeInvasion = null;
+    mocks.invasionResolved = false;
+    // Stale react-query cache of a just-closed simple invasion.
+    mocks.invasionView = { simple: true, source: "" };
+    render(<TacticalActionWindow />);
+    const win = tacticalWindow();
+    expect(win).toBeInTheDocument();
+    expect(screen.queryByText("Invasion controls")).toBeNull();
   });
 
   it("follows the step in the title, and falls back to the system before a step is known", () => {

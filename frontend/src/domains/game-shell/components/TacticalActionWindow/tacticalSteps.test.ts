@@ -20,6 +20,7 @@ const ctx = (over: Partial<StepContext> = {}): StepContext => ({
   invasionOpen: false,
   invasionEstablish: false,
   invasionResolved: false,
+  invasionSimple: false,
   invasionPossible: false,
   reactionPause: false,
   heldPlay: false,
@@ -109,7 +110,13 @@ describe("auto continue (T-0639)", () => {
     expect(autoContinue("SPACE_COMBAT", ctx({ inCombat: true }))).toBe(false);
     expect(autoContinue("SPACE_COMBAT", ctx({ combatOwed: true }))).toBe(false);
     expect(autoContinue("SPACE_CANNON", ctx())).toBe(false);
+    // A resolved non-simple invasion still waits for the manual Next step (director/T-0665 flow);
+    // a resolved simple one continues by itself (T-0857 Attempt 2).
     expect(autoContinue("INVASION", ctx({ invasionResolved: true }))).toBe(false);
+    expect(
+      autoContinue("INVASION", ctx({ invasionResolved: true, invasionSimple: true })),
+    ).toBe(true);
+    expect(autoContinue("INVASION", ctx({ invasionSimple: true }))).toBe(false);
     expect(autoContinue("PRODUCTION", ctx())).toBe(false);
   });
 
@@ -143,5 +150,31 @@ describe("step prompt", () => {
       /waiting for reactions/,
     );
     expect(stepPrompt("MOVEMENT", ctx({ moved: true, ownOffer: true }))).toMatch(/open decision/);
+  });
+
+  it("a simple invasion prompt asks to pick a planet and a count, not bombard/skip", () => {
+    const prompt = stepPrompt(
+      "INVASION",
+      ctx({ invasionOpen: true, invasionSimple: true }),
+    );
+    expect(prompt).toBe("Choose a planet and how many ground forces to land.");
+    // Non-simple keeps the bombardment wording.
+    expect(stepPrompt("INVASION", ctx({ invasionOpen: true }))).toMatch(/Bombard/);
+  });
+
+  it("a resolved simple invasion prompt drops the 'next step' wording", () => {
+    expect(
+      stepPrompt("INVASION", ctx({ invasionResolved: true, invasionSimple: true })),
+    ).toBe("Invasion resolved.");
+    expect(stepPrompt("INVASION", ctx({ invasionResolved: true }))).toBe(
+      "Invasion resolved. Go on to the next step.",
+    );
+  });
+
+  it("at Establish Control the prompt matches the invasion body, not 'nothing to land'", () => {
+    const prompt = stepPrompt("INVASION", ctx({ invasionEstablish: true }));
+    expect(prompt).toMatch(/Control is settled/);
+    expect(prompt).toMatch(/exploration cards/);
+    expect(prompt).not.toMatch(/Nothing to land/);
   });
 });

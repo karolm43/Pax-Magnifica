@@ -119,10 +119,15 @@ vi.mock("@/state/appStore", () => ({
 vi.mock("@/api/fetchJson", () => ({
   fetchJson: vi.fn(() => Promise.resolve(mocks.view)),
 }));
-vi.mock("./useInvasion", () => ({
-  useInvasion: () => ({ data: mocks.view }),
-  useInvasionActions: () => mocks.actions,
-}));
+vi.mock("./useInvasion", async (importOriginal) => {
+  // Keep the real `isSimpleTacticalInvasion` helper under test (T-0857 Attempt 3).
+  const actual = await importOriginal<typeof import("./useInvasion")>();
+  return {
+    ...actual,
+    useInvasion: () => ({ data: mocks.view }),
+    useInvasionActions: () => mocks.actions,
+  };
+});
 vi.mock("@/ds", async () => ({
   SceneHeading: (await import("@/ds/SceneHeading")).SceneHeading,
   FullscreenWindow: ({

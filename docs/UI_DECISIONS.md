@@ -14,7 +14,7 @@ control) opens a fullscreen **invasion scene** on the system's planets, one wind
 sub-step; the landing target is picked on the planet cards inside the scene (click or drag), not on the map. Ground
 combat is a second fullscreen scene (the battle) that follows the invasion scene with a smooth transition and
 returns to it when it ends; space combat uses the same battle scene. While a scene is open the action panel is
-hidden completely (no pill) and returns in its fixed place afterwards. A step where the player has nothing to
+hidden completely (no pill) and returns in its fixed place afterwards. A simple tactical invasion (nobody defending) lands in the action panel instead; every other invasion opens the fullscreen scene (T-0857). A step where the player has nothing to
 decide is skipped by the engine: the trail marks it, the feed gets one line, reaction windows still open.
 Code: `TacticalTrail/`, `TacticalActionWindow/`, `InvasionOverlay`, tickets T-0640, T-0641, T-0642, T-0665, T-0671
 (user decisions 2026-12-16, 2026-12-17; supersedes the "one small box per step" of T-0580/T-0581, and T-0640's "the

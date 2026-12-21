@@ -50,6 +50,8 @@ const mocks = vi.hoisted(() => ({
 vi.mock("react-router-dom", () => ({ useParams: () => ({ mapid: "g1" }) }));
 vi.mock("@tanstack/react-query", () => ({
   useQueryClient: () => ({ invalidateQueries: mocks.invalidate }),
+  // TacticalActionWindow reads the invasion view (simple-invasion panel, T-0857).
+  useQuery: () => ({ data: null }),
 }));
 vi.mock("@/api/useGameState", () => ({
   useGameState: () => ({ data: mocks.state }),

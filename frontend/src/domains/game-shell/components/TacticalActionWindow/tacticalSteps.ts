@@ -78,6 +78,12 @@ export type StepContext = {
   /** The invasion reached Establish Control: the invasion panel owns the step and closes it. */
   invasionEstablish: boolean;
   invasionResolved: boolean;
+  /**
+   * The resolved invasion was a simple one (landed in the panel, T-0857): the step then
+   * continues by itself to production instead of waiting for a "Next step" click.
+   * Latched by the panel while the invasion is active, because the view is gone once it closes.
+   */
+  invasionSimple: boolean;
   /** The INVASION step has work and no invasion is open yet - the player may start it by hand. */
   invasionPossible: boolean;
   /** A protective reaction pause is open (RULES.md 54.10) - leaving the step must wait. */
@@ -121,9 +127,19 @@ export function stepPrompt(step: string | null, ctx: StepContext): string {
         : "No opposing fleet here. Go on to the next step.";
     case "INVASION":
       if (ctx.inCombat) return "Ground combat is underway. Resolve it in the battle window.";
-      if (ctx.invasionResolved) return "Invasion resolved. Go on to the next step.";
+      if (ctx.invasionResolved) {
+        // A simple invasion already continued by itself (T-0857): no "next step" wording.
+        return ctx.invasionSimple
+          ? "Invasion resolved."
+          : "Invasion resolved. Go on to the next step.";
+      }
+      if (ctx.invasionEstablish) {
+        return "Control is settled. Resolve the exploration cards to continue.";
+      }
       if (ctx.invasionOpen) {
-        return "Bombard, then land ground forces on planets, or skip the invasion.";
+        return ctx.invasionSimple
+          ? "Choose a planet and how many ground forces to land."
+          : "Bombard, then land ground forces on planets, or skip the invasion.";
       }
       return ctx.invasionPossible
         ? "An invasion can start here. Start it to bombard or land ground forces."
@@ -184,6 +200,9 @@ export function autoContinue(step: string | null, ctx: StepContext): boolean {
     return ctx.moved || ctx.noShipsCanReach;
   }
   if (step === "SPACE_COMBAT") return !ctx.combatOwed;
+  // A resolved simple invasion goes straight on to production (T-0857); a resolved
+  // non-simple one keeps its manual "Next step" (unchanged).
+  if (step === "INVASION") return ctx.invasionResolved && ctx.invasionSimple;
   return false;
 }
 

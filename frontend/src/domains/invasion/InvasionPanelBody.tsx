@@ -91,6 +91,7 @@ function invasionAdvanceLabel(phase: InvasionPhase): string {
   if (phase === "BOMBARDMENT") return "Continue to commit";
   if (phase === "COMMIT") return "Continue";
   if (phase === "SPACE_CANNON_DEFENSE") return "Continue to ground combat";
+  if (phase === "ESTABLISH") return "Finish invasion";
   return "Continue to establish control";
 }
 
@@ -405,6 +406,10 @@ function InvasionSession({
       "/bot/tactical/invasion",
       "invasion",
     );
+    // An already-closed invasion (a simple ESTABLISH auto-finish just closed it) reports
+    // no results - the landing outcome was announced at the commit. Saying "No landing."
+    // here would overwrite it with a false notice (T-0857 Attempt 2).
+    if (!after.active) return;
     const text = after.results
       .map(
         (r) =>
@@ -457,7 +462,12 @@ function InvasionSession({
           ? !view.inCombat &&
             view.combatPlanets.length === 0 &&
             !hasOptionalCombats
-          : false;
+          : // A simple invasion (T-0857) has nothing left to decide at Establish either:
+            // after landing (and exploration, gated below) it finishes by itself and the
+            // tactical action goes straight on to production - no "Finish invasion" click.
+            phase === "ESTABLISH"
+            ? view.simple
+            : false;
   // The landing confirm is done once units are committed on the server and no cargo is left
   // in orbit. Deriving the owed advance from the view (not only local state) lets a fresh
   // mount / reload mid-decision recover once the decision resolves. Component invasions
@@ -776,7 +786,9 @@ function InvasionSession({
               ? "Resolve the exploration cards to continue."
               : "Control is settled."}
           </span>
-          {isAttacker && (
+          {/* Simple invasions auto-finish above (T-0857); the manual fallback button at the
+              bottom of the body appears only if that auto advance fails. */}
+          {isAttacker && !view.simple && (
             <button
               type="button"
               className={buttonClass("primary", "lg")}

@@ -1,7 +1,7 @@
 ---
 id: T-0857
 title: Simple tactical invasion lands in the action panel and goes straight to exploration, no fullscreen scene
-status: review
+status: done
 owner: builder
 scope: frontend
 created: 2026-12-21
@@ -147,3 +147,95 @@ continues click-free.
 
 Open questions: none. Unrelated working-tree changes (`TurnControls/**`, `docs/tickets/QUEUE.md`,
 T-0858..T-0861 tickets) belong to the parallel designer/orchestrator and were not touched.
+
+### Attempt 2
+
+Rework after both reviews (CHANGES_REQUESTED). All six findings fixed:
+
+1. **False "No landing." notice** — `announceResults()` in `InvasionPanelBody.tsx` now returns
+   early when the fetched view is already closed (`!after.active`): the landing outcome was
+   announced at the commit, and the closed view's empty results must not overwrite it.
+   Test: simple ESTABLISH auto-finish with `fetchJson` returning `{active:false, results:[]}`
+   → `setNotice` never called (and never with "No landing.").
+2. **Resolved-simple dead-end** — `StepContext.invasionSimple` added
+   (`tacticalSteps.ts`); `autoContinue` returns true for INVASION when
+   `invasionResolved && invasionSimple` (non-simple unchanged: manual Next step). The panel
+   latches "was simple" while the invasion is active (the view is gone after close; a known
+   non-simple invasion or leaving the INVASION step clears the latch) and feeds it into the
+   context. The window test now drives the closed/resolved state and asserts
+   `tacticalNextStep` fires once by itself before the production step appears.
+3. **One helper** — `isSimpleTacticalInvasion(activeInvasion, view)` in `useInvasion.ts`
+   (`activeInvasion != null && view?.simple === true && !view.source`), used by
+   `InvasionOverlay`, `TacticalActionWindow` and `TacticalActionPanel`. The stale-cache case
+   is tested: cached simple view + no active invasion → no landing body mounted (no duplicate
+   "Start invasion" / "Invasion resolved" texts). Test-file mocks of `useInvasion` gained the
+   same helper (`InvasionOverlay.test.tsx`, `InvasionDefenderPanel.test.tsx`,
+   `InvasionStart.test.tsx`, `TacticalActionWindow.test.tsx`).
+4. The existing "hides the action panel completely…" test now sets
+   `invasionView = {simple:false, source:""}`, so it really covers the non-simple hide.
+5. **Failure fallback test** — simple ESTABLISH with `actions.next` rejecting once: the
+   "Finish invasion" fallback button appears after one auto attempt, clicking it calls
+   `next` a second time.
+6. **Establish prompt** — `stepPrompt` INVASION now has an `invasionEstablish` branch
+   ("Control is settled. Resolve the exploration cards to continue.", matching the body
+   wording) instead of falling through to "Nothing to land here…". Unit-tested.
+
+Anti-vacuity (Attempt 2): new/changed tests were run against the Attempt-1 production code
+first — 5 failures: the "No landing." notice assertion, the window resolved-state auto-advance
+(`tacticalNextStep` called 0 times), the stale-cache body mount, `autoContinue` simple-resolved,
+and the Establish prompt. The fallback test (5) already passed on Attempt-1 code (it guards
+existing behaviour) and the non-simple hide test (4) is a strengthened existing test. After
+the fix: all green below.
+
+QA (inside `frontend/`):
+
+- `npx vitest --run src/domains/invasion src/domains/game-shell/components/TacticalActionWindow src/domains/production`
+  → 20 files, 199 tests passed.
+- `npx tsc --noEmit -p tsconfig.app.json` → no errors.
+- `npx eslint src/domains/invasion src/domains/game-shell/components/TacticalActionWindow`
+  → no issues.
+- Skipped: e2e (not in QA list; its invasion is non-simple). `BottomHandDock/**` not touched.
+
+Follow-up (out of scope here): the backend `simple` definition flips to non-simple if a
+planet has only a PDS/Space Cannon structure but no defenders — such an invasion still opens
+the fullscreen scene. Whether that definition should change is a backend/rules decision for
+a separate ticket.
+
+### Attempt 3
+
+Ponytail-review follow-ups (reviewer had APPROVED):
+
+1. **Real helper under test** — the four `useInvasion` test mocks
+   (`InvasionOverlay.test.tsx`, `InvasionDefenderPanel.test.tsx`, `InvasionStart.test.tsx`,
+   `TacticalActionWindow.test.tsx`) no longer re-declare the predicate; they spread
+   `importOriginal()` and override only `useInvasion`/`useInvasionActions`, so the real
+   `isSimpleTacticalInvasion` runs everywhere. New direct unit test
+   `useInvasion.test.ts`: active+simple+no source → true; no active invasion (null/undefined)
+   + stale simple view → false; source set → false; `simple:false` → false; null view → false.
+   The helper's first parameter is also tightened from `unknown` to
+   `GameState["activeInvasion"]`.
+2. **Simple COMMIT prompt** — `stepPrompt` INVASION with `invasionOpen && invasionSimple`
+   now says "Choose a planet and how many ground forces to land." (non-simple keeps the
+   bombardment wording).
+3. **Resolved-simple wording** — `stepPrompt` resolved branch and the panel's `invasionNote`
+   say just "Invasion resolved." when the resolved invasion was simple (no "go on to the
+   next step" — it continues by itself); non-simple wording unchanged.
+
+Anti-vacuity (Attempt 3): the two new prompt tests failed on the Attempt-2 code first
+(2 failures in `tacticalSteps.test.ts`). For the helper gate: temporarily removing
+`activeInvasion != null &&` from `isSimpleTacticalInvasion` made 3 tests fail — the direct
+unit test ("expected true to be false" for the stale-view case) and both window tests that
+depend on the gate (stale-cache body mount, resolved-state flow) — then the gate was restored
+and all green again. This also proves the `importOriginal` mock switch really exercises the
+real helper (with the old inline copies, breaking the real helper would have failed nothing).
+
+QA (inside `frontend/`):
+
+- `npx vitest --run src/domains/invasion src/domains/game-shell/components/TacticalActionWindow src/domains/production`
+  → 21 files, 204 tests passed.
+- `npx tsc --noEmit -p tsconfig.app.json` → no errors.
+- `npx eslint src/domains/invasion src/domains/game-shell/components/TacticalActionWindow`
+  → no issues.
+- Skipped: e2e (not in QA list). `BottomHandDock/**` not touched.
+
+Review: attempt 3 - reviewer APPROVE, ponytail-reviewer APPROVE. Follow-up (not done): backend simple flips to false after landing on a PDS-only defended planet.

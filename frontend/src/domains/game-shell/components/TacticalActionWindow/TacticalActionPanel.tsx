@@ -17,7 +17,12 @@ import { useGameData } from "@/state/useGameContext";
 import { getPlanetData } from "@/entities/lookup/planets";
 import { getTileById } from "@/entities/lookup/systems";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
-import { useInvasionActions } from "@/domains/invasion/useInvasion";
+import {
+  isSimpleTacticalInvasion,
+  useInvasion,
+  useInvasionActions,
+} from "@/domains/invasion/useInvasion";
+import { InvasionPanelBody } from "@/domains/invasion/InvasionPanelBody";
 import { TacticalProductionStep } from "@/domains/production/ProductionPanelBody";
 import { useFlightPlan } from "@/domains/movement/useFlightPlan";
 import { MovementStepPanel } from "../MovementStepPanel";
@@ -100,6 +105,27 @@ export function TacticalActionPanel({
   const setBattleHidden = useAppStore((s) => s.setBattleHidden);
   const params = useParams<{ mapid: string }>();
   const { data: gameState } = useGameState(params.mapid ?? DEFAULT_GAME_ID);
+  // A simple tactical invasion lands here in the panel instead of the fullscreen scene
+  // (RULES.md 40, T-0857); the backend `simple` flag already excludes component invasions.
+  const { data: liveInvasion } = useInvasion(gameState?.activeInvasion != null);
+  const simpleInvasion = isSimpleTacticalInvasion(
+    gameState?.activeInvasion,
+    liveInvasion,
+  );
+  // Latch "this invasion was simple" while it is active: once it closes the view is
+  // gone, but the resolved step must still auto-continue to production (T-0857 Attempt 2).
+  // A known non-simple invasion (or leaving the INVASION step) clears the latch.
+  const [wasSimpleInvasion, setWasSimpleInvasion] = useState(false);
+  useEffect(() => {
+    if (simpleInvasion) {
+      setWasSimpleInvasion(true);
+    } else if (
+      (gameState?.activeInvasion != null && liveInvasion != null) ||
+      tacticalStep !== "INVASION"
+    ) {
+      setWasSimpleInvasion(false);
+    }
+  }, [simpleInvasion, liveInvasion, gameState?.activeInvasion, tacticalStep]);
   const gameData = useGameData();
   const flight = useFlightPlan();
   const [busy, setBusy] = useState(false);
@@ -187,6 +213,7 @@ export function TacticalActionPanel({
     invasionEstablish:
       tacticalStep === "INVASION" && gameState?.activeInvasion?.phase === "ESTABLISH",
     invasionResolved: gameState?.invasionResolved === true,
+    invasionSimple: simpleInvasion || wasSimpleInvasion,
     invasionPossible: gameState?.invasionPossible === true,
     reactionPause: gameState?.reactionPause != null,
     heldPlay: gameState?.heldPlay != null,
@@ -210,8 +237,13 @@ export function TacticalActionPanel({
   const showPrimary = !auto || autoStatus === "failed";
 
   // A fullscreen scene (invasion or battle) owns the screen: the action panel stays out of
-  // the way completely and resumes when the scene ends.
-  if (gameState?.activeInvasion != null || gameState?.activeCombat != null) return null;
+  // the way completely and resumes when the scene ends. A simple tactical invasion has no
+  // scene (T-0857), so the panel stays and hosts the landing body below.
+  if (
+    (gameState?.activeInvasion != null && !simpleInvasion) ||
+    gameState?.activeCombat != null
+  )
+    return null;
 
   if (!activeSystem) {
     return (
@@ -320,9 +352,12 @@ export function TacticalActionPanel({
             </span>
           </div>
         )}
+        {simpleInvasion && tacticalStep === "INVASION" && <InvasionPanelBody />}
         {invasionNote && (
           <span className={styles.prompt} role="status">
-            Invasion resolved for this action - go on to the next step.
+            {gameState?.invasionResolved === true && ctx.invasionSimple
+              ? "Invasion resolved."
+              : "Invasion resolved for this action - go on to the next step."}
           </span>
         )}
         {tacticalStep === "PRODUCTION" && <TacticalProductionStep />}

@@ -68,10 +68,15 @@ vi.mock("@/api/useBoardEditor", () => ({
 vi.mock("@/api/fetchJson", () => ({
   fetchJson: vi.fn(() => Promise.resolve(mocks.view)),
 }));
-vi.mock("./useInvasion", () => ({
-  useInvasion: () => ({ data: mocks.view }),
-  useInvasionActions: () => mocks.actions,
-}));
+vi.mock("./useInvasion", async (importOriginal) => {
+  // Keep the real `isSimpleTacticalInvasion` helper under test (T-0857 Attempt 3).
+  const actual = await importOriginal<typeof import("./useInvasion")>();
+  return {
+    ...actual,
+    useInvasion: () => ({ data: mocks.view }),
+    useInvasionActions: () => mocks.actions,
+  };
+});
 vi.mock("@/ds", async () => ({
   SceneHeading: (await import("@/ds/SceneHeading")).SceneHeading,
   FullscreenWindow: ({
@@ -210,6 +215,19 @@ describe("InvasionOverlay (one fullscreen scene for tactical and component invas
       screen.getByRole("article", { name: "Planet card" }),
     ).toBeInTheDocument();
     expect(mocks.invalidate).toHaveBeenCalledTimes(1);
+    expect(mocks.actions.next).not.toHaveBeenCalled();
+  });
+
+  it("skips the fullscreen scene for a simple tactical invasion (landing stays in the action panel)", () => {
+    mocks.state = {
+      tacticalStep: "INVASION",
+      activeInvasion: { phase: "COMMIT" },
+      speaker: null,
+    };
+    mocks.view = makeView({ phase: "COMMIT", simple: true });
+    render(<InvasionOverlay />);
+    expect(screen.queryByRole("dialog", { name: /^Invasion of / })).toBeNull();
+    // Not the component trivial skip either: the attacker lands in the panel.
     expect(mocks.actions.next).not.toHaveBeenCalled();
   });
 

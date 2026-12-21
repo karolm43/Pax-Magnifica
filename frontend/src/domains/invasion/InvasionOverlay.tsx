@@ -20,6 +20,7 @@ import {
   useSpeakerKey,
 } from "./invasionUi";
 import {
+  isSimpleTacticalInvasion,
   useInvasion,
   useInvasionActions,
   type InvasionView,
@@ -162,6 +163,9 @@ export function InvasionOverlay() {
 
   if (!active || !live?.active || stageBusy || !involved) return null;
   if (trivial && skipFailed !== skipKey && mine) return null;
+  // A simple tactical invasion (RULES.md 40, T-0857): nobody defends, so the landing
+  // happens in the action panel and no fullscreen scene opens.
+  if (isSimpleTacticalInvasion(gameState?.activeInvasion, live)) return null;
   return <InvasionScene key={live.position ?? "invasion"} view={live} />;
 }
 

@@ -16,6 +16,7 @@ import { FoldTab } from "@/domains/navigation/FoldTab";
 import { useTacticalRoom } from "@/domains/navigation/hudRoom";
 import { useStepAside } from "@/domains/navigation/useTableView";
 import { useSpaceCannon } from "@/api/useBoardEditor";
+import { isSimpleTacticalInvasion, useInvasion } from "@/domains/invasion/useInvasion";
 import { spaceCannonRole } from "./spaceCannonRole";
 import { ActionPanelFrame } from "./ActionPanelFrame";
 import { TacticalActionPanel } from "./TacticalActionPanel";
@@ -56,6 +57,11 @@ export function TacticalActionWindow() {
   const cannonStep = gameState?.tacticalStep === "SPACE_CANNON";
   const { data: cannon } = useSpaceCannon(cannonStep);
   const cannonRole = cannonStep && cannon && desk ? spaceCannonRole(cannon, desk.faction) : null;
+  // A simple tactical invasion lands in the action panel (T-0857), so only a non-simple
+  // invasion hides the panel behind its fullscreen scene; the backend `simple` flag
+  // already excludes component invasions.
+  const { data: liveInvasion } = useInvasion(gameState?.activeInvasion != null);
+  const simpleInvasion = isSimpleTacticalInvasion(gameState?.activeInvasion, liveInvasion);
   const mustAnswer = cannonRole === "assign" || cannonRole === "fire";
   const stepAside = useStepAside();
   const aside = stepAside.aside && !mustAnswer;
@@ -96,7 +102,12 @@ export function TacticalActionWindow() {
   if (!activeSystem) return null;
   // While a fullscreen scene (invasion or battle) is open the action panel is hidden
   // completely - no panel and no fold pill - and returns in its fixed place when it ends.
-  if (gameState?.activeInvasion != null || gameState?.activeCombat != null) return null;
+  // A simple tactical invasion opens no scene (T-0857): the panel stays in place.
+  if (
+    (gameState?.activeInvasion != null && !simpleInvasion) ||
+    gameState?.activeCombat != null
+  )
+    return null;
   const turnColor = gameState?.activeTurnPlayer ?? gameState?.activePlayer ?? null;
   if (me?.network && desk && turnColor && desk.color !== turnColor) return null;
 

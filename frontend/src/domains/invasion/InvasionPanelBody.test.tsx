@@ -663,6 +663,106 @@ describe("InvasionPanelBody", () => {
     ).toBeInTheDocument();
   });
 
+  it("auto-finishes a simple ESTABLISH once exploration resolves, with no Finish invasion click", async () => {
+    mocks.actions.next.mockResolvedValue(undefined);
+    mocks.state = baseState({
+      activeInvasion: { phase: "ESTABLISH" },
+      activeExploration: { id: "explore-1" },
+    });
+    mocks.view = makeView({
+      phase: "ESTABLISH",
+      simple: true,
+      cargo: [],
+      planets: [planet("horizon", { owner: "sol" })],
+      results: [
+        {
+          planet: "horizon",
+          previousOwner: "hacan",
+          outcome: "captured",
+          destroyedStructures: {},
+          explore: true,
+        },
+      ],
+    });
+    const { rerender } = render(<InvasionPanelBody />);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    // Exploration is a real decision window: it holds the auto-finish, and there
+    // is no manual Finish invasion button for a simple invasion.
+    expect(mocks.actions.next).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: /Finish invasion/ })).toBeNull();
+    expect(
+      screen.getByText(/Resolve the exploration cards to continue/),
+    ).toBeInTheDocument();
+
+    // Exploration resolved: the invasion finishes by itself and the tactical
+    // step can go straight on to production.
+    mocks.state = baseState({ activeInvasion: { phase: "ESTABLISH" } });
+    rerender(<InvasionPanelBody />);
+    await waitFor(() => expect(mocks.actions.next).toHaveBeenCalledTimes(1));
+
+    // The server's answer closes the invasion: its step ends and the action goes
+    // on to production - still without any Finish invasion click or button.
+    mocks.state = baseState({ activeInvasion: null, invasionResolved: true });
+    rerender(<InvasionPanelBody />);
+    expect(screen.queryByRole("button", { name: /Finish invasion/ })).toBeNull();
+    expect(
+      screen.getByText(/Invasion resolved for this action/),
+    ).toBeInTheDocument();
+  });
+
+  it("does not announce 'No landing.' when the auto-finished simple invasion is already closed", async () => {
+    mocks.actions.next.mockResolvedValue(undefined);
+    // After the ESTABLISH `next` the server reports the invasion closed with no results.
+    mocks.afterView = { ...makeView({ results: [] }), active: false };
+    mocks.state = baseState({ activeInvasion: { phase: "ESTABLISH" } });
+    mocks.view = makeView({
+      phase: "ESTABLISH",
+      simple: true,
+      cargo: [],
+      planets: [planet("horizon", { owner: "sol" })],
+      results: [
+        {
+          planet: "horizon",
+          previousOwner: "hacan",
+          outcome: "captured",
+          destroyedStructures: {},
+          explore: false,
+        },
+      ],
+    });
+    render(<InvasionPanelBody />);
+
+    await waitFor(() => expect(mocks.actions.next).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(mocks.fetchJson).toHaveBeenCalled());
+    await act(async () => {
+      await Promise.resolve();
+    });
+    // The closed view must not overwrite the landing outcome with a false "No landing.".
+    expect(mocks.setNotice).not.toHaveBeenCalledWith("No landing.", "info");
+    expect(mocks.setNotice).not.toHaveBeenCalled();
+  });
+
+  it("shows the Finish invasion fallback when the simple auto-finish rejects, and retries on click", async () => {
+    mocks.actions.next.mockRejectedValueOnce(new Error("422"));
+    mocks.actions.next.mockResolvedValue(undefined);
+    mocks.state = baseState({ activeInvasion: { phase: "ESTABLISH" } });
+    mocks.view = makeView({
+      phase: "ESTABLISH",
+      simple: true,
+      cargo: [],
+      planets: [planet("horizon", { owner: "sol" })],
+    });
+    render(<InvasionPanelBody />);
+
+    // The auto advance fired once and failed: the manual fallback appears (one confirm).
+    const finish = await screen.findByRole("button", { name: /Finish invasion/ });
+    expect(mocks.actions.next).toHaveBeenCalledTimes(1);
+    fireEvent.click(finish);
+    await waitFor(() => expect(mocks.actions.next).toHaveBeenCalledTimes(2));
+  });
+
   it("opens the ground battle from the panel and shows the combat note while it runs", async () => {
     mocks.state = baseState({ activeInvasion: { phase: "GROUND_COMBAT" } });
     mocks.view = makeView({
