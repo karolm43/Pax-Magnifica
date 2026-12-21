@@ -182,7 +182,7 @@ export default function MainMenu({
                 compact
                 enabled={paxDefault}
                 onChange={(on) => updateSettings({ paxDefault: on })}
-                description="Off by default. When on, every new game you host includes PAX 1.1."
+                description="Pact of Amended eXpansions is a fan-made expansion for Twilight Imperium 4. It adds new factions, units, and mechanics to the game. as well as a rebalance of the base game."
               />
             </section>
           </div>
