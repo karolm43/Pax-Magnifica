@@ -28,6 +28,9 @@ permissions:
   - action: edit
     resource: ".agents/**"
     effect: allow
+  - action: edit
+    resource: "C:/Users/*/AppData/Local/Temp/opencode/**"
+    effect: allow
   - action: shell
     resource: "*"
     effect: allow
