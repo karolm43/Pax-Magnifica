@@ -35,9 +35,11 @@ import { buildVoiceBank, loadVoices, sayTransmission, sayVoice } from "@/shared/
 import {
   BATTLE_SOUNDS,
   groupSampleFiles,
+  isBattleMuted,
   loadSampleIndex,
   playBattleSound,
   preloadBattleSounds,
+  setBattleMuted,
 } from "@/domains/battle/battleSound";
 import { DevBackLink } from "./DevBackLink";
 import styles from "./DevSoundsPage.module.css";
@@ -45,17 +47,14 @@ import styles from "./DevSoundsPage.module.css";
 const EMPTY_MANIFEST: AudioManifest = { voices: {}, transmissions: [], music: {}, ui: [] };
 const MOODS: MusicMood[] = ["ambient", "battle", "agenda"];
 
-/** Unlocks on the click and plays once the context runs (a first click races resume). */
-function playSynth(recipe: UiSynthRecipe): void {
+/** Unlocks on the click and runs the action once the context runs (a first click races resume). */
+function playWhenReady(action: () => void): void {
   unlockAudio();
   const ctx = sharedAudioContext();
   if (ctx && ctx.state === "suspended") {
-    void ctx.resume().then(
-      () => playRecipe(recipe),
-      () => undefined,
-    );
+    void ctx.resume().then(action, () => undefined);
   } else {
-    playRecipe(recipe);
+    action();
   }
 }
 
@@ -289,7 +288,11 @@ function InterfaceSoundCard({ entry }: { entry: UiSoundEntry }) {
         <span className={styles.when}>{entry.label}</span>
       </header>
       <div className={styles.actions}>
-        <Button size="compact-sm" aria-label={`Play ${entry.name}`} onClick={() => playSynth(recipe)}>
+        <Button
+          size="compact-sm"
+          aria-label={`Play ${entry.name}`}
+          onClick={() => playWhenReady(() => playRecipe(recipe))}
+        >
           ▶ Play
         </Button>
         <Button size="compact-sm" variant="default" onClick={reset}>
@@ -331,6 +334,7 @@ function InterfaceSoundCard({ entry }: { entry: UiSoundEntry }) {
 
 function BattleSection() {
   const [variants, setVariants] = useState<Record<string, number>>({});
+  const [muted, setMuted] = useState(isBattleMuted);
 
   useEffect(() => {
     preloadBattleSounds();
@@ -352,6 +356,22 @@ function BattleSection() {
       <p className={styles.note}>
         Sample files when present (several are random variants), otherwise a WebAudio synth fallback.
       </p>
+      {muted && (
+        <div className={styles.hint}>
+          <p role="status">
+            Battle sounds are muted (the in-game battle mute) - Play stays silent until you unmute.
+          </p>
+          <Button
+            size="compact-sm"
+            onClick={() => {
+              setBattleMuted(false);
+              setMuted(false);
+            }}
+          >
+            Unmute battle sounds
+          </Button>
+        </div>
+      )}
       <div className={styles.cards}>
         {BATTLE_SOUNDS.map((sound) => {
           const count = variants[sound.name] ?? 0;
@@ -360,10 +380,7 @@ function BattleSection() {
               <Button
                 size="compact-sm"
                 aria-label={`Play ${sound.name}`}
-                onClick={() => {
-                  unlockAudio();
-                  playBattleSound(sound.name);
-                }}
+                onClick={() => playWhenReady(() => playBattleSound(sound.name))}
               >
                 ▶ Play
               </Button>

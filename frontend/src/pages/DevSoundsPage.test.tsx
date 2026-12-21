@@ -6,7 +6,13 @@ import { playMenuTheme, stopMenuTheme } from "@/shared/audio/music";
 import { playRecipe } from "@/shared/audio/uiSynth";
 import { UI_SOUNDS, type UiSynthRecipe } from "@/shared/audio/uiSynthRecipes";
 import { sayTransmission, sayVoice } from "@/shared/audio/voices";
-import { BATTLE_SOUNDS, playBattleSound, preloadBattleSounds } from "@/domains/battle/battleSound";
+import {
+  BATTLE_SOUNDS,
+  isBattleMuted,
+  playBattleSound,
+  preloadBattleSounds,
+  setBattleMuted,
+} from "@/domains/battle/battleSound";
 import { DevSoundsPage } from "./DevSoundsPage";
 
 vi.mock("@/shared/audio/uiSynth", () => ({
@@ -84,6 +90,7 @@ beforeEach(() => {
   vi.mocked(stopMenuTheme).mockClear();
   vi.mocked(unlockAudio).mockClear();
   vi.mocked(sharedAudioContext).mockReturnValue(null);
+  setBattleMuted(false);
   writeText.mockClear();
   writeText.mockImplementation(() => Promise.resolve());
   Object.defineProperty(navigator, "clipboard", {
@@ -150,6 +157,50 @@ describe("/dev/sounds", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Play laser" }));
     expect(preloadBattleSounds).toHaveBeenCalled();
+    expect(playBattleSound).toHaveBeenCalledWith("laser");
+  });
+
+  it("waits for the suspended context to resume before playing a battle sound", async () => {
+    let resolveResume!: () => void;
+    const resumePromise = new Promise<void>((resolve) => {
+      resolveResume = resolve;
+    });
+    const ctx = {
+      state: "suspended" as AudioContextState,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      resume: vi.fn(() => resumePromise),
+    };
+    vi.mocked(sharedAudioContext).mockReturnValue(ctx as unknown as AudioContext);
+
+    await renderPage();
+    vi.mocked(playBattleSound).mockClear();
+
+    fireEvent.click(screen.getByRole("button", { name: "Play laser" }));
+    expect(unlockAudio).toHaveBeenCalled();
+    expect(ctx.resume).toHaveBeenCalled();
+    // The first click races resume: nothing is scheduled into the still-suspended context.
+    expect(playBattleSound).not.toHaveBeenCalled();
+
+    await act(async () => {
+      resolveResume();
+      await resumePromise;
+    });
+    expect(playBattleSound).toHaveBeenCalledWith("laser");
+  });
+
+  it("shows an unmute control when battle sounds are muted and clears the flag on click", async () => {
+    setBattleMuted(true);
+
+    await renderPage();
+    const battle = screen.getByRole("region", { name: "Battle and map" });
+    expect(within(battle).getByText(/Battle sounds are muted/)).toBeInTheDocument();
+
+    fireEvent.click(within(battle).getByRole("button", { name: "Unmute battle sounds" }));
+    expect(isBattleMuted()).toBe(false);
+    expect(within(battle).queryByRole("button", { name: "Unmute battle sounds" })).toBeNull();
+
+    fireEvent.click(within(battle).getByRole("button", { name: "Play laser" }));
     expect(playBattleSound).toHaveBeenCalledWith("laser");
   });
 
