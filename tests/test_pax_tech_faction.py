@@ -1121,7 +1121,7 @@ def _splicer_real(
         system.damaged_units = {"space": {"p2": dict(p2_damaged)}}
     state.players["p1"].technologies = ["ds"]
     grid = state_grid.grid_from_state(state, registry)
-    previous_provider = board_graph._PROVIDER
+    previous_provider = board_graph.grid_provider()
     board_graph.bind_grid_provider(lambda: grid)
     try:
         with bound_registry(registry):
@@ -1199,7 +1199,7 @@ def test_splicer_hit_shield_cancels() -> None:
     state.players["p1"].technologies = ["ds"]
     state.players["p2"].faction = "nomad"
     grid = state_grid.grid_from_state(state, registry)
-    previous_provider = board_graph._PROVIDER
+    previous_provider = board_graph.grid_provider()
     board_graph.bind_grid_provider(lambda: grid)
     try:
         with bound_registry(registry):

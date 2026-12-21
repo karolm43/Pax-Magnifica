@@ -32,7 +32,7 @@ def _grid() -> Iterator[HexGrid]:
     grid.place_system("301", "26", wormholes=["alpha"])
     grid.place_system("101", "20")
     grid.build_edges()
-    previous = board_graph._PROVIDER
+    previous = board_graph.grid_provider()
     board_graph.bind_grid_provider(lambda: grid)
     yield grid
     board_graph.bind_grid_provider(previous)

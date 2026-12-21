@@ -30,11 +30,13 @@ from dataclasses import dataclass
 from typing import Any, get_args, get_origin
 
 from src.core import (
+    board_graph,
     cooperative,
     exploration,
     game_setup,
     objectives,
     offers,
+    rules_hooks,
     state_grid,
     step_settle,
     triggers,
@@ -73,6 +75,11 @@ class Table:
     now: float = 0.0
 
     def context(self) -> EngineContext:
+        # Bindings are O(1) ContextVar sets outside the legal/apply loops; binding per call
+        # keeps the table's own registry/grid visible even if two tables share one task
+        # (T-0833). The provider yields a COPY (T-0028: hooks may sync anomalies on it).
+        rules_hooks.bind_registry(self.registry)
+        board_graph.bind_grid_provider(lambda: self.grid.copy())
         return EngineContext(registry=self.registry, grid=self.grid, now=self.now)
 
     def iter_seats(self) -> Iterator[tuple[str, list[Action]]]:

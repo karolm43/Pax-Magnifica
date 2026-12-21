@@ -268,6 +268,8 @@ class BotRunner:
 
     async def step(self) -> bool:
         """Jeden ruch pierwszego bota, który ma coś do zrobienia; ``True`` = coś się zmieniło."""
+        # Bind this table's registry/grid in the runner task before any core read (T-0833).
+        self.ctx.bind_current_context()
         service = self.ctx.service
         state = service.current_state()
         seq = service.current_seq()

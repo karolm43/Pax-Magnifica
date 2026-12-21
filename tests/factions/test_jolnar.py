@@ -54,7 +54,7 @@ def grid(registry: StaticDataRegistry) -> HexGrid:
 
 @pytest.fixture(autouse=True, scope="module")
 def _grid(grid: HexGrid) -> Iterator[None]:
-    previous = board_graph._PROVIDER
+    previous = board_graph.grid_provider()
     board_graph.bind_grid_provider(lambda: grid)
     yield
     board_graph.bind_grid_provider(previous)

@@ -199,12 +199,15 @@ def test_replace_ktory_zwraca_falsz_nie_zastepuje() -> None:
     assert not result.replaced
 
 
-def test_rekurencja_jest_ograniczona(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_rekurencja_jest_ograniczona() -> None:
     # A hook re-firing its own event is stopped by the notes/7 guard; _MAX_DEPTH stays the last
     # safety net for long chains of distinct hooks.
-    monkeypatch.setattr(triggers, "_depth", triggers._MAX_DEPTH)
-    with pytest.raises(ValueError, match="recursion"):
-        triggers.fire(_state(), GameEvent.TURN, Moment.START)
+    token = triggers._depth.set(triggers._MAX_DEPTH)
+    try:
+        with pytest.raises(ValueError, match="recursion"):
+            triggers.fire(_state(), GameEvent.TURN, Moment.START)
+    finally:
+        triggers._depth.reset(token)
 
 
 def test_on_event_odrzuca_zle_rodzaje() -> None:

@@ -412,7 +412,7 @@ def test_dissemination_cala_plansza_nie_tylko_systemy_z_jednostkami(
     from src.core import board_graph
 
     grid = build_demo_grid(registry)
-    previous = board_graph._PROVIDER
+    previous = board_graph.grid_provider()
     board_graph.bind_grid_provider(lambda: grid)
     try:
         state = _state(registry)

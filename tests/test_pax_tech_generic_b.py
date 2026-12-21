@@ -109,7 +109,7 @@ def _grid() -> HexGrid:
 @contextmanager
 def _bound_grid(game: PaxGame) -> Iterator[None]:
     """The engine binds the map for card effects; the kit exposes the same grid."""
-    previous = board_graph._PROVIDER  # noqa: SLF001
+    previous = board_graph.grid_provider()  # noqa: SLF001
     board_graph.bind_grid_provider(lambda: game.grid)
     try:
         yield
@@ -1243,7 +1243,7 @@ def test_pax_sling_relay_adjacent_placement_needs_a_dock_system(
 
 @contextmanager
 def _grid_bound(grid: HexGrid) -> Iterator[None]:
-    previous = board_graph._PROVIDER  # noqa: SLF001
+    previous = board_graph.grid_provider()  # noqa: SLF001
     board_graph.bind_grid_provider(lambda: grid)
     try:
         yield

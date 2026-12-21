@@ -286,7 +286,7 @@ def test_ghom_sekkus_nie_przez_wormhole_przy_travel_ban(registry: StaticDataRegi
     state.systems["301"] = SystemState(
         position="301", system_id="26", planet_units={"lodor": {"p1": {"infantry": 1}}}
     )
-    previous = board_graph._PROVIDER
+    previous = board_graph.grid_provider()
     board_graph.bind_grid_provider(lambda: grid)
     try:
         assert "301" in [p for p, _, _ in sardakk._commander_sources(state, registry, "p1")]
@@ -335,7 +335,7 @@ def test_pride_of_kenara_z_gravity_rift_rzut(
         position="101", system_id="20", planet_owners={planet20: "p1"}
     )
     grid = test_hacan._grid()
-    previous = board_graph._PROVIDER
+    previous = board_graph.grid_provider()
     board_graph.bind_grid_provider(lambda: grid)
     monkeypatch.setattr(movement, "is_gravity_rift", lambda g, pos: pos == "000")
     monkeypatch.setattr(movement, "roll_rift_exit", lambda s, pid, units, pos=None: {"infantry": 1})

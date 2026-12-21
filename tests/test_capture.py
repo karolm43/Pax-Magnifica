@@ -40,7 +40,7 @@ def registry() -> StaticDataRegistry:
 @pytest.fixture(autouse=True)
 def _bound(registry: StaticDataRegistry) -> Iterator[None]:
     rules_hooks.bind_registry(registry)
-    previous = board_graph._PROVIDER
+    previous = board_graph.grid_provider()
     board_graph.bind_grid_provider(None)
     yield
     board_graph.bind_grid_provider(previous)

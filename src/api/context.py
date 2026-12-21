@@ -122,11 +122,21 @@ class AppContext:
         # Cache siatki zsynchronizowanej ze stanem: ``(seq, grid)``. Nowy wpis na każdy
         # ``current_seq`` — czytelnicy nigdy nie widzą grafu w trakcie ``build_edges`` (H10).
         self._grid_cache: tuple[int | None, HexGrid] | None = None
-        # Efekty kart akcji (core) patrzą na całą planszę, ale nie dostają siatki w parametrach.
-        # Każde wywołanie dostaje KOPIĘ: hooki frakcji (``cabal._grid``) synchronizują na
-        # przekazanej siatce anomalie swojego stanu (Dimensional Tear), a mutacja cache'u
-        # ``current_grid`` rozjeżdżała ścieżkę katalogu i HTTP (T-0028: ``last_move.anomalies``).
+        self.bind_current_context()
+
+    def bind_current_context(self) -> None:
+        """Bind this table's registry and grid provider in the current task context (T-0833).
+
+        Core reads both through ``ContextVar``s. ``get_ctx`` and the mutating-request
+        middleware call this once per request, so two tables sharing one process never read
+        each other's binding; construction also binds for callers that use the context
+        directly.
+        """
+        # Every call gets a COPY of the grid: faction hooks (``cabal._grid``) synchronize
+        # anomalies of their state on the passed grid, and mutating the ``current_grid`` cache
+        # would break the catalogue and HTTP paths (T-0028: ``last_move.anomalies``).
         board_graph.bind_grid_provider(lambda: self.current_grid.copy())
+        rules_hooks.bind_registry(self.registry)
 
     @property
     def registry(self) -> StaticDataRegistry:
@@ -316,7 +326,9 @@ class AppContext:
         )
 
 
-def get_ctx(request: Request) -> AppContext:
-    """Zależność FastAPI: zwraca ``AppContext`` z ``app.state.ctx``."""
+async def get_ctx(request: Request) -> AppContext:
+    """Zależność FastAPI: zwraca ``AppContext`` z ``app.state.ctx`` i wiąże go w kontekście
+    bieżącego zadania (``ContextVar`` w ``core``; dwie tabele w procesie nie mieszają się)."""
     ctx: AppContext = request.app.state.ctx
+    ctx.bind_current_context()
     return ctx

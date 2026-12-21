@@ -19,6 +19,7 @@ Entanglement) and ``neighbors_for_player`` / ``are_adjacent_for_player`` combine
 from __future__ import annotations
 
 from collections.abc import Callable
+from contextvars import ContextVar
 
 from src.core import action_adjacency, rules_hooks
 from src.core.faction_setup import OFF_BOARD_HOME
@@ -29,24 +30,30 @@ from src.core.unit_catalog import is_space_dock
 
 GridProvider = Callable[[], HexGrid]
 
-_PROVIDER: GridProvider | None = None
+_GRID_PROVIDER: ContextVar[GridProvider | None] = ContextVar(
+    "board_graph_grid_provider", default=None
+)
 
 
 def grid_provider() -> GridProvider | None:
-    """The currently bound provider (``None`` = no board graph). A caller that rebinds the
-    global provider can restore exactly what was there before (test isolation, T-0242 review)."""
-    return _PROVIDER
+    """The provider bound in the current task context (``None`` = no board graph). A caller
+    that rebinds the provider can restore exactly what was there before (test isolation,
+    T-0242 review)."""
+    return _GRID_PROVIDER.get()
 
 
 def bind_grid_provider(provider: GridProvider | None) -> None:
-    """Podpina (albo odpina, ``None``) dostawcę bieżącej siatki mapy dla efektów kart."""
-    global _PROVIDER
-    _PROVIDER = provider
+    """Podpina (albo odpina, ``None``) dostawcę bieżącej siatki mapy dla efektów kart.
+
+    ``ContextVar``: each request / bot task binds its own table's grid (T-0833).
+    """
+    _GRID_PROVIDER.set(provider)
 
 
 def bound_grid() -> HexGrid | None:
     """Bieżąca siatka mapy albo ``None``, gdy nikt jej nie podpiął."""
-    return _PROVIDER() if _PROVIDER is not None else None
+    provider = _GRID_PROVIDER.get()
+    return provider() if provider is not None else None
 
 
 def board_positions(state: GameState) -> list[str]:

@@ -80,7 +80,7 @@ def _bound(registry: StaticDataRegistry) -> Iterator[None]:
     """Rejestr podpięty, siatka gry odpięta (wcześniejszy test API zostawia swoją mapę) -
     efekty liczą sąsiedztwo z systemów stanu testu."""
     rules_hooks.bind_registry(registry)
-    previous = board_graph._PROVIDER
+    previous = board_graph.grid_provider()
     board_graph.bind_grid_provider(None)
     yield
     board_graph.bind_grid_provider(previous)

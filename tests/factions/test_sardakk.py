@@ -50,7 +50,7 @@ def registry() -> StaticDataRegistry:
 @pytest.fixture(autouse=True, scope="module")
 def _grid(registry: StaticDataRegistry) -> Iterator[None]:
     grid = build_demo_grid(registry)
-    previous = board_graph._PROVIDER
+    previous = board_graph.grid_provider()
     board_graph.bind_grid_provider(lambda: grid)
     yield
     board_graph.bind_grid_provider(previous)
@@ -355,7 +355,7 @@ def _ghom_state() -> GameState:
 @ruling("F_norr/ghom-sekkus/6", "F_norr/ghom-sekkus/6.2")
 def test_commander_nie_do_asteroid_ani_supernowej(registry: StaticDataRegistry) -> None:
     """F_norr: siły muszą legalnie wejść do aktywnego systemu (Mirage w asteroidach/supernowej)."""
-    previous = board_graph._PROVIDER
+    previous = board_graph.grid_provider()
     try:
         for anomaly in ("SUPERNOVA", "ASTEROID_FIELD"):
             board_graph.bind_grid_provider(_provider(_ghom_grid({anomaly}, set())))
@@ -371,7 +371,7 @@ def test_commander_nie_do_asteroid_ani_supernowej(registry: StaticDataRegistry) 
 @ruling("F_norr/ghom-sekkus/6.3")
 def test_commander_z_gravity_rift_rzuca(registry: StaticDataRegistry) -> None:
     """F_norr: siły wychodzące z systemu z gravity rift rzucają na usunięcie (1–3)."""
-    previous = board_graph._PROVIDER
+    previous = board_graph.grid_provider()
     grid = _ghom_grid(set(), {"GRAVITY_RIFT"})
     board_graph.bind_grid_provider(lambda: grid)
     try:

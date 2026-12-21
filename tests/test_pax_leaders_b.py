@@ -112,7 +112,7 @@ def _pax(game: PaxGame) -> bool:
 @contextmanager
 def _with_map(game: PaxGame) -> Any:
     """Bind the case's own map (another test may leave a stale provider in a full run)."""
-    previous = board_graph._PROVIDER  # noqa: SLF001 - the kit owns no grid binding
+    previous = board_graph.grid_provider()  # noqa: SLF001 - the kit owns no grid binding
     board_graph.bind_grid_provider(
         lambda: state_grid.grid_from_state(game.state, game.registry)
     )
@@ -252,7 +252,7 @@ def test_sai_seravus_pax_blocks_passage_past_the_flagship() -> None:
 
 
 def _bind_state_grid(state: GameState, registry: StaticDataRegistry) -> Any:
-    previous = board_graph._PROVIDER  # noqa: SLF001 - the tests own the map binding
+    previous = board_graph.grid_provider()  # noqa: SLF001 - the tests own the map binding
     board_graph.bind_grid_provider(lambda: state_grid.grid_from_state(state, registry))
     return previous
 
@@ -1245,7 +1245,7 @@ def test_trrakan_pax_remote_bombardment_merges_two_source_systems() -> None:
     groups = invasion.bombard_groups(started, registry, grid)
     assert [(group.base_type, group.count) for group in groups] == [("dreadnought", 2)]
     # No explicit grid: the reader uses the application grid (hyperlanes included)...
-    previous = board_graph._PROVIDER  # noqa: SLF001 - the test owns the binding
+    previous = board_graph.grid_provider()  # noqa: SLF001 - the test owns the binding
     board_graph.bind_grid_provider(lambda: grid)
     try:
         assert invasion.bombard_groups(started, registry) == groups

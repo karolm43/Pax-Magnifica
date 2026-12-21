@@ -45,7 +45,7 @@ from tests.test_reactions_agenda import _play, _playable
 @pytest.fixture(autouse=True)
 def _bound(registry: StaticDataRegistry) -> Iterator[None]:
     rules_hooks.bind_registry(registry)
-    previous = board_graph._PROVIDER
+    previous = board_graph.grid_provider()
     yield
     board_graph.bind_grid_provider(previous)
 

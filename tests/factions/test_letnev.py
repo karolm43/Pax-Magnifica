@@ -45,7 +45,7 @@ def registry() -> StaticDataRegistry:
 @pytest.fixture(autouse=True, scope="module")
 def _grid(registry: StaticDataRegistry) -> Iterator[None]:
     grid = build_demo_grid(registry)
-    previous = board_graph._PROVIDER
+    previous = board_graph.grid_provider()
     board_graph.bind_grid_provider(lambda: grid)
     yield
     board_graph.bind_grid_provider(previous)
@@ -484,7 +484,7 @@ def test_gravleash_z_gravity_drive_cala_flota_leci_3(registry: StaticDataRegistr
             position="301", system_id="28", space_units={"p1": {"cruiser": 2, "carrier": 1}}
         )
     }
-    previous = board_graph._PROVIDER
+    previous = board_graph.grid_provider()
     board_graph.bind_grid_provider(lambda: grid)
     try:
         route = movement.route_through(state, grid, "301", [], "p1")

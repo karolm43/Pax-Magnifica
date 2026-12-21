@@ -338,6 +338,7 @@ class Executor:
 
     def context(self, request: DecisionRequest) -> DecisionContext:
         """Builds the algorithm context (inline mode; a worker builds its own)."""
+        rules_hooks.bind_registry(self.registry)
         return DecisionContext(
             engine=EngineContext(
                 registry=self.registry,

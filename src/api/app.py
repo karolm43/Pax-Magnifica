@@ -94,7 +94,7 @@ from src.api.seats import (
     current_identity,
 )
 from src.api.state_service import StateService
-from src.core import board_graph, card_hold, error_text, reaction_prefs
+from src.core import card_hold, error_text, reaction_prefs
 from src.core.actor import ActorError
 from src.core.event_store import EventStore
 from src.core.game_state import GameState
@@ -291,9 +291,6 @@ def create_app(
             if runner is not None:
                 await runner.stop()
             service.close()
-            # Do not leave this app's grid (a lambda over the closed context) bound: a later
-            # test would call it and hit a closed store. Test isolation restores its own grid.
-            board_graph.bind_grid_provider(None)
 
     app = FastAPI(
         title="Custodian Engine API",
@@ -489,6 +486,8 @@ def create_app(
             # Trasy obsługujące okno same (release/pas/Sabotage) dostają okno jeszcze otwarte.
             settles_window = not _held_allowed.search(path) and not _never_blocked.search(path)
             async with ctx.game_lock:
+                # Bind this table's registry/grid before settle_due and the route (T-0833).
+                ctx.bind_current_context()
                 ctx.service.settle_due(
                     ctx.service.now(),
                     ctx.registry,

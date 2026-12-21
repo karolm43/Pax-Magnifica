@@ -1044,7 +1044,7 @@ def _version_in_play(component_key: str) -> str | None:
     replaced = replaced_by(component_key)
     if replaced is not None:
         return replaced
-    registry = _BOUND_REGISTRY
+    registry = _BOUND_REGISTRY.get()
     if registry is None:
         return None
     from src.core import variants  # lokalnie: rules_hooks jest importowany przez variants
@@ -1112,7 +1112,7 @@ _SOURCE_CATEGORY: dict[str, str] = {
 
 def replaced_by(component_key: str) -> str | None:
     """Źródło modułu, którego errata podmieniła komponent w bieżącej grze, albo ``None``."""
-    registry = _BOUND_REGISTRY
+    registry = _BOUND_REGISTRY.get()
     if registry is None:
         return None
     from src.core import variants  # lokalnie: rules_hooks jest importowany przez variants
@@ -1192,7 +1192,7 @@ def inherits_official(component_key: str | None) -> bool:
     """
     if component_key is None:
         return False
-    registry = _BOUND_REGISTRY
+    registry = _BOUND_REGISTRY.get()
     plan = getattr(registry, "variant_plan", None) if registry is not None else None
     inherited: frozenset[str] = getattr(plan, "inherit_official", frozenset())
     return component_key in inherited
@@ -1268,7 +1268,7 @@ def variant_active(hook: Hook) -> bool:
     ``inherit_official`` nie wyłącza go: działa RAZEM z hookiem wariantu (oficjalny pierwszy,
     różnica druga - ``hooks_at``). Hook wariantu działa tylko, gdy ten moduł podmienił komponent.
     """
-    return variant_active_for(hook, _BOUND_REGISTRY)
+    return variant_active_for(hook, _BOUND_REGISTRY.get())
 
 
 def _ensure_loaded() -> None:
@@ -1511,30 +1511,28 @@ def all_input_keys() -> list[str]:
     return sorted(_INPUTS)
 
 
-_BOUND_REGISTRY: Any = None
+_BOUND_REGISTRY: ContextVar[Any] = ContextVar("rules_hooks_bound_registry", default=None)
 
 
 def bind_registry(registry: Any) -> None:
-    """Wiąże rejestr danych statycznych (ustawia go ``StaticDataRegistry``).
+    """Bind the static-data registry (a ``StaticDataRegistry``) for the current task context.
 
-    Dane statyczne (frakcje, liderzy, przełomy) są niezmienne i identyczne dla każdej instancji,
-    więc dopuszczamy jeden globalny dostęp — bez niego ``owned_sources`` nie znałoby domyślnych
-    stanów liderów ani przełomu frakcji, a każdy punkt zaczepienia musiałby dostać ``registry``.
-    Stanu GRY tu nie ma.
+    Static data (factions, leaders, breakthroughs) is immutable, but two tables in one process
+    may use different content sets (official vs PAX), so the binding is a ``ContextVar``: each
+    request task reads the registry its own table bound. Scripts and tests that bind once still
+    work through the default context.
     """
-    global _BOUND_REGISTRY
-    _BOUND_REGISTRY = registry
-    _unit_sources_cached.cache_clear()
+    _BOUND_REGISTRY.set(registry)
 
 
 def bound_registry() -> Any:
-    """Powiązany rejestr danych statycznych (``None`` przed pierwszą inicjalizacją)."""
-    return _BOUND_REGISTRY
+    """Rejestr danych statycznych powiązany w bieżącym kontekście (``None`` przed inicjalizacją)."""
+    return _BOUND_REGISTRY.get()
 
 
 def _registry_sources(player: Any) -> set[HookSource]:
     """Źródła wymagające danych statycznych: rodzina frakcji, liderzy, przełom."""
-    registry = _BOUND_REGISTRY
+    registry = _BOUND_REGISTRY.get()
     sources: set[HookSource] = set()
     if registry is None or player.faction is None:
         return sources
@@ -1636,16 +1634,18 @@ def leader_proxy(state: GameState, player_id: str, leader_id: str) -> str:
 
 
 def _unit_base_type(unit_id: str) -> str:
-    registry = _BOUND_REGISTRY
+    registry = _BOUND_REGISTRY.get()
     unit = registry.units.get(unit_id) if registry is not None else None
     return str(unit.base_type) if unit is not None else ""
 
 
 def _unit_sources(player: Any) -> frozenset[HookSource]:
     """Warianty jednostek frakcyjnych ze zdolnością, których gracz używa (RULES.md 61.3)."""
-    if _BOUND_REGISTRY is None or player.faction is None:
+    registry = _BOUND_REGISTRY.get()
+    if registry is None or player.faction is None:
         return frozenset()
     return _unit_sources_cached(
+        registry,
         player.faction, tuple(sorted(player.technologies)), bool(player.breakthrough_unlocked),
         bool(player.breakthrough_flipped),
     )
@@ -1653,11 +1653,11 @@ def _unit_sources(player: Any) -> frozenset[HookSource]:
 
 @functools.lru_cache(maxsize=512)
 def _unit_sources_cached(
+    registry: Any,
     faction_id: str, technologies: tuple[str, ...], breakthrough: bool, flipped: bool = False
 ) -> frozenset[HookSource]:
     from src.core.combat import resolve_unit_variant  # lokalnie: combat importuje rules_hooks
 
-    registry = _BOUND_REGISTRY
     if registry is None:
         return frozenset()
     base_types = {unit.base_type for unit in registry.units.values()}
@@ -1694,7 +1694,7 @@ def _provided_unit_sources(state: GameState, player_id: str) -> set[HookSource]:
 
 def _promissory_sources(state: GameState, player_id: str) -> set[HookSource]:
     """Szablony notek w strefie (``<color>_sftt``) + commanderzy z Alliance (RULES.md 61.2)."""
-    registry = _BOUND_REGISTRY
+    registry = _BOUND_REGISTRY.get()
     player = state.players[player_id]
     if registry is None or not player.promissory_notes_in_play:
         return set()
@@ -1751,7 +1751,7 @@ def _granted_commanders(state: GameState, player_id: str) -> set[HookSource]:
 
 def _legendary_sources(player: Any) -> set[HookSource]:
     """Karty zdolności legendarnych planet, które gracz ma (kontroluje ich planety)."""
-    registry = _BOUND_REGISTRY
+    registry = _BOUND_REGISTRY.get()
     if registry is None:
         return set()
     sources: set[HookSource] = set()

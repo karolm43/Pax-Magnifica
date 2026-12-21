@@ -66,12 +66,16 @@ EXPIRY: dict[tuple[GameEvent, Moment], Duration] = {
 }
 
 _MAX_DEPTH = 12  # ochrona przed nieskończoną rekurencją (hook emitujący to samo zdarzenie)
-_depth = 0
+# Per task context (T-0833): two tables firing events in one process never share depth or
+# resolving hooks.
+_depth: ContextVar[int] = ContextVar("triggers_depth", default=0)
 # Abilities resolving right now: (hook seq, owner). "An ability that has not finished resolving
 # cannot be triggered again within a timing window that it creates" (R_abilities notes/7): a
 # nested ``fire`` skips them (no run, no offer). Each unit is a separate object (notes/6.1) - its
 # repeats go through ``repeat_offer``, not through a nested window.
-_RESOLVING: set[tuple[int, str]] = set()
+_RESOLVING: ContextVar[frozenset[tuple[int, str]]] = ContextVar(
+    "triggers_resolving", default=frozenset()
+)
 # Players whose accepted offer is being resolved: their pending offer was taken by
 # ``_take_offer`` and the hook may renew it (``repeat_offer``), so the REACTION queue must not
 # skip them while it runs.
@@ -93,18 +97,16 @@ def _answering(player_id: str) -> Iterator[None]:
 @contextmanager
 def _resolving(hook: Hook, owner: str) -> Iterator[None]:
     key = (hook.seq, owner)
-    nested = key in _RESOLVING
-    _RESOLVING.add(key)
+    token = _RESOLVING.set(_RESOLVING.get() | {key})
     try:
         yield
     finally:
-        if not nested:
-            _RESOLVING.discard(key)
+        _RESOLVING.reset(token)
 
 
 def is_resolving(hook: Hook, owner: str) -> bool:
     """Whether ``owner``'s ``hook`` is still resolving (R_abilities notes/7)."""
-    return (hook.seq, owner) in _RESOLVING
+    return (hook.seq, owner) in _RESOLVING.get()
 
 
 @dataclass
@@ -199,8 +201,8 @@ def fire(
     Returns:
         ``FireResult``; ``replaced=True`` oznacza, że wołający ma pominąć swój krok.
     """
-    global _depth
-    if _depth >= _MAX_DEPTH:
+    depth = _depth.get()
+    if depth >= _MAX_DEPTH:
         raise ValueError(f"Event recursion too deep at {event.value}/{moment.value}.")
     context: dict[str, Any] = dict(ctx or {})
     context["event"] = event.value
@@ -210,7 +212,7 @@ def fire(
     point = event_point(event, moment)
     result = FireResult()
     order = resolution_order(state)
-    _depth += 1
+    token = _depth.set(depth + 1)
     try:
         for kind in (HookKind.REPLACE, HookKind.TRIGGER):
             for pid in order:
@@ -249,7 +251,7 @@ def fire(
                         )
                         return result
     finally:
-        _depth -= 1
+        _depth.reset(token)
     _publish_offers(state, result, order, event, moment, open_window, context)
     scope = EXPIRY.get((event, moment))
     if scope is not None:

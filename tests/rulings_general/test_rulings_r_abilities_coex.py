@@ -80,7 +80,7 @@ def _bound(registry: StaticDataRegistry) -> Iterator[None]:
 @pytest.fixture
 def demo_grid(registry: StaticDataRegistry) -> Iterator[None]:
     grid = build_demo_grid(registry)
-    previous = board_graph._PROVIDER
+    previous = board_graph.grid_provider()
     board_graph.bind_grid_provider(lambda: grid)
     yield
     board_graph.bind_grid_provider(previous)
@@ -398,7 +398,7 @@ def test_awaken_checks_its_condition_when_it_triggers(registry: StaticDataRegist
     from tests.factions.test_titans import ARENA, WELLON, _activate, _offers, _own, _sleeper
     from tests.factions.test_titans import _state as titans_state
 
-    previous = board_graph._PROVIDER
+    previous = board_graph.grid_provider()
     board_graph.bind_grid_provider(None)
     try:
         state = titans_state()
@@ -676,7 +676,7 @@ def test_only_the_controller_explores(registry: StaticDataRegistry) -> None:
     from tests.factions.test_rulings_titans_coexistence import _awaken_on_rival
     from tests.factions.test_titans import ALBION, EAST
 
-    previous = board_graph._PROVIDER
+    previous = board_graph.grid_provider()
     board_graph.bind_grid_provider(None)
     try:
         coexist, _ = _awaken_on_rival(

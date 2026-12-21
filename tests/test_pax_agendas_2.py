@@ -506,7 +506,7 @@ def test_minister_commerce_trade_goods_per_neighbour(
     grid.place_system("000", "18")
     grid.place_system("101", "20")
     grid.build_edges()
-    previous = board_graph._PROVIDER  # noqa: SLF001 (the demo provider is restored below)
+    previous = board_graph.grid_provider()  # noqa: SLF001 (the demo provider is restored below)
     board_graph.bind_grid_provider(lambda: grid)
     try:
         with BoundRegistry(pax_registry):

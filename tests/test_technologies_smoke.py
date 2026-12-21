@@ -101,7 +101,7 @@ def registry() -> StaticDataRegistry:
 def _grid(registry: StaticDataRegistry) -> Iterator[None]:
     """Bind the demo grid (Vortex / Wormhole Generator ask for adjacency)."""
     grid = build_demo_grid(registry)
-    previous = board_graph._PROVIDER
+    previous = board_graph.grid_provider()
     board_graph.bind_grid_provider(lambda: grid)
     yield
     board_graph.bind_grid_provider(previous)

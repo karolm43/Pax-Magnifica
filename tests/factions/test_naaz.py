@@ -737,7 +737,7 @@ def test_direct_hit_niszczy_eidolon_maximum_w_walce_naziemnej(
 
     state = _maximum_on_planet(registry)
     grid = grid_from_state(state, registry)
-    previous = board_graph._PROVIDER
+    previous = board_graph.grid_provider()
     board_graph.bind_grid_provider(lambda: grid)
     try:
         for seed in range(1, 400):

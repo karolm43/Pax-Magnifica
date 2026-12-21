@@ -30,7 +30,7 @@ def registry() -> StaticDataRegistry:
 def _grid(registry: StaticDataRegistry) -> Iterator[None]:
     """Podpina mapę demo dla efektów kart (jak robi to ``AppContext``) i przywraca poprzednią."""
     grid = build_demo_grid(registry)
-    previous = board_graph._PROVIDER
+    previous = board_graph.grid_provider()
     board_graph.bind_grid_provider(lambda: grid)
     yield
     board_graph.bind_grid_provider(previous)

@@ -602,7 +602,7 @@ def test_waylay_hit_on_a_ship_can_be_cancelled_by_sustain_damage(
 def _invasion_board() -> Iterator[HexGrid]:
     """Binds the two-planet invasion map (``tests/test_reactions_invasion``) for one test."""
     board = _inv_grid()
-    previous = board_graph._PROVIDER
+    previous = board_graph.grid_provider()
     board_graph.bind_grid_provider(lambda: board)
     try:
         yield board
@@ -1103,7 +1103,7 @@ def _rift_moves(registry: StaticDataRegistry, seed: int, *, safe_first: bool) ->
     state.systems["104"] = SystemState(
         position="104", system_id="21", space_units={"p1": {"destroyer": 1}}
     )
-    previous = board_graph._PROVIDER
+    previous = board_graph.grid_provider()
     board_graph.bind_grid_provider(lambda: board)
     try:
         if safe_first:
@@ -1204,7 +1204,7 @@ def test_ghost_squad_after_quantum_dissemination(registry: StaticDataRegistry) -
     state.tactical_step = None
     state.active_system = None
     _inv_hand(state, "p2", "ghost_squad")
-    previous = board_graph._PROVIDER
+    previous = board_graph.grid_provider()
     board_graph.bind_grid_provider(lambda: board)
     try:
         yin.quantum_dissemination(
@@ -1285,7 +1285,7 @@ def _rescue_state(registry: StaticDataRegistry, seed: int) -> tuple[GameState, H
     state.systems["104"] = SystemState(
         position="104", system_id="21", space_units={"p2": {"destroyer": 1}}
     )
-    previous = board_graph._PROVIDER
+    previous = board_graph.grid_provider()
     board_graph.bind_grid_provider(lambda: board)
     try:
         moved = movement.move_fleet(state, board, registry, "101", {"destroyer": 1}, {}, "p1")
@@ -1329,7 +1329,7 @@ def _rescue_carrier(
         position="102", system_id="20", space_units={"p2": {"carrier": 1, "fighter": 1}},
         planet_units={"vefutii": {"p2": {"infantry": 2}}},
     )
-    previous = board_graph._PROVIDER
+    previous = board_graph.grid_provider()
     board_graph.bind_grid_provider(lambda: board)
     try:
         moved = movement.move_fleet(state, board, registry, "101", {"destroyer": 1}, {}, "p1")
@@ -1704,7 +1704,7 @@ def test_war_machine_only_when_units_use_production(registry: StaticDataRegistry
 
 @contextmanager
 def _bound(board: HexGrid) -> Iterator[HexGrid]:
-    previous = board_graph._PROVIDER
+    previous = board_graph.grid_provider()
     board_graph.bind_grid_provider(lambda: board)
     try:
         yield board

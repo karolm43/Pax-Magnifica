@@ -266,7 +266,7 @@ def test_pillage_lazax_gate_folding_w_akcji_winnu(registry: StaticDataRegistry) 
     grid.place_system("301", "26", wormholes=["alpha"])
     grid.place_system("101", "20")
     grid.build_edges()
-    previous = board_graph._PROVIDER
+    previous = board_graph.grid_provider()
     board_graph.bind_grid_provider(lambda: grid)
     try:
         state = _state()

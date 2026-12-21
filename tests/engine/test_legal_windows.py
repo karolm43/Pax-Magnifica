@@ -910,7 +910,7 @@ def test_shval_hits_are_spread_over_the_defenders_planets(pax_registry: StaticDa
             ),
         },
     )
-    previous = board_graph._PROVIDER
+    previous = board_graph.grid_provider()
     board_graph.bind_grid_provider(None)
     try:
         with bound_registry(pax_registry):
@@ -956,7 +956,7 @@ def test_impulse_core_hits_reach_every_non_fighter_ship(pax_registry: StaticData
             ),
         },
     )
-    previous = board_graph._PROVIDER
+    previous = board_graph.grid_provider()
     board_graph.bind_grid_provider(None)
     try:
         with bound_registry(pax_registry):
@@ -1004,7 +1004,7 @@ def test_tactical_bombardment_respects_the_per_owner_cap(pax_registry: StaticDat
             ),
         },
     )
-    previous = board_graph._PROVIDER
+    previous = board_graph.grid_provider()
     board_graph.bind_grid_provider(None)
     try:
         with bound_registry(pax_registry):
@@ -1059,7 +1059,7 @@ def test_preservation_of_historical_sites_paid_exploration_has_a_bot_answer() ->
         },
     )
     state.decks.agenda_laws["absol_sites"] = "for"
-    previous = board_graph._PROVIDER
+    previous = board_graph.grid_provider()
     board_graph.bind_grid_provider(None)
     try:
         with bound_registry(pax):
@@ -1087,7 +1087,7 @@ def test_pax_speaker_planet_tie_offer_has_a_bot_answer() -> None:
 
     pax = StaticDataRegistry(content_set=variants.PAX)
     state = _setup_conscription_tie(pax)
-    previous = board_graph._PROVIDER
+    previous = board_graph.grid_provider()
     board_graph.bind_grid_provider(None)
     try:
         with bound_registry(pax):
@@ -1146,7 +1146,7 @@ def _fire_moved_to_lodor(state: GameState, registry: StaticDataRegistry) -> None
     from src.core.game_events import GameEvent, Moment
     from tests.pax_kit import bound_registry
 
-    previous = board_graph._PROVIDER
+    previous = board_graph.grid_provider()
     board_graph.bind_grid_provider(None)
     try:
         with bound_registry(registry):
@@ -1183,7 +1183,7 @@ def test_pax_claire_gibson_landing_offer_has_a_landing_answer(
     from src.core import board_graph
     from tests.pax_kit import bound_registry
 
-    previous = board_graph._PROVIDER
+    previous = board_graph.grid_provider()
     board_graph.bind_grid_provider(None)
     try:
         with bound_registry(pax_registry):
