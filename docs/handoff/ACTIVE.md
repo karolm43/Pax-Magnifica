@@ -1,32 +1,30 @@
 ## Stan
-2026-12-21 orchestrator session: T-0830 partial (gate row D GREEN, official 4p seed 201 re-run clean), T-0831 public mode, T-0821..T-0829 and T-0833 done; director plans and tickets T-0832..T-0849 queued. Next: an exe for the user's playtest (ask first), then T-0830 step 3.
+2026-12-21 orchestrator block: UI sound pipeline (/dev/sounds) and hand-dock / turn-panel layout work done and committed; release zip built but exe not smoke-tested. Working tree clean; no active ticket.
 
 ## Zrobione
-- Committed: ba709456 T-0831 public mode; c7993bd8 T-0821; 6b5019db T-0825; f2d3a64c T-0826; 2c82d3b9 T-0822; 6675d03d T-0829; c58c644c T-0827; c2a2b21a T-0823 (transmission cue on transaction.opened); 829c5ddf T-0828; 2fde306f T-0833; 7e803778 plans + tickets T-0832..T-0849 with QUEUE statuses.
-- 7030acdc T-0830 partial: seed 201 4p re-run 4/4 valid, 0 rejected offers, gate row D GREEN, PROGRESS entry.
+- T-0845..T-0853, T-0855: synth UI sounds, /dev/sounds page (all sounds playable, live recipe sliders, copy recipe), shipped sample playback with synth fallback + DEV audition override, CC0 candidate packs (scripts/ui_sounds.py fetch/prepare, manifest), Candidates section in /dev/sounds; battle/map Play audible (T-0855).
+- T-0847, T-0848, T-0849 (9941a84c, strategy cards + turn panel to left column, chat joins Decisions on right), T-0850, T-0856 (c6fbe864, Techs tab back to pre-T-0848 tile look at 110%).
+- T-0854 (00a95d67): deferred — user rejected all current Kenney UI sound candidates; synth sounds stay; /dev/sounds Candidates section is ready for new packs.
+- Release: release/PaxMagnifica/PaxMagnifica.exe and release/PaxMagnifica-20261221.zip (2.70 GB) built; exe NOT smoke-tested.
 
 ## Do zrobienia
-1. User wants an exe (`build.cmd`) for playtest BEFORE the online block's server changes (T-0834+); they said hold for now — ask before building.
-2. T-0830 step 3, CPU alone: `--players 3 --games 2 --seed 301` -> `fuzz_reports/greedy/official/3p_sweep`, then `--players 4 --games 2 --seed 401` -> `4p_sweep` (other flags as step 2 in docs/tickets/T-0830-row-d-rerun-after-offer-fix.md); `gate --write`; append to docs/audit/2026-12-20/ROW_D_RERUN.md; close T-0830.
-3. Open queue: T-0832 (accounts backend) -> T-0834 -> ...; T-0845 (synth UI sounds) -> T-0846; T-0847 (hand dock) -> T-0848 / T-0849 (designer, one at a time). T-0832 and T-0845 paused with no code written (Paused note in their Result).
-4. Restart backend before play (`--public` flag, core ContextVars); start the next block in a fresh session from this file.
+1. Smoke-test release/PaxMagnifica/PaxMagnifica.exe before giving it to the user for playtest.
+2. Start the next block in a fresh session from this file; no ticket is in progress.
+3. If UI sounds resume: add new candidate packs via scripts/ui_sounds.py (fetch/prepare) and audition in /dev/sounds Candidates.
+4. Online beta queue T-0831..T-0844: user said do not pursue unless they ask for fixes.
 
 ## Decyzje
-- Orchestrator scope extensions recorded in tickets: T-0821 `test_save_story.py`; T-0831 `seats.py`; T-0833 `bot_runner`/`app`/`compute`/`simulate` + ~40 tests; T-0823 tsc fallout files.
-- Pins cover catalog components only; leaders/abilities/techs/units/factions = director follow-up.
-- Gate row B official GREEN; PAX 33 unverified is informational.
-- DeepSeek (opencode-go) builders kept failing "Endpoint is unavailable"; user chose to stop and hand off; a fresh session sometimes works.
+- Synth UI sounds stay for now; Kenney candidates rejected by user (T-0854 deferred).
+- Online beta block T-0831..T-0844 parked unless user requests fixes.
+- Techs tab keeps the old tile look at 110% (T-0856).
 
 ## Otwarte pytania
-- Uncommitted tree, NOT from this session: modified docs/UI_DECISIONS.md, BottomHandDock.module.css/.tsx/.test.tsx, HandCard.tsx, TurnControls/cardZoneLayering.test.ts + untracked BottomHandDock/cardTiming.ts/.test.ts — ⚠️ ASSUMPTION looks like T-0847 work still writing after its error; review before continuing T-0847. `.opencode/agents/director.md` was touched by a parallel session, now clean.
-- Also uncommitted and not reviewed: untracked `frontend/src/shared/audio/uiSynthRecipes.ts` and a 1-line edit in the T-0845 ticket (appeared after the T-0845 builder reported "no code written"); review before continuing T-0845.
-- Fallback model for builders? Blocked on user decision.
-- Unticketed: /network/me should report `public` and hide Close lobby in public mode (T-0837); T-0829 known limit (two dependent multis, Discretionary Spending); T-0828 NITs (invalid-UTF-8 pins file aborts; positional get_args(PinKind)); T-0821 NITs (test_http_audit spy; live-feed reader does not catch a corrupt row).
+- Does the built exe actually run (smoke test pending)? — blocks handing it to the user; any new CC0 sound pack to try is also blocked on user choice.
 
 ## Pliki
-docs/handoff/ACTIVE.md
 docs/tickets/QUEUE.md
-docs/audit/2026-12-20/ROW_D_RERUN.md
-docs/audit/GATE.md
 docs/PROGRESS.md
-other session, not ours: docs/UI_DECISIONS.md, frontend/src/domains/game-shell/components/BottomHandDock/{BottomHandDock.module.css,BottomHandDock.test.tsx,BottomHandDock.tsx,HandCard.tsx,cardTiming.ts,cardTiming.test.ts}, frontend/src/domains/game-shell/components/TurnControls/cardZoneLayering.test.ts
+docs/handoff/ACTIVE.md
+scripts/ui_sounds.py
+release/PaxMagnifica/PaxMagnifica.exe
+release/PaxMagnifica-20261221.zip
