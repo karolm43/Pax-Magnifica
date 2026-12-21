@@ -38,6 +38,7 @@ Planets are cards in the hand dock (first tab) and can be exhausted from there w
 with the planet cards inside the invasion scene that pick the landing target (section (a), T-0665), this is the
 only exception to "planets/systems are selected only by clicking the map".
 Tickets: T-0588..T-0590 (planned) (user decision 2026-12-14).
+Hand dock always centred, all tabs always shown, no Filter (user decision 2026-12-21).
 
 ## (e) Window layout
 

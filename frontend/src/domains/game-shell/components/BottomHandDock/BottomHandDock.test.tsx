@@ -267,7 +267,7 @@ beforeEach(() => {
   mockDesk.player.exhaustedPlanetAbilities = [];
 });
 
-describe("BottomHandDock: Planets tab and tab filter (T-0588)", () => {
+describe("BottomHandDock: Planets tab (T-0588)", () => {
   it("yields to a pick under the expanded hand without changing the saved choice", async () => {
     const map = document.createElement("div");
     map.dataset.tableScroller = "";
@@ -326,59 +326,36 @@ describe("BottomHandDock: Planets tab and tab filter (T-0588)", () => {
     expect(row.getAttribute("style") ?? "").toContain("--ds-wrap: nowrap");
   });
 
-  it("restores all tabs when ti4_hand_tabs is corrupt or names only unknown tabs", () => {
-    for (const stored of [
-      "{not json",
-      JSON.stringify({ tabs: ["no-such-tab"] }),
-      JSON.stringify({ tabs: 42 }),
-    ]) {
-      localStorage.setItem("ti4_hand_tabs", stored);
-      renderDock();
-      expect(screen.getAllByRole("tab")).toHaveLength(6);
-      cleanup();
+  it("shows all six tabs with a stale ti4_hand_tabs value present and has no Filter button", () => {
+    localStorage.setItem("ti4_hand_tabs", JSON.stringify({ tabs: ["planets"] }));
+    renderDock();
+    expect(screen.getAllByRole("tab")).toHaveLength(6);
+    for (const label of ["Planets", "Action cards", "Objectives", "Notes", "Relics", "Techs"]) {
+      expect(screen.getByRole("tab", { name: new RegExp(`^${label}`) })).toBeInTheDocument();
     }
+    expect(screen.queryByRole("button", { name: "Filter" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Filter tabs" })).toBeNull();
   });
 
-  it("over the hand limit, an Action-cards tab hidden by the filter is made visible and selected", async () => {
-    localStorage.setItem("ti4_hand_tabs", JSON.stringify({ tabs: ["planets"] }));
+  it("over the hand limit, switches from another tab to the Action cards tab", async () => {
+    const tree = () => (
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter>
+          <BottomHandDock />
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+    const view = render(tree());
+    fireEvent.click(screen.getByRole("tab", { name: /^Planets/ }));
+    expect(screen.getByRole("tab", { name: /^Planets/ })).toHaveAttribute("aria-selected", "true");
+
     mockHandLimit.discard = 3;
-    renderDock();
+    view.rerender(tree());
 
     const actionsTab = await screen.findByRole("tab", { name: /^Action cards/ });
     expect(actionsTab).toHaveAttribute("aria-selected", "true");
     const fan = screen.getByRole("tabpanel");
     expect(within(fan).getByRole("button", { name: "ac0" })).toBeInTheDocument();
-  });
-
-  it("Filter unticking Planets hides the tab, keeps at least one on, and persists on remount", () => {
-    renderDock();
-    expect(screen.getByRole("tab", { name: /^Planets/ })).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
-    const dialog = screen.getByRole("dialog", { name: "Filter tabs" });
-    const planetsChip = within(dialog).getByRole("button", { name: "Planets" });
-    expect(planetsChip).toHaveAttribute("aria-pressed", "true");
-    fireEvent.click(planetsChip);
-    expect(planetsChip).toHaveAttribute("aria-pressed", "false");
-    expect(screen.queryByRole("tab", { name: /^Planets/ })).toBeNull();
-
-    // Turn every other tab off: the last remaining chip is disabled and stays on.
-    for (const label of ["Action cards", "Objectives", "Notes", "Relics"]) {
-      fireEvent.click(within(dialog).getByRole("button", { name: label }));
-    }
-    const techsChip = within(dialog).getByRole("button", { name: "Techs" });
-    expect(techsChip).toHaveAttribute("aria-pressed", "true");
-    expect(techsChip).toBeDisabled();
-    fireEvent.click(techsChip);
-    expect(techsChip).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("tab", { name: /^Techs/ })).toBeInTheDocument();
-
-    // Re-render the dock from storage: the hidden Planets tab stays hidden.
-    cleanup();
-    renderDock();
-    expect(screen.queryByRole("tab", { name: /^Planets/ })).toBeNull();
-    expect(screen.queryByRole("tab", { name: /^Action cards/ })).toBeNull();
-    expect(screen.getByRole("tab", { name: /^Techs/ })).toBeInTheDocument();
   });
 });
 
@@ -603,7 +580,7 @@ describe("BottomHandDock: paying with planets from the hand (T-0589)", () => {
     );
   });
 
-  it("counts a tab switch made through the filter popover as a player change while paying", async () => {
+  it("counts a tab switch made in the tab bar as a player change while paying", async () => {
     mockDesk.player.planets = ["jord"];
     const view = renderScene({ open: false });
     fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
@@ -620,9 +597,7 @@ describe("BottomHandDock: paying with planets from the hand (T-0589)", () => {
         "true",
       ),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
-    const dialog = screen.getByRole("dialog", { name: "Filter tabs" });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Planets" }));
+    fireEvent.click(screen.getByRole("tab", { name: /^Action cards/ }));
     await waitFor(() =>
       expect(screen.getByRole("tab", { name: /^Action cards/ })).toHaveAttribute(
         "aria-selected",

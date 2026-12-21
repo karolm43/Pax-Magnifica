@@ -16,44 +16,22 @@
      (RULES.md 53.5). */
   z-index: var(--z-bottom-dock, 3050);
   /*
-   * SLOT „dół środek" (hooks/useHudMetric.ts): dok stoi między lewym a prawym slotem HUD
-   * i jest ZAWSZE na środku ekranu: oba boki dostają ten sam odstęp = większy z dwóch slotów.
-   * Domyślnie 312 px = panel akcji tury (22 + 268 + odstęp); karta strategii obok panelu
-   * (--hud-right-w) i dok akcji taktycznej (--hud-left-w) zwężają rękę symetrycznie, więc
-   * ręka nigdy ich nie zasłania. Poniżej ~1100 px wygrywa podłoga 520 px.
+   * T-0847: the dock is ALWAYS centred on the viewport and keeps its width when the Activity
+   * rail opens; on narrow screens the rail may cover its right edge. One symmetric side-clear
+   * keeps the left column (--hud-left-w) and the action-column window (--hud-right-w) clear;
+   * --activity-w is deliberately not an input. The width gives way to the side-clear, but a
+   * 300px floor (capped by the viewport - 24px) keeps the hand from disappearing when a side
+   * slot reaches half the screen; at those narrow widths the dock may sit under a side slot
+   * (T-0849 moves the turn panels left). The fan scrolls inside whatever remains (cue in
+   * `.fanMore`); below ~420px the header sheds its emblem/labels (container queries below).
    */
   --dock-side: max(
-    312px,
+    332px,
     calc(var(--hud-left-w, 0px) + 12px),
     calc(var(--hud-right-w, 0px) + 12px)
   );
-  /*
-   * PT-04 / PT-08: below ~1500 px (or with two strategy cards) the 560 px floor wins and a centred
-   * hand ran under the own strategy-card slot. The dock stays centred while that fits; otherwise
-   * it slides left until it ends 12 px before the slot (--hud-right-w), never past the left slot
-   * (--hud-left-w). The fan therefore ends at the slot's edge and scrolls (cue in `.fanMore`).
-   */
-  --dock-left-min: max(332px, calc(var(--hud-left-w, 0px) + 12px));
-  --dock-right-clear: max(calc(var(--activity-w, 0px) + 296px), calc(var(--hud-right-w, 0px) + 12px));
-  /* Room actually left between the two HUD slots. At 1280 px with the tactical dock up
-     (--hud-left-w ~396) AND two strategy cards (--hud-right-w ~564) that is only ~296 px: the
-     560 px floor used to win over BOTH clamps and the dock ran ~124 px under the slot (T-0520).
-     The width therefore gives way to the room between the slots - with NO floor above 0
-     (attempt 2: a 260px floor broke the clamp whenever avail < 260px): the placement below then
-     puts the dock's right edge exactly 12 px before the slot and its left edge exactly at the
-     left slot, however narrow that leaves the tray. The fan scrolls inside whatever width
-     remains (cue in `.fanMore`); below ~420px the header sheds its emblem/labels (container
-     queries below). */
-  --dock-avail: calc(100% - var(--dock-left-min) - var(--dock-right-clear));
-  --dock-w: min(
-    880px,
-    max(0px, var(--dock-avail)),
-    calc(100% - 24px)
-  );
-  left: max(
-    var(--dock-left-min),
-    calc(var(--dock-left-min) + (var(--dock-avail) - var(--dock-w)) / 2)
-  );
+  --dock-w: min(880px, max(min(300px, calc(100% - 24px)), calc(100% - 2 * var(--dock-side))));
+  left: calc(50% - var(--dock-w) / 2);
   width: var(--dock-w);
   /* Wąski dok (zapytanie kontenerowe niżej) chowa podpisy segmentów — zostają ikony i liczniki. */
   container-type: inline-size;
@@ -252,40 +230,6 @@
   border-radius: var(--ds-radius-sm, 6px);
   color: var(--ds-ink-lo);
   cursor: pointer;
-}
-
-/* Dock bar "Filter": which tabs the dock shows (ti4_hand_tabs). */
-.filter {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  flex: none;
-  height: 32px;
-  padding: 0 8px;
-  border-radius: var(--ds-radius-sm, 6px);
-  color: var(--ds-ink-lo);
-  font-size: var(--text-meta, 12px);
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.filter:hover {
-  background: var(--ds-h10);
-  color: var(--ds-ink-hi);
-}
-
-.filterLabel {
-  white-space: nowrap;
-}
-
-.filterPanel {
-  min-width: 190px;
-}
-
-.filterChips {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
 }
 
 /* Planets tab: the same planet cards as the player panel, in a horizontal strip. */
@@ -826,7 +770,7 @@
 }
 
 /* Squeezed between BOTH HUD slots (1280 px + tactical dock + two strategy cards, T-0520): the dock
-   is ~290 px wide. The header must NEVER overlap (attempt 3, orchestrator shot): the five icon+count
+   is ~290 px wide. The header must NEVER overlap (attempt 3, orchestrator shot): the six icon+count
    tabs alone are ~255px of the ~278px row, and the tools column used to overflow its grid track over
    them (pause button, boosts/queue counts and undo all colliding). So at <=420px the header wraps to
    TWO rows: tabs on row 1, tools right-aligned on row 2. Lower-priority counters are shed rather than

@@ -13,13 +13,12 @@ import cx from "clsx";
 import {
   IconChevronRight,
   IconChevronUp,
-  IconFilter,
   IconLayoutGrid,
   IconPlanet,
   IconPlayerPlayFilled,
   IconTrash,
 } from "@tabler/icons-react";
-import { Box, Group, Popover, ToggleChip, UnstyledButton } from "@/ds";
+import { Box, Group, UnstyledButton } from "@/ds";
 import { DEFAULT_GAME_ID } from "@/config";
 import { useFactionColors } from "@/hooks/useFactionColors";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
@@ -37,12 +36,7 @@ import {
   type PaymentBridgeEntry,
 } from "@/state/paymentBridge";
 import { usePlayerHand } from "@/domains/game-shell/components/SecretHand/usePlayerHand";
-import {
-  loadStoredChoice,
-  readStoredObject,
-  saveJsonSettings,
-  saveStoredChoice,
-} from "@/utils/localStorageSettings";
+import { loadStoredChoice, saveStoredChoice } from "@/utils/localStorageSettings";
 import { useDeskPlayer } from "@/domains/game-shell/components/TurnControls/useDeskPlayer";
 import { useDockSide } from "@/domains/strategy/PromptDock";
 import { useGameData } from "@/state/useGameContext";
@@ -124,48 +118,6 @@ const EMPTY_COPY: Record<HandTab, string> = {
 };
 
 const DOCK_OPEN_KEY = "ti4_bottom_hand_dock_open";
-const HAND_TABS_KEY = "ti4_hand_tabs";
-const ALL_TAB_KEYS: HandTab[] = TABS.map((t) => t.key);
-
-/**
- * Which tabs the dock shows, remembered per device (`ti4_hand_tabs`). At least one stays on.
- * `show` turns a tab back on (used when the hand is over the limit, so the Action cards fan shows).
- */
-function useVisibleHandTabs(): [
-  Set<HandTab>,
-  (key: HandTab) => void,
-  (key: HandTab) => void,
-] {
-  const [visible, setVisible] = useState<Set<HandTab>>(() => {
-    const stored = readStoredObject(HAND_TABS_KEY)?.tabs;
-    if (Array.isArray(stored)) {
-      const picked = stored.filter(
-        (key): key is HandTab => typeof key === "string" && ALL_TAB_KEYS.includes(key as HandTab),
-      );
-      if (picked.length > 0) return new Set(picked);
-    }
-    return new Set(ALL_TAB_KEYS);
-  });
-  const save = (next: Set<HandTab>) => {
-    setVisible(next);
-    saveJsonSettings(HAND_TABS_KEY, { tabs: [...next] });
-  };
-  const toggle = (key: HandTab) => {
-    const next = new Set(visible);
-    if (next.has(key)) {
-      if (next.size === 1) return;
-      next.delete(key);
-    } else {
-      next.add(key);
-    }
-    save(next);
-  };
-  const show = (key: HandTab) => {
-    if (visible.has(key)) return;
-    save(new Set(visible).add(key));
-  };
-  return [visible, toggle, show];
-}
 
 function useDockOpen(): [boolean, (next: boolean) => void] {
   const [open, setOpen] = useState(() => {
@@ -406,12 +358,8 @@ export function BottomHandDock() {
   const inAreas = useTableView() === "areas";
   const [peek, setPeek] = useState(false);
   const [rawTab, setTab] = useState<HandTab>("actions");
-  const [visibleTabs, toggleTab, showTab] = useVisibleHandTabs();
-  const [filterOpen, setFilterOpen] = useState(false);
-  // A hidden tab never stays active: fall back to the first tab still shown in the bar.
-  const tab: HandTab = visibleTabs.has(rawTab)
-    ? rawTab
-    : (TABS.find((t) => visibleTabs.has(t.key))?.key ?? "actions");
+  // All tabs always show (T-0847): a stale `ti4_hand_tabs` value in storage is ignored.
+  const tab: HandTab = rawTab;
   // While a payment window is open (T-0589) the dock shows Planets by itself, then restores
   // the tab the player had before - unless they picked another tab while paying.
   const payment = useTopPayment();
@@ -426,7 +374,6 @@ export function BottomHandDock() {
       paymentWasOpen.current = true;
       paymentReturnTab.current = rawTabRef.current;
       tabChangedInPayment.current = false;
-      showTab("planets");
       setTab("planets");
       return;
     }
@@ -437,18 +384,11 @@ export function BottomHandDock() {
       if (!tabChangedInPayment.current && previous) setTab(previous);
       tabChangedInPayment.current = false;
     }
-  }, [paymentOpen, showTab]);
+  }, [paymentOpen]);
   const selectTab = (key: HandTab) => {
     if (key === tab) return;
     setTab(key);
     if (paymentOpen) tabChangedInPayment.current = true;
-  };
-  const onToggleTab = (key: HandTab) => {
-    if (visibleTabs.has(key) && visibleTabs.size > 1 && key === tab) {
-      const next = TABS.find((t) => t.key !== key && visibleTabs.has(t.key))?.key;
-      if (next) selectTab(next);
-    }
-    toggleTab(key);
   };
   // Przeciąganie karty akcji na strefę zagrania; po upuszczeniu otwiera formularz (RULES.md 53).
   const [dragCard, setDragCard] = useState<{
@@ -509,7 +449,6 @@ export function BottomHandDock() {
     surfaced.current = true;
     leaveCleanView();
     // The over-limit banner names Action cards: that tab (and its fan) must be the one shown.
-    showTab("actions");
     setTab("actions");
     if (overlayOpen) setPeek(true);
     else setStoredOpen(true);
@@ -697,7 +636,7 @@ export function BottomHandDock() {
 
         {/* Segmenty kategorii z licznikami (jak zakładki ręki). */}
         <div className={styles.tabs} role="tablist" aria-label="Hand category">
-          {TABS.filter((t) => visibleTabs.has(t.key)).map((t) => {
+          {TABS.map((t) => {
             const Icon = t.icon;
             return (
               <button
@@ -732,41 +671,6 @@ export function BottomHandDock() {
         <BoostsButton player={active} />
         {active.discordId && <SecondaryQueueChip playerId={active.discordId} />}
         <span className={styles.toolsSep} aria-hidden="true" />
-
-        <Popover
-          opened={filterOpen}
-          onChange={setFilterOpen}
-          position="top-end"
-          offset={8}
-        >
-          <Popover.Target>
-            <UnstyledButton
-              type="button"
-              className={styles.filter}
-              aria-haspopup="dialog"
-              aria-expanded={filterOpen}
-              aria-label="Filter"
-              title="Choose which tabs the dock shows"
-              onClick={() => setFilterOpen((o) => !o)}
-            >
-              <IconFilter size={14} aria-hidden="true" />
-              <span className={styles.filterLabel}>Filter</span>
-            </UnstyledButton>
-          </Popover.Target>
-          <Popover.Dropdown className={styles.filterPanel} p={8}>
-            <div role="dialog" aria-label="Filter tabs" className={styles.filterChips}>
-              {TABS.map((t) => (
-                <ToggleChip
-                  key={t.key}
-                  checked={visibleTabs.has(t.key)}
-                  disabled={visibleTabs.has(t.key) && visibleTabs.size === 1}
-                  label={t.label}
-                  onChange={() => onToggleTab(t.key)}
-                />
-              ))}
-            </div>
-          </Popover.Dropdown>
-        </Popover>
 
         <UnstyledButton
           className={styles.collapse}

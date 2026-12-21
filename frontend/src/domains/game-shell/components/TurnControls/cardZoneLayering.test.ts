@@ -71,26 +71,30 @@ describe("the strategy-card table never slices the own slot (PT-04)", () => {
     expect(source).not.toMatch(/\{\.\.\.tutorialTarget\(TUTORIAL_TARGETS\.ownStrategyCard\)\}/);
   });
 
-  it("the hand ends before the slot instead of centring under it", () => {
-    const dock = read("../BottomHandDock/BottomHandDock.module.css");
+  it("the hand dock is always centred on the viewport and ignores --activity-w (T-0847)", () => {
+    const raw = read("../BottomHandDock/BottomHandDock.module.css");
+    const dock = raw.replace(/\/\*[\s\S]*?\*\//g, "");
     const rule = /\.dock\s*\{([^}]*)\}/.exec(dock)?.[1] ?? "";
-    expect(rule).toMatch(/--dock-right-clear:[^;]*--hud-right-w/);
-    expect(rule).toMatch(/left:\s*max\([\s\S]*--dock-left-min[\s\S]*--dock-avail/);
-    expect(rule).toContain("calc(100% - var(--dock-left-min) - var(--dock-right-clear))");
-    expect(rule).not.toMatch(/margin-inline:\s*auto/);
+    // Symmetric side-clear keeps the left column and the action-column window clear.
+    expect(rule).toMatch(
+      /--dock-side:\s*max\([\s\S]*--hud-left-w[\s\S]*--hud-right-w/,
+    );
+    // Width = min(880px, max(300px floor capped by viewport - 24px, viewport - 2 * side-clear));
+    // centred by half of the remaining gap. The floor keeps the hand from collapsing to 0px when
+    // a side slot reaches half the viewport (at those widths the dock may sit under a side slot).
+    expect(rule).toMatch(
+      /--dock-w:\s*min\(880px,\s*max\(min\(300px,\s*calc\(100% - 24px\)\),\s*calc\(100% - 2 \* var\(--dock-side\)\)\)\)/,
+    );
+    expect(rule).toMatch(/min\(300px,\s*calc\(100% - 24px\)\)/);
+    expect(rule).toMatch(/left:\s*calc\(50% - var\(--dock-w\) \/ 2\)/);
+    // Opening the Activity rail must not move or shrink the dock.
+    expect(rule).not.toContain("--activity-w");
+    expect(dock).not.toContain("--activity-w");
   });
 
-  it("the dock width gives way to the room between BOTH slots at 1280 (T-0520)", () => {
-    // 1280 + tactical dock (--hud-left-w) + two strategy cards (--hud-right-w): the 560px floor
-    // alone ran ~124px under the slot, because the left clamp won over the right clear. The width
-    // is now also capped by the room between the slots (--dock-avail), so both edges hold at once.
+  it("the dock width gives way to the side-clear instead of spilling (T-0520, T-0847)", () => {
     const dock = read("../BottomHandDock/BottomHandDock.module.css");
-    const rule = /\.dock\s*\{([^}]*)\}/.exec(dock)?.[1] ?? "";
-    expect(rule).toMatch(/--dock-avail:\s*calc\(100% - var\(--dock-left-min\) - var\(--dock-right-clear\)\)/);
-    // No floor above 0 (attempt 2): a 260px floor broke the clamp whenever avail < 260px.
-    expect(rule).toMatch(/--dock-w:[\s\S]*max\(0px,\s*var\(--dock-avail\)\)/);
-    expect(rule).not.toMatch(/max\(260px,\s*var\(--dock-avail\)\)/);
-    // And the header sheds its emblem/separator when squeezed to that width, instead of spilling.
+    // The header sheds its emblem/separator when squeezed to that width, instead of spilling.
     expect(dock).toMatch(/@container hand-dock \(max-width: 420px\)[\s\S]*?\.who\s*\{[^}]*display:\s*none/);
   });
 });

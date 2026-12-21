@@ -33,6 +33,7 @@ import { ObjectiveDetailsCard } from "@/domains/cards/components/ObjectiveDetail
 import { PromissoryNoteCard } from "@/domains/cards/components/PromissoryNoteCard";
 import { getOwnerRgb } from "@/domains/player/components/PromissoryNote";
 import { PLANET_DRAG_TYPE } from "@/state/paymentBridge";
+import { timingWord, type TimingWord } from "./cardTiming";
 import styles from "./BottomHandDock.module.css";
 
 /*
@@ -125,23 +126,28 @@ export function useCardLabel(
   relicTag?: string,
   /** Karta frontier (Enigmatic Device) leżąca w zakładce Action cards. */
   frontier?: boolean,
-): { name: string; tag?: string; ownerRgb?: string } {
+): { name: string; tag?: string; ownerRgb?: string; timing: TimingWord | null } {
   const factionColorMap = useFactionColors();
   if (tab === "actions" && frontier) {
-    return { name: getExploration(id)?.name ?? id, tag: "Frontier · Action" };
+    return { name: getExploration(id)?.name ?? id, tag: "Frontier · Action", timing: null };
   }
   if (tab === "actions") {
     const card = getActionCard(id);
-    return { name: card?.name ?? id, tag: card?.window };
+    return {
+      name: card?.name ?? id,
+      tag: card?.window,
+      timing: card ? timingWord(card.window) : null,
+    };
   }
   if (tab === "relics") {
-    return { name: getRelicData(id)?.name ?? id, tag: relicTag };
+    return { name: getRelicData(id)?.name ?? id, tag: relicTag, timing: null };
   }
   if (tab === "public1" || tab === "public2") {
     const objective = getPublicObjective(id);
     return {
       name: objective?.name ?? id,
       tag: objective ? `${objective.points} VP` : undefined,
+      timing: null,
     };
   }
   if (tab === "secrets") {
@@ -149,6 +155,7 @@ export function useCardLabel(
     return {
       name: secret?.name ?? id,
       tag: secret ? `${secret.points} VP` : undefined,
+      timing: null,
     };
   }
   const note = getPromissoryNoteData(id, factionColorMap);
@@ -159,6 +166,7 @@ export function useCardLabel(
     ownerRgb: note
       ? getOwnerRgb(note.faction, note.color, factionColorMap)
       : undefined,
+    timing: null,
   };
 }
 

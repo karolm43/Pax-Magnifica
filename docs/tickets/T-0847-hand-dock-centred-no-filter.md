@@ -1,7 +1,7 @@
 ---
 id: T-0847
 title: Hand dock always centred, Filter button removed, timing label helper for hand cards
-status: in-progress
+status: done
 owner: builder
 scope: frontend
 created: 2026-12-21
@@ -76,3 +76,57 @@ npx vitest --run src/domains/game-shell/components/BottomHandDock src/domains/ga
 
 - Card look (T-0848) and turn panel placement (T-0849).
 - Activity rail width or behaviour.
+
+## Result
+
+Changed files:
+
+- `frontend/src/domains/game-shell/components/BottomHandDock/BottomHandDock.module.css`
+- `frontend/src/domains/game-shell/components/BottomHandDock/BottomHandDock.tsx`
+- `frontend/src/domains/game-shell/components/BottomHandDock/BottomHandDock.test.tsx`
+- `frontend/src/domains/game-shell/components/BottomHandDock/HandCard.tsx`
+- `frontend/src/domains/game-shell/components/BottomHandDock/cardTiming.ts` (new)
+- `frontend/src/domains/game-shell/components/BottomHandDock/cardTiming.test.ts` (new)
+- `frontend/src/domains/game-shell/components/TurnControls/cardZoneLayering.test.ts`
+- `docs/UI_DECISIONS.md` (section (d) line)
+- `docs/tickets/T-0847-hand-dock-centred-no-filter.md`
+
+QA (in `frontend/`):
+
+- `npx tsc --noEmit -p tsconfig.app.json` - passed when first run; final run reports one error in
+  `src/shared/audio/uiSynthRecipes.ts(57,3)` (`'hover' does not exist in type Record<UiSound, UiSoundDef>`),
+  a file being edited by the parallel audio builder and outside this ticket. No errors in ticket files.
+- `npx eslint src/domains/game-shell/components/BottomHandDock src/domains/game-shell/components/TurnControls` - no issues.
+- `npx vitest --run src/domains/game-shell/components/BottomHandDock src/domains/game-shell/components/TurnControls` -
+  27 files, 175 tests passed.
+
+Skipped: none (e2e / geometric slot sweep is deferred to T-0849 per ticket).
+
+### Anti-vacuity
+
+- `cardZoneLayering.test.ts` - "the hand dock is always centred on the viewport and ignores --activity-w (T-0847)":
+  temporarily put `- var(--activity-w, 0px)` back into `--dock-w`; the test failed at
+  `expect(rule).toMatch(/--dock-w: min(880px, max(0px, calc(100% - 2 * var(--dock-side))))/)` (line 83).
+  Restored the formula; test green.
+- `cardTiming.test.ts` - temporarily made `timingWord` return `null` for any non-empty input; both tests failed at
+  `expect(timingWord("Action")).toBe("ACTION")` (line 15) and the data-driven catalog test. Restored; tests green.
+
+### Attempt 2
+
+- `--dock-w` now has a 300px floor (capped by the viewport - 24px):
+  `min(880px, max(min(300px, calc(100% - 24px)), calc(100% - 2 * var(--dock-side))))`. The dock stays centred
+  with no `--activity-w` input. At narrow widths the dock may sit under a side slot; T-0849 moves the turn
+  panels to the left column and the slot sweep there re-checks this. Floor pinned in `cardZoneLayering.test.ts`
+  alongside the no-`--activity-w` pin; the vacuous `--dock-avail` assertion and the old 260px negative
+  assertion were deleted.
+- `timingWord("At the start or end of a combat round")` now returns `null` (ambiguous start-or-end; T-0848 falls
+  back to the full tag). `cardTiming.test.ts` asserts the exact expected word for every distinct catalog window
+  via an explicit table (including the start-or-end null and the mid-sentence "During ... when ..." -> `WHEN`).
+- `BottomHandDock.test.tsx`: re-added the filter-free over-limit test (Planets -> Action cards when `discard > 0`).
+- Fixed the stale "five icon+count tabs" CSS comment (now six) and the grammar in `cardTiming.ts` docstring.
+- QA: `npx tsc --noEmit -p tsconfig.app.json` no errors; eslint no issues; vitest
+  `BottomHandDock` + `TurnControls` 27 files / 176 tests passed.
+- Anti-vacuity: temporarily reverting `--dock-w` to `max(0px, ...)` failed the floor pin at
+  `cardZoneLayering.test.ts:85` (`expect(rule).toMatch(/--dock-w:\s*min\(880px,\s*max\(min\(300px, .../))`);
+  restored and green.
+
