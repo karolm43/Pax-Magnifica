@@ -32,4 +32,3 @@ export const musicUrl = (mood: string, file: string) =>
   mood
     ? `/static/music/${encodeURIComponent(mood)}/${encodeURIComponent(file)}`
     : `/static/music/${encodeURIComponent(file)}`;
-export const uiUrl = (file: string) => `/static/extra/sfx/ui/${encodeURIComponent(file)}`;

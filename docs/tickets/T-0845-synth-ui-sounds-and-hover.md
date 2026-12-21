@@ -1,7 +1,7 @@
 ---
 id: T-0845
 title: Interface sounds synthesized in WebAudio, quiet hover on every clickable, cancel-label rule
-status: open
+status: done
 owner: builder
 scope: frontend
 created: 2026-12-21
@@ -93,7 +93,41 @@ npx vitest --run src/shared/audio src/domains/game-shell/components/BottomHandDo
 
 ## Result
 
-### Paused 2026-12-21
+### Done 2026-12-21
 
-- Changed files: none (only read the ticket and the audio files).
-- Left: all Steps 1-7 (recipes, synth, engine export, hover/close in uiSounds, trim check, tests, PROGRESS note).
+- Changed files:
+  - `+frontend/src/shared/audio/uiSynthRecipes.ts` - `UiOscLayer`, `UiNoiseLayer`, `UiSynthRecipe`, `UiSoundEntry`; `SOUNDS` typed `Record<UiSound, UiSoundDef>` (missing/extra sound fails `tsc`), runtime `UI_SOUNDS` with `{ name, label, recipe }`, `uiRecipe(name)`.
+  - `+frontend/src/shared/audio/uiSynth.ts` - `renderRecipe(ctx, recipe, destination?, opts)` builds the WebAudio node graph (oscillators with attack/decay envelopes, optional low-pass, deterministic noise buffer), `playRecipe(recipe, gain?, rate?)` plays into the `"ui"` channel via `channelInput("ui")`.
+  - `frontend/src/shared/audio/audioEngine.ts` - added `channelInput(channel)` export (one small gate: null when WebAudio locked or channel muted/zero); `playFile` unchanged.
+  - `frontend/src/shared/audio/uiSounds.ts` - added `"hover"` to `UiSound`; `playUi` plays recipes (no manifest/file loading, per-name gap 60 ms, hover gap 100 ms, micro pitch variation kept for click/select/tick/draw/drop/hover); `soundForClick` returns `"close"` for accessible labels starting with cancel / close / back / no / dismiss / not now / × ✕ ✖ ✗ (word-aware; data-sound override still wins); `soundForHover(target)` added; `installUiSounds` adds a capture `pointerover` listener (mouse only, plays hover only when the closest clickable differs from the last one).
+  - `frontend/src/shared/audio/audioSettings.ts` - `CHANNEL_TRIM.ui` re-balanced from 0.35 to **0.6** (synth click peaks at 0.5, matching the old Kenney loudness at the new recipe scale).
+  - `frontend/src/shared/audio/audio.test.ts` - recipe catalog completeness + label/level checks, close-label cases (Cancel/Close/Back/No/Dismiss/Not now/glyphs; Backup/Confirm/letter x stay click), hover de-duplication and mouse-only/disabled/data-sound=none tests, `playUi` plays recipe without `fetch`, `renderRecipe` fake-AudioContext oscillator count and end-time bounds for every recipe.
+- QA (in `frontend/`):
+  - `npx tsc --noEmit -p tsconfig.app.json` - No errors found.
+  - `npx eslint src/shared/audio` - No issues found.
+  - `npx vitest --run src/shared/audio` - PASS (28) FAIL (0).
+- Anti-vacuity:
+  - Test: `hover sounds > installUiSounds plays hover once per clickable entry, not again while moving inside`.
+  - With `if (el === lastHovered) return;` commented out of `uiSounds.ts`, run failed at `audio.test.ts:414`: `expected "playRecipe" to be called 1 times, but got 2 times` (moving inside the same button after advancing the clock re-fired hover).
+  - Restored the check: `npx vitest --run src/shared/audio` -> PASS (28) FAIL (0).
+- Skipped:
+  - `docs/PROGRESS.md` note (Step 7) - orchestrator handles it per instructions.
+  - `npx vitest --run .../BottomHandDock` - not run (parallel builder owns that folder; not in this harness's QA scope).
+- Open questions: none.
+
+### Attempt 2 — 2026-12-21
+
+- Fixed `CLOSE_LABEL` false positive: word alternatives (`cancel|close|back|no|dismiss|not now`) keep `(?=$|\b|\s)`; x-mark glyphs (`×|✕|✖|✗`) now require `(?=$|\s)` so `<button><span aria-hidden="true">×3</span>Destroyer</button>` stays `"click"`.
+- Added tests: "Notes"/"North" → click; `×3Destroyer` tile → click; `pointerType: "pen"` → no hover; `off()` cleanup removes the pointerover listener.
+- Synth graph cleanup: `renderRecipe` tracks the last-ending source and sets `onended = () => master.disconnect()`; empty recipes disconnect the master immediately.
+- Deleted dead exports `preloadAudio` (`audioEngine.ts`, zero production callers) and `uiUrl` (`audioManifest.ts`, only left in other folders' test mocks per instructions; `tsc` stays clean). `grep frontend/src` confirmed no production callers.
+- Dropped `RecipeHandle.oscillators` (use `sources`) and the test-only `RenderOptions.startAt` (fake context sets `currentTime` instead).
+- `pointerover` handler early-returns when `lastHovered?.contains(target)`; noise buffer cached per `BaseAudioContext` via `WeakMap` (1 s buffer, longer than any noise layer); fixed the stale "click = 0.5" comment in `uiSynthRecipes.ts`.
+- QA (in `frontend/`):
+  - `npx tsc --noEmit -p tsconfig.app.json` — No errors found.
+  - `npx eslint src/shared/audio` — No issues found.
+  - `npx vitest --run src/shared/audio` — PASS (30) FAIL (0).
+- Anti-vacuity:
+  - Reverted `CLOSE_LABEL` to the old combined lookahead → `soundForClick ... x-glyph labels give close` failed at `audio.test.ts:311: expected 'close' to be 'click'` (the `×3Destroyer` button). Restored → green.
+  - Removed the `onended`/disconnect block in `renderRecipe` → `renderRecipe disconnects the master gain...` failed at `audio.test.ts:579: expected null to be type of 'function'`. Restored → green.
+- Skipped: `docs/PROGRESS.md`; BottomHandDock QA (parallel builder owns it). Not committed.

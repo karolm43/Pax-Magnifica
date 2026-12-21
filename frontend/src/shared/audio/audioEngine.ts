@@ -67,6 +67,16 @@ export function sharedAudioContext(): AudioContext | null {
   return c;
 }
 
+/**
+ * Input of a channel's gain bus for synthesized node graphs. Null when WebAudio is locked
+ * (no player gesture yet) or the channel is muted — same gate as `playFile`.
+ */
+export function channelInput(channel: AudioChannel): GainNode | null {
+  const c = context();
+  if (!c || c.state !== "running" || channelVolume(channel) <= 0) return null;
+  return gains.get(channel) ?? null;
+}
+
 /** Ściszenie muzyki pod kwestię (1 = normalnie). */
 export function setMusicDuck(value: number): void {
   musicDuck = Math.max(0, Math.min(1, value));
@@ -88,11 +98,6 @@ function loadBuffer(url: string): Promise<AudioBuffer | null> {
     buffers.set(url, pending);
   }
   return pending;
-}
-
-/** Wczytuje próbki z wyprzedzeniem (np. dźwięki UI), żeby pierwszy klik nie czekał. */
-export function preloadAudio(urls: string[]): void {
-  for (const url of urls) void loadBuffer(url);
 }
 
 export type PlayOptions = { gain?: number; rate?: number };

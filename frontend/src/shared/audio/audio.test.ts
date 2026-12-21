@@ -1,9 +1,22 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Activity, ActivityAction, ActivityEntry } from "@/api/useBoardEditor";
 import { buildPlaylists, findMenuTheme, musicMoodOf, tracksFor } from "./music";
-import { soundForClick } from "./uiSounds";
+import {
+  installUiSounds,
+  playUi,
+  soundForClick,
+  soundForHover,
+  type UiSound,
+} from "./uiSounds";
+import { renderRecipe, playRecipe } from "./uiSynth";
+import { UI_SOUNDS, uiRecipe, type UiSynthRecipe } from "./uiSynthRecipes";
 import { battleLines, cuesForEntry, type CueContext } from "./voiceCues";
 import { buildVoiceBank, voiceCategory } from "./voices";
+
+vi.mock("./uiSynth", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./uiSynth")>();
+  return { ...actual, playRecipe: vi.fn(actual.playRecipe) };
+});
 
 function entry(over: Partial<Activity>): ActivityEntry {
   return {
@@ -258,5 +271,318 @@ describe("soundForClick", () => {
     expect(soundForClick(el("quiet"))).toBeNull();
     expect(soundForClick(el("drop"))).toBe("drop");
     expect(soundForClick(el("plain"))).toBeNull();
+  });
+
+  it("Cancel / Close / Back / No / Dismiss / Not now / x-glyph labels give close", () => {
+    document.body.innerHTML = `
+      <button id="cancel">Cancel</button>
+      <button id="close" aria-label="Close window"><span>x</span></button>
+      <a id="back" href="#">Back to game</a>
+      <button id="no">No</button>
+      <button id="dismiss">Dismiss</button>
+      <button id="notnow"><span>Not now</span></button>
+      <button id="x">×</button>
+      <button id="glyph" aria-label="✕"></button>
+      <button id="forced" data-sound="drop">Cancel</button>
+      <button id="backup">Backup</button>
+      <button id="confirm">Confirm</button>
+      <button id="letter">x</button>
+      <button id="notes">Notes</button>
+      <button id="north">North</button>
+      <button id="units"><span aria-hidden="true">×3</span>Destroyer</button>`;
+    const el = (id: string) => document.getElementById(id);
+    expect(soundForClick(el("cancel"))).toBe("close");
+    expect(soundForClick(el("close"))).toBe("close");
+    expect(soundForClick(el("back"))).toBe("close");
+    expect(soundForClick(el("no"))).toBe("close");
+    expect(soundForClick(el("dismiss"))).toBe("close");
+    expect(soundForClick(el("notnow"))).toBe("close");
+    expect(soundForClick(el("x"))).toBe("close");
+    expect(soundForClick(el("glyph"))).toBe("close");
+    // data-sound override wins over the label rule; non-word-prefix labels stay click.
+    expect(soundForClick(el("forced"))).toBe("drop");
+    expect(soundForClick(el("backup"))).toBe("click");
+    expect(soundForClick(el("confirm"))).toBe("click");
+    // A plain letter "x" is not an x-mark glyph.
+    expect(soundForClick(el("letter"))).toBe("click");
+    // "no" needs a word boundary; a "×3" unit badge is not a close glyph label.
+    expect(soundForClick(el("notes"))).toBe("click");
+    expect(soundForClick(el("north"))).toBe("click");
+    expect(soundForClick(el("units"))).toBe("click");
+  });
+});
+
+describe("UI synth recipes", () => {
+  it("has exactly one labelled recipe for every UiSound", () => {
+    const expected: UiSound[] = [
+      "hover",
+      "click",
+      "select",
+      "open",
+      "close",
+      "confirm",
+      "activate",
+      "draw",
+      "tech",
+      "relic",
+      "error",
+      "drop",
+      "transition",
+      "turn",
+      "notify",
+      "tick",
+    ];
+    const names = UI_SOUNDS.map((s) => s.name);
+    expect([...names].sort()).toEqual([...expected].sort());
+    expect(new Set(names).size).toBe(names.length);
+    for (const entry of UI_SOUNDS) {
+      expect(entry.label.trim().length).toBeGreaterThan(0);
+      expect(entry.recipe.layers.length).toBeGreaterThan(0);
+      expect(entry.recipe.duration).toBeGreaterThan(0);
+      for (const layer of entry.recipe.layers) {
+        expect((layer.delay ?? 0) + layer.attack + layer.decay).toBeLessThanOrEqual(
+          entry.recipe.duration + 1e-9,
+        );
+      }
+      expect(uiRecipe(entry.name)).toBe(entry.recipe);
+    }
+  });
+
+  it("hover sits below click in level; close/confirm rise above it", () => {
+    const peak = (r: UiSynthRecipe) => Math.max(...r.layers.map((l) => l.gain));
+    expect(peak(uiRecipe("hover"))).toBeLessThan(peak(uiRecipe("click")));
+    expect(peak(uiRecipe("close"))).toBeGreaterThanOrEqual(peak(uiRecipe("confirm")) * 0.8);
+    expect(peak(uiRecipe("confirm"))).toBeGreaterThan(peak(uiRecipe("click")));
+  });
+});
+
+describe("playUi", () => {
+  it("plays the synth recipe and no longer fetches UI sample files", () => {
+    const play = vi.mocked(playRecipe);
+    play.mockClear();
+    const now = vi.spyOn(performance, "now").mockReturnValue(100_000);
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    try {
+      playUi("click");
+      expect(play).toHaveBeenCalledWith(uiRecipe("click"), 1, expect.any(Number));
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      fetchSpy.mockRestore();
+      now.mockRestore();
+    }
+  });
+});
+
+describe("hover sounds", () => {
+  function pointerOver(el: Element, pointerType = "mouse") {
+    const event = new Event("pointerover", { bubbles: true });
+    Object.defineProperty(event, "pointerType", { value: pointerType });
+    el.dispatchEvent(event);
+  }
+
+  it("soundForHover picks clickables, skips disabled and data-sound=none", () => {
+    document.body.innerHTML = `
+      <button id="b"><span id="inner">x</span></button>
+      <div role="tab" id="t">tab</div>
+      <button id="dis" disabled>x</button>
+      <button id="ariaDis" aria-disabled="true">x</button>
+      <div data-sound="none"><button id="quiet">x</button></div>
+      <p id="plain">text</p>`;
+    const el = (id: string) => document.getElementById(id);
+    expect(soundForHover(el("inner"))).toBe(el("b"));
+    expect(soundForHover(el("t"))).toBe(el("t"));
+    expect(soundForHover(el("dis"))).toBeNull();
+    expect(soundForHover(el("ariaDis"))).toBeNull();
+    expect(soundForHover(el("quiet"))).toBeNull();
+    expect(soundForHover(el("plain"))).toBeNull();
+  });
+
+  it("installUiSounds plays hover once per clickable entry, not again while moving inside", () => {
+    document.body.innerHTML = `
+      <button id="a"><span id="inner">A</span></button>
+      <button id="b">B</button>`;
+    let clock = 1000;
+    const now = vi.spyOn(performance, "now").mockImplementation(() => clock);
+    const play = vi.mocked(playRecipe);
+    play.mockClear();
+    const off = installUiSounds();
+    try {
+      const a = document.getElementById("a")!;
+      const inner = document.getElementById("inner")!;
+      const b = document.getElementById("b")!;
+
+      pointerOver(a);
+      expect(play).toHaveBeenCalledTimes(1);
+      expect(play).toHaveBeenLastCalledWith(uiRecipe("hover"), 1, expect.any(Number));
+
+      // Moving inside the same clickable (and past the hover min-gap) must not re-fire.
+      clock += 500;
+      pointerOver(inner);
+      expect(play).toHaveBeenCalledTimes(1);
+
+      // Entering a different clickable fires again.
+      clock += 500;
+      pointerOver(b);
+      expect(play).toHaveBeenCalledTimes(2);
+
+      // Re-entering the first clickable fires again.
+      clock += 500;
+      pointerOver(a);
+      expect(play).toHaveBeenCalledTimes(3);
+    } finally {
+      off();
+      now.mockRestore();
+    }
+  });
+
+  it("ignores touch and pen pointers, disabled elements, data-sound=none and plain elements", () => {
+    document.body.innerHTML = `
+      <button id="b">B</button>
+      <button id="dis" disabled>D</button>
+      <div data-sound="none"><button id="quiet">Q</button></div>
+      <p id="plain">text</p>`;
+    const play = vi.mocked(playRecipe);
+    play.mockClear();
+    const clock = vi.spyOn(performance, "now").mockReturnValue(5000);
+    const off = installUiSounds();
+    try {
+      pointerOver(document.getElementById("b")!, "touch");
+      pointerOver(document.getElementById("b")!, "pen");
+      pointerOver(document.getElementById("dis")!, "mouse");
+      pointerOver(document.getElementById("quiet")!, "mouse");
+      pointerOver(document.getElementById("plain")!, "mouse");
+      expect(play).not.toHaveBeenCalled();
+    } finally {
+      off();
+      clock.mockRestore();
+    }
+  });
+
+  it("cleanup removes the pointerover listener", () => {
+    document.body.innerHTML = `<button id="b">B</button>`;
+    const play = vi.mocked(playRecipe);
+    play.mockClear();
+    const clock = vi.spyOn(performance, "now").mockReturnValue(6000);
+    const off = installUiSounds();
+    try {
+      off();
+      pointerOver(document.getElementById("b")!, "mouse");
+      expect(play).not.toHaveBeenCalled();
+    } finally {
+      clock.mockRestore();
+    }
+  });
+});
+
+describe("renderRecipe", () => {
+  class FakeParam {
+    value = 0;
+    setValueAtTime = vi.fn();
+    linearRampToValueAtTime = vi.fn();
+    exponentialRampToValueAtTime = vi.fn();
+  }
+  class FakeNode {
+    connect = vi.fn((dest: unknown) => dest);
+    disconnect = vi.fn();
+    onended: (() => void) | null = null;
+  }
+  class FakeOsc extends FakeNode {
+    type = "sine";
+    frequency = new FakeParam();
+    start = vi.fn();
+    stop = vi.fn();
+  }
+  class FakeFilter extends FakeNode {
+    type = "lowpass";
+    frequency = new FakeParam();
+    Q = new FakeParam();
+  }
+  class FakeGain extends FakeNode {
+    gain = new FakeParam();
+  }
+  class FakeSource extends FakeNode {
+    buffer: unknown = null;
+    start = vi.fn();
+    stop = vi.fn();
+  }
+
+  function fakeContext(currentTime = 0) {
+    const oscillators: FakeOsc[] = [];
+    const sources: FakeSource[] = [];
+    const gains: FakeGain[] = [];
+    const ctx = {
+      currentTime,
+      sampleRate: 48000,
+      destination: new FakeNode(),
+      createGain: () => {
+        const gain = new FakeGain();
+        gains.push(gain);
+        return gain;
+      },
+      createOscillator: () => {
+        const osc = new FakeOsc();
+        oscillators.push(osc);
+        return osc;
+      },
+      createBiquadFilter: () => new FakeFilter(),
+      createBufferSource: () => {
+        const src = new FakeSource();
+        sources.push(src);
+        return src;
+      },
+      createBuffer: (_channels: number, length: number, sampleRate: number) => ({
+        length,
+        sampleRate,
+        getChannelData: () => new Float32Array(length),
+      }),
+    };
+    return { ctx: ctx as unknown as BaseAudioContext, oscillators, sources, gains };
+  }
+
+  it("builds the expected oscillator count and ends within each recipe length", () => {
+    const startAt = 1;
+    for (const entry of UI_SOUNDS) {
+      const { ctx, oscillators, sources } = fakeContext(startAt);
+      const handle = renderRecipe(ctx, entry.recipe);
+      expect(oscillators.length).toBe(entry.recipe.layers.length);
+      expect(handle.endTime).toBeCloseTo(startAt + entry.recipe.duration, 5);
+      for (const osc of oscillators) {
+        expect(osc.start).toHaveBeenCalledTimes(1);
+        expect(osc.stop).toHaveBeenCalledTimes(1);
+        const stopAt = osc.stop.mock.calls[0]?.[0] as number;
+        expect(stopAt).toBeLessThanOrEqual(startAt + entry.recipe.duration + 1e-9);
+      }
+      for (const src of sources) {
+        const stopAt = src.stop.mock.calls[0]?.[0] as number;
+        expect(stopAt).toBeLessThanOrEqual(startAt + entry.recipe.duration + 1e-9);
+      }
+    }
+  });
+
+  it("confirm has two rising notes; a recipe with noise adds one buffer source", () => {
+    const confirm = fakeContext();
+    renderRecipe(confirm.ctx, uiRecipe("confirm"));
+    expect(confirm.oscillators.length).toBe(2);
+    expect(confirm.sources.length).toBe(0);
+
+    const drop = fakeContext();
+    renderRecipe(drop.ctx, uiRecipe("drop"));
+    expect(drop.sources.length).toBe(1);
+  });
+
+  it("disconnects the master gain when the last source ends, including empty recipes", () => {
+    const confirm = fakeContext();
+    renderRecipe(confirm.ctx, uiRecipe("confirm"));
+    const master = confirm.gains[0];
+    expect(master.disconnect).not.toHaveBeenCalled();
+    const last = confirm.oscillators.at(-1)!;
+    expect(last.onended).toBeTypeOf("function");
+    last.onended?.();
+    expect(master.disconnect).toHaveBeenCalledTimes(1);
+
+    const empty = fakeContext();
+    const emptyHandle = renderRecipe(empty.ctx, { duration: 0.05, layers: [] });
+    expect(emptyHandle.sources).toHaveLength(0);
+    expect(empty.gains[0].disconnect).toHaveBeenCalledTimes(1);
   });
 });

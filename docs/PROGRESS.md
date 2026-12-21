@@ -537,3 +537,12 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - `cardZoneLayering.test.ts` pins the centred formula, the 300px floor and that `--dock-w` does not read `--activity-w`; `docs/UI_DECISIONS.md` section (d) records the user decision (2026-12-21).
 - QA (in `frontend/`): `npx tsc --noEmit -p tsconfig.app.json` clean, eslint clean on `BottomHandDock` and `TurnControls`, vitest on `BottomHandDock` + `TurnControls` 27 files / 176 tests passed. Anti-vacuity: putting `--activity-w` back failed the formula pin; reverting the floor failed the floor pin.
 - Next: T-0848 uses `timingWord` for the new hand card look; T-0849 moves the turn panels and re-checks the gate row E slot sweep.
+
+## 2026-12-21 - T-0845 synthesized UI sounds and hover tick
+
+- Interface sounds are WebAudio recipes instead of Kenney files: `uiSynthRecipes.ts` (typed `SOUNDS` table, runtime `UI_SOUNDS`, `uiRecipe(name)`) and `uiSynth.ts` (`renderRecipe` builds oscillators, envelopes, optional low-pass and deterministic noise; `playRecipe` plays into the `"ui"` channel through the new `audioEngine.channelInput`). `uiSounds.ts` runs the recipes, so no `/static/extra/sfx/ui/` requests are made any more; the dead `preloadAudio` and `uiUrl` exports are deleted.
+- Quiet hover tick (`"hover"` added to `UiSound`): one capture `pointerover` listener, mouse only, played only when the closest clickable differs from the last one; `lastHovered?.contains(target)` stops it from re-firing while moving inside the same element.
+- Cancel / Close / Back / No / Dismiss / Not now and `×`/`✕`/`✖`/`✗` labels play the falling `"close"` sound (`soundForClick`; a `data-sound` override still wins). Word matches need a word boundary and glyphs need end of label or whitespace, so `Backup`, `Confirm`, `Notes` and a button reading `×3Destroyer` stay `"click"`.
+- Graphs disconnect when their last source ends (immediately for an empty recipe), the noise buffer is cached per `BaseAudioContext`, `CHANNEL_TRIM.ui` goes 0.35 -> 0.6, and `RecipeHandle.oscillators` plus the test-only `RenderOptions.startAt` are dropped.
+- QA (in `frontend/`): `npx tsc --noEmit -p tsconfig.app.json` clean, `npx eslint src/shared/audio` clean, `npx vitest --run src/shared/audio` 30 passed. Anti-vacuity: reverting the `CLOSE_LABEL` lookahead failed the glyph test; removing the `onended` disconnect failed the cleanup test.
+- Next: T-0846 `/dev/sounds` page; BottomHandDock QA and the commit stay with the orchestrator.

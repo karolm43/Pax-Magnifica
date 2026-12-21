@@ -78,7 +78,9 @@ export const useAudioSettings = create<Store>((setState, get) => ({
 const CHANNEL_TRIM: Record<AudioChannel, number> = {
   music: 0.6,
   voices: 0.8,
-  ui: 0.35,
+  // Synthesized UI recipes (T-0845) peak at 0.5 for click; 0.6 keeps the default mix audible
+  // and quiet, matching the old Kenney file loudness at 0.35 after normalization.
+  ui: 0.6,
   effects: 0.6,
 };
 
