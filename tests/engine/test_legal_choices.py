@@ -542,7 +542,7 @@ def test_spend_at_least_card_is_answered_with_a_payment(
 ) -> None:
     """The default (first) candidate pays the cost - it used to answer 0 and be rejected."""
     state = _pirate_state(table, base, pid, trade_goods=5)
-    previous = board_graph._PROVIDER
+    previous = board_graph.grid_provider()
     board_graph.bind_grid_provider(lambda: table.ctx().grid)
     try:
         plays = [
@@ -565,7 +565,7 @@ def test_spend_at_least_card_is_not_offered_without_money(
 ) -> None:
     """Nothing to spend = no candidate (the card is not playable), never an answer of 0."""
     state = _pirate_state(table, base, pid, trade_goods=0)
-    previous = board_graph._PROVIDER
+    previous = board_graph.grid_provider()
     board_graph.bind_grid_provider(lambda: table.ctx().grid)
     try:
         plays = [
@@ -1582,3 +1582,56 @@ def test_param_variants_use_a_stack_source_up_to_its_count() -> None:
     assert two in answers
     for variant in variants:
         assert oi.validate_params(inputs, variant) == variant
+
+
+# ------------------------------------------------------------------ Offer answers: multi picks
+
+
+@pytest.mark.parametrize("cc_reinf", [0, 1])
+def test_norr_supremacy_offer_answers_a_multi_select_prerequisite_skip(
+    table: BotTable, base: GameState, pid: str, cc_reinf: int
+) -> None:
+    """T-0829: a mandatory offer whose only legal answer needs a multi-select pick.
+
+    N'orr Supremacy (Sardakk) researches Fighter II (prerequisites GB) by burning a
+    BIOTIC-specialty planet in its ``skips`` multi (min 0, max 1). With the minimal answer
+    (empty multi) core refuses every candidate, so the REACTION window on ``combat.won:after``
+    never closed and the table stalled (official 4p seed 201, gate row D). With reinforcements
+    available the minimal reward is a command token and ``skips`` is hidden behind ``when``
+    until the reward choice is research - the pick must still be combined with that choice.
+    """
+    from src.core import breakthrough, triggers
+    from src.core.game_events import GameEvent, Moment
+
+    state = _action_state(base, pid)
+    state.players[pid].faction = "sardakk"
+    state.players[pid].technologies = ["gd"]  # one PROPULSION; Fighter II also needs BIOTIC
+    state.players[pid].cc_reinf = cc_reinf
+    assert breakthrough.unlock_breakthrough(state, table.registry, pid) is not None
+    state.pending_offers = []
+    state.pending_window = None
+    grid = table.ctx().grid
+    system = SystemState(
+        position=SPECIALTY_POSITION, system_id=grid.system_id_at(SPECIALTY_POSITION)
+    )
+    state.systems[SPECIALTY_POSITION] = system
+    system.planet_owners["newalbion"] = pid  # ready BIOTIC specialty covers the missing symbol
+    opponent = next(player for player in state.players if player != pid)
+    triggers.fire(
+        state, GameEvent.COMBAT_WON, Moment.AFTER, subject=pid,
+        ctx={"kind": "space", "position": SPECIALTY_POSITION, "winner": pid, "planet": "",
+             "attacker": pid, "defender": opponent},
+    )
+    assert [offer.player_id for offer in state.pending_offers] == [pid]
+    assert state.pending_window is not None
+    assert state.pending_window.window_type is WindowType.REACTION
+
+    accepts = [a for a in _candidates(table, state, pid) if isinstance(a, act.OfferAccept)]
+
+    assert any(a.params.get("skips") == ["newalbion"] for a in accepts), accepts
+    answer = next(a for a in accepts if a.params.get("skips") == ["newalbion"])
+    assert answer.params.get("reward") == "tech:ff2"
+    after = apply_and_settle(state, table.ctx(), answer)
+
+    assert "ff2" in after.players[pid].technologies
+    assert after.pending_window is None

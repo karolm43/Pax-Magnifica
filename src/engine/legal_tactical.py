@@ -375,25 +375,54 @@ def _card_plays(obs: Observation, ctx: EngineContext, *, reaction: bool) -> list
     return result
 
 
+def _plain_multi_picks(
+    spec: dict[str, Any],
+    options: list[Any],
+    minimum: int,
+    params: dict[str, Any],
+    limit: int,
+) -> list[list[Any]]:
+    """Single-option picks (spread up to ``limit``) and the first ``max`` options of a plain multi.
+
+    ``baseMax`` is the strict limit until the answer opts in to spending commodities as trade
+    goods (``offer_inputs._maximum``). Exact-count fields (``min == max``) add nothing beyond
+    the minimal answer; a single pick is only legal when ``minimum <= 1 <= maximum``.
+    """
+    maximum = (
+        int(spec["baseMax"])
+        if "baseMax" in spec and not spend_scope.chosen(params)
+        else int(spec.get("max", len(options)) or 0)
+    )
+    picks: list[list[Any]] = []
+    if minimum <= 1 <= maximum:
+        picks.extend([value] for value in _spread(options, limit))
+    if maximum > minimum:
+        picks.append(options[:maximum])
+    return picks
+
+
 def param_variants(
     inputs: list[dict[str, Any]], limit: int = _MAX_CARD_VARIANTS
 ) -> list[dict[str, Any]]:
     """Several valid form answers, the minimal one first: each choice input varied on its own
     (up to ``limit`` options spread over its list), the rest minimal
     (``offer_inputs.minimal_params``: one branch of an "A or B" group, dependent fields only
-    when they apply), number maxima, one all-last-options answer. A ``merge=True`` choice
-    spreads its object value into the parameters, exactly like the UI (``useActionCard.ts``) -
-    without it cards such as Reactor Meltdown get no ``planet``/``owner`` and are always
-    rejected."""
+    when they apply), number maxima, one all-last-options answer, then plain multi-select picks
+    (including multis a choice answer makes applicable). A ``merge=True`` choice spreads its
+    object value into the parameters, exactly like the UI (``useActionCard.ts``) - without it
+    cards such as Reactor Meltdown get no ``planet``/``owner`` and are always rejected."""
     base = offer_inputs.minimal_params(inputs)
     variants: list[dict[str, Any]] = [_merged_params(inputs, base)]
+    raw_variants: list[dict[str, Any]] = [base]
 
     def add(fixed: dict[str, Any]) -> None:
         if len(variants) >= _MAX_VARIANTS:
             return
-        variant = _merged_params(inputs, offer_inputs.minimal_params(inputs, fixed))
+        raw = offer_inputs.minimal_params(inputs, fixed)
+        variant = _merged_params(inputs, raw)
         if variant not in variants:
             variants.append(variant)
+            raw_variants.append(raw)
 
     # "Assign exactly N hits" number forms: ONE legal distribution over their unit banks
     # (T-0227). The fields are not independent - a unit that used Sustain Damage cannot then
@@ -407,8 +436,10 @@ def param_variants(
     for spec in inputs:
         if spec.get("kind") != "multi" or spec.get("key") not in base:
             continue
-        for answer in _capped_selections(spec):
-            add({str(spec["key"]): answer})
+        key = str(spec["key"])
+        if spec.get("capGroups"):
+            for answer in _capped_selections(spec):
+                add({key: answer})
 
     choices = [
         s for s in inputs
@@ -445,6 +476,29 @@ def param_variants(
             add({key: answer})
     if len(choices) > 1:  # one combined answer: the last option of every choice
         add({str(s["key"]): s["options"][-1]["value"] for s in choices})
+    # Plain multi-selects (N'orr Supremacy's prerequisite skips, Discretionary Spending) come
+    # LAST so the variants above keep their exact prefix/order and the 16 cap. A mandatory
+    # offer that only resolves with a pick was never answerable (T-0829): try each spread
+    # single option, then the first ``max``. A multi hidden behind a ``when`` choice (absent
+    # from the minimal answer) is varied on top of that variant's choice answer.
+    prior = list(raw_variants)
+    for spec in inputs:
+        if spec.get("kind") != "multi" or spec.get("capGroups"):
+            continue
+        key = str(spec["key"])
+        options = [o["value"] for o in spec.get("options") or []]
+        minimum = int(spec.get("min", 0) or 0)
+        if key in base:
+            for pick in _plain_multi_picks(spec, options, minimum, base, limit):
+                add({key: pick})
+        else:
+            for variant in prior:
+                if key not in variant:
+                    continue
+                for pick in _plain_multi_picks(
+                    spec, options, minimum, variant, limit
+                ):
+                    add({**variant, key: pick})
     return variants
 
 

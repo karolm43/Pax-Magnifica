@@ -323,6 +323,112 @@ def test_offer_variants_vary_every_choice_and_spread_long_option_lists() -> None
     assert len(set(seconds)) >= 4
 
 
+def test_offer_variants_try_multi_select_picks_for_a_norr_supremacy_form() -> None:
+    """T-0829: N'orr Supremacy's mandatory offer needs a prerequisite skip in ``skips``
+    (min 0, max 1); the generator only answered the empty multi, so core refused every answer."""
+    inputs = [
+        offer_inputs.choice(
+            "reward",
+            "N'orr Supremacy",
+            [offer_inputs.option("tech:ff2", "Fighter II - research")],
+            always=True,
+        ),
+        offer_inputs.multi(
+            "skips",
+            "Skips: exhaust to ignore a prerequisite (research only)",
+            [offer_inputs.option("newalbion", "New Albion - skips 1 prerequisite")],
+            0,
+            1,
+        ),
+    ]
+
+    variants = offer_param_variants(inputs)
+
+    assert variants[0] == {"reward": "tech:ff2", "skips": []}
+    assert {"reward": "tech:ff2", "skips": ["newalbion"]} in variants
+    for variant in variants:
+        assert offer_inputs.validate_params(inputs, variant) == variant
+
+
+def test_offer_variants_pick_single_options_and_first_max_of_a_plain_multi() -> None:
+    """A plain multi yields every (spread) single pick and one first-``max`` pick, minimal first."""
+    options = [offer_inputs.option(value, value.upper()) for value in ("a", "b", "c", "d")]
+    inputs = [offer_inputs.multi("pick", "Pick", options, 0, 2)]
+
+    variants = offer_param_variants(inputs)
+
+    assert [variant["pick"] for variant in variants] == [
+        [], ["a"], ["b"], ["c"], ["d"], ["a", "b"],
+    ]
+    # Exact-count multi (min == max): only the minimal pick, never extra invalid sizes.
+    assert offer_param_variants([offer_inputs.multi("pick", "Pick", options, 2, 2)]) == [
+        {"pick": ["a", "b"]}
+    ]
+
+
+def test_offer_variants_combine_a_dependent_multi_with_the_choice_that_enables_it() -> None:
+    """Reinforcements > 0: minimal reward is a command token, so ``skips`` is hidden by
+    ``when_not_in`` until reward is ``tech:*`` (N'orr Supremacy, Discretionary Spending shape)."""
+    tokens = ("cc:tactical", "cc:fleet", "cc:strategic")
+    inputs = [
+        offer_inputs.choice(
+            "reward",
+            "N'orr Supremacy",
+            [
+                *[offer_inputs.option(token, token) for token in tokens],
+                offer_inputs.option("tech:ff2", "Fighter II - research"),
+            ],
+            always=True,
+        ),
+        offer_inputs.multi(
+            "skips",
+            "Skips: exhaust to ignore a prerequisite (research only)",
+            [offer_inputs.option("newalbion", "New Albion - skips 1 prerequisite")],
+            0,
+            1,
+            when=offer_inputs.when_not_in("reward", *tokens),
+        ),
+    ]
+
+    variants = offer_param_variants(inputs)
+
+    assert variants[0] == {"reward": "cc:tactical"}
+    assert {"reward": "tech:ff2", "skips": ["newalbion"]} in variants
+    for variant in variants:
+        assert offer_inputs.validate_params(inputs, variant) == variant
+
+
+def test_offer_variants_cap_keeps_choice_and_number_variants_before_multi_picks() -> None:
+    """Plain multi picks come last: a form already at the 16-variant cap keeps its prefix."""
+    inputs = [
+        *[
+            offer_inputs.choice(
+                f"c{index}",
+                f"C{index}",
+                [offer_inputs.option(str(value), str(value)) for value in range(4)],
+            )
+            for index in range(4)
+        ],
+        offer_inputs.number("n1", "N1", 0, 1),
+        offer_inputs.number("n2", "N2", 0, 1),
+        offer_inputs.multi(
+            "pick",
+            "Pick",
+            [offer_inputs.option("a", "A"), offer_inputs.option("b", "B")],
+            0,
+            1,
+        ),
+    ]
+
+    variants = offer_param_variants(inputs)
+
+    assert len(variants) == 16
+    assert variants[13]["n1"] == 1
+    assert variants[14]["n2"] == 1
+    assert variants[15]["c0"] == "3" and variants[15]["c3"] == "3"
+    assert all(variant["pick"] == [] for variant in variants)
+
+
 def test_card_variants_merge_object_choice_like_the_ui() -> None:
     """Reactor Meltdown & co.: the choice's object value becomes top-level parameters.
 
