@@ -269,7 +269,7 @@ def _vault_inputs(state: GameState, registry: StaticDataRegistry, pid: str, _p: 
         options.extend(
             oi.option(f"mech:{planet}", "Place 1 mech on " + card_labels.describe_planet(
                 state, registry, planet
-            ))
+            ), ref=("planet", planet))
             for planet in _unit_planets(state, pid)
         )
     inputs = [oi.choice("choice", "Imperial Arms Vault", options)]
@@ -279,6 +279,8 @@ def _vault_inputs(state: GameState, registry: StaticDataRegistry, pid: str, _p: 
             oi.option(
                 f"{position}|{zone}",
                 "Move the mech from " + card_labels.describe_planet(state, registry, zone),
+                meta={"position": position, "planet": zone},
+                ref=("planet", zone),
             )
             for position, zone in sources
         ]
@@ -401,22 +403,61 @@ def _acropolis_label(
     return f"Ready {what} ({who})"
 
 
+_ACROPOLIS_KIND_LABELS = {
+    "planet": "Planet",
+    "tech": "Technology",
+    "relic": "Relic",
+    "legendary": "Legendary ability",
+    "leader": "Leader",
+    "breakthrough": "Breakthrough",
+}
+# One single-kind field per kind, keyed by the kind itself (T-0862), so a planet pick
+# is a map pick and techs/relics/leaders stay chips/trees.
+# Option ``ref`` kinds for the map/tree classification (frontend ``optionKinds``); a
+# breakthrough has no map/tree target, so it stays a plain chip.
+_ACROPOLIS_REFS = {
+    "planet": "planet",
+    "tech": "tech",
+    "relic": "relic",
+    "legendary": "planet",
+    "leader": "leader",
+}
+
+
 def _acropolis_inputs(
     state: GameState, registry: StaticDataRegistry, _pid: str, planet: str
 ) -> Inputs:
     targets = _acropolis_targets(state, registry, planet)
-    inputs: Inputs = [
-        oi.choice(
-            "target", "Component to ready",
-            [
-                oi.option(
-                    f"{kind}|{owner}|{ident}",
-                    _acropolis_label(state, registry, kind, owner, ident),
-                )
-                for kind, owner, ident in targets
-            ],
+    kinds = [kind for kind in _ACROPOLIS_KIND_LABELS if any(t[0] == kind for t in targets)]
+    # A single available kind needs no ``kind`` picker: its field shows at once (T-0862
+    # attempt 2). With several kinds, ``kind`` gates each kind's own field via ``when``.
+    multi_kind = len(kinds) > 1
+    inputs: Inputs = []
+    if multi_kind:
+        inputs.append(
+            oi.choice(
+                "kind", "Component to ready",
+                [oi.option(kind, _ACROPOLIS_KIND_LABELS[kind]) for kind in kinds],
+            )
         )
-    ]
+    for kind in kinds:
+        ref_kind = _ACROPOLIS_REFS.get(kind)
+        inputs.append(
+            oi.choice(
+                kind,
+                f"{_ACROPOLIS_KIND_LABELS[kind]} to ready",
+                [
+                    oi.option(
+                        f"{k}|{owner}|{ident}",
+                        _acropolis_label(state, registry, k, owner, ident),
+                        ref=(ref_kind, ident) if ref_kind else None,
+                    )
+                    for k, owner, ident in targets
+                    if k == kind
+                ],
+                when=oi.when_in("kind", kind) if multi_kind else None,
+            )
+        )
     # A costly technology (PAX Hyper Metabolism) shows its payment only when chosen.
     blocks: dict[tuple[str, int], list[str]] = {}
     for kind, owner, ident in targets:
@@ -429,7 +470,7 @@ def _acropolis_inputs(
         values = [f"tech|{owner}|{ident}" for ident in idents]
         inputs += payment.ready_payment_inputs(
             state, registry, owner, idents,
-            when=oi.when_in("target", *values),
+            when=oi.when_in("tech", *values),
         )
     return inputs
 
@@ -437,10 +478,23 @@ def _acropolis_inputs(
 def _acropolis(
     state: GameState, registry: StaticDataRegistry, _pid: str, planet: str, params: Params
 ) -> None:
-    kind, _, rest = str(params.get("target", "")).partition("|")
+    # Old saves answered one combined ``target`` (``kind|owner|ident``); the split form
+    # (T-0862) answers ``kind`` + the kind's own field (``planet``/``tech``/...), each
+    # value still in the combined format. Both resolve to the same triple.
+    raw = str(params.get("target", ""))
+    field_key = "target" if raw else "kind"
+    if not raw:
+        for kind_key in _ACROPOLIS_KIND_LABELS:
+            if params.get(kind_key):
+                raw = str(params[kind_key])
+                field_key = kind_key
+                break
+    kind, _, rest = raw.partition("|")
     owner, _, ident = rest.partition("|")
     if (kind, owner, ident) not in _acropolis_targets(state, registry, planet):
-        raise ValueError("Choose an exhausted component that is not a strategy card ('target').")
+        raise ValueError(
+            f"Choose an exhausted component that is not a strategy card ('{field_key}')."
+        )
     if kind == "planet":
         exhaust.ready_planets(state, owner, [ident])
     elif kind == "tech":
@@ -1134,32 +1188,68 @@ def _domna_moves(
     return moves
 
 
+def _domna_ship_key(source: str) -> str:
+    return f"ship_{source}"
+
+
+def _domna_dest_key(source: str, base_type: str) -> str:
+    return f"dest_{source}_{base_type}"
+
+
 def _domna_inputs(state: GameState, registry: StaticDataRegistry, pid: str, _p: str) -> Inputs:
-    """One option per legal move (``"<source>|<ship>|<destination>"``), like The Acropolis:
-    every answer the form can produce is a legal move by construction."""
+    """Split fields (T-0862): source system (map) -> ship (chips) -> destination system
+    (map). Each step is a dependent field (``when=``) holding only the choices that are
+    legal after the previous answer, so every answer the form can produce is a legal move
+    by construction. The old combined ``move`` value (``"<source>|<ship>|<destination>"``)
+    is still accepted by the effect (``_domna``) for old saves/effect calls."""
     moves = _domna_moves(state, registry, pid)
-    positions = {source for source, _, _ in moves} | {dest for _, _, dest in moves}
-    ship_types = {base_type for _, base_type, _ in moves}
+    positions = sorted({source for source, _, _ in moves} | {dest for _, _, dest in moves})
     labels = {
         position: card_labels.describe_system(state, registry, position)
         for position in positions
     }
-    ship_names = {
-        base_type: unit_name(state, registry, pid, base_type) for base_type in ship_types
-    }
-    return [
+    by_source: dict[str, dict[str, list[str]]] = {}
+    for source, base_type, destination in moves:
+        by_source.setdefault(source, {}).setdefault(base_type, []).append(destination)
+    inputs: Inputs = [
         oi.choice(
-            "move", "Ship to place in an adjacent system",
+            "source", "System with the ship to move",
             [
-                oi.option(
-                    f"{source}|{base_type}|{destination}",
-                    f"Move 1 {ship_names[base_type]} from {labels[source]} to "
-                    f"{labels[destination]}",
-                )
-                for source, base_type, destination in moves
+                oi.option(source, labels[source], meta={"position": source})
+                for source in sorted(by_source)
             ],
         )
     ]
+    for source in sorted(by_source):
+        ship_key = _domna_ship_key(source)
+        inputs.append(
+            oi.choice(
+                ship_key, "Ship to move",
+                [
+                    oi.option(
+                        base_type,
+                        f"Move 1 {unit_name(state, registry, pid, base_type)}",
+                    )
+                    for base_type in sorted(by_source[source])
+                ],
+                when=oi.when_in("source", source),
+            )
+        )
+        for base_type in sorted(by_source[source]):
+            inputs.append(
+                oi.choice(
+                    _domna_dest_key(source, base_type), "Adjacent system",
+                    [
+                        oi.option(
+                            destination, labels[destination],
+                            meta={"position": destination},
+                        )
+                        for destination in sorted(set(by_source[source][base_type]))
+                    ],
+                    when=oi.when_in(ship_key, base_type),
+                )
+            )
+    return inputs
 
 
 def _domna(
@@ -1167,8 +1257,15 @@ def _domna(
 ) -> None:
     """Fractal Gate: remove 1 of your ships and place that unit in an adjacent system
     without another player's ships (R60 60.7)."""
-    source, _, rest = str(params.get("move", "")).partition("|")
-    base_type, _, destination = rest.partition("|")
+    combined = str(params.get("move", ""))
+    if combined:
+        source, _, rest = combined.partition("|")
+        base_type, _, destination = rest.partition("|")
+    else:
+        # Split form (T-0862): source + that source's ship field + that pair's destination.
+        source = str(params.get("source", ""))
+        base_type = str(params.get(_domna_ship_key(source), ""))
+        destination = str(params.get(_domna_dest_key(source, base_type), ""))
     grid = _domna_grid(state, registry)
     source_system = state.systems.get(source)
     legal = (
@@ -1183,7 +1280,7 @@ def _domna(
     if not legal:
         raise ValueError(
             "Choose 1 of your ships and an adjacent system that does not contain another "
-            "player's ships ('move')."
+            "player's ships ('source')."
         )
     unit_ops.transfer_units(
         state, state.systems[source], "space",

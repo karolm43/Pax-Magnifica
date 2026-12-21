@@ -291,7 +291,10 @@ def _explore_options(
             continue
         if not exploration.explorable(registry, planet, state):
             continue
-        options.append(_option(f"planet:{planet}", f"Planet {planet} (contains your units)"))
+        options.append(_option(
+            f"planet:{planet}", f"Planet {planet} (contains your units)",
+            ref=("planet", planet),
+        ))
     return options
 
 

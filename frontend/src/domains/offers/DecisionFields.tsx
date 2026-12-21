@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { IconCoins } from "@tabler/icons-react";
 import {
   activeInputs,
@@ -548,6 +548,10 @@ export function DecisionFields({
   // own); with every field full it stays on the last one. A field hidden by ``when`` hands the
   // pick to the first field that is not full.
   const [activeMapKey, setActiveMapKey] = useState<string | null>(firstOpenMapKey);
+  // Map-field keys seen at the previous effect run: a NEWLY APPEARED open field (behind a
+  // non-map dependent answer) is what hands the map over - never a field the player just
+  // claimed back through "Pick on map", even when that field is already full.
+  const knownMapKeys = useRef(new Set(mapFields.map((input) => input.key)));
   const nextOpenMapKey = (from: string): string | null => {
     const at = mapFields.findIndex((input) => input.key === from);
     return (
@@ -571,10 +575,22 @@ export function DecisionFields({
     }
   };
   // A field hidden by ``when`` (or a replaced input list) must not leave the map on a stale key.
+  // And when a NEW open map field appears behind a non-map dependent answer (Fractal Gate:
+  // source on the map -> ship chip -> destination appears while the map still sits on the
+  // filled source field, T-0862 attempt 2), a full current field hands over to it.
   useEffect(() => {
-    setActiveMapKey((current) =>
-      current !== null && mapFieldByKey.has(current) ? current : firstOpenMapKey(),
+    const appeared = mapFields.find(
+      (input) => !knownMapKeys.current.has(input.key) && !isMapFieldFull(input, values[input.key]),
     );
+    knownMapKeys.current = new Set(mapFields.map((input) => input.key));
+    setActiveMapKey((current) => {
+      if (current === null || !mapFieldByKey.has(current)) return firstOpenMapKey();
+      const field = mapFieldByKey.get(current);
+      if (appeared && field && isMapFieldFull(field, values[current])) {
+        return nextOpenMapKey(current) ?? appeared.key;
+      }
+      return current;
+    });
     // ``mapFields`` follows ``inputs``; ``values`` is only read when the field set changes.
   }, [mapFields, values]);
   // Przeniesienia planeta -> planeta (Bioplasmosis): jeden wybór na mapie w miejscu pierwszego.

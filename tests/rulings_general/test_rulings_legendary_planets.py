@@ -50,7 +50,10 @@ def test_acropolis_readies_a_component_in_another_players_play_area(
     state.players["p2"].technologies = ["sc"]
     state.players["p2"].exhausted_technologies = ["sc"]
     offer_id = _end_turn_offer(state)
-    done = triggers.accept_offer(state, "p1", offer_id, {"target": "tech|p2|sc"})
+    # T-0862: the Acropolis form split into ``kind`` + the kind's field (same combined value).
+    done = triggers.accept_offer(
+        state, "p1", offer_id, {"kind": "tech", "tech": "tech|p2|sc"}
+    )
     assert done.players["p2"].exhausted_technologies == []
 
 

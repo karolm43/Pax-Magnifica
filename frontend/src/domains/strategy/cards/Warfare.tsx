@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { IconCheck, IconTarget } from "@tabler/icons-react";
+import { useAppStore, type ActivationAsk } from "@/state/appStore";
 import { ConfirmButton, Hint, PoolDistributor, PromptShell } from "../PromptParts";
 import { useMapPick } from "../mapPick";
 import { num, strList, type PoolSplit } from "../strategyPrompt";
@@ -69,17 +70,45 @@ function Redistribute({
 }
 
 /**
- * Wybór systemu do darmowej akcji taktycznej: wszystkie systemy świecą na mapie, klik od
- * razu aktywuje (jak zwykła aktywacja), ale przez krok karty - bez żetonu i bez puli.
- * Nie używamy trybu aktywacji z TurnControls: tamten wywołuje zwykłą aktywację, którą
- * silnik odrzuca („already took an action"), bo akcją tej tury jest już Warfare.
+ * Wybór systemu do darmowej akcji taktycznej: wszystkie systemy świecą na mapie, a klik
+ * pokazuje bombel potwierdzenia aktywacji w wariancie Warfare (T-0862: „Activate <system>
+ * with Warfare? No command token is placed") - dopiero Activate wysyła krok karty, Cancel
+ * nic nie wysyła. Nie używamy trybu aktywacji z TurnControls: tamten wywołuje zwykłą
+ * aktywację, którą silnik odrzuca („already took an action"), bo akcją tej tury jest już
+ * Warfare.
  */
 function ActivateDock({ prompt, shell, busy, submit }: PrimaryViewProps) {
   const systems = strList(prompt.options.systems);
-  useMapPick("system", systems, (position) => submit({ system: position }), {
-    hue: shell.hue,
-    enabled: !busy,
-  });
+  const askActivation = useAppStore((s) => s.askActivation);
+  const pendingAsk = useRef<ActivationAsk | null>(null);
+  // Unmounting with the bubble open cancels it, so a later Activate can never post from
+  // an unmounted surface (same rule as ``useConfirmAndActivate``).
+  useEffect(
+    () => () => {
+      const asked = pendingAsk.current;
+      pendingAsk.current = null;
+      if (asked && useAppStore.getState().activationAsk === asked) {
+        useAppStore.getState().cancelActivationAsk();
+      }
+    },
+    [],
+  );
+  useMapPick(
+    "system",
+    systems,
+    (position) => {
+      if (busy) return;
+      const answer = askActivation(position, undefined, { warfare: true });
+      pendingAsk.current = useAppStore.getState().activationAsk;
+      void answer.then((ok) => {
+        if (ok) submit({ system: position });
+      });
+    },
+    {
+      hue: shell.hue,
+      enabled: !busy,
+    },
+  );
   return (
     <PromptShell
       hue={shell.hue}
@@ -89,9 +118,9 @@ function ActivateDock({ prompt, shell, busy, submit }: PrimaryViewProps) {
       subtitle="Tactical action - no command token"
     >
       <Hint>
-        <IconTarget size={14} aria-hidden="true" /> <b>Click any system on the map</b> to
-        activate it. No command token is placed (even if yours is already there) and your
-        tactic pool is not spent.
+        <IconTarget size={14} aria-hidden="true" /> <b>Click any system on the map</b> and
+        confirm with Warfare. No command token is placed (even if yours is already there)
+        and your tactic pool is not spent.
       </Hint>
     </PromptShell>
   );

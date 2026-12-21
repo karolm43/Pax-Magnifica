@@ -244,6 +244,8 @@ export type ActivationAsk = {
   position: string;
   x: number | null;
   y: number | null;
+  /** Warfare primary variant (T-0862): no command token is placed, already-tokened systems allowed. */
+  warfare?: boolean;
 };
 
 type AppStore = {
@@ -292,6 +294,7 @@ type AppStore = {
   askActivation: (
     position: string,
     point?: { x: number; y: number },
+    options?: { warfare?: boolean },
   ) => Promise<boolean>;
   /** Answers the open activation ask (Activate = true, Cancel/close = false). */
   answerActivation: (ok: boolean) => void;
@@ -635,7 +638,7 @@ export const useAppStore = create<AppStore>((set, get) => {
       ),
     clearActivateRequest: () => set({ activateRequest: null }),
     activationAsk: null,
-    askActivation: (position, point) => {
+    askActivation: (position, point, options) => {
       // A new ask replaces the old bubble: the previous question is a Cancel.
       settleActivation(false);
       return new Promise<boolean>((resolve) => {
@@ -645,6 +648,7 @@ export const useAppStore = create<AppStore>((set, get) => {
             position,
             x: point?.x ?? null,
             y: point?.y ?? null,
+            ...(options?.warfare ? { warfare: true } : {}),
           },
         });
       });

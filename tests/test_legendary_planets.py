@@ -85,6 +85,16 @@ def _end_turn_offer(state: GameState, player: str = "p1") -> str:
     return state.pending_offers[0].id
 
 
+def _offer_inputs(
+    state: GameState, offer_id: str, registry: StaticDataRegistry
+) -> list[dict[str, Any]]:
+    """The inputs the engine validates the answer against (T-0862 shape checks)."""
+    offer = next(o for o in state.pending_offers if o.id == offer_id)
+    hook = rules_hooks.hook_by_seq(offer.hook_seq)
+    assert hook is not None and hook.inputs is not None
+    return hook.inputs(state, registry, offer.player_id, offer.ctx)
+
+
 def _pass_offer(state: GameState, player: str = "p1") -> str:
     ctx = {"player": player}
     triggers.fire(state, GameEvent.PLAYER_PASSED, Moment.WHEN, subject=player, ctx=ctx)
@@ -250,9 +260,87 @@ def test_acropolis_readies_another_component_of_any_player(registry: StaticDataR
     state.players["p2"].exhausted_technologies = ["sc"]
     state.players["p2"].technologies = ["sc"]
     offer_id = _end_turn_offer(state)
-    done = triggers.accept_offer(state, "p1", offer_id, {"target": "tech|p2|sc"})
+    done = triggers.accept_offer(
+        state, "p1", offer_id, {"kind": "tech", "tech": "tech|p2|sc"}
+    )
     assert done.players["p2"].exhausted_technologies == []
     assert "emelpar" in done.players["p1"].exhausted_legendaries
+
+
+def test_hopes_end_mech_options_carry_planet_refs(registry: StaticDataRegistry) -> None:
+    """T-0862: the mech options classify as a map pick (planet ``ref``), the draw stays a chip."""
+    state = _state(registry, owned=("hopesend",))
+    offer_id = _end_turn_offer(state)
+    inputs = _offer_inputs(state, offer_id, registry)
+    choice = next(i for i in inputs if i["key"] == "choice")
+    by_value = {o["value"]: o for o in choice["options"]}
+    assert by_value["mech:hopesend"]["meta"]["ref"] == {"kind": "planet", "id": "hopesend"}
+    assert "ref" not in by_value["card"].get("meta", {})
+
+
+def test_hopes_end_board_mech_sources_carry_planet_refs(
+    registry: StaticDataRegistry,
+) -> None:
+    """Empty mech reserve: the ``from`` options point at their planets on the map too."""
+    state = _state(registry, owned=("hopesend",))
+    state.systems["102"].planet_owners["x"] = "p1"
+    state.systems["102"].planet_units["x"] = {"p1": {"mech": 4}}
+    offer_id = _end_turn_offer(state)
+    inputs = _offer_inputs(state, offer_id, registry)
+    from_field = next(i for i in inputs if i["key"] == "from")
+    option = next(o for o in from_field["options"] if o["value"] == "102|x")
+    assert option["meta"]["ref"] == {"kind": "planet", "id": "x"}
+    assert option["meta"]["position"] == "102"
+
+
+def test_acropolis_splits_into_single_kind_fields(registry: StaticDataRegistry) -> None:
+    """T-0862: kind first, then one dependent field per kind; planets carry a planet ref."""
+    state = _state(registry, owned=("emelpar",))
+    state.players["p2"].exhausted_planets = ["x"]
+    state.players["p2"].exhausted_technologies = ["sc"]
+    state.players["p2"].technologies = ["sc"]
+    offer_id = _end_turn_offer(state)
+    inputs = _offer_inputs(state, offer_id, registry)
+    by_key = {i["key"]: i for i in inputs}
+    kinds = {o["value"] for o in by_key["kind"]["options"]}
+    assert {"planet", "tech"} <= kinds
+    assert by_key["planet"]["when"] == {"key": "kind", "in": ["planet"]}
+    planet_option = by_key["planet"]["options"][0]
+    assert planet_option["value"] == "planet|p2|x"
+    assert planet_option["meta"]["ref"] == {"kind": "planet", "id": "x"}
+    assert by_key["tech"]["when"] == {"key": "kind", "in": ["tech"]}
+    assert by_key["tech"]["options"][0]["meta"]["ref"] == {"kind": "tech", "id": "sc"}
+    done = triggers.accept_offer(
+        state, "p1", offer_id, {"kind": "planet", "planet": "planet|p2|x"}
+    )
+    assert done.players["p2"].exhausted_planets == []
+
+
+def test_acropolis_single_kind_skips_the_kind_picker(registry: StaticDataRegistry) -> None:
+    """T-0862 attempt 2: one available kind -> just that (unconditional) field."""
+    state = _state(registry, owned=("emelpar",))
+    state.players["p2"].exhausted_technologies = ["sc"]
+    state.players["p2"].technologies = ["sc"]
+    offer_id = _end_turn_offer(state)
+    inputs = _offer_inputs(state, offer_id, registry)
+    assert [i["key"] for i in inputs] == ["tech"]
+    assert "when" not in inputs[0]
+    done = triggers.accept_offer(state, "p1", offer_id, {"tech": "tech|p2|sc"})
+    assert done.players["p2"].exhausted_technologies == []
+
+
+def test_acropolis_effect_still_accepts_the_old_combined_target(
+    registry: StaticDataRegistry,
+) -> None:
+    """Old saves/effect calls answer one combined ``target``; the effect still resolves it."""
+    from src.core.hooks import planets_legendary
+
+    state = _state(registry, owned=("emelpar",))
+    state.players["p2"].exhausted_planets = ["x"]
+    planets_legendary._acropolis(  # noqa: SLF001
+        state, registry, "p1", "emelpar", {"target": "planet|p2|x"}
+    )
+    assert state.players["p2"].exhausted_planets == []
 
 
 # ---------------------------------------------------------------------------- oferty przy pasie
@@ -734,6 +822,15 @@ def test_domna_move_list_matches_the_old_full_scan_on_a_varied_board(
         assert calls < full_scan_calls
 
 
+def _domna_params(source: str, ship: str, destination: str) -> dict[str, str]:
+    """T-0862 split answer: source system -> ship -> destination system."""
+    return {
+        "source": source,
+        f"ship_{source}": ship,
+        f"dest_{source}_{ship}": destination,
+    }
+
+
 def test_domna_moves_one_ship_to_an_adjacent_system(
     pax_registry: StaticDataRegistry,
 ) -> None:
@@ -746,11 +843,57 @@ def test_domna_moves_one_ship_to_an_adjacent_system(
         state.systems[source].space_units["p1"] = {"carrier": 1, "cruiser": 1, "infantry": 2}
         offer_id = _end_turn_offer(state)
         done = triggers.accept_offer(
-            state, "p1", offer_id, {"move": f"{source}|cruiser|{destination}"}
+            state, "p1", offer_id, _domna_params(source, "cruiser", destination)
         )
         assert done.systems[source].space_units["p1"] == {"carrier": 1, "infantry": 2}
         assert done.systems[destination].space_units["p1"] == {"cruiser": 1}
         assert "domna" in done.players["p1"].exhausted_legendaries
+
+
+def test_domna_inputs_split_source_ship_destination(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """T-0862: source and destination are system fields (map), the ship is a chip field."""
+    with _pax_game(pax_registry):
+        state = _state(pax_registry, owned=("domna",))
+        grid = build_demo_grid(pax_registry)
+        source = "101"
+        destination = sorted(grid.neighbors(source) - {source})[0]
+        state.systems[source].space_units["p1"] = {"cruiser": 1}
+        offer_id = _end_turn_offer(state)
+        inputs = _offer_inputs(state, offer_id, pax_registry)
+        by_key = {i["key"]: i for i in inputs}
+        assert by_key["source"]["options"][0]["meta"] == {"position": source}
+        assert by_key[f"ship_{source}"]["when"] == {"key": "source", "in": [source]}
+        assert [o["value"] for o in by_key[f"ship_{source}"]["options"]] == ["cruiser"]
+        dest_key = f"dest_{source}_cruiser"
+        assert by_key[dest_key]["when"] == {
+            "key": f"ship_{source}", "in": ["cruiser"]
+        }
+        dest_option = next(
+            o for o in by_key[dest_key]["options"] if o["value"] == destination
+        )
+        assert dest_option["meta"] == {"position": destination}
+
+
+def test_domna_effect_still_accepts_the_old_combined_move(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Old saves/effect calls answer one combined ``move``; the effect still resolves it."""
+    from src.core.hooks import planets_legendary
+
+    with _pax_game(pax_registry):
+        state = _state(pax_registry, owned=("domna",))
+        grid = build_demo_grid(pax_registry)
+        source = "101"
+        destination = sorted(grid.neighbors(source) - {source})[0]
+        state.systems[source].space_units["p1"] = {"cruiser": 1}
+        planets_legendary._domna(  # noqa: SLF001
+            state, pax_registry, "p1", "domna",
+            {"move": f"{source}|cruiser|{destination}"},
+        )
+        assert state.systems[source].space_units.get("p1", {}) == {}
+        assert state.systems[destination].space_units["p1"] == {"cruiser": 1}
 
 
 def test_domna_rejects_enemy_ships_at_the_destination_and_non_adjacent_systems(
@@ -769,10 +912,10 @@ def test_domna_rejects_enemy_ships_at_the_destination_and_non_adjacent_systems(
         offer_id = _end_turn_offer(state)
         with pytest.raises(ValueError, match="valid option"):
             triggers.accept_offer(
-                state, "p1", offer_id, {"move": f"{source}|cruiser|{enemy_held}"}
+                state, "p1", offer_id, _domna_params(source, "cruiser", enemy_held)
             )
         with pytest.raises(ValueError, match="valid option"):
-            triggers.accept_offer(state, "p1", offer_id, {"move": f"{source}|cruiser|{far}"})
+            triggers.accept_offer(state, "p1", offer_id, _domna_params(source, "cruiser", far))
 
 
 def test_domna_allows_a_destination_with_only_neutral_ships(
@@ -790,7 +933,7 @@ def test_domna_allows_a_destination_with_only_neutral_ships(
         state.systems[destination].space_units[NEUTRAL_PLAYER_ID] = {"destroyer": 1}
         offer_id = _end_turn_offer(state)
         done = triggers.accept_offer(
-            state, "p1", offer_id, {"move": f"{source}|cruiser|{destination}"}
+            state, "p1", offer_id, _domna_params(source, "cruiser", destination)
         )
         assert done.systems[destination].space_units["p1"] == {"cruiser": 1}
         assert done.systems[destination].space_units[NEUTRAL_PLAYER_ID] == {"destroyer": 1}
@@ -816,7 +959,7 @@ def test_domna_adjacency_includes_wormholes(pax_registry: StaticDataRegistry) ->
         board_graph.bind_grid_provider(None)
         offer_id = _end_turn_offer(state)
         done = triggers.accept_offer(
-            state, "p1", offer_id, {"move": f"{source}|destroyer|{destination}"}
+            state, "p1", offer_id, _domna_params(source, "destroyer", destination)
         )
         assert done.systems[destination].space_units["p1"] == {"destroyer": 1}
         assert not done.systems[source].space_units.get("p1")
@@ -834,7 +977,7 @@ def test_domna_offer_survives_a_save_load_round_trip(pax_registry: StaticDataReg
         restored = GameState.model_validate_json(state.model_dump_json())
         assert [o.id for o in restored.pending_offers] == [offer_id]
         done = triggers.accept_offer(
-            restored, "p1", offer_id, {"move": f"{source}|cruiser|{destination}"}
+            restored, "p1", offer_id, _domna_params(source, "cruiser", destination)
         )
         assert done.systems[destination].space_units["p1"] == {"cruiser": 1}
 

@@ -38,11 +38,26 @@ function Harness({ gameId = "g1" }: { gameId?: string }) {
       >
         ask
       </button>
+      <button
+        type="button"
+        onClick={() =>
+          void useAppStore
+            .getState()
+            .askActivation("NE3c", { x: 40, y: 50 }, { warfare: true })
+            .then((ok) => {
+              if (ok) void mocks.activateSystem("NE3c");
+            })
+        }
+      >
+        ask warfare
+      </button>
     </>
   );
 }
 
 const ask = () => fireEvent.click(screen.getByRole("button", { name: "ask" }));
+const askWarfare = () =>
+  fireEvent.click(screen.getByRole("button", { name: "ask warfare" }));
 const dialog = () => screen.queryByRole("dialog", { name: "Activate system" });
 const flush = () => act(async () => { await Promise.resolve(); });
 
@@ -242,6 +257,44 @@ describe("ActivationConfirm", () => {
     act(() => useAppStore.getState().answerActivation(true));
     await flush();
     expect(mocks.activateSystem).not.toHaveBeenCalled();
+  });
+
+  it("Warfare variant: Warfare wording, Activate submits, Cancel does not (T-0862)", async () => {
+    render(<Harness />);
+    askWarfare();
+    const box = dialog();
+    expect(box).not.toBeNull();
+    expect(box).toHaveTextContent("Activate Saudor (NE3c) with Warfare?");
+    expect(box).toHaveTextContent("No command token is placed");
+    expect(box).not.toHaveTextContent("Places 1 command token");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await flush();
+    expect(dialog()).toBeNull();
+    expect(mocks.activateSystem).not.toHaveBeenCalled();
+
+    askWarfare();
+    expect(dialog()).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Activate" }));
+    await flush();
+    expect(mocks.activateSystem).toHaveBeenCalledExactlyOnceWith("NE3c");
+    expect(dialog()).toBeNull();
+  });
+
+  it("Warfare variant stays open when the normal legality gate would close it", async () => {
+    render(<Harness />);
+    askWarfare();
+    expect(dialog()).not.toBeNull();
+    // Same state move that closes a normal ask (the system became the active one):
+    // a Warfare ask is exempt from the normal activation legality gate.
+    mocks.gameState = { phase: "action", activeTurnPlayer: "red", activeSystem: "NE3c" };
+    act(() =>
+      useAppStore.setState({
+        activationAsk: { position: "NE3c", x: 40, y: 50, warfare: true },
+      }),
+    );
+    await flush();
+    expect(dialog()).not.toBeNull();
+    expect(dialog()).toHaveTextContent("with Warfare?");
   });
 
   it("closes itself when the target stops being legal", async () => {

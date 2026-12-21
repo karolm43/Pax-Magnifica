@@ -2074,9 +2074,10 @@ def test_acropolis_offers_hyper_metabolism_only_when_payable(
         assert "tech|p2|hm" in _option_values(inputs)
         assert [item["payment"]["cost"] for item in inputs if "payment" in item] == [2]
         offer = _end_turn_offer(state)
+        # T-0862: single available kind (tech) -> no ``kind`` picker, just the tech field.
         done = triggers.accept_offer(
             state, "p1", offer,
-            {"target": "tech|p2|hm", "planets": ["accoen"], "trade_goods": 0},
+            {"tech": "tech|p2|hm", "planets": ["accoen"], "trade_goods": 0},
         )
     assert "hm" not in done.players["p2"].exhausted_technologies
     assert "accoen" in done.players["p2"].exhausted_planets

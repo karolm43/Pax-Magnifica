@@ -11,7 +11,7 @@ steps marked (Activation -> Movement [Move ships, Space cannon offense] -> Space
 Production). The **action panel** is one window in one fixed place for the whole tactical action and hosts
 movement, Space Cannon Offense and production. The invasion (bombardment, landing, Space Cannon Defense, establish
 control) opens a fullscreen **invasion scene** on the system's planets, one window whose content changes per
-sub-step; the landing target is picked on the planet cards inside the scene (click or drag), not on the map. Ground
+sub-step; the landing target is picked on the planet cards inside the scene (click or drag), not on the map — except a simple tactical invasion (nobody defending), which lands by clicking the glowing planets on the map: each click stages 1 unit of the armed type, the action panel shows only the armed unit chips, a one-line staged summary per planet with a remove-one control, and one `Land N units` button; no scene, no planet cards (T-0862). Ground
 combat is a second fullscreen scene (the battle) that follows the invasion scene with a smooth transition and
 returns to it when it ends; space combat uses the same battle scene. While a scene is open the action panel is
 hidden completely (no pill) and returns in its fixed place afterwards. A simple tactical invasion (nobody defending) lands in the action panel instead; every other invasion opens the fullscreen scene (T-0857). A step where the player has nothing to

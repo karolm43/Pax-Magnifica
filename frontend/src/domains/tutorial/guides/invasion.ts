@@ -19,10 +19,10 @@ export const invasion: Guide = {
     w.tacticalStep === "INVASION",
   steps: [
     {
-      // Two ways to land: a highlighted planet on the map, or + / - and "All here" in the inva-
-      // sion window. The ring follows what is really open, never only the map that the window
-      // covers (T-0053).
-      text: "Land ground forces: click a highlighted planet on the map, or use + and - (or All here) in this window.",
+      // Landing is by clicking a highlighted planet on the map (T-0862: a simple landing
+      // stages one unit per click; the ring follows what is really open, never only the map
+      // that a window covers, T-0053).
+      text: "Land ground forces: click a highlighted planet on the map, or a planet card in the invasion scene - each pick stages one unit of the armed type.",
       short: "Land ground forces",
       targets: (w) => pickOr(w, T.invasionLand),
       done: (w) => w.landing > 0 || landed(w),

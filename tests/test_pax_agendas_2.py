@@ -545,6 +545,17 @@ def test_minister_exploration_post_tactical_exploration(
             for offer in state.pending_offers
             if "Minister of Exploration" in offer.label
         )
+        # T-0862: the planet option carries a planet ref, so it picks on the map.
+        hook = rules_hooks.hook_by_seq(offer.hook_seq)
+        assert hook is not None and hook.inputs is not None
+        inputs = hook.inputs(state, pax_registry, "p1", offer.ctx)
+        planet_option = next(
+            o
+            for field in inputs
+            for o in field.get("options", [])
+            if o["value"] == f"planet:{planet}"
+        )
+        assert planet_option["meta"]["ref"] == {"kind": "planet", "id": planet}
         accepted = triggers.accept_offer(
             state, "p1", offer.id, {"target": f"planet:{planet}"}
         )

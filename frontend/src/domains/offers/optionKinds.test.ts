@@ -116,6 +116,41 @@ describe("classifyOptions", () => {
     expect(where.get("101|space")).toEqual({ kind: "system", id: "101" });
     expect(where.has("none")).toBe(false);
   });
+
+  it("T-0862 new split fields: vault/minister/Emelpar planets and Domna systems are map picks, ships are chips", () => {
+    const ref = (id: string) => ({ ref: { kind: "planet", id } });
+    // Hope's End vault: card chip + mech:<planet> options with a planet ref.
+    const vault = classifyOptions(
+      [opt("card"), opt("mech:jord", ref("jord")), opt("mech:mr", ref("mr"))],
+      look,
+    );
+    expect(vault?.kind).toBe("planet");
+    expect(vault?.targets.get("mech:jord")).toBe("jord");
+    expect(vault?.targets.has("card")).toBe(false);
+    // Minister of Exploration: frontier chip + planet:<id> options with a planet ref.
+    const minister = classifyOptions(
+      [opt("frontier"), opt("planet:jord", ref("jord")), opt("planet:mr", ref("mr"))],
+      look,
+    );
+    expect(minister?.kind).toBe("planet");
+    expect(minister?.targets.get("planet:mr")).toBe("mr");
+    // Emelpar planet field: combined values with a planet ref.
+    const emelpar = classifyOptions(
+      [opt("planet|p1|jord", ref("jord")), opt("planet|p2|mr", ref("mr"))],
+      look,
+    );
+    expect(emelpar?.kind).toBe("planet");
+    expect(emelpar?.targets.get("planet|p2|mr")).toBe("mr");
+    // Domna source / destination fields: bare positions with position meta.
+    const systems = classifyOptions(
+      [opt("101", { position: "101" }), opt("000", { position: "000" })],
+      look,
+    );
+    expect(systems?.kind).toBe("system");
+    expect(systems?.targets.get("000")).toBe("000");
+    // Domna ship field: plain chips, no map.
+    expect(classifyOptions([opt("cruiser"), opt("destroyer")], look)).toBeNull();
+  });
 });
 
 describe("stacksOf / withStackCount", () => {

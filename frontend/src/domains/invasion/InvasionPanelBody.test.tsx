@@ -34,6 +34,12 @@ const mocks = vi.hoisted(() => {
     setNotice: vi.fn(),
     fetchJson: vi.fn(() => Promise.resolve(mocks.afterView)),
     throwDice: vi.fn(),
+    mapPick: null as {
+      kind: string;
+      targets: string[];
+      onPick: (target: string) => void;
+      enabled?: boolean;
+    } | null,
   };
 });
 
@@ -76,6 +82,20 @@ vi.mock("@/state/appStore", () => ({
 }));
 vi.mock("@/api/useBoardEditor", () => ({
   useBoardEditor: () => ({ battleStart: mocks.battleStart }),
+}));
+// Capture the registered map pick instead of the real registry: invoking ``onPick`` below
+// is exactly what a click on a glowing planet on the map does.
+vi.mock("@/domains/strategy/mapPick", () => ({
+  useMapPick: (
+    kind: string,
+    targets: string[],
+    onPick: (target: string) => void,
+    options?: { enabled?: boolean },
+  ) => {
+    mocks.mapPick = { kind, targets, onPick, enabled: options?.enabled };
+    return { active: true, registered: targets.length > 0, claim: vi.fn() };
+  },
+  useMapTargets: () => ({ active: true, registered: false, claim: vi.fn() }),
 }));
 vi.mock("@/api/fetchJson", () => ({ fetchJson: mocks.fetchJson }));
 vi.mock("./useInvasion", () => ({
@@ -221,6 +241,7 @@ beforeEach(() => {
   mocks.fetchJson.mockReset();
   mocks.fetchJson.mockImplementation(() => Promise.resolve(mocks.afterView));
   mocks.throwDice.mockReset();
+  mocks.mapPick = null;
 });
 
 describe("InvasionPanelBody", () => {
@@ -789,5 +810,85 @@ describe("InvasionPanelBody", () => {
       screen.getByText(/Ground combat in progress\. Resolve it in the battle window/),
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Fight for/ })).toBeNull();
+  });
+
+  it("simple invasion: map clicks stage +1 each, remove-one unstages, one Land commit, no planet cards", async () => {
+    mocks.actions.next.mockResolvedValue(undefined);
+    mocks.view = makeView({ simple: true });
+    render(<InvasionPanelBody />);
+
+    // The single cargo type is auto-armed and the glowing planets are the pick targets.
+    expect(
+      screen.getByRole("button", { name: /Spec Ops \(4 left\)/ }),
+    ).toHaveAttribute("aria-pressed", "true");
+    expect(mocks.mapPick?.kind).toBe("planet");
+    expect(mocks.mapPick?.targets).toEqual(["horizon", "elnath"]);
+    expect(mocks.mapPick?.enabled).toBe(true);
+    // No planet cards in the simple case.
+    expect(screen.queryByRole("article", { name: "Planet Horizon" })).toBeNull();
+    // Exactly one hint (the brief): no duplicate in the landing controls (T-0862 attempt 2).
+    expect(
+      screen.getAllByText(/Click a glowing planet on the map/),
+    ).toHaveLength(1);
+
+    // Two map clicks stage two units on Horizon.
+    act(() => mocks.mapPick?.onPick("horizon"));
+    act(() => mocks.mapPick?.onPick("horizon"));
+    expect(screen.getByRole("button", { name: /^Land 2 units$/ })).toBeEnabled();
+    expect(screen.getByText(/Horizon: 2× Spec Ops/)).toBeInTheDocument();
+
+    // Remove-one unstages one unit.
+    fireEvent.click(
+      screen.getByRole("button", { name: "Remove one Spec Ops from Horizon" }),
+    );
+    expect(screen.getByRole("button", { name: /^Land 1 unit$/ })).toBeEnabled();
+    expect(screen.queryByText(/Horizon: 2×/)).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: /^Land 1 unit$/ }));
+    await waitFor(() =>
+      expect(mocks.actions.commit).toHaveBeenCalledWith([
+        { planet: "horizon", baseType: "infantry", count: 1 },
+      ]),
+    );
+    expect(mocks.actions.commit).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(mocks.actions.next).toHaveBeenCalledTimes(1));
+  });
+
+  it("simple invasion: a Custodians-blocked planet is no pick target and stages nothing", () => {
+    mocks.view = makeView({
+      simple: true,
+      custodians: {
+        onBoard: false,
+        claimed: true,
+        canReturn: false,
+        canClaim: false,
+        reason: null,
+        cost: 6,
+        influence: {},
+        tradeGoods: 0,
+        blockedPlanets: ["elnath"],
+      },
+    });
+    render(<InvasionPanelBody />);
+
+    expect(mocks.mapPick?.targets).toEqual(["horizon"]);
+
+    // Even if a click on the blocked planet somehow arrives, nothing is staged
+    // (with Custodians claimed, "Land nothing" stays disabled until something stages).
+    act(() => mocks.mapPick?.onPick("elnath"));
+    expect(screen.getByRole("button", { name: /^Land nothing$/ })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: /^Land 1 unit$/ })).toBeNull();
+
+    act(() => mocks.mapPick?.onPick("horizon"));
+    expect(screen.getByRole("button", { name: /^Land 1 unit$/ })).toBeEnabled();
+  });
+
+  it("non-simple invasion keeps the planet cards in the scene and registers no map pick", () => {
+    render(<InvasionPanelBody />);
+    expect(
+      screen.getByRole("article", { name: "Planet Horizon" }),
+    ).toBeInTheDocument();
+    // The map pick mounts only for a simple landing: nothing registered here.
+    expect(mocks.mapPick).toBeNull();
   });
 });

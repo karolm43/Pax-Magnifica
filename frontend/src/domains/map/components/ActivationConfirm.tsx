@@ -52,7 +52,11 @@ export function ActivationConfirm({ gameId }: { gameId: string }) {
   }, [gameId, cancelActivationAsk]);
 
   // The target stopped being legal (state moved on, or the system got my token): close.
-  const legalTarget = ask !== null && canActivate && isLegalSystem(ask.position);
+  // The Warfare variant (T-0862) is exempt: it allows already-tokened systems and places
+  // no token, so the normal activation legality gate must not apply to it.
+  const legalTarget =
+    ask !== null &&
+    (ask.warfare === true || (canActivate && isLegalSystem(ask.position)));
   const wasLegal = useRef<boolean | null>(null);
   useEffect(() => {
     if (!ask) {
@@ -183,11 +187,16 @@ export function ActivationConfirm({ gameId }: { gameId: string }) {
       data-side={side}
       style={positionStyle}
     >
-      <strong className={styles.title}>Activate {systemLabel}?</strong>
+      <strong className={styles.title}>
+        Activate {systemLabel}
+        {ask.warfare ? " with Warfare?" : "?"}
+      </strong>
       <p className={styles.body}>
-        {ownTokenActivation
-          ? "Activate again (Il Na Viroset: both tokens return, your turn ends)."
-          : "Places 1 command token from your tactic pool."}
+        {ask.warfare
+          ? "No command token is placed and your tactic pool is not spent."
+          : ownTokenActivation
+            ? "Activate again (Il Na Viroset: both tokens return, your turn ends)."
+            : "Places 1 command token from your tactic pool."}
       </p>
       <div className={styles.actions}>
         <Button onClick={confirm}>

@@ -407,7 +407,8 @@ def param_variants(
     """Several valid form answers, the minimal one first: each choice input varied on its own
     (up to ``limit`` options spread over its list), the rest minimal
     (``offer_inputs.minimal_params``: one branch of an "A or B" group, dependent fields only
-    when they apply), number maxima, one all-last-options answer, then plain multi-select picks
+    when they apply), dependent choices varied on top of those answers, number maxima, one
+    all-last-options answer, then plain multi-select picks
     (including multis a choice answer makes applicable). A ``merge=True`` choice spreads its
     object value into the parameters, exactly like the UI (``useActionCard.ts``) - without it
     cards such as Reactor Meltdown get no ``planet``/``owner`` and are always rejected."""
@@ -476,6 +477,33 @@ def param_variants(
             add({key: answer})
     if len(choices) > 1:  # one combined answer: the last option of every choice
         add({str(s["key"]): s["options"][-1]["value"] for s in choices})
+    # Dependent choices (``when`` fields absent from the minimal answer: The Acropolis'
+    # per-kind fields, Fractal Gate's ship/destination fields): vary each on top of every
+    # variant produced so far, in input order, so a second-level field sees the variants
+    # its controller produced. Only variants whose answer satisfies the field's ``when``
+    # are varied, and an ``exclusive`` ("A or B") branch is varied on a patch WITHOUT its
+    # sibling branches: ``minimal_params`` honours a single fixed branch, but fixing both
+    # branches (variant + this key) would emit an answer core rejects (T-0862 attempt 3,
+    # Brilliance).
+    for spec in inputs:
+        if spec.get("kind") != "choice" or not spec.get("options"):
+            continue
+        key = str(spec["key"])
+        if key in base:
+            continue
+        group = spec.get("exclusive")
+        siblings = (
+            {str(i["key"]) for i in inputs if i.get("exclusive") == group} if group else set()
+        )
+        values = [o["value"] for o in spec["options"]]
+        for variant in list(raw_variants):
+            if not offer_inputs.condition_met(spec, variant):
+                continue
+            for value in _spread(values, limit):
+                fixed = {**variant, key: value}
+                if siblings:
+                    fixed = {k: v for k, v in fixed.items() if k == key or k not in siblings}
+                add(fixed)
     # Plain multi-selects (N'orr Supremacy's prerequisite skips, Discretionary Spending) come
     # LAST so the variants above keep their exact prefix/order and the 16 cap. A mandatory
     # offer that only resolves with a pick was never answerable (T-0829): try each spread

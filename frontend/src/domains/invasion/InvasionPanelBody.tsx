@@ -29,6 +29,7 @@ import { countDice, volleyStartMs } from "@/domains/battle/diceRoll";
 import { useDiceHold } from "@/domains/dice/useDiceHold";
 import { useAutoContinue } from "@/domains/game-shell/components/TacticalActionWindow/useAutoContinue";
 import { buttonClass } from "@/ds";
+import { useMapPick } from "@/domains/strategy/mapPick";
 import { tutorialTarget } from "@/domains/tutorial/targets";
 import { CustodiansClaim } from "./CustodiansClaim";
 import { InvasionPlanetCard, type PlanetActions } from "./InvasionPlanetCard";
@@ -184,6 +185,24 @@ export function InvasionPanelBody() {
       holding={holding}
     />
   );
+}
+
+/** Map pick for a simple landing (T-0862): mounted only while a simple invasion waits
+ * at COMMIT, so scene/defender surfaces never register a planet pick. Each map click
+ * stages 1 unit of the armed type via the parent's ``pickPlanet``. */
+function SimpleLandingMapPick({
+  targets,
+  hue,
+  enabled,
+  onPick,
+}: {
+  targets: string[];
+  hue?: string;
+  enabled: boolean;
+  onPick: (planet: string) => void;
+}) {
+  useMapPick("planet", targets, onPick, { hue, enabled });
+  return null;
 }
 
 function InvasionSession({
@@ -344,6 +363,20 @@ function InvasionSession({
       (u) => u.baseType === armedType && remainingOf(cargo, stage, u.baseType) > 0,
     ) ?? cargo.find((u) => remainingOf(cargo, stage, u.baseType) > 0);
 
+  // Simple tactical invasion (nobody defending, T-0862): land by clicking the glowing
+  // planets on the map - each click stages 1 unit of the armed type (auto-armed when a
+  // single type is in space, via the fallback above). No planet cards, no scene.
+  const simpleLanding =
+    view.simple === true && !view.source && phase === "COMMIT" && isAttacker;
+  const pickPlanet = (planet: string) => {
+    if (!armed || busy) return;
+    if (view.inCombat || gameState?.activeCombat != null) return;
+    if (view.custodians?.blockedPlanets.includes(planet)) return;
+    setStage((s) => bumpStage(s, cargo, planet, armed.baseType, 1));
+  };
+  // The map pick itself lives in ``SimpleLandingMapPick`` below, mounted only for a
+  // simple landing - other invasion surfaces never touch the map-pick registry.
+
   const cardActions: PlanetActions = {
     busy,
     stage,
@@ -366,12 +399,7 @@ function InvasionSession({
       setStage((s) => bumpStage(s, view.cargo, planet, baseType, delta)),
     onLandAll: (planet: string) =>
       setStage((s) => landAll(s, view.cargo, planet)),
-    onPickPlanet: (planet: string) => {
-      if (!armed || busy) return;
-      if (view.inCombat || gameState?.activeCombat != null) return;
-      if (view.custodians?.blockedPlanets.includes(planet)) return;
-      setStage((s) => bumpStage(s, cargo, planet, armed.baseType, 1));
-    },
+    onPickPlanet: pickPlanet,
     onFight: (planet: string) =>
       void run(async () => {
         setBattleHidden(false);
@@ -528,11 +556,25 @@ function InvasionSession({
         { "--att-rgb": attacker?.rgb ?? "148 163 184" } as CSSProperties
       }
     >
+      {simpleLanding && (
+        <SimpleLandingMapPick
+          targets={view.planets
+            .map((p) => p.planet)
+            .filter(
+              (planet) => !view.custodians?.blockedPlanets.includes(planet),
+            )}
+          hue={attacker?.rgb}
+          enabled={armed != null && !busy}
+          onPick={pickPlanet}
+        />
+      )}
       <div className={styles.brief}>
       <p className={inv.hint}>
         {view.source && phase === "COMMIT"
           ? COMPONENT_COMMIT_HINT
-          : HINT[phase]}
+          : simpleLanding
+            ? "Click a glowing planet on the map to land one unit of the armed type."
+            : HINT[phase]}
       </p>
       {/* Attacker's and defenders' technologies that act during the invasion. */}
       <div className={inv.techRow}>
@@ -711,9 +753,12 @@ function InvasionSession({
           )}
           {view.cargo.length > 0 && (
             <>
-              <span className={inv.note}>
-                Click a planet card to land one unit, or drag a unit onto it.
-              </span>
+              {/* The simple landing's hint lives once, in the brief above (T-0862 attempt 2). */}
+              {!simpleLanding && (
+                <span className={inv.note}>
+                  Click a planet card to land one unit, or drag a unit onto it.
+                </span>
+              )}
               <div
                 className={styles.armedRow}
                 role="group"
@@ -736,7 +781,11 @@ function InvasionSession({
                       }}
                       onDragEnd={() => setDragging(false)}
                       onClick={() => setArmedType(u.baseType)}
-                      title="Drag onto a planet card (Shift = all), or click to arm and click a planet"
+                      title={
+                        simpleLanding
+                          ? "Click to arm, then click a glowing planet on the map"
+                          : "Drag onto a planet card (Shift = all), or click to arm and click a planet"
+                      }
                     >
                       {u.name} ({left} left)
                     </button>
@@ -744,6 +793,33 @@ function InvasionSession({
                 })}
               </div>
             </>
+          )}
+          {simpleLanding && total > 0 && (
+            <div role="group" aria-label="Staged landing">
+              {stageList(stage).map((item) => {
+                const unitName =
+                  cargo.find((u) => u.baseType === item.baseType)?.name ??
+                  item.baseType;
+                return (
+                  <span key={`${item.planet}|${item.baseType}`}>
+                    {planetName(item.planet)}: {item.count}× {unitName}{" "}
+                    <button
+                      type="button"
+                      className={inv.stepBtn}
+                      aria-label={`Remove one ${unitName} from ${planetName(item.planet)}`}
+                      disabled={busy}
+                      onClick={() =>
+                        setStage((s) =>
+                          bumpStage(s, cargo, item.planet, item.baseType, -1),
+                        )
+                      }
+                    >
+                      <IconMinus size={14} aria-hidden="true" />
+                    </button>
+                  </span>
+                );
+              })}
+            </div>
           )}
           <button
             type="button"
@@ -807,17 +883,19 @@ function InvasionSession({
         </span>
       )}
 
-      <div className={styles.targets}>
-        {view.planets.map((info) => (
-          <InvasionPlanetCard
-            key={info.planet}
-            view={view}
-            info={info}
-            actions={cardActions}
-            canAct={isAttacker}
-          />
-        ))}
-      </div>
+      {!simpleLanding && (
+        <div className={styles.targets}>
+          {view.planets.map((info) => (
+            <InvasionPlanetCard
+              key={info.planet}
+              view={view}
+              info={info}
+              actions={cardActions}
+              canAct={isAttacker}
+            />
+          ))}
+        </div>
+      )}
 
       {isAttacker &&
         (nothingToDecide || owedAdvance) &&

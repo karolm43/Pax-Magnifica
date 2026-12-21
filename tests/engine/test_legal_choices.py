@@ -1584,6 +1584,98 @@ def test_param_variants_use_a_stack_source_up_to_its_count() -> None:
         assert oi.validate_params(inputs, variant) == variant
 
 
+def test_param_variants_enumerate_acropolis_kinds(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """T-0862: The Acropolis' per-kind fields are dependent - a non-minimal kind's
+    non-first targets must be enumerated too (the bot reads the planet, not the tech)."""
+    from src.core import offer_inputs as oi
+    from src.core.hooks import planets_legendary
+    from src.engine.legal_tactical import param_variants
+    from tests.test_legendary_planets import _state
+
+    state = _state(pax_registry, owned=("emelpar",))
+    state.players["p2"].exhausted_planets = ["x", "y"]
+    state.players["p2"].technologies = ["sc", "gd"]
+    state.players["p2"].exhausted_technologies = ["sc", "gd"]
+    inputs = planets_legendary._acropolis_inputs(  # noqa: SLF001
+        state, pax_registry, "p1", "emelpar"
+    )
+
+    variants = param_variants(inputs)
+
+    assert any(
+        v.get("kind") == "tech" and v.get("tech") == "tech|p2|gd" for v in variants
+    ), variants
+    assert any(
+        v.get("kind") == "planet" and v.get("planet") == "planet|p2|y" for v in variants
+    ), variants
+    for variant in variants:
+        assert oi.validate_params(inputs, variant) == variant
+
+
+def test_param_variants_enumerate_domna_ships_and_destinations(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """T-0862: Fractal Gate's ship/destination fields are dependent - the second ship
+    to a non-first destination must be enumerated (today only minimal chains appear)."""
+    from src.api.demo_map import build_demo_grid
+    from src.core import offer_inputs as oi
+    from src.core.hooks import planets_legendary
+    from src.engine.legal_tactical import param_variants
+    from tests.test_legendary_planets import _pax_game, _state
+
+    with _pax_game(pax_registry):
+        state = _state(pax_registry, owned=("domna",))
+        grid = build_demo_grid(pax_registry)
+        source = "101"
+        destinations = sorted(grid.neighbors(source) - {source})
+        assert len(destinations) >= 2
+        state.systems[source].space_units["p1"] = {"cruiser": 1, "destroyer": 1}
+        inputs = planets_legendary._domna_inputs(  # noqa: SLF001
+            state, pax_registry, "p1", "domna"
+        )
+
+        variants = param_variants(inputs)
+
+        assert any(
+            v.get("source") == source
+            and v.get(f"ship_{source}") == "destroyer"
+            and v.get(f"dest_{source}_destroyer") == destinations[1]
+            for v in variants
+        ), variants
+        for variant in variants:
+            assert oi.validate_params(inputs, variant) == variant
+
+
+def test_param_variants_never_mix_exclusive_branches(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0862 attempt 3: an "A or B" exclusive group (Brilliance: planet OR player) must
+    never produce a both-branches answer - the unchosen branch is absent from the minimal
+    answer, so dependent variation must skip exclusive fields entirely."""
+    from src.core import action_cards
+    from src.core import offer_inputs as oi
+    from src.engine.legal_tactical import param_variants
+    from tests.test_action_cards_economy import _SPECIALTY_BIOTIC, _state
+
+    state = _state(
+        ["brilliance"], mine=(_SPECIALTY_BIOTIC,), exhausted_planets=[_SPECIALTY_BIOTIC]
+    )
+    state.fracture.in_play = True
+    _, inputs = action_cards.card_inputs(state, registry, "p1", "brilliance")
+    assert {item.get("exclusive") for item in inputs} == {"brilliance"}
+
+    variants = param_variants(inputs)
+
+    # Both branches are reachable on their own...
+    assert any(set(variant) == {"planet"} for variant in variants), variants
+    assert any(set(variant) == {"player"} for variant in variants), variants
+    # ...and every emitted answer is legal core-side (exactly one branch).
+    for variant in variants:
+        assert oi.validate_params(inputs, variant) == variant
+
+
 # ------------------------------------------------------------------ Offer answers: multi picks
 
 

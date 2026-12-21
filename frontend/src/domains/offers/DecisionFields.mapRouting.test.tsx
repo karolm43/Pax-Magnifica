@@ -82,6 +82,59 @@ describe("DecisionFields - the map stays on the field being filled", () => {
     expect(pick()?.systems).toEqual(["103", "104"]);
   });
 
+  it("Fractal Gate chain: source on the map, ship chip, then the destination owns the map", () => {
+    const sys = (id: string) => ({
+      id,
+      value: id,
+      label: `System ${id}`,
+      meta: { position: id },
+    });
+    const inputs: ActionCardInput[] = [
+      {
+        key: "source", kind: "choice", label: "System with the ship to move",
+        hint: "", merge: false,
+        options: [sys("101"), sys("102")],
+      },
+      {
+        key: "ship_101", kind: "choice", label: "Ship to move",
+        hint: "", merge: false, when: { key: "source", in: ["101"] },
+        options: [
+          { id: "cruiser", value: "cruiser", label: "Move 1 Cruiser" },
+          { id: "destroyer", value: "destroyer", label: "Move 1 Destroyer" },
+        ],
+      },
+      {
+        key: "dest_101_cruiser", kind: "choice", label: "Adjacent system",
+        hint: "", merge: false, when: { key: "ship_101", in: ["cruiser"] },
+        options: [sys("103"), sys("104")],
+      },
+      {
+        key: "dest_101_destroyer", kind: "choice", label: "Adjacent system",
+        hint: "", merge: false, when: { key: "ship_101", in: ["destroyer"] },
+        options: [sys("103"), sys("104")],
+      },
+    ];
+    render(<Harness inputs={inputs} />);
+    expect(pick()?.systems).toEqual(["101", "102"]);
+
+    // Source picked on the map: the ship chips appear, the destination does not yet.
+    mapClick("101");
+    expect(values()).toEqual({ source: "101" });
+    expect(screen.queryByRole("button", { name: /System 103/ })).toBeNull();
+
+    // Ship chip chosen: the destination field appears AND owns the map pick.
+    fireEvent.click(screen.getByRole("button", { name: /Move 1 Cruiser/ }));
+    expect(values()).toEqual({ source: "101", ship_101: "cruiser" });
+    expect(pick()?.systems).toEqual(["103", "104"]);
+
+    mapClick("104");
+    expect(values()).toEqual({
+      source: "101",
+      ship_101: "cruiser",
+      dest_101_cruiser: "104",
+    });
+  });
+
   it("an inactive map field offers 'Pick on map' and moves the selection there", () => {
     render(<Harness inputs={twoFields()} />);
     mapClick("101");

@@ -624,7 +624,12 @@ def test_domna_fractal_gate_moves_one_ship_to_an_adjacent_system(
         assert flow.has_offer("Fractal Gate", flow.me), flow.offers(flow.me)
         offer = flow.offer("Fractal Gate", flow.me)
         assert offer["source"] == "planets:domna", offer
-        flow.accept("Fractal Gate", {"move": f"{source}|cruiser|{destination}"})
+        # T-0862 split form: source system -> ship chip -> destination system.
+        flow.accept("Fractal Gate", {
+            "source": source,
+            f"ship_{source}": "cruiser",
+            f"dest_{source}_cruiser": destination,
+        })
         state = flow.state()
         assert state["systems"][source]["space_units"][flow.me] == {
             "carrier": 1,
