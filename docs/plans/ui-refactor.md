@@ -1,0 +1,140 @@
+# In-game UI refactor
+
+Status: **ACCEPTED by the user on 2026-12-22.** Local before / after shots and references: `fuzz_reports/ui-refactor/`
+(git-ignored; the TI Digital images there must never be committed, the repository is public).
+
+## User decisions (2026-12-22)
+
+1. Strategy pick goes full focus (blurred, dimmed table, cards centred) with a way to look at the map. Other blocking
+   decisions follow the same pattern.
+2. The action screen changes strongly: players as small portraits with VP and strategy cards instead of the WAITING list,
+   one top bar instead of two. The map and the player panels on it stay.
+3. Opus designs, screen by screen, in a separate worktree. The user judges in the running game first; tests and reviews
+   come after. Strategy pick first, battle last.
+4. Resource bar like the TI Digital one (`fuzz_reports/ui-refactor/ref-user-topbar.png`): economy left, three
+   command-token triangles in the middle, technology colours right. We take the structure, not the artwork.
+5. Cards must look like cards and be smaller, above all in the transaction. The transaction is rebuilt completely.
+6. The user's faction art (`frontend/public/faction_portraits/`, 66 factions) is to be used.
+7. Hand dock may be redesigned like `fuzz_reports/ui-refactor/ref-user-hand.png`: named sections visible together
+   (strategy, action cards, secrets, promissory notes) with overlapping cards, instead of one tab at a time.
+8. The activation / turn action bar and all function buttons may be redesigned the same way (hexagonal icon buttons in
+   the reference), and the activity feed too. Everything should look modern.
+9. The action bar must not shrink or grow between turns.
+10. Battle, invasion and similar scenes: the user likes their graphics and the arrangement of their boxes. Keep both.
+    Only the UI layer changes: frames, buttons, headers, type and the hand, which is visible there too and must be the
+    same hand as on the action screen.
+11. The agenda phase, the game setup and the faction pick are to be redesigned too. Of the full-screen views only the
+    main menu is liked as it is: it stays untouched and is the first style reference.
+12. Time does not matter, professional quality does. TI Digital on Steam may be a model for style too, not only structure
+    (still none of its files). Designers get artistic freedom: tickets state problems and outcomes, and the style is
+    chosen by the user from three real directions (T-0869) before any screen is rebuilt.
+
+## Problem
+
+The user finds the game UI unprofessional, and design tickets take long without a visible change.
+
+- Work was split into element-sized tickets. T-0860 needed two attempts for a few pixels of emblem alignment, while its
+  own screenshot showed the strategy fan lying unreadable on top of the player panels.
+- The user saw results only after tests and two reviews.
+- T-0859 ran on Opus, so the model alone does not explain it.
+- There is no single surface system. Count by code survey, 2026-12-22:
+
+| Thing | Parallel implementations |
+|---|---|
+| Panel / window surface | at least 8 shared (ds `Paper`/`Card`, ds `Modal`, `FullscreenWindow`, `AppModal`, `DecisionFrame`, `Surface`, `Panel`, `hudChrome .plate`), plus per-feature CSS |
+| Panel header | at least 6 |
+| Chip / pill | at least 5 |
+| Tab strip | at least 4 |
+| Section heading, list row | at least 6 each |
+| CSS files / distinct hex colours in them | 345 / 386 |
+
+## Research
+
+### Twilight Imperium Digital (official, Red Square Games)
+
+Source: the five screenshots on the Steam store page, https://store.steampowered.com/app/3669430 (viewed 2026-12-22).
+Promotional shots of an unreleased game: evidence of its visual language, not of how it plays.
+The images are not ours: keep them out of this public repository.
+
+| Observed | Our game today | Take |
+|---|---|---|
+| A played card or an open window blurs and dims everything else | The strategy fan has a scrim only under the arc | One focus backdrop for every blocking decision |
+| One cream-gold plate per view for the main step | Gold, blue, green and red accents compete | Gold = your next step, player colour = identity |
+| Current phase and End turn sit together in one corner | Phase and active player repeat in the top bar, phase panel, turn panel and hint | Each fact has one home |
+| Players are compact seats: portrait, VP, strategy cards | Text rows with a WAITING label on every row | Seats; mark only the active or passed player |
+| Hairlines and cut corners, few filled boxes | Boxes inside boxes; almost every log entry is outlined | Space and one rule instead of boxes |
+| Hand is always visible as named cards | Restored whole-card dock | Keep ours, the user prefers it |
+
+Never copied: their artwork, icons and font files. Palette and mood are open until the user picks a direction in T-0869.
+
+### Sound
+
+- Only one pack (Kenney UI Audio) was ever auditioned; four other sources gave no files (T-0851).
+- Sonniss GDC bundles: royalty free, commercial use, no attribution. Licence 2.0 (effective 2026-08-27),
+  https://sonniss.com/gdc-bundle-license/, forbids supplying the sounds "as sound effects" to others, also modified, and
+  forbids AI training use.
+- **Our GitHub repository is public and `assets/extra/` is tracked.** Files from Sonniss must therefore stay git-ignored
+  and ship only inside the game build. Whether a build with loose `.ogg` files is fine under the licence is unclear:
+  ask Sonniss before the public beta.
+- Whether the 2026 bundle has enough sci-fi interface sounds is not checked yet (track list is linked on
+  https://gdc.sonniss.com).
+
+## Direction
+
+1. **Three surfaces only.** `hud` (docked, quiet), `focus` (blocking decision: blurred, dimmed table, content centred on
+   the viewport), `scene` (battle, invasion, council, trades).
+2. **One home per fact.** Active player: turn order. Phase: phase panel. Your possible actions: turn panel.
+3. **The action bar never changes size or place.** Outside your turn the same compact icon buttons stay where they are,
+   muted, and the bar says who is playing. On your turn they light up. (The shrinking panel of the 2026-12-22 mock was
+   rejected by the user as ugly.)
+4. **Gold means "your next step".** At most one gold plate per view.
+5. **The board is zoomable and stays the hero.** A focus decision needs a "look at the map" toggle; the fan's existing
+   collapse button does this.
+6. **Hand dock:** the `c588879c` whole-card tile is restored as the interim look (2026-12-22). Final look: sections side by
+   side with overlapping cards; a card rises to its whole face on hover or focus (step 3).
+
+## Architecture
+
+One deep module in `frontend/src/ds/` owns surface, header, footer, backdrop, layer, escape and hand clearance. Callers
+pass a kind, a title and actions; they do not style frames. `AppModal`, `DecisionFrame`, `Surface`, `Panel` and
+`hudChrome .plate` move onto it and are then deleted. Logic, requests and window slots do not change.
+
+## Order
+
+Each step is one whole screen and one ticket.
+
+| Step | Screen | Ticket |
+|---|---|---|
+| 0 | Art direction: three styles in the running game, the user picks | T-0869 |
+| 1 | Focus surface + strategy pick | T-0867 |
+| 2 | Trades and transaction (logic first: T-0864) | T-0866 |
+| 3 | Action screen: top bar, resource bar, player seats, action bar, feed, hand dock | T-0868 |
+| 4 | Tactical action, production, Decisions | written after step 3 is accepted |
+| 5a | Game setup and faction pick: full redesign in the main menu's style, with the faction portraits | later |
+| 5b | Agenda phase (council): full redesign; status phase and exploration with it | later |
+| 6 | Battle and invasion: UI layer only, graphics and box layout stay (battle CSS is 7972 lines with many pinned effects) | later |
+| 7 | Delete the replaced surfaces | later |
+
+Steps 4-7 get tickets once the accepted screens have settled the pattern. Sound runs beside it: 2-3 complete sets of 6-8
+sounds, auditioned in the game on `/dev/sounds`.
+
+One small card face (card art, name, one status line; full text on hover or focus) is shared by the hand dock and the
+transaction.
+
+## Working rules
+
+- Worktree `..\pax-game-screen-proto`, branch `ui-refactor` created from `main`; the branch `prototype/game-screen` stays
+  as it is. Builders keep working on `main`. Each accepted screen is merged before the next one starts.
+- Per screen: designer builds it -> type check and shots at 2560x1440 -> orchestrator starts the game from the worktree
+  and gives the user the address -> user's yes -> test updates, full QA, both reviews, commit, merge.
+- The direction picked in T-0869 outranks older look rules in `STYLE.md` and `UI_DECISIONS.md`; the first screen ticket
+  updates them. Behaviour rules, layers, font floor and accessibility stay.
+- Sketches and mock-ups in tickets are input, not orders: the designer may solve the stated problem differently.
+- A user "no" is a new design round, not a failed rework round. Two rounds without a clear visible difference: stop and
+  go back to the director.
+- CSS-string tests that pin old looks are replaced by behaviour tests. Token, layer, font-floor and window-slot guards
+  stay.
+
+## Out of scope
+
+Game rules, backend, map tile art, main menu, PAX content.

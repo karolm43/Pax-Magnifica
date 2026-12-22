@@ -1,7 +1,7 @@
 ---
-description: Frontend design and animation worker on GPT-6.3 Astra. Implements one design ticket in frontend/src (plus frontend/index.html and affected frontend/e2e selectors) — layout, motion, signature effects — with vitest coverage. Never touches backend code.
+description: Frontend design and animation worker on Claude Opus. Implements one design ticket in frontend/src (plus frontend/index.html and affected frontend/e2e selectors) — layout, motion, signature effects — with vitest coverage. Never touches backend code.
 mode: subagent
-model: openai/gpt-6.3-astra#medium
+model: claude-agent/opus#high
 color: "#e0a8d8"
 permissions:
   - action: edit
@@ -59,6 +59,9 @@ permissions:
   - action: subagent
     resource: "explore"
     effect: allow
+  - action: edit
+    resource: "~/Desktop/pax-game-screen-proto/frontend/**"
+    effect: allow
 ---
 
 # Role
@@ -94,6 +97,11 @@ You implement one design or animation ticket in `frontend/` (`frontend/src/**`, 
   and never takes a Skip/Escape.
 - Unit icons size through `--unit-fit` on the container, not fixed width/height.
 - Tests query by ARIA role.
+- The user plays at **2560x1440**: take shots there first; 1920x1080 is only an overlap check. Judge alignment and
+  balance by eye on whole-screen shots. Do not add pixel-measuring e2e or CSS-string pins for looks (user decision
+  2026-12-21: "nie testujmy aż tak dokładnie").
+- Look at the whole screen, not only your element: a change that makes a neighbouring surface uneven or overlapping is
+  not done.
 
 # Ponytail discipline (anti-slop)
 

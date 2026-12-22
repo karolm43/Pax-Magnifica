@@ -2,7 +2,7 @@
 
 Player-facing UI decisions the code must follow; agents read this before touching the named areas.
 
-Visual style (designer's own, GPT-6.3 Astra, user decision 2026-12-16): [frontend/src/ds/STYLE.md](../frontend/src/ds/STYLE.md) - surfaces, controls, type roles, HUD edge ownership and the 2560/1920/1366/1280 rules; the decisions below are hard constraints it obeys. Single sources (user decision 2026-12-17): one gold (`--ds-cta`, intro gold `#fca22b`), one font per role (Slider titles, Ambroise Firmin brand/heading face through `--ds-font-brand` for the menu title, wordmark and their headings, Handel Gothic gothic heading face, Georgia serif quotes/lore with Lazaxian glyph token, Plex Sans text, Plex Mono data), one size ladder, no colour literal outside `ds/tokens.css` - see STYLE.md "Single sources"; Ambroise Firmin is the brand/heading face, Handel Gothic the gothic heading face, and Georgia only for quotes and lore (user decisions 2026-12-17, T-0674, T-0675).
+Visual style (designer's own, user decision 2026-12-16; direction of the 2026-12-22 refactor: `docs/plans/ui-refactor.md`): [frontend/src/ds/STYLE.md](../frontend/src/ds/STYLE.md) - surfaces, controls, type roles, HUD edge ownership and the 2560/1920/1366/1280 rules; the decisions below are hard constraints it obeys. Single sources (user decision 2026-12-17): one gold (`--ds-cta`, intro gold `#fca22b`), one font per role (Slider titles, Ambroise Firmin brand/heading face through `--ds-font-brand` for the menu title, wordmark and their headings, Handel Gothic gothic heading face, Georgia serif quotes/lore with Lazaxian glyph token, Plex Sans text, Plex Mono data), one size ladder, no colour literal outside `ds/tokens.css` - see STYLE.md "Single sources"; Ambroise Firmin is the brand/heading face, Handel Gothic the gothic heading face, and Georgia only for quotes and lore (user decisions 2026-12-17, T-0674, T-0675).
 
 ## (a) Tactical action: step trail + one action panel + fullscreen invasion scene
 
@@ -38,7 +38,8 @@ Planets are cards in the hand dock (first tab) and can be exhausted from there w
 with the planet cards inside the invasion scene that pick the landing target (section (a), T-0665), this is the
 only exception to "planets/systems are selected only by clicking the map".
 Tickets: T-0588..T-0590 (planned) (user decision 2026-12-14).
-Hand dock always centred, all tabs always shown, no Filter (user decision 2026-12-21).
+Hand dock always centred, all tabs always shown, no Filter (user decision 2026-12-21). T-0868 may replace the tabs with
+sections visible together (user decision 2026-12-22, section (j)); every card kind stays reachable.
 
 ## (e) Window layout
 
@@ -102,4 +103,13 @@ header and keep the hand dock visible at the bottom; the stage ends cleanly abov
 - The 12 px floor (`frontend/src/styles/minFontSize.test.ts`) applies to CSS px at scale 1.0. At the 0.85 floor,
   12 px text is drawn at ~10 device px; the user accepted this.
 - Code: T-0703 (scale), T-0704 (sweep viewport), T-0706 (gentler auto above 1080p) (user decisions 2026-12-18).
+
+## (j) UI refactor direction (2026-12-22)
+
+Full text: `docs/plans/ui-refactor.md`. A blocking decision blurs and dims the table and offers a way to look at the map.
+Each fact has one home on the screen. The action bar keeps its size and place in every turn; outside your turn its buttons
+are muted. Battle and invasion keep their graphics and box layout; only their UI layer changes. Agenda, game setup and faction pick are redesigned; the main menu stays as it is and is the
+first style reference. Gold marks your next step only. Cards look like
+cards everywhere (small, with their art; full text on hover or focus). Faction portraits stand for players
+(user decisions 2026-12-22).
 

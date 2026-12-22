@@ -30,6 +30,8 @@ and then the game. Everything works; the final look comes in T-0838.
   beyond plain layout - the designer owns the look (T-0838).
 - Unavoidable lists (tables, players, invitees) are large clickable chips/rows (AGENTS.md frontend conventions).
 - Errors from the API (wrong password, used invite, nick taken, throttled) show as readable inline messages.
+- `/network/me` (from T-0832): `authenticated` means "has a game token" (host, seat, lobby member, spectator); the login
+  state is the separate `account` / `admin` fields. An account without a seat must not open `/ws` or count as joined.
 - Tests query by ARIA roles (`getByRole`).
 
 ## Steps

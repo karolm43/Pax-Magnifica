@@ -33,6 +33,8 @@ runs the table. The lobby shows who is online and has its own chat.
   WebSocket in the last minute.
 - Admin (the user) sees and can close every table.
 - Guard: new mutating routes take `actor: ActorId` / account identity (`tests/test_actor_guard.py`).
+- Carried over from the T-0832 review: once an account is linked to a seat, blocking or deleting the account must
+  also invalidate its seat tokens and close its live WebSockets at every table (test in `tests/test_tables_api.py`).
 
 ## Steps
 
