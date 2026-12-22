@@ -53,6 +53,8 @@ and its findings stay informational. Step 10 (window sweep) is retired: row E co
 
 One line per idea: date - what - who asked. Promoted to a ticket only after the base.
 
+- 2026-12-22 - **Before the server goes online (T-0842):** login / register limit per source address (T-0832 limits only
+  per nick, so many different nicks from one address are unlimited) - T-0832 reviews, director to ticket.
 - 2026-12-19 - "Start from a situation" dev menu (space combat vs faction X, agenda Y, card Z in hand) built on
   God-Mode, to test rare cards in 30 s - director proposal, after the first full game.
 - 2026-12-19 - Player conveniences to verify then ticket: "your turn" notification (sound / tab title) in network
