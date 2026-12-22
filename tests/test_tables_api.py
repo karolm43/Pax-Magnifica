@@ -8,13 +8,15 @@ persisted tables come back from the accounts DB on their own saves after a resta
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import logging
 import re
 import shutil
 import sqlite3
 import threading
 from collections.abc import Callable, Iterator
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 import httpx2 as httpx
 import pytest
@@ -25,6 +27,7 @@ from starlette.websockets import WebSocketDisconnect
 
 from src.api.accounts import SESSION_COOKIE, AccountStore
 from src.api.app import create_app
+from src.api.connection_manager import ConnectionManager
 from src.api.context import (
     TABLE_HEADER,
     UNKNOWN_TABLE_DETAIL,
@@ -32,7 +35,7 @@ from src.api.context import (
     table_optional_request,
 )
 from src.api.routers.tables import HUB_CHAT_LIMIT, MAX_OPEN_TABLES_PER_ACCOUNT
-from src.api.seats import SEAT_TOKEN_HEADER, SeatRegistry
+from src.api.seats import SEAT_TOKEN_HEADER, Identity, SeatRegistry
 from src.api.tables import TABLE_CLOSE_CODE, TableRegistry
 from src.core.event_store import EventStore
 from src.core.game_state import GameState, Phase, PlayerState
@@ -2035,3 +2038,956 @@ def test_hub_and_account_requests_do_not_prune_default_table_spectators(
     assert len(ctx.seats.spectators()) == 1  # hub/account paths did not prune
     assert alice.get("/network/me").status_code == 200  # ordinary game route
     assert len(ctx.seats.spectators()) == 0
+
+
+# --- T-0871: lobby leftovers ------------------------------------------------------
+
+
+def test_expired_spectator_polling_hub_routes_does_not_extend_the_slot(
+    tmp_path: Path,
+) -> None:
+    """T-0871: a stale tab polling hub/account routes with its spectator token
+    must not refresh the slot (prune=False still refuses the expired watcher,
+    without writing); the next game request frees the slot. An active
+    spectator polling inside the grace window is refreshed as before."""
+    clock = Clock()
+    app = _app(tmp_path, clock=clock)
+    _admin(app)
+    ctx = app.state.ctx
+    watcher = ctx.seats.watch("Watcher", now=clock())
+    probe = enter_client(app)
+    headers = {SEAT_TOKEN_HEADER: watcher.token}
+
+    # Inside the grace window the hub poll is presence: it refreshes.
+    clock.advance(100.0)
+    assert probe.get("/tables", headers=headers).status_code == 401  # no login
+    assert watcher.last_seen_at == clock.now
+    clock.advance(100.0)  # 100s since the refresh: still active
+    assert probe.get("/account/me", headers=headers).status_code == 401
+    assert watcher.last_seen_at == clock.now
+    assert len(ctx.seats.spectators()) == 1
+
+    # Past the grace window the polls neither refresh nor prune (no write on
+    # those paths): last_seen stays put and the slot is freed by the next
+    # game request instead.
+    last_seen = watcher.last_seen_at
+    clock.advance(121.0)
+    assert probe.get("/tables", headers=headers).status_code == 401
+    assert probe.get("/account/me", headers=headers).status_code == 401
+    assert watcher.last_seen_at == last_seen
+    assert len(ctx.seats.spectators()) == 1  # not pruned by the hub paths
+    assert (
+        probe.get("/state", headers={**headers, **REMOTE}).status_code == 401
+    )
+    assert len(ctx.seats.spectators()) == 0  # the game route pruned it
+
+
+def test_severing_during_table_close_all_sticks_in_the_reopened_save(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """T-0871: severing (admin delete) that starts while the final
+    ``manager.close_all`` of a table close is still running logs no failure,
+    and the kick is in the save when the table is reopened — the removed
+    account's token is refused. A double DELETE during the close answers 200."""
+    app = _app(tmp_path)
+    _store(app).create_admin("Root", PASSWORD)
+    sessions: dict[str, str] = {}
+    ids: dict[str, int] = {}
+    for nick in ("Alice", "Bob"):
+        _invite, invite = _store(app).create_invite()
+        account, _s = _store(app).register(invite, nick, PASSWORD)
+        ids[nick] = account.id
+        sessions[nick] = _store(app).login(nick, PASSWORD)[1]
+    _root, root_session = _store(app).login("Root", PASSWORD)
+    kick_release = threading.Event()
+
+    async def scenario() -> tuple[int, int, int]:
+        from src.api.context import TABLE_HEADER as TH
+
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            alice_h = {"Cookie": f"{SESSION_COOKIE}={sessions['Alice']}"}
+            admin_h = {"Cookie": f"{SESSION_COOKIE}={root_session}"}
+            created = await client.post(
+                "/tables", json={"name": "Sever during close"}, headers=alice_h
+            )
+            assert created.status_code == 201, created.text
+            table_id = created.json()["table_id"]
+            joined = await client.post(
+                f"/tables/{table_id}/join",
+                json={},
+                headers={"Cookie": f"{SESSION_COOKIE}={sessions['Bob']}"},
+            )
+            assert joined.status_code == 200, joined.text
+            bob_token = joined.json()["token"]
+            table_ctx = app.state.tables.get(table_id)
+            assert table_ctx is not None
+
+            # Hold the final close inside close_all until the test lets go,
+            # and hold the live kick in flight likewise. The close drains the
+            # counted severing before shutting the store, so both gates are
+            # released (below) before either task is awaited to completion.
+            close_entered = asyncio.Event()
+            close_release = asyncio.Event()
+            original_close_all = table_ctx.manager.close_all
+
+            async def delayed_close_all(*, code: int = 1001) -> None:
+                close_entered.set()
+                await close_release.wait()
+                await original_close_all(code=code)
+
+            table_ctx.manager.close_all = delayed_close_all
+            original_kick = table_ctx.seats.kick_account
+
+            def blocking_kick(account_id: int) -> bool:
+                assert kick_release.wait(timeout=5)
+                return bool(original_kick(account_id))
+
+            table_ctx.seats.kick_account = blocking_kick
+
+            closing = asyncio.create_task(app.state.tables.close(table_id))
+            await asyncio.wait_for(close_entered.wait(), timeout=3.0)
+            severing = asyncio.create_task(
+                client.delete(f"/admin/accounts/{ids['Bob']}", headers=admin_h)
+            )
+            for _ in range(500):
+                if table_ctx.in_flight >= 1:  # the sever has begun on this table
+                    break
+                await asyncio.sleep(0.01)
+            assert table_ctx.in_flight >= 1
+            # Double DELETE while the first close is still draining: 200.
+            retry = await client.delete(f"/tables/{table_id}", headers=alice_h)
+            retry_status = retry.status_code
+            close_release.set()
+            kick_release.set()
+            await closing
+            severed = await severing
+            sever_status = severed.status_code
+            assert sever_status == 200, severed.text
+            # Reopen from the save: Bob's token must be dead.
+            reopened_ctx = await asyncio.to_thread(
+                app.state.tables.create, table_id, network=True, public=True
+            )
+            probe = await client.get(
+                "/state",
+                headers={TH: table_id, SEAT_TOKEN_HEADER: bob_token, **REMOTE},
+            )
+            reopened_ctx.service.close()
+            return sever_status, retry_status, probe.status_code
+
+    try:
+        with caplog.at_level(logging.INFO, logger="src.api.routers.tables"):
+            sever_status, retry_status, probe_status = asyncio.run(scenario())
+    finally:
+        kick_release.set()
+        app.state.ctx.service.close()
+    assert (sever_status, retry_status) == (200, 200)
+    assert "Severing account" not in caplog.text
+    assert probe_status == 401
+
+
+# --- T-0871 attempt 2: check on open -----------------------------------------------
+
+
+def _async_sessions(app: FastAPI, *nicks: str) -> tuple[dict[str, str], dict[str, int]]:
+    """Store-level sessions for the async scenarios below (no HTTP login)."""
+    sessions: dict[str, str] = {}
+    ids: dict[str, int] = {}
+    for nick in nicks:
+        _invite, invite = _store(app).create_invite()
+        account, _s = _store(app).register(invite, nick, PASSWORD)
+        ids[nick] = account.id
+        sessions[nick] = _store(app).login(nick, PASSWORD)[1]
+    return sessions, ids
+
+
+def test_block_and_delete_after_completed_close_stay_dead_on_reopen(tmp_path: Path) -> None:
+    """Attempt 2 (a): block AND delete hit the server only after the table
+    fully closed (severing never sees the table). Reopening from the save
+    drops the member on load — token 401, also on a second reopen."""
+    app = _app(tmp_path)
+    _store(app).create_admin("Root", PASSWORD)
+    sessions, ids = _async_sessions(app, "Alice", "Bob")
+    _root, root_session = _store(app).login("Root", PASSWORD)
+
+    async def scenario() -> list[int]:
+        from src.api.context import TABLE_HEADER as TH
+
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            alice_h = {"Cookie": f"{SESSION_COOKIE}={sessions['Alice']}"}
+            bob_h = {"Cookie": f"{SESSION_COOKIE}={sessions['Bob']}"}
+            admin_h = {"Cookie": f"{SESSION_COOKIE}={root_session}"}
+
+            async def roundtrip(action: str) -> list[int]:
+                created = await client.post(
+                    "/tables", json={"name": f"After close {action}"}, headers=alice_h
+                )
+                assert created.status_code == 201, created.text
+                table_id = created.json()["table_id"]
+                joined = await client.post(
+                    f"/tables/{table_id}/join", json={}, headers=bob_h
+                )
+                assert joined.status_code == 200, joined.text
+                token = joined.json()["token"]
+                await app.state.tables.close(table_id)  # fully closed first
+                assert app.state.tables.entry(table_id) is None
+                assert app.state.tables.pending_close(table_id) is None
+                if action == "block":
+                    severed = await client.post(
+                        f"/admin/accounts/{ids['Bob']}/block", json={}, headers=admin_h
+                    )
+                else:
+                    severed = await client.delete(
+                        f"/admin/accounts/{ids['Bob']}", headers=admin_h
+                    )
+                assert severed.status_code == 200, severed.text
+                statuses: list[int] = []
+                for _ in range(2):  # reopen, probe, close — twice
+                    await asyncio.to_thread(
+                        app.state.tables.create, table_id, network=True, public=True
+                    )
+                    probe = await client.get(
+                        "/state",
+                        headers={TH: table_id, SEAT_TOKEN_HEADER: token, **REMOTE},
+                    )
+                    statuses.append(probe.status_code)
+                    await app.state.tables.close(table_id)
+                return statuses
+
+            statuses = await roundtrip("block")
+            unblocked = await client.post(
+                f"/admin/accounts/{ids['Bob']}/unblock", json={}, headers=admin_h
+            )
+            assert unblocked.status_code == 200, unblocked.text
+            # Blocking deleted Bob's sessions: log him in afresh for round two.
+            sessions["Bob"] = _store(app).login("Bob", PASSWORD)[1]
+            bob_h = {"Cookie": f"{SESSION_COOKIE}={sessions['Bob']}"}
+            return statuses + await roundtrip("delete")
+
+    try:
+        result = asyncio.run(scenario())
+    finally:
+        app.state.ctx.service.close()
+    assert result == [401, 401, 401, 401]
+
+
+def test_load_state_file_of_older_save_drops_deleted_account_and_persists_it(
+    tmp_path: Path,
+) -> None:
+    """Attempt 2 (b): 'Load game' (load_state_file) of an older save whose
+    member's account was deleted in the meantime drops the member on load
+    and persists the cleaned seats back into that save."""
+    app = _app(tmp_path)
+    admin = _admin(app)
+    alice, _alice_id = _account(app, admin, "Alice")
+    bob, bob_id = _account(app, admin, "Bob")
+    table = _create(alice, "Older save table")
+    table_id = table["table_id"]
+    bob_token = _join(bob, table_id).json()["token"]
+    assert alice.delete(f"/tables/{table_id}").status_code == 200
+    _poll_until(
+        lambda: app.state.tables.entry(table_id) is None
+        and app.state.tables.pending_close(table_id) is None,
+        alice,
+    )
+    assert admin.delete(f"/admin/accounts/{bob_id}").status_code == 200
+
+    save_path = max(
+        (tmp_path / "saves" / "tables" / table_id).glob("*.db"),
+        key=lambda p: p.stat().st_mtime,
+    )
+    default_ctx = app.state.ctx
+    try:
+        default_ctx.load_state_file(save_path)
+        member_names = [m.name for m in default_ctx.seats.members()]
+        probe = enter_client(app)
+        probe_status = probe.get(
+            "/state", headers={SEAT_TOKEN_HEADER: bob_token, **REMOTE}
+        ).status_code
+        store = EventStore(save_path)
+        try:
+            meta = store.get_meta("seats") or ""
+        finally:
+            store.close()
+    finally:
+        default_ctx.service.close()
+    assert "Bob" not in member_names
+    assert probe_status == 401
+    assert bob_token not in meta  # the cleaned seats were persisted
+
+
+def test_unlinked_and_active_members_keep_their_seats_on_reopen(tmp_path: Path) -> None:
+    """Attempt 2 (c): the check on open never touches a member with
+    ``account_id=None`` (local/LAN/old saves) nor a still-active account."""
+    app = _app(tmp_path)
+    _store(app).create_admin("Root", PASSWORD)
+    sessions, _ids = _async_sessions(app, "Alice", "Bob")
+
+    async def scenario() -> tuple[list[str], list[str], int, int]:
+        from src.api.context import TABLE_HEADER as TH
+
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            alice_h = {"Cookie": f"{SESSION_COOKIE}={sessions['Alice']}"}
+            bob_h = {"Cookie": f"{SESSION_COOKIE}={sessions['Bob']}"}
+            created = await client.post(
+                "/tables", json={"name": "Kept seats"}, headers=alice_h
+            )
+            assert created.status_code == 201, created.text
+            table_id = created.json()["table_id"]
+            joined = await client.post(f"/tables/{table_id}/join", json={}, headers=bob_h)
+            assert joined.status_code == 200, joined.text
+            bob_token = joined.json()["token"]
+            ctx = app.state.tables.get(table_id)
+            assert ctx is not None
+            guest = ctx.seats.join("Guest")  # account_id=None
+            watcher = ctx.seats.watch("Watcher", now=ctx.service.now())
+            await app.state.tables.close(table_id)
+            reopened = await asyncio.to_thread(
+                app.state.tables.create, table_id, network=True, public=True
+            )
+            try:
+                names = sorted(m.name for m in reopened.seats.members())
+                watchers = [w.name for w in reopened.seats.spectators()]
+                guest_status = (
+                    await client.get(
+                        "/state",
+                        headers={
+                            TH: table_id,
+                            SEAT_TOKEN_HEADER: guest.token,
+                            **REMOTE,
+                        },
+                    )
+                ).status_code
+                bob_status = (
+                    await client.get(
+                        "/state",
+                        headers={TH: table_id, SEAT_TOKEN_HEADER: bob_token, **REMOTE},
+                    )
+                ).status_code
+            finally:
+                await app.state.tables.close(table_id)
+            assert watcher.name == "Watcher"
+            return names, watchers, guest_status, bob_status
+
+    try:
+        names, watchers, guest_status, bob_status = asyncio.run(scenario())
+    finally:
+        app.state.ctx.service.close()
+    assert names == ["Bob", "Guest"]
+    assert watchers == ["Watcher"]
+    assert (guest_status, bob_status) == (200, 200)
+
+
+def test_late_counted_request_between_drain_and_claim_waits_for_the_close(
+    tmp_path: Path,
+) -> None:
+    """Attempt 2 (d): a request counted after the drain but before the lock
+    claim makes the close release the lock and re-drain: the request
+    finishes, the store closes and the lock ends free. (Removing the
+    release-before-re-drain deadlocks this until the close budget.)"""
+    app = _app(tmp_path, close_timeout=3.0)
+    _store(app).create_admin("Root", PASSWORD)
+    sessions, _ids = _async_sessions(app, "Alice")
+
+    async def scenario() -> tuple[bool, bool, bool, int]:
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            headers = {"Cookie": f"{SESSION_COOKIE}={sessions['Alice']}"}
+            created = await client.post(
+                "/tables", json={"name": "Late request"}, headers=headers
+            )
+            assert created.status_code == 201, created.text
+            table_id = created.json()["table_id"]
+            table_obj = app.state.tables.entry(table_id)
+            assert table_obj is not None
+            ctx = table_obj.ctx
+
+            class SpyLock(asyncio.Lock):
+                """Records the moment anyone queues on the held lock."""
+
+                def __init__(self) -> None:
+                    super().__init__()
+                    self.queued = asyncio.Event()
+
+                async def acquire(self) -> Literal[True]:
+                    if self.locked():
+                        self.queued.set()
+                    return await super().acquire()
+
+            spy = SpyLock()
+            ctx.game_lock = spy
+            holder_release = asyncio.Event()
+            acquired = asyncio.Event()
+
+            async def holder() -> None:
+                async with ctx.game_lock:
+                    acquired.set()
+                    await holder_release.wait()
+
+            holder_task = asyncio.create_task(holder())
+            await asyncio.wait_for(acquired.wait(), timeout=3.0)
+            closing = asyncio.create_task(app.state.tables.close(table_id))
+            # Deterministic hand-off: the close queues on the lock first,
+            # only then does the late request count itself in.
+            await asyncio.wait_for(spy.queued.wait(), timeout=3.0)
+            late_started = asyncio.Event()
+
+            async def late() -> None:
+                ctx.begin_request()
+                late_started.set()
+                try:
+                    async with ctx.game_lock:
+                        pass
+                finally:
+                    ctx.end_request()
+
+            late_task = asyncio.create_task(late())
+            await asyncio.wait_for(late_started.wait(), timeout=3.0)
+            holder_release.set()
+            await asyncio.wait_for(closing, timeout=10.0)
+            # Bounded wait (not a bare await) so a broken close fails this
+            # test instead of deadlocking it: the late request must finish.
+            await asyncio.wait({late_task}, timeout=5.0)
+            await holder_task
+            return (
+                table_obj.store_closed,
+                app.state.tables.pending_close(table_id) is None,
+                ctx.game_lock.locked(),
+                ctx.in_flight,
+            )
+
+    try:
+        result = asyncio.run(scenario())
+    finally:
+        app.state.ctx.service.close()
+    assert result == (True, True, False, 0)
+
+
+def test_close_times_out_on_a_held_game_lock_and_the_retry_works(tmp_path: Path) -> None:
+    """Attempt 2 (e): the lock claim times out within the budget — close
+    returns False internally (table stays pending, store open) — and a retry
+    after the holder lets go finishes the close."""
+    app = _app(tmp_path, close_timeout=0.3)
+    _store(app).create_admin("Root", PASSWORD)
+    sessions, _ids = _async_sessions(app, "Alice")
+
+    async def scenario() -> tuple[bool, bool, bool, bool]:
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            headers = {"Cookie": f"{SESSION_COOKIE}={sessions['Alice']}"}
+            created = await client.post(
+                "/tables", json={"name": "Held lock"}, headers=headers
+            )
+            assert created.status_code == 201, created.text
+            table_id = created.json()["table_id"]
+            table_obj = app.state.tables.entry(table_id)
+            assert table_obj is not None
+            ctx = table_obj.ctx
+            release_holder = asyncio.Event()
+            acquired = asyncio.Event()
+
+            async def holder() -> None:
+                async with ctx.game_lock:
+                    acquired.set()
+                    await release_holder.wait()
+
+            holder_task = asyncio.create_task(holder())
+            await asyncio.wait_for(acquired.wait(), timeout=3.0)
+            try:
+                await app.state.tables.close(table_id)  # times out -> pending
+                timed_out_pending = app.state.tables.pending_close(table_id) is not None
+                store_open = ctx.service.current_state() is not None
+            finally:
+                release_holder.set()
+                await holder_task
+            await app.state.tables.close(table_id)  # retry finishes it
+            return (
+                timed_out_pending,
+                store_open,
+                app.state.tables.pending_close(table_id) is None,
+                table_obj.store_closed,
+            )
+
+    try:
+        result = asyncio.run(scenario())
+    finally:
+        app.state.ctx.service.close()
+    assert result == (True, True, True, True)
+
+
+def test_stalled_socket_close_does_not_block_severing_beyond_the_budget(
+    tmp_path: Path,
+) -> None:
+    """Attempt 2 (f): the sockets close BEFORE the lock claim, bounded by
+    close_timeout: severing (admin delete) completes while a socket close is
+    stalled, the close then times out with the store open, and a retry
+    after the stall clears finishes it."""
+    app = _app(tmp_path, close_timeout=0.5)
+    _store(app).create_admin("Root", PASSWORD)
+    sessions, ids = _async_sessions(app, "Alice", "Bob")
+    _root, root_session = _store(app).login("Root", PASSWORD)
+    stall_release = asyncio.Event()
+
+    async def scenario() -> tuple[int, bool, bool]:
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            alice_h = {"Cookie": f"{SESSION_COOKIE}={sessions['Alice']}"}
+            bob_h = {"Cookie": f"{SESSION_COOKIE}={sessions['Bob']}"}
+            admin_h = {"Cookie": f"{SESSION_COOKIE}={root_session}"}
+            created = await client.post(
+                "/tables", json={"name": "Stalled sockets"}, headers=alice_h
+            )
+            assert created.status_code == 201, created.text
+            table_id = created.json()["table_id"]
+            joined = await client.post(f"/tables/{table_id}/join", json={}, headers=bob_h)
+            assert joined.status_code == 200, joined.text
+            table_obj = app.state.tables.entry(table_id)
+            assert table_obj is not None
+            ctx = table_obj.ctx
+            entered = asyncio.Event()
+            original_close_all = ctx.manager.close_all
+
+            async def stalled_close_all(*, code: int = 1001) -> None:
+                entered.set()
+                await stall_release.wait()
+                await original_close_all(code=code)
+
+            ctx.manager.close_all = stalled_close_all
+            closing = asyncio.create_task(app.state.tables.close(table_id))
+            await asyncio.wait_for(entered.wait(), timeout=3.0)
+            severing = asyncio.create_task(
+                client.delete(f"/admin/accounts/{ids['Bob']}", headers=admin_h)
+            )
+            severed = await asyncio.wait_for(severing, timeout=3.0)
+            sever_status = severed.status_code
+            await asyncio.wait_for(closing, timeout=3.0)  # budget expiry, no hang
+            timed_out_pending = app.state.tables.pending_close(table_id) is not None
+            stall_release.set()
+            await app.state.tables.close(table_id)  # retry finishes it
+            return (
+                sever_status,
+                timed_out_pending,
+                app.state.tables.pending_close(table_id) is None,
+            )
+
+    try:
+        result = asyncio.run(scenario())
+    finally:
+        stall_release.set()
+        app.state.ctx.service.close()
+    assert result == (200, True, True)
+
+
+# --- T-0871 attempt 3: batch lookup, failure policy, attach/close gaps --------------
+
+
+def test_spectator_with_blocked_or_deleted_account_is_gone_on_reopen(
+    tmp_path: Path,
+) -> None:
+    """Attempt 3: a spectator (not just a member) linked to an account that
+    is blocked, then deleted, after the close is dropped on reopen — its
+    token gets 401."""
+    app = _app(tmp_path)
+    admin = _admin(app)
+    alice, _alice_id = _account(app, admin, "Alice")
+    bob, bob_id = _account(app, admin, "Bob")
+
+    def spectator_round(action: str) -> tuple[int, list[Any]]:
+        table = _create(alice, f"Spectator {action}")
+        table_id = table["table_id"]
+        assert _join(alice, table_id).status_code == 200
+        ctx = app.state.tables.get(table_id)
+        assert ctx is not None
+        ctx.seats.mark_game_started()
+        watched = _join(bob, table_id)
+        assert watched.status_code == 200, watched.text
+        assert watched.json()["spectator"] is True
+        token = watched.json()["token"]
+        assert admin.delete(f"/tables/{table_id}").status_code == 200
+        _poll_until(
+            lambda: app.state.tables.entry(table_id) is None
+            and app.state.tables.pending_close(table_id) is None,
+            alice,
+        )
+        if action == "block":
+            assert admin.post(f"/admin/accounts/{bob_id}/block", json={}).status_code == 200
+        else:
+            assert admin.delete(f"/admin/accounts/{bob_id}").status_code == 200
+        app.state.tables.create(table_id, network=True, public=True)
+        reopened = app.state.tables.get(table_id)
+        assert reopened is not None
+        probe = enter_client(app)
+        status = probe.get(
+            "/state",
+            headers={**_table_headers(table_id), SEAT_TOKEN_HEADER: token, **REMOTE},
+        ).status_code
+        spectators = list(reopened.seats.spectators())
+        reopened.service.close()
+        return status, spectators
+
+    try:
+        blocked_status, blocked_spectators = spectator_round("block")
+        assert admin.post(f"/admin/accounts/{bob_id}/unblock", json={}).status_code == 200
+        _login(app, bob, "Bob")  # blocking deleted the old sessions
+        deleted_status, deleted_spectators = spectator_round("delete")
+    finally:
+        app.state.ctx.service.close()
+    assert (blocked_status, deleted_status) == (401, 401)
+    assert blocked_spectators == deleted_spectators == []
+
+
+def test_dropped_member_is_gone_from_the_reopened_draft(tmp_path: Path) -> None:
+    """Attempt 3: dropping a linked member on load also reseats the draft —
+    the member's id is gone from the reopened draft's owners."""
+    store = AccountStore(tmp_path / "accounts.sqlite", now=lambda: 0.0)
+    try:
+        store.create_admin("Root", PASSWORD)  # DB non-empty; id 777 is deleted
+        seats = SeatRegistry(network=True, now=lambda: 0.0)
+        bob = seats.join("Bob", account_id=777)
+        carol = seats.join("Carol")
+        slot = {"name": "", "controlType": "HUMAN", "factionId": "", "color": "", "seat": None}
+        seats.set_draft(
+            {
+                "slots": [dict(slot), dict(slot)],
+                "owners": [bob.member_id, carol.member_id],
+                "mapString": "random",
+                "step": 0,
+            }
+        )
+        restored = SeatRegistry(
+            saved=seats.to_json(),
+            now=lambda: 0.0,
+            invalid_account_ids=store.invalid_account_ids,
+        )
+    finally:
+        store.close()
+    owners = (restored.draft_view() or {})["owners"]
+    assert bob.member_id not in owners
+    assert carol.member_id in owners
+    assert [m.name for m in restored.members()] == ["Carol"]
+
+
+def test_empty_accounts_db_keeps_every_linked_seat(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Attempt 3: a fresh accounts DB with no accounts at all skips the
+    check (logged) instead of wiping every linked seat from the saves."""
+    store = AccountStore(tmp_path / "empty.sqlite", now=lambda: 0.0)
+    try:
+        seats = SeatRegistry(network=True, now=lambda: 0.0)
+        seats.join("Bob", account_id=4242)
+        with caplog.at_level(logging.INFO, logger="src.api.seats"):
+            restored = SeatRegistry(
+                saved=seats.to_json(),
+                now=lambda: 0.0,
+                invalid_account_ids=store.invalid_account_ids,
+            )
+    finally:
+        store.close()
+    assert [m.name for m in restored.members()] == ["Bob"]
+    assert "no accounts" in caplog.text
+
+
+def test_lookup_runs_once_for_a_full_table(tmp_path: Path) -> None:
+    """Attempt 3: one batch lookup per load, with exactly the linked ids
+    (unlinked members are not looked up)."""
+    store = AccountStore(tmp_path / "accounts.sqlite", now=lambda: 0.0)
+    try:
+        admin = store.create_admin("Root", PASSWORD)
+        _invite, invite = store.create_invite()
+        carol, _session = store.register(invite, "Carol", PASSWORD)
+        seats = SeatRegistry(network=True, now=lambda: 0.0)
+        seats.join("Carol", account_id=carol.id)
+        seats.join("Ghost", account_id=999_999)
+        seats.join("Guest")
+        seats.join("Root", account_id=admin.id)
+        seats.watch("Watcher", account_id=999_998)
+        calls: list[set[int]] = []
+
+        def counting(ids: Any) -> set[int] | None:
+            calls.append(set(ids))
+            return store.invalid_account_ids(ids)
+
+        restored = SeatRegistry(
+            saved=seats.to_json(),
+            now=lambda: 0.0,
+            invalid_account_ids=counting,
+        )
+    finally:
+        store.close()
+    assert calls == [{carol.id, 999_999, admin.id, 999_998}]
+    assert sorted(m.name for m in restored.members()) == ["Carol", "Guest", "Root"]
+    assert restored.spectators() == []
+
+
+def test_account_check_error_through_load_state_file_keeps_everyone(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Attempt 3 (failure policy): the batch lookup raising sqlite3.Error
+    during load_state_file keeps every seat and the load succeeds — logged,
+    never a 500 or a half-applied load."""
+    app = _app(tmp_path)
+    admin = _admin(app)
+    alice, _alice_id = _account(app, admin, "Alice")
+    bob, bob_id = _account(app, admin, "Bob")
+    table = _create(alice, "Error policy table")
+    table_id = table["table_id"]
+    bob_token = _join(bob, table_id).json()["token"]
+    assert alice.delete(f"/tables/{table_id}").status_code == 200
+    _poll_until(
+        lambda: app.state.tables.entry(table_id) is None
+        and app.state.tables.pending_close(table_id) is None,
+        alice,
+    )
+    assert admin.delete(f"/admin/accounts/{bob_id}").status_code == 200
+    save_path = max(
+        (tmp_path / "saves" / "tables" / table_id).glob("*.db"),
+        key=lambda p: p.stat().st_mtime,
+    )
+
+    def boom(_ids: Any) -> set[int] | None:
+        raise sqlite3.OperationalError("accounts db gone")
+
+    default_ctx = app.state.ctx
+    try:
+        default_ctx.seats._invalid_account_ids = boom  # noqa: SLF001
+        with caplog.at_level(logging.WARNING, logger="src.api.seats"):
+            default_ctx.load_state_file(save_path)  # must not raise
+        member_names = [m.name for m in default_ctx.seats.members()]
+        probe = enter_client(app)
+        probe_status = probe.get(
+            "/state", headers={SEAT_TOKEN_HEADER: bob_token, **REMOTE}
+        ).status_code
+    finally:
+        default_ctx.service.close()
+    assert member_names == ["Bob"]
+    assert probe_status == 200
+    assert "keeping every seat" in caplog.text
+
+
+def test_account_check_error_at_startup_keeps_everyone_and_opens_the_table(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Attempt 3 (failure policy at startup): the lookup raising
+    sqlite3.Error while reopening persisted tables keeps every seat, opens
+    the table, and never fails startup."""
+    saves = tmp_path / "saves"
+    accounts_path = tmp_path / "accounts.sqlite"
+
+    def build() -> FastAPI:
+        return create_app(
+            store=EventStore(":memory:"),
+            initial_state=GameState(),
+            public=True,
+            accounts_path=accounts_path,
+            saves_dir=saves,
+        )
+
+    first_app = build()
+    with TestClient(first_app) as client:
+        _store(first_app).create_admin("Root", PASSWORD)
+        _login(first_app, client, "Root")
+        invite = client.post("/admin/invites", json={}).json()["token"]
+        alice = TestClient(first_app)
+        alice.post(
+            "/account/register",
+            json={"invite_token": invite, "nick": "Alice", "password": PASSWORD},
+        )
+        invite = client.post("/admin/invites", json={}).json()["token"]
+        bob = TestClient(first_app)
+        bob.post(
+            "/account/register",
+            json={"invite_token": invite, "nick": "Bob", "password": PASSWORD},
+        )
+        table = _create(alice, "Startup error table")
+        table_id = table["table_id"]
+        bob_token = _join(bob, table_id).json()["token"]
+
+    def boom(_self: Any, _ids: Any) -> set[int] | None:
+        raise sqlite3.OperationalError("accounts db gone")
+
+    monkeypatch.setattr(AccountStore, "invalid_account_ids", boom)
+    second_app = build()  # startup reopen must not fail or skip the table
+    with TestClient(second_app) as client:
+        _login(second_app, client, "Alice")
+        listed = {t["table_id"]: t for t in _listed(client)}
+        assert table_id in listed
+        names = [m["name"] for m in listed[table_id]["members"]]
+        probe = enter_client(second_app)
+        probe_status = probe.get(
+            "/state",
+            headers={**_table_headers(table_id), SEAT_TOKEN_HEADER: bob_token, **REMOTE},
+        ).status_code
+    assert names == ["Bob"]
+    assert probe_status == 200
+
+
+def test_websocket_registering_after_close_began_is_closed_4404_without_envelope(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Attempt 3: a socket that passed the closing check but registers after
+    the close began (accept in flight) is re-checked after connect: closed
+    4404 and disconnected, no envelope sent."""
+    app = _app(tmp_path)
+    admin = _admin(app)
+    alice, _alice_id = _account(app, admin, "Alice")
+    table = _create(alice, "Attach gap table")
+    table_id = table["table_id"]
+    token = _join(alice, table_id).json()["token"]
+    ctx = app.state.tables.get(table_id)
+    assert ctx is not None
+    original_connect = ConnectionManager.connect
+
+    async def late_connect(
+        self: Any, websocket: Any, identity: Any = None, **kwargs: Any
+    ) -> None:
+        ctx.closing = True  # the close began while accept() was in flight
+        await original_connect(self, websocket, identity, **kwargs)
+
+    monkeypatch.setattr(ConnectionManager, "connect", late_connect)
+    try:
+        with alice.websocket_connect(
+            f"/ws?table={table_id}&token={token}", headers=REMOTE
+        ) as socket:
+            with pytest.raises(WebSocketDisconnect) as closed:
+                socket.receive_json()  # 4404 close, never the state envelope
+        assert closed.value.code == TABLE_CLOSE_CODE
+        assert ctx.manager.connection_count == 0
+    finally:
+        ctx.service.close()
+        app.state.ctx.service.close()
+
+
+def test_cancelled_close_all_keeps_the_socket_for_the_retry() -> None:
+    """Attempt 3: close_all keeps a socket registered until its close has
+    completed — cancelling mid-close leaves it for the retry, which closes
+    it; a socket raising on close and a vanished client are each removed
+    exactly once."""
+
+    class FakeSocket:
+        def __init__(
+            self,
+            name: str,
+            *,
+            gate: asyncio.Event | None = None,
+            entered: asyncio.Event | None = None,
+            error: Exception | None = None,
+        ) -> None:
+            self.name = name
+            self.gate = gate
+            self.entered = entered
+            self.error = error
+            self.closed_with: int | None = None
+            self.close_calls = 0
+
+        async def accept(self) -> None:
+            pass
+
+        async def close(self, code: int = 1000) -> None:
+            self.close_calls += 1
+            if self.entered is not None:
+                self.entered.set()
+            if self.gate is not None:
+                await self.gate.wait()
+            if self.error is not None:
+                raise self.error
+            self.closed_with = code
+
+    async def scenario() -> tuple[int, int, list[int | None], list[int]]:
+        manager = ConnectionManager()
+        gate = asyncio.Event()
+        entered = asyncio.Event()
+        first = FakeSocket("first")
+        second = FakeSocket("second", gate=gate, entered=entered)
+        broken = FakeSocket("broken", error=ValueError("boom"))
+        gone = FakeSocket("gone", error=RuntimeError("already closed"))
+        for fake in (first, second, broken, gone):
+            await manager.connect(cast(Any, fake))
+        closing = asyncio.create_task(manager.close_all(code=1001))
+        await asyncio.wait_for(entered.wait(), timeout=3.0)
+        closing.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await closing
+        after_cancel = manager.connection_count
+        gate.set()
+        await manager.close_all(code=1001)  # retry closes the rest
+        return (
+            after_cancel,
+            manager.connection_count,
+            [first.closed_with, second.closed_with, broken.closed_with, gone.closed_with],
+            [first.close_calls, second.close_calls, broken.close_calls, gone.close_calls],
+        )
+
+    after_cancel, final_count, closed_with, calls = asyncio.run(scenario())
+    assert after_cancel == 3  # first removed; second/broken/gone still registered
+    assert final_count == 0
+    assert closed_with == [1001, 1001, None, None]
+    assert calls == [1, 2, 1, 1]  # second: cancelled attempt + the retry's close
+
+
+def test_sever_on_a_store_closed_table_skips_the_kick_but_clears_host_and_sockets(
+    tmp_path: Path,
+) -> None:
+    """Attempt 3: the ``store_closed`` sever branch exercised directly —
+    no kick into the dead store (member stays in memory for the check on
+    open to judge), no error, but sockets close 4401 and the host clears."""
+    from src.api.routers.tables import _sever_at_table
+
+    app = _app(tmp_path)
+    _store(app).create_admin("Root", PASSWORD)
+    sessions, ids = _async_sessions(app, "Alice", "Bob")
+
+    class FakeSocket:
+        closed_with: int | None = None
+
+        async def accept(self) -> None:
+            pass
+
+        async def close(self, code: int = 1000) -> None:
+            type(self).closed_with = code
+
+    async def scenario() -> tuple[list[str], int | None, int | None]:
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            alice_h = {"Cookie": f"{SESSION_COOKIE}={sessions['Alice']}"}
+            bob_h = {"Cookie": f"{SESSION_COOKIE}={sessions['Bob']}"}
+            created = await client.post(
+                "/tables", json={"name": "Closed sever"}, headers=alice_h
+            )
+            assert created.status_code == 201, created.text
+            table_id = created.json()["table_id"]
+            joined = await client.post(f"/tables/{table_id}/join", json={}, headers=bob_h)
+            assert joined.status_code == 200, joined.text
+            table_obj = app.state.tables.entry(table_id)
+            assert table_obj is not None
+            ctx = table_obj.ctx
+            fake = FakeSocket()
+            await ctx.manager.connect(
+                cast(Any, fake), Identity(network=True, account_id=ids["Bob"])
+            )
+            app.state.tables.set_table_host(table_id, ids["Bob"])
+            table_obj.store_closed = True  # simulate the race outcome directly
+            await _sever_at_table(
+                asyncio.get_running_loop(),
+                _store(app),
+                app.state.tables,
+                app.state.hub,
+                table_id,
+                ids["Bob"],
+                {table_id},
+            )
+            return (
+                [m.name for m in ctx.seats.members()],
+                app.state.tables.table_host(table_id),
+                FakeSocket.closed_with,
+            )
+
+    try:
+        names, host_after, socket_code = asyncio.run(scenario())
+    finally:
+        app.state.ctx.service.close()
+    assert names == ["Bob"]  # kick skipped: the check on open will judge
+    assert host_after is None
+    assert socket_code == 4401

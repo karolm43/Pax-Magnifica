@@ -362,6 +362,16 @@ def create_app(
     event_store = store if store is not None else EventStore()
     manager = ConnectionManager()
     service = StateService(event_store, manager, initial_state=initial_state, now=now_fn)
+    # Accounts (T-0832): login identity only — seat tokens stay the in-game layer.
+    # The server entry point passes ``saves_dir``, so the store lands in
+    # ``saves/accounts.sqlite`` and survives a restart; tests inject a temp path.
+    account_store = AccountStore(
+        accounts_path
+        if accounts_path is not None
+        else (saves_dir / DEFAULT_ACCOUNTS_PATH.name if saves_dir is not None else ":memory:"),
+        now=service.now,
+    )
+
     # Miejsca przy stole / lobby — wznowione z pliku partii (RULES.md 44.4). Zapis idzie przez
     # serwis, bo bieżący plik partii zmienia się w trakcie (nowa gra, „Load game").
     seats = SeatRegistry(
@@ -372,15 +382,7 @@ def create_app(
         persist=lambda raw: service.set_meta(SEATS_META_KEY, raw),
         now=service.now,  # one clock for resolve/load/watch expiry (T-0512 attempt 2)
         game_in_progress=bool(service.current_state().players),
-    )
-    # Accounts (T-0832): login identity only — seat tokens stay the in-game layer.
-    # The server entry point passes ``saves_dir``, so the store lands in
-    # ``saves/accounts.sqlite`` and survives a restart; tests inject a temp path.
-    account_store = AccountStore(
-        accounts_path
-        if accounts_path is not None
-        else (saves_dir / DEFAULT_ACCOUNTS_PATH.name if saves_dir is not None else ":memory:"),
-        now=service.now,
+        invalid_account_ids=account_store.invalid_account_ids,
     )
     demo_grid = _restore_grid(event_store) or build_demo_grid(reg)
 
@@ -438,6 +440,7 @@ def create_app(
         lab_dir=lab_dir,
         milty_rng=milty_rng,
         close_timeout=close_timeout,
+        invalid_account_ids=account_store.invalid_account_ids,
     )
     app.state.tables = tables
 
@@ -1068,6 +1071,15 @@ def create_app(
                 websocket, identity, token=token if identity.network else None, local=local
             )
             table_ctx.bind_current_context()
+            if table_ctx.closing:
+                # The close began while accept() was in flight, after the
+                # closing check above: this socket registered too late for
+                # the close's close_all. Drop it (4404) before any envelope
+                # is sent or the (now closed) store is touched (T-0871).
+                manager.disconnect(websocket)
+                with contextlib.suppress(Exception):
+                    await websocket.close(code=TABLE_CLOSE_CODE)
+                return
             await websocket.send_json(service.envelope(identity).model_dump(mode="json"))
             while True:
                 # Klient nie wysyła komend w tym bloku poza wskazaniem kursora (RULES.md 44.8).

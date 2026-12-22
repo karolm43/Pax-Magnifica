@@ -79,13 +79,19 @@ class ConnectionManager:
                     pass
 
     async def close_all(self, *, code: int = 1001) -> None:
-        """Closes every live socket with ``code`` and drops it (table close, T-0834)."""
+        """Closes every live socket with ``code`` and drops it (table close, T-0834).
+
+        A socket stays registered until its close has completed or failed
+        (T-0871 attempt 3): if this call is cancelled or times out mid-close,
+        a retry still sees — and closes — that socket. A close that raises
+        (broken socket, vanished client) drops it exactly once, here.
+        """
         for websocket in list(self._connections):
-            self.disconnect(websocket)
             try:
                 await _close(websocket, code=code)
             except Exception:  # noqa: BLE001 - one broken socket must not stop the rest
                 pass
+            self.disconnect(websocket)
 
     def has_player(self, player_id: str) -> bool:
         """Whether any live connection carries ``player_id`` (a remount still online)."""

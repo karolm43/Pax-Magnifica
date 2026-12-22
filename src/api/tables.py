@@ -16,9 +16,10 @@ and resumes its own save directory (T-0835 reopens tables this way). Non-default
 only in this process registry and are not reopened after a server restart until T-0835; the
 default table still resumes its save as before.
 
-Closing drains in-flight HTTP requests (reads included) and the game lock with one bounded
-``close_timeout``; on timeout it logs the table id, closes sockets, leaves the store open and
-keeps the id plus save/store ownership held (never closing the store under a live request).
+Closing works within one bounded ``close_timeout``: sockets first (bounded, no lock held),
+then an in-flight drain and a game-lock claim; the store shuts only once no counted request
+remains. On timeout it logs the table id, leaves the store open and keeps the id plus
+save/store ownership held (never closing the store under a live request).
 """
 
 from __future__ import annotations
@@ -31,7 +32,7 @@ import logging
 import random
 import re
 import threading
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -106,6 +107,10 @@ class Table:
     start_task: asyncio.Task[None] | None = None
     save_dir_key: Path | None = None
     store_key: EventStore | None = None
+    store_closed: bool = False
+    """``True`` once a close really shut the store (T-0871): severing that lost
+    the race against that close skips its kick without touching the dead
+    store; the check on open drops a deleted/blocked account's entry."""
 
 
 class TableRegistry:
@@ -128,6 +133,7 @@ class TableRegistry:
         lab_dir: Path | None = None,
         milty_rng: Callable[[], random.Random] | None = None,
         close_timeout: float = DEFAULT_CLOSE_TIMEOUT,
+        invalid_account_ids: Callable[[Collection[int]], set[int] | None] | None = None,
     ) -> None:
         self.app = app
         self.registry = registry
@@ -143,6 +149,9 @@ class TableRegistry:
         self.lab_dir = lab_dir
         self.milty_rng = milty_rng
         self.close_timeout = close_timeout
+        # Check-on-open for every table's seats load (T-0871 attempt 3);
+        # ``None`` in standalone registries = no account check.
+        self.invalid_account_ids = invalid_account_ids
         # Installed by the server entry point (T-0745): playtest watch per table.
         self.watch_factory: Callable[[AppContext], None] | None = None
         # One content-set registry cache shared by every table (T-0834).
@@ -569,6 +578,7 @@ class TableRegistry:
             persist=lambda raw: service.set_meta(SEATS_META_KEY, raw),
             now=service.now,
             game_in_progress=bool(service.current_state().players),
+            invalid_account_ids=self.invalid_account_ids,
         )
         grid = self.restore_grid(store)
         ctx = AppContext(
@@ -811,7 +821,8 @@ class TableRegistry:
         table.runner_started = True
 
     async def _stop_table(self, table: Table) -> bool:
-        """Close sockets/store after bounded lock + in-flight drain; ``False`` on timeout."""
+        """Bounded close: sockets first (no lock held), then a drained claim
+        under the game lock shuts the store; ``False`` on any timeout."""
         start_task = table.start_task
         table.start_task = None
         if start_task is not None and not start_task.done():
@@ -824,42 +835,78 @@ class TableRegistry:
                 await table.runner.stop()
         loop = asyncio.get_running_loop()
         deadline = loop.time() + self.close_timeout
-        if not await self._wait_game_lock(table.ctx, deadline - loop.time()):
+        # Sockets first, without the game lock (T-0871 attempt 2): a stalled
+        # socket close must not hang a severing admin request queued on that
+        # lock, so this await stays inside the shared close budget. New
+        # attaches are refused on a closing table (4404); a socket that
+        # slipped past that check and registers late is re-checked after
+        # ``connect`` in the WebSocket handler and closed there.
+        try:
+            async with asyncio.timeout(max(deadline - loop.time(), 0.0)):
+                await table.ctx.manager.close_all(code=SOCKET_CLOSE_CODE)
+        except TimeoutError:
             log.error(
-                "Table %r close timed out after %.3fs waiting for the game lock; "
+                "Table %r close timed out after %.3fs closing sockets; "
                 "store left open and ownership held",
                 table.id,
                 self.close_timeout,
             )
-            with contextlib.suppress(Exception):
-                await table.ctx.manager.close_all(code=SOCKET_CLOSE_CODE)
             return False
-        remaining = deadline - loop.time()
-        if not await table.ctx.wait_drained(timeout=remaining):
-            log.error(
-                "Table %r close timed out after %.3fs waiting for %d in-flight "
-                "request(s); store left open and ownership held",
-                table.id,
-                self.close_timeout,
-                table.ctx.in_flight,
-            )
-            with contextlib.suppress(Exception):
-                await table.ctx.manager.close_all(code=SOCKET_CLOSE_CODE)
+        # Claim the store close under the game lock: severing kicks under the
+        # same lock, so a kick is either saved before this close or finds
+        # ``store_closed`` and is skipped (the check on open drops the entry
+        # for a deleted/blocked account). The lock is released before every
+        # re-drain, so a request queued on it can always finish — no wait cycle.
+        claimed = False
+        timed_out_on: str | None = None
+        while True:
+            remaining = deadline - loop.time()
+            if remaining <= 0:
+                timed_out_on = "in-flight"
+                break
+            if not await table.ctx.wait_drained(timeout=remaining):
+                timed_out_on = "in-flight"
+                break
+            remaining = deadline - loop.time()
+            if not await self._acquire_game_lock(table.ctx, remaining):
+                timed_out_on = "game lock"
+                break
+            if table.ctx.in_flight == 0:
+                claimed = True
+                break
+            table.ctx.game_lock.release()
+        if not claimed:
+            if timed_out_on == "game lock":
+                log.error(
+                    "Table %r close timed out after %.3fs waiting for the game lock; "
+                    "store left open and ownership held",
+                    table.id,
+                    self.close_timeout,
+                )
+            else:
+                log.error(
+                    "Table %r close timed out after %.3fs waiting for %d in-flight "
+                    "request(s); store left open and ownership held",
+                    table.id,
+                    self.close_timeout,
+                    table.ctx.in_flight,
+                )
             return False
         try:
-            await table.ctx.manager.close_all(code=SOCKET_CLOSE_CODE)
-        finally:
             table.ctx.service.close()
+            table.store_closed = True
+        finally:
+            table.ctx.game_lock.release()
         self._release_owners(table)
         return True
 
-    async def _wait_game_lock(self, ctx: AppContext, timeout: float) -> bool:
+    async def _acquire_game_lock(self, ctx: AppContext, timeout: float) -> bool:
+        """Acquire ``ctx.game_lock`` within ``timeout``; the caller releases it."""
         if timeout <= 0:
             return False
         try:
             async with asyncio.timeout(timeout):
-                async with ctx.game_lock:
-                    pass
+                await ctx.game_lock.acquire()
         except TimeoutError:
             return False
         return True

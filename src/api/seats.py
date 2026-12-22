@@ -15,14 +15,18 @@ from __future__ import annotations
 import functools
 import hmac
 import json
+import logging
 import secrets
+import sqlite3
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from contextvars import ContextVar
 from dataclasses import dataclass
 
 from src.api import lobby_draft
 from src.api.lobby_draft import Draft
+
+log = logging.getLogger(__name__)
 
 SEAT_TOKEN_HEADER = "X-Seat-Token"
 TOKEN_QUERY = "token"
@@ -119,6 +123,22 @@ class Member:
     """Last presence touch (spectators only, T-0512); ``None`` = never noted."""
 
 
+def _saved_account_id(raw: object) -> int | None:
+    """The linked login account id of one saved member/spectator row, if any."""
+    if not isinstance(raw, dict):
+        return None
+    value = raw.get("account_id")
+    return int(value) if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def _spectator_expired(watcher: Member, moment: float) -> bool:
+    """One predicate for spectator expiry (T-0871): silent past the grace window."""
+    return (
+        watcher.last_seen_at is not None
+        and moment - watcher.last_seen_at > SPECTATOR_GRACE_SECONDS
+    )
+
+
 def _locked[F: Callable[..., object]](fn: F) -> F:
     """Run a ``SeatRegistry`` method under its re-entrant lock (T-0512).
 
@@ -149,6 +169,7 @@ class SeatRegistry:
         persist: Callable[[str], None] | None = None,
         now: Callable[[], float],
         game_in_progress: bool = False,
+        invalid_account_ids: Callable[[Collection[int]], set[int] | None] | None = None,
     ) -> None:
         """``saved`` = JSON z ``to_json`` (wznowienie); jawny ``host_token`` ma pierwszeństwo.
 
@@ -156,9 +177,18 @@ class SeatRegistry:
         the caller's injected clock (the service clock), never a fallback.
         ``game_in_progress`` feeds the legacy-save inference in ``load``.
         ``public`` keeps network mode permanently on (T-0831): loopback is never the host.
+        ``invalid_account_ids`` (linked ids -> the deleted-or-blocked subset,
+        ``None`` = empty accounts DB: check skipped) is resolved once per
+        ``load`` BEFORE anything mutates (T-0871 attempt 3): a saved
+        member/spectator whose account is gone or blocked is dropped like a
+        ``kick`` and the cleaned seats are persisted; a ``sqlite3.Error``
+        from the lookup keeps every seat (the next open checks again).
+        ``None`` = no check (local play, old saves). Account ids are
+        AUTOINCREMENT, so a dropped id can never be reused.
         """
         self._lock = threading.RLock()
         self._now: Callable[[], float] = now
+        self._invalid_account_ids = invalid_account_ids
         self._persist = persist
         self.on_change: Callable[[], None] | None = None
         """Wołane po każdym ``_save`` (app ustawia tu ``manager.mark_stale``, RULES.md 44.2)."""
@@ -192,6 +222,31 @@ class SeatRegistry:
         except (TypeError, ValueError):
             parsed = {}
         data: dict[str, object] = parsed if isinstance(parsed, dict) else {}
+        # Check on open (T-0871 attempt 3): resolve the invalid linked
+        # accounts BEFORE load mutates anything — one batch call, only when
+        # at least one linked account_id is present.
+        invalid: set[int] | None = None
+        if self._invalid_account_ids is not None:
+            linked = {
+                aid
+                for key in ("members", "spectators")
+                if isinstance(rows := data.get(key), list)
+                for row in rows
+                if (aid := _saved_account_id(row)) is not None
+            }
+            if linked:
+                try:
+                    invalid = self._invalid_account_ids(linked)
+                except sqlite3.Error as exc:
+                    log.warning(
+                        "Account check on load failed (%s); keeping every seat", exc
+                    )
+                else:
+                    if invalid is None:
+                        log.info(
+                            "Accounts DB has no accounts; skipping the check "
+                            "on load and keeping every seat"
+                        )
         self.network = self.public or self._explicit_network or bool(data.get("network"))
         stored_host = str(data.get("host_token") or "")
         self.host_token = self._explicit_host_token or stored_host or _new_token()
@@ -230,23 +285,40 @@ class SeatRegistry:
             )
         draft = data.get("draft")
         self._draft: Draft | None = draft if isinstance(draft, dict) else None
+
+        def _dropped(account_id: int | None) -> bool:
+            # Check on open (T-0871 attempt 2/3): a linked account resolved as
+            # deleted/blocked above loses its entry. Unlinked members (None:
+            # local, LAN, old saves) are never touched, and ``invalid=None``
+            # (no check, lookup failure, empty accounts DB) keeps everyone.
+            return account_id is not None and invalid is not None and account_id in invalid
+
+        dropped_tokens: set[str] = set()
+        dropped_any = False
         members = data.get("members")
         self._members: dict[str, Member] = {}
         if isinstance(members, list):
             for raw in members:
                 if isinstance(raw, dict) and raw.get("member_id") and raw.get("token"):
-                    raw_account = raw.get("account_id")
+                    account_id = _saved_account_id(raw)
+                    if _dropped(account_id):
+                        dropped_tokens.add(str(raw["token"]))
+                        dropped_any = True
+                        continue
                     m = Member(
                         str(raw["member_id"]),
                         str(raw.get("name") or ""),
                         str(raw["token"]),
-                        account_id=(
-                            int(raw_account)
-                            if isinstance(raw_account, int) and not isinstance(raw_account, bool)
-                            else None
-                        ),
+                        account_id=account_id,
                     )
                     self._members[m.member_id] = m
+        if dropped_tokens:
+            # Same effect as kick(): the dropped members' seat tokens die too.
+            self._seat_tokens = {
+                pid: tok for pid, tok in self._seat_tokens.items() if tok not in dropped_tokens
+            }
+            if self._draft is not None:
+                self._reseat_draft()
         # Spectators (T-0471) live apart from lobby members, so they can never be
         # seated by the draft reseating or counted as players/bots. Saves from
         # before this field simply have none.
@@ -259,20 +331,19 @@ class SeatRegistry:
                     # persisted last_seen is stale by construction (touches are
                     # in-memory), so every loaded spectator gets a fresh grace
                     # window instead of being pruned right after a restart.
-                    raw_account = raw.get("account_id")
+                    account_id = _saved_account_id(raw)
+                    if _dropped(account_id):
+                        dropped_any = True
+                        continue
                     watcher = Member(
                         str(raw["member_id"]),
                         str(raw.get("name") or ""),
                         str(raw["token"]),
                         last_seen_at=self._now(),
-                        account_id=(
-                            int(raw_account)
-                            if isinstance(raw_account, int) and not isinstance(raw_account, bool)
-                            else None
-                        ),
+                        account_id=account_id,
                     )
                     self._spectators[watcher.member_id] = watcher
-        if self.host_token != stored_host:
+        if self.host_token != stored_host or dropped_any:
             self._save()
 
     @_locked
@@ -314,8 +385,10 @@ class SeatRegistry:
         bez tokenu ten komputer = host (z ewentualnym miejscem ``host_seat``).
 
         ``prune=False`` (attempt 4 item 3): hub/account routes resolving on the
-        default table must not expire spectators there — pruning persists seats
-        (a store write) and would run on the event loop for those paths.
+        default table must not prune spectators there — pruning persists seats
+        (a store write) and would run on the event loop for those paths. An
+        already-expired spectator is still refused (and not refreshed) on those
+        paths (T-0871); only the write is deferred to the next pruning request.
         """
         if not self.network:
             return LOCAL if local else None
@@ -353,10 +426,17 @@ class SeatRegistry:
                 None,
             )
             if watcher is not None:
+                # An expired watcher is neither accepted nor refreshed (T-0871):
+                # with prune=False the hub/account paths must not write, but a
+                # stale tab polling them must not keep the slot alive either —
+                # the entry stays for the next pruning (game) request to drop.
+                moment = self._now()
+                if _spectator_expired(watcher, moment):
+                    return self._host() if local else None
                 # Presence (T-0512): an authenticated request is the viewer's
                 # heartbeat. In-memory only — saving here would churn the
                 # save file (and mark every socket stale) on each request.
-                watcher.last_seen_at = self._now()
+                watcher.last_seen_at = moment
                 return Identity(
                     network=True,
                     member_id=watcher.member_id,
@@ -477,8 +557,7 @@ class SeatRegistry:
         expired = [
             member_id
             for member_id, watcher in self._spectators.items()
-            if watcher.last_seen_at is not None
-            and now - watcher.last_seen_at > SPECTATOR_GRACE_SECONDS
+            if _spectator_expired(watcher, now)
         ]
         for member_id in expired:
             del self._spectators[member_id]

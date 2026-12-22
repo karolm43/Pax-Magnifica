@@ -53,7 +53,7 @@ import sys
 import threading
 import time
 import unicodedata
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Collection, Iterator
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -438,6 +438,28 @@ class AccountStore:
     def get_account(self, account_id: int) -> Account | None:
         row = self._read_row("SELECT * FROM accounts WHERE id = ?", (account_id,))
         return _account_from(row) if row is not None else None
+
+    def invalid_account_ids(self, account_ids: Collection[int]) -> set[int] | None:
+        """Batch check-on-open lookup (T-0871 attempt 3): one connection, one
+        SELECT for the given ids. Returns the ids that are deleted (missing)
+        or blocked — or ``None`` when the accounts table is completely empty
+        (a fresh DB must never wipe every linked seat from old saves)."""
+        ids = {int(account_id) for account_id in account_ids}
+        if not ids:
+            return set()
+        placeholders = ",".join("?" * len(ids))
+        with closing(self._connect()) as conn:
+            rows = conn.execute(
+                f"SELECT id, blocked FROM accounts WHERE id IN ({placeholders})",
+                tuple(ids),
+            ).fetchall()
+            if not rows:
+                has_any = conn.execute("SELECT EXISTS(SELECT 1 FROM accounts)").fetchone()[0]
+                if not has_any:
+                    return None
+        present = {int(row["id"]) for row in rows}
+        blocked = {int(row["id"]) for row in rows if row["blocked"]}
+        return (ids - present) | blocked
 
     def get_by_nick(self, nick: str) -> Account | None:
         row = self._read_row(

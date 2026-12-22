@@ -520,17 +520,24 @@ async def _sever_at_table(
     )
     # Count this severing on the pending table itself (attempt 4 item 1): the
     # close drain then cannot shut the store while the kick persists its seat
-    # removal, so the kick is never silently lost to a racing close.
+    # removal, so the kick is never silently lost to a racing close. The final
+    # store close claims the same game lock (T-0871): a sever that finds
+    # ``store_closed`` skips the kick without touching the dead store — for a
+    # deleted/blocked account the check on open drops the entry from the save
+    # (a password reset keeps the account valid, so that one severing of an
+    # already-closed store is a known limit; see T-0871).
     ctx.begin_request()
     try:
         async with ctx.game_lock:
-            kicked = await asyncio.to_thread(ctx.seats.kick_account, account_id)
+            if not table.store_closed:
+                kicked = await asyncio.to_thread(ctx.seats.kick_account, account_id)
             # Close the account's sockets (4401) once, here under the lock, before
             # any table close below can race it with the table-close code.
             await ctx.manager.close_for_account(account_id)
-            if entry is None:
-                # Closing/pending: the kick above is the job — plus clearing the
-                # host everywhere so DB and memory agree later (item 4).
+            if entry is None or table.store_closed:
+                # Closing/pending: the kick above (skipped when already shut —
+                # the check on open handles deleted/blocked) — plus clearing
+                # the host everywhere so DB and memory agree later (item 4).
                 if was_host:
                     tables.set_table_host(table_id, None)
                     meta = await asyncio.to_thread(store.get_table, table_id)
