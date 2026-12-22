@@ -165,6 +165,9 @@ def test_nullification_field_konczy_ture(registry: StaticDataRegistry) -> None:
     flow.space(target, flow.me, {"cruiser": 1})
     flow.post("/tactical/activate", {"position": target})
     flow.accept("Nullification Field")
+    if (flow.state().get("turn_end_window") or {}).get("held"):
+        # T-0863: the forced end holds for the rival's affordable expedition - End Turn declines it.
+        flow.decline_all()
     state = flow.state()
     assert state["tactical_step"] is None and state["active_system"] is None
     assert state["active_player_id"] == flow.me  # tura rywala skończona

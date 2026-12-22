@@ -383,6 +383,9 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         "_pay": {
             "secret": ("display", 1),
         },
+        "cheapest_payment": {
+            "secret": ("display", 1),
+        },
     },
     "src/core/exploration.py": {
         "<module>": {
@@ -2955,11 +2958,6 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         },
         "_status_scores": {
             "secret": ("display", 1),
-        },
-    },
-    "src/engine/legal_components.py": {
-        "_cheapest_payment": {
-            "secret": ("display", 2),
         },
     },
     "src/engine/legal_strategy.py": {

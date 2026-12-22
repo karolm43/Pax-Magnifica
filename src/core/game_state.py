@@ -1438,6 +1438,11 @@ class TurnEndWindow(BaseModel):
     ended_player: str | None = None
     ended_passed: bool = False
     next_player: str | None = None
+    # Held end-of-turn window (T-0863, R31.10): ``TURN/END`` already fired but the turn was NOT
+    # handed over yet - ``active_player_id`` is still ``ended_player`` and the hand-over runs
+    # when the whole window closes. ``False`` = the classic post-hand-over pause (or the
+    # first-turn-of-phase pause with ``ended_player=None``).
+    held: bool = False
 
 
 class ActionDiscardTrace(BaseModel):

@@ -56,13 +56,15 @@ def registry() -> StaticDataRegistry:
 # would blind this seed to the setup round-trip class T-0699 fixed, so full probing stays and
 # only the timeout grows. Measured isolated runtime 379.6 s (2026-12-17, ``run_game`` seed 11,
 # rounds=2, failure=None) exceeds the global 300 s timeout (pyproject.toml) - a slow game, not
-# a hang - hence the per-param timeout 760 s ~= 2x measured, with xdist headroom.
+# a hang - hence the per-param timeout 1500 s ~= 4x measured, with xdist headroom (760 s still
+# expired under -n auto load, T-0863 attempt 2: worker crash, not a failure). Seed 1 isolated
+# ~140-190 s likewise exceeds the global mark under full-suite contention - 900 s.
 @pytest.mark.parametrize(
     "seed",
     [
-        pytest.param(1, id="1"),
+        pytest.param(1, marks=pytest.mark.timeout(900), id="1"),
         pytest.param(2, id="2"),
-        pytest.param(11, marks=pytest.mark.timeout(760), id="11"),
+        pytest.param(11, marks=pytest.mark.timeout(1500), id="11"),
         pytest.param(125, id="125"),
     ],
 )
@@ -335,6 +337,7 @@ def test_window_key_of_a_plain_offer_is_unchanged_behind_a_reaction_window(
     assert "pendingOffers" not in window.segment, window.key
 
 
+@pytest.mark.timeout(900)  # a full game at web_data_every=1; the global 300 s expired under load
 def test_dump_windows_writes_a_loadable_snapshot(
     registry: StaticDataRegistry, tmp_path: Path
 ) -> None:
@@ -406,6 +409,7 @@ def test_deal_rotation_hands_out_every_action_card(registry: StaticDataRegistry)
     assert played.failure is None, played.failure
 
 
+@pytest.mark.timeout(900)  # a full game at web_data_every=1; the global 300 s expired under load
 def test_deal_rotation_resolves_each_gain(registry: StaticDataRegistry) -> None:
     """Dealt relics are gained one at a time, each gain's offers resolved (T-0252 review).
 

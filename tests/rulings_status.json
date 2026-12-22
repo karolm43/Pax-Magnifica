@@ -269,7 +269,6 @@
   "R_anomalies/rules-reference/3": {"na": "Physical component: which art identifies each anomaly type is printed on the tiles ('See rulebook for images'); the engine reads the anomaly flags from the tile data (SystemDef.anomalies) and never needs to recognise art."},
   "R_fleet_pool/rules-reference/1.2": {"na": "The engine moves a fleet atomically: transported units exist only in the source and destination space areas, never in a system passed through, so they can never be counted against the fleet pool of an intermediate system."},
   "R_fleet_pool/rules-reference/2": {"na": "Physical component: the ship silhouette side of a command token in the fleet pool is a table convention; the engine stores only the number of tokens (PlayerState.fleet_cc)."},
-  "R_tactical_action/notes/3": {"na": "No enabled component ends a player's turn inside a timing window; turn_flow.end_turn is an explicit player action with its own windows, so the 'stop resolving the current window' convention has no implementing effect."},
   "R_wormhole_nexus/notes/3": {"na": "The Become the Gatekeeper objective is not part of the implemented objective set; a ship in the nexus simply has alpha, beta and gamma wormholes (tested by R_wormholes/rules-reference/4.3), which is all the objective would read."},
   "R_wormholes/notes/2": {"na": "HexGrid records wormhole TYPES per system (a set): several wormholes of one type behave exactly like one for adjacency and movement (notes/3: a system is never adjacent to itself), so multiplicity changes no engine result."}
 }

@@ -68,6 +68,21 @@ describe("coachHint", () => {
     expect(hint({ inCombat: true, activeSystem: "26" }).chapter).toBe("combat");
   });
 
+  it("held end-of-turn window: resolve its options instead of pressing End turn (T-0863)", () => {
+    const waiting = hint({
+      windowOpen: true,
+      turnEndWindowOpen: true,
+      myDecision: false,
+      tookAction: true,
+    });
+    expect(waiting.title).toBe("End-of-turn options");
+    expect(waiting.lines.join(" ")).toContain("Resolve the end-of-turn options");
+    expect(waiting.lines.join(" ")).not.toMatch(/press End turn/i);
+    const mine = hint({ windowOpen: true, turnEndWindowOpen: true, myDecision: true });
+    expect(mine.title).toBe("End-of-turn options");
+    expect(mine.act).toBe(true);
+  });
+
   it("everyone is told the phase ends by itself when the game is done", () => {
     const done = hint({ myTurn: false, isSpeaker: true, canAdvancePhase: true });
     expect(done.title).toBe("The phase is ending");

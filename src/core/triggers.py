@@ -174,6 +174,37 @@ def _matches(hook: Hook, ctx: dict[str, Any]) -> bool:
     return all(str(ctx.get(key)) == value for key, value in hook.where)
 
 
+def _hook_applies(state: GameState, pid: str, hook: Hook, context: dict[str, Any]) -> bool:
+    """The ONE applicability filter of ``fire`` (where + resolving + condition), shared with
+    the dry-run probe ``would_offer`` so the two can never diverge again (T-0863 attempt 2)."""
+    if not _matches(hook, context):
+        return False
+    if is_resolving(hook, pid):
+        return False  # the window was created by this very ability (notes/7)
+    return hook.condition is None or hook.condition(state, pid, context)
+
+
+def would_offer(
+    state: GameState, pid: str, hook: Hook, event: GameEvent, moment: Moment,
+    context: dict[str, Any],
+) -> bool:
+    """Dry-run of ``fire``'s optional-offer creation (NO mutation): would this optional hook
+    leave ``pid`` an option now - a pending offer?
+
+    Mirrors ``fire`` exactly, via the shared filters: applicability (``_hook_applies``),
+    offer muting (54.12), and the cooperative pull decision (``would_intercept``). A pull that
+    intercepts (a non-mutual effect whose beneficiary is another player) records a boost and
+    opens NO offer, so it is not a window option either.
+    """
+    if hook.kind is not HookKind.TRIGGER or not hook.optional:
+        return False
+    if not _hook_applies(state, pid, hook, context):
+        return False
+    if reaction_prefs.is_offer_muted(state, pid, hook.covers):
+        return False
+    return not cooperative.would_intercept(state, pid, hook, event, moment, _jsonable(context))
+
+
 def _label(hook: Hook) -> str:
     return hook.label or hook.covers or f"{hook.source.kind}:{hook.source.component_id}"
 
@@ -217,13 +248,11 @@ def fire(
         for kind in (HookKind.REPLACE, HookKind.TRIGGER):
             for pid in order:
                 for hook in rules_hooks.hooks_at(point, state, pid):
-                    if hook.kind is not kind or not _matches(hook, context):
+                    if hook.kind is not kind:
                         continue
-                    if is_resolving(hook, pid):
-                        continue  # the window was created by this very ability (notes/7)
                     if hook_filter is not None and not hook_filter(hook):
                         continue
-                    if hook.condition is not None and not hook.condition(state, pid, context):
+                    if not _hook_applies(state, pid, hook, context):
                         continue
                     if hook.decide:
                         _decide(state, pid, hook, event, moment, context, result)
@@ -347,6 +376,27 @@ def _new_offer(
     )
 
 
+def decide_inputs(
+    state: GameState, pid: str, hook: Hook, context: dict[str, Any]
+) -> tuple[str, list[dict[str, Any]]]:
+    """A ``decide`` hook's (decider, form inputs) - the ONE computation shared by ``_decide``
+    and the dry-run probe (``decide_needs_player``)."""
+    decider = hook.decider(state, pid, context) if hook.decider is not None else pid
+    registry = rules_hooks.bound_registry()
+    inputs = hook.inputs(state, registry, decider, context) if hook.inputs is not None else []
+    return decider, inputs
+
+
+def decide_needs_player(
+    state: GameState, pid: str, hook: Hook, context: dict[str, Any]
+) -> bool:
+    """Dry-run of ``_decide``: would firing leave the decider a real mandatory choice?"""
+    if hook.inputs is None:
+        return False
+    _, inputs = decide_inputs(state, pid, hook, context)
+    return offer_inputs.needs_player(inputs)
+
+
 def _decide(
     state: GameState,
     pid: str,
@@ -362,9 +412,7 @@ def _decide(
     Dokładnie jedna legalna odpowiedź -> stosujemy ją od razu (nie ma czego decydować);
     brak legalnej odpowiedzi -> efekt się nie odbywa.
     """
-    decider = hook.decider(state, pid, context) if hook.decider is not None else pid
-    registry = rules_hooks.bound_registry()
-    inputs = hook.inputs(state, registry, decider, context) if hook.inputs is not None else []
+    decider, inputs = decide_inputs(state, pid, hook, context)
     if offer_inputs.needs_player(inputs):
         result.offers.append(
             _new_offer(state, pid, hook, event, moment, context, decider=decider, mandatory=True)
@@ -562,13 +610,30 @@ def offer_new_source(state: GameState, player_id: str, covers: str) -> list[Pend
     they are not still in it. Returns the new offers."""
     window = state.pending_window
     if window is None or window.window_type is not WindowType.REACTION or not window.event_ctx:
-        return []
+        # T-0863: no REACTION window open, but the held end-of-turn window is still owed its
+        # hand-over (e.g. the expedition was the last decision and Thunder's Edge was just
+        # placed) - a newly gained source joins a fresh ``TURN/END`` window instead.
+        return _offer_new_source_held(state, player_id, covers)
     try:
         event = GameEvent(str(window.context.get("event")))
         moment = Moment(str(window.context.get("moment")))
     except ValueError:
         return []
     context = {**window.event_ctx, "event": event.value, "moment": moment.value}
+    new = _new_source_offers(state, player_id, covers, event, moment, context)
+    if not new:
+        return []
+    state.pending_offers = [*state.pending_offers, *new]
+    _join_window_queue(state, window, [player_id])
+    return new
+
+
+def _new_source_offers(
+    state: GameState, player_id: str, covers: str, event: GameEvent, moment: Moment,
+    context: dict[str, Any],
+) -> list[PendingOffer]:
+    """The offers a newly gained component ``covers`` gets at (event, moment) - the ONE
+    construction shared by ``offer_new_source`` and its held-window variant."""
     # Identity of an already-offered hook, symmetric (T-0486 attempt 2): an offer WITH a
     # hook_id blocks the hook with that id; a legacy offer without one (old save) blocks the
     # hook now at its seq. Keying the two sides differently would never match a legacy offer.
@@ -580,7 +645,7 @@ def offer_new_source(state: GameState, player_id: str, covers: str) -> list[Pend
         o.hook_seq for o in state.pending_offers
         if o.player_id == player_id and not o.hook_id
     }
-    new = [
+    return [
         _new_offer(state, player_id, hook, event, moment, context)
         for hook in rules_hooks.hooks_at(event_point(event, moment), state, player_id)
         if hook.covers == covers and hook.optional and hook.kind is HookKind.TRIGGER
@@ -588,10 +653,33 @@ def offer_new_source(state: GameState, player_id: str, covers: str) -> list[Pend
         and _matches(hook, context)
         and (hook.condition is None or hook.condition(state, player_id, context))
     ]
+
+
+def _offer_new_source_held(
+    state: GameState, player_id: str, covers: str
+) -> list[PendingOffer]:
+    """New-source offers inside a HELD end-of-turn window whose REACTION window already closed.
+
+    Opens a fresh ``TURN/END`` REACTION window for the gained component (Jupiter Brain after
+    an expedition places Thunder's Edge - director decision 1). The held pause keeps the turn
+    with the ending player, so the hand-over waits for this window too.
+    """
+    held = state.turn_end_window
+    if (
+        held is None or not held.held or held.ended_player is None
+        or state.pending_window is not None or state.bonus_turn is not None
+    ):
+        return []
+    event, moment = GameEvent.TURN, Moment.END
+    context = {
+        "player": held.ended_player, "position": state.turn_active_system or "",
+        "event": event.value, "moment": moment.value, "subject": held.ended_player,
+    }
+    new = _new_source_offers(state, player_id, covers, event, moment, context)
     if not new:
         return []
     state.pending_offers = [*state.pending_offers, *new]
-    _join_window_queue(state, window, [player_id])
+    _open_reaction_window(state, _reaction_window([player_id], event.value, moment.value, context))
     return new
 
 
@@ -929,6 +1017,21 @@ def _settle_queue(state: GameState) -> None:
     if window.is_complete:
         _close_reaction_window(state, window)
         state.declined_offers = []  # everybody declined in a row: the window is over (8.3)
+        _maybe_complete_held_turn(state)
+
+
+def _maybe_complete_held_turn(state: GameState) -> None:
+    """A REACTION window just closed: hand over a held end-of-turn window (T-0863, R31.10).
+
+    The hand-over itself (``turn_flow.complete_turn_handover``) decides: it runs only when
+    no window, offers or expedition decision remains - so this hook is safe on EVERY close.
+    """
+    window = state.turn_end_window
+    if window is None or not window.held:
+        return
+    from src.core import turn_flow  # lokalnie: turn_flow importuje ten moduł
+
+    turn_flow.complete_turn_handover(state, rules_hooks.bound_registry())
 
 
 def _advance_window(state: GameState, player_id: str, *, resolved: bool = False) -> None:
@@ -1135,6 +1238,9 @@ def accept_offer(
     _drop_stale_offers(work, offer)
     _reopen_for_decliners(work, offer, player_id)
     _advance_window(work, player_id, resolved=True)
+    # A parked offer (answered outside any window) can be the last thing holding a held
+    # end-of-turn window (T-0863): the hand-over runs in this same commit.
+    _maybe_complete_held_turn(work)
     return work
 
 
@@ -1195,4 +1301,5 @@ def decline_offer(state: GameState, player_id: str, offer_id: str) -> GameState:
         # It may come back if another player resolves an ability later (R_abilities notes/8.4).
         work.declined_offers = [*work.declined_offers, offer]
     _advance_window(work, player_id)
+    _maybe_complete_held_turn(work)  # parked-offer decline closing a held window (T-0863)
     return work

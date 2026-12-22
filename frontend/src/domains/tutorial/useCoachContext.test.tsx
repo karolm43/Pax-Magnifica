@@ -66,6 +66,45 @@ function finishedGame(endReason: string) {
   };
 }
 
+function heldEndWindowGame() {
+  mocks.gameState = {
+    phase: "action",
+    winnerId: null,
+    endReason: null,
+    maxRounds: 10,
+    activeTurnPlayer: "red",
+    activeSystem: null,
+    tacticalStep: null,
+    activeCombat: null,
+    pendingWindow: {
+      windowType: "REACTION",
+      context: { event: "turn", moment: "end" },
+      isComplete: false,
+      currentResponderId: "p2",
+    },
+    status: null,
+    agendaPhase: null,
+    setup: null,
+    speaker: "red",
+    canAdvancePhase: false,
+  };
+  mocks.gameData = {
+    playerData: [
+      {
+        discordId: "p1",
+        faction: "letnev",
+        color: "red",
+        displayName: "The Barony of Letnev",
+        controlType: "HUMAN",
+        passed: false,
+        tookActionThisTurn: true,
+      },
+    ],
+    vpsToWin: 10,
+    gameRound: 2,
+  };
+}
+
 function renderCoach() {
   return render(
     <MemoryRouter>
@@ -107,5 +146,13 @@ describe("useCoachContext end reason reaches the coach hint (PT-19)", () => {
     finishedGame("victory_points");
     renderCoach();
     expect(screen.getByText(/Reached 10 victory points in round 9\./)).toBeInTheDocument();
+  });
+
+  it("held end-of-turn window: the coach hint talks about its options, not End turn", () => {
+    heldEndWindowGame();
+    renderCoach();
+    expect(screen.getByText("End-of-turn options")).toBeInTheDocument();
+    expect(screen.getByText(/Resolve the end-of-turn options/)).toBeInTheDocument();
+    expect(screen.queryByText(/Press End turn/)).toBeNull();
   });
 });

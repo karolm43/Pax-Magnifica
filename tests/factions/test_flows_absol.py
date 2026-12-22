@@ -49,7 +49,13 @@ def test_tyrant_lament_deploys_at_the_end_of_a_turn(
         home = str(flow.state()["players"][flow.me]["home_position"])
         flow.space(home, flow.me, {"cruiser": 1})
         _give_relic(flow, TYRANT_RELIC)
-        flow.pass_and_end(flow.me)
+        # T-0863: pass only - the held end-of-turn window offers the relic for me to answer.
+        flow.player(
+            lambda p: p.update(exhausted_strategy_cards=list(p["strategy_cards"])),
+            flow.me,
+        )
+        flow.post("/turn/pass", {"player_id": flow.me})
+        flow.pass_reactions()
         assert flow.has_offer("Tyrant's Lament", flow.me), flow.offers()
         flow.accept("Tyrant's Lament", {"position": home})
         units = flow.state()["systems"][home]["space_units"][flow.me]
@@ -799,7 +805,13 @@ def test_maw_pays_for_a_technology_exhaust(pax_registry: StaticDataRegistry) -> 
         _give_technology(flow, "bs")
         _give_technology(flow, "amd")
         flow.player(lambda player: player.__setitem__("exhausted_technologies", ["amd"]))
-        flow.pass_and_end(flow.me)
+        # T-0863: pass only - the held end-of-turn window keeps Bio-Stims waiting for me.
+        flow.player(
+            lambda p: p.update(exhausted_strategy_cards=list(p["strategy_cards"])),
+            flow.me,
+        )
+        flow.post("/turn/pass", {"player_id": flow.me})
+        flow.pass_reactions()
         assert flow.has_offer("Bio-Stims", flow.me), flow.offers()
         flow.accept("Bio-Stims", {"target": "tech:amd"})
         assert flow.has_offer("Maw of Worlds", flow.me), flow.offers()

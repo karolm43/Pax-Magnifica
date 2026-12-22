@@ -345,6 +345,42 @@ def _beneficiaries_of(
     return [p for p in dict.fromkeys(spec.beneficiaries(state, owner, ctx)) if p in state.players]
 
 
+def _intercept_decision(
+    state: GameState,
+    owner: str,
+    hook: Hook,
+    event: GameEvent,
+    moment: Moment,
+    ctx: dict[str, Any],
+) -> tuple[bool, list[str], PullSpec | None]:
+    """``intercept``'s decision WITHOUT recording: (suppress the offer?, beneficiaries, spec)."""
+    del event, moment
+    covers = hook.covers or ""
+    spec = spec_for(covers, component=False)
+    if spec is None:
+        return False, [], None
+    targets = _beneficiaries_of(state, owner, covers, ctx)
+    if spec.mutual:
+        targets = [p for p in targets if p != owner]
+        if not targets:
+            return False, targets, None  # no interception at all (spec None = do not record)
+    elif not targets or owner in targets or watching(state, owner):
+        return False, targets, None
+    return not spec.mutual, targets, spec
+
+
+def would_intercept(
+    state: GameState,
+    owner: str,
+    hook: Hook,
+    event: GameEvent,
+    moment: Moment,
+    ctx: dict[str, Any],
+) -> bool:
+    """Dry-run of ``intercept`` (no recording): would firing suppress the owner's offer?"""
+    return _intercept_decision(state, owner, hook, event, moment, ctx)[0]
+
+
 def intercept(
     state: GameState,
     owner: str,
@@ -359,17 +395,10 @@ def intercept(
     beneficiary) and "Watch" keep the normal offer. A ``mutual`` effect records the boost AND
     keeps the owner's offer (returns ``False``).
     """
-    covers = hook.covers or ""
-    spec = spec_for(covers, component=False)
+    suppress, targets, spec = _intercept_decision(state, owner, hook, event, moment, ctx)
     if spec is None:
         return False
-    targets = _beneficiaries_of(state, owner, covers, ctx)
-    if spec.mutual:
-        targets = [p for p in targets if p != owner]
-        if not targets:
-            return False
-    elif not targets or owner in targets or watching(state, owner):
-        return False
+    covers = hook.covers or ""
     if setting(state, owner, covers).mode != SELF:
         from src.core import active_effects  # local: import cycle via triggers
 
@@ -628,8 +657,10 @@ def _turn_end_ctx(state: GameState, requester: str) -> dict[str, Any] | None:
     """The ``TURN END`` context of the requester's own turn, once it may end (54.15 f).
 
     Only while ``requester`` is the active player of the action phase, on their own turn (not
-    Puppets on a String's extra action), and has already taken an action - what remains of the
-    turn is its end.
+    Puppets on a String's extra action), and has no action left - what remains of the turn is
+    its end. A pass exhausts the actions exactly like the last action does (T-0863: the pass
+    turn gets the end-of-turn window too), and with Fleet Logistics the preview waits for the
+    second action.
     """
     from src.core import action_budget
 
@@ -638,7 +669,7 @@ def _turn_end_ctx(state: GameState, requester: str) -> dict[str, Any] | None:
         state.phase is not Phase.ACTION
         or state.active_player_id != requester
         or player is None
-        or not player.took_action_this_turn
+        or action_budget.actions_left(state, requester) > 0
         or action_budget.outside_turn(state, requester)
     ):
         return None

@@ -120,6 +120,9 @@ def test_starlancer_konczy_ture_rywala(registry: StaticDataRegistry) -> None:
     assert state["players"][flow.me]["foreign_fleet_tokens"] == []
     if flow.has_offer("Starlancer", flow.other):
         flow.accept("Starlancer", {"pool": "tactical"}, pid=flow.other)
+    if (flow.state().get("turn_end_window") or {}).get("held"):
+        # T-0863: a forced end holds for the rival's affordable expedition - End Turn declines it.
+        flow.decline_all()
     assert flow.state()["active_player_id"] == flow.me  # the rival's turn ended
 
 

@@ -133,7 +133,13 @@ def turn_boundary(state: GameState) -> list[OpenWindow]:
                 {"player": window.ended_player, "next_player": window.next_player or ""},
             )
         )
-    if window.next_player is not None and window.next_player in state.players:
+    # T-0863: while the end-of-turn window is HELD the next turn has not started - no
+    # "start of turn" window yet (it opens at the hand-over, with ``TURN/START``).
+    if (
+        window.next_player is not None
+        and not window.held
+        and window.next_player in state.players
+    ):
         found.append(OpenWindow(GameEvent.TURN, Moment.START, {"player": window.next_player}))
     return found
 

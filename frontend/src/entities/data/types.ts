@@ -1229,6 +1229,12 @@ export type PlayerData = {
    */
   tookActionThisTurn?: boolean;
   /**
+   * T-0863 (R31.10): the turn was ended by an effect / the held end-of-turn window
+   * (``TURN/END`` fired, no further action this turn), but End turn and an affordable
+   * expedition remain the player's choices. Optional for older snapshots (missing = false).
+   */
+  turnEndedEarly?: boolean;
+  /**
    * Ile akcji zostało graczowi w bieżącej turze (bazowo 1; Fleet Logistics 2 — RULES.md 55.1).
    * Przyciski akcji są aktywne, dopóki > 0. Brak pola (stare migawki) = wg tookActionThisTurn.
    */

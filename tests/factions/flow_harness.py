@@ -474,6 +474,12 @@ class Flow:
             for offer in self.offers(pid):
                 if not offer["mandatory"]:
                     self.post("/offers/decline", {"actor_id": pid, "offer_id": offer["id"]})
+        # T-0863: with every offer declined, a HELD end-of-turn window can still be owed its
+        # expedition decision - decline it too (End Turn in the held state), so the turn
+        # actually hands over, as ``decline_all`` callers expect.
+        window = self.state().get("turn_end_window") or {}
+        if window.get("held") and window.get("ended_player"):
+            self.post("/turn/end", {"player_id": window["ended_player"]})
 
     def available(self) -> set[str]:
         self._lab_snapshot()  # T-0281: "Available now" is the card becoming usable
@@ -656,13 +662,58 @@ class Flow:
         """Gracz ``pid`` (aktywny) pasuje i kończy turę - następny zaczyna swoją.
 
         Pas wymaga zagranej karty strategii, więc God-Mode oznacza ją jako wyczerpaną.
+        T-0863: the pass may AUTO-OPEN the held end-of-turn window. Decline its offers and
+        finish the hand-over (End Turn declines the expedition when only that is owed) - or
+        fail loudly; the caller expects the next player's turn to begin.
         """
         def played(p: Json) -> None:
             p["exhausted_strategy_cards"] = list(p["strategy_cards"])
 
         self.player(played, pid)
         self.post("/turn/pass", {"player_id": pid})
-        self.post("/turn/end", {"player_id": pid})
+        self.pass_reactions()
+        window = self.state().get("turn_end_window") or {}
+        if not (window.get("held") and window.get("ended_player") == pid):
+            resp = self.client.post("/turn/end", json={"player_id": pid})
+            assert resp.status_code == 200, f"/turn/end: {resp.text}"
+            self._steps += 1
+            self._snapshot()
+            window = self.state().get("turn_end_window") or {}
+            assert not (window.get("held") and window.get("ended_player") == pid), (
+                f"pass_and_end([{pid}]): turn stayed held after /turn/end: {window}"
+            )
+            return
+        for _ in range(64):
+            window = self.state().get("turn_end_window") or {}
+            if not (window.get("held") and window.get("ended_player") == pid):
+                return
+            declined = False
+            for seat in self.state()["seating_order"]:
+                offers = [o for o in self.offers(seat) if not o["mandatory"]]
+                if not offers:
+                    continue
+                resp = self.client.post(
+                    "/offers/decline", json={"actor_id": seat, "offer_id": offers[0]["id"]}
+                )
+                if resp.status_code == 200:
+                    self._steps += 1
+                    self._snapshot()
+                    declined = True
+                    break
+            if declined:
+                continue
+            resp = self.client.post("/turn/end", json={"player_id": pid})
+            assert resp.status_code == 200, (
+                f"pass_and_end([{pid}]): held window did not hand over: {resp.text}"
+            )
+            self._steps += 1
+            self._snapshot()
+            window = self.state().get("turn_end_window") or {}
+            assert not (window.get("held") and window.get("ended_player") == pid), (
+                f"pass_and_end([{pid}]): turn is still held after the decline: {window}"
+            )
+            return
+        raise AssertionError(f"pass_and_end([{pid}]): held end-of-turn window never closed")
 
     def other_turn(self) -> None:
         """Tura przechodzi na rywala: ``me`` robi akcję taktyczną (aktywacja zwykłego systemu)

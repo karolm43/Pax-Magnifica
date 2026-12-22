@@ -880,6 +880,59 @@ def test_an_ended_turn_offers_only_turn_end(
     assert [a.kind for a in candidates] == ["turn_end"]
 
 
+def test_held_end_of_turn_window_keeps_turn_end_available(
+    table: BotTable, base: GameState, pid: str
+) -> None:
+    """T-0863 attempt 2: with the held window CLOSED (expedition decision only), the bot's
+    candidates are ``turn_end`` (the decline/finish, first) plus any expedition - never an
+    action; ``_checked`` applies each through core, so a refused ``turn_end`` fails here."""
+    from src.core.game_state import TurnEndWindow
+
+    state = _action_state(base, pid)
+    state.players[pid].took_action_this_turn = True
+    others = [p for p in state.players if p != pid]
+    state.turn_end_window = TurnEndWindow(
+        ended_player=pid, next_player=others[0] if others else None, held=True
+    )
+    state.turn_ended_early = True  # as ``_open_turn_end_window`` leaves it
+
+    candidates = _checked(table, state, pid)
+
+    kinds = [a.kind for a in candidates]
+    assert kinds[0] == "turn_end"
+    assert set(kinds) <= {"turn_end", "expedition_perform"}
+
+
+def test_forced_end_with_expedition_only_holds_and_bot_resolves_it(
+    table: BotTable, base: GameState, pid: str
+) -> None:
+    """T-0863 attempt 3 item 6: a forced end (took_action false, no offers) holds for an
+    affordable expedition; the bot offers TurnEnd (decline) first plus the expedition and
+    both pass the referee."""
+    from src.core import expeditions
+    from src.core.game_state import TurnEndWindow
+
+    state = _action_state(base, pid)
+    state.players[pid].took_action_this_turn = False
+    state.players[pid].trade_goods = 3
+    state.expeditions.performed_by = None
+    state.expeditions.claims = {
+        s: "p2" for s in expeditions.free_slices(state) if s != "tradeGoods"
+    }
+    others = [p for p in state.players if p != pid]
+    state.turn_end_window = TurnEndWindow(
+        ended_player=pid, next_player=others[0] if others else None, held=True
+    )
+    state.turn_ended_early = True
+
+    candidates = _checked(table, state, pid)
+
+    kinds = [a.kind for a in candidates]
+    assert kinds[0] == "turn_end"
+    assert "expedition_perform" in kinds
+    assert set(kinds) <= {"turn_end", "expedition_perform"}
+
+
 def test_a_sum_group_is_never_varied_one_field_at_a_time(
     registry: StaticDataRegistry,
 ) -> None:

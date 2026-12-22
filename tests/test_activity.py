@@ -16,6 +16,7 @@ from src.core import (
     promissory_play,
     step_settle,
     triggers,
+    turn_flow,
     variants,
 )
 from src.core.activity import Activity, ActivityFact, derive_activity, public_card_facts
@@ -2888,6 +2889,79 @@ def test_automatic_new_round_is_a_feed_fact(registry: StaticDataRegistry) -> Non
     assert entry is not None
     fact = next(f for f in entry.facts if f.type == "phase_started")
     assert (fact.value, fact.detail) == ("STRATEGY", str(after.round_number))
+
+
+def _held_closed(
+    *, active_after: str, after_phase: Phase = Phase.ACTION,
+) -> tuple[GameState, GameState]:
+    """Before = held window of p1; after = its hand-over in an offer-answer commit."""
+    before = GameState(
+        phase=Phase.ACTION,
+        speaker_id="p1",
+        active_player_id="p1",
+        players={
+            "p1": PlayerState(player_id="p1", strategy_cards=[1, 2], passed=True),
+            "p2": PlayerState(player_id="p2", strategy_cards=[3, 4], passed=True),
+        },
+        turn_end_window=TurnEndWindow(
+            ended_player="p1", ended_passed=True, next_player="p2", held=True
+        ),
+    )
+    after = before.clone()
+    after.phase = after_phase
+    after.active_player_id = active_after
+    after.turn_end_window = TurnEndWindow(
+        ended_player="p1", ended_passed=True, next_player=None if active_after == "p1" else "p2"
+    )
+    return before, after
+
+
+def test_held_handover_is_a_turn_end_fact_exactly_once() -> None:
+    """T-0863 attempt 2 fix 1: the hand-over commit (label = the offer answer, not
+    ``turn:end``) carries the ``turn.end`` entry - and the opening click carries none."""
+    before, after = _held_closed(active_after="p2")
+    opening = derive_activity("turn:end", after.clone(), before)  # before=handed, after=held
+    assert opening is None or opening.action != "turn.end"
+    entry = derive_activity("offers:decline:p1:of1", before, after)
+    assert entry is not None and entry.action == "turn.end"
+    assert entry.actor_id == "p1" and entry.target_id == "p2"
+
+
+def test_held_handover_same_player_stays_is_still_a_turn_end_fact() -> None:
+    """All others passed: the hand-over leaves the ending player (speaker) active - the fact
+    must not vanish just because ``active_player_id`` did not change."""
+    before, after = _held_closed(active_after="p1")
+    entry = derive_activity("offers:decline:p1:of1", before, after)
+    assert entry is not None and entry.action == "turn.end"
+    assert entry.actor_id == "p1"
+
+
+def test_bonus_action_from_a_held_window_is_not_a_turn_end_until_handover() -> None:
+    """Item 5: starting a bonus action (Jupiter Brain / Puppets) from the held window clears
+    the held window but is NOT the hand-over: exactly one ``turn.end`` fact, at the real end."""
+    held = _state()
+    held.turn_end_window = TurnEndWindow(
+        ended_player="p1", next_player="p2", held=True
+    )
+    bonus = held.clone()
+    turn_flow.begin_bonus_action(bonus, "p1")
+    assert bonus.bonus_turn is not None and bonus.turn_end_window is None
+    opening = derive_activity("offers:accept:ofJ", held, bonus)
+    assert opening is None or opening.action != "turn.end"
+    handed = turn_flow.end_turn(bonus, "p1")
+    assert handed.active_player_id == "p2"
+    real = derive_activity("turn:end", bonus, handed)
+    assert real is not None and real.action == "turn.end"
+    assert real.actor_id == "p1" and real.target_id == "p2"
+
+
+def test_speaker_ends_phase_handover_keeps_turn_end_and_phase_facts() -> None:
+    """The last held window closes and the phase advances in the same settle: one entry,
+    action ``turn.end``, carrying the ``phase_started`` fact."""
+    before, after = _held_closed(active_after="p1", after_phase=Phase.STATUS)
+    entry = derive_activity("offers:decline:p1:of1", before, after)
+    assert entry is not None and entry.action == "turn.end"
+    assert any(f.type == "phase_started" and f.value == "STATUS" for f in entry.facts)
 
 
 def test_phase_next_keeps_its_own_entry_and_no_duplicate_fact() -> None:

@@ -374,6 +374,9 @@ def test_duress_survives_a_coup(registry: StaticDataRegistry) -> None:
     declared = strategic_action.play_strategy_card(state, registry, "p2", 2)
     couped, _ = action_cards.play_action_card(declared, registry, "p1", "coup")
     assert couped.players["p2"].private.action_cards == ["fs1"]
+    if turn_flow.held_turn_end_window(couped) is not None:
+        # T-0863: the forced end holds for p2's affordable expedition - End Turn declines it.
+        couped = turn_flow.end_turn(couped, "p2")
     # Other players take turns; the effect waits for p2's next action.
     for pid in ("p3", "p1"):
         couped = turn_flow.end_turn(component_action.play_component_action(couped, pid), pid)

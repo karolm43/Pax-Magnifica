@@ -10,8 +10,18 @@ nie mutując wejścia — spójne z Event Sourcingiem (każdy wynik = nowa migaw
 
 from __future__ import annotations
 
-from src.core import action_budget, hand_limit, initiative_zero, objective_events, timing, triggers
-from src.core.game_events import GameEvent, Moment
+from typing import Any
+
+from src.core import (
+    action_budget,
+    hand_limit,
+    initiative_zero,
+    objective_events,
+    rules_hooks,
+    timing,
+    triggers,
+)
+from src.core.game_events import GameEvent, Moment, event_point
 from src.core.game_state import (
     AgendaPhaseState,
     AgendaStep,
@@ -156,6 +166,10 @@ def open_decisions_reason(state: GameState) -> str | None:
             "A strategy card's primary is still unresolved - "
             "resolve the strategy card's primary first."
         )
+    if held_turn_end_window(state) is not None:
+        # T-0863 (R31.10): the held end-of-turn window belongs to this turn; the phase may not
+        # move on over it (the hand-over that closes it starts the next turn of THIS phase).
+        return "The end-of-turn window is still open - resolve it first."
     return hand_limit.over_limit_reason(state)
 
 
@@ -215,6 +229,18 @@ def can_advance_phase(state: GameState) -> bool:
     return True
 
 
+def held_turn_end_window(state: GameState) -> TurnEndWindow | None:
+    """The HELD end-of-turn window (T-0863, R31.10), or ``None``.
+
+    ``TURN/END`` has fired, the ending player is still active, and the hand-over has not run:
+    the turn ends only when the whole window closes (decision 7).
+    """
+    window = state.turn_end_window
+    if window is None or not window.held or window.ended_player is None:
+        return None
+    return window
+
+
 def turn_is_over(state: GameState) -> bool:
     """Is the action phase out of turns: everyone passed and the last turn was handed over?
 
@@ -228,6 +254,7 @@ def turn_is_over(state: GameState) -> bool:
         and all_passed(state)
         and state.turn_end_window is not None
         and state.turn_end_window.next_player is None
+        and held_turn_end_window(state) is None  # T-0863: held = the turn has NOT ended yet
     )
 
 
@@ -272,6 +299,12 @@ def end_turn(
     forced: bool = False,
 ) -> GameState:
     """Kończy turę aktywnego gracza i przekazuje ją następnemu niespasowanemu.
+
+    T-0863 (R31.10): this is now the OPEN step of the end-of-turn window - ``TURN/END`` fires
+    while the turn stays with the player, and the hand-over (the tail below, split into
+    ``_open_turn_end_window`` / ``_hand_over_turn``) runs when the whole window closes (or in
+    this same commit when there is nothing to resolve). A second click in the held state is
+    the expedition decline and hands over directly.
 
     ``forced=True`` (Coup d'Etat, RULES.md 53.7): tura kończy się BEZ wymogu wykonania akcji.
 
@@ -358,6 +391,17 @@ def end_turn(
         state = closed
     current = state.active_player_id
     assert current is not None  # zagwarantowane przez _require_action_turn
+    if held_turn_end_window(state) is not None and state.bonus_turn is None:
+        # T-0863 (R31.10): ``TURN/END`` already fired - this click is the expedition decline /
+        # finish. With offers or a window still open it cannot hand over (decision 7: the turn
+        # ends when the WHOLE window closes, by itself); the same guard as the automatic
+        # hand-over (production / Thunder's Edge placement still owed). This click only
+        # declines the expedition CHOICE itself.
+        blocker = _handover_blocker(state)
+        if blocker is not None:
+            raise ValueError(blocker)
+        new_state = state.clone()
+        return _hand_over_turn(new_state, current, registry)
     current_player = state.players.get(current)
     # A Jupiter Brain bonus action is entered AFTER the player's real turn was already played or
     # passed (``begin_bonus_action`` follows a ``turn_end_window``), so the "one action or pass"
@@ -390,57 +434,316 @@ def end_turn(
     new_state = state.clone()
     bonus = new_state.bonus_turn
     if bonus is not None and bonus.player == current:
-        return _finish_bonus_turn(new_state, current)
-    # ``position`` = the system activated during this turn ("the active system" at its end - Field
-    # Marshal Mercer, RULES.md 62.21); empty when the turn activated nothing.
-    triggers.fire(
-        new_state, GameEvent.TURN, Moment.END, subject=current,
-        ctx={"player": current, "position": new_state.turn_active_system or ""},
-    )
-    # Eliminacja (R_elimination): sprawdzana na końcu każdej tury - po walkach, inwazjach i
-    # efektach tej tury. Kolejność po wyeliminowanym aktywnym liczona sprzed eliminacji.
-    order_before = turn_order(new_state)
-    from src.core import elimination  # lokalnie: elimination importuje moduły z triggerami
+        return _finish_bonus_turn(new_state, current, registry)
+    # T-0863 (R31.10): fire ``TURN/END`` into the HELD window (the turn stays with ``current``);
+    # the hand-over runs when the whole window closes - or right here when nothing is left to
+    # resolve (the classic manual path, no options). A forced end with only an affordable
+    # expedition holds too, so the player gets that choice (decision 3).
+    return _open_turn_end_window(new_state, current, registry, forced=forced)
 
-    gone = elimination.check_all(
-        new_state, registry if registry is not None else _bound_registry()
+
+def _turn_end_offers_pending(state: GameState) -> bool:
+    """Any ``TURN/END`` offer or the REACTION window of the fired ``TURN/END`` still open."""
+    if any(
+        offer.event == GameEvent.TURN.value and offer.moment == Moment.END.value
+        for offer in state.pending_offers
+    ):
+        return True
+    window = state.pending_window
+    return (
+        window is not None
+        and window.context.get("event") == GameEvent.TURN.value
+        and window.context.get("moment") == Moment.END.value
     )
+
+
+def _handover_blocker(state: GameState) -> str | None:
+    """Why the held end-of-turn window may NOT hand over yet (``None`` = it may).
+
+    The ONE guard shared by ``complete_turn_handover`` (which waits) and the manual End Turn
+    click in the held state (which refuses). It covers an open window/offer, an open production
+    decision (Sling Relay) and a pending Thunder's Edge placement. Declining the expedition
+    itself is NOT here: the manual click IS that decline, and the automatic hand-over waits for
+    the expedition decision separately (``_expedition_decision_open``).
+    """
+    if state.pending_window is not None or state.pending_offers:
+        return (
+            "Cannot end the turn while the end-of-turn window is open - "
+            "resolve its offers first."
+        )
+    if state.production_grant is not None:
+        return (
+            "Cannot end the turn while a production decision is open - finish production first."
+        )
+    if state.expeditions.pending_placement is not None:
+        return (
+            "Cannot end the turn while Thunder's Edge is waiting to be placed - "
+            "place it first."
+        )
+    return None
+
+
+def _expedition_decision_open(
+    state: GameState,
+    player_id: str | None,
+    registry: StaticDataRegistry | None = None,
+) -> bool:
+    """Is an affordable expedition still owed a decision by ``player_id`` (T-0863, decision 1)?
+
+    True while the player may still perform this turn's affordable expedition (gate in
+    ``expeditions.expedition_block_reason``, with the held ``TURN/END`` window allowed). The
+    hand-over waits for it: declining the expedition is the manual End Turn click in the held
+    state (or a bot's ``TurnEnd``). A pending Thunder's Edge placement is part of
+    ``_handover_blocker`` (it blocks the manual click too - it is not the expedition choice).
+    """
+    if player_id is None or player_id not in state.players:
+        return False
+    if state.phase is not Phase.ACTION or state.active_player_id != player_id:
+        return False
+    if state.expeditions.performed_by == player_id:
+        return False
+    from src.core import expeditions  # lokalnie: expeditions -> breakthrough -> triggers
+
+    # Only an AFFORDABLE expedition is a real decision (T-0863): a player who cannot pay for
+    # any free slice has nothing to decline - the hand-over must not wait for them.
+    return expeditions.expedition_block_reason(state, player_id) == "" and (
+        expeditions.expedition_affordable(state, registry, player_id)
+    )
+
+
+def _hand_over_turn(
+    state: GameState,
+    current: str,
+    registry: StaticDataRegistry | None = None,
+    *,
+    order_before: list[str] | None = None,
+    gone: list[str] | None = None,
+) -> GameState:
+    """Hand the turn from ``current`` to the next unpassed player (MUTATES the caller's clone).
+
+    The tail of the old ``end_turn`` (T-0863 split): elimination re-check, next player becomes
+    active (the speaker when nobody is left), expedition limit and action traces reset,
+    ``TURN/START`` fires, and the usual post-turn pause is written (``held=False``).
+    """
+    reg = registry if registry is not None else _bound_registry()
+    order_before = order_before if order_before is not None else turn_order(state)
+    if gone is None:
+        from src.core import elimination  # lokalnie: elimination importuje moduły z triggerami
+
+        gone = elimination.check_all(state, reg)
     if current in gone:
-        idx = order_before.index(current)
-        after = order_before[idx + 1 :] + order_before[:idx]
+        idx = order_before.index(current) if current in order_before else -1
+        after = order_before[idx + 1 :] + order_before[: idx + 1] if idx >= 0 else order_before
         nxt = next(
-            (p for p in after if p in new_state.players and not new_state.players[p].passed),
+            (p for p in after if p in state.players and not state.players[p].passed),
             None,
         )
     else:
-        nxt = next_unpassed_player(new_state, new_state.active_player_id)
+        # A Crisis skip during the held window only advanced the PROVISIONAL next player
+        # (``skip_next_turn``): honour it when it is still a live unpassed player.
+        held = state.turn_end_window
+        preferred = (
+            held.next_player
+            if held is not None and held.held and held.ended_player == current
+            else None
+        )
+        if (
+            preferred is not None
+            and preferred in state.players
+            and not state.players[preferred].passed
+        ):
+            # ``preferred == current`` is a legitimate result: Crisis skips the next player
+            # and wraps to the ending player (2-player game, or the others already passed).
+            nxt = preferred
+        else:
+            nxt = next_unpassed_player(state, state.active_player_id)
     if nxt is None:
         # Wszyscy spasowali: faza akcji "wyczerpana", ale wciąż ACTION. Aktywny =
         # mówca (ogłosi tranzycję); fallback na dotychczasowego, gdy mówca nieznany.
-        new_state.active_player_id = new_state.speaker_id or new_state.active_player_id
+        state.active_player_id = state.speaker_id or state.active_player_id
     else:
-        new_state.active_player_id = nxt
+        state.active_player_id = nxt
     # Nowa tura: limit „jedna ekspedycja na turę" (RULES.md 50) zaczyna się od nowa.
-    new_state.expeditions.performed_by = None
-    new_state.turn_active_system = None  # a new turn has activated nothing yet
+    state.expeditions.performed_by = None
+    state.turn_active_system = None  # a new turn has activated nothing yet
     # Nowa tura dla następnego aktywnego gracza — zeruj jego znacznik „akcja w turze".
-    nxt_id = new_state.active_player_id
-    if nxt_id is not None and nxt_id in new_state.players:
-        action_budget.reset_turn(new_state, nxt_id)
-        new_state.players[nxt_id].transacted_with = []
+    nxt_id = state.active_player_id
+    if nxt_id is not None and nxt_id in state.players:
+        action_budget.reset_turn(state, nxt_id)
+        state.players[nxt_id].transacted_with = []
         if nxt is not None:
             triggers.fire(
-                new_state, GameEvent.TURN, Moment.START, subject=nxt_id,
+                state, GameEvent.TURN, Moment.START, subject=nxt_id,
                 ctx={"player": nxt_id},
             )
     # Stabilna pauza „tura się skończyła, następny jeszcze nic nie zrobił” - na niej opierają się
     # okna kart reakcji „at the end of a turn” / „at the start of another player's turn”.
-    new_state.turn_end_window = TurnEndWindow(
+    state.turn_end_window = TurnEndWindow(
         ended_player=current,
-        ended_passed=new_state.players[current].passed if current in new_state.players else False,
+        ended_passed=state.players[current].passed if current in state.players else False,
         next_player=nxt,
     )
-    return new_state
+    return state
+
+
+def _open_turn_end_window(
+    state: GameState,
+    current: str,
+    registry: StaticDataRegistry | None = None,
+    *,
+    forced: bool = False,
+) -> GameState:
+    """Fire ``TURN/END`` and hold the turn in the end-of-turn window (MUTATES the clone).
+
+    Mandatory hooks run now; optional ones become offers in the REACTION window while
+    ``active_player_id`` stays ``current``. When nothing is left to resolve (no offers, no
+    expedition decision) the hand-over runs in the same commit - the manual path of old.
+    A FORCED end holds for an affordable expedition too even without offers (decision 3), so
+    the player can still take it or decline it with End Turn.
+    """
+    # The held window means "no further action this turn" (T-0863): mark the turn ended so
+    # ``actions_left`` is 0 for every gate (a forced end with no action taken included); a
+    # bonus action entered from the window clears it via ``reset_turn``.
+    state.turn_ended_early = True
+    # ``position`` = the system activated during this turn ("the active system" at its end - Field
+    # Marshal Mercer, RULES.md 62.21); empty when the turn activated nothing.
+    triggers.fire(
+        state, GameEvent.TURN, Moment.END, subject=current,
+        ctx={"player": current, "position": state.turn_active_system or ""},
+    )
+    # Eliminacja (R_elimination): sprawdzana na końcu każdej tury - po walkach, inwazjach i
+    # efektach tej tury. Kolejność po wyeliminowanym aktywnym liczona sprzed eliminacji.
+    order_before = turn_order(state)
+    from src.core import elimination  # lokalnie: elimination importuje moduły z triggerami
+
+    gone = elimination.check_all(
+        state, registry if registry is not None else _bound_registry()
+    )
+    if current in gone:
+        # The ending player left the game: nobody can hold their window - hand over now (the
+        # remaining offers, if any, outlive the turn exactly as before T-0863).
+        return _hand_over_turn(state, current, registry, order_before=order_before, gone=gone)
+    nxt = next_unpassed_player(state, state.active_player_id)
+    state.turn_end_window = TurnEndWindow(
+        ended_player=current,
+        ended_passed=state.players[current].passed if current in state.players else False,
+        next_player=nxt,
+        held=True,
+    )
+    # An expedition alone does NOT OPEN the window (T-0863 revised by the test evidence): it
+    # is an option INSIDE a window opened by end-of-turn abilities (decision 1), and before
+    # any window the End Turn click itself is its decline. A FORCED end has no such click, so
+    # an affordable expedition keeps the turn held until the expedition or End Turn (decision 3).
+    if not _turn_end_offers_pending(state) and not (
+        forced and _expedition_decision_open(state, current, registry)
+    ):
+        return _hand_over_turn(state, current, registry, gone=gone)
+    return state
+
+
+def complete_turn_handover(
+    state: GameState, registry: StaticDataRegistry | None = None
+) -> bool:
+    """Hand over when the held end-of-turn window has fully closed (MUTATES; T-0863).
+
+    Called by ``triggers`` when a REACTION window closes, by ``expeditions`` after an
+    expedition inside the window, and by the post-step settle. Runs only with no window, no
+    pending offers, no bonus action in flight, no production grant / pending placement and no
+    expedition decision still open (decisions 1 and 7); returns whether it handed over.
+    """
+    window = held_turn_end_window(state)
+    if window is None or state.bonus_turn is not None:
+        return False
+    if _handover_blocker(state) is not None:
+        return False
+    if _expedition_decision_open(state, window.ended_player, registry):
+        return False
+    _hand_over_turn(state, window.ended_player, registry)  # type: ignore[arg-type]
+    return True
+
+
+def _turn_end_option_exists(state: GameState, current: str) -> bool:
+    """Would firing ``TURN/END`` now leave the player (or anyone) a real option? (T-0863 probe)
+
+    Mirrors ``triggers.fire``'s offer creation WITHOUT firing: a ``where``/condition-holding
+    optional hook (not muted; a cooperative pull that opens no offer is not an option) or a
+    ``decide`` hook whose form needs the player. Mandatory hooks run by themselves and are not
+    options (the manual End Turn runs them). An affordable expedition alone does not open the
+    window - it joins a window the abilities opened (decision 1) or keeps a forced end held.
+    """
+    ctx: dict[str, Any] = {
+        "player": current,
+        "position": state.turn_active_system or "",
+        "event": GameEvent.TURN.value,
+        "moment": Moment.END.value,
+        "subject": current,
+    }
+    point = event_point(GameEvent.TURN, Moment.END)
+    for pid in state.players:
+        for hook in rules_hooks.hooks_at(point, state, pid):
+            if hook.kind is not rules_hooks.HookKind.TRIGGER:
+                continue
+            # The ONE dry-run predicates of ``triggers.fire`` (attempt 2): optional hooks via
+            # ``would_offer`` (applicability + muting + cooperative pull outcome), mandatory
+            # ``decide`` hooks via ``decide_needs_player``.
+            if hook.decide:
+                if triggers._hook_applies(state, pid, hook, ctx) and (
+                    triggers.decide_needs_player(state, pid, hook, ctx)
+                ):
+                    return True
+                continue
+            if triggers.would_offer(state, pid, hook, GameEvent.TURN, Moment.END, ctx):
+                return True
+    return False
+
+
+def maybe_open_turn_end_window(
+    state: GameState, registry: StaticDataRegistry | None = None
+) -> GameState:
+    """AUTO-OPEN the held end-of-turn window after the last action / a pass (T-0863, R31.10).
+
+    The ONE post-step settle (``core/step_settle``) calls this after every committed step:
+    the window opens by itself only when the active player's actions are exhausted (both
+    Fleet Logistics actions done - ``actions_left`` is the one budget), nothing else is
+    resolving, and an end-of-turn option exists. Otherwise the state is returned unchanged
+    and the manual End Turn click remains. New state (clone) like the other flow functions.
+    """
+    if state.phase is not Phase.ACTION or state.winner_id is not None:
+        return state
+    if turn_is_over(state):
+        # The last turn already handed over (post-turn pause, ``next_player`` None): reopening
+        # would re-fire the just-declined offers forever and block the phase advance
+        # (greedy smoke seed 7 loop: decline -> hand over -> reopen -> decline ...).
+        return state
+    current = state.active_player_id
+    if current is None or current not in state.players:
+        return state
+    if held_turn_end_window(state) is not None or state.bonus_turn is not None:
+        return state
+    if action_budget.actions_left(state, current) > 0:
+        return state
+    if (
+        state.tactical_step is not None
+        or state.active_system is not None
+        or state.pending_strategy is not None
+        or state.pending_window is not None
+        or state.pending_offers
+        or state.exploration is not None
+        or state.invasion is not None
+        or state.active_combat is not None
+        or state.held_play is not None
+        or state.reaction_pause is not None
+        or state.fracture.pending
+        or state.production_grant is not None
+        or state.expeditions.pending_placement is not None
+        or triggers.unpaid_toll(state) is not None
+        or hand_limit.over_limit_reason(state, current) is not None
+        or (state.agenda is not None and state.agenda.executive is not None)
+    ):
+        return state
+    if not _turn_end_option_exists(state, current):
+        return state
+    return _open_turn_end_window(state.clone(), current, registry)
 
 
 def begin_bonus_action(state: GameState, player_id: str) -> None:
@@ -468,21 +771,36 @@ def begin_bonus_action(state: GameState, player_id: str) -> None:
     state.active_player_id = player_id
 
 
-def _finish_bonus_turn(state: GameState, player_id: str) -> GameState:
+def _finish_bonus_turn(
+    state: GameState, player_id: str, registry: StaticDataRegistry | None = None
+) -> GameState:
     """Kończy dodatkową akcję spasowanego gracza (Puppets on a String) i wraca do kolejki.
 
     To NIE jest tura: nie ma zdarzeń końca tury (efekty z czasem trwania ``TURN`` zostają), gracz
     nadal jest spasowany (nie pasuje ponownie - puppets-on-a-string/7), a tura wraca do gracza,
     który miał ją zacząć, z oknem pauzy sprzed bonusu (jego tura jeszcze się nie zaczęła).
+
+    T-0863: a bonus taken from the HELD end-of-turn window (Jupiter Brain) resumes that window
+    instead - the ending player stays active and the hand-over waits for the whole window to
+    close (it may already be closed: then ``complete_turn_handover`` runs right here).
     """
     bonus = state.bonus_turn
     assert bonus is not None
     state.bonus_turn = None
+    resume_window = bonus.resume_window
+    if resume_window is not None and resume_window.held:
+        state.turn_end_window = resume_window
+        state.active_player_id = resume_window.ended_player or player_id
+        # ``begin_bonus_action`` -> ``reset_turn`` cleared the ended flag: the resumed held
+        # window means "no further action this turn" again (expedition gate, Fleet budget).
+        action_budget.mark_turn_ended(state)
+        complete_turn_handover(state, registry)
+        return state
     resume = bonus.resume_player
     if resume is None or resume not in state.players or state.players[resume].passed:
         resume = next_unpassed_player(state, player_id)
     state.active_player_id = resume or state.speaker_id or player_id
-    state.turn_end_window = bonus.resume_window
+    state.turn_end_window = resume_window
     return state
 
 
@@ -501,6 +819,18 @@ def skip_next_turn(state: GameState) -> None:
     window = state.turn_end_window
     if window is None or window.next_player is None:
         raise ValueError("There is no next player's turn to skip right now.")
+    if window.held:
+        # T-0863: the next player has not started yet (the held window is still resolving) -
+        # skipping only advances the PROVISIONAL next player; ``TURN/START`` fires for the
+        # final one at the hand-over.
+        skipped_held = window.next_player
+        nxt_held = next_unpassed_player(state, skipped_held)
+        if nxt_held is None or nxt_held == skipped_held:
+            raise ValueError(
+                "There is no other player who could take the turn after the skipped one."
+            )
+        window.next_player = nxt_held
+        return
     skipped = window.next_player
     nxt = next_unpassed_player(state, skipped)
     if nxt is None or nxt == skipped:
@@ -546,6 +876,10 @@ def pass_turn(state: GameState, player_id: str | None = None) -> GameState:
     # (R_action_phase notes, R_abilities): okno przetrwa pas zrobiony PO pauzie.
     timing.require_no_reaction_pause(state)
     _require_action_turn(state, player_id)
+    if held_turn_end_window(state) is not None:
+        # T-0863: ``TURN/END`` already fired into the held window - a pass cannot clear it
+        # (it would lose the offers); resolve the window (or decline it with End Turn).
+        raise ValueError("The end-of-turn window is open - resolve it instead of passing.")
     current = state.active_player_id
     assert current is not None  # zagwarantowane przez _require_action_turn
     player = state.players.get(current)

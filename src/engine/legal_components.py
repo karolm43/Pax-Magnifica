@@ -34,13 +34,11 @@ from src.core import (
     battle,
     battle_rerolls,
     cooperative,
-    economy,
     expeditions,
     faction_components,
     fracture,
     frontier_cards,
     offer_inputs,
-    payment,
     planet_abilities,
     planet_stats,
     promissory_play,
@@ -49,7 +47,6 @@ from src.core import (
     relic_forge,
     technology_abilities,
 )
-from src.core import technology as technology_rules
 from src.core.dice import DIE_SIDES
 from src.core.game_state import CombatStep, GameState, Phase
 from src.engine import actions_components as cmp
@@ -489,64 +486,21 @@ def end_of_turn(scan: Scan) -> list[Action]:
         return []
     result: list[Action] = []
     for slice_id in expeditions.free_slices(s):
-        payment_args = _cheapest_payment(scan, slice_id)
-        if payment_args is None:
+        pay = expeditions.cheapest_payment(s, scan.ctx.registry, scan.pid, slice_id)
+        if pay is None:
             continue
         result.append(
-            cmp.ExpeditionPerform(player_id=scan.pid, slice=slice_id, **payment_args)
+            cmp.ExpeditionPerform(
+                player_id=scan.pid,
+                slice=slice_id,
+                planets=tuple(pay.planets),
+                trade_goods=pay.trade_goods,
+                action_cards=tuple(pay.action_cards),
+                secret=pay.secret,
+                tech_planet=pay.tech_planet,
+            )
         )
     return result
-
-
-def _cheapest_payment(scan: Scan, slice_id: str) -> dict[str, Any] | None:
-    """Najtańsza poprawna płatność za plaster; ``None`` = gracza nie stać."""
-    player = scan.player
-    if slice_id in ("fiveRes", "fiveInf"):
-        kind: payment.Kind = "resources" if slice_id == "fiveRes" else "influence"
-        needed = (
-            expeditions.RESOURCES_COST
-            if slice_id == "fiveRes"
-            else expeditions.INFLUENCE_COST
-        )
-        values = payment.ready_planet_values(scan.s, scan.ctx.registry, scan.pid, kind)
-        planets: list[str] = []
-        spent = 0
-        for planet, value in sorted(values.items(), key=lambda row: (-row[1], row[0])):
-            if spent >= needed:
-                break
-            if value <= 0:
-                continue
-            planets.append(planet)
-            spent += value
-        worth = max(1, payment.trade_good_value(scan.s, scan.pid))
-        trade_goods = -(-max(0, needed - spent) // worth)
-        if trade_goods > economy.spendable_trade_goods(scan.s, scan.pid):
-            return None
-        try:
-            really = payment.validate_payment(
-                scan.s, scan.ctx.registry, scan.pid, kind, planets, trade_goods
-            )
-        except ValueError:
-            return None
-        if really < needed:
-            return None
-        return {"planets": tuple(planets), "trade_goods": trade_goods}
-    if slice_id == "tradeGoods":
-        if economy.spendable_trade_goods(scan.s, scan.pid) < expeditions.TRADE_GOODS_COST:
-            return None
-        return {}
-    if slice_id == "actionCards":
-        hand = list(player.private.action_cards)
-        if len(hand) < expeditions.ACTION_CARDS_COST:
-            return None
-        return {"action_cards": tuple(hand[: expeditions.ACTION_CARDS_COST])}
-    if slice_id == "secret":
-        secrets = list(player.private.secret_objectives)
-        return {"secret": secrets[0]} if secrets else None
-    if slice_id == "techSkip":
-        ready = sorted(technology_rules.specialty_planets(scan.s, scan.ctx.registry, scan.pid))
-        return {"tech_planet": ready[0]} if ready else None
-    return None
 
 
 # --- Walka: dodatkowe kości AFB -----------------------------------------------------------------

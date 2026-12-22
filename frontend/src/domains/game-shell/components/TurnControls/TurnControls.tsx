@@ -66,7 +66,11 @@ import { TUTORIAL_TARGETS, tutorialTarget } from "@/domains/tutorial/targets";
 import { FoldTab } from "@/domains/navigation/FoldTab";
 import { useStepAside } from "@/domains/navigation/useTableView";
 import hud from "@/shared/ui/hudChrome.module.css";
-import { canExpedition as atEndOfTurnForExpedition } from "./expeditionButton";
+import {
+  canExpedition as atEndOfTurnForExpedition,
+  isTurnEndWindow,
+  turnButtonBlockers,
+} from "./expeditionButton";
 import styles from "./TurnControls.module.css";
 
 /**
@@ -279,11 +283,28 @@ export function TurnControls() {
   // active player may NOT end the turn - everyone else decides first
   // (RULES.md 31.6). UI block (readable) + hard backend validation (end_turn -> 422).
   const windowOpen = gameState?.pendingWindow != null;
+  // T-0863: the held end-of-turn window is the TURN/END REACTION window - the turn has not
+  // handed over yet, so End turn is hidden (the window closes by itself) and the expedition
+  // is one of its options (``expeditionButton``).
+  const turnEndWindowOpen = isTurnEndWindow(gameState?.pendingWindow);
   // Puppets on a String: a passed player's extra action - still passed, yet acting.
   const bonusAction = active?.bonusAction === true;
   const hasPassed = active?.passed === true && !bonusAction;
   const tookAction = active?.tookActionThisTurn === true;
-  const canEndTurn = isAction && (tookAction || hasPassed) && !windowOpen;
+  // T-0863: a forced end (Coup d'Etat) leaves took_action_this_turn false; the ended turn
+  // still lets the player decline the held window / take an affordable expedition.
+  const turnEndedEarly = active?.turnEndedEarly === true;
+  const turnBlockers = turnButtonBlockers({
+    turnEndWindowOpen,
+    turnEndedEarly,
+    productionGrant: gameState?.productionGrant,
+    pendingThundersEdge: gameState?.thundersEdge?.pendingPlacement === true,
+  });
+  const canEndTurn =
+    isAction &&
+    (tookAction || hasPassed || turnEndedEarly) &&
+    !windowOpen &&
+    turnBlockers.endTurn === null;
   // R is allowed only while a Transaction button is rendered and enabled.
   const transactionAvailable =
     active != null && !busy && (isAction || phase.startsWith("agenda"));
@@ -369,9 +390,11 @@ export function TurnControls() {
     isAction,
     hasPassed,
     tookAction,
+    turnEndedEarly,
     actionsLeft: active.actionsLeft,
     inTacticalAction,
     windowOpen,
+    turnEndWindowOpen,
   });
   // Akcja strategiczna to TEŻ jedna z akcji tury (RULES.md 30.3) — te same warunki.
   const canStrategicAction = canComponentAction;
@@ -383,6 +406,8 @@ export function TurnControls() {
   if (isAction) {
     if (activateMode && !inTacticalAction) {
       turnHint = { ok: true, text: "Click a system on the map to activate it." };
+    } else if (turnEndWindowOpen) {
+      turnHint = { ok: true, text: "End of turn — resolve the options." };
     } else if (windowOpen) {
       turnHint = { ok: false, text: "Waiting for secondary decisions." };
     } else if (canEndTurn) {
@@ -603,16 +628,20 @@ export function TurnControls() {
                 className={buttonClass("default", "md", styles.tile, styles.pass)}
                 {...tutorialTarget(TUTORIAL_TARGETS.pass)}
                 style={{ "--d": "60ms" } as CSSProperties}
-                disabled={busy || !isAction || hasPassed || bonusAction || tookAction || !canPass}
+                disabled={
+                  busy || !isAction || hasPassed || bonusAction || tookAction || !canPass ||
+                  turnBlockers.pass !== null
+                }
                 onClick={() => setConfirmingPass(true)}
                 title={
-                  hasPassed || bonusAction
+                  turnBlockers.pass ??
+                  (hasPassed || bonusAction
                     ? "You already passed — hand over with End turn"
                     : tookAction
                       ? "You already acted this turn — End turn instead"
                       : canPass
                         ? "Pass, then End turn to hand over"
-                        : "Play your Strategy Card before passing."
+                        : "Play your Strategy Card before passing.")
                 }
               >
                 <IconHandStop size={16} aria-hidden="true" />
@@ -658,29 +687,35 @@ export function TurnControls() {
                 <IconArrowsExchange size={16} aria-hidden="true" />
                 <span>Transaction</span>
               </button>
-              <button
-                type="button"
-                className={buttonClass(endTurnIsNext ? "primary" : "default", "lg", styles.row)}
-                style={{ "--d": "180ms" } as CSSProperties}
-                {...tutorialTarget(TUTORIAL_TARGETS.endTurn)}
-                data-nudge={endTurnIsNext ? "true" : undefined}
-                disabled={busy || !canEndTurn}
-                onClick={() => run(() => endTurn())}
-                title={
-                  windowOpen
-                    ? "Wait — every player must decide on the secondary first"
-                    : inTacticalAction
-                      ? "End the tactical action and hand over (blocked while a combat or invasion is unresolved)"
-                      : hasPassed
-                        ? "You passed — end your turn to hand over"
-                        : tookAction
-                          ? "End your turn to hand over"
-                          : "Take an action or pass before ending your turn"
-                }
-              >
-                <IconPlayerTrackNextFilled size={16} aria-hidden="true" />
-                <span>End turn</span>
-              </button>
+              {/* T-0863: hidden while the held end-of-turn window is open - the window
+                  closes by itself and hands the turn over; End turn returns afterwards
+                  (the expedition decline when only that is left). */}
+              {!turnEndWindowOpen && (
+                <button
+                  type="button"
+                  className={buttonClass(endTurnIsNext ? "primary" : "default", "lg", styles.row)}
+                  style={{ "--d": "180ms" } as CSSProperties}
+                  {...tutorialTarget(TUTORIAL_TARGETS.endTurn)}
+                  data-nudge={endTurnIsNext ? "true" : undefined}
+                  disabled={busy || !canEndTurn}
+                  onClick={() => run(() => endTurn())}
+                  title={
+                    turnBlockers.endTurn ??
+                    (windowOpen
+                      ? "Wait — every player must decide on the secondary first"
+                      : inTacticalAction
+                        ? "End the tactical action and hand over (blocked while a combat or invasion is unresolved)"
+                        : hasPassed
+                          ? "You passed — end your turn to hand over"
+                          : tookAction
+                            ? "End your turn to hand over"
+                            : "Take an action or pass before ending your turn")
+                  }
+                >
+                  <IconPlayerTrackNextFilled size={16} aria-hidden="true" />
+                  <span>End turn</span>
+                </button>
+              )}
               {/* Thunder's Edge expedition (RULES.md 50) - at the END of the turn (after the last
                   action or after passing), one slice per turn. Under End turn; visible while any
                   slice is still free. */}
@@ -692,7 +727,7 @@ export function TurnControls() {
                   disabled={busy || !canExpedition}
                   onClick={() => setExpeditionOpen(true)}
                   title={
-                    windowOpen
+                    windowOpen && !turnEndWindowOpen
                       ? "Wait — every player must decide on the secondary first"
                       : inTacticalAction
                         ? "Finish your tactical action first — an expedition is done at the end of your turn"

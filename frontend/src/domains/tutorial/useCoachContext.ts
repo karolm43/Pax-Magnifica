@@ -9,6 +9,7 @@ import { getPlayerFactionDisplayName } from "@/entities/game/playerUtils";
 import { summarizeSelection } from "@/domains/map/components/UnitStack/selectionCapacity";
 import { isPlanetAgenda } from "@/domains/agenda/AgendaMapPick";
 import { useUnitHand } from "@/domains/map/unitHandStore";
+import { isTurnEndWindow } from "@/domains/game-shell/components/TurnControls/expeditionButton";
 import type { PlayerData } from "@/entities/data/types";
 import type { CoachContext } from "./coachHint";
 
@@ -96,6 +97,7 @@ export function useCoachContext(): CoachContext | null {
       (mine == null || (gameState.activeCombat.participantColors ?? []).includes(mine.color)),
     windowOpen: window != null && !window.isComplete,
     myDecision: window != null && mine != null && window.currentResponderId === mine.discordId,
+    turnEndWindowOpen: isTurnEndWindow(window),
     isSpeaker: mine != null && gameState.speaker === mine.color,
     canAdvancePhase: gameState.canAdvancePhase === true,
     cargoShipHeld,

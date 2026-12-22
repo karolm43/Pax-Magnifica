@@ -85,6 +85,12 @@ def settle_step(
     if not label.startswith(LIMITS_EXEMPT_LABELS):
         after = _apply_rules(after, registry, now)
         _settle_pending_riders(after, registry)
+        # T-0863 (R31.10): a held end-of-turn window whose last parked decision was answered
+        # outside a window hands over here; then the window AUTO-OPENS after the last action
+        # (or a pass) when an end-of-turn option exists - before the phase auto-advance, so
+        # the last player's held window blocks it (``turn_is_over`` is False while held).
+        turn_flow.complete_turn_handover(after, registry)
+        after = turn_flow.maybe_open_turn_end_window(after, registry)
         after = _auto_advance(after, registry, now)
     if before is not None:
         chronicle_log.record_step(before, after, label)

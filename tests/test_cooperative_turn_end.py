@@ -7,8 +7,9 @@ from typing import Any
 
 import pytest
 
-from src.core import cooperative, offers, rules_hooks, triggers
-from src.core.game_state import GameState
+from src.core import cooperative, offers, rules_hooks, triggers, turn_flow
+from src.core.game_events import GameEvent, Moment
+from src.core.game_state import GameState, Phase, PlayerState
 from src.core.registry import StaticDataRegistry
 from src.core.state_grid import grid_from_state
 from tests.factions.test_naaz import THIBAH, _state
@@ -72,6 +73,75 @@ def test_turn_end_boost_not_listed_on_someone_elses_turn(registry: StaticDataReg
     state = _p2_turn()
     state.active_player_id = "p1"
     assert _rows(state, registry) == []
+
+
+@pytest.mark.parametrize("mode", [cooperative.ASK, cooperative.STANDING])
+def test_non_mutual_turn_end_pull_does_not_open_the_window(
+    registry: StaticDataRegistry, mode: str
+) -> None:
+    """Item 3: a non-mutual pull (Garv and Gunn) opens no offer at TURN/END, so the probe
+    must not count it as an option or end the turn by itself."""
+    state = _p2_turn()
+    if mode != cooperative.ASK:
+        state = cooperative.configure(
+            state, "p1", "leaders:naazagent", mode=mode, price=0
+        )
+    assert turn_flow.maybe_open_turn_end_window(state, registry) is state
+    assert state.active_player_id == "p2"
+    assert not state.boosts and not state.pending_offers
+
+
+def _plain_pull_state() -> GameState:
+    return GameState(
+        phase=Phase.ACTION,
+        active_player_id="p1",
+        players={
+            "p1": PlayerState(player_id="p1", faction="naaz"),
+            "p2": PlayerState(player_id="p2", faction="sol"),
+        },
+    )
+
+
+@pytest.mark.parametrize("mode", [cooperative.ASK, cooperative.STANDING])
+def test_would_offer_mirrors_fire_for_a_non_mutual_pull(mode: str) -> None:
+    with rules_hooks.temporary_hooks():
+        rules_hooks.on_event(
+            GameEvent.TURN, Moment.END,
+            rules_hooks.HookSource(rules_hooks.SOURCE_FACTION, "naaz"),
+            optional=True, covers="leaders:nomadagentmercer", label="Test non-mutual pull",
+        )(lambda *_a: None)
+        hook = next(h for h in rules_hooks.all_hooks() if h.label == "Test non-mutual pull")
+        state = cooperative.configure(
+            _plain_pull_state(), "p1", "leaders:nomadagentmercer", mode=mode, price=0
+        )
+        ctx = {
+            "player": "p2", "event": GameEvent.TURN.value, "moment": Moment.END.value,
+            "subject": "p1",
+        }
+        assert not triggers.would_offer(state, "p1", hook, GameEvent.TURN, Moment.END, ctx)
+        fired = triggers.fire(state.clone(), GameEvent.TURN, Moment.END, subject="p1", ctx=ctx)
+        assert fired.offers == []
+
+
+@pytest.mark.parametrize("mode", [cooperative.ASK, cooperative.STANDING])
+def test_would_offer_mirrors_fire_for_a_mutual_pull(mode: str) -> None:
+    with rules_hooks.temporary_hooks():
+        rules_hooks.on_event(
+            GameEvent.TURN, Moment.END,
+            rules_hooks.HookSource(rules_hooks.SOURCE_FACTION, "naaz"),
+            optional=True, covers="leaders:mentakagent", label="Test mutual pull",
+        )(lambda *_a: None)
+        hook = next(h for h in rules_hooks.all_hooks() if h.label == "Test mutual pull")
+        state = cooperative.configure(
+            _plain_pull_state(), "p1", "leaders:mentakagent", mode=mode, price=0
+        )
+        ctx = {
+            "player": "p2", "target": "p2", "event": GameEvent.TURN.value,
+            "moment": Moment.END.value, "subject": "p1",
+        }
+        assert triggers.would_offer(state, "p1", hook, GameEvent.TURN, Moment.END, ctx)
+        fired = triggers.fire(state.clone(), GameEvent.TURN, Moment.END, subject="p1", ctx=ctx)
+        assert [offer.player_id for offer in fired.offers] == ["p1"]
 
 
 @ruling("R_deals/rules-reference/1")

@@ -9,8 +9,8 @@
  */
 import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { PlayerData } from "@/entities/data/types";
-import { PlateHeader, WindowSection, plateHeaderText } from "./GameStatePanel";
+import type { GameState, PlayerData } from "@/entities/data/types";
+import { PhaseControls, PlateHeader, WindowSection, plateHeaderText } from "./GameStatePanel";
 
 type OfferRow = { id: string; player_id: string; name: string; inputs: never[] };
 
@@ -39,9 +39,17 @@ vi.mock("@/domains/network/useNetworkMe", () => ({
   useNetworkMe: () => ({ data: meState.me }),
 }));
 vi.mock("@/api/useBoardEditor", () => ({
-  useBoardEditor: () => ({ strategySecondary: vi.fn(), closeWindow: vi.fn() }),
+  useBoardEditor: () => ({
+    strategySecondary: vi.fn(),
+    closeWindow: vi.fn(),
+    endTurn: vi.fn(() => Promise.resolve()),
+    passTurn: vi.fn(() => Promise.resolve()),
+    nextPlayer: vi.fn(() => Promise.resolve()),
+    phaseStep: vi.fn(() => Promise.resolve()),
+  }),
   useStrategyCards: () => ({ data: [] }),
 }));
+vi.mock("@/shared/ui/AppModal", () => ({ AppModal: () => null }));
 
 const playerData = [
   { color: "blue", discordId: "p2", displayName: "The Vuil'Raith", faction: "vuilraith" },
@@ -127,6 +135,98 @@ describe("GameStatePanel reaction line for a seatless viewer (T-0514)", () => {
     const status = screen.getByRole("status");
     expect(status).toHaveTextContent("Waiting for The Vuil'Raith.");
     expect(status).not.toHaveTextContent("Decide on the pending offers");
+  });
+});
+
+describe("GameStatePanel PhaseControls held end-of-turn state (T-0863)", () => {
+  const gameState = {
+    phase: "action",
+    pendingWindow: null,
+    status: null,
+    agendaPhase: null,
+    activeSystem: null,
+    productionGrant: null,
+    thundersEdge: { pendingPlacement: false },
+  } as unknown as GameState;
+
+  it("enables End turn when a forced end left tookActionThisTurn false, disables Pass", () => {
+    const activePlayer = {
+      bonusAction: false,
+      passed: false,
+      tookActionThisTurn: false,
+      turnEndedEarly: true,
+    } as unknown as PlayerData;
+    render(<PhaseControls gameState={gameState} activePlayer={activePlayer} canPass />);
+    expect(screen.getByRole("button", { name: /^end turn$/i })).toBeEnabled();
+    const pass = screen.getByRole("button", { name: /^pass$/i });
+    expect(pass).toBeDisabled();
+    expect(pass).toHaveAttribute(
+      "title",
+      "The turn has ended — resolve its end-of-turn options instead of passing",
+    );
+  });
+
+  it("enables End turn after an action when nothing blocks it", () => {
+    const activePlayer = {
+      bonusAction: false,
+      passed: false,
+      tookActionThisTurn: true,
+      turnEndedEarly: false,
+    } as unknown as PlayerData;
+    render(<PhaseControls gameState={gameState} activePlayer={activePlayer} canPass />);
+    expect(screen.getByRole("button", { name: /^end turn$/i })).toBeEnabled();
+  });
+
+  it("disables End turn while a production decision is open", () => {
+    const activePlayer = {
+      bonusAction: false,
+      passed: false,
+      tookActionThisTurn: true,
+      turnEndedEarly: false,
+    } as unknown as PlayerData;
+    const blocked = {
+      ...gameState,
+      productionGrant: { system: "101", source: "Sling Relay" },
+    } as unknown as GameState;
+    render(<PhaseControls gameState={blocked} activePlayer={activePlayer} canPass />);
+    const end = screen.getByRole("button", { name: /^end turn$/i });
+    expect(end).toBeDisabled();
+    expect(end).toHaveAttribute("title", "Finish the production decision first.");
+  });
+
+  it("disables End turn while Thunder's Edge is waiting to be placed", () => {
+    const activePlayer = {
+      bonusAction: false,
+      passed: false,
+      tookActionThisTurn: true,
+      turnEndedEarly: false,
+    } as unknown as PlayerData;
+    const blocked = {
+      ...gameState,
+      thundersEdge: { pendingPlacement: true },
+    } as unknown as GameState;
+    render(<PhaseControls gameState={blocked} activePlayer={activePlayer} canPass />);
+    const end = screen.getByRole("button", { name: /^end turn$/i });
+    expect(end).toBeDisabled();
+    expect(end).toHaveAttribute("title", "Place Thunder's Edge first.");
+  });
+
+  it("keeps End turn hidden while the held end-of-turn window is open", () => {
+    const activePlayer = {
+      bonusAction: false,
+      passed: false,
+      tookActionThisTurn: false,
+      turnEndedEarly: true,
+    } as unknown as PlayerData;
+    const open = {
+      ...gameState,
+      pendingWindow: {
+        windowType: "REACTION",
+        context: { event: "turn", moment: "end" },
+      },
+    } as unknown as GameState;
+    render(<PhaseControls gameState={open} activePlayer={activePlayer} canPass />);
+    expect(screen.queryByRole("button", { name: /^end turn$/i })).toBeNull();
   });
 });
 

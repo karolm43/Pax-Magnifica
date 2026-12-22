@@ -10,6 +10,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   gameState: {} as Record<string, unknown>,
   players: [] as Record<string, unknown>[],
+  expeditions: {} as Record<string, unknown>,
+  setEndTurnHandler: vi.fn(),
 }));
 
 vi.mock("@/api/useGameState", () => ({
@@ -17,7 +19,7 @@ vi.mock("@/api/useGameState", () => ({
 }));
 vi.mock("@/api/usePlayerData", () => ({
   usePlayerData: () => ({
-    data: { playerData: mocks.players, expeditions: {} },
+    data: { playerData: mocks.players, expeditions: mocks.expeditions },
   }),
 }));
 vi.mock("@/api/useBoardEditor", () => ({
@@ -64,7 +66,7 @@ vi.mock("@/state/appStore", () => ({
       transactionOpen: false,
       setTransactionOpen: vi.fn(),
       setTransactionAvailable: vi.fn(),
-      setEndTurnHandler: vi.fn(),
+      setEndTurnHandler: mocks.setEndTurnHandler,
     }),
   useSettingsStore: (selector: (state: Record<string, unknown>) => unknown) =>
     selector({ settings: { skipPhases: false } }),
@@ -169,6 +171,8 @@ const endTurnButton = () => screen.getByRole("button", { name: /^end turn$/i });
 
 beforeEach(() => {
   setTurn("red");
+  mocks.expeditions = {};
+  mocks.setEndTurnHandler.mockClear();
 });
 
 describe("TurnControls action panel stays the same size off-turn (T-0634)", () => {
@@ -218,6 +222,67 @@ describe("TurnControls action panel stays the same size off-turn (T-0634)", () =
     expect(passButton()).toBeDisabled();
     expect(endTurnButton()).toBeEnabled();
     expect(screen.getByText("You passed. Press End turn.")).toBeInTheDocument();
+  });
+
+  it("while the held end-of-turn window is open: End turn is hidden (T-0863)", () => {
+    setTurn("red", { red: { passed: true } });
+    mocks.gameState = {
+      ...mocks.gameState,
+      pendingWindow: {
+        windowType: "REACTION",
+        context: { event: "turn", moment: "end" },
+      },
+    };
+    renderPanel();
+
+    expect(screen.queryByRole("button", { name: /^end turn$/i })).toBeNull();
+  });
+
+  it("forced end in the held state with window closed: End turn and Expedition work (T-0863)", () => {
+    setTurn("red", {
+      red: {
+        passed: false,
+        tookActionThisTurn: false,
+        actionsLeft: 0,
+        turnEndedEarly: true,
+      },
+    });
+    mocks.expeditions = { tradeGoods: { completedBy: null } };
+    renderPanel();
+
+    expect(endTurnButton()).toBeEnabled();
+    expect(screen.getByRole("button", { name: /^expedition$/i })).toBeEnabled();
+    expect(passButton()).toBeDisabled();
+    expect(passButton()).toHaveAttribute(
+      "title",
+      "The turn has ended — resolve its end-of-turn options instead of passing",
+    );
+    expect(mocks.setEndTurnHandler).toHaveBeenCalledWith(expect.any(Function));
+  });
+
+  it("disables End turn while a production decision is open (T-0863 closing)", () => {
+    setTurn("red", { red: { tookActionThisTurn: true, actionsLeft: 0 } });
+    mocks.gameState = {
+      ...mocks.gameState,
+      productionGrant: { system: "101", source: "Sling Relay" },
+    };
+    renderPanel();
+
+    expect(endTurnButton()).toBeDisabled();
+    expect(endTurnButton()).toHaveAttribute("title", "Finish the production decision first.");
+    expect(mocks.setEndTurnHandler).toHaveBeenCalledWith(null);
+  });
+
+  it("disables End turn while Thunder's Edge is waiting to be placed (T-0863 closing)", () => {
+    setTurn("red", { red: { tookActionThisTurn: true, actionsLeft: 0 } });
+    mocks.gameState = {
+      ...mocks.gameState,
+      thundersEdge: { pendingPlacement: true },
+    };
+    renderPanel();
+
+    expect(endTurnButton()).toBeDisabled();
+    expect(endTurnButton()).toHaveAttribute("title", "Place Thunder's Edge first.");
   });
 
   it("after I passed while others play: the same buttons stay visible and disabled", () => {

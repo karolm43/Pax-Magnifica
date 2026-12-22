@@ -178,6 +178,35 @@ def _mallice_flow(registry: StaticDataRegistry, planet_id: str, mode: str) -> No
 
 
 @covers("planets:mallice")
+def test_end_of_turn_window_opens_and_hands_over_over_http(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0863 attempt 2 (HTTP scenario): the pass AUTO-OPENS the held window in the settle
+    (no End Turn click - still my turn, offer waiting); declining it hands the turn to the
+    other player by itself."""
+    flow = Flow(registry, "sol", other="letnev")
+    try:
+        position, _ = flow.plain_pair()
+        _give_planet(flow, "mallice", position)
+        flow.player(
+            lambda p: p.__setitem__(
+                "exhausted_strategy_cards", list(p["strategy_cards"])
+            ),
+            flow.me,
+        )
+        flow.post("/turn/pass", {"player_id": flow.me})
+        state = flow.state()
+        assert state["active_player_id"] == flow.me  # held: not handed over yet
+        window = state.get("turn_end_window") or {}
+        assert window.get("held") is True and window.get("ended_player") == flow.me
+        assert flow.has_offer("Exterrix Headquarters", flow.me), flow.offers(flow.me)
+        flow.decline_all()
+        assert flow.state()["active_player_id"] == flow.other  # auto hand-over on close
+    finally:
+        flow.close()
+
+
+@covers("planets:mallice")
 def test_mallice_exterrix_converts_commodities_at_turn_end(
     registry: StaticDataRegistry,
 ) -> None:
@@ -773,5 +802,22 @@ def test_styx_song_gains_and_loses_a_victory_point(registry: StaticDataRegistry)
             f["type"] == "vp" and f["delta"] == -1 and f["player_id"] == flow.me
             for f in _facts(flow)
         ), _facts(flow)
+    finally:
+        flow.close()
+
+
+def test_pass_and_end_finishes_a_held_exterrix_window(
+    registry: StaticDataRegistry,
+) -> None:
+    """Item 7: ``pass_and_end`` declines the auto-opened held window (Exterrix holder) and
+    hands the turn over instead of silently leaving it held."""
+    flow = Flow(registry, "sol", other="letnev")
+    try:
+        position, _ = flow.plain_pair()
+        _give_planet(flow, "mallice", position)
+        flow.pass_and_end(flow.me)
+        state = flow.state()
+        assert state["active_player_id"] == flow.other
+        assert not (state.get("turn_end_window") or {}).get("held")
     finally:
         flow.close()

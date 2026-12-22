@@ -603,10 +603,20 @@ def _action_phase(obs: Observation, ctx: EngineContext, scan: lc.Scan) -> list[A
     pid = obs.player_id
     if s.active_player_id != pid:
         return []
+    # T-0863: the held end-of-turn window, computed once. While its REACTION window is open
+    # the branches above (window/offers, earlier in ``_enumerate``) answer it - this function
+    # is only reached with the window closed, where ``TurnEnd`` is the expedition decline.
+    held = turn_flow.held_turn_end_window(s)
     if s.turn_ended_early:
         # An effect ended this turn (``action_budget.mark_turn_ended``): no action is left, the
-        # player only closes the turn (fuzz combat seed 1720).
-        return [act.TurnEnd(player_id=pid)]
+        # player only closes the turn (fuzz combat seed 1720). Inside the held window the
+        # expedition is still this player's decision - ``TurnEnd`` declines it (the safe
+        # default, first), the expedition actions compete with it. Outside the held window a
+        # bare ended turn offers only the close.
+        return [
+            act.TurnEnd(player_id=pid),
+            *(lc.end_of_turn(scan) if held is not None else []),
+        ]
     player = s.players[pid]
     if s.tactical_step is not None:
         return lt.tactical_step(obs, ctx)

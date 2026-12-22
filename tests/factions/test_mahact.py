@@ -34,6 +34,7 @@ from src.core import (
     timing,
     transaction,
     triggers,
+    turn_flow,
     unit_ops,
 )
 from src.core.game_events import GameEvent, Moment
@@ -543,6 +544,9 @@ def test_il_na_viroset_aktywacja_wlasnego_zetonu(registry: StaticDataRegistry) -
     after = tactical.activate_system(state, grid, EMPTY)
     assert after.systems[EMPTY].command_tokens == []
     assert after.players["p1"].tactical_cc == 2 and after.players["p1"].cc_reinf == reinf + 2
+    if turn_flow.held_turn_end_window(after) is not None:
+        # T-0863: the forced end holds for p1's affordable expedition - End Turn declines it.
+        after = turn_flow.end_turn(after, "p1")
     assert after.active_player_id == "p2"  # the turn ended
     assert after.active_system is None and not after.pending_offers
 

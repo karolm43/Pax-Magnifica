@@ -33,6 +33,7 @@ import {
 import { useSettingsStore } from "@/state/appStore";
 import { useGameData } from "@/state/useGameContext";
 import { TacticalActionPanel } from "./TacticalActionWindow";
+import { isTurnEndWindow, turnButtonBlockers } from "./TurnControls/expeditionButton";
 import { DEFAULT_GAME_ID } from "@/config";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
 import { resolvePrimaryRgb } from "@/entities/lookup/colors";
@@ -1187,7 +1188,7 @@ function StrategicActionControl({
  * Sterowanie przepływem gry (God-Mode / krokowa rozgrywka): zakończ turę, pas,
  * następna faza, nowa runda. Wywołuje endpointy przepływu (commit → historia).
  */
-function PhaseControls({
+export function PhaseControls({
   gameState,
   activePlayer,
   canPass = true,
@@ -1227,13 +1228,29 @@ function PhaseControls({
   const agendaInSteps = isAgenda && gameState.agendaPhase != null;
   // Otwarte okno czasowe (secondary itp.) blokuje End turn (RULES.md 31.6).
   const windowOpen = gameState.pendingWindow != null;
+  // T-0863: the held end-of-turn window (TURN/END REACTION) hides End turn here too - it
+  // closes by itself and hands the turn over.
+  const turnEndWindowOpen = isTurnEndWindow(gameState.pendingWindow);
   // Czy aktywny gracz już spasował / wykonał akcję w tej turze (RULES.md 31.5/31.7).
   // Puppets on a String: a passed player's extra action - still passed, yet acting.
   const bonusAction = activePlayer?.bonusAction === true;
   const hasPassed = activePlayer?.passed === true && !bonusAction;
   const tookAction = activePlayer?.tookActionThisTurn === true;
+  // T-0863: a forced end (Coup d'Etat) leaves took_action_this_turn false; the ended turn
+  // still lets the player decline the held window / take an affordable expedition.
+  const turnEndedEarly = activePlayer?.turnEndedEarly === true;
+  const turnBlockers = turnButtonBlockers({
+    turnEndWindowOpen,
+    turnEndedEarly,
+    productionGrant: gameState.productionGrant,
+    pendingThundersEdge: gameState.thundersEdge?.pendingPlacement === true,
+  });
   // End turn możliwy dopiero po akcji lub pasie i gdy nie trwa okno czasowe.
-  const canEndTurn = isAction && (tookAction || hasPassed) && !windowOpen;
+  const canEndTurn =
+    isAction &&
+    (tookAction || hasPassed || turnEndedEarly) &&
+    !windowOpen &&
+    turnBlockers.endTurn === null;
   const nudgeEndTurn = canEndTurn;
   // T-0276: the phase advances by itself - no "Next phase" button (see TurnControls).
   return (
@@ -1242,39 +1259,46 @@ function PhaseControls({
           NIE oddaje tury — oznacza gracza spasowanym, turę kończy End turn. */}
       {isAction && (
         <>
-          <button
-            type="button"
-            className={buttonClass("primary", "md", styles.ctlPrimary)}
-            data-nudge={nudgeEndTurn ? "true" : undefined}
-            disabled={busy || !canEndTurn}
-            onClick={() => void run(() => endTurn())}
-            title={
-              windowOpen
-                ? "Wait — every player must decide on the secondary first"
-                : gameState.activeSystem != null
-                  ? "End the tactical action and hand over (blocked while a combat or invasion is unresolved)"
-                  : hasPassed
-                    ? "You passed — end your turn to hand over"
-                    : tookAction
-                      ? "End your turn to hand over"
-                      : "Take an action or pass before ending your turn"
-            }
-          >
-            End turn
-          </button>
+          {!turnEndWindowOpen && (
+            <button
+              type="button"
+              className={buttonClass("primary", "md", styles.ctlPrimary)}
+              data-nudge={nudgeEndTurn ? "true" : undefined}
+              disabled={busy || !canEndTurn}
+              onClick={() => void run(() => endTurn())}
+              title={
+                turnBlockers.endTurn ??
+                (windowOpen
+                  ? "Wait — every player must decide on the secondary first"
+                  : gameState.activeSystem != null
+                    ? "End the tactical action and hand over (blocked while a combat or invasion is unresolved)"
+                    : hasPassed
+                      ? "You passed — end your turn to hand over"
+                      : tookAction
+                        ? "End your turn to hand over"
+                        : "Take an action or pass before ending your turn")
+              }
+            >
+              End turn
+            </button>
+          )}
           <button
             type="button"
             className={buttonClass("default", "sm", styles.ctlBtn)}
-            disabled={busy || hasPassed || bonusAction || tookAction || !canPass}
+            disabled={
+              busy || hasPassed || bonusAction || tookAction || !canPass ||
+              turnBlockers.pass !== null
+            }
             onClick={() => setConfirmingPass(true)}
             title={
-              hasPassed || bonusAction
+              turnBlockers.pass ??
+              (hasPassed || bonusAction
                 ? "You already passed — hand over with End turn"
                 : tookAction
                   ? "You already acted this turn — End turn instead"
                   : canPass
                     ? "Pass — then End turn to hand over"
-                    : (passBlockReason ?? "You cannot pass yet.")
+                    : (passBlockReason ?? "You cannot pass yet."))
             }
           >
             Pass

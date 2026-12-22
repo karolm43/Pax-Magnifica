@@ -587,15 +587,40 @@ def _combat_pair(before: GameState | None, after: GameState) -> tuple[str | None
 
 
 def _parse_flow(
-    label: str, parts: list[str], active: str | None, after: GameState
+    label: str, parts: list[str], active: str | None, after: GameState,
+    before: GameState | None = None,
 ) -> _Parsed | None:
     """Tury, fazy, rundy, mówca, początek gry."""
     if label in ("initial", "game:new"):
         return "turn", "game.start", None, None, None, None
+    # T-0863 (R31.10): the hand-over ran inside a commit whose label is not ``turn:end`` (the
+    # last offer answer / expedition of the held window) - read the turn end from the diff,
+    # exactly once: before = held pause with the ending player active, after = handed over.
+    held_before = before.turn_end_window if before is not None else None
+    if (
+        before is not None
+        and label != "turn:end"
+        and held_before is not None
+        and held_before.held
+        and held_before.ended_player is not None
+        and before.active_player_id == held_before.ended_player
+        # The hand-over itself, read from the window transition - NOT from an active-player
+        # change: at the phase end the same player can stay active (speaker fallback / all
+        # others passed), and the fact must still appear exactly once. A bonus action entered
+        # from the held window (Jupiter Brain / Puppets on a String) clears the window too, but
+        # it is not the hand-over - the turn ends when the bonus action hands over.
+        and after.bonus_turn is None
+        and (after.turn_end_window is None or not after.turn_end_window.held)
+    ):
+        return "turn", "turn.end", active, after.active_player_id, None, None
     if parts[0] == "player-undo" and len(parts) > 1:
         # Undo gracza (RULES.md 44.7): ``player-undo:<gracz>:<etykieta cofniętego kroku>``.
         return "turn", "turn.undo", parts[1], None, ":".join(parts[2:]) or None, None
     if label == "turn:end":
+        # T-0863: an End Turn click that only OPENS the held window has not ended the turn
+        # yet - its entry waits for the hand-over commit (above), so the fact appears once.
+        if after.turn_end_window is not None and after.turn_end_window.held:
+            return None
         return "turn", "turn.end", active, after.active_player_id, None, None
     if label == "turn:pass":
         return "turn", "turn.pass", active, after.active_player_id, None, None
@@ -912,7 +937,7 @@ def _parse(label: str, before: GameState | None, after: GameState) -> _Parsed | 
     parts = label.split(":")
     active = _active(before, after)
     for parsed in (
-        _parse_flow(label, parts, active, after),
+        _parse_flow(label, parts, active, after, before),
         _parse_strategy(parts),
         _parse_tactical(parts, active),
         _parse_combat(label, parts, active, before, after),

@@ -46,6 +46,26 @@ describe("the Expedition button follows the end-of-turn moment", () => {
     expect(canExpedition({ ...afterLastAction, windowOpen: true })).toBe(false);
   });
 
+  it("is enabled inside the held end-of-turn window (T-0863)", () => {
+    expect(
+      canExpedition({
+        ...afterLastAction,
+        windowOpen: true,
+        turnEndWindowOpen: true,
+      }),
+    ).toBe(true);
+  });
+
+  it("is enabled when a forced end left tookAction false (T-0863)", () => {
+    expect(
+      canExpedition({
+        ...afterLastAction,
+        tookAction: false,
+        turnEndedEarly: true,
+      }),
+    ).toBe(true);
+  });
+
   it("is disabled outside the action phase", () => {
     expect(canExpedition({ ...afterLastAction, isAction: false })).toBe(false);
   });

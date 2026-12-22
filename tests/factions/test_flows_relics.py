@@ -603,7 +603,13 @@ def test_pax_tyrants_lament_deploys_at_turn_end(pax_registry: StaticDataRegistry
         home = flow.home
         flow.space(home, flow.me, {"cruiser": 1})
         _give_relic(flow, "absol_tyrantslament")
-        flow.pass_and_end(flow.me)
+        # T-0863: pass only - the held end-of-turn window offers the relic for me to answer.
+        flow.player(
+            lambda p: p.update(exhausted_strategy_cards=list(p["strategy_cards"])),
+            flow.me,
+        )
+        flow.post("/turn/pass", {"player_id": flow.me})
+        flow.pass_reactions()
         assert flow.has_offer("Tyrant's Lament", flow.me), flow.offers(flow.me)
         flow.accept("Tyrant's Lament", {"position": home})
         units = flow.state()["systems"][home]["space_units"][flow.me]

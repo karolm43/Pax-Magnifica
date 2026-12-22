@@ -38,6 +38,8 @@ export type CoachContext = {
   /** An open timing window (e.g. a secondary) and whether the player at the screen decides now. */
   windowOpen: boolean;
   myDecision: boolean;
+  /** The open window is the held end-of-turn (TURN/END) window (T-0863): options to resolve. */
+  turnEndWindowOpen?: boolean;
   isSpeaker: boolean;
   canAdvancePhase: boolean;
   /** In this Move ships step the player has held a ship with cargo space. */
@@ -148,6 +150,17 @@ export function coachHint(c: CoachContext): CoachHint {
       chapter: "combat",
       act: true,
       targetId: TUTORIAL_TARGETS.battle,
+    };
+  }
+  if (c.phase === "action" && c.turnEndWindowOpen) {
+    return {
+      title: "End-of-turn options",
+      lines: [
+        "Resolve the end-of-turn options on screen — the turn ends by itself once the window closes.",
+      ],
+      chapter: "action",
+      act: c.myDecision,
+      targetId: TUTORIAL_TARGETS.turnControls,
     };
   }
   if (c.windowOpen && c.myDecision) {

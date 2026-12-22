@@ -28,7 +28,8 @@ from src.core import (
 from src.core import technology as tech
 from src.core.breakthrough import unlock_breakthrough
 from src.core.expedition_state import EXPEDITION_SLICES, ThundersEdgePlacement
-from src.core.game_state import GameState, Phase, SystemState
+from src.core.game_events import GameEvent, Moment
+from src.core.game_state import GameState, Phase, SystemState, WindowType
 from src.core.hex_grid import HexGrid
 from src.core.messages import UNKNOWN_PLAYER_MESSAGE
 from src.core.registry import StaticDataRegistry
@@ -57,6 +58,24 @@ class ExpeditionPayment:
 def free_slices(state: GameState) -> list[str]:
     """Wolne plastry w kolejności zegarowej od góry."""
     return [s for s in EXPEDITION_SLICES if s not in state.expeditions.claims]
+
+
+def _in_held_turn_end_window(state: GameState) -> bool:
+    """Is the open window the HELD ``TURN/END`` REACTION window (T-0863, decision 1)?
+
+    The expedition is one option of that window - the ending player picks the order against
+    their end-of-turn abilities - so this window does not block it (any other window does).
+    """
+    held = state.turn_end_window
+    if held is None or not held.held:
+        return False
+    window = state.pending_window
+    return (
+        window is not None
+        and window.window_type is WindowType.REACTION
+        and window.context.get("event") == GameEvent.TURN.value
+        and window.context.get("moment") == Moment.END.value
+    )
 
 
 def expedition_block_reason(state: GameState, actor_id: str | None) -> str:
@@ -91,7 +110,9 @@ def expedition_block_reason(state: GameState, actor_id: str | None) -> str:
             "or pass first."
         )
     blockers = {
-        "a timing window is open": state.pending_window is not None,
+        "a timing window is open": (
+            state.pending_window is not None and not _in_held_turn_end_window(state)
+        ),
         "a strategy card is still being resolved": state.pending_strategy is not None,
         "a combat is in progress": state.active_combat is not None,
         "an invasion is in progress": state.invasion is not None,
@@ -105,6 +126,87 @@ def expedition_block_reason(state: GameState, actor_id: str | None) -> str:
     if state.expeditions.performed_by == actor_id:
         return "You already performed an expedition this turn."
     return ""
+
+
+def cheapest_payment(
+    state: GameState,
+    registry: StaticDataRegistry | None,
+    actor_id: str,
+    slice_id: str,
+) -> ExpeditionPayment | None:
+    """The cheapest legal payment for ``slice_id`` right now, or ``None`` when not payable.
+
+    ONE source of expedition payability (T-0863): the held-window affordability probe, the
+    bot's candidate payments and any other caller read these costs here. Mirrors ``_pay`` with
+    the central payment/economy helpers; needs a registry for planet values (falls back to
+    the bound one).
+    """
+    reg = registry if registry is not None else rules_hooks.bound_registry()
+    if reg is None:
+        return None
+    player = state.players.get(actor_id)
+    if player is None:
+        return None
+    if slice_id in ("fiveRes", "fiveInf"):
+        kind: payment.Kind = "resources" if slice_id == "fiveRes" else "influence"
+        needed = RESOURCES_COST if slice_id == "fiveRes" else INFLUENCE_COST
+        values = payment.ready_planet_values(state, reg, actor_id, kind)
+        planets: list[str] = []
+        spent = 0
+        for planet, value in sorted(values.items(), key=lambda row: (-row[1], row[0])):
+            if spent >= needed:
+                break
+            if value <= 0:
+                continue
+            planets.append(planet)
+            spent += value
+        # TG substitute at their central value (``payment.trade_good_value`` - Mirror Computing
+        # makes a trade good worth 2): the same conversion ``validate_payment`` charges with.
+        worth = max(1, payment.trade_good_value(state, actor_id))
+        trade_goods = -(-max(0, needed - spent) // worth)
+        if trade_goods > economy.spendable_trade_goods(state, actor_id):
+            return None
+        try:
+            really = payment.validate_payment(
+                state, reg, actor_id, kind, planets, trade_goods
+            )
+        except ValueError:
+            return None
+        if really < needed:
+            return None
+        return ExpeditionPayment(planets=planets, trade_goods=trade_goods)
+    if slice_id == "tradeGoods":
+        if economy.spendable_trade_goods(state, actor_id) < TRADE_GOODS_COST:
+            return None
+        return ExpeditionPayment()
+    if slice_id == "actionCards":
+        hand = list(player.private.action_cards)
+        if len(hand) < ACTION_CARDS_COST:
+            return None
+        return ExpeditionPayment(action_cards=hand[:ACTION_CARDS_COST])
+    if slice_id == "secret":
+        secrets = list(player.private.secret_objectives)
+        return ExpeditionPayment(secret=secrets[0]) if secrets else None
+    if slice_id == "techSkip":
+        ready = sorted(tech.specialty_planets(state, reg, actor_id))
+        return ExpeditionPayment(tech_planet=ready[0]) if ready else None
+    return None
+
+
+def expedition_affordable(
+    state: GameState, registry: StaticDataRegistry | None, actor_id: str
+) -> bool:
+    """Can ``actor_id`` pay for at least one free slice right now (T-0863 probe)?
+
+    The held end-of-turn window (and its hand-over wait) is owed only a REAL expedition
+    option: a slice the player cannot pay for is no option at all.
+    """
+    if state.players.get(actor_id) is None:
+        return False
+    return any(
+        cheapest_payment(state, registry, actor_id, slice_id) is not None
+        for slice_id in free_slices(state)
+    )
 
 
 def _require_expedition_moment(state: GameState, actor_id: str) -> None:
@@ -230,6 +332,12 @@ def perform_expedition(
             leaders=sorted(p for p, n in counts.items() if n == most),
         )
     gain_breakthrough(new_state, registry, grid, actor_id)
+    # T-0863: inside the held end-of-turn window this may have been the last open decision -
+    # hand over now (a pending Thunder's Edge placement or an open ``TURN/END`` window keeps
+    # the turn, see ``complete_turn_handover``).
+    from src.core import turn_flow  # lokalnie: turn_flow -> triggers (cykl modułów)
+
+    turn_flow.complete_turn_handover(new_state, registry)
     return new_state
 
 
@@ -340,4 +448,14 @@ def place_thunders_edge(
     new_state.expeditions.thunders_edge_position = position
     new_state.expeditions.pending_placement = None
     fracture.place_deferred_extra_ingress(new_state, grid)
+    # T-0863 (decision 1): inside the held end-of-turn window, gaining Thunder's Edge adds
+    # Jupiter Brain to the window; with the window already closed it opens a fresh ``TURN/END``
+    # window for it. Afterwards the held window may be ready to hand over.
+    if new_state.turn_end_window is not None and new_state.turn_end_window.held:
+        from src.core import triggers, turn_flow  # lokalnie: cykle modułów
+
+        triggers.offer_new_source(
+            new_state, infantry_player, f"planets:{THUNDERS_EDGE_PLANET}"
+        )
+        turn_flow.complete_turn_handover(new_state, registry)
     return new_state

@@ -475,6 +475,13 @@ def _build_player_data(
                 # Czy gracz wykonał już akcję w BIEŻĄCEJ turze fazy akcji (RULES.md
                 # 31.7). UI blokuje „End turn", dopóki to False i gracz nie spasował.
                 "tookActionThisTurn": player.took_action_this_turn,
+                # T-0863 (R31.10): the turn was ended by an effect / the held end-of-turn
+                # window (``TURN/END`` fired): no further action this turn, but End turn and
+                # an affordable expedition are still the player's choices (a forced end can
+                # leave took_action_this_turn false - Coup d'Etat).
+                "turnEndedEarly": (
+                    state.turn_ended_early and state.active_player_id == player_id
+                ),
                 # Ile akcji zostało w tej turze (bazowo 1; Fleet Logistics 2 - RULES.md 55.1).
                 # UI odblokowuje przyciski akcji, dopóki > 0; End turn nadal wg tookActionThisTurn.
                 "actionsLeft": action_budget.actions_left(state, player_id),
