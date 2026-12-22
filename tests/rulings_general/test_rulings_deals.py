@@ -90,7 +90,7 @@ def test_umowa_bez_sasiedztwa_transakcja_tylko_z_sasiadem() -> None:
     """A deal works with anyone; a deal that includes a transaction needs neighbors."""
     state = _agree(_state(), "p1", _gift(), "p3", TransactionSide(debt_tokens=1))
     assert (state.players["p1"].trade_goods, state.players["p3"].trade_goods) == (1, 3)
-    assert state.debt_tokens == {"p1": {"p3": 1}}  # p1 holds a debt token of p3
+    assert state.debt_tokens == {"p1": {"p3": {"tg": 1}}}  # p1 holds a debt token of p3
     table = transaction_table.open_table(_state(), "p1", "p3")
     with pytest.raises(ValueError, match="only debt tokens"):
         transaction_table.set_side(
@@ -126,14 +126,18 @@ def test_tylko_to_co_gracz_moze_wykonac_bez_umowy() -> None:
     table = transaction_table.set_side(table, _grid(), "p2", "p1", TransactionSide(trade_goods=2))
     with pytest.raises(ValueError, match="No trade good"):
         transaction_table.set_side(table, _grid(), "p1", "p2", _gift())
-    # Placed while possible, impossible at Ready -> the whole exchange is aborted.
+    # Placed while possible, impossible at Ready -> nothing executes: the other side's Ready
+    # is cleared, the clicker's stays, and no item/term detail reaches the clicker.
     grid = _grid()
     state = transaction_table.open_table(_state(), "p1", "p3")
     state = transaction_table.set_side(state, grid, "p1", "p3", _gift())
     state = transaction_table.set_ready(state, grid, "p1", "p3", True)
     state.players["p1"].trade_goods = 0
+    after = transaction_table.set_ready(state, grid, "p3", "p1", True)
+    assert after.transaction_tables[0].ready == ["p3"]
+    assert after.players["p3"].trade_goods == 2  # nothing executed
     with pytest.raises(ValueError, match="No trade good"):
-        transaction_table.set_ready(state, grid, "p3", "p1", True)
+        transaction_table.set_ready(after, grid, "p1", "p3", True)
 
 
 @ruling(
@@ -285,7 +289,7 @@ def test_space_cannon_deal_binding_at_the_decision(
                    "p1", TransactionSide(debt_tokens=1))
     log = space_cannon.read_log(after)
     assert log and log[-1]["roller"] == "p2" and log[-1]["passed"] is True
-    assert after.debt_tokens == {"p2": {"p1": 1}}  # the exchange happened after the term
+    assert after.debt_tokens == {"p2": {"p1": {"tg": 1}}}  # the exchange happened after the term
     # Firing at the agreed target is performed the same way (dice by the engine).
     fired = _agree(state, "p2", TransactionSide(deal_terms=({"kind": "space_cannon", "fire": True,
                                                               "target": "p1"},)),

@@ -198,6 +198,8 @@ export function isEmptySide(s: TransactionSide): boolean {
     (s.planets ?? []).length === 0 &&
     (s.capturedUnits ?? []).length === 0 &&
     !(s.debtTokens ?? 0) &&
+    !(s.promisedTg ?? 0) &&
+    !(s.promisedCommodities ?? 0) &&
     !s.tradeSecondary &&
     s.wash == null &&
     (s.dealTerms ?? []).length === 0
@@ -327,6 +329,18 @@ export function TradeSummary({
             <IconCircleFilled size={13} aria-hidden="true" />
           )}
           {side.debtTokens} debt token{side.debtTokens === 1 ? "" : "s"} (a promise)
+        </span>
+      )}
+      {(side.promisedTg ?? 0) > 0 && (
+        <span className={styles.summaryGoods}>
+          Promises {side.promisedTg} trade good{side.promisedTg === 1 ? "" : "s"} for later
+          (not binding)
+        </span>
+      )}
+      {(side.promisedCommodities ?? 0) > 0 && (
+        <span className={styles.summaryGoods}>
+          Promises {side.promisedCommodities} commodit{side.promisedCommodities === 1 ? "y" : "ies"}{" "}
+          for later (not binding)
         </span>
       )}
       {side.tradeSecondary && (

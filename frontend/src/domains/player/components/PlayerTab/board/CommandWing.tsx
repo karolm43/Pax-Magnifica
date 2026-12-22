@@ -248,7 +248,9 @@ export function CommandWing({ player, empire }: { player: PlayerData; empire?: E
   const fleetFull = largestFleet !== null && fleet > 0 && largestFleet >= fleet;
   const tg = player.tg ?? 0;
   const debts = player.debtTokens ?? {};
-  const hasDebts = Object.values(debts).some((n) => n > 0);
+  const hasDebts = Object.values(debts).some(
+    (d) => (d.tg ?? 0) + (d.commodities ?? 0) > 0,
+  );
   const reinf = player.ccReinf;
 
   return (

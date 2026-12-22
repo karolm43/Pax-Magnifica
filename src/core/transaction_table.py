@@ -18,14 +18,29 @@ Funkcje CZYSTE (``state -> state`` na klonie), poza ``open_deal_table`` (mutuje 
 
 from __future__ import annotations
 
-from src.core import asks, bot_seat, deals, debt, transaction
+from dataclasses import fields as dataclass_fields
+from dataclasses import replace
+
+from src.core import asks, bot_seat, deals, debt, game_setup, rules_hooks, transaction
 from src.core.game_state import GameState, TradeDeal, TransactionTable
 from src.core.hex_grid import HexGrid
 from src.core.messages import UNKNOWN_PLAYER_MESSAGE
+from src.core.registry import StaticDataRegistry
 from src.core.transaction import TransactionSide
 
 # Krok primary Trade, w którym posiadacz wskazuje graczy z darmowym secondary (R_trade, krok 3).
 TRADE_STEP = "choose_free_players"
+
+# Screen-side edits are a per-field merge: only fields present in the request change.
+SIDE_FIELDS: frozenset[str] = frozenset(f.name for f in dataclass_fields(TransactionSide))
+# A partner may ask for only these (docs/plans/trades-rework.md:23-25, RULES.md 47.1c).
+PARTNER_FIELDS: frozenset[str] = frozenset(
+    {"trade_goods", "commodities", "promised_tg", "promised_commodities", "promissory_note"}
+)
+PARTNER_FIELDS_MESSAGE = (
+    "You can only ask the partner for trade goods, commodities, promises or a promissory note."
+)
+TABLE_CHANGED_MESSAGE = "The table changed - refresh and try again."
 
 
 def find_table(state: GameState, a: str, b: str) -> TransactionTable | None:
@@ -66,6 +81,12 @@ def deal_players(state: GameState) -> list[str]:
     return [str(p) for p in pending.draft.get("deal_players", [])]
 
 
+def _flags_allowed(state: GameState, table: TransactionTable) -> bool:
+    """Whether Trade-only flags could be valid on this table right now (holder sits here)."""
+    holder = trade_holder(state)
+    return holder is not None and holder in (table.opener, table.partner)
+
+
 def _require_pair(state: GameState, player_id: str, partner_id: str) -> None:
     for pid in (player_id, partner_id):
         if pid not in state.players:
@@ -82,6 +103,51 @@ def _require_table(state: GameState, player_id: str, partner_id: str) -> Transac
     return table
 
 
+def _next_stamp(state: GameState) -> int:
+    """A fresh public stamp for a new table: greater than every stamp this game has used."""
+    highest = state.table_stamp_seq
+    for table in state.transaction_tables:
+        highest = max(highest, table.stamp)
+    stamp = highest + 1
+    state.table_stamp_seq = stamp
+    return stamp
+
+
+def _bump_stamp(state: GameState, table: TransactionTable) -> None:
+    """Increment a table's public stamp and remember it for a later close/reopen."""
+    table.stamp += 1
+    state.table_stamp_seq = max(state.table_stamp_seq, table.stamp)
+
+
+def _remember_stamps(state: GameState) -> None:
+    """Keep the monotonic stamp sequence ahead of tables about to be removed."""
+    for table in state.transaction_tables:
+        state.table_stamp_seq = max(state.table_stamp_seq, table.stamp)
+
+
+def clear_trade_flags(state: GameState) -> bool:
+    """Clear Trade-only flags on open tables once the Trade step is over (MUTATES).
+
+    ``trade_secondary`` and ``wash`` are valid only while the Trade holder chooses players
+    (RULES.md 47.4); a leftover would lock later edits. Any changed table loses both Ready
+    flags and gets a fresh stamp so a delayed Ready cannot confirm the cleared table.
+    """
+    if trade_holder(state) is not None:
+        return False
+    changed = False
+    for table in state.transaction_tables:
+        sides = {pid: side_of(table, pid) for pid in (table.opener, table.partner)}
+        if not any(s.trade_secondary or s.wash is not None for s in sides.values()):
+            continue
+        for pid, side in sides.items():
+            if side.trade_secondary or side.wash is not None:
+                table.sides[pid] = replace(side, trade_secondary=False, wash=None).to_dict()
+        table.ready = []
+        _bump_stamp(state, table)
+        changed = True
+    return changed
+
+
 def open_table(state: GameState, player_id: str, partner_id: str) -> GameState:
     """Każda ze stron może usiąść do stołu (F_hacan: „either player may initiate”).
 
@@ -91,7 +157,10 @@ def open_table(state: GameState, player_id: str, partner_id: str) -> GameState:
     if find_table(state, player_id, partner_id) is not None:
         return state
     new_state = state.clone()
-    new_state.transaction_tables.append(TransactionTable(opener=player_id, partner=partner_id))
+    stamp = _next_stamp(new_state)
+    new_state.transaction_tables.append(
+        TransactionTable(opener=player_id, partner=partner_id, stamp=stamp)
+    )
     # Round-scoped request record (RULES.md 65.9): limits only what the bot generator offers.
     asks.record(
         new_state, player_id, asks.TABLE_OPEN, target=partner_id, subject=partner_id
@@ -103,6 +172,7 @@ def close_table(state: GameState, player_id: str, partner_id: str) -> GameState:
     """Strona wstaje od stołu — nic nie przechodzi."""
     table = _require_table(state, player_id, partner_id)
     new_state = state.clone()
+    _remember_stamps(new_state)
     new_state.transaction_tables = [
         t for t in new_state.transaction_tables
         if {t.opener, t.partner} != {table.opener, table.partner}
@@ -110,61 +180,160 @@ def close_table(state: GameState, player_id: str, partner_id: str) -> GameState:
     return new_state
 
 
+def note_catalog(state: GameState, player_id: str) -> list[str]:
+    """Notes ``player_id`` could own: common notes of their colour + their faction notes.
+
+    R_promissory_notes: hands stay hidden, so a requester picks from this static catalogue
+    (never derived from the hand) and ownership is checked at Ready / execute.
+    """
+    player = state.players.get(player_id)
+    if player is None:
+        return []
+    registry = rules_hooks.bound_registry()
+    if registry is None:
+        return []
+    assert isinstance(registry, StaticDataRegistry)
+    notes: list[str] = []
+    if player.color is not None:
+        notes.extend(game_setup.common_promissory_note_ids(registry, player.color))
+    faction = registry.factions.get(player.faction) if player.faction else None
+    if faction is not None:
+        notes.extend(n for n in faction.promissory_notes if n not in notes)
+    return notes
+
+
+def _holds_note(state: GameState, player_id: str, note: str | None) -> bool:
+    return (
+        note is None
+        or note in state.players[player_id].private.promissory_notes
+    )
+
+
+def _sent_fields(fields: frozenset[str] | None) -> frozenset[str]:
+    """Fields present in the request; ``None`` is an explicit full-side replace."""
+    return SIDE_FIELDS if fields is None else frozenset(fields)
+
+
+def _merge_side(
+    current: TransactionSide, side: TransactionSide, fields: frozenset[str]
+) -> TransactionSide:
+    base = current.to_dict()
+    incoming = side.to_dict()
+    for name in fields:
+        if name in base:
+            base[name] = incoming[name]
+    return TransactionSide.from_dict(base)
+
+
 def _validate_place(
-    state: GameState, grid: HexGrid, player_id: str, partner_id: str, side: TransactionSide
+    state: GameState,
+    grid: HexGrid,
+    actor_id: str,
+    owner_id: str,
+    other_id: str,
+    side: TransactionSide,
+    current: TransactionSide,
+    fields: frozenset[str],
 ) -> None:
-    """Czy ``player_id`` może położyć ``side`` na stole z ``partner_id``."""
-    if side.debt_tokens < 0:
-        raise ValueError("The number of debt tokens cannot be negative.")
-    if side.deal_terms:
-        # Binding deal (RULES.md 47.7): every term must be performable right now - no neighbors,
-        # turn or phase requirement of its own (R_deals 1).
-        deals.validate(state, player_id, partner_id, side.deal_terms, side.promissory_note)
+    """Czy ``actor_id`` może ustawić stronę ``owner_id`` na stole z ``other_id``.
+
+    A partner may only edit requests (trade goods, commodities, promises, one catalogue note);
+    ownership is checked against the side owner at Ready / execute (the partner's hand stays
+    hidden). Own-column edits keep a standing requested missing note (only Ready refuses it).
+    """
+    if actor_id != owner_id and any(name not in PARTNER_FIELDS for name in fields):
+        raise ValueError(PARTNER_FIELDS_MESSAGE)
+    transaction.validate_amounts(side)
+    if actor_id == owner_id and side.deal_terms:
+        # Binding deal (RULES.md 47.7): own-column only, performable right now against the owner.
+        deals.validate(state, owner_id, other_id, side.deal_terms, side.promissory_note)
     holder = trade_holder(state)
-    if side.trade_secondary and holder != player_id:
+    # The Trade-only flags are checked only when this request sends that field: a standing flag
+    # from before the step ended never locks later edits (RULES.md 47.1c).
+    offers_secondary = "trade_secondary" in fields and side.trade_secondary
+    offers_wash = "wash" in fields and side.wash is not None
+    if offers_secondary and holder != owner_id:
         raise ValueError(
             "Only the Trade holder choosing players for the free secondary can offer it."
         )
-    if side.wash is not None:
-        if holder != partner_id:
+    if offers_wash:
+        if holder not in (owner_id, other_id):
             raise ValueError("A wash can only be promised to the Trade holder during Trade.")
-        if side.wash < 0:
+        if side.wash is not None and side.wash < 0:
             raise ValueError("The wash discount cannot be negative.")
-    if not side.has_components() and side.wash is None:
+    if (
+        actor_id != owner_id
+        and "promissory_note" in fields
+        and side.promissory_note is not None
+        and side.promissory_note not in note_catalog(state, owner_id)
+    ):
+        raise ValueError("You can only request a promissory note that player could own.")
+    if not side.has_components() and not offers_wash:
         return
-    if holder in (player_id, partner_id):
+    if holder in (owner_id, other_id):
         # Umowa Trade: komponenty przejdą PO uzupełnieniu, więc tu tylko osiągalność (47.4);
         # posiadanie sprawdza stół otwarty po uzupełnieniu.
-        if not transaction.reachable(state, grid, player_id, partner_id):
+        if not transaction.reachable(state, grid, owner_id, other_id):
             raise ValueError(
                 "With a player who is not your neighbor you can only agree on debt tokens."
             )
         return
-    if side.wash is not None:
+    if offers_wash:
         raise ValueError("A wash can only be promised to the Trade holder during Trade.")
-    if not transaction.components_allowed(state, grid, player_id, partner_id):
+    if not transaction.components_allowed(state, grid, owner_id, other_id):
         raise ValueError(
             "You cannot make a transaction with this player now - only debt tokens "
             "can go on the table."
         )
-    transaction.validate_side(state, player_id, partner_id, side.components(), "You")
+    if actor_id == owner_id:
+        # Own column: validate ownership now, except a standing requested missing note (the
+        # partner's request stands; only Ready is refused until the owner removes it).
+        checked = side.components()
+        if (
+            checked.promissory_note is not None
+            and not _holds_note(state, owner_id, checked.promissory_note)
+            and current.promissory_note == checked.promissory_note
+        ):
+            checked = replace(checked, promissory_note=None)
+        transaction.validate_side(state, owner_id, other_id, checked, "You")
 
 
 def set_side(
-    state: GameState, grid: HexGrid, player_id: str, partner_id: str, side: TransactionSide
+    state: GameState,
+    grid: HexGrid,
+    player_id: str,
+    partner_id: str,
+    side: TransactionSide,
+    target_player_id: str | None = None,
+    fields: frozenset[str] | None = None,
 ) -> GameState:
-    """Gracz kładzie na stół (zastępuje swoją stronę); zdejmuje oba Ready.
+    """Gracz ustawia pole/pola strony stołu (swojej albo partnera); zdejmuje Ready.
+
+    ``fields`` = keys present in the request (pydantic ``fields_set``); only those change, so
+    last edit wins per field and a stale window cannot wipe another player's fresh edit.
+    ``None`` is an explicit full-side replace.
 
     Raises:
         ValueError: Brak stołu albo rzecz, której teraz nie wolno położyć.
     """
-    _require_table(state, player_id, partner_id)
-    _validate_place(state, grid, player_id, partner_id, side)
+    table = _require_table(state, player_id, partner_id)
+    target = player_id if target_player_id is None else target_player_id
+    if target not in (table.opener, table.partner):
+        raise ValueError("That player is not sitting at this table.")
+    sent = _sent_fields(fields)
+    if not sent:
+        return state
+    current = side_of(table, target)
+    merged = _merge_side(current, side, sent)
+    _validate_place(
+        state, grid, player_id, target, other_of(table, target), merged, current, sent
+    )
     new_state = state.clone()
-    table = find_table(new_state, player_id, partner_id)
-    assert table is not None
-    table.sides[player_id] = side.to_dict()
-    table.ready = []
+    new_table = find_table(new_state, player_id, partner_id)
+    assert new_table is not None
+    new_table.sides[target] = merged.to_dict()
+    new_table.ready = []
+    _bump_stamp(new_state, new_table)
     return new_state
 
 
@@ -178,37 +347,113 @@ def is_deal(state: GameState, table: TransactionTable) -> bool:
     )
 
 
+def _validate_own_ready(
+    state: GameState,
+    grid: HexGrid,
+    owner_id: str,
+    other_id: str,
+    side: TransactionSide,
+    deal: bool,
+) -> None:
+    """Validate the Ready clicker's OWN side (only own-side errors may reach the clicker)."""
+    if not _holds_note(state, owner_id, side.promissory_note):
+        raise ValueError(
+            f"You do not hold {side.promissory_note} - remove it to continue."
+        )
+    checked = replace(side, trade_goods=0, commodities=0) if deal else side
+    if checked.has_components():
+        transaction.validate_side(state, owner_id, other_id, checked.components(), "You")
+    if side.deal_terms:
+        deals.validate(state, owner_id, other_id, side.deal_terms, side.promissory_note)
+
+
+def _other_side_valid(
+    state: GameState,
+    owner_id: str,
+    other_id: str,
+    side: TransactionSide,
+    deal: bool,
+) -> bool:
+    """Whether the non-clicker side is still valid; never raises or names an item.
+
+    For a Trade step-3 deal, trade goods and commodities may be promised before replenishing
+    (RULES.md 47.4) - they are not demanded at Ready; every other component is.
+    """
+    try:
+        checked = replace(side, trade_goods=0, commodities=0) if deal else side
+        if checked.has_components():
+            transaction.validate_side(
+                state, owner_id, other_id, checked.components(), "The player"
+            )
+        if side.deal_terms:
+            deals.validate(state, owner_id, other_id, side.deal_terms, side.promissory_note)
+    except ValueError:
+        return False
+    return True
+
+
+def _clean_passive_bot_side(
+    state: GameState, owner_id: str, partner_id: str, side: TransactionSide
+) -> TransactionSide | None:
+    """Drop/clamp a passive bot's unfulfillable items (shared core helper; None when valid)."""
+    cleaned, changed = transaction.drop_unheld_components(state, owner_id, partner_id, side)
+    return cleaned if changed else None
+
+
 def set_ready(
-    state: GameState, grid: HexGrid, player_id: str, partner_id: str, ready: bool
+    state: GameState,
+    grid: HexGrid,
+    player_id: str,
+    partner_id: str,
+    ready: bool,
+    stamp: int | None = None,
 ) -> GameState:
     """Gracz potwierdza (albo cofa) obecny stan stołu; dwa Ready => wymiana.
 
-    A PASSIVE bot partner evaluates the table at once after a person's Ready
+    The Ready request carries the public table ``stamp`` (a stale stamp is refused without
+    setting Ready). A PASSIVE bot partner evaluates the table at once after a person's Ready
     (``transaction.bot_accepts``). An autonomous bot seat answers at the table itself
     (RULES.md 65.9).
 
     Raises:
-        ValueError: Brak stołu albo wymiana nielegalna (wtedy stół zostaje, Ready zdjęte nie są).
+        ValueError: Brak stołu, nieaktualny stempel albo błąd WŁASNEJ strony.
     """
     _require_table(state, player_id, partner_id)
+    table = find_table(state, player_id, partner_id)
+    assert table is not None
+    if ready and stamp is not None and stamp != table.stamp:
+        raise ValueError(TABLE_CHANGED_MESSAGE)
     new_state = state.clone()
     table = find_table(new_state, player_id, partner_id)
     assert table is not None
+    other = other_of(table, player_id)
     if not ready:
         table.ready = [p for p in table.ready if p != player_id]
         return new_state
+    deal = is_deal(new_state, table)
     if player_id not in table.ready:
+        own = side_of(table, player_id)
+        _validate_own_ready(new_state, grid, player_id, other, own, deal)
         table.ready.append(player_id)
-    other = other_of(table, player_id)
     if bot_seat.engine_decides(new_state.players[other]) and other not in table.ready:
-        if transaction.bot_accepts(side_of(table, player_id), side_of(table, other)):
+        bot_side = side_of(table, other)
+        cleaned = _clean_passive_bot_side(new_state, other, player_id, bot_side)
+        if cleaned is not None:
+            # A passive bot asked for something it does not hold removes/clamps it (counter)
+            # instead of stalling; the edit clears both Ready flags (RULES.md 47.1c).
+            table.sides[other] = cleaned.to_dict()
+            table.ready = []
+            _bump_stamp(new_state, table)
+            return new_state
+        if transaction.bot_accepts(side_of(table, player_id), bot_side):
             table.ready.append(other)
     if {table.opener, table.partner} <= set(table.ready):
-        return _execute(new_state, grid, table)
+        return _execute(new_state, grid, table, player_id)
     return new_state
 
 
 def _without(state: GameState, table: TransactionTable) -> None:
+    _remember_stamps(state)
     state.transaction_tables = [
         t for t in state.transaction_tables
         if {t.opener, t.partner} != {table.opener, table.partner}
@@ -217,44 +462,79 @@ def _without(state: GameState, table: TransactionTable) -> None:
 
 def _give_debts(state: GameState, table: TransactionTable) -> GameState:
     for giver in (table.opener, table.partner):
-        count = side_of(table, giver).debt_tokens
-        if count > 0:
-            state = debt.give_debt_tokens(state, giver, other_of(table, giver), count)
+        holder = other_of(table, giver)
+        side = side_of(table, giver)
+        tg = side.debt_tokens + side.promised_tg
+        if tg > 0:
+            state = debt.give_debt_tokens(state, giver, holder, tg, "tg")
+        if side.promised_commodities > 0:
+            state = debt.give_debt_tokens(
+                state, giver, holder, side.promised_commodities, "commodities"
+            )
     return state
 
 
-def _execute(state: GameState, grid: HexGrid, table: TransactionTable) -> GameState:
-    """Wymiana po dwóch Ready (``state`` = klon; zwraca nowy stan)."""
+def _execute(
+    state: GameState, grid: HexGrid, table: TransactionTable, actor: str
+) -> GameState:
+    """Wymiana po dwóch Ready (``state`` = klon; zwraca nowy stan).
+
+    ``actor`` = the player who clicked the final Ready. If the OTHER side is no longer valid,
+    nothing executes and no error names its items: that player's Ready is cleared, the
+    clicker's stays, and the state is committed (RULES.md 47.1c table procedure).
+    """
     sides = {pid: side_of(table, pid) for pid in (table.opener, table.partner)}
+    deal = is_deal(state, table)
+    if not deal and not _flags_allowed(state, table):
+        # A leftover flag from an old save / closed step never executes outside Trade: drop it
+        # so the ordinary transaction can complete (RULES.md 47.1c).
+        sides = {
+            pid: TransactionSide.from_dict(
+                {**side.to_dict(), "trade_secondary": False, "wash": None}
+            )
+            for pid, side in sides.items()
+        }
     if all(s.is_empty() for s in sides.values()):
         raise ValueError("The table is empty - put something on it first.")
-    for giver, side in sides.items():
-        # Binding deal terms first (RULES.md 47.7), against the state at the moment of agreement;
-        # a term that fails aborts the whole exchange (``state`` is a clone).
-        if side.deal_terms:
-            state = deals.perform(state, giver, other_of(table, giver), side.deal_terms)
-    if is_deal(state, table):
-        return _execute_deal(state, grid, table)
+    other_id = other_of(table, actor)
+    if not _other_side_valid(state, other_id, actor, sides[other_id], deal):
+        table.ready = [actor]
+        return state
+    original = state
+    working = state
+    try:
+        for giver, side in sides.items():
+            # Binding deal terms first (RULES.md 47.7), against the state at the moment of
+            # agreement; a failure on the other side drops their Ready without a named error.
+            if side.deal_terms:
+                working = deals.perform(
+                    working, giver, other_of(table, giver), side.deal_terms
+                )
+    except ValueError:
+        table.ready = [actor]
+        return original
+    if deal:
+        return _execute_deal(working, grid, table)
     if any(s.trade_secondary or s.wash is not None for s in sides.values()):
         raise ValueError("The Trade deal can only be agreed while choosing players for Trade.")
-    result = state
+    result = working
     if any(s.has_components() for s in sides.values()):
         # Faza agendy (RULES.md 47.5): stroną „aktywną” jest ten, kto otworzył stół.
         active = (
             table.opener
-            if transaction.agenda_window(state)
-            or transaction.granted_pair(state, table.opener, table.partner)
-            else state.active_player_id
+            if transaction.agenda_window(working)
+            or transaction.granted_pair(working, table.opener, table.partner)
+            else working.active_player_id
         )
         if active not in sides:
             raise ValueError("Transactions are resolved on the active player's turn.")
         other = other_of(table, active)
         result = transaction.resolve_transaction(
-            state, grid, other, sides[active], sides[other], active
+            working, grid, other, sides[active], sides[other], active
         )
     result = _give_debts(result, table)
-    if result is state:
-        result = state.clone()
+    if result is working:
+        result = working.clone()
     _without(result, table)
     return result
 
@@ -265,10 +545,11 @@ def _execute_deal(state: GameState, grid: HexGrid, table: TransactionTable) -> G
     assert holder is not None
     player = other_of(table, holder)
     holder_side, player_side = side_of(table, holder), side_of(table, player)
+    wash = player_side.wash if player_side.wash is not None else holder_side.wash
     deferred = (
         holder_side.has_components()
         or player_side.has_components()
-        or player_side.wash is not None
+        or wash is not None
     )
     if deferred and not transaction.reachable(state, grid, holder, player):
         raise ValueError(
@@ -287,7 +568,7 @@ def _execute_deal(state: GameState, grid: HexGrid, table: TransactionTable) -> G
             holder=holder,
             holder_side=holder_side.components().to_dict(),
             player_side=player_side.components().to_dict(),
-            wash=player_side.wash,
+            wash=wash,
         )
     _without(result, table)
     return result
@@ -320,6 +601,7 @@ def open_deal_table(state: GameState, player_id: str) -> None:
         holder_side = TransactionSide.from_dict(
             {**holder_side.to_dict(), "trade_goods": holder_tg}
         )
+    stamp = _next_stamp(state)
     state.transaction_tables = [
         t for t in state.transaction_tables if {t.opener, t.partner} != {deal.holder, player_id}
     ]
@@ -329,5 +611,6 @@ def open_deal_table(state: GameState, player_id: str) -> None:
             partner=player_id,
             sides={deal.holder: holder_side.to_dict(), player_id: player_side.to_dict()},
             prefilled=True,
+            stamp=stamp,
         )
     )

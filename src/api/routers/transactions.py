@@ -46,6 +46,8 @@ def _side(req: TransactionSideRequest) -> transaction.TransactionSide:
         planets=tuple(req.planets),
         captured_units=tuple(req.captured_units),
         debt_tokens=req.debt_tokens,
+        promised_tg=req.promised_tg,
+        promised_commodities=req.promised_commodities,
         trade_secondary=req.trade_secondary,
         wash=req.wash,
         deal_terms=tuple(dict(t) for t in req.deal_terms),
@@ -64,6 +66,8 @@ def _side_view(side: transaction.TransactionSide) -> TransactionSideView:
         planets=list(side.planets),
         captured_units=list(side.captured_units),
         debt_tokens=side.debt_tokens,
+        promised_tg=side.promised_tg,
+        promised_commodities=side.promised_commodities,
         trade_secondary=side.trade_secondary,
         wash=side.wash,
         deal_terms=[dict(t) for t in side.deal_terms],
@@ -91,6 +95,7 @@ def _table_view(
         prefilled=table.prefilled,
         tradable_relics=transaction.tradable_relics(state, viewer, other),
         deal_term_offers=deals.term_offers(state, viewer, other),
+        partner_note_catalog=transaction_table.note_catalog(state, other),
     )
 
 
@@ -180,7 +185,8 @@ async def post_table_side(
     return await _table_action(
         ctx, actor, request, "side",
         lambda s, g: transaction_table.set_side(
-            s, g, request.player_id, request.partner_id, _side(request.side)
+            s, g, request.player_id, request.partner_id, _side(request.side),
+            request.target_player_id, frozenset(request.side.model_fields_set),
         ),
     )
 
@@ -193,7 +199,7 @@ async def post_table_ready(
     return await _table_action(
         ctx, actor, request, "ready" if request.ready else "unready",
         lambda s, g: transaction_table.set_ready(
-            s, g, request.player_id, request.partner_id, request.ready
+            s, g, request.player_id, request.partner_id, request.ready, request.stamp
         ),
     )
 
@@ -220,7 +226,8 @@ async def post_give_debt_tokens(
     )
     try:
         new_state = debt.give_debt_tokens(
-            ctx.service.current_state(), request.issuer_id, request.holder_id, request.count
+            ctx.service.current_state(), request.issuer_id, request.holder_id, request.count,
+            request.kind,
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -240,7 +247,8 @@ async def post_return_debt_tokens(
     )
     try:
         new_state = debt.return_debt_tokens(
-            ctx.service.current_state(), request.holder_id, request.issuer_id, request.count
+            ctx.service.current_state(), request.holder_id, request.issuer_id, request.count,
+            request.kind,
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc

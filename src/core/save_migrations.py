@@ -28,7 +28,7 @@ from pydantic import BaseModel
 
 from src.core.game_state import GameState
 
-CURRENT_SAVE_VERSION = 3
+CURRENT_SAVE_VERSION = 4
 """Wersja schematu zapisywana w nowych migawkach."""
 
 
@@ -183,9 +183,30 @@ def settle_legacy_afb_raid(raw: dict[str, Any]) -> dict[str, Any]:
     return raw
 
 
+def debt_token_kinds(raw: dict[str, Any]) -> dict[str, Any]:
+    """Turns pre-T-0864 debt counts into the ``tg`` kind (schema 3 -> 4, RULES.md 47.3).
+
+    Old snapshots store ``debt_tokens = {holder: {issuer: count}}``; the state now holds
+    ``{holder: {issuer: {kind: count}}}`` with kinds ``tg`` and ``commodities``. A bare count is
+    the trade-goods promise it always meant, so it becomes ``{"tg": count}``. Already-shaped
+    entries are left untouched.
+    """
+    debts = raw.get("debt_tokens")
+    if not isinstance(debts, dict):
+        return raw
+    for by_issuer in debts.values():
+        if not isinstance(by_issuer, dict):
+            continue
+        for issuer, value in list(by_issuer.items()):
+            if isinstance(value, int):
+                by_issuer[issuer] = {"tg": value}
+    return raw
+
+
 STEPS: dict[int, Callable[[dict[str, Any]], dict[str, Any]]] = {
     0: lambda raw: prune_unknown(GameState, raw),
     1: number_relic_copies,
     2: settle_legacy_afb_raid,
+    3: debt_token_kinds,
 }
 """Migracje ``wersja N -> N+1``. Klucz = wersja źródłowa (0 = brak wersji)."""

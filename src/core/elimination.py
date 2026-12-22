@@ -258,6 +258,9 @@ def _clear_pending_primary(state: GameState, player_id: str) -> None:
     if pending is None or pending.owner_id != player_id:
         return
     state.pending_strategy = None
+    from src.core import transaction_table  # local: avoids a core import cycle
+
+    transaction_table.clear_trade_flags(state)
     restore = state.strategy_restore_active
     state.strategy_restore_active = None
     if restore is not None and restore != player_id and restore in state.players:

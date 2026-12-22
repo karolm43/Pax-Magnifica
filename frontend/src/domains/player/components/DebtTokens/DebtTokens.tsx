@@ -12,8 +12,10 @@ import { Panel } from "@/shared/ui/primitives/Panel";
 import { getTableName } from "@/entities/game/playerUtils";
 import classes from "./DebtTokens.module.css";
 
+type DebtAmount = number | { tg?: number; commodities?: number };
+
 type Props = {
-  debts: Record<string, number>;
+  debts: Record<string, DebtAmount>;
   /**
    * Ledger form for the player band's salvage shelf, which has roughly 70px to
    * spare. The full form costs ~90px per creditor and with five of them it drove
@@ -23,12 +25,17 @@ type Props = {
   compact?: boolean;
 };
 
+const debtTotal = (amount: DebtAmount): number =>
+  typeof amount === "number" ? amount : (amount.tg ?? 0) + (amount.commodities ?? 0);
+
 export function DebtTokens({ debts, compact = false }: Props) {
   const factionColorMap = useFactionColors();
   const gameData = useGameData();
   const { opened, setOpened } = useDisclosure(false);
 
-  const debtEntries = Object.entries(debts).filter(([, amount]) => amount > 0);
+  const debtEntries = Object.entries(debts)
+    .map(([color, amount]) => [color, debtTotal(amount)] as const)
+    .filter(([, amount]) => amount > 0);
   if (debtEntries.length === 0) return null;
 
   /*

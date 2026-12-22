@@ -916,6 +916,24 @@ def test_stol_transakcji_w_feedzie() -> None:
     assert derive_activity("transaction-table:side:p1:p2", _state(), _state()) is None
 
 
+def test_promise_adds_a_debt_fact() -> None:
+    """RULES.md 47.1c: promise rows exchanged at the table surface as debt facts (kinds)."""
+    before = _state()
+    after = before.clone()
+    after.debt_tokens = {"p2": {"p1": {"tg": 2, "commodities": 1}}}
+    entry = derive_activity("transaction-table:agreed:p1:p2", before, after)
+    assert entry is not None
+    facts = [
+        (f.player_id, f.value, f.detail, f.delta)
+        for f in entry.facts
+        if f.type == "debt"
+    ]
+    assert facts == [
+        ("p1", "p2", "commodities", 1),
+        ("p1", "p2", "tg", 2),
+    ]
+
+
 def test_transakcja_w_agendzie_aktor_z_etykiety() -> None:
     """RULES.md 47.5: w agendzie stroną nie jest aktywny - aktor z etykiety commitu."""
     entry = derive_activity("transaction:p1:p3", _state(), _state())

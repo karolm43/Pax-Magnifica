@@ -84,6 +84,9 @@ After round 2 (2026-12-22) the user played with style D. It stays the base, with
 34. **The art style of D is accepted** (user, 2026-12-22: "styl arystyczny bardzo mi się podoba"). The transaction panel is
     still wrong and leaves the prototype: the user plans it with the director. No new ticket starts until then.
 
+35. Softens 24: the strategy card on the table, used or not, may lift gently on hover and may have a delicate frame, close to
+    what it had, only subtler. A used card still shows its back, but a click opens its text, the same as for an unused card.
+
 ## Problem
 
 The user finds the game UI unprofessional, and design tickets take long without a visible change.

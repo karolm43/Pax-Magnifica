@@ -1195,8 +1195,8 @@ def test_black_market_dealings_permits_extra_items_in_a_negotiation(
 
         flow.post("/transactions/table/side", {**pair, "side": {"action_cards": ["spy"]}})
         flow.post("/transactions/table/side", {**back, "side": {}})
-        flow.post("/transactions/table/ready", pair)
-        flow.post("/transactions/table/ready", back)
+        flow.post("/transactions/table/ready", {**pair, "stamp": flow._table_stamp()})
+        flow.post("/transactions/table/ready", {**back, "stamp": flow._table_stamp()})
         state = flow.state()
         assert state["transaction_tables"] == []
         assert "spy" in _hand(flow, flow.other) and "spy" not in _hand(flow, flow.me)
@@ -1227,8 +1227,8 @@ def test_lie_in_wait_takes_a_card_from_each_transacting_neighbor(
         flow.post("/transactions/table/open", pair)
         flow.post("/transactions/table/side", {**pair, "side": {"trade_goods": 1}})
         flow.post("/transactions/table/side", {**back, "side": {"trade_goods": 1}})
-        flow.post("/transactions/table/ready", pair)
-        flow.post("/transactions/table/ready", back)
+        flow.post("/transactions/table/ready", {**pair, "stamp": flow._table_stamp()})
+        flow.post("/transactions/table/ready", {**back, "stamp": flow._table_stamp()})
         assert flow.state()["transaction_tables"] == []
 
         _give(flow, flow.me, "lieinwait")

@@ -73,9 +73,13 @@ class TransactionSide:
     # Przechwycone statki/mechy PARTNERA zwracane mu do rezerwy (typy bazowe, R_capture /
     # R_transactions: tylko pierwotnemu właścicielowi, bez żetonów myśliwców/piechoty).
     captured_units: tuple[str, ...] = field(default_factory=tuple)
-    # Poza transakcją (RULES.md 47.1b, 47.4): ile SWOICH żetonów długu kładę (pamięć stołu),
+    # Poza transakcją (RULES.md 47.1c, 47.4): ile SWOICH żetonów długu kładę (pamięć stołu),
     # „darmowe secondary Trade” (tylko posiadacz karty w kroku 3) i obietnica „wash −N”.
     debt_tokens: int = 0
+    # Non-binding promise rows (RULES.md 47.1c): on exchange the promiser gives debt tokens of
+    # kind ``tg`` / ``commodities`` to the partner. Valued at 0 by bots (non-binding).
+    promised_tg: int = 0
+    promised_commodities: int = 0
     trade_secondary: bool = False
     wash: int | None = None
     # Binding deal terms this side performs right now (``core.deals``, RULES.md 47.7):
@@ -99,18 +103,28 @@ class TransactionSide:
         )
 
     def is_empty(self) -> bool:
-        """Czy strona nic nie kładzie na stół (ani komponentów, ani długu, ani umowy Trade)."""
+        """Czy strona nic nie kładzie na stół (bez komponentów, długu, obietnic i umowy)."""
         return (
             not self.has_components()
             and self.debt_tokens == 0
+            and self.promised_tg == 0
+            and self.promised_commodities == 0
             and not self.trade_secondary
             and self.wash is None
             and not self.deal_terms
         )
 
     def components(self) -> TransactionSide:
-        """Sama część transakcyjna strony (bez długu, umowy Trade i warunków umowy)."""
-        return replace(self, debt_tokens=0, trade_secondary=False, wash=None, deal_terms=())
+        """Sama część transakcyjna strony (bez długu, obietnic, umowy Trade i warunków)."""
+        return replace(
+            self,
+            debt_tokens=0,
+            promised_tg=0,
+            promised_commodities=0,
+            trade_secondary=False,
+            wash=None,
+            deal_terms=(),
+        )
 
     def to_dict(self) -> dict[str, Any]:
         """Postać zapisywana w ``TransactionTable`` (JSON-owalna)."""
@@ -133,6 +147,8 @@ class TransactionSide:
             planets=tuple(str(x) for x in raw.get("planets", ())),
             captured_units=tuple(str(x) for x in raw.get("captured_units", ())),
             debt_tokens=int(raw.get("debt_tokens", 0)),
+            promised_tg=int(raw.get("promised_tg", 0)),
+            promised_commodities=int(raw.get("promised_commodities", 0)),
             trade_secondary=bool(raw.get("trade_secondary", False)),
             wash=None if wash is None else int(wash),
             deal_terms=tuple(
@@ -250,11 +266,23 @@ def _validate_extras(
             )
 
 
+def validate_amounts(side: TransactionSide) -> None:
+    """Negative counts are never valid (components, debt tokens and promise rows alike)."""
+    for value in (
+        side.trade_goods,
+        side.commodities,
+        side.debt_tokens,
+        side.promised_tg,
+        side.promised_commodities,
+    ):
+        if value < 0:
+            raise ValueError("Amounts in a transaction cannot be negative.")
+
+
 def validate_own_side(state: GameState, giver_id: str, side: TransactionSide, who: str) -> None:
     """Sprawdza, czy ``giver_id`` faktycznie posiada to, co ma oddać (``who`` = etykieta)."""
     giver = state.players[giver_id]
-    if side.trade_goods < 0 or side.commodities < 0:
-        raise ValueError("Amounts in a transaction cannot be negative.")
+    validate_amounts(side)
     if side.trade_goods > giver.trade_goods:
         raise ValueError(
             f"{who} cannot give {side.trade_goods} trade goods - has only {giver.trade_goods}."
@@ -579,6 +607,111 @@ def validate_side(
     )
 
 
+def _owned_counts(values: tuple[str, ...], owned: list[str]) -> tuple[str, ...]:
+    """Drop entries beyond what the player actually owns (multiset-safe)."""
+    counts = Counter(owned)
+    kept: list[str] = []
+    for value in values:
+        if counts[value] > 0:
+            kept.append(value)
+            counts[value] -= 1
+    return tuple(kept)
+
+
+def drop_unheld_components(
+    state: GameState, owner_id: str, partner_id: str, side: TransactionSide
+) -> tuple[TransactionSide, frozenset[str]]:
+    """Drop/clamp every component ``owner_id`` cannot give right now (RULES.md 47.1c).
+
+    Returns ``(cleaned side, changed field names)``. Drops every requested component the owner
+    does not hold (note incl. a queued one, fragments, relics, action cards, secret objectives,
+    captured units) and clamps trade goods / commodities; if another rule still refuses the side
+    (planets, a note the receiver purges, actions/relics without the enabling effect) it clears
+    those fields one by one. Shared by the passive bot at Ready and the autonomous counter-offer
+    in ``engine.legal_social`` so both use the same drop-what-you-do-not-hold treatment.
+    """
+    player = state.players[owner_id]
+    updates: dict[str, Any] = {}
+    note = side.promissory_note
+    if note is not None and (
+        note not in player.private.promissory_notes
+        or note in queued_plays.reserved_ids(state, owner_id, queued_plays.PROMISSORY)
+    ):
+        updates["promissory_note"] = None
+    if side.trade_goods > player.trade_goods:
+        updates["trade_goods"] = player.trade_goods
+    if side.commodities > player.commodities:
+        updates["commodities"] = player.commodities
+    fragments = _owned_counts(side.relic_fragments, player.relic_fragments)
+    if fragments != side.relic_fragments:
+        updates["relic_fragments"] = fragments
+    tradable = set(tradable_relics(state, owner_id, partner_id))
+    relics = _owned_counts(
+        tuple(r for r in side.relics if r in tradable), list(player.relics)
+    )
+    if relics != side.relics:
+        updates["relics"] = relics
+    reserved_cards = set(
+        queued_plays.reserved_ids(state, owner_id, queued_plays.ACTION_CARD)
+    )
+    cards_owned = (
+        []
+        if hand_limit.action_card_excess(state, owner_id) > 0
+        else [c for c in player.private.action_cards if c not in reserved_cards]
+    )
+    cards = _owned_counts(side.action_cards, cards_owned)
+    if cards != side.action_cards:
+        updates["action_cards"] = cards
+    secrets = _owned_counts(side.secret_objectives, player.private.secret_objectives)
+    if secrets != side.secret_objectives:
+        updates["secret_objectives"] = secrets
+    captured_list: list[str] = []
+    captured_seen: Counter[str] = Counter()
+    for base_type in side.captured_units:
+        if capture.is_token(base_type):
+            continue
+        held = capture.held(state, owner_id, base_type).get(partner_id, 0)
+        if captured_seen[base_type] < held:
+            captured_list.append(base_type)
+            captured_seen[base_type] += 1
+    captured = tuple(captured_list)
+    if captured != side.captured_units:
+        updates["captured_units"] = captured
+
+    def with_updates(current: TransactionSide, changes: Mapping[str, Any]) -> TransactionSide:
+        return TransactionSide.from_dict({**current.to_dict(), **changes})
+
+    candidate = with_updates(side, updates) if updates else side
+
+    def accepted(candidate_side: TransactionSide) -> bool:
+        try:
+            validate_side(
+                state, owner_id, partner_id, candidate_side.components(), "The player"
+            )
+        except ValueError:
+            return False
+        return True
+
+    if accepted(candidate):
+        return (candidate, frozenset(updates)) if updates else (side, frozenset())
+    for name, empty in (
+        ("planets", ()),
+        ("captured_units", ()),
+        ("action_cards", ()),
+        ("secret_objectives", ()),
+        ("relics", ()),
+        ("relic_fragments", ()),
+        ("promissory_note", None),
+    ):
+        if getattr(candidate, name) == empty:
+            continue
+        updates[name] = empty
+        candidate = with_updates(candidate, {name: empty})
+        if accepted(candidate):
+            return candidate, frozenset(updates)
+    return candidate, frozenset(updates)
+
+
 def _validate_captured(
     state: GameState, giver_id: str, partner_id: str, side: TransactionSide, who: str
 ) -> None:
@@ -684,8 +817,10 @@ def side_value(side: TransactionSide) -> int:
     """Simple value of one table side (the judgement's yardstick, RULES.md 47.1b / 65.9).
 
     TG / commodity / debt token = 1; promissory note / relic fragment / action card / relic /
-    secret objective / free Trade secondary / binding term = 2. Public: the engine uses it for
-    the passive-bot judgement and the autonomous-seat generator for equal-value counter-sides.
+    secret objective / free Trade secondary / binding term = 2. Promise rows (``promised_tg`` /
+    ``promised_commodities``) are non-binding table talk and value 0 (RULES.md 47.1c). Public:
+    the engine uses it for the passive-bot judgement and the autonomous-seat generator for
+    equal-value counter-sides.
     """
     return (
         side.trade_goods

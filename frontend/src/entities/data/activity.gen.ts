@@ -108,6 +108,7 @@ export type ActivityFactType =
   | "custodians_placed"
   | "custodians_removed"
   | "custodians_returned"
+  | "debt"
   | "deck_reshuffled"
   | "destruction_prevented"
   | "eanautic_dive"
@@ -219,6 +220,7 @@ export const ACTIVITY_FACT_TYPES = [
   "custodians_placed",
   "custodians_removed",
   "custodians_returned",
+  "debt",
   "deck_reshuffled",
   "destruction_prevented",
   "eanautic_dive",

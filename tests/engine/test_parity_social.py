@@ -65,6 +65,17 @@ def test_table_side_matches_http(registry: StaticDataRegistry) -> None:
     assert table.state.transaction_tables[0].sides["p1"]["debt_tokens"] == 1
 
 
+def test_table_side_editing_partner_matches_http(registry: StaticDataRegistry) -> None:
+    table = _table(registry)
+    assert table.check(soc.TableOpen(player_id="p1", partner_id="p2")) == []
+    side = soc.SocialSide(promised_tg=2, promised_commodities=1)
+    assert table.check(
+        soc.TableSide(player_id="p1", partner_id="p2", side=side, target_player_id="p2")
+    ) == []
+    saved = table.state.transaction_tables[0].sides["p2"]
+    assert saved["promised_tg"] == 2 and saved["promised_commodities"] == 1
+
+
 def test_table_ready_matches_http(registry: StaticDataRegistry) -> None:
     table = _table(registry)
     _autonomous(table, "p2")  # the partner does not decide for itself in core
@@ -75,7 +86,10 @@ def test_table_ready_matches_http(registry: StaticDataRegistry) -> None:
         )
     ) == []
 
-    assert table.check(soc.TableReady(player_id="p1", partner_id="p2")) == []
+    stamp = table.state.transaction_tables[0].stamp
+    assert table.check(
+        soc.TableReady(player_id="p1", partner_id="p2", stamp=stamp)
+    ) == []
     assert table.state.transaction_tables[0].ready == ["p1"]
 
 
@@ -93,10 +107,10 @@ def test_table_close_matches_http(registry: StaticDataRegistry) -> None:
 def test_debt_give_and_return_match_http(registry: StaticDataRegistry) -> None:
     table = _table(registry)
     assert table.check(soc.DebtGive(player_id="p1", holder_id="p2", count=2)) == []
-    assert table.state.debt_tokens["p2"]["p1"] == 2
+    assert table.state.debt_tokens["p2"]["p1"] == {"tg": 2}
 
     assert table.check(soc.DebtReturn(player_id="p2", issuer_id="p1", count=1)) == []
-    assert table.state.debt_tokens["p2"]["p1"] == 1
+    assert table.state.debt_tokens["p2"]["p1"] == {"tg": 1}
 
 
 # --- Boosts -----------------------------------------------------------------------------------

@@ -55,6 +55,9 @@ export type TransactionSide = {
   capturedUnits?: string[];
   /** Ile SWOICH żetonów długu kładę (RULES.md 47.3 — pamięć stołu). */
   debtTokens?: number;
+  /** Non-binding promises for later, paid as debt tokens on exchange (RULES.md 47.1c). */
+  promisedTg?: number;
+  promisedCommodities?: number;
   /** Krok 3 Trade: posiadacz karty daje darmowe secondary (RULES.md 47.4). */
   tradeSecondary?: boolean;
   /** Krok 3 Trade: obietnica „wash −N” (null = bez wash). */
@@ -104,6 +107,8 @@ export type TransactionTableView = {
   tradableRelics?: string[];
   /** Binding deal terms I could commit right now (RULES.md 47.7). */
   dealTermOffers?: DealTermOffer[];
+  /** Notes the partner could own (their colour's commons + faction notes; never their hand). */
+  partnerNoteCatalog?: string[];
 };
 
 export type TransactionPartnerView = {
@@ -642,25 +647,41 @@ export function useBoardEditor() {
   );
 
   const setTableSide = useCallback(
-    async (playerId: string, partnerId: string, s: TransactionSide) => {
+    async (
+      playerId: string,
+      partnerId: string,
+      s: Partial<TransactionSide>,
+      targetPlayerId?: string,
+    ) => {
+      // Send only the fields actually changed (pydantic fields_set -> per-field merge).
+      const side: Record<string, unknown> = {};
+      const fields: [keyof TransactionSide, string][] = [
+        ["tradeGoods", "trade_goods"],
+        ["commodities", "commodities"],
+        ["promissoryNote", "promissory_note"],
+        ["relicFragments", "relic_fragments"],
+        ["actionCards", "action_cards"],
+        ["relics", "relics"],
+        ["secretObjectives", "secret_objectives"],
+        ["planets", "planets"],
+        ["capturedUnits", "captured_units"],
+        ["debtTokens", "debt_tokens"],
+        ["promisedTg", "promised_tg"],
+        ["promisedCommodities", "promised_commodities"],
+        ["tradeSecondary", "trade_secondary"],
+        ["wash", "wash"],
+        ["dealTerms", "deal_terms"],
+      ];
+      for (const [key, wire] of fields) {
+        if (!Object.prototype.hasOwnProperty.call(s, key)) continue;
+        const value = s[key];
+        if (value !== undefined) side[wire] = value;
+      }
       await post("/transactions/table/side", {
         player_id: playerId,
         partner_id: partnerId,
-        side: {
-          trade_goods: s.tradeGoods,
-          commodities: s.commodities,
-          promissory_note: s.promissoryNote,
-          relic_fragments: s.relicFragments,
-          action_cards: s.actionCards ?? [],
-          relics: s.relics ?? [],
-          secret_objectives: s.secretObjectives ?? [],
-          planets: s.planets ?? [],
-          captured_units: s.capturedUnits ?? [],
-          debt_tokens: s.debtTokens ?? 0,
-          trade_secondary: s.tradeSecondary ?? false,
-          wash: s.wash ?? null,
-          deal_terms: s.dealTerms ?? [],
-        },
+        target_player_id: targetPlayerId ?? playerId,
+        side,
       });
       await refresh(true);
     },
@@ -668,12 +689,19 @@ export function useBoardEditor() {
   );
 
   const setTableReady = useCallback(
-    async (playerId: string, partnerId: string, ready: boolean) => {
-      await post("/transactions/table/ready", {
-        player_id: playerId,
-        partner_id: partnerId,
-        ready,
-      });
+    async (playerId: string, partnerId: string, ready: boolean, stamp: number) => {
+      try {
+        await post("/transactions/table/ready", {
+          player_id: playerId,
+          partner_id: partnerId,
+          ready,
+          stamp,
+        });
+      } catch (error) {
+        // A stale stamp means the table changed under us: refresh the view before rethrowing.
+        await refresh(true);
+        throw error;
+      }
       await refresh(true);
     },
     [refresh],
@@ -687,13 +715,19 @@ export function useBoardEditor() {
     [refresh],
   );
 
-  // Posiadacz zwraca wystawcy jego żetony (dług spłacony/odpuszczony).
+  // Posiadacz zwraca wystawcy jego żetony (dług spłacony/odpuszczony; kinds: tg/commodities).
   const returnDebtTokens = useCallback(
-    async (holderId: string, issuerId: string, count: number) => {
+    async (
+      holderId: string,
+      issuerId: string,
+      count: number,
+      kind: "tg" | "commodities" = "tg",
+    ) => {
       await post("/debt/return", {
         issuer_id: issuerId,
         holder_id: holderId,
         count,
+        kind,
       });
       await refresh();
     },

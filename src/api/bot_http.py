@@ -415,12 +415,14 @@ HTTP: dict[str, tuple[str, Callable[[Any], Body]]] = {
         "/transactions/table/side",
         lambda a: {
             "player_id": a.player_id, "partner_id": a.partner_id, "side": a.side.body(),
+            "target_player_id": a.target_player_id,
         },
     ),
     "table_ready": (
         "/transactions/table/ready",
         lambda a: {
             "player_id": a.player_id, "partner_id": a.partner_id, "ready": a.ready,
+            "stamp": a.stamp,
         },
     ),
     "table_close": (
@@ -431,12 +433,14 @@ HTTP: dict[str, tuple[str, Callable[[Any], Body]]] = {
         "/debt/give",
         lambda a: {
             "issuer_id": a.player_id, "holder_id": a.holder_id, "count": a.count,
+            "kind": a.debt_kind,
         },
     ),
     "debt_return": (
         "/debt/return",
         lambda a: {
             "issuer_id": a.issuer_id, "holder_id": a.player_id, "count": a.count,
+            "kind": a.debt_kind,
         },
     ),
     "boost_request": (

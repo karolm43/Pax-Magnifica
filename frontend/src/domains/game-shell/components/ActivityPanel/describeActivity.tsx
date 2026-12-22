@@ -567,6 +567,19 @@ function votesMovedHeadline(fact: ActivityFact, a: Activity, ctx: ActivityContex
  * object is always the resolved name, never a raw id. Wording mirrors the fact lines
  * in ``describeFact`` so the headline and its first line agree.
  */
+function debtFactText(fact: ActivityFact, ctx: ActivityContext): ReactNode {
+  const delta = fact.delta ?? 0;
+  const count = Math.abs(delta);
+  const kind = fact.detail === "commodities" ? "commodity" : "trade good";
+  const holder = fact.value ? playerName(ctx, fact.value) : "the other player";
+  return (
+    <>
+      {delta > 0 ? "gave" : "returned"} {count} {kind} debt token{count === 1 ? "" : "s"}
+      {delta > 0 ? <> to {holder}</> : <> from {holder}</>}
+    </>
+  );
+}
+
 function explicitFactHeadline(fact: ActivityFact, a: Activity, ctx: ActivityContext): ReactNode | null {
   const whoId = fact.player_id ?? a.actor_id;
   const who = whoId ? name(ctx, whoId) : null;
@@ -866,6 +879,9 @@ function explicitFactHeadline(fact: ActivityFact, a: Activity, ctx: ActivityCont
       const what = HAND_NAME[fact.value ?? ""] ?? "cards";
       return withWho(<>{delta > 0 ? "drew" : "lost"} {Math.abs(delta)} {what}</>);
     }
+    case "debt":
+      if (delta === 0) return null;
+      return withWho(debtFactText(fact, ctx));
     default:
       return null;
   }
@@ -1961,6 +1977,8 @@ function describeFact(
           </>
         ),
       };
+    case "debt":
+      return { key, tone: "info", text: <>{prefix}{debtFactText(fact, ctx)}</> };
     case "cc": {
       const pool = CC_POOL[fact.value ?? ""] ?? "command";
       return {

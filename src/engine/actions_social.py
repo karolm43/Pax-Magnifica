@@ -42,6 +42,8 @@ class SocialSide(BaseModel):
     planets: tuple[str, ...] = ()
     captured_units: tuple[str, ...] = ()
     debt_tokens: int = 0
+    promised_tg: int = 0
+    promised_commodities: int = 0
     trade_secondary: bool = False
     wash: int | None = None
 
@@ -58,17 +60,27 @@ class SocialSide(BaseModel):
             planets=self.planets,
             captured_units=self.captured_units,
             debt_tokens=self.debt_tokens,
+            promised_tg=self.promised_tg,
+            promised_commodities=self.promised_commodities,
             trade_secondary=self.trade_secondary,
             wash=self.wash,
         )
 
     def body(self) -> dict[str, Any]:
-        """The HTTP body of this side (route DTO field names, lists not tuples)."""
+        """The HTTP body of this side: only fields explicitly set (per-field merge)."""
         raw = self.model_dump()
         return {
             key: (list(value) if isinstance(value, tuple) else value)
             for key, value in raw.items()
+            if key in self.model_fields_set
         }
+
+    @classmethod
+    def from_side(cls, side: transaction.TransactionSide) -> SocialSide:
+        """Build the social side from a core side without copying fields by hand."""
+        return cls.model_validate(
+            {name: getattr(side, name) for name in cls.model_fields}
+        )
 
 
 class TableOpen(ActionBase):
@@ -79,11 +91,15 @@ class TableOpen(ActionBase):
 
 
 class TableSide(ActionBase):
-    """Put this seat's side on the table (``/transactions/table/side``), clearing both Readies."""
+    """Set a side on the table (``/transactions/table/side``), clearing both Readies.
+
+    ``target_player_id`` = the side owner (None = this seat's own side; RULES.md 47.1c).
+    """
 
     kind: Literal["table_side"] = "table_side"
     partner_id: str
     side: SocialSide = Field(default_factory=SocialSide)
+    target_player_id: str | None = None
 
 
 class TableReady(ActionBase):
@@ -92,6 +108,7 @@ class TableReady(ActionBase):
     kind: Literal["table_ready"] = "table_ready"
     partner_id: str
     ready: bool = True
+    stamp: int
 
 
 class TableClose(ActionBase):
@@ -107,6 +124,7 @@ class DebtGive(ActionBase):
     kind: Literal["debt_give"] = "debt_give"
     holder_id: str
     count: int = 1
+    debt_kind: Literal["tg", "commodities"] = "tg"
 
 
 class DebtReturn(ActionBase):
@@ -115,6 +133,7 @@ class DebtReturn(ActionBase):
     kind: Literal["debt_return"] = "debt_return"
     issuer_id: str
     count: int = 1
+    debt_kind: Literal["tg", "commodities"] = "tg"
 
 
 class BoostRequest(ActionBase):
@@ -156,12 +175,15 @@ def _open_table(s: GameState, c: EngineContext, a: TableOpen) -> GameState:
 
 def _set_side(s: GameState, c: EngineContext, a: TableSide) -> GameState:
     return transaction_table.set_side(
-        s, c.grid, a.player_id, a.partner_id, a.side.to_side()
+        s, c.grid, a.player_id, a.partner_id, a.side.to_side(), a.target_player_id,
+        frozenset(a.side.model_fields_set),
     )
 
 
 def _set_ready(s: GameState, c: EngineContext, a: TableReady) -> GameState:
-    return transaction_table.set_ready(s, c.grid, a.player_id, a.partner_id, a.ready)
+    return transaction_table.set_ready(
+        s, c.grid, a.player_id, a.partner_id, a.ready, a.stamp
+    )
 
 
 def _close_table(s: GameState, c: EngineContext, a: TableClose) -> GameState:
@@ -169,11 +191,11 @@ def _close_table(s: GameState, c: EngineContext, a: TableClose) -> GameState:
 
 
 def _give_debt(s: GameState, c: EngineContext, a: DebtGive) -> GameState:
-    return debt.give_debt_tokens(s, a.player_id, a.holder_id, a.count)
+    return debt.give_debt_tokens(s, a.player_id, a.holder_id, a.count, a.debt_kind)
 
 
 def _return_debt(s: GameState, c: EngineContext, a: DebtReturn) -> GameState:
-    return debt.return_debt_tokens(s, a.player_id, a.issuer_id, a.count)
+    return debt.return_debt_tokens(s, a.player_id, a.issuer_id, a.count, a.debt_kind)
 
 
 def _request_boost(s: GameState, c: EngineContext, a: BoostRequest) -> GameState:

@@ -102,6 +102,9 @@ ActivityFactType = Literal[
     "secret_scored",
     # Resources and components.
     "commodities",
+    # Debt token change from the diff: player_id = issuer (debtor), value = holder (creditor),
+    # detail = kind ("tg" / "commodities"), delta = change in tokens (RULES.md 47.1c/47.3).
+    "debt",
     "cc",  # value = the pool
     "hand",  # value = the hand, a count only
     "relic",
@@ -1004,6 +1007,7 @@ def _facts(before: GameState | None, after: GameState) -> list[ActivityFact]:
     card_facts = public_card_facts(before, after)
     facts.extend(card_facts)
     facts.extend(_resource_facts(before, after, card_facts))
+    facts.extend(_debt_facts(before, after))
     facts.extend(_unit_facts(before, after))
     facts.extend(_repair_facts(before, after))
     facts.extend(_tech_exhaust_facts(before, after))
@@ -1246,6 +1250,36 @@ def _copy_counter(
 ) -> Counter[int]:
     """Copy numbers of ``relic_id`` in one snapshot, as a multiset (T-0245)."""
     return copies.get(relic_id, Counter())
+
+
+def _debt_facts(before: GameState, after: GameState) -> list[ActivityFact]:
+    """Debt-token changes (RULES.md 47.1c/47.3): one fact per issuer/holder/kind change.
+
+    A promise row exchanged at the table lands as debt tokens, so the feed shows the debt fact
+    alongside the transaction entry. Old (flat) values are read as the ``tg`` kind.
+    """
+    def kinds(raw: object) -> dict[str, int]:
+        if isinstance(raw, dict):
+            return {str(k): int(v) for k, v in raw.items()}
+        return {"tg": int(raw)} if isinstance(raw, int) else {}
+
+    facts: list[ActivityFact] = []
+    for holder in sorted(set(before.debt_tokens) | set(after.debt_tokens)):
+        old_by = before.debt_tokens.get(holder, {})
+        new_by = after.debt_tokens.get(holder, {})
+        for issuer in sorted(set(old_by) | set(new_by)):
+            old = kinds(old_by.get(issuer))
+            new = kinds(new_by.get(issuer))
+            for kind in sorted(set(old) | set(new)):
+                delta = new.get(kind, 0) - old.get(kind, 0)
+                if delta:
+                    facts.append(
+                        ActivityFact(
+                            type="debt", player_id=issuer, value=holder,
+                            detail=kind, delta=delta,
+                        )
+                    )
+    return facts
 
 
 def _resource_facts(

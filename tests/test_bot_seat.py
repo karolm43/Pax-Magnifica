@@ -159,6 +159,44 @@ def test_table_ready_is_decided_by_the_engine_only_for_a_passive_bot() -> None:
 # --- Cooperative boosts -----------------------------------------------------------------------
 
 
+def test_passive_bot_side_drops_requested_components_it_lacks(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0864: a passive bot cleans an impossible side through the shared core helper."""
+    rules_hooks.bind_registry(registry)
+    grid = HexGrid.from_placements([])
+    state = _table_state(_player("p1", HUMAN), _player("p2", BOT))
+    state.players["p1"].trade_goods = 2
+    transaction.grant_pair(state, "p1", "p2")  # no board needed in this unit test
+    state.transaction_tables = [
+        TransactionTable(
+            opener="p1",
+            partner="p2",
+            sides={
+                "p1": TransactionSide(trade_goods=1).to_dict(),
+                "p2": TransactionSide(
+                    promissory_note="blue_ps",
+                    action_cards=("spy",),
+                    secret_objectives=("t1",),
+                    relic_fragments=("crf1",),
+                    relics=("emelpar",),
+                    captured_units=("fighter",),
+                    planets=("mr>jord",),
+                ).to_dict(),
+            },
+        )
+    ]
+    # First human Ready: the passive bot's impossible side is dropped and both Ready clear.
+    after = transaction_table.set_ready(state, grid, "p1", "p2", True)
+    table = transaction_table.find_table(after, "p1", "p2")
+    assert table is not None and table.ready == []
+    assert transaction_table.side_of(table, "p2").is_empty()
+    # Second human Ready completes the ordinary trade instead of withdrawing Ready forever.
+    done = transaction_table.set_ready(after, grid, "p1", "p2", True)
+    assert done.transaction_tables == []
+    assert done.players["p2"].trade_goods == 1
+
+
 def test_watching_is_never_on_for_a_passive_bot() -> None:
     passive = _table_state(_player("p1", BOT))
     passive = cooperative.set_watch(passive, "p1", "turn")

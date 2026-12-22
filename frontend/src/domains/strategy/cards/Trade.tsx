@@ -3,9 +3,9 @@ import { useParams } from "react-router-dom";
 import { IconArrowsExchange, IconCheck } from "@tabler/icons-react";
 import { DEFAULT_GAME_ID } from "@/config";
 import { useBoardEditor, useTransactionState } from "@/api/useBoardEditor";
+import { useGameState } from "@/api/useGameState";
 import { usePlayerData } from "@/api/usePlayerData";
 import {
-  EMPTY_SIDE,
   TradingTable,
   useTableGuard,
 } from "@/domains/game-shell/components/TurnControls/TradingTable";
@@ -36,6 +36,7 @@ export function TradePrimary({ shell, players, owner, busy, submit }: PrimaryVie
   // Placeholder data is an older query key's view: keep the table controls locked (T-0751).
   const stale = isPlaceholderData === true;
   const { data: webData } = usePlayerData(gameId);
+  const { data: gameState } = useGameState(gameId);
   const others = players.filter((p) => p.discordId !== ownerId);
   const deals = tradeState?.dealPlayers ?? [];
   const tableWith = (id: string) => tradeState?.tables.find((t) => t.partner === id) ?? null;
@@ -49,7 +50,7 @@ export function TradePrimary({ shell, players, owner, busy, submit }: PrimaryVie
     if (tableWith(id)) return;
     runTable(() =>
       openTable(ownerId, id).then(() =>
-        setTableSide(ownerId, id, { ...EMPTY_SIDE, tradeSecondary: true }),
+        setTableSide(ownerId, id, { tradeSecondary: true }),
       ),
     ); // powód 422 pokazuje panel komunikatów (useBoardEditor.post -> notice)
   };
@@ -57,6 +58,12 @@ export function TradePrimary({ shell, players, owner, busy, submit }: PrimaryVie
   const meData = dataOf(ownerId);
   const partnerData = dataOf(talking);
   const table = talking ? tableWith(talking) : null;
+  const tableStamp =
+    gameState?.transactionTables?.find(
+      (t) =>
+        (t.opener === ownerId && t.partner === talking) ||
+        (t.partner === ownerId && t.opener === talking),
+    )?.stamp ?? 0;
   return (
     <PromptShell
       hue={shell.hue}
@@ -117,6 +124,7 @@ export function TradePrimary({ shell, players, owner, busy, submit }: PrimaryVie
             me={meData}
             partner={partnerData}
             table={table}
+            tableStamp={tableStamp}
             myPlanets={tradeState?.myPlanets ?? []}
             guard={tableGuard}
             stale={stale}

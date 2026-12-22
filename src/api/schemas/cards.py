@@ -27,8 +27,10 @@ class TransactionSideRequest(BaseModel):
     planets: list[str] = Field(default_factory=list)
     # Przechwycone statki/mechy partnera zwracane mu (typy bazowe, RULES.md 61.5).
     captured_units: list[str] = Field(default_factory=list)
-    # Żetony długu (47.3), darmowe secondary Trade i obietnica „wash −N” (47.4).
+    # Żetony długu (47.3), obietnice na później (47.1c), darmowe secondary Trade i wash (47.4).
     debt_tokens: int = 0
+    promised_tg: int = 0
+    promised_commodities: int = 0
     trade_secondary: bool = False
     wash: int | None = None
     # Binding deal terms (RULES.md 47.7): ``{"kind": "promissory" | "sleeper", ...}``.
@@ -45,15 +47,18 @@ class TransactionTableRequest(BaseModel):
 
 
 class TransactionTableSideRequest(TransactionTableRequest):
-    """Gracz kładzie swoją stronę na stół (zastępuje poprzednią)."""
+    """Gracz ustawia stronę stołu (swoją albo partnera — ``target_player_id``)."""
 
     side: TransactionSideRequest = Field(default_factory=TransactionSideRequest)
+    # Owner of the side being edited (RULES.md 47.1c); None = the actor's own side.
+    target_player_id: str | None = None
 
 
 class TransactionTableReadyRequest(TransactionTableRequest):
-    """Gracz potwierdza (albo cofa) obecny stan stołu."""
+    """Gracz potwierdza (albo cofa) obecny stan stołu; ``stamp`` = publiczny stempel z web-data."""
 
     ready: bool = True
+    stamp: int
 
 
 class TransactionSideView(BaseModel):
@@ -73,6 +78,8 @@ class TransactionSideView(BaseModel):
     planets: list[str] = Field(default_factory=list)
     captured_units: list[str] = Field(default_factory=list, serialization_alias="capturedUnits")
     debt_tokens: int = Field(0, serialization_alias="debtTokens")
+    promised_tg: int = Field(0, serialization_alias="promisedTg")
+    promised_commodities: int = Field(0, serialization_alias="promisedCommodities")
     trade_secondary: bool = Field(False, serialization_alias="tradeSecondary")
     wash: int | None = None
     deal_terms: list[dict[str, Any]] = Field(
@@ -108,6 +115,11 @@ class TransactionTableView(BaseModel):
     # Binding deal terms I could commit right now (``deals.term_offers``, RULES.md 47.7).
     deal_term_offers: list[dict[str, Any]] = Field(
         default_factory=list, serialization_alias="dealTermOffers"
+    )
+    # Notes the partner could own (common notes of their colour + faction notes); never
+    # derived from their hand (RULES.md 47.1c).
+    partner_note_catalog: list[str] = Field(
+        default_factory=list, serialization_alias="partnerNoteCatalog"
     )
 
 
@@ -146,6 +158,8 @@ class DebtTokensRequest(BaseModel):
     issuer_id: str
     holder_id: str
     count: int = 1
+    # Debt token kind (RULES.md 47.3): "tg" (default) or "commodities".
+    kind: str = "tg"
 
 
 class PlayActionCardResponse(BaseModel):

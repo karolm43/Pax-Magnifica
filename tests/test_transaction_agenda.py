@@ -133,6 +133,17 @@ def client() -> TestClient:
 
 
 def _post(client: TestClient, path: str, **body: object) -> int:
+    if path == "ready" and "stamp" not in body:
+        data = client.get("/api/public/game/g/web-data").json()
+        table = next(
+            (
+                t
+                for t in data["gameState"]["transactionTables"]
+                if {t["opener"], t["partner"]} == {body["player_id"], body["partner_id"]}
+            ),
+            None,
+        )
+        body["stamp"] = int(table["stamp"]) if table is not None else 0
     return int(client.post(f"/transactions/table/{path}", json=body).status_code)
 
 

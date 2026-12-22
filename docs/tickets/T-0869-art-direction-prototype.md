@@ -53,7 +53,8 @@ several. The pick becomes the art direction for every later screen of the UI ref
     (`EBUSY`) and took down the designer's server (5399). and the user's (5398 / 8198), same error in its log. `tmp.mjs` is gone;
     the user's server is being restarted for the user, not by the designer. Scratch files go to `fuzz_reports/`, never `frontend/src`.
   - State 17:00: points 1-11 built, checked and shot at three sizes; tsc, eslint, build green. Next: point 12 (strategy phase as a
-    fan over the map, `StyleD.tsx` `Pick`), its shots, before/after sheet, QA again, result, stop the 5399 server. Checks: `round3.mjs <out> <WxH> 5399 <parts>`.
+    fan over the map, `StyleD.tsx` `Pick`; real phase = `run.mjs strategy --no-bots`), point 13 (one axis: tokens are on the window's
+    centre, the board stood 5-7 px left of it, half the map's scrollbar; fix in `art.ts`/`chromeD.css`), their shots, before/after sheet, QA again, result, stop the 5399 server. Checks: `round3.mjs <out> <WxH> 5399 <parts>`.
   - Order: (1) `StyleD.tsx`/`styleD.css`/`data.ts` points 1-10, (2) `TradeD.tsx` point 11, (3) `round3.mjs` shots and critique, (4) QA.
 - Round 2 (2026-12-22): style D is built in the worktree (`frontend/src/prototype/artDirection/StyleD.tsx`, `styleD.css`),
   default without `?style=`; first full shot set in `round2/` (`flow.mjs` activation, `card.mjs` picked card, `shots.mjs`).
@@ -247,6 +248,9 @@ Added by the user during round 3:
 
 > mała rzecz ale ważna niech plansza będzie symetrycznie pod środkiem paska na góze czyli jakby linia z fleet pionowa przechodzi
 > przez środek planszy
+
+> a to jeszcze 1 rzecz karta strategi wcyzerpana i nie daliekanie może skakać i może miec box ale delikatny coś co miała już a i
+> nawet czyweprana da się klilknąć z jej opisem co robi jak zwykłą
 
 ## Done when
 

@@ -153,5 +153,7 @@ def reset_turn(state: GameState, player_id: str) -> None:
     state.turn_ended_early = False
     clear_reaction_traces(state)
     # Stoły transakcji i umowy Trade żyją tylko w bieżącej turze (RULES.md 47.1b, 47.4).
+    for table in state.transaction_tables:
+        state.table_stamp_seq = max(state.table_stamp_seq, table.stamp)
     state.transaction_tables = []
     state.trade_deals = {}

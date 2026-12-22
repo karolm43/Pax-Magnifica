@@ -283,8 +283,8 @@ def test_iff_w_umowie_wiazace_tylko_gdy_notka_juz_w_rece(registry: StaticDataReg
     flow.post("/transactions/table/side",
               {**back, "side": {"deal_terms": [_iff_term(note, flow.other_home)]}})
     flow.post("/transactions/table/side", {**pair, "side": {"debt_tokens": 1}})
-    flow.post("/transactions/table/ready", back)
-    flow.post("/transactions/table/ready", pair)
+    flow.post("/transactions/table/ready", {**back, "stamp": flow._table_stamp()})
+    flow.post("/transactions/table/ready", {**pair, "stamp": flow._table_stamp()})
     state = flow.state()
     assert _tokens(flow) == {ALPHA: flow.other_home}
     assert note in state["players"][flow.me]["private"]["promissory_notes"]  # back to Creuss

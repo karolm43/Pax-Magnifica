@@ -273,6 +273,10 @@ def _finish_primary(
         open_window=False,
     )
     state.pending_strategy = None
+    # Trade step over: Trade-only table flags (free secondary / wash) must not lock a table.
+    from src.core import transaction_table  # local: transaction_table pulls transaction hooks
+
+    transaction_table.clear_trade_flags(state)
     if state.strategy_restore_active is not None:
         # A primary resolved outside the action phase (PAX Galactic Crisis Pact Warfare,
         # RULES.md 51.9, T-0718): the previous active player (the agenda speaker) is back.

@@ -409,8 +409,15 @@ class Flow:
             return resp
         back = {"player_id": other, "partner_id": self.me}
         self.post("/transactions/table/side", {**back, "side": receive or {}})
-        self.post("/transactions/table/ready", pair)
-        return self.post("/transactions/table/ready", back)
+        self.post("/transactions/table/ready", {**pair, "stamp": self._table_stamp()})
+        return self.post(
+            "/transactions/table/ready", {**back, "stamp": self._table_stamp()}
+        )
+
+    def _table_stamp(self) -> int:
+        tables = self.state().get("transaction_tables", [])
+        assert tables, "no transaction table to read a stamp from"
+        return int(tables[0]["stamp"])
 
     def activate(self, position: str) -> None:
         self.post("/tactical/activate", {"position": position})

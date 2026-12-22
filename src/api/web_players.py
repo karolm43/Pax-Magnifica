@@ -655,7 +655,7 @@ def _build_player_data(
                 "neighbors": neighbor_colors,
                 # Transakcje (RULES.md 47): z kim gracz już transakcjonował w tej turze
                 # (kolory), jawne fragmenty reliktów (id + nazwa z katalogu) oraz żetony
-                # obietnic, które gracz TRZYMA: {kolor wystawcy: liczba}.
+                # obietnic, które gracz TRZYMA: {kolor wystawcy: {kind: liczba}} (tg/commodities).
                 "transactedWith": sorted(
                     c
                     for pid in player.transacted_with
@@ -663,9 +663,13 @@ def _build_player_data(
                 ),
                 "relicFragmentCards": _relic_fragment_cards(player, registry),
                 "debtTokens": {
-                    color: count
-                    for issuer_id, count in state.debt_tokens.get(player_id, {}).items()
-                    if (color := _color_of(state, issuer_id)) is not None
+                    color: {
+                        "tg": int(kinds.get("tg", 0)),
+                        "commodities": int(kinds.get("commodities", 0)),
+                    }
+                    for issuer_id, kinds in state.debt_tokens.get(player_id, {}).items()
+                    if sum(kinds.values()) > 0
+                    and (color := _color_of(state, issuer_id)) is not None
                 },
                 # Realne liczebności prywatnych rąk (R6.5, R4.4). Dla viewera —
                 # długości jego list; dla innych — z hidden_card_counts wypełnionego

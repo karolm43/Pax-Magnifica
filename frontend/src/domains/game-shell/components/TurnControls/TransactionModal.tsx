@@ -101,10 +101,29 @@ export function TransactionModal({ opened, onClose, gameId, me, players }: Props
     return undefined;
   };
 
+  const tableStamp =
+    gameState?.transactionTables?.find(
+      (t) =>
+        (t.opener === me.discordId && t.partner === partner?.discordId) ||
+        (t.partner === me.discordId && t.opener === partner?.discordId),
+    )?.stamp ?? 0;
+
   // --- Rejestr długów (żetony 47.3) ---
-  const heldByMe = Object.entries(me.debtTokens ?? {});
+  type Kind = "tg" | "commodities";
+  const kindsOf = (kinds?: { tg?: number; commodities?: number }): [Kind, number][] =>
+    ([
+      ["tg", kinds?.tg ?? 0],
+      ["commodities", kinds?.commodities ?? 0],
+    ] as [Kind, number][]).filter(([, n]) => n > 0);
+  const kindLabel = (kind: Kind) => (kind === "commodities" ? "commodities" : "trade goods");
+  const heldByMe = Object.entries(me.debtTokens ?? {})
+    .map(([color, kinds]) => ({ color, kinds: kindsOf(kinds) }))
+    .filter((entry) => entry.kinds.length > 0);
   const myTokensElsewhere = others
-    .map((o) => ({ holder: o, count: o.debtTokens?.[me.color] ?? 0 }))
+    .map((o) => {
+      const kinds = kindsOf(o.debtTokens?.[me.color]);
+      return { holder: o, count: kinds.reduce((sum, [, n]) => sum + n, 0) };
+    })
     .filter((e) => e.count > 0);
   const issuerOf = (color: string) => players.find((p) => p.color === color);
 
@@ -125,7 +144,9 @@ export function TransactionModal({ opened, onClose, gameId, me, players }: Props
             busy={locked}
             empty={isEmptySide(table.mine) && isEmptySide(table.theirs)}
             onLeave={() => run(() => closeTable(me.discordId, partner.discordId))}
-            onReady={(ready) => run(() => setTableReady(me.discordId, partner.discordId, ready))}
+            onReady={(ready) =>
+              run(() => setTableReady(me.discordId, partner.discordId, ready, tableStamp))
+            }
           />
         ) : undefined
       }
@@ -159,6 +180,7 @@ export function TransactionModal({ opened, onClose, gameId, me, players }: Props
             me={me}
             partner={partner}
             table={table}
+            tableStamp={tableStamp}
             myPlanets={tradeState?.myPlanets ?? []}
             footer={false}
             guard={{ busy, isBusy, run }}
@@ -171,30 +193,58 @@ export function TransactionModal({ opened, onClose, gameId, me, players }: Props
           {heldByMe.length === 0 ? (
             <span className={styles.none}>Nobody owes you anything on the table.</span>
           ) : (
-            heldByMe.map(([color, count]) => {
+            heldByMe.map(({ color, kinds }) => {
               const issuer = issuerOf(color);
               if (!issuer) return null;
+              const name = getPlayerFactionDisplayName(issuer);
               return (
-                <div key={color} className={styles.ledgerRow}>
-                  <PromiseDots color={color} count={count} />
-                  <span className={styles.ledgerWho}>
-                    {getPlayerFactionDisplayName(issuer)} owes you
-                  </span>
+                <div key={color} className={styles.ledgerGroup}>
+                  {kinds.map(([kind, count]) => (
+                    <div key={kind} className={styles.ledgerRow}>
+                      <PromiseDots color={color} count={count} />
+                      <span className={styles.ledgerWho}>
+                        {name} owes you {count} {kindLabel(kind)}
+                      </span>
+                      <Button
+                        size="xs"
+                        variant="default"
+                        disabled={busy}
+                        aria-label={`Return 1 ${kindLabel(kind)} from ${name}`}
+                        onClick={() =>
+                          run(() =>
+                            returnDebtTokens(me.discordId, issuer.discordId, 1, kind),
+                          )
+                        }
+                      >
+                        Return 1
+                      </Button>
+                      <Button
+                        size="xs"
+                        variant="default"
+                        disabled={busy}
+                        aria-label={`Return all ${kindLabel(kind)} from ${name}`}
+                        onClick={() =>
+                          run(() =>
+                            returnDebtTokens(me.discordId, issuer.discordId, count, kind),
+                          )
+                        }
+                      >
+                        Return all
+                      </Button>
+                    </div>
+                  ))}
                   <Button
                     size="xs"
                     variant="default"
                     disabled={busy}
-                    onClick={() => run(() => returnDebtTokens(me.discordId, issuer.discordId, 1))}
-                  >
-                    Return 1
-                  </Button>
-                  <Button
-                    size="xs"
-                    variant="default"
-                    disabled={busy}
+                    aria-label={`Return all from ${name}`}
                     leftSection={<IconHandStop size={14} />}
                     onClick={() =>
-                      run(() => returnDebtTokens(me.discordId, issuer.discordId, count))
+                      run(async () => {
+                        for (const [kind, count] of kinds) {
+                          await returnDebtTokens(me.discordId, issuer.discordId, count, kind);
+                        }
+                      })
                     }
                   >
                     Return all

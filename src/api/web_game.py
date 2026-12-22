@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import zlib
 from typing import Any
 
 from src.api import web_agenda, web_objectives, web_points
@@ -625,7 +624,7 @@ def _build_game_state(
             for pid, q in state.secondary_queue.items()
         },
         "reactionJitterSeconds": state.reaction_jitter_seconds,
-        # Stoły transakcji (RULES.md 47.1b): JAWNE tylko pary i Ready; zawartość daje
+        # Stoły transakcji (RULES.md 47.1c): JAWNE tylko pary i Ready; zawartość daje
         # ``GET /transactions/state`` samym stronom.
         "transactionTables": [
             {
@@ -633,8 +632,9 @@ def _build_game_state(
                 "partner": t.partner,
                 "ready": list(t.ready),
                 "prefilled": t.prefilled,
-                # Skrót zawartości (bez treści) — klient odświeża stół, gdy się zmieni.
-                "stamp": zlib.crc32(repr(sorted(t.sides.items())).encode()),
+                # Revision counter: changes on every edit, carries no table content (no
+                # note ids / hashes of the sides).
+                "stamp": t.stamp,
             }
             for t in state.transaction_tables
         ],

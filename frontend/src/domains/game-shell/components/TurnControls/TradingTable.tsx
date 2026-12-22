@@ -51,6 +51,8 @@ export const EMPTY_SIDE: TransactionSide = {
   planets: [],
   capturedUnits: [],
   debtTokens: 0,
+  promisedTg: 0,
+  promisedCommodities: 0,
   tradeSecondary: false,
   wash: null,
   dealTerms: [],
@@ -96,6 +98,8 @@ type Props = {
   me: PlayerData;
   partner: PlayerData;
   table: TransactionTableView;
+  /** Public table stamp from web-data; required on the Ready request (RULES.md 47.1c). */
+  tableStamp: number;
   /** Planety, których kartę mogę oddać (Pride of Kenara). */
   myPlanets: string[];
   /**
@@ -271,6 +275,7 @@ export function TradingTable({
   me,
   partner,
   table,
+  tableStamp,
   myPlanets,
   footer = true,
   guard,
@@ -283,19 +288,29 @@ export function TradingTable({
   const locked = busy || stale;
   const { data: myHand } = usePlayerHand(gameId, { ignoreAuthGate: true, player: me.discordId });
   const mine: TransactionSide = { ...EMPTY_SIDE, ...table.mine };
+  const theirs: TransactionSide = { ...EMPTY_SIDE, ...table.theirs };
   const meId = me.discordId;
   const partnerId = partner.discordId;
   const partnerName = getPlayerFactionDisplayName(partner);
 
-  const put = (next: TransactionSide) => {
+  const put = (patch: Partial<TransactionSide>) => {
     if (stale) return;
-    run(() => setTableSide(meId, partnerId, next));
+    run(() => setTableSide(meId, partnerId, patch));
+  };
+  // Both players may edit both columns (RULES.md 47.1c): "you get" edits the partner's side.
+  const putTheirs = (patch: Partial<TransactionSide>) => {
+    if (stale) return;
+    run(() => setTableSide(meId, partnerId, patch, partnerId));
   };
 
   // Umowa Trade: komponenty i wash przejdą po uzupełnieniu (tylko z sąsiadem / Guild Ships).
   const tradeDeal = table.tradeHolder || table.tradePartner;
   const components = table.components || (tradeDeal && table.dealComponents);
   const myNotes = myHand?.promissoryNotes ?? [];
+  const requestedMissingNote =
+    mine.promissoryNote && !myNotes.includes(mine.promissoryNote)
+      ? mine.promissoryNote
+      : null;
   const myCards = table.actionCards ? (myHand?.actionCards ?? []) : [];
   const fragments = me.relicFragmentCards ?? [];
   const tradableRelics = components ? (table.tradableRelics ?? []) : [];
@@ -317,12 +332,11 @@ export function TradingTable({
     const list = [...(mine.capturedUnits ?? [])];
     if (delta > 0) list.push(baseType);
     else list.splice(list.lastIndexOf(baseType), 1);
-    put({ ...mine, capturedUnits: list });
+    put({ capturedUnits: list });
   };
 
   const toggleFragment = (id: string) =>
     put({
-      ...mine,
       relicFragments: mine.relicFragments.includes(id)
         ? mine.relicFragments.filter((f) => f !== id)
         : [...mine.relicFragments, id],
@@ -330,7 +344,6 @@ export function TradingTable({
   const toggleRelic = (id: string) => {
     const picked = mine.relics ?? [];
     put({
-      ...mine,
       relics: picked.includes(id) ? picked.filter((r) => r !== id) : [...picked, id],
     });
   };
@@ -338,7 +351,6 @@ export function TradingTable({
     const picked = mine.actionCards ?? [];
     const at = picked.indexOf(id);
     put({
-      ...mine,
       actionCards: at >= 0 ? picked.filter((_, i) => i !== at) : [...picked, id],
     });
   };
@@ -347,7 +359,6 @@ export function TradingTable({
     const entry = list.find((e) => e.split(">")[0] === planet);
     const others = (me.planets ?? []).filter((p) => p !== planet);
     put({
-      ...mine,
       planets: entry
         ? list.filter((e) => e !== entry)
         : [...list, `${planet}>${others[0] ?? ""}`],
@@ -384,7 +395,7 @@ export function TradingTable({
               className={styles.dealToggle}
               aria-pressed={Boolean(mine.tradeSecondary)}
               disabled={locked}
-              onClick={() => put({ ...mine, tradeSecondary: !mine.tradeSecondary })}
+              onClick={() => put({ tradeSecondary: !mine.tradeSecondary })}
             >
               <IconRefresh size={15} aria-hidden="true" />
               Free Trade secondary
@@ -398,7 +409,7 @@ export function TradingTable({
                 className={styles.dealToggle}
                 aria-pressed={mine.wash != null}
                 disabled={locked}
-                onClick={() => put({ ...mine, wash: mine.wash == null ? 1 : null })}
+                onClick={() => put({ wash: mine.wash == null ? 1 : null })}
               >
                 <IconArrowsExchange size={15} aria-hidden="true" />
                 Wash after replenishing
@@ -412,7 +423,7 @@ export function TradingTable({
                   max={9}
                   hint={`they give ${mine.wash} trade good${mine.wash === 1 ? "" : "s"} less`}
                   disabled={locked}
-                  onChange={(v) => put({ ...mine, wash: v })}
+                  onChange={(v) => put({ wash: v })}
                 />
               )}
             </div>
@@ -425,7 +436,7 @@ export function TradingTable({
                 value={mine.tradeGoods}
                 max={Math.max(me.tg, mine.tradeGoods)}
                 disabled={locked}
-                onChange={(v) => put({ ...mine, tradeGoods: v })}
+                onChange={(v) => put({ tradeGoods: v })}
               />
               <Stepper
                 label="Commodities"
@@ -433,16 +444,26 @@ export function TradingTable({
                 value={mine.commodities}
                 max={Math.max(me.commodities, mine.commodities)}
                 disabled={locked}
-                onChange={(v) => put({ ...mine, commodities: v })}
+                onChange={(v) => put({ commodities: v })}
               />
               <div className={styles.group}>
                 <span className={styles.groupLabel}>
                   Promissory note <small>(max 1, from your hand)</small>
                 </span>
-                {myNotes.length === 0 ? (
+                {myNotes.length === 0 && !requestedMissingNote ? (
                   <span className={styles.none}>No notes in hand</span>
                 ) : (
                   <div className={styles.cardList}>
+                    {requestedMissingNote && (
+                      <TradeCard
+                        key={requestedMissingNote}
+                        kind="note"
+                        id={requestedMissingNote}
+                        selected
+                        disabled={locked}
+                        onToggle={() => put({ promissoryNote: null })}
+                      />
+                    )}
                     {myNotes.map((id) => (
                       <TradeCard
                         key={id}
@@ -452,7 +473,6 @@ export function TradingTable({
                         disabled={locked}
                         onToggle={() =>
                           put({
-                            ...mine,
                             promissoryNote: mine.promissoryNote === id ? null : id,
                           })
                         }
@@ -577,7 +597,6 @@ export function TradingTable({
                             disabled={locked}
                             onPick={(target) =>
                               put({
-                                ...mine,
                                 planets: (mine.planets ?? []).map((x) =>
                                   x === entry ? `${planet}>${target}` : x,
                                 ),
@@ -603,11 +622,32 @@ export function TradingTable({
                   offer={offer}
                   terms={mine.dealTerms ?? []}
                   disabled={locked}
-                  onChange={(dealTerms) => put({ ...mine, dealTerms })}
+                  onChange={(dealTerms) => put({ dealTerms })}
                 />
               ))}
             </div>
           )}
+          <div className={styles.group} role="group" aria-label="Promised for later">
+            <span className={styles.groupLabel}>
+              Promised for later <small>(not binding — debt tokens on exchange)</small>
+            </span>
+            <Stepper
+              label="Promised TG"
+              icon={<IconCoins size={15} aria-hidden="true" />}
+              value={mine.promisedTg ?? 0}
+              max={20}
+              disabled={locked}
+              onChange={(v) => put({ promisedTg: v })}
+            />
+            <Stepper
+              label="Promised commodities"
+              icon={<IconCoins size={15} aria-hidden="true" />}
+              value={mine.promisedCommodities ?? 0}
+              max={20}
+              disabled={locked}
+              onChange={(v) => put({ promisedCommodities: v })}
+            />
+          </div>
           <Stepper
             label="Debt tokens"
             icon={<IconCircleFilled size={13} aria-hidden="true" />}
@@ -615,7 +655,7 @@ export function TradingTable({
             max={20}
             hint="your tokens as a promise (table custom)"
             disabled={locked}
-            onChange={(v) => put({ ...mine, debtTokens: v })}
+            onChange={(v) => put({ debtTokens: v })}
           />
           {!components && (
             <span className={styles.none}>
@@ -653,7 +693,7 @@ export function TradingTable({
           <SeatHeader player={partner} label="Partner" ready={table.theirReady} />
           <span className={styles.seatHint}>
             {theirsEmpty
-              ? "Their hand stays hidden until they put something on the table."
+              ? "Their hand stays hidden; ask from the catalogue of notes they could own."
               : "What they put down is shown on the table."}
           </span>
           <dl className={styles.seatStats}>
@@ -664,6 +704,81 @@ export function TradingTable({
               {partner.commodities ?? 0}/{partner.commoditiesTotal ?? 0}
             </dd>
           </dl>
+          <div className={styles.group} role="group" aria-label="You get">
+            <span className={styles.groupLabel}>
+              You get <small>(request from {partnerName})</small>
+            </span>
+            {components && (
+              <>
+                <Stepper
+                  label="Their trade goods"
+                  icon={<IconCoins size={15} aria-hidden="true" />}
+                  value={theirs.tradeGoods}
+                  max={Math.max(partner.tg ?? 0, theirs.tradeGoods)}
+                  hint={`they have ${partner.tg ?? 0}`}
+                  disabled={locked}
+                  onChange={(v) => putTheirs({ tradeGoods: v })}
+                />
+                <Stepper
+                  label="Their commodities"
+                  icon={<IconCoins size={15} aria-hidden="true" />}
+                  value={theirs.commodities}
+                  max={Math.max(partner.commodities ?? 0, theirs.commodities)}
+                  hint={`they have ${partner.commodities ?? 0}`}
+                  disabled={locked}
+                  onChange={(v) => putTheirs({ commodities: v })}
+                />
+              </>
+            )}
+            <div className={styles.group} aria-label="Their promises">
+              <span className={styles.groupLabel}>
+                Promised for later <small>(not binding — debt tokens on exchange)</small>
+              </span>
+              <Stepper
+                label="Their promised TG"
+                icon={<IconCoins size={15} aria-hidden="true" />}
+                value={theirs.promisedTg ?? 0}
+                max={20}
+                disabled={locked}
+                onChange={(v) => putTheirs({ promisedTg: v })}
+              />
+              <Stepper
+                label="Their promised commodities"
+                icon={<IconCoins size={15} aria-hidden="true" />}
+                value={theirs.promisedCommodities ?? 0}
+                max={20}
+                disabled={locked}
+                onChange={(v) => putTheirs({ promisedCommodities: v })}
+              />
+            </div>
+            {components && (
+              <div className={styles.group} role="group" aria-label="Their note catalogue">
+                <span className={styles.groupLabel}>
+                  Promissory notes <small>(max 1, their hand is hidden)</small>
+                </span>
+                {(table.partnerNoteCatalog ?? []).length === 0 ? (
+                  <span className={styles.none}>No notes in their catalogue</span>
+                ) : (
+                  <div className={styles.cardList}>
+                    {(table.partnerNoteCatalog ?? []).map((id) => (
+                      <TradeCard
+                        key={id}
+                        kind="note"
+                        id={id}
+                        selected={theirs.promissoryNote === id}
+                        disabled={locked}
+                        onToggle={() =>
+                          putTheirs({
+                            promissoryNote: theirs.promissoryNote === id ? null : id,
+                          })
+                        }
+                      />
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
         </section>
       </div>
       {footer && (
@@ -673,7 +788,7 @@ export function TradingTable({
           busy={locked}
           empty={isEmptySide(mine) && theirsEmpty}
           onLeave={() => run(() => closeTable(meId, partnerId))}
-          onReady={(ready) => run(() => setTableReady(meId, partnerId, ready))}
+          onReady={(ready) => run(() => setTableReady(meId, partnerId, ready, tableStamp))}
         />
       )}
     </div>

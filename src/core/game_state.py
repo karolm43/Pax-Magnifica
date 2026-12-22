@@ -1514,11 +1514,12 @@ class AgendaPlacement(BaseModel):
 
 
 class TransactionTable(BaseModel):
-    """Stół transakcji pary graczy (RULES.md 47.1b).
+    """Stół transakcji pary graczy (RULES.md 47.1c).
 
-    ``sides[gracz]`` = to, co ten gracz POŁOŻYŁ na stole (pola ``TransactionSide``);
-    każdy kładzie wyłącznie własne rzeczy. ``ready`` = kto potwierdził obecny stan stołu (każda
-    zmiana zawartości go zeruje). Zawartość znają tylko strony; publicznie widać samą parę.
+    ``sides[gracz]`` = strona tego gracza (pola ``TransactionSide``); obie strony mogą edytować
+    obie kolumny. ``ready`` = kto potwierdził obecny stan stołu (każda zmiana zawartości go
+    zeruje). Zawartość znają tylko strony; publicznie widać samą parę i ``stamp`` (licznik
+    zmieniający się przy każdej edycji, bez żadnej treści - nie hashuje zawartości).
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -1529,6 +1530,8 @@ class TransactionTable(BaseModel):
     ready: list[str] = Field(default_factory=list)
     # Stół otwarty sam po uzupełnieniu commodities z umowy Trade (wash, RULES.md 47.4).
     prefilled: bool = False
+    # Public revision counter (T-0864): changes on every edit, carries no table content.
+    stamp: int = 0
 
 
 class TradeDeal(BaseModel):
@@ -1903,6 +1906,9 @@ class GameState(BaseModel):
     agenda_placement: AgendaPlacement | None = None
     # Stoły transakcji (RULES.md 47.1b) — najwyżej jeden na parę graczy.
     transaction_tables: list[TransactionTable] = Field(default_factory=list)
+    # Next public table stamp handed to a newly opened table (T-0864): monotonic across a
+    # close/reopen so a delayed Ready from the old table can never match; carries no content.
+    table_stamp_seq: int = -1
     # Requests one seat made of another this round (RULES.md 65.9, ``core.asks``): public and
     # read ONLY by the bot generator (a request repeated by a bot seat is asked at most once a
     # round). Written by the central places that make such a request; rules never read it.
@@ -2147,9 +2153,11 @@ class GameState(BaseModel):
     strategy_kept: list[str] = Field(default_factory=list)
     # Żetony długu (debt) (nieformalna zasada stołu, NIE reguła TI4 — RULES.md 47.3): małe żetony
     # kontroli gracza-wystawcy oddane innemu graczowi jako „dług"/obietnica (np. 3 TG do
-    # zapłaty = 3 żetony). Niewiążące dla silnika, tylko pamięć stołu. Format:
-    # ``{holder_id: {issuer_id: liczba}}`` — kto trzyma czyje żetony. Wpisy z zerem znikają.
-    debt_tokens: dict[str, dict[str, int]] = Field(default_factory=dict)
+    # zapłaty = 3 żetony), w dwóch rodzajach: ``tg`` i ``commodities``. Niewiążące dla silnika,
+    # tylko pamięć stołu. Format: ``{holder_id: {issuer_id: {kind: liczba}}}`` — kto trzyma
+    # czyje żetony jakiego rodzaju. Stare zapisy (liczba zamiast mapy) migracja daje jako ``tg``.
+    # Wpisy z zerem znikają.
+    debt_tokens: dict[str, dict[str, dict[str, int]]] = Field(default_factory=dict)
     # Control tokens lying ON a promissory note (PAX Support for the Throne, R67.5 D1):
     # ``{note id: [player id, ...]}``, one entry per token in placement order. PUBLIC: the
     # card lies faceup in a play area and every token is visible. Changed only by that note's

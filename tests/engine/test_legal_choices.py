@@ -33,6 +33,7 @@ from src.core import (
     strategic_action,
     strategy_phase,
     tactical,
+    transaction,
 )
 from src.core.battle_units import CombatUnit
 from src.core.game_state import (
@@ -46,11 +47,13 @@ from src.core.game_state import (
     SystemState,
     TacticalStep,
     TimingWindow,
+    TransactionTable,
     WindowType,
 )
 from src.core.map_string import is_mecatol_system
 from src.core.registry import StaticDataRegistry
 from src.core.strategy_cards import leadership
+from src.core.transaction import TransactionSide
 from src.engine import actions as act
 from src.engine import actions_tactical as tac
 from src.engine.actions import Action, apply_and_settle
@@ -181,6 +184,117 @@ def _fund_influence(state: GameState, registry: StaticDataRegistry, pid: str, ne
             break
         state.systems[position].planet_owners[planet] = pid
         have += value
+
+
+# ------------------------------------------------------------------ Transaction table (social)
+
+
+def test_a_requested_note_the_bot_lacks_is_countered_not_stalled(
+    table: BotTable, base: GameState, pid: str
+) -> None:
+    """RULES.md 47.1c: a bot asked for a note it does not hold removes it (counter)."""
+    state = _action_state(base, pid)
+    other = next(p for p in state.seating_order if p != pid)
+    state.players[pid].bot_autonomy = True
+    state.players[pid].private.promissory_notes = ["red_ps"]
+    state.transaction_tables = [
+        TransactionTable(
+            opener=pid,
+            partner=other,
+            sides={pid: TransactionSide(promissory_note="blue_sftt").to_dict()},
+        )
+    ]
+    candidates = _checked(table, state, pid)
+    table_moves = [a for a in candidates if a.kind.startswith("table_")]
+    assert table_moves, "the bot stalled on an impossible request"
+    assert table_moves[0].kind == "table_side"
+    after = apply_and_settle(state, table.ctx(), table_moves[0])
+    saved = after.transaction_tables[0].sides[pid]
+    assert saved["promissory_note"] is None
+    assert after.transaction_tables[0].ready == []
+
+
+def test_bot_counter_drops_every_requested_component_it_lacks(
+    table: BotTable, base: GameState, pid: str
+) -> None:
+    """RULES.md 47.1c: a counter removes missing notes, cards, secrets and other components."""
+    state = _action_state(base, pid)
+    other = next(p for p in state.seating_order if p != pid)
+    state.players[pid].bot_autonomy = True
+    state.players[pid].private.promissory_notes = []
+    state.players[pid].private.action_cards = []
+    state.players[pid].private.secret_objectives = []
+    state.players[pid].relic_fragments = []
+    state.players[pid].relics = []
+    state.transaction_tables = [
+        TransactionTable(
+            opener=other,
+            partner=pid,
+            sides={
+                pid: TransactionSide(
+                    promissory_note="blue_ps",
+                    action_cards=("spy",),
+                    secret_objectives=("t1",),
+                    relic_fragments=("crf1",),
+                    relics=("emelpar",),
+                    captured_units=("fighter",),
+                    planets=("mr>jord",),
+                ).to_dict()
+            },
+        )
+    ]
+    candidates = _checked(table, state, pid)
+    table_moves = [a for a in candidates if a.kind.startswith("table_")]
+    assert table_moves and table_moves[0].kind == "table_side"
+    after = apply_and_settle(state, table.ctx(), table_moves[0])
+    saved = after.transaction_tables[0].sides[pid]
+    assert saved["promissory_note"] is None
+    assert saved["action_cards"] == []
+    assert saved["secret_objectives"] == []
+    assert saved["relic_fragments"] == []
+    assert saved["relics"] == []
+    assert saved["captured_units"] == []
+    assert saved["planets"] == []
+
+
+def test_bot_answers_a_request_with_a_counter_or_ready(
+    table: BotTable, base: GameState, pid: str
+) -> None:
+    """RULES.md 47.1c: requested goods the bot holds get judged; a promise request is 0 value."""
+    state = _action_state(base, pid)
+    other = next(p for p in state.seating_order if p != pid)
+    state.players[pid].bot_autonomy = True
+    transaction.grant_pair(state, pid, other)
+    state.players[pid].trade_goods = max(2, state.players[pid].trade_goods)
+    state.players[pid].commodities = max(2, state.players[pid].commodities)
+    state.players[other].commodities = max(1, state.players[other].commodities)
+    # The partner edited the bot's side asking for 2 of its trade goods, and put an offer.
+    state.transaction_tables = [
+        TransactionTable(
+            opener=other,
+            partner=pid,
+            sides={
+                pid: TransactionSide(trade_goods=2).to_dict(),
+                other: TransactionSide(commodities=1).to_dict(),
+            },
+            ready=[],  # a partner edit clears Ready
+        )
+    ]
+    candidates = _checked(table, state, pid)
+    table_moves = [a for a in candidates if a.kind.startswith("table_")]
+    assert any(a.kind in ("table_ready", "table_close") for a in table_moves)
+    # A promise-only side is not empty, is not a transaction, and values 0 for the bot.
+    state.transaction_tables = [
+        TransactionTable(
+            opener=pid,
+            partner=other,
+            sides={pid: TransactionSide(promised_tg=2).to_dict()},
+            ready=[other],
+        )
+    ]
+    candidates = _checked(table, state, pid)
+    table_moves = [a for a in candidates if a.kind.startswith("table_")]
+    assert table_moves and table_moves[0].kind == "table_ready"
 
 
 # ------------------------------------------------------------------ Leadership (initiative 1)

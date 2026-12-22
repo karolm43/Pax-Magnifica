@@ -158,7 +158,7 @@ def test_debt_tokens_pay_without_a_transaction(registry: StaticDataRegistry) -> 
     assert view is not None and view["debtTokens"] == 2
     assert state.debt_tokens == {}  # nothing given before the owner accepts
     after = _accept_deal(state, registry)
-    assert after.debt_tokens == {"p1": {"p2": 2}}  # p2's tokens held by the Naaz-Rokha
+    assert after.debt_tokens == {"p1": {"p2": {"tg": 2}}}  # p2's tokens held by the Naaz-Rokha
     assert after.players["p1"].trade_goods == 0
 
 
@@ -170,7 +170,7 @@ def test_debt_tokens_count_towards_a_standing_price(registry: StaticDataRegistry
     offer = cooperative.deals(state)[0][0]
     assert offer.player_id == "p2"  # accepted at once: the requester confirms
     after = _accept_deal(state, registry, "p2")
-    assert after.debt_tokens == {"p1": {"p2": 2}}
+    assert after.debt_tokens == {"p1": {"p2": {"tg": 2}}}
     assert after.players["p1"].leader_states.get("naazagent") == "exhausted"
 
 

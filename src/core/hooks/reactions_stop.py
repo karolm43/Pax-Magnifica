@@ -247,6 +247,9 @@ def coup_detat(
     pending = state.pending_strategy
     assert pending is not None  # zagwarantowane przez declared_strategic_action
     state.pending_strategy = None
+    from src.core import transaction_table  # local: avoids a core import cycle
+
+    transaction_table.clear_trade_flags(state)
     exhaust.ready_strategy_card(state, target, pending.initiative)
     action_budget.unregister_action(state, target)
     restore_duress(state, target)  # przed końcem tury: spełniony efekt wygasłby razem z nią

@@ -1336,8 +1336,8 @@ export type PlayerData = {
   transactedWith?: string[];
   /** Fragmenty reliktów gracza (id + nazwa z katalogu) — wymiana w transakcjach. */
   relicFragmentCards?: { id: string; name: string }[];
-  /** Żetony długu (debt), które gracz TRZYMA: {kolor wystawcy: liczba} (RULES.md 47.3). */
-  debtTokens?: Record<string, number>;
+  /** Żetony długu (debt), które gracz TRZYMA: {kolor wystawcy: {tg, commodities}} (RULES.md 47.3). */
+  debtTokens?: Record<string, { tg?: number; commodities?: number }>;
   nombox?: CapturedUnitsData;
   abilities?: string[];
   /** Wormhole system -> systems adjacent to it ONLY for this player (Quantum Entanglement). */

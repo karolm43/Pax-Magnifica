@@ -131,7 +131,7 @@ def table_actions(scan: lc.Scan) -> list[Action]:
 
 
 def _judged(
-    pid: str, other: str, theirs: transaction.TransactionSide,
+    table: Any, pid: str, other: str, theirs: transaction.TransactionSide,
     mine: transaction.TransactionSide,
 ) -> list[Action]:
     """Ready/Close by the judgement: giving more than getting puts Close first.
@@ -140,9 +140,29 @@ def _judged(
     side can never make the seat hand its goods over (free gifts): if it would give more than it
     gets, ``TableClose`` is the default and ``TableReady`` the other candidate.
     """
-    ready = social.TableReady(player_id=pid, partner_id=other, ready=True)
+    ready = social.TableReady(
+        player_id=pid, partner_id=other, ready=True, stamp=table.stamp
+    )
     close = social.TableClose(player_id=pid, partner_id=other)
     return [ready, close] if accepts(theirs, mine) else [close, ready]
+
+
+def _counter_side(
+    scan: lc.Scan, mine: transaction.TransactionSide, other: str
+) -> social.SocialSide | None:
+    """Counter a request on this seat's own side that it cannot fulfil (RULES.md 47.1c).
+
+    Uses the shared core helper (the same drop-what-you-do-not-hold treatment the passive bot
+    gets at Ready); None when the side is already valid. The result carries only the changed
+    fields (per-field merge).
+    """
+    cleaned, changed = transaction.drop_unheld_components(
+        scan.s, scan.pid, other, mine
+    )
+    if not changed:
+        return None
+    updates = {name: getattr(cleaned, name) for name in changed}
+    return social.SocialSide.model_validate(updates)
 
 
 def _one_table(scan: lc.Scan, table: Any) -> list[Action]:
@@ -154,6 +174,10 @@ def _one_table(scan: lc.Scan, table: Any) -> list[Action]:
         return []  # the seat already confirmed; the other side decides now
     mine = transaction_table.side_of(table, pid)
     theirs = transaction_table.side_of(table, other)
+    counter = _counter_side(scan, mine, other)
+    if counter is not None:
+        # Answer an impossible request with a counter-offer instead of stalling (47.1c).
+        return [social.TableSide(player_id=pid, partner_id=other, side=counter)]
     if theirs.is_empty():
         if mine.is_empty():
             if table.opener != pid:
@@ -165,7 +189,7 @@ def _one_table(scan: lc.Scan, table: Any) -> list[Action]:
         if other in table.ready:
             # The partner readied with nothing on its side: the seat would give its goods for
             # nothing. NEVER a lone Ready - the judgement puts Close first in that case.
-            return _judged(pid, other, theirs, mine)
+            return _judged(table, pid, other, theirs, mine)
         return []  # the partner has not answered yet - wait
     if mine.is_empty():
         # The partner offers goods and this seat has put nothing: counter with an equal-value
@@ -174,9 +198,9 @@ def _one_table(scan: lc.Scan, table: Any) -> list[Action]:
             social.TableSide(player_id=pid, partner_id=other, side=shape)
             for shape in counter_shapes(scan, theirs)
         ]
-        return [*counters, *_judged(pid, other, theirs, mine)]
+        return [*counters, *_judged(table, pid, other, theirs, mine)]
     # Both sides on the table: the judgement decides, the opposite follows.
-    return _judged(pid, other, theirs, mine)
+    return _judged(table, pid, other, theirs, mine)
 
 
 def trade_shapes(scan: lc.Scan, partner_id: str) -> list[social.SocialSide]:
