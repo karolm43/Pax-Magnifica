@@ -90,6 +90,11 @@ After round 2 (2026-12-22) the user played with style D. It stays the base, with
 36. Clarifies 35: the click on a strategy card, used or not, opens the same info bar that an action card in the hand has, with
     the card's description. It does not turn the card over or show its printed face.
 
+37. **Style D is accepted as a whole after round 3** (user, 2026-12-22), prototype commit `a315f72d` on `prototype/art-direction`.
+    It is the visual reference for the production tickets; the code itself is throwaway. Known gaps for those tickets: the
+    fan has no recipient choice for the law Checks and Balances and was not tried with two cards per player; the area under
+    the board, the full views, decision windows and combat still have the old look; the transaction is a local demo.
+
 ## Problem
 
 The user finds the game UI unprofessional, and design tickets take long without a visible change.

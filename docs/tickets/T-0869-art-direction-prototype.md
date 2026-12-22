@@ -1,7 +1,7 @@
 ---
 id: T-0869
 title: Art direction prototype - three different visual styles on real game screens, the user picks one
-status: in-progress
+status: done
 owner: designer
 scope: frontend
 created: 2026-12-22
@@ -52,10 +52,8 @@ several. The pick becomes the art direction for every later screen of the UI ref
   - **Incident 16:22:56:** the designer created and deleted a temporary `tmp.mjs` in the prototype folder; Vite's watcher died on it
     (`EBUSY`) and took down the designer's server (5399). and the user's (5398 / 8198), same error in its log. `tmp.mjs` is gone;
     the user's server is being restarted for the user, not by the designer. Scratch files go to `fuzz_reports/`, never `frontend/src`.
-  - State 17:15: points 1-10 and 12 (fan, `FanD.tsx`/`fanD.css`) done and shot at three sizes; point 11 cancelled by the user, left as
-    it is; point 13 (axis, `art.ts:axisMargin`) measured in the strategy pick, 0.01 px. Decision 35 (card lifts, click opens its text)
-    is in the code. Next: `run.mjs action --reset --no-bots --port=5399`, then `round3b.mjs <out> <WxH> axis,mine` at three sizes,
-    `card.mjs` plays the card, `round3b.mjs ... mine` again (used), before/after sheet, tsc, eslint, build, result, stop 5399.
+  - Finished: points 1-10, 12, 13 and decisions 35-36 built, checked and shot; point 11 cancelled by the user. QA green, own
+    servers stopped, see `### Round 3` in the result. Checks: `round3.mjs` (1-10), `round3b.mjs` (5, 12, 13).
   - Order: (1) `StyleD.tsx`/`styleD.css`/`data.ts` points 1-10, (2) `TradeD.tsx` point 11, (3) `round3.mjs` shots and critique, (4) QA.
 - Round 2 (2026-12-22): style D is built in the worktree (`frontend/src/prototype/artDirection/StyleD.tsx`, `styleD.css`),
   default without `?style=`; first full shot set in `round2/` (`flow.mjs` activation, `card.mjs` picked card, `shots.mjs`).
@@ -202,6 +200,59 @@ was not checked with a queued secondary (a fourth tool). Styles A, B and C now s
 `BottomHandDock.tsx` no issues; `npm run build` passed. `views.mjs` opened every full view and came back to the map at all three
 sizes. Skipped: vitest and e2e (throwaway code); the flip back to the face when a card is readied was not played through,
 and reduced motion was not checked in a browser. Own servers (5399 / 8199) are stopped.
+
+### Round 3
+
+Style D, corrected. Same start command and address as round 2. `run.mjs strategy --no-bots` shows the real strategy pick. In the
+action save the switch bar's "Strategy pick" is only a preview, and its Take button sends nothing.
+
+1. *Bar:* "Custodian Engine", board search, and counts for infantry, mechs and structures next to the ships.
+2. *Pages:* one icon set, the open page lit. Below about 1880 px only the icons stay, with their names as accessible names.
+3. *Menu:* a real menu (settings, shortcuts, how to play, tour, undo, bug report and the rest) instead of the old header row.
+4. *Map tools:* zoom, Fit and all lenses in one rail left of the board, with their keys.
+5. *Strategy card* (decisions 35, 36): smaller; used or not, it lifts 4-7 px, grows 1.03 and has a thin light outline. A click or
+   Enter opens the hand's own info bar (`SmoothPopover` + `StrategyCardDetailsCard`). A used card stays on its back. Second click,
+   Escape or a click outside closes it. The click never plays the card.
+6. *Activity:* the whole log scrolls (wheel, PageDown); a new entry does not move the line being read.
+7. *Area under the board:* back, with its seat bar and jumps (G, 3, B).
+8. *Seal:* text font, no turning. During a strategy pick it says whose pick it is instead of "End turn".
+9. *Less text:* "played this round", "choose a system on the map" and similar lines are gone.
+10. *Symmetry:* the gaps left and right of the tokens are equal: 21.7 / 20.0 / 17.0 px at 2560 / 1920 / 1366, also when every
+    count has two digits.
+11. *Transaction:* **cancelled by the user.** A rebuilt panel (`TradeD.tsx`) is in the code, compiles and only plays a local demo:
+    it sends nothing. Not a proposal; its shots were removed.
+12. *Strategy pick* (decision 32, `FanD.tsx`): the printed cards as a fan at the foot of the map. Bar, players, activity and hand
+    stay visible. A card under the pointer or focus comes out large and upright; its neighbours do not move. A click keeps it out
+    and shows "Take <card>" at its foot; Escape puts it back. Taken cards stay, dark, with the owner's emblem and name. Trade
+    goods are a badge. Same picture on another player's pick: cards can be read, not taken. The player list goes in pick order.
+    A small arrow folds the fan away.
+13. *One axis* (decision 33, `art.ts:axisMargin`): Mecatol Rex is placed from the window's centre, so the scrollbar no longer
+    pushes it. Centre x by `getBoundingClientRect`, Fleet token / Mecatol Rex (the tile picture):
+
+    | Window | Your turn | Activation | Strategy pick | Fan |
+    | --- | --- | --- | --- | --- |
+    | 2560x1440 | 1279.99 / 1279.99 | 1279.99 / 1279.99 | 1279.99 / 1279.99 | 1279.99 |
+    | 1920x1080 | 960.00 / 959.99 | 960.00 / 959.99 | 960.00 / 959.99 | 959.99 |
+    | 1366x768 | 682.98 / 682.99 | 682.98 / 682.99 | 682.98 / 682.99 | 682.99 |
+
+    At most 0.01 px apart also after zoom + pan + Fit, a window resize and back, log and menu opened and closed, and coming back
+    from Objectives.
+
+**Shots** in the worktree's `fuzz_reports/art-direction/round3/`, at three sizes unless noted: `00-round2-vs-round3` (sheet, 2560),
+`1-your-turn`, `1-other-turn` (2560), `1-bar-full`, `3-*` menu, `4-*` lenses and search, `5-areas-*`, `5-card-unused-*` and
+`5-card-used-*` (rest, hover, open), `6-*` activation, `7-*` log, `9-*` pages, `10-pick-1` to `-5` (yours, hover, chosen, theirs,
+folded), `12-before-today` (the fan on `main`, 2560 and 1366).
+
+**Not real or not done:** the transaction (11). The fan has no choice of recipient for the law Checks and Balances and was not tried
+with two cards per player. At 1366x768 the text on the small fan cards is readable only on the raised card. Decision windows,
+combat and the full pages keep the old look inside.
+
+**QA (worktree):** `tsc` no errors, `eslint` on the prototype and `PannableMapView.tsx` no issues, `npm run build` passed.
+`round3.mjs` and `round3b.mjs` at three sizes: no console errors, no interface text under 12 px or cut in the screens they measure
+(turn, menu, areas, activation, pick), and the fan overlaps no panel. Skipped: vitest and e2e (throwaway code), reduced motion in
+a browser. Nothing is committed. Servers 5399 / 8199 are stopped; the user's 5398 / 8198 were left running.
+
+**For the orchestrator:** the real `StrategyCardPicker` covers Checks and Balances, so the final fan must keep that part.
 
 ## Round 2 (user answer 2026-12-22)
 
