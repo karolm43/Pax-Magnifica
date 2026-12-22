@@ -126,14 +126,10 @@ describe("HandCard (hand dock card tile)", () => {
     expect(card.title).toContain("No combat");
   });
 
-  it("keeps fixed portrait rows for dock hand cards only", () => {
-    const grid = block(".fan .card");
-    expect(grid).toMatch(/width:\s*max\(78px/);
-    expect(grid).toMatch(/height:\s*124px/);
-    expect(grid).toMatch(/grid-template-rows:\s*minmax\(0, 1fr\) 1.2em 1.2em/);
-    expect(grid).toContain("12px / var(--ui-scale)");
-    expect(block(".fan .cardMeta")).toMatch(/display:\s*contents/);
-    expect(block(".cardMeta")).toMatch(/display:\s*grid/);
+  it("dock tiles show the whole card back: card ratio, no fixed tile height (2026-12-22)", () => {
+    expect(block(".cardArt")).toMatch(/aspect-ratio:\s*5 \/ 7/);
+    expect(dockCss).not.toMatch(/\.fan \.cardArt/);
+    expect(block(".fan .card")).not.toMatch(/(^|[\s;])height:/);
   });
 
   it("reaction window: a static amber marker on the tile, no pulse (DecisionCenter holds the signal)", () => {

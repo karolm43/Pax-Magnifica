@@ -131,7 +131,7 @@ const block = (selector: string) =>
 /** Simulate the cards at default zoom with the fan's gap and inline padding. */
 function layOut(fan: HTMLElement, width: number, scrollLeft = 0) {
   const tiles = Array.from(fan.children) as HTMLElement[];
-  const card = 78;
+  const card = 84;
   const gap = 4;
   tiles.forEach((tile, i) => {
     Object.defineProperty(tile, "offsetLeft", { configurable: true, value: 10 + i * (card + gap) });
@@ -145,20 +145,17 @@ function layOut(fan: HTMLElement, width: number, scrollLeft = 0) {
 
 describe("HandFan: a long hand shows that more cards remain (PT-08)", () => {
   it("reserves the same tray for every tab, including empty hands and planets", () => {
-    expect(block(".body")).toMatch(/^\s*height:\s*150px/m);
+    expect(block(".body")).toMatch(/^\s*height:\s*176px/m);
     expect(block(".body")).toMatch(/overflow-y:\s*auto/);
     expect(block(".body[data-empty]")).not.toMatch(/height:/);
   });
 
-  it("fits every tab's tiles in the 150 px tray (T-0859)", () => {
+  it("fits planet and tech tiles in the tray", () => {
     const px = (css: string, prop: string) => Number(new RegExp(`${prop}:\\s*(\\d+)px`).exec(css)?.[1]);
     const pad = (css: string) => /padding:\s*(\d+)px \d+px (\d+)px/.exec(css)!.slice(1).map(Number);
     const tray = px(block(".body"), "height");
-    const [fanTop, fanBottom] = pad(block(".fan"));
-    expect(fanTop + px(block(".fan .card"), "height") + fanBottom).toBeLessThanOrEqual(tray - 8);
     const [planetTop, planetBottom] = pad(block(".planetFan"));
-    expect(block(".planetFan")).toMatch(/--planet-card-h:\s*132px/);
-    expect(planetTop + 132 + planetBottom).toBeLessThanOrEqual(tray - 4);
+    expect(planetTop + 150 + planetBottom).toBeLessThanOrEqual(tray - 4);
     const planetCss = readFileSync(
       resolve(__dirname, "../../../player/components/PlanetCard/PlanetCard.module.css"),
       "utf-8",
@@ -205,17 +202,17 @@ describe("HandFan: a long hand shows that more cards remain (PT-08)", () => {
     expect(screen.queryByRole("button", { name: /more card/ })).toBeNull();
 
     // Six cards fit; the seventh ends past the edge.
-    layOut(fan, 500);
+    layOut(fan, 540);
     const more = await screen.findByRole("button", { name: "Show 4 more cards" });
     expect(fan.parentElement).toHaveAttribute("data-more");
 
     const scrollBy = vi.fn();
     fan.scrollBy = scrollBy as unknown as typeof fan.scrollBy;
     fireEvent.click(more);
-    expect(scrollBy).toHaveBeenCalledWith(expect.objectContaining({ left: 400 }));
+    expect(scrollBy).toHaveBeenCalledWith(expect.objectContaining({ left: 432 }));
 
     // Scrolled to the end: the cue and the fade go away.
-    layOut(fan, 500, fan.scrollWidth - fan.clientWidth);
+    layOut(fan, 540, fan.scrollWidth - fan.clientWidth);
     await waitFor(() => expect(screen.queryByRole("button", { name: /more card/ })).toBeNull());
     expect(fan.parentElement).not.toHaveAttribute("data-more");
   });
