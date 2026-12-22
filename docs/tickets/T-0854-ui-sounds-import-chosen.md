@@ -54,5 +54,9 @@ Which files go to which role? Paste the "Copy mapping" JSON from `/dev/sounds` (
 partial mapping (unmapped roles keep the synth); or reject all candidates (close this ticket, look for other
 packs).
 
+Update 2026-12-22: waits for the user's choice from the sets built in T-0870, battle included. The director then rewrites
+this ticket: Sonniss files must not enter this public repository, so they need a git-ignored folder that ships in the
+game build only.
+
 Deferred (user decision 2026-12-21): none of the current candidates (Kenney UI Audio) is good enough. The ticket
 stays blocked until new candidate packs are found; the game keeps the synth UI sounds meanwhile.
