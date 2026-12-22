@@ -17,7 +17,16 @@ from fastapi.dependencies.models import Dependant
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
-from src.api.actor import ACTOR_HEADER, get_actor, public_join, require_host, require_lobby_party
+from src.api.accounts import SESSION_COOKIE
+from src.api.actor import (
+    ACTOR_HEADER,
+    account_public,
+    get_actor,
+    public_join,
+    require_admin,
+    require_host,
+    require_lobby_party,
+)
 from src.api.app import create_app
 from src.core.event_store import EventStore
 from src.core.game_state import GameState, Phase, PlayerState
@@ -60,6 +69,15 @@ def test_route_has_exactly_one_actor_class(route: APIRoute) -> None:
     calls = list(_calls(route.dependant))
     if public_join in calls:  # trasy publiczne: lobby join + spectator watch (T-0471)
         assert route.path in ("/lobby/join", "/lobby/watch"), route.path
+        return
+    if require_admin in calls:  # admin account tools — /admin/* only (T-0832)
+        assert route.path.startswith("/admin/"), route.path
+        # The marker must not hide a second, conflicting classification.
+        assert not [c for c in calls if c in (get_actor, require_host, account_public)], route.path
+        return
+    if account_public in calls:  # public sessionless account routes — /account/* only (T-0832)
+        assert route.path.startswith("/account/"), route.path
+        assert not [c for c in calls if c in (get_actor, require_host, require_admin)], route.path
         return
     if require_lobby_party in calls:  # szkic kreatora na żywo — host lub gość lobby (44.5a)
         assert route.path in (
@@ -132,3 +150,39 @@ def test_no_route_lets_an_outsider_mutate(registry: StaticDataRegistry) -> None:
     assert not offenders, (
         "Outsider (non-seated actor) reached a mutating route:\n" + "\n".join(offenders)
     )
+
+
+def test_no_admin_route_lets_an_outsider_mutate(registry: StaticDataRegistry) -> None:
+    """Black-box sweep for /admin/* (T-0832 attempt 2): in public mode an anonymous
+    caller gets 401 and a logged-in non-admin gets refused (403, or 422 on the empty
+    body) — never a 2xx success, never a 500."""
+    app = create_app(
+        registry=registry,
+        store=EventStore(":memory:"),
+        initial_state=GameState(),
+        public=True,
+    )
+    store = app.state.accounts
+    store.create_admin("Root", "password123")
+    _invite, invite_token = store.create_invite()
+    store.register(invite_token, "Alice", "password123")
+    _account, session_token = store.login("Alice", "password123")
+    client = TestClient(app)
+    offenders: list[str] = []
+    for route in _ROUTES:
+        if require_admin not in list(_calls(route.dependant)):
+            continue
+        method = sorted(route.methods or ())[0]
+        path = route.path.replace("{", "X_").replace("}", "")
+        anonymous = client.request(method, path, json={})
+        if anonymous.status_code != 401:
+            offenders.append(f"anon {method} {route.path} -> {anonymous.status_code}")
+        non_admin = client.request(
+            method,
+            path,
+            json={},
+            headers={"Cookie": f"{SESSION_COOKIE}={session_token}"},
+        )
+        if 200 <= non_admin.status_code < 300 or non_admin.status_code == 500:
+            offenders.append(f"non-admin {method} {route.path} -> {non_admin.status_code}")
+    assert offenders == [], "Outsider reached an admin route:\n" + "\n".join(offenders)

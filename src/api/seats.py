@@ -48,6 +48,10 @@ class Identity:
     member_id: str | None = None
     bot: bool = False
     """Runner bota (``api/bot_runner``): aktor = nagłówek ``X-Actor-Id`` (miejsce bota)."""
+    account_id: int | None = None
+    """Login account behind the request (T-0832); ``None`` = no account session."""
+    admin: bool = False
+    """The login account is an admin account (T-0832)."""
     spectator: bool = False
     """Watching a running game without a seat (T-0471): seatless observer identity.
 

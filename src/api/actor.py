@@ -55,6 +55,27 @@ def require_host(request: Request) -> None:
         raise ActorError("Only the host can do this.")
 
 
+def require_admin(request: Request) -> None:
+    """Admin account tools (T-0832): invites, blocking, password resets.
+
+    Local/trusted mode (no network) is the host computer operating its own
+    server, so it passes; in network/public mode only an admin login account
+    does — a seat token or the loopback origin alone never grants it.
+    """
+    identity = identity_of(request)
+    if identity.network and not identity.admin:
+        raise ActorError("Only an admin account can do this.")
+
+
+def account_public() -> None:
+    """Marker for the public account routes (register/login/logout, T-0832).
+
+    Does not touch ``GameState``; the routes are reachable without a session
+    (the middleware passes them as public). The guard in
+    ``tests/test_actor_guard.py`` allows this marker only for ``/account/*``.
+    """
+
+
 def require_view(request: Request, player_id: str | None) -> None:
     """GET z prywatnymi danymi gracza: w sieci tylko własne (host-operator widzi wszystko)."""
     identity = identity_of(request)
@@ -107,6 +128,12 @@ ActorId = Annotated[str | None, Depends(get_actor)]
 
 HostOnly = Depends(require_host)
 """Zależność trasy (``dependencies=[HostOnly]``): akcja operatora/hosta."""
+
+AdminOnly = Depends(require_admin)
+"""Zależność trasy (``dependencies=[AdminOnly]``): narzędzie konta admina (T-0832)."""
+
+AccountPublic = Depends(account_public)
+"""Zależność trasy: publiczna operacja konta bez aktora i bez roli (T-0832)."""
 
 
 def public_join() -> None:

@@ -10,12 +10,14 @@ Struktura warstw i konwencje: docs/ARCHITEKTURA_KODU.md.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import random
 import re
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from dataclasses import replace as dataclass_replace
 from pathlib import Path
 
 from fastapi import FastAPI, Request
@@ -29,6 +31,7 @@ from starlette.websockets import WebSocket, WebSocketDisconnect
 
 from src import config
 from src.api import presence
+from src.api.accounts import DEFAULT_ACCOUNTS_PATH, SESSION_COOKIE, AccountStore
 from src.api.actor import ACTOR_HEADER
 from src.api.bot_runner import EXPECTED_SEQ_HEADER, BotOverride, BotRunner
 from src.api.connection_manager import ConnectionManager
@@ -36,6 +39,9 @@ from src.api.context import MAP_META_KEY, SEATS_META_KEY, AppContext
 from src.api.demo_map import build_demo_grid
 from src.api.lobby_discovery import LobbyDiscovery, build_ad
 from src.api.playtest_watch import REQUEST_BODY_LIMIT, RequestInfo, current_request
+from src.api.routers import (
+    accounts as accounts_routes,
+)
 from src.api.routers import (
     action_cards,
     agenda,
@@ -104,6 +110,8 @@ from src.core.registry import StaticDataRegistry
 
 _LOOPBACK = {"127.0.0.1", "::1", "localhost", "::ffff:127.0.0.1", "testclient"}
 _MUTATING_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+_ACCOUNT_PATHS = re.compile(r"^/(account|admin)(/|$)")
+"""Login/admin routes (T-0832): never under the game lock, never capture-recorded."""
 
 
 def _request_body(raw: bytes, *, truncated: bool) -> object:
@@ -131,7 +139,13 @@ class _PlaytestRequestCapture:
         self.app = app
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] != "http" or scope["method"] not in _MUTATING_METHODS:
+        if (
+            scope["type"] != "http"
+            or scope["method"] not in _MUTATING_METHODS
+            or _ACCOUNT_PATHS.match(scope["path"])
+        ):
+            # /account/* and /admin/* bodies carry passwords and invite tokens:
+            # they are never recorded into playtest reports (T-0832 attempt 2).
             await self.app(scope, receive, send)
             return
         service = scope["app"].state.ctx.service
@@ -215,6 +229,7 @@ def create_app(
     public: bool = False,
     host_token: str | None = None,
     saves_dir: Path | None = None,
+    accounts_path: Path | str | None = None,
     bug_reports_dir: Path | None = None,
     lab_dir: Path | None = None,
     bots: bool = False,
@@ -237,6 +252,9 @@ def create_app(
             tokenless request is treated as remote; implies ``network``.
         host_token: Stały token hosta (domyślnie losowy; ``seats.host_token`` po starcie).
         saves_dir: Katalog zapisów (nowa gra = nowy plik, „Load game"); ``None`` = wyłączone.
+        accounts_path: SQLite account store (T-0832); default
+            ``saves_dir/accounts.sqlite`` (outside the ``*.db`` save glob, same file the
+            ``create-admin`` CLI uses) when a saves dir is set, else in-memory.
         bug_reports_dir: Katalog zgłoszeń „Report bug" (na dysku hosta); ``None`` = wyłączone.
         lab_dir: Card lab (T-0281): saves frozen at the "component is usable" moment plus their
             ``index.json``; default ``fuzz_reports/lab`` (git-ignored).
@@ -272,6 +290,15 @@ def create_app(
         now=service.now,  # one clock for resolve/load/watch expiry (T-0512 attempt 2)
         game_in_progress=bool(service.current_state().players),
     )
+    # Accounts (T-0832): login identity only — seat tokens stay the in-game layer.
+    # The server entry point passes ``saves_dir``, so the store lands in
+    # ``saves/accounts.sqlite`` and survives a restart; tests inject a temp path.
+    account_store = AccountStore(
+        accounts_path
+        if accounts_path is not None
+        else (saves_dir / DEFAULT_ACCOUNTS_PATH.name if saves_dir is not None else ":memory:"),
+        now=service.now,
+    )
     demo_grid = _restore_grid(event_store) or build_demo_grid(reg)
 
     @asynccontextmanager
@@ -291,6 +318,7 @@ def create_app(
             if runner is not None:
                 await runner.stop()
             service.close()
+            account_store.close()
 
     app = FastAPI(
         title="Custodian Engine API",
@@ -360,7 +388,7 @@ def create_app(
     _lobby_paths = re.compile(r"^/lobby(/join|/watch)?$")
     _public_paths = re.compile(
         r"^/(static|components|rules|factions|engine/config|timing-specs|network/me|audio/manifest"
-        r"|lobbies|docs|redoc|openapi\.json)(/|$)"
+        r"|account|lobbies|docs|redoc|openapi\.json)(/|$)"
     )
 
     # Okno hold-play (RULES.md 53.6): gdy zagrana karta czeka na Sabotage, reszta gry stoi - akcje
@@ -377,7 +405,7 @@ def create_app(
     # "Load game" - a table operation, not a player's move inside an open window. The rest is
     # still gated by ``_held_allowed``.
     _never_blocked = re.compile(
-        r"^/(chat|bug-report|lobby|network|saves|lab)(/|$)"
+        r"^/(chat|bug-report|lobby|network|saves|lab|account|admin)(/|$)"
     )
 
     @app.middleware("http")
@@ -420,6 +448,33 @@ def create_app(
             request.headers.get("x-forwarded-for"), request.client
         )
         identity = seats.resolve(token, local=local)
+        # Account session (T-0832): a login identity layered ON the seat identity —
+        # a seat token still decides the player, the account adds who is logged in.
+        # In public/network mode an account alone is a seatless lobby identity
+        # (never host unless admin: admins carry host rights until tables, T-0834);
+        # local play stays login-free (``LOCAL``), merely noting the account.
+        # Read-only JOIN off the event loop: no lock wait, no write transaction here.
+        session_cookie = request.cookies.get(SESSION_COOKIE, "")
+        account = (
+            await asyncio.to_thread(account_store.resolve_session, session_cookie)
+            if session_cookie
+            else None
+        )
+        if account is not None:
+            if identity is None and seats.network:
+                identity = Identity(
+                    network=True,
+                    account_id=account.id,
+                    admin=account.is_admin,
+                    host=account.is_admin,
+                )
+            elif identity is not None:
+                identity = dataclass_replace(
+                    identity,
+                    account_id=account.id,
+                    admin=account.is_admin,
+                    host=identity.host or (account.is_admin and seats.network),
+                )
         if identity is None:
             path = request.url.path
             lobby_public = seats.network and _lobby_paths.search(path)
@@ -454,6 +509,9 @@ def create_app(
                 request.method == "POST"
                 and author
                 and not identity.bot
+                # /account/* and /admin/* are not game actions and run outside the
+                # game lock: committing presence here would race concurrent moves.
+                and not _ACCOUNT_PATHS.match(request.url.path)
                 and not request.url.path.endswith("/reaction-pause/release")
                 and not request.url.path.endswith("/action-card/held/release")
                 and response.status_code < 400
@@ -477,7 +535,10 @@ def create_app(
     async def _game_lock(
         request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
-        if request.method in _MUTATING_METHODS:
+        # /account/* and /admin/* (T-0832) mutate only the account store: they run
+        # outside the game lock (no settle, no seq check), so scrypt-paced account
+        # traffic never queues behind — or blocks — game moves.
+        if request.method in _MUTATING_METHODS and not _ACCOUNT_PATHS.match(request.url.path):
             ctx = request.app.state.ctx
             path = request.url.path
             # Zegar serwera: hold-play, pauza ochronna i boosty po czasie (RULES.md 54.10-54.15)
@@ -536,6 +597,7 @@ def create_app(
         milty_rng=milty_rng,
     )
     app.state.ctx = ctx
+    app.state.accounts = account_store
     app.state.public = public
     # UDP lobby discovery (RULES.md 44.5b): only when a port was given (never in tests).
     # ``build_ad`` reads the seat registry lazily, so replies always describe the live lobby.
@@ -605,6 +667,7 @@ def create_app(
     app.include_router(player_undo.router)
     app.include_router(offers.router)
     app.include_router(technology.router)
+    app.include_router(accounts_routes.router)
     app.include_router(network_routes.router)
     app.include_router(lobby_milty.router)
     app.include_router(bug_report.router)

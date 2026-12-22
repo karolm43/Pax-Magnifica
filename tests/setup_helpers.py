@@ -90,6 +90,19 @@ def finish_setup(client: TestClient) -> None:
     raise AssertionError("Setup did not finish.")
 
 
+class Clock:
+    """Injectable test clock (T-0832): callable returning a manually advanced time."""
+
+    def __init__(self, start: float = 1_000_000.0) -> None:
+        self.now = start
+
+    def __call__(self) -> float:
+        return self.now
+
+    def advance(self, seconds: float) -> None:
+        self.now += seconds
+
+
 ApiClientFactory = Callable[[ASGIApp], TestClient]
 
 # Clients whose portal is still open; the root conftest closes whatever a test leaves open.

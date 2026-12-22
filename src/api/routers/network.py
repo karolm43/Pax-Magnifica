@@ -59,6 +59,10 @@ class NetworkMe(BaseModel):
     name: str | None = None
     spectator: bool = False
     """``True`` when watching a running game without a seat (T-0471): read-only."""
+    account: bool = False
+    """``True`` when logged in with an account (T-0832); says nothing about seats."""
+    admin: bool = False
+    """``True`` when the logged-in account is an admin account (T-0832)."""
 
 
 @router.get("/network/me", response_model=NetworkMe)
@@ -66,13 +70,22 @@ def get_me(request: Request, ctx: AppContext = Depends(get_ctx)) -> NetworkMe:
     """Kim jest ten klient (publiczne: anonim w sieci → ``authenticated=False``)."""
     identity = identity_of(request)
     if not identity.network:
-        return NetworkMe(network=False, authenticated=True, host=True)
+        return NetworkMe(
+            network=False,
+            authenticated=True,
+            host=True,
+            account=identity.account_id is not None,
+            admin=identity.admin,
+        )
     member = next(
         (m for m in ctx.seats.members() if m.member_id == identity.member_id), None
     )
     watcher = next(
         (m for m in ctx.seats.spectators() if m.member_id == identity.member_id), None
     )
+    # `authenticated` keeps its game-token meaning (host / seat / lobby member /
+    # spectator): frontend push/start flows read it as "has a game token". The
+    # account login is reported separately (T-0832 attempt 3).
     authenticated = (
         identity.host
         or identity.player_id is not None
@@ -88,6 +101,8 @@ def get_me(request: Request, ctx: AppContext = Depends(get_ctx)) -> NetworkMe:
         member_id=identity.member_id,
         name=found.name if found is not None else None,
         spectator=identity.spectator,
+        account=identity.account_id is not None,
+        admin=identity.admin,
     )
 
 
