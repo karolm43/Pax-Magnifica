@@ -13,7 +13,8 @@ Blok orchestratora 2026-12-22 wieczorem. T-0871 domknięte; gałąź `ui-refacto
 
 ## Decyzje
 - T-0836: nie commitować kodu jak jest — dołączenie do stołu nie działa, gdy serwer odpowiada z normalnym opóźnieniem (testy tego nie łapią); blokuje T-0837, T-0839, T-0841, T-0842.
-- T-0871: konta sprawdzane przy otwieraniu zapisu, nie przez przepisywanie zamkniętych zapisów; nieczytelna lub pusta baza kont zostawia wszystkich. używa wolnego ponawiania 10-60 s zamiast zatrzymania.
+- T-0871: konta sprawdzane przy otwieraniu zapisu, nie przez przepisywanie zamkniętych zapisów; nieczytelna lub pusta baza kont zostawia wszystkich.
+- T-0836: zamknięcie WebSocket 4404 używa wolnego ponawiania 10-60 s zamiast zatrzymania.
 - T-0871: znany limit — reset hasła na już zamkniętym stole zostawia miejsce w zapisie; wymagany restart backendu. Do rozstrzygnięcia: czy `scripts/ui_refactor_dev.mjs` zostaje w repo; uwaga: przy 1366x768 menu dwóch kart strategii zasłania ikonę własnego przycisku.
 
 ## Otwarte pytania
