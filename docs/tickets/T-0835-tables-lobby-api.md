@@ -35,6 +35,15 @@ runs the table. The lobby shows who is online and has its own chat.
 - Guard: new mutating routes take `actor: ActorId` / account identity (`tests/test_actor_guard.py`).
 - Carried over from the T-0832 review: once an account is linked to a seat, blocking or deleting the account must
   also invalidate its seat tokens and close its live WebSockets at every table (test in `tests/test_tables_api.py`).
+- **Required, carried over from the T-0834 reviews (user decision 2026-12-22)**, all in `src/api/tables.py` unless noted:
+  1. A close that timed out can be retried: keep the table reachable while it is closing, so a later `close()` /
+     `close_soon()` finishes it and releases the id and its owners. Never close the store under a live request.
+  2. `close_soon()` drops its tracked handle when it is done, and schedules and registers it under the lock, so `stop()`
+     can never miss a close that is in flight. One scheduling path instead of two, if that stays simple.
+  3. `close_soon()` during a running `close()` joins it instead of raising.
+  4. A WebSocket connecting while its table closes gets a clean close code, not an unhandled error (`src/api/app.py`).
+  5. `DELETE /tables/{id}` calls `close_soon()`, never `close()` (deadlock on the table's own game lock).
+  Each with a test in `tests/test_tables.py`.
 
 ## Steps
 

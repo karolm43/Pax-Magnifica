@@ -29,7 +29,7 @@ from fastapi import FastAPI
 
 from src.api.actor import ACTOR_HEADER
 from src.api.bot_http import request_for
-from src.api.context import AppContext
+from src.api.context import TABLE_HEADER, AppContext
 from src.api.seats import SEAT_TOKEN_HEADER
 from src.core.actor import describe_wait_reasons, format_wait_reasons
 from src.core.game_state import ControlType, GameState
@@ -188,6 +188,8 @@ class BotRunner:
         ctx: AppContext,
         config: BotConfig,
         *,
+        table_id: str | None = None,
+        max_workers: int | None = None,
         tick_s: float = 1.0,
         sleep: Sleep = asyncio.sleep,
         clock: Callable[[], float] = time.monotonic,
@@ -195,12 +197,17 @@ class BotRunner:
         self.app = app
         self.ctx = ctx
         self.config = config
+        # The table this runner plays for: its self-POSTs carry ``X-Table-Id`` (T-0834).
+        self.table_id = table_id
         self.tick_s = tick_s
         self._sleep = sleep
         self._clock = clock
         # The combat round of the last bot combat roll and when it was posted (pacing).
         self._last_roll: tuple[tuple[str, str, int, bool], float] | None = None
         workers = config.workers or max(1, (os.cpu_count() or 2) - 1)
+        if max_workers is not None:
+            workers = min(workers, max(1, max_workers))
+        self.workers = workers
         # The registry is refreshed in ``step`` (the current game's one, variants included);
         # the clock is injected - ``engine/`` never reads the time itself (RULES.md 65.5).
         self.executor = Executor(
@@ -398,6 +405,8 @@ class BotRunner:
     async def _post(self, action: Action, seq: int | None) -> bool:
         path, body = request_for(action)
         headers = {ACTOR_HEADER: action.player_id, SEAT_TOKEN_HEADER: self.ctx.seats.bot_token}
+        if self.table_id is not None:
+            headers[TABLE_HEADER] = self.table_id
         if seq is not None:
             headers[EXPECTED_SEQ_HEADER] = str(seq)
         status, raw = await asgi_post(self.app, path, body, headers)

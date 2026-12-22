@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import base64
 import json
+import threading
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
 from src.api.app import create_app
-from src.api.bug_reports import decode_png
+from src.api.bug_reports import BugReportInput, decode_png, write_bug_report
 from src.api.seats import SEAT_TOKEN_HEADER
 from src.core.event_store import EventStore
 from src.core.game_state import GameState, Phase, PlayerState
@@ -117,3 +118,36 @@ def test_decode_png_rejects_other_formats() -> None:
     with pytest.raises(ValueError):
         decode_png("data:image/jpeg;base64," + base64.b64encode(b"x").decode())
     assert decode_png(PNG_URL) == PNG_1PX
+
+
+def test_concurrent_reports_at_one_moment_get_distinct_folders(tmp_path: Path) -> None:
+    """Two tables writing the same second/actor race nothing: folders are claimed atomically."""
+    workers = 8
+    barrier = threading.Barrier(workers)
+    folders: list[Path] = []
+    errors: list[BaseException] = []
+
+    def write() -> None:
+        barrier.wait(timeout=5)
+        try:
+            folders.append(
+                write_bug_report(
+                    tmp_path,
+                    state=_state(),
+                    actor="p1",
+                    report=BugReportInput("concurrent", None, {}),
+                    now=1_700_000_000,
+                )
+            )
+        except BaseException as exc:  # noqa: BLE001 - reported below
+            errors.append(exc)
+
+    threads = [threading.Thread(target=write) for _ in range(workers)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=10)
+    assert errors == []
+    assert len(folders) == workers
+    assert len(set(folders)) == workers
+    assert all((folder / "report.md").is_file() for folder in folders)

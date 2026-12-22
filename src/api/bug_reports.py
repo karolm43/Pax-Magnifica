@@ -174,12 +174,15 @@ def write_bug_report(
     created = datetime.fromtimestamp(now, tz=UTC)
     base = f"{created:%Y-%m-%d_%H-%M-%S}_{_slug(actor or 'host')}"
     root.mkdir(parents=True, exist_ok=True)
-    folder = root / base
-    suffix = 2
-    while folder.exists():
-        folder = root / f"{base}_{suffix}"
-        suffix += 1
-    folder.mkdir()
+    suffix = 1
+    while True:
+        folder = root / (base if suffix == 1 else f"{base}_{suffix}")
+        try:
+            folder.mkdir()
+        except FileExistsError:
+            suffix += 1
+            continue
+        break
 
     reporter = _reporter_label(state, actor)
     (folder / REPORT_FILE).write_text(

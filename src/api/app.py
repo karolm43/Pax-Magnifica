@@ -15,8 +15,9 @@ import json
 import random
 import re
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from dataclasses import replace as dataclass_replace
 from pathlib import Path
 
@@ -25,6 +26,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.datastructures import Headers, QueryParams
 from starlette.responses import Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from starlette.websockets import WebSocket, WebSocketDisconnect
@@ -35,7 +37,14 @@ from src.api.accounts import DEFAULT_ACCOUNTS_PATH, SESSION_COOKIE, AccountStore
 from src.api.actor import ACTOR_HEADER
 from src.api.bot_runner import EXPECTED_SEQ_HEADER, BotOverride, BotRunner
 from src.api.connection_manager import ConnectionManager
-from src.api.context import MAP_META_KEY, SEATS_META_KEY, AppContext
+from src.api.context import (
+    DEFAULT_TABLE_ID,
+    MAP_META_KEY,
+    SEATS_META_KEY,
+    UNKNOWN_TABLE_DETAIL,
+    AppContext,
+    table_optional_request,
+)
 from src.api.demo_map import build_demo_grid
 from src.api.lobby_discovery import LobbyDiscovery, build_ad
 from src.api.playtest_watch import REQUEST_BODY_LIMIT, RequestInfo, current_request
@@ -100,6 +109,11 @@ from src.api.seats import (
     current_identity,
 )
 from src.api.state_service import StateService
+from src.api.tables import (
+    DEFAULT_CLOSE_TIMEOUT,
+    TABLE_CLOSE_CODE,
+    TableRegistry,
+)
 from src.core import card_hold, error_text, reaction_prefs
 from src.core.actor import ActorError
 from src.core.event_store import EventStore
@@ -112,6 +126,62 @@ _LOOPBACK = {"127.0.0.1", "::1", "localhost", "::ffff:127.0.0.1", "testclient"}
 _MUTATING_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 _ACCOUNT_PATHS = re.compile(r"^/(account|admin)(/|$)")
 """Login/admin routes (T-0832): never under the game lock, never capture-recorded."""
+
+
+@dataclass(frozen=True)
+class _TableAccess:
+    """Table resolution result shared by HTTP and WebSocket (T-0834 item 1)."""
+
+    ctx: AppContext | None
+    identity: Identity | None = None
+    token: str | None = None
+    table_id: str | None = None
+    denial: str | None = None
+    """``"unauthorized"`` (401 / 4401) or ``"unknown"`` (404 / 4404), else ``None``."""
+
+
+def _table_ctx_from_request(request: Request) -> AppContext | None:
+    """The request's table context, or ``None`` for an unknown table id."""
+    tables: TableRegistry | None = getattr(request.app.state, "tables", None)
+    if tables is None:
+        ctx: AppContext = request.app.state.ctx
+        return ctx
+    table = tables.entry(tables.request_table_id(request.headers, request.query_params))
+    if table is None and table_optional_request(request.method, request.url.path):
+        table = tables.default_table
+    return None if table is None else table.ctx
+
+
+def _middleware_ctx(request: Request) -> AppContext | None:
+    """Request's table context; account/admin and static data stay table-independent."""
+    if _ACCOUNT_PATHS.match(request.url.path) or table_optional_request(
+        request.method, request.url.path
+    ):
+        tables: TableRegistry | None = getattr(request.app.state, "tables", None)
+        if tables is not None:
+            return tables.default_ctx
+        ctx: AppContext = request.app.state.ctx
+        return ctx
+    return _table_ctx_from_request(request)
+
+
+def _unknown_table_response() -> JSONResponse:
+    return JSONResponse(status_code=404, content={"detail": UNKNOWN_TABLE_DETAIL})
+
+
+def _scope_table_ctx(scope: Scope) -> AppContext | None:
+    """Table context for a raw ASGI scope (the request-capture middleware)."""
+    app = scope["app"]
+    tables: TableRegistry | None = getattr(app.state, "tables", None)
+    if tables is None:
+        ctx: AppContext = app.state.ctx
+        return ctx
+    headers = Headers(raw=scope.get("headers") or [])
+    query = QueryParams(scope.get("query_string") or b"")
+    table = tables.entry(tables.request_table_id(headers, query))
+    if table is None:
+        return tables.default_ctx
+    return table.ctx
 
 
 def _request_body(raw: bytes, *, truncated: bool) -> object:
@@ -148,8 +218,8 @@ class _PlaytestRequestCapture:
             # they are never recorded into playtest reports (T-0832 attempt 2).
             await self.app(scope, receive, send)
             return
-        service = scope["app"].state.ctx.service
-        if not service.playtest_watch_active:
+        ctx = _scope_table_ctx(scope)
+        if ctx is None or not ctx.service.playtest_watch_active:
             await self.app(scope, receive, send)
             return
         buffered: list[Message] = []
@@ -239,6 +309,7 @@ def create_app(
     discovery_port: int | None = None,
     public_port: int = 8000,
     release: bool = False,
+    close_timeout: float = DEFAULT_CLOSE_TIMEOUT,
 ) -> FastAPI:
     """Fabryka aplikacji FastAPI (wstrzykiwalna dla testów).
 
@@ -272,13 +343,15 @@ def create_app(
         release: Shipped bundle mode (``packaging/launcher.py``): the API explorer
             (``/docs``, ``/redoc``, ``/openapi.json``) is not exposed. Development (default)
             keeps it.
+        close_timeout: Bounded timeout shared by the game-lock wait and the in-flight HTTP
+            drain when closing/stopping a table (T-0834); on timeout the table id is logged,
+            sockets close and the store stays open.
     """
     reg = registry if registry is not None else StaticDataRegistry()
+    now_fn = now or time.time
     event_store = store if store is not None else EventStore()
     manager = ConnectionManager()
-    service = StateService(
-        event_store, manager, initial_state=initial_state, now=now or time.time
-    )
+    service = StateService(event_store, manager, initial_state=initial_state, now=now_fn)
     # Miejsca przy stole / lobby — wznowione z pliku partii (RULES.md 44.4). Zapis idzie przez
     # serwis, bo bieżący plik partii zmienia się w trakcie (nowa gra, „Load game").
     seats = SeatRegistry(
@@ -301,12 +374,22 @@ def create_app(
     )
     demo_grid = _restore_grid(event_store) or build_demo_grid(reg)
 
+    def restore_grid(saved: EventStore) -> HexGrid:
+        """The table's saved map, or the demo grid before the game has one."""
+        return _restore_grid(saved) or build_demo_grid(reg)
+
+    # The bot settings of this server process, BEFORE any per-variant registry exists: the
+    # command line's overlay (``--bot``) or the file's config. Both the runner and ``/game/new``
+    # read this one value, so a game with variant modules gets the same autonomy and weights.
+    bot_config = bot_config if bot_config is not None else reg.engine_config.bot
+    if bot_override is not None:
+        bot_config = bot_override.apply(bot_config)
+
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-        runner = app.state.bot_runner
+        tables = app.state.tables
         discovery = app.state.ctx.discovery
-        if runner is not None:
-            await runner.start()
+        await tables.start()
         # Lobby browser (RULES.md 44.5b): answer UDP queries while the server runs.
         if discovery is not None:
             discovery.start()
@@ -315,9 +398,7 @@ def create_app(
         finally:
             if discovery is not None:
                 discovery.stop()
-            if runner is not None:
-                await runner.stop()
-            service.close()
+            await tables.stop()
             account_store.close()
 
     app = FastAPI(
@@ -329,6 +410,103 @@ def create_app(
         redoc_url=None if release else "/redoc",
         openapi_url=None if release else "/openapi.json",
     )
+    tables = TableRegistry(
+        app,
+        registry=reg,
+        now=now_fn,
+        restore_grid=restore_grid,
+        bot_config=bot_config,
+        bots=bots,
+        network=network,
+        public=public,
+        host_token=host_token,
+        saves_root=saves_dir,
+        bug_reports_dir=bug_reports_dir,
+        lab_dir=lab_dir,
+        milty_rng=milty_rng,
+        close_timeout=close_timeout,
+    )
+    app.state.tables = tables
+
+    async def _resolve_access(
+        headers: Mapping[str, str],
+        query_params: Mapping[str, str],
+        cookies: Mapping[str, str],
+        *,
+        is_account: bool,
+        local: bool,
+        optional_table: bool,
+    ) -> _TableAccess:
+        """One gate for HTTP and WebSocket: table id, account session, seat identity.
+
+        Public mode: an unknown table is indistinguishable from a known table without a
+        valid credential (``unauthorized``); a valid account session may get ``unknown``.
+        Public static data paths/OPTIONS ignore the table id (``optional_table``); account
+        paths always use the default table (T-0832/T-0834).
+        """
+        token = headers.get(SEAT_TOKEN_HEADER) or query_params.get(TOKEN_QUERY)
+        session_cookie = cookies.get(SESSION_COOKIE, "")
+        account = (
+            await asyncio.to_thread(account_store.resolve_session, session_cookie)
+            if session_cookie
+            else None
+        )
+        if is_account or optional_table:
+            explicit = None if is_account else tables.request_table_id(headers, query_params)
+            table = tables.default_table if explicit is None else tables.entry(explicit)
+            if table is None:
+                table = tables.default_table
+            gate_id: str | None = None
+        else:
+            table_id = tables.request_table_id(headers, query_params)
+            gate_id = table_id
+            table = tables.entry(table_id)
+            if table is None:
+                if public and account is None:
+                    return _TableAccess(None, None, token, table_id, "unauthorized")
+                return _TableAccess(None, None, token, table_id, "unknown")
+        ctx = table.ctx
+        table_seats = ctx.seats
+        identity = table_seats.resolve(token, local=local)
+        # Account session (T-0832): a login identity layered ON the seat identity — a
+        # seat token still decides the player, the account adds who is logged in. In
+        # public/network mode an account alone is a seatless lobby identity; admin
+        # accounts carry host rights on every table (T-0835). Local play stays login-free.
+        if account is not None:
+            if identity is None and table_seats.network:
+                identity = Identity(
+                    network=True,
+                    account_id=account.id,
+                    admin=account.is_admin,
+                    host=account.is_admin,
+                )
+            elif identity is not None:
+                identity = dataclass_replace(
+                    identity,
+                    account_id=account.id,
+                    admin=account.is_admin,
+                    host=identity.host or (account.is_admin and table_seats.network),
+                )
+        if public and gate_id is not None and identity is None:
+            return _TableAccess(ctx, None, token, gate_id, "unauthorized")
+        return _TableAccess(ctx, identity, token, gate_id)
+
+    async def _access_for(request: Request) -> _TableAccess:
+        cached: _TableAccess | None = getattr(request.state, "table_access", None)
+        if cached is not None:
+            return cached
+        path = request.url.path
+        access = await _resolve_access(
+            request.headers,
+            request.query_params,
+            request.cookies,
+            is_account=bool(_ACCOUNT_PATHS.match(path)),
+            local=not public
+            and _is_local(request.headers.get("x-forwarded-for"), request.client),
+            optional_table=table_optional_request(request.method, path),
+        )
+        request.state.table_access = access
+        return access
 
     # SĘDZIA (RULES.md 29): każda nielegalna akcja w ``core`` to ``ValueError``. Routery mapują
     # go na 422 lokalnie; ta siatka bezpieczeństwa robi to samo dla endpointów, które pominęły
@@ -370,11 +548,13 @@ def create_app(
             payload = json.loads(body)
             detail = payload.get("detail") if isinstance(payload, dict) else None
             if isinstance(detail, str):
-                ctx = request.app.state.ctx
-                payload["detail"] = error_text.humanize(
-                    detail, ctx.service.current_state(), ctx.registry
-                )
-                body = json.dumps(payload).encode()
+                ctx = _middleware_ctx(request)
+                if ctx is not None:
+                    ctx.bind_current_context()
+                    payload["detail"] = error_text.humanize(
+                        detail, ctx.service.current_state(), ctx.registry
+                    )
+                    body = json.dumps(payload).encode()
         except (ValueError, AttributeError):
             pass  # nie-JSON albo brak kontekstu gry - oddajemy oryginał
         return Response(
@@ -417,7 +597,10 @@ def create_app(
             and not _never_blocked.search(request.url.path)
             and not _held_allowed.search(request.url.path)
         ):
-            ctx = request.app.state.ctx
+            ctx = _middleware_ctx(request)
+            if ctx is None:
+                return _unknown_table_response()
+            ctx.bind_current_context()
             # A window whose fixed time is up was already resolved by ``settle_due`` inside the
             # game lock (RULES.md 54.11): what is left here is a live window -> refuse the action.
             if ctx.service.current_state().held_play is not None:
@@ -443,87 +626,79 @@ def create_app(
     async def _seat_identity(
         request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
-        token = request.headers.get(SEAT_TOKEN_HEADER) or request.query_params.get(TOKEN_QUERY)
-        local = not public and _is_local(
-            request.headers.get("x-forwarded-for"), request.client
-        )
-        identity = seats.resolve(token, local=local)
-        # Account session (T-0832): a login identity layered ON the seat identity —
-        # a seat token still decides the player, the account adds who is logged in.
-        # In public/network mode an account alone is a seatless lobby identity
-        # (never host unless admin: admins carry host rights until tables, T-0834);
-        # local play stays login-free (``LOCAL``), merely noting the account.
-        # Read-only JOIN off the event loop: no lock wait, no write transaction here.
-        session_cookie = request.cookies.get(SESSION_COOKIE, "")
-        account = (
-            await asyncio.to_thread(account_store.resolve_session, session_cookie)
-            if session_cookie
-            else None
-        )
-        if account is not None:
-            if identity is None and seats.network:
-                identity = Identity(
-                    network=True,
-                    account_id=account.id,
-                    admin=account.is_admin,
-                    host=account.is_admin,
-                )
-            elif identity is not None:
-                identity = dataclass_replace(
-                    identity,
-                    account_id=account.id,
-                    admin=account.is_admin,
-                    host=identity.host or (account.is_admin and seats.network),
-                )
-        if identity is None:
-            path = request.url.path
-            lobby_public = seats.network and _lobby_paths.search(path)
-            if request.method == "OPTIONS" or _public_paths.search(path) or lobby_public:
-                identity = Identity(network=True)  # anonim: tylko dane jawne / dołączenie
-            elif seats.network:
-                return JSONResponse(
-                    status_code=401,
-                    content={"detail": "Join the game from the lobby first."},
-                )
-            else:
-                return JSONResponse(
-                    status_code=403,
-                    content={"detail": "This server is not hosting a network game right now."},
-                )
-        request.state.identity = identity
-        reset = current_identity.set(identity)
-        # Autor kroku historii (Undo gracza, RULES.md 44.7): jak ``actor.get_actor``.
-        if identity.network and not identity.bot:
-            author = identity.player_id
-        else:
-            author = (request.headers.get(ACTOR_HEADER) or "").strip() or None
-        reset_author = current_author.set(author)
+        path = request.url.path
+        access = await _access_for(request)
+        if access.denial == "unauthorized":
+            return JSONResponse(
+                status_code=401,
+                content={"detail": "Join the game from the lobby first."},
+            )
+        if access.denial == "unknown" or access.ctx is None:
+            return _unknown_table_response()
+        ctx = access.ctx
+        if ctx.closing:
+            return _unknown_table_response()
+        ctx.begin_request()
         try:
-            response = await call_next(request)
-            # „I'm back” (RULES.md 54.12 e): akcja gracza w UI zeruje jego strajki AFK. Dopiero po
-            # UDANEJ akcji - żądanie odrzucone (403/422/404) nie zostawia już migawki obecności
-            # (H10; undo-move nie musi jej omijać). Zwolnienie okna po czasie to zegar klienta:
-            # sondy zwalniające pauzy i okna hold-play (co sekundę, bluff 54.13) odpowiadają
-            # 200 ``released: false`` wcześnie/stale (T-0485) i NIE są obecnością gracza.
-            if (
-                request.method == "POST"
-                and author
-                and not identity.bot
-                # /account/* and /admin/* are not game actions and run outside the
-                # game lock: committing presence here would race concurrent moves.
-                and not _ACCOUNT_PATHS.match(request.url.path)
-                and not request.url.path.endswith("/reaction-pause/release")
-                and not request.url.path.endswith("/action-card/held/release")
-                and response.status_code < 400
-            ):
-                current = service.current_state()
-                active = reaction_prefs.with_presence(current, author)
-                if active is not current:
-                    service.replace_state(active, label=reaction_prefs.PRESENCE_LABEL)
-            return response
+            ctx.bind_current_context()
+            table_seats = ctx.seats
+            table_service = ctx.service
+            identity = access.identity
+            if identity is None:
+                lobby_public = table_seats.network and _lobby_paths.search(path)
+                if request.method == "OPTIONS" or _public_paths.search(path) or lobby_public:
+                    identity = Identity(network=True)  # anonim: tylko dane jawne / dołączenie
+                elif table_seats.network:
+                    return JSONResponse(
+                        status_code=401,
+                        content={"detail": "Join the game from the lobby first."},
+                    )
+                else:
+                    return JSONResponse(
+                        status_code=403,
+                        content={
+                            "detail": "This server is not hosting a network game right now."
+                        },
+                    )
+            request.state.identity = identity
+            reset = current_identity.set(identity)
+            # Autor kroku historii (Undo gracza, RULES.md 44.7): jak ``actor.get_actor``.
+            if identity.network and not identity.bot:
+                author = identity.player_id
+            else:
+                author = (request.headers.get(ACTOR_HEADER) or "").strip() or None
+            reset_author = current_author.set(author)
+            try:
+                response = await call_next(request)
+                # „I'm back” (RULES.md 54.12 e): akcja gracza w UI zeruje jego strajki
+                # AFK. Dopiero po UDANEJ akcji - żądanie odrzucone (403/422/404) nie
+                # zostawia już migawki obecności (H10; undo-move nie musi jej omijać).
+                # Zwolnienie okna po czasie to zegar klienta: sondy zwalniające pauzy i
+                # okna hold-play (co sekundę, bluff 54.13) odpowiadają 200
+                # ``released: false`` wcześnie/stale (T-0485) i NIE są obecnością gracza.
+                if (
+                    request.method == "POST"
+                    and author
+                    and not identity.bot
+                    # /account/* and /admin/* are not game actions and run outside the
+                    # game lock: committing presence here would race concurrent moves.
+                    and not _ACCOUNT_PATHS.match(path)
+                    and not path.endswith("/reaction-pause/release")
+                    and not path.endswith("/action-card/held/release")
+                    and response.status_code < 400
+                ):
+                    current = table_service.current_state()
+                    active = reaction_prefs.with_presence(current, author)
+                    if active is not current:
+                        table_service.replace_state(
+                            active, label=reaction_prefs.PRESENCE_LABEL
+                        )
+                return response
+            finally:
+                current_author.reset(reset_author)
+                current_identity.reset(reset)
         finally:
-            current_author.reset(reset_author)
-            current_identity.reset(reset)
+            ctx.end_request()
 
     # N4 — per-game lock: serializuje mutujące żądania HTTP (POST/PUT/PATCH/DELETE), także
     # mutacje w middleware (``_seat_identity``, ``_expire_reaction_pause``, held-play).
@@ -539,7 +714,17 @@ def create_app(
         # outside the game lock (no settle, no seq check), so scrypt-paced account
         # traffic never queues behind — or blocks — game moves.
         if request.method in _MUTATING_METHODS and not _ACCOUNT_PATHS.match(request.url.path):
-            ctx = request.app.state.ctx
+            access = await _access_for(request)
+            if access.denial == "unauthorized":
+                return JSONResponse(
+                    status_code=401,
+                    content={"detail": "Join the game from the lobby first."},
+                )
+            if access.denial == "unknown" or access.ctx is None:
+                return _unknown_table_response()
+            ctx = access.ctx
+            if ctx.closing:
+                return _unknown_table_response()
             path = request.url.path
             # Zegar serwera: hold-play, pauza ochronna i boosty po czasie (RULES.md 54.10-54.15)
             # dosiadają TERAZ, raz, pod lockiem i przed walidacją żądania. ``settle_due`` sam
@@ -547,6 +732,9 @@ def create_app(
             # Trasy obsługujące okno same (release/pas/Sabotage) dostają okno jeszcze otwarte.
             settles_window = not _held_allowed.search(path) and not _never_blocked.search(path)
             async with ctx.game_lock:
+                if ctx.closing:
+                    # Table closed while this request waited for its lock (T-0834).
+                    return _unknown_table_response()
                 # Bind this table's registry/grid before settle_due and the route (T-0833).
                 ctx.bind_current_context()
                 ctx.service.settle_due(
@@ -577,12 +765,6 @@ def create_app(
     )
 
     # Współdzielony kontekst dla routerów (current_grid podmieniany przy load/new game).
-    # The bot settings of this server process, BEFORE any per-variant registry exists: the
-    # command line's overlay (``--bot``) or the file's config. Both the runner and ``/game/new``
-    # read this one value, so a game with variant modules gets the same autonomy and weights.
-    bot_config = bot_config if bot_config is not None else reg.engine_config.bot
-    if bot_override is not None:
-        bot_config = bot_override.apply(bot_config)
     ctx = AppContext(
         service=service,
         manager=manager,
@@ -590,13 +772,16 @@ def create_app(
         current_grid=demo_grid,
         seats=seats,
         saves=SaveManager(saves_dir) if saves_dir is not None else None,
-        restore_grid=lambda s: _restore_grid(s) or build_demo_grid(reg),
+        restore_grid=restore_grid,
         bug_reports_dir=bug_reports_dir,
         bot_config=bot_config,
         lab_dir=lab_dir,
         milty_rng=milty_rng,
+        content_registries=tables.content_registries,
+        content_cache_lock=tables.content_cache_lock,
     )
     app.state.ctx = ctx
+    tables.register_default(ctx, store=event_store)
     app.state.accounts = account_store
     app.state.public = public
     # UDP lobby discovery (RULES.md 44.5b): only when a port was given (never in tests).
@@ -620,8 +805,9 @@ def create_app(
     app.state.demo_grid = demo_grid
     app.state.bot_runner = None
     if bots:
-        runner = BotRunner(app, ctx, ctx.bot_config)
+        runner = BotRunner(app, ctx, ctx.bot_config, table_id=DEFAULT_TABLE_ID)
         service.add_listener(runner.notify)
+        tables.set_runner(DEFAULT_TABLE_ID, runner)
         app.state.bot_runner = runner
 
     # Routery tematyczne (ARCHITEKTURA_KODU.md §4).
@@ -682,23 +868,47 @@ def create_app(
         request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
         response = await call_next(request)
-        await manager.revalidate_if_stale()
+        ctx = _middleware_ctx(request)
+        if ctx is not None:
+            ctx.bind_current_context()
+            await ctx.manager.revalidate_if_stale()
         return response
 
     @app.websocket("/ws")
     async def ws_state(websocket: WebSocket) -> None:
         # Gra sieciowa: token w ``?token=`` (przeglądarka nie ustawi nagłówka WebSocketu).
-        token = websocket.query_params.get(TOKEN_QUERY)
         local = not public and _is_local(
             websocket.headers.get("x-forwarded-for"), websocket.client
         )
-        identity = seats.resolve(token, local=local)
-        if identity is None:
+        access = await _resolve_access(
+            websocket.headers,
+            websocket.query_params,
+            websocket.cookies,
+            is_account=False,
+            local=local,
+            optional_table=False,
+        )
+        if access.denial == "unknown":
+            # Unknown table: a clean application close (accept first, like 4401).
+            await websocket.accept()
+            await websocket.close(code=TABLE_CLOSE_CODE)
+            return
+        table_ctx = access.ctx
+        identity = access.identity
+        token = access.token
+        if (
+            access.denial == "unauthorized"
+            or table_ctx is None
+            or identity is None
+        ):
             # Accept first: a close before accept is an HTTP handshake failure
             # (the browser then sees 1006, not the 4401 backoff code).
             await websocket.accept()
             await websocket.close(code=4401)
             return
+        table_ctx.bind_current_context()
+        manager = table_ctx.manager
+        service = table_ctx.service
         await manager.connect(
             websocket, identity, token=token if identity.network else None, local=local
         )
@@ -706,6 +916,7 @@ def create_app(
         # This seat has a pointer on the table: its disconnect must clear it (RULES.md 44.8).
         announced = False
         try:
+            table_ctx.bind_current_context()
             await websocket.send_json(service.envelope(identity).model_dump(mode="json"))
             while True:
                 # Klient nie wysyła komend w tym bloku poza wskazaniem kursora (RULES.md 44.8).
@@ -726,8 +937,15 @@ def create_app(
         finally:
             leaving = manager.identity_of(websocket)
             manager.disconnect(websocket)
-            if announced and leaving is not None and leaving.player_id is not None:
+            if (
+                announced
+                and leaving is not None
+                and leaving.player_id is not None
+                and not manager.has_player(leaving.player_id)
+            ):
                 # The hand disappears from the others' boards with the pointer (44.8 "Leaving").
+                # A second live socket of the same seat (StrictMode remount/reconnect) keeps
+                # its own pointer (T-0834 item 9).
                 await manager.relay(websocket, presence.Presence(None).payload(leaving.player_id))
 
     # Static (assety danych JSON).

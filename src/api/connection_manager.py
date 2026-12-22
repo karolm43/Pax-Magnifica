@@ -68,6 +68,22 @@ class ConnectionManager:
         """Usuwa połączenie z rejestru (bez zamykania)."""
         self._connections.pop(websocket, None)
 
+    async def close_all(self, *, code: int = 1001) -> None:
+        """Closes every live socket with ``code`` and drops it (table close, T-0834)."""
+        for websocket in list(self._connections):
+            self.disconnect(websocket)
+            try:
+                await _close(websocket, code=code)
+            except Exception:  # noqa: BLE001 - one broken socket must not stop the rest
+                pass
+
+    def has_player(self, player_id: str) -> bool:
+        """Whether any live connection carries ``player_id`` (a remount still online)."""
+        return any(
+            connection.identity.player_id == player_id
+            for connection in self._connections.values()
+        )
+
     def _identity_for(self, connection: _Connection) -> Identity | None:
         """Przelicza tożsamość; token miejsca MUSI nadal działać (bez fallbacku hosta)."""
         assert self._resolve is not None

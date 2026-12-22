@@ -18,14 +18,17 @@ Aby zmienić samą mapę (np. dołożenie kafelka domowego), router pracuje na k
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import random
+import re
 import secrets
+import threading
 from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from fastapi import Request
+from fastapi import HTTPException, Request
 
 from src.api.connection_manager import ConnectionManager
 from src.api.saves import SaveManager
@@ -46,6 +49,29 @@ from src.core.registry import StaticDataRegistry
 
 if TYPE_CHECKING:
     from src.api.lobby_discovery import LobbyDiscovery
+
+DEFAULT_TABLE_ID = "default"
+"""Id of the main table: no table named means this one (local play, the exe)."""
+
+TABLE_HEADER = "X-Table-Id"
+"""HTTP transport of the table id (header wins over the query param)."""
+
+TABLE_QUERY = "table"
+"""Query transport of the table id (HTTP fallback and the WebSocket, T-0834)."""
+
+UNKNOWN_TABLE_DETAIL = "Unknown table."
+"""404 detail for a table id the registry does not know (HTTP and WebSocket close)."""
+
+TABLE_OPTIONAL_PATHS = re.compile(
+    r"^/(static|components|rules|factions|engine/config|timing-specs|audio/manifest"
+    r"|docs|redoc|openapi\.json)(/|$)"
+)
+"""Public static data and OPTIONS preflights never fail because a table id is unknown."""
+
+
+def table_optional_request(method: str, path: str) -> bool:
+    """Whether an unknown table id is ignored (static data, OPTIONS) or 404s."""
+    return method == "OPTIONS" or bool(TABLE_OPTIONAL_PATHS.match(path))
 
 SEATS_META_KEY = "seats"
 """Klucz metadanej partii: miejsca, lobby i tokeny (``SeatRegistry.to_json``)."""
@@ -73,6 +99,8 @@ class AppContext:
         bot_config: BotConfig | None = None,
         lab_dir: Path | None = None,
         milty_rng: Callable[[], random.Random] | None = None,
+        content_registries: dict[str, StaticDataRegistry] | None = None,
+        content_cache_lock: threading.Lock | None = None,
     ) -> None:
         self.service = service
         # The bot settings of THIS server process: the file's ``BotConfig``, or the command
@@ -115,14 +143,64 @@ class AppContext:
         # Rejestr danych bez zestawu treści + rejestry per zestaw (budowane leniwie, raz na
         # zestaw). ``registry`` zwraca rejestr BIEŻĄCEJ gry.
         self._base_registry = registry
-        self._content_registries: dict[str, StaticDataRegistry] = {
-            registry.content_set: registry
-        }
+        # Tables of one server share one content-set cache (T-0834); ``None`` keeps the
+        # context standalone (tests/scripts).
+        self._content_registries: dict[str, StaticDataRegistry] = (
+            content_registries
+            if content_registries is not None
+            else {registry.content_set: registry}
+        )
+        self._content_cache_lock = content_cache_lock or threading.Lock()
+        # Set by ``TableRegistry.close``/``close_soon`` before draining requests: a
+        # request arriving after this is refused with the unknown-table answer (T-0834).
+        self.closing = False
+        # HTTP requests currently bound to this table (reads included; WebSockets do not
+        # count). ``TableRegistry`` drains them before closing the store (T-0834).
+        self._in_flight = 0
+        self._drained_waiters: list[asyncio.Future[None]] = []
         self._grid = current_grid
         # Cache siatki zsynchronizowanej ze stanem: ``(seq, grid)``. Nowy wpis na każdy
         # ``current_seq`` — czytelnicy nigdy nie widzą grafu w trakcie ``build_edges`` (H10).
         self._grid_cache: tuple[int | None, HexGrid] | None = None
         self.bind_current_context()
+
+    @property
+    def in_flight(self) -> int:
+        """HTTP requests bound to this table that have not finished yet (T-0834)."""
+        return self._in_flight
+
+    def begin_request(self) -> None:
+        """Mark one HTTP request in flight (called from the request middleware)."""
+        self._in_flight += 1
+
+    def end_request(self) -> None:
+        """Finish an HTTP request; wakes ``wait_drained`` when the last one leaves."""
+        self._in_flight = max(0, self._in_flight - 1)
+        if self._in_flight == 0 and self._drained_waiters:
+            waiters, self._drained_waiters = self._drained_waiters, []
+            for waiter in waiters:
+                if not waiter.done():
+                    waiter.set_result(None)
+
+    async def wait_drained(self, *, timeout: float) -> bool:
+        """Wait at most ``timeout`` seconds for all in-flight HTTP requests to finish.
+
+        Returns ``True`` when drained (also with none in flight), ``False`` on timeout.
+        """
+        if self._in_flight == 0:
+            return True
+        if timeout <= 0:
+            return False
+        waiter: asyncio.Future[None] = asyncio.get_running_loop().create_future()
+        self._drained_waiters.append(waiter)
+        try:
+            async with asyncio.timeout(timeout):
+                await waiter
+        except TimeoutError:
+            with contextlib.suppress(ValueError):
+                self._drained_waiters.remove(waiter)
+            return False
+        return True
 
     def bind_current_context(self) -> None:
         """Bind this table's registry and grid provider in the current task context (T-0833).
@@ -162,13 +240,14 @@ class AppContext:
         if not isinstance(content_set, str):
             content_set = variants.PAX if content_set else variants.OFFICIAL
         key = variants.validate_content_set(content_set)
-        found = self._content_registries.get(key)
-        if found is None:
-            found = StaticDataRegistry(
-                enabled_sources=sorted(self._base_registry.enabled_sources),
-                content_set=key,
-            )
-            self._content_registries[key] = found
+        with self._content_cache_lock:
+            found = self._content_registries.get(key)
+            if found is None:
+                found = StaticDataRegistry(
+                    enabled_sources=sorted(self._base_registry.enabled_sources),
+                    content_set=key,
+                )
+                self._content_registries[key] = found
         return found
 
     @property
@@ -327,8 +406,20 @@ class AppContext:
 
 
 async def get_ctx(request: Request) -> AppContext:
-    """Zależność FastAPI: zwraca ``AppContext`` z ``app.state.ctx`` i wiąże go w kontekście
-    bieżącego zadania (``ContextVar`` w ``core``; dwie tabele w procesie nie mieszają się)."""
-    ctx: AppContext = request.app.state.ctx
+    """Zależność FastAPI: zwraca ``AppContext`` stołu z żądania (nagłówek, ``?table=``,
+    domyślny) i wiąże go w kontekście bieżącego zadania (``ContextVar`` w ``core``; dwie
+    tabele w procesie nie mieszają się, T-0833/T-0834). Nieznany stół → 404."""
+    tables = getattr(request.app.state, "tables", None)
+    if tables is None:
+        ctx: AppContext = request.app.state.ctx
+    else:
+        table = tables.entry(
+            tables.request_table_id(request.headers, request.query_params)
+        )
+        if table is None and table_optional_request(request.method, request.url.path):
+            table = tables.default_table
+        if table is None:
+            raise HTTPException(status_code=404, detail=UNKNOWN_TABLE_DETAIL)
+        ctx = table.ctx
     ctx.bind_current_context()
     return ctx

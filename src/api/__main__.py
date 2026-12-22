@@ -34,7 +34,7 @@ from fastapi import FastAPI
 
 from src.api.app import create_app
 from src.api.bot_runner import BotChoiceError, BotOverride, bot_override_from_cli
-from src.api.context import DEFAULT_LAB_DIR
+from src.api.context import DEFAULT_LAB_DIR, AppContext
 from src.api.lobby_discovery import DISCOVERY_PORT
 from src.api.playtest_watch import PlaytestWatch
 from src.api.saves import SaveManager
@@ -148,6 +148,24 @@ def _pause_clock_after_restart(server_app: FastAPI) -> None:
     print("[save] Chess clock paused after restart - resume it in the game.")
 
 
+def _attach_playtest_watch(ctx: AppContext) -> None:
+    """Playtest mode (T-0745): install the watchdog on one table's service."""
+    if ctx.bug_reports_dir is None:
+        return
+    ctx.service.set_playtest_watch(
+        PlaytestWatch(
+            root=ctx.bug_reports_dir,
+            registry=lambda: ctx.registry,
+            save_name=lambda: ctx.save_name,
+            now=ctx.service.now,
+            history=lambda limit: [
+                (seq, label, author)
+                for seq, label, author, _state in ctx.service.recent_steps(limit)
+            ],
+        )
+    )
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Argumenty serwera — wspólne dla ``python -m src.api`` i launchera paczki (``packaging/``)."""
     parser = argparse.ArgumentParser(prog="python -m src.api")
@@ -242,18 +260,8 @@ def build_server_app(
     # Playtest mode (T-0745): every committed move is also a test - live invariants + stall
     # watchdog writing an auto bug report into bug_reports/. CLI default is on; --no-playtest off.
     if bool(getattr(args, "playtest", True)) and ctx.bug_reports_dir is not None:
-        ctx.service.set_playtest_watch(
-            PlaytestWatch(
-                root=ctx.bug_reports_dir,
-                registry=lambda: ctx.registry,
-                save_name=lambda: ctx.save_name,
-                now=ctx.service.now,
-                history=lambda limit: [
-                    (seq, label, author)
-                    for seq, label, author, _state in ctx.service.recent_steps(limit)
-                ],
-            )
-        )
+        server_app.state.tables.watch_factory = _attach_playtest_watch
+        _attach_playtest_watch(ctx)
     server_app.state.ctx.save_name = path.name
     print(f"[save] {'Resumed game from' if resumed else 'New save file'} {path}")
     if bot_override is not None:

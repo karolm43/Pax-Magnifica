@@ -1,0 +1,719 @@
+"""Registry of tables in one server process (T-0834, plan D1 = A).
+
+A table is one game: its own ``AppContext`` (state, event store, save directory, seats,
+connections, game lock) and optionally its own bot runner. Every request / WebSocket
+belongs to one table; no table named means the default table (local play, the exe) and
+behaves exactly as before this module existed.
+
+The transport of the table id: HTTP header ``X-Table-Id`` (then ``?table=``), WebSocket
+``?table=``. An unknown id is HTTP 404 / a clean WebSocket close (4404), except on
+public static data paths and OPTIONS preflights. Public mode hides whether a table exists
+from callers without a valid credential (401 / 4401 for both known and unknown ids).
+
+Two tables never open the same save: a save directory and an ``EventStore`` have one owner
+each. Closing a table pauses it: its id can be created again once the store is really closed
+and resumes its own save directory (T-0835 reopens tables this way). Non-default tables live
+only in this process registry and are not reopened after a server restart until T-0835; the
+default table still resumes its save as before.
+
+Closing drains in-flight HTTP requests (reads included) and the game lock with one bounded
+``close_timeout``; on timeout it logs the table id, closes sockets, leaves the store open and
+keeps the id plus save/store ownership held (never closing the store under a live request).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import concurrent.futures
+import contextlib
+import contextvars
+import logging
+import random
+import re
+import threading
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from pathlib import Path
+
+from fastapi import FastAPI
+
+from src.api.bot_runner import BotRunner
+from src.api.connection_manager import ConnectionManager
+from src.api.context import (
+    DEFAULT_TABLE_ID,
+    SEATS_META_KEY,
+    TABLE_HEADER,
+    TABLE_QUERY,
+    AppContext,
+)
+from src.api.saves import SaveManager
+from src.api.seats import SeatRegistry
+from src.api.state_service import StateService
+from src.core.event_store import EventStore
+from src.core.game_state import GameState
+from src.core.hex_grid import HexGrid
+from src.core.models import BotConfig
+from src.core.registry import StaticDataRegistry
+
+__all__ = [
+    "DEFAULT_TABLE_ID",
+    "TABLE_HEADER",
+    "TABLE_QUERY",
+    "Table",
+    "TableRegistry",
+    "UnknownTableError",
+    "table_id_from",
+]
+
+log = logging.getLogger(__name__)
+
+_TABLE_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+
+# Table close close-code for WebSockets (4000-4999 is the application range; mirrors 404).
+TABLE_CLOSE_CODE = 4404
+# Closing all sockets of a closed table: 1001 "going away".
+SOCKET_CLOSE_CODE = 1001
+# Bounded wait (seconds) for the game lock and for in-flight HTTP requests during close.
+DEFAULT_CLOSE_TIMEOUT = 10.0
+
+
+class UnknownTableError(LookupError):
+    """The requested table id is not in the registry."""
+
+
+def table_id_from(
+    headers: Mapping[str, str], query_params: Mapping[str, str]
+) -> str | None:
+    """The table id named by a request: header, then query, else ``None`` (default)."""
+    header = headers.get(TABLE_HEADER)
+    if header is not None and header.strip():
+        return header.strip()
+    query = query_params.get(TABLE_QUERY)
+    if query is not None and query.strip():
+        return query.strip()
+    return None
+
+
+@dataclass
+class Table:
+    """One table's runtime: its context and (when bots are enabled) its runner."""
+
+    id: str
+    ctx: AppContext
+    runner: BotRunner | None = None
+    runner_started: bool = False
+    start_task: asyncio.Task[None] | None = None
+    save_dir_key: Path | None = None
+    store_key: EventStore | None = None
+
+
+class TableRegistry:
+    """``table_id -> Table`` for one server; the default table is always present."""
+
+    def __init__(
+        self,
+        app: FastAPI,
+        *,
+        registry: StaticDataRegistry,
+        now: Callable[[], float],
+        restore_grid: Callable[[EventStore], HexGrid],
+        bot_config: BotConfig,
+        bots: bool = False,
+        network: bool = False,
+        public: bool = False,
+        host_token: str | None = None,
+        saves_root: Path | None = None,
+        bug_reports_dir: Path | None = None,
+        lab_dir: Path | None = None,
+        milty_rng: Callable[[], random.Random] | None = None,
+        close_timeout: float = DEFAULT_CLOSE_TIMEOUT,
+    ) -> None:
+        self.app = app
+        self.registry = registry
+        self.now = now
+        self.restore_grid = restore_grid
+        self.bot_config = bot_config
+        self.bots = bots
+        self.network = network
+        self.public = public
+        self.host_token = host_token
+        self.saves_root = saves_root
+        self.bug_reports_dir = bug_reports_dir
+        self.lab_dir = lab_dir
+        self.milty_rng = milty_rng
+        self.close_timeout = close_timeout
+        # Installed by the server entry point (T-0745): playtest watch per table.
+        self.watch_factory: Callable[[AppContext], None] | None = None
+        # One content-set registry cache shared by every table (T-0834).
+        self._content_registries: dict[str, StaticDataRegistry] = {
+            registry.content_set: registry
+        }
+        self._content_lock = threading.Lock()
+        self._tables: dict[str, Table] = {}
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._running = False
+        # Atomic id / save destination reservation (T-0834): a concurrent create of one
+        # id or one save path has exactly one winner.
+        self._lock = threading.RLock()
+        self._reserved: set[str] = set()
+        self._reserved_dirs: set[Path] = set()
+        self._reserved_stores: set[EventStore] = set()
+        self._closing: set[str] = set()
+        self._closing_tasks: dict[
+            str, asyncio.Task[None] | concurrent.futures.Future[None]
+        ] = {}
+        self._dir_owner: dict[Path, str] = {}
+        self._store_owner: dict[EventStore, str] = {}
+
+    # --- Registry reads -----------------------------------------------------------------
+
+    def request_table_id(
+        self, headers: Mapping[str, str], query_params: Mapping[str, str]
+    ) -> str | None:
+        """Explicit table id of a request, or ``None`` when it names no table."""
+        return table_id_from(headers, query_params)
+
+    @property
+    def default_table(self) -> Table:
+        return self._tables[DEFAULT_TABLE_ID]
+
+    @property
+    def default_ctx(self) -> AppContext:
+        return self._tables[DEFAULT_TABLE_ID].ctx
+
+    @property
+    def content_registries(self) -> dict[str, StaticDataRegistry]:
+        """Content-set cache shared by the default and every created table."""
+        return self._content_registries
+
+    @property
+    def content_cache_lock(self) -> threading.Lock:
+        """Lock guarding the shared content-set cache build."""
+        return self._content_lock
+
+    def ids(self) -> list[str]:
+        with self._lock:
+            return list(self._tables)
+
+    def entry(self, table_id: str | None) -> Table | None:
+        """Table for ``table_id`` (``None`` = default), or ``None`` when unknown."""
+        key = DEFAULT_TABLE_ID if table_id is None else table_id
+        with self._lock:
+            return self._tables.get(key)
+
+    def get(self, table_id: str | None = None) -> AppContext | None:
+        """Context for ``table_id`` (``None`` = default), or ``None`` when unknown."""
+        table = self.entry(table_id)
+        return None if table is None else table.ctx
+
+    def resolve(self, table_id: str | None) -> Table:
+        """Table for ``table_id`` (``None`` = default). Raises ``UnknownTableError``."""
+        table = self.entry(table_id)
+        if table is None:
+            raise UnknownTableError(f"Unknown table: {table_id!r}")
+        return table
+
+    def runner(self, table_id: str | None = None) -> BotRunner | None:
+        """The bot runner of ``table_id`` (``None`` = default), if any."""
+        table = self.entry(table_id)
+        return None if table is None else table.runner
+
+    # --- Default table (built by ``create_app``) -----------------------------------------
+
+    def register_default(
+        self,
+        ctx: AppContext,
+        runner: BotRunner | None = None,
+        *,
+        store: EventStore | None = None,
+    ) -> None:
+        save_dir = ctx.saves.directory if ctx.saves is not None else None
+        save_key = save_dir.resolve() if save_dir is not None else None
+        with self._lock:
+            if DEFAULT_TABLE_ID in self._tables:
+                raise ValueError("The default table is already registered.")
+            self._tables[DEFAULT_TABLE_ID] = Table(
+                id=DEFAULT_TABLE_ID,
+                ctx=ctx,
+                runner=runner,
+                save_dir_key=save_key,
+                store_key=store,
+            )
+            if save_key is not None:
+                self._dir_owner[save_key] = DEFAULT_TABLE_ID
+            if store is not None:
+                self._store_owner[store] = DEFAULT_TABLE_ID
+
+    def set_runner(self, table_id: str, runner: BotRunner | None) -> None:
+        self.resolve(table_id).runner = runner
+
+    # --- Creating / closing tables ------------------------------------------------------
+
+    def create(
+        self,
+        table_id: str,
+        *,
+        initial_state: GameState | None = None,
+        store: EventStore | None = None,
+        saves_dir: Path | None = None,
+        network: bool | None = None,
+        public: bool | None = None,
+        host_token: str | None = None,
+        bots: bool | None = None,
+        bot_config: BotConfig | None = None,
+    ) -> AppContext:
+        """Create a new table with its own context, save directory and optional runner.
+
+        Must run OFF the event loop: it builds synchronously; a running app's bot runner
+        is started later on that loop (no blocking, failures are logged). The caller's
+        core context binding is left untouched (the build runs in a copied context).
+
+        A table gets its own save directory under ``saves_root / "tables" / table_id``
+        unless ``saves_dir`` says otherwise; with no saves root it lives in memory. Its
+        ``/game/new`` and ``/saves/load`` act on that directory only. Its playtest/bug
+        reports go to ``bug_reports_dir / "tables" / table_id`` (the default table's
+        root stays unchanged). A save directory or ``EventStore`` already owned by
+        another table is refused. Concurrent creates of one id build one table.
+
+        Raises:
+            ValueError: invalid/duplicate/closing id, a save directory/store already
+                open, or an already closed/unusable caller store.
+        """
+        table_id = table_id.strip()
+        if not _TABLE_ID.fullmatch(table_id):
+            raise ValueError(f"Invalid table id: {table_id!r}")
+        if table_id == DEFAULT_TABLE_ID:
+            raise ValueError(f"Table already exists: {table_id!r}")
+        if store is not None:
+            try:
+                store.current()
+            except Exception as exc:  # noqa: BLE001 - closed/broken caller store
+                raise ValueError(
+                    "Cannot use a closed or unusable caller save store."
+                ) from exc
+        save_directory = self._save_directory(table_id, saves_dir)
+        save_key = save_directory.resolve() if save_directory is not None else None
+        store_key = store
+        with self._lock:
+            if table_id in self._tables or table_id in self._reserved:
+                raise ValueError(f"Table already exists: {table_id!r}")
+            if table_id in self._closing:
+                raise ValueError(f"Table is closing: {table_id!r}")
+            if save_key is not None:
+                owner = self._dir_owner.get(save_key)
+                if owner is not None and owner != table_id:
+                    raise ValueError(
+                        f"Save directory is already used by table {owner!r}: {save_key}"
+                    )
+                if save_key in self._reserved_dirs:
+                    raise ValueError(f"Save directory is already being opened: {save_key}")
+            if store_key is not None:
+                owner = self._store_owner.get(store_key)
+                if owner is not None and owner != table_id:
+                    raise ValueError(f"Save store is already open at table {owner!r}.")
+                if store_key in self._reserved_stores:
+                    raise ValueError("Save store is already being opened.")
+            self._reserved.add(table_id)
+            if save_key is not None:
+                self._reserved_dirs.add(save_key)
+            if store_key is not None:
+                self._reserved_stores.add(store_key)
+
+        missing_dirs: list[Path] = []
+        if save_directory is not None:
+            probe = save_directory
+            while not probe.exists() and probe not in missing_dirs:
+                missing_dirs.append(probe)
+                if probe.parent == probe:
+                    break
+                probe = probe.parent
+        save_manager: SaveManager | None = None
+        owned_store: EventStore | None = None
+        created_save_path: Path | None = None
+        save_name: str | None = None
+        runner: BotRunner | None = None
+        try:
+            if save_directory is not None:
+                save_manager = SaveManager(save_directory)
+            if store is None:
+                if save_manager is not None:
+                    path = save_manager.latest()
+                    if path is None:
+                        path = save_manager.new_path()
+                        created_save_path = path
+                    save_name = path.name
+                    store = EventStore(path)
+                else:
+                    store = EventStore(":memory:")
+                owned_store = store
+            resolved_network = self.network if network is None else network
+            resolved_public = self.public if public is None else public
+            resolved_host = self.host_token if host_token is None else host_token
+            resolved_bots = self.bots if bots is None else bots
+            resolved_config = bot_config if bot_config is not None else self.bot_config
+            reports_dir = self._table_bug_reports_dir(table_id)
+
+            def assemble() -> AppContext:
+                nonlocal runner
+                ctx = self._build_ctx(
+                    store,
+                    save_manager=save_manager,
+                    save_name=save_name,
+                    initial_state=initial_state,
+                    network=resolved_network,
+                    public=resolved_public,
+                    host_token=resolved_host,
+                    bot_config=resolved_config,
+                    bug_reports_dir=reports_dir,
+                )
+                if resolved_bots:
+                    runner = BotRunner(
+                        self.app,
+                        ctx,
+                        ctx.bot_config,
+                        table_id=table_id,
+                        max_workers=1,
+                    )
+                    ctx.service.add_listener(runner.notify)
+                if self.watch_factory is not None:
+                    self.watch_factory(ctx)
+                return ctx
+
+            ctx = contextvars.copy_context().run(assemble)
+            table = Table(
+                id=table_id,
+                ctx=ctx,
+                runner=runner,
+                save_dir_key=save_key,
+                store_key=store,
+            )
+            with self._lock:
+                self._tables[table_id] = table
+                if save_key is not None:
+                    self._dir_owner[save_key] = table_id
+                self._store_owner[store] = table_id
+        except BaseException:
+            if runner is not None:
+                self._dispose_runner(runner)
+            if owned_store is not None:
+                with contextlib.suppress(Exception):
+                    owned_store.close()
+            if created_save_path is not None:
+                with contextlib.suppress(OSError):
+                    created_save_path.unlink(missing_ok=True)
+            for directory in missing_dirs:
+                with contextlib.suppress(OSError):
+                    directory.rmdir()
+            raise
+        finally:
+            with self._lock:
+                self._reserved.discard(table_id)
+                if save_key is not None:
+                    self._reserved_dirs.discard(save_key)
+                if store_key is not None:
+                    self._reserved_stores.discard(store_key)
+        if runner is not None and self._running:
+            self._schedule_start(table)
+        return ctx
+
+    @staticmethod
+    def _dispose_runner(runner: BotRunner) -> None:
+        with contextlib.suppress(Exception):
+            runner.executor.close()
+
+    def _save_directory(self, table_id: str, saves_dir: Path | None) -> Path | None:
+        if saves_dir is not None:
+            return saves_dir
+        if self.saves_root is not None:
+            return self.saves_root / "tables" / table_id
+        return None
+
+    def _table_bug_reports_dir(self, table_id: str) -> Path | None:
+        if self.bug_reports_dir is None:
+            return None
+        return self.bug_reports_dir / "tables" / table_id
+
+    def _build_ctx(
+        self,
+        store: EventStore,
+        *,
+        save_manager: SaveManager | None,
+        save_name: str | None,
+        initial_state: GameState | None,
+        network: bool,
+        public: bool,
+        host_token: str | None,
+        bot_config: BotConfig,
+        bug_reports_dir: Path | None,
+    ) -> AppContext:
+        manager = ConnectionManager()
+        service = StateService(store, manager, initial_state=initial_state, now=self.now)
+        seats = SeatRegistry(
+            network=network or public,
+            public=public,
+            host_token=host_token,
+            saved=store.get_meta(SEATS_META_KEY),
+            persist=lambda raw: service.set_meta(SEATS_META_KEY, raw),
+            now=service.now,
+            game_in_progress=bool(service.current_state().players),
+        )
+        grid = self.restore_grid(store)
+        ctx = AppContext(
+            service=service,
+            manager=manager,
+            registry=self.registry,
+            current_grid=grid,
+            seats=seats,
+            saves=save_manager,
+            restore_grid=self.restore_grid,
+            bug_reports_dir=bug_reports_dir,
+            bot_config=bot_config,
+            lab_dir=self.lab_dir,
+            milty_rng=self.milty_rng,
+            content_registries=self._content_registries,
+            content_cache_lock=self._content_lock,
+        )
+        if save_name is not None:
+            ctx.save_name = save_name
+        manager.set_resolver(seats.resolve)
+        seats.on_change = manager.mark_stale
+        return ctx
+
+    # --- Lifecycle ----------------------------------------------------------------------
+
+    async def start(self) -> None:
+        """Start every table's bot runner (app lifespan); start failures are logged."""
+        if self._running:
+            return
+        with self._lock:
+            tables = list(self._tables.values())
+        self._loop = asyncio.get_running_loop()
+        self._running = True
+        for table in tables:
+            await self._start_scheduled(table)
+
+    async def stop(self) -> None:
+        """Stop all table runners/sockets and close stores; awaits close_soon tasks.
+
+        Uses the same bounded ``close_timeout`` per table as :meth:`close`: on timeout
+        it logs the table id and leaves that store open (never under a live request).
+        """
+        self._running = False
+        with self._lock:
+            tables = list(self._tables.values())
+            pending = list(self._closing_tasks.values())
+        for table in tables:
+            table.ctx.closing = True
+            await self._stop_table(table)
+        for handle in pending:
+            with contextlib.suppress(Exception):
+                if isinstance(handle, concurrent.futures.Future):
+                    await asyncio.wrap_future(handle)
+                else:
+                    await handle
+        self._loop = None
+
+    async def close(self, table_id: str) -> None:
+        """Close (pause) one table: refuse new resolutions, stop its runner, then wait
+        (bounded by ``close_timeout``, shared by the lock and the in-flight drain) for
+        in-flight HTTP requests to finish before closing sockets and store.
+
+        Recreating the same id is refused while the close is still running; afterwards
+        it resumes its own save directory. Must NOT be called while holding this table's
+        game_lock or from a request of this table: use :meth:`close_soon` for a request
+        handler (T-0835's DELETE route).
+
+        Timeout decision: the error is logged naming the table, sockets are closed, the
+        store stays open and the id plus save/store ownership stay held (never close a
+        store under a live request; a restart reclaims it).
+        """
+        if table_id == DEFAULT_TABLE_ID:
+            raise ValueError("The default table cannot be closed.")
+        with self._lock:
+            table = self._tables.pop(table_id, None)
+            if table is None:
+                raise UnknownTableError(f"Unknown table: {table_id!r}")
+            table.ctx.closing = True
+            self._closing.add(table_id)
+        if await self._stop_table(table):
+            with self._lock:
+                self._closing.discard(table_id)
+
+    def close_soon(
+        self, table_id: str
+    ) -> asyncio.Task[None] | concurrent.futures.Future[None]:
+        """Supported close path for a request handler on this table (T-0835 DELETE).
+
+        Stops new requests at once and returns immediately; the tracked background task
+        waits for this handler's in-flight request to finish (no lock / own-count
+        deadlock, bounded by ``close_timeout``) before closing sockets and store. Can be
+        called on the server loop or from a sync handler thread while the loop runs;
+        ``stop()`` awaits the tracked task. Closing from a handler must not ``await`` the
+        returned task.
+        """
+        if table_id == DEFAULT_TABLE_ID:
+            raise ValueError("The default table cannot be closed.")
+        try:
+            running: asyncio.AbstractEventLoop | None = asyncio.get_running_loop()
+        except RuntimeError:
+            running = None
+        loop = running if running is not None else self._loop
+        if loop is None or not loop.is_running():
+            raise RuntimeError("close_soon requires the running server event loop.")
+        with self._lock:
+            existing = self._closing_tasks.get(table_id)
+            if existing is not None and not existing.done():
+                return existing
+            table = self._tables.pop(table_id, None)
+            if table is None:
+                raise UnknownTableError(f"Unknown table: {table_id!r}")
+            table.ctx.closing = True
+            self._closing.add(table_id)
+        coro = self._run_close_soon(table)
+        if running is loop:
+            task = loop.create_task(coro, name=f"table-close:{table_id}")
+            with self._lock:
+                self._closing_tasks[table_id] = task
+            return task
+        future = asyncio.run_coroutine_threadsafe(coro, loop)
+        with self._lock:
+            self._closing_tasks[table_id] = future
+        return future
+
+    async def _run_close_soon(self, table: Table) -> None:
+        closed = False
+        try:
+            closed = await self._stop_table(table)
+        except Exception:  # noqa: BLE001 - background close must log, not crash the loop
+            log.exception("Closing table %r in the background failed", table.id)
+        if closed:
+            with self._lock:
+                self._closing.discard(table.id)
+
+    async def _start_scheduled(self, table: Table) -> None:
+        if table.runner is None or table.runner_started:
+            return
+        try:
+            await self._start_runner(table)
+        except asyncio.CancelledError:
+            table.runner_started = False
+            raise
+        except Exception:
+            table.runner_started = False
+            log.exception("Bot runner failed to start for table %s", table.id)
+
+    async def _start_runner(self, table: Table) -> None:
+        if table.runner is None or table.runner_started:
+            return
+        if table.ctx.closing:
+            return
+        await table.runner.start()
+        table.runner_started = True
+
+    async def _stop_table(self, table: Table) -> bool:
+        """Close sockets/store after bounded lock + in-flight drain; ``False`` on timeout."""
+        start_task = table.start_task
+        table.start_task = None
+        if start_task is not None and not start_task.done():
+            start_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await start_task
+        if table.runner is not None:
+            table.runner_started = False
+            with contextlib.suppress(Exception):
+                await table.runner.stop()
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + self.close_timeout
+        if not await self._wait_game_lock(table.ctx, deadline - loop.time()):
+            log.error(
+                "Table %r close timed out after %.3fs waiting for the game lock; "
+                "store left open and ownership held",
+                table.id,
+                self.close_timeout,
+            )
+            with contextlib.suppress(Exception):
+                await table.ctx.manager.close_all(code=SOCKET_CLOSE_CODE)
+            return False
+        remaining = deadline - loop.time()
+        if not await table.ctx.wait_drained(timeout=remaining):
+            log.error(
+                "Table %r close timed out after %.3fs waiting for %d in-flight "
+                "request(s); store left open and ownership held",
+                table.id,
+                self.close_timeout,
+                table.ctx.in_flight,
+            )
+            with contextlib.suppress(Exception):
+                await table.ctx.manager.close_all(code=SOCKET_CLOSE_CODE)
+            return False
+        try:
+            await table.ctx.manager.close_all(code=SOCKET_CLOSE_CODE)
+        finally:
+            table.ctx.service.close()
+        self._release_owners(table)
+        return True
+
+    async def _wait_game_lock(self, ctx: AppContext, timeout: float) -> bool:
+        if timeout <= 0:
+            return False
+        try:
+            async with asyncio.timeout(timeout):
+                async with ctx.game_lock:
+                    pass
+        except TimeoutError:
+            return False
+        return True
+
+    def _release_owners(self, table: Table) -> None:
+        with self._lock:
+            if (
+                table.store_key is not None
+                and self._store_owner.get(table.store_key) == table.id
+            ):
+                self._store_owner.pop(table.store_key, None)
+            if (
+                table.save_dir_key is not None
+                and self._dir_owner.get(table.save_dir_key) == table.id
+            ):
+                self._dir_owner.pop(table.save_dir_key, None)
+
+    def _schedule_start(self, table: Table) -> None:
+        """Start a runner created while the app is already running (never blocks)."""
+        loop = self._loop
+        if loop is None or table.runner is None:
+            return
+        if loop.is_closed():
+            log.warning(
+                "Bot runner start not scheduled for table %r: event loop is closed",
+                table.id,
+            )
+            return
+
+        async def _start() -> None:
+            await self._start_scheduled(table)
+
+        def _spawn() -> None:
+            if loop.is_closed() or table.ctx.closing:
+                return
+            try:
+                table.start_task = loop.create_task(_start())
+            except RuntimeError:
+                log.warning(
+                    "Bot runner start failed to schedule for table %r: loop closed",
+                    table.id,
+                )
+
+        try:
+            running: asyncio.AbstractEventLoop | None = asyncio.get_running_loop()
+        except RuntimeError:
+            running = None
+        try:
+            if running is loop:
+                _spawn()
+            else:
+                loop.call_soon_threadsafe(_spawn)
+        except RuntimeError:
+            log.warning(
+                "Bot runner start failed to schedule for table %r: event loop is closed",
+                table.id,
+            )
