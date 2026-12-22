@@ -74,6 +74,16 @@ After round 2 (2026-12-22) the user played with style D. It stays the base, with
 31. The transaction panel of style D is rejected and rebuilt from scratch. The user expects the remaining old windows
     (full views, decision windows, combat) to need a rebuild too; they follow screen by screen (steps 4-7).
 
+32. Strategy pick: style D's full-screen grid of eight cards is dropped. The fan of cards from `main`
+    (`StrategyCardTable`) comes back; it may be rebuilt, but it stays a fan and the rest of the game UI stays visible and
+    usable around it. It must not cover the player list, as it did on `main`. Real card art, as in 18.
+
+33. One vertical axis: the centre line of the Fleet token in the top bar runs through the centre of the board (small, but
+    the user calls it important).
+
+34. **The art style of D is accepted** (user, 2026-12-22: "styl arystyczny bardzo mi się podoba"). The transaction panel is
+    still wrong and leaves the prototype: the user plans it with the director. No new ticket starts until then.
+
 ## Problem
 
 The user finds the game UI unprofessional, and design tickets take long without a visible change.

@@ -43,6 +43,18 @@ several. The pick becomes the art direction for every later screen of the UI ref
 
 ## Progress
 
+- Round 3 (2026-12-22), in work. Plan: bar = two-row wings (resources left, units right) around the tokens, icon page set, real
+  menu; vertical map rail (zoom, lenses) left of the board; search in the bar; board area under a fixed 60 px bar so that
+  `tableNav` jumps and `SeatBar` work as on `main`; transaction rebuilt in a new file `TradeD.tsx` (partner across the table on
+  top, you at the bottom, the deal between, one seal). Own servers: `run.mjs action --port=5399` (backend 8199). Shots: `round3/`.
+  - Finding: at 1366x768 the map area is only 700 px tall (`--app-header-height` is overridden there), which is why the area under
+    the board peeked out; round 2 hid it with `opacity: 0` (`base.css:49`). Fix = right height, no hiding.
+  - **Incident 16:22:56:** the designer created and deleted a temporary `tmp.mjs` in the prototype folder; Vite's watcher died on it
+    (`EBUSY`) and took down the designer's server (5399). and the user's (5398 / 8198), same error in its log. `tmp.mjs` is gone;
+    the user's server is being restarted for the user, not by the designer. Scratch files go to `fuzz_reports/`, never `frontend/src`.
+  - State 17:00: points 1-11 built, checked and shot at three sizes; tsc, eslint, build green. Next: point 12 (strategy phase as a
+    fan over the map, `StyleD.tsx` `Pick`), its shots, before/after sheet, QA again, result, stop the 5399 server. Checks: `round3.mjs <out> <WxH> 5399 <parts>`.
+  - Order: (1) `StyleD.tsx`/`styleD.css`/`data.ts` points 1-10, (2) `TradeD.tsx` point 11, (3) `round3.mjs` shots and critique, (4) QA.
 - Round 2 (2026-12-22): style D is built in the worktree (`frontend/src/prototype/artDirection/StyleD.tsx`, `styleD.css`),
   default without `?style=`; first full shot set in `round2/` (`flow.mjs` activation, `card.mjs` picked card, `shots.mjs`).
 - Round 2, later user remarks (same day), in work: (1) Tactic/Fleet/Strategy with the real `CommandCounter` art, (2) hand
@@ -229,6 +241,12 @@ Added by the user during round 3:
 
 > a i nie ma symetri miedzy zasobami po lewej i jednostkami jedno do prawej drugie do lewej wyśrodkowane, panel tranzkacji jest
 > totalnie do brzepudowy ale to pewnie reszta też
+
+> a to dodam że strategy phase jej do wywalnie akutalnie ten starty z kartami ułożonymi w wachlarz był ładny można go
+> przebudowac ale chce tak karty i widzieć dalej ui
+
+> mała rzecz ale ważna niech plansza będzie symetrycznie pod środkiem paska na góze czyli jakby linia z fleet pionowa przechodzi
+> przez środek planszy
 
 ## Done when
 
