@@ -661,3 +661,13 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 
 - After round 3 the user accepted style D as a whole (decisions 34-37 in `docs/plans/ui-refactor.md`). Prototype commit `a315f72d` on `prototype/art-direction`; the code is throwaway and never merged - the prototype is the visual reference for the production tickets.
 - On hold until the user replans with the director: T-0866, T-0867 and T-0868, and the transaction panel (the prototype's transaction is still wrong and is only a local demo).
+
+## 2026-12-22 - T-0871 lobby leftovers: expired spectator slot and closing-table severing
+
+- Expired spectator (T-0871, ticket `docs/tickets/T-0871-lobby-leftovers.md`): a spectator past `SPECTATOR_GRACE_SECONDS` is refused and not refreshed on the hub and account routes too (`seats.resolve(..., prune=False)`), so lobby polling no longer keeps the slot; the next game request prunes it. Active spectators are unaffected.
+- Save cleanup on open: `SeatRegistry.load` drops saved members and spectators whose linked account is deleted or blocked (seat tokens gone, draft reseated, cleaned seats persisted), with one batch lookup via `AccountStore.invalid_account_ids`; the table keeps everyone when the accounts DB is unreadable or empty.
+- Closing a table (`src/api/tables.py`): the close claims the game lock before the store closes and sockets close first within the `close_timeout` budget; a late WebSocket attach during `manager.connect` is closed 4404 without an envelope. A severing kick that loses the race skips the dead store but still clears the host and closes sockets.
+- Files: `src/api/{seats,tables,accounts,connection_manager,context,app}.py`, `src/api/routers/tables.py`, `tests/test_tables_api.py`.
+- Known limit: a password reset on an already closed table leaves its seat in the save (the server does not reopen closed tables; only a re-created table or a manual Load brings that seat back).
+- QA: 629 targeted tests, ruff and mypy green; both reviews APPROVE after two rework rounds; the full backend suite was not run.
+- Backend restart needed.
