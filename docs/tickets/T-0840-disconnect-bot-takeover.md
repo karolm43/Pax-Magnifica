@@ -25,7 +25,7 @@ Activity feed. If they never come back, the bot finishes the game for them.
   seat must be an **autonomous** bot (answers like a person through the same routes, RULES 65.9), so
   `BotRunner` (`src/api/bot_runner.py:176-179` picks BOT seats) plays it with no new code path.
 - Rules (house rules, our engine): `docs/rules/R65.md` (bot seats, 65.9) needs a new entry for "covered seat"
-  before code. ⚠️ ASSUMPTION (asked to the user 2026-12-21, record the answer in R65): while covered, the seat counts
+  before code. **User decision 2026-12-22** (record it in R65): while covered, the seat counts
   as a **bot** for `human_seat_count` (RULES 54.13 bluff auto-pass) and for AFK strikes (54.12 e).
 - Presence today: `ConnectionManager.disconnect` only drops the socket (`src/api/connection_manager.py:67-69`); no
   per-seat online status. `src/api/presence.py` is the pointer relay (R44) - unrelated, do not mix.

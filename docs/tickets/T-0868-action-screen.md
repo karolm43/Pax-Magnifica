@@ -1,7 +1,7 @@
 ---
 id: T-0868
 title: Action screen rebuilt - one top bar with resources, player seats, action bar, modern feed, sectioned hand
-status: open
+status: done
 owner: designer
 scope: frontend
 created: 2026-12-22
@@ -87,3 +87,8 @@ npx playwright test e2e/window-slots.e2e.ts e2e/tactical-flow.e2e.ts
 ## Out of scope
 
 - Map tiles and player panels on the map, tactical and production windows (next step), battle, council, backend.
+
+## Result
+
+Not built as its own ticket. Merged into T-0867 (director with the user, 2026-12-22): the user wants the whole game screen
+in one step, in the accepted style D.

@@ -95,6 +95,25 @@ After round 2 (2026-12-22) the user played with style D. It stays the base, with
     fan has no recipient choice for the law Checks and Balances and was not tried with two cards per player; the area under
     the board, the full views, decision windows and combat still have the old look; the transaction is a local demo.
 
+Planning with the director (user, 2026-12-22, evening). Where these differ from earlier lines, these win:
+
+38. The players list and the activity feed get a delicate background: dark, slightly see-through, in the hand dock's colour,
+    without a strong frame.
+39. Strategy pick: the fan stands higher, with a clear gap above the dock, under one heading that names the phase and the task
+    ("Strategy phase - choose your card", or who is choosing). Only the board is gently dimmed (narrows decision 1); the rest
+    of the UI stays normal.
+40. The panel under the board stays as it is in the prototype.
+41. A list of every player passing a pause becomes "Everyone passed"; the names stay reachable by unfolding.
+42. Windows that are not rebuilt yet take the new colours and frames together with the game screen.
+43. Order: game screen (T-0867, which absorbs T-0868), then the transaction (T-0866), then a pause in UI work: the user plays
+    and names what is in the way. The online beta runs beside it. The other windows come later.
+44. Transaction reference: the Trades screen of tionline.app (`docs/plans/trades-rework.md`), but as one window over the dimmed
+    board, not a full screen.
+45. The partner is chosen from large player cards with our faction portraits, in style D (narrows 15 and 19: portraits belong to
+    this choice, not to the cards or the give / get table).
+46. Debt stays and is a main part of the table: promising what you do not have, or dealing with a non-neighbour. One Debt section in
+    both columns takes over the two controls that do the same today. The Trade card deal and the wash are a main case too.
+
 ## Problem
 
 The user finds the game UI unprofessional, and design tickets take long without a visible change.
@@ -172,10 +191,10 @@ Each step is one whole screen and one ticket.
 | Step | Screen | Ticket |
 |---|---|---|
 | 0 | Art direction: three styles in the running game, the user picks | T-0869 |
-| 1 | Focus surface + strategy pick | T-0867 |
+| 1 | Game screen in style D with the strategy fan; shared windows take its colours | T-0867 |
 | 2 | Trades and transaction (logic first: T-0864) | T-0866 |
-| 3 | Action screen: top bar, resource bar, player seats, action bar, feed, hand dock | T-0868 |
-| 4 | Tactical action, production, Decisions | written after step 3 is accepted |
+| - | Pause: the user plays the new screen (decision 43) | - |
+| 4 | Tactical action, production, Decisions | written after the pause |
 | 5a | Game setup and faction pick: full redesign in the main menu's style, with the faction portraits | later |
 | 5b | Agenda phase (council): full redesign; status phase and exploration with it | later |
 | 6 | Battle and invasion: UI layer only, graphics and box layout stay (battle CSS is 7972 lines with many pinned effects) | later |

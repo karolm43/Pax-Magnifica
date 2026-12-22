@@ -38,8 +38,8 @@ Planets are cards in the hand dock (first tab) and can be exhausted from there w
 with the planet cards inside the invasion scene that pick the landing target (section (a), T-0665), this is the
 only exception to "planets/systems are selected only by clicking the map".
 Tickets: T-0588..T-0590 (planned) (user decision 2026-12-14).
-Hand dock always centred, all tabs always shown, no Filter (user decision 2026-12-21). T-0868 may replace the tabs with
-sections visible together (user decision 2026-12-22, section (j)); every card kind stays reachable.
+Hand dock always centred, all tabs always shown, no Filter (user decision 2026-12-21). The tabs stay,
+with written names (user decision 2026-12-22, `docs/plans/ui-refactor.md` 14, 18 and 40).
 
 ## (e) Window layout
 
@@ -106,7 +106,7 @@ header and keep the hand dock visible at the bottom; the stage ends cleanly abov
 
 ## (j) UI refactor direction (2026-12-22)
 
-Full text: `docs/plans/ui-refactor.md`. A blocking decision blurs and dims the table and offers a way to look at the map.
+Full text: `docs/plans/ui-refactor.md`. A blocking decision dims the board and offers a way to look at the map; the rest of the UI stays normal.
 Each fact has one home on the screen. The action bar keeps its size and place in every turn; outside your turn its buttons
 are muted. Battle and invasion keep their graphics and box layout; only their UI layer changes. Agenda, game setup and faction pick are redesigned; the main menu stays as it is and is the
 first style reference. Gold marks your next step only. Cards look like
