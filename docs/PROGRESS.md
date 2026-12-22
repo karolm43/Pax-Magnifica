@@ -649,3 +649,15 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - Files: ticket `docs/tickets/T-0870-sound-sets.md`; `scripts/ui_sounds.py`, `src/api/routers/audio.py`, `frontend/src/shared/audio/{soundSets,devStorage,uiSoundFiles,uiSounds,audioEngine,audioManifest}.ts`, `frontend/src/domains/battle/battleSound.ts`, `frontend/src/pages/DevSoundsPage.{tsx,module.css}`, tests `tests/test_ui_sounds_script.py`, `tests/test_battle_sounds.py`, `tests/test_audio.py`, `frontend/src/shared/audio/*.test.ts`, `frontend/src/domains/battle/battleSound.test.ts`, `frontend/src/pages/DevSoundsPage.test.tsx`.
 - QA: 88 pytest, 771 vitest, ruff, mypy, tsc, eslint and build all green; the full backend suite was not run for this ticket. Both reviews APPROVE after two rework rounds.
 - Next: the user listens and picks; then T-0854. Backlog: network mode must not serve `ui_candidates` (before T-0842).
+
+## 2026-12-22 - T-0835 lobby API: create, list, join and leave tables
+
+- Backend only, no lobby screens yet (T-0837). Logged-in accounts get `GET/POST /tables`, `POST /tables/{id}/invite|join|leave`, `DELETE /tables/{id}`, `GET /lobby-hub/online`, `GET/POST /lobby-hub/chat`. Tables (name, visibility, invites, state, save file) persist in the accounts DB and reopen after a restart; join links the account to a seat and returns its seat token; the creator leaving before start hands the table to the next seated player; blocking or deleting an account removes it from every table and closes its WebSockets.
+- Files: ticket `docs/tickets/T-0835-tables-lobby-api.md`; `src/api/accounts.py`, `src/api/tables.py`, `+src/api/routers/tables.py`, `src/api/seats.py`, `src/api/app.py`, `src/api/actor.py`, `src/api/routers/network.py`, `+tests/test_tables_api.py`, `tests/test_tables.py`, `tests/test_actor_guard.py`. Backend restart needed (new router, persisted tables, account-to-seat link).
+- QA: full suite on the Attempt 4 code in an isolated worktree - 12566 passed, 112 skipped, 4 failed. Three need git-ignored images (green in the main tree); the fourth was a test that hung (older than this ticket: 11 of 75 runs on the previous code) because the test client cancels the socket handler on exit; fixed in Attempt 5 (tests only, `tests/test_tables.py`), then 523 targeted tests passed. The full suite was not repeated after that.
+- The last code review was CHANGES_REQUESTED for two rare cases (expired spectator kept alive on hub/account paths; severing after the drain of a closing table). The user chose to close and carry them to T-0871, required before T-0837.
+
+## 2026-12-22 - T-0869 art direction: style D accepted
+
+- After round 3 the user accepted style D as a whole (decisions 34-37 in `docs/plans/ui-refactor.md`). Prototype commit `a315f72d` on `prototype/art-direction`; the code is throwaway and never merged - the prototype is the visual reference for the production tickets.
+- On hold until the user replans with the director: T-0866, T-0867 and T-0868, and the transaction panel (the prototype's transaction is still wrong and is only a local demo).
