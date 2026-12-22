@@ -29,6 +29,32 @@ Status: **ACCEPTED by the user on 2026-12-22.** Local before / after shots and r
     (still none of its files). Designers get artistic freedom: tickets state problems and outcomes, and the style is
     chosen by the user from three real directions (T-0869) before any screen is rebuilt.
 
+### Answer to the three styles (T-0869 round 1, user 2026-12-22)
+
+Overall: all three went too far from the look the app already has. Base = **style A**, closer to the current app, plus parts
+of B and C. Where these lines differ from decisions 1-12 or the Direction section, these win.
+
+13. No artwork behind the map: it makes the screen unreadable. A calm, plain background.
+14. **The panel under the board (hand dock) stays exactly as it is now on `main`.** The user calls it good UI; it is not
+    redesigned. Replaces decision 7 and Direction 6.
+15. Far fewer faction graphics. Never on cards: small cards show the card backs we use now, as in the hand dock.
+16. Top bar: B's general idea, but B's version looks unprofessional. It may be asymmetric and in rows, like TI Digital. The
+    round number is not important. Where TI Digital shows technology colours, we show the player's **ships** instead
+    (replaces that part of decision 4). Working reading until the user sees it: one icon per ship type with the number
+    on the board, and how many are left to build on hover.
+17. Actions: B's radial hexagon menu, with Pass / End turn in its centre. C's seal-like button is liked, as End turn.
+    The activation panel has to be rethought.
+18. Strategy pick: the user wants to see the real strategy cards with their artwork. The picked card stays visible as a
+    card during the game.
+    When it is used, it **flips to its back**. Backs exist: `assets/emojis/cards/SC1Back.png` to `SC8Back.png` (128x128).
+    Addition to 14 (user, later the same day): the dock's **bar** does change. Undo / Hold / Boosts follow TI Digital's
+    look, and the sections carry written names (action cards, secret objectives, promissory notes...). The **cards** in
+    the dock stay as they are.
+    Addition to 16: tactic / fleet / strategy use the player's faction command token art, which the game already has.
+    All full views stay reachable from the action screen: Objectives, General, Player, Players, full log.
+19. Transaction: not understandable in any style - too little information, too much faction art. Cards in it are small
+    cards that look like cards.
+
 ## Problem
 
 The user finds the game UI unprofessional, and design tickets take long without a visible change.

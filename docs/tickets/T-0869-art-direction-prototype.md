@@ -43,6 +43,13 @@ several. The pick becomes the art direction for every later screen of the UI ref
 
 ## Progress
 
+- Round 2 (2026-12-22): style D is built in the worktree (`frontend/src/prototype/artDirection/StyleD.tsx`, `styleD.css`),
+  default without `?style=`; first full shot set in `round2/` (`flow.mjs` activation, `card.mjs` picked card, `shots.mjs`).
+- Round 2, later user remarks (same day), in work: (1) Tactic/Fleet/Strategy with the real `CommandCounter` art, (2) hand
+  dock BAR restyled with written section names and TI Digital-like Undo/Hold/Boosts, cards untouched, (3) picked strategy
+  card flips to its back when used, (4) every full view reachable (General and Player were missing). Then: re-shoot, sheet,
+  tsc, build, `### Round 2` in the result.
+
 Directions (written before any code, 2026-12-22). They differ in light, shape and layout, not only in colour.
 
 - **A "Transmission" (close to the main menu).** Idea: the game screen is the next shot of the main menu film. Mood: warm,
@@ -77,28 +84,73 @@ State 2026-12-22, later: A, B and C all built and running, `shots.mjs` takes eve
 and toolbar hidden, board clears hand and tokens, faces reframed, C seal moved onto the chosen decree). Next: second look,
 real other-player turn from `art-others`, 1080p and 768p shots, sheet, tsc + build, Result.
 
+State 2026-12-22, final: second critique round fixed, final shots and sheet taken, tsc and build green, own servers stopped.
+See `## Result`.
+
 Build plan: new HUD per style mounted in `PannableMapView.tsx` behind `?style=`, old HUD hidden but still mounted so its
 windows and handlers keep working. Hooks: `TurnControls.tsx` (turn actions), `BottomHandDock.tsx` (hand and card drag),
 `StrategyCardTable.tsx` with `useStrategyPicker` (pick), `useActivityFeed` with `describeActivity` (log),
 `usePlanetEconomics` (resources), `useMainTabStore` (navigation).
 
-## Question
+Earlier block, resolved: the designer role could not write into the worktree; the user chose (2026-12-22) an `edit` allow rule
+for the worktree's `frontend/**` in `designer.md`, and writes have worked since.
 
-The designer role cannot write into the worktree. The first file there was refused with `Permission denied: edit`:
-`.opencode/agents/designer.md` denies `edit` on `*` and allows only `frontend/src/**`, `frontend/index.html`,
-`frontend/e2e/**` and `docs/tickets/**`, and `..\pax-game-screen-proto` is outside those paths. The shell could write the
-files, but that would go around the deny rule, so it was not used. Which way should it be opened?
+## Result
 
-1. Run the designer in a session whose directory is the worktree, so `frontend/src/**` should match there. The ticket in
-   the main tree may then be out of reach, so progress would need another place.
-2. Add an `edit` allow rule for the worktree's `frontend/**` to `designer.md`. The session keeps the main tree and the
-   ticket. The exact path form for a folder outside the project has not been tested.
-3. Explicit permission to write the worktree files through the shell for this ticket only.
+**Run it** (from `C:\Users\Karol\Desktop\pax-game-screen-proto`; own ports 8198 / 5398, own save copies; stopped now):
 
-**Answer (user, 2026-12-22):** option 2. **Retry after it:** the same session wrote to the absolute path
-`C:\Users\Karol\Desktop\pax-game-screen-proto\frontend\src\prototype\artDirection\run.mjs` and was refused again with
-`{"error":{"type":"permission.rejected","message":"Permission denied: edit"},"content":[]}`; the rule was not in the file yet.
-**Resolved:** the user added the rule to `designer.md` (line 63); the third write, same absolute path, succeeded.
+```bash
+node frontend/src/prototype/artDirection/run.mjs action --reset
+```
+
+Open `http://127.0.0.1:5398/game?style=a` (or `b`, `c`). The small grey bar at the top centre switches the style and jumps
+between Live game, Your turn, Their turn, Strategy pick and Transaction without a reload. Instead of `action`, `others`
+starts with Mahact acting (add `--no-bots` to hold it there) and `strategy` with your real pick.
+
+**Shots** in the worktree's `fuzz_reports/art-direction/`: `sheet.png` (rows A, B, C; columns your turn, other turn, strategy,
+transaction, hand), `<style>-1-your-turn` to `<style>-5-hand` at 2560x1440, and `<style>-1-your-turn-1920x1080` /
+`-1366x768`. `wip/` holds working shots only.
+
+**Checked:** `tsc` and `npm run build` exit 0. In the browser: Activate system starts the real step, and it survives a switch
+from C to A; claiming Technology reached the server; Escape closes the transaction; zoom steps work; no interface text of
+the new HUD or hand is under 12 px (measured at 2560x1440); the action bar has the same position and size on your turn and
+on another player's turn in all three styles. Dragging a card to play it was not tried in the new hand.
+
+**Rules broken on purpose**
+
+- All three: the one-gold rule, the `STYLE.md` font roles and the shared panel recipe, because each style needs its own
+  light, type and material. Card fronts are redrawn from art already in the repo, so cards read as cards. The hand shows
+  all groups at once.
+- A: no panels at all; serif display titles; the strategy cards use their own eight colours as full surfaces.
+- B: hexagons in place of cut corners; Slider for labels; card art tinted blue so that only players carry colour.
+- C: a light interface in a dark design system; book serif; one vermilion accent; paper sheets tilted by a degree.
+
+**Not real or not restyled:** the transaction is static content and sends nothing. Objectives, Players, General, combat,
+decision windows and the map tiles keep the old look. At 1366x768 a few long card names break mid-word, and in A and C
+overlapped cards hide the end of their names until hovered.
+
+**Recommendation: A "Transmission".** It continues the main menu and gives the portraits the most room, both of which the
+user already likes. It has no boxes at all, which answers "boxes in boxes" directly, and the existing dark windows can move to
+it one by one. Take one idea from C: a single large control for the next step, as A's text menu is the quietest of the
+three. Weak point of A: its text sits on art, so every new screen needs its dark gradients checked for contrast.
+B is the clearest to operate but the closest to TI Digital, and its blue cards are harder to tell apart. C is the most
+original, but the dark map fights the paper and every remaining window would have to be repainted before it looks whole.
+
+**For the orchestrator:** give the user the address, record the pick in `docs/plans/ui-refactor.md`. Nothing is committed.
+
+## Round 2 (user answer 2026-12-22)
+
+No style was picked whole. Build one combined direction, `?style=d`, from decisions 13-19 in `docs/plans/ui-refactor.md`.
+The user's own words (Polish):
+
+> za daleko odeszliśmy od styli strony trochę tło nad mapą nie może być grafiką bo jest nieczytalnie opcja a najładniejsza ale
+> ręka mi się nie podoba w opcji b górny pasek ogólny zamysł odrby ale wgyląda neiporfesionalnie więc styl a nie chcemy też
+> tyle grafik frakcji to za dużo szczególnie karty używamy tylko tułów kart jak teraz nie dawaj tam grafik pasek może być tez
+> asymetryczny rzedami jak w grze na steam nie jest też ważne która runda tak bardzo no i najważniejsze ten cały panel pod
+> planszą zostaje niezmieniony on też am dobry ui jego nie ruszamy z c jest spoko przycisk ale to dajmy koniec tury tam panel
+> aktywacji jej do przemyslaniea to menu kołowe fajne z b tylko pass koniec tury na środku, strtegy pcik chce widzieć te karty
+> i ich grafiki tak samo w grze chce miec ta karte jak wybrałem tanzakcji to wgl nie rozumiem jest za mało info za dużo
+> grafiki frakcji karty mają być jak karty małe
 
 ## Done when
 
