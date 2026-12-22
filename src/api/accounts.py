@@ -119,6 +119,23 @@ CREATE TABLE IF NOT EXISTS login_attempts (
 );
 CREATE INDEX IF NOT EXISTS login_attempts_prune
     ON login_attempts(locked_until, updated_at);
+CREATE TABLE IF NOT EXISTS game_tables (
+    table_id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    creator_account_id INTEGER REFERENCES accounts(id) ON DELETE SET NULL,
+    host_account_id INTEGER REFERENCES accounts(id) ON DELETE SET NULL,
+    visibility TEXT NOT NULL,
+    closing INTEGER NOT NULL DEFAULT 0,
+    save_name TEXT,
+    created_at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS table_invites (
+    table_id TEXT NOT NULL REFERENCES game_tables(table_id) ON DELETE CASCADE,
+    account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    created_at REAL NOT NULL,
+    PRIMARY KEY (table_id, account_id)
+);
+CREATE INDEX IF NOT EXISTS table_invites_account ON table_invites(account_id);
 """
 
 
@@ -136,6 +153,10 @@ class InvalidCredentialsError(AccountError):
     """Unknown nick or wrong password (one message, no enumeration)."""
 
     status_code = 401
+
+
+class TableNotFoundError(AccountError):
+    status_code = 404
 
 
 class BlockedAccountError(AccountError):
@@ -157,6 +178,36 @@ class Account:
     is_admin: bool = False
     blocked: bool = False
     created_at: float = 0.0
+
+
+TABLE_VISIBILITIES = ("public", "private")
+# No persisted-state API (attempt 2): the live state is derived from the table's
+# own save/registry at read time, and the save is found by directory on reopen.
+
+
+@dataclass(frozen=True)
+class TableMeta:
+    """Persisted facts of one lobby table (T-0835); the game itself lives in its save."""
+
+    table_id: str
+    name: str
+    visibility: str
+    created_at: float
+    creator_account_id: int | None = None
+    host_account_id: int | None = None
+    closing: bool = False
+    """Durably closing (attempt 3): set before the DELETE/leave/sever answer, so a
+    restart skips the table and finishes the cleanup instead of resurrecting it."""
+    save_name: str | None = None
+    invited_account_ids: tuple[int, ...] = ()
+
+    def visible_to(self, account_id: int, *, is_admin: bool = False) -> bool:
+        return (
+            is_admin
+            or self.visibility == "public"
+            or account_id in (self.creator_account_id, self.host_account_id)
+            or account_id in self.invited_account_ids
+        )
 
 
 @dataclass(frozen=True)
@@ -299,6 +350,14 @@ class AccountStore:
             self._path.parent.mkdir(parents=True, exist_ok=True)
         with closing(self._connect()) as conn:
             conn.executescript(_SCHEMA)
+            # Migration (attempt 3): a game_tables table from before the `closing`
+            # column existed gains it here; CREATE IF NOT EXISTS alone never adds
+            # columns to an existing table.
+            columns = {str(r["name"]) for r in conn.execute("PRAGMA table_info(game_tables)")}
+            if "closing" not in columns:
+                conn.execute(
+                    "ALTER TABLE game_tables ADD COLUMN closing INTEGER NOT NULL DEFAULT 0"
+                )
             conn.commit()
 
     def close(self) -> None:
@@ -665,6 +724,139 @@ class AccountStore:
                 "DELETE FROM login_attempts WHERE nick_lower = ?", (str(row["nick_lower"]),)
             )
             return _account_from(self._require_account(conn, account_id))
+
+    # --- Tables (T-0835) ----------------------------------------------------------------
+
+    @staticmethod
+    def _table_from(conn: sqlite3.Connection, row: sqlite3.Row) -> TableMeta:
+        invited = [
+            int(r["account_id"])
+            for r in conn.execute(
+                "SELECT account_id FROM table_invites WHERE table_id = ? ORDER BY account_id",
+                (str(row["table_id"]),),
+            )
+        ]
+        return TableMeta(
+            table_id=str(row["table_id"]),
+            name=str(row["name"]),
+            visibility=str(row["visibility"]),
+            created_at=float(row["created_at"]),
+            creator_account_id=(
+                int(row["creator_account_id"]) if row["creator_account_id"] is not None else None
+            ),
+            host_account_id=(
+                int(row["host_account_id"]) if row["host_account_id"] is not None else None
+            ),
+            closing=bool(row["closing"]),
+            save_name=str(row["save_name"]) if row["save_name"] is not None else None,
+            invited_account_ids=tuple(invited),
+        )
+
+    def _fetch_table(self, conn: sqlite3.Connection, table_id: str) -> TableMeta | None:
+        row = conn.execute(
+            "SELECT * FROM game_tables WHERE table_id = ?", (table_id,)
+        ).fetchone()
+        return self._table_from(conn, row) if row is not None else None
+
+    def create_table(
+        self,
+        table_id: str,
+        *,
+        name: str,
+        creator_account_id: int,
+        visibility: str = "public",
+        save_name: str | None = None,
+    ) -> TableMeta:
+        """Persist one table; the creator is its first host and invitee."""
+        if visibility not in TABLE_VISIBILITIES:
+            raise AccountError(f"Unknown table visibility: {visibility!r}")
+        clean = " ".join(name.split())[:64]
+        if not clean:
+            raise AccountError("Enter a table name.")
+        now = self._now()
+        with self._tx() as conn:
+            if self._fetch_table(conn, table_id) is not None:
+                raise AccountError(f"Table {table_id!r} already exists.")
+            self._require_account(conn, creator_account_id)
+            try:
+                conn.execute(
+                    "INSERT INTO game_tables (table_id, name, creator_account_id,"
+                    " host_account_id, visibility, closing, save_name, created_at)"
+                    " VALUES (?, ?, ?, ?, ?, 0, ?, ?)",
+                    (table_id, clean, creator_account_id, creator_account_id,
+                     visibility, save_name, now),
+                )
+            except sqlite3.IntegrityError as exc:
+                raise AccountError(f"Table {table_id!r} already exists.") from exc
+            conn.execute(
+                "INSERT OR IGNORE INTO table_invites VALUES (?, ?, ?)",
+                (table_id, creator_account_id, now),
+            )
+            fetched = self._fetch_table(conn, table_id)
+            assert fetched is not None
+            return fetched
+
+    def get_table(self, table_id: str) -> TableMeta | None:
+        with closing(self._connect()) as conn:
+            return self._fetch_table(conn, table_id)
+
+    def list_tables(self) -> list[TableMeta]:
+        with closing(self._connect()) as conn:
+            rows = conn.execute(
+                "SELECT * FROM game_tables ORDER BY created_at, table_id"
+            ).fetchall()
+            return [self._table_from(conn, row) for row in rows]
+
+    def list_tables_visible(self, account_id: int, *, is_admin: bool = False) -> list[TableMeta]:
+        return [t for t in self.list_tables() if t.visible_to(account_id, is_admin=is_admin)]
+
+    def invite_to_table(self, table_id: str, account_id: int) -> TableMeta:
+        """Invite one account (idempotent); the table and account must exist."""
+        now = self._now()
+        with self._tx() as conn:
+            if self._fetch_table(conn, table_id) is None:
+                raise TableNotFoundError("Unknown table.")
+            self._require_account(conn, account_id)
+            conn.execute(
+                "INSERT OR IGNORE INTO table_invites VALUES (?, ?, ?)",
+                (table_id, account_id, now),
+            )
+            fetched = self._fetch_table(conn, table_id)
+            assert fetched is not None
+            return fetched
+
+    def set_table_host(self, table_id: str, host_account_id: int | None) -> TableMeta:
+        with self._tx() as conn:
+            if self._fetch_table(conn, table_id) is None:
+                raise TableNotFoundError("Unknown table.")
+            if host_account_id is not None:
+                self._require_account(conn, host_account_id)
+                conn.execute(
+                    "INSERT OR IGNORE INTO table_invites VALUES (?, ?, ?)",
+                    (table_id, host_account_id, self._now()),
+                )
+            conn.execute(
+                "UPDATE game_tables SET host_account_id = ? WHERE table_id = ?",
+                (host_account_id, table_id),
+            )
+            fetched = self._fetch_table(conn, table_id)
+            assert fetched is not None
+            return fetched
+
+    def mark_table_closing(self, table_id: str) -> bool:
+        """Durably mark a table closing (attempt 3 item 1), before any answer that
+        starts its teardown — a restart then skips and cleans up the row."""
+        with self._tx() as conn:
+            cursor = conn.execute(
+                "UPDATE game_tables SET closing = 1 WHERE table_id = ?", (table_id,)
+            )
+            return cursor.rowcount > 0
+
+    def delete_table(self, table_id: str) -> bool:
+        """Delete the metadata row (invites cascade); ``False`` when there was none."""
+        with self._tx() as conn:
+            cursor = conn.execute("DELETE FROM game_tables WHERE table_id = ?", (table_id,))
+            return cursor.rowcount > 0
 
 
 def main(argv: list[str] | None = None) -> int:

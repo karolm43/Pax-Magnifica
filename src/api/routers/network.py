@@ -74,7 +74,7 @@ def get_me(request: Request, ctx: AppContext = Depends(get_ctx)) -> NetworkMe:
             network=False,
             authenticated=True,
             host=True,
-            account=identity.account_id is not None,
+            account=identity.login_account_id is not None,
             admin=identity.admin,
         )
     member = next(
@@ -101,7 +101,9 @@ def get_me(request: Request, ctx: AppContext = Depends(get_ctx)) -> NetworkMe:
         member_id=identity.member_id,
         name=found.name if found is not None else None,
         spectator=identity.spectator,
-        account=identity.account_id is not None,
+        # "Logged in" means the session cookie (T-0835 attempt 2); a seat token
+        # merely linked to an account does not count.
+        account=identity.login_account_id is not None,
         admin=identity.admin,
     )
 
@@ -578,7 +580,9 @@ class JoinResponse(BaseModel):
 
 
 @router.post("/lobby/join", dependencies=[PublicJoin], response_model=JoinResponse)
-async def post_lobby_join(request: JoinRequest, ctx: AppContext = Depends(get_ctx)) -> JoinResponse:
+async def post_lobby_join(
+    body: JoinRequest, request: Request, ctx: AppContext = Depends(get_ctx)
+) -> JoinResponse:
     """Dołączenie do lobby imieniem → token członka (front zapamiętuje go w karcie)."""
     _ensure_clean_lobby_log(ctx)
     _ensure_game_not_started(
@@ -587,7 +591,9 @@ async def post_lobby_join(request: JoinRequest, ctx: AppContext = Depends(get_ct
         "You can watch the running game instead.",
     )
     try:
-        member = ctx.seats.join(request.name)
+        # A logged-in account links to the member (T-0835) so table re-join and
+        # account severing find the same seat; anonymous joins stay unlinked.
+        member = ctx.seats.join(body.name, account_id=identity_of(request).account_id)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     _append_system(ctx, "member_joined", {"name": member.name})

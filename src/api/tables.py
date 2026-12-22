@@ -31,12 +31,13 @@ import logging
 import random
 import re
 import threading
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
 from fastapi import FastAPI
 
+from src.api.accounts import TableMeta
 from src.api.bot_runner import BotRunner
 from src.api.connection_manager import ConnectionManager
 from src.api.context import (
@@ -162,6 +163,17 @@ class TableRegistry:
         self._closing_tasks: dict[
             str, asyncio.Task[None] | concurrent.futures.Future[None]
         ] = {}
+        # Tables whose close timed out stay reachable here (item 1, T-0834 review):
+        # entry() no longer resolves them, but a later close()/close_soon() retries
+        # the very same Table object and only then releases id and owners.
+        self._pending_close: dict[str, Table] = {}
+        # Login account that hosts each table (T-0835): creator first, handed over
+        # on leave before the start. In-memory mirror of the accounts DB field.
+        self._table_hosts: dict[str, int] = {}
+        # Visibility per API table (attempt 3 item 4): set at create/reopen from
+        # the DB row and immutable afterwards, so the access gate can skip the
+        # accounts DB for seat-token holders and public tables.
+        self._table_visibility: dict[str, str] = {}
         self._dir_owner: dict[Path, str] = {}
         self._store_owner: dict[EventStore, str] = {}
 
@@ -247,6 +259,39 @@ class TableRegistry:
     def set_runner(self, table_id: str, runner: BotRunner | None) -> None:
         self.resolve(table_id).runner = runner
 
+    # --- Table host account (T-0835) ----------------------------------------------------
+
+    def set_table_host(self, table_id: str, account_id: int | None) -> None:
+        with self._lock:
+            if account_id is None:
+                self._table_hosts.pop(table_id, None)
+            else:
+                self._table_hosts[table_id] = account_id
+
+    def table_host(self, table_id: str) -> int | None:
+        with self._lock:
+            return self._table_hosts.get(table_id)
+
+    def pending_close(self, table_id: str) -> Table | None:
+        """A table whose earlier close timed out, kept for a retry (T-0834 item 1)."""
+        with self._lock:
+            return self._pending_close.get(table_id)
+
+    def pending_ids(self) -> list[str]:
+        with self._lock:
+            return list(self._pending_close)
+
+    def set_table_visibility(self, table_id: str, visibility: str | None) -> None:
+        with self._lock:
+            if visibility is None:
+                self._table_visibility.pop(table_id, None)
+            else:
+                self._table_visibility[table_id] = visibility
+
+    def table_visibility(self, table_id: str) -> str | None:
+        with self._lock:
+            return self._table_visibility.get(table_id)
+
     # --- Creating / closing tables ------------------------------------------------------
 
     def create(
@@ -297,7 +342,7 @@ class TableRegistry:
         with self._lock:
             if table_id in self._tables or table_id in self._reserved:
                 raise ValueError(f"Table already exists: {table_id!r}")
-            if table_id in self._closing:
+            if table_id in self._closing or table_id in self._pending_close:
                 raise ValueError(f"Table is closing: {table_id!r}")
             if save_key is not None:
                 owner = self._dir_owner.get(save_key)
@@ -416,6 +461,74 @@ class TableRegistry:
             self._schedule_start(table)
         return ctx
 
+    def reopen_persisted(
+        self,
+        records: Iterable[TableMeta],
+        *,
+        forget: Callable[[str], object] | None = None,
+    ) -> list[str]:
+        """Re-open persisted tables at startup (T-0835): one bad save never stops the rest.
+
+        ``records`` are ``accounts.TableMeta`` rows; each table resumes its own save
+        directory's latest save (as :meth:`create` does — ``/game/new`` inside a
+        table writes a newer file than the recorded ``save_name``). Rows marked
+        ``closing`` (attempt 3) are skipped and cleaned up through ``forget``
+        (the accounts row; save files stay). A missing or corrupt save is logged
+        and that table skipped; the caller still gets every other table back.
+        Returns the table ids that were reopened.
+        """
+        reopened: list[str] = []
+        for record in records:
+            table_id = str(record.table_id)
+            if record.closing:
+                log.info("Persisted table %r was closing; dropping its row", table_id)
+                if forget is not None:
+                    with contextlib.suppress(Exception):
+                        forget(table_id)
+                continue
+            store: EventStore | None = None
+            try:
+                # The table's own directory, latest save first: /game/new inside
+                # the table writes a newer file than the recorded save_name.
+                # No save directory (or no saves root) at restart: log and skip —
+                # never invent a fresh empty game in place of the missing save
+                # (attempt 2); the metadata row stays for the admin to delete.
+                if self.saves_root is None:
+                    log.error(
+                        "Persisted table %r has no saves root to reopen from; skipping",
+                        table_id,
+                    )
+                    continue
+                table_dir = self.saves_root / "tables" / table_id
+                candidates = sorted(
+                    table_dir.glob("*.db"), key=lambda p: p.stat().st_mtime
+                ) if table_dir.is_dir() else []
+                if not candidates:
+                    log.error(
+                        "Persisted table %r has no save in %s; skipping it",
+                        table_id,
+                        table_dir,
+                    )
+                    continue
+                store = EventStore(candidates[-1])
+                store.current()
+                reopened_ctx = self.create(
+                    table_id, store=store, network=True, public=self.public
+                )
+                reopened_ctx.save_name = candidates[-1].name
+            except Exception:  # noqa: BLE001 - one bad table must not stop the server
+                log.exception("Could not reopen persisted table %r; skipping it", table_id)
+                if store is not None:
+                    with contextlib.suppress(Exception):
+                        store.close()
+                continue
+            host_account_id = record.host_account_id
+            if host_account_id is not None:
+                self.set_table_host(table_id, int(host_account_id))
+            self.set_table_visibility(table_id, record.visibility)
+            reopened.append(table_id)
+        return reopened
+
     @staticmethod
     def _dispose_runner(runner: BotRunner) -> None:
         with contextlib.suppress(Exception):
@@ -501,10 +614,18 @@ class TableRegistry:
         self._running = False
         with self._lock:
             tables = list(self._tables.values())
+            # Pending tables not already being closed in the background are stopped
+            # here; ones with a tracked handle are awaited through that handle below.
+            tables += [
+                table
+                for table_id, table in self._pending_close.items()
+                if table_id not in self._closing_tasks
+            ]
             pending = list(self._closing_tasks.values())
         for table in tables:
             table.ctx.closing = True
-            await self._stop_table(table)
+            if await self._safe_stop(table):
+                self._forget_pending(table.id)
         for handle in pending:
             with contextlib.suppress(Exception):
                 if isinstance(handle, concurrent.futures.Future):
@@ -512,6 +633,19 @@ class TableRegistry:
                 else:
                     await handle
         self._loop = None
+
+    def _forget_pending(self, table_id: str) -> None:
+        with self._lock:
+            self._pending_close.pop(table_id, None)
+            self._closing.discard(table_id)
+            self._table_hosts.pop(table_id, None)
+
+    async def _safe_stop(self, table: Table) -> bool:
+        try:
+            return await self._stop_table(table)
+        except Exception:  # noqa: BLE001 - a failed close keeps the table pending
+            log.exception("Closing table %r failed", table.id)
+            return False
 
     async def close(self, table_id: str) -> None:
         """Close (pause) one table: refuse new resolutions, stop its runner, then wait
@@ -525,19 +659,69 @@ class TableRegistry:
 
         Timeout decision: the error is logged naming the table, sockets are closed, the
         store stays open and the id plus save/store ownership stay held (never close a
-        store under a live request; a restart reclaims it).
+        store under a live request). The table stays reachable through
+        :meth:`pending_close`, so a later ``close()`` / ``close_soon()`` retries the
+        same table and only then releases the id and its owners (T-0834 item 1). A
+        ``close()`` issued while a background close runs joins that close (item 3).
         """
         if table_id == DEFAULT_TABLE_ID:
             raise ValueError("The default table cannot be closed.")
-        with self._lock:
-            table = self._tables.pop(table_id, None)
-            if table is None:
-                raise UnknownTableError(f"Unknown table: {table_id!r}")
-            table.ctx.closing = True
-            self._closing.add(table_id)
-        if await self._stop_table(table):
+        while True:
+            join_handle: asyncio.Task[None] | concurrent.futures.Future[None] | None = None
+            table: Table | None = None
+            handle: concurrent.futures.Future[None] | None = None
             with self._lock:
+                existing = self._closing_tasks.get(table_id)
+                if existing is not None and not existing.done():
+                    join_handle = existing
+                else:
+                    table = self._pending_close.get(table_id)
+                    if table is None:
+                        table = self._tables.pop(table_id, None)
+                    if table is None:
+                        raise UnknownTableError(f"Unknown table: {table_id!r}")
+                    self._pending_close[table_id] = table
+                    table.ctx.closing = True
+                    self._closing.add(table_id)
+                    handle = concurrent.futures.Future()
+                    self._closing_tasks[table_id] = handle
+            if join_handle is not None:
+                with contextlib.suppress(Exception):
+                    if isinstance(join_handle, concurrent.futures.Future):
+                        await asyncio.wrap_future(join_handle)
+                    else:
+                        await join_handle
+                with self._lock:
+                    gone = table_id not in self._pending_close
+                if gone:
+                    return
+                continue  # the joined close timed out: retry it here
+            assert table is not None and handle is not None
+            try:
+                closed = await self._safe_stop(table)
+            except BaseException:
+                self._finish_close(table_id, handle, closed=False)
+                raise
+            self._finish_close(table_id, handle, closed=closed)
+            return
+
+    def _finish_close(
+        self,
+        table_id: str,
+        handle: concurrent.futures.Future[None] | None,
+        *,
+        closed: bool,
+    ) -> None:
+        """Release a finished close and complete its join handle (outside the lock)."""
+        with self._lock:
+            if closed:
+                self._pending_close.pop(table_id, None)
                 self._closing.discard(table_id)
+                self._table_hosts.pop(table_id, None)
+            if handle is not None and self._closing_tasks.get(table_id) is handle:
+                self._closing_tasks.pop(table_id, None)
+        if handle is not None and not handle.done():
+            handle.set_result(None)
 
     def close_soon(
         self, table_id: str
@@ -563,32 +747,48 @@ class TableRegistry:
         with self._lock:
             existing = self._closing_tasks.get(table_id)
             if existing is not None and not existing.done():
+                # A running close() registers its handle the same way (item 3):
+                # join it instead of raising UnknownTableError.
                 return existing
-            table = self._tables.pop(table_id, None)
+            table = self._pending_close.get(table_id)
+            if table is None:
+                table = self._tables.pop(table_id, None)
             if table is None:
                 raise UnknownTableError(f"Unknown table: {table_id!r}")
+            self._pending_close[table_id] = table
             table.ctx.closing = True
             self._closing.add(table_id)
-        coro = self._run_close_soon(table)
-        if running is loop:
-            task = loop.create_task(coro, name=f"table-close:{table_id}")
-            with self._lock:
-                self._closing_tasks[table_id] = task
-            return task
-        future = asyncio.run_coroutine_threadsafe(coro, loop)
+            # Schedule and register under the lock (item 2): the background task
+            # can only finish — and its done callback only drop the handle — after
+            # this block releases the lock, so stop() can never miss it.
+            coro = self._run_close_soon(table)
+            if running is loop:
+                handle2: asyncio.Task[None] | concurrent.futures.Future[None] = (
+                    loop.create_task(coro, name=f"table-close:{table_id}")
+                )
+            else:
+                handle2 = asyncio.run_coroutine_threadsafe(coro, loop)
+            self._closing_tasks[table_id] = handle2
+
+            def _forget(_done: object, tid: str = table_id, h: object = handle2) -> None:
+                self._forget_closing(tid, h)  # type: ignore[arg-type]
+
+            handle2.add_done_callback(_forget)
+            return handle2
+
+    def _forget_closing(
+        self,
+        table_id: str,
+        handle: asyncio.Task[None] | concurrent.futures.Future[None],
+    ) -> None:
         with self._lock:
-            self._closing_tasks[table_id] = future
-        return future
+            if self._closing_tasks.get(table_id) is handle:
+                self._closing_tasks.pop(table_id, None)
 
     async def _run_close_soon(self, table: Table) -> None:
-        closed = False
-        try:
-            closed = await self._stop_table(table)
-        except Exception:  # noqa: BLE001 - background close must log, not crash the loop
-            log.exception("Closing table %r in the background failed", table.id)
+        closed = await self._safe_stop(table)
         if closed:
-            with self._lock:
-                self._closing.discard(table.id)
+            self._forget_pending(table.id)
 
     async def _start_scheduled(self, table: Table) -> None:
         if table.runner is None or table.runner_started:
@@ -676,6 +876,7 @@ class TableRegistry:
                 and self._dir_owner.get(table.save_dir_key) == table.id
             ):
                 self._dir_owner.pop(table.save_dir_key, None)
+            self._table_visibility.pop(table.id, None)
 
     def _schedule_start(self, table: Table) -> None:
         """Start a runner created while the app is already running (never blocks)."""

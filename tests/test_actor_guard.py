@@ -23,6 +23,7 @@ from src.api.actor import (
     account_public,
     get_actor,
     public_join,
+    require_account,
     require_admin,
     require_host,
     require_lobby_party,
@@ -74,6 +75,12 @@ def test_route_has_exactly_one_actor_class(route: APIRoute) -> None:
         assert route.path.startswith("/admin/"), route.path
         # The marker must not hide a second, conflicting classification.
         assert not [c for c in calls if c in (get_actor, require_host, account_public)], route.path
+        return
+    if require_account in calls:  # logged-in hub/table routes (T-0835)
+        assert route.path.startswith(("/tables", "/lobby-hub")), route.path
+        assert not [
+            c for c in calls if c in (get_actor, require_host, require_admin, account_public)
+        ], route.path
         return
     if account_public in calls:  # public sessionless account routes — /account/* only (T-0832)
         assert route.path.startswith("/account/"), route.path

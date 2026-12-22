@@ -68,6 +68,16 @@ class ConnectionManager:
         """Usuwa połączenie z rejestru (bez zamykania)."""
         self._connections.pop(websocket, None)
 
+    async def close_for_account(self, account_id: int, *, code: int = 4401) -> None:
+        """Close every live socket whose identity carries this account (T-0835)."""
+        for websocket, connection in list(self._connections.items()):
+            if connection.identity.account_id == account_id:
+                self.disconnect(websocket)
+                try:
+                    await _close(websocket, code=code)
+                except Exception:  # noqa: BLE001 - one broken socket must not stop the rest
+                    pass
+
     async def close_all(self, *, code: int = 1001) -> None:
         """Closes every live socket with ``code`` and drops it (table close, T-0834)."""
         for websocket in list(self._connections):

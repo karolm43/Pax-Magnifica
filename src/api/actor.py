@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import Depends, Header, Request
+from fastapi import Depends, Header, HTTPException, Request
 
 from src.api.seats import LOCAL, Identity
 from src.core.actor import ActorError
@@ -134,6 +134,23 @@ AdminOnly = Depends(require_admin)
 
 AccountPublic = Depends(account_public)
 """Zależność trasy: publiczna operacja konta bez aktora i bez roli (T-0832)."""
+
+
+def require_account(request: Request) -> None:
+    """Logged-in account required (T-0835 hub/table routes): 401 without a session.
+
+    Only the session cookie counts (``login_account_id``): a seat token linked to
+    an account is a game credential, not a login (attempt 2). Guarded by
+    ``tests/test_actor_guard.py`` to the ``/tables`` and ``/lobby-hub`` routes;
+    those never touch a game's state, so they are classified here instead of
+    ``ActorId``/``HostOnly``.
+    """
+    if identity_of(request).login_account_id is None:
+        raise HTTPException(status_code=401, detail="Log in first.")
+
+
+AccountOnly = Depends(require_account)
+"""Zależność trasy: wymaga zalogowania kontem (T-0835)."""
 
 
 def public_join() -> None:

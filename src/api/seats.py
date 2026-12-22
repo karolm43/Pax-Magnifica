@@ -49,7 +49,11 @@ class Identity:
     bot: bool = False
     """Runner bota (``api/bot_runner``): aktor = nagłówek ``X-Actor-Id`` (miejsce bota)."""
     account_id: int | None = None
-    """Login account behind the request (T-0832); ``None`` = no account session."""
+    """Account behind the request: the session login, or the account linked to the
+    seat/member token (T-0835 severing/presence); ``None`` = neither."""
+    login_account_id: int | None = None
+    """Account id from the login SESSION COOKIE only (T-0835 attempt 2): a linked
+    seat token alone never counts as logged in, even though ``account_id`` is set."""
     admin: bool = False
     """The login account is an admin account (T-0832)."""
     spectator: bool = False
@@ -110,6 +114,8 @@ class Member:
     name: str
     token: str
     last_seen_at: float | None = None
+    account_id: int | None = None
+    """Login account linked at table join (T-0835); persisted with the member."""
     """Last presence touch (spectators only, T-0512); ``None`` = never noted."""
 
 
@@ -229,8 +235,16 @@ class SeatRegistry:
         if isinstance(members, list):
             for raw in members:
                 if isinstance(raw, dict) and raw.get("member_id") and raw.get("token"):
+                    raw_account = raw.get("account_id")
                     m = Member(
-                        str(raw["member_id"]), str(raw.get("name") or ""), str(raw["token"])
+                        str(raw["member_id"]),
+                        str(raw.get("name") or ""),
+                        str(raw["token"]),
+                        account_id=(
+                            int(raw_account)
+                            if isinstance(raw_account, int) and not isinstance(raw_account, bool)
+                            else None
+                        ),
                     )
                     self._members[m.member_id] = m
         # Spectators (T-0471) live apart from lobby members, so they can never be
@@ -245,11 +259,17 @@ class SeatRegistry:
                     # persisted last_seen is stale by construction (touches are
                     # in-memory), so every loaded spectator gets a fresh grace
                     # window instead of being pruned right after a restart.
+                    raw_account = raw.get("account_id")
                     watcher = Member(
                         str(raw["member_id"]),
                         str(raw.get("name") or ""),
                         str(raw["token"]),
                         last_seen_at=self._now(),
+                        account_id=(
+                            int(raw_account)
+                            if isinstance(raw_account, int) and not isinstance(raw_account, bool)
+                            else None
+                        ),
                     )
                     self._spectators[watcher.member_id] = watcher
         if self.host_token != stored_host:
@@ -284,37 +304,46 @@ class SeatRegistry:
     # --- Odczyt tożsamości -------------------------------------------------------------
 
     @_locked
-    def resolve(self, token: str | None, *, local: bool = False) -> Identity | None:
+    def resolve(
+        self, token: str | None, *, local: bool = False, prune: bool = True
+    ) -> Identity | None:
         """Token / pochodzenie → tożsamość; ``None`` = obcy bez ważnego tokenu (→ 401/403).
 
         Tryb lokalny: ten komputer = operator (``LOCAL``), obcy — brak dostępu.
         Tryb sieciowy: ważny token wygrywa (także na tym komputerze — test kilku kart),
         bez tokenu ten komputer = host (z ewentualnym miejscem ``host_seat``).
+
+        ``prune=False`` (attempt 4 item 3): hub/account routes resolving on the
+        default table must not expire spectators there — pruning persists seats
+        (a store write) and would run on the event loop for those paths.
         """
         if not self.network:
             return LOCAL if local else None
-        self._prune_expired_spectators(self._now())
+        if prune:
+            self._prune_expired_spectators(self._now())
         if token:
             if _token_matches(token, self.bot_token):
                 return BOT
             if _token_matches(token, self.host_token):
                 return self._host()
-            member_id = next(
-                (
-                    m.member_id
-                    for m in self._members.values()
-                    if _token_matches(token, m.token)
-                ),
+            member = next(
+                (m for m in self._members.values() if _token_matches(token, m.token)),
                 None,
             )
+            member_id = member.member_id if member is not None else None
+            linked_account = member.account_id if member is not None else None
             for player_id, seat_token in self._seat_tokens.items():
                 if _token_matches(token, seat_token):
                     host = player_id == self.host_seat
                     return Identity(
-                        network=True, player_id=player_id, host=host, member_id=member_id
+                        network=True,
+                        player_id=player_id,
+                        host=host,
+                        member_id=member_id,
+                        account_id=linked_account,
                     )
             if member_id is not None:
-                return Identity(network=True, member_id=member_id)
+                return Identity(network=True, member_id=member_id, account_id=linked_account)
             watcher = next(
                 (
                     w
@@ -328,7 +357,12 @@ class SeatRegistry:
                 # heartbeat. In-memory only — saving here would churn the
                 # save file (and mark every socket stale) on each request.
                 watcher.last_seen_at = self._now()
-                return Identity(network=True, member_id=watcher.member_id, spectator=True)
+                return Identity(
+                    network=True,
+                    member_id=watcher.member_id,
+                    spectator=True,
+                    account_id=watcher.account_id,
+                )
         return self._host() if local else None
 
     def _host(self) -> Identity:
@@ -383,8 +417,39 @@ class SeatRegistry:
         return next((pid for pid, tok in self._seat_tokens.items() if tok == member.token), None)
 
     @_locked
-    def join(self, name: str) -> Member:
-        """Nowy członek lobby. Raises: ``ValueError`` (lobby zamknięte / pełne / złe imię)."""
+    def member_for_account(self, account_id: int) -> Member | None:
+        """The lobby member (else spectator) linked to a login account (T-0835)."""
+        return next(
+            (m for m in self._members.values() if m.account_id == account_id),
+            None,
+        ) or next(
+            (w for w in self._spectators.values() if w.account_id == account_id),
+            None,
+        )
+
+    @_locked
+    def kick_account(self, account_id: int) -> bool:
+        """Remove an account's member/spectator and its seat token (T-0835 severing)."""
+        member = self.member_for_account(account_id)
+        if member is None:
+            return False
+        self.kick(member.member_id)
+        return True
+
+    @_locked
+    def join(self, name: str, *, account_id: int | None = None) -> Member:
+        """Nowy członek lobby. Raises: ``ValueError`` (lobby zamknięte / pełne / złe imię).
+
+        With an ``account_id`` (T-0835), re-joining returns that account's existing
+        member — same token — instead of taking a second seat, even from another
+        browser or a double click, and even after the game started.
+        """
+        if account_id is not None:
+            existing = next(
+                (m for m in self._members.values() if m.account_id == account_id), None
+            )
+            if existing is not None:
+                return existing
         clean = clean_name(name)
         if not self.network:
             raise ValueError("No network game is open on this server.")
@@ -396,7 +461,12 @@ class SeatRegistry:
             raise ValueError("Enter your name.")
         if len(self._members) >= MAX_MEMBERS:
             raise ValueError("The lobby is full.")
-        member = Member(member_id=f"m{secrets.token_hex(4)}", name=clean, token=_new_token())
+        member = Member(
+            member_id=f"m{secrets.token_hex(4)}",
+            name=clean,
+            token=_new_token(),
+            account_id=account_id,
+        )
         self._members[member.member_id] = member
         self._reseat_draft()
         self._save()
@@ -431,7 +501,14 @@ class SeatRegistry:
             watcher.last_seen_at = self._now() if now is None else now
 
     @_locked
-    def watch(self, name: str, *, token: str | None = None, now: float | None = None) -> Member:
+    def watch(
+        self,
+        name: str,
+        *,
+        token: str | None = None,
+        now: float | None = None,
+        account_id: int | None = None,
+    ) -> Member:
         """A spectator joins a running game to watch (T-0471). Raises: ``ValueError``.
 
         Spectators are stored apart from lobby members: they never own a draft
@@ -458,6 +535,13 @@ class SeatRegistry:
             if existing is not None:
                 existing.last_seen_at = moment
                 return existing
+        if account_id is not None:
+            linked = next(
+                (w for w in self._spectators.values() if w.account_id == account_id), None
+            )
+            if linked is not None:
+                linked.last_seen_at = moment
+                return linked
         clean = clean_name(name)
         if not clean:
             raise ValueError("Enter your name.")
@@ -468,6 +552,7 @@ class SeatRegistry:
             name=clean,
             token=_new_token(),
             last_seen_at=moment,
+            account_id=account_id,
         )
         self._spectators[watcher.member_id] = watcher
         self._save()

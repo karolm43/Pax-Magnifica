@@ -11,7 +11,9 @@ Struktura warstw i konwencje: docs/ARCHITEKTURA_KODU.md.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
+import logging
 import random
 import re
 import time
@@ -99,6 +101,9 @@ from src.api.routers import (
     window,
 )
 from src.api.routers import network as network_routes
+from src.api.routers import (
+    tables as tables_routes,
+)
 from src.api.saves import SaveManager
 from src.api.seats import (
     SEAT_TOKEN_HEADER,
@@ -122,10 +127,15 @@ from src.core.hex_grid import HexGrid
 from src.core.models import BotConfig
 from src.core.registry import StaticDataRegistry
 
+log = logging.getLogger(__name__)
+
 _LOOPBACK = {"127.0.0.1", "::1", "localhost", "::ffff:127.0.0.1", "testclient"}
+_TABLE_HUB_PATH = re.compile(r"^/tables/([^/]+)(/|$)")
+"""Hub routes naming their target table in the path (T-0835 attempt 2 item 6)."""
 _MUTATING_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
-_ACCOUNT_PATHS = re.compile(r"^/(account|admin)(/|$)")
-"""Login/admin routes (T-0832): never under the game lock, never capture-recorded."""
+_ACCOUNT_PATHS = re.compile(r"^/(account|admin|tables|lobby-hub)(/|$)")
+"""Login/admin/hub routes (T-0832/T-0835): never under a game lock, never
+capture-recorded, and table-independent (always resolved on the default table)."""
 
 
 @dataclass(frozen=True)
@@ -399,6 +409,9 @@ def create_app(
             if discovery is not None:
                 discovery.stop()
             await tables.stop()
+            # Outstanding metadata drops (attempt 3 item 1): no 200 may be
+            # followed by a resurrected row after a shutdown.
+            await app.state.hub.drain_drops()
             account_store.close()
 
     app = FastAPI(
@@ -467,16 +480,25 @@ def create_app(
                 return _TableAccess(None, None, token, table_id, "unknown")
         ctx = table.ctx
         table_seats = ctx.seats
-        identity = table_seats.resolve(token, local=local)
+        # Hub/account (and optional-static) paths resolve on the DEFAULT table:
+        # never prune/persist its seats from those requests (attempt 4 item 3).
+        identity = table_seats.resolve(
+            token, local=local, prune=not (is_account or optional_table)
+        )
+        raw_identity = identity  # seat/host token only, before any account layering
         # Account session (T-0832): a login identity layered ON the seat identity — a
         # seat token still decides the player, the account adds who is logged in. In
         # public/network mode an account alone is a seatless lobby identity; admin
         # accounts carry host rights on every table (T-0835). Local play stays login-free.
+        # `login_account_id` records the cookie login specifically (attempt 2): a
+        # seat token merely linked to an account sets `account_id` (severing /
+        # presence) but is NOT a login.
         if account is not None:
             if identity is None and table_seats.network:
                 identity = Identity(
                     network=True,
                     account_id=account.id,
+                    login_account_id=account.id,
                     admin=account.is_admin,
                     host=account.is_admin,
                 )
@@ -484,9 +506,55 @@ def create_app(
                 identity = dataclass_replace(
                     identity,
                     account_id=account.id,
+                    login_account_id=account.id,
                     admin=account.is_admin,
                     host=identity.host or (account.is_admin and table_seats.network),
                 )
+        if gate_id is not None:
+            # Private-table gate (T-0835 attempt 2): ONE shared check for every
+            # HTTP route and /ws. Allowed: creator/host/invited/admin accounts
+            # (session) and holders of a valid seat/host/bot token of THIS table.
+            # Anyone else gets exactly the unknown-table answer — in public mode
+            # a caller with no valid credential at all still gets `unauthorized`,
+            # so private and missing tables stay indistinguishable there too.
+            # Lookup order (attempt 3 item 4): a seat/host/bot token grants access
+            # WITHOUT touching the accounts DB; an in-memory public visibility
+            # does too. Only a private table with a session account (or an
+            # unknown-to-memory table) needs the DB read.
+            seat_ok = raw_identity is not None and (
+                raw_identity.bot
+                or raw_identity.host
+                or raw_identity.player_id is not None
+                or raw_identity.member_id is not None
+            )
+            if not seat_ok:
+                visibility = tables.table_visibility(gate_id)
+                meta = None
+                if visibility is None:
+                    meta = await asyncio.to_thread(account_store.get_table, gate_id)
+                    visibility = meta.visibility if meta is not None else None
+                if visibility == "private":
+                    if account is None:
+                        if public and raw_identity is None:
+                            return _TableAccess(ctx, None, token, gate_id, "unauthorized")
+                        return _TableAccess(None, None, token, gate_id, "unknown")
+                    if meta is None:
+                        meta = await asyncio.to_thread(account_store.get_table, gate_id)
+                    if meta is None or not meta.visible_to(
+                        account.id, is_admin=account.is_admin
+                    ):
+                        return _TableAccess(None, None, token, gate_id, "unknown")
+        if (
+            account is not None
+            and gate_id is not None
+            and identity is not None
+            and not identity.spectator
+            and tables.table_host(gate_id) == account.id
+        ):
+            # The table's host account (T-0835) carries seat-layer host rights on
+            # its own table, like the host token does — creator first, handed over
+            # on leave before the start. Admins already got host above.
+            identity = dataclass_replace(identity, host=True)
         if public and gate_id is not None and identity is None:
             return _TableAccess(ctx, None, token, gate_id, "unauthorized")
         return _TableAccess(ctx, identity, token, gate_id)
@@ -538,6 +606,10 @@ def create_app(
         request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
         response = await call_next(request)
+        # Hub/account errors carry no player ids, and binding the default
+        # context here would load its full state on the loop (attempt 3 item 3).
+        if _ACCOUNT_PATHS.match(request.url.path):
+            return response
         if response.status_code not in (403, 422) or not response.headers.get(
             "content-type", ""
         ).startswith("application/json"):
@@ -568,7 +640,7 @@ def create_app(
     _lobby_paths = re.compile(r"^/lobby(/join|/watch)?$")
     _public_paths = re.compile(
         r"^/(static|components|rules|factions|engine/config|timing-specs|network/me|audio/manifest"
-        r"|account|lobbies|docs|redoc|openapi\.json)(/|$)"
+        r"|account|lobbies|tables|lobby-hub|docs|redoc|openapi\.json)(/|$)"
     )
 
     # Okno hold-play (RULES.md 53.6): gdy zagrana karta czeka na Sabotage, reszta gry stoi - akcje
@@ -585,7 +657,7 @@ def create_app(
     # "Load game" - a table operation, not a player's move inside an open window. The rest is
     # still gated by ``_held_allowed``.
     _never_blocked = re.compile(
-        r"^/(chat|bug-report|lobby|network|saves|lab|account|admin)(/|$)"
+        r"^/(chat|bug-report|lobby|network|saves|lab|account|admin|tables|lobby-hub)(/|$)"
     )
 
     @app.middleware("http")
@@ -638,9 +710,36 @@ def create_app(
         ctx = access.ctx
         if ctx.closing:
             return _unknown_table_response()
-        ctx.begin_request()
+        # In-flight counting on the TARGET table for hub routes (attempt 2
+        # item 6): /tables/{id}/* resolves on the default table for identity,
+        # but a close of the target must drain these handlers, never close the
+        # store under them. The collection GET /tables reads every table, so it
+        # counts on all of them. close_soon() from such a handler still cannot
+        # deadlock: the background close waits for this very count to drain.
+        counting: list[AppContext] = [ctx]
+        hub_match = _TABLE_HUB_PATH.match(path)
+        if hub_match is not None:
+            # Pending-close tables count too (attempt 4 item 1): a handler for a
+            # draining table is exactly what close() must wait for.
+            target = tables.entry(hub_match.group(1)) or tables.pending_close(
+                hub_match.group(1)
+            )
+            if target is not None:
+                counting = [target.ctx]
+        elif path == "/tables":
+            counting = [
+                entry.ctx
+                for entry in (tables.entry(tid) for tid in tables.ids())
+                if entry is not None
+            ] or [ctx]
+        for counting_ctx in counting:
+            counting_ctx.begin_request()
         try:
-            ctx.bind_current_context()
+            # Hub/account routes never touch game state: binding the default
+            # table's core context here would load its full state JSON on the
+            # loop through the registry property (attempt 3 item 3).
+            if not _ACCOUNT_PATHS.match(path):
+                ctx.bind_current_context()
             table_seats = ctx.seats
             table_service = ctx.service
             identity = access.identity
@@ -698,7 +797,8 @@ def create_app(
                 current_author.reset(reset_author)
                 current_identity.reset(reset)
         finally:
-            ctx.end_request()
+            for counting_ctx in counting:
+                counting_ctx.end_request()
 
     # N4 — per-game lock: serializuje mutujące żądania HTTP (POST/PUT/PATCH/DELETE), także
     # mutacje w middleware (``_seat_identity``, ``_expire_reaction_pause``, held-play).
@@ -782,7 +882,13 @@ def create_app(
     )
     app.state.ctx = ctx
     tables.register_default(ctx, store=event_store)
+    # Persisted tables come back at startup (T-0835), each on its own save; one
+    # missing/corrupt save is logged and skipped inside reopen_persisted.
+    tables.reopen_persisted(
+        account_store.list_tables(), forget=account_store.delete_table
+    )
     app.state.accounts = account_store
+    app.state.hub = tables_routes.HubState(now_fn)
     app.state.public = public
     # UDP lobby discovery (RULES.md 44.5b): only when a port was given (never in tests).
     # ``build_ad`` reads the seat registry lazily, so replies always describe the live lobby.
@@ -854,6 +960,7 @@ def create_app(
     app.include_router(offers.router)
     app.include_router(technology.router)
     app.include_router(accounts_routes.router)
+    app.include_router(tables_routes.router)
     app.include_router(network_routes.router)
     app.include_router(lobby_milty.router)
     app.include_router(bug_report.router)
@@ -863,11 +970,46 @@ def create_app(
     # Rewalidacja socketów po zmianie rejestru miejsc (RULES.md 44.2). Ten middleware jest
     # dodany jako ostatni, więc działa już PO zapisaniu tokenów przez route — obrócony link,
     # wyrzucony członek i wczytany zapis zamykają stare sockety kodem 4401.
+    _sever_account = re.compile(
+        r"^/admin/accounts/(\d+)(/block|/reset-password)?$"
+    )
+
     @app.middleware("http")
     async def _revalidate_sockets(
         request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
+        # Severing prep (attempt 2 item 3): capture the tables this account hosts
+        # BEFORE the route runs — deleting the account clears host_account_id in
+        # the DB (ON DELETE SET NULL), after which the host is unfindable.
+        sever = _sever_account.match(request.url.path)
+        is_sever_call = sever is not None and (
+            (sever.group(2) in ("/block", "/reset-password") and request.method == "POST")
+            or (sever.group(2) is None and request.method == "DELETE")
+        )
+        sever_tables: set[str] | None = None
+        sever_target = 0
+        if is_sever_call and sever is not None:
+            sever_target = int(sever.group(1))
+            sever_tables = await asyncio.to_thread(
+                tables_routes.host_tables_of, account_store, tables, sever_target
+            )
         response = await call_next(request)
+        # Account severing (T-0832 carry-over, T-0835): a successful block, delete
+        # or password reset kills the account's seat tokens and live sockets at
+        # every table before this response reaches the client.
+        if (
+            is_sever_call
+            and sever_tables is not None
+            and 200 <= response.status_code < 300
+        ):
+            await tables_routes.sever_account_everywhere(
+                app, sever_target, host_table_ids=sever_tables
+            )
+        # Account/hub paths resolve on the default table but must not bind it
+        # (full-state load on the loop, attempt 3 item 3); their handlers
+        # revalidate the target table's manager themselves.
+        if _ACCOUNT_PATHS.match(request.url.path):
+            return response
         ctx = _middleware_ctx(request)
         if ctx is not None:
             ctx.bind_current_context()
@@ -906,16 +1048,25 @@ def create_app(
             await websocket.accept()
             await websocket.close(code=4401)
             return
+        if table_ctx.closing:
+            # The table started closing between resolution and connect (T-0834
+            # item 4): a clean application close, never an unhandled error.
+            await websocket.accept()
+            await websocket.close(code=TABLE_CLOSE_CODE)
+            return
+        hub = getattr(app.state, "hub", None)
+        if hub is not None and identity.account_id is not None:
+            hub.touch(identity.account_id)
         table_ctx.bind_current_context()
         manager = table_ctx.manager
         service = table_ctx.service
-        await manager.connect(
-            websocket, identity, token=token if identity.network else None, local=local
-        )
         limiter = presence.RateLimit()
         # This seat has a pointer on the table: its disconnect must clear it (RULES.md 44.8).
         announced = False
         try:
+            await manager.connect(
+                websocket, identity, token=token if identity.network else None, local=local
+            )
             table_ctx.bind_current_context()
             await websocket.send_json(service.envelope(identity).model_dump(mode="json"))
             while True:
@@ -923,6 +1074,8 @@ def create_app(
                 message = presence.parse(await websocket.receive_text())
                 if message is None:
                     continue  # invalid input is ignored, the socket stays open
+                if hub is not None and identity.account_id is not None:
+                    hub.touch(identity.account_id)
                 # The seat comes from the connection as it is NOW (token rotated / seat moved).
                 await manager.revalidate_if_stale()
                 sender = manager.identity_of(websocket)
@@ -934,6 +1087,12 @@ def create_app(
                 await manager.relay(websocket, message.payload(sender.player_id))
         except WebSocketDisconnect:
             pass
+        except Exception:  # noqa: BLE001 - only a closing table closes cleanly
+            if not table_ctx.closing:
+                log.exception("WebSocket handler failed on a non-closing table")
+                raise
+            with contextlib.suppress(Exception):
+                await websocket.close(code=TABLE_CLOSE_CODE)
         finally:
             leaving = manager.identity_of(websocket)
             manager.disconnect(websocket)

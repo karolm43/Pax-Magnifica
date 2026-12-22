@@ -262,6 +262,12 @@ def build_server_app(
     if bool(getattr(args, "playtest", True)) and ctx.bug_reports_dir is not None:
         server_app.state.tables.watch_factory = _attach_playtest_watch
         _attach_playtest_watch(ctx)
+        # Tables reopened from the accounts DB at startup (T-0835) were built
+        # before this factory existed: attach the watch to them too (attempt 2).
+        for reopened_id in server_app.state.tables.ids():
+            reopened_ctx = server_app.state.tables.get(reopened_id)
+            if reopened_ctx is not None and reopened_ctx is not ctx:
+                _attach_playtest_watch(reopened_ctx)
     server_app.state.ctx.save_name = path.name
     print(f"[save] {'Resumed game from' if resumed else 'New save file'} {path}")
     if bot_override is not None:

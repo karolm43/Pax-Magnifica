@@ -174,7 +174,10 @@ def post_logout(request: Request, response: Response) -> Ok:
 def get_account_me(request: Request) -> AccountView:
     """The logged-in account behind the session cookie (401 without one)."""
     identity = identity_of(request)
-    account = _store(request).get_account(identity.account_id) if identity.account_id else None
+    # Only the session cookie counts as logged in (T-0835 attempt 2): a seat token
+    # linked to this account must not authenticate /account/me on its own.
+    login_id = identity.login_account_id
+    account = _store(request).get_account(login_id) if login_id else None
     if account is None or account.blocked:
         raise HTTPException(status_code=401, detail="Not logged in.")
     return _view(account)
@@ -189,7 +192,7 @@ def get_account_me(request: Request) -> AccountView:
 def post_invite(request: Request) -> InviteCreated:
     """Create a single-use invite link (the raw token is returned only now)."""
     identity = identity_of(request)
-    invite, token = _store(request).create_invite(created_by=identity.account_id)
+    invite, token = _store(request).create_invite(created_by=identity.login_account_id)
     return InviteCreated(id=invite.id, token=token, expires_at=invite.expires_at)
 
 
@@ -217,7 +220,7 @@ def get_admin_accounts(request: Request) -> list[AccountView]:
 
 def _admin_target(request: Request, account_id: int) -> None:
     """An admin may not block or delete their own account through these tools."""
-    if identity_of(request).account_id == account_id:
+    if identity_of(request).login_account_id == account_id:
         raise HTTPException(status_code=422, detail="You cannot do that to your own account.")
 
 

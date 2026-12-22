@@ -1661,8 +1661,13 @@ def test_two_sockets_for_one_seat_keep_the_live_pointer(
                 old.send_json(presence_message)
                 assert other.receive_json() == expected
                 assert new.receive_json() == expected
+                # Explicit close + wait INSIDE the with: leaving the with block
+                # sends disconnect and cancels the handler at once, which can
+                # cancel its finally before it finishes (attempt 5). No leaving
+                # message follows: the next things received below are the chat.
+                old.close()
+                wait_connections(2)
             # Old socket closed; the new p1 socket is still live (StrictMode remount).
-            wait_connections(2)
             chat = client.post(
                 "/chat/send",
                 json={"player_id": "p2", "text": "after remount"},
@@ -1673,9 +1678,11 @@ def test_two_sockets_for_one_seat_keep_the_live_pointer(
             assert new.receive_json()["type"] == "chat"
             new.send_json(presence_message)
             assert other.receive_json() == expected
-        # The last p1 socket closed: its pointer clears for the other seats.
-        wait_connections(1)
-        assert other.receive_json() == leaving
+            # The last p1 socket closes: its pointer clears for the other seats,
+            # received here, inside the with, like test_presence.py does it.
+            new.close()
+            assert other.receive_json() == leaving
+            wait_connections(1)
 
 
 def test_shared_content_registry_cache_and_per_table_bot_worker_cap(
@@ -1708,3 +1715,239 @@ def test_shared_content_registry_cache_and_per_table_bot_worker_cap(
         asyncio.run(t2_runner.stop())
         for ctx in (ctx2, ctx3, _ctx(app)):
             ctx.service.close()
+
+
+# --- Carried over from the T-0834 reviews (T-0835) --------------------------------------
+
+
+def test_close_timeout_can_be_retried_and_then_releases_id_and_owners(
+    registry: StaticDataRegistry, tmp_path: Path
+) -> None:
+    """Item 1: a timed-out close keeps the table reachable; a retry finishes it."""
+    app = _make_app(
+        registry, initial_state=_state(round_number=2), saves_dir=tmp_path / "saves"
+    )
+    t2_ctx = app.state.tables.create(T2, initial_state=_state(round_number=7))
+    app.state.tables.close_timeout = 0.05
+    started = threading.Event()
+    release = threading.Event()
+
+    @app.get("/test/slow-read-retry")
+    def slow_read(ctx: AppContext = Depends(get_ctx)) -> dict[str, int]:
+        started.set()
+        assert release.wait(timeout=5)
+        return {"round": ctx.service.current_state().round_number}
+
+    async def scenario() -> None:
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            slow_get = asyncio.create_task(
+                client.get("/test/slow-read-retry", headers={TABLE_HEADER: T2})
+            )
+            await asyncio.wait_for(asyncio.to_thread(started.wait, 2.0), timeout=3.0)
+            await app.state.tables.close(T2)  # times out, store left open
+            assert app.state.tables.get(T2) is None
+            pending = app.state.tables.pending_close(T2)
+            assert pending is not None and pending.ctx is t2_ctx
+            release.set()
+            done = await slow_get
+            assert done.status_code == 200, done.text
+            await app.state.tables.close(T2)  # the retry finishes and releases
+            assert app.state.tables.pending_close(T2) is None
+            assert app.state.tables.ids() == [DEFAULT_TABLE_ID]
+            assert not any(
+                owner == T2 for owner in app.state.tables._dir_owner.values()  # noqa: SLF001
+            )
+            assert not any(
+                owner == T2 for owner in app.state.tables._store_owner.values()  # noqa: SLF001
+            )
+            resumed = app.state.tables.create(T2)
+            assert resumed.service.current_state().round_number == 7
+            resumed.service.close()
+
+    try:
+        asyncio.run(scenario())
+    finally:
+        release.set()
+        _ctx(app).service.close()
+        if app.state.tables.get(T2) is not None:
+            _ctx(app, T2).service.close()
+
+
+def test_close_soon_drops_its_handle_and_stop_awaits_in_flight_close(
+    registry: StaticDataRegistry, tmp_path: Path
+) -> None:
+    """Item 2: the tracked handle is registered under the lock and dropped when done."""
+    app = _make_app(registry, saves_dir=tmp_path / "saves")
+    t2_ctx = app.state.tables.create(T2, initial_state=_state(round_number=7))
+    entered = asyncio.Event()
+    release = asyncio.Event()
+
+    @app.get("/test/slow-close-soon")
+    async def slow(ctx: AppContext = Depends(get_ctx)) -> dict[str, int]:
+        entered.set()
+        await release.wait()
+        return {"round": ctx.service.current_state().round_number}
+
+    async def scenario() -> None:
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            slow_get = asyncio.create_task(
+                client.get("/test/slow-close-soon", headers={TABLE_HEADER: T2})
+            )
+            await entered.wait()
+            handle = app.state.tables.close_soon(T2)
+            # Registered before stop() could snapshot: stop sees and awaits it.
+            assert app.state.tables._closing_tasks[T2] is handle  # noqa: SLF001
+            stopping = asyncio.create_task(app.state.tables.stop())
+            await _yield_until(lambda: t2_ctx.closing)
+            release.set()
+            done = await slow_get
+            assert done.status_code == 200, done.text
+            await stopping
+            if isinstance(handle, asyncio.Future):
+                await handle
+            else:
+                await asyncio.wrap_future(handle)
+            assert app.state.tables._closing_tasks == {}  # noqa: SLF001
+            assert app.state.tables.pending_close(T2) is None
+
+    try:
+        asyncio.run(scenario())
+    finally:
+        release.set()
+        with contextlib.suppress(Exception):
+            _ctx(app).service.close()
+
+
+def test_close_soon_joins_a_running_close_and_close_joins_close_soon(
+    registry: StaticDataRegistry, tmp_path: Path
+) -> None:
+    """Item 3: close_soon during close() joins it; close() during close_soon too."""
+    app = _make_app(registry, saves_dir=tmp_path / "saves")
+    t2_ctx = app.state.tables.create(T2, initial_state=_state(round_number=7))
+    t3_ctx = app.state.tables.create("table-3", initial_state=_state(round_number=9))
+    entered = asyncio.Event()
+    release = asyncio.Event()
+
+    @app.get("/test/slow-join")
+    async def slow(ctx: AppContext = Depends(get_ctx)) -> dict[str, int]:
+        entered.set()
+        await release.wait()
+        return {"round": ctx.service.current_state().round_number}
+
+    async def scenario() -> None:
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            slow_get = asyncio.create_task(
+                client.get("/test/slow-join", headers={TABLE_HEADER: T2})
+            )
+            await entered.wait()
+            closing = asyncio.create_task(app.state.tables.close(T2))
+            await _yield_until(lambda: t2_ctx.closing)
+            joined = app.state.tables.close_soon(T2)  # must not raise UnknownTableError
+            release.set()
+            done = await slow_get
+            assert done.status_code == 200, done.text
+            await closing
+            if isinstance(joined, asyncio.Future):
+                await joined
+            else:
+                await asyncio.wrap_future(joined)
+            assert app.state.tables.pending_close(T2) is None
+
+            # Reverse direction: close() joins a background close_soon().
+            soon = app.state.tables.close_soon("table-3")
+            await app.state.tables.close("table-3")
+            if isinstance(soon, asyncio.Future):
+                await soon
+            assert app.state.tables.pending_close("table-3") is None
+            assert app.state.tables.ids() == [DEFAULT_TABLE_ID]
+
+    try:
+        asyncio.run(scenario())
+    finally:
+        release.set()
+        with contextlib.suppress(Exception):
+            t3_ctx.service.close()
+        _ctx(app).service.close()
+
+
+def test_websocket_connecting_while_table_closes_gets_a_clean_close_code(
+    registry: StaticDataRegistry, api_client: ApiClientFactory
+) -> None:
+    """Item 4: no unhandled error; the socket closes with the table code (4404)."""
+    app = _make_app(registry)
+    t2_ctx = _add_table(app, network=True)
+    client = api_client(app)
+    t2_ctx.closing = True
+    with (
+        pytest.raises(WebSocketDisconnect) as closed,
+        client.websocket_connect(
+            f"/ws?{TABLE_QUERY}={T2}&token={T2_HOST}", headers=REMOTE
+        ) as socket,
+    ):
+        socket.receive_json()
+    assert closed.value.code == TABLE_CLOSE_CODE
+    t2_ctx.service.close()
+    _ctx(app).service.close()
+
+
+def test_websocket_error_on_a_non_closing_table_is_logged_and_reraised(
+    registry: StaticDataRegistry,
+    api_client: ApiClientFactory,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Item 10 (attempt 2): the broad WS except closes 4404 only while the table
+    is closing; otherwise the error surfaces instead of being swallowed."""
+    app = _make_app(registry)
+    t2_ctx = _add_table(app, network=True)
+    client = api_client(app)
+
+    def boom(_identity: Identity | None = None) -> Any:
+        raise RuntimeError("envelope boom")
+
+    monkeypatch.setattr(t2_ctx.service, "envelope", boom)
+    with caplog.at_level(logging.ERROR, logger="src.api.app"):
+        with pytest.raises(RuntimeError, match="envelope boom"):
+            with client.websocket_connect(
+                f"/ws?{TABLE_QUERY}={T2}&token={T2_HOST}", headers=REMOTE
+            ) as socket:
+                socket.receive_json()
+    assert any("non-closing table" in rec.getMessage() for rec in caplog.records)
+    t2_ctx.service.close()
+    _ctx(app).service.close()
+
+
+def test_reopened_tables_get_the_playtest_watch(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Item 11 (attempt 2): watch_factory is installed by build_server_app AFTER
+    reopen_persisted built the tables, so reopened tables get the watch too."""
+    monkeypatch.setattr(main_module, "SAVES_DIR", tmp_path / "saves")
+    monkeypatch.setattr(main_module, "BUG_REPORTS_DIR", tmp_path / "bug_reports")
+    monkeypatch.setattr(main_module, "LAB_DIR", tmp_path / "lab")
+    args = main_module.build_parser().parse_args(["--no-bots", "--public"])
+
+    first = main_module.build_server_app(args, public_port=5173)
+    with TestClient(first) as client:
+        store = first.state.accounts
+        store.create_admin("Root", PASSWORD)
+        _account, session = store.login("Root", PASSWORD)
+        client.cookies.set(SESSION_COOKIE, session)
+        created = client.post("/tables", json={"name": "Watched table"})
+        assert created.status_code == 201, created.text
+        table_id = created.json()["table_id"]
+
+    second = main_module.build_server_app(args, public_port=5173)
+    try:
+        reopened = second.state.tables.get(table_id)
+        assert reopened is not None
+        assert reopened.service.playtest_watch_active is True
+        assert _ctx(second).service.playtest_watch_active is True
+    finally:
+        _ctx(second).service.close()
+        reopened = second.state.tables.get(table_id)
+        if reopened is not None:
+            reopened.service.close()
