@@ -49,6 +49,7 @@ several. The pick becomes the art direction for every later screen of the UI ref
   dock BAR restyled with written section names and TI Digital-like Undo/Hold/Boosts, cards untouched, (3) picked strategy
   card flips to its back when used, (4) every full view reachable (General and Player were missing). Then: re-shoot, sheet,
   tsc, build, `### Round 2` in the result.
+  Done: all four built, final shots at three sizes, sheets, tsc, eslint and build. See `### Round 2` in the result.
 
 Directions (written before any code, 2026-12-22). They differ in light, shape and layout, not only in colour.
 
@@ -138,6 +139,56 @@ original, but the dark map fights the paper and every remaining window would hav
 
 **For the orchestrator:** give the user the address, record the pick in `docs/plans/ui-refactor.md`. Nothing is committed.
 
+### Round 2
+
+One combined direction, style D, now the default. From `C:\Users\Karol\Desktop\pax-game-screen-proto`:
+
+```bash
+node frontend/src/prototype/artDirection/run.mjs action --reset
+```
+
+Open `http://127.0.0.1:5398/game`. `?style=today` is the current app, `a`, `b`, `c` are the first round. `others --no-bots`
+and `strategy` start the other two scenes. Nothing is committed.
+
+**What the user asked for, and where it is**
+
+- *Too far from our style, art behind the map:* only `src/ds` colours, type and buttons; plain ground, no artwork.
+- *Top bar:* one bar with economy, command tokens, ships and pages. Tactic / Fleet / Strategy are the player's own
+  `CommandCounter` tokens (colour and faction emblem), with outlined numbers and names on them. The round is small text.
+- *Hand:* the cards are the real `HandCard`, same size, backs and drag. The bar has written names with counts (Planets,
+  Action cards, Objectives, Promissory notes, Relics, Technologies). Undo, Hold and Boosts are hairline hexagons with their
+  names, in their own cell. One section is open at a time: two do not fit without smaller cards.
+- *Actions:* hexagon menu with the seal in its centre, same place and size every turn. Gold = End turn, red = Pass, dark =
+  neither, with the reason written on it.
+- *Activation:* one panel at the right: chosen system with planet values, the five steps, what to do now, Undo activation,
+  End action now, and one gold next step. The chosen system has a gold outline on the map. This is the real flow.
+- *Strategy pick:* the eight printed cards, readable; taken ones dark with the owner's name; bonus trade goods as a badge.
+- *Picked card:* lies at the lower left as the printed card. When used it flips to its back; pointing at it or focusing it
+  turns the face up, larger. Without motion when the system asks for reduced motion.
+- *Transaction:* You give / You get on top, each side's stock below, real small note cards, who accepted, and what the button
+  does. No faction art beyond the small emblem.
+- *Full views:* Objectives, General, Player, Players, Full log and Menu are in the bar. The bar stays on every view, marks the
+  open one and has a gold "Map" button back.
+
+**My readings, for the user to confirm**
+
+- Ships in place of technology colours: one icon per ship type with the number on the board, the number left to build on hover.
+- The "Objectives" section keeps that name, because it holds the public objectives too, not only the secret ones.
+- The strategy card back is redrawn as SVG after `SC<n>Back.png`: the file is 128 px and looked soft at about 295 px.
+
+**Shots** in the worktree's `fuzz_reports/art-direction/round2/`: `sheet-main-vs-d.png` (current app beside D), `sheet-d.png`,
+and `1-your-turn`, `2-other-turn`, `3-activation-a` to `-e`, `4-strategy-pick`, `5-card-in-play-a` to `-d`, `6-transaction`
+at 2560x1440, 1920x1080 and 1366x768; `7-view-*` at 2560x1440. `wip/` is working material.
+
+**Not real or not restyled:** the transaction is static content and sends nothing. The full views, the menu row, decision
+windows, combat and the map keep the old look; the full views leave an empty strip of about 50 px at the bottom. The hand bar
+was not checked with a queued secondary (a fourth tool). Styles A, B and C now show the real hand dock too.
+
+**QA (worktree, 2026-12-22):** `npx tsc --noEmit -p tsconfig.app.json` no errors; `npx eslint` on the prototype folder and
+`BottomHandDock.tsx` no issues; `npm run build` passed. `views.mjs` opened every full view and came back to the map at all three
+sizes. Skipped: vitest and e2e (throwaway code); the flip back to the face when a card is readied was not played through,
+and reduced motion was not checked in a browser. Own servers (5399 / 8199) are stopped.
+
 ## Round 2 (user answer 2026-12-22)
 
 No style was picked whole. Build one combined direction, `?style=d`, from decisions 13-19 in `docs/plans/ui-refactor.md`.
@@ -151,6 +202,33 @@ The user's own words (Polish):
 > aktywacji jej do przemyslaniea to menu kołowe fajne z b tylko pass koniec tury na środku, strtegy pcik chce widzieć te karty
 > i ich grafiki tak samo w grze chce miec ta karte jak wybrałem tanzakcji to wgl nie rozumiem jest za mało info za dużo
 > grafiki frakcji karty mają być jak karty małe
+
+## Round 3 (user answer 2026-12-22, after playing with style D)
+
+Style D stays the base; the user listed corrections and has not accepted it yet. Decisions 20-29 in
+`docs/plans/ui-refactor.md`. The user's own words (Polish):
+
+> dużo uwag w starym panelu mieliśmy inne przyciski też różne lensy ustawineie skrótku klawiszowe itd, ten, te przyciski
+> brzydkie [Objectives / General / Player / Players / Full log / menu], rozwiniącie tymi 3 kreskami włacza jakiś dziwny pasek
+> bez sensu tam może ustawienia, nie wiem czy to wina że to tylko podglad ale nie ma całęgo obszartu pod planszą, karta
+> strategi za duża i za bardzo skacze jak najeżdzam ramka też brzydka, brakuje pieczhty mechów i struktur na górze, pisze wgl
+> samo custodian czemu nie custodian engine, activity nie wiem czy ma się przesuwać ale nie jest scrolable na razie nie wiem
+> czy robić, end turn się dziwnie przekręca i nie lubie ten czionki wgl dawajmny mniej tekstu, np played this round bez sensu,
+> albo choose a system on map, karta stregi niepotrzenie się przekręca jak jest już zagrana na druga stonr po najezdzie
+
+Causes found by the orchestrator (worktree, `frontend/src/prototype/artDirection/`):
+
+- Area under the board: `base.css` last rule sets `_bottomHud_` to `opacity: 0`. It is `BoardHud.tsx`: score track, public
+  objectives, laws and every player's area. It was hidden by the prototype, not removed from the game.
+- Lenses, search, guide, shortcuts, settings: they live in `TabsControls.tsx`, hidden together with the old header.
+- Menu button: toggles `data-art-header`, which shows the old header row.
+- Strategy card: `styleD.css:103-105` (scale 1.45, flip back on hover, 2 px gold frame). End turn: `styleD.css:243` (rotate).
+- Activity: `styleD.css:159` (`overflow: hidden`, seven entries).
+
+Added by the user during round 3:
+
+> a i nie ma symetri miedzy zasobami po lewej i jednostkami jedno do prawej drugie do lewej wyśrodkowane, panel tranzkacji jest
+> totalnie do brzepudowy ale to pewnie reszta też
 
 ## Done when
 

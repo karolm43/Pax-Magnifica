@@ -53,6 +53,9 @@ and its findings stay informational. Step 10 (window sweep) is retired: row E co
 
 One line per idea: date - what - who asked. Promoted to a ticket only after the base.
 
+- 2026-12-22 - **Before the server goes online (T-0842):** in network mode the server must not list or serve
+  `assets/extra/sfx/ui_candidates/` (`/static` mount in `app.py`, `ui_candidates` in `/audio/manifest`): it holds
+  Sonniss audio that may not be distributed as files (T-0870 review).
 - 2026-12-22 - **Before the server goes online (T-0842):** login / register limit per source address (T-0832 limits only
   per nick, so many different nicks from one address are unlimited) - T-0832 reviews, director to ticket.
 - 2026-12-19 - "Start from a situation" dev menu (space combat vs faction X, agenda Y, card Z in hand) built on

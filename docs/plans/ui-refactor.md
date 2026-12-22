@@ -55,6 +55,25 @@ of B and C. Where these lines differ from decisions 1-12 or the Direction sectio
 19. Transaction: not understandable in any style - too little information, too much faction art. Cards in it are small
     cards that look like cards.
 
+After round 2 (2026-12-22) the user played with style D. It stays the base, with these corrections:
+
+20. Everything the old top panel offered stays reachable: the map lenses, board search, guide, keyboard shortcuts, settings.
+21. The page buttons (Objectives, General, Player, Players, Full log) are ugly as plain text and get a real design.
+22. The menu button opens a proper menu (settings and the like), never the old header row.
+23. The whole area under the board (score, objectives, laws, player areas) stays, reached by scrolling as on `main`.
+24. The strategy card on the table is smaller, has no added frame and does not jump on hover. A played card stays on its
+    back, also on hover.
+25. The top bar also counts infantry, mechs and structures (space docks, PDS), not only ships.
+26. The brand reads "Custodian Engine".
+27. The Activity list scrolls in place. The user was unsure; this is the orchestrator's choice until they see it.
+28. End turn does not rotate on hover, and its display font goes.
+29. Less text everywhere. No line that repeats what the picture already shows, such as "Played this round" or
+    "Choose a system".
+
+30. Top bar symmetry: resources and units mirror each other around the command tokens in the centre, at equal distance.
+31. The transaction panel of style D is rejected and rebuilt from scratch. The user expects the remaining old windows
+    (full views, decision windows, combat) to need a rebuild too; they follow screen by screen (steps 4-7).
+
 ## Problem
 
 The user finds the game UI unprofessional, and design tickets take long without a visible change.
@@ -141,8 +160,9 @@ Each step is one whole screen and one ticket.
 | 6 | Battle and invasion: UI layer only, graphics and box layout stay (battle CSS is 7972 lines with many pinned effects) | later |
 | 7 | Delete the replaced surfaces | later |
 
-Steps 4-7 get tickets once the accepted screens have settled the pattern. Sound runs beside it: 2-3 complete sets of 6-8
-sounds, auditioned in the game on `/dev/sounds`.
+Steps 4-7 get tickets once the accepted screens have settled the pattern. Sound runs beside it: direction C
+(real objects plus restrained space accents), three complete sets for interface and battle, auditioned live on
+`/dev/sounds` (T-0870, user decision 2026-12-22).
 
 One small card face (card art, name, one status line; full text on hover or focus) is shared by the hand dock and the
 transaction.
