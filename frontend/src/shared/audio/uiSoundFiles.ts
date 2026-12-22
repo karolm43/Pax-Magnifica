@@ -15,6 +15,7 @@
 import levelsJson from "./uiSoundLevels.json";
 import { UI_SOUNDS } from "./uiSynthRecipes";
 import type { UiSound } from "./uiSounds";
+import { isDevBuild, readDevStorage, writeDevStorage } from "./devStorage";
 
 /** Roles derived from the synth recipe table, so a new UiSound cannot be silently dropped here. */
 const ROLE_SET = new Set<string>(UI_SOUNDS.map((s) => s.name));
@@ -45,8 +46,6 @@ export const UI_AUDITION_STORAGE_KEY = "audio.uiAudition";
 
 export type UiAudition = Partial<Record<UiSound, string[]>>;
 
-const isDev = () => import.meta.env.DEV === true;
-
 function parseAudition(raw: string | null): UiAudition {
   if (!raw) return {};
   try {
@@ -64,40 +63,24 @@ function parseAudition(raw: string | null): UiAudition {
   }
 }
 
-function readAuditionRaw(): string | null {
-  try {
-    return localStorage.getItem(UI_AUDITION_STORAGE_KEY);
-  } catch {
-    return null;
-  }
-}
-
 /** Current DEV audition overrides (empty in production or when none are set). */
 export function getUiAudition(): UiAudition {
-  if (!isDev()) return {};
-  return parseAudition(readAuditionRaw());
+  if (!isDevBuild()) return {};
+  return parseAudition(readDevStorage(UI_AUDITION_STORAGE_KEY));
 }
 
 /** Assign candidate `paths` (`"pack/file.ogg"`) to `role` for live audition. No-op outside DEV. */
 export function setUiAudition(role: UiSound, paths: string[]): void {
-  if (!isDev()) return;
-  const audition = parseAudition(readAuditionRaw());
+  if (!isDevBuild()) return;
+  const audition = parseAudition(readDevStorage(UI_AUDITION_STORAGE_KEY));
   const files = paths.filter((p) => typeof p === "string" && p.length > 0);
   if (files.length > 0) audition[role] = files;
   else delete audition[role];
-  try {
-    localStorage.setItem(UI_AUDITION_STORAGE_KEY, JSON.stringify(audition));
-  } catch {
-    // No localStorage (private mode, blocked) — audition stays unset.
-  }
+  writeDevStorage(UI_AUDITION_STORAGE_KEY, JSON.stringify(audition));
 }
 
 /** Drop every DEV audition override. No-op outside DEV. */
 export function clearUiAudition(): void {
-  if (!isDev()) return;
-  try {
-    localStorage.removeItem(UI_AUDITION_STORAGE_KEY);
-  } catch {
-    // No localStorage — nothing to clear.
-  }
+  if (!isDevBuild()) return;
+  writeDevStorage(UI_AUDITION_STORAGE_KEY, null);
 }

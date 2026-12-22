@@ -60,7 +60,8 @@ def build_manifest(assets_dir: Path) -> dict[str, object]:
     ui_candidates: dict[str, list[str]] = {}
     if candidates_dir.is_dir():
         for sub in sorted(candidates_dir.iterdir()):
-            if sub.is_dir() and sub.name != "raw":
+            # Dot-folders are build staging (.sets-build-tmp etc.), never candidates.
+            if sub.is_dir() and sub.name != "raw" and not sub.name.startswith("."):
                 files = audio_files(sub)
                 if files:
                     ui_candidates[sub.name] = files

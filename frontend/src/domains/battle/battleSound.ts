@@ -10,6 +10,12 @@
 
 import { sharedAudioContext } from "@/shared/audio/audioEngine";
 import { channelVolume } from "@/shared/audio/audioSettings";
+import { audioManifest, uiCandidateUrl } from "@/shared/audio/audioManifest";
+import {
+  SET_PACKS,
+  resolvedSoundSet,
+  type AuditionSetId,
+} from "@/shared/audio/soundSets";
 
 export type SoundName =
   | "fleetEnter" // flota wlatuje (narastający pomruk silników)
@@ -105,6 +111,8 @@ export type SoundOpts = {
   reverse?: boolean;
   /** Z ``reverse``: próbka KOŃCZY się po tylu ms (szczyt zgrany z chwilą efektu). */
   endIn?: number;
+  /** DEV audition (/dev/sounds): play the shipped/synth sound, ignoring the active sound set. */
+  forceCurrent?: boolean;
 };
 
 /** Odwrócone kopie próbek (``reverse``) — liczone raz na bufor. */
@@ -207,7 +215,54 @@ export function groupSampleFiles(data: {
   return out;
 }
 
-export type BattleSoundIndex = { sounds?: string[]; files?: string[] };
+export type BattleSoundIndex = {
+  sounds?: string[];
+  files?: string[];
+};
+
+/**
+ * Audition set files grouped by pack, then battle sound - computed **once**
+ * when the candidate list loads (null until then). The one source for the
+ * candidate list is the audio manifest's `ui_candidates`.
+ */
+let candidateGroups: Map<string, Map<string, string[]>> | null = null;
+let candidatePromise: Promise<Map<string, Map<string, string[]>>> | null = null;
+
+/** Loads (once) and groups the DEV candidate packs from the audio manifest. Never rejects. */
+export function ensureCandidateGroups(): Promise<Map<string, Map<string, string[]>>> {
+  candidatePromise ??= audioManifest()
+    .then((manifest) => {
+      candidateGroups = groupCandidateFiles(manifest.ui_candidates ?? {});
+      return candidateGroups;
+    })
+    .catch(() => {
+      candidateGroups = new Map();
+      return candidateGroups;
+    });
+  return candidatePromise;
+}
+
+/**
+ * Groups candidate pack files by set pack, then battle sound name
+ * (`laser-1.ogg` -> `laser`). Only known set packs (`set-c1`…) are kept.
+ * Exported for tests and the /dev/sounds page.
+ */
+export function groupCandidateFiles(
+  candidates: Record<string, string[]> | undefined,
+): Map<string, Map<string, string[]>> {
+  const out = new Map<string, Map<string, string[]>>();
+  const setPacks = new Set<string>(Object.values(SET_PACKS));
+  for (const [pack, files] of Object.entries(candidates ?? {})) {
+    if (!setPacks.has(pack)) continue;
+    const bySound = new Map<string, string[]>();
+    for (const file of files) {
+      const name = soundOfFile(file);
+      bySound.set(name, [...(bySound.get(name) ?? []), file]);
+    }
+    if (bySound.size > 0) out.set(pack, bySound);
+  }
+  return out;
+}
 
 let sampleIndex: Promise<BattleSoundIndex> | null = null;
 
@@ -230,6 +285,7 @@ export function preloadBattleSounds(): void {
   const c = audio();
   if (!c || loadStarted) return;
   loadStarted = true;
+  void ensureCandidateGroups();
   void loadSampleIndex().then((data) => {
     for (const [name, files] of groupSampleFiles(data)) {
       const list: AudioBuffer[] = [];
@@ -477,6 +533,138 @@ function synth(name: SoundName, o: Out, heavy: boolean): void {
   }
 }
 
+/** Plays one decoded sample through the battle bus (same gain/rate rules for every source). */
+function playSampleBuffer(
+  c: AudioContext,
+  sample: AudioBuffer,
+  opts: SoundOpts,
+): void {
+  const out = output(c, { ...opts, gain: (opts.gain ?? 1) * SAMPLE_GAIN });
+  const src = c.createBufferSource();
+  src.buffer = opts.reverse ? reversedBuffer(c, sample) : sample;
+  // ±5% wysokości — kolejne strzały serii nie są identyczne; ciężkie jednostki niżej.
+  const rate = (opts.heavy ? 0.88 : 1) * (opts.rate ?? 1) * (0.95 + Math.random() * 0.1);
+  src.playbackRate.value = rate;
+  src.connect(out);
+  if (opts.reverse && opts.endIn !== undefined) {
+    // Koniec próbki w chwili ``endIn``: start później albo od środka (krótszy czas).
+    const length = sample.duration / rate;
+    const lead = opts.endIn / 1000 - length;
+    if (lead >= 0) src.start(c.currentTime + lead);
+    else src.start(c.currentTime, Math.min(sample.duration, -lead * rate));
+  } else {
+    src.start();
+  }
+}
+
+/** Decoded candidate buffers by audition path (`set-c1/laser-1.ogg`); null = missing/undecodable. */
+const candidateBuffers = new Map<string, Promise<AudioBuffer | null>>();
+
+function loadCandidateBuffer(path: string, c: AudioContext): Promise<AudioBuffer | null> {
+  let pending = candidateBuffers.get(path);
+  if (!pending) {
+    pending = fetch(uiCandidateUrl(path))
+      .then((res) => {
+        if (!res.ok) throw new Error("no candidate sample");
+        return res.arrayBuffer();
+      })
+      .then((buf) => c.decodeAudioData(buf))
+      .catch(() => null);
+    candidateBuffers.set(path, pending);
+  }
+  return pending;
+}
+
+/**
+ * Tries to play `name` from audition set `setId`. Returns false when the set
+ * has no file for the role (the caller then plays the current sound); a file
+ * that fails to load/decode calls `onFail` instead of staying silent.
+ */
+function tryPlaySetSound(
+  c: AudioContext,
+  name: SoundName,
+  setId: AuditionSetId,
+  opts: SoundOpts,
+  onFail: () => void,
+  files: string[],
+): boolean {
+  const pack = SET_PACKS[setId];
+  if (files.length === 0) return false;
+  const file = files[pickVariant(`${pack}:${name}`, files.length)];
+  void loadCandidateBuffer(`${pack}/${file}`, c).then((buffer) => {
+    if (!buffer) {
+      onFail();
+      return;
+    }
+    try {
+      playSampleBuffer(c, buffer, opts);
+    } catch {
+      onFail();
+    }
+  });
+  return true;
+}
+
+/** Monotonic preview sequence: only the latest waiting preview may play. */
+let previewSeq = 0;
+
+/**
+ * Plays `name` from one audition set directly (used by /dev/sounds per-role
+ * previews - the only caller that waits for the candidate list). Several
+ * quick clicks while waiting collapse to one playback, of the latest
+ * choice; mute is re-checked after the wait. Falls back to the current
+ * sound when the set has no usable file.
+ * Returns false when battle sounds are muted or audio is unavailable.
+ */
+export function playBattleSetSound(
+  name: SoundName,
+  setId: AuditionSetId,
+  opts: SoundOpts = {},
+): boolean {
+  if (muted) return false;
+  const c = audio();
+  if (!c) return false;
+  if (!loadStarted) preloadBattleSounds();
+  const mySeq = ++previewSeq;
+  try {
+    const pack = SET_PACKS[setId];
+    const onFail = () => {
+      try {
+        playBattleSound(name, { ...opts, forceCurrent: true });
+      } catch {
+        // sound is an addition - never breaks the battle
+      }
+    };
+    if (candidateGroups === null) {
+      // Not loaded yet: wait for the candidate list, then play exactly once.
+      void ensureCandidateGroups().then((groups) => {
+        if (mySeq !== previewSeq || muted) return; // superseded, or muted while waiting
+        if (!tryPlaySetSound(c, name, setId, opts, onFail, groups.get(pack)?.get(name) ?? [])) {
+          onFail();
+        }
+      });
+      return true;
+    }
+    return tryPlaySetSound(
+      c, name, setId, opts, onFail, candidateGroups.get(pack)?.get(name) ?? [],
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** Drops every cached battle sample/candidate buffer and reloads the indexes (dev page rebuild). */
+export function refreshBattleSounds(): void {
+  sampleIndex = null;
+  loadStarted = false;
+  samples.clear();
+  candidateGroups = null;
+  candidatePromise = null;
+  candidateBuffers.clear();
+  lastVariant.clear();
+  preloadBattleSounds();
+}
+
 /** Odtwarza dźwięk (próbka z pliku, jeśli jest; inaczej synteza). Cicho ignoruje błędy. */
 export function playBattleSound(name: SoundName, opts: SoundOpts = {}): void {
   if (muted) return;
@@ -484,30 +672,43 @@ export function playBattleSound(name: SoundName, opts: SoundOpts = {}): void {
   if (!c) return;
   if (!loadStarted) preloadBattleSounds();
   try {
-    const variants = samples.get(name) ?? [];
-    if (variants.length > 0) {
-      const out = output(c, { ...opts, gain: (opts.gain ?? 1) * SAMPLE_GAIN });
-      const src = c.createBufferSource();
-      const sample = variants[pickVariant(name, variants.length)];
-      src.buffer = opts.reverse ? reversedBuffer(c, sample) : sample;
-      // ±5% wysokości — kolejne strzały serii nie są identyczne; ciężkie jednostki niżej.
-      const rate = (opts.heavy ? 0.88 : 1) * (opts.rate ?? 1) * (0.95 + Math.random() * 0.1);
-      src.playbackRate.value = rate;
-      src.connect(out);
-      if (opts.reverse && opts.endIn !== undefined) {
-        // Koniec próbki w chwili ``endIn``: start później albo od środka (krótszy czas).
-        const length = sample.duration / rate;
-        const lead = opts.endIn / 1000 - length;
-        if (lead >= 0) src.start(c.currentTime + lead);
-        else src.start(c.currentTime, Math.min(sample.duration, -lead * rate));
-      } else {
-        src.start();
+    const playCurrent = (): void => {
+      const variants = samples.get(name) ?? [];
+      if (variants.length > 0) {
+        const sample = variants[pickVariant(name, variants.length)];
+        playSampleBuffer(c, sample, opts);
+        return;
       }
-      return;
+      const synthName = name in SYNTH_FALLBACK ? SYNTH_FALLBACK[name] : name;
+      if (!synthName) return;
+      synth(synthName, { c, out: output(c, opts), t: c.currentTime }, opts.heavy ?? false);
+    };
+    // DEV audition set (per-role keep wins): a missing role or an unloadable
+    // file falls back to the current sound. In the game a click that lands
+    // before the candidate list has loaded falls back to the current sound
+    // at once - only the dev page previews (playBattleSetSound) wait.
+    if (!opts.forceCurrent) {
+      const setId = resolvedSoundSet("battle", name);
+      if (setId !== "current") {
+        const pack = SET_PACKS[setId];
+        const safePlayCurrent = () => {
+          try {
+            playCurrent();
+          } catch {
+            // sound is an addition - never breaks the battle
+          }
+        };
+        if (
+          candidateGroups !== null &&
+          tryPlaySetSound(
+            c, name, setId, opts, safePlayCurrent, candidateGroups.get(pack)?.get(name) ?? [],
+          )
+        ) {
+          return;
+        }
+      }
     }
-    const synthName = name in SYNTH_FALLBACK ? SYNTH_FALLBACK[name] : name;
-    if (!synthName) return;
-    synth(synthName, { c, out: output(c, opts), t: c.currentTime }, opts.heavy ?? false);
+    playCurrent();
   } catch {
     // dźwięk to dodatek — nigdy nie psuje walki
   }

@@ -52,9 +52,10 @@ several. The pick becomes the art direction for every later screen of the UI ref
   - **Incident 16:22:56:** the designer created and deleted a temporary `tmp.mjs` in the prototype folder; Vite's watcher died on it
     (`EBUSY`) and took down the designer's server (5399). and the user's (5398 / 8198), same error in its log. `tmp.mjs` is gone;
     the user's server is being restarted for the user, not by the designer. Scratch files go to `fuzz_reports/`, never `frontend/src`.
-  - State 17:00: points 1-11 built, checked and shot at three sizes; tsc, eslint, build green. Next: point 12 (strategy phase as a
-    fan over the map, `StyleD.tsx` `Pick`; real phase = `run.mjs strategy --no-bots`), point 13 (one axis: tokens are on the window's
-    centre, the board stood 5-7 px left of it, half the map's scrollbar; fix in `art.ts`/`chromeD.css`), their shots, before/after sheet, QA again, result, stop the 5399 server. Checks: `round3.mjs <out> <WxH> 5399 <parts>`.
+  - State 17:15: points 1-10 and 12 (fan, `FanD.tsx`/`fanD.css`) done and shot at three sizes; point 11 cancelled by the user, left as
+    it is; point 13 (axis, `art.ts:axisMargin`) measured in the strategy pick, 0.01 px. Decision 35 (card lifts, click opens its text)
+    is in the code. Next: `run.mjs action --reset --no-bots --port=5399`, then `round3b.mjs <out> <WxH> axis,mine` at three sizes,
+    `card.mjs` plays the card, `round3b.mjs ... mine` again (used), before/after sheet, tsc, eslint, build, result, stop 5399.
   - Order: (1) `StyleD.tsx`/`styleD.css`/`data.ts` points 1-10, (2) `TradeD.tsx` point 11, (3) `round3.mjs` shots and critique, (4) QA.
 - Round 2 (2026-12-22): style D is built in the worktree (`frontend/src/prototype/artDirection/StyleD.tsx`, `styleD.css`),
   default without `?style=`; first full shot set in `round2/` (`flow.mjs` activation, `card.mjs` picked card, `shots.mjs`).
@@ -251,6 +252,8 @@ Added by the user during round 3:
 
 > a to jeszcze 1 rzecz karta strategi wcyzerpana i nie daliekanie może skakać i może miec box ale delikatny coś co miała już a i
 > nawet czyweprana da się klilknąć z jej opisem co robi jak zwykłą
+
+> przy tym klikniięciu na kartę strategi chodziło mi że jest ten pasek info jak np na karcie kacji nie dosłownie awers
 
 ## Done when
 

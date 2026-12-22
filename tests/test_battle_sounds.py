@@ -58,3 +58,17 @@ def test_no_sfx_folder_means_empty_list(tmp_path: Path, monkeypatch: pytest.Monk
     monkeypatch.setattr(config, "ASSETS_DIR", tmp_path)
 
     assert _client().get("/battle/sounds").json() == {"sounds": [], "files": []}
+
+
+def test_set_packs_are_not_shipped_battle_samples(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """DEV set packs live only in the audio manifest's ui_candidates, never here."""
+    set_pack = tmp_path / "extra" / "sfx" / "ui_candidates" / "set-c1"
+    set_pack.mkdir(parents=True)
+    (set_pack / "laser-1.ogg").write_bytes(b"x")
+    monkeypatch.setattr(config, "ASSETS_DIR", tmp_path)
+
+    body = _client().get("/battle/sounds").json()
+    assert body == {"sounds": [], "files": []}
+    assert "candidates" not in body

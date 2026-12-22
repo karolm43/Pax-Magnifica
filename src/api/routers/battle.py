@@ -314,6 +314,8 @@ def get_battle_sounds() -> dict[str, list[str]]:
     nazwa ``laser-2.ogg`` to 2. WARIANT zdarzenia ``laser`` (front losuje wariant). ``sounds`` =
     nazwy zdarzeń, które mają co najmniej jedną próbkę. Front pyta o listę RAZ, zamiast próbować
     każdy plik (każdy brak = czerwony 404 w konsoli); zdarzenia spoza listy grają syntezą.
+    Paczki kandydatów DEV (audio sety) front czyta z jednego źródła: ``ui_candidates``
+    w ``GET /audio/manifest``.
     """
     folder = config.ASSETS_DIR / "extra" / "sfx"
     files = _audio_files(folder)

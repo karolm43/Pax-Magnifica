@@ -11,11 +11,12 @@
  * with `data-sound="none"` (also on an ancestor). Other events (turn, error, card drop…) call
  * `playUi(name)` directly.
  */
-import { playFile, unlockAudio } from "./audioEngine";
+import { dropCachedBuffers, playFile, unlockAudio } from "./audioEngine";
 import { audioManifest, uiCandidateUrl, uiUrl } from "./audioManifest";
 import { playRecipe } from "./uiSynth";
 import { uiRecipe } from "./uiSynthRecipes";
 import { getUiAudition, groupUiFiles, levelGain } from "./uiSoundFiles";
+import { SET_PACKS, resolvedSoundSet } from "./soundSets";
 
 export type UiSound =
   | "hover"
@@ -45,6 +46,11 @@ const HOVER_GAP_MS = 100;
 
 /** Shipped files by role; empty until the manifest has loaded (synth while loading). */
 let shippedFiles = new Map<UiSound, string[]>();
+/**
+ * Set files grouped by role, computed once when the manifest loads
+ * (set id -> role -> files). Empty until then / on a clean checkout.
+ */
+let candidateSetFiles = new Map<string, Map<string, string[]>>();
 let shippedPromise: Promise<void> | null = null;
 
 /**
@@ -60,6 +66,11 @@ export function preloadUiSounds(): Promise<void> {
     shippedPromise = audioManifest()
       .then((m) => {
         shippedFiles = groupUiFiles(m.ui ?? []);
+        const grouped = new Map<string, Map<string, string[]>>();
+        for (const [setId, pack] of Object.entries(SET_PACKS)) {
+          grouped.set(setId, groupUiFiles(m.ui_candidates?.[pack] ?? []));
+        }
+        candidateSetFiles = grouped;
       })
       .catch(() => undefined);
   } catch {
@@ -68,8 +79,37 @@ export function preloadUiSounds(): Promise<void> {
   return shippedPromise;
 }
 
-function pickVariant(files: string[]): string {
-  return files[Math.floor(Math.random() * files.length)] ?? files[0];
+/**
+ * Drops the cached manifest grouping and decoded UI buffers, then reloads
+ * (dev page "Reload sounds" after a set rebuild). Callers must reset the
+ * audio-manifest cache first (`refreshAudioManifest`) so the reload does
+ * not reuse the stale manifest promise.
+ */
+export function refreshUiSounds(): void {
+  shippedPromise = null;
+  shippedFiles = new Map();
+  candidateSetFiles = new Map();
+  lastVariantFile.clear();
+  lastPlayed.clear();
+  dropCachedBuffers("/static/extra/sfx/ui");
+  void preloadUiSounds();
+}
+
+const lastVariantFile = new Map<string, string>();
+
+/**
+ * Random variant that is never the file played last for this key, so a burst
+ * of clicks/shots does not repeat one identical file in a row. Shared with
+ * the /dev/sounds preview buttons, so previews and the game draw from the
+ * same no-repeat sequence.
+ */
+export function pickUiVariant(key: string, files: string[]): string {
+  if (files.length <= 1) return files[0];
+  const last = lastVariantFile.get(key);
+  const pool = last !== undefined && files.includes(last) ? files.filter((f) => f !== last) : files;
+  const file = pool[Math.floor(Math.random() * pool.length)] ?? files[0];
+  lastVariantFile.set(key, file);
+  return file;
 }
 
 export function playUi(name: UiSound, gain = 1): void {
@@ -87,22 +127,41 @@ export function playUi(name: UiSound, gain = 1): void {
       playRecipe(uiRecipe(name), gain, rate);
       return;
     }
-    void playFile(uiUrl(pickVariant(files)), "ui", { gain, rate }).then((ok) => {
+    void playFile(uiUrl(pickUiVariant(`shipped:${name}`, files)), "ui", { gain, rate }).then((ok) => {
       if (!ok) playRecipe(uiRecipe(name), gain, rate);
     });
   };
 
-  const audition = getUiAudition()[name] ?? [];
-  if (audition.length > 0) {
-    void playFile(uiCandidateUrl(pickVariant(audition)), "ui", {
-      gain: gain * levelGain(name),
-      rate,
-    }).then((ok) => {
-      if (!ok) playShippedOrSynth();
-    });
-    return;
+  const playAuditionOrShipped = (): void => {
+    const audition = getUiAudition()[name] ?? [];
+    if (audition.length > 0) {
+      void playFile(uiCandidateUrl(pickUiVariant(`audition:${name}`, audition)), "ui", {
+        gain: gain * levelGain(name),
+        rate,
+      }).then((ok) => {
+        if (!ok) playShippedOrSynth();
+      });
+      return;
+    }
+    playShippedOrSynth();
+  };
+
+  // DEV sound set (per-role keep wins over the active set): set files are
+  // already levelled to the role, so no levelGain. A missing role or a file
+  // that fails to play falls back to the current sound chain below.
+  const setId = resolvedSoundSet("ui", name);
+  if (setId !== "current") {
+    const pack = SET_PACKS[setId];
+    const files = candidateSetFiles.get(setId)?.get(name) ?? [];
+    if (files.length > 0) {
+      const file = pickUiVariant(`set:${pack}:${name}`, files);
+      void playFile(uiCandidateUrl(`${pack}/${file}`), "ui", { gain, rate }).then((ok) => {
+        if (!ok) playAuditionOrShipped();
+      });
+      return;
+    }
   }
-  playShippedOrSynth();
+  playAuditionOrShipped();
 }
 
 const CLICKABLE =

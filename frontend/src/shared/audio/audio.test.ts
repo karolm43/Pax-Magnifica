@@ -12,6 +12,7 @@ import {
 import { playFile } from "./audioEngine";
 import { uiCandidateUrl } from "./audioManifest";
 import { clearUiAudition, setUiAudition } from "./uiSoundFiles";
+import { setSoundSet, setSoundSetKeep } from "./soundSets";
 import { renderRecipe, playRecipe } from "./uiSynth";
 import { UI_SOUNDS, uiRecipe, type UiSynthRecipe } from "./uiSynthRecipes";
 import { battleLines, cuesForEntry, type CueContext } from "./voiceCues";
@@ -37,7 +38,10 @@ vi.mock("./audioManifest", async (importOriginal) => {
         transmissions: [],
         music: {},
         ui: ["click.ogg", "click-1.ogg"],
-        ui_candidates: {},
+        ui_candidates: {
+          "set-c1": ["click-1.ogg", "click-2.ogg"],
+          "set-c2": ["click-1.ogg"],
+        },
       }),
     ),
   };
@@ -489,10 +493,9 @@ describe("playUi", () => {
     stubClock(0);
     playFileMock.mockResolvedValueOnce(false);
     playUi("click");
-    expect(playFileMock).toHaveBeenCalledWith("/static/extra/sfx/ui/click.ogg", "ui", {
-      gain: 1,
-      rate: 0.97,
-    });
+    // Any shipped variant may be picked (no identical variant twice in a row).
+    expect(playFileMock.mock.calls[0]?.[1]).toBe("ui");
+    expect(playFileMock.mock.calls[0]?.[0]).toMatch(/\/static\/extra\/sfx\/ui\/click(-\d+)?\.ogg$/);
     await flush();
     expect(play).toHaveBeenCalledWith(uiRecipe("click"), 1, 0.97);
   });
@@ -508,6 +511,71 @@ describe("playUi", () => {
     );
     await flush();
     expect(play).toHaveBeenCalledWith(uiRecipe("hover"), 1, expect.any(Number));
+  });
+
+  it("active sound set plays its file live, with no reload on switch", async () => {
+    stubClock(0);
+    setSoundSet("c1");
+    playUi("click");
+    expect(playFileMock.mock.calls.at(-1)?.[0]).toMatch(/ui_candidates\/set-c1\/click-\d\.ogg$/);
+    expect(playFileMock.mock.calls.at(-1)?.[1]).toBe("ui");
+    playUi("click");
+    const second = playFileMock.mock.calls.at(-1)?.[0];
+    expect(second).toMatch(/ui_candidates\/set-c1\/click-\d\.ogg$/);
+
+    // Switching sets takes effect on the very next play.
+    setSoundSet("c2");
+    playUi("click");
+    expect(playFileMock.mock.calls.at(-1)?.[0]).toBe(
+      "/static/extra/sfx/ui_candidates/set-c2/click-1.ogg",
+    );
+    await flush();
+    expect(play).not.toHaveBeenCalled();
+  });
+
+  it("sound set never repeats the identical variant twice in a row", async () => {
+    stubClock(0.99);
+    setSoundSet("c1");
+    playUi("click");
+    const first = playFileMock.mock.calls.at(-1)?.[0];
+    playUi("click");
+    const second = playFileMock.mock.calls.at(-1)?.[0];
+    expect(first).toMatch(/set-c1\/click-\d\.ogg$/);
+    expect(second).toMatch(/set-c1\/click-\d\.ogg$/);
+    expect(second).not.toBe(first);
+    await flush();
+  });
+
+  it("a role missing from the set falls back to the current sound", async () => {
+    stubClock(0.5);
+    setSoundSet("c1");
+    playUi("turn");
+    expect(playFileMock).not.toHaveBeenCalled();
+    expect(play).toHaveBeenCalledWith(uiRecipe("turn"), 1, 1);
+    await flush();
+  });
+
+  it("per-role keep wins over the active set", async () => {
+    stubClock(0);
+    setSoundSet("c1");
+    setSoundSetKeep("ui", "click", "c2");
+    playUi("click");
+    expect(playFileMock.mock.calls.at(-1)?.[0]).toBe(
+      "/static/extra/sfx/ui_candidates/set-c2/click-1.ogg",
+    );
+    await flush();
+  });
+
+  it("a set file that fails to play falls back to the shipped sound", async () => {
+    stubClock(0.5);
+    setSoundSet("c2");
+    playFileMock.mockResolvedValueOnce(false);
+    playUi("click");
+    await flush();
+    const urls = playFileMock.mock.calls.map((call) => call[0]);
+    expect(urls[0]).toBe("/static/extra/sfx/ui_candidates/set-c2/click-1.ogg");
+    expect(urls.at(-1)).toMatch(/\/static\/extra\/sfx\/ui\/click(-\d+)?\.ogg$/);
+    expect(play).not.toHaveBeenCalled();
   });
 });
 
@@ -592,6 +660,23 @@ describe("hover sounds", () => {
       expect(play).not.toHaveBeenCalled();
     } finally {
       off();
+      clock.mockRestore();
+    }
+  });
+
+  it("StrictMode remount (install, cleanup, install) still plays exactly once", () => {
+    document.body.innerHTML = `<button id="b">B</button>`;
+    const play = vi.mocked(playRecipe);
+    play.mockClear();
+    const clock = vi.spyOn(performance, "now").mockReturnValue(7000);
+    const first = installUiSounds();
+    first();
+    const second = installUiSounds();
+    try {
+      pointerOver(document.getElementById("b")!, "mouse");
+      expect(play).toHaveBeenCalledTimes(1);
+    } finally {
+      second();
       clock.mockRestore();
     }
   });

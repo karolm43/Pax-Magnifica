@@ -20,7 +20,9 @@ import {
 } from "@/shared/audio/audioEngine";
 import {
   audioManifest,
+  refreshAudioManifest,
   uiCandidateUrl,
+  uiUrl,
   type AudioManifest,
 } from "@/shared/audio/audioManifest";
 import {
@@ -42,19 +44,38 @@ import {
   UI_AUDITION_STORAGE_KEY,
   clearUiAudition,
   getUiAudition,
+  groupUiFiles,
   levelGain,
   setUiAudition,
   type UiAudition,
 } from "@/shared/audio/uiSoundFiles";
-import type { UiSound } from "@/shared/audio/uiSounds";
+import {
+  AUDITION_SETS,
+  SET_PACKS,
+  SOUND_SETS,
+  SOUND_SET_KEEPS_STORAGE_KEY,
+  SOUND_SET_STORAGE_KEY,
+  getSoundSet,
+  getSoundSetKeeps,
+  setSoundSet,
+  setSoundSetKeep,
+  type AuditionSetId,
+  type SoundRoleKind,
+  type SoundSetId,
+  type SoundSetKeeps,
+} from "@/shared/audio/soundSets";
+import { pickUiVariant, refreshUiSounds, type UiSound } from "@/shared/audio/uiSounds";
 import { buildVoiceBank, loadVoices, sayTransmission, sayVoice } from "@/shared/audio/voices";
 import {
   BATTLE_SOUNDS,
+  groupCandidateFiles,
   groupSampleFiles,
   isBattleMuted,
   loadSampleIndex,
+  playBattleSetSound,
   playBattleSound,
   preloadBattleSounds,
+  refreshBattleSounds,
   setBattleMuted,
 } from "@/domains/battle/battleSound";
 import { DevBackLink } from "./DevBackLink";
@@ -365,6 +386,299 @@ function InterfaceSoundCard({ entry }: { entry: UiSoundEntry }) {
   );
 }
 
+const SET_LABEL: Record<SoundSetId, string> = {
+  current: "Current",
+  c1: "C1",
+  c2: "C2",
+  c3: "C3",
+};
+
+/**
+ * DEV sound sets (T-0870): pick Current/C1/C2/C3 once and hear it live in
+ * the running game (UI + battle), play any single role in any set here, and
+ * mark per-role keeps. Hidden entirely when no set pack is present (clean
+ * checkout without the git-ignored candidates folder).
+ */
+function SoundSetsSection({
+  manifest,
+  onReloadSounds,
+}: {
+  manifest: AudioManifest | null;
+  onReloadSounds: () => void;
+}) {
+  const [activeSet, setActiveSetState] = useState<SoundSetId>(() => getSoundSet());
+  const [keeps, setKeeps] = useState<SoundSetKeeps>(() => getSoundSetKeeps());
+  const { copyState, resetCopyState, copyText } = useCopyText("My sound choice to copy (press Ctrl+C)");
+
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (
+        event.key === null ||
+        event.key === SOUND_SET_STORAGE_KEY ||
+        event.key === SOUND_SET_KEEPS_STORAGE_KEY
+      ) {
+        setActiveSetState(getSoundSet());
+        setKeeps(getSoundSetKeeps());
+      }
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
+
+  const packsPresent = useMemo(
+    () =>
+      AUDITION_SETS.filter((id) => (manifest?.ui_candidates?.[SET_PACKS[id]] ?? []).length > 0),
+    [manifest],
+  );
+
+  const uiFilesBySet = useMemo(() => {
+    const out = new Map<AuditionSetId, Map<string, string[]>>();
+    for (const id of AUDITION_SETS) {
+      out.set(id, groupUiFiles(manifest?.ui_candidates?.[SET_PACKS[id]] ?? []));
+    }
+    return out;
+  }, [manifest]);
+
+  const battleFilesBySet = useMemo(() => {
+    const grouped = groupCandidateFiles(manifest?.ui_candidates ?? {});
+    const out = new Map<AuditionSetId, Map<string, string[]>>();
+    for (const id of AUDITION_SETS) {
+      out.set(id, grouped.get(SET_PACKS[id]) ?? new Map<string, string[]>());
+    }
+    return out;
+  }, [manifest]);
+
+  const shippedUiFiles = useMemo(() => groupUiFiles(manifest?.ui ?? []), [manifest]);
+
+  // A set that is not built (no pack in the manifest) cannot be activated:
+  // a stale stored choice displays (and plays) as Current.
+  const displaySet: SoundSetId =
+    activeSet !== "current" && !packsPresent.includes(activeSet) ? "current" : activeSet;
+
+  if (!manifest || packsPresent.length === 0) return null;
+
+  const playUiRole = (role: UiSound, setId: SoundSetId) => {
+    if (setId === "current") {
+      const shipped = shippedUiFiles.get(role) ?? [];
+      const entry = UI_SOUNDS.find((candidate) => candidate.name === role);
+      playWhenReady(() => {
+        // Same no-repeat choice as the game (shared pickUiVariant sequence).
+        if (shipped.length > 0) {
+          void playFile(uiUrl(pickUiVariant(`shipped:${role}`, shipped)), "ui", { gain: 1 });
+        } else if (entry) playRecipe(entry.recipe);
+      });
+      return;
+    }
+    const files = uiFilesBySet.get(setId)?.get(role) ?? [];
+    if (files.length === 0) return;
+    playWhenReady(() =>
+      void playFile(uiCandidateUrl(`${SET_PACKS[setId]}/${pickUiVariant(`set:${SET_PACKS[setId]}:${role}`, files)}`), "ui", { gain: 1 }),
+    );
+  };
+
+  const playBattleRole = (name: (typeof BATTLE_SOUNDS)[number]["name"], setId: SoundSetId) => {
+    playWhenReady(() => {
+      if (setId === "current") playBattleSound(name, { forceCurrent: true });
+      else {
+        preloadBattleSounds();
+        playBattleSetSound(name, setId);
+      }
+    });
+  };
+
+  const toggleKeep = (kind: SoundRoleKind, role: string, setId: AuditionSetId) => {
+    setSoundSetKeep(kind, role, keeps[kind][role] === setId ? "current" : setId);
+    setKeeps(getSoundSetKeeps());
+    resetCopyState();
+  };
+
+  const choiceJson = () => {
+    // An explicit decision record for T-0854 (not an import mapping): per
+    // role, which set was chosen, the exact files it resolves to, and the
+    // packs they originate from.
+    type ChoiceEntry = { set: SoundSetId; files: string[]; origins: string[] };
+    const entryFor = (
+      chosen: SoundSetId,
+      setFiles: string[],
+      shippedFiles: string[],
+    ): ChoiceEntry => {
+      if (chosen === "current") {
+        return {
+          set: "current",
+          files: [...shippedFiles],
+          origins: shippedFiles.length > 0 ? ["assets/extra/sfx/ui"] : [],
+        };
+      }
+      const pack = SET_PACKS[chosen];
+      return {
+        set: chosen,
+        files: setFiles.map((file) => `${pack}/${file}`),
+        origins: setFiles.length > 0 ? [pack] : [],
+      };
+    };
+    const ui: Record<string, ChoiceEntry> = {};
+    for (const entry of UI_SOUNDS) {
+      const chosen = keeps.ui[entry.name] ?? displaySet;
+      ui[entry.name] = entryFor(
+        chosen,
+        chosen !== "current" ? (uiFilesBySet.get(chosen)?.get(entry.name) ?? []) : [],
+        shippedUiFiles.get(entry.name) ?? [],
+      );
+    }
+    const battle: Record<string, ChoiceEntry> = {};
+    for (const sound of BATTLE_SOUNDS) {
+      const chosen = keeps.battle[sound.name] ?? displaySet;
+      battle[sound.name] = entryFor(
+        chosen,
+        chosen !== "current" ? (battleFilesBySet.get(chosen)?.get(sound.name) ?? []) : [],
+        [],
+      );
+    }
+    return JSON.stringify(
+      {
+        decision: "sound-choice",
+        ticket: "T-0870",
+        preparedFor: "T-0854",
+        soundSet: displaySet,
+        keeps,
+        ui,
+        battle,
+      },
+      null,
+      2,
+    );
+  };
+
+  const copyLabel =
+    copyState === "copied" ? "Copied" : copyState === "failed" ? "Press Ctrl+C" : "Copy my choice";
+
+  const setButtons = (
+    kind: SoundRoleKind,
+    role: string,
+    hasFile: (setId: AuditionSetId) => boolean,
+    play: (setId: SoundSetId) => void,
+  ) => (
+    <>
+      {SOUND_SETS.map((setId) => (
+        <span key={setId} className={styles.setChoice}>
+          <Button
+            size="compact-sm"
+            disabled={setId !== "current" && !hasFile(setId)}
+            aria-label={`Play ${role} with ${SET_LABEL[setId]} set`}
+            onClick={() => play(setId)}
+          >
+            ▶ {SET_LABEL[setId]}
+          </Button>
+          {setId !== "current" && (
+            <ToggleChip
+              checked={keeps[kind][role] === setId}
+              disabled={!hasFile(setId)}
+              onChange={() => toggleKeep(kind, role, setId)}
+              label={`Keep ${SET_LABEL[setId]}`}
+              aria-label={`Keep ${role} sound from ${SET_LABEL[setId]} set`}
+            />
+          )}
+        </span>
+      ))}
+    </>
+  );
+
+  return (
+    <section className={styles.section} aria-label="Sound sets">
+      <h2 className={styles.sectionTitle}>Sound sets</h2>
+      <p className={styles.note}>
+        Pick a whole set and hear it live in a running game (interface and battle, no reload).
+        Play any role in any set, or mark “keep this one” per role. Roles without a file in a set
+        fall back to the current sound. Dev-only: production builds ignore these sets.
+      </p>
+      <div className={styles.chips} role="group" aria-label="Active sound set">
+        {SOUND_SETS.map((setId) => (
+          <ToggleChip
+            key={setId}
+            checked={displaySet === setId}
+            disabled={setId !== "current" && !packsPresent.includes(setId)}
+            onChange={() => {
+              // A set that is not built cannot be activated.
+              if (setId !== "current" && !packsPresent.includes(setId)) return;
+              setSoundSet(setId);
+              setActiveSetState(getSoundSet());
+              resetCopyState();
+            }}
+            label={SET_LABEL[setId]}
+            aria-label={`Use ${SET_LABEL[setId]} set`}
+          />
+        ))}
+      </div>
+      <h3 className={styles.summaryTitle}>Interface sounds by set</h3>
+      <div className={styles.cards}>
+        {UI_SOUNDS.map((entry) => (
+          <div key={entry.name} className={styles.row}>
+            <Button
+              size="compact-sm"
+              aria-label={`Play ${entry.name}`}
+              onClick={() => playWhenReady(() => playRecipe(entry.recipe))}
+            >
+              ▶ Play
+            </Button>
+            <div className={styles.rowBody}>
+              <code className={styles.soundName}>{entry.name}</code>
+              <span className={styles.when}>{entry.label}</span>
+              <span className={styles.setButtons}>
+                {setButtons(
+                  "ui",
+                  entry.name,
+                  (setId) => (uiFilesBySet.get(setId)?.get(entry.name) ?? []).length > 0,
+                  (setId) => playUiRole(entry.name, setId),
+                )}
+              </span>
+            </div>
+          </div>
+        ))}
+      </div>
+      <h3 className={styles.summaryTitle}>Battle and map sounds by set</h3>
+      <div className={styles.cards}>
+        {BATTLE_SOUNDS.map((sound) => (
+          <div key={sound.name} className={styles.row}>
+            <div className={styles.rowBody}>
+              <code className={styles.soundName}>{sound.name}</code>
+              <span className={styles.when}>{sound.label}</span>
+              {AUDITION_SETS.every(
+                (setId) => (battleFilesBySet.get(setId)?.get(sound.name) ?? []).length === 0,
+              ) && <span className={styles.variants}>plays current</span>}
+              <span className={styles.setButtons}>
+                {setButtons(
+                  "battle",
+                  sound.name,
+                  (setId) => (battleFilesBySet.get(setId)?.get(sound.name) ?? []).length > 0,
+                  (setId) => playBattleRole(sound.name, setId),
+                )}
+              </span>
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className={styles.actions}>
+        <Button size="compact-sm" variant="default" onClick={onReloadSounds}>
+          Reload sounds
+        </Button>
+        <Button size="compact-sm" variant="default" onClick={() => void copyText(choiceJson())}>
+          {copyLabel}
+        </Button>
+      </div>
+      <p className={styles.note}>
+        After rebuilding the sets, Reload sounds refetches this list and drops cached set
+        audio. For a running game tab, a page refresh is enough.
+      </p>
+      {copyState === "failed" && (
+        <p className={styles.note} role="status">
+          Clipboard is unavailable here. The choice is selected in the textarea below - press
+          Ctrl+C.
+        </p>
+      )}
+    </section>
+  );
+}
+
 function CandidatesSection({ manifest }: { manifest: AudioManifest | null }) {
   const [activeRole, setActiveRole] = useState<UiSound>("click");
   const [audition, setAudition] = useState<UiAudition>(() => getUiAudition());
@@ -381,9 +695,22 @@ function CandidatesSection({ manifest }: { manifest: AudioManifest | null }) {
     return () => window.removeEventListener("storage", onStorage);
   }, []);
 
+  const setPackNames = useMemo(
+    () => new Set<string>(Object.values(SET_PACKS)),
+    [],
+  );
+  const hasSetPacks = useMemo(
+    () =>
+      Object.keys(manifest?.ui_candidates ?? {}).some(
+        (pack) => setPackNames.has(pack) && (manifest?.ui_candidates?.[pack] ?? []).length > 0,
+      ),
+    [manifest, setPackNames],
+  );
   const packs = useMemo(
     () =>
       (manifest ? Object.entries(manifest.ui_candidates ?? {}) : [])
+        // Built sound-set packs belong to the Sound sets section above.
+        .filter(([pack]) => !setPackNames.has(pack))
         .map(
           ([pack, files]): [string, string[]] => [
             pack,
@@ -392,7 +719,7 @@ function CandidatesSection({ manifest }: { manifest: AudioManifest | null }) {
         )
         .filter(([, files]) => files.length > 0)
         .sort(([a], [b]) => a.localeCompare(b)),
-    [manifest],
+    [manifest, setPackNames],
   );
   const total = packs.reduce((sum, [, files]) => sum + files.length, 0);
 
@@ -432,8 +759,19 @@ function CandidatesSection({ manifest }: { manifest: AudioManifest | null }) {
   return (
     <section className={styles.section} aria-label="Candidates">
       <h2 className={styles.sectionTitle}>Candidates</h2>
+      {hasSetPacks && (
+        <p className={styles.note}>
+          Built sound-set packs are hidden here (see Sound sets above). Single-file overrides
+          assigned below do not apply while a sound set is active - the active set (or a
+          per-role keep) wins over single overrides.
+        </p>
+      )}
       {manifest === null ? (
         <p className={styles.note}>Loading the audio manifest…</p>
+      ) : total === 0 && hasSetPacks ? (
+        <p className={styles.note}>
+          Only built sound sets are present - no single-file candidates prepared.
+        </p>
       ) : total === 0 ? (
         <p className={styles.note}>
           No candidate interface sounds prepared. Run{" "}
@@ -879,6 +1217,14 @@ export function DevSoundsPage() {
     };
   }, []);
 
+  // After a rebuild: refetch the manifest, drop cached set audio everywhere.
+  const reloadSounds = () => {
+    const fresh = refreshAudioManifest();
+    refreshUiSounds();
+    refreshBattleSounds();
+    void fresh.then((data) => setManifest(data));
+  };
+
   return (
     <div className={cx(styles.root, themeClass)}>
       <DevBackLink />
@@ -900,6 +1246,7 @@ export function DevSoundsPage() {
       </header>
 
       <main className={styles.content}>
+        <SoundSetsSection manifest={manifest} onReloadSounds={reloadSounds} />
         <CandidatesSection manifest={manifest} />
         <section className={styles.section} aria-label="Interface">
           <h2 className={styles.sectionTitle}>Interface</h2>

@@ -83,6 +83,13 @@ export function setMusicDuck(value: number): void {
   applyVolumes();
 }
 
+/** Drops cached decoded buffers whose URL contains `urlSubstring` (dev page after a rebuild). */
+export function dropCachedBuffers(urlSubstring = ""): void {
+  for (const url of [...buffers.keys()]) {
+    if (url.includes(urlSubstring)) buffers.delete(url);
+  }
+}
+
 function loadBuffer(url: string): Promise<AudioBuffer | null> {
   const c = context();
   if (!c) return Promise.resolve(null);

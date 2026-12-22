@@ -60,6 +60,7 @@ def test_manifest_lists_ui_candidates_excluding_raw(tmp_path: Path) -> None:
     _touch(base / "kenney-ui-audio" / "SOURCE.txt")
     _touch(base / "sfxmint-soft" / "ui-click-56.ogg")
     _touch(base / "raw" / "kenney-ui-audio" / "click1.wav")
+    _touch(base / ".sets-build-tmp" / "click1.ogg")
     _touch(base / "empty-pack" / "notes.txt")
 
     manifest = build_manifest(tmp_path)

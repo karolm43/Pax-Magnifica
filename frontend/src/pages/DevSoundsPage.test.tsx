@@ -15,10 +15,17 @@ import { sayTransmission, sayVoice } from "@/shared/audio/voices";
 import {
   BATTLE_SOUNDS,
   isBattleMuted,
+  playBattleSetSound,
   playBattleSound,
   preloadBattleSounds,
   setBattleMuted,
 } from "@/domains/battle/battleSound";
+import {
+  getSoundSet,
+  getSoundSetKeeps,
+  setSoundSet,
+  setSoundSetKeep,
+} from "@/shared/audio/soundSets";
 import { DevSoundsPage } from "./DevSoundsPage";
 
 vi.mock("@/shared/audio/uiSynth", () => ({
@@ -35,6 +42,7 @@ vi.mock("@/shared/audio/audioEngine", async (original) => ({
 vi.mock("@/domains/battle/battleSound", async (original) => ({
   ...(await original<typeof import("@/domains/battle/battleSound")>()),
   playBattleSound: vi.fn(),
+  playBattleSetSound: vi.fn(() => true),
   preloadBattleSounds: vi.fn(),
 }));
 
@@ -54,12 +62,14 @@ const manifestState = vi.hoisted(() => {
 
 vi.mock("@/shared/audio/audioManifest", () => ({
   audioManifest: vi.fn(() => Promise.resolve(manifestState.value)),
+  refreshAudioManifest: vi.fn(() => Promise.resolve(manifestState.value)),
   voiceUrl: (faction: string, file: string) => `/static/voices/${faction}/${file}`,
   transmissionUrl: (file: string) => `/static/voices/transmissions/${file}`,
   musicUrl: (mood: string, file: string) =>
     mood ? `/static/music/${mood}/${file}` : `/static/music/${file}`,
   uiCandidateUrl: (path: string) =>
     `/static/extra/sfx/ui_candidates/${path.split("/").map(encodeURIComponent).join("/")}`,
+  uiUrl: (file: string) => `/static/extra/sfx/ui/${encodeURIComponent(file)}`,
 }));
 
 vi.mock("@/shared/audio/voices", async (original) => ({
@@ -107,6 +117,11 @@ beforeEach(() => {
   vi.mocked(unlockAudio).mockClear();
   vi.mocked(playFile).mockClear();
   vi.mocked(playFile).mockResolvedValue(true);
+  vi.mocked(playBattleSetSound).mockClear();
+  localStorage.clear();
+  setSoundSet("current");
+  setSoundSetKeep("ui", "click", "current");
+  setSoundSetKeep("battle", "laser", "current");
   clearUiAudition();
   manifestState.value = manifestState.makeManifest();
   vi.mocked(sharedAudioContext).mockReturnValue(null);
@@ -631,5 +646,141 @@ describe("/dev/sounds", () => {
     expect(within(candidates).getByText(/scripts\.ui_sounds prepare/)).toBeInTheDocument();
     expect(within(candidates).queryByRole("button", { name: /^Play \S+\// })).toBeNull();
     expect(within(candidates).queryByRole("button", { name: "Copy mapping" })).toBeNull();
+  });
+
+  it("Reload sounds refetches the list (a newly built C3 becomes activatable)", async () => {
+    manifestState.value = {
+      ...manifestState.makeManifest(),
+      ui_candidates: {
+        ...manifestState.makeManifest().ui_candidates,
+        "set-c1": ["click-1.ogg"],
+      },
+    };
+    await renderPage();
+    const sets = screen.getByRole("region", { name: "Sound sets" });
+    expect(within(sets).getByRole("button", { name: "Use C3 set" })).toBeDisabled();
+    expect(within(sets).getByText(/page refresh is enough/)).toBeInTheDocument();
+
+    // Simulate a rebuild landing C3, then reload from the open page.
+    manifestState.value = {
+      ...manifestState.value,
+      ui_candidates: { ...manifestState.value.ui_candidates, "set-c3": ["click-1.ogg"] },
+    };
+    fireEvent.click(within(sets).getByRole("button", { name: "Reload sounds" }));
+    await waitFor(() =>
+      expect(within(sets).getByRole("button", { name: "Use C3 set" })).toBeEnabled(),
+    );
+    fireEvent.click(within(sets).getByRole("button", { name: "Use C3 set" }));
+    expect(getSoundSet()).toBe("c3");
+  });
+
+  it("hides the sound sets section on a clean checkout (no set packs in the manifest)", async () => {
+    await renderPage();
+    expect(screen.queryByRole("region", { name: "Sound sets" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Use C1 set" })).toBeNull();
+  });
+
+  it("switches the active set live, plays per-role set buttons, marks keeps and copies the choice", async () => {
+    manifestState.value = {
+      ...manifestState.makeManifest(),
+      ui: ["click.ogg"],
+      ui_candidates: {
+        ...manifestState.makeManifest().ui_candidates,
+        "set-c1": ["click-1.ogg", "click-2.ogg", "laser-1.ogg"],
+        "set-c2": ["click-1.ogg", "click-2.ogg", "laser-1.ogg"],
+      },
+    };
+    await renderPage();
+    const sets = screen.getByRole("region", { name: "Sound sets" });
+
+    // Top switch: C1 becomes the active set for the running game.
+    fireEvent.click(within(sets).getByRole("button", { name: "Use C1 set" }));
+    expect(getSoundSet()).toBe("c1");
+    expect(within(sets).getByRole("button", { name: "Use C1 set" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(within(sets).getByRole("button", { name: "Use Current set" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+
+    // A set that is not built (no C3 pack here) cannot be activated.
+    const c3Chip = within(sets).getByRole("button", { name: "Use C3 set" });
+    expect(c3Chip).toBeDisabled();
+    fireEvent.click(c3Chip);
+    expect(getSoundSet()).toBe("c1");
+
+    // Roles with no file in any built set carry a short "plays current" marker.
+    // (This manifest's sets only carry laser, so every other battle role shows it.)
+    expect(within(sets).getAllByText("plays current")).toHaveLength(BATTLE_SOUNDS.length - 1);
+
+    // Built set packs are hidden from the old Candidates section, with the precedence note.
+    const candidates = screen.getByRole("region", { name: "Candidates" });
+    expect(within(candidates).queryByText("set-c1 (3 files)")).toBeNull();
+    expect(within(candidates).getByText(/do not apply while a sound set is active/)).toBeInTheDocument();
+
+    // Per-role buttons sit side by side: C2 click plays that file at unity gain,
+    // and previewing twice never repeats the identical variant (same picker as the game).
+    fireEvent.click(within(sets).getByRole("button", { name: "Play click with C2 set" }));
+    const firstPreview = vi.mocked(playFile).mock.calls.at(-1)?.[0];
+    expect(firstPreview).toMatch(/ui_candidates\/set-c2\/click-\d\.ogg$/);
+    expect(vi.mocked(playFile).mock.calls.at(-1)?.[1]).toBe("ui");
+    expect(vi.mocked(playFile).mock.calls.at(-1)?.[2]).toEqual({ gain: 1 });
+    fireEvent.click(within(sets).getByRole("button", { name: "Play click with C2 set" }));
+    const secondPreview = vi.mocked(playFile).mock.calls.at(-1)?.[0];
+    expect(secondPreview).toMatch(/ui_candidates\/set-c2\/click-\d\.ogg$/);
+    expect(secondPreview).not.toBe(firstPreview);
+    // Battle per-role button plays the set directly.
+    fireEvent.click(within(sets).getByRole("button", { name: "Play laser with C1 set" }));
+    expect(playBattleSetSound).toHaveBeenCalledWith("laser", "c1");
+    // Current bypasses whichever set is active.
+    fireEvent.click(within(sets).getByRole("button", { name: "Play laser with Current set" }));
+    expect(playBattleSound).toHaveBeenCalledWith("laser", { forceCurrent: true });
+
+    // A role with no file in a set disables that set's button (honest gap).
+    expect(
+      within(sets).getByRole("button", { name: "Play turn with C1 set" }),
+    ).toBeDisabled();
+    expect(
+      within(sets).getByRole("button", { name: "Play turn with Current set" }),
+    ).toBeEnabled();
+
+    // Keep mark per role.
+    const keepClick = within(sets).getByRole("button", {
+      name: "Keep click sound from C2 set",
+    });
+    expect(keepClick).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(keepClick);
+    expect(getSoundSetKeeps().ui.click).toBe("c2");
+    expect(
+      within(sets).getByRole("button", { name: "Keep click sound from C2 set" }),
+    ).toHaveAttribute("aria-pressed", "true");
+
+    // Copy my choice resolves keeps over the active set.
+    fireEvent.click(within(sets).getByRole("button", { name: "Copy my choice" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+    const choice = JSON.parse(writeText.mock.calls.at(-1)?.[0] ?? "{}") as {
+      decision: string;
+      preparedFor: string;
+      soundSet: string;
+      ui: Record<string, { set: string; files: string[]; origins: string[] }>;
+      battle: Record<string, { set: string; files: string[]; origins: string[] }>;
+    };
+    // An explicit decision record for T-0854, not an import mapping.
+    expect(choice.decision).toBe("sound-choice");
+    expect(choice.preparedFor).toBe("T-0854");
+    expect(choice.soundSet).toBe("c1");
+    expect(choice.ui.click).toEqual({
+      set: "c2",
+      files: ["set-c2/click-1.ogg", "set-c2/click-2.ogg"],
+      origins: ["set-c2"],
+    });
+    expect(choice.battle.laser).toEqual({
+      set: "c1",
+      files: ["set-c1/laser-1.ogg"],
+      origins: ["set-c1"],
+    });
+    expect(choice.battle.rifle).toEqual({ set: "c1", files: [], origins: [] });
   });
 });

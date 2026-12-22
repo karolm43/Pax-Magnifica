@@ -18,6 +18,12 @@ const EMPTY: AudioManifest = { voices: {}, transmissions: [], music: {}, ui: [],
 
 let pending: Promise<AudioManifest> | null = null;
 
+/** Drops the cached manifest so the next `audioManifest()` refetches (dev page after a rebuild). */
+export function refreshAudioManifest(): Promise<AudioManifest> {
+  pending = null;
+  return audioManifest();
+}
+
 export function audioManifest(): Promise<AudioManifest> {
   pending ??= fetch("/bot/audio/manifest")
     .then((res) => (res.ok ? (res.json() as Promise<Partial<AudioManifest>>) : EMPTY))

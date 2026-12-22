@@ -87,6 +87,9 @@ After round 2 (2026-12-22) the user played with style D. It stays the base, with
 35. Softens 24: the strategy card on the table, used or not, may lift gently on hover and may have a delicate frame, close to
     what it had, only subtler. A used card still shows its back, but a click opens its text, the same as for an unused card.
 
+36. Clarifies 35: the click on a strategy card, used or not, opens the same info bar that an action card in the hand has, with
+    the card's description. It does not turn the card over or show its printed face.
+
 ## Problem
 
 The user finds the game UI unprofessional, and design tickets take long without a visible change.
