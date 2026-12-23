@@ -57,6 +57,35 @@ Get-NetTCPConnection -LocalPort 8200 -State Listen | Select-Object OwningProcess
 taskkill /PID <OwningProcess> /T /F                                                # end it
 ```
 
+## Landing page
+
+`landing/` is a small static page with a Play button and your play hours. It stays online when this PC is off, so it is the
+link to share first. It needs no build: open `landing/index.html` to see it.
+
+**Fill in** the block marked `SETTINGS` in `landing/index.html`. Each value may stay empty:
+
+| Value | Where | While empty |
+|---|---|---|
+| Game address | `href` of Play, starting with `https://` | "Not open yet", no link |
+| Play hours | between the tags of `class="hours"`, on one line, with the time zone | "Not set yet"; leave no space or line break between the tags |
+| Trailer | `src` of the frame: the **embed** address, starting with `https://` | no trailer, no request to another site |
+
+Only the embed address works for the trailer, for example `https://www.youtube-nocookie.com/embed/VIDEO-ID`. A watch or share link
+(`youtube.com/watch`, `youtu.be`) shows an empty frame.
+
+The game address contains the name of your PC and tailnet. Everyone who opens the page can read it, and so can readers of the
+repo if you commit the file with it.
+
+**Publish** on the free plan of [Cloudflare Pages](https://developers.cloudflare.com/pages/get-started/direct-upload/):
+
+1. In the Cloudflare dashboard open **Workers & Pages**, then **Create application**, **Get started**, **Drag and drop your files**.
+2. Enter a project name. It becomes the public address `https://<project>.pages.dev`.
+3. Drop the `landing` folder and deploy.
+
+After a change, open the project, select **Create a new deployment**, choose production and drop the folder again. Files must stay
+under 25 MiB, so the trailer is embedded, never uploaded. Check the trailer on the published page: a video host may refuse to
+play in a page opened from disk.
+
 ## Good to know
 
 - **Sleep** takes the game offline. If the address does not work after waking, restart the script.

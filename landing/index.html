@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Custodian Engine</title>
+  <meta name="description" content="Twilight Imperium 4 in your browser, with friends or against the bots.">
+  <meta property="og:title" content="Custodian Engine">
+  <meta property="og:description" content="Twilight Imperium 4 in your browser, with friends or against the bots.">
+  <meta name="theme-color" content="#0b0b0c">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<main>
+  <header>
+    <h1>Custodian Engine</h1>
+    <p class="tagline">Twilight Imperium&nbsp;4, web edition</p>
+    <p class="pitch">Command a faction, bargain with rivals and take Mecatol Rex, with friends online or against the bots.</p>
+  </header>
+
+  <!-- ============ SETTINGS: change only the three values marked 1, 2 and 3 ============
+       1. GAME ADDRESS  between the quotes of href, starting with https://
+                        Empty: the page says "Not open yet" and has no link.
+       2. PLAY HOURS    between the tags, on one line, with the time zone.
+                        Empty: the page says "Not set yet". Leave no space or line break between the tags.
+       3. TRAILER       between the quotes of src: the EMBED address, starting with https://
+                        for example https://www.youtube-nocookie.com/embed/VIDEO-ID
+                        A watch or share link (youtube.com/watch, youtu.be) shows an empty frame.
+                        Empty: no trailer, and no request to any other site.                  -->
+
+  <!-- 1 --> <a class="play" href="">Play</a>
+  <p class="play-unset">Not open yet</p>
+  <p class="invite">New players need an invite from the host.</p>
+
+  <section class="when">
+    <h2>Play hours</h2>
+    <!-- 2 --> <p class="hours"></p>
+    <p class="hours-unset">Not set yet</p>
+    <p class="note">Outside these hours the game may be offline.</p>
+  </section>
+
+  <!-- 3 --> <iframe class="trailer" src=""
+    title="Custodian Engine trailer" loading="lazy" allow="fullscreen; picture-in-picture; encrypted-media"
+    referrerpolicy="strict-origin-when-cross-origin"></iframe>
+
+  <!-- ============ END OF SETTINGS ============ -->
+
+  <img class="chart" src="chart.svg" alt="" width="1120" height="1224">
+</main>
+<footer>Unofficial fan project, not affiliated with Fantasy Flight Games</footer>
+</body>
+</html>
