@@ -33,7 +33,7 @@ import "./styles/cleanView.css";
 
 import React from "react";
 import ReactDOM from "react-dom/client";
-import { createBrowserRouter, RouterProvider } from "react-router-dom";
+import { createBrowserRouter, Outlet, RouterProvider } from "react-router-dom";
 import { MutationCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import StartScreen from "./pages/StartScreen";
 import { isMobileDevice } from "./utils/isTouchDevice";
@@ -44,6 +44,7 @@ import { useSettingsStore } from "./state/appStore";
 import { applyUiScale, computeAutoScale, effectiveScale, useUiScale } from "./state/uiScale";
 import { installConsoleCapture } from "./domains/bug-report/consoleCapture";
 import { WindowErrorBoundary } from "./shared/ui/WindowErrorBoundary";
+import { PublicModeGuard } from "./domains/account/PublicModeGuard";
 
 // Tożsamość aktora (RULES.md 44.1a): `?seat=<player_id>` → nagłówek X-Actor-Id do backendu.
 installActorIdentity();
@@ -116,24 +117,58 @@ const devRoutes = import.meta.env.DEV
 const router = createBrowserRouter([
   {
     path: "/",
-    element: <StartScreen />,
+    // Public mode (T-0837): an account-less visitor lands on /login; local
+    // mode renders the menu exactly as before (the guard asks nothing).
+    element: (
+      <PublicModeGuard>
+        <StartScreen />
+      </PublicModeGuard>
+    ),
+  },
+  {
+    path: "/login",
+    lazy: () => import("./pages/LoginPage").then((m) => ({ Component: m.LoginPage })),
+  },
+  {
+    path: "/invite/:token",
+    lazy: () => import("./pages/InvitePage").then((m) => ({ Component: m.InvitePage })),
+  },
+  {
+    // The lobby checks the account itself (in every mode) and sends
+    // account-less visitors to /login.
+    path: "/lobby",
+    lazy: () => import("./pages/LobbyPage").then((m) => ({ Component: m.LobbyPage })),
   },
   ...devRoutes,
   {
-    // The whole table (map, panels, 3D dice, card data) loads only once a game is opened.
-    path: "/game",
-    lazy: () => import("./pages/GameMapPage").then((m) => ({ Component: m.default })),
-  },
-  {
-    path: "/game/:mapid",
-    lazy: () => import("./pages/GameMapPage").then((m) => ({ Component: m.default })),
-  },
-  {
-    path: "/system/:systemId",
-    lazy: () =>
-      import("./domains/map/components/SystemTilePage/SystemTilePage").then(
-        (m) => ({ Component: m.SystemTilePage }),
-      ),
+    // Game routes sit under the public-mode gate (T-0837 attempt 2). Note:
+    // React Router still loads the lazy chunk before rendering this parent,
+    // so an anonymous public visitor may download the game chunk before the
+    // redirect — the gate only guarantees they never see or join it (the
+    // socket opens in the child, which the gate unmounts once it redirects).
+    element: (
+      <PublicModeGuard>
+        <Outlet />
+      </PublicModeGuard>
+    ),
+    children: [
+      {
+        // The whole table (map, panels, 3D dice, card data) loads only once a game is opened.
+        path: "/game",
+        lazy: () => import("./pages/GameMapPage").then((m) => ({ Component: m.default })),
+      },
+      {
+        path: "/game/:mapid",
+        lazy: () => import("./pages/GameMapPage").then((m) => ({ Component: m.default })),
+      },
+      {
+        path: "/system/:systemId",
+        lazy: () =>
+          import("./domains/map/components/SystemTilePage/SystemTilePage").then(
+            (m) => ({ Component: m.SystemTilePage }),
+          ),
+      },
+    ],
   },
   {
     path: "/rules",

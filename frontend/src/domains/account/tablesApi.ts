@@ -185,11 +185,15 @@ export function useJoinTable() {
   });
 }
 
-/** Forgets a table on leave/delete. When it was current: switch away first (one
- *  identity notification), then drop its token and every identity-scoped cache.
+/** Forgets a table on leave/delete, or once it turns out to be gone. When it was
+ *  current: switch away first (one identity notification), then drop its token and
+ *  every identity-scoped cache.
  *  Otherwise only that table's token goes and the tables list is invalidated —
  *  the current table and its caches stay untouched. */
-function forgetTable(queryClient: ReturnType<typeof useQueryClient>, tableId: string): void {
+export function forgetTable(
+  queryClient: ReturnType<typeof useQueryClient>,
+  tableId: string,
+): void {
   const wasCurrent = getCurrentTableId() === tableId.trim();
   if (wasCurrent) {
     setCurrentTableId(null);

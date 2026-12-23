@@ -23,6 +23,7 @@ import { homeLobbiesUrl, readHome } from "@/domains/network/lobbyNavigation";
 import { cleanName, usePlayerName } from "@/domains/network/playerName";
 import { useSaves } from "@/domains/network/useLobby";
 import { useNetworkMe } from "@/domains/network/useNetworkMe";
+import { useAccountMe, useLogout } from "@/domains/account/accountApi";
 import { hasUnseenWhatsNew } from "@/content/whatsNew";
 import { useSettingsStore } from "@/state/appStore";
 import { PaxDlcTile } from "@/shared/ui/PaxDlcTile";
@@ -97,11 +98,18 @@ function NavItem({
 }
 
 /**
- * Profile in the top left corner: the name remembered on this computer. Accounts (sign in,
- * game history, statistics) are the next stage, so the button is disabled with a reason.
+ * Profile in the top left corner. Local/LAN mode keeps the remembered local
+ * name and the disabled "Sign in" exactly as before (and asks the server for
+ * no account). In public mode the chip shows the account nick with a working
+ * logout, or an enabled "Sign in" that opens `/login`.
  */
-function ProfileChip({ isGuest }: { isGuest: boolean }) {
-  const name = cleanName(usePlayerName((s) => s.name));
+function ProfileChip({ isGuest, publicMode }: { isGuest: boolean; publicMode: boolean }) {
+  const navigate = useNavigate();
+  const localName = cleanName(usePlayerName((s) => s.name));
+  const accountQuery = useAccountMe(publicMode);
+  const logout = useLogout();
+  const account = publicMode ? (accountQuery.data ?? null) : null;
+  const name = account?.nick ?? localName;
   return (
     <div className={styles.profile}>
       <span className={styles.avatar} aria-hidden>
@@ -109,16 +117,45 @@ function ProfileChip({ isGuest }: { isGuest: boolean }) {
       </span>
       <span className={styles.profileText}>
         <span className={styles.profileName}>{name || "Guest"}</span>
-        <span className={styles.profileSub}>{isGuest ? "Visiting a friend" : "Local profile"}</span>
+        <span className={styles.profileSub}>
+          {account
+            ? "Signed in"
+            : isGuest
+              ? "Visiting a friend"
+              : "Local profile"}
+        </span>
       </span>
-      <button
-        type="button"
-        className={styles.signIn}
-        disabled
-        title="Accounts are coming soon: profile, game history and statistics."
-      >
-        Sign in
-      </button>
+      {account ? (
+        <button
+          type="button"
+          className={styles.signIn}
+          disabled={logout.isPending}
+          onClick={() =>
+            logout.mutate(undefined, {
+              onSuccess: () => navigate("/login", { replace: true }),
+            })
+          }
+        >
+          Log out
+        </button>
+      ) : publicMode ? (
+        <button
+          type="button"
+          className={styles.signIn}
+          onClick={() => navigate("/login")}
+        >
+          Sign in
+        </button>
+      ) : (
+        <button
+          type="button"
+          className={styles.signIn}
+          disabled
+          title="Accounts are coming soon: profile, game history and statistics."
+        >
+          Sign in
+        </button>
+      )}
     </div>
   );
 }
@@ -218,6 +255,13 @@ export default function MainMenu({
               primary={!current && !seated && !inLobby}
               onClick={onPlay}
             />
+            {me?.public === true && me.account === true && (
+              <NavItem
+                label="Lobby"
+                caption="Tables, players online and the lobby chat"
+                onClick={() => navigate("/lobby")}
+              />
+            )}
             {!isGuest && (
               <NavItem
                 label="Training game"
@@ -265,7 +309,7 @@ export default function MainMenu({
 
         </div>
 
-        <ProfileChip isGuest={isGuest} />
+        <ProfileChip isGuest={isGuest} publicMode={me?.public === true} />
       </section>
 
       {/* Below the hero: Learn tiles and the saga cover (T-0479, replacing the old

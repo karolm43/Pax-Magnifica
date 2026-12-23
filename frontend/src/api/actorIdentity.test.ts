@@ -18,6 +18,7 @@ import {
   readSeatToken,
   setCurrentTableId,
   storeSeatToken,
+  tableDestination,
   subscribeIdentityChange,
   withActorHeader,
 } from "./actorIdentity";
@@ -340,6 +341,14 @@ describe("table id (T-0836): X-Table-Id, ?table=, per-table tokens", () => {
     expect(getSeatToken("tB")).toBe("tokB");
   });
 
+  it("tableDestination builds the one table URL (started/plain, no table stays plain)", () => {
+    expect(tableDestination("t1", true)).toBe("/game?table=t1");
+    expect(tableDestination("t1", false)).toBe("/?table=t1");
+    expect(tableDestination(null, true)).toBe("/game");
+    expect(tableDestination(undefined, false)).toBe("/");
+    expect(tableDestination("  ", true)).toBe("/game");
+  });
+
   it("clearAllTableSeatTokens drops every table bucket and the current table, keeps the plain token", () => {
     storeSeatToken("plainTok");
     storeSeatToken("tokA", "tA");
@@ -354,5 +363,183 @@ describe("table id (T-0836): X-Table-Id, ?table=, per-table tokens", () => {
     expect(getSeatToken("tB")).toBeNull();
     expect(getSeatToken()).toBe("plainTok");
     expect(sessionStorage.getItem("custodian.token")).toBe("plainTok");
+  });
+});
+
+// Unknown-table recovery (T-0837): the fetch wrapper drops the table the page
+// load started with when it does not exist, and asks once more without it.
+describe("unknown table recovery", () => {
+  const originalFetch = window.fetch;
+  const calls: { path: string; table: string | null }[] = [];
+
+  function installWith(
+    handler: (path: string, table: string | null) => Promise<Response>,
+  ) {
+    calls.length = 0;
+    window.fetch = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const path = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const table = new Headers(init?.headers).get(TABLE_HEADER);
+      calls.push({ path, table });
+      return handler(path, table);
+    }) as typeof fetch;
+    setCurrentTableId("dead1");
+    storeSeatToken("tok-dead", "dead1");
+    installActorIdentity();
+  }
+
+  const unknown = () =>
+    Promise.resolve(
+      new Response(JSON.stringify({ detail: "Unknown table." }), { status: 404 }),
+    );
+
+  beforeEach(() => {
+    window.history.replaceState(window.history.state, "", "/");
+    sessionStorage.clear();
+    clearAllTableSeatTokens();
+    setCurrentTableId(null);
+    sendAutoReport.mockClear();
+  });
+
+  afterEach(() => {
+    window.fetch = originalFetch;
+    setCurrentTableId(null);
+    clearSeatToken("dead1");
+    sessionStorage.clear();
+  });
+
+  it("account: 404 Unknown table on /network/me -> drop table, retry without it", async () => {
+    installWith((_path, table) =>
+      table
+        ? unknown()
+        : Promise.resolve(
+            new Response(JSON.stringify({ network: true, public: true, account: true }), {
+              status: 200,
+            }),
+          ),
+    );
+    const res = await fetch("/bot/network/me");
+    expect(res.status).toBe(200);
+    expect(calls.map((c) => c.table)).toEqual(["dead1", null]);
+    expect(getCurrentTableId()).toBeNull();
+    expect(getSeatToken("dead1")).toBeNull();
+  });
+
+  it("anonymous: 401 on /network/me with a stale table -> drop and retry without it", async () => {
+    installWith((_path, table) =>
+      table
+        ? Promise.resolve(
+            new Response(JSON.stringify({ detail: "Join the game from the lobby first." }), {
+              status: 401,
+            }),
+          )
+        : Promise.resolve(
+            new Response(JSON.stringify({ network: true, public: true, account: false }), {
+              status: 200,
+            }),
+          ),
+    );
+    const res = await fetch("/bot/network/me");
+    expect(res.status).toBe(200);
+    expect(calls.map((c) => c.table)).toEqual(["dead1", null]);
+    expect(getCurrentTableId()).toBeNull();
+    expect(getSeatToken("dead1")).toBeNull();
+  });
+
+  it("backend down (fetch rejects): the table is kept, nothing retried", async () => {
+    installWith(() => Promise.reject(new TypeError("fetch failed")));
+    await expect(fetch("/bot/network/me")).rejects.toThrow("fetch failed");
+    expect(calls).toHaveLength(1);
+    expect(getCurrentTableId()).toBe("dead1");
+    expect(getSeatToken("dead1")).toBe("tok-dead");
+  });
+
+  it("5xx answer: the table is kept, nothing retried", async () => {
+    installWith(() => Promise.resolve(new Response("", { status: 503 })));
+    const res = await fetch("/bot/network/me");
+    expect(res.status).toBe(503);
+    expect(calls).toHaveLength(1);
+    expect(getCurrentTableId()).toBe("dead1");
+    expect(getSeatToken("dead1")).toBe("tok-dead");
+  });
+
+  it("a confirmed table that is deleted later is not recovered (the lobby screen handles it)", async () => {
+    let deleted = false;
+    installWith(() =>
+      deleted ? unknown() : Promise.resolve(new Response("{}", { status: 200 })),
+    );
+    await fetch("/bot/network/me");
+    deleted = true;
+    const res = await fetch("/bot/lobby");
+    expect(res.status).toBe(404);
+    expect(calls.map((c) => c.table)).toEqual(["dead1", "dead1"]);
+    expect(getCurrentTableId()).toBe("dead1");
+    expect(getSeatToken("dead1")).toBe("tok-dead");
+  });
+
+  it("a slow answer about the old table does not drop the table joined meanwhile", async () => {
+    let answerOld: (res: Response) => void = () => undefined;
+    installWith((_path, table) =>
+      table === "dead1"
+        ? new Promise<Response>((resolve) => {
+            answerOld = resolve;
+          })
+        : Promise.resolve(new Response("{}", { status: 200 })),
+    );
+    const probe = fetch("/bot/network/me");
+    setCurrentTableId("t2");
+    storeSeatToken("tok-2", "t2");
+    answerOld(await unknown());
+    expect((await probe).status).toBe(200);
+    expect(getCurrentTableId()).toBe("t2");
+    expect(getSeatToken("t2")).toBe("tok-2");
+    expect(calls.map((c) => c.table)).toEqual(["dead1", "t2"]);
+  });
+
+  it("both boot probes sent together recover from the dead table", async () => {
+    let answerLobby: () => void = () => undefined;
+    const slow = new Promise<void>((resolve) => (answerLobby = resolve));
+    installWith((path, table) => {
+      if (!table) return Promise.resolve(new Response("{}", { status: 200 }));
+      return path === "/bot/lobby" ? slow.then(unknown) : unknown();
+    });
+    const lobby = fetch("/bot/lobby");
+    expect((await fetch("/bot/network/me")).status).toBe(200);
+    answerLobby(); // the second refusal arrives after the first one was settled
+    expect((await lobby).status).toBe(200);
+    expect(getCurrentTableId()).toBeNull();
+  });
+
+  it("recovery happens once: the same table joined afterwards is not dropped by a later 401", async () => {
+    let refuse = true;
+    installWith((_path, table) =>
+      Promise.resolve(new Response("{}", { status: refuse && table ? 401 : 200 })),
+    );
+    await fetch("/bot/network/me");
+    expect(getCurrentTableId()).toBeNull();
+    // Signed in again and joined the table that had refused the anonymous visitor.
+    refuse = false;
+    setCurrentTableId("dead1");
+    storeSeatToken("tok-new", "dead1");
+    refuse = true;
+    expect((await fetch("/bot/lobby")).status).toBe(401);
+    expect(getCurrentTableId()).toBe("dead1");
+    expect(getSeatToken("dead1")).toBe("tok-new");
+  });
+
+  it("a request that did not carry the table header says nothing about the table", async () => {
+    installWith(() => Promise.resolve(new Response("{}", { status: 401 })));
+    setCurrentTableId(null);
+    const res = await fetch("/bot/network/me");
+    expect(res.status).toBe(401);
+    expect(calls.map((c) => c.table)).toEqual([null]);
+    expect(getSeatToken("dead1")).toBe("tok-dead");
+  });
+
+  it("a mutation never retries: 404 Unknown table on POST keeps table and answer", async () => {
+    installWith(() => unknown());
+    const res = await fetch("/bot/turn/pass", { method: "POST" });
+    expect(res.status).toBe(404);
+    expect(calls).toHaveLength(1);
+    expect(getCurrentTableId()).toBe("dead1");
   });
 });

@@ -19,7 +19,7 @@
  */
 import { useMemo, useState } from "react";
 import { PaxBadge } from "@/shared/ui/PaxBadge";
-import { buttonClass, Tabs } from "@/ds";
+import { Button, buttonClass, Tabs } from "@/ds";
 import { useLobby, useLobbyActions } from "@/domains/network/useLobby";
 import { useLobbyRole } from "@/domains/network/setupSync";
 import { useNetworkMe } from "@/domains/network/useNetworkMe";
@@ -70,7 +70,9 @@ export function LobbyRoom({
   /** After a successful start: the wizard shows the intro, then the game. */
   onStarted?: () => void | Promise<void>;
 }) {
-  const { data: lobbyView } = useLobby(true);
+  const lobby = useLobby(true);
+  const lobbyView = lobby.data;
+  const lobbyFailing = lobby.isError || lobby.failureCount > 0;
   const { data: me } = useNetworkMe();
   // Milty (T-0536): the accepted draft rides the lobby view (top level and
   // under `draft`); before acceptance there is none and guests see nothing
@@ -81,7 +83,14 @@ export function LobbyRoom({
     ?.lobbyType;
   const miltyPhaseForRoom =
     miltyPublic?.phase ?? (draftLobbyType === "milty" ? "waiting" : null);
-  const room = useLobbyRoom({ factions, seatPositions, networkLobby, miltyPhase: miltyPhaseForRoom });
+  const room = useLobbyRoom({
+    factions,
+    seatPositions,
+    networkLobby,
+    // Start replaces the table's game, so a cached or failing answer never opens it.
+    lobbyWaiting: lobby.isFetchedAfterMount && !lobbyFailing && lobbyView?.game_started === false,
+    miltyPhase: miltyPhaseForRoom,
+  });
   const role = useLobbyRole();
   const spectator = me?.spectator === true;
   const chat = useLobbyChat({
@@ -323,21 +332,28 @@ export function LobbyRoom({
     );
   }
 
-  const startDisabled = isGuest || blockers.length > 0 || room.submitting;
+  const startDisabled = isGuest || room.networkStartBlocked || blockers.length > 0 || room.submitting;
   // Attempt 2: one blocker per line/sentence (the joined string glued
   // period-less blockers together without punctuation).
-  const statusText = isGuest
-    ? "Waiting for the host to start the game."
-    : blockers.length > 0
-      ? null
-      : "Everyone is ready — the host can start the game.";
+  const statusText = networkLobby && lobbyFailing
+    ? "The lobby is not answering."
+    : isGuest
+      ? "Waiting for the host to start the game."
+      : room.networkStartBlocked
+        ? lobbyView?.game_started === true
+          ? "The game has already started."
+          : "Waiting for the lobby…"
+        : blockers.length > 0
+          ? null
+          : "Everyone is ready — the host can start the game.";
 
   return (
     <div className={styles.stage}>
       {/* ── Top bar ─────────────────────────────────────────────────── */}
       <header className={styles.topBar}>
         <button type="button" className={styles.backButton} onClick={onExit}>
-          {!role.active ? "← Back" : isGuest ? "← Leave lobby" : "← Close lobby"}
+          {/* Public mode (T-0837): no "Close lobby" — the table is left, not closed. */}
+          {!role.active ? "← Back" : isGuest || me?.public === true ? "← Leave lobby" : "← Close lobby"}
         </button>
 
         <div className={styles.titleBlock}>
@@ -502,6 +518,11 @@ export function LobbyRoom({
                       <li key={blocker}>{blocker.endsWith(".") ? blocker : `${blocker}.`}</li>
                     ))}
                   </ul>
+                )}
+                {networkLobby && lobbyFailing && (
+                  <Button type="button" variant="default" onClick={() => void lobby.refetch()}>
+                    Try again
+                  </Button>
                 )}
                 {room.startError && (
                   <p className={styles.error} role="alert">

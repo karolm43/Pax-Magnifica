@@ -8,7 +8,9 @@
 // submit → `GameIntro` → `/game` path — for the host after Start, and for a
 // guest when the host's start lands (the same intro, then the game).
 
+import { tableDestination, useCurrentTableId } from "@/api/actorIdentity";
 import { useLobbyRole, useSetupSync } from "@/domains/network/setupSync";
+import { useLobby } from "@/domains/network/useLobby";
 import { useNetworkMe } from "@/domains/network/useNetworkMe";
 import { useEffect, useMemo, useState } from "react";
 import { stopMenuTheme } from "@/shared/audio/music";
@@ -73,7 +75,11 @@ export default function SetupWizard({
   const adminFastMode = useSettingsStore((s) => s.settings.adminFastMode);
   // Network lobby (RULES.md 44.5a): the same room, shared live.
   const { data: me } = useNetworkMe();
-  const networkLobby = me?.network === true;
+  // Decided here once, for the live sync and the room's Start gate alike. A table is one by
+  // itself, and so is an open lobby, also while `/network/me` is loading or failing.
+  const tableId = useCurrentTableId();
+  const { data: lobby } = useLobby();
+  const networkLobby = tableId !== null || me?.network === true || lobby?.open === true;
   // Guest: the host started the game → the same opening board as the host, then the game.
   const [guestStarted, setGuestStarted] = useState(false);
   useSetupSync(networkLobby && live, () => {
@@ -82,7 +88,8 @@ export default function SetupWizard({
     setGuestStarted(true);
   });
   // `newGame` keeps the setup backdrop up while the game page loads (no board flash).
-  const enterGame = () => navigate("/game", { state: { newGame: true } });
+  const enterGame = () =>
+    navigate(tableDestination(tableId, true), { state: { newGame: true } });
   const isGuest = useLobbyRole((r) => r.active && r.isGuest);
 
   const factionById = useMemo(() => {

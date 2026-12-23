@@ -28,6 +28,7 @@
  * current-table/token changes (the push socket reconnects on them).
  */
 
+import { useSyncExternalStore } from "react";
 import { sendAutoReport } from "@/domains/bug-report/autoReport";
 
 export const ACTOR_HEADER = "X-Actor-Id";
@@ -43,6 +44,10 @@ const BACKEND_PREFIX = "/bot";
 let actingSeat: string | null = null;
 let seatToken: string | null = null;
 let currentTableId: string | null = null;
+/** Table this page load started with, until the backend has answered once whether it
+ *  exists. Only this first check may recover from an unknown table (see
+ *  `installActorIdentity`); it never decides where the player goes. */
+let bootTableId: string | null = null;
 /** Account id that owns the per-table seat tokens (in-memory mirror of `TABLE_OWNER_KEY`). */
 let tableTokensOwner: number | null = null;
 
@@ -140,6 +145,32 @@ export function readCurrentTableId(search: string = window.location.search): str
 /** Table this tab is currently at (`null` = local play / no table selected). */
 export function getCurrentTableId(): string | null {
   return currentTableId;
+}
+
+/** `getCurrentTableId` for components: re-renders when the table changes. */
+export function useCurrentTableId(): string | null {
+  return useSyncExternalStore(subscribeIdentityChange, getCurrentTableId);
+}
+
+/** Table named by the address bar itself: the player is arriving at that table.
+ *  A table merely remembered by the tab (sessionStorage) is not an arrival. */
+export function tableIdFromUrl(): string | null {
+  return new URLSearchParams(window.location.search).get(TABLE_PARAM)?.trim() || null;
+}
+
+/**
+ * The one place that builds a table URL (T-0837 attempt 4): a started game
+ * goes to the game itself, a waiting table to its in-table lobby at the start
+ * screen — always with `?table=` so a refresh lands at the same table. No
+ * table id (local/LAN play) stays the plain route, exactly as before.
+ */
+export function tableDestination(
+  tableId: string | null | undefined,
+  started: boolean,
+): string {
+  const base = started ? "/game" : "/";
+  const id = tableId?.trim();
+  return id ? `${base}?${TABLE_PARAM}=${encodeURIComponent(id)}` : base;
 }
 
 /**
@@ -381,6 +412,27 @@ function isBugReportPath(path: string): boolean {
   return path === "/bug-report" || path === "/bot/bug-report";
 }
 
+/** The reads that tell whether a table exists (other GETs ignore the table or need a seat). */
+const TABLE_PROBE_PATHS = new Set(["/bot/network/me", "/bot/lobby"]);
+
+/**
+ * `true` when the backend answered "this table does not exist": a 404 with
+ * the unknown-table detail (`UNKNOWN_TABLE_DETAIL` in `src/api/context.py`),
+ * or a 401 to a table probe (the public anonymous dead-table answer,
+ * `src/api/app.py` — its detail is the generic join-first refusal, so the
+ * probe path is what identifies it).
+ */
+async function isUnknownTableAnswer(response: Response): Promise<boolean> {
+  if (response.status === 401) return true;
+  if (response.status !== 404) return false;
+  try {
+    const body = (await response.clone().json()) as { detail?: unknown };
+    return body.detail === "Unknown table.";
+  } catch {
+    return false;
+  }
+}
+
 /** Instaluje opakowanie `fetch` (raz, przy starcie aplikacji w `main.tsx` na poziomie modułu;
  *  zawsze — token może dojść później). Called exactly once: module scope in `main.tsx`
  *  is outside React, so StrictMode double-mounting never repeats it. */
@@ -388,13 +440,39 @@ export function installActorIdentity(): void {
   actingSeat = readActingSeat();
   currentTableId = readCurrentTableId();
   seatToken = readSeatToken();
+  bootTableId = currentTableId;
   stripTokenFromUrl();
   const original = window.fetch.bind(window);
   window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
-    const response = await original(
-      input,
-      withActorHeader(input, init, actingSeat, seatToken, currentTableId),
-    );
+    const effectiveInit = withActorHeader(input, init, actingSeat, seatToken, currentTableId);
+    // Read before the answer: the probes sent together at boot are each settled below.
+    const probedTableId =
+      bootTableId !== null &&
+      new Headers(effectiveInit?.headers).get(TABLE_HEADER) === bootTableId &&
+      requestMethodOf(input, init) === "GET" &&
+      TABLE_PROBE_PATHS.has(requestPath(requestUrlOf(input)))
+        ? bootTableId
+        : null;
+    let response = await original(input, effectiveInit);
+    // Unknown-table recovery, for the table this page load started with only: a
+    // stale link or tab would otherwise get no `/network/me` at all and stick.
+    // The table is dropped if it is still the current one, and the probe is asked
+    // again as whoever the tab is by now. The first answer either way ends this: a
+    // table deleted later is the lobby screen's business. A network error throws
+    // above and a 5xx is no answer, so a restarting backend keeps it.
+    if (probedTableId !== null) {
+      if (response.ok) {
+        bootTableId = null;
+      } else if (await isUnknownTableAnswer(response)) {
+        bootTableId = null;
+        if (currentTableId === probedTableId) setCurrentTableId(null);
+        clearSeatToken(probedTableId);
+        response = await original(
+          input,
+          withActorHeader(input, init, actingSeat, seatToken, currentTableId),
+        );
+      }
+    }
     if (response.status >= 500 && response.status < 600) {
       const path = requestPath(requestUrlOf(input));
       // The bug-report POST itself is never reported: no report loop.

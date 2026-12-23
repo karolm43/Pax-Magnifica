@@ -33,6 +33,10 @@ import {
 import { putInitialDraft } from "@/domains/network/setupSync";
 import { useLobby, useLobbyActions } from "@/domains/network/useLobby";
 import { NETWORK_ME_KEY, useNetworkMe } from "@/domains/network/useNetworkMe";
+import { tableDestination, tableIdFromUrl, useCurrentTableId } from "@/api/actorIdentity";
+import { FetchJsonError } from "@/api/fetchJson";
+import { ACCOUNT_ME_KEY } from "@/domains/account/accountApi";
+import { forgetTable, useLeaveTable } from "@/domains/account/tablesApi";
 import { MenuMusic } from "@/shared/audio/MenuMusic";
 import { HowToPlayModal, useTutorialStore } from "@/domains/tutorial";
 import { useTrainingGameStore } from "@/domains/setup/trainingGameStore";
@@ -62,7 +66,15 @@ export default function StartScreen() {
 
   // All views stay mounted on top of each other; moving forward plays the "warp jump".
   const [entry] = useState(() => readStartEntry(window.location.search));
-  const [view, setView] = useState<View>(entry.join || entry.lobbies ? "lobbies" : "menu");
+  // Arriving at a table (join / return on the lobby page, browser Back, a refresh at
+  // `/?table=`) opens its in-table lobby, and the server's first answer decides whether the
+  // player stays there. Only `?table=` in the address says so, and only on entry: no way back
+  // to the menu carries it, so leaving a table needs no bookkeeping.
+  const tableId = useCurrentTableId();
+  const [arriving, setArriving] = useState(() => tableId !== null && tableIdFromUrl() === tableId);
+  const [view, setView] = useState<View>(() =>
+    entry.join || entry.lobbies ? "lobbies" : arriving ? "setup" : "menu",
+  );
   const [warp, setWarp] = useState(0);
   const go = (next: View) => {
     if (VIEWS.indexOf(next) > VIEWS.indexOf(view)) setWarp((n) => n + 1);
@@ -73,10 +85,12 @@ export default function StartScreen() {
 
   // Host = the computer running the server; guest = a visitor on somebody else's server.
   const queryClient = useQueryClient();
-  const { data: me } = useNetworkMe();
+  const { data: me, isSuccess: meKnown } = useNetworkMe();
   const isGuest = me != null && !me.host;
   const joined = isGuest && me.authenticated;
   const lobbyActions = useLobbyActions();
+  const leaveTable = useLeaveTable();
+  const publicLeaveInFlight = useRef(false);
   /** Why the player is back in the lobby browser (shown above the list). */
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -215,11 +229,31 @@ export default function StartScreen() {
   // with it the board would treat me as a spectator for up to a minute.
   const enterGame = async () => {
     await queryClient.invalidateQueries({ queryKey: NETWORK_ME_KEY });
-    navigate("/game");
+    navigate(tableDestination(tableId, true));
   };
 
   const leaveLobby = () => {
     setNotice(null);
+    if (tableId !== null || me?.public === true) {
+      // At a table, or in public mode: leave the table and land in /lobby, never close it
+      // for the other players. A failed leave (table already gone) still lands there. The
+      // host-token operator has no account, which the tables API and /lobby both need:
+      // their way out is the main menu.
+      if (me?.host && !me.account) {
+        setView("menu");
+        return;
+      }
+      if (!tableId) {
+        navigate("/lobby", { replace: true });
+        return;
+      }
+      if (publicLeaveInFlight.current) return;
+      publicLeaveInFlight.current = true;
+      leaveTable.mutate(tableId, {
+        onSettled: () => navigate("/lobby", { replace: true }),
+      });
+      return;
+    }
     setView("lobbies");
     if (!isGuest) {
       void lobbyActions.close().catch(() => undefined);
@@ -264,7 +298,96 @@ export default function StartScreen() {
   }, [entry, me, lobbyActions]);
 
   // A guest in the lobby: the host closed it, removed them or went offline -> back to the list.
-  const lobby = useLobby(joined);
+  // At a table the view is followed also by its host, who is not `joined`.
+  const lobby = useLobby(joined || tableId !== null);
+
+  // The arrival is decided once, by an answer fetched after this mount: a cached waiting lobby
+  // may be older than the start. Until then the room is not live. A lobby seen waiting here and
+  // started later is the room's own start (host's or guest's), with its intro.
+  const arrival =
+    !arriving || tableId === null || !lobby.isFetchedAfterMount || !lobby.isSuccess
+      ? null
+      : lobby.data.you == null
+        ? "outsider"
+        : lobby.data.game_started
+          ? "started"
+          : "waiting";
+  useEffect(() => {
+    if (arrival === "waiting") setArriving(false);
+    else if (arrival === "outsider") navigate("/lobby", { replace: true });
+    else if (arrival === "started") {
+      void queryClient
+        .invalidateQueries({ queryKey: NETWORK_ME_KEY })
+        .then(() => navigate(tableDestination(tableId, true), { replace: true }));
+    }
+  }, [arrival, tableId, navigate, queryClient]);
+
+  // Public tables are listed in /lobby, LAN lobbies here. Remembered, because losing the table
+  // drops `me` too. The host-token operator has no account for /lobby and stays here.
+  const tablesInLobbyPage = useRef(false);
+  useEffect(() => {
+    if (me) tablesInLobbyPage.current = me.public === true && !(me.host && !me.account);
+  }, [me]);
+  const lobbyClosed = () => {
+    if (publicLeaveInFlight.current) return; // the player's own Leave, not a loss
+    const text = "You are no longer in that lobby: the host closed it or removed you.";
+    if (tablesInLobbyPage.current) {
+      navigate("/lobby", { replace: true, state: { notice: text } });
+      return;
+    }
+    setNotice(text);
+    setView("lobbies");
+  };
+  // The table was deleted while we were at it: act without it from now on.
+  const lobbyStatus = lobby.failureReason instanceof FetchJsonError ? lobby.failureReason.status : null;
+  useEffect(() => {
+    if (tableId !== null && lobbyStatus === 404) forgetTable(queryClient, tableId);
+  }, [tableId, lobbyStatus, queryClient]);
+  // No table any more, so its room is over: a stale link never had one, otherwise it closed.
+  const lastTableId = useRef(tableId);
+  useEffect(() => {
+    const lost = lastTableId.current !== null && tableId === null;
+    lastTableId.current = tableId;
+    if (!lost) return;
+    setArriving(false);
+    if (view !== "setup") return;
+    if (arriving) setView("menu");
+    else lobbyClosed();
+  }, [tableId, arriving, view]);
+  // The table's host is known by the login: when it expires the server sees a plain member (or
+  // nobody). Ask for the account again - an expired one sends the player to /login.
+  const loginDoubtful =
+    tableId !== null &&
+    (lobbyStatus === 401 ||
+      (me?.host === true && lobby.data != null && lobby.data.you !== "host"));
+  useEffect(() => {
+    if (!loginDoubtful) return;
+    void queryClient.invalidateQueries({ queryKey: ACCOUNT_ME_KEY });
+    void queryClient.invalidateQueries({ queryKey: NETWORK_ME_KEY });
+  }, [loginDoubtful, queryClient]);
+  // The login is already gone (e.g. a reload after it expired): the seat token still makes the
+  // player a member of the waiting table, but the server no longer knows its host. Sign in again;
+  // /lobby then leads back to the table. A started game needs only the seat token.
+  const loginExpired =
+    tableId !== null &&
+    view === "setup" &&
+    meKnown &&
+    joined &&
+    me.public === true &&
+    me.account === false &&
+    !me.spectator &&
+    lobby.isSuccess &&
+    lobby.isFetchedAfterMount &&
+    lobby.data.you != null &&
+    !lobby.data.game_started;
+  useEffect(() => {
+    if (!loginExpired) return;
+    // A still cached account would send /login straight on to /lobby.
+    void queryClient
+      .invalidateQueries({ queryKey: ACCOUNT_ME_KEY })
+      .then(() => navigate("/login", { replace: true }));
+  }, [loginExpired, navigate, queryClient]);
+
   const lostSeat = joined && lobby.data != null && lobby.data.you == null;
   const lostLobby = joined && lobby.failureCount > 0;
   useEffect(() => {
@@ -272,17 +395,16 @@ export default function StartScreen() {
   }, [lostSeat, lostLobby, queryClient]);
   const wasJoined = useRef(false);
   useEffect(() => {
-    if (wasJoined.current && !joined && view === "setup") {
-      setNotice("You are no longer in that lobby: the host closed it or removed you.");
-      setView("lobbies");
-    }
+    if (wasJoined.current && !joined && view === "setup") lobbyClosed();
     wasJoined.current = joined;
   }, [joined, view]);
   useEffect(() => {
     if (!joined || !lobby.isError || view !== "setup") return;
+    if (lobbyStatus === 404) return; // the table is gone, handled above
     setNotice("The connection to the host was lost.");
+    setArriving(false);
     setView("lobbies");
-  }, [joined, lobby.isError, view]);
+  }, [joined, lobby.isError, lobbyStatus, view]);
 
   // The table (map, panels, 3D dice) is a separate lazy chunk and the route changes only once it
   // has loaded. Fetch it while the players are still in the lobby, after the view transition, so
@@ -316,7 +438,19 @@ export default function StartScreen() {
             isGuest={isGuest}
             onPlay={() => go("lobbies")}
             onTraining={() => void useTrainingGameStore.getState().request()}
-            onReturnToLobby={() => go("setup")}
+            onReturnToLobby={() => {
+              // A started game has no lobby room to return to: at a public table a
+              // spectator (known from `/network/me`, also while `/lobby` is loading) and a
+              // known-started game go straight to the table. LAN keeps the old path.
+              if (
+                me?.public === true &&
+                (me.spectator === true || lobby.data?.game_started === true)
+              ) {
+                void enterGame();
+                return;
+              }
+              go("setup");
+            }}
             onContinue={() => void enterGame()}
             onLoad={() => setLoadOpen(true)}
             onSettings={() => setSettingsOpen(true)}
@@ -389,7 +523,7 @@ export default function StartScreen() {
            * górnym; „Wstecz" na pierwszym kroku = wyjście z lobby (`onExit`).
            */}
           <SetupWizard
-            live={view === "setup"}
+            live={view === "setup" && !arriving}
             onExit={leaveLobby}
             onSettings={() => setSettingsOpen(true)}
           />

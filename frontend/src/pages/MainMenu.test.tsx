@@ -1,23 +1,28 @@
 /* Main menu for everybody (RULES.md 44.5b): host, visitor, visitor already in a lobby or game. */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { FactionInfo } from "@/api/useNewGame";
 import type { NetworkMe } from "@/domains/network/useNetworkMe";
 import { NETWORK_ME_KEY } from "@/domains/network/useNetworkMe";
 import { SAVES_KEY } from "@/domains/network/useLobby";
+import { ACCOUNT_ME_KEY, type AccountView } from "@/domains/account/accountApi";
 import { markWhatsNewSeen } from "@/content/whatsNew";
 import { PAX_VERSION_LABEL } from "@/entities/data/officialSources";
 import { useSettingsStore } from "@/state/appStore";
 import MainMenu from "./MainMenu";
 
-function setup(me: NetworkMe) {
+function setup(
+  me: NetworkMe,
+  opts: { account?: AccountView | null; probe?: boolean } = {},
+) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
   });
   client.setQueryData(NETWORK_ME_KEY, me);
+  if ("account" in opts) client.setQueryData(ACCOUNT_ME_KEY, opts.account);
   client.setQueryData(SAVES_KEY, { enabled: true, saves: [] });
   // Factions already loaded (as StartScreen gates the menu on them), so the
   // transmission hero is ready and seeded from this list.
@@ -59,10 +64,19 @@ function setup(me: NetworkMe) {
     onContinue: vi.fn(),
     onLoadClose: vi.fn(),
   };
+  const menu = <MainMenu isGuest={!me.host} loadOpen={false} {...handlers} />;
   render(
     <QueryClientProvider client={client}>
       <MemoryRouter>
-        <MainMenu isGuest={!me.host} loadOpen={false} {...handlers} />
+        {opts.probe ? (
+          <Routes>
+            <Route path="/" element={menu} />
+            <Route path="/login" element={<h1>Login home</h1>} />
+            <Route path="/lobby" element={<h1>Lobby home</h1>} />
+          </Routes>
+        ) : (
+          menu
+        )}
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -75,6 +89,97 @@ describe("MainMenu", () => {
   afterEach(() => {
     sessionStorage.clear();
     localStorage.clear();
+    vi.unstubAllGlobals();
+  });
+
+  // T-0837: local mode keeps the profile chip exactly as before — a disabled
+  // "Sign in", and no account request at all.
+  it("local mode: profile chip is unchanged and asks for no account", async () => {
+    const calls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((path: string) => {
+        calls.push(path);
+        return Promise.resolve(new Response("{}", { status: 200 }));
+      }),
+    );
+    setup({ network: false, authenticated: true, player_id: null, host: true });
+    expect(screen.getByText("Guest")).toBeVisible();
+    expect(button("Sign in")).toBeDisabled();
+    await waitFor(() => expect(screen.getByText("Local profile")).toBeVisible());
+    expect(calls.filter((path) => path === "/bot/account/me")).toEqual([]);
+  });
+
+  // T-0837: public mode shows the account nick and a working logout.
+  it("public mode: profile chip shows the account nick and logs out to /login", async () => {
+    const calls: { path: string; init?: RequestInit }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((path: string, init?: RequestInit) => {
+        calls.push({ path, init });
+        return Promise.resolve(
+          new Response(JSON.stringify({ ok: true }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          }),
+        );
+      }),
+    );
+    setup(
+      { network: true, authenticated: false, player_id: null, host: false, public: true },
+      {
+        account: { id: 5, nick: "Alice", admin: false, blocked: false },
+        probe: true,
+      },
+    );
+    expect(screen.getByText("Alice")).toBeVisible();
+    expect(screen.getByText("Signed in")).toBeVisible();
+    const logoutButton = screen.getByRole("button", { name: "Log out" });
+    fireEvent.click(logoutButton);
+    fireEvent.click(logoutButton);
+    expect(await screen.findByRole("heading", { name: "Login home" })).toBeVisible();
+    expect(
+      calls.filter((c) => c.path === "/bot/account/logout").length,
+    ).toBeGreaterThanOrEqual(1);
+  });
+
+  // T-0837 attempt 3: public mode gets the way back to the tables lobby.
+  it("public mode with an account: the Lobby entry opens /lobby (local mode has none)", async () => {
+    setup(
+      { network: true, authenticated: false, player_id: null, host: false, public: true, account: true },
+      {
+        account: { id: 5, nick: "Alice", admin: false, blocked: false },
+        probe: true,
+      },
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Lobby" }));
+    expect(await screen.findByRole("heading", { name: "Lobby home" })).toBeVisible();
+  });
+
+  // T-0837 attempt 4: without an account there is no Lobby entry to offer.
+  it("public mode without an account: no Lobby entry", () => {
+    setup(
+      { network: true, authenticated: false, player_id: null, host: false, public: true, account: false },
+      { account: null, probe: true },
+    );
+    expect(screen.queryByRole("button", { name: "Lobby" })).toBeNull();
+  });
+
+  it("local mode: no Lobby entry in the menu", () => {
+    setup({ network: false, authenticated: true, player_id: null, host: true });
+    expect(screen.queryByRole("button", { name: "Lobby" })).toBeNull();
+  });
+
+  // T-0837: public mode without an account offers a working "Sign in".
+  it("public mode without an account: Sign in is enabled and opens /login", async () => {
+    setup(
+      { network: true, authenticated: false, player_id: null, host: false, public: true },
+      { account: null, probe: true },
+    );
+    const signIn = screen.getByRole("button", { name: "Sign in" });
+    expect(signIn).toBeEnabled();
+    fireEvent.click(signIn);
+    expect(await screen.findByRole("heading", { name: "Login home" })).toBeVisible();
   });
 
   it("gives the host everything", () => {

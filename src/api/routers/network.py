@@ -63,12 +63,16 @@ class NetworkMe(BaseModel):
     """``True`` when logged in with an account (T-0832); says nothing about seats."""
     admin: bool = False
     """``True`` when the logged-in account is an admin account (T-0832)."""
+    public: bool = False
+    """``True`` while the server runs in public mode (T-0831/T-0837): login
+    is required for game routes; absent/false keeps local play unchanged."""
 
 
 @router.get("/network/me", response_model=NetworkMe)
 def get_me(request: Request, ctx: AppContext = Depends(get_ctx)) -> NetworkMe:
     """Kim jest ten klient (publiczne: anonim w sieci → ``authenticated=False``)."""
     identity = identity_of(request)
+    is_public = bool(getattr(request.app.state, "public", False))
     if not identity.network:
         return NetworkMe(
             network=False,
@@ -76,6 +80,7 @@ def get_me(request: Request, ctx: AppContext = Depends(get_ctx)) -> NetworkMe:
             host=True,
             account=identity.login_account_id is not None,
             admin=identity.admin,
+            public=is_public,
         )
     member = next(
         (m for m in ctx.seats.members() if m.member_id == identity.member_id), None
@@ -105,6 +110,7 @@ def get_me(request: Request, ctx: AppContext = Depends(get_ctx)) -> NetworkMe:
         # merely linked to an account does not count.
         account=identity.login_account_id is not None,
         admin=identity.admin,
+        public=is_public,
     )
 
 

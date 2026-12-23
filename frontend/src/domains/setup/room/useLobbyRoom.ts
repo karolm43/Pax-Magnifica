@@ -234,6 +234,12 @@ export interface UseLobbyRoomOptions {
   seatPositions?: readonly string[];
   /** Network lobby open: the default submit path seats the lobby players. */
   networkLobby?: boolean;
+  /**
+   * With `networkLobby`: a fresh lobby answer says the game has not started. Together
+   * with the active lobby role it is the only thing that opens Start (`networkStartBlocked`);
+   * local play never sets `networkLobby` and needs neither.
+   */
+  lobbyWaiting?: boolean;
   /** Replaces the default submit path (`createNewGame` + seating); tests inject this. */
   onStart?: (request: LobbyNewGameRequest) => Promise<void>;
   /** Milty lobby: accepted draft phase from the lobby view (T-0536); null = Random. */
@@ -265,6 +271,8 @@ export interface UseLobbyRoomResult {
   dealing: boolean;
   dealError: string | null;
   startBlockers: string[];
+  /** A network lobby that is not (known to be) waiting for its start. */
+  networkStartBlocked: boolean;
   canStart: boolean;
   start: () => Promise<boolean>;
   submitting: boolean;
@@ -452,9 +460,19 @@ export function useLobbyRoom(opts?: UseLobbyRoomOptions): UseLobbyRoomResult {
     }
   };
 
+  const networkStartBlocked =
+    opts?.networkLobby === true && !(role.active && opts.lobbyWaiting === true);
+
   const start = async (): Promise<boolean> => {
     // Only the host starts the game; a guest waits for the host (and the draft sync).
-    if (isGuest || startingRef.current || submitting || startBlockers.length > 0) return false;
+    if (
+      isGuest ||
+      networkStartBlocked ||
+      startingRef.current ||
+      submitting ||
+      startBlockers.length > 0
+    )
+      return false;
     startingRef.current = true;
     setSubmitting(true);
     setStartError(null);
@@ -516,7 +534,8 @@ export function useLobbyRoom(opts?: UseLobbyRoomOptions): UseLobbyRoomResult {
     dealing,
     dealError,
     startBlockers,
-    canStart: startBlockers.length === 0,
+    networkStartBlocked,
+    canStart: startBlockers.length === 0 && !networkStartBlocked,
     start,
     submitting,
     startError,

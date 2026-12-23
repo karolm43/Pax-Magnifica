@@ -14,6 +14,7 @@
 
 import { useMemo } from "react";
 import { useLocation, useSearchParams } from "react-router-dom";
+import { tableDestination, useCurrentTableId } from "@/api/actorIdentity";
 
 /** Cel powrotu: ścieżka routingu + etykieta widoczna na kontrolce powrotu. */
 export type ReturnTarget = {
@@ -23,21 +24,20 @@ export type ReturnTarget = {
   label: string;
 };
 
-/** Cel powrotu do panelu gry (otwarcie z `/rules?from=game`). */
-const GAME_TARGET: ReturnTarget = { path: "/game", label: "Back to game" };
-
 /** Domyślny cel powrotu do menu głównego (otwarcie z menu). */
 const MENU_TARGET: ReturnTarget = { path: "/", label: "Main menu" };
 
 /**
  * Wyznacza cel powrotu na podstawie `?from=game` z fallbackiem na `location.state`.
  *
- * @returns `{ path: "/game", label: "Back to game" }`, gdy ekran otwarto z panelu
- *   gry (`from === "game"`); w przeciwnym razie `{ path: "/", label: "Main menu" }`.
+ * @returns `{ path: "/game", label: "Back to game" }` (with `?table=` at a table) when the
+ *   screen was opened from the game (`from === "game"`), otherwise
+ *   `{ path: "/", label: "Main menu" }`.
  */
 export function useReturnTarget(): ReturnTarget {
   const [searchParams] = useSearchParams();
   const location = useLocation();
+  const tableId = useCurrentTableId();
 
   return useMemo(() => {
     // Priorytet: parametr zapytania `?from=...`; fallback na `location.state.from`.
@@ -47,6 +47,8 @@ export function useReturnTarget(): ReturnTarget {
       typeof state?.from === "string" ? state.from : undefined;
     const from = fromQuery ?? fromState;
 
-    return from === "game" ? GAME_TARGET : MENU_TARGET;
-  }, [searchParams, location.state]);
+    return from === "game"
+      ? { path: tableDestination(tableId, true), label: "Back to game" }
+      : MENU_TARGET;
+  }, [searchParams, location.state, tableId]);
 }

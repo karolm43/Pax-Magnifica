@@ -12,7 +12,11 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PAX_VERSION_LABEL } from "@/entities/data/officialSources";
+import { MemoryRouter } from "react-router-dom";
+import { setCurrentTableId } from "@/api/actorIdentity";
 import { useLobbyRole } from "@/domains/network/setupSync";
+import { LOBBY_KEY } from "@/domains/network/useLobby";
+import SetupWizard from "../SetupWizard";
 import { useSettingsStore } from "@/state/appStore";
 import type { FactionInfo } from "@/api/useNewGame";
 import {
@@ -90,6 +94,8 @@ function makeSlot(index: number, patch: Partial<SetupSlot> = {}): SetupSlot {
   };
 }
 
+let lobbyOverrides: Record<string, unknown> = {};
+
 function fetchPayload(url: string): unknown {
   if (url.includes("/network/me")) return { network: true, authenticated: true, host: false, player_id: null, spectator: false };
   if (url.includes("/lobby/chat")) return { messages: [] };
@@ -104,6 +110,7 @@ function fetchPayload(url: string): unknown {
       addresses: [],
       save_name: null,
       chat_seq: 0,
+      ...lobbyOverrides,
     };
   }
   return {};
@@ -132,16 +139,23 @@ function stubFetch() {
 }
 
 function renderRoom(
-  opts: { onStarted?: () => void | Promise<void>; factions?: readonly FactionInfo[] } = {},
+  opts: {
+    onStarted?: () => void | Promise<void>;
+    factions?: readonly FactionInfo[];
+    networkLobby?: boolean;
+    /** Lobby answer remembered from before this mount. */
+    cachedLobby?: Record<string, unknown>;
+  } = {},
 ) {
   const factions = opts.factions ?? FACTIONS;
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  if (opts.cachedLobby) client.setQueryData(LOBBY_KEY, opts.cachedLobby);
   return render(
-    <QueryClientProvider
-      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-    >
+    <QueryClientProvider client={client}>
       <LobbyRoom
         factions={factions}
         factionById={new Map(factions.map((f) => [f.id, f]))}
+        networkLobby={opts.networkLobby}
         onStarted={opts.onStarted}
       />
     </QueryClientProvider>,
@@ -167,6 +181,7 @@ function seedRole(patch: Partial<ReturnType<typeof useLobbyRole.getState>> = {})
 }
 
 beforeEach(() => {
+  lobbyOverrides = {};
   stubFetch();
   // jsdom has no PointerEvent, which the PAX switch dispatches.
   vi.stubGlobal("PointerEvent", MouseEvent);
@@ -822,6 +837,173 @@ describe("LobbyRoom", () => {
     fireEvent.click(startButton);
     expect(posts).toHaveLength(1);
     releaseStarted();
+  });
+
+  // ── Network start gate (T-0837) ───────────────────────────────
+
+  function readySlots() {
+    useSetupStore.setState({
+      slots: [makeSlot(0, { factionId: "sol" }), makeSlot(1, { factionId: "hacan" })],
+      playerCount: 2,
+    });
+  }
+
+  function gameNewPosts(): unknown[] {
+    const fetchMock = vi.mocked(window.fetch);
+    return fetchMock.mock.calls.filter(
+      (c) => typeof c[0] === "string" && c[0].includes("/game/new"),
+    );
+  }
+
+  it("network lobby already started: Start is disabled and start() refuses (no /game/new)", async () => {
+    lobbyOverrides = { game_started: true };
+    stubFetch();
+    readySlots();
+    seedRole();
+    renderRoom({ networkLobby: true });
+    const startButton = await screen.findByRole("button", { name: /Start game/ });
+    await waitFor(() => expect(startButton).toBeDisabled());
+    expect(screen.getByText("The game has already started.")).toBeVisible();
+    fireEvent.click(startButton);
+    expect(gameNewPosts()).toHaveLength(0);
+  });
+
+  /** `/lobby` never answers, or fails; everything else as usual. */
+  function stubLobbyAnswer(answer: () => Promise<Response>) {
+    const usual = window.fetch as unknown as (url: string) => Promise<Response>;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => (url === "/bot/lobby" ? answer() : usual(url))),
+    );
+  }
+  const waitingAnswer = { ...(fetchPayload("/bot/lobby") as object), open: true };
+
+  it("cached waiting lobby: Start stays shut until this mount's own answer", async () => {
+    let answer: (res: Response) => void = () => undefined;
+    stubLobbyAnswer(() => new Promise<Response>((resolve) => (answer = resolve)));
+    readySlots();
+    seedRole();
+    renderRoom({ networkLobby: true, cachedLobby: waitingAnswer });
+    const startButton = await screen.findByRole("button", { name: "Start game" });
+    expect(startButton).toBeDisabled();
+    fireEvent.click(startButton);
+    expect(gameNewPosts()).toHaveLength(0);
+    answer(new Response(JSON.stringify(waitingAnswer), { status: 200 }));
+    await waitFor(() => expect(startButton).toBeEnabled());
+  });
+
+  it("cached waiting lobby and a failing refetch: Start stays shut, Try again opens it", async () => {
+    let failing = true;
+    stubLobbyAnswer(() =>
+      Promise.resolve(
+        failing
+          ? new Response("", { status: 503 })
+          : new Response(JSON.stringify(waitingAnswer), { status: 200 }),
+      ),
+    );
+    readySlots();
+    seedRole();
+    renderRoom({ networkLobby: true, cachedLobby: waitingAnswer });
+    const retry = await screen.findByRole("button", { name: "Try again" });
+    const startButton = screen.getByRole("button", { name: "Start game" });
+    expect(startButton).toBeDisabled();
+    fireEvent.click(startButton);
+    expect(gameNewPosts()).toHaveLength(0);
+    failing = false;
+    fireEvent.click(retry);
+    await waitFor(() => expect(startButton).toBeEnabled());
+  });
+
+  it("at a table with /network/me pending: the real wizard keeps Start shut", async () => {
+    setCurrentTableId("t1");
+    try {
+      vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(() => undefined)));
+      useLobbyRole.setState({ active: false, isGuest: false, mySlot: null, owners: [], links: [] });
+      readySlots();
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      client.setQueryData(["factions"], FACTIONS);
+      render(
+        <QueryClientProvider client={client}>
+          <MemoryRouter>
+            <SetupWizard live onExit={() => undefined} onSettings={() => undefined} />
+          </MemoryRouter>
+        </QueryClientProvider>,
+      );
+      readySlots(); // the wizard may reset the draft on mount
+      const startButton = await screen.findByRole("button", { name: "Start game" });
+      expect(startButton).toBeDisabled();
+      expect(screen.getByText("Waiting for the lobby…")).toBeVisible();
+      fireEvent.click(startButton);
+      expect(gameNewPosts()).toHaveLength(0);
+    } finally {
+      setCurrentTableId(null);
+    }
+  });
+
+  it("lobby opened while /network/me fails: the real wizard opens Start, and a failing lobby shuts it with Try again", async () => {
+    let lobbyDown = false;
+    let draft: Record<string, unknown> | null = null;
+    const view = () => ({ ...waitingAnswer, you: "host", draft });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string, init?: RequestInit) => {
+        const answer = (status: number, body: unknown) =>
+          Promise.resolve(new Response(JSON.stringify(body), { status }));
+        if (url === "/bot/network/me") return answer(500, { detail: "boom" });
+        if (url === "/bot/lobby/draft") {
+          const sent = JSON.parse(init!.body as string) as { draft?: Record<string, unknown> };
+          if (sent.draft) draft = { ...sent.draft, version: 1 };
+          return answer(200, view());
+        }
+        if (url === "/bot/lobby") return lobbyDown ? answer(503, {}) : answer(200, view());
+        return answer(200, fetchPayload(url));
+      }),
+    );
+    useSetupStore.setState({
+      slots: [
+        makeSlot(0, { factionId: "sol" }),
+        makeSlot(1, { factionId: "hacan", controlType: "BOT" }),
+      ],
+      playerCount: 2,
+    });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(["factions"], FACTIONS);
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <SetupWizard live onExit={() => undefined} onSettings={() => undefined} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    const startButton = await screen.findByRole("button", { name: "Start game" });
+    await waitFor(() => expect(startButton).toBeEnabled());
+    lobbyDown = true;
+    expect(
+      await screen.findByRole("button", { name: "Try again" }, { timeout: 4000 }),
+    ).toBeVisible();
+    expect(startButton).toBeDisabled();
+  });
+
+  it("network lobby role not active yet: Start is disabled and start() refuses", async () => {
+    useLobbyRole.setState({ active: false, isGuest: false, mySlot: null, owners: [], links: [] });
+    readySlots();
+    renderRoom({ networkLobby: true });
+    const startButton = await screen.findByRole("button", { name: "Start game" });
+    await waitFor(() => expect(startButton).toBeDisabled());
+    fireEvent.click(startButton);
+    expect(gameNewPosts()).toHaveLength(0);
+  });
+
+  it("local play without a network lobby: Start still works with no role and no lobby answer", async () => {
+    useLobbyRole.setState({ active: false, isGuest: false, mySlot: null, owners: [], links: [] });
+    readySlots();
+    const onStarted = vi.fn(() => undefined);
+    renderRoom({ onStarted });
+    const startButton = await screen.findByRole("button", { name: "Start game" });
+    expect(startButton).not.toBeDisabled();
+    await userEvent.setup().click(startButton);
+    await waitFor(() => expect(onStarted).toHaveBeenCalledTimes(1));
+    expect(gameNewPosts()).toHaveLength(1);
   });
 
   // ── Milty draft (T-0536) ────────────────────────────────────────────────

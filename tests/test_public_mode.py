@@ -55,6 +55,43 @@ def test_public_mode_implies_network_mode(public_client: TestClient) -> None:
     assert (me["network"], me["authenticated"], me["host"]) == (True, False, False)
 
 
+def test_network_me_reports_public_for_anonymous_in_public_mode(
+    public_client: TestClient,
+) -> None:
+    me = public_client.get("/network/me").json()
+    assert me["public"] is True
+    assert (me["account"], me["authenticated"], me["host"]) == (False, False, False)
+
+
+def test_network_me_reports_public_for_an_account_in_public_mode(
+    public_client: TestClient,
+) -> None:
+    store = public_client.app.state.accounts  # type: ignore[attr-defined]
+    store.create_admin("Root", "correct horse battery")
+    res = public_client.post(
+        "/account/login", json={"nick": "Root", "password": "correct horse battery"}
+    )
+    assert res.status_code == 200, res.text
+    me = public_client.get("/network/me").json()
+    assert me["public"] is True
+    assert (me["account"], me["admin"]) == (True, True)
+
+
+def test_network_me_reports_not_public_without_public_mode(
+    registry: StaticDataRegistry,
+) -> None:
+    client = enter_client(
+        create_app(
+            registry=registry,
+            store=EventStore(":memory:"),
+            initial_state=_state(),
+            network=True,
+            host_token=HOST,
+        )
+    )
+    assert client.get("/network/me").json()["public"] is False
+
+
 def test_tokenless_loopback_is_refused_in_public_mode(public_client: TestClient) -> None:
     assert public_client.get("/state").status_code == 401
     assert public_client.post("/turn/pass").status_code == 401
@@ -139,7 +176,8 @@ def test_local_play_without_public_is_unchanged(registry: StaticDataRegistry) ->
             initial_state=_state(),
         )
     )
-    assert client.get("/network/me").json()["network"] is False
+    me = client.get("/network/me").json()
+    assert (me["network"], me["public"]) == (False, False)
     assert client.get("/state").status_code == 200
 
 

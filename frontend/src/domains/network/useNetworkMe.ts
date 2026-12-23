@@ -15,6 +15,16 @@ export type NetworkMe = {
   name?: string | null;
   /** Watching a running game without a seat (T-0471): read-only, never acts. */
   spectator?: boolean;
+  /** ``True`` when logged in with an account (T-0832); says nothing about seats. */
+  account?: boolean;
+  /** ``True`` when the logged-in account is an admin account (T-0832). */
+  admin?: boolean;
+  /**
+   * ``True`` while the server runs in public mode (T-0831/T-0837): login is
+   * required for game routes. The backend always reports it; absent in
+   * hand-built fixtures means local/LAN behaviour, exactly as before.
+   */
+  public?: boolean;
 };
 
 export const NETWORK_ME_KEY = ["network", "me"] as const;

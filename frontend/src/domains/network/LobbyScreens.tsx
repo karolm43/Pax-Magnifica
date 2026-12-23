@@ -12,6 +12,7 @@ import { AppModal } from "@/shared/ui/AppModal";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
 import styles from "./LobbyScreens.module.css";
 import { type SaveEntry, useLobbyActions, useSaves } from "./useLobby";
+import { getCurrentTableId, tableDestination } from "@/api/actorIdentity";
 
 /** Faza z zapisu (`action`, `strategy`…) → „Action phase". */
 export function formatSavePhase(phase: string | null): string {
@@ -41,7 +42,7 @@ export function useLoadSave(onLoaded?: () => void) {
     try {
       await actions.loadSave(name);
       onLoaded?.();
-      navigate("/game");
+      navigate(tableDestination(getCurrentTableId(), true));
     } catch (e) {
       setLoadError(e instanceof Error ? e.message : String(e));
     } finally {

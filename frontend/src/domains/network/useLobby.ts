@@ -7,6 +7,7 @@
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { clearSeatToken, getSeatToken, storeSeatToken } from "@/api/actorIdentity";
+import { FetchJsonError } from "@/api/fetchJson";
 import { watchTokenDecision } from "./lobbyNavigation";
 import type {
   MiltyGenerateRequest,
@@ -99,7 +100,7 @@ async function readBody<T>(res: Response): Promise<T> {
     } catch {
       // nie-JSON — zostaje surowy tekst
     }
-    throw new Error(message);
+    throw new FetchJsonError(message, res.status);
   }
   return (await res.json()) as T;
 }
