@@ -17,7 +17,17 @@ import {
   type MoveRouteData,
   type PickTarget,
 } from "@/domains/movement/routeTypes";
-import type { SeparateOrder, StagedLeg } from "@/domains/movement/flightPlan";
+import {
+  draftAsLeg,
+  legBlocker,
+  legCargoCount,
+  legShipCount,
+  mergePicks,
+  movesSeparately,
+  newLegId,
+  type SeparateOrder,
+  type StagedLeg,
+} from "@/domains/movement/flightPlan";
 import type { SeatSide } from "@/domains/map/boardRotation";
 import { FACTION_FX_LEVELS, type FactionFxLevel } from "@/shared/motion/factionFx";
 import { resolveUiScaleSlider } from "./uiScale";
@@ -474,8 +484,14 @@ type AppStore = {
    * (źródła, potem waypointy) - w odróżnieniu od ``mapPick`` nie blokuje dossier.
    */
   moveDraft: MoveDraft | null;
+  /**
+   * Picked units that cannot join the flight plan yet while another system is open. Closing or
+   * staging the open leg brings the next one back, so opening a leg never loses a pick.
+   */
+  waitingDrafts: MoveDraft[];
   openMoveDraft: (from: string, faction: string) => void;
-  /** Otwiera box ruchu z gotowym wyborem (np. grupa zaznaczona Ctrl); trasę można jeszcze zmienić. */
+  /** Units dropped on the active system: they join the leg of their system and, once its route is
+   *  known and legal, the flight plan (T-0879). */
   openMoveDraftWith: (from: string, faction: string, picks: MoveDraft["picks"]) => void;
   closeMoveDraft: () => void;
   setMoveDraftVia: (via: string[]) => void;
@@ -498,6 +514,14 @@ type AppStore = {
   editStagedLeg: (id: string) => void;
   removeStagedLeg: (id: string) => void;
   clearMovePlan: () => void;
+  /**
+   * Legs of the flight request that is running. They leave the plan when "Fly" is pressed, so a
+   * drop made meanwhile starts anew; ``settleFlight`` puts back those that did not fly.
+   */
+  flyingLegs: StagedLeg[];
+  launchLegs: (legs: StagedLeg[], sentDraft: MoveDraft | null) => void;
+  landLegs: (legs: StagedLeg[]) => void;
+  settleFlight: () => void;
   /** Hil Colish "may move before or after your other ships" - the player's pick for this plan. */
   separateMoveOrder: SeparateOrder | null;
   setSeparateMoveOrder: (order: SeparateOrder) => void;
@@ -550,6 +574,107 @@ export type EffectMove = {
   /** Zaplanowane ruchy (linie na mapie). */
   lines: { from: string; to: string; count: number }[];
 };
+
+type DraftState = Pick<
+  AppStore,
+  "moveDraft" | "waitingDrafts" | "movePlan" | "gravityDrive" | "tempesta" | "imperator"
+>;
+
+/** After the open leg is staged or closed, the next one that still waits for the player opens. */
+const nextDraft = ([next, ...waitingDrafts]: MoveDraft[]) => ({
+  moveDraft: next ?? null,
+  waitingDrafts,
+});
+
+/** The open draft makes room for another: a complete one is staged, one with picks waits. */
+function setAside(s: DraftState): Pick<DraftState, "movePlan" | "waitingDrafts"> {
+  const { moveDraft: draft, movePlan, waitingDrafts } = s;
+  if (!draft || legShipCount(draft.picks) + legCargoCount(draft.picks) === 0) {
+    return { movePlan, waitingDrafts };
+  }
+  const leg =
+    legBlocker(draft, s) === null
+      ? draftAsLeg(draft, draft.legId ?? newLegId(), draft.ionStormToken)
+      : null;
+  if (!leg) {
+    return { movePlan, waitingDrafts: [...waitingDrafts, { ...draft, route: null }] };
+  }
+  return {
+    movePlan: movePlan.some((l) => l.id === leg.id)
+      ? movePlan.map((l) => (l.id === leg.id ? leg : l))
+      : [...movePlan, leg],
+    waitingDrafts,
+  };
+}
+
+/**
+ * Opens the one leg of a source system: the draft that is open or waits, else its staged leg,
+ * else an empty one. ``dropped`` units join what is already picked there (T-0879).
+ */
+function openDraft(
+  s: DraftState,
+  from: string,
+  faction: string,
+  dropped?: MoveDraft["picks"],
+): Partial<DraftState> {
+  const same = s.moveDraft?.from === from;
+  if (same && !dropped) return {};
+  const { movePlan, waitingDrafts } = same ? s : setAside(s);
+  const staged = movePlan.find((l) => l.from === from);
+  const base: MoveDraft = (same ? s.moveDraft : null) ??
+    waitingDrafts.find((d) => d.from === from) ?? {
+      from,
+      faction,
+      via: staged?.via ?? [],
+      picks: staged?.picks ?? {},
+      route: null,
+      legId: staged?.id,
+      ionStormToken: staged?.ionStormToken,
+    };
+  return {
+    movePlan,
+    waitingDrafts: waitingDrafts.filter((d) => d.from !== from),
+    moveDraft: dropped
+      ? { ...base, picks: mergePicks(base.picks, dropped), route: null, auto: true }
+      : base,
+  };
+}
+
+/** The before / after choice lives only as long as the plan holds a separately moving leg. */
+const orderFor = (legs: StagedLeg[], order: SeparateOrder | null) =>
+  legs.some(movesSeparately) ? order : null;
+
+/**
+ * The flight request ended. Every route was previewed on the old board, so each leg asks for it
+ * again: legs that did not fly return, together with what was picked meanwhile. One entry per
+ * source system: the open draft wins, then a waiting one, then the staged leg.
+ */
+function settleFlight(
+  s: DraftState & Pick<AppStore, "flyingLegs" | "separateMoveOrder">,
+): Partial<AppStore> {
+  const failed = s.flyingLegs;
+  const asDraft = ({ id: _id, ...leg }: StagedLeg): MoveDraft => ({ ...leg, auto: true });
+  const seen = new Set<string>();
+  const once = (draft: MoveDraft): MoveDraft[] => {
+    if (seen.has(draft.from)) return [];
+    seen.add(draft.from);
+    const back = failed.find((l) => l.from === draft.from);
+    const picks = back ? mergePicks(back.picks, draft.picks) : draft.picks;
+    return [{ ...draft, picks, route: null, legId: undefined }];
+  };
+  const [open] = s.moveDraft ? once(s.moveDraft) : [];
+  const waiting = [...s.waitingDrafts, ...s.movePlan.map(asDraft)].flatMap(once);
+  const returned = failed
+    .filter((l) => !seen.has(l.from))
+    .map((l) => ({ ...asDraft(l), route: null }));
+  const waitingDrafts = [...waiting, ...returned];
+  return {
+    flyingLegs: [],
+    movePlan: [],
+    ...(open ? { moveDraft: open, waitingDrafts } : nextDraft(waitingDrafts)),
+    separateMoveOrder: orderFor(failed, s.separateMoveOrder),
+  };
+}
 
 export const useAppStore = create<AppStore>((set, get) => {
   /** Resolver of the open activation ask; settled once when answered/replaced. */
@@ -772,11 +897,14 @@ export const useAppStore = create<AppStore>((set, get) => {
       }),
 
     moveDraft: null,
-    openMoveDraft: (from, faction) =>
-      set({ moveDraft: { from, faction, via: [], picks: {}, route: null } }),
-    openMoveDraftWith: (from, faction, picks) =>
-      set({ moveDraft: { from, faction, via: [], picks, route: null } }),
-    closeMoveDraft: () => set({ moveDraft: null }),
+    waitingDrafts: [],
+    openMoveDraft: (from, faction) => set((s) => openDraft(s, from, faction)),
+    openMoveDraftWith: (from, faction, picks) => set((s) => openDraft(s, from, faction, picks)),
+    closeMoveDraft: () =>
+      set((s) => ({
+        ...nextDraft(s.waitingDrafts),
+        separateMoveOrder: orderFor(s.movePlan, s.separateMoveOrder),
+      })),
     setMoveDraftVia: (via) =>
       set((s) => (s.moveDraft ? { moveDraft: { ...s.moveDraft, via } } : {})),
     setMoveDraftRoute: (route) =>
@@ -808,7 +936,8 @@ export const useAppStore = create<AppStore>((set, get) => {
           picks[key] = { ...target, count, galvanized: draft.picks[key]?.galvanized };
         }
         else delete picks[key];
-        return { moveDraft: { ...draft, picks } };
+        // Picked by hand from now on: the player says when it is ready.
+        return { moveDraft: { ...draft, picks, auto: false } };
       }),
     setDraftGalvanized: (key, galvanized) =>
       set((s) => {
@@ -818,7 +947,7 @@ export const useAppStore = create<AppStore>((set, get) => {
         return { moveDraft: { ...s.moveDraft, picks } };
       }),
     clearDraftPicks: () =>
-      set((s) => (s.moveDraft ? { moveDraft: { ...s.moveDraft, picks: {} } } : {})),
+      set((s) => (s.moveDraft ? { moveDraft: { ...s.moveDraft, picks: {}, auto: false } } : {})),
     routePick: null,
     setRoutePick: (pick) => set({ routePick: pick }),
     movePlan: [],
@@ -829,30 +958,44 @@ export const useAppStore = create<AppStore>((set, get) => {
           index >= 0
             ? s.movePlan.map((l) => (l.id === leg.id ? leg : l))
             : [...s.movePlan, leg];
-        return { movePlan, moveDraft: null };
+        return { movePlan, ...nextDraft(s.waitingDrafts) };
       }),
     editStagedLeg: (id) =>
       set((s) => {
         const leg = s.movePlan.find((l) => l.id === id);
-        if (!leg) return {};
-        return {
-          moveDraft: {
-            from: leg.from,
-            faction: leg.faction,
-            via: leg.via,
-            picks: leg.picks,
-            route: null,
-            legId: leg.id,
-            ionStormToken: leg.ionStormToken,
-          },
-        };
+        return leg ? openDraft(s, leg.from, leg.faction) : {};
       }),
     removeStagedLeg: (id) =>
+      set((s) => {
+        const waitingDrafts = s.waitingDrafts.filter((d) => d.legId !== id);
+        const movePlan = s.movePlan.filter((l) => l.id !== id);
+        return {
+          movePlan,
+          waitingDrafts,
+          separateMoveOrder: orderFor(movePlan, s.separateMoveOrder),
+          ...(s.moveDraft?.legId === id ? nextDraft(waitingDrafts) : {}),
+        };
+      }),
+    clearMovePlan: () =>
+      set({
+        movePlan: [],
+        moveDraft: null,
+        waitingDrafts: [],
+        flyingLegs: [],
+        separateMoveOrder: null,
+      }),
+    flyingLegs: [],
+    launchLegs: (legs, sentDraft) =>
       set((s) => ({
-        movePlan: s.movePlan.filter((l) => l.id !== id),
-        moveDraft: s.moveDraft?.legId === id ? null : s.moveDraft,
+        flyingLegs: legs,
+        movePlan: s.movePlan.filter((l) => !legs.some((sent) => sent.id === l.id)),
+        ...(sentDraft !== null && s.moveDraft === sentDraft ? nextDraft(s.waitingDrafts) : {}),
       })),
-    clearMovePlan: () => set({ movePlan: [], separateMoveOrder: null }),
+    landLegs: (legs) =>
+      set((s) => ({
+        flyingLegs: s.flyingLegs.filter((l) => !legs.some((landed) => landed.id === l.id)),
+      })),
+    settleFlight: () => set(settleFlight),
     separateMoveOrder: null,
     setSeparateMoveOrder: (order) => set({ separateMoveOrder: order }),
     effectMove: null,

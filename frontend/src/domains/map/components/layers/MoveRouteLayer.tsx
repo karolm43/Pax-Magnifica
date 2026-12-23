@@ -239,10 +239,11 @@ export function FlightPlanLayer({
   tiles: Tile[];
   contentSize: { width: number; height: number };
 }) {
+  const flying = useAppStore((s) => s.flyingLegs);
   const plan = useAppStore((s) => s.movePlan);
   const editing = useAppStore((s) => s.moveDraft?.legId);
   const look = usePlayerLook();
-  const legs = plan.filter((leg) => leg.id !== editing && (leg.route.route?.length ?? 0) > 1);
+  const legs = [...flying, ...plan].filter((leg) => leg.id !== editing && (leg.route.route?.length ?? 0) > 1);
   if (legs.length === 0) return null;
   const centers = new Map<string, Point>(
     tiles.map((t) => [

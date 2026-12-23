@@ -9,6 +9,7 @@ nie z pamięci.
 
 from __future__ import annotations
 
+import time
 from typing import Any
 
 import pytest
@@ -16,10 +17,18 @@ from fastapi.testclient import TestClient
 
 from src.api.app import create_app
 from src.api.seats import SEAT_TOKEN_HEADER
+from src.core import reaction_pause, tactical
 from src.core.event_store import EventStore
-from src.core.game_state import Phase, TacticalStep
+from src.core.game_state import (
+    Phase,
+    ReactionPause,
+    TacticalStep,
+    TimingWindow,
+    WindowType,
+)
 from src.core.map_string import mecatol_system_id
 from src.core.registry import StaticDataRegistry
+from src.core.state_grid import grid_from_state
 from tests.setup_helpers import ApiClientFactory, enter_client, finish_setup
 
 # Prawdziwy map string AsyncTI4 (6 graczy, pierścień 3): rogi domowe jako "0".
@@ -505,6 +514,87 @@ def test_web_data_invasion_possible_field_is_view_only(client: TestClient) -> No
     assert gs["invasionPossible"] is True
     raw = client.get("/state").json()["state"]
     assert "invasionPossible" not in raw and "invasion_possible" not in raw
+
+
+@pytest.mark.parametrize("dock", [False, True])
+def test_web_data_says_whether_skipping_movement_ends_the_action(
+    client: TestClient, dock: bool
+) -> None:
+    """The field matches what "next step" then really does, and asking changes nothing."""
+    client.post("/map/load", json={"map_string": SAMPLE_MAP_STRING})
+    client.post(
+        "/setup/player",
+        json={
+            "player_id": "p1",
+            "faction_id": "sol",
+            "color": "red",
+            "home_position": "301",
+        },
+    )
+    _set_invasion_step_state(client, ground_in_space=False)
+    ctx = client.app.state.ctx  # type: ignore[attr-defined]
+    state = ctx.service.current_state().clone()
+    state.tactical_step = TacticalStep.MOVEMENT
+    if dock:
+        state.systems["301"].planet_units = {"jord": {"p1": {"spacedock": 1}}}
+        state.players["p1"].controlled_planets = ["jord"]
+    ctx.service.replace_state(state, label="test:movement-step")
+
+    before = client.get("/state").json()["state"]
+    gs = _web_data(client)["gameState"]
+    assert gs["skippingMovementEndsAction"] is not dock
+    assert client.get("/state").json()["state"] == before
+
+    assert client.post("/tactical/step/next").status_code == 200
+    gs = _web_data(client)["gameState"]
+    assert (gs["tacticalStep"] is None) is not dock
+    assert gs["skippingMovementEndsAction"] is False
+
+
+@pytest.mark.parametrize("block", ["moved", "window", "pause"])
+def test_web_data_skipping_movement_field_is_false_while_the_step_cannot_be_skipped(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, block: str
+) -> None:
+    """Ships already moved, or an open window / pause (the dry run raises): the field is False,
+    nothing changes and web-data still builds."""
+    client.post("/map/load", json={"map_string": SAMPLE_MAP_STRING})
+    client.post(
+        "/setup/player",
+        json={
+            "player_id": "p1",
+            "faction_id": "sol",
+            "color": "red",
+            "home_position": "301",
+        },
+    )
+    _set_invasion_step_state(client, ground_in_space=False)
+    ctx = client.app.state.ctx  # type: ignore[attr-defined]
+    state = ctx.service.current_state().clone()
+    state.tactical_step = TacticalStep.MOVEMENT
+    registry = StaticDataRegistry()
+    if block == "moved":
+        state.tactical_moved = True
+    elif block == "window":
+        state.pending_window = TimingWindow(window_type=WindowType.FLEET_POOL, queue=["p1"])
+    else:  # this bare board has no window to pause for, so the commit would drop the pause
+        monkeypatch.setattr(reaction_pause, "sync", lambda *_: None)
+        state.reaction_pause = ReactionPause(
+            key="k", event="activate_system", moment="after",
+            label="A system is activated", opened_at=time.time(), eligible=["p1"],
+        )
+    if block != "moved":
+        with pytest.raises(ValueError):
+            tactical.advance_skipping_empty(
+                state, grid_from_state(state, registry), registry
+            )
+    ctx.service.replace_state(state, label="test:movement-blocked")
+
+    before = client.get("/state").json()["state"]
+    gs = _web_data(client)["gameState"]
+    assert gs["tacticalStep"] == "MOVEMENT"
+    assert (gs["reactionPause"] is not None) is (block == "pause")
+    assert gs["skippingMovementEndsAction"] is False
+    assert client.get("/state").json()["state"] == before
 
 
 def test_web_data_command_counters(client: TestClient) -> None:

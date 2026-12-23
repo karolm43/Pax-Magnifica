@@ -24,7 +24,7 @@ import styles from "./GameStatePanel.module.css";
  *
  * Clicking a glowing system on the map opens a unit picker right next to that hex
  * (``MoveUnitPicker``, nothing selected yet) and the same leg in the editor here (route,
- * alternatives, cargo en route); dragging / Ctrl+clicking units opens it pre-filled. "Add"
+ * alternatives, cargo en route); units dropped on this system join the plan by themselves. "Add"
  * stages the leg and the next glowing system can be picked. Every staged route stays on the map. Below, the combined result (fleet pool and
  * capacity in the active system once EVERYTHING arrives). The window's primary button flies
  * the whole plan with one request (all legs or nothing); Undo then reverts it in one click.
@@ -44,7 +44,9 @@ export function MovementStepPanel({
   const gravityDrive = useAppStore((s) => s.gravityDrive);
   const setGravityDrive = useAppStore((s) => s.setGravityDrive);
   const draftOpen = useAppStore((s) => s.moveDraft !== null);
-  const movePlan = useAppStore((s) => s.movePlan);
+  const flyingLegs = useAppStore((s) => s.flyingLegs);
+  const stagedLegs = useAppStore((s) => s.movePlan);
+  const movePlan = [...flyingLegs, ...stagedLegs];
   const clearMovePlan = useAppStore((s) => s.clearMovePlan);
   const routeParams = useParams<{ mapid: string }>();
   const { data: gameState } = useGameState(routeParams.mapid ?? DEFAULT_GAME_ID);

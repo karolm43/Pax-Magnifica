@@ -111,6 +111,8 @@ export type MoveDraft = {
   legId?: string;
   /** Ion Storm choice (only when the route preview asks for it): token vs system's wormhole. */
   ionStormToken?: boolean;
+  /** Dropped or set aside: joins the flight plan by itself once its leg is legal. */
+  auto?: boolean;
 };
 
 export type PickTarget = Pick<DraftPick, "kind" | "position" | "zone" | "baseType" | "max">;
@@ -146,8 +148,8 @@ export function pickGalvanized(
 /** Maksymalna liczba sztuk dla ładunku/statku wg aktualnej trasy (0 = brak na trasie). */
 function maxFor(route: MoveRouteData, p: DraftPick): number {
   if (p.kind === "ship") {
-    const ship = route.ships.find((s) => s.baseType === p.baseType);
-    return ship ? shipMax(ship) : 0;
+    // Dropped ships that cannot reach stay picked, with the reason (``legProblems``).
+    return route.ships.find((s) => s.baseType === p.baseType)?.count ?? 0;
   }
   const cargo = route.cargo.find(
     (c) => c.position === p.position && c.zone === p.zone && c.baseType === p.baseType,
@@ -209,7 +211,7 @@ export function prunePicks(
 }
 
 /** Pojemność zaznaczonej floty: suma capacity statków vs zajęcie przez ładunek. */
-export function draftCapacity(draft: MoveDraft): { total: number; used: number } {
+export function draftCapacity(draft: Pick<MoveDraft, "picks" | "route">): { total: number; used: number } {
   let total = 0;
   let used = 0;
   for (const p of Object.values(draft.picks)) {

@@ -39,7 +39,11 @@ const cruiser: PickTarget = {
   max: 3,
 };
 
-const request = () => legRequest(draftAsLeg(useAppStore.getState().moveDraft!, "leg")!).ships;
+const request = () => legRequest(draftAsLeg(useAppStore.getState().moveDraft!, "leg")!, {
+    gravityDrive: false,
+    tempesta: false,
+    imperator: false,
+  }).ships;
 
 describe("DraftGalvanized (RULES.md 62.27)", () => {
   beforeEach(() => {

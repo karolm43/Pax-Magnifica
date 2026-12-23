@@ -584,3 +584,48 @@ def test_last_move_cleared_when_tactical_action_ends() -> None:
     state = _state({})
     state.last_move = movement.build_move_record(_grid(), ["202", "101", "000"], "p1", {}, [])
     assert tactical.end_tactical_action(state).last_move is None
+
+
+def test_route_capacity_counts_the_bonus_the_move_counts() -> None:
+    """T-0879: the preview's ``capacity`` is what ``move_fleet`` accepts, also with a
+    ``capacity.bonus`` hook on (PAX Magmus, C_leaders/magmus/3: +1 per own war sun)."""
+    from src.core import leaders, rules_hooks, variants
+    from src.core.hooks.factions import muaat  # noqa: F401 - registers the commander
+
+    registry = StaticDataRegistry(content_set=variants.PAX)
+    rules_hooks.bind_registry(registry)
+
+    def board(commander: bool) -> GameState:
+        state = _state(
+            {
+                "101": SystemState(
+                    position="101", system_id="20",
+                    space_units={"p1": {"warsun": 1, "fighter": 9}},
+                ),
+                "000": SystemState(position="000", system_id="20"),
+            }
+        )
+        me = state.players["p1"]
+        me.faction = "muaat"
+        me.technologies = ["ws"]
+        me.fleet_cc = 5
+        if commander:
+            me.leader_states = {"muaatcommander": leaders.UNLOCKED}
+        return state
+
+    def shown(state: GameState) -> int:
+        report = movement_route.route_report(state, _grid(), registry, "101", [], "p1")
+        return next(s for s in report.ships if s.base_type == "warsun").capacity
+
+    state = board(commander=True)
+    capacity = shown(state)
+    assert capacity == shown(board(commander=False)) + 1
+
+    def fly(fighters: int) -> GameState:
+        return movement.move_fleet(
+            state, _grid(), registry, "101", {"warsun": 1}, {"fighter": fighters}, "p1"
+        )
+
+    assert fly(capacity).systems["000"].space_units["p1"]["fighter"] == capacity
+    with pytest.raises(ValueError, match="(?i)capacity"):
+        fly(capacity + 1)

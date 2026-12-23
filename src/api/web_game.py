@@ -14,6 +14,7 @@ from src.core import (
     reaction_prefs,
     rules_hooks,
     strategy_phase,
+    tactical,
     turn_flow,
 )
 from src.core import chronicle as chronicle_core
@@ -579,6 +580,11 @@ def _build_game_state(
             and state.invasion is None
             and not state.invasion_resolved
             and not invasion.is_empty_step(state, registry, grid)
+        ),
+        # Skipping Move Ships now would end the whole action (every later step is empty). A dry
+        # run of the core step rule, view-only; it names the skip button of the tactical panel.
+        "skippingMovementEndsAction": tactical.skipping_movement_ends_action(
+            state, grid, registry
         ),
         # Czy aktywny gracz ma w tej akcji taktycznej premię „+1 do ruchu jednego statku" z karty
         # (Ionian Fuel Refinery) - UI pokazuje wtedy ten sam przełącznik co dla Gravity Drive.

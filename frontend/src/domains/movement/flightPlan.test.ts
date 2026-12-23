@@ -2,7 +2,9 @@ import {
   boostConflicts,
   draftAsLeg,
   flightBatches,
+  legBlocker,
   legRequest,
+  mergePicks,
   movesSeparately,
   needsSeparateOrder,
   replannedLeg,
@@ -11,7 +13,7 @@ import {
   stagedElsewhere,
   type StagedLeg,
 } from "./flightPlan";
-import { pickKey, type DraftPick, type MoveRouteData, type MoveRouteShip } from "./routeTypes";
+import { pickKey, type DraftPick, type MoveDraft, type MoveRouteData, type MoveRouteShip } from "./routeTypes";
 
 const ship = (over: Partial<MoveRouteShip>): MoveRouteShip => ({
   baseType: "carrier",
@@ -58,6 +60,103 @@ const leg = (id: string, from: string, picks: DraftPick[], ships: MoveRouteShip[
   route: route(from, ships),
 });
 
+const off = { gravityDrive: false, tempesta: false, imperator: false };
+
+describe("which one-ship bonus a leg spends (T-0879)", () => {
+  const either = ship({
+    alone: false,
+    bonusOptions: [["gravity_drive"], ["imperator"], ["gravity_drive", "imperator"]],
+  });
+  const pair = ship({
+    alone: false,
+    bonusOptions: [
+      ["gravity_drive", "tempesta"],
+      ["tempesta", "imperator"],
+    ],
+  });
+  const used = (s: MoveRouteShip, boosts: typeof off) => {
+    const l = leg("a", "101", [pick({})], [s]);
+    const body = legRequest(l, boosts);
+    return {
+      needed: neededBoosts(l.route, l.picks, boosts),
+      blocked: legBlocker(l, boosts) !== null,
+      sent: [body.gravityDrive, body.tempesta, body.imperator],
+    };
+  };
+
+  it("takes the single bonus that is switched on, not the first offered", () => {
+    expect(used(either, { ...off, imperator: true })).toEqual({
+      needed: ["imperator"],
+      blocked: false,
+      sent: [false, false, true],
+    });
+    expect(used(either, { ...off, gravityDrive: true, imperator: true }).needed).toEqual([
+      "gravity_drive",
+    ]);
+    expect(used(either, off)).toMatchObject({ needed: ["gravity_drive"], blocked: true });
+  });
+
+  it("takes a pair only when both are switched on", () => {
+    expect(used(pair, { ...off, tempesta: true, imperator: true })).toEqual({
+      needed: ["tempesta", "imperator"],
+      blocked: false,
+      sent: [false, true, true],
+    });
+    expect(used(pair, { ...off, imperator: true })).toMatchObject({
+      needed: ["gravity_drive", "tempesta"],
+      blocked: true,
+    });
+  });
+
+  it("two legs conflict only over the bonus they really use", () => {
+    const a = leg("a", "101", [pick({})], [either]);
+    const b = leg("b", "102", [pick({ position: "102" })], [either]);
+    expect(boostConflicts([a, b], { ...off, imperator: true })).toEqual([
+      { boost: "imperator", froms: ["101", "102"] },
+    ]);
+  });
+});
+
+describe("a leg on its way into the plan (T-0879)", () => {
+  const draft = (picks: DraftPick[], ships: MoveRouteShip[], over: Partial<MoveDraft> = {}): MoveDraft => ({
+    from: "101",
+    faction: "sol",
+    via: [],
+    picks: Object.fromEntries(picks.map((p) => [pickKey(p), p])),
+    route: route("101", ships),
+    ...over,
+  });
+  const infantry = (count: number) => pick({ kind: "cargo", baseType: "infantry", count, max: 4 });
+
+  it("joins only with a known route and enough capacity", () => {
+    expect(legBlocker(draft([pick({}), infantry(4)], [ship({})]), off)).toBeNull();
+    expect(legBlocker(draft([pick({})], [ship({})], { route: null }), off)).toMatch(/Looking/);
+    expect(legBlocker(draft([], [ship({})]), off)).toMatch(/Pick units/);
+    expect(legBlocker(draft([pick({}), infantry(5)], [ship({})]), off)).toMatch(/needs 5/);
+    expect(legBlocker(draft([infantry(1)], []), off)).toMatch(/need a ship/);
+    const lost = { ...route("101", [ship({})]), route: null, reason: "Blocked by a supernova." };
+    expect(legBlocker(draft([pick({})], [], { route: lost }), off)).toBe("Blocked by a supernova.");
+  });
+
+  it("waits for the boost, the Ion Storm choice and a new waypoint", () => {
+    const slow = ship({ alone: false, bonusOptions: [["gravity_drive"]] });
+    expect(legBlocker(draft([pick({})], [slow]), off)).toMatch(/Gravity Drive/);
+    expect(legBlocker(draft([pick({})], [slow]), { ...off, gravityDrive: true })).toBeNull();
+    const storm = { ...route("101", [ship({})]), ionStormChoice: "102" };
+    expect(legBlocker(draft([pick({})], [], { route: storm }), off)).toMatch(/Ion Storm/);
+    expect(legBlocker(draft([pick({})], [], { route: storm, ionStormToken: false }), off)).toBeNull();
+    expect(legBlocker(draft([pick({})], [ship({})], { via: ["102"] }), off)).toMatch(/Looking/);
+  });
+
+  it("two drops from one system add up", () => {
+    const merged = mergePicks(draft([pick({})], []).picks, draft([pick({}), infantry(2)], []).picks);
+    expect(Object.values(merged).map((p) => [p.baseType, p.count])).toEqual([
+      ["carrier", 2],
+      ["infantry", 2],
+    ]);
+  });
+});
+
 describe("flight plan legs", () => {
   it("a leg sends its ships, cargo and route", () => {
     const l = leg(
@@ -66,7 +165,7 @@ describe("flight plan legs", () => {
       [pick({}), pick({ kind: "cargo", baseType: "infantry", count: 2, max: 4 })],
       [ship({})],
     );
-    expect(legRequest(l)).toEqual({
+    expect(legRequest(l, off)).toEqual({
       faction: "sol",
       fromPosition: "101",
       ships: [{ baseType: "carrier", count: 1 }],
@@ -83,9 +182,9 @@ describe("flight plan legs", () => {
     const slow = ship({ baseType: "dreadnought", alone: false, bonusOptions: [["gravity_drive"]] });
     const needs = leg("a", "101", [pick({ baseType: "dreadnought" })], [slow]);
     const plain = leg("b", "102", [pick({ position: "102" })], [ship({})]);
-    expect(neededBoosts(needs.route, needs.picks)).toEqual(["gravity_drive"]);
-    expect(legRequest(needs).gravityDrive).toBe(true);
-    expect(legRequest(plain).gravityDrive).toBe(false);
+    expect(neededBoosts(needs.route, needs.picks, off)).toEqual(["gravity_drive"]);
+    expect(legRequest(needs, off).gravityDrive).toBe(true);
+    expect(legRequest(plain, off).gravityDrive).toBe(false);
   });
 
   it("a Gravleash companion in the leg removes the need for a bonus", () => {
@@ -96,15 +195,15 @@ describe("flight plan legs", () => {
       bonusOptions: [["gravity_drive"]],
     });
     const l = leg("a", "101", [pick({ baseType: "dreadnought" }), pick({})], [follower, ship({})]);
-    expect(neededBoosts(l.route, l.picks)).toEqual([]);
+    expect(neededBoosts(l.route, l.picks, off)).toEqual([]);
   });
 
   it("two legs needing the same bonus are a conflict", () => {
     const slow = ship({ baseType: "dreadnought", alone: false, bonusOptions: [["gravity_drive"]] });
     const a = leg("a", "101", [pick({ baseType: "dreadnought" })], [slow]);
     const b = leg("b", "102", [pick({ position: "102", baseType: "dreadnought" })], [slow]);
-    expect(boostConflicts([a, b])).toEqual([{ boost: "gravity_drive", froms: ["101", "102"] }]);
-    expect(boostConflicts([a])).toEqual([]);
+    expect(boostConflicts([a, b], off)).toEqual([{ boost: "gravity_drive", froms: ["101", "102"] }]);
+    expect(boostConflicts([a], off)).toEqual([]);
   });
 
   it("units staged in other legs are not available again", () => {
@@ -191,7 +290,7 @@ describe("re-planning a leg after Hil Colish flew first", () => {
     const result = replannedLeg(carrier, now);
     expect(typeof result).not.toBe("string");
     expect((result as StagedLeg).route.route).toEqual(["101", "103", "000"]);
-    expect(legRequest(result as StagedLeg).route).toEqual(["101", "103", "000"]);
+    expect(legRequest(result as StagedLeg, off).route).toEqual(["101", "103", "000"]);
   });
 
   it("says why it cannot fly any more: no route, ship out of range, cargo off the route", () => {

@@ -26,6 +26,7 @@ const ctx = (over: Partial<StepContext> = {}): StepContext => ({
   heldPlay: false,
   ownOffer: false,
   noShipsCanReach: false,
+  skippingEndsAction: false,
   ...over,
 });
 
@@ -64,8 +65,16 @@ describe("primary action", () => {
   });
 
   it("nothing moved: the next step is explicit about it", () => {
-    expect(primaryAction("MOVEMENT", ctx()).label).toBe("No movement - next step");
+    expect(primaryAction("MOVEMENT", ctx()).label).toBe("Continue without moving");
+    expect(primaryAction("MOVEMENT", ctx({ skippingEndsAction: true })).label).toBe(
+      "End action without moving",
+    );
     expect(primaryAction("MOVEMENT", ctx({ moved: true })).label).toBe("Next step");
+  });
+
+  it("skipping movement is gold only when no ship can reach the system", () => {
+    expect(primaryAction("MOVEMENT", ctx()).emphasis).toBe("secondary");
+    expect(primaryAction("MOVEMENT", ctx({ noShipsCanReach: true })).emphasis).toBeUndefined();
   });
 
   it("during a combat the window leads back to the battle", () => {

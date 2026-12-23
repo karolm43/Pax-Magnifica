@@ -287,7 +287,10 @@ def _ships(
             boost=False, tempesta=False,
         ) is None:
             continue
-        capacity = movement._capacity_provided(registry, faction_id, technologies, base_type)
+        # With ``state``: the ``capacity.bonus`` hook counts here as it does in ``move_fleet``.
+        capacity = movement._capacity_provided(
+            registry, faction_id, technologies, base_type, state=state, player_id=player_id
+        )
         separately = rules_hooks.permits(
             rules_hooks.POINT_MOVEMENT_MOVES_SEPARATELY, state, player_id,
             {"base_type": base_type},

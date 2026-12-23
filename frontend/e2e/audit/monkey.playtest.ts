@@ -53,7 +53,7 @@ const VIEWPORT = { width: 1920, height: 1080 } as const;
  * progress watchdog (b) only fires after the seat's commit controls were tried (or none were
  * visible). Sources: TurnControls (`End turn`, `Pass`, `Next player`), StrategyPick
  * (`Confirm choice`), GameSetupOverlay (`Ready`, `Begin the Strategy Phase`), tactical panel
- * primary actions (`Next step`, `No movement - next step`, `Finish action`, `Start space
+ * primary actions (`Next step`, `End action without moving`, `Continue without moving`, `Finish action`, `Start space
  * combat`, `Return to battle`), DecisionFrame/OffersModal (`Use`, `Use and pay`,
  * `Accept deal`, `Confirm`, `Don't use`, `Decline`, `Skip`) and modal confirm labels
  * (`Done`, `Continue`, `Finish`).
@@ -63,7 +63,7 @@ const PROGRESS_CONTROL_NAMES: readonly RegExp[] = [
   /^Pass$/i,
   /^Next player$/i,
   /^Next step$/i,
-  /^No movement - next step$/i,
+  /^(End action|Continue) without moving$/i,
   /^Finish action$/i,
   /^Start space combat$/i,
   /^Return to battle$/i,

@@ -185,7 +185,7 @@ export const TOUR_CHAPTERS: TourChapter[] = [
         target: [T.tacticalNext, T.ownSystem, T.map],
         needsTurn: true,
         title: "The flight plan",
-        body: "A dropped ship does not move at once: the tactical window collects the moves in a flight plan. Press Fly to send them all. The window then leads you through combat, invasion and production.",
+        body: "A dropped ship does not move at once: it goes into the flight plan in the tactical window, with ships from other systems too. Press Fly once to send them all. The window then leads you through combat, invasion and production.",
       },
       {
         id: "undo",

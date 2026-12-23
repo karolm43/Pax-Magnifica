@@ -21,7 +21,9 @@ const mocks = vi.hoisted(() => ({
   invasionBegin: vi.fn(async () => {}),
   invasionResolved: false,
   rangeSources: { "102": ["carrier"] } as Record<string, string[]>,
+  rangeActive: "101" as string | null,
   rangeFetching: false,
+  stagedShips: 0,
   undoMove: vi.fn(async () => {}),
   endTactical: vi.fn(async () => {}),
   tacticalNextStep: vi.fn(async () => {}),
@@ -57,7 +59,7 @@ vi.mock("@/api/useBoardEditor", () => ({
     data: { isOpen: true, queue: ["winnu"], responded: [], current: "winnu", pending: mocks.pending },
   }),
   useMoveRange: () => ({
-    data: mocks.rangeFetching ? undefined : { active: "101", sources: mocks.rangeSources },
+    data: mocks.rangeFetching ? undefined : { active: mocks.rangeActive, sources: mocks.rangeSources },
     isFetching: mocks.rangeFetching,
   }),
   useBoardEditor: () => ({
@@ -98,9 +100,9 @@ vi.mock("@/state/appStore", () => ({
 }));
 vi.mock("@/domains/movement/useFlightPlan", () => ({
   useFlightPlan: () => ({
-    ships: 0,
+    ships: mocks.stagedShips,
     cargo: 0,
-    systems: 0,
+    systems: mocks.stagedShips,
     blocker: null,
     fly: mocks.fly,
     discard: mocks.discard,
@@ -194,7 +196,9 @@ describe("TacticalActionWindow over the player areas", () => {
     mocks.invasionView = null;
     mocks.invasionResolved = false;
     mocks.rangeSources = { "102": ["carrier"] };
+    mocks.rangeActive = "101";
     mocks.rangeFetching = false;
+    mocks.stagedShips = 0;
     vi.clearAllMocks();
   });
   afterEach(() => act(() => setTableView("board")));
@@ -378,7 +382,7 @@ describe("TacticalActionWindow over the player areas", () => {
     expect(mocks.discard).toHaveBeenCalled();
     await waitFor(() => expect(undo).not.toBeDisabled());
 
-    const primary = within(win).getByRole("button", { name: "No movement - next step" });
+    const primary = within(win).getByRole("button", { name: "Continue without moving" });
     fireEvent.click(primary);
     await waitFor(() => expect(mocks.tacticalNextStep).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(primary).not.toBeDisabled());
@@ -386,6 +390,24 @@ describe("TacticalActionWindow over the player areas", () => {
     const end = within(win).getByRole("button", { name: "End action now" });
     fireEvent.click(end);
     await waitFor(() => expect(mocks.endTactical).toHaveBeenCalledTimes(1));
+  });
+
+  it.each([
+    ["Undo activation", mocks.undoMove],
+    ["Continue without moving", mocks.tacticalNextStep],
+    ["End action now", mocks.endTactical],
+  ])("a refused %s keeps the flight plan, an accepted one drops it", async (name, call) => {
+    call.mockClear();
+    mocks.discard.mockClear();
+    call.mockRejectedValueOnce(new Error("422"));
+    render(<TacticalActionWindow />);
+    const button = screen.getByRole("button", { name });
+    fireEvent.click(button);
+    await waitFor(() => expect(call).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(button).not.toBeDisabled());
+    expect(mocks.discard).not.toHaveBeenCalled();
+    fireEvent.click(button);
+    await waitFor(() => expect(mocks.discard).toHaveBeenCalledTimes(1));
   });
 
   it("never renders for a spectator, even when the desk player is the turn player", () => {
@@ -408,7 +430,6 @@ describe("TacticalActionWindow over the player areas", () => {
     await waitFor(() => expect(mocks.tacticalNextStep).toHaveBeenCalledTimes(1));
     const win = tacticalWindow()!;
     expect(within(win).queryByRole("button", { name: "Next step" })).toBeNull();
-    expect(mocks.discard).toHaveBeenCalled();
     // Busy coordination: Undo and End action wait while the auto advance is in flight.
     await waitFor(() =>
       expect(within(win).getByRole("button", { name: "Undo movement" })).toBeDisabled(),
@@ -431,7 +452,7 @@ describe("TacticalActionWindow over the player areas", () => {
     await waitFor(() => expect(mocks.tacticalNextStep).toHaveBeenCalledTimes(1));
     const win = tacticalWindow()!;
     expect(
-      within(win).queryByRole("button", { name: /^(No movement - next step|Next step)$/ }),
+      within(win).queryByRole("button", { name: /(without moving|Next step)$/ }),
     ).toBeNull();
     await act(async () => {
       mocks.step = "SPACE_CANNON";
@@ -439,6 +460,26 @@ describe("TacticalActionWindow over the player areas", () => {
       await Promise.resolve();
     });
     expect(mocks.tacticalNextStep).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends no next step for a range that answers for another state (Undo activation)", async () => {
+    mocks.rangeSources = {};
+    mocks.rangeActive = null;
+    render(<TacticalActionWindow />);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(mocks.tacticalNextStep).not.toHaveBeenCalled();
+  });
+
+  it("a press begun on Fly cannot end on the button that skips movement", () => {
+    mocks.stagedShips = 1;
+    const { rerender } = render(<TacticalActionWindow />);
+    const fly = screen.getByRole("button", { name: "Fly 1 ship from 1 system" });
+    mocks.stagedShips = 0;
+    rerender(<TacticalActionWindow />);
+    expect(fly).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Continue without moving" })).toBeInTheDocument();
   });
 
   it("does not advance while a reaction pause is open, then continues when it closes", async () => {

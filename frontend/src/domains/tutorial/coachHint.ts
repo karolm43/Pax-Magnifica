@@ -80,7 +80,7 @@ const TACTICAL: Record<string, Omit<CoachHint, "act">> = {
     lines: [
       "Drag ships onto the active system, or click a glowing system and choose units from it.",
       "While you drag ships, right-click fighters or ground forces to take them along.",
-      "Check the flight plan in the tactical window, then press Fly.",
+      "Dropped ships go straight into the flight plan. Add ships from other systems, then press Fly once.",
     ],
     chapter: "tactical",
     targetId: TUTORIAL_TARGETS.tacticalAction,

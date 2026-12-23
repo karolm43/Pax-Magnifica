@@ -406,8 +406,7 @@ export function useUnitDrag(data: UnitDragData | null) {
           }
         }
         useAppStore.getState().clearMultiSelect();
-        // W kroku MOVEMENT grupa nie rusza od razu: otwiera box ruchu z gotowym wyborem, a
-        // trasę (alternatywy, waypointy, ładunek po drodze) można jeszcze zmienić przed Move.
+        // Move Ships step: the group does not fly yet, it joins the flight plan (T-0879).
         if (tacticalStepRef.current === "MOVEMENT") {
           const picks: Record<string, DraftPick> = {};
           for (const s of ships) {
@@ -474,9 +473,10 @@ export function useUnitDrag(data: UnitDragData | null) {
         target.position === activeSystemRef.current &&
         target.zone === "space";
 
-      // Krok MOVEMENT: zwykłe przeciągnięcie działa jak Ctrl+drag - otwiera box ruchu z trasą
-      // i całym stosem w wyborze (lewy/prawy klik w boxie zmienia liczbę), zamiast ruszać od razu.
+      // Move Ships step: a plain drag puts the whole stack into the flight plan, like Ctrl + drag.
       if (toActive && tacticalStepRef.current === "MOVEMENT") {
+        // Already in the active system: nothing flies (same as the Ctrl group above).
+        if (info.fromPosition === target.position) return;
         const asCargo =
           info.fromZone !== "space" ||
           movesAsCargo(

@@ -480,6 +480,26 @@ def advance_skipping_empty(
     return current
 
 
+def skipping_movement_ends_action(
+    state: GameState, grid: HexGrid, registry: StaticDataRegistry
+) -> bool:
+    """Whether "next step" from Move Ships, with nothing moved, ends the whole action.
+
+    A dry run of ``advance_skipping_empty`` (it works on clones, ``state`` is not touched), so
+    the text of the skip button follows the same rule as the button itself.
+
+    web-data asks with the VIEWER's projected state. A reaction hidden from that player may
+    therefore still open a window after "End action without moving": naming it beforehand would
+    reveal hidden cards (accepted by the orchestrator, T-0879).
+    """
+    if state.tactical_step is not TacticalStep.MOVEMENT or state.tactical_moved:
+        return False
+    try:
+        return advance_skipping_empty(state, grid, registry).tactical_step is None
+    except ValueError:  # an open window or pause holds the step for now
+        return False
+
+
 def auto_open_step(
     state: GameState, grid: HexGrid, registry: StaticDataRegistry
 ) -> tuple[GameState, str] | None:

@@ -7,6 +7,8 @@ import { TILE_HEIGHT, TILE_WIDTH } from "@/entities/geometry/tilePositioning";
 import type { Tile } from "@/entities/game/types";
 import { DraftGalvanized } from "./DraftGalvanized";
 import { useLegEditor } from "./useLegEditor";
+import { TABLE_SCROLLER_ATTR } from "@/domains/navigation/tableNav";
+import { TUTORIAL_ATTR, TUTORIAL_TARGETS } from "@/domains/tutorial/targets";
 import { asyncOfBase, pickKey, shipMax, type PickTarget } from "./routeTypes";
 import { buttonClass } from "@/ds";
 import styles from "./MoveUnitPicker.module.css";
@@ -15,6 +17,14 @@ import styles from "./MoveUnitPicker.module.css";
 const DRAG_SLOP = 6;
 
 const stopNative = (e: Event) => e.stopPropagation();
+
+/** The board itself: the map scroller, without the route targets, player areas and windows in it. */
+const onBoard = (target: EventTarget | null) =>
+  target instanceof Element &&
+  target.closest(`[${TABLE_SCROLLER_ATTR}]`) !== null &&
+  target.closest(
+    `[data-route-pick], [${TUTORIAL_ATTR}="${TUTORIAL_TARGETS.boardHud}"], [data-docked], [data-draggable-panel], [role='dialog']`,
+  ) === null;
 
 type Card = {
   target: PickTarget;
@@ -32,7 +42,7 @@ type Card = {
  * type there and per fighter / ground force stack (planet name under the planet's units).
  * Card click +1 (wraps to 0 when full, Shift = all), right click -1, the counter's × clears it.
  * "Add" stages the leg into the flight plan (route arrow + unit count on the map); × / Escape /
- * clicking away drops the unstaged leg, so nothing unwanted stays in the plan. Route details
+ * a click on the empty board drops the unstaged leg, so nothing unwanted stays in the plan. Route details
  * (waypoints, alternatives, cargo picked up en route) stay in the tactical window's leg editor,
  * which edits the same draft (``useLegEditor``).
  */
@@ -64,22 +74,20 @@ export function MoveUnitPicker({
   }, []);
   const open = draft !== null;
 
-  // Click away (not a map pan, not a glowing route target, not a window such as the tactical
-  // window) drops the leg that was never added to the plan.
+  // A click on the empty board drops the leg that was never added to the plan. A map pan, a
+  // Ctrl + click (it selects units), the tactical panel, the hand or any window does not.
   useEffect(() => {
     if (!open) return;
     let down: { x: number; y: number; target: EventTarget | null } | null = null;
-    const keeps = (target: EventTarget | null) =>
-      target instanceof Element &&
-      (barRef.current?.contains(target) === true ||
-        target.closest("[data-route-pick], [data-draggable-panel], [role='dialog']") !== null);
+    const away = (target: EventTarget | null) =>
+      onBoard(target) && barRef.current?.contains(target as Node) !== true;
     const onDown = (e: PointerEvent) => {
-      down = e.button === 0 ? { x: e.clientX, y: e.clientY, target: e.target } : null;
+      down = e.button === 0 && !e.ctrlKey ? { x: e.clientX, y: e.clientY, target: e.target } : null;
     };
     const onUp = (e: PointerEvent) => {
       const start = down;
       down = null;
-      if (!start || keeps(start.target)) return;
+      if (!start || !away(start.target)) return;
       if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > DRAG_SLOP) return;
       useAppStore.getState().closeMoveDraft();
     };

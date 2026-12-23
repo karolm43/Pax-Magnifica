@@ -95,7 +95,7 @@ export type StepContext = {
   system: string;
   /** Ships already moved in this action. */
   moved: boolean;
-  /** Ships staged in the flight plan / systems they fly from. */
+  /** Ships picked for the flight (staged or not ready yet) / systems they fly from. */
   stagedShips: number;
   stagedCargo: number;
   stagedSystems: number;
@@ -127,6 +127,8 @@ export type StepContext = {
   ownOffer: boolean;
   /** No ship of the active player can reach the active system (range loaded and empty). */
   noShipsCanReach: boolean;
+  /** Going on without moving ends the whole action: no later step has anything to resolve. */
+  skippingEndsAction: boolean;
 };
 
 /** Why an outer wait holds the flow (reaction pause, held play, own offer); null = none. */
@@ -215,7 +217,7 @@ export type PrimaryAction = {
   label: string;
   /** Why it is disabled (null = enabled). */
   disabled: string | null;
-  /** "secondary" when another window owns the step and its own button is the primary one. */
+  /** "secondary" = quiet: another control is the main one, or it gives up a possible move. */
   emphasis?: "secondary";
 };
 
@@ -257,7 +259,13 @@ export function primaryAction(step: string | null, ctx: StepContext): PrimaryAct
     return { kind: "startCombat", label: "Start space combat", disabled: lockReason(ctx, null) };
   }
   if (step === "MOVEMENT" && !ctx.moved) {
-    return { kind: "next", label: "No movement - next step", disabled: lock };
+    return {
+      kind: "next",
+      label: ctx.skippingEndsAction ? "End action without moving" : "Continue without moving",
+      disabled: lock,
+      // Gold only when there is nothing to move (T-0879).
+      emphasis: ctx.noShipsCanReach ? undefined : "secondary",
+    };
   }
   if (step === "INVASION" && ctx.invasionEstablish) {
     // At Establish Control the invasion panel shows its own primary "Close invasion":

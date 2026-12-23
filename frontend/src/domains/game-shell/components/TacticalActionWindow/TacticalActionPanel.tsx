@@ -131,7 +131,8 @@ export function TacticalActionPanel({
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   // Movement reachability: same query (and same toggles) as MovementStepPanel so both share
-  // one cache entry; no ship can reach the system only when the fresh range is loaded and empty.
+  // one cache entry; no ship can reach the system only when the fresh range is loaded, answers
+  // for this system (after an undone activation it answers for none) and is empty.
   const player = gameData?.playerData?.find((p) => p.color === activePlayerColor);
   const faction = player?.faction ?? null;
   const gravityDrive = useAppStore((s) => s.gravityDrive);
@@ -195,6 +196,7 @@ export function TacticalActionPanel({
     tacticalStep === "MOVEMENT" &&
     !rangeFetching &&
     moveRange !== undefined &&
+    moveRange.active === activeSystem &&
     Object.keys(moveRange.sources ?? {}).length === 0;
   const ctx: StepContext = {
     system: systemName ?? activeSystem ?? "",
@@ -219,6 +221,7 @@ export function TacticalActionPanel({
     heldPlay: gameState?.heldPlay != null,
     ownOffer,
     noShipsCanReach,
+    skippingEndsAction: gameState?.skippingMovementEndsAction === true,
   };
   const auto = autoContinue(tacticalStep, ctx);
   const autoStatus = useAutoContinue({
@@ -227,8 +230,8 @@ export function TacticalActionPanel({
     activePlayerColor,
     onNext: async () => {
       const ok = await run(async () => {
-        flight.discard();
         await tacticalNextStep();
+        flight.discard();
       });
       if (!ok) throw new Error("Tactical next step failed");
     },
@@ -310,8 +313,8 @@ export function TacticalActionPanel({
         });
       default:
         return void run(async () => {
-          flight.discard();
           await tacticalNextStep();
+          flight.discard();
         });
     }
   };
@@ -380,8 +383,9 @@ export function TacticalActionPanel({
                 disabled={busy}
                 onClick={() =>
                   void run(async () => {
-                    flight.discard();
+                    // Only once the server agreed: a refused undo keeps the plan.
                     await undoMove();
+                    flight.discard();
                   })
                 }
                 title={
@@ -411,8 +415,8 @@ export function TacticalActionPanel({
               disabled={busy || endLock !== null}
               onClick={() =>
                 void run(async () => {
-                  flight.discard();
                   await endTactical();
+                  flight.discard();
                 })
               }
               title={endLock ?? "End the tactical action now (skip the remaining steps)"}
@@ -423,6 +427,8 @@ export function TacticalActionPanel({
         </div>
         {showPrimary && !hidePrimary && (
           <button
+            // Its own element per action: a press begun on "Fly" can never end as "next step".
+            key={primary.kind}
             type="button"
             className={buttonClass(primary.emphasis === "secondary" ? "default" : "primary", "lg", styles.next)}
             {...tutorialTarget("tactical-next")}

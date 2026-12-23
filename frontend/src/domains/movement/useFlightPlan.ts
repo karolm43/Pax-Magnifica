@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 import { fetchJson } from "@/api/fetchJson";
 import { useBoardEditor } from "@/api/useBoardEditor";
 import { useAppStore } from "@/state/appStore";
@@ -7,17 +7,21 @@ import {
   boostConflicts,
   draftAsLeg,
   flightBatches,
+  legBlocker,
   legCargoCount,
   legRequest,
   legShipCount,
   needsSeparateOrder,
+  newLegId,
   planIncoming,
   replannedLeg,
   type IncomingFleet,
   type SeparateOrder,
   type StagedLeg,
 } from "./flightPlan";
-import type { MoveRouteData } from "./routeTypes";
+import type { MoveDraft, MoveRouteData } from "./routeTypes";
+
+const unitCount = (picks: MoveDraft["picks"]) => legShipCount(picks) + legCargoCount(picks);
 
 /** Fresh route preview of a leg (its source + waypoints) on the board as it is NOW. */
 async function freshRoute(leg: StagedLeg): Promise<MoveRouteData> {
@@ -30,6 +34,7 @@ async function freshRoute(leg: StagedLeg): Promise<MoveRouteData> {
 export type FlightPlanState = {
   /** Legs that "Fly" sends: staged legs + the leg open in the editor (when complete). */
   legs: StagedLeg[];
+  /** Everything picked, also units whose leg is not ready (``blocker`` then says why). */
   ships: number;
   cargo: number;
   systems: number;
@@ -52,29 +57,47 @@ export type FlightPlanState = {
 export function useFlightPlan(): FlightPlanState {
   const plan = useAppStore((s) => s.movePlan);
   const draft = useAppStore((s) => s.moveDraft);
+  const waiting = useAppStore((s) => s.waitingDrafts);
+  const gravityDrive = useAppStore((s) => s.gravityDrive);
+  const tempesta = useAppStore((s) => s.tempesta);
+  const imperator = useAppStore((s) => s.imperator);
+  const flying = useAppStore((s) => s.flyingLegs);
   const clearMovePlan = useAppStore((s) => s.clearMovePlan);
-  const closeMoveDraft = useAppStore((s) => s.closeMoveDraft);
   const separateOrder = useAppStore((s) => s.separateMoveOrder);
   const setSeparateOrder = useAppStore((s) => s.setSeparateMoveOrder);
-  const removeStagedLeg = useAppStore((s) => s.removeStagedLeg);
   const setNotice = useAppStore((s) => s.setNotice);
   const { moveBatch } = useBoardEditor();
 
-  // The open leg joins the plan when it is complete; Ion Storm needs the explicit choice made
-  // in the editor, so such a leg has to be added there first.
+  // The open leg joins the plan when it is complete; otherwise it holds "Fly" with its reason,
+  // and so does every pick that waits behind it.
+  const boosts = useMemo(
+    () => ({ gravityDrive, tempesta, imperator }),
+    [gravityDrive, tempesta, imperator],
+  );
+  const openReason = draft ? legBlocker(draft, boosts) : null;
   const openLeg =
-    draft && !draft.route?.ionStormChoice ? draftAsLeg(draft, draft.legId ?? "open") : null;
-  const legs = openLeg
-    ? [...plan.filter((l) => l.id !== openLeg.id), openLeg]
-    : plan;
-  const openUnstaged =
-    draft !== null &&
-    openLeg === null &&
-    legShipCount(draft.picks) + legCargoCount(draft.picks) > 0;
+    draft && openReason === null
+      ? draftAsLeg(draft, draft.legId ?? "open", draft.ionStormToken)
+      : null;
+  const unready = [
+    ...(draft && !openLeg && unitCount(draft.picks) > 0 ? [draft] : []),
+    ...waiting,
+  ];
+  const settled = plan.filter(
+    (l) => l.id !== openLeg?.id && !unready.some((d) => d.legId === l.id),
+  );
+  const legs = openLeg ? [...settled, openLeg] : settled;
+  const all = [...flying, ...legs, ...unready];
 
-  const conflicts = boostConflicts(legs);
-  const blocker = openUnstaged
-    ? "Add the leg you are editing to the flight plan (or close it) first."
+  // A staged leg whose bonus was switched off again must not spend it.
+  const grounded = settled.find((l) => legBlocker(l, boosts) !== null);
+  const conflicts = boostConflicts(legs, boosts);
+  const blocker = unready.length > 0
+    ? unready[0] === draft
+      ? `Units from ${draft.from}: ${openReason}`
+      : `Units from ${unready[0].from} are not in the plan yet - click their system.`
+    : grounded
+      ? `Units from ${grounded.from}: ${legBlocker(grounded, boosts)}`
     : conflicts.length > 0
       ? `${BOOST_NAMES[conflicts[0].boost]} extends only ONE ship per action - legs from ${conflicts[0].froms.join(" and ")} both need it.`
       : needsSeparateOrder(legs) && separateOrder === null
@@ -83,10 +106,14 @@ export function useFlightPlan(): FlightPlanState {
 
   const faction = legs[0]?.faction ?? null;
   const fly = useCallback(async () => {
-    if (!faction || legs.length === 0 || blocker) return;
+    const store = useAppStore.getState();
+    if (!faction || legs.length === 0 || blocker || store.flyingLegs.length > 0) return;
+    // From here the sent legs are out of the plan: drops made during the request stay in it.
+    const sent = legs.map((leg) => (leg.id === "open" ? { ...leg, id: newLegId() } : leg));
+    store.launchLegs(sent, openLeg ? draft : null);
     try {
       // Hil Colish before / after the other ships: one or two flights in that order.
-      const batches = flightBatches(legs, separateOrder);
+      const batches = flightBatches(sent, separateOrder);
       for (const [index, planned] of batches.entries()) {
         // A later flight re-plans its legs on the board the earlier one left (the routes were
         // previewed with Hil Colish where it started); the player's waypoints are kept.
@@ -102,34 +129,27 @@ export function useFlightPlan(): FlightPlanState {
           }
           batch = replanned as StagedLeg[];
         }
-        await moveBatch(faction, batch.map(legRequest));
-        // Flown legs leave the plan, so a failing later flight keeps only what is left.
-        batch.forEach((leg) => removeStagedLeg(leg.id));
-        if (openLeg && batch.some((leg) => leg.id === openLeg.id)) closeMoveDraft();
+        await moveBatch(faction, batch.map((leg) => legRequest(leg, boosts)));
+        store.landLegs(batch);
       }
-      clearMovePlan();
-      closeMoveDraft();
     } catch {
       // The reason (422, naming the leg) is shown by the notice panel; the plan stays to fix.
+    } finally {
+      store.settleFlight();
     }
-  }, [faction, legs, openLeg, blocker, separateOrder, moveBatch, removeStagedLeg, setNotice, clearMovePlan, closeMoveDraft]);
-
-  const discard = useCallback(() => {
-    clearMovePlan();
-    closeMoveDraft();
-  }, [clearMovePlan, closeMoveDraft]);
+  }, [faction, legs, draft, openLeg, blocker, boosts, separateOrder, moveBatch, setNotice]);
 
   return {
     legs,
-    ships: legs.reduce((n, l) => n + legShipCount(l.picks), 0),
-    cargo: legs.reduce((n, l) => n + legCargoCount(l.picks), 0),
-    systems: new Set(legs.map((l) => l.from)).size,
-    incoming: planIncoming(legs),
+    ships: all.reduce((n, l) => n + legShipCount(l.picks), 0),
+    cargo: all.reduce((n, l) => n + legCargoCount(l.picks), 0),
+    systems: new Set(all.map((l) => l.from)).size,
+    incoming: planIncoming([...flying, ...legs]),
     blocker,
     separateOrderAsked: needsSeparateOrder(legs),
     separateOrder,
     setSeparateOrder,
     fly,
-    discard,
+    discard: clearMovePlan,
   };
 }

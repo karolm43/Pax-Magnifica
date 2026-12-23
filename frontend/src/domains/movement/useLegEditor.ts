@@ -3,24 +3,22 @@ import { useGameData } from "@/state/useGameContext";
 import { getColorAlias } from "@/entities/lookup/colors";
 import { lookupUnit } from "@/entities/lookup/units";
 import {
-  BOOST_NAMES,
   draftAsLeg,
+  legBlocker,
   legCargoCount,
+  legProblems,
   legShipCount,
-  neededBoosts,
   newLegId,
   stagedElsewhere,
+  type LegBoosts,
 } from "./flightPlan";
 import {
   asyncOfBase,
   draftCapacity,
-  draftProblems,
   otherRoleCount,
   pickKey,
   type PickTarget,
 } from "./routeTypes";
-
-export type LegBoosts = { gravityDrive: boolean; tempesta: boolean; imperator: boolean };
 
 /**
  * The leg being picked in the Move Ships step (``moveDraft``), shared by the unit picker next
@@ -51,37 +49,18 @@ export function useLegEditor(boosts: LegBoosts) {
     draft ? withoutStaged(target).max - otherRoleCount(draft.picks, draft.from, target) : 0;
   const pickedOf = (target: PickTarget) => draft?.picks[pickKey(target)]?.count ?? 0;
 
-  const enabled = {
-    gravity_drive: boosts.gravityDrive,
-    tempesta: boosts.tempesta,
-    imperator: boosts.imperator,
-  };
-  const legBoosts = draft && route ? neededBoosts(route, draft.picks) : [];
-  const problems = draft
-    ? [
-        ...draftProblems(
-          draft,
-          (bt) => unitName(asyncOfBase(bt)),
-          boosts.gravityDrive || boosts.tempesta || boosts.imperator,
-        ),
-        ...legBoosts
-          .filter((b) => !enabled[b])
-          .map((b) => `This leg needs ${BOOST_NAMES[b]} - turn it on in the movement step.`),
-      ]
-    : [];
+  const nameOf = (baseType: string) => unitName(asyncOfBase(baseType));
+  const problems = draft ? legProblems(draft, boosts, nameOf) : [];
   const cap = draft ? draftCapacity(draft) : { used: 0, total: 0 };
   const shipCount = draft ? legShipCount(draft.picks) : 0;
   const cargoCount = draft ? legCargoCount(draft.picks) : 0;
   const stormMissing = Boolean(route?.ionStormChoice) && draft?.ionStormToken === undefined;
-  const canStage =
-    draft !== null &&
-    shipCount + cargoCount > 0 &&
-    route?.route != null &&
-    problems.length === 0 &&
-    !stormMissing;
+  const canStage = draft !== null && legBlocker(draft, boosts) === null;
 
   const stage = () => {
     if (!draft || !canStage) return;
+    // A second call for the same draft (StrictMode runs effects twice) must not add it twice.
+    if (useAppStore.getState().moveDraft !== draft) return;
     const leg = draftAsLeg(draft, draft.legId ?? newLegId(), draft.ionStormToken);
     if (leg) stageMoveDraft(leg);
   };

@@ -6,19 +6,24 @@ import { getTileById } from "@/entities/lookup/systems";
 import { lookupUnit } from "@/entities/lookup/units";
 import { Unit } from "@/shared/ui/Unit";
 import { BOOST_NAMES, neededBoosts, type StagedLeg } from "./flightPlan";
-import { asyncOfBase } from "./routeTypes";
+import { asyncOfBase, draftCapacity } from "./routeTypes";
 import styles from "./FlightPlanList.module.css";
 
 /**
  * Staged legs of the flight plan (RULES.md 32.4): where each group flies from, which ships and
- * cargo, which one-ship bonus it spends, and Edit / Remove. The routes are drawn on the map
- * (``FlightPlanLayer``); clicking a leg's source system on the map also reopens it.
+ * cargo, free cargo space, which one-ship bonus it spends, and Edit / Remove. The routes are
+ * drawn on the map (``FlightPlanLayer``); a click on the row or on the leg's source system on the
+ * map reopens it, for example to load the free space.
  */
 export function FlightPlanList({ legs }: { legs: StagedLeg[] }) {
   const gameData = useGameData();
   const editStagedLeg = useAppStore((s) => s.editStagedLeg);
   const removeStagedLeg = useAppStore((s) => s.removeStagedLeg);
   const editing = useAppStore((s) => s.moveDraft?.legId);
+  const flyingLegs = useAppStore((s) => s.flyingLegs);
+  const gravityDrive = useAppStore((s) => s.gravityDrive);
+  const tempesta = useAppStore((s) => s.tempesta);
+  const imperator = useAppStore((s) => s.imperator);
   if (legs.length === 0) return null;
 
   const systemName = (position: string) => {
@@ -33,13 +38,20 @@ export function FlightPlanList({ legs }: { legs: StagedLeg[] }) {
         const player = gameData?.playerData?.find((p) => p.faction === leg.faction);
         const colorAlias = getColorAlias(player?.color);
         const picks = Object.values(leg.picks).filter((p) => p.count > 0);
-        const boosts = neededBoosts(leg.route, leg.picks);
+        const boosts = neededBoosts(leg.route, leg.picks, { gravityDrive, tempesta, imperator });
         const jumps = (leg.route.route?.length ?? 1) - 1;
+        const cap = draftCapacity(leg);
+        // Sent and not answered yet: there is nothing to edit or remove.
+        const flying = flyingLegs.some((l) => l.id === leg.id);
+        const free = flying ? 0 : Math.max(0, cap.total - cap.used);
         return (
           <li
             key={leg.id}
             className={styles.leg}
             data-editing={leg.id === editing || undefined}
+            data-flying={flying || undefined}
+            // The Edit button is the keyboard way to the same thing.
+            onClick={flying ? undefined : () => editStagedLeg(leg.id)}
           >
             <header className={styles.head}>
               <span className={styles.index}>{index + 1}</span>
@@ -50,7 +62,7 @@ export function FlightPlanList({ legs }: { legs: StagedLeg[] }) {
                   {jumps} jump{jumps === 1 ? "" : "s"}
                 </small>
               </span>
-              {leg.id !== "open" && (
+              {leg.id !== "open" && !flying && (
                 <span className={styles.tools}>
                   <button
                     type="button"
@@ -64,7 +76,10 @@ export function FlightPlanList({ legs }: { legs: StagedLeg[] }) {
                     type="button"
                     className={styles.tool}
                     aria-label={`Remove the leg from ${systemName(leg.from)}`}
-                    onClick={() => removeStagedLeg(leg.id)}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      removeStagedLeg(leg.id);
+                    }}
                   >
                     <IconTrash size={13} />
                   </button>
@@ -95,6 +110,11 @@ export function FlightPlanList({ legs }: { legs: StagedLeg[] }) {
                 );
               })}
             </div>
+            {free > 0 && (
+              <small className={styles.free}>
+                {free} free cargo slot{free === 1 ? "" : "s"} - click to load
+              </small>
+            )}
             {boosts.length > 0 && (
               <div className={styles.boosts}>
                 {boosts.map((b) => (

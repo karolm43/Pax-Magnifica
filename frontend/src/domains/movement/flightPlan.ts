@@ -1,5 +1,7 @@
 import {
   asyncOfBase,
+  draftCapacity,
+  draftProblems,
   pickGalvanized,
   pickKey,
   shipMax,
@@ -64,13 +66,23 @@ const count = (picks: Record<string, DraftPick>, kind: DraftPick["kind"]) =>
 export const legShipCount = (picks: Record<string, DraftPick>) => count(picks, "ship");
 export const legCargoCount = (picks: Record<string, DraftPick>) => count(picks, "cargo");
 
+/** One-ship bonus switches of the movement step. */
+export type LegBoosts = { gravityDrive: boolean; tempesta: boolean; imperator: boolean };
+
+const isOn = (boosts: LegBoosts, name: string): boolean =>
+  (name === "gravity_drive" && boosts.gravityDrive) ||
+  (name === "tempesta" && boosts.tempesta) ||
+  (name === "imperator" && boosts.imperator);
+
 /**
- * One-ship bonuses a leg needs: a picked ship that does not reach on its own (and not with a
- * picked Gravleash companion) needs the first bonus combination the route preview offers.
+ * One-ship bonuses a leg uses: a picked ship that does not reach on its own (and not with a
+ * picked Gravleash companion) uses the first combination the player has switched on; with none
+ * switched on, the first one the route preview offers is named.
  */
 export function neededBoosts(
   route: MoveRouteData,
   picks: Record<string, DraftPick>,
+  boosts: LegBoosts,
 ): MoveBoost[] {
   const picked = new Set(
     Object.values(picks)
@@ -81,7 +93,9 @@ export function neededBoosts(
   for (const ship of route.ships) {
     if (!picked.has(ship.baseType) || !ship.reachable || ship.alone) continue;
     if (ship.withShips.some((bt) => picked.has(bt))) continue;
-    for (const name of ship.bonusOptions[0] ?? []) {
+    const options = ship.bonusOptions;
+    const combo = options.find((o) => o.every((name) => isOn(boosts, name))) ?? options[0] ?? [];
+    for (const name of combo) {
       if ((BOOSTS as string[]).includes(name)) needed.add(name as MoveBoost);
     }
   }
@@ -108,6 +122,80 @@ export function draftAsLeg(
   };
 }
 
+/** Why the picked units cannot fly along the previewed route (the backend would refuse too). */
+export function legProblems(
+  draft: MoveDraft,
+  boosts: LegBoosts,
+  nameOf: (baseType: string) => string = (bt) => bt,
+): string[] {
+  const route = draft.route;
+  if (!route) return [];
+  const problems = draftProblems(
+    draft,
+    nameOf,
+    boosts.gravityDrive || boosts.tempesta || boosts.imperator,
+  );
+  for (const p of route.route ? Object.values(draft.picks) : []) {
+    const ship = p.kind === "ship" && route.ships.find((s) => s.baseType === p.baseType);
+    if (!ship || p.count <= shipMax(ship)) continue;
+    problems.push(
+      ship.reachable
+        ? `Only ${shipMax(ship)} ${nameOf(p.baseType)} can reach - take the others off this leg.`
+        : `${nameOf(p.baseType)} cannot reach${ship.reason ? `: ${ship.reason}` : ""}.`,
+    );
+  }
+  for (const boost of neededBoosts(route, draft.picks, boosts)) {
+    if (!isOn(boosts, boost)) {
+      problems.push(`This leg needs ${BOOST_NAMES[boost]} - turn it on in the movement step.`);
+    }
+  }
+  const cap = draftCapacity(draft);
+  if (legShipCount(draft.picks) > 0) {
+    if (cap.used > cap.total) {
+      problems.push(
+        `Too little capacity: the cargo needs ${cap.used}, the ships carry ${cap.total}.`,
+      );
+    }
+  } else if (legCargoCount(draft.picks) > 0) {
+    problems.push("Fighters and ground forces need a ship to carry them.");
+  }
+  return problems;
+}
+
+/** Why this draft cannot join the flight plan yet; null = it can. */
+export function legBlocker(
+  draft: MoveDraft,
+  boosts: LegBoosts,
+  nameOf?: (baseType: string) => string,
+): string | null {
+  const path = draft.route?.route;
+  if (legShipCount(draft.picks) + legCargoCount(draft.picks) === 0) return "Pick units first.";
+  if (!draft.route) return "Looking for the route.";
+  if (!path) return draft.route.reason || "No legal route.";
+  // The preview still shows the route from before the last waypoint click.
+  if (draft.via.some((v) => !path.includes(v))) return "Looking for the route.";
+  const [problem] = legProblems(draft, boosts, nameOf);
+  if (problem) return problem;
+  return draft.route.ionStormChoice && draft.ionStormToken === undefined
+    ? "Choose the Ion Storm wormhole in the tactical window."
+    : null;
+}
+
+/** A second drop from the same system: the counts add up (the route preview caps them). */
+export function mergePicks(
+  have: Record<string, DraftPick>,
+  added: Record<string, DraftPick>,
+): Record<string, DraftPick> {
+  const next = { ...have };
+  for (const [key, pick] of Object.entries(added)) {
+    const old = next[key];
+    next[key] = old
+      ? { ...old, count: old.count + pick.count, max: Math.max(old.max, pick.max) }
+      : pick;
+  }
+  return next;
+}
+
 /** Units of this pick key already staged in OTHER legs (the same ships cannot fly twice). */
 export function stagedElsewhere(
   plan: StagedLeg[],
@@ -121,18 +209,21 @@ export function stagedElsewhere(
 }
 
 /** Bonuses needed by more than one leg: each extends only one ship per action. */
-export function boostConflicts(legs: StagedLeg[]): { boost: MoveBoost; froms: string[] }[] {
+export function boostConflicts(
+  legs: StagedLeg[],
+  boosts: LegBoosts,
+): { boost: MoveBoost; froms: string[] }[] {
   return BOOSTS.flatMap((boost) => {
     const froms = legs
-      .filter((leg) => neededBoosts(leg.route, leg.picks).includes(boost))
+      .filter((leg) => neededBoosts(leg.route, leg.picks, boosts).includes(boost))
       .map((leg) => leg.from);
     return froms.length > 1 ? [{ boost, froms }] : [];
   });
 }
 
 /** Request body of one leg; only the bonuses this leg needs are spent on it. */
-export function legRequest(leg: StagedLeg): MoveLegRequest {
-  const boosts = neededBoosts(leg.route, leg.picks);
+export function legRequest(leg: StagedLeg, enabled: LegBoosts): MoveLegRequest {
+  const boosts = neededBoosts(leg.route, leg.picks, enabled);
   const picks = Object.values(leg.picks).filter((p) => p.count > 0);
   // Sent only for stacks with galvanized units (RULES.md 62.27).
   const token = (p: DraftPick) => {

@@ -72,7 +72,10 @@ function Board() {
         <Stack name="far fighters" {...home} fromPosition="102" asyncId="ff" count={2} />
         <Stack name="pirates" {...home} faction="mentak" asyncId="ff" count={2} />
       </div>
-      <div id="tile-201">active system</div>
+      <div id="tile-201">
+        active system
+        <Stack name="landed" {...home} fromPosition="201" fromZone="jord" asyncId="gf" count={2} />
+      </div>
       <MultiSelectHud />
     </>
   );
@@ -119,7 +122,7 @@ describe("useUnitDrag", () => {
   afterEach(() => {
     pointer("pointercancel");
     act(() =>
-      useAppStore.setState({ multiSelect: null, moveDraft: null, notice: null, effectMove: null }),
+      useAppStore.setState({ multiSelect: null, moveDraft: null, waitingDrafts: [], notice: null, effectMove: null }),
     );
     vi.clearAllMocks();
   });
@@ -135,6 +138,38 @@ describe("useUnitDrag", () => {
     expect(useAppStore.getState().moveDraft?.picks).toMatchObject({
       "ship|101|space|cruiser": { count: 2 },
     });
+  });
+
+  it("drops from two systems keep both picks (T-0879)", () => {
+    render(<Board />);
+    grab("cruisers");
+    drop("tile-201");
+    grab("carriers");
+    drop("tile-201");
+    grab("far fighters");
+    drop("tile-201");
+    const { moveDraft, waitingDrafts } = useAppStore.getState();
+    expect(moveDraft).toMatchObject({ from: "102", auto: true });
+    expect(waitingDrafts.map((d) => [d.from, Object.keys(d.picks).sort()])).toEqual([
+      ["101", ["ship|101|space|carrier", "ship|101|space|cruiser"]],
+    ]);
+  });
+
+  it("a planet to space drag inside the active system leaves the flight plan alone (T-0879)", () => {
+    render(<Board />);
+    grab("landed");
+    expect(held()).toEqual({ gf: 2 });
+    drop("tile-201");
+    expect(useAppStore.getState().moveDraft).toBeNull();
+    expect(mocks.moveShips).not.toHaveBeenCalled();
+    expect(mocks.moveUnit).not.toHaveBeenCalled();
+    // A pick that is already open stays as it is.
+    grab("cruisers");
+    drop("tile-201");
+    const before = useAppStore.getState().moveDraft;
+    grab("landed");
+    drop("tile-201");
+    expect(useAppStore.getState().moveDraft).toBe(before);
   });
 
   it("right click takes one unit along, Shift + right click as many as fit", () => {

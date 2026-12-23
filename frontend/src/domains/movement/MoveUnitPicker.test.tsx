@@ -55,15 +55,23 @@ const tiles = [
 
 function renderPicker() {
   return render(
-    <MoveUnitPicker tiles={tiles} contentSize={{ width: 2000, height: 2000 }} mapZoom={1} />,
+    <>
+      <div data-table-scroller="">
+        <div data-testid="board" />
+        <div data-route-pick="true" data-testid="route-target" />
+        <MoveUnitPicker tiles={tiles} contentSize={{ width: 2000, height: 2000 }} mapZoom={1} />
+      </div>
+      <div data-docked="" data-testid="tactical panel" />
+      <div data-testid="hand" />
+    </>,
   );
 }
 
 /** jsdom has no PointerEvent: a MouseEvent of the pointer type carries the coordinates. */
-function press(fromX: number, toX: number) {
+function press(fromX: number, toX: number, on: Element = screen.getByTestId("board")) {
   const fire = (type: string, x: number) =>
     act(() => {
-      document.body.dispatchEvent(
+      on.dispatchEvent(
         new MouseEvent(type, { bubbles: true, button: 0, clientX: x, clientY: 10 }),
       );
     });
@@ -154,7 +162,14 @@ describe("MoveUnitPicker", () => {
     expect(screen.getByRole("button", { name: "Add 7" })).toBeInTheDocument();
   });
 
-  it("clicking away drops the unstaged leg, a map pan does not", () => {
+  it.each(["tactical panel", "hand", "route-target"])("a click on the %s keeps the pick", (id) => {
+    renderPicker();
+    fireEvent.click(card(/Carrier II: 0 of 2/));
+    press(10, 11, screen.getByTestId(id));
+    expect(Object.keys(useAppStore.getState().moveDraft?.picks ?? {})).toHaveLength(1);
+  });
+
+  it("clicking the empty board drops the unstaged leg, a map pan does not", () => {
     renderPicker();
     fireEvent.click(card(/Carrier II: 0 of 2/));
     press(10, 80);

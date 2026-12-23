@@ -50,7 +50,7 @@ export const tacticalAction: Guide = {
       done: (w) => w.cargoHeld && !w.canCargo,
     },
     {
-      text: "The moves wait in the flight plan. Press Fly to send them.",
+      text: "Dropped ships wait in the flight plan, also from several systems. Press Fly once to send them all.",
       short: "Press Fly",
       targets: () => [region(T.tacticalNext)],
       when: (w) => w.moving || w.moved,

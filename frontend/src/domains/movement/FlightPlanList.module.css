@@ -16,6 +16,16 @@
   border-radius: 10px;
   border: 1px solid var(--ds-h14);
   background: color-mix(in oklab, var(--ds-accent) 6%, var(--ds-deck, #0f1420));
+  cursor: pointer;
+}
+
+.leg[data-flying] {
+  cursor: default;
+}
+
+.free {
+  font-size: var(--text-data);
+  color: var(--ds-ink-lo);
 }
 
 .leg[data-editing] {

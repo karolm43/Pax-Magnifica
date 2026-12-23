@@ -102,7 +102,7 @@ export function MoveRouteBox({
   const setRoutePick = useAppStore((s) => s.setRoutePick);
   const movePlan = useAppStore((s) => s.movePlan);
   const setMoveDraftStorm = useAppStore((s) => s.setMoveDraftStorm);
-  const editStagedLeg = useAppStore((s) => s.editStagedLeg);
+  const waitingDrafts = useAppStore((s) => s.waitingDrafts);
   const drag = useDraggablePanel("move-route");
   // Rozmiar ustawiony uchwytem w rogu: zapamiętany w localStorage, wraca przy kolejnym otwarciu.
   const [savedSize] = useState(readSize);
@@ -124,7 +124,7 @@ export function MoveRouteBox({
   );
 
   // Podgląd trasy z backendu; stary wynik (placeholder) nie trafia do store przy zmianie źródła.
-  const { data: routeData, isPlaceholderData } = useMoveRoute(
+  const { data: routeData, fetchStatus, isPlaceholderData, isError } = useMoveRoute(
     draft ? faction : null,
     draft?.from ?? null,
     draft?.via ?? [],
@@ -135,9 +135,23 @@ export function MoveRouteBox({
   // ``routeMissing``: nowy wybór (np. Ctrl+drag z TEGO SAMEGO źródła) zeruje trasę w store, a
   // zapytanie zwraca te same dane z cache — bez tej zależności box zostawał bez trasy i wyboru.
   const routeMissing = draft !== null && draft.route === null;
+  // Only the answer for THIS leg on the board as it is now: the placeholder belongs to another
+  // source, and an older answer (still loading, offline, failed) would trim the picks wrongly.
+  const fresh = fetchStatus === "idle" && !isPlaceholderData && !isError;
   useEffect(() => {
-    if (draft && routeData && !isPlaceholderData) setMoveDraftRoute(routeData);
-  },[draft?.from, routeMissing, routeData, isPlaceholderData, setMoveDraftRoute]);
+    if (draft && routeData && fresh) setMoveDraftRoute(routeData);
+  },[draft?.from, routeMissing, routeData, fresh, setMoveDraftRoute]);
+
+  // Dropped units join the flight plan by themselves; a leg that needs the player stays open.
+  const { stage } = leg;
+  const settled = draft?.auto === true && fresh && draft.route === routeData;
+  const autoStage = settled && leg.canStage;
+  // Every dropped unit had already flown away: nothing is left to pick here.
+  const autoClose = settled && shipCount + cargoCount === 0;
+  useEffect(() => {
+    if (autoStage) stage();
+    else if (autoClose) closeMoveDraft();
+  }, [autoStage, autoClose, stage, closeMoveDraft]);
 
   // Klikalne cele na mapie: źródła (otwierają/zamykają box), a przy otwartym boxie także
   // systemy, przez które da się poprowadzić trasę (waypointy).
@@ -149,14 +163,13 @@ export function MoveRouteBox({
   onPickRef.current = (position: string) => {
     const current = useAppStore.getState().moveDraft;
     if (sources.includes(position)) {
+      // The same system again: a complete leg is staged, an unfinished pick stays open.
       if (current?.from === position) {
-        closeMoveDraft();
+        if (leg.canStage) leg.stage();
+        else if (shipCount + cargoCount === 0) closeMoveDraft();
         return;
       }
-      // A system with a staged leg reopens that leg for editing (one leg per source system).
-      const staged = useAppStore.getState().movePlan.find((l) => l.from === position);
-      if (staged) editStagedLeg(staged.id);
-      else openMoveDraft(position, faction);
+      openMoveDraft(position, faction);
       return;
     }
     if (!current) return;
@@ -171,7 +184,9 @@ export function MoveRouteBox({
     setMoveDraftVia(alt ? alt.slice(1, -1) : [...current.via, position]);
   };
   // Sources with a staged leg stay highlighted as "selected" (their route is on the map too).
-  const stagedFroms = movePlan.map((l) => l.from).filter((f) => f !== draft?.from);
+  const stagedFroms = [...movePlan, ...waitingDrafts]
+    .map((l) => l.from)
+    .filter((f) => f !== draft?.from);
   const targetsKey = targets.join("|");
   const selectedKey = [...selected, ...stagedFroms].join("|");
   useEffect(() => {
@@ -191,7 +206,7 @@ export function MoveRouteBox({
   // Wyjście z kroku MOVEMENT (odmontowanie panelu) zamyka box i czyści podgląd.
   useEffect(
     () => () => {
-      useAppStore.getState().closeMoveDraft();
+      useAppStore.setState({ moveDraft: null, waitingDrafts: [] });
       useAppStore.getState().setRoutePick(null);
     },
     [],
