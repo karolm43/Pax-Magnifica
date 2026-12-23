@@ -114,6 +114,33 @@ Planning with the director (user, 2026-12-22, evening). Where these differ from 
 46. Debt stays and is a main part of the table: promising what you do not have, or dealing with a non-neighbour. One Debt section in
     both columns takes over the two controls that do the same today. The Trade card deal and the wash are a main case too.
 
+After playing the built screen (user, 2026-12-23, T-0867 round 2). Where these differ from earlier lines, these win:
+
+47. A click on the own strategy card shows its text and a Play button on it, in the style of the screen (extends 36).
+48. The strategy pick heading is too poor as text in a box; it gets a real design that belongs to the screen, like the buttons.
+49. Activity: full strength at the top, fading the further down the history goes; the full log stays behind the expand button.
+50. The chat button stays in the lower left corner; neither it nor the open chat covers the strategy card.
+51. Scrolling from the board to the player areas stays as it is, but the UI hides, returns and shrinks smoothly and gently.
+52. End turn pulses gently when ending the turn is what is left to do.
+53. A click on a system changes nothing in the right column. It offers two things at the system: Activate and More info. The
+    tactical panel appears only after the activation.
+54. The tactical panel then stands where Activity is, because there is no room between Activity and the wheel at a large UI
+    scale. No clutter: Activity folds away for that time and can be unfolded.
+55. The player list and Activity can each be folded and unfolded by the player.
+56. `?` helps also at Undo, Hold and Boosts, and elsewhere where a button is not obvious.
+57. Reaction and decision windows are good in themselves but not consistent ("Optional" is there only sometimes). The designer
+    reviews all of them and makes them one family.
+58. The highlight of the active system gets a new look and belongs to the map: it moves with its hexagon, never behind it.
+59. The strategy pick stands higher on the screen and looks better as a whole (extends 48). The designer shows two variants in the
+    running game and the user picks one.
+60. No function of the old screen gets lost, for example dragging a command token onto a system. The agreed list of what comes back
+    and what does not is in T-0867.
+61. The map moves equally far to the left and to the right.
+62. Piles of many command tokens on the player fields stay inside their hexagon and are readable.
+63. The victory points in the player list get a fine look of their own, and the leader a different one than the rest.
+64. Reaction windows can be moved by the player and remember their place, because they appear and disappear. The other panels keep
+    fixed places and fold (55).
+
 ## Problem
 
 The user finds the game UI unprofessional, and design tickets take long without a visible change.
@@ -200,9 +227,8 @@ Each step is one whole screen and one ticket.
 | 6 | Battle and invasion: UI layer only, graphics and box layout stay (battle CSS is 7972 lines with many pinned effects) | later |
 | 7 | Delete the replaced surfaces | later |
 
-Steps 4-7 get tickets once the accepted screens have settled the pattern. Sound runs beside it: direction C
-(real objects plus restrained space accents), three complete sets for interface and battle, auditioned live on
-`/dev/sounds` (T-0870, user decision 2026-12-22).
+Steps 4-7 get tickets once the accepted screens have settled the pattern. Sound is parked (user, 2026-12-23): the sets C1-C3
+of T-0870 are rejected, the current sounds stay, and the subject comes back later (T-0854).
 
 One small card face (card art, name, one status line; full text on hover or focus) is shared by the hand dock and the
 transaction.

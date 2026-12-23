@@ -58,5 +58,10 @@ Update 2026-12-22: waits for the user's choice from the sets built in T-0870, ba
 this ticket: Sonniss files must not enter this public repository, so they need a git-ignored folder that ships in the
 game build only.
 
+Parked (user decision 2026-12-23): the sets C1, C2 and C3 are rejected, interface and battle; the current sounds stay and the
+subject comes back later. For that round: the user wants plain, delicate interface sounds as on tionline.app or in simple
+games, no sci-fi and no random objects on button clicks. SFXMint "Soft UI" and Softline (The Cooked Works) were offered by
+link and rejected as too sharp. The question to answer then: which sound character, judged on a few samples before anything is built.
+
 Deferred (user decision 2026-12-21): none of the current candidates (Kenney UI Audio) is good enough. The ticket
 stays blocked until new candidate packs are found; the game keeps the synth UI sounds meanwhile.

@@ -1,7 +1,7 @@
 ---
 id: T-0836
 title: Frontend plumbing - account session, table id on every request and the WebSocket, API hooks
-status: blocked
+status: open
 owner: builder
 scope: frontend
 created: 2026-12-21
@@ -59,7 +59,7 @@ npx vitest --run src/api src/domains/account src/domains/network
 
 - Any page or visual (T-0837, T-0838).
 
-## Question
+## Decision
 
 Two rework rounds are used (Attempts 2 and 3) and the closing ponytail review still requests changes. QA is green (tsc,
 eslint, 188 tests), so the tests miss these:
@@ -71,11 +71,9 @@ eslint, 188 tests), so the tests miss these:
    table token stays and B can enter as A. Remember which account owns the table tokens.
 3. Should fix: after a backend restart with an empty hub chat the old chat stays on screen.
 
-Options:
-- A (recommended): one more round limited to these points, built by another model (`opencode-go/deepseek-v4.1-flash#max`),
-  reviewed by Muse Ember, so no model reviews its own code.
-- B: one more round with the same builder.
-- C: close the ticket with point 1 fixed and move points 2 and 3 to a new ticket before T-0837.
+User decision 2026-12-23: Opus builds one more round, limited to these three points (`builder` with the model
+`claude-agent/opus#high`); the usual reviewers review it. All three are fixed here, nothing moves to a new ticket. The uncommitted work in the
+tree is the starting point, do not start over. Each point gets a test that fails without its fix.
 
 ## Result
 
