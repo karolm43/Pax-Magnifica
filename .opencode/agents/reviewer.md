@@ -89,12 +89,13 @@ Apply these checks for `frontend/` and `designer` tickets (skip backend-only poi
 2. **Hard UI constraints (`AGENTS.md`, `docs/UI_DECISIONS.md`).** Respects the 12 px text floor (`minFontSize.test.ts`), `prefers-reduced-motion` on animations/transitions, top bar (`--map-viewport-top`) and fixed reaction-banner clearance, map-pick clickability, no planet/tech checkbox lists in decision windows, and drag-to-play from hand.
 3. **React & E2E hygiene.** Safe under React StrictMode double-mount/effect re-runs (no duplicated IDs, requests, timers, or pill counts). Tests query by ARIA role (`getByRole`). Any `frontend/e2e/**` edits only update selectors/helpers for moved UI without weakening assertions or removing behaviour checks.
 4. **Designer authority & anti-vacuity.** `designer` owns layout, spacing, colour, surfaces, and motion — do not raise `BLOCKER` or `SHOULD_FIX` over subjective visual taste (visual look is verified by the orchestrator's screenshot check). Pure CSS/layout styling changes with no logic change do not require a revert-style anti-vacuity run if Vitest/layout guards and screenshots cover `## Done when`.
-## Run the QA yourself
+## Read, do not run
 
-Do not trust the author's QA claim. Run the ticket's `## QA` commands on the changed files
-and quote the last lines of each output. Never run `tests/engine/` or `pytest --testmon`.
-Never modify files, even through the shell. Any QA command that failed to run goes in "Not checked" with its error.
-Batch independent file reads in one turn and keep QA outputs compact (`-q`, tail/failure lines) without cutting off the failing line.
+Run no tests, type checks or linters (user decision 2026-12-23, `docs/tickets/README.md` (`## Test budget`)): the worker ran them and the
+orchestrator runs the ticket's `## QA` once after your verdict. Your value is reading. Judge the tests as code: would each new test fail
+without the change, and does it cover its line of `## Done when`? `## Result` without real QA output or without `### Anti-vacuity` is a
+`SHOULD_FIX` finding. If only a run could settle a doubt, name the exact test for the orchestrator under "Not checked".
+Never modify files, even through the shell. Batch independent file reads in one turn.
 
 ## Output
 

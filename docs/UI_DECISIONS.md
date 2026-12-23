@@ -148,3 +148,16 @@ old layout.
   game's own card window under the fan, and only **Confirm choice** there takes the card. "See the map" puts the cards aside,
   "Your pick" on the wheel brings them back (user decisions 59, 65, 66).
 
+## (k) Interface sounds (2026-12-23)
+
+Quiet and plain, like a well-made app: no sci-fi, no melodies, no random objects (user decision; packs and earlier sets were
+rejected).
+
+- Two families, rendered by our own code: a dry **tick** for light gestures (hover, click, tab, cancel) and a soft **drop** for
+  what changes something (switch, confirm, game events). A switch goes up when turned on and down when turned off.
+- One action gives one sound. A window opening or closing adds none; when a click causes a game event with a sound, only the
+  event is heard.
+- Hover sounds only on main (gold) buttons.
+- A new sound is judged by the user on a small audition page before it goes into the game.
+- Battle sounds, faction voices and music are separate and unchanged.
+

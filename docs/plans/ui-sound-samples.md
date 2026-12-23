@@ -1,5 +1,7 @@
 # UI sounds from CC0 sample files (replaces the synthesized set)
 
+**Superseded 2026-12-23** by `docs/UI_DECISIONS.md` (k) and T-0894: our own rendered sounds, no packs.
+
 User request 2026-12-21, decided with the director the same day. Follows `docs/plans/ui-sound-and-dock.md`
 (T-0845 / T-0846), which this plan partly reverses (decision S1).
 

@@ -65,7 +65,6 @@ Activity feed. If they never come back, the bot finishes the game for them.
 
 ```bash
 uv run pytest -q tests/test_seat_takeover.py tests/test_activity.py tests/test_activity_contract.py tests/engine/test_bot_runner.py
-uv run pytest -q -n auto --dist worksteal --ignore=tests/engine
 uv run ruff check src/core/bot_seat.py src/api/seat_takeover.py src/api/connection_manager.py src/api/app.py src/api/bot_runner.py src/core/activity.py tests/test_seat_takeover.py
 uv run mypy src/core/bot_seat.py src/api/seat_takeover.py src/api/connection_manager.py src/api/app.py src/api/bot_runner.py src/core/activity.py tests/test_seat_takeover.py
 cd frontend && npx vitest --run src/domains/game-shell/components/ActivityPanel

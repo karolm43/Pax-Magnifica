@@ -66,6 +66,29 @@ A finished ticket appends `## Result` (changed files, QA outcome, skipped checks
 `status: done`. There is exactly one `## Result` per ticket; a rework round goes under it as
 `### Attempt 2 — <reason>`.
 
+## Test budget
+
+User decision 2026-12-23: over five days 40-50% of worker time went into running checks. Small targeted tests are cheap and stay;
+the slow ones are limited.
+
+| Check | Who | When |
+| --- | --- | --- |
+| Targeted pytest / vitest, `ruff`, `mypy`, `tsc`, `eslint` | worker | while working, on the changed files and folders |
+| `### Anti-vacuity` run | worker | once per new behaviour, only the new tests |
+| Playwright specs named in `## QA` | worker | once, when everything above is green; again only after a fix for a failure it showed |
+| `tests/engine/` files | worker | only when `## QA` names them, because the ticket touches the bot or move legality |
+| The ticket's `## QA` | `orchestrator` | once, after both reviews approve |
+| Full pytest, with `tests/engine/` | `orchestrator` | once per step of `## Order` in `QUEUE.md`, when all its tickets are done (the batch run) |
+
+- Find bugs with a pytest or vitest case, not by re-running Playwright. After 3 red Playwright runs in one attempt the worker stops and
+  reports the failure to `orchestrator`. No temporary Playwright specs to probe behaviour. A ticket whose product is a Playwright spec
+  may run that one spec while writing it. Screenshot runs of `designer` are not limited by this.
+- Reviewers read code and `## Result`; they run no tests, type checks or linters. Missing QA or anti-vacuity evidence is a finding.
+- A ticket's `## QA` never holds the full pytest suite or a bare `npm run e2e`.
+- Batch run: `uv run pytest -q -n auto --dist worksteal`, in the background, with no other test run beside it. A red test goes to the
+  ticket of that step whose files it covers, as a rework round or a fix ticket. The next step is not closed before the batch is green.
+  Skip it when the step changed only `frontend/` or docs.
+
 ## Release gate
 
 Run `uv run python -m src.audit.gate --write`; the director writes fix tickets from the red
@@ -82,7 +105,7 @@ column and its offenders are informational.
    `## Result` (with `### Anti-vacuity` when behavior changed).
 4. `orchestrator` runs `reviewer` (`opencode-go/deepseek-v4.1-flash#high`, Code Review),
    `ponytail-reviewer` (`opencode-go/deepseek-v4.1-flash#high`, Ponytail Review), and
-   re-runs the targeted QA.
+   then runs the ticket's `## QA` once (see `## Test budget`).
    Both clean (`APPROVE`) → `done`; not clean → back to the same worker with the exact
    failure (max 2 rework rounds). Ambiguity → `blocked` with `## Question`, never
    `review` with the question in prose.

@@ -116,6 +116,11 @@ a source.
 - Use targeted commands: `uv run pytest -q tests/<file>.py`, `uv run ruff check
   <files>`, `uv run mypy <files>`; frontend `npx tsc --noEmit -p
   tsconfig.app.json`, `npx eslint <changed>`, `npx vitest --run <folder>`.
+- **Test budget (user decision 2026-12-23, `docs/tickets/README.md` (`## Test budget`)).** Playwright specs from `## QA` run once,
+  at the end, when pytest / vitest / `tsc` / `eslint` are green, and again only after a fix for a failure they
+  showed. Never debug by re-running Playwright: read its error, reproduce the bug in a vitest or pytest case, fix it there.
+  After 3 red Playwright runs stop and report the failure. No temporary Playwright specs to probe behaviour.
+  Never run the full pytest suite, and run `tests/engine/` files only when `## QA` names them.
 - If a command cannot run (missing dependency, server needed), say exactly why
   and list it as skipped. Do not silently drop it.
 - **Anti-vacuity check (user decision 2026-12-07, mandatory).** For every fix or new

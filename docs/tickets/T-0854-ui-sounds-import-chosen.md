@@ -70,3 +70,6 @@ stays blocked until new candidate packs are found; the game keeps the synth UI s
 
 Closed, nothing imported (queue clean-up, user decision 2026-12-23). The user rejected every candidate set; the current
 sounds stay. The direction for a later round is written in the question history above and starts with a new ticket.
+
+That ticket is T-0894: later the same day the user chose our own sounds, rendered from code and judged by ear on a small
+audition page.

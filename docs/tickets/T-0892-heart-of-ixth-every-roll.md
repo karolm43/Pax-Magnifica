@@ -63,7 +63,6 @@ created: 2026-12-23
 
 ```bash
 uv run pytest -q tests/test_heart_of_ixth.py tests/test_roll_step_guard.py tests/test_pax_relics_a.py tests/test_pax_relics_b.py tests/rulings_general/test_rulings_relics.py tests/test_battle.py tests/test_activity.py tests/engine/test_parity_components.py
-uv run pytest -q -n auto --dist worksteal
 uv run ruff check src tests
 uv run mypy src tests
 cd frontend

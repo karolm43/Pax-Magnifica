@@ -47,7 +47,6 @@ winner and the number of rounds. A seat a bot finished for a player who never ca
 
 ```bash
 uv run pytest -q tests/test_game_records.py tests/test_actor_guard.py
-uv run pytest -q -n auto --dist worksteal --ignore=tests/engine
 uv run ruff check src/api tests/test_game_records.py
 uv run mypy src/api tests/test_game_records.py
 cd frontend && npx tsc --noEmit -p tsconfig.app.json && npx vitest --run src/domains/account src/pages

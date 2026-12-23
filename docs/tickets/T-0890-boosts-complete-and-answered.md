@@ -62,7 +62,6 @@ When a boost fits the decision on screen, a small hint says so.
 
 ```bash
 uv run pytest -q tests/test_cooperative.py tests/test_cooperative_specs.py tests/test_cooperative_turn_end.py tests/factions/test_flow_coverage.py tests/test_actor_guard.py tests/engine/test_parity_social.py
-uv run pytest -q -n auto --dist worksteal
 uv run ruff check src tests
 uv run mypy src tests
 cd frontend

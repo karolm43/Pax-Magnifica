@@ -1,5 +1,7 @@
 # UI sound redesign + hand dock / turn panel layout pass
 
+**S1-S4 (sound) superseded 2026-12-23** by `docs/UI_DECISIONS.md` (k) and T-0894.
+
 User request 2026-12-21. Decisions taken with the user in the director session the same day.
 
 ## Problem

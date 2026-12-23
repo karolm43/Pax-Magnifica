@@ -58,7 +58,6 @@ accept; and a private version of both that nobody else can read. The game remind
 
 ```bash
 uv run pytest -q tests/test_promises.py tests/test_proposals.py tests/test_chat.py tests/test_transaction.py tests/test_activity.py tests/test_activity_contract.py tests/test_frontend_contracts_sync.py tests/test_web_data.py tests/test_visibility.py tests/test_player_undo.py tests/test_actor_guard.py tests/engine/test_parity_social.py
-uv run pytest -q -n auto --dist worksteal
 uv run ruff check src tests
 uv run mypy src tests
 cd frontend

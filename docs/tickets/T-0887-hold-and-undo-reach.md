@@ -54,7 +54,6 @@ bots, Undo works after the end of the turn and after bot moves, not only for the
 
 ```bash
 uv run pytest -q tests/test_hold_rewind.py tests/test_player_undo.py tests/test_undo_move.py tests/test_card_hold.py tests/engine/test_bot_runner.py tests/engine/test_parity_components.py
-uv run pytest -q -n auto --ignore=tests/engine
 uv run ruff check src tests
 uv run mypy src tests
 cd frontend

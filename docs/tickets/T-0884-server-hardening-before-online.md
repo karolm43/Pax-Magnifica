@@ -29,7 +29,8 @@ with two people at it, not with an empty third seat. Everything a player does to
   A seat with no linked account (LAN) works as today.
 - **4. `assets/extra/sfx/ui_candidates/`** (git-ignored, Sonniss audio that may not be passed on as files) is served by the `/static` mount
   (`src/api/app.py:1122-1126`) and listed by `build_manifest` (`src/api/routers/audio.py:59-73`). In network and public mode neither may
-  happen. `/dev/sounds` in a local solo game keeps working.
+  happen. `/dev/sounds` in a local solo game keeps working. T-0894 runs first and takes the candidates out of the manifest and the
+  page; then only the `/static` part is left, because the local folder may still exist.
 - **5. The creator of a public table holds two seats**: `LobbyPage.tsx:94-127` joins the new table as a member while draft slot 1 is
   `"host"` (`src/api/lobby_draft.py:773-774`, `src/api/seats.py:741-767`). Reuse the account check in `SeatRegistry.join`
   (`seats.py:527-532`) and `member_for_account` (`seats.py:500-508`).

@@ -289,7 +289,7 @@ transaction.
 - Worktree `..\pax-game-screen-proto`, branch `ui-refactor` created from `main`; the branch `prototype/game-screen` stays
   as it is. Builders keep working on `main`. Each accepted screen is merged before the next one starts.
 - Per screen: designer builds it -> type check and shots at 2560x1440 -> orchestrator starts the game from the worktree
-  and gives the user the address -> user's yes -> test updates, full QA, both reviews, commit, merge.
+  and gives the user the address -> user's yes -> test updates, ticket QA, both reviews, commit, merge.
 - The direction picked in T-0869 outranks older look rules in `STYLE.md` and `UI_DECISIONS.md`; the first screen ticket
   updates them. Behaviour rules, layers, font floor and accessibility stay.
 - Sketches and mock-ups in tickets are input, not orders: the designer may solve the stated problem differently.

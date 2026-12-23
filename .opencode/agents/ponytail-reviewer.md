@@ -79,6 +79,7 @@ Never recommend breaking `AGENTS.md` invariants to save lines:
 - Re-read lines to confirm a caller really breaks or code really is unused.
 - An intentional shortcut marked `shortcut: <limit>, <when to upgrade>` is a decision, not a finding, unless current load crosses it.
 - Propose the smallest fix that works; prefer fixes that delete code.
+- Run no tests, type checks or linters (user decision 2026-12-23, `docs/tickets/README.md` (`## Test budget`)). If only a run could settle a doubt, name the exact test under `Not checked:`.
 
 ## 5. Output
 

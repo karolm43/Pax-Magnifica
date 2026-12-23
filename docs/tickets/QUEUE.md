@@ -10,12 +10,14 @@ there is a current instruction.
 - **Designer authority.** The designer owns the look of the whole frontend and may fix visual defects outside the ticket (listed in `## Result`). Not
   allowed: behaviour, requests, backend, the z-index order, files of another running ticket. One designer at a time; the user judges the running game
   before tests and reviews.
-- **Models (user, 2026-12-23)**, passed in every call because `.opencode/agents/` names other defaults: builder `claude-agent/opus#medium`, designer
-  `claude-agent/opus#high`, both reviews `opencode-go/muse-ember-1.1#high`. The orchestrator reads the risky hunks before the verdict of the reviewer and notes in
+- **Models (user, 2026-12-23)**, passed in every call because `.opencode/agents/` names other defaults: builder `opencode-go/muse-ember-1.1#high`, designer
+  `claude-agent/opus#high`, both reviews `claude-agent/opus#medium` (changed the same evening: Opus was too slow as builder). The orchestrator reads the risky hunks before the verdict of the reviewer and notes in
   `## Result` what the review missed or got wrong.
 - **Desktop only.** No phone work and no phone checks.
 - **Never touch the user's running game** (:8000, :5173, `saves/`); work on copies. Say so when a backend restart is needed.
 - **Worktree** `..\pax-game-screen-proto` (branch `ui-refactor`): no reset, clean, stash or branch switch. Merge `main` into it before a designer starts.
+- **Test budget (user, 2026-12-23)**, `README.md` `## Test budget`: Playwright once at the end of a ticket, reviewers run no tests, the full pytest
+  suite once per step of `## Order` when its tickets are done. It wins over older wording in a ticket.
 - One e2e, full pytest or arena run at a time. `cardLore.ts` and `paxLore.ts` belong to the user.
 
 ## Order
@@ -23,7 +25,7 @@ there is a current instruction.
 | Step | Builder | Designer |
 |---|---|---|
 | 1 | T-0881: done | - |
-| 2 | T-0885, then T-0886 beside T-0887 | - |
+| 2 | T-0885, then T-0886 beside T-0887 and T-0894 | - |
 | 3 | T-0876, alone in `frontend/src` | - |
 | 4 | T-0840, T-0888, T-0841, T-0884, one after the other | T-0877 |
 | 5 | T-0889 as soon as T-0877 and T-0888 are committed; it goes before anything left of step 4 | T-0878 |
@@ -44,7 +46,8 @@ Two tickets run side by side only when their files are disjoint.
 | T-0885 reaction windows: no timer in solo, one secret close moment in network, a window for every Sustain | builder | T-0881 | `docs/rules/{R53,R54}.md`, `src/core/{reaction_window,reaction_pause,card_hold,game_state,visibility,battle,cooperative}.py`, `src/api/state_service.py`, `src/api/web_game.py`, `src/api/routers/{reaction_pause,action_cards,reaction_settings}.py`, `src/api/schemas/setup.py`, `BHD/{ReactionPauseBanner,HeldPlayBanner,reactionWindowParts,useWindowCountdown}*`, `TC/ReactionSettings*`, `GS/Wheel*`, `frontend/src/domains/{settings,battle}/**`, `frontend/src/entities/data/types.ts` + tests | open |
 | T-0886 reaction windows say what happened, what you can play and what follows a pass | builder | T-0885 (parallel with T-0887) | `src/core/{reaction_pause,card_hold,game_state,visibility}.py`, `src/api/web_game.py`, `BHD/{ReactionPauseBanner,HeldPlayBanner,reactionPlayables,windowStory}*`, `AP/{RecentActivity,activityFilter}*`, `frontend/src/entities/data/types.ts` + tests | open |
 | T-0887 Hold returns to a closed window and opens fast; Undo reaches back through bots and the end of the turn | builder | T-0885 (parallel with T-0886) | `docs/rules/{R44,R53}.md`, `src/core/{hold_rewind,player_undo,action_cards}.py`, `src/api/routers/{hold,player_undo,action_cards}.py`, `BHD/{HoldControls,UndoControls}*`, `frontend/src/api/useActionCard.ts` + tests | open |
-| T-0876 no icons, emoji or arrows in text, whole game + guard | builder | T-0886, T-0887; no other frontend ticket beside it | `frontend/src/**` (icons in text only), `src/core/offer_inputs.py`, `src/core/hooks/{card_labels,card_previews}.py`, `src/core/hooks/factions/ralnel.py` + their tests, `+frontend/src/styles/noPictograms.test.ts`, `frontend/src/ds/STYLE.md` | open |
+| T-0894 own quiet interface sounds, one sound per action; old synth and sound sets removed | builder | T-0881, T-0885 (parallel with T-0886, T-0887) | `assets/extra/sfx/ui/**`, `frontend/src/shared/audio/**`, `frontend/src/domains/battle/battleSound*`, `frontend/src/pages/DevSoundsPage*`, `frontend/src/ds/{overlays.tsx,buttonClass.ts}`, `GS/{StrategyPick,Wheel}*`, `frontend/src/domains/map/components/ActivationConfirm*`, `TechnologyOverlay.tsx`, `RelicRevealWatcher.tsx`, `councilMotion.tsx`, `AbilityPrompts.tsx` (sound calls only), `src/api/routers/audio.py`, `scripts/{ui_sounds,render_ui_sounds}.py` + tests | open |
+| T-0876 no icons, emoji or arrows in text, whole game + guard | builder | T-0886, T-0887, T-0894; no other frontend ticket beside it | `frontend/src/**` (icons in text only), `src/core/offer_inputs.py`, `src/core/hooks/{card_labels,card_previews}.py`, `src/core/hooks/factions/ralnel.py` + their tests, `+frontend/src/styles/noPictograms.test.ts`, `frontend/src/ds/STYLE.md` | open |
 | T-0877 big scenes with the same hand: battle, invasion, large production, quick landing; reaction window; top bar with the best use of the planets (T-0883 merged) | designer | T-0876 | `frontend/src/domains/{battle,invasion,production}/**` (look and layout), `BHD/**`, `TacticalActionWindow/**`, `GS/**`, `frontend/src/ds/FullscreenWindow*`, `frontend/e2e/**` selectors, `docs/UI_DECISIONS.md` (a), (h), `frontend/src/ds/STYLE.md` | open |
 | T-0840 bot covers a seat disconnected for 2 min, hands it back at once (R65 entry first) | builder | T-0876 (parallel with T-0877) | `docs/rules/R65.md`, `src/core/bot_seat.py`, `+src/api/seat_takeover.py`, `src/api/connection_manager.py`, `src/api/app.py`, `src/api/bot_runner.py`, `src/core/activity.py`, `AP/describeActivity.tsx`, `+tests/test_seat_takeover.py`, `tests/test_activity.py` | open |
 | T-0888 promises and private deals in the engine: promise cards, chat proposals, privacy, Activity | builder | T-0840 (Activity files; parallel with T-0877) | `docs/rules/R47.md`, `+src/core/{promises,proposals}.py`, `src/core/{game_state,settle_labels,save_migrations,chat,transaction_table,visibility,activity}.py`, `+src/api/routers/promises.py`, `src/api/routers/chat.py`, `src/api/{app,web_players,bot_http}.py`, `src/api/schemas/**`, `AP/describeActivity.tsx`, `frontend/src/entities/data/activity.gen.ts` + tests | open |
@@ -74,7 +77,6 @@ Ideas without a ticket: date - what - who asked.
 - 2026-12-19 - Conveniences: "your turn" notification in network games, hotkeys (end turn, pass, hand), "why can't I play this" on a greyed card,
   one-click "resume last game" - director.
 - 2026-12-17 - Discordant Stars factions playable in PAX (34 factions with the Blue Reverie reworks); today they are only displayed - user.
-- Interface sounds in another character (plain and delicate, no sci-fi), judged on a few samples first; see T-0854 - user.
 
 ## Parked
 

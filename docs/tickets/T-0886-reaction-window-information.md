@@ -52,7 +52,6 @@ after a pass, and what led to this moment. When the window closes, a short notic
 
 ```bash
 uv run pytest -q tests/test_reaction_pause.py tests/test_card_hold.py tests/test_web_data.py tests/test_visibility.py tests/test_activity.py
-uv run pytest -q -n auto --ignore=tests/engine
 uv run ruff check src tests
 uv run mypy src tests
 cd frontend

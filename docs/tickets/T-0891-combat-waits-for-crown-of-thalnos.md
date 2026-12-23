@@ -44,7 +44,6 @@ The owner of The Crown of Thalnos always gets the chance to reroll. Today the ch
 
 ```bash
 uv run pytest -q tests/test_battle.py tests/rulings_general/test_rulings_relics.py tests/test_pax_relics_b.py tests/test_combat_auto_assign.py tests/engine/test_parity_components.py tests/test_actor_guard.py
-uv run pytest -q -n auto --dist worksteal
 uv run ruff check src tests
 uv run mypy src tests
 cd frontend
