@@ -142,6 +142,9 @@ After playing the built screen (user, 2026-12-23, T-0867 round 2). Where these d
     fixed places and fold (55).
 65. The strategy cards form a fan, as before. On hover and when picking they only animate gently; no card grows large or to the
     whole screen. This holds for both variants of 59 (user, 2026-12-23, after seeing the round 2 work in progress).
+66. Strategy pick: variant `b` (settles 59), but without its new text panel. A click on a card opens the info window the game
+    already shows for a strategy card (`StrategyCardDetailsCard`), with a "Confirm choice" button in it, placed closer to the
+    middle of the screen. This replaces both the text panel and the separate Take button (user, 2026-12-23).
 
 ## Problem
 
