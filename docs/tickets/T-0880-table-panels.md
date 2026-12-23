@@ -47,7 +47,7 @@ shared table, large enough to read across a room. Player and Players look like t
 - `## Result` has a table: every fact and control of the old General and Objectives, and where it is now.
 - Scored and open objectives, points of every player and the points needed to win are readable at a glance at 2560x1440.
 - A search for a deck still leads to that deck, and an old stored "general" page opens Objectives.
-- The pages work on the phone layout.
+- Desktop only: the phone is parked (decision 96), no work and no check there.
 
 ## QA
 

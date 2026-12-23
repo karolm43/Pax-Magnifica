@@ -189,6 +189,8 @@ After playing the merged screen (user with the director, 2026-12-23, evening). W
     (delivered 2026-12-23, replaces `strategy2.jpg`). The technology backdrop is `tech1.jpeg`.
 95. "Best" on the top bar (T-0875) was not understood. The best use of the planets becomes the main number, the maximum stands beside it,
     smaller but readable; the user picks from two variants (T-0883). Changes 92 for this one point.
+96. **No phone version** (user, 2026-12-23): the game is not meant for phones now, so nothing is planned, designed, built, tested or reviewed for
+    them. The phone code that exists stays as it is, unattended. It may come back later, only when the user asks.
 
 ## Problem
 

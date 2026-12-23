@@ -57,7 +57,7 @@ picks a faction and prepares the home system. Every setting that exists today st
 - "Start game", or the reason why it is blocked, is always visible.
 - Every setting of today is still there; `## Result` lists the ones that moved. The number of clicks from "Play" to a started solo game is not higher.
 - Every fact in the faction preview can still be opened for its full text.
-- The phone layout and keyboard use are not worse.
+- Keyboard use is not worse. Desktop only: the phone is parked (decision 96).
 
 ## QA
 

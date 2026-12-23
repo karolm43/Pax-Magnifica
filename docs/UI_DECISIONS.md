@@ -2,6 +2,9 @@
 
 Player-facing UI decisions the code must follow; agents read this before touching the named areas.
 
+**Desktop only** (user decision 2026-12-23): no phone version is planned. What this file says about phones describes code that exists; it is not
+developed, tested or reviewed until the user asks for it.
+
 Visual style (designer's own, user decision 2026-12-16; direction of the 2026-12-22 refactor: `docs/plans/ui-refactor.md`): [frontend/src/ds/STYLE.md](../frontend/src/ds/STYLE.md) - surfaces, controls, type roles, HUD edge ownership and the 2560/1920/1366/1280 rules; the decisions below are hard constraints it obeys. Single sources (user decision 2026-12-17): one gold (`--ds-cta`, intro gold `#fca22b`), one font per role (Slider titles, Ambroise Firmin brand/heading face through `--ds-font-brand` for the menu title, wordmark and their headings, Handel Gothic gothic heading face, Georgia serif quotes/lore with Lazaxian glyph token, Plex Sans text, Plex Mono data), one size ladder, no colour literal outside `ds/tokens.css` - see STYLE.md "Single sources"; Ambroise Firmin is the brand/heading face, Handel Gothic the gothic heading face, and Georgia only for quotes and lore (user decisions 2026-12-17, T-0674, T-0675).
 
 ## (a) Tactical action: step trail + one action panel + fullscreen invasion scene

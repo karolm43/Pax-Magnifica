@@ -64,7 +64,7 @@ tokens in the top bar are even and fit.
 - The scenes reach the lower edge of the screen; no control, number or dice result is ever hidden under the hand, folded or unfolded.
 - Everything needed to build and pay is visible at 2560x1440 without scrolling in an ordinary production, and the click count is not higher.
 - The three tokens in the top bar have one size and one rhythm, are whole and readable at every supported UI scale, and nothing covers them.
-- The phone layout still works.
+- Desktop only: the phone is parked (decision 96), no work and no check there.
 
 ## QA
 
