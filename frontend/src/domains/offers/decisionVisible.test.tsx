@@ -22,6 +22,7 @@ const meRef: {
 } = {
   current: { network: true, host: true, player_id: null, authenticated: true, spectator: false },
 };
+const stubPlaySeq = vi.hoisted(() => ({ current: undefined as number | undefined }));
 const gameStateRef: { current: Record<string, unknown> } = { current: {} };
 const offersRef: { current: OfferView[] } = { current: [] };
 
@@ -119,9 +120,38 @@ vi.mock("./TransactionOfferPrompt", async (importOriginal) => {
       ) : null,
   };
 });
-vi.mock("./HandReactionPrompts", () => ({ HandReactionRows: () => null }));
+// A stub hand row that "plays" a card through the real `onPlay` seam, with the seq the
+// row carries (T-0873) - the modal stub then shows the seq the center forwarded to it.
+vi.mock("./HandReactionPrompts", () => ({
+  HandReactionRows: ({
+    onPlay,
+  }: {
+    onPlay: (play: {
+      playerId: string;
+      tab: "actions" | "notes";
+      id: string;
+      name: string;
+      seq?: number;
+    }) => void;
+  }) => (
+    <button
+      type="button"
+      onClick={() =>
+        onPlay({ playerId: "p1", tab: "actions", id: "blitz1", name: "Blitz", seq: stubPlaySeq.current })
+      }
+    >
+      Play stubbed Blitz
+    </button>
+  ),
+}));
 vi.mock("@/domains/game-shell/components/TurnControls/ActionCardPlayModal", () => ({
-  ActionCardPlayModal: () => null,
+  ActionCardPlayModal: ({ seq }: { seq?: number }) => (
+    <div
+      role="dialog"
+      aria-label="Action card play window"
+      data-seq={seq === undefined ? "none" : String(seq)}
+    />
+  ),
 }));
 vi.mock("@/domains/game-shell/components/TurnControls/FactionComponentUseModal", () => ({
   FactionComponentUseModal: () => null,
@@ -138,6 +168,7 @@ const center = () =>
   );
 
 beforeEach(() => {
+  stubPlaySeq.current = undefined;
   setState({});
 });
 
@@ -273,6 +304,43 @@ describe("DecisionCenter decision surfaces (T-0707)", () => {
     );
     const pill = await screen.findByRole("button", { name: /Decisions/ });
     expect(pill).toHaveTextContent("+1");
+  });
+
+  it("a just-passed hand card opened from Decisions forwards its seq to the play window (T-0873)", () => {
+    setState({
+      me: {
+        network: true,
+        host: false,
+        player_id: "p1",
+        authenticated: true,
+        spectator: false,
+      },
+    });
+    stubPlaySeq.current = 77;
+    center();
+    fireEvent.click(screen.getByRole("button", { name: "Play stubbed Blitz" }));
+    expect(screen.getByRole("dialog", { name: "Action card play window" })).toHaveAttribute(
+      "data-seq",
+      "77",
+    );
+  });
+
+  it("a hand card in an open window forwards no seq to the play window (T-0873)", () => {
+    setState({
+      me: {
+        network: true,
+        host: false,
+        player_id: "p1",
+        authenticated: true,
+        spectator: false,
+      },
+    });
+    center();
+    fireEvent.click(screen.getByRole("button", { name: "Play stubbed Blitz" }));
+    expect(screen.getByRole("dialog", { name: "Action card play window" })).toHaveAttribute(
+      "data-seq",
+      "none",
+    );
   });
 
   it("minimized: the Decisions pill stays visible and restores the offer", async () => {

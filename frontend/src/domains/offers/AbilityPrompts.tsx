@@ -357,6 +357,7 @@ export function DecisionCenter() {
           cardId={playing.id}
           cardName={playing.name}
           playerId={playing.playerId}
+          seq={playing.seq}
           onClose={() => setPlaying(null)}
           onPlayed={() => setPlaying(null)}
         />

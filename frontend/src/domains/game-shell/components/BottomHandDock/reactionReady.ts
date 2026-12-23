@@ -8,7 +8,12 @@ import type { PromissoryPlayability } from "@/api/useFactionComponents";
  * nie są tu liczone (gracz sam sięga po akcję).
  */
 
-export type ReadyReaction = { tab: "actions" | "notes"; id: string };
+export type ReadyReaction = {
+  tab: "actions" | "notes";
+  id: string;
+  /** Hold-rewind step (`hold_seq`) when the card's window just passed (RULES.md 53.7); absent in an open window. */
+  seq?: number;
+};
 
 export function readyReactions(
   actions: Record<string, ActionCardPlayability> | undefined,
@@ -16,7 +21,13 @@ export function readyReactions(
 ): ReadyReaction[] {
   const ready: ReadyReaction[] = [];
   for (const row of Object.values(actions ?? {})) {
-    if (row.playable && row.reaction) ready.push({ tab: "actions", id: row.card_id });
+    if (row.playable && row.reaction) {
+      ready.push({
+        tab: "actions",
+        id: row.card_id,
+        ...(row.hold_seq != null ? { seq: row.hold_seq } : null),
+      });
+    }
   }
   for (const row of Object.values(notes ?? {})) {
     if (row.playable && row.reaction) ready.push({ tab: "notes", id: row.note_id });

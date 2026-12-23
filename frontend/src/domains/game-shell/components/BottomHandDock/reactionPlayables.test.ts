@@ -16,6 +16,7 @@ import {
 } from "./reactionPlayables";
 import { ReactionPauseBanner } from "./ReactionPauseBanner";
 import { HeldPlayBanner } from "./HeldPlayBanner";
+import { readyReactions } from "./reactionReady";
 import { HandReactionRows } from "@/domains/offers/HandReactionPrompts";
 
 /*
@@ -92,12 +93,18 @@ vi.mock("@/shared/ui/DecisionFrame", () => ({
     ),
 }));
 
-const card = (card_id: string, playable: boolean, reaction: boolean): ActionCardPlayability => ({
+const card = (
+  card_id: string,
+  playable: boolean,
+  reaction: boolean,
+  holdSeq?: number | null,
+): ActionCardPlayability => ({
   card_id,
   playable,
   reaction,
   reason: null,
   implemented: true,
+  ...(holdSeq != null ? { hold_seq: holdSeq } : null),
 });
 const note = (note_id: string, playable: boolean, reaction: boolean): PromissoryPlayability => ({
   note_id,
@@ -207,6 +214,26 @@ describe("reactionPlayables (T-0423)", () => {
       actions: { a: card("sabo1", true, true), b: card("sabo1", true, true) },
     });
     expect(rows.map((r) => r.label)).toEqual(["Play Sabotage"]);
+  });
+});
+
+describe("readyReactions carry the hold-rewind seq (T-0873)", () => {
+  it("a just-passed card keeps its hold_seq; an open-window card has no seq", () => {
+    const rows = readyReactions(
+      {
+        blitz1: card("blitz1", true, true, 41),
+        zero1: card("zero1", true, true, 0),
+        sabo1: card("sabo1", true, true),
+        noteCard: card("note1", false, true, 9),
+      },
+      { note1: note("note1", true, true) },
+    );
+    expect(rows).toEqual([
+      { tab: "actions", id: "blitz1", seq: 41 },
+      { tab: "actions", id: "zero1", seq: 0 },
+      { tab: "actions", id: "sabo1" },
+      { tab: "notes", id: "note1" },
+    ]);
   });
 });
 
@@ -399,6 +426,41 @@ describe("banners show named play buttons (T-0423)", () => {
     gameStateRef.current.reactionPause = pauseFixture({ eligible: ["p1", "p2"] });
     render(h(HandReactionRows, { gameId: "g1", playerId: "p2", owner: null, onPlay: vi.fn() }));
     expect(screen.getByRole("button", { name: "Play upgrade1" })).toBeTruthy();
+  });
+
+  it("playing a just-passed card from the Decisions panel sends its seq; copies keep the played copy's seq (T-0873)", () => {
+    handRef.current = { actionCards: ["mb1", "mb2"], promissoryNotes: [] };
+    // Two copies of Morale Boost collapse into one row; the row plays mb1, so the seq sent
+    // must be mb1's (41), not mb2's (42).
+    actionsRef.current = {
+      mb1: card("mb1", true, true, 41),
+      mb2: card("mb2", true, true, 42),
+    };
+    const onPlay = vi.fn();
+    render(h(HandReactionRows, { gameId: "g1", playerId: "p1", owner: null, onPlay }));
+    fireEvent.click(screen.getByRole("button", { name: "Play Morale Boost" }));
+    expect(onPlay).toHaveBeenCalledWith({
+      playerId: "p1",
+      tab: "actions",
+      id: "mb1",
+      name: "Morale Boost",
+      seq: 41,
+    });
+  });
+
+  it("playing a card in an open window from the Decisions panel sends no seq (T-0873)", () => {
+    handRef.current = { actionCards: ["mb1"], promissoryNotes: [] };
+    actionsRef.current = { mb1: card("mb1", true, true) };
+    const onPlay = vi.fn();
+    render(h(HandReactionRows, { gameId: "g1", playerId: "p1", owner: null, onPlay }));
+    fireEvent.click(screen.getByRole("button", { name: "Play Morale Boost" }));
+    expect(onPlay).toHaveBeenCalledWith({
+      playerId: "p1",
+      tab: "actions",
+      id: "mb1",
+      name: "Morale Boost",
+      seq: undefined,
+    });
   });
 
   it("“Not now” dismissal is shared with the banner buttons for the rest of the window (attempt 2)", () => {

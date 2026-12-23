@@ -114,6 +114,10 @@ export function describeOption(
   }
   const value = typeof option.value === "string" ? option.value : null;
   if (!value) return null;
+  // An option marked ``meta.planet`` is a planet even when a note or relic shares its id
+  // (Ragh / Ragh's Call, Emelpar / Scepter of Emelpar) - never describe it as that other
+  // component. An explicit ``meta.ref`` above still wins.
+  if (typeof option.meta?.planet === "string" && option.meta.planet) return null;
   // A bare value is only a component id when the label starts with that component's name: a word
   // value ("reinforcements" = "From reinforcements") must not turn into the action card
   // "Reinforcements". Without ``meta.ref`` the label is the only evidence.

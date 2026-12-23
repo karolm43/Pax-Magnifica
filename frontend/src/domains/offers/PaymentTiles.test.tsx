@@ -1,10 +1,11 @@
-import { fireEvent, render } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   PLANET_DRAG_TYPE,
   selectTopPayment,
   usePaymentBridgeStore,
 } from "@/state/paymentBridge";
+import { describeOption } from "./DecisionPickers";
 import { PaymentTiles, type PaymentPlanet } from "./PaymentTiles";
 
 const planet = (id: string, label: string, value: number, exhausted = false): PaymentPlanet => ({
@@ -104,6 +105,40 @@ describe("PaymentTiles: paying from the hand dock (T-0589)", () => {
     dropPlanet(target, PLANET_DRAG_TYPE, "unknown");
     dropPlanet(target, "text/x-actioncard", "darien");
     expect(onTogglePlanet).toHaveBeenCalledTimes(1);
+  });
+
+  it("a planet sharing its id with a note/relic is drawn as the planet; the note itself is still described (T-0873)", () => {
+    // Bare labels + ``meta.planet``, as ``PaymentPicker`` builds them: the id ``ragh`` is both
+    // the planet and Ragh's Call, ``emelpar`` both the planet and the Scepter of Emelpar relic.
+    const raghPlanet: PaymentPlanet = {
+      id: "ragh",
+      value: "ragh",
+      label: "Ragh",
+      meta: { planet: "ragh", value: 2, valueKind: "resources" },
+    };
+    const emelparPlanet: PaymentPlanet = {
+      id: "emelpar",
+      value: "emelpar",
+      label: "Emelpar",
+      meta: { planet: "emelpar", value: 2, valueKind: "influence" },
+    };
+    // The engine marks these options as planets, so no other component is described for them.
+    expect(describeOption(raghPlanet)).toBeNull();
+    expect(describeOption(emelparPlanet)).toBeNull();
+    // An option that really is the note (no planet mark) is still described as that note.
+    const described = describeOption({ id: "ragh", value: "ragh", label: "Ragh's Call" });
+    expect(described?.ref).toEqual({ kind: "promissory", id: "ragh" });
+
+    renderTiles({ planets: [raghPlanet, emelparPlanet] });
+    // Planet tiles: name + value badge + unit, and no note/relic name, text or ⓘ button.
+    expect(screen.getByText("Ragh")).toBeTruthy();
+    expect(screen.getByText("Emelpar")).toBeTruthy();
+    expect(screen.getByText("resources")).toBeTruthy();
+    expect(screen.getByText("influence")).toBeTruthy();
+    expect(screen.queryByText(/Ragh's Call/)).toBeNull();
+    expect(screen.queryByText(/Scepter of Emelpar/)).toBeNull();
+    expect(screen.queryByText(/ground forces from that planet/)).toBeNull();
+    expect(screen.queryByRole("button", { name: /About/ })).toBeNull();
   });
 
   it("ignores drops while disabled or of a planet marked exhausted", () => {

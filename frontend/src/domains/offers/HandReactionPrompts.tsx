@@ -27,7 +27,14 @@ import { DecisionFrame } from "@/shared/ui/DecisionFrame";
  * zwinięty. Przycisk otwiera ten sam formularz zagrania co upuszczenie karty z ręki.
  */
 
-export type HandPlay = { playerId: string; tab: ReadyReaction["tab"]; id: string; name: string };
+export type HandPlay = {
+  playerId: string;
+  tab: ReadyReaction["tab"];
+  id: string;
+  name: string;
+  /** Hold-rewind step for a card whose window just passed (`hold_seq`); the played copy's own. */
+  seq?: number;
+};
 
 /** Jeden wpis na RODZAJ karty: kopie (Morale Boost 1-4) to jedno okno z licznikiem. */
 type Row = ReadyReaction & { key: string; name: string; text: string; when: string | null; copies: number };
@@ -134,7 +141,7 @@ export function HandReactionRows({
               neverAskHint="Stop asking about this card. Undo in Reactions on the action panel."
               onSkip={notNow}
               skipLabel="Not now"
-              onUse={() => onPlay({ playerId, tab: r.tab, id: r.id, name })}
+              onUse={() => onPlay({ playerId, tab: r.tab, id: r.id, name, seq: r.seq })}
               useLabel={`Play ${name}`}
               // Enter/Esc należą do bieżącej oferty (jedna decyzja naraz w kolumnie).
               shortcuts={false}
