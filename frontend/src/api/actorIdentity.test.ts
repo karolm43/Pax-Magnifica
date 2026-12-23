@@ -5,9 +5,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchJson } from "./fetchJson";
 import {
   ACTOR_HEADER,
+  TABLE_HEADER,
+  backendSocketUrl,
+  claimTableSeatTokens,
+  clearAllTableSeatTokens,
+  clearSeatToken,
+  getCurrentTableId,
+  getSeatToken,
   installActorIdentity,
   readActingSeat,
+  readCurrentTableId,
   readSeatToken,
+  setCurrentTableId,
+  storeSeatToken,
+  subscribeIdentityChange,
   withActorHeader,
 } from "./actorIdentity";
 
@@ -120,5 +131,228 @@ describe("automatic server-5xx reports (T-0746)", () => {
     await fetch("/bot/bug-report", { method: "POST" });
     await fetch("/bug-report", { method: "POST" });
     expect(sendAutoReport).not.toHaveBeenCalled();
+  });
+});
+
+describe("table id (T-0836): X-Table-Id, ?table=, per-table tokens", () => {
+  const originalFetch = window.fetch;
+
+  function resetIdentityState() {
+    window.history.replaceState(window.history.state, "", "/");
+    sessionStorage.clear();
+    clearAllTableSeatTokens();
+    setCurrentTableId(null);
+    clearSeatToken();
+  }
+
+  beforeEach(() => {
+    sendAutoReport.mockClear();
+    resetIdentityState();
+  });
+
+  afterEach(() => {
+    window.fetch = originalFetch;
+    resetIdentityState();
+  });
+
+  it("adds X-Table-Id to backend URLs only when a table is selected", () => {
+    const withTable = withActorHeader("/bot/state", undefined, null, null, "tbl1");
+    expect(new Headers(withTable?.headers).get(TABLE_HEADER)).toBe("tbl1");
+    // No credentials override: same-origin requests already send cookies.
+    expect(withTable?.credentials).toBeUndefined();
+
+    const init = { method: "POST" };
+    // No table = exactly the old behaviour: the init object is untouched.
+    expect(withActorHeader("/bot/turn/pass", init, "p2")).not.toBe(init); // seat still applies
+    expect(withActorHeader("/bot/turn/pass", init, null, null, null)).toBe(init);
+    // Not a backend URL: no table header either.
+    expect(withActorHeader("/static/a.png", undefined, null, null, "tbl1")).toBeUndefined();
+    const cdnHeaders = new Headers(
+      withActorHeader("https://cdn.example.com/a.png", undefined, null, "tok", "tbl1")?.headers,
+    );
+    expect(cdnHeaders.get(TABLE_HEADER)).toBeNull();
+    expect(cdnHeaders.get("X-Seat-Token")).toBeNull();
+  });
+
+  it("?table= is remembered, empty ?table= clears it (refresh lands at the same table)", () => {
+    expect(readCurrentTableId("?table=tbl9")).toBe("tbl9");
+    expect(getCurrentTableId()).toBe("tbl9");
+    expect(readCurrentTableId("")).toBe("tbl9");
+    expect(readCurrentTableId("?table=")).toBeNull();
+    expect(getCurrentTableId()).toBeNull();
+    expect(readCurrentTableId("")).toBeNull();
+  });
+
+  it("setCurrentTableId writes ?table= into the URL and removing it clears the param", () => {
+    setCurrentTableId("t a&b");
+    expect(new URLSearchParams(window.location.search).get("table")).toBe("t a&b");
+    setCurrentTableId(null);
+    expect(new URLSearchParams(window.location.search).has("table")).toBe(false);
+  });
+
+  it("seat tokens are kept per table and never sent to another table", () => {
+    expect(readSeatToken("?table=t1&token=tokA")).toBe("tokA");
+    expect(getSeatToken()).toBe("tokA");
+    expect(getSeatToken("t1")).toBe("tokA");
+    expect(getSeatToken("t2")).toBeNull();
+
+    // Switching tables must not carry t1's token over.
+    expect(readSeatToken("?table=t2")).toBeNull();
+    expect(getSeatToken()).toBeNull();
+    expect(getCurrentTableId()).toBe("t2");
+
+    // Storing for t2 while at t1 does not clobber the current token either.
+    readCurrentTableId("?table=t1");
+    storeSeatToken("tokB", "t2");
+    expect(getSeatToken()).toBe("tokA");
+    expect(getSeatToken("t2")).toBe("tokB");
+
+    // Clearing t2 leaves t1 untouched.
+    clearSeatToken("t2");
+    expect(getSeatToken("t2")).toBeNull();
+    expect(getSeatToken()).toBe("tokA");
+  });
+
+  it("without a table the old sessionStorage seat token behaves exactly as before", () => {
+    expect(readSeatToken("?token=abc")).toBe("abc");
+    expect(sessionStorage.getItem("custodian.token")).toBe("abc");
+    expect(readSeatToken("")).toBe("abc");
+    storeSeatToken("def");
+    expect(getSeatToken()).toBe("def");
+    clearSeatToken();
+    expect(getSeatToken()).toBeNull();
+    expect(sessionStorage.getItem("custodian.token")).toBeNull();
+  });
+
+  it("backendSocketUrl carries the table (URL-encoded) only when one is selected", () => {
+    expect(backendSocketUrl()).toContain("/ws");
+    expect(backendSocketUrl()).not.toContain("table=");
+
+    setCurrentTableId("a b&c");
+    storeSeatToken("tok/+=?");
+    const url = new URL(backendSocketUrl());
+    expect(url.pathname).toBe("/bot/ws");
+    expect(url.searchParams.get("table")).toBe("a b&c");
+    expect(url.searchParams.get("token")).toBe("tok/+=?");
+    expect([...url.searchParams.keys()].sort()).toEqual(["table", "token"]);
+
+    setCurrentTableId(null);
+    clearSeatToken();
+    expect(backendSocketUrl()).not.toContain("table=");
+  });
+
+  it("setCurrentTableId keeps the other query params and the hash", () => {
+    window.history.replaceState(window.history.state, "", "/game?seat=p2&x=1#frag");
+    setCurrentTableId("tbl1");
+    const url = new URL(window.location.href);
+    expect(url.pathname).toBe("/game");
+    expect(url.searchParams.get("seat")).toBe("p2");
+    expect(url.searchParams.get("x")).toBe("1");
+    expect(url.searchParams.get("table")).toBe("tbl1");
+    expect(url.hash).toBe("#frag");
+
+    setCurrentTableId(null);
+    const cleared = new URL(window.location.href);
+    expect(cleared.searchParams.get("seat")).toBe("p2");
+    expect(cleared.searchParams.has("table")).toBe(false);
+    expect(cleared.hash).toBe("#frag");
+  });
+
+  it("?token= without ?table= lands in the no-table bucket and drops the remembered table", () => {
+    setCurrentTableId("t1");
+    storeSeatToken("tokA");
+    expect(readSeatToken("?token=plainTok")).toBe("plainTok");
+    expect(getCurrentTableId()).toBeNull();
+    expect(getSeatToken()).toBe("plainTok");
+    expect(sessionStorage.getItem("custodian.token")).toBe("plainTok");
+    // The t1 bucket itself survives — it is just no longer current/remembered.
+    expect(getSeatToken("t1")).toBe("tokA");
+    expect(readCurrentTableId("")).toBeNull();
+  });
+
+  it("when sessionStorage throws, a table switch never carries the previous table's token", () => {
+    setCurrentTableId("tA");
+    storeSeatToken("tokA");
+    storeSeatToken("tokB", "tB");
+
+    const setSpy = vi
+      .spyOn(Storage.prototype, "setItem")
+      .mockImplementation(() => { throw new Error("denied"); });
+    const getSpy = vi
+      .spyOn(Storage.prototype, "getItem")
+      .mockImplementation(() => { throw new Error("denied"); });
+    const removeSpy = vi
+      .spyOn(Storage.prototype, "removeItem")
+      .mockImplementation(() => { throw new Error("denied"); });
+    try {
+      setCurrentTableId("tB");
+      expect(getSeatToken()).toBe("tokB");
+      setCurrentTableId("tA");
+      expect(getSeatToken()).toBe("tokA");
+      setCurrentTableId(null);
+      expect(getSeatToken()).toBeNull();
+      storeSeatToken("tokPlain");
+      setCurrentTableId("tA");
+      expect(getSeatToken()).toBe("tokA");
+      setCurrentTableId(null);
+      expect(getSeatToken()).toBe("tokPlain");
+    } finally {
+      setSpy.mockRestore();
+      getSpy.mockRestore();
+      removeSpy.mockRestore();
+    }
+  });
+
+  it("subscribers hear about current table/token changes only (not other tables')", () => {
+    const listener = vi.fn();
+    const unsubscribe = subscribeIdentityChange(listener);
+
+    storeSeatToken("tokOther", "other-table");
+    expect(listener).not.toHaveBeenCalled();
+
+    storeSeatToken("tokPlain");
+    expect(listener).toHaveBeenCalledTimes(1);
+
+    setCurrentTableId("t1");
+    expect(listener).toHaveBeenCalledTimes(2);
+
+    unsubscribe();
+    storeSeatToken("tokX");
+    expect(listener).toHaveBeenCalledTimes(2);
+  });
+
+  it("claimTableSeatTokens keeps the owner's tables and drops them for another account", () => {
+    storeSeatToken("plainTok");
+    storeSeatToken("tokA", "tA");
+    setCurrentTableId("tA");
+
+    expect(claimTableSeatTokens(3)).toBe(false); // no owner yet: adopted
+    expect(claimTableSeatTokens(3)).toBe(false);
+    expect(getSeatToken()).toBe("tokA");
+
+    expect(claimTableSeatTokens(4)).toBe(true);
+    expect(getSeatToken("tA")).toBeNull();
+    expect(getCurrentTableId()).toBeNull();
+    expect(getSeatToken()).toBe("plainTok");
+    // Account 4 is the owner now.
+    storeSeatToken("tokB", "tB");
+    expect(claimTableSeatTokens(4)).toBe(false);
+    expect(getSeatToken("tB")).toBe("tokB");
+  });
+
+  it("clearAllTableSeatTokens drops every table bucket and the current table, keeps the plain token", () => {
+    storeSeatToken("plainTok");
+    storeSeatToken("tokA", "tA");
+    storeSeatToken("tokB", "tB");
+    setCurrentTableId("tA");
+    expect(getSeatToken()).toBe("tokA");
+
+    clearAllTableSeatTokens();
+    expect(getCurrentTableId()).toBeNull();
+    expect(new URLSearchParams(window.location.search).has("table")).toBe(false);
+    expect(getSeatToken("tA")).toBeNull();
+    expect(getSeatToken("tB")).toBeNull();
+    expect(getSeatToken()).toBe("plainTok");
+    expect(sessionStorage.getItem("custodian.token")).toBe("plainTok");
   });
 });

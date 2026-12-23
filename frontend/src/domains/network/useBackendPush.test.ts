@@ -2,6 +2,12 @@ import { createElement, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook } from "@testing-library/react";
 import { QueryClient, QueryClientProvider, type Query } from "@tanstack/react-query";
+import {
+  clearAllTableSeatTokens,
+  clearSeatToken,
+  setCurrentTableId,
+  storeSeatToken,
+} from "@/api/actorIdentity";
 import { noteLocalRefresh } from "@/api/pushStatus";
 import { usePresenceStore } from "@/domains/presence/presenceStore";
 import { isDynamicGameQuery, useBackendPush } from "./useBackendPush";
@@ -27,6 +33,11 @@ describe("useBackendPush", () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
+    window.history.replaceState(window.history.state, "", "/");
+    sessionStorage.clear();
+    clearAllTableSeatTokens();
+    setCurrentTableId(null);
+    clearSeatToken();
   });
 
   const renderPush = () => {
@@ -45,6 +56,7 @@ describe("useBackendPush", () => {
     const queryFor = (key: unknown[]) => ({ queryKey: key }) as unknown as Query;
     expect(isDynamicGameQuery(queryFor(["playerData", "demo"]))).toBe(true);
     expect(isDynamicGameQuery(queryFor(["strategyCards"]))).toBe(true);
+    expect(isDynamicGameQuery(queryFor(["factionBriefing", "sol"]))).toBe(false);
     expect(isDynamicGameQuery(queryFor(["factions"]))).toBe(false);
     expect(isDynamicGameQuery(queryFor(["engineConfig"]))).toBe(false);
     expect(isDynamicGameQuery(queryFor(["variantData", "demo", "v1"]))).toBe(false);
@@ -180,5 +192,62 @@ describe("useBackendPush", () => {
     unmount();
     vi.advanceTimersByTime(180_000);
     expect(FakeWebSocket.instances).toHaveLength(1);
+  });
+
+  it("reconnects at once when the current table changes while mounted", () => {
+    renderPush();
+    expect(FakeWebSocket.instances).toHaveLength(1);
+    expect(FakeWebSocket.instances[0].url).not.toContain("table=");
+
+    setCurrentTableId("tbl1");
+    expect(FakeWebSocket.instances).toHaveLength(2);
+    expect(FakeWebSocket.instances[1].url).toContain("table=tbl1");
+
+    setCurrentTableId("tbl2");
+    expect(FakeWebSocket.instances).toHaveLength(3);
+    expect(FakeWebSocket.instances[2].url).toContain("table=tbl2");
+
+    setCurrentTableId(null);
+    expect(FakeWebSocket.instances).toHaveLength(4);
+    expect(FakeWebSocket.instances[3].url).not.toContain("table=");
+  });
+
+  it("reconnects at once when the current seat token changes while mounted", () => {
+    renderPush();
+    expect(FakeWebSocket.instances[0].url).not.toContain("token=");
+
+    storeSeatToken("fresh-token");
+    expect(FakeWebSocket.instances).toHaveLength(2);
+    expect(FakeWebSocket.instances[1].url).toContain("token=fresh-token");
+
+    // Storing a token for a non-current table must not churn the socket.
+    storeSeatToken("other-token", "tbl-other");
+    expect(FakeWebSocket.instances).toHaveLength(2);
+  });
+
+  it("4404 (unknown/closed table) backs off slowly like 4401 but never stops", () => {
+    setCurrentTableId("gone-table");
+    renderPush();
+    expect(FakeWebSocket.instances).toHaveLength(1);
+    expect(FakeWebSocket.instances[0].url).toContain("table=gone-table");
+
+    // 10 s, then 20 s: a table that comes back after a backend restart recovers
+    // on its own, no reload (and no table change) needed.
+    closeSocket(0, 4404);
+    vi.advanceTimersByTime(2000);
+    expect(FakeWebSocket.instances).toHaveLength(1);
+    vi.advanceTimersByTime(8000);
+    expect(FakeWebSocket.instances).toHaveLength(2);
+
+    closeSocket(1, 4404);
+    vi.advanceTimersByTime(19_999);
+    expect(FakeWebSocket.instances).toHaveLength(2);
+    vi.advanceTimersByTime(1);
+    expect(FakeWebSocket.instances).toHaveLength(3);
+
+    // A table change still reconnects at once, ahead of any backoff timer.
+    setCurrentTableId("live-table");
+    expect(FakeWebSocket.instances).toHaveLength(4);
+    expect(FakeWebSocket.instances[3].url).toContain("table=live-table");
   });
 });

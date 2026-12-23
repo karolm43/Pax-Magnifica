@@ -1,7 +1,7 @@
 ---
 id: T-0836
 title: Frontend plumbing - account session, table id on every request and the WebSocket, API hooks
-status: open
+status: done
 owner: builder
 scope: frontend
 created: 2026-12-21
@@ -74,6 +74,10 @@ eslint, 188 tests), so the tests miss these:
 User decision 2026-12-23: Opus builds one more round, limited to these three points (`builder` with the model
 `claude-agent/opus#high`); the usual reviewers review it. All three are fixed here, nothing moves to a new ticket. The uncommitted work in the
 tree is the starting point, do not start over. Each point gets a test that fails without its fix.
+
+User decision 2026-12-23, after Attempt 4: one more small round (Attempt 5, Opus) for the token without a recorded owner.
+`JoinResponse` in `src/api/routers/tables.py` returns the `account_id` that joined, and `useJoinTable` records that owner before it
+stores the token. This adds `src/api/routers/tables.py` and `tests/test_tables_api.py` to the files of this ticket.
 
 ## Result
 
@@ -263,3 +267,82 @@ Final QA (in `frontend/`): `npx tsc --noEmit -p tsconfig.app.json` → 0;
 `npx vitest --run src/api src/domains/account src/domains/network` → `Test Files 22 passed (22)`,
 `Tests 188 passed (188)`. Disable-and-fail runs for points 1, 2 and 3 recorded above; all restored.
 Nothing committed.
+
+### Attempt 4
+
+Limited to the three points in `## Decision`. Changed: `actorIdentity.ts` (+test), `accountApi.ts` (+test),
+`tablesApi.ts` (+test). `useBackendPush.ts` and its test were not changed in this attempt.
+
+1. `useJoinTable`: the account id at join start is captured in `onMutate` and read from the mutation context. Not loaded
+   (`undefined`) is unknown: the join goes through whether the account loads during the join or later. Still ignored:
+   logout, another account, and a session that turns out dead (401) during the join. Ids alone cannot tell "A finished
+   loading" from "B logged in" when nothing was loaded at the start, so the context also holds a counter of logins,
+   logouts and expiries (`getSessionChanges`, `accountApi.ts`).
+2. `claimTableSeatTokens(accountId)` (`actorIdentity.ts`) remembers the owner of the table tokens in `sessionStorage`
+   (`custodian.tables.account`), so it survives a reload like the tokens. It runs on login, register and a successful
+   `/account/me`. Another account's table tokens and current table are dropped; the same account keeps them. The
+   `/account/me` case covers a cookie changed by a login in a second tab. `custodian.token` is not touched.
+3. `useLobbyChat`: when the probe shows a restarted log, the full read replaces the old list even when it is empty.
+   If a line was sent during that read, the answer is merged so the line stays.
+
+Known limits, not changed:
+
+- Attempt 3 rule 2 still holds: a 401 while the account is cached (no reload) drops the tables at once, so the same
+  account has to join again from the list. Keeping the table applies to the reload case.
+- Table tokens with no recorded owner are adopted by the next account. That needs a join whose `/account/me` never
+  answered on that page, then a session expiry, a reload and a different account.
+
+#### Anti-vacuity
+
+Fixes disabled by editing only the ticket's files, then restored:
+
+- Join start back in a render variable: 3 failures in `slow answers` (`re-renders before the answer`, `the account loads
+  while the join is in flight`, `still not loaded when the join answers`), `expected null to be 'tbl1'`.
+- "Not loaded" treated as a mismatch: `the account loads while the join is in flight` fails, `expected null to be 'tbl1'`.
+- Counter and the "now logged out" check removed: `then another login` and `then the session turns out dead` fail,
+  `expected 'tbl1' to be null`.
+- Owner check disabled: 3 failures. `A's session expired: B logging in...` and `the cookie already belongs to B...`:
+  `expected 'tokX' to be null`; `claimTableSeatTokens keeps the owner's tables...`: `expected false to be true`.
+- Owner kept in memory only (not in `sessionStorage`): the same two reload tests fail, `expected 'tokX' to be null`.
+- Full chat read always merged: `backend restart with an empty chat` fails, `expected [ ...(2) ] to deeply equal []`.
+- Full chat read always replacing: `a line sent during the full read after a restart...` fails,
+  `expected [] to deeply equal [ { seq: 1, sender: 'Alice', ...(2) } ]`.
+
+Final QA after restoring (in `frontend/`): `npx tsc --noEmit -p tsconfig.app.json` -> 0;
+`npx eslint src/api src/domains/account src/domains/network` -> 0;
+`npx vitest --run src/api src/domains/account src/domains/network` -> `Test Files 22 passed (22)`,
+`Tests 201 passed (201)`. Skipped: none. Nothing committed.
+
+### Attempt 5
+
+Changed: `src/api/routers/tables.py`, `tests/test_tables_api.py`, `tablesApi.ts` (+test), `accountApi.ts` (+test).
+
+1. `JoinResponse.account_id` is the account that joined; asserted for a normal join, a re-join and a spectator join.
+2. `useJoinTable` records that account as the owner (`claimTableSeatTokens`) before it stores the token, so a join token
+   always has an owner. This closes the second known limit of Attempt 4.
+3. Late-join rule simplified (supersedes Attempt 4 point 1): the answer is ignored when `/account/me` is cached and is not
+   `joined.account_id`; logged out is cached as `null`, not loaded is `undefined` = unknown. The `onMutate` context and the
+   login/logout counter (`getSessionChanges`) are gone; every existing late-join test passes unchanged. Two results differ
+   from before, both without a token reaching another account: logging out and back in as the same account during a join
+   now enters the table, and a join made while this tab still has "logged out" cached is ignored.
+4. Adoption of tokens without an owner is unchanged; a comment at `refresh at ?table=X with nothing cached` says why.
+5. New tests: A joins while `/account/me` fails, reload, then B logs in (no token, no table) or A logs in (keeps both);
+   A's session expired, reload, B registers; logout during a slow join that started before the account loaded.
+6. Header comment of `accountApi.ts` corrected: mounted queries are reset and refetch, inactive ones are removed.
+
+#### Anti-vacuity
+
+Disabled by editing only the ticket's files, then restored:
+
+- Claim in `useJoinTable` off: `A joined while /account/me was failing: B logging in never gets A's token or table` fails,
+  `expected 'tokX' to be null`.
+- Late-join check off: 6 failures (both older late-join tests, `then another login`, `then logout`, `then the session
+  turns out dead`, `logout or an account switch after re-renders`), `expected 'seat-tok-1' to be null` /
+  `expected 'tbl1' to be null`.
+- `account_id=0` in `post_join`: `test_rejoin_returns_same_seat_and_token_...` fails, `assert 0 == 3`.
+- Test (c), B registers, was not disabled on its own: it goes through the same owner check that Attempt 4 disabled.
+
+Final QA after restoring: `uv run pytest -q tests/test_tables_api.py` -> 55 passed; `ruff check` and `mypy` on
+`src/api/routers/tables.py tests/test_tables_api.py` -> no issues; in `frontend/`: tsc -> 0, eslint -> 0,
+vitest `src/api src/domains/account src/domains/network` -> `Test Files 22 passed (22)`, `Tests 205 passed (205)`.
+Skipped: none. Nothing committed.

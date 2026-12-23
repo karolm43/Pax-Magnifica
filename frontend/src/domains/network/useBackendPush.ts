@@ -11,7 +11,12 @@
  */
 import { useEffect } from "react";
 import { useQueryClient, type Query } from "@tanstack/react-query";
-import { backendSocketUrl } from "@/api/actorIdentity";
+import {
+  backendSocketUrl,
+  getCurrentTableId,
+  getSeatToken,
+  subscribeIdentityChange,
+} from "@/api/actorIdentity";
 import { getLastLocalRefreshAt, setPushStatus as setStatus } from "@/api/pushStatus";
 import {
   isPresenceMessage,
@@ -21,15 +26,21 @@ import {
 
 const DEBOUNCE_MS = 25;
 const RECONNECT_MS = 2000;
-// 4401 = permanent seat rejection (token rotation / kick / new lobby): back off
-// instead of hammering the upgrade every 2 s, but never stop - a re-issued
-// token must still recover without a page reload (polling covers the gap).
-const PERMANENT_CLOSE_CODE = 4401;
+// 4401 = permanent seat rejection (token rotation / kick / new lobby) and
+// 4404 = unknown/closed table (src/api/tables.py): back off slowly (10-60 s)
+// instead of hammering the upgrade every 2 s, but never stop — a re-issued
+// token, or a table that comes back after a backend restart, must recover
+// without a page reload (polling covers the gap). A table change still
+// reconnects at once via the identity subscription below.
+const PERMANENT_CLOSE_CODES = new Set([4401, 4404]);
 const PERMANENT_BASE_MS = 10_000;
 const PERMANENT_MAX_MS = 60_000;
-const STATIC_QUERY_KEYS = new Set([
+/** Truly static catalog roots, kept across identity/table switches (shared with the
+ *  account hooks' cache reset in `domains/account/accountApi.ts`). */
+export const STATIC_QUERY_KEYS = new Set([
   "factions",
   "faction",
+  "factionBriefing",
   "engineConfig",
   "variantData",
   "rules",
@@ -52,6 +63,7 @@ export function useBackendPush(enabled: boolean): void {
     let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
     let permanentDelayMs = PERMANENT_BASE_MS;
     let batchStartAt = 0;
+    let connectedIdentity = `${getCurrentTableId() ?? ""}\n${getSeatToken() ?? ""}`;
 
     const refresh = (event: MessageEvent) => {
       // Hands over the board (RULES.md 44.8) come many times a second and are not game state.
@@ -82,6 +94,7 @@ export function useBackendPush(enabled: boolean): void {
     };
 
     const connect = () => {
+      connectedIdentity = `${getCurrentTableId() ?? ""}\n${getSeatToken() ?? ""}`;
       setStatus("connecting");
       const current = new WebSocket(backendSocketUrl());
       socket = current;
@@ -94,11 +107,11 @@ export function useBackendPush(enabled: boolean): void {
       };
       current.onmessage = refresh;
       current.onclose = (event) => {
-        if (closed) return;
+        if (closed || socket !== current) return;
         setStatus("closed");
         setPresenceSocket(null);
         let delayMs = RECONNECT_MS;
-        if (event?.code === PERMANENT_CLOSE_CODE) {
+        if (event && PERMANENT_CLOSE_CODES.has(event.code)) {
           delayMs = permanentDelayMs;
           permanentDelayMs = Math.min(permanentDelayMs * 2, PERMANENT_MAX_MS);
         }
@@ -107,8 +120,22 @@ export function useBackendPush(enabled: boolean): void {
     };
     connect();
 
+    // Table/token changed under a mounted hook (join/leave/logout/...): reconnect
+    // at once with the new socket URL instead of serving the old table.
+    const unsubscribe = subscribeIdentityChange(() => {
+      if (closed) return;
+      const identity = `${getCurrentTableId() ?? ""}\n${getSeatToken() ?? ""}`;
+      if (identity === connectedIdentity) return;
+      connectedIdentity = identity;
+      clearTimeout(reconnectTimer);
+      reconnectTimer = undefined;
+      socket?.close();
+      connect();
+    });
+
     return () => {
       closed = true;
+      unsubscribe();
       clearTimeout(refreshTimer);
       clearTimeout(reconnectTimer);
       setPresenceSocket(null);

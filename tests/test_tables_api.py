@@ -243,17 +243,19 @@ def test_rejoin_returns_same_seat_and_token_from_second_browser_and_double_click
     app = _app(tmp_path)
     admin = _admin(app)
     alice, _alice_id = _account(app, admin, "Alice")
-    bob, _bob_id = _account(app, admin, "Bob")
+    bob, bob_id = _account(app, admin, "Bob")
 
     table = _create(alice, "Rejoin table")
     table_id = table["table_id"]
     first = _join(bob, table_id)
     assert first.status_code == 200, first.text
+    assert first.json()["account_id"] == bob_id
     token, member_id = first.json()["token"], first.json()["member_id"]
 
     # Double click / StrictMode remount: the same seat, the same token.
     again = _join(bob, table_id)
     assert (again.json()["token"], again.json()["member_id"]) == (token, member_id)
+    assert again.json()["account_id"] == bob_id
 
     # A second browser logged into the same account gets the very same seat.
     second_browser = enter_client(app)
@@ -277,10 +279,11 @@ def test_rejoin_returns_same_seat_and_token_from_second_browser_and_double_click
     assert back.json()["spectator"] is False
 
     # A brand-new account after the start watches instead of taking a seat.
-    dave, _dave_id = _account(app, admin, "Dave")
+    dave, dave_id = _account(app, admin, "Dave")
     watched = _join(dave, table_id)
     assert watched.status_code == 200, watched.text
     assert watched.json()["spectator"] is True
+    assert watched.json()["account_id"] == dave_id
     assert _join(dave, table_id).json()["token"] == watched.json()["token"]
 
 

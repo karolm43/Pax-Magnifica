@@ -186,6 +186,8 @@ class InviteRequest(BaseModel):
 
 class JoinResponse(BaseModel):
     table_id: str
+    account_id: int
+    """The account that joined, so the browser knows whose seat token this is."""
     member_id: str
     name: str
     token: str
@@ -751,6 +753,7 @@ async def post_join(table_id: str, request: Request) -> JoinResponse:
                 raise HTTPException(status_code=422, detail=str(exc)) from exc
         result = JoinResponse(
             table_id=table_id,
+            account_id=account.id,
             member_id=member.member_id,
             name=member.name,
             token=member.token,
