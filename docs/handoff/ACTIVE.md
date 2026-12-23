@@ -3,7 +3,7 @@ T-0867 (ekran gry w stylu D) zaakceptowany przez użytkownika, na `ui-refactor` 
 
 ## Zrobione
 - `main`: T-0867 + wcześniejsze T-0873, T-0872, T-0837, T-0839, T-0842; decyzje 69-71 w `docs/plans/ui-refactor.md`; `docs/tickets/QUEUE.md` ma sekcję „Paused by the user”.
-- QA na `main`: tsc, eslint, build czyste; vitest 521 plików / 4243 testy; Playwright `network-game`, `solo-game`, `board-rotation`, `tactical-flow` zielone. Teraz orchestrator puszcza `milty-draft` i `opening` — wynik: jego ostatnia wiadomość albo `docs/PROGRESS.md`.
+- QA na `main`: tsc, eslint, build czyste; vitest 521 plików / 4243 testy; Playwright `network-game`, `solo-game`, `board-rotation`, `tactical-flow`, `milty-draft`, `opening` zielone.
 - Nie zrobione: wizualne bazki (`npm run e2e:visual`) niezatwierdzone ponownie po nowym ekranie; audyty window / shell / monkey.
 
 ## Do zrobienia
