@@ -18,6 +18,8 @@ there is a current instruction.
 - **Worktree** `..\pax-game-screen-proto` (branch `ui-refactor`): no reset, clean, stash or branch switch. Merge `main` into it before a designer starts.
 - **Test budget (user, 2026-12-23)**, `README.md` `## Test budget`: Playwright once at the end of a ticket, reviewers run no tests, the full pytest
   suite once per step of `## Order` when its tickets are done. It wins over older wording in a ticket.
+- **No long bot games (user, 2026-12-23)** until `greedy` is checked and improved: no arena or fuzz run over whole games, only the short runs a ticket
+  names. The check is the set of positions from T-0896; the director writes the next `greedy` ticket from its result.
 - One e2e, full pytest or arena run at a time. `cardLore.ts` and `paxLore.ts` belong to the user.
 
 ## Order
@@ -25,15 +27,15 @@ there is a current instruction.
 | Step | Builder | Designer |
 |---|---|---|
 | 1 | T-0881: done | - |
-| 2 | T-0885, then T-0886 beside T-0887 and T-0894 | - |
-| 3 | T-0876, alone in `frontend/src` | - |
-| 4 | T-0840, T-0888, T-0841, T-0884, one after the other | T-0877 |
+| 2 | T-0885: done, then T-0886 beside T-0887, T-0894 and T-0896 | - |
+| 3 | T-0876, alone in `frontend/src`; T-0897 beside it once T-0896 is committed | - |
+| 4 | T-0840, T-0888, T-0841, T-0884, T-0895, one after the other | T-0877 |
 | 5 | T-0889 as soon as T-0877 and T-0888 are committed; it goes before anything left of step 4 | T-0878 |
 | 6 | T-0890, T-0891, T-0892, T-0893 | T-0866 after T-0889, then T-0880, T-0882 |
-| 7 | T-0844; T-0830 step 3 on an evening the user agrees to | - |
+| 7 | T-0844; T-0830 step 3 after the long-games rule above is lifted | - |
 
-Friends play online only after T-0884 and T-0844. Specs: `docs/plans/reaction-windows.md` (T-0885..T-0887, T-0890..T-0893),
-`docs/plans/promises-and-deals.md` (T-0888, T-0889, T-0866), `docs/plans/ui-refactor.md` (designer tickets), `docs/plans/online-beta.md` (T-0840, T-0841, T-0844, T-0884).
+Friends play online only after T-0884, T-0895 and T-0844. The creator of a table keeps full host rights while the user is testing (user, 2026-12-23). Specs: `docs/plans/reaction-windows.md` (T-0885..T-0887, T-0890..T-0893),
+`docs/plans/promises-and-deals.md` (T-0888, T-0889, T-0866), `docs/plans/ui-refactor.md` (designer tickets), `docs/plans/online-beta.md` (T-0840, T-0841, T-0844, T-0884), `docs/plans/bot-architecture.md` (T-0896..T-0898).
 
 ## Active Queue
 
@@ -47,12 +49,15 @@ Two tickets run side by side only when their files are disjoint.
 | T-0886 reaction windows say what happened, what you can play and what follows a pass | builder | T-0885 (parallel with T-0887) | `src/core/{reaction_pause,card_hold,game_state,visibility}.py`, `src/api/web_game.py`, `BHD/{ReactionPauseBanner,HeldPlayBanner,reactionPlayables,windowStory}*`, `AP/{RecentActivity,activityFilter}*`, `frontend/src/entities/data/types.ts` + tests | open |
 | T-0887 Hold returns to a closed window and opens fast; Undo reaches back through bots and the end of the turn | builder | T-0885 (parallel with T-0886) | `docs/rules/{R44,R53}.md`, `src/core/{hold_rewind,player_undo,action_cards}.py`, `src/api/routers/{hold,player_undo,action_cards}.py`, `BHD/{HoldControls,UndoControls}*`, `frontend/src/api/useActionCard.ts` + tests | open |
 | T-0894 own quiet interface sounds, one sound per action; old synth and sound sets removed | builder | T-0881, T-0885 (parallel with T-0886, T-0887) | `assets/extra/sfx/ui/**`, `frontend/src/shared/audio/**`, `frontend/src/domains/battle/battleSound*`, `frontend/src/pages/DevSoundsPage*`, `frontend/src/ds/{overlays.tsx,buttonClass.ts}`, `GS/{StrategyPick,Wheel}*`, `frontend/src/domains/map/components/ActivationConfirm*`, `TechnologyOverlay.tsx`, `RelicRevealWatcher.tsx`, `councilMotion.tsx`, `AbilityPrompts.tsx` (sound calls only), `src/api/routers/audio.py`, `scripts/{ui_sounds,render_ui_sounds}.py` + tests | open |
+| T-0896 moves missing from the bot's list: votes, cargo, retreat, secondary after Perfect Synthesis; `greedy` tested on positions with an obvious move | builder | T-0885 (parallel with T-0886, T-0887, T-0894) | `src/engine/{legal,legal_tactical,legal_strategy}.py`, `src/core/strategic_action.py`, `tests/engine/{test_legal_choices,test_legal_windows}.py`, `+tests/engine/test_greedy_positions.py`, `tests/test_strategic_action.py` | open |
 | T-0876 no icons, emoji or arrows in text, whole game + guard | builder | T-0886, T-0887, T-0894; no other frontend ticket beside it | `frontend/src/**` (icons in text only), `src/core/offer_inputs.py`, `src/core/hooks/{card_labels,card_previews}.py`, `src/core/hooks/factions/ralnel.py` + their tests, `+frontend/src/styles/noPictograms.test.ts`, `frontend/src/ds/STYLE.md` | open |
 | T-0877 big scenes with the same hand: battle, invasion, large production, quick landing; reaction window; top bar with the best use of the planets (T-0883 merged) | designer | T-0876 | `frontend/src/domains/{battle,invasion,production}/**` (look and layout), `BHD/**`, `TacticalActionWindow/**`, `GS/**`, `frontend/src/ds/FullscreenWindow*`, `frontend/e2e/**` selectors, `docs/UI_DECISIONS.md` (a), (h), `frontend/src/ds/STYLE.md` | open |
+| T-0897 `planner`: a copy of greedy that plans an action and keeps to the plan; not in live games | builder | T-0896 (parallel with T-0876; never beside T-0840, whichever is ready first goes first) | `src/engine/compute.py`, `+src/engine/{plan,prescore}.py`, `+src/engine/algorithms/planner.py`, `src/engine/algorithms/greedy.py` (shared helpers), `src/api/bot_runner.py`, `src/arena/{match,report}.py`, `assets/config/engine_config.json`, `docs/rules/R65.md`, `docs/bot/PLAN.md`, `tests/engine/{fuzz,test_compute,test_bot_runner,test_arena}.py`, `+tests/engine/{test_planner,test_plan}.py` | open |
 | T-0840 bot covers a seat disconnected for 2 min, hands it back at once (R65 entry first) | builder | T-0876 (parallel with T-0877) | `docs/rules/R65.md`, `src/core/bot_seat.py`, `+src/api/seat_takeover.py`, `src/api/connection_manager.py`, `src/api/app.py`, `src/api/bot_runner.py`, `src/core/activity.py`, `AP/describeActivity.tsx`, `+tests/test_seat_takeover.py`, `tests/test_activity.py` | open |
 | T-0888 promises and private deals in the engine: promise cards, chat proposals, privacy, Activity | builder | T-0840 (Activity files; parallel with T-0877) | `docs/rules/R47.md`, `+src/core/{promises,proposals}.py`, `src/core/{game_state,settle_labels,save_migrations,chat,transaction_table,visibility,activity}.py`, `+src/api/routers/promises.py`, `src/api/routers/chat.py`, `src/api/{app,web_players,bot_http}.py`, `src/api/schemas/**`, `AP/describeActivity.tsx`, `frontend/src/entities/data/activity.gen.ts` + tests | open |
 | T-0841 finished-games history (server-written) + lobby panel | builder | T-0840, T-0888 (one builder at a time) | `src/api/accounts.py`, `+src/api/game_records.py`, `+src/api/routers/records.py`, `src/api/tables.py`, `+tests/test_game_records.py`, `+frontend/src/domains/account/HistoryPanel.tsx` (+ test), `frontend/src/pages/LobbyPage.tsx` | open |
 | T-0884 seven server gaps closed before friends play online | builder | T-0840, T-0841 | `src/api/{accounts,app,bundle,seats,lobby_draft,__main__}.py`, `src/api/routers/{accounts,audio,game,tables}.py`, `scripts/serve_public.ps1`, `docs/ONLINE_HOSTING.md`, `frontend/src/pages/LobbyPage.tsx`, `frontend/src/domains/game-shell/components/SpectatorPill*` + tests | open |
+| T-0895 second code review: slow client, seat links after a kick, request size, table deleted at its start, test situations stay original | builder | T-0884 | `src/api/{connection_manager,context,commits,state_service,app,seats}.py`, `src/api/routers/{tables,network,lab,bug_report}.py`, `+tests/test_request_limits.py` + tests | open |
 | T-0878 technology screen in the new style, same functions, painted backdrop | designer | T-0877; backdrop delivered: `assets/extra/tech1.jpeg` | `frontend/src/domains/technology/**` (look) | open |
 | T-0889 portrait menu (message, trade, promise, boost), promise cards and proposals on screen | builder | T-0877, T-0888 (parallel with T-0878) | `GS/{Seats,PlayerMenu}*`, `frontend/src/state/appStore.ts`, `TC/{TransactionModal,useTurnActions}*`, `BHD/BoostsButton.tsx` (open state), `frontend/src/domains/chat/**`, `frontend/src/domains/player/components/{PromiseCard,PlayerCardShared}/**`, `frontend/src/api/{boardQueries,useBoardEditor}.ts`, `+frontend/e2e/promises.e2e.ts` | open |
 | T-0866 transaction rebuilt: partner from portrait cards, give / get table with small real cards, promises with a text | designer | T-0878, T-0889 | `TC/{TransactionModal,TradingTable,transactionItems}*`, `BHD/HandCard*`, `CouncilWindow.tsx`, `strategy/cards/Trade.tsx`, `offers/TransactionOfferPrompt*`, `frontend/src/domains/cards/**`, look of `PromiseCard/**` and of proposals in `frontend/src/domains/chat/**`, `+frontend/e2e/trades.e2e.ts` | open |
@@ -62,7 +67,7 @@ Two tickets run side by side only when their files are disjoint.
 | T-0893 Heart of Ixth is used by clicking a die on the 3D table | builder | T-0892 | `frontend/src/domains/dice/**`, `frontend/src/domains/battle/{BattleRelicTools,BattleCenter}*` | open |
 | T-0880 table panels: Objectives and General joined, Player and Players in the style of the game screen | designer | T-0866 | `frontend/src/domains/objectives/**`, `frontend/src/domains/game-shell/components/{GeneralArea,GeneralTechCatalog/**,PlayersTab,mainTabs}*`, `frontend/src/domains/player/components/PlayerTab/**`, `frontend/src/domains/navigation/mainTabStore.ts`, `frontend/src/pages/GameMapPage.tsx`, `frontend/e2e/**` selectors | open |
 | T-0882 from the login to the first round: login, invite, online tables, lobby, game setup (T-0838 merged) | designer | T-0880, T-0841, T-0884 | `frontend/src/domains/setup/**` (look; not `GameIntro*`), `frontend/src/domains/network/LobbyBrowser*`, `frontend/src/pages/{LoginPage,InvitePage,LobbyPage}*`, `frontend/src/domains/account/**` (look), `frontend/src/ds/PageFrame*`, `frontend/e2e/**` selectors, `docs/UI_DECISIONS.md`, `frontend/src/ds/STYLE.md` | open |
-| T-0844 online beta end-to-end (two browsers, invite, table, game, bot cover) | builder | T-0840, T-0882, T-0884; never with another e2e or CPU-heavy run | `scripts/e2e_server.py`, `frontend/e2e/fixtures.ts`, `+frontend/e2e/online-beta.e2e.ts` | open |
+| T-0844 online beta end-to-end (two browsers, invite, table, game, bot cover) | builder | T-0840, T-0882, T-0884, T-0895; never with another e2e or CPU-heavy run | `scripts/e2e_server.py`, `frontend/e2e/fixtures.ts`, `+frontend/e2e/online-beta.e2e.ts` | open |
 | T-0830 wider official bot run, 3 and 4 players (step 3, the rest is done) | orchestrator | T-0885, T-0890, T-0892; a fresh yes from the user; CPU alone | `fuzz_reports/**` (runs only), `docs/audit/2026-12-20/ROW_D_RERUN.md`, `docs/audit/GATE.md` | open |
 
 ## Backlog
@@ -73,7 +78,7 @@ Ideas without a ticket: date - what - who asked.
   first? - T-0867 Round 2, to decide with the user.
 - 2026-12-21 - Agenda phase, status phase and exploration in style D (`docs/plans/ui-refactor.md` step 5b) - after the designer tickets above.
 - 2026-12-20 - Lore of every copy of a card: `actionCardPool` and `deckPiles.entriesFromIds` show one copy's lore only - T-0767 follow-up.
-- 2026-12-19 - "Start from a situation" dev menu (space combat against faction X, agenda Y, card Z in hand) on God-Mode, to test rare cards in 30 s - director.
+- 2026-12-19 - "Start from a situation" dev menu (space combat against faction X, agenda Y, card Z in hand) on God-Mode, to test rare cards in 30 s - director. The card lab ("Try it" in the library) covers 14 action cards, no agendas, no relics (2026-12-23).
 - 2026-12-19 - Conveniences: "your turn" notification in network games, hotkeys (end turn, pass, hand), "why can't I play this" on a greyed card,
   one-click "resume last game" - director.
 - 2026-12-17 - Discordant Stars factions playable in PAX (34 factions with the Blue Reverie reworks); today they are only displayed - user.
@@ -84,4 +89,5 @@ Not picked up until the user says so.
 
 | Ticket | Why parked |
 |---|---|
+| T-0898 long arena run, `planner` against `greedy` | no long bot games until `greedy` is checked and improved (user, 2026-12-23) |
 | T-0148 the 18 remaining faction and relic animations | polish, parked by the user 2026-12-11 |

@@ -1,6 +1,6 @@
 # Stronger bot: build-ready architecture
 
-Status: DRAFT (director, 2026-12-23), waits for the user's yes. No tickets yet.
+Status: APPROVED by the user on 2026-12-23, official rules first. Phase 0 is T-0896, phase 1 is T-0897, its arena gate T-0898 (parked: the user wants no long bot games until `greedy` is checked on the positions of T-0896 and improved).
 Goals, algorithms, sources and learning: `docs/plans/bot-ti4-plan.md`. What the engine already gives: `docs/bot/PLAN.md` section 2.
 Contract between engine and bot: `docs/rules/R65.md`. This file adds what those three lack: modules, data passed between them, order, gates.
 
@@ -28,7 +28,7 @@ Where the documents disagree, the user's later decision (2026-12-02, `bot-ti4-pl
 Unchanged: strict projection only, moves only through `core/`, seed and clock from outside, no rule copied into `engine/`, numbers in
 `engine_config.json`. The live default stays `greedy` at 2 s / 10 s until a new algorithm passes its gate.
 
-Director's defaults, open to the user's veto: official rules first; `greedy` stays as the app tester (explore, novelty) and as the
+Settled with the user on 2026-12-23: official rules first; `greedy` stays as the app tester (explore, novelty) and as the
 yardstick; the new bot is a separate algorithm named `planner`.
 
 ## Solution
@@ -72,7 +72,7 @@ The directories `strategic/`, `operational/`, `tactical/`, `diplomacy/` from `PL
   planned one went through, the plan is dropped.
 - A plan has an anchor: round, own seat, activated system. It is used only while the anchor matches and its next step is among the legal
   moves (or is accepted by the simulation); otherwise the bot plans again. Undo, a loaded save, a restart and a new game therefore need no
-  special case beyond clearing the store on a store swap (`BotRunner.notify`).
+  special case in the plan; the runner also drops all memories when another game is loaded (not in `BotRunner.notify`, which fires after every commit).
 - Dice, a reaction or a new unit in the system after the plan was made also cancel it. Combat decisions are always made afresh.
 - Same observation + memory + seed + iteration budget = same decision.
 
@@ -87,25 +87,25 @@ The directories `strategic/`, `operational/`, `tactical/`, `diplomacy/` from `PL
 
 ### Generator gaps to close first
 
-Found in the audit of 2026-12-23. They change the moves of `greedy` too, so they are fixed before the baseline run.
+Found in the audit of 2026-12-23. They change the moves of `greedy` too, so they are fixed before the first comparison.
 
 | Gap | Where | Checked by the director |
 |---|---|---|
 | Votes: all planets or only the first one, nothing between | `legal.py:747-750` | yes |
 | Secondary with Perfect Synthesis and empty reinforcements: never offered, core allows it | `legal.py:419-420`, `strategic_action.py:929-930`, `:979-986` | yes |
 | Movement variants are cut to 10 before they are validated, cargo choices last | `legal_tactical.py:928-935` | yes |
-| Retreat: only the first token pool, only the default cargo | `legal_tactical.py:1333-1349` | no |
-| Production paid with commodities only when nothing else works | `legal_tactical.py:1103-1119` | no |
-| Only the first Plasma Scoring shooter and the first extra-dice source | `legal_tactical.py:1457-1468`, `:1509-1520`, `:1619-1631` | no |
-| Determinization may deal a card the bot saw leave the game | `simulate.py:404-415` | no, suspected only |
+| Retreat: only the first token pool, only the default cargo | `legal_tactical.py:1333-1349` | yes |
+| Production paid with commodities only when nothing else works | `legal_tactical.py:1103-1119` | yes |
+| Only the first Plasma Scoring shooter and the first extra-dice source | `legal_tactical.py:1457-1468`, `:1509-1520`, `:1619-1631` | yes, small effect: left for phase 5 |
+| Determinization may deal a card the bot saw leave the game | `simulate.py:404-415` | not a fault: written in the code as the last way out of a stall |
 
-The unchecked rows are confirmed, with `rulings` where a rule matters, when the ticket is written.
+T-0896 closes the first five rows.
 
 ## Order and gates
 
 | Phase | Content | Gate |
 |---|---|---|
-| 0 | Generator gaps; baseline run of `greedy` on the fixed generator | no rejected generated move, no stall |
+| 0 | Generator gaps | no rejected generated move, no stall |
 | 1 | Memory, prescore, `planner` | beats `greedy` |
 | 2 | Speed: unit cost and objective progress computed once per position, less repeated projection | same decisions as before at the same iteration budget; bench numbers before and after |
 | 3 | Combat odds and payments | odds agree with fights played in the engine; never pays more than today |
@@ -129,7 +129,7 @@ with the live time limit. A module that does not pass stays switched off or is r
 
 ## Work beside the queue
 
-- Own worktree from `main` after T-0885 is committed; T-0885 changes `bot_runner.py`.
+- T-0885 is committed, so nothing blocks the bot files. Tickets run beside the queue when their files are disjoint.
 - T-0890 to T-0892 change `legal_social.py`, `legal_components.py` and `actions_*`; the bot tickets do not touch those files.
 - Combat odds (phase 3) are checked against fights again after T-0891 and T-0892, which change dice and rerolls.
 
