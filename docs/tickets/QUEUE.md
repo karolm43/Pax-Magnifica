@@ -62,6 +62,9 @@ One line per idea: date - what - who asked. Promoted to a ticket only after the 
   a second request replaces the running game of that table; T-0837 only hides the button - T-0837 Attempt 3, director to ticket.
 - 2026-12-23 - **Before the server goes online (T-0842):** the server accepts a seat token of account A sent with the login cookie of
   account B; the browser avoids it since T-0836, only a server check closes it - T-0836 reviews, director to ticket.
+- 2026-12-23 - **Before the online beta (blocks T-0844):** at a public table the host account holds two seats, an unnamed seat 1 as
+  host and seat 2 as a member, so a real game starts with an empty human seat (backend) - T-0837 Attempt 5, director to ticket.
+- 2026-12-23 - A spectator's "Leave" at a public table opens the LAN lobby list instead of `/lobby` - T-0837 Attempt 5, director to ticket.
 - 2026-12-23 - **Bug, also on `main`:** a card whose window passed with the last step (e.g. Blitz during Build; `hold_seq` from
   `src/core/hold_rewind.py:174`, RULES 53.7) is offered in the Decisions column as "Window open now", and Play there answers 422,
   because `frontend/src/domains/offers/AbilityPrompts.tsx:353` opens the form without `seq`; from the hand it works. Decide: pass
