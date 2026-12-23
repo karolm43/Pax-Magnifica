@@ -3,6 +3,8 @@
 Data: 2026-12-02. Realizacja **po** dodatku PAX ([[pax-dodatek-plan]]).
 Liczby z dopiskiem **(szac.)** to szacunki. Pozostałe pochodzą z pomiarów, danych albo podanych źródeł.
 
+Update 2026-12-23: the order of the work and the findings (weak points of `greedy`, speed, fair comparison) are in `docs/plans/bot-architecture.md`, sections `Findings of 2026-12-23` and `Order and gates`. The speed numbers below are from 2026-12-02 and must be measured again after T-0900.
+
 ---
 
 ## 1. Cel

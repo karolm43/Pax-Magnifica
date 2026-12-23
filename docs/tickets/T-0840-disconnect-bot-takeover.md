@@ -23,20 +23,24 @@ Activity feed. If they never come back, the bot finishes the game for them.
 - Bot seats today: `PlayerState.control_type` + `bot_autonomy`; `src/core/bot_seat.py` is the one place that
   decides "may the engine decide for this seat" (`engine_decides`, `autonomous`, `human_seat_count`). A covered
   seat must be an **autonomous** bot (answers like a person through the same routes, RULES 65.9), so
-  `BotRunner` (`src/api/bot_runner.py:176-179` picks BOT seats) plays it with no new code path.
+  `BotRunner` (`src/api/bot_runner.py:179`, `bot_ids`, picks BOT seats) plays it with no new code path.
 - Rules (house rules, our engine): `docs/rules/R65.md` (bot seats, 65.9) needs a new entry for "covered seat"
   before code. **User decision 2026-12-22** (record it in R65): while covered, the seat counts
   as a **bot** for `human_seat_count` (RULES 54.13 bluff auto-pass) and for AFK strikes (54.12 e).
 - Presence today: `ConnectionManager.disconnect` only drops the socket (`src/api/connection_manager.py:67-69`); no
   per-seat online status. `src/api/presence.py` is the pointer relay (R44) - unrelated, do not mix.
 - Timing: no server timers exist; deadlines are settled lazily under the game lock (`settle_due`,
-  `src/api/app.py:485-491`) with `ctx.service.now()`; the bot runner loop ticks too. Use the same: record
+  `src/api/app.py:819`) with `ctx.service.now()`; the bot runner loop ticks too. Use the same: record
   `disconnected_at` per seat, settle "2 minutes passed" on the next tick / request. Injected clock only.
 - No double move across the switch: the bot's move and the returning human's move race - reuse the stale-seq
   refusal (`X-Expected-Seq`, T-0813, `bot_runner.py`).
 - The switch is a state change, so it goes through `StateService` (commit + broadcast) and reaches the Activity feed:
   `src/core/activity.py` + `frontend/src/domains/game-shell/components/ActivityPanel/describeActivity.tsx` +
   `tests/test_activity.py` (guard `tests/test_activity_contract.py`).
+- **Nobody connected (user decision 2026-12-23)**: bots cover a seat only while at least one human player of the table is connected. When the
+  last one drops, the game waits: no new cover, and the bots do not move, neither covered seats nor ordinary bot seats, until a player
+  comes back. A spectator does not count as a player. Record it in R65 with the entry above.
+- The AFK strikes of 54.12 e were removed by T-0885; only the 54.13 part of the older decision still applies.
 - Human seats in a local (non-public) game: same behaviour only when network mode is on; solo games never switch.
 
 ## Steps
@@ -51,13 +55,13 @@ Activity feed. If they never come back, the bot finishes the game for them.
    (tick settles takeovers) - wiring.
 5. `src/core/activity.py`, `describeActivity.tsx` - `seat_covered_by_bot` / `seat_returned` facts and headlines.
 6. `+tests/test_seat_takeover.py` - disconnect -> 1:59 no change -> 2:00 covered -> bot moves -> reconnect ->
-   human at once; a reconnect at 1:59 cancels; no double move when the human acts while the bot submits; solo game
+   human at once; a reconnect at 1:59 cancels; everybody gone -> no cover and no bot move, the first one back -> the game goes on; no double move when the human acts while the bot submits; solo game
    never switches. `tests/test_activity.py` + the describeActivity test - the two new facts.
 
 ## Done when
 
 - Observable behaviour: a dropped player's seat is played by a bot after 2 minutes and returned on reconnect;
-  the feed says so.
+  the feed says so. With no player connected the game stands still.
 - Test: `tests/test_seat_takeover.py`, `tests/test_activity.py` pass.
 - Guard: `tests/test_activity_contract.py`, `tests/engine/test_bot_runner.py`, the bot-seat tests stay green.
 

@@ -58,7 +58,7 @@ opens in its original state. Nothing changes for a normal player.
    large = 413, too slow = 408, both with a readable sentence.
 5. `src/api/seats.py`: rotation keeps player and seat link together, so kick, block and table deletion end the new link too.
 6. `src/api/routers/tables.py`: the phase is checked again inside the lock. `src/api/routers/network.py`: the spectator gets the account.
-7. `src/api/routers/lab.py`, `src/api/routers/bug_report.py`: play on a fresh copy; the original file never changes and the copy does not
+7. `src/api/routers/lab.py`, `src/api/routers/bug_report.py`, `src/api/bug_reports.py`: play on a fresh copy; the original file never changes and the copy does not
    show up as one of the user's saves.
 8. A test for each point in the files named in `## QA`; new file `+tests/test_request_limits.py` for step 4.
 
