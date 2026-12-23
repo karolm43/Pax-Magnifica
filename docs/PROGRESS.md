@@ -692,6 +692,6 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 ## 2026-12-23 - T-0873 planet Ragh in a payment, card from a just-passed window
 
 - Planet Ragh (and Emelpar) is drawn as a planet in payments, not as the note or relic that shares its id: `describeOption` checks `meta.planet` before treating an option as a card. A card whose window just passed (for example Blitz) sends `hold_seq` when played from the Decisions panel, so the play is no longer treated as late.
-- Result (`fbd31193`), ticket `docs/tickets/T-0873-ragh-tile-and-passed-window-card.md`: `frontend/src/components/BottomHandDock/reactionReady.ts`, `frontend/src/domains/offers/{AbilityPrompts,DecisionPickers,HandReactionPrompts}.tsx`, tests (`reactionPlayables.test.ts`, `PaymentTiles.test.tsx`, `decisionVisible.test.tsx`), `docs/tickets/QUEUE.md`.
+- Result (`fbd31193`), ticket `docs/tickets/T-0873-ragh-tile-and-passed-window-card.md`: `frontend/src/domains/game-shell/components/BottomHandDock/reactionReady.ts`, `frontend/src/domains/offers/{AbilityPrompts,DecisionPickers,HandReactionPrompts}.tsx`, tests (`reactionPlayables.test.ts`, `PaymentTiles.test.tsx`, `decisionVisible.test.tsx`), `docs/tickets/QUEUE.md`.
 - QA: tsc and eslint clean, Vitest 51 files / 324 tests passed, both reviews APPROVE. Skipped: Playwright, a try in a live game, backend QA (no backend change).
 - Next: T-0874 (Expedition button) after T-0867 is merged.
