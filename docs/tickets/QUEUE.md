@@ -62,6 +62,12 @@ One line per idea: date - what - who asked. Promoted to a ticket only after the 
   a second request replaces the running game of that table; T-0837 only hides the button - T-0837 Attempt 3, director to ticket.
 - 2026-12-23 - **Before the server goes online (T-0842):** the server accepts a seat token of account A sent with the login cookie of
   account B; the browser avoids it since T-0836, only a server check closes it - T-0836 reviews, director to ticket.
+- 2026-12-23 - **Bug, also on `main`:** a card whose window passed with the last step (e.g. Blitz during Build; `hold_seq` from
+  `src/core/hold_rewind.py:174`, RULES 53.7) is offered in the Decisions column as "Window open now", and Play there answers 422,
+  because `frontend/src/domains/offers/AbilityPrompts.tsx:353` opens the form without `seq`; from the hand it works. Decide: pass
+  `seq` and say that the window has just passed, or offer such cards in the hand only - T-0867 Round 3, director to ticket.
+- 2026-12-23 - Offers in the Decisions column follow the server's order, so a required one can wait behind optional ones
+  ("+3 more"); should required ones come first? - T-0867 Round 2, director to decide with the user.
 - 2026-12-19 - "Start from a situation" dev menu (space combat vs faction X, agenda Y, card Z in hand) built on
   God-Mode, to test rare cards in 30 s - director proposal, after the first full game.
 - 2026-12-19 - Player conveniences to verify then ticket: "your turn" notification (sound / tab title) in network
@@ -123,7 +129,7 @@ Every other builder ticket stays on Muse Ember with DeepSeek reviews.
 | T-0835 lobby API: tables create / list / join / leave, public / private, table host hand-over, lobby chat, online list | builder | T-0834 | `src/api/accounts.py`, `+src/api/routers/tables.py`, `src/api/tables.py`, `+tests/test_tables_api.py` | done (user decision 2026-12-22: two rare findings carried over to T-0871; backend restart needed) |
 | T-0836 frontend plumbing: account session, table id on requests + WebSocket, API hooks | builder | T-0835 | `frontend/src/api/actorIdentity.ts` (+ test), `+frontend/src/domains/account/accountApi.ts`, `+frontend/src/domains/account/tablesApi.ts` (+ tests), `frontend/src/domains/network/useBackendPush.ts` (+ test) (+ `src/api/routers/tables.py`, `tests/test_tables_api.py`) | done (join answer carries `account_id`; backend restart needed) |
 | T-0871 lobby leftovers from the T-0835 review: expired spectator frees the slot, blocking a player during a table close always sticks | builder | T-0835 | `src/api/seats.py`, `src/api/tables.py`, `src/api/routers/tables.py`, `tests/test_tables_api.py` (+ `src/api/{app,accounts,connection_manager}.py`) | done (backend restart needed; known limit: a password reset on an already closed table leaves its seat in the save) |
-| T-0837 login / invite registration / lobby screens - logic on DS primitives | builder | T-0836, T-0871 | `+frontend/src/pages/{LoginPage,InvitePage,LobbyPage}.tsx` (+ tests), `frontend/src/domains/account/**`, `frontend/src/main.tsx`, `frontend/src/pages/MainMenu.tsx` | open |
+| T-0837 login / invite registration / lobby screens - logic on DS primitives | builder | T-0836, T-0871 | `+frontend/src/pages/{LoginPage,InvitePage,LobbyPage}.tsx` (+ tests), `frontend/src/domains/account/**`, `frontend/src/main.tsx`, `frontend/src/pages/MainMenu.tsx` | open (Attempt 5 by Opus, user decision 2026-12-23) |
 | T-0839 admin screens (invites, accounts, close tables) | builder | T-0837 | `+frontend/src/domains/account/AdminPanel.tsx` (+ test), `frontend/src/pages/LobbyPage.tsx` | open |
 | T-0838 login / invite / lobby look (designer) | designer | T-0837, T-0839, T-0867 accepted (uses the style picked in T-0869); one designer at a time | `frontend/src/pages/{LoginPage,InvitePage,LobbyPage}.*`, `frontend/src/domains/account/**` (look only) + designer authority | open |
 | T-0840 bot covers a seat disconnected for 2 min, hands it back at once (R65 entry first) | builder | T-0834, T-0835, T-0821, T-0823 (Activity files); T-0867 merged (both edit `describeActivity.tsx`) | `docs/rules/R65.md`, `src/core/bot_seat.py`, `+src/api/seat_takeover.py`, `src/api/connection_manager.py`, `src/api/app.py`, `src/api/bot_runner.py`, `src/core/activity.py`, `describeActivity.tsx`, `+tests/test_seat_takeover.py`, `tests/test_activity.py` | open |
