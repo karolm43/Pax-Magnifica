@@ -71,17 +71,44 @@ body {
   background: rgb(var(--ds-accent-rgb) / 0.35);
 }
 
+/*
+ * T-0872: both roots are a measurable 1px box (Floating UI derives the UI-zoom scale from the
+ * offsetParent's rect/offsetSize; at height 0 its Y scale fell back to 1 and client px landed in
+ * a layout-px transform), taken out of flow (absolute at the document top) so they add no height
+ * — and no scrollbar — to pages exactly one window high. The roots catch no clicks themselves;
+ * their direct children opt back in below with a zero-specificity rule, so any surface's own
+ * `pointer-events` class rule beats it at any stylesheet order (dev or production bundle): the
+ * tutorial rings/line keep their `none`, and callouts/scenes keep their `auto`. Base UI puts its
+ * own wrapper div (`data-base-ui-portal`) directly under the root, so dialog internals sit
+ * deeper: `.modalInner` is not a direct child and keeps its own `none` rule over the inherited
+ * `auto` (outside clicks reach the backdrop).
+ */
 /* Modal layer (Modals, Drawers, Popovers, Tooltips): above the hand dock. */
 #ds-portal-root {
-  position: relative;
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  pointer-events: none;
   z-index: var(--z-app-modal, 3500);
 }
 
 /* Scene layer (FullscreenWindow scenes: battle, exploration, invasion, relic, setup): below the
    hand dock so the hand stays visible and playable during a battle, above the map UI. */
 #ds-scene-portal-root {
-  position: relative;
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  pointer-events: none;
   z-index: var(--z-scene-portal, 3000);
+}
+
+:where(#ds-portal-root) > *,
+:where(#ds-scene-portal-root) > * {
+  pointer-events: auto;
 }
 
 /* hiddenFrom / visibleFrom. Only the sm breakpoint is used; add a pair here

@@ -51,6 +51,8 @@ function ensurePortalRoot(id: string, cached: HTMLElement | null): HTMLElement |
     root.id = id;
     document.body.appendChild(root);
   }
+  // T-0872: the measurable-box styling of the roots lives in `base.css` (absolute, 1px high,
+  // click-through) so Floating UI can derive the UI-zoom scale from their rect/offsetSize.
   return root;
 }
 
@@ -74,15 +76,6 @@ export type FloatingPosition =
 function toSideAlign(position: FloatingPosition) {
   const [side, align] = position.split("-") as ["top" | "bottom" | "left" | "right", "start" | "end" | undefined];
   return { side, align: align ?? ("center" as const) };
-}
-
-function mergeRefs<T>(...refs: (Ref<T> | undefined)[]) {
-  return (value: T | null) => {
-    for (const ref of refs) {
-      if (typeof ref === "function") ref(value);
-      else if (ref && typeof ref === "object") (ref as { current: T | null }).current = value;
-    }
-  };
 }
 
 type Slot = "root" | "inner" | "overlay" | "content" | "header" | "title" | "body" | "close";
@@ -477,7 +470,15 @@ export function Drawer({
  * Controlled by `opened`. The target is any element; it is used as the
  * positioning anchor, so the caller keeps its own click handling. */
 
-type PopoverCtx = { anchor: HTMLElement | null; setAnchor: (el: HTMLElement | null) => void };
+type PopoverCtx = {
+  /** Anchor synced into state (only once a dropdown has mounted, see PopoverRoot). */
+  anchor: HTMLElement | null;
+  /** Latest target node, written by the stable target ref without a state update. */
+  anchorRef: { current: HTMLElement | null };
+  setAnchor: (el: HTMLElement | null) => void;
+  /** Enables the anchor state and syncs it from `anchorRef` (called when a dropdown mounts). */
+  syncAnchor: () => void;
+};
 const PopoverContext = createContext<PopoverCtx | null>(null);
 
 export type PopoverProps = {
@@ -508,38 +509,61 @@ export type PopoverProps = {
 type PopoverOwnProps = Omit<PopoverProps, "children">;
 const PopoverOptions = createContext<PopoverOwnProps | null>(null);
 
+/**
+ * Context providers only (T-0872 attempt 2): the Base UI root lives in `PopoverDropdown`, so a
+ * consumer that renders no dropdown yet (SmoothPopover while dormant) pays no Base UI hooks, and
+ * the anchor state stays untouched until a dropdown mounts and syncs it. The target ref writes
+ * `anchorRef` only, through a stable callback, so mounting or re-rendering a closed popover
+ * causes no state update and no ref detach/attach churn.
+ */
 function PopoverRoot({ children, ...options }: PopoverProps) {
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-  const { opened, onChange, onClose, closeOnClickOutside = true, closeOnEscape = true } = options;
+  const [anchor, setAnchorState] = useState<HTMLElement | null>(null);
+  const anchorRef = useRef<HTMLElement | null>(null);
+  const syncedRef = useRef<HTMLElement | null>(null);
+  const enabledRef = useRef(false);
+  const setAnchor = useCallback((el: HTMLElement | null) => {
+    anchorRef.current = el;
+    if (enabledRef.current && syncedRef.current !== el) {
+      syncedRef.current = el;
+      setAnchorState(el);
+    }
+  }, []);
+  const syncAnchor = useCallback(() => {
+    enabledRef.current = true;
+    const el = anchorRef.current;
+    if (syncedRef.current !== el) {
+      syncedRef.current = el;
+      setAnchorState(el);
+    }
+  }, []);
+  const ctx = useMemo<PopoverCtx>(
+    () => ({ anchor, anchorRef, setAnchor, syncAnchor }),
+    [anchor, setAnchor, syncAnchor],
+  );
   return (
-    <PopoverContext value={{ anchor, setAnchor }}>
-      <PopoverOptions value={options}>
-        <BasePopover.Root
-          open={opened}
-          onOpenChange={(open, details) => {
-            if (open) return;
-            if (details.reason === "outside-press") {
-              if (!closeOnClickOutside) return;
-              const target = details.event?.target as Node | null;
-              if (target && anchor?.contains(target)) return;
-            }
-            if (details.reason === "escape-key" && !closeOnEscape) return;
-            onChange?.(false);
-            onClose?.();
-          }}
-        >
-          {children}
-        </BasePopover.Root>
-      </PopoverOptions>
+    <PopoverContext value={ctx}>
+      <PopoverOptions value={options}>{children}</PopoverOptions>
     </PopoverContext>
   );
 }
 
 function PopoverTarget({ children }: { children: ReactNode; refProp?: string }) {
   const ctx = useContext(PopoverContext);
-  if (!ctx || !isValidElement(children)) return <>{children}</>;
-  const child = children as ReactElement<{ ref?: Ref<HTMLElement> }>;
-  return cloneElement(child, { ref: mergeRefs(child.props.ref, ctx.setAnchor) });
+  const valid = isValidElement(children);
+  const childRef = valid ? (children as ReactElement<{ ref?: Ref<HTMLElement> }>).props.ref : undefined;
+  const setAnchor = ctx?.setAnchor;
+  // Stable unless the child's own ref identity changes: parent re-renders must not detach/attach.
+  const mergedRef = useCallback(
+    (el: HTMLElement | null) => {
+      if (typeof childRef === "function") childRef(el);
+      else if (childRef && typeof childRef === "object")
+        (childRef as { current: HTMLElement | null }).current = el;
+      setAnchor?.(el);
+    },
+    [childRef, setAnchor],
+  );
+  if (!ctx || !valid) return <>{children}</>;
+  return cloneElement(children as ReactElement<{ ref?: Ref<HTMLElement> }>, { ref: mergedRef });
 }
 
 export type PopoverDropdownProps = {
@@ -556,29 +580,64 @@ export type PopoverDropdownProps = {
 function PopoverDropdown({ children, className, style, p, unstyled, ...props }: PopoverDropdownProps) {
   const ctx = useContext(PopoverContext);
   const options = useContext(PopoverOptions) ?? ({ opened: false } as PopoverOwnProps);
-  const { position = "bottom", offset = 8, withArrow, width, shadow = "md", zIndex = "var(--z-smooth-popover, 4000)", radius: r } = options;
+  const {
+    opened,
+    onChange,
+    onClose,
+    closeOnClickOutside = true,
+    closeOnEscape = true,
+    position = "bottom",
+    offset = 8,
+    withArrow,
+    width,
+    shadow = "md",
+    zIndex = "var(--z-smooth-popover, 4000)",
+    radius: r,
+  } = options;
+  const syncAnchor = ctx?.syncAnchor;
+  // Mounting a dropdown is what arms the anchor state (SmoothPopover stays dormant until then).
+  useLayoutEffect(() => {
+    syncAnchor?.();
+  }, [syncAnchor]);
   const { side, align } = toSideAlign(position);
-  const targetWidth = width === "target" ? ctx?.anchor?.offsetWidth : width;
+  // State once synced; before that (first render after the ref attached) read the ref directly.
+  const anchorEl = ctx?.anchor ?? ctx?.anchorRef.current ?? null;
+  const targetWidth = width === "target" ? anchorEl?.offsetWidth : width;
   return (
-    <BasePopover.Portal container={getPortalRoot()}>
-      <BasePopover.Positioner anchor={ctx?.anchor} side={side} align={align} sideOffset={offset} collisionPadding={8} style={{ zIndex }}>
-        <BasePopover.Popup
-          {...props}
-          initialFocus={false}
-          className={cx(unstyled ? classes.popoverBare : classes.popover, className)}
-          style={{
-            width: targetWidth,
-            padding: p !== undefined ? spacing(p) : undefined,
-            boxShadow: unstyled ? undefined : `var(--ds-shadow-${shadow})`,
-            borderRadius: r !== undefined ? radius(r) : undefined,
-            ...style,
-          }}
-        >
-          {withArrow && !unstyled ? <BasePopover.Arrow className={classes.popoverArrow} /> : null}
-          {children}
-        </BasePopover.Popup>
-      </BasePopover.Positioner>
-    </BasePopover.Portal>
+    <BasePopover.Root
+      open={opened}
+      onOpenChange={(open, details) => {
+        if (open) return;
+        if (details.reason === "outside-press") {
+          if (!closeOnClickOutside) return;
+          const target = details.event?.target as Node | null;
+          if (target && anchorEl?.contains(target)) return;
+        }
+        if (details.reason === "escape-key" && !closeOnEscape) return;
+        onChange?.(false);
+        onClose?.();
+      }}
+    >
+      <BasePopover.Portal container={getPortalRoot()}>
+        <BasePopover.Positioner anchor={anchorEl} side={side} align={align} sideOffset={offset} collisionPadding={8} style={{ zIndex }}>
+          <BasePopover.Popup
+            {...props}
+            initialFocus={false}
+            className={cx(unstyled ? classes.popoverBare : classes.popover, className)}
+            style={{
+              width: targetWidth,
+              padding: p !== undefined ? spacing(p) : undefined,
+              boxShadow: unstyled ? undefined : `var(--ds-shadow-${shadow})`,
+              borderRadius: r !== undefined ? radius(r) : undefined,
+              ...style,
+            }}
+          >
+            {withArrow && !unstyled ? <BasePopover.Arrow className={classes.popoverArrow} /> : null}
+            {children}
+          </BasePopover.Popup>
+        </BasePopover.Positioner>
+      </BasePopover.Portal>
+    </BasePopover.Root>
   );
 }
 

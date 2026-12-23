@@ -41,6 +41,7 @@ function press(element: HTMLElement) {
 describe("Token — hover details keep the first press", () => {
   afterEach(() => {
     vi.useRealTimers();
+    forwardClickBelow.mockClear();
   });
 
   it("forwards a press that started before the 500 ms details opened", () => {
@@ -76,6 +77,66 @@ describe("Token — hover details keep the first press", () => {
     await user.click(token());
 
     expect(forwardClickBelow).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(RULE_TEXT)).toBeNull();
+  });
+
+  it("opens nothing on a fast pass that leaves during the first hover", () => {
+    vi.useFakeTimers();
+    renderToken();
+
+    // The node under the pointer when it enters. Arming used to remount it, so a
+    // leave dispatched to this node (the only one the pointer ever touched) was
+    // lost with the node and the pending timer opened the card anyway (T-0872).
+    const entered = token();
+    fireEvent.mouseOver(entered);
+
+    // The span must survive arming: it is the node a later leave is delivered to.
+    expect(entered.isConnected).toBe(true);
+    expect(token()).toBe(entered);
+
+    // The pointer leaves well before the 500 ms delay elapses.
+    fireEvent.mouseLeave(entered);
+    act(() => {
+      vi.advanceTimersByTime(1_200);
+    });
+
+    expect(screen.queryByText(RULE_TEXT)).toBeNull();
+  });
+
+  it("closes the rule card when the pointer leaves after a normal hover", () => {
+    vi.useFakeTimers();
+    renderToken();
+
+    fireEvent.mouseOver(token());
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
+    expect(screen.getByText(RULE_TEXT)).toBeInTheDocument();
+
+    fireEvent.mouseLeave(token());
+    expect(screen.queryByText(RULE_TEXT)).toBeNull();
+
+    // Nothing reopens it afterwards.
+    act(() => {
+      vi.advanceTimersByTime(1_200);
+    });
+    expect(screen.queryByText(RULE_TEXT)).toBeNull();
+  });
+
+  it("clears the hover timer when unmounted during the delay", () => {
+    vi.useFakeTimers();
+    const { unmount } = render(<Token tokenId="frontier" x={0} y={0} zIndex={1} />);
+
+    fireEvent.mouseOver(token());
+    // The 500 ms timer is pending; unmounting must clear it, not fire it on a dead component.
+    expect(vi.getTimerCount()).toBe(1);
+
+    unmount();
+    expect(vi.getTimerCount()).toBe(0);
+
+    act(() => {
+      vi.advanceTimersByTime(1_200);
+    });
     expect(screen.queryByText(RULE_TEXT)).toBeNull();
   });
 

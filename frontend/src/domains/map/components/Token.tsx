@@ -143,10 +143,12 @@ function TokenWithInfo({
 }) {
   const [opened, setOpened] = useState(false);
   /*
-   * Mount the popover wrapper as soon as the pointer enters, not on the first
-   * open: the details are timed (500 ms), and mounting them mid-press remounts
-   * the token's span, so the browser drops the click. A one-way latch — many
-   * tokens sit closed on the map and must not pay for a wrapper until touched.
+   * Arm the popover as soon as the pointer enters, not on the first open: the
+   * details are timed (500 ms), and the wrapper must be mounted before a press
+   * can complete (T-0070). `SmoothPopover` keeps the token's span the same DOM
+   * node across the arming (T-0872), so a leave during the first hover always
+   * fires `mouseleave` on the live node and clears the timer. A one-way latch —
+   * many tokens sit closed on the map and must not pay for a wrapper until touched.
    */
   const [armed, setArmed] = useState(false);
   const timer = useRef<number | undefined>(undefined);

@@ -7,7 +7,7 @@ type SmoothPopoverProps = Omit<PopoverProps, "children"> & {
   opened: boolean;
   onChange: (opened: boolean) => void;
   /**
-   * Mount the popover wrapper on the first render instead of on its first open.
+   * Mount the dropdown wrapper on the first render instead of on its first open.
    *
    * Without it the wrapper only appears when the popover first opens, which
    * changes the element type around `children`: React unmounts the target and
@@ -21,8 +21,10 @@ type SmoothPopoverProps = Omit<PopoverProps, "children"> & {
 
 /**
  * True until the popover is first opened. A game mounts hundreds of these
- * closed, and a mounted popover costs positioning hooks, a portal and effects
- * even when nothing is shown, so until then only the target renders.
+ * closed, and a mounted dropdown costs positioning hooks, a portal and effects
+ * even when nothing is shown, so until then only the target renders. The ds
+ * Popover root itself is context-only now (its Base UI root lives in the
+ * dropdown), so a dormant SmoothPopover mounts no Base UI at all.
  */
 const DormantContext = createContext(false);
 
@@ -39,10 +41,12 @@ function SmoothPopoverBase({
   if (opened && !armedOnce) setArmedOnce(true);
   const armed = alwaysArmed || armedOnce;
 
-  if (!armed) {
-    return <DormantContext value={true}>{children}</DormantContext>;
-  }
-
+  // T-0872: the ds Popover root and every element around `children` are the same in the
+  // dormant and armed states, so the target keeps its DOM node across the transition. When
+  // the dormant branch returned the children bare and the armed branch wrapped them in the
+  // Popover, React remounted the target: a pointer that had already left never fired
+  // `mouseleave` on the removed node, nobody cleared a pending hover timer, and the card
+  // opened and stayed. Only the dropdown (a sibling subtree) mounts once armed.
   return (
     <Popover
       position={position}
@@ -52,14 +56,14 @@ function SmoothPopoverBase({
       zIndex="var(--z-smooth-popover)"
       {...props}
     >
-      {children}
+      <DormantContext value={!armed}>{children}</DormantContext>
     </Popover>
   );
 }
 
 function SmoothPopoverTarget({ children }: { children: ReactNode }) {
-  const dormant = useContext(DormantContext);
-  if (dormant) return children;
+  // Always the ds target (it only clones the child with a stable anchor ref): same component,
+  // same position in the tree, so the child node survives the dormant -> armed transition.
   return <Popover.Target>{children}</Popover.Target>;
 }
 
