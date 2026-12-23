@@ -142,6 +142,9 @@ class BattleRetreat(ActionBase):
     # when the route requires the decision.
     cargo: tuple[RetreatCargoItem, ...] | None = None
     token_pool: str | None = None
+    # The Ion Storm wormhole choice (``POST /tactical/battle/retreat``): both values are
+    # offered when the destination goes through a storm system with its own wormhole.
+    ion_storm_token: bool | None = None
 
 
 # --- Space Cannon Offense (RULES.md 38) ------------------------------------------------------
@@ -454,6 +457,7 @@ HANDLERS: dict[str, tuple[Guard | None, Apply]] = {
                 else None
             ),
             token_pool=a.token_pool,
+            ion_storm_token=a.ion_storm_token,
         ),
     ),
     "space_cannon_fire": (claimed("Space Cannon fire"), _sc_fire),

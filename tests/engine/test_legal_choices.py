@@ -20,6 +20,7 @@ from typing import Any
 import pytest
 
 from src.core import (
+    agenda_phase,
     board_graph,
     capacity,
     card_draw,
@@ -37,10 +38,12 @@ from src.core import (
 )
 from src.core.battle_units import CombatUnit
 from src.core.game_state import (
+    AgendaPhaseState,
     GameState,
     InvasionPhase,
     InvasionState,
     Phase,
+    PlayerState,
     StatusPhaseState,
     StatusStep,
     StrategyResolution,
@@ -50,6 +53,7 @@ from src.core.game_state import (
     TransactionTable,
     WindowType,
 )
+from src.core.hex_grid import HexGrid
 from src.core.map_string import is_mecatol_system
 from src.core.registry import StaticDataRegistry
 from src.core.strategy_cards import leadership
@@ -1894,3 +1898,338 @@ def test_norr_supremacy_offer_answers_a_multi_select_prerequisite_skip(
 
     assert "ff2" in after.players[pid].technologies
     assert after.pending_window is None
+
+
+# ------------------------------------------------------------------ T-0896: missing sensible moves
+
+def _planet_by_influence(registry: StaticDataRegistry, want: int, used: set[str]) -> str:
+    empty = GameState()
+    for planet_id in sorted(registry.planets):
+        if planet_id not in used and planet_stats.influence_of(empty, registry, planet_id) == want:
+            used.add(planet_id)
+            return planet_id
+    raise AssertionError(f"no planet with influence {want}")
+
+
+def _voting_state(
+    registry: StaticDataRegistry,
+    pid_values: dict[str, list[int]],
+    *,
+    p3_votes: bool = False,
+) -> GameState:
+    """A vote on ``minister_antiquities`` (speaker p2): p3 abstains (or, with
+    ``p3_votes``, votes ``p2`` with its planet), then p1 votes."""
+    used: set[str] = set()
+    owners: dict[str, str] = {}
+    for pid, values in pid_values.items():
+        for value in values:
+            owners[_planet_by_influence(registry, value, used)] = pid
+    state = GameState(
+        phase=Phase.AGENDA,
+        round_number=3,
+        seating_order=["p1", "p2", "p3"],
+        speaker_id="p2",
+        active_player_id="p2",
+        custodians_removed=True,
+        players={p: PlayerState(player_id=p, color=p) for p in ("p1", "p2", "p3")},
+        agenda=AgendaPhaseState(),
+    )
+    state.decks.agenda_deck = ["minister_antiquities"]
+    state.decks.agenda_deck_seeded = True
+    state.systems["101"] = SystemState(position="101", system_id="1", planet_owners=owners)
+    revealed = agenda_phase.reveal_agenda(state, registry, "p2")
+    if p3_votes:
+        p3_planet = next(planet for planet, owner in owners.items() if owner == "p3")
+        return agenda_phase.cast_vote(revealed, registry, "p3", "p2", [p3_planet])
+    return agenda_phase.abstain(revealed, registry, "p3")  # p1 votes next
+
+
+def test_vote_offers_each_single_planet_value() -> None:
+    """Planets worth 1, 4 and 6: a vote with exactly one 4 (and one 1) is on the list -
+    before, only the first (strongest) planet alone was offered."""
+    registry = StaticDataRegistry()
+    state = _voting_state(registry, {"p1": [1, 4, 6], "p2": [2], "p3": [3]})
+    grid = HexGrid()
+    grid.place_system("101", "1")
+    grid.build_edges()
+    ctx = act.EngineContext(registry=registry, grid=grid, now=1_000_000.0)
+
+    candidates = legal_actions(observe(state, ctx, "p1"), ctx)
+
+    assert isinstance(candidates[0], act.AgendaAbstain)  # the safe default stays first
+    votes = [a for a in candidates if isinstance(a, act.AgendaVote)]
+    singles = [a for a in votes if len(a.planets) == 1]
+    values = {planet_stats.influence_of(state, registry, a.planets[0]) for a in singles}
+    assert values == {1, 4, 6}
+    assert any(
+        len(a.planets) == 1
+        and planet_stats.influence_of(state, registry, a.planets[0]) == 4
+        for a in votes
+    ), "no vote spending exactly one 4-influence planet"
+    for action in candidates:  # every offered vote is accepted by the referee
+        apply_and_settle(state, ctx, action)
+
+
+def test_large_fleet_move_keeps_its_cargo_choices(
+    table: BotTable, base: GameState, pid: str
+) -> None:
+    """Five ship types with fighters and ground forces: the cargo variants (ground forces
+    only, leave one behind) survive the variant cap - they used to stand last and be cut
+    before they were ever checked."""
+    state = _action_state(base, pid)
+    home = state.players[pid].home_position
+    assert home is not None
+    grid = table.ctx().grid
+    target = sorted(grid.neighbors(home))[0]
+    if target not in state.systems:
+        state.systems[target] = SystemState(
+            position=target, system_id=grid.system_id_at(target)
+        )
+    state.active_system = target
+    state.tactical_step = TacticalStep.MOVEMENT
+    system = state.systems[home]
+    system.space_units.setdefault(pid, {}).update(
+        {
+            "carrier": 1,
+            "cruiser": 2,
+            "destroyer": 2,
+            "dreadnought": 2,
+            "flagship": 1,
+            "fighter": 3,
+        }
+    )
+    for planet in sorted(p for p, owner in system.planet_owners.items() if owner == pid):
+        system.planet_units.setdefault(planet, {})[pid] = {"infantry": 3}
+
+    candidates = _checked(table, state, pid)
+    moves = [a for a in candidates if isinstance(a, tac.TacticalMove)]
+    whole = moves[0].ships
+
+    assert moves[0].cargo == ()  # the whole fleet without cargo stays the first move
+    assert any(
+        move.cargo
+        and dict(move.ships) == whole
+        and all(item.base_type != "fighter" for item in move.cargo)
+        for move in moves
+    ), "no ground-forces-only cargo for the whole fleet"
+    assert any(
+        move.cargo
+        and dict(move.ships) == whole
+        and any(item.base_type == "fighter" for item in move.cargo)
+        and any(
+            item.from_zone != "space"
+            and item.count
+            < system.planet_units.get(item.from_zone, {}).get(pid, {}).get(item.base_type, 0)
+            for item in move.cargo
+        )
+        for move in moves
+    ), "no leave-one-ground-force cargo for the whole fleet"
+
+
+def test_perfect_synthesis_secondary_offers_sheet_pool_follows(
+    table: BotTable, base: GameState, pid: str
+) -> None:
+    """Empty reinforcements, tokens on the sheet: "follow" is offered with each usable
+    pool (62.15) and core accepts every candidate."""
+    state = _action_state(base, pid)
+    player = state.players[pid]
+    player.cc_reinf = 0
+    player.tactical_cc, player.fleet_cc, player.strategic_cc = 2, 0, 1
+    player.relics = [relic for relic in player.relics if relic != "emelpar"]
+    owned = _owned_planets(state, pid)
+    player.exhausted_planets = list(owned)
+    strategic_action.begin_strategize_secondary(
+        state, pid, 2, from_reinforcements=True  # Diplomacy secondary
+    )
+
+    candidates = _checked(table, state, pid)
+
+    assert candidates[0] == act.StrategySecondary(player_id=pid, execute=False)
+    pools = {
+        payload.get("token_pool") for payload in _execute_payloads(candidates)
+    }
+    assert {"tactical", "strategic"} <= pools
+    assert "fleet" not in pools
+
+
+def test_perfect_synthesis_empty_sheet_pass_is_offered(
+    table: BotTable, base: GameState, pid: str
+) -> None:
+    """Empty reinforcements AND an empty sheet: no "follow" can be paid, so the pass is the
+    answer (Strategize must-resolve is lifted) and the game goes on. No card creates this
+    state today (Strategize sets must_resolve, Perfect Synthesis sets from_reinforcements,
+    never both); the combination is pinned so a must-resolve player is never left without
+    an answer if a card ever combines them."""
+    state = _action_state(base, pid)
+    player = state.players[pid]
+    player.cc_reinf = 0
+    player.tactical_cc = player.fleet_cc = player.strategic_cc = 0
+    player.relics = [relic for relic in player.relics if relic != "emelpar"]
+    player.exhausted_planets = list(_owned_planets(state, pid))
+    strategic_action.begin_strategize_secondary(
+        state, pid, 2, from_reinforcements=True, must_resolve=True
+    )
+
+    candidates = _candidates(table, state, pid)
+
+    passes = [
+        a for a in candidates
+        if isinstance(a, act.StrategySecondary) and not a.execute
+    ]
+    follows = [
+        a for a in candidates
+        if isinstance(a, act.StrategySecondary) and a.execute
+    ]
+    assert passes, "a must-resolve player with no token anywhere has no answer"
+    assert not follows, "an unpayable follow must not be offered"
+    _assert_accepted(table, state, candidates)
+
+
+def test_production_with_commodity_permission_offers_orders_needing_it(
+    table: BotTable, base: GameState, pid: str
+) -> None:
+    """An autonomous seat a lender lets spend commodities as trade goods (Keleres' Xander
+    ready) gets production orders that need commodities beside the ordinary ones; without
+    the permission they are not offered."""
+    state = _action_state(base, pid)
+    home = state.players[pid].home_position
+    assert home is not None
+    state.active_system = home
+    state.tactical_step = TacticalStep.PRODUCTION
+    state.production_used = 0
+    limit = production.remaining_production(state, table.ctx().grid, table.registry, pid)
+    assert limit > 1
+    player = state.players[pid]
+    player.exhausted_planets = list(_owned_planets(state, pid))  # no planet resources
+    player.trade_goods = 1  # the ordinary budget alone buys only the cheapest pairs
+    player.commodities = 3
+
+    permitted = state.clone()
+    permitted.players[pid].faction = "keleresm"  # the official Keleres seat id in the registry
+    permitted.players[pid].leader_states = {"keleresagent": "unlocked"}
+    permitted.players[pid].bot_autonomy = True  # asked like a person (RULES.md 65.9)
+    candidates = _checked(table, permitted, pid)
+    produces = [a for a in candidates if isinstance(a, tac.TacticalProduce)]
+    assert produces and not produces[0].commodities_as_trade_goods  # ordinary orders first
+    assert any(a.commodities_as_trade_goods for a in produces), (
+        "no production order that needs commodities was offered"
+    )
+
+    unpermitted = state.clone()
+    unpermitted.players[pid].faction = "sol"
+    unpermitted.players[pid].leader_states = {}
+    unpermitted.players[pid].bot_autonomy = True
+    denied = _checked(table, unpermitted, pid)
+    denied_produces = [a for a in denied if isinstance(a, tac.TacticalProduce)]
+    assert denied_produces
+    assert not any(a.commodities_as_trade_goods for a in denied_produces)
+
+
+def test_production_paid_only_with_commodities_needs_the_permission(
+    table: BotTable, base: GameState, pid: str
+) -> None:
+    """Commodities are the ONLY payment (no trade goods, no ready planets): an autonomous
+    seat with a lender gets those orders; a passive seat (never opts in, RULES.md 62.25)
+    and a seat without a lender get none."""
+    state = _action_state(base, pid)
+    home = state.players[pid].home_position
+    assert home is not None
+    state.active_system = home
+    state.tactical_step = TacticalStep.PRODUCTION
+    state.production_used = 0
+    assert production.remaining_production(state, table.ctx().grid, table.registry, pid) > 1
+    player = state.players[pid]
+    player.exhausted_planets = list(_owned_planets(state, pid))
+    player.trade_goods = 0
+    player.commodities = 3
+
+    def produces_of(after: GameState) -> list[tac.TacticalProduce]:
+        return [
+            a for a in _checked(table, after, pid) if isinstance(a, tac.TacticalProduce)
+        ]
+
+    permitted = state.clone()
+    permitted.players[pid].faction = "keleresm"
+    permitted.players[pid].leader_states = {"keleresagent": "unlocked"}
+    permitted.players[pid].bot_autonomy = True
+    permitted_produces = produces_of(permitted)
+    assert permitted_produces and all(
+        a.commodities_as_trade_goods for a in permitted_produces
+    ), "commodities-only production was not offered to the permitted autonomous seat"
+
+    passive = permitted.clone()
+    passive.players[pid].bot_autonomy = False  # a passive bot never opts in (62.25)
+    assert not any(
+        a.commodities_as_trade_goods for a in produces_of(passive)
+    ), "a passive seat was offered a commodities opt-in"
+
+    unpermitted = state.clone()
+    unpermitted.players[pid].faction = "sol"
+    unpermitted.players[pid].leader_states = {}
+    unpermitted.players[pid].bot_autonomy = True
+    assert not any(
+        a.commodities_as_trade_goods for a in produces_of(unpermitted)
+    ), "a seat without a lender was offered commodities production"
+
+
+def test_mandatory_production_grant_answered_for_a_passive_seat(
+    table: BotTable, base: GameState, pid: str
+) -> None:
+    """A mandatory production grant (Sling Relay) must always have an answer, even for a
+    passive seat: the spend that opened the grant already opted in, so orders payable
+    with commodities are offered although the seat would never opt in voluntarily."""
+    from src.core.game_state import ProductionGrant
+
+    state = _action_state(base, pid)
+    home = state.players[pid].home_position
+    assert home is not None
+    state.active_system = home
+    state.tactical_step = TacticalStep.PRODUCTION
+    state.production_used = 0
+    state.production_grant = ProductionGrant(
+        player_id=pid, position=home, units=2, mandatory=True
+    )
+    player = state.players[pid]
+    player.faction = "keleresm"
+    player.leader_states = {"keleresagent": "unlocked"}
+    player.bot_autonomy = False  # passive: lendable_commodities is 0 for this seat
+    player.exhausted_planets = list(_owned_planets(state, pid))
+    player.trade_goods = 0
+    player.commodities = 3
+
+    candidates = _checked(table, state, pid)
+    produces = [a for a in candidates if isinstance(a, tac.TacticalProduce)]
+
+    assert produces, "the mandatory grant has no production answer"
+    assert any(a.commodities_as_trade_goods for a in produces)
+
+
+def test_vote_candidates_stay_under_the_bound_with_many_outcomes() -> None:
+    """Many outcomes x several spends would pass the ~60 bound: the abstain, every full
+    vote and one single-planet vote per outcome survive the cap, and every kept
+    candidate is accepted by the referee."""
+    registry = StaticDataRegistry()
+    state = _voting_state(registry, {"p1": [1, 4, 6], "p2": [2], "p3": [3]})
+    assert state.agenda is not None
+    state.agenda.outcomes = [f"outcome-{index}" for index in range(16)]
+    grid = HexGrid()
+    grid.place_system("101", "1")
+    grid.build_edges()
+    ctx = act.EngineContext(registry=registry, grid=grid, now=1_000_000.0)
+
+    candidates = legal_actions(observe(state, ctx, "p1"), ctx)
+
+    assert len(candidates) <= 60, len(candidates)
+    assert isinstance(candidates[0], act.AgendaAbstain)
+    votes = [a for a in candidates if isinstance(a, act.AgendaVote)]
+    every_planets = {
+        planet
+        for planet, owner in state.systems["101"].planet_owners.items()
+        if owner == "p1"
+    }
+    for outcome in state.agenda.outcomes:
+        offered = [a for a in votes if a.outcome == outcome]
+        assert any(set(a.planets) == every_planets for a in offered), outcome
+        assert any(len(a.planets) == 1 for a in offered), outcome
+    for action in candidates:
+        apply_and_settle(state, ctx, action)

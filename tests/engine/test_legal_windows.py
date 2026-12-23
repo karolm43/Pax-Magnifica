@@ -1593,3 +1593,163 @@ def test_pax_forgotten_relic_and_its_production_have_bot_answers(
     assert after.production_grant is None
     assert after.players["p2"].relics == ["sigma_forgotten"]
     assert after.players["p2"].exhausted_relics == ["sigma_forgotten"]
+
+
+# --- T-0896: retreat offers every token pool and a second cargo --------------------------------
+
+def test_retreat_offers_every_pool_and_a_second_cargo(
+    registry: StaticDataRegistry,
+) -> None:
+    """p2 retreats a carrier (capacity 4) with 3 fighters and 3 infantry in space, no
+    replacement token in reserve, tokens in the tactic and fleet pools: both pools and at
+    least two different cargoes are offered, every one passes the route's own check
+    (``require_choices`` + the retreat itself), and the first candidate is the previous
+    default (default load, first pool)."""
+    from src.core import movement, retreat
+    from src.engine import actions_tactical as tac
+    from tests.test_retreat import _announced_and_rolled
+    from tests.test_retreat import _grid as retreat_grid
+    from tests.test_retreat import _state as retreat_state
+
+    grid = retreat_grid()
+    state = _announced_and_rolled(
+        registry,
+        retreat_state(
+            {"p1": {"cruiser": 2}, "p2": {"carrier": 1, "fighter": 3, "infantry": 3}},
+            presence={"101": {"p2": {"destroyer": 1}}},
+        ),
+        grid,
+        "p2",
+    )
+    combat = state.active_combat
+    assert combat is not None and combat.step is CombatStep.RETREAT
+    player = state.players["p2"]
+    player.cc_reinf = 0
+    player.tactical_cc, player.fleet_cc, player.strategic_cc = 1, 1, 0
+    assert retreat.token_pool_choices(state, "101", "p2") == ["tactic", "fleet"]
+    ctx = act.EngineContext(registry=registry, grid=grid, now=1_000_000.0)
+
+    candidates = legal_actions(observe(state, ctx, "p2"), ctx)
+
+    retreats = [a for a in candidates if isinstance(a, tac.BattleRetreat)]
+    assert retreats and all(a.destination == "101" for a in retreats)
+    assert {a.token_pool for a in retreats} == {"tactic", "fleet"}
+    cargoes = {
+        tuple(sorted((item.base_type, item.count) for item in (a.cargo or ())))
+        for a in retreats
+    }
+    assert len(cargoes) >= 2, cargoes
+    assert (("fighter", 3), ("infantry", 1)) in cargoes or (
+        ("fighter", 1), ("infantry", 3)
+    ) in cargoes
+    first_cargo = {
+        (item.base_type, item.count) for item in (retreats[0].cargo or ())
+    }
+    assert first_cargo == {("infantry", 3), ("fighter", 1)}  # the engine default load
+    assert retreats[0].token_pool == "tactic"  # the previous default pool stays first
+    for action in retreats:
+        pickups = [
+            movement.CargoPickup(
+                base_type=item.base_type, count=item.count, from_zone=item.from_zone
+            )
+            for item in (action.cargo or ())
+        ]
+        retreat.require_choices(
+            state, registry, "000", "p2", action.destination, pickups, action.token_pool
+        )
+        act.apply_action(state, ctx, action)  # core accepts every offered retreat
+
+
+def test_retreat_through_an_ion_storm_system_stays_offered(
+    registry: StaticDataRegistry,
+) -> None:
+    """The combat system holds an Ion Storm token (ALPHA) and its own printed ALPHA
+    wormhole, and the only retreat destination is reached through that wormhole: the
+    wormhole choice (``ion_storm.note_move``) is an execution-time step, not a cargo /
+    pool / destination refusal, so the destination must stay on the bot's list (and the
+    seat must never be left without a retreat move)."""
+    from src.core import ion_storm, retreat
+    from src.core.game_state import SystemState
+    from src.core.hex_grid import Hex
+    from src.engine import actions_tactical as tac
+
+    alpha_tiles = [
+        system.id
+        for system in registry.systems.values()
+        if "ALPHA" in [w.upper() for w in system.wormholes]
+    ]
+    assert len(alpha_tiles) >= 2
+    grid = HexGrid()
+    grid.place_system("a", alpha_tiles[0], wormholes=["ALPHA"], hex_override=Hex(0, 0, 0))
+    grid.place_system("b", alpha_tiles[1], wormholes=["ALPHA"], hex_override=Hex(3, -3, 0))
+    grid.build_edges()
+    state = GameState(
+        phase=Phase.ACTION,
+        active_player_id="p1",
+        active_system="a",
+        tactical_step=TacticalStep.SPACE_COMBAT,
+        seating_order=["p1", "p2"],
+        players={
+            "p1": PlayerState(player_id="p1", color="red", faction="sol"),
+            "p2": PlayerState(player_id="p2", color="blue", faction="sol"),
+        },
+        systems={
+            "a": SystemState(
+                position="a", system_id=alpha_tiles[0], ion_storm="ALPHA",
+                space_units={"p1": {"cruiser": 2}, "p2": {"cruiser": 1}},
+            ),
+            "b": SystemState(
+                position="b", system_id=alpha_tiles[1],
+                space_units={"p2": {"destroyer": 1}},
+            ),
+        },
+        rng_seed=1,
+    )
+    started = battle.start_combat(state, grid, registry)
+    current = started
+    while current.pending_window is not None:
+        responder = current.pending_window.current_responder
+        assert responder is not None
+        current = battle.announce_retreat(current, grid, responder, announce=responder == "p2")
+    rolled = None
+    for seed in range(1, 600):
+        candidate = current.clone()
+        candidate.rng_seed = seed
+        attempt = battle.roll_round(candidate, grid, registry)
+        if attempt.pending_window is None:
+            rolled = attempt
+            break
+    assert rolled is not None, "no no-hit seed for the storm combat"
+    combat = rolled.active_combat
+    assert combat is not None and combat.step is CombatStep.RETREAT
+    # The storm case really is the choice case (reachable, not theoretical):
+    assert ion_storm.choice_needed(rolled, grid, registry, "a", "b") == "a"
+    assert retreat.retreat_destinations(rolled, grid, "a", "p2") == ["b"]
+    ctx = act.EngineContext(registry=registry, grid=grid, now=1_000_000.0)
+
+    candidates = legal_actions(observe(rolled, ctx, "p2"), ctx)
+
+    retreats = [a for a in candidates if isinstance(a, tac.BattleRetreat)]
+    assert retreats, "the only retreat destination vanished behind the Ion Storm choice"
+    assert all(a.destination == "b" for a in retreats)
+    assert {a.ion_storm_token for a in retreats} == {False, True}
+    from src.core import movement
+
+    for action in retreats:  # the route's own check passes for every offered retreat
+        pickups = [
+            movement.CargoPickup(
+                base_type=item.base_type, count=item.count, from_zone=item.from_zone
+            )
+            for item in (action.cargo or ())
+        ]
+        retreat.require_choices(
+            rolled, registry, "a", "p2", action.destination, pickups, action.token_pool
+        )
+        retreat.validate_retreat(
+            rolled, grid, registry, "a", "p2", action.destination,
+            cargo=pickups, token_pool=action.token_pool,
+        )
+        act.apply_action(rolled, ctx, action)  # core accepts every offered retreat
+    # Generation was read-only: the storm token and the fleets are untouched.
+    assert rolled.systems["a"].ion_storm == "ALPHA"
+    assert rolled.systems["a"].space_units["p2"] == {"cruiser": 1}

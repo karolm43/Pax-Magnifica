@@ -443,3 +443,74 @@ def test_api_retreat_rejects_a_missing_pool_choice(registry: StaticDataRegistry)
     assert refused.status_code == 422 and "choose the pool" in refused.text
     ok = client.post("/tactical/battle/retreat", json={**body, "tokenPool": "fleet"})
     assert ok.status_code == 200
+
+
+def test_surviving_ship_with_an_empty_named_pool_is_a_retreat_refusal(
+    registry: StaticDataRegistry,
+) -> None:
+    """The late pool refusal of ``retreat_in_place`` (at token placement) has the same type
+    and text as the one of ``validate_retreat``; the route answers 422 with that text."""
+    grid = _grid()
+    state = _state(
+        {"p1": {"cruiser": 2}, "p2": {"cruiser": 1}},
+        presence={"101": {"p2": {"destroyer": 1}}},
+    )
+    rolled = _announced_and_rolled(registry, state, grid, "p2")
+    player = rolled.players["p2"]
+    player.cc_reinf = 0
+    player.tactical_cc, player.fleet_cc = 1, 0  # the named "fleet" pool is empty
+    text = "Your fleet pool has no command token."
+    with pytest.raises(retreat.RetreatRefusedError) as early:
+        retreat.validate_retreat(rolled, grid, registry, "000", "p2", "101", token_pool="fleet")
+    with pytest.raises(retreat.RetreatRefusedError) as late:
+        retreat.retreat_in_place(
+            rolled.clone(), grid, registry, "000", "p2", "101", token_pool="fleet"
+        )
+    assert str(early.value) == str(late.value) == text
+    app = create_app(registry=registry, store=EventStore(":memory:"), initial_state=rolled)
+    refused = TestClient(app).post(
+        "/tactical/battle/retreat",
+        json={"faction": "p2", "destination": "101", "tokenPool": "fleet"},
+    )
+    assert refused.status_code == 422 and refused.json()["detail"] == text
+
+
+def test_retreat_lost_to_a_gravity_rift_with_an_empty_named_pool_succeeds(
+    registry: StaticDataRegistry,
+) -> None:
+    """``retreat_in_place`` checks the named pool only at token placement: when a gravity
+    rift at the combat system destroys every retreating ship, no token is placed, so
+    naming an empty pool is not refused (``validate_retreat`` is stricter)."""
+    grid = HexGrid()
+    grid.place_system("000", "18", anomalies={"GRAVITY_RIFT"})
+    grid.place_system("101", "20", anomalies=set())
+    grid.place_system("102", "21", anomalies=set())
+    grid.build_edges()
+    state = _state(
+        {"p1": {"cruiser": 2}, "p2": {"cruiser": 1}},
+        presence={"101": {"p2": {"destroyer": 1}}},
+    )
+    rolled = _announced_and_rolled(registry, state, grid, "p2")
+    player = rolled.players["p2"]
+    player.cc_reinf = 0
+    player.tactical_cc, player.fleet_cc = 1, 0  # the named "fleet" pool is empty
+    # The read-only check is strict here (it does not roll the rift)...
+    with pytest.raises(retreat.RetreatRefusedError, match="fleet pool has no command token"):
+        retreat.validate_retreat(rolled, grid, registry, "000", "p2", "101", token_pool="fleet")
+    # ...while execution succeeds on a seed where the rift takes the cruiser.
+    done = None
+    for seed in range(1, 600):
+        candidate = rolled.clone()
+        candidate.rng_seed = seed
+        try:
+            attempt = battle.retreat_from_combat(
+                candidate, grid, registry, "p2", "101", token_pool="fleet"
+            )
+        except ValueError:
+            continue  # the cruiser survived the rift: the empty pool really is refused
+        if "cruiser" not in attempt.systems["101"].space_units.get("p2", {}):
+            done = attempt
+            break
+    assert done is not None, "no seed where the rift destroys the retreating cruiser"
+    assert "p2" not in done.systems["101"].command_tokens  # nothing arrived: no token placed
+    assert done.players["p2"].fleet_cc == 0

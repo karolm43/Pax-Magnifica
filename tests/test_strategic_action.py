@@ -361,3 +361,66 @@ def test_strategize_and_perfect_synthesis_windows_are_never_skipped(
     state.players["p2"].strategic_cc = 0
     strategic_action.begin_strategize_secondary(state, "p2", 7, from_reinforcements=True)
     _asked(state)
+
+
+def test_secondary_payment_options_perfect_synthesis_sheet_pools(
+    registry: StaticDataRegistry,
+) -> None:
+    """Empty reinforcements (62.15): each sheet pool holding a token is a way to pay, and
+    ``resolve_secondary`` accepts every one of them."""
+    state = _state_tech()
+    player = state.players["p2"]
+    player.cc_reinf = 0
+    player.tactical_cc, player.fleet_cc, player.strategic_cc = 2, 0, 3
+    # Diplomacy's secondary (ready planets) resolves with an empty payload; Technology's
+    # would demand a research choice on top of the token choice.
+    strategic_action.begin_strategize_secondary(state, "p2", 2, from_reinforcements=True)
+
+    options = strategic_action.secondary_payment_options(state, "p2")
+
+    assert options == [{"token_pool": "tactical"}, {"token_pool": "strategic"}]
+    for option in options:
+        after = strategic_action.resolve_secondary(
+            state, registry, "p2", execute=True, payload=dict(option)
+        )
+        pool = str(option["token_pool"])
+        attr = {"tactical": "tactical_cc", "strategic": "strategic_cc"}[pool]
+        assert getattr(after.players["p2"], attr) == getattr(player, attr) - 1
+        assert after.players["p2"].cc_reinf == 1  # spent to reinforcements, then spent on follow
+
+
+def test_secondary_payment_options_empty_sheet_must_resolve_can_pass(
+    registry: StaticDataRegistry,
+) -> None:
+    """No token anywhere (empty reinforcements AND empty sheet): no way to pay, so a player
+    who must resolve the secondary may pass - never a dead end. No card creates this state
+    today (Strategize sets must_resolve, Perfect Synthesis sets from_reinforcements, never
+    both); the combination is pinned against a future card combining them."""
+    state = _state_tech()
+    player = state.players["p2"]
+    player.cc_reinf = 0
+    player.tactical_cc = player.fleet_cc = player.strategic_cc = 0
+    strategic_action.begin_strategize_secondary(
+        state, "p2", 7, from_reinforcements=True, must_resolve=True
+    )
+
+    assert strategic_action.secondary_payment_options(state, "p2") == []
+    assert not strategic_action.secondary_pass_forbidden(state, "p2", registry)
+    after = strategic_action.resolve_secondary(state, registry, "p2", execute=False)
+    assert after.pending_window is None
+
+
+def test_secondary_payment_options_plain_pool_and_reinforcements(
+    registry: StaticDataRegistry,
+) -> None:
+    """The ordinary ways stay: a strategy-pool token, or a reinforcement token under
+    Perfect Synthesis (plain payload, no pool choice needed)."""
+    state = _state_tech()
+    strategic_action.begin_strategize_secondary(state, "p2", 7)
+    state.players["p2"].strategic_cc = 1
+    assert strategic_action.secondary_payment_options(state, "p2") == [{}]
+
+    state = _state_tech()
+    state.players["p2"].cc_reinf = 2
+    strategic_action.begin_strategize_secondary(state, "p2", 7, from_reinforcements=True)
+    assert strategic_action.secondary_payment_options(state, "p2") == [{}]

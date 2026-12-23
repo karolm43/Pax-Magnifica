@@ -154,7 +154,13 @@ def commodity_lender(state: GameState, player_id: str) -> str | None:
 
 
 def lendable_commodities(state: GameState, player_id: str) -> int:
-    """Commodities the player could add to a payment by opting in (0 = no lender / none held)."""
+    """Commodities the player could add to a payment by opting in (0 = no lender / none held).
+
+    Also 0 for a passive bot seat, which never opts in. Exception, made by the bot's move list
+    (``legal_tactical.production_orders``) and not here: a mandatory production grant that no
+    ordinary order can pay is still answered with commodities a lender allows, because it cannot
+    be skipped.
+    """
     player = _player(state, player_id)
     # ⚠️ ASSUMPTION (RULES.md 62.25): a passive bot never opts in, so nothing is offered to it.
     # An autonomous bot seat is asked like a person (RULES.md 65.9).

@@ -916,21 +916,60 @@ def begin_strategize_secondary(
         context[MUST_RESOLVE_KEY] = player_id
     opened = timing.open_window(state, WindowType.STRATEGY_SECONDARY, [player_id], context=context)
     timing.set_pending_window(state, opened.pending_window)
+def secondary_payment_options(state: GameState, player_id: str) -> list[dict[str, Any]]:
+    """How ``player_id`` can pay the command token of the OPEN secondary (one fragment per way).
+
+    Each item is a payload fragment :func:`resolve_secondary` understands: ``{}`` = the plain
+    spend (strategy pool, a reinforcement token under Perfect Synthesis, or no token at all),
+    ``{"scepter": True}`` = the Scepter of Emelpar, ``{"token_alt": key}`` = a registered
+    alternative (Jae Mir Kan, RULES.md 62.23; the system choice stays the caller's), and
+    ``{"token_pool": pool}`` = one command-sheet pool under Perfect Synthesis with empty
+    reinforcements (RULES.md 62.15). Empty list = no way to pay: a "follow" must not be
+    offered, and a player who cannot pass is allowed to pass instead (never a dead end).
+    """
+    window = state.pending_window
+    if window is None or window.window_type is not WindowType.STRATEGY_SECONDARY:
+        return []
+    if player_id not in state.players:
+        return []
+    initiative = int(window.context.get("initiative", 0))
+    if not _spec(initiative).secondary_costs_token:
+        return [{}]
+    if player_id in _free_players(window.context):
+        return [{}]
+    if secondary_without_token(state, player_id, initiative):
+        return [{}]
+    options: list[dict[str, Any]] = []
+    if window.context.get(TOKEN_FROM_KEY) == FROM_REINFORCEMENTS:
+        if command_tokens.reinforcements(state, player_id) >= 1:
+            options.append({})
+        else:  # a token from a chosen pool of the command sheet (62.15)
+            options.extend(
+                {"token_pool": pool}
+                for pool in SHEET_POOLS
+                if command_tokens.pool_count(state, player_id, pool) > 0
+            )
+    else:
+        sources = command_tokens.strategy_token_sources(state, player_id)
+        if command_tokens.SOURCE_POOL in sources:
+            options.append({})
+        if command_tokens.SOURCE_SCEPTER in sources:
+            options.append({"scepter": True})
+    options.extend(
+        {"token_alt": str(row["key"])}
+        for row in command_tokens.secondary_token_alternatives(state, player_id)
+    )
+    return options
+
+
 def _can_pay_secondary(state: GameState, player_id: str, initiative: int) -> bool:
     """Whether the player can pay the command token of the open secondary in any way (strategy
     pool, Scepter of Emelpar, an alternative such as Jae Mir Kan, Perfect Synthesis' sheet
-    fallback) - or it costs none."""
-    window = state.pending_window
-    context = window.context if window is not None else {}
-    if not _spec(initiative).secondary_costs_token:
-        return True
-    if secondary_without_token(state, player_id, initiative):
-        return True
-    if context.get(TOKEN_FROM_KEY) == FROM_REINFORCEMENTS:
-        return True  # empty reinforcements: a token from the command sheet (62.15)
-    return command_tokens.can_spend_strategy_token(state, player_id) or bool(
-        command_tokens.secondary_token_alternatives(state, player_id)
-    )
+    fallback) - or it costs none. Delegates to :func:`secondary_payment_options` (the window's
+    initiative is authoritative; ``initiative`` is kept for the existing callers)."""
+    if state.pending_window is None:
+        return not _spec(initiative).secondary_costs_token
+    return bool(secondary_payment_options(state, player_id))
 
 
 def _resolvable(

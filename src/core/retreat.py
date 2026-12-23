@@ -243,6 +243,33 @@ def _auto_cargo(
     return picked
 
 
+class RetreatRefusedError(ValueError):
+    """The answer given for a retreat - its destination, cargo or token pool - is refused.
+
+    Raised by exactly these checks:
+
+    - ``require_choices``: a cargo or pool that is a real choice was not named;
+    - ``_retreat_plan`` (so ``validate_retreat`` and ``retreat_in_place``): an unknown pool,
+      a destination that is not allowed, or an illegal cargo;
+    - ``_require_pool_token``: the named pool has no command token (``validate_retreat`` up
+      front, ``retreat_in_place`` when it places the token).
+
+    Every other refusal around a retreat stays a plain ``ValueError``: nowhere to retreat to
+    when announcing (``battle.announce_retreat``), the wrong combat step
+    (``battle.retreat_from_combat``), the Ion Storm wormhole choice, and errors from hooks.
+
+    A ``ValueError`` so every caller/route keeps its behaviour, but a distinct type so a
+    read-only legality check can tell an illegal answer apart from an error raised inside a
+    hook while computing answers, which must surface.
+    """
+
+
+def _require_pool_token(state: GameState, player_id: str, pool: str) -> None:
+    """Refuses a named command-sheet pool (a ``TOKEN_POOLS`` key) that holds no token."""
+    if command_tokens.pool_count(state, player_id, TOKEN_POOLS[pool]) <= 0:
+        raise RetreatRefusedError(f"Your {pool} pool has no command token.")
+
+
 @dataclass(frozen=True)
 class CargoCandidate:
     """Units a retreating fleet may load: ``zone`` is ``"space"`` or a controlled planet id."""
@@ -340,6 +367,49 @@ def default_cargo(
     return tuple(_auto_cargo(space, load.capacity, cost))
 
 
+def cargo_by_priority(
+    state: GameState,
+    registry: StaticDataRegistry,
+    position: str,
+    player_id: str,
+    space_priority: tuple[str, ...],
+    *,
+    planet_first: bool = False,
+) -> tuple[CargoPickup, ...]:
+    """A retreat load filled greedily in the caller's priority order (read-only).
+
+    Space units are taken in ``space_priority`` order (types not listed last, name order),
+    optionally behind the ground forces on the player's controlled planets
+    (``planet_first``). The capacity arithmetic lives here, next to :func:`default_cargo`;
+    callers only name the priority. Whether the load is legal for a destination is
+    :func:`validate_retreat`'s question, not this one's.
+    """
+    load = retreat_load(state, registry, position, player_id)
+    if load.capacity <= 0:
+        return ()
+    rank = {base_type: index for index, base_type in enumerate(space_priority)}
+
+    def order(item: CargoCandidate) -> tuple[int, str]:
+        return (rank.get(item.base_type, len(rank)), item.base_type)
+
+    space = sorted(
+        (item for item in load.items if item.from_zone == "space"), key=order
+    )
+    ordered = (
+        [item for item in load.items if item.from_zone != "space"]
+        if planet_first
+        else []
+    )
+    chosen: list[CargoPickup] = []
+    room = load.capacity
+    for item in [*ordered, *space]:
+        take = item.count if item.cost <= 0 else min(item.count, room // item.cost)
+        if take > 0:
+            chosen.append(CargoPickup(item.base_type, take, item.from_zone))
+            room -= take * item.cost
+    return tuple(chosen)
+
+
 def token_pool_choices(
     state: GameState, position: str, player_id: str
 ) -> list[str]:
@@ -380,9 +450,9 @@ def require_choices(
     if cargo is None and (not load.space_forced or load.fighter_choices > 0):
         # Fighter II: each fighter must be declared as moving itself or as transported
         # (R_gravity_rift notes/8.1) - an empty list means "all of them move themselves".
-        raise ValueError("Choose which units your retreating ships carry.")
+        raise RetreatRefusedError("Choose which units your retreating ships carry.")
     if token_pool is None and len(token_pool_choices(state, destination, player_id)) > 1:
-        raise ValueError(
+        raise RetreatRefusedError(
             "No command token in your reinforcements - choose the pool to take it from."
         )
 
@@ -462,6 +532,167 @@ def ships_move_destinations(
     return result
 
 
+def _retreat_plan(
+    state: GameState,
+    grid: HexGrid,
+    registry: StaticDataRegistry,
+    position: str,
+    player_id: str,
+    destination: str,
+    cargo: list[CargoPickup] | None,
+    token_pool: str | None,
+    *,
+    destinations: list[str] | None = None,
+    carry_all: bool = False,
+) -> tuple[dict[str, int], list[CargoPickup], dict[str, int], str | None]:
+    """The read-only half of a retreat: movers, chosen cargo, space cargo left behind,
+    and the normalized token pool - or ``ValueError`` for a refused destination, cargo
+    or pool. Nothing is mutated (``movers`` is a fresh dict from ``movable_ships``)."""
+    if token_pool == AUTO_POOL:
+        token_pool = None  # "Auto": tactic -> fleet -> strategy (user decision 2026-11-30)
+    if token_pool is not None and token_pool not in TOKEN_POOLS:
+        raise RetreatRefusedError("That command token pool is not known.")
+
+    player = state.players.get(player_id)
+    faction = player.faction if player is not None else None
+    techs = player.technologies if player is not None else []
+    src0 = state.systems[position]
+
+    # O5: statki z wartością ruchu wycofują się same; myśliwce bez ruchu i siły naziemne
+    # w przestrzeni to ładunek; statki bez ruchu zostają w systemie. Myśliwiec z własnym ruchem
+    # (Fighter II) może zamiast tego jechać jako ładunek - wybór gracza (R_gravity_rift notes/8.1).
+    movers = movable_ships(state, registry, position, player_id)
+    space_cargo: dict[str, int] = {
+        base_type: count
+        for base_type, count in sorted(src0.space_units.get(player_id, {}).items())
+        if count > 0 and base_type in _CARGO_BASE_TYPES and base_type not in movers
+    }
+
+    # The destination list needs the actual movers: an all-anomaly-immune fleet may retreat into a
+    # supernova/asteroid field, a mixed one may not (Tyrant's Lament, T-0176).
+    allowed = (
+        destinations
+        if destinations is not None
+        else retreat_destinations(state, grid, position, player_id, movers)
+    )
+    if destination not in allowed:
+        raise RetreatRefusedError(f"Your ships cannot retreat to system {destination}.")
+
+    def capacity_of(ships_of: dict[str, int]) -> int:
+        return sum(
+            _capacity_provided(registry, faction, techs, bt) * n
+            for bt, n in ships_of.items()
+        )
+
+    capacity = capacity_of(movers)
+    cost = {bt: _capacity_used(registry, faction, techs, bt) for bt in _CARGO_BASE_TYPES}
+
+    if carry_all:
+        chosen = [CargoPickup(bt, n) for bt, n in sorted(space_cargo.items())] if movers else []
+    elif cargo is None:
+        chosen = _auto_cargo(space_cargo, capacity, cost) if movers else []
+    else:
+        chosen = [c for c in cargo if c.count > 0]
+        if chosen and not movers:
+            raise RetreatRefusedError("Cargo needs a retreating ship to carry it.")
+        need: dict[tuple[str, str], int] = {}
+        for item in chosen:
+            if item.base_type not in _CARGO_BASE_TYPES:
+                raise RetreatRefusedError(f"{item.base_type} cannot be transported.")
+            if item.from_zone != "space":
+                if item.base_type not in _GROUND_FORCES:
+                    raise RetreatRefusedError("Only ground forces can be picked up from a planet.")
+                if item.base_type in planet_cargo_forbidden(state, player_id):
+                    raise RetreatRefusedError(
+                        f"{item.base_type} cannot be transported while it is on a planet."
+                    )
+                if src0.planet_owners.get(item.from_zone) != player_id:
+                    raise RetreatRefusedError(
+                        "You can only take ground forces from planets you control "
+                        f"({item.from_zone})."
+                    )
+            key = (item.base_type, item.from_zone)
+            need[key] = need.get(key, 0) + item.count
+        for (base_type, zone), count in need.items():
+            if zone == "space":
+                # A Fighter II declared as cargo is taken from the fighters that would move
+                # on their own (notes/8.1).
+                have = space_cargo.get(base_type, 0) + movers.get(base_type, 0)
+            else:
+                have = src0.planet_units.get(zone, {}).get(player_id, {}).get(base_type, 0)
+            if count > have:
+                raise RetreatRefusedError(f"Not enough {base_type} in {zone} to transport.")
+        # Fighters that now ride a ship do not move on their own any more: their capacity goes.
+        carried_fighters = need.get(("fighter", "space"), 0) - space_cargo.get("fighter", 0)
+        if carried_fighters > 0:
+            movers["fighter"] -= carried_fighters
+            if movers["fighter"] <= 0:
+                del movers["fighter"]
+            capacity = capacity_of(movers)
+
+    used = sum(cost.get(c.base_type, 1) * c.count for c in chosen)
+    if used > capacity and not carry_all:
+        raise RetreatRefusedError(
+            f"The retreating ships can carry {capacity}, but the cargo needs {used}."
+        )
+    taken_space: dict[str, int] = {}
+    for item in chosen:
+        if item.from_zone == "space":
+            taken_space[item.base_type] = taken_space.get(item.base_type, 0) + item.count
+    left_behind = {
+        bt: n - taken_space.get(bt, 0)
+        for bt, n in space_cargo.items()
+        if n - taken_space.get(bt, 0) > 0
+    }
+    free = capacity - used
+    if not carry_all and any(cost.get(bt, 1) <= free for bt in left_behind):
+        raise RetreatRefusedError(
+            "Fighters and ground forces in space cannot be left behind while the "
+            "retreating ships still have free capacity."
+        )
+
+    return movers, chosen, left_behind, token_pool
+
+
+def validate_retreat(
+    state: GameState,
+    grid: HexGrid,
+    registry: StaticDataRegistry,
+    position: str,
+    player_id: str,
+    destination: str,
+    cargo: list[CargoPickup] | None = None,
+    token_pool: str | None = None,
+    *,
+    destinations: list[str] | None = None,
+) -> None:
+    """Would ``retreat_in_place`` refuse this destination, cargo or pool? (read-only)
+
+    Raises :class:`RetreatRefusedError` (a ``ValueError``) only for refusals about the
+    destination, the cargo or the token pool. ``destinations`` is the caller's already
+    computed legal list, so the destination search (and its hooks) is not repeated per
+    candidate. Execution-time steps that are not part of that question - firing
+    ships-moved effects, dice, and the Ion Storm wormhole choice
+    (``ion_storm.note_move``) - are not run here, so their errors (and hook errors in
+    general, which stay plain ``ValueError``) can never masquerade as an illegal
+    cargo/pool/destination.
+
+    Stricter than ``retreat_in_place`` in one case: retreating out of a gravity rift. No dice
+    are rolled here, so an empty named pool is always refused, while ``retreat_in_place``
+    checks the pool only when it places the token - if the rift destroys every ship, nothing
+    arrives, no token is needed and the same retreat succeeds.
+    """
+    movers, _chosen, _left, pool = _retreat_plan(
+        state, grid, registry, position, player_id, destination, cargo, token_pool,
+        destinations=destinations,
+    )
+    if pool is not None and movers:
+        dest = state.systems.get(destination)
+        already = dest is not None and player_id in dest.command_tokens
+        if not already and command_tokens.reinforcements(state, player_id) <= 0:
+            _require_pool_token(state, player_id, pool)
+
+
 def retreat_in_place(
     state: GameState,
     grid: HexGrid,
@@ -491,108 +722,10 @@ def retreat_in_place(
         ValueError: Niedozwolony cel, zły ładunek (przekroczona pojemność, porzucanie ładunku
             przy wolnej pojemności, planeta nie gracza), zła pula żetonów.
     """
-    if token_pool == AUTO_POOL:
-        token_pool = None  # "Auto": tactic -> fleet -> strategy (user decision 2026-11-30)
-    if token_pool is not None and token_pool not in TOKEN_POOLS:
-        raise ValueError("That command token pool is not known.")
-
-    player = state.players.get(player_id)
-    faction = player.faction if player is not None else None
-    techs = player.technologies if player is not None else []
-    src0 = state.systems[position]
-
-    # O5: statki z wartością ruchu wycofują się same; myśliwce bez ruchu i siły naziemne
-    # w przestrzeni to ładunek; statki bez ruchu zostają w systemie. Myśliwiec z własnym ruchem
-    # (Fighter II) może zamiast tego jechać jako ładunek - wybór gracza (R_gravity_rift notes/8.1).
-    movers = movable_ships(state, registry, position, player_id)
-    space_cargo: dict[str, int] = {
-        base_type: count
-        for base_type, count in sorted(src0.space_units.get(player_id, {}).items())
-        if count > 0 and base_type in _CARGO_BASE_TYPES and base_type not in movers
-    }
-
-    # The destination list needs the actual movers: an all-anomaly-immune fleet may retreat into a
-    # supernova/asteroid field, a mixed one may not (Tyrant's Lament, T-0176).
-    allowed = (
-        destinations
-        if destinations is not None
-        else retreat_destinations(state, grid, position, player_id, movers)
+    movers, chosen, left_behind, token_pool = _retreat_plan(
+        state, grid, registry, position, player_id, destination, cargo, token_pool,
+        destinations=destinations, carry_all=carry_all,
     )
-    if destination not in allowed:
-        raise ValueError(f"Your ships cannot retreat to system {destination}.")
-
-    def capacity_of(ships_of: dict[str, int]) -> int:
-        return sum(
-            _capacity_provided(registry, faction, techs, bt) * n
-            for bt, n in ships_of.items()
-        )
-
-    capacity = capacity_of(movers)
-    cost = {bt: _capacity_used(registry, faction, techs, bt) for bt in _CARGO_BASE_TYPES}
-
-    if carry_all:
-        chosen = [CargoPickup(bt, n) for bt, n in sorted(space_cargo.items())] if movers else []
-    elif cargo is None:
-        chosen = _auto_cargo(space_cargo, capacity, cost) if movers else []
-    else:
-        chosen = [c for c in cargo if c.count > 0]
-        if chosen and not movers:
-            raise ValueError("Cargo needs a retreating ship to carry it.")
-        need: dict[tuple[str, str], int] = {}
-        for item in chosen:
-            if item.base_type not in _CARGO_BASE_TYPES:
-                raise ValueError(f"{item.base_type} cannot be transported.")
-            if item.from_zone != "space":
-                if item.base_type not in _GROUND_FORCES:
-                    raise ValueError("Only ground forces can be picked up from a planet.")
-                if item.base_type in planet_cargo_forbidden(state, player_id):
-                    raise ValueError(
-                        f"{item.base_type} cannot be transported while it is on a planet."
-                    )
-                if src0.planet_owners.get(item.from_zone) != player_id:
-                    raise ValueError(
-                        "You can only take ground forces from planets you control "
-                        f"({item.from_zone})."
-                    )
-            key = (item.base_type, item.from_zone)
-            need[key] = need.get(key, 0) + item.count
-        for (base_type, zone), count in need.items():
-            if zone == "space":
-                # A Fighter II declared as cargo is taken from the fighters that would move
-                # on their own (notes/8.1).
-                have = space_cargo.get(base_type, 0) + movers.get(base_type, 0)
-            else:
-                have = src0.planet_units.get(zone, {}).get(player_id, {}).get(base_type, 0)
-            if count > have:
-                raise ValueError(f"Not enough {base_type} in {zone} to transport.")
-        # Fighters that now ride a ship do not move on their own any more: their capacity goes.
-        carried_fighters = need.get(("fighter", "space"), 0) - space_cargo.get("fighter", 0)
-        if carried_fighters > 0:
-            movers["fighter"] -= carried_fighters
-            if movers["fighter"] <= 0:
-                del movers["fighter"]
-            capacity = capacity_of(movers)
-
-    used = sum(cost.get(c.base_type, 1) * c.count for c in chosen)
-    if used > capacity and not carry_all:
-        raise ValueError(
-            f"The retreating ships can carry {capacity}, but the cargo needs {used}."
-        )
-    taken_space: dict[str, int] = {}
-    for item in chosen:
-        if item.from_zone == "space":
-            taken_space[item.base_type] = taken_space.get(item.base_type, 0) + item.count
-    left_behind = {
-        bt: n - taken_space.get(bt, 0)
-        for bt, n in space_cargo.items()
-        if n - taken_space.get(bt, 0) > 0
-    }
-    free = capacity - used
-    if not carry_all and any(cost.get(bt, 1) <= free for bt in left_behind):
-        raise ValueError(
-            "Fighters and ground forces in space cannot be left behind while the "
-            "retreating ships still have free capacity."
-        )
 
     new_state = state  # mutacja w miejscu: walidacja powyżej poprzedza każdą zmianę
     src = new_state.systems[position]
@@ -641,12 +774,8 @@ def retreat_in_place(
                 result.token_from = "reinforcements"
             elif token_pools:
                 pools = [token_pool] if token_pool is not None else list(TOKEN_POOLS)
-                if (
-                    token_pool is not None
-                    and command_tokens.pool_count(new_state, player_id, TOKEN_POOLS[token_pool])
-                    <= 0
-                ):
-                    raise ValueError(f"Your {token_pool} pool has no command token.")
+                if token_pool is not None:
+                    _require_pool_token(new_state, player_id, token_pool)
                 for pool in pools:
                     sheet_pool = TOKEN_POOLS[pool]
                     if command_tokens.pool_count(new_state, player_id, sheet_pool) > 0:

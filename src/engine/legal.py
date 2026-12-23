@@ -36,7 +36,6 @@ from src.core import (
     queued_plays,
     reaction_window,
     rules_hooks,
-    strategic_action,
     strategy_phase,
     turn_flow,
 )
@@ -48,7 +47,6 @@ from src.core.game_state import (
     ReactionPause,
     SetupStage,
     StatusStep,
-    TimingWindow,
     WindowType,
 )
 from src.core.registry import StaticDataRegistry
@@ -64,6 +62,8 @@ from src.engine.observation import Observation
 _step_payloads = ls.step_payloads
 _secondary_payloads = ls.secondary_payloads
 _MAX_PICK_VARIANTS = 60  # kandydaci fazy strategii (karta × odbiorca) - R65.8
+_MAX_SINGLE_VOTE_VALUES = 3  # single-planet votes per distinct influence value (largest first)
+_MAX_VOTE_CANDIDATES = 60  # all vote candidates (R65.8 bound); abstain/full/one single always kept
 
 
 def legal_actions(
@@ -367,14 +367,10 @@ def _window(obs: Observation, ctx: EngineContext, pid: str) -> list[Action]:
         # Warianty „follow" per karta (Leadership: płatność + pule, Technology: badanie, por.
         # Construction: struktura, Diplomacy: gotowe planety, Imperial: zwrot tajnego celu) i per
         # sposób zapłaty żetonu (``token_alt``: Jae Mir Kan i inne źródła z ``core``).
+        # ``secondary_payloads`` already carries only follows ``core`` accepts (the token
+        # payment options come from ``strategic_action.secondary_payment_options``); with no
+        # way to pay, the pass above is the only answer - never a refused "follow".
         payloads = _secondary_payloads(obs, ctx, pid)
-        if not _secondary_payable(window, prompt, obs.view, pid):
-            # Zwykłej zapłaty nie ma: zostają tylko warianty płacące żeton inaczej, nigdy
-            # odmówiony "follow".
-            payloads = [
-                payload for payload in payloads
-                if payload.get("token_alt") or payload.get("scepter")
-            ]
         return [
             *passes,
             *(
@@ -399,26 +395,6 @@ def _window(obs: Observation, ctx: EngineContext, pid: str) -> list[Action]:
         return lt.capacity_window(obs, ctx)
     # Inne okna mają własne decyzje w core; ogólnej odpowiedzi w oknie nie ma.
     return []
-
-
-def _secondary_payable(
-    window: TimingWindow, prompt: dict[str, Any], s: GameState, pid: str
-) -> bool:
-    """Can ``pid`` pay for this secondary (or needs no token)? Never offer a refused "follow".
-
-    A "free" player (Trade) cannot pass, but pays nothing; otherwise only a plain strategy-pool
-    token is a valid "follow" payload. A Strategize player (``pass_forbidden``) may have to pay
-    another way - the Scepter of Emelpar or a token alternative - and those payload variants are
-    kept by the filter below, never a bare payload that core refuses.
-    """
-    if int(window.context.get("cost", 0) or 0) <= 0:
-        return True
-    initiative = int(window.context.get("initiative", 0) or 0)
-    if strategic_action.secondary_without_token(s, pid, initiative):
-        return True
-    if window.context.get("token_from") == "reinforcements":
-        return s.players[pid].cc_reinf > 0
-    return s.players[pid].strategic_cc > 0
 
 
 def _offers(obs: Observation, pid: str) -> list[Action]:
@@ -747,7 +723,15 @@ def _votes(s: GameState, ctx: EngineContext, pid: str) -> list[Action]:
         if every_legal and planet_votes > 0:
             spends.append((every_legal, False, 0))
             if len(every_legal) > 1:
-                spends.append((every_legal[:1], False, 0))
+                # One single planet per distinct influence value (largest first, capped):
+                # spending exactly one 4 must be reachable, not only the first planet.
+                by_value: dict[int, str] = {}
+                for planet in every_legal:
+                    value = influence_by_planet[planet]
+                    if value > 0:
+                        by_value.setdefault(value, planet)
+                for value in sorted(by_value, reverse=True)[:_MAX_SINGLE_VOTE_VALUES]:
+                    spends.append(([by_value[value]], False, 0))
         if capped_foreign:
             # The secret's planets alone (the holder keeps their own planets unexhausted).
             spends.append((capped_foreign, False, 0))
@@ -764,16 +748,41 @@ def _votes(s: GameState, ctx: EngineContext, pid: str) -> list[Action]:
             spends.append(([], False, tg))
             if every_legal:
                 spends.append((every_legal, False, tg))
-    votes: list[Action] = [
-        act.AgendaVote(
-            player_id=pid, outcome=o, planets=list(planets), use_predictive=pi, trade_goods=goods
+    def vote(outcome: str, spend: tuple[list[str], bool, int]) -> act.AgendaVote:
+        planets, pi, goods = spend
+        return act.AgendaVote(
+            player_id=pid, outcome=outcome, planets=list(planets),
+            use_predictive=pi, trade_goods=goods,
         )
-        for o in outcomes
-        for planets, pi, goods in spends
+
+    abstain: list[Action] = [] if required else [act.AgendaAbstain(player_id=pid)]
+    votes: list[Action] = [
+        vote(outcome, spend) for outcome in outcomes for spend in spends
     ]
-    if required:
-        return votes
-    return [act.AgendaAbstain(player_id=pid), *votes]
+    if len(abstain) + len(votes) <= _MAX_VOTE_CANDIDATES:
+        return [*abstain, *votes]
+    # Over the bound (many outcomes x many spends): keep the abstain, every full vote and
+    # one single-planet vote per outcome, then fill round-robin by spend until the cap.
+    # The full votes (round 0) come before the singles (round 1), so with so many outcomes
+    # that both do not fit, every outcome still keeps one vote; duplicates never appear.
+    kept: list[Action] = list(abstain)
+    for index in (0, 1):
+        if index >= len(spends):
+            continue
+        for outcome in outcomes:
+            candidate = vote(outcome, spends[index])
+            if candidate not in kept and len(kept) < _MAX_VOTE_CANDIDATES:
+                kept.append(candidate)
+    index = 2
+    while len(kept) < _MAX_VOTE_CANDIDATES and index < len(spends):
+        for outcome in outcomes:
+            candidate = vote(outcome, spends[index])
+            if candidate not in kept:
+                kept.append(candidate)
+            if len(kept) >= _MAX_VOTE_CANDIDATES:
+                break
+        index += 1
+    return kept
 
 
 def _agenda_phase(s: GameState, ctx: EngineContext, pid: str) -> list[Action]:

@@ -32,6 +32,7 @@ from src.core import (
     extra_dice,
     galvanize,
     invasion,
+    ion_storm,
     movement,
     movement_route,
     neutral,
@@ -67,6 +68,7 @@ _MAX_CARD_VARIANTS = 4  # options tried per choice input
 _MAX_VARIANTS = 16  # answers per form (card play / offer)
 _MAX_MOVE_VARIANTS = 10  # variants per movement source (besides the whole fleet)
 _MAX_PRODUCTION_VARIANTS = 24  # production orders per decision step
+_MAX_COMMODITY_PRODUCTION_VARIANTS = 3  # orders payable only with commodities, beside the others
 _MAX_BOMBARD_SPLITS = 2  # split bombardment candidates (two targets)
 _MAX_CANDIDATES_INVASION = 12  # Custodians payment variants
 
@@ -925,20 +927,37 @@ def _move_variants(
                 variants.append((reduced, limited))
     # Cargo choices with the whole fleet: fighters only, ground forces only, leave one ground
     # force on each planet.
+    cargo_start = len(variants)
     for mode in ("fighter", "ground", "leave_one"):
         chosen = _cargo(s, ctx, pid, source, ships, mode=mode)
         if chosen and chosen != full_cargo:
             variants.append((dict(ships), chosen))
-    result: list[Action] = []
-    for group, cargo in variants[:_MAX_MOVE_VARIANTS]:
-        if not _can_move_group(s, ctx, pid, source, group, cargo):
-            continue
-        action = tac.TacticalMove(
-            player_id=pid, from_position=source, ships=dict(group), cargo=cargo
-        )
-        if action not in result:
-            result.append(action)
-    return result
+    # The reserved cargo choices are checked FIRST; the partial moves only until the list
+    # is full, so no check is spent on a move that would be thrown away. With five or more
+    # ship types the cargo choices stood last and were cut off before they were ever checked.
+    def checked_moves(
+        groups: list[tuple[dict[str, int], tuple[tac.CargoItem, ...]]],
+        *,
+        limit: int,
+        seen: list[Action],
+    ) -> list[Action]:
+        found: list[Action] = []
+        for group, cargo in groups:
+            if len(found) >= limit:
+                break
+            if not _can_move_group(s, ctx, pid, source, group, cargo):
+                continue
+            action = tac.TacticalMove(
+                player_id=pid, from_position=source, ships=dict(group), cargo=cargo
+            )
+            if action not in seen and action not in found:
+                found.append(action)
+        return found
+
+    reserved = checked_moves(variants[cargo_start:], limit=_MAX_MOVE_VARIANTS, seen=[])
+    room = max(0, _MAX_MOVE_VARIANTS - len(reserved))
+    kept = checked_moves(variants[:cargo_start], limit=room, seen=reserved)
+    return [*kept, *reserved]
 
 
 def _cargo_size(cargo: tuple[tac.CargoItem, ...]) -> int:
@@ -1102,13 +1121,41 @@ def production_orders(s: GameState, ctx: EngineContext, pid: str) -> list[Action
         allowed.append(order)
     result = _production_actions(s, ctx, pid, allowed, bundles, commodities=False)
     grant = production.active_grant(s, pid)
+    if economy.lendable_commodities(s, pid) > 0:
+        # Orders affordable only when commodities count as trade goods are offered beside
+        # the ordinary ones (or alone, when commodities are the only payment) - a few at
+        # most: the first orders that need the opt-in, plus the explicit-spend variant the
+        # HTTP route carries the flag on. ``lendable_commodities`` is the ONE permission
+        # check (lender + commodities held, and not a passive bot seat - RULES.md 62.25/65.9).
+        opted = [
+            order
+            for order in orders
+            if order not in allowed
+            and _production_allowed(s, ctx, pid, order, commodities=True)
+        ]
+        if opted:
+            extra = _production_actions(s, ctx, pid, opted, bundles, commodities=True)
+            spend_variants = [
+                action
+                for action in extra
+                if isinstance(action, tac.TacticalProduce)
+                and (action.spend_planets or action.spend_trade_goods)
+            ]
+            kept = extra[: _MAX_COMMODITY_PRODUCTION_VARIANTS - 1]
+            for action in spend_variants:
+                if action not in kept and len(kept) < _MAX_COMMODITY_PRODUCTION_VARIANTS:
+                    kept.append(action)
+            result = [*result, *(action for action in kept if action not in result)]
     if not result and grant is not None and grant.mandatory:
-        # The ACTION's own spend form opened this grant (Sling Relay paid with a leader's
-        # "spend commodities as trade goods"): the ship was affordable only because that
-        # payment counted a commodity as a trade good. The grant window must offer the same
-        # opt-in, otherwise the mandatory production has no answer at all (RULES.md 43.1a -
-        # one payment rule; fuzz PAX mixed seed 16). The answer carries the flag, and
-        # ``actions_tactical._produce`` resolves the payment inside that same ``spend_scope``.
+        # A mandatory grant must always have an answer: the player cannot skip it, so if
+        # no ordinary order is affordable the commodities opt-in is offered anyway (the
+        # one payment rule, RULES.md 43.1a; fuzz PAX mixed seed 16). This stays even where
+        # ``lendable_commodities`` is 0 (a passive seat never opts in voluntarily) - the
+        # grant itself is not voluntary, so leaving it without an answer would stall the
+        # game. (Sling Relay's own input check, ``producible_ships``, runs without the
+        # opt-in; it only decides which systems may be offered, not this answer.) The
+        # answer carries the flag, and ``actions_tactical._produce`` resolves the payment
+        # inside that same ``spend_scope``.
         opted = [
             order
             for order in orders
@@ -1316,6 +1363,73 @@ def _production_allowed(
     return True
 
 
+def _retreat_cargoes(
+    s: GameState, ctx: EngineContext, pid: str, position: str
+) -> list[tuple[tac.RetreatCargoItem, ...]]:
+    """The engine's default retreat load first, then loads filled by other priorities
+    (fighters first from space, planet ground forces first). The filling arithmetic is
+    ``core.retreat.cargo_by_priority``; the engine only names the priority. Which load
+    ``core`` accepts is checked per destination by :func:`_retreat_valid`."""
+
+    def as_items(pickups: Any) -> tuple[tac.RetreatCargoItem, ...]:
+        return tuple(
+            tac.RetreatCargoItem(
+                base_type=item.base_type,
+                count=item.count,
+                from_zone=item.from_zone,
+                galvanized=item.galvanized,
+            )
+            for item in pickups
+        )
+
+    result = [as_items(retreat.default_cargo(s, ctx.registry, position, pid))]
+    for priority, planet_first in (
+        (("fighter", "infantry", "mech"), False),
+        (("mech", "infantry", "fighter"), True),
+    ):
+        alternative = as_items(
+            retreat.cargo_by_priority(
+                s, ctx.registry, position, pid, priority, planet_first=planet_first
+            )
+        )
+        if alternative and alternative not in result:
+            result.append(alternative)
+    return result
+
+
+def _retreat_valid(
+    s: GameState,
+    ctx: EngineContext,
+    pid: str,
+    position: str,
+    destination: str,
+    cargo: tuple[tac.RetreatCargoItem, ...],
+    token_pool: str | None,
+    destinations: list[str],
+) -> bool:
+    """Would ``core`` refuse this retreat for its destination, cargo or pool? Only those
+    refusals (``RetreatRefusedError`` from ``require_choices`` / the read-only
+    ``validate_retreat``, which reuses the caller's ``destinations`` instead of searching
+    again) filter a candidate. A plain ``ValueError`` from a hook while computing the
+    answers is not a refusal and propagates."""
+    pickups = [
+        movement.CargoPickup(
+            base_type=item.base_type, count=item.count, from_zone=item.from_zone,
+            galvanized=item.galvanized,
+        )
+        for item in cargo
+    ]
+    try:
+        retreat.require_choices(s, ctx.registry, position, pid, destination, pickups, token_pool)
+        retreat.validate_retreat(
+            s, ctx.grid, ctx.registry, position, pid, destination,
+            cargo=pickups, token_pool=token_pool, destinations=destinations,
+        )
+    except retreat.RetreatRefusedError:
+        return False
+    return True
+
+
 # --- Walka -----------------------------------------------------------------------------------
 
 
@@ -1328,26 +1442,60 @@ def combat(obs: Observation, ctx: EngineContext) -> list[Action]:
     if fight.step is CombatStep.RETREAT:
         if pid not in fight.retreating:
             return []
-        # The route demands the cargo/pool choice when it is real (``require_choices``); send the
-        # engine's default load explicitly instead of ``cargo=None``.
-        cargo = tuple(
-            tac.RetreatCargoItem(
-                base_type=item.base_type, count=item.count, from_zone=item.from_zone
-            )
-            for item in retreat.default_cargo(s, ctx.registry, fight.position, pid)
-        )
+        # The route demands the cargo/pool choice when it is real (``require_choices``); send
+        # the engine's default load explicitly instead of ``cargo=None``. Every token pool is
+        # offered when there is a choice, plus one more cargo load - each checked read-only
+        # through ``core`` (``_retreat_valid``). Where the destination goes through an Ion
+        # Storm wormhole that needs the player's choice, both ``ion_storm_token`` values are
+        # offered (``False`` first: the token is not flipped). The first candidate stays the
+        # previous default: first destination, default load, first pool.
+        cargoes = _retreat_cargoes(s, ctx, pid, fight.position)
         result: list[Action] = []
-        for destination in retreat.retreat_destinations(
+        destinations = retreat.retreat_destinations(
             s, ctx.grid, fight.position, pid,
             retreat.movable_ships(s, ctx.registry, fight.position, pid),
-        ):
+        )
+        for destination in destinations:
             pools = retreat.token_pool_choices(s, destination, pid)
-            result.append(
-                tac.BattleRetreat(
-                    player_id=pid, destination=destination, cargo=cargo,
-                    token_pool=pools[0] if len(pools) > 1 else None,
-                )
+            pool_options: list[str | None] = (
+                [str(pool) for pool in pools] if len(pools) > 1 else [None]
             )
+            storm_options: list[bool | None] = (
+                [False, True]
+                if ion_storm.choice_needed(
+                    s, ctx.grid, ctx.registry, fight.position, destination
+                )
+                is not None
+                else [None]
+            )
+
+            def offer(
+                cargo: tuple[tac.RetreatCargoItem, ...],
+                pool: str | None,
+                destination: str = destination,
+                storm_options: list[bool | None] = storm_options,
+            ) -> bool:
+                # Checked once per (cargo, pool): the validation never looks at the storm choice.
+                if not _retreat_valid(
+                    s, ctx, pid, fight.position, destination, cargo, pool, destinations
+                ):
+                    return False
+                for storm in storm_options:
+                    action = tac.BattleRetreat(
+                        player_id=pid, destination=destination, cargo=cargo, token_pool=pool,
+                        ion_storm_token=storm,
+                    )
+                    if action not in result:
+                        result.append(action)
+                return True
+
+            offer(cargoes[0], pool_options[0])
+            # One more cargo choice beside the default (the first alternative core accepts).
+            for alternative in cargoes[1:]:
+                if offer(alternative, pool_options[0]):
+                    break
+            for pool in pool_options[1:]:
+                offer(cargoes[0], pool)
         return result
     sides = (fight.attacker, fight.defender)
     if pid not in sides:

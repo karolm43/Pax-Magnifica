@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from src.core import command_tokens, fleet_pool, movement
+from src.core import fleet_pool, movement, strategic_action
 from src.core import technology as technology_rules
 from src.core.game_state import GameState
 from src.core.planet_stats import influence_of, resources_of
@@ -663,16 +663,25 @@ def secondary_payloads(obs: Observation, ctx: EngineContext, pid: str) -> list[d
         base = returns or [{}]
     else:
         base = [{}]
-    alternatives = token_alternative_payloads(obs)
-    if command_tokens.SOURCE_SCEPTER in command_tokens.strategy_token_sources(obs.view, pid):
-        # Scepter of Emelpar (C_relics): exhaust the relic and spend a reinforcement token
-        # instead of the strategy pool (``resolve_secondary`` reads the ``scepter`` flag).
-        alternatives = [*alternatives, {"scepter": True}]
-    if not alternatives:
-        return base
+    # How the token can be paid comes from ``core`` alone (``secondary_payment_options``):
+    # the plain spend, the Scepter, a Perfect Synthesis sheet pool, or an alternative.
+    # No way to pay = no "follow" at all (the pass in ``legal`` stays the only answer).
+    payments = strategic_action.secondary_payment_options(obs.view, pid)
+    if not payments:
+        return []
+    plain = [payment for payment in payments if "token_alt" not in payment]
+    alt_keys = {str(payment["token_alt"]) for payment in payments if "token_alt" in payment}
+    # The system choice of an alternative comes from the prompt (``step_options``), which
+    # lists the same alternatives ``core`` just returned - no fallback needed.
+    alternatives = [
+        alt for alt in token_alternative_payloads(obs) if alt.get("token_alt") in alt_keys
+    ]
     # Every card choice also with each way to pay the token; one slot is left for the pass.
     return _bounded(
-        [*base, *({**payload, **alt} for alt in alternatives for payload in base)]
+        [
+            *({**payload, **payment} for payment in plain for payload in base),
+            *({**payload, **alt} for alt in alternatives for payload in base),
+        ]
     )[:_MAX_CANDIDATES - 1]
 
 

@@ -214,6 +214,7 @@ HTTP: dict[str, tuple[str, Callable[[Any], Body]]] = {
                 else None
             ),
             "tokenPool": a.token_pool,
+            "ionStormToken": a.ion_storm_token,
         },
     ),
     "space_cannon_fire": (

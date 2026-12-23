@@ -51,6 +51,8 @@ TARGETED_KINDS = {
     # (crafted law + control tokens in a PAX table); route/legality details also live in
     # tests/test_pax_agendas_3.py.
     "law_token_spend",
+    # Battle retreat through an Ion Storm wormhole choice (this file, below).
+    "battle_retreat",
     # Action-card play queued in a protective pause keeps a cooperative boost (T-0577):
     # test_action_card_play_queued_in_pause_keeps_boost_matches_http in this file.
     "action_card_play",
@@ -79,7 +81,6 @@ NOT_YET_COVERED: dict[str, str] = {
     "battle_afb": _B5_FUZZ_ONLY,
     "battle_announce_retreat": _B5_FUZZ_ONLY,
     "battle_close": _B5_FUZZ_ONLY,
-    "battle_retreat": _B5_FUZZ_ONLY,
     "battle_roll": _B5_FUZZ_ONLY,
     "exploration_finish": _B5_FUZZ_ONLY,
     "exploration_resolve": _B5_FUZZ_ONLY,
@@ -328,3 +329,72 @@ def test_fleet_pool_resolve_matches_http(registry: StaticDataRegistry) -> None:
     after = table.state
     assert after.pending_window is None
     assert fleet_pool.fleet_report(after, home, pid, registry).excess == 0
+
+
+def test_battle_retreat_ion_storm_matches_http(registry: StaticDataRegistry) -> None:
+    """A retreat through an Ion Storm wormhole with its own printed wormhole: the bot
+    action's ``ion_storm_token`` choice reaches the HTTP route (``ionStormToken``) and
+    both paths land in the same state."""
+    from src.core import battle
+    from src.core.game_state import PlayerState, SystemState, TacticalStep
+    from src.core.hex_grid import Hex, HexGrid
+
+    alpha_tiles = [
+        system.id
+        for system in registry.systems.values()
+        if "ALPHA" in [w.upper() for w in system.wormholes]
+    ]
+    assert len(alpha_tiles) >= 2
+    grid = HexGrid()
+    grid.place_system("a", alpha_tiles[0], wormholes=["ALPHA"], hex_override=Hex(0, 0, 0))
+    grid.place_system("b", alpha_tiles[1], wormholes=["ALPHA"], hex_override=Hex(3, -3, 0))
+    grid.build_edges()
+    state = GameState(
+        phase=Phase.ACTION,
+        active_player_id="p1",
+        active_system="a",
+        tactical_step=TacticalStep.SPACE_COMBAT,
+        seating_order=["p1", "p2"],
+        players={
+            "p1": PlayerState(player_id="p1", color="red", faction="sol"),
+            "p2": PlayerState(player_id="p2", color="blue", faction="sol"),
+        },
+        systems={
+            "a": SystemState(
+                position="a", system_id=alpha_tiles[0], ion_storm="ALPHA",
+                space_units={"p1": {"cruiser": 2}, "p2": {"cruiser": 1}},
+            ),
+            "b": SystemState(
+                position="b", system_id=alpha_tiles[1],
+                space_units={"p2": {"destroyer": 1}},
+            ),
+        },
+        rng_seed=1,
+    )
+    started = battle.start_combat(state, grid, registry)
+    current = started
+    while current.pending_window is not None:
+        responder = current.pending_window.current_responder
+        assert responder is not None
+        current = battle.announce_retreat(current, grid, responder, announce=responder == "p2")
+    rolled = None
+    for seed in range(1, 600):
+        candidate = current.clone()
+        candidate.rng_seed = seed
+        attempt = battle.roll_round(candidate, grid, registry)
+        if attempt.pending_window is None:
+            rolled = attempt
+            break
+    assert rolled is not None
+    table = BotTable(registry, ["sol", "hacan"])
+    table.inject(rolled, grid=grid)
+    ctx = table.ctx()
+    candidates = legal_actions(observe(rolled, ctx, "p2"), ctx)
+    action = next(
+        a for a in candidates
+        if isinstance(a, tac.BattleRetreat) and a.ion_storm_token is True
+    )
+
+    assert table.check(action) == []
+    assert table.state.systems["a"].ion_storm == "BETA"  # the token was used and flipped
+    assert table.state.systems["b"].space_units["p2"].get("cruiser") == 1
