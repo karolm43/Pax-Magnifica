@@ -149,7 +149,7 @@ describe("GameStatePanel PhaseControls held end-of-turn state (T-0863)", () => {
     thundersEdge: { pendingPlacement: false },
   } as unknown as GameState;
 
-  it("enables End turn when a forced end left tookActionThisTurn false, disables Pass", () => {
+  it("enables Finish turn when a forced end left tookActionThisTurn false, disables Pass", () => {
     const activePlayer = {
       bonusAction: false,
       passed: false,
@@ -157,7 +157,9 @@ describe("GameStatePanel PhaseControls held end-of-turn state (T-0863)", () => {
       turnEndedEarly: true,
     } as unknown as PlayerData;
     render(<PhaseControls gameState={gameState} activePlayer={activePlayer} canPass />);
-    expect(screen.getByRole("button", { name: /^end turn$/i })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Finish turn" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: /^end turn$/i })).toBeNull();
+    expect(screen.getByText(/press Finish turn to hand over/)).toBeInTheDocument();
     const pass = screen.getByRole("button", { name: /^pass$/i });
     expect(pass).toBeDisabled();
     expect(pass).toHaveAttribute(
@@ -226,7 +228,8 @@ describe("GameStatePanel PhaseControls held end-of-turn state (T-0863)", () => {
       },
     } as unknown as GameState;
     render(<PhaseControls gameState={open} activePlayer={activePlayer} canPass />);
-    expect(screen.queryByRole("button", { name: /^end turn$/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^(end|finish) turn$/i })).toBeNull();
+    expect(screen.getByText(/^End of turn\./)).toBeInTheDocument();
   });
 });
 

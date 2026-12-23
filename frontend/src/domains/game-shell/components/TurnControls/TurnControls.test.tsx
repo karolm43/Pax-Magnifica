@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   expeditions: {} as Record<string, unknown>,
   document: {} as Record<string, unknown>,
   setEndTurnHandler: vi.fn(),
+  endTurn: vi.fn(() => Promise.resolve()),
 }));
 
 vi.mock("@/api/useGameState", () => ({
@@ -33,7 +34,7 @@ vi.mock("@/api/useBoardEditor", () => ({
   useBoardEditor: () => ({
     playStrategyCard: vi.fn(),
     passTurn: vi.fn(() => Promise.resolve()),
-    endTurn: vi.fn(() => Promise.resolve()),
+    endTurn: mocks.endTurn,
     playComponentAction: vi.fn(),
     forgeRelic: vi.fn(),
     nextPlayer: vi.fn(),
@@ -118,6 +119,7 @@ vi.mock("./FactionComponentUseModal", () => ({
 }));
 
 import { TurnControls } from "./TurnControls";
+import { asksPlayer } from "./expeditionButton";
 import { useTurnActions } from "./useTurnActions";
 
 type Seat = Record<string, unknown>;
@@ -315,6 +317,75 @@ describe("why an action cannot start now", () => {
   });
 });
 
+describe("what ends the turn (T-0881)", () => {
+  const actions = () => renderHook(() => useTurnActions(), { wrapper }).result;
+  const windowOf = (currentResponderId: string) => ({
+    windowType: "REACTION", currentResponderId, context: { event: "turn", moment: "end" },
+  });
+
+  it("an open end-of-turn window: my effects, or somebody else's", () => {
+    setTurn("red", { red: { tookActionThisTurn: true, actionsLeft: 0, turnEndedEarly: true } });
+    mocks.gameState.pendingWindow = windowOf("p1");
+    expect(actions().current!.myEffects).toBe(true);
+    mocks.gameState.pendingWindow = windowOf("p2");
+    expect(actions().current!.myEffects).toBe(false);
+  });
+
+  it.each([null, undefined])("nobody known is asked (%s): not my effects", (responder) => {
+    setTurn("red", { red: { tookActionThisTurn: true, actionsLeft: 0, turnEndedEarly: true } });
+    mocks.gameState.pendingWindow = { ...windowOf(""), currentResponderId: responder };
+    expect(actions().current!.myEffects).toBe(false);
+    expect(asksPlayer({ currentResponderId: responder }, responder)).toBe(false);
+  });
+
+  it("a second press while the call is running does not end the next turn too", async () => {
+    setTurn("red", { red: { tookActionThisTurn: true, actionsLeft: 0, turnEndedEarly: true } });
+    let answer = () => {};
+    mocks.endTurn.mockClear();
+    mocks.endTurn.mockImplementationOnce(() => new Promise<void>((resolve) => { answer = resolve; }));
+    const result = actions();
+    act(() => result.current!.endTurn());
+    expect(result.current!.can.endTurn).toBe(false);
+    act(() => result.current!.endTurn());
+    expect(mocks.endTurn).toHaveBeenCalledTimes(1);
+    act(() => answer());
+    await waitFor(() => expect(result.current!.can.endTurn).toBe(true));
+    expect(result.current!.can.endTurn).toBe(true);
+  });
+
+  it("after a pass the expedition is named too", async () => {
+    setTurn("red", { red: { passed: true, turnEndedEarly: true } });
+    mocks.expeditions = { tradeGoods: { completedBy: null } };
+    const result = actions();
+    await waitFor(() => expect(result.current!.why.endTurn).toMatch(/^Hand over\. Until then an expedition/));
+  });
+
+  it("no slice is left: the expedition is neither offered nor named", () => {
+    setTurn("red", { red: { tookActionThisTurn: true, actionsLeft: 0, turnEndedEarly: true } });
+    mocks.expeditions = { tradeGoods: { completedBy: "blue" } };
+    const { can, why } = actions().current!;
+    expect(can).toMatchObject({ endTurn: true, expedition: false });
+    expect(why.endTurn).toBe("Hand over to the next player");
+  });
+
+  it("a turn ended by force without an action does not say that I acted", () => {
+    setTurn("red", { red: { tookActionThisTurn: false, actionsLeft: 0, turnEndedEarly: true } });
+    expect(actions().current!.why.strategy).toBe("Your turn was ended - Finish turn");
+  });
+
+  it.each([
+    [true, "Finish turn", "Hand over. Until then an expedition is possible, if you can pay for it"],
+    [false, "End turn", "End your turn to hand over. Until then an expedition is possible, if you can pay for it"],
+  ])("only the expedition left (turn ended: %s): %s names it", async (turnEndedEarly, label, why) => {
+    setTurn("red", { red: { tookActionThisTurn: true, actionsLeft: 0, turnEndedEarly } });
+    mocks.expeditions = { tradeGoods: { completedBy: null } };
+    const result = actions();
+    await waitFor(() => expect(result.current!.why.endTurn).toBe(why));
+    expect(result.current!.endLabel).toBe(label);
+    expect(result.current!.can).toMatchObject({ endTurn: true, expedition: true });
+  });
+});
+
 describe("TurnControls action panel stays the same size off-turn (T-0634)", () => {
   it("offers a scroll cue until the bottom of a short turn panel is reached", () => {
     renderPanel();
@@ -370,15 +441,17 @@ describe("TurnControls action panel stays the same size off-turn (T-0634)", () =
       ...mocks.gameState,
       pendingWindow: {
         windowType: "REACTION",
+        currentResponderId: "p1",
         context: { event: "turn", moment: "end" },
       },
     };
     renderPanel();
 
-    expect(screen.queryByRole("button", { name: /^end turn$/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^(end|finish) turn$/i })).toBeNull();
+    expect(screen.getByText("End of turn. Use or decline your effects.")).toBeInTheDocument();
   });
 
-  it("forced end in the held state with window closed: End turn and Expedition work (T-0863)", async () => {
+  it("forced end in the held state with window closed: Finish turn and Expedition work (T-0863)", async () => {
     setTurn("red", {
       red: {
         passed: false,
@@ -390,8 +463,10 @@ describe("TurnControls action panel stays the same size off-turn (T-0634)", () =
     mocks.expeditions = { tradeGoods: { completedBy: null } };
     renderPanel();
 
-    expect(endTurnButton()).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Finish turn" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: /^end turn$/i })).toBeNull();
     await waitFor(() => expect(screen.getByRole("button", { name: /^expedition$/i })).toBeEnabled());
+    expect(screen.getByText("An expedition is still possible. Or press Finish turn.")).toBeInTheDocument();
     expect(passButton()).toBeDisabled();
     expect(passButton()).toHaveAttribute(
       "title",

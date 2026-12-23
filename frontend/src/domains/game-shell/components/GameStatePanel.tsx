@@ -33,7 +33,7 @@ import {
 import { useSettingsStore } from "@/state/appStore";
 import { useGameData } from "@/state/useGameContext";
 import { TacticalActionPanel } from "./TacticalActionWindow";
-import { isTurnEndWindow, turnButtonBlockers } from "./TurnControls/expeditionButton";
+import { isTurnEndWindow, turnButtonBlockers, turnEndLabel } from "./TurnControls/expeditionButton";
 import { DEFAULT_GAME_ID } from "@/config";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
 import { resolvePrimaryRgb } from "@/entities/lookup/colors";
@@ -787,7 +787,9 @@ export function WindowSection({
   // Conservative while `/network/me` loads: `showAll` only once we KNOW the viewer's role
   // (T-0514 attempt 2).
   const hasOwnOffer =
-    useDecisionOffers(mySeat, [], { showAll: controlsAllSeats(me) }).first !== null;
+    (({ first, landing }) => first !== null || landing)(
+      useDecisionOffers(mySeat, [], { showAll: controlsAllSeats(me) }),
+    );
   // God-Mode (Settings → Testing): odsłania wentyl „Close window" dla okien,
   // które mają własny panel rozstrzygania.
   const godMode = useSettingsStore((s) => s.settings.skipPhases);
@@ -1252,6 +1254,7 @@ export function PhaseControls({
     !windowOpen &&
     turnBlockers.endTurn === null;
   const nudgeEndTurn = canEndTurn;
+  const endLabel = turnEndLabel(turnEndedEarly);
   // T-0276: the phase advances by itself - no "Next phase" button (see TurnControls).
   return (
     <div className={styles.controls}>
@@ -1279,7 +1282,7 @@ export function PhaseControls({
                         : "Take an action or pass before ending your turn")
               }
             >
-              End turn
+              {endLabel}
             </button>
           )}
           <button
@@ -1293,9 +1296,9 @@ export function PhaseControls({
             title={
               turnBlockers.pass ??
               (hasPassed || bonusAction
-                ? "You already passed — hand over with End turn"
+                ? `You already passed — hand over with ${endLabel}`
                 : tookAction
-                  ? "You already acted this turn — End turn instead"
+                  ? `You already acted this turn — ${endLabel} instead`
                   : canPass
                     ? "Pass — then End turn to hand over"
                     : (passBlockReason ?? "You cannot pass yet."))
@@ -1308,17 +1311,20 @@ export function PhaseControls({
             <span className={styles.passHint}>{passBlockReason}</span>
           )}
           {/* Trzeba najpierw wykonać akcję albo spasować (RULES.md 31.7). */}
-          {!tookAction && !hasPassed && !windowOpen && (
+          {!tookAction && !hasPassed && !turnEndedEarly && !windowOpen && (
             <span className={styles.passHint}>
               Take an action or pass, then End turn.
             </span>
           )}
           {/* Po akcji/pasie: przypomnienie, że tura wciąż trzeba oddać. */}
+          {turnEndWindowOpen && (
+            <span className={styles.passedHint}>End of turn. Its effects are used or declined first.</span>
+          )}
           {canEndTurn && (
             <span className={styles.passedHint}>
               {hasPassed
-                ? "You passed — now press End turn to hand over."
-                : "Action done — press End turn to hand over."}
+                ? `You passed — now press ${endLabel} to hand over.`
+                : `Action done — press ${endLabel} to hand over.`}
             </span>
           )}
           <AppModal

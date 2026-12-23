@@ -178,6 +178,7 @@ export type ActivityFactType =
   | "supernova"
   | "survival_instinct"
   | "system_token"
+  | "tactical_finished"
   | "tarrock_result"
   | "tech"
   | "tech_exhausted"
@@ -290,6 +291,7 @@ export const ACTIVITY_FACT_TYPES = [
   "supernova",
   "survival_instinct",
   "system_token",
+  "tactical_finished",
   "tarrock_result",
   "tech",
   "tech_exhausted",

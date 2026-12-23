@@ -75,12 +75,22 @@ describe("coachHint", () => {
       myDecision: false,
       tookAction: true,
     });
-    expect(waiting.title).toBe("End-of-turn options");
-    expect(waiting.lines.join(" ")).toContain("Resolve the end-of-turn options");
+    expect(waiting.title).toBe("End of turn");
+    expect(waiting.act).toBe(false);
     expect(waiting.lines.join(" ")).not.toMatch(/press End turn/i);
     const mine = hint({ windowOpen: true, turnEndWindowOpen: true, myDecision: true });
-    expect(mine.title).toBe("End-of-turn options");
+    expect(mine.title).toBe("End of turn");
     expect(mine.act).toBe(true);
+    // The turn does not end by itself while an expedition can still be paid for (T-0881).
+    expect(mine.lines.join(" ")).toContain("unless an expedition is still possible");
+  });
+
+  it("only the expedition left: Finish turn, never End turn (T-0881)", () => {
+    const left = hint({ turnEndedEarly: true, tookAction: true });
+    expect(left.title).toBe("Finish your turn");
+    expect(left.lines.join(" ")).toMatch(/expedition.*press Finish turn/i);
+    expect(left.lines.join(" ")).not.toMatch(/End turn/);
+    expect(left.act).toBe(true);
   });
 
   it("everyone is told the phase ends by itself when the game is done", () => {

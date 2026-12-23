@@ -44,7 +44,7 @@ function Hex({ x, y, icon: Glyph, label, on, why, press, next, lit, target }: He
   );
 }
 
-/** The player's actions, with the seal (Pass / End turn, or whose move it is) in the middle. */
+/** The player's actions, with the seal (Pass / End turn / Finish turn, or whose move it is) in the middle. */
 export function Wheel({ t, picker }: { t: TurnActions; picker: StrategyPicker }) {
   const id = useId();
   const [hint, say] = useState<{ label: string; why?: string } | null>(null);
@@ -126,8 +126,8 @@ function Seal({ t, picker, myPick }: { t: TurnActions; picker?: TurnActions["act
   const plain = (content: ReactNode) => <div className={styles.seal} data-kind="blind" role="status"><span>{content}</span></div>;
   const whose = (p: TurnActions["active"], what: string) =>
     plain(<><CircularFactionIcon faction={p.faction} size={34} /><b>{shortName(p)}</b><small>{what}</small></>);
-  const endTurn = (note?: string, on = false) =>
-    <SealButton kind="end-turn" label="End turn" on={on} act={t.endTurn} why={why.endTurn} note={note} last={on && !t.canAct} />;
+  const endTurn = (note?: string, on = false, label = t.endLabel) =>
+    <SealButton kind="end-turn" label={label} on={on} act={t.endTurn} why={why.endTurn} note={note} last={on && !t.canAct} />;
 
   if (myPick) return <SealButton kind="pick" label="Your pick" on act={showStrategyCards} why="Show the strategy cards" />;
   if (picker) return whose(picker, "is choosing");
@@ -140,12 +140,12 @@ function Seal({ t, picker, myPick }: { t: TurnActions; picker?: TurnActions["act
     return turn ? whose(turn, "is acting") : plain(<b>{phaseName(t.phase)}</b>);
   }
   // During a tactical action the panel's own next step is the one to press; once the turn's action
-  // is spent, the next step is End turn, even while something still holds it back.
+  // is spent, the next step is the end of the turn, even while something still holds it back.
   if (t.inTacticalAction) return endTurn("Finish the action");
-  if (t.turnEndWindowOpen) return endTurn("Resolve the options");
+  if (t.turnEndWindowOpen) return endTurn(t.myEffects ? "Use or decline your effects" : "Others are deciding", false, "End of turn");
   if (t.windowOpen) return endTurn("Others are deciding");
   // The server refuses the end of the turn while the primary ability waits for a choice.
   if (t.gameState?.pendingStrategy) return endTurn("Resolve your card");
-  if (can.endTurn || t.tookAction || t.hasPassed) return endTurn(undefined, can.endTurn);
+  if (can.endTurn || t.tookAction || t.hasPassed || t.turnEndedEarly) return endTurn(undefined, can.endTurn);
   return <SealButton kind="pass" label="Pass" on={can.pass} act={() => t.setDialog("pass")} why={why.pass} note={t.canPassNow ? undefined : "Play your card first"} />;
 }

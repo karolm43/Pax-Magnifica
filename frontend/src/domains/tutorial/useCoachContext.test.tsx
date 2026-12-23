@@ -151,8 +151,17 @@ describe("useCoachContext end reason reaches the coach hint (PT-19)", () => {
   it("held end-of-turn window: the coach hint talks about its options, not End turn", () => {
     heldEndWindowGame();
     renderCoach();
-    expect(screen.getByText("End-of-turn options")).toBeInTheDocument();
-    expect(screen.getByText(/Resolve the end-of-turn options/)).toBeInTheDocument();
+    expect(screen.getByText("End of turn")).toBeInTheDocument();
+    expect(screen.getByText(/end-of-turn effects|Use or decline each effect/)).toBeInTheDocument();
     expect(screen.queryByText(/Press End turn/)).toBeNull();
+  });
+
+  it("held end-of-turn window with nobody known asked: it does not tell me to decide", () => {
+    heldEndWindowGame();
+    (mocks.gameState as { pendingWindow: object }).pendingWindow = {
+      windowType: "REACTION", context: { event: "turn", moment: "end" }, isComplete: false, currentResponderId: null,
+    };
+    renderCoach();
+    expect(screen.getByText("Players are using or declining their end-of-turn effects.")).toBeInTheDocument();
   });
 });

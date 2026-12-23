@@ -28,13 +28,16 @@ export type LiveMoveReplay = {
  * preview open, mobile, admin fast mode) drops new moves without replaying them.
  */
 export function useLiveMoveReplay(live: GameData | undefined, enabled: boolean) {
-  const { data: feed } = useActivityFeed();
+  const { data: feed, isFetching } = useActivityFeed();
   const seen = useRef<number | null>(null);
   const currentLive = useRef<GameData | undefined>(undefined);
   const previousLive = useRef<GameData | undefined>(undefined);
   const nextKey = useRef(LIVE_KEY_BASE);
   const [pending, setPending] = useState<PendingLiveMove>();
   const [replay, setReplay] = useState<LiveMoveReplay>();
+  // The feed whose moves are already in `pending`: set together with it, so no render lies between.
+  const [readFeed, setReadFeed] = useState<typeof feed>();
+  const [feedLate, setFeedLate] = useState(false);
 
   useEffect(() => {
     if (live === currentLive.current) return;
@@ -44,6 +47,7 @@ export function useLiveMoveReplay(live: GameData | undefined, enabled: boolean) 
 
   useEffect(() => {
     if (!feed) return;
+    setReadFeed(feed);
     const latest = feed.entries.at(-1)?.seq ?? 0;
     if (seen.current === null || latest < seen.current) {
       seen.current = latest;
@@ -87,10 +91,25 @@ export function useLiveMoveReplay(live: GameData | undefined, enabled: boolean) 
     return () => window.clearTimeout(timeout);
   }, [pending, live, enabled]);
 
+  // A feed request that hangs is given up like a map that never refreshes.
+  useEffect(() => {
+    if (!isFetching) return;
+    const timeout = window.setTimeout(() => setFeedLate(true), PAIRING_TIMEOUT_MS);
+    return () => {
+      window.clearTimeout(timeout);
+      setFeedLate(false);
+    };
+  }, [isFetching]);
+
   const stop = useCallback(
     () => setReplay((current) => (current?.active ? { ...current, active: false } : current)),
     [],
   );
 
-  return { replay: enabled ? replay : undefined, stop };
+  /** A flight is running, waits for its map, or may still be in the feed on its way here (T-0881). */
+  const arriving =
+    enabled &&
+    ((isFetching && !feedLate) || feed !== readFeed || pending !== undefined || replay?.active === true);
+
+  return { replay: enabled ? replay : undefined, arriving, stop };
 }

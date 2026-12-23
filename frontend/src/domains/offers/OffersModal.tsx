@@ -9,7 +9,11 @@ import {
   hasNoLegalOption,
   postReactionPrefs,
 } from "@/api/useActionCard";
-import { useGameData } from "@/state/useGameContext";
+import { useActivityFeed } from "@/api/boardQueries";
+import { getPlayerFactionDisplayName } from "@/entities/game/playerUtils";
+import { tacticalFinishedText } from "@/domains/game-shell/components/ActivityPanel/describeActivity";
+import { isTurnEndWindow } from "@/domains/game-shell/components/TurnControls/expeditionButton";
+import { useGameData, useShipsArriving } from "@/state/useGameContext";
 import { DecisionFrame } from "@/shared/ui/DecisionFrame";
 import { PlayerTag } from "@/shared/ui/PlayerTag";
 import type { OfferDeal } from "@/api/useOffers";
@@ -84,6 +88,39 @@ export function DealLine({ deal, decider }: { deal: OfferDeal; decider: string }
   );
 }
 
+/** An offer of the held end-of-turn window carries its heading: "End of your turn" (T-0881). */
+export type DecisionOffer = OfferView & { turnEnd?: string };
+
+/** Entries that start something new: what lies before them is not the action that just ended. */
+const NEW_START = /^(tactical\.(activate|component)|component\.use|strategy\.|turn\.(pass|end|next)|phase\.|round\.)/;
+
+/** Why the tactical panel is gone: the feed's line about the action that led to this window. */
+function ActionOver() {
+  const { data } = useActivityFeed();
+  const entries = (data?.entries ?? []).filter((e) => data?.current_seq == null || e.seq <= data.current_seq);
+  for (const { activity } of entries.reverse()) {
+    const finished = activity.facts.find((f) => f.type === "tactical_finished");
+    if (finished) return <>Tactical action finished. {tacticalFinishedText(finished)}</>;
+    if (NEW_START.test(activity.action)) return null;
+  }
+  return null;
+}
+
+/**
+ * The first end-of-turn decision waits for the ships on the map to land (T-0881). A flight that
+ * does not play (reduced motion, fast mode, reload) never holds it, and an open card stays open
+ * until the end of the turn (`turn` = whose) is over; the next one waits for its own ships.
+ */
+function useLanding(turn: string | null): boolean {
+  const arriving = useShipsArriving();
+  const [open, setOpen] = useState<string | null>(null);
+  useEffect(
+    () => setOpen((was) => (turn !== null && (was === turn || !arriving) ? turn : null)),
+    [turn, arriving],
+  );
+  return arriving && turn !== null && open !== turn;
+}
+
 function acceptLabel(offer: OfferView): string {
   const at = offer.label.indexOf(": ");
   const action = at >= 0 ? offer.label.slice(at + 2).trim() : "";
@@ -96,7 +133,7 @@ function acceptLabel(offer: OfferView): string {
  * To NIEMODALNY panel przy dolnej krawędzi (bez przyciemnienia): plansza zostaje klikalna, a
  * decyzję zamyka jeden przycisk albo klawisz (Enter = użyj, Esc = pomiń).
  */
-function OfferDock({ offer, queued }: { offer: OfferView; queued: number }) {
+function OfferDock({ offer, queued }: { offer: DecisionOffer; queued: number }) {
   const actions = useOfferActions();
   const [values, setValues] = useState<Record<string, FormValue>>({});
   const [busy, setBusy] = useState(false);
@@ -177,15 +214,30 @@ function OfferDock({ offer, queued }: { offer: OfferView; queued: number }) {
   return (
     <DecisionFrame
       ariaLabel={`Decision: ${offer.name}`}
-      kind={offer.kind || undefined}
+      kind={
+        offer.turnEnd ? (
+          <>
+            <b className={styles.turnEnd}>
+              {offer.turnEnd}
+              {queued > 0 && ` · ${queued} more effect${queued === 1 ? "" : "s"} waiting`}
+            </b>
+            {offer.kind}
+          </>
+        ) : (
+          offer.kind || undefined
+        )
+      }
       icon={hyperlane ? <HyperlaneConsentSeal /> : undefined}
       ownerId={foreign ? offer.owner_id : undefined}
       // Technologia źródłowa = TEN SAM chip co w panelu gracza (pełna karta po kliknięciu)
       // i jest tytułem - bez drugiej, dublującej nazwy obok.
       title={techId ? <Tech techId={techId} /> : offer.name}
-      subtitle={offer.deal ? <DealLine deal={offer.deal} decider={offer.player_id} /> : undefined}
+      subtitle={
+        offer.deal ? <DealLine deal={offer.deal} decider={offer.player_id} />
+          : offer.turnEnd ? <ActionOver /> : undefined
+      }
       required={offer.mandatory}
-      queued={queued}
+      queued={offer.turnEnd ? 0 : queued}
       text={offer.text || undefined}
       warnings={noOptions ? ["There is no legal option for this right now."] : []}
       busy={busy}
@@ -316,12 +368,20 @@ export function useDecisionOffers(
   /** Decisions another window already shows with its own buttons (battle: "pick a unit"). */
   shownElsewhere: readonly string[] = [],
   scope: DecisionOfferScope = {},
-): { first: OfferView | null; queued: number } {
+): {
+  first: DecisionOffer | null;
+  queued: number;
+  /** My end-of-turn decision waits for the ships to land. */
+  landing: boolean;
+} {
   const params = useParams<{ mapid: string }>();
   const gameId = params.mapid ?? DEFAULT_GAME_ID;
   const { data: gameState } = useGameState(gameId);
   const pending = (gameState?.pendingOffers ?? []).length > 0;
   const { data: offers, refetch } = useOffers(pending);
+  const players = useGameData()?.playerData;
+  const turnEnd = isTurnEndWindow(gameState?.pendingWindow);
+  const landing = useLanding(turnEnd ? (gameState?.activeTurnPlayer ?? "") : null);
 
   // Każda zmiana stanu gry odświeża opcje (zależą od bieżącej planszy).
   useEffect(() => {
@@ -331,18 +391,27 @@ export function useDecisionOffers(
   // Gra sieciowa: decyzja cudzego gracza nie jest moją - nie pokazujemy jej (`forPlayer` = moje miejsce);
   // brak miejsca (widz / gospodarz bez miejsca) nie pokazuje nic, chyba że wywołujący jawnie poda `showAll`.
   const mine = decisionOffersForPlayer(offers, forPlayer, shownElsewhere, scope);
-  if (!pending || mine.length === 0) return { first: null, queued: 0 };
+  if (!pending || mine.length === 0) return { first: null, queued: 0, landing: false };
+  if (landing) return { first: null, queued: 0, landing };
   // Decyzja badania czeka na końcu: najpierw zdolności „przed zapłatą” (Doctor Sucaban zdejmuje
   // piechotę), potem pełne okno badania z obniżonym kosztem.
   const ordered = [
     ...mine.filter((o) => !isResearchOffer(o)),
     ...mine.filter((o) => isResearchOffer(o)),
   ];
-  return { first: ordered[0], queued: ordered.length - 1 };
+  const queued = ordered.length - 1;
+  if (!turnEnd) return { first: ordered[0], queued, landing };
+  const turn = players?.find((p) => p.color === gameState?.activeTurnPlayer);
+  const heading = !turn
+    ? "End of turn"
+    : turn.discordId === ordered[0].player_id
+      ? "End of your turn"
+      : `End of ${getPlayerFactionDisplayName(turn)}'s turn`;
+  return { first: { ...ordered[0], turnEnd: heading }, queued, landing };
 }
 
 /** Bieżąca decyzja: pełne okno badania albo karta decyzji (formularz). */
-export function OfferCard({ offer, queued }: { offer: OfferView; queued: number }) {
+export function OfferCard({ offer, queued }: { offer: DecisionOffer; queued: number }) {
   if (isResearchOffer(offer)) return <ResearchOfferOverlay key={offer.id} offer={offer} />;
   return <OfferDock key={offer.id} offer={offer} queued={queued} />;
 }

@@ -22,7 +22,7 @@ there is a current instruction.
 
 | Step | Builder | Designer |
 |---|---|---|
-| 1 | T-0881: reviews, commit | - |
+| 1 | T-0881: done | - |
 | 2 | T-0885, then T-0886 beside T-0887 | - |
 | 3 | T-0876, alone in `frontend/src` | - |
 | 4 | T-0840, T-0888, T-0841, T-0884, one after the other | T-0877 |
@@ -40,7 +40,7 @@ Two tickets run side by side only when their files are disjoint.
 
 | Ticket | Owner | Depends on | Owns (files) | Status |
 |---|---|---|---|---|
-| T-0881 end of an action and of the turn explain themselves: skipped steps named, effects headed "End of your turn", last button "Finish turn" | builder | T-0874, T-0879 (parallel with T-0875) | `frontend/src/domains/offers/OffersModal*`, `GameScreen/{Wheel.tsx,+Wheel.test.tsx}`, `TurnControls/{useTurnActions.ts,TurnControls*}`, `GameStatePanel*`, `ActivityPanel/describeActivity*`, `src/core/activity.py`, `tests/test_activity.py`, `frontend/src/domains/tutorial/coachHint*` | review (built, waits for both reviews and the commit) |
+| T-0881 end of an action and of the turn explain themselves: skipped steps named, effects headed "End of your turn", last button "Finish turn" | builder | T-0874, T-0879 (parallel with T-0875) | `frontend/src/domains/offers/OffersModal*`, `GameScreen/{Wheel.tsx,+Wheel.test.tsx}`, `TurnControls/{useTurnActions.ts,TurnControls*}`, `GameStatePanel*`, `ActivityPanel/describeActivity*`, `src/core/activity.py`, `tests/test_activity.py`, `frontend/src/domains/tutorial/coachHint*` | done (backend restart needed; the user has not looked at it yet) |
 | T-0885 reaction windows: no timer in solo, one secret close moment in network, a window for every Sustain | builder | T-0881 | `docs/rules/{R53,R54}.md`, `src/core/{reaction_window,reaction_pause,card_hold,game_state,visibility,battle,cooperative}.py`, `src/api/state_service.py`, `src/api/web_game.py`, `src/api/routers/{reaction_pause,action_cards,reaction_settings}.py`, `src/api/schemas/setup.py`, `BHD/{ReactionPauseBanner,HeldPlayBanner,reactionWindowParts,useWindowCountdown}*`, `TC/ReactionSettings*`, `GS/Wheel*`, `frontend/src/domains/{settings,battle}/**`, `frontend/src/entities/data/types.ts` + tests | open |
 | T-0886 reaction windows say what happened, what you can play and what follows a pass | builder | T-0885 (parallel with T-0887) | `src/core/{reaction_pause,card_hold,game_state,visibility}.py`, `src/api/web_game.py`, `BHD/{ReactionPauseBanner,HeldPlayBanner,reactionPlayables,windowStory}*`, `AP/{RecentActivity,activityFilter}*`, `frontend/src/entities/data/types.ts` + tests | open |
 | T-0887 Hold returns to a closed window and opens fast; Undo reaches back through bots and the end of the turn | builder | T-0885 (parallel with T-0886) | `docs/rules/{R44,R53}.md`, `src/core/{hold_rewind,player_undo,action_cards}.py`, `src/api/routers/{hold,player_undo,action_cards}.py`, `BHD/{HoldControls,UndoControls}*`, `frontend/src/api/useActionCard.ts` + tests | open |

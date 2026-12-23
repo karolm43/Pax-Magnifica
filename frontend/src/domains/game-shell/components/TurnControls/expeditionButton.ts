@@ -47,6 +47,19 @@ export function isTurnEndWindow(
   );
 }
 
+/** Whether an open window asks this player now; an unknown responder is nobody (T-0881). */
+export function asksPlayer(
+  window: { currentResponderId?: string | null } | null | undefined,
+  playerId: string | null | undefined,
+): boolean {
+  return playerId != null && window?.currentResponderId === playerId;
+}
+
+/** The button that hands the turn over: "Finish turn" once the end of the turn has begun (T-0881). */
+export function turnEndLabel(turnEndedEarly: boolean): string {
+  return turnEndedEarly ? "Finish turn" : "End turn";
+}
+
 export function canExpedition(state: ExpeditionButtonState): boolean {
   if (
     !state.isAction ||

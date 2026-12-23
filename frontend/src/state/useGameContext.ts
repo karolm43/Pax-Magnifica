@@ -4,6 +4,7 @@ import {
   GameDataContext,
   MapStatePreviewDispatchContext,
   MapReplayContext,
+  ShipsArrivingContext,
 } from "@/state/GameContextProvider";
 import type { GameData, MapStatePreview } from "@/entities/game/types";
 import type { GameDataState, MapReplayState } from "@/state/gameContextTypes";
@@ -49,6 +50,11 @@ export function useMapStatePreview(): (
   preview: MapStatePreview | null,
 ) => void {
   return useContext(MapStatePreviewDispatchContext);
+}
+
+/** A live flight is running or about to start (always false with reduced motion). */
+export function useShipsArriving(): boolean {
+  return useContext(ShipsArrivingContext);
 }
 
 export function useMapReplay(): MapReplayState {

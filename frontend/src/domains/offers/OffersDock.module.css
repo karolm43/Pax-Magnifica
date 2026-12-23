@@ -21,3 +21,11 @@
 .poolsHint b[data-ok] {
   color: rgb(var(--ds-sig-ok));
 }
+
+/* The heading of an end-of-turn decision, above the name of its component (T-0881). */
+.turnEnd {
+  display: block;
+  margin-bottom: 2px;
+  font-size: 15px;
+  color: var(--ds-cta-hi);
+}

@@ -44,6 +44,9 @@ from src.core.game_state import (
 )
 from src.core.hex_grid import HexGrid
 from src.core.registry import StaticDataRegistry
+from src.engine import actions as act
+from src.engine.action_base import EngineContext
+from src.engine.actions_tactical import TacticalNext
 from tests.pax_kit import bound_registry
 from tests.rulings import ruling
 from tests.setup_helpers import ApiClientFactory
@@ -87,6 +90,112 @@ def test_skip_player_shows_turn_handover() -> None:
     entry = derive_activity("turn:skip-player", _state(), after)
     assert entry is not None
     assert (entry.action, entry.actor_id, entry.target_id) == ("turn.next", "p1", "p2")
+
+
+def _tactical(step: TacticalStep | None, moved: bool = False) -> GameState:
+    state = _state()
+    state.tactical_step = step
+    state.tactical_moved = moved
+    return state
+
+
+@pytest.mark.parametrize(
+    ("step", "moved", "value", "skipped"),
+    [
+        (TacticalStep.MOVEMENT, True, "moved", "SPACE_COMBAT,INVASION,PRODUCTION"),
+        (TacticalStep.MOVEMENT, False, "not_moved", "SPACE_COMBAT,INVASION,PRODUCTION"),
+        (TacticalStep.INVASION, True, "moved", "PRODUCTION"),
+        (TacticalStep.PRODUCTION, True, "moved", None),
+    ],
+)
+def test_last_step_tells_that_the_tactical_action_ended(
+    step: TacticalStep, moved: bool, value: str, skipped: str | None
+) -> None:
+    """T-0881: the closing "next step" is one entry with the ships and the steps passed over."""
+    entry = derive_activity("tactical:step", _tactical(step, moved), _state())
+    assert entry is not None
+    assert (entry.action, entry.actor_id) == ("tactical.end", "p1")
+    assert [(f.type, f.value, f.detail) for f in entry.facts] == [
+        ("tactical_finished", value, skipped)
+    ]
+
+
+@pytest.mark.parametrize("label", ["tactical:end", "turn:end"])
+def test_a_chosen_end_of_the_action_names_no_skipped_steps(label: str) -> None:
+    """T-0881: the player left the steps by choice, so nothing says that they were empty."""
+    entry = derive_activity(label, _tactical(TacticalStep.MOVEMENT), _state())
+    assert entry is not None
+    facts = [(f.value, f.detail) for f in entry.facts if f.type == "tactical_finished"]
+    assert facts == [("not_moved", None)]
+
+
+def test_a_running_or_undone_action_did_not_finish() -> None:
+    """T-0881: no line between two steps, and none for an undone activation."""
+    between = _tactical(TacticalStep.INVASION)
+    assert derive_activity("tactical:step", _tactical(TacticalStep.MOVEMENT), between) is None
+    undone = derive_activity("player-undo:p1", _tactical(TacticalStep.MOVEMENT), _state())
+    assert undone is None or all(f.type != "tactical_finished" for f in undone.facts)
+
+
+@pytest.mark.parametrize(("moved", "ships"), [(True, "moved"), (False, "not_moved")])
+@pytest.mark.parametrize(
+    ("action", "skipped"),
+    [
+        (TacticalNext(player_id="p1"), "SPACE_COMBAT,INVASION,PRODUCTION"),
+        (act.TacticalEnd(player_id="p1"), None),
+        (act.TurnEnd(player_id="p1"), None),
+    ],
+)
+def test_a_bot_ends_the_tactical_action_like_a_player(
+    registry: StaticDataRegistry, action: act.Action, skipped: str | None, moved: bool, ships: str
+) -> None:
+    """T-0881: the real bot action under its own label, so a renamed kind fails here."""
+    before = _tactical(TacticalStep.MOVEMENT, moved)
+    before.active_system = "101"
+    before.systems["101"] = SystemState(position="101", system_id="77")
+    before.players["p1"].took_action_this_turn = True
+    with bound_registry(registry):
+        after = act.apply_action(before, EngineContext(registry, HexGrid()), action)
+    assert after.tactical_step is None
+    label = act.step_label(action, before=before, after=after, registry=registry)
+    entry = derive_activity(label, before, after)
+    assert entry is not None
+    assert (entry.action, entry.actor_id) == ("tactical.end", "p1")
+    assert [(f.value, f.detail) for f in entry.facts if f.type == "tactical_finished"] == [
+        (ships, skipped)
+    ]
+
+
+def test_ships_lost_to_a_rift_did_not_arrive() -> None:
+    """T-0881: every ship was destroyed on the way - "moved" would be a lie."""
+    before = _tactical(TacticalStep.MOVEMENT, moved=True)
+    before.tactical_none_arrived = True
+    entry = derive_activity("tactical:step", before, _state())
+    assert entry is not None
+    assert [f.value for f in entry.facts if f.type == "tactical_finished"] == ["none_arrived"]
+
+
+@pytest.mark.parametrize(
+    "label",
+    [
+        "phase:skip",
+        "turn:skip-player",
+        "player-undo:p1",
+        "invasion:advance",  # Nullification Field: the forced ground combat is over
+        "tactical:activate:p1:101",  # Minister of Peace, Nullification Field
+        "offer:accept:of7",
+        "bot:tactical_activate",
+        "bot:invasion_next",
+        "bot:offer_accept",
+    ],
+)
+def test_an_action_ended_by_force_is_not_called_finished(label: str) -> None:
+    """T-0881: skips, undo and effects that end the turn clear the step, nobody finished it."""
+    after = _state()
+    after.active_player_id = "p2"
+    entry = derive_activity(label, _tactical(TacticalStep.MOVEMENT, moved=True), after)
+    assert entry is None or entry.action != "tactical.end"
+    assert entry is None or all(f.type != "tactical_finished" for f in entry.facts)
 
 
 def test_internal_step_without_effect_is_hidden() -> None:

@@ -186,6 +186,27 @@ function unitList(facts: ActivityFact[], types: readonly string[]): ReactNode | 
   );
 }
 
+const SKIPPED_STEP: Record<string, string> = {
+  SPACE_COMBAT: "battle",
+  INVASION: "invasion",
+  PRODUCTION: "production",
+};
+
+const SHIPS_MOVED: Record<string, string> = {
+  not_moved: "No ships moved.",
+  none_arrived: "No ships arrived.",
+};
+
+/** What a finished tactical action left out (T-0881): "No ships moved. No invasion or production." */
+export function tacticalFinishedText(fact: Pick<ActivityFact, "value" | "detail">): string {
+  const skipped = (fact.detail ?? "").split(",").flatMap((step) => SKIPPED_STEP[step] ?? []);
+  const last = skipped.pop();
+  return [
+    SHIPS_MOVED[fact.value ?? ""] ?? "Ships moved.",
+    last && `No ${skipped.length > 0 ? `${skipped.join(", ")} or ` : ""}${last}.`,
+  ].filter(Boolean).join(" ");
+}
+
 /** Faction display name from the flip table, else a prettified id. */
 function factionLabel(id: string | null | undefined): string {
   return id ? FACTION_NAMES[id] ?? prettifyId(id) : "";
@@ -1090,8 +1111,14 @@ function headlineFor(
         </>
       );
     }
-    case "tactical.end":
-      return <>{actor} finished the tactical action</>;
+    case "tactical.end": {
+      const finished = a.facts.find((f) => f.type === "tactical_finished");
+      return (
+        <>
+          {actor} finished the tactical action{finished && <>. {tacticalFinishedText(finished)}</>}
+        </>
+      );
+    }
     case "tactical.capture":
       return (
         <>
@@ -1536,6 +1563,14 @@ function describeFact(
         ),
       };
     }
+    case "tactical_finished":
+      // The entry of its own says it in the headline; here it rides on another commit.
+      if (a.action === "tactical.end") return null;
+      return {
+        key,
+        tone: "info",
+        text: <>{prefix}Tactical action finished. {tacticalFinishedText(fact)}</>,
+      };
     case "phase_started":
       // T-0276: automatic phase advance. ``detail`` = the round when a new round began.
       return {

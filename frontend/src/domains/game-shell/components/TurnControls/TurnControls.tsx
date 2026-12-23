@@ -120,15 +120,17 @@ export function TurnControls() {
     if (activateMode && !inTacticalAction) {
       turnHint = { ok: true, text: "Click a system on the map to activate it." };
     } else if (turnEndWindowOpen) {
-      turnHint = { ok: true, text: "End of turn — resolve the options." };
+      turnHint = { ok: true, text: t.myEffects ? "End of turn. Use or decline your effects." : "End of turn. Others are deciding." };
     } else if (windowOpen) {
       turnHint = { ok: false, text: "Waiting for secondary decisions." };
     } else if (canEndTurn) {
       turnHint = {
         ok: true,
         text: hasPassed
-          ? "You passed. Press End turn."
-          : "Action done. Press End turn.",
+          ? `You passed. Press ${t.endLabel}.`
+          : t.turnEndedEarly && can.expedition
+            ? `An expedition is still possible. Or press ${t.endLabel}.`
+            : `Action done. Press ${t.endLabel}.`,
       };
     } else if (!t.canPassNow && !hasPassed) {
       turnHint = { ok: false, text: "Play your Strategy Card first to pass." };
@@ -333,7 +335,7 @@ export function TurnControls() {
                   title={why.endTurn}
                 >
                   <IconPlayerTrackNextFilled size={16} aria-hidden="true" />
-                  <span>End turn</span>
+                  <span>{t.endLabel}</span>
                 </button>
               )}
               {/* Thunder's Edge expedition (RULES.md 50) - at the END of the turn (after the last

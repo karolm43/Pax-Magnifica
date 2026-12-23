@@ -16,9 +16,11 @@ import { getPlayerFactionDisplayName } from "@/entities/game/playerUtils";
 import { useAppStore } from "@/state/appStore";
 import { collectComponentActions } from "./componentActions";
 import {
+  asksPlayer,
   canExpedition as atEndOfTurnForExpedition,
   isTurnEndWindow,
   turnButtonBlockers,
+  turnEndLabel,
 } from "./expeditionButton";
 import { useDeskPlayer } from "./useDeskPlayer";
 
@@ -92,6 +94,9 @@ export function useTurnActions() {
   const tookAction = active?.tookActionThisTurn === true;
   // A forced end (Coup d'Etat) leaves took_action_this_turn false (T-0863).
   const turnEndedEarly = active?.turnEndedEarly === true;
+  // Once the turn's end has begun, the same call only declines what is left of it (T-0881).
+  const endLabel = turnEndLabel(turnEndedEarly);
+  const myEffects = turnEndWindowOpen && asksPlayer(gameState?.pendingWindow, active?.discordId);
   const blockers = turnButtonBlockers({
     turnEndWindowOpen,
     turnEndedEarly,
@@ -161,7 +166,9 @@ export function useTurnActions() {
   const spent = hasPassed
     ? "You already passed this action phase"
     : !hasActionLeft
-      ? "You already acted this turn - End turn instead"
+      ? turnEndedEarly && !tookAction
+        ? `Your turn was ended - ${endLabel}`
+        : `You already acted this turn - ${endLabel} instead`
       : null;
 
   const turnPlayer = webData?.playerData?.find((p) => p.color === gameState?.activeTurnPlayer);
@@ -176,7 +183,7 @@ export function useTurnActions() {
 
   return {
     gameId, gameState, active, busy, run, dialog, setDialog, phase, inAction, isAction, isTurnPlayer, isAgenda,
-    windowOpen, turnEndWindowOpen, hasPassed, tookAction, inTacticalAction, activateMode, toggleActivateMode, canEndTurn, canPassNow, canAct,
+    windowOpen, turnEndWindowOpen, hasPassed, tookAction, inTacticalAction, activateMode, toggleActivateMode, canEndTurn, canPassNow, canAct, turnEndedEarly, endLabel, myEffects,
     myCards, components, forges, freeAbilities: freeAbilities ?? [],
     turnPlayerName,
     /** Phases opened by God-Mode have no step panel of their own: the old step buttons drive them. */
@@ -217,14 +224,20 @@ export function useTurnActions() {
               ? expedition.reason
               : "An expedition is done at the END of your turn - after your last action or after you pass"),
       pass: offTurn ?? blockers.pass ?? (hasPassed || bonusAction
-        ? "You already passed - hand over with End turn"
+        ? `You already passed - hand over with ${endLabel}`
         : tookAction
-          ? "You already acted this turn - End turn instead"
+          ? `You already acted this turn - ${endLabel} instead`
           : canPassNow ? "Pass, then End turn to hand over" : "Play your Strategy Card before passing."),
-      endTurn: offTurn ?? blockers.endTurn ?? (windowOpen
+      endTurn: offTurn ?? blockers.endTurn ?? (turnEndWindowOpen
+        ? myEffects ? "Use or decline your effects" : "Other players are using or declining their effects"
+        : windowOpen
         ? others
         : inTacticalAction
           ? "End the tactical action and hand over (blocked while a combat or invasion is unresolved)"
+          : canExpedition
+            ? `${turnEndedEarly ? "Hand over" : "End your turn to hand over"}. Until then an expedition is possible, if you can pay for it`
+          : turnEndedEarly
+            ? "Hand over to the next player"
           : hasPassed
             ? "You passed - end your turn to hand over"
             : tookAction ? "End your turn to hand over" : "Take an action or pass before ending your turn"),

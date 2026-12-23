@@ -40,6 +40,8 @@ export type CoachContext = {
   myDecision: boolean;
   /** The open window is the held end-of-turn (TURN/END) window (T-0863): options to resolve. */
   turnEndWindowOpen?: boolean;
+  /** The end of my turn has begun and no window is left: only an expedition holds it (T-0881). */
+  turnEndedEarly?: boolean;
   isSpeaker: boolean;
   canAdvancePhase: boolean;
   /** In this Move ships step the player has held a ship with cargo space. */
@@ -154,10 +156,13 @@ export function coachHint(c: CoachContext): CoachHint {
   }
   if (c.phase === "action" && c.turnEndWindowOpen) {
     return {
-      title: "End-of-turn options",
-      lines: [
-        "Resolve the end-of-turn options on screen — the turn ends by itself once the window closes.",
-      ],
+      title: "End of turn",
+      lines: c.myDecision
+        ? [
+            "Use or decline each effect on screen. Nothing is lost: the turn waits for your answers.",
+            "After the last one the turn passes on, unless an expedition is still possible.",
+          ]
+        : ["Players are using or declining their end-of-turn effects."],
       chapter: "action",
       act: c.myDecision,
       targetId: TUTORIAL_TARGETS.turnControls,
@@ -242,6 +247,15 @@ export function coachHint(c: CoachContext): CoachHint {
         chapter: "strategic",
         act: false,
         targetId: TUTORIAL_TARGETS.turnControls,
+      };
+    }
+    if (c.turnEndedEarly) {
+      return {
+        title: "Finish your turn",
+        lines: ["No end-of-turn effects are left. Go on an expedition if one is still possible, or press Finish turn to hand over."],
+        chapter: "action",
+        act: true,
+        targetId: TUTORIAL_TARGETS.endTurn,
       };
     }
     if (c.passed || c.tookAction) {

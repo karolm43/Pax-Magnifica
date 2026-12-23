@@ -271,7 +271,7 @@ export function GameContextProvider({ children, gameId }: Props) {
   const enhancedData = previewEnhancedData ?? liveEnhancedData;
 
   // Live fleet moves (Activity `move_route`) replay on every client; a history preview wins.
-  const { replay: liveReplay, stop: stopLiveReplay } = useLiveMoveReplay(
+  const { replay: liveReplay, arriving, stop: stopLiveReplay } = useLiveMoveReplay(
     liveEnhancedData,
     replayAnimationsEnabled && !adminFastMode && !mapStatePreview,
   );
@@ -420,9 +420,11 @@ export function GameContextProvider({ children, gameId }: Props) {
     <MapStatePreviewDispatchContext.Provider value={setMapStatePreview}>
       <GameDataContext.Provider value={enhancedData}>
         <MapReplayContext.Provider value={mapReplay}>
-          <EnhancedDataContext.Provider value={gameContext}>
-            {children}
-          </EnhancedDataContext.Provider>
+          <ShipsArrivingContext.Provider value={arriving && !prefersReducedMotion()}>
+            <EnhancedDataContext.Provider value={gameContext}>
+              {children}
+            </EnhancedDataContext.Provider>
+          </ShipsArrivingContext.Provider>
         </MapReplayContext.Provider>
       </GameDataContext.Provider>
     </MapStatePreviewDispatchContext.Provider>
@@ -438,6 +440,9 @@ export const MapStatePreviewDispatchContext = createContext<
 >(() => {});
 
 export const GameDataContext = createContext<GameContext["data"]>(undefined);
+
+/** Apart from the replay itself: it changes with every refresh, and the map must not re-render. */
+export const ShipsArrivingContext = createContext(false);
 
 export const MapReplayContext = createContext<GameContext["mapReplay"]>(
   EMPTY_MAP_REPLAY_STATE,

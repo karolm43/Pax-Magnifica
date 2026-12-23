@@ -36,12 +36,13 @@ from src.core import (
     destruction,
     galvanize,
     map_anomalies,
+    movement,
     rules_hooks,
     unit_ops,
     variants,
 )
 from src.core.agenda_tally import ROLE_EFFECT
-from src.core.game_state import ActiveCombat, GameState, Phase, SystemState
+from src.core.game_state import ActiveCombat, GameState, Phase, SystemState, TacticalStep
 from src.core.neutral import NEUTRAL_PLAYER_ID
 
 # Kategorie wpisów (do filtrów w UI).
@@ -307,6 +308,11 @@ ActivityFactType = Literal[
     # PAX 1.1 Overrule performed for one planet gained (value = initiative,
     # detail = primary/secondary, planet/position set)
     "overrule_performed",
+    # The tactical action ended in this commit (T-0881): player_id = the active player,
+    # value = "moved" / "none_arrived" (every ship was lost on the way) / "not_moved",
+    # detail = comma-separated steps the engine passed over because nothing could happen in
+    # them (``TacticalStep`` values), absent = none.
+    "tactical_finished",
 ]
 _FACT_TYPES: frozenset[str] = frozenset(get_args(ActivityFactType))
 
@@ -967,6 +973,55 @@ def _phase_change_facts(before: GameState, after: GameState) -> list[ActivityFac
             type="phase_started",
             value=after.phase.value,
             detail=str(after.round_number) if round_changed else None,
+        )
+    ]
+
+
+# Steps named in the feed when the closing "next step" passed over them (Space Cannon is not one
+# of them: nobody expects it, and it has its own entries when somebody fires).
+_SKIPPABLE_STEPS = (TacticalStep.SPACE_COMBAT, TacticalStep.INVASION, TacticalStep.PRODUCTION)
+
+# The active player's own ways out of a tactical action ("Next step", "End action", "End turn").
+# Undo, the host's skips and effects that end the turn (Nullification Field, Minister of Peace)
+# clear the step too, but there nobody finished anything. The bot engine labels the same moves
+# ``bot:<action kind>`` (``engine.actions.step_label``); its "next step" is the same
+# ``tactical.advance_guided``, so it passes over empty steps like the player's.
+_NEXT_STEP_LABELS = ("tactical:step", "bot:tactical_next")
+_TACTICAL_FINISH_LABELS = (
+    *_NEXT_STEP_LABELS, "tactical:end", "bot:tactical_end",
+    "turn:end", "turn:end-blocked", "bot:turn_end",
+)
+
+
+def _tactical_finished_facts(
+    label: str, before: GameState, after: GameState
+) -> list[ActivityFact]:
+    """The end of a tactical action (T-0881), read from the step machine: before = in a step,
+    after = none, in a commit of ``_TACTICAL_FINISH_LABELS``.
+
+    Only "next step" (``tactical.advance_skipping_empty``) passes over steps because they are
+    empty; any other end leaves them by choice or by force, so it names none.
+    """
+    # shortcut: steps skipped by an earlier commit of the same action (Move -> Invasion) are not
+    # named, the state keeps no trace of them. Needs a field in GameState if that is ever wanted.
+    left = before.tactical_step
+    if left is None or after.tactical_step is not None or label not in _TACTICAL_FINISH_LABELS:
+        return []
+    if movement.ships_arrived(before):
+        ships = "moved"
+    else:
+        ships = "none_arrived" if before.tactical_moved else "not_moved"
+    order = list(TacticalStep)
+    skipped = [
+        step.value for step in _SKIPPABLE_STEPS
+        if label in _NEXT_STEP_LABELS and order.index(step) > order.index(left)
+    ]
+    return [
+        ActivityFact(
+            type="tactical_finished",
+            player_id=before.active_player_id,
+            value=ships,
+            detail=",".join(skipped) or None,
         )
     ]
 
@@ -2688,6 +2743,8 @@ def derive_activity(label: str, before: GameState | None, after: GameState) -> A
     # here; the dedicated flow labels already carry it as their own ``phase.start`` entry.
     if before is not None and label not in _PHASE_FLOW_LABELS:
         facts = [*facts, *_phase_change_facts(before, after)]
+    if before is not None:
+        facts = [*facts, *_tactical_finished_facts(label, before, after)]
 
     named = _combat_named(label, label.split(":"), before, after, facts)
     if named is not None:
@@ -2742,6 +2799,13 @@ def derive_activity(label: str, before: GameState | None, after: GameState) -> A
             detail=f"cannot_pay:{first.detail or 'no_strategy_token'}",
             facts=facts,
             **base,
+        )
+
+    finished = next((f for f in facts if f.type == "tactical_finished"), None)
+    if finished is not None and parsed is None:
+        # The same entry as "End action" (T-0881): one line per action, however it was closed.
+        return Activity(
+            kind="tactical", action="tactical.end", actor_id=finished.player_id, facts=facts, **base
         )
 
     if _is_quiet(label):
