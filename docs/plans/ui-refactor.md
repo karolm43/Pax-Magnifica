@@ -150,6 +150,9 @@ After playing the built screen (user, 2026-12-23, T-0867 round 2). Where these d
 69. A large UI scale is not supported in a small window (user, 2026-12-23). The slider ends at the highest 5% step at which the
     layout viewport stays at least 1280x720 (never below 100%): 125% at 1366x768, 115% at 1280x720, 150% from 1920x1080 up. The
     stored choice is kept and comes back in a bigger window; the phone layout keeps its range. Built in T-0867.
+70. The activation bubble (left click on a system) is far too large and becomes clearly smaller (user, 2026-12-23). Built in T-0867.
+71. The hand dock may get a gold accent (user, 2026-12-23, "maybe"; softens 14). It is a proposal the user judges in the running
+    game; layout and size of the dock stay. Built in T-0867.
 
 ## Problem
 
