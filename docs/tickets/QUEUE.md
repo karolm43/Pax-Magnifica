@@ -118,7 +118,8 @@ The start list below is history: steps 1-4 up to T-0869 are done.
 **Swap (user decision 2026-12-23, replaces the paragraph below for every ticket dispatched from now on, T-0840 included):**
 builder tickets are built by `claude-agent/opus#medium`; both reviews (`reviewer`, `ponytail-reviewer`) run on
 `opencode-go/muse-ember-1.1#high`; designer tickets stay on `claude-agent/opus#high` and get the same Muse reviews, T-0867 first.
-T-0839 and T-0842 were already being built by Muse Ember, so DeepSeek reviews them: no model reviews its own code.
+T-0839 and T-0842: Muse Ember's unfinished drafts were handed to Opus on 2026-12-23, Muse reviews them too. Muse may meet its own lines there,
+so the orchestrator reads both diffs in full.
 Trial of Muse as a reviewer: the orchestrator reads the risky hunks of each diff before opening the Muse verdict, then writes into the
 ticket's `## Result` what Muse missed and what it reported wrongly. A missed real defect is reported to the user.
 
