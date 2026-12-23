@@ -155,6 +155,39 @@ After playing the built screen (user, 2026-12-23, T-0867 round 2). Where these d
     game; layout and size of the dock stay. Built in T-0867.
     Both 70 and 71 accepted by the user in the running game (2026-12-23); the new screen may go to `main`.
 
+After playing the merged screen (user with the director, 2026-12-23, evening). Where these differ from earlier lines, these win:
+
+72. After "Activate system" a short line tells the player to click a system on the board. The whole map is not highlighted (T-0875).
+73. In an invasion without a defender the planets glow, and its small window stays but is rebuilt (T-0875, T-0877).
+74. A used legendary planet ability is grey and says so wherever it is shown (T-0875).
+75. A plain click on a planet card in a player area shows information; only Shift + click moves the map to the planet (T-0875).
+76. In a pile of command tokens the upper token covers the lower one, so only a strip of the lower emblem shows (T-0875).
+77. No icons or emoji in text, in the whole game. They may stay on buttons. Director's reading, told to the user: game symbols beside
+    a number (resources, influence, trade goods) stay (T-0876).
+78. The hand is the same everywhere, battle included: normal size, never widened. It may cover the bottom of the battle, whose board
+    runs down to the lower edge of the screen, with only the usual top bar above. Changes 10 and `UI_DECISIONS.md` (h) (T-0877).
+79. Production leaves the action column and is a large screen again, not necessarily full screen: the UI stays visible as in battle (T-0877).
+80. The command tokens in the top bar are sometimes too large and uneven: one size, one rhythm (T-0877).
+81. A window that needs the map for its choice is a small panel at the side; one that does not is a large scene (director's proposal).
+82. Construction stays as it is, like every other strategy card window: no artwork, no rebuild.
+83. Technology works well but looks outdated: new look, same functions. The user may deliver a backdrop (T-0878).
+84. The agenda is probably fine as it is: no redesign for now (replaces 11 for the agenda and step 5b).
+85. The transaction stays a ticket of its own (T-0866). Order: fixes (T-0875, T-0876), scenes and production (T-0877), transaction
+    (T-0866), technology (T-0878), then game setup with the lobby look.
+86. Units dropped on the active system go straight into the flight plan; drops from several systems, then one Fly (T-0879, runs first).
+87. "No movement - next step" says what it does ("End action without moving") and is not gold while ships can reach the system (T-0879).
+88. The chat button has the corner, the own strategy card stands beside it, the chat opens above them (T-0875).
+89. Reactions has a silver rim, gold only while a pass is declared in advance (T-0875).
+90. Objectives and General become one page (T-0880). Player and Players are reviewed in the same ticket.
+91. The end-of-turn effects keep opening by themselves after the last action (T-0863 stays). They are headed "End of your turn", and
+    while something can still be used no button reads "End turn" (T-0881).
+92. Back from the old screen: the best use of the planets in the top bar, whose move it is with the player list folded, the full log on every
+    page (T-0875), and a line about skipped steps (T-0881). The sound settings stay in the menu.
+93. The end of an action is announced: the ships land, then the game says that the action is over and what was skipped (T-0881).
+94. The user delivers the technology backdrop (T-0878). Game setup and the game lobby have their ticket, T-0882; the login and the online table
+    list (T-0838) follow it. They use the main menu picture; the room gets `strategy2.jpg` for now, the user may
+    replace it later.
+
 ## Problem
 
 The user finds the game UI unprofessional, and design tickets take long without a visible change.
@@ -236,7 +269,7 @@ Each step is one whole screen and one ticket.
 | 2 | Trades and transaction (logic first: T-0864) | T-0866 |
 | - | Pause: the user plays the new screen (decision 43) | - |
 | 4 | Tactical action, production, Decisions | written after the pause |
-| 5a | Game setup and faction pick: full redesign in the main menu's style, with the faction portraits | later |
+| 5a | Game setup and faction pick: full redesign in the main menu's style, with the faction portraits | T-0882, then T-0838 |
 | 5b | Agenda phase (council): full redesign; status phase and exploration with it | later |
 | 6 | Battle and invasion: UI layer only, graphics and box layout stay (battle CSS is 7972 lines with many pinned effects) | later |
 | 7 | Delete the replaced surfaces | later |
