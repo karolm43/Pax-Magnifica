@@ -1,29 +1,25 @@
 ## Stan
-Sesja directora z użytkownikiem 2026-12-23. Otwarte pytania rozstrzygnięte, tickety gotowe. Dalej ORCHESTRATOR według "Order now" w `docs/tickets/QUEUE.md`. Kodu w tej sesji nie zmieniano.
+`main` ma T-0873, T-0837, T-0839, T-0842 i decyzję planu 69. Aktywny T-0867 w worktree `..\pax-game-screen-proto`: trwa runda 1 poprawek u designera, wszystko niezacommitowane.
 
 ## Zrobione
-- T-0867: użytkownik zagrał i zostawia styl D, ale chce poprawek (runda 2). Opis tylko w kopii ticketu w worktree `..\pax-game-screen-proto`: `## Context` "Round 2" oraz kroki 5-6. Decyzje 47-64 w `docs/plans/ui-refactor.md` na `main`.
-- T-0872 (nowy): dymki uciekają od swojego przycisku, bo pozycja nie uwzględnia skali UI; opis żetonu na mapie zostaje po zjechaniu kursorem. Oba błędy sprawdzone w działającej grze.
-- T-0836: odblokowany, ostatnią rundę buduje Opus.
-- T-0854: odłożony, zestawy C1-C3 odrzucone, stare dźwięki zostają.
+- `main`: T-0873 (`fbd31193`), T-0837 (`7db6a45c`), T-0839 (`c2de4245`), T-0842 (`4a5128ff`), decyzja 69 (`3f5f5dc7`) w `docs/plans/ui-refactor.md`; PROGRESS i QUEUE aktualne.
+- Worktree `ui-refactor` @ `bfdd7f86`: T-0867 (~102 niezacommitowane pliki), użytkownik zaakceptował wygląd. Recenzja runda 1 (Muse Ember) CHANGES_REQUESTED; lista `### Rework round 1` w kopii ticketu w worktree, wynik ma trafić jako `### Rework round 1` w Result.
 
 ## Do zrobienia
-1. Commit dokumentów directora na `main`, osobno od niezacommitowanego kodu T-0836.
-2. Równolegle: T-0867 runda 2 (designer, w worktree), T-0836 (`builder` z modelem `claude-agent/opus#high`) i T-0872 (builder) na `main`.
-3. Po commicie T-0872: `main` do `ui-refactor`, dopiero potem ostatnie zrzuty i ocena użytkownika.
-4. Po "tak": krok 7 T-0867, pełne QA, recenzje, commit, merge, potem T-0866. Sprawdzić 2 czerwone pliki vitest `fxGeometryViews` i `fxSheetsViews` (designer: CRLF w `frontend/scripts/fx-sheets.mjs`, nie porównane z main).
+1. Designer `ses_d5dee824fffebzt4jexZIB34PN` (`claude-agent/opus#high`) kończy rundę 1: zoom na telefonie, lista otwartych gier na desktopie, prawdziwe powody zablokowanych przycisków koła, reset odbiorcy Checks and Balances, zoom od Fit, wyścig pełnego logu, limit skali UI w małym oknie (decyzja 69), drobne.
+2. Po raporcie QA orchestratora w worktree: tsc, eslint src e2e, vitest src, build; Playwright po jednym specu na `E2E_BACKEND_PORT=8135` / `E2E_FRONTEND_PORT=5335`; otworzyć zrzuty `fuzz_reports/ui-refactor/t0867/round4`.
+3. Re-recenzje: reviewer `ses_d5ccecc1dffepqggEqkugLtLZN`, ponytail-reviewer `ses_d5cceb5e5ffew2q8kh9bE5rNN3` (oba `opencode-go/muse-ember-1.1#high`). Potem commit jawnych plików w worktree bez `scripts/ui_refactor_dev.mjs`, merge do `main` (ponownie sprawdzić brak nakładających się plików), QA na `main`, PROGRESS, QUEUE.
+4. Modele: builderzy `claude-agent/opus#medium`, recenzenci `opencode-go/muse-ember-1.1#high`, designer `claude-agent/opus#high`; podawać `model` w każdym wywołaniu (pliki agentów mają stare, `.opencode/**` edytuje użytkownik).
+5. Po merge T-0867: T-0874, T-0840, T-0841; designer: T-0866, T-0838, T-0843.
 
 ## Decyzje
-- Worktree: nie resetować, nie czyścić, nie robić stash, nie przełączać gałęzi. Kroki 1-4 T-0867 są tylko tam, niezacommitowane.
-- Start gry z worktree: `node scripts/ui_refactor_dev.mjs <scena> --reset --port=<port>`; `action` :5283, `strategy` :5285, `battle` :5286.
-- Kandydaci dźwięków w `assets/extra/sfx/ui_candidates/` (main i worktree) są tylko lokalne, nigdy do commita.
-- T-0871: reset hasła na już zamkniętym stole zostawia miejsce w zapisie (znany limit); wymagany restart backendu.
+- Nie ruszać: worktree nigdy nie resetować, czyścić, stashować ani przełączać gałęzi (~102 pliki niezacommitowane); sceny deweloperskie użytkownika na 5283/5285 (backendy 8110/8112) muszą zostać uruchomione.
 
 ## Otwarte pytania
-- Czy `scripts/ui_refactor_dev.mjs` zostaje w repo (do rozstrzygnięcia przy merge T-0867).
-- Dźwięki: kierunek do ustalenia z użytkownikiem później (T-0854).
+- Czeka na użytkownika: restart backendu po T-0837; hosting z prawdziwym Tailscale i telefonem (T-0842 krok 5); nocny bot T-0830 potrzebuje świeżego „tak”.
+- Dla directora: host trzyma dwa miejsca przy publicznym stole (blokuje T-0844); Leave widza otwiera listę LAN; serwer online może odpowiadać na LAN discovery (`src/api/__main__.py:251`, tylko z kodu); `/game/new` bez strażnika rozpoczętej gry; wymagane oferty mogą czekać za opcjonalnymi.
+- Znane: vitest `fxGeometryViews` i `fxSheetsViews` nie ładują się tylko przez CRLF w tym worktree; przed reworkiem przeszło 4044 innych testów.
 
 ## Pliki
-- main, dokumenty: docs/tickets/{QUEUE,T-0836-frontend-account-and-table-plumbing,T-0854-ui-sounds-import-chosen,T-0872-popover-scale-and-stuck-map-info}.md, docs/plans/ui-refactor.md, docs/handoff/ACTIVE.md
-- main, kod T-0836 (niezacommitowany): frontend/src/api/actorIdentity.ts (+test), frontend/src/domains/network/useBackendPush.ts (+test), frontend/src/domains/account/
-- worktree, T-0867 (niezacommitowane): docs/tickets/T-0867-focus-surface-strategy-pick.md, frontend/src/**, scripts/ui_refactor_dev.mjs
+- main: docs/tickets/QUEUE.md, docs/PROGRESS.md, docs/plans/ui-refactor.md, docs/handoff/ACTIVE.md
+- worktree (`C:\Users\Karol\Desktop\pax-game-screen-proto`, niezacommitowane): docs/tickets/T-0867-focus-surface-strategy-pick.md, docs/UI_DECISIONS.md, frontend/src/**, frontend/e2e/**
