@@ -688,3 +688,10 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - Result (`bfdd7f86`), ticket `docs/tickets/T-0872-popover-scale-and-stuck-map-info.md`: `frontend/src/ds/base.css`, `frontend/src/ds/overlays.tsx`, `frontend/src/shared/ui/SmoothPopover.{tsx,test.tsx}`, `frontend/src/domains/map/components/Token.{tsx,test.tsx}`, `frontend/e2e/{popover-scale.e2e.ts,tactical-flow.e2e.ts,tacticalScenario.ts}`.
 - QA (orchestrator): tsc and eslint clean, Vitest 254 files / 1804 tests passed, Playwright `popover-scale` + `tactical-flow` 3 passed on the final version; `window-slots` 2 passed on Attempt 2 and was not repeated there. Both reviews APPROVE after two rework rounds. No backend change.
 - Known limits: the scrolled `/rules` page is measured at scale 0.85 only, and the ds Select inside a Modal shares the same root and is measured at scale 1 only.
+
+## 2026-12-23 - T-0873 planet Ragh in a payment, card from a just-passed window
+
+- Planet Ragh (and Emelpar) is drawn as a planet in payments, not as the note or relic that shares its id: `describeOption` checks `meta.planet` before treating an option as a card. A card whose window just passed (for example Blitz) sends `hold_seq` when played from the Decisions panel, so the play is no longer treated as late.
+- Result (`fbd31193`), ticket `docs/tickets/T-0873-ragh-tile-and-passed-window-card.md`: `frontend/src/components/BottomHandDock/reactionReady.ts`, `frontend/src/domains/offers/{AbilityPrompts,DecisionPickers,HandReactionPrompts}.tsx`, tests (`reactionPlayables.test.ts`, `PaymentTiles.test.tsx`, `decisionVisible.test.tsx`), `docs/tickets/QUEUE.md`.
+- QA: tsc and eslint clean, Vitest 51 files / 324 tests passed, both reviews APPROVE. Skipped: Playwright, a try in a live game, backend QA (no backend change).
+- Next: T-0874 (Expedition button) after T-0867 is merged.
