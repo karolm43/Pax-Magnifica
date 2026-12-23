@@ -34,7 +34,11 @@ describe("StrategyPick", () => {
     fireEvent.focus(card(/Warfare/));
     expect(screen.queryByRole("dialog")).toBeNull();
     fireEvent.click(card(/Warfare/));
-    fireEvent.click(within(screen.getByRole("dialog", { name: "Warfare" })).getByRole("button", { name: "Confirm choice" }));
+    const confirmChoice = within(screen.getByRole("dialog", { name: "Warfare" })).getByRole("button", { name: "Confirm choice" });
+    // Silent on click (the pick event answers it); data-main keeps the hover tick on this gold plate.
+    expect(confirmChoice).toHaveAttribute("data-sound", "none");
+    expect(confirmChoice).toHaveAttribute("data-main");
+    fireEvent.click(confirmChoice);
     expect(pick).toHaveBeenCalledWith(6);
     expect(screen.queryByRole("dialog")).toBeNull();
   });

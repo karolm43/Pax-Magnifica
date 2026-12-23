@@ -34,7 +34,6 @@ vi.mock("@/shared/audio/audioManifest", () => ({
   voiceUrl: (faction: string, file: string) => `/static/voices/${faction}/${file}`,
   transmissionUrl: (file: string) => `/static/voices/transmissions/${file}`,
   musicUrl: (mood: string, file: string) => `/static/music/${mood}/${file}`,
-  uiUrl: (file: string) => `/static/extra/sfx/ui/${file}`,
 }));
 
 function makeFaction(overrides: Partial<FactionInfo>): FactionInfo {

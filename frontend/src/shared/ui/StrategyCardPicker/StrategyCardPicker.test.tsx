@@ -2,6 +2,8 @@ import { act, fireEvent, render, renderHook, screen, within } from "@testing-lib
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { vi } from "vitest";
+import { soundForClick } from "@/shared/audio/uiSounds";
+import { useSettingsStore } from "@/state/appStore";
 import { StrategyCardPicker } from "./StrategyCardPicker";
 import { useStrategyPicker } from "./useStrategyPicker";
 
@@ -189,6 +191,17 @@ describe("StrategyCardPicker — one picker, two layouts", () => {
       ).toBeNull();
     },
   );
+
+  it("Skip phase is silent on click: the new phase in the feed sounds (T-0894)", () => {
+    const { settings } = useSettingsStore.getState();
+    useSettingsStore.setState({ settings: { ...settings, skipPhases: true } });
+    try {
+      renderPicker("fan");
+      expect(soundForClick(screen.getByRole("button", { name: "Skip phase" }))).toBeNull();
+    } finally {
+      act(() => useSettingsStore.setState({ settings }));
+    }
+  });
 
   it("labels every Speaker chip with its player and the current Speaker", () => {
     renderPicker("panel");

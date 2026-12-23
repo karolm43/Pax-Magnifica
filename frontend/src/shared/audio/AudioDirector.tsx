@@ -15,8 +15,8 @@ import { useGameState } from "@/api/useGameState";
 import { preloadBattleSounds } from "@/domains/battle/battleSound";
 import { useNetworkMe } from "@/domains/network/useNetworkMe";
 import { setMusicMood, startMusic, stopMusic, type MusicMood } from "./music";
-import { installUiSounds, playUi } from "./uiSounds";
-import { battleLines, cuesForEntry, type Cue, type CueContext } from "./voiceCues";
+import { installUiSounds, playUi, type UiSound } from "./uiSounds";
+import { battleLines, cuesForEntry, pickUiCue, type Cue, type CueContext } from "./voiceCues";
 import { hasVoice, loadVoices, sayTransmission, sayVoice } from "./voices";
 
 type Players = Record<string, { faction: string | null; is_bot: boolean }>;
@@ -113,9 +113,12 @@ export function AudioDirector() {
           staleTime: 1000,
         })
         .catch(() => null);
+    // One batch of new entries gives at most one interface sound: the most
+    // important one (voices and transmissions still play per entry).
+    const uiNames: UiSound[] = [];
     for (const entry of fresh) {
       for (const cue of cuesForEntry(entry, ctx)) {
-        if (cue.kind === "ui") playUi(cue.name);
+        if (cue.kind === "ui") uiNames.push(cue.name);
         else if (cue.kind === "transmission") sayTransmission();
         else if (cue.kind === "battle") void playBattle(cue, factionOf, fetchBattle);
         else {
@@ -125,6 +128,8 @@ export function AudioDirector() {
         }
       }
     }
+    const uiCue = pickUiCue(uiNames);
+    if (uiCue) playUi(uiCue);
   }, [feed, me, queryClient]);
 
   return null;

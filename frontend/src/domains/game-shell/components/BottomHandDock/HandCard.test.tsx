@@ -172,7 +172,10 @@ describe("HandCard (hand dock card tile)", () => {
     expect(screen.queryByRole("button", { name: "Phase & lore" })).toBeNull();
     expect(screen.queryByRole("button", { name: /Reveal to all players/ })).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "Play Sabotage" }));
+    const playButton = screen.getByRole("button", { name: "Play Sabotage" });
+    // The gold Play button is a main button (confirm + hover tick); the dock adds no second sound.
+    expect(playButton).toHaveAttribute("data-sound", "confirm");
+    fireEvent.click(playButton);
     expect(onPlay).toHaveBeenCalledTimes(1);
   });
 

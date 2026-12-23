@@ -70,7 +70,7 @@ export function RelicRevealWatcher() {
 
   useEffect(() => {
     if (!shown) return;
-    playUi("relic", 0.75);
+    playUi("tech");
     const timer = window.setTimeout(
       () => setShown((s) => (s?.seq === shown.seq ? null : s)),
       AUTO_CLOSE_MS,

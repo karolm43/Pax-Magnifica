@@ -519,7 +519,7 @@ export function BottomHandDock() {
         nameOfCard: (id) => getActionCard(id)?.name,
         nameOfNote: (id) => getPromissoryNoteData(id, noteColors)?.displayName,
         onPlayCard: (tab, id) => {
-          playUi("drop");
+          // No sound here: the banner button's own click already spoke.
           setPlayingCard({ id, tab });
         },
         onUseComponent: setUsingComponent,
@@ -760,7 +760,7 @@ export function BottomHandDock() {
                   passive={passive}
                   onPlay={() => {
                     // Ta sama ścieżka co upuszczenie na strefę zagrania / stos odrzuconych.
-                    playUi("drop");
+                    // Bez dźwięku: klik przycisku zagrał już swój (global listener).
                     if (mustDiscard > 0 && tab === "actions" && !frontier) {
                       void discardCard(id);
                       return;

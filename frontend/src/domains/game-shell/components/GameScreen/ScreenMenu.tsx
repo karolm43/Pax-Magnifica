@@ -37,9 +37,9 @@ const showMap = () => useMainTabStore.getState().open("map");
 /** The whole turn log (rounds, search, export), over the page the player is on. */
 export const showFullLog = () => useAppStore.getState().setActivityPanelOpen(true);
 
-type ItemProps = { icon: Icon; label: string; press: () => void; hotkey?: string; target?: TutorialTargetId };
-const Item = ({ icon: Glyph, label, press, hotkey, target }: ItemProps) => (
-  <button type="button" data-close {...(target ? tutorialTarget(target) : {})} onClick={press}>
+type ItemProps = { icon: Icon; label: string; press: () => void; hotkey?: string; target?: TutorialTargetId; "data-sound"?: "none" };
+const Item = ({ icon: Glyph, label, press, hotkey, target, "data-sound": sound }: ItemProps) => (
+  <button type="button" data-close data-sound={sound} {...(target ? tutorialTarget(target) : {})} onClick={press}>
     <Glyph size={19} stroke={1.6} aria-hidden="true" />{label}{hotkey && <kbd>{hotkey}</kbd>}
   </button>
 );
@@ -132,7 +132,7 @@ function HostTools({ gameId, moving }: { gameId: string; moving: boolean }) {
   const phase = state?.phase ?? "";
   const extra: ReactNode = testing && (
     <>
-      <Item icon={IconPlayerTrackNext} label="Skip phase" press={run(skipPhase)} />
+      <Item icon={IconPlayerTrackNext} label="Skip phase" press={run(skipPhase)} data-sound="none" />
       {phase === "action" && <Item icon={IconPlayerSkipForward} label="Skip player" press={run(skipPlayer)} />}
       {phase.startsWith("agenda") && !state?.agendaPhase && <Item icon={IconPlayerSkipForward} label="Next player" press={run(() => nextPlayer())} />}
       {state?.pendingWindow && <Item icon={IconPlayerSkipForward} label="Close window" press={run(() => closeWindow())} />}

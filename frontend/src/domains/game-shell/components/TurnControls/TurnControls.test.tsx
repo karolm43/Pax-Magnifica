@@ -16,6 +16,8 @@ const mocks = vi.hoisted(() => ({
   document: {} as Record<string, unknown>,
   setEndTurnHandler: vi.fn(),
   endTurn: vi.fn(() => Promise.resolve()),
+  /** The host with Settings -> Testing on. */
+  hostTools: false,
 }));
 
 vi.mock("@/api/useGameState", () => ({
@@ -55,7 +57,7 @@ vi.mock("@/api/useFactionComponents", () => ({
 }));
 vi.mock("@/domains/network/useNetworkMe", () => ({
   useNetworkMe: () => ({
-    data: { network: true, authenticated: true, player_id: "p1", host: false },
+    data: { network: true, authenticated: true, player_id: "p1", host: mocks.hostTools },
   }),
 }));
 vi.mock("@/domains/network/useIsSpectator", () => ({
@@ -77,7 +79,7 @@ vi.mock("@/state/appStore", () => ({
       setEndTurnHandler: mocks.setEndTurnHandler,
     }),
   useSettingsStore: (selector: (state: Record<string, unknown>) => unknown) =>
-    selector({ settings: { skipPhases: false } }),
+    selector({ settings: { skipPhases: mocks.hostTools } }),
 }));
 vi.mock("@/hooks/useDraggablePanel", () => ({
   useDraggablePanel: () => ({
@@ -118,6 +120,7 @@ vi.mock("./FactionComponentUseModal", () => ({
   FactionComponentUseModal: () => null,
 }));
 
+import { soundForClick } from "@/shared/audio/uiSounds";
 import { TurnControls } from "./TurnControls";
 import { asksPlayer } from "./expeditionButton";
 import { useTurnActions } from "./useTurnActions";
@@ -383,6 +386,17 @@ describe("what ends the turn (T-0881)", () => {
     expect(result.current!.endLabel).toBe(label);
     expect(result.current!.can).toMatchObject({ endTurn: true, expedition: true });
   });
+});
+
+it("Skip phase is silent on click: the new phase in the feed sounds (T-0894)", () => {
+  mocks.hostTools = true;
+  try {
+    renderPanel();
+    expect(soundForClick(screen.getByRole("button", { name: "Skip phase" }))).toBeNull();
+    expect(soundForClick(screen.getByRole("button", { name: "Skip player" }))).toBe("click");
+  } finally {
+    mocks.hostTools = false;
+  }
 });
 
 describe("TurnControls action panel stays the same size off-turn (T-0634)", () => {

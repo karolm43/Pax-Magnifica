@@ -15,6 +15,19 @@ export type ButtonRole = "primary" | "default" | "subtle" | "danger";
 export type ButtonVariant = ButtonRole | "filled" | "light";
 
 /**
+ * Is this element a main (gold) button — the `primary` role (`button_primary`
+ * class), a gold button with its own class marked `data-sound="confirm"`, or a
+ * silent-on-click gold button marked `data-main` (its game event answers the
+ * click; see the strategy pick's confirm plate). One test, used by the
+ * interface sounds (`shared/audio/uiSounds`).
+ */
+export function isMainButton(el: Element): boolean {
+  if (el.closest('[data-sound="confirm"]') || el.hasAttribute("data-main")) return true;
+  const cls = el.getAttribute("class") ?? "";
+  return cls.split(/\s+/).some((token) => token.includes("button_primary"));
+}
+
+/**
  * The same look for a native `<button>` (hold-to-roll buttons, buttons that bring their own
  * children). Long labels wrap instead of being cut. `kind` says what an action is about with a
  * thin edge: set `--ds-btn-edge` to the signal colour.

@@ -95,7 +95,7 @@ export function StrategyPick({ picker, areas }: { picker: StrategyPicker; areas:
           ))}
         </div>
       )}
-      <button type="button" className={styles.confirm} disabled={picker.busy || (giving && !receiver)}
+      <button type="button" className={styles.confirm} data-sound="none" data-main disabled={picker.busy || (giving && !receiver)}
         onClick={() => { picker.pick(shown.initiative); close(); }}>
         Confirm choice
         {giving && <small>{receiver ? `${shortName(receiver)} gets ${shown.name}` : "First choose who gets it"}</small>}

@@ -36,7 +36,7 @@ export function MyCard({ desk, turn }: { desk: PlayerData; turn: TurnActions | n
                     <span><img src={card?.imageURL} alt="" /><CardBack n={n} /></span>
                   </button>
                   {open === n && playable && (
-                    <button type="button" className={styles.play} onClick={() => { setOpen(null); turn.playStrategyCard(n); }}
+                    <button type="button" className={styles.play} data-sound="confirm" onClick={() => { setOpen(null); turn.playStrategyCard(n); }}
                       aria-label={`Play ${cardName(n)}`} title="Play it: your action for this turn"><span>Play</span></button>
                   )}
                 </div>

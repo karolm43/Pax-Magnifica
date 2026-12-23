@@ -218,7 +218,7 @@ export function DecisionCenter() {
       lastNotifiedOffer.current = offerId;
       return;
     }
-    if (offerId && offerId !== lastNotifiedOffer.current) playUi("notify", 0.65);
+    if (offerId && offerId !== lastNotifiedOffer.current) playUi("notify");
     lastNotifiedOffer.current = offerId;
   }, [offerId]);
 

@@ -1,42 +1,70 @@
 /**
- * Interface sounds. Resolution per role (plan U1): DEV audition override
- * (`uiSoundFiles.ts`) -> shipped sample file(s) from the audio manifest
- * (`assets/extra/sfx/ui/<role>[-n].ogg`, random variant) -> synthesized
- * WebAudio recipe (`uiSynthRecipes.ts`) as fallback. A file that fails to
- * play (locked audio, missing/undecodable) falls through to the next stage.
+ * Interface sounds: exactly one shipped WAV per role in
+ * `assets/extra/sfx/ui/<role>.wav` (our own renders, `scripts/render_ui_sounds.py`),
+ * served under `/static/extra/sfx/ui/`. A file that is missing or fails to play
+ * is silent — there is no synth fallback. Loudness lives in the files; the UI
+ * channel trim is 1 (`audioSettings.ts`).
  *
- * `installUiSounds()` mounts ONE global listener each: click on a button/tab/link gives a sound,
- * and pointerover on a mouse gives a quiet hover tick once per clickable entry — no per-component
- * wiring. An element can override its click sound with `data-sound="<name>"` or silence both
- * with `data-sound="none"` (also on an ancestor). Other events (turn, error, card drop…) call
- * `playUi(name)` directly.
+ * `installUiSounds()` mounts ONE global listener each: a click on a
+ * button/tab/link/control plays its sound (first match wins, see
+ * `soundForClick`), and a mouse pointerover plays the quiet `hover` tick only
+ * over an enabled main (gold) button. An element can override its click sound
+ * with `data-sound="<role>"` or silence the click with `data-sound="none"`
+ * (also on an ancestor); the hover tick belongs to main buttons and is not
+ * silenced by `data-sound="none"`. Other events (turn, error, card drop…)
+ * call `playUi(role)` directly.
+ *
+ * Toggles are special: the direction is decided from the state BEFORE the
+ * click, as presented at capture time — a role="switch" still carries its old
+ * `aria-checked` (so ON is "not checked"), while a native checkbox already
+ * carries its new `checked`. A later DOM read would misjudge switches whose
+ * state comes back from the server. The kit's Switch may also forward a
+ * second click to its hidden native checkbox (a sibling of the switch
+ * element, not a child); the forwarded click is paired with the first by
+ * their shared parent and dropped inside a 40 ms window, so one click gives
+ * exactly one sound. A genuine second click after the window plays its own
+ * sound; one inside the window is treated as the forwarded duplicate.
  */
-import { dropCachedBuffers, playFile, unlockAudio } from "./audioEngine";
-import { audioManifest, uiCandidateUrl, uiUrl } from "./audioManifest";
-import { playRecipe } from "./uiSynth";
-import { uiRecipe } from "./uiSynthRecipes";
-import { getUiAudition, groupUiFiles, levelGain } from "./uiSoundFiles";
-import { SET_PACKS, resolvedSoundSet } from "./soundSets";
+import { preloadAudioFiles, playFile, unlockAudio } from "./audioEngine";
+import { isMainButton } from "@/ds/buttonClass";
 
+/** The 14 interface sound roles; each has exactly one file `ui/<role>.wav`. */
 export type UiSound =
   | "hover"
   | "click"
   | "select"
-  | "open"
-  | "close"
+  | "toggleOn"
+  | "toggleOff"
   | "confirm"
-  | "activate"
-  | "draw"
-  | "tech"
-  | "relic"
+  | "close"
   | "error"
+  | "draw"
   | "drop"
-  | "transition"
-  | "turn"
+  | "activate"
   | "notify"
-  | "tick";
+  | "turn"
+  | "tech";
 
-const MICRO_VARIATION = new Set<UiSound>(["click", "select", "tick", "draw", "drop", "hover"]);
+export const UI_SOUND_ROLES: readonly UiSound[] = [
+  "hover",
+  "click",
+  "select",
+  "toggleOn",
+  "toggleOff",
+  "confirm",
+  "close",
+  "error",
+  "draw",
+  "drop",
+  "activate",
+  "notify",
+  "turn",
+  "tech",
+];
+
+const ROLE_SET = new Set<string>(UI_SOUND_ROLES);
+
+const uiFileUrl = (role: UiSound) => `/static/extra/sfx/ui/${role}.wav`;
 
 const lastPlayed = new Map<UiSound, number>();
 /** Same sound is not played more often than this (burst of clicks, duplicate events). */
@@ -44,124 +72,28 @@ const MIN_GAP_MS = 60;
 /** Hover ticks have their own larger gap. */
 const HOVER_GAP_MS = 100;
 
-/** Shipped files by role; empty until the manifest has loaded (synth while loading). */
-let shippedFiles = new Map<UiSound, string[]>();
-/**
- * Set files grouped by role, computed once when the manifest loads
- * (set id -> role -> files). Empty until then / on a clean checkout.
- */
-let candidateSetFiles = new Map<string, Map<string, string[]>>();
-let shippedPromise: Promise<void> | null = null;
+let preloadPromise: Promise<void> | null = null;
 
 /**
- * Loads the audio manifest once (lazy, first `playUi` / install) and groups
- * the shipped UI files by role. Files decode on first play through
- * `audioEngine.loadBuffer`'s cache — shortcut: no `preloadAudio` export
- * exists in `audioEngine.ts` (out of this ticket's scope), upgrade when one
- * is added. Never rejects.
+ * Decodes every interface file once (started by `installUiSounds`), so the
+ * first click is not late. Decoding works before the first user gesture; a
+ * missing file simply stays silent. Never rejects.
  */
 export function preloadUiSounds(): Promise<void> {
-  if (shippedPromise) return shippedPromise;
-  try {
-    shippedPromise = audioManifest()
-      .then((m) => {
-        shippedFiles = groupUiFiles(m.ui ?? []);
-        const grouped = new Map<string, Map<string, string[]>>();
-        for (const [setId, pack] of Object.entries(SET_PACKS)) {
-          grouped.set(setId, groupUiFiles(m.ui_candidates?.[pack] ?? []));
-        }
-        candidateSetFiles = grouped;
-      })
-      .catch(() => undefined);
-  } catch {
-    shippedPromise = Promise.resolve();
-  }
-  return shippedPromise;
+  preloadPromise ??= preloadAudioFiles(UI_SOUND_ROLES.map(uiFileUrl)).catch(() => undefined);
+  return preloadPromise;
 }
 
-/**
- * Drops the cached manifest grouping and decoded UI buffers, then reloads
- * (dev page "Reload sounds" after a set rebuild). Callers must reset the
- * audio-manifest cache first (`refreshAudioManifest`) so the reload does
- * not reuse the stale manifest promise.
- */
-export function refreshUiSounds(): void {
-  shippedPromise = null;
-  shippedFiles = new Map();
-  candidateSetFiles = new Map();
-  lastVariantFile.clear();
-  lastPlayed.clear();
-  dropCachedBuffers("/static/extra/sfx/ui");
-  void preloadUiSounds();
-}
-
-const lastVariantFile = new Map<string, string>();
-
-/**
- * Random variant that is never the file played last for this key, so a burst
- * of clicks/shots does not repeat one identical file in a row. Shared with
- * the /dev/sounds preview buttons, so previews and the game draw from the
- * same no-repeat sequence.
- */
-export function pickUiVariant(key: string, files: string[]): string {
-  if (files.length <= 1) return files[0];
-  const last = lastVariantFile.get(key);
-  const pool = last !== undefined && files.includes(last) ? files.filter((f) => f !== last) : files;
-  const file = pool[Math.floor(Math.random() * pool.length)] ?? files[0];
-  lastVariantFile.set(key, file);
-  return file;
-}
-
-export function playUi(name: UiSound, gain = 1): void {
+/** Plays one interface sound (rate varied by at most 2%). Silent when it cannot play. */
+export function playUi(name: UiSound): void {
   void preloadUiSounds();
   const now = performance.now();
   const gap = name === "hover" ? HOVER_GAP_MS : MIN_GAP_MS;
   const last = lastPlayed.get(name);
   if (last !== undefined && now - last < gap) return;
   lastPlayed.set(name, now);
-  const rate = MICRO_VARIATION.has(name) ? 0.97 + Math.random() * 0.06 : 1;
-
-  const playShippedOrSynth = (): void => {
-    const files = shippedFiles.get(name) ?? [];
-    if (files.length === 0) {
-      playRecipe(uiRecipe(name), gain, rate);
-      return;
-    }
-    void playFile(uiUrl(pickUiVariant(`shipped:${name}`, files)), "ui", { gain, rate }).then((ok) => {
-      if (!ok) playRecipe(uiRecipe(name), gain, rate);
-    });
-  };
-
-  const playAuditionOrShipped = (): void => {
-    const audition = getUiAudition()[name] ?? [];
-    if (audition.length > 0) {
-      void playFile(uiCandidateUrl(pickUiVariant(`audition:${name}`, audition)), "ui", {
-        gain: gain * levelGain(name),
-        rate,
-      }).then((ok) => {
-        if (!ok) playShippedOrSynth();
-      });
-      return;
-    }
-    playShippedOrSynth();
-  };
-
-  // DEV sound set (per-role keep wins over the active set): set files are
-  // already levelled to the role, so no levelGain. A missing role or a file
-  // that fails to play falls back to the current sound chain below.
-  const setId = resolvedSoundSet("ui", name);
-  if (setId !== "current") {
-    const pack = SET_PACKS[setId];
-    const files = candidateSetFiles.get(setId)?.get(name) ?? [];
-    if (files.length > 0) {
-      const file = pickUiVariant(`set:${pack}:${name}`, files);
-      void playFile(uiCandidateUrl(`${pack}/${file}`), "ui", { gain, rate }).then((ok) => {
-        if (!ok) playAuditionOrShipped();
-      });
-      return;
-    }
-  }
-  playAuditionOrShipped();
+  const rate = 0.98 + Math.random() * 0.04;
+  void playFile(uiFileUrl(name), "ui", { rate });
 }
 
 const CLICKABLE =
@@ -185,10 +117,31 @@ function isDisabled(el: Element): boolean {
   return el.matches(":disabled, [aria-disabled='true']");
 }
 
-/** `data-sound="none"` on the element or an ancestor that contains it. */
-function isMuted(target: Element, el: Element | null): boolean {
-  const marked = target.closest("[data-sound]");
-  return !!marked && marked.getAttribute("data-sound") === "none" && (!el || marked.contains(el));
+/** A switch or a checkbox (role or native input) — the toggle case of `soundForClick`. */
+function isToggle(el: Element): boolean {
+  const role = el.getAttribute("role");
+  return (
+    role === "switch" ||
+    role === "checkbox" ||
+    (el instanceof HTMLInputElement && el.type === "checkbox")
+  );
+}
+
+/**
+ * The sound for a toggle click, from the state before the click as presented
+ * at capture time: a switch/checkbox role still has its old `aria-checked`
+ * (turning ON unless it reads "true"), while a native checkbox already has
+ * its new `checked` (that value is the direction).
+ */
+function toggleSoundFor(el: Element): UiSound {
+  const sw = el.getAttribute("role") === "checkbox" || el.getAttribute("role") === "switch"
+    ? el
+    : el.closest('[role="switch"], [role="checkbox"]');
+  const aria = sw?.getAttribute("aria-checked");
+  if (aria !== null && aria !== undefined) return aria === "true" ? "toggleOff" : "toggleOn";
+  if (el instanceof HTMLInputElement) return el.checked ? "toggleOn" : "toggleOff";
+  const input = (sw ?? el).querySelector<HTMLInputElement>('input[type="checkbox"]');
+  return input?.checked ? "toggleOn" : "toggleOff";
 }
 
 /** Which sound to play for a click on this element (null = silent). Exported for tests. */
@@ -199,36 +152,39 @@ export function soundForClick(target: Element | null): UiSound | null {
   if (marked && (!el || marked.contains(el))) {
     const value = marked.getAttribute("data-sound");
     if (value === "none") return null;
-    if (value) return value as UiSound;
+    if (value && ROLE_SET.has(value)) return value as UiSound;
+    // A bare `data-sound` (empty value) only shields the element from an
+    // ancestor's override; the rules below still decide.
   }
   if (!el) return null;
   if (isDisabled(el)) return null;
   if (CLOSE_LABEL.test(accessibleLabel(el))) return "close";
+  if (isToggle(el)) return toggleSoundFor(el);
   const role = el.getAttribute("role");
-  if (role === "tab" || role === "option" || el.tagName === "SELECT") return "select";
   if (
-    role === "switch" ||
-    role === "checkbox" ||
+    role === "tab" ||
     role === "radio" ||
-    (el instanceof HTMLInputElement && (el.type === "checkbox" || el.type === "radio"))
+    role === "option" ||
+    el.tagName === "SELECT" ||
+    (el instanceof HTMLInputElement && el.type === "radio")
   ) {
-    // Toggles: quiet "tick" (the old toggle.ogg was unpleasant — user decision).
-    return "tick";
+    return "select";
   }
+  if (isMainButton(el)) return "confirm";
   return "click";
 }
 
 /**
- * The clickable element a hover tick belongs to (null = no hover sound). Same `CLICKABLE`
- * selector and `data-sound="none"` opt-out as clicks; disabled elements are silent. Exported
- * for tests and for element-identity de-duplication.
+ * The main (gold) button a hover tick belongs to (null = silent): enabled main
+ * buttons only — cards, tabs and quiet buttons stay silent. `data-sound="none"`
+ * silences the click, not the hover tick of a main button. Exported for tests.
  */
 export function soundForHover(target: Element | null): Element | null {
   if (!target) return null;
   const el = target.closest(CLICKABLE);
   if (!el) return null;
-  if (isMuted(target, el)) return null;
   if (isDisabled(el)) return null;
+  if (!isMainButton(el)) return null;
   return el;
 }
 
@@ -240,9 +196,58 @@ export function installUiSounds(): () => void {
   installed = true;
   void preloadUiSounds();
   const unlock = () => unlockAudio();
+  // Toggle group -> time of its last played sound. The kit Switch's switch
+  // element and its hidden native checkbox are siblings under one parent;
+  // the forwarded click on the checkbox pairs with the click on the switch
+  // through that parent and is dropped inside the window. A genuine second
+  // click after the window (40 ms) plays its own sound; inside the window it
+  // is treated as the forwarded duplicate and dropped.
+  const TOGGLE_PAIR_MS = 40;
+  const lastToggleAt = new WeakMap<Element, number>();
+  const toggleGroup = (el: Element): Element => {
+    const nested = el.closest('[role="switch"]');
+    if (nested && nested !== el) return nested;
+    const parent = el.parentElement;
+    if (parent) {
+      const siblings = Array.from(parent.children);
+      const isSwitch = el.getAttribute("role") === "switch";
+      const isCheckboxInput = el instanceof HTMLInputElement && el.type === "checkbox";
+      if (
+        (isSwitch &&
+          siblings.some((s) => s !== el && s instanceof HTMLInputElement && s.type === "checkbox")) ||
+        (isCheckboxInput &&
+          siblings.some((s) => s !== el && s.getAttribute("role") === "switch"))
+      ) {
+        return parent;
+      }
+    }
+    return nested ?? el;
+  };
   const onClick = (event: MouseEvent) => {
-    const sound = soundForClick(event.target instanceof Element ? event.target : null);
-    if (sound) playUi(sound, sound === "tick" ? 0.6 : 1);
+    const target = event.target instanceof Element ? event.target : null;
+    if (!target) return;
+    const el = target.closest(CLICKABLE);
+    const marked = target.closest("[data-sound]");
+    const explicit =
+      marked && (!el || marked.contains(el)) ? marked.getAttribute("data-sound") : null;
+    if (
+      el &&
+      !explicit &&
+      !isDisabled(el) &&
+      isToggle(el) &&
+      !CLOSE_LABEL.test(accessibleLabel(el))
+    ) {
+      const key = toggleGroup(el);
+      const now = performance.now();
+      const last = lastToggleAt.get(key);
+      if (last !== undefined && now - last >= 0 && now - last < TOGGLE_PAIR_MS) return;
+      lastToggleAt.set(key, now);
+      const sound = soundForClick(target);
+      if (sound) playUi(sound);
+      return;
+    }
+    const sound = soundForClick(target);
+    if (sound) playUi(sound);
   };
   let lastHovered: Element | null = null;
   const onPointerOver = (event: PointerEvent) => {

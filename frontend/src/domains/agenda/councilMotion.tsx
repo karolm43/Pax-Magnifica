@@ -76,7 +76,7 @@ export function useCouncilMotion(agenda: AgendaPhaseData, lookOf: LookOf) {
     const now = look(agenda);
     seen.current = { look: now, step: agenda.step };
     if (!before || fast) return;
-    if (before.look.ballot !== now.ballot && agenda.card) playUi("transition", 0.7);
+    if (before.look.ballot !== now.ballot && agenda.card) playUi("activate");
     else if (before.step !== agenda.step && agenda.step === "RESOLVED") playUi("confirm");
     if (reduced) return;
     const next = newFlights(before.look, agenda, lookOf);

@@ -1,9 +1,11 @@
 """Router dźwięku (czysta prezentacja): lista plików audio i kontekst do kwestii frakcji.
 
 - ``GET /audio/manifest`` — jakie pliki NAPRAWDĘ leżą w ``assets/``: głosy frakcji
-  (``assets/voices/<frakcja>/*``), transmisje (``assets/voices/transmissions/*``), muzyka tła
-  (``assets/music/[<nastrój>/]*``) i dźwięki interfejsu (``assets/extra/sfx/ui/*``). Front pyta
-  RAZ, zamiast zgadywać nazwy (każdy brak byłby czerwonym 404 w konsoli). Pliki serwuje ``/static``.
+  (``assets/voices/<frakcja>/*``), transmisje (``assets/voices/transmissions/*``) i muzyka tła
+  (``assets/music/[<nastrój>/]*``). Front pyta RAZ, zamiast zgadywać nazwy (każdy brak byłby
+  czerwonym 404 w konsoli). Dźwięki interfejsu to stały zestaw 14 ról w
+  ``assets/extra/sfx/ui/<rola>.wav`` — front zna je z kodu, więc ich tu nie ma.
+  Pliki serwuje ``/static``.
 - ``GET /audio/homes`` — pozycje systemów domowych graczy (kwestie „obrona/inwazja domu”).
 
 Same odczyty, bez zmiany stanu — więc bez ``actor``.
@@ -56,27 +58,16 @@ def build_manifest(assets_dir: Path) -> dict[str, object]:
                 files = audio_files(sub)
                 if files:
                     music[sub.name] = files
-    candidates_dir = assets_dir / "extra" / "sfx" / "ui_candidates"
-    ui_candidates: dict[str, list[str]] = {}
-    if candidates_dir.is_dir():
-        for sub in sorted(candidates_dir.iterdir()):
-            # Dot-folders are build staging (.sets-build-tmp etc.), never candidates.
-            if sub.is_dir() and sub.name != "raw" and not sub.name.startswith("."):
-                files = audio_files(sub)
-                if files:
-                    ui_candidates[sub.name] = files
     return {
         "voices": voices,
         "transmissions": audio_files(voices_dir / "transmissions"),
         "music": music,
-        "ui": audio_files(assets_dir / "extra" / "sfx" / "ui"),
-        "ui_candidates": ui_candidates,
     }
 
 
 @router.get("/manifest")
 def get_audio_manifest() -> dict[str, object]:
-    """Spis plików audio (głosy, transmisje, muzyka, UI) — ścieżki względne wobec ``/static``."""
+    """Spis plików audio (głosy, transmisje, muzyka) — ścieżki względne wobec ``/static``."""
     return build_manifest(config.ASSETS_DIR)
 
 

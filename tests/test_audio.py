@@ -39,8 +39,6 @@ def test_manifest_lists_only_audio_files_by_folder(tmp_path: Path) -> None:
         "voices": {"sol": ["battle1.mp3", "homedefense.mp3"]},
         "transmissions": ["transmission1.mp3"],
         "music": {"": ["loose.ogg"], "bitwa": ["a.mp3"]},
-        "ui": ["click.ogg"],
-        "ui_candidates": {},
     }
 
 
@@ -49,26 +47,34 @@ def test_manifest_without_folders_is_empty(tmp_path: Path) -> None:
         "voices": {},
         "transmissions": [],
         "music": {},
-        "ui": [],
-        "ui_candidates": {},
     }
 
 
-def test_manifest_lists_ui_candidates_excluding_raw(tmp_path: Path) -> None:
-    base = tmp_path / "extra" / "sfx" / "ui_candidates"
-    _touch(base / "kenney-ui-audio" / "click1.ogg")
-    _touch(base / "kenney-ui-audio" / "SOURCE.txt")
-    _touch(base / "sfxmint-soft" / "ui-click-56.ogg")
-    _touch(base / "raw" / "kenney-ui-audio" / "click1.wav")
-    _touch(base / ".sets-build-tmp" / "click1.ogg")
-    _touch(base / "empty-pack" / "notes.txt")
+# The 14 interface sound roles (frontend `UI_SOUND_ROLES` in uiSounds.ts):
+# exactly one shipped WAV per role in assets/extra/sfx/ui/.
+UI_ROLES = {
+    "activate",
+    "click",
+    "close",
+    "confirm",
+    "draw",
+    "drop",
+    "error",
+    "hover",
+    "notify",
+    "select",
+    "tech",
+    "toggleOff",
+    "toggleOn",
+    "turn",
+}
 
-    manifest = build_manifest(tmp_path)
 
-    assert manifest["ui_candidates"] == {
-        "kenney-ui-audio": ["click1.ogg"],
-        "sfxmint-soft": ["ui-click-56.ogg"],
-    }
+def test_every_ui_role_has_its_file() -> None:
+    ui_dir = Path(__file__).parent.parent / "assets" / "extra" / "sfx" / "ui"
+    files = {p.stem: p.suffix for p in ui_dir.iterdir() if p.is_file()}
+    assert set(files) == UI_ROLES
+    assert set(files.values()) == {".wav"}
 
 
 def test_manifest_endpoint_reads_assets_dir(

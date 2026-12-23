@@ -73,7 +73,10 @@ describe("TechnologyOverlay under a blocking scene (T-0521)", () => {
   it("paints nothing while a scene blocks, then returns with its pick intact", async () => {
     const { name } = renderTech();
     fireEvent.click(screen.getByRole("button", { name: `${name} - Can research` }));
-    expect(screen.getByRole("button", { name: `Research ${name}` })).toBeTruthy();
+    const research = screen.getByRole("button", { name: `Research ${name}` });
+    expect(research).toBeTruthy();
+    // Silent on click (the research event answers it); hover tick kept via its primary plate.
+    expect(research).toHaveAttribute("data-sound", "none");
     const dialog = screen.getByRole("dialog", { name: "Technology research" });
 
     const scene = await sceneUp();

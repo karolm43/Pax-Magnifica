@@ -3,9 +3,10 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
+import { buttonClass } from "@/ds/buttonClass";
 import { useAppStore } from "@/state/appStore";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /*
  * T-0492: the hand dock clears its neighbours.
@@ -39,6 +40,8 @@ const mockDesk = vi.hoisted(() => ({
     exhaustedPlanetAbilities: [] as string[],
   },
 }));
+// Only the sound tests below turn the banner row on (see "BottomHandDock sounds").
+const bannerState = vi.hoisted(() => ({ withRow: false }));
 vi.mock("@/domains/game-shell/components/TurnControls/useDeskPlayer", () => ({
   useDeskPlayer: () => mockDesk.player,
 }));
@@ -64,18 +67,53 @@ vi.mock("@/hooks/useFactionColors", () => ({ useFactionColors: () => ({}) }));
 vi.mock("@/shared/ui/CircularFactionIcon", () => ({ CircularFactionIcon: () => null }));
 vi.mock("@/domains/navigation/useTableView", () => ({ useTableView: () => "map" }));
 vi.mock("@/domains/navigation/cleanView", () => ({ leaveCleanView: () => {} }));
-vi.mock("@/shared/audio/uiSounds", () => ({ playUi: () => {} }));
+vi.mock("@/shared/audio/audioEngine", async (original) => ({
+  ...(await original<typeof import("@/shared/audio/audioEngine")>()),
+  playFile: vi.fn(() => Promise.resolve(true)),
+  preloadAudioFiles: vi.fn(() => Promise.resolve()),
+}));
 vi.mock("./useDockCovered", () => ({ useDockCovered: () => false }));
 vi.mock("./UndoControls", () => ({ UndoControls: () => null }));
 vi.mock("./HoldControls", () => ({ HoldControls: () => null }));
 vi.mock("./BoostsButton", () => ({ BoostsButton: () => null }));
 vi.mock("./SecondaryQueueChip", () => ({ SecondaryQueueChip: () => null }));
-vi.mock("./ReactionPauseBanner", () => ({ ReactionPauseBanner: () => null }));
+vi.mock("./ReactionPauseBanner", () => ({
+  // Stand-in row buttons with the look of the real ones: one per playable, wired through its onPlay (the dock's callback).
+  ReactionPauseBanner: ({
+    playables,
+  }: {
+    playables?: { key: string; label: string; onPlay: () => void }[];
+  }) => (
+    <>
+      {(playables ?? []).map((row) => (
+        <button key={row.key} type="button" className={buttonClass("primary", "sm")} onClick={row.onPlay}>
+          {row.label}
+        </button>
+      ))}
+    </>
+  ),
+}));
 vi.mock("./HeldPlayBanner", () => ({ HeldPlayBanner: () => null }));
-vi.mock("./ReactionBannerShell", () => ({ ReactionBannerStack: () => null }));
+vi.mock("./ReactionBannerShell", () => ({
+  ReactionBannerStack: ({ children }: { children?: ReactNode }) => <>{children}</>,
+}));
 vi.mock("./ClaimableObjectivesBanner", () => ({ ClaimableObjectivesBanner: () => null }));
 vi.mock("./reactionPlayables", () => ({
-  reactionPlayables: () => [],
+  // One card row through the real onPlayCard callback, only when a test asks for it.
+  reactionPlayables: (input: { onPlayCard: (tab: "actions" | "notes", id: string) => void }) =>
+    bannerState.withRow
+      ? [
+          {
+            key: "ac0",
+            label: "Play Sabotage",
+            name: "Sabotage",
+            kind: "card" as const,
+            id: "ac0",
+            tab: "actions" as const,
+            onPlay: () => input.onPlayCard("actions", "ac0"),
+          },
+        ]
+      : [],
   useDismissedReactionKeys: () => [],
 }));
 vi.mock("./reactionReady", () => ({ readyReactions: () => [] }));
@@ -89,7 +127,26 @@ vi.mock("@/domains/game-shell/components/TurnControls/FactionComponentUseModal",
 }));
 vi.mock("./HandCard", async (importActual) => ({
   ...(await importActual<typeof import("./HandCard")>()),
-  HandCard: ({ id }: { id: string }) => <button type="button">{id}</button>,
+  // The stub stands in for the tile button: a click plays the card (onPlay),
+  // a drag start reports the drag (onDragChange) — the wiring under test for sounds.
+  HandCard: ({
+    id,
+    onPlay,
+    onDragChange,
+  }: {
+    id: string;
+    onPlay?: () => void;
+    onDragChange?: (cardId: string | null) => void;
+  }) => (
+    <button
+      type="button"
+      data-sound="confirm"
+      onClick={() => onPlay?.()}
+      onDragStart={() => onDragChange?.(id)}
+    >
+      {id}
+    </button>
+  ),
 }));
 // The planet card itself has its own tests (`shared/ui/PlanetCard`); here it is a button named
 // after the planet, carrying the exhausted state the dock passed to it.
@@ -120,6 +177,8 @@ vi.mock("@/domains/player/components/PlanetCard", async () => {
   };
 });
 
+import { playFile } from "@/shared/audio/audioEngine";
+import { installUiSounds } from "@/shared/audio/uiSounds";
 import { BottomHandDock, HandFan } from "./BottomHandDock";
 import { PaymentTiles, type PaymentPlanet } from "@/domains/offers/PaymentTiles";
 import { usePaymentBridgeStore } from "@/state/paymentBridge";
@@ -297,6 +356,7 @@ function renderDock() {
 
 beforeEach(() => {
   localStorage.clear();
+  bannerState.withRow = false;
   usePaymentBridgeStore.setState({ stack: [] });
   mockHandLimit.discard = 0;
   mockDesk.player.planets = [];
@@ -687,5 +747,58 @@ describe("hand under a battle or invasion scene (T-0784)", () => {
     const invasion = read("../../../invasion/InvasionOverlay.module.css");
     expect(invasion).toContain("padding: 8px var(--ds-scene-side)");
     expect(invasion).toMatch(/inset: 8px var\(--ds-scene-side\) /);
+  });
+});
+
+describe("BottomHandDock sounds (T-0894): one sound per play action", () => {
+  const playedFiles = () => vi.mocked(playFile).mock.calls.map((c) => String(c[0]));
+  let later = 0;
+
+  beforeEach(() => {
+    vi.mocked(playFile).mockClear();
+    vi.mocked(playFile).mockResolvedValue(true);
+    // Each test one second after the previous: the same sound is not repeated within 60 ms.
+    const now = performance.now.bind(performance);
+    later += 1000;
+    vi.spyOn(performance, "now").mockImplementation(() => now() + later);
+  });
+  afterEach(() => void vi.restoreAllMocks());
+
+  it("playing by the gold button gives exactly one sound (no drop on top)", () => {
+    const off = installUiSounds();
+    try {
+      renderDock();
+      fireEvent.click(screen.getByRole("button", { name: HAND[0] }));
+      expect(playedFiles()).toEqual(["/static/extra/sfx/ui/confirm.wav"]);
+    } finally {
+      off();
+    }
+  });
+
+  it("playing by a banner row button gives exactly one sound (no drop on top)", () => {
+    bannerState.withRow = true;
+    const off = installUiSounds();
+    try {
+      renderDock();
+      fireEvent.click(screen.getByRole("button", { name: "Play Sabotage" }));
+      expect(playedFiles()).toEqual(["/static/extra/sfx/ui/confirm.wav"]);
+    } finally {
+      off();
+    }
+  });
+
+  it("dragging onto the zone gives exactly the drop sound", () => {
+    const off = installUiSounds();
+    try {
+      renderDock();
+      fireEvent.dragStart(screen.getByRole("button", { name: HAND[0] }));
+      const zone = screen.getByText(/Drop to/).closest("div")!;
+      fireEvent.drop(zone, {
+        dataTransfer: { getData: (type: string) => (type === "text/x-actioncard" ? HAND[0] : "") },
+      });
+      expect(playedFiles()).toEqual(["/static/extra/sfx/ui/drop.wav"]);
+    } finally {
+      off();
+    }
   });
 });

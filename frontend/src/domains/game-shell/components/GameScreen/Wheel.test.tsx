@@ -43,6 +43,8 @@ describe("the seal at the end of the turn (T-0881)", () => {
     show({ turnEndedEarly: true, endLabel: "Finish turn" }, { endTurn: true, expedition: true });
     const button = seal(/^Finish turn$/);
     expect(button).toHaveAttribute("data-kind", "end-turn");
+    // The gold seal is a main button: confirm on click, hover tick on entry.
+    expect(button).toHaveAttribute("data-sound", "confirm");
     fireEvent.focus(button);
     expect(screen.getByText(expedition)).toBeInTheDocument();
     expect(seal(/^Expedition$/)).not.toHaveAttribute("aria-disabled");

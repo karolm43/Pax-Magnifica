@@ -1025,6 +1025,7 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
           <button
             type="button"
             className={buttonClass("primary", "lg")}
+            data-sound="none"
             disabled={!canResearch}
             onClick={() =>
               selected &&

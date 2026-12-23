@@ -67,27 +67,19 @@ export function sharedAudioContext(): AudioContext | null {
   return c;
 }
 
-/**
- * Input of a channel's gain bus for synthesized node graphs. Null when WebAudio is locked
- * (no player gesture yet) or the channel is muted — same gate as `playFile`.
- */
-export function channelInput(channel: AudioChannel): GainNode | null {
-  const c = context();
-  if (!c || c.state !== "running" || channelVolume(channel) <= 0) return null;
-  return gains.get(channel) ?? null;
-}
-
 /** Ściszenie muzyki pod kwestię (1 = normalnie). */
 export function setMusicDuck(value: number): void {
   musicDuck = Math.max(0, Math.min(1, value));
   applyVolumes();
 }
 
-/** Drops cached decoded buffers whose URL contains `urlSubstring` (dev page after a rebuild). */
-export function dropCachedBuffers(urlSubstring = ""): void {
-  for (const url of [...buffers.keys()]) {
-    if (url.includes(urlSubstring)) buffers.delete(url);
-  }
+/**
+ * Fetches and decodes files into the shared buffer cache (used by the UI
+ * sounds at install, so the first click is not late). Works before the first
+ * user gesture unlocks playback; failures cache as "no buffer" (silent).
+ */
+export function preloadAudioFiles(urls: string[]): Promise<void> {
+  return Promise.all(urls.map((url) => loadBuffer(url))).then(() => undefined);
 }
 
 function loadBuffer(url: string): Promise<AudioBuffer | null> {

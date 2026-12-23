@@ -78,8 +78,9 @@ export const useAudioSettings = create<Store>((setState, get) => ({
 const CHANNEL_TRIM: Record<AudioChannel, number> = {
   music: 0.6,
   voices: 0.8,
-  // Sample files are loudnorm'd per role (T-0852/U4); 0.35 is the pre-T-0845 file trim.
-  ui: 0.35,
+  // Our own UI renders are levelled in the files (T-0894, approved by ear):
+  // trim 1 with the default sliders is the approved loudness.
+  ui: 1,
   effects: 0.6,
 };
 

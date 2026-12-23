@@ -431,6 +431,7 @@ export function TurnControls() {
               <button
                 type="button"
                 className={buttonClass("subtle", "xs", styles.tool)}
+                data-sound="none"
                 disabled={busy}
                 onClick={() => run(skipPhase)}
                 title="God Mode: skip to the next phase, ignoring passes, windows and card picks"

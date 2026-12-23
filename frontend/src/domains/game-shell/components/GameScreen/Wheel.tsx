@@ -38,7 +38,7 @@ type HexProps = {
 function Hex({ x, y, icon: Glyph, label, on, why, press, next, lit, target }: HexProps) {
   return (
     <button {...useAction(label, on, why, press)} className={styles.hex} style={at(x, y)}
-      data-next={(on && next) || undefined} data-lit={lit || undefined} aria-pressed={lit} {...(target ? tutorialTarget(target) : {})}>
+      data-next={(on && next) || undefined} data-sound={on && next ? "confirm" : undefined} data-lit={lit || undefined} aria-pressed={lit} {...(target ? tutorialTarget(target) : {})}>
       <span><Glyph aria-hidden="true" stroke={1.4} /><b>{label}</b></span>
     </button>
   );
@@ -115,7 +115,7 @@ function SealButton({ kind, label, on, act, why, note, last }: {
 }) {
   const target = SEAL_TARGET[kind];
   return (
-    <button {...useAction(label, on, why, act)} className={styles.seal} data-kind={on ? kind : "blind"} data-last={last || undefined} {...(target ? tutorialTarget(target) : {})}>
+    <button {...useAction(label, on, why, act)} className={styles.seal} data-kind={on ? kind : "blind"} data-last={last || undefined} data-sound={on && kind === "end-turn" ? "confirm" : undefined} {...(target ? tutorialTarget(target) : {})}>
       <span><b>{label}</b>{!on && note && <small>{note}</small>}</span>
     </button>
   );

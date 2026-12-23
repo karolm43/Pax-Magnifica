@@ -9,7 +9,7 @@
  *   rozpoznawana po identyfikatorze komponentu we wpisie (działa, gdy mechanika trafi do silnika);
  * - bohater frakcji (leader „hero”) -> `special` (Yin: `battle1`); brak `special` -> `battle`;
  * - pas -> czasem żart frakcji; propozycja transakcji do mnie / Rada Galaktyczna -> transmisja;
- * - moja tura -> dźwięk UI „turn”, zmiana fazy -> „transition”.
+ * - moja tura -> dźwięk UI „turn”, zmiana fazy -> „activate”.
  */
 import type { ActivityEntry } from "@/api/useBoardEditor";
 import type { UiSound } from "./uiSounds";
@@ -166,7 +166,7 @@ export function cuesForEntry(entry: ActivityEntry, ctx: CueContext): Cue[] {
       if (isMe(a.target_id, ctx) && !isMe(a.actor_id, ctx)) cues.push({ kind: "transmission" });
       break;
     case "phase.start":
-      cues.push({ kind: "ui", name: "transition" });
+      cues.push({ kind: "ui", name: "activate" });
       if ((a.subject ?? "").startsWith("agenda")) cues.push({ kind: "transmission" });
       break;
     case "tactical.activate":
@@ -191,6 +191,21 @@ export function cuesForEntry(entry: ActivityEntry, ctx: CueContext): Cue[] {
   cues.push(...specialCues(entry, ctx));
   cues.push(...flagshipCues(entry, ctx));
   return cues;
+}
+
+/**
+ * Interface sounds of one batch of new Activity entries, most important first:
+ * the director plays at most one of them (one action, one sound). Names not
+ * listed never come from `cuesForEntry` and are ignored here.
+ */
+export const UI_CUE_PRIORITY: readonly UiSound[] = ["turn", "tech", "activate", "confirm", "draw"];
+
+/** The single interface sound for a batch (null = none). Exported for tests. */
+export function pickUiCue(names: readonly UiSound[]): UiSound | null {
+  for (const name of UI_CUE_PRIORITY) {
+    if (names.includes(name)) return name;
+  }
+  return null;
 }
 
 export type BattleSideStrength = { hp: number; expectedHits: number; unitCount: number };

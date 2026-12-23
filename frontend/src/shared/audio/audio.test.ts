@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createElement } from "react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import type { Activity, ActivityAction, ActivityEntry } from "@/api/useBoardEditor";
 import { buildPlaylists, findMenuTheme, musicMoodOf, tracksFor } from "./music";
 import {
@@ -7,21 +9,14 @@ import {
   preloadUiSounds,
   soundForClick,
   soundForHover,
+  UI_SOUND_ROLES,
   type UiSound,
 } from "./uiSounds";
 import { playFile } from "./audioEngine";
-import { uiCandidateUrl } from "./audioManifest";
-import { clearUiAudition, setUiAudition } from "./uiSoundFiles";
-import { setSoundSet, setSoundSetKeep } from "./soundSets";
-import { renderRecipe, playRecipe } from "./uiSynth";
-import { UI_SOUNDS, uiRecipe, type UiSynthRecipe } from "./uiSynthRecipes";
-import { battleLines, cuesForEntry, type CueContext } from "./voiceCues";
+import { battleLines, cuesForEntry, pickUiCue, type CueContext } from "./voiceCues";
+import { Modal } from "@/ds/overlays";
 import { buildVoiceBank, voiceCategory } from "./voices";
-
-vi.mock("./uiSynth", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("./uiSynth")>();
-  return { ...actual, playRecipe: vi.fn(actual.playRecipe) };
-});
+import { Switch } from "@/ds/forms";
 
 vi.mock("./audioEngine", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./audioEngine")>();
@@ -33,16 +28,7 @@ vi.mock("./audioManifest", async (importOriginal) => {
   return {
     ...actual,
     audioManifest: vi.fn(() =>
-      Promise.resolve({
-        voices: {},
-        transmissions: [],
-        music: {},
-        ui: ["click.ogg", "click-1.ogg"],
-        ui_candidates: {
-          "set-c1": ["click-1.ogg", "click-2.ogg"],
-          "set-c2": ["click-1.ogg"],
-        },
-      }),
+      Promise.resolve({ voices: {}, transmissions: [], music: {} }),
     ),
   };
 });
@@ -185,7 +171,7 @@ describe("cuesForEntry", () => {
     const thirdParty = entry({ kind: "economy", action: "transaction.opened", actor_id: "p1", target_id: "p3" });
     expect(cuesForEntry(thirdParty, ctx()).some((c) => c.kind === "transmission")).toBe(false);
     const agenda = entry({ kind: "turn", action: "phase.start", subject: "agenda.readyToFlip" });
-    expect(cuesForEntry(agenda, ctx())).toEqual([{ kind: "ui", name: "transition" }, { kind: "transmission" }]);
+    expect(cuesForEntry(agenda, ctx())).toEqual([{ kind: "ui", name: "activate" }, { kind: "transmission" }]);
   });
 
   it("God-Mode milczy", () => {
@@ -283,19 +269,39 @@ describe("music", () => {
 });
 
 describe("soundForClick", () => {
-  it("przycisk = click, zakładka = select, przełącznik = tick, data-sound nadpisuje", () => {
+  it("first match wins: data-sound, cancel label, toggle state, tab/radio/select, main button, click", () => {
     document.body.innerHTML = `
       <button id="b"><span id="inner">x</span></button>
+      <button id="main" class="button_primary">Go</button>
+      <button id="gold" data-sound="confirm">Go</button>
       <div role="tab" id="t">tab</div>
-      <div role="switch" id="s"></div>
-      <button id="dis" disabled>x</button>
+      <div role="option" id="opt">opt</div>
+      <div role="radio" id="rad" aria-checked="true">r</div>
+      <select id="sel"><option>a</option></select>
+      <div role="switch" id="swOn" aria-checked="true"></div>
+      <div role="switch" id="swOff" aria-checked="false"></div>
+      <input type="checkbox" id="cbOn" checked />
+      <input type="checkbox" id="cbOff" />
+      <input type="radio" id="rin" checked />
+      <button id="dis" class="button_primary" disabled>x</button>
       <div data-sound="none"><button id="quiet">x</button></div>
       <button id="drop" data-sound="drop">x</button>
       <p id="plain">text</p>`;
     const el = (id: string) => document.getElementById(id);
     expect(soundForClick(el("inner"))).toBe("click");
+    expect(soundForClick(el("main"))).toBe("confirm");
+    expect(soundForClick(el("gold"))).toBe("confirm");
     expect(soundForClick(el("t"))).toBe("select");
-    expect(soundForClick(el("s"))).toBe("tick");
+    expect(soundForClick(el("opt"))).toBe("select");
+    expect(soundForClick(el("rad"))).toBe("select");
+    expect(soundForClick(el("sel"))).toBe("select");
+    expect(soundForClick(el("rin"))).toBe("select");
+    // A switch still carries its pre-click aria-checked in the capture phase:
+    // checked -> this click turns it off; unchecked -> on.
+    expect(soundForClick(el("swOn"))).toBe("toggleOff");
+    expect(soundForClick(el("swOff"))).toBe("toggleOn");
+    expect(soundForClick(el("cbOn"))).toBe("toggleOn");
+    expect(soundForClick(el("cbOff"))).toBe("toggleOff");
     expect(soundForClick(el("dis"))).toBeNull();
     expect(soundForClick(el("quiet"))).toBeNull();
     expect(soundForClick(el("drop"))).toBe("drop");
@@ -331,6 +337,7 @@ describe("soundForClick", () => {
     // data-sound override wins over the label rule; non-word-prefix labels stay click.
     expect(soundForClick(el("forced"))).toBe("drop");
     expect(soundForClick(el("backup"))).toBe("click");
+    // A plain "Confirm" button without the primary plate is an ordinary click.
     expect(soundForClick(el("confirm"))).toBe("click");
     // A plain letter "x" is not an x-mark glyph.
     expect(soundForClick(el("letter"))).toBe("click");
@@ -341,77 +348,57 @@ describe("soundForClick", () => {
   });
 });
 
-describe("UI synth recipes", () => {
-  it("has exactly one labelled recipe for every UiSound", () => {
+describe("UI sound roles", () => {
+  it("exactly the 14 shipped role names", () => {
     const expected: UiSound[] = [
       "hover",
       "click",
       "select",
-      "open",
-      "close",
+      "toggleOn",
+      "toggleOff",
       "confirm",
-      "activate",
-      "draw",
-      "tech",
-      "relic",
+      "close",
       "error",
+      "draw",
       "drop",
-      "transition",
-      "turn",
+      "activate",
       "notify",
-      "tick",
+      "turn",
+      "tech",
     ];
-    const names = UI_SOUNDS.map((s) => s.name);
-    expect([...names].sort()).toEqual([...expected].sort());
-    expect(new Set(names).size).toBe(names.length);
-    for (const entry of UI_SOUNDS) {
-      expect(entry.label.trim().length).toBeGreaterThan(0);
-      expect(entry.recipe.layers.length).toBeGreaterThan(0);
-      expect(entry.recipe.duration).toBeGreaterThan(0);
-      for (const layer of entry.recipe.layers) {
-        expect((layer.delay ?? 0) + layer.attack + layer.decay).toBeLessThanOrEqual(
-          entry.recipe.duration + 1e-9,
-        );
-      }
-      expect(uiRecipe(entry.name)).toBe(entry.recipe);
-    }
+    expect([...UI_SOUND_ROLES].sort()).toEqual([...expected].sort());
+    expect(new Set(UI_SOUND_ROLES).size).toBe(UI_SOUND_ROLES.length);
   });
 
-  it("hover sits below click in level; close/confirm rise above it", () => {
-    const peak = (r: UiSynthRecipe) => Math.max(...r.layers.map((l) => l.gain));
-    expect(peak(uiRecipe("hover"))).toBeLessThan(peak(uiRecipe("click")));
-    expect(peak(uiRecipe("close"))).toBeGreaterThanOrEqual(peak(uiRecipe("confirm")) * 0.8);
-    expect(peak(uiRecipe("confirm"))).toBeGreaterThan(peak(uiRecipe("click")));
+  it("pickUiCue: at most one interface sound per batch, the most important one", () => {
+    expect(pickUiCue(["draw", "confirm"])).toBe("confirm");
+    expect(pickUiCue(["draw", "activate", "tech", "turn"])).toBe("turn");
+    expect(pickUiCue(["draw", "tech"])).toBe("tech");
+    expect(pickUiCue(["activate", "confirm"])).toBe("activate");
+    expect(pickUiCue([])).toBeNull();
+    expect(pickUiCue(["hover", "notify"])).toBeNull();
   });
 });
 
 describe("playUi", () => {
   const playFileMock = vi.mocked(playFile);
-  const play = vi.mocked(playRecipe);
-  const flush = async () => {
-    for (let i = 0; i < 3; i++) await Promise.resolve();
-  };
 
   beforeEach(async () => {
-    localStorage.clear();
     playFileMock.mockClear();
     playFileMock.mockResolvedValue(true);
-    play.mockClear();
     await preloadUiSounds();
   });
 
+  // Monotonic across this describe (lastPlayed persists in the module);
+  // +70 per call clears the 60 ms gap between plays.
+  let clock = 100;
   let restoreStubs: (() => void) | null = null;
 
   afterEach(() => {
-    clearUiAudition();
     restoreStubs?.();
     restoreStubs = null;
   });
 
-  // Monotonic across this describe (lastPlayed persists in the module) and
-  // kept well below 1000 so the hover-install tests' own small clocks still pass the gap.
-  // +70 per call clears the 60 ms click gap; hover calls are minutes apart in call count.
-  let clock = 100;
   function stubClock(random: number) {
     const now = vi.spyOn(performance, "now").mockImplementation(() => (clock += 70));
     const rand = vi.spyOn(Math, "random").mockReturnValue(random);
@@ -421,243 +408,142 @@ describe("playUi", () => {
     };
   }
 
-  it("real uiCandidateUrl encodes each path segment", () => {
-    expect(uiCandidateUrl("a b/c#1.ogg")).toBe("/static/extra/sfx/ui_candidates/a%20b/c%231.ogg");
-  });
-
-  it("plays the shipped click.ogg file (no synth) when the manifest has it", async () => {
+  it("plays the role's WAV file, rate varied by at most 2%", () => {
     stubClock(0);
     playUi("click");
-    expect(playFileMock).toHaveBeenCalledWith("/static/extra/sfx/ui/click.ogg", "ui", {
-      gain: 1,
-      rate: 0.97,
+    expect(playFileMock).toHaveBeenCalledWith("/static/extra/sfx/ui/click.wav", "ui", {
+      rate: 0.98,
     });
-    await flush();
-    expect(play).not.toHaveBeenCalled();
-  });
-
-  it("picks between variants at random (both URLs reachable)", async () => {
-    stubClock(0.99);
-    playUi("click");
-    expect(playFileMock).toHaveBeenCalledWith(
-      "/static/extra/sfx/ui/click-1.ogg",
-      "ui",
-      expect.objectContaining({ gain: 1 }),
-    );
-    await flush();
-    expect(play).not.toHaveBeenCalled();
-  });
-
-  it("falls back to the synth recipe when no file ships for the role", () => {
     stubClock(0.5);
-    playUi("turn");
-    expect(playFileMock).not.toHaveBeenCalled();
-    expect(play).toHaveBeenCalledWith(uiRecipe("turn"), 1, 1);
+    playUi("select");
+    const rate = playFileMock.mock.calls.at(-1)?.[2]?.rate ?? -1;
+    expect(rate).toBeGreaterThanOrEqual(0.98);
+    expect(rate).toBeLessThanOrEqual(1.02);
   });
 
-  it("DEV audition for hover plays the candidate at the role's levelled gain", async () => {
+  it("every role plays its own file", () => {
     stubClock(0.5);
-    setUiAudition("hover", ["kenney-ui-audio/hover1.ogg"]);
-    playUi("hover");
+    for (const role of UI_SOUND_ROLES) {
+      playUi(role);
+      expect(playFileMock.mock.calls.at(-1)?.[0]).toBe(`/static/extra/sfx/ui/${role}.wav`);
+      expect(playFileMock.mock.calls.at(-1)?.[1]).toBe("ui");
+    }
+    expect(playFileMock).toHaveBeenCalledTimes(UI_SOUND_ROLES.length);
+  });
+
+  it("a missing/unplayable file is silent (no fallback sound, no throw)", async () => {
+    stubClock(0.5);
+    playFileMock.mockResolvedValue(false);
+    expect(() => playUi("click")).not.toThrow();
+    await Promise.resolve();
     expect(playFileMock).toHaveBeenCalledTimes(1);
-    const [url, channel, opts] = playFileMock.mock.calls[0];
-    expect(url).toBe("/static/extra/sfx/ui_candidates/kenney-ui-audio/hover1.ogg");
-    expect(channel).toBe("ui");
-    expect(opts?.gain).toBeCloseTo(10 ** (-7 / 20), 12);
-    expect(opts?.rate).toBeCloseTo(1, 12);
-    await flush();
-    expect(play).not.toHaveBeenCalled();
   });
 
-  it("audition cleared -> the shipped file plays again", async () => {
-    stubClock(0);
-    setUiAudition("click", ["kenney-ui-audio/click1.ogg"]);
-    playUi("click");
-    expect(playFileMock).toHaveBeenLastCalledWith(
-      "/static/extra/sfx/ui_candidates/kenney-ui-audio/click1.ogg",
-      "ui",
-      expect.objectContaining({ gain: 1 }),
-    );
-    clearUiAudition();
-    playUi("click");
-    expect(playFileMock).toHaveBeenLastCalledWith(
-      "/static/extra/sfx/ui/click.ogg",
-      "ui",
-      expect.objectContaining({ gain: 1 }),
-    );
-    await flush();
-    expect(play).not.toHaveBeenCalled();
-  });
-
-  it("shipped file fails to play (playFile -> false) -> synth recipe", async () => {
-    stubClock(0);
-    playFileMock.mockResolvedValueOnce(false);
-    playUi("click");
-    // Any shipped variant may be picked (no identical variant twice in a row).
-    expect(playFileMock.mock.calls[0]?.[1]).toBe("ui");
-    expect(playFileMock.mock.calls[0]?.[0]).toMatch(/\/static\/extra\/sfx\/ui\/click(-\d+)?\.ogg$/);
-    await flush();
-    expect(play).toHaveBeenCalledWith(uiRecipe("click"), 1, 0.97);
-  });
-
-  it("audition file fails to play (playFile -> false) -> next stage (synth for hover)", async () => {
-    stubClock(0.5);
-    playFileMock.mockResolvedValueOnce(false);
-    setUiAudition("hover", ["kenney-ui-audio/hover1.ogg"]);
-    playUi("hover");
-    expect(playFileMock).toHaveBeenCalledTimes(1);
-    expect(playFileMock.mock.calls[0][0]).toBe(
-      "/static/extra/sfx/ui_candidates/kenney-ui-audio/hover1.ogg",
-    );
-    await flush();
-    expect(play).toHaveBeenCalledWith(uiRecipe("hover"), 1, expect.any(Number));
-  });
-
-  it("active sound set plays its file live, with no reload on switch", async () => {
-    stubClock(0);
-    setSoundSet("c1");
-    playUi("click");
-    expect(playFileMock.mock.calls.at(-1)?.[0]).toMatch(/ui_candidates\/set-c1\/click-\d\.ogg$/);
-    expect(playFileMock.mock.calls.at(-1)?.[1]).toBe("ui");
-    playUi("click");
-    const second = playFileMock.mock.calls.at(-1)?.[0];
-    expect(second).toMatch(/ui_candidates\/set-c1\/click-\d\.ogg$/);
-
-    // Switching sets takes effect on the very next play.
-    setSoundSet("c2");
-    playUi("click");
-    expect(playFileMock.mock.calls.at(-1)?.[0]).toBe(
-      "/static/extra/sfx/ui_candidates/set-c2/click-1.ogg",
-    );
-    await flush();
-    expect(play).not.toHaveBeenCalled();
-  });
-
-  it("sound set never repeats the identical variant twice in a row", async () => {
-    stubClock(0.99);
-    setSoundSet("c1");
-    playUi("click");
-    const first = playFileMock.mock.calls.at(-1)?.[0];
-    playUi("click");
-    const second = playFileMock.mock.calls.at(-1)?.[0];
-    expect(first).toMatch(/set-c1\/click-\d\.ogg$/);
-    expect(second).toMatch(/set-c1\/click-\d\.ogg$/);
-    expect(second).not.toBe(first);
-    await flush();
-  });
-
-  it("a role missing from the set falls back to the current sound", async () => {
-    stubClock(0.5);
-    setSoundSet("c1");
+  it("the same sound inside the min gap is not repeated", () => {
+    const now = vi.spyOn(performance, "now").mockReturnValue(5000);
+    restoreStubs = () => now.mockRestore();
     playUi("turn");
-    expect(playFileMock).not.toHaveBeenCalled();
-    expect(play).toHaveBeenCalledWith(uiRecipe("turn"), 1, 1);
-    await flush();
-  });
-
-  it("per-role keep wins over the active set", async () => {
-    stubClock(0);
-    setSoundSet("c1");
-    setSoundSetKeep("ui", "click", "c2");
-    playUi("click");
-    expect(playFileMock.mock.calls.at(-1)?.[0]).toBe(
-      "/static/extra/sfx/ui_candidates/set-c2/click-1.ogg",
-    );
-    await flush();
-  });
-
-  it("a set file that fails to play falls back to the shipped sound", async () => {
-    stubClock(0.5);
-    setSoundSet("c2");
-    playFileMock.mockResolvedValueOnce(false);
-    playUi("click");
-    await flush();
-    const urls = playFileMock.mock.calls.map((call) => call[0]);
-    expect(urls[0]).toBe("/static/extra/sfx/ui_candidates/set-c2/click-1.ogg");
-    expect(urls.at(-1)).toMatch(/\/static\/extra\/sfx\/ui\/click(-\d+)?\.ogg$/);
-    expect(play).not.toHaveBeenCalled();
+    playUi("turn");
+    expect(playFileMock).toHaveBeenCalledTimes(1);
   });
 });
 
 describe("hover sounds", () => {
+  const playFileMock = vi.mocked(playFile);
+  const hoverCalls = () =>
+    playFileMock.mock.calls.filter((c) => String(c[0]).endsWith("/hover.wav")).length;
+
   function pointerOver(el: Element, pointerType = "mouse") {
     const event = new Event("pointerover", { bubbles: true });
     Object.defineProperty(event, "pointerType", { value: pointerType });
     el.dispatchEvent(event);
   }
 
-  it("soundForHover picks clickables, skips disabled and data-sound=none", () => {
-    document.body.innerHTML = `
-      <button id="b"><span id="inner">x</span></button>
-      <div role="tab" id="t">tab</div>
-      <button id="dis" disabled>x</button>
-      <button id="ariaDis" aria-disabled="true">x</button>
-      <div data-sound="none"><button id="quiet">x</button></div>
-      <p id="plain">text</p>`;
-    const el = (id: string) => document.getElementById(id);
-    expect(soundForHover(el("inner"))).toBe(el("b"));
-    expect(soundForHover(el("t"))).toBe(el("t"));
-    expect(soundForHover(el("dis"))).toBeNull();
-    expect(soundForHover(el("ariaDis"))).toBeNull();
-    expect(soundForHover(el("quiet"))).toBeNull();
-    expect(soundForHover(el("plain"))).toBeNull();
+  beforeEach(() => {
+    playFileMock.mockClear();
+    playFileMock.mockResolvedValue(true);
   });
 
-  it("installUiSounds plays hover once per clickable entry, not again while moving inside", () => {
+  it("soundForHover: enabled main buttons only (data-sound=none keeps the hover tick)", () => {
     document.body.innerHTML = `
-      <button id="a"><span id="inner">A</span></button>
-      <button id="b">B</button>`;
-    let clock = 1000;
+      <button id="main" class="button_primary"><span id="inner">x</span></button>
+      <button id="gold" data-sound="confirm">x</button>
+      <button id="silentMain" class="button_primary" data-sound="none">x</button>
+      <button id="markedMain" data-main data-sound="none">x</button>
+      <button id="fakeGold" class="confirm">x</button>
+      <button id="plain">x</button>
+      <div role="tab" id="t">tab</div>
+      <button id="dis" class="button_primary" disabled>x</button>
+      <button id="ariaDis" class="button_primary" aria-disabled="true">x</button>
+      <p id="plainText">text</p>`;
+    const el = (id: string) => document.getElementById(id);
+    expect(soundForHover(el("inner"))).toBe(el("main"));
+    expect(soundForHover(el("gold"))).toBe(el("gold"));
+    expect(soundForHover(el("silentMain"))).toBe(el("silentMain"));
+    expect(soundForHover(el("markedMain"))).toBe(el("markedMain"));
+    // The word "confirm" inside a class name is not a marker.
+    expect(soundForHover(el("fakeGold"))).toBeNull();
+    expect(soundForHover(el("plain"))).toBeNull();
+    expect(soundForHover(el("t"))).toBeNull();
+    expect(soundForHover(el("dis"))).toBeNull();
+    expect(soundForHover(el("ariaDis"))).toBeNull();
+    expect(soundForHover(el("plainText"))).toBeNull();
+  });
+
+  it("installUiSounds plays hover once per main-button entry, silent elsewhere", () => {
+    document.body.innerHTML = `
+      <button id="a" class="button_primary"><span id="inner">A</span></button>
+      <button id="plain">P</button>
+      <button id="b" class="button_primary">B</button>`;
+    let clock = 10000;
     const now = vi.spyOn(performance, "now").mockImplementation(() => clock);
-    const play = vi.mocked(playRecipe);
-    play.mockClear();
     const off = installUiSounds();
     try {
       const a = document.getElementById("a")!;
       const inner = document.getElementById("inner")!;
+      const plain = document.getElementById("plain")!;
       const b = document.getElementById("b")!;
 
       pointerOver(a);
-      expect(play).toHaveBeenCalledTimes(1);
-      expect(play).toHaveBeenLastCalledWith(uiRecipe("hover"), 1, expect.any(Number));
+      expect(hoverCalls()).toBe(1);
 
-      // Moving inside the same clickable (and past the hover min-gap) must not re-fire.
+      // Moving inside the same main button (past the hover min-gap) must not re-fire.
       clock += 500;
       pointerOver(inner);
-      expect(play).toHaveBeenCalledTimes(1);
+      expect(hoverCalls()).toBe(1);
 
-      // Entering a different clickable fires again.
+      // Quiet buttons and cards are silent; leaving resets the entry.
+      pointerOver(plain);
+      expect(hoverCalls()).toBe(1);
+
       clock += 500;
       pointerOver(b);
-      expect(play).toHaveBeenCalledTimes(2);
+      expect(hoverCalls()).toBe(2);
 
-      // Re-entering the first clickable fires again.
       clock += 500;
       pointerOver(a);
-      expect(play).toHaveBeenCalledTimes(3);
+      expect(hoverCalls()).toBe(3);
     } finally {
       off();
       now.mockRestore();
     }
   });
 
-  it("ignores touch and pen pointers, disabled elements, data-sound=none and plain elements", () => {
+  it("ignores touch and pen pointers, disabled main buttons and plain elements", () => {
     document.body.innerHTML = `
-      <button id="b">B</button>
-      <button id="dis" disabled>D</button>
-      <div data-sound="none"><button id="quiet">Q</button></div>
-      <p id="plain">text</p>`;
-    const play = vi.mocked(playRecipe);
-    play.mockClear();
+      <button id="main" class="button_primary">M</button>
+      <button id="dis" class="button_primary" disabled>D</button>
+      <button id="plain">P</button>
+      <p id="plainText">text</p>`;
     const clock = vi.spyOn(performance, "now").mockReturnValue(5000);
     const off = installUiSounds();
     try {
-      pointerOver(document.getElementById("b")!, "touch");
-      pointerOver(document.getElementById("b")!, "pen");
+      pointerOver(document.getElementById("main")!, "touch");
+      pointerOver(document.getElementById("main")!, "pen");
       pointerOver(document.getElementById("dis")!, "mouse");
-      pointerOver(document.getElementById("quiet")!, "mouse");
       pointerOver(document.getElementById("plain")!, "mouse");
-      expect(play).not.toHaveBeenCalled();
+      pointerOver(document.getElementById("plainText")!, "mouse");
+      expect(hoverCalls()).toBe(0);
     } finally {
       off();
       clock.mockRestore();
@@ -665,16 +551,15 @@ describe("hover sounds", () => {
   });
 
   it("StrictMode remount (install, cleanup, install) still plays exactly once", () => {
-    document.body.innerHTML = `<button id="b">B</button>`;
-    const play = vi.mocked(playRecipe);
-    play.mockClear();
-    const clock = vi.spyOn(performance, "now").mockReturnValue(7000);
+    document.body.innerHTML = `<button id="main" class="button_primary">M</button>`;
+    // Clocks stay monotonic across these tests: playUi's hover min-gap is module state.
+    const clock = vi.spyOn(performance, "now").mockReturnValue(20000);
     const first = installUiSounds();
     first();
     const second = installUiSounds();
     try {
-      pointerOver(document.getElementById("b")!, "mouse");
-      expect(play).toHaveBeenCalledTimes(1);
+      pointerOver(document.getElementById("main")!, "mouse");
+      expect(hoverCalls()).toBe(1);
     } finally {
       second();
       clock.mockRestore();
@@ -682,130 +567,157 @@ describe("hover sounds", () => {
   });
 
   it("cleanup removes the pointerover listener", () => {
-    document.body.innerHTML = `<button id="b">B</button>`;
-    const play = vi.mocked(playRecipe);
-    play.mockClear();
-    const clock = vi.spyOn(performance, "now").mockReturnValue(6000);
+    document.body.innerHTML = `<button id="main" class="button_primary">M</button>`;
+    const clock = vi.spyOn(performance, "now").mockReturnValue(30000);
     const off = installUiSounds();
     try {
       off();
-      pointerOver(document.getElementById("b")!, "mouse");
-      expect(play).not.toHaveBeenCalled();
+      pointerOver(document.getElementById("main")!, "mouse");
+      expect(hoverCalls()).toBe(0);
     } finally {
       clock.mockRestore();
     }
   });
 });
 
-describe("renderRecipe", () => {
-  class FakeParam {
-    value = 0;
-    setValueAtTime = vi.fn();
-    linearRampToValueAtTime = vi.fn();
-    exponentialRampToValueAtTime = vi.fn();
-  }
-  class FakeNode {
-    connect = vi.fn((dest: unknown) => dest);
-    disconnect = vi.fn();
-    onended: (() => void) | null = null;
-  }
-  class FakeOsc extends FakeNode {
-    type = "sine";
-    frequency = new FakeParam();
-    start = vi.fn();
-    stop = vi.fn();
-  }
-  class FakeFilter extends FakeNode {
-    type = "lowpass";
-    frequency = new FakeParam();
-    Q = new FakeParam();
-  }
-  class FakeGain extends FakeNode {
-    gain = new FakeParam();
-  }
-  class FakeSource extends FakeNode {
-    buffer: unknown = null;
-    start = vi.fn();
-    stop = vi.fn();
-  }
+describe("toggle clicks (kit Switch and native checkbox)", () => {
+  const playFileMock = vi.mocked(playFile);
+  // The complete list of played files — a second sound of any kind fails here.
+  const playedFiles = () => playFileMock.mock.calls.map((c) => String(c[0]));
+  // A controlled clock, monotonically rebased per test (playUi's module-level
+  // gaps survive between tests): no sleeps, no order dependence.
+  let now = 1_000_000;
+  let nowSpy: ReturnType<typeof vi.spyOn> | null = null;
 
-  function fakeContext(currentTime = 0) {
-    const oscillators: FakeOsc[] = [];
-    const sources: FakeSource[] = [];
-    const gains: FakeGain[] = [];
-    const ctx = {
-      currentTime,
-      sampleRate: 48000,
-      destination: new FakeNode(),
-      createGain: () => {
-        const gain = new FakeGain();
-        gains.push(gain);
-        return gain;
-      },
-      createOscillator: () => {
-        const osc = new FakeOsc();
-        oscillators.push(osc);
-        return osc;
-      },
-      createBiquadFilter: () => new FakeFilter(),
-      createBufferSource: () => {
-        const src = new FakeSource();
-        sources.push(src);
-        return src;
-      },
-      createBuffer: (_channels: number, length: number, sampleRate: number) => ({
-        length,
-        sampleRate,
-        getChannelData: () => new Float32Array(length),
-      }),
-    };
-    return { ctx: ctx as unknown as BaseAudioContext, oscillators, sources, gains };
-  }
+  beforeEach(() => {
+    playFileMock.mockClear();
+    playFileMock.mockResolvedValue(true);
+    now += 10_000;
+    nowSpy = vi.spyOn(performance, "now").mockImplementation(() => now);
+    // jsdom has no PointerEvent - the kit Switch dispatches one on click.
+    window.PointerEvent ??= MouseEvent as unknown as typeof PointerEvent;
+  });
 
-  it("builds the expected oscillator count and ends within each recipe length", () => {
-    const startAt = 1;
-    for (const entry of UI_SOUNDS) {
-      const { ctx, oscillators, sources } = fakeContext(startAt);
-      const handle = renderRecipe(ctx, entry.recipe);
-      expect(oscillators.length).toBe(entry.recipe.layers.length);
-      expect(handle.endTime).toBeCloseTo(startAt + entry.recipe.duration, 5);
-      for (const osc of oscillators) {
-        expect(osc.start).toHaveBeenCalledTimes(1);
-        expect(osc.stop).toHaveBeenCalledTimes(1);
-        const stopAt = osc.stop.mock.calls[0]?.[0] as number;
-        expect(stopAt).toBeLessThanOrEqual(startAt + entry.recipe.duration + 1e-9);
-      }
-      for (const src of sources) {
-        const stopAt = src.stop.mock.calls[0]?.[0] as number;
-        expect(stopAt).toBeLessThanOrEqual(startAt + entry.recipe.duration + 1e-9);
-      }
+  afterEach(() => {
+    nowSpy?.mockRestore();
+    nowSpy = null;
+  });
+
+  it("the kit Switch gives exactly one sound per click, and a fast second click plays again", () => {
+    const off = installUiSounds();
+    try {
+      render(createElement(Switch, { label: "Effects", defaultChecked: false }));
+      fireEvent.click(screen.getByRole("switch"));
+      expect(playedFiles()).toEqual(["/static/extra/sfx/ui/toggleOn.wav"]);
+
+      now += 100;
+      fireEvent.click(screen.getByRole("switch"));
+      expect(playedFiles()).toEqual([
+        "/static/extra/sfx/ui/toggleOn.wav",
+        "/static/extra/sfx/ui/toggleOff.wav",
+      ]);
+    } finally {
+      off();
     }
   });
 
-  it("confirm has two rising notes; a recipe with noise adds one buffer source", () => {
-    const confirm = fakeContext();
-    renderRecipe(confirm.ctx, uiRecipe("confirm"));
-    expect(confirm.oscillators.length).toBe(2);
-    expect(confirm.sources.length).toBe(0);
-
-    const drop = fakeContext();
-    renderRecipe(drop.ctx, uiRecipe("drop"));
-    expect(drop.sources.length).toBe(1);
+  it("pairing window: a second click at +39 ms is dropped as the forwarded duplicate", () => {
+    const off = installUiSounds();
+    try {
+      render(createElement(Switch, { label: "Effects", defaultChecked: false }));
+      fireEvent.click(screen.getByRole("switch"));
+      now += 39;
+      fireEvent.click(screen.getByRole("switch"));
+      expect(playedFiles()).toEqual(["/static/extra/sfx/ui/toggleOn.wav"]);
+    } finally {
+      off();
+    }
   });
 
-  it("disconnects the master gain when the last source ends, including empty recipes", () => {
-    const confirm = fakeContext();
-    renderRecipe(confirm.ctx, uiRecipe("confirm"));
-    const master = confirm.gains[0];
-    expect(master.disconnect).not.toHaveBeenCalled();
-    const last = confirm.oscillators.at(-1)!;
-    expect(last.onended).toBeTypeOf("function");
-    last.onended?.();
-    expect(master.disconnect).toHaveBeenCalledTimes(1);
+  it("pairing window: a second click at +41 ms plays its own sound", () => {
+    const off = installUiSounds();
+    try {
+      render(createElement(Switch, { label: "Effects", defaultChecked: false }));
+      fireEvent.click(screen.getByRole("switch"));
+      now += 41;
+      fireEvent.click(screen.getByRole("switch"));
+      expect(playedFiles()).toEqual([
+        "/static/extra/sfx/ui/toggleOn.wav",
+        "/static/extra/sfx/ui/toggleOff.wav",
+      ]);
+    } finally {
+      off();
+    }
+  });
 
-    const empty = fakeContext();
-    const emptyHandle = renderRecipe(empty.ctx, { duration: 0.05, layers: [] });
-    expect(emptyHandle.sources).toHaveLength(0);
-    expect(empty.gains[0].disconnect).toHaveBeenCalledTimes(1);
+  it("the kit Switch's label gives exactly one sound", () => {
+    const off = installUiSounds();
+    try {
+      render(createElement(Switch, { label: "Effects", defaultChecked: false }));
+      fireEvent.click(screen.getByText("Effects"));
+      expect(playedFiles()).toEqual(["/static/extra/sfx/ui/toggleOn.wav"]);
+    } finally {
+      off();
+    }
+  });
+
+  it("a server-controlled switch (state returns later) still sounds by the pre-click state", () => {
+    const off = installUiSounds();
+    try {
+      // Controlled and never updated by the click: a later DOM read would
+      // still see "off" and misjudge the direction as toggleOff.
+      render(createElement(Switch, { checked: false, onChange: () => {}, label: "Effects" }));
+      fireEvent.click(screen.getByRole("switch"));
+      expect(playedFiles()).toEqual(["/static/extra/sfx/ui/toggleOn.wav"]);
+
+      now += 100;
+      fireEvent.click(screen.getByRole("switch"));
+      expect(playedFiles()).toEqual([
+        "/static/extra/sfx/ui/toggleOn.wav",
+        "/static/extra/sfx/ui/toggleOn.wav",
+      ]);
+    } finally {
+      off();
+    }
+  });
+
+  it("a native checkbox gives one sound per click (its checked is already new at capture)", () => {
+    // (A click on its <label> forwards to exactly this input click in a browser;
+    // that path is covered end-to-end by the kit Switch label test above.)
+    document.body.innerHTML = `<label><span>On</span><input id="cb" type="checkbox" /></label>`;
+    const off = installUiSounds();
+    try {
+      fireEvent.click(document.getElementById("cb")!);
+      expect(playedFiles()).toEqual(["/static/extra/sfx/ui/toggleOn.wav"]);
+
+      now += 100;
+      fireEvent.click(document.getElementById("cb")!);
+      expect(playedFiles()).toEqual([
+        "/static/extra/sfx/ui/toggleOn.wav",
+        "/static/extra/sfx/ui/toggleOff.wav",
+      ]);
+    } finally {
+      off();
+    }
+  });
+});
+
+describe("overlays are silent", () => {
+  const playFileMock = vi.mocked(playFile);
+
+  it("opening and closing a Modal plays nothing", () => {
+    playFileMock.mockClear();
+    playFileMock.mockResolvedValue(true);
+    const off = installUiSounds();
+    try {
+      const modal = (opened: boolean) =>
+        createElement(Modal, { opened, onClose: () => {}, title: "T" }, createElement("span", null, "Body"));
+      const view = render(modal(false));
+      view.rerender(modal(true));
+      view.rerender(modal(false));
+      expect(playFileMock.mock.calls.map((c) => String(c[0]))).toEqual([]);
+    } finally {
+      off();
+    }
   });
 });

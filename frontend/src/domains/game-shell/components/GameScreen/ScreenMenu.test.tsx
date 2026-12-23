@@ -3,7 +3,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes, useParams } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useMainTabStore } from "@/domains/navigation/mainTabStore";
-import { useAppStore } from "@/state/appStore";
+import { soundForClick } from "@/shared/audio/uiSounds";
+import { useAppStore, useSettingsStore } from "@/state/appStore";
 import { ScreenMenu } from "./ScreenMenu";
 
 const Here = () => <output>{useParams().mapid}</output>;
@@ -42,6 +43,18 @@ describe("ScreenMenu", () => {
     expect(useAppStore.getState().activityPanelOpen).toBe(true);
     expect(useMainTabStore.getState().request).toBeNull();
     useAppStore.setState({ activityPanelOpen: false });
+  });
+
+  it("Skip phase is silent on click: the new phase in the feed sounds (T-0894)", () => {
+    const { settings } = useSettingsStore.getState();
+    useSettingsStore.setState({ settings: { ...settings, skipPhases: true } });
+    try {
+      show();
+      expect(soundForClick(within(menu()!).getByRole("button", { name: "Skip phase" }))).toBeNull();
+      expect(soundForClick(within(menu()!).getByRole("button", { name: "Undo" }))).toBe("click");
+    } finally {
+      act(() => useSettingsStore.setState({ settings }));
+    }
   });
 
   it("lists the open games only when there is one to switch to", () => {

@@ -207,7 +207,7 @@ export function ActivationConfirm({ gameId }: { gameId: string }) {
             {tokens} → {left}
           </span>
         )}
-        <Button size="xs" className={styles.go} onClick={confirm}>Activate</Button>
+        <Button size="xs" className={styles.go} data-sound="none" onClick={confirm}>Activate</Button>
         <Tooltip label="More info">
           <ActionIcon
             variant="default"

@@ -420,6 +420,7 @@ export function HandCard({
                 <button
                   type="button"
                   className={styles.cardPlayBtn}
+                  data-sound={discardable ? undefined : "confirm"}
                   data-discard={discardable || undefined}
                   onClick={() => {
                     setOpen(false);

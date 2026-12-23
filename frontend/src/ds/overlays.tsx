@@ -22,7 +22,6 @@ import {
 } from "react";
 import { CloseButton } from "./buttons";
 import { radius, spacing, type SizeKey } from "./styleProps";
-import { playUi } from "@/shared/audio/uiSounds";
 import {
   clearSlotPosition,
   readSlotPosition,
@@ -286,13 +285,7 @@ export function Modal({
   const popupRef = useRef<HTMLDivElement>(null);
   const drag = useFloatingDrag(floatingKey ?? "decision");
   const { refit } = drag;
-  const visibleOpen = opened && !concealed;
-  const prevOpen = useRef(false);
-  useEffect(() => {
-    if (visibleOpen && !prevOpen.current) playUi("open", 0.65);
-    else if (!opened && prevOpen.current) playUi("close", 0.65);
-    prevOpen.current = visibleOpen ? true : opened ? prevOpen.current : false;
-  }, [opened, visibleOpen]);
+  // Opening or closing a window plays nothing: the click that caused it already spoke.
   useEffect(() => {
     // A concealed window has no box: nothing to keep on screen until it is shown again.
     if (!floating || !opened || concealed) return;

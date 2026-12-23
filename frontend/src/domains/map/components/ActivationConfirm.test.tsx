@@ -93,6 +93,8 @@ describe("ActivationConfirm", () => {
     const buttons = within(box!).getAllByRole("button");
     expect(buttons).toHaveLength(2);
     expect(buttons[0]).toHaveAccessibleName("Activate");
+    // Silent on click (the activation event answers it); hover tick kept via its primary plate.
+    expect(buttons[0]).toHaveAttribute("data-sound", "none");
     expect(buttons[1]).toHaveAccessibleName("More info");
   });
 
