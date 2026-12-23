@@ -35,8 +35,9 @@ picks a faction and prepares the home system. Every setting that exists today st
 - `frontend/src/ds/PageFrame*` is shared with the public pages (rules, codex, news); they must not get worse. `LobbyCreator` is used twice, as a page and inside the
   room (`room/SettingsColumn.tsx`).
 - **Backdrop:** `assets/extra/main_menu.jpg` is there and used by Play, the creator, the room and the setup window. The room gets
-  `assets/extra/strategy2.jpg` (user decision 2026-12-23; faction leaders around a holographic table, 3168x1344, tracked, used by nothing today).
-  The user may replace it later, so its path stands in one place. Do not generate or download art.
+  `assets/extra/lobby.jpeg`, delivered by the user on 2026-12-23 (a city at dusk, 2986x1280); it replaces the earlier choice `strategy2.jpg`.
+  Its path stands in one place. If the front end needs it in the asset manifest, regenerate with `uv run python -m src.audit --write-manifest`.
+  Do not generate or download art.
 - T-0838 (login, invite, online table list) comes right after and takes over the look settled here.
 - Hard limits: `docs/UI_DECISIONS.md`, `frontend/src/ds/STYLE.md`, layers from `frontend/src/styles/zIndexVariables.css`, 12 px floor, ARIA-role tests, no icons in
   text (T-0876), no backend or request changes. The rules of the setup are in `docs/rules/R44.md` and `docs/rules/R45.md`.

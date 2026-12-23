@@ -18,9 +18,11 @@ backdrop. Everything it can do today stays, and stays where players expect it.
 - Code: `frontend/src/domains/technology/TechnologyOverlay.tsx` (1180 lines) on the shared `SceneShell`, `TechnologyOverlay.module.css` (1023 lines).
 - Scene edges, top bar and hand: as settled in T-0877.
 - **Backdrop:** agenda, battle, invasion and the main menu have painted art; this screen has only a gradient
-  (`TechnologyOverlay.module.css:14-25`). The user will deliver `assets/extra/technology_bg.jpg` (said on 2026-12-23). If it is not there when the ticket starts, build with
-  the gradient so that the picture can be added in one place, and say so in `## Result`. Do not generate or download art.
-- The picture must not make the tree harder to read: a calm, darker middle.
+  (`TechnologyOverlay.module.css:14-25`). The user delivered `assets/extra/tech1.jpeg` on 2026-12-23 (a space
+  station in front of a nebula, very wide). Its path stands in one place. If the front end needs it in the asset manifest, regenerate
+  with `uv run python -m src.audit --write-manifest`. Do not generate or download other art.
+- The picture must not make the tree harder to read: a calm, darker middle. The right half of this picture is bright and full of detail, the
+  left half is calm and dark, so it needs dimming behind the tree.
 - Technologies are chosen only here, never from a list elsewhere (`docs/UI_DECISIONS.md` (j)).
 - Hard limits: `docs/UI_DECISIONS.md`, `frontend/src/ds/STYLE.md`, layers from `frontend/src/styles/zIndexVariables.css`, 12 px floor, ARIA-role tests, no icons in
   text (T-0876), no backend or request changes. `TechnologyOverlay.test.tsx:138` pins the old padding and may change with the shell.

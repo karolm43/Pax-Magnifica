@@ -185,8 +185,8 @@ After playing the merged screen (user with the director, 2026-12-23, evening). W
     page (T-0875), and a line about skipped steps (T-0881). The sound settings stay in the menu.
 93. The end of an action is announced: the ships land, then the game says that the action is over and what was skipped (T-0881).
 94. The user delivers the technology backdrop (T-0878). Game setup and the game lobby have their ticket, T-0882; the login and the online table
-    list (T-0838) follow it. They use the main menu picture; the room gets `strategy2.jpg` for now, the user may
-    replace it later.
+    list (T-0838) follow it. They use the main menu picture; the room gets `lobby.jpeg`
+    (delivered 2026-12-23, replaces `strategy2.jpg`). The technology backdrop is `tech1.jpeg`.
 
 ## Problem
 
