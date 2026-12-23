@@ -145,6 +145,8 @@ After playing the built screen (user, 2026-12-23, T-0867 round 2). Where these d
 66. Strategy pick: variant `b` (settles 59), but without its new text panel. A click on a card opens the info window the game
     already shows for a strategy card (`StrategyCardDetailsCard`), with a "Confirm choice" button in it, placed closer to the
     middle of the screen. This replaces both the text panel and the separate Take button (user, 2026-12-23).
+67. The fade at the bottom of Activity takes the panel's background with it, not only the text (extends 49; user, 2026-12-23).
+68. Folding is sideways: the player list slides out to the left, Activity to the right (extends 55; user, 2026-12-23).
 
 ## Problem
 
