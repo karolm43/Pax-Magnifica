@@ -11,6 +11,7 @@ import { useCanActivateSystem } from "@/domains/map/useCanActivateSystem";
 import { useConfirmAndActivate } from "@/domains/map/useConfirmAndActivate";
 import { useIsSpectator } from "@/domains/network/useIsSpectator";
 import { useNetworkMe } from "@/domains/network/useNetworkMe";
+import { useExpeditionPermission } from "@/domains/thunders-edge/useThundersEdge";
 import { getPlayerFactionDisplayName } from "@/entities/game/playerUtils";
 import { useAppStore } from "@/state/appStore";
 import { collectComponentActions } from "./componentActions";
@@ -128,6 +129,16 @@ export function useTurnActions() {
   // The engine's own blockers (e.g. Fabrication needs a relic fragment) grey out abilities.
   const { data: playability } = useFactionComponentPlayability(deskId, asking);
 
+  const inTacticalAction = gameState?.activeSystem != null;
+  // The turn's moment, known at once; the server then answers the rest (one expedition per turn).
+  const atExpeditionMoment = active != null && atEndOfTurnForExpedition({
+    isAction, hasPassed, tookAction, turnEndedEarly, actionsLeft: active.actionsLeft,
+    inTacticalAction, windowOpen, turnEndWindowOpen,
+  });
+  const hasFreeExpedition = Object.values(webData?.expeditions ?? {}).some((slice) => slice.completedBy == null);
+  const expedition = useExpeditionPermission(atExpeditionMoment && hasFreeExpedition, webData);
+  const canExpedition = atExpeditionMoment && hasFreeExpedition && expedition.status === "allowed";
+
   if (!active) return null;
 
   const deskData = webData?.playerData?.find((p) => p.color === active.color);
@@ -144,12 +155,6 @@ export function useTurnActions() {
 
   const myCards = (cards ?? []).filter((c) => c.picked_by === active.discordId);
   const canPassNow = myCards.length === 0 || myCards.some((c) => c.exhausted);
-  const inTacticalAction = gameState?.activeSystem != null;
-  // Mirror of `expeditions.expedition_block_reason`.
-  const canExpedition = atEndOfTurnForExpedition({
-    isAction, hasPassed, tookAction, turnEndedEarly, actionsLeft: active.actionsLeft,
-    inTacticalAction, windowOpen, turnEndWindowOpen,
-  });
   const others = gameState?.pendingWindow?.windowType === "REACTION"
     ? "Wait - a reaction window is open"
     : "Wait - every player must decide on the secondary first";
@@ -177,7 +182,7 @@ export function useTurnActions() {
     /** Phases opened by God-Mode have no step panel of their own: the old step buttons drive them. */
     looseStatus: phase.startsWith("status") && gameState?.status == null,
     looseAgenda: isAgenda && gameState?.agendaPhase == null,
-    hasFreeExpedition: Object.values(webData?.expeditions ?? {}).some((slice) => slice.completedBy == null),
+    hasFreeExpedition,
     transactionOpen, setTransactionOpen,
     players: (webData?.playerData ?? []).filter((p) => p.faction && p.faction !== "neutral"),
     // The seat at this screen sits down at the trading table (RULES.md 47.1b).
@@ -208,7 +213,9 @@ export function useTurnActions() {
           ? "Finish your tactical action first - an expedition is done at the end of your turn"
           : canExpedition
             ? "Claim a slice of the expedition token (end of your turn, one per turn)"
-            : "An expedition is done at the END of your turn - after your last action or after you pass"),
+            : atExpeditionMoment
+              ? expedition.reason
+              : "An expedition is done at the END of your turn - after your last action or after you pass"),
       pass: offTurn ?? blockers.pass ?? (hasPassed || bonusAction
         ? "You already passed - hand over with End turn"
         : tookAction

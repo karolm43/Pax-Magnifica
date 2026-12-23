@@ -1,6 +1,7 @@
-import { useCallback } from "react";
+import { useCallback, useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchJson } from "@/api/fetchJson";
+import { FALLBACK_POLL_MS } from "@/api/pushStatus";
 import { useAppStore } from "@/state/appStore";
 
 /*
@@ -62,7 +63,40 @@ export function useThundersEdge(enabled: boolean) {
     queryFn: async () =>
       fetchJson<ThundersEdgeView>("/bot/thunders-edge", "thunders-edge"),
     staleTime: 0,
+    // Nothing else asks again after a failure until the game changes.
+    refetchInterval: (query) => (query.state.status === "error" ? FALLBACK_POLL_MS : false),
   });
+}
+
+/**
+ * `blocked` = the server says no; `unknown` = no fresh answer (loading, asking again, failed), so
+ * nothing may start, but nothing is refused either.
+ */
+export type ExpeditionPermission = { status: "allowed" | "blocked" | "unknown"; reason: string };
+
+/**
+ * The server's answer to "may the active player perform an expedition now", for the Expedition
+ * button and window. `canPerform` always speaks about the active player: the caller checks that
+ * this is the desk player. `document` is the web-data the answer belongs to; a new one asks again.
+ */
+export function useExpeditionPermission(
+  enabled: boolean,
+  document: unknown,
+): ExpeditionPermission & { view: ThundersEdgeView | undefined } {
+  const queryClient = useQueryClient();
+  const { data: view, isError, fetchStatus } = useThundersEdge(enabled);
+  useEffect(() => {
+    if (!enabled) return;
+    // Cancel first: a first request still under way is not restarted by an invalidation alone,
+    // and its answer may describe the previous state.
+    const key = { queryKey: ["thundersEdge"] };
+    void queryClient.cancelQueries(key).then(() => queryClient.invalidateQueries(key));
+  }, [enabled, document, queryClient]);
+  if (isError) return { view, status: "unknown", reason: "Could not check whether an expedition is possible" };
+  if (view && !view.canPerform) return { view, status: "blocked", reason: view.blockReason };
+  if (!view || fetchStatus !== "idle")
+    return { view, status: "unknown", reason: "Checking whether an expedition is possible..." };
+  return { view, status: "allowed", reason: "" };
 }
 
 async function post(path: string, body: unknown): Promise<void> {

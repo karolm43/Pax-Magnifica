@@ -1,5 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useState, type ReactNode } from "react";
 import {
   IconBox,
   IconCards,
@@ -10,6 +9,7 @@ import {
   IconMessageCircle,
 } from "@tabler/icons-react";
 import { useGameState } from "@/api/useGameState";
+import { useGameData } from "@/state/useGameContext";
 import { AppModal } from "@/shared/ui/AppModal";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
 import { usePlayerHand } from "@/domains/game-shell/components/SecretHand/usePlayerHand";
@@ -20,7 +20,7 @@ import { CommoditiesSwitch } from "@/domains/offers/CommoditiesSwitch";
 import { ConfirmButton, Hint, PaymentPicker, Section } from "@/domains/strategy/PromptParts";
 import { usePlayerLook } from "@/domains/invasion/invasionUi";
 import {
-  useThundersEdge,
+  useExpeditionPermission,
   useThundersEdgeActions,
   type SliceId,
   type SlicePayment,
@@ -71,13 +71,9 @@ type Props = {
  * Fracture. Legalność (moment, koszt) sprawdza silnik - okno tylko zbiera wybór.
  */
 export function ExpeditionModal({ opened, onClose, gameId, playerId }: Props) {
-  const { data: view } = useThundersEdge(opened);
   const { data: gameState } = useGameState(gameId);
-  const queryClient = useQueryClient();
-  // A boost approved while the window is open (Xander) changes what can pay.
-  useEffect(() => {
-    if (opened) void queryClient.invalidateQueries({ queryKey: ["thundersEdge"] });
-  }, [gameState, opened, queryClient]);
+  // Asks again on every change: a boost approved while the window is open (Xander) changes what can pay.
+  const { view, ...permission } = useExpeditionPermission(opened, gameState);
   const { data: hand } = usePlayerHand(gameId, { ignoreAuthGate: true, player: playerId });
   const actions = useThundersEdgeActions();
   const look = usePlayerLook();
@@ -89,6 +85,18 @@ export function ExpeditionModal({ opened, onClose, gameId, playerId }: Props) {
   const [secret, setSecret] = useState<string | null>(null);
   const [techPlanet, setTechPlanet] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  // `canPerform` speaks about the active player: with the turn gone it is not about this one.
+  const color = useGameData()?.playerData?.find((p) => p.discordId === playerId)?.color;
+  const turnColor = gameState?.activeTurnPlayer;
+  const { status, reason } =
+    color != null && turnColor != null && turnColor !== color
+      ? { status: "blocked", reason: "It is not your turn." }
+      : permission;
+  const canPick = status === "allowed" && !busy;
+  // A block drops the chosen slice. The payment state stays, but without a slice it is neither
+  // shown nor sent, and `choose` resets it. An unknown answer keeps the choice.
+  if (status === "blocked" && slice !== null) setSlice(null);
 
   const choose = (id: SliceId) => {
     setSlice(id);
@@ -185,9 +193,10 @@ export function ExpeditionModal({ opened, onClose, gameId, playerId }: Props) {
           turn). Your first expedition unlocks your <b>breakthrough</b> and rolls for
           <b>The Fracture</b>. The sixth slice brings <b>Thunder&apos;s Edge</b> into play.
         </Hint>
-        {view && !view.canPerform && view.blockReason && (
+        {reason && (
           <Hint>
-            <b>Not now:</b> {view.blockReason}
+            {status === "blocked" && <b>Not now: </b>}
+            {reason}
           </Hint>
         )}
         <div className={styles.slices}>
@@ -200,7 +209,7 @@ export function ExpeditionModal({ opened, onClose, gameId, playerId }: Props) {
                 type="button"
                 className={styles.slice}
                 data-selected={slice === id || undefined}
-                disabled={claimedBy != null || busy}
+                disabled={claimedBy != null || !canPick}
                 onClick={() => choose(id)}
               >
                 <span className={styles.sliceIcon}>{meta.icon}</span>
@@ -232,7 +241,7 @@ export function ExpeditionModal({ opened, onClose, gameId, playerId }: Props) {
                 setCommodities(next.commodities === true);
               }}
               unit={slice === "fiveInf" ? "influence" : "resources"}
-              busy={busy}
+              busy={!canPick}
               target={5}
             />
             <Hint>
@@ -250,7 +259,7 @@ export function ExpeditionModal({ opened, onClose, gameId, playerId }: Props) {
               available={view.payment.commodities ?? 0}
               checked={commodities}
               onChange={setCommodities}
-              disabled={busy}
+              disabled={!canPick}
             />
           </>
         )}
@@ -264,6 +273,7 @@ export function ExpeditionModal({ opened, onClose, gameId, playerId }: Props) {
                   type="button"
                   className={styles.cardPick}
                   data-on={cards.includes(`${id}#${index}`) || undefined}
+                  disabled={!canPick}
                   onClick={() => toggleCard(id, index)}
                 >
                   {getActionCard(id)?.name ?? id}
@@ -283,6 +293,7 @@ export function ExpeditionModal({ opened, onClose, gameId, playerId }: Props) {
                   type="button"
                   className={styles.cardPick}
                   data-on={secret === id || undefined}
+                  disabled={!canPick}
                   onClick={() => setSecret(secret === id ? null : id)}
                 >
                   {getSecretObjectiveData(id)?.name ?? id}
@@ -304,6 +315,7 @@ export function ExpeditionModal({ opened, onClose, gameId, playerId }: Props) {
                   type="button"
                   className={styles.cardPick}
                   data-on={techPlanet === id || undefined}
+                  disabled={!canPick}
                   onClick={() => setTechPlanet(techPlanet === id ? null : id)}
                 >
                   {planetName(id)}
@@ -318,7 +330,7 @@ export function ExpeditionModal({ opened, onClose, gameId, playerId }: Props) {
 
         <div className={styles.footer}>
           <ConfirmButton
-            disabled={busy || !slice || !ready || !(view?.canPerform ?? false)}
+            disabled={!canPick || !slice || !ready}
             icon={<IconCheck size={16} />}
             onClick={() => void submit()}
           >

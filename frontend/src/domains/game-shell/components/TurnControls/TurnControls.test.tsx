@@ -3,14 +3,17 @@
  * gets the same buttons and hint slot during the action phase; off-turn the buttons
  * are disabled and the hint slot names the turn player ("Turn - <player>").
  */
-import { fireEvent, render, renderHook, screen } from "@testing-library/react";
+import { StrictMode, type ReactNode } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   gameState: {} as Record<string, unknown>,
   players: [] as Record<string, unknown>[],
   expeditions: {} as Record<string, unknown>,
+  document: {} as Record<string, unknown>,
   setEndTurnHandler: vi.fn(),
 }));
 
@@ -18,9 +21,13 @@ vi.mock("@/api/useGameState", () => ({
   useGameState: () => ({ data: mocks.gameState }),
 }));
 vi.mock("@/api/usePlayerData", () => ({
-  usePlayerData: () => ({
-    data: { playerData: mocks.players, expeditions: mocks.expeditions },
-  }),
+  // Like the real query: the same document object until something in it changes.
+  usePlayerData: () => {
+    const { document, players, expeditions } = mocks;
+    if (document.playerData !== players || document.expeditions !== expeditions)
+      mocks.document = { playerData: players, expeditions };
+    return { data: mocks.document };
+  },
 }));
 vi.mock("@/api/useBoardEditor", () => ({
   useBoardEditor: () => ({
@@ -160,12 +167,20 @@ function setTurn(
   ];
 }
 
-const renderPanel = () =>
-  render(
-    <MemoryRouter>
-      <TurnControls />
-    </MemoryRouter>,
-  );
+/** `GET /bot/thunders-edge`: the server's word on the expedition. */
+const askServer = vi.fn<() => Promise<Response>>();
+const answer = (canPerform: boolean, blockReason = "") =>
+  new Response(JSON.stringify({ canPerform, blockReason }));
+
+let client: QueryClient;
+const wrapper = ({ children }: { children: ReactNode }) => (
+  <StrictMode>
+    <QueryClientProvider client={client}>
+      <MemoryRouter>{children}</MemoryRouter>
+    </QueryClientProvider>
+  </StrictMode>
+);
+const renderPanel = () => render(<TurnControls />, { wrapper });
 
 const passButton = () => screen.getByRole("button", { name: /^pass$/i });
 const endTurnButton = () => screen.getByRole("button", { name: /^end turn$/i });
@@ -174,11 +189,111 @@ beforeEach(() => {
   setTurn("red");
   mocks.expeditions = {};
   mocks.setEndTurnHandler.mockClear();
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  askServer.mockReset().mockImplementation(() => Promise.resolve(answer(true)));
+  vi.stubGlobal("fetch", askServer);
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe("one expedition per turn (T-0874)", () => {
+  const DONE = "You already performed an expedition this turn.";
+  const acted = { tookActionThisTurn: true, actionsLeft: 0 };
+  const button = () => screen.getByRole("button", { name: /^expedition$/i });
+  const settle = () => act(() => new Promise((done) => setTimeout(done, 20)));
+  beforeEach(() => {
+    mocks.expeditions = { tradeGoods: { completedBy: null }, fiveRes: { completedBy: null } };
+  });
+
+  it("closes the button after the expedition and opens it again on the next turn", async () => {
+    setTurn("red", { red: acted });
+    const { rerender } = renderPanel();
+    await waitFor(() => expect(button()).toBeEnabled());
+
+    askServer.mockImplementation(() => Promise.resolve(answer(false, DONE)));
+    mocks.expeditions = { ...mocks.expeditions, fiveRes: { completedBy: "sol" } };
+    rerender(<TurnControls />);
+    await waitFor(() => expect(button()).toHaveAttribute("title", DONE));
+    expect(button()).toBeDisabled();
+
+    setTurn("blue");
+    rerender(<TurnControls />);
+    await settle();
+    askServer.mockImplementation(() => Promise.resolve(answer(true)));
+    setTurn("red", { red: acted });
+    rerender(<TurnControls />);
+    await waitFor(() => expect(button()).toBeEnabled());
+  });
+
+  it("ignores an answer about the state before the change", async () => {
+    let early!: (response: Response) => void;
+    askServer.mockImplementation(() => new Promise((resolve) => { early = resolve; }));
+    setTurn("red", { red: acted });
+    const { rerender } = renderPanel();
+    await settle();
+
+    askServer.mockImplementation(() => Promise.resolve(answer(false, DONE)));
+    mocks.expeditions = { ...mocks.expeditions };
+    rerender(<TurnControls />);
+    await settle();
+    early(answer(true));
+    await settle();
+    expect(button()).toBeDisabled();
+    expect(button()).toHaveAttribute("title", DONE);
+  });
+
+  it("stays closed while the answer is loading, also with an older yes at hand", async () => {
+    client.setQueryData(["thundersEdge"], { canPerform: true, blockReason: "" });
+    askServer.mockImplementation(() => new Promise(() => {}));
+    setTurn("red", { red: acted });
+    renderPanel();
+    expect(button()).toBeDisabled();
+    await settle();
+    expect(button()).toBeDisabled();
+    expect(button()).toHaveAttribute("title", expect.stringMatching(/^Checking/));
+  });
+
+  it("stays closed when the answer failed, also with an older yes at hand", async () => {
+    client.setQueryData(["thundersEdge"], { canPerform: true, blockReason: "" });
+    askServer.mockImplementation(() => Promise.resolve(new Response("", { status: 500 })));
+    setTurn("red", { red: acted });
+    renderPanel();
+    await waitFor(() => expect(button()).toHaveAttribute("title", expect.stringMatching(/^Could not check/)));
+    expect(button()).toBeDisabled();
+  });
+
+  it("recovers after a failed answer once the server answers again, with no change in the game", async () => {
+    askServer.mockImplementation(() => Promise.resolve(new Response("", { status: 500 })));
+    setTurn("red", { red: acted });
+    renderPanel();
+    await waitFor(() => expect(button()).toHaveAttribute("title", expect.stringMatching(/^Could not check/)));
+    askServer.mockImplementation(() => Promise.resolve(answer(true)));
+    await waitFor(() => expect(button()).toBeEnabled(), { timeout: 4000 });
+  });
+
+  it("does not take the active player's yes for a player who is not active", async () => {
+    client.setQueryData(["thundersEdge"], { canPerform: true, blockReason: "" });
+    setTurn("blue", { red: acted, blue: acted });
+    renderPanel();
+    await settle();
+    expect(button()).toBeDisabled();
+    expect(button()).toHaveAttribute("title", "Wait - Blue is taking a turn");
+    expect(askServer).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["after a pass", { passed: true, actionsLeft: 0 }, null],
+    ["in the held end-of-turn window", acted, { windowType: "REACTION", context: { event: "turn", moment: "end" } }],
+  ])("is possible %s", async (_, red, pendingWindow) => {
+    setTurn("red", { red });
+    mocks.gameState.pendingWindow = pendingWindow;
+    renderPanel();
+    await waitFor(() => expect(button()).toBeEnabled());
+  });
 });
 
 // The wheel shows these on every blocked button (T-0867): the reason must be the real one.
 describe("why an action cannot start now", () => {
-  const why = () => renderHook(() => useTurnActions(), { wrapper: MemoryRouter }).result.current!.why;
+  const why = () => renderHook(() => useTurnActions(), { wrapper }).result.current!.why;
 
   it.each([
     ["another player's turn", () => setTurn("blue"), "Wait - Blue is taking a turn"],
@@ -263,7 +378,7 @@ describe("TurnControls action panel stays the same size off-turn (T-0634)", () =
     expect(screen.queryByRole("button", { name: /^end turn$/i })).toBeNull();
   });
 
-  it("forced end in the held state with window closed: End turn and Expedition work (T-0863)", () => {
+  it("forced end in the held state with window closed: End turn and Expedition work (T-0863)", async () => {
     setTurn("red", {
       red: {
         passed: false,
@@ -276,7 +391,7 @@ describe("TurnControls action panel stays the same size off-turn (T-0634)", () =
     renderPanel();
 
     expect(endTurnButton()).toBeEnabled();
-    expect(screen.getByRole("button", { name: /^expedition$/i })).toBeEnabled();
+    await waitFor(() => expect(screen.getByRole("button", { name: /^expedition$/i })).toBeEnabled());
     expect(passButton()).toBeDisabled();
     expect(passButton()).toHaveAttribute(
       "title",
