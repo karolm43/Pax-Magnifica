@@ -700,7 +700,7 @@
 }
 
 /* ── Wąski dok: podpisy segmentów tylko dla czytników ekranu, krótsza nazwa gracza ── */
-@container hand-dock (max-width: 900px) {
+@container hand-dock (max-width: 760px) {
   .tabLabel {
     position: absolute;
     width: 1px;
@@ -730,10 +730,6 @@
     color: var(--ds-ink-hi);
     font-size: var(--ds-fz-sm);
     pointer-events: none;
-  }
-
-  .whoName {
-    max-width: 110px;
   }
 
   .bar {

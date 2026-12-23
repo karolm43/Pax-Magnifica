@@ -1,41 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   activityRailWidth,
-  fitBoardScrollLeft,
-  fitBoardWidth,
   mapBand,
 } from "@/state/activityRail";
-import { computeAutoScale } from "@/state/uiScale";
 import { focusSearchHit } from "@/domains/search/searchHits";
 import { boardGeometry } from "./PannableMapView";
-
-const CLEARANCE = 20;
-const PAINTED_WIDTH = 2425;
-const ZOOM_LADDER = [0.25, 0.3, 0.4, 0.5, 0.6, 0.75, 0.85, 0.9, 1, 1.2, 1.4, 1.6, 1.8, 2];
-
-/** The largest ladder step that fits `target`, like `handleZoomFitToWidth`. */
-function ladderZoom(target: number): number {
-  return [...ZOOM_LADDER].reverse().find((step) => step <= target) ?? ZOOM_LADDER[0];
-}
 
 function activityWidthFor(layoutWidth: number): number {
   return Math.min(380, Math.max(340, 0.19 * layoutWidth));
 }
-
-const SCREENS = [
-  { name: "2560x1440", physicalWidth: 2560, physicalHeight: 1440 },
-  { name: "1920x1080", physicalWidth: 1920, physicalHeight: 1080 },
-  { name: "1366x768", physicalWidth: 1366, physicalHeight: 768 },
-].map((screen) => {
-  const scale = computeAutoScale(screen.physicalWidth, screen.physicalHeight);
-  const layoutWidth = screen.physicalWidth / scale;
-  return {
-    ...screen,
-    scale,
-    layoutWidth,
-    activityWidth: activityWidthFor(layoutWidth),
-  };
-});
 
 describe("mapBand", () => {
   it("uses the full map area when Activity is closed", () => {
@@ -61,43 +34,8 @@ describe("mapBand", () => {
   });
 });
 
-describe("fit board in the band beside Activity", () => {
-  it("uses the T-0706 scales (~1.083 at 2560x1440, 0.85 at 1366x768)", () => {
-    expect(SCREENS[0].scale).toBeCloseTo(1.083, 3);
-    expect(SCREENS[1].scale).toBe(1);
-    expect(SCREENS[2].scale).toBeCloseTo(0.85, 3);
-  });
-
-  it.each(SCREENS)(
-    "leaves no part of the fitted board under the glass at $name",
-    ({ layoutWidth, activityWidth }) => {
-      const withoutActivity = mapBand(layoutWidth, 0);
-      const withActivity = mapBand(layoutWidth, activityWidth);
-      expect(withActivity.width).toBeCloseTo(layoutWidth - activityWidth, 5);
-
-      const fitWidth = fitBoardWidth(withActivity, CLEARANCE);
-      const zoom = ladderZoom(fitWidth / PAINTED_WIDTH);
-      const boardWidth = PAINTED_WIDTH * zoom;
-      const boardLeft = withActivity.centre - boardWidth / 2;
-      const boardRight = boardLeft + boardWidth;
-
-      expect(fitWidth).toBeCloseTo(withoutActivity.width - activityWidth - 2 * CLEARANCE, 5);
-      expect(boardWidth).toBeLessThanOrEqual(fitWidth);
-      expect(boardLeft).toBeGreaterThanOrEqual(CLEARANCE - 1e-9);
-      expect(boardRight).toBeLessThanOrEqual(withActivity.right - CLEARANCE + 1e-9);
-      // The glass starts at the right edge of the band.
-      expect(boardRight).toBeLessThanOrEqual(layoutWidth - activityWidth + 1e-9);
-      // A fitted board is centred by margin, so no scroll correction is needed.
-      expect(fitBoardScrollLeft(withActivity, PAINTED_WIDTH, zoom, CLEARANCE)).toBe(0);
-      // Without subtracting Activity the fit takes a larger zoom step and runs under the glass.
-      const unbandedZoom = ladderZoom(fitBoardWidth(withoutActivity, CLEARANCE) / PAINTED_WIDTH);
-      expect(unbandedZoom).toBeGreaterThan(zoom);
-    },
-  );
-});
-
-describe("boardGeometry activity inset", () => {
-  it("centres the painted bounds in the band left of Activity", () => {
+describe("boardGeometry axis", () => {
+  it("stands the axis on the middle of the window, after the travel to its left", () => {
     const geom = boardGeometry(
       {
         width: 2565,
@@ -108,11 +46,11 @@ describe("boardGeometry activity inset", () => {
       2965,
       0.75,
       undefined,
-      380,
+      1400,
     );
-    expect(geom.margins.marginLeft).toBe(
-      "max(-130px, calc((100% - 380px - 2118.75px) / 2))",
-    );
+    // The farther side: 2965 - 1400 = 1565 unscaled, 1173.75 at this zoom.
+    expect(geom.travel).toContain("1173.75px");
+    expect(geom.margins.marginLeft).toBe(`calc(var(--vw-ui) / 2 - 1050px + ${geom.travel})`);
   });
 });
 

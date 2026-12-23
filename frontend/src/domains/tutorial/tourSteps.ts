@@ -118,14 +118,6 @@ export const TOUR_CHAPTERS: TourChapter[] = [
         body: "From here you can reach every player and the objectives (G). The [ and ] keys go to the previous and the next player. With Shift, a number shows that player's field on the board instead.",
       },
       {
-        id: "folded",
-        target: T.turnControls,
-        also: [T.phasePanel],
-        place: "areas",
-        title: "Panels step aside",
-        body: "While you look at the areas, the floating panels fold to small tabs at the edge of the screen. Click a tab to open its panel.",
-      },
-      {
         id: "back",
         target: [T.backToMap, T.seatBar],
         place: "areas",
@@ -140,6 +132,13 @@ export const TOUR_CHAPTERS: TourChapter[] = [
         body: "Type the name of a planet, unit, technology or card. Enter jumps to the first match and then to the next one; Shift + Enter goes back.",
         task: { id: "search", label: "Press /" },
       },
+      {
+        id: "folded",
+        target: T.phasePanel,
+        also: [T.eventLog],
+        title: "More room for the board",
+        body: "The arrow in the head of the players' list and of Activity folds that panel to a tab at the edge of the screen; click the tab to open it. While you look at the areas, the side panels step aside by themselves.",
+      },
     ],
   },
   {
@@ -151,13 +150,13 @@ export const TOUR_CHAPTERS: TourChapter[] = [
         id: "stores",
         target: T.economy,
         title: "Your stores",
-        body: "This bar shows what you can spend: resources, influence, trade goods and commodities. Command tokens, ships on the board and relic fragments follow when there is room.",
+        body: "What you can spend: resources, influence, trade goods and commodities. Your command tokens, and your units on the board, stand next to them. Point at a number to read it in words.",
       },
       {
         id: "tokens",
         target: [T.commandPools, T.economy],
         title: "Command tokens",
-        body: "T tokens activate systems. F tokens limit how many ships, not counting fighters, you may have in one system. S tokens pay for the secondary abilities of other players' Strategy Cards.",
+        body: "Tactic tokens activate systems. Fleet tokens limit how many ships, not counting fighters, you may have in one system. Strategy tokens pay for the secondary abilities of other players' Strategy Cards.",
       },
       {
         id: "activate",
@@ -165,7 +164,7 @@ export const TOUR_CHAPTERS: TourChapter[] = [
         also: [T.activateSystem],
         needsTurn: true,
         title: "Activate a system",
-        body: "On your turn in the action phase, drag a token from your tactic pool onto a system to activate it, then confirm the bubble. You can also drag the T in the top bar, or press Activate system and click the system, then confirm.",
+        body: "On your turn in the action phase, drag a token from your tactic pool onto a system to activate it, then confirm the bubble. You can also drag the tactic token in the top bar, or press Activate system and click the system, then confirm.",
       },
       {
         id: "ships",
@@ -199,13 +198,13 @@ export const TOUR_CHAPTERS: TourChapter[] = [
   {
     id: "turn",
     title: "Your turn",
-    summary: "What to do now, the turn panel, deals and missed moments.",
+    summary: "What to do now, your actions, deals and missed moments.",
     steps: [
       {
         id: "phase",
         target: T.phasePanel,
-        title: "The phase panel",
-        body: "It shows the round, the phase and whose turn it is. In the action phase it also lists the turn order; click a player there to visit their area.",
+        title: "The players",
+        body: "Here you see the phase, the round, whom the game waits for and why. Below are all players in turn order, with their Strategy Cards and points; click one to visit their area.",
       },
       {
         id: "coach",
@@ -217,14 +216,14 @@ export const TOUR_CHAPTERS: TourChapter[] = [
         id: "strategy",
         target: [T.strategyCardChoice, T.ownStrategyCard],
         title: "Your Strategy Card",
-        body: "In the strategy phase, pick a card from the table. Its number decides when you act: lower numbers go first. In the action phase it lies next to the turn panel; point at it and press Play.",
+        body: "In the strategy phase, click a card on the table to read it and press Confirm choice to take it. Its number decides when you act: lower numbers go first. In the action phase it lies at the bottom left; click it and press Play.",
       },
       {
         id: "turn",
         target: T.turnControls,
         needsTurn: true,
-        title: "The turn panel",
-        body: "In the action phase you take one action each turn: activate a system, play your Strategy Card, play an action card or use Component. Then press End turn. You can pass once your Strategy Card is played.",
+        title: "Your actions",
+        body: "In the action phase you take one action each turn: activate a system, play your Strategy Card, play an action card or use Component. The button in the middle then ends your turn. You can pass once your Strategy Card is played.",
       },
       {
         id: "deals",
@@ -281,14 +280,14 @@ export const TOUR_CHAPTERS: TourChapter[] = [
   },
   {
     id: "tabs",
-    title: "The tabs",
+    title: "The pages",
     summary: "Objectives, General, Player and Players.",
     steps: [
       {
         id: "tabs",
         target: T.mainTabs,
-        title: "Five tabs",
-        body: "Map is the table. The other tabs show the same game sorted by topic, and you can open them at any time.",
+        title: "Five pages",
+        body: "Map is the table. The other pages show the same game sorted by topic, and you can open them at any time.",
       },
       {
         id: "objectives",
@@ -362,14 +361,14 @@ export const TOUR_CHAPTERS: TourChapter[] = [
       {
         id: "events",
         target: [T.eventLog, T.mapToolbar],
-        title: "The event log",
-        body: "Everything that happened in this game, with filters by kind and by player. The number shows how many entries are new.",
+        title: "Activity",
+        body: "What just happened, newest first. The full log (L) keeps the whole game by round and turn, with search and filters. Folded, its tab says how many entries are new.",
       },
       {
         id: "chronicle",
-        target: [T.chronicle, T.mapToolbar],
+        target: [T.chronicle, T.menu],
         title: "Chronicle of the Empire",
-        body: "The same events told as a story, with one chapter for each round.",
+        body: "The same events told as a story, with one chapter for each round. Open the menu and press Chronicle.",
         task: { id: "chronicle", label: "Open the Chronicle" },
       },
     ],
@@ -393,15 +392,15 @@ export const TOUR_CHAPTERS: TourChapter[] = [
       },
       {
         id: "sound",
-        target: [T.sound, T.mapToolbar],
+        target: [T.sound, T.menu],
         title: "Sound",
-        body: "Set the volume of the music, faction voices, battle effects and interface separately, or skip to the next track.",
+        body: "Sound in the menu sets the volume of the music, faction voices, battle effects and interface separately, or skips to the next track.",
       },
       {
         id: "settings",
-        target: T.settings,
+        target: [T.settings, T.menu],
         title: "Settings and theme",
-        body: "In Settings, the Display tab turns your hand and the others' hands on or off, puts your seat on your side of the screen and offers colour-blind friendly colours. The swatch at the right end of this bar changes the theme.",
+        body: "Both are in the menu. In Settings, the Display tab turns your hand and the others' hands on or off, puts your seat on your side of the screen and offers colour-blind friendly colours.",
       },
       {
         id: "clean",
@@ -412,15 +411,15 @@ export const TOUR_CHAPTERS: TourChapter[] = [
       },
       {
         id: "bug",
-        target: T.bugReport,
+        target: [T.bugReport, T.menu],
         title: "Found a problem?",
-        body: "Bug takes a screenshot and saves a report together with the current game. Rules, next to it, opens the rules of the game.",
+        body: "Bug in the menu takes a screenshot and saves a report together with the current game. Rules opens the rules of the game.",
       },
       {
         id: "guide",
-        target: T.guide,
+        target: [T.guide, T.menu],
         title: "Help is always here",
-        body: "This button opens the guide to the game and the one next to it lists the chapters of this tour. Press ? to see all keyboard shortcuts.",
+        body: "How to play in the menu opens the guide to the game, and Tour of the screen lists the chapters of this tour. Press ? to see all keyboard shortcuts.",
       },
     ],
   },

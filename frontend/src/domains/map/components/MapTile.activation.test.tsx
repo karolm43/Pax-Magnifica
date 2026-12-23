@@ -112,18 +112,19 @@ describe("MapTile activation confirmation", () => {
     clickTile();
     const box = dialog();
     expect(box).not.toBeNull();
-    expect(box).toHaveTextContent("Activate Saudor (NE3c)?");
+    expect(box).toHaveTextContent("Saudor (NE3c)");
+    expect(screen.getByRole("img", { name: "Costs 1 tactic token: 3 to 2" })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Activate" }));
     await flush();
     expect(mocks.activateSystem).toHaveBeenCalledExactlyOnceWith("NE3c");
     expect(dialog()).toBeNull();
   });
 
-  it("click -> bubble -> Cancel calls nothing", async () => {
+  it("click -> bubble -> a press outside calls nothing", async () => {
     renderTile(tile());
     clickTile();
     expect(dialog()).not.toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.pointerDown(document.body);
     await flush();
     expect(mocks.activateSystem).not.toHaveBeenCalled();
     expect(dialog()).toBeNull();
@@ -144,7 +145,7 @@ describe("MapTile activation confirmation", () => {
     expect(mocks.activateSystem).toHaveBeenCalledExactlyOnceWith("NE3c");
   });
 
-  it("tile menu 'Activate system' asks; Cancel calls nothing", async () => {
+  it("tile menu 'Activate system' asks; Escape calls nothing", async () => {
     mocks.gameData = {
       ...mocks.gameData,
       tiles: { NE3c: tile({ commandCounters: ["sol"] }) },
@@ -153,7 +154,7 @@ describe("MapTile activation confirmation", () => {
     clickTile();
     fireEvent.click(screen.getByRole("menuitem", { name: /Activate system/ }));
     expect(dialog()).not.toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.keyDown(window, { key: "Escape" });
     await flush();
     expect(mocks.activateSystem).not.toHaveBeenCalled();
   });

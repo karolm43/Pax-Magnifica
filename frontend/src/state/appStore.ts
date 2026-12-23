@@ -1,7 +1,6 @@
 import { create } from "zustand";
-import { initialRailOpen } from "./activityRail";
 import type { Tile } from "@/entities/game/types";
-import { isMobileDevice } from "@/utils/isTouchDevice";
+import { ZOOM_LADDER, nextZoom } from "@/utils/zoom";
 import {
   loadStoredChoice,
   mergeStoredSettings,
@@ -178,18 +177,13 @@ function saveThemeToStorage(themeName: Settings["themeName"]) {
   saveStoredChoice(THEME_STORAGE_KEY, themeName, "theme");
 }
 
-const defaultZoomIndex = 2;
-const zoomLevels = [
-  0.25, 0.3, 0.4, 0.5, 0.6, 0.75, 0.85, 0.9, 1, 1.2, 1.4, 1.6, 1.8, 2,
-];
-
-function getInitialZoomIndex() {
-  const savedZoomIndex = localStorage.getItem("zoomIndex");
-  if (savedZoomIndex !== null) {
-    return parseInt(savedZoomIndex, 10);
-  }
-  return isMobileDevice() ? 0 : defaultZoomIndex;
+/** The player's own step of the zoom ladder; without one the desktop starts at Fit. */
+function savedZoom(): number | undefined {
+  return ZOOM_LADDER[Number.parseInt(localStorage.getItem("zoomIndex") ?? "", 10)];
 }
+
+/** Fit before the map has measured it. */
+const DEFAULT_FIT_ZOOM = 0.4;
 
 /** Rodzaj celu na mapie: heks systemu (jego przestrzeń) albo planeta. */
 export type MapTargetKind = "system" | "planet";
@@ -254,7 +248,11 @@ type AppStore = {
   hoveredPlanetId: string | null;
   scrollToPlanetId: string | null;
   zoomLevel: number;
+  /** Fit: `zoomLevel` is then `fitZoom`, the whole board between the bar and the hand. */
   zoomFitToScreen: boolean;
+  fitZoom: number;
+  /** The map measures it (`useFitZoom`) and reports it here. */
+  setFitZoom: (zoom: number) => void;
   setHoveredPlanetId: (planetId: string | null) => void;
   setScrollToPlanetId: (planetId: string | null) => void;
 
@@ -538,10 +536,8 @@ type AppStore = {
 
   handleZoomIn: () => void;
   handleZoomOut: () => void;
-  handleZoomReset: () => void;
-  /** Snaps zoom to the largest ladder step that fits `contentWidth` into `viewportWidth`. */
-  handleZoomFitToWidth: (contentWidth: number, viewportWidth: number) => number;
-  handleZoomScreenSize: () => void;
+  handleZoomFit: () => void;
+  handleZoomFull: () => void;
 };
 
 /** Ruch z efektu przeciąganiem na mapie (``AppStore.effectMove``). */
@@ -556,8 +552,6 @@ export type EffectMove = {
 };
 
 export const useAppStore = create<AppStore>((set, get) => {
-  let zoomIndex = getInitialZoomIndex();
-  let zoomFitToScreen = localStorage.getItem("zoomFitToScreen") === "true";
   /** Resolver of the open activation ask; settled once when answered/replaced. */
   let activationResolver: ((ok: boolean) => void) | null = null;
   const settleActivation = (ok: boolean) => {
@@ -566,16 +560,16 @@ export const useAppStore = create<AppStore>((set, get) => {
     resolve?.(ok);
   };
 
-  const changeZoomFitToScreen = (val: boolean) => {
-    zoomFitToScreen = val;
-    localStorage.setItem("zoomFitToScreen", val.toString());
+  const setZoom = (zoomLevel: number, fit = false) => {
+    if (!fit) localStorage.setItem("zoomIndex", String(ZOOM_LADDER.indexOf(zoomLevel)));
+    localStorage.setItem("zoomFitToScreen", String(fit));
+    set({ zoomLevel, zoomFitToScreen: fit });
   };
-
-  const applyZoomIndex = (index: number) => {
-    zoomIndex = index;
-    localStorage.setItem("zoomIndex", index.toString());
-    changeZoomFitToScreen(false);
-    set({ zoomLevel: zoomLevels[index], zoomFitToScreen: false });
+  /** One ladder step from the zoom on screen, Fit included; at the end of the ladder nothing changes. */
+  const stepZoom = (direction: 1 | -1) => {
+    const { zoomLevel } = get();
+    const next = nextZoom(zoomLevel, direction);
+    if (next !== zoomLevel) setZoom(next);
   };
 
   return {
@@ -583,8 +577,10 @@ export const useAppStore = create<AppStore>((set, get) => {
     setHoveredSystem: (system) => set({ hoveredSystem: system }),
     hoveredPlanetId: null,
     scrollToPlanetId: null,
-    zoomLevel: zoomLevels[zoomIndex],
-    zoomFitToScreen,
+    zoomLevel: savedZoom() ?? DEFAULT_FIT_ZOOM,
+    zoomFitToScreen: savedZoom() === undefined || localStorage.getItem("zoomFitToScreen") === "true",
+    fitZoom: DEFAULT_FIT_ZOOM,
+    setFitZoom: (fitZoom) => set((s) => (s.zoomFitToScreen ? { fitZoom, zoomLevel: fitZoom } : { fitZoom })),
 
     systemDossier: null,
     openSystemDossier: (position: string, systemId: string) =>
@@ -708,12 +704,9 @@ export const useAppStore = create<AppStore>((set, get) => {
     agendaHidden: false,
     setAgendaHidden: (hidden: boolean) => set({ agendaHidden: hidden }),
 
-    activityPanelOpen: initialRailOpen(),
+    activityPanelOpen: false,
     toggleActivityPanel: () => get().setActivityPanelOpen(!get().activityPanelOpen),
-    setActivityPanelOpen: (open: boolean) => {
-      saveStoredChoice("ti4_activity_rail", String(open), "Activity rail");
-      set({ activityPanelOpen: open });
-    },
+    setActivityPanelOpen: (open: boolean) => set({ activityPanelOpen: open }),
     chatOpen: false,
     toggleChat: () => set((s) => ({ chatOpen: !s.chatOpen })),
     setChatOpen: (open: boolean) => set({ chatOpen: open }),
@@ -882,33 +875,10 @@ export const useAppStore = create<AppStore>((set, get) => {
     setScrollToPlanetId: (planetId: string | null) =>
       set({ scrollToPlanetId: planetId }),
 
-    handleZoomIn: () =>
-      applyZoomIndex(Math.min(zoomIndex + 1, zoomLevels.length - 1)),
-    handleZoomOut: () => applyZoomIndex(Math.max(zoomIndex - 1, 0)),
-    handleZoomReset: () =>
-      applyZoomIndex(isMobileDevice() ? 0 : defaultZoomIndex),
-    /*
-     * Largest ladder step whose scaled content still fits the given width.
-     *
-     * Snapped to the ladder rather than taking the raw ratio: zoom in/out step by
-     * index, so an off-ladder value would make the next press jump to whatever
-     * index happened to be current. Distinct from handleZoomScreenSize, which is
-     * a persisted boolean the legacy image view reads and which computes nothing.
-     */
-    handleZoomFitToWidth: (contentWidth: number, viewportWidth: number) => {
-      if (contentWidth <= 0 || viewportWidth <= 0) return zoomLevels[zoomIndex];
-      const target = viewportWidth / contentWidth;
-      let fitIndex = 0;
-      for (let i = 0; i < zoomLevels.length; i++) {
-        if (zoomLevels[i] <= target) fitIndex = i;
-      }
-      applyZoomIndex(fitIndex);
-      return zoomLevels[fitIndex];
-    },
-    handleZoomScreenSize: () => {
-      changeZoomFitToScreen(!zoomFitToScreen);
-      set({ zoomFitToScreen });
-    },
+    handleZoomIn: () => stepZoom(1),
+    handleZoomOut: () => stepZoom(-1),
+    handleZoomFit: () => setZoom(get().fitZoom, true),
+    handleZoomFull: () => setZoom(1),
   };
 });
 

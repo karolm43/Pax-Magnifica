@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setTableView } from "@/domains/navigation/tableNav";
 import { TacticalActionWindow } from "./TacticalActionWindow";
+import { setTacticalSlot } from "./useTacticalRun";
 
 const mocks = vi.hoisted(() => ({
   step: "MOVEMENT" as string | null,
@@ -208,6 +209,19 @@ describe("TacticalActionWindow over the player areas", () => {
     expect(tab).not.toHaveTextContent("1/5");
     act(() => setTableView("board"));
     expect(tacticalWindow()).toBeInTheDocument();
+  });
+
+  it("on the desktop waits for the right column, so the automatic next step is sent once", async () => {
+    mocks.step = "SPACE_COMBAT";
+    render(<TacticalActionWindow docked />);
+    expect(tacticalWindow()).toBeNull();
+    expect(mocks.tacticalNextStep).not.toHaveBeenCalled();
+    const column = document.body.appendChild(document.createElement("div"));
+    act(() => setTacticalSlot(column));
+    await waitFor(() => expect(mocks.tacticalNextStep).toHaveBeenCalledTimes(1));
+    expect(column).not.toBeEmptyDOMElement();
+    act(() => setTacticalSlot(null));
+    column.remove();
   });
 
   it("shows no stepper and titles the box with the current step (StrictMode-safe)", () => {

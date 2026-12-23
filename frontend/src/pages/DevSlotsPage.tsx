@@ -71,7 +71,6 @@ import chatStyles from "@/domains/chat/ChatPanel.module.css";
 import { ChatLauncher } from "@/domains/chat/ChatPanel";
 import clockStyles from "@/domains/clock/ChessClockPanel.module.css";
 import heldBannerStyles from "@/domains/game-shell/components/BottomHandDock/HeldPlayBanner.module.css";
-import toolbarStyles from "@/domains/game-shell/components/FloatingMapToolbar/FloatingMapToolbar.module.css";
 import styles from "./DevSlotsPage.module.css";
 
 /** Placeholder sizes at 1920x1080 - see the derivation table in the file header. */
@@ -360,7 +359,7 @@ function HandDockReservation() {
 function ActivityRailPlaceholder() {
   return (
     <aside
-      className={cx(toolbarStyles.panel, toolbarStyles.eventsPanel, styles.rail)}
+      className={styles.rail}
       data-activity-rail
       aria-label="Activity rail placeholder"
     >

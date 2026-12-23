@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { useParams } from "react-router-dom";
 import { IconCrosshair, IconGripVertical, IconMaximize } from "@tabler/icons-react";
 import { DEFAULT_GAME_ID } from "@/config";
@@ -8,19 +9,17 @@ import { getTileById } from "@/entities/lookup/systems";
 import { useHudMetric } from "@/hooks/useHudMetric";
 import { useDraggablePanel } from "@/hooks/useDraggablePanel";
 import { useResizablePanel } from "@/hooks/useResizablePanel";
-import { useNetworkMe } from "@/domains/network/useNetworkMe";
-import { useIsSpectator } from "@/domains/network/useIsSpectator";
 import { useDeskPlayer } from "@/domains/game-shell/components/TurnControls/useDeskPlayer";
 import { tutorialTarget } from "@/domains/tutorial/targets";
 import { FoldTab } from "@/domains/navigation/FoldTab";
 import { useTacticalRoom } from "@/domains/navigation/hudRoom";
 import { useStepAside } from "@/domains/navigation/useTableView";
 import { useSpaceCannon } from "@/api/useBoardEditor";
-import { isSimpleTacticalInvasion, useInvasion } from "@/domains/invasion/useInvasion";
 import { spaceCannonRole } from "./spaceCannonRole";
 import { ActionPanelFrame } from "./ActionPanelFrame";
 import { TacticalActionPanel } from "./TacticalActionPanel";
 import { stepTitle } from "./tacticalSteps";
+import { useTacticalRun, useTacticalSlot } from "./useTacticalRun";
 import { buttonClass } from "@/ds";
 import styles from "./TacticalActionWindow.module.css";
 
@@ -35,8 +34,11 @@ const SIZE_KEY = "ti4_tactical_window_size";
  * so the board can be inspected - the panel stays mounted (staged flight plan, map targets).
  * Shown only during a tactical action and, in a network game, only to the active player (the
  * others see combat and reaction decisions in their own windows).
+ *
+ * `docked` (desktop, T-0867): the steps live only in the right column. They wait for it, because a panel that
+ * first opened in its own frame would mount twice and send the automatic next step twice.
  */
-export function TacticalActionWindow() {
+export function TacticalActionWindow({ docked = false }: { docked?: boolean }) {
   const params = useParams<{ mapid: string }>();
   const { data: gameState } = useGameState(params.mapid ?? DEFAULT_GAME_ID);
   const gameData = useGameData();
@@ -51,17 +53,13 @@ export function TacticalActionWindow() {
     maxH: 960,
   });
   const [minimized, setMinimized] = useState(false);
-  const { data: me } = useNetworkMe();
   const desk = useDeskPlayer();
   // Covering Space Cannon hits (or firing back) is answered in this window: then it stays in view.
   const cannonStep = gameState?.tacticalStep === "SPACE_CANNON";
   const { data: cannon } = useSpaceCannon(cannonStep);
   const cannonRole = cannonStep && cannon && desk ? spaceCannonRole(cannon, desk.faction) : null;
-  // A simple tactical invasion lands in the action panel (T-0857), so only a non-simple
-  // invasion hides the panel behind its fullscreen scene; the backend `simple` flag
-  // already excludes component invasions.
-  const { data: liveInvasion } = useInvasion(gameState?.activeInvasion != null);
-  const simpleInvasion = isSimpleTacticalInvasion(gameState?.activeInvasion, liveInvasion);
+  const run = useTacticalRun();
+  const slot = useTacticalSlot((s) => s.el);
   const mustAnswer = cannonRole === "assign" || cannonRole === "fire";
   const stepAside = useStepAside();
   const aside = stepAside.aside && !mustAnswer;
@@ -95,45 +93,56 @@ export function TacticalActionWindow() {
     return () => observer.disconnect();
   }, [drag.el, minimized]);
 
-  const spectator = useIsSpectator();
-  const activeSystem = gameState?.activeSystem ?? null;
-  // A spectator has no desk player, so the desk check below cannot hide this wizard for them.
-  if (spectator) return null;
-  if (!activeSystem) return null;
-  // While a fullscreen scene (invasion or battle) is open the action panel is hidden
-  // completely - no panel and no fold pill - and returns in its fixed place when it ends.
-  // A simple tactical invasion opens no scene (T-0857): the panel stays in place.
-  if (
-    (gameState?.activeInvasion != null && !simpleInvasion) ||
-    gameState?.activeCombat != null
-  )
-    return null;
-  const turnColor = gameState?.activeTurnPlayer ?? gameState?.activePlayer ?? null;
-  if (me?.network && desk && turnColor && desk.color !== turnColor) return null;
+  if (!run || (docked && !slot)) return null;
+  const { position: activeSystem, step, turnColor } = run;
 
   const sysId = gameData?.tiles?.[activeSystem]?.systemId;
   const name = sysId ? getTileById(sysId)?.name : undefined;
   const label = name ? `${activeSystem} · ${name}` : activeSystem;
-  const step = gameState?.tacticalStep ?? null;
   const currentStep = stepTitle(step);
 
   const title = currentStep ? `${currentStep} · ${label}` : label;
 
+  const fold = aside && (
+    <FoldTab
+      slot="tactical"
+      name="Tactical action"
+      target="tactical-action"
+      open={!folded}
+      onToggle={stepAside.toggle}
+      alert
+      icon={<IconCrosshair size={15} aria-hidden="true" />}
+    >
+      {title}
+    </FoldTab>
+  );
+  const panel = (
+    <TacticalActionPanel
+      activeSystem={activeSystem}
+      tacticalStep={step}
+      systemLabel={label}
+      activePlayerColor={turnColor}
+      onMinimize={slot ? undefined : () => setMinimized(true)}
+    />
+  );
+  // Desktop (T-0867): the right column already names the system and the step.
+  if (slot)
+    return (
+      <>
+        {fold}
+        {createPortal(
+          <div className={styles.docked} data-docked data-step={step ?? undefined} data-production={step === "PRODUCTION" ? "" : undefined}
+            data-needs-viewer={mustAnswer || undefined} data-folded={folded || undefined}>
+            {panel}
+          </div>,
+          slot,
+        )}
+      </>
+    );
+
   return (
     <>
-      {aside && (
-        <FoldTab
-          slot="tactical"
-          name="Tactical action"
-          target="tactical-action"
-          open={!folded}
-          onToggle={stepAside.toggle}
-          alert
-          icon={<IconCrosshair size={15} aria-hidden="true" />}
-        >
-          {title}
-        </FoldTab>
-      )}
+      {fold}
       <ActionPanelFrame
         label="Tactical action"
         heading={title}
@@ -199,13 +208,7 @@ export function TacticalActionWindow() {
           )
         }
       >
-        <TacticalActionPanel
-          activeSystem={activeSystem}
-          tacticalStep={step}
-          systemLabel={label}
-          activePlayerColor={turnColor}
-          onMinimize={() => setMinimized(true)}
-        />
+        {panel}
       </ActionPanelFrame>
     </>
   );

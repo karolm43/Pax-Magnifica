@@ -1,5 +1,5 @@
 .panel {
-  border-radius: var(--ds-radius-sm);
+  border-radius: var(--ds-radius-md);
   padding: 6px;
   background: var(--ds-plate);
   border: 1px solid var(--ds-h10);

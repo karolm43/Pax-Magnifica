@@ -350,13 +350,14 @@ export const PlayerStatsArea = memo(function PlayerStatsArea({
           <div
             className={styles.commandCountersOverlay}
             style={{
-              left: secondHex.cx - 50,
+              left: secondHex.cx,
               top: secondHex.cy,
             }}
           >
             <Stack gap={0}>
               <TacticPool player={playerData} faction={faction} colorAlias={colorAlias} />
               <CommandTokenStack
+                name="Fleet"
                 count={playerData.fleetCC}
                 colorAlias={colorAlias}
                 faction={faction}
@@ -365,6 +366,7 @@ export const PlayerStatsArea = memo(function PlayerStatsArea({
                 hasArmadaBonus={hasArmadaBonus}
               />
               <CommandTokenStack
+                name="Strategy"
                 count={playerData.strategicCC}
                 colorAlias={colorAlias}
                 faction={faction}

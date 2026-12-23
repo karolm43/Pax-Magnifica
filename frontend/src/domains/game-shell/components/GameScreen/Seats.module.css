@@ -1,0 +1,54 @@
+/* Left column (T-0867): the hand dock's colour, slightly see-through, no frame (user correction). */
+.seats {
+  position: fixed; z-index: var(--z-game-state-overlay); left: calc(var(--edge) - 10px); top: calc(var(--app-header-height) + 10px); width: calc(var(--lc) + 10px);
+  max-height: calc(var(--vh-ui) - var(--app-header-height) - 24px - var(--mine-h)); overflow-y: auto; scrollbar-width: thin; box-sizing: border-box;
+  padding: 10px 0 8px; border-radius: 10px; background: color-mix(in oklab, var(--ds-rail) 95%, transparent);
+  color: var(--ds-ink); font: 400 14px/1.4 var(--ds-font-text);
+}
+.seats h2 { display: flex; align-items: center; gap: 0.6em; margin: 0 0 6px; padding: 0 10px; font: 600 16px/1.2 var(--ds-font-text); color: var(--ds-ink-hi); }
+.seats h2 i { margin-left: 0.5em; font-style: normal; font-weight: 500; color: var(--ds-cta-hi); }
+.seats h2 small { margin-left: auto; font: 400 14px/1.2 var(--ds-font-text); color: var(--ds-ink-lo); white-space: nowrap; }
+.seats h2 button { flex: none; display: grid; place-items: center; width: 28px; height: 26px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--ds-ink-lo); cursor: pointer; }
+.seats h2 button:hover { background: var(--ds-h10); color: var(--ds-ink-hi); }
+.seats h2 button:focus-visible { outline: 2px solid var(--ds-accent); }
+.seats ol { margin: 0; padding: 0 0 0 10px; list-style: none; }
+.seats li > button {
+  display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; width: 100%; min-height: clamp(44px, calc(var(--vh-ui) * 0.046), 60px);
+  padding: 3px 20px 3px 0; border: 0; border-radius: 6px 0 0 6px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.seats li > button:hover { background: var(--ds-h10); }
+.seats li > button:focus-visible { outline: 2px solid var(--ds-accent); outline-offset: -2px; }
+.face {
+  display: grid; place-items: center; width: clamp(38px, calc(var(--vh-ui) * 0.039), 50px); aspect-ratio: 1; margin-left: 3px; border-radius: 5px;
+  box-shadow: inset 0 0 0 1px var(--ds-h14), -3px 0 0 var(--pc); filter: saturate(0.75) brightness(0.85);
+}
+.who { display: grid; min-width: 0; line-height: 1.25; }
+/* Short of width, the speaker's token and the second card take a line of their own. */
+.who b, .who small:not([data-owes]) { display: flex; flex-wrap: wrap; align-items: center; column-gap: 0.35em; }
+.who b { font-weight: 600; font-size: 15px; color: var(--ds-ink-hi); }
+.who b i { font-style: normal; font-weight: 400; color: var(--ds-ink-lo); }
+.who small { font-size: 13px; color: var(--ds-ink-lo); }
+.who small > span:not(:last-child)::after { content: "·"; margin-left: 0.35em; }
+.who small svg { margin-left: 3px; vertical-align: -2px; color: var(--ds-cta); }
+.who small > span { white-space: nowrap; }
+.who b img { width: 50px; height: 19px; object-fit: cover; }
+.who small[data-owes] { color: var(--ds-cta-hi); }
+/* Victory points: engraved silver numerals; the leader's stand in a gold hexagon under a crown. */
+.vp { position: relative; display: grid; place-items: center; width: 44px; height: 38px; margin-right: -6px; }
+.vp b {
+  font: 400 27px/1 var(--ds-font-heading-gothic); font-variant-numeric: tabular-nums; color: transparent; background-clip: text;
+  background-image: linear-gradient(180deg, var(--ds-white) 22%, color-mix(in oklab, var(--ds-ink-lo) 80%, var(--ds-white)) 52%, var(--ds-ink-lo) 80%);
+  filter: drop-shadow(0 1px 0 var(--ds-black));
+}
+.vp[data-leads]::before {
+  content: ""; position: absolute; inset: 0; background: var(--ds-cta-gradient); clip-path: polygon(24% 0, 76% 0, 100% 50%, 76% 100%, 24% 100%, 0 50%);
+}
+.vp[data-leads] b { z-index: 1; font-size: 25px; color: var(--ds-cta-ink); background: none; filter: none; }
+.vp svg { position: absolute; z-index: 1; left: 50%; top: -9px; translate: -50% 0; color: var(--ds-cta-hi); fill: var(--ds-rail); }
+.seats li[data-turn] > button { background: linear-gradient(90deg, rgb(var(--ds-cta-rgb) / 0.22), rgb(var(--ds-cta-rgb) / 0.04)); }
+.seats li[data-turn] .face { filter: none; }
+.seats li[data-turn] b { color: var(--ds-cta-hi); }
+.seats li[data-passed]:not([data-turn]) > button { opacity: 0.6; }
+.seats > p { margin: 8px 10px 0; color: var(--ds-ink-lo); }
+.seats > p b { font-weight: 600; color: var(--ds-ink-hi); text-transform: capitalize; }
+.seats > section { margin-top: 8px; }

@@ -70,14 +70,6 @@
   min-height: 0;
 }
 
-/* Zoom controls positioning */
-.zoomControlsDynamic {
-  position: fixed;
-  /* Seated 11px below the deck's lower lip, derived rather than restated. */
-  top: calc(var(--map-viewport-top) + 11px);
-  z-index: var(--z-zoom-controls);
-}
-
 .zoomControlsEmbedded {
   top: 24px;
 }
@@ -379,6 +371,8 @@
   position: sticky;
   left: 0;
   width: 100%;
+  /* The round line is wider than the screen and must not lengthen the map's sideways travel (T-0867). */
+  overflow-x: clip;
   /*
    * Breathing room so the board's lowest tiles clear the deck's lip.
    *

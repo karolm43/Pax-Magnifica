@@ -28,6 +28,43 @@
   padding-right: 4px;
 }
 
+/* An exceeded fleet pool or capacity comes before everything else. */
+.catalogue > [data-over] {
+  order: -1;
+}
+
+/* In the right column of the game screen (T-0867) the units come first: the player and the cost already stand
+   above and below the list, and the plates lose their own frame. */
+:global([data-docked]) .stat:is([data-kind="cost"], [data-kind="player"]),
+:global([data-docked]) .panel[data-units] h3 {
+  display: none;
+}
+
+:global([data-docked]) .panel {
+  border: 0;
+  background: none;
+}
+
+:global([data-docked]) .panelScroll {
+  padding: 0;
+}
+
+:global([data-docked]) .panel[data-units] h3 + h4 {
+  margin-top: 2px;
+}
+
+:global([data-docked]) .zoneChip {
+  min-height: 30px;
+  padding: 3px 12px;
+}
+
+:global([data-docked]) .dockActions > button:first-child {
+  min-height: 32px;
+  height: 32px;
+  padding: 0 8px;
+  font-size: 13px;
+}
+
 .topStats {
   display: flex;
   align-items: center;
@@ -616,8 +653,7 @@
 
 .finishWrap {
   display: inline-flex;
-  flex: 1;
-  min-width: 0;
+  flex: 1 1 130px;
 }
 
 .finishWrap button {

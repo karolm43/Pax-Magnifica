@@ -109,7 +109,7 @@ const TACTICAL: Record<string, Omit<CoachHint, "act">> = {
   PRODUCTION: {
     title: "Tactical action: production",
     lines: [
-      "If you have units with PRODUCTION here (such as a space dock), press Open production to build.",
+      "If you have units with PRODUCTION here (such as a space dock), add the units you want to build.",
       "Pay with resources by exhausting planets, then finish the action and press End turn.",
     ],
     chapter: "economy",
@@ -202,7 +202,7 @@ export function coachHint(c: CoachContext): CoachHint {
     return {
       title: c.turnIsBot ? `${c.turnName} (bot) is playing` : `${c.turnName}'s turn`,
       lines: [
-        "Watch the map and the Event log to see what they do.",
+        "Watch the map and Activity to see what they do.",
         "Meanwhile, plan your next move: check objectives (G) and your cards.",
       ],
       chapter: "round",
@@ -222,7 +222,7 @@ export function coachHint(c: CoachContext): CoachHint {
       : {
           title: "Pick a Strategy Card",
           lines: [
-            "Select a card and press Take to confirm. Lower initiative numbers act first.",
+            "Click a card to read it, then press Confirm choice. Lower initiative numbers act first.",
             "Each card has a strong primary ability (for you) and a secondary others may follow.",
           ],
           chapter: "strategy",
@@ -261,7 +261,7 @@ export function coachHint(c: CoachContext): CoachHint {
       title: "Your turn: take one action",
       lines: [
         "Tactical: drag a command token onto a system, or press Activate system and click it, then confirm, to move, fight, invade and build.",
-        "Strategic: play your Strategy Card from the turn panel.",
+        "Strategic: play your Strategy Card.",
         "Component: drag an action card from your hand, or click Component for abilities.",
         c.myCardPlayed
           ? "Or Pass if you are done for this round."

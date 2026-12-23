@@ -82,12 +82,11 @@ Use measured tracks separated by `--ds-hud-gap`. Layers come only from `zIndexVa
 
 | Zone | Contract |
 |---|---|
-| Top | Keep phase, tactical trail and current substep visible above labelled resources. Reserve the right end for utilities. Nothing covers the bar or the fixed reaction/held-play slot immediately below it. Use the shell’s lower clearance boundary, even in Council. |
-| Left | Turn order above guidance; chat takes the guidance slot, never the player rows. Put the latest notification in a reserved line here; history lives in Activity. |
-| Far right | Foldable Activity rail: searchable, exportable Round → Phase → player turn → step, timed headers and player-coloured names. Glass overlays the board below the banner slot. Floating controls clear it; opening it never resizes the board. |
-| Inside right | Map tools at the top with counts inside their targets. Turn controls at the foot, phase above the full-width name. Own strategy cards directly above controls, status beside title, not stamped over text. |
-| Bottom centre | One hand between side tracks, counts on tabs, planets first. Keep payment exhaustion reachable; retract for map picks. No second hand summary. |
-| Centre | Fit all systems in the remainder. One small tactical step box; confirm every activation at its hex. Choose planets and systems on-map, technologies only in `TechnologyOverlay`. Keep shared VP badges in a row beside their mark; put objectives, laws and effects in readable panels, not map scenery. |
+| Top | One bar (`GameScreen/TopBar`): own stores left and units right, mirrored about the command tokens, which hang 38 px below it. Pages and the menu at the right end; utilities live in the menu, not in the bar. Nothing covers the bar or the fixed reaction/held-play slot below it. Windows and scenes start under the tokens (`--map-viewport-top`). |
+| Left | Players: phase and round, whose move and why, one row per seat with the score, then guidance. Below them the own strategy card, and the chat beside it. Map tools stand in a narrow rail at the column's inner side. Folds out to the left, to a tab. |
+| Right | Activity from full strength at the top down to the bare board, background included; the full log (Round → Phase → player turn → step, search, export) opens over the column. A running tactical action takes this place on an opaque plate and Activity folds out to the right, to a tab. Under it the wheel: fixed size and place in every turn; muted actions keep their place and say why. On a low screen it folds to one row while the action needs the height. |
+| Bottom centre | One hand between the columns, counts on tabs, planets first; Undo, Hold, Boosts and the queued secondary at its right end. Keep payment exhaustion reachable; retract for map picks. No second hand summary. |
+| Centre | Fit all systems in the remainder. Confirm every activation at its hex. The strategy pick is a fan over the dimmed board with the card window in its hollow. Choose planets and systems on-map, technologies only in `TechnologyOverlay`. Keep shared VP badges in a row beside their mark; put objectives, laws and effects in readable panels, not map scenery. |
 
 **2560 × 1440 is the primary viewport** (auto UI scale ~1.08×): design and judge every surface there first,
 then check 1920 × 1080 and 1366 × 768. Baseline and verification shots of designer tickets include
@@ -95,11 +94,12 @@ then check 1920 × 1080 and 1366 × 768. Baseline and verification shots of desi
 1080p: with `r = min(w / 1920, h / 1080)`,
 `auto = r <= 1 ? max(r, 0.85) : min(1 + 0.25 * (r - 1), 2.0)` (2560 × 1440 = ~1.08×,
 3440 × 1440 = ~1.08×, 3840 × 2160 = 1.25×, 1920 × 1080 = 1.0×,
-1366 × 768 / 1280 × 720 = 0.85×), times the Settings "UI scale" slider (75-150%).
+1366 × 768 / 1280 × 720 = 0.85×), times the Settings "UI scale" slider (75-150%; in a small window it ends
+where the layout viewport would fall under 1280 x 720: 125% at 1366 x 768). So 1280 x 720 layout px is the smallest
+desktop layout to design for; do not add rules for less.
 
-**1280 × 720:** fold optional rails by default, page the hand, group utilities under More
-and show strategy summaries with full cards on demand. **1366 × 768:** retain those escape
-routes; spend extra width on names and labelled counts first. **1920 × 1080:** expose
-utilities and card faces where they fit; give remaining space to the map, not wider prose.
+**1280 × 720:** page the hand, turn page names and hand tabs into labelled icons and fold the wheel
+to one row during a tactical action. **1366 × 768:** the same; spend extra width on names and labelled
+counts first. **1920 × 1080 and up:** written names; give remaining space to the map, not wider prose.
 At every size, honour an explicitly opened rail, scroll crowded tracks independently and
 keep every action reachable. Never shrink type or silently drop a resource.

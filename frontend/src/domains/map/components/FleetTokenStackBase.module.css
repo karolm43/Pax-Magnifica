@@ -1,0 +1,8 @@
+/* A command token pool on the board (map px): its number and name, then the pile. Three of them, one under
+   another, stand in the hexagon's middle, inside its slanted sides. */
+.pool { display: grid; grid-template-columns: 62px 167px; align-items: center; height: 65px; }
+.count { display: grid; justify-items: end; gap: 2px; padding-right: 9px; color: var(--ds-white); text-shadow: 0 1px 3px var(--ds-black), 0 0 6px var(--ds-black); }
+.count b { font: 700 34px/1 var(--ds-font-text); font-variant-numeric: tabular-nums; }
+.count small { font: 600 15px/1 var(--ds-font-text); }
+.pile { position: relative; height: 65px; }
+.token { position: absolute; top: 0; }

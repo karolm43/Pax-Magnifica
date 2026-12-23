@@ -5,6 +5,7 @@ import {
   layoutViewportSize,
   notifyUiScaleChanged,
 } from "@/utils/layoutViewport";
+import { isMobileDevice } from "@/utils/isTouchDevice";
 
 /**
  * Automatic UI scale (T-0703, gentler above 1080p in T-0706, user decision
@@ -16,6 +17,9 @@ import {
  *   r         = min(innerWidth / 1920, innerHeight / 1080)
  *   auto      = r <= 1 ? max(r, 0.85) : min(1 + 0.25 x (r - 1), 2.0)
  *   effective = auto x slider        (slider 0.75-1.50, default 1.00)
+ *
+ * In a small window the slider ends earlier (plan decision 69, 2026-12-23, `uiScaleFor`): the layout viewport
+ * stays at least 1280x720 for every value above 100%. The stored choice is kept for a bigger window.
  *
  * Applied as CSS `zoom` on `<html>` plus the `--ui-scale` custom property the
  * CSS viewport tokens (`--vh-ui`/`--vw-ui` in `themeSharedTokens.css`) divide
@@ -70,6 +74,9 @@ export const UI_SCALE_SLIDER_STEP = 0.05;
 export const UI_SCALE_SLIDER_DEFAULT = 1.0;
 const REFERENCE_WIDTH = 1920;
 const REFERENCE_HEIGHT = 1080;
+/** The smallest layout viewport (layout px) a slider value above 100% may leave. */
+const MIN_LAYOUT_WIDTH = 1280;
+const MIN_LAYOUT_HEIGHT = 720;
 
 /** Layout-width thresholds (layout px) mirrored as `data-lw-*` attributes on `<html>`. */
 export const LAYOUT_WIDTH_THRESHOLDS = [
@@ -110,6 +117,23 @@ export function clampUiScaleSlider(value: unknown): number {
 /** Stored-settings resolver: old saved settings without the key load as 100%. */
 export function resolveUiScaleSlider(value: unknown): number {
   return clampUiScaleSlider(value);
+}
+
+export type WindowSize = { width: number; height: number };
+
+/**
+ * The UI scale in force for a stored slider value in this window (real, unzoomed px): the automatic
+ * factor, the highest slider step the window has room for (100-150%), the slider value in force and
+ * the effective scale. The phone layout has the whole range.
+ */
+export function uiScaleFor(stored: number, { width, height }: WindowSize, phone = isMobileDevice()) {
+  const auto = computeAutoScale(width, height);
+  const room = Math.min(width / MIN_LAYOUT_WIDTH, height / MIN_LAYOUT_HEIGHT) / auto;
+  // The small allowance keeps a step that fits exactly from being lost to rounding.
+  const step = Math.floor(room / UI_SCALE_SLIDER_STEP + 1e-6) * UI_SCALE_SLIDER_STEP;
+  const max = phone ? UI_SCALE_SLIDER_MAX : clampUiScaleSlider(Math.max(UI_SCALE_SLIDER_DEFAULT, step));
+  const slider = Math.min(clampUiScaleSlider(stored), max);
+  return { auto, max, slider, effective: effectiveScale(auto, slider) };
 }
 
 /** Effective scale = automatic factor x the Settings slider. */
@@ -224,27 +248,31 @@ export function applyUiScale(effective: number): void {
   notifyUiScaleChanged();
 }
 
-function windowAutoScale(): number {
-  return computeAutoScale(window.innerWidth, window.innerHeight);
+/** The window in real (unzoomed) px, which is what `uiScaleFor` takes. */
+export function windowSize(): WindowSize {
+  return { width: window.innerWidth, height: window.innerHeight };
+}
+
+/** `windowSize` that follows every resize. */
+export function useWindowSize(): WindowSize {
+  const [size, setSize] = useState(windowSize);
+  useEffect(() => {
+    const onResize = () => setSize(windowSize());
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+  return size;
 }
 
 /**
  * Mount once at the app root (router root in `main.tsx`, so the main menu,
  * lobby and game all scale). `slider` is the Settings "UI scale" value;
- * the hook recomputes the automatic factor on every window resize and applies
- * the product. Takes the slider as a parameter so this module stays free of
+ * the hook recomputes the scale in force on every window resize and applies
+ * it. Takes the slider as a parameter so this module stays free of
  * the settings store (which imports `resolveUiScaleSlider` from here).
  */
 export function useUiScale(slider: number): number {
-  const [auto, setAuto] = useState(windowAutoScale);
-
-  useEffect(() => {
-    const onResize = () => setAuto(windowAutoScale());
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
-  }, []);
-
-  const effective = effectiveScale(auto, slider);
+  const { effective } = uiScaleFor(slider, useWindowSize());
 
   // Resizing inside the scale floor/cap keeps `effective` unchanged, so the
   // layout breakpoint attributes still have to follow the new window size.

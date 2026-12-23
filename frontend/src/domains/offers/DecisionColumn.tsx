@@ -196,6 +196,7 @@ export function DecisionColumn({
         >
           {required}
         </div>
+        {/* Each window carries its own Required / Optional mark; the heading only folds the ones nobody waits for. */}
         <section
           className={styles.optional}
           aria-label="Optional decisions"
@@ -205,9 +206,10 @@ export function DecisionColumn({
             type="button"
             className={styles.optionalHead}
             aria-expanded={optionalOpen}
+            aria-label={`Optional: ${optionalCount} you can use now`}
             onClick={() => setOptionalOpen((open) => !open)}
           >
-            <span className={styles.barTitle}>Optional</span>
+            <span className={styles.barTitle}>You can also use</span>
             <span className={styles.optionalCount}>{optionalCount}</span>
             {optionalOpen ? (
               <IconChevronUp size={13} aria-hidden="true" />

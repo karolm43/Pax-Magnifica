@@ -1,27 +1,3 @@
-.current {
-  flex: none;
-  display: grid;
-  place-items: center;
-  align-self: center;
-  width: 28px;
-  height: 28px;
-  margin-right: 6px;
-  padding: 0;
-  background: none;
-  border: 0;
-  border-radius: var(--ds-radius-sm);
-  cursor: pointer;
-}
-
-.current:hover {
-  background: var(--ds-h10);
-}
-
-.current:focus-visible {
-  outline: 2px solid var(--ds-accent);
-  outline-offset: -2px;
-}
-
 .swatches {
   display: flex;
   align-items: center;

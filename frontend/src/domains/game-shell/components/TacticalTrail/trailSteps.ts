@@ -9,6 +9,7 @@
  */
 import type { GameState } from "@/entities/data/types";
 import {
+  INVASION_SUBS,
   TACTICAL_STEPS,
   stepStatuses,
   stepTitle,
@@ -50,35 +51,6 @@ export type TurnTrail = {
   phases: TrailPhase[];
   steps: TrailStep[] | null;
 };
-
-/** R40.1: five invasion sub-steps in fixed order. */
-const INVASION_SUBS: { key: string; label: string; tip: string }[] = [
-  {
-    key: "BOMBARDMENT",
-    label: "Bombardment",
-    tip: "The active player may bombard planets with every unit that has Bombardment in the active system.",
-  },
-  {
-    key: "COMMIT",
-    label: "Commit ground forces",
-    tip: "The active player may land any number of ground forces from the active system's space area onto its planets.",
-  },
-  {
-    key: "SPACE_CANNON_DEFENSE",
-    label: "Space cannon defense",
-    tip: "Units with Space Cannon on a planet may fire at the ground forces committed to that planet.",
-  },
-  {
-    key: "GROUND_COMBAT",
-    label: "Ground combat",
-    tip: "On a planet where two players have ground forces, they fight a ground combat.",
-  },
-  {
-    key: "ESTABLISH",
-    label: "Establish control",
-    tip: "The active player gains control of each planet where they still have at least one ground force after committing.",
-  },
-];
 
 function labelOf(step: TacticalStepId): string {
   return stepTitle(step) ?? step;

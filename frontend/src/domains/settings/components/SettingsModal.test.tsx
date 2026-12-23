@@ -7,10 +7,20 @@ import { SettingsModal } from "./SettingsModal";
 /** The store is shared by every test in this file; put it back after each one. */
 const initialSettings = useSettingsStore.getState().settings;
 
+function windowSize(width: number, height: number) {
+  Object.defineProperty(window, "innerWidth", { value: width, configurable: true });
+  Object.defineProperty(window, "innerHeight", { value: height, configurable: true });
+  act(() => void window.dispatchEvent(new Event("resize")));
+}
+
 describe("SettingsModal", () => {
   // jsdom has no PointerEvent, which the switch dispatches.
-  beforeEach(() => void vi.stubGlobal("PointerEvent", MouseEvent));
+  beforeEach(() => {
+    vi.stubGlobal("PointerEvent", MouseEvent);
+    windowSize(1920, 1080);
+  });
   afterEach(() => {
+    windowSize(1024, 768);
     act(() => useSettingsStore.setState({ settings: initialSettings }));
     localStorage.clear();
     vi.unstubAllGlobals();
@@ -56,6 +66,27 @@ describe("SettingsModal", () => {
     expect(useSettingsStore.getState().settings.uiScale).toBe(1);
     expect(slider).toHaveValue("1");
     expect(slider).toHaveAttribute("aria-valuetext", "100%");
+  });
+
+  // Plan decision 69: a small window ends the slider earlier, says so, and keeps the stored choice.
+  it("shows the UI scale in force in a small window and why it ends there", async () => {
+    const user = userEvent.setup();
+    useSettingsStore.getState().updateSettings({ uiScale: 1.5 });
+    render(<SettingsModal opened onClose={() => {}} />);
+    await user.click(screen.getByRole("tab", { name: "Display" }));
+    const slider = screen.getByRole("slider", { name: /UI scale/i });
+    expect(slider).toHaveValue("1.5");
+    expect(screen.queryByText(/This window fits/)).toBeNull();
+
+    windowSize(1366, 768);
+    expect(slider).toHaveValue("1.25");
+    expect(slider).toHaveAttribute("max", "1.25");
+    expect(slider).toHaveAttribute("aria-valuetext", "125%");
+    expect(screen.getByText("This window fits 125%; 150% is kept.")).toBeVisible();
+    expect(useSettingsStore.getState().settings.uiScale).toBe(1.5);
+
+    windowSize(1920, 1080);
+    expect(slider).toHaveValue("1.5");
   });
 
   // T-0739: one click puts every window and minimized pill back at its default place.

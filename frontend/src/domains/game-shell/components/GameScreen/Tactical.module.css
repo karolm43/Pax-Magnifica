@@ -1,0 +1,41 @@
+/* Right column over the wheel: Activity on top, a running tactical action under it (T-0867). */
+.side {
+  position: fixed; z-index: var(--z-game-state-overlay); right: calc(var(--edge) - 10px); top: calc(var(--app-header-height) + 10px); bottom: calc(var(--wheel-h) + 38px);
+  width: calc(var(--rc) + 10px); display: flex; flex-direction: column; gap: 8px; pointer-events: none;
+}
+/* The tab of the folded Activity has a row of its own over the action. */
+.side:has([data-fold="away"]) { padding-top: 48px; }
+/* A plate, unlike the log over it: something is being decided here. */
+.act {
+  z-index: 1; /* the log slides away behind it */
+  flex: 0 1 auto; min-height: 0; box-sizing: border-box; display: flex; flex-direction: column; padding: 12px 14px 14px; pointer-events: auto;
+  background: var(--ds-ground); border: 1px solid var(--ds-h28); border-radius: 10px; box-shadow: var(--ds-shadow-lg); color: var(--ds-ink); font: 400 14px/1.4 var(--ds-font-text);
+}
+.act > * { flex: none; }
+.act h2 { display: flex; align-items: center; justify-content: space-between; margin: 0; font: 600 16px/1.4 var(--ds-font-text); color: var(--ds-ink-hi); text-transform: none; letter-spacing: 0; }
+.system { display: flex; align-items: center; gap: 14px; min-height: 84px; margin: 6px 0 12px; }
+.system > img { width: 96px; height: 84px; object-fit: contain; }
+.system > div { min-width: 0; }
+.system b { display: block; font: 600 19px/1.15 var(--ds-font-text); color: var(--ds-ink-hi); }
+.system ul { margin: 5px 0 0; padding: 0; list-style: none; }
+.system li { display: flex; align-items: center; gap: 10px; }
+.system li span { display: inline-flex; align-items: center; gap: 4px; color: var(--ds-ink-hi); }
+.system li img { width: 15px; height: 16px; object-fit: contain; }
+.steps { display: grid; grid-template-columns: repeat(5, 1fr); margin: 0; padding: 12px 0 0; list-style: none; border-top: 1px solid var(--ds-h14); }
+.steps li { position: relative; display: grid; justify-items: center; gap: 5px; color: var(--ds-ink-lo); font-size: 13px; }
+.steps li + li::before { content: ""; position: absolute; top: 12px; right: calc(50% + 17px); left: calc(-50% + 17px); height: 1px; background: var(--ds-h35); }
+.steps i { display: grid; place-items: center; box-sizing: border-box; width: 25px; height: 25px; border: 1px solid var(--ds-h35); border-radius: 50%; font: 600 14px/1 var(--ds-font-text); }
+.steps [data-status="done"] i { border-color: var(--ds-cta); color: var(--ds-cta); }
+.steps :is([data-status="done"], [data-status="skipped"]) + li::before { background: var(--ds-cta); }
+.steps [data-status="active"] { color: var(--ds-ink-hi); font-weight: 600; }
+.steps [data-status="active"] i { background: var(--ds-cta); border-color: var(--ds-cta); color: var(--ds-cta-ink); }
+.slot { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; margin-top: 14px; }
+.slot:empty { display: none; }
+
+/* The unit catalogue needs the height more than the picture does; on a shorter screen the wheel folds to its own
+   bar (`Wheel.module.css`) and the steps take its place. */
+.act:has([data-production]) .system, :global(html[data-lh-max-940]) .system { min-height: 48px; margin: 2px 0 8px; }
+.act:has([data-production]) .system > img, :global(html[data-lh-max-940]) .system > img { width: 56px; height: 48px; }
+:global(html[data-lh-max-1250]) .side:has([data-production]), :global(html[data-lh-max-940][data-act="run"]) .side { bottom: 70px; }
+/* The smallest layouts (the largest UI scale): the step row alone says where the action is. */
+:global(html[data-lh-max-800]) .system { display: none; }

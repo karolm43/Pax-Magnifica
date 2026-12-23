@@ -283,13 +283,6 @@ describe("the dock header never overlaps when squeezed to ~290px (T-0520 attempt
     expect(narrow).not.toMatch(/font-size/);
     expect(narrow).not.toMatch(/data-hand-tab="(actions|secrets|notes)"/);
   });
-
-  it("the queue chip carries data-tone so its label hides like other tools at <=700px", () => {
-    // Without data-tone its "Warfare: queue" label never hid and spilled over the pause button.
-    const chip = readFileSync(resolve(__dirname, "SecondaryQueueChip.tsx"), "utf-8");
-    expect(chip).toContain('data-tone="queue"');
-    expect(dockCss).toMatch(/\.tools :global\(\[data-tone\]\) > span/);
-  });
 });
 
 function renderDock() {
@@ -375,7 +368,7 @@ describe("BottomHandDock: Planets tab (T-0588)", () => {
     localStorage.setItem("ti4_hand_tabs", JSON.stringify({ tabs: ["planets"] }));
     renderDock();
     expect(screen.getAllByRole("tab")).toHaveLength(6);
-    for (const label of ["Planets", "Action cards", "Objectives", "Notes", "Relics", "Techs"]) {
+    for (const label of ["Planets", "Action cards", "Objectives", "Promissory notes", "Relics", "Technologies"]) {
       expect(screen.getByRole("tab", { name: new RegExp(`^${label}`) })).toBeInTheDocument();
     }
     expect(screen.queryByRole("button", { name: "Filter" })).toBeNull();
@@ -579,9 +572,9 @@ describe("BottomHandDock: paying with planets from the hand (T-0589)", () => {
   it("returns to a non-default previous tab on close, unless the player picked another tab while paying", async () => {
     mockDesk.player.planets = ["jord"];
     const first = renderScene({ open: false });
-    fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
+    fireEvent.click(screen.getByRole("tab", { name: /^Promissory notes/ }));
     await waitFor(() =>
-      expect(screen.getByRole("tab", { name: /^Notes/ })).toHaveAttribute(
+      expect(screen.getByRole("tab", { name: /^Promissory notes/ })).toHaveAttribute(
         "aria-selected",
         "true",
       ),
@@ -595,7 +588,7 @@ describe("BottomHandDock: paying with planets from the hand (T-0589)", () => {
     );
     first.rerenderPayment({ open: false });
     await waitFor(() =>
-      expect(screen.getByRole("tab", { name: /^Notes/ })).toHaveAttribute(
+      expect(screen.getByRole("tab", { name: /^Promissory notes/ })).toHaveAttribute(
         "aria-selected",
         "true",
       ),
@@ -628,9 +621,9 @@ describe("BottomHandDock: paying with planets from the hand (T-0589)", () => {
   it("counts a tab switch made in the tab bar as a player change while paying", async () => {
     mockDesk.player.planets = ["jord"];
     const view = renderScene({ open: false });
-    fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
+    fireEvent.click(screen.getByRole("tab", { name: /^Promissory notes/ }));
     await waitFor(() =>
-      expect(screen.getByRole("tab", { name: /^Notes/ })).toHaveAttribute(
+      expect(screen.getByRole("tab", { name: /^Promissory notes/ })).toHaveAttribute(
         "aria-selected",
         "true",
       ),

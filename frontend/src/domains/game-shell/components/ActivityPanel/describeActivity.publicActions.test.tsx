@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { Activity } from "@/api/useBoardEditor";
 import { describeActivity, type ActivityContext } from "./describeActivity";
@@ -31,8 +31,8 @@ function activity(overrides: EntryOverrides): Activity {
   } as unknown as Activity;
 }
 
-function renderEntry(entry: Activity) {
-  const view = describeActivity(entry, ctx);
+function renderEntry(entry: Activity, table: ActivityContext = ctx) {
+  const view = describeActivity(entry, table);
   render(
     <div>
       <h1 data-testid="headline">{view.headline}</h1>
@@ -255,6 +255,28 @@ describe("describeActivity — public actions reach the feed (T-0274)", () => {
     expect(headline).toHaveTextContent("After the agenda is revealed");
     expect(lines).toHaveLength(0);
     expect(headline.textContent).not.toMatch(/auto|manual/i);
+  });
+
+  it.each([
+    ["everyone", ["p1", "p2", "p3"], "Everyone passed · Ships move"],
+    ["everyone but one", ["p2", "p3"], "Everyone but Red passed · Ships move"],
+  ])("a pass of %s is one short line that unfolds to the names (T-0867)", (_who, passers, line) => {
+    const { headline } = renderEntry(
+      activity({
+        kind: "turn",
+        action: "reactions.passed",
+        subject: "Ships move",
+        facts: passers.map((player_id) => ({ type: "reactions_passed", player_id, detail: "Ships move" })),
+      }),
+      { ...ctx, players: { ...ctx.players, p3: { faction: "hacan", color: "yellow", display_name: "Yellow", is_bot: false } } },
+    );
+    const summary = headline.querySelector("summary")!;
+    expect(summary.textContent?.replace(/\s+/g, " ").trim()).toBe(line);
+    const names = screen.getByText("Yellow");
+    expect(summary).not.toContainElement(names);
+    expect(names).not.toBeVisible();
+    fireEvent.click(summary);
+    expect(names).toBeVisible();
   });
 
   it("a single passer renders one name with no comma", () => {

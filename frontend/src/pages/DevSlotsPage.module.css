@@ -64,8 +64,21 @@
 
 /* The real rail is anchored to the right edge by the toolbar; the placeholder must say so itself
    (it rendered at the left edge over the left column, T-0740 shots). */
+/* The room windows keep free on the right (`--activity-w`). */
+:global(:root:has([data-activity-rail]):not(:has([data-fullscreen-overlay]))) {
+  --activity-w: clamp(340px, calc(19vw / var(--ui-scale)), 380px);
+}
+
 .rail {
+  position: fixed;
+  z-index: var(--z-floating-panel);
+  top: max(var(--map-viewport-top), var(--banner-slot-h, 0px));
   right: 0;
+  bottom: 0;
+  display: flex;
+  width: var(--activity-w);
+  background: var(--ds-glass-rail);
+  border-left: 1px solid var(--ds-h22);
   align-items: center;
   justify-content: center;
   padding: 12px;

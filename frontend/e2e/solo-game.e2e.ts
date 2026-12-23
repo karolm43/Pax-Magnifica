@@ -3,7 +3,7 @@
  * Backend E2E żyje przez cały przebieg, ale każdy scenariusz zaczyna NOWĄ grę z menu,
  * więc stan poprzedniego testu nie przeszkadza.
  */
-import { enableSkipShortcuts, expect, startSoloGame, test } from "./fixtures";
+import { enableSkipShortcuts, expect, startSoloGame, strategyPick, test } from "./fixtures";
 
 test("menu startowe ładuje się bez błędów", async ({ page }) => {
   await page.goto("/");
@@ -40,7 +40,7 @@ test("setup przeklikany ręcznie: brama → dom + tajny cel → Ready → cele p
   await setup.getByRole("button", { name: "Begin the Strategy Phase" }).click();
 
   await expect(setup).toBeHidden();
-  await expect(page.getByRole("heading", { name: "Strategy Phase" })).toBeVisible();
+  await expect(strategyPick(page)).toBeVisible();
 });
 
 test("bez opcji w Settings ekran setupu nie ma „Skip setup (random)”", async ({ page }) => {
@@ -55,5 +55,5 @@ test("Skip setup (random) (opcja w Settings) też kończy w fazie strategii", as
   await startSoloGame(page);
   await page.getByRole("button", { name: "Skip setup (random)" }).click();
   await expect(page.getByRole("dialog", { name: "Game setup" })).toBeHidden();
-  await expect(page.getByRole("heading", { name: "Strategy Phase" })).toBeVisible();
+  await expect(strategyPick(page)).toBeVisible();
 });

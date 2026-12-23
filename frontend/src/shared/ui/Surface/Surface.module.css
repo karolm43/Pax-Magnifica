@@ -3,7 +3,7 @@
 /* Fallbacks: a page without a theme class (e.g. /dev/ui) still gets a visible panel. */
 .surface {
   border-radius: var(--ds-radius-md);
-  background: var(--surface-bg, linear-gradient(180deg, var(--ds-ground), var(--ds-ground-2)));
+  background: var(--surface-bg, var(--ds-ground));
   border: var(--surface-border, 1px solid var(--ds-h22));
   position: relative;
   overflow: hidden;

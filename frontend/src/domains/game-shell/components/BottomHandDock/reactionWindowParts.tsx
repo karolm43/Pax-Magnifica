@@ -1,5 +1,6 @@
 import { Tooltip, buttonClass } from "@/ds";
 import type { GameState } from "@/entities/data/types";
+import styles from "./HeldPlayBanner.module.css";
 
 /** Ile sekund dodaje „More time” (RULES.md 54.11, `reaction_window.WAIT_EXTENSION_SECONDS`). */
 export const MORE_TIME_SECONDS = 10;
@@ -23,6 +24,17 @@ export function waitingText(eligible: boolean, extensions: number): string {
  */
 export function bluffProbe(state: GameState | null | undefined): boolean {
   return Boolean(state?.quickReactionWindows) && (state?.reactionJitterSeconds ?? 0) > 0;
+}
+
+/** Head of a banner row, right side: the "Optional" mark of every window that may be passed, and the clock. */
+export function BannerMeta({ deciding, clock }: { deciding: boolean; clock: string | null }) {
+  if (!deciding && clock === null) return null;
+  return (
+    <div className={styles.meta}>
+      {deciding && <span className={styles.tag}>Optional</span>}
+      {clock !== null && <span className={styles.count} aria-label="Seconds left">{clock}</span>}
+    </div>
+  );
 }
 
 /**

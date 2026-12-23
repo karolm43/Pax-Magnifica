@@ -3,6 +3,8 @@ import { ArmadaFleetTokenStack } from "./ArmadaFleetTokenStack";
 import { MahactFleetTokenStack } from "./MahactFleetTokenStack";
 
 type CommandTokenStackProps = {
+  /** The pool these tokens lie in. */
+  name: "Tactic" | "Fleet" | "Strategy";
   count: number;
   colorAlias: string;
   faction: string;
@@ -16,6 +18,7 @@ type CommandTokenStackProps = {
 };
 
 export function CommandTokenStack({
+  name,
   count,
   colorAlias,
   faction,
@@ -51,12 +54,12 @@ export function CommandTokenStack({
   const left = topTokenHeld ? Math.max(0, count - 1) : count;
   return (
     <FleetTokenStackBase
+      name={name}
       label={left}
       baseCount={left}
       colorAlias={colorAlias}
       faction={faction}
       counterType={type}
-      showBlankToken={left === 0}
       topTokenClassName={topTokenClassName}
     />
   );

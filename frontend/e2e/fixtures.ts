@@ -79,6 +79,17 @@ export const test = base.extend<{ errors: string[] }>({
 
 export { expect };
 
+/** T-0867: Settings, Report bug, the host's tools and the like lie in the menu of the top bar. */
+export async function openMenu(page: Page) {
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
+  const menu = page.getByRole("group", { name: "Menu", exact: true });
+  await expect(menu).toBeVisible();
+  return menu;
+}
+
+/** T-0867: the strategy cards lie over the board while they are picked. */
+export const strategyPick = (page: Page) => page.getByRole("list", { name: "Strategy cards" });
+
 /*
  * One backend serves the whole run: a lobby left open by an interrupted scenario would hide
  * "Create lobby" in the next one (the Play screen offers "Return to lobby" instead).

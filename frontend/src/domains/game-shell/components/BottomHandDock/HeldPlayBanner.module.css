@@ -18,15 +18,51 @@
   width: min(560px, calc(calc(100vw / var(--ui-scale)) - 48px));
   max-height: calc(calc(100dvh / var(--ui-scale)) - var(--map-viewport-top, 114px) - 24px);
   overflow-y: auto;
-  padding: 10px 14px;
-  border: 1px solid rgba(255, 90, 90, 0.6);
-  border-radius: 12px;
-  /* Opaque (T-0563 shot check): a red tint over the DS ground, so no scene header reads through. */
-  background:
-    linear-gradient(rgb(var(--ds-sig-danger) / 0.06), rgb(var(--ds-sig-danger) / 0.06)),
-    var(--ds-ground-2);
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55);
+  padding: 14px 12px 10px;
+  /* The surface of every decision window (DecisionFrame), opaque so no scene header reads through. */
+  border: 1px solid var(--ds-h28);
+  border-radius: 10px;
+  background: var(--ds-ground);
+  color: var(--ds-ink-hi);
+  box-shadow: 0 12px 34px rgb(0 0 0 / 0.55);
   font-size: 13px;
+  cursor: grab;
+}
+
+/* The viewer has to answer now: the amber edge of a DecisionFrame reaction window. */
+.banner:not([data-in-row]):has(.tag) {
+  border-color: rgb(250, 204, 21);
+}
+
+.banner[data-dragging] {
+  cursor: grabbing;
+}
+
+/* Out of the flow: a stack stays a plain column of rows. */
+.grip {
+  position: absolute;
+  top: 1px;
+  left: 50%;
+  display: flex;
+  color: var(--ds-ink-lo);
+  transform: translateX(-50%);
+}
+
+.meta {
+  display: flex;
+  flex: none;
+  align-items: center;
+  align-self: flex-start;
+  gap: 8px;
+}
+
+.tag {
+  padding: 1px 8px;
+  font-size: var(--text-data);
+  font-weight: 500;
+  border-radius: 999px;
+  color: var(--ds-ink-lo);
+  box-shadow: inset 0 0 0 1px var(--ds-h28);
 }
 
 /* Both windows live (ReactionBannerStack): one frame, one row per window, held play first. */
@@ -49,7 +85,7 @@
 /* The pause row under a held-play row: a divider (rows portal in mount order, `order` sorts them). */
 .banner[data-stack]:has(> .row[data-order="0"]) > .row[data-order="1"] {
   padding-top: 6px;
-  border-top: 1px solid rgb(255 90 90 / 0.3);
+  border-top: 1px solid var(--ds-h22);
 }
 
 /* Both windows live (T-0563, AG-16): one compact block - tighter rows, one clock (useBannerClock),
@@ -98,11 +134,18 @@
 
 .kicker {
   margin-right: 4px;
-  color: rgb(255 150 150);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
+  color: var(--ds-ink-lo);
+  font-size: var(--text-data);
+  font-weight: 500;
+}
+
+/* Head line as in a DecisionFrame: the kind above, the title below. */
+.banner:not([data-in-row]) .kicker {
+  display: block;
+}
+
+.banner:not([data-in-row]):has(.tag) .kicker {
+  color: rgb(250, 204, 21);
 }
 
 /* Direct children only: the nested spans of RecentActivity keep their own styles (T-0424 review). */
@@ -129,10 +172,10 @@
   opacity: 0.9;
 }
 
-/* Clock and buttons: beside the text when they fit, otherwise a right-aligned row under it. */
+/* The buttons' own row at the foot, right-aligned like the foot of a DecisionFrame. */
 .side {
   display: flex;
-  flex: 0 1 auto;
+  flex: 1 1 100%;
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
@@ -141,8 +184,13 @@
   margin-left: auto;
 }
 
+.side:empty {
+  display: none;
+}
+
 .count {
-  font-size: 22px;
+  font-size: 18px;
+  line-height: 1.2;
   font-variant-numeric: tabular-nums;
   font-weight: 700;
 }
@@ -157,9 +205,10 @@
   min-height: 100%;
   padding: 2px 12px;
   border: 0;
-  border-left: 3px solid rgb(255 90 90);
+  border-left: 3px solid rgb(250, 204, 21);
   border-radius: 0;
-  background: linear-gradient(90deg, rgb(255 90 90 / 0.2), rgb(255 90 90 / 0.05)), rgb(24 12 16 / 0.96);
+  background: var(--ds-ground);
+  cursor: default;
   box-shadow: none;
   color: var(--ds-ink-hi);
   /* The fixed-slot cap does not apply: the Council row sizes it. */

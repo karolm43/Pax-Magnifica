@@ -10,14 +10,14 @@ export const strategyPick: Guide = {
     !w.winner && !w.setupPending && w.phase === "strategy" && w.myTurn && !w.myCardPicked,
   steps: [
     {
-      text: "Rest the pointer on a card to read it. The primary ability is yours, the secondary one is for the others.",
+      text: "Click a card to read it. The primary ability is yours, the secondary one is for the others.",
       short: "Read the card",
       targets: () => [region(T.strategyCardChoice)],
       done: (w) => w.cardRead || w.myCardPicked,
     },
     {
-      text: "Select a card, then press Take to confirm. Lower numbers act first.",
-      short: "Select a card and confirm",
+      text: "Press Confirm choice in the window of the card you want. Lower numbers act first.",
+      short: "Confirm a card",
       targets: () => [region(T.strategyCardChoice)],
       done: (w) => w.myCardPicked,
     },

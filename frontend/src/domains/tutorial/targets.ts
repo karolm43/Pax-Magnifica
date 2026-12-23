@@ -34,6 +34,8 @@ export const TUTORIAL_TARGETS = {
   sound: "sound",
   chat: "chat",
   mainTabs: "main-tabs",
+  /** The menu button at the top right: it stands for what lies in the closed menu. */
+  menu: "menu",
   objectivesTab: "objectives-tab",
   generalTab: "general-tab",
   playersTab: "players-tab",

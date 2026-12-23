@@ -61,22 +61,11 @@ async function factionDisplayName(page: Page, faction: string): Promise<string> 
   return body.name;
 }
 
-/** Bottom edge of the real top chrome: site header + map tab strip. */
+/** Bottom edge of the top bar with the command tokens that hang below it (T-0867). */
 async function topChromeBottom(page: Page): Promise<number> {
-  return page.evaluate(() => {
-    const parts = [
-      // Scope to the site top bar inside #root (the battle dialog is portaled outside #root).
-      document.querySelector("#root header"),
-      document.querySelector('main [role="tablist"]'),
-    ];
-    const bottoms = parts
-      .filter((element): element is HTMLElement => element instanceof HTMLElement)
-      .map((element) => element.getBoundingClientRect())
-      .filter((rect) => rect.width > 0 && rect.height > 0)
-      .map((rect) => rect.bottom);
-    if (bottoms.length === 0) throw new Error("top chrome not found");
-    return Math.max(...bottoms);
-  });
+  const box = await page.locator("#root header[data-chrome] [aria-label='Command tokens']").boundingBox();
+  if (!box) throw new Error("command tokens not found");
+  return box.y + box.height;
 }
 
 /**
@@ -117,7 +106,7 @@ async function expectSceneUnderChromeAndDock(page: Page, dialog: Locator): Promi
   ).toBeLessThanOrEqual(1);
 }
 
-/** Waits until the top-bar trail shows `label` (the view and game state refresh in turn). */
+/** Waits until the screen says `label` (the view and game state refresh in turn). */
 async function waitForTrail(page: Page, label: string): Promise<void> {
   await expect
     .poll(
@@ -270,7 +259,7 @@ test("one full tactical action: click budget per step, action panel position, sh
     timeout: 30_000,
   });
 
-  const panel = page.getByRole("complementary", { name: "Tactical action" });
+  const panel = page.getByRole("region", { name: "Tactical action" });
 
   // --- ACTIVATION ----------------------------------------------------------------
   await clickTile(page, "ACTIVATION", "101");

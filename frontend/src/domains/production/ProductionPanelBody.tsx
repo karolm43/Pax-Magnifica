@@ -519,7 +519,7 @@ export function ProductionPanelBody({ view }: { view: ProductionBody }) {
           <b>{fmt(cost)}</b>
         </span>
         {view.faction && (
-          <span className={styles.stat}>
+          <span className={styles.stat} data-kind="player">
             <CircularFactionIcon faction={view.faction} size={16} /> {player?.name}
           </span>
         )}
@@ -552,6 +552,16 @@ export function ProductionPanelBody({ view }: { view: ProductionBody }) {
         </div>
       )}
 
+      {/* Trade Convoys (PAX): the note is playable before the first unit of this production. */}
+      <TradeConvoysPrompt playerId={view.playerId} disabled={busy} />
+    </>
+  );
+
+  // Under the units, so the first ship is in view without scrolling.
+  const notes = (
+    <>
+      <FleetPoolWarning extra={queuedShips} extraFighters={queuedFighters} />
+
       <p className={styles.hint}>
         {grant && costCap != null
           ? `${grant.source}: produce any number of units; their combined cost may not exceed ${fmt(costCap)} (the planet's resource value). You still pay the normal cost. Ground forces go on that planet, ships to space. This is optional.`
@@ -566,8 +576,6 @@ export function ProductionPanelBody({ view }: { view: ProductionBody }) {
 
       {/* Technologies active during production (Sarween Tools, AI Development Algorithm...). */}
       <ActiveTechs context="production" faction={view.faction} className={styles.techRow} />
-      {/* Trade Convoys (PAX): the note is playable before the first unit of this production. */}
-      <TradeConvoysPrompt playerId={view.playerId} disabled={busy} />
       {discounts.length > 0 && (
         <div className={styles.discountRow} role="status" aria-label="Cost discounts">
           {discounts.map((d) => (
@@ -582,12 +590,10 @@ export function ProductionPanelBody({ view }: { view: ProductionBody }) {
           </small>
         </div>
       )}
-
-      <FleetPoolWarning extra={queuedShips} extraFighters={queuedFighters} />
     </>
   );
 
-  // The balance and fleet warning stay first. Put the full breakdown after
+  // The balance stays first (and the fleet pool, once it is exceeded). Put the full breakdown after
   // the choices so a long list of producers cannot push the unit grid away.
   const capacity = (
       <section className={styles.panel} aria-label="Production capacity">
@@ -714,7 +720,7 @@ export function ProductionPanelBody({ view }: { view: ProductionBody }) {
       <div ref={catalogue} className={styles.catalogue} role="region" aria-label="Production planning">
       {overview}
       {/* --- Units --- */}
-      <section className={styles.panel} aria-label="Units" {...tutorialTarget("production-units")}>
+      <section className={styles.panel} aria-label="Units" data-units {...tutorialTarget("production-units")}>
         <div className={styles.panelScroll}>
           <h3>Units</h3>
           <h4>Ships · space</h4>
@@ -727,6 +733,8 @@ export function ProductionPanelBody({ view }: { view: ProductionBody }) {
           )}
         </div>
       </section>
+
+      {notes}
 
       {/* --- Funds --- */}
       <section

@@ -1,65 +1,59 @@
-import { Box, Text } from "@/ds";
-import { CommandCounter } from "./CommandCounter";
 import type { ReactNode } from "react";
+import { CommandCounter } from "./CommandCounter";
+import styles from "./FleetTokenStackBase.module.css";
 
 type FleetTokenStackBaseProps = {
+  /** The pool, written under the number: the tactic and the strategy pool hold the same tokens. */
+  name: string;
   label: ReactNode;
   baseCount: number;
   colorAlias: string;
   faction: string;
   counterType?: "command" | "fleet";
-  showBlankToken?: boolean;
-  extraTokens?: ReactNode;
+  /** Tokens that count towards the pool but are not its own (Armada, Mahact's Edict), a little apart. */
+  extraTokens?: ReactNode[];
   topTokenClassName?: string;
 };
 
-/** Horizontal step between stacked tokens. */
-export const FLEET_TOKEN_STEP = 20;
+/** Widest step between two tokens, and how far the last one may lie from the first (map px). */
+const STEP = 20;
+const SPAN = 92;
 
+/** One pool in a player's stat hexagon. The more tokens, the closer they lie, so any pile keeps its width. */
 export function FleetTokenStackBase({
+  name,
   label,
   baseCount,
   colorAlias,
   faction,
   counterType = "fleet",
-  showBlankToken = false,
-  extraTokens,
+  extraTokens = [],
   topTokenClassName,
 }: FleetTokenStackBaseProps) {
+  const own = Array.from({ length: baseCount }, (_, index) => (
+    <CommandCounter
+      key={index}
+      colorAlias={colorAlias}
+      faction={faction}
+      className={index === baseCount - 1 ? topTokenClassName : undefined}
+      type={counterType}
+    />
+  ));
+  const gap = baseCount > 0 && extraTokens.length > 0 ? 1 : 0;
+  const places = baseCount + gap + extraTokens.length;
+  const step = Math.min(STEP, SPAN / Math.max(1, places - 1));
+  const place = (token: ReactNode, index: number) => (
+    <div key={index} className={styles.token} style={{ left: index * step }}>{token}</div>
+  );
+
   return (
-    <Box pos="relative">
-      <Text ff="heading" pos="absolute" left={0} top={0} fz={24} c="white">
-        {label}
-      </Text>
-      <Box pos="relative" style={{ height: 65 }}>
-        {showBlankToken && (
-          <CommandCounter
-            colorAlias="blank"
-            style={{
-              position: "absolute",
-              left: 0,
-              zIndex: 1,
-            }}
-          />
-        )}
-
-        {Array.from({ length: baseCount }).map((_, index) => (
-          <CommandCounter
-            key={`fleet-token-${index}`}
-            colorAlias={colorAlias}
-            faction={faction}
-            className={index === baseCount - 1 ? topTokenClassName : undefined}
-            style={{
-              position: "absolute",
-              left: index * FLEET_TOKEN_STEP,
-              zIndex: index + 1,
-            }}
-            type={counterType}
-          />
-        ))}
-
-        {extraTokens}
-      </Box>
-    </Box>
+    <div className={styles.pool}>
+      <span className={styles.count}><b>{label}</b><small>{name}</small></span>
+      <div className={styles.pile}>
+        {places === 0 && place(<CommandCounter colorAlias="blank" />, 0)}
+        {own.map(place)}
+        {extraTokens.map((token, index) => place(token, baseCount + gap + index))}
+      </div>
+    </div>
   );
 }

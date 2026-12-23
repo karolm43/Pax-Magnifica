@@ -128,6 +128,28 @@ export type ReactionWindowState = {
 };
 
 /**
+ * A REACTION window without a pause whose answer is this player's own pending offer: the Decisions
+ * column shows it with its text and buttons, so the banner does not ask a second time (T-0867).
+ */
+export function reactionAnsweredInColumn(
+  state:
+    | {
+        reactionPause?: unknown;
+        pendingWindow?: { currentResponderId?: string | null } | null;
+        pendingOffers?: readonly { playerId: string }[] | null;
+      }
+    | null
+    | undefined,
+  playerId: string | null | undefined,
+): boolean {
+  if (!playerId || state?.reactionPause) return false;
+  return (
+    state?.pendingWindow?.currentResponderId === playerId &&
+    (state.pendingOffers ?? []).some((offer) => offer.playerId === playerId)
+  );
+}
+
+/**
  * Is a reaction banner open and waiting on THIS player's decision right now? Mirrors the
  * banners' own gate: eligible and not yet passed in the pause/hold, and - for a pause -
  * no play queued yet (after one queued play the banner hides its play buttons, RULES.md

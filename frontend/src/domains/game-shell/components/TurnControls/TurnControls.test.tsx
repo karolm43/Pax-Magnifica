@@ -3,7 +3,7 @@
  * gets the same buttons and hint slot during the action phase; off-turn the buttons
  * are disabled and the hint slot names the turn player ("Turn - <player>").
  */
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -111,6 +111,7 @@ vi.mock("./FactionComponentUseModal", () => ({
 }));
 
 import { TurnControls } from "./TurnControls";
+import { useTurnActions } from "./useTurnActions";
 
 type Seat = Record<string, unknown>;
 
@@ -173,6 +174,30 @@ beforeEach(() => {
   setTurn("red");
   mocks.expeditions = {};
   mocks.setEndTurnHandler.mockClear();
+});
+
+// The wheel shows these on every blocked button (T-0867): the reason must be the real one.
+describe("why an action cannot start now", () => {
+  const why = () => renderHook(() => useTurnActions(), { wrapper: MemoryRouter }).result.current!.why;
+
+  it.each([
+    ["another player's turn", () => setTurn("blue"), "Wait - Blue is taking a turn"],
+    ["another player's tactical action", () => { setTurn("blue"); mocks.gameState.activeSystem = "101"; }, "Wait - Blue is taking a turn"],
+    ["another phase", () => { mocks.gameState.phase = "strategy"; }, "Wait for the Action phase"],
+    ["the own tactical action", () => { mocks.gameState.activeSystem = "101"; }, "Finish your tactical action first"],
+    ["an open secondary", () => { mocks.gameState.pendingWindow = { windowType: "STRATEGY_SECONDARY" }; }, "Wait - every player must decide on the secondary first"],
+    ["an open reaction", () => { mocks.gameState.pendingWindow = { windowType: "REACTION" }; }, "Wait - a reaction window is open"],
+    ["the action already taken", () => setTurn("red", { red: { tookActionThisTurn: true, actionsLeft: 0 } }), "You already acted this turn - End turn instead"],
+  ])("%s", (_, set, reason) => {
+    set();
+    expect(why()).toMatchObject({ activate: reason, strategy: reason, component: reason });
+  });
+
+  it("says what the button does when an action can start", () => {
+    expect(why().activate).toMatch(/^Activate a system/);
+    expect(why().strategy).toMatch(/^Play your strategy card/);
+    expect(why().component).toMatch(/^No component with an action is ready/);
+  });
 });
 
 describe("TurnControls action panel stays the same size off-turn (T-0634)", () => {

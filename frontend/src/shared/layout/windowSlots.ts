@@ -36,6 +36,9 @@ export const WINDOW_SLOTS: readonly WindowSlotId[] = [
   "chess-clock",
 ];
 
+/** The reaction banner remembers its place like a slot, but its default is the top slot above the columns. */
+export type MovableSlotId = WindowSlotId | "reaction";
+
 export type SlotPosition = { x: number; y: number };
 
 /** Key prefix of one slot's saved position: `windowSlot.v1:<slotId>`. */
@@ -106,7 +109,7 @@ export const DECISION_MAY_COVER: readonly WindowSlotId[] = [
 export const WINDOW_SLOT_DECISION_CLASS = "window-slot-decision";
 
 /** localStorage key of one slot's saved position. */
-export function slotStorageKey(slot: WindowSlotId): string {
+export function slotStorageKey(slot: MovableSlotId): string {
   return `${WINDOW_SLOT_KEY_PREFIX}${slot}`;
 }
 
@@ -135,10 +138,10 @@ function parseStoredPosition(raw: string | null): SlotPosition | null {
 
 type Listener = () => void;
 
-const slotListeners = new Map<WindowSlotId, Set<Listener>>();
+const slotListeners = new Map<MovableSlotId, Set<Listener>>();
 const resetListeners = new Set<Listener>();
 
-function notifySlot(slot: WindowSlotId): void {
+function notifySlot(slot: MovableSlotId): void {
   const listeners = slotListeners.get(slot);
   if (!listeners) return;
   for (const listener of [...listeners]) listener();
@@ -148,7 +151,7 @@ function notifySlot(slot: WindowSlotId): void {
  * Subscribe to changes of one slot (a drag finished, a reset cleared it). Returns the
  * unsubscribe function, so a mounted window can react without a reload.
  */
-export function subscribeWindowSlot(slot: WindowSlotId, listener: Listener): () => void {
+export function subscribeWindowSlot(slot: MovableSlotId, listener: Listener): () => void {
   let listeners = slotListeners.get(slot);
   if (!listeners) {
     listeners = new Set();
@@ -170,7 +173,7 @@ export function subscribeWindowPositionsReset(listener: Listener): () => void {
 }
 
 /** The saved position of a slot, or null for the window's default place. */
-export function readSlotPosition(slot: WindowSlotId): SlotPosition | null {
+export function readSlotPosition(slot: MovableSlotId): SlotPosition | null {
   try {
     return parseStoredPosition(localStorage.getItem(slotStorageKey(slot)));
   } catch {
@@ -180,7 +183,7 @@ export function readSlotPosition(slot: WindowSlotId): SlotPosition | null {
 }
 
 /** Save a slot's position (layout px). A failing localStorage only loses persistence. */
-export function writeSlotPosition(slot: WindowSlotId, position: SlotPosition): void {
+export function writeSlotPosition(slot: MovableSlotId, position: SlotPosition): void {
   if (!isPosition(position)) return;
   try {
     localStorage.setItem(slotStorageKey(slot), JSON.stringify(position));
@@ -191,7 +194,7 @@ export function writeSlotPosition(slot: WindowSlotId, position: SlotPosition): v
 }
 
 /** Clear one slot's saved position (back to its default place). */
-export function clearSlotPosition(slot: WindowSlotId): void {
+export function clearSlotPosition(slot: MovableSlotId): void {
   try {
     localStorage.removeItem(slotStorageKey(slot));
   } catch (error) {
@@ -226,7 +229,7 @@ function clearAllStoredPositions(): void {
  */
 export function resetAllWindowPositions(): void {
   clearAllStoredPositions();
-  for (const slot of WINDOW_SLOTS) notifySlot(slot);
+  for (const slot of [...WINDOW_SLOTS, "reaction"] as const) notifySlot(slot);
   for (const listener of [...resetListeners]) listener();
 }
 

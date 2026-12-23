@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PendingWindow, QueuedPlayData, ReactionPauseData } from "@/entities/data/types";
@@ -11,7 +11,6 @@ const offersRef: { current: { id: string; playerId: string; mandatory: boolean; 
   current: [],
 };
 const post = vi.fn<(action: string, actor: string) => void>();
-const decline = vi.fn<(actor: string, offerId: string) => Promise<void>>();
 
 vi.mock("@/api/useGameState", () => ({
   useGameState: () => ({
@@ -27,9 +26,6 @@ vi.mock("@/api/useActionCard", () => ({
   postReactionPause: (action: string, actor: string) => {
     post(action, actor);
   },
-}));
-vi.mock("@/api/useOffers", () => ({
-  useOfferActions: () => ({ accept: vi.fn(), decline }),
 }));
 vi.mock("@/shared/ui/PlayerTag", () => ({
   PlayerTag: ({ playerId }: { playerId: string }) => <span>{playerId}</span>,
@@ -58,8 +54,6 @@ const show = (viewer: string | null, onNeedHand = vi.fn()) =>
 describe("ReactionPauseBanner (RULES.md 54.10–54.11)", () => {
   beforeEach(() => {
     post.mockReset();
-    decline.mockReset();
-    decline.mockResolvedValue(undefined);
     pauseRef.current = null;
     queuedRef.current = [];
     windowRef.current = null;
@@ -234,24 +228,28 @@ const reactionWindow = (over: Partial<PendingWindow> = {}): PendingWindow => ({
 describe("ReactionPauseBanner — REACTION pendingWindow without a pause (T-0707)", () => {
   beforeEach(() => {
     post.mockReset();
-    decline.mockReset();
-    decline.mockResolvedValue(undefined);
     pauseRef.current = null;
     queuedRef.current = [];
     windowRef.current = null;
     offersRef.current = [];
   });
 
-  it("controlled seat: the reaction banner shows the window and Pass declines the optional offer", async () => {
+  // One moment, one window (T-0867): the offer stands in the Decisions column with its own
+  // "Don't use" (OfferNeverAsk.test.tsx covers its decline), so no second window repeats it.
+  it.each([false, true])("controlled seat with its own offer (mandatory: %s): no second window", (mandatory) => {
     windowRef.current = reactionWindow();
-    offersRef.current = [{ id: "of3", playerId: "p1", mandatory: false, label: "Hyperion" }];
+    offersRef.current = [{ id: "of3", playerId: "p1", mandatory, label: "Hyperion" }];
+    show("p1");
+    expect(screen.queryByRole("status", { name: "Reaction window" })).toBeNull();
+  });
+
+  it("controlled seat without an offer in the column: the window says where to decide, with no Pass", () => {
+    windowRef.current = reactionWindow();
     show("p1");
     const banner = screen.getByRole("status", { name: "Reaction window" });
     expect(banner).toHaveTextContent("Player passed");
-    expect(banner).toHaveTextContent("p1");
-    expect(banner).toHaveTextContent("Decisions panel, or pass");
-    fireEvent.click(screen.getByRole("button", { name: "Pass" }));
-    await waitFor(() => expect(decline).toHaveBeenCalledWith("p1", "of3"));
+    expect(banner).toHaveTextContent("Decide on your pending reaction in the Decisions panel");
+    expect(screen.queryByRole("button", { name: "Pass" })).toBeNull();
   });
 
   it("another seat: the window is visible as a neutral wait with no Pass", () => {
@@ -260,15 +258,6 @@ describe("ReactionPauseBanner — REACTION pendingWindow without a pause (T-0707
     show("p2");
     const banner = screen.getByRole("status", { name: "Reaction window" });
     expect(banner).toHaveTextContent("Waiting for reactions");
-    expect(screen.queryByRole("button", { name: "Pass" })).toBeNull();
-  });
-
-  it("a mandatory offer has no Pass, but the window surface is still shown", () => {
-    windowRef.current = reactionWindow();
-    offersRef.current = [{ id: "of3", playerId: "p1", mandatory: true, label: "Hyperion" }];
-    show("p1");
-    const banner = screen.getByRole("status", { name: "Reaction window" });
-    expect(banner).toHaveTextContent("Decide on your pending reaction in the Decisions panel");
     expect(screen.queryByRole("button", { name: "Pass" })).toBeNull();
   });
 

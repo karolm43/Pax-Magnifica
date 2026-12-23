@@ -15,6 +15,8 @@ const SHOTS = "test-results/T-0047";
 test("the training game starts from the menu and the guide leads to the first card", async ({
   page,
 }) => {
+  // A cold Vite transforms the whole game graph first (see board-rotation.e2e.ts).
+  test.setTimeout(180_000);
   mkdirSync(SHOTS, { recursive: true });
 
   // A game in progress: the training start must ask before it replaces this one.
@@ -48,13 +50,14 @@ test("the training game starts from the menu and the guide leads to the first ca
   await expect(setup).toBeHidden();
 
   // The live guide is on by itself: the speaker picks first, and the card explains the pick.
-  await expect(page.getByRole("heading", { name: "Pick a Strategy Card" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Pick a Strategy Card" })).toBeVisible();
   const cards = page.getByRole("list", { name: "Strategy cards" });
-  // T-0518: `data-picked` lives on the card button inside the <li>, not the listitem.
   const firstCard = cards.getByRole("button").first();
-  // Select-then-confirm (T-0427): one press only selects the card; the "Take <card>"
-  // button confirms it, and only then does the server-picked `data-picked` land.
+  // T-0867: a click opens the card's own window; only "Confirm choice" there takes the card.
   await firstCard.click();
-  await page.getByRole("button", { name: /^Take / }).click();
-  await expect(firstCard).toHaveAttribute("data-picked", "true");
+  const window = page.getByRole("dialog", { name: "Leadership" });
+  await expect(window).toBeVisible();
+  await expect(firstCard).not.toHaveAccessibleName(/taken by/);
+  await window.getByRole("button", { name: "Confirm choice" }).click();
+  await expect(firstCard).toHaveAccessibleName(/taken by/);
 });

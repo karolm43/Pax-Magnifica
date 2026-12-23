@@ -6,11 +6,15 @@ import {
   useMemo,
   useRef,
   useState,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
   type ReactNode,
   type Ref,
   type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
+import { IconGripHorizontal } from "@tabler/icons-react";
+import { useDraggablePanel } from "@/hooks/useDraggablePanel";
 import { create } from "zustand";
 import { useDomPresence } from "@/hooks/useDecisionZone";
 import { UI_SCALE_EVENT, clientToLayoutPx } from "@/utils/layoutViewport";
@@ -81,16 +85,36 @@ function BannerFrame({
   const covered = useDomPresence(OTHER_WINDOW);
   const place = covered ? null : slot;
   const own = useRef<HTMLElement | null>(null);
-  useBannerSlotHeight(own, !place);
+  // The player may move it (T-0867); a moved banner gives the top slot back to the other windows.
+  const drag = useDraggablePanel("reaction");
+  const moved = drag.isMoved && !place;
+  useBannerSlotHeight(own, !place && !moved);
+  const dragRef = drag.ref;
   // Stable callback: a new one per render would detach/attach the frame and re-set the stack state.
   const setRef = useCallback(
     (el: HTMLElement | null) => {
       own.current = el;
+      dragRef(el);
       if (typeof frameRef === "function") frameRef(el);
       else if (frameRef) frameRef.current = el;
     },
-    [frameRef],
+    [frameRef, dragRef],
   );
+  const grip = !place && (
+    <span className={styles.grip} title="Drag to move · double-click resets position">
+      <IconGripHorizontal size={14} aria-hidden="true" />
+    </span>
+  );
+  const grab = place
+    ? {}
+    : {
+        onPointerDown: (event: ReactPointerEvent) => {
+          if (!(event.target as HTMLElement).closest("button, a, summary, [role=button]")) drag.onHandlePointerDown(event);
+        },
+        onDoubleClick: (event: ReactMouseEvent) => {
+          if (!(event.target as HTMLElement).closest("button, a, summary, [role=button]")) drag.reset();
+        },
+      };
   // A stack is a region holding one `status` row per window; a lone shell is the status itself.
   const role = stack
     ? ({ role: "region" } as const)
@@ -102,10 +126,16 @@ function BannerFrame({
       data-reaction-banner=""
       data-stack={stack ? "" : undefined}
       data-in-row={place ? "" : undefined}
+      data-draggable-panel={place ? undefined : ""}
+      data-dragging={drag.isDragging || undefined}
+      // Moved or not, it stays under the top bar.
+      style={moved ? { ...drag.style, transform: "none", top: `max(var(--map-viewport-top, 0px), ${drag.style.top}px)` } : undefined}
+      {...grab}
       {...role}
       aria-label={label}
       {...tutorialTarget("reaction-banner")}
     >
+      {grip}
       {children}
     </aside>
   );

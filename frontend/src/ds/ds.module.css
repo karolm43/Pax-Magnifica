@@ -127,23 +127,18 @@
 :where(.modalHeaderDrag) { cursor: grab; user-select: none; touch-action: none; }
 :where(.modalHeaderDrag):active { cursor: grabbing; }
 /*
- * Rama okna = płyta TI (jak nagłówek na scenie wyboru frakcji, styles/tiChrome.css):
- * ścięty lewy górny i prawy dolny róg, obrys bursztynowy z lewej wygasający w prawo
- * (tło `border-box` pod przezroczystą ramką), cienkie przekątne dorysowane pseudo-elementami.
- * clip-path ucina cień zewnętrzny — głębię daje przyciemnione, rozmyte tło (backdrop).
+ * Window frame (T-0867, style D): one flat ground, one hairline, round corners. The accent belongs to
+ * the button inside that is the next step, not to the frame.
  */
 :where(.modal) {
   position: relative;
   pointer-events: auto;
   display: flex; flex-direction: column;
   max-width: 100%; max-height: calc(calc(100dvh / var(--ui-scale)) - 2 * var(--ds-space-md));
-  background:
-    linear-gradient(180deg, var(--ds-ground), var(--ds-ground-2)) padding-box,
-    linear-gradient(100deg, rgb(var(--ti-gold-rgb, var(--ds-cta-rgb)) / 0.5), var(--ds-h28) 38%, var(--ds-h22)) border-box;
-  border: 1px solid transparent;
-  border-radius: var(--ds-radius-xs);
-  clip-path: polygon(var(--ti-cut, 12px) 0, 100% 0, 100% calc(100% - var(--ti-cut, 12px)), calc(100% - var(--ti-cut, 12px)) 100%, 0 100%, 0 var(--ti-cut, 12px));
-  box-shadow: inset 0 1px 0 var(--ds-edge-accent);
+  background: var(--ds-ground);
+  border: 1px solid var(--ds-h28);
+  border-radius: 10px;
+  box-shadow: var(--ds-shadow-lg);
   color: var(--ds-ink);
   overflow: hidden;
   outline: none;
@@ -156,38 +151,9 @@
 :where(.modalFloating) {
   max-height: max(120px, calc(calc(100dvh / var(--ui-scale)) - var(--ds-modal-top, 0px) - var(--hand-dock-clear, 0px) - var(--ds-space-md)));
 }
-:where(.modal)::before, :where(.modal)::after {
-  content: "";
-  position: absolute;
-  z-index: 3;
-  width: var(--ti-cut, 12px);
-  height: var(--ti-cut, 12px);
-  pointer-events: none;
-}
-:where(.modal)::before {
-  top: 0; left: 0;
-  background: linear-gradient(135deg, transparent calc(50% - 0.2px), rgb(var(--ti-gold-rgb, var(--ds-cta-rgb)) / 0.6) calc(50% - 0.2px), rgb(var(--ti-gold-rgb, var(--ds-cta-rgb)) / 0.6) calc(50% + 1.1px), transparent calc(50% + 1.1px));
-}
-:where(.modal)::after {
-  right: 0; bottom: 0;
-  background: linear-gradient(135deg, transparent calc(50% - 1.1px), var(--ds-h28) calc(50% - 1.1px), var(--ds-h28) calc(50% + 0.2px), transparent calc(50% + 0.2px));
-}
 :where(.modal[data-starting-style]), :where(.modal[data-ending-style]) { opacity: 0; transform: translateY(10px) scale(0.985); }
-:where(.modalFull .modal) { max-height: calc(100dvh / var(--ui-scale)); height: calc(100dvh / var(--ui-scale)); border-radius: 0; clip-path: none; }
-:where(.modalFull .modal)::before, :where(.modalFull .modal)::after { content: none; }
-/* Linia akcentu pod nagłówkiem „rysuje się" od lewej przy każdym otwarciu okna. */
+:where(.modalFull .modal) { max-height: calc(100dvh / var(--ui-scale)); height: calc(100dvh / var(--ui-scale)); border: 0; border-radius: 0; }
 :where(.modalHeader) { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--ds-h14); flex: none; }
-:where(.modalHeader)::after {
-  content: "";
-  position: absolute;
-  left: 0; right: 0; bottom: -1px;
-  height: 1px;
-  background: var(--ti-rule, linear-gradient(90deg, rgb(var(--ds-cta-rgb) / 0.7), transparent));
-  transform-origin: left center;
-  animation: ruleDraw 0.5s var(--ds-ease) 0.08s both;
-  pointer-events: none;
-}
-@keyframes ruleDraw { from { transform: scaleX(0); opacity: 0; } to { transform: scaleX(1); opacity: 1; } }
 :where(.modalHeaderActions) { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; flex: none; }
 /* No title and no custom header hosting <WindowControls />: a slim controls row above the body (never a side strip). */
 :where(.modalCorner) { display: flex; justify-content: flex-end; align-items: center; gap: 6px; padding: 6px 8px 0; flex: none; }

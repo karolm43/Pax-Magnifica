@@ -4,7 +4,7 @@
  * Every player click goes through `clickStep(page, step, locator)`, which tags it with the
  * flow step the UI is currently showing (the trail's step/sub-step) and counts it. The
  * helper also takes one screenshot per step into `fuzz_reports/flow/` (git-ignored), reads
- * the current step from the top-bar trail (`nav "Turn steps"`) and records the bounding box
+ * the current step from the screen (`readTrailStep`) and records the bounding box
  * of the tactical action panel. `finishFlow` prints the per-step table and asserts the click
  * budget from `flowBudget.json`; `assertPanelPosition` checks the top-left may not move more
  * than 4 px between two non-battle steps.
@@ -29,13 +29,13 @@ export const FLOW_STEPS = [
 export type FlowStep = (typeof FLOW_STEPS)[number];
 
 /**
- * Visible top-bar trail label each step must show at its shot (read from the trail
- * component / trailSteps.ts; a renamed or reordered sub-step fails the test loudly).
+ * The step the screen must name at each shot (T-0867): the step row of the tactical action, the head of
+ * the invasion scene, or the battle itself. A renamed or reordered step fails the test loudly.
  */
 export const EXPECTED_TRAIL: Record<FlowStep, string> = {
-  ACTIVATION: "Move ships",
-  MOVE_SHIPS: "Move ships",
-  SPACE_CANNON_OFFENSE: "Space cannon offense",
+  ACTIVATION: "Movement",
+  MOVE_SHIPS: "Movement",
+  SPACE_CANNON_OFFENSE: "Space Cannon",
   SPACE_COMBAT: "Space combat",
   INVASION_BOMBARDMENT: "Bombardment",
   INVASION_COMMIT: "Commit ground forces",
@@ -145,23 +145,21 @@ export async function clickStepAt(
   await page.mouse.click(x, y);
 }
 
-/** Current step read from the top-bar trail: `step:Movement`, `substep:Move ships`, ... */
+/** Current step as the screen names it: `battle:Ground combat`, `invasion:Bombardment`, `step:Movement`. */
 export async function readTrailStep(page: Page): Promise<string> {
   return page.evaluate(() => {
-    const nav = document.querySelector('nav[aria-label="Turn steps"]');
-    const current = nav?.querySelector('[aria-current="step"]');
-    if (!current) return "none";
-    const chip = current.querySelector(":scope > span");
-    const label = (chip?.textContent ?? current.textContent ?? "")
-      .replace(/\s+/g, " ")
-      .trim();
-    return `${current.getAttribute("data-kind") ?? "phase"}:${label}`;
+    const battle = document.querySelector("[role='dialog'][aria-label*=' combat:']")?.getAttribute("aria-label");
+    if (battle) return `battle:${battle.split(":")[0]}`;
+    const invasion = document.querySelector("[role='dialog'][aria-label^='Invasion of '] [data-scene-heading] small");
+    if (invasion) return `invasion:${(invasion.textContent ?? "").split(" · ")[0]}`;
+    const step = document.querySelector("[aria-label='Tactical action'] [aria-current='step']");
+    return step ? `step:${step.getAttribute("title") ?? ""}` : "none";
   });
 }
 
-/** Bounding box of the action panel (`aside aria-label="Tactical action"`), or null when folded/absent. */
+/** Bounding box of the action panel (region "Tactical action"), or null when folded/absent. */
 export async function actionPanelBox(page: Page): Promise<PanelBox | null> {
-  const panel = page.getByRole("complementary", {
+  const panel = page.getByRole("region", {
     name: "Tactical action",
     includeHidden: true,
   });
@@ -189,7 +187,7 @@ export async function stepShot(page: Page, step: FlowStep): Promise<void> {
   const label = separator >= 0 ? trail.slice(separator + 1) : trail;
   expect(
     label,
-    `top-bar trail label at ${step} (got "${trail}", expected "${expected}")`,
+    `step named on the screen at ${step} (got "${trail}", expected "${expected}")`,
   ).toBe(expected);
   const file = `${tracker.shotsDir}/${shotName(step)}`;
   await page.screenshot({ path: file });

@@ -47,6 +47,7 @@ import {
 import PlayersTab from "@/domains/game-shell/components/PlayersTab";
 import { PlayerTab } from "@/domains/player/components/PlayerTab/PlayerTab";
 import { TabsControls } from "@/domains/game-shell/components/TabsControls";
+import { TopBar } from "@/domains/game-shell/components/GameScreen/TopBar";
 import { useTabManagement } from "@/domains/tabs/hooks/useTabManagement";
 import GeneralArea from "@/domains/game-shell/components/GeneralArea";
 import { PannableMapView } from "@/domains/game-shell/components/layouts/PannableMapView";
@@ -70,6 +71,7 @@ import { MobileEventsSheet } from "@/domains/game-shell/components/GameEventPane
 import { useSecretHandAccess } from "@/domains/game-shell/components/SecretHand/useSecretHandAccess";
 import { getTableName } from "@/entities/game/playerUtils";
 import { useCleanViewStore } from "@/domains/navigation/cleanView";
+import { useTableView } from "@/domains/navigation/useTableView";
 import { WindowErrorBoundary } from "@/shared/ui/WindowErrorBoundary";
 
 const REQUIRED_VERSION_SCHEMA = 5;
@@ -109,25 +111,16 @@ function GameMapContent() {
 
   const [drawerOpened, setDrawerOpened] = useState(false);
   const [activeTab, setActiveTab] = useState("map");
-  /* Desktop reaches the hand and event log through the floating map toolbar,
-     which phones and the other desktop tabs do not show, so there they get
-     their own entry points and sheets. */
+  // The phone's sheets. The desktop has its hand and log on the game screen and opens the hand sheet over the other pages.
   const { canViewSecretHand } = useSecretHandAccess();
   const isMobile = isMobileDevice();
   const onMapTab = activeTab === "map";
+  const inAreas = useTableView() === "areas";
   const clean = useCleanViewStore((state) => state.clean);
   const [handOpened, setHandOpened] = useState(false);
   const [eventsOpened, setEventsOpened] = useState(false);
   const openHand = canViewSecretHand ? () => setHandOpened(true) : undefined;
   const openEvents = () => setEventsOpened(true);
-  const mobileOpenHand = isMobile ? openHand : undefined;
-  const mobileOpenEvents = isMobile ? openEvents : undefined;
-  /* The desktop rail drops these on the map tab because the floating map toolbar
-     carries them — but a touch device at desktop width has no floating toolbar,
-     so it must keep the rail entry points or events become unreachable. */
-  const railOwnsEvents = !isMobile && onMapTab;
-  const desktopOpenHand = railOwnsEvents ? undefined : openHand;
-  const desktopOpenEvents = railOwnsEvents ? undefined : openEvents;
   // Tabs mount on first visit and then stay mounted (hidden), so switching back
   // to the map doesn't rebuild ~10k components every time.
   const [visitedTabs, setVisitedTabs] = useState(() => new Set(["map"]));
@@ -192,12 +185,17 @@ function GameMapContent() {
 
   return (
     <AppShell header={{ height: APP_HEADER_HEIGHT, collapsed: clean }}>
-      <Box style={{ display: "contents" }} data-chrome>
-        <SiteHeader currentMapId={gameId}>
-          <PaxBadge pax={isPaxGame(data?.cardPool)} />
-          <HeaderGameControls />
-        </SiteHeader>
-      </Box>
+      {/* The desktop has one bar for everything (T-0867); a phone keeps its header and tab strip. */}
+      {isMobile ? (
+        <Box style={{ display: "contents" }} data-chrome>
+          <SiteHeader currentMapId={gameId}>
+            <PaxBadge pax={isPaxGame(data?.cardPool)} />
+            <HeaderGameControls />
+          </SiteHeader>
+        </Box>
+      ) : (
+        <TopBar low={!onMapTab || inAreas} onCards={onMapTab ? undefined : openHand} />
+      )}
 
       <AppShell.Main>
         <Box
@@ -210,10 +208,10 @@ function GameMapContent() {
             h={{ base: "var(--vh-ui)", sm: "calc(var(--vh-ui) - var(--app-header-height))" }}
             keepMounted
           >
-            <Tabs.List className={classes.tabsList} data-chrome>
+            {isMobile && <Tabs.List className={classes.tabsList} data-chrome>
               <Box className={classes.tabGroup} {...tutorialTarget(TUTORIAL_TARGETS.mainTabs)}>
                 {MAIN_TAB_CONFIGS.map((tab) => {
-                  if (tab.hideOnMobile && isMobileDevice()) {
+                  if (tab.hideOnMobile) {
                     return null;
                   }
 
@@ -233,15 +231,13 @@ function GameMapContent() {
               </Box>
               <TabsControls
                 onMenuClick={() => setDrawerOpened(true)}
-                onCardsClick={mobileOpenHand}
-                onEventsClick={mobileOpenEvents}
-                onDesktopCardsClick={desktopOpenHand}
-                onDesktopEventsClick={desktopOpenEvents}
+                onCardsClick={openHand}
+                onEventsClick={openEvents}
                 onTryDecalsClick={() =>
                   window.dispatchEvent(new CustomEvent("toggleTryDecals"))
                 }
               />
-            </Tabs.List>
+            </Tabs.List>}
 
             {/* Map Tab
                 The board, both HUD decks and the floating controls only mount
@@ -434,8 +430,8 @@ function GameMapContent() {
         activeTabs={activeTabs}
         onGameChange={changeTab}
         onRemoveTab={removeTab}
-        onCardsClick={mobileOpenHand}
-        onEventsClick={mobileOpenEvents}
+        onCardsClick={openHand}
+        onEventsClick={openEvents}
       />
 
       {canViewSecretHand && (

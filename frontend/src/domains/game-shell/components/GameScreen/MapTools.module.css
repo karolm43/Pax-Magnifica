@@ -1,0 +1,14 @@
+.tools { position: fixed; z-index: var(--z-zoom-controls); left: var(--tools-x); top: calc(var(--app-header-height) + var(--tools-y)); display: grid; gap: 8px; }
+.tools > div { display: grid; border: 1px solid var(--ds-h28); border-radius: 8px; background: var(--ds-rail); }
+.tools button { position: relative; display: grid; place-items: center; width: 38px; height: 35px; padding: 0; border: 0; background: none; color: var(--ds-ink); font: 400 20px/1 var(--ds-font-text); cursor: pointer; }
+.tools button + button { border-top: 1px solid var(--ds-h14); }
+.tools button:hover { background: var(--ds-h10); color: var(--ds-ink-hi); }
+.tools > .help { justify-self: center; opacity: 0; }
+.tools:is(:hover, :focus-within) > .help, .tools > .help[aria-expanded="true"] { opacity: 1; }
+.tools .fit { font: 500 13px/1 var(--ds-font-text); }
+.tools button > img { width: 24px; height: 22px; object-fit: contain; }
+.tools button[aria-pressed="false"] > :is(img, .skips) { opacity: 0.8; }
+.tools button[aria-pressed="true"] { color: var(--ds-cta-hi); background: rgb(var(--ds-cta-rgb) / 0.24); box-shadow: inset 3px 0 0 var(--ds-cta); }
+.tools [data-tip] { top: 50%; left: calc(100% + 8px); translate: 0 -50%; }
+.skips { display: grid; grid-template-columns: 13px 13px; gap: 1px; }
+.skips img { width: 13px; height: 13px; object-fit: contain; }

@@ -30,7 +30,8 @@
   --slot-gap: var(--ds-hud-gap, 12px);
   /* The folded hand bar (`useHudMetric.ts` fallback of --hand-dock-clear). */
   --slot-dock-reserve: 54px;
-  /* The map tools row at the top of the right column (FloatingMapToolbar). */
+  /* Room at the top of the right column. The desktop game screen has its map tools elsewhere and keeps only the
+     chess clock's height here, or nothing (gameScreen.css). */
   --slot-tools-h: 48px;
 
   /* Vertical band: below the top bar AND below an open banner, above the folded hand. */

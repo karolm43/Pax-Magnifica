@@ -71,6 +71,7 @@ export function useCoachContext(): CoachContext | null {
   const mine = viewer(players, turn, me);
   const myCards = (cards ?? []).filter((c) => mine && c.picked_by === mine.discordId);
   const window = gameState.pendingWindow;
+  const myTurn = turn != null && mine != null && turn.color === mine.color;
   return {
     phase: gameState.phase ?? "unknown",
     setupPending: gameState.setup != null,
@@ -81,11 +82,12 @@ export function useCoachContext(): CoachContext | null {
     round: gameData?.gameRound,
     maxRounds: gameState.maxRounds ?? null,
     turnName: turn ? getPlayerFactionDisplayName(turn) : null,
-    myTurn: turn != null && mine != null && turn.color === mine.color,
+    myTurn,
     /** The player at the screen (`player_id`), for the parts of the tutorial that need it. */
     myId: mine?.discordId ?? null,
     turnIsBot: turn?.controlType === "BOT",
-    myCardPicked: myCards.length > 0,
+    // With two cards each (three or four players) the second pick is a pick like the first.
+    myCardPicked: myCards.length > 0 && !(gameState.phase === "strategy" && myTurn),
     myCardPlayed: myCards.some((c) => c.exhausted),
     passed: mine?.passed === true,
     tookAction: mine?.tookActionThisTurn === true,

@@ -74,9 +74,9 @@ export const TABS: {
   { key: "planets", label: "Planets", tone: "74, 222, 128", icon: IconPlanet },
   { key: "actions", label: "Action cards", tone: "239, 68, 68", icon: IconCards },
   { key: "secrets", label: "Objectives", tone: "239, 68, 68", icon: IconTarget },
-  { key: "notes", label: "Notes", tone: "6, 182, 212", icon: IconTicket },
+  { key: "notes", label: "Promissory notes", tone: "6, 182, 212", icon: IconTicket },
   { key: "relics", label: "Relics", tone: "234, 179, 8", icon: IconDiamond },
-  { key: "techs", label: "Techs", tone: "110, 168, 255", icon: IconCpu },
+  { key: "techs", label: "Technologies", tone: "110, 168, 255", icon: IconCpu },
 ];
 
 export const BACKS: Record<TileKind, string> = {
