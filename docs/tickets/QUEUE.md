@@ -65,6 +65,14 @@ One line per idea: date - what - who asked. Promoted to a ticket only after the 
 - 2026-12-23 - **Before the online beta (blocks T-0844):** at a public table the host account holds two seats, an unnamed seat 1 as
   host and seat 2 as a member, so a real game starts with an empty human seat (backend) - T-0837 Attempt 5, director to ticket.
 - 2026-12-23 - A spectator's "Leave" at a public table opens the LAN lobby list instead of `/lobby` - T-0837 Attempt 5, director to ticket.
+- 2026-12-23 - **Bug, also on `main` (user):** in a payment the planet Ragh is drawn as the promissory note Ragh's Call. Same id `ragh`;
+  `describeOption` (`frontend/src/domains/offers/DecisionPickers.tsx`) guesses a component from the bare value and accepts it when the
+  label equals the id, although the option is a planet (`meta.planet`). Only the look is wrong, the planet is what gets exhausted, no
+  hidden data. Same clash in active sources: planet Emelpar / relic Scepter of Emelpar.
+- 2026-12-23 - **Bug, also on `main` (user):** after an expedition the Expedition button stays active and its window still lets the
+  player pick a slice and a payment. The server refuses a second one (`expedition_block_reason`, R50.1; checked in the user's running
+  game: `canPerform: false`), but `TurnControls/{expeditionButton,useTurnActions}.ts` do not know `performed_by`, and
+  `ExpeditionModal.tsx` disables only the last button.
 - 2026-12-23 - **Bug, also on `main`:** a card whose window passed with the last step (e.g. Blitz during Build; `hold_seq` from
   `src/core/hold_rewind.py:174`, RULES 53.7) is offered in the Decisions column as "Window open now", and Play there answers 422,
   because `frontend/src/domains/offers/AbilityPrompts.tsx:353` opens the form without `seq`; from the hand it works. Decide: pass
