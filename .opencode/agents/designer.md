@@ -62,6 +62,12 @@ permissions:
   - action: edit
     resource: "~/Desktop/pax-game-screen-proto/frontend/**"
     effect: allow
+  - action: edit
+    resource: "~/Desktop/pax-game-screen-proto/docs/tickets/**"
+    effect: allow
+  - action: edit
+    resource: "~/Desktop/pax-game-screen-proto/scripts/ui_refactor_dev.mjs"
+    effect: allow
 ---
 
 # Role
