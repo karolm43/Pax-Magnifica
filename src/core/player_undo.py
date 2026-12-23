@@ -13,6 +13,15 @@ i tylko dopóki cofnięcie niczego nie zdradza ani nie odbiera innym:
   jednostek...) - tego gracz nie cofa sam;
 * krok nie otworzył pauzy ochronnej ani nie trafił w trwającą (inni mogą właśnie reagować).
 
+Solo (``bot_seat.human_seat_count(state) < 2``; user decision 2026-12-23): one Undo returns to
+the state before the player's own last step and takes back the bot moves and the end of the turn
+that came after it. The first dice roll, draw, played card, phase change or still-open pause on
+the way stops it - the anti-cheat stops of hold-rewind do not loosen. In network play only the
+player's own steps count, as before, but a protective window that opened and closed without a
+play no longer blocks (``hold_rewind.empty_closed_pause_steps``): inside such a window only
+pause bookkeeping (pass / wait / release) is crossed - anyone's, including the player's own
+pass - with every anti-cheat check kept, and Undo never restores a state with an open pause.
+
 Cofnięcie = nowa migawka będąca kopią stanu sprzed kroku (``replace_state(branch_from=...)``),
 z zegarem szachowym z teraźniejszości (czas rzeczywisty minął). Migawki cofnięcia
 (``UNDO_LABEL_PREFIX``) są przezroczyste: kolejne Undo sięga do kroku przed nimi, więc gracz może
@@ -29,8 +38,8 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from src.core import hold_rewind
-from src.core.game_state import GameState
+from src.core import bot_seat, hold_rewind
+from src.core.game_state import ControlType, GameState
 from src.core.messages import UNKNOWN_PLAYER_MESSAGE
 
 UNDO_LABEL_PREFIX = "player-undo"
@@ -38,17 +47,35 @@ UNDO_LABEL_PREFIX = "player-undo"
 # reading a chain that still contains them, so an old history undoes correctly.
 _LEGACY_PRESENCE_LABEL = "reaction-settings:presence"
 CHAIN_LIMIT = 24  # ile migawek czytamy (seria cofnięć + krok do cofnięcia z zapasem)
-# Kroki techniczne / systemowe, których gracz nigdy nie cofa (nawet gdy padły w jego żądaniu).
-_BLOCKED_PREFIXES = (
+SOLO_CHAIN_LIMIT = 64  # solo: sięgamy wstecz przez tury botów do własnego ostatniego kroku
+# Steps a solo Undo may never cross: a god-mode patch, a history replace or an earlier
+# hold-rewind is never a bot's ordinary move.
+_HARD_BLOCKED_PREFIXES = (
     "initial",
     "game:new",
     "setup",
     "god-mode",
     "replace",
     "hold-rewind",
-    "reaction-pause",
-    "clock:",
 )
+# Steps the player never undoes as their own last step. Derived from the hard list on purpose:
+# deliberate additions are the pause's own bookkeeping (pass / release commits are nobody's game
+# move) and chess-clock commits. NOT blocked, deliberately:
+# * ``clock:`` as an intervening solo step - a clock-only commit changes no game state and the
+#   restored clock comes from the present anyway, so Undo may cross it (the hard list above);
+# * ``reaction-settings:`` (auto-pass toggles, reaction prefs) - the player's own settings step
+#   stays undoable as before, and a bot's settings step may be crossed solo; the legacy
+#   ``reaction-settings:presence`` snapshot is skipped separately, whoever wrote it;
+# * ``reaction-wait`` ("more time") - needs no entry: it only exists inside a window, where it is
+#   skipped (closed empty, below) or the window itself blocks (still open, or a play in it).
+_BLOCKED_PREFIXES = (*_HARD_BLOCKED_PREFIXES, "reaction-pause", "clock:")
+# Real pause bookkeeping labels (pass commits also carry queued plays, see settle_labels):
+# skipped inside a window that closed empty, whoever wrote them - the player's own included.
+_PAUSE_BOOKKEEPING_PREFIXES = ("reaction-pause:pass:", "reaction-pause:release", "reaction-wait")
+
+
+def _is_pause_bookkeeping(label: str) -> bool:
+    return label.startswith(_PAUSE_BOOKKEEPING_PREFIXES)
 
 
 @dataclass(frozen=True)
@@ -69,6 +96,7 @@ class UndoTarget:
     label: str | None = None  # etykieta cofanego kroku
     undone_seq: int | None = None  # numer cofanego kroku (opis z feedu Activity)
     reason: str | None = None
+    bot_moves: int = 0  # solo: bot steps taken back together with the player's own step
 
 
 def undo_allowed(state: GameState, player_id: str, is_host_seat: bool) -> str | None:
@@ -103,30 +131,75 @@ def _others_changed(prev: GameState, nxt: GameState, player_id: str) -> bool:
     return False
 
 
-def step_block_reason(prev: GameState, step: Step, player_id: str) -> str | None:
-    """Dlaczego gracz NIE może cofnąć kroku ``prev -> step`` (``None`` = może)."""
+def step_block_reason(
+    prev: GameState,
+    step: Step,
+    player_id: str,
+    *,
+    solo: bool = False,
+    pause_transparent: bool = False,
+) -> str | None:
+    """Dlaczego gracz NIE może cofnąć kroku ``prev -> step`` (``None`` = może).
+
+    ``solo`` (one human seat): the turn passing and other (bot) players being affected no longer
+    block - there is nobody else's game to protect; the anti-cheat stops stay.
+    ``pause_transparent``: the step belongs to a protective window that closed without a play in
+    this chain (``hold_rewind.empty_closed_pause_steps``), so the pause aspect does not block.
+    """
     nxt = step.state
     if step.label.startswith(_BLOCKED_PREFIXES):
         return "The last change was not one of your moves"
     if step.author != player_id:
         return "Another player has acted since"
     reason = hold_rewind.is_irreversible_step(prev, nxt)
-    if reason is not None:
+    if reason is not None and not (pause_transparent and reason == hold_rewind.PAUSE_REASON):
         return reason
-    if prev.active_player_id != nxt.active_player_id:
-        return "The turn has passed to another player"
-    if _others_changed(prev, nxt, player_id):
-        return "It affected another player"
-    if nxt.reaction_pause is not None or prev.reaction_pause != nxt.reaction_pause:
+    if not solo:
+        if prev.active_player_id != nxt.active_player_id:
+            return "The turn has passed to another player"
+        if _others_changed(prev, nxt, player_id):
+            return "It affected another player"
+    if not pause_transparent and (
+        nxt.reaction_pause is not None or prev.reaction_pause != nxt.reaction_pause
+    ):
         return "Other players may be reacting to it"
     return None
 
 
-def undo_target(chain: Sequence[Step], player_id: str) -> UndoTarget:
+def _is_bot_seat(state: GameState, player_id: str | None) -> bool:
+    player = state.players.get(player_id) if player_id is not None else None
+    return player is not None and player.control_type is ControlType.BOT
+
+
+def _solo_crossing_reason(prev: GameState, step: Step, current: GameState) -> str | None:
+    """Why a solo Undo may NOT cross this intervening step (``None`` = it may).
+
+    Crossable: ordinary bot moves and system/settle steps (author ``None``) that are clean under
+    ``hold_rewind.is_irreversible_step``. Hard-blocked labels (god-mode, replace, hold-rewind,
+    setup) never cross; a step by anyone who is not a bot seat is another player's step.
+    """
+    if step.label.startswith(_HARD_BLOCKED_PREFIXES):
+        return "The last change was not one of your moves"
+    if step.author is not None and not _is_bot_seat(current, step.author):
+        return "Another player has acted since"
+    return hold_rewind.is_irreversible_step(prev, step.state)
+
+
+def undo_target(
+    chain: Sequence[Step], player_id: str, *, history_truncated: bool = False
+) -> UndoTarget:
     """Ocena Undo gracza: migawka sprzed jego ostatniego (nie-cofnięciowego) kroku albo powód.
 
     Migawki cofnięć (``UNDO_LABEL_PREFIX``) tego gracza są przezroczyste - liczy się krok przed
-    nimi. Cofnięcie cudzego Undo nie wchodzi w grę (autor inny = cudzy krok).
+    nimi. Cofnięcie cudzego Undo nie wchodzi w grę (autor inny = cudzy krok). Steps of a
+    protective window that closed without a play are transparent in both modes — but only the
+    pause clause is lifted: every crossed step still goes through
+    ``hold_rewind.is_irreversible_step`` (dice, draws, reveals, phase change, plays), and in
+    network play only pause bookkeeping (pass / wait / release, anyone's) is skipped.
+    Solo, bot moves and the end of the turn after the player's step are taken back with it
+    (counted in ``bot_moves``, public from the Activity feed). ``history_truncated`` says the
+    reader only loaded the newest steps, so running out of chain means "too far back", not
+    "nothing of yours".
     """
     if not chain:
         return UndoTarget(None, reason="There is no history")
@@ -137,19 +210,87 @@ def undo_target(chain: Sequence[Step], player_id: str) -> UndoTarget:
         return UndoTarget(None, reason="A played card is waiting for a response")
     if current.reaction_pause is not None:
         return UndoTarget(None, reason="Other players may be reacting")
+    solo = bot_seat.human_seat_count(current) < 2
+    segment_cache: dict[int, bool] = {}
+
+    def segment_empty_at(snapshot_index: int) -> bool:
+        """Whether the pause segment holding this snapshot closed empty (lazy, cached)."""
+        if chain[snapshot_index].state.reaction_pause is None:
+            return False
+        first, last, closed = hold_rewind.pause_segment_bounds(
+            lambda i: chain[i].state, snapshot_index, len(chain)
+        )
+        if not closed:
+            return False
+        if first not in segment_cache:
+            segment_cache[first] = not hold_rewind.pause_segment_played(
+                lambda i: chain[i].state, first, last
+            )
+        return segment_cache[first]
+
+    bot_moves = 0
     index = len(chain) - 1
+    anchor: int | None = None
     while index > 0:
-        label = chain[index].label
-        if label == _LEGACY_PRESENCE_LABEL:
+        step = chain[index]
+        if step.label == _LEGACY_PRESENCE_LABEL:
             index -= 1
             continue
-        if not label.startswith(UNDO_LABEL_PREFIX):
+        if step.label.startswith(UNDO_LABEL_PREFIX):
+            if step.author != player_id:
+                return UndoTarget(None, reason="Another player has acted since")
+            index -= 1
+            continue
+        if segment_empty_at(index - 1):
+            # Inside a window that closed without a play. Only the pause clause lifts:
+            # every anti-cheat stop of this step still blocks (a settle can resume a combat
+            # or auto-advance the phase inside the closing commit).
+            reason = hold_rewind.is_irreversible_step(chain[index - 1].state, step.state)
+            if reason is not None and reason != hold_rewind.PAUSE_REASON:
+                return UndoTarget(None, reason=reason)
+            if step.author == player_id:
+                if not _is_pause_bookkeeping(step.label):
+                    anchor = index  # own real step inside the window: the anchor
+                    break
+                # Own pass / "more time" / release in a window that closed EMPTY is skipped
+                # like the others' (decision, attempt 3): alone against bots you close every
+                # window with Pass, and a timer release is written by whichever browser polled
+                # first. The anti-cheat check above already ran for this step, and the
+                # target-state guard below keeps Undo from ever restoring an open pause.
+                index -= 1
+                continue
+            if step.label.startswith(_HARD_BLOCKED_PREFIXES):
+                return UndoTarget(None, reason="The last change was not one of your moves")
+            if not solo:
+                if not _is_pause_bookkeeping(step.label):
+                    return UndoTarget(None, reason="Another player has acted since")
+                index -= 1
+                continue
+            if step.author is not None and not _is_bot_seat(current, step.author):
+                return UndoTarget(None, reason="Another player has acted since")
+            if _is_bot_seat(current, step.author) and not _is_pause_bookkeeping(step.label):
+                bot_moves += 1
+            index -= 1
+            continue
+        if step.author == player_id:
+            anchor = index
             break
-        if chain[index].author != player_id:
+        if not solo:
             return UndoTarget(None, reason="Another player has acted since")
+        reason = _solo_crossing_reason(chain[index - 1].state, step, current)
+        if reason is not None:
+            return UndoTarget(None, reason=reason)
+        if _is_bot_seat(current, step.author):
+            bot_moves += 1
         index -= 1
-    if index == 0:
-        return UndoTarget(None, reason="Nothing of yours to undo")
+    if anchor is None:
+        reason = (
+            "Your last step is too far back to undo"
+            if history_truncated
+            else "Nothing of yours to undo"
+        )
+        return UndoTarget(None, reason=reason)
+    index = anchor
     # A flight plan (RULES.md 32.4) is one declaration committed as several leg snapshots
     # sharing a batch tag - undo it as a whole: step back to the snapshot before its first leg.
     tag = batch_tag(chain[index].label)
@@ -162,22 +303,39 @@ def undo_target(chain: Sequence[Step], player_id: str) -> UndoTarget:
     ):
         first -= 1
     step, prev = chain[index], chain[first - 1]
-    reason = step_block_reason(prev.state, step, player_id)
+    pause_transparent = segment_empty_at(first - 1) or segment_empty_at(first)
+    reason = step_block_reason(
+        prev.state, step, player_id, solo=solo, pause_transparent=pause_transparent
+    )
     if reason is not None:
         return UndoTarget(None, label=step.label, undone_seq=step.seq, reason=reason)
-    return UndoTarget(prev.seq, label=step.label, undone_seq=step.seq)
+    if prev.state.reaction_pause is not None:
+        # Never restore a state with an open pause: rewinding into a live window would
+        # resurrect it (its close already happened and may have been answered).
+        return UndoTarget(
+            None, label=step.label, undone_seq=step.seq,
+            reason="Other players may be reacting",
+        )
+    return UndoTarget(prev.seq, label=step.label, undone_seq=step.seq, bot_moves=bot_moves)
 
 
-def undo(chain: Sequence[Step], player_id: str) -> tuple[GameState, int, str]:
+def undo(
+    chain: Sequence[Step], player_id: str, *, history_truncated: bool = False
+) -> tuple[GameState, int, str]:
     """Stan po cofnięciu, migawka ``branch_from`` i etykieta zatwierdzenia.
 
     Raises:
         ValueError: Cofnięcie niedozwolone (powód w komunikacie).
     """
-    target = undo_target(chain, player_id)
+    target = undo_target(chain, player_id, history_truncated=history_truncated)
     if target.seq is None:
         raise ValueError(f"You cannot undo: {target.reason}.")
-    restored = next(step.state for step in chain if step.seq == target.seq).clone()
+    restored = None
+    for index in range(len(chain) - 1, -1, -1):  # backwards: lazy chains stay cheap
+        if chain[index].seq == target.seq:
+            restored = chain[index].state.clone()
+            break
+    assert restored is not None  # the target came from this chain
     restored.clock = chain[-1].state.clock.model_copy(deep=True)
     label = f"{UNDO_LABEL_PREFIX}:{player_id}:{target.label}"
     return restored, target.seq, label

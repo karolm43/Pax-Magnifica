@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -510,7 +512,9 @@ def test_hold_play_at_current_seq_uses_the_pass_label_when_it_queues(
     })
     assert resp.status_code == 200, resp.text
     labels = [e["label"] for e in client.get("/history").json()["entries"]]
-    assert labels == ["initial", "reaction-pause:pass:p1"]
+    # /history deliberately no longer names who passed (settle_labels.public_label, T-0885):
+    # the label is the anonymous pass either way - and the played card is named nowhere.
+    assert labels == ["initial", "reaction-pause:pass"]
     assert not any("lead_rider" in label for label in labels)
 
 
@@ -682,3 +686,536 @@ def test_crashlanding_space_cannon_losses_are_not_offered_twice(
     system = state.systems["101"]
     unit_ops.remove_units(state, system, "space", "p1", "cruiser", 1, unit_ops.UnitCause.DESTROYED)
     assert state.crash_site is None
+
+
+# ------------------------------------------------------------------ T-0887: closed windows + speed
+
+
+def test_okno_pauzy_zamkniete_bez_zagrania_jest_osiagalne(registry: StaticDataRegistry) -> None:
+    """User decision 2026-12-23: a protective window that closed on its timer without a play is
+    reachable again - snapshots inside it carry ``windowLabel`` and the card plays before it."""
+    from src.core import reaction_pause
+
+    declared = strategic_action.play_strategy_card(_action_state(["coup"]), registry, "p1", 1)
+    declared.rng_seed = 7
+    opened = declared.clone()
+    reaction_pause.sync(opened, registry, now=100.0)
+    assert opened.reaction_pause is not None
+    label = opened.reaction_pause.label
+    waited = opened.clone()
+    assert waited.reaction_pause is not None
+    waited.reaction_pause.seconds += 10.0  # bookkeeping step inside the window ("more time")
+    closed = reaction_pause.release(waited, now=100.0 + 10_000.0)
+    assert closed.reaction_pause is None
+
+    chain = _chain(declared, opened, waited, closed)
+    steps, _limit = hold_rewind.candidates(chain, registry, "p2")
+    by_seq = {s["seq"]: s for s in steps}
+    assert {1, 2, 3} <= set(by_seq)
+    assert by_seq[3]["windowLabel"] == label  # stood inside the now-closed window
+    assert by_seq[2]["windowLabel"] == label
+    assert by_seq[1]["windowLabel"] is None
+    assert hold_rewind.just_passed(chain, registry, "p2") == {"coup": 3}
+
+    new_state, _ = hold_rewind.play_at(chain, registry, "p2", "coup", 1, actor_id="p2")
+    assert new_state.active_player_id == "p2"
+    assert new_state.players["p1"].exhausted_strategy_cards == []
+
+
+def test_okno_pauzy_zamkniete_z_zagraniem_nie_jest_osiagalne(registry: StaticDataRegistry) -> None:
+    """A window closed WITH a play (here: Coup queued in the pause) stays a stop, with the one
+    neutral wording - it says nothing about whose card it was."""
+    from src.core import reaction_pause
+
+    declared = strategic_action.play_strategy_card(_action_state(["coup"]), registry, "p1", 1)
+    declared.rng_seed = 7
+    opened = declared.clone()
+    reaction_pause.sync(opened, registry, now=100.0)
+    assert opened.reaction_pause is not None
+    queued, _ = action_cards.play_action_card(opened, registry, "p2", "coup", actor_id="p2")
+    assert queued.queued_plays and queued.reaction_pause is None
+
+    chain = _chain(declared, opened, queued)
+    steps, limit = hold_rewind.candidates(chain, registry, "p2")
+    assert steps == []
+    assert limit == hold_rewind.PAUSE_REASON
+    assert "coup" not in limit and "queued" not in limit.lower()
+
+
+def test_candidates_nie_oceniaja_calej_reki_na_migawke(
+    registry: StaticDataRegistry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Speed (T-0887): with a 113-card hand and 9 snapshots, candidates run ZERO whole-hand
+    playability evaluations and at most one per-card check per snapshot - the same cards as the
+    whole-hand path gave."""
+    calls = {"whole": 0, "per_card": 0}
+    real_whole = action_cards.playability
+    real_card = action_cards.card_playable
+
+    def counting_whole(*args: object, **kwargs: object) -> object:
+        calls["whole"] += 1
+        return real_whole(*args, **kwargs)  # type: ignore[arg-type]
+
+    def counting_card(*args: object, **kwargs: object) -> object:
+        calls["per_card"] += 1
+        return real_card(*args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(action_cards, "playability", counting_whole)
+    monkeypatch.setattr(action_cards, "card_playable", counting_card)
+
+    filler = ["coup", "stability", "crashlanding", "counterstroke", "sabo1"]
+    hand = ["coup"] + [filler[i % len(filler)] for i in range(112)]
+    assert len(hand) == 113
+    base = _action_state(hand)
+    base.action_card_limit_disabled = True  # the user's 113-card saves play over the limit
+    # Snapshots in the announced-strategic-action window: Coup stands in every one of them.
+    declared = strategic_action.play_strategy_card(base, registry, "p1", 1)
+    states = []
+    for i in range(9):
+        snap = declared.clone()
+        snap.players["p1"].trade_goods = i
+        states.append(snap)
+    chain = _chain(*states)
+    steps, limit = hold_rewind.candidates(chain, registry, "p2")
+    assert calls["whole"] == 0
+    assert calls["per_card"] <= 2 * len(chain)
+    assert limit is None
+    assert [s["seq"] for s in steps] == list(range(9, 0, -1))
+    assert all(any(c["card_id"] == "coup" for c in s["cards"]) for s in steps)
+
+
+# ------------------------------------------------------------------ T-0887 attempt 2
+
+
+def test_ujawnienie_informacji_ukrytej_blokuje_cofanie() -> None:
+    """Attempt 2/3: a reveal is a stop - public reveal counters and private showings alike."""
+    from src.core.game_state import ActionCardReveal, CardReveal
+
+    base = GameState(players=_players(p1=["veto"]))
+
+    voluntary = base.clone()
+    voluntary.action_card_reveal = ActionCardReveal(seq=1, player="p1", cards=["veto"])
+    assert hold_rewind.is_irreversible_step(base, voluntary) == "A card was revealed"
+
+    engine = base.clone()
+    engine.card_reveal = CardReveal(seq=1, player="p1")
+    assert hold_rewind.is_irreversible_step(base, engine) == "A card was revealed"
+
+    relic = base.clone()
+    relic.relic_reveal_seq = 1
+    relic.relic_reveal = {
+        "seq": 1, "playerId": "p1", "relicId": "crown_of_thalnos", "source": "deck",
+    }
+    assert hold_rewind.is_irreversible_step(base, relic) == "A card was revealed"
+
+    empty_deck = base.clone()
+    empty_deck.relic_reveal_seq = 1  # seq rises even when nothing is shown (relics.py)
+    empty_deck.relic_reveal = {
+        "seq": 1, "playerId": "p1", "relicId": None, "source": "deck",
+    }
+    assert hold_rewind.is_irreversible_step(base, empty_deck) is None
+
+    secrets = base.clone()
+    secrets.players["p1"].private.revealed_secrets = {"p2": ["secret1"]}
+    assert hold_rewind.is_irreversible_step(base, secrets) == "A card was revealed"
+
+    peeked = base.clone()
+    peeked.players["p1"].private.agenda_peek = ["revolution"]
+    assert hold_rewind.is_irreversible_step(base, peeked) == "A card was revealed"
+
+
+def _clock_client(
+    registry: StaticDataRegistry, state: GameState, clock: list[float]
+) -> tuple[TestClient, object]:
+    app = create_app(
+        registry=registry, store=EventStore(":memory:"),
+        initial_state=state, now=lambda: clock[0],
+    )
+    return TestClient(app), app.state.ctx.service
+
+
+def _candidates(client: TestClient, player_id: str) -> dict[str, Any]:
+    resp = client.get("/hold/candidates", params={"player_id": player_id})
+    assert resp.status_code == 200, resp.text
+    body: dict[str, Any] = resp.json()
+    return body
+
+
+def test_notka_ta_zamykajaca_okno_nie_jest_pusta(registry: StaticDataRegistry) -> None:
+    """Attempt 2/2, real commit shape: Trade Agreement queues in the replenish pause, closes
+    it and drains in the SAME solo commit - the window is not empty, Hold cannot re-enter it."""
+    from src.core import economy, reaction_pause
+    from src.core.game_state import ControlType
+    from tests.test_promissory_play import _state as _ta_state
+
+    state = _ta_state()
+    state.rng_seed = 7
+    state.players["p1"].control_type = ControlType.BOT  # p2 (the holder) is the only human
+    economy.replenish_commodities(state, "p1")
+    reaction_pause.sync(state, registry, now=100.0)
+    assert state.reaction_pause is not None
+    clock = [100.0]
+    client, service = _clock_client(registry, state, clock)
+    seq_in = service.current_seq()  # type: ignore[attr-defined]
+
+    resp = client.post("/promissory/play", json={
+        "player_id": "p2", "note_id": "red_ta", "actor_id": "p2", "params": {},
+    })
+    assert resp.status_code == 200, resp.text
+    current = service.current_state()  # type: ignore[attr-defined]
+    assert current.reaction_pause is None and current.queued_plays == []
+    assert current.players["p1"].commodities == 0
+    assert "red_ta" in current.players["p1"].private.promissory_notes
+
+    body = _candidates(client, "p2")
+    steps = body["steps"]
+    assert all(s["seq"] > seq_in for s in steps)
+    chain = [Snapshot(seq, label, st) for seq, label, st in service.recent_chain(10)]  # type: ignore[attr-defined]
+    reach, _limit = hold_rewind.reachable_snapshots(chain)
+    assert seq_in not in {item.snapshot.seq for item in reach}
+
+
+def test_quash_zamykajacy_okno_nie_jest_pusty(registry: StaticDataRegistry) -> None:
+    """Attempt 2/2: Quash (faction component) queues in the agenda pause and drains in the
+    closing solo commit - the window held a play, Hold does not re-enter it."""
+    from src.core import reaction_pause
+    from src.core.game_state import ControlType
+    from tests.test_reactions_agenda import DIRECTIVE, LAW, _revealed
+
+    state = _revealed(registry, [LAW, DIRECTIVE], {"p1": ["veto"]})
+    state.players["p1"].faction = "xxcha"
+    state.players["p1"].strategic_cc = 2
+    state.players["p2"].control_type = ControlType.BOT
+    state.players["p3"].control_type = ControlType.BOT
+    reaction_pause.sync(state, registry, now=100.0)
+    assert state.reaction_pause is not None
+    clock = [100.0]
+    client, service = _clock_client(registry, state, clock)
+    seq_in = service.current_seq()  # type: ignore[attr-defined]
+
+    resp = client.post("/faction-component/play", json={
+        "player_id": "p1", "kind": "ability", "component_id": "quash",
+        "actor_id": "p1", "params": {},
+    })
+    assert resp.status_code == 200, resp.text
+    current = service.current_state()  # type: ignore[attr-defined]
+    assert current.queued_plays == []
+    assert current.agenda is not None and current.agenda.agenda_id == DIRECTIVE
+    assert current.players["p1"].strategic_cc == 1
+    # The replacement agenda pauses again (and the first vote window after it): pass each
+    # standing pause closed by its first eligible player.
+    for _ in range(4):
+        standing = service.current_state().reaction_pause  # type: ignore[attr-defined]
+        if standing is None:
+            break
+        resp = client.post(
+            "/reaction-pause/pass", json={"actor_id": standing.eligible[0]},
+        )
+        assert resp.status_code == 200, resp.text
+    assert service.current_state().reaction_pause is None  # type: ignore[attr-defined]
+
+    body = _candidates(client, "p1")
+    steps = body["steps"]
+    assert all(s["seq"] > seq_in for s in steps)
+    chain = [Snapshot(seq, label, st) for seq, label, st in service.recent_chain(10)]  # type: ignore[attr-defined]
+    reach, _limit = hold_rewind.reachable_snapshots(chain)
+    assert seq_in not in {item.snapshot.seq for item in reach}
+    # Directly: the segment is not classified empty (its agenda-deck change would block the
+    # walk anyway; the classification itself is the fail-closed evidence).
+    states = [snap.state for snap in chain]
+    first = next(i for i, snap in enumerate(chain) if snap.seq == seq_in)
+    assert first not in hold_rewind.empty_closed_pause_steps(states)
+
+
+def test_koszt_komponentu_w_zamknietym_oknie_to_gra_a_lapsed_nie() -> None:
+    """Attempt 3/6: an immediate faction-component use whose only trace is its cost
+    (exhausted leader, spent token/trade goods) makes the segment played; a lapsed-offer
+    ability note does not."""
+    from src.core.game_state import ReactionPause
+
+    def segment(first_mutation: Any = None) -> set[int]:
+        def mutate(state: GameState) -> None:
+            if first_mutation is not None:
+                first_mutation(state)
+
+        base = GameState(players=_players())
+        inside = base.clone()
+        inside.reaction_pause = ReactionPause(
+            key="k", event="agenda.revealed", moment="after", label="window",
+            opened_at=0.0, eligible=["p1"],
+        )
+        closed = inside.clone()
+        closed.reaction_pause = None
+        mutate(closed)
+        return hold_rewind.empty_closed_pause_steps([base, inside, closed])
+
+    leader = segment(lambda s: s.players["p1"].leader_states.update({"agent": "exhausted"}))
+    assert 1 not in leader
+    token = segment(lambda s: setattr(s.players["p1"], "strategic_cc", 5))
+    assert 1 not in token
+    goods = segment(lambda s: setattr(s.players["p1"], "trade_goods", 3))
+    assert 1 not in goods
+
+    def lapsed(state: GameState) -> None:
+        state.ability_note_seq = 1
+        state.ability_notes = [{
+            "seq": "1", "player": "p1", "component": "offers:x",
+            "detail": "no legal target", "lapsed": True,
+        }]
+
+    assert 1 in segment(lapsed)
+
+
+def test_zwrocona_kolejkowana_gra_zostaje_pusta() -> None:
+    """Attempt 3/7: a queued play that came back unplayed (card back in hand, queue empty at
+    the close) leaves the segment EMPTY on purpose - classifying it played would tell the
+    table somebody queued (54.17). A still-queued entry at the close is NOT empty."""
+    from src.core.game_state import QueuedPlay, ReactionPause
+
+    base = GameState(players=_players(p1=["lead_rider"]))
+    inside = base.clone()
+    inside.reaction_pause = ReactionPause(
+        key="k", event="agenda.revealed", moment="after", label="window",
+        opened_at=0.0, eligible=["p1"],
+    )
+    queued = inside.clone()
+    queued.queued_plays = [QueuedPlay(
+        player_id="p1", kind="action_card", item_id="lead_rider", params={},
+        window_key="k", event="agenda.revealed", moment="after", seq=1,
+    )]
+    returned = queued.clone()
+    returned.reaction_pause = None
+    returned.queued_plays = []
+    steps = hold_rewind.empty_closed_pause_steps([base, inside, queued, returned])
+    assert steps == {1, 2}
+
+    still_queued = returned.clone()
+    still_queued.queued_plays = queued.queued_plays
+    steps = hold_rewind.empty_closed_pause_steps([base, inside, queued, still_queued])
+    assert 2 not in steps
+
+
+def test_karta_z_cmentarzyska_zamykajaca_okno_nie_jest_pusta(registry: StaticDataRegistry) -> None:
+    """Attempt 2/2: a Salvage Yard rider queues, drains and is PURGED (never discarded) in the
+    closing solo commit - no discard trace, yet the window held a play."""
+    from src.core import reaction_pause
+    from src.core.game_state import ControlType
+    from tests.test_reactions_agenda import DIRECTIVE, LAW, _revealed
+
+    state = _revealed(registry, [LAW, DIRECTIVE], {"p1": ["veto"]})
+    state.players["p1"].controlled_planets = ["garbozia"]
+    state.legendary_cards["garbozia"] = ["lead_rider"]
+    state.players["p2"].control_type = ControlType.BOT
+    state.players["p3"].control_type = ControlType.BOT
+    reaction_pause.sync(state, registry, now=100.0)
+    assert state.reaction_pause is not None
+    clock = [100.0]
+    client, service = _clock_client(registry, state, clock)
+    seq_in = service.current_seq()  # type: ignore[attr-defined]
+
+    resp = client.post("/action-card/play", json={
+        "player_id": "p1", "card_id": "lead_rider", "actor_id": "p1",
+        "params": {"outcome": "for", "tactical": 1, "fleet": 0, "strategic": 2},
+    })
+    assert resp.status_code == 200, resp.text
+    current = service.current_state()  # type: ignore[attr-defined]
+    assert current.reaction_pause is None and current.queued_plays == []
+    assert current.legendary_cards.get("garbozia", []) == []  # purged from the yard
+    assert "lead_rider" not in current.decks.action_card_discard
+
+    body = _candidates(client, "p1")
+    steps = body["steps"]
+    assert all(s["seq"] > seq_in for s in steps)
+
+
+def _agenda_open_client(
+    registry: StaticDataRegistry, hands: dict[str, list[str]]
+) -> tuple[TestClient, object, list[float]]:
+    from src.core import reaction_pause
+    from tests.test_reactions_agenda import DIRECTIVE, LAW, _revealed
+
+    state = _revealed(registry, [LAW, DIRECTIVE], hands)
+    state.rng_seed = 7
+    reaction_pause.sync(state, registry, now=100.0)
+    assert state.reaction_pause is not None
+    clock = [100.0]
+    client, service = _clock_client(registry, state, clock)
+    return client, service, clock
+
+
+def test_hold_gra_w_migawce_zamknietego_okna(registry: StaticDataRegistry) -> None:
+    """Attempt 2/8: a window that closed empty (timer release) is on the Hold list with its
+    label, and playing at the snapshot inside it queues there - history branches the release
+    away."""
+    client, service, clock = _agenda_open_client(
+        registry, {"p1": ["lead_rider"], "p3": ["salvage"]}
+    )
+    pause = service.current_state().reaction_pause  # type: ignore[attr-defined]
+    assert pause is not None
+    label, key = pause.label, pause.key
+    seq_in = service.current_seq()  # type: ignore[attr-defined]
+
+    clock[0] = 1000.0
+    resp = client.post("/reaction-pause/release", json={"actor_id": "p1", "key": key})
+    assert resp.status_code == 200 and resp.json()["released"] is True, resp.text
+    assert service.current_state().reaction_pause is None  # type: ignore[attr-defined]
+
+    body = _candidates(client, "p1")
+    steps = body["steps"]
+    inside = [s for s in steps if s["seq"] == seq_in]
+    assert inside and inside[0]["windowLabel"] == label
+
+    resp = client.post("/hold/play", json={
+        "actor_id": "p1", "player_id": "p1", "card_id": "lead_rider", "seq": seq_in,
+        "params": {"outcome": "for", "tactical": 1, "fleet": 0, "strategic": 2},
+    })
+    assert resp.status_code == 200, resp.text
+    current = service.current_state()  # type: ignore[attr-defined]
+    assert [q.item_id for q in current.queued_plays] == ["lead_rider"]
+    assert current.reaction_pause is not None
+    seqs = [e["seq"] for e in client.get("/history").json()["entries"]]
+    assert seq_in in seqs and service.current_seq() not in (seq_in,)  # type: ignore[attr-defined]
+    assert len(seqs) == 2  # initial + the branched queue commit; the release is gone
+
+
+@pytest.mark.parametrize(
+    ("kind", "expected_limit"),
+    [
+        ("dice", "Dice were rolled"),
+        # A draw changes a hand inside the segment: fail-closed play evidence, so the walk
+        # stops at the close with the neutral pause wording instead of crossing.
+        ("draw", hold_rewind.PAUSE_REASON),
+        ("round", "The game phase changed"),
+    ],
+)
+def test_anticheat_w_kroku_zamykajacym_blokuje_hold(
+    registry: StaticDataRegistry, kind: str, expected_limit: str
+) -> None:
+    """Attempt 2/1+8: a dice roll, a draw or a round change committed while the window stands
+    (here through the service commit, then a timer release) still blocks Hold - transparency
+    lifts only the pause clause."""
+    client, service, clock = _agenda_open_client(
+        registry, {"p1": ["lead_rider"], "p3": ["salvage"]}
+    )
+    seq_in = service.current_seq()  # type: ignore[attr-defined]
+    bad = service.current_state().clone()  # type: ignore[attr-defined]
+    if kind == "dice":
+        bad.rng_counter += 1
+    elif kind == "draw":
+        bad.players["p3"].private.action_cards = [*bad.players["p3"].private.action_cards, "veto"]
+    else:
+        bad.round_number += 1
+    service.replace_state(bad, label=f"test:{kind}", settle=False)  # type: ignore[attr-defined]
+    pause = service.current_state().reaction_pause  # type: ignore[attr-defined]
+    assert pause is not None
+    clock[0] = 1000.0
+    resp = client.post("/reaction-pause/release", json={"actor_id": "p1", "key": pause.key})
+    assert resp.status_code == 200 and resp.json()["released"] is True, resp.text
+
+    body = _candidates(client, "p1")
+    steps = body["steps"]
+    assert all(s["seq"] > seq_in for s in steps)
+    assert body["limitReason"] == expected_limit
+
+
+def test_ujawnienie_w_oknie_blokuje_hold(registry: StaticDataRegistry) -> None:
+    """Attempt 2/3+8: a reveal committed inside the window (real core reveal + service commit)
+    blocks Hold even though the window later closes empty."""
+    from src.core import card_draw
+
+    client, service, clock = _agenda_open_client(
+        registry, {"p1": ["lead_rider"], "p3": ["salvage"]}
+    )
+    seq_in = service.current_seq()  # type: ignore[attr-defined]
+    revealed = card_draw.reveal_action_cards(
+        service.current_state(), "p1", ["lead_rider"]  # type: ignore[attr-defined]
+    )
+    service.replace_state(revealed, label="action-card:reveal")  # type: ignore[attr-defined]
+    pause = service.current_state().reaction_pause  # type: ignore[attr-defined]
+    assert pause is not None
+    clock[0] = 1000.0
+    resp = client.post("/reaction-pause/release", json={"actor_id": "p1", "key": pause.key})
+    assert resp.status_code == 200 and resp.json()["released"] is True, resp.text
+
+    body = _candidates(client, "p1")
+    steps = body["steps"]
+    assert all(s["seq"] > seq_in for s in steps)
+    # The reveal is fail-closed play evidence inside the segment: the walk stops at the close
+    # with the neutral wording and never crosses the reveal step (unit reason pinned in
+    # test_ujawnienie_informacji_ukrytej_blokuje_cofanie).
+    assert body["limitReason"] == hold_rewind.PAUSE_REASON
+
+
+# ------------------------------------------------------------------ T-0887 attempt 3
+
+
+def test_hold_candidates_nie_nazywaja_pasujacego(registry: StaticDataRegistry) -> None:
+    """Attempt 3/5: /hold/candidates labels go through public_label like /history - no step
+    or nextLabel names who passed."""
+    client, service, clock = _agenda_open_client(
+        registry, {"p1": ["lead_rider"], "p3": ["salvage"]}
+    )
+    resp = client.post("/reaction-pause/pass", json={"actor_id": "p3"})
+    assert resp.status_code == 200, resp.text
+
+    body = _candidates(client, "p1")
+    labels = [s["label"] for s in body["steps"]] + [s["nextLabel"] for s in body["steps"]]
+    assert not any(label and label.endswith(":p3") for label in labels)
+    assert "reaction-pause:pass" in labels
+
+
+def _drain_until_quiet(client: TestClient, service: Any, clock: list[float]) -> None:
+    """Release/pass standing pauses (advancing the clock) until the queue is empty."""
+    for _ in range(8):
+        current = service.current_state()
+        if current.reaction_pause is None and not current.queued_plays:
+            return
+        if current.reaction_pause is not None:
+            clock[0] += 1000.0
+            actor = current.reaction_pause.eligible[0]
+            resp = client.post(
+                "/reaction-pause/release",
+                json={"actor_id": actor, "key": current.reaction_pause.key},
+            )
+            if resp.status_code == 200 and resp.json().get("released"):
+                continue
+            resp = client.post("/reaction-pause/pass", json={"actor_id": actor})
+            assert resp.status_code == 200, resp.text
+        else:
+            # A queued play waits behind a settled state: settle one real step via service.
+            service.replace_state(current.clone(), label="test:settle")
+    current = service.current_state()
+    assert current.reaction_pause is None and current.queued_plays == []
+
+
+def test_zwrocona_gra_niewidoczna_dla_innych(registry: StaticDataRegistry) -> None:
+    """Attempt 3/7: p2's rider queues and comes back unplayed (p1's queued Veto lands first
+    and discards the agenda). For the third player p3, Hold candidates and the Undo verdict
+    are byte-identical to the same game where p2 simply passed."""
+    rider_params = {"outcome": "for", "tactical": 1, "fleet": 0, "strategic": 2}
+    answers = []
+    for mode in ("queue", "pass"):
+        client, service, clock = _agenda_open_client(
+            registry, {"p1": ["veto"], "p2": ["lead_rider"], "p3": ["salvage"]}
+        )
+        if mode == "queue":
+            resp = client.post("/action-card/play", json={
+                "player_id": "p2", "card_id": "lead_rider", "actor_id": "p2",
+                "params": rider_params,
+            })
+        else:
+            resp = client.post("/reaction-pause/pass", json={"actor_id": "p2"})
+        assert resp.status_code == 200, resp.text
+        resp = client.post("/action-card/play", json={
+            "player_id": "p1", "card_id": "veto", "actor_id": "p1", "params": {},
+        })
+        assert resp.status_code == 200, resp.text
+        _drain_until_quiet(client, service, clock)
+        current = service.current_state()  # type: ignore[attr-defined]
+        assert "veto" in current.decks.action_card_discard  # Veto landed in both games
+        assert "lead_rider" in current.players["p2"].private.action_cards  # rider back/kept
+        answers.append((
+            client.get("/hold/candidates", params={"player_id": "p3"}).text,
+            client.get("/undo/mine", params={"player_id": "p3"}).text,
+        ))
+    assert answers[0] == answers[1]

@@ -17,7 +17,7 @@ bieżącej; zapis historii robi ``api/state_service`` (``replace_state(branch_fr
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from contextlib import nullcontext
 from dataclasses import dataclass
 from typing import Any
@@ -31,6 +31,9 @@ from src.core.registry import StaticDataRegistry
 MAX_REWIND_STEPS = 8  # decyzja użytkownika: najwyżej 8 kroków wstecz
 CHAIN_LIMIT = MAX_REWIND_STEPS + 2  # tyle migawek czytamy ze stosu (+1 do wykrycia limitu)
 REWIND_LABEL_PREFIX = "hold-rewind"  # etykieta zatwierdzenia po cofnięciu (zakaz kolejnego)
+# One neutral wording for every protective-pause stop (pass and queued play alike, 54.17):
+# it must never reveal that a play was queued in the pause.
+PAUSE_REASON = "Inside a protective reaction pause"
 
 
 @dataclass(frozen=True)
@@ -51,12 +54,48 @@ class Reachable:
     steps_back: int
 
 
+def _revealed_between(prev: GameState, nxt: GameState) -> bool:
+    """Whether hidden information was shown in this step (T-0887 attempt 2).
+
+    The public reveal counters (``action_card_reveal`` / ``card_reveal`` / ``relic_reveal_seq``)
+    grow with every reveal, and the private showings (``revealed_secrets`` — another player's
+    secret objectives shown to one player; ``agenda_peek`` — the top/bottom of the agenda deck
+    shown to its owner) change hands. Knowledge once shown cannot be unshown by rewinding.
+    """
+
+    def seq_of(reveal: object) -> int:
+        seq = getattr(reveal, "seq", 0)
+        return int(seq) if isinstance(seq, int) else 0
+
+    relic_shown = isinstance(nxt.relic_reveal, dict) and nxt.relic_reveal.get("relicId") is not None
+    if (
+        seq_of(prev.action_card_reveal) != seq_of(nxt.action_card_reveal)
+        or seq_of(prev.card_reveal) != seq_of(nxt.card_reveal)
+        # An empty relic deck also raises the seq while showing nothing (relics.record_reveal
+        # with relic=None): only an actual shown relic is a stop.
+        or (prev.relic_reveal_seq != nxt.relic_reveal_seq and relic_shown)
+    ):
+        return True
+    for player_id, player in nxt.players.items():
+        before = prev.players.get(player_id)
+        if before is None:
+            continue
+        if (
+            player.private.revealed_secrets != before.private.revealed_secrets
+            or player.private.agenda_peek != before.private.agenda_peek
+            or player.private.agenda_peek_bottom != before.private.agenda_peek_bottom
+        ):
+            return True
+    return False
+
+
 def is_irreversible_step(prev: GameState, nxt: GameState) -> str | None:
     """Powód, dla którego krok ``prev -> nxt`` blokuje cofanie za siebie (``None`` = czysty).
 
     Blokują: rzut kośćmi (licznik RNG / rzutów na stół), zmiana talii (dobranie, tasowanie,
     podgląd) albo stosu odrzuconych kart akcji (zagranie karty, wcześniejszy hold-rewind),
-    dobranie karty do ręki, zmiana fazy lub rundy, trwający ``held_play``.
+    dobranie karty do ręki, zmiana fazy lub rundy, ujawnienie informacji ukrytej,
+    trwający ``held_play``.
     """
     if (
         prev.rng_seed != nxt.rng_seed
@@ -81,6 +120,8 @@ def is_irreversible_step(prev: GameState, nxt: GameState) -> str | None:
         ]
         if gained:
             return "A player drew a card"
+    if _revealed_between(prev, nxt):
+        return "A card was revealed"
     skimmed = any(  # Data Skimmer takes discards instead of the pile (RULES.md 62.29)
         player.skimmed_action_cards
         != (prev.players[pid].skimmed_action_cards if pid in prev.players else [])
@@ -98,8 +139,155 @@ def is_irreversible_step(prev: GameState, nxt: GameState) -> str | None:
     # Attempt 5/blocker 1: ONE neutral wording for both cases - the reason reaches every
     # seat (candidates limitReason, play 422), so it must not reveal that a play queued.
     if prev.queued_plays != nxt.queued_plays or prev.reaction_pause is not None:
-        return "Inside a protective reaction pause"
+        return PAUSE_REASON
     return None
+
+
+StateAt = Callable[[int], GameState]
+
+
+def pause_segment_bounds(
+    at: StateAt, index: int, count: int
+) -> tuple[int, int, bool]:
+    """``(first, last, closed)`` of the pause segment holding snapshot ``index``.
+
+    A segment is a run of snapshots sharing one ``reaction_pause`` key; ``closed`` says a
+    snapshot after the run exists in the chain (the window is no longer open at the present).
+    ``at`` fetches snapshot states by index (a lazy loader is fine - only the segment's states
+    are fetched).
+    """
+    pause = at(index).reaction_pause
+    assert pause is not None
+    first = index
+    while first > 0:
+        before = at(first - 1).reaction_pause
+        if before is None or before.key != pause.key:
+            break
+        first -= 1
+    last = index
+    while last + 1 < count:
+        following = at(last + 1).reaction_pause
+        if following is None or following.key != pause.key:
+            break
+        last += 1
+    return first, last, last + 1 < count
+
+
+def _step_shows_a_play(prev: GameState, nxt: GameState) -> bool:
+    """Fail-closed evidence that something was PLAYED in a pause step (T-0887 attempt 2).
+
+    A queued play that queues, closes the pause and drains inside one commit leaves no queue
+    and no ``pause.played`` mark behind, and a promissory note, a faction component or a Salvage
+    Yard card (purged, never discarded) may not touch the action discard pile at all. So the
+    test reads every public trace such a resolution leaves: every deck, the yard's legendary
+    cards, held plays, hands (a play takes a card or note out of a hand), component costs
+    (tokens, trade goods, exhausted leaders/technologies), the queued-resolution ability notes
+    (``queued_resolved``, ``queued_plays._note_resolved``) and any other new ability note except
+    the settled-close pass record and lapsed-offer notes. When in doubt the step shows a play
+    and the window is NOT empty.
+
+    Deliberately NOT evidence: the queue itself changing. A queued play that came back
+    UNPLAYED (returned to hand at the drain) leaves the segment empty on purpose - the card is
+    back in the hand, and classifying/refusing on the queue change would tell the table that
+    somebody queued something in the window (54.17). A queued play that LANDED is caught by
+    its drain traces (discard, hands, decks, costs, resolution notes), and one still pending
+    at the close is caught by :func:`pause_segment_played`'s closing-snapshot check.
+    """
+    if prev.decks.model_dump() != nxt.decks.model_dump():
+        return True
+    if prev.legendary_cards != nxt.legendary_cards:
+        return True
+    if (
+        prev.held_play != nxt.held_play
+        or prev.released_hold_window_key != nxt.released_hold_window_key
+    ):
+        return True
+    if prev.queued_play_passes != nxt.queued_play_passes:
+        return True
+    if _revealed_between(prev, nxt):
+        return True
+    for player_id in set(prev.players) | set(nxt.players):
+        before, after = prev.players.get(player_id), nxt.players.get(player_id)
+        if before is None or after is None:
+            return True
+        if sorted(after.private.action_cards) != sorted(before.private.action_cards):
+            return True
+        if sorted(after.private.promissory_notes) != sorted(before.private.promissory_notes):
+            return True
+        if after.skimmed_action_cards != before.skimmed_action_cards:
+            return True
+        # Component costs: an immediate faction-component use may leave ONLY its cost behind
+        # (exhausted leader/technology/breakthrough, a spent token or trade goods).
+        if (
+            after.strategic_cc != before.strategic_cc
+            or after.tactical_cc != before.tactical_cc
+            or after.fleet_cc != before.fleet_cc
+            or after.trade_goods != before.trade_goods
+            or after.leader_states != before.leader_states
+            or after.leader_trade_goods != before.leader_trade_goods
+            or after.breakthrough_exhausted != before.breakthrough_exhausted
+            or after.exhausted_technologies != before.exhausted_technologies
+            or after.exhausted_relics != before.exhausted_relics
+        ):
+            return True
+    if nxt.ability_note_seq != prev.ability_note_seq:
+        fresh = [
+            entry
+            for entry in nxt.ability_notes
+            if isinstance(entry.get("seq"), str)
+            and entry["seq"].isdigit()
+            and int(entry["seq"]) > prev.ability_note_seq
+        ]
+        gained = nxt.ability_note_seq - prev.ability_note_seq
+        if len(fresh) < gained or any(
+            # A lapsed-offer note is bookkeeping, not a play in this window.
+            not entry.get("lapsed")
+            and (entry.get("component") != "reactions:passed" or entry.get("queued_resolved"))
+            for entry in fresh
+        ):
+            return True
+    return False
+
+
+def pause_segment_played(at: StateAt, first: int, last: int) -> bool:
+    """Whether any play landed in pause snapshots ``first..last`` or their closing step."""
+    for step in range(first, last + 1):
+        inside = at(step).reaction_pause
+        if inside is not None and inside.played:
+            return True
+        if _step_shows_a_play(at(step), at(step + 1)):
+            return True
+    # A play still QUEUED at the close has not landed and not returned: crossing the segment
+    # would silently drop it, so the window is not empty. (Returned plays are gone from the
+    # closing snapshot and stay empty on purpose - see _step_shows_a_play.)
+    key = at(first).reaction_pause.key  # type: ignore[union-attr]
+    return any(entry.window_key == key for entry in at(last + 1).queued_plays)
+
+
+def empty_closed_pause_steps(states: Sequence[GameState]) -> set[int]:
+    """Step indices (``states[i] -> states[i + 1]``) inside a protective pause that has CLOSED
+    in this chain without any play (user decision 2026-12-23, T-0887).
+
+    A pause segment is a run of snapshots sharing one ``reaction_pause`` key. When the run is
+    followed by a snapshot after its close, and no step inside the run or the closing step shows
+    a play (fail-closed, :func:`pause_segment_played`), the whole run - passes, waits and the
+    close - is transparent to rewinding and to player Undo: the window may be reached again. A
+    segment still OPEN at the end of the chain stays opaque (a pass and a queued play inside it
+    must stay indistinguishable, 54.17), and so does a segment that closed with a play. The
+    anti-cheat checks of :func:`is_irreversible_step` (dice, draws, phase, plays, reveals,
+    ``held_play``) still apply to every step; this set only lifts the pause clause.
+    """
+    transparent: set[int] = set()
+    index = 0
+    while index < len(states):
+        if states[index].reaction_pause is None:
+            index += 1
+            continue
+        first, last, closed = pause_segment_bounds(states.__getitem__, index, len(states))
+        index = last + 1
+        if closed and not pause_segment_played(states.__getitem__, first, last):
+            transparent.update(range(first, last + 1))
+    return transparent
 
 
 def reachable_snapshots(chain: Sequence[Snapshot]) -> tuple[list[Reachable], str | None]:
@@ -113,12 +301,15 @@ def reachable_snapshots(chain: Sequence[Snapshot]) -> tuple[list[Reachable], str
     last = len(chain) - 1
     if chain[last].state.held_play is not None:
         return [], "A played card is waiting for a response"
+    transparent = empty_closed_pause_steps([snapshot.state for snapshot in chain])
     found = [Reachable(last, chain[last], 0)]
     for index in range(last - 1, -1, -1):
         steps = last - index
         if steps > MAX_REWIND_STEPS:
             return found, f"Limit of {MAX_REWIND_STEPS} steps back"
         reason = is_irreversible_step(chain[index].state, chain[index + 1].state)
+        if reason == PAUSE_REASON and index in transparent:
+            reason = None  # a protective window that closed without a play may be re-entered
         if reason is None and chain[index + 1].label.startswith(REWIND_LABEL_PREFIX):
             reason = "An earlier hold-rewind"
         if reason is not None:
@@ -144,17 +335,32 @@ def _cards_at(
     player_id: str,
     hand_now: Sequence[str],
 ) -> list[dict[str, Any]]:
-    """Karty hold-rewind z ręki (teraz i w migawce) zagrywalne w migawce ``item``."""
+    """Karty hold-rewind z ręki (teraz i w migawce) zagrywalne w migawce ``item``.
+
+    Cheap path (T-0887): the snapshot's open windows are asked ONCE, and only hand cards whose
+    timing point answers one of them are judged in full (``action_cards.card_playable``, inside
+    the hindsight scope, so a card is still judged by what happened after the snapshot). The old
+    path evaluated the whole hand per snapshot.
+    """
     state = item.snapshot.state
     if player_id not in state.players:
         return []
+    windows = reaction_cards.open_windows(state)
+    if not windows:
+        return []
+    points = {(window.event, window.moment) for window in windows}
+    shortlist: list[str] = []
+    for card_id in dict.fromkeys(hand_now):
+        if not reaction_cards.is_rewindable(registry, card_id):
+            continue
+        spec = reaction_cards.spec_for(registry, card_id)
+        if spec is not None and spec.points and not (set(spec.points) & points):
+            continue
+        shortlist.append(card_id)
     cards: list[dict[str, Any]] = []
     with _scope(chain, item.index):
-        for row in action_cards.playability(state, registry, player_id):
-            card_id = str(row["card_id"])
-            if not row["playable"] or not reaction_cards.is_rewindable(registry, card_id):
-                continue
-            if card_id not in hand_now:
+        for card_id in shortlist:
+            if not action_cards.card_playable(state, registry, player_id, card_id):
                 continue
             definition = registry.catalog.get(ComponentCategory.ACTION_CARD, card_id)
             cards.append(
@@ -217,6 +423,14 @@ def candidates(
         cards = _cards_at(chain, item, registry, player_id, me_now.private.action_cards)
         if cards:
             future = _future_of(chain, item.index)
+            pause = item.snapshot.state.reaction_pause
+            window_label = (
+                pause.label
+                if pause is not None
+                and item.steps_back > 0
+                and (current.reaction_pause is None or current.reaction_pause.key != pause.key)
+                else None
+            )
             steps.append(
                 {
                     "seq": item.snapshot.seq,
@@ -227,6 +441,7 @@ def candidates(
                     "round": item.snapshot.state.round_number,
                     "phase": item.snapshot.state.phase.name.lower(),
                     "stepsBack": item.steps_back,
+                    "windowLabel": window_label,
                     "cards": cards,
                 }
             )

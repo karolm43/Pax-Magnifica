@@ -105,6 +105,7 @@ export function HoldControls({ playerId }: { playerId: string }) {
                   <small>
                     Round {step.round} · {prettifyId(step.phase)} phase
                   </small>
+                  {step.windowLabel && <span>Window: {step.windowLabel}</span>}
                   {step.stepsBack > 0 && (
                     <span>Undoes: {undone(step)}</span>
                   )}

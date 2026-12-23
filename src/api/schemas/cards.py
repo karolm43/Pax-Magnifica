@@ -364,6 +364,8 @@ class PlayerUndoStatus(BaseModel):
     # Etykieta i numer migawki cofanego kroku (front opisuje go wpisem feedu Activity).
     label: str | None = None
     undone_seq: int | None = None
+    # Solo (44.7): ile ruchów botów cofnie się razem z krokiem gracza (informacja jawna).
+    bot_moves: int = 0
 
 
 class PlayerUndoRequest(BaseModel):

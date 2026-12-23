@@ -361,6 +361,35 @@ class EventStore:
                 for r in reversed(rows)
             ]
 
+    def undo_snapshot(
+        self, limit: int
+    ) -> tuple[int | None, list[tuple[int, str, str | None]], GameState | None]:
+        """Consistent (current seq, newest step metas, current state) under ONE lock hold.
+
+        The player-Undo poll reads outside the game lock: seq, state and metas must come from
+        the same instant or a concurrent commit pairs a new label with an old state (T-0887
+        attempt 3). Metas are the newest ``limit`` steps, ascending; their last seq is the
+        current seq by construction. States beyond the current one load lazily by seq.
+        """
+        with self._lock:
+            current = self._current_seq()
+            if current is None:
+                return None, [], None
+            rows = self._conn.execute(
+                "SELECT seq, label, author FROM snapshots"
+                " WHERE seq <= ? ORDER BY seq DESC LIMIT ?",
+                (current, max(1, limit)),
+            ).fetchall()
+            metas = [
+                (
+                    int(r["seq"]),
+                    str(r["label"]),
+                    None if r["author"] is None else str(r["author"]),
+                )
+                for r in reversed(rows)
+            ]
+            return current, metas, self._load(current)
+
     def recent_steps(self, limit: int) -> list[tuple[int, str, str | None, GameState]]:
         """Jak :meth:`recent_chain`, z autorem kroku: ``(seq, label, author, stan)`` rosnąco."""
         with self._lock:

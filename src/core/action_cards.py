@@ -124,84 +124,121 @@ def playability(
     original = state
     for card_id in [*in_hand, *yard]:
         # Salvage Yard cards are judged on a clone where they already lie in the hand.
-        state = _borrowed(original, player_id, card_id) if card_id in yard else original
-        spec = registry.catalog.timing_spec(ComponentRef(ComponentCategory.ACTION_CARD, card_id))
-        # ``reaction`` = karta grana w odpowiedzi na okno (nie ACTION): UI sygnalizuje ją także
-        # przy zwiniętej ręce, bo okno reakcji mija z następnym krokiem gry (RULES.md 54.8).
-        entry: dict[str, Any] = {
-            "card_id": card_id, "playable": False, "reason": None, "implemented": False,
-            "reaction": spec is None or spec.trigger is not TriggerKind.ACTION,
-            "from_planet": card_draw.SALVAGE_YARD_PLANET if card_id in yard else None,
-        }
-        result.append(entry)
-        if card_id in queued_plays.reserved_ids(original, player_id, queued_plays.ACTION_CARD):
-            entry["reason"] = queued_plays.QUEUED_REASON
-            continue
-        if queued_plays.pending_for(original, player_id) is not None:
-            # Attempt 4/fix 8: the pending block applies only when THIS play would itself
-            # queue (its window is in the open pause's group) - a Sabotage answering a held
-            # card (no pause stands) must stay playable, or its owner gets auto-passed.
-            window = reaction_cards.window_for(state, registry, player_id, card_id)
-            if window is not None and queued_plays.target_pause_key(
-                original, window.event, window.moment
-            ) is not None:
-                entry["reason"] = queued_plays.PENDING_REASON
-                continue
-        if (
-            original.reaction_pause is not None
-            and player_id in original.reaction_pause.passed
-        ):
-            # Attempt 5/nit 5: after answering (pass/auto-pass) a would-queue card shows a
-            # private reason instead of offering a drag that would 422.
-            window = reaction_cards.window_for(state, registry, player_id, card_id)
-            if window is not None and queued_plays.target_pause_key(
-                original, window.event, window.moment
-            ) is not None:
-                entry["reason"] = queued_plays.ANSWERED_REASON
-                continue
-        over = hand_limit.over_limit_reason(original, player_id)
-        if over is not None:  # R_action_cards: nadwyżki nie wolno „zagrać do siedmiu”
-            entry["reason"] = over
-            continue
-        if promissory_play.silenced(state, player_id):
-            entry["reason"] = "Political Secret: you cannot play action cards during this agenda."
-            continue
-        banned = forbidden_reason(state, player_id)
-        if banned is not None:
-            entry["reason"] = banned
-            continue
-        if spec is None or spec.trigger is not TriggerKind.ACTION:
-            # Karta reakcji: zagrywalna, gdy silnik ma TERAZ otwarte pasujące okno (RULES.md 53.5).
-            ok, reason, _window = reaction_cards.available(state, registry, player_id, card_id)
-            implemented, inputs = card_inputs(state, registry, player_id, card_id)
-            entry["implemented"] = implemented
-            if state.held_play is not None and not card_hold.is_sabotage(card_id):
-                entry["reason"] = "A played card is waiting for a possible Sabotage."
-            elif state.held_play is not None and not card_hold.may_cancel(
-                state.held_play, player_id
-            ):
-                entry["reason"] = "You can no longer respond to this card."
-            elif not ok:
-                entry["reason"] = reason
-            elif implemented and not _has_legal_choices(inputs):
-                entry["reason"] = "No legal target for this card right now."
-            else:
-                entry["playable"] = True
-            continue
-        try:
-            component_action.play_component_action(
-                state, player_id, card_id, fire_after=False
-            )
-        except ValueError as exc:
-            entry["reason"] = str(exc)
-            continue
+        entry_state = _borrowed(original, player_id, card_id) if card_id in yard else original
+        result.append(
+            _playability_entry(original, entry_state, registry, player_id, card_id, card_id in yard)
+        )
+    return result
+
+
+def _playability_entry(
+    original: GameState,
+    state: GameState,
+    registry: StaticDataRegistry,
+    player_id: str,
+    card_id: str,
+    from_yard: bool,
+) -> dict[str, Any]:
+    """One card's row of :func:`playability` (the single implementation)."""
+    spec = registry.catalog.timing_spec(ComponentRef(ComponentCategory.ACTION_CARD, card_id))
+    # ``reaction`` = karta grana w odpowiedzi na okno (nie ACTION): UI sygnalizuje ją także
+    # przy zwiniętej ręce, bo okno reakcji mija z następnym krokiem gry (RULES.md 54.8).
+    entry: dict[str, Any] = {
+        "card_id": card_id, "playable": False, "reason": None, "implemented": False,
+        "reaction": spec is None or spec.trigger is not TriggerKind.ACTION,
+        "from_planet": card_draw.SALVAGE_YARD_PLANET if from_yard else None,
+    }
+    if card_id in queued_plays.reserved_ids(original, player_id, queued_plays.ACTION_CARD):
+        entry["reason"] = queued_plays.QUEUED_REASON
+        return entry
+    if queued_plays.pending_for(original, player_id) is not None:
+        # Attempt 4/fix 8: the pending block applies only when THIS play would itself
+        # queue (its window is in the open pause's group) - a Sabotage answering a held
+        # card (no pause stands) must stay playable, or its owner gets auto-passed.
+        window = reaction_cards.window_for(state, registry, player_id, card_id)
+        if window is not None and queued_plays.target_pause_key(
+            original, window.event, window.moment
+        ) is not None:
+            entry["reason"] = queued_plays.PENDING_REASON
+            return entry
+    if (
+        original.reaction_pause is not None
+        and player_id in original.reaction_pause.passed
+    ):
+        # Attempt 5/nit 5: after answering (pass/auto-pass) a would-queue card shows a
+        # private reason instead of offering a drag that would 422.
+        window = reaction_cards.window_for(state, registry, player_id, card_id)
+        if window is not None and queued_plays.target_pause_key(
+            original, window.event, window.moment
+        ) is not None:
+            entry["reason"] = queued_plays.ANSWERED_REASON
+            return entry
+    over = hand_limit.over_limit_reason(original, player_id)
+    if over is not None:  # R_action_cards: nadwyżki nie wolno „zagrać do siedmiu”
+        entry["reason"] = over
+        return entry
+    if promissory_play.silenced(state, player_id):
+        entry["reason"] = "Political Secret: you cannot play action cards during this agenda."
+        return entry
+    banned = forbidden_reason(state, player_id)
+    if banned is not None:
+        entry["reason"] = banned
+        return entry
+    if spec is None or spec.trigger is not TriggerKind.ACTION:
+        # Karta reakcji: zagrywalna, gdy silnik ma TERAZ otwarte pasujące okno (RULES.md 53.5).
+        ok, reason, _window = reaction_cards.available(state, registry, player_id, card_id)
         implemented, inputs = card_inputs(state, registry, player_id, card_id)
         entry["implemented"] = implemented
-        if implemented and not _has_legal_choices(inputs):
+        if state.held_play is not None and not card_hold.is_sabotage(card_id):
+            entry["reason"] = "A played card is waiting for a possible Sabotage."
+        elif state.held_play is not None and not card_hold.may_cancel(
+            state.held_play, player_id
+        ):
+            entry["reason"] = "You can no longer respond to this card."
+        elif not ok:
+            entry["reason"] = reason
+        elif implemented and not _has_legal_choices(inputs):
             entry["reason"] = "No legal target for this card right now."
-            continue
-        entry["playable"] = True
-    return result
+        else:
+            entry["playable"] = True
+        return entry
+    try:
+        component_action.play_component_action(
+            state, player_id, card_id, fire_after=False
+        )
+    except ValueError as exc:
+        entry["reason"] = str(exc)
+        return entry
+    implemented, inputs = card_inputs(state, registry, player_id, card_id)
+    entry["implemented"] = implemented
+    if implemented and not _has_legal_choices(inputs):
+        entry["reason"] = "No legal target for this card right now."
+        return entry
+    entry["playable"] = True
+    return entry
+
+
+def card_playable(
+    state: GameState, registry: StaticDataRegistry, player_id: str, card_id: str
+) -> bool:
+    """Whether ONE card is playable now - the per-card form of :func:`playability`.
+
+    Hold-rewind candidates ask this only for the few cards whose timing window is open in a
+    snapshot, instead of evaluating a whole hand per snapshot (T-0887). A card in neither the
+    hand nor the Salvage Yard is simply not playable (absent from the whole-hand rows).
+    """
+    player = state.players.get(player_id)
+    if player is None:
+        raise ValueError(UNKNOWN_PLAYER_MESSAGE)
+    from_yard = (
+        card_id not in player.private.action_cards
+        and card_id in card_draw.salvage_yard_cards(state, player_id)
+    )
+    if card_id not in player.private.action_cards and not from_yard:
+        return False
+    entry_state = _borrowed(state, player_id, card_id) if from_yard else state
+    entry = _playability_entry(state, entry_state, registry, player_id, card_id, from_yard)
+    return bool(entry["playable"])
 
 
 def _play_reaction_card(

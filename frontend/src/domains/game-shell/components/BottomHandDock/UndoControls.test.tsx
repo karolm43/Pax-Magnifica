@@ -49,4 +49,33 @@ describe("UndoControls (RULES.md 44.7)", () => {
     fireEvent.click(screen.getByRole("button", { name: /undo/i }));
     await waitFor(() => expect(post).toHaveBeenCalledWith("p1"));
   });
+
+  it("solo Undo mówi, ile ruchów botów cofnie razem z krokiem (T-0887)", async () => {
+    statusRef.current = {
+      available: true, reason: null, label: "turn:end", undone_seq: 5, bot_moves: 3,
+    };
+    show();
+    const button = screen.getByRole("button", { name: /undo/i });
+    expect(button).toHaveAttribute(
+      "aria-description",
+      "Take back your last step and 3 bot moves",
+    );
+    fireEvent.focus(button);
+    expect(
+      await screen.findByText("Your last step and 3 bot moves can be undone."),
+    ).toBeTruthy();
+  });
+
+  it("podwójne kliknięcie Undo wysyła tylko jedno żądanie (T-0887 attempt 2)", () => {
+    statusRef.current = {
+      available: true, reason: null, label: "turn:end", undone_seq: 5, bot_moves: 1,
+    };
+    post.mockImplementation(() => new Promise<string | null>(() => {}));
+    show();
+    const button = screen.getByRole("button", { name: /undo/i });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(post).toHaveBeenCalledWith("p1");
+  });
 });

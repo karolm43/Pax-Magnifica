@@ -47,6 +47,8 @@ class HoldStep(BaseModel):
     round: int
     phase: str
     stepsBack: int  # noqa: N815
+    # Label of the protective window this snapshot stood in, when it has since closed (53.7).
+    windowLabel: str | None = None  # noqa: N815
     cards: list[HoldCard]
 
 
@@ -73,7 +75,19 @@ async def get_hold_candidates(
         steps, limit = hold_rewind.candidates(_chain(ctx), ctx.registry, player_id)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return HoldCandidatesResponse(steps=[HoldStep(**step) for step in steps], limitReason=limit)
+    public_steps = [
+        {
+            **step,
+            "label": settle_labels.public_label(step["label"]),
+            "nextLabel": (
+                settle_labels.public_label(step["nextLabel"]) if step["nextLabel"] else None
+            ),
+        }
+        for step in steps
+    ]
+    return HoldCandidatesResponse(
+        steps=[HoldStep(**step) for step in public_steps], limitReason=limit
+    )
 
 
 @router.get("/hold/{card_id}/inputs", response_model=ActionCardInputsResponse)

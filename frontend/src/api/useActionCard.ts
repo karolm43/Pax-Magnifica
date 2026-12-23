@@ -426,6 +426,8 @@ export type HoldStep = {
   round: number;
   phase: string;
   stepsBack: number;
+  /** Label of the protective window this step stood in, once it has closed (RULES.md 53.7). */
+  windowLabel?: string | null;
   cards: { card_id: string; name: string; window: string }[];
 };
 
@@ -519,6 +521,8 @@ export type PlayerUndoStatus = {
   reason: string | null;
   label: string | null;
   undone_seq: number | null;
+  /** Solo (RULES.md 44.7): bot moves taken back together with the player's own step. */
+  bot_moves?: number;
 };
 
 export function usePlayerUndo(playerId: string | null) {

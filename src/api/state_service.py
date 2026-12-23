@@ -9,6 +9,7 @@ prawdy, a frontend tylko odzwierciedla rozesłany stan.
 from __future__ import annotations
 
 import logging
+import sqlite3
 import time
 from collections.abc import Callable, Mapping, Sequence
 
@@ -109,6 +110,37 @@ class StateService:
     def recent_steps(self, limit: int) -> list[tuple[int, str, str | None, GameState]]:
         """Ostatnie ``limit`` migawek z autorami kroków (Undo gracza, RULES.md 44.7)."""
         return self._store.recent_steps(limit)
+
+    def undo_snapshot(
+        self, limit: int
+    ) -> tuple[
+        int | None,
+        list[tuple[int, str, str | None]],
+        GameState | None,
+        Callable[[int], GameState | None],
+    ]:
+        """Consistent (seq, metas, state) from one store-lock hold + a loader for older states.
+
+        The loader is bound to the store the snapshot was read from: after "Load game" or a new
+        game the same ``seq`` names a step of another game (T-0887 attempt 4). ``None`` = gone,
+        also as the ``seq`` / state of a read whose store was swapped out and closed under it.
+        """
+        store = self._store
+
+        def load(seq: int) -> GameState | None:
+            try:
+                return store.load(seq)
+            except sqlite3.ProgrammingError:
+                if self._store is store:
+                    raise
+                return None  # the replaced game's file is already closed
+
+        try:
+            return (*store.undo_snapshot(limit), load)
+        except sqlite3.ProgrammingError:
+            if self._store is store:
+                raise
+            return None, [], None, load
 
     def replace_state(
         self,

@@ -41,11 +41,18 @@ export function UndoControls({ playerId }: { playerId: string }) {
   };
 
   const blocked = !available || busy;
+  const botMoves = data?.bot_moves ?? 0;
+  const botText = botMoves > 0 ? ` and ${botMoves} bot move${botMoves === 1 ? "" : "s"}` : "";
   // Opis w dymku (nie w etykiecie): przycisk ma stałą szerokość, pasek ręki się nie rozjeżdża.
   const status = available
     ? what
-      ? <>Will undo: {what}</>
-      : "Your last step can be undone."
+      ? (
+        <>
+          Will undo: {what}
+          {botText}
+        </>
+      )
+      : `Your last step${botText} can be undone.`
     : `Not possible now: ${data?.reason ?? "nothing of yours to undo"}`;
 
   return (
@@ -55,8 +62,9 @@ export function UndoControls({ playerId }: { playerId: string }) {
       maw={300}
       label={
         <ToolHint title="Undo" status={status} tone={available ? "info" : "blocked"}>
-          Takes back your own last step, one at a time. Only while nobody else has acted since,
-          and only before dice, card draws, a played card or a phase change.
+          Takes back your own last step, one at a time. Alone against bots it also takes back
+          the bot moves and the end of the turn after it. Only before dice, card draws, a played
+          card or a phase change.
         </ToolHint>
       }
     >
@@ -69,7 +77,7 @@ export function UndoControls({ playerId }: { playerId: string }) {
         aria-disabled={blocked}
         aria-description={
           available
-            ? "Take back your last step"
+            ? `Take back your last step${botText}`
             : `Undo is not possible: ${data?.reason ?? "nothing of yours to undo"}`
         }
         onClick={() => void undo()}
