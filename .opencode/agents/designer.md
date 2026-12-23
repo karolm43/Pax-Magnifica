@@ -68,6 +68,15 @@ permissions:
   - action: edit
     resource: "~/Desktop/pax-game-screen-proto/scripts/ui_refactor_dev.mjs"
     effect: allow
+  - action: edit
+    resource: "landing/**"
+    effect: allow
+  - action: edit
+    resource: "docs/ONLINE_HOSTING.md"
+    effect: allow
+  - action: edit
+    resource: "C:/Users/Karol/AppData/Local/Temp/opencode/**"
+    effect: allow
 ---
 
 # Role
@@ -130,6 +139,10 @@ You implement one design or animation ticket in `frontend/` (`frontend/src/**`, 
 - Run in `frontend/`: `npx tsc --noEmit -p tsconfig.app.json`,
   `npx eslint <changed>`, `npx vitest --run <folder>`. Run `npm run build` when
   imports, assets or Vite config moved.
+- **Test budget (user decision 2026-12-23, `docs/tickets/README.md` (`## Test budget`)).** Take the screenshots you need, in as few
+  runs as you can. The behaviour specs from `## QA` run once, at the end, when `tsc` / `eslint` / vitest are green,
+  and again only after a fix for a failure they showed; after 3 red runs stop and report. Never run the whole vitest
+  suite or a bare `npm run e2e`.
 - For Playwright screenshots or `e2e` / `e2e:shell` / `e2e:windows` runs when
   default ports (`8100`/`5273`) are busy, pass `E2E_BACKEND_PORT` and
   `E2E_FRONTEND_PORT` (PowerShell: `$env:E2E_BACKEND_PORT=8135;
