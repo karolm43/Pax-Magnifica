@@ -147,6 +147,9 @@ After playing the built screen (user, 2026-12-23, T-0867 round 2). Where these d
     middle of the screen. This replaces both the text panel and the separate Take button (user, 2026-12-23).
 67. The fade at the bottom of Activity takes the panel's background with it, not only the text (extends 49; user, 2026-12-23).
 68. Folding is sideways: the player list slides out to the left, Activity to the right (extends 55; user, 2026-12-23).
+69. A large UI scale is not supported in a small window (user, 2026-12-23). The slider ends at the highest 5% step at which the
+    layout viewport stays at least 1280x720 (never below 100%): 125% at 1366x768, 115% at 1280x720, 150% from 1920x1080 up. The
+    stored choice is kept and comes back in a bigger window; the phone layout keeps its range. Built in T-0867.
 
 ## Problem
 
