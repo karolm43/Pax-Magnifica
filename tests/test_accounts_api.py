@@ -310,13 +310,10 @@ def test_public_mode_account_alone_is_seatless_and_admin_is_host(tmp_path: Path)
     assert host.status_code == 200 and "zz_accounts_p1" in host.text
 
 
-def test_account_and_admin_posts_do_not_commit_presence(tmp_path: Path) -> None:
-    """Item 1: account/admin POSTs are not game actions — no presence commit,
-    no seq bump, even when a seated player carries the request."""
+def test_account_and_admin_posts_do_not_touch_the_game(tmp_path: Path) -> None:
+    """Item 1: account/admin POSTs are not game actions - no snapshot, no seq bump,
+    even when a seated player carries the request."""
     state = _state()
-    prefs = state.players["p1"].private.reaction_prefs
-    prefs.afk_strikes = 2
-    prefs.responded = False
     app = _app(tmp_path, public=True, state=state)
     admin = _admin_client(app)
     guest = _client(app)
@@ -329,15 +326,11 @@ def test_account_and_admin_posts_do_not_commit_presence(tmp_path: Path) -> None:
     out = guest.post("/account/logout", json={}, headers=seat)
     assert out.status_code == 200, out.text
     assert service.current_seq() == seq_before
-    after = service.current_state().players["p1"].private.reaction_prefs
-    assert (after.afk_strikes, after.responded) == (2, False)
 
     seq_before = service.current_seq()
     created = admin.post("/admin/invites", json={}, headers=seat)
     assert created.status_code == 201, created.text
     assert service.current_seq() == seq_before
-    after = service.current_state().players["p1"].private.reaction_prefs
-    assert (after.afk_strikes, after.responded) == (2, False)
 
 
 def test_local_play_stays_login_free(tmp_path: Path) -> None:

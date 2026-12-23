@@ -25,7 +25,7 @@ from src.core import (
     transaction,
     visibility,
 )
-from src.core.game_state import GameState, Phase, QueuedPlay
+from src.core.game_state import ControlType, GameState, Phase, QueuedPlay
 from src.core.hex_grid import HexGrid
 from src.core.registry import StaticDataRegistry
 from tests.test_reactions_agenda import DIRECTIVE, LAW, _revealed
@@ -53,19 +53,12 @@ def _bind() -> None:
     board_graph.bind_grid_provider(lambda: _grid())
 
 
-def _full_length(state: GameState) -> GameState:
-    """Deterministic full-length pauses: 5 s, quick closing off."""
-    state.quick_reaction_windows = False
-    state.reaction_window_seconds = 5
-    return state
-
-
 def _combat_pause(registry: StaticDataRegistry, **hands: list[str]) -> GameState:
     """Round-1 space combat paused before AFB (the grouped pause point, T-0312)."""
-    state = _full_length(_combat_state(
+    state = _combat_state(
         {"destroyer": 2}, {"cruiser": 1},
         hand1=hands.get("hand1", ["mb1"]), hand2=hands.get("hand2", ["s_retreat1"]),
-    ))
+    )
     started = battle.start_combat(state, _grid(), registry)
     started.decks.action_card_deck = ["mb1", "sabo1", "s_retreat1"]  # Sabotage is possible (53.6)
     reaction_pause.sync(started, registry, now=100.0)
@@ -123,14 +116,14 @@ def test_combat_pause_resolves_active_player_first_with_a_pause_between(
     state = _play(state, registry, "p1", "mb1")
     assert {q.item_id for q in state.queued_plays} == {"mb1", "s_retreat1"}
 
-    state = _end_pause(state, registry, now=105.0)
+    state = _end_pause(state, registry, now=120.0)
     # Morale Boost (active player) resolved FIRST despite being queued second - into the hold.
     assert state.held_play is not None and state.held_play.card_id == "mb1"
     assert state.reaction_pause is None  # no new pause while the hold stands (T-0353/5)
     assert "action_cards:mb1" not in {e.key for e in state.active_effects}  # effect not landed
     assert [q.item_id for q in state.queued_plays] == ["s_retreat1"]  # still pending
 
-    state = _release_hold(state, registry, now=111.0)
+    state = _release_hold(state, registry, now=146.0)
     # The effect landed; THEN the new pause opened - before the retreat resolves.
     assert "action_cards:mb1" in {e.key for e in state.active_effects}
     assert state.decks.action_card_discard == ["mb1"]
@@ -138,7 +131,7 @@ def test_combat_pause_resolves_active_player_first_with_a_pause_between(
     assert [q.item_id for q in state.queued_plays] == ["s_retreat1"]  # still pending
     assert state.active_combat is not None and state.active_combat.step.value == "AFB"
 
-    state = _end_pause(state, registry, now=116.0)
+    state = _end_pause(state, registry, now=171.0)
     assert state.queued_plays == []
     assert state.decks.action_card_discard == ["mb1", "s_retreat1"]
     assert state.systems["101"].space_units["p2"] == {"cruiser": 1}
@@ -154,9 +147,9 @@ def test_second_play_in_the_same_pause_is_refused_without_a_commit(
     notice text; the card stays in hand. Only after the first play resolved (and a new pause
     opened) can the player queue the second card.
     """
-    state = _full_length(_revealed(
-        registry, [LAW, DIRECTIVE], {"p1": ["lead_rider", "imp_rider"]},
-    ))
+    state = _revealed(
+        registry, [LAW, DIRECTIVE], {"p1": ["lead_rider", "imp_rider"], "p3": ["salvage"]},
+    )
     reaction_pause.sync(state, registry, now=100.0)
     assert state.reaction_pause is not None
 
@@ -168,13 +161,16 @@ def test_second_play_in_the_same_pause_is_refused_without_a_commit(
     assert [q.item_id for q in state.queued_plays] == ["lead_rider"]  # unchanged, no commit
     assert "imp_rider" in state.players["p1"].private.action_cards  # stays in hand
 
-    state = _end_pause(state, registry, now=105.0)
+    state = _end_pause(state, registry, now=120.0)
     assert state.decks.action_card_discard == ["lead_rider"]  # the first rider resolved
     assert state.reaction_pause is not None  # fresh pause: the player may queue the second card
 
     state = _play(state, registry, "p1", "imp_rider", **RIDER_PARAMS)
     assert [q.item_id for q in state.queued_plays] == ["imp_rider"]
-    state = _end_pause(state, registry, now=110.0)
+    state = _end_pause(state, registry, now=145.0)
+    # p3 holds a card and there is a discard pile now, so this one waits for a Sabotage first.
+    assert state.held_play is not None and state.held_play.card_id == "imp_rider"
+    state = _release_hold(state, registry, now=170.0)
     assert state.decks.action_card_discard == ["lead_rider", "imp_rider"]
 
 
@@ -185,9 +181,9 @@ def test_agenda_when_play_resolves_before_an_afterspeaker_rider(
     behind a later player's WHEN Veto. The Veto replaces the agenda, so the rider's window is
     gone and the rider returns to hand with a notice (the rest of the queue goes with it).
     """
-    state = _full_length(_revealed(
+    state = _revealed(
         registry, [LAW, DIRECTIVE], {"p2": ["lead_rider"], "p1": ["veto"]},
-    ))
+    )
     reaction_pause.sync(state, registry, now=100.0)
     assert state.reaction_pause is not None
     assert state.speaker_id == "p2"  # speaker resolves FIRST in the agenda phase ...
@@ -195,7 +191,7 @@ def test_agenda_when_play_resolves_before_an_afterspeaker_rider(
     state = _play(state, registry, "p2", "lead_rider", **RIDER_PARAMS)  # speaker, AFTER card
     state = _play(state, registry, "p1", "veto")  # WHEN card by the last player in speaker order
 
-    state = _end_pause(state, registry, now=105.0)
+    state = _end_pause(state, registry, now=120.0)
     assert state.decks.action_card_discard == ["veto"]  # WHEN resolved first
     assert state.agenda is not None and state.agenda.agenda_id == DIRECTIVE
     assert "lead_rider" in state.players["p2"].private.action_cards  # returned to hand
@@ -210,9 +206,9 @@ def test_faction_component_use_in_the_pause_is_queued(registry: StaticDataRegist
     pause ends and the queue resolves it."""
     from src.core import faction_components
 
-    state = _full_length(_revealed(
+    state = _revealed(
         registry, [LAW, DIRECTIVE], {"p3": ["salvage"]},
-    ))
+    )
     state.players["p1"].faction = "xxcha"  # Quash belongs to the Xxcha
     assert state.players["p1"].strategic_cc >= 1
     reaction_pause.sync(state, registry, now=100.0)
@@ -228,7 +224,7 @@ def test_faction_component_use_in_the_pause_is_queued(registry: StaticDataRegist
     assert state.agenda is not None and state.agenda.agenda_id == LAW  # nothing discarded yet
     assert state.players["p1"].strategic_cc == tokens_before  # cost not paid yet
 
-    state = _end_pause(state, registry, now=105.0)
+    state = _end_pause(state, registry, now=120.0)
     assert state.queued_plays == []
     assert state.agenda is not None and state.agenda.agenda_id == DIRECTIVE  # Quash resolved
     assert state.players["p1"].strategic_cc == tokens_before - 1
@@ -237,13 +233,10 @@ def test_faction_component_use_in_the_pause_is_queued(registry: StaticDataRegist
 def test_quick_close_cannot_strand_the_rest_of_the_queue(
     registry: StaticDataRegistry,
 ) -> None:
-    """Regression (reviewer T-0316 attempt 2): with quick windows and jitter 0 the re-pause
-    after Morale Boost quick-closes inside the same settle - Skilled Retreat must still resolve
+    """Regression (reviewer T-0316 attempt 2): solo, the re-pause
+    after Morale Boost closes inside the same settle - Skilled Retreat must still resolve
     in that settle, never stranded behind the AFB roll its pause was protecting."""
     state = _combat_state({"destroyer": 2}, {"cruiser": 1}, hand1=["mb1"], hand2=["s_retreat1"])
-    state.quick_reaction_windows = True
-    state.reaction_jitter_seconds = 0.0  # an all-passed window closes at once, no bluff moment
-    state.reaction_window_seconds = 5
     started = battle.start_combat(state, _grid(), registry)
     started.decks.action_card_deck = ["mb1", "sabo1", "s_retreat1"]
     reaction_pause.sync(started, registry, now=100.0)
@@ -252,9 +245,10 @@ def test_quick_close_cannot_strand_the_rest_of_the_queue(
     state = _play(started, registry, "p2", "s_retreat1", destination="101")
     state = _play(state, registry, "p1", "mb1")
     assert len(state.queued_plays) == 2
-    # Attempt 2/blocker 1: each queue ANSWERED the pause, so with quick windows the second
-    # queue already quick-closed it - no release step remains, the settle drains directly.
+    # Attempt 2/blocker 1: each queue ANSWERED the pause, so the second queue already
+    # closed it - no release step remains, the settle drains directly.
     assert state.reaction_pause is None
+    state.players["p2"].control_type = ControlType.BOT  # one person left: nobody to wait for
 
     settled = step_settle.settle_step(state, registry, 105.0, "reaction-pause:release")
     # BOTH plays resolved inside the one settle, in rule order...
@@ -271,10 +265,10 @@ def test_interleave_one_play_per_player_per_pass(registry: StaticDataRegistry) -
     """R_abilities interleave (ticket step 7): Alice (speaker, first) tries two plays in the
     first pause - the second is refused with a notice; Bob and Cheng queue one each. Resolution:
     Alice#1, Bob#1, Cheng#1. Alice queues #2 only in a later pause, and it resolves LAST."""
-    state = _full_length(_revealed(
+    state = _revealed(
         registry, [LAW, DIRECTIVE],
         {"p2": ["lead_rider", "lead_rider"], "p3": ["imp_rider"], "p1": ["sanction"]},
-    ))
+    )
     # Riders block their voter; a fourth voter who never acts keeps the agenda window open
     # through all four resolutions (else the third rider would end the voting).
     from src.core.game_state import PlayerState
@@ -301,7 +295,7 @@ def test_interleave_one_play_per_player_per_pass(registry: StaticDataRegistry) -
         played = {"lead_rider", "imp_rider", "sanction"}
         return [c for c in done.decks.action_card_discard if c in played]
 
-    state = _end_pause(state, registry, now=105.0)  # Alice #1 resolves; fresh pause opens
+    state = _end_pause(state, registry, now=120.0)  # Alice #1 resolves; fresh pause opens
     assert riders(state) == ["lead_rider"]
     assert state.reaction_pause is not None
 
@@ -310,11 +304,11 @@ def test_interleave_one_play_per_player_per_pass(registry: StaticDataRegistry) -
         ("p2", 1)
     ]
 
-    state = _end_pause(state, registry, now=110.0)  # Bob #1 (ordinal 0) before Alice #2
+    state = _end_pause(state, registry, now=145.0)  # Bob #1 (ordinal 0) before Alice #2
     assert riders(state) == ["lead_rider", "imp_rider"]
-    state = _end_pause(state, registry, now=115.0)  # Cheng #1
+    state = _end_pause(state, registry, now=170.0)  # Cheng #1
     assert riders(state) == ["lead_rider", "imp_rider", "sanction"]
-    state = _end_pause(state, registry, now=120.0)  # Alice #2 resolves LAST
+    state = _end_pause(state, registry, now=195.0)  # Alice #2 resolves LAST
     assert riders(state) == ["lead_rider", "imp_rider", "sanction", "lead_rider"]
     assert state.queued_plays == []
     assert state.queued_play_passes == {} and state.queued_play_chain == ""  # chain drained+reset
@@ -338,7 +332,7 @@ def test_random_discard_and_steal_can_hit_reserved_cards(
     assert stolen == "s_retreat1"  # the reserved retreat was NOT skipped
     assert "s_retreat1" not in state.players["p2"].private.action_cards
 
-    state = _end_pause(state, registry, now=105.0)
+    state = _end_pause(state, registry, now=120.0)
     assert state.queued_plays == []
     for pid in ("p1", "p2"):
         reasons = [n.reason for n in state.players[pid].private.reaction_prefs.notices]
@@ -360,7 +354,7 @@ def test_first_n_discard_can_hit_reserved_and_notice_stays_truthful(
     assert discarded == ["mb1", "salvage"]  # first-N in hand order, reserved card included
     assert state.players["p1"].private.action_cards == ["imp_rider"]
 
-    state = _end_pause(state, registry, now=105.0)
+    state = _end_pause(state, registry, now=120.0)
     assert state.queued_plays == []
     reasons = [n.reason for n in state.players["p1"].private.reaction_prefs.notices]
     assert any("did not resolve" in reason for reason in reasons)
@@ -372,7 +366,7 @@ def test_first_n_discard_can_hit_reserved_and_notice_stays_truthful(
     card_draw.discard_chosen_action_cards(state, "p1", ["mb1"])
     assert state.players["p1"].private.action_cards == ["salvage"]
 
-    state = _end_pause(state, registry, now=105.0)
+    state = _end_pause(state, registry, now=120.0)
     assert state.queued_plays == []
     reasons = [n.reason for n in state.players["p1"].private.reaction_prefs.notices]
     assert any("did not resolve" in reason for reason in reasons)
@@ -384,7 +378,7 @@ def test_component_return_notice_never_claims_a_hand(registry: StaticDataRegistr
     resolution) returns with a truthful notice - a component is never "in hand"."""
     from src.core import faction_components
 
-    state = _full_length(_revealed(registry, [LAW, DIRECTIVE], {"p3": ["salvage"]}))
+    state = _revealed(registry, [LAW, DIRECTIVE], {"p3": ["salvage"]})
     state.players["p1"].faction = "xxcha"
     reaction_pause.sync(state, registry, now=100.0)
     assert state.reaction_pause is not None
@@ -392,7 +386,7 @@ def test_component_return_notice_never_claims_a_hand(registry: StaticDataRegistr
     assert [q.kind for q in state.queued_plays] == ["component"]
 
     state.players["p1"].strategic_cc = 0  # Quash needs a strategy token: illegal at resolution
-    state = _end_pause(state, registry, now=105.0)
+    state = _end_pause(state, registry, now=120.0)
     assert state.queued_plays == []
     reasons = [n.reason for n in state.players["p1"].private.reaction_prefs.notices]
     assert any("did not resolve" in reason and "available again" in reason for reason in reasons)
@@ -447,7 +441,7 @@ def test_playability_after_answering_shows_the_answered_reason(
 ) -> None:
     """Attempt 5/nit 5: after passing in the pause, a would-queue card shows the private
     answered reason instead of offering a drag that would 422."""
-    state = _full_length(_revealed(registry, [LAW, DIRECTIVE], {"p1": ["lead_rider"]}))
+    state = _revealed(registry, [LAW, DIRECTIVE], {"p1": ["lead_rider"], "p3": ["salvage"]})
     reaction_pause.sync(state, registry, now=100.0)
     assert state.reaction_pause is not None
     state = reaction_pause.pass_pause(state, "p1")
@@ -473,9 +467,9 @@ def test_held_release_offered_only_to_an_eligible_passed_seat(
     state = _combat_pause(registry, hand1=["mb1"], hand2=["sabo1", "s_retreat1"])
     state = _play(state, registry, "p2", "s_retreat1", destination="101")
     state = _play(state, registry, "p1", "mb1")
-    state = _end_pause(state, registry, now=105.0)
+    state = _end_pause(state, registry, now=120.0)
     assert state.held_play is not None and state.held_play.eligible == ["p2"]
-    ctx = act.EngineContext(registry=registry, grid=_grid(), now=106.0)
+    ctx = act.EngineContext(registry=registry, grid=_grid(), now=121.0)
 
     holder_kinds = [a.kind for a in legal_actions(observe(state, ctx, "p1"), ctx)]
     assert "held_release" not in holder_kinds
@@ -487,7 +481,7 @@ def test_held_release_offered_only_to_an_eligible_passed_seat(
     state.held_play.passed = [*state.held_play.passed, "p2"]
     p2_kinds = [a.kind for a in legal_actions(observe(state, ctx, "p2"), ctx)]
     assert "held_release" not in p2_kinds
-    ctx_late = act.EngineContext(registry=registry, grid=_grid(), now=111.0)
+    ctx_late = act.EngineContext(registry=registry, grid=_grid(), now=146.0)
     p2_kinds = [a.kind for a in legal_actions(observe(state, ctx_late, "p2"), ctx_late)]
     assert "held_release" in p2_kinds
 
@@ -557,7 +551,7 @@ def test_drain_empty_queue_opens_no_pause_during_a_hold(
     assert state.reaction_pause is not None
     window_key = state.reaction_pause.key
     state = _play(state, registry, "p1", "mb1")
-    state = _end_pause(state, registry, now=105.0)
+    state = _end_pause(state, registry, now=120.0)
     assert state.held_play is not None and state.queued_plays == []
     assert state.reaction_pause is None
     # A released-hold key for the (still live) grouped window, forgotten from seen: an
@@ -579,7 +573,7 @@ def test_pending_play_does_not_block_sabotage_during_the_hold(
     state = _combat_pause(registry, hand1=["mb1"], hand2=["sabo1", "s_retreat1"])
     state = _play(state, registry, "p2", "s_retreat1", destination="101")
     state = _play(state, registry, "p1", "mb1")
-    state = _end_pause(state, registry, now=105.0)
+    state = _end_pause(state, registry, now=120.0)
     assert state.held_play is not None and state.held_play.card_id == "mb1"
     assert [q.item_id for q in state.queued_plays] == ["s_retreat1"]  # p2 still pending
 
@@ -627,12 +621,12 @@ def test_sabotage_still_answers_a_resolved_queued_card(registry: StaticDataRegis
     state = _play(state, registry, "p2", "s_retreat1", destination="101")
     state = _play(state, registry, "p1", "mb1")
 
-    state = _end_pause(state, registry, now=105.0)
+    state = _end_pause(state, registry, now=120.0)
     assert state.held_play is not None and state.held_play.card_id == "mb1"  # waiting for Sabotage
     assert state.reaction_pause is None  # no second pause during the hold
     assert "action_cards:mb1" not in {e.key for e in state.active_effects}
 
-    cancelled, _ = action_cards.play_action_card(state, registry, "p2", "sabo1", {}, now=106.0)
+    cancelled, _ = action_cards.play_action_card(state, registry, "p2", "sabo1", {}, now=121.0)
     assert cancelled.held_play is None
     assert "action_cards:mb1" not in {e.key for e in cancelled.active_effects}
     assert "mb1" in cancelled.decks.action_card_discard
@@ -645,7 +639,7 @@ def test_sabotage_still_answers_a_resolved_queued_card(registry: StaticDataRegis
     )
     assert state.reaction_pause is not None  # post-cancellation pause for the same window
     assert [q.item_id for q in state.queued_plays] == ["s_retreat1"]  # retreat still waits
-    state = _end_pause(state, registry, now=115.0)
+    state = _end_pause(state, registry, now=170.0)
     assert state.queued_plays == []
     assert state.systems["101"].space_units["p2"] == {"cruiser": 1}
 
@@ -664,7 +658,7 @@ def test_instinct_training_cancel_of_a_held_queued_card_reopens_the_pause(
     state = _play(state, registry, "p2", "s_retreat1", destination="101")
     state = _play(state, registry, "p1", "mb1")
 
-    state = _end_pause(state, registry, now=105.0)
+    state = _end_pause(state, registry, now=120.0)
     assert state.held_play is not None and state.held_play.card_id == "mb1"
     assert state.held_play.queued_pause_key  # born from a queued play
 
@@ -677,7 +671,7 @@ def test_instinct_training_cancel_of_a_held_queued_card_reopens_the_pause(
     )
     assert state.reaction_pause is not None  # fresh pause for the cancelled card's window
     assert [q.item_id for q in state.queued_plays] == ["s_retreat1"]
-    state = _end_pause(state, registry, now=115.0)
+    state = _end_pause(state, registry, now=170.0)
     assert state.systems["101"].space_units["p2"] == {"cruiser": 1}
 
 
@@ -836,18 +830,18 @@ def test_bot_with_a_queued_play_has_already_answered_the_pause(
 ) -> None:
     """Attempt 2/blocker 1: queueing counts as answering - the bot seat is in ``passed`` and
     is offered no second pass (no second answer/commit follows in the same window)."""
-    from src.core.game_state import ControlType
     from src.engine import actions as act
     from src.engine.legal import legal_actions
     from src.engine.observation import observe
 
-    state = _combat_pause(registry, hand1=["mb1", "imp_rider"], hand2=["salvage"])
+    state = _combat_pause(registry, hand1=["mb1", "imp_rider"], hand2=["s_retreat1"])
     state.players["p1"].control_type = ControlType.BOT
     state.players["p1"].bot_autonomy = True
 
     queued, _ = action_cards.play_action_card(state, registry, "p1", "mb1", {}, now=101.0)
     assert [q.item_id for q in queued.queued_plays] == ["mb1"]
-    assert queued.reaction_pause is not None and "p1" in queued.reaction_pause.passed
+    # p2, the only person asked, has not clicked: the pause stays (54.11).
+    assert queued.reaction_pause is not None and "p1" in queued.reaction_pause.answered
 
     ctx = act.EngineContext(registry=registry, grid=_grid(), now=101.0)
     candidates = legal_actions(observe(queued, ctx, "p1"), ctx)
@@ -858,9 +852,8 @@ def test_bot_seat_queued_play_resolves_in_a_real_drain_cycle(
     registry: StaticDataRegistry,
 ) -> None:
     """T-0353/10: a bot seat's queued play resolves through the real settle/drain path."""
-    from src.core.game_state import ControlType
 
-    state = _full_length(_revealed(registry, [LAW, DIRECTIVE], {"p1": ["lead_rider"]}))
+    state = _revealed(registry, [LAW, DIRECTIVE], {"p1": ["lead_rider"]})
     state.players["p1"].control_type = ControlType.BOT
     state.players["p1"].bot_autonomy = True
     state.decks.action_card_discard = ["sabo1", "sabo2", "sabo3", "sabo4"]  # no hold intervenes
@@ -870,7 +863,7 @@ def test_bot_seat_queued_play_resolves_in_a_real_drain_cycle(
     state = _play(state, registry, "p1", "lead_rider", **RIDER_PARAMS)
     assert [q.item_id for q in state.queued_plays] == ["lead_rider"]
 
-    state = _end_pause(state, registry, now=105.0)
+    state = _end_pause(state, registry, now=120.0)
     assert state.queued_plays == []
     assert "lead_rider" in state.decks.action_card_discard
     assert state.players["p1"].private.action_cards == []
@@ -895,7 +888,7 @@ def test_salvage_yard_card_queues_unborrowed_and_returns_to_the_yard(
     assert state.queued_plays[0].from_yard is True  # server-side field, never client params
 
     state.players["p1"].controlled_planets = []  # Garbozia lost: illegal at resolution
-    state = _end_pause(state, registry, now=105.0)
+    state = _end_pause(state, registry, now=120.0)
     assert state.queued_plays == []
     assert state.legendary_cards.get("garbozia") == ["mb1"]  # back on the yard, not in hand
     assert state.players["p1"].private.action_cards == ["salvage"]
@@ -916,14 +909,14 @@ def test_salvage_yard_card_borrows_only_at_resolution(registry: StaticDataRegist
     state = _play(state, registry, "p1", "mb1")
     assert state.legendary_cards.get("garbozia") == ["mb1"]
 
-    state = _end_pause(state, registry, now=105.0)
+    state = _end_pause(state, registry, now=120.0)
     assert state.queued_plays == []
     # borrowed at resolution, now waiting in the hold:
     assert state.held_play is not None and state.held_play.card_id == "mb1"
     assert not state.legendary_cards.get("garbozia")
     assert state.players["p1"].private.action_cards == ["salvage"]
 
-    state = _release_hold(state, registry, now=111.0)
+    state = _release_hold(state, registry, now=146.0)
     assert "action_cards:mb1" in {e.key for e in state.active_effects}
     assert state.players["p1"].private.action_cards == ["salvage"]
     assert "mb1" not in state.decks.action_card_discard  # purged, never discarded
@@ -937,9 +930,9 @@ def test_returned_play_stays_visible_and_opens_no_second_pause(
     and no ``queued_played`` fact names the returned card."""
     from src.core.activity import derive_activity
 
-    state = _full_length(_revealed(
+    state = _revealed(
         registry, [LAW, DIRECTIVE], {"p1": ["lead_rider"], "p3": ["salvage"]},
-    ))
+    )
     reaction_pause.sync(state, registry, now=100.0)
     assert state.reaction_pause is not None
     pause_key = state.reaction_pause.key
@@ -957,12 +950,12 @@ def test_returned_play_stays_visible_and_opens_no_second_pause(
 
     # Unit-level (before any sync can re-add the key): the failed resolution itself must
     # restore the window key, or the next sync would open a second pause for nothing.
-    released = reaction_pause.release(state, now=105.0)
+    released = reaction_pause.release(state, now=120.0)
     returned = queued_plays.resolve_next(released, registry, 105.0)
     assert pause_key in returned.reaction_pause_seen
     assert returned.queued_plays == []
 
-    settled = _end_pause(state, registry, now=105.0)
+    settled = _end_pause(state, registry, now=120.0)
     assert settled.queued_plays == []
     assert settled.reaction_pause is None  # no second pause for the returned play's window
     assert pause_key in settled.reaction_pause_seen  # key restored (T-0353/4a)
@@ -985,7 +978,7 @@ def test_component_use_outside_the_pause_group_resolves_at_once(
     from src.core import faction_components
     from src.core.game_state import ReactionPause
 
-    state = _full_length(_revealed(registry, [LAW, DIRECTIVE], {"p3": ["salvage"]}))
+    state = _revealed(registry, [LAW, DIRECTIVE], {"p3": ["salvage"]})
     state.players["p1"].faction = "xxcha"
     state.players["p1"].strategic_cc = 2
     # A synthetic strategic-action pause: its group is only (strategy.action, when), while
@@ -1051,7 +1044,7 @@ def _activity_facts(client: object) -> list[dict]:  # type: ignore[type-arg]
 def test_promissory_play_via_api_is_silent_until_it_resolves(registry: StaticDataRegistry) -> None:
     """T-0353/1: a promissory note queued in a protective pause appears in NO other player's
     Activity and NO ``/history`` label at queue time; the resolving settle names it."""
-    state = _full_length(_revealed(registry, [LAW, DIRECTIVE], {"p3": ["salvage"]}))
+    state = _revealed(registry, [LAW, DIRECTIVE], {"p3": ["salvage"]})
     state.players["p1"].faction = "xxcha"  # Political Favor's owner
     state.players["p1"].strategic_cc = 2
     state.players["p2"].private.promissory_notes = ["favor"]
@@ -1074,7 +1067,7 @@ def test_promissory_play_via_api_is_silent_until_it_resolves(registry: StaticDat
     assert current["reaction_pause"]["played"] == []
     assert "p2" in current["reaction_pause"]["passed"]  # but counts as answered (blocker 1)
 
-    clock[0] = 105.0
+    clock[0] = 120.0
     resp = client.post("/reaction-pause/release", json={"actor_id": "p1"})
     assert resp.status_code == 200, resp.text
     assert resp.json()["released"] is True  # T-0449
@@ -1092,7 +1085,8 @@ def test_promissory_play_via_api_is_silent_until_it_resolves(registry: StaticDat
 def test_component_play_via_api_is_silent_until_it_resolves(registry: StaticDataRegistry) -> None:
     """T-0353/1: a faction component queued in a protective pause is announced by neither
     Activity nor ``/history`` at queue time; the resolving settle names it."""
-    state = _full_length(_revealed(registry, [LAW, DIRECTIVE], {"p3": ["salvage"]}))
+    # p3 holds a rider and has not clicked: Quash waits for the end of the pause.
+    state = _revealed(registry, [LAW, DIRECTIVE], {"p3": ["lead_rider"]})
     state.players["p1"].faction = "xxcha"  # Quash belongs to the Xxcha
     state.players["p1"].strategic_cc = 2
     reaction_pause.sync(state, registry, now=100.0)
@@ -1115,7 +1109,7 @@ def test_component_play_via_api_is_silent_until_it_resolves(registry: StaticData
     assert current["agenda"]["agenda_id"] == LAW  # nothing discarded yet
     assert current["players"]["p1"]["strategic_cc"] == 2  # cost not paid yet
 
-    clock[0] = 105.0
+    clock[0] = 120.0
     resp = client.post("/reaction-pause/release", json={"actor_id": "p1"})
     assert resp.status_code == 200, resp.text
     assert resp.json()["released"] is True  # T-0449
@@ -1137,7 +1131,7 @@ def test_component_resolving_today_keeps_its_named_label_with_a_pending_play(
     queued play pending (``queue_outcome`` alone would mislabel it as a queue)."""
     from src.core.game_state import ReactionPause
 
-    state = _full_length(_revealed(registry, [LAW, DIRECTIVE], {"p1": ["lead_rider"]}))
+    state = _revealed(registry, [LAW, DIRECTIVE], {"p1": ["lead_rider"]})
     state.players["p1"].faction = "xxcha"
     state.players["p1"].strategic_cc = 2
     state.reaction_pause = ReactionPause(
@@ -1195,9 +1189,9 @@ def test_queue_is_byte_identical_to_a_pass_for_other_players(
     and a refused second play are 422s with NO commit (history unchanged)."""
 
     def opened(**hands: list[str]) -> GameState:
-        state = _full_length(_revealed(
+        state = _revealed(
             registry, [LAW, DIRECTIVE], hands or {"p1": ["lead_rider"], "p3": ["salvage"]},
-        ))
+        )
         reaction_pause.sync(state, registry, now=100.0)
         assert state.reaction_pause is not None
         return state
@@ -1250,7 +1244,7 @@ def test_queue_is_byte_identical_to_a_pass_for_other_players(
 
     # 4. Promissory route as first answer vs plain pass (both by p2).
     def opened_favor() -> GameState:
-        state = _full_length(_revealed(registry, [LAW, DIRECTIVE], {"p3": ["salvage"]}))
+        state = _revealed(registry, [LAW, DIRECTIVE], {"p3": ["salvage"]})
         state.players["p1"].faction = "xxcha"
         state.players["p1"].strategic_cc = 2
         state.players["p2"].private.promissory_notes = ["favor"]
@@ -1270,7 +1264,7 @@ def test_queue_is_byte_identical_to_a_pass_for_other_players(
 
     # 5. Component route as first answer vs plain pass (both by p1).
     def opened_quash() -> GameState:
-        state = _full_length(_revealed(registry, [LAW, DIRECTIVE], {"p3": ["salvage"]}))
+        state = _revealed(registry, [LAW, DIRECTIVE], {"p3": ["lead_rider"]})
         state.players["p1"].faction = "xxcha"
         state.players["p1"].strategic_cc = 2
         reaction_pause.sync(state, registry, now=100.0)
@@ -1320,11 +1314,11 @@ def test_injected_internal_markers_are_ignored(registry: StaticDataRegistry) -> 
     assert "__from_yard" not in entry.params and "__queued_pause_key" not in entry.params
 
     # And it resolves through the hold as usual (no bogus key to drop/miss).
-    state = _end_pause(queued, registry, now=105.0)
+    state = _end_pause(queued, registry, now=120.0)
     assert state.held_play is not None and state.held_play.card_id == "mb1"
     assert state.held_play.queued_pause_key == pause_key
     # Attempt 3 nit: projections redact the server-only key.
     projected = visibility.project_strict(state, "p2")
     assert projected.held_play is not None and projected.held_play.queued_pause_key is None
-    state = _release_hold(state, registry, now=111.0)
+    state = _release_hold(state, registry, now=146.0)
     assert "action_cards:mb1" in {e.key for e in state.active_effects}

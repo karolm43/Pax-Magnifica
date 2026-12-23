@@ -630,13 +630,11 @@ class ReactionPrefs(BaseModel):
     # Wyciszone komponenty frakcji/agenci z oknem użycia: ``effect_key`` -> zasięg (``combat`` /
     # ``turn`` / ``round`` / ``always``). Wyciszony komponent nie liczy się jako „ma reakcję”.
     muted_components: dict[str, PassDeclaration] = Field(default_factory=dict)
-    # AFK (``reaction_prefs.record_timeout``): ile kolejnych okien minęło bez żadnej reakcji
-    # gracza. Od ``AFK_STRIKES`` silnik pasuje za niego, aż wykona dowolną akcję w UI.
-    afk_strikes: int = 0
-    # Czy gracz zrobil cokolwiek w UI od otwarcia ostatniego okna reakcji, w ktorym byl pytany
-    # (``reaction_prefs.window_opened`` zeruje, ``mark_active`` ustawia). Chroni przed strajkiem
-    # za okno, w ktorym gracz gral, ale nie kliknal Pass.
-    responded: bool = False
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_retired(cls, data: Any) -> Any:
+        """Old saves: the AFK bookkeeping (54.12 e removed 2026-12-23) no longer exists."""
+        return _without(data, "afk_strikes", "responded")
     # "Unless something changes" pre-passes the engine cancelled (RULES.md 54.13), newest last.
     notices: list[PrePassNotice] = Field(default_factory=list)
     # Auto-assign combat hits (RULES.md 54.14): ``off`` / ``sustain`` / ``cheap``.
@@ -1095,6 +1093,9 @@ class ActiveCombat(BaseModel):
     # undamaged but cannot use SUSTAIN DAMAGE again in the same window (F_empyrean dynamo 1,
     # C_action_cards reflective-shielding 1.1). Cleared with ``sustained_ships`` at each roll.
     sustain_spent: dict[str, int] = Field(default_factory=dict)
+    # How many times each player used SUSTAIN DAMAGE in this combat: every use is a new reaction
+    # window (part of ``reaction_pause.window_key``, RULES.md 54.10a).
+    sustain_seq: dict[str, int] = Field(default_factory=dict)
     # Players assigning this step's hits one Sustain Damage at a time (``battle.sustain_one``):
     # "before you assign hits" already happened for them (C_action_cards/direct-hit/3).
     stepwise_assign: list[str] = Field(default_factory=list)
@@ -1549,6 +1550,13 @@ class TradeDeal(BaseModel):
     wash: int | None = None
 
 
+def _without(data: Any, *retired: str) -> Any:
+    """Raw model input without fields that no longer exist (saves of older versions)."""
+    if isinstance(data, dict) and any(key in data for key in retired):
+        return {key: value for key, value in data.items() if key not in retired}
+    return data
+
+
 class HeldCounter(BaseModel):
     """Sabotage zagrane na kartę czekającą w ``HeldPlay``, które samo czeka, bo ktoś może je
     anulować bez karty (Instinct Training - F_xxcha: „may cancel a Sabotage”; RULES.md 62.9).
@@ -1588,7 +1596,7 @@ class HeldPlay(BaseModel):
     is_action: bool = True
     # Okno, na które reaguje karta reakcji (``OpenWindow.as_dict()``); None dla kart ACTION.
     window: dict[str, Any] | None = None
-    # Stała długość okna w s (RULES.md 54.11): ustawienie hosta w chwili otwarcia + „More time”.
+    # The longest time the window may last in s (RULES.md 54.11), "More time" included. Public.
     seconds: float = 20.0
     # Kto poprosił o więcej czasu (prywatne - projekcja zostawia tylko patrzącego).
     extended_by: list[str] = Field(default_factory=list)
@@ -1596,23 +1604,29 @@ class HeldPlay(BaseModel):
     involved: list[str] = Field(default_factory=list)
     # Sabotage na tę kartę czekające na ewentualne Instinct Training (``None`` = brak).
     counter: HeldCounter | None = None
-    # Zegar zatrzymany, gdy uprawniony gracz właśnie zagrywa Sabotage (przeciąga kartę / wypełnia
-    # formularz): czas serwera zatrzymania i kto go zatrzymał (``core/card_hold.py``).
-    frozen_at: float | None = None
-    frozen_by: str | None = None
-    # Bluff auto-pass (RULES.md 54.13): seconds after opening at which each engine auto-pass
-    # "lands", and the private early-close offset once everyone has passed. PRIVATE (redacted).
-    auto_pass_at: dict[str, float] = Field(default_factory=dict)
+    # Who clicked Pass themselves (``passed`` also holds the engine's passes) and the secret close
+    # moment in s after opening, None = no time limit (RULES.md 54.11). PRIVATE (redacted).
+    answered: list[str] = Field(default_factory=list)
     closes_after: float | None = None
+    # How many times a waiting Sabotage was cancelled and this window restored (54.11): the
+    # client's window identity includes it, so automatic "More time" asks again for the fresh
+    # window. The server release key (``hold_key``) does not use it.
+    restores: int = 0
     # T-0353 attempt 2: key of the protective pause this hold was born from (a queued play
     # resolving into the hold). ``card_hold.resolve`` forgets it from ``reaction_pause_seen``
     # once the effect lands, so the post-resolution pause can open. SERVER-ONLY bookkeeping
     # (like the queue's seq/chain): projections clear it. None for ordinary holds / old saves.
     queued_pause_key: str | None = None
 
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_retired(cls, data: Any) -> Any:
+        """Old saves: the frozen clock and the per-player auto-pass moments (54.11)."""
+        return _without(data, "frozen_at", "frozen_by", "auto_pass_at")
+
 
 class ReactionPause(BaseModel):
-    """Pauza ochronna w kluczowym oknie reakcji (RULES.md 43.4 pkt 4, 54.10): gra czeka do 10 s.
+    """Pauza ochronna w kluczowym oknie reakcji (RULES.md 43.4 pkt 4, 54.10; czas: 54.11).
 
     Otwiera ją ``core/reaction_pause.sync`` po zatwierdzonym kroku, gdy pojawi się kluczowe okno
     (ogłoszona akcja strategiczna, ujawniona agenda, wygrana walka, Sustain Damage), a z informacji
@@ -1645,14 +1659,20 @@ class ReactionPause(BaseModel):
     # order (pass-then-play or play-then-pass). Window-scoped: lives and dies with the pause.
     # PRIVATE like ``passed`` — the projection redacts it; only the close record reads it.
     played: list[str] = Field(default_factory=list)
-    # Stała długość okna w s (RULES.md 54.11): ustawienie hosta w chwili otwarcia + „More time”.
+    # The longest time the window may last in s (RULES.md 54.11), "More time" included. Public.
     seconds: float = 20.0
     extended_by: list[str] = Field(default_factory=list)
     # Uprawnieni, których okno DOTYCZY wg informacji jawnej (RULES.md 54.12, „only when involved”).
     involved: list[str] = Field(default_factory=list)
-    # Bluff auto-pass (RULES.md 54.13) - PRIVATE, see ``HeldPlay.auto_pass_at``.
-    auto_pass_at: dict[str, float] = Field(default_factory=dict)
+    # PRIVATE, see ``HeldPlay.answered``.
+    answered: list[str] = Field(default_factory=list)
     closes_after: float | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_retired(cls, data: Any) -> Any:
+        """Old saves: the per-player auto-pass moments (54.11)."""
+        return _without(data, "auto_pass_at")
 
 
 class QueuedPlay(BaseModel):
@@ -1829,6 +1849,15 @@ class GameState(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_retired(cls, data: Any) -> Any:
+        """Old saves: the reaction window settings that no longer exist (RULES.md 54.11)."""
+        return _without(
+            data, "reaction_window_seconds", "strategy_reaction_seconds",
+            "quick_reaction_windows", "reaction_jitter_seconds",
+        )
+
     round_number: int = 1
     phase: Phase = Phase.STRATEGY
     active_player_id: str | None = None
@@ -2004,20 +2033,6 @@ class GameState(BaseModel):
     # Server-only bookkeeping, like the chain above; "" except between the release commit
     # and its settle. Default for old saves.
     released_hold_window_key: str = ""
-    # Stała długość okien reakcji w s (pauza ochronna, okno Sabotage); ustawia host (RULES 54.11).
-    reaction_window_seconds: int = 10
-    # Separate, shorter pause after a strategy card is announced (user decision 2026-12-05):
-    # the game waits only briefly because Coup d'Etat can still be played.
-    strategy_reaction_seconds: int = 8
-    # „Quick windows” hosta (RULES.md 54.12): okno kończy się, gdy wszyscy uprawnieni spasowali.
-    # Default ON for every game (UI, bot, arena, API alike; T-0332) — the API/UI new-game
-    # options (``quick_reaction_windows`` / ``reaction_bluff_seconds``) only override it.
-    quick_reaction_windows: bool = True
-    # "Bluff jitter" (``reaction_window.quick_settle``): with "Quick windows" a window in which
-    # everyone passed closes after 25-100% of this time (s) instead of immediately; 0 = off.
-    # The 8.0 default mirrors ``reaction_window.DEFAULT_BLUFF_SECONDS`` (literal here: that
-    # module imports this one, so importing it back would be circular).
-    reaction_jitter_seconds: float = 8.0
     # Notable moves by players (RULES.md 54.13, ``reaction_prefs.note_change``): the last few,
     # with a running sequence number. "Unless something changes" pre-passes compare against it.
     situation_seq: int = 0

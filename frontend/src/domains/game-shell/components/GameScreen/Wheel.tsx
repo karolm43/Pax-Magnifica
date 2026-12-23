@@ -65,7 +65,7 @@ export function Wheel({ t, picker }: { t: TurnActions; picker: StrategyPicker })
           why={t.hasFreeExpedition ? why.expedition : "Every slice of the expedition is claimed"} press={() => t.setDialog("expedition")} />
         <div className={`${styles.hex} ${styles.prefs}`} style={at(1.5, 2)}>
           <span>
-            <ReactionSettings player={t.active} quickWindows={t.gameState?.quickReactionWindows} inCombat={Boolean(t.gameState?.activeCombat)}
+            <ReactionSettings player={t.active} inCombat={Boolean(t.gameState?.activeCombat)}
               othersTurn={t.inAction && t.gameState?.activeTurnPlayer != null && !t.isTurnPlayer} />
           </span>
         </div>

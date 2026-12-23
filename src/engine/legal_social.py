@@ -11,7 +11,7 @@ Families and their place in ``legal_actions`` (autonomous seats only):
 * ``reactions`` - the protective reaction pause: pass first, then every playable reaction card
   and reaction promissory note; nothing once the seat has passed, so the table knows the bot is
   done (RULES.md 54.11, 65.9). A seat with nothing playable is passed by the engine at once
-  (``reaction_window.auto_passers``), so an autonomous seat never holds a window open for nothing.
+  (``reaction_window.auto_passers``); in network play it still clicks Pass (:func:`may_pass`).
 * ``tables`` - a table this seat sits at: Ready when ``bot_accepts`` says yes, otherwise close
   (then the opposite), and filling the seat's own newly opened table with one simple trade. A
   table the other side has not touched yet is waited out, never closed - that is what keeps two
@@ -42,11 +42,12 @@ from src.core import (
     faction_components,
     promissory_play,
     queued_plays,
+    reaction_window,
     rules_hooks,
     transaction,
     transaction_table,
 )
-from src.core.game_state import GameState, Phase
+from src.core.game_state import GameState, HeldPlay, Phase, ReactionPause
 from src.engine import actions_components as cmp
 from src.engine import actions_social as social
 from src.engine import legal_components as lc
@@ -63,10 +64,23 @@ _MAX_PARTNERS = 5  # tylu partnerów-handlowych w jednej turze (3-6 graczy)
 # --- Reakcje -----------------------------------------------------------------------------------
 
 
+def may_pass(state: GameState, window: HeldPlay | ReactionPause, player_id: str) -> bool:
+    """Is this seat still to click Pass?
+
+    In network play a bot the engine has passed for clicks too: the table sees the pass commits,
+    so a bot that stayed silent would show that it holds nothing (RULES.md 54.11).
+    """
+    clicks = not reaction_window.unlimited(state) and bot_seat.autonomous(
+        state.players.get(player_id)
+    )
+    done = window.answered if clicks else window.passed
+    return player_id in window.eligible and player_id not in done
+
+
 def reaction_actions(scan: lc.Scan) -> list[Action]:
     """Pass the protective pause first; nothing at all once this seat has passed."""
     pause = scan.s.reaction_pause
-    if pause is None or scan.pid not in pause.eligible or scan.pid in pause.passed:
+    if pause is None or not may_pass(scan.s, pause, scan.pid):
         return []
     return [social.ReactionPausePass(player_id=scan.pid)]
 

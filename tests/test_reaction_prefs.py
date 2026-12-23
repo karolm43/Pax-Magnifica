@@ -1,4 +1,4 @@
-"""Deklaracje pasu, „tylko gdy dotyczy mnie”, wyciszenia i „Quick windows” (RULES.md 54.12)."""
+"""Deklaracje pasu, „tylko gdy dotyczy mnie”, wyciszenia (RULES.md 54.12)."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ from src.core import (
     visibility,
 )
 from src.core.event_store import EventStore
-from src.core.game_state import GameState
+from src.core.game_state import ControlType, GameState
 from src.core.registry import StaticDataRegistry
 from tests.factions.test_muaat import _magmus_state, _offers
 from tests.test_card_hold import NOW, _industrial, _own, _play, _state
@@ -171,31 +171,26 @@ def test_preferencje_sa_prywatne(registry: StaticDataRegistry) -> None:
     assert "sabotage" in seen_by_p2.players["p2"].private.reaction_prefs.passes
 
 
-# --- „Quick windows” ---------------------------------------------------------------------------
+# --- solo: a window ends with the last answer ----------------------------------------------------
 
 
-def test_quick_bez_reakcji_pauza_sie_nie_otwiera(registry: StaticDataRegistry) -> None:
-    def revealed() -> GameState:
-        hands = {"p1": ["lead_rider"], "p3": ["salvage"]}
-        state = _revealed(registry, [LAW, DIRECTIVE], hands)
-        return reaction_prefs.update(state, "p1", declare={"agenda": "agenda"})
-
-    quick = revealed()
-    quick.quick_reaction_windows = True
-    # Explicit: instant close intended; the T-0332 default jitter (8.0) would keep
-    # the pause until closes_after instead of not opening it at all.
-    quick.reaction_jitter_seconds = 0.0
-    reaction_pause.sync(quick, registry, now=100.0)
-    assert quick.reaction_pause is None  # wszyscy pasują od razu
-    slow = revealed()
-    slow.quick_reaction_windows = False  # explicit: quick defaults ON since T-0332
-    reaction_pause.sync(slow, registry, now=100.0)
-    assert slow.reaction_pause is not None  # bez „Quick windows” okno trwa stały czas (54.11)
+def _solo(state: GameState) -> GameState:
+    for pid in ("p2", "p3"):
+        state.players[pid].control_type = ControlType.BOT
+        state.players[pid].bot_autonomy = True
+    return state
 
 
-def test_quick_pauza_konczy_sie_po_ostatnim_pasie(registry: StaticDataRegistry) -> None:
-    state = _agenda_with_rider(registry)
-    state.quick_reaction_windows = True
+def test_solo_deklaracja_pasu_nie_otwiera_pauzy(registry: StaticDataRegistry) -> None:
+    hands = {"p1": ["lead_rider"], "p3": ["salvage"]}
+    state = _solo(_revealed(registry, [LAW, DIRECTIVE], hands))
+    state = reaction_prefs.update(state, "p1", declare={"agenda": "agenda"})
+    reaction_pause.sync(state, registry, now=100.0)
+    assert state.reaction_pause is None  # nobody is left to answer
+
+
+def test_solo_pauza_konczy_sie_po_ostatnim_pasie(registry: StaticDataRegistry) -> None:
+    state = _solo(_agenda_with_rider(registry))
     reaction_pause.sync(state, registry, now=100.0)
     assert state.reaction_pause is not None
     state = reaction_pause.pass_pause(state, "p1")
@@ -203,11 +198,10 @@ def test_quick_pauza_konczy_sie_po_ostatnim_pasie(registry: StaticDataRegistry) 
     assert reaction_pause.pass_pause(state, "p3").reaction_pause is None
 
 
-def test_quick_karta_rozstrzyga_sie_po_pasach(registry: StaticDataRegistry) -> None:
+def test_solo_karta_rozstrzyga_sie_po_pasie_bota(registry: StaticDataRegistry) -> None:
     card, planets = _industrial(registry)
-    state = _state([card], ["sabo1"])
+    state = _solo(_state([card], ["sabo1"]))
     _own(state, planets)
-    state.quick_reaction_windows = True
     held = _play(state, registry, card)
     assert held.held_play is not None and held.held_play.eligible == ["p2"]
     done = card_hold.pass_hold(held, registry, "p2")
@@ -215,21 +209,10 @@ def test_quick_karta_rozstrzyga_sie_po_pasach(registry: StaticDataRegistry) -> N
     assert card in done.decks.action_card_discard
 
 
-def test_quick_karta_bez_sabotage_u_innych_od_razu(registry: StaticDataRegistry) -> None:
-    card, planets = _industrial(registry)
-    state = _state([card], ["salvage"])
-    _own(state, planets)
-    state.quick_reaction_windows = True
-    # Explicit: resolves at once intended; the T-0332 default jitter (8.0) would
-    # keep the Sabotage window open until closes_after.
-    state.reaction_jitter_seconds = 0.0
-    assert _play(state, registry, card).held_play is None
-
-
 # --- API ---------------------------------------------------------------------------------------
 
 
-def test_api_prefs_i_quick(registry: StaticDataRegistry) -> None:
+def test_api_prefs(registry: StaticDataRegistry) -> None:
     from src.api.web_game import _reaction_prefs
 
     card, _ = _industrial(registry)
@@ -243,17 +226,18 @@ def test_api_prefs_i_quick(registry: StaticDataRegistry) -> None:
     assert _reaction_prefs(current, current.players["p2"], registry) == {
         "passes": {"agenda": "round"}, "onlyInvolved": True,
         "mutedCards": ["Sabotage"], "mutedOffers": [],
-        "afk": False, "mutedComponents": {}, "windowComponents": [],
+        "mutedComponents": {}, "windowComponents": [],
         "unlessChanges": [], "notices": [], "autoHits": "off", "options": [],
     }
     bad = {"actor_id": "p2", "declare": {"x": "turn"}}
     assert client.post("/reaction-settings/prefs", json=bad).status_code == 422
-    quick = client.post("/reaction-settings/quick", json={"enabled": True})
-    assert quick.status_code == 200, quick.text
-    assert service.current_state().quick_reaction_windows is True
     assert activity.derive_activity("reaction-settings:prefs", current, current) is None
-    entry = activity.derive_activity("reaction-settings:quick:1", current, current)
-    assert entry is not None and entry.action == "reactions.quick" and entry.subject == "on"
+    # Retired settings no longer derive entries; a stored older entry still renders as-is.
+    assert activity.derive_activity("reaction-settings:quick:1", current, current) is None
+    stored = activity.Activity.from_stored(
+        '{"kind": "turn", "action": "reactions.quick", "subject": "on"}'
+    )
+    assert stored.action == "reactions.quick" and stored.subject == "on"
 
 
 # --- „No whens” / „No afters” (połowiczne deklaracje agendy, 54.12) ---------------------------

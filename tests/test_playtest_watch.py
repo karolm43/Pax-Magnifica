@@ -499,7 +499,9 @@ def test_settle_commit_records_null_request_json(tmp_path: Path) -> None:
     assert json.loads((folders[0] / "request.json").read_text(encoding="utf-8")) is None
 
 
-def test_presence_commit_records_null_request_json(tmp_path: Path) -> None:
+def test_successful_action_writes_no_presence_snapshot(tmp_path: Path) -> None:
+    """No "I'm back" bookkeeping any more (54.12 e): a plain successful action on a state the
+    watcher would flag writes no extra snapshot and no bug report."""
     app, reports = _watched_app(tmp_path, _state(round_number=2, commodities=-1))
     with TestClient(app) as client:
         res = client.post(
@@ -508,9 +510,7 @@ def test_presence_commit_records_null_request_json(tmp_path: Path) -> None:
             headers={"X-Actor-Id": "p1"},
         )
         assert res.status_code == 200, res.text
-    folders = _folders(reports)
-    assert len(folders) == 1
-    assert json.loads((folders[0] / "request.json").read_text(encoding="utf-8")) is None
+    assert _folders(reports) == []
 
 
 def test_watcher_exception_does_not_fail_the_request(

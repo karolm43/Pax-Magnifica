@@ -26,7 +26,6 @@ from src.core import (
     bot_seat,
     chronicle_log,
     game_clock,
-    reaction_window,
     rules_hooks,
     strategy_phase,
 )
@@ -111,9 +110,6 @@ class NewGameOptions:
     agenda_variant: str = AGENDA_STANDARD
     chess_clock: tuple[int, int] | None = None
     board_edge_ring: int | None = None
-    reaction_window_seconds: int | None = None
-    quick_reaction_windows: bool | None = None
-    reaction_bluff_seconds: float | None = None
     # Seat autonomy (RULES.md 65.9): BOT seats are asked like people. Only BOT seats get it;
     # ``arena`` turns it on by default, a live game reads ``BotConfig.autonomy``.
     bot_autonomy: bool = False
@@ -331,18 +327,9 @@ def create_game(
         new_state = new_state.model_copy(
             update={"board_edge_ring": options.board_edge_ring}
         )
-    if options.reaction_window_seconds is not None:
-        # Fixed reaction-window length set by the host (RULES.md 54.11).
-        new_state = reaction_window.configure(new_state, options.reaction_window_seconds)
-    if options.quick_reaction_windows is not None:
-        # Quick windows with bluff auto-pass (RULES.md 54.13).
-        new_state = reaction_window.configure_quick(
-            new_state, options.quick_reaction_windows
-        )
-    if options.reaction_bluff_seconds is not None:
-        new_state = reaction_window.configure_jitter(
-            new_state, options.reaction_bluff_seconds
-        )
+    # Seeded last, so setup draws stay as they were: a lazily seeded game would draw another seed
+    # (and other window lengths, RULES.md 54.11) when its first step is undone and played again.
+    new_state.rng_seed = rng.randrange(1, 2**31)
     # The server commits the new game through ``step_settle``, which records the starting
     # speaker in the chronicle (``chronicle_log.record_step``); do it here too so the factory
     # returns the very state a game actually starts with (same snapshot as ``POST /game/new``).

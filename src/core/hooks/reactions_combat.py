@@ -240,9 +240,14 @@ def combat_windows(state: GameState) -> list[OpenWindow]:
     def sustain_windows() -> list[OpenWindow]:
         """Okna „when/after Sustain Damage” ze śladu walki; trafienia ze startu walki (Ambush)
         mają osobny klucz pauzy od trafień 1. rundy (``stage``)."""
+        # The stage names what is left to hit: ships sustained together are ONE record with a
+        # count, and each Direct Hit lowers it - the next window needs a new key (54.10a).
+        # ``sustain_seq`` keeps a later sustain of the same remainder on its own key.
+        left = sum(int(entry.get("count", 1)) for entry in combat.sustained_ships)
+        uses = sum(combat.sustain_seq.values())
         stage = (
             {"stage": "start"} if combat.start_assign
-            else {"stage": f"round_end{len(combat.sustained_ships)}"}  # new use = new window
+            else {"stage": f"round_end{left}-{uses}"}
             if combat.round_end_assign else {}
         )
         found: list[OpenWindow] = []

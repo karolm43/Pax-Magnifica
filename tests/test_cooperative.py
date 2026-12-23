@@ -151,8 +151,12 @@ def test_requester_can_withdraw(registry: StaticDataRegistry) -> None:
 
 def test_unanswered_request_lapses(registry: StaticDataRegistry) -> None:
     state = _request(_activated(registry), registry, tg=1, now=100.0)
-    assert cooperative.expire(state, 105.0) is state
-    after = cooperative.expire(state, 100.0 + state.reaction_window_seconds)
+    assert cooperative.expire(state, 100.0 + cooperative.ANSWER_SECONDS - 1) is state
+    solo = state.clone()
+    for pid in list(solo.players)[1:]:
+        solo.players[pid].control_type = ControlType.BOT
+    assert cooperative.expire(solo, 9999.0) is solo  # no limit in solo (54.15)
+    after = cooperative.expire(state, 100.0 + cooperative.ANSWER_SECONDS)
     assert cooperative.deals(after) == [] and after.players["p2"].trade_goods == 5
 
 
@@ -351,7 +355,7 @@ def test_api_unanswered_request_lapses_on_the_next_post(registry: StaticDataRegi
     body = {"player_id": "p2", "boost_id": boost_id, "trade_goods": 1}
     assert client.post("/boosts/request", json=body,
                        headers={"X-Actor-Id": "p2"}).status_code == 200
-    clock[0] = 100.0 + state.reaction_window_seconds + 1
+    clock[0] = 100.0 + cooperative.ANSWER_SECONDS + 1
     client.post("/boosts/watch", json={"player_id": "p1", "until": None},
                 headers={"X-Actor-Id": "p1"})
     current = service.current_state()

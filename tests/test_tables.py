@@ -79,9 +79,10 @@ def _state(
 
 
 def _with_afk(state: GameState) -> GameState:
+    # A private prefs marker (the AFK fields are gone, 54.12 e): acting on one table must not
+    # touch another table's state.
     prefs = state.players["p1"].private.reaction_prefs
-    prefs.afk_strikes = 2
-    prefs.responded = False
+    prefs.only_involved = True
     return state
 
 
@@ -303,12 +304,12 @@ def test_move_chat_feed_and_presence_are_isolated(
     default_state = _ctx(app).service.current_state()
     assert default_state.players["p1"].passed is True
     default_prefs = default_state.players["p1"].private.reaction_prefs
-    assert (default_prefs.afk_strikes, default_prefs.responded) == (0, True)
+    assert default_prefs.only_involved is True  # the marker itself is untouched by the move
     t2_state = t2_ctx.service.current_state()
     assert t2_state.round_number == 7
     assert t2_state.players["p1"].passed is False
     t2_prefs = t2_state.players["p1"].private.reaction_prefs
-    assert (t2_prefs.afk_strikes, t2_prefs.responded) == (2, False)
+    assert t2_prefs.only_involved is True
     assert t2_before.players["p1"].passed is False
 
     default_feed = client.get("/history/activity").json()
@@ -743,7 +744,7 @@ def test_account_and_admin_routes_are_table_independent_off_lock_and_commit_noth
     assert t2_ctx.service.current_seq() == t2_seq
     for ctx in (default_ctx, t2_ctx):
         prefs = ctx.service.current_state().players["p1"].private.reaction_prefs
-        assert (prefs.afk_strikes, prefs.responded) == (2, False)
+        assert prefs.only_involved is True
 
 
 # --- Playtest watch / request capture -------------------------------------------------------

@@ -23,7 +23,6 @@ from src.api.state_service import StateService
 from src.core import (
     activity,
     map_anomalies,
-    reaction_prefs,
     rules_hooks,
     step_settle,
 )
@@ -304,16 +303,13 @@ def _rejected_request_state() -> GameState:
             "p2": PlayerState(player_id="p2", faction="arborec", color="blue"),
         },
     )
-    p2 = state.players["p2"].private.reaction_prefs
-    p2.afk_strikes = 2
-    p2.responded = False
     return state
 
 
-def test_rejected_requests_create_no_snapshot_and_no_presence(
+def test_rejected_requests_create_no_snapshot(
     registry: StaticDataRegistry,
 ) -> None:
-    """403/422/404 must not write "I'm back" (nor any other) snapshot (H10)."""
+    """403/422/404 must not write any snapshot (H10)."""
     app = create_app(
         registry=registry, store=EventStore(":memory:"), initial_state=_rejected_request_state()
     )
@@ -336,17 +332,19 @@ def test_rejected_requests_create_no_snapshot_and_no_presence(
     missing = client.post("/no-such-route", headers={ACTOR_HEADER: "p2"})
     assert missing.status_code == 404
     assert service.history_info().history_size == size
+    # The AFK bookkeeping is gone (54.12 e): no prefs field records presence any more.
     prefs = service.current_state().players["p2"].private.reaction_prefs
-    assert (prefs.afk_strikes, prefs.responded) == (2, False)
+    assert not hasattr(prefs, "afk_strikes") and not hasattr(prefs, "responded")
 
 
-def test_successful_request_records_presence(registry: StaticDataRegistry) -> None:
-    """The "I'm back" snapshot is written after a SUCCESSFUL action (transparent in undo)."""
+def test_successful_request_writes_no_extra_snapshot(registry: StaticDataRegistry) -> None:
+    """A successful action writes exactly its own snapshot - no "I'm back" bookkeeping (54.12 e)."""
     app = create_app(
         registry=registry, store=EventStore(":memory:"), initial_state=_rejected_request_state()
     )
     client = enter_client(app)
     service = app.state.service
+    size = service.history_info().history_size
     assert (
         client.post(
             "/chat/send", json={"player_id": "p1", "text": "hi"}, headers={ACTOR_HEADER: "p1"}
@@ -354,9 +352,8 @@ def test_successful_request_records_presence(registry: StaticDataRegistry) -> No
         == 200
     )
     labels = [label for _seq, label, _current in service.history_entries()]
-    assert labels[-1] == reaction_prefs.PRESENCE_LABEL
-    prefs = service.current_state().players["p1"].private.reaction_prefs
-    assert prefs.responded is True
+    assert service.history_info().history_size == size  # chat writes none, presence wrote one
+    assert not any("presence" in label for label in labels)
 
 
 def test_expired_reaction_pause_settles_once_even_for_a_rejected_request(

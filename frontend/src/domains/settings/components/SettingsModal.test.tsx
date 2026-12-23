@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useSettingsStore } from "@/state/appStore";
@@ -112,18 +112,11 @@ describe("SettingsModal", () => {
     expect(screen.queryByRole("tab", { name: "Variants" })).toBeNull();
   });
 
-  // T-0314: an emptied field falls back to the 10 s default, not the old 20 s.
-  it("falls back to a 10 s reaction window when the field is emptied", async () => {
-    const user = userEvent.setup();
-    useSettingsStore.getState().updateSettings({ reactionWindowSeconds: 30 });
+  // RULES.md 54.11: the server decides how long a reaction window lasts - nothing to set.
+  it("has no reaction window controls", () => {
     render(<SettingsModal opened onClose={() => {}} />);
-
-    // The row is the labelled one; the number input itself has no accessible name
-    // (`NumberInput` drops `aria-label` and is not a `Field.Control`), so the box is found
-    // inside the row by its role.
-    const row = screen.getByText("Window length (seconds)").closest("div");
-    await user.clear(within(row as HTMLElement).getByRole("textbox"));
-
-    expect(useSettingsStore.getState().settings.reactionWindowSeconds).toBe(10);
+    for (const gone of [/Window length/, /Strategy-card pause/, /Quick windows/, /Bluff range/]) {
+      expect(screen.queryByText(gone)).toBeNull();
+    }
   });
 });

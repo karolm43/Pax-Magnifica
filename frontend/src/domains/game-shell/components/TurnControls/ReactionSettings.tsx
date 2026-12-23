@@ -106,13 +106,10 @@ export function reactionSummary(prefs: ReactionPrefsData): string | null {
 
 export function ReactionSettings({
   player,
-  quickWindows,
   inCombat = false,
   othersTurn = false,
 }: {
   player: PlayerData;
-  /** „Quick windows” hosta (RULES.md 54.12) - informacja w panelu. */
-  quickWindows?: boolean;
   /** A combat is going on ("Watch this combat", RULES.md 54.15). */
   inCombat?: boolean;
   /** Another player's turn ("Watch this turn"). */
@@ -240,12 +237,6 @@ export function ReactionSettings({
               description="Skip windows about other players: their combats, their Strategy Cards, cards played on someone else. Agendas always concern you."
             />
           </div>
-          {prefs.afk && (
-            <p className={styles.note}>
-              AFK: you have not answered the last reaction windows, so the game passes for you
-              until you act.
-            </p>
-          )}
           </div>
 
           <div className={styles.section}>
@@ -334,9 +325,9 @@ export function ReactionSettings({
           <div className={styles.section}>
             <h4 className={styles.title}>How it works</h4>
             <p className={styles.note}>
-              {quickWindows === false
-                ? "Every window runs its full time, so nobody can tell what anyone holds."
-                : "A window ends early once everyone has answered, at a hidden random moment, so nobody can tell what anyone holds."}
+              Alone against bots, a window waits for you. With other people it closes by itself at a
+              hidden random moment, so nobody can tell what anyone holds. It ends sooner only when
+              everyone has clicked Pass.
             </p>
           </div>
           {prefs.passes.all && (

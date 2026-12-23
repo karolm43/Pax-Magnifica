@@ -22,8 +22,8 @@
  * along the ancestor chain (map, other windows, HUD chrome) is hidden with `visibility: hidden`
  * before the surface's own images are decoded and its rect settles, so the element is captured on
  * a neutral background; every ticking display is masked: the chess clock
- * (`[data-testid="chess-clock"]`) and the reaction/held-play countdown
- * (`[aria-label="Seconds left"]`). Broad markers (`pendingStrategy`, `pendingOffers=research`)
+ * (`[data-testid="chess-clock"]`). Reaction windows show no countdown (54.11). Broad markers
+ * (`pendingStrategy`, `pendingOffers=research`)
  * must match exactly one visible element. Playwright's own stable-screenshot wait covers the rest.
  *
  * Tolerance: `maxDiffPixels: 50` (absolute, not a ratio of the element). The locked headless
@@ -342,10 +342,7 @@ for (const snapshot of snapshots) {
     await expect(locator).toHaveScreenshot(`${slug}.png`, {
       maxDiffPixels: MAX_DIFF_PIXELS,
       animations: "disabled",
-      mask: [
-        page.getByTestId("chess-clock"),
-        page.locator('[aria-label="Seconds left"]'),
-      ],
+      mask: [page.getByTestId("chess-clock")],
     });
 
     // Only JavaScript errors (pageerror) and HTTP 5xx responses fail the test: missing graphics

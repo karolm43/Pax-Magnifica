@@ -198,14 +198,6 @@ class AutoPassRequest(BaseModel):
     enabled: bool
 
 
-class QuickWindowsRequest(BaseModel):
-    """„Quick windows” hosta (``/reaction-settings/quick``, RULES.md 54.12)."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    enabled: bool
-
-
 class ReactionPrefsRequest(BaseModel):
     """Zmiana prywatnych preferencji reakcji (``/reaction-settings/prefs``, RULES.md 54.12).
 
@@ -228,22 +220,6 @@ class ReactionPrefsRequest(BaseModel):
     auto_hits: str | None = None
     # The player read the "pre-pass cancelled" notices.
     clear_notices: bool = False
-
-
-class ReactionJitterRequest(BaseModel):
-    """„Bluff jitter” hosta (``/reaction-settings/jitter``): 0 = wyłączony, max 2 s."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    seconds: float = Field(ge=0, le=60)
-
-
-class ReactionWindowRequest(BaseModel):
-    """Długość okien reakcji ustawiana przez hosta (``/reaction-settings/window``, 54.11)."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    seconds: int = Field(ge=2, le=60)
 
 
 class ActionCardInputsResponse(BaseModel):
@@ -414,10 +390,7 @@ __all__ = [
     "PlayRelicResponse",
     "PlayerUndoRequest",
     "PlayerUndoStatus",
-    "QuickWindowsRequest",
-    "ReactionJitterRequest",
     "ReactionPrefsRequest",
-    "ReactionWindowRequest",
     "RelicInputsResponse",
     "RevealActionCardsRequest",
     "RelicPlayability",

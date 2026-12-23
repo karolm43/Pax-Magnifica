@@ -344,7 +344,7 @@ function Battlefield({
   const covered = coveredCount(marks, required, cancels);
   const ready = view.assigning !== null && isCovered(marks, required, cancels);
   const sustainNow = view.assigning
-    ? sustainNowType(assigningShips, marks, hitTarget)
+    ? sustainNowType(assigningShips, marks, hitTarget, required)
     : null;
 
   const setMarks = (next: Record<string, Mark>) =>

@@ -501,48 +501,8 @@ export async function postReactionPrefs(actorId: string, change: ReactionPrefsCh
   if (!response.ok) throw new Error(await responseErrorMessage(response));
 }
 
-/** Host włącza „Quick windows” w trwającej grze (RULES.md 54.12). */
-export async function postQuickReactionWindows(enabled: boolean): Promise<void> {
-  const response = await fetch(`${BOT_ROOT}/reaction-settings/quick`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ enabled }),
-  });
-  if (!response.ok) throw new Error(await responseErrorMessage(response));
-}
-
-/** Host ustawia stałą długość okien reakcji w trwającej grze (RULES.md 54.11). */
-export async function postReactionWindowSeconds(seconds: number): Promise<void> {
-  const response = await fetch(`${BOT_ROOT}/reaction-settings/window`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ seconds }),
-  });
-  if (!response.ok) throw new Error(await responseErrorMessage(response));
-}
-
-/** Host sets the shorter pause after a strategy card is played (2026-12-05). */
-export async function postStrategyReactionWindowSeconds(seconds: number): Promise<void> {
-  const response = await fetch(`${BOT_ROOT}/reaction-settings/strategy-window`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ seconds }),
-  });
-  if (!response.ok) throw new Error(await responseErrorMessage(response));
-}
-
-/** Host sets the bluff auto-pass range (0-60 s) used with Quick windows (RULES.md 54.13). */
-export async function postReactionJitter(seconds: number): Promise<void> {
-  const response = await fetch(`${BOT_ROOT}/reaction-settings/jitter`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ seconds }),
-  });
-  if (!response.ok) throw new Error(await responseErrorMessage(response));
-}
-
 export async function postHeld(
-  action: "pass" | "release" | "wait" | "freeze" | "unfreeze",
+  action: "pass" | "release" | "wait",
   actorId: string,
   key?: string | null,
 ): Promise<void> {

@@ -541,9 +541,6 @@ async def post_new_game(
         vps_to_win=request.vps_to_win,
         speaker_index=milty_speaker_index if is_milty else request.speaker_index,
         undo_policy=request.undo_policy,
-        reaction_window_seconds=request.reaction_window_seconds,
-        quick_reaction_windows=request.quick_reaction_windows,
-        reaction_bluff_seconds=request.reaction_bluff_seconds,
         # RULES.md 65.9: the live game's bot seats get full control when the engine config says so.
         # This is the server's effective config (``--bot-autonomy`` included), NOT the per-variant
         # registry: that one reloads ``engine_config.json`` and would lose the command line.

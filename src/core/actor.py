@@ -198,8 +198,9 @@ def production_grantee(state: GameState) -> list[str | None]:
 # --- Who the game is waiting for, and why (RULES.md 44.5) -----------------------------------
 #
 # PUBLIC information, identical for every viewer: it is computed from the full state, so it must
-# never read anything private - card ids, ``passed`` / ``auto_pass_at`` / ``extended_by`` of
-# reaction windows, queued secondary decisions, offer labels or contexts. Hand SIZES are public.
+# never read anything private - card ids, ``passed`` / ``answered`` / ``closes_after`` /
+# ``extended_by`` of reaction windows, queued secondary decisions, offer labels or contexts.
+# Hand SIZES are public.
 
 
 @dataclass(frozen=True)

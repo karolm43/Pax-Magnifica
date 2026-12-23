@@ -180,7 +180,7 @@ def redact_reaction_windows(state: GameState, viewer_id: str | None) -> None:
     """Pasy i prośby o czas w oknach reakcji: tylko patrzący (MUTUJE kopię; RULES.md 54.11).
 
     Silnik pasuje sam za graczy bez pasującej karty, więc lista pasów zdradzałaby, kto ma kartę.
-    Długość okna (``seconds``) zostaje jawna - jest taka sama niezależnie od rąk.
+    Najdłuższy czas okna (``seconds``) jest jawny; moment zamknięcia jest tajny.
     """
     pause = state.reaction_pause
     if pause is not None:
@@ -193,9 +193,8 @@ def redact_reaction_windows(state: GameState, viewer_id: str | None) -> None:
         window.passed = [pid for pid in window.passed if pid == viewer_id]
         # Liczba próśb o czas jest jawna (widać przedłużenie), tożsamość - nie.
         window.extended_by = [pid if pid == viewer_id else "" for pid in window.extended_by]
-        # Bluff auto-pass (54.13): the schedule and the early-close moment are engine secrets.
-        window.auto_pass_at = {}
-        window.closes_after = None
+        window.answered = [pid for pid in window.answered if pid == viewer_id]
+        window.closes_after = None  # the secret close moment (54.11)
     # T-0353 attempt 3: the held play's queued-pause key is server bookkeeping (it would
     # reveal the card was queued in a pause); projections never expose it.
     if state.held_play is not None:
@@ -223,9 +222,6 @@ def redact_reaction_windows(state: GameState, viewer_id: str | None) -> None:
     # (``queuedPlays``) reads only the owner's entries, never these fields. The host/local
     # ``sees_everything`` route bypasses projection entirely and is unchanged.
     _clear_queue_bookkeeping(state)
-    held = state.held_play
-    if held is not None and held.frozen_by != viewer_id:
-        held.frozen_by = "" if held.frozen_by else None  # zatrzymanie jawne, kto - prywatne
 
 
 def _redact_player(player: PlayerState) -> None:

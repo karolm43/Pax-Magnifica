@@ -71,6 +71,8 @@ STANDING = "standing"
 SELF = "self"
 MODES: tuple[str, ...] = (ASK, STANDING, SELF)
 WATCH_DURATIONS: tuple[str, ...] = (reaction_prefs.UNTIL_COMBAT, reaction_prefs.UNTIL_TURN)
+# Network play: how long the owner may think about a request (user decision 2026-12-23).
+ANSWER_SECONDS = 20.0
 MAX_PRICE = 20
 # ⚠️ ASSUMPTION (54.15 c): a bot owner with ``ask`` accepts any request paying at least this much.
 BOT_MIN_PAYMENT = 1
@@ -83,7 +85,7 @@ TURN_END_PREFIX = "te:"
 # Steps that do not move the game on: boosts recorded before them stay available.
 _KEEP_LABELS = (
     "boost:", "offer:", "reaction-settings", "reaction-pause", "reaction-wait", "transaction",
-    "chat", "presence", "player-undo",
+    "chat", "player-undo",
 )
 # The bot engine labels a step ``bot:<action kind>`` (``engine.actions.step_label``): the same
 # moves as the HTTP labels above keep boosts too (engine and server must settle identically).
@@ -1093,7 +1095,9 @@ def decline(state: GameState, actor_id: str, offer_id: str) -> GameState:
 
 
 def expire(state: GameState, now: float) -> GameState:
-    """Requests the owner did not answer within the reaction window length lapse (no payment).
+    """Requests the owner did not answer within ``ANSWER_SECONDS`` lapse (no payment).
+
+    With fewer than two human seats a request waits without a limit (RULES.md 54.15).
 
     A lapsed request is withdrawn WITHOUT resolving it: an offer that is not the window's current
     responder is removed quietly (its turn may come later, or one declining offer advances the
@@ -1102,10 +1106,11 @@ def expire(state: GameState, now: float) -> GameState:
     """
     from src.core import reaction_window, triggers
 
-    limit = float(reaction_window.window_seconds(state))
+    if reaction_window.unlimited(state):
+        return state
     result = state
     for offer, deal in deals(state):
-        if deal.get("accepted") or now - float(deal.get("at", now)) < limit:
+        if deal.get("accepted") or now - float(deal.get("at", now)) < ANSWER_SECONDS:
             continue
         result = triggers.set_aside_offer(result, offer.player_id, offer.id)
     return result

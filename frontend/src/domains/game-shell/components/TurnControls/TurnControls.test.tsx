@@ -154,7 +154,6 @@ function setTurn(
     activeTurnPlayer,
     pendingWindow: null,
     activeSystem: null,
-    quickReactionWindows: undefined,
     activeCombat: null,
   };
   mocks.players = [

@@ -8,7 +8,7 @@ from src.api.actor import ActorId, is_host_seat, require_view
 from src.api.context import AppContext, get_ctx
 from src.api.schemas import PlayerUndoRequest, PlayerUndoStatus, StateEnvelope
 from src.core import actor as actor_rules
-from src.core import player_undo
+from src.core import player_undo, settle_labels
 
 router = APIRouter()
 
@@ -37,7 +37,7 @@ def get_player_undo(
     return PlayerUndoStatus(
         available=target.seq is not None,
         reason=target.reason,
-        label=target.label,
+        label=settle_labels.public_label(target.label) if target.label else None,
         undone_seq=target.undone_seq,
     )
 

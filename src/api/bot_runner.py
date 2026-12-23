@@ -47,7 +47,10 @@ Sleep = Callable[[float], Awaitable[None]]
 
 # Bot actions that throw combat dice: paced per round (``BotConfig.combat_round_gap_s``).
 _COMBAT_ROLL_KINDS = frozenset({"battle_roll", "battle_afb"})
-_REACTION_PASS_KINDS = frozenset({"reaction_pause_pass"})
+_REACTION_PASS_KINDS = frozenset({"reaction_pause_pass", "held_pass"})
+# Release probes: a 200 ``released: false`` ("still open", 54.11) changed nothing - it is not a
+# move, and the scan must go on to the next bot instead of restarting at the first one.
+_RELEASE_KINDS = frozenset({"reaction_pause_release", "held_release"})
 # The ``state_seq`` a bot move was computed for: the server refuses the POST inside the game
 # lock when the current state moved on (RULES.md 65.7).
 EXPECTED_SEQ_HEADER = "X-Expected-Seq"
@@ -321,14 +324,24 @@ class BotRunner:
             if service.current_seq() != seq:
                 return True  # stan zmienił się w trakcie (człowiek, Undo) - liczymy od nowa
             for action in moves:
-                if await self._post(action, seq):
+                outcome = await self._post(action, seq)
+                if outcome == "posted":
                     self.moves += 1
                     return True
                 if service.current_seq() != seq:
                     return True
-            log.warning("Bot %s: every candidate rejected at seq %s; %s", pid, seq, self._waits())
-            self._stuck.add((seq, pid))
-            clean_scan = False
+                if outcome == "still_open":
+                    # The server clock says the window is still open: nothing changed. Not a
+                    # rejection either - no stuck mark, and the next bot still gets its turn.
+                    # ``_idle_seq`` cannot stall the window: the idle skip is bypassed while a
+                    # window is open, and closing it is a commit that moves the seq.
+                    break
+            else:
+                log.warning(
+                    "Bot %s: every candidate rejected at seq %s; %s", pid, seq, self._waits()
+                )
+                self._stuck.add((seq, pid))
+                clean_scan = False
         self._report_stall(state, seq, bots)
         if clean_scan:
             self._idle_seq = seq
@@ -402,7 +415,9 @@ class BotRunner:
             placements=tuple(grid.to_placements()),
         )
 
-    async def _post(self, action: Action, seq: int | None) -> bool:
+    async def _post(self, action: Action, seq: int | None) -> str:
+        """Posts one move: ``"posted"``, ``"still_open"`` (a release probe the server clock has
+        not accepted yet - nothing changed) or ``"rejected"``."""
         path, body = request_for(action)
         headers = {ACTOR_HEADER: action.player_id, SEAT_TOKEN_HEADER: self.ctx.seats.bot_token}
         if self.table_id is not None:
@@ -411,6 +426,13 @@ class BotRunner:
             headers[EXPECTED_SEQ_HEADER] = str(seq)
         status, raw = await asgi_post(self.app, path, body, headers)
         if status == 200:
-            return True
+            if action.kind in _RELEASE_KINDS:
+                try:
+                    released = json.loads(raw).get("released")
+                except (ValueError, AttributeError):
+                    released = None
+                if released is False:
+                    return "still_open"
+            return "posted"
         log.info("Bot %s: %s rejected (%s) %s", action.player_id, action.kind, status, raw[:200])
-        return False
+        return "rejected"

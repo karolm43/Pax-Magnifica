@@ -138,22 +138,12 @@ describe("ReactionSettings (RULES.md 54.11-54.12)", () => {
     expect(screen.getByText(/told us not to ask about/)).toBeInTheDocument();
   });
 
-  it("How it works copy matches the quick windows setting", async () => {
-    const { rerender } = render(<ReactionSettings player={player()} quickWindows />);
+  it("How it works copy describes the window timing (54.11)", async () => {
+    render(<ReactionSettings player={player()} />);
     fireEvent.click(screen.getByRole("button", { name: "Reaction settings" }));
     await screen.findByRole("dialog", { name: "Reaction settings" });
-    expect(
-      screen.getByText(
-        /A window ends early once everyone has answered, at a hidden random moment, so nobody can tell what anyone holds\./,
-      ),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/It ends sooner only when everyone has clicked Pass\./)).toBeInTheDocument();
     expect(screen.queryByText(/Every window runs its full time/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/The host turned on/)).not.toBeInTheDocument();
-    rerender(<ReactionSettings player={player()} quickWindows={false} />);
-    expect(
-      screen.getByText(/Every window runs its full time, so nobody can tell what anyone holds\./),
-    ).toBeInTheDocument();
-    expect(screen.queryByText(/A window ends early/)).not.toBeInTheDocument();
     expect(screen.queryByText(/The host turned on/)).not.toBeInTheDocument();
   });
 
@@ -175,13 +165,12 @@ describe("ReactionSettings (RULES.md 54.11-54.12)", () => {
     });
   });
 
-  it("AFK line shown when afk, hidden otherwise", async () => {
-    const { rerender } = render(<ReactionSettings player={player({ afk: true })} />);
+  it("says how a window ends, with no setting for it (54.11)", async () => {
+    render(<ReactionSettings player={player()} />);
     fireEvent.click(screen.getByRole("button", { name: "Reaction settings" }));
-    await screen.findByRole("dialog", { name: "Reaction settings" });
-    expect(screen.getByText(/AFK:/)).toBeInTheDocument();
-    rerender(<ReactionSettings player={player({ afk: false })} />);
-    expect(screen.queryByText(/AFK:/)).not.toBeInTheDocument();
+    const dialog = await screen.findByRole("dialog", { name: "Reaction settings" });
+    expect(dialog).toHaveTextContent("Alone against bots, a window waits for you.");
+    expect(dialog).toHaveTextContent("only when everyone has clicked Pass");
   });
 
   it("unless something changes: the next declaration is conditional (54.13)", async () => {

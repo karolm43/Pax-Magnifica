@@ -1,25 +1,21 @@
-"""Okna reakcji o stałej długości + auto-pas silnika (RULES.md 54.11).
+"""Reaction windows: engine auto-pass and the one close moment (RULES.md 54.11).
 
-Wspólna mechanika pauzy ochronnej (``core/reaction_pause.py``, 54.10) i okna Sabotage
-(``core/card_hold.py``, 53.6):
+Shared by the protective pause (``core/reaction_pause.py``, 54.10) and the Sabotage window
+(``core/card_hold.py``, 53.6). Nothing here may show that a player has, or lacks, a card:
 
-* **Stała długość.** Okno trwa zawsze ``GameState.reaction_window_seconds`` (ustawia host) plus
-  ewentualne „More time”. Pasy go NIE skracają - długość to jedyny sygnał widoczny dla innych,
-  więc nie może zależeć od treści rąk (43.4).
-* **Auto-pas.** Silnik zna ręce, więc przy otwarciu okna pasuje za uprawnionych, którzy nie mają
-  karty reakcji zagrywalnej teraz, za botów i za graczy z „Skip all reactions”. Lista pasów jest
-  prywatna (``visibility.redact_reaction_windows``).
-* **„More time”.** Każdy uprawniony (także ten, za którego silnik spasował) może raz na okno
-  przedłużyć je o ``WAIT_EXTENSION_SECONDS`` - prośba nic nie mówi o ręce.
-* **Bluff auto-pass (RULES.md 54.13).** With "Quick windows" and a bluff range > 0 every engine
-  auto-pass "lands" at a random, PRIVATE moment of the window (``auto_pass_at``, drawn from the
-  engine's secret seed). A window where everyone has passed closes at the latest of those
-  moments (``closes_after``, private too) - never at 0.0 s, so an early close looks the same as
-  players who considered a reaction and let it go. The public ``seconds`` never shrinks; clients
-  probe ``release`` and the server decides.
+* **Solo** (fewer than two human seats): no time limit. The window waits for the person and ends
+  once everybody has passed.
+* **Network**: every window draws ONE secret moment at which it closes (``closes_after``), from the
+  engine's seed and the window key - never from hands, players or passes. Only ``seconds``, the
+  longest possible time, is public; clients probe ``release`` and the server decides.
+* **Auto-pass.** The engine knows the hands and passes for the players who cannot or do not want
+  to react (``passed``, private). In network play such a pass never shortens the window: only the
+  players' own clicks (``answered``, private) do, when every eligible person has clicked.
+* **"More time"**: every eligible player, card or not, may once extend a network window by
+  ``WAIT_EXTENSION_SECONDS``.
 
-Moduł jest czysty: czas (``now``) podaje wołający, funkcje zwracają nowy stan albo mutują
-przekazany klon (opisane w docstringach).
+The module is pure: the caller passes ``now``; functions return a new state or mutate the clone
+they are given (said in the docstrings).
 """
 
 from __future__ import annotations
@@ -31,25 +27,16 @@ from typing import Any, Protocol
 
 from src.core import bot_seat, reaction_prefs
 from src.core.components import ComponentCategory
-from src.core.game_state import GameState
+from src.core.game_state import ControlType, GameState
 from src.core.messages import UNKNOWN_PLAYER_MESSAGE
 from src.core.registry import StaticDataRegistry
 
-DEFAULT_SECONDS = 10  # user decision 2026-12-10 (was 20 by 2026-11-27, before that 5)
-# A strategic action declaration gets its own shorter pause (user decision 2026-12-05): the card
-# is already public and Coup d'Etat is the only common answer, so 20 s would stall every turn.
-DEFAULT_STRATEGY_SECONDS = 8
-MIN_SECONDS = 2
-MAX_SECONDS = 60
 WAIT_EXTENSION_SECONDS = 10
-# Bluff auto-pass range (``GameState.reaction_jitter_seconds``): the latest moment an engine
-# auto-pass may land. Capped by the window length itself.
-MAX_JITTER_SECONDS = float(MAX_SECONDS)
-# ⚠️ ASSUMPTION (54.13 a): an engine auto-pass lands between 25% and 100% of the bluff range -
-# never at 0.0 s, which would tell everyone the player held nothing.
-BLUFF_MIN_FRACTION = 0.25
-# Default bluff range for NEW games (Settings → Reaction windows). ⚠️ ASSUMPTION (54.13 b).
-DEFAULT_BLUFF_SECONDS = 8.0
+# Network windows (user decision 2026-12-23): the shortest and the longest time a window may last.
+MIN_SECONDS = 4.0
+MAX_SECONDS = 20.0
+COMBAT_MIN_SECONDS = 3.0
+COMBAT_MAX_SECONDS = 10.0
 
 
 class TimedWindow(Protocol):
@@ -59,59 +46,72 @@ class TimedWindow(Protocol):
     seconds: float
     eligible: list[str]
     passed: list[str]
+    answered: list[str]
     extended_by: list[str]
     involved: list[str]
-    auto_pass_at: dict[str, float]
     closes_after: float | None
 
 
-def window_seconds(state: GameState) -> int:
-    """Długość nowego okna reakcji w s (ustawienie hosta, przycięte do zakresu)."""
-    return max(MIN_SECONDS, min(MAX_SECONDS, int(state.reaction_window_seconds)))
+def unlimited(state: GameState) -> bool:
+    """Fewer than two human seats: windows have no time limit (nobody's time to protect)."""
+    return bot_seat.human_seat_count(state) < 2
 
 
-def strategy_window_seconds(state: GameState) -> int:
-    """Length of the pause after a strategic action announcement in s (host setting)."""
-    return max(MIN_SECONDS, min(MAX_SECONDS, int(state.strategy_reaction_seconds)))
+def close_moment(state: GameState, key: str) -> float:
+    """When (s after opening) the network window ``key`` closes: secret, skewed early.
 
-
-def configure(state: GameState, seconds: int) -> GameState:
-    """Host ustawia długość okien reakcji (nowy stan; trwające okno zachowuje swoją długość).
-
-    Raises:
-        ValueError: Wartość poza zakresem ``MIN_SECONDS``..``MAX_SECONDS``.
+    Drawn from the seed, the window key and the public move counter only, so the hands cannot
+    influence it and Undo or a replay gives the same window. No dice counter is used.
     """
-    if not MIN_SECONDS <= seconds <= MAX_SECONDS:
-        raise ValueError(
-            f"Reaction window must be between {MIN_SECONDS} and {MAX_SECONDS} seconds."
-        )
-    new_state = state.clone()
-    new_state.reaction_window_seconds = int(seconds)
-    return new_state
+    digest = hashlib.sha256(
+        f"{state.rng_seed}|{key}|{state.situation_seq}".encode()
+    ).digest()
+    fraction = int.from_bytes(digest[:8], "big") / 2**64
+    if state.active_combat is not None:
+        moment = COMBAT_MIN_SECONDS + (COMBAT_MAX_SECONDS - COMBAT_MIN_SECONDS) * fraction**2.5
+    else:
+        moment = MIN_SECONDS + (MAX_SECONDS - MIN_SECONDS) * fraction**3
+    return round(float(moment), 2)
 
 
-def configure_strategy(state: GameState, seconds: int) -> GameState:
-    """Host sets the length of the strategy-card pause (new state).
-
-    Raises:
-        ValueError: Value outside ``MIN_SECONDS``..``MAX_SECONDS``.
-    """
-    if not MIN_SECONDS <= seconds <= MAX_SECONDS:
-        raise ValueError(
-            f"Strategy-card pause must be between {MIN_SECONDS} and {MAX_SECONDS} seconds."
-        )
-    new_state = state.clone()
-    new_state.strategy_reaction_seconds = int(seconds)
-    return new_state
+def start_clock(state: GameState, window: TimedWindow, key: str) -> None:
+    """Sets the times of a window that has just opened (MUTATES ``state`` and ``window``)."""
+    window.seconds = COMBAT_MAX_SECONDS if state.active_combat is not None else MAX_SECONDS
+    window.closes_after = None
+    if unlimited(state):
+        return
+    if state.rng_seed == 0:
+        state.rng_seed = secrets.randbelow(2**31 - 1) + 1  # lazy seed, as ``dice.next_rng``
+    window.closes_after = close_moment(state, key)
 
 
-def expired(window: TimedWindow, now: float) -> bool:
-    """Czy minął stały czas okna (z przedłużeniami) albo prywatny moment wczesnego zamknięcia
-    (bluff auto-pass, 54.13)."""
-    limit = float(window.seconds)
-    if window.closes_after is not None:
-        limit = min(limit, float(window.closes_after))
-    return now - window.opened_at >= limit
+def ends_at(state: GameState, window: TimedWindow) -> float | None:
+    """Server time at which the window ends by itself; ``None`` = it waits for a person."""
+    if unlimited(state):
+        if all_passed(window):
+            return float(window.opened_at)
+        if any(pid not in window.passed for pid in _people(state, window)):
+            return None
+        # Only bots are still to answer: the longest time is a safety net against a stall.
+        return window.opened_at + float(window.seconds)
+    # ``None`` in network play: a window of an older save, or a projected view.
+    limit = window.seconds if window.closes_after is None else window.closes_after
+    return window.opened_at + float(limit)
+
+
+def expired(state: GameState, window: TimedWindow, now: float) -> bool:
+    """Has the window's time run out?"""
+    end = ends_at(state, window)
+    return end is not None and now >= end
+
+
+def _people(state: GameState, window: TimedWindow) -> list[str]:
+    """Eligible human seats."""
+    return [
+        pid
+        for pid in window.eligible
+        if pid in state.players and state.players[pid].control_type is ControlType.HUMAN
+    ]
 
 
 def has_playable_reaction(
@@ -223,8 +223,6 @@ def skips_automatically(
         return True
     if bot_seat.engine_decides(player) or player.private.auto_pass_reactions:
         return True
-    if reaction_prefs.is_afk(state, player_id):
-        return True  # AFK: stół nie czeka na nieobecnego (dowolna akcja w UI go przywraca)
     if reaction_prefs.declares_pass(state, player_id, category):
         return True
     return involved is not None and reaction_prefs.skips_uninvolved(state, player_id, involved)
@@ -241,7 +239,7 @@ def auto_passers(
     """Uprawnieni, za których silnik pasuje od razu (stan z JUŻ otwartym oknem).
 
     Kolejność jak w ``eligible``. Wynik zależy od treści rąk, dlatego trafia wyłącznie do
-    prywatnej listy pasów - na zewnątrz okno wygląda identycznie (stała długość).
+    prywatnej listy pasów - na zewnątrz okno wygląda identycznie (:func:`close_moment`).
     """
     concerned = list(involved) if involved is not None else None
     return [
@@ -259,79 +257,53 @@ def all_passed(window: TimedWindow) -> bool:
     return set(window.eligible) <= set(window.passed)
 
 
-def closes_early(state: GameState, window: TimedWindow) -> bool:
-    """„Quick windows” hosta (54.12): okno kończy się, gdy wszyscy uprawnieni spasowali."""
-    return state.quick_reaction_windows and all_passed(window)
-
-
-def bluffing(state: GameState) -> bool:
-    """Czy działa bluff auto-pass (54.13): „Quick windows” z zakresem > 0.
-
-    Fewer than two human seats (54.13, user decision 2026-12-12; T-0510): the bluff
-    schedule is off — it only protects hands from another person, and bots do not read
-    timing. With exactly one human it protected bots' hands from that person (the
-    accepted leak is that the human learns no bot reacted); with no human at all
-    (a bots-only arena/playtest game) there is nobody to hide anything from. Engine
-    auto-passes then land at once; with quick windows OFF the fixed length still applies.
-    """
-    return (
-        state.quick_reaction_windows
-        and float(state.reaction_jitter_seconds) > 0.0
-        and bot_seat.human_seat_count(state) >= 2
+def only_passive_bots(state: GameState, eligible: Iterable[str]) -> bool:
+    """No eligible person and no autonomous bot: nobody left who could answer (public only)."""
+    return not any(
+        (pid in state.players and state.players[pid].control_type is ControlType.HUMAN)
+        or bot_seat.autonomous(state.players.get(pid))
+        for pid in eligible
     )
 
 
-def bluff_offset(state: GameState, key: str, player_id: str) -> float:
-    """Kiedy (s od otwarcia) „ląduje” auto-pas silnika za gracza w oknie ``key`` (54.13).
+def _shorten_to_floor(window: TimedWindow) -> None:
+    """Bring the close to the shortest time any window lasts (MUTATES)."""
+    limit = window.seconds if window.closes_after is None else window.closes_after
+    window.closes_after = min(float(limit), COMBAT_MIN_SECONDS)
 
-    Losowe z TAJNEGO ziarna silnika (``rng_seed`` jest redagowane w projekcji), więc inni gracze
-    nie mogą go przewidzieć; deterministyczne dla (ziarno, okno, gracz) - Undo/powtórka dają ten
-    sam wynik i nie zużywa licznika kości. Zakres: ``BLUFF_MIN_FRACTION``..100% zakresu blefu.
+
+def settles_now(state: GameState, window: TimedWindow) -> bool:
+    """Should the window close at once, before its time (MUTATES ``window``)?
+
+    Solo: everybody has passed. Network: every eligible person clicked Pass themselves; an engine
+    pass does not count, because an early close would then say something about the hands. When an
+    autonomous bot is asked too, its own answer is not awaited either (the delay would tell that
+    it held a card): the clicks only bring the close forward to the shortest time any window lasts.
+    With no eligible person at all, passive bots never react (public), so their window closes at
+    once; an autonomous bot among them keeps only the floor.
     """
-    jitter = max(0.0, float(state.reaction_jitter_seconds))
-    if jitter == 0.0:
-        return 0.0
-    digest = hashlib.sha256(f"{state.rng_seed}|{key}|{player_id}".encode()).digest()
-    fraction = int.from_bytes(digest[:4], "big") / 0xFFFFFFFF
-    return jitter * (BLUFF_MIN_FRACTION + (1.0 - BLUFF_MIN_FRACTION) * fraction)
-
-
-def schedule_auto_passes(
-    state: GameState, window: TimedWindow, passers: Iterable[str], key: str
-) -> None:
-    """Rozkłada auto-pasy silnika w czasie okna (MUTUJE ``state`` i ``window``; 54.13).
-
-    Bez blefu nic nie robi (auto-pas jest natychmiastowy jak dotąd). Moment nigdy nie przekracza
-    długości okna - okno i tak kończy się po ``seconds``.
-    """
-    if not bluffing(state):
-        return
-    if state.rng_seed == 0:
-        state.rng_seed = secrets.randbelow(2**31 - 1) + 1  # jak ``dice.next_rng``: leniwe ziarno
-    cap = float(window.seconds)
-    window.auto_pass_at = {
-        **window.auto_pass_at,
-        **{pid: round(min(cap, bluff_offset(state, key, pid)), 2) for pid in passers},
-    }
-
-
-def quick_settle(state: GameState, window: TimedWindow, key: str) -> bool:
-    """„Quick windows”: czy okno ma się zamknąć TERAZ, bo wszyscy spasowali (MUTUJE ``window``).
-
-    Bez blefu zwraca ``True``. Z blefem (54.13) okno NIE znika natychmiast: dostaje prywatny
-    moment zamknięcia ``closes_after`` = najpóźniejszy zaplanowany auto-pas (od otwarcia) i
-    kończy się po nim zwykłym ``release`` (:func:`expired`). Jawne ``seconds`` się nie zmienia.
-    """
-    del key  # klucz okna wybiera już momenty w :func:`schedule_auto_passes`
-    if not closes_early(state, window):
+    if unlimited(state):
+        return all_passed(window)
+    people = _people(state, window)
+    if not people:
+        if only_passive_bots(state, window.eligible):
+            return True
+        _shorten_to_floor(window)
         return False
-    if not bluffing(state):
+    if not set(people) <= set(window.answered):
+        return False
+    if not any(bot_seat.autonomous(state.players.get(pid)) for pid in window.eligible):
         return True
-    latest = max((float(t) for t in window.auto_pass_at.values()), default=0.0)
-    if latest <= 0.0:
-        return True  # sami ręcznie spasowali - wybór graczy, nic nie zdradza
-    window.closes_after = min(float(window.seconds), latest)
+    _shorten_to_floor(window)
     return False
+
+
+def answer(window: TimedWindow, player_id: str) -> None:
+    """Records the player's OWN pass (MUTATES), also when the engine had already passed for them."""
+    if player_id not in window.passed:
+        window.passed = [*window.passed, player_id]
+    if player_id not in window.answered:
+        window.answered = [*window.answered, player_id]
 
 
 def note_pause_played(state: GameState, player_id: str) -> None:
@@ -362,9 +334,9 @@ def record_pause_passed(
 ) -> None:
     """Records a settled reaction-pause close for the Activity feed (T-0333; MUTATES ``state``).
 
-    Called exactly once per pause, at the moment its close sites drop the pause (manual pass
-    quick-close, expiry/release, quick settle, or the window passing in
-    ``reaction_pause.sync``). The entry rides ``ability_notes`` like the T-0268 lapsed notes:
+    Called exactly once per pause, at the moment its close sites drop the pause (answered by
+    everybody, expiry/release, or the window passing in ``reaction_pause.sync``). The entry
+    rides ``ability_notes`` like the T-0268 lapsed notes:
     public from the close on, sequenced so ``core.activity`` reads it once, in the closing
     commit. It names every eligible player who did not play in ``pause.label``'s window -
     ``eligible`` minus ``played`` (marked by :func:`note_pause_played`): their play already
@@ -374,7 +346,7 @@ def record_pause_passed(
     a pass for every eligible non-player, exactly like a manual pass or an engine auto-pass.
     Reading membership off the private ``passed`` list would omit precisely the players who
     held a playable card and never answered - publishing that would leak hand contents. The
-    private ``passed``/AFK bookkeeping is untouched.
+    private ``passed`` list is untouched.
 
     Published order is the pause's ``eligible`` (seating) order, NEVER ``passed`` order:
     ``passed`` lists engine auto-passers first (written at window open) and manual passes
@@ -400,44 +372,14 @@ def record_pause_passed(
     state.ability_notes = [*state.ability_notes[-29:], entry]
 
 
-def record_timeout(state: GameState, window: TimedWindow) -> None:
-    """Okno zakończone upływem czasu: cisi uprawnieni dostają strajk AFK (MUTUJE ``state``).
-
-    Cisi = uprawnieni, którzy nie spasowali (także auto-pasem) i nie prosili o czas.
-    """
-    silent = [
-        pid for pid in window.eligible
-        if pid not in window.passed and pid not in window.extended_by
-    ]
-    reaction_prefs.record_timeout(state, silent)
-
-
-def configure_jitter(state: GameState, seconds: float) -> GameState:
-    """Host ustawia „bluff jitter” przy „Quick windows” (nowy stan).
+def ask_for_time(state: GameState, window: TimedWindow, player_id: str) -> None:
+    """"More time": extends the window by ``WAIT_EXTENSION_SECONDS`` (MUTATES a window on a clone).
 
     Raises:
-        ValueError: Wartość poza ``0``..``MAX_JITTER_SECONDS``.
+        ValueError: The window has no time limit, or the player is not eligible or already asked.
     """
-    if not 0.0 <= seconds <= MAX_JITTER_SECONDS:
-        raise ValueError(f"Jitter must be between 0 and {MAX_JITTER_SECONDS} seconds.")
-    new_state = state.clone()
-    new_state.reaction_jitter_seconds = float(seconds)
-    return new_state
-
-
-def configure_quick(state: GameState, enabled: bool) -> GameState:
-    """Host włącza/wyłącza „Quick windows” (nowy stan; trwające okna zamyka wołający)."""
-    new_state = state.clone()
-    new_state.quick_reaction_windows = bool(enabled)
-    return new_state
-
-
-def ask_for_time(window: TimedWindow, player_id: str) -> None:
-    """„More time”: przedłuża okno o ``WAIT_EXTENSION_SECONDS`` (MUTUJE okno na klonie stanu).
-
-    Raises:
-        ValueError: Gracz nie jest uprawniony albo już prosił w tym oknie.
-    """
+    if unlimited(state):
+        raise ValueError("This window has no time limit.")
     if player_id not in window.eligible:
         raise ValueError(f"{player_id} is not asked to react in this window.")
     if player_id in window.extended_by:
@@ -470,8 +412,8 @@ def pass_open_windows(
     """Po zmianie preferencji: pasuje za gracza w trwających oknach, które teraz pomija (MUTUJE).
 
     Odwołanie nie cofa pasu (54.11). Z ``registry`` uwzględnia też deklaracje połowiczne
-    („No whens”, gdy gracz ma tylko karty „when” = pas). Zamknięcie okien w trybie
-    „Quick windows” robi :func:`settle_quick` (potrzebuje rejestru do rozstrzygnięcia karty).
+    („No whens”, gdy gracz ma tylko karty „when” = pas). Zamknięcie okien robi
+    :func:`settle_answered` (potrzebuje rejestru do rozstrzygnięcia karty).
     """
     pause = state.reaction_pause
     if pause is not None and player_id in pause.eligible and player_id not in pause.passed:
@@ -489,30 +431,21 @@ def pass_open_windows(
             held.passed = [*held.passed, player_id]
 
 
-def settle_quick(state: GameState, registry: StaticDataRegistry) -> GameState:
-    """„Quick windows”: zamyka trwające okna, w których wszyscy spasowali (nowy stan albo ten sam).
+def settle_answered(state: GameState, registry: StaticDataRegistry) -> GameState:
+    """Closes the open windows that need not wait any longer (new state): :func:`settles_now`.
 
-    Pauza po prostu znika; czekająca karta (okno Sabotage) rozstrzyga się od razu.
+    A pause simply goes away; a waiting card (Sabotage window) resolves at once.
     """
-    from src.core import card_hold  # lokalnie: card_hold importuje ten moduł
+    from src.core import card_hold  # local: card_hold imports this module
 
-    result = state
-    if result.reaction_pause is not None and closes_early(result, result.reaction_pause):
-        result = result.clone()
-        pause = result.reaction_pause
-        assert pause is not None
-        if quick_settle(result, pause, pause.key):
-            record_pause_passed(
-                result, label=pause.label,
-                eligible=pause.eligible, played=pause.played,
-            )
-            result.reaction_pause = None
+    result = state.clone()
+    pause = result.reaction_pause
+    if pause is not None and settles_now(result, pause):
+        record_pause_passed(
+            result, label=pause.label, eligible=pause.eligible, played=pause.played,
+        )
+        result.reaction_pause = None
     held = result.held_play
-    if held is not None and closes_early(result, held):
-        result = result.clone()
-        held = result.held_play
-        assert held is not None
-        if quick_settle(result, held, card_hold.hold_key(held)):
-            result = card_hold.resolve(result, registry)
+    if held is not None and settles_now(result, held):
+        result = card_hold.resolve(result, registry)
     return result
-

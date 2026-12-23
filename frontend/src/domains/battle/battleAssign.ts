@@ -303,14 +303,16 @@ export function assignableShips(
  * "Sustain now" (C_action_cards/direct-hit/3): exactly one ship marked with a shield alone and
  * nothing else marked -> its base type, sent to ``POST /tactical/battle/sustain``; the other hits
  * wait until the opponent has used or declined Direct Hit. Hits directed at particular units
- * (``hitTarget``) are assigned in one go (RULES.md 53, user decision) -> ``null``.
+ * (``hitTarget``) are assigned in one go (RULES.md 53, user decision) -> ``null``. With one hit left
+ * there is nothing to wait for: "Confirm losses" opens the same window -> ``null``.
  */
 export function sustainNowType(
   ships: ShipEntity[],
   marks: Record<string, Mark>,
   hitTarget: HitTarget | undefined,
+  hitsLeft: number,
 ): string | null {
-  if (hitTarget) return null;
+  if (hitTarget || hitsLeft < 2) return null;
   const marked = Object.entries(marks);
   if (marked.length !== 1 || marked[0][1] !== "sustain") return null;
   const ship = ships.find((s) => s.id === marked[0][0]);

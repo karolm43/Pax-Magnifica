@@ -16,7 +16,7 @@ import pytest
 
 from src.core import board_graph, promissory_play
 from src.core import objectives as objectives_module
-from src.core.game_state import GameState, PendingOffer, PlayerState, ReactionPause
+from src.core.game_state import ControlType, GameState, PendingOffer, PlayerState, ReactionPause
 from src.core.hex_grid import HexGrid
 from src.core.registry import StaticDataRegistry
 from src.core.visibility import HIDDEN_CARD, project_counts, project_strict
@@ -498,6 +498,8 @@ def test_table_closes_a_fixed_length_window_by_its_real_end(mid_game: simulate.T
         label="Play Strategy Card",
         opened_at=100.0,
         seconds=20.0,
+        eligible=[state.seating_order[0]],  # a bot that has not answered: the safety net applies
+        closes_after=20.0,
     )
     table = simulate.Table(
         state=state, grid=mid_game.grid, registry=mid_game.registry, now=100.0
@@ -522,7 +524,11 @@ def test_a_clock_jump_lapses_an_expired_boost_request(mid_game: simulate.Table) 
         label="Play Strategy Card",
         opened_at=100.0,
         seconds=20.0,
+        closes_after=20.0,
     )
+    # Network (two human seats): a boost lapses after 20 s; with fewer, it never lapses (54.15).
+    for pid in list(state.players)[:2]:
+        state.players[pid].control_type = ControlType.HUMAN
     owner, requester = list(state.players)[:2]
     state.pending_offers = [
         *state.pending_offers,

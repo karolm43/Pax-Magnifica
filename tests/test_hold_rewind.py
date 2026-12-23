@@ -451,8 +451,6 @@ def _pause_client(registry: StaticDataRegistry) -> TestClient:
     state = _revealed(
         registry, [LAW, DIRECTIVE], {"p1": ["lead_rider", "imp_rider"], "p3": ["salvage"]}
     )
-    state.quick_reaction_windows = False
-    state.reaction_window_seconds = 5
     reaction_pause.sync(state, registry, now=100.0)
     assert state.reaction_pause is not None
     app = create_app(

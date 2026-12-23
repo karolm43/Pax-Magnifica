@@ -16,6 +16,7 @@ from src.api.schemas import (
     HistoryList,
     StateEnvelope,
 )
+from src.core import settle_labels
 from src.core.game_state import ControlType, GameState
 
 router = APIRouter()
@@ -47,7 +48,7 @@ def get_history(ctx: AppContext = Depends(get_ctx)) -> HistoryList:
     """Lista migawek historii (etykieta + która bieżąca) dla panelu historii."""
     return HistoryList(
         entries=[
-            HistoryEntry(seq=seq, label=label, is_current=is_current)
+            HistoryEntry(seq=seq, label=settle_labels.public_label(label), is_current=is_current)
             for seq, label, is_current in ctx.service.history_entries()
         ]
     )

@@ -88,7 +88,7 @@
   border-top: 1px solid var(--ds-h22);
 }
 
-/* Both windows live (T-0563, AG-16): one compact block - tighter rows, one clock (useBannerClock),
+/* Both windows live (T-0563, AG-16): one compact block - tighter rows (useBannerStacked),
    one "What just happened" (in the reaction row). */
 .banner[data-stack]:has(> .row + .row):not([data-in-row]) {
   gap: 6px;
@@ -186,13 +186,6 @@
 
 .side:empty {
   display: none;
-}
-
-.count {
-  font-size: 18px;
-  line-height: 1.2;
-  font-variant-numeric: tabular-nums;
-  font-weight: 700;
 }
 
 /* In the row a window offers (ReactionBannerShell): flat, full width, one line of name, text, timer

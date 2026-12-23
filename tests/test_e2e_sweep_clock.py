@@ -16,9 +16,9 @@ from fastapi.testclient import TestClient
 
 from src.api.app import create_app
 from src.api.context import AppContext
-from src.core import card_hold, reaction_pause
+from src.core import reaction_window
 from src.core.event_store import EventStore
-from src.core.game_state import GameState, HeldPlay, ReactionPause
+from src.core.game_state import GameState, HeldPlay, PlayerState, ReactionPause
 from src.core.registry import StaticDataRegistry
 from tests.setup_helpers import enter_client
 
@@ -33,7 +33,7 @@ def registry() -> StaticDataRegistry:
 
 def _dump(path: Path) -> None:
     """One snapshot whose reaction pause and held play both opened at the dump clock."""
-    state = GameState()
+    state = GameState(players={p: PlayerState(player_id=p) for p in ("p1", "p2")})
     state.reaction_pause = ReactionPause(
         key="k",
         event="strategic_action",
@@ -75,10 +75,10 @@ def test_sweep_flag_restamps_loaded_windows_without_a_history_step(
     state = ctx.service.current_state()
     assert state.reaction_pause is not None
     assert state.reaction_pause.opened_at == NOW
-    assert not reaction_pause.expired(state.reaction_pause, NOW)
+    assert not reaction_window.expired(state, state.reaction_pause, NOW)
     assert state.held_play is not None
     assert state.held_play.opened_at == NOW
-    assert not card_hold.expired(state.held_play, NOW)
+    assert not reaction_window.expired(state, state.held_play, NOW)
     # The re-stamp rewrites the loaded snapshot in place: no extra history step.
     assert ctx.service.history_entries() == [(1, "dump", True)]
 
@@ -93,8 +93,8 @@ def test_without_sweep_flag_load_is_unchanged(
     state = ctx.service.current_state()
     assert state.reaction_pause is not None
     assert state.reaction_pause.opened_at == DUMPED_AT
-    assert reaction_pause.expired(state.reaction_pause, NOW)
+    assert reaction_window.expired(state, state.reaction_pause, NOW)
     assert state.held_play is not None
     assert state.held_play.opened_at == DUMPED_AT
-    assert card_hold.expired(state.held_play, NOW)
+    assert reaction_window.expired(state, state.held_play, NOW)
     assert ctx.service.history_entries() == [(1, "dump", True)]

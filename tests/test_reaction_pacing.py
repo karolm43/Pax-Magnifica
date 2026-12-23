@@ -1,4 +1,4 @@
-"""Reaction-window pacing: component/agent muting, per-combat pass, AFK decay, quick jitter."""
+"""Reaction windows: component/agent muting, per-combat pass, close moment (54.11-54.12)."""
 
 from __future__ import annotations
 
@@ -7,8 +7,10 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from src.api import web_game
 from src.api.app import create_app
 from src.core import (
+    action_cards,
     card_hold,
     faction_components,
     reaction_pause,
@@ -154,412 +156,221 @@ def test_combat_pass_without_combat_is_dead() -> None:
     assert not reaction_prefs.declares_pass(state, "p2", "combat")
 
 
-# --- AFK decay ---------------------------------------------------------------------------------
+# --- nobody is AFK (54.12 e) --------------------------------------------------------------------
 
 
-def _open(registry: StaticDataRegistry) -> GameState:
+def test_timeouts_never_pass_for_a_silent_player(registry: StaticDataRegistry) -> None:
+    """A window waits for nobody, so silence costs nothing: still asked next time (54.12 e).
+    An old save's AFK fields load by being dropped."""
+    from src.core.game_state import ReactionPrefs
+
+    prefs = ReactionPrefs.model_validate({"afk_strikes": 9, "responded": True})
+    assert not hasattr(prefs, "afk_strikes")
     state = _agenda(registry, ["imp_rider"])
+    for number in range(4):
+        reaction_pause.sync(state, registry, now=1000.0 * number)
+        assert state.reaction_pause is not None and state.reaction_pause.passed == []
+        state = reaction_pause.release(state, 1000.0 * number + 999)
+        state.reaction_pause_seen = []
+
+
+# --- network: one secret close moment per window ------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("combat", "low", "high", "mean_low", "mean_high"),
+    [(False, 4.0, 20.0, 7.0, 9.0), (True, 3.0, 10.0, 4.5, 5.5)],
+)
+def test_close_moments_over_many_windows(
+    combat: bool, low: float, high: float, mean_low: float, mean_high: float
+) -> None:
+    state = _state([], [])
+    state.rng_seed = 7
+    if combat:
+        _combat(state)
+    moments = [reaction_window.close_moment(state, f"w{n}") for n in range(2000)]
+    assert all(low <= moment <= high for moment in moments)
+    assert mean_low <= sum(moments) / len(moments) <= mean_high
+    assert len(set(moments)) > 300  # it really varies
+
+
+def _opened(registry: StaticDataRegistry, p3_hand: list[str]) -> GameState:
+    state = _agenda(registry, p3_hand)
+    state.rng_seed = 42
     reaction_pause.sync(state, registry, now=100.0)
     assert state.reaction_pause is not None
     return state
 
 
-def _expire(state: GameState) -> GameState:
-    assert state.reaction_pause is not None
-    return reaction_pause.release(state, state.reaction_pause.opened_at + 999)
+def test_hands_change_neither_the_moment_nor_any_release_answer(
+    registry: StaticDataRegistry,
+) -> None:
+    states = [_opened(registry, hand) for hand in (["salvage"], ["imp_rider"])]
+    windows = [state.reaction_pause for state in states]
+    assert windows[0] is not None and windows[1] is not None
+    assert windows[0].passed != windows[1].passed  # the engine knows the difference
+    answers = [
+        [reaction_pause.try_release(state, 100.0 + tick / 4)[1] for tick in range(90)]
+        for state in states
+    ]
+    assert answers[0] == answers[1]
+    assert True in answers[0] and False in answers[0]
+
+    card, planets = _industrial(registry)
+    held = []
+    for hand in (["sabo1"], ["fs1"]):
+        state = _state([card], hand)
+        state.rng_seed = 42
+        _own(state, planets)
+        held.append(_play(state, registry, card))
+    answers = [
+        [
+            card_hold.try_release(state, registry, "p1", now=NOW + tick / 4)[1]
+            for tick in range(90)
+        ]
+        for state in held
+    ]
+    assert answers[0] == answers[1]
+    assert True in answers[0] and False in answers[0]
 
 
-def _strikes(state: GameState, pid: str) -> int:
-    return state.players[pid].private.reaction_prefs.afk_strikes
+def test_replayed_step_gives_the_same_window(registry: StaticDataRegistry) -> None:
+    """Undo, then the same play later on the clock: the same close moment."""
+    before = _agenda(registry, ["salvage"])
+    before.rng_seed = 42
+    pauses = []
+    for now in (100.0, 555.0):
+        state = before.clone()
+        reaction_pause.sync(state, registry, now=now)
+        assert state.reaction_pause is not None
+        pauses.append(state.reaction_pause.closes_after)
+    assert pauses[0] is not None and pauses[0] == pauses[1]
+
+    card, planets = _industrial(registry)
+    base = _state([card], ["sabo1"])
+    base.rng_seed = 42
+    _own(base, planets)
+    holds = []
+    for now in (100.0, 555.0):
+        held = action_cards.play_action_card(base, registry, "p1", card, {}, now=now)[0].held_play
+        assert held is not None
+        holds.append(held.closes_after)
+    assert holds[0] is not None and holds[0] == holds[1]
 
 
-def test_timeout_without_reaction_is_a_strike(registry: StaticDataRegistry) -> None:
-    state = _expire(_open(registry))
-    assert _strikes(state, "p1") == 1 and _strikes(state, "p3") == 1
-    assert _strikes(state, "p2") == 0  # was never asked
+def test_new_game_is_seeded_before_its_first_window(registry: StaticDataRegistry) -> None:
+    app = create_app(registry=registry, store=EventStore(":memory:"))
+    players = [{"faction_id": "hacan"}, {"faction_id": "sol"}]
+    assert TestClient(app).post("/game/new", json={"players": players}).status_code == 200
+    assert app.state.service.current_state().rng_seed != 0
 
 
-def test_pass_and_more_time_are_not_afk(registry: StaticDataRegistry) -> None:
-    state = _open(registry)
+# --- network: what closes a window sooner --------------------------------------------------------
+
+
+def test_engine_pass_never_shortens_a_window(registry: StaticDataRegistry) -> None:
+    state = _opened(registry, ["salvage"])  # the engine passes for p3
+    assert state.reaction_pause is not None and state.reaction_pause.passed == ["p3"]
+    moment = state.reaction_pause.closes_after
     state = reaction_pause.pass_pause(state, "p1")
-    state = reaction_pause.ask_for_time(state, "p3")
-    state = _expire(state)
-    assert _strikes(state, "p1") == 0 and _strikes(state, "p3") == 0
+    assert state.reaction_pause is not None  # a close here would say "p3 had nothing"
+    assert state.reaction_pause.closes_after == moment
+    assert reaction_pause.pass_pause(state, "p3").reaction_pause is None  # both clicked
 
 
-def test_engine_auto_pass_is_not_afk(registry: StaticDataRegistry) -> None:
-    state = _agenda(registry, ["salvage"])  # p3 has no matching card -> engine passes for them
+def test_declared_pass_never_shortens_a_window(registry: StaticDataRegistry) -> None:
+    state = _opened(registry, ["imp_rider"])
+    assert state.reaction_pause is not None
+    moment = state.reaction_pause.closes_after
+    for pid in ("p1", "p3"):
+        state = reaction_window.set_auto_pass(state, pid, True)
+    state = reaction_window.settle_answered(state, registry)
+    assert state.reaction_pause is not None and state.reaction_pause.closes_after == moment
+
+
+def test_passive_bots_only_window_closes_at_once(registry: StaticDataRegistry) -> None:
+    """No eligible person and only passive bots asked (public seats): nobody can answer, so the
+    network window closes at once instead of waiting out its moment (54.11)."""
+    # p2 and p3 are people (network), but only p1 is eligible and it is a passive bot.
+    state = _agenda(registry, [])
+    assert reaction_pause.would_pause_stay(state, registry) is True  # p1 is a person here
+    state.players["p1"].control_type = ControlType.BOT
+    state.players["p1"].bot_autonomy = False
+    assert reaction_pause.would_pause_stay(state, registry) is False
     reaction_pause.sync(state, registry, now=100.0)
-    state = _expire(state)
-    assert _strikes(state, "p3") == 0 and _strikes(state, "p1") == 1
+    assert state.reaction_pause is None
 
 
-def test_activity_in_window_without_pass_is_not_afk(registry: StaticDataRegistry) -> None:
-    state = _open(registry)
-    assert reaction_prefs.mark_active(state, "p1")  # e.g. played a card, never clicked Pass
-    state = _expire(state)
-    assert _strikes(state, "p1") == 0 and _strikes(state, "p3") == 1
-
-
-def test_engine_passes_for_afk_player(registry: StaticDataRegistry) -> None:
-    state = _agenda(registry, ["imp_rider"])
-    state.players["p3"].private.reaction_prefs.afk_strikes = reaction_prefs.AFK_STRIKES
+def test_autonomous_bot_only_window_gets_the_floor(registry: StaticDataRegistry) -> None:
+    """An autonomous bot among the eligible keeps the window - but only to the 3 s floor, so
+    its hand still cannot be read from the timing (54.11)."""
+    # p2 and p3 are people (network), but only p1 is eligible and it is an autonomous bot.
+    state = _agenda(registry, [])
+    state.players["p1"].control_type = ControlType.BOT
+    state.players["p1"].bot_autonomy = True
     reaction_pause.sync(state, registry, now=100.0)
     assert state.reaction_pause is not None
-    assert "p3" in state.reaction_pause.passed  # despite holding a rider
-    assert "p1" not in state.reaction_pause.passed
+    assert state.reaction_pause.closes_after == reaction_window.COMBAT_MIN_SECONDS
 
 
-def test_below_threshold_player_is_still_asked(registry: StaticDataRegistry) -> None:
-    state = _agenda(registry, ["imp_rider"])
-    state.players["p3"].private.reaction_prefs.afk_strikes = reaction_prefs.AFK_STRIKES - 1
-    reaction_pause.sync(state, registry, now=100.0)
-    assert state.reaction_pause is not None and "p3" not in state.reaction_pause.passed
-
-
-def test_any_action_brings_afk_player_back(registry: StaticDataRegistry) -> None:
-    state = _agenda(registry, ["imp_rider"])
-    state.players["p3"].private.reaction_prefs.afk_strikes = reaction_prefs.AFK_STRIKES
-    assert reaction_prefs.is_afk(state, "p3")
-    assert reaction_prefs.mark_active(state, "p3")
-    assert not reaction_prefs.is_afk(state, "p3")
-    assert not reaction_prefs.mark_active(state, "p3")  # idempotent: nothing to store
-    reaction_pause.sync(state, registry, now=100.0)
-    assert state.reaction_pause is not None and "p3" not in state.reaction_pause.passed
-
-
-def test_repeated_timeouts_reach_afk(registry: StaticDataRegistry) -> None:
-    state = _expire(_open(registry))
-    reaction_prefs.window_opened(state, ["p3"])
-    state.players["p3"].private.reaction_prefs.afk_strikes += 1
-    assert reaction_prefs.is_afk(state, "p3")
-
-
-def test_sabotage_window_timeout_counts(registry: StaticDataRegistry) -> None:
+def test_sabotage_window_needs_every_click(registry: StaticDataRegistry) -> None:
     card, planets = _industrial(registry)
     state = _state([card], ["sabo1"])
     _own(state, planets)
-    state = _play(state, registry, card)
-    assert state.held_play is not None
-    done = card_hold.release(state, registry, "p1", now=NOW + 999)
-    assert _strikes(done, "p2") == 1
-
-
-def test_afk_state_is_private() -> None:
-    state = _state([], [])
-    state.players["p2"].private.reaction_prefs.afk_strikes = 5
-    seen = visibility.project_for_viewer(state, "p1")
-    assert _strikes(seen, "p2") == 0
-
-
-def test_api_successful_post_resets_afk() -> None:
-    """A player's successful UI request is "I'm back"; a rejected one is not (audit 2026-12-01)."""
-    state = _state([], [])
-    state.players["p2"].private.reaction_prefs.afk_strikes = reaction_prefs.AFK_STRIKES
-    app = create_app(store=EventStore(), initial_state=state, now=lambda: NOW)
-    client = TestClient(app)
-    res = client.post(
-        "/chat/send", json={"player_id": "p2", "text": "hi"}, headers={"X-Actor-Id": "p2"}
-    )
-    assert res.status_code == 200
-    assert _strikes(app.state.service.current_state(), "p2") == 0
-
-
-# --- quick windows + jitter --------------------------------------------------------------------
-
-
-def test_quick_without_jitter_closes_immediately(registry: StaticDataRegistry) -> None:
-    state = _agenda(registry, [])
-    state.quick_reaction_windows = True
-    # Explicit: without this pin the T-0332 default jitter (8.0) keeps the window
-    # until its bluff moment instead of closing at once.
-    state.reaction_jitter_seconds = 0.0
-    state.players["p1"].private.auto_pass_reactions = True
-    reaction_pause.sync(state, registry, now=100.0)
-    assert state.reaction_pause is None
-
-
-def test_quick_with_jitter_shortens_instead_of_closing(registry: StaticDataRegistry) -> None:
-    """Bluff auto-pass (54.13): the window closes at a private moment, the public length stays."""
-    state = _agenda(registry, [])
-    state.quick_reaction_windows = True
-    state.reaction_jitter_seconds = 2.0
-    state.players["p1"].private.auto_pass_reactions = True
-    reaction_pause.sync(state, registry, now=100.0)
-    pause = state.reaction_pause
-    assert pause is not None and reaction_window.all_passed(pause)
-    assert pause.seconds == reaction_window.window_seconds(state)  # public length unchanged
-    assert pause.closes_after is not None and 0.5 <= pause.closes_after <= 2.0
-    assert pause.closes_after == pause.auto_pass_at["p1"]
-    assert not reaction_pause.expired(pause, 100.0 + 0.4)
-    assert reaction_pause.expired(pause, 100.0 + 2.0)
-
-
-def test_jitter_ignored_without_quick(registry: StaticDataRegistry) -> None:
-    state = _agenda(registry, [])
-    state.quick_reaction_windows = False  # explicit: quick defaults ON since T-0332
-    state.reaction_jitter_seconds = 2.0
-    state.players["p1"].private.auto_pass_reactions = True
-    reaction_pause.sync(state, registry, now=100.0)
-    assert state.reaction_pause is not None
-    assert state.reaction_pause.seconds == reaction_window.window_seconds(state)
-
-
-def test_jitter_range_is_validated() -> None:
-    state = _state([], [])
-    assert reaction_window.configure_jitter(state, 1.5).reaction_jitter_seconds == 1.5
-    for bad in (-0.1, reaction_window.MAX_JITTER_SECONDS + 0.5):
-        with pytest.raises(ValueError):
-            reaction_window.configure_jitter(state, bad)
-
-
-def test_last_manual_pass_with_jitter_keeps_window(registry: StaticDataRegistry) -> None:
-    state = _agenda(registry, [])
-    state.quick_reaction_windows = True
-    state.reaction_jitter_seconds = 1.0
-    reaction_pause.sync(state, registry, now=100.0)
-    assert state.reaction_pause is not None
-    state = reaction_pause.pass_pause(state, "p1")
-    # Only manual passes: the players' own choice reveals nothing - the window ends at once (54.13).
-    assert state.reaction_pause is None
-
-
-# --- autonomous-bot bluff passes in a Sabotage hold (T-0338 steps 1 and 3) ----------------------
-
-
-def _bot_seat(state: GameState, pid: str) -> None:
-    state.players[pid].control_type = ControlType.BOT
-    state.players[pid].bot_autonomy = True
-
-
-def test_autonomous_bot_held_pass_lands_at_bluff_moment_regardless_of_hand(
-    registry: StaticDataRegistry,
-) -> None:
-    """T-0338 step 1 (hold mirror): a bot answering via ``pass_hold`` is scheduled.
-
-    Sole eligible p2, same (seed, hold key, player): closes_after is identical
-    whether p2 held a playable Sabotage (answered itself) or nothing playable
-    (engine auto-passed it at open) - timing independent of hand contents."""
-    card, planets = _industrial(registry)
-
-    playable = _state([card], ["sabo1"])
-    _own(playable, planets)
-    playable.quick_reaction_windows = True
-    playable.reaction_jitter_seconds = 8.0
-    playable.rng_seed = 42
-    _bot_seat(playable, "p2")
-    held = _play(playable, registry, card)
-    assert held.held_play is not None and held.held_play.passed == []  # bot is asked
-    expected = round(
-        min(
-            held.held_play.seconds,
-            reaction_window.bluff_offset(playable, card_hold.hold_key(held.held_play), "p2"),
-        ),
-        2,
-    )
-    answered = card_hold.pass_hold(held, registry, "p2")
-    assert answered.held_play is not None  # not resolved at 0.0 s
-    assert answered.held_play.auto_pass_at == {"p2": expected}
-    assert answered.held_play.closes_after == expected > 0.0
-    assert not card_hold.expired(answered.held_play, NOW + 1.0)
-    assert card_hold.expired(answered.held_play, NOW + expected)
-
-    empty = _state([card], ["fs1"])  # no Sabotage: engine auto-pass at open
-    _own(empty, planets)
-    empty.quick_reaction_windows = True
-    empty.reaction_jitter_seconds = 8.0
-    empty.rng_seed = 42
-    _bot_seat(empty, "p2")
-    held_empty = _play(empty, registry, card)
-    assert held_empty.held_play is not None and held_empty.held_play.passed == ["p2"]
-    assert held_empty.held_play.closes_after == expected  # identical despite different hand
-
-    # A person's manual held pass still resolves at once (unchanged semantics).
-    human = _state([card], ["sabo1"])
-    _own(human, planets)
-    human.quick_reaction_windows = True
-    human.reaction_jitter_seconds = 8.0
-    human.rng_seed = 42
-    done = card_hold.pass_hold(_play(human, registry, card), registry, "p2")
+    state.players["p3"].private.action_cards = ["fs1"]
+    held = card_hold.pass_hold(_play(state, registry, card), registry, "p2")
+    assert held.held_play is not None
+    with pytest.raises(ValueError, match="already passed"):
+        card_hold.pass_hold(held, registry, "p2")
+    done = card_hold.pass_hold(held, registry, "p3")
     assert done.held_play is None and done.players["p1"].trade_goods == 3
 
 
-def test_counter_cancel_reschedules_restored_passes_without_stale_moments(
-    registry: StaticDataRegistry,
-) -> None:
-    """T-0338 step 3: cancelling a counter Sabotage by component restores the
-    original window; its passes are re-scheduled under the new hold key and no
-    stale counter-window moment (or early-close) survives."""
-    card, planets = _industrial(registry)
-    state = _state([card], ["sabo1"])
-    _own(state, planets)
-    state.players["p3"].private.action_cards = ["fs1"]  # engine auto-pass at open
-    state.quick_reaction_windows = True
-    state.reaction_jitter_seconds = 8.0
-    state.rng_seed = 42
-    held = _play(state, registry, card)
-    assert held.held_play is not None
-    assert held.held_play.eligible == ["p2", "p3"]
-    assert held.held_play.passed == ["p3"]
-    # p2's Sabotage waits for a component cancel (p3) - a fresh counter window.
-    countered = card_hold.begin_counter(
-        held, registry, "p2", "sabo1", {}, ["p3"], now=NOW + 1.0
+# --- solo: no clock ------------------------------------------------------------------------------
+
+
+def _solo(state: GameState, *, autonomous: bool) -> GameState:
+    for pid in ("p2", "p3"):
+        state.players[pid].control_type = ControlType.BOT
+        state.players[pid].bot_autonomy = autonomous
+    return state
+
+
+def test_solo_window_waits_for_the_person(registry: StaticDataRegistry) -> None:
+    state = _solo(_agenda(registry, ["salvage"]), autonomous=False)
+    clock = [100.0]
+    app = create_app(
+        registry=registry, store=EventStore(":memory:"), initial_state=GameState(),
+        now=lambda: clock[0],
     )
-    assert countered.held_play is not None and countered.held_play.counter is not None
-    # Simulate any stale moment left over from the counter window.
-    countered.held_play.auto_pass_at = {"p3": 0.5}
-    countered.held_play.closes_after = 0.5
-
-    card_hold.cancel_by_component(countered)  # MUTATES countered
-
-    restored = countered.held_play
-    assert restored is not None and restored.counter is None
-    assert restored.eligible == ["p2", "p3"] and restored.passed == ["p3"]
-    expected = round(
-        min(
-            restored.seconds,
-            reaction_window.bluff_offset(countered, card_hold.hold_key(restored), "p3"),
-        ),
-        2,
-    )
-    assert restored.auto_pass_at == {"p3": expected}  # re-scheduled, not the stale 0.5
-    assert restored.auto_pass_at["p3"] != 0.5 and restored.auto_pass_at["p3"] > 0.0
-    assert restored.closes_after is None  # no stale early close survives
+    client, service = TestClient(app), app.state.service
+    service.replace_state(state, label="agenda:reveal")
+    clock[0] += 600.0
+    probe = client.post("/reaction-pause/release", json={"actor_id": "p1"})
+    assert probe.status_code == 200 and probe.json()["released"] is False
+    current = service.current_state()
+    assert current.reaction_pause is not None
+    payload = web_game._reaction_pause(current)
+    assert payload is not None and payload["pauseSeconds"] is None  # no clock to show
+    with pytest.raises(ValueError, match="no time limit"):
+        reaction_pause.ask_for_time(current, "p1")
+    done = client.post("/reaction-pause/pass", json={"actor_id": "p1"})
+    assert done.status_code == 200, done.text
+    assert service.current_state().reaction_pause is None
 
 
-def test_enabling_quick_mid_hold_schedules_recorded_passes(
-    registry: StaticDataRegistry,
-) -> None:
-    """T-0338 step 2 (hold): enabling quick via the API while a Sabotage window is
-    open re-schedules its recorded engine pass instead of resolving at 0.0 s."""
-    card, planets = _industrial(registry)
-    state = _state([card], ["fs1"])  # p2 engine-passed at open (no Sabotage)
-    _own(state, planets)
-    state.quick_reaction_windows = False  # bluffing off at open
-    state.reaction_jitter_seconds = 8.0
-    state.rng_seed = 42
-    held = _play(state, registry, card)
-    assert held.held_play is not None and held.held_play.passed == ["p2"]
-    assert held.held_play.auto_pass_at == {}
-
-    app = create_app(store=EventStore(), initial_state=held, now=lambda: NOW)
-    client = TestClient(app)
-    res = client.post("/reaction-settings/quick", json={"enabled": True})
-    assert res.status_code == 200, res.text
-    current = app.state.service.current_state()
-    assert current.held_play is not None  # not resolved at 0.0 s
-    expected = round(
-        min(
-            current.held_play.seconds,
-            reaction_window.bluff_offset(
-                current, card_hold.hold_key(current.held_play), "p2"
-            ),
-        ),
-        2,
-    )
-    assert current.held_play.auto_pass_at == {"p2": expected}
-    assert current.held_play.closes_after == expected > 0.0
+def test_solo_window_without_a_card_does_not_stop_the_game(registry: StaticDataRegistry) -> None:
+    state = _solo(_revealed(registry, [LAW, DIRECTIVE], {"p1": ["salvage"]}), autonomous=False)
+    state.decks.action_card_deck = ["lead_rider"]  # the public filter opens the window
+    reaction_pause.sync(state, registry, now=100.0)
+    assert state.reaction_pause is None
+    assert state.reaction_pause_seen  # it did open
 
 
-def test_manual_only_hold_resolves_at_once_on_quick_toggle(
-    registry: StaticDataRegistry,
-) -> None:
-    """Attempt 2 (provenance, hold): a manual Sabotage-window pass gets no bluff
-    moment on a host toggle - enabling quick resolves the held card at once."""
-    card, planets = _industrial(registry)
-    state = _state([card], ["sabo1"])  # p2 asked (playable Sabotage), human
-    _own(state, planets)
-    state.quick_reaction_windows = False  # bluffing off at open and at the pass
-    state.reaction_jitter_seconds = 8.0
-    state.rng_seed = 42
-    held = _play(state, registry, card)
-    assert held.held_play is not None and held.held_play.passed == []
-    held = card_hold.pass_hold(held, registry, "p2")  # manual pass, quick off: stays open
-    assert held.held_play is not None and held.held_play.auto_pass_at == {}
-
-    app = create_app(store=EventStore(), initial_state=held, now=lambda: NOW)
-    client = TestClient(app)
-    res = client.post("/reaction-settings/quick", json={"enabled": True})
-    assert res.status_code == 200, res.text
-    current = app.state.service.current_state()
-    assert current.held_play is None  # resolved at once - no moment was scheduled
-    assert current.players["p1"].trade_goods == 3
-
-
-def test_mixed_manual_and_bot_hold_schedules_only_the_bot_on_toggle(
-    registry: StaticDataRegistry,
-) -> None:
-    """Attempt 2 (provenance, hold): the toggle schedules only the autonomous
-    bot's pass; the human's manual pass in the same window gets no moment."""
-    card, planets = _industrial(registry)
-    state = _state([card], ["sabo1"])
-    _own(state, planets)
-    state.players["p3"].private.action_cards = ["sabo2"]
-    state.quick_reaction_windows = False  # bluffing off at open and at both answers
-    state.reaction_jitter_seconds = 8.0
-    state.rng_seed = 42
-    _bot_seat(state, "p2")
-    held = _play(state, registry, card)
-    assert held.held_play is not None and held.held_play.eligible == ["p2", "p3"]
-    assert held.held_play.passed == []  # both asked (playable Sabotage each)
-    held = card_hold.pass_hold(held, registry, "p2")  # autonomous bot answer, bluffing off
-    held = card_hold.pass_hold(held, registry, "p3")  # human manual pass
-    assert held.held_play is not None and held.held_play.passed == ["p2", "p3"]
-    assert held.held_play.auto_pass_at == {}
-
-    app = create_app(store=EventStore(), initial_state=held, now=lambda: NOW)
-    client = TestClient(app)
-    res = client.post("/reaction-settings/quick", json={"enabled": True})
-    assert res.status_code == 200, res.text
-    current = app.state.service.current_state()
-    assert current.held_play is not None  # closes at the bot's bluff moment
-    expected = round(
-        min(
-            current.held_play.seconds,
-            reaction_window.bluff_offset(
-                current, card_hold.hold_key(current.held_play), "p2"
-            ),
-        ),
-        2,
-    )
-    assert current.held_play.auto_pass_at == {"p2": expected}  # p3 (manual) has none
-    assert current.held_play.closes_after == expected > 0.0
-
-
-def test_counter_cancel_schedules_only_engine_restored_passes(
-    registry: StaticDataRegistry,
-) -> None:
-    """Attempt 2 (provenance, counter cancel): re-scheduling the restored window
-    schedules the engine auto-pass (p3, no Sabotage) but NOT the human's manual
-    pass (p2, held a playable Sabotage and clicked pass themselves)."""
-    card, planets = _industrial(registry)
-    state = _state([card], ["sabo1"])
-    _own(state, planets)
-    state.players["p3"].private.action_cards = ["fs1"]  # engine auto-pass at open
-    state.quick_reaction_windows = True
-    state.reaction_jitter_seconds = 8.0
-    state.rng_seed = 42
-    held = _play(state, registry, card)
-    assert held.held_play is not None and held.held_play.passed == ["p3"]
-    held = card_hold.pass_hold(held, registry, "p2")  # human manual pass (sabo in hand)
-    assert held.held_play is not None and held.held_play.passed == ["p3", "p2"]
-    assert "p2" not in held.held_play.auto_pass_at  # manual: no moment at pass time
-
-    countered = card_hold.begin_counter(
-        held, registry, "p3", "fs1", {}, ["p2"], now=NOW + 1.0
-    )
-    assert countered.held_play is not None and countered.held_play.counter is not None
-    card_hold.cancel_by_component(countered)  # MUTATES countered
-
-    restored = countered.held_play
-    assert restored is not None and restored.counter is None
-    assert restored.eligible == ["p2", "p3"] and restored.passed == ["p3", "p2"]
-    expected = round(
-        min(
-            restored.seconds,
-            reaction_window.bluff_offset(countered, card_hold.hold_key(restored), "p3"),
-        ),
-        2,
-    )
-    assert restored.auto_pass_at == {"p3": expected}  # only the engine pass; p2 none
-    assert restored.closes_after is None
+def test_solo_window_left_to_a_stuck_bot_ends(registry: StaticDataRegistry) -> None:
+    state = _solo(_agenda(registry, ["imp_rider"]), autonomous=True)
+    reaction_pause.sync(state, registry, now=100.0)
+    state = reaction_pause.pass_pause(state, "p1")
+    assert state.reaction_pause is not None and state.reaction_pause.passed == ["p1"]
+    assert not reaction_pause.try_release(state, 100.0 + reaction_window.MAX_SECONDS - 1)[1]
+    assert reaction_pause.try_release(state, 100.0 + reaction_window.MAX_SECONDS)[1]

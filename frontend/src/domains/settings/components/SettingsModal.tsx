@@ -6,12 +6,6 @@ import { AppModal } from "@/shared/ui/AppModal";
 import type { ControlTokenDisplayMode } from "@/entities/game/controlTokenDisplay";
 import { CurrentGameClockControls } from "@/domains/clock/CurrentGameClockControls";
 import { useTutorialStore } from "@/domains/tutorial/tutorialStore";
-import {
-  CurrentGameQuickJitter,
-  CurrentGameQuickWindows,
-  CurrentGameReactionWindow,
-  CurrentGameStrategyReactionWindow,
-} from "./CurrentGameReactionWindow";
 import { AudioSettingsPanel } from "@/shared/audio/AudioSettingsPanel";
 import { FACTION_FX_LEVELS, type FactionFxLevel } from "@/shared/motion/factionFx";
 import { UI_SCALE_SLIDER_MAX, UI_SCALE_SLIDER_MIN, UI_SCALE_SLIDER_STEP, uiScaleFor, useWindowSize } from "@/state/uiScale";
@@ -20,7 +14,7 @@ import styles from "./SettingsModal.module.css";
 
 /*
  * Ustawienia w pięciu zakładkach:
- *   - Game: to, co idzie do backendu przy tworzeniu NOWEJ partii (zegar, okna reakcji)
+ *   - Game: to, co idzie do backendu przy tworzeniu NOWEJ partii (zegar)
  *     + wiersze „Current game” dla trwającej partii (host);
  *   - Display: mapa i karty graczy (tylko ten komputer);
  *   - Sound: głośność;
@@ -244,61 +238,6 @@ export function SettingsModal({ opened, onClose, gameId }: SettingsModalProps) {
                   minutes={settings.chessClockMinutes}
                   incrementSeconds={settings.chessClockIncrementSeconds}
                 />
-              </SettingRow>
-            )}
-          </SettingGroup>
-
-          <SettingGroup label="Reaction windows">
-            <SettingRow
-              label="Window length (seconds)"
-              description="How long players have to react (Sabotage, agenda riders, Salvage). Every window runs the full timer so waiting never reveals who holds a card. Players with no legal card pass automatically."
-            >
-              <NumberInput
-                aria-label="Reaction window length in seconds"
-                w={120}
-                min={2}
-                max={60}
-                value={settings.reactionWindowSeconds}
-                onChange={(value) =>
-                  handlers.updateSettings({
-                    reactionWindowSeconds: clampInt(value, 2, 60, 10),
-                  })
-                }
-              />
-            </SettingRow>
-            {gameId && (
-              <SettingRow
-                label="Current game"
-                description="Use this length in this game, starting with the next reaction window."
-              >
-                <CurrentGameReactionWindow
-                  gameId={gameId}
-                  seconds={settings.reactionWindowSeconds}
-                />
-              </SettingRow>
-            )}
-            {gameId && (
-              <SettingRow
-                label="Strategy-card pause (seconds)"
-                description="A shorter, separate pause after a player announces a strategy card, so Coup d'Etat can still be played. Other reaction windows keep the length above."
-              >
-                <CurrentGameStrategyReactionWindow gameId={gameId} />
-              </SettingRow>
-            )}
-            {gameId && (
-              <SettingRow
-                label="Quick windows"
-                description="Close a window as soon as everyone passes. With a bluff range set, the window closes after a random delay so an early end does not reveal an empty hand. On by default for new games."
-              >
-                <CurrentGameQuickWindows gameId={gameId} />
-              </SettingRow>
-            )}
-            {gameId && (
-              <SettingRow
-                label="Bluff range"
-                description="When Quick windows are on, each automatic pass triggers at a random delay between 25% and 100% of this value, so the window never closes instantly."
-              >
-                <CurrentGameQuickJitter gameId={gameId} />
               </SettingRow>
             )}
           </SettingGroup>

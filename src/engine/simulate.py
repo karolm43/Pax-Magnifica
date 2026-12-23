@@ -36,6 +36,7 @@ from src.core import (
     game_setup,
     objectives,
     offers,
+    reaction_window,
     rules_hooks,
     state_grid,
     step_settle,
@@ -43,7 +44,6 @@ from src.core import (
     turn_flow,
 )
 from src.core.actor import ActorError
-from src.core.card_hold import FREEZE_MAX_SECONDS
 from src.core.game_state import GameState, PlayerPrivateState
 from src.core.hex_grid import HexGrid
 from src.core.registry import StaticDataRegistry
@@ -56,7 +56,7 @@ Policy = Callable[[str, Sequence[Action]], Sequence[Action]]
 """Try order of one seat: ``policy(player_id, legal) -> actions`` (first accepted one is played)."""
 
 _CLOCK_EPSILON = 0.001
-"""Jump a hair past a fixed-length window's end so ``expired`` is unambiguously true."""
+"""Jump a hair past a reaction window's end so ``expired`` is unambiguously true."""
 
 _NEUTRAL_PAD = ""
 """Marker for counted private lists that are not cards of this state (another player's notes)."""
@@ -112,21 +112,18 @@ class Table:
         return self.state
 
     def advance_clock(self) -> bool:
-        """Closes a fixed-length window (reaction pause / hold-play) by moving just past its end.
+        """Closes a reaction window (reaction pause / hold-play) by moving just past its end.
 
         Only those two windows are timers; anything else waits for a player. The real end comes
-        from the window's own data (``seconds``, ``closes_after``, ``frozen_at``), never a
-        hardcoded duration. ``False`` = no window to close (or the clock already passed it).
+        from ``reaction_window.ends_at``, never a hardcoded duration. ``False`` = no window to
+        close: none is open, it waits for a player, or the clock already passed it.
         """
-        ends: list[float] = []
-        pause = self.state.reaction_pause
-        if pause is not None:
-            ends.append(_window_end(pause.opened_at, pause.seconds, pause.closes_after, None))
-        held = self.state.held_play
-        if held is not None:
-            ends.append(
-                _window_end(held.opened_at, held.seconds, held.closes_after, held.frozen_at)
-            )
+        ends = [
+            end
+            for window in (self.state.reaction_pause, self.state.held_play)
+            if window is not None
+            and (end := reaction_window.ends_at(self.state, window)) is not None
+        ]
         if not ends:
             return False
         end = max(ends)
@@ -157,17 +154,6 @@ def _seat_order(state: GameState) -> list[str]:
     return seats or sorted(state.players)
 
 
-def _window_end(
-    opened_at: float, seconds: float, closes_after: float | None, frozen_at: float | None
-) -> float:
-    if frozen_at is not None:  # a held window does not run out until the freeze lapses
-        return frozen_at + FREEZE_MAX_SECONDS
-    limit = float(seconds)
-    if closes_after is not None:
-        limit = min(limit, float(closes_after))
-    return opened_at + limit
-
-
 def playout(
     table: Table,
     policy: Policy,
@@ -178,7 +164,7 @@ def playout(
     """Lets the first seat with a legal move play, repeating; returns the number of moves played.
 
     ``policy`` gives the try order of a seat; an action rejected by the rules falls through to
-    the next one. When nobody can move, a fixed-length window is advanced; otherwise the playout
+    the next one. When nobody can move, a reaction window is advanced; otherwise the playout
     stops (stall, ``max_steps`` or ``stop``).
     """
     steps = 0

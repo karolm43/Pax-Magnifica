@@ -174,7 +174,7 @@ async def post_held_pass(
     actor: ActorId,
     request: HeldActionRequest, ctx: AppContext = Depends(get_ctx)
 ) -> StateEnvelope:
-    """Pas uprawnionego gracza w oknie hold-play (okno trwa stały czas, RULES.md 54.11)."""
+    """Pas uprawnionego gracza w oknie hold-play (RULES.md 54.11)."""
     # Aktor z nagłówka i pole actor_id w treści muszą się zgadzać (RULES.md 44.1a).
     request.actor_id = actor_rules.merge_claimed(actor, request.actor_id)
     try:
@@ -200,35 +200,6 @@ async def post_held_wait(
     return await commit_state(ctx, new_state, "reaction-wait")
 
 
-@router.post("/action-card/held/freeze", response_model=StateEnvelope)
-async def post_held_freeze(
-    actor: ActorId,
-    request: HeldActionRequest, ctx: AppContext = Depends(get_ctx)
-) -> StateEnvelope:
-    """Zatrzymuje zegar okna, gdy gracz zagrywa Sabotage (przeciąga kartę / wypełnia formularz)."""
-    request.actor_id = actor_rules.merge_claimed(actor, request.actor_id)
-    try:
-        new_state = card_hold.freeze(
-            ctx.service.current_state(), request.actor_id, ctx.service.now()
-        )
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await commit_state(ctx, new_state, "reaction-freeze")
-
-
-@router.post("/action-card/held/unfreeze", response_model=StateEnvelope)
-async def post_held_unfreeze(
-    actor: ActorId,
-    request: HeldActionRequest, ctx: AppContext = Depends(get_ctx)
-) -> StateEnvelope:
-    """Wznawia zegar okna po zatrzymaniu (bez zatrzymania = bez zmian)."""
-    request.actor_id = actor_rules.merge_claimed(actor, request.actor_id)
-    new_state = card_hold.unfreeze(
-        ctx.service.current_state(), request.actor_id, ctx.service.now()
-    )
-    return await commit_state(ctx, new_state, "reaction-unfreeze")
-
-
 class HeldReleaseEnvelope(StateEnvelope):
     """State envelope plus whether this call actually released the held play.
 
@@ -246,7 +217,7 @@ async def post_held_release(
     actor: ActorId,
     request: HeldReleaseRequest, ctx: AppContext = Depends(get_ctx)
 ) -> HeldReleaseEnvelope:
-    """Zwalnia okno hold-play, gdy minął jego stały czas wg zegara serwera.
+    """Zwalnia okno hold-play, gdy minął jego czas wg zegara serwera.
 
     Stale (``key`` sent, no held play or a different window) and early (server
     clock still inside the window) releases answer 200 ``released: false`` with

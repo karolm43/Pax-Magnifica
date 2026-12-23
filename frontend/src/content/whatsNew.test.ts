@@ -61,16 +61,17 @@ describe("whatsNew entries", () => {
     }
   });
 
-  it("describes reaction windows with the bluff delay, not an instant close for everyone", () => {
-    const entry = WHATS_NEW_ENTRIES.find((e) => e.id === "reaction-windows");
-    expect(entry, "reaction-windows entry").toBeDefined();
-    // R54:68,75: the early close (at once / bluff moment) applies only with
-    // Quick windows on; with Quick windows off every window lasts its full time.
-    expect(entry!.body).toMatch(/Quick windows on/);
-    expect(entry!.body).toMatch(/Quick windows off[^.]*full time/);
-    expect(entry!.body).toMatch(/bluff moment/);
-    expect(entry!.body).not.toMatch(/closes? as soon as everyone has passed/i);
-    expect(entry!.body).not.toMatch(/close as soon as everyone has passed/i);
+  it("describes the new reaction window timing (54.11)", () => {
+    const entry = WHATS_NEW_ENTRIES.find((e) => e.id === "reaction-window-timing");
+    expect(entry, "reaction-window-timing entry").toBeDefined();
+    expect(entry!.date).toBe("2026-12-23");
+    expect(entry!.body).toMatch(/alone against bots[^.]*waits until you play or pass/);
+    expect(entry!.body).toMatch(/hidden random moment/);
+    expect(entry!.body).toMatch(/Use one shield and wait/);
+    expect(entry!.body).toMatch(/Quick windows and bluff settings are gone/);
+    // The 2026-12-11 entry is history: it says it was superseded.
+    const old = WHATS_NEW_ENTRIES.find((e) => e.id === "reaction-windows");
+    expect(old!.body).toMatch(/Superseded on 2026-12-23/);
   });
 
   it("formats dates readably for players", () => {

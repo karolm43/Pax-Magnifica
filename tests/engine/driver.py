@@ -20,7 +20,7 @@ from fastapi.testclient import TestClient
 
 from src.api.app import create_app
 from src.api.bot_http import request_for
-from src.core import card_draw, relics
+from src.core import card_draw, reaction_window, relics
 from src.core.actor import ActorError
 from src.core.event_store import EventStore
 from src.core.game_state import GameState
@@ -33,9 +33,9 @@ from src.engine.observation import observe
 
 # Pola zmieniane przez commit serwera (zegar szachowy itp.), a nie przez regułę akcji.
 _COMMIT_ONLY_FIELDS: frozenset[str] = frozenset()
-# Przeskok zegara, gdy wszyscy czekają na koniec okna o stałej długości (RULES.md 54.11).
-# Musi przekroczyć reaction_window_seconds (domyślnie 5 s) - 10 s z marginesem wystarczy.
-_WAIT_SECONDS = 10.0
+# Przeskok zegara, gdy wszyscy czekają na koniec okna reakcji (RULES.md 54.11):
+# najdłuższe możliwe okno.
+_WAIT_SECONDS = reaction_window.MAX_SECONDS
 
 Policy = Callable[[list[Action]], list[Action]]
 """Kolejność prób kandydatów (domyślnie bez zmian = bot pasywny; fuzzer: losowo)."""

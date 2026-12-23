@@ -591,8 +591,7 @@ def test_hub_and_table_routes_commit_nothing_to_the_default_table(tmp_path: Path
         },
     )
     prefs = state.players["p1"].private.reaction_prefs
-    prefs.afk_strikes = 2
-    prefs.responded = False
+    prefs.only_involved = True  # a private marker: hub posts must not touch game state
     app = _app(tmp_path, initial_state=state)
     admin = _admin(app)
     alice, alice_id = _account(app, admin, "Alice")
@@ -610,7 +609,7 @@ def test_hub_and_table_routes_commit_nothing_to_the_default_table(tmp_path: Path
 
     assert default_ctx.service.current_seq() == seq_before
     after = default_ctx.service.current_state().players["p1"].private.reaction_prefs
-    assert (after.afk_strikes, after.responded) == (2, False)
+    assert after.only_involved is True
 
 
 def test_accounts_db_made_before_this_ticket_still_opens(tmp_path: Path) -> None:

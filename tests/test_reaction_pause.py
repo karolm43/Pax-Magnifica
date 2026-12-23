@@ -32,6 +32,7 @@ from src.core.event_store import EventStore
 from src.core.game_state import (
     ActiveCombat,
     CombatStep,
+    ControlType,
     DecksState,
     GameState,
     Phase,
@@ -66,7 +67,6 @@ def _agenda(registry: StaticDataRegistry) -> GameState:
 
 def test_ujawniona_agenda_otwiera_pauze_i_blokuje_glos(registry: StaticDataRegistry) -> None:
     state = _agenda(registry)
-    state.reaction_window_seconds = 5
     reaction_pause.sync(state, registry, now=100.0)
     pause = state.reaction_pause
     assert pause is not None and pause.event == "agenda.revealed"
@@ -82,9 +82,9 @@ def test_ujawniona_agenda_otwiera_pauze_i_blokuje_glos(registry: StaticDataRegis
     with pytest.raises(ValueError, match="not asked"):
         reaction_pause.pass_pause(state, "p2")  # bez kart akcji - nie jest pytany
     assert state.reaction_pause is not None  # pasy nie skracają pauzy
-    state = reaction_pause.release(state, now=105.0)
+    state = reaction_pause.release(state, now=120.0)
     assert state.reaction_pause is None
-    reaction_pause.sync(state, registry, now=105.0)
+    reaction_pause.sync(state, registry, now=120.0)
     assert state.reaction_pause is None  # to samo okno drugi raz nie pauzuje
     agenda_phase.abstain(state, registry, voter)
 
@@ -96,33 +96,32 @@ def test_bez_kart_w_grze_nie_ma_pauzy(registry: StaticDataRegistry) -> None:
     assert state.reaction_pause is None
 
 
-def test_pauza_trwa_staly_czas_hosta(registry: StaticDataRegistry) -> None:
+def test_pauza_trwa_do_tajnej_chwili(registry: StaticDataRegistry) -> None:
     state = _agenda(registry)
-    state.reaction_window_seconds = 6
     reaction_pause.sync(state, registry, now=100.0)
-    assert state.reaction_pause is not None and state.reaction_pause.seconds == 6
+    pause = state.reaction_pause
+    assert pause is not None and pause.closes_after is not None
+    assert pause.seconds == reaction_window.MAX_SECONDS
+    end = pause.opened_at + pause.closes_after
     with pytest.raises(ValueError, match="still open"):
-        reaction_pause.release(state, now=105.0)
+        reaction_pause.release(state, now=end - 0.01)
     # T-0449: try_release reports "not yet" without raising and leaves the state alone.
-    untouched, released_yet = reaction_pause.try_release(state, now=105.0)
+    untouched, released_yet = reaction_pause.try_release(state, now=end - 0.01)
     assert released_yet is False and untouched.reaction_pause is not None
     with pytest.raises(ValueError, match="waiting"):
-        reaction_pause.try_release(GameState(), now=105.0)
-    released = reaction_pause.release(state, now=106.0)
-    assert released.reaction_pause is None
+        reaction_pause.try_release(GameState(), now=end)
+    assert reaction_pause.release(state, now=end).reaction_pause is None
 
 
 def test_ogloszona_akcja_strategiczna_pauza_dla_innych(registry: StaticDataRegistry) -> None:
     """Coup d'Etat („another player”): pytani tylko inni gracze, primary czeka."""
     state = strategic_action.play_strategy_card(_action_state(["coup"]), registry, "p1", 1)
     state.players["p1"].private.action_cards = ["salvage"]
-    state.reaction_window_seconds = 20
-    state.strategy_reaction_seconds = 4
     reaction_pause.sync(state, registry, now=100.0)
     assert state.reaction_pause is not None
     assert state.reaction_pause.eligible == ["p2"]
-    # Separate, shorter pause (user decision 2026-12-05) and the card + owner are exposed.
-    assert state.reaction_pause.seconds == 4
+    # The same timing as every window (54.11); the card + owner are exposed.
+    assert state.reaction_pause.seconds == reaction_window.MAX_SECONDS
     assert state.reaction_pause.strategy_card == 1
     assert state.reaction_pause.played_by == "p1"
     assert state.reaction_pause.strategy_ability == "primary"
@@ -131,23 +130,12 @@ def test_ogloszona_akcja_strategiczna_pauza_dla_innych(registry: StaticDataRegis
         strategic_action.submit_primary_step(state, registry, "p1", {})
 
 
-def test_pauza_karty_strategii_domyslnie_8_s(registry: StaticDataRegistry) -> None:
-    """The new state field defaults to 8 s, independently of the general window (10 s)."""
-    state = strategic_action.play_strategy_card(_action_state(["coup"]), registry, "p1", 1)
-    state.players["p1"].private.action_cards = ["salvage"]
-    reaction_pause.sync(state, registry, now=100.0)
-    assert state.reaction_pause is not None
-    assert state.reaction_pause.seconds == 8
-
-
-def test_inne_punkty_pauzy_uzywaja_ogolnego_okna(registry: StaticDataRegistry) -> None:
-    """An agenda does not get the short strategy pause, and carries no card label."""
+def test_inne_punkty_pauzy_bez_karty_strategii(registry: StaticDataRegistry) -> None:
+    """An agenda pause carries no strategy card label."""
     state = _agenda(registry)
-    state.reaction_window_seconds = 12
-    state.strategy_reaction_seconds = 3
     reaction_pause.sync(state, registry, now=100.0)
     pause = state.reaction_pause
-    assert pause is not None and pause.seconds == 12
+    assert pause is not None and pause.seconds == reaction_window.MAX_SECONDS
     assert pause.strategy_card is None and pause.played_by is None
 
 
@@ -162,7 +150,7 @@ def test_web_contract_nazywa_karte_i_gracza(registry: StaticDataRegistry) -> Non
     payload = _reaction_pause(visibility.project_strict(state, "p2"))
     assert payload is not None
     assert payload["strategyCard"] == 1 and payload["playedBy"] == "p1"
-    assert payload["pauseSeconds"] == 8
+    assert payload["pauseSeconds"] == reaction_window.MAX_SECONDS
 
     agenda = _agenda(registry)
     reaction_pause.sync(agenda, registry, now=100.0)
@@ -223,18 +211,34 @@ def test_stary_zapis_pauzy_bez_nowych_pol_dostaje_none() -> None:
     assert pause.strategy_ability is None and pause.card_owner is None
 
 
-def test_stary_zapis_bez_pola_dostaje_domyslne_8_s() -> None:
-    """An old save (no ``strategy_reaction_seconds``) loads with the default value."""
+def test_stary_zapis_z_usunietymi_ustawieniami_sie_wczytuje(
+    registry: StaticDataRegistry,
+) -> None:
+    """A save with the retired settings and an open window of the old kind loads (54.11), and
+    that window ends at its public time."""
     import json
 
     from src.core import save_migrations
 
-    raw = GameState().model_dump(mode="json")
-    raw.pop("strategy_reaction_seconds")
-    loaded = save_migrations.load_state(
-        json.dumps(raw), save_migrations.CURRENT_SAVE_VERSION
+    state = _agenda(registry)
+    reaction_pause.sync(state, registry, now=100.0)
+    raw = state.model_dump(mode="json")
+    raw.update(
+        reaction_window_seconds=5, strategy_reaction_seconds=8, quick_reaction_windows=True,
+        reaction_jitter_seconds=8.0,
     )
-    assert loaded.strategy_reaction_seconds == 8
+    raw["reaction_pause"].pop("answered")
+    raw["reaction_pause"].update(seconds=5.0, closes_after=None, auto_pass_at={"p3": 3.0})
+    raw["held_play"] = {
+        "player_id": "p1", "card_id": "x", "opened_at": 1.0, "frozen_at": 2.0,
+        "frozen_by": "p2", "auto_pass_at": {},
+    }
+    loaded = save_migrations.load_state(json.dumps(raw), save_migrations.CURRENT_SAVE_VERSION)
+    assert loaded.held_play is not None and loaded.held_play.answered == []
+    pause = loaded.reaction_pause
+    assert pause is not None
+    assert not reaction_window.expired(loaded, pause, 104.9)
+    assert reaction_window.expired(loaded, pause, 105.0)
 
 
 def test_wygrana_walka_pauza_blokuje_zamkniecie(registry: StaticDataRegistry) -> None:
@@ -263,11 +267,6 @@ def test_api_czas_mija_wg_zegara_serwera(registry: StaticDataRegistry) -> None:
     client = TestClient(app)
     service = app.state.service
     state = _agenda(registry)
-    state.reaction_window_seconds = 5
-    # T-0510: quick windows ON so the bluff deadline below is a real timestamp
-    # (with quick off ``closes_after``/``auto_pass_at`` were ``None``/``{}`` and
-    # the deadline assert compared ``None == None``).
-    state.quick_reaction_windows = True
     service.replace_state(state, label="agenda:reveal")
     assert service.current_state().reaction_pause is not None
     voter = agenda_phase.current_voter(service.current_state())
@@ -277,19 +276,14 @@ def test_api_czas_mija_wg_zegara_serwera(registry: StaticDataRegistry) -> None:
     assert blocked.status_code == 422 and "react" in blocked.text
     pauses_deadline = service.current_state().reaction_pause
     assert pauses_deadline is not None
-    deadline = pauses_deadline.opened_at + pauses_deadline.seconds
-    assert deadline == 105.0  # a real timestamp, not None == None (T-0510)
-    assert pauses_deadline.auto_pass_at["p3"] > 0.0  # the real bluff moment
+    assert pauses_deadline.closes_after is not None
     early = client.post("/reaction-pause/release", json={"actor_id": "p1"})
     # T-0449: a still-open window is a normal answer for the bluff probe, not a 422.
     assert early.status_code == 200, early.text
     assert early.json()["released"] is False
     after_early = service.current_state().reaction_pause
-    assert after_early is not None
-    assert after_early.opened_at + after_early.seconds == deadline == 105.0
-    assert after_early.auto_pass_at == pauses_deadline.auto_pass_at
-    assert after_early.closes_after == pauses_deadline.closes_after
-    clock[0] = 105.0
+    assert after_early == pauses_deadline
+    clock[0] = 100.0 + pauses_deadline.closes_after
     ok = client.post("/agenda/abstain", json=body)
     assert ok.status_code == 200, ok.text
     assert service.current_state().reaction_pause is None
@@ -318,15 +312,10 @@ def test_api_early_release_answers_released_false_until_expiry(
     assert stale_no_pause.json()["released"] is False
 
     state = _agenda(registry)
-    state.reaction_window_seconds = 5
-    # T-0510: quick windows ON so the deadline assert below compares real
-    # timestamps (with quick off it compared ``None == None``).
-    state.quick_reaction_windows = True
     service.replace_state(state, label="agenda:reveal")
     pause = service.current_state().reaction_pause
     assert pause is not None
-    deadline = pause.opened_at + pause.seconds
-    assert deadline == 105.0 and pause.auto_pass_at["p3"] > 0.0
+    assert pause.closes_after is not None
     seq_before = service.current_seq()
 
     early = client.post("/reaction-pause/release", json={"actor_id": "p1"})
@@ -334,13 +323,10 @@ def test_api_early_release_answers_released_false_until_expiry(
     assert early.json()["released"] is False
     assert service.current_seq() == seq_before  # nothing committed/broadcast
     still_open = service.current_state().reaction_pause
-    assert still_open is not None
-    assert still_open.opened_at + still_open.seconds == deadline == 105.0
-    assert still_open.auto_pass_at == pause.auto_pass_at
-    assert still_open.closes_after == pause.closes_after
+    assert still_open == pause
 
     # T-0485: a stale key never releases this pause, not even past its deadline.
-    clock[0] = 105.0
+    clock[0] = 100.0 + pause.closes_after
     stale = client.post(
         "/reaction-pause/release", json={"actor_id": "p1", "key": "another-window"}
     )
@@ -382,9 +368,6 @@ def _agenda_start(registry: StaticDataRegistry, *hand: str) -> GameState:
 def test_pauza_startu_agendy_blokuje_pierwsze_ujawnienie(registry: StaticDataRegistry) -> None:
     """Ancient Burial Sites ("at the start of the agenda phase"): the speaker's reveal waits."""
     state = _agenda_start(registry, "abs")
-    state.reaction_window_seconds = 5
-    # Full-length pause under test here; the new quick default is covered in the T-0332 section.
-    state.quick_reaction_windows = False
     reaction_pause.sync(state, registry, now=100.0)
     pause = state.reaction_pause
     assert pause is not None and (pause.event, pause.moment) == ("phase", "start")
@@ -394,12 +377,7 @@ def test_pauza_startu_agendy_blokuje_pierwsze_ujawnienie(registry: StaticDataReg
         agenda_phase.reveal_agenda(state, registry, "p2")
 
     state = reaction_pause.pass_pause(state, "p1")
-    assert state.reaction_pause is not None  # a pass does not shorten the pause (54.11)
-    with pytest.raises(ValueError, match="react"):
-        agenda_phase.reveal_agenda(state, registry, "p2")
-
-    state = reaction_pause.release(state, now=105.0)
-    assert state.reaction_pause is None
+    assert state.reaction_pause is None  # the only person asked has answered (54.11)
     revealed = agenda_phase.reveal_agenda(state, registry, "p2")
     assert revealed.agenda is not None and revealed.agenda.agenda_id == LAW
 
@@ -427,9 +405,6 @@ def _strategy_start(*hand: str) -> GameState:
 def test_pauza_startu_strategii_blokuje_pierwszy_wybor(registry: StaticDataRegistry) -> None:
     """Summit ("at the start of the strategy phase"): the speaker's first pick waits (T-0324)."""
     state = _strategy_start("summit")
-    state.reaction_window_seconds = 5
-    # Full-length pause under test here; the new quick default is covered in the T-0332 section.
-    state.quick_reaction_windows = False
     reaction_pause.sync(state, registry, now=100.0)
     pause = state.reaction_pause
     assert pause is not None and (pause.event, pause.moment) == ("phase", "start")
@@ -440,13 +415,8 @@ def test_pauza_startu_strategii_blokuje_pierwszy_wybor(registry: StaticDataRegis
     assert not state.strategy_choices and not strategy_phase.picked_initiatives(state)
 
     state = reaction_pause.pass_pause(state, "p2")
-    assert state.reaction_pause is not None  # a pass does not shorten the pause (54.11)
-    with pytest.raises(ValueError, match="react"):
-        strategy_phase.pick_strategy_card(state, registry, "p1", 1)
-
-    state = reaction_pause.release(state, now=105.0)
-    assert state.reaction_pause is None
-    reaction_pause.sync(state, registry, now=105.0)
+    assert state.reaction_pause is None  # the only person asked has answered (54.11)
+    reaction_pause.sync(state, registry, now=120.0)
     assert state.reaction_pause is None  # the same window does not pause twice
     picked = strategy_phase.pick_strategy_card(state, registry, "p1", 1)
     assert picked.players["p1"].strategy_cards == [1]
@@ -468,7 +438,6 @@ def test_pauza_zwrotu_kart_strategii_blokuje_zmiane_rundy(
     """Political Stability: the last status step waits, the round does not change."""
     state = _free_status()
     state.players["p2"].private.action_cards = ["stability"]
-    state.reaction_window_seconds = 4
 
     settled = step_settle.settle_step(state, registry, 100.0, "test")
 
@@ -484,7 +453,7 @@ def test_pauza_zwrotu_kart_strategii_blokuje_zmiane_rundy(
     with pytest.raises(ValueError, match="react"):
         status_phase.finish_status(settled, registry)
 
-    released = reaction_pause.release(settled, now=104.0)
+    released = reaction_pause.release(settled, now=120.0)
     assert released.reaction_pause is None
     advanced = step_settle.settle_step(released, registry, 104.0, "test")
     assert advanced.phase is Phase.STRATEGY and advanced.round_number == 2
@@ -505,154 +474,10 @@ def test_bez_abs_i_stability_nowa_pauza_sie_nie_otwiera(registry: StaticDataRegi
     assert settled.phase is Phase.STRATEGY and settled.round_number == 2
 
 
-# --- T-0332: quick reaction windows + bluff are the engine defaults -------------------------------
-# A game created without UI options (bot / arena / API) must get both defaults from GameState,
-# so these tests deliberately do NOT set quick_reaction_windows / reaction_jitter_seconds
-# (except the explicit-off case). UI mapping verified in code: useNewGame sends
-# ``quick_reaction_windows: true`` + ``reaction_bluff_seconds: 8``; the API schema field
-# ``reaction_bluff_seconds`` reaches ``reaction_window.configure_jitter``, which sets the
-# ``reaction_jitter_seconds`` state field — so the state defaults are the canonical place.
-
-
-def test_domyslnie_quick_z_bluffem_8_s() -> None:
-    """New games default to quick windows with an 8 s bluff range (no UI options needed)."""
-    # Two human seats: bluffing needs >= 2 humans (T-0510); an empty state has none.
-    state = GameState(players={
-        pid: PlayerState(player_id=pid) for pid in ("p1", "p2")
-    })
-    assert state.quick_reaction_windows is True
-    assert state.reaction_jitter_seconds == 8.0
-    assert state.reaction_jitter_seconds == reaction_window.DEFAULT_BLUFF_SECONDS
-    assert reaction_window.bluffing(state)
-
-
-def test_stary_zapis_bez_pol_quick_dostaje_domyslne() -> None:
-    """An old save (no quick/jitter fields) loads with the quick + bluff defaults."""
-    import json
-
-    from src.core import save_migrations
-
-    raw = GameState().model_dump(mode="json")
-    raw.pop("quick_reaction_windows")
-    raw.pop("reaction_jitter_seconds")
-    loaded = save_migrations.load_state(
-        json.dumps(raw), save_migrations.CURRENT_SAVE_VERSION
-    )
-    assert loaded.quick_reaction_windows is True
-    assert loaded.reaction_jitter_seconds == reaction_window.DEFAULT_BLUFF_SECONDS
-
-
-def test_wszystkie_reczne_pasy_zamykaja_przed_seconds(registry: StaticDataRegistry) -> None:
-    """Last manual answer closes at the private bluff moment, well before the full window.
-
-    p3 is engine-auto-passed at open (salvage does not fit), so the close lands at p3's
-    scheduled bluff moment — never at 0.0 s and never at the public ``seconds``.
-    """
-    state = _agenda(registry)
-    state.rng_seed = 42
-    reaction_pause.sync(state, registry, now=100.0)
-    pause = state.reaction_pause
-    assert pause is not None and pause.passed == ["p3"]
-    assert pause.closes_after is None  # p1 has not answered yet
-    state = reaction_pause.pass_pause(state, "p1")  # last answer is manual
-    pause = state.reaction_pause
-    assert pause is not None  # bluff: does not vanish at the click
-    assert pause.closes_after == pause.auto_pass_at["p3"]
-    assert 0.0 < pause.closes_after < pause.seconds
-    with pytest.raises(ValueError, match="still open"):
-        reaction_pause.release(state, now=100.0 + pause.closes_after - 0.1)
-    released = reaction_pause.release(state, now=100.0 + pause.closes_after)
-    assert released.reaction_pause is None
-
-
-def test_sami_recznie_pasujacy_zamykaja_od_raza(registry: StaticDataRegistry) -> None:
-    """Sole eligible player passing manually closes at once (their own choice reveals nothing)."""
-    state = _agenda_start(registry, "abs")
-    state.reaction_window_seconds = 5
-    reaction_pause.sync(state, registry, now=100.0)
-    assert state.reaction_pause is not None and state.reaction_pause.passed == []
-    state = reaction_pause.pass_pause(state, "p1")
-    assert state.reaction_pause is None  # closed long before the 5 s deadline
-
-
-def test_wszyscy_auto_pasowani_zamykaja_w_closes_after_nie_przy_otwarciu(
-    registry: StaticDataRegistry,
-) -> None:
-    """All engine-auto-passed: close at the latest bluff moment, never instantly at open.
-
-    p1 holds a playable rider and p3 a non-fitting card; both have "Skip all reactions", so
-    the engine passes for both at open. The close moment is the latest scheduled bluff
-    moment (``closes_after``) — a timing that does not depend on who held what.
-    """
-    state = _agenda(registry)
-    state.rng_seed = 42
-    for pid in ("p1", "p3"):
-        state.players[pid].private.auto_pass_reactions = True
-    reaction_pause.sync(state, registry, now=100.0)
-    pause = state.reaction_pause
-    assert pause is not None  # not closed at open: an instant close would leak empty hands
-    assert pause.passed == pause.eligible == ["p1", "p3"]
-    assert set(pause.auto_pass_at) == {"p1", "p3"}
-    assert all(t >= reaction_window.BLUFF_MIN_FRACTION * 8.0 for t in pause.auto_pass_at.values())
-    assert pause.closes_after == max(pause.auto_pass_at.values())
-    assert 0.0 < pause.closes_after < pause.seconds  # public length unchanged, close is private
-    assert not reaction_pause.expired(pause, 100.0)  # not expired at the open moment
-    # +0.01: 100.0 + 7.91 lands a hair below the limit in binary floating point.
-    assert reaction_pause.expired(pause, 100.0 + pause.closes_after + 0.01)
-    released = reaction_pause.release(state, now=100.0 + pause.closes_after + 0.01)
-    assert released.reaction_pause is None
-
-
-def test_jeden_nieodpowiadajacy_trzyma_okno_do_deadline(registry: StaticDataRegistry) -> None:
-    """One unanswered eligible player holds the window to its full deadline."""
-    state = _agenda(registry)
-    state.reaction_window_seconds = 6
-    reaction_pause.sync(state, registry, now=100.0)
-    pause = state.reaction_pause
-    assert pause is not None and pause.passed == ["p3"]  # p1 silent
-    assert pause.closes_after is None
-    with pytest.raises(ValueError, match="still open"):
-        reaction_pause.release(state, now=105.0)
-    released = reaction_pause.release(state, now=106.0)
-    assert released.reaction_pause is None
-
-
-def test_more_time_nadal_przedluza_okno(registry: StaticDataRegistry) -> None:
-    """"More time" extends an unanswered window past its original deadline."""
-    state = _agenda(registry)
-    state.reaction_window_seconds = 6
-    reaction_pause.sync(state, registry, now=100.0)
-    state = reaction_pause.ask_for_time(state, "p1")
-    pause = state.reaction_pause
-    assert pause is not None and pause.seconds == 6 + reaction_window.WAIT_EXTENSION_SECONDS
-    with pytest.raises(ValueError, match="still open"):
-        reaction_pause.release(state, now=106.0)  # original deadline no longer closes it
-    released = reaction_pause.release(state, now=116.0)
-    assert released.reaction_pause is None
-
-
-def test_quick_wylaczony_jawnie_zachowuje_pelne_okno(registry: StaticDataRegistry) -> None:
-    """Explicit quick-off keeps today's full-length behaviour (passes do not shorten it)."""
-    state = _agenda(registry)
-    state.quick_reaction_windows = False
-    state.reaction_window_seconds = 6
-    reaction_pause.sync(state, registry, now=100.0)
-    pause = state.reaction_pause
-    assert pause is not None and pause.passed == ["p3"]
-    assert pause.auto_pass_at == {} and pause.closes_after is None  # no bluff scheduling
-    state = reaction_pause.pass_pause(state, "p1")
-    assert state.reaction_pause is not None  # everyone passed, window still runs full length
-    with pytest.raises(ValueError, match="still open"):
-        reaction_pause.release(state, now=105.0)
-    released = reaction_pause.release(state, now=106.0)
-    assert released.reaction_pause is None
-
-
 # --- T-0312: protective pauses on the steps a die roll closes (54.10) -----------------------------
 # Every case: (a) a party holding an action card -> the pause opens and the closing step raises;
-# (b) after a pass (quick windows) or the expiry the step works; (c) nobody holds a card that
-# can react (empty hands and deck) -> no pause at all. Full-length pauses (quick off, 5 s) are
-# used except the grouped round-1 case, which proves the quick pass-close on the new default.
+# (b) after the passes or the expiry the step works; (c) nobody holds a card that can react
+# (empty hands and deck) -> no pause at all.
 
 
 def _combat_grid() -> HexGrid:
@@ -666,13 +491,6 @@ def _combat_grid() -> HexGrid:
 
 def _bind(grid: HexGrid) -> None:
     board_graph.bind_grid_provider(lambda: grid)
-
-
-def _full_length(state: GameState) -> GameState:
-    """Deterministic full-length pause for the T-0312 cases: 5 s, quick closing off."""
-    state.quick_reaction_windows = False
-    state.reaction_window_seconds = 5
-    return state
 
 
 def _assert_no_pause_without_cards(state: GameState, registry: StaticDataRegistry) -> None:
@@ -708,7 +526,7 @@ def test_pauza_startu_rundy_r1_jedna_grupa_przed_afb(registry: StaticDataRegistr
     assert started.active_combat is not None and started.active_combat.step is CombatStep.AFB
     _assert_no_pause_without_cards(started, registry)
 
-    reaction_pause.sync(started, registry, now=100.0)  # quick windows are ON (T-0332 default)
+    reaction_pause.sync(started, registry, now=100.0)
     pause = started.reaction_pause
     assert pause is not None and pause.label == "Start of combat"  # T-0348: round 1 = combat start
     assert pause.eligible == ["p1"]
@@ -731,9 +549,9 @@ def test_pauza_startu_drugiej_rundy_blokuje_pierwszy_krok(registry: StaticDataRe
     _bind(grid)
     state = None
     for seed in range(1, 300):  # a round 1 both cruiser fleets survive (hits < 3 a side)
-        candidate = _full_length(_combat_state(
+        candidate = _combat_state(
             {"cruiser": 3}, {"cruiser": 3}, hand1=["mb1"], seed=seed,
-        ))
+        )
         candidate = battle.start_combat(candidate, grid, registry)
         rolled = battle.roll_round(candidate, grid, registry)
         combat = rolled.active_combat
@@ -762,7 +580,7 @@ def test_pauza_startu_drugiej_rundy_blokuje_pierwszy_krok(registry: StaticDataRe
         else:
             battle.roll_round(state, grid, registry)
 
-    released = reaction_pause.release(state, now=105.0)
+    released = reaction_pause.release(state, now=120.0)
     assert released.reaction_pause is None
     if combat.step is CombatStep.ANNOUNCE:
         battle.announce_retreat(released, grid, "p1", announce=False)
@@ -788,7 +606,7 @@ def _ground_roll_state(
         },
     )
     state.decks = DecksState(action_card_deck=["fire_team", "emergency"])
-    return _full_length(state)
+    return state
 
 
 def test_pauza_po_rzucie_walki_blokuje_przypisanie_trafien(registry: StaticDataRegistry) -> None:
@@ -812,8 +630,8 @@ def test_pauza_po_rzucie_walki_blokuje_przypisanie_trafien(registry: StaticDataR
     with pytest.raises(ValueError, match="react"):
         _destroy_assign(state, grid, registry, "p2")
 
-    released = reaction_pause.release(state, now=105.0)
-    reaction_pause.sync(released, registry, now=105.0)
+    released = reaction_pause.release(state, now=120.0)
+    reaction_pause.sync(released, registry, now=120.0)
     assert released.reaction_pause is None  # no second, per-side pause
 
 
@@ -827,7 +645,7 @@ def test_brak_pauzy_po_rzucie_kosmicznym_gdy_tylko_fire_team(
     """
     grid = _combat_grid()
     _bind(grid)
-    state = _full_length(_assign_state(grid, registry, [], ["fire_team"]))
+    state = _assign_state(grid, registry, [], ["fire_team"])
     assert state.active_combat is not None and state.active_combat.kind == "space"
     assert state.active_combat.step is CombatStep.ASSIGN
 
@@ -852,14 +670,14 @@ def test_dwie_walki_naziemne_jednej_inwazji_kazda_ma_swoje_pauzy(
         reaction_pause.sync(s, registry, now=100.0)
         assert s.reaction_pause is not None and s.reaction_pause.label == "After the combat roll"
         assert f'"{planet}"' in s.reaction_pause.key  # the planet is part of the pause key
-        s = reaction_pause.release(s, now=105.0)
+        s = reaction_pause.release(s, now=120.0)
         combat = s.active_combat
         assert combat is not None
         combat.step = CombatStep.DONE
-        reaction_pause.sync(s, registry, now=106.0)
+        reaction_pause.sync(s, registry, now=121.0)
         assert s.reaction_pause is not None and s.reaction_pause.label == "End of combat"
         assert f'"{planet}"' in s.reaction_pause.key
-        return reaction_pause.release(s, now=111.0)
+        return reaction_pause.release(s, now=146.0)
 
     state = paused_roll_and_end(state, "pl")
     # The second planet of the same invasion: fresh combat, same system and round, new planet.
@@ -891,7 +709,6 @@ def test_wygrana_walka_jedna_pauza_salvage_i_emergency(
         kind="space", position="000", attacker="p1", defender="p2",
         step=CombatStep.DONE, winner="p1", outcome="winner",
     )
-    state = _full_length(state)
 
     reaction_pause.sync(state, registry, now=100.0)
     pause = state.reaction_pause
@@ -907,8 +724,8 @@ def test_wygrana_walka_jedna_pauza_salvage_i_emergency(
     with pytest.raises(ValueError, match="react"):
         battle.close_combat(state)
 
-    released = reaction_pause.release(state, now=105.0)
-    reaction_pause.sync(released, registry, now=105.0)
+    released = reaction_pause.release(state, now=120.0)
+    reaction_pause.sync(released, registry, now=120.0)
     assert released.reaction_pause is None  # exactly one pause for the whole DONE moment
 
 
@@ -940,7 +757,7 @@ def test_brak_pauzy_done_gdy_jedynie_salvage_nie_open_window(
         kind="space", position="000", attacker="p1", defender="p2",
         step=CombatStep.DONE, outcome="draw",
     )
-    reaction_pause.sync(_full_length(drawn), registry, now=100.0)
+    reaction_pause.sync(drawn, registry, now=100.0)
     assert drawn.reaction_pause is None
 
 
@@ -954,7 +771,7 @@ def test_pauza_startu_rundy_1_przetrwa_trafienia_ambush(registry: StaticDataRegi
     rules_hooks.bind_registry(registry)
     grid = _mentak_grid()
     _bind(grid)
-    state = _full_length(_mentak_state())
+    state = _mentak_state()
     state.rng_seed = 1  # Ambush rolls 7,5 - one hit on the defender
     state.active_system = "000"
     state.active_player_id = "p1"
@@ -996,7 +813,7 @@ def test_pauza_startu_rundy_1_przetrwa_trafienia_ambush(registry: StaticDataRegi
             destroy={"destroyer": 1}, destroy_damaged={},
         )
 
-    released = reaction_pause.release(accepted, now=105.0)
+    released = reaction_pause.release(accepted, now=120.0)
     assert released.active_combat is not None
     pending = released.active_combat.pending_hits["p2"]
     assigned = battle.assign_combat_hits(
@@ -1015,9 +832,9 @@ def test_pauza_po_rzucie_afb_blokuje_przypisanie_scramble(registry: StaticDataRe
     _bind(grid)
     state = None
     for seed in range(1, 500):
-        candidate = _full_length(_combat_state(
+        candidate = _combat_state(
             {"destroyer": 1}, {"fighter": 2}, hand2=["scramble"], seed=seed,
-        ))
+        )
         candidate = battle.start_combat(candidate, grid, registry)
         rolled = battle.resolve_afb(candidate, grid, registry)
         combat = rolled.active_combat
@@ -1040,7 +857,7 @@ def test_pauza_po_rzucie_afb_blokuje_przypisanie_scramble(registry: StaticDataRe
             destroy_damaged={},
         )
 
-    released = reaction_pause.release(state, now=105.0)
+    released = reaction_pause.release(state, now=120.0)
     battle.assign_combat_hits(
         released, grid, registry, "p2", sustain={}, destroy={"fighter": pending},
         destroy_damaged={},
@@ -1054,7 +871,6 @@ def test_pauza_konca_walki_blokuje_zamkniecie(registry: StaticDataRegistry) -> N
         kind="space", position="000", attacker="p1", defender="p2",
         step=CombatStep.DONE, outcome="draw",
     )
-    state = _full_length(state)
     _assert_no_pause_without_cards(state, registry)
 
     reaction_pause.sync(state, registry, now=100.0)
@@ -1064,7 +880,7 @@ def test_pauza_konca_walki_blokuje_zamkniecie(registry: StaticDataRegistry) -> N
     with pytest.raises(ValueError, match="react"):
         battle.close_combat(state)
 
-    released = reaction_pause.release(state, now=105.0)
+    released = reaction_pause.release(state, now=120.0)
     battle.close_combat(released)
 
 
@@ -1087,7 +903,7 @@ def test_pauza_startu_inwazji_blokuje_bombardowanie_i_ladowanie(
     assert bombard_state.invasion.phase.value == "BOMBARDMENT"
     _assert_no_pause_without_cards(bombard_state, registry)
 
-    reaction_pause.sync(_full_length(bombard_state), registry, now=100.0)
+    reaction_pause.sync(bombard_state, registry, now=100.0)
     pause = bombard_state.reaction_pause
     assert pause is not None and pause.label == "Start of the invasion"
     assert pause.eligible == ["p2"]
@@ -1095,7 +911,7 @@ def test_pauza_startu_inwazji_blokuje_bombardowanie_i_ladowanie(
         invasion.bombard(
             bombard_state, grid, registry, [BombardAssignment("dreadnought", _PL1, 1)]
         )
-    released = reaction_pause.release(bombard_state, now=105.0)
+    released = reaction_pause.release(bombard_state, now=120.0)
     invasion.bombard(
         released, grid, registry, [BombardAssignment("dreadnought", _PL1, 1)]
     )
@@ -1112,11 +928,11 @@ def test_pauza_startu_inwazji_blokuje_bombardowanie_i_ladowanie(
     _inv_hand(commit_state, "p2", "bunker")
     assert commit_state.invasion is not None
     assert commit_state.invasion.phase.value == "COMMIT"
-    reaction_pause.sync(_full_length(commit_state), registry, now=100.0)
+    reaction_pause.sync(commit_state, registry, now=100.0)
     assert commit_state.reaction_pause is not None
     with pytest.raises(ValueError, match="react"):
         invasion.commit_ground_forces(commit_state, registry, {_PL1: {"infantry": 1}})
-    released_commit = reaction_pause.release(commit_state, now=105.0)
+    released_commit = reaction_pause.release(commit_state, now=120.0)
     invasion.commit_ground_forces(released_commit, registry, {_PL1: {"infantry": 1}})
 
 
@@ -1133,7 +949,7 @@ def test_pauza_po_zasunieciu_sil_blokuje_przejscie_dalej(registry: StaticDataReg
         grid, registry,
     )
     _inv_hand(state, "p2", "parley")
-    landed = _full_length(invasion.commit_ground_forces(state, registry, {_PL1: {"infantry": 1}}))
+    landed = invasion.commit_ground_forces(state, registry, {_PL1: {"infantry": 1}})
     _assert_no_pause_without_cards(landed, registry)
 
     reaction_pause.sync(landed, registry, now=100.0)
@@ -1143,7 +959,7 @@ def test_pauza_po_zasunieciu_sil_blokuje_przejscie_dalej(registry: StaticDataReg
     with pytest.raises(ValueError, match="react"):
         invasion.advance(landed, grid, registry)
 
-    released = reaction_pause.release(landed, now=105.0)
+    released = reaction_pause.release(landed, now=120.0)
     advanced = invasion.advance(released, grid, registry)  # into Space Cannon Defense / combat
     assert advanced.invasion is not None
 
@@ -1166,7 +982,7 @@ def test_pauza_startu_inwazji_blokuje_commit_z_planet_i_deploy(
         )
         _inv_hand(state, "p2", "bunker")
         assert state.invasion is not None and state.invasion.phase.value == "COMMIT"
-        reaction_pause.sync(_full_length(state), registry, now=100.0)
+        reaction_pause.sync(state, registry, now=100.0)
         assert state.reaction_pause is not None
         return state
 
@@ -1176,7 +992,7 @@ def test_pauza_startu_inwazji_blokuje_commit_z_planet_i_deploy(
         invasion.apply_commit_from_planets(
             paused.clone(), registry, [("000", _PL2, "infantry", _PL1)]
         )
-    released = reaction_pause.release(paused, now=105.0)
+    released = reaction_pause.release(paused, now=120.0)
     invasion.apply_commit_from_planets(released, registry, [("000", _PL2, "infantry", _PL1)])
     assert released.systems["000"].planet_units[_PL1]["p1"]["infantry"] == 1
 
@@ -1184,7 +1000,7 @@ def test_pauza_startu_inwazji_blokuje_commit_z_planet_i_deploy(
     paused = fresh_commit()
     with pytest.raises(ValueError, match="react"):
         invasion.apply_deploy_commit(paused, registry, _PL1, "mech")
-    released = reaction_pause.release(paused, now=105.0)
+    released = reaction_pause.release(paused, now=120.0)
     invasion.apply_deploy_commit(released, registry, _PL1, "mech")
     assert released.systems["000"].planet_units[_PL1]["p1"] == {"mech": 1}
 
@@ -1193,12 +1009,13 @@ def test_pauza_startu_inwazji_blokuje_commit_z_planet_i_deploy(
 # "When you cast votes" (`agenda.votes_cast/when`): the current voter's cast/abstain waits
 # (Hacan commander, PAX Political Secret). "At the start of your turn" (`turn/start`): the
 # new turn's first tactical activation waits (Creuss IFF, Military Support, Spy Net).
-# Full-length pauses (quick off, 5 s) except where noted.
 
 
 def _settle_pause_end(state: GameState, registry: StaticDataRegistry, now: float) -> GameState:
     """Release the open pause and run the real settle path (queue drains, sync reopens)."""
-    released = reaction_pause.release(state, now=now)
+    released = state
+    if state.reaction_pause is not None:  # the last person's answer has already closed it
+        released = reaction_pause.release(state, now=now)
     return step_settle.settle_step(
         released, registry, now, "reaction-pause:release", before=state
     )
@@ -1208,8 +1025,8 @@ def _past_revealed_pause(state: GameState, registry: StaticDataRegistry) -> Game
     """Open + release the agenda-revealed pause, then sync: the votes-cast pause stands."""
     reaction_pause.sync(state, registry, now=100.0)
     assert state.reaction_pause is not None and state.reaction_pause.event == "agenda.revealed"
-    released = reaction_pause.release(state, now=105.0)
-    reaction_pause.sync(released, registry, now=105.0)
+    released = reaction_pause.release(state, now=120.0)
+    reaction_pause.sync(released, registry, now=120.0)
     return released
 
 
@@ -1219,7 +1036,6 @@ def test_pauza_glosowania_komendant_hacan_kolejka_i_glos(registry: StaticDataReg
     from tests.test_reactions_agenda import _planet
 
     state = _agenda(registry)  # speaker p2, voting order p3 first; p1 rider, p3 salvage
-    state = _full_length(state)
     hacan = state.players["p3"]
     hacan.faction = "hacan"
     hacan.leader_states["hacancommander"] = "unlocked"
@@ -1245,14 +1061,14 @@ def test_pauza_glosowania_komendant_hacan_kolejka_i_glos(registry: StaticDataReg
     ]
     assert queued.players["p3"].trade_goods == 4  # queued privately: nothing spent yet
 
-    settled = _settle_pause_end(queued, registry, now=110.0)
+    settled = _settle_pause_end(queued, registry, now=145.0)
     assert settled.queued_plays == []
     effects = [e for e in settled.active_effects if e.key == "leaders:hacancommander:votes"]
     assert [(e.owner, e.data.get("votes")) for e in effects] == [("p3", 2)]
     assert settled.players["p3"].trade_goods == 3
     if settled.reaction_pause is not None:  # a fresh votes-cast pause may stand (54.17)
         settled = reaction_pause.release(
-            settled, now=110.0 + settled.reaction_pause.seconds + 1
+            settled, now=145.0 + settled.reaction_pause.seconds + 1
         )
 
     from src.core.planet_stats import influence_of
@@ -1269,7 +1085,7 @@ def test_pauza_glosowania_political_secret_pax(registry: StaticDataRegistry) -> 
     previous = rules_hooks.bound_registry()
     rules_hooks.bind_registry(pax)
     try:
-        state = _full_length(_revealed(pax, [LAW, DIRECTIVE], {"p1": ["lead_rider"]}))
+        state = _revealed(pax, [LAW, DIRECTIVE], {"p1": ["lead_rider"]})
         state.players["p3"].private.promissory_notes = ["p1_ps"]  # giver p1's Political Secret
         state = _past_revealed_pause(state, pax)
 
@@ -1280,7 +1096,7 @@ def test_pauza_glosowania_political_secret_pax(registry: StaticDataRegistry) -> 
         assert voter == "p3"
         with pytest.raises(ValueError, match="react"):
             agenda_phase.abstain(state, pax, voter)
-        released = reaction_pause.release(state, now=110.0)
+        released = reaction_pause.release(state, now=145.0)
         agenda_phase.abstain(released, pax, voter)
     finally:
         # Later tests in this module use the official registry: restore whatever was bound
@@ -1292,7 +1108,7 @@ def test_pauza_glosowania_political_secret_pax(registry: StaticDataRegistry) -> 
 
 def test_bez_reaktora_glosowania_bez_pauzy(registry: StaticDataRegistry) -> None:
     """No commander / Political Secret / GR around: the public filter keeps the vote moving."""
-    state = _full_length(_agenda(registry))  # p3 holds only salvage (not a votes-cast reactor)
+    state = _agenda(registry)  # p3 holds only salvage (not a votes-cast reactor)
     state = _past_revealed_pause(state, registry)
     assert state.reaction_pause is None
     agenda_phase.abstain(state, registry, "p3")
@@ -1322,7 +1138,7 @@ def _turn_start_state(
     state.turn_end_window = TurnEndWindow(ended_player="p1", next_player="p2")
     state.decks = DecksState(action_card_deck=[])
     state.systems["000"] = SystemState(position="000", system_id="0")
-    return _full_length(state)
+    return state
 
 
 def test_pauza_startu_tury_notki_iff_ms_spynet(registry: StaticDataRegistry) -> None:
@@ -1375,7 +1191,7 @@ def test_pauza_startu_tury_blokuje_aktywacje_i_kolejkuje_karte(
     ]
     assert not [e for e in queued.active_effects if e.key == "action_cards:extremeduress"]
 
-    settled = _settle_pause_end(queued, registry, now=105.0)
+    settled = _settle_pause_end(queued, registry, now=120.0)
     assert settled.queued_plays == []
     effects = [e for e in settled.active_effects if e.key == "action_cards:extremeduress"]
     assert [(e.owner, e.data.get("holder")) for e in effects] == [("p2", "p1")]
@@ -1402,7 +1218,6 @@ def test_gift_wlasciciel_noty_nie_jest_pytany_poza_startem_tury(
     state.players["p1"].private.promissory_notes = ["gift"]  # the owner (Naalu) holds it
     state.players["p2"].private.promissory_notes = []
     state.players["p2"].private.action_cards = ["salvage"]  # someone promptable exists
-    state = _full_length(state)
     reaction_pause.sync(state, registry, now=100.0)
     pause = state.reaction_pause
     assert pause is not None and (pause.event, pause.moment) == ("phase", "end")
@@ -1430,14 +1245,14 @@ def test_pas_przy_pauzie_startu_tury_czeka_a_ms_rozwiazuje_sie_przed_pasem(
     assert [(q.kind, q.item_id) for q in queued.queued_plays] == [("promissory", "ms")]
     assert "ms" in queued.players["p1"].private.promissory_notes  # reserved, not yet resolved
 
-    settled = _settle_pause_end(queued, registry, now=105.0)
+    settled = _settle_pause_end(queued, registry, now=120.0)
     assert settled.queued_plays == []
     assert "promissory_notes:ms:played" in {e.key for e in settled.active_effects}
     assert "ms" not in settled.players["p1"].private.promissory_notes  # returned to Sol
     assert "ms" in settled.players["p2"].private.promissory_notes
     if settled.reaction_pause is not None:  # 54.17: a fresh pause may stand after resolution
         settled = reaction_pause.release(
-            settled, now=105.0 + settled.reaction_pause.seconds + 1
+            settled, now=120.0 + settled.reaction_pause.seconds + 1
         )
     passed = turn_flow.pass_turn(settled, "p2")  # the pass works once the pause is over
     assert passed.players["p2"].passed is True
@@ -1461,7 +1276,7 @@ def _ra_research_state(registry: StaticDataRegistry) -> GameState:
     plan = technology.plan_research(state, registry, "p1", "nm", [])
     technology.apply_research(state, "p1", plan)
     assert state.last_research == [{"player": "p1", "technology": "nm"}]
-    return _full_length(state)
+    return state
 
 
 def test_pauza_badania_ra_blokuje_i_kolejkuje_notke(
@@ -1484,7 +1299,7 @@ def test_pauza_badania_ra_blokuje_i_kolejkuje_notke(
     assert [(q.kind, q.item_id) for q in queued.queued_plays] == [("promissory", "ra")]
     assert queued.players["p2"].technologies == []  # queued privately: nothing gained yet
 
-    settled = _settle_pause_end(queued, registry, now=105.0)
+    settled = _settle_pause_end(queued, registry, now=120.0)
     assert settled.queued_plays == []
     assert settled.players["p2"].technologies == ["nm"]
     assert "ra" in settled.players["p1"].private.promissory_notes  # returned to Jol-Nar
@@ -1504,18 +1319,17 @@ def test_ra_pauza_odrzuca_akcje_deklarujace_i_kolejka_przetrwa(
     state.players["p1"].strategy_cards = [1]
     reaction_pause.sync(state, registry, now=100.0)
     assert state.reaction_pause is not None
+    with pytest.raises(ValueError, match="react"):
+        component_action.play_component_action(state, "p1", None)
+    with pytest.raises(ValueError, match="react"):
+        strategic_action.play_strategy_card(state, registry, "p1", 1)
     queued, _implemented = promissory_play.play(
         state, registry, "p2", "ra", {"technology": "nm"}
     )
     assert [(q.kind, q.item_id) for q in queued.queued_plays] == [("promissory", "ra")]
-
-    with pytest.raises(ValueError, match="react"):
-        component_action.play_component_action(queued, "p1", None)
-    with pytest.raises(ValueError, match="react"):
-        strategic_action.play_strategy_card(queued, registry, "p1", 1)
     assert queued.last_research == [{"player": "p1", "technology": "nm"}]  # trace intact
 
-    settled = _settle_pause_end(queued, registry, now=105.0)
+    settled = _settle_pause_end(queued, registry, now=120.0)
     assert settled.queued_plays == []
     assert settled.players["p2"].technologies == ["nm"]  # queued RA resolved, not bounced
     assert "ra" in settled.players["p1"].private.promissory_notes
@@ -1535,18 +1349,17 @@ def test_ra_pauza_odrzuca_koniec_tury_i_przejscie_fazy(
     state.players["p1"].took_action_this_turn = True  # eligible to end the turn
     reaction_pause.sync(state, registry, now=100.0)
     assert state.reaction_pause is not None
+    with pytest.raises(ValueError, match="react"):
+        turn_flow.end_turn(state, "p1", registry=registry)
+    with pytest.raises(ValueError, match="react"):
+        turn_flow.next_phase(state)
     queued, _implemented = promissory_play.play(
         state, registry, "p2", "ra", {"technology": "nm"}
     )
     assert [(q.kind, q.item_id) for q in queued.queued_plays] == [("promissory", "ra")]
-
-    with pytest.raises(ValueError, match="react"):
-        turn_flow.end_turn(queued, "p1", registry=registry)
-    with pytest.raises(ValueError, match="react"):
-        turn_flow.next_phase(queued)
     assert queued.last_research == [{"player": "p1", "technology": "nm"}]  # trace intact
 
-    settled = _settle_pause_end(queued, registry, now=105.0)
+    settled = _settle_pause_end(queued, registry, now=120.0)
     assert settled.queued_plays == []
     assert settled.players["p2"].technologies == ["nm"]  # RA resolved, not bounced
     assert "ra" in settled.players["p1"].private.promissory_notes
@@ -1636,7 +1449,7 @@ def _ships_moved_state(registry: StaticDataRegistry) -> GameState:
     state.systems["000"] = SystemState(position="000", system_id="18")
     state.systems["000"].space_units = {"p1": {"cruiser": 1}, "p2": {"destroyer": 1}}
     state.decks = DecksState(action_card_deck=["rescue"])
-    return _full_length(state)
+    return state
 
 
 def test_pauza_po_ruchu_sardakkhero_blokuje_krok_i_kolejkuje(registry: StaticDataRegistry) -> None:
@@ -1668,11 +1481,11 @@ def test_pauza_po_ruchu_sardakkhero_blokuje_krok_i_kolejkuje(registry: StaticDat
     ]
     assert queued.tactical_step is TacticalStep.MOVEMENT  # queued privately: step not changed yet
 
-    settled = _settle_pause_end(queued, registry, now=105.0)
+    settled = _settle_pause_end(queued, registry, now=120.0)
     assert settled.queued_plays == []
     assert settled.tactical_step is TacticalStep.INVASION  # hero resolves: skip to Commit
     assert [e.key for e in settled.active_effects] == ["leaders:sardakkhero"]
-    reaction_pause.sync(settled, registry, now=106.0)
+    reaction_pause.sync(settled, registry, now=121.0)
     assert settled.reaction_pause is None  # the movement window is gone, no second pause
 
 
@@ -1699,7 +1512,6 @@ def test_pauza_po_ruchu_stymie_kolejkuje_notke(registry: StaticDataRegistry) -> 
     state.systems["102"].space_units = {"p2": {"cruiser": 1}}
     state.systems["103"] = SystemState(position="103", system_id="21")
     state.decks = DecksState(action_card_deck=[])
-    state = _full_length(state)
 
     reaction_pause.sync(state, registry, now=100.0)
     pause = state.reaction_pause
@@ -1713,7 +1525,7 @@ def test_pauza_po_ruchu_stymie_kolejkuje_notke(registry: StaticDataRegistry) -> 
     assert [(q.kind, q.item_id) for q in queued.queued_plays] == [("promissory", "stymie")]
     assert "stymie" in queued.players["p1"].private.promissory_notes  # reserved, not yet resolved
 
-    settled = _settle_pause_end(queued, registry, now=105.0)
+    settled = _settle_pause_end(queued, registry, now=120.0)
     assert settled.queued_plays == []
     assert "p2" in settled.systems["103"].command_tokens  # the mover's token was placed
     assert "stymie" in settled.players["p3"].private.promissory_notes  # back to Arborec
@@ -1750,7 +1562,6 @@ def test_pauza_zdobycia_planety_ragh_pax_blokuje_i_kolejkuje(
             {"player": "p1", "planet": "alpha", "position": "101", "previous": "p2"}
         ]
         state.decks = DecksState(action_card_deck=[])
-        state = _full_length(state)
 
         reaction_pause.sync(state, pax, now=100.0)
         pause = state.reaction_pause
@@ -1774,7 +1585,7 @@ def test_pauza_zdobycia_planety_ragh_pax_blokuje_i_kolejkuje(
         assert [(q.kind, q.item_id) for q in queued.queued_plays] == [("promissory", "ragh")]
         assert queued.systems["101"].planet_units == {}  # queued privately: dock not moved yet
 
-        settled = _settle_pause_end(queued, pax, now=105.0)
+        settled = _settle_pause_end(queued, pax, now=120.0)
         assert settled.queued_plays == []
         assert settled.systems["101"].planet_units == {"alpha": {"p1": {"spacedock": 1}}}
         assert "ragh" in settled.players["p3"].private.promissory_notes  # returned to Saar
@@ -1801,7 +1612,6 @@ def test_pauza_konca_akcji_malevolency_kolejkuje_notke(registry: StaticDataRegis
     state.turn_active_system = "105"
     state.active_system = None
     state.tactical_step = None
-    state = _full_length(state)
 
     reaction_pause.sync(state, registry, now=100.0)
     pause = state.reaction_pause
@@ -1826,7 +1636,7 @@ def test_pauza_konca_akcji_malevolency_kolejkuje_notke(registry: StaticDataRegis
     assert [(q.kind, q.item_id) for q in queued.queued_plays] == [("promissory", "malevolency")]
     assert "malevolency" in queued.players["p2"].private.promissory_notes  # not yet passed on
 
-    settled = _settle_pause_end(queued, registry, now=105.0)
+    settled = _settle_pause_end(queued, registry, now=120.0)
     assert settled.queued_plays == []
     assert "malevolency" in settled.players["p1"].private.promissory_notes  # given to p1
 
@@ -1848,7 +1658,6 @@ def test_pauza_przed_przypisaniem_titans_kolejkuje_agenta(
     state.players["p1"].leader_states["titansagent"] = "unlocked"
     for player in state.players.values():
         player.fleet_cc = 9  # settle must not open a fleet-pool window over the scene
-    state = _full_length(state)
 
     # Guard (attempt 2): the point is not Titans-filtered - with the agent exhausted the
     # target's Maneuvering Jets still opens the pause and holds the assignment.
@@ -1887,7 +1696,7 @@ def test_pauza_przed_przypisaniem_titans_kolejkuje_agenta(
     ]
     assert _pending_hits(queued) == hits  # queued privately: no hit cancelled yet
 
-    settled = _settle_pause_end(queued, registry, now=105.0)
+    settled = _settle_pause_end(queued, registry, now=120.0)
     assert settled.queued_plays == []
     assert _pending_hits(settled) == hits - 1  # Tellurian cancelled one hit on resolution
     assert settled.players["p1"].leader_states["titansagent"] == "exhausted"
@@ -1909,7 +1718,7 @@ def test_thundarian_pauza_po_rzucie_kolejkuje_i_cofa_rzut(
         state.players["p1"].leader_states = {"nomadagentthundarian": agent}
         state.players["p2"].faction = "sol"
         state.decks = DecksState(action_card_deck=[])
-        state = battle.start_combat(_full_length(state), grid, registry)
+        state = battle.start_combat(state, grid, registry)
         return battle.roll_round(state, grid, registry)
 
     bare = rolled(agent="exhausted")
@@ -1940,12 +1749,12 @@ def test_thundarian_pauza_po_rzucie_kolejkuje_i_cofa_rzut(
         ("component", "leader:nomadagentthundarian")
     ]
 
-    settled = _settle_pause_end(queued, registry, now=105.0)
+    settled = _settle_pause_end(queued, registry, now=120.0)
     assert settled.queued_plays == []
     combat = settled.active_combat
     assert combat is not None and combat.step is CombatStep.ROLL  # the roll is rewound
     assert settled.players["p1"].leader_states["nomadagentthundarian"] == "exhausted"
-    reaction_pause.sync(settled, registry, now=106.0)
+    reaction_pause.sync(settled, registry, now=121.0)
     assert settled.reaction_pause is None  # same moment does not pause twice
 
 
@@ -1982,7 +1791,7 @@ def test_pauza_ambuscade_przed_afb_kolejkuje_notke(registry: StaticDataRegistry)
         state = _combat_state({"destroyer": 1}, {"fighter": 1})
         _argent_seat(state)
         state.players["p1"].private.promissory_notes = ["ambuscade"]
-        return battle.start_combat(_full_length(state), grid, registry)
+        return battle.start_combat(state, grid, registry)
 
     state = started()
     assert state.active_combat is not None and state.active_combat.step is CombatStep.AFB
@@ -2008,11 +1817,11 @@ def test_pauza_ambuscade_przed_afb_kolejkuje_notke(registry: StaticDataRegistry)
     assert [(q.kind, q.item_id) for q in queued.queued_plays] == [("promissory", "ambuscade")]
     assert not _ambuscade_die(queued, "p1")  # queued privately: no die yet
 
-    settled = _settle_pause_end(queued, registry, now=105.0)
+    settled = _settle_pause_end(queued, registry, now=120.0)
     assert settled.queued_plays == []
     assert _ambuscade_die(settled, "p1")
     assert "ambuscade" in settled.players["p3"].private.promissory_notes  # returned to Argent
-    reaction_pause.sync(settled, registry, now=106.0)
+    reaction_pause.sync(settled, registry, now=121.0)
     assert settled.reaction_pause is None  # same grouped moment does not pause twice
 
     resolved = battle.resolve_afb(settled, grid, registry)
@@ -2040,7 +1849,6 @@ def test_pauza_ambuscade_przed_space_cannon_offense_kolejkuje_notke(
         player.private.action_cards = []
         player.fleet_cc = 9  # settle must not open a fleet-pool window over the scene
     state.decks.action_card_deck = []
-    state = _full_length(state)
     assert state.pending_window is not None
     assert state.pending_window.current_responder == "p2"
 
@@ -2065,7 +1873,7 @@ def test_pauza_ambuscade_przed_space_cannon_offense_kolejkuje_notke(
     assert implemented
     assert [(q.kind, q.item_id) for q in queued.queued_plays] == [("promissory", "ambuscade")]
 
-    settled = _settle_pause_end(queued, registry, now=105.0)
+    settled = _settle_pause_end(queued, registry, now=120.0)
     assert settled.queued_plays == []
     assert _ambuscade_die(settled, "p2")
 
@@ -2094,7 +1902,7 @@ def test_pauza_ambuscade_przed_bombardmentem_kolejkuje_notke(
         player.private.action_cards = []
         player.fleet_cc = 9
     state.decks.action_card_deck = []
-    started = _full_length(_begin(state, grid, registry))
+    started = _begin(state, grid, registry)
     assert started.invasion is not None and started.invasion.phase.value == "BOMBARDMENT"
 
     bare = started.clone()
@@ -2116,10 +1924,10 @@ def test_pauza_ambuscade_przed_bombardmentem_kolejkuje_notke(
     assert implemented
     assert [(q.kind, q.item_id) for q in queued.queued_plays] == [("promissory", "ambuscade")]
 
-    settled = _settle_pause_end(queued, registry, now=105.0)
+    settled = _settle_pause_end(queued, registry, now=120.0)
     assert settled.queued_plays == []
     assert _ambuscade_die(settled, "p1")
-    reaction_pause.sync(settled, registry, now=106.0)
+    reaction_pause.sync(settled, registry, now=121.0)
     assert settled.reaction_pause is None  # the shared start moment does not pause twice
 
     bombarded = invasion.bombard(
@@ -2150,7 +1958,7 @@ def test_pauza_ambuscade_przed_space_cannon_defense_blokuje_ogien(
     state.decks.action_card_deck = []
     started = _begin(state, grid, registry)
     landed = invasion.commit_ground_forces(started, registry, {_PL1: {"infantry": 6}})
-    entered = _full_length(invasion.advance(landed, grid, registry))
+    entered = invasion.advance(landed, grid, registry)
     assert entered.invasion is not None
     assert entered.invasion.phase.value == "SPACE_CANNON_DEFENSE"
 
@@ -2174,7 +1982,7 @@ def test_pauza_ambuscade_przed_space_cannon_defense_blokuje_ogien(
     assert implemented
     assert [(q.kind, q.item_id) for q in queued.queued_plays] == [("promissory", "ambuscade")]
 
-    settled = _settle_pause_end(queued, registry, now=105.0)
+    settled = _settle_pause_end(queued, registry, now=120.0)
     assert settled.queued_plays == []
     assert _ambuscade_die(settled, "p2")
 
@@ -2209,7 +2017,7 @@ def _defense_entered(target_registry: StaticDataRegistry, *, argent: str) -> Gam
     entered = invasion.advance(landed, grid, target_registry)
     assert entered.invasion is not None
     assert entered.invasion.phase.value == "SPACE_CANNON_DEFENSE"
-    return _full_length(entered)
+    return entered
 
 
 def test_pauza_ambuscade_pax_blokada_i_brak_wycieku_z_reki(
@@ -2288,7 +2096,6 @@ def test_pauza_ambuscade_przed_harrow_kolejkuje_notke(registry: StaticDataRegist
     state.decks.action_card_deck = []
     state.pending_offers = [PendingOffer(id="o1", player_id="p1", event="combat.round",
                                          moment="end", hook_seq=0, label="Harrow")]
-    state = _full_length(state)
     assert combat_bombardment.pending_roller(state) == "p1"
 
     bare = state.clone()
@@ -2311,7 +2118,7 @@ def test_pauza_ambuscade_przed_harrow_kolejkuje_notke(registry: StaticDataRegist
     assert implemented
     assert [(q.kind, q.item_id) for q in queued.queued_plays] == [("promissory", "ambuscade")]
 
-    settled = _settle_pause_end(queued, registry, now=105.0)
+    settled = _settle_pause_end(queued, registry, now=120.0)
     assert settled.queued_plays == []
     assert _ambuscade_die(settled, "p1")
 
@@ -2331,15 +2138,13 @@ def _two_window_state(
     registry: StaticDataRegistry, monkeypatch: pytest.MonkeyPatch
 ) -> GameState:
     """After the speaker's vote two AGENDA_VOTES_CAST/AFTER windows are open (the "voted"
-    window and the speaker's Bribery window). The first is all-auto-passed with quick windows
-    and no bluff; the second has p2 holding a playable Bribery."""
+    window and the speaker's Bribery window). The first is all-auto-passed; solo
+    (p2 is the only person) it closes at once; the second has p2 holding a playable Bribery."""
     from tests.test_reactions_agenda import _planet
 
     state = _revealed(
         registry, [LAW, DIRECTIVE], {"p2": ["bribery"], "p3": ["salvage"]}
     )
-    state.quick_reaction_windows = True
-    state.reaction_jitter_seconds = 0.0
     state = agenda_phase.cast_vote(state, registry, "p3", "for", [_planet(state, "p3")])
     state = agenda_phase.abstain(state, registry, "p1")
     state = agenda_phase.cast_vote(
@@ -2353,6 +2158,8 @@ def _two_window_state(
         return ["p3"] if window.ctx.get("kind") == "voted" else ["p2"]
 
     monkeypatch.setattr(reaction_pause, "eligible_players", eligible)
+    for pid in ("p1", "p3"):
+        state.players[pid].control_type = ControlType.BOT
     return state
 
 

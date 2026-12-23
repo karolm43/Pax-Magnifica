@@ -6,19 +6,27 @@ from collections.abc import Callable, Iterator
 from typing import Any
 
 import pytest
+from fastapi.testclient import TestClient
 
+from src.api.app import create_app
+from src.api.state_service import StateService
 from src.core import (
     action_cards,
     active_effects,
     battle,
     board_graph,
+    card_hold,
     command_tokens,
     damage,
     offers,
     reaction_cards,
+    reaction_pause,
+    reaction_window,
     rules_hooks,
+    step_settle,
     triggers,
 )
+from src.core.event_store import EventStore
 from src.core.game_events import GameEvent, Moment
 from src.core.game_state import (
     CombatStep,
@@ -1507,3 +1515,213 @@ def test_shields_holding_bez_space_cannon_i_bez_zniszczen_wprost(
     destroyed.active_combat.pending_hits["p2"] = 0
     assert not _can(destroyed, registry, "p2", "sh2")
 
+
+# ------------------------------------------------------------------------- a window per sustain
+
+
+def _sustain_game(
+    grid: HexGrid, registry: StaticDataRegistry
+) -> tuple[TestClient, StateService, list[float]]:
+    """Network game: p2 (assigns first) has at least 2 hits to cover, p1 holds two Direct Hits."""
+    for seed in range(1, 400):
+        state = _start(
+            _state({"dreadnought": 5}, {"dreadnought": 5}, hand1=["dh1", "dh2"], seed=seed),
+            grid, registry,
+        )
+        state = battle.roll_round(state, grid, registry)
+        combat = state.active_combat
+        if combat is not None and combat.pending_hits.get("p2", 0) >= 2:
+            break
+    else:
+        raise AssertionError("no seed gave p2 two hits")
+    for pid in ("p1", "p2"):
+        state.players[pid].fleet_cc = 9  # five dreadnoughts each: inside the fleet pool
+    clock = [1000.0]
+    app = create_app(
+        registry=registry, store=EventStore(":memory:"), initial_state=GameState(),
+        now=lambda: clock[0],
+    )
+    app.state.ctx.current_grid = grid.copy()
+    service: StateService = app.state.service
+    service.replace_state(state, label="combat:roll")
+    client = TestClient(app)
+    _wait_out(client, service, clock)  # "After the combat roll"
+    return client, service, clock
+
+
+def _wait_out(client: TestClient, service: StateService, clock: list[float]) -> None:
+    """The time of every open window runs out."""
+    for _ in range(6):
+        if service.current_state().reaction_pause is None:
+            return
+        clock[0] += reaction_window.MAX_SECONDS + 1
+        client.post("/reaction-pause/release", json={"actor_id": "p1"})
+    raise AssertionError("the window never closed")
+
+
+def _sustain_now(client: TestClient, service: StateService) -> str:
+    """p2 clicks "Sustain now"; returns the key of the window it opened."""
+    answer = client.post(
+        "/tactical/battle/sustain",
+        json={"faction": "p2", "baseType": "dreadnought"},
+    )
+    assert answer.status_code == 200, answer.text
+    pause = service.current_state().reaction_pause
+    assert pause is not None and pause.event == GameEvent.UNIT_SUSTAIN_DAMAGE.value
+    assert "p1" in pause.eligible and "p1" not in pause.passed
+    return pause.key
+
+
+@ruling("C_action_cards/direct-hit/1", "C_action_cards/direct-hit/3")
+def test_every_sustain_now_opens_its_own_window(
+    grid: HexGrid, registry: StaticDataRegistry
+) -> None:
+    """The second "Sustain now" of a round used to open nothing: its key was already seen."""
+    client, service, clock = _sustain_game(grid, registry)
+    first = _sustain_now(client, service)
+    _wait_out(client, service, clock)  # p1 declines
+    second = _sustain_now(client, service)
+    assert second != first
+    assert _can(service.current_state(), registry, "p1", "dh1")
+
+
+@ruling("C_action_cards/direct-hit/1", "C_action_cards/direct-hit/3")
+def test_direct_hit_answers_each_sustain_now(grid: HexGrid, registry: StaticDataRegistry) -> None:
+    client, service, clock = _sustain_game(grid, registry)
+    for left, card in ((4, "dh1"), (3, "dh2")):
+        _sustain_now(client, service)
+        played = client.post(
+            "/action-card/play",
+            json={"actor_id": "p1", "player_id": "p1", "card_id": card,
+                  "params": {"ship": "dreadnought"}},
+        )
+        assert played.status_code == 200, played.text
+        _wait_out(client, service, clock)
+        assert service.current_state().systems["000"].space_units["p2"]["dreadnought"] == left
+
+
+# --- several ships sustained at once (54.10a): a window after each Direct Hit ---------------------
+
+
+def _two_last_sustains(
+    grid: HexGrid, registry: StaticDataRegistry, hand1: list[str], hand2: list[str]
+) -> GameState:
+    """p1 (assigns last) covers 2 hits with Sustain Damage of two dreadnoughts in ONE assignment."""
+    for seed in range(1, 400):
+        state = _start(
+            _state({"dreadnought": 5}, {"dreadnought": 5}, hand1=hand1, hand2=hand2, seed=seed),
+            grid, registry,
+        )
+        state = battle.roll_round(state, grid, registry)
+        hits = state.active_combat.pending_hits if state.active_combat is not None else {}
+        if not (0 < hits.get("p2", 0) < 5 and hits.get("p1", 0) >= 2):
+            continue
+        state = _destroy_all_required(state, grid, registry, "p2")
+        if battle.required_hits(state, grid, registry, "p1") == 2:
+            break
+    else:
+        raise AssertionError("no seed gave p1 exactly two hits to sustain")
+    for pid in ("p1", "p2"):
+        state.players[pid].fleet_cc = 9  # five dreadnoughts each: inside the fleet pool
+    state.decks.action_card_deck = ["dh1", "dh2", "sabo1"]  # a Sabotage window can open (53.6)
+    return battle.assign_combat_hits(
+        state, grid, registry, "p1", sustain={"dreadnought": 2}, destroy={}, destroy_damaged={},
+    )
+
+
+def _end_pause(state: GameState, registry: StaticDataRegistry, now: float) -> GameState:
+    """Let the open pause elapse and run the real settle path, like the release commit."""
+    before = state
+    if state.reaction_pause is not None:
+        state = reaction_pause.release(state, now=now)
+    return step_settle.settle_step(
+        state, registry, now, "reaction-pause:release", before=before
+    )
+
+
+@ruling("C_action_cards/direct-hit/1")
+def test_window_after_each_direct_hit_on_simultaneous_sustains(
+    grid: HexGrid, registry: StaticDataRegistry
+) -> None:
+    """Two ships sustained in one assignment share the first window; after each Direct Hit a new
+    window opens while another sustained ship is left, and none once both are gone (54.10a)."""
+    state = _two_last_sustains(grid, registry, [], ["dh1", "dh2"])
+    combat = state.active_combat
+    assert combat is not None and combat.sustain_hold
+    assert sum(int(e.get("count", 1)) for e in combat.sustained_ships) == 2
+    reaction_pause.sync(state, registry, now=100.0)
+    pause = state.reaction_pause
+    assert pause is not None and "p2" in pause.eligible
+
+    state, _ = action_cards.play_action_card(
+        state, registry, "p2", "dh1", {"ship": "dreadnought"}, now=101.0
+    )
+    state = _end_pause(state, registry, now=200.0)
+    assert state.systems["000"].space_units["p1"]["dreadnought"] == 4  # the first hit landed
+    pause = state.reaction_pause
+    assert pause is not None  # a window for the ship still left
+    assert _can(state, registry, "p2", "dh2")
+
+    state, _ = action_cards.play_action_card(
+        state, registry, "p2", "dh2", {"ship": "dreadnought"}, now=201.0
+    )
+    state = _end_pause(state, registry, now=400.0)
+    assert state.systems["000"].space_units["p1"]["dreadnought"] == 3
+    assert state.reaction_pause is None  # no sustained ship left: no window
+    combat = state.active_combat
+    assert combat is None or not combat.sustain_hold
+
+
+@ruling("C_action_cards/direct-hit/1")
+def test_round_end_window_key_names_what_is_left_to_hit(
+    grid: HexGrid, registry: StaticDataRegistry
+) -> None:
+    """Round-end assignment (Devotion hits): the window key carries how many sustained ships are
+    left, so a Direct Hit played outside a pause still leaves the next ship its own window, and
+    the last one leaves none (54.10a)."""
+    state = _two_last_sustains(grid, registry, [], ["dh1", "dh2"])
+    combat = state.active_combat
+    assert combat is not None
+    combat.round_end_assign = True
+    reaction_pause.sync(state, registry, now=100.0)
+    pause = state.reaction_pause
+    assert pause is not None and "round_end2-1" in pause.key
+    state.reaction_pause = None  # the window passed without an answer; the ship record stands
+
+    state = _play(state, registry, "p2", "dh1", {"ship": "dreadnought"})  # resolves at once
+    reaction_pause.sync(state, registry, now=200.0)
+    pause = state.reaction_pause
+    assert pause is not None and "round_end1-1" in pause.key  # one ship left to hit
+
+    state.reaction_pause = None
+    state = _play(state, registry, "p2", "dh2", {"ship": "dreadnought"})
+    reaction_pause.sync(state, registry, now=300.0)
+    assert state.reaction_pause is None  # nothing left to hit: no window
+
+
+@ruling("C_action_cards/direct-hit/1")
+def test_window_after_a_direct_hit_that_waited_for_sabotage(
+    grid: HexGrid, registry: StaticDataRegistry
+) -> None:
+    """The first Direct Hit waits in its Sabotage window: no pause opens during the hold, and the
+    next window opens only once the effect lands and a sustained ship is still left (54.10a)."""
+    state = _two_last_sustains(grid, registry, ["sabo1"], ["dh1", "dh2"])
+    reaction_pause.sync(state, registry, now=100.0)
+    assert state.reaction_pause is not None
+
+    state, _ = action_cards.play_action_card(
+        state, registry, "p2", "dh1", {"ship": "dreadnought"}, now=101.0
+    )
+    state = _end_pause(state, registry, now=200.0)
+    assert state.held_play is not None and state.held_play.card_id == "dh1"  # waits for Sabotage
+    assert state.reaction_pause is None  # no window while the hold stands
+    combat = state.active_combat
+    assert combat is not None and combat.sustain_hold  # the combat still waits
+
+    released = card_hold.release(state, registry, "p2", now=400.0)
+    state = step_settle.settle_step(
+        released, registry, 400.0, "action-card:held-release", before=state
+    )
+    assert state.systems["000"].space_units["p1"]["dreadnought"] == 4  # the effect landed
+    assert state.reaction_pause is not None  # and only now the next window opens
+    assert _can(state, registry, "p2", "dh2")

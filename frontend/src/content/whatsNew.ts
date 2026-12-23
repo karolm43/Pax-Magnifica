@@ -27,6 +27,12 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW_ENTRIES: readonly WhatsNewEntry[] = [
   {
+    id: "reaction-window-timing",
+    date: "2026-12-23",
+    title: "Reaction windows wait for you, or close on their own",
+    body: "Playing alone against bots, a reaction window now waits until you play or pass — take your time. With other people it closes by itself at a hidden random moment, so nobody can tell from its length who holds a card, and the game does not get longer. Every “Use one shield and wait” gives the others their own chance for Direct Hit, also the second one in the same round, the old window-length, Quick windows and bluff settings are gone, and a server restart is needed to pick this up.",
+  },
+  {
     id: "reference-pages",
     date: "2026-12-13",
     title: "Reference pages have their own addresses",
@@ -80,7 +86,7 @@ export const WHATS_NEW_ENTRIES: readonly WhatsNewEntry[] = [
     id: "reaction-windows",
     date: "2026-12-11",
     title: "Reaction windows are quicker and fairer",
-    body: "With Quick windows on (the default), reaction windows no longer wait out the full window once everyone has passed: they close at once after manual passes, or at the latest bluff moment when automatic passes are involved. With Quick windows off, every window lasts its full time. While a window is open, other players see only a neutral waiting line — and when it closes, the activity feed lists who passed, all at once.",
+    body: "Reaction windows no longer wait out their full length once everyone has passed: they close at once after manual passes, or at the latest bluff moment when automatic passes are involved. While a window is open, other players see only a neutral waiting line — and when it closes, the activity feed lists who passed, all at once. (Superseded on 2026-12-23: see the entry above.)",
   },
   {
     id: "try-it",

@@ -317,19 +317,26 @@ def test_idle_runner_does_not_rescan_an_unchanged_state(
         assert scanned == ["p2", "p3"]
         assert service.current_seq() == paused_seq
 
-        # Once the pause's fixed time is up, the scan posts the release and the window closes.
+        # Solo (one human seat): the window has no time limit and waits for the person, however
+        # much clock passes (54.11) - the scan posts no release. The person's own Pass closes it.
         clock[0] += 60.0
         scanned.clear()
-        assert await runner.step() is True
+        assert await runner.step() is False
+        assert service.current_state().reaction_pause is not None
+        from src.core import reaction_pause as _rp
+
+        service.replace_state(
+            _rp.pass_pause(service.current_state(), "p1"),
+            label="test reaction pause pass", settle=False,
+        )
         assert service.current_state().reaction_pause is None
-        assert scanned == ["p2"]  # the first bot's release ends the tick
 
         # An open hold-play window rescans on the same seq for the same reason.
         held = service.current_state().clone()
         held.reaction_pause = None
         held.held_play = HeldPlay(
-            player_id="p1", card_id="c", opened_at=clock[0], eligible=[]
-        )
+            player_id="p2", card_id="c", opened_at=clock[0], eligible=["p1"],
+        )  # the person asked is the human: solo, the window waits for them (54.11)
         service.replace_state(held, label="test hold play", settle=False)
         held_seq = service.current_seq()
         scanned.clear()
@@ -340,6 +347,73 @@ def test_idle_runner_does_not_rescan_an_unchanged_state(
         assert await runner.step() is False
         assert scanned == ["p2", "p3"]
         assert service.current_seq() == held_seq
+
+    asyncio.run(scenario())
+    runner.executor.close()
+
+
+def test_still_open_release_probe_is_no_move_and_next_bot_is_asked(
+    registry: StaticDataRegistry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Network window, two autonomous bots already answered: past the 3 s floor their release
+    probes are offered, but the secret moment (10 s) has not come - the server answers
+    ``released: false``. That is no move: the scan asks the NEXT bot in the same tick, marks
+    nobody stuck, and asks again later until the window closes (54.11, R65.7)."""
+    clock = [1_000_000.0]
+    app, runner = _bot_app(registry, clock)
+    scanned: list[str] = []
+    real_legal = legal_actions
+
+    def counting_legal(obs: Observation, ctx: EngineContext) -> list[Action]:
+        scanned.append(obs.player_id)
+        return real_legal(obs, ctx)
+
+    monkeypatch.setattr("src.api.bot_runner.legal_actions", counting_legal)
+
+    async def scenario() -> None:
+        service = app.state.ctx.service
+        state = GameState(
+            round_number=2,
+            phase=Phase.ACTION,
+            active_player_id="p1",
+            speaker_id="p2",
+            seating_order=["p1", "p2", "p3", "p4"],
+            players={
+                "p1": PlayerState(player_id="p1", faction="sol", color="blue"),
+                "p2": PlayerState(player_id="p2", faction="letnev", color="red"),
+                "p3": PlayerState(
+                    player_id="p3", faction="hacan", color="green",
+                    control_type=ControlType.BOT, bot_autonomy=True,
+                ),
+                "p4": PlayerState(
+                    player_id="p4", faction="jolnar", color="yellow",
+                    control_type=ControlType.BOT, bot_autonomy=True,
+                ),
+            },
+        )
+        state.reaction_pause = ReactionPause(
+            key="k",
+            event="strategic_action",
+            moment="when",
+            label="a strategic action is announced",
+            opened_at=clock[0],
+            eligible=["p3", "p4"],
+            passed=["p3", "p4"],
+            answered=["p3", "p4"],
+            closes_after=10.0,
+        )
+        service.replace_state(state, label="test network pause", settle=False)
+        seq = service.current_seq()
+        clock[0] += 4.0  # past the 3 s floor, before the 10 s moment
+        scanned.clear()
+        assert await runner.step() is False  # still open: nothing changed, no move counted
+        assert scanned == ["p3", "p4"]  # the later bot got its turn in the same scan
+        assert (seq, "p3") not in runner._stuck and (seq, "p4") not in runner._stuck
+        assert service.current_state().reaction_pause is not None
+
+        clock[0] += 7.0  # past the moment: the next scan posts the release, window closes
+        assert await runner.step() is True
+        assert service.current_state().reaction_pause is None
 
     asyncio.run(scenario())
     runner.executor.close()

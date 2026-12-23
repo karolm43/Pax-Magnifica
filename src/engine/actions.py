@@ -37,7 +37,7 @@ from src.core import (
     production,
     queued_plays,
     reaction_pause,
-    reaction_prefs,
+    reaction_window,
     settle_labels,
     status_phase,
     step_settle,
@@ -531,12 +531,6 @@ def apply_action(state: GameState, ctx: EngineContext, action: Action) -> GameSt
     return handler(state, ctx, action)
 
 
-# Kinds that are the client's clock, not a player action: the HTTP middleware records no
-# presence for them either (``src/api/app.py`` excludes ``/reaction-pause/release`` and
-# ``/action-card/held/release``), so the engine path must not record presence for them.
-_CLOCK_KINDS = frozenset({"reaction_pause_release", "held_release"})
-
-
 def step_label(
     action: Action,
     *,
@@ -629,19 +623,7 @@ def apply_and_settle(state: GameState, ctx: EngineContext, action: Action) -> Ga
     after = step_settle.settle_step(
         applied, ctx.registry, ctx.now, label, before=before,
     )
-    # „I'm back” (54.12 e): the HTTP middleware records presence AFTER the handler commits (a
-    # successful action is "doing something in the UI"), so a window the action opened does not
-    # leave the actor marked absent. The presence snapshot is settled like a step of its own
-    # (``StateService.replace_state``), hence the second ``settle_step``.
-    # Release routes are excluded in the middleware too (the clock is not a player action).
-    if action.kind in _CLOCK_KINDS:
-        return after
-    present = reaction_prefs.with_presence(after, action.player_id)
-    if present is after:
-        return after
-    return step_settle.settle_step(
-        present, ctx.registry, ctx.now, reaction_prefs.PRESENCE_LABEL, before=after
-    )
+    return after
 
 
 # Kinds whose HTTP route passes the hold-play gate (``api/app._held_allowed``: action-card/*).
@@ -663,7 +645,7 @@ def _before_request(state: GameState, ctx: EngineContext, action: Action) -> Gam
     """
     if action.kind != "reaction_pause_release":
         pause = state.reaction_pause
-        if pause is not None and reaction_pause.expired(pause, ctx.now):
+        if pause is not None and reaction_window.expired(state, pause, ctx.now):
             state = _settled(
                 reaction_pause.release(state, ctx.now), state, ctx, "reaction-pause:release"
             )

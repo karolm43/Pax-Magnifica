@@ -16,7 +16,15 @@ from src.api.connection_manager import ConnectionManager
 from src.api.playtest_watch import PlaytestWatch
 from src.api.schemas import GodModePatch, HistoryInfo, StateEnvelope
 from src.api.seats import Identity, current_author, current_identity
-from src.core import activity, card_hold, cooperative, reaction_pause, rules_hooks, step_settle
+from src.core import (
+    activity,
+    card_hold,
+    cooperative,
+    reaction_pause,
+    reaction_window,
+    rules_hooks,
+    step_settle,
+)
 from src.core.event_store import EventStore, SnapshotDraft
 from src.core.game_state import GameState
 from src.core.registry import StaticDataRegistry
@@ -287,7 +295,9 @@ class StateService:
         """
         state = self.current_state()
         envelope: StateEnvelope | None = None
-        if hold and state.held_play is not None and card_hold.expired(state.held_play, now):
+        if hold and state.held_play is not None and reaction_window.expired(
+            state, state.held_play, now
+        ):
             try:
                 released = card_hold.resolve(state, registry)
             except ValueError:
@@ -295,8 +305,8 @@ class StateService:
             else:
                 envelope = self.replace_state(released, label="action-card:held-release")
                 state = self.current_state()
-        if pause and state.reaction_pause is not None and reaction_pause.expired(
-            state.reaction_pause, now
+        if pause and state.reaction_pause is not None and reaction_window.expired(
+            state, state.reaction_pause, now
         ):
             try:
                 resumed = reaction_pause.release(state, now)

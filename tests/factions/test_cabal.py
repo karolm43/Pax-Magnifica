@@ -532,7 +532,6 @@ def _pause(event: str, moment: str) -> ReactionPause:
     return ReactionPause(
         key=f"{event}.{moment}", event=event, moment=moment, label="pause", subject="p2",
         opened_at=0.0, eligible=["p1", "p2"], passed=[], played=[], involved=["p1", "p2"],
-        auto_pass_at={},
     )
 
 

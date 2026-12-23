@@ -2632,6 +2632,7 @@ def _note_sustain(
             ),
         ]
     if used > 0:
+        combat.sustain_seq[player_id] = combat.sustain_seq.get(player_id, 0) + 1
         triggers.fire(
             state, GameEvent.UNIT_SUSTAIN_DAMAGE, Moment.AFTER, subject=player_id,
             ctx={"player": player_id, "base_type": base_type, "count": used,
@@ -2804,6 +2805,7 @@ def release_sustain_hold(state: GameState, registry: StaticDataRegistry) -> Game
         combat is None
         or not combat.sustain_hold
         or state.reaction_pause is not None
+        or state.held_play is not None  # a Direct Hit waits for Sabotage; its answer comes first
         or state.pending_window is not None
     ):
         return state

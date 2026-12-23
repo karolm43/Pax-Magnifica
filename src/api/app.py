@@ -119,7 +119,7 @@ from src.api.tables import (
     TABLE_CLOSE_CODE,
     TableRegistry,
 )
-from src.core import card_hold, error_text, reaction_prefs
+from src.core import card_hold, error_text
 from src.core.actor import ActorError
 from src.core.event_store import EventStore
 from src.core.game_state import GameState
@@ -744,7 +744,6 @@ def create_app(
             if not _ACCOUNT_PATHS.match(path):
                 ctx.bind_current_context()
             table_seats = ctx.seats
-            table_service = ctx.service
             identity = access.identity
             if identity is None:
                 lobby_public = table_seats.network and _lobby_paths.search(path)
@@ -772,29 +771,6 @@ def create_app(
             reset_author = current_author.set(author)
             try:
                 response = await call_next(request)
-                # „I'm back” (RULES.md 54.12 e): akcja gracza w UI zeruje jego strajki
-                # AFK. Dopiero po UDANEJ akcji - żądanie odrzucone (403/422/404) nie
-                # zostawia już migawki obecności (H10; undo-move nie musi jej omijać).
-                # Zwolnienie okna po czasie to zegar klienta: sondy zwalniające pauzy i
-                # okna hold-play (co sekundę, bluff 54.13) odpowiadają 200
-                # ``released: false`` wcześnie/stale (T-0485) i NIE są obecnością gracza.
-                if (
-                    request.method == "POST"
-                    and author
-                    and not identity.bot
-                    # /account/* and /admin/* are not game actions and run outside the
-                    # game lock: committing presence here would race concurrent moves.
-                    and not _ACCOUNT_PATHS.match(path)
-                    and not path.endswith("/reaction-pause/release")
-                    and not path.endswith("/action-card/held/release")
-                    and response.status_code < 400
-                ):
-                    current = table_service.current_state()
-                    active = reaction_prefs.with_presence(current, author)
-                    if active is not current:
-                        table_service.replace_state(
-                            active, label=reaction_prefs.PRESENCE_LABEL
-                        )
                 return response
             finally:
                 current_author.reset(reset_author)

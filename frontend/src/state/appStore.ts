@@ -101,9 +101,6 @@ const DEFAULT_SETTINGS: Settings = {
   chessClockEnabled: false,
   chessClockMinutes: 120,
   chessClockIncrementSeconds: 30,
-  reactionWindowSeconds: 10,
-  // Internal marker for the one-shot 4/5/20 s -> 10 s migration; the loader sets it to true.
-  reactionWindowMigrated10: false,
   // UI scale multiplier over the automatic window scale (T-0703); 1.0 = 100%.
   uiScale: 1.0,
 };
@@ -150,19 +147,6 @@ function loadSettingsFromStorage(): Settings {
     factionFx: FACTION_FX_LEVELS.includes(stored?.factionFx as FactionFxLevel)
       ? (stored?.factionFx as FactionFxLevel)
       : "full",
-    // One-shot: old defaults saved in the browser (4 s, 5 s, 20 s) become the new 10 s
-    // (RULES.md 54.11, user decision 2026-12-10). The stored marker keeps a length the host
-    // saves afterwards - including a deliberate 20 s - across reloads.
-    ...(stored?.reactionWindowMigrated10 === true
-      ? {}
-      : {
-          reactionWindowMigrated10: true,
-          ...(stored?.reactionWindowSeconds === 4 ||
-          stored?.reactionWindowSeconds === 5 ||
-          stored?.reactionWindowSeconds === 20
-            ? { reactionWindowSeconds: 10 }
-            : {}),
-        }),
   };
 }
 
@@ -1109,10 +1093,6 @@ export type Settings = {
   chessClockEnabled: boolean;
   chessClockMinutes: number;
   chessClockIncrementSeconds: number;
-  /** Stała długość okien reakcji w s (RULES.md 54.11) — wysyłana przy nowej grze. */
-  reactionWindowSeconds: number;
-  /** Internal: the 4/5/20 s -> 10 s default migration already ran for this stored settings blob. */
-  reactionWindowMigrated10: boolean;
   /*
    * "UI scale" slider (Settings -> Display, this browser only, T-0703): multiplies the
    * automatic window scale. 0.75-1.50 in 0.05 steps, default 1.0; see `state/uiScale.ts`.

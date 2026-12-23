@@ -13,7 +13,7 @@ import type { HeldPlayData, ReactionPauseData } from "@/entities/data/types";
 import { AppModal } from "@/shared/ui/AppModal";
 import { HeldPlayBanner } from "./HeldPlayBanner";
 import { ReactionPauseBanner } from "./ReactionPauseBanner";
-import { BANNER_SLOT_VAR, ReactionBannerStack, clockOwner } from "./ReactionBannerShell";
+import { BANNER_SLOT_VAR, ReactionBannerStack } from "./ReactionBannerShell";
 
 const stateRef: {
   current: { heldPlay: HeldPlayData | null; reactionPause: ReactionPauseData | null; queuedPlays: [] };
@@ -159,81 +159,30 @@ describe("ReactionBannerStack (T-0434)", () => {
   });
 });
 
-describe("one block, one clock (T-0563, AG-16)", () => {
-  it("both windows live: one timer, in the row of the window that ends first", () => {
-    // The pause (10 s) ends before the held play (15 s).
+describe("one block for both windows (T-0563, AG-16)", () => {
+  it("StrictMode: one 'What just happened' for the block, before and after a window closes", () => {
     stateRef.current = { heldPlay: held, reactionPause: pause, queuedPlays: [] };
-    render(<Dock />);
-    const timers = screen.getAllByLabelText("Seconds left");
-    expect(timers).toHaveLength(1);
-    expect(timers[0]).toHaveTextContent("10s");
-    const reaction = screen.getByRole("status", { name: "Reaction window" });
-    expect(within(reaction).getByLabelText("Seconds left")).toBe(timers[0]);
-    // One "What just happened" for the block, not one per row.
-    expect(screen.getAllByRole("button", { name: "What just happened" })).toHaveLength(1);
-  });
-
-  it("the held play ending first carries the clock instead", () => {
-    stateRef.current = {
-      heldPlay: { ...held, holdSeconds: 5 },
-      reactionPause: pause,
-      queuedPlays: [],
-    };
-    render(<Dock />);
-    const timers = screen.getAllByLabelText("Seconds left");
-    expect(timers).toHaveLength(1);
-    const sabotage = screen.getByRole("status", { name: "Sabotage window" });
-    expect(within(sabotage).getByLabelText("Seconds left")).toHaveTextContent("5s");
-  });
-
-  it("StrictMode keeps one timer, and the remaining window gets it back when the other closes", () => {
-    stateRef.current = { heldPlay: held, reactionPause: pause, queuedPlays: [] };
-    const view = render(
+    const dock = () => (
       <StrictMode>
         <Dock />
-      </StrictMode>,
+      </StrictMode>
     );
-    expect(screen.getAllByLabelText("Seconds left")).toHaveLength(1);
-    stateRef.current = { heldPlay: held, reactionPause: null, queuedPlays: [] };
-    act(() =>
-      view.rerender(
-        <StrictMode>
-          <Dock />
-        </StrictMode>,
-      ),
-    );
-    const sabotage = screen.getByRole("status", { name: "Sabotage window" });
-    expect(within(sabotage).getByLabelText("Seconds left")).toHaveTextContent("15s");
+    const view = render(dock());
     expect(screen.getAllByRole("button", { name: "What just happened" })).toHaveLength(1);
+    stateRef.current = { heldPlay: held, reactionPause: null, queuedPlays: [] };
+    act(() => view.rerender(dock()));
+    const sabotage = screen.getByRole("status", { name: "Sabotage window" });
+    expect(within(sabotage).getAllByRole("button", { name: "What just happened" })).toHaveLength(1);
   });
 
-  it("the tie rule is sticky: on equal values the clock stays in the row that has it", () => {
-    // No previous owner: the held play (order 0) takes the tie.
-    expect(clockOwner({ 0: 7, 1: 7 }, null)).toBe(0);
-    // The pause row has the clock; the held play catches up to the same value - no hop.
-    expect(clockOwner({ 0: 7, 1: 7 }, 1)).toBe(1);
-    expect(clockOwner({ 1: 7, 0: 7 }, 1)).toBe(1);
-    // A strictly earlier end still moves it.
-    expect(clockOwner({ 0: 6, 1: 7 }, 1)).toBe(0);
-    expect(clockOwner({}, 1)).toBeNull();
-  });
-
-  it("equal clocks in the DOM: the clock stays in its row when the other window catches up", () => {
-    stateRef.current = { heldPlay: { ...held, holdSeconds: 12 }, reactionPause: pause, queuedPlays: [] };
-    const view = render(<Dock />);
-    const reaction = screen.getByRole("status", { name: "Reaction window" });
-    expect(within(reaction).getByLabelText("Seconds left")).toHaveTextContent("10s");
-    // A new held window (new key) opening at the same 10 s as the pause.
+  it("alone against bots (no time limit) two live windows still go compact", () => {
     stateRef.current = {
-      heldPlay: { ...held, holdSeconds: 10, openedAt: 101 },
-      reactionPause: pause,
+      heldPlay: { ...held, holdSeconds: null },
+      reactionPause: { ...pause, pauseSeconds: null },
       queuedPlays: [],
     };
-    act(() => view.rerender(<Dock />));
-    const sabotage = screen.getByRole("status", { name: "Sabotage window" });
-    expect(sabotage).toBeTruthy();
-    expect(screen.getAllByLabelText("Seconds left")).toHaveLength(1);
-    expect(within(reaction).getByLabelText("Seconds left")).toHaveTextContent("10s");
+    render(<Dock />);
+    expect(screen.getAllByRole("button", { name: "What just happened" })).toHaveLength(1);
   });
 
   it("both live: the held card keeps its name but its rules text gives way; alone it shows", () => {

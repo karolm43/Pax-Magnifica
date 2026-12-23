@@ -639,14 +639,10 @@ def _parse_flow(
         return "turn", "phase.start", None, None, after.phase.value, None
     if label == "round:next":
         return "turn", "round.start", None, None, str(after.round_number), None
-    # Okna reakcji (RULES.md 54.11): prośba o czas jest anonimowa, długość okna ustawia host.
+    # Okna reakcji (RULES.md 54.11): prośba o czas jest anonimowa. (Wpisy starszych gier o dawnej
+    # długości okna / „Quick windows” czyta ``Activity.from_stored`` - nie etykiety.)
     if label == "reaction-wait":
         return "turn", "reactions.wait", None, None, None, None
-    if parts[0] == "reaction-settings" and len(parts) > 2 and parts[1] == "window":
-        return "turn", "reactions.window", None, None, parts[2], None
-    if parts[0] == "reaction-settings" and len(parts) > 2 and parts[1] == "quick":
-        # „Quick windows” (RULES.md 54.12) - ustawienie hosta jest jawne.
-        return "turn", "reactions.quick", None, None, "on" if parts[2] == "1" else "off", None
     if parts[0] == "boost" and len(parts) > 4 and parts[1] == "request":
         # Cooperative boost request (RULES.md 54.15): ``boost:request:<who>:<boost>:<paid>``.
         deal = next(

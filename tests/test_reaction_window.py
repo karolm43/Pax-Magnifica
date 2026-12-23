@@ -1,9 +1,7 @@
-"""Okna reakcji o stałej długości + auto-pas silnika (RULES.md 54.11).
+"""Reaction windows: engine auto-pass, "More time" and what the others can see (RULES.md 54.11).
 
-Wspólna mechanika pauzy ochronnej (54.10) i okna Sabotage (53.6): długość ustawia host, silnik
-pasuje za graczy bez pasującej karty, za botów i za „Skip all reactions”, pasy są prywatne,
-„More time” przedłuża okno raz na gracza. Kluczowy test w parach (43.4): z zewnątrz okno wygląda
-identycznie, niezależnie od tego, czy ktoś ma kartę.
+Shared by the protective pause (54.10) and the Sabotage window (53.6). The timing itself is in
+``test_reaction_pacing.py`` and ``test_reaction_bluff.py``.
 """
 
 from __future__ import annotations
@@ -76,26 +74,7 @@ def test_okno_sabotage_auto_pas_i_skip_all(registry: StaticDataRegistry) -> None
     assert held.held_play.passed == ["p3"]  # ma Sabotage, ale wybrał „Skip all reactions”
 
 
-# --- stała długość i „More time” ---------------------------------------------------------------
-
-
-def test_host_ustawia_dlugosc_w_zakresie(registry: StaticDataRegistry) -> None:
-    state = reaction_window.configure(GameState(), 7)
-    assert state.reaction_window_seconds == 7
-    for bad in (1, reaction_window.MAX_SECONDS + 1):
-        with pytest.raises(ValueError, match="between"):
-            reaction_window.configure(state, bad)
-
-
-def test_host_ustawia_krotka_pauze_karty_strategii(registry: StaticDataRegistry) -> None:
-    """A separate setting (2026-12-05), same range as the general window."""
-    assert reaction_window.strategy_window_seconds(GameState()) == 8
-    state = reaction_window.configure_strategy(GameState(), 5)
-    assert state.strategy_reaction_seconds == 5
-    assert state.reaction_window_seconds == reaction_window.DEFAULT_SECONDS  # untouched
-    for bad in (reaction_window.MIN_SECONDS - 1, reaction_window.MAX_SECONDS + 1):
-        with pytest.raises(ValueError, match="Strategy-card pause"):
-            reaction_window.configure_strategy(state, bad)
+# --- „More time” --------------------------------------------------------------------------------
 
 
 def test_more_time_raz_na_gracza_takze_po_auto_pasie(registry: StaticDataRegistry) -> None:
@@ -103,38 +82,16 @@ def test_more_time_raz_na_gracza_takze_po_auto_pasie(registry: StaticDataRegistr
     state = _agenda(registry, ["salvage"])
     longer = reaction_pause.ask_for_time(state, "p3")
     assert longer.reaction_pause is not None
-    assert longer.reaction_pause.seconds == reaction_window.DEFAULT_SECONDS + 10
+    assert longer.reaction_pause.seconds == reaction_window.MAX_SECONDS + 10
+    assert state.reaction_pause is not None and state.reaction_pause.closes_after is not None
+    end = 100.0 + state.reaction_pause.closes_after + 10  # the secret moment moves too
     with pytest.raises(ValueError, match="already asked"):
         reaction_pause.ask_for_time(longer, "p3")
     with pytest.raises(ValueError, match="not asked"):
         reaction_pause.ask_for_time(longer, "p2")
     with pytest.raises(ValueError, match="still open"):
-        reaction_pause.release(longer, now=100.0 + reaction_window.DEFAULT_SECONDS)
-    assert reaction_pause.release(
-        longer, now=100.0 + reaction_window.DEFAULT_SECONDS + 10
-    ).reaction_pause is None
-
-
-def test_more_time_delays_bluff_close(registry: StaticDataRegistry) -> None:
-    """T-0806: ``ask_for_time`` also moves the private bluff close deadline (54.13)."""
-    state = _revealed(registry, [LAW, DIRECTIVE], {"p1": ["lead_rider"], "p3": ["salvage"]})
-    state.quick_reaction_windows = True
-    state.reaction_jitter_seconds = 8.0
-    state.rng_seed = 42
-    reaction_pause.sync(state, registry, now=100.0)
-    assert state.reaction_pause is not None
-    state = reaction_pause.pass_pause(state, "p1")  # everyone passed -> closes_after set
-    pause = state.reaction_pause
-    assert pause is not None and pause.closes_after is not None
-    deadline = pause.closes_after
-    longer = reaction_pause.ask_for_time(state, "p3")
-    extended = longer.reaction_pause
-    assert extended is not None
-    assert extended.closes_after == deadline + reaction_window.WAIT_EXTENSION_SECONDS
-    assert not reaction_pause.expired(extended, 100.0 + deadline + 0.1)
-    assert reaction_pause.release(
-        longer, now=100.0 + deadline + reaction_window.WAIT_EXTENSION_SECONDS
-    ).reaction_pause is None
+        reaction_pause.release(longer, now=end - 0.1)
+    assert reaction_pause.release(longer, now=end + 0.1).reaction_pause is None
 
 
 def test_more_time_w_oknie_sabotage(registry: StaticDataRegistry) -> None:
@@ -144,8 +101,8 @@ def test_more_time_w_oknie_sabotage(registry: StaticDataRegistry) -> None:
     held = card_hold.ask_for_time(_play(state, registry, card), "p2")
     assert held.held_play is not None and held.held_play.extended_by == ["p2"]
     with pytest.raises(ValueError, match="still open"):
-        card_hold.release(held, registry, "p1", now=NOW + reaction_window.DEFAULT_SECONDS)
-    later = NOW + reaction_window.DEFAULT_SECONDS + 10
+        card_hold.release(held, registry, "p1", now=NOW + reaction_window.MIN_SECONDS + 9)
+    later = NOW + reaction_window.MAX_SECONDS + 10
     assert card_hold.release(held, registry, "p1", now=later).held_play is None
 
 
@@ -163,7 +120,7 @@ def test_z_zewnatrz_okno_wyglada_tak_samo_z_karta_i_bez(registry: StaticDataRegi
     ]
     assert seen[0] == seen[1]
     assert seen[0] is not None and seen[0].passed == []
-    assert seen[0].seconds == reaction_window.DEFAULT_SECONDS
+    assert seen[0].seconds == reaction_window.MAX_SECONDS
 
 
 def test_projekcja_zostawia_tylko_wlasny_pas_i_liczbe_prosb(registry: StaticDataRegistry) -> None:
@@ -199,9 +156,9 @@ def test_api_okno_sabotage_zwalnia_sie_przy_kolejnym_post(registry: StaticDataRe
     body = {"actor_id": "p1", "player_id": "p1", "card_id": card}
     assert client.post("/action-card/play", json=body).json()["held"] is True
     assert client.post("/action-card/held/wait", json={"actor_id": "p2"}).status_code == 200
-    clock[0] = NOW + reaction_window.DEFAULT_SECONDS + 1
+    clock[0] = NOW + reaction_window.MIN_SECONDS + 9
     assert client.post("/turn/end", json={"player_id": "p1"}).status_code == 422  # +10 s trwa
-    clock[0] = NOW + reaction_window.DEFAULT_SECONDS + reaction_window.WAIT_EXTENSION_SECONDS + 1
+    clock[0] = NOW + reaction_window.MAX_SECONDS + reaction_window.WAIT_EXTENSION_SECONDS + 1
     client.post("/turn/end", json={"player_id": "p1"})
     current = service.current_state()  # type: ignore[attr-defined]
     assert current.held_play is None and current.players["p1"].trade_goods == 3
@@ -211,26 +168,38 @@ def test_api_ustawienia_i_feed(registry: StaticDataRegistry) -> None:
     state = _agenda(registry, ["salvage"])
     clock = [100.0]
     client, service = _client(state, clock)
-    resp = client.post("/reaction-settings/window", json={"seconds": 6})
-    assert resp.status_code == 200, resp.text
-    assert service.current_state().reaction_window_seconds == 6  # type: ignore[attr-defined]
-    assert client.post("/reaction-settings/window", json={"seconds": 99}).status_code == 422
-    resp = client.post("/reaction-settings/strategy-window", json={"seconds": 4})
-    assert resp.status_code == 200, resp.text
-    assert service.current_state().strategy_reaction_seconds == 4  # type: ignore[attr-defined]
-    assert (
-        client.post("/reaction-settings/strategy-window", json={"seconds": 99}).status_code
-        == 422
-    )
+    for retired in ("window", "strategy-window", "quick", "jitter"):
+        gone = client.post(f"/reaction-settings/{retired}", json={"seconds": 6, "enabled": True})
+        assert gone.status_code in (404, 405), retired
     resp = client.post("/reaction-settings/auto-pass", json={"actor_id": "p1", "enabled": True})
     assert resp.status_code == 200, resp.text
     assert service.current_state().players["p1"].private.auto_pass_reactions  # type: ignore[attr-defined]
     assert client.post("/reaction-pause/wait", json={"actor_id": "p3"}).status_code == 200
-    window = activity.derive_activity("reaction-settings:window:6", state, state)
-    assert window is not None and window.action == "reactions.window" and window.subject == "6"
+    # The retired setting no longer derives entries; a stored older entry still renders as-is.
+    assert activity.derive_activity("reaction-settings:window:6", state, state) is None
+    stored = activity.Activity.from_stored(
+        '{"kind": "turn", "action": "reactions.window", "subject": "6"}'
+    )
+    assert stored.action == "reactions.window" and stored.subject == "6"
     wait = activity.derive_activity("reaction-wait", state, state)
     assert wait is not None and wait.action == "reactions.wait" and wait.actor_id is None
     assert activity.derive_activity("reaction-settings:auto-pass", state, state) is None
+
+
+def test_history_labels_nie_zdradzaja_kto_kliknal_pass(registry: StaticDataRegistry) -> None:
+    """History labels go to every player: a pass (or a play queued under the pass label) leaves
+    without the name, and cannot be told apart from an engine pass (54.11)."""
+    state = _agenda(registry, ["salvage"])
+    reaction_pause.sync(state, registry, now=100.0)
+    assert state.reaction_pause is not None
+    clock = [100.0]
+    client, _service = _client(state, clock)
+    resp = client.post("/reaction-pause/pass", json={"actor_id": "p1"})
+    assert resp.status_code == 200, resp.text
+    labels = [e["label"] for e in client.get("/history").json()["entries"]]
+    assert "reaction-pause:pass" in labels
+    assert not any(label.startswith("reaction-pause:pass:") for label in labels)
+    assert not any(":p1" in label or ":p3" in label for label in labels if "pass" in label)
 
 
 def test_web_data_pasy_tylko_patrzacego(registry: StaticDataRegistry) -> None:
@@ -241,17 +210,20 @@ def test_web_data_pasy_tylko_patrzacego(registry: StaticDataRegistry) -> None:
     assert payload is not None
     assert payload["passed"] == ["p3"] and payload["askedForTime"] == []
     assert payload["extensions"] == 1
-    assert payload["pauseSeconds"] == reaction_window.DEFAULT_SECONDS + 10
+    assert payload["pauseSeconds"] == reaction_window.MAX_SECONDS + 10
 
 
-def test_nowa_gra_z_dlugoscia_okna(registry: StaticDataRegistry) -> None:
+def test_nowa_gra_ze_starymi_ustawieniami_okien(registry: StaticDataRegistry) -> None:
+    """An old lobby draft still sends the retired settings: accepted and ignored (54.11)."""
     client = TestClient(create_app(registry=registry, store=EventStore(":memory:")))
     resp = client.post(
         "/game/new",
         json={
             "players": [{"faction_id": "hacan"}, {"faction_id": "sol"}],
             "reaction_window_seconds": 5,
+            "quick_reaction_windows": True,
+            "reaction_bluff_seconds": 8,
         },
     )
     assert resp.status_code == 200, resp.text
-    assert client.get("/state").json()["state"]["reaction_window_seconds"] == 5
+    assert "reaction_window_seconds" not in client.get("/state").json()["state"]

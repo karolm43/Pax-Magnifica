@@ -199,23 +199,28 @@ describe("sustainNowType (Direct Hit: Sustain Damage one ship at a time)", () =>
 
   it("one shield alone -> that ship's base type", () => {
     const ships = expandShips(side([fresh]));
-    expect(sustainNowType(ships, { [ships[0].id]: "sustain" }, undefined)).toBe("dreadnought");
+    expect(sustainNowType(ships, { [ships[0].id]: "sustain" }, undefined, 2)).toBe("dreadnought");
   });
 
   it("two shields, a destroy mark or no marks -> not available", () => {
     const ships = expandShips(side([fresh]));
-    expect(sustainNowType(ships, {}, undefined)).toBeNull();
+    expect(sustainNowType(ships, {}, undefined, 2)).toBeNull();
     expect(
-      sustainNowType(ships, { [ships[0].id]: "sustain", [ships[1].id]: "sustain" }, undefined),
+      sustainNowType(ships, { [ships[0].id]: "sustain", [ships[1].id]: "sustain" }, undefined, 2),
     ).toBeNull();
-    expect(sustainNowType(ships, { [ships[0].id]: "both" }, undefined)).toBeNull();
-    expect(sustainNowType(ships, { [ships[0].id]: "destroy" }, undefined)).toBeNull();
+    expect(sustainNowType(ships, { [ships[0].id]: "both" }, undefined, 2)).toBeNull();
+    expect(sustainNowType(ships, { [ships[0].id]: "destroy" }, undefined, 2)).toBeNull();
+  });
+
+  it("one hit left -> nothing to wait for", () => {
+    const ships = expandShips(side([fresh]));
+    expect(sustainNowType(ships, { [ships[0].id]: "sustain" }, undefined, 1)).toBeNull();
   });
 
   it("hits directed at particular units -> assigned in one go", () => {
     const ships = expandShips(side([fresh]));
     const target = { types: ["dreadnought"], count: 1, label: "Devotion", damaged: null, chooser: "" };
-    expect(sustainNowType(ships, { [ships[0].id]: "sustain" }, target)).toBeNull();
+    expect(sustainNowType(ships, { [ships[0].id]: "sustain" }, target, 2)).toBeNull();
   });
 });
 

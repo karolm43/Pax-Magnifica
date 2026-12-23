@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from src.api.actor import ACTOR_HEADER
 from src.api.app import create_app
 from src.api.demo_map import build_demo_grid
-from src.core import invasion, movement_batch, reaction_prefs, tactical
+from src.core import invasion, movement_batch, tactical
 from src.core.event_store import EventStore
 from src.core.game_state import (
     GameState,
@@ -179,10 +179,8 @@ def test_entering_space_combat_starts_it(registry: StaticDataRegistry) -> None:
     assert after["tactical_step"] == TacticalStep.SPACE_COMBAT.value
     assert after["active_combat"] is not None
     # One step, labelled with the opened event (Activity feed: "space combat started").
-    # ("I'm back" presence is written after the successful action, so it may be the last row.)
     labels = [e["label"] for e in client.get("/history").json()["entries"]]
-    assert labels[-1] == reaction_prefs.PRESENCE_LABEL
-    assert labels[-2] == "battle:start:space"
+    assert labels[-1] == "battle:start:space"
 
 
 def test_entering_invasion_begins_it_and_it_can_be_skipped(

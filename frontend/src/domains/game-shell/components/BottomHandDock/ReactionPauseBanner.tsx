@@ -8,10 +8,10 @@ import { PlayerTag } from "@/shared/ui/PlayerTag";
 import { Named } from "../ActivityPanel/Named";
 import { RecentActivity } from "../ActivityPanel/RecentActivity";
 import { getStrategyCardByInitiative } from "@/entities/lookup/strategyCards";
-import { BannerMeta, MoreTimeButton, bluffProbe, waitingText } from "./reactionWindowParts";
-import { ReactionBannerShell, useBannerClock } from "./ReactionBannerShell";
+import { BannerMeta, MoreTimeButton, waitingText } from "./reactionWindowParts";
+import { ReactionBannerShell, useBannerStacked } from "./ReactionBannerShell";
 import { ReactionQuickPass } from "./ReactionQuickPass";
-import { useWindowCountdown } from "./useWindowCountdown";
+import { useAutoMoreTime, useWindowRelease } from "./useWindowRelease";
 import { buttonClass } from "@/ds";
 import type { ReactionPlayableRow } from "./reactionPlayables";
 import type { PendingWindow, StrategyAbility } from "@/entities/data/types";
@@ -45,20 +45,23 @@ function followsCardOwner(
 
 /**
  * Protective pause (RULES.md 54.10–54.11): in a key window (announced strategy action, revealed
- * agenda, won combat, Sustain Damage) the game waits a fixed host-set time so players can play a
- * card from their hand (Coup d'Etat, Veto, riders, Salvage, Direct Hit…). Passes are private —
- * the banner never shows how many players passed or who is still to act; a waiting viewer only
- * sees the window label, the countdown, and their own standing.
+ * agenda, won combat, Sustain Damage) the game waits so players can play a card from their hand
+ * (Coup d'Etat, Veto, riders, Salvage, Direct Hit…): without a limit alone against bots, otherwise
+ * until a moment only the server knows. Passes are private — the banner never shows how many players
+ * passed or who is still to act; a waiting viewer only sees the window label and their own standing.
  */
 export function ReactionPauseBanner({
   viewerId,
   onNeedHand,
+  playing = false,
   playables = [],
 }: {
   /** Gracz, którego rękę widzi ten pulpit (może zagrać kartę albo spasować). */
   viewerId: string | null;
   /** Prośba o rozwinięcie ręki, gdy pauza czeka na decyzję tego gracza. */
   onNeedHand: () => void;
+  /** The viewer is dragging a card or filling in its form: asks for more time by itself. */
+  playing?: boolean;
   /**
    * The viewer's own playable cards/notes/components right now (T-0423). Named buttons next
    * to Pass; clicking one opens the same play form as dragging the card from the hand.
@@ -70,19 +73,35 @@ export function ReactionPauseBanner({
   const pause = gameState?.reactionPause ?? null;
   const key = pause?.key ?? null;
   const asker = viewerId ?? pause?.eligible[0] ?? "";
-  const left = useWindowCountdown(
-    key,
-    pause?.pauseSeconds ?? 0,
-    () => {
-      if (asker) void postReactionPause("release", asker, key);
-    },
-    false,
-    bluffProbe(gameState),
-  );
-
   const eligible = Boolean(pause && viewerId && pause.eligible.includes(viewerId));
   const passed = Boolean(pause && viewerId && pause.passed.includes(viewerId));
   const deciding = eligible && !passed;
+  const longest = pause?.pauseSeconds ?? null;
+  // Also for a player the engine has passed for: only clicks may close a timed window early.
+  const canPass =
+    deciding || (eligible && longest !== null && !(pause?.answered ?? []).includes(viewerId ?? ""));
+  const asked = (pause?.askedForTime ?? []).includes(viewerId ?? "");
+  // While a Sabotage hold is open the pause release route is gated (422): do not probe it;
+  // probing resumes when the hold is over (the key is unchanged, timer restarts then).
+  useWindowRelease(
+    gameState?.heldPlay ? null : longest !== null || !deciding ? key : null,
+    () => {
+      if (asker) void postReactionPause("release", asker, key);
+    },
+  );
+  // While a Sabotage hold is open the pause's "wait" route is gated (422) and the request would
+  // be lost; ask after the hold, when the player is still playing a card or picks one up again.
+  useAutoMoreTime(
+    pause &&
+    !gameState?.heldPlay &&
+    playing &&
+    eligible &&
+    longest !== null &&
+    !asked
+      ? `${key}:${pause.openedAt}`
+      : null,
+    () => void postReactionPause("wait", asker),
+  );
   // The viewer's own queued play (RULES.md 54.17): web-data carries only the viewer's entries,
   // so a non-empty list means THIS viewer queued a card/note/component in this pause.
   const hasQueued = (gameState?.queuedPlays?.length ?? 0) > 0;
@@ -105,8 +124,7 @@ export function ReactionPauseBanner({
   // is queued (max one pending play per player in a pause, RULES.md 54.17).
   const showPlays = deciding && !hasQueued && playables.length > 0;
   const playableNames = playables.map((row) => row.name).join(", ");
-  const shown = pause ? (left ?? pause.pauseSeconds) : null;
-  const { showClock } = useBannerClock(1, shown);
+  useBannerStacked(1, Boolean(pause));
 
   // A REACTION timing window without a protective pause (T-0707) still shows whom the table waits for, in the
   // same banner. There is no Pass here: the seat that answers does it on the offer in the Decisions column.
@@ -186,12 +204,11 @@ export function ReactionPauseBanner({
               ? showPlays
                 ? `You can play: ${playableNames} - or pass.`
                 : "You can react: play a card from your hand now, or pass."
-              : waitingText(eligible, pause.extensions ?? 0)}
+              : waitingText(eligible, pause.extensions ?? 0, canPass)}
         </small>
         <RecentActivity />
       </div>
-      {/* Held play live too: one clock for both rows, the window ending first (T-0563). */}
-      <BannerMeta deciding={deciding} clock={showClock ? `${shown}s` : null} />
+      <BannerMeta deciding={deciding} longest={longest} />
       {/* The order of every decision window: quiet choices, then the way out, then the plays. */}
       <div className={styles.side}>
         {deciding && viewerId && me && (
@@ -202,16 +219,16 @@ export function ReactionPauseBanner({
             onPassed={() => void postReactionPause("pass", viewerId)}
           />
         )}
-        {eligible && viewerId && (
+        {eligible && viewerId && longest !== null && (
           <MoreTimeButton
-            asked={(pause.askedForTime ?? []).includes(viewerId)}
+            asked={asked}
             onAsk={() => void postReactionPause("wait", viewerId)}
           />
         )}
-        {deciding && viewerId && (
+        {canPass && viewerId && (
           <button
             type="button"
-            className={buttonClass(showPlays ? "default" : "primary", "sm")}
+            className={buttonClass(showPlays || !deciding ? "default" : "primary", "sm")}
             onClick={() => void postReactionPause("pass", viewerId)}
           >
             Pass

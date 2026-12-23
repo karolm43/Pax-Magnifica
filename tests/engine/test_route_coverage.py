@@ -37,8 +37,6 @@ EXEMPT: dict[str, str] = {
     "/reaction-pause/wait": _META,
     "/reaction-settings/auto-pass": _META,
     "/reaction-settings/prefs": _META,
-    "/action-card/held/freeze": _META,
-    "/action-card/held/unfreeze": _META,
     "/action-card/held/wait": _META,
     "/undo/mine": "Undo is forbidden in bot logic (src/engine/CLAUDE.md)",
     "/turn/next-player": "operator/UI skip; the bot passes or ends its turn",

@@ -2,7 +2,7 @@
 
 Cienkie endpointy nad ``core.reaction_pause``. Pauzę otwiera ``StateService`` po każdym kroku gry;
 zwolnienie po czasie robi też middleware przy dowolnym kolejnym POST (zegar serwera), więc ten
-endpoint jest dla klienta, który odlicza czas na ekranie.
+endpoint jest dla klienta, który co sekundę pyta, czy okno się skończyło.
 """
 
 from __future__ import annotations
@@ -35,7 +35,7 @@ class ReactionPauseReleaseRequest(HeldActionRequest):
 class ReactionPauseReleaseEnvelope(StateEnvelope):
     """State envelope plus whether this call actually released the pause.
 
-    An early (bluff-probe) release answers ``released: false`` with the current state
+    An early (probe) release answers ``released: false`` with the current state
     and commits/broadcasts nothing - "still open" is a normal answer, not HTTP 422.
     """
 
@@ -46,7 +46,7 @@ class ReactionPauseReleaseEnvelope(StateEnvelope):
 async def post_pause_pass(
     actor: ActorId, request: HeldActionRequest, ctx: AppContext = Depends(get_ctx)
 ) -> StateEnvelope:
-    """Uprawniony gracz nie reaguje w tym oknie (pauza i tak trwa stały czas, 54.11)."""
+    """Uprawniony gracz nie reaguje w tym oknie (54.11)."""
     # Aktor z nagłówka i pole actor_id w treści muszą się zgadzać (RULES.md 44.1a).
     player = actor_rules.merge_claimed(actor, request.actor_id)
     try:
@@ -78,7 +78,7 @@ async def post_pause_release(
 
     Każdy gracz może poprosić o zwolnienie - decyduje zegar serwera, nie tożsamość.
     A still-open pause is not an error: it answers ``released: false`` (200, no commit,
-    no broadcast) so the once-per-second bluff probe stops logging 422s. A stale key
+    no broadcast) so the once-per-second probe stops logging 422s. A stale key
     (no pause, or a different pause than the one open) is the same harmless no-op.
     No key and no pause at all still answers 422.
     """

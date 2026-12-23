@@ -201,7 +201,7 @@ def test_held_pass_matches_http(table: BotTable) -> None:
         eligible=responders,
         passed=[],
         is_action=True,
-        seconds=float(reaction_window.DEFAULT_SECONDS),
+        seconds=reaction_window.MAX_SECONDS,
         involved=responders,
     )
     table.inject(state)

@@ -233,7 +233,6 @@ export function TurnControls() {
           {/* Ustawienia reakcji poza turą - wszystkie w jednym miejscu (RULES.md 54.11-54.12). */}
           <ReactionSettings
             player={active}
-            quickWindows={gameState?.quickReactionWindows}
             inCombat={Boolean(gameState?.activeCombat)}
             othersTurn={phase === "action" && gameState?.activeTurnPlayer != null && !isTurnPlayer}
           />

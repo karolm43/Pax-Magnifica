@@ -416,7 +416,7 @@ def _private_noise(state: GameState, tag: str) -> GameState:
         if window is not None:
             window.passed = passed
             window.extended_by = passed
-            window.auto_pass_at = {pid: 1.0 for pid in passed}
+            window.answered = list(passed)
     for offer in noisy.pending_offers:
         offer.label = f"{tag}-label"
         offer.ctx = {"card": f"{tag}-ctx"}

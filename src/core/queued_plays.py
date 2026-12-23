@@ -458,7 +458,7 @@ def drain(state: GameState, registry: StaticDataRegistry, now: float) -> GameSta
     each resolution ``reaction_pause.sync`` runs: when it opens a protective pause that STAYS
     open, draining stops (everyone else reacts to the new state first - §54.17), and when the
     resolution opened a Sabotage hold, draining stops too. But when ``sync`` opens no pause -
-    it quick-closed at once (all auto-passed, bluff 0) or nobody is eligible - the NEXT queued
+    it closed at once (solo, all auto-passed) or nobody is eligible - the NEXT queued
     play resolves in the same settle instead of stranding behind the very step the pause was
     protecting (e.g. a combat AFB roll running while Skilled Retreat is still queued).
 

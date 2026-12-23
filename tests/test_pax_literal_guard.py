@@ -303,6 +303,9 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
         "<module>": {
             "tactical": ("display", 1),
         },
+        "derive_activity": {
+            "tactical": ("display", 1),
+        },
         "_parse_tactical": {
             "tactical": ("display", 10),
         },

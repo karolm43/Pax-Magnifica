@@ -366,7 +366,7 @@ class AppContext:
     def _restamp_loaded_windows(self, store: EventStore) -> None:
         """Re-open a loaded reaction pause / held play at ``now`` (sweep server, T-0500).
 
-        ``auto_pass_at`` / ``closes_after`` are offsets from ``opened_at``, so re-stamping
+        ``seconds`` / ``closes_after`` are offsets from ``opened_at``, so re-stamping
         that one field re-bases the whole window. The current snapshot is amended in place
         (``EventStore.amend_current``): same ``seq``/label, no history step, so the sweep
         does not grow the loaded game's history.

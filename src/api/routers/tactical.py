@@ -48,7 +48,6 @@ from src.core import (
     movement_route,
     player_undo,
     production,
-    reaction_prefs,
     spend_scope,
     tactical,
     unit_states,
@@ -214,12 +213,13 @@ async def post_tactical_undo_move(
     )
     if refusal is not None:
         raise HTTPException(status_code=422, detail=f"You cannot undo: {refusal}.")
-    # "I'm back" presence snapshots (any player's request) are not game steps: look past them.
+    # Legacy "I'm back" presence snapshots (older games, removed 2026-12-23) are not game
+    # steps: look past them so an old history still undoes correctly.
     steps = ctx.service.recent_steps(player_undo.CHAIN_LIMIT)
     presence_on_top = 0
     while (
         presence_on_top < len(steps) - 1
-        and steps[-1 - presence_on_top][1] == reaction_prefs.PRESENCE_LABEL
+        and steps[-1 - presence_on_top][1] == "reaction-settings:presence"
     ):
         presence_on_top += 1
     label = steps[-1 - presence_on_top][1] if steps else ""
@@ -240,10 +240,6 @@ async def post_tactical_undo_move(
     # A flight plan is one declaration (RULES.md 32.4): its legs are undone together.
     while tag is not None and player_undo.batch_tag(ctx.service.current_label() or "") == tag:
         envelope = ctx.service.undo()
-    # Presence is a real-time fact (like the clock): keep what was recorded after the move.
-    restored = ctx.service.current_state().clone()
-    if reaction_prefs.carry_presence(restored, state):
-        envelope = ctx.service.replace_state(restored, label=reaction_prefs.PRESENCE_LABEL)
     await ctx.service.broadcast()
     await ctx.broadcast_map()
     return envelope

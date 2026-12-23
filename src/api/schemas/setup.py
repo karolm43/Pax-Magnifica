@@ -296,11 +296,6 @@ class NewGameRequest(BaseModel):
     pax_shard_copies: int | None = None
     # Zegar szachowy (RULES.md 58) — None = gra bez zegara.
     chess_clock: ChessClockConfig | None = None
-    # Stała długość okien reakcji w s (RULES.md 54.11) — None = domyślna (20 s).
-    reaction_window_seconds: int | None = Field(default=None, ge=2, le=60)
-    # "Quick windows" + bluff auto-pass range in s (RULES.md 54.12-54.13) — None = unchanged.
-    quick_reaction_windows: bool | None = None
-    reaction_bluff_seconds: float | None = Field(default=None, ge=0, le=60)
     # Seven-/eight-player alternate setups: the ring designated as the board edge ("Ring 3",
     # R_hyperlanes notes/1.2, RULES.md 2) - None = geometric edge.
     board_edge_ring: int | None = Field(default=None, ge=1, le=9)
@@ -318,6 +313,15 @@ class NewGameRequest(BaseModel):
     # behaviour), "host" (only the host's own seat may undo) or "off" (no player undo; the
     # host's full-history /undo stays available as a recovery tool).
     undo_policy: Literal["everyone", "host", "off"] = "everyone"
+
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_retired(cls, data: Any) -> Any:
+        """Older clients and drafts still send the retired window settings (RULES.md 54.11)."""
+        if not isinstance(data, dict):
+            return data
+        retired = ("reaction_window_seconds", "quick_reaction_windows", "reaction_bluff_seconds")
+        return {key: value for key, value in data.items() if key not in retired}
 
     @model_validator(mode="after")
     def _validate_speaker_index(self) -> NewGameRequest:

@@ -1,5 +1,4 @@
 import { Tooltip, buttonClass } from "@/ds";
-import type { GameState } from "@/entities/data/types";
 import styles from "./HeldPlayBanner.module.css";
 
 /** Ile sekund dodaje „More time” (RULES.md 54.11, `reaction_window.WAIT_EXTENSION_SECONDS`). */
@@ -8,31 +7,32 @@ export const MORE_TIME_SECONDS = 10;
 /**
  * Copy for a viewer who is not deciding in the window: their own passed state (when eligible
  * and already passed) or a neutral waiting line. Never states why anyone passed, and never
- * reveals how many players passed — passes are private (RULES.md 54.11). The window label and
- * countdown are shown by the banner itself.
+ * reveals how many players passed — passes are private (RULES.md 54.11).
  */
-export function waitingText(eligible: boolean, extensions: number): string {
-  const base = eligible
-    ? "You've passed. The window will close on its own."
-    : "Waiting for reactions...";
+export function waitingText(eligible: boolean, extensions: number, canPass = false): string {
+  const base = canPass
+    ? "The game has passed for you. Click Pass too if you do not need the time."
+    : eligible
+      ? "You've passed. The window will close on its own."
+      : "Waiting for reactions...";
   return extensions > 0 ? `${base} Someone asked for more time.` : base;
 }
 
 /**
- * Bluff auto-pass is on (RULES.md 54.13: Quick windows + bluff range > 0): the window may close
- * at a private random moment, so the countdown probes the server for release every second.
+ * Head of a banner row, right side: the "Optional" mark of every window that may be passed, and the
+ * longest time the window may last (54.11). It does not count down: the window closes earlier, at a
+ * moment only the server knows. `null` = no time limit (alone against bots).
  */
-export function bluffProbe(state: GameState | null | undefined): boolean {
-  return Boolean(state?.quickReactionWindows) && (state?.reactionJitterSeconds ?? 0) > 0;
-}
-
-/** Head of a banner row, right side: the "Optional" mark of every window that may be passed, and the clock. */
-export function BannerMeta({ deciding, clock }: { deciding: boolean; clock: string | null }) {
-  if (!deciding && clock === null) return null;
+export function BannerMeta({ deciding, longest }: { deciding: boolean; longest: number | null }) {
+  if (!deciding && longest === null) return null;
   return (
     <div className={styles.meta}>
       {deciding && <span className={styles.tag}>Optional</span>}
-      {clock !== null && <span className={styles.count} aria-label="Seconds left">{clock}</span>}
+      {longest !== null && (
+        <span className={styles.tag} title="The window closes by itself at a hidden moment.">
+          up to {longest} s
+        </span>
+      )}
     </div>
   );
 }

@@ -2,7 +2,7 @@
 
 Preferencje są PRYWATNE (``PlayerPrivateState.reaction_prefs``): silnik używa ich tylko do auto-pasu
 (``reaction_window.auto_passers``) i do pomijania wyciszonych ofert (``triggers.fire``). Okno trwa
-tyle samo (54.11), więc z zewnątrz nic nie widać - chyba że host włączył „Quick windows”.
+tyle samo (54.11), więc z zewnątrz nic nie widać.
 
 Kategorie okien: ``all`` (każde), ``strategy`` (ogłoszona akcja strategiczna), ``agenda`` (ujawniona
 agenda), ``combat`` (wygrana walka, Sustain Damage), ``sabotage`` (karta akcji innego gracza).
@@ -13,9 +13,6 @@ agenda), ``always``.
 
 Komponenty frakcji/agenci z oknem użycia (Naalu, Saar, agenci walki...) wycisza się osobno
 (``muted_components``, klucz = ``faction_components.effect_key``) z tym samym zasięgiem.
-AFK: okno zakończone upływem czasu bez żadnej reakcji uprawnionego to „strajk”
-(``record_timeout``); po ``AFK_STRIKES`` silnik pasuje za gracza, dopóki nie zrobi czegokolwiek
-w UI (``mark_active``).
 """
 
 from __future__ import annotations
@@ -25,7 +22,6 @@ from typing import Any
 
 from src.core.game_events import GameEvent
 from src.core.game_state import (
-    ControlType,
     GameState,
     PassDeclaration,
     PrePassNotice,
@@ -33,10 +29,6 @@ from src.core.game_state import (
     SituationChange,
 )
 from src.core.messages import UNKNOWN_PLAYER_MESSAGE
-
-# History label of the "I'm back" bookkeeping snapshot (HTTP middleware). Transparent to
-# player undo and undo move: it only records presence, never a game step.
-PRESENCE_LABEL = "reaction-settings:presence"
 
 ALL = "all"
 STRATEGY = "strategy"
@@ -59,9 +51,6 @@ UNTIL_COMBAT = "combat"
 UNTIL_ALWAYS = "always"
 DURATIONS: tuple[str, ...] = (UNTIL_COMBAT, UNTIL_TURN, UNTIL_ROUND, UNTIL_AGENDA, UNTIL_ALWAYS)
 COMPONENT_DURATIONS: tuple[str, ...] = (UNTIL_COMBAT, UNTIL_TURN, UNTIL_ROUND, UNTIL_ALWAYS)
-
-# ⚠️ ZAŁOŻENIE (54.12 e): tyle kolejnych okien bez żadnej reakcji = gracz jest AFK.
-AFK_STRIKES = 2
 
 # "Unless something changes" (RULES.md 54.13): how many notable moves the state remembers and how
 # many cancelled pre-pass notices a player keeps.
@@ -283,86 +272,6 @@ def is_component_muted(state: GameState, player_id: str, component_key: str) -> 
     return declaration is not None and is_live(state, declaration)
 
 
-def is_afk(state: GameState, player_id: str) -> bool:
-    """Czy gracz jest AFK (``AFK_STRIKES`` okien z rzędu bez reakcji) - silnik pasuje za niego."""
-    player = state.players.get(player_id)
-    return player is not None and player.private.reaction_prefs.afk_strikes >= AFK_STRIKES
-
-
-def window_opened(state: GameState, asked: Iterable[str]) -> None:
-    """Otwarto okno reakcji: pytani gracze zaczynają „nieobecni” w tym oknie (MUTUJE)."""
-    for pid in asked:
-        player = state.players.get(pid)
-        if player is not None:
-            player.private.reaction_prefs.responded = False
-
-
-def record_timeout(state: GameState, silent: Iterable[str]) -> None:
-    """Okno zakończone upływem czasu: każdy z ``silent``, który nic nie zrobił w UI, dostaje
-    strajk AFK (MUTUJE).
-
-    ``silent`` = uprawnieni, którzy nie spasowali (ręcznie ani auto-pasem) i nie prosili o czas.
-    Gracze pasowani przez silnik nie są „cisi” - ich nikt nie pytał.
-    """
-    for pid in silent:
-        player = state.players.get(pid)
-        if player is None or player.control_type is ControlType.BOT:
-            continue
-        prefs = player.private.reaction_prefs
-        if not prefs.responded:
-            prefs.afk_strikes += 1
-
-
-def mark_active(state: GameState, player_id: str) -> bool:
-    """Gracz zrobił coś w UI („I'm back”): zeruje strajki AFK i odnotowuje obecność w trwającym
-    oknie (MUTUJE). Zwraca, czy coś zmieniono (wołający zapisuje stan tylko wtedy)."""
-    player = state.players.get(player_id)
-    if player is None or player.control_type is ControlType.BOT:
-        return False
-    prefs = player.private.reaction_prefs
-    if prefs.afk_strikes == 0 and prefs.responded:
-        return False
-    prefs.afk_strikes = 0
-    prefs.responded = True
-    return True
-
-
-def carry_presence(target: GameState, source: GameState) -> bool:
-    """Copies every player's presence (AFK strikes, ``responded``) from ``source`` (MUTATES).
-
-    Presence is a real-time fact like the chess clock: rewinding history (player undo, undo
-    move) must not erase an "I'm back" recorded after the undone step. Returns whether anything
-    changed.
-    """
-    changed = False
-    for pid, player in target.players.items():
-        other = source.players.get(pid)
-        if other is None:
-            continue
-        prefs, now = player.private.reaction_prefs, other.private.reaction_prefs
-        if (prefs.afk_strikes, prefs.responded) != (now.afk_strikes, now.responded):
-            prefs.afk_strikes, prefs.responded = now.afk_strikes, now.responded
-            changed = True
-    return changed
-
-
-def with_presence(state: GameState, player_id: str) -> GameState:
-    """``state`` po odnotowaniu obecności gracza (nowy stan) albo ten sam, gdy nic się nie zmienia.
-
-    Wspólne dla commitu HTTP i symulacji silnika (``engine.actions.apply_and_settle``), żeby oba
-    dawały ten sam stan.
-    """
-    player = state.players.get(player_id)
-    if player is None or player.control_type is ControlType.BOT:
-        return state
-    prefs = player.private.reaction_prefs
-    if prefs.afk_strikes == 0 and prefs.responded:
-        return state
-    new_state = state.clone()
-    mark_active(new_state, player_id)
-    return new_state
-
-
 def update(
     state: GameState,
     player_id: str,
@@ -419,8 +328,6 @@ def update(
         if until is not None:
             components[key] = PassDeclaration(until=until, stamp=stamp(new_state, until))
         prefs.muted_components = components
-    if mute_components:
-        prefs.afk_strikes = 0  # świadoma zmiana ustawień = obecność
     if auto_hits is not None:
         if auto_hits not in AUTO_HITS_POLICIES:
             raise ValueError(f"Unknown hit assignment policy: {auto_hits}")

@@ -16,6 +16,17 @@ def reaction_pause_pass(player_id: str) -> str:
     return f"reaction-pause:pass:{player_id}"
 
 
+def public_label(label: str) -> str:
+    """A step label as it may leave the server (54.11): a pass - or a play queued in the pause,
+    which commits under the pass label - must not name who clicked, and must not differ between
+    a click of one's own and the engine's pass. Other labels are public by design."""
+    if label.startswith("reaction-pause:pass:"):
+        return "reaction-pause:pass"
+    # No ``player-undo:`` branch: ``player_undo._BLOCKED_PREFIXES`` includes ``reaction-pause``,
+    # so an undone step's label can never be a pass label to nest inside it.
+    return label
+
+
 def action_card_play(card_id: str, *, held: bool = False) -> str:
     """An action-card play commit (``:held`` while the Sabotage hold-play is open)."""
     return f"action-card:{card_id}" + (":held" if held else "")

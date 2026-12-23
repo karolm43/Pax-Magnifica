@@ -1,4 +1,4 @@
-"""Testy hold-play i kart Sabotage (RULES.md 53.6, 54.11): karta czeka stały czas, potem działa."""
+"""Testy hold-play i kart Sabotage (RULES.md 53.6, 54.11): karta czeka na koniec okna."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from src.core.registry import StaticDataRegistry
 from src.engine.actions import EngineContext, HeldRelease, apply_and_settle
 
 NOW = 1000.0
-WINDOW = reaction_window.DEFAULT_SECONDS  # stała długość okna (54.11)
+WINDOW = reaction_window.MAX_SECONDS  # the longest network window (54.11)
 
 
 @pytest.fixture(scope="module")
@@ -171,10 +171,6 @@ def test_pasy_nie_skracaja_okna_a_silnik_pasuje_za_graczy_bez_sabotage(
     card, planets = _industrial(registry)
     state = _state([card], ["sabo1"])
     _own(state, planets)
-    # Full-length window (54.11) under test; quick defaults ON since T-0332, and a
-    # jitter pin alone would not restore "passes do not shorten" (quick-settle would
-    # still close at closes_after once everyone passed).
-    state.quick_reaction_windows = False
     state.players["p3"].private.action_cards = ["fs1"]
     held = _play(state, registry, card)
     assert held.held_play is not None and held.held_play.eligible == ["p2", "p3"]
@@ -182,7 +178,7 @@ def test_pasy_nie_skracaja_okna_a_silnik_pasuje_za_graczy_bez_sabotage(
     both = card_hold.pass_hold(held, registry, "p2")
     assert both.held_play is not None and both.held_play.passed == ["p3", "p2"]
     with pytest.raises(ValueError, match="still open"):
-        card_hold.release(both, registry, "p1", now=NOW + WINDOW - 1)
+        card_hold.release(both, registry, "p1", now=NOW + reaction_window.MIN_SECONDS - 1)
     done = card_hold.release(both, registry, "p1", now=NOW + WINDOW)
     assert done.held_play is None
     assert done.players["p1"].trade_goods == 3
@@ -219,7 +215,7 @@ def test_timeout_zwalnia_a_wczesniej_nie(registry: StaticDataRegistry) -> None:
     _own(state, planets)
     held = _play(state, registry, card)
     with pytest.raises(ValueError, match="still open"):
-        card_hold.release(held, registry, "p1", now=NOW + WINDOW - 1)
+        card_hold.release(held, registry, "p1", now=NOW + reaction_window.MIN_SECONDS - 1)
     done = card_hold.release(held, registry, "p1", now=NOW + WINDOW)
     assert done.held_play is None
     assert done.players["p1"].trade_goods == 3
@@ -370,12 +366,12 @@ def test_api_play_pass_release_i_blokada(registry: StaticDataRegistry) -> None:
     assert client.get("/state").json()["state"]["held_play"] is None
 
 
-def test_api_web_data_pokazuje_held_a_pas_nie_skraca(registry: StaticDataRegistry) -> None:
+def test_api_web_data_pokazuje_held_a_pas_jedynego_pytanego_konczy(
+    registry: StaticDataRegistry,
+) -> None:
     card, planets = _industrial(registry)
     state = _state([card], ["sabo1"])
     _own(state, planets)
-    # "Pas nie skraca" under test; quick defaults ON since T-0332 (see the pin above).
-    state.quick_reaction_windows = False
     client = _client(state, [NOW])
     client.post("/action-card/play", json={"actor_id": "p1", "player_id": "p1", "card_id": card})
     from src.api.web_game import _held_play
@@ -390,7 +386,7 @@ def test_api_web_data_pokazuje_held_a_pas_nie_skraca(registry: StaticDataRegistr
     assert current_held is not None and held["key"] == card_hold.hold_key(current_held)
     assert held["cardName"] and held["text"]
     assert client.post("/action-card/held/pass", json={"actor_id": "p2"}).status_code == 200
-    assert client.app.state.ctx.service.current_state().held_play is not None  # type: ignore[attr-defined]
+    assert client.app.state.ctx.service.current_state().held_play is None  # type: ignore[attr-defined]
 
 
 def test_api_stale_lub_klucz_release_nie_jest_bledem(registry: StaticDataRegistry) -> None:
@@ -446,10 +442,12 @@ def test_api_stale_lub_klucz_release_nie_jest_bledem(registry: StaticDataRegistr
     assert client.post("/action-card/held/release", json={"actor_id": "p1"}).status_code == 422
 
 
-def test_api_wczesny_probe_held_release_nie_kasuje_afk(registry: StaticDataRegistry) -> None:
-    """T-0485 attempt 2: the once-per-second held-release bluff probe answers 200
-    ``released: false`` early, but it is the client's clock, not the player's
-    presence - it must NOT clear AFK strikes (R54.12), unlike a real action."""
+def test_api_wczesny_probe_held_release_nie_zapisuje_migawki(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0485: the once-per-second held-release probe answers 200 ``released: false`` early and
+    writes no snapshot at all - it is the client's clock (54.11). A real action writes exactly
+    its own snapshot, with no presence bookkeeping on top (54.12 e removed)."""
     card, planets = _industrial(registry)
     state = _state([card], ["sabo1"])
     _own(state, planets)
@@ -459,11 +457,7 @@ def test_api_wczesny_probe_held_release_nie_kasuje_afk(registry: StaticDataRegis
     )
     assert resp.status_code == 200 and resp.json()["held"] is True
     service = client.app.state.ctx.service  # type: ignore[attr-defined]
-    planted = service.current_state().clone()
-    prefs = planted.players["p1"].private.reaction_prefs
-    prefs.afk_strikes = 2
-    prefs.responded = False
-    service.replace_state(planted, label="test:afk", settle=False)
+    size = service.history_info().history_size
 
     probe = client.post(
         "/action-card/held/release",
@@ -472,33 +466,118 @@ def test_api_wczesny_probe_held_release_nie_kasuje_afk(registry: StaticDataRegis
     )
     assert probe.status_code == 200, probe.text
     assert probe.json()["released"] is False  # early: the window is still open
-    after = service.current_state().players["p1"].private.reaction_prefs
-    assert (after.afk_strikes, after.responded) == (2, False)
+    assert service.history_info().history_size == size
 
-    # Control: a real successful action by the same player still marks presence.
     assert client.post(
         "/chat/send", json={"player_id": "p1", "text": "hi"}, headers={ACTOR_HEADER: "p1"}
     ).status_code == 200
-    after = service.current_state().players["p1"].private.reaction_prefs
-    assert after.afk_strikes == 0 and after.responded is True
+    assert service.history_info().history_size == size  # no presence snapshot on top either
 
 
-def test_engine_held_release_nie_notuje_obecnosci(registry: StaticDataRegistry) -> None:
-    """T-0557: the engine path (``apply_and_settle``) must mirror the HTTP middleware,
-    which excludes ``/action-card/held/release`` from presence - a hold-window release
-    is the client's clock probe, not an \"I'm back\" (R54.12)."""
+def test_api_held_release_by_non_owner_after_the_moment(registry: StaticDataRegistry) -> None:
+    """Anyone may release an expired hold (the server clock decides, not the owner): a viewer
+    who is not the card's owner posts the release with their own seat and it closes (54.11)."""
+    card, planets = _industrial(registry)
+    state = _state([card], ["sabo1"])
+    _own(state, planets)
+    clock = [NOW]
+    client = _client(state, clock)
+    resp = client.post(
+        "/action-card/play", json={"actor_id": "p1", "player_id": "p1", "card_id": card}
+    )
+    assert resp.status_code == 200 and resp.json()["held"] is True
+
+    clock[0] = NOW + WINDOW + 1
+    released = client.post(
+        "/action-card/held/release",
+        json={"actor_id": "p2"},
+        headers={ACTOR_HEADER: "p2"},
+    )
+    assert released.status_code == 200, released.text
+    assert released.json()["released"] is True
+    assert client.get("/state").json()["state"]["held_play"] is None
+
+
+def test_cancel_counter_gives_restored_window_fresh_time(registry: StaticDataRegistry) -> None:
+    """Instinct Training cancels a waiting Sabotage just before its moment: the restored window
+    gets a fresh secret time of its own, not the counter window's leftover fraction (54.11)."""
+    state = _held_industrial(registry)
+    countered = card_hold.begin_counter(state, registry, "p2", "sabo1", {}, ["p1"], now=NOW)
+    held = countered.held_play
+    assert held is not None and held.counter is not None
+    held.opened_at = NOW
+    held.closes_after = 5.0  # the counter window is about to end
+    held.seconds = reaction_window.MAX_SECONDS
+    card = held.card_id
+    fresh = reaction_window.close_moment(
+        countered, f"{countered.round_number}|held|p1|{card}|restored"
+    )
+
+    card_hold.cancel_by_component(countered)
+
+    restored = countered.held_play
+    assert restored is not None and restored.counter is None
+    assert restored.closes_after == 5.0 + fresh
+    # The public maximum grows by the constant longest time, never by the draw (54.11).
+    assert restored.seconds == reaction_window.MAX_SECONDS + reaction_window.MAX_SECONDS
+    _, early = card_hold.try_release(countered, registry, "p1", now=NOW + 5.0 + fresh - 0.1)
+    assert early is False  # the second Sabotage has real time, not 0.1 s
+    done, released = card_hold.try_release(countered, registry, "p1", now=NOW + 5.0 + fresh + 0.1)
+    assert released is True and done.held_play is None
+
+
+def test_restored_window_public_max_does_not_reveal_the_draw(
+    registry: StaticDataRegistry,
+) -> None:
+    """Two restores with different secret draws show the same public maximum ("up to Ns" in the
+    banner), the secret moment never exceeds it, and "More time" keeps that true (54.11)."""
+    restored_states = []
+    seen_draws = set()
+    for seed in range(1, 40):
+        state = _held_industrial(registry)
+        state.rng_seed = seed
+        countered = card_hold.begin_counter(state, registry, "p2", "sabo1", {}, ["p1"], now=NOW)
+        held = countered.held_play
+        assert held is not None
+        held.opened_at = NOW
+        held.closes_after = 5.0
+        held.seconds = reaction_window.MAX_SECONDS
+        fresh = reaction_window.close_moment(
+            countered, f"{countered.round_number}|held|p1|{held.card_id}|restored"
+        )
+        card_hold.cancel_by_component(countered)
+        restored = countered.held_play
+        assert restored is not None and restored.closes_after is not None
+        assert restored.closes_after <= restored.seconds
+        if fresh in seen_draws:
+            continue
+        seen_draws.add(fresh)
+        restored_states.append(countered)
+        if len(restored_states) == 2:
+            break
+    assert len(restored_states) == 2 and len(seen_draws) == 2  # really different draws
+    first, second = (s.held_play for s in restored_states)
+    assert first is not None and second is not None
+    assert first.closes_after is not None and second.closes_after is not None
+    assert first.closes_after != second.closes_after  # the secret moments differ...
+    assert first.seconds == second.seconds  # ...the public maximum does not
+    moment_before = first.closes_after
+    extended = card_hold.ask_for_time(restored_states[0], "p2")
+    held_after = extended.held_play
+    assert held_after is not None and held_after.closes_after is not None
+    assert held_after.closes_after == moment_before + reaction_window.WAIT_EXTENSION_SECONDS
+    assert held_after.closes_after <= held_after.seconds
+
+
+def test_engine_held_release_closes_the_hold(registry: StaticDataRegistry) -> None:
+    """The engine path mirrors the HTTP release route: the hold closes, nothing else is written."""
     state = _held_industrial(registry)
     assert state.held_play is not None
-    prefs = state.players["p1"].private.reaction_prefs
-    prefs.afk_strikes = 2
-    prefs.responded = False
     ctx = EngineContext(registry=registry, grid=HexGrid(), now=NOW + WINDOW)
 
     after = apply_and_settle(state, ctx, HeldRelease(player_id="p1"))
 
     assert after.held_play is None  # the release really happened
-    prefs_after = after.players["p1"].private.reaction_prefs
-    assert (prefs_after.afk_strikes, prefs_after.responded) == (2, False)
 
 
 def test_core_try_release_wczesne_i_stale_klucz(registry: StaticDataRegistry) -> None:
@@ -508,7 +587,7 @@ def test_core_try_release_wczesne_i_stale_klucz(registry: StaticDataRegistry) ->
     assert held_state.held_play is not None
     key = card_hold.hold_key(held_state.held_play)
     untouched, released = card_hold.try_release(
-        held_state, registry, "p1", now=NOW + WINDOW - 1, key=key
+        held_state, registry, "p1", now=NOW + reaction_window.MIN_SECONDS - 1, key=key
     )
     assert released is False and untouched is held_state
     untouched, released = card_hold.try_release(
@@ -520,7 +599,7 @@ def test_core_try_release_wczesne_i_stale_klucz(registry: StaticDataRegistry) ->
     )
     assert released is True and done.held_play is None
     with pytest.raises(ValueError, match="still open"):
-        card_hold.release(held_state, registry, "p1", now=NOW + WINDOW - 1)
+        card_hold.release(held_state, registry, "p1", now=NOW + reaction_window.MIN_SECONDS - 1)
     # Attempt 2 nit: the raising wrapper names the stale case, not "still open".
     with pytest.raises(ValueError, match="does not match the open window"):
         card_hold.release(held_state, registry, "p1", now=NOW + WINDOW + 1, key="stale")
@@ -528,50 +607,8 @@ def test_core_try_release_wczesne_i_stale_klucz(registry: StaticDataRegistry) ->
         card_hold.release(done, registry, "p1", now=NOW + WINDOW + 1, key=key)
 
 
-# --- zatrzymanie zegara na czas zagrywania Sabotage ---------------------------------------------
-
-
 def _held_industrial(registry: StaticDataRegistry) -> GameState:
     card, planets = _industrial(registry)
     state = _state([card], ["sabo1"])
     _own(state, planets)
     return _play(state, registry, card)
-
-
-def test_freeze_zatrzymuje_zegar_a_unfreeze_wznawia_z_reszta_czasu(
-    registry: StaticDataRegistry,
-) -> None:
-    held = _held_industrial(registry)
-    frozen = card_hold.freeze(held, "p2", NOW + 2)
-    assert frozen.held_play is not None and frozen.held_play.frozen_by == "p2"
-    # Po upływie okna zatrzymane okno NIE wygasa (i nie da się go zwolnić).
-    assert not card_hold.expired(frozen.held_play, NOW + WINDOW + 20)
-    with pytest.raises(ValueError, match="still open"):
-        card_hold.release(frozen, registry, "p1", now=NOW + WINDOW + 20)
-    # Wznowienie po 20 s: do końca nadal zostaje tyle, ile zostało przy zatrzymaniu.
-    resumed = card_hold.unfreeze(frozen, "p2", NOW + 22)
-    assert resumed.held_play is not None and resumed.held_play.frozen_at is None
-    assert not card_hold.expired(resumed.held_play, NOW + 22 + WINDOW - 2 - 0.5)
-    assert card_hold.expired(resumed.held_play, NOW + 22 + WINDOW - 2)
-
-
-def test_freeze_tylko_dla_uprawnionego_i_porzucone_zatrzymanie_wygasa(
-    registry: StaticDataRegistry,
-) -> None:
-    held = _held_industrial(registry)
-    with pytest.raises(ValueError, match="cannot respond"):
-        card_hold.freeze(held, "p3", NOW + 1)
-    frozen = card_hold.freeze(held, "p2", NOW + 1)
-    assert frozen.held_play is not None
-    assert card_hold.expired(frozen.held_play, NOW + 1 + card_hold.FREEZE_MAX_SECONDS)
-    # Cudze wznowienie nic nie zmienia.
-    assert card_hold.unfreeze(frozen, "p3", NOW + 5).held_play.frozen_at is not None  # type: ignore[union-attr]
-
-
-def test_sabotage_zamyka_zatrzymanie(registry: StaticDataRegistry) -> None:
-    held = _held_industrial(registry)
-    frozen = card_hold.freeze(held, "p2", NOW + 1)
-    assert frozen.held_play is not None
-    # Anulowanie przez Sabotage kończy okno razem z zatrzymaniem.
-    after, _ = action_cards.play_action_card(frozen, registry, "p2", "sabo1", {}, now=NOW + 3)
-    assert after.held_play is None

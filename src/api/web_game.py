@@ -12,6 +12,7 @@ from src.core import (
     faction_components,
     invasion,
     reaction_prefs,
+    reaction_window,
     rules_hooks,
     strategy_phase,
     tactical,
@@ -289,7 +290,6 @@ def _reaction_prefs(
         "options": _reaction_options(state, player, registry),
         "onlyInvolved": prefs.only_involved,
         "mutedCards": list(prefs.muted_cards),
-        "afk": reaction_prefs.is_afk(state, player.player_id),
         "windowComponents": _window_components(state, player, registry),
         "mutedComponents": {
             key: declaration.until
@@ -326,9 +326,13 @@ def _reaction_pause(state: GameState) -> dict[str, Any] | None:
         "strategyAbility": pause.strategy_ability,
         "cardOwnerId": pause.card_owner,
         "openedAt": pause.opened_at,
-        "pauseSeconds": pause.seconds,
+        # The longest possible time ("More time" included); None = no time limit (54.11). The
+        # real close moment is secret and never leaves the server.
+        "pauseSeconds": None if reaction_window.unlimited(state) else pause.seconds,
         "eligible": list(pause.eligible),
         "passed": [pid for pid in pause.passed if pid],
+        # Who clicked Pass themselves (at most the viewer): the others may still click it.
+        "answered": [pid for pid in pause.answered if pid],
         "extensions": len(pause.extended_by),
         "askedForTime": [pid for pid in pause.extended_by if pid],
     }
@@ -385,14 +389,14 @@ def _held_play(state: GameState, registry: StaticDataRegistry) -> dict[str, Any]
         "cardName": (card.name if card is not None and card.name else held.card_id),
         "text": " ".join(card.texts.values()) if isinstance(card, ActionCardDef) else "",
         "openedAt": held.opened_at,
-        "holdSeconds": held.seconds,
+        "restores": held.restores,
+        "holdSeconds": None if reaction_window.unlimited(state) else held.seconds,
         "eligible": list(held.eligible),
         # Projekcja: najwyżej patrzący (pasy są prywatne, RULES.md 54.11).
         "passed": [pid for pid in held.passed if pid],
+        "answered": [pid for pid in held.answered if pid],
         "extensions": len(held.extended_by),
         "askedForTime": [pid for pid in held.extended_by if pid],
-        # Zegar zatrzymany: ktoś zagrywa Sabotage (anonimowo - bez informacji kto).
-        "frozen": held.frozen_at is not None,
         "eligibleColors": [c for pid in held.eligible if (c := _color_of(state, pid))],
         # Sabotage na tę kartę czekające na Instinct Training (RULES.md 62.9) albo None.
         "counter": _held_counter(state, registry),
@@ -613,12 +617,6 @@ def _build_game_state(
         "reactionPause": _reaction_pause(state),
         # Prywatne kolejki zagrań z pauzy ochronnej (RULES.md 54.17): tylko wpisy patrzącego.
         "queuedPlays": _queued_plays(state, registry),
-        # Długość okien reakcji ustawiona przez hosta (RULES.md 54.11).
-        "reactionWindowSeconds": state.reaction_window_seconds,
-        # Separate, shorter pause after a strategy card is played (2026-12-05).
-        "strategyReactionSeconds": state.strategy_reaction_seconds,
-        # „Quick windows” hosta (RULES.md 54.12): okno kończy się, gdy wszyscy spasowali.
-        "quickReactionWindows": state.quick_reaction_windows,
         # Queued strategy card secondaries (RULES.md 30.13): who queued is public, what - only
         # for the player themselves (the state is already projected).
         "secondaryQueue": {
@@ -629,7 +627,6 @@ def _build_game_state(
             }
             for pid, q in state.secondary_queue.items()
         },
-        "reactionJitterSeconds": state.reaction_jitter_seconds,
         # Stoły transakcji (RULES.md 47.1c): JAWNE tylko pary i Ready; zawartość daje
         # ``GET /transactions/state`` samym stronom.
         "transactionTables": [

@@ -628,9 +628,9 @@ export function BattleCenter({
                 className={buttonClass("default", "lg", styles.sustainNowBtn)}
                 disabled={busy}
                 onClick={onSustainNow}
-                title="Use this ship's Sustain Damage now - the other hits are assigned after reactions (Direct Hit)"
+                title="This ship sustains now. The others may answer with Direct Hit before you assign the remaining hits."
               >
-                <IconShield size={16} aria-hidden="true" /> Sustain now
+                <IconShield size={16} aria-hidden="true" /> Use one shield and wait
               </button>
             )}
           </div>

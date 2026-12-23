@@ -24,7 +24,6 @@ from pathlib import Path
 
 from src.api.routers.tactical import MOVE_LABEL_PREFIX
 from src.core.hold_rewind import REWIND_LABEL_PREFIX
-from src.core.reaction_prefs import PRESENCE_LABEL
 from src.core.step_settle import LIMITS_EXEMPT_LABELS
 
 API = Path(__file__).resolve().parents[1] / "src" / "api"
@@ -63,14 +62,12 @@ SETTLED: set[str] = {
     "determinize",  # bot determinization settles riders after a foreign offer (T-0780)
     "game:new",
     "reaction-pause:release",
-    PRESENCE_LABEL,
     # Action cards / held-play window.
     "action-card:",
     "action-card:discard-excess:",
     "action-card:held-pass",
     "action-card:reveal",
-    "reaction-freeze",
-    "reaction-unfreeze",
+    "reaction-pause:pass",  # public form of the pass/queued-play label (settle_labels)
     "reaction-wait",
     # Board edits that DO settle (units/CC slots changed through a legal core call).
     "capacity:",
@@ -179,12 +176,8 @@ SETTLED: set[str] = {
     "transaction-table:",
     "reaction-settings:auto-pass",
     "reaction-settings:boosts",
-    "reaction-settings:jitter",
     "reaction-settings:prefs",
-    "reaction-settings:quick:",
-    "reaction-settings:strategy-window:",
     "reaction-settings:watch",
-    "reaction-settings:window:",
     "relic:",
     "relic:forge:",
     "tactical:end",
@@ -194,7 +187,6 @@ SETTLED: set[str] = {
 
 _NAMES = {
     "MOVE_LABEL_PREFIX": MOVE_LABEL_PREFIX,
-    "reaction_prefs.PRESENCE_LABEL": PRESENCE_LABEL,
     "hold_rewind.REWIND_LABEL_PREFIX": f"{REWIND_LABEL_PREFIX}:",
     "REWIND_LABEL_PREFIX": f"{REWIND_LABEL_PREFIX}:",
 }

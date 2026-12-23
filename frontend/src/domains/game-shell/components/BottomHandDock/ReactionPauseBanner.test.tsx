@@ -1,10 +1,12 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { StrictMode } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PendingWindow, QueuedPlayData, ReactionPauseData } from "@/entities/data/types";
 import { ReactionPauseBanner } from "./ReactionPauseBanner";
 
 const pauseRef: { current: ReactionPauseData | null } = { current: null };
+const heldRef: { current: { cardId: string } | null } = { current: null };
 const queuedRef: { current: QueuedPlayData[] } = { current: [] };
 const windowRef: { current: PendingWindow | null } = { current: null };
 const offersRef: { current: { id: string; playerId: string; mandatory: boolean; label: string }[] } = {
@@ -16,6 +18,7 @@ vi.mock("@/api/useGameState", () => ({
   useGameState: () => ({
     data: {
       reactionPause: pauseRef.current,
+      heldPlay: heldRef.current,
       queuedPlays: queuedRef.current,
       pendingWindow: windowRef.current,
       pendingOffers: offersRef.current,
@@ -44,16 +47,18 @@ const pause = (over: Partial<ReactionPauseData> = {}): ReactionPauseData => ({
   ...over,
 });
 
-const show = (viewer: string | null, onNeedHand = vi.fn()) =>
-  render(
-    <MemoryRouter>
-      <ReactionPauseBanner viewerId={viewer} onNeedHand={onNeedHand} />
-    </MemoryRouter>,
-  );
+const banner = (viewer: string | null, onNeedHand = vi.fn(), playing = false) => (
+  <MemoryRouter>
+    <ReactionPauseBanner viewerId={viewer} onNeedHand={onNeedHand} playing={playing} />
+  </MemoryRouter>
+);
+const show = (viewer: string | null, onNeedHand = vi.fn()) => render(banner(viewer, onNeedHand));
+const sent = (action: string) => post.mock.calls.filter(([a]) => a === action).length;
 
 describe("ReactionPauseBanner (RULES.md 54.10–54.11)", () => {
   beforeEach(() => {
     post.mockReset();
+    heldRef.current = null;
     pauseRef.current = null;
     queuedRef.current = [];
     windowRef.current = null;
@@ -73,14 +78,14 @@ describe("ReactionPauseBanner (RULES.md 54.10–54.11)", () => {
     expect(screen.queryByRole("list", { name: "Recent activity" })).toBeNull();
   });
 
-  it("pytany gracz widzi okno, licznik i Pass; ręka się rozwija", () => {
+  it("pytany gracz widzi okno, najdłuższy czas i Pass; ręka się rozwija", () => {
     pauseRef.current = pause();
     const onNeedHand = vi.fn();
     show("p1", onNeedHand);
     expect(screen.getByRole("status", { name: "Reaction window" })).toHaveTextContent(
       "After an agenda is revealed",
     );
-    expect(screen.getByLabelText("Seconds left")).toHaveTextContent("10s");
+    expect(screen.getByText("up to 10 s")).toBeTruthy();
     expect(onNeedHand).toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Pass" }));
     expect(post).toHaveBeenCalledWith("pass", "p1");
@@ -100,11 +105,11 @@ describe("ReactionPauseBanner (RULES.md 54.10–54.11)", () => {
     // Neutral waiting surface (T-0334): no eligible player is listed as still to act.
     expect(banner).not.toHaveTextContent("p1");
     expect(banner).not.toHaveTextContent("p3");
-    expect(screen.getByLabelText("Seconds left")).toHaveTextContent("10s");
+    expect(screen.getByText("up to 10 s")).toBeTruthy();
   });
 
   it("gracz, który spasował: bez Pass i bez rozwijania ręki, ale z More time i bez mechanizmu w tekście", () => {
-    pauseRef.current = pause({ passed: ["p3"] });
+    pauseRef.current = pause({ passed: ["p3"], answered: ["p3"] });
     const onNeedHand = vi.fn();
     show("p3", onNeedHand);
     expect(onNeedHand).not.toHaveBeenCalled();
@@ -114,14 +119,108 @@ describe("ReactionPauseBanner (RULES.md 54.10–54.11)", () => {
     expect(banner).toHaveTextContent("You've passed");
     expect(banner).not.toHaveTextContent("no card in your hand");
     expect(banner).not.toHaveTextContent("engine passes for you");
-    expect(screen.getByLabelText("Seconds left")).toHaveTextContent("10s");
+    expect(screen.getByText("up to 10 s")).toBeTruthy();
+  });
+
+  it("gracz, za którego spasował silnik: ręka się nie rozwija, ale może kliknąć Pass", () => {
+    pauseRef.current = pause({ passed: ["p3"], answered: [] });
+    const onNeedHand = vi.fn();
+    show("p3", onNeedHand);
+    expect(onNeedHand).not.toHaveBeenCalled();
+    expect(screen.getByRole("status", { name: "Reaction window" })).toHaveTextContent(
+      "The game has passed for you",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Pass" }));
+    expect(post).toHaveBeenCalledWith("pass", "p3");
+  });
+
+  it("solo: no time limit, no clock and no More time", () => {
+    pauseRef.current = pause({ pauseSeconds: null });
+    show("p1");
+    expect(screen.queryByText(/up to/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "+10s" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Pass" })).toBeTruthy();
+  });
+
+  it("asks the server once a second whether the window is over, also in StrictMode", () => {
+    vi.useFakeTimers();
+    try {
+      pauseRef.current = pause();
+      const view = render(<StrictMode>{banner("p1")}</StrictMode>);
+      expect(sent("release")).toBe(0);
+      act(() => void vi.advanceTimersByTime(3000));
+      expect(sent("release")).toBe(3);
+      // Alone against bots the window waits for the viewer: nothing to ask until they pass.
+      post.mockReset();
+      pauseRef.current = pause({ pauseSeconds: null });
+      view.rerender(<StrictMode>{banner("p1")}</StrictMode>);
+      act(() => void vi.advanceTimersByTime(3000));
+      expect(sent("release")).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("picking up a card asks for more time by itself, once per window", () => {
+    pauseRef.current = pause();
+    const view = render(<StrictMode>{banner("p1")}</StrictMode>);
+    const pickUp = (playing: boolean) =>
+      view.rerender(<StrictMode>{banner("p1", vi.fn(), playing)}</StrictMode>);
+    expect(sent("wait")).toBe(0);
+    pickUp(true);
+    pickUp(false);
+    pickUp(true);
+    expect(sent("wait")).toBe(1);
+    pickUp(false);
+    pauseRef.current = pause({ openedAt: 200 }); // the same window opens again
+    pickUp(true);
+    expect(sent("wait")).toBe(2);
+  });
+
+  it("while a Sabotage hold is open the pause more-time is not asked (it would 422), then it is", () => {
+    pauseRef.current = pause();
+    heldRef.current = { cardId: "sabo1" };
+    const view = render(banner("p1", vi.fn(), true));
+    expect(sent("wait")).toBe(0);
+    heldRef.current = null; // the hold is over; the player is still playing their card
+    view.rerender(banner("p1", vi.fn(), true));
+    expect(sent("wait")).toBe(1);
+  });
+
+  it("no release probe while a Sabotage hold is open (the route is gated); probes resume after", () => {
+    vi.useFakeTimers();
+    try {
+      pauseRef.current = pause();
+      heldRef.current = { cardId: "sabo1" };
+      const view = render(banner("p2"));
+      act(() => void vi.advanceTimersByTime(3000));
+      expect(sent("release")).toBe(0);
+      heldRef.current = null;
+      view.rerender(banner("p2"));
+      act(() => void vi.advanceTimersByTime(2000));
+      expect(sent("release")).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not ask for more time in solo, for a player who is not asked, or a second time", () => {
+    for (const [viewer, over] of [
+      ["p1", { pauseSeconds: null }],
+      ["p2", {}],
+      ["p1", { askedForTime: ["p1"] }],
+    ] as const) {
+      pauseRef.current = pause(over as Partial<ReactionPauseData>);
+      render(banner(viewer, vi.fn(), true)).unmount();
+    }
+    expect(sent("wait")).toBe(0);
   });
 
   it("More time raz na okno", () => {
     pauseRef.current = pause({ askedForTime: ["p1"], pauseSeconds: 14, extensions: 1 });
     show("p1");
     expect(screen.getByRole("button", { name: "+10s" })).toBeDisabled();
-    expect(screen.getByLabelText("Seconds left")).toHaveTextContent("14s");
+    expect(screen.getByText("up to 14 s")).toBeTruthy();
   });
 
   it("pauza karty strategii: kto zagrał, jaka karta i obie zdolności", () => {

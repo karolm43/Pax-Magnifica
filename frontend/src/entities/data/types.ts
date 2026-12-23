@@ -626,16 +626,8 @@ export type GameState = {
    * never reach web-data, so this is empty for everyone else.
    */
   queuedPlays?: QueuedPlayData[];
-  /** Stała długość okien reakcji w s ustawiona przez hosta (RULES.md 54.11). */
-  reactionWindowSeconds?: number;
-  /** Separate, shorter pause after a strategy card is played (user decision 2026-12-05). */
-  strategyReactionSeconds?: number;
-  /** „Quick windows” hosta (RULES.md 54.12): okno kończy się, gdy wszyscy spasowali. */
-  quickReactionWindows?: boolean;
   /** Who queued a strategy card secondary decision (RULES.md 30.13). */
   secondaryQueue?: Record<string, QueuedSecondary>;
-  /** „Bluff jitter” (s) przy „Quick windows”; 0 = wyłączony. */
-  reactionJitterSeconds?: number;
   /** Stoły transakcji (RULES.md 47.1b) — jawne pary, Ready i skrót zawartości (bez treści). */
   transactionTables?: {
     opener: string;
@@ -1079,17 +1071,19 @@ export type HeldPlayData = {
   cardName: string;
   text: string;
   openedAt: number;
-  /** Stała długość okna w s (ustawienie hosta + „More time”, RULES.md 54.11). */
-  holdSeconds: number;
+  /** How often a waiting Sabotage was cancelled and the window restored: a new client window each time (54.11). */
+  restores?: number;
+  /** Longest possible time of the window in s, "More time" included; null = no limit (54.11). */
+  holdSeconds: number | null;
   eligible: string[];
   /** Prywatne: najwyżej patrzący (silnik pasuje sam za graczy bez Sabotage). */
   passed: string[];
+  /** The viewer's own id, once they clicked Pass themselves (the engine's pass is not one). */
+  answered?: string[];
   /** Ile razy ktoś poprosił o więcej czasu (anonimowo). */
   extensions?: number;
   /** Czy patrzący już prosił o czas (tylko jego id). */
   askedForTime?: string[];
-  /** Zegar zatrzymany: ktoś zagrywa Sabotage (anonimowo). */
-  frozen?: boolean;
   /** Sabotage na tę kartę czekające na Instinct Training (RULES.md 62.9). */
   counter?: { playerId: string; playerColor?: string; cardId: string; cardName: string } | null;
 };
@@ -1129,12 +1123,14 @@ export type ReactionPauseData = {
   /** Strategic action only: holder of the strategy card (the owner a follower follows). */
   cardOwnerId?: string | null;
   openedAt: number;
-  /** Stała długość okna w s (ustawienie hosta + „More time”, RULES.md 54.11). */
-  pauseSeconds: number;
+  /** Longest possible time of the window in s, "More time" included; null = no limit (54.11). */
+  pauseSeconds: number | null;
   /** Id graczy (jak ``actor_id``) uprawnionych wg informacji jawnej. */
   eligible: string[];
   /** Prywatne: najwyżej patrzący (silnik pasuje sam za graczy bez pasującej karty). */
   passed: string[];
+  /** The viewer's own id, once they clicked Pass themselves (the engine's pass is not one). */
+  answered?: string[];
   /** Ile razy ktoś poprosił o więcej czasu (anonimowo). */
   extensions?: number;
   /** Czy patrzący już prosił o czas (tylko jego id). */
@@ -1740,8 +1736,6 @@ export type ReactionPrefsData = {
   mutedComponents?: Record<string, PassDuration>;
   /** Komponenty/agenci z oknem użycia TERAZ (cel „Pass this round”); puste poza oknem/walką. */
   windowComponents?: { key: string; name: string }[];
-  /** Silnik pasuje za gracza po kilku oknach bez reakcji; dowolna akcja go przywraca. */
-  afk?: boolean;
   /** Categories whose pre-pass lapses when another player makes a move (RULES.md 54.13). */
   unlessChanges?: ReactionCategory[];
   /** Pre-passes the engine cancelled because something changed (who did what). */

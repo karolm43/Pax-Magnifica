@@ -25,7 +25,6 @@ from src.core import (
     battle,
     bot_seat,
     card_amounts,
-    card_hold,
     fleet_pool,
     game_setup,
     hand_limit,
@@ -35,7 +34,6 @@ from src.core import (
     offer_inputs,
     payment,
     queued_plays,
-    reaction_pause,
     reaction_window,
     rules_hooks,
     strategic_action,
@@ -179,25 +177,17 @@ def _law_token_spends(s: GameState, ctx: EngineContext, pid: str) -> list[Action
     return result
 
 
-def _release_due(window: HeldPlay | ReactionPause, now: float, state: GameState) -> bool:
+def _release_due(state: GameState, window: HeldPlay | ReactionPause, now: float) -> bool:
     """True when core would accept a release of ``window`` at ``now`` (attempt 9/fix 3).
 
-    The projected view redacts the bluff ``closes_after``, so the exact bound is not
-    computable from the view alone - but its public lower bound is: a bluff early-close
-    moment is at least ``BLUFF_MIN_FRACTION`` of the jitter after opening (and at most
-    ``seconds``). Offer the release only at/after that lower bound (core remains the
-    arbiter; simulations that jump their clock to the true end pass it immediately,
-    while coarse-clock drivers never enumerate inside the uncertain interval).
+    The projected view hides the secret close moment of a network window, so only its public
+    lower bound is known: the shortest time any window lasts. Core remains the arbiter.
     """
-    if reaction_window.expired(window, now):
+    if reaction_window.expired(state, window, now):
         return True
-    if not (state.quick_reaction_windows and float(state.reaction_jitter_seconds) > 0):
+    if reaction_window.unlimited(state):
         return False
-    lower = window.opened_at + min(
-        float(window.seconds),
-        reaction_window.BLUFF_MIN_FRACTION * float(state.reaction_jitter_seconds),
-    )
-    return now >= lower
+    return now >= window.opened_at + reaction_window.COMBAT_MIN_SECONDS
 
 
 def _legal_actions(obs: Observation, ctx: EngineContext, scan: lc.Scan) -> list[Action]:
@@ -207,24 +197,24 @@ def _legal_actions(obs: Observation, ctx: EngineContext, scan: lc.Scan) -> list[
         return []
     if s.setup is not None:
         return _setup(s, pid, ctx)
-    # Okna o stałej długości (RULES.md 54.11): po czasie każdy może je zamknąć; przed - pas
-    # (boty i tak pasuje silnik przy otwarciu), poza tym czekamy.
+    # Okna reakcji (RULES.md 54.11): po czasie każdy może je zamknąć; przed - pas, poza tym
+    # czekamy.
     if s.held_play is not None:
-        if card_hold.expired(s.held_play, obs.now):
+        if reaction_window.expired(s, s.held_play, obs.now):
             return [act.HeldRelease(player_id=pid)]
-        if card_hold.can_respond(s.held_play, pid):
+        if lsoc.may_pass(s, s.held_play, pid):
             return [act.HeldPass(player_id=pid)]
         # Attempt 9/fix 3: release only when core would accept it (see ``_release_due``)
         # and only to a seat that already answered (eligible + passed) - never the holder.
         if (
             pid in s.held_play.eligible
             and pid in s.held_play.passed
-            and _release_due(s.held_play, obs.now, s)
+            and _release_due(s, s.held_play, obs.now)
         ):
             return [act.HeldRelease(player_id=pid)]
         return []
     if s.reaction_pause is not None:
-        if reaction_pause.expired(s.reaction_pause, obs.now):
+        if reaction_window.expired(s, s.reaction_pause, obs.now):
             return [act.ReactionPauseRelease(player_id=pid)]
         # Attempt 7/fix 1, narrowed attempt 8/fix 1: a pending REACTION window whose
         # responder is THIS seat must still be answerable while a protective pause stands
@@ -251,7 +241,7 @@ def _legal_actions(obs: Observation, ctx: EngineContext, scan: lc.Scan) -> list[
                 not acts
                 and pid in s.reaction_pause.eligible
                 and pid in s.reaction_pause.passed
-                and _release_due(s.reaction_pause, obs.now, s)
+                and _release_due(s, s.reaction_pause, obs.now)
             ):
                 return [act.ReactionPauseRelease(player_id=pid)]
             return acts

@@ -7,6 +7,7 @@ import type { ActivityFeed } from "@/api/useBoardEditor";
 import type { GameState, HeldPlayData } from "@/entities/data/types";
 import { useSettingsStore } from "@/state/appStore";
 import type { ActivityContext } from "../ActivityPanel/describeActivity";
+import { postHeld } from "@/api/useActionCard";
 import { HeldPlayBanner } from "./HeldPlayBanner";
 
 const ctx: ActivityContext = {
@@ -69,10 +70,10 @@ const feed: ActivityFeed = {
   current_seq: null,
 };
 
-function show(viewer: string | null = "p1") {
+function show(viewer: string | null = "p1", playing = false) {
   return render(
     <MemoryRouter>
-      <HeldPlayBanner viewerId={viewer} onNeedHand={vi.fn()} />
+      <HeldPlayBanner viewerId={viewer} onNeedHand={vi.fn()} playing={playing} />
     </MemoryRouter>,
   );
 }
@@ -83,6 +84,61 @@ describe("HeldPlayBanner (T-0517)", () => {
     useSettingsStore.getState().updateSettings({ showRecentActivity: false });
     gameRef.current = { heldPlay: heldPlay() } as GameState;
     feedRef.current = feed;
+    vi.mocked(postHeld).mockClear();
+  });
+
+  it("dragging Sabotage asks for more time once and never stops a clock (54.11)", () => {
+    show("p1", true);
+    expect(vi.mocked(postHeld).mock.calls).toEqual([["wait", "p1"]]);
+  });
+
+  it("solo: no time limit and no More time", () => {
+    gameRef.current = { heldPlay: heldPlay({ holdSeconds: null }) } as GameState;
+    show("p1", true);
+    expect(screen.queryByText(/up to/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "+10s" })).toBeNull();
+    expect(postHeld).not.toHaveBeenCalled();
+  });
+
+  it("the release probe is claimed by the viewer, not the card owner", () => {
+    vi.useFakeTimers();
+    try {
+      const owner = heldPlay().playerId; // "p2" played the card; the viewer is p1
+      show("p1");
+      vi.advanceTimersByTime(1000);
+      const release = vi.mocked(postHeld).mock.calls.find(([action]) => action === "release");
+      expect(release?.[1]).toBe("p1");
+      expect(release?.[1]).not.toBe(owner);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a restored window (Sabotage cancelled) is a new window: automatic More time asks again", () => {
+    const showRestores = (restores: number) => {
+      gameRef.current = { heldPlay: heldPlay({ restores }) } as GameState;
+      return show("p1", true);
+    };
+    const view = showRestores(0);
+    expect(postHeld).toHaveBeenCalledTimes(1);
+    expect(postHeld).toHaveBeenCalledWith("wait", "p1");
+    vi.mocked(postHeld).mockClear();
+    // Same card, same opening time, one restore more: still playing -> asks again (the fresh
+    // window's "More time" was already used before the restore, in the previous window).
+    gameRef.current = { heldPlay: heldPlay({ restores: 1, askedForTime: [] }) } as GameState;
+    view.rerender(
+      <MemoryRouter>
+        <HeldPlayBanner viewerId="p1" onNeedHand={vi.fn()} playing />
+      </MemoryRouter>,
+    );
+    expect(postHeld).toHaveBeenCalledWith("wait", "p1");
+  });
+
+  it("a player the engine passed for may still click Pass", () => {
+    gameRef.current = { heldPlay: heldPlay({ passed: ["p1"], answered: [] }) } as GameState;
+    show();
+    fireEvent.click(screen.getByRole("button", { name: "Pass" }));
+    expect(postHeld).toHaveBeenCalledWith("pass", "p1");
   });
 
   it("'What just happened': the toggle expands and collapses the recent list", () => {

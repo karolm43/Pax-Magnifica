@@ -1,10 +1,10 @@
-"""Hold-play: zagrana karta akcji czeka stały czas na ewentualne Sabotage (RULES.md 53.6, 54.11).
+"""Hold-play: zagrana karta akcji czeka na ewentualne Sabotage (RULES.md 53.6, 54.11).
 
 Gdy ktoś zagrywa kartę akcji (ACTION albo reakcję), a inny gracz MÓGŁBY odpowiedzieć Sabotage, efekt
 karty nie wykonuje się od razu: karta wychodzi z ręki na stół (``GameState.held_play``), reszta gry
-stoi, a uprawnieni mogą zagrać Sabotage (przeciągnięciem) albo spasować. Efekt wykonuje się po
-upływie stałego czasu okna (ustawienie hosta, ``reaction_window``), albo karta jest anulowana. Pasy
-nie skracają okna; silnik sam pasuje za graczy bez zagrywalnego Sabotage (54.11).
+stoi, a uprawnieni mogą zagrać Sabotage (przeciągnięciem) albo spasować. Efekt wykonuje się, gdy
+okno się skończy (``reaction_window``, 54.11), albo karta jest anulowana. Silnik sam pasuje za
+graczy bez zagrywalnego Sabotage.
 
 **Filtr jawny (43.4 pkt 5).** O tym, czy okno w ogóle się otworzy, decydują WYŁĄCZNIE informacje
 jawne: czy w grze jest talia kart akcji, czy nie wszystkie Sabotage leżą na stosie odrzuconych i
@@ -22,7 +22,6 @@ from typing import Any
 
 from src.core import (
     action_budget,
-    bot_seat,
     card_draw,
     reaction_prefs,
     reaction_window,
@@ -33,8 +32,6 @@ from src.core.messages import UNKNOWN_PLAYER_MESSAGE
 from src.core.registry import StaticDataRegistry
 
 SABOTAGE_IDS: tuple[str, ...] = ("sabo1", "sabo2", "sabo3", "sabo4")
-# Najdłuższe zatrzymanie zegara na czas zagrywania Sabotage (porzucone zagranie nie blokuje gry).
-FREEZE_MAX_SECONDS = 60.0
 
 
 def is_sabotage(card_id: str) -> bool:
@@ -142,8 +139,8 @@ def begin(
     """Kładzie kartę na stole: wyjmuje ją z ręki i otwiera ``held_play`` (nowy stan).
 
     Legalność zagrania i walidację parametrów robi wołający (``action_cards``); tu tylko mechanika.
-    Okno trwa stały czas (``reaction_window``); silnik od razu pasuje za uprawnionych bez
-    zagrywalnego Sabotage, za botów i za graczy z „Skip all reactions” (54.11, lista prywatna).
+    Silnik od razu pasuje za uprawnionych bez zagrywalnego Sabotage, za pasywne boty i za graczy
+    z „Skip all reactions” (54.11, lista prywatna).
 
     Raises:
         ValueError: Okno już trwa albo karty nie ma w ręce.
@@ -164,13 +161,12 @@ def begin(
         eligible=list(eligible),
         is_action=is_action,
         window=dict(window) if window is not None else None,
-        seconds=float(reaction_window.window_seconds(new_state)),
         involved=_involved(new_state, player_id, params, eligible),
         queued_pause_key=queued_pause_key,
     )
-    _auto_pass(new_state, registry)
-    # „Quick windows” (54.12): wszyscy spasowali już przy otwarciu - karta rozstrzyga się od razu.
-    return reaction_window.settle_quick(new_state, registry)
+    _open(new_state, registry)
+    # Solo: nobody can answer - the card resolves at once.
+    return reaction_window.settle_answered(new_state, registry)
 
 
 def _involved(
@@ -182,20 +178,20 @@ def _involved(
     )
 
 
-def _auto_pass(state: GameState, registry: StaticDataRegistry) -> None:
-    """Auto-pas silnika w oknie Sabotage (54.11-54.12; MUTUJE ``state.held_play``)."""
+def _open(state: GameState, registry: StaticDataRegistry) -> None:
+    """Auto-passes and the clock of a Sabotage window that starts now (54.11; MUTATES)."""
     held = state.held_play
     assert held is not None
     held.passed = reaction_window.auto_passers(
         state, registry, held.eligible, category=reaction_prefs.SABOTAGE, involved=held.involved
     )
-    # Bluff auto-pass (54.13): auto-passes land at random private moments, not at 0.0 s.
-    reaction_window.schedule_auto_passes(state, held, held.passed, hold_key(held))
-    reaction_prefs.window_opened(state, held.eligible)
+    # Not ``hold_key``: it carries the wall clock, and a replayed step must give the same window.
+    player_id, card_id = target_of(held)
+    reaction_window.start_clock(state, held, f"{state.round_number}|held|{player_id}|{card_id}")
 
 
 def hold_key(held: HeldPlay) -> str:
-    """Klucz okna Sabotage (bluff auto-pass i „Quick windows”)."""
+    """Klucz okna Sabotage (the client's ``release`` names it)."""
     return f"{held.player_id}|{held.card_id}|{held.opened_at}"
 
 
@@ -233,21 +229,13 @@ def begin_counter(
         held_eligible=list(current.eligible), held_passed=list(current.passed),
     )
     current.opened_at = float(now)
-    current.frozen_at = None
-    current.frozen_by = None
-    current.seconds = float(reaction_window.window_seconds(new_state))
     current.eligible = list(eligible)
     current.passed = []
-    # T-0338: the counter window is a NEW window (new ``hold_key`` via the reset
-    # ``opened_at``) - drop the original window's bluff schedule and early-close
-    # moment so ``settle_quick`` for the counter never reads a stale moment from
-    # the pre-counter key. The restored window re-schedules on cancel (below).
-    current.auto_pass_at = {}
-    current.closes_after = None
+    current.answered = []
     current.extended_by = []
     current.involved = _involved(new_state, player_id, params, list(eligible))
-    _auto_pass(new_state, registry)
-    return reaction_window.settle_quick(new_state, registry)
+    _open(new_state, registry)
+    return reaction_window.settle_answered(new_state, registry)
 
 
 def target_of(held: HeldPlay) -> tuple[str, str]:
@@ -273,47 +261,24 @@ def cancel_by_component(state: GameState) -> None:
         held.counter = None
         held.eligible = list(counter.held_eligible)
         held.passed = list(counter.held_passed)
-        # T-0338: the restored passes keep their bluff moment under the NEW hold key
-        # (``hold_key`` reads the counter window's ``opened_at``) - clear the counter
-        # window's schedule and early-close moment first, so no stale moment from
-        # the counter (or pre-counter) key survives the cancel. Scheduling lands the
-        # eventual close at a deterministic bluff moment (seed/key/player only),
-        # never at 0.0 s.
-        # Attempt 2 (provenance): schedule only the restored ENGINE auto-passes -
-        # re-derived as in the settings router (autonomous bot seats answering
-        # through the engine, plus the engine's auto-passers for the restored
-        # window, re-derived with the bound registry and this hold's own involved
-        # list). A pass a person clicked in the original window gets no moment,
-        # so an all-manual restored window keeps its instant-close semantics
-        # (RULES.md 54.13). Without a bound registry only the bot-seat provenance
-        # is available - the safe side (no moment is invented for a manual pass).
-        held.auto_pass_at = {}
-        held.closes_after = None
-        engine = {pid for pid in held.passed if bot_seat.autonomous(state.players.get(pid))}
-        registry = rules_hooks.bound_registry()
-        if registry is not None:
-            restored_involved = _involved(state, held.player_id, held.params, held.eligible)
-            # As in the settings router: re-derive with ``passed`` temporarily
-            # cleared - playability otherwise reports every recorded passer as
-            # "nothing playable" (already answered), misclassifying manual
-            # passes as engine auto-passes.
-            saved_passed = held.passed
-            held.passed = []
-            try:
-                engine.update(
-                    reaction_window.auto_passers(
-                        state,
-                        registry,
-                        held.eligible,
-                        category=reaction_prefs.SABOTAGE,
-                        involved=restored_involved,
-                    )
-                )
-            finally:
-                held.passed = saved_passed
-        reaction_window.schedule_auto_passes(
-            state, held, [pid for pid in held.passed if pid in engine], hold_key(held)
-        )
+        held.answered = []
+        held.extended_by = []
+        held.restores += 1  # a new window for the client (its key includes ``restores``)
+        # A fresh secret time for the restored window (54.11): the counter window's remaining
+        # time could be a fraction of a second. Deterministic from the restored window's own
+        # key, like every close moment. The PUBLIC maximum grows by the constant longest time,
+        # never by the draw - the banner's "up to Ns" must not reveal it. Solo has no clock.
+        if not reaction_window.unlimited(state):
+            player_id, card_id = target_of(held)
+            fresh_key = f"{state.round_number}|held|{player_id}|{card_id}|restored"
+            fresh = reaction_window.close_moment(state, fresh_key)
+            public_max = (
+                reaction_window.COMBAT_MAX_SECONDS
+                if state.active_combat is not None
+                else reaction_window.MAX_SECONDS
+            )
+            held.closes_after = float(held.closes_after or held.seconds) + fresh
+            held.seconds = float(held.seconds) + public_max
         card_draw.return_table_card_to_hand(state, counter.player_id, counter.card_id)
         card_draw.discard_specific_action_cards(state, counter.player_id, [counter.card_id])
         return
@@ -329,58 +294,6 @@ def _held(state: GameState) -> HeldPlay:
     return state.held_play
 
 
-def expired(held: HeldPlay, now: float) -> bool:
-    """Czy minął stały czas okna (z „More time”).
-
-    Zatrzymane okno (:func:`freeze`) nie upływa, dopóki nie minie ``FREEZE_MAX_SECONDS`` -
-    wtedy zwalnia się samo, żeby porzucone zagranie nie zablokowało gry.
-    """
-    if held.frozen_at is not None:
-        return now - held.frozen_at >= FREEZE_MAX_SECONDS
-    return reaction_window.expired(held, now)
-
-
-def freeze(state: GameState, actor_id: str, now: float) -> GameState:
-    """Zatrzymuje zegar okna, gdy uprawniony gracz zagrywa Sabotage (nowy stan).
-
-    Nie sprawdza zawartości ręki (43.4) - wystarczy być uprawnionym (także po pasie). Już
-    zatrzymane okno zostaje bez zmian (pierwszy zatrzymujący go wznawia).
-
-    Raises:
-        ValueError: Brak okna albo gracz nie może odpowiedzieć na tę kartę.
-    """
-    held = _held(state)
-    if not may_cancel(held, actor_id):
-        raise ValueError("You cannot respond to this card.")
-    if held.frozen_at is not None:
-        return state
-    new_state = state.clone()
-    assert new_state.held_play is not None
-    new_state.held_play.frozen_at = float(now)
-    new_state.held_play.frozen_by = actor_id
-    return new_state
-
-
-def unfreeze(state: GameState, actor_id: str, now: float) -> GameState:
-    """Wznawia zegar: pozostały czas jest taki jak w chwili zatrzymania (nowy stan).
-
-    Bez okna, bez zatrzymania albo cudze zatrzymanie = bez zmian (cicho, bo klient wznawia
-    też po tym, jak zagranie Sabotage samo zamknęło zatrzymanie).
-    """
-    held = state.held_play
-    if held is None or held.frozen_at is None or held.frozen_by != actor_id:
-        return state
-    new_state = state.clone()
-    assert new_state.held_play is not None
-    window = new_state.held_play
-    assert window.frozen_at is not None
-    window.opened_at += max(0.0, min(float(now), window.frozen_at + FREEZE_MAX_SECONDS)
-                            - window.frozen_at)
-    window.frozen_at = None
-    window.frozen_by = None
-    return new_state
-
-
 def can_respond(held: HeldPlay, player_id: str) -> bool:
     """Czy gracz może jeszcze zagrać Sabotage (uprawniony i nie spasował)."""
     return player_id in held.eligible and player_id not in held.passed
@@ -393,32 +306,23 @@ def may_cancel(held: HeldPlay, player_id: str) -> bool:
 
 
 def pass_hold(state: GameState, registry: StaticDataRegistry, actor_id: str) -> GameState:
-    """Pas uprawnionego gracza (nowy stan). Okno trwa dalej do końca czasu (54.11).
+    """An eligible player's own Pass (new state); see ``reaction_pause.pass_pause``.
 
     Raises:
-        ValueError: Brak okna, gracz nieuprawniony (np. zagrywający) albo już spasował.
+        ValueError: No window, the player is not eligible (e.g. played the card) or has already
+            clicked Pass.
     """
     held = _held(state)
     if actor_id == held.player_id:
         raise ValueError("You cannot pass for the other players.")
     if actor_id not in held.eligible:
         raise ValueError("You cannot respond to this card.")
-    if actor_id in held.passed:
+    if actor_id in held.answered:
         raise ValueError("You have already passed.")
     new_state = state.clone()
     assert new_state.held_play is not None
-    # Bluff auto-pass (54.13, T-0338): mirror of ``reaction_pause.pass_pause`` - an
-    # autonomous bot seat's pass is engine-generated, so schedule it at the
-    # deterministic bluff moment for (seed, hold key, player) BEFORE the quick
-    # settle. A person's own manual pass schedules nothing and resolves at once.
-    if bot_seat.autonomous(
-        new_state.players.get(actor_id)
-    ) and reaction_window.bluffing(new_state):
-        reaction_window.schedule_auto_passes(
-            new_state, new_state.held_play, [actor_id], hold_key(new_state.held_play)
-        )
-    new_state.held_play.passed = [*held.passed, actor_id]
-    return reaction_window.settle_quick(new_state, registry)
+    reaction_window.answer(new_state.held_play, actor_id)
+    return reaction_window.settle_answered(new_state, registry)
 
 
 def ask_for_time(state: GameState, actor_id: str) -> GameState:
@@ -430,7 +334,7 @@ def ask_for_time(state: GameState, actor_id: str) -> GameState:
     _held(state)
     new_state = state.clone()
     assert new_state.held_play is not None
-    reaction_window.ask_for_time(new_state.held_play, actor_id)
+    reaction_window.ask_for_time(new_state, new_state.held_play, actor_id)
     return new_state
 
 
@@ -444,8 +348,8 @@ def try_release(
 ) -> tuple[GameState, bool]:
     """Non-raising release attempt, mirroring ``reaction_pause.try_release`` (T-0485).
 
-    Returns ``(state, False)`` unchanged while the window has not expired yet (the
-    client's countdown/bluff probe asks early by design), or when ``key`` names a
+    Returns ``(state, False)`` unchanged while the window has not expired yet (clients
+    ask early by design), or when ``key`` names a
     stale window - no held play at all, or a different window than the one open -
     so an automatic retry after another client already closed the window is a
     harmless no-op. Returns ``(new_state, True)`` once the window has expired.
@@ -463,11 +367,9 @@ def try_release(
         return state, False
     if actor_id not in state.players:
         raise ValueError(UNKNOWN_PLAYER_MESSAGE)
-    if not expired(held, now):
+    if not reaction_window.expired(state, held, now):
         return state, False
-    result = resolve(state, registry)
-    reaction_window.record_timeout(result, held)  # AFK: eligible who never reacted (54.12)
-    return result, True
+    return resolve(state, registry), True
 
 
 def release(
@@ -478,7 +380,7 @@ def release(
     now: float,
     key: str | None = None,
 ) -> GameState:
-    """Zwolnienie okna: wykonuje efekt karty, gdy minął stały czas okna.
+    """Zwolnienie okna: wykonuje efekt karty, gdy minął czas okna.
 
     Raises:
         ValueError: Brak okna (także dla przestarzałego klucza okna), nieznany gracz,
@@ -547,7 +449,7 @@ def resolve_expired_or_block(
 ) -> GameState:
     """The hold-play gate before a player action that is not an action-card route (RULES.md 53.6).
 
-    No window: the state unchanged. Window expired (fixed length, 54.11): its card resolves and
+    No window: the state unchanged. Window expired (54.11): its card resolves and
     the new state is returned. Window still open: the action is refused.
 
     Raises:
@@ -556,7 +458,7 @@ def resolve_expired_or_block(
     held = state.held_play
     if held is None:
         return state
-    if not expired(held, now):
+    if not reaction_window.expired(state, held, now):
         raise ValueError(HELD_BLOCK_MESSAGE)
     return resolve(state, registry)
 

@@ -1,10 +1,10 @@
-"""Pauza ochronna w kluczowych oknach reakcji (RULES.md 43.4 pkt 4, 54.10, 54.11) — stały czas.
+"""Pauza ochronna w kluczowych oknach reakcji (RULES.md 43.4 pkt 4, 54.10, 54.11).
 
 Okna kart z ręki trwają „do następnej zatwierdzonej akcji” (53.5), więc szybki gracz zamykał je,
 zanim inni zdążyli zareagować (Coup d'Etat, ridery, Salvage, Direct Hit). W kilku KLUCZOWYCH
-oknach gra czeka: kolejny krok, który okno by zamknął, jest zablokowany, dopóki wszyscy uprawnieni
-minie stały czas okna ustawiony przez hosta (``reaction_window``, 54.11; zegar serwera, ``now``
-podaje warstwa API). Pasy nie skracają pauzy; silnik sam pasuje za graczy bez pasującej karty.
+oknach gra czeka: kolejny krok, który okno by zamknął, jest zablokowany, dopóki okno trwa
+(``reaction_window``, 54.11; zegar serwera, ``now`` podaje warstwa API). Silnik sam pasuje za
+graczy bez pasującej karty; w grze sieciowej jego pasy nie skracają pauzy.
 
 Kluczowe okna (decyzja użytkownika 2026-11-15):
 * ogłoszona akcja strategiczna (Coup d'Etat) - blokuje pierwszy wybór primary;
@@ -67,7 +67,6 @@ from __future__ import annotations
 import json
 
 from src.core import (
-    bot_seat,
     exhaust,
     reaction_cards,
     reaction_prefs,
@@ -230,7 +229,7 @@ _PAUSE_LABELS: dict[Point, str] = {
 # Klucze kontekstu, które NIE rozróżniają okna (kilka statków z Sustain Damage = jedna pauza).
 _KEY_IGNORED = ("base_type", "count", "hits_on")
 
-# A strategic action announcement gets its own, shorter pause (user decision 2026-12-05).
+# A strategic action announcement: the banner names the card and its players.
 STRATEGY_POINT: Point = (_E.STRATEGIC_ACTION, _M.WHEN)
 
 
@@ -320,6 +319,12 @@ def window_key(state: GameState, window: OpenWindow) -> str:
         data = _combat_key_data(state, window, include_kind=True)
         return f"{state.round_number}|combat.done|{data}"
     ctx = {k: v for k, v in window.ctx.items() if k not in _KEY_IGNORED}
+    if window.event is _E.UNIT_SUSTAIN_DAMAGE and state.active_combat is not None:
+        # Every use is its own window: Direct Hit may answer each one (C_action_cards
+        # direct-hit/1, 3), also the second "Sustain now" of the same round.
+        uses = state.active_combat.sustain_seq.get(window.subject or "", 0)
+        if uses:  # 0 = a pause of an older save keeps its key
+            ctx["use"] = uses
     data = json.dumps(ctx, sort_keys=True, default=str)
     return f"{state.round_number}|{window.event.value}|{window.moment.value}|{data}"
 
@@ -582,12 +587,6 @@ def sync(state: GameState, registry: StaticDataRegistry, now: float) -> None:
             state, eligible, subject=window.subject, ctx=window.ctx, category=category
         )
         strategy_card, played_by, strategy_ability, card_owner = _strategy_context(state, window)
-        # The strategic action keeps its own short pause; every other point uses the general one.
-        seconds = (
-            reaction_window.strategy_window_seconds(state)
-            if (window.event, window.moment) == STRATEGY_POINT
-            else reaction_window.window_seconds(state)
-        )
         state.reaction_pause = ReactionPause(
             key=key,
             event=window.event.value,
@@ -600,7 +599,6 @@ def sync(state: GameState, registry: StaticDataRegistry, now: float) -> None:
             card_owner=card_owner,
             opened_at=float(now),
             eligible=eligible,
-            seconds=float(seconds),
             involved=involved,
         )
         # Auto-pas (54.11-54.12): bez pasującej karty, deklaracje pasu, „only when involved” -
@@ -608,19 +606,15 @@ def sync(state: GameState, registry: StaticDataRegistry, now: float) -> None:
         state.reaction_pause.passed = reaction_window.auto_passers(
             state, registry, eligible, category=category, involved=involved
         )
-        # Bluff auto-pass (54.13): auto-passes land at random private moments of the window.
-        reaction_window.schedule_auto_passes(
-            state, state.reaction_pause, state.reaction_pause.passed, key
-        )
-        reaction_prefs.window_opened(state, eligible)
-        if reaction_window.quick_settle(state, state.reaction_pause, key):
+        reaction_window.start_clock(state, state.reaction_pause, key)
+        if reaction_window.settles_now(state, state.reaction_pause):
             reaction_window.record_pause_passed(
                 state,
                 label=state.reaction_pause.label,
                 eligible=state.reaction_pause.eligible,
                 played=state.reaction_pause.played,
             )
-            state.reaction_pause = None  # „Quick windows”: nikt nie reaguje - bez pauzy (54.12)
+            state.reaction_pause = None  # solo: nobody can react (54.11)
             continue  # a second unseen window in the same state may still pause
         return
 
@@ -637,12 +631,10 @@ def would_open(state: GameState, registry: StaticDataRegistry) -> bool:
 def would_pause_stay(state: GameState, registry: StaticDataRegistry) -> bool:
     """Whether ``sync`` would open a pause now that is still open when it returns.
 
-    ``would_open`` is true whenever the window has eligible players, but with quick windows
-    (RULES.md 54.12-54.13) an all-auto-passed window quick-settles immediately when there is
-    no bluff delay (solo / fewer than two human seats - user decision 2026-12-12, T-0421;
-    R54.13). Used by ``tactical.advance_skipping_empty``: an empty step is kept only when its
-    start window really pauses (a player can play or the quick/bluff rules hold the window),
-    otherwise the step is skipped silently as before. Mirrors ``sync`` without mutating.
+    ``would_open`` is true whenever the window has eligible players, but with fewer than two
+    human seats an all-auto-passed window closes immediately (RULES.md 54.11). Used by
+    ``tactical.advance_skipping_empty``: an empty step is kept only when its start window really
+    pauses, otherwise the step is skipped silently. Mirrors ``sync`` without mutating.
     """
     seen = set(state.reaction_pause_seen)
     for window in _key_windows(state, registry):
@@ -653,6 +645,12 @@ def would_pause_stay(state: GameState, registry: StaticDataRegistry) -> bool:
         eligible = eligible_players(state, registry, window)
         if not eligible:
             continue
+        if not reaction_window.unlimited(state):
+            # Network: stays until its secret moment - unless nobody eligible could answer at
+            # all (passive bots only), when ``sync`` closes it at once (54.11).
+            if not reaction_window.only_passive_bots(state, eligible):
+                return True
+            continue
         category = reaction_prefs.category_of_event(window.event.value)
         involved = reaction_prefs.involved_players(
             state, eligible, subject=window.subject, ctx=window.ctx, category=category
@@ -662,84 +660,48 @@ def would_pause_stay(state: GameState, registry: StaticDataRegistry) -> bool:
         )
         if len(passers) < len(eligible):
             return True
-        # Everyone auto-passed: quick windows close at once, unless the bluff holds the window
-        # open until its private close moment (``reaction_window.quick_settle``).
-        if not state.quick_reaction_windows:
-            return True
-        if not reaction_window.bluffing(state):
-            continue  # quick-settled at once; a later unseen window may still hold
-        seconds = float(
-            reaction_window.strategy_window_seconds(state)
-            if (window.event, window.moment) == STRATEGY_POINT
-            else reaction_window.window_seconds(state)
-        )
-        latest = max(
-            (
-                round(min(seconds, reaction_window.bluff_offset(state, key, pid)), 2)
-                for pid in passers
-            ),
-            default=0.0,
-        )
-        if latest > 0.0:
-            return True
     return False
 
 
-def expired(pause: ReactionPause, now: float) -> bool:
-    """Czy minął stały czas pauzy (z „More time”)."""
-    return reaction_window.expired(pause, now)
-
-
 def answer_pause(state: GameState, player_id: str) -> None:
-    """Record ``player_id`` as answered and quick-close the pause if all answered (MUTATES).
+    """Record ``player_id``'s own pass; close the pause if nobody is left (MUTATES).
 
     The ONE close logic shared by a manual pass (``pass_pause``) and a queued play
     (``queued_plays.mark_answered``, T-0353 attempt 4/fix 3) - queue == pass by
-    construction. Unlike ``reaction_window.settle_quick`` it never settles an open
+    construction. Unlike ``reaction_window.settle_answered`` it never settles an open
     Sabotage hold: it only closes THIS pause (record + drop).
     """
     pause = state.reaction_pause
     if pause is None:
         return
-    if player_id not in pause.passed:
-        pause.passed = [*pause.passed, player_id]
-    if reaction_window.quick_settle(state, pause, pause.key):
+    reaction_window.answer(pause, player_id)
+    if reaction_window.settles_now(state, pause):
         reaction_window.record_pause_passed(
             state,
             label=pause.label,
             eligible=pause.eligible,
             played=pause.played,
         )
-        state.reaction_pause = None  # „Quick windows”: wszyscy spasowali (54.12)
+        state.reaction_pause = None
 
 
 def pass_pause(state: GameState, player_id: str) -> GameState:
-    """Pas uprawnionego gracza (nowy stan). Pauza trwa dalej do końca czasu (54.11).
+    """An eligible player's own Pass (new state).
+
+    Open also to a player the engine has passed for: an early close would otherwise tell the
+    table that everybody held a card (54.11).
 
     Raises:
-        ValueError: Brak pauzy, gracz nieuprawniony albo już spasował.
+        ValueError: No pause, the player is not eligible or has already clicked Pass.
     """
     pause = state.reaction_pause
     if pause is None:
         raise ValueError("Nobody is waiting for reactions right now.")
     if player_id not in pause.eligible:
         raise ValueError(f"{player_id} is not asked to react in this window.")
-    if player_id in pause.passed:
+    if player_id in pause.answered:
         raise ValueError(f"{player_id} has already passed.")
     new_state = state.clone()
-    pause_on_clone = new_state.reaction_pause
-    assert pause_on_clone is not None
-    # Bluff auto-pass (54.13, T-0338): an autonomous bot seat answers through this same
-    # route a person uses, but its pass is engine-generated - schedule it at the
-    # deterministic bluff moment for (seed, window key, player) BEFORE the quick
-    # settle, so the last bot answer never closes the window at 0.0 s in a way that
-    # reveals it held a playable card. The moment depends only on seed/key/player,
-    # never on the hand: a bot auto-passed at open (nothing playable) lands at the
-    # same offset. A person's own manual pass schedules nothing and closes at once.
-    if bot_seat.autonomous(new_state.players.get(player_id)) and reaction_window.bluffing(
-        new_state
-    ):
-        reaction_window.schedule_auto_passes(new_state, pause_on_clone, [player_id], pause.key)
     answer_pause(new_state, player_id)
     return new_state
 
@@ -754,15 +716,15 @@ def ask_for_time(state: GameState, player_id: str) -> GameState:
         raise ValueError("Nobody is waiting for reactions right now.")
     new_state = state.clone()
     assert new_state.reaction_pause is not None
-    reaction_window.ask_for_time(new_state.reaction_pause, player_id)
+    reaction_window.ask_for_time(new_state, new_state.reaction_pause, player_id)
     return new_state
 
 
 def try_release(state: GameState, now: float) -> tuple[GameState, bool]:
     """Non-raising release attempt: a still-open pause is a normal outcome, not an error.
 
-    Returns ``(state, False)`` unchanged while the pause has not expired yet (the bluff
-    probe polls once per second, R54.13); ``(new_state, True)`` once it has.
+    Returns ``(state, False)`` unchanged while the pause has not expired yet (clients
+    ask once per second, R54.11); ``(new_state, True)`` once it has.
 
     Raises:
         ValueError: Brak pauzy (asking when nobody is waiting stays an error).
@@ -770,7 +732,7 @@ def try_release(state: GameState, now: float) -> tuple[GameState, bool]:
     pause = state.reaction_pause
     if pause is None:
         raise ValueError("Nobody is waiting for reactions right now.")
-    if not expired(pause, now):
+    if not reaction_window.expired(state, pause, now):
         return state, False
     new_state = state.clone()
     reaction_window.record_pause_passed(
@@ -778,8 +740,6 @@ def try_release(state: GameState, now: float) -> tuple[GameState, bool]:
         eligible=pause.eligible, played=pause.played,
     )
     new_state.reaction_pause = None
-    # Upływ czasu bez reakcji uprawnionego = strajk AFK (po kilku silnik pasuje za niego).
-    reaction_window.record_timeout(new_state, pause)
     return new_state, True
 
 

@@ -825,6 +825,7 @@ export function BottomHandDock() {
       <ReactionPauseBanner
         viewerId={active.discordId ?? null}
         playables={bannerPlayables}
+        playing={dragCard !== null || playingCard !== null}
         onNeedHand={() => {
           setOpen(true);
           selectTab("actions");
