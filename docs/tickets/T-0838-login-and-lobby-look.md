@@ -1,7 +1,7 @@
 ---
 id: T-0838
 title: Login, invite registration and lobby look polished in the game's style
-status: open
+status: done
 owner: designer
 scope: frontend
 created: 2026-12-21
@@ -57,3 +57,8 @@ npm run build
 ## Out of scope
 
 - Request logic, routes, redirects (T-0837); the in-game UI.
+
+## Result
+
+Not built. Merged into T-0882: same style, same designer, one way from the login to the first round (queue clean-up, user
+decision 2026-12-23). Its acceptance points were copied there.

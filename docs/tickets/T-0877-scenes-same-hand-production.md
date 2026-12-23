@@ -1,6 +1,6 @@
 ---
 id: T-0877
-title: Big scenes with the same hand everywhere - battle, invasion, production as a large screen, quick landing window
+title: Big scenes with the same hand everywhere - battle, invasion, large production, quick landing, and a top bar that reads at a glance
 status: open
 owner: designer
 scope: frontend
@@ -12,7 +12,7 @@ created: 2026-12-23
 Battle, invasion and production are large scenes of one family. Above them stands the same top bar as everywhere, over their
 lower edge lies the same hand as on the map, in the same size and place. Production is a big screen again instead of a
 squeezed column. The small landing window of an undefended invasion looks like it belongs to the new screen, and the command
-tokens in the top bar are even and fit.
+tokens in the top bar are even and fit, and the best use of the ready planets is the number that catches the eye there.
 
 ## Context
 
@@ -42,8 +42,22 @@ tokens in the top bar are even and fit.
   uneven. On the user's shot the Fleet triangle is cut off at the bottom with its label lost under a window, and it sits lower than
   the other two. Find the state and size where this happens. The axis of the bar stays the axis of the board (decision 33), and
   dragging a tactic token keeps working.
+- **Best use of the planets in the top bar** (merged from T-0883; user decision 95): "best is the most important, so make it more
+  visible, but show the max too; let us try to fit it into the top bar, readable". The user could not read "best 7" and "(7)" of T-0875.
+  - A planet is exhausted once, for resources or for influence. The numbers of `usePlanetEconomics`: `optimal` = every planet pays the
+    value it is better at; `flex` = planets with two equal values, in neither `optimal` number; `total.current...` = all ready planets
+    pay for one kind, the maximum; `total.total...` counts exhausted planets too. `flexSpendOnly` (Xxcha): one number, no best.
+  - Example: Jord 4/2, Lisis 2/2, Luthien VI 3/1, Mallice 0/3, all ready: best 7 resources and 3 influence, 2 of either kind,
+    maximum 9 resources or 8 influence.
+  - The best is large, the maximum smaller beside it with a word or mark that explains itself, no bare brackets. The value of either
+    kind is on the bar if it reads at a glance, otherwise in the tip; the total with exhausted planets is in the tip. Tip and
+    `aria-label` say in plain words what each number means. Best equal to the maximum: one number.
+  - Code: `Stores` and `Stat` in `GameScreen/TopBar.tsx`. The bar has container steps at 2100, 1880, 1580 and 1180 px.
 - Hard limits: `docs/UI_DECISIONS.md`, `frontend/src/ds/STYLE.md`, layers only from `frontend/src/styles/zIndexVariables.css`, 12 px floor, ARIA-role tests,
   no icons in text (T-0876), no backend or request changes.
+- **Reaction windows** above the hand (`BottomHandDock/{ReactionPauseBanner,HeldPlayBanner}.tsx`): T-0885 and T-0886 give them new content (what happened, the cards you
+  can play with full text, what follows a pass, the last 3 events, a short result) in a plain layout. Arrange it so that it reads in seconds, over the map and over a battle.
+  The window has no countdown to its end in network play, on purpose: the end is secret. It keeps its slot at the top and covers neither the top bar nor the hand.
 - Tests that pin the old geometry and change with it: `battleCenterLayout.test.tsx:349`, `BottomHandDock.test.tsx:678`,
   `ds/FullscreenWindow.test.tsx:181-196`. `useDockCovered` and `zIndexVariables.test.ts` keep their meaning.
 
@@ -53,17 +67,21 @@ tokens in the top bar are even and fit.
    production, each with the hand folded and unfolded; the top bar at UI scale 1, 1.25 and over a full view.
 2. Hand and scene edges, shared by battle, invasion and production in the scene shell, not three separate fixes.
 3. Production as a large scene, the same for a tactical and a granted one.
-4. Quick landing window and top bar tokens.
-5. Shots of the same states and 1920x1080, 1366x768. The orchestrator starts the game and the user judges it.
-6. After the yes: tests, selectors in `frontend/e2e/**`, `docs/UI_DECISIONS.md` (a) and (h), `frontend/src/ds/STYLE.md`.
+4. The reaction window, for the protective pause and for Sabotage.
+5. Quick landing window and the top bar: tokens, and two variants of the planet numbers for the user to choose from.
+6. Shots of the same states and 1920x1080, 1366x768. The orchestrator starts the game and the user judges it.
+7. After the yes: tests, selectors in `frontend/e2e/**`, `docs/UI_DECISIONS.md` (a) and (h), `frontend/src/ds/STYLE.md`.
 
 ## Done when
 
-- The user accepts battle, invasion, production and the quick landing in the running game.
+- The user accepts battle, invasion, production, the quick landing and the reaction window in the running game.
 - Going from the map into a battle and back, the hand does not change its size, place or content.
 - The scenes reach the lower edge of the screen; no control, number or dice result is ever hidden under the hand, folded or unfolded.
 - Everything needed to build and pay is visible at 2560x1440 without scrolling in an ordinary production, and the click count is not higher.
 - The three tokens in the top bar have one size and one rhythm, are whole and readable at every supported UI scale, and nothing covers them.
+- At 1366x768 and 1920x1080 the best and the maximum of the planets are both readable without hovering and cannot be mixed up;
+  two-digit values (12 of 24) fit at every container step and at UI scale 1, 1.25 and 1.5. The user has chosen a variant.
+- Tests in `TopBar.test.tsx` fail when best and maximum are swapped or the `flexSpendOnly` branch is dropped.
 - Desktop only: the phone is parked (decision 96), no work and no check there.
 
 ## QA

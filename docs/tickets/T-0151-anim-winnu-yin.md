@@ -1,7 +1,7 @@
 ---
 id: T-0151
 title: Animations - Lazax Gate Folding, Devotion, Yin Ascendant
-status: open
+status: done
 owner: designer
 scope: frontend
 created: 2026-12-06
@@ -48,3 +48,7 @@ npm run build
 ## Out of scope
 
 - `src/` (backend: missing facts go back to the builder ticket named above), sprite sheets, other items.
+
+## Result
+
+Not built. Merged into T-0148, which now holds every parked animation (queue clean-up, user decision 2026-12-23).

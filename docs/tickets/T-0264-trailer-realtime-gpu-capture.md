@@ -1,7 +1,7 @@
 ---
 id: T-0264
 title: Record trailer shots in real time from the live window with GPU capture
-status: review
+status: done
 owner: orchestrator
 scope: frontend
 created: 2026-12-09
@@ -134,3 +134,9 @@ Fixes found on the contact sheets:
 No unit test: the module drives a real window and GPU. The checks are the recorder's own assertions
 (2560x1440 layout, 60/1, frame size) and the measurements above, each of which failed before its fix
 (full-range tag, 18.9 s clip, 8 fps camera, "Player p1").
+
+### Closed 2026-12-23
+
+Closed without further work (queue clean-up, user decision 2026-12-23). The trailer has been stopped since 2026-12-10 and
+its footage shows the game screen from before T-0867. The code in `frontend/trailer/` and `docs/trailer/` stays. When the
+user returns to the trailer, one new ticket starts from `docs/handoff/TRAILER.md`.

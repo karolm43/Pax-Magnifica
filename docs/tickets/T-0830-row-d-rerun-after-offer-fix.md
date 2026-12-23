@@ -76,3 +76,5 @@ uv run pytest -q tests/test_tickets.py
 - Step 4: `gate --write` - row D GREEN (official 10 games / PAX 9 games, 0 failures).
 - Step 5: `docs/audit/2026-12-20/ROW_D_RERUN.md`.
 - Next: step 3 (`--players 3 --games 2 --seed 301` then `--players 4 --games 2 --seed 401`, CPU alone), then gate --write again and close.
+- 2026-12-23 (director, user decision): step 3 waits until the reaction windows, boosts and Heart of Ixth tickets are committed, so the
+  sweep is played once on the final timing and dice. It still needs the user's fresh yes on the evening it runs.

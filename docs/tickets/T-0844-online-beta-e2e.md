@@ -16,7 +16,7 @@ player's seat is covered by a bot and handed back.
 ## Context
 
 - Plan: `docs/plans/online-beta.md` (Testing seams "E2E"). Depends on T-0837, T-0839, T-0840 (and everything they
-  depend on). Run after T-0838 so selectors are final.
+  depend on). Run after T-0882 so selectors are final.
 - E2E harness: `npm run e2e` starts its own backend :8100 and frontend :5273 (`scripts/e2e_server.py`,
   `frontend/e2e/fixtures.ts`), leaving :8000 / :5173 and `saves/` alone. This spec needs the backend in `--public`
   mode with a temp accounts DB and a pre-created admin; add an option to the e2e server rather than a second

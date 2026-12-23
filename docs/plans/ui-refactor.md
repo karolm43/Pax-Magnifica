@@ -184,11 +184,11 @@ After playing the merged screen (user with the director, 2026-12-23, evening). W
 92. Back from the old screen: the best use of the planets in the top bar, whose move it is with the player list folded, the full log on every
     page (T-0875), and a line about skipped steps (T-0881). The sound settings stay in the menu.
 93. The end of an action is announced: the ships land, then the game says that the action is over and what was skipped (T-0881).
-94. The user delivers the technology backdrop (T-0878). Game setup and the game lobby have their ticket, T-0882; the login and the online table
-    list (T-0838) follow it. They use the main menu picture; the room gets `lobby.jpeg`
+94. The user delivers the technology backdrop (T-0878). Game setup, the game lobby, the login and the online table
+    list are one ticket, T-0882 (T-0838 merged 2026-12-23). They use the main menu picture; the room gets `lobby.jpeg`
     (delivered 2026-12-23, replaces `strategy2.jpg`). The technology backdrop is `tech1.jpeg`.
 95. "Best" on the top bar (T-0875) was not understood. The best use of the planets becomes the main number, the maximum stands beside it,
-    smaller but readable; the user picks from two variants (T-0883). Changes 92 for this one point.
+    smaller but readable; the user picks from two variants (T-0877; T-0883 merged 2026-12-23). Changes 92 for this one point.
 96. **No phone version** (user, 2026-12-23): the game is not meant for phones now, so nothing is planned, designed, built, tested or reviewed for
     them. The phone code that exists stays as it is, unattended. It may come back later, only when the user asks.
 
@@ -273,13 +273,13 @@ Each step is one whole screen and one ticket.
 | 2 | Trades and transaction (logic first: T-0864) | T-0866 |
 | - | Pause: the user plays the new screen (decision 43) | - |
 | 4 | Tactical action, production, Decisions | written after the pause |
-| 5a | Game setup and faction pick: full redesign in the main menu's style, with the faction portraits | T-0882, then T-0838 |
+| 5a | Game setup and faction pick: full redesign in the main menu's style, with the faction portraits; login and online tables with it | T-0882 |
 | 5b | Agenda phase (council): full redesign; status phase and exploration with it | later |
 | 6 | Battle and invasion: UI layer only, graphics and box layout stay (battle CSS is 7972 lines with many pinned effects) | later |
 | 7 | Delete the replaced surfaces | later |
 
 Steps 4-7 get tickets once the accepted screens have settled the pattern. Sound is parked (user, 2026-12-23): the sets C1-C3
-of T-0870 are rejected, the current sounds stay, and the subject comes back later (T-0854).
+of T-0870 are rejected, the current sounds stay, and the subject comes back later with a new ticket (T-0854 closed).
 
 One small card face (card art, name, one status line; full text on hover or focus) is shared by the hand dock and the
 transaction.

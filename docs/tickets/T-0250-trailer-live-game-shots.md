@@ -1,7 +1,7 @@
 ---
 id: T-0250
 title: Trailer — live game shots (full map, hero portrait scenes, battle, council, victory)
-status: review
+status: done
 owner: builder
 scope: frontend
 created: 2026-12-08
@@ -151,3 +151,8 @@ before marking the scene instant.
 - No production animation bug surfaced in shot 20. The portrait scene's translucent board backdrop
   is the designed look, not a capture leak.
 
+### Closed 2026-12-23
+
+Closed without further work (queue clean-up, user decision 2026-12-23). The trailer has been stopped since 2026-12-10 and
+its footage shows the game screen from before T-0867. The code in `frontend/trailer/` and `docs/trailer/` stays. When the
+user returns to the trailer, one new ticket starts from `docs/handoff/TRAILER.md`.

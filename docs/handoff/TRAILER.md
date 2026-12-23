@@ -1,5 +1,8 @@
 # Handoff: trailer (2026-12-09)
 
+**Stopped by the user 2026-12-10; T-0250, T-0264 and T-0278 closed 2026-12-23.** The footage shows the game screen from before
+T-0867, so a return to the trailer starts with one new ticket and new takes.
+
 The trailer has its own handoff; `docs/handoff/ACTIVE.md` belongs to the parallel bug-fix work (user
 decision 2026-12-09). Start a new session from this file plus `docs/trailer/RULES.md` and
 `docs/trailer/SCENARIUSZ.md`. Trailer work stays on Opus (user decision 2026-12-08).

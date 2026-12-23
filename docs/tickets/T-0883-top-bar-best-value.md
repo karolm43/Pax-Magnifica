@@ -1,7 +1,7 @@
 ---
 id: T-0883
 title: Top bar - the best use of the planets is the main number, the maximum stands beside it
-status: open
+status: done
 owner: designer
 scope: frontend
 created: 2026-12-23
@@ -60,3 +60,8 @@ npx vitest --run src/domains/game-shell/components/GameScreen src/styles
 ## Out of scope
 
 - The command tokens and the units of the top bar (T-0877), the player areas, any change in the numbers themselves.
+
+## Result
+
+Not built. Merged into T-0877, which already reworks the top bar (queue clean-up, user decision 2026-12-23). Its numbers,
+steps and acceptance points were copied there.

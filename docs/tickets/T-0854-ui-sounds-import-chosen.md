@@ -1,7 +1,7 @@
 ---
 id: T-0854
 title: Import the user's chosen CC0 interface sounds into the game and commit them
-status: blocked
+status: done
 owner: orchestrator
 scope: mixed
 created: 2026-12-21
@@ -47,7 +47,7 @@ git status --short assets/extra/sfx
 - Code changes; any defect goes back to T-0851 / T-0852 / T-0853 as a new ticket.
 - Candidate files that were not chosen (they stay git-ignored).
 
-## Question
+## Question history
 
 Which files go to which role? Paste the "Copy mapping" JSON from `/dev/sounds` (T-0853), for example
 `{"click": ["kenney-ui-audio/click1.ogg"], "hover": ["sfxmint-soft/hover.ogg"]}`. Options: a full mapping; a
@@ -65,3 +65,8 @@ link and rejected as too sharp. The question to answer then: which sound charact
 
 Deferred (user decision 2026-12-21): none of the current candidates (Kenney UI Audio) is good enough. The ticket
 stays blocked until new candidate packs are found; the game keeps the synth UI sounds meanwhile.
+
+## Result
+
+Closed, nothing imported (queue clean-up, user decision 2026-12-23). The user rejected every candidate set; the current
+sounds stay. The direction for a later round is written in the question history above and starts with a new ticket.

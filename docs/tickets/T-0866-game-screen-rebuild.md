@@ -42,6 +42,11 @@ side by side, with small cards that look like cards. It is clear at a glance who
   - Today two controls do this: "Promised for later" (`promisedTg`, `promisedCommodities`, both columns) and "Debt tokens"
     (`debtTokens`, own column only, counted as trade goods: `src/core/transaction_table.py:467-471`). The Debt section writes the
     promise fields. A bot or an old save may still place `debtTokens`: show them there too and let the player clear them.
+- **Promises have a text (user, 2026-12-23)**, `docs/plans/promises-and-deals.md`, built in T-0888 and T-0889: a debt in the table can carry a
+  promise with its own words, public (default) or private, and a promise may stand without any debt. The Debt section shows the text, "Not binding" and whether it is
+  private; the ready-made texts are one click away. A table opened from an accepted proposal comes filled in and is recognisable as that deal.
+  The parts made by T-0889 (promise card, form, proposal in the chat, portrait menu) are plain: they get their look here, so that transaction, promise and proposal read as one thing.
+  A window opened from a portrait starts with that partner chosen.
 - **Trade card and wash are a main case (user, 2026-12-22)**, rules `docs/rules/R47.md` §47.4, code
   `frontend/src/domains/strategy/cards/Trade.tsx` and the `tradeHolder` / `tradePartner` / `wash` / `prefilled` parts of
   `TradingTable.tsx`:
@@ -78,6 +83,7 @@ side by side, with small cards that look like cards. It is clear at a glance who
 - Every tradeable item is a recognisable small card or token; its full text is reachable by mouse and keyboard.
 - An ordinary deal (trade goods, commodities, promises, one note each way) needs no scrolling at 2560x1440 and 1920x1080.
 - Debt can be offered and asked for in both columns, with any player and with nothing in stock, and is clearly not binding.
+- A promise with a text, public and private, can be added, read and taken back in the table; the user accepts the look of the promise card and of the proposal in the chat.
 - A Trade deal, a wash with a discount included, can be agreed and finished without reading an explanation.
 - It is clear who is Ready. The partner's hand stays hidden.
 - Rare items (relics, fragments, action cards, planets, captured units, deal terms) appear only when they can be traded now.
@@ -96,4 +102,4 @@ npx playwright test e2e/window-slots.e2e.ts e2e/trades.e2e.ts
 
 ## Out of scope
 
-- Trade rules, requests, limits and bots (T-0864), the hand dock, chat, other windows.
+- Trade rules, requests, limits and bots (T-0864, T-0888), the hand dock, the chat apart from proposals, other windows.

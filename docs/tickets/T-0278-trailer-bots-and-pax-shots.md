@@ -1,7 +1,7 @@
 ---
 id: T-0278
 title: Record the trailer's AI bots and PAX 1.0 shots (40-43) and the opening cards
-status: review
+status: done
 owner: orchestrator
 scope: frontend
 created: 2026-12-09
@@ -88,3 +88,9 @@ QA: `tsc -p tsconfig.node.json` and `eslint trailer` clean; `ruff` and `mypy scr
 
 No unit test: the harness drives a real window, GPU and bot server. Each fix was checked against the take
 that failed before it (wrong PAX tile framed, Tyrant's Lament off-centre, lost 41 takes).
+
+### Closed 2026-12-23
+
+Closed without further work (queue clean-up, user decision 2026-12-23). The trailer has been stopped since 2026-12-10 and
+its footage shows the game screen from before T-0867. The code in `frontend/trailer/` and `docs/trailer/` stays. When the
+user returns to the trailer, one new ticket starts from `docs/handoff/TRAILER.md`.

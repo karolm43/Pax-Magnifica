@@ -1,29 +1,33 @@
-## Stan
-T-0867 (game screen, style D) is merged to `main` (`b413e0b1`). The user talked with the director on 2026-12-23: decisions 72-94 in `docs/plans/ui-refactor.md`, new tickets T-0875..T-0882. **The queue starts when the user tells the orchestrator "start from T-0879".** Order: "Next block" in `docs/tickets/QUEUE.md`. The tickets, the plan, the queue and this file are not committed yet: commit them first.
+## State
+The queue was cleaned up on 2026-12-23 with the user's yes: `docs/tickets/QUEUE.md` holds open work only, with one order and the standing rules (models, worktree,
+running game). T-0875 is committed. T-0881 is built and waits for both reviews and the commit; its changes in `frontend/src`, `src/core/activity.py` and tests are uncommitted.
 
-## Zrobione
-- `main`: T-0867 + wcześniejsze T-0873, T-0872, T-0837, T-0839, T-0842; decyzje 69-71 w `docs/plans/ui-refactor.md`; `docs/tickets/QUEUE.md` ma sekcję „Paused by the user”.
-- QA na `main`: tsc, eslint, build czyste; vitest 521 plików / 4243 testy; Playwright `network-game`, `solo-game`, `board-rotation`, `tactical-flow`, `milty-draft`, `opening` zielone.
-- Nie zrobione: wizualne bazki (`npm run e2e:visual`) niezatwierdzone ponownie po nowym ekranie; audyty window / shell / monkey.
+## Done
+- Closed without a build: T-0149..T-0152 (merged into the parked T-0148), T-0250, T-0264, T-0278 (trailer stopped), T-0854 (sounds rejected), T-0838 (merged into T-0882), T-0883 (merged into T-0877).
+- New tickets T-0884..T-0893: server gaps, reaction windows, Hold and Undo, promises and private deals, boosts, The Crown of Thalnos, Heart of Ixth.
+- Specs agreed with the user and checked against the rulings: `docs/plans/reaction-windows.md`, `docs/plans/promises-and-deals.md`.
 
-## Do zrobienia
-1. **T-0879 first** (builder): "Fly" loses the picked ships in the user's current game. Workaround until then: "Add" beside the system on the map, then "Fly". T-0874 may run beside it. Then T-0875 and T-0881, then T-0876 alone.
-2. Designer after T-0876: T-0877, T-0866, T-0878, T-0880, T-0882, T-0838, each judged by the user in the running game before tests and reviews. Builder after T-0876: T-0840, T-0841. Then T-0843, T-0844. Pass `model` in every worker call (builder `claude-agent/opus#medium`, designer `claude-agent/opus#high`, both reviews `opencode-go/muse-ember-1.1#high`); `.opencode/**` is edited by the user.
-3. Czeka na użytkownika: restart przez `start.cmd` (nowy ekran + backend T-0837); hosting z prawdziwym Tailscale i telefonem (T-0842 krok 5, `bash scripts/setup_online_wizard.sh`), niepilne; nocny bieg bota T-0830 potrzebuje świeżego „tak”.
+## Next
+1. Commit the director's documents first, separately from T-0881: everything changed or new under `docs/` except `docs/tickets/T-0881-end-of-turn-wording.md`. `1808ca26` took a half-written
+   `QUEUE.md` (two `@@` placeholder rows, tickets that are not in git yet); the working copy is the correct one, do not restore the file from git.
+   Then T-0881: reviews, commit.
+2. T-0885, then T-0886 beside T-0887. Then T-0876 alone. The rest: "Order" in `docs/tickets/QUEUE.md`.
+3. Waits for the user: a fresh yes for T-0830 step 3 (after T-0892); hosting with the real Tailscale (T-0842 step 5, `bash scripts/setup_online_wizard.sh`), not urgent.
 
-## Decyzje
-- The end-of-turn effects keep opening by themselves after the action (T-0863 stays); T-0881 only explains the transition and changes the texts.
-- The user's live game runs on :8000 / :5173 from `saves/game-20261223-161055.db`: do not touch it, tell the user when a restart is needed.
-- Worktree `C:\Users\Karol\Desktop\pax-game-screen-proto` zcommitowany poza `scripts/ui_refactor_dev.mjs` (celowo niezacommitowany): nie resetować, nie stashować, nie zamykać scen. Sceny działają z niego (pokazują gałąź, nie `main`): 5283 (action) i 5285 (strategy) otwarte przez użytkownika; 5284, 5288, 5289, 5291 z rund designera — pytać użytkownika przed zamknięciem.
-- Designera prowadzi nowa sesja, nie stara.
+## Decisions
+- Reaction windows: solo has no timer; network closes at one secret random moment (4-20 s, in combat at most 10 s). Nothing may show whether a player has a card.
+- Director's consequences of that, written into T-0885: the host's window-length settings and Quick windows disappear, and a missed window gives no AFK strike.
+- Promises are remembered and never enforced; private ones are readable by the two players only. Discord and voice chat: not now.
+- The user's live game runs on :8000 / :5173 (`saves/game-20261223-161055.db`): do not touch it, say when a restart is needed.
+- Worktree `C:\Users\Karol\Desktop\pax-game-screen-proto`: `scripts/ui_refactor_dev.mjs` is uncommitted on purpose; no reset, no stash. Scenes run from it (5283 and 5285 opened by the user;
+  5284, 5288, 5289, 5291 from designer rounds): ask before closing one.
 
-## Otwarte pytania
-- Dla directora: host trzyma dwa miejsca przy publicznym stole (blokuje T-0844); Leave widza otwiera listę LAN; serwer online może odpowiadać na LAN discovery (`src/api/__main__.py:251`, tylko z kodu); `/game/new` bez strażnika rozpoczętej gry; wymagane oferty mogą czekać za opcjonalnymi („+3 more”) — `docs/tickets/QUEUE.md` Backlog.
-- ⚠️ ASSUMPTION: kolejność po pauzie (T-0841 przed T-0838) wg zlecenia; `QUEUE.md` wymienia T-0841 tylko w liście buildera — uzgodnić przy wznowieniu.
+## Open questions
+- Visual baselines (`npm run e2e:visual`) are not approved again since the new game screen; best after the designer tickets.
+- Should required offers come first in the Decisions column? (`QUEUE.md` Backlog)
 
-## Pliki
-docs/handoff/ACTIVE.md
+## Files
 docs/tickets/QUEUE.md
+docs/plans/reaction-windows.md
+docs/plans/promises-and-deals.md
 docs/plans/ui-refactor.md
-docs/tickets/T-0867-focus-surface-strategy-pick.md
-(worktree `pax-game-screen-proto`: `scripts/ui_refactor_dev.mjs` niezacommitowany)

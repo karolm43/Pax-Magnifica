@@ -125,11 +125,11 @@ runs on an Opus designer.
 | T-0145 | designer | U1 heavy: Exotrireme, Prototype War Sun — done 2026-12-07 |
 | T-0146 | designer | U1 carrier + fighter: Advanced Carrier, Hybrid Crystal Fighter — done 2026-12-07 |
 | T-0147 | designer | Galvanize, Proxima Targeting VI, Vortex, Al'raith Ix Ianovar |
-| T-0148 | designer | Dark Pact, Blood Pact, I.I.H.Q. Modernization, Gravleash Maneuvers |
-| T-0149 | designer | Starlancer, Il Na Viroset, Stellar Genesis, Absolute Synergy |
-| T-0150 | designer | Telepathic, Memoria I, Terraform, Blood Ties |
-| T-0151 | designer | Lazax Gate Folding, Devotion, Yin Ascendant |
-| T-0152 | designer | relics: Shard of the Throne, The Obsidian, The Silver Flame |
+| T-0148 | designer | parked; holds all 18 items of the former T-0148..T-0152: Dark Pact, Blood Pact, I.I.H.Q. Modernization, Gravleash Maneuvers |
+| - (T-0148) | designer | Starlancer, Il Na Viroset, Stellar Genesis, Absolute Synergy |
+| - (T-0148) | designer | Telepathic, Memoria I, Terraform, Blood Ties |
+| - (T-0148) | designer | Lazax Gate Folding, Devotion, Yin Ascendant |
+| - (T-0148) | designer | relics: Shard of the Throne, The Obsidian, The Silver Flame |
 | T-0133..T-0136 | designer | the 15 redraws (already written) |
 - **P1 — ticked without a description.** A ticked line with no description is `new`; the designer
   proposes the look under the drawing rules at the top. Where `Now` already holds an idea, start from it.
