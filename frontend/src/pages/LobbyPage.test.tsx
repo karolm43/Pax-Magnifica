@@ -84,6 +84,7 @@ type Handlers = {
   chat?: () => Promise<Response>;
   sendChat?: (init?: RequestInit) => Promise<Response>;
   online?: () => Promise<Response>;
+  createInvite?: () => Promise<Response>;
 };
 
 function stubFetch(handlers: Handlers = {}) {
@@ -144,6 +145,12 @@ function stubFetch(handlers: Handlers = {}) {
           ? handlers.online()
           : json(200, { online: [{ account_id: 8, nick: "Carol", admin: false }] });
       }
+      if (path === "/bot/lobby") return json(200, { open: false, addresses: [] });
+      if (path === "/bot/admin/invites") {
+        return method === "POST" && handlers.createInvite ? handlers.createInvite() : json(200, []);
+      }
+      if (path === "/bot/admin/accounts") return json(200, [account]);
+      if (path === "/bot/admin/accounts/7/reset-password") return json(200, { ok: true });
       return json(404, { detail: `Not found: ${path}` });
     }),
   );
@@ -498,6 +505,60 @@ describe("LobbyPage", () => {
     await user.click(await screen.findByRole("button", { name: "Log out" }));
     expect(await screen.findByRole("heading", { name: "Login home" })).toBeVisible();
     expect(calls.some((c) => c.path === "/bot/account/logout")).toBe(true);
+  });
+
+  it("an admin opens the admin tools from the lobby", async () => {
+    const calls = stubFetch({ me: () => json(200, { ...account, admin: true }) });
+    renderLobby();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Admin" }));
+    expect(screen.getByRole("region", { name: "Admin" })).toBeVisible();
+    expect(await screen.findByRole("button", { name: "Block Alice" })).toBeVisible();
+    expect(calls.some((c) => c.path === "/bot/admin/invites")).toBe(true);
+  });
+
+  it("a non-admin account sees no admin entry and sends no admin requests", async () => {
+    const calls = stubFetch();
+    renderLobby();
+    expect(await screen.findByRole("button", { name: "Join Alpha" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Admin" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Admin" })).toBeNull();
+    expect(calls.some((c) => c.path.startsWith("/bot/admin/"))).toBe(false);
+  });
+
+  it("an admin action on an expired session leads to /login at once", async () => {
+    let loggedIn = true;
+    stubFetch({
+      me: () =>
+        loggedIn
+          ? json(200, { ...account, admin: true })
+          : json(401, { detail: "Not logged in." }),
+      createInvite: () => json(401, { detail: "Log in first." }),
+    });
+    renderLobby();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Admin" }));
+    const create = await screen.findByRole("button", { name: "Create invite link" });
+    loggedIn = false;
+    await user.click(create);
+    expect(await screen.findByRole("heading", { name: "Login home" })).toBeVisible();
+  });
+  it("an admin who resets their own password is sent to log in again", async () => {
+    let loggedIn = true;
+    stubFetch({
+      me: () =>
+        loggedIn
+          ? json(200, { ...account, admin: true })
+          : json(401, { detail: "Not logged in." }),
+    });
+    renderLobby();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Admin" }));
+    await user.click(await screen.findByRole("button", { name: "Reset password for Alice" }));
+    await user.type(screen.getByLabelText("New password for Alice"), "long-enough-pw");
+    loggedIn = false;
+    await user.click(screen.getByRole("button", { name: "Set password" }));
+    expect(await screen.findByRole("heading", { name: "Login home" })).toBeVisible();
   });
 
   it("sends nothing twice on a StrictMode double mount", async () => {

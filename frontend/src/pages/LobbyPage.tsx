@@ -17,6 +17,7 @@ import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { Alert, Box, Button, Paper, Stack, Text, TextInput, Title } from "@/ds";
 import { getCurrentTableId, tableDestination } from "@/api/actorIdentity";
 import { useAccountMe, useLogout } from "@/domains/account/accountApi";
+import { AdminPanel } from "@/domains/account/AdminPanel";
 import {
   useCreateTable,
   useInviteToTable,
@@ -55,6 +56,7 @@ export function LobbyPage() {
   const [chatText, setChatText] = useState("");
   const [inviteeByTable, setInviteeByTable] = useState<Record<string, string>>({});
   const [actionError, setActionError] = useState<string | null>(null);
+  const [adminOpen, setAdminOpen] = useState(false);
   const [currentTableId] = useState(() => getCurrentTableId());
   // Why the player is back here (a closed table, `StartScreen`); told once, not again on a
   // reload or browser Back.
@@ -189,9 +191,25 @@ export function LobbyPage() {
               }
             >
               Log out
-            </Button>
+            </Button>{" "}
+            {account.admin ? (
+              <Button
+                type="button"
+                variant="default"
+                aria-expanded={adminOpen}
+                onClick={() => setAdminOpen((open) => !open)}
+              >
+                Admin
+              </Button>
+            ) : null}
           </Box>
         </Stack>
+
+        {account.admin && adminOpen ? (
+          <section aria-label="Admin">
+            <AdminPanel account={account} />
+          </section>
+        ) : null}
 
         {currentTable ? (
           <Paper>

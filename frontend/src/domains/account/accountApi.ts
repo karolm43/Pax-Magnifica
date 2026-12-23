@@ -217,12 +217,17 @@ export function useInvites(enabled = true) {
   });
 }
 
-/** Create a single-use invite link; the raw token comes back only here. */
+// The hooks that change a list end only after its refresh, so a stale row cannot be
+// pressed again. `invalidateQueries` never rejects: a failed refresh shows on the list.
+
+/** Create a single-use invite link; the raw token comes back only here. `gcTime: 0`:
+ *  `reset()` (or unmounting) drops it from the mutation cache at once. */
 export function useCreateInvite() {
   const queryClient = useQueryClient();
   return useMutation<InviteCreated, FetchJsonError, void>({
+    gcTime: 0,
     mutationFn: () => accountCall<InviteCreated>("/bot/admin/invites", "POST", {}),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: INVITES_KEY }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: INVITES_KEY }),
   });
 }
 
@@ -232,7 +237,7 @@ export function useRevokeInvite() {
   return useMutation<InviteView, FetchJsonError, number>({
     mutationFn: (inviteId) =>
       accountCall<InviteView>(`/bot/admin/invites/${inviteId}`, "DELETE"),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: INVITES_KEY }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: INVITES_KEY }),
   });
 }
 
@@ -249,7 +254,7 @@ function useAccountAction<T>(path: (accountId: number) => string) {
   const queryClient = useQueryClient();
   return useMutation<T, FetchJsonError, number>({
     mutationFn: (accountId) => accountCall<T>(path(accountId), "POST", {}),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ACCOUNTS_KEY }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ACCOUNTS_KEY }),
   });
 }
 
@@ -263,15 +268,15 @@ export function useUnblockAccount() {
   return useAccountAction<AccountView>((id) => `/bot/admin/accounts/${id}/unblock`);
 }
 
-/** Set a new password for someone who forgot theirs; old sessions are revoked. */
+/** Set a new password for someone who forgot theirs; old sessions are revoked. No list
+ *  shows any of that, so nothing is refreshed. `gcTime: 0` as in `useCreateInvite`. */
 export function useResetPassword() {
-  const queryClient = useQueryClient();
   return useMutation<{ ok: boolean }, FetchJsonError, { accountId: number; password: string }>({
+    gcTime: 0,
     mutationFn: ({ accountId, password }) =>
       accountCall<{ ok: boolean }>(`/bot/admin/accounts/${accountId}/reset-password`, "POST", {
         password,
       }),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ACCOUNTS_KEY }),
   });
 }
 
@@ -280,6 +285,6 @@ export function useDeleteAccount() {
   const queryClient = useQueryClient();
   return useMutation<{ ok: boolean }, FetchJsonError, number>({
     mutationFn: (accountId) => accountCall<{ ok: boolean }>(`/bot/admin/accounts/${accountId}`, "DELETE"),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ACCOUNTS_KEY }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ACCOUNTS_KEY }),
   });
 }

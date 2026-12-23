@@ -569,6 +569,50 @@ describe("table tokens after a page reload (nothing cached, only sessionStorage 
 });
 
 describe("admin invites and accounts", () => {
+  type ListAction = () => {
+    list: { data?: unknown };
+    act: (id: number) => Promise<unknown>;
+  };
+  const listActions: [string, ListAction][] = [
+    [
+      "useCreateInvite",
+      () => {
+        const create = useCreateInvite();
+        return { list: useInvites(), act: () => create.mutateAsync() };
+      },
+    ],
+    ["useRevokeInvite", () => ({ list: useInvites(), act: useRevokeInvite().mutateAsync })],
+    ["useBlockAccount", () => ({ list: useAccounts(), act: useBlockAccount().mutateAsync })],
+    ["useDeleteAccount", () => ({ list: useAccounts(), act: useDeleteAccount().mutateAsync })],
+  ];
+  it.each(listActions)("%s ends after the list refresh, and still succeeds when that fails", async (_name, hook) => {
+    let failRefresh: () => void = () => undefined;
+    let reads = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((_path: string, init?: RequestInit) => {
+        if ((init?.method ?? "GET") !== "GET") return Promise.resolve(jsonResponse(200, { ok: true }));
+        reads += 1;
+        if (reads === 1) return Promise.resolve(jsonResponse(200, []));
+        return new Promise<Response>((resolve) => {
+          failRefresh = () => resolve(jsonResponse(500, { detail: "boom" }));
+        });
+      }),
+    );
+    const { result } = renderWithClient(hook);
+    await waitFor(() => expect(result.current.list.data).toEqual([]));
+    let ended = false;
+    const action = result.current.act(3).then((answer) => {
+      ended = true;
+      return answer;
+    });
+    await waitFor(() => expect(reads).toBe(2));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(ended).toBe(false);
+    failRefresh();
+    await expect(action).resolves.toEqual({ ok: true });
+  });
+
   it("useInvites lists invites; useCreateInvite returns the raw token once and invalidates", async () => {
     const created = { id: 7, token: "raw-invite", expires_at: 123 };
     const calls = stubFetch(() => jsonResponse(201, created));
