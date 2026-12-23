@@ -10,8 +10,8 @@ there is a current instruction.
 - **Designer authority.** The designer owns the look of the whole frontend and may fix visual defects outside the ticket (listed in `## Result`). Not
   allowed: behaviour, requests, backend, the z-index order, files of another running ticket. One designer at a time; the user judges the running game
   before tests and reviews.
-- **Models (user, 2026-12-23)**, passed in every call because `.opencode/agents/` names other defaults: builder `opencode-go/muse-ember-1.1#high`, designer
-  `claude-agent/opus#high`, both reviews `claude-agent/opus#medium` (changed the same evening: Opus was too slow as builder). The orchestrator reads the risky hunks before the verdict of the reviewer and notes in
+- **Models (user, 2026-12-23)**, the same as the defaults in `.opencode/agents/`: builder `opencode-go/muse-ember-1.1#high`, designer
+  `claude-agent/opus#high`, both reviews `opencode-go/deepseek-v4.1-flash#high` (late evening decision; it replaces Opus as builder and as reviewer). The orchestrator reads the risky hunks before the verdict of the reviewer and notes in
   `## Result` what the review missed or got wrong.
 - **Desktop only.** No phone work and no phone checks.
 - **Never touch the user's running game** (:8000, :5173, `saves/`); work on copies. Say so when a backend restart is needed.
