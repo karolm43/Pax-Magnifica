@@ -7,7 +7,6 @@ type Props = {
   planets: string[];
   /** Relics spent as planet cards (The Triad); rendered after the real planets. */
   pseudoPlanets?: PseudoPlanet[];
-  exhaustedPlanetAbilities?: string[];
   exhaustedPlanets?: string[];
   wrap?: "wrap" | "nowrap";
   /** Właściciel (``discordId``) — włącza menu kontekstowe na kartach planet. */
@@ -17,7 +16,6 @@ type Props = {
 export function PlayerCardPlanetsArea({
   planets,
   pseudoPlanets = [],
-  exhaustedPlanetAbilities = [],
   exhaustedPlanets = [],
   wrap = "wrap",
   playerId,
@@ -31,7 +29,6 @@ export function PlayerCardPlanetsArea({
           <PlanetCard
             key={index}
             planetId={planetId}
-            legendaryAbilityExhausted={exhaustedPlanetAbilities.includes(planetId)}
             isExhausted={exhaustedPlanets.includes(planetId)}
             playerId={playerId}
           />
@@ -58,7 +55,6 @@ export function PlayerCardPlanetsArea({
               <PlanetCard
                 key={`ocean-${index}`}
                 planetId={planetId}
-                legendaryAbilityExhausted={exhaustedPlanetAbilities.includes(planetId)}
                 isExhausted={exhaustedPlanets.includes(planetId)}
                 playerId={playerId}
               />

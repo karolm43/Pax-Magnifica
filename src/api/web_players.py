@@ -552,7 +552,10 @@ def _build_player_data(
                 "exhaustedPlanets": [
                     p for p in player.exhausted_planets if p in controlled
                 ],
-                "exhaustedPlanetAbilities": [],
+                # Legendary ability cards exhaust on their own, apart from the planet card.
+                "exhaustedPlanetAbilities": [
+                    p for p in player.exhausted_legendaries if p in controlled
+                ],
                 "relics": list(player.relics),
                 # Display-only identity of repeated relic copies (PAX Shard of the Throne,
                 # T-0245): {relic id: [copy number, ...]} in hand order. The viewer maps

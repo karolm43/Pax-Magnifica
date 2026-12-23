@@ -9,14 +9,11 @@ import type { Tile } from "@/entities/game/types";
 type GameState = PlayerDataResponse["gameState"];
 
 /**
- * May this player start a tactical action now (RULES.md 31.7)? The action phase, their turn, an
- * action left, not passed, no open timing window and no tactical action under way.
+ * Does this turn still hold a tactical action for the player (RULES.md 31.7)? The action phase, their
+ * turn, an action left, not passed and no tactical action under way. An open timing window only delays it.
  */
-export function canActivateNow(
-  player: PlayerData | undefined,
-  gameState: GameState | undefined,
-): boolean {
-  if (!player || !gameState || gameState.phase !== "action") return false;
+function hasActivationLeft(player: PlayerData, gameState: NonNullable<GameState>): boolean {
+  if (gameState.phase !== "action") return false;
   const isTurnPlayer =
     gameState.activeTurnPlayer != null && player.color === gameState.activeTurnPlayer;
   if (!isTurnPlayer && player.active !== true) return false;
@@ -25,12 +22,16 @@ export function canActivateNow(
   // No field (old snapshots) = one action per turn.
   const hasActionLeft =
     player.actionsLeft != null ? player.actionsLeft > 0 : player.tookActionThisTurn !== true;
-  return (
-    hasActionLeft &&
-    !hasPassed &&
-    gameState.pendingWindow == null &&
-    (gameState.activeSystem ?? null) === null
-  );
+  return hasActionLeft && !hasPassed && (gameState.activeSystem ?? null) === null;
+}
+
+/** May this player start a tactical action now: one is left this turn and no timing window is open? */
+export function canActivateNow(
+  player: PlayerData | undefined,
+  gameState: GameState | undefined,
+): boolean {
+  if (!player || !gameState) return false;
+  return hasActivationLeft(player, gameState) && gameState.pendingWindow == null;
 }
 
 /** Does the system already hold this player's command token? */
@@ -56,6 +57,8 @@ export function useCanActivateSystem(player: PlayerData | undefined) {
   const tiles = useGameData()?.tiles;
   return {
     canActivate: canActivateNow(player, gameState),
+    /** The chance is gone, not just held up by a timing window or by data that is not there yet. */
+    activationOver: !!player && !!gameState && !hasActivationLeft(player, gameState),
     isLegalSystem: (position: string) => isActivationTarget(tiles?.[position], player),
   };
 }

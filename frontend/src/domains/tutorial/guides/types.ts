@@ -236,6 +236,8 @@ export type Guide = {
   title: string;
   /** Higher = more urgent: when two moments overlap, the one that blocks play wins. */
   priority: number;
+  /** Its windows open over any page. Every other guide belongs to the map and waits there. */
+  anyPage?: true;
   /** The moment this guide explains is happening now. */
   active: (world: GuideWorld) => boolean;
   steps: GuideStep[];

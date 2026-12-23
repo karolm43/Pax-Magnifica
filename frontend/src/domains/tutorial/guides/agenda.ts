@@ -16,6 +16,7 @@ export const agenda: Guide = {
   id: "agenda",
   title: "Agenda phase",
   priority: 93,
+  anyPage: true,
   active: (w) => !w.winner && !w.setupPending && w.agendaStep != null,
   steps: [
     {

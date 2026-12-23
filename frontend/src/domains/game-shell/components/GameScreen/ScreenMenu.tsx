@@ -34,11 +34,8 @@ import styles from "./ScreenMenu.module.css";
 
 const showMap = () => useMainTabStore.getState().open("map");
 
-/** The whole turn log (rounds, search, export) in place of the short list. */
-export const showFullLog = () => {
-  showMap();
-  useAppStore.setState({ activityPanelOpen: true });
-};
+/** The whole turn log (rounds, search, export), over the page the player is on. */
+export const showFullLog = () => useAppStore.getState().setActivityPanelOpen(true);
 
 type ItemProps = { icon: Icon; label: string; press: () => void; hotkey?: string; target?: TutorialTargetId };
 const Item = ({ icon: Glyph, label, press, hotkey, target }: ItemProps) => (

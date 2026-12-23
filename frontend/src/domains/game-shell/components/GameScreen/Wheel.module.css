@@ -26,17 +26,20 @@
 :global(html:not([data-act])) .hex[data-next], :global(html:not([data-act])) .hex[data-next] svg { color: var(--ds-cta-ink); }
 .hex[data-lit]:not([aria-disabled]) { background: var(--ds-cta-hi); }
 
+/* Always there to be pressed, but not a move: a silver rim. Gold only while a pass is declared in advance. */
+.hex.prefs { background: var(--ds-ink); }
+.hex.prefs:has(button[data-pass]) { background: var(--ds-cta); }
 .prefs > span > * { display: grid; justify-items: center; }
 .prefs button {
   display: flex !important; flex-direction: column; align-items: center; gap: 6px; width: auto !important; min-width: 0 !important; height: auto !important; margin: 0 !important; padding: 0 !important;
   border: 0 !important; background: none !important; box-shadow: none !important; clip-path: none !important;
-  color: var(--ds-ink) !important; font: 600 14px/1.15 var(--ds-font-text) !important; text-transform: none !important; letter-spacing: 0 !important; cursor: pointer;
+  color: var(--ds-ink-hi) !important; font: 600 14px/1.15 var(--ds-font-text) !important; text-transform: none !important; letter-spacing: 0 !important; cursor: pointer;
 }
-.prefs button svg { width: calc(var(--w) * 0.24) !important; height: auto !important; color: var(--ds-ink-lo) !important; stroke-width: 1.4; }
+.prefs button svg { width: calc(var(--w) * 0.24) !important; height: auto !important; color: var(--ds-ink-hi) !important; stroke-width: 1.4; }
 /* A pass declared in advance is named here, so it is not forgotten. */
 .prefs button span { width: calc(var(--w) * 0.82); white-space: normal; text-align: center; }
 .prefs button[data-on] svg { color: var(--ds-cta) !important; }
-.prefs button:is(:hover, :focus-visible) { color: var(--ds-ink-hi) !important; }
+.prefs:hover { scale: 1.02; }
 
 /* The seal: a pressed disc. Gold = End turn, ember red = Pass, dark with a gold face = your pick, blind = nothing to press. */
 .seal {

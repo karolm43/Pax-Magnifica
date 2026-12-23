@@ -46,14 +46,11 @@ html[data-game-screen]:has([data-fullscreen-overlay]) body::after {
 }
 html[data-game-screen]:root:has([data-window-slot="chess-clock"]) { --slot-tools-h: calc(var(--slot-clock-h) + var(--slot-gap)); }
 html[data-game-screen] [data-window-slot="chess-clock"] { left: auto; right: var(--slot-right-inset); }
-/* The chat waits beside the strategy card and opens above it; on a low screen, where the players reach down to
-   the card, it opens beside their column, over the hand. */
+/* The chat button has the corner on every page, the strategy card lies beside it, and the panel opens above both.
+   Over the board it opens beside the map tools (40px wide), clear of the players' column, and over the hand. */
 html[data-game-screen] [data-window-slot="chat"] { right: auto; left: var(--edge); bottom: 20px; max-width: calc(var(--lc) + 60px); }
-html[data-game-screen="board"]:has([data-cards]) [data-window-slot="chat"]:not([data-chat-launcher]) { bottom: calc(var(--mine-h) + 20px); }
-html[data-game-screen="board"][data-lh-max-1200] [data-window-slot="chat"]:not([data-chat-launcher]) { left: var(--slot-left-w); bottom: calc(var(--hand-dock-clear, 225px) + 14px); }
-html[data-game-screen="board"] [data-window-slot="chat"][data-chat-launcher] { left: calc(var(--edge) + var(--mine-n, 0) * (var(--mine-w) + 12px)); }
-html[data-game-screen]:has([data-cards="1"]) { --mine-n: 1; }
-html[data-game-screen]:has([data-cards="2"]) { --mine-n: 2; }
+html[data-game-screen] [data-window-slot="chat"]:not([data-chat-launcher]) { bottom: calc(var(--slot-chat-launcher) + 34px); }
+html[data-game-screen="board"]:not([data-off-map]) [data-window-slot="chat"]:not([data-chat-launcher]) { left: calc(var(--tools-x) + 40px + 12px); bottom: calc(max(var(--hand-dock-clear, 225px), var(--mine-h)) + 14px); }
 
 /* --- The board --- */
 html[data-game-screen] [data-table-scroller] { box-sizing: border-box; padding-top: 28px; }

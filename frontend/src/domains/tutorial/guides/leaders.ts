@@ -9,6 +9,7 @@ export const leaders: Guide = {
   id: "leaders",
   title: "A leader unlocked",
   priority: 54,
+  anyPage: true,
   active: (w) => !w.winner && !w.setupPending && w.leaderUnlocked,
   steps: [
     {

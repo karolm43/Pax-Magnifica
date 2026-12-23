@@ -3,6 +3,7 @@ import cx from "clsx";
 import { Image } from "@/ds";
 import { getAttachmentData } from "@/entities/lookup/attachments";
 import { lookupCardLore } from "@/entities/lore/lookupLore";
+import { usePlanetAbilityExhausted } from "@/hooks/usePlanetAbilityExhausted";
 import { assetUrl } from "@/shared/assets/resolveAsset";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
 import { DetailsCard } from "@/shared/ui/DetailsCard";
@@ -345,13 +346,19 @@ export function PlanetAttachments({
  * with the `Legendary` badge through `PlanetStatus` instead.
  */
 export function PlanetLegendary({ model }: { model: PlanetCardModel }) {
+  const exhausted = usePlanetAbilityExhausted(model.planetId);
   if (!model.legendaryAbilityText) return null;
   return (
     <DetailsCard.Section
       title={
-        <span className={styles.legendaryTitle}>
+        <span className={styles.legendaryTitle} data-exhausted={exhausted || undefined}>
           <Image src={LEGENDARY_ICON} alt="" w={14} h={14} />
           {model.legendaryAbilityName ?? "Legendary ability"}
+          {exhausted && (
+            <span className={styles.badge} data-tone="exhausted">
+              Exhausted
+            </span>
+          )}
         </span>
       }
       content={model.legendaryAbilityText}

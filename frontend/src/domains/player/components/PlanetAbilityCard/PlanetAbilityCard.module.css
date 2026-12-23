@@ -1,7 +1,7 @@
 /*
  * The legendary ability is a tab on the planet card, so it shares that card's
  * dark field and its gold legendary frame rather than carrying a colour of its
- * own. Spent, it goes hollow and grey like a spent planet.
+ * own. Spent, no gold is left on it: hollow, grey, the icon without colour.
  */
 :root {
   --ability-field: rgba(10, 14, 22, 0.72);
@@ -27,7 +27,7 @@
 }
 
 .mainStack.exhausted {
-  border-color: rgba(232, 186, 72, 0.3);
+  border-color: var(--ds-h22);
   background: rgb(0 0 0 / 0.28);
 }
 
@@ -49,8 +49,8 @@
 }
 
 .exhausted .legendaryIcon {
-  opacity: 0.45;
-  filter: grayscale(0.5);
+  opacity: 0.5;
+  filter: grayscale(1);
 }
 
 .exhausted .planetName {

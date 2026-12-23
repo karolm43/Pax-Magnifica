@@ -744,6 +744,22 @@
   color: var(--ds-ink);
 }
 
+/* Spent, the capsule and its text go grey; the planet itself may still be ready. */
+.legend[data-exhausted] .legendTag {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--ds-h22);
+  color: var(--ds-ink-lo);
+}
+
+.legend[data-exhausted] .legendCore img {
+  opacity: 0.5;
+  filter: grayscale(1);
+}
+
+.legend[data-exhausted] p {
+  color: var(--ds-ink-lo);
+}
+
 /* ---------- Navigation ---------- */
 
 .feature {

@@ -1,6 +1,7 @@
 import { Stack, Text, Image } from "@/ds";
 import cx from "clsx";
 import { useDisclosure } from "@/hooks/useDisclosure";
+import { usePlanetAbilityExhausted } from "@/hooks/usePlanetAbilityExhausted";
 import { SmoothPopover } from "@/shared/ui/SmoothPopover";
 import { PlanetAbilityDetailsCard } from "@/domains/cards/components/PlanetAbilityDetailsCard/PlanetAbilityDetailsCard";
 import styles from "./PlanetAbilityCard.module.css";
@@ -11,7 +12,6 @@ type Props = {
   abilityName: string;
   abilityText: string;
   actionCards?: string[];
-  exhausted?: boolean;
   joinedRight?: boolean;
 };
 
@@ -20,16 +20,17 @@ export function PlanetAbilityCard({
   abilityName,
   abilityText,
   actionCards,
-  exhausted = false,
   joinedRight = false,
 }: Props) {
   const { opened, setOpened, toggle } = useDisclosure(false);
+  const exhausted = usePlanetAbilityExhausted(planetId);
 
   return (
     <SmoothPopover opened={opened} onChange={setOpened}>
       <SmoothPopover.Target>
         <Stack
           onClick={toggle}
+          title={`${abilityName}${exhausted ? ": exhausted" : ""}`}
           className={cx(
             styles.mainStack,
             styles.abilityCard,

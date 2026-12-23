@@ -10,6 +10,7 @@ import {
 } from "@/entities/game/planetTraits";
 import { assetUrl } from "@/shared/assets/resolveAsset";
 import { getPlanetData } from "@/entities/lookup/planets";
+import { usePlanetAbilityExhausted } from "@/hooks/usePlanetAbilityExhausted";
 import { getAttachmentData } from "@/entities/lookup/attachments";
 import { getAttachmentModifiers } from "@/entities/game/planets";
 import type { TilePlanet } from "@/entities/game/types";
@@ -90,17 +91,20 @@ function AttachmentList({ attachments }: { attachments: string[] }) {
   );
 }
 
-function LegendaryAbility({ planet }: { planet: PlanetData }) {
+function LegendaryAbility({ planetId, planet }: { planetId: string; planet: PlanetData }) {
+  const exhausted = usePlanetAbilityExhausted(planetId);
   if (!planet.legendaryAbilityText) return null;
   return (
-    <div className={styles.legend}>
+    <div className={styles.legend} data-exhausted={exhausted || undefined}>
       <span className={styles.legendTag}>
         <span className={styles.legendCore}>
           <img src={assetUrl("/planet_cards/pc_legendary_rdy.png")} alt="" />
         </span>
         {planet.legendaryAbilityName ?? "Legendary ability"}
       </span>
-      <p>{planet.legendaryAbilityText}</p>
+      <p>
+        {exhausted && <span className={styles.tag}>Exhausted</span>} {planet.legendaryAbilityText}
+      </p>
     </div>
   );
 }
@@ -199,7 +203,7 @@ export function PlanetBand({
         />
       ))}
       <AttachmentList attachments={planetTile.attachments ?? []} />
-      <LegendaryAbility planet={planet} />
+      <LegendaryAbility planetId={planetId} planet={planet} />
     </section>
   );
 }

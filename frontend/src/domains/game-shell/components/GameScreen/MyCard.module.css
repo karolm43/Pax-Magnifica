@@ -1,4 +1,4 @@
-.mine { position: fixed; z-index: var(--z-game-state-overlay); left: var(--edge); bottom: 20px; display: flex; gap: 12px; }
+.mine { position: fixed; z-index: var(--z-game-state-overlay); left: calc(var(--edge) + var(--slot-chat-launcher) + 12px); bottom: 20px; display: flex; gap: 12px; }
 .mine figure { margin: 0; width: var(--mine-w); }
 /* Used or not, the card answers alike: a small lift and a hairline along its own outline. */
 .flip {

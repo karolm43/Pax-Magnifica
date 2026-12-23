@@ -76,6 +76,14 @@ describe("TableStatus: whose move it is and why", () => {
     expect(status).toHaveTextContent("3 answers still to come");
   });
 
+  it.each(["tab", "page"] as const)("a plate of its own (%s) is there only while it has something to say", (float) => {
+    const { rerender } = render(<MemoryRouter><TableStatus float={float} /></MemoryRouter>);
+    expect(screen.queryByRole("status")).toBeNull();
+    world.reasons = [why("p1", "taking a turn")];
+    rerender(<MemoryRouter><TableStatus float={float} /></MemoryRouter>);
+    expect(screen.getByRole("status")).toHaveTextContent("Your move");
+  });
+
   it("names both sides of a combat", () => {
     world.state = { phase: "action", activeSystem: "NE3c", activeCombat: { system: "NE3c", round: 2, participantColors: ["red", "blue"] } };
     const status = head();

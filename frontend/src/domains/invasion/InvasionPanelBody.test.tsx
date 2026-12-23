@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { playerRgb } from "@/domains/strategy/PlayerChip";
 import { InvasionPanelBody } from "./InvasionPanelBody";
 import type {
   InvasionPlanet,
@@ -39,6 +40,7 @@ const mocks = vi.hoisted(() => {
       targets: string[];
       onPick: (target: string) => void;
       enabled?: boolean;
+      hue?: string;
     } | null,
   };
 });
@@ -90,9 +92,9 @@ vi.mock("@/domains/strategy/mapPick", () => ({
     kind: string,
     targets: string[],
     onPick: (target: string) => void,
-    options?: { enabled?: boolean },
+    options?: { enabled?: boolean; hue?: string },
   ) => {
-    mocks.mapPick = { kind, targets, onPick, enabled: options?.enabled };
+    mocks.mapPick = { kind, targets, onPick, enabled: options?.enabled, hue: options?.hue };
     return { active: true, registered: targets.length > 0, claim: vi.fn() };
   },
   useMapTargets: () => ({ active: true, registered: false, claim: vi.fn() }),
@@ -824,6 +826,9 @@ describe("InvasionPanelBody", () => {
     expect(mocks.mapPick?.kind).toBe("planet");
     expect(mocks.mapPick?.targets).toEqual(["horizon", "elnath"]);
     expect(mocks.mapPick?.enabled).toBe(true);
+    // A whole CSS colour: bare components ("1 2 3") draw no ring on the planet.
+    expect(mocks.mapPick?.hue).toBe(playerRgb("red"));
+    expect(mocks.mapPick?.hue).not.toBe(playerRgb(null));
     // No planet cards in the simple case.
     expect(screen.queryByRole("article", { name: "Planet Horizon" })).toBeNull();
     // Exactly one hint (the brief): no duplicate in the landing controls (T-0862 attempt 2).

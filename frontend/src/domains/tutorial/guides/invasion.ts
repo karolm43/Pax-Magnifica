@@ -11,6 +11,7 @@ export const invasion: Guide = {
   id: "invasion",
   title: "Take a planet",
   priority: 88,
+  anyPage: true,
   active: (w) =>
     !w.winner &&
     !w.setupPending &&

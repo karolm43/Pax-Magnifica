@@ -95,12 +95,12 @@ export function useKeyboardShortcuts({
   const isTabActive = useIsTabActive();
 
   useEffect(() => {
-    if (!isTabActive) return;
+    if (!isTabActive && !toggleActivityPanel) return;
     const factions = filterPlayersWithAssignedFaction(enhancedData?.playerData ?? []).map(
       (player) => player.faction,
     );
 
-    const keyActions: Record<string, () => void> = {
+    const mapActions: Record<string, () => void> = {
       "+": handleZoomIn,
       "=": handleZoomIn,
       "-": handleZoomOut,
@@ -124,6 +124,9 @@ export function useKeyboardShortcuts({
       ...(toggleTransaction ? { r: toggleTransaction } : {}),
       ...(jumpToMyHome ? { m: jumpToMyHome } : {}),
     };
+    // The full log opens over every page; the other keys belong to the map.
+    const keyActions: Record<string, () => void> =
+      isTabActive || !toggleActivityPanel ? mapActions : { l: toggleActivityPanel };
 
     function handleKeyDown(event: KeyboardEvent) {
       if (event.defaultPrevented || isTypingTarget(event.target)) return;
@@ -135,7 +138,7 @@ export function useKeyboardShortcuts({
         document.querySelector(DECISION_ZONE_SELECTOR) !== null;
 
       const seat = seatDigit(event);
-      if (seat !== null) {
+      if (isTabActive && seat !== null) {
         event.preventDefault();
         const faction = factions[seat];
         if (!event.repeat && faction) {
@@ -147,7 +150,7 @@ export function useKeyboardShortcuts({
 
       // Shift+E ends the turn (T-0425); plain „e" stays free. Checked before
       // the lookup so the lowered key can never swallow it.
-      if (event.shiftKey && event.key.toLowerCase() === "e") {
+      if (isTabActive && event.shiftKey && event.key.toLowerCase() === "e") {
         if (!requestEndTurn || decisionZoneOpen) return;
         event.preventDefault();
         if (!event.repeat) requestEndTurn();

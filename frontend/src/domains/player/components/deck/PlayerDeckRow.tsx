@@ -385,7 +385,6 @@ export const PlayerDeckRow = memo(function PlayerDeckRow({
         <PlayerCardPlanetsArea
           planets={player.planets}
           pseudoPlanets={player.pseudoPlanets}
-          exhaustedPlanetAbilities={player.exhaustedPlanetAbilities}
           exhaustedPlanets={player.exhaustedPlanets}
           wrap="nowrap"
           playerId={playerData.discordId}

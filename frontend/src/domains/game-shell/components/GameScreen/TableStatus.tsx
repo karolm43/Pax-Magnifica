@@ -9,8 +9,11 @@ import { useGameData } from "@/state/useGameContext";
 import { shortName } from "./names";
 import styles from "./TableStatus.module.css";
 
-/** Whose move it is and what for, and what is going on: the head of the players' column, folded or not. */
-export function TableStatus() {
+/**
+ * Whose move it is and what for, and what is going on: the head of the players' column. `float` = a plate of its
+ * own where the column is not in sight: beside the tab of the folded column, or in the corner of another page.
+ */
+export function TableStatus({ float }: { float?: "tab" | "page" }) {
   const gameId = useParams<{ mapid: string }>().mapid ?? DEFAULT_GAME_ID;
   const { data: state } = useGameState(gameId);
   const { data: reasons } = usePlayerData(gameId, { select: (doc) => doc.waitReasons ?? [] });
@@ -42,8 +45,10 @@ export function TableStatus() {
     : state.activeSystem ? `Tactical action in ${place(state.activeSystem)}` : null;
   const queued = state.pendingWindow && !state.pendingWindow.isComplete ? state.pendingWindow.remaining : 0;
 
+  // A plate of its own with nothing to say would be an empty frame.
+  if (float && wait.groups.length === 0 && !now && queued <= 1) return null;
   return (
-    <div className={styles.status} role="status" data-mine={own || undefined}>
+    <div className={styles.status} role="status" data-mine={own || undefined} data-float={float} data-chrome={float && ""} data-hud-side={float === "tab" ? "left" : undefined}>
       {wait.groups.map((group) => (
         <p key={group.summary}>
           {(own || group.playerIds.length > 0) && <b>{own ? "Your move" : group.playerIds.map(nameOf).join(", ")}</b>}

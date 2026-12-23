@@ -6,8 +6,8 @@ import { useDeskPlayer } from "@/domains/game-shell/components/TurnControls/useD
 import { useTurnActions } from "@/domains/game-shell/components/TurnControls/useTurnActions";
 import { useTableView } from "@/domains/navigation/useTableView";
 import { useStrategyPicker } from "@/shared/ui/StrategyCardPicker/useStrategyPicker";
-import { useAppStore } from "@/state/appStore";
-import { FullLog } from "./Log";
+import { useIsTabActive } from "@/hooks/useIsTabActive";
+import { ActivatePrompt } from "./ActivatePrompt";
 import { MapTools } from "./MapTools";
 import { MyCard } from "./MyCard";
 import { Seats } from "./Seats";
@@ -29,12 +29,17 @@ export function GameScreen({ gameId, onFit }: { gameId: string; onFit: () => voi
   const picker = useStrategyPicker();
   const turn = useTurnActions();
   const { data: state } = useGameState(gameId);
-  const fullLog = useAppStore((s) => s.activityPanelOpen);
+  const onMap = useIsTabActive();
   // The columns' measures and the places of the shared windows follow this flag (gameScreen.css).
   useLayoutEffect(() => {
     document.documentElement.dataset.gameScreen = areas ? "areas" : "board";
   }, [areas]);
-  useLayoutEffect(() => () => { delete document.documentElement.dataset.gameScreen; }, []);
+  // The screen stays mounted behind the other pages; there nothing of it is in the way of the chat.
+  useLayoutEffect(() => { document.documentElement.toggleAttribute("data-off-map", !onMap); }, [onMap]);
+  useLayoutEffect(() => () => {
+    delete document.documentElement.dataset.gameScreen;
+    document.documentElement.removeAttribute("data-off-map");
+  }, []);
   return (
     <>
       {state?.phase === "strategy" && !picker.allPicked && <StrategyPick picker={picker} areas={areas} />}
@@ -44,7 +49,7 @@ export function GameScreen({ gameId, onFit }: { gameId: string; onFit: () => voi
       <Side />
       {turn && <Wheel t={turn} picker={picker} />}
       {turn && <TurnDialogs t={turn} />}
-      {fullLog && <FullLog />}
+      <ActivatePrompt />
       <ChronicleBook />
     </>
   );

@@ -235,6 +235,16 @@
   color: rgb(var(--ds-sig-relic));
 }
 
+/* Spent apart from its planet: grey, the icon without colour. */
+.legendaryTitle[data-exhausted] {
+  color: var(--ds-ink-lo);
+}
+
+.legendaryTitle[data-exhausted] img {
+  opacity: 0.5;
+  filter: grayscale(1);
+}
+
 /* --- Owner / state -------------------------------------------------------- */
 
 .owner {

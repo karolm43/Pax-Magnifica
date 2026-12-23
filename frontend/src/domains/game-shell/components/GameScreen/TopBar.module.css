@@ -30,6 +30,8 @@
 .force > i { display: grid; place-items: center; --unit-fit: 25px; }
 .stat b, .force b { font: 600 18px/1 var(--ds-font-text); font-variant-numeric: tabular-nums; color: var(--ds-ink-hi); }
 .stat b i { font-style: normal; font-weight: 400; font-size: 15px; color: var(--ds-ink-lo); }
+/* The best use of the planets: beside the number, quieter than it. */
+.stat small { font: 400 13px/1 var(--ds-font-text); font-variant-numeric: tabular-nums; color: var(--ds-ink-lo); }
 .force[data-none] > i { opacity: 0.35; filter: grayscale(0.8); }
 .force[data-none] b { color: var(--ds-ink-lo); font-weight: 400; }
 
@@ -83,6 +85,9 @@
   .force > i { --unit-fit: 23px; }
   .forces { column-gap: 8px; }
   .word { display: none; }
+  .stat small span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .stat small::before { content: "("; }
+  .stat small::after { content: ")"; }
   .pages button > [data-tip] { display: block; }
 }
 /* A large UI scale: the name becomes its initials, the unit counts sit on the corner of their icons. */

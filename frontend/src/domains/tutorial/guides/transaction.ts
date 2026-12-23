@@ -9,6 +9,7 @@ export const transaction: Guide = {
   id: "transaction",
   title: "A deal",
   priority: 96,
+  anyPage: true,
   active: (w) => !w.winner && !w.setupPending && w.transactionPartner != null,
   steps: [
     {

@@ -1,9 +1,11 @@
+import { StrictMode } from "react";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { EMPTY_GUIDE_WORLD, type GuideWorld } from "./guides/types";
 import { MilestoneTips } from "./MilestoneTips";
 import { useDiceGate } from "@/domains/dice/diceGate";
+import { useMainTabStore } from "@/domains/navigation/mainTabStore";
 import { useTutorialStore } from "./tutorialStore";
 
 const idle: GuideWorld = { ...EMPTY_GUIDE_WORLD, phase: "action", setupPending: false, myTurn: false };
@@ -17,6 +19,7 @@ const card = (name: string) => screen.queryByRole("dialog", { name });
 beforeEach(() => {
   localStorage.clear();
   world = idle;
+  useMainTabStore.setState({ current: "map" });
   useTutorialStore.setState(
     {
       ...initial,
@@ -43,6 +46,27 @@ describe("MilestoneTips (live guide)", () => {
     }
     expect(card("Pick a Strategy Card")).toBeInTheDocument();
     expect(s().seenTips).not.toContain("strategy-pick");
+  });
+
+  it("a guide of the map waits while another page is open and is back at the same step", () => {
+    const moving = { ...idle, myTurn: true, myCardPicked: true, tacticTokens: 3, activeSystem: "101", tacticalStep: "MOVEMENT", moving: true };
+    world = moving;
+    const { rerender } = render(<StrictMode><MilestoneTips /></StrictMode>);
+    const now = () => document.querySelector("li[data-current]")?.textContent;
+    const step = now();
+    expect(step).toBeTruthy();
+    expect(card("Your first tactical action")).toBeInTheDocument();
+
+    act(() => useMainTabStore.setState({ current: "objectives" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    // What the screen reports there must not move the guide on or end it.
+    world = { ...idle, myTurn: true, myCardPicked: true };
+    rerender(<StrictMode><MilestoneTips /></StrictMode>);
+    world = moving;
+    rerender(<StrictMode><MilestoneTips /></StrictMode>);
+    act(() => useMainTabStore.setState({ current: "map" }));
+    expect(now()).toBe(step);
+    expect(s().seenTips).toEqual([]);
   });
 
   it("shows nothing when no moment is happening", () => {

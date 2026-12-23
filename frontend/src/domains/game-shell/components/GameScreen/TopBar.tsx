@@ -19,6 +19,7 @@ import { lookupUnit } from "@/entities/lookup/units";
 import InfluenceIcon from "@/shared/ui/InfluenceIcon";
 import { Unit } from "@/shared/ui/Unit";
 import { ScreenMenu } from "./ScreenMenu";
+import { TableStatus } from "./TableStatus";
 import { Tip } from "./Tip";
 import styles from "./TopBar.module.css";
 
@@ -29,7 +30,9 @@ import styles from "./TopBar.module.css";
  */
 export function TopBar({ low = false, onCards }: { low?: boolean; onCards?: () => void }) {
   const desk = useDeskPlayer();
+  const onMap = useMainTabStore((s) => s.current === "map");
   return (
+    <>
     <header className={styles.bar} data-low={low || undefined} data-chrome>
       <div className={styles.left}>
         <Link className={styles.brand} to="/" aria-label="Custodian Engine">C<span>ustodian </span>E<span>ngine</span></Link>
@@ -42,12 +45,17 @@ export function TopBar({ low = false, onCards }: { low?: boolean; onCards?: () =
         <Pages onCards={onCards} />
       </div>
     </header>
+    {/* On the map the players' column says it. */}
+    {!onMap && <TableStatus float="page" />}
+    </>
   );
 }
 
-function Stat({ icon, value, max, tip }: { icon: ReactNode; value: number; max?: number; tip: string }) {
+/** `best`: what the ready planets give when each pays its better value; shown when it says something new. */
+function Stat({ icon, value, max, best, tip }: { icon: ReactNode; value: number; max?: number; best?: number; tip: string }) {
   return (
     <span className={styles.stat} tabIndex={0} role="img" aria-label={tip}>
+      {best !== undefined && best !== value && <small><span>best </span>{best}</small>}
       <b>{value}{max !== undefined && <i>/{max}</i>}</b>
       {icon}
       <Tip>{tip}</Tip>
@@ -69,10 +77,10 @@ function Stores({ desk }: { desk: PlayerData }) {
     <>
       {fragments.length > 0 && <span className={styles.fragments}><FragmentsPool fragments={fragments} /></span>}
       <div className={styles.stats} role="group" aria-label="Your stores" {...tutorialTarget(TUTORIAL_TARGETS.economy)}>
-        <Stat icon={<img src="/pa_resources.png" alt="" />} value={n(res[0])} max={n(res[1])}
+        <Stat icon={<img src="/pa_resources.png" alt="" />} value={n(res[0])} max={n(res[1])} best={flexSpendOnly ? undefined : n(optimal.currentResources)}
           tip={`Resources: ${n(res[0])} ready of ${n(res[1])}${best(optimal.currentResources, optimal.totalResources)}${either}`} />
         <Stat icon={<img src="/tg.png" alt="" />} value={tg ?? 0} tip={`Trade goods: ${tg ?? 0}`} />
-        <Stat icon={<InfluenceIcon size={24} />} value={n(inf[0])} max={n(inf[1])}
+        <Stat icon={<InfluenceIcon size={24} />} value={n(inf[0])} max={n(inf[1])} best={flexSpendOnly ? undefined : n(optimal.currentInfluence)}
           tip={`Influence: ${n(inf[0])} ready of ${n(inf[1])}${best(optimal.currentInfluence, optimal.totalInfluence)}${either}`} />
         <Stat icon={<img src="/comms.png" alt="" />} value={commodities ?? 0} max={commoditiesTotal ?? 0}
           tip={`Commodities: ${commodities ?? 0} of ${commoditiesTotal ?? 0}`} />

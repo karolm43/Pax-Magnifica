@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useDiceGate } from "@/domains/dice/diceGate";
+import { useMainTabStore } from "@/domains/navigation/mainTabStore";
 import { IconCircleCheck } from "@tabler/icons-react";
 import { Button } from "@/ds";
 import { Callout, Ticks } from "./Callout";
@@ -81,12 +82,14 @@ export function MilestoneTips() {
   useEffect(() => setMoment(moment), [moment, setMoment]);
   useEffect(() => () => setMoment(null), [setMoment]);
 
-  const live = useLiveGuide(world, !touring);
+  const onMap = useMainTabStore((s) => s.current === "map");
+  const live = useLiveGuide(world, !touring, onMap);
   const elements = useElements(live ? live.step.targets(world) : null);
   const closed = useRef<string | null>(null);
   const finished = useFinished(live?.guide ?? null, closed);
 
-  if (scenePlaying) return null;
+  // On another page only next to what it talks about: a panel docked on the map is out of sight there.
+  if (scenePlaying || (!onMap && elements.length === 0)) return null;
   if (!live) {
     if (finished === null || touring) return null;
     return (

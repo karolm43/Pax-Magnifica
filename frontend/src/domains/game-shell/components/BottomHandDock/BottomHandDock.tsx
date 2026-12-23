@@ -196,7 +196,6 @@ function PlanetFan({
   const pickable = new Set(payment?.pickable ?? []);
   const pickedIds = new Set(payment?.picked ?? []);
   const exhaustedPlanets = new Set(player.exhaustedPlanets ?? []);
-  const exhaustedAbilities = new Set(player.exhaustedPlanetAbilities ?? []);
 
   const card = (
     id: string,
@@ -221,7 +220,6 @@ function PlanetFan({
       >
         <PlanetCard
           planetId={id}
-          legendaryAbilityExhausted={exhaustedAbilities.has(id)}
           isExhausted={options.isExhausted ?? exhaustedPlanets.has(id)}
           picked={picked}
           onPick={canPick && payment ? () => payment.toggle(id) : undefined}

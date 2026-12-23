@@ -4,7 +4,7 @@ import { findSearchHits, jumpToSearchHit } from "@/domains/search/searchHits";
 import { searchKey } from "@/domains/search/searchKeys";
 
 /**
- * Klik w kartę planety (pole gracza) ustawia `scrollToPlanetId` — przewijamy mapę
+ * Shift + klik w kartę planety (pole gracza) ustawia `scrollToPlanetId` — przewijamy mapę
  * do tej planety na planszy i na chwilę ją podświetlamy, potem czyścimy żądanie,
  * żeby tę samą planetę dało się wskazać ponownie. Pozycję daje sam DOM (znacznik
  * wyszukiwarki na planecie), więc zoom i marginesy planszy liczą się same.

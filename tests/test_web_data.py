@@ -196,6 +196,27 @@ def _set_exhausted_planets(
     ctx.service.replace_state(state, label="test:exhausted-planets")
 
 
+def test_web_data_legendary_ability_exhausts_apart_from_its_planet(client: TestClient) -> None:
+    """Every viewer reads the ability's own state; a planet the player lost is left out."""
+    client.post(
+        "/game/new", json={"players": [{"faction_id": "sol"}, {"faction_id": "hacan"}]}
+    )
+    ctx = client.app.state.ctx  # type: ignore[attr-defined]
+    cases: list[tuple[list[str], list[str]]] = [(["mallice"], []), ([], ["mallice"])]
+    for abilities, planets in cases:
+        state = ctx.service.current_state().clone()
+        state.offboard_planets["mallice"] = "p1"
+        player = state.players["p1"]
+        player.exhausted_legendaries = [*abilities, "primor"]  # p1 does not control Primor
+        player.exhausted_planets = list(planets)
+        ctx.service.replace_state(state, label="test:legendary-ability")
+        for viewer in ("p1", "p2"):
+            rows = _web_data(client, viewer=viewer)["playerData"]
+            sol = next(p for p in rows if p["faction"] == "sol")
+            assert sol["exhaustedPlanetAbilities"] == abilities
+            assert sol["exhaustedPlanets"] == planets
+
+
 def test_web_data_planets_split_available_and_total(client: TestClient) -> None:
     """UI label "available / total" (PlayerStatsArea): exhausted planets stay only in tot*."""
     client.post("/game/new", json={"players": [{"faction_id": "sol"}]})

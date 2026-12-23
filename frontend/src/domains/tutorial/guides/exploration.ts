@@ -6,6 +6,7 @@ export const exploration: Guide = {
   id: "exploration",
   title: "Explore a planet",
   priority: 89,
+  anyPage: true,
   active: (w) => !w.winner && !w.setupPending && w.exploring,
   steps: [
     {

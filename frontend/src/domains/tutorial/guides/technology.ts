@@ -9,6 +9,7 @@ export const technology: Guide = {
   id: "technology",
   title: "A technology",
   priority: 94,
+  anyPage: true,
   active: (w) => !w.winner && !w.setupPending && (w.researchOffer || w.pendingResearch),
   steps: [
     {

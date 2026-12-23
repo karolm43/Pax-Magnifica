@@ -6,6 +6,7 @@ export const secondary: Guide = {
   id: "secondary",
   title: "Follow a Strategy Card?",
   priority: 95,
+  anyPage: true,
   active: (w) =>
     !w.winner &&
     !w.setupPending &&

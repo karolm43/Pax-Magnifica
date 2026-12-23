@@ -563,7 +563,7 @@ function InvasionSession({
             .filter(
               (planet) => !view.custodians?.blockedPlanets.includes(planet),
             )}
-          hue={attacker?.rgb}
+          hue={attacker?.css}
           enabled={armed != null && !busy}
           onPick={pickPlanet}
         />

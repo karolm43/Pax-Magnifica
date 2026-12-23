@@ -25,16 +25,19 @@ export type LiveGuide = {
 const NONE: Guide[] = [];
 const NOT_SEEN: string[] = [];
 
-/** `enabled`: nothing else of the tutorial is on screen. Tips turned off: only what was asked for. */
-export function useLiveGuide(world: GuideWorld, enabled: boolean): LiveGuide | null {
+/**
+ * `enabled`: nothing else of the tutorial is on screen. Tips turned off: only what was asked for.
+ * `onMap` false: another page is open; a guide of the map waits at its step until the map is back.
+ */
+export function useLiveGuide(world: GuideWorld, enabled: boolean, onMap = true): LiveGuide | null {
   const seenTips = useTutorialStore((state) => state.seenTips);
   const tipsDisabled = useTutorialStore((state) => state.tipsDisabled);
   const asked = useTutorialStore((state) => state.asked?.id ?? null);
   const clearAsked = useTutorialStore((state) => state.clearAsked);
-  const guides = useMemo(
-    () => (asked ? GUIDES.filter((guide) => guide.id === asked) : tipsDisabled ? NONE : GUIDES),
-    [asked, tipsDisabled],
-  );
+  const guides = useMemo(() => {
+    const wanted = asked ? GUIDES.filter((guide) => guide.id === asked) : tipsDisabled ? NONE : GUIDES;
+    return onMap ? wanted : wanted.filter((guide) => guide.anyPage);
+  }, [asked, tipsDisabled, onMap]);
   // What was asked for shows even if it was seen.
   const known = asked ? NOT_SEEN : seenTips;
   const markTipSeen = useTutorialStore((state) => state.markTipSeen);
@@ -50,7 +53,8 @@ export function useLiveGuide(world: GuideWorld, enabled: boolean): LiveGuide | n
         prev.seen.length === known.length && prev.seen.every((id, i) => id === known[i]);
       const base = sameSeen ? prev : { ...prev, seen: known };
       // Hidden (a tour/offer is drawn): the progress waits, it is not forgotten.
-      const next = enabled ? nextProgress(base, world, guides) : base;
+      const waits = !onMap && base.current !== null && !guides.some((guide) => guide.id === base.current);
+      const next = enabled && !waits ? nextProgress(base, world, guides) : base;
       return sameProgress(prev, next) ? prev : next;
     });
   });

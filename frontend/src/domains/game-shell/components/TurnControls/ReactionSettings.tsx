@@ -147,6 +147,7 @@ export function ReactionSettings({
           className={styles.trigger}
           data-no-drag
           data-on={summary ? true : undefined}
+          data-pass={Object.keys(prefs.passes).length > 0 || undefined}
           aria-haspopup="dialog"
           aria-expanded={opened}
           aria-label={summary ? `Reaction settings: ${summary}` : "Reaction settings"}

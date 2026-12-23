@@ -16,6 +16,7 @@ import {
 } from "@/domains/battle/battleAssign";
 import { useNetworkMe } from "@/domains/network/useNetworkMe";
 import { useDeskPlayer } from "@/domains/game-shell/components/TurnControls/useDeskPlayer";
+import { playerRgb } from "@/domains/strategy/PlayerChip";
 import { volleyStartMs } from "@/domains/battle/diceRoll";
 import type { InvasionRoll, InvasionUnit, InvasionView } from "./useInvasion";
 import { NEUTRAL_COLOR, NEUTRAL_KEY, NEUTRAL_LABEL, hitDecider } from "./hitDecider";
@@ -42,6 +43,8 @@ export function usePlayerLook() {
       colorAlias: getColorAlias(neutral ? NEUTRAL_COLOR : player?.color),
       // `rgb(var(--x) / a)` wymaga składowych oddzielonych SPACJAMI.
       rgb: rgb ? `${rgb.red} ${rgb.green} ${rgb.blue}` : "148 163 184",
+      /** The same colour as a whole CSS value. */
+      css: playerRgb(neutral ? NEUTRAL_COLOR : player?.color),
     };
   };
 }

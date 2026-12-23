@@ -203,7 +203,6 @@ export default function PlayerCardSidebar(props: Props) {
             <PlayerCardPlanetsArea
               planets={player.planets}
               pseudoPlanets={player.pseudoPlanets}
-              exhaustedPlanetAbilities={player.exhaustedPlanetAbilities}
               exhaustedPlanets={player.exhaustedPlanets}
               playerId={playerData.discordId}
             />

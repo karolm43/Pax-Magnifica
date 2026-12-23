@@ -53,7 +53,7 @@ export function Seats() {
           <IconChevronLeft size={17} aria-hidden="true" />
         </button>
       </h2>
-      <TableStatus />
+      {!folded && <TableStatus />}
           <ol>
             {seats.map((p) => {
               const points = p.totalVps ?? 0;
@@ -96,6 +96,7 @@ export function Seats() {
           <CoachSection />
     </section>
     {folded && <EdgeTab ref={tab} side="left" title="Show the players" icon={<IconUsers size={18} aria-hidden="true" />} target={TUTORIAL_TARGETS.phasePanel} onOpen={flip}>Players</EdgeTab>}
+    {folded && <TableStatus float="tab" />}
     </>
   );
 }

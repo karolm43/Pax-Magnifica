@@ -28,7 +28,6 @@ import { stationConvertView } from "./stationConvert";
 
 type Props = {
   planetId: string;
-  legendaryAbilityExhausted?: boolean;
   /** Overrides the exhausted state read from the map tile. */
   isExhausted?: boolean;
   /** Tryb wyboru (np. płatność w produkcji): klik woła to zamiast otwierać kartę szczegółów. */
@@ -74,10 +73,10 @@ function PlanetDecorations({
  * from the planet's own art. All planet content — values, skips, attachment
  * corner, legendary strip — comes from the shared `PlanetCardCore`, so the
  * rack, the details popover and the invasion window show the same planet.
+ * A click opens its information, Shift + click moves the map to it.
  */
 export function PlanetCard({
   planetId,
-  legendaryAbilityExhausted = false,
   isExhausted: isExhaustedProp,
   onPick,
   picked = false,
@@ -144,13 +143,10 @@ export function PlanetCard({
       <SmoothPopover opened={opened} onChange={setOpened}>
         <SmoothPopover.Target>
           <Stack
-            onClick={() => {
-              if (onPick) {
-                onPick();
-                return;
-              }
-              toggle();
-              setScrollToPlanetId(planetId);
+            onClick={(event) => {
+              if (onPick) onPick();
+              else if (event.shiftKey) setScrollToPlanetId(planetId);
+              else toggle();
             }}
             role={onPick ? "button" : undefined}
             tabIndex={onPick ? 0 : undefined}
@@ -235,7 +231,6 @@ export function PlanetCard({
       )}
       style={model.cssVariables}
       {...searchAttributes}
-      onClick={() => setScrollToPlanetId(planetId)}
       onMouseEnter={() => setHoveredPlanetId(planetId)}
       onMouseLeave={() => setHoveredPlanetId(null)}
     >
@@ -245,7 +240,6 @@ export function PlanetCard({
         abilityName={model.legendaryAbilityName!}
         abilityText={model.legendaryAbilityText!}
         actionCards={model.tile?.actionCards}
-        exhausted={legendaryAbilityExhausted}
         joinedRight
       />
     </div>,

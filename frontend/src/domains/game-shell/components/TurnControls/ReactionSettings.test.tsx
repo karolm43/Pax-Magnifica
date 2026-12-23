@@ -57,6 +57,17 @@ describe("ReactionSettings (RULES.md 54.11-54.12)", () => {
     owned = [];
   });
 
+  it("the button carries data-pass (its gold rim on the wheel) only for a declared pass", () => {
+    const button = () => screen.getByRole("button", { name: /^Reaction settings/ });
+    const { rerender } = render(<ReactionSettings player={player()} />);
+    expect(button()).not.toHaveAttribute("data-pass");
+    rerender(<ReactionSettings player={player({ onlyInvolved: true })} />);
+    expect(button()).toHaveAttribute("data-on");
+    expect(button()).not.toHaveAttribute("data-pass");
+    rerender(<ReactionSettings player={player({ passes: { combat: "round" } })} />);
+    expect(button()).toHaveAttribute("data-pass");
+  });
+
   it("deklaracja pasu: kategoria i czas trwania", async () => {
     render(<ReactionSettings player={player()} />);
     fireEvent.click(screen.getByRole("button", { name: "Reaction settings" }));

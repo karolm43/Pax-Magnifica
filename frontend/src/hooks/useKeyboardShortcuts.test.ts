@@ -1,7 +1,9 @@
+import { createElement, type ReactNode } from "react";
 import { fireEvent, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAppStore } from "@/state/appStore";
 import { useKeyboardShortcuts } from "./useKeyboardShortcuts";
+import { TabActiveContext } from "./useIsTabActive";
 
 vi.mock("@/state/useGameContext", async (original) => ({
   ...(await original<object>()),
@@ -64,6 +66,20 @@ describe("useKeyboardShortcuts panel / end-turn keys (T-0425)", () => {
     expect(props.toggleTransaction).toHaveBeenCalledTimes(1);
     expect(props.jumpToMyHome).toHaveBeenCalledTimes(1);
     expect(props.requestEndTurn).not.toHaveBeenCalled();
+  });
+
+  it("behind another page only L works: the full log opens over it (T-0875)", () => {
+    const props = makeProps();
+    const wrapper = ({ children }: { children: ReactNode }) =>
+      createElement(TabActiveContext, { value: false }, children);
+    renderHook(() => useKeyboardShortcuts(props), { wrapper });
+
+    for (const k of ["l", "c", "r", "m", "o", "+"]) key(document.body, { key: k });
+    key(document.body, { key: "E", shiftKey: true });
+
+    expect(props.toggleActivityPanel).toHaveBeenCalledTimes(1);
+    for (const other of [props.toggleChat, props.toggleTransaction, props.jumpToMyHome, props.toggleOverlays, props.handleZoomIn, props.requestEndTurn])
+      expect(other).not.toHaveBeenCalled();
   });
 
   it("Shift+E requests the end turn exactly once (held key does not repeat)", () => {

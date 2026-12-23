@@ -2,6 +2,8 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes, useParams } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useMainTabStore } from "@/domains/navigation/mainTabStore";
+import { useAppStore } from "@/state/appStore";
 import { ScreenMenu } from "./ScreenMenu";
 
 const Here = () => <output>{useParams().mapid}</output>;
@@ -30,6 +32,16 @@ describe("ScreenMenu", () => {
     expect(menu()).toBeInTheDocument();
     act(() => screen.getByRole("button", { name: "Map" }).focus());
     expect(menu()).toBeNull();
+  });
+
+  it("opens the full log without leaving the page", () => {
+    useMainTabStore.setState({ current: "objectives", request: null });
+    useAppStore.setState({ activityPanelOpen: false });
+    show();
+    fireEvent.click(within(menu()!).getByRole("button", { name: /Full log/ }));
+    expect(useAppStore.getState().activityPanelOpen).toBe(true);
+    expect(useMainTabStore.getState().request).toBeNull();
+    useAppStore.setState({ activityPanelOpen: false });
   });
 
   it("lists the open games only when there is one to switch to", () => {

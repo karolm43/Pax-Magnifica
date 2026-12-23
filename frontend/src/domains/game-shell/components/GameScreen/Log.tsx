@@ -57,7 +57,7 @@ export function Log({ busy }: { busy: boolean }) {
   );
 }
 
-/** The whole log with its rounds, search and export, over the right column until it is closed. */
+/** The whole log with its rounds, search and export, over the right side of any page until it is closed (`GameMapPage`). */
 export function FullLog() {
   const close = () => useAppStore.getState().setActivityPanelOpen(false);
   useEscapeLayer(ESCAPE_PRIORITY.hud, close);

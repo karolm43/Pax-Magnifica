@@ -6,6 +6,7 @@ export const spaceCombat: Guide = {
   id: "combat",
   title: "Your first battle",
   priority: 100,
+  anyPage: true,
   active: (w) => !w.winner && w.inCombat,
   steps: [
     {

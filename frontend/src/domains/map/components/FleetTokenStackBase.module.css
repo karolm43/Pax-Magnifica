@@ -5,4 +5,5 @@
 .count b { font: 700 34px/1 var(--ds-font-text); font-variant-numeric: tabular-nums; }
 .count small { font: 600 15px/1 var(--ds-font-text); }
 .pile { position: relative; height: 65px; }
-.token { position: absolute; top: 0; }
+/* Each token is one layer, its emblem included: the upper one covers the lower one whole. */
+.token { position: absolute; top: 0; isolation: isolate; }

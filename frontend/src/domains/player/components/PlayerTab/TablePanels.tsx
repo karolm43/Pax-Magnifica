@@ -167,7 +167,6 @@ function PlanetsPanel({ player, empire }: { player: PlayerData; empire?: EmpireS
           <PlayerCardPlanetsArea
             planets={planets}
             pseudoPlanets={pseudoPlanets}
-            exhaustedPlanetAbilities={player.exhaustedPlanetAbilities}
             exhaustedPlanets={player.exhaustedPlanets}
             playerId={player.discordId}
           />

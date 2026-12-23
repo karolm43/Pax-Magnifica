@@ -239,7 +239,6 @@ export function PlayerCardDeck({ playerData, sections = ALL_SECTIONS }: Props) {
           <PlayerCardPlanetsArea
             planets={player.planets}
             pseudoPlanets={player.pseudoPlanets}
-            exhaustedPlanetAbilities={player.exhaustedPlanetAbilities}
             exhaustedPlanets={player.exhaustedPlanets}
             playerId={playerData.discordId}
           />

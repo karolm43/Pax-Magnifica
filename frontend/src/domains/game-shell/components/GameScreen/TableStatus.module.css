@@ -5,3 +5,11 @@
 .status b { margin-right: 0.5em; font-weight: 600; color: var(--ds-ink-hi); }
 .status[data-mine] { padding-left: 10px; border-left: 3px solid var(--ds-cta); }
 .status[data-mine] b { color: var(--ds-cta-hi); }
+.status[data-float] {
+  position: fixed; z-index: var(--z-game-state-overlay); box-sizing: border-box; max-width: 340px; margin: 0; padding: 9px 14px;
+  border: 1px solid var(--ds-h28); border-radius: 10px; background: var(--ds-rail); box-shadow: var(--ds-shadow-md); pointer-events: none;
+}
+.status[data-float="tab"] { left: 146px; top: calc(var(--app-header-height) + 10px); }
+/* Beside the chat button, on one line: the pages leave only a low strip free there. */
+.status[data-float="page"] { left: calc(var(--edge, 24px) + var(--slot-chat-launcher) + 12px); bottom: 20px; display: flex; flex-wrap: wrap; gap: 0 16px; max-width: 60vw; }
+.status[data-float][data-mine] { border-color: var(--ds-cta); border-left-width: 3px; }

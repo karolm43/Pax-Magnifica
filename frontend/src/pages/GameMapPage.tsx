@@ -39,7 +39,7 @@ import { CombatModal } from "@/domains/map/components/CombatModal";
 import { SecondaryDecisionModal } from "@/domains/game-shell/components/SecondaryDecisionModal";
 import { KeyboardShortcutsModal } from "@/domains/game-shell/components/KeyboardShortcutsModal";
 import { GameContextProvider } from "@/state/GameContextProvider";
-import { useSettingsStore } from "@/state/appStore";
+import { useAppStore, useSettingsStore } from "@/state/appStore";
 import {
   useGameData as useGameContext,
   useGameDataState,
@@ -47,6 +47,7 @@ import {
 import PlayersTab from "@/domains/game-shell/components/PlayersTab";
 import { PlayerTab } from "@/domains/player/components/PlayerTab/PlayerTab";
 import { TabsControls } from "@/domains/game-shell/components/TabsControls";
+import { FullLog } from "@/domains/game-shell/components/GameScreen/Log";
 import { TopBar } from "@/domains/game-shell/components/GameScreen/TopBar";
 import { useTabManagement } from "@/domains/tabs/hooks/useTabManagement";
 import GeneralArea from "@/domains/game-shell/components/GeneralArea";
@@ -121,6 +122,7 @@ function GameMapContent() {
   const [eventsOpened, setEventsOpened] = useState(false);
   const openHand = canViewSecretHand ? () => setHandOpened(true) : undefined;
   const openEvents = () => setEventsOpened(true);
+  const fullLog = useAppStore((state) => state.activityPanelOpen);
   // Tabs mount on first visit and then stay mounted (hidden), so switching back
   // to the map doesn't rebuild ~10k components every time.
   const [visitedTabs, setVisitedTabs] = useState(() => new Set(["map"]));
@@ -371,6 +373,7 @@ function GameMapContent() {
       {/* Wszystkie komunikaty w jednym miejscu (u góry na środku): odrzucone akcje
           i powiadomienia „kto co zrobił" z feedu Activity; same znikają. */}
       <NotificationArea />
+      {!isMobile && fullLog && <FullLog />}
       {/* Table chat and whispers (RULES.md 47.6) fold to the right foot. */}
       <ChatPanel />
       {/* Dźwięk: kliknięcia UI, muzyka tła wg nastroju, kwestie frakcji z feedu Activity. */}
