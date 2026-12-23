@@ -384,7 +384,7 @@ describe("TutorialTour - trying things out", () => {
     bar.appendChild(button);
     useTableNav.setState({ view: "areas", spot: { area: "sol" } });
     act(() => s().startTour("around"));
-    act(() => s().setTourStep(3));
+    act(() => s().setTourStep(2));
     renderTour();
     expect(screen.getByRole("status")).toHaveTextContent("Try it: Press B");
 

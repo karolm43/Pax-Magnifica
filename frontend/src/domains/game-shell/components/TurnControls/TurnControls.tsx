@@ -1,76 +1,37 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
-import { useNetworkMe } from "@/domains/network/useNetworkMe";
-import { useIsSpectator } from "@/domains/network/useIsSpectator";
-import { useParams } from "react-router-dom";
+import { useState, type CSSProperties } from "react";
 import {
+  IconArrowsExchange,
   IconBolt,
+  IconCompass,
+  IconCrosshair,
   IconHandStop,
+  IconInfoCircle,
   IconPlayerPlayFilled,
   IconPlayerTrackNextFilled,
-  IconInfoCircle,
-  IconCards,
   IconSparkles,
-  IconUserStar,
-  IconFlask,
-  IconDiamond,
   IconTarget,
-  IconCrosshair,
-  IconArrowsExchange,
-  IconCompass,
 } from "@tabler/icons-react";
-import { DEFAULT_GAME_ID } from "@/config";
-import { useGameState } from "@/api/useGameState";
-import { usePlayerData } from "@/api/usePlayerData";
-import {
-  useBoardEditor,
-  useStrategyCards,
-  type StrategyCardState,
-} from "@/api/useBoardEditor";
-import {
-  collectComponentActions,
-  KIND_LABEL,
-  type ComponentActionChoice,
-  type ComponentActionKind,
-} from "./componentActions";
-import {
-  getStrategyCardById,
-  getStrategyCardByInitiative,
-} from "@/entities/lookup/strategyCards";
-import { SC_NAMES } from "@/entities/data/strategyCardColors";
-import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
-import { SmoothPopover } from "@/shared/ui/SmoothPopover";
-import { DetailsCard, type DetailsCardColor } from "@/shared/ui/DetailsCard";
-import { Button, Group, MoreBelowAnchor, Stack, Text, buttonClass } from "@/ds";
-import { AppModal } from "@/shared/ui/AppModal";
-import { getPlayerFactionDisplayName } from "@/entities/game/playerUtils";
-import { useAppStore, useSettingsStore } from "@/state/appStore";
-import { useDraggablePanel } from "@/hooks/useDraggablePanel";
-import { PANEL_DRAG_TOOLTIP } from "@/shared/ui/panelDragTooltip";
-import { useHudMetric } from "@/hooks/useHudMetric";
-import { useDomPresence } from "@/hooks/useDecisionZone";
-import { useCanActivateSystem } from "@/domains/map/useCanActivateSystem";
-import { useConfirmAndActivate } from "@/domains/map/useConfirmAndActivate";
-import { useDeskPlayer } from "./useDeskPlayer";
-import { ReactionSettings } from "./ReactionSettings";
-import { TransactionModal } from "./TransactionModal";
-import { ActionCardPlayModal } from "./ActionCardPlayModal";
-import { TechnologyUseModal } from "./TechnologyUseModal";
-import { LegendaryUseModal } from "./LegendaryUseModal";
-import { FactionComponentUseModal } from "./FactionComponentUseModal";
-import { useTechnologyAbilities } from "@/api/useTechnology";
-import { useForgeOptions } from "@/api/useRelics";
-import { useFactionComponentPlayability } from "@/api/useFactionComponents";
-import { ExpeditionModal } from "@/domains/thunders-edge/ExpeditionModal";
-import { ComponentInfoButton, type ComponentKind } from "@/domains/cards/components/ComponentInfo";
-import { TUTORIAL_TARGETS, tutorialTarget } from "@/domains/tutorial/targets";
+import { useBoardEditor, type StrategyCardState } from "@/api/useBoardEditor";
+import { useNetworkMe } from "@/domains/network/useNetworkMe";
 import { FoldTab } from "@/domains/navigation/FoldTab";
 import { useStepAside } from "@/domains/navigation/useTableView";
+import { TUTORIAL_TARGETS, tutorialTarget } from "@/domains/tutorial/targets";
+import { MoreBelowAnchor, Stack, buttonClass } from "@/ds";
+import { SC_NAMES } from "@/entities/data/strategyCardColors";
+import { getPlayerFactionDisplayName } from "@/entities/game/playerUtils";
+import { getStrategyCardById, getStrategyCardByInitiative } from "@/entities/lookup/strategyCards";
+import { useDomPresence } from "@/hooks/useDecisionZone";
+import { useDraggablePanel } from "@/hooks/useDraggablePanel";
+import { useHudMetric } from "@/hooks/useHudMetric";
+import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
+import { DetailsCard, type DetailsCardColor } from "@/shared/ui/DetailsCard";
 import hud from "@/shared/ui/hudChrome.module.css";
-import {
-  canExpedition as atEndOfTurnForExpedition,
-  isTurnEndWindow,
-  turnButtonBlockers,
-} from "./expeditionButton";
+import { PANEL_DRAG_TOOLTIP } from "@/shared/ui/panelDragTooltip";
+import { SmoothPopover } from "@/shared/ui/SmoothPopover";
+import { useSettingsStore } from "@/state/appStore";
+import { ReactionSettings } from "./ReactionSettings";
+import { TurnDialogs } from "./TurnDialogs";
+import { useTurnActions } from "./useTurnActions";
 import styles from "./TurnControls.module.css";
 
 /**
@@ -84,17 +45,6 @@ import styles from "./TurnControls.module.css";
 export const STRATEGY_TABLE_UP_SELECTOR =
   '[data-decision-zone][data-tutorial-id="strategy-cards"]:not([data-collapsed])';
 
-/** Rodzaj źródła akcji → rodzaj komponentu do opisu pod ⓘ (każdy wiersz ma pełną kartę). */
-const INFO_KIND: Record<ComponentActionKind, ComponentKind> = {
-  "action-card": "actionCard",
-  ability: "ability",
-  leader: "leader",
-  technology: "tech",
-  relic: "relic",
-  legendary: "legendary",
-  breakthrough: "breakthrough",
-};
-
 /* Initiative → wariant koloru DetailsCard (tooltip treści) — jak w StrategyCardTable. */
 const SC_DETAILS_COLOR: Record<number, DetailsCardColor> = {
   1: "red",
@@ -105,20 +55,6 @@ const SC_DETAILS_COLOR: Record<number, DetailsCardColor> = {
   6: "cyan",
   7: "blue",
   8: "violet",
-};
-
-/* Ikona wiersza listy akcji komponentu wg rodzaju źródła (karta/zdolność/lider/…). */
-const COMPONENT_KIND_ICON: Record<
-  ComponentActionKind,
-  typeof IconCards
-> = {
-  "action-card": IconCards,
-  ability: IconSparkles,
-  leader: IconUserStar,
-  technology: IconFlask,
-  relic: IconDiamond,
-  legendary: IconDiamond,
-  breakthrough: IconSparkles,
 };
 
 /* Initiative → barwa karty (fallback glow, gdy brak colourHexCode w danych). */
@@ -134,6 +70,8 @@ const SC_HUE: Record<number, string> = {
 };
 
 /**
+ * Phone only since T-0867; the desktop screen draws the same `useTurnActions` as `GameScreen/Wheel.tsx`.
+ *
  * Sterowanie turą aktywnego gracza — PRZYPIĘTE na mapie, ODDZIELNE od ręki kart.
  *
  * Dwie osobne strefy „jak rzeczy przed graczem":
@@ -149,257 +87,32 @@ const SC_HUE: Record<number, string> = {
  * Render tylko w fazie akcji/strategii i gdy jest aktywny gracz (inaczej null).
  */
 export function TurnControls() {
-  const params = useParams<{ mapid: string }>();
-  const gameId = params.mapid ?? DEFAULT_GAME_ID;
-  const { data: gameState } = useGameState(gameId);
-  const { data: webData } = usePlayerData(gameId);
-  const { data: cards } = useStrategyCards();
-  const {
-    playStrategyCard,
-    passTurn,
-    endTurn,
-    playComponentAction,
-    forgeRelic,
-    nextPlayer,
-    phaseStep,
-    skipPhase,
-    skipPlayer,
-  } = useBoardEditor();
-  // God-Mode (Settings → Testing): pokaż przycisk przeskoku fazy.
-  // Gra sieciowa: God-Mode tylko dla hosta (backend i tak odrzuca innych — RULES.md 44.2).
+  const { skipPhase, skipPlayer } = useBoardEditor();
+  // God-Mode (Settings -> Testing), in a network game for the host only (RULES.md 44.2).
   const { data: networkMe } = useNetworkMe();
   const skipPhasesEnabled =
     useSettingsStore((s) => s.settings.skipPhases) && (!networkMe?.network || networkMe.host);
-  const [busy, setBusy] = useState(false);
-  // Oba boxy (karta strategii i panel przycisków) są PRZESUWALNE; pozycje zapisują
-  // się w localStorage, dwuklik na uchwycie resetuje do domyślnej.
   const cardDrag = useDraggablePanel("turn-cards");
   const actionDrag = useDraggablePanel("turn-actions");
   // Both step aside together while the player areas are on screen.
   const { aside, folded, toggle } = useStepAside();
-  // The strategy table is up: the own slot steps out (CSS hides it in the same frame; this flag
-  // makes it inert and takes it out of the tour while hidden - T-0520).
+  // The strategy table is up: the own slot is inert and out of the tour while hidden (T-0520).
   const strategyTableUp = useDomPresence(STRATEGY_TABLE_UP_SELECTOR);
   // The cards follow the panel's top edge in the left column.
   useHudMetric(actionDrag.el, "--hud-action-top", (rect) => rect.top, !actionDrag.isMoved && !folded);
-  // Tryb aktywacji systemu (akcja taktyczna) — współdzielony ze store. Klik przycisku
-  // włącza tryb „wskaż system", a klik w kafelek na mapie uruchamia aktywację (ten sam
-  // potok, który odbiera panel taktyczny).
-  const activateMode = useAppStore((s) => s.activateMode);
-  const toggleActivateMode = useAppStore((s) => s.toggleActivateMode);
-  const activateRequest = useAppStore((s) => s.activateRequest);
-  const clearActivateRequest = useAppStore((s) => s.clearActivateRequest);
-  const confirmAndActivate = useConfirmAndActivate();
-  // Transaction window open state in the app store (T-0425) so the R shortcut
-  // toggles the same modal the Transaction buttons open.
-  const transactionOpen = useAppStore((s) => s.transactionOpen);
-  const setTransactionOpen = useAppStore((s) => s.setTransactionOpen);
-  const setTransactionAvailable = useAppStore((s) => s.setTransactionAvailable);
-  const setEndTurnHandler = useAppStore((s) => s.setEndTurnHandler);
-  // Krok potwierdzenia pasa: pas jest „jak akcja" i NIE kończy tury — gracz łatwo
-  // to przeoczy, więc najpierw pytamy „na pewno?", a po pasie wołamy o oddanie tury.
-  const [confirmingPass, setConfirmingPass] = useState(false);
-  // Modal akcji komponentu: „co zagrałeś?". Wybór to tylko adnotacja (RULES.md 31.8).
-  const [componentOpen, setComponentOpen] = useState(false);
-  // Karta akcji wybrana na liście akcji komponentu - otwiera formularz zagrania (RULES.md 53).
-  const [playingCard, setPlayingCard] = useState<ComponentActionChoice | null>(null);
-  // Technologia wybrana do użycia (akcja „ACTION:" albo zdolność poza akcją) - RULES.md 57.
-  const [usingTech, setUsingTech] = useState<{ id: string; name: string } | null>(null);
-  // Karta zdolności legendarnej planety z „ACTION:" wybrana do użycia (RULES.md 60.3).
-  const [usingLegendary, setUsingLegendary] = useState<{ id: string; name: string } | null>(null);
-  // Lider / zdolność frakcji / przełom (RULES.md 61.3): formularz silnika + koszt użycia.
-  const [usingFaction, setUsingFaction] = useState<{
-    kind: "leader" | "ability" | "breakthrough" | "technology";
-    id: string;
-    name: string;
-  } | null>(null);
-  // Transaction window (RULES.md 47): trade with a neighbor + promise tokens.
-  // Its open state lives in the app store (T-0425) - see the selectors above.
-  // Ekspedycja Thunder's Edge (RULES.md 50): zajęcie plastra na koniec tury.
-  const [expeditionOpen, setExpeditionOpen] = useState(false);
-
-  // Pulpit widoczny CAŁY CZAS — pokazuje „gracza pulpitu" (aktywny → mówca →
-  // pierwszy). Zwraca null tylko, gdy nie ma żadnego posadzonego gracza.
-  const active = useDeskPlayer();
-  const { canActivate } = useCanActivateSystem(active);
-
-  // Odbiór kliknięcia w kafelek w trybie aktywacji: gdy store zgłosi pozycję
-  // (``activateRequest``), aktywujemy ten system, czyścimy żądanie i wyłączamy tryb.
-  // Efekt żyje TU (TurnControls jest zamontowany przez całą fazę akcji), niezależnie
-  // od tego, którą zakładkę pokazuje GameStatePanel — dzięki temu przycisk „Activate
-  // system" z rogu działa zawsze (Blok A). Hook wołany ZAWSZE (przed early-return).
-  const spectator = useIsSpectator();
-  // StrictMode runs mount effects twice: handle each request object only once.
-  const handledActivateRequest = useRef<typeof activateRequest>(null);
-  useEffect(() => {
-    if (spectator) return; // a spectator never consumes (or posts) an activation
-    if (!activateRequest) return;
-    if (handledActivateRequest.current === activateRequest) return;
-    handledActivateRequest.current = activateRequest;
-    const { position, x, y } = activateRequest;
-    clearActivateRequest();
-    if (activateMode) toggleActivateMode();
-    const point = x != null && y != null ? { x, y } : undefined;
-    void confirmAndActivate(position, point);
-  }, [
-    spectator,
-    activateRequest,
-    activateMode,
-    confirmAndActivate,
-    clearActivateRequest,
-    toggleActivateMode,
-  ]);
-
-  const run = useCallback(
-    (fn: () => Promise<void>) => {
-      if (busy) return;
-      setBusy(true);
-      void fn().finally(() => setBusy(false));
-    },
-    [busy],
-  );
-
-  // Turn state the early return below would otherwise hide from the shortcut
-  // effects (T-0425). The single `canEndTurn` feeds both the End turn button
-  // and Shift+E, so the shortcut follows exactly the button's legality.
-  const phase = gameState?.phase ?? "unknown";
-  // Pass / End turn make sense only in the action phase and for the player whose
-  // turn it IS (not for the speaker fallback between turns). We use
-  // ``activeTurnPlayer`` (whose turn, survives a pass), not ``active.active`` -
-  // the latter goes dark for a passed player, which hid the buttons when the
-  // player played a card and passed while a secondary window was still open
-  // (RULES.md 31.4/31.6).
-  const isTurnPlayer =
-    active != null &&
-    gameState?.activeTurnPlayer != null &&
-    active.color === gameState.activeTurnPlayer;
-  const isAction = phase === "action" && (isTurnPlayer || active?.active === true);
-  // The action panel (buttons + hint slot) renders for every seated player during the action
-  // phase so its box keeps its size when the turn passes (T-0634). Outside my turn the buttons
-  // stay visible but disabled and the hint slot names the turn player; `isAction` stays the
-  // "it is my action turn" gate for every button's existing enablement condition.
-  const inAction = phase === "action";
-  // While an OPEN timing window lasts (e.g. a strategy card's secondary), the
-  // active player may NOT end the turn - everyone else decides first
-  // (RULES.md 31.6). UI block (readable) + hard backend validation (end_turn -> 422).
-  const windowOpen = gameState?.pendingWindow != null;
-  // T-0863: the held end-of-turn window is the TURN/END REACTION window - the turn has not
-  // handed over yet, so End turn is hidden (the window closes by itself) and the expedition
-  // is one of its options (``expeditionButton``).
-  const turnEndWindowOpen = isTurnEndWindow(gameState?.pendingWindow);
-  // Puppets on a String: a passed player's extra action - still passed, yet acting.
-  const bonusAction = active?.bonusAction === true;
-  const hasPassed = active?.passed === true && !bonusAction;
-  const tookAction = active?.tookActionThisTurn === true;
-  // T-0863: a forced end (Coup d'Etat) leaves took_action_this_turn false; the ended turn
-  // still lets the player decline the held window / take an affordable expedition.
-  const turnEndedEarly = active?.turnEndedEarly === true;
-  const turnBlockers = turnButtonBlockers({
-    turnEndWindowOpen,
-    turnEndedEarly,
-    productionGrant: gameState?.productionGrant,
-    pendingThundersEdge: gameState?.thundersEdge?.pendingPlacement === true,
-  });
-  const canEndTurn =
-    isAction &&
-    (tookAction || hasPassed || turnEndedEarly) &&
-    !windowOpen &&
-    turnBlockers.endTurn === null;
-  // R is allowed only while a Transaction button is rendered and enabled.
-  const transactionAvailable =
-    active != null && !busy && (isAction || phase.startsWith("agenda"));
-
-  useEffect(() => {
-    setEndTurnHandler(canEndTurn ? () => run(() => endTurn()) : null);
-    return () => setEndTurnHandler(null);
-  }, [canEndTurn, run, endTurn, setEndTurnHandler]);
-
-  useEffect(() => {
-    setTransactionAvailable(transactionAvailable);
-  }, [transactionAvailable, setTransactionAvailable]);
-
-  useEffect(
-    () => () => {
-      setTransactionAvailable(false);
-      setTransactionOpen(false);
-    },
-    [setTransactionAvailable, setTransactionOpen],
-  );
-
-  if (!active) return null;
-
+  const t = useTurnActions();
+  if (!t) return null;
+  const { gameState, active, busy, run, can, why, phase, inAction, isAction, isTurnPlayer, isAgenda, myCards } = t;
+  const { windowOpen, turnEndWindowOpen, hasPassed, inTacticalAction, activateMode, toggleActivateMode, canEndTurn } = t;
+  const hasCard = myCards.length > 0;
   const isStrategy = phase === "strategy";
-  // Status: „Next player" kończy krok gracza (/turn/phase-step). Agenda: „Pass"
-  // kończy część gracza (/turn/phase-step), „Next player" tylko przewija (/turn/
-  // next-player). „Next phase" u mówcy pojawia się wg ``canAdvancePhase``.
-  const isStatus = phase.startsWith("status");
-  // Zainicjowana faza statusu (RULES.md 41) prowadzi panel kroków (StatusPhasePanel);
-  // stary przycisk „Next player" zostaje tylko dla statusu wprowadzonego God-Mode.
-  const statusInSteps = isStatus && gameState?.status != null;
-  const isAgenda = phase.startsWith("agenda");
-  // Zainicjowana faza agendy (RULES.md 51) prowadzi okno Rady (AgendaOverlay): pasy i
-  // przewijanie graczy znikają, koniec fazy odblokowuje się po obu agendach.
-  const agendaInSteps = isAgenda && gameState?.agendaPhase != null;
-  // Faza przechodzi SAMA, gdy nic nie czeka (T-0276): panele nie mają już przycisku „Next phase".
-  // Czytelna etykieta fazy w nagłówku pulpitu.
-  const phaseLabel = phase.startsWith("agenda")
+  const phaseLabel = isAgenda
     ? "Agenda phase"
     : phase.startsWith("status")
       ? "Status phase"
-      : phase === "action"
-        ? "Action phase"
-        : phase === "strategy"
-          ? "Strategy phase"
-          : "Turn";
-  const myCards = (cards ?? []).filter((c) => c.picked_by === active.discordId);
-  const hasCard = myCards.length > 0;
-  const played = myCards.some((c) => c.exhausted);
-  const canPass = !hasCard || played;
+      : inAction ? "Action phase" : isStrategy ? "Strategy phase" : "Turn";
   const activeName = getPlayerFactionDisplayName(active);
-  // Whose turn it is (off-turn line in the hint slot): the turn player's seat, named like the
-  // header names the desk player. Local/solo keeps the desk on the turn player, so it matches.
-  const turnPlayer = webData?.playerData?.find(
-    (p) => p.color === gameState?.activeTurnPlayer,
-  );
-  const turnPlayerName = turnPlayer
-    ? getPlayerFactionDisplayName(turnPlayer)
-    : activeName;
-
-  // Jedna zwięzła podpowiedź (najważniejsza w danym stanie) zamiast stosu chipów.
-  // ``ok`` = zielony wariant („zrób następny krok"), inaczej ostrzegawczy.
-  // Akcja komponentu (RULES.md 31.8) — dostępna jak każda akcja tury: w fazie akcji,
-  // gdy gracz jeszcze nie działał ani nie spasował, i nie trwa okno czasowe.
-  // Dopóki zostały akcje (Fleet Logistics = 2 na turę), przyciski akcji są aktywne mimo
-  // tookActionThisTurn (to ono odblokowuje End turn). Brak pola = jedna akcja (stare migawki).
-  const hasActionLeft = active.actionsLeft != null ? active.actionsLeft > 0 : !tookAction;
-  const canComponentAction = isAction && hasActionLeft && !hasPassed && !windowOpen;
-  // Akcja TAKTYCZNA (RULES.md 31.7 / R_tactical_action) — aktywacja systemu. Dostępna
-  // jak każda akcja tury: faza akcji, gracz jeszcze nie działał ani nie spasował, brak
-  // otwartego okna. Trwająca akcja (activeSystem != null) → zamiast przycisku pokazujemy
-  // wskaźnik „akcja w toku" (kroki są w panelu taktycznym). Blok A.
-  const activeSystem = gameState?.activeSystem ?? null;
-  const inTacticalAction = activeSystem != null;
-  // Expedition: the end of the turn - after the last action (including the second one from
-  // Fleet Logistics) or after passing, with no tactical action running and no open window; a free
-  // slice must remain. The rule lives in the engine (`expeditions.expedition_block_reason`), this
-  // is its mirror (`expeditionButton.canExpedition`) - no new flags.
-  const hasFreeExpedition = Object.values(webData?.expeditions ?? {}).some(
-    (slice) => slice.completedBy == null,
-  );
-  const canExpedition = atEndOfTurnForExpedition({
-    isAction,
-    hasPassed,
-    tookAction,
-    turnEndedEarly,
-    actionsLeft: active.actionsLeft,
-    inTacticalAction,
-    windowOpen,
-    turnEndWindowOpen,
-  });
-  // Akcja strategiczna to TEŻ jedna z akcji tury (RULES.md 30.3) — te same warunki.
-  const canStrategicAction = canComponentAction;
-  // One gold plate in the panel: the step that moves the game on. During a tactical action that
-  // step is in the tactical window, so End turn stays available but quiet (no plate, no nudge).
+  // During a tactical action the next step is in its own panel: End turn stays quiet.
   const endTurnIsNext = canEndTurn && !inTacticalAction;
 
   let turnHint: { ok: boolean; text: string } | null = null;
@@ -417,58 +130,10 @@ export function TurnControls() {
           ? "You passed. Press End turn."
           : "Action done. Press End turn.",
       };
-    } else if (!canPass && !hasPassed) {
+    } else if (!t.canPassNow && !hasPassed) {
       turnHint = { ok: false, text: "Play your Strategy Card first to pass." };
     }
   }
-  // Wszystkie KOMPONENTY Z AKCJĄ („Action") dostępne aktywnemu graczowi: karty akcji
-  // z ręki + zdolności frakcji + liderzy + techy + relikty, które posiada. Dane z
-  // web-data (``playerData``) + ręki — zero hardkodowania (patrz componentActions.ts).
-  const activePlayerData = webData?.playerData?.find(
-    (p) => p.color === active.color,
-  );
-  // Stół transakcji (RULES.md 47.1b): siada gracz PRZY EKRANIE (sieć: ja; lokalnie: pulpit).
-  const tradingPlayerData =
-    (networkMe?.network
-      ? webData?.playerData?.find((p) => p.discordId === networkMe.player_id)
-      : undefined) ?? activePlayerData;
-  // Pobierane już przy aktywnym przycisku: bez żadnej dostępnej pozycji przycisk jest szary.
-  const { data: freeAbilities } = useTechnologyAbilities(
-    active.discordId ?? null,
-    componentOpen || canComponentAction,
-  );
-  // Fragmenty reliktów (RULES.md 59.7): „Purge 3 fragments -> relic" to akcja komponentu.
-  // Silnik liczy legalne zestawy (typ, dżokery Unknown, tura); pokazujemy typy, które gracz ma.
-  const { data: forgeOptions } = useForgeOptions(
-    active.discordId ?? null,
-    componentOpen || canComponentAction,
-  );
-  // Karty akcji z ręki NIE są na liście (U4/Z9): zagrywa się je przeciągnięciem z ręki.
-  // The engine's own blockers (e.g. Fabrication needs a relic fragment) grey out abilities.
-  const { data: componentPlayability } = useFactionComponentPlayability(
-    active.discordId ?? null,
-    componentOpen || canComponentAction,
-  );
-  const componentChoices = collectComponentActions(activePlayerData, []).map((choice) => {
-    if (choice.kind !== "ability" || choice.unavailable) return choice;
-    const row = componentPlayability?.find(
-      (r) => r.kind === "ability" && r.component_id === choice.id,
-    );
-    return row && !row.playable
-      ? { ...choice, unavailable: row.reason ?? "Not playable now" }
-      : choice;
-  });
-  const forgeShown = (forgeOptions ?? []).filter((opt) => opt.owned + opt.wildcards > 0);
-  // Czy cokolwiek da się teraz zagrać (wyczerpane/zablokowane/purge się nie liczą).
-  const hasUsableComponent =
-    componentChoices.some((choice) => !choice.unavailable) ||
-    forgeShown.some((opt) => opt.reason === null && opt.fragments.length > 0) ||
-    (freeAbilities ?? []).some((ability) => ability.usable);
-
-  // `run` lives above the early return: the T-0425 shortcuts need it there.
-
-  // Przejście fazy jest AUTOMATYCZNE (T-0276): gracz nie ma przycisku „Next phase"
-  // (wcześniej widział go mówca). God-Mode zachowuje swój „Skip phase" niżej.
 
   return (
     <>
@@ -491,7 +156,7 @@ export function TurnControls() {
         className={styles.cardZone}
         aria-label="Your Strategy Card"
         // The status window must keep its buttons clear at 1366: the card zone goes behind it.
-        data-status-phase={statusInSteps || undefined}
+        data-status-phase={(phase.startsWith("status") && !t.looseStatus) || undefined}
         // While the strategy table is up the slot is hidden: inert (no tab stop on the Play
         // button) and no tour target, so the tour never rings an invisible slot (T-0520).
         data-strategy-table={strategyTableUp || undefined}
@@ -519,11 +184,9 @@ export function TurnControls() {
                 <StrategyCardImage
                   card={card}
                   index={i}
-                  canPlay={canStrategicAction && !card.exhausted}
+                  canPlay={t.canAct && !card.exhausted}
                   busy={busy}
-                  onPlay={() =>
-                    run(() => playStrategyCard(active.discordId, card.initiative))
-                  }
+                  onPlay={() => t.playStrategyCard(card.initiative)}
                 />
               </div>
             ))
@@ -603,19 +266,9 @@ export function TurnControls() {
                   style={{ "--d": "0ms" } as CSSProperties}
                   {...tutorialTarget(TUTORIAL_TARGETS.activateSystem)}
                   data-on={activateMode || undefined}
-                  disabled={busy || !isAction || !canActivate}
+                  disabled={!can.activate}
                   onClick={() => toggleActivateMode()}
-                  title={
-                    windowOpen
-                      ? "Wait — every player must decide on the secondary first"
-                      : hasPassed
-                        ? "You already passed this action phase"
-                        : !hasActionLeft
-                          ? "You already acted this turn — End turn instead"
-                          : activateMode
-                            ? "Now click a system on the map to activate it"
-                            : "Activate a system (tactical action): click, then pick a system"
-                  }
+                  title={why.activate}
                 >
                   <IconTarget size={16} aria-hidden="true" />
                   <span>
@@ -628,21 +281,9 @@ export function TurnControls() {
                 className={buttonClass("default", "md", styles.tile, styles.pass)}
                 {...tutorialTarget(TUTORIAL_TARGETS.pass)}
                 style={{ "--d": "60ms" } as CSSProperties}
-                disabled={
-                  busy || !isAction || hasPassed || bonusAction || tookAction || !canPass ||
-                  turnBlockers.pass !== null
-                }
-                onClick={() => setConfirmingPass(true)}
-                title={
-                  turnBlockers.pass ??
-                  (hasPassed || bonusAction
-                    ? "You already passed — hand over with End turn"
-                    : tookAction
-                      ? "You already acted this turn — End turn instead"
-                      : canPass
-                        ? "Pass, then End turn to hand over"
-                        : "Play your Strategy Card before passing.")
-                }
+                disabled={!can.pass}
+                onClick={() => t.setDialog("pass")}
+                title={why.pass}
               >
                 <IconHandStop size={16} aria-hidden="true" />
                 <span>Pass</span>
@@ -655,19 +296,9 @@ export function TurnControls() {
                 className={buttonClass("default", "md", styles.tile, styles.component)}
                 {...tutorialTarget(TUTORIAL_TARGETS.component)}
                 style={{ "--d": "120ms" } as CSSProperties}
-                disabled={busy || !canComponentAction || !hasUsableComponent}
-                onClick={() => setComponentOpen(true)}
-                title={
-                  windowOpen
-                    ? "Wait — every player must decide on the secondary first"
-                    : hasPassed
-                      ? "You already passed this action phase"
-                      : !hasActionLeft
-                        ? "You already acted this turn — End turn instead"
-                        : !hasUsableComponent
-                          ? "No component with an action is ready (action cards: drag from your hand)"
-                          : "Play a component ability (relic, tech, leader, faction ability…)"
-                }
+                disabled={!can.component}
+                onClick={() => t.setDialog("component")}
+                title={why.component}
               >
                 <IconSparkles size={16} aria-hidden="true" />
                 <span>Component</span>
@@ -680,9 +311,9 @@ export function TurnControls() {
                 className={buttonClass("default", "md", styles.tile, styles.transaction)}
                 {...tutorialTarget(TUTORIAL_TARGETS.transaction)}
                 style={{ "--d": "150ms" } as CSSProperties}
-                disabled={busy || !isAction}
-                onClick={() => setTransactionOpen(true)}
-                title="Sit down at the trading table: a transaction with a neighbor or debt tokens with anyone"
+                disabled={!can.transaction}
+                onClick={() => t.setTransactionOpen(true)}
+                title={why.transaction}
               >
                 <IconArrowsExchange size={16} aria-hidden="true" />
                 <span>Transaction</span>
@@ -697,20 +328,9 @@ export function TurnControls() {
                   style={{ "--d": "180ms" } as CSSProperties}
                   {...tutorialTarget(TUTORIAL_TARGETS.endTurn)}
                   data-nudge={endTurnIsNext ? "true" : undefined}
-                  disabled={busy || !canEndTurn}
-                  onClick={() => run(() => endTurn())}
-                  title={
-                    turnBlockers.endTurn ??
-                    (windowOpen
-                      ? "Wait — every player must decide on the secondary first"
-                      : inTacticalAction
-                        ? "End the tactical action and hand over (blocked while a combat or invasion is unresolved)"
-                        : hasPassed
-                          ? "You passed — end your turn to hand over"
-                          : tookAction
-                            ? "End your turn to hand over"
-                            : "Take an action or pass before ending your turn")
-                  }
+                  disabled={!can.endTurn}
+                  onClick={t.endTurn}
+                  title={why.endTurn}
                 >
                   <IconPlayerTrackNextFilled size={16} aria-hidden="true" />
                   <span>End turn</span>
@@ -719,22 +339,14 @@ export function TurnControls() {
               {/* Thunder's Edge expedition (RULES.md 50) - at the END of the turn (after the last
                   action or after passing), one slice per turn. Under End turn; visible while any
                   slice is still free. */}
-              {hasFreeExpedition && (
+              {t.hasFreeExpedition && (
                 <button
                   type="button"
                   className={buttonClass("default", "sm", styles.row, styles.transaction)}
                   style={{ "--d": "210ms" } as CSSProperties}
-                  disabled={busy || !canExpedition}
-                  onClick={() => setExpeditionOpen(true)}
-                  title={
-                    windowOpen && !turnEndWindowOpen
-                      ? "Wait — every player must decide on the secondary first"
-                      : inTacticalAction
-                        ? "Finish your tactical action first — an expedition is done at the end of your turn"
-                        : canExpedition
-                          ? "Claim a slice of the expedition token (end of your turn, one per turn)"
-                          : "An expedition is done at the END of your turn — after your last action or after you pass"
-                  }
+                  disabled={!can.expedition}
+                  onClick={() => t.setDialog("expedition")}
+                  title={why.expedition}
                 >
                   <IconCompass size={16} aria-hidden="true" />
                   <span>Expedition</span>
@@ -747,13 +359,13 @@ export function TurnControls() {
               dalej — po komplecie kroków mówca dostaje „Next phase". Wołamy BEZ
               player_id: backend adresuje swojego ``active_player_id`` (unikamy
               rozjazdu „gracza pulpitu" useDeskPlayer z realnym aktywnym — BUG 1). */}
-          {isStatus && !statusInSteps && (
+          {t.looseStatus && (
             <button
               type="button"
               className={buttonClass("primary", "lg", styles.row)}
               style={{ "--d": "0ms" } as CSSProperties}
               disabled={busy}
-              onClick={() => run(() => phaseStep())}
+              onClick={t.phaseStep}
               title="Finish your Status step and pass to the next player"
             >
               <IconPlayerTrackNextFilled size={16} aria-hidden="true" />
@@ -764,14 +376,14 @@ export function TurnControls() {
           {/* Faza AGENDA: „Pass" KOŃCZY część gracza (reakcja/głos), „Next player"
               tylko przewija wskaźnik bez kończenia kogokolwiek. Oba BEZ player_id —
               backend adresuje swojego aktywnego gracza. */}
-          {isAgenda && !agendaInSteps && (
+          {t.looseAgenda && (
             <>
               <button
                 type="button"
                 className={buttonClass("default", "md", styles.row, styles.pass)}
                 style={{ "--d": "0ms" } as CSSProperties}
                 disabled={busy}
-                onClick={() => run(() => phaseStep())}
+                onClick={t.phaseStep}
                 title="Pass — decline your reaction/vote this agenda"
               >
                 <IconHandStop size={16} aria-hidden="true" />
@@ -782,7 +394,7 @@ export function TurnControls() {
                 className={buttonClass("primary", "lg", styles.row)}
                 style={{ "--d": "60ms" } as CSSProperties}
                 disabled={busy}
-                onClick={() => run(() => nextPlayer())}
+                onClick={t.nextPlayer}
                 title="Pass the floor to the next player (no pass recorded)"
               >
                 <IconPlayerTrackNextFilled size={16} aria-hidden="true" />
@@ -799,8 +411,8 @@ export function TurnControls() {
               className={buttonClass("default", "md", styles.row, styles.transaction)}
               style={{ "--d": "90ms" } as CSSProperties}
               disabled={busy}
-              onClick={() => setTransactionOpen(true)}
-              title="Trade with any player: one transaction with each player during each agenda"
+              onClick={() => t.setTransactionOpen(true)}
+              title={why.transaction}
             >
               <IconArrowsExchange size={16} aria-hidden="true" />
               <span>Transaction</span>
@@ -849,7 +461,7 @@ export function TurnControls() {
             {!isAction ? (
               <p className={styles.hint}>
                 <IconInfoCircle size={13} aria-hidden="true" />
-                <span>{`Turn - ${turnPlayerName}`}</span>
+                <span>{`Turn - ${t.turnPlayerName}`}</span>
               </p>
             ) : (
               turnHint && (
@@ -864,283 +476,7 @@ export function TurnControls() {
         <MoreBelowAnchor className={styles.moreBelow} />
       </div>
 
-      {/* MODAL potwierdzenia pasa — osobny overlay, żeby panel akcji NIE zmieniał
-          rozmiaru (spójny, stabilny UI). Pas jest „jak akcja", ale nie kończy tury. */}
-      <AppModal
-        opened={confirmingPass}
-        onClose={() => setConfirmingPass(false)}
-        title="Pass this round?"
-        size={420}
-      >
-        <Stack gap="md">
-          <Text size="sm">
-            Passing ends your turns for this Action Phase. You can still resolve
-            other players' strategy card secondaries. You still have to hand over
-            this turn with <b>End turn</b> afterwards.
-          </Text>
-          <Group justify="flex-end" gap="sm">
-            <Button
-              variant="default"
-              disabled={busy}
-              onClick={() => setConfirmingPass(false)}
-            >
-              Cancel
-            </Button>
-            <Button
-              disabled={busy}
-              leftSection={<IconHandStop size={16} />}
-              {...tutorialTarget(TUTORIAL_TARGETS.passConfirm)}
-              onClick={() =>
-                run(() => passTurn().finally(() => setConfirmingPass(false)))
-              }
-            >
-              Yes, pass
-            </Button>
-          </Group>
-        </Stack>
-      </AppModal>
-
-      {usingTech && active.discordId && (
-        <TechnologyUseModal
-          key={usingTech.id}
-          techId={usingTech.id}
-          techName={usingTech.name}
-          playerId={active.discordId}
-          onClose={() => setUsingTech(null)}
-          onDone={() => setUsingTech(null)}
-        />
-      )}
-
-      {usingFaction && active.discordId && (
-        <FactionComponentUseModal
-          key={`${usingFaction.kind}:${usingFaction.id}`}
-          kind={usingFaction.kind}
-          componentId={usingFaction.id}
-          name={usingFaction.name}
-          playerId={active.discordId}
-          onClose={() => setUsingFaction(null)}
-          onDone={() => setUsingFaction(null)}
-        />
-      )}
-      {usingLegendary && active.discordId && (
-        <LegendaryUseModal
-          key={usingLegendary.id}
-          planetId={usingLegendary.id}
-          abilityName={usingLegendary.name}
-          playerId={active.discordId}
-          onClose={() => setUsingLegendary(null)}
-          onDone={() => setUsingLegendary(null)}
-        />
-      )}
-
-      {playingCard && active.discordId && (
-        <ActionCardPlayModal
-          key={`${playingCard.kind}:${playingCard.id}`}
-          kind={playingCard.kind === "relic" ? "relic" : "card"}
-          cardId={playingCard.id}
-          cardName={playingCard.name}
-          playerId={active.discordId}
-          onClose={() => setPlayingCard(null)}
-          onPlayed={() => setPlayingCard(null)}
-        />
-      )}
-
-      {expeditionOpen && (
-        <ExpeditionModal
-          opened
-          onClose={() => setExpeditionOpen(false)}
-          gameId={gameId}
-          playerId={active.discordId ?? null}
-        />
-      )}
-
-      {/* MODAL transakcji (RULES.md 47.1b) — montowany tylko, gdy otwarty, by hooki ręki
-          (usePlayerHand) nie odpytywały backendu przez cały czas. Gracz = ten przy ekranie
-          (do stołu może usiąść każda strona); wpis ``playerData`` niesie stan posiadania. */}
-      {transactionOpen && tradingPlayerData && (
-        <TransactionModal
-          opened
-          onClose={() => setTransactionOpen(false)}
-          gameId={gameId}
-          me={tradingPlayerData}
-          players={(webData?.playerData ?? []).filter(
-            (p) => p.faction && p.faction !== "neutral",
-          )}
-        />
-      )}
-
-      {/* MODAL akcji komponentu — „co zagrałeś?". Lista = karty akcji z oknem
-          „Action" z ręki + opcja dla źródeł nie-kartowych (relikt/tech/zdolność).
-          Wybór to tylko ADNOTACJA (component_id); efekt = oznaczenie akcji w turze
-          (mechanika konkretnego komponentu dojdzie później — RULES.md 31.8). */}
-      <AppModal
-        floating
-        opened={componentOpen}
-        onClose={() => setComponentOpen(false)}
-        title="Play a component action"
-        size={440}
-      >
-        <Stack gap="md">
-          <Text size="sm" c="dimmed">
-            Pick what you're playing. Components open a form where you make the choices and
-            the engine applies the effect. Action cards are played by dragging them from your
-            hand.
-          </Text>
-
-          <div className={styles.compList} role="list">
-            {componentChoices.map((choice) => {
-              const Icon = COMPONENT_KIND_ICON[choice.kind];
-              const infoKind = INFO_KIND[choice.kind];
-              return (
-                <div key={`${choice.kind}:${choice.id}`} className={styles.compRow}>
-                <button
-                  type="button"
-                  role="listitem"
-                  className={styles.compItem}
-                  disabled={busy || !!choice.unavailable}
-                  title={choice.unavailable}
-                  onClick={() => {
-                    // Karta akcji: formularz wyborów, efekt stosuje silnik (RULES.md 53).
-                    // Relikt z „ACTION:" (RULES.md 59): ten sam formularz, relikt zostaje u gracza.
-                    if (choice.kind === "action-card" || choice.kind === "relic") {
-                      setComponentOpen(false);
-                      setPlayingCard(choice);
-                      return;
-                    }
-                    // Legendarna planeta (np. The Nucleus): formularz wyborów, silnik stosuje efekt.
-                    if (choice.kind === "legendary") {
-                      setComponentOpen(false);
-                      setUsingLegendary({ id: choice.id, name: choice.name });
-                      return;
-                    }
-                    // Lider / zdolność frakcji / przełom: formularz, koszt płaci silnik.
-                    if (
-                      choice.kind === "leader" ||
-                      choice.kind === "ability" ||
-                      choice.kind === "breakthrough"
-                    ) {
-                      setComponentOpen(false);
-                      setUsingFaction({ kind: choice.kind, id: choice.id, name: choice.name });
-                      return;
-                    }
-                    // Technologia: gracz wybiera cele w formularzu, silnik stosuje efekt.
-                    if (choice.kind === "technology") {
-                      setComponentOpen(false);
-                      setUsingTech({ id: choice.id, name: choice.name });
-                      return;
-                    }
-                    run(() =>
-                      playComponentAction(active.discordId, choice.id).finally(
-                        () => setComponentOpen(false),
-                      ),
-                    );
-                  }}
-                >
-                  <Icon size={17} aria-hidden="true" />
-                  <span className={styles.compItemName}>{choice.name}</span>
-                  <small className={styles.compItemTag}>
-                    {choice.unavailable
-                      ? `${KIND_LABEL[choice.kind]} · ${choice.unavailable}`
-                      : KIND_LABEL[choice.kind]}
-                  </small>
-                </button>
-                <ComponentInfoButton
-                  componentRef={{ kind: infoKind, id: choice.id }}
-                  name={choice.name}
-                />
-                </div>
-              );
-            })}
-
-            {/* Fragmenty reliktów -> relikt (RULES.md 59.7). Nieaktywne z powodem w podpowiedzi,
-                gdy zestaw nie jest legalny (za mało fragmentów itd.). */}
-            {forgeShown.map((opt) => {
-                const ready = opt.reason === null && opt.fragments.length > 0;
-                return (
-                  <button
-                    key={`fragments:${opt.kind}`}
-                    type="button"
-                    role="listitem"
-                    className={styles.compItem}
-                    disabled={busy || !ready}
-                    title={
-                      opt.reason ??
-                      (opt.deckEmpty
-                        ? "The relic deck is empty - you purge the fragments without gaining a relic."
-                        : undefined)
-                    }
-                    onClick={() =>
-                      run(async () => {
-                        try {
-                          await forgeRelic(active.discordId ?? "", opt.fragments);
-                        } catch {
-                          // powód 422 pokazuje baner (postRaw)
-                        } finally {
-                          setComponentOpen(false);
-                        }
-                      })
-                    }
-                  >
-                    <IconDiamond size={17} aria-hidden="true" />
-                    <span className={styles.compItemName}>
-                      Purge {opt.needed} {opt.kind} fragments to gain a relic
-                    </span>
-                    <small className={styles.compItemTag}>
-                      {opt.owned}
-                      {opt.wildcards > 0 ? ` + ${opt.wildcards} unknown` : ""} / {opt.needed}
-                    </small>
-                  </button>
-                );
-              })}
-          </div>
-
-          {/* Zdolności technologii BEZ akcji (np. Psychoarchaeology) - nie zużywają akcji tury. */}
-          {(freeAbilities ?? []).length > 0 && (
-            <>
-              <Text size="xs" c="dimmed">
-                Technology abilities (not an action)
-              </Text>
-              <div className={styles.compList} role="list">
-                {(freeAbilities ?? []).map((ability) => (
-                  <div key={ability.tech_id} className={styles.compRow}>
-                  <button
-                    type="button"
-                    role="listitem"
-                    className={styles.compItem}
-                    disabled={busy || !ability.usable}
-                    title={ability.reason || undefined}
-                    onClick={() => {
-                      setComponentOpen(false);
-                      setUsingTech({ id: ability.tech_id, name: ability.name });
-                    }}
-                  >
-                    <IconSparkles size={17} aria-hidden="true" />
-                    <span className={styles.compItemName}>{ability.name}</span>
-                    <small className={styles.compItemTag}>
-                      {ability.usable ? "Free" : ability.reason}
-                    </small>
-                  </button>
-                  <ComponentInfoButton
-                    componentRef={{ kind: "tech", id: ability.tech_id }}
-                    name={ability.name}
-                  />
-                  </div>
-                ))}
-              </div>
-            </>
-          )}
-
-          <Group justify="flex-end" gap="sm">
-            <Button
-              variant="default"
-              disabled={busy}
-              onClick={() => setComponentOpen(false)}
-            >
-              Cancel
-            </Button>
-          </Group>
-        </Stack>
-      </AppModal>
+      <TurnDialogs t={t} />
     </>
   );
 }

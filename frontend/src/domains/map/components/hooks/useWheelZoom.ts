@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { clientToLayoutPx } from "@/utils/layoutViewport";
+import { scrollMiddle } from "./useBoardCentre";
 
 /*
  * Ctrl + kółko myszy (oraz „pinch" na touchpadzie — Chrome/Edge/Firefox wysyłają go jako
@@ -56,7 +57,8 @@ export function useWheelZoom({
       const offsetY = clientToLayoutPx(event.clientY - rect.top);
       const current = zoomRef.current;
       anchor.current = {
-        boardX: (area!.scrollLeft + offsetX - clearance) / current,
+        // Sideways the board is measured from its axis, which stands on the middle of the travel.
+        boardX: (area!.scrollLeft - scrollMiddle(area!) + offsetX - area!.clientWidth / 2) / current,
         boardY: (area!.scrollTop + offsetY - clearance) / current,
         offsetX,
         offsetY,
@@ -74,7 +76,8 @@ export function useWheelZoom({
     const point = anchor.current;
     if (!area || !point) return;
     anchor.current = null;
-    area.scrollLeft = point.boardX * zoom + clearance - point.offsetX;
+    area.scrollLeft = point.boardX * zoom + scrollMiddle(area) + area.clientWidth / 2 - point.offsetX;
+    area.dataset.zoomAnchored = ""; // read once by `useBoardCentre`
     area.scrollTop = point.boardY * zoom + clearance - point.offsetY;
   }, [containerRef, zoom, clearance]);
 }

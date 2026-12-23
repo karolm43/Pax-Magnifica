@@ -31,6 +31,7 @@ export type TabLabelEditingApi = {
   inputRef: RefObject<HTMLInputElement | null>;
   getDisplayName: (tabId: string) => string;
   toggleEditing: (tabId: string, event?: MouseEvent) => void;
+  cancelEditing: () => void;
   handleInputKeyDown: (tabId: string, event: KeyboardEvent<HTMLInputElement>) => void;
   handleInputBlur: (tabId: string, event: FocusEvent<HTMLInputElement>) => void;
 };
@@ -77,6 +78,7 @@ export function useTabLabelEditing(): TabLabelEditingApi {
     inputRef,
     getDisplayName,
     toggleEditing,
+    cancelEditing: () => setEditingTabId(null),
     handleInputKeyDown,
     handleInputBlur,
   };

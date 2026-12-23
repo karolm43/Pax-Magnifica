@@ -1,0 +1,117 @@
+/* The strategy pick over the board (T-0867). `--half`: from the board's axis to the right column, the nearer side.
+   The fan: every card is turned round one point far below. `--step` = degrees from card to card, `--s` = the distance of
+   their upper edges in card widths, `--arc` = the radius there, `--o` = a card's place counted from the middle. */
+.pick {
+  --half: calc(var(--vw-ui) / 2 - var(--rc) - var(--edge) - 20px);
+  /* A reaction banner has the top slot; the heading and the cards start under it. */
+  --top: max(var(--app-header-height) + 50px, var(--banner-slot-h, 0px) + 12px);
+  --foot: calc(var(--hand-dock-clear, 225px) + 14px);
+  --step: 4.4; --s: 0.98; --rad: calc(var(--step) * 0.0174533); --a: calc(var(--step) * (var(--n) - 1) * 0.5deg);
+  --w: calc(var(--half) / (var(--s) / var(--rad) * sin(var(--a)) + 0.5)); --h: calc(var(--w) * 1.2475); --arc: calc(var(--w) * var(--s) / var(--rad));
+  color: var(--ds-ink); font: 400 14px/1.4 var(--ds-font-text);
+}
+:where(.pick) button { font: inherit; }
+.dim { position: fixed; inset: var(--app-header-height) 0 0; z-index: var(--z-zoom-controls); background: color-mix(in srgb, var(--ds-black) 58%, transparent); pointer-events: none; animation: come 240ms var(--ds-ease-out); }
+
+/* The press that closes the open card does not also reach the map. */
+.dim[data-open] { pointer-events: auto; }
+
+/* The heading is made like the wheel's cells: a long hexagon with a rim, gold when the choice is the player's own. */
+.head { position: fixed; z-index: var(--z-game-state-overlay); top: var(--top); left: 50%; translate: -50% 0; display: flex; align-items: center; gap: 8px; }
+.ribbon {
+  --cut: 20px; --hex: polygon(var(--cut) 0, calc(100% - var(--cut)) 0, 100% 50%, calc(100% - var(--cut)) 100%, var(--cut) 100%, 0 50%);
+  display: grid; height: 60px; padding: 1.5px; border: 0; background: var(--ds-h35); clip-path: var(--hex); color: var(--ds-ink-hi);
+}
+.ribbon > span { display: flex; align-items: center; gap: 14px; padding: 0 38px 0 32px; clip-path: var(--hex); background: var(--ds-ground-2); white-space: nowrap; }
+.ribbon > span > span { display: grid; gap: 3px; }
+.ribbon small { font: 400 13px/1 var(--ds-font-text); color: var(--ds-ink-lo); }
+.ribbon b { font: 600 20px/1.05 var(--ds-font-text); }
+.head[data-mine] .ribbon:not(.look) { background: rgb(var(--ds-cta-rgb) / 0.8); }
+.head[data-mine] .ribbon:not(.look) > span { background: linear-gradient(180deg, color-mix(in oklab, var(--ds-ground) 84%, var(--ds-cta)), var(--ds-ground)); }
+.head[data-mine] .ribbon:not(.look) svg { color: var(--ds-cta); }
+/* The emblem in a filled end, like the wheel's lit cell. */
+.ribbon > span:has(.mark) { padding-left: 0; }
+.mark { place-content: center; width: 58px; height: 100%; padding: 0 16px 0 10px; background: var(--ds-h22); clip-path: polygon(0 0, calc(100% - 20px) 0, 100% 50%, calc(100% - 20px) 100%, 0 100%); }
+.head[data-mine] .mark { background: var(--ds-cta-gradient); }
+.head[data-mine] .ribbon:not(.look) .mark svg { color: var(--ds-cta-ink); }
+button.ribbon { --cut: 15px; height: 46px; cursor: pointer; }
+button.ribbon > span { gap: 9px; padding: 0 26px 0 22px; }
+button.ribbon b { font-size: 15px; }
+button.ribbon svg { color: var(--ds-ink-lo); }
+button.ribbon:hover { background: var(--ds-cta-hi) !important; }
+/* The clip hides an outline, so focus fills the rim. */
+button.ribbon:focus-visible { outline: 0; padding: 3px; background: var(--ds-ink-hi) !important; }
+/* Over the player areas the way back to the cards waits over the hand's strip. */
+:global(html[data-game-screen="areas"]) .head[data-aside] { top: auto; bottom: calc(var(--hand-dock-clear, 90px) + 14px); }
+
+/* The arch and the window in its hollow stand as one group in the middle; short of room the cards move up. */
+.table {
+  position: fixed; z-index: var(--z-game-state-overlay); top: calc(var(--top) + 90px); bottom: var(--foot); left: calc(50% - var(--half)); width: calc(2 * var(--half));
+  display: flex; flex-direction: column; justify-content: center; pointer-events: none; animation: come 260ms var(--ds-ease-out);
+}
+.hollow { flex: 0 1 400px; min-height: 0; margin-top: 14px; container-type: size; }
+/* Giving the card away adds a row of names, so the window always takes its wide form. */
+.hollow[data-give] { flex-basis: 350px; }
+:global(html[data-lh-max-800]) .hollow { margin: 0 0 -8px; }
+@keyframes come { from { opacity: 0; } }
+
+/* As high as the middle cards, so the window under it comes into the hollow. */
+.fan { position: relative; flex: none; height: var(--h); }
+.place { position: absolute; left: calc(50% - var(--w) / 2); top: 0; width: var(--w); height: var(--h); rotate: calc(var(--o) * var(--step) * 1deg); transform-origin: 50% var(--arc); pointer-events: auto; }
+/* The pointed or chosen card stays in the fan: it lifts a little and stands a little straighter. */
+.card { display: block; position: relative; width: 100%; padding: 0; border: 0; background: none; outline-offset: 3px; cursor: pointer; transform-origin: 50% 100%; transition: translate 220ms var(--ds-ease-out), rotate 220ms var(--ds-ease-out); }
+.place:hover .card, .card:focus-visible, .place[data-chosen] .card { translate: 0 -10px; rotate: calc(var(--o) * var(--step) * -0.3deg); }
+.place[data-chosen] { z-index: 1; }
+.place[data-chosen] .card { translate: 0 -16px; }
+.card:focus-visible { outline: 2px solid var(--ds-ink-hi); }
+.card > img { display: block; width: 100%; aspect-ratio: 400 / 499; filter: drop-shadow(0 6px 12px color-mix(in srgb, var(--ds-black) 75%, transparent)); transition: filter 220ms; }
+.place[data-taken] .card > img { filter: grayscale(0.9) brightness(0.38); }
+.place[data-taken]:is(:hover, :focus-within, [data-chosen]) .card > img { filter: grayscale(0.7) brightness(0.55); }
+.place[data-chosen] .card > img { filter: drop-shadow(0 0 1.5px var(--ds-cta-hi)) drop-shadow(0 0 13px rgb(var(--ds-cta-rgb) / 0.6)); }
+
+/* Who took it: a strip across its foot. */
+.taken {
+  position: absolute; left: 0; right: 14%; bottom: 14%; display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 32px; pointer-events: none;
+  color: var(--ds-ink-hi); font: 600 14px/1.1 var(--ds-font-text); background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--ds-black) 88%, transparent) 18% 82%, transparent);
+}
+/* Low screens: the open card's window covers the tips of the others and the cards overlap more, so the owner stands higher, the name under the sign. */
+:global(html[data-lh-max-800]) .taken { bottom: 41%; right: 22%; flex-direction: column; gap: 2px; padding: 3px 0; text-align: center; }
+/* Trade goods on it, over its upper edge. */
+.bonus { position: absolute; left: 40%; top: -26px; translate: -50% 0; display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: 99px; background: var(--ds-cta-hi); color: var(--ds-cta-ink); font: 700 17px/1 var(--ds-font-text); box-shadow: 0 3px 10px color-mix(in srgb, var(--ds-black) 70%, transparent); }
+.bonus img { width: 19px; height: 19px; filter: brightness(0.35); }
+
+/* The window of the opened card. With little height it gets wider and its two abilities stand side by side, the button under the second;
+   what still does not fit scrolls, and the button stays in view. */
+.window { width: 340px; max-height: 100%; margin: 0 auto; overflow-y: auto; border-radius: var(--ds-radius-md, 8px); outline: 0; pointer-events: auto; animation: come 160ms var(--ds-ease-out); }
+.foot { position: sticky; bottom: 0; background: var(--ds-ground); }
+/* The card clips itself; a scroll box of its own would hold the button there. */
+.window > div { overflow: clip; }
+@container (max-height: 380px) {
+  .window { width: 560px; }
+  .window > div { display: grid; grid-template-columns: 1.35fr 1fr; }
+  .window > div > * { align-content: start; }
+  .window > div > :first-child { grid-column: 1 / -1; }
+  .window > div > :nth-child(2):not(:nth-last-child(2)) { grid-row: 2 / 4; }
+  .window > div > .foot[data-give] { grid-column: 1 / -1; grid-row: 4; display: flex; align-items: center; gap: 12px; }
+  .foot[data-give] .give { flex: 1.9; margin: 0; justify-content: flex-start; }
+  .foot[data-give] .confirm { flex: 1; }
+}
+/* The largest UI scale: as wide as the cards, and nothing wasted in height. */
+@container (max-height: 240px) {
+  .window { width: 100%; }
+  .window > div { grid-template-columns: 1.2fr 1fr; }
+  .window > div > :not(.foot) { padding-block: 5px; }
+  .window > div > .foot { padding-block: 4px 7px; }
+  .confirm { min-height: 40px; }
+}
+.confirm { display: grid; place-content: center; gap: 4px; width: 100%; min-height: 46px; padding: 6px 14px; border: 0; border-radius: 6px; background: var(--ds-cta-gradient); color: var(--ds-cta-ink); font: 600 17px/1.1 var(--ds-font-text); cursor: pointer; }
+.confirm small { font: 500 13px/1.1 var(--ds-font-text); }
+.confirm:hover:not(:disabled) { filter: brightness(1.08); }
+.confirm:focus-visible { outline: 2px solid var(--ds-ink-hi); outline-offset: 2px; }
+.confirm:disabled { background: var(--ds-h14); color: var(--ds-ink); cursor: default; }
+.give { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-bottom: 10px; }
+.give button { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px; border: 1px solid var(--ds-h28); border-radius: 6px; background: var(--ds-ground); color: var(--ds-ink-hi); font: 500 14px/1 var(--ds-font-text); cursor: pointer; }
+.give button:hover { border-color: var(--ds-cta); }
+.give button[aria-pressed="true"] { border-color: var(--ds-cta); background: color-mix(in oklab, var(--ds-ground) 76%, var(--ds-cta)); color: var(--ds-cta-hi); }
+
+@media (prefers-reduced-motion: reduce) { .dim, .table, .window { animation: none; } .card, .card > img { transition: none; } }

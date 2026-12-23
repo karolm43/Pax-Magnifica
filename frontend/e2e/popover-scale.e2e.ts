@@ -22,7 +22,7 @@
  * shows).
  */
 import type { Locator } from "@playwright/test";
-import { closeLeftoverLobby, expect, test } from "./fixtures";
+import { closeLeftoverLobby, expect, openMenu, test } from "./fixtures";
 import { clickTileAt, createScenario, dismissStartOverlays } from "./tacticalScenario";
 
 const SCALES = [0.85, 1, 1.25] as const;
@@ -95,7 +95,7 @@ test("help popovers sit next to their button at UI scales 0.85 / 1 / 1.25", asyn
     timeout: 30_000,
   });
 
-  const panel = page.getByRole("complementary", { name: "Tactical action" });
+  const panel = page.getByRole("region", { name: "Tactical action" });
   await clickTileAt(page, "101");
   const confirm = page.getByRole("dialog", { name: "Activate system" });
   await expect(confirm).toBeVisible();
@@ -141,12 +141,12 @@ test("help popovers sit next to their button at UI scales 0.85 / 1 / 1.25", asyn
     await topHelp.click();
     await expect(topPopover).toBeHidden();
 
-    // --- Same shared Positioner: the ds Tooltip on a top-bar lens button (hover, offset 6).
-    const settingsLens = page.getByRole("button", { name: "Settings" }).first();
-    await settingsLens.hover();
-    const tip = page.locator(".overlay-tooltip", { hasText: "Settings" });
+    // --- The name of the top-bar menu button (hover).
+    const menuButton = page.getByRole("button", { name: "Menu", exact: true });
+    await menuButton.hover();
+    const tip = menuButton.locator("[data-tip]");
     const tipBox = await settledBox(tip);
-    const lensBox = await settledBox(settingsLens);
+    const lensBox = await settledBox(menuButton);
     const tipGap = tipBox.y - (lensBox.y + lensBox.height);
     expect(tipGap, `scale ${scale}: top tooltip gap`).toBeGreaterThanOrEqual(-2);
     expect(tipGap, `scale ${scale}: top tooltip gap within offset+arrow`).toBeLessThanOrEqual(
@@ -216,10 +216,9 @@ test("help popovers sit next to their button at UI scales 0.85 / 1 / 1.25", asyn
   await dismissStartOverlays(page);
   await expect(panel).toBeVisible({ timeout: 30_000 });
   // --- Once, at scale 1: one ds Select inside a real ds Modal window (God Mode player
-  // editor, opened from the top-bar More menu over the battle scene). The Select popup is
+  // editor, opened from the top-bar menu over the battle scene). The Select popup is
   // portaled, so it is located by its popup class, not by role.
-  await page.getByRole("button", { name: "More", exact: true }).first().click();
-  await page.getByRole("menuitem", { name: "Edit players" }).click();
+  await (await openMenu(page)).getByRole("button", { name: "Edit players" }).click();
   const editor = page.getByRole("dialog", { name: "God Mode · edit player" });
   await expect(editor).toBeVisible({ timeout: 15_000 });
   const editorBox = await settledBox(editor);

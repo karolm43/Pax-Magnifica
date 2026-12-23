@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { DetailsCard, type DetailsCardColor } from "@/shared/ui/DetailsCard";
 import { SC_COLORS } from "@/entities/data/strategyCardColors";
 import { getStrategyCardByInitiative } from "@/entities/lookup/strategyCards";
@@ -17,6 +18,8 @@ type Props = {
     | "purple";
   /** Fill the container instead of the fixed popover width. */
   fluid?: boolean;
+  /** What can be done with the card, under its text. */
+  footer?: ReactNode;
 };
 
 function AbilityLines({ lines, emptyText }: { lines: string[]; emptyText: string }) {
@@ -33,7 +36,7 @@ function AbilityLines({ lines, emptyText }: { lines: string[]; emptyText: string
   );
 }
 
-export function StrategyCardDetailsCard({ initiative, color, fluid }: Props) {
+export function StrategyCardDetailsCard({ initiative, color, fluid, footer }: Props) {
   const gameData = useGameData();
   const sc = getStrategyCardByInitiative(
     initiative,
@@ -66,6 +69,7 @@ export function StrategyCardDetailsCard({ initiative, color, fluid }: Props) {
           />
         }
       />
+      {footer}
     </DetailsCard>
   );
 }

@@ -71,8 +71,7 @@ function Redistribute({
 
 /**
  * Wybór systemu do darmowej akcji taktycznej: wszystkie systemy świecą na mapie, a klik
- * pokazuje bombel potwierdzenia aktywacji w wariancie Warfare (T-0862: „Activate <system>
- * with Warfare? No command token is placed") - dopiero Activate wysyła krok karty, Cancel
+ * pokazuje bombel potwierdzenia aktywacji w wariancie Warfare (T-0862: "Warfare: no token placed") - dopiero Activate wysyła krok karty, Cancel
  * nic nie wysyła. Nie używamy trybu aktywacji z TurnControls: tamten wywołuje zwykłą
  * aktywację, którą silnik odrzuca („already took an action"), bo akcją tej tury jest już
  * Warfare.

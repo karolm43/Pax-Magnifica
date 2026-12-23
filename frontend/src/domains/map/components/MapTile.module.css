@@ -103,6 +103,39 @@
   z-index: var(--z-anomaly-overlay);
 }
 
+/* The active system (T-0867): a fine ivory line with a gold one inside it. No fill and under the planets, units and
+   tokens; still and solid, unlike the dashed move sources, the broad pulsing picks and the cyan replay glow. */
+.activeSystem {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-anomaly-overlay);
+  overflow: visible;
+  pointer-events: none;
+  filter: drop-shadow(0 0 3px var(--ds-black)) drop-shadow(0 0 12px rgb(var(--ds-cta-rgb) / 0.55));
+}
+
+.activeSystem path {
+  fill: none;
+  stroke: var(--ds-ink-hi);
+  stroke-width: 6;
+  stroke-linejoin: round;
+  transform-box: fill-box;
+  transform-origin: center;
+  transform: scale(0.975);
+}
+
+.activeSystem path + path {
+  stroke: var(--ds-cta);
+  stroke-width: 3;
+  transform: scale(0.915);
+}
+
+/* Only asked about: the inner line comes with the activation. */
+.activeSystem[data-asked] path + path {
+  stroke-dasharray: 3 11;
+  stroke-linecap: round;
+}
+
 .tacticalActivationGlow {
   position: absolute;
   inset: 0;

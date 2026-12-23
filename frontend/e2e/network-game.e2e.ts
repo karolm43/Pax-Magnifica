@@ -114,16 +114,11 @@ async function guestLooksFromTheirSeat(page: Page): Promise<void> {
   });
 }
 
-/** The board's scale in this browser: CSS `zoom` (panels) or a `transform: scale()` (pannable). */
+/** The board's scale on this screen: its own zoom times the scale of the interface. */
 async function boardZoom(page: Page): Promise<number> {
   return page.locator("#tile-000").evaluate((tile) => {
     for (let node = tile.parentElement; node; node = node.parentElement) {
-      const style = getComputedStyle(node);
-      const cssZoom = Number.parseFloat(style.zoom);
-      if (Number.isFinite(cssZoom) && cssZoom !== 1) return cssZoom;
-      const matrix = style.transform.match(/^matrix\(([^)]+)\)$/);
-      const scale = matrix ? Number.parseFloat(matrix[1].split(",")[0]) : 1;
-      if (Number.isFinite(scale) && scale !== 1) return scale;
+      if (node.offsetWidth > 0) return node.getBoundingClientRect().width / node.offsetWidth;
     }
     return 1;
   });
@@ -187,34 +182,28 @@ test("host + gość: ręka gospodarza nad tym samym kaflem, choć gość ma inny
 
   // The tour is offered only once the host has their Strategy Cards (T-0044/T-0048). Two players
   // pick two cards each; the Speaker is drawn at setup, so drive whichever page has the turn.
-  // T-0518: the <li> owns list semantics and the card button inside it carries
-  // `data-picked`/`data-disabled` — select the button, not the listitem.
-  const freeCard = (page: Page) =>
-    page
-      .getByRole("list", { name: "Strategy cards" })
-      .locator("button:not([data-picked]):not([data-disabled])")
-      .first();
-  const pickedCards = (page: Page) =>
-    page.getByRole("list", { name: "Strategy cards" }).locator("button[data-picked]");
+  const cards = (page: Page) => page.getByRole("list", { name: "Strategy cards" }).getByRole("button");
+  const pickedCards = (page: Page) => cards(page).and(page.getByRole("button", { name: /taken by/ }));
+  const freeCard = (page: Page) => cards(page).and(page.getByRole("button", { name: /^(?!.*taken by)/ })).first();
+  // Only the player who picks reads this over the cards.
+  const myPick = (page: Page) => page.getByRole("status").filter({ hasText: "Choose your card" });
   const whoseTurn = async (): Promise<Page | null> => {
-    for (const page of [host, guest]) if ((await freeCard(page).count()) > 0) return page;
+    for (const page of [host, guest]) if ((await myPick(page).count()) > 0) return page;
     return null;
   };
   for (let pick = 0; pick < 4; pick++) {
     await expect.poll(async () => (await whoseTurn()) !== null, { timeout: 20_000 }).toBe(true);
     const page = (await whoseTurn())!;
     const before = await pickedCards(page).count();
-    // Select-then-confirm (T-0427): a single click only selects; the "Take <card>"
-    // button confirms, and only then does the server-picked card count rise.
+    // T-0867: a click opens the card's window; "Confirm choice" there takes the card.
     await freeCard(page).click();
-    await page.getByRole("button", { name: /^Take / }).click();
-    // The fourth pick ends the strategy phase: the picker unmounts (no Take
-    // button) before its picked marker can be observed — that is proof enough.
+    await page.getByRole("button", { name: "Confirm choice" }).click();
+    // The fourth pick ends the strategy phase: the picker unmounts (no cards) before its picked marker can be observed — that is proof enough.
     await expect
       .poll(
         async () =>
           (await pickedCards(page).count()) > before ||
-          (pick === 3 && (await page.getByRole("button", { name: /^Take / }).count()) === 0),
+          (pick === 3 && (await cards(page).count()) === 0),
         { timeout: 20_000 },
       )
       .toBe(true);
@@ -226,41 +215,45 @@ test("host + gość: ręka gospodarza nad tym samym kaflem, choć gość ma inny
     .getByRole("button", { name: "Not now" })
     .click();
 
-  // The strategy picker lies over the board while it waits for a pick; collapsing it is the
-  // player's way to see the table again ("Collapse strategy cards" in its banner). After the
-  // fourth pick the phase has already moved on and the picker is gone on its own — the board
-  // is clear either way, so collapse only if it is still up.
-  const collapseCards = host.getByRole("button", { name: "Collapse strategy cards" });
-  try {
-    await collapseCards.waitFor({ timeout: 5_000 });
-    await collapseCards.click();
-  } catch {
-    // No picker over the board: nothing to collapse.
+  // After the fourth pick the cards are gone and the board is clear.
+  await expect(cards(host)).toHaveCount(0);
+
+  // Another window and another zoom on each side (T-0867): the hand still lies on the same tile (RULES.md 44.8).
+  await host.setViewportSize({ width: 1366, height: 768 });
+  await guest.setViewportSize({ width: 1920, height: 1080 });
+  await guest.getByRole("dialog", { name: "Screen tour" }).getByRole("button", { name: "Not now" }).click();
+  const hand = guest.getByRole("group", { name: "Host's hand", exact: true });
+  const guestHand = host.getByRole("group", { name: "Gosc's hand", exact: true });
+  const pointsAt = async (from: Page, to: Page, seen: typeof hand, position: string) => {
+    await from.locator(`#tile-${position}`).evaluate((tile) => tile.scrollIntoView({ block: "center" }));
+    const at = await tileCentre(from, position);
+    await from.mouse.move(at.x, at.y);
+    await expect(seen).toHaveCount(1);
+    await expect
+      .poll(
+        async () => {
+          const corner = await seen.evaluate((element) => {
+            const rect = element.getBoundingClientRect();
+            return { x: rect.left, y: rect.top };
+          });
+          const tile = await tileCentre(to, position);
+          return Math.hypot(corner.x - tile.x, corner.y - tile.y);
+        },
+        { message: `the hand over tile ${position}`, timeout: 15_000 },
+      )
+      .toBeLessThan(5);
+  };
+  for (const position of ["000", "101"]) {
+    await pointsAt(host, guest, hand, position);
+    await pointsAt(guest, host, guestHand, position);
   }
 
-  // The host's pointer rests on the centre of their home tile (RULES.md 44.8).
-  const pointedAt = await tileCentre(host, "000");
-  await host.mouse.move(pointedAt.x, pointedAt.y);
+  // Onto a panel of the game screen: the hand goes away.
+  await guest.getByRole("region", { name: "Activity", exact: true }).hover();
+  await expect(guestHand).toHaveCount(0);
 
-  // The guest sees that hand on THEIR tile 000 — another zoom, a turned board.
-  const hand = guest.getByRole("group", { name: "Host's hand", exact: true });
-  await expect(hand).toHaveCount(1);
-  const seenAt = await tileCentre(guest, "000");
-  await expect
-    .poll(
-      async () => {
-        const corner = await hand.evaluate((element) => {
-          const rect = element.getBoundingClientRect();
-          return { x: rect.left, y: rect.top };
-        });
-        return Math.hypot(corner.x - seenAt.x, corner.y - seenAt.y);
-      },
-      { message: "the host's hand over the guest's tile 000", timeout: 15_000 },
-    )
-    .toBeLessThan(3);
-
-  // The host leaves the map for the Objectives tab: the hand disappears.
-  await host.getByRole("tab", { name: "Objectives", exact: true }).click();
+  // The host leaves the map for the Objectives page: the hand disappears.
+  await host.getByRole("navigation", { name: "Game pages" }).getByRole("button", { name: "Objectives" }).click();
   await expect(hand).toHaveCount(0);
 
   expect(guestErrors, "błędy JS / konsoli u gościa").toEqual([]);

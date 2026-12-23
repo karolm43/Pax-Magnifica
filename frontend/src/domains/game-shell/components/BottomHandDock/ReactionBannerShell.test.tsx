@@ -265,7 +265,7 @@ describe("one block, one clock (T-0563, AG-16)", () => {
     const reaction = screen.getByRole("status", { name: "Reaction window" });
     expect(within(sabotage).getByRole("heading", { name: /Sabotage window.*Maneuvering Jets/ })).toBeTruthy();
     expect(
-      within(reaction).getByRole("heading", { name: /Reaction window: When commodities are replenished/ }),
+      within(reaction).getByRole("heading", { name: /Reaction window When commodities are replenished/ }),
     ).toBeTruthy();
   });
 });
@@ -293,7 +293,7 @@ describe("readable text column (T-0563, SC-01)", () => {
   });
 
   it("the floating surface is opaque and the two-row stack never wraps sideways", () => {
-    expect(rule(".banner")).toMatch(/background:[^;]*var\(--ds-ground-2/);
+    expect(rule(".banner")).toMatch(/background:\s*var\(--ds-ground\);/);
     expect(rule(".banner")).not.toMatch(/background:\s*rgba?\([^)]*0\.\d+\)\s*;/);
     expect(rule(".banner[data-stack]")).toMatch(/flex-wrap:\s*nowrap/);
   });

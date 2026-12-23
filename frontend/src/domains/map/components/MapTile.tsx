@@ -47,6 +47,7 @@ import {
 } from "@/shared/ui/ContextMenu/ContextMenu";
 import { useViewerSeat } from "@/hooks/useViewerSeat";
 import { TUTORIAL_TARGETS, tutorialTarget } from "@/domains/tutorial/targets";
+import { useTacticalSlot } from "@/domains/game-shell/components/TacticalActionWindow/useTacticalRun";
 import { hasOwnToken, useCanActivateSystem } from "../useCanActivateSystem";
 import { useConfirmAndActivate } from "../useConfirmAndActivate";
 
@@ -322,6 +323,12 @@ export const MapTile = React.memo<Props>(
     const isMoveRangeSource =
       !embedded && !isHyperlane && moveRangeSources.has(mapTile.position);
 
+    /* The system being activated (the question is open) or resolved (T-0867): part of the hexagon,
+       so it moves with the map and windows cover it. */
+    const isAsked = useAppStore((state) => !embedded && state.activationAsk?.position === mapTile.position);
+    const isRunning = useTacticalSlot((state) => !embedded && state.position === mapTile.position);
+    const isActiveSystem = isAsked || isRunning;
+
     return (
       <div
         id={`tile-${ringPosition}`}
@@ -399,6 +406,18 @@ export const MapTile = React.memo<Props>(
               style={outlineSize}
               aria-hidden="true"
             >
+              <path d={outline.path} />
+            </svg>
+          )}
+          {isActiveSystem && (
+            <svg
+              className={classes.activeSystem}
+              data-asked={isAsked || undefined}
+              viewBox={outlineBox}
+              style={outlineSize}
+              aria-hidden="true"
+            >
+              <path d={outline.path} />
               <path d={outline.path} />
             </svg>
           )}

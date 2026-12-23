@@ -7,7 +7,7 @@ import { useGameData } from "@/state/useGameContext";
 import { RecentActivity } from "../ActivityPanel/RecentActivity";
 import { ReactionBannerShell, useBannerClock } from "./ReactionBannerShell";
 import { ReactionQuickPass } from "./ReactionQuickPass";
-import { MoreTimeButton, bluffProbe, waitingText } from "./reactionWindowParts";
+import { BannerMeta, MoreTimeButton, bluffProbe, waitingText } from "./reactionWindowParts";
 import { useWindowCountdown } from "./useWindowCountdown";
 import { buttonClass } from "@/ds";
 import type { ReactionPlayableRow } from "./reactionPlayables";
@@ -128,38 +128,8 @@ export function HeldPlayBanner({
         {/* Both windows live: the reaction row below carries the one "What just happened". */}
         {!stacked && <RecentActivity />}
       </div>
+      <BannerMeta deciding={deciding} clock={showClock ? `${shown}s${frozen || playing ? " ⏸" : ""}` : null} />
       <div className={styles.side}>
-        {showClock && (
-          <span className={styles.count} aria-label="Seconds left">
-            {shown}s{frozen || playing ? " ⏸" : ""}
-          </span>
-        )}
-        {showPlays &&
-          playables.map((row) => (
-            <button
-              key={row.key}
-              type="button"
-              className={buttonClass("default", "sm")}
-              onClick={row.onPlay}
-            >
-              {row.label}
-            </button>
-          ))}
-        {deciding && viewerId && (
-          <button
-            type="button"
-            className={buttonClass("primary", "sm")}
-            onClick={() => void postHeld("pass", viewerId)}
-          >
-            Pass
-          </button>
-        )}
-        {eligible && viewerId && (
-          <MoreTimeButton
-            asked={(held.askedForTime ?? []).includes(viewerId)}
-            onAsk={() => void postHeld("wait", viewerId)}
-          />
-        )}
         {deciding && viewerId && me && (
           <ReactionQuickPass
             me={me}
@@ -168,6 +138,32 @@ export function HeldPlayBanner({
             onPassed={() => void postHeld("pass", viewerId)}
           />
         )}
+        {eligible && viewerId && (
+          <MoreTimeButton
+            asked={(held.askedForTime ?? []).includes(viewerId)}
+            onAsk={() => void postHeld("wait", viewerId)}
+          />
+        )}
+        {deciding && viewerId && (
+          <button
+            type="button"
+            className={buttonClass(showPlays ? "default" : "primary", "sm")}
+            onClick={() => void postHeld("pass", viewerId)}
+          >
+            Pass
+          </button>
+        )}
+        {showPlays &&
+          playables.map((row) => (
+            <button
+              key={row.key}
+              type="button"
+              className={buttonClass("primary", "sm")}
+              onClick={row.onPlay}
+            >
+              {row.label}
+            </button>
+          ))}
       </div>
     </ReactionBannerShell>
   );

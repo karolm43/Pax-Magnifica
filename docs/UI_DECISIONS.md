@@ -6,9 +6,9 @@ Visual style (designer's own, user decision 2026-12-16; direction of the 2026-12
 
 ## (a) Tactical action: step trail + one action panel + fullscreen invasion scene
 
-No wizard window with a stepper. The step trail in the top bar shows where we are: phase, current step, skipped
-steps marked (Activation -> Movement [Move ships, Space cannon offense] -> Space combat -> Invasion [sub-steps] ->
-Production). The **action panel** is one window in one fixed place for the whole tactical action and hosts
+The step row of the tactical action (right column, section (j)) shows where we are: Move, Cannon, Battle, Invade, Build, with
+skipped steps marked; the heading of the invasion scene names its sub-step. On a phone the trail in the top bar does this. The
+**action panel** is one window in one fixed place for the whole tactical action and hosts
 movement, Space Cannon Offense and production. The invasion (bombardment, landing, Space Cannon Defense, establish
 control) opens a fullscreen **invasion scene** on the system's planets, one window whose content changes per
 sub-step; the landing target is picked on the planet cards inside the scene (click or drag), not on the map — except a simple tactical invasion (nobody defending), which lands by clicking the glowing planets on the map: each click stages 1 unit of the armed type, the action panel shows only the armed unit chips, a one-line staged summary per planet with a remove-one control, and one `Land N units` button; no scene, no planet cards (T-0862). Ground
@@ -23,14 +23,18 @@ action panel hosts the invasion" for the invasion only).
 ## (b) Activating a system asks for confirmation
 
 Activating a system always asks for confirmation on every path — map click, command-token drag, tile menu —
-with a bubble at the hex.
+with a bubble at the hex: what it costs, **Activate** and **More info**; a click outside or Escape cancels. It changes nothing
+in the right column (user decision 53, `docs/plans/ui-refactor.md`).
 Code: `map/components/ActivationConfirm.tsx`, `map/useConfirmAndActivate.ts`, T-0579 (user decision 2026-12-14).
 
 ## (c) Activity feed as the turn log
 
 The activity feed is a chronological turn log grouped Round > Phase > Player's turn > Step: foldable, times on
-headers, player names in their colour, search and export, docked as the right rail.
-Tickets: T-0583..T-0587 (planned) (user decision 2026-12-14).
+headers, player names in their colour, search and export: the **full log**, opened with the expand button of Activity or `L`.
+The game screen shows the short **Activity**: newest on top, fading down the column together with its background. A pause that
+the whole table passed is one line, "Everyone passed", which unfolds to the names. While a tactical action runs, Activity folds
+to a tab at the right edge and the steps take its place; the player can open it beside them.
+Tickets: T-0583..T-0587, T-0867 (user decisions 2026-12-14; 41, 49, 54, 67).
 
 ## (d) Planets in the hand dock
 
@@ -39,7 +43,8 @@ with the planet cards inside the invasion scene that pick the landing target (se
 only exception to "planets/systems are selected only by clicking the map".
 Tickets: T-0588..T-0590 (planned) (user decision 2026-12-14).
 Hand dock always centred, all tabs always shown, no Filter (user decision 2026-12-21). The tabs stay,
-with written names (user decision 2026-12-22, `docs/plans/ui-refactor.md` 14, 18 and 40).
+with written names (user decision 2026-12-22, `docs/plans/ui-refactor.md` 14, 18 and 40). In a small layout the tabs become
+icons, their names stay as labels. Undo, Hold and Boosts stand at the right end of the dock, the queued secondary as a chip there.
 
 ## (e) Window layout
 
@@ -49,13 +54,15 @@ See `AGENTS.md` Frontend conventions (user decision 2026-12-09); the rule is not
 - The slot remembers where the player dragged the window; the next window of that slot opens there.
 - One reset clears all saved window and pill positions (user decision 2026-12-19, T-0738..T-0741).
 - Default places are fixed columns declared once in `frontend/src/styles/windowSlots.css` (user decision
-  2026-12-19, T-0740; updated T-0849, 2026-12-21): left = clock, game state, strategy cards and turn actions;
-  next = action / response with the route box at its foot; centre = decision and status panel; right = Decisions
-  column above chat, beside the Events rail. Every window is
+  2026-12-19, T-0740; updated T-0849, 2026-12-21). On the desktop game screen (T-0867, `gameScreen.css`) they lie between its
+  two columns: action / response with the route box at its foot, then decision and status panel, then Decisions; the chat opens at
+  the lower left without covering the own strategy card. On a phone the old columns stay. Every window is
   capped to its column and scrolls inside. Windows open at the same time never overlap, except that below
   2560x1440 the decision window keeps a readable minimum (~720 px) and may cover the waiting windows of
   `DECISION_MAY_COVER`. Nothing, the decision window included, covers the top bar or the banner slot.
 - The slot layout is guarded by `frontend/e2e/window-slots.e2e.ts` (T-0741).
+- Reaction windows can be dragged and remember their place; the panels of the game screen stay put (user decision 64).
+
 ## (f) Balanced layout, no jumping
 
 Windows stay good-looking, and are balanced where balance makes sense. This is **not** "mirror everything":
@@ -97,6 +104,11 @@ header and keep the hand dock visible at the bottom; the stage ends cleanly abov
   1366x768 / 1280x720 = 0.85x (the floor; below it 12 px text would stop being readable).
 - **Effective scale = auto x user slider.** The "UI scale" slider in Settings (Display tab) runs 75-150% in 5%
   steps, defaults to 100%, is stored per browser ("this computer only") and is not part of the game state.
+- **No large scale in a small window** (user decision 2026-12-23, plan decision 69). The slider ends at the highest 5% step
+  at which the layout viewport (window / effective scale) is still at least 1280x720, never below 100%: 115% at 1280x720,
+  125% at 1366x768, 150% from 1920x1080 up. The stored choice is kept and comes back in a bigger window; Settings shows the
+  value in force and says why it ends there. The phone layout keeps the whole range. Code: `uiScaleFor` in
+  `frontend/src/state/uiScale.ts`.
 - The map keeps its own zoom: Ctrl + mouse wheel over the map is map zoom
   (`frontend/src/domains/map/components/hooks/useWheelZoom.ts:3-5`) and does not change the UI scale. Browser zoom
   (Ctrl + plus/minus) still works and stacks with the scale.
@@ -112,4 +124,19 @@ are muted. Battle and invasion keep their graphics and box layout; only their UI
 first style reference. Gold marks your next step only. Cards look like
 cards everywhere (small, with their art; full text on hover or focus). Faction portraits stand for players
 (user decisions 2026-12-22).
+
+The game screen on the desktop (T-0867, `game-shell/components/GameScreen/`; accepted by the user 2026-12-23). A phone keeps the
+old layout.
+
+- **Top bar:** own stores left, own units right, mirrored about the own command tokens, which hang below the bar; the tactic token
+  is dragged from there onto a system. Game pages and one **menu** at the right end hold everything else (settings, chat, rules,
+  sound, theme, bug report, host tools).
+- **Left:** the players, with whose move it is and why the table waits, then the guide. Under them the own strategy card: a click
+  shows its text with a Play button.
+- **Right:** Activity, or the steps of a running tactical action; under it the wheel, six actions round Pass / End turn. The wheel
+  never moves; what cannot be done now is muted and says why. End turn pulses softly when nothing else is left.
+- **Folding:** the player list slides out to the left, Activity to the right, each to a tab at its edge (user decisions 55, 68).
+- **Strategy pick:** the cards stand in a fan high over the dimmed board and lift a little under the pointer. A click opens the
+  game's own card window under the fan, and only **Confirm choice** there takes the card. "See the map" puts the cards aside,
+  "Your pick" on the wheel brings them back (user decisions 59, 65, 66).
 

@@ -14,6 +14,7 @@ export function TacticPool(props: Props) {
   if (viewer?.faction === props.faction) return <OwnTacticPool {...props} />;
   return (
     <CommandTokenStack
+      name="Tactic"
       count={props.player.tacticalCC}
       colorAlias={props.colorAlias}
       faction={props.faction}
@@ -35,6 +36,7 @@ function OwnTacticPool({ player, faction, colorAlias }: Props) {
       title={enabled ? "Drag onto a system to activate it" : undefined}
     >
       <CommandTokenStack
+        name="Tactic"
         count={player.tacticalCC}
         colorAlias={colorAlias}
         faction={faction}

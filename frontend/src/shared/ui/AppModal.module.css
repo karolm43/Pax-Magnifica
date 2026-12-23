@@ -40,8 +40,8 @@
   max-width: min(420px, calc(calc(100vw / var(--ui-scale)) - 32px));
   padding: 9px 16px;
   border-radius: 999px;
-  border: 1px solid var(--ds-edge-accent);
-  background: var(--ds-deck);
+  border: 1px solid var(--ds-h35);
+  background: var(--ds-ground);
   color: var(--ds-ink-hi);
   font-size: 13px;
   font-weight: 700;
@@ -59,7 +59,7 @@
   max-width: 220px;
   padding: 3px 10px;
   border-radius: 999px;
-  border: 1px solid var(--ds-edge-accent);
+  border: 1px solid var(--ds-h28);
   background: var(--ds-ground);
   color: var(--ds-ink-hi);
   font: inherit;

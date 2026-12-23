@@ -1,0 +1,7 @@
+/* What the table waits for (T-0867): plain lines under the phase; the viewer's own move has a gold edge. */
+.status { display: grid; gap: 2px; margin: 0 14px 10px 10px; font: 400 14px/1.35 var(--ds-font-text); color: var(--ds-ink); }
+.status:empty { display: none; }
+.status p { margin: 0; overflow-wrap: anywhere; }
+.status b { margin-right: 0.5em; font-weight: 600; color: var(--ds-ink-hi); }
+.status[data-mine] { padding-left: 10px; border-left: 3px solid var(--ds-cta); }
+.status[data-mine] b { color: var(--ds-cta-hi); }

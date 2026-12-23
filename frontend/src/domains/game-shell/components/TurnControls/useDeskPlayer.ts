@@ -52,6 +52,10 @@ export function useDeskPlayer(): PlayerData | undefined {
     if (mine) return mine;
   }
 
+  // One human against bots (T-0867): the desk stays theirs, so a bot's turn looks like another player's.
+  const humans = players.filter((p) => p.controlType === "HUMAN" && isSeated(p));
+  if (humans.length === 1) return humans[0];
+
   const turnColor = gameState?.activeTurnPlayer;
   const turnPlayer = turnColor
     ? players.find((p) => p.color === turnColor)

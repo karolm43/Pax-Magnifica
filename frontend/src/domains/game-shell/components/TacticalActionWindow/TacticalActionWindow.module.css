@@ -19,6 +19,34 @@
   transition: height 180ms var(--ds-ease);
 }
 
+/* In the right column (T-0867) the plate, its title and the system belong to the column. */
+.docked {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.docked .head {
+  display: none;
+}
+
+.docked .prompt {
+  padding: 0;
+  font-size: 15px;
+  background: none;
+  border: 0;
+}
+
+/* The lit step "Build" says it; on a low screen the units need the lines. */
+:global(html[data-lh-max-1250]) .docked[data-production] .prompt {
+  display: none;
+}
+
+.docked .foot {
+  padding-top: 0;
+  border-top: 0;
+}
+
 /* Use the same width throughout: the hand reserves the frame's right edge. */
 .window[data-step="INVASION"],
 .window[data-step="SPACE_CANNON"] {
@@ -193,11 +221,13 @@
 }
 
 /* In production the catalogue owns scrolling, never the finish row. */
+.docked[data-production] .scroll,
 .window[data-production] .scroll {
   overflow: visible;
   gap: 6px;
 }
 
+.docked[data-production] .body,
 .window[data-production] .body {
   display: flex;
   flex: 1 1 auto;

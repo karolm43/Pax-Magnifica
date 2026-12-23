@@ -80,8 +80,9 @@ export function useStrategyPicker(): StrategyPicker {
   // Block a second request until the first one resolves (same guard the two
   // former pickers had).
   const [busy, setBusy] = useState(false);
-  // Checks and Balances (RULES.md 51.6): who receives the chosen card.
-  const [recipient, setRecipient] = useState<string | null>(null);
+  // Checks and Balances (RULES.md 51.6): who receives the chosen card. The choice belongs to one pick of
+  // one picker: this hook lives through the whole game, so it must not reach the next one.
+  const [given, setGiven] = useState<{ by: string | null; to: string | null } | null>(null);
 
   const run = useCallback(
     async (fn: () => Promise<void>): Promise<void> => {
@@ -140,11 +141,15 @@ export function useStrategyPicker(): StrategyPicker {
       )
     : [];
 
+  const recipient =
+    given?.by === pickerId && recipients.some((p) => p.discordId === given.to) ? given.to : null;
+
   const pick = (initiative: number) => {
     if (pickerId === null || !mayPick || busy) return;
-    void run(() =>
-      pickStrategyCard(pickerId, initiative, recipient ?? undefined),
-    );
+    void run(async () => {
+      await pickStrategyCard(pickerId, initiative, recipient ?? undefined);
+      setGiven(null);
+    });
   };
 
   const skip = () => void run(skipPhase);
@@ -161,7 +166,7 @@ export function useStrategyPicker(): StrategyPicker {
     needsRecipient,
     recipients,
     recipient,
-    setRecipient,
+    setRecipient: (to) => setGiven({ by: pickerId, to }),
     busy,
     godMode,
     pick,

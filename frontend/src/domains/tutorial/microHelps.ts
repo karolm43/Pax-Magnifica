@@ -60,6 +60,48 @@ export const MICRO_HELPS = {
     ],
     chapter: "strategic",
   },
+  wheel: {
+    topic: "Your actions",
+    title: "Your actions",
+    lines: [
+      "On your turn you do one action: activate a system, play your strategy card, or use a component action.",
+      "A gold rim means the button works now. Point at a grey one to read why it does not.",
+      "Transactions are no action: make them at any moment of your turn.",
+      "The seal in the middle passes, or ends your turn once your action is done.",
+      "Reactions sets which reaction windows open for you.",
+    ],
+    chapter: "strategic",
+  },
+  strategyPick: {
+    topic: "Choosing a strategy card",
+    title: "Choosing a strategy card",
+    lines: [
+      "Click a card to read it; Confirm choice in its window takes it.",
+      "The number on the card is your initiative: lower numbers act earlier in the action phase.",
+      "You play the primary ability once this round; the other players may then use the secondary.",
+      "Trade goods lying on a card go to the player who takes it.",
+    ],
+    chapter: "strategic",
+  },
+  mapLenses: {
+    topic: "Zoom and map lenses",
+    title: "Zoom and map lenses",
+    lines: [
+      "Ctrl and the mouse wheel zoom at the pointer. Drag the empty map to move it.",
+      "Fit shows the whole board; 100% shows it at full size.",
+      "The buttons below mark planet traits, technology skips, attachments, Space Cannon range and control on the map.",
+    ],
+  },
+  handTools: {
+    topic: "Undo, Hold and Boosts",
+    title: "Undo, Hold and Boosts",
+    lines: [
+      "Undo takes back your own last step, while nobody else has acted since.",
+      "Hold is for a missed moment: it returns the game to an earlier step to play a card from your hand there.",
+      "Boosts lists other players' agents you may ask for right now, with a payment if you like.",
+      "Point at a button to see why it is grey.",
+    ],
+  },
   battle: {
     topic: "Combat",
     title: "How combat works",

@@ -237,7 +237,7 @@ type InspectArg = { minFontPx: number; marker: Marker | null };
 /**
  * Runs in the browser. Finds the roots that mark a decision window in the DOM
  * (`data-decision-zone` / `data-phase-window` / `data-fullscreen-overlay` /
- * `data-reaction-banner` / `role=dialog` / the strategy-card table), drops the ones nested inside
+ * `data-reaction-banner` / `role=dialog`), drops the ones nested inside
  * another window, and checks each one.
  */
 function inspectWindows(arg: InspectArg): PageInspection {
@@ -248,11 +248,10 @@ function inspectWindows(arg: InspectArg): PageInspection {
     "[data-decision-zone]",
     "[data-reaction-banner]",
     "[role='dialog']",
-    "[aria-label='Strategy Cards on the table']",
   ];
   const JOINED = MARKERS.join(",");
   /* Decision dialogs proper, for the T-0443 `stacked` check: every marker root except the banner
-     slot and the strategy-card table. */
+     slot. */
   const DIALOG_JOINED =
     "[data-fullscreen-overlay], [data-phase-window], [data-decision-zone], [role='dialog']";
   const ACTION =
@@ -1148,15 +1147,15 @@ function shotName(snapshot: Snapshot): string {
 const HEAVY_TOKENS_SUFFIX = "board=heavy-tokens";
 
 async function openPlayerBoard(page: Page): Promise<void> {
-  await page.getByRole("tab", { name: "Player", exact: true }).click();
+  await page.getByRole("navigation", { name: "Game pages" }).getByRole("button", { name: "Player", exact: true }).click();
   // Not merely "a Command sheet exists": tabs are keepMounted, so the sheet's DOM
   // can be present while its panel is hidden. Wait until the Player tab is the
   // selected one AND the sheet is actually laid out (visible box, shown styles).
   await page
     .waitForFunction(
       () => {
-        const tab = document.querySelector("[role='tab'][aria-selected='true']");
-        if ((tab?.textContent ?? "").trim() !== "Player") return false;
+        const page = document.querySelector("[aria-label='Game pages'] [aria-current='page']");
+        if (page?.getAttribute("aria-label") !== "Player") return false;
         const sheet = document.querySelector("[aria-label='Command sheet']");
         if (sheet === null) return false;
         const rect = sheet.getBoundingClientRect();

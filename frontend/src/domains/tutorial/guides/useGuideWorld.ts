@@ -22,9 +22,6 @@ import { EMPTY_GUIDE_WORLD, type GuideWorld } from "./types";
 
 export { EMPTY_GUIDE_WORLD };
 
-/** The pointer passes over cards on its way; resting on one this long is reading it (ms). */
-const READ_MS = 600;
-
 /** Units of one faction standing on the board: in space and on planets, from the game document. */
 export function unitsOnBoard(
   tiles:
@@ -86,19 +83,13 @@ function useCardRead(picking: boolean): boolean {
       setRead(false);
       return;
     }
-    let timer = 0;
-    const onPoint = (event: Event) => {
-      window.clearTimeout(timer);
+    // A click opens the card's text.
+    const onClick = (event: Event) => {
       const card = event.target instanceof Element ? event.target.closest("button") : null;
-      if (card && findTutorialTargets(TUTORIAL_TARGETS.strategyCardChoice).includes(card)) timer = window.setTimeout(() => setRead(true), READ_MS);
+      if (card && findTutorialTargets(TUTORIAL_TARGETS.strategyCardChoice).includes(card)) setRead(true);
     };
-    window.addEventListener("pointerover", onPoint, true);
-    window.addEventListener("focusin", onPoint, true);
-    return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener("pointerover", onPoint, true);
-      window.removeEventListener("focusin", onPoint, true);
-    };
+    window.addEventListener("click", onClick, true);
+    return () => window.removeEventListener("click", onClick, true);
   }, [picking]);
   return read;
 }

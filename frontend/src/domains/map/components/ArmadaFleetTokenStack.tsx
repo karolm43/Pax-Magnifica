@@ -1,5 +1,5 @@
 import { assetUrl } from "@/shared/assets/resolveAsset";
-import { FLEET_TOKEN_STEP, FleetTokenStackBase } from "./FleetTokenStackBase";
+import { FleetTokenStackBase } from "./FleetTokenStackBase";
 
 const ARMADA_BONUS = 2;
 
@@ -14,42 +14,31 @@ export function ArmadaFleetTokenStack({
   colorAlias,
   faction,
 }: ArmadaFleetTokenStackProps) {
-  const totalCount = count + ARMADA_BONUS;
-
   return (
     <FleetTokenStackBase
-      label={`${totalCount}*`}
+      name="Fleet"
+      label={`${count + ARMADA_BONUS}*`}
       baseCount={count}
       colorAlias={colorAlias}
       faction={faction}
-      showBlankToken={count === 0}
       extraTokens={Array.from({ length: ARMADA_BONUS }, (_, index) => (
-        <div
-          key={`armada-fleet-token-${index}`}
-          style={{
-            position: "absolute",
-            left: (count + 1 + index) * FLEET_TOKEN_STEP,
-            zIndex: count + index + 1,
-          }}
-        >
-          <div style={{ position: "relative" }}>
-            <img
-              src={assetUrl(`/command_token/fleet_${colorAlias}.png`)}
-              alt={`${faction} armada fleet token`}
-            />
-            <img
-              src={assetUrl("/command_token/fleet_armada.png")}
-              alt="armada"
-              style={{
-                position: "absolute",
-                top: "50%",
-                left: "50%",
-                transform: "translate(-50%, -30%)",
-                height: "45px",
-                zIndex: 1,
-              }}
-            />
-          </div>
+        <div key={index} style={{ position: "relative" }}>
+          <img
+            src={assetUrl(`/command_token/fleet_${colorAlias}.png`)}
+            alt={`${faction} armada fleet token`}
+          />
+          <img
+            src={assetUrl("/command_token/fleet_armada.png")}
+            alt="armada"
+            style={{
+              position: "absolute",
+              top: "50%",
+              left: "50%",
+              transform: "translate(-50%, -30%)",
+              height: "45px",
+              zIndex: 1,
+            }}
+          />
         </div>
       ))}
     />

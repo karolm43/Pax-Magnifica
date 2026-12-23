@@ -40,7 +40,6 @@
   "domains/game-shell/components/BottomHandDock/HoldControls.module.css": 4,
   "domains/game-shell/components/chrome/UpdateNeededScreen.module.css": 18,
   "domains/game-shell/components/chrome/UpdateNeededScreen.tsx": 1,
-  "domains/game-shell/components/FloatingMapToolbar/FloatingMapToolbar.module.css": 2,
   "domains/game-shell/components/GameEventPanel/EventChips.module.css": 4,
   "domains/game-shell/components/GameStatePanel.module.css": 20,
   "domains/game-shell/components/GeneralTechCatalog/GeneralTechCatalog.module.css": 1,

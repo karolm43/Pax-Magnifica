@@ -40,14 +40,19 @@
   margin: auto;
 }
 
-/* A fine lit edge ties the independent Council and grant frames to the research
+/* The scene takes the focus when it opens; the ring belongs to its controls. */
+:global([data-fullscreen-overlay]):focus-visible {
+  outline: none;
+}
+
+/* One flat bar (T-0867) ties the independent Council and grant frames to the research
    and combat scenes. Don't change their measured header heights or portal order. */
 :global([data-council]) > header,
 :global([data-grant-window]) > header,
 .sceneShell[data-fullscreen-overlay] > div > header,
 :global([data-scene-heading]) {
-  background: linear-gradient(90deg, var(--ds-ground), var(--ds-deck) 48%, var(--ds-ground));
-  box-shadow: var(--ds-bevel), inset 0 2px var(--ds-cta);
+  background: var(--ds-ground);
+  box-shadow: none;
   border-bottom: 1px solid var(--ds-h22);
 }
 

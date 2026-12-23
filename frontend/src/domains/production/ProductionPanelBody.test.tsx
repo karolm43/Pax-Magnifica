@@ -238,6 +238,9 @@ describe("ProductionPanelBody - one finish control", () => {
     const spend = screen.getByRole("button", { name: "Spend more trade goods" });
     const units = screen.getByRole("region", { name: "Units" });
     expect(spend.compareDocumentPosition(units) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // The rules text comes after the units, so the first ship is in view without scrolling (T-0867).
+    const rules = screen.getByText(/Pay with ready planets and trade goods/);
+    expect(units.compareDocumentPosition(rules) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const breakdown = screen.getByRole("region", { name: "Production capacity" });
     const funds = screen.getByRole("region", { name: "Funds" });
     expect(units.compareDocumentPosition(funds) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

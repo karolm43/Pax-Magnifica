@@ -19,7 +19,7 @@ export const reactions: Guide = {
       done: (w) => !w.reactionWindow,
     },
     {
-      text: "More time keeps the window open; Reactions in the turn panel decides when you are asked.",
+      text: "More time keeps the window open; Reactions, next to your actions, decides when you are asked.",
       short: "More time",
       targets: () => [region(T.reactionBanner), region(T.reactions)],
       done: (w) => !w.reactionWindow,

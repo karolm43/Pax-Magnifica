@@ -10,6 +10,7 @@ import {
   matchesLayoutBreakpoint,
   resolveUiScaleSlider,
   syncLayoutBreakpoints,
+  uiScaleFor,
   useLayoutBreakpoint,
   useUiScale,
 } from "./uiScale";
@@ -85,6 +86,43 @@ describe("effectiveScale", () => {
     expect(effectiveScale(4 / 3, 1)).toBeCloseTo(4 / 3, 10);
     expect(effectiveScale(4 / 3, 1.5)).toBeCloseTo(2, 10);
     expect(effectiveScale(0.85, 0.75)).toBeCloseTo(0.6375, 10);
+  });
+});
+
+// Plan decision 69 (user, 2026-12-23): no large scale in a small window.
+describe("uiScaleFor", () => {
+  const at = (width: number, height: number, stored = 1.5, phone = false) => uiScaleFor(stored, { width, height }, phone);
+
+  it.each([
+    [1280, 720, 1.15],
+    [1366, 768, 1.25],
+    [1600, 900, 1.45],
+    [1920, 1080, 1.5],
+    [2560, 1440, 1.5],
+    [3840, 2160, 1.5],
+    [1024, 600, 1],
+  ])("%ix%i: the slider ends at %f", (width, height, max) => {
+    expect(at(width, height)).toMatchObject({ max, slider: max });
+  });
+
+  it("keeps the layout at 1280x720 or more above 100%, and one more step would break that", () => {
+    for (let width = 1090; width <= 2600; width += 7) {
+      const height = Math.round((width * 9) / 16);
+      const { auto, max, effective } = at(width, height);
+      if (max > 1) expect(Math.min(width / 1280, height / 720) / effective).toBeGreaterThan(0.99999);
+      if (max < 1.5) expect(Math.min(width / 1280, height / 720) / (auto * (max + 0.05))).toBeLessThan(1);
+    }
+  });
+
+  it.each([[1920, 1080], [1808, 1017], [1760, 990], [1648, 927]])("%ix%i: rounding does not take the step that leaves exactly 1280x720", (width, height) => {
+    expect(at(width, height).max).toBe(1.5);
+    expect(width / at(width, height).effective).toBeCloseTo(1280, 6);
+  });
+
+  it("leaves a smaller choice and the phone layout alone", () => {
+    expect(at(1366, 768, 0.8).slider).toBe(0.8);
+    expect(at(1366, 768, 1.2).slider).toBe(1.2);
+    expect(at(412, 915, 1.5, true)).toMatchObject({ max: 1.5, slider: 1.5 });
   });
 });
 
@@ -253,11 +291,27 @@ describe("useUiScale", () => {
   });
 
   it("applies zoom and --ui-scale from the auto factor x slider", () => {
-    // jsdom window is 1024x768: auto floors at 0.85, slider 1.5 -> 1.275.
+    Object.defineProperty(window, "innerWidth", { value: 3840, configurable: true });
+    Object.defineProperty(window, "innerHeight", { value: 2160, configurable: true });
     const { result } = renderHook(() => useUiScale(1.5));
-    expect(result.current).toBeCloseTo(1.275, 10);
-    expect(document.documentElement.style.zoom).toBe("1.275");
-    expect(document.documentElement.style.getPropertyValue("--ui-scale")).toBe("1.275");
+    expect(result.current).toBe(1.875);
+    expect(document.documentElement.style.zoom).toBe("1.875");
+    expect(document.documentElement.style.getPropertyValue("--ui-scale")).toBe("1.875");
+  });
+
+  it("a stored 150% gives way in a small window and comes back in a bigger one", () => {
+    const resize = (width: number, height: number) => {
+      Object.defineProperty(window, "innerWidth", { value: width, configurable: true });
+      Object.defineProperty(window, "innerHeight", { value: height, configurable: true });
+      void act(() => window.dispatchEvent(new Event("resize")));
+    };
+    const { result } = renderHook(() => useUiScale(1.5));
+    resize(1920, 1080);
+    expect(result.current).toBe(1.5);
+    resize(1366, 768);
+    expect(result.current).toBeCloseTo(0.85 * 1.25, 10);
+    resize(1920, 1080);
+    expect(result.current).toBe(1.5);
   });
 
   it("recomputes the automatic factor on resize", () => {

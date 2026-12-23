@@ -1,0 +1,26 @@
+.log, .full { display: flex; flex-direction: column; box-sizing: border-box; color: var(--ds-ink); font: 400 14px/1.4 var(--ds-font-text); }
+/* The same quiet ground as the players' column. It fills the right column (`Tactical.module.css`, `.side`).
+   The text fades first, on its full ground; at the foot the whole panel goes, down to the bare board. */
+.log { flex: 1 1 0; min-height: 42px; mask-image: linear-gradient(var(--ds-black) 66%, transparent); padding: 10px 6px 10px 14px; border-radius: 10px; background: color-mix(in oklab, var(--ds-rail) 95%, transparent); pointer-events: auto; }
+/* On its way out it keeps its size and leaves the room to the action. */
+.log[data-fold="away"] { position: absolute; inset: 0; }
+/* Opened beside a running action: a look at the last lines, the steps keep the larger part. */
+.log[data-busy][data-fold="open"] { flex: 0 0 clamp(120px, 30%, 280px); }
+.full {
+  position: fixed; z-index: var(--z-floating-panel); right: 0; top: var(--app-header-height); bottom: 0; width: calc(var(--rc) + var(--edge) * 2);
+  padding: 12px 0 0; background: var(--ds-ground); border-left: 1px solid var(--ds-h28);
+}
+.log h2, .full h2 { display: flex; align-items: center; flex: none; height: 26px; margin: 0 0 8px; font: 600 16px/1.2 var(--ds-font-text); color: var(--ds-ink-hi); }
+.full h2 { padding: 0 14px 0 16px; }
+.log h2 button, .full h2 button { display: grid; place-items: center; width: 28px; height: 26px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--ds-ink-lo); cursor: pointer; }
+:is(.log, .full) h2 button:first-of-type { margin-left: auto; }
+.log h2 button:hover, .full h2 button:hover { background: var(--ds-h10); color: var(--ds-ink-hi); }
+:is(.log, .full) h2 button:focus-visible { outline: 2px solid var(--ds-accent); }
+.log > div { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--ds-h35) transparent; padding-right: 8px; outline-offset: 2px; }
+/* A line scrolled up reads in full, and the room under the last one lets it get there too. */
+.log > div { padding-bottom: 60%; mask-image: linear-gradient(var(--ds-black) 40%, color-mix(in srgb, var(--ds-black) 30%, transparent) 88%); }
+.log > div:focus-visible { outline: 1px solid var(--ds-accent); border-radius: 2px; }
+.log > div > div { padding: 7px 0; border-top: 1px solid var(--ds-h10); overflow-wrap: anywhere; }
+.log > div > div:first-child { border-top: 0; padding-top: 0; }
+.log summary { cursor: pointer; }
+.log summary:hover { color: var(--ds-ink-hi); }

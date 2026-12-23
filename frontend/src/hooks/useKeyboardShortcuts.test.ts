@@ -1,7 +1,6 @@
 import { fireEvent, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAppStore } from "@/state/appStore";
-import { initialRailOpen } from "@/state/activityRail";
 import { useKeyboardShortcuts } from "./useKeyboardShortcuts";
 
 vi.mock("@/state/useGameContext", async (original) => ({
@@ -90,14 +89,11 @@ describe("useKeyboardShortcuts panel / end-turn keys (T-0425)", () => {
     key(document.body, { key: "l" });
     key(document.body, { key: "c" });
     expect(useAppStore.getState().activityPanelOpen).toBe(true);
-    expect(initialRailOpen()).toBe(true);
     expect(useAppStore.getState().chatOpen).toBe(true);
 
     key(document.body, { key: "l" });
     key(document.body, { key: "c" });
     expect(useAppStore.getState().activityPanelOpen).toBe(false);
-    expect(initialRailOpen()).toBe(false);
-    localStorage.removeItem("ti4_activity_rail");
     expect(useAppStore.getState().chatOpen).toBe(false);
   });
 

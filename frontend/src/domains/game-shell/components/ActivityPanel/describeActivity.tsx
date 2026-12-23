@@ -265,21 +265,35 @@ function name(ctx: ActivityContext, id: string | null): ReactNode {
  * label. One fact per passer carries the same ``detail`` (the label); the first fact of a
  * group renders the whole line, the rest are suppressed by the caller. Names go through
  * the same ``name`` helper as every neighbouring entry; nothing says how a pass arose.
+ * When the whole table passed (or all but one, usually the player the pause is about) the line
+ * says just that, and unfolds to the names (T-0867).
  */
 function reactionsPassedLine(
   ctx: ActivityContext,
   playerIds: string[],
   label: string | null | undefined,
 ): ReactNode {
+  const names = playerIds.map((pid, i) => (
+    <span key={pid}>
+      {i > 0 ? ", " : ""}
+      {name(ctx, pid)}
+    </span>
+  ));
+  const table = Object.keys(ctx.players);
+  const missing = table.filter((pid) => !playerIds.includes(pid));
+  if (table.length > 2 && missing.length < 2)
+    return (
+      <details>
+        <summary>
+          Everyone {missing[0] ? <>but {name(ctx, missing[0])} </> : null}passed
+          {label ? <> · {label}</> : null}
+        </summary>
+        {names}
+      </details>
+    );
   return (
     <>
-      {playerIds.map((pid, i) => (
-        <span key={pid}>
-          {i > 0 ? ", " : ""}
-          {name(ctx, pid)}
-        </span>
-      ))}{" "}
-      passed
+      {names} passed
       {label ? <> · {label}</> : null}
     </>
   );

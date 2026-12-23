@@ -7,20 +7,23 @@ import {
   type CSSProperties,
 } from "react";
 import { createPortal } from "react-dom";
-import { Button, ESCAPE_PRIORITY, getPortalRoot, useEscapeLayer } from "@/ds";
+import { IconInfoCircle } from "@tabler/icons-react";
+import { ActionIcon, Button, ESCAPE_PRIORITY, getPortalRoot, Tooltip, useEscapeLayer } from "@/ds";
+import { getColorAlias } from "@/entities/lookup/colors";
 import { systemDisplayName } from "@/entities/lookup/systems";
 import { useDeskPlayer } from "@/domains/game-shell/components/TurnControls/useDeskPlayer";
 import { useGameData } from "@/state/useGameContext";
 import { useAppStore } from "@/state/appStore";
 import { clientToLayoutPx, layoutViewportSize } from "@/utils/layoutViewport";
 import { hasOwnToken, useCanActivateSystem } from "../useCanActivateSystem";
+import { CommandCounter } from "./CommandCounter";
 import styles from "./ActivationConfirm.module.css";
 
 const MARGIN = 8;
 
 /**
  * Activation confirmation bubble (T-0579): every activation path asks first
- * ("Activate Saudor (NE3c)?"). Mounted once in the map shell; reads ``activationAsk``
+ * (system name, cost, "Activate"). Mounted once in the map shell; reads ``activationAsk``
  * and answers it through ``answerActivation`` so the caller can post the activation.
  */
 export function ActivationConfirm({ gameId }: { gameId: string }) {
@@ -33,6 +36,7 @@ export function ActivationConfirm({ gameId }: { gameId: string }) {
   const player = useDeskPlayer();
   const { canActivate, isLegalSystem } = useCanActivateSystem(player);
   const boxRef = useRef<HTMLDivElement>(null);
+  const tokens = player?.tacticalCC ?? 0;
 
   const open = ask !== null;
   const tile = ask ? gameData?.tiles?.[ask.position] : undefined;
@@ -177,6 +181,12 @@ export function ActivationConfirm({ gameId }: { gameId: string }) {
   }
 
   const systemLabel = systemDisplayName(tile?.systemId, ask.position);
+  const left = Math.max(0, tokens - 1);
+  const note = ask.warfare
+    ? "Warfare: no token placed"
+    : ownTokenActivation
+      ? "Il Na Viroset: both tokens return, your turn ends"
+      : null;
 
   return createPortal(
     <div
@@ -187,33 +197,30 @@ export function ActivationConfirm({ gameId }: { gameId: string }) {
       data-side={side}
       style={positionStyle}
     >
-      <strong className={styles.title}>
-        Activate {systemLabel}
-        {ask.warfare ? " with Warfare?" : "?"}
-      </strong>
-      <p className={styles.body}>
-        {ask.warfare
-          ? "No command token is placed and your tactic pool is not spent."
-          : ownTokenActivation
-            ? "Activate again (Il Na Viroset: both tokens return, your turn ends)."
-            : "Places 1 command token from your tactic pool."}
-      </p>
+      <strong className={styles.title}>{systemLabel}</strong>
+      {note && <p className={styles.note}>{note}</p>}
+      {/* Escape or a press anywhere else closes it, so there is no third button. */}
       <div className={styles.actions}>
-        <Button onClick={confirm}>
-          Activate
-        </Button>
-        <Button variant="default" onClick={cancel}>
-          Cancel
-        </Button>
-        <Button
-          variant="subtle"
-          onClick={() => {
-            answerActivation(false);
-            if (tile) openSystemDossier(ask.position, tile.systemId);
-          }}
-        >
-          System details
-        </Button>
+        {!note && (
+          <span className={styles.cost} role="img" aria-label={`Costs 1 tactic token: ${tokens} to ${left}`}>
+            <CommandCounter fluid className={styles.token} colorAlias={getColorAlias(player?.color)} faction={player?.faction} />
+            {tokens} → {left}
+          </span>
+        )}
+        <Button size="xs" className={styles.go} onClick={confirm}>Activate</Button>
+        <Tooltip label="More info">
+          <ActionIcon
+            variant="default"
+            style={{ width: "var(--press)", minWidth: "var(--press)", height: "var(--press)" }}
+            aria-label="More info"
+            onClick={() => {
+              answerActivation(false);
+              if (tile) openSystemDossier(ask.position, tile.systemId);
+            }}
+          >
+            <IconInfoCircle size={16} aria-hidden="true" />
+          </ActionIcon>
+        </Tooltip>
       </div>
     </div>,
     root,

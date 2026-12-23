@@ -81,7 +81,7 @@ describe("HowToPlayModal", () => {
     const list = screen.getByRole("list", { name: "Tour chapters" });
     expect(within(list).getAllByRole("button")).toHaveLength(TOUR_CHAPTERS.length);
     expect(within(list).getByRole("button", { name: "The board, finished" })).toBeInTheDocument();
-    await user.click(within(list).getByRole("button", { name: "The tabs" }));
+    await user.click(within(list).getByRole("button", { name: "The pages" }));
     expect(useTutorialStore.getState().chapter).toBeNull();
     expect(useTutorialStore.getState().tour).toEqual({ chapter: "tabs", step: 0 });
   });

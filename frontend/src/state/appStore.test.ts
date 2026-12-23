@@ -35,6 +35,63 @@ describe("uiScale setting", () => {
   });
 });
 
+// T-0867: Fit is a zoom of its own beside the ladder; + and - go on from what is on screen.
+describe("board zoom", () => {
+  async function board(saved: Record<string, string> = {}) {
+    vi.resetModules();
+    localStorage.clear();
+    for (const [key, value] of Object.entries(saved)) localStorage.setItem(key, value);
+    return (await import("@/state/appStore")).useAppStore;
+  }
+
+  it.each([
+    ["a small window", 0.34, 0.4, 0.3],
+    ["a large window", 0.66, 0.75, 0.6],
+    ["a fit that is a ladder step", 0.5, 0.6, 0.4],
+    ["a fit a hair above a step", 0.502, 0.6, 0.4],
+  ])("from Fit in %s (%f) goes to the steps next to it", async (_, fit, above, below) => {
+    const store = await board();
+    store.getState().setFitZoom(fit);
+    expect(store.getState()).toMatchObject({ zoomFitToScreen: true, zoomLevel: fit });
+    store.getState().handleZoomIn();
+    expect(store.getState()).toMatchObject({ zoomFitToScreen: false, zoomLevel: above });
+    store.getState().handleZoomFit();
+    expect(store.getState().zoomLevel).toBe(fit);
+    store.getState().handleZoomOut();
+    expect(store.getState().zoomLevel).toBe(below);
+  });
+
+  it("follows the window only while it is at Fit", async () => {
+    const store = await board();
+    store.getState().setFitZoom(0.66);
+    store.getState().setFitZoom(0.4);
+    expect(store.getState().zoomLevel).toBe(0.4);
+    store.getState().handleZoomFull();
+    store.getState().setFitZoom(0.7);
+    expect(store.getState().zoomLevel).toBe(1);
+  });
+
+  it("a saved 40% is 40%, not Fit, and the steps go on from it", async () => {
+    const store = await board({ zoomIndex: "2", zoomFitToScreen: "false" });
+    store.getState().setFitZoom(0.66);
+    expect(store.getState()).toMatchObject({ zoomFitToScreen: false, zoomLevel: 0.4 });
+    store.getState().handleZoomIn();
+    expect(store.getState().zoomLevel).toBe(0.5);
+  });
+
+  it("opens again at Fit, or at the player's own step; stays put at the end of the ladder", async () => {
+    const store = await board();
+    store.getState().handleZoomFull();
+    const own = await board({ zoomIndex: localStorage.getItem("zoomIndex")!, zoomFitToScreen: "false" });
+    expect(own.getState()).toMatchObject({ zoomLevel: 1, zoomFitToScreen: false });
+    for (let i = 0; i < 9; i++) own.getState().handleZoomIn();
+    expect(own.getState().zoomLevel).toBe(2);
+    own.getState().handleZoomFit();
+    const again = await board({ zoomIndex: "8", zoomFitToScreen: localStorage.getItem("zoomFitToScreen")! });
+    expect(again.getState().zoomFitToScreen).toBe(true);
+  });
+});
+
 // T-0442: a map pick carries either one selected id or a list (multi-select windows).
 describe("isMapPickSelected", () => {
   it("matches a single id, a list, and nothing when empty", async () => {

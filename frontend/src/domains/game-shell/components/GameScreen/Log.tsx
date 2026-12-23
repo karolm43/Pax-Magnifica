@@ -1,0 +1,72 @@
+import { useEffect, useState } from "react";
+import { IconArrowsMaximize, IconArrowsMinimize, IconChevronRight, IconHistory } from "@tabler/icons-react";
+import { useActivityFeed } from "@/api/useBoardEditor";
+import { EventsHub } from "@/domains/game-shell/components/ActivityPanel";
+import { describeActivity } from "@/domains/game-shell/components/ActivityPanel/describeActivity";
+import { useActivityContext } from "@/domains/game-shell/components/ActivityPanel/useActivityContext";
+import { useActivityUnread } from "@/domains/game-shell/components/ActivityPanel/useActivityUnread";
+import { TUTORIAL_TARGETS, tutorialTarget } from "@/domains/tutorial/targets";
+import { ESCAPE_PRIORITY, useEscapeLayer } from "@/ds/escapeLayer";
+import { useAppStore } from "@/state/appStore";
+import { useColumnFold, useFoldFocus } from "./columnFold";
+import { EdgeTab } from "./EdgeTab";
+import styles from "./Log.module.css";
+
+/** How many lines the column keeps; older ones are in the full log. */
+const LINES = 60;
+
+/**
+ * Right column: the newest lines of the turn log. The browser's scroll anchoring holds the reader's place.
+ * Folded, it slides out to the right and a tab stays at the edge. `busy` = a tactical action takes its place:
+ * the log folds by itself for that time, and opening it then does not change the player's stored choice.
+ */
+export function Log({ busy }: { busy: boolean }) {
+  const { data: feed } = useActivityFeed();
+  const ctx = useActivityContext(feed?.players);
+  const [stored, toggleStored] = useColumnFold("log");
+  const [peek, setPeek] = useState(false);
+  useEffect(() => setPeek(false), [busy]);
+  const folded = busy ? !peek : stored;
+  const { fold, tab, flip } = useFoldFocus(folded, busy ? () => setPeek(!peek) : toggleStored);
+  const unread = useActivityUnread(!folded);
+  const lines = (feed?.entries ?? [])
+    .filter((e) => (feed?.current_seq == null || e.seq <= feed.current_seq) && e.activity.kind !== "godmode")
+    .slice(-LINES)
+    .reverse();
+  return (
+    <>
+    <section className={styles.log} aria-label="Activity" data-fold={folded ? "away" : "open"} inert={folded} data-busy={busy || undefined} data-hud-side="right" data-chrome {...(folded ? {} : tutorialTarget(TUTORIAL_TARGETS.eventLog))}>
+      <h2>Activity
+        <button type="button" onClick={() => useAppStore.getState().setActivityPanelOpen(true)} aria-label="Full log" title="Full log (L)">
+          <IconArrowsMaximize size={16} aria-hidden="true" />
+        </button>
+        <button ref={fold} type="button" aria-expanded={!folded} aria-label="Fold Activity" title="Fold Activity away" onClick={flip}>
+          <IconChevronRight size={17} aria-hidden="true" />
+        </button>
+      </h2>
+      <div role="log" aria-label="Activity entries" tabIndex={0}>
+        {lines.map((e) => <div key={e.seq}>{describeActivity(e.activity, ctx).headline}</div>)}
+      </div>
+    </section>
+    {folded && (
+      <EdgeTab ref={tab} side="right" title="Show Activity" icon={<IconHistory size={18} aria-hidden="true" />} target={TUTORIAL_TARGETS.eventLog} onOpen={flip}>
+        Activity{unread > 0 && <b role="status">{unread > 99 ? "99+" : unread} new</b>}
+      </EdgeTab>
+    )}
+    </>
+  );
+}
+
+/** The whole log with its rounds, search and export, over the right column until it is closed. */
+export function FullLog() {
+  const close = () => useAppStore.getState().setActivityPanelOpen(false);
+  useEscapeLayer(ESCAPE_PRIORITY.hud, close);
+  return (
+    <aside className={styles.full} aria-label="Activity & History" data-chrome>
+      <h2>Full log
+        <button type="button" onClick={close} aria-label="Close the full log" title="Close (L)"><IconArrowsMinimize size={16} aria-hidden="true" /></button>
+      </h2>
+      <EventsHub />
+    </aside>
+  );
+}

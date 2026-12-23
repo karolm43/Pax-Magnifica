@@ -1,8 +1,9 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { vi } from "vitest";
 import { StrategyCardPicker } from "./StrategyCardPicker";
+import { useStrategyPicker } from "./useStrategyPicker";
 
 /*
  * One picker, two layouts. These tests pin the behaviour that used to drift
@@ -108,6 +109,35 @@ function renderPicker(layout: "fan" | "panel") {
   }
   return view;
 }
+
+// The desktop screen keeps this hook for the whole game (T-0867).
+describe("the Checks and Balances recipient belongs to one pick", () => {
+  beforeEach(() => resetState());
+  const hook = () => renderHook(() => useStrategyPicker(), { wrapper: MemoryRouter });
+
+  it("is gone after the pick, also when the same player picks again", async () => {
+    const { result } = hook();
+    act(() => result.current.setRecipient("p-red"));
+    expect(result.current.recipient).toBe("p-red");
+    await act(() => { result.current.pick(1); return Promise.resolve(); });
+    expect(mocks.pickStrategyCard).toHaveBeenLastCalledWith("p-blue", 1, "p-red");
+    expect(result.current.recipient).toBeNull();
+    await act(() => { result.current.pick(2); return Promise.resolve(); });
+    expect(mocks.pickStrategyCard).toHaveBeenLastCalledWith("p-blue", 2, undefined);
+  });
+
+  it("does not pass to the next picker or outlive the recipient's place", () => {
+    const { result, rerender } = hook();
+    act(() => result.current.setRecipient("p-red"));
+    mockState.game.activePlayer = "red";
+    rerender();
+    expect(result.current.recipient).toBeNull();
+    mockState.game.activePlayer = "blue";
+    mockState.players[0].scs = [4];
+    rerender();
+    expect(result.current.recipient).toBeNull();
+  });
+});
 
 describe("StrategyCardPicker — one picker, two layouts", () => {
   beforeEach(() => {

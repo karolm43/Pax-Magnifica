@@ -1,15 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useParams } from "react-router-dom";
 import { DEFAULT_GAME_ID } from "@/config";
 import { useGameState } from "@/api/useGameState";
 import { useGameData } from "@/state/useGameContext";
 import { postReactionPause } from "@/api/useActionCard";
-import { useOfferActions } from "@/api/useOffers";
 import { PlayerTag } from "@/shared/ui/PlayerTag";
 import { Named } from "../ActivityPanel/Named";
 import { RecentActivity } from "../ActivityPanel/RecentActivity";
 import { getStrategyCardByInitiative } from "@/entities/lookup/strategyCards";
-import { MoreTimeButton, bluffProbe, waitingText } from "./reactionWindowParts";
+import { BannerMeta, MoreTimeButton, bluffProbe, waitingText } from "./reactionWindowParts";
 import { ReactionBannerShell, useBannerClock } from "./ReactionBannerShell";
 import { ReactionQuickPass } from "./ReactionQuickPass";
 import { useWindowCountdown } from "./useWindowCountdown";
@@ -109,9 +108,8 @@ export function ReactionPauseBanner({
   const shown = pause ? (left ?? pause.pauseSeconds) : null;
   const { showClock } = useBannerClock(1, shown);
 
-  // A REACTION timing window without a protective pause (T-0707) still gets a surface:
-  // reuse the reaction banner shell so the controlled seat sees the window and can pass
-  // (an optional pending offer) or answer in the Decisions column.
+  // A REACTION timing window without a protective pause (T-0707) still shows whom the table waits for, in the
+  // same banner. There is no Pass here: the seat that answers does it on the offer in the Decisions column.
   const timingWindow = gameState?.pendingWindow ?? null;
   const reactionWindow =
     timingWindow?.windowType === "REACTION" && !timingWindow.isComplete ? timingWindow : null;
@@ -136,6 +134,7 @@ export function ReactionPauseBanner({
         {strategy && playedBy ? (
           <>
             <h2 className={styles.heading}>
+              <span className={styles.kicker}>Reaction window</span>{" "}
               {following && cardOwnerId ? (
                 <>
                   <PlayerTag playerId={playedBy} size={14} /> follows{" "}
@@ -171,7 +170,7 @@ export function ReactionPauseBanner({
           </>
         ) : (
           <h2 className={styles.heading}>
-            Reaction window: {pause.label}
+            <span className={styles.kicker}>Reaction window</span> {pause.label}
             {pause.subject && (
               <>
                 {" · "}
@@ -191,39 +190,10 @@ export function ReactionPauseBanner({
         </small>
         <RecentActivity />
       </div>
+      {/* Held play live too: one clock for both rows, the window ending first (T-0563). */}
+      <BannerMeta deciding={deciding} clock={showClock ? `${shown}s` : null} />
+      {/* The order of every decision window: quiet choices, then the way out, then the plays. */}
       <div className={styles.side}>
-        {/* Held play live too: one clock for both rows, the window ending first (T-0563). */}
-        {showClock && (
-          <span className={styles.count} aria-label="Seconds left">
-            {shown}s
-          </span>
-        )}
-        {showPlays &&
-          playables.map((row) => (
-            <button
-              key={row.key}
-              type="button"
-              className={buttonClass("default", "sm")}
-              onClick={row.onPlay}
-            >
-              {row.label}
-            </button>
-          ))}
-        {deciding && viewerId && (
-          <button
-            type="button"
-            className={buttonClass("primary", "sm")}
-            onClick={() => void postReactionPause("pass", viewerId)}
-          >
-            Pass
-          </button>
-        )}
-        {eligible && viewerId && (
-          <MoreTimeButton
-            asked={(pause.askedForTime ?? []).includes(viewerId)}
-            onAsk={() => void postReactionPause("wait", viewerId)}
-          />
-        )}
         {deciding && viewerId && me && (
           <ReactionQuickPass
             me={me}
@@ -232,6 +202,32 @@ export function ReactionPauseBanner({
             onPassed={() => void postReactionPause("pass", viewerId)}
           />
         )}
+        {eligible && viewerId && (
+          <MoreTimeButton
+            asked={(pause.askedForTime ?? []).includes(viewerId)}
+            onAsk={() => void postReactionPause("wait", viewerId)}
+          />
+        )}
+        {deciding && viewerId && (
+          <button
+            type="button"
+            className={buttonClass(showPlays ? "default" : "primary", "sm")}
+            onClick={() => void postReactionPause("pass", viewerId)}
+          >
+            Pass
+          </button>
+        )}
+        {showPlays &&
+          playables.map((row) => (
+            <button
+              key={row.key}
+              type="button"
+              className={buttonClass("primary", "sm")}
+              onClick={row.onPlay}
+            >
+              {row.label}
+            </button>
+          ))}
       </div>
     </ReactionBannerShell>
   );
@@ -251,9 +247,8 @@ function eventLabel(window: PendingWindow): string {
 
 /**
  * The reaction window surface when `pendingWindow` is REACTION but no `reactionPause` exists
- * (T-0707): same `ReactionBannerShell` look as the paused banner. A controlling viewer gets a
- * Pass for an optional pending offer (declining it advances the REACTION queue) and the line
- * points to the Decisions column for the full answer; everyone else sees the neutral wait.
+ * (T-0707): same `ReactionBannerShell` look as the paused banner. A viewer with an offer of their own
+ * answers it in the Decisions column and sees no second window here; everyone else sees the neutral wait.
  */
 function ReactionWindowSurface({
   viewerId,
@@ -267,13 +262,14 @@ function ReactionWindowSurface({
   const responderId = pending.currentResponderId;
   const controlling = Boolean(viewerId && responderId && viewerId === responderId);
   const responderOffers = offers.filter((offer) => offer.playerId === responderId);
-  const passable = controlling ? responderOffers.find((offer) => !offer.mandatory) : undefined;
   const label = eventLabel(pending);
+  // The offer itself stands in the Decisions column with its own text and buttons: one moment, one window.
+  if (controlling && responderOffers.length > 0) return null;
   return (
     <ReactionBannerShell label="Reaction window" order={1}>
       <div className={styles.text}>
         <h2 className={styles.heading}>
-          Reaction window{label ? `: ${label}` : ""}
+          <span className={styles.kicker}>Reaction window</span> {label}
           {responderId && (
             <>
               {" · "}
@@ -283,40 +279,11 @@ function ReactionWindowSurface({
         </h2>
         <small>
           {controlling
-            ? passable
-              ? "Answer your pending reaction in the Decisions panel, or pass."
-              : "Decide on your pending reaction in the Decisions panel."
+            ? "Decide on your pending reaction in the Decisions panel."
             : "Waiting for reactions..."}
         </small>
         <RecentActivity />
       </div>
-      {passable && responderId && (
-        <div className={styles.side}>
-          <ReactionWindowPassButton playerId={responderId} offerId={passable.id} />
-        </div>
-      )}
     </ReactionBannerShell>
-  );
-}
-
-/** Declines one optional pending offer (the Pass of a REACTION window without a pause). */
-function ReactionWindowPassButton({ playerId, offerId }: { playerId: string; offerId: string }) {
-  const actions = useOfferActions();
-  const [busy, setBusy] = useState(false);
-  return (
-    <button
-      type="button"
-      className={buttonClass("primary", "sm")}
-      disabled={busy}
-      onClick={() => {
-        setBusy(true);
-        void actions
-          .decline(playerId, offerId)
-          .catch(() => undefined)
-          .finally(() => setBusy(false));
-      }}
-    >
-      Pass
-    </button>
   );
 }

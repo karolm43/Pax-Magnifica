@@ -1,0 +1,108 @@
+/* One top bar (T-0867). Two wings of two rows, mirrored about the command tokens. */
+.bar {
+  --gap: 20px;
+  position: fixed; inset: 0 0 auto; z-index: var(--z-floating-toolbar); height: var(--app-header-height); container-type: inline-size;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  background: var(--ds-rail); border-bottom: 1px solid var(--ds-h28); color: var(--ds-ink); font: 400 14px/1.4 var(--ds-font-text);
+}
+.left, .right { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-width: 0; }
+.left { padding: 0 var(--gap) 0 24px; }
+/* The pages and the menu hold the right edge whatever the wing has to give up. */
+.right { padding: 0 14px 0 var(--gap); justify-content: flex-end; }
+.forces { margin-right: auto; }
+.nav { flex: none; }
+.brand {
+  flex: none; font: 700 clamp(19px, 1.18cqw, 26px)/1 var(--ds-font-brand); text-transform: uppercase; text-decoration: none; white-space: nowrap;
+  background: var(--ds-cta-gradient); background-clip: text; color: transparent;
+}
+.left [role="search"] { flex: 0 1 230px; width: auto; min-width: 120px; margin: 0 auto 0 0; }
+.left [role="search"] > :first-child { background: none; border-color: var(--ds-h22); border-radius: 6px; box-shadow: none; }
+.left [role="search"] > :first-child:focus-within { border-color: var(--ds-cta); }
+.left [role="listbox"] { left: 0; right: auto; }
+
+.stats, .forces { position: relative; display: grid; grid-template-rows: 26px 26px; align-items: center; }
+.stats { grid-template-columns: auto auto; justify-items: end; column-gap: 20px; }
+.forces { grid-template-columns: repeat(7, auto); justify-items: start; column-gap: clamp(8px, 0.65cqw, 16px); }
+.forces > [role="group"] { display: contents; }
+.fragments { display: flex; align-items: center; }
+.stat, .force { position: relative; display: inline-flex; align-items: center; gap: 6px; outline-offset: 2px; }
+.stat > :is(img, svg), .force > i { width: 24px; height: 24px; object-fit: contain; }
+.force > i { display: grid; place-items: center; --unit-fit: 25px; }
+.stat b, .force b { font: 600 18px/1 var(--ds-font-text); font-variant-numeric: tabular-nums; color: var(--ds-ink-hi); }
+.stat b i { font-style: normal; font-weight: 400; font-size: 15px; color: var(--ds-ink-lo); }
+.force[data-none] > i { opacity: 0.35; filter: grayscale(0.8); }
+.force[data-none] b { color: var(--ds-ink-lo); font-weight: 400; }
+
+/* The `?` waits until its group is pointed at or focused, so the bar stays free of marks. */
+.help { position: absolute !important; opacity: 0; }
+.stats .help { left: -20px; top: 17px; }
+.tokens .help { right: 14px; top: 4px; }
+:is(.stats, .tokens):is(:hover, :focus-within) .help, .help[aria-expanded="true"] { opacity: 1; }
+
+.tokens { position: relative; width: 318px; height: 98px; margin-bottom: -38px; }
+.tokens > svg { position: absolute; inset: 0; fill: var(--ds-rail); stroke: var(--ds-h28); }
+.token { position: absolute; top: 4px; left: calc(50% - 50px); width: 100px; height: 88px; color: var(--ds-ink-hi); }
+.token[data-pool="Tactic"] { translate: -62px 0; }
+.token[data-pool="Strategy"] { translate: 62px 0; }
+.token[data-draggable] { cursor: grab; }
+.token:not([data-pool="Fleet"]) > div { rotate: 180deg; }
+.token:not([data-pool="Fleet"]) > div img + img { transform: translate(-50%, -30%) rotate(180deg) !important; }
+.token > :is(small, b) { position: absolute; left: 0; right: 0; text-align: center; line-height: 1; paint-order: stroke; -webkit-text-stroke: 3px color-mix(in srgb, var(--ds-black) 85%, transparent); pointer-events: none; }
+.token small { top: 13px; font: 600 13px/1 var(--ds-font-text); }
+.token b { top: 31px; font: 700 27px/1 var(--ds-font-text); }
+.token[data-pool="Fleet"] small { top: auto; bottom: 12px; }
+.token[data-pool="Fleet"] b { top: auto; bottom: 30px; }
+/* Over a full view the tokens fit into the bar: nothing hangs into the page. */
+.tokens { transform-origin: 50% 0; transition: scale 360ms var(--ds-ease-standard); }
+.tokens > svg, .token small { transition: opacity 240ms linear; }
+.token b { transition: font-size 360ms var(--ds-ease-standard); }
+.bar[data-low] .tokens { scale: 0.61; }
+.bar[data-low] :is(.tokens > svg, .token small) { opacity: 0; }
+.bar[data-low] .token b { font-size: 32px; }
+@media (prefers-reduced-motion: reduce) { .tokens, .tokens > svg, .token :is(small, b) { transition: none; } }
+
+.nav, .pages { display: flex; align-items: center; height: 100%; }
+.nav button {
+  position: relative; display: grid; place-content: center; justify-items: center; gap: 4px; height: 100%; min-width: 48px; padding: 0 7px;
+  border: 0; background: none; color: var(--ds-ink-lo); font: 500 12.5px/1 var(--ds-font-text); cursor: pointer;
+}
+.nav button:hover { color: var(--ds-ink-hi); background: var(--ds-h10); }
+.pages button[aria-current] { color: var(--ds-ink-hi); background: linear-gradient(0deg, rgb(var(--ds-cta-rgb) / 0.2), transparent 75%); box-shadow: inset 0 -3px 0 var(--ds-cta); }
+.pages button[aria-current] svg { color: var(--ds-cta-hi); }
+.pages button > [data-tip] { display: none; }
+
+@container (max-width: 2100px) {
+  .right { gap: 8px; padding-right: 6px; }
+  .nav button { min-width: 44px; padding: 0 4px; }
+}
+/* Narrow: the words go, their names stay in the tip and for the reader. */
+@container (max-width: 1880px) {
+  .nav button { min-width: 37px; padding: 0; }
+  .stat, .force { gap: 4px; }
+  .stat > :is(img, svg), .force > i { width: 22px; height: 22px; }
+  .force > i { --unit-fit: 23px; }
+  .forces { column-gap: 8px; }
+  .word { display: none; }
+  .pages button > [data-tip] { display: block; }
+}
+/* A large UI scale: the name becomes its initials, the unit counts sit on the corner of their icons. */
+@container (max-width: 1580px) {
+  .bar > * { --gap: 10px; }
+  .left { padding-left: 16px; gap: 12px; }
+  .brand { font-size: 24px; }
+  .brand span { display: none; }
+  .left [role="search"] { min-width: 90px; }
+  .stats { column-gap: 12px; }
+  .forces { column-gap: 5px; }
+  .force { gap: 0; padding-right: 5px; }
+  .force > i { width: 21px; height: 21px; --unit-fit: 21px; }
+  .force b { position: absolute; right: 0; bottom: -3px; font-size: 14px; paint-order: stroke; -webkit-text-stroke: 3px var(--ds-rail); }
+}
+@container (max-width: 1180px) {
+  .nav button { min-width: 30px; }
+  .forces { column-gap: 0; }
+  .force { padding-right: 3px; }
+  .force > i { width: 19px; height: 19px; --unit-fit: 19px; }
+  .left [role="search"] { min-width: 64px; }
+  .left [role="search"] kbd { display: none; }
+}

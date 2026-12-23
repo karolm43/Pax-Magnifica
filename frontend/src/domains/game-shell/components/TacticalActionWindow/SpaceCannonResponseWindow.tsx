@@ -14,7 +14,6 @@ import { useGameData } from "@/state/useGameContext";
 import { getTileById } from "@/entities/lookup/systems";
 import { useDraggablePanel } from "@/hooks/useDraggablePanel";
 import { useResizablePanel } from "@/hooks/useResizablePanel";
-import { useNetworkMe } from "@/domains/network/useNetworkMe";
 import { useDeskPlayer } from "@/domains/game-shell/components/TurnControls/useDeskPlayer";
 import { SpaceCannonStepPanel } from "../SpaceCannonStepPanel";
 import { spaceCannonRole } from "./spaceCannonRole";
@@ -38,7 +37,6 @@ export function SpaceCannonResponseWindow() {
   const params = useParams<{ mapid: string }>();
   const { data: gameState } = useGameState(params.mapid ?? DEFAULT_GAME_ID);
   const gameData = useGameData();
-  const { data: me } = useNetworkMe();
   const desk = useDeskPlayer();
   const [minimized, setMinimized] = useState(false);
   const drag = useDraggablePanel("response");
@@ -51,7 +49,7 @@ export function SpaceCannonResponseWindow() {
 
   const activeSystem = gameState?.activeSystem ?? null;
   const turnColor = gameState?.activeTurnPlayer ?? gameState?.activePlayer ?? null;
-  const otherSeat = !!me?.network && !!desk && !!turnColor && desk.color !== turnColor;
+  const otherSeat = !!desk && !!turnColor && desk.color !== turnColor;
   const cannonStep = otherSeat && !!activeSystem && gameState?.tacticalStep === "SPACE_CANNON";
   const { data: panel } = useSpaceCannon(cannonStep);
 

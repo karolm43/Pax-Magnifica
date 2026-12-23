@@ -186,6 +186,8 @@ export function DecisionFrame({
   // A collapsed row's frame has no Enter/Esc (its buttons are not even shown).
   const keys = shortcuts && !embedded && !collapsed;
   const hasActions = Boolean(onNeverAsk || onSkip || secondary || onUse);
+  // A form the player opened (embedded) is closed, not declined, so it is neither.
+  const optional = !required && !embedded && Boolean(onSkip);
   const shownNotes = showNotes ? notes : notes.slice(0, NOTES_SHOWN);
   const hiddenNotes = notes.length - NOTES_SHOWN;
   const titleText = typeof title === "string" ? title : ariaLabel;
@@ -217,6 +219,7 @@ export function DecisionFrame({
           infoRef={infoRef}
           infoName={infoName}
           required={required}
+          optional={optional}
           queued={queued}
           toggle={
             <button
@@ -260,6 +263,7 @@ export function DecisionFrame({
         infoRef={infoRef}
         infoName={infoName}
         required={required}
+        optional={optional}
         queued={queued}
         windowControls={embedded}
         toggle={
@@ -279,8 +283,6 @@ export function DecisionFrame({
       />
 
       {subtitle && <p className={styles.subtitle}>{subtitle}</p>}
-
-      <RecentActivity />
 
       {text && (
         <div className={styles.textBlock}>
@@ -335,6 +337,8 @@ export function DecisionFrame({
         </p>
       ))}
 
+      <RecentActivity />
+
       {hasActions && (
         <footer className={styles.actions}>
           {mapPickActive && (
@@ -388,13 +392,14 @@ function FrameHead({
   infoRef,
   infoName,
   required,
+  optional,
   queued,
   toggle,
   windowControls = false,
 }: Pick<
   DecisionFrameProps,
   "icon" | "kind" | "ownerId" | "title" | "infoRef" | "infoName" | "required"
-> & { queued: number; toggle?: ReactNode; windowControls?: boolean }) {
+> & { optional: boolean; queued: number; toggle?: ReactNode; windowControls?: boolean }) {
   return (
     <header className={styles.head}>
       {icon && <span className={styles.icon}>{icon}</span>}
@@ -417,7 +422,10 @@ function FrameHead({
           )}
         </span>
       </span>
-      {required && <span className={styles.tag} data-tone="required">Required</span>}
+      {/* Every window says at the same spot whether it must be answered. */}
+      {(required || optional) && (
+        <span className={styles.tag} data-tone={required ? "required" : "optional"}>{required ? "Required" : "Optional"}</span>
+      )}
       {queued > 0 && <span className={styles.tag}>+{queued} more</span>}
       {toggle}
       {/* Embedded in an untitled window: its minimize / close sit in this header row. */}

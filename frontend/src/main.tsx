@@ -41,7 +41,7 @@ import { getPortalRoot } from "./ds";
 import { playUi } from "./shared/audio/uiSounds";
 import { installActorIdentity } from "./api/actorIdentity";
 import { useSettingsStore } from "./state/appStore";
-import { applyUiScale, computeAutoScale, effectiveScale, useUiScale } from "./state/uiScale";
+import { applyUiScale, uiScaleFor, useUiScale, windowSize } from "./state/uiScale";
 import { installConsoleCapture } from "./domains/bug-report/consoleCapture";
 import { WindowErrorBoundary } from "./shared/ui/WindowErrorBoundary";
 
@@ -195,12 +195,7 @@ document.body.classList.toggle("mobile", isMobileDevice());
  * effective scale onto <html> before React mounts, so the first paint has the
  * zoom, the --ui-scale token and the layout-size attributes (no flash).
  */
-applyUiScale(
-  effectiveScale(
-    computeAutoScale(window.innerWidth, window.innerHeight),
-    useSettingsStore.getState().settings.uiScale,
-  ),
-);
+applyUiScale(uiScaleFor(useSettingsStore.getState().settings.uiScale, windowSize()).effective);
 
 /*
  * Every overlay portals into this one node (see ds/overlays.tsx), so closed

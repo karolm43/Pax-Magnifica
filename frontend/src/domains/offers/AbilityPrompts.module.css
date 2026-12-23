@@ -134,8 +134,9 @@
   gap: 6px;
   padding: 2px 8px;
   font: inherit;
-  color: var(--ds-ink-lo);
-  background: color-mix(in oklab, var(--ds-ground) 70%, transparent);
+  color: var(--ds-ink);
+  /* Solid, like the rows under it: the tile numbers of the board are as large as this line. */
+  background: var(--ds-ground);
   border: 0;
   border-radius: 999px;
   cursor: pointer;
@@ -172,7 +173,7 @@
   cursor: grab;
   touch-action: none;
   border-radius: 8px;
-  background: color-mix(in oklab, var(--ds-ground) 70%, transparent);
+  background: var(--ds-ground);
 }
 
 .barGrip {

@@ -51,8 +51,8 @@ const VIEWPORT = { width: 1920, height: 1080 } as const;
  * Commit-set controls: accessible names from the real UI whose click is expected to advance the
  * game. After `PROGRESS_BIAS_AFTER` non-progress clicks the monkey prefers these, so the
  * progress watchdog (b) only fires after the seat's commit controls were tried (or none were
- * visible). Sources: TurnControls (`End turn`, `Pass`, `Next player`), StrategyCardPicker
- * (`Take <card>`), GameSetupOverlay (`Ready`, `Begin the Strategy Phase`), tactical panel
+ * visible). Sources: TurnControls (`End turn`, `Pass`, `Next player`), StrategyPick
+ * (`Confirm choice`), GameSetupOverlay (`Ready`, `Begin the Strategy Phase`), tactical panel
  * primary actions (`Next step`, `No movement - next step`, `Finish action`, `Start space
  * combat`, `Return to battle`), DecisionFrame/OffersModal (`Use`, `Use and pay`,
  * `Accept deal`, `Confirm`, `Don't use`, `Decline`, `Skip`) and modal confirm labels
@@ -69,7 +69,6 @@ const PROGRESS_CONTROL_NAMES: readonly RegExp[] = [
   /^Return to battle$/i,
   /^Ready$/i,
   /^Begin the Strategy Phase$/i,
-  /^Take .+/i,
   /^Use$/i,
   /^Use and pay$/i,
   /^Accept deal$/i,
@@ -485,9 +484,8 @@ function collectCandidates(arg: {
     "[data-decision-zone]",
     "[data-reaction-banner]",
     '[aria-label="Decisions"]',
-    '[aria-label="Turn actions"]',
-    '[aria-label="Your Strategy Card"]',
-    '[aria-label="Strategy Cards on the table"]',
+    '[aria-label="Your actions"]',
+    '[aria-label="Your strategy card"]',
     '[aria-label="Objectives you can score"]',
     '[aria-label="Tactical action"]',
     '[aria-label="Space Cannon response"]',
@@ -516,7 +514,7 @@ function collectCandidates(arg: {
   for (const el of Array.from(document.querySelectorAll(controlSelector))) {
     if (!inRoots(el)) continue;
     if (deniedContext(el)) continue;
-    if (el.closest("header, nav, [role='tablist'], [role='navigation']") !== null) continue;
+    if (el.closest("header, nav:not([aria-label='Your actions']), [role='tablist'], [role='navigation']") !== null) continue;
     const draggableHost = el.closest("[draggable='true']");
     if (inHandDock(el)) {
       // The hand dock only contributes legal draggable cards, never its tool buttons or locked cards.

@@ -6,7 +6,7 @@
  */
 /// <reference lib="dom" />
 import type { Page } from "@playwright/test";
-import { expect, startSoloGame, test } from "./fixtures";
+import { expect, openMenu, startSoloGame, test } from "./fixtures";
 
 /** Settings persist as flat keys in `ti4_settings`; the board is turned before boot. */
 async function seatAtBottom(page: Page): Promise<void> {
@@ -79,7 +79,7 @@ test("seat rotation moves tile positions and leaves the painting upright", async
   expect(await paintingRotation(page)).toBeLessThan(0.01);
 
   // Turning it off the way a player does: Settings -> Display.
-  await page.getByRole("button", { name: "Settings" }).first().click();
+  await (await openMenu(page)).getByRole("button", { name: "Settings" }).click();
   await page.getByRole("tab", { name: "Display" }).click();
   await page.getByRole("switch", { name: "Seat on my side" }).click();
   await page.keyboard.press("Escape");

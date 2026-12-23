@@ -161,6 +161,11 @@ function makeView(over: Partial<InvasionView> = {}): InvasionView {
   };
 }
 
+it("the heading names the sub-step, the system and its planets", () => {
+  render(<InvasionOverlay />);
+  expect(screen.getByText(/^Space cannon defense · 101/)).toBeInTheDocument();
+});
+
 beforeEach(() => {
   mocks.state = {
     tacticalStep: null,

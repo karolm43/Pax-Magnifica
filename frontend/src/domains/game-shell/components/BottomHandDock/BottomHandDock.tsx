@@ -74,6 +74,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchJson } from "@/api/fetchJson";
 import { FactionComponentUseModal } from "@/domains/game-shell/components/TurnControls/FactionComponentUseModal";
 import {
+  reactionAnsweredInColumn,
   reactionPlayables,
   useDismissedReactionKeys,
   type ReactionComponent,
@@ -83,7 +84,9 @@ import { usePromissoryPlayability } from "@/api/useFactionComponents";
 import { RelicForgePanel } from "@/domains/relics/RelicForgePanel";
 import { readyReactions } from "./reactionReady";
 import { playUi } from "@/shared/audio/uiSounds";
+import { HelpPopover } from "@/domains/tutorial/HelpPopover";
 import { TUTORIAL_TARGETS, tutorialTarget } from "@/domains/tutorial/targets";
+import { isMobileDevice } from "@/utils/isTouchDevice";
 import hud from "@/shared/ui/hudChrome.module.css";
 import styles from "./BottomHandDock.module.css";
 
@@ -420,7 +423,9 @@ export function BottomHandDock() {
   );
   const mustDiscard = handLimit?.discard ?? 0;
   const { side } = useDockSide(!!dockNode && !paymentOpen && mustDiscard === 0, dockNode);
-  const overlayOpen = covered || side !== "top" || (inAreas && mustDiscard === 0);
+  // On the desktop the strip over the player areas opens under the pointer by itself (gameScreen.css).
+  const isMobile = isMobileDevice();
+  const overlayOpen = covered || side !== "top" || (inAreas && isMobile && mustDiscard === 0);
   useEffect(() => {
     if (!overlayOpen) setPeek(false);
   }, [overlayOpen]);
@@ -621,7 +626,7 @@ export function BottomHandDock() {
       data-chrome={mustDiscard > 0 ? undefined : ""}
       {...tutorialTarget(TUTORIAL_TARGETS.hand)}
     >
-      <div className={styles.bar}>
+      <div className={styles.bar} data-hand-bar>
         <span className={styles.who}>
           {active.faction && (
             <CircularFactionIcon faction={active.faction} size={20} />
@@ -661,12 +666,13 @@ export function BottomHandDock() {
           })}
         </div>
 
-        <div className={styles.tools}>
+        <div className={styles.tools} data-hand-tools>
         {active.discordId && <UndoControls playerId={active.discordId} />}
         {active.discordId && <HoldControls playerId={active.discordId} />}
         {/* Cooperative agents of others, only while one is available (RULES.md 54.15). */}
         <BoostsButton player={active} />
         {active.discordId && <SecondaryQueueChip playerId={active.discordId} />}
+        {!isMobile && <HelpPopover help="handTools" position="top" />}
         <span className={styles.toolsSep} aria-hidden="true" />
 
         <UnstyledButton
@@ -699,7 +705,7 @@ export function BottomHandDock() {
       )}
 
       {open && (
-      <div className={styles.body}>
+      <div className={styles.body} data-hand-body>
 
       {/* Fragmenty -> relikt (RULES.md 59.7): przycisk „Forge relic" nad reliktami. */}
       {tab === "relics" && active.discordId && (
@@ -798,7 +804,8 @@ export function BottomHandDock() {
         gameState?.heldPlay ||
           gameState?.reactionPause ||
           (gameState?.pendingWindow?.windowType === "REACTION" &&
-            !gameState.pendingWindow.isComplete),
+            !gameState.pendingWindow.isComplete &&
+            !reactionAnsweredInColumn(gameState, active.discordId)),
       )}
       label={
         gameState?.heldPlay && gameState?.reactionPause

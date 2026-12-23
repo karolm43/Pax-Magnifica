@@ -12,6 +12,7 @@ import { KEEPS_HAND } from "@/hooks/useDecisionZone";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
 import { useHeroFx } from "@/domains/game-shell/components/KeyMoments/heroBoardFx";
 import { useDeskPlayer } from "@/domains/game-shell/components/TurnControls/useDeskPlayer";
+import { invasionStepLabel } from "@/domains/game-shell/components/TacticalActionWindow/tacticalSteps";
 import { useCanActAsFaction } from "@/domains/network/useNetworkMe";
 import { InvasionPanelBody } from "./InvasionPanelBody";
 import {
@@ -79,7 +80,7 @@ function InvasionScene({ view }: { view: InvasionView }) {
       <SceneHeading
         icon={<IconRocket size={18} aria-hidden="true" />}
         title="Invasion"
-        subtitle={`${view.position} · ${systemName}`}
+        subtitle={[invasionStepLabel(view.phase), view.position, systemName].filter(Boolean).join(" · ")}
         who={
           view.attacker ? (
             <>

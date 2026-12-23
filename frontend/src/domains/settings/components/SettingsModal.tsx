@@ -14,7 +14,7 @@ import {
 } from "./CurrentGameReactionWindow";
 import { AudioSettingsPanel } from "@/shared/audio/AudioSettingsPanel";
 import { FACTION_FX_LEVELS, type FactionFxLevel } from "@/shared/motion/factionFx";
-import { computeAutoScale, effectiveScale } from "@/state/uiScale";
+import { UI_SCALE_SLIDER_MAX, UI_SCALE_SLIDER_MIN, UI_SCALE_SLIDER_STEP, uiScaleFor, useWindowSize } from "@/state/uiScale";
 import { resetAllWindowPositions } from "@/shared/layout/windowSlots";
 import styles from "./SettingsModal.module.css";
 
@@ -26,6 +26,8 @@ import styles from "./SettingsModal.module.css";
  *   - Sound: głośność;
  *   - Testing: przyspieszenia i gesty God-Mode omijające reguły.
  */
+
+const percent = (value: number) => `${Math.round(value * 100)}%`;
 
 type PlayerAreaToggleKey =
   | "showPlayerAreaCommandTokens"
@@ -151,17 +153,8 @@ export function SettingsModal({ opened, onClose, gameId }: SettingsModalProps) {
   const tipsDisabled = useTutorialStore((state) => state.tipsDisabled);
   const setTipsEnabled = useTutorialStore((state) => state.setTipsEnabled);
   const uiScaleId = useId();
-  // The automatic factor follows the window size; re-read it on resize so the
-  // readout stays true while the modal is open (T-0703 review).
-  const [uiAutoScale, setUiAutoScale] = useState(() =>
-    computeAutoScale(window.innerWidth, window.innerHeight),
-  );
-  useEffect(() => {
-    const onResize = () => setUiAutoScale(computeAutoScale(window.innerWidth, window.innerHeight));
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
-  }, []);
-  const uiEffectiveScale = effectiveScale(uiAutoScale, settings.uiScale);
+  // What this window gives (it follows a resize); the stored choice may be higher.
+  const uiScale = uiScaleFor(settings.uiScale, useWindowSize());
   // T-0739: a short polite confirmation after the reset button (cleared by its own timer).
   const [windowsReset, setWindowsReset] = useState(false);
   useEffect(() => {
@@ -322,18 +315,18 @@ export function SettingsModal({ opened, onClose, gameId }: SettingsModalProps) {
               <span className={styles.scale}>
                 <Range
                   id={uiScaleId}
-                  min={0.75}
-                  max={1.5}
-                  step={0.05}
-                  value={settings.uiScale}
+                  min={UI_SCALE_SLIDER_MIN}
+                  max={uiScale.max}
+                  step={UI_SCALE_SLIDER_STEP}
+                  value={uiScale.slider}
                   aria-label="UI scale"
-                  aria-valuetext={`${Math.round(settings.uiScale * 100)}%`}
+                  aria-valuetext={percent(uiScale.slider)}
                   onChange={(event) =>
                     handlers.updateSettings({ uiScale: Number(event.currentTarget.value) })
                   }
                 />
                 <span className={styles.multiplier}>
-                  {Math.round(settings.uiScale * 100)}%
+                  {percent(uiScale.slider)}
                 </span>
                 <Button
                   size="xs"
@@ -343,8 +336,15 @@ export function SettingsModal({ opened, onClose, gameId }: SettingsModalProps) {
                   Reset
                 </Button>
                 <span className={styles.scaleSummary} aria-live="polite">
-                  Auto {Math.round(uiAutoScale * 100)}% · Effective {Math.round(uiEffectiveScale * 100)}%
+                  Auto {percent(uiScale.auto)} · Effective {percent(uiScale.effective)}
                 </span>
+                {uiScale.max < UI_SCALE_SLIDER_MAX && (
+                  <span className={styles.scaleSummary}>
+                    {settings.uiScale > uiScale.max
+                      ? `This window fits ${percent(uiScale.max)}; ${percent(settings.uiScale)} is kept.`
+                      : `This window fits at most ${percent(uiScale.max)}.`}
+                  </span>
+                )}
               </span>
             </SettingRow>
             <SettingRow

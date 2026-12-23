@@ -123,7 +123,7 @@ export function markerFor(segment: string): Marker | null {
       // panel; both carry data-production while production is taking input.
       return {
         selector:
-          "[data-production][aria-label^='Production in '], [data-production][aria-label='Tactical action']",
+          "[data-production][aria-label^='Production in '], [aria-label='Tactical action'] [data-production]",
         text: null,
       };
     case "status":
@@ -139,7 +139,7 @@ export function markerFor(segment: string): Marker | null {
     case "transactionTables":
       return { selector: "[data-decision-zone][aria-label^='Trading table']", text: null };
     case "phase":
-      return { selector: "[aria-label='Strategy Cards on the table']", text: null };
+      return { selector: "[aria-label='Strategy phase'] [data-decision-zone]", text: null };
     case "pendingStrategy":
       return { selector: "[data-phase-window], [role='dialog']", text: null };
     case "pendingWindow":

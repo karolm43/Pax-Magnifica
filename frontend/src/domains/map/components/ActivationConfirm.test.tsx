@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAppStore } from "@/state/appStore";
 import { ActivationConfirm } from "./ActivationConfirm";
@@ -82,17 +82,18 @@ describe("ActivationConfirm", () => {
     vi.clearAllMocks();
   });
 
-  it("shows the system name and what activating does", () => {
+  it("shows the system name and what activating costs; no third button (Escape or a press outside closes it)", () => {
     render(<Harness />);
     ask();
     const box = dialog();
     expect(box).not.toBeNull();
     expect(box).toHaveAttribute("data-side", "below");
-    expect(box).toHaveTextContent("Activate Saudor (NE3c)?");
-    expect(box).toHaveTextContent("Places 1 command token from your tactic pool.");
-    expect(screen.getByRole("button", { name: "Activate" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "System details" })).toBeInTheDocument();
+    expect(box).toHaveTextContent("Saudor (NE3c)");
+    expect(within(box!).getByRole("img", { name: "Costs 1 tactic token: 3 to 2" })).toHaveTextContent("3 → 2");
+    const buttons = within(box!).getAllByRole("button");
+    expect(buttons).toHaveLength(2);
+    expect(buttons[0]).toHaveAccessibleName("Activate");
+    expect(buttons[1]).toHaveAccessibleName("More info");
   });
 
   it("points down at a hex near the lower viewport edge", () => {
@@ -123,7 +124,6 @@ describe("ActivationConfirm", () => {
 
   it.each([
     ["Esc", () => fireEvent.keyDown(window, { key: "Escape" })],
-    ["Cancel", () => fireEvent.click(screen.getByRole("button", { name: "Cancel" }))],
     ["outside click", () => fireEvent.pointerDown(document.body)],
   ])("%s resolves false and never activates", async (_how, dismiss) => {
     render(<Harness />);
@@ -135,10 +135,10 @@ describe("ActivationConfirm", () => {
     expect(mocks.activateSystem).not.toHaveBeenCalled();
   });
 
-  it("System details closes the ask and opens the dossier", async () => {
+  it("More info closes the ask and opens the dossier", async () => {
     render(<Harness />);
     ask();
-    fireEvent.click(screen.getByRole("button", { name: "System details" }));
+    fireEvent.click(screen.getByRole("button", { name: "More info" }));
     await flush();
     expect(dialog()).toBeNull();
     expect(mocks.activateSystem).not.toHaveBeenCalled();
@@ -174,9 +174,8 @@ describe("ActivationConfirm", () => {
     };
     render(<Harness />);
     ask();
-    expect(dialog()).toHaveTextContent(
-      "Activate again (Il Na Viroset: both tokens return, your turn ends).",
-    );
+    expect(dialog()).toHaveTextContent("Il Na Viroset: both tokens return, your turn ends");
+    expect(screen.queryByRole("img", { name: /Costs 1 tactic token/ })).toBeNull();
   });
 
   it("a new ask replaces the bubble and resolves the previous one false", async () => {
@@ -259,15 +258,15 @@ describe("ActivationConfirm", () => {
     expect(mocks.activateSystem).not.toHaveBeenCalled();
   });
 
-  it("Warfare variant: Warfare wording, Activate submits, Cancel does not (T-0862)", async () => {
+  it("Warfare variant: Warfare wording, Activate submits, Escape does not (T-0862)", async () => {
     render(<Harness />);
     askWarfare();
     const box = dialog();
     expect(box).not.toBeNull();
-    expect(box).toHaveTextContent("Activate Saudor (NE3c) with Warfare?");
-    expect(box).toHaveTextContent("No command token is placed");
-    expect(box).not.toHaveTextContent("Places 1 command token");
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(box).toHaveTextContent("Saudor (NE3c)");
+    expect(box).toHaveTextContent("Warfare: no token placed");
+    expect(within(box!).queryByRole("img", { name: /Costs 1 tactic token/ })).toBeNull();
+    fireEvent.keyDown(window, { key: "Escape" });
     await flush();
     expect(dialog()).toBeNull();
     expect(mocks.activateSystem).not.toHaveBeenCalled();
@@ -294,7 +293,7 @@ describe("ActivationConfirm", () => {
     );
     await flush();
     expect(dialog()).not.toBeNull();
-    expect(dialog()).toHaveTextContent("with Warfare?");
+    expect(dialog()).toHaveTextContent("Warfare: no token placed");
   });
 
   it("closes itself when the target stops being legal", async () => {

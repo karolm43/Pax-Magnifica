@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { useParams } from "react-router-dom";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { IconClockPlay, IconX } from "@tabler/icons-react";
+import { IconCheck, IconClockPlay, IconX } from "@tabler/icons-react";
 import { Button, Tooltip, buttonClass } from "@/ds";
 import { DEFAULT_GAME_ID } from "@/config";
 import { fetchJson } from "@/api/fetchJson";
 import { useGameState } from "@/api/useGameState";
-import { SC_NAMES } from "@/entities/data/strategyCardColors";
+import { getStrategyCardByInitiative } from "@/entities/lookup/strategyCards";
 import { PlayerTag } from "@/shared/ui/PlayerTag";
 import hud from "@/shared/ui/hudChrome.module.css";
 import holdStyles from "./HoldControls.module.css";
@@ -61,7 +61,7 @@ export function SecondaryQueueChip({ playerId }: { playerId: string }) {
   const [busy, setBusy] = useState(false);
   if (!relevant || !data) return null;
 
-  const card = SC_NAMES[data.initiative] ?? `Strategy Card ${data.initiative}`;
+  const card = getStrategyCardByInitiative(data.initiative)?.name ?? `Strategy Card ${data.initiative}`;
   const needsInput = data.options?.needs_input === true;
   const run = (path: string, execute: boolean) => {
     setBusy(true);
@@ -73,6 +73,7 @@ export function SecondaryQueueChip({ playerId }: { playerId: string }) {
       });
   };
   const queued = data.queued;
+  const Glyph = queued ? IconCheck : IconClockPlay;
 
   return (
     <>
@@ -82,7 +83,7 @@ export function SecondaryQueueChip({ playerId }: { playerId: string }) {
         maw={300}
         disabled={open}
         label={
-          <ToolHint title="Queue secondary" status={queued ? "Your answer is queued." : "Not queued yet."}>
+          <ToolHint title="Queue secondary" status={queued ? (queued.execute ? "Queued: you follow." : "Queued: you don't follow.") : "Not queued yet."}>
             Decide on the {card} secondary now: a pass is applied on your turn; if you follow,
             the window still opens for you then.
           </ToolHint>
@@ -91,17 +92,17 @@ export function SecondaryQueueChip({ playerId }: { playerId: string }) {
         <button
           type="button"
           className={buttonClass("default", "sm", holdStyles.toolBtn)}
-          // data-tone: at <=700px container the dock header hides tool labels (BottomHandDock.module.css);
-          // without it this chip's long "Warfare: queue" label spilled over its neighbours (T-0520 attempt 3).
+          // One of the tools (Undo, Hold, Boosts): a word for the state, the card and its meaning in the name and the hint.
           data-tone="queue"
+          data-queued={queued ? "" : undefined}
           data-open={open || undefined}
           aria-expanded={open}
-          aria-label={`Queue ${card} secondary`}
+          aria-label={`Queue ${card} secondary${queued ? (queued.execute ? ": follow queued" : ": pass queued") : ""}`}
           onClick={() => setOpen((v) => !v)}
         >
-          <IconClockPlay size={15} aria-hidden="true" />
+          <Glyph size={15} aria-hidden="true" />
           <span className={holdStyles.toolLabel}>
-            {queued ? (queued.execute ? "Follow queued" : "Pass queued") : `${card}: queue`}
+            {queued ? (queued.execute ? "Follow" : "Pass") : "Queue"}
           </span>
         </button>
       </Tooltip>
