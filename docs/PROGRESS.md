@@ -671,3 +671,12 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - Known limit: a password reset on an already closed table leaves its seat in the save (the server does not reopen closed tables; only a re-created table or a manual Load brings that seat back).
 - QA: 629 targeted tests, ruff and mypy green; both reviews APPROVE after two rework rounds; the full backend suite was not run.
 - Backend restart needed.
+
+## 2026-12-23 - T-0836 account session, tables on every request, lobby hooks
+
+- Result (`0d3db065`): frontend plumbing only, no screen yet (T-0837 uses it). The page URL `?table=<id>` names the current table: it goes on every `/bot` request as `X-Table-Id` and on the WebSocket as `?table=`, and seat tokens are kept per table. Local play without login is unchanged (no table, old token key). `JoinResponse` now carries `account_id` (`src/api/routers/tables.py`).
+- Hooks for account, admin, tables and lobby chat in `frontend/src/domains/account/`: `accountApi.ts` (login, register, logout, account/me, admin invites and accounts) and `tablesApi.ts` (tables, create, join, leave, delete, invite, lobby chat, online accounts); the transport is `frontend/src/api/actorIdentity.ts`.
+- The last two rounds: a slow join whose answer arrives after re-renders now enters the table; seat tokens remember their account (`custodian.tables.account` in `sessionStorage`), so another account logging in in the same tab never gets them, and a fresh join token always has an owner; an empty hub chat after a backend restart clears the old lines.
+- Files: ticket `docs/tickets/T-0836-frontend-account-and-table-plumbing.md` (Attempts 1-5); `frontend/src/api/{actorIdentity,actorIdentity.test}.ts`, `frontend/src/domains/account/{accountApi,tablesApi}{,.test}.ts`, `frontend/src/domains/network/useBackendPush{,.test}.ts`, `src/api/routers/tables.py`, `tests/test_tables_api.py`.
+- QA: 205 vitest (`src/api src/domains/account src/domains/network`), 55 pytest in `tests/test_tables_api.py`, tsc, eslint, ruff and mypy green; the full backend suite was not run. Both reviews APPROVE. Backend restart needed.
+- Known limit: if the login cookie is switched in another tab during a join while `/account/me` never answered, the tab keeps the old account's token until the next account answer; only a server-side check of the token against the account would close it.
