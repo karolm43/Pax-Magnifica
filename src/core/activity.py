@@ -38,6 +38,7 @@ from src.core import (
     map_anomalies,
     movement,
     rules_hooks,
+    settle_labels,
     unit_ops,
     variants,
 )
@@ -422,6 +423,8 @@ ActivityAction = Literal[
     "round.start",
     "scoring.finish",
     "scoring.redistribute",
+    "seat_covered_by_bot",
+    "seat_returned",
     "setup.faction",
     "setup.home",
     "spacecannon.fire",
@@ -622,6 +625,14 @@ def _parse_flow(
         and (after.turn_end_window is None or not after.turn_end_window.held)
     ):
         return "turn", "turn.end", active, after.active_player_id, None, None
+    if label.startswith(settle_labels.SEAT_COVERED_PREFIX):
+        # Disconnect hand-over (RULES 65.10): ``seat-covered:<gracz>`` — a bot took the seat.
+        pid = label[len(settle_labels.SEAT_COVERED_PREFIX) :]
+        return "turn", "seat_covered_by_bot", pid or None, None, None, None
+    if label.startswith(settle_labels.SEAT_RETURNED_PREFIX):
+        # Disconnect hand-over (RULES 65.10): ``seat-returned:<gracz>`` — the person is back.
+        pid = label[len(settle_labels.SEAT_RETURNED_PREFIX) :]
+        return "turn", "seat_returned", pid or None, None, None, None
     if parts[0] == "player-undo" and len(parts) > 1:
         # Undo gracza (RULES.md 44.7): ``player-undo:<gracz>:<etykieta cofniętego kroku>``.
         return "turn", "turn.undo", parts[1], None, ":".join(parts[2:]) or None, None

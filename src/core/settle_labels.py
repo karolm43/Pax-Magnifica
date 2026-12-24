@@ -10,6 +10,23 @@ from __future__ import annotations
 
 from src.core.game_state import GameState
 
+SEAT_COVERED_PREFIX = "seat-covered:"
+SEAT_RETURNED_PREFIX = "seat-returned:"
+
+
+def seat_covered_label(player_id: str) -> str:
+    """Disconnect hand-over (RULES 65.10): an autonomous bot took this person's seat."""
+    return f"{SEAT_COVERED_PREFIX}{player_id}"
+
+
+def seat_returned_label(player_id: str) -> str:
+    """Disconnect hand-over (RULES 65.10): the person is back in their own seat."""
+    return f"{SEAT_RETURNED_PREFIX}{player_id}"
+
+
+SEAT_RETURN_WALL_REASON = "A bot played your seat while you were away"
+"""Why Undo / hold-rewind may not cross the player's own return (RULES 65.10, plain English)."""
+
 
 def reaction_pause_pass(player_id: str) -> str:
     """A pass - and a play QUEUED in the protective pause (indistinguishable from a pass)."""

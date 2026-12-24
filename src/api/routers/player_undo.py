@@ -82,7 +82,7 @@ def _chain(ctx: AppContext) -> tuple[_LazySteps, bool]:
     seq, metas, state, load = ctx.service.undo_snapshot(player_undo.SOLO_CHAIN_LIMIT + 1)
     if seq is None or state is None:  # another game is being loaded right now
         raise _SnapshotGoneError("the store was swapped")
-    solo = bot_seat.human_seat_count(state) < 2
+    solo = bot_seat.person_seat_count(state) < 2  # a covered seat is still a person (65.10)
     limit = player_undo.SOLO_CHAIN_LIMIT if solo else player_undo.CHAIN_LIMIT
     return _LazySteps(metas[-limit:], load, seq, state), len(metas) > limit
 

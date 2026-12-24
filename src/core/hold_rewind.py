@@ -22,7 +22,7 @@ from contextlib import nullcontext
 from dataclasses import dataclass
 from typing import Any
 
-from src.core import action_cards, messages, reaction_cards
+from src.core import action_cards, bot_seat, messages, reaction_cards, settle_labels
 from src.core.components import ActionCardDef, ComponentCategory
 from src.core.game_state import GameState
 from src.core.messages import UNKNOWN_PLAYER_MESSAGE
@@ -290,7 +290,9 @@ def empty_closed_pause_steps(states: Sequence[GameState]) -> set[int]:
     return transparent
 
 
-def reachable_snapshots(chain: Sequence[Snapshot]) -> tuple[list[Reachable], str | None]:
+def reachable_snapshots(
+    chain: Sequence[Snapshot], player_id: str | None = None
+) -> tuple[list[Reachable], str | None]:
     """Migawki, do których wolno się cofnąć (od najnowszej = teraz do najstarszej) + powód limitu.
 
     ``chain`` = ostatnie migawki od najstarszej do bieżącej. Drugi element wyniku to powód,
@@ -307,6 +309,11 @@ def reachable_snapshots(chain: Sequence[Snapshot]) -> tuple[list[Reachable], str
         steps = last - index
         if steps > MAX_REWIND_STEPS:
             return found, f"Limit of {MAX_REWIND_STEPS} steps back"
+        if (
+            player_id is not None
+            and chain[index + 1].label == settle_labels.seat_returned_label(player_id)
+        ):
+            return found, settle_labels.SEAT_RETURN_WALL_REASON
         reason = is_irreversible_step(chain[index].state, chain[index + 1].state)
         if reason == PAUSE_REASON and index in transparent:
             reason = None  # a protective window that closed without a play may be re-entered
@@ -392,7 +399,7 @@ def just_passed(
     me_now = chain[-1].state.players.get(player_id)
     if me_now is None:
         return {}
-    reach, _limit = reachable_snapshots(chain[-2:])
+    reach, _limit = reachable_snapshots(chain[-2:], player_id)
     previous = next((item for item in reach if item.steps_back == 1), None)
     if previous is None:
         return {}
@@ -417,7 +424,7 @@ def candidates(
     me_now = current.players.get(player_id)
     if me_now is None:
         raise ValueError(UNKNOWN_PLAYER_MESSAGE)
-    reach, limit = reachable_snapshots(chain)
+    reach, limit = reachable_snapshots(chain, player_id)
     steps: list[dict[str, Any]] = []
     for item in reach:
         cards = _cards_at(chain, item, registry, player_id, me_now.private.action_cards)
@@ -448,8 +455,10 @@ def candidates(
     return steps, limit
 
 
-def _locate(chain: Sequence[Snapshot], seq: int) -> Reachable:
-    reach, limit = reachable_snapshots(chain)
+def _locate(
+    chain: Sequence[Snapshot], seq: int, player_id: str | None = None
+) -> Reachable:
+    reach, limit = reachable_snapshots(chain, player_id)
     for item in reach:
         if item.snapshot.seq == seq:
             return item
@@ -458,13 +467,15 @@ def _locate(chain: Sequence[Snapshot], seq: int) -> Reachable:
     raise ValueError("That moment is no longer in the history.")
 
 
-def snapshot_state(chain: Sequence[Snapshot], seq: int) -> tuple[GameState, int]:
+def snapshot_state(
+    chain: Sequence[Snapshot], seq: int, player_id: str | None = None
+) -> tuple[GameState, int]:
     """Stan migawki ``seq`` (tylko dostępnej) i jej indeks w łańcuchu - do formularza karty.
 
     Raises:
         ValueError: Migawka poza zasięgiem cofania (zakaz oszustwa / limit kroków).
     """
-    item = _locate(chain, seq)
+    item = _locate(chain, seq, player_id)
     return item.snapshot.state, item.index
 
 
@@ -472,7 +483,7 @@ def inputs_at(
     chain: Sequence[Snapshot], registry: StaticDataRegistry, player_id: str, card_id: str, seq: int
 ) -> tuple[bool, list[dict[str, Any]]]:
     """Formularz karty liczony na migawce ``seq`` (opcje z tamtego stanu)."""
-    state, index = snapshot_state(chain, seq)
+    state, index = snapshot_state(chain, seq, player_id)
     _require_hand(chain, player_id, card_id)
     if index != len(chain) - 1 and not reaction_cards.is_rewindable(registry, card_id):
         raise ValueError("This card cannot be played by going back in time.")
@@ -515,7 +526,7 @@ def play_at(
         raise ValueError(f"{actor_id} cannot play a card for {player_id}.")
     if not chain:
         raise ValueError("There is no history to go back to.")
-    item = _locate(chain, seq)
+    item = _locate(chain, seq, player_id)
     _require_hand(chain, player_id, card_id)
     rewinding = item.index != len(chain) - 1
     if rewinding and not reaction_cards.is_rewindable(registry, card_id):
@@ -526,4 +537,7 @@ def play_at(
             now=now,
         )
     new_state.clock = chain[-1].state.clock.model_copy(deep=True)
+    # RULES 65.10: the cover belongs to the connection, not the history — rewinding across a
+    # cover (or a return) must neither bring it back nor remove it.
+    bot_seat.preserve_covers(new_state, chain[-1].state)
     return new_state, implemented

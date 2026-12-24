@@ -816,20 +816,48 @@ def create_app(
                     return _unknown_table_response()
                 # Bind this table's registry/grid before settle_due and the route (T-0833).
                 ctx.bind_current_context()
-                ctx.service.settle_due(
-                    ctx.service.now(),
-                    ctx.registry,
-                    hold=settles_window,
-                    pause=not path.endswith("/reaction-pause/release"),
+                # Freeze refusal FIRST (65.10, T-0840 attempt 3): a bot request arriving
+                # while nobody is connected changes nothing — no settle_due, no takeover
+                # settle, no seq movement. Its OWN status (423, unused by any route) lets
+                # the runner tell "frozen" from a stale seq at once, with no re-ask: the
+                # person may already be back by the time it looks again.
+                bot_forbidden = (
+                    access.identity is not None
+                    and access.identity.bot
+                    and ctx.seat_takeover.bot_must_wait(ctx, ctx.service.current_state())
                 )
-                expected_seq = request.headers.get(EXPECTED_SEQ_HEADER)
-                if expected_seq is not None and expected_seq != str(ctx.service.current_seq()):
+                if bot_forbidden:
                     response: Response = JSONResponse(
-                        status_code=409,
-                        content={"detail": "The game changed; recompute the move."},
+                        status_code=423,
+                        content={
+                            "detail": (
+                                "The game is frozen while nobody is connected; "
+                                "recompute the move."
+                            )
+                        },
                     )
                 else:
-                    response = await call_next(request)
+                    ctx.service.settle_due(
+                        ctx.service.now(),
+                        ctx.registry,
+                        hold=settles_window,
+                        pause=not path.endswith("/reaction-pause/release"),
+                    )
+                    # Disconnect hand-over (RULES 65.10): due covers/returns settle here too,
+                    # under the same lock and before the request (and its seq check) runs. The
+                    # switch announces itself at its commit, so the flush below reaches
+                    # everybody even when this request then ends in 4xx/409.
+                    await ctx.seat_takeover.settle(ctx, ctx.service.now())
+                    expected_seq = request.headers.get(EXPECTED_SEQ_HEADER)
+                    if expected_seq is not None and expected_seq != str(
+                        ctx.service.current_seq()
+                    ):
+                        response = JSONResponse(
+                            status_code=409,
+                            content={"detail": "The game changed; recompute the move."},
+                        )
+                    else:
+                        response = await call_next(request)
             # Broadcast dopiero po zwolnieniu locka (H10): nie trzymamy blokady przez wysyłkę.
             await ctx.service.flush_broadcast()
             return response
@@ -1056,7 +1084,20 @@ def create_app(
                 with contextlib.suppress(Exception):
                     await websocket.close(code=TABLE_CLOSE_CODE)
                 return
-            await websocket.send_json(service.envelope(identity).model_dump(mode="json"))
+            # Disconnect hand-over (RULES 65.10): presence is read from the manager, this
+            # socket included — a covered seat is returned at once, before its first envelope.
+            # The settle revalidated before its lock wait; a rotation may have landed DURING
+            # that wait, so revalidate once more, directly before the identity is read: the
+            # envelope speaks for the identity this socket has NOW, and a revoked link gets
+            # the clean 4401 instead of one full envelope of its old seat.
+            await table_ctx.seat_takeover.settle_async(table_ctx)
+            await manager.revalidate_if_stale()
+            live_identity = manager.identity_of(websocket)
+            if live_identity is None:
+                with contextlib.suppress(Exception):
+                    await websocket.close(code=4401)
+                return
+            await websocket.send_json(service.envelope(live_identity).model_dump(mode="json"))
             while True:
                 # Klient nie wysyła komend w tym bloku poza wskazaniem kursora (RULES.md 44.8).
                 message = presence.parse(await websocket.receive_text())
@@ -1084,16 +1125,22 @@ def create_app(
         finally:
             leaving = manager.identity_of(websocket)
             manager.disconnect(websocket)
+            # The pointer clear goes FIRST: an error or a cancel in the takeover settle
+            # below must never leave this player's hand on the other boards (44.8 "Leaving").
             if (
                 announced
                 and leaving is not None
                 and leaving.player_id is not None
                 and not manager.has_player(leaving.player_id)
             ):
-                # The hand disappears from the others' boards with the pointer (44.8 "Leaving").
                 # A second live socket of the same seat (StrictMode remount/reconnect) keeps
                 # its own pointer (T-0834 item 9).
                 await manager.relay(websocket, presence.Presence(None).payload(leaving.player_id))
+            # Disconnect hand-over (RULES 65.10): the settle re-derives presence from the
+            # manager (this socket already removed), so the last tab of a seat — and only
+            # it — starts that seat's grace clock here.
+            if not table_ctx.closing:
+                await table_ctx.seat_takeover.settle_async(table_ctx)
 
     # Static (assety danych JSON).
     if config.ASSETS_DIR.is_dir():

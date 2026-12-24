@@ -926,6 +926,10 @@ function headlineFor(
       return "The game begins";
     case "turn.undo":
       return <>{actor} undid their last step</>;
+    case "seat_covered_by_bot":
+      return <>{actor} is disconnected, so a bot is playing their seat</>;
+    case "seat_returned":
+      return <>{actor} is back and playing their own seat again</>;
     case "turn.end":
       return (
         <>

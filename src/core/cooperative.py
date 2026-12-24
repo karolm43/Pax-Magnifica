@@ -49,7 +49,15 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from src.core import asks, bot_seat, offer_inputs, reaction_prefs, rules_hooks, variants
+from src.core import (
+    asks,
+    bot_seat,
+    offer_inputs,
+    reaction_prefs,
+    rules_hooks,
+    settle_labels,
+    variants,
+)
 from src.core.game_events import GameEvent, Moment, event_point
 from src.core.game_state import (
     BoostOffer,
@@ -83,9 +91,11 @@ COMPONENT_HOOK = -1
 # Id prefix of a turn-end preview (54.15 f): ``"te:<owner>:<hook seq>"``.
 TURN_END_PREFIX = "te:"
 # Steps that do not move the game on: boosts recorded before them stay available.
+# The seat-covered/seat-returned labels (core/settle_labels) are connection bookkeeping, not
+# game moves, so a hand-over switch must not prune boosts recorded before it either.
 _KEEP_LABELS = (
     "boost:", "offer:", "reaction-settings", "reaction-pause", "reaction-wait", "transaction",
-    "chat", "player-undo",
+    "chat", "player-undo", settle_labels.SEAT_COVERED_PREFIX, settle_labels.SEAT_RETURNED_PREFIX,
 )
 # The bot engine labels a step ``bot:<action kind>`` (``engine.actions.step_label``): the same
 # moves as the HTTP labels above keep boosts too (engine and server must settle identically).

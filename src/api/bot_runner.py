@@ -281,7 +281,16 @@ class BotRunner:
         # Bind this table's registry/grid in the runner task before any core read (T-0833).
         self.ctx.bind_current_context()
         service = self.ctx.service
-        state = service.current_state()
+        if self.ctx.seats.network:
+            # Disconnect hand-over tick (RULES 65.10, T-0840): settle due covers/returns under
+            # the game lock first — a cover commit moves the seq, so a bot move computed for
+            # the old seq is refused by X-Expected-Seq and recomputed, never doubled.
+            await self.ctx.seat_takeover.settle_async(self.ctx)
+            state = service.current_state()  # one load, shared with the freeze check below
+            if self.ctx.seat_takeover.bot_must_wait(self.ctx, state):
+                return False  # no human player connected: the whole game stands still
+        else:
+            state = service.current_state()
         seq = service.current_seq()
         if (
             seq is not None
@@ -328,6 +337,12 @@ class BotRunner:
                 if outcome == "posted":
                     self.moves += 1
                     return True
+                if outcome == "frozen":
+                    # The refusal itself says the table froze (65.10 closing): stop at the
+                    # FIRST such answer — no other candidate (it would play a worse move
+                    # once somebody is back), no stuck mark, no idle mark. Re-asking
+                    # bot_must_wait here would race the person's return at the same seq.
+                    return False
                 if service.current_seq() != seq:
                     return True
                 if outcome == "still_open":
@@ -417,7 +432,8 @@ class BotRunner:
 
     async def _post(self, action: Action, seq: int | None) -> str:
         """Posts one move: ``"posted"``, ``"still_open"`` (a release probe the server clock has
-        not accepted yet - nothing changed) or ``"rejected"``."""
+        not accepted yet - nothing changed), ``"frozen"`` (423: nobody is connected, the
+        refusal itself says so) or ``"rejected"``."""
         path, body = request_for(action)
         headers = {ACTOR_HEADER: action.player_id, SEAT_TOKEN_HEADER: self.ctx.seats.bot_token}
         if self.table_id is not None:
@@ -434,5 +450,7 @@ class BotRunner:
                 if released is False:
                     return "still_open"
             return "posted"
+        if status == 423:
+            return "frozen"
         log.info("Bot %s: %s rejected (%s) %s", action.player_id, action.kind, status, raw[:200])
         return "rejected"
