@@ -10,7 +10,7 @@
  *
  * Reuse (CLAUDE.md "Spójność"): faction = `FactionSummary` from setup, decks =
  * `CardPoolBrowser` (the same as clicking a deck back in game), technologies =
- * `GeneralTechCatalog` (the General tab in game), strategy cards =
+ * `TechCard`, strategy cards =
  * `StrategyCardDetailsCard`, units = `UnitDetailsCard`.
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -48,7 +48,8 @@ import {
   openLabGame,
   type LabIndex,
 } from "./labApi";
-import { GeneralTechCatalog } from "@/domains/game-shell/components/GeneralTechCatalog";
+import { TechCard } from "@/domains/cards/components/TechCard/TechCard";
+import { genericTechs } from "@/domains/technology/tableTechs";
 import { StrategyCardDetailsCard } from "@/domains/cards/components/StrategyCardDetailsCard";
 import { UnitDetailsCard } from "@/domains/cards/components/UnitDetailsCard";
 import styles from "./ComponentsLibrary.module.css";
@@ -573,7 +574,11 @@ function SectionBody({
             title="Technologies"
             hint="Generic technologies by colour, then unit upgrades. Faction technologies are listed under each faction."
           />
-          <GeneralTechCatalog playerData={[]} />
+          <div className={styles.cardGrid}>
+            {genericTechs().map((tech) => (
+              <TechCard key={tech.id} techId={tech.id} fluid />
+            ))}
+          </div>
         </>
       );
     case "units":

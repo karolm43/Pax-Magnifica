@@ -20,8 +20,8 @@
 .advisor {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
-  margin-top: 20px;
+  gap: 10px;
+  margin-top: 14px;
   container-type: inline-size;
 }
 
@@ -30,17 +30,12 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: 2px 14px;
-  padding-bottom: 6px;
-  border-bottom: 1px solid var(--ds-h22);
+  padding: 0 14px;
 }
 
 .advisorHead h2 {
   margin: 0;
-  font-family: var(--ti-font-title);
-  font-size: 20px;
-  font-weight: 400;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font: 600 17px/1.3 var(--ds-font-text);
   color: var(--ds-ink-hi);
 }
 
@@ -79,19 +74,14 @@
 
 /* --- Panele --- */
 .panel {
-  padding: 10px 12px 12px;
-  border: 1px solid var(--ds-h14);
-  border-radius: var(--ds-radius-md);
-  background: rgba(255, 255, 255, 0.02);
+  padding: 12px 14px 14px;
+  border-radius: 10px;
+  background: var(--ds-rail);
 }
 
 .panelTitle {
   margin: 0 0 6px;
-  font-family: var(--ti-font-title);
-  font-size: 16px;
-  font-weight: 400;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font: 600 17px/1.3 var(--ds-font-text);
   color: var(--ds-ink-hi);
 }
 
@@ -120,21 +110,21 @@
   font-size: 14px;
   line-height: 1.4;
   color: var(--ds-ink-hi);
-  border-left: 3px solid var(--tone, #64748b);
+  border-left: 3px solid var(--tone, var(--ds-h35));
   border-radius: 6px;
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--ds-h10);
 }
 
 .tip[data-tone="action"] {
-  --tone: #60a5fa;
+  --tone: var(--ds-cta);
 }
 
 .tip[data-tone="good"] {
-  --tone: #4ade80;
+  --tone: rgb(var(--ds-sig-ok));
 }
 
 .tip[data-tone="warn"] {
-  --tone: #fbbf24;
+  --tone: rgb(var(--ds-sig-warn));
 }
 
 .ref {
@@ -158,7 +148,7 @@
 }
 
 .refLink:focus-visible {
-  outline: 2px solid var(--ds-accent, #2563eb);
+  outline: 2px solid var(--ds-accent);
   outline-offset: 2px;
 }
 
@@ -184,14 +174,12 @@
   padding: 5px 10px;
   text-align: left;
   vertical-align: middle;
-  border-bottom: 1px solid rgb(255 255 255 / 0.06);
+  border-bottom: 1px solid var(--ds-h10);
 }
 
 .versus thead th {
-  font-size: var(--text-data);
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: 13px;
+  font-weight: 400;
   color: var(--ds-ink-lo);
 }
 
@@ -202,7 +190,7 @@
 }
 
 .versus tbody tr:hover {
-  background: rgb(255 255 255 / 0.03);
+  background: var(--ds-h10);
 }
 
 .versus small {
@@ -231,13 +219,13 @@
   vertical-align: middle;
   overflow: hidden;
   border-radius: 999px;
-  background: rgb(255 255 255 / 0.08);
+  background: var(--ds-h14);
 }
 
 .share span {
   display: block;
   height: 100%;
-  background: color-mix(in srgb, var(--pc) 80%, #fff);
+  background: color-mix(in srgb, var(--pc) 80%, var(--ds-white));
 }
 
 .place {
@@ -270,7 +258,7 @@
   gap: 8px;
   padding: 4px 8px;
   border-radius: 8px;
-  background: color-mix(in srgb, var(--pc) 10%, rgba(255, 255, 255, 0.02));
+  background: var(--ds-h10);
 }
 
 .buildItem[data-zero] {
@@ -281,11 +269,10 @@
 .buildItem[data-blocked] {
   opacity: 0.35;
   filter: grayscale(1);
-  background: rgba(255, 255, 255, 0.02);
 }
 
 .buildItem[data-blocked] .buildText small:last-child {
-  color: #fbbf24;
+  color: rgb(var(--ds-sig-warn));
 }
 
 .budget {

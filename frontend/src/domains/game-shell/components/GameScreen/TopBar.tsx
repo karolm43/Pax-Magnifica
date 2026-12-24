@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { IconCards } from "@tabler/icons-react";
+import { IconCards, IconCpu } from "@tabler/icons-react";
 import { Link } from "react-router-dom";
 import { MAIN_TAB_CONFIGS } from "@/domains/game-shell/components/mainTabs";
 import { useDeskPlayer } from "@/domains/game-shell/components/TurnControls/useDeskPlayer";
@@ -11,6 +11,7 @@ import { FragmentsPool } from "@/domains/player/components/FragmentsPool";
 import { getPlayerCardLayoutFields } from "@/domains/player/components/PlayerCardShared/getPlayerCardLayoutFields";
 import { usePlanetEconomics } from "@/domains/player/hooks/usePlanetEconomics";
 import { BoardSearch } from "@/domains/search/BoardSearch";
+import { useTechTableStore } from "@/domains/technology/techTableStore";
 import { HelpPopover } from "@/domains/tutorial/HelpPopover";
 import { TUTORIAL_TARGETS, tutorialTarget } from "@/domains/tutorial/targets";
 import type { PlayerData } from "@/entities/data/types";
@@ -233,17 +234,25 @@ function Forces({ desk }: { desk: PlayerData }) {
 function Pages({ onCards }: { onCards?: () => void }) {
   const open = useMainTabStore((s) => s.open);
   const current = useMainTabStore((s) => s.current);
+  const techsOpen = useTechTableStore((s) => s.open);
+  const showTechs = useTechTableStore((s) => s.show);
+  const closeTechs = useTechTableStore((s) => s.close);
   return (
     <div className={styles.nav}>
       <nav className={styles.pages} aria-label="Game pages" {...tutorialTarget(TUTORIAL_TARGETS.mainTabs)}>
         {MAIN_TAB_CONFIGS.map(({ value, label, Icon }) => (
-          <button key={value} type="button" aria-label={label} aria-current={current === value ? "page" : undefined} onClick={() => open(value)}>
+          <button key={value} type="button" aria-label={label} aria-current={current === value && !techsOpen ? "page" : undefined} onClick={() => open(value)}>
             <Icon size={21} />
             <span className={styles.word}>{label}</span>
             <Tip>{label}</Tip>
           </button>
         ))}
       </nav>
+      <button type="button" aria-label="Technologies" aria-pressed={techsOpen} onClick={() => (techsOpen ? closeTechs() : showTechs())} {...tutorialTarget(TUTORIAL_TARGETS.techTable)}>
+        <IconCpu size={21} aria-hidden="true" />
+        <span className={styles.word}>Technologies</span>
+        <Tip>Technologies of the whole table</Tip>
+      </button>
       {onCards && (
         <button type="button" aria-label="Your cards" onClick={onCards}><IconCards size={21} stroke={1.7} aria-hidden="true" /><Tip>Your cards</Tip></button>
       )}

@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { NetworkPanel } from "@/domains/network/NetworkPanel";
 import { HowToPlayModal, MilestoneTips, TutorialTour } from "@/domains/tutorial";
 import { useDeckSearchStore } from "@/domains/search/deckSearchStore";
-import { useMainTabStore, type MainTab } from "@/domains/navigation/mainTabStore";
+import { mainTabOf, useMainTabStore, type MainTab } from "@/domains/navigation/mainTabStore";
 import { useParams } from "react-router-dom";
 import { AppShell, Box, Tabs } from "@/ds";
 import { SiteHeader } from "@/layout/SiteHeader";
@@ -31,6 +31,8 @@ import { ExplorationOverlay } from "@/domains/exploration/ExplorationOverlay";
 import { DecisionCenter } from "@/domains/offers/AbilityPrompts";
 import { ThundersEdgeOverlay } from "@/domains/thunders-edge/ThundersEdgeOverlay";
 import { ProductionOverlay } from "@/domains/production/ProductionOverlay";
+import { TechTableScene } from "@/domains/technology/TechTable";
+import { useTechTableStore } from "@/domains/technology/techTableStore";
 import { AgendaOverlay } from "@/domains/agenda/AgendaOverlay";
 import { ChatPanel } from "@/domains/chat/ChatPanel";
 import { GameSetupOverlay } from "@/domains/setup/GameSetupOverlay";
@@ -50,7 +52,6 @@ import { TabsControls } from "@/domains/game-shell/components/TabsControls";
 import { FullLog } from "@/domains/game-shell/components/GameScreen/Log";
 import { TopBar } from "@/domains/game-shell/components/GameScreen/TopBar";
 import { useTabManagement } from "@/domains/tabs/hooks/useTabManagement";
-import GeneralArea from "@/domains/game-shell/components/GeneralArea";
 import { PannableMapView } from "@/domains/game-shell/components/layouts/PannableMapView";
 import { MapLoadingState } from "@/domains/map/components/MapLoadingState";
 import { MapViewportLoader } from "@/shared/ui/primitives/MapViewportLoader";
@@ -125,8 +126,10 @@ function GameMapContent() {
   // to the map doesn't rebuild ~10k components every time.
   const [visitedTabs, setVisitedTabs] = useState(() => new Set(["map"]));
 
-  const changeActiveTab = (value: string) => {
+  const changeActiveTab = (page: string) => {
+    const value = mainTabOf(page);
     setActiveTab(value);
+    useTechTableStore.getState().close();
     setVisitedTabs((prev) =>
       prev.has(value) ? prev : new Set(prev).add(value),
     );
@@ -144,10 +147,10 @@ function GameMapContent() {
     };
   }, [isMobile, onMapTab]);
 
-  /* Wyszukiwarka planszy otworzyła talię: okna talii żyją w zakładce General. */
+  /* The board search asked for a deck: the decks lie on the Objectives page. */
   const deckRequest = useDeckSearchStore((state) => state.request);
   useEffect(() => {
-    if (deckRequest) changeActiveTab("general");
+    if (deckRequest) changeActiveTab("objectives");
   }, [deckRequest]);
 
   // The screen tour opens the tab it talks about; a request from an earlier visit does not count.
@@ -291,15 +294,6 @@ function GameMapContent() {
               </TabContent>
             </TabPanelSection>
 
-            <TabPanelSection
-              value="general"
-              className={classes.playersTabContent}
-              visited={visitedTabs.has("general")}
-            >
-              <TabContent gameId={gameId} ready={!!data} isError={isError}>
-                <GeneralArea />
-              </TabContent>
-            </TabPanelSection>
           </Tabs>
         </Box>
       </AppShell.Main>
@@ -333,6 +327,10 @@ function GameMapContent() {
           or ability; on a phone only the granted one, the step stays in the action panel. */}
       <WindowErrorBoundary name="Production grant">
         <ProductionOverlay />
+      </WindowErrorBoundary>
+      {/* Every technology and who has it, open from the top bar, Objectives and the search (T-0880). */}
+      <WindowErrorBoundary name="Technologies">
+        <TechTableScene />
       </WindowErrorBoundary>
       {/* Okno RADY GALAKTYCZNEJ (RULES.md 51) - faza agendy: ujawnienie, głosowanie, wynik. */}
       <WindowErrorBoundary name="Agenda">

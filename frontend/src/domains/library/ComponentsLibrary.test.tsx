@@ -151,6 +151,28 @@ describe("ComponentsLibrary PAX switch", () => {
     expect(screen.getAllByRole("img", { name: "Changed by PAX" }).length).toBeGreaterThan(0);
   });
 
+  it("marks the generic technologies and unit upgrades changed by PAX, and only those", async () => {
+    mockFetch({
+      ...PAX_PAYLOAD,
+      entries: {
+        technologies: {
+          st: { alias: "st", name: "Transit Diodes (PAX)", text: "PAX text." },
+          inf2: { alias: "inf2", name: "Infantry II (PAX)", text: "PAX text." },
+        },
+      },
+    });
+    renderLibrary();
+    const user = userEvent.setup();
+    await user.click(paxChip());
+    await user.click(screen.getByRole("button", { name: /^Technologies/ }));
+
+    const marks = [await screen.findByText("Transit Diodes (PAX)"), screen.getByText("Infantry II (PAX)")].map((title) =>
+      within(title).getByRole("img", { name: "Changed by PAX" }),
+    );
+    expect(screen.getByText("Neural Motivator")).toBeVisible();
+    expect(screen.getAllByRole("img", { name: "Changed by PAX" })).toEqual(marks);
+  });
+
   it("keeps the selected faction and an open component detail across the PAX toggle", async () => {
     mockFetch({
       ...PAX_PAYLOAD,

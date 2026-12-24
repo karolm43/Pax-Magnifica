@@ -4,10 +4,9 @@ import { useParams } from "react-router-dom";
 import { useGameState } from "@/api/useGameState";
 import { DEFAULT_GAME_ID } from "@/config";
 import { jumpToArea, jumpToSeatOnBoard } from "@/domains/navigation/tableNav";
+import { getTurnOrder } from "@/domains/objectives/hooks/useOrderedFactions";
 import { CoachSection } from "@/domains/tutorial/CoachSection";
 import { TUTORIAL_TARGETS, tutorialTarget } from "@/domains/tutorial/targets";
-import type { PlayerData } from "@/entities/data/types";
-import { filterPlayersWithAssignedFaction } from "@/entities/game/playerUtils";
 import { getPrimaryColorCSS } from "@/entities/lookup/colors";
 import { useViewerSeat } from "@/hooks/useViewerSeat";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
@@ -34,10 +33,7 @@ export function Seats() {
   const [folded, toggle] = useColumnFold("seats");
   const { fold, tab, flip } = useFoldFocus(folded, toggle);
   const picking = state?.phase === "strategy" && !picker.allPicked;
-  const first = (p: PlayerData) => Math.min(...(p.scs?.length ? p.scs : [99]));
-  const seats = picking
-    ? picker.pickOrder
-    : [...filterPlayersWithAssignedFaction(game?.playerData ?? [])].sort((a, b) => first(a) - first(b));
+  const seats = picking ? picker.pickOrder : getTurnOrder(game?.playerData ?? []);
   const now = picking ? state?.activePlayer : (state?.activeTurnPlayer ?? state?.activePlayer);
   // Nobody leads before the first point; a tie has several leaders.
   const best = Math.max(0, ...seats.map((p) => p.totalVps ?? 0));
@@ -82,11 +78,7 @@ export function Seats() {
                           </small>
                         )}
                     </span>
-                    <span className={styles.vp} data-leads={leads || undefined} role="img"
-                      aria-label={`${points} victory points${leads ? ", in the lead" : ""}`} title={leads ? `${points} victory points: in the lead` : `${points} victory points`}>
-                      {leads && <IconCrown size={15} stroke={2} aria-hidden="true" />}
-                      <b>{points}</b>
-                    </span>
+                    <Points points={points} leads={leads} />
                   </button>
                 </li>
               );
@@ -101,8 +93,20 @@ export function Seats() {
   );
 }
 
+/** Victory points as engraved numerals; the leader's in a gold hexagon under a crown. */
+export function Points({ points, leads, toWin }: { points: number; leads: boolean; toWin?: number }) {
+  const notes = [leads && "in the lead", toWin !== undefined && points === toWin - 1 && "one point from victory"].filter(Boolean).join(", ");
+  return (
+    <span className={styles.vp} data-leads={leads || undefined} role="img"
+      aria-label={`${points} victory points${notes && `, ${notes}`}`} title={`${points} victory points${notes && `: ${notes}`}`}>
+      {leads && <IconCrown size={15} stroke={2} aria-hidden="true" />}
+      <b>{points}</b>
+    </span>
+  );
+}
+
 /** The portrait round the face; the emblem when the faction has no picture. */
-function Face({ faction }: { faction: string }) {
+export function Face({ faction }: { faction: string }) {
   const src = `/faction_portraits/${faction}.png`;
   const [missing, setMissing] = useState(false);
   useEffect(() => {

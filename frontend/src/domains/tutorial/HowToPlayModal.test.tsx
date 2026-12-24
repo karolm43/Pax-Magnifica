@@ -133,7 +133,7 @@ describe("guide content", () => {
   });
 
   it("names every tab and every key of the shortcuts list", () => {
-    for (const tab of ["Map", "Objectives", "General", "Player", "Players"]) {
+    for (const tab of ["Map", "Objectives", "Player", "Players"]) {
       expect(CHAPTERS.find((c) => c.id === "tabs")?.points.some((p) => p.startsWith(`${tab}:`))).toBe(true);
     }
     const keys = CHAPTERS.find((c) => c.id === "shortcuts")?.points.join(" ") ?? "";

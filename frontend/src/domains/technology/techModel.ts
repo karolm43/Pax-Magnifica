@@ -10,14 +10,18 @@ export type TechColor = "PROPULSION" | "BIOTIC" | "CYBERNETIC" | "WARFARE";
 
 export type TechStatus = "owned" | "exhausted" | "available" | "skippable" | "locked";
 
-export type TechRow = {
+/** What the place of a technology in the tree depends on. */
+export type TreeTech = {
   id: string;
   name: string;
   color: TechColor | null;
   unitUpgrade: boolean;
   faction: string | null;
-  baseUpgrade: string | null;
   prerequisites: TechColor[];
+};
+
+export type TechRow = TreeTech & {
+  baseUpgrade: string | null;
   missing: Partial<Record<TechColor, number>>;
   status: TechStatus;
   /** Tryb „gain” (Research Grant Reallocation): żetony do zdjęcia z puli za tę technologię. */
@@ -165,6 +169,16 @@ export const COLUMNS: { color: TechColor; label: string; icon: string; hue: stri
   { color: "CYBERNETIC", label: "Cybernetic", icon: "/yellow.png", hue: "245 196 40" },
   { color: "WARFARE", label: "Warfare", icon: "/red.png", hue: "232 64 64" },
 ];
+
+/** The painted backdrop; a file in `assets/extra/`, replaceable by the user. */
+export const TECHNOLOGY_BG = "/static/extra/tech1.jpeg";
+
+export const COLOR_NAME: Record<TechColor, string> = {
+  PROPULSION: "propulsion",
+  BIOTIC: "biotic",
+  CYBERNETIC: "cybernetic",
+  WARFARE: "warfare",
+};
 
 export const COLOR_ICON: Record<TechColor, string> = {
   PROPULSION: "/blue.png",
@@ -387,15 +401,15 @@ export function afterFirstResearch(
 }
 
 /** Liczba symboli prerekwizytów = „poziom" w kolumnie (0..3). */
-export function tier(row: TechRow): number {
+export function tier(row: TreeTech): number {
   return row.prerequisites.length;
 }
 
 /** Siatka drzewa: kolumna koloru → poziom → technologie (frakcyjne na końcu poziomu). */
-export function layoutColumns(tree: TechRow[]): Record<TechColor, TechRow[][]> {
+export function layoutColumns<T extends TreeTech>(tree: T[]): Record<TechColor, T[][]> {
   const grid = Object.fromEntries(
-    COLUMNS.map((c) => [c.color, [[], [], [], []] as TechRow[][]]),
-  ) as Record<TechColor, TechRow[][]>;
+    COLUMNS.map((c) => [c.color, [[], [], [], []] as T[][]]),
+  ) as Record<TechColor, T[][]>;
   for (const row of tree) {
     if (row.unitUpgrade || row.color == null) continue;
     const level = Math.min(3, tier(row));
@@ -410,14 +424,14 @@ export function layoutColumns(tree: TechRow[]): Record<TechColor, TechRow[][]> {
 }
 
 /** Ulepszenia jednostek posortowane po liczbie prerekwizytów (jak rosnąca siła). */
-export function unitUpgrades(tree: TechRow[]): TechRow[] {
+export function unitUpgrades<T extends TreeTech>(tree: T[]): T[] {
   return tree
     .filter((r) => r.unitUpgrade)
     .sort((a, b) => tier(a) - tier(b) || a.name.localeCompare(b.name));
 }
 
 /** Pozostałe technologie bez koloru (np. frakcyjne specjalne). */
-export function otherTechs(tree: TechRow[]): TechRow[] {
+export function otherTechs<T extends TreeTech>(tree: T[]): T[] {
   return tree.filter((r) => !r.unitUpgrade && r.color == null);
 }
 

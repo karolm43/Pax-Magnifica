@@ -1,42 +1,18 @@
-/* The playmat: one starfield table surface for everything the player owns - the faction sheet with
-   its wings, then the cards in front of it. Every piece shares one printed-board chrome
-   (--piece-*). Narrower: the wings go under the sheet, on a phone everything is one column. */
+/* The player's table: the faction sheet with its wings, then the cards in front of it, each on a plate of the
+   game screen (Seats.module.css). Narrower: the wings go under the sheet. */
 .board {
   container-type: inline-size;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
-  /* Tiled starfield, shared by the mat, the sheet and the command mat (custom properties inherit). */
-  --stars-img:
-    radial-gradient(1.4px 1.4px at 12px 24px, rgb(255 255 255 / 0.9), transparent),
-    radial-gradient(1px 1px at 87px 61px, rgb(255 255 255 / 0.6), transparent),
-    radial-gradient(1.8px 1.8px at 150px 15px, rgb(200 225 255 / 0.95), transparent),
-    radial-gradient(1px 1px at 41px 140px, rgb(255 255 255 / 0.55), transparent),
-    radial-gradient(1.2px 1.2px at 172px 118px, rgb(255 255 255 / 0.75), transparent),
-    radial-gradient(2px 2px at 230px 210px, rgb(255 236 210 / 0.9), transparent),
-    radial-gradient(1px 1px at 300px 60px, rgb(255 255 255 / 0.65), transparent),
-    radial-gradient(1.2px 1.2px at 95px 280px, rgb(210 230 255 / 0.7), transparent);
-  --stars-size: 190px 190px, 190px 190px, 190px 190px, 190px 190px, 190px 190px, 330px 330px,
-    330px 330px, 330px 330px;
-  /* One printed-board look for the three pieces. */
-  --piece-border: 1px solid #34405a;
-  --piece-bg:
-    var(--stars-img),
-    radial-gradient(60% 45% at 15% 75%, rgb(30 70 140 / 0.22), transparent 75%),
-    linear-gradient(180deg, #0a0f1d, #04060b);
-  --piece-bg-size: var(--stars-size), auto, auto;
-  --piece-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.05), inset 0 0 60px rgb(0 0 0 / 0.6);
-  --piece-cut: polygon(var(--ti-cut) 0, calc(100% - var(--ti-cut)) 0, 100% var(--ti-cut), 100% calc(100% - var(--ti-cut)), calc(100% - var(--ti-cut)) 100%, var(--ti-cut) 100%, 0 calc(100% - var(--ti-cut)), 0 var(--ti-cut));
-  padding: 12px;
-  border: 1px solid #1b2232;
-  border-radius: 12px;
-  background-image:
-    var(--stars-img),
-    radial-gradient(60% 50% at 20% 0%, rgb(40 70 130 / 0.35), transparent 70%),
-    radial-gradient(50% 45% at 95% 100%, rgb(100 40 120 / 0.25), transparent 70%),
-    linear-gradient(180deg, #060912, #03050a);
-  background-size: var(--stars-size), auto, auto, auto;
-  box-shadow: inset 0 0 40px rgb(0 0 0 / 0.8);
+  gap: 10px;
+  /* A card or a unit lying on a plate. */
+  --box: color-mix(in oklab, var(--ds-rail) 93%, var(--ds-ink-hi));
+  --rules-size: clamp(13px, calc(var(--vh-ui) * 0.0105), 15px);
+  --rules-lh: 1.4;
+  /* The labels of the shared parts speak in the page's text face. */
+  --font-display: var(--ds-font-text);
+  --ds-label-font: var(--ds-font-text);
+  --track-rail: 0.02em;
 }
 
 .wings {
@@ -44,7 +20,7 @@
   grid-template-columns: clamp(280px, 16.5cqi, 400px) minmax(0, 1fr) clamp(300px, 19cqi, 440px);
   grid-template-areas: "leaders sheet command";
   align-items: stretch;
-  gap: 12px;
+  gap: 10px;
 }
 
 /* More than three leaders (The Nomad): a wider wing with denser cards. */
@@ -56,7 +32,6 @@
   grid-area: leaders;
   display: grid;
   min-width: 0;
-  filter: drop-shadow(0 12px 18px rgb(0 0 0 / 0.75));
 }
 
 .sheet {
@@ -69,7 +44,6 @@
   grid-area: command;
   display: grid;
   min-width: 0;
-  filter: drop-shadow(0 12px 18px rgb(0 0 0 / 0.75));
 }
 
 @container (max-width: 1400px) {

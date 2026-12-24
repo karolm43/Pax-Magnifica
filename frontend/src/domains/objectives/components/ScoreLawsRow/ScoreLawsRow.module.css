@@ -1,7 +1,6 @@
 /*
- * The tracks keep their fixed width and the laws take what is left. The frame
- * is the size container, so the row restacks by its own width wherever it is
- * placed (score tab or map deck) and the tracks can size to it too.
+ * Under the board: the race and the laws side by side. The frame is the size
+ * container, so the row restacks by its own width.
  */
 .frame {
   container: scorelaws / inline-size;
@@ -10,7 +9,7 @@
 
 .row {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
   gap: 16px;
   align-items: start;
   min-width: 0;

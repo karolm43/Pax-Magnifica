@@ -1,2 +1,1 @@
-export { default as LawsInPlay } from "./LawsInPlay";
-export { LawCard } from "./LawCard";
+export { LawList } from "./LawList";

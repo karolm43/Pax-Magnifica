@@ -120,3 +120,10 @@
   margin-top: 4px;
   color: var(--ds-ink);
 }
+
+/* A narrow track keeps the marks; the numbers stand in the table of points and in the tooltip. */
+@container race (max-width: 900px) {
+  .progress {
+    display: none;
+  }
+}

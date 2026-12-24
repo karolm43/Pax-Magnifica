@@ -13,6 +13,17 @@
   min-width: 0;
 }
 
+/* The Players page: the names of the game screen's seats. */
+.seatName {
+  font: 600 18px/1.3 var(--ds-font-text);
+  color: var(--ds-ink-hi);
+}
+
+.seatFaction {
+  font: 400 14px/1.3 var(--ds-font-text);
+  color: var(--ds-ink-lo);
+}
+
 /* Quiet small-caps faction designation next to the player name */
 .factionName {
   font-size: var(--text-data);
