@@ -561,6 +561,12 @@ function debtFactText(fact: ActivityFact, ctx: ActivityContext): ReactNode {
   );
 }
 
+/** "promised Bob: I will not attack you" - the public text of a promise card (R47 47.9). */
+function promiseFactText(fact: ActivityFact, ctx: ActivityContext): ReactNode {
+  const holder = fact.value ? playerName(ctx, fact.value) : "the other player";
+  return <>promised {holder}: {fact.detail}</>;
+}
+
 function explicitFactHeadline(fact: ActivityFact, a: Activity, ctx: ActivityContext): ReactNode | null {
   const whoId = fact.player_id ?? a.actor_id;
   const who = whoId ? name(ctx, whoId) : null;
@@ -863,6 +869,8 @@ function explicitFactHeadline(fact: ActivityFact, a: Activity, ctx: ActivityCont
     case "debt":
       if (delta === 0) return null;
       return withWho(debtFactText(fact, ctx));
+    case "promise":
+      return fact.detail ? withWho(promiseFactText(fact, ctx)) : null;
     default:
       return null;
   }
@@ -1288,6 +1296,25 @@ function headlineFor(
           {actor} gave debt tokens to {target}
         </>
       );
+    // Promise cards and proposals (R47 47.9). `detail` "private" = the feed knows only the two players.
+    case "promise.give":
+      return <>{actor} gave {target} {a.detail === "private" ? "a private promise" : "a promise"}</>;
+    case "promise.kept":
+      return <>{actor}: {target} kept {a.detail === "private" ? "a private promise" : "a promise"}</>;
+    case "promise.broken":
+      return <>{actor}: {target} broke {a.detail === "private" ? "a private promise" : "a promise"}</>;
+    case "promise.reveal":
+      return <>{actor} showed the table a promise {target} broke</>;
+    case "promise.settle":
+      return <>{actor} settled a private deal with {target}</>;
+    case "proposal.create":
+      return <>{actor} proposed {a.detail === "private" ? "a private deal" : "a deal"} to {target}</>;
+    case "proposal.change":
+      return <>{actor} answered {target} with another {a.detail === "private" ? "private proposal" : "proposal"}</>;
+    case "proposal.agree":
+      return <>{actor} agreed on {a.detail === "private" ? "a private deal" : "a deal"} with {target}</>;
+    case "proposal.decline":
+      return <>{actor} declined {a.detail === "private" ? "a private deal" : "a deal"} with {target}</>;
     case "capture.return_own":
       return (
         <>
@@ -1978,6 +2005,8 @@ function describeFact(
       };
     case "debt":
       return { key, tone: "info", text: <>{prefix}{debtFactText(fact, ctx)}</> };
+    case "promise":
+      return fact.detail ? { key, tone: "info", text: <>{prefix}{promiseFactText(fact, ctx)}</> } : null;
     case "cc": {
       const pool = CC_POOL[fact.value ?? ""] ?? "command";
       return {

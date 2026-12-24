@@ -7,6 +7,8 @@ game” przełącza go razem z partią. Po nowej wiadomości serwer wysyła jawn
 
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
@@ -45,6 +47,10 @@ class ChatMessageView(BaseModel):
     text: str | None
     at: float
     voice: bool = False
+    # ``"proposal"`` (RULES.md 47.9): ``params`` = its number (``id``) and a copy of its content -
+    # the number alone in somebody else's private one. web-data ``proposals`` says if it is open.
+    kind: str = "chat"
+    params: dict[str, Any] = Field(default_factory=dict)
 
 
 class ChatResponse(BaseModel):
@@ -53,7 +59,8 @@ class ChatResponse(BaseModel):
     messages: list[ChatMessageView] = Field(default_factory=list)
 
 
-def _log(ctx: AppContext) -> chat.ChatLog:
+def chat_log(ctx: AppContext) -> chat.ChatLog:
+    """The chat of the current game."""
     return chat.ChatLog.from_json(ctx.service.get_meta(CHAT_META_KEY))
 
 
@@ -64,7 +71,7 @@ def _response(ctx: AppContext, request: Request, player: str | None) -> ChatResp
         messages=[
             ChatMessageView(**m)
             for m in chat.visible(
-                _log(ctx), viewer, sees_everything=identity.sees_everything and player is None
+                chat_log(ctx), viewer, sees_everything=identity.sees_everything and player is None
             )
         ]
     )
@@ -90,7 +97,7 @@ async def post_chat(
     actor_rules.check(state, actor, body.player_id, None, "Chat")
     try:
         log = chat.post(
-            _log(ctx), list(state.players), body.player_id, body.text, ctx.service.now(),
+            chat_log(ctx), list(state.players), body.player_id, body.text, ctx.service.now(),
             to=body.to, voice=body.voice,
         )
     except ValueError as exc:

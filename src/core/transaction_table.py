@@ -18,6 +18,7 @@ Funkcje CZYSTE (``state -> state`` na klonie), poza ``open_deal_table`` (mutuje 
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import fields as dataclass_fields
 from dataclasses import replace
 
@@ -601,15 +602,27 @@ def open_deal_table(state: GameState, player_id: str) -> None:
         holder_side = TransactionSide.from_dict(
             {**holder_side.to_dict(), "trade_goods": holder_tg}
         )
+    open_filled_table(
+        state, deal.holder, player_id, {deal.holder: holder_side, player_id: player_side}
+    )
+
+
+def open_filled_table(
+    state: GameState, opener: str, partner: str, sides: Mapping[str, TransactionSide]
+) -> None:
+    """Opens the pair's table with an agreed deal on it, instead of any open one (MUTATES).
+
+    Used by the Trade deal (47.4) and an agreed proposal (47.9); both players still press Ready.
+    """
     stamp = _next_stamp(state)
     state.transaction_tables = [
-        t for t in state.transaction_tables if {t.opener, t.partner} != {deal.holder, player_id}
+        t for t in state.transaction_tables if {t.opener, t.partner} != {opener, partner}
     ]
     state.transaction_tables.append(
         TransactionTable(
-            opener=deal.holder,
-            partner=player_id,
-            sides={deal.holder: holder_side.to_dict(), player_id: player_side.to_dict()},
+            opener=opener,
+            partner=partner,
+            sides={pid: side.to_dict() for pid, side in sides.items()},
             prefilled=True,
             stamp=stamp,
         )

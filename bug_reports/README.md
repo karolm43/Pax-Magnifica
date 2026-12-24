@@ -25,7 +25,8 @@ on the demo map (“Load game”-style state only).
 ## Looking at reports
 
 - `GET /bug-report` lists report ids newest first, with the reporter and the head of the
-  description (503 when the server has no reports folder).
+  description. Host only: a description may quote private information (503 when the server
+  has no reports folder).
 - `POST /bug-report/<report_id>/load` reopens that report in the running game. It is host-only
   and swaps the whole game file like “Load game”, so it is refused (409) in a network game —
   load it on the host's local server. The first load builds `state.db` next to `state.json`

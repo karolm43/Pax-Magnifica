@@ -29,6 +29,10 @@ MAX_MESSAGES = 500
 """Ile ostatnich wiadomości trzyma dziennik (starsze odpadają)."""
 
 
+PROPOSAL = "proposal"
+"""``ChatMessage.kind`` of a proposal (RULES.md 47.9): ``params`` = its number and content."""
+
+
 @dataclass(frozen=True)
 class ChatMessage:
     """Jedna wiadomość: numer, nadawca, adresat szeptu (``None`` = do wszystkich), treść, czas."""
@@ -220,6 +224,7 @@ def append_entry(
     kind: str = "chat",
     code: str | None = None,
     params: dict[str, Any] | None = None,
+    to: str | None = None,
     limit: int = MAX_MESSAGES,
 ) -> ChatLog:
     """Append one entry without the in-game player/whisper validation (T-0513).
@@ -236,6 +241,7 @@ def append_entry(
         sender=sender,
         text=text,
         at=at,
+        to=to,
         kind=kind,
         code=code,
         params=dict(params or {}),
@@ -251,11 +257,12 @@ def visible(log: ChatLog, viewer: str | None, *, sees_everything: bool) -> list[
 
     In-game projection only (T-0513 attempt 2): system/lobby entries and any
     sender-less entry are skipped, so ``sender`` is always a string here —
-    the chat router's view model rejects ``None``.
+    the chat router's view model rejects ``None``. A proposal (47.9) to somebody else that is
+    private comes like a whisper: its number only, no content.
     """
     out: list[dict[str, Any]] = []
     for m in log.messages:
-        if m.kind != "chat" or m.sender is None:
+        if m.kind not in ("chat", PROPOSAL) or m.sender is None:
             continue
         private = m.to is not None and not sees_everything and viewer not in (m.sender, m.to)
         out.append(
@@ -267,6 +274,8 @@ def visible(log: ChatLog, viewer: str | None, *, sees_everything: bool) -> list[
                 "text": None if private else m.text,
                 "at": m.at,
                 "voice": m.voice,
+                "kind": m.kind,
+                "params": {"id": m.params.get("id")} if private and m.params else m.params,
             }
         )
     return out

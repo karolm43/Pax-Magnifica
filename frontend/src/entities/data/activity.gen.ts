@@ -43,7 +43,16 @@ export type ActivityAction =
   | "leader.state"
   | "objective.score"
   | "phase.start"
+  | "promise.broken"
+  | "promise.give"
+  | "promise.kept"
+  | "promise.reveal"
+  | "promise.settle"
   | "promissory.play"
+  | "proposal.agree"
+  | "proposal.change"
+  | "proposal.create"
+  | "proposal.decline"
   | "reactions.passed"
   | "reactions.quick"
   | "reactions.wait"
@@ -155,6 +164,7 @@ export type ActivityFactType =
   | "plot_revealed"
   | "plot_secret"
   | "plot_token"
+  | "promise"
   | "promissory_in_play"
   | "promissory_traded"
   | "queued_played"
@@ -268,6 +278,7 @@ export const ACTIVITY_FACT_TYPES = [
   "plot_revealed",
   "plot_secret",
   "plot_token",
+  "promise",
   "promissory_in_play",
   "promissory_traded",
   "queued_played",
@@ -341,7 +352,16 @@ export const ACTIVITY_ACTIONS = [
   "leader.state",
   "objective.score",
   "phase.start",
+  "promise.broken",
+  "promise.give",
+  "promise.kept",
+  "promise.reveal",
+  "promise.settle",
   "promissory.play",
+  "proposal.agree",
+  "proposal.change",
+  "proposal.create",
+  "proposal.decline",
   "reactions.passed",
   "reactions.quick",
   "reactions.wait",

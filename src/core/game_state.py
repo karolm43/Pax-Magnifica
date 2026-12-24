@@ -1556,6 +1556,58 @@ class TradeDeal(BaseModel):
     wash: int | None = None
 
 
+class PromiseTerms(BaseModel):
+    """What one promise says (RULES.md 47.9): own text and / or debt tokens per kind (47.3)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    text: str = ""
+    tg: int = 0
+    commodities: int = 0
+
+
+class Promise(PromiseTerms):
+    """A promise card ``giver`` -> ``holder`` (``core/promises.py``); remembered, not enforced."""
+
+    id: int
+    giver: str
+    holder: str
+    private: bool = False
+    state: Literal["open", "kept", "broken"] = "open"
+    # Debt tokens per kind already returned by hand while it was open (``debt.take_tokens``).
+    paid: dict[str, int] = Field(default_factory=dict)
+    # Private and broken: the holder showed the text (never the amounts) to the table.
+    revealed: bool = False
+    # Projections only: this viewer may not see the content.
+    hidden: bool = False
+
+
+class ProposalSide(BaseModel):
+    """What one player gives in a proposal: ``TransactionSide`` fields and promises."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    components: dict[str, Any] = Field(default_factory=dict)
+    promises: list[PromiseTerms] = Field(default_factory=list)
+
+
+class Proposal(BaseModel):
+    """A chat proposal (RULES.md 47.9, ``core/proposals.py``); ``id`` = ``seq`` of its message."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: int
+    author: str
+    recipient: str
+    private: bool = False
+    give: ProposalSide = Field(default_factory=ProposalSide)
+    get: ProposalSide = Field(default_factory=ProposalSide)
+    state: Literal["open", "agreed", "declined", "changed"] = "open"
+    # The proposal this one answers (Change); it may be gone from the state already
+    # (``proposals.forget_old``).
+    replaces: int | None = None
+
+
 def _without(data: Any, *retired: str) -> Any:
     """Raw model input without fields that no longer exist (saves of older versions)."""
     if isinstance(data, dict) and any(key in data for key in retired):
@@ -2314,6 +2366,12 @@ class GameState(BaseModel):
     # czyje żetony jakiego rodzaju. Stare zapisy (liczba zamiast mapy) migracja daje jako ``tg``.
     # Wpisy z zerem znikają.
     debt_tokens: dict[str, dict[str, dict[str, int]]] = Field(default_factory=dict)
+    # Promise cards and chat proposals (RULES.md 47.9). The debt of a PRIVATE promise is kept in
+    # its own ledger (same shape as ``debt_tokens``). Content of private entries belongs to the
+    # two players only: ``visibility.redact_private_deals``.
+    promises: list[Promise] = Field(default_factory=list)
+    private_debt_tokens: dict[str, dict[str, dict[str, int]]] = Field(default_factory=dict)
+    proposals: list[Proposal] = Field(default_factory=list)
     # Control tokens lying ON a promissory note (PAX Support for the Throne, R67.5 D1):
     # ``{note id: [player id, ...]}``, one entry per token in placement order. PUBLIC: the
     # card lies faceup in a play area and every token is visible. Changed only by that note's

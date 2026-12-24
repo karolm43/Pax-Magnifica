@@ -95,7 +95,8 @@ TURN_END_PREFIX = "te:"
 # game moves, so a hand-over switch must not prune boosts recorded before it either.
 _KEEP_LABELS = (
     "boost:", "offer:", "reaction-settings", "reaction-pause", "reaction-wait", "transaction",
-    "chat", "player-undo", settle_labels.SEAT_COVERED_PREFIX, settle_labels.SEAT_RETURNED_PREFIX,
+    "chat", "promise:", "proposal:", "player-undo",
+    settle_labels.SEAT_COVERED_PREFIX, settle_labels.SEAT_RETURNED_PREFIX,
 )
 # The bot engine labels a step ``bot:<action kind>`` (``engine.actions.step_label``): the same
 # moves as the HTTP labels above keep boosts too (engine and server must settle identically).

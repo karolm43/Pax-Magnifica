@@ -84,6 +84,7 @@ from src.api.routers import (
     player_undo,
     players,
     production,
+    promises,
     promissory,
     reaction_pause,
     reaction_settings,
@@ -950,6 +951,7 @@ def create_app(
     app.include_router(production.router)
     app.include_router(transactions.router)
     app.include_router(chat.router)
+    app.include_router(promises.router)
     app.include_router(window.router)
     app.include_router(reaction_pause.router)
     app.include_router(reaction_settings.router)

@@ -283,7 +283,8 @@ def state_save(folder: Path) -> Path:
     try:
         state = GameState.model_validate_json(source.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
-        raise ValueError(f"Cannot read {source.name} of {folder.name!r}: {exc}") from exc
+        # Without the validator's text: it quotes values of the state (hands, private deals).
+        raise ValueError(f"Cannot read {source.name} of {folder.name!r}.") from exc
     temp = folder / f"{SAVE_FILE}.tmp"
     temp.unlink(missing_ok=True)
     store = EventStore(temp)

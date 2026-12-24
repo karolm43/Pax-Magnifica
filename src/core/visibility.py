@@ -25,7 +25,13 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 
 from . import messages
-from .game_state import GameState, PlayerPrivateState, PlayerState, QueuedSecondary
+from .game_state import (
+    GameState,
+    PlayerPrivateState,
+    PlayerState,
+    ProposalSide,
+    QueuedSecondary,
+)
 from .player_fields import PRIVATE_FIELDS
 
 # Must equal ``strategic_action._WHEN_FIRED`` (guarded in tests/test_visibility.py).
@@ -107,6 +113,7 @@ def project_for_viewer(state: GameState, viewing_player_id: str) -> GameState:
         projected = state.clone()
         _clear_queue_bookkeeping(projected)
         projected.queued_plays = []
+        redact_private_deals(projected, None)
         return projected
 
     # 2. Viewer nieobecny → błąd, bez mutacji wejścia (R4.5). Jeszcze nie
@@ -127,6 +134,7 @@ def project_for_viewer(state: GameState, viewing_player_id: str) -> GameState:
 
     # 4b. Pasy w oknach reakcji - tylko własny (RULES.md 54.11).
     redact_reaction_windows(projected, viewing_player_id)
+    redact_private_deals(projected, viewing_player_id)
 
     # 5. Asercja końcowa (R5.4) — bezpiecznik przed wyciekiem: dla każdego gracza
     #    ≠ viewer wszystkie prywatne listy MUSZĄ być puste. Naruszenie → błąd,
@@ -155,12 +163,46 @@ def project_all_redacted(state: GameState) -> GameState:
         projected = state.clone()
         _clear_queue_bookkeeping(projected)
         projected.queued_plays = []
+        redact_private_deals(projected, None)
         return projected
     projected = state.clone()
     for player in projected.players.values():
         _redact_player(player)
     redact_reaction_windows(projected, None)
+    redact_private_deals(projected, None)
     return projected
+
+
+def redact_private_deals(state: GameState, viewer_id: str | None) -> None:
+    """What only two players may read (RULES.md 47.1c, 47.4, 47.9; MUTATES the copy).
+
+    The content of a transaction table and of a waiting Trade deal: the others see the pair only.
+    Private promises, their debt and private proposals:
+
+    Everybody sees THAT two players have a private deal and its state; the text, the amounts and
+    the components stay with the two players. A broken promise the holder showed to the table
+    keeps its text, never its amounts.
+    """
+    state.private_debt_tokens = {
+        holder: mine
+        for holder, by_issuer in state.private_debt_tokens.items()
+        if (mine := {i: kinds for i, kinds in by_issuer.items() if viewer_id in (holder, i)})
+    }
+    for promise in state.promises:
+        if promise.private and viewer_id not in (promise.giver, promise.holder):
+            promise.text = promise.text if promise.revealed else ""
+            promise.tg = promise.commodities = 0
+            promise.paid = {}
+            promise.hidden = True
+    for proposal in state.proposals:
+        if proposal.private and viewer_id not in (proposal.author, proposal.recipient):
+            proposal.give, proposal.get = ProposalSide(), ProposalSide()
+    for table in state.transaction_tables:
+        if viewer_id not in (table.opener, table.partner):
+            table.sides = {}
+    for player_id, deal in state.trade_deals.items():
+        if viewer_id not in (player_id, deal.holder):
+            deal.holder_side, deal.player_side, deal.wash = {}, {}, None
 
 
 def _clear_queue_bookkeeping(state: GameState) -> None:

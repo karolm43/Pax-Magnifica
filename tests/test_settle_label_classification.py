@@ -175,6 +175,8 @@ SETTLED: set[str] = {
     "promissory:",
     "production:skip-grant",
     "reaction-pause:pass:",
+    "promise:",
+    "proposal:",
     "transaction:",
     "transaction-table:",
     "reaction-settings:auto-pass",

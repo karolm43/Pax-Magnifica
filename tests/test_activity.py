@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from typing import Any
+from typing import Any, Literal
 
 import pytest
 from fastapi.testclient import TestClient
@@ -12,8 +12,11 @@ from src.api.app import create_app
 from src.core import (
     ability_notes,
     battle,
+    debt,
     economy,
+    promises,
     promissory_play,
+    settle_labels,
     step_settle,
     triggers,
     turn_flow,
@@ -36,6 +39,7 @@ from src.core.game_state import (
     Phase,
     PlayerState,
     PlotCard,
+    PromiseTerms,
     StatusPhaseState,
     StatusStep,
     SystemState,
@@ -1174,6 +1178,83 @@ def test_promise_adds_a_debt_fact() -> None:
     assert facts == [
         ("p1", "p2", "commodities", 1),
         ("p1", "p2", "tg", 2),
+    ]
+
+
+@pytest.mark.parametrize("private", [False, True])
+def test_promise_entries_public_and_private(private: bool) -> None:
+    """RULES.md 47.9: given, kept, broken; a private one names the two players and no content."""
+    detail = "private" if private else None
+    start = _state()
+    given = promises.give(
+        start, "p1", "p2", PromiseTerms(text="no attack", tg=2), private=private
+    )
+    entry = derive_activity(
+        settle_labels.deal_step("promise", "give", "p1", "p2", private=private), start, given
+    )
+    assert entry is not None
+    assert (entry.action, entry.actor_id, entry.target_id, entry.detail) == (
+        "promise.give", "p1", "p2", detail
+    )
+    facts = {(f.type, f.player_id, f.value, f.detail, f.delta) for f in entry.facts}
+    assert facts == (set() if private else {
+        ("promise", "p1", "p2", "no attack", None), ("debt", "p1", "p2", "tg", 2)
+    })
+    results: tuple[Literal["kept", "broken"], ...] = ("kept", "broken")
+    for result in results:
+        closed = promises.close(given, "p2", 1, result)
+        label = settle_labels.deal_step("promise", result, "p2", "p1", private=private)
+        entry = derive_activity(label, given, closed)
+        assert entry is not None
+        assert (entry.action, entry.actor_id, entry.target_id, entry.detail) == (
+            f"promise.{result}", "p2", "p1", detail
+        )
+        told = {f.type for f in entry.facts}
+        # Broken: the tokens stay, so there is no debt fact.
+        assert told == (
+            set() if private else {"promise", "debt"} if result == "kept" else {"promise"}
+        )
+
+
+@pytest.mark.parametrize("private", [False, True])
+@pytest.mark.parametrize(
+    ("kind", "verb"),
+    [
+        ("promise", "give"), ("promise", "kept"), ("promise", "broken"), ("promise", "reveal"),
+        ("promise", "settle"), ("proposal", "create"), ("proposal", "change"),
+        ("proposal", "agree"), ("proposal", "decline"),
+    ],
+)
+def test_every_deal_label_names_the_two_players(
+    kind: Literal["promise", "proposal"], verb: str, private: bool
+) -> None:
+    label = settle_labels.deal_step(kind, verb, "p2", "p1", private=private)
+    entry = derive_activity(label, _state(), _state())
+    assert entry is not None
+    assert (entry.kind, entry.action) == ("economy", f"{kind}.{verb}")
+    assert (entry.actor_id, entry.target_id) == ("p2", "p1")
+    assert entry.detail == ("private" if private else None)
+    assert entry.facts == []
+
+
+def test_revealed_and_settled_private_promise() -> None:
+    """RULES.md 47.9: showing it tells the text, paying it back by hand tells nothing."""
+    state = promises.give(
+        _state(), "p1", "p2", PromiseTerms(text="no attack", tg=2), private=True
+    )
+    settled = debt.return_debt_tokens(state, "p2", "p1", 1, private=True)
+    entry = derive_activity(
+        settle_labels.deal_step("promise", "settle", "p2", "p1", private=True), state, settled
+    )
+    assert entry is not None and entry.facts == []
+    broken = promises.close(state, "p2", 1, "broken")
+    shown = promises.reveal(broken, "p2", 1)
+    entry = derive_activity(
+        settle_labels.deal_step("promise", "reveal", "p2", "p1", private=False), broken, shown
+    )
+    assert entry is not None
+    assert [(f.type, f.player_id, f.value, f.detail, f.delta) for f in entry.facts] == [
+        ("promise", "p1", "p2", "no attack", None)
     ]
 
 
