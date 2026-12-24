@@ -28,7 +28,7 @@ from src.core import (
     planet_stats,
     relic_planets,
 )
-from src.core.combat import resolve_unit_variant
+from src.core.combat import cost_variant
 from src.core.game_state import GameState, PlayerState
 from src.core.unit_catalog import is_space_unit
 from src.engine.action_base import EngineContext
@@ -118,9 +118,7 @@ def exhausted_planets_value(state: GameState, ctx: EngineContext, player_id: str
 
 def _unit_cost(ctx: EngineContext, player: PlayerState, base_type: str) -> float:
     """Printed cost of the player's variant of ``base_type`` (0 when the data has none)."""
-    unit = resolve_unit_variant(
-        ctx.registry, player.faction, list(player.technologies), base_type
-    )
+    unit = cost_variant(ctx.registry, player, base_type)  # Q-1: HEAD cost (combat.cost_variant)
     return float(unit.cost) if unit is not None and unit.cost is not None else 0.0
 
 

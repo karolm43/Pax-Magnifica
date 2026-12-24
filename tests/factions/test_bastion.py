@@ -489,8 +489,9 @@ def test_helios_one_raises_resources_and_production(registry: StaticDataRegistry
     state = _state()
     state.systems[HOME].planet_units[REVELATION] = {"p1": {"spacedock": 1}}
     assert planet_stats.resources_of(state, registry, REVELATION) == 1 + 1
+    state.players["p1"].technologies = []
     value = production._unit_production_value(
-        state, registry, "bastion", [], "spacedock", REVELATION
+        state, registry, state.players["p1"], "spacedock", REVELATION
     )
     assert value == 2 + 2  # modified resource value + 2 (helios 2)
     assert registry.units["bastion_spacedock"].capacity_value == 3  # 3 fighters (data)
@@ -504,7 +505,7 @@ def test_helios_two_replaces_the_bonus(registry: StaticDataRegistry) -> None:
     state.systems[HOME].planet_units[REVELATION] = {"p1": {"spacedock": 1}}
     assert planet_stats.resources_of(state, registry, REVELATION) == 1 + 2  # not +3
     value = production._unit_production_value(
-        state, registry, "bastion", ["helios2"], "spacedock", REVELATION
+        state, registry, state.players["p1"], "spacedock", REVELATION
     )
     assert value == 3 + 4
     assert registry.units["bastion_spacedock2"].capacity_value == 3

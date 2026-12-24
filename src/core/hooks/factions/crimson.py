@@ -46,7 +46,7 @@ from src.core import (
     unit_states,
 )
 from src.core import offer_inputs as oi
-from src.core.combat import resolve_unit_variant
+from src.core.combat import breakthrough_flags, player_variant
 from src.core.faction_setup import OFF_BOARD_HOME
 from src.core.fleet_pool import unit_name
 from src.core.game_events import Duration, GameEvent, Moment
@@ -376,10 +376,7 @@ def _splicer_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> 
     if ctx.get("player") != player_id or not is_space_unit(base_type):
         return False
     player = state.players[player_id]
-    unit = resolve_unit_variant(
-        _registry(), player.faction, player.technologies, base_type,
-        player.breakthrough_unlocked, player.breakthrough_flipped,
-    )
+    unit = player_variant(_registry(), player, base_type)
     return (
         unit is not None and unit.cost is not None
         and splicer_dock(state, player_id) is not None
@@ -733,6 +730,7 @@ def _capacity(state: GameState, player_id: str, base_type: str) -> int:
     player = state.players[player_id]
     return movement.ship_capacity(
         _registry(), player.faction, player.technologies, base_type,
+        *breakthrough_flags(player),
         state=state, player_id=player_id,
     )
 
@@ -861,7 +859,8 @@ def resolve_swap(
             raise ValueError("There are not that many units to transport.")
         used = sum(
             n * movement.cargo_capacity_used(
-                registry, player.faction, player.technologies, key.rpartition("|")[2]
+                registry, player.faction, player.technologies, key.rpartition("|")[2],
+                *breakthrough_flags(player),
             )
             for key, n in load.items()
         )

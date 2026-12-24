@@ -14,6 +14,7 @@ from itertools import combinations
 from typing import TypedDict
 
 from src.core import floating_structures, ion_storm, movement, rules_hooks
+from src.core.combat import breakthrough_flags
 from src.core.game_state import GameState
 from src.core.hex_grid import HexGrid
 from src.core.registry import StaticDataRegistry
@@ -289,7 +290,9 @@ def _ships(
             continue
         # With ``state``: the ``capacity.bonus`` hook counts here as it does in ``move_fleet``.
         capacity = movement._capacity_provided(
-            registry, faction_id, technologies, base_type, state=state, player_id=player_id
+            registry, faction_id, technologies, base_type,
+            *breakthrough_flags(player),
+            state=state, player_id=player_id,
         )
         separately = rules_hooks.permits(
             rules_hooks.POINT_MOVEMENT_MOVES_SEPARATELY, state, player_id,

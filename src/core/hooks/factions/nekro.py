@@ -384,7 +384,7 @@ def _z_flagships(state: GameState, player_id: str) -> list[str]:
             unit = resolve_unit_variant(registry, owner.faction, owner.technologies, "flagship",
                                         owner.breakthrough_unlocked, owner.breakthrough_flipped)
         else:
-            unit = resolve_unit_variant(registry, faction_id, [], "flagship")
+            unit = resolve_unit_variant(registry, faction_id, [], "flagship", False, False)
         if unit is not None and unit.faction and unit.ability:
             found.append(unit.id)
     return found

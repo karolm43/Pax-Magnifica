@@ -36,7 +36,7 @@ from src.core import (
 )
 from src.core.battle import space_combat_required, start_combat
 from src.core.capacity import open_capacity_check, remove_forced_excess
-from src.core.combat import resolve_unit_variant
+from src.core.combat import cost_variant, player_variant
 from src.core.fleet_pool import open_fleet_pool_check
 from src.core.game_events import Duration, GameEvent, Moment
 from src.core.game_state import (
@@ -774,16 +774,17 @@ def production_help(
     posiadanych technologii — ``combat.resolve_unit_variant``). Reguła: RULES.md 22.
     """
     player = state.players.get(player_id)
-    faction_id = player.faction if player is not None else None
-    technologies = player.technologies if player is not None else []
     available = _controlled_resources(state, player_id, registry)
     dual = dual_production(state, player_id)  # Regulated Conscription: 1 sztuka za koszt
     units: list[ProducibleUnit] = []
     for base_type in sorted(ASYNC_ID_BY_BASE_TYPE):
         # Struktury (dok/PDS) nie są produkowane w kroku produkcji przez koszt —
         # pomijamy te bez kosztu (brak ``cost`` w danych).
-        unit = resolve_unit_variant(registry, faction_id, technologies, base_type)
-        if unit is None or unit.cost is None:
+        unit = player_variant(registry, player, base_type)
+        # Q-1: the listed cost (and whether the unit is listed at all) stays at HEAD -
+        # the cost of the unit under the breakthrough card (see combat.cost_variant).
+        cost_unit = cost_variant(registry, player, base_type)
+        if unit is None or cost_unit is None or cost_unit.cost is None:
             continue
         units.append(
             ProducibleUnit(
@@ -793,7 +794,7 @@ def production_help(
                 name=unit.name,
                 # Cena JEDNEJ produkcji: dane trzymają koszt per sztuka (0.5), a para
                 # fighter/infantry kosztuje 1 (R_cost: dwie ikony = dwie sztuki za koszt).
-                cost=unit.cost * (2 if base_type in _DUAL_PRODUCTION else 1),
+                cost=cost_unit.cost * (2 if base_type in _DUAL_PRODUCTION else 1),
                 units_per_cost=2 if base_type in _DUAL_PRODUCTION and dual else 1,
                 placement="space" if is_space_unit(base_type) else "planet",
                 capacity=int(unit.capacity_value or 0),

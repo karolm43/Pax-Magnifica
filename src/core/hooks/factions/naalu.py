@@ -37,6 +37,7 @@ from src.core import (
     unit_ops,
 )
 from src.core import offer_inputs as oi
+from src.core.combat import breakthrough_flags
 from src.core.custodians import is_mecatol_position
 from src.core.fleet_pool import unit_name
 from src.core.game_events import GameEvent, Moment
@@ -247,7 +248,10 @@ def _capacity(
     """Pojemność ruszających statków (myśliwce nie zajmują miejsca - F_naalu foresight 3)."""
     player = state.players[player_id]
     return sum(
-        movement._capacity_provided(registry, player.faction, player.technologies, bt) * n
+        movement._capacity_provided(
+            registry, player.faction, player.technologies, bt,
+            *breakthrough_flags(player),
+        ) * n
         for bt, n in ships.items()
     )
 
@@ -255,8 +259,10 @@ def _capacity(
 def _cargo_cost(state: GameState, registry: StaticDataRegistry, player_id: str,
                 base_type: str) -> int:
     player = state.players[player_id]
-    return max(1, movement._capacity_used(registry, player.faction, player.technologies,
-                                          base_type))
+    return max(1, movement._capacity_used(
+        registry, player.faction, player.technologies, base_type,
+        *breakthrough_flags(player),
+    ))
 
 
 def _chosen_cargo(

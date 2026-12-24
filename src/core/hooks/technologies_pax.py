@@ -47,7 +47,7 @@ from src.core import (
     variants,
 )
 from src.core import offer_inputs as oi
-from src.core.combat import resolve_unit_variant
+from src.core.combat import breakthrough_flags, player_variant
 from src.core.direct_move import GROUND_FORCES
 from src.core.game_events import Duration, GameEvent, Moment
 from src.core.game_state import GameState, ProductionGrant, TacticalStep
@@ -154,14 +154,7 @@ def _unit(state: GameState, player_id: str, base_type: str) -> Any:
     player = state.players.get(player_id)
     if registry is None or player is None:
         return None
-    return resolve_unit_variant(
-        registry,
-        player.faction,
-        player.technologies,
-        base_type,
-        player.breakthrough_unlocked,
-        player.breakthrough_flipped,
-    )
+    return player_variant(registry, player, base_type)
 
 
 # --- Shared clause: register the official function for the PAX version -------------------------
@@ -1864,6 +1857,7 @@ def _fl_capacity(
     player = state.players[player_id]
     return movement.ship_capacity(
         registry, player.faction, player.technologies, base_type,
+        *breakthrough_flags(player),
         state=state, player_id=player_id,
     )
 
@@ -1873,7 +1867,8 @@ def _fl_cargo_used(
 ) -> int:
     player = state.players[player_id]
     return movement.cargo_capacity_used(
-        registry, player.faction, player.technologies, base_type
+        registry, player.faction, player.technologies, base_type,
+        *breakthrough_flags(player),
     )
 
 

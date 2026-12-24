@@ -6,7 +6,7 @@ from __future__ import annotations
 from typing import Any
 
 from src.core import agenda_phase, custodians, objectives, planet_stats, system_planets
-from src.core.combat import resolve_unit_variant
+from src.core.combat import cost_variant
 from src.engine.action_base import EngineContext
 from src.engine.actions import Action
 from src.engine.observation import Observation
@@ -146,11 +146,8 @@ class _Scorer:
             return 0.0
         total = 0.0
         for item in orders:
-            unit = resolve_unit_variant(
-                self.ctx.registry,
-                player.faction,
-                list(player.technologies),
-                str(getattr(item, "base_type", "")),
+            unit = cost_variant(  # Q-1: HEAD cost (combat.cost_variant)
+                self.ctx.registry, player, str(getattr(item, "base_type", ""))
             )
             cost = float(unit.cost) if unit is not None and unit.cost is not None else 0.0
             total += float(getattr(item, "count", 0) or 0) * cost

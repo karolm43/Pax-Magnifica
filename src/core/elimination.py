@@ -50,7 +50,7 @@ from src.core import (
     triggers,
     unit_ops,
 )
-from src.core.combat import resolve_unit_variant
+from src.core.combat import player_variant
 from src.core.game_state import EliminatedPlayer, GameState
 from src.core.neutral import NEUTRAL_PLAYER_ID
 from src.core.objective_events import note_owner
@@ -74,7 +74,7 @@ def _has_production_unit(
 ) -> bool:
     player = state.players[player_id]
     for base_type in types:
-        unit = resolve_unit_variant(registry, player.faction, player.technologies, base_type)
+        unit = player_variant(registry, player, base_type)
         if unit is not None and unit.production_value is not None:
             return True
     return False

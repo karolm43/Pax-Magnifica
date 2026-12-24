@@ -47,7 +47,7 @@ from src.core import (
     tactical,
 )
 from src.core.battle_units import CombatUnit
-from src.core.combat import resolve_unit_variant
+from src.core.combat import breakthrough_flags, cost_variant_for
 from src.core.game_state import (
     CombatStep,
     GameState,
@@ -90,16 +90,21 @@ def _unit_capacity(
     player_id: str = "",
 ) -> int:
     """Capacity of one ship of the player (``movement.ship_capacity``: RULES 32.3 T1)."""
+    owner = state.players.get(player_id) if state is not None and player_id else None
     return movement.ship_capacity(
-        registry, faction, list(technologies), base_type, state=state, player_id=player_id
+        registry, faction, list(technologies), base_type,
+        *breakthrough_flags(owner),
+        state=state, player_id=player_id,
     )
 
 
 def _unit_cost(
-    registry: StaticDataRegistry, faction: str | None, technologies: Sequence[str], base_type: str
+    registry: StaticDataRegistry, faction: str | None, technologies: Sequence[str],
+    base_type: str,
 ) -> float:
     """Printed cost of the player's unit variant (0 when the data has none)."""
-    unit = resolve_unit_variant(registry, faction, list(technologies), base_type)
+    # Q-1: HEAD cost via combat.cost_variant_for (no breakthrough flags).
+    unit = cost_variant_for(registry, faction, list(technologies), base_type)
     return float(unit.cost) if unit is not None and unit.cost is not None else 0.0
 
 
@@ -1045,7 +1050,10 @@ def _cargo(
             if mode == "leave_one" and zone != "space":
                 available -= 1
             used = max(
-                1, movement.cargo_capacity_used(ctx.registry, faction, technologies, base_type)
+                1, movement.cargo_capacity_used(
+                    ctx.registry, faction, technologies, base_type,
+                    *breakthrough_flags(player),
+                )
             )
             take = min(max(0, available), room // used)
             if take <= 0:

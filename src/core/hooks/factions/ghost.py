@@ -35,7 +35,7 @@ from src.core import (
     variants,
 )
 from src.core import offer_inputs as oi
-from src.core.combat import resolve_unit_variant
+from src.core.combat import cost_variant, player_variant
 from src.core.damage import damaged_count
 from src.core.faction_setup import OFF_BOARD_HOME
 from src.core.fleet_pool import unit_name
@@ -392,11 +392,10 @@ def _target_inputs(
         name = unit_name(state, registry, victim, bt)
         value = _target_value(bt, hurt)
         options.append(oi.option(value, f"{name} (damaged)" if hurt else name, meta=meta))
-        unit = resolve_unit_variant(
-            registry, owner.faction if owner else None, owner.technologies if owner else [], bt
-        )
+        unit = player_variant(registry, owner, bt)
         cancels = bool(unit is not None and unit.sustain_damage and not hurt)
-        cost = float(unit.cost or 0) if unit is not None else 0.0
+        cost_unit = cost_variant(registry, owner, bt)  # Q-1: HEAD cost (combat.cost_variant)
+        cost = float(cost_unit.cost or 0) if cost_unit is not None else 0.0
         ranked.append((cancels, -cost, value))
     auto = min(ranked)[2] if ranked else None
     return [oi.choice(key, label, options, auto=auto)]
@@ -1005,7 +1004,7 @@ def _carriers(state: GameState, registry: StaticDataRegistry, player_id: str,
     player = state.players[player_id]
     total = 0
     for base_type, count in ships.items():
-        unit = resolve_unit_variant(registry, player.faction, player.technologies, base_type)
+        unit = player_variant(registry, player, base_type)
         if unit is not None and (unit.capacity_value or 0) > 0:
             total += int(count)
     return total

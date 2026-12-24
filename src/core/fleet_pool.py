@@ -23,7 +23,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 
 from src.core import capacity, command_tokens, timing, unit_ops
-from src.core.combat import resolve_unit_variant
+from src.core.combat import cost_variant, player_variant
 from src.core.game_state import GameState, WindowType
 from src.core.neutral import NEUTRAL_PLAYER_ID
 from src.core.registry import StaticDataRegistry
@@ -176,9 +176,7 @@ def unit_cost(
 ) -> float:
     """Koszt wariantu jednostki gracza (do podpowiedzi „usuń najtańsze")."""
     player = state.players.get(player_id)
-    faction = player.faction if player is not None else None
-    techs = player.technologies if player is not None else []
-    unit = resolve_unit_variant(registry, faction, techs, base_type)
+    unit = cost_variant(registry, player, base_type)  # Q-1: HEAD cost (see combat.cost_variant)
     return float(unit.cost) if unit is not None and unit.cost is not None else 0.0
 
 
@@ -187,9 +185,7 @@ def unit_name(
 ) -> str:
     """Nazwa wariantu jednostki gracza (np. Duha Menaimon zamiast „flagship")."""
     player = state.players.get(player_id)
-    faction = player.faction if player is not None else None
-    techs = player.technologies if player is not None else []
-    unit = resolve_unit_variant(registry, faction, techs, base_type)
+    unit = player_variant(registry, player, base_type)
     return unit.name if unit is not None else base_type
 
 

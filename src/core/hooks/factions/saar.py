@@ -37,7 +37,7 @@ from src.core import (
     variants,
 )
 from src.core import offer_inputs as oi
-from src.core.combat import resolve_unit_variant
+from src.core.combat import player_variant
 from src.core.damage import damaged_count, set_damaged
 from src.core.dice import DIE_SIDES, next_rng, record_table_roll
 from src.core.fleet_pool import unit_name
@@ -399,7 +399,7 @@ def _move_value(state: GameState, registry: StaticDataRegistry, owner: str, base
     player = state.players.get(owner)
     if player is None:
         return 0
-    unit = resolve_unit_variant(registry, player.faction, player.technologies, base_type)
+    unit = player_variant(registry, player, base_type)
     return int(unit.move_value or 0) if unit is not None else 0
 
 
@@ -1216,10 +1216,7 @@ def _healthy_sustainers(state: GameState, owner: str, planet: str, base_type: st
     """Nieuszkodzone sztuki z Sustain Damage (wariant właściciela)."""
     registry = _registry()
     player = state.players.get(owner)
-    unit = resolve_unit_variant(
-        registry, player.faction if player else None, player.technologies if player else [],
-        base_type,
-    )
+    unit = player_variant(registry, player, base_type)
     if unit is None or not unit.sustain_damage:
         return 0
     system = system_of_planet(state, planet)
