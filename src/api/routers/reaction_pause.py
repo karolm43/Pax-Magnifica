@@ -14,7 +14,7 @@ from src.api.commits import commit_state
 from src.api.context import AppContext, get_ctx
 from src.api.schemas import HeldActionRequest, StateEnvelope
 from src.core import actor as actor_rules
-from src.core import reaction_pause, settle_labels
+from src.core import queued_plays, reaction_pause, settle_labels
 
 router = APIRouter()
 
@@ -54,6 +54,33 @@ async def post_pause_pass(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return await commit_state(ctx, new_state, settle_labels.reaction_pause_pass(player))
+
+
+@router.post("/reaction-pause/take-back", response_model=StateEnvelope)
+async def post_pause_take_back(
+    actor: ActorId, request: HeldActionRequest, ctx: AppContext = Depends(get_ctx)
+) -> StateEnvelope:
+    """Take back a still-waiting queued play (54.17, T-0906; a human decision - bots never do).
+
+    Removes the play from every stored snapshot instead of committing a step: Undo, redo,
+    Hold or a loaded save must not bring it back, and other players must not see that, or
+    when, it was taken back. So no history step, no Activity entry, and the change signal
+    goes to the owner's own windows only.
+    """
+    player = actor_rules.merge_claimed(actor, request.actor_id)
+    try:
+        entry = queued_plays.require_waiting(ctx.service.current_state(), player)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    rewritten = ctx.service.amend_history(
+        lambda state: queued_plays.without_play(state, entry), holding="queued_plays"
+    )
+    if not rewritten:
+        raise HTTPException(
+            status_code=500, detail="Your play could not be taken back - it is still waiting."
+        )
+    ctx.service.signal_player(player)
+    return ctx.service.envelope()
 
 
 @router.post("/reaction-pause/wait", response_model=StateEnvelope)

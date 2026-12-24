@@ -168,12 +168,15 @@ def _clear_queue_bookkeeping(state: GameState) -> None:
 
     ``queued_play_seq`` counts queued plays table-wide and ``queued_play_chain`` names the
     window being drained - both leak that plays are queued (RULES.md 54.17, 43.4). Server-side
-    only; no projected consumer reads them.
+    only; no projected consumer reads them. The pending reopen marker is cleared the same
+    way: it is consumed by ``reaction_pause.sync`` in the settle that sets it, and a stale
+    one would name a resolved play's window to a client that must see nothing of the queue.
     """
     state.queued_play_seq = 0
     state.queued_play_chain = ""
     state.queued_play_passes = {}
     state.released_hold_window_key = ""
+    state.pending_window_reopen = None
 
 
 def redact_reaction_windows(state: GameState, viewer_id: str | None) -> None:
@@ -187,6 +190,9 @@ def redact_reaction_windows(state: GameState, viewer_id: str | None) -> None:
         # T-0333: who played a card in the open pause is pause-internal like ``passed``
         # (the play itself is public, but the window-scoped list stays private until close).
         pause.played = [pid for pid in pause.played if pid == viewer_id]
+        # T-0906 attempt 2: whose answer came from queueing (vs a real Pass) is pause-internal
+        # the same way - another player must not tell keep, take back and nothing apart.
+        pause.queued_answered = [pid for pid in pause.queued_answered if pid == viewer_id]
     for window in (state.reaction_pause, state.held_play):
         if window is None:
             continue

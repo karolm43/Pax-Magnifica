@@ -26,6 +26,7 @@ from src.core.game_state import (
 from src.core.hex_grid import Hex, HexGrid
 from src.core.registry import StaticDataRegistry
 from tests.rulings import ruling
+from tests.test_exploration import _settled
 
 
 @pytest.fixture(scope="module")
@@ -98,7 +99,7 @@ def test_enigmatic_device_goes_to_hand_not_to_discard(registry: StaticDataRegist
     done = exploration.resolve(state, registry, "keep")
     assert done.players["p1"].frontier_cards == ["ed1"]
     assert "ed1" not in done.decks.exploration_discard.get("frontier", [])
-    assert done.exploration is not None and done.exploration.log[-1]["fate"] == "kept"
+    assert done.exploration_outcomes[-1]["fate"] == "kept"  # T-0906: finished itself
 
 
 def _with_device(registry: StaticDataRegistry, resources: int) -> GameState:
@@ -267,7 +268,11 @@ def test_second_ion_storm_is_refused(registry: StaticDataRegistry) -> None:
 @ruling("C_exploration_cards/mirage/1")
 def test_mirage_is_placed_gained_and_ready(registry: StaticDataRegistry) -> None:
     state = _state(registry, "mirage")
-    done = exploration.resolve(state, registry, "place")
+    # The chained cultural exploration must stay revealed for the assertions below: pin a
+    # choice card on top (T-0906 self-resolves cards with nothing to choose).
+    state.players["p1"].private.action_cards = []
+    state.decks.exploration_deck["cultural"] = ["mo1"]
+    done = _settled(exploration.resolve(state, registry, "place"), registry)
     system = done.systems["000"]
     assert "mirage" in system.added_planets and system.planet_owners["mirage"] == "p1"
     assert "mirage" in done.players["p1"].controlled_planets

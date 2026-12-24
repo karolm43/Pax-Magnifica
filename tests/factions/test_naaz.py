@@ -121,6 +121,15 @@ def _explore_window(state: GameState, planet: str, position: str, pid: str = "p1
     return after
 
 
+def _explored_planets(state: GameState) -> list[str]:
+    """Every planet of the exploration: resolved, revealed now or still in the queue."""
+    planets = [str(outcome["planet"]) for outcome in state.exploration_outcomes]
+    if state.exploration is not None:
+        current = state.exploration.current
+        planets += [*([current.planet] if current is not None else []), *state.exploration.queue]
+    return planets
+
+
 def test_naaz_komplet(registry: StaticDataRegistry) -> None:
     assert missing_components(registry, "naaz") == []
 
@@ -132,6 +141,11 @@ def test_naaz_komplet(registry: StaticDataRegistry) -> None:
 def test_distant_suns_dwie_karty_wybor_jednej(registry: StaticDataRegistry) -> None:
     state = _state()
     state.systems[PLAIN].planet_units = {VEFUTII: {"p1": {"mech": 1}}}
+    # Pin the drawn pair (T-0906): the KEPT card is a choice card (Core Mine - mech clause
+    # enabled next to the skip), so choosing it leaves it revealed for the assertions below
+    # instead of self-resolving; the dropped one follows it in the deck.
+    others = [c for c in exploration.deck_card_ids(registry, "hazardous") if c != "cm1"]
+    state.decks.exploration_deck["hazardous"] = ["cm1", others[0]]
     state = _explore_window(state, VEFUTII, PLAIN)
     ex = state.exploration
     assert ex is not None and ex.current is None  # decyzja PRZED ujawnieniem (2)
@@ -173,7 +187,10 @@ def test_distant_suns_ta_sama_talia_przy_kilku_cechach(registry: StaticDataRegis
 
 def test_distant_suns_bez_mecha_nie(registry: StaticDataRegistry) -> None:
     state = _explore_window(_state(), VEFUTII, PLAIN)
-    assert state.exploration is not None and state.exploration.current is not None  # auto
+    # Auto-draw happens without the mech decision; T-0906 may already have resolved the
+    # drawn card itself (exploration finished, outcome recorded) - either proves the draw.
+    assert _explored_planets(state) == [VEFUTII]
+    assert state.exploration is None or state.exploration.queue == []  # auto
     state = _explore_window(_state(), OLERGODT, MULTI)
     with pytest.raises(ValueError, match="additional"):
         exploration.draw(state, registry, OLERGODT, "cultural", extra=True)
@@ -421,7 +438,14 @@ def test_garv_and_gunn_inny_gracz_eksploruje(registry: StaticDataRegistry) -> No
     offer = _offers(state, "p2", "explore 1 of your planets")
     assert offer, "decyzja gracza, który kończył turę"
     state = triggers.accept_offer(state, "p2", offer[0].id, {"planet": THIBAH})
-    assert state.exploration is not None and state.exploration.player_id == "p2"
+    # T-0906: p2 explores exactly the chosen planet - still open, or already self-resolved (the
+    # outcome entry names the explorer and the planet).
+    assert _explored_planets(state) == [THIBAH]
+    explorer = (
+        state.exploration.player_id if state.exploration is not None
+        else state.exploration_outcomes[-1]["player"]
+    )
+    assert explorer == "p2"
 
 
 # ===================================================================== Dart and Tai
@@ -446,9 +470,16 @@ def test_dart_and_tai_eksploracja_przejetej(registry: StaticDataRegistry) -> Non
     ctx = {"player": "p1", "planet": THIBAH, "position": RIVAL, "previous": "p2"}
     triggers.fire(state, GameEvent.PLANET_CONTROL_GAINED, Moment.AFTER, subject="p1", ctx=ctx)
     state = _accept(state, "p1", "Dart and Tai")
-    assert state.exploration is not None
-    explored = state.exploration.current or None
-    assert (explored is not None and explored.planet == THIBAH) or THIBAH in state.exploration.queue
+    # T-0906: THIBAH's exploration opened for p1 - still open, or already self-resolved
+    # (the outcome entry names the planet either way).
+    assert state.exploration is not None or any(
+        e["planet"] == THIBAH for e in state.exploration_outcomes
+    )
+    if state.exploration is not None:
+        explored = state.exploration.current or None
+        assert (explored is not None and explored.planet == THIBAH) or (
+            THIBAH in state.exploration.queue
+        )
     fresh = _state()
     fresh.players["p1"].leader_states = {"naazcommander": "unlocked"}
     triggers.fire(fresh, GameEvent.PLANET_CONTROL_GAINED, Moment.AFTER, subject="p1",

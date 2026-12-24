@@ -13,6 +13,7 @@ from src.core import (
     agenda_riders,
     asks,
     battle,
+    capacity,
     capture,
     chronicle_log,
     combat_auto_assign,
@@ -21,6 +22,7 @@ from src.core import (
     destruction,
     economy,
     elimination,
+    exploration,
     game_clock,
     game_end,
     leaders,
@@ -84,6 +86,7 @@ def settle_step(
     triggers.drop_unanswerable_offers(after)
     if not label.startswith(LIMITS_EXEMPT_LABELS):
         after = _apply_rules(after, registry, now)
+        after = _resume_exploration(after, registry, now)
         _settle_pending_riders(after, registry)
         # T-0863 (R31.10): a held end-of-turn window whose last parked decision was answered
         # outside a window hands over here; then the window AUTO-OPENS after the last action
@@ -154,6 +157,39 @@ def _apply_rules(after: GameState, registry: StaticDataRegistry, now: float) -> 
     # station lost - returns the excess at once and does NOT restore it when the value rises
     # again (C_relics/dynamis-core/1; user decision 2026-12-09). One row for every player.
     economy.settle_commodities(after)
+    return after
+
+
+def _resume_exploration(
+    after: GameState, registry: StaticDataRegistry, now: float
+) -> GameState:
+    """Goes on with an exploration that waited for something else (RULES.md 46, T-0906).
+
+    The ONE resume point: a production grant, a limit window (answered or closed by the host)
+    or an offer may hold the next card back, and whichever step ends the last of them lands
+    here - also the step that resolved the card before.
+
+    One card at a time: the post-step rules and the capacity check run between two cards, and
+    whatever a card opens stops the loop (``ready_to_resume`` is asked again). Every pass
+    resolves the revealed card or takes one from the queue; a pass that changed nothing ends it.
+    So does a winner: nothing more is explored once the game is over.
+    """
+    while after.winner_id is None and exploration.ready_to_resume(after, registry):
+        ex = after.exploration
+        assert ex is not None
+        if ex.current is not None or ex.queue or ex.frontier_queue:
+            # ``enforce_limits`` leaves capacity alone during an exploration; the excess of the
+            # production or card before must be gone before the next card is revealed.
+            for position in limits.systems_over_limit(after, registry):
+                after = capacity.open_capacity_check(after, registry, position)
+                if not exploration.ready_to_resume(after, registry):
+                    return after
+        waiting = after.exploration
+        after = game_end.apply_victory(nexus.activate_nexus(exploration.resume(after, registry)))
+        triggers.drop_unanswerable_offers(after)
+        after = _apply_rules(after, registry, now)
+        if after.exploration == waiting:
+            break
     return after
 
 

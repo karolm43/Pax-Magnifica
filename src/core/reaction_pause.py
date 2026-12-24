@@ -728,6 +728,12 @@ def sync(state: GameState, registry: StaticDataRegistry, now: float) -> None:
     dostaje (``reaction_pause_seen``).
     """
     windows = _key_windows(state, registry)
+    # T-0906 attempt 2: a pending reopen marker whose window is no longer live (the resolved
+    # play ended its own window, e.g. Skilled Retreat closing the combat) must not outlive
+    # this settle - clear it instead of letting it floor some later, unrelated pause.
+    pending = state.pending_window_reopen
+    if pending is not None and all(window_key(state, w) != pending.key for w in windows):
+        state.pending_window_reopen = None
     pause = state.reaction_pause
     if pause is not None:
         if any(window_key(state, w) == pause.key for w in windows):
@@ -746,6 +752,14 @@ def sync(state: GameState, registry: StaticDataRegistry, now: float) -> None:
         if key in state.reaction_pause_seen:
             continue
         state.reaction_pause_seen = [*state.reaction_pause_seen, key][-_SEEN_LIMIT:]
+        # T-0906: a play resolved in this window and its key was dropped for exactly this
+        # reopening - consume the marker (it stamps the pause below and raises the close
+        # moment's floor to 6 s; the public play it names already resolved publicly).
+        reopen = state.pending_window_reopen
+        if reopen is not None and reopen.key == key:
+            state.pending_window_reopen = None
+        else:
+            reopen = None
         eligible = eligible_players(state, registry, window)
         if not eligible:
             continue
@@ -768,13 +782,18 @@ def sync(state: GameState, registry: StaticDataRegistry, now: float) -> None:
             eligible=eligible,
             involved=involved,
             facts=window_facts(state, window, registry),
+            reopened=reopen is not None,
+            reopened_after_player_id=reopen.player_id if reopen is not None else None,
+            reopened_after_card_id=reopen.card_id if reopen is not None else None,
+            reopened_after_kind=reopen.kind if reopen is not None else "",
         )
-        # Auto-pas (54.11-54.12): bez pasującej karty, deklaracje pasu, „only when involved” -
-        # lista pasów jest prywatna.
+        # Auto-pass (54.11-54.12): no matching card, pass declarations, "only when involved" -
+        # the pass list is private. A reopened pause (54.17/T-0906) does not auto-pass for a
+        # human with a waiting play - that owner must decide Keep/Take back themselves.
         state.reaction_pause.passed = reaction_window.auto_passers(
-            state, registry, eligible, category=category, involved=involved
+            state, registry, eligible, category=category, involved=involved, window_key=key
         )
-        reaction_window.start_clock(state, state.reaction_pause, key)
+        reaction_window.start_clock(state, state.reaction_pause, key, reopened=reopen is not None)
         if reaction_window.settles_now(state, state.reaction_pause):
             reaction_window.record_pause_passed(
                 state,
@@ -826,7 +845,7 @@ def would_pause_stay(state: GameState, registry: StaticDataRegistry) -> bool:
             state, eligible, subject=window.subject, ctx=window.ctx, category=category
         )
         passers = reaction_window.auto_passers(
-            state, registry, eligible, category=category, involved=involved
+            state, registry, eligible, category=category, involved=involved, window_key=key
         )
         if len(passers) < len(eligible):
             return True

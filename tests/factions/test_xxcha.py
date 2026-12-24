@@ -32,6 +32,7 @@ from src.core.planet_stats import influence_of, resources_of
 from src.core.registry import StaticDataRegistry
 from tests.factions.completeness import missing_components
 from tests.rulings import ruling
+from tests.test_exploration import _choice_card_id
 
 NOW = 1000.0
 _CARD = "industrial_initiative"
@@ -121,9 +122,12 @@ def test_peace_accords_cudza_planeta_i_wyczerpana(registry: StaticDataRegistry) 
 def test_peace_accords_niekontrolowana_eksploracja(registry: StaticDataRegistry) -> None:
     state = _state(registry)
     free = _planet(registry, "21")
+    # A card with a choice stays open; one with nothing to choose resolves itself (T-0906).
+    state.decks.exploration_deck["industrial"] = [_choice_card_id(registry, "industrial")]
     xxcha.peace_accords(state, "p1", {"params": {"planet": f"102|{free}"}})
     assert state.systems["102"].planet_owners[free] == "p1"
-    assert state.exploration is not None  # F_xxcha: Xxcha ją eksploruje
+    assert state.exploration is not None  # F_xxcha: Xxcha explores it
+    assert state.exploration.player_id == "p1"
 
 
 @ruling("abilities:peace_accords#1")

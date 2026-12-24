@@ -2518,6 +2518,21 @@ def _skimmed_facts(before: GameState, after: GameState) -> list[ActivityFact]:
     return facts
 
 
+def _new_exploration_outcomes(before: GameState | None, after: GameState) -> list[dict[str, Any]]:
+    """Exploration resolutions that landed in THIS commit (T-0906 attempt 2).
+
+    ``GameState.exploration_outcomes`` survives ``finish``, watermarked by
+    ``exploration_outcome_seq`` - a card that draws and resolves itself in one commit is
+    gone from ``after.exploration`` already, so these entries are its only trace.
+    """
+    watermark = before.exploration_outcome_seq if before is not None else 0
+    return [
+        entry
+        for entry in after.exploration_outcomes
+        if isinstance(entry.get("seq"), int) and entry["seq"] > watermark
+    ]
+
+
 def public_card_facts(before: GameState, after: GameState) -> list[ActivityFact]:
     """Karty i cele JAWNE, które zmieniły się między migawkami.
 
@@ -2586,6 +2601,39 @@ def public_card_facts(before: GameState, after: GameState) -> list[ActivityFact]
                     position=exploring.position,
                 )
             )
+
+    # Self-resolved cards (T-0906): drawn and resolved in this same commit, so neither the
+    # reveal above (``after.current`` is already gone/next) nor the headline below can see
+    # them. Each new outcome gets the same reveal facts a drawn card gets - unless the card
+    # was already revealed before this commit (the manual draw/choose flow, ``prev``), in
+    # which case its reveal facts were emitted then. General: driven by the outcome entries,
+    # never by card names. The result summary rides the explore.resolve headline below.
+    for outcome in _new_exploration_outcomes(before, after):
+        card_id = str(outcome.get("cardId") or "")
+        if not card_id:
+            continue
+        already_revealed = prev is not None and prev.card_id == card_id and not prev.candidates
+        if already_revealed:
+            continue
+        player = str(outcome.get("player") or "")
+        facts.append(
+            ActivityFact(
+                type="explore_card",
+                player_id=player or None,
+                value=card_id,
+                detail=str(outcome.get("deck") or "") or None,
+            )
+        )
+        facts.append(
+            ActivityFact(
+                type="card_revealed",
+                player_id=player or None,
+                value=card_id,
+                detail="drawn",
+                planet=str(outcome.get("planet") or "") or None,
+                position=str(outcome.get("position") or "") or None,
+            )
+        )
 
     # Cards the engine revealed face up and resolved itself (``core.card_reveal``): each card with
     # its fate, so nobody has to guess (Archaeological Expedition). A fragment gained that way is
@@ -2852,6 +2900,15 @@ def derive_activity(label: str, before: GameState | None, after: GameState) -> A
             actor = exploring.player_id
             detail = cur.planet or "frontier"
             subject = cur.card_id if cur.card_id and not cur.candidates else None
+        else:
+            # T-0906: the drawn card already resolved (and the window finished) in this
+            # commit - its outcome entry carries the same public facts.
+            outcomes = _new_exploration_outcomes(before, after)
+            if outcomes:
+                last = outcomes[-1]
+                actor = str(last.get("player") or "") or actor
+                detail = str(last.get("planet") or "") or "frontier"
+                subject = str(last.get("cardId") or "") or subject
     if action == "explore.resolve" and after.exploration and after.exploration.log:
         # Rozstrzygnięta karta eksploracji jest jawna: id karty + skrót skutku z logu okna.
         # ``detail`` = the summary only; the raw option id from the label is not prose.
@@ -2859,6 +2916,15 @@ def derive_activity(label: str, before: GameState | None, after: GameState) -> A
         subject = str(last.get("cardId") or "") or subject
         detail = str(last.get("summary") or "") or None
         actor = after.exploration.player_id
+    elif action == "explore.resolve":
+        # T-0906: the resolved card finished the window in this commit (log gone with it) -
+        # the GameState-level outcome carries card, summary/planet and the explorer.
+        outcomes = _new_exploration_outcomes(before, after)
+        if outcomes:
+            last = outcomes[-1]
+            subject = str(last.get("cardId") or "") or subject
+            detail = str(last.get("summary") or "") or detail
+            actor = str(last.get("player") or "") or actor
     if action == "tactical.component" and subject in (None, "", "other"):
         # The route sends "other" when the client did not say what it played; the public trace of
         # the effect names it (T-0274). Never the hand: only already-public facts carry an id.

@@ -1760,6 +1760,18 @@ class ReactionPause(BaseModel):
     closes_after: float | None = None
     # Public facts of the event behind this pause (T-0886; None = label only).
     facts: WindowFacts | None = None
+    # T-0906 attempt 2 (54.17): eligible players whose ``answered`` mark came from QUEUEING a
+    # play in this pause (``queued_plays.mark_answered``), not from a real Pass. A take back
+    # undoes only that mark; a real Pass (or an engine pass) stands as a decline. PRIVATE
+    # like ``passed`` - projections keep at most the viewer's own id. Default keeps old saves.
+    queued_answered: list[str] = Field(default_factory=list)
+    # T-0906 (54.17): this pause reopened the same window after a play resolved in it.
+    # ``reopened_after_*`` names that PUBLIC play (player/item/kind as queued); the 6 s
+    # close-moment floor keys only on ``reopened``. Defaults keep old saves loading.
+    reopened: bool = False
+    reopened_after_player_id: str | None = None
+    reopened_after_card_id: str | None = None
+    reopened_after_kind: str = ""
 
     @model_validator(mode="before")
     @classmethod
@@ -1798,6 +1810,25 @@ class QueuedPlay(BaseModel):
     # yard until resolution borrows it (a returned play never leaves the yard). Set server-side
     # at queue time - never from client params. False for hand plays / old saves.
     from_yard: bool = False
+
+
+class WindowReopen(BaseModel):
+    """A resolved play whose window is about to reopen (T-0906, RULES.md 54.17).
+
+    Server-only bookkeeping between the resolution (``queued_plays.resolve_next`` /
+    ``card_hold._drop_queued_pause_key``) and the ``reaction_pause.sync`` that opens the
+    reopened pause in the same settle: ``sync`` consumes the marker matching its window
+    key, stamps the pause's public ``reopened_after_*`` fields and draws the 6 s floor.
+    The play named is public (it just resolved), but projections clear the marker itself
+    (``visibility._clear_queue_bookkeeping``) so a stale marker never reaches a client.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    key: str
+    player_id: str | None = None
+    card_id: str | None = None
+    kind: str = ""
 
 
 class SituationChange(BaseModel):
@@ -2126,6 +2157,10 @@ class GameState(BaseModel):
     # Server-only bookkeeping, like the chain above; "" except between the release commit
     # and its settle. Default for old saves.
     released_hold_window_key: str = ""
+    # T-0906: the public play after which a pause window is reopening, set by the resolver
+    # and consumed by ``reaction_pause.sync`` in the same settle (see ``WindowReopen``).
+    # Server-only; ``None`` except between a resolution and its reopened pause.
+    pending_window_reopen: WindowReopen | None = None
     # Notable moves by players (RULES.md 54.13, ``reaction_prefs.note_change``): the last few,
     # with a running sequence number. "Unless something changes" pre-passes compare against it.
     situation_seq: int = 0
@@ -2201,6 +2236,14 @@ class GameState(BaseModel):
     invasion: InvasionState | None = None
     # Trwająca eksploracja planet (po Establish Control) — None, gdy żadna (RULES.md 46).
     exploration: ExplorationState | None = None
+    # Exploration cards resolved so far, kept AFTER the window finishes (T-0906 attempt 2):
+    # a card that draws and resolves itself in one commit leaves no ``exploration`` behind
+    # for ``core/activity`` to read, so each resolution also appends here (capped like
+    # ``ability_notes``). Entries are PUBLIC facts only (card id, planet/frontier, summary,
+    # fate, player, position) - projections keep them unchanged. ``seq`` (from
+    # ``exploration_outcome_seq``) watermarks the Activity derivation per commit.
+    exploration_outcomes: list[dict[str, Any]] = Field(default_factory=list)
+    exploration_outcome_seq: int = 0
     # The Fracture i ekspedycje Thunder's Edge (RULES.md 50).
     fracture: FractureState = Field(default_factory=FractureState)
     expeditions: ExpeditionState = Field(default_factory=ExpeditionState)

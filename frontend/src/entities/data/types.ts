@@ -1182,6 +1182,10 @@ export type ReactionPauseData = {
   askedForTime?: string[];
   /** Public facts of the event behind the window (T-0886); null on old backends/saves. */
   facts?: WindowFactsData | null;
+  /** T-0906: this window reopened after a play resolved in it (54.17); absent on old backends. */
+  reopened?: boolean;
+  /** The public play after which the window reopened; null/absent when ``reopened`` is false. */
+  reopenedAfter?: { playerId: string | null; cardId: string | null; kind: string } | null;
 };
 
 export type PendingStrategy = {

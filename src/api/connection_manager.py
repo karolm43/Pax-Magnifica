@@ -184,6 +184,20 @@ class ConnectionManager:
         await self.revalidate_if_stale()
         await self._send({c: payload for c in list(self._connections)})
 
+    async def send_to_player(self, player_id: str, payload: object) -> None:
+        """Sends ``payload`` to every window of ONE player and to nobody else (T-0906).
+
+        A local game has no seats (``network=False``): its one trusted client is the player.
+        """
+        await self.revalidate_if_stale()
+        await self._send(
+            {
+                socket: payload
+                for socket, connection in list(self._connections.items())
+                if connection.identity.player_id == player_id or not connection.identity.network
+            }
+        )
+
     async def broadcast_each(self, build: Callable[[Identity], object]) -> None:
         """Rozsyła ładunek zbudowany osobno dla każdego klucza widoku (projekcja per gracz)."""
         await self.revalidate_if_stale()

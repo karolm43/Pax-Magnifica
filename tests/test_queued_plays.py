@@ -10,6 +10,9 @@ helpers per phase, and the bot behaviour (queued card leaves legal plays, the se
 
 from __future__ import annotations
 
+from pathlib import Path
+from typing import Any
+
 import pytest
 
 from src.core import (
@@ -1337,3 +1340,409 @@ def test_injected_internal_markers_are_ignored(registry: StaticDataRegistry) -> 
     assert projected.held_play is not None and projected.held_play.queued_pause_key is None
     state = _release_hold(state, registry, now=146.0)
     assert "action_cards:mb1" in {e.key for e in state.active_effects}
+
+
+# --- Taking a waiting play back (54.17, T-0906 / Q8) -------------------------------------------
+
+
+def test_take_back_in_the_first_window_then_play_another_card(
+    registry: StaticDataRegistry,
+) -> None:
+    """Before anything resolved: the owner takes the queued rider back (card free, no longer
+    passed/answered in the pause) and may queue another card in the SAME window. A real Pass
+    would still bar the second play (`:72-73`) - a take back is not a decline."""
+    state = _revealed(
+        registry, [LAW, DIRECTIVE], {"p1": ["lead_rider", "imp_rider"], "p3": ["salvage"]},
+    )
+    reaction_pause.sync(state, registry, now=100.0)
+    assert state.reaction_pause is not None
+
+    state = _play(state, registry, "p1", "lead_rider", **RIDER_PARAMS)
+    assert [q.item_id for q in state.queued_plays] == ["lead_rider"]
+    assert state.reaction_pause is not None
+    assert "p1" in state.reaction_pause.passed and "p1" in state.reaction_pause.answered
+
+    state = queued_plays.take_back(state, "p1")
+    assert state.queued_plays == []
+    assert "lead_rider" in state.players["p1"].private.action_cards  # free at once
+    assert state.reaction_pause is not None
+    assert "p1" not in state.reaction_pause.passed
+    assert "p1" not in state.reaction_pause.answered
+
+    state = _play(state, registry, "p1", "imp_rider", **RIDER_PARAMS)  # another card, same window
+    assert [q.item_id for q in state.queued_plays] == ["imp_rider"]
+
+    # The resolution reopens the window and stamps the public play it followed (T-0906).
+    state = _end_pause(state, registry, now=120.0)
+    assert state.decks.action_card_discard == ["imp_rider"]
+    assert state.reaction_pause is not None and state.reaction_pause.reopened
+    assert state.reaction_pause.reopened_after_player_id == "p1"
+    assert state.reaction_pause.reopened_after_card_id == "imp_rider"
+    assert state.reaction_pause.reopened_after_kind == "action_card"
+
+
+def test_take_back_in_the_reopened_window_after_resolve(
+    registry: StaticDataRegistry,
+) -> None:
+    """Done-when combat flow: Morale Boost resolves (through its Sabotage hold), the window
+    reopens with Skilled Retreat still waiting, the owner takes it back and may play it again
+    in that window; the combat then goes on to the retreat's draw."""
+    state = _combat_pause(registry)
+    state = _play(state, registry, "p2", "s_retreat1", destination="101")
+    state = _play(state, registry, "p1", "mb1")
+
+    state = _end_pause(state, registry, now=120.0)
+    assert state.held_play is not None and state.held_play.card_id == "mb1"
+    state = _release_hold(state, registry, now=146.0)
+    assert state.reaction_pause is not None and state.reaction_pause.reopened
+    assert state.reaction_pause.reopened_after_player_id == "p1"
+    assert state.reaction_pause.reopened_after_card_id == "mb1"  # the Sabotage-hold path
+    # The waiting owner is asked again, not auto-passed (their only card is the queued one).
+    assert "p2" not in state.reaction_pause.passed
+
+    state = queued_plays.take_back(state, "p2")
+    assert state.queued_plays == []
+    assert "s_retreat1" in state.players["p2"].private.action_cards
+    assert state.active_combat is not None and state.active_combat.step.value == "AFB"
+
+    state = _play(state, registry, "p2", "s_retreat1", destination="101")  # same card, again
+    assert [q.item_id for q in state.queued_plays] == ["s_retreat1"]
+
+    state = _end_pause(state, registry, now=171.0)
+    assert state.decks.action_card_discard == ["mb1", "s_retreat1"]
+    assert state.active_combat is not None and state.active_combat.outcome == "draw"
+
+
+def test_take_back_during_another_players_sabotage_hold(
+    registry: StaticDataRegistry,
+) -> None:
+    """While the earlier play waits in its Sabotage hold, the next owner may still take theirs
+    back - the hold of somebody else's play does not bind it."""
+    state = _combat_pause(registry)
+    state = _play(state, registry, "p2", "s_retreat1", destination="101")
+    state = _play(state, registry, "p1", "mb1")
+    state = _end_pause(state, registry, now=120.0)
+    assert state.held_play is not None and state.held_play.card_id == "mb1"
+    assert [q.item_id for q in state.queued_plays] == ["s_retreat1"]
+
+    state = queued_plays.take_back(state, "p2")
+    assert state.queued_plays == []
+    assert state.held_play is not None and state.held_play.card_id == "mb1"  # hold untouched
+
+
+def test_take_back_without_a_waiting_play_is_refused(registry: StaticDataRegistry) -> None:
+    """No queue entry -> ValueError (the API turns it into a 422 with no commit). Also refused
+    once the owner's own play is on the table: its entry left the queue when the hold began."""
+    state = _combat_pause(registry)
+    with pytest.raises(ValueError, match="no queued play"):
+        queued_plays.take_back(state, "p1")
+
+    state = _play(state, registry, "p1", "mb1")
+    state = _end_pause(state, registry, now=120.0)
+    assert state.held_play is not None and state.held_play.card_id == "mb1"
+    with pytest.raises(ValueError, match="no queued play"):
+        queued_plays.take_back(state, "p1")  # on the table now - announcing bound it
+
+
+def _public_surface(client: Any) -> dict[str, Any]:
+    """Everything a third player can read after p1's answer: history entries (seqs+labels),
+    the envelope history info (seq/step counts behind Undo and Hold), the Activity feed, the
+    server-side Hold chain (seq+label), and p3's own projection of the state."""
+    import json
+
+    service = client.app.state.service
+    envelope = client.get("/state").json()
+    chain = [(seq, label) for seq, label, _state in service.recent_chain(8)]
+    return {
+        "history": client.get("/history").json()["entries"],
+        "history_info": envelope["history"],
+        "activity": client.get("/history/activity").json()["entries"],
+        "chain": chain,
+        "committed_labels": _committed_labels(client),
+        "third_view": visibility.project_strict(
+            GameState.model_validate(envelope["state"]), "p3"
+        ).model_dump_json(),
+        "surface_json": json.dumps(envelope["history"], sort_keys=True),
+    }
+
+
+def test_keep_take_back_and_nothing_are_identical_for_other_players(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0906 attempt 2 (point 4): what a third player can read - /history entries and seqs,
+    the envelope history info (Undo/Hold step counts), the Activity feed, the Hold chain and
+    their own projected state - is IDENTICAL whether p1 keeps a waiting play (queue commit),
+    takes it back (snapshot amended in place, NO new step), or had nothing waiting (a plain
+    Pass). A take back with nothing waiting is a 422 with no commit (history unchanged)."""
+    def opened() -> GameState:
+        state = _revealed(
+            registry, [LAW, DIRECTIVE], {"p1": ["lead_rider"], "p3": ["salvage"]},
+        )
+        reaction_pause.sync(state, registry, now=100.0)
+        assert state.reaction_pause is not None
+        return state
+
+    def queue(client: Any) -> None:
+        resp = client.post("/action-card/play", json={
+            "player_id": "p1", "card_id": "lead_rider", "actor_id": "p1",
+            "params": RIDER_PARAMS,
+        })
+        assert resp.status_code == 200, resp.text
+
+    # Nothing waiting: p1 simply passes.
+    nothing_client = _api_client(registry, opened(), [100.0])
+    resp = nothing_client.post("/reaction-pause/pass", json={"actor_id": "p1"})
+    assert resp.status_code == 200, resp.text
+
+    # Keep: p1 queues and does nothing more.
+    keep_client = _api_client(registry, opened(), [100.0])
+    queue(keep_client)
+
+    # Take back: p1 queues, then takes it back (amend in place - no new public step).
+    take_client = _api_client(registry, opened(), [100.0])
+    queue(take_client)
+    resp = take_client.post("/reaction-pause/take-back", json={"actor_id": "p1"})
+    assert resp.status_code == 200, resp.text
+
+    nothing_surface = _public_surface(nothing_client)
+    keep_surface = _public_surface(keep_client)
+    take_surface = _public_surface(take_client)
+    assert take_surface == keep_surface == nothing_surface
+    assert [e["label"] for e in take_surface["history"]] == [
+        "initial", "reaction-pause:pass",
+    ]
+    assert take_surface["history_info"] == keep_surface["history_info"]
+
+    # The owner themself DOES see the difference (their queue is gone) - only others must not.
+    own = GameState.model_validate(take_client.get("/state").json()["state"])
+    assert own.queued_plays == [] or all(q.player_id != "p1" for q in own.queued_plays)
+
+    # Nothing waiting any more: a second take back is a 422 and commits nothing.
+    entries_before = take_client.get("/history").json()["entries"]
+    resp = take_client.post("/reaction-pause/take-back", json={"actor_id": "p1"})
+    assert resp.status_code == 422
+    assert take_client.get("/history").json()["entries"] == entries_before
+
+
+def test_real_pass_stands_after_take_back_in_the_reopened_window(
+    registry: StaticDataRegistry,
+) -> None:
+    """Attempt 2 (point 5): in the reopened window the waiting owner Passes (Keep - a REAL
+    Pass), then takes the card back. The take back itself is allowed, but the Pass stands:
+    playing another card in that window is refused (422) until another play resolves."""
+    # p1 keeps a spare card so p1 stays eligible (and unanswered) in the reopened pause -
+    # otherwise p2's Pass would close the window at once and there'd be nothing to refuse.
+    state = _combat_pause(registry, hand1=["mb1", "salvage"])
+    state = _play(state, registry, "p2", "s_retreat1", destination="101")
+    state = _play(state, registry, "p1", "mb1")
+    state = _end_pause(state, registry, now=120.0)
+    state = _release_hold(state, registry, now=146.0)
+    assert state.reaction_pause is not None and state.reaction_pause.reopened
+
+    state = reaction_pause.pass_pause(state, "p2")  # the owner's real Pass (Keep)
+    assert state.reaction_pause is not None
+    assert "p2" in state.reaction_pause.passed and "p2" in state.reaction_pause.answered
+
+    state = queued_plays.take_back(state, "p2")  # allowed - the card is free...
+    assert state.queued_plays == []
+    assert "s_retreat1" in state.players["p2"].private.action_cards
+    # ...but the Pass was not undone: still passed/answered, and a new play is refused.
+    assert state.reaction_pause is not None
+    assert "p2" in state.reaction_pause.passed and "p2" in state.reaction_pause.answered
+    with pytest.raises(ValueError, match="already passed"):
+        _play(state, registry, "p2", "s_retreat1", destination="101")
+
+
+def test_take_back_after_the_card_is_on_the_table_is_422_without_a_commit(
+    registry: StaticDataRegistry,
+) -> None:
+    """Point 9: once the queued card resolved into its Sabotage hold (on the table), the
+    take-back route answers 422 and history/projection do not move (no commit)."""
+    state = _combat_pause(registry)
+    clock = [100.0]
+    client = _api_client(registry, state, clock)
+    resp = client.post("/action-card/play", json={
+        "player_id": "p1", "card_id": "mb1", "actor_id": "p1", "params": {},
+    })
+    assert resp.status_code == 200, resp.text
+    clock[0] = 200.0
+    resp = client.post("/reaction-pause/release", json={"actor_id": "p1"})
+    assert resp.status_code == 200, resp.text
+    service = client.app.state.service
+    current = service.current_state()
+    assert current.held_play is not None and current.held_play.card_id == "mb1"  # on the table
+
+    entries_before = client.get("/history").json()["entries"]
+    resp = client.post("/reaction-pause/take-back", json={"actor_id": "p1"})
+    assert resp.status_code == 422
+    assert client.get("/history").json()["entries"] == entries_before
+
+
+def test_two_waiting_plays_one_taken_back_one_kept(registry: StaticDataRegistry) -> None:
+    """Point 9: three riders queued in the agenda pause; the speaker's resolves first, the
+    window reopens with two plays still waiting - one owner takes theirs back, the other's
+    play still resolves."""
+    state = _revealed(
+        registry, [LAW, DIRECTIVE],
+        {"p2": ["imp_rider"], "p1": ["lead_rider"], "p3": ["imp_rider"]},
+    )
+    reaction_pause.sync(state, registry, now=100.0)
+    assert state.reaction_pause is not None
+    state = _play(state, registry, "p2", "imp_rider", **RIDER_PARAMS)
+    state = _play(state, registry, "p1", "lead_rider", **RIDER_PARAMS)
+    state = _play(state, registry, "p3", "imp_rider", **RIDER_PARAMS)
+    assert len(state.queued_plays) == 3
+
+    state = _end_pause(state, registry, now=120.0)  # speaker (p2) resolves first
+    assert state.decks.action_card_discard == ["imp_rider"]
+    assert state.reaction_pause is not None and state.reaction_pause.reopened
+    assert {q.player_id for q in state.queued_plays} == {"p1", "p3"}  # both still waiting
+
+    state = queued_plays.take_back(state, "p1")
+    assert [(q.player_id, q.item_id) for q in state.queued_plays] == [("p3", "imp_rider")]
+    assert "lead_rider" in state.players["p1"].private.action_cards
+
+    state = _end_pause(state, registry, now=145.0)  # p3's kept rider resolves (into its hold)
+    assert state.queued_plays == []
+    assert state.held_play is not None and state.held_play.card_id == "imp_rider"
+    state = _release_hold(state, registry, now=170.0)
+    assert state.decks.action_card_discard == ["imp_rider", "imp_rider"]
+
+
+def test_taken_back_card_is_usable_elsewhere_at_once(registry: StaticDataRegistry) -> None:
+    """Point 9: reserved while queued (transactions refuse it), free the moment it is taken
+    back - usable elsewhere (a transaction side, playability) in the same window."""
+    state = _revealed(
+        registry, [LAW, DIRECTIVE], {"p1": ["lead_rider"], "p3": ["salvage"]},
+    )
+    reaction_pause.sync(state, registry, now=100.0)
+    assert state.reaction_pause is not None
+    state = _play(state, registry, "p1", "lead_rider", **RIDER_PARAMS)
+    # Over the hand limit now: discarding the queued card is refused while it is reserved.
+    state.players["p1"].private.action_cards = ["lead_rider", *(["salvage"] * 7)]
+    with pytest.raises(ValueError, match="queued"):
+        hand_limit.discard_excess(state, "p1", "lead_rider")
+
+    state = queued_plays.take_back(state, "p1")
+    assert queued_plays.reserved_ids(state, "p1", "action_card") == set()
+    kept = hand_limit.discard_excess(state, "p1", "lead_rider")  # usable elsewhere at once
+    assert "lead_rider" not in kept.players["p1"].private.action_cards
+    state.players["p1"].private.action_cards = ["lead_rider"]
+    row = next(
+        r for r in action_cards.playability(state, registry, "p1")
+        if r["card_id"] == "lead_rider"
+    )
+    assert row["playable"]
+
+
+def test_both_reopen_paths_draw_at_least_six_seconds(registry: StaticDataRegistry) -> None:
+    """Point 9: sync on BOTH reopen paths (direct resolution and after the Sabotage hold)
+    gives the reopened pause a close moment of at least 6 s in network play."""
+    # Direct path (agenda rider resolves with no hold in between).
+    state = _revealed(
+        registry, [LAW, DIRECTIVE], {"p1": ["lead_rider", "imp_rider"], "p3": ["salvage"]},
+    )
+    reaction_pause.sync(state, registry, now=100.0)
+    assert state.reaction_pause is not None
+    state = _play(state, registry, "p1", "imp_rider", **RIDER_PARAMS)
+    state = _end_pause(state, registry, now=120.0)
+    assert state.reaction_pause is not None and state.reaction_pause.reopened
+    assert state.reaction_pause.closes_after is not None
+    assert state.reaction_pause.closes_after >= 6.0
+
+    # Sabotage-hold path (Morale Boost waits in the hold before its effect lands).
+    combat = _combat_pause(registry)
+    combat = _play(combat, registry, "p1", "mb1")
+    combat = _end_pause(combat, registry, now=120.0)
+    assert combat.held_play is not None
+    combat = _release_hold(combat, registry, now=146.0)
+    assert combat.reaction_pause is not None and combat.reaction_pause.reopened
+    assert combat.reaction_pause.closes_after is not None
+    assert combat.reaction_pause.closes_after >= 6.0
+
+
+def _combat_held_mb(registry: StaticDataRegistry) -> GameState:
+    state = _combat_pause(registry)
+    state = _play(state, registry, "p2", "s_retreat1", destination="101")
+    state = _play(state, registry, "p1", "mb1")
+    state = _end_pause(state, registry, now=120.0)
+    assert state.held_play is not None and state.held_play.card_id == "mb1"
+    return state
+
+
+def test_skip_all_means_keep_through_a_real_settle(registry: StaticDataRegistry) -> None:
+    """Point 9: "Skip all reactions" on the waiting owner before the reopen - at the reopen
+    the engine passes for them (Keep, not a question) and the retreat resolves in the settle."""
+    from src.core import reaction_window
+
+    state = reaction_window.set_auto_pass(_combat_held_mb(registry), "p2", True)
+    state = _release_hold(state, registry, now=146.0)
+    assert state.reaction_pause is not None and state.reaction_pause.reopened
+    assert "p2" in state.reaction_pause.passed  # engine-passed: Keep
+    state = _end_pause(state, registry, now=171.0)
+    assert state.decks.action_card_discard == ["mb1", "s_retreat1"]  # the retreat resolved
+
+
+def test_declared_pass_means_keep_through_a_real_settle(registry: StaticDataRegistry) -> None:
+    """Point 9: a declared pass (all windows) on the waiting owner before the reopen - the
+    reopened pause engine-passes them and the waiting play still resolves."""
+    from src.core import reaction_prefs
+
+    held = _combat_held_mb(registry)
+    held = reaction_prefs.update(held, "p2", declare={"all": "always"})
+    state = _release_hold(held, registry, now=146.0)
+    assert state.reaction_pause is not None and state.reaction_pause.reopened
+    assert "p2" in state.reaction_pause.passed  # declared pass: Keep
+    state = _end_pause(state, registry, now=171.0)
+    assert state.decks.action_card_discard == ["mb1", "s_retreat1"]
+
+
+def test_reopen_marker_cleared_when_the_play_ends_its_window(
+    registry: StaticDataRegistry,
+) -> None:
+    """Point 7: Veto resolves and replaces the agenda - the rider's window is gone, so the
+    pending reopen marker must not outlive the settle."""
+    state = _revealed(
+        registry, [LAW, DIRECTIVE], {"p2": ["lead_rider"], "p1": ["veto"]},
+    )
+    reaction_pause.sync(state, registry, now=100.0)
+    assert state.reaction_pause is not None
+    state = _play(state, registry, "p2", "lead_rider", **RIDER_PARAMS)
+    state = _play(state, registry, "p1", "veto")
+    state = _end_pause(state, registry, now=120.0)
+    assert state.decks.action_card_discard == ["veto"]
+    assert "lead_rider" in state.players["p2"].private.action_cards  # window gone: returned
+    assert state.pending_window_reopen is None
+
+
+def test_reopened_window_with_waiting_play_survives_save_and_resume(
+    registry: StaticDataRegistry, tmp_path: Path
+) -> None:
+    """Point 9: save in a reopened window with a waiting play, load it back (new store on
+    the same file) and resume - the stamp, the queued play and the clock all survive, and
+    the waiting play still resolves."""
+    from src.core.event_store import EventStore
+
+    state = _combat_held_mb(registry)
+    state = _release_hold(state, registry, now=146.0)
+    assert state.reaction_pause is not None and state.reaction_pause.reopened
+    assert [q.item_id for q in state.queued_plays] == ["s_retreat1"]
+    closes_after = state.reaction_pause.closes_after
+
+    db = tmp_path / "save.db"
+    store = EventStore(db)
+    seq = store.commit(state, "test-save")
+    store.close()
+
+    reopened_store = EventStore(db)
+    try:
+        loaded = reopened_store.load(seq)
+        assert loaded is not None and loaded.reaction_pause is not None
+        assert loaded.reaction_pause.reopened
+        assert loaded.reaction_pause.reopened_after_card_id == "mb1"
+        assert loaded.reaction_pause.closes_after == closes_after
+        assert [q.item_id for q in loaded.queued_plays] == ["s_retreat1"]
+        resumed = _end_pause(loaded, registry, now=171.0)
+        assert resumed.decks.action_card_discard == ["mb1", "s_retreat1"]
+    finally:
+        reopened_store.close()

@@ -1070,9 +1070,12 @@ def test_emphidia_own_explore_can_produce_the_tomb_and_the_purge_same_round(
     with bound_registry(pax_registry):
         relics_events.emphidia_explore_pax(state, "p1", {"params": {"planet": cultural}})
         ex = state.exploration
-        assert ex is not None and ex.current is not None
-        assert ex.current.card_id == "toe"
-        explored = exploration.resolve(state, pax_registry, "attach")
+        if ex is not None and ex.current is not None:
+            assert ex.current.card_id == "toe"
+            explored = exploration.resolve(state, pax_registry, "attach")
+        else:  # T-0906: the Tomb attached itself (single no-choice option), window finished
+            assert any(e["cardId"] == "toe" for e in state.exploration_outcomes)
+            explored = state
         assert "toe" in explored.planet_attachments.get(cultural, [])
         assert relics_events._controls_tomb(explored, "p1", {})  # noqa: SLF001
         explored.phase = Phase.STATUS

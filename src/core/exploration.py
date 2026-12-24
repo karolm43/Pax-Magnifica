@@ -13,6 +13,7 @@ komponentów (``registry.catalog``); tu modelujemy tylko ich skutki. Zakres: tal
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 
@@ -41,6 +42,7 @@ from src.core.game_state import (
     ProductionGrant,
     RevealedCard,
     SystemState,
+    WindowType,
 )
 from src.core.messages import UNKNOWN_PLAYER_MESSAGE
 from src.core.production import reinforcements_left
@@ -355,6 +357,7 @@ _Options = Options
 _Apply = Apply
 
 _SKIP = ExploreOption("skip", "Decline")
+MANUAL_OPTION = "manual"  # the God-Mode "resolve by hand" option - never auto-resolved (T-0906)
 
 
 def _gap(state: GameState, player_id: str) -> int:
@@ -1181,7 +1184,7 @@ def options_for(
                 )
             ]
         return [
-            ExploreOption("manual", "Place the token by hand (God-Mode); the card is purged")
+            ExploreOption(MANUAL_OPTION, "Place the token by hand (God-Mode); the card is purged")
         ]
     options, _ = _instant_handler(registry, card)
     if options is not None:
@@ -1189,7 +1192,7 @@ def options_for(
     if _replaced(registry, cur.card_id):
         # An uncoded PAX card is inert, not a manual official resolution (user decision).
         return [ExploreOption("inert", "No effect yet (this PAX card is not implemented)")]
-    return [ExploreOption("manual", "Resolve by hand"), _SKIP]
+    return [ExploreOption(MANUAL_OPTION, "Resolve by hand"), _SKIP]
 
 
 # ------------------------------------------------------------------------------- przepływ
@@ -1203,14 +1206,109 @@ def extra_draw_allowed(state: GameState, player_id: str, planet: str) -> bool:
     )
 
 
+_MAY = re.compile(r"\bmay\b", re.IGNORECASE)
+
+
+def _only_option(state: GameState, registry: StaticDataRegistry) -> str | None:
+    """The one option of a revealed card with nothing to choose (UI_DECISIONS (g); T-0906 - the
+    bot goes through the same core functions, so it sees the same path), else ``None``.
+
+    Exactly one ENABLED option, without parameters and without a "may" on the card, is no
+    decision. A skip next to an effect is a choice (two options), as is any parameter (a pool,
+    a side, a planet) or a disabled-only list. The ``manual`` (God-Mode) option never counts:
+    placing that token by hand is the point of it.
+    """
+    ex = state.exploration
+    if ex is None or ex.current is None or ex.current.candidates:
+        return None
+    options = [o for o in options_for(state, registry) if o.enabled]
+    if len(options) != 1 or options[0].params or options[0].id == MANUAL_OPTION:
+        return None
+    card = _card_def(registry, ex.current.card_id)
+    if _MAY.search(" ".join([*(card.texts or {}).values(), card.notes or ""])):
+        return None
+    return options[0].id
+
+
+def _nothing_owed(state: GameState) -> bool:
+    """The ONE condition for everything an exploration does without the player's click (reveal
+    the next card, resolve a card without a choice): nothing else is open or owed (T-0906).
+
+    Offers that themselves wait for this exploration ("after you gain control",
+    ``triggers.waits_for_exploration``) do not hold it back - each would wait for the other.
+    In a REACTION window only the current responder can answer, so only their offers count; when
+    they have none left (their last one is resolving now and explores) the others' come next.
+    ``pending_strategy`` does not hold it back either: during the tactical action of Warfare it
+    stays open until that action ends, and the action waits for its exploration.
+    """
+    if (
+        state.production_grant is not None
+        or state.held_play is not None
+        or state.reaction_pause is not None
+    ):
+        return False
+    offers = state.pending_offers
+    window = state.pending_window
+    if window is not None:
+        if window.window_type is not WindowType.REACTION:
+            return False
+        offers = [o for o in offers if o.player_id == window.current_responder] or offers
+    return all(triggers.waits_for_exploration(state, offer) for offer in offers)
+
+
+def draws_itself(state: GameState, registry: StaticDataRegistry) -> bool:
+    """Whether the next card has no choice before it: the last frontier token, or one planet
+    left, one trait, no extra card (Distant Suns). Anything else is the player's own draw."""
+    ex = _exp(state)
+    if ex.current is not None:
+        return False
+    if ex.frontier_queue:
+        return len(ex.frontier_queue) == 1
+    if len(ex.queue) != 1:
+        return False
+    planet = ex.queue[0]
+    return len(planet_traits(registry, planet, state)) == 1 and not extra_draw_allowed(
+        state, ex.player_id, planet
+    )
+
+
 def _auto(state: GameState, registry: StaticDataRegistry) -> None:
     """Dobiera kartę sama, gdy nie ma żadnego wyboru (jedna planeta, jedna cecha, bez Distant
-    Suns - dodatkowa karta to decyzja gracza przed ujawnieniem)."""
-    ex = _exp(state)
-    if ex.current is None and len(ex.queue) == 1:
-        traits = planet_traits(registry, ex.queue[0], state)
-        if len(traits) == 1 and not extra_draw_allowed(state, ex.player_id, ex.queue[0]):
-            _draw_for(state, registry, ex.queue[0], traits[0])
+    Suns - dodatkowa karta to decyzja gracza przed ujawnieniem); rozwiązuje kartę bez wyboru
+    sama i zamyka eksplorację, gdy nie zostało nic do zdecydowania (T-0906).
+
+    The last waiting frontier token opens by itself as well (``draws_itself``). Both the draw and
+    the resolution happen only while ``_nothing_owed`` holds; a planet, token or card held back
+    here, and whatever is left after this one card, goes on in ``step_settle``."""
+    if _nothing_owed(state) and draws_itself(state, registry):
+        ex = _exp(state)
+        if ex.frontier_queue:
+            _open_frontier(state, registry, ex.frontier_queue[0])
+        else:
+            planet = ex.queue[0]
+            _draw_for(state, registry, planet, planet_traits(registry, planet, state)[0])
+    # Asked again: gaining the planet right before its draw may have opened an offer.
+    option = _only_option(state, registry)
+    if option is not None and _nothing_owed(state):
+        state.adopt(resolve(state, registry, option))
+    _finish_when_empty(state)
+
+
+def _finish_when_empty(state: GameState) -> None:
+    """Ends an exploration with nothing left to reveal (MUTATES ``state``).
+
+    On purpose also over other open decisions (an offer after the last planet, a window): they
+    carry their own context and need no exploration, while an exploration kept open would hold
+    back the capacity check (``limits.enforce_limits``). Only its own card's production waits."""
+    ex = state.exploration
+    if (
+        ex is not None
+        and ex.current is None
+        and not ex.queue
+        and not ex.frontier_queue
+        and state.production_grant is None
+    ):
+        state.adopt(finish(state))
 
 
 def _require_no_grant(state: GameState) -> None:
@@ -1489,6 +1587,7 @@ def draw(
             {"planet": planet, "extra": True},
         )
     _draw_for(new_state, registry, planet, deck, extra)
+    _auto(new_state, registry)  # T-0906: a card with nothing to choose resolves itself
     return new_state
 
 
@@ -1506,6 +1605,9 @@ def choose(state: GameState, card_id: str) -> GameState:
     discard_cards(new_state, new_cur.deck, [c for c in new_cur.candidates if c != card_id])
     new_cur.card_id = card_id
     new_cur.candidates = []
+    registry = rules_hooks.bound_registry()
+    if registry is not None:
+        _auto(new_state, registry)  # T-0906: the chosen card may leave nothing to decide
     return new_state
 
 
@@ -1536,7 +1638,7 @@ def resolve(
     new_cur = new_ex.current
     assert new_cur is not None
     card = _card_def(registry, new_cur.card_id)
-    card_position = new_ex.position  # the DMZ's own system: _auto may move on to the next planet
+    card_position = new_ex.position
     kind = (card.resolution or "").lower()
 
     if kind == "attach":
@@ -1567,19 +1669,31 @@ def resolve(
             )
             fate = "discarded"
 
-    new_ex.log.append(
+    outcome = {
+        "planet": new_cur.planet,
+        "deck": new_cur.deck,
+        "cardId": new_cur.card_id,
+        "name": card.name,
+        "option": option_id,
+        "summary": summary,
+        "fate": fate,
+    }
+    new_ex.log.append(outcome)
+    # T-0906 attempt 2: the same resolution also lands in the GameState-level outcomes, which
+    # survive ``finish`` - ``core/activity`` reads them when the window is already gone in the
+    # same commit (a self-resolved card). Public facts only (see ``GameState``).
+    new_state.exploration_outcome_seq += 1
+    new_state.exploration_outcomes = [
+        *new_state.exploration_outcomes[-29:],
         {
-            "planet": new_cur.planet,
-            "deck": new_cur.deck,
-            "cardId": new_cur.card_id,
-            "name": card.name,
-            "option": option_id,
-            "summary": summary,
-            "fate": fate,
-        }
-    )
+            **outcome,
+            "seq": new_state.exploration_outcome_seq,
+            "player": new_ex.player_id,
+            "position": new_ex.position,
+        },
+    ]
     new_ex.current = None
-    _next_frontier(new_state, registry, new_ex)
+    _next_frontier(new_state, new_ex)
     if new_cur.planet:
         # „Po zbadaniu planety” (hooki frakcji/kart); frontier nie ma planety, więc nie emituje.
         explored = {"player": new_ex.player_id, "planet": new_cur.planet, "deck": new_cur.deck,
@@ -1590,7 +1704,6 @@ def resolve(
             new_ex.deferred_explored = [*new_ex.deferred_explored, explored]
         else:
             _fire_explored(new_state, explored)
-    _auto(new_state, registry)
     if (
         kind == "attach"
         and card.attachment_id == "dmz"
@@ -1600,18 +1713,23 @@ def resolve(
         from src.core import capacity  # lokalnie: capacity jest wyżej w zależnościach
 
         new_state = capacity.open_capacity_check(new_state, registry, card_position)
+    # The next card is NOT revealed here: what this one opened ("after you explore" offers, the
+    # excess removal, a reaction pause) comes first, and ``step_settle`` goes on after it.
+    _finish_when_empty(new_state)
     return new_state
 
 
 FRONTIER_ORDER_DECISION = "frontier_order"
 
 
-def _next_frontier(state: GameState, registry: StaticDataRegistry, ex: ExplorationState) -> None:
-    """Opens the next queued frontier token (Multiverse Shift, RULES.md 62.20) - MUTATES ``state``.
+def _next_frontier(state: GameState, ex: ExplorationState) -> None:
+    """Prepares the next queued frontier token (Multiverse Shift, RULES.md 62.20) - MUTATES
+    ``state``.
 
     Tokens that left meanwhile (an earlier card removed them) are skipped. With 2+ tokens left
     the PLAYER picks the next one on the map (R_exploration rules-reference/2.4: they choose the
-    order) - a mandatory ``COMPONENT_DECISION`` (``hooks/explores.frontier_order``)."""
+    order) - a mandatory ``COMPONENT_DECISION`` (``hooks/explores.frontier_order``). The last
+    token has no choice before it (``draws_itself``)."""
     if ex.current is not None:
         return
     ex.frontier_queue = [
@@ -1623,22 +1741,24 @@ def _next_frontier(state: GameState, registry: StaticDataRegistry, ex: Explorati
             state, GameEvent.COMPONENT_DECISION, Moment.AFTER, subject=ex.player_id,
             ctx={"player": ex.player_id, "decision": FRONTIER_ORDER_DECISION},
         )
-    elif ex.frontier_queue:
-        explore_next_frontier(state, registry, ex.frontier_queue[0])
 
 
 def queue_frontiers(
     state: GameState, registry: StaticDataRegistry, player_id: str, positions: list[str]
 ) -> None:
-    """Explores several frontier tokens one after another (MUTATES ``state``): one token opens
-    at once, several wait for the player's choice of order (``_next_frontier``)."""
+    """Explores several frontier tokens one after another (MUTATES ``state``): several wait for
+    the player's choice of order (``_next_frontier``), the last one opens by itself (``_auto``).
+
+    A token may wait: while something else is open or owed (``_nothing_owed``) it stays in
+    ``frontier_queue`` with its token on the map, and ``step_settle`` opens it later."""
     if not positions:
         return
     if state.exploration is None:
         state.exploration = ExplorationState(player_id=player_id, position=positions[0])
     ex = state.exploration
     ex.frontier_queue = [*ex.frontier_queue, *(p for p in positions if p not in ex.frontier_queue)]
-    _next_frontier(state, registry, ex)
+    _next_frontier(state, ex)
+    _auto(state, registry)
 
 
 def explore_next_frontier(state: GameState, registry: StaticDataRegistry, position: str) -> None:
@@ -1652,7 +1772,16 @@ def explore_next_frontier(state: GameState, registry: StaticDataRegistry, positi
         raise ValueError("Resolve the revealed exploration card first.")
     if position not in ex.frontier_queue:
         raise ValueError("Choose a system whose frontier token waits to be explored.")
+    _open_frontier(state, registry, position)
+    _auto(state, registry)  # T-0906: same no-choice resolution as a planet card
+
+
+def _open_frontier(state: GameState, registry: StaticDataRegistry, position: str) -> None:
+    ex = _exp(state)
     ex.frontier_queue = [p for p in ex.frontier_queue if p != position]
+    system = state.systems.get(position)
+    if system is None or not system.frontier_token:
+        return  # the token left while its exploration waited
     ex.position = position
     exploration_frontier.start_frontier(state, registry, ex.player_id, position)
 
@@ -1663,10 +1792,33 @@ def _fire_explored(state: GameState, explored: dict[str, str]) -> None:
     )
 
 
-def after_grant(state: GameState) -> None:
-    """Koniec produkcji z karty eksploracji: odroczone „po eksploracji planety” (MUTUJE ``state``).
+def ready_to_resume(state: GameState, registry: StaticDataRegistry) -> bool:
+    """Whether a waiting exploration goes on by itself now (T-0906): its last card is resolved,
+    or nothing else is owed (``_nothing_owed``) and the revealed card has nothing to choose or
+    the next one has no choice before it."""
+    ex = state.exploration
+    if ex is None:
+        return False
+    if ex.current is None and not ex.queue and not ex.frontier_queue:
+        return state.production_grant is None  # just ends (``_finish_when_empty``)
+    return _nothing_owed(state) and (
+        _only_option(state, registry) is not None or draws_itself(state, registry)
+    )
 
-    Woła ``production`` (produkcja z grantu albo rezygnacja), gdy grant zniknął."""
+
+def resume(state: GameState, registry: StaticDataRegistry) -> GameState:
+    """Continue an exploration that is ``ready_to_resume`` (new state). The one caller is
+    ``step_settle``, after the rules of every step."""
+    new_state = state.clone()
+    _auto(new_state, registry)
+    return new_state
+
+
+def after_grant(state: GameState) -> None:
+    """A card-granted production ended: the deferred "planet explored" events (MUTATES ``state``).
+
+    Called by ``production`` (produced or skipped) once the grant is gone. The next card
+    is not drawn here but by ``resume``, after the limits and offers of the production."""
     ex = state.exploration
     if ex is None or not ex.deferred_explored or state.production_grant is not None:
         return
