@@ -93,6 +93,32 @@ class ConnectionManager:
                 pass
             self.disconnect(websocket)
 
+    def player_ids(self) -> frozenset[str]:
+        """Player ids with a live socket (spectators and the bot runner excluded).
+
+        The ONE presence source for the disconnect hand-over (RULES 65.10): read fresh at
+        every settle, so a socket whose identity a revalidation changed counts for its new
+        seat with no extra hook. While the registry is stale (a rotation/kick may be
+        waiting), each stored identity is re-resolved through ``_identity_for`` — pure:
+        closes nothing and does not clear the stale flag, so a revoked link never counts
+        as present even before the next revalidation sweep runs.
+        """
+        ids: set[str] = set()
+        for connection in self._connections.values():
+            identity = (
+                self._identity_for(connection)
+                if self._stale and self._resolve is not None
+                else connection.identity
+            )
+            if (
+                identity is not None
+                and identity.player_id is not None
+                and not identity.spectator
+                and not identity.bot
+            ):
+                ids.add(identity.player_id)
+        return frozenset(ids)
+
     def has_player(self, player_id: str) -> bool:
         """Whether any live connection carries ``player_id`` (a remount still online)."""
         return any(
@@ -115,17 +141,28 @@ class ConnectionManager:
         """
         if self._resolve is None:
             return
-        self._stale = False
+        # Phase 1 (no awaits): resolve EVERY connection first — remap changed identities,
+        # take dropped ones out of the registry, and only then clear the stale flag. A slow
+        # close in phase 2 can therefore never leave a revoked socket carrying its old
+        # identity under a cleared flag (player_ids would trust it).
+        dropped: list[WebSocket] = []
         for websocket, connection in list(self._connections.items()):
             identity = self._identity_for(connection)
             if identity is None:
                 self.disconnect(websocket)
-                await _close(websocket, code=4401)
+                dropped.append(websocket)
                 continue
             if identity != connection.identity:
                 self._connections[websocket] = _Connection(
                     identity=identity, token=connection.token, local=connection.local
                 )
+        self._stale = False
+        # Phase 2: close the dropped sockets one by one; a failing close never stops others.
+        for websocket in dropped:
+            try:
+                await _close(websocket, code=4401)
+            except Exception:  # noqa: BLE001 - one broken socket must not stop the rest
+                pass
 
     async def revalidate_if_stale(self) -> None:
         """Rewalidacja tylko po zmianie rejestru miejsc (tanie w środku broadcastu)."""

@@ -47,7 +47,7 @@ Lean still matters: every extra line must be read, tested, and maintained later.
 ## 1. Understand first
 
 - Inspect the diff (`git diff`, `git diff --staged`, or the files/ticket given).
-- Read the connected code, not only the diff: callers of every changed function (`graphify affected <symbol>` or `Select-String`/`rg`), the functions it calls, the tests, and the ticket/spec (`docs/tickets/T-xxxx.md`, `docs/plans/`).
+- Read the connected code, not only the diff: callers of every changed function (`graphify affected <symbol>`, `grep` tool, or `Select-String`; `rg` is not in PATH), the functions it calls, the tests, and the ticket/spec (`docs/tickets/T-xxxx.md`, `docs/plans/`).
 - Trace the real flow: state in -> `core/` / `api/` / `frontend/` -> state out.
 - When a signature, return value, or behaviour changes, check every caller across the codebase.
 - Assumed load: one local/LAN FastAPI + SQLite + React host serving 1–8 players/bots, plus deterministic `core/` simulations and `tests/engine/` bot runs.

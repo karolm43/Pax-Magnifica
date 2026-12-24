@@ -13,7 +13,8 @@ i tylko dopóki cofnięcie niczego nie zdradza ani nie odbiera innym:
   jednostek...) - tego gracz nie cofa sam;
 * krok nie otworzył pauzy ochronnej ani nie trafił w trwającą (inni mogą właśnie reagować).
 
-Solo (``bot_seat.human_seat_count(state) < 2``; user decision 2026-12-23): one Undo returns to
+Solo (``bot_seat.person_seat_count(state) < 2`` — a covered seat still counts as a person,
+RULES 65.10; user decision 2026-12-23): one Undo returns to
 the state before the player's own last step and takes back the bot moves and the end of the turn
 that came after it. The first dice roll, draw, played card, phase change or still-open pause on
 the way stops it - the anti-cheat stops of hold-rewind do not loosen. In network play only the
@@ -38,7 +39,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from src.core import bot_seat, hold_rewind
+from src.core import bot_seat, hold_rewind, settle_labels
 from src.core.game_state import GameState
 from src.core.messages import UNKNOWN_PLAYER_MESSAGE
 
@@ -171,16 +172,28 @@ def _is_bot_seat(state: GameState, player_id: str | None) -> bool:
     return bot_seat.is_bot_seat(player)
 
 
-def _solo_crossing_reason(prev: GameState, step: Step, current: GameState) -> str | None:
+def _own_step(step: Step, player_id: str) -> bool:
+    """Did ``player_id`` make this step AS THE PERSON (RULES 65.10)?
+
+    Judged by the state AT that step: the covering bot's steps carry the person's author but
+    the step's own state shows the seat covered (a BOT), so they are never the person's own.
+    """
+    if step.author != player_id:
+        return False
+    return not bot_seat.covered(step.state.players.get(player_id))
+
+
+def _solo_crossing_reason(prev: GameState, step: Step) -> str | None:
     """Why a solo Undo may NOT cross this intervening step (``None`` = it may).
 
     Crossable: ordinary bot moves and system/settle steps (author ``None``) that are clean under
     ``hold_rewind.is_irreversible_step``. Hard-blocked labels (god-mode, replace, hold-rewind,
-    setup) never cross; a step by anyone who is not a bot seat is another player's step.
+    setup) never cross; a step by anyone who was not a bot seat AT THAT STEP is another
+    player's step (a human step of p2 before p2's cover never becomes a bot step).
     """
     if step.label.startswith(_HARD_BLOCKED_PREFIXES):
         return "The last change was not one of your moves"
-    if step.author is not None and not _is_bot_seat(current, step.author):
+    if step.author is not None and not _is_bot_seat(step.state, step.author):
         return "Another player has acted since"
     return hold_rewind.is_irreversible_step(prev, step.state)
 
@@ -210,7 +223,7 @@ def undo_target(
         return UndoTarget(None, reason="A played card is waiting for a response")
     if current.reaction_pause is not None:
         return UndoTarget(None, reason="Other players may be reacting")
-    solo = bot_seat.human_seat_count(current) < 2
+    solo = bot_seat.person_seat_count(current) < 2
     segment_cache: dict[int, bool] = {}
 
     def segment_empty_at(snapshot_index: int) -> bool:
@@ -241,6 +254,15 @@ def undo_target(
                 return UndoTarget(None, reason="Another player has acted since")
             index -= 1
             continue
+        if step.label.startswith(
+            (settle_labels.SEAT_COVERED_PREFIX, settle_labels.SEAT_RETURNED_PREFIX)
+        ):
+            # Connection bookkeeping (65.10): another seat's cover/return blocks nobody. My
+            # OWN return is a wall — the steps before it were played by a bot, not by me.
+            if step.label == settle_labels.seat_returned_label(player_id):
+                return UndoTarget(None, reason=settle_labels.SEAT_RETURN_WALL_REASON)
+            index -= 1
+            continue
         if segment_empty_at(index - 1):
             # Inside a window that closed without a play. Only the pause clause lifts:
             # every anti-cheat stop of this step still blocks (a settle can resume a combat
@@ -248,7 +270,7 @@ def undo_target(
             reason = hold_rewind.is_irreversible_step(chain[index - 1].state, step.state)
             if reason is not None and reason != hold_rewind.PAUSE_REASON:
                 return UndoTarget(None, reason=reason)
-            if step.author == player_id:
+            if _own_step(step, player_id):
                 if not _is_pause_bookkeeping(step.label):
                     anchor = index  # own real step inside the window: the anchor
                     break
@@ -266,21 +288,25 @@ def undo_target(
                     return UndoTarget(None, reason="Another player has acted since")
                 index -= 1
                 continue
-            if step.author is not None and not _is_bot_seat(current, step.author):
+            if step.author is not None and not _is_bot_seat(step.state, step.author):
                 return UndoTarget(None, reason="Another player has acted since")
-            if _is_bot_seat(current, step.author) and not _is_pause_bookkeeping(step.label):
+            if _is_bot_seat(step.state, step.author) and not _is_pause_bookkeeping(step.label):
                 bot_moves += 1
             index -= 1
             continue
-        if step.author == player_id:
+        if _own_step(step, player_id):
             anchor = index
             break
-        if not solo:
+        if step.author == player_id:
+            # My own covering bot made this step (author = me, state at the step = covered).
+            if not solo:
+                return UndoTarget(None, reason="A bot is playing your seat")
+        elif not solo:
             return UndoTarget(None, reason="Another player has acted since")
-        reason = _solo_crossing_reason(chain[index - 1].state, step, current)
+        reason = _solo_crossing_reason(chain[index - 1].state, step)
         if reason is not None:
             return UndoTarget(None, reason=reason)
-        if _is_bot_seat(current, step.author):
+        if _is_bot_seat(step.state, step.author):
             bot_moves += 1
         index -= 1
     if anchor is None:
@@ -337,5 +363,8 @@ def undo(
             break
     assert restored is not None  # the target came from this chain
     restored.clock = chain[-1].state.clock.model_copy(deep=True)
+    # RULES 65.10: the cover belongs to the connection, not the history — rewinding across a
+    # cover (or a return) must neither bring it back nor remove it.
+    bot_seat.preserve_covers(restored, chain[-1].state)
     label = f"{UNDO_LABEL_PREFIX}:{player_id}:{target.label}"
     return restored, target.seq, label

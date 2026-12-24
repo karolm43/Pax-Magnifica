@@ -32,6 +32,7 @@ from fastapi import HTTPException, Request
 
 from src.api.connection_manager import ConnectionManager
 from src.api.saves import SaveManager
+from src.api.seat_takeover import SeatTakeover
 from src.api.seats import SeatRegistry
 from src.api.serializers import build_map_view
 from src.api.state_service import StateService
@@ -128,6 +129,9 @@ class AppContext:
         self._restore_grid = restore_grid
         self.save_name: str | None = None
         self.manager = manager
+        # Disconnect hand-over (RULES 65.10, T-0840): per-table presence + grace clocks,
+        # fed by the WebSocket hooks in ``app.py`` and settled under the game lock.
+        self.seat_takeover = SeatTakeover()
         # Random id of this server process (lobby browser, RULES.md 44.5b): stable while it
         # runs, so a scan can drop its own reply. Not a token — it never grants access.
         self.server_id = secrets.token_hex(8)
@@ -292,6 +296,7 @@ class AppContext:
         if self.saves is None:
             if state is not None:
                 self.service.commit_many([(state, label)], meta=meta)
+                self.seat_takeover.reset()
             if grid is not None:
                 self._grid = grid
                 self._grid_cache = None
@@ -307,6 +312,7 @@ class AppContext:
             path.unlink(missing_ok=True)  # porzucony, niedokończony plik nie trafia do listy
             raise
         previous.close()
+        self.seat_takeover.reset()
         self.save_name = path.name
         # Lobby już jest w nowym pliku (meta w tej samej transakcji); ponowny zapis tylko ogłasza
         # zmianę (``on_change`` → rewalidacja socketów, RULES.md 44.2), tak jak przed refaktorem.
@@ -360,8 +366,12 @@ class AppContext:
             store.get_meta(SEATS_META_KEY),
             game_in_progress=bool(self.service.current_state().players),
         )
+        # The loaded save may seat different tokens under the live sockets: their stored
+        # identities are stale from here (seats.load only fires on_change when it persists).
+        self.manager.mark_stale()
         if self.seats.network != network:
             self.seats.set_network(network)
+        self.seat_takeover.reset()
 
     def _restamp_loaded_windows(self, store: EventStore) -> None:
         """Re-open a loaded reaction pause / held play at ``now`` (sweep server, T-0500).

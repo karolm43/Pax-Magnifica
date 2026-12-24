@@ -51,6 +51,8 @@ export type ActivityAction =
   | "round.start"
   | "scoring.finish"
   | "scoring.redistribute"
+  | "seat_covered_by_bot"
+  | "seat_returned"
   | "setup.faction"
   | "setup.home"
   | "spacecannon.fire"
@@ -347,6 +349,8 @@ export const ACTIVITY_ACTIONS = [
   "round.start",
   "scoring.finish",
   "scoring.redistribute",
+  "seat_covered_by_bot",
+  "seat_returned",
   "setup.faction",
   "setup.home",
   "spacecannon.fire",

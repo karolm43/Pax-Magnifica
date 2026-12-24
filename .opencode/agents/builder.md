@@ -61,8 +61,7 @@ you do not widen scope.
 # Before the first edit
 
 1. Read the ticket path you were given. It is the spec.
-2. Read the parts of `AGENTS.md` that the ticket touches: layers, central points,
-   QA commands, commit discipline.
+2. Follow `AGENTS.md` (already loaded in context; re-read only the relevant section if in a worktree without it).
 3. Read the ticket's `## Context`: the rules section, the rulings cited, the existing `file:line` anchors, and the guards. Do not re-read the whole repo; only invoke `explore` if a symbol listed in `## Context` moved.
 4. If something is missing — an unsourced rule, conflicting rulings, two possible components, an
    ambiguous acceptance criterion — set `status: blocked`, write `## Question` with the exact
@@ -102,13 +101,14 @@ a source.
 # Tool batching & output hygiene
 
 - Put independent searches, reads, and edits to different files in the same turn.
-- Locate first (`graphify`, `rg`/`Select-String`), then read only needed line ranges once; never re-read ranges already in context.
+- Locate first (`graphify`, `grep` tool, or PowerShell `Select-String`; `rg` is not installed in PATH), then read only needed line ranges once; never re-read ranges already in context.
 - Make all changes to a file in one edit call when possible, and reuse existing helpers/central points before writing new code.
 - Keep tool output compact (`-q`, `| Select-Object -Last 30`, failure grep) without cutting off the failing line.
 - Verify once after edits and do not re-run passing tests or revise passing code (beyond the mandatory anti-vacuity check below).
 
 # Tests and QA
 
+- Work in vertical red-green slices at the agreed public seam (one failing test -> minimal code -> green -> next test) rather than bulk-writing tests up front.
 - Add or extend the exact test files named in the ticket. Cover the acceptance
   criteria in `## Done when`, not just the happy path.
 - Run the commands in `## QA`. Capture the real output. Never write "tests pass"

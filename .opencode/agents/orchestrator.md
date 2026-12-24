@@ -94,6 +94,7 @@ Hard boundary: **you never write or edit application code** (`src/`, `frontend/`
      2. Update `## Active Queue` in `docs/tickets/QUEUE.md` (`done`).
      3. Run `scribe` to append a short block entry to `docs/PROGRESS.md` and draft the English commit message (when a logical block is complete, or per ticket).
      4. Commit explicit changed files (never `git add .`, never `git push`; check `git status` if a parallel chat is active).
+     5. If `docs/handoff/ACTIVE.md` described the block just closed and you are continuing immediately without `briefer`, reset `docs/handoff/ACTIVE.md` to `brak` so future sessions do not replay finished tasks.
    - **Immediately move to the next runnable ticket in `QUEUE.md`.** Do **not** stop after one ticket to ask the user "should I continue?".
 
 6. **Batch run, once per step:** when all tickets of a step in `## Order` of `QUEUE.md` are `done`, run `uv run pytest -q -n auto --dist worksteal` once, in the background, with no other test run beside it (skip it when the step changed only `frontend/` or docs). This is the only full pytest run. Red: send it to the ticket of that step whose files it covers, or write a fix ticket; close the next step only after it is green. Never ask a worker for the full suite.
@@ -119,4 +120,4 @@ Include only essential info about what you are doing / just finished:
 # Handoff & context hygiene
 
 - Keep your context lean: let `reviewer` read large diffs; inspect `git diff --stat` and flagged hunks only.
-- On block close (or pause >10 min): have `briefer` update `docs/handoff/ACTIVE.md` (or set `brak` when completely done) and recommend starting the next block in a fresh session.
+- On block close (or pause >10 min): have `briefer` overwrite `docs/handoff/ACTIVE.md` (or reset it to `brak` when the queue/block is done) and recommend starting the next block in a fresh session.
