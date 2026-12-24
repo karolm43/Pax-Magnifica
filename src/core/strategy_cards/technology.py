@@ -250,6 +250,7 @@ def research_view(
     """
     player = state.players[player_id]
     discount = technology.research_discount(state, player_id)
+    relic_skips = technology.ignore_prerequisite_relics(state, player_id)
     return {
         "tree": technology.tree_view(state, registry, player_id),
         "owned_colors": dict(technology.owned_colors(state, registry, player_id)),
@@ -268,7 +269,24 @@ def research_view(
         },
         "aida": technology.aida_ready(state, player_id),
         # Gotowe relikty ignorujące 1 prerekwizyt (Prophet's Tears) - skip ``relic:<id>``.
-        "relic_skips": technology.ignore_prerequisite_relics(state, player_id),
+        "relic_skips": relic_skips,
+        # Relics whose ignore is PASSIVE and never exhausts (PAX Prophet's Tears, PERMIT
+        # ``technology.ignore_prerequisite_passive``): the second research of one window may
+        # use them again, unlike an official relic exhausted by the first skip.
+        "passive_relic_skips": [
+            relic_id
+            for relic_id in relic_skips
+            if rules_hooks.permits(
+                rules_hooks.POINT_TECHNOLOGY_IGNORE_PREREQUISITE_PASSIVE,
+                state, player_id, {"relic": relic_id},
+            )
+        ],
+        # Psychoarchaeology (PERMIT ``technology.specialty_without_exhaust``): specialties do
+        # not exhaust planets, so a specialty planet spent on the first research of one window
+        # stays usable for the second.
+        "specialty_without_exhaust": rules_hooks.permits(
+            rules_hooks.POINT_TECHNOLOGY_SPECIALTY_FREE, state, player_id
+        ),
         # Brother Omar: skąd zwrócić 1 piechotę (skip ``infantry:<pozycja>|<strefa>``, RULES 62.10).
         "infantry_skips": [
             {"value": value, "label": label}

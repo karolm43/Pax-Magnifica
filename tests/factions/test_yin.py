@@ -432,6 +432,7 @@ def test_research_view_lists_every_symbol_source(registry: StaticDataRegistry) -
     state.players["p1"].leader_states = {"yincommander": "unlocked"}
 
     view = research_view(state, registry, "p1", 0)
+    assert view["specialty_without_exhaust"] is False
     assert view["owned_colors"] == {"BIOTIC": 1}  # Omar does NOT count as a technology
     biotic = view["symbol_sources"]["BIOTIC"]
     assert {"kind": "technology", "id": "dxa", "name": registry.technologies["dxa"].name} in biotic
@@ -456,6 +457,7 @@ def test_research_view_lists_every_symbol_source(registry: StaticDataRegistry) -
     # Psychoarchaeology: exhausted planets give their specialty, so it counts as usable.
     state.players["p1"].technologies = [*state.players["p1"].technologies, "pa"]
     view = research_view(state, registry, "p1", 0)
+    assert view["specialty_without_exhaust"] is True
     tired = [s for s in view["symbol_sources"]["BIOTIC"] if s["id"] == tired_biotic]
     assert tired and all(s["usable"] is True for s in tired)
 
@@ -483,6 +485,36 @@ def test_exhausted_two_specialty_planet_listed_twice_not_usable(
     for color in ("WARFARE", "CYBERNETIC"):
         entries = [s for s in view["symbol_sources"][color] if s["id"] == two_specs]
         assert len(entries) == 1 and entries[0]["usable"] is True
+
+
+def test_psychoarchaeology_same_specialty_planet_covers_both_researches(
+    registry: StaticDataRegistry,
+) -> None:
+    """Through the engine: with Psychoarchaeology the SAME specialty planet covers a missing
+    symbol in the first research and again in the second - it is never exhausted."""
+    from collections import Counter
+
+    state = _state(registry)
+    planet = _specialty_planets(registry, ("BIOTIC",), 1)[0]
+    state.systems["101"].planet_owners[planet] = "p1"
+    state.players["p1"].technologies = ["pa"]  # Psychoarchaeology
+
+    def one_missing_biotic() -> str:
+        owned = set(state.players["p1"].technologies)
+        for tech in technology.tech_pool(state, registry, "p1").values():
+            if tech.id not in owned and technology.missing_prerequisites(
+                state, registry, "p1", tech
+            ) == Counter({"BIOTIC": 1}):
+                return tech.id
+        raise AssertionError("no technology with exactly one missing BIOTIC prerequisite")
+
+    for _ in range(2):
+        tech_id = one_missing_biotic()
+        plan = technology.plan_research(state, registry, "p1", tech_id, [planet])
+        assert plan.exhaust_planets == (planet,)
+        technology.apply_research(state, "p1", plan)
+        assert tech_id in state.players["p1"].technologies
+        assert planet not in state.players["p1"].exhausted_planets
 
 
 def test_dissemination_cala_plansza_nie_tylko_systemy_z_jednostkami(

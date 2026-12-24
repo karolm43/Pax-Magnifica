@@ -918,6 +918,23 @@ def test_prophets_tears_pax_passive_ignores_prerequisite_without_exhausting_twic
         rules_hooks.bind_registry(None)
 
 
+def test_pax_prophets_tears_is_a_passive_relic_skip_in_the_research_view(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The view flags the PAX Tears as passive, so the second research of one window may
+    offer its ignore again (the official card exhausts and is not flagged)."""
+    from src.core.strategy_cards.technology import research_view
+
+    rules_hooks.bind_registry(pax_registry)
+    try:
+        state = _tears_passive_setup(GameState(), pax_registry)
+        view = research_view(state, pax_registry, "p1", 0)
+        assert "prophetstears" in view["relic_skips"]
+        assert view["passive_relic_skips"] == ["prophetstears"]
+    finally:
+        rules_hooks.bind_registry(None)
+
+
 def test_prophets_tears_pax_passive_draws_twice_without_exhausting(
     pax_registry: StaticDataRegistry,
 ) -> None:

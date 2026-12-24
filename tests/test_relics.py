@@ -1340,6 +1340,20 @@ def test_prophets_tears_ignores_one_prerequisite(registry: StaticDataRegistry) -
         technology.plan_research(state, registry, "p1", other.id, ["relic:prophetstears"])
 
 
+def test_official_prophets_tears_is_not_a_passive_relic_skip(
+    registry: StaticDataRegistry,
+) -> None:
+    """The research view lists the official Tears as a relic skip but NOT as passive: using
+    it exhausts the card, so a second research in one window must not offer it again."""
+    from src.core.strategy_cards.technology import research_view
+
+    state = _state(registry, ["prophetstears"])
+    view = research_view(state, registry, "p1", 0)
+    assert "prophetstears" in view["relic_skips"]
+    assert view["passive_relic_skips"] == []
+    assert view["specialty_without_exhaust"] is False
+
+
 def test_quantumcore_gives_synergy_for_all_colors(registry: StaticDataRegistry) -> None:
     state = _state(registry, [])
     assert technology.synergy(state, registry, "p1") is None

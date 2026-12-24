@@ -1,174 +1,91 @@
 /*
- * OKNO BADANIA TECHNOLOGII (RULES.md 48) - pełny ekran nad mapą, ten sam język co okno
- * produkcji: ciemne panele, cienkie ramki, kolor gracza w --att-rgb, kolor technologii w --tc
- * (składowe RGB oddzielone SPACJAMI - wymóg `rgb(var(--x) / a)`).
- */
-/*
- * T-0564: layout (fixed overlay, top-bar / banner clearance, hand-dock reserve, centring, the one
- * outer scroll + cue) comes from the shared scene shell class (`FullscreenWindow.module.css`
- * `.sceneShell`, composed in TechnologyOverlay.tsx). This class is only the research skin of the
- * shell: never set position / display / padding / overflow / z-index here (equal specificity,
- * undefined order against the shell class).
+ * TECHNOLOGY RESEARCH (RULES.md 49, T-0878) - a scene of the battle / invasion / production family. Its edges, the
+ * band under an open banner and the reserve above the hand (`--scene-foot`) are the shared `data-keeps-hand` rule in
+ * ds/FullscreenWindow.module.css; never set position / inset / z-index on `.overlay`.
+ * The technology colour is `--tc` (RGB components separated by SPACES).
  */
 .overlay {
-  --tech-backdrop-top: var(--map-viewport-top, 0px);
+  --plate: color-mix(in srgb, var(--ds-ground) 90%, transparent);
+  --tile-h: clamp(46px, calc(4.5vh / var(--ui-scale, 1)), 66px);
+  --tile-name: clamp(13px, calc(1.28vh / var(--ui-scale, 1)), 17px);
+  --tile-note: clamp(12px, calc(0.98vh / var(--ui-scale, 1)), 14px);
   color: var(--ds-ink);
-  /* The research backdrop starts below the game's top bar (the shell keeps that band clear
-     anyway), so the top bar stays readable as context under a light dim instead of a dead band. */
-  background:
-    radial-gradient(ellipse 60% 50% at 30% 20%, rgba(56, 132, 255, 0.1), transparent 70%)
-      0 var(--tech-backdrop-top) / 100% 100% no-repeat,
-    radial-gradient(ellipse 50% 45% at 75% 70%, rgba(52, 199, 89, 0.08), transparent 70%)
-      0 var(--tech-backdrop-top) / 100% 100% no-repeat,
-    radial-gradient(ellipse 70% 60% at 50% 35%, rgb(var(--att-rgb) / 0.12), transparent 70%)
-      0 var(--tech-backdrop-top) / 100% 100% no-repeat,
-    linear-gradient(180deg, #070a13, #04060b) 0 var(--tech-backdrop-top) / 100% 100% no-repeat,
-    rgba(4, 6, 12, 0.45);
-  animation: techIn 0.25s ease-out both;
-}
-
-/*
- * T-0564 attempt 2: the window starts right under the top bar plus a short gap, instead of the
- * shell's full `--hand-dock-clear` over the free-area top (a dead ~60 px band). That gap is
- * `--hand-dock-clear - 24px` (30 px at the standard dock), so against the shell's bottom reserve
- * (`--hand-dock-clear + 12px`) the centred offset is dy = (gap - reserve) / 2 = -18 px for ANY
- * dock height, inside the audit's 24 px tolerance (windowChecks `CENTRED_TOLERANCE_PX`).
- * Under an open reaction banner the gap is 46 px: the collapsed Decisions bar sits at
- * `--banner-slot-h + 8px` (offers/AbilityPrompts.module.css `.stack`) and is ~30 px tall, so the
- * header starts 8 px under it (dy = -10 px at the standard dock).
- * The attribute raises specificity over the shell class (same pattern as the global
- * `[data-fullscreen-overlay]` reserve in styles/overlays.css).
- */
-.overlay[data-fullscreen-overlay] {
-  padding-top: max(
-    20px,
-    calc(var(--map-viewport-top, 0px) + var(--hand-dock-clear, 54px) - 24px),
-    calc(var(--banner-slot-h, 0px) + 46px)
-  );
-}
-
-/* The shell's one panel: fills the free area (basis 0, grow 1), so the header and the Research
-   dock stay on screen and the tree scrolls inside; below the min-height the shell itself scrolls
-   (its own "More below" cue). */
-.window {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  width: 100%;
-  flex: 1 0 0;
-  min-height: 360px;
+  animation: techIn var(--ds-dur-enter) var(--ds-ease-out) both;
 }
 
 @keyframes techIn {
   from {
     opacity: 0;
-    transform: scale(0.99);
-  }
-  to {
-    opacity: 1;
-    transform: none;
   }
 }
 
-/* --- Pasek --- */
-/* T-0564 attempt 2: one compact row - title (subtitle under it) takes the slack, counters and
-   actions keep their natural width. */
-.topBar {
-  display: grid;
-  grid-template-columns: minmax(180px, 1fr) auto auto;
-  align-items: center;
-  gap: 12px;
-  padding: 6px 12px;
-  border: 1px solid rgba(110, 168, 255, 0.3);
-  border-radius: 10px;
-  background: linear-gradient(180deg, rgba(18, 22, 36, 0.92), rgba(9, 12, 20, 0.86));
-}
-
-.title {
+.window {
+  position: relative;
   display: flex;
-  align-items: center;
-  gap: 10px;
-  font-family: var(--ti-font-title);
-  font-size: 16px;
-  font-weight: var(--weight-title);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: color-mix(in oklab, var(--ti-gold-hi) 14%, var(--ds-ink-hi));
-  min-width: 0;
+  flex-direction: column;
+  width: 100%;
+  flex: 1 1 0;
+  min-height: 0;
 }
 
-.titleText {
-  display: grid;
-  min-width: 0;
-  line-height: 1.2;
+.window > :not(.backdrop) {
+  position: relative;
 }
 
-.title small {
-  font-family: var(--font-text);
-  font-size: 12px;
-  font-weight: 500;
-  letter-spacing: 0.02em;
-  text-transform: none;
-  color: var(--ds-ink-lo);
+.window > header {
+  border: 1px solid var(--ds-h22);
+  border-radius: var(--ds-radius-overlay) var(--ds-radius-overlay) 0 0;
 }
 
+/* The calm, dark nebula of the painting lies behind the tree; its bright station sinks towards the right. */
+.backdrop {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--ds-radius-overlay) var(--ds-radius-overlay) 0 0;
+  background: var(--ds-ground-2) left center / cover no-repeat;
+  pointer-events: none;
+}
+
+.backdrop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, color-mix(in srgb, black 25%, transparent) 30%, color-mix(in srgb, black 60%, transparent)),
+    linear-gradient(180deg, color-mix(in srgb, black 10%, transparent) 50%, color-mix(in srgb, black 65%, transparent));
+}
+
+/* --- Heading --- */
 .topStats {
   display: flex;
   justify-content: center;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 4px 20px;
 }
 
 .stat {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 3px 9px;
-  font-size: 12px;
+  gap: 6px;
+  font-size: 14px;
   color: var(--ds-ink-lo);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.04);
 }
 
 .stat b {
+  font-size: 16px;
   color: var(--ds-ink-hi);
-  font-size: 14px;
-}
-
-.stat[data-kind="color"] {
-  border-color: rgb(var(--tc) / 0.45);
-  background: rgb(var(--tc) / 0.1);
-}
-
-.stat[data-kind="cost"] {
-  border-color: rgba(244, 200, 74, 0.5);
 }
 
 .stat[data-kind="cost"] b {
-  color: #f4c84a;
+  color: rgb(var(--ds-sig-tg));
 }
 
 .stat[data-kind="free"] b {
-  color: #86efac;
-}
-
-/* "Researched this action" as a counter chip (was a full-width notice row). */
-.stat[data-kind="researched"] {
-  color: #bbf7d0;
-  border-color: rgba(134, 239, 172, 0.4);
-  background: rgba(22, 101, 52, 0.35);
+  color: rgb(var(--ds-sig-ok));
 }
 
 .stat[data-kind="researched"] b {
-  font-size: 12.5px;
-  color: #dcfce7;
-}
-
-/* Below 1600 px the colour counters are icon + number (the icon's alt names the colour). */
-:where(:global(html[data-lw-max-1600])) .statLabel,
-:where(:global(html[data-lw-max-1600])) .playerName {
-  display: none;
+  font-size: 14px;
 }
 
 .topActions {
@@ -186,292 +103,481 @@
   color: var(--ds-ink-hi);
 }
 
-.notice {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0;
-  padding: 7px 12px;
-  font-size: 12.5px;
-  border-radius: 8px;
-  color: #bbf7d0;
-  border: 1px solid rgba(134, 239, 172, 0.4);
-  background: rgba(22, 101, 52, 0.35);
-}
-
-/* --- Przyciski --- */
-
-.tile:focus-visible,
-.stepBtn:focus-visible,
-.toggle:focus-visible {
-  outline: 2px solid #fcd34d;
-  outline-offset: 2px;
-}
-
-/* --- Siatka paneli --- */
-.grid {
+/* --- Body: the tree above the hand, the rail beside it (as wide as the column the hand leaves free, `--rc`) --- */
+.body {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(0, 2.2fr) minmax(330px, 1fr);
+  grid-template-columns: minmax(0, 1fr) calc(var(--rc, 340px) - 10px);
   grid-template-rows: minmax(0, 1fr);
   gap: 12px;
+  padding: 12px 8px 0;
+  border: 1px solid var(--ds-h22);
+  border-block: 0;
 }
 
-/* T-0564 (SC-04): no technology selected - the detail pane is a narrow hint strip and the tree
-   gets the width; it opens to the column above as soon as a tile is picked. */
-.grid[data-detail="empty"] {
-  grid-template-columns: minmax(0, 1fr) 200px;
-}
-
-/* T-0499 (PT-13): the panel is only the cut-corner frame and never scrolls itself; the
-   inner `.panelScroll` scrolls with its content padded clear of the cuts (--ti-cut at the
-   top-left and bottom-right), so breakthrough text and the UNIT UPGRADES row are never
-   sliced by a diagonal corner at any scroll position. T-0564: the frame no longer sets
-   `overflow: hidden` - the clip-path already draws the cuts, and a non-scrolling clipper on
-   the same edge as `.panelScroll` hid tiles that only the inner scroll can reveal. */
-.panel {
-  display: flex;
-  flex-direction: column;
+.middle {
   min-width: 0;
   min-height: 0;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  /* Płyta TI: ścięte rogi + bursztynowa górna krawędź (styles/tiChrome.css). */
-  border-radius: var(--ds-radius-xs);
-  border-top-color: rgb(var(--ti-gold-rgb) / 0.34);
-  clip-path: polygon(
-    var(--ti-cut) 0,
-    100% 0,
-    100% calc(100% - var(--ti-cut)),
-    calc(100% - var(--ti-cut)) 100%,
-    0 100%,
-    0 var(--ti-cut)
-  );
-  background: linear-gradient(180deg, rgba(14, 18, 30, 0.84), rgba(8, 10, 18, 0.8));
-  backdrop-filter: blur(3px);
+  display: flex;
+  flex-direction: column;
+  padding-bottom: var(--scene-foot, 0px);
 }
 
 .panelScroll {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
-  /* Base padding plus one cut width on every side: the first row clears the top-left
-     diagonal unscrolled, and the last row (breakthrough text, UNIT UPGRADES) clears the
-     bottom-right diagonal when scrolled to the end. */
-  padding: calc(12px + var(--ti-cut)) calc(14px + var(--ti-cut)) calc(16px + var(--ti-cut))
-    calc(14px + var(--ti-cut));
+  scrollbar-width: thin;
 }
 
-/* T-0564 attempt 2: a pane with a cue strip under it - the strip row sits on the bottom-right
-   cut, so the scroll box itself only needs a plain bottom padding. The top needs no cut either:
-   the side padding already keeps every row right of the top-left diagonal (x >= cut). */
-.panelScroll[data-cued] {
-  padding-top: 10px;
-  padding-bottom: 8px;
-}
-
-/* The "More below" strip (`CuedScroll`): its own row under the scroll box, never over a tile
-   (the battle centre cue, T-0494). Reserved even when empty, so reaching the end never jumps. */
+/* The "More below" strip (`CuedScroll`): its own row under the scroll box, never over a tile.
+   Reserved even when empty, so reaching the end never jumps. */
 .cueStrip {
   flex: none;
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 36px;
-  padding: 2px calc(14px + var(--ti-cut));
-  border-top: 1px solid rgb(var(--ti-gold-rgb) / 0.14);
-  background: rgba(8, 10, 18, 0.92);
+  min-height: 34px;
 }
 
-.panel h3 {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: 18px;
-  letter-spacing: 0.06em;
-  color: rgb(var(--tc, 241 243 245));
+/* The "More below" anchor on `.body` itself, for narrow mode only (where the body scrolls):
+   `display: none` wide, so the wide grid is exactly as before (no second row); shown at
+   `data-lw-max-1200` below, like the shared `.sceneCue` (zero tall, stuck to the bottom). */
+.bodyCue {
+  position: sticky;
+  bottom: 8px;
+  z-index: 3;
+  height: 0;
+  display: none;
+  justify-content: center;
+  pointer-events: none;
 }
 
-.panel h4 {
+.bodyCue > div {
+  pointer-events: auto;
+}
+
+.body h4 {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 16px 0 8px;
-  font-size: var(--text-data);
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--ds-ink-lo);
-}
-
-.empty,
-.small {
   margin: 0;
-  font-size: 12.5px;
-  color: var(--ds-ink-lo);
+  font: 600 15px/1.3 var(--ds-font-text);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ds-ink-hi);
 }
 
-/* --- Drzewo: 4 kolumny kolorów, poziomy prerekwizytów i połączenia --- */
+.notice {
+  margin: 0 0 10px;
+  padding: 9px 14px;
+  font-size: 14px;
+  color: var(--ds-ink-hi);
+  border: 1px solid rgb(var(--ds-sig-ok) / 0.5);
+  border-radius: var(--ds-radius-overlay);
+  background: var(--plate);
+}
+
+/* --- Tree: 4 colour columns, levels by number of prerequisites --- */
 .tree {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
+  gap: 10px;
 }
 
 .column {
-  display: flex;
-  flex-direction: column;
-  padding: 8px;
-  border-radius: 12px;
-  border: 1px solid rgb(var(--tc) / 0.22);
-  background: linear-gradient(180deg, rgb(var(--tc) / 0.09), rgb(var(--tc) / 0.02));
+  padding: 0 10px 10px;
+  border: 1px solid var(--ds-h22);
+  border-top: 3px solid rgb(var(--tc));
+  border-radius: var(--ds-radius-overlay);
+  background: var(--plate);
 }
 
+/* Stays in view while the tree scrolls: the symbols of the colour and, apart from them, the number of technologies. */
 .columnHead {
+  container-type: inline-size;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  margin-inline: -10px;
+  padding: 7px 12px 9px;
+  font-size: var(--tile-note);
+  color: var(--ds-ink-hi);
+  background: var(--ds-ground);
+}
+
+.headTop {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 2px 4px 8px;
-  font-family: var(--font-display);
-  font-size: 13px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: rgb(var(--tc));
+  gap: 10px;
+  min-height: 24px;
+  font: 600 var(--ds-h5)/1.2 var(--ds-font-display);
 }
 
-.columnHead b {
+.techCount {
   margin-left: auto;
-  min-width: 26px;
-  padding: 1px 8px;
-  text-align: center;
+  font: 500 var(--tile-name)/1 var(--ds-font-text);
+  color: var(--ds-ink);
+}
+
+.headRow {
+  display: flex;
+  align-items: center;
+  gap: 4px 20px;
+}
+
+.symbols {
+  flex: 0 1 auto;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 24px;
+  color: var(--ds-ink-lo);
+}
+
+/* One symbol. Many symbols in a narrow head slide over each other instead of wrapping. */
+.mark {
+  flex: 0 1 auto;
+  width: 28px;
+  min-width: 0;
+}
+
+.mark:last-child {
+  flex-shrink: 0;
+}
+
+.mark > span {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+}
+
+.mark img {
+  position: relative;
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+}
+
+/* A planet: the symbol inside a ring. */
+.mark[data-kind="planet"] > span,
+.mark[data-kind="exhausted"] > span {
+  border: 2px solid rgb(var(--tc));
+  border-radius: 50%;
+  background: var(--ds-ground);
+}
+
+.mark[data-kind="planet"] img,
+.mark[data-kind="exhausted"] img {
+  width: 13px;
+  height: 13px;
+}
+
+/* An effect: the symbol inside a diamond. */
+.mark[data-kind="effect"] > span::before {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  border: 2px solid rgb(var(--tc));
+  background: var(--ds-ground);
+  transform: rotate(45deg);
+}
+
+.mark[data-kind="effect"] img {
+  width: 11px;
+  height: 11px;
+}
+
+/* An exhausted planet: a dashed grey ring, struck through, beside its word and never in the row that counts. */
+.mark[data-kind="exhausted"] > span {
+  width: 20px;
+  height: 20px;
+  border: 1px dashed var(--ds-ink-lo);
+}
+
+.mark[data-kind="exhausted"] img {
+  width: 11px;
+  height: 11px;
+  filter: grayscale(1);
+  opacity: 0.6;
+}
+
+.mark[data-kind="exhausted"] > span::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: -3px;
+  right: -3px;
+  height: 2px;
+  margin-top: -1px;
+  background: var(--ds-ink);
+  transform: rotate(-45deg);
+}
+
+.headNotes {
+  flex: 1 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 20px;
+  color: var(--ds-ink-lo);
+}
+
+.spent,
+.synergy {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.spent .mark {
+  flex: none;
+  width: 20px;
+  margin-right: 6px;
+}
+
+.synergy {
+  gap: 5px;
+  margin-left: auto;
+}
+
+.synergy[data-active] {
+  color: var(--ds-ink-hi);
+}
+
+.synergy img {
+  width: 15px;
+  height: 15px;
+  object-fit: contain;
+}
+
+.synergy:not([data-active]) img {
+  opacity: 0.6;
+}
+
+@container (max-width: 420px) {
+  .headRow {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .headNotes {
+    flex: none;
+  }
+
+  .synergy {
+    margin-left: 0;
+  }
+}
+
+.sourceTip {
+  display: grid;
+  gap: 4px;
+  max-width: 320px;
+}
+
+/* Effects of any colour: above the scrolling tree, always in view. */
+.anyColour,
+.anyColour ul {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 24px;
+}
+
+.anyColour {
+  flex: none;
+  margin-bottom: 10px;
+  padding: 7px 12px;
   font-size: 14px;
   color: var(--ds-ink-hi);
-  border-radius: 999px;
-  border: 1px solid rgb(var(--tc) / 0.55);
-  background: rgb(var(--tc) / 0.18);
+  border: 1px solid var(--ds-h22);
+  border-radius: var(--ds-radius-overlay);
+  background: var(--plate);
 }
 
-.levelWrap {
+.anyColour ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.anyColour li {
   display: flex;
-  flex-direction: column;
-  align-items: stretch;
 }
 
-/* Połączenie między poziomami: pionowy „przewód" w kolorze kolumny. Świeci, gdy gracz
-   ma tyle technologii tego koloru, ile wymaga poziom poniżej. */
-.connector {
-  align-self: center;
-  width: 4px;
-  height: 18px;
-  border-radius: 2px;
-  background: rgb(var(--tc) / 0.18);
-  transition: background 0.2s, box-shadow 0.2s;
+.anyEffect {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: var(--ds-radius-xs);
 }
 
-.connector[data-lit] {
-  background: rgb(var(--tc) / 0.85);
-  box-shadow: 0 0 8px rgb(var(--tc) / 0.7);
+.anyEffect b {
+  font-weight: 600;
 }
 
-.connector[data-path] {
-  width: 6px;
-  background: rgb(var(--tc));
-  box-shadow: 0 0 12px rgb(var(--tc) / 0.9);
+/* The symbols of all four colours as one. */
+.anySymbol {
+  display: grid;
+  grid-template-columns: repeat(2, 11px);
+  gap: 1px;
+}
+
+.anySymbol img {
+  width: 11px;
+  height: 11px;
+  object-fit: contain;
 }
 
 .level {
   position: relative;
   display: grid;
-  gap: 6px;
-  padding: 6px;
-  border-radius: 10px;
-  border: 1px dashed rgb(var(--tc) / 0.2);
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 8px;
+}
+
+.level + .level {
+  margin-top: 12px;
+}
+
+/* The wire to the next level: lit as far as the total of this colour reaches, dashed where it takes a planet. */
+.level[data-wired]::before {
+  content: "";
+  position: absolute;
+  top: calc((var(--tile-h) + 24px) / 2);
+  bottom: calc(-12px - (var(--tile-h) - 24px) / 2);
+  left: 11px;
+  width: 2px;
+  background: var(--ds-h22);
+}
+
+.level[data-lit]::before {
+  background: rgb(var(--tc) / 0.85);
+}
+
+.level[data-lit="planet"]::before {
+  background: repeating-linear-gradient(180deg, rgb(var(--tc)) 0 6px, transparent 6px 11px);
+}
+
+.level[data-path]::before {
+  left: 10px;
+  width: 4px;
+  background: rgb(var(--tc));
 }
 
 .levelTag {
-  position: absolute;
-  top: -8px;
-  left: 8px;
-  padding: 0 6px;
-  font-size: var(--text-data);
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: rgb(var(--tc) / 0.8);
-  background: #0a0e18;
-  border-radius: 4px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin-top: calc((var(--tile-h) - 24px) / 2);
+  font: 700 13px/1 var(--ds-font-text);
+  color: var(--ds-ink-lo);
+  border: 1px solid var(--ds-h35);
+  border-radius: 50%;
+  background: var(--ds-ground-2);
 }
 
-.levelEmpty {
-  min-height: 46px;
+.levelTag[data-reached] {
+  color: var(--ds-ink-hi);
+  border-color: rgb(var(--tc));
+  background: color-mix(in srgb, rgb(var(--tc)) 40%, var(--ds-ground-2));
 }
 
-/* --- Kafel technologii --- */
+.levelTag[data-reached="planet"] {
+  border-style: dashed;
+  background: var(--ds-ground-2);
+}
+
+.levelTiles {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-height: var(--tile-h);
+}
+
+/* --- Technology tile --- */
 .tile {
   display: grid;
-  gap: 4px;
+  align-content: center;
+  gap: 2px;
   width: 100%;
-  min-height: 52px;
-  padding: 7px 9px;
+  min-height: var(--tile-h);
+  padding: 4px 10px;
   text-align: left;
-  color: var(--ds-ink);
-  border-radius: 10px;
+  color: var(--ds-ink-hi);
+  border: 1px solid rgb(var(--tc) / 0.9);
+  border-radius: var(--ds-radius-lg);
+  background: var(--ds-ground-2);
   cursor: pointer;
-  border: 1px solid rgb(var(--tc) / 0.3);
-  background: rgba(10, 13, 22, 0.85);
-  transition: border-color 0.15s, background 0.15s, box-shadow 0.15s, transform 0.15s, opacity 0.15s;
+  transition: border-color var(--ds-dur-fast), background var(--ds-dur-fast);
 }
 
 .tile:hover {
-  transform: translateY(-1px);
+  background: color-mix(in srgb, rgb(var(--tc)) 16%, var(--ds-ground));
 }
 
-.tile[data-status="owned"],
+.tile[data-status="owned"] {
+  border-color: transparent;
+  background: color-mix(in srgb, rgb(var(--tc)) 36%, var(--ds-ground));
+}
+
+/* "Owned" in the default ink fell under 4.5:1 on the yellow fill; the hi ink passes. */
+.tile[data-status="owned"] .tileState {
+  color: var(--ds-ink-hi);
+}
+
 .tile[data-status="exhausted"] {
-  border-color: rgb(var(--tc) / 0.9);
-  background: linear-gradient(135deg, rgb(var(--tc) / 0.42), rgb(var(--tc) / 0.18));
-  color: #fff;
-}
-
-.tile[data-status="exhausted"] {
-  filter: saturate(0.4) brightness(0.8);
-}
-
-.tile[data-status="available"] {
-  border-color: rgb(var(--tc) / 0.85);
-  box-shadow: 0 0 12px rgb(var(--tc) / 0.45), inset 0 0 0 1px rgb(var(--tc) / 0.3);
-  animation: canResearch 2.2s ease-in-out infinite;
+  color: var(--ds-ink);
+  border-color: transparent;
+  background: repeating-linear-gradient(
+    135deg,
+    color-mix(in srgb, rgb(var(--tc)) 30%, var(--ds-ground)) 0 9px,
+    color-mix(in srgb, rgb(var(--tc)) 12%, var(--ds-ground)) 9px 18px
+  );
 }
 
 .tile[data-status="skippable"] {
   border-style: dashed;
-  border-color: rgb(var(--tc) / 0.75);
-  box-shadow: 0 0 8px rgb(var(--tc) / 0.25);
 }
 
 .tile[data-status="locked"] {
-  opacity: 0.5;
+  color: var(--ds-ink-lo);
+  border-color: var(--ds-h14);
+  background: color-mix(in srgb, var(--ds-ground-2) 60%, transparent);
 }
 
+.tile[data-status="locked"] .pips {
+  opacity: 0.6;
+}
+
+/* An owned technology that gives the picked one its prerequisite. */
 .tile[data-path] {
-  box-shadow: 0 0 0 2px rgb(var(--tc)), 0 0 18px rgb(var(--tc) / 0.8);
+  border-color: rgb(var(--tc));
+  box-shadow: 0 0 0 1px rgb(var(--tc));
 }
 
-/* Wybrana technologia: spokojne, stałe wyróżnienie w kolorze technologii (bez pulsowania
-   i bez koloru gracza - animacja „can research" nadpisywała cień i kafel migał). */
 .tile[data-selected] {
-  opacity: 1;
-  border-width: 2px;
-  border-color: #fff;
-  background: linear-gradient(135deg, rgb(var(--tc) / 0.32), rgba(10, 13, 22, 0.9));
-  box-shadow: 0 0 0 2px rgb(var(--tc) / 0.9), 0 0 16px rgb(var(--tc) / 0.45);
-  transform: translateY(-2px);
-  animation: none;
+  color: var(--ds-ink-hi);
+  border-color: var(--ds-select);
+  box-shadow: 0 0 0 1px var(--ds-select);
+  background: color-mix(in srgb, var(--ds-select) 18%, var(--ds-ground));
 }
 
-@keyframes canResearch {
-  50% {
-    box-shadow: 0 0 20px rgb(var(--tc) / 0.7), inset 0 0 0 1px rgb(var(--tc) / 0.45);
-  }
+.tile:focus-visible,
+.columnHead:focus-visible,
+.anyEffect:focus-visible,
+.stepBtn:focus-visible,
+.toggle:focus-visible {
+  outline: var(--ds-focus-ring);
+  outline-offset: var(--ds-focus-gap);
 }
 
 .tileTop {
@@ -487,14 +593,12 @@
   flex: none;
 }
 
-/* T-0438 (review item 11): the name wraps to two lines (the tile grows in height, never in
-   width) instead of ending in "..."; the full name is the tile's accessible name, and hover
-   opens the full TechCard (no second native tooltip). */
+/* The name wraps to two lines (T-0438): the tile grows in height, never in width. */
 .tileName {
   flex: 1;
   min-width: 0;
-  font-size: 12.5px;
-  font-weight: 700;
+  font-size: var(--tile-name);
+  font-weight: 600;
   line-height: 1.2;
   overflow-wrap: break-word;
   hyphens: auto;
@@ -505,38 +609,33 @@
   overflow: hidden;
 }
 
-.tileState {
-  display: grid;
-  place-items: center;
-  flex: none;
-  color: rgb(var(--tc));
-}
-
-.tile[data-status="owned"] .tileState,
-.tile[data-status="exhausted"] .tileState {
-  color: #fff;
-}
-
 .tileBottom {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 6px;
+  min-height: 17px;
 }
 
-.tileMissing {
-  padding: 0 6px;
-  font-size: var(--text-data);
-  font-weight: 800;
-  color: #fca5a5;
-  border-radius: 999px;
-  background: rgba(127, 29, 29, 0.45);
+.tileState {
+  margin-left: auto;
+  font-size: var(--tile-note);
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--ds-ink);
 }
 
-/* Tryb „gain”: koszt w żetonach floty (nie brak prerekwizytów) - spokojniejszy, niebieski. */
-.tileMissing[data-kind="tokens"] {
-  color: #bfdbfe;
-  background: rgba(30, 64, 175, 0.45);
+.tile[data-status="available"] .tileState,
+.tile[data-status="skippable"] .tileState {
+  color: color-mix(in srgb, rgb(var(--tc)) 60%, var(--ds-ink-hi));
+}
+
+.tile[data-status="locked"] .tileState {
+  color: var(--ds-ink-lo);
+}
+
+/* "Gain" mode: the price is fleet tokens, not missing prerequisites. */
+.tile .tileState[data-kind="tokens"] {
+  color: var(--ds-accent-ink);
 }
 
 .pips {
@@ -548,47 +647,63 @@
   object-fit: contain;
 }
 
-.noPrereq {
-  font-size: var(--text-data);
-  color: var(--ds-ink-lo);
+/* --- Unit upgrades, other technologies --- */
+.plate {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 10px;
+  border: 1px solid var(--ds-h22);
+  border-radius: var(--ds-radius-overlay);
+  background: var(--plate);
+}
+
+.plateHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 20px;
 }
 
 .upgrades {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(156px, 1fr));
+  gap: 6px;
+  --tile-name: clamp(13px, calc(1.15vh / var(--ui-scale, 1)), 17px);
 }
 
 .upgrades .tile {
-  --tc: 170 178 196;
+  padding-inline: 8px;
 }
 
 .legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 14px;
-  margin-top: 14px;
-  font-size: var(--text-data);
-  color: var(--ds-ink-lo);
+  gap: 4px 16px;
+  font-size: 13px;
+  color: var(--ds-ink);
 }
 
 .legend span::before {
   content: "";
   display: inline-block;
-  width: 12px;
+  box-sizing: border-box;
+  width: 18px;
   height: 12px;
   margin-right: 6px;
-  vertical-align: -2px;
-  border-radius: 3px;
-  border: 1px solid rgba(255, 255, 255, 0.5);
+  vertical-align: -1px;
+  border: 1px solid var(--ds-gray-5);
+  border-radius: var(--ds-radius-xs);
 }
 
 .legend span[data-status="owned"]::before {
-  background: rgba(110, 168, 255, 0.6);
+  background: var(--ds-gray-6);
 }
 
-.legend span[data-status="available"]::before {
-  box-shadow: 0 0 6px rgba(255, 255, 255, 0.8);
+.legend span[data-status="exhausted"]::before {
+  border-color: transparent;
+  background: repeating-linear-gradient(135deg, var(--ds-gray-6) 0 3px, var(--ds-gray-8) 3px 6px);
 }
 
 .legend span[data-status="skippable"]::before {
@@ -596,46 +711,157 @@
 }
 
 .legend span[data-status="locked"]::before {
-  opacity: 0.4;
+  border-color: var(--ds-h22);
 }
 
-/* --- Panel szczegółów --- */
+/* --- Breakthrough (colour synergy) --- */
+.breakthrough {
+  margin-top: 10px;
+  padding: 10px 14px 12px;
+  border: 1px solid rgb(var(--ds-sig-break) / 0.6);
+  border-radius: var(--ds-radius-overlay);
+  background: var(--plate);
+}
+
+.breakthrough[data-state="locked"] {
+  border: 1px dashed var(--ds-h28);
+}
+
+.btHead,
+.btSynergy {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.btLabel {
+  font-size: 13px;
+  color: var(--ds-ink-lo);
+}
+
+.btHead b {
+  font-size: 15px;
+  color: var(--ds-ink-hi);
+}
+
+.btStatus {
+  margin-left: auto;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ds-ink);
+}
+
+.breakthrough[data-state="active"] .btStatus {
+  color: rgb(var(--ds-sig-ok));
+}
+
+.btSynergy {
+  margin-top: 6px;
+  color: var(--ds-ink-hi);
+}
+
+.btSynergy > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  text-transform: capitalize;
+}
+
+.btSynergy i {
+  font-size: 13px;
+  font-style: normal;
+}
+
+.btSynergy small {
+  font-size: 13px;
+  color: var(--ds-ink-lo);
+}
+
+/* --- Rail: the picked technology scrolls, the Research button stays in the corner --- */
+.rail {
+  height: calc(100% - 14px);
+  min-height: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--ds-h22);
+  border-radius: var(--ds-radius-overlay);
+  background: color-mix(in srgb, var(--ds-ground) 94%, transparent);
+}
+
+.detail {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.detail .panelScroll {
+  padding: 16px 16px 0;
+}
+
+.detail h3 {
+  margin: 0;
+  font: var(--weight-title) var(--ds-h3)/1.15 var(--ds-font-display);
+  color: var(--ds-ink-hi);
+  padding-left: 10px;
+  border-left: 4px solid rgb(var(--tc));
+}
+
+.detail h4 {
+  margin: 20px 0 8px;
+}
+
+.empty,
+.small {
+  margin: 0 0 8px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--ds-ink-lo);
+}
+
 .placeholder {
   display: grid;
-  justify-items: center;
   gap: 8px;
-  margin-top: 8px;
-  text-align: center;
+}
+
+.placeholder svg {
   color: var(--ds-ink-lo);
 }
 
 .placeholder p {
   margin: 0;
-  font-size: 15px;
+  font-size: 16px;
+  font-weight: 600;
   color: var(--ds-ink-hi);
 }
 
 .placeholder small {
-  font-size: max(var(--text-data), 0.8333em);
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--ds-ink);
 }
 
 .detailMeta {
-  margin: 4px 0 0;
-  font-size: 12px;
-  text-transform: capitalize;
+  margin: 6px 0 0;
+  font-size: 13px;
   color: var(--ds-ink-lo);
 }
 
+.detailMeta::first-letter {
+  text-transform: uppercase;
+}
+
 .detailText {
-  margin: 10px 0 0;
-  padding: 10px 12px;
-  font-size: 13px;
-  line-height: 1.5;
+  margin: 12px 0 0;
+  font-size: 15px;
+  line-height: 1.45;
   white-space: pre-line;
   color: var(--ds-ink-hi);
-  border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background: rgba(0, 0, 0, 0.25);
 }
 
 .prereqs {
@@ -649,44 +875,36 @@
 .prereqs li {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 10px;
-  font-size: 13px;
-  text-transform: capitalize;
-  border-radius: 10px;
-  border: 1px solid rgb(var(--tc) / 0.35);
-  background: rgb(var(--tc) / 0.08);
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  font-size: 14px;
+  color: var(--ds-ink-hi);
 }
 
 .prereqState {
   display: inline-flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 2px 10px;
   margin-left: auto;
-  text-transform: none;
 }
 
 .prereqState em {
-  padding: 1px 8px;
   font-style: normal;
-  font-size: var(--text-data);
-  font-weight: 700;
-  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .prereqState em[data-ok] {
-  color: #bbf7d0;
-  background: rgba(22, 101, 52, 0.5);
+  color: rgb(var(--ds-sig-ok));
 }
 
-.prereqState em[data-skip] {
-  color: #bfdbfe;
-  background: rgba(30, 64, 175, 0.5);
+.prereqState em[data-skip],
+.prereqState em[data-synergy] {
+  color: var(--ds-accent-ink);
 }
 
 .prereqState em[data-bad] {
-  color: #fecaca;
-  background: rgba(127, 29, 29, 0.55);
+  color: var(--ds-red-4);
 }
 
 .planets {
@@ -703,49 +921,38 @@
 
 .planetSlot small {
   font-size: var(--text-data);
-  letter-spacing: 0.04em;
   color: var(--ds-ink-lo);
 }
 
 .toggle {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
+  width: 100%;
+  min-height: 38px;
   margin-top: 8px;
-  padding: 8px 12px;
-  font-size: 12.5px;
+  padding: 7px 12px;
+  text-align: left;
+  font-size: 14px;
   font-weight: 600;
-  color: var(--ds-ink);
-  border-radius: 10px;
+  color: var(--ds-ink-hi);
+  border: 1px solid var(--ds-h28);
+  border-radius: var(--ds-radius-lg);
+  background: var(--ds-ground-2);
   cursor: pointer;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  background: rgba(255, 255, 255, 0.05);
+}
+
+.toggle > svg {
+  flex: none;
 }
 
 .toggle[data-on] {
-  color: #fff;
-  border-color: rgb(var(--att-rgb) / 0.9);
-  background: rgb(var(--att-rgb) / 0.35);
+  border-color: var(--ds-select);
+  background: color-mix(in srgb, var(--ds-select) 22%, var(--ds-ground));
 }
 
-.linkBtn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  margin-left: auto;
-  padding: 2px 8px;
-  font-size: var(--text-data);
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  color: var(--ds-ink);
-  border-radius: 999px;
-  cursor: pointer;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  background: rgba(255, 255, 255, 0.05);
-}
-
-.linkBtn:disabled {
-  opacity: 0.4;
+.toggle:disabled {
+  opacity: 0.5;
   cursor: default;
 }
 
@@ -754,10 +961,6 @@
   align-items: center;
   gap: 8px;
   margin-top: 12px;
-  padding: 8px 10px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.04);
 }
 
 .tgLabel {
@@ -765,9 +968,8 @@
   align-items: center;
   gap: 6px;
   margin-right: auto;
-  font-size: 13px;
-  font-weight: 600;
-  color: #fcd34d;
+  font-size: 14px;
+  color: var(--ds-ink-hi);
 }
 
 .tgIcon {
@@ -777,29 +979,30 @@
 }
 
 .tgRow small {
-  font-size: var(--text-data);
+  font-size: 13px;
+  white-space: nowrap;
   color: var(--ds-ink-lo);
 }
 
 .stepBtn {
   display: grid;
   place-items: center;
-  width: 38px;
-  height: 36px;
-  color: var(--ds-ink);
-  border-radius: 10px;
+  width: 32px;
+  height: 32px;
+  color: var(--ds-ink-hi);
+  border: 1px solid var(--ds-h28);
+  border-radius: var(--ds-radius-lg);
+  background: var(--ds-ground-2);
   cursor: pointer;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  background: rgba(255, 255, 255, 0.06);
 }
 
 .stepBtn:disabled {
-  opacity: 0.3;
+  opacity: 0.35;
   cursor: not-allowed;
 }
 
 .stepVal {
-  min-width: 2.2ch;
+  min-width: 2ch;
   text-align: center;
   font-size: 18px;
   font-variant-numeric: tabular-nums;
@@ -808,7 +1011,7 @@
 
 .payLine {
   margin: 10px 0 0;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--ds-ink-lo);
 }
 
@@ -817,63 +1020,87 @@
   color: var(--ds-ink-hi);
 }
 
-.payLine[data-bad] b:first-of-type {
-  color: #fca5a5;
+.payLine[data-bad] {
+  color: var(--ds-red-4);
 }
 
-/* --- Dok --- */
 .dock {
+  flex: none;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 16px;
-  padding: 6px 12px;
-  border: 1px solid rgba(110, 168, 255, 0.3);
-  border-radius: 12px;
-  background: linear-gradient(180deg, rgba(18, 22, 36, 0.92), rgba(9, 12, 20, 0.9));
+  gap: 12px;
+  padding: 14px 16px 16px;
+  border-top: 1px solid var(--ds-h22);
+  background: var(--ds-ground-2);
 }
 
 .dockInfo {
   display: grid;
-  min-width: 0;
+  gap: 2px;
 }
 
 .dockInfo b {
-  font-size: 15px;
+  font-size: 16px;
   color: var(--ds-ink-hi);
 }
 
 .dockInfo small {
-  font-size: 12px;
-  color: var(--ds-ink-lo);
+  font-size: 14px;
+  color: var(--ds-ink);
+}
+
+.dockInfo .payLine {
+  margin: 2px 0 0;
 }
 
 .dockActions {
   display: flex;
-  align-items: center;
+  flex-wrap: wrap;
   gap: 10px;
+}
+
+.dockActions > button {
+  flex: 1 1 auto;
+}
+
+.dockActions > button:last-child {
+  flex-basis: 100%;
+  min-height: 52px;
+  font-size: 16px;
 }
 
 .returnPill {
   position: fixed;
   left: 50%;
-  /* Nad paskiem ręki - wysokość doku mierzy BottomHandDock (--hand-dock-clear). */
+  /* Above the hand; its height is measured by BottomHandDock (--hand-dock-clear). */
   bottom: calc(var(--hand-dock-clear, 54px) + 12px);
   z-index: var(--z-overlay-window, 2700);
   transform: translateX(-50%);
-  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.5);
+  box-shadow: var(--ds-shadow-md);
 }
 
-/* T-0564: one column - the window grows to its content and the scene shell scrolls it as one
-   page (with the shell's own cue); neither the grid nor the panes scroll. */
-:where(:global(html[data-lw-max-1200])) .window {
-  flex: none;
+/* The card shown on hover has its own frame. */
+.techTooltip {
+  padding: 0;
+  max-width: 340px;
+  white-space: normal;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
 }
 
-:where(:global(html[data-lw-max-1200])) .grid,
-:where(:global(html[data-lw-max-1200])) .grid[data-detail="empty"] {
-  grid-template-columns: 1fr;
-  grid-template-rows: none;
+/* One column: the whole body scrolls as one page. */
+:where(:global(html[data-lw-max-1200])) .body {
+  display: block;
+  overflow-y: auto;
+  padding-bottom: var(--scene-foot, 0px);
+}
+
+:where(:global(html[data-lw-max-1200])) .middle {
+  padding-bottom: 0;
+}
+
+:where(:global(html[data-lw-max-1200])) .rail {
+  height: auto;
 }
 
 :where(:global(html[data-lw-max-1200])) .panelScroll {
@@ -884,140 +1111,13 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
+:where(:global(html[data-lw-max-1200])) .bodyCue {
+  display: flex;
+  align-items: flex-end;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .overlay,
-  .tile {
+  .overlay {
     animation: none;
-    transition: none;
   }
-}
-
-/* --- Przełom frakcji (synergia kolorów) --- */
-.synergyBadge {
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  color: var(--ds-ink-lo);
-  border: 1px dashed rgba(255, 255, 255, 0.25);
-}
-
-.synergyBadge[data-active] {
-  color: #fff;
-  border: 1px solid rgb(var(--tc));
-  background: rgb(var(--tc) / 0.35);
-  box-shadow: 0 0 8px rgb(var(--tc) / 0.6);
-}
-
-.breakthrough {
-  margin-top: 16px;
-  padding: 10px 14px 12px;
-  border-radius: 12px;
-  border: 1px solid rgba(196, 160, 255, 0.55);
-  background: linear-gradient(135deg, rgba(120, 80, 220, 0.22), rgba(16, 12, 30, 0.85));
-}
-
-.breakthrough[data-state="locked"] {
-  border-style: dashed;
-  border-color: rgba(255, 255, 255, 0.2);
-  background: rgba(255, 255, 255, 0.03);
-  filter: grayscale(0.8);
-  opacity: 0.7;
-}
-
-.btHead {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-.btLabel {
-  font-size: var(--text-data);
-  font-weight: 800;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: #c4b5fd;
-}
-
-.btHead b {
-  font-family: var(--font-display);
-  font-size: 15px;
-  letter-spacing: 0.04em;
-  color: var(--ds-ink-hi);
-}
-
-.btStatus {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  margin-left: auto;
-  padding: 2px 10px;
-  font-size: var(--text-data);
-  font-weight: 700;
-  border-radius: 999px;
-  color: #ddd6fe;
-  border: 1px solid rgba(196, 160, 255, 0.5);
-}
-
-.breakthrough[data-state="active"] .btStatus {
-  color: #bbf7d0;
-  border-color: rgba(134, 239, 172, 0.5);
-  background: rgba(22, 101, 52, 0.4);
-}
-
-.breakthrough[data-state="locked"] .btStatus {
-  color: var(--ds-ink-lo);
-  border-color: rgba(255, 255, 255, 0.2);
-}
-
-.btSynergy {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 8px;
-  color: var(--ds-ink-hi);
-}
-
-.btSynergy > span {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 3px 10px;
-  font-size: 12.5px;
-  font-weight: 700;
-  text-transform: capitalize;
-  border-radius: 999px;
-  border: 1px solid rgb(var(--tc) / 0.7);
-  background: rgb(var(--tc) / 0.18);
-}
-
-.btSynergy small {
-  flex-basis: 100%;
-  font-size: var(--text-data);
-  color: var(--ds-ink-lo);
-}
-
-.btText {
-  margin: 8px 0 0;
-  font-size: 12px;
-  line-height: 1.45;
-  color: var(--ds-ink);
-}
-
-.prereqState em[data-synergy] {
-  color: #ddd6fe;
-  background: rgba(91, 33, 182, 0.5);
-}
-
-/* Podgląd karty technologii po najechaniu: TechCard ma własną ramkę - tooltip bez tła. */
-.techTooltip {
-  padding: 0;
-  max-width: 340px;
-  white-space: normal;
-  background: transparent;
-  border: 0;
-  box-shadow: none;
 }

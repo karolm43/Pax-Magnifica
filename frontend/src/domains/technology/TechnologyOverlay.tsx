@@ -3,22 +3,27 @@ import { useMemo, useRef, useState, type CSSProperties, type ReactNode } from "r
 import { createPortal } from "react-dom";
 import {
   IconArrowLeft,
-  IconArrowsExchange,
   IconBolt,
-  IconCheck,
   IconCpu,
   IconEye,
-  IconLock,
   IconMinus,
   IconPlus,
   IconSparkles,
   IconX,
 } from "@tabler/icons-react";
 import { useBlockingSceneOpen } from "@/hooks/useBlockingScene";
+import { KEEPS_HAND } from "@/hooks/useDecisionZone";
 import { getTechData } from "@/entities/lookup/tech";
-import { getBreakthroughData } from "@/entities/lookup/breakthroughs";
-import { MoreBelowCue, SceneShell, Tooltip, buttonClass, useMoreBelow } from "@/ds";
+import {
+  MoreBelowAnchor,
+  MoreBelowCue,
+  SceneShell,
+  Tooltip,
+  buttonClass,
+  useMoreBelow,
+} from "@/ds";
 import { tutorialTarget } from "@/domains/tutorial/targets";
+import { ComponentCard } from "@/domains/cards/components/ComponentInfo/ComponentInfo";
 import { TechCard } from "@/domains/cards/components/TechCard/TechCard";
 import { PlanetCard } from "@/domains/player/components/PlanetCard";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
@@ -49,23 +54,24 @@ import {
   type TechColor,
   type TechRow,
 } from "./techModel";
+import { anyColourEffects, tallySymbols, type SymbolTally } from "./symbolTally";
 import styles from "./TechnologyOverlay.module.css";
 
 /*
- * OKNO BADANIA TECHNOLOGII (RULES.md 49) - pełny ekran, w stylu okna produkcji.
- * [pasek: tytuł, kolory posiadane, koszt, „pokaż planszę"]
- * [drzewo: 4 kolumny kolorów × poziomy prerekwizytów + połączenia | ulepszenia jednostek]
- * [panel: wybrana technologia, prerekwizyty, specjalności planet do wyczerpania, płatność]
- * [dok: zbadane w tej akcji | rezygnacja | Research].
- * Silnik waliduje wszystko (`plan_research`); UI tylko podpowiada i dobiera automatycznie.
+ * TECHNOLOGY RESEARCH (RULES.md 49): a scene of the battle / invasion / production family (T-0878).
+ * [heading: title, cost of this research, already researched, player, "Show board"]
+ * [tree: 4 colour columns by number of prerequisites, unit upgrades, breakthrough]
+ * [rail beside the hand: the picked technology, prerequisites, skips, payment, Research].
+ * The engine validates everything (`plan_research`); the UI only hints and pre-fills.
  */
+
+/** The painted backdrop; a file in `assets/extra/`, replaceable by the user. */
+const TECHNOLOGY_BG = "/static/extra/tech1.jpeg";
 
 export type TechnologyOverlayProps = {
   options: ResearchOptions;
   title: string;
   subtitle: string;
-  /** Kolor gracza jako składowe RGB oddzielone spacjami (`rgb(var(--att-rgb) / a)`). */
-  playerRgb: string;
   playerName: string;
   faction?: string | null;
   busy: boolean;
@@ -101,6 +107,35 @@ const STATUS_LABEL: Record<TechRow["status"], string> = {
   locked: "Locked",
 };
 
+/**
+ * The word a tile shows: the state, or in gain mode the fleet-token price. A locked tile
+ * with nothing missing says "Locked", never "Missing 0" (an offer can lock a tile that has
+ * no missing prerequisite, `research_offer`). The accessible name repeats this word, except
+ * the fleet price, which it spells out ("remove 2 fleet tokens", never "-2 fleet").
+ */
+function tileStateText(row: TechRow, gain: boolean): string {
+  const owned = row.status === "owned" || row.status === "exhausted";
+  if (!owned && row.tokenCost != null)
+    return row.tokenCost > 0 ? `-${row.tokenCost} fleet` : "free";
+  const n = totalMissing(row.missing);
+  switch (row.status) {
+    case "owned":
+      return "Owned";
+    case "exhausted":
+      return "Exhausted";
+    case "available":
+      return gain ? "Can gain" : "Can research";
+    case "skippable":
+      return `Skip ${n}`;
+    case "locked":
+      return n > 0 ? `Missing ${n}` : "Locked";
+  }
+}
+
+function statusWords(status: TechRow["status"], gain: boolean): string {
+  return status === "available" && gain ? "Can gain" : STATUS_LABEL[status];
+}
+
 const COLOR_NAME: Record<TechColor, string> = {
   PROPULSION: "propulsion",
   BIOTIC: "biotic",
@@ -108,9 +143,7 @@ const COLOR_NAME: Record<TechColor, string> = {
   WARFARE: "warfare",
 };
 
-function Pips({ colors, size = 14 }: { colors: TechColor[]; size?: number }) {
-  if (colors.length === 0)
-    return <span className={styles.noPrereq}>no prerequisites</span>;
+function Pips({ colors, size }: { colors: TechColor[]; size: number }) {
   return (
     <span className={styles.pips}>
       {colors.map((c, i) => (
@@ -130,16 +163,22 @@ function TechTile({
   row,
   selected,
   onPath,
+  gain,
   onSelect,
 }: {
   row: TechRow;
   selected: boolean;
   onPath: boolean;
+  gain: boolean;
   onSelect: () => void;
 }) {
   const hue = row.color ? COLOR_HUE[row.color] : "170 178 196";
   const owned = row.status === "owned" || row.status === "exhausted";
-  const missingCount = totalMissing(row.missing);
+  const stateWords = tileStateText(row, gain);
+  const ariaWords =
+    !owned && row.tokenCost != null && row.tokenCost > 0
+      ? `remove ${row.tokenCost} fleet token${row.tokenCost === 1 ? "" : "s"}`
+      : stateWords;
   return (
     // Najechanie pokazuje tę samą kartę technologii co w panelach graczy (TechCard).
     <Tooltip
@@ -159,38 +198,30 @@ function TechTile({
         data-selected={selected || undefined}
         data-path={onPath || undefined}
         onClick={onSelect}
-        aria-label={`${row.name} - ${STATUS_LABEL[row.status]}`}
+        aria-label={`${row.name} - ${ariaWords}`}
       >
         <span className={styles.tileTop}>
           {row.faction ? (
             <span className={styles.tileFaction}>
-              <CircularFactionIcon faction={row.faction} size={16} />
+              <CircularFactionIcon faction={row.faction} size={18} />
             </span>
           ) : null}
           <span className={styles.tileName}>{row.name}</span>
-          <span className={styles.tileState}>
-            {owned ? (
-              <IconCheck size={14} aria-hidden="true" />
-            ) : row.status === "locked" ? (
-              <IconLock size={13} aria-hidden="true" />
-            ) : row.status === "skippable" ? (
-              <IconSparkles size={13} aria-hidden="true" />
-            ) : null}
-          </span>
         </span>
         <span className={styles.tileBottom}>
-          <Pips colors={row.prerequisites} size={13} />
+          {row.prerequisites.length > 0 ? <Pips colors={row.prerequisites} size={15} /> : null}
+          {/* The state in words: never told by colour or outline alone. */}
           {!owned && row.tokenCost != null ? (
             <span
-              className={styles.tileMissing}
+              className={styles.tileState}
               data-kind="tokens"
               title={`Remove ${row.tokenCost} fleet token(s)`}
             >
-              {row.tokenCost > 0 ? `-${row.tokenCost} fleet` : "free"}
+              {stateWords}
             </span>
-          ) : !owned && missingCount > 0 ? (
-            <span className={styles.tileMissing}>-{missingCount}</span>
-          ) : null}
+          ) : (
+            <span className={styles.tileState}>{stateWords}</span>
+          )}
         </span>
       </button>
     </Tooltip>
@@ -338,9 +369,14 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
     row.color != null &&
     pathColors.has(row.color);
 
-  const ownedCount = (c: TechColor) => options.ownedColors[c] ?? 0;
+  const tallies = Object.fromEntries(
+    COLUMNS.map((c) => [c.color, tallySymbols(options, c.color)]),
+  ) as Record<TechColor, SymbolTally>;
+  // A bare "gain" pick (TechPickField) carries no symbols at all: no totals instead of false zeros.
+  const showSymbols = !gain || Object.keys(options.symbolSources).length > 0;
   const synergyPair = options.breakthrough?.synergy ?? [];
-  const synergyActive = options.breakthrough?.active === true;
+  const headNotes =
+    synergyPair.length > 1 || COLUMNS.some((c) => tallies[c.color].exhausted.length > 0);
   const specialtyPlanets = Object.keys(options.specialties);
   const payPlanets = Object.keys(options.planets)
     .filter((id) => !skips.includes(id) && !paidPay.planets.includes(id))
@@ -373,42 +409,26 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
     <div hidden={sceneBlocked || undefined}>
     <SceneShell
       className={styles.overlay}
-      // Okno pełnoekranowe: dok ręki zwija się do paska, a okno rezerwuje pod nim miejsce.
       data-fullscreen-overlay=""
+      // The hand stays on the scene as in battle and production; not while another scene covers this one.
+      {...(sceneBlocked ? {} : KEEPS_HAND)}
       {...tutorialTarget("technology")}
-      style={{ "--att-rgb": props.playerRgb } as CSSProperties}
       label="Technology research"
     >
       <div className={styles.window}>
-      {/* T-0564 attempt 2: one compact header row - the subtitle sits under the title, the
-          colour counters drop their word label below 1600 px (kept for assistive tech and as a
-          tooltip; the column heads below name the colours), and "Researched this action" is a
-          chip in the counters instead of a row of its own. */}
-      <header className={styles.topBar}>
-        <div className={styles.title}>
+      <div
+        className={styles.backdrop}
+        style={{ backgroundImage: `url("${TECHNOLOGY_BG}")` }}
+        aria-hidden="true"
+      />
+      <header data-scene-heading="">
+        <span>
           <IconCpu size={20} aria-hidden="true" />
-          <span className={styles.titleText}>
-            {props.title}
-            <small>{props.subtitle}</small>
-          </span>
-        </div>
-        <div className={styles.topStats}>
-          {COLUMNS.map((c) => (
-            <span
-              key={c.color}
-              className={styles.stat}
-              style={{ "--tc": c.hue } as CSSProperties}
-              data-kind="color"
-              title={`${ownedCount(c.color)} ${c.label}`}
-            >
-              {/* The icon's alt names the colour; the word is a visual extra (hidden < 1600 px). */}
-              <img src={c.icon} alt={c.label} width={14} height={14} />{" "}
-              <b>{ownedCount(c.color)}</b>{" "}
-              <span className={styles.statLabel} aria-hidden="true">
-                {c.label}
-              </span>
-            </span>
-          ))}
+          {props.title}
+          <small>{props.subtitle}</small>
+        </span>
+        {/* The colour counts stand on the column heads, which stay in view while the tree scrolls. */}
+        <span className={styles.topStats}>
           {gain ? (
             <span className={styles.stat} data-kind="free">
               <b>Gain</b> · no cost, prerequisites ignored
@@ -430,10 +450,7 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
           )}
           {options.researched.length > 0 ? (
             <span className={styles.stat} data-kind="researched" title="Researched this action">
-              <IconCheck size={14} role="img" aria-label="Researched this action" />{" "}
-              <span className={styles.statLabel} aria-hidden="true">
-                Researched:
-              </span>{" "}
+              Researched:{" "}
               <b>
                 {options.researched
                   .map((id) => getTechData(id)?.name ?? id)
@@ -441,13 +458,10 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
               </b>
             </span>
           ) : null}
-        </div>
-        <div className={styles.topActions}>
-          {/* Psychoarchaeology, AI Development Algorithm - wpływają na badanie. T-0564: inside
-              the actions cell, so the 3-column header never wraps the actions to a new row. */}
+        </span>
+        <span className={styles.topActions}>
+          {/* Psychoarchaeology, AI Development Algorithm - they affect research. */}
           <ActiveTechs context="technology" faction={props.faction} />
-          {/* Below 1600 px only the faction icon shows (the top bar names the player); the
-              chip keeps the name as its accessible name and tooltip. */}
           <span
             className={styles.player}
             role="img"
@@ -457,7 +471,7 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
             {props.faction ? (
               <CircularFactionIcon faction={props.faction} size={22} />
             ) : null}
-            <span className={styles.playerName}>{props.playerName}</span>
+            <span>{props.playerName}</span>
           </span>
           <button
             type="button"
@@ -466,9 +480,11 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
           >
             <IconEye size={15} aria-hidden="true" /> Show board
           </button>
-        </div>
+        </span>
       </header>
 
+      <div className={styles.body}>
+        <section className={styles.middle} aria-label="Technology tree" {...tutorialTarget("technology-tree")}>
       {options.propagation ? (
         <p className={styles.notice} role="note">
           <b>Propagation:</b> you cannot research technology - pick what you would research and
@@ -476,12 +492,8 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
         </p>
       ) : null}
 
-      {/* T-0564 (SC-04): nothing selected = the detail pane is a narrow hint strip and the
-          tree takes the width; a selection opens it to full width. */}
-      <div className={styles.grid} data-detail={selected ? "open" : "empty"}>
-        <section className={styles.panel} aria-label="Technology tree" {...tutorialTarget("technology-tree")}>
-          {/* T-0499 (PT-13): the cut-corner frame is this non-scrolling section; the inner
-              box scrolls, padded clear of the cuts, so no row is sliced by a corner. */}
+          {gain ? null : <AnyColourStrip options={options} />}
+
           <CuedScroll cue>
           <div className={styles.tree}>
             {COLUMNS.map((c) => (
@@ -490,55 +502,56 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
                 className={styles.column}
                 style={{ "--tc": c.hue } as CSSProperties}
               >
-                <div className={styles.columnHead}>
-                  <img src={c.icon} alt="" width={22} height={22} />
-                  <span>{c.label}</span>
-                  {synergyPair.includes(c.color) ? (
+                <ColumnHead
+                  column={c}
+                  tally={showSymbols ? tallies[c.color] : null}
+                  synergy={
+                    synergyPair.includes(c.color)
+                      ? {
+                          others: synergyPair.filter((other) => other !== c.color),
+                          active: options.breakthrough?.active === true,
+                        }
+                      : null
+                  }
+                  notesLine={headNotes}
+                />
+                {grid[c.color].map((cell, level) => (
+                  <div
+                    key={level}
+                    className={styles.level}
+                    // The wire runs from this level down to the next one.
+                    data-wired={level < grid[c.color].length - 1 || undefined}
+                    data-lit={reach(tallies[c.color], level + 1)}
+                    data-path={
+                      (selected?.color === c.color && tier(selected) > level) || undefined
+                    }
+                  >
                     <span
-                      className={styles.synergyBadge}
-                      data-active={synergyActive || undefined}
+                      className={styles.levelTag}
+                      data-reached={reach(tallies[c.color], level)}
                       title={
-                        synergyActive
-                          ? "Breakthrough synergy: these two colours count as each other"
-                          : "Breakthrough synergy - locked"
+                        level === 0
+                          ? "No prerequisites"
+                          : `Needs ${level} ${c.label.toLowerCase()}${
+                              reach(tallies[c.color], level) === "planet"
+                                ? " - reached with a specialty planet"
+                                : ""
+                            }`
                       }
                     >
-                      <IconArrowsExchange size={12} aria-hidden="true" />
+                      {level}
                     </span>
-                  ) : null}
-                  <b>{ownedCount(c.color)}</b>
-                </div>
-                {grid[c.color].map((cell, level) => (
-                  <div key={level} className={styles.levelWrap}>
-                    {level > 0 ? (
-                      <span
-                        className={styles.connector}
-                        data-lit={ownedCount(c.color) >= level || undefined}
-                        data-path={
-                          (selected?.color === c.color &&
-                            tier(selected) >= level) ||
-                          undefined
-                        }
-                        aria-hidden="true"
-                      />
-                    ) : null}
-                    <div className={styles.level}>
-                      <span className={styles.levelTag}>
-                        {level === 0 ? "base" : `${level}×`}
-                      </span>
-                      {cell.length === 0 ? (
-                        <span className={styles.levelEmpty} />
-                      ) : (
-                        cell.map((row) => (
-                          <TechTile
-                            key={row.id}
-                            row={row}
-                            selected={row.id === selectedId}
-                            onPath={onPath(row)}
-                            onSelect={() => select(row)}
-                          />
-                        ))
-                      )}
+                    <div className={styles.levelTiles}>
+                      {cell.map((row) => (
+                        <TechTile
+                          key={row.id}
+                          row={row}
+                          selected={row.id === selectedId}
+                          onPath={onPath(row)}
+                          gain={gain != null}
+                          onSelect={() => select(row)}
+                        />
+                      ))}
                     </div>
                   </div>
                 ))}
@@ -546,11 +559,17 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
             ))}
           </div>
 
-          {options.breakthrough ? (
-            <BreakthroughSlot info={options.breakthrough} />
-          ) : null}
-
-          <h4>Unit upgrades</h4>
+          <div className={styles.plate}>
+          <div className={styles.plateHead}>
+            <h4>Unit upgrades</h4>
+            <div className={styles.legend}>
+              <span data-status="owned">owned</span>
+              <span data-status="exhausted">exhausted</span>
+              <span data-status="available">can research</span>
+              <span data-status="skippable">needs a specialty planet</span>
+              <span data-status="locked">locked</span>
+            </div>
+          </div>
           <div className={styles.upgrades}>
             {upgrades.map((row) => (
               <TechTile
@@ -558,6 +577,7 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
                 row={row}
                 selected={row.id === selectedId}
                 onPath={false}
+                gain={gain != null}
                 onSelect={() => select(row)}
               />
             ))}
@@ -572,31 +592,31 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
                     row={row}
                     selected={row.id === selectedId}
                     onPath={false}
+                    gain={gain != null}
                     onSelect={() => select(row)}
                   />
                 ))}
               </div>
             </>
           ) : null}
-          <div className={styles.legend}>
-            <span data-status="owned">owned</span>
-            <span data-status="available">can research</span>
-            <span data-status="skippable">needs a specialty planet</span>
-            <span data-status="locked">locked</span>
           </div>
+
+          {options.breakthrough ? (
+            <BreakthroughSlot info={options.breakthrough} />
+          ) : null}
           </CuedScroll>
         </section>
 
-        <section className={styles.panel} aria-label="Selected technology">
-          {/* The empty strip only holds a hint: no cue row under it. */}
+        <aside className={styles.rail}>
+        <section className={styles.detail} aria-label="Selected technology">
           <CuedScroll cue={selected != null}>
           {selected == null ? (
             <div className={styles.placeholder}>
               <IconCpu size={36} aria-hidden="true" />
               <p>Pick a technology in the tree.</p>
               <small>
-                Glowing tiles can be researched now; sparkling ones need a
-                planet with a matching technology specialty.
+                A solid outline can be researched now. A dashed one needs a
+                skipped prerequisite, for example with a technology specialty planet.
               </small>
             </div>
           ) : (
@@ -619,7 +639,7 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
                     ? COLOR_NAME[selected.color]
                     : "Technology"}
                 {selected.faction ? " · faction technology" : ""} ·{" "}
-                {STATUS_LABEL[selected.status]}
+                {statusWords(selected.status, gain != null)}
               </p>
               {selectedText ? (
                 <p className={styles.detailText}>{selectedText}</p>
@@ -640,8 +660,10 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
 
               {!researchable ? null : (
                 <>
-                  {specialtyPlanets.length > 0 ||
-                  (selected.unitUpgrade && options.aida) ? (
+                  {/* Nothing missing = nothing to ignore: the payment moves up instead. */}
+                  {(totalMissing(selected.missing) > 0 || skips.length > 0) &&
+                  (specialtyPlanets.length > 0 ||
+                    (selected.unitUpgrade && options.aida)) ? (
                     <>
                       <h4>Ignore prerequisites</h4>
                       <p className={styles.small}>
@@ -959,17 +981,6 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
                           setPayment(null);
                         }}
                       />
-                      <p
-                        className={styles.payLine}
-                        data-bad={short > 0 || undefined}
-                      >
-                        Paying <b>{paid}</b> of <b>{cost}</b>
-                        {short > 0
-                          ? ` - ${short} short`
-                          : paid > cost
-                            ? ` (+${paid - cost} wasted)`
-                            : ""}
-                      </p>
                     </>
                   ) : null}
                 </>
@@ -978,7 +989,6 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
           )}
           </CuedScroll>
         </section>
-      </div>
 
       <footer className={styles.dock}>
         <div className={styles.dockInfo}>
@@ -987,7 +997,7 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
               <b>{selected.name}</b>
               <small>
                 {!researchable
-                  ? STATUS_LABEL[selected.status]
+                  ? statusWords(selected.status, gain != null)
                   : stillMissing > 0
                     ? `${stillMissing} prerequisite(s) still missing`
                     : short > 0
@@ -1000,6 +1010,17 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
           ) : (
             <small>No technology selected</small>
           )}
+          {/* The bill stays in view while the planets above it scroll. */}
+          {researchable && options.cost > 0 && !compoundUsed ? (
+            <p className={styles.payLine} data-bad={short > 0 || undefined}>
+              Paying <b>{paid}</b> of <b>{cost}</b>
+              {short > 0
+                ? ` - ${short} short`
+                : paid > cost
+                  ? ` (+${paid - cost} wasted)`
+                  : ""}
+            </p>
+          ) : null}
         </div>
         <div className={styles.dockActions} {...tutorialTarget("technology-research")}>
           {props.onBack ? (
@@ -1051,6 +1072,12 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
           </button>
         </div>
       </footer>
+        </aside>
+        {/* Narrow (`data-lw-max-1200`): `.body` itself scrolls and the panes do not, so the
+            cue hangs on the box that really scrolls. Wide the anchor is `display: none`
+            (`.bodyCue`), so the wide grid takes no row for it; the panes carry their own cues. */}
+        <MoreBelowAnchor className={styles.bodyCue} />
+      </div>
       </div>
     </SceneShell>
     </div>,
@@ -1071,7 +1098,7 @@ function CuedScroll({ cue, children }: { cue: boolean; children: ReactNode }) {
   const [more, scrollOn] = useMoreBelow(box);
   return (
     <>
-      <div ref={box} className={styles.panelScroll} data-cued={cue || undefined}>
+      <div ref={box} className={styles.panelScroll}>
         {children}
       </div>
       {cue ? (
@@ -1080,6 +1107,185 @@ function CuedScroll({ cue, children }: { cue: boolean; children: ReactNode }) {
         </div>
       ) : null}
     </>
+  );
+}
+
+/** How the player reaches a level: with symbols that stay, only with planets they would exhaust, or not. */
+function reach(tally: SymbolTally, level: number): "lasting" | "planet" | undefined {
+  if (tally.lasting >= level) return "lasting";
+  return tally.total >= level ? "planet" : undefined;
+}
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** One symbol of a colour in its head; the shape says where it comes from. */
+function SymbolMark({ color, kind }: { color: TechColor; kind: "technology" | "effect" | "planet" | "exhausted" }) {
+  return (
+    <span className={styles.mark} data-kind={kind}>
+      <span>
+        <img src={COLOR_ICON[color]} alt="" />
+      </span>
+    </span>
+  );
+}
+
+/**
+ * Head of a colour: its symbols one by one, and apart from them the number of technologies in words.
+ * The total stands in no digit on the screen (it was read as the number of technologies), only in the accessible name.
+ */
+function ColumnHead({
+  column,
+  tally,
+  synergy,
+  notesLine,
+}: {
+  column: (typeof COLUMNS)[number];
+  tally: SymbolTally | null;
+  synergy: { others: TechColor[]; active: boolean } | null;
+  /** Some head has a note: every head keeps that line, so the trees start level. */
+  notesLine: boolean;
+}) {
+  const { color, label } = column;
+  const title = (
+    <>
+      <img src={column.icon} alt="" width={22} height={22} />
+      <span>{label}</span>
+    </>
+  );
+  if (!tally) {
+    return (
+      <div className={styles.columnHead}>
+        <div className={styles.headTop}>{title}</div>
+      </div>
+    );
+  }
+  const names = (from: SymbolTally["planets"]) => from.map((s) => s.name).join(", ");
+  // One planet with two equal specialties (Tiamat) is ONE planet with 2 symbols, never
+  // "2 planets: Tiamat, Tiamat". The two symbols still count in the total.
+  const planetNames = (from: SymbolTally["planets"]) => {
+    const groups = new Map<string, { name: string; n: number }>();
+    for (const s of from) {
+      const g = groups.get(s.id) ?? { name: s.name, n: 0 };
+      g.n += 1;
+      groups.set(s.id, g);
+    }
+    return [...groups.values()]
+      .map((g) => (g.n > 1 ? `${g.name} (${g.n} symbols)` : g.name))
+      .join(", ");
+  };
+  const distinctPlanets = (from: SymbolTally["planets"]) =>
+    new Set(from.map((s) => s.id)).size;
+  const parts = [
+    { text: plural(tally.technologies.length, "technology", "technologies"), from: tally.technologies, label: names(tally.technologies) },
+    { text: plural(tally.effects.length, "effect"), from: tally.effects, label: names(tally.effects) },
+    { text: plural(distinctPlanets(tally.planets), "planet"), from: tally.planets, label: planetNames(tally.planets) },
+    { text: `${plural(distinctPlanets(tally.exhausted), "exhausted planet")}, not counted`, from: tally.exhausted, label: planetNames(tally.exhausted) },
+  ]
+    .filter((part) => part.from.length > 0)
+    .map((part) => ({ text: part.text, names: part.label }));
+  if (synergy) {
+    const others = synergy.others.map((other) => COLOR_NAME[other]).join(", ");
+    parts.push({
+      text: "Synergy",
+      names: synergy.active
+        ? `each ${COLOR_NAME[color]} symbol may count as ${others} instead`
+        : `with ${others}, locked until you unlock your breakthrough`,
+    });
+  }
+  return (
+    <Tooltip
+      disabled={parts.length === 0}
+      multiline
+      position="bottom"
+      label={
+        <span className={styles.sourceTip}>
+          {parts.map((part) => (
+            <span key={part.text}>
+              <b>{part.text}:</b> {part.names}
+            </span>
+          ))}
+        </span>
+      }
+    >
+      <div
+        className={styles.columnHead}
+        role="group"
+        // Focusable like the "Any colour" cards, so the tip also opens by keyboard.
+        tabIndex={parts.length > 0 ? 0 : undefined}
+        aria-label={`${label}: ${plural(tally.total, "symbol")}${parts
+          .map((part) => `; ${part.text}: ${part.names}`)
+          .join("")}`}
+      >
+        <div className={styles.headTop}>
+          {title}
+          <span className={styles.techCount}>{plural(tally.technologies.length, "tech")}</span>
+        </div>
+        <div className={styles.headRow}>
+          <span className={styles.symbols}>
+            {tally.total === 0 ? "No symbols" : null}
+            {(["technology", "effect", "planet"] as const).flatMap((kind) =>
+              tally[SOURCE_LIST[kind]].map((_, i) => <SymbolMark key={`${kind}-${i}`} color={color} kind={kind} />),
+            )}
+          </span>
+          {notesLine ? (
+            <span className={styles.headNotes}>
+              {tally.exhausted.length > 0 ? (
+                <span className={styles.spent}>
+                  {tally.exhausted.map((_, i) => (
+                    <SymbolMark key={i} color={color} kind="exhausted" />
+                  ))}
+                  exhausted
+                </span>
+              ) : null}
+              {synergy ? (
+                <span className={styles.synergy} data-active={synergy.active || undefined}>
+                  {synergy.active ? "Synergy: also counts as" : "Synergy with"}
+                  {synergy.others.map((other) => (
+                    <img key={other} src={COLOR_ICON[other]} alt={COLOR_NAME[other]} />
+                  ))}
+                  {synergy.active ? null : "locked"}
+                </span>
+              ) : null}
+            </span>
+          ) : null}
+        </div>
+      </div>
+    </Tooltip>
+  );
+}
+
+const SOURCE_LIST = { technology: "technologies", effect: "effects", planet: "planets" } as const;
+
+/** Effects that fit any colour: a symbol of all four and the card's name; the card itself on hover or focus. */
+function AnyColourStrip({ options }: { options: ResearchOptions }) {
+  const effects = anyColourEffects(options);
+  if (effects.length === 0) return null;
+  return (
+    <div className={styles.anyColour}>
+      <span id="tech-any-colour">Any colour</span>
+      <ul aria-labelledby="tech-any-colour">
+        {effects.map((effect) => (
+          <li key={effect.id}>
+            <Tooltip
+              label={<ComponentCard componentRef={effect.card} />}
+              multiline
+              position="bottom"
+              className={styles.techTooltip}
+            >
+              <span className={styles.anyEffect} tabIndex={0}>
+                <span className={styles.anySymbol} aria-hidden="true">
+                  {COLUMNS.map((c) => (
+                    <img key={c.color} src={c.icon} alt="" />
+                  ))}
+                </span>
+                <b>{effect.name}</b>
+                {effect.limit ? <span>{effect.limit}</span> : null}
+              </span>
+            </Tooltip>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -1106,15 +1312,21 @@ function PrereqList({
         const skipped = missing - stillLeft;
         const have = Math.min(need, options.ownedColors[color] ?? 0);
         // Reszta spełniona technologią drugiego koloru pary synergii przełomu.
-        const viaSynergy = Math.max(0, need - have - missing);
+        const effects = tallySymbols(options, color).effects;
+        const viaEffect = effects.slice(0, Math.max(0, need - have - missing));
+        const viaSynergy = Math.max(0, need - have - missing - viaEffect.length);
         return (
-          <li key={color} style={{ "--tc": COLOR_HUE[color] } as CSSProperties}>
+          <li key={color}>
             <img src={COLOR_ICON[color]} alt="" width={16} height={16} />
             <span>
               {need}× {COLOR_NAME[color]}
             </span>
             <span className={styles.prereqState}>
               {have > 0 ? <em data-ok>{have} owned</em> : null}
+              {viaEffect.map((s, i) => (
+                // The backend may send the same effect twice (two symbols): index the key.
+                <em key={`${s.id}-${i}`} data-ok>1 via {s.name}</em>
+              ))}
               {viaSynergy > 0 ? (
                 <em data-synergy>{viaSynergy} via synergy</em>
               ) : null}
@@ -1133,9 +1345,9 @@ function PrereqList({
  * i NIE działa. Odblokowany daje synergię dwóch kolorów: posiadane technologie i
  * specjalności planet jednego koloru pary liczą się jako drugi (R_synergy) - silnik
  * uwzględnia to w prerekwizytach i skipach.
+ * Only what matters for research stands here: no ability text of the card.
  */
 function BreakthroughSlot({ info }: { info: BreakthroughInfo }) {
-  const text = getBreakthroughData(info.id)?.text;
   const [a, b] = info.synergy;
   const state = info.active ? "active" : info.unlocked ? "noSynergy" : "locked";
   return (
@@ -1144,27 +1356,21 @@ function BreakthroughSlot({ info }: { info: BreakthroughInfo }) {
         <span className={styles.btLabel}>Breakthrough</span>
         <b>{info.name}</b>
         <span className={styles.btStatus}>
-          {info.active ? (
-            <>
-              <IconCheck size={13} aria-hidden="true" /> Synergy active
-            </>
-          ) : info.unlocked ? (
-            "No colour synergy"
-          ) : (
-            <>
-              <IconLock size={13} aria-hidden="true" /> Locked - not in effect
-            </>
-          )}
+          {info.active
+            ? "Synergy active"
+            : info.unlocked
+              ? "No colour synergy"
+              : "Locked - not in effect"}
         </span>
       </div>
       {a && b ? (
         <div className={styles.btSynergy}>
-          <span style={{ "--tc": COLOR_HUE[a] } as CSSProperties}>
+          <span>
             <img src={COLOR_ICON[a]} alt="" width={18} height={18} />{" "}
             {COLOR_NAME[a]}
           </span>
-          <IconArrowsExchange size={18} aria-hidden="true" />
-          <span style={{ "--tc": COLOR_HUE[b] } as CSSProperties}>
+          <i>and</i>
+          <span>
             <img src={COLOR_ICON[b]} alt="" width={18} height={18} />{" "}
             {COLOR_NAME[b]}
           </span>
@@ -1175,7 +1381,6 @@ function BreakthroughSlot({ info }: { info: BreakthroughInfo }) {
           </small>
         </div>
       ) : null}
-      {text ? <p className={styles.btText}>{text}</p> : null}
     </div>
   );
 }

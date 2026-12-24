@@ -8,7 +8,6 @@ import {
   toResearchOptions,
   type ResearchOptions,
 } from "@/domains/technology/techModel";
-import { resolvePrimaryRgb } from "@/entities/lookup/colors";
 import { playerName } from "../PlayerChip";
 import type { PromptPlayer } from "../strategyPrompt";
 import type { PrimaryViewProps, SecondaryViewProps } from "./types";
@@ -23,11 +22,6 @@ import type { PrimaryViewProps, SecondaryViewProps } from "./types";
  * kept locally, the same window switches to the paid second research, and both go in one
  * request (`second` in the payload).
  */
-
-function rgbOf(player: PromptPlayer | undefined): string {
-  const rgb = player?.color ? resolvePrimaryRgb(player.color) : undefined;
-  return rgb ? `${rgb.red} ${rgb.green} ${rgb.blue}` : "110 168 255";
-}
 
 /** One window, two researches: free first, then optionally a second for `second.cost`. */
 function TwoResearchOverlay({
@@ -53,7 +47,6 @@ function TwoResearchOverlay({
   const second = options.second;
   const common = {
     title: "Technology",
-    playerRgb: rgbOf(player),
     playerName: player ? playerName(player) : "",
     faction: player?.faction,
     busy,
@@ -97,7 +90,6 @@ export function TechnologyPrimary({ prompt, owner, busy, submit }: PrimaryViewPr
         options={options}
         title="Technology"
         subtitle="Primary · research a second technology for 6 resources (optional)"
-        playerRgb={rgbOf(owner)}
         playerName={owner ? playerName(owner) : ""}
         faction={owner?.faction}
         busy={busy}
@@ -141,7 +133,6 @@ export function TechnologySecondary({ prompt, responder, busy, submit, back }: S
       options={options}
       title="Technology"
       subtitle="Secondary · 1 strategy token + 4 resources"
-      playerRgb={rgbOf(responder)}
       playerName={responder ? playerName(responder) : ""}
       faction={responder?.faction}
       busy={busy}

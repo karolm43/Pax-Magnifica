@@ -36,6 +36,8 @@ const options = (over: Partial<ResearchOptions>): ResearchOptions => ({
   specialtyOptions: {},
   aida: false,
   relicSkips: [],
+  passiveRelicSkips: [],
+  specialtyWithoutExhaust: false,
   grantSkips: [],
   costDiscounts: [],
   infantrySkips: [],
@@ -145,6 +147,127 @@ describe("techModel", () => {
     expect(Object.keys(after.specialties)).toEqual(["other"]);
     expect(after.aida).toBe(false);
   });
+
+  it("the second research does not re-offer a relic the first one exhausted", () => {
+    const second = options({
+      tree: [row({ id: "first" })],
+      relicSkips: ["prophetstears", "otherrelic"],
+    });
+    const after = afterFirstResearch(second, "first", { skips: ["relic:prophetstears"] });
+    expect(after.relicSkips).toEqual(["otherrelic"]);
+  });
+
+  it("a passive PAX relic stays offered for the second research", () => {
+    const second = options({
+      tree: [row({ id: "first" })],
+      relicSkips: ["prophetstears"],
+      passiveRelicSkips: ["prophetstears"],
+    });
+    const after = afterFirstResearch(second, "first", { skips: ["relic:prophetstears"] });
+    expect(after.relicSkips).toEqual(["prophetstears"]);
+  });
+
+  it("the second research drops the paid skip, its planets and its trade goods", () => {
+    const second = options({
+      cost: 6,
+      tree: [row({ id: "first" })],
+      tradeGoods: 5,
+      planets: { paidplanet: 3, free: 4 },
+      specialties: { paidplanet: ["BIOTIC"] },
+      paidSkips: [{ card: "inheritance", name: "Inheritance Systems", cost: 2 }],
+    });
+    const after = afterFirstResearch(second, "first", {
+      skips: [paidSkipValue("inheritance", ["paidplanet"], 2)],
+    });
+    expect(after.paidSkips).toEqual([]);
+    expect(after.planets).toEqual({ free: 4 });
+    expect(after.specialties).toEqual({});
+    expect(after.tradeGoods).toBe(3);
+  });
+
+  it("Propagation: the replaced first pick is not owned and spends nothing but grants", () => {
+    const second = options({
+      propagation: true,
+      tree: [
+        row({ id: "first", color: "BIOTIC", missing: { BIOTIC: 1 }, status: "skippable" }),
+        row({ id: "next", color: "BIOTIC", missing: { BIOTIC: 1 }, status: "locked" }),
+      ],
+      ownedColors: {},
+      symbolSources: {
+        BIOTIC: [{ kind: "planet", id: "spec", name: "Spec", usable: true }],
+      },
+      specialties: { spec: ["BIOTIC"] },
+      specialtyOptions: { spec: [["BIOTIC"]] },
+      planets: { spec: 2, costpaid: 3 },
+      compoundPlanets: { spec: ["BIOTIC"], costpaid: ["BIOTIC"] },
+      tradeGoods: 5,
+      aida: true,
+      relicSkips: ["prophetstears"],
+      paidSkips: [{ card: "inheritance", name: "Inheritance Systems", cost: 2 }],
+      grantSkips: [{ value: "grant:leaders:carrina", label: "Doctor Carrina" }],
+    });
+    const after = afterFirstResearch(second, "first", {
+      skips: ["spec", "relic:prophetstears", paidSkipValue("inheritance", ["spec"], 2)],
+      planets: ["costpaid"],
+    });
+    // Not owned: no tree, colour or symbol change; the same pick stays available.
+    expect(after.tree.find((r) => r.id === "first")?.status).toBe("skippable");
+    expect(after.tree.find((r) => r.id === "next")?.missing).toEqual({ BIOTIC: 1 });
+    expect(after.ownedColors).toEqual({});
+    expect(after.symbolSources.BIOTIC).toEqual([
+      { kind: "planet", id: "spec", name: "Spec", usable: true },
+    ]);
+    // Nothing spent on prerequisites: specialty planet, relic, paid skip and AIDA stay.
+    expect(Object.keys(after.specialties)).toEqual(["spec"]);
+    expect(after.aida).toBe(true);
+    expect(after.relicSkips).toEqual(["prophetstears"]);
+    expect(after.paidSkips).toHaveLength(1);
+    expect(after.tradeGoods).toBe(5);
+    expect(autoSkips(after.tree[0], after).skips).toContain("spec");
+    // But grants end, and a planet paid for the cost stays exhausted.
+    expect(after.grantSkips).toEqual([]);
+    expect(after.planets).toEqual({ spec: 2 });
+    expect(after.compoundPlanets).toEqual({ spec: ["BIOTIC"] });
+    expect(after.researched).toEqual(["first"]); // the strategy draft lists the replaced pick
+  });
+
+  it("an unused grant still ends with the first research", () => {
+    const second = options({
+      tree: [row({ id: "first" })],
+      grantSkips: [{ value: "grant:leaders:carrina", label: "Doctor Carrina" }],
+    });
+    const after = afterFirstResearch(second, "first", { skips: [] });
+    expect(after.grantSkips).toEqual([]);
+  });
+
+  it("Psychoarchaeology: a specialty planet spent on the first research stays usable", () => {
+    const second = options({
+      tree: [row({ id: "first" })],
+      specialtyWithoutExhaust: true,
+      planets: { spec: 2, paid: 3 },
+      specialties: { spec: ["BIOTIC"], paid: ["WARFARE"] },
+      specialtyOptions: { spec: [["BIOTIC"]], paid: [["WARFARE"]] },
+      compoundPlanets: { spec: ["BIOTIC"], paid: ["WARFARE"] },
+      symbolSources: {
+        BIOTIC: [{ kind: "planet", id: "spec", name: "Spec", usable: true }],
+        WARFARE: [{ kind: "planet", id: "paid", name: "Paid", usable: true }],
+      },
+    });
+    const after = afterFirstResearch(second, "first", {
+      skips: ["spec"],
+      planets: ["paid"],
+    });
+    expect(Object.keys(after.specialties)).toEqual(["spec", "paid"]);
+    expect(after.planets).toEqual({ spec: 2 }); // the paying planet is exhausted
+    // ...so it cannot pay by specialty either (that needs a ready planet), Psycho or not.
+    expect(after.compoundPlanets).toEqual({ spec: ["BIOTIC"] });
+    expect(after.symbolSources.BIOTIC).toContainEqual({
+      kind: "planet", id: "spec", name: "Spec", usable: true,
+    });
+    expect(after.symbolSources.WARFARE).toContainEqual({
+      kind: "planet", id: "paid", name: "Paid", usable: true,
+    });
+  });
 });
 
 describe("Inheritance Systems (paid skip)", () => {
@@ -244,6 +367,35 @@ describe("symbol sources", () => {
     expect(toResearchOptions({ symbol_sources: null }).symbolSources).toEqual({});
   });
 
+  it("without symbol_sources the owned technologies of the tree are the sources", () => {
+    const parsed = toResearchOptions({
+      tree: [row({ id: "dxa", name: "Dacxive Animators", status: "owned" })],
+      owned_colors: { BIOTIC: 1 },
+    });
+    expect(parsed.symbolSources.BIOTIC).toEqual([
+      { kind: "technology", id: "dxa", name: "Dacxive Animators" },
+    ]);
+    // Present but empty is respected: derivation only when the field is absent.
+    expect(
+      toResearchOptions({
+        symbol_sources: {},
+        tree: [row({ id: "dxa", name: "Dacxive Animators", status: "owned" })],
+      }).symbolSources,
+    ).toEqual({});
+  });
+
+  it("reads the passive relic and specialty-without-exhaust flags; absent means neither", () => {
+    const parsed = toResearchOptions({
+      passive_relic_skips: ["prophetstears"],
+      specialty_without_exhaust: true,
+    });
+    expect(parsed.passiveRelicSkips).toEqual(["prophetstears"]);
+    expect(parsed.specialtyWithoutExhaust).toBe(true);
+    const old = toResearchOptions({});
+    expect(old.passiveRelicSkips).toEqual([]);
+    expect(old.specialtyWithoutExhaust).toBe(false);
+  });
+
   it("reads the sources per colour from the view", () => {
     const parsed = toResearchOptions({
       symbol_sources: {
@@ -264,6 +416,7 @@ describe("symbol sources", () => {
   it("after the first research the new technology is a source and spent planets are not usable", () => {
     const second = options({
       tree: [row({ id: "first", color: "BIOTIC" })],
+      specialties: { p1: ["BIOTIC"] },
       symbolSources: {
         BIOTIC: [{ kind: "planet", id: "p1", name: "P1", usable: true }],
       },

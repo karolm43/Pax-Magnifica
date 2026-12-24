@@ -2,7 +2,6 @@ import { useState } from "react";
 import { useOfferActions, type OfferView } from "@/api/useOffers";
 import { TechnologyOverlay } from "@/domains/technology/TechnologyOverlay";
 import { toResearchOptions } from "@/domains/technology/techModel";
-import { resolvePrimaryRgb } from "@/entities/lookup/colors";
 import { useGameData } from "@/state/useGameContext";
 
 /** Klucz wejścia ``research`` (``core/research_offer.RESEARCH_KEY``). */
@@ -25,7 +24,6 @@ export function ResearchOfferOverlay({ offer }: { offer: OfferView }) {
   const input = offer.inputs.find((i) => i.kind === "research");
   if (!input || input.kind !== "research") return null;
   const decider = gameData?.playerData?.find((p) => p.discordId === offer.player_id);
-  const rgb = decider?.color ? resolvePrimaryRgb(decider.color) : undefined;
 
   const answer = async (payload: Record<string, unknown>) => {
     setBusy(true);
@@ -48,7 +46,6 @@ export function ResearchOfferOverlay({ offer }: { offer: OfferView }) {
       options={options}
       title={offer.name}
       subtitle={input.hint ? `${input.label} · ${input.hint}` : input.label}
-      playerRgb={rgb ? `${rgb.red} ${rgb.green} ${rgb.blue}` : "110 168 255"}
       playerName={decider?.flexibleDisplayName || decider?.faction || ""}
       faction={decider?.faction}
       busy={busy}

@@ -3,7 +3,6 @@ import type { ActionCardInput, ActionCardOption, FormValue } from "@/api/useActi
 import { TechnologyOverlay } from "@/domains/technology/TechnologyOverlay";
 import type { ResearchOptions, TechColor, TechRow } from "@/domains/technology/techModel";
 import { getTechData } from "@/entities/lookup/tech";
-import { resolvePrimaryRgb } from "@/entities/lookup/colors";
 import { useDeskPlayer } from "@/domains/game-shell/components/TurnControls/useDeskPlayer";
 import type { Classified } from "./optionKinds";
 import { FieldHead, pickNote, Tile } from "./DecisionTiles";
@@ -68,6 +67,8 @@ export function pickTreeOptions(allowed: string[], owned: string[]): ResearchOpt
     specialtyOptions: {},
     aida: false,
     relicSkips: [],
+    passiveRelicSkips: [],
+    specialtyWithoutExhaust: false,
     grantSkips: [],
     costDiscounts: [],
     infantrySkips: [],
@@ -114,8 +115,6 @@ export function TechPickField({
   const pickedOptions = input.options.filter((o) => picked.includes(o.id));
   const loose = input.options.filter((o) => !classified.targets.has(o.id));
   const room = multi ? input.max - picked.length : 1;
-  // Formularz decyzji widzi tylko decydujący - to gracz przy biurku.
-  const rgb = me?.color ? resolvePrimaryRgb(me.color) : undefined;
   const allowed = [...classified.targets.entries()]
     .filter(([optionId]) => !picked.includes(optionId))
     .map(([, techId]) => techId);
@@ -215,7 +214,6 @@ export function TechPickField({
                 }`
               : input.hint || "Pick a highlighted technology."
           }
-          playerRgb={rgb ? `${rgb.red} ${rgb.green} ${rgb.blue}` : "110 168 255"}
           playerName={me?.flexibleDisplayName || me?.faction || ""}
           faction={me?.faction}
           busy={false}

@@ -51,6 +51,21 @@ export function paidSkipValue(card: string, planets: string[], tradeGoods: numbe
   return `${PAID_SKIP_PREFIX}${card}|${planets.join(",")}|${tradeGoods}`;
 }
 
+/** `paid:<karta>|<planety>|<tg>` -> its parts (null for any other skip). */
+export function parsePaidSkip(
+  skip: string,
+): { card: string; planets: string[]; tradeGoods: number } | null {
+  if (!skip.startsWith(PAID_SKIP_PREFIX)) return null;
+  const [card = "", planetsRaw = "", tgRaw = "0"] = skip
+    .slice(PAID_SKIP_PREFIX.length)
+    .split("|");
+  return {
+    card,
+    planets: planetsRaw ? planetsRaw.split(",").filter(Boolean) : [],
+    tradeGoods: Number.parseInt(tgRaw, 10) || 0,
+  };
+}
+
 /**
  * Tryb „GAIN” okna: technologia przychodzi bez płatności i bez prerekwizytów (Research Grant
  * Reallocation). ``tokenPool`` - pula, z której zdejmuje się żetony (koszt na kaflu).
@@ -93,6 +108,12 @@ export type ResearchOptions = {
   aida: boolean;
   /** Gotowe relikty ignorujące 1 prerekwizyt (Prophet's Tears); skip = `relic:<id>`. */
   relicSkips: string[];
+  /** Relics whose ignore is passive and never exhausts (PAX Prophet's Tears): reusable in the
+   * second research of one window. Absent (older backend) = none, i.e. treat spent as spent. */
+  passiveRelicSkips: string[];
+  /** Psychoarchaeology: specialties work without exhausting planets, so a specialty planet
+   * spent on the first research stays usable for the second. */
+  specialtyWithoutExhaust: boolean;
   /** Doctor Carrina (RULES.md 62.26): granted "ignore 1 prerequisite" (skip `grant:<key>`). */
   grantSkips: { value: string; label: string }[];
   /** Aello: holders of a -1 resource discount the researcher may use (payload `discounts`). */
@@ -158,17 +179,39 @@ export const COLOR_HUE: Record<TechColor, string> = Object.fromEntries(
 
 /** Odczyt opcji z luźnego słownika backendu (snake_case → camelCase). */
 export function toResearchOptions(raw: Record<string, unknown>): ResearchOptions {
+  const tree = Array.isArray(raw.tree) ? (raw.tree as TechRow[]) : [];
+  // Older backend (no `symbol_sources` field at all): show the technologies from the tree
+  // instead of claiming no symbols. A present-but-empty value stays empty. A bare gain pick
+  // is sent none on purpose and stays without them.
+  const derivedSources: ResearchOptions["symbolSources"] = {};
+  if (!("symbol_sources" in raw) && !(raw.gain && typeof raw.gain === "object")) {
+    for (const r of tree) {
+      if ((r.status === "owned" || r.status === "exhausted") && r.color != null)
+        (derivedSources[r.color] ??= []).push({
+          kind: "technology",
+          id: r.id,
+          name: r.name,
+        });
+    }
+  }
+  const symbolSources: ResearchOptions["symbolSources"] =
+    raw.symbol_sources && typeof raw.symbol_sources === "object"
+      ? (raw.symbol_sources as ResearchOptions["symbolSources"])
+      : "symbol_sources" in raw
+        ? {}
+        : derivedSources;
   return {
-    tree: Array.isArray(raw.tree) ? (raw.tree as TechRow[]) : [],
+    tree,
     ownedColors: (raw.owned_colors ?? {}) as ResearchOptions["ownedColors"],
-    symbolSources:
-      raw.symbol_sources && typeof raw.symbol_sources === "object"
-        ? (raw.symbol_sources as ResearchOptions["symbolSources"])
-        : {},
+    symbolSources,
     specialties: (raw.specialties ?? {}) as ResearchOptions["specialties"],
     specialtyOptions: (raw.specialty_options ?? {}) as ResearchOptions["specialtyOptions"],
     aida: raw.aida === true,
     relicSkips: Array.isArray(raw.relic_skips) ? (raw.relic_skips as string[]) : [],
+    passiveRelicSkips: Array.isArray(raw.passive_relic_skips)
+      ? (raw.passive_relic_skips as string[])
+      : [],
+    specialtyWithoutExhaust: raw.specialty_without_exhaust === true,
     grantSkips: Array.isArray(raw.grant_skips)
       ? (raw.grant_skips as ResearchOptions["grantSkips"])
       : [],
@@ -225,18 +268,69 @@ export function compoundChoices(
  * Brilliant pick both in one window): the first technology counts as owned (its colour helps the
  * prerequisites), and whatever the first research exhausted (`spent`: specialty planets, paying
  * planets, AIDA, relics, grants) is no longer offered. The engine still validates everything.
+ *
+ * Propagation (`second.propagation`): the first pick is REPLACED - the player gains command
+ * tokens instead of the technology. In the engine `apply_research` returns before
+ * `grant_technology` and before anything is exhausted for prerequisites, so the pick is not
+ * owned, nothing it used is spent (specialty planets, AIDA, relics, the paid skip and its
+ * payment all stay), and the same technology may be picked again. What does happen: grants
+ * end (`consume_research_grants` runs before the return), and a research COST is paid before
+ * `apply_research` is called, so cost planets stay exhausted. The draft's `researched` list
+ * still names the pick (the strategy card appends it either way).
  */
 export function afterFirstResearch(
   second: ResearchOptions,
   firstId: string,
   spent: { skips?: string[]; planets?: string[] } = {},
 ): ResearchOptions {
-  const gone = new Set([...(spent.skips ?? []), ...(spent.planets ?? [])]);
-  const keep = <V,>(record: Record<string, V>) =>
+  const skips = spent.skips ?? [];
+  // A paid skip (`paid:<card>|<planets>|<tg>`) exhausts its card, its planets and its trade
+  // goods; the planets paid for the research cost are exhausted too. Under Psychoarchaeology
+  // a specialty planet is NOT exhausted by the specialty use (engine:
+  // `technology.specialty_without_exhaust`), so it stays usable - but a planet that PAID still
+  // leaves the payment dict. The two "gone" sets say which.
+  const replaced = second.propagation;
+  const paidCards = new Set<string>();
+  const paidPlanets: string[] = [];
+  let paidTradeGoods = 0;
+  for (const skip of skips) {
+    const parsed = parsePaidSkip(skip);
+    if (!parsed) continue;
+    if (parsed.card) paidCards.add(parsed.card);
+    paidPlanets.push(...parsed.planets);
+    paidTradeGoods += parsed.tradeGoods;
+  }
+  // Planet skips recognised explicitly: a bare skip that names a specialty planet of the
+  // second options (never `aida`, never a prefixed skip).
+  const planetSkips = skips.filter(
+    (s) => s in second.specialties || s in second.specialtyOptions,
+  );
+  const costPlanets = spent.planets ?? [];
+  // Planets exhausted by the first research: cost planets always (paid before
+  // `apply_research`); paid-skip planets and specialty planets only when it really happened
+  // and the specialty use exhausts (not under Psychoarchaeology). One set for the payment
+  // dict and for Specialist Compounds (both need a ready planet).
+  const exhaustedPlanets = new Set<string>([
+    ...costPlanets,
+    ...(replaced ? [] : paidPlanets),
+    ...(replaced || second.specialtyWithoutExhaust ? [] : planetSkips),
+  ]);
+  const specialtyGone = new Set<string>(
+    second.specialtyWithoutExhaust
+      ? []
+      : [...costPlanets, ...(replaced ? [] : [...planetSkips, ...paidPlanets])],
+  );
+  const keep = <V,>(record: Record<string, V>, gone: Set<string>) =>
     Object.fromEntries(Object.entries(record).filter(([id]) => !gone.has(id)));
+  const spentRelics = new Set(
+    skips
+      .filter((s) => s.startsWith("relic:"))
+      .map((s) => s.slice("relic:".length)),
+  );
+  const passiveRelics = new Set(second.passiveRelicSkips ?? []);
   const first = second.tree.find((r) => r.id === firstId);
-  const color = first?.color ?? null;
-  const tree = second.tree.map((r) => {
+  const color = replaced ? null : (first?.color ?? null);
+  const tree = replaced ? second.tree : second.tree.map((r) => {
     if (r.id === firstId) return { ...r, status: "owned" as TechStatus };
     if (!color || r.status === "owned" || r.status === "exhausted") return r;
     const need = r.missing[color] ?? 0;
@@ -252,7 +346,9 @@ export function afterFirstResearch(
   const symbolSources: ResearchOptions["symbolSources"] = Object.fromEntries(
     Object.entries(second.symbolSources).map(([c, entries]) => [
       c,
-      entries.map((e) => (e.kind === "planet" && gone.has(e.id) ? { ...e, usable: false } : e)),
+      entries.map((e) =>
+        e.kind === "planet" && specialtyGone.has(e.id) ? { ...e, usable: false } : e,
+      ),
     ]),
   );
   if (color && first)
@@ -265,13 +361,27 @@ export function afterFirstResearch(
     tree,
     ownedColors,
     symbolSources,
-    planets: keep(second.planets),
-    specialties: keep(second.specialties),
-    specialtyOptions: keep(second.specialtyOptions),
-    compoundPlanets: keep(second.compoundPlanets),
-    aida: second.aida && !(spent.skips ?? []).includes(AIDA_SKIP),
-    relicSkips: second.relicSkips.filter((s) => !gone.has(s)),
-    grantSkips: second.grantSkips.filter((s) => !gone.has(s.value)),
+    planets: keep(second.planets, exhaustedPlanets),
+    specialties: keep(second.specialties, specialtyGone),
+    specialtyOptions: keep(second.specialtyOptions, specialtyGone),
+    // Specialized Compounds pays with a READY planet (`specialty_payment_planets`):
+    // a planet exhausted by the first research cannot pay, even with Psychoarchaeology.
+    compoundPlanets: keep(second.compoundPlanets, exhaustedPlanets),
+    tradeGoods: replaced
+      ? second.tradeGoods
+      : Math.max(0, second.tradeGoods - paidTradeGoods),
+    aida: replaced ? second.aida : second.aida && !skips.includes(AIDA_SKIP),
+    // Relic ids are compared bare with the `relic:<id>` skips; a passive relic (PAX) is
+    // never exhausted, so it stays. Without the flag (older backend) it counts as spent.
+    relicSkips: replaced
+      ? second.relicSkips
+      : second.relicSkips.filter((s) => !spentRelics.has(s) || passiveRelics.has(s)),
+    paidSkips: replaced
+      ? second.paidSkips
+      : second.paidSkips.filter((s) => !paidCards.has(s.card)),
+    // The engine ends every granted ignore with the first research, used or not
+    // (`consume_research_grants` in `apply_research`): none survive into the second.
+    grantSkips: [],
     researched: [...second.researched, firstId],
   };
 }

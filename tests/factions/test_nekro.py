@@ -232,6 +232,39 @@ def test_propagation_mniej_zetonow_w_rezerwie(registry: StaticDataRegistry) -> N
     assert done.players["p1"].fleet_cc == 5 and done.players["p1"].cc_reinf == 0
 
 
+def test_propagation_both_researches_spend_no_prerequisites(
+    registry: StaticDataRegistry,
+) -> None:
+    """Both researches of one Technology primary through the engine: the pick is never
+    owned, the specialty planet covering it is never exhausted, and the SAME technology
+    may be picked again for the second research (apply_research returns before owning
+    or exhausting; only the cost, paid before it, would be spent)."""
+    from collections import Counter
+
+    state = _state(registry)
+    state.systems[TARMANN].planet_owners = {"tarmann": "p1"}  # BIOTIC specialty
+
+    def one_missing_biotic(s: GameState) -> str:
+        owned = set(s.players["p1"].technologies)
+        for tech in technology.tech_pool(s, registry, "p1").values():
+            if tech.id not in owned and technology.missing_prerequisites(
+                s, registry, "p1", tech
+            ) == Counter({"BIOTIC": 1}):
+                return tech.id
+        raise AssertionError("no technology with exactly one missing BIOTIC prerequisite")
+
+    first = one_missing_biotic(state)
+    after_first = technology.research(state, registry, "p1", first, ["tarmann"])
+    assert first not in after_first.players["p1"].technologies
+    assert "tarmann" not in after_first.players["p1"].exhausted_planets
+    assert after_first.last_research == []
+    # Second research: the same technology again, the same planet again - still nothing spent.
+    after_second = technology.research(after_first, registry, "p1", first, ["tarmann"])
+    assert first not in after_second.players["p1"].technologies
+    assert "tarmann" not in after_second.players["p1"].exhausted_planets
+    assert after_second.last_research == []
+
+
 def test_propagation_widok_badania_ma_baner(registry: StaticDataRegistry) -> None:
     from src.core.strategy_cards.technology import research_view
 
