@@ -15,7 +15,8 @@ Done and committed today: T-0840, T-0877, T-0878. Nothing below is committed yet
   commit. Backend restart needed.
 - **T-0904** (worktree `..\pax-game-screen-proto`, designer): `review` = step 8 again, round 2 is in the ticket (`### Round 2 - result`), nothing is
   running. **The user has to judge the battle**: `fsun` at http://127.0.0.1:5285/game, `fsuns` at http://127.0.0.1:5286/game, both started by the old session
-  (stop them after the verdict: ports 5285, 5286, 8112, 8113). Ask for: fighters, entrance, pause before the war sun, portal, and whether the cut
+  (stop them after the verdict: ports 5285, 5286, 8112, 8113). They died once with the old session; if a page does not open, run in the worktree
+  `node scripts/ui_refactor_dev.mjs fsun --reset --port=5285` and `node scripts/ui_refactor_dev.mjs fsuns --reset --port=5286` in the background. Ask for: fighters, entrance, pause before the war sun, portal, and whether the cut
   in the sound can be heard (nobody has listened to it).
   After a yes: step 9 (tests, 1920x1080, a roll in the middle of the opening, frame time of the volley with `fbig`, which was over the 10% limit
   before this round), then both reviews, QA, commit with `assets/extra/sfx/battle/warSunArrive-1.ogg`, merge. After a no: a new design round.
