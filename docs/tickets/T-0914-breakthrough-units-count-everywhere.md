@@ -1,7 +1,7 @@
 ---
 id: T-0914
 title: Units from a breakthrough keep their own numbers everywhere, not only in combat
-status: review
+status: done
 owner: builder
 scope: backend
 created: 2026-12-24
@@ -260,3 +260,7 @@ wider list (attempt-1 files plus `tests/factions/test_bastion.py`, `tests/test_a
 for Scuttle) with `-n 4` → **615 passed, 4 skipped**; `uv run ruff check src tests` → all
 passed; `uv run mypy src tests` → success (915 files). Skipped: full pytest suite
 (orchestrator after reviews).
+
+### Orchestrator
+
+- 2026-12-24: both reviews APPROVE. Full suite on the code merged with T-0906: 13059 passed, 112 skipped, 3 xfailed, 3 failed only because this worktree has no graphics (git-ignored); the same three are run again in the main checkout after the merge. ruff and mypy clean.
