@@ -1,71 +1,38 @@
 /**
- * Fleet entrance timeline (T-0160). One source for the moments `BattleFleet` waits on; the CSS
- * waves in `BattleOverlay.module.css` use the same numbers (`--fly-at`, `--arrive-at`, `fleetFly`).
+ * Fleet entrance timeline (T-0160, T-0904). One source for the moments `BattleFleet` waits on, the
+ * flights of the director (`flightDirector.ts`) and the CSS anchors (`--arrive-at`, `--emerge-clear`).
  *
- * Space: every ship but the war sun flies in once, off-screen -> its slot, in waves:
- *   start = rank * 0.32 s + phase * 0.16 s, flight 3.4 s, landing = start + 3.4 s.
- * The faction entrances are anchored to that landing and end at most `FX_TAIL_MS` after it; the
- * fleet "comes alive" (rank sway, manoeuvres) one `MARGIN_MS` later, so the last frame is painted.
- * The war sun emerges from its wormhole on its own 10 s clock (`emerge*`); it no longer holds the
- * rest of the fleet still - it has its own gate (`data-emerged`).
+ * Space: fighters come first, pair by pair, with the escorts; then the capital ships one by one,
+ * each with a long brake on its bow thrusters. All are in place after about 8 s. A faction entrance is
+ * anchored to the landing of its ship and ends at most `FX_TAIL_MS` after it. The war sun comes
+ * through its wormhole on the clock of its sound (`warSunEntry.ts`); the fleet holds formation
+ * meanwhile, it does not wait for it (`data-emerged` is a gate of its own).
+ *
+ * Without the director (fast mode, faction animations reduced) `fleetFly` flies the same landings.
  *
  * Ground: defenders hold, attackers drop rank by rank (`groundDrop`); the entrance looks play on
  * touchdown and last at most `GROUND_FX_MS`.
  */
 
-/** `fleetFly` duration. */
+/** `fleetFly` duration, and the flight of a fighter or an escort. */
 export const FLY_MS = 3400;
-/** Wave delay per rank (front rank 0 first). */
-export const WAVE_RANK_MS = 320;
-/** Wave delay per unit of ship phase (`phaseOf`, 0..1): ships of one rank do not move as one body. */
-export const WAVE_PHASE_MS = 160;
+/** Landing of the first line; each line behind it is this much later, a ship by its phase too. */
+const LINE_LAND_MS = 3300;
+const LINE_GAP_MS = 220;
+const PHASE_MS = 160;
+/** Fighters come pair by pair: gap between two pairs, all pairs of a side within, share of the phase. */
+const PAIR_GAP_MS = 260;
+const PAIRS_MS = 1500;
+const FIGHTER_PHASE_MS = 220;
+const FIGHTER_FLY_MS = 2900;
+/** The capital ships: flight of one, landing of the first and the last, longest gap between two. */
+export const HEAVY_FLY_MS = 4700;
+export const HEAVY_LAND_MS = [5300, 8000] as const;
+/** With a war sun the others are in place when it comes out of its wormhole (`WAR_SUN.exitMs`). */
+const HEAVY_LAND_SUN_MS = [4900, 6500] as const;
+const HEAVY_GAP_MS = 1300;
 /** The longest faction entrance ends this long after its ship landed (see the CSS anchors). */
 export const FX_TAIL_MS = 400;
-/** War sun emergence (`emergeLeft/Right`, `emergeSlide`, `portalOpen`: 10 s) plus a margin. */
-export const EMERGE_MS = 10400;
-/** Moment the war sun has slid into its slot (82 % of `emerge*`): its arrival sound. */
-export const EMERGE_LAND_MS = 8200;
-
-/** `emergeLeft/Right` slide: it starts at the 34 % stop and lands at the 82 % stop. */
-export const EMERGE_SLIDE_STOPS = [0.34, 0.82] as const;
-/** The emergence curve (`cubic-bezier(0.3, 0.1, 0.2, 1)`, applied per keyframe segment). */
-export const EMERGE_CURVE = [0.3, 0.1, 0.2, 1] as const;
-/** Share of the sprite still behind the forge opening at the two slide stops (mask edge, T-0168). */
-export const EMERGE_HIDDEN = [0.92, 0.1] as const;
-
-/** CSS `cubic-bezier(x1, y1, x2, y2)` at time fraction `x` (bisection on the curve parameter). */
-export function cubicBezierAt(x: number, [x1, y1, x2, y2]: readonly number[]): number {
-  const coord = (s: number, a: number, b: number) => 3 * (1 - s) ** 2 * s * a + 3 * (1 - s) * s ** 2 * b + s ** 3;
-  let lo = 0;
-  let hi = 1;
-  for (let i = 0; i < 60; i += 1) {
-    const mid = (lo + hi) / 2;
-    if (coord(mid, x1, x2) < x) lo = mid;
-    else hi = mid;
-  }
-  return coord((lo + hi) / 2, y1, y2);
-}
-
-/**
- * Moment the war sun's centre clears the forge opening: the hidden share of the sprite (eased from
- * `EMERGE_HIDDEN[0]` to `[1]` over the slide) reaches one half. The Prototype War Sun's corona, II ring,
- * II gantry/slag and I glare start here (CSS `--emerge-clear`, T-0168), on arrival as in T-0160.
- */
-export function emergeClearMs(): number {
-  const [from, to] = EMERGE_SLIDE_STOPS;
-  const [start, end] = EMERGE_HIDDEN;
-  const target = (start - 0.5) / (start - end); // eased progress at which half the sprite is out
-  let lo = 0;
-  let hi = 1;
-  for (let i = 0; i < 60; i += 1) {
-    const mid = (lo + hi) / 2;
-    if (cubicBezierAt(mid, EMERGE_CURVE) < target) lo = mid;
-    else hi = mid;
-  }
-  return (from + ((lo + hi) / 2) * (to - from)) * (EMERGE_MS - 400);
-}
-
-export const EMERGE_CLEAR_MS = emergeClearMs();
 
 /** Ground attackers: `groundDrop` starts at 0.5 s + rank * 0.35 s + index * 0.14 s and lasts 1.15 s. */
 export const DROP_START_MS = 500;
@@ -88,6 +55,7 @@ export const MARGIN_MS = 200;
 export const ARRIVE_LEAD_MS = 400;
 
 export type EntryShip = {
+  id: string;
   asyncId: string;
   /** Rank ordinal in the formation (`--rank`). */
   rank: number;
@@ -98,19 +66,49 @@ export type EntryShip = {
 };
 
 export type EntryTimes = {
+  /** When each ship sets out and stands in its place (space; ms after the start). */
+  of: Map<string, { from: number; land: number }>;
   /** Last ordinary ship (not a war sun) at rest in its slot; null = nobody flies in. */
   landMs: number | null;
   /** `data-entered`: the entrance rules come off, the fleet comes alive. */
   enterMs: number;
-  /** `data-emerged`: the war sun emergence is over (= `enterMs` without a war sun). */
-  emergeMs: number;
   /** The side has no unit at all: nothing flies in and there is no arrival to sound. */
   empty: boolean;
 };
 
-/** Landing of one ship flying in (`fleetFly` end). */
-export function landingMs(ship: Pick<EntryShip, "rank" | "phase">): number {
-  return ship.rank * WAVE_RANK_MS + ship.phase * WAVE_PHASE_MS + FLY_MS;
+const ESCORTS = new Set(["ff", "dd", "ca", "gf", "mf"]);
+/** Fighters, destroyers and cruisers come first; every other hull comes on its own. */
+export const isHeavy = (ship: Pick<EntryShip, "asyncId">) => !ESCORTS.has(ship.asyncId);
+
+/** Flight of every ship of a fleet in space. */
+function flights(ships: EntryShip[]): EntryTimes["of"] {
+  const of: EntryTimes["of"] = new Map();
+  const heavy: EntryShip[] = [];
+  const fighters = ships.filter((s) => s.asyncId === "ff");
+  const pairGap = Math.min(PAIR_GAP_MS, PAIRS_MS / Math.max(1, Math.ceil(fighters.length / 2) - 1));
+  for (const s of ships) {
+    if (s.asyncId === "ws") continue;
+    if (isHeavy(s)) {
+      heavy.push(s);
+      continue;
+    }
+    const i = fighters.indexOf(s);
+    if (i >= 0) {
+      const from = Math.floor(i / 2) * pairGap + s.phase * FIGHTER_PHASE_MS;
+      of.set(s.id, { from, land: from + FIGHTER_FLY_MS + s.phase * FIGHTER_PHASE_MS });
+      continue;
+    }
+    const land = LINE_LAND_MS + s.rank * LINE_GAP_MS + s.phase * PHASE_MS;
+    of.set(s.id, { from: Math.max(0, land - FLY_MS), land });
+  }
+  heavy.sort((a, b) => a.rank - b.rank || a.index - b.index);
+  const [first, last] = ships.some((s) => s.asyncId === "ws") ? HEAVY_LAND_SUN_MS : HEAVY_LAND_MS;
+  const gap = Math.min(HEAVY_GAP_MS, (last - first) / Math.max(1, heavy.length - 1));
+  heavy.forEach((s, i) => {
+    const land = first + i * gap;
+    of.set(s.id, { from: land - HEAVY_FLY_MS, land });
+  });
+  return of;
 }
 
 /** When the fleet has landed and when its entrance is over (`kind`: battle type, `attacker`: left side). */
@@ -121,28 +119,24 @@ export function entryTimes(
 ): EntryTimes {
   const empty = ships.length === 0;
   if (kind === "ground") {
+    const of: EntryTimes["of"] = new Map();
     if (!attacker) {
       const ms = Math.max(DEFENDER_HOLD_MS, DEFENDER_FX_AT_MS + GROUND_FX_MS) + MARGIN_MS;
-      return { landMs: DEFENDER_HOLD_MS, enterMs: ms, emergeMs: ms, empty };
+      return { of, landMs: DEFENDER_HOLD_MS, enterMs: ms, empty };
     }
     const drops = ships.map((s) => DROP_START_MS + s.rank * DROP_RANK_MS + s.index * DROP_INDEX_MS);
     const last = drops.length > 0 ? Math.max(...drops) : 0;
     const ms = last + Math.max(DROP_MS, TOUCHDOWN_MS + GROUND_FX_MS) + MARGIN_MS;
-    return { landMs: last + DROP_MS, enterMs: ms, emergeMs: ms, empty };
+    return { of, landMs: last + DROP_MS, enterMs: ms, empty };
   }
-  const fliers = ships.filter((s) => s.asyncId !== "ws");
-  const warSun = fliers.length < ships.length;
-  const landMs = fliers.length > 0 ? Math.max(...fliers.map(landingMs)) : null;
+  const of = flights(ships);
+  const landMs = of.size > 0 ? Math.max(...[...of.values()].map((f) => f.land)) : null;
   // Same margin as the ground branch: the last frame of the entrance is painted before its
   // `:not([data-entered])` rule (and every look anchored to `--arrive-at`) is taken away.
-  const enterMs =
-    landMs === null ? (warSun ? EMERGE_MS : 0) : landMs + FX_TAIL_MS + MARGIN_MS;
-  return { landMs, enterMs, emergeMs: warSun ? Math.max(EMERGE_MS, enterMs) : enterMs, empty };
+  return { of, landMs, enterMs: landMs === null ? 0 : landMs + FX_TAIL_MS + MARGIN_MS, empty };
 }
 
-/** The heavy "settled" sound: as the last wave brakes into its slots (or the war sun is out). */
+/** The "settled" sound: as the last wave brakes into its slots. A war sun brings its own. */
 export function arriveSoundMs(times: EntryTimes): number | null {
-  // An empty side has nothing to land: no heavy settle out of nowhere.
-  if (times.empty) return null;
-  return times.landMs === null ? EMERGE_LAND_MS : Math.max(0, times.landMs - ARRIVE_LEAD_MS);
+  return times.empty || times.landMs === null ? null : Math.max(0, times.landMs - ARRIVE_LEAD_MS);
 }

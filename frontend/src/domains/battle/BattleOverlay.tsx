@@ -92,6 +92,7 @@ import { GalvanizeRally } from "./GalvanizeRally";
 import { AssaultCannonLayer } from "./BattleAssaultCannon";
 import { BattleAmbience } from "./BattleAmbience";
 import { useFlightDirector } from "./flightDirector";
+import { sunsHurry } from "./warSunEntry";
 import { BattleSignatureFx } from "./BattleSignatureFx";
 
 /** Po starcie strzałów: odpowiedź obrońcy (1,5 s) + lot pocisków, zanim pokażemy straty. */
@@ -240,8 +241,9 @@ function Battlefield({
     `${view.position}-${defender.faction}`,
     defender.hp,
   );
-  const volleys = useVolley(view);
-  const volley = volleys[volleys.length - 1] ?? null;
+  const volleys = useVolley(view, flight);
+  // Shots that waited for a war sun bring no dice: the throw on the table stays the current one.
+  const volley = volleys.filter((v) => !v.late).at(-1) ?? null;
   // Kości toczą się po stole od początku salwy do chwili, gdy wszystkie leżą.
   const [rollingId, setRollingId] = useState<number | null>(null);
   const volleyId = volley?.id ?? null;
@@ -299,6 +301,20 @@ function Battlefield({
   // Walka dopiero się zaczyna (flota jeszcze wlatuje), a gracz już rzucił: pomiń wlot, żeby
   // statki zostały na polu, zamiast przemontować się i wlecieć drugi raz.
   const skipEntry = late || view.log.length > 0 || view.step === "ASSIGN";
+  // Whose combat dice are thrown (the result may still be on its way to this viewer).
+  const hurry = sunsHurry(
+    ([[attacker, pool.left], [defender, pool.right]] as const).map(([side, thrown]) => {
+      const player = gameData?.playerData?.find((p) => p.faction === side.faction);
+      return {
+        hasSun: side.units.some((u) => u.baseType === "warsun" && u.count > 0),
+        human: player !== undefined && player.controlType !== "BOT",
+        rolled:
+          view.log.some((entry) => entry.phase === "COMBAT") ||
+          !!view.sideRolls?.[side.faction] ||
+          (view.step !== "AFB" && pool.phase === "await" && thrown > 0),
+      };
+    }),
+  );
   // While the result of a volley is hidden, units that are home wait there for what follows.
   const resolving = !!view.resolving;
   useLayoutEffect(() => flight?.setSettling(resolving), [flight, resolving]);
@@ -409,6 +425,9 @@ function Battlefield({
         })),
     };
   };
+  // One answer for both fleets: the suns of a battle share one sound and come together.
+  const sunSides = [attacker, defender].filter((side) => side.units.some((u) => u.baseType === "warsun" && u.count > 0));
+  const sunsRush = sunSides.some(holdFor) ? "pick" : hurry ? "roll" : null;
   const confirmPick = (offer: OfferView, state: PickState) => {
     // Wskazane egzemplarze (np. ofiara Assault Cannon) zmieniają się pierwsze — po obu stronach.
     const picked = new Set(Object.values(state).flatMap((byShip) => Object.keys(byShip)));
@@ -524,6 +543,7 @@ function Battlefield({
           + przyciemnienie dla czytelności. Bez pliku zostaje ciemne tło z gwiazdami. */}
       <div
         className={styles.backdrop}
+        data-battle-sky=""
         style={{
           backgroundImage: `url("${BATTLE_BACKGROUND[view.kind === "ground" ? "ground" : "space"]}")`,
         }}
@@ -628,6 +648,7 @@ function Battlefield({
           maxHp={attackerMax}
           isWinner={view.winner === attacker.faction}
           skipEntry={skipEntry}
+          sunsRush={sunsRush}
           retreat={retreatOf(attacker.faction)}
           assigning={
             view.step === "ASSIGN" &&
@@ -725,6 +746,7 @@ function Battlefield({
           maxHp={defenderMax}
           isWinner={view.winner === defender.faction}
           skipEntry={skipEntry}
+          sunsRush={sunsRush}
           retreat={retreatOf(defender.faction)}
           assigning={
             view.step === "ASSIGN" &&

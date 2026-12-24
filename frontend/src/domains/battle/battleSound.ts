@@ -25,6 +25,7 @@ export type SoundName =
   | "explosionHeavy"
   | "sustain"
   | "warSunEnter" // war sun wyłania się z wormhole
+  | "warSunArrive" // the war sun arrives in the battle window: warning, swell, exit (28 s, own clock)
   | "sunfire" // strzał war suna
   | "missile" // odpalenie rakiety (syk silnika rakietowego)
   | "assaultCannon" // Assault Cannon: ładowanie działa i potężny strzał
@@ -65,6 +66,7 @@ const BATTLE_SOUND_LABELS = {
   explosionHeavy: "A heavy ship explodes",
   sustain: "Sustain Damage",
   warSunEnter: "A war sun emerges from a wormhole",
+  warSunArrive: "A war sun arrives in the battle window: a spoken warning, then the wormhole",
   sunfire: "A war sun fires",
   missile: "A missile launches (rocket engine hiss)",
   assaultCannon: "Assault Cannon: charging the gun, then the shot",
@@ -145,6 +147,7 @@ let noiseBuffer: AudioBuffer | null = null;
  */
 const SYNTH_FALLBACK: Partial<Record<SoundName, SoundName | null>> = {
   warp: "fleetEnter",
+  warSunArrive: "warSunEnter",
   dockForge: "arrive",
   rifle: "flak",
   rifleShot: "flak",
@@ -167,6 +170,7 @@ export function isBattleMuted(): boolean {
 
 export function setBattleMuted(value: boolean): void {
   muted = value;
+  if (voice?.out) voice.out.gain.value = voiceGain();
   try {
     localStorage.setItem(STORAGE_KEY, value ? "1" : "0");
   } catch {
@@ -289,6 +293,19 @@ function bus(c: AudioContext): AudioNode {
   return comp;
 }
 
+const duckNodes = new WeakMap<AudioContext, GainNode>();
+
+/** Everything but the war sun's arrival goes through here: the battle steps back for it. */
+function duckOf(c: AudioContext): GainNode {
+  let duck = duckNodes.get(c);
+  if (!duck) {
+    duck = c.createGain();
+    duck.connect(bus(c));
+    duckNodes.set(c, duck);
+  }
+  return duck;
+}
+
 /** Węzeł wyjściowy z panoramą i głośnością głównego regulatora. */
 function output(c: AudioContext, opts: SoundOpts): AudioNode {
   const master = c.createGain();
@@ -301,7 +318,7 @@ function output(c: AudioContext, opts: SoundOpts): AudioNode {
     pan.connect(master);
     tail = pan;
   }
-  master.connect(bus(c));
+  master.connect(duckOf(c));
   return tail;
 }
 
@@ -523,4 +540,119 @@ export function playBattleSound(name: SoundName, opts: SoundOpts = {}): void {
   } catch {
     // dźwięk to dodatek — nigdy nie psuje walki
   }
+}
+
+// --- The arrival of a war sun ---------------------------------------------------------------------
+
+/** The other sounds of the battle step back for the warning and for the exit of the sun (s, level). */
+const DUCKS = [
+  { from: 0, to: 3.4, level: 0.4 },
+  { from: 5.4, to: 8.6, level: 0.3 },
+] as const;
+/** The quiet middle of the file is left out: from `at` on (s) the arrival is `by` seconds further on in the
+ *  file. The second part swells up under the end of the first one for `blend` seconds. */
+const SKIP = { at: 3.45, by: 10, blend: 0.8 } as const;
+const VOICE_GAIN = 1.25;
+/** An early roll moves the sound on: short enough to be one sound, long enough not to click (s). */
+const CROSS_FADE = 0.3;
+/** Two war suns of one battle, or React's double mount: the same arrival, heard once (ms). */
+const SAME_ARRIVAL_MS = 400;
+
+/** The one arrival that is heard: `zero` = the time (`performance.now()`) of the first word. */
+type Voice = { zero: number; src: AudioBufferSourceNode[]; out: GainNode | null; stop: number };
+let voice: Voice | null = null;
+const voiceGain = () => (muted ? 0 : MASTER * channelVolume("effects") * SAMPLE_GAIN * VOICE_GAIN);
+
+/** The user's own sound of the arrival is there; without it the battle plays `warSunEnter`. */
+export async function hasWarSunArrival(): Promise<boolean> {
+  return (groupSampleFiles(await loadSampleIndex()).get("warSunArrive") ?? []).length > 0;
+}
+
+function fadeOut(c: AudioContext, v: Voice, seconds: number) {
+  if (!v.out) return;
+  v.out.gain.setTargetAtTime(0, c.currentTime, seconds / 3);
+  for (const src of v.src) src.stop(c.currentTime + seconds * 2);
+}
+
+/**
+ * Plays the arrival from where it stands: `zero` lies in the past when the sound is joined late (it
+ * was still loading, or the browser had blocked it) or moved on by an early roll.
+ */
+export function playWarSunArrival(zero: number): void {
+  const c = audio();
+  if (!c) return;
+  if (!loadStarted) preloadBattleSounds();
+  if (voice) {
+    window.clearTimeout(voice.stop);
+    if (Math.abs(voice.zero - zero) < SAME_ARRIVAL_MS) return;
+    fadeOut(c, voice, CROSS_FADE);
+  }
+  const mine: Voice = { zero, src: [], out: null, stop: 0 };
+  voice = mine;
+  const begin = () => {
+    if (voice !== mine || mine.out) return;
+    const sample = samples.get("warSunArrive")?.[0];
+    const at = (performance.now() - zero) / 1000;
+    if (sample && at >= sample.duration - SKIP.by) return;
+    if (!sample) {
+      if (at < 30) window.setTimeout(begin, 120); // still loading
+      return;
+    }
+    if (c.state !== "running") {
+      c.addEventListener("statechange", begin, { once: true });
+      return;
+    }
+    const out = c.createGain();
+    out.gain.setValueAtTime(0, c.currentTime);
+    out.gain.linearRampToValueAtTime(voiceGain(), c.currentTime + (at < 0.1 ? 0.01 : CROSS_FADE));
+    out.connect(bus(c));
+    mine.out = out;
+    const part = (offset: number, wait: number) => {
+      const src = c.createBufferSource();
+      const level = c.createGain();
+      src.buffer = sample;
+      src.connect(level).connect(out);
+      src.start(c.currentTime + wait, offset);
+      mine.src.push(src);
+      return { src, gain: level.gain };
+    };
+    const lead = SKIP.at - at;
+    if (lead <= 0) part(at + SKIP.by, 0);
+    else {
+      const from = c.currentTime + lead;
+      const words = part(Math.max(0, at), 0);
+      words.gain.setValueAtTime(1, from);
+      words.gain.linearRampToValueAtTime(0, from + SKIP.blend);
+      words.src.stop(from + SKIP.blend);
+      const swell = part(SKIP.at + SKIP.by, lead);
+      swell.gain.setValueAtTime(0, from);
+      swell.gain.linearRampToValueAtTime(1, from + SKIP.blend);
+    }
+    const duck = duckOf(c).gain;
+    duck.cancelScheduledValues(c.currentTime);
+    duck.setTargetAtTime(1, c.currentTime, 0.1);
+    for (const { from, to, level } of DUCKS) {
+      if (to <= at) continue;
+      duck.setTargetAtTime(level, c.currentTime + Math.max(0, from - at), 0.12);
+      duck.setTargetAtTime(1, c.currentTime + to - at, 0.5);
+    }
+  };
+  begin();
+}
+
+/** The window was closed or hidden: silence. A mount right after it (React's double one) goes on. */
+export function stopWarSunArrival(): void {
+  const mine = voice;
+  if (!mine) return;
+  window.clearTimeout(mine.stop);
+  mine.stop = window.setTimeout(() => {
+    if (voice !== mine) return;
+    voice = null;
+    const c = audio();
+    if (!c) return;
+    fadeOut(c, mine, 0.2);
+    const duck = duckOf(c).gain;
+    duck.cancelScheduledValues(c.currentTime);
+    duck.setTargetAtTime(1, c.currentTime, 0.1);
+  }, 40);
 }

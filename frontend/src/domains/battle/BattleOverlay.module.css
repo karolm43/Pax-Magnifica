@@ -409,74 +409,37 @@
   --dir: 1;
 }
 
-/* The fleet arrives in WAVES (--rank 0 = front): fighters and escorts first, capital ships behind
-   them. T-0160: each ship flies ONE continuous heavy move from off-screen straight into its final
-   slot - no close order that spreads into another formation, no stop on the way.
-   ARRIVAL ANCHOR: `--fly-at` = start of the ship's wave, `--arrive-at` = the ship at rest in its slot
-   (`--wave-arrive-at` = the whole wave at rest). Every faction entrance below is timed from these,
-   and ends at most 0.4 s after `--arrive-at` (`FX_TAIL_MS`, `fleetEntry.ts`, which mirrors these
-   numbers and sets `data-entered` once the last wave is in). War sun: from its wormhole. */
+/* The fleet arrives: fighters and escorts first, in formation, then the capital ships one by one
+   (`fleetEntry.ts`, T-0904). The director flies them in; without it `fleetFly` does, to the same moments.
+   ARRIVAL ANCHOR: `--arrive-at` (set per ship by `BattleFleet`) = the ship at rest in its slot. Every
+   faction entrance below is timed from it, and ends at most 0.4 s after it (`FX_TAIL_MS`). The war sun
+   comes through a wormhole on a clock of its own (`WarSunArrival.tsx`): `--emerge-clear` = its middle is
+   out (`WAR_SUN.exitMs`, set on the formation). */
 .ship {
-  --fly-at: calc(var(--rank, 0) * 0.32s + var(--ph, 0) * 0.16s);
-  --arrive-at: calc(var(--fly-at) + 3.4s);
-  --wave-arrive-at: calc(var(--rank, 0) * 0.32s + 0.16s + 3.4s);
-  /* War sun: the moment its centre clears the forge opening (half the sprite out of the mask edge on
-     the `emergeLeft/Right` curve) = `EMERGE_CLEAR_MS` in `fleetEntry.ts` (T-0168). The Prototype War
-     Sun's corona, II ring, II gantry/slag and I glare start here: effects on arrival, as T-0160. */
-  --emerge-clear: 4.84s;
+  --arrive-at: 3.4s;
+  --fly-at: calc(var(--arrive-at) - 3.4s);
 }
 
 /* Slow and heavy (docs/ANIMATIONS.md, Tone): a long brake on one curve, every control point inside
-   0..1 - no bounce, no overshoot. The hull is within ~10 px of its slot 0.7 s before the stop. */
+   0..1 - no bounce, no overshoot. */
 .formation:not([data-entered]) .ship:not([data-base="ws"]) {
   animation: fleetFly 3.4s cubic-bezier(0.22, 0.6, 0.3, 1) var(--fly-at) both;
 }
 
-/* War sun nie wlatuje: wysuwa się DZIOBEM NAPRZÓD z wormhole otwartego tuż za nim. Own gate
-   (`data-emerged`, 10 s): the rest of the fleet comes alive without waiting for it. */
-.formation:not([data-emerged]) .ship[data-side="left"][data-base="ws"] .emerge {
-  animation: emergeLeft 10s cubic-bezier(0.3, 0.1, 0.2, 1) both;
+/* The window is still being built: everybody waits beyond the edge, no entrance has begun. */
+.formation:not([data-started]) .ship {
+  visibility: hidden;
 }
 
-.formation:not([data-emerged]) .ship[data-side="right"][data-base="ws"] .emerge {
-  animation: emergeRight 10s cubic-bezier(0.3, 0.1, 0.2, 1) both;
+.formation:not([data-started]) *,
+.formation:not([data-started]) *::before,
+.formation:not([data-started]) *::after {
+  animation-play-state: paused !important;
 }
 
-/* The slit that hides the part still "behind" the wormhole is a SOFT mask, not a `clip-path: inset()`
-   (T-0168): a clip cut the sprite's drop-shadow glow at the box edges, so a pale hard-edged rectangle
-   came out of the wormhole. The padding (cancelled by the margin, so the sprite does not move) gives
-   the glow room inside the mask box; the mask image is twice that box wide with a feathered edge at
-   its middle, and `emergeLeft/Right` slide it so the edge stays on the slit (see `--emerge-pad`). */
+/* Not there yet: `WarSunArrival.tsx` brings it out of the far end of the wormhole. */
 .formation:not([data-emerged]) .ship[data-base="ws"] .emerge {
-  --emerge-pad: calc(var(--slot) * 0.35);
-  padding: var(--emerge-pad);
-  margin: calc(var(--emerge-pad) * -1);
-  -webkit-mask-image: linear-gradient(90deg, var(--emerge-mask));
-  mask-image: linear-gradient(90deg, var(--emerge-mask));
-  -webkit-mask-size: 200% 100%;
-  mask-size: 200% 100%;
-  -webkit-mask-repeat: no-repeat;
-  mask-repeat: no-repeat;
-}
-
-/* At rest (reduced motion, or a war sun destroyed mid-emergence) the edge lies outside the sprite. */
-.formation:not([data-emerged]) .ship[data-side="left"][data-base="ws"] .emerge {
-  --emerge-mask: transparent 48%, #000 52%;
-  -webkit-mask-position: 100% 0;
-  mask-position: 100% 0;
-}
-
-.formation:not([data-emerged]) .ship[data-side="right"][data-base="ws"] .emerge {
-  --emerge-mask: #000 48%, transparent 52%;
-  -webkit-mask-position: 0% 0;
-  mask-position: 0% 0;
-}
-
-/* The war sun's own parts (Prototype War Sun corona, entrance/slag host) ride the emergence with the
-   sprite: the same translate, curve and clock as `emergeLeft/Right`, so they are on the sun in every
-   frame instead of waiting at the slot (corona) or at the sun's 0 % position (T-0168). */
-.formation:not([data-emerged]) .ship[data-base="ws"] .pwsFx {
-  animation: emergeSlide 10s cubic-bezier(0.3, 0.1, 0.2, 1) both;
+  opacity: 0;
 }
 
 /* Szereg: rozmiary, kolumny i odstępy liczy `planFormation` (formationLayout.ts) - mała flota
@@ -724,74 +687,117 @@
   background: linear-gradient(to right, rgba(254, 215, 170, 0.7), rgba(234, 88, 12, 0.4) 35%, transparent);
 }
 
-/* WORMHOLE war suna: pionowa, owalna szczelina za rufą (stonowany indygo, bez wirowania),
-   otwiera się, przepuszcza okręt i zamyka. */
-.portal {
-  position: absolute;
-  top: 50%;
-  width: calc(var(--slot) * 0.26);
-  height: calc(var(--slot) * 1.05);
-  margin-top: calc(var(--slot) * -0.525);
-  border-radius: 50%;
-  pointer-events: none;
-  opacity: 0;
-  background: radial-gradient(ellipse, rgba(3, 4, 12, 0.98) 0%, rgba(20, 22, 48, 0.95) 40%, rgba(129, 140, 248, 0.55) 62%, rgba(199, 210, 254, 0.25) 72%, transparent 78%);
-  box-shadow: 0 0 22px 4px rgba(129, 140, 248, 0.35);
-  animation: portalOpen 10s ease-in-out both;
-}
-
-.ship[data-side="left"] .portal {
-  left: 4%;
-}
-
-.ship[data-side="right"] .portal {
-  right: 4%;
-}
-
-.formation[data-emerged] .portal {
-  display: none;
-}
-
-/* MANOEUVRES (`flightDirector.ts`): the director owns `translate` and `scale` of the flying ships;
-   the CSS drift of hull and formation stands down. No ship turns, here or in any animation below. */
-.overlay[data-flying] .formation[data-entered] .ship {
+/* FLIGHT (`flightDirector.ts`): the director owns `translate` and `scale` of a flying ship, `rotate` of its
+   hull and the flames; the CSS drift of hull and formation stands down, and so does the CSS entrance.
+   Breathing nozzles and glowing frames would make the browser restyle the whole window 60 times a second
+   next to the flying ships. */
+.overlay[data-flying] .formation[data-entered] .ship,
+.overlay[data-flying][data-kind="space"] .formation[data-formation] .ship {
   will-change: translate;
   transition: border-color 0.15s ease, background 0.15s ease;
 }
 
-.overlay[data-flying][data-kind="space"] .formation[data-entered] .ship:not([data-leaving]) .hull {
-  animation: none;
-}
-
-/* The plume below shows the thrust; breathing nozzles and glowing frames would make the browser
-   restyle the whole window 60 times a second next to the flying ships. */
-.overlay[data-flying] .formation[data-entered] .ship:not([data-leaving], [data-damaged]) .engine,
+.overlay[data-flying][data-kind="space"] .formation[data-formation] .ship,
+.overlay[data-flying][data-kind="space"] .formation[data-formation] .ship .hull,
+.overlay[data-flying] .formation .ship[data-side]:not([data-leaving], [data-damaged]) .engine,
 .overlay[data-flying] .topBar,
 .overlay[data-flying] .center {
   animation: none;
 }
 
-/* Drive plume: as long and bright as the thrust (`burnOf` in the director). */
+/* Main drive: the nozzles and the plume, one layer that grows out of the stern with the thrust. Dark
+   while the ship coasts. Without the director the nozzles breathe quietly and there is no plume. */
+.drive {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transform-origin: calc(50% + var(--ex, 0px) + var(--dir, -1) * var(--rear, 20px)) calc(50% + var(--ey, 0px));
+}
+
+.overlay[data-flying][data-kind="space"] .drive {
+  opacity: 0;
+}
+
 .wake {
   position: absolute;
-  top: calc(50% + var(--ey, 0px) - var(--slot) * 0.07);
-  width: calc(var(--slot) * 0.95);
-  height: calc(var(--slot) * 0.14);
+  top: calc(50% + var(--ey, 0px) - var(--slot) * 0.06);
+  width: calc(var(--slot) * 0.72);
+  height: calc(var(--slot) * 0.12);
   border-radius: 50%;
   pointer-events: none;
   opacity: 0;
 }
 
+.overlay[data-flying] .wake {
+  opacity: 0.8;
+}
+
 .ship[data-side="left"] .wake {
-  transform-origin: 100% 50%;
-  right: calc(50% - var(--ex, 0px) + var(--rear, 20px) * 0.8);
+  right: calc(50% - var(--ex, 0px) + var(--rear, 20px) * 0.85);
   background: linear-gradient(to left, rgb(255 255 255 / 0.9), rgb(var(--side-rgb) / 0.55) 22%, transparent);
 }
 
 .ship[data-side="right"] .wake {
-  transform-origin: 0 50%;
-  left: calc(50% + var(--ex, 0px) + var(--rear, 20px) * 0.8);
+  left: calc(50% + var(--ex, 0px) + var(--rear, 20px) * 0.85);
   background: linear-gradient(to right, rgb(255 255 255 / 0.9), rgb(var(--side-rgb) / 0.55) 22%, transparent);
+}
+
+/* Thrusters: cold white-blue gas, short. Two on the bow burn against the flight (one flame here), the
+   pairs on the sides slide the hull and turn it. The flame starts at the hull and grows away from it. */
+.jet {
+  --jx: 0px;
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+  border-radius: 50%;
+  left: calc(50% + var(--ex, 0px) + var(--jx));
+  width: calc(var(--slot) * 0.055 + 2px);
+  height: calc(var(--slot) * 0.24);
+  margin-left: calc(var(--slot) * -0.0275 - 1px);
+}
+
+.jet[data-jet="ft"],
+.jet[data-jet="fb"] {
+  --jx: calc(var(--dir, -1) * var(--rear, 20px) * -0.42);
+}
+
+.jet[data-jet="at"],
+.jet[data-jet="ab"] {
+  --jx: calc(var(--dir, -1) * var(--rear, 20px) * 0.6);
+}
+
+.jet[data-jet="ft"],
+.jet[data-jet="at"] {
+  bottom: calc(50% - var(--ey, 0px) + var(--hull-h, var(--slot)) * 0.2);
+  transform-origin: 50% 100%;
+  background: linear-gradient(to top, #fff, rgb(126 190 255 / 0.9) 24%, rgb(84 146 255 / 0.35) 58%, transparent 92%);
+}
+
+.jet[data-jet="fb"],
+.jet[data-jet="ab"] {
+  top: calc(50% + var(--ey, 0px) + var(--hull-h, var(--slot)) * 0.2);
+  transform-origin: 50% 0;
+  background: linear-gradient(to bottom, #fff, rgb(126 190 255 / 0.9) 24%, rgb(84 146 255 / 0.35) 58%, transparent 92%);
+}
+
+.jet[data-jet="bow"] {
+  top: calc(50% + var(--ey, 0px) - var(--slot) * 0.05);
+  width: calc(var(--slot) * 0.42);
+  height: calc(var(--slot) * 0.1);
+  margin: 0;
+}
+
+.ship[data-side="left"] .jet[data-jet="bow"] {
+  left: calc(50% + var(--ex, 0px) + var(--rear, 20px) * 0.8);
+  transform-origin: 0 50%;
+  background: linear-gradient(to right, #fff, rgb(126 190 255 / 0.9) 24%, rgb(84 146 255 / 0.35) 60%, transparent 94%);
+}
+
+.ship[data-side="right"] .jet[data-jet="bow"] {
+  left: auto;
+  right: calc(50% - var(--ex, 0px) + var(--rear, 20px) * 0.8);
+  transform-origin: 100% 50%;
+  background: linear-gradient(to left, #fff, rgb(126 190 255 / 0.9) 24%, rgb(84 146 255 / 0.35) 60%, transparent 94%);
 }
 
 /* A damaged ship drags burning smoke behind it until the end of the battle. */
@@ -1067,15 +1073,6 @@
 /* A ship destroyed before its fleet finished the fly-in (Assault Cannon and other start-of-combat
    effects): death beats the entrance - it flashes out in its slot instead of flying in again. */
 .formation:not([data-entered]) .ship[data-dying] {
-  animation: none;
-}
-
-.formation:not([data-emerged]) .ship[data-dying][data-base="ws"][data-side] .emerge {
-  animation: none;
-}
-
-/* Its parts stand with it in the slot (T-0168: they ride the emergence, `emergeSlide`). */
-.formation:not([data-emerged]) .ship[data-dying][data-base="ws"] .pwsFx {
   animation: none;
 }
 
@@ -2483,32 +2480,6 @@
    bitwy war sun płonie w koronie plazmy z protuberancjami (II: druga, przeciwbieżna obręcz)
    i sypie żużlem. Ginie zapadając się w rozbłysku korony. The U1 rework (T-0145: I/II corona,
    containment ring, entrance, prominence shot) is in the block at the end of this file. */
-.ship[data-proto] .portal {
-  width: calc(var(--slot) * 0.78);
-  height: calc(var(--slot) * 0.78);
-  margin-top: calc(var(--slot) * -0.39);
-  background: radial-gradient(circle, #fff 0%, #fff4c2 14%, #fdba3a 30%, #f0601a 48%, rgba(160, 20, 10, 0.75) 62%, rgba(80, 8, 4, 0.35) 70%, transparent 74%);
-  box-shadow: 0 0 40px 12px rgba(249, 115, 22, 0.55), 0 0 90px 24px rgba(220, 38, 38, 0.25);
-}
-
-.ship[data-proto] .portal::after {
-  content: "";
-  position: absolute;
-  inset: -12%;
-  border-radius: 50%;
-  background: conic-gradient(from 0deg, transparent 0 8%, rgba(253, 186, 116, 0.85) 12%, transparent 18% 33%, rgba(249, 115, 22, 0.8) 38%, transparent 44% 58%, rgba(254, 215, 170, 0.8) 63%, transparent 69% 83%, rgba(234, 88, 12, 0.85) 88%, transparent 94%);
-  mask: radial-gradient(circle, transparent 40%, #000 48%, #000 60%, transparent 70%);
-  animation: protoSpin 2.6s linear infinite;
-}
-
-.ship[data-side="left"][data-proto] .portal {
-  left: -14%;
-}
-
-.ship[data-side="right"][data-proto] .portal {
-  right: -14%;
-}
-
 .corona {
   position: absolute;
   left: 50%;
@@ -2522,9 +2493,9 @@
   animation: coronaPulse 3.4s ease-in-out infinite;
 }
 
-/* `emergeSlide`: the corona comes out of the forge on the sun, not at the slot (T-0168). */
+/* The corona comes out of the forge on the sun, once its middle is through. */
 .formation:not([data-emerged]) .ship[data-proto] .corona {
-  animation: coronaIn 2.5s ease-out var(--emerge-clear) both, coronaPulse 3.4s ease-in-out infinite, emergeSlide 10s cubic-bezier(0.3, 0.1, 0.2, 1) both;
+  animation: coronaPulse 3.4s ease-in-out infinite, coronaIn 2.5s ease-out var(--emerge-clear) backwards;
 }
 
 .coronaRing {
@@ -3007,6 +2978,15 @@
   animation-delay: var(--leave-delay);
 }
 
+/* With the director the ship turns away and burns off the field; no jump, no streak. */
+.overlay[data-flying] .ship[data-leaving] .hull::after {
+  display: none;
+}
+
+.overlay[data-flying] .ship[data-leaving] .engine {
+  animation: none !important;
+}
+
 /* The streak trails behind the jump: towards the middle of the field, bright end at the ship. */
 .ship[data-side="left"][data-leaving] .hull::after {
   left: 50%;
@@ -3277,100 +3257,6 @@
   }
 }
 
-/* Wysunięcie z wormhole: okręt jedzie do przodu, a część „za szczeliną" jest jeszcze ukryta
-   (clip-path odsłania od dziobu). Lewa strona leci w prawo, prawa w lewo. */
-/* The feathered mask edge (`.emerge` during the emergence, T-0168) sits where the old
-   `clip-path: inset()` cut: 92 % of the sprite hidden at the start, 10 % at the 82 % stop, none at the
-   end. With the mask box padded by 0.35 slot on each side (B = 1.7 slot) and the mask image 2B wide
-   with its edge in the middle, the edge lies at B x (1 - p) for `mask-position: p`, i.e.
-   p = 1 - (0.35 + hidden) / 1.7 on the left and p = 1 - (0.35 + 1 - hidden) / 1.7 on the right. */
-@keyframes emergeLeft {
-  0%,
-  34% {
-    opacity: 0;
-    translate: calc(var(--slot) * -0.8) 0;
-    -webkit-mask-position: 25.3% 0;
-    mask-position: 25.3% 0;
-    filter: brightness(2.2);
-  }
-  38% {
-    opacity: 1;
-  }
-  82% {
-    translate: 0 0;
-    -webkit-mask-position: 73.5% 0;
-    mask-position: 73.5% 0;
-    filter: brightness(1.3);
-  }
-  100% {
-    opacity: 1;
-    translate: 0 0;
-    -webkit-mask-position: 100% 0;
-    mask-position: 100% 0;
-    filter: none;
-  }
-}
-
-@keyframes emergeRight {
-  0%,
-  34% {
-    opacity: 0;
-    translate: calc(var(--slot) * 0.8) 0;
-    -webkit-mask-position: 74.7% 0;
-    mask-position: 74.7% 0;
-    filter: brightness(2.2);
-  }
-  38% {
-    opacity: 1;
-  }
-  82% {
-    translate: 0 0;
-    -webkit-mask-position: 26.5% 0;
-    mask-position: 26.5% 0;
-    filter: brightness(1.3);
-  }
-  100% {
-    opacity: 1;
-    translate: 0 0;
-    -webkit-mask-position: 0% 0;
-    mask-position: 0% 0;
-    filter: none;
-  }
-}
-
-/* The sprite's translate alone, for the parts that ride the emergence with it (corona, `.pwsFx`):
-   same keyframe stops, so the same curve puts them on the sprite in every frame. */
-@keyframes emergeSlide {
-  0%,
-  34% {
-    translate: calc(var(--slot) * 0.8 * var(--dir, -1)) 0;
-  }
-  82%,
-  100% {
-    translate: 0 0;
-  }
-}
-
-@keyframes portalOpen {
-  0%,
-  18% {
-    opacity: 0;
-    transform: scaleY(0.05) scaleX(0.4);
-  }
-  32% {
-    opacity: 1;
-    transform: scaleY(1) scaleX(1);
-  }
-  80% {
-    opacity: 1;
-    transform: scaleY(1) scaleX(1);
-  }
-  100% {
-    opacity: 0;
-    transform: scaleY(0.05) scaleX(0.3);
-  }
-}
-
 /* Spokojny „oddech" dysz z krótkim ciągiem korekcyjnym raz na cykl (faza z --k i --i). */
 @keyframes engineBreath {
   0%,
@@ -3616,7 +3502,6 @@
   .sdnArray,
   .sdnArrive,
   .sdnAura,
-  .portal,
   .corona,
   .coronaRing,
   .cinder,
@@ -7017,10 +6902,6 @@
   animation: protoSpin 1.1s linear infinite;
 }
 
-.ship[data-proto="2"] .portal {
-  background: radial-gradient(circle, #fff 0%, #fffbe8 20%, #fde68a 36%, #fb923c 52%, rgba(185, 28, 28, 0.7) 64%, rgba(80, 8, 4, 0.3) 71%, transparent 74%);
-}
-
 .pwsFx {
   position: absolute;
   top: calc(50% + var(--ey, 0px));
@@ -7713,8 +7594,8 @@
 
 /* Entrance and II aura: one soft crystal-green glow behind each hull (a gradient, no filter). */
 .hcfFx {
-  /* T-0160: from the whole wave at rest (`--wave-arrive-at`), out 0.3 s after it. */
-  --hcf-at: calc(var(--wave-arrive-at) - 1.5s);
+  /* T-0160: from the whole wave at rest (`--arrive-at`: a wing lands as one), out 0.3 s after it. */
+  --hcf-at: calc(var(--arrive-at) - 1.5s);
   position: absolute;
   top: calc(50% + var(--ey, 0px));
   left: calc(50% + var(--ex, 0px));
@@ -7930,7 +7811,7 @@
 
   /* U1 heavy ships (T-0145): same rule; the Exotrireme drives stop heaving / shimmering, the II
      collision vector stands still, and the Prototype War Sun containment ring and flicker stop
-     (the corona, cinders and portal are already in the first reduced-motion block). The look rules
+     (the corona and cinders are already in the first reduced-motion block). The look rules
      are repeated with their own selectors: the shorthand `.exoFx::after` / `.ship[data-exo] .engine`
      loses the cascade to `.exoFx[data-exo-fx="2"]::after` and to the `:not([data-entered])` II engine
      lock, so those two animations kept playing under reduced motion. Each animated selector of the
@@ -8004,13 +7885,10 @@
   }
 
   /* Fleet entrance (T-0160): the ships stand in their slots and the war sun stands out of its
-     wormhole - the fly-in and the emergence rules repeated verbatim (they outrank `.ship`, `.emerge`
+     wormhole - the fly-in and the corona rules repeated verbatim (they outrank `.ship`
      and `.corona` of the first block). */
   .formation:not([data-entered]) .ship:not([data-base="ws"]),
-  .formation:not([data-emerged]) .ship[data-side="left"][data-base="ws"] .emerge,
-  .formation:not([data-emerged]) .ship[data-side="right"][data-base="ws"] .emerge,
-  .formation:not([data-emerged]) .ship[data-proto] .corona,
-  .formation:not([data-emerged]) .ship[data-base="ws"] .pwsFx {
+  .formation:not([data-emerged]) .ship[data-proto] .corona {
     animation: none;
   }
 }

@@ -26,14 +26,16 @@ T-0154 (dashes erratic, calmer orbits). That is why the user judges the running 
 1. **Newton first.** Every move is thrust, coast, counter-thrust. Limited acceleration per hull class; the heavier the ship, the
    slower it starts and the longer it brakes. No move ends with a jump in speed. The plume follows the **thrust**: dark while
    coasting, astern to speed up, bow thrusters to brake, small thrusters on the sides to turn and to slide.
-2. **Between the volleys** capital ships hold their station with a slow drift; escorts change place rarely and smoothly; fighters fly
-   a V beside the capital ship they cover and now and then pass along the line together. No circling on the spot.
+2. **Between the volleys** capital ships hold their station with a slow drift; escorts change place rarely and smoothly; fighters stay
+   in a loose wing near the capital ship they cover and change place one by one, each on a curve of its own. No circling on the spot.
+   (User, 2026-12-24, round 2: the rigid V looked like one object, not like ships.)
 3. **2D rotation is back** (replaces the user decision of 2026-12-04, "nose always to the enemy"). Fighters: nose along the flight
    path, they turn back in a wide arc. Destroyers and cruisers: up to about 25-30 degrees while they move, then nose to the enemy.
    Capital ships: up to about 8-10 degrees, slowly. War sun: none. No spinning on the spot. Hit points, name plates
    and marks stay level. No fake 3D (squeeze, roll, perspective).
 4. **Picking ships** (losses and other choices): everybody returns to the place in the formation, nose to the enemy, and stays there.
-5. **Volley.** Fighters attack as a V, fire in passing and return in an arc. A capital ship is pushed back a little by its own guns. A
+5. **Volley.** Fighters set out in pairs, spread out, fire in passing, each on its own line at its own target, break away to different
+   sides and come home one after the other. They turn by flying a curve whose radius fits their speed. A capital ship is pushed back a little by its own guns. A
    hit pushes and turns its target by a few degrees, thrusters level it out; light ships are thrown, heavy ones barely move. A volley
    takes as long as today.
    - The push goes along the line of the shot, not always straight back as today (`manoeuvres.ts:428-430`), and a hit away from the middle turns the
@@ -41,7 +43,8 @@ T-0154 (dashes erratic, calmer orbits). That is why the user judges the running 
    - Several hits in one volley add up. The ship drifts on, then its thrusters fire against the drift and bring it back; nothing snaps back.
    - Sustain Damage: the hull takes the blow and stays, with a stutter in the engines. A destroyed ship keeps the push and drifts away as a wreck.
    - A miss moves nobody by force: light ships dodge with their thrusters, capital ships hold their course.
-6. **Entrance.** Fighters and escorts first, already in formation; then the capital ships one by one, slowly, with a long brake on the
+6. **Entrance.** Fighters first, pair by pair, with the escorts; everybody comes from beyond the edge of the screen in one movement,
+   and nobody sets out before the window is built. Then the capital ships one by one, slowly, with a long brake on the
    bow thrusters, and the fighters make room. About 8 s in all without a war sun. The controls of the battle work from the first
    moment.
 7. **War sun: through the wormhole.** It does not fly in on its engines. It comes out of the wormhole with the speed it already has:
@@ -51,12 +54,22 @@ T-0154 (dashes erratic, calmer orbits). That is why the user judges the running 
 8. **Sound.** The user delivers a sound of their own for the war sun: `assets/extra/sfx/battle/warSunArrive-1.<ext>`. It is a new event of
    the battle window; the map (`WarSunGates.tsx`) keeps `warSunEnter`. The loudest moment of the file meets the sun leaving the wormhole,
    and the other battle sounds step back for that moment. The other capital ships share one low braking rumble; own sounds come later.
+   **Who may hurry the sun** (user decision 2026-12-24): only the owner of the war sun cuts its entrance and its warning short, with their
+   combat roll; every viewer sees the same. The opponent's roll alone changes nothing, and the barrage never does. A bot rolls at once, so
+   its roll does not count: there the roll of the human opponent hurries the sun, and between two bots both rolls. Suns on both sides share
+   one sound and wait for every human owner. When both sides have rolled, the sun always hurries. An opponent who fires early fires at the
+   ships that are there; if there is none, the shots wait for the sun, and so do the sun's own shots. A viewer who has to click a ship
+   still brings the sun in at once.
 9. **Ends.** Wrecks keep drifting with the speed they had and turn slowly, engines dead. In a retreat ships turn away and burn at full
    thrust, the heavy ones slowest. Ground combat does not change.
 
 10. **One battle, three layers.** *Newton* is the physics of every ship at every moment. *Drill* is the entrance and the quiet between the volleys:
     the fleet holds together as one body, formations open, close and make room. *Fight* is the volley: the wings carry the scene with long
     attack runs, while the capital ships stand almost still and take the recoil. After the volley the fight settles back into the drill.
+
+**Pause after the warning** (user, 2026-12-24, round 2: "the pause is too long"): the battle leaves out the quiet middle of the sound (3.45 s to
+13.45 s, blended over 0.8 s; the file stays as it is). The wormhole opens 1.5 s after the last word, the sun is out 3.7 s after it, still on the
+strongest moment. The other capital ships are in place by then. One sun, one opening: space bends straight into it, with no swell before.
 
 No screen shake at an arrival: the user is not convinced, the sound carries the weight.
 

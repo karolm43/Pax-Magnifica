@@ -3,8 +3,7 @@
  *
  * Everything is planned in the unit's own frame relative to its place in the formation (`home`):
  * `f` = forward (towards the enemy), `l` = down the screen. Both sides fly the same code, mirrored
- * by `dirOf`. There is NO heading: the units are flat sprites, they face the enemy from their
- * arrival to their end and only ever slide (user decision 2026-12-04).
+ * by `dirOf`. The angle of a hull is 0 while its bow points at the enemy (`flightBody.ts`).
  */
 
 export type Side = "left" | "right";
@@ -20,7 +19,7 @@ export type Field = {
   bottom: Record<Side, number>;
   /** The unit table in the lower outer corner of each side: its upper edge and its reach from the outer edge. */
   tables?: Partial<Record<Side, { top: number; reach: number }>>;
-  /** The centre column covers the middle: ships stop at it or fly around it, never behind it. */
+  /** The centre column covers the middle: fighters cross behind it in a straight line, nobody stays there. */
   plate: { left: number; right: number; top: number; bottom: number } | null;
 };
 
@@ -109,12 +108,6 @@ export const smooth = (u: number) => {
   const c = clamp(u, 0, 1);
   return c * c * (3 - 2 * c);
 };
-/** A dash: full speed after a third of the way, then a long brake. */
-export const dash = (u: number) => {
-  const c = clamp(u, 0, 1);
-  return 1 - (1 - c) ** 3 * (1 + 3 * c);
-};
-
 const CAPITAL = new Set(["cv", "dn", "fs", "ws"]);
 export const isCapital = (c: Craft) => CAPITAL.has(c.asyncId);
 export const isGround = (c: Craft) => c.asyncId === "gf" || c.asyncId === "mf";

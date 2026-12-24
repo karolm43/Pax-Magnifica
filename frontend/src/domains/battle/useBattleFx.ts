@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type {
   BattleLogEntry,
   BattleRoll,
@@ -7,6 +7,7 @@ import type {
 } from "@/api/useBoardEditor";
 import type { ShipEntity } from "./battleAssign";
 import { countDice, diceLandMs, volleyStartMs } from "./diceRoll";
+import type { FlightDirector } from "./flightDirector";
 
 /**
  * Efekty wizualne pola bitwy (czysta prezentacja — wynik zawsze pochodzi z silnika).
@@ -80,7 +81,8 @@ export function useDyingShips(
   // (tablica ``ships`` jest nowa przy każdym renderze — zależność od niej kasowałaby timer).
   const signature = ships.map((s) => `${s.id}:${s.damaged ? 1 : 0}`).join(",");
 
-  useEffect(() => {
+  // Before the paint: a wiped fleet must not vanish until its wrecks are drawn.
+  useLayoutEffect(() => {
     const ships = latest.current;
     const prev = previous.current;
     const current = new Set(ships.map((s) => s.id));
@@ -189,6 +191,8 @@ export type Volley = {
   rolls: { left: BattleRoll[]; right: BattleRoll[] };
   /** Kiedy kości leżą już na stole (ms od początku salwy) — wtedy dopiero ruszają strzały. */
   diceMs: number;
+  /** Shots that waited for a war sun on its way; their dice were thrown with an earlier volley. */
+  late?: boolean;
   /** A Proxima Targeting VI roll (T-0147): drawn by `ProximaVolley`, not by `VolleyLayer`. */
   proxima?: ProximaRoll;
 };
@@ -274,6 +278,37 @@ function boltsFor(
   }));
 }
 
+/** A war sun this close (ms) only delays the shots of a volley; a later one holds them back. */
+const SUN_GRACE_MS = 1200;
+type Sides<T> = Record<"left" | "right", T>;
+
+/**
+ * A war sun that is still in its wormhole neither fires nor is hit (T-0904). Its own shots, and the
+ * shots at a fleet that is nothing but war suns, wait for it; everybody else fires on time. `due` = ms
+ * until the suns of a side are there.
+ */
+export function awaitSuns(
+  bolts: Bolt[],
+  due: Sides<number>,
+  onlySuns: Sides<boolean>,
+): { bolts: Bolt[]; held: { bolts: Bolt[]; until: ("left" | "right")[] }[] } {
+  const ready: Bolt[] = [];
+  const held: { bolts: Bolt[]; until: ("left" | "right")[] }[] = [];
+  for (const from of ["left", "right"] as const) {
+    const enemy = from === "left" ? "right" : "left";
+    for (const own of [true, false]) {
+      const group = bolts.filter((b) => b.from === from && (b.baseType === "warsun") === own);
+      if (group.length === 0) continue;
+      const until = (["left", "right"] as const).filter((s) => (own && s === from) || (onlySuns[enemy] && s === enemy));
+      const first = Math.min(...group.map((b) => b.delayMs));
+      const lag = Math.max(0, ...until.map((side) => due[side])) - first;
+      if (lag > SUN_GRACE_MS) held.push({ bolts: group.map((b) => ({ ...b, delayMs: b.delayMs - first })), until });
+      else ready.push(...group.map((b) => (lag > 0 ? { ...b, delayMs: b.delayMs + lag } : b)));
+    }
+  }
+  return { bolts: ready, held };
+}
+
 /**
  * Salwy w toku. Każda strona rzuca SAMA (kości + strzały niezależnie od drugiej): salwa rusza
  * przy rzucie strony (``sideRolls``), a gdy rzuci druga — tylko jej własna salwa. Wpisy dziennika
@@ -282,7 +317,13 @@ function boltsFor(
  * (bots roll quickly - rounds must not merge on screen). Every new log entry is animated, also
  * when several arrive in one state update.
  */
-export function useVolley(view: BattleView | undefined): Volley[] {
+export function useVolley(view: BattleView | undefined, flight: FlightDirector | null = null): Volley[] {
+  // Shots that wait for a war sun; looked at only while there are any.
+  const waiting = useRef<{ id: number; bolts: Bolt[]; until: ("left" | "right")[] }[]>([]);
+  const watch = useRef(0);
+  const director = useRef(flight);
+  director.current = flight;
+  useEffect(() => () => window.clearInterval(watch.current), []);
   const seen = useRef<number | null>(null);
   const sideSeen = useRef<Set<string> | null>(null);
   const lastId = useRef(0);
@@ -344,6 +385,21 @@ export function useVolley(view: BattleView | undefined): Volley[] {
     rightTypes: ReadonlySet<string> | null,
   ) => {
     const both = left.length > 0 && right.length > 0;
+    const all = [
+      ...boltsFor(left, "left", id, startMs, 0, leftTypes),
+      ...boltsFor(right, "right", id, startMs, both ? REPLY_MS : 0, rightTypes),
+    ];
+    const due = (side: "left" | "right") => director.current?.sunDue?.(side) ?? 0;
+    const onlySuns = (types: ReadonlySet<string> | null) => types?.size === 1 && types.has("warsun");
+    const { bolts, held } =
+      phase === "COMBAT" || phase === "AMBUSH"
+        ? awaitSuns(all, { left: due("left"), right: due("right") }, { left: onlySuns(leftTypes), right: onlySuns(rightTypes) })
+        : { bolts: all, held: [] };
+    if (held.length > 0) {
+      waiting.current.push(...held.map((h) => ({ ...h, id })));
+      window.clearInterval(watch.current);
+      watch.current = window.setInterval(() => release(phase, due), 100);
+    }
     setVolleys((list) => [
       ...list,
       {
@@ -352,16 +408,28 @@ export function useVolley(view: BattleView | undefined): Volley[] {
         rolls: { left, right },
         diceMs,
         ...(proxima ? { proxima } : {}),
-        bolts: [
-          ...boltsFor(left, "left", id, startMs, 0, leftTypes),
-          ...boltsFor(right, "right", id, startMs, both ? REPLY_MS : 0, rightTypes),
-        ],
+        bolts,
       },
     ]);
     window.setTimeout(
       () => setVolleys((list) => list.filter((v) => v.id !== id)),
       VOLLEY_MS + startMs,
     );
+  };
+
+  /** The sun is there: the shots that waited for it. */
+  const release = (phase: BattleLogEntry["phase"], due: (side: "left" | "right") => number) => {
+    const ripe = waiting.current.filter((w) => w.until.every((side) => due(side) === 0));
+    if (ripe.length === 0) return;
+    waiting.current = waiting.current.filter((w) => !ripe.includes(w));
+    if (waiting.current.length === 0) window.clearInterval(watch.current);
+    const id = Math.max(Date.now(), lastId.current + 1);
+    lastId.current = id;
+    setVolleys((list) => [
+      ...list,
+      { id, phase, late: true, rolls: { left: [], right: [] }, diceMs: 0, bolts: ripe.flatMap((w) => w.bolts) },
+    ]);
+    window.setTimeout(() => setVolleys((list) => list.filter((v) => v.id !== id)), VOLLEY_MS);
   };
 
   // Zależność tylko od długości dziennika (nowa salwa), nie od obiektu widoku — inaczej

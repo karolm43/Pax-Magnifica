@@ -1,162 +1,198 @@
+import { courseTo, scaleFor, type Flight, type Orders } from "./flightBody";
 import {
-  aboveTable,
   between,
   clamp,
   dirOf,
   floorAt,
-  HOME,
   isCapital,
   isFighter,
   isGround,
   limits,
   seeded,
   sign,
-  smooth,
   toField,
   type Craft,
   type Field,
   type Pose,
+  type Side,
   type Vec,
 } from "./flightMath";
+import { curve, fly, lengthOf, type Leg, type Spot, type Track } from "./fighterPath";
+import type { March } from "./groundMoves";
 import type { Bolt } from "./useBattleFx";
 
 /**
- * Battle manoeuvres - pure and deterministic: which unit flies what, along which path and when.
- * Nothing here touches the DOM or a clock; `flightDirector.ts` plays the result. The frame of the
- * plans is explained in `flightMath.ts`, the flights between the volleys are in `patrols.ts`.
+ * Battle manoeuvres - deterministic, no DOM, no clock of their own: who fires at whom, which way a
+ * fighter attacks, what a shot does to the ship that fires it and to the one it hits. A plan gives orders
+ * and blows to the bodies (`flightBody.ts`); `flightDirector.ts` draws where they are.
  *
  * The engine decides every result. A plan only dresses it up: a shot marked as a hit ends on its
- * target, a miss passes beside it, and units are never removed or added here.
+ * target at its time, a miss passes beside it, and units are never removed or added here.
  */
 
-// --- Tracks: a planned flight with a beginning and an end -------------------------------------
-
-/** One point of a track: time (ms), place and speed (px/s) in the unit's frame. */
-export type Knot = { t: number; f: number; l: number; vf: number; vl: number };
-export type Track = { knots: Knot[] };
-
-export const trackStart = (track: Track) => track.knots[0].t;
-export const trackEnd = (track: Track) => track.knots[track.knots.length - 1].t;
-
-/** Cubic Hermite between the knots: place and speed are continuous. */
-export function sampleTrack({ knots }: Track, t: number): Pose {
-  let i = 0;
-  while (i < knots.length - 2 && t >= knots[i + 1].t) i += 1;
-  const [a, b] = [knots[i], knots[i + 1]];
-  const d = Math.max(1, b.t - a.t);
-  const u = clamp((t - a.t) / d, 0, 1);
-  const s = d / 1000;
-  const [u2, u3] = [u * u, u * u * u];
-  const at = (p: number, v: number, q: number, w: number) =>
-    (2 * u3 - 3 * u2 + 1) * p + (u3 - 2 * u2 + u) * s * v + (3 * u2 - 2 * u3) * q + (u3 - u2) * s * w;
-  return { f: at(a.f, a.vf, b.f, b.vf), l: at(a.l, a.vl, b.l, b.vl) };
-}
-
-/** A track through these points; the speed at each one follows from its neighbours. */
-function through(start: Knot, points: (Pose & { t: number })[]): Track {
-  const all = [start, ...points];
-  return {
-    knots: all.map((p, i): Knot => {
-      if (i === 0) return start;
-      if (i === all.length - 1) return { ...p, vf: 0, vl: 0 };
-      const [a, b] = [all[i - 1], all[i + 1]];
-      const s = (b.t - a.t) / 1000;
-      return { ...p, vf: (b.f - a.f) / s, vl: (b.l - a.l) / s };
-    }),
-  };
-}
-
-/** A short disturbance on top of any flight: recoil, evasion, the push of a hit. */
-export type Pulse = {
-  t: number;
-  ms: number;
-  f: number;
-  l: number;
-  /** "swing" = out and back, "kick" = at once, then slowly back. */
-  shape: "swing" | "kick";
-};
-
-export function samplePulse(p: Pulse, t: number): Pose | null {
-  const u = (t - p.t) / p.ms;
-  if (u <= 0 || u >= 1) return null;
-  const w = p.shape === "swing" ? Math.sin(Math.PI * u) ** 2 : u < 0.12 ? smooth(u / 0.12) : 1 - smooth((u - 0.12) / 0.88);
-  return { f: p.f * w, l: p.l * w };
-}
-
-/** Where a unit is and will be: what the planner has to know about a flight in progress. */
+/** A unit of the plan: a ship with a body, or a ground unit on the march. */
 export type Flying = Craft & {
   at: (t: number) => Pose;
-  /** Key of the ship a fighter covers at that time. */
-  guards?: (t: number) => string | null;
+  /** A war sun on its way: it is in the battle from then on. */
+  due?: number;
+  flight?: Flight;
+  march?: March;
 };
 
-/** Place and speed at `t`, the start of a new track that continues the current flight. */
-function knotAt(c: Flying, t: number): Knot {
-  const [a, b] = [c.at(t), c.at(t + 30)];
-  return { t, f: a.f, l: a.l, vf: (b.f - a.f) / 0.03, vl: (b.l - a.l) / 0.03 };
+// --- A sortie of one fighter: out, a shot in passing, a wide turn, home from behind -----------------
+
+/** Speed on the straights and radius of the turns (px/s, px on the reference field), turn rate (rad/s). */
+const ATTACK = { top: 640, r: 165, turn: 2.3, thrust: 950 };
+/** A fighter in an attack uses all it has (`Order.power`). */
+const ATTACK_POWER = 2.4;
+/** It goes at most this much faster than it likes, to be in time for its shot. */
+const HASTE = 1.6;
+
+type Run = {
+  /** Where it fires, nose on its target, and when; it holds the line for `lead` px for further shots. */
+  aim: Spot;
+  at: number;
+  lead: number;
+  /** It breaks away to this side if there is room. */
+  side: 1 | -1;
+  top: number;
+  r: number;
+};
+
+/** How far a course leaves the free field: headers above, unit tables below (px). */
+function strays(track: Track, c: Craft, field: Field): number {
+  let most = 0;
+  for (let i = 0; i < track.points.length; i += 4) {
+    const { x, y } = toField(c, track.points[i]);
+    most = Math.max(most, field.top + c.size * 0.4 - y, y - Math.max(c.home.y, floorAt(c, field, x)));
+  }
+  return most;
 }
 
-/** Back to the place in the formation within `ms`. */
-export function homeTrack(c: Flying, now: number, ms: number): Track {
-  const start = knotAt(c, now);
-  const brake = ms < 700 ? 0.3 : 1;
-  return {
-    knots: [
-      { ...start, vf: start.vf * brake, vl: start.vl * brake },
-      { t: now + ms, f: 0, l: 0, vf: 0, vl: 0 },
-    ],
-  };
+/** Peels off to one side and comes back onto the line to its target; straight when the way is short. */
+function outbound(start: Spot, aim: Spot, r: number, seed: string): Leg[] {
+  const direct = curve(start, aim, r);
+  const [df, dl] = [aim.f - start.f, aim.l - start.l];
+  const way = Math.hypot(df, dl);
+  if (way < 3.2 * r) return direct;
+  const off = sign(seed, 51) * between(seed, 52, 0.25, 0.8) * r;
+  const u = between(seed, 53, 0.34, 0.46);
+  const mid = { f: start.f + df * u - (dl / way) * off, l: start.l + dl * u + (df / way) * off };
+  const bent = { ...mid, psi: Math.atan2(aim.l - mid.l, aim.f - mid.f) };
+  const legs = [...curve(start, bent, r), ...curve(bent, aim, r)];
+  return lengthOf(legs) < 1.3 * way ? legs : direct;
 }
+
+/** Plans the whole course of one fighter once. The end of it, or null when there is no time for it. */
+function sortie(c: Flying, now: number, field: Field, run: Run, seed: string): number | null {
+  const flight = c.flight!;
+  const k = scaleFor(field.width);
+  const back = limits(c, c.home, field, c.size / 2 + 4).back;
+  const gate = { f: -Math.min(46 * k, back), l: 0, psi: 0 };
+  const end = { f: run.aim.f + run.lead * Math.cos(run.aim.psi), l: run.aim.l + run.lead * Math.sin(run.aim.psi), psi: run.aim.psi };
+  const planAt = (t: number) => {
+    const s = flight.at(t);
+    const start = { f: s.f, l: s.l, psi: s.th };
+    const v0 = Math.max(0, s.vf * Math.cos(s.th) + s.vl * Math.sin(s.th));
+    let best: { track: Track; aimMs: number; off: number } | null = null;
+    for (const [side, q] of [[run.side, 1], [-run.side, 1], [run.side, 0.75], [-run.side, 0.75], [run.side, 0.55]]) {
+      if (best && best.off < 4) break;
+      const r = run.r * q * k;
+      const out = outbound(start, run.aim, r, seed);
+      const legs = [...out, { len: run.lead, bend: 0 }, ...curve(end, gate, r, side as 1 | -1), { len: -gate.f, bend: 0 }];
+      const track = fly(start, legs, { v0, top: run.top * k, turn: ATTACK.turn, thrust: ATTACK.thrust * k });
+      const off = strays(track, c, field);
+      if (!best || off < best.off) best = { track, aimMs: track.when(lengthOf(out)), off };
+    }
+    return best!;
+  };
+  let t0 = Math.max(now, run.at - 2000);
+  t0 = Math.max(now, run.at - planAt(t0).aimMs);
+  const { track, aimMs } = planAt(t0);
+  const rate = aimMs / Math.max(1, run.at - t0);
+  if (rate > HASTE) return null;
+  flight.plan(t0, (t) => {
+    if (t >= run.at) return { ...track.at(aimMs + t - run.at), power: ATTACK_POWER };
+    const o = track.at((t - t0) * rate);
+    const more = (v: number | undefined, by: number) => (v === undefined ? undefined : v * by);
+    return {
+      ...o,
+      vf: more(o.vf, rate), vl: more(o.vl, rate), bend: more(o.bend, rate),
+      af: more(o.af, rate * rate), al: more(o.al, rate * rate),
+      power: ATTACK_POWER,
+    };
+  });
+  return run.at + track.ms - aimMs;
+}
+
+/** A fighter far from its place flies home in a curve and comes in from behind. Its time (ms), 0 = it is near. */
+export function homeward(c: Flying, now: number, field: Field): number {
+  const flight = c.flight!;
+  const k = scaleFor(field.width);
+  const s = flight.at(now);
+  if (Math.hypot(s.f, s.l) < 60 * k) return 0;
+  const gate = { f: -Math.min(40 * k, limits(c, c.home, field, c.size / 2 + 4).back), l: 0, psi: 0 };
+  const start = { f: s.f, l: s.l, psi: s.th };
+  const r = 80 * k;
+  const course = (side?: 1 | -1) =>
+    fly(start, [...curve(start, gate, r, side), { len: -gate.f, bend: 0 }], {
+      v0: Math.max(0, s.vf * Math.cos(s.th) + s.vl * Math.sin(s.th)), top: 430 * k, turn: 2.8, thrust: ATTACK.thrust * k,
+    });
+  let track = course();
+  if (strays(track, c, field) > 4) {
+    track = [course(1), course(-1)].sort((a, b) => strays(a, c, field) - strays(b, c, field))[0];
+  }
+  flight.command(now, (t) => ({ ...track.at(t - now), power: ATTACK_POWER }));
+  return track.ms;
+}
+
+const fightersOf = (units: Flying[]) =>
+  units
+    .filter((u) => u.squad && u.flight)
+    .sort((a, b) => a.squad!.no - b.squad!.no || a.squad!.index - b.squad!.index);
+
+/** The last moment of a flight that somebody has to wait for, by unit key. */
+export type Busy = Map<string, number>;
 
 /**
- * After the victory the fleet advances in formation: fighters dash ahead, escorts follow, the heavy
- * ships come up slowly. They hold the field for a moment and fall back into line.
+ * After the victory the fleet advances in formation: the fighters fly loops of honour in front of the line, the
+ * escorts follow, the heavy ships come up slowly. They hold the field for a moment and fall back.
  */
-export function victoryTrack(c: Flying, now: number, field: Field): Track {
-  const [wish, outMs, backMs] = isGround(c)
-    ? [60, 2800, 3600]
-    : isFighter(c)
-      ? [170, 1150, 1500]
-      : isCapital(c)
-        ? [56, 2600, 3200]
-        : [100, 1300, 1700];
-  // A wing advances as one: all its fighters go equally far.
-  const reach = c.squad
-    ? limits(c, c.squad.home, field, c.squad.reach + 6).front
-    : limits(c, c.home, field, c.size / 2 + 6).front;
-  const f = Math.min(wish, reach);
-  const l = isFighter(c) ? 0 : sign(c.key, 10) * Math.min(12, c.room);
-  const t = now + between(c.squad?.key ?? c.key, 7, 900, 1700) + (c.squad?.index ?? 0) * 60;
-  const hold = isFighter(c) ? 3400 : 1600;
-  return {
-    knots: [
-      knotAt(c, now),
-      { t, f: 0, l: 0, vf: 0, vl: 0 },
-      { t: t + outMs, f: f * 0.94, l, vf: 12, vl: 0 },
-      { t: t + outMs + hold, f, l, vf: 0, vl: 0 },
-      { t: t + outMs + hold + backMs, f: 0, l: 0, vf: 0, vl: 0 },
-    ],
-  };
+export function flyVictory(units: Flying[], now: number, field: Field): Busy {
+  const busy: Busy = new Map();
+  const k = scaleFor(field.width);
+  fightersOf(units).forEach((c, i) => {
+    const r = 105;
+    const front = limits(c, c.home, field, c.size / 2 + 6).front;
+    const f = Math.max(40 * k, Math.min(between(c.key, 7, 130, 230) * k, front - r * k));
+    const at = now + 1500 + i * 230 + between(c.key, 8, 0, 400);
+    const aim = { f, l: between(c.key, 9, -40, 40) * k, psi: 0 };
+    const end = sortie(c, now, field, { aim, at, lead: 0, side: i % 2 ? 1 : -1, top: 330, r }, `${c.key}!`);
+    if (end !== null) busy.set(c.key, end);
+  });
+  for (const c of units) {
+    if (c.march) c.march.victory(now);
+    if (isFighter(c) || !c.flight) continue;
+    const heavy = isCapital(c);
+    const f = Math.min((heavy ? 56 : 100) * k, limits(c, c.home, field, c.size / 2 + 6).front);
+    const l = sign(c.key, 10) * Math.min(12, c.room);
+    const out = now + between(c.key, 7, 900, 1700);
+    const back = out + (heavy ? 5200 : 3600);
+    c.flight.plan(out, (t) => (t < back ? { f, l, power: 0.8, top: heavy ? 22 : 60 } : { f: 0, l: 0, power: 0.7, top: heavy ? 18 : 50 }));
+    busy.set(c.key, back + (heavy ? 5000 : 3000));
+  }
+  return busy;
 }
 
-/** A destroyed ship drifts out of the line as it lies: the engines are dead, nothing steers it. */
-export type Drift = { t: number; from: Pose; vf: number; vl: number };
-
-export function driftOf(c: Flying, now: number): Drift {
-  const k = knotAt(c, now);
-  return {
-    t: now,
-    from: c.at(now),
-    vf: clamp(k.vf, -40, 60) - between(c.key, 11, 6, 22),
-    vl: clamp(k.vl, -50, 50) + sign(c.key, 12) * between(c.key, 13, 18, 42),
-  };
-}
-
-export function sampleDrift(d: Drift, t: number): Pose {
-  const s = Math.max(0, (t - d.t) / 1000);
-  // The way gets shorter every second.
-  const way = (1 - Math.exp(-s * 0.35)) / 0.35;
-  return { f: d.from.f + d.vf * way, l: d.from.l + d.vl * way };
+/** Straight home for a choice of the viewer: quick, but as fast as it can stop again. */
+export function recall(c: Flying, now: number, field: Field): number {
+  const curved = isFighter(c) && c.flight ? homeward(c, now, field) : 0;
+  if (curved > 0) return now + curved;
+  const pose = c.at(now);
+  const ms = clamp((Math.hypot(pose.f, pose.l) / scaleFor(field.width)) * 6, 420, 1100);
+  c.flight?.command(now, courseTo(c.flight.at(now), { f: 0, l: 0 }, now, ms, 8));
+  c.march?.goHome(now, 420);
+  return now + ms;
 }
 
 // --- The volley -------------------------------------------------------------------------------
@@ -177,129 +213,50 @@ export type PlannedShot = {
   delayMs: number;
 };
 
-export type VolleyPlan = {
-  tracks: Map<string, Track>;
-  pulses: Map<string, Pulse[]>;
-  shots: PlannedShot[];
-};
+/** The fighters of a side fire pair by pair, spread over the salvo but within this time; the second of a pair
+ *  a moment later. */
+const PAIRS_MS = [420, 900] as const;
+const PAIR_MS = 280;
+const WINGMAN_MS = 110;
+/** Their lines lie this far apart at most: up and down from the place of a fighter (px, reference field). */
+const LANES = 320;
+const AGAIN_MS = 130;
+/** The escorts are back this long after the first shot: the losses are assigned next (`HOLD_TAIL_MS`). */
+const HOME_BY_MS = 3450;
+/** Escorts leave the line this long before their first shot and fall back this long after the last. */
+const PUSH_MS = 1500;
+const STAY_MS = 260;
+
+type Fire = { bolt: Bolt; shooter: Flying; target: Flying; at: number };
+
+/** How hard a round strikes, by the ship that fires it. */
+const punchOf = (c: Craft) => (isFighter(c) ? 0.75 : isCapital(c) ? 1.25 : 1);
 
 /**
- * A dive lasts this long up to the shot, the way back after it (shortest, longest). Slow enough to
- * read as a fighter run, not a jump (T-0154); the way back still ends within 3.6 s of the first shot.
+ * Behind the centre column and out on the enemy side, on a line of its own: the fighter fires in the open,
+ * nose on its target, never from behind the column, and turns there. Nobody stops or turns behind it.
  */
-export const DIVE_MS = [1500, 1900] as const;
-export const RUN_BACK_MS = [1450, 1700] as const;
-/** Time per px of the way (ms): a run takes about half a second more than the old dash. */
-const RUN_PACE = 2;
-/** After the shot the fighter banks away in a wide arc for this long. */
-const BREAK_MS = 320;
-/** The wings of a side attack one after the other: time between two waves and between wingmen. */
-const WAVE_MS = 260;
-const WAVES_MS = 820;
-const WINGMAN_MS = 55;
-/** Escorts leave the line this long before their first shot and are back this long after the last. */
-const PUSH_MS = 750;
-const FALL_BACK_MS = 1150;
-/** Ground troops take longer for both: they advance and fall back calmly (T-0154). */
-const GROUND_PUSH_MS = 1250;
-export const GROUND_FALL_BACK_MS = 1800;
-
-type Order = { bolt: Bolt; shooter: Flying; target: Flying; at: number };
-
-/** Around the centre column: its two edges and the fighter's own lane above or below it. */
-function laneOf(c: Craft, field: Field, wish: number) {
-  const { plate } = field;
-  if (!plate) return null;
+function aimOf(c: Flying, target: Flying, at: number, field: Field, seed: string, lane: number): Spot {
+  const k = scaleFor(field.width);
   const dir = dirOf(c.side);
-  const pad = c.size / 2 + 6;
-  const room = Math.min(field.bottom.left, field.bottom.right) - c.foot;
-  // Under the column only where it ends above both unit tables.
-  const under = wish > 0 && plate.bottom + pad + 24 <= room;
-  const inner = under ? plate.bottom + pad : Math.max(22, plate.top - pad);
-  const outer = under ? room : Math.min(inner, 24);
-  const rows = ((c.squad?.index ?? 0) + 0.5) / (c.squad?.count ?? 1);
-  const width = Math.min(Math.abs(outer - inner), (c.squad?.count ?? 1) * 30);
-  const edges = [plate.left - pad - c.home.x, plate.right + pad - c.home.x].map((x) => x * dir);
-  return {
-    near: Math.min(...edges),
-    far: Math.max(...edges),
-    l: inner + (under ? 1 : -1) * rows * width - c.home.y,
-  };
+  const plate = field.plate ?? { left: field.width / 2, right: field.width / 2 };
+  const far = (c.side === "left" ? plate.right - c.home.x : c.home.x - plate.left) + c.size * 0.6 + 12 * k;
+  const there = toField(target, target.at(at));
+  const [tf, tl] = [dir * (there.x - c.home.x), there.y - c.home.y];
+  const deep = far + between(seed, 31, 0, 260) * k;
+  const f = Math.max(far, Math.min(deep, tf - 90 * k));
+  const floor = Math.min(floorAt(c, field, c.home.x), floorAt(c, field, c.home.x + dir * f));
+  const up = Math.max(-LANES * k, field.top - c.home.y + c.size);
+  const down = clamp(floor - c.home.y, 0, LANES * k);
+  const l = up + (down - up) * lane;
+  const psi = tf > f + 40 * k ? clamp(Math.atan2(tl - l, tf - f), -0.6, 0.6) : 0;
+  // The last turn onto the target is flown in the open as well.
+  return { f: f + ATTACK.r * k * Math.abs(Math.sin(psi)) * 0.6, l, psi };
 }
 
 /**
- * Around the centre column in a tight stream, spread behind it, fire, break up or down and fall
- * back the same way. The nose stays on the enemy all the time: in is a dash, out is a slide.
- */
-function attackRun(c: Flying, target: Flying, now: number, fireAt: number, field: Field, seed: number): Track {
-  const dir = dirOf(c.side);
-  const spot = toField(target, target.at(fireAt));
-  const tf = dir * (spot.x - c.home.x);
-  const tl = spot.y - c.home.y;
-  const wing = c.squad?.key ?? c.key;
-  const [index, count] = [c.squad?.index ?? 0, c.squad?.count ?? 1];
-  const inside = (l: number, f: number) =>
-    clamp(l, 22 - c.home.y, floorAt(c, field, c.home.x + dir * f) - c.home.y);
-  const lane = laneOf(c, field, sign(wing, 100 + (seed % 997)));
-  const first = lane ? lane.far : dir * (field.width / 2 - c.home.x);
-
-  // Not into the enemy line: the guns reach the rest of the way.
-  const f = Math.max(first + 20, Math.min(first + between(c.key, 22, 50, 130), tf - 120));
-  const fan = (index - (count - 1) / 2) * 46;
-  const fire = { f, l: inside((lane ? lane.l + (tl - lane.l) * 0.65 : tl) + fan, f) };
-  // The break is a wide banking arc away from the line of fire, not a hop.
-  const turn = { f: f + 30, l: inside(fire.l + sign(wing, 200 + (seed % 991)) * 120, f + 30) };
-
-  const way = (points: Pose[]) =>
-    points.slice(1).map((p, i) => Math.hypot(p.f - points[i].f, p.l - points[i].l));
-  const sum = (list: number[]) => list.reduce((a, b) => a + b, 0);
-  const gates = lane ? [{ f: lane.near, l: lane.l }, { f: lane.far, l: lane.l }] : [];
-  const pose = c.at(Math.max(now, fireAt - 1000));
-  const diveMs = clamp(sum(way([pose, ...gates, fire])) * RUN_PACE, ...DIVE_MS);
-  const start = knotAt(c, Math.max(now, fireAt - diveMs));
-
-  /** Points with times: every stretch takes its share of `ms` by its length. */
-  const timed = (from: Pose, points: Pose[], t: number, ms: number) => {
-    // The first and the last stretch are longer in time: the craft picks up speed and brakes there.
-    const ways = way([from, ...points]).map((d, i, all) => (d + 12) * (i === 0 || i === all.length - 1 ? 1.25 : 1));
-    const total = sum(ways);
-    let at = t;
-    return points.map((p, i) => ({ ...p, t: (at += (ms * ways[i]) / total) }));
-  };
-  const back = [...gates].reverse();
-  const breakMs = BREAK_MS;
-  const backMs = clamp(sum(way([turn, ...back, HOME])) * RUN_PACE + breakMs, ...RUN_BACK_MS);
-  return through(start, [
-    ...timed(start, [...gates, fire], start.t, fireAt - start.t),
-    { ...turn, t: fireAt + breakMs },
-    ...timed(turn, [...back, HOME], fireAt + breakMs, backMs - breakMs),
-  ]);
-}
-
-/** Escorts push out of the line, fire and fall back; infantry rushes and drops to fire. */
-function pushOut(c: Flying, now: number, first: number, last: number, field: Field): Track {
-  const ground = isGround(c);
-  const room = limits(c, c.home, field, c.size / 2 + 6).front;
-  const far = ground
-    ? c.asyncId === "mf" ? 14 : between(c.key, 23, 40, 70)
-    : between(c.key, 23, 60, 105);
-  const f = Math.min(far, room);
-  const l = sign(c.key, 24) * Math.min(16, c.room);
-  const lead = ground ? 250 : 60;
-  return {
-    knots: [
-      knotAt(c, Math.max(now, first - (ground ? GROUND_PUSH_MS : PUSH_MS))),
-      { t: first - lead, f, l: l * 0.4, vf: ground ? 0 : 30, vl: 0 },
-      { t: last + (ground ? 400 : 300), f: ground ? f : f * 0.95, l, vf: ground ? 0 : -40, vl: 0 },
-      { t: last + (ground ? GROUND_FALL_BACK_MS : FALL_BACK_MS), f: 0, l: 0, vf: 0, vl: 0 },
-    ],
-  };
-}
-
-/**
- * Plans one volley: who fires when from where at whom, and every flight that goes with it. `start`
- * is the moment the bolts' own delays count from (the dice roll first). `settle` = the assignment
- * of losses comes next: units that do not fire return to their places too.
+ * Plans one volley: who fires when from where at whom, and every flight and blow that goes with it.
+ * `start` is the moment the bolts' own delays count from (the dice roll first).
  */
 export function planVolley({
   units,
@@ -308,7 +265,6 @@ export function planVolley({
   field,
   seed,
   afb = false,
-  settle = false,
   travel,
 }: {
   units: Flying[];
@@ -317,18 +273,19 @@ export function planVolley({
   field: Field;
   seed: number;
   afb?: boolean;
-  settle?: boolean;
   /** Flight time of a shot (ms). */
   travel: (shooter: Craft, bolt: Bolt) => number;
-}): VolleyPlan {
-  const tracks = new Map<string, Track>();
-  const pulses = new Map<string, Pulse[]>();
-  const orders: Order[] = [];
+}): { shots: PlannedShot[]; busy: Busy } {
+  const busy: Busy = new Map();
+  const fires: Fire[] = [];
+  /** When a fighter passes its target. */
+  const passes = new Map<string, number>();
+  const k = scaleFor(field.width);
   const roll = (salt: number) => seeded(`volley${seed}`, salt);
 
   for (const side of ["left", "right"] as const) {
     const own = units.filter((u) => u.side === side);
-    const enemies = units.filter((u) => u.side !== side && (!afb || isFighter(u)));
+    const others = units.filter((u) => u.side !== side && (!afb || isFighter(u)));
     // A roll entry of a type no unit of this side has is not a ship's roll: relic dice such as
     // The Crown of Thalnos join the owner's rolls, but no hull on the field fires them. They stay
     // on the dice table and in the roll table (labelled by the entry's own name) - no bolt, so no
@@ -336,7 +293,11 @@ export function planVolley({
     const mine = bolts.filter(
       (b) => b.from === side && own.some((u) => u.baseType === b.baseType),
     );
-    if (own.length === 0 || enemies.length === 0 || mine.length === 0) continue;
+    if (own.length === 0 || others.length === 0 || mine.length === 0) continue;
+    // Nobody shoots at a war sun that is still on its way (a volley with no other target waits for it).
+    const opens = start + Math.min(...mine.map((b) => b.delayMs));
+    const there = others.filter((u) => (u.due ?? 0) <= opens);
+    const enemies = there.length > 0 ? there : others;
     // Fighters go in first, wing by wing; the big guns speak last.
     const weight = (b: Bolt) => {
       const unit = own.find((u) => u.baseType === b.baseType);
@@ -344,13 +305,20 @@ export function planVolley({
     };
     const delays = mine.map((b) => b.delayMs).sort((a, b) => a - b);
     const queue = [...mine].sort((a, b) => weight(a) - weight(b) || a.shot - b.shot);
-    const wings = new Set(own.flatMap((u) => (u.squad ? [u.squad.no] : [])));
-    const wave = Math.min(WAVE_MS, WAVES_MS / Math.max(1, wings.size - 1));
+    const flock = fightersOf(own).map((u) => u.key);
+    const span = clamp(delays[delays.length - 1] - delays[0], ...PAIRS_MS);
+    const gap = Math.min(PAIR_MS, span / Math.max(1, Math.ceil(flock.length / 2) - 1));
+    const passOf = (key: string) => {
+      const i = flock.indexOf(key);
+      return delays[0] + Math.floor(i / 2) * gap + (i % 2) * WINGMAN_MS + between(key, 41, 0, 40);
+    };
+    if (!afb && mine.some((b) => own.some((u) => u.baseType === b.baseType && isFighter(u)))) {
+      for (const key of flock) passes.set(key, start + passOf(key));
+    }
     queue.forEach((bolt, i) => {
       const type = own.filter((u) => u.baseType === bolt.baseType);
       const shooter = type[bolt.shot % type.length];
-      // A wing stays on one part of the enemy line: the nearest ships to a chosen spot.
-      const spot = seeded(shooter.squad?.key ?? `${shooter.key}:${bolt.shot}`, seed % 9973);
+      const spot = seeded(`${shooter.key}:${bolt.shot}`, seed % 9973);
       const ranked = [...enemies].sort((a, b) => a.home.y - b.home.y);
       const middle = Math.floor(spot * ranked.length);
       const spread = Math.floor(roll(i * 2 + (side === "left" ? 0 : 1)) * 3) - 1;
@@ -359,98 +327,91 @@ export function planVolley({
       const again = Math.floor(bolt.shot / type.length);
       const at =
         squad && !afb
-          ? delays[0] + [...wings].sort((a, b) => a - b).indexOf(squad.no) * wave + (squad.index + again) * WINGMAN_MS
+          ? passOf(shooter.key) + again * AGAIN_MS
           : delays[i];
-      orders.push({ bolt, shooter, target, at: start + at });
+      fires.push({ bolt, shooter, target, at: start + at });
     });
   }
+  if (fires.length === 0) return { shots: [], busy };
 
-  // 1. Flights of everyone who fires (from the current flight, so nothing jumps).
-  const volleys = new Map<string, Order[]>();
-  for (const o of orders) {
-    volleys.set(o.shooter.key, [...(volleys.get(o.shooter.key) ?? []), o]);
-  }
-  const firing = new Set(orders.map((o) => o.shooter.side));
-  const lastShot = Math.max(start, ...orders.map((o) => o.at));
-  for (const unit of units) {
-    const own = volleys.get(unit.key);
-    if (isFighter(unit) && !afb && firing.has(unit.side)) {
-      // Fighters without a die of their own fly with their wing.
-      const lead =
-        own?.[0] ??
-        orders.find((o) => o.shooter.squad && o.shooter.squad.key === unit.squad?.key) ??
-        null;
-      if (lead) {
-        tracks.set(unit.key, attackRun(unit, lead.target, start, lead.at, field, seed));
-        continue;
-      }
-    }
-    if (own && !isCapital(unit)) {
-      const times = own.map((o) => o.at);
-      tracks.set(unit.key, pushOut(unit, start, Math.min(...times), Math.max(...times), field));
-    } else if (settle) {
-      tracks.set(unit.key, homeTrack(unit, lastShot + 400, 700));
-    }
-  }
+  // 1. The fighters attack, each on its own line, also those without a die of their own. Wingmen break
+  // away to different sides, unless the target already pulls one of them round.
+  const homeBy = Math.min(...fires.map((o) => o.at)) + HOME_BY_MS;
+  const flown = { left: 0, right: 0 };
+  fightersOf(units).forEach((c) => {
+    const i = flown[c.side]++;
+    const at = passes.get(c.key);
+    if (at === undefined) return;
+    const own = fires.filter((o) => o.shooter.key === c.key);
+    const enemies = units.filter((u) => u.side !== c.side && (u.due ?? 0) <= at);
+    const target = own[0]?.target ?? enemies[Math.floor(seeded(c.key, seed % 9973) * enemies.length)];
+    if (!target) return;
+    const key = `${c.key}@${seed}`;
+    // The golden ratio spreads the lanes: neighbours in the wing fly far from each other.
+    const aim = aimOf(c, target, at, field, key, (0.5 + i * 0.618) % 1);
+    const side = Math.abs(aim.psi) > 0.25 ? (Math.sign(aim.psi) as 1 | -1) : i % 2 ? 1 : -1;
+    // It flies on past its shot, one further than the other, before it turns away.
+    const shots = own.length > 1 ? ((own[own.length - 1].at - at) / 1000) * ATTACK.r * ATTACK.turn * k : 0;
+    const lead = shots + between(key, 35, 0, 190) * k;
+    const top = ATTACK.top * between(key, 33, 0.84, 1.06);
+    const end = sortie(c, start, field, { aim, at, lead, side, top, r: ATTACK.r * between(key, 34, 0.9, 1.1) }, key);
+    if (end !== null) busy.set(c.key, end);
+  });
 
-  const pose = (u: Flying, t: number): Pose => {
-    const track = tracks.get(u.key);
-    const base =
-      !track || t < trackStart(track) ? u.at(t) : t < trackEnd(track) ? sampleTrack(track, t) : HOME;
-    const sum = (pulses.get(u.key) ?? []).reduce((all, p) => {
-      const add = samplePulse(p, t);
-      return add ? { f: all.f + add.f, l: all.l + add.l } : all;
-    }, base);
-    return aboveTable(u, field, sum);
-  };
-  const add = (key: string, pulse: Pulse) => pulses.set(key, [...(pulses.get(key) ?? []), pulse]);
-  const busy = (key: string, t: number) =>
-    (pulses.get(key) ?? []).some((p) => p.shape === "swing" && Math.abs(p.t - t) < 760);
-
-  // 2. Capital ships stay in the line and take every recoil.
-  for (const own of volleys.values()) {
+  // 2. Escorts come out of the line to fire and fall back; capital ships stand and take the recoil.
+  const salvos = new Map<string, Fire[]>();
+  for (const o of fires) salvos.set(o.shooter.key, [...(salvos.get(o.shooter.key) ?? []), o]);
+  for (const own of salvos.values()) {
     const unit = own[0].shooter;
-    if (!isCapital(unit)) continue;
-    for (const { at } of own) add(unit.key, { t: at, ms: 620, f: -unit.size * 0.09, l: 0, shape: "kick" });
+    const [first, last] = [Math.min(...own.map((o) => o.at)), Math.max(...own.map((o) => o.at))];
+    if (unit.march) unit.march.assault(start, first, last);
+    if (!unit.flight || isFighter(unit)) continue;
+    if (isCapital(unit) || unit.flight.hull.push < 20) {
+      const { push, stun } = unit.flight.hull;
+      for (const { at } of own) unit.flight.push({ t: at, vf: -0.42 * push * k, vl: 0, w: 0, stun: stun * 0.4 });
+      continue;
+    }
+    const room = limits(unit, unit.home, field, unit.size / 2 + 6).front;
+    const f = Math.min(between(unit.key, 23, 60, 105) * k, room);
+    const l = sign(unit.key, 24) * Math.min(18 * k, unit.room);
+    const until = last + STAY_MS;
+    const out: Orders = (t) => (t < until ? { f, l, power: 1.5, top: 130 } : { f: 0, l: 0, power: 1.1, top: 110 });
+    unit.flight.plan(Math.max(start, first - PUSH_MS), out);
+    busy.set(unit.key, homeBy);
   }
 
   // 3. Shots in the order they land: each one sees what the earlier ones did to its target.
-  const landing = orders
+  const landing = fires
     .map((o) => ({ ...o, lands: o.at + travel(o.shooter, o.bolt) }))
     .sort((a, b) => a.lands - b.lands);
   const shots = landing.map(({ bolt, shooter, target, at, lands }, i): PlannedShot => {
     const s = roll(100 + i) < 0.5 ? -1 : 1;
-    const there = toField(target, pose(target, lands));
+    const there = toField(target, target.at(lands));
+    const dir = dirOf(target.side);
+    // Not always the middle of the hull: what strikes the bow or the stern turns the ship.
+    const spot = isFighter(target) || isGround(target) ? 0 : (roll(400 + i) - 0.5) * target.size * 0.5;
     const to = bolt.hit
-      ? there
+      ? { x: there.x + dir * spot, y: there.y }
       : { x: there.x + (roll(200 + i) - 0.5) * 50, y: there.y + s * (target.size * 0.5 + 16 + roll(300 + i) * 26) };
-    const ground = isGround(target);
-    const back = -(ground ? 10 : clamp(1500 / target.size, 10, 26));
-    if (bolt.hit) {
-      add(target.key, { t: lands, ms: ground ? 1200 : 900, f: back, l: s * back * 0.5, shape: "kick" });
-    } else if (!busy(target.key, lands) && target.asyncId !== "ws") {
-      // A sidestep, away from the shot that passes beside it: a fighter rolls aside, not a twitch.
-      const small = isFighter(target) || target.asyncId === "dd";
-      const step = ground ? 4 : small ? 24 : target.size * 0.3 + 6;
-      const ms = isFighter(target) ? 720 : small ? 520 : ground ? 1100 : 900;
-      add(target.key, {
-        t: lands - ms * 0.45,
-        ms,
-        f: 0,
-        l: -s * Math.min(step, Math.max(small ? 18 : 10, target.room)),
-        shape: "swing",
-      });
-    }
-    // The wing that covers this ship jinks in front of it.
-    for (const guard of units) {
-      if (guard.side !== target.side || guard.guards?.(lands) !== target.key) continue;
-      const track = tracks.get(guard.key);
-      if ((track && lands > trackStart(track) - 300) || busy(guard.key, lands)) continue;
-      const k = (guard.squad?.row ?? 0) % 2 === 0 ? 1 : -1;
-      add(guard.key, { t: lands - 380, ms: 720, f: 10, l: k * between(guard.key, 33, 16, 28), shape: "swing" });
-    }
-    const gun = toField(shooter, pose(shooter, at));
+    const gun = toField(shooter, shooter.at(at));
     const way = Math.hypot(to.x - gun.x, to.y - gun.y) || 1;
+    const line = { f: (dir * (to.x - gun.x)) / way, l: (to.y - gun.y) / way };
+    const { flight, march } = target;
+    if (march) {
+      if (bolt.hit) march.pulses.push({ t: lands, ms: 1200, f: -10, l: -s * 5, shape: "kick" });
+      else march.pulses.push({ t: lands - 500, ms: 1100, f: 0, l: -s * Math.min(4, target.room), shape: "swing" });
+    } else if (flight && bolt.hit) {
+      const { push, twist, stun } = flight.hull;
+      const force = push * k * punchOf(shooter);
+      // Across the hull, away from its middle: the arm of the blow.
+      const arm = clamp((spot / (target.size * 0.25)) * line.l * 1.6 + (spot / (target.size * 0.25)) * 0.55 * s, -1, 1);
+      const w = isFighter(target) ? s * twist : arm * twist;
+      flight.push({ t: lands, vf: line.f * force, vl: line.l * force, w, stun });
+    } else if (flight && !isCapital(target) && flight.hull.push >= 20 && !(isFighter(target) && busy.has(target.key))) {
+      // A light ship slips out of the line of fire on its side thrusters; heavy ones hold their course.
+      const step = Math.min(isFighter(target) ? 26 * k : 16 * k, Math.max(8, target.room));
+      flight.dodge({ from: lands - 620, to: lands + 260, f: 0, l: -s * step });
+    }
     const muzzle = shooter.size * 0.4;
     return {
       bolt,
@@ -462,5 +423,40 @@ export function planVolley({
       delayMs: at - start,
     };
   });
-  return { tracks, pulses, shots };
+  return { shots, busy };
 }
+
+// --- The entrance -----------------------------------------------------------------------------
+
+/** From beyond the edge of the screen: the hull and its glow are out of sight there. */
+export const outside = (c: Craft, field: Field) =>
+  (c.side === "left" ? c.home.x : field.width - c.home.x) + c.size + 90;
+
+/**
+ * The way in: the ship comes with the speed of its voyage, coasts, and brakes on its bow thrusters
+ * into its place. The heavier the ship, the longer the brake.
+ */
+export function entryCourse(c: Craft, field: Field, from: number, land: number) {
+  const f = -outside(c, field);
+  const vf = ((isCapital(c) ? 2 : 1.75) * -f) / ((land - from) / 1000);
+  // Each fighter comes in on a line of its own and closes up at the end.
+  const l = isFighter(c) ? between(c.key, 61, -60, 60) * scaleFor(field.width) : 0;
+  const state = { f, l, vf, vl: 0 };
+  return { state, orders: courseTo(state, { f: 0, l: 0 }, from, land - from, isFighter(c) ? 1 : 4) };
+}
+
+/** A wreck keeps the speed it had and gets the last blow: away from the enemy, and it starts to turn. */
+export function lastBlow(c: Flying, t: number) {
+  const { push, twist } = c.flight!.hull;
+  const s = sign(c.key, 12);
+  return {
+    t,
+    vf: -push * between(c.key, 11, 0.5, 0.9),
+    vl: s * push * between(c.key, 13, 0.25, 0.7),
+    w: s * twist * between(c.key, 14, 1.2, 2),
+    stun: 0,
+  };
+}
+
+/** The other side of the field. */
+export const enemyOf = (side: Side): Side => (side === "left" ? "right" : "left");

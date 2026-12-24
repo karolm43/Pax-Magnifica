@@ -1,0 +1,232 @@
+/* The wormhole of a war sun in the battle window (T-0904, `WarSunArrival.tsx`): a funnel seen at an angle.
+   `wormholeArt.ts` paints its parts once and defines the perspective; here they only move. Two halves:
+   `.gate` lies behind the ships (bent space, the well, the light running up it, the far edge),
+   `.gateFront` over them (the near edge). All moments come from `WAR_SUN`
+   (`warSunEntry.ts`) as delays on the clock of the arrival; the component seeks the animations to that
+   clock, so an early roll moves everything on together. `--r` = half the height of the mouth. */
+.gate,
+.gateFront {
+  --r: calc(var(--slot) * 0.85);
+  position: absolute;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.gateFront {
+  z-index: 3;
+}
+
+.gate *,
+.gateFront * {
+  position: absolute;
+  pointer-events: none;
+}
+
+/* The axis of the funnel points at the place of the sun; the right side is the mirror image. */
+.frame {
+  transform: scaleX(var(--dir)) rotate(var(--tilt));
+}
+
+.lens {
+  --d: calc(var(--r) * 4.8);
+  width: var(--d);
+  height: var(--d);
+  left: calc(var(--d) / -2);
+  top: calc(var(--d) / -2);
+  opacity: 0;
+  animation:
+    lensOpen var(--bend-for) ease-in-out var(--swell) forwards,
+    lensShut var(--shut-for) ease-in var(--shut) forwards;
+}
+
+/* Opens and closes; the near edge does the same, so the two halves stay one ring. */
+.mouth {
+  opacity: 0;
+  animation:
+    mouthOpen 1.2s cubic-bezier(0.3, 0, 0.2, 1) var(--open) forwards,
+    mouthShut var(--shut-for) cubic-bezier(0.5, 0, 0.8, 0.5) var(--shut) forwards;
+}
+
+/* Gives way to the sun, and springs back behind it. */
+.strain {
+  animation: mouthStrain 3.1s ease-in-out calc(var(--exit) - 1.5s) both;
+}
+
+.art {
+  --d: calc(var(--r) * 2.6);
+  width: var(--d);
+  height: var(--d);
+  left: calc(var(--d) / -2);
+  top: calc(var(--d) / -2);
+}
+
+/* A ring of light on its way up the funnel: the scale grows evenly in PERSPECTIVE (each step x1.58) and
+   the ring slides from the far end to the middle of the mouth with it. */
+.stream {
+  --d: calc(var(--r) * 2);
+  width: var(--d);
+  height: var(--d);
+  left: calc(var(--d) / -2);
+  top: calc(var(--d) / -2);
+  animation:
+    streamUp 3.6s linear infinite,
+    gateTurn 11s linear infinite;
+  animation-delay: calc(var(--i) * -0.6s), calc(var(--i) * -3.1s);
+}
+
+/* The tear: a line of light when it opens and when it collapses. */
+.tear {
+  width: calc(var(--slot) * 0.07);
+  height: calc(var(--slot) * 1.9);
+  left: calc(var(--slot) * -0.035);
+  top: calc(var(--slot) * -0.95);
+  border-radius: 50%;
+  opacity: 0;
+  background: radial-gradient(closest-side, #fff, rgb(186 204 255 / 0.85) 45%, transparent);
+  filter: drop-shadow(0 0 7px rgb(140 166 255 / 0.95));
+  animation:
+    tearOpen 0.95s cubic-bezier(0.2, 0.6, 0.3, 1) var(--open) backwards,
+    tearShut 0.8s ease-out calc(var(--shut) + var(--shut-for) - 0.42s) forwards;
+}
+
+.gate[data-proto] .tear {
+  background: radial-gradient(closest-side, #fff, rgb(253 186 116 / 0.85) 45%, transparent);
+  filter: drop-shadow(0 0 8px rgb(249 115 22 / 0.95));
+}
+
+/* One movement from the first bend of space to the open mouth: it never goes back in between. */
+@keyframes lensOpen {
+  from {
+    opacity: 0;
+    transform: scale(0.6, 0.85);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes lensShut {
+  to {
+    opacity: 0;
+    transform: scale(0.5, 0.8);
+  }
+}
+
+@keyframes mouthOpen {
+  0% {
+    opacity: 0;
+    transform: scale(0.02, 0.35);
+  }
+  26% {
+    opacity: 1;
+    transform: scale(0.08, 0.98);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes mouthShut {
+  0% {
+    opacity: 1;
+    transform: none;
+  }
+  70% {
+    opacity: 1;
+    transform: scale(0.16, 1.05);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.01, 0.55);
+  }
+}
+
+@keyframes mouthStrain {
+  0%,
+  100% {
+    transform: none;
+  }
+  48% {
+    transform: scale(1.06, 1.04);
+  }
+}
+
+/* translate = DEEP * (1 - s) radii, scale = NARROW * s by s (`wormholeArt.ts`), s = 0.1 .. 1. */
+@keyframes streamUp {
+  0% {
+    opacity: 0;
+    translate: calc(var(--r) * -0.306) 0;
+    scale: 0.064 0.1;
+  }
+  20% {
+    opacity: 0.5;
+    translate: calc(var(--r) * -0.286) 0;
+    scale: 0.101 0.158;
+  }
+  40% {
+    opacity: 0.6;
+    translate: calc(var(--r) * -0.255) 0;
+    scale: 0.16 0.25;
+  }
+  60% {
+    opacity: 0.75;
+    translate: calc(var(--r) * -0.204) 0;
+    scale: 0.256 0.4;
+  }
+  80% {
+    opacity: 0.9;
+    translate: calc(var(--r) * -0.126) 0;
+    scale: 0.403 0.63;
+  }
+  100% {
+    opacity: 0;
+    translate: 0 0;
+    scale: 0.64 1;
+  }
+}
+
+@keyframes gateTurn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes tearOpen {
+  0% {
+    opacity: 0;
+    transform: scale(0.6, 0.08);
+  }
+  28% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.6, 1.05);
+  }
+}
+
+@keyframes tearShut {
+  0% {
+    opacity: 0;
+    transform: scale(1, 1);
+  }
+  45% {
+    opacity: 1;
+    transform: scale(1, 0.92);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.4, 0.02);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gate,
+  .gateFront {
+    display: none;
+  }
+}

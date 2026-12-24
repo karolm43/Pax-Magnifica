@@ -1,7 +1,7 @@
 ---
 id: T-0904
 title: Battle flight - ships with mass, thrusters, formations and a war sun that comes through a real wormhole
-status: open
+status: review
 owner: designer
 scope: frontend
 created: 2026-12-24
@@ -53,11 +53,57 @@ that looks good. One finished version in the real battle window, no variants.
 9. After the yes: tests of the spec ("Testing decisions"); update the outdated comments ("NO heading" and "never behind it" in `flightMath.ts`, "No ship
    turns" in `BattleOverlay.module.css`), the row "Space combat" in `docs/ANIMATIONS.md`, and the source of the new sound in `assets/extra/sfx/battle/SOURCES.md`.
 
+## Progress
+
+- Tools in `%TEMP%\opencode\t0904` (not in the repo): `seeds.py` (scenes `fsun`, `fsuns`, `fbig`, `fhits`, `floss` in `saves/t0867/`),
+  `run.mjs` + `rec.mjs` + `steps/*.json` (fresh save, recording, frame times), `serve.mjs old|new` (vite of `5eb062e1` / of the worktree).
+- `warSunArrive-1.ogg` copied to `assets/extra/sfx/battle/` of the worktree (28.6 s; speech 0-3.3 s, swell 9.5-12 s, strongest 16.5-17.5 s).
+- Design: every ship is one simulated body with limited thrust (`flightBody.ts`); entrance, quiet, volley, wreck and retreat only give it
+  orders. Ground troops keep the old tracks (`groundMoves.ts`).
+- Written, types and lint green (tests that pin the old numbers are red on purpose until the yes): `flightBody.ts` (body), `wingPath.ts`,
+  `patrols.ts` (quiet), `manoeuvres.ts` (volley, victory, wreck, entry course), `flightDirector.ts`, `fleetEntry.ts` (timeline),
+  `warSunEntry.ts` + `WarSunArrival.tsx/.module.css` (wormhole, one clock), `battleSound.ts` (`playWarSunArrival`), thruster layers in
+  `BattleFleet.tsx` (`data-jet`) and CSS. Next: watch recordings (`fhits`, `fsun`, `fsuns`, `floss`, `fbig`) and fix, then frame times.
+- 2026-12-24, after user feedback "the wormhole is too flat": wormhole rebuilt as a funnel (`wormholeArt.ts` paints it once, `WarSunArrival.tsx/.module.css` move it, path of the sun in `warSunEntry.ts`); shots in `%TEMP%\opencode\t0904\wormhole` (`old-*`, `new3-*`, `new-two`). Fixed: a side without a war sun cut the shared sound (`BattleFleet.tsx`, `cameThrough`), first word cut by the mount, a wiped fleet vanished for one long render (`useBattleFx.ts`, layout effect), early roll now hurries the sun from the release of the button (`gunsOut`, `BattleOverlay.tsx`). Checked: sound cases, volley, wrecks, withdrawal at 2560. Next: picking, 1920 and 1366, frame times old v new (`run.mjs old|new fbig ... fps --fps`), then `## Result`.
+- 2026-12-24, checked: picking (28 ships at 1920 and 1366: `translate` 0, `rotate` none, each on top for the click); probe every 100 ms at 2560, 1920 and 1366 with a tall (`fbig`) and a short (`fhits`) column: only fighters cross the column area and none is slow there; one finding, a fighter over a unit table in 2 samples at 1366 (`fbig`), OPEN.
+- Frame times, 28 v 22 without a barrage (new seed `fcalm`, `seeds2.py`), 2560x1440, uncapped, median frame old > new: entrance 3.2 > 1.8 ms, quiet 3.0 > 2.4 ms (3 runs each); VOLLEY 11.0 > 13.5 ms, mean 17.8 > 25.5 ms, p99 242 > 503 ms (5 interleaved runs, CPU load 4-48%): OVER the 10% limit, OPEN. Not the planning (absent from the profile), not `will-change` (tried, no gain). Running: `ab.ps1` > `ab.txt` (old / new / no thruster flames / no hull and flame animation).
+- 2026-12-24, user decision: only the owner's roll hurries the war sun (`sunsHurry`, `warSunEntry.ts`; `awaitSuns`, `useBattleFx.ts`; point 8 of the plan). Done. The user ended the checking round: the rest is in `## Result`, "Open".
+
+### Round 2 - the user's verdict of 2026-12-24
+
+"the ships do not glide onto the screen, it is not smooth, they seem to jump at the start; the war sun does not come in after the
+announcement, the pause is too long; the portal seems to open twice; the fighters are the worst: they fly like one blob, one object instead
+of single ships, and they turn too fast, it does not feel like fighters."
+
+### Round 2 - result
+
+Step 8 again: the user judges the running battle (`node scripts/ui_refactor_dev.mjs fsun --reset --port=5285`; also `fsuns`, `fbig`).
+
+- **Fighters.** Cause: a wing had ONE path, every fighter was fixed to a slot of a turning V, and the hull could turn at 6.5 rad/s. Now every
+  fighter has a course of its own, planned once: lines and arcs that fit its speed (`fighterPath.ts`, replaces `wingPath.ts`). In a volley each
+  has its lane, depth, run past the target and break-away side (`sortie`, `aimOf` in `manoeuvres.ts`); in the quiet they change place one by one
+  (`looseWing`, `patrols.ts`). Turns 1.6 rad/s in the quiet, 2.3 in an attack; the hull limit is 3.2, only a hit throws a fighter round faster.
+- **Entrance.** Two causes. (1) Every new piece of flight began a few ms after the frame being drawn and had no backward fill, so for one frame the
+  ship stood in its slot: at the start, and at every change of plan (`play`, `flightDirector.ts`). (2) The clock started while the window was still
+  being built, and the CSS entrance ran until the director took over. Now the fleet waits unseen beyond the edge until three short frames in a row,
+  at most 1.5 s (`started`, `BattleFleet.tsx`). Also: 0.8 s of path in reserve, so a busy page leaves no ship standing.
+- **Pause.** 3.45-13.45 s of the sound are left out in playback (`SKIP`, `battleSound.ts`); opening 1.5 s, exit 3.7 s after the last word
+  (`WAR_SUN`). With a war sun the capital ships land by 6.5 s. The owner's roll now cuts at most the first 4.2 s.
+- **Portal.** Cause: the bent space swelled up at 9.5 s, vanished at 12.6 s and the portal opened at 15 s, which is a first opening to the eye. Now one
+  movement leads into the opening (`lensOpen`). With suns on both sides, a choice of ships hurried only one of them; now both (`sunsRush`).
+- Checked in `fsuns` at 2560x1440, every frame logged: no ship first seen inside the screen, no jump in the entrance and the first 12 s (84 before
+  the fix), one opening and one collapse per sun, both sides together. `tsc`: no error outside the old tests; `eslint`: clean.
+- Not checked: how the blend of the sound SOUNDS (the times are logged, nobody has listened), a roll in the middle of the opening, `fbig` with 28
+  ships, 1920x1080. Frame time of the volley was over the limit before this round and was not measured again. Tests: step 9.
+
 ## Done when
 
 - The user accepts the battle in the running game.
 - The plume is dark while a ship coasts, braking shows on the bow, turning on the sides; no ship stops dead.
-- Fighters arrive, wait, attack and return as a formation, nose along their flight path.
+- Every fighter is a ship of its own: it arrives, waits, attacks and comes home on its own course and in its own time, in a loose wing. It
+  turns by flying a curve, nose along its flight path; never on the spot, never a wing turning as one body.
+- Every ship glides in from beyond the edge of the screen and brakes in one movement, without a jump.
+- The wormhole opens about 1.5 s after the last word of the warning and the sun is out about 3.7 s after it; one opening for each sun.
 - Fighters and escorts arrive first, then every capital ship on its own; the controls of the battle work from the first moment.
 - No ship is drawn over the centre column, dice, HP bars or unit tables, and none fires, stops, turns or dies behind the column, at 2560x1440,
   1920x1080 and 1366x768, with a short and a tall column.
@@ -83,3 +129,46 @@ Playwright only if the ticket changes what a spec clicks in the battle.
 
 - Combat results, dice, backend, layout of the battle window (T-0877), ship sprites and ship sizes, ground combat, flights on the map.
 - Screen shake at an arrival (the user is not convinced), new sounds other than the one the user delivers.
+
+## Result
+
+Steps 1-7 are finished; step 8: the user judges the running battle. No tests written or run, nothing committed.
+
+**See it** (in `C:\Users\Karol\Desktop\pax-game-screen-proto`, then "Start space combat"):
+
+```bash
+node scripts/ui_refactor_dev.mjs fsun --reset --port=5285
+```
+
+| Save | Shows |
+|---|---|
+| `fsun` | one war sun of yours against a bot: warning, wormhole, volley |
+| `fsuns` | war suns on both sides |
+| `ftwo` | two war suns of yours |
+| `fbot` | the bot owns the war sun |
+| `fhits` | strong fire: hits on a fighter, a cruiser and a dreadnought |
+| `floss` | many losses of yours: picking ships, retreat |
+| `fbig` / `fcalm` | 28 against 22, with / without an anti-fighter barrage |
+
+**War sun.**
+- Sound and scene run on one clock (`WAR_SUN`, `warSunEntry.ts`): round 2 changed the times, see "Round 2 - result".
+  Other battle sounds step back for the warning and the exit only (`DUCKS`, `battleSound.ts`). The sound plays once, also with two suns.
+- Wormhole rebuilt after "too flat": a funnel seen at an angle, its near rim lies over the sun, the stars bend round it, the sun grows
+  from a small dark point.
+- Who may hurry the sun: point 8 of `docs/plans/battle-flight.md`. A hurried scene jumps to 4.2 s, the sun leaves 2.8 s later.
+- Checked once in the running game (`fsun`, 2560x1440): the bot rolled first, scene and sound ran on (7.8 s to 12.5 s of the file, no jump);
+  then the owner rolled and the scene went to 14.6 s at once.
+- Not seen in the game: an opponent's volley at a fleet that is only a war sun (it waits for the sun). For step 9.
+- Also fixed: after a slow frame the sun ran up to 0.7 s behind its sound (`WarSunArrival.tsx`, `seek`).
+
+**QA.** `tsc`: no error outside tests; `eslint` on `src/domains/battle` without tests: clean. 53 type errors in four old test files that
+use the old model (`manoeuvres`, `fleetEntry`, `warSunEmergence`, `flightDirector`) are left for step 9.
+
+**Frame times**, 28 v 22 (`fcalm`), 2560x1440, median frame: entrance 3.2 > 1.8 ms, quiet 3.0 > 2.4 ms, volley 11.0 > 13.5 ms.
+
+**Open, after the user's yes:**
+- Volley frame time in 28 v 22: 13.5 against 11.0 ms, over the 10 % limit; the longest stalls (p99) 503 against 242 ms. The cause is not
+  known. Not the flight planning, not `will-change`; runs without the flames or the hull animation were too noisy to tell.
+- 1366x768, `fbig`: a fighter over a unit table for a moment (2 samples of a 100 ms probe).
+- Not looked at after the rebuild: reduced motion, and a reload in the middle of the entrance.
+- Step 9, tests for the hurry rule: opponent first and then the owner; bot owner; suns on both sides; a lone war sun as the only target.
