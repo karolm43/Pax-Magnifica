@@ -2,7 +2,7 @@
 
 On several positions (action phase, invasion, open fight, agenda/reaction window;
 official and PAX) the legal list, the state after every legal move, and ``greedy``'s
-``_lookahead`` value for it must be exactly the same, with the new caches and with them
+``lookahead`` value for it must be exactly the same, with the new caches and with them
 disabled (uncached bodies, no memo scopes, index rebuilt by a full walk on every read).
 Each position carries a component whose hook is asked REPEATEDLY inside one memo scope
 and decides part of the outcome (movement bonuses, commit-from-planets, Antimass
@@ -89,7 +89,7 @@ def _apply_dump(table_state: GameState, grid: HexGrid, registry: Any, action: An
 def _position_outcomes(
     state: GameState, grid: HexGrid, registry: StaticDataRegistry, pid: str
 ) -> tuple[Any, ...]:
-    """(legal list, playability rows, [(state after move, _lookahead value)]). One mode.
+    """(legal list, playability rows, [(state after move, lookahead value)]). One mode.
 
     The playability rows are part of the outcome because ``covered_components`` feeds
     their ``implemented`` flags (that is its only effect on anything a bot sees): a wrong
@@ -108,7 +108,7 @@ def _position_outcomes(
     base = table.state
     outcomes: list[Any] = []
     for action in legal:
-        value = greedy_algo._lookahead(
+        value = greedy_algo.lookahead(
             table, action, pid, weights, continuation, random.Random(0),
             odds_cache, draw_share, earlier_share,
         )

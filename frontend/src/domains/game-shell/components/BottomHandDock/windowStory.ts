@@ -179,7 +179,9 @@ const STORIES: Record<string, (r: WindowStoryResolvers, f: F) => string> = {
   },
   "tactical.units_committed/after": (r, f) => {
     const place = where(r, f);
-    return `${who(r, f)} committed units${place ? ` on ${place}` : ""}.`;
+    // "on" a planet, "in" a system (several planets landed on names only the system).
+    const prep = f?.planet ? "on" : "in";
+    return `${who(r, f)} committed units${place ? ` ${prep} ${place}` : ""}.`;
   },
   "agenda.votes_cast/when": (r, f) => {
     const agenda = component(r, f);
@@ -217,12 +219,42 @@ const STORIES: Record<string, (r: WindowStoryResolvers, f: F) => string> = {
       `${hits === 1 ? "hit" : "hits"} to assign${place ? ` in ${place}` : ""}.`
     );
   },
-  // Who played which card, on whom (announced targets are public before
-  // Sabotage) and where - the full sentence the ticket asks for.
+  // Who played which card and everything they had to announce before
+  // Sabotage (T-0901): target players, planets and cards, systems, counted
+  // units, a variable-cost amount, and every other announced choice with its
+  // meaning (a predicted outcome, a strategy card, a trait, a technology, a
+  // fragment, dice to reroll, token pools, an announced number). The singular
+  // fields are the fallback for facts built before the lists.
   "sabotage": (r, f) => {
-    const place = where(r, f);
-    const target = player(r, f?.target);
-    return `${who(r, f)} played ${component(r, f) || "a card"}${target ? ` on ${target}` : ""}${place ? ` in ${place}` : ""}.`;
+    const targets = [
+      ...(f?.players ?? []).map((id) => player(r, id)),
+      ...(f?.players?.length ? [] : f?.target ? [player(r, f.target)] : []),
+    ].filter(Boolean);
+    const planets = [
+      ...(f?.planets ?? []),
+      ...(f?.planets?.length ? [] : f?.planet ? [f.planet] : []),
+    ];
+    const systems = [
+      ...(f?.systems ?? []).map((pos) => r.system?.(pos) ?? pos),
+      ...(f?.systems?.length ? [] : f?.system ? [r.system?.(f.system) ?? f.system] : []),
+    ].filter((name) => !planets.includes(name)); // a planet named like its system is said once
+    const cards = (f?.cards ?? []).map((id) => r.component?.(id) ?? id);
+    const units = countedUnits(r, f?.units ?? []);
+    const onList = [...targets, ...planets, ...cards];
+    const announcedParts = (f?.announced ?? []).map((choice) => {
+      if (choice.kind === "outcome") return `predicting ${choice.text}`;
+      if (choice.kind === "dice") return choice.text;
+      return `(${choice.text})`;
+    });
+    const parts = [
+      `${who(r, f)} played ${component(r, f) || "a card"}`,
+      onList.length ? `on ${joinNames(onList)}` : "",
+      systems.length ? `in ${joinNames(systems)}` : "",
+      units.length ? `with ${joinNames(units)}` : "",
+      f?.amount ? `paying ${f.amount}` : "",
+      ...announcedParts,
+    ].filter(Boolean);
+    return `${parts.join(" ")}.`;
   },
 };
 
@@ -297,6 +329,19 @@ export function windowPassLine(kind: string, counter = false, facts?: F): string
 /** The real story/pass tables (the guard test compares their keys). */
 export const WINDOW_STORIES = STORIES;
 export const WINDOW_PASS_LINES = PASS_LINES;
+
+/** Units with their count: two cruisers are said as "2 Cruisers", one as "Cruiser". */
+function countedUnits(r: WindowStoryResolvers, units: string[]): string[] {
+  const counts = new Map<string, number>();
+  for (const base of units) counts.set(base, (counts.get(base) ?? 0) + 1);
+  return [...counts].map(([base, count]) => {
+    const name = r.unit?.(base) ?? base;
+    if (count === 1) return name;
+    const lower = name.toLowerCase();
+    const plural = lower === "infantry" || lower === "pds" || name.endsWith("s") ? name : `${name}s`;
+    return `${count} ${plural}`;
+  });
+}
 
 function joinNames(names: string[]): string {
   if (names.length <= 1) return names[0] ?? "";

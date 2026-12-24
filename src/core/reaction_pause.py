@@ -76,6 +76,7 @@ from src.core import (
 )
 from src.core.game_events import GameEvent, Moment
 from src.core.game_state import GameState, ReactionPause, WindowFacts
+from src.core.hooks import card_labels
 from src.core.hooks.reactions_invasion import KIND_AFB, LUCKY_ROLL
 from src.core.neutral import decision_maker
 from src.core.reaction_cards import ANY, OTHER, SELF, OpenWindow
@@ -285,16 +286,13 @@ def _fact_int(value: object) -> int | None:
     return value if isinstance(value, int) and not isinstance(value, bool) else None
 
 
-def planet_name(registry: StaticDataRegistry | None, value: object) -> str | None:
-    """Catalogue planet name for a planet id (raw text passes through without a registry)."""
+def _planet_name(registry: StaticDataRegistry | None, value: object) -> str | None:
+    """Catalogue planet name for a planet id, via the one ``card_labels`` lookup
+    (raw text passes through without a registry)."""
     text = _fact_text(value)
-    if text is None:
-        return None
-    if registry is not None:
-        planet = registry.planets.get(text)
-        if planet is not None:
-            return planet.name
-    return text
+    if text is None or registry is None:
+        return text
+    return card_labels.planet_name(registry, text)
 
 
 def window_facts(
@@ -320,17 +318,17 @@ def window_facts(
         if isinstance(position, str) and position in state.systems
         else None
     )
-    planet = planet_name(registry, ctx.get("planet"))
+    planet = _planet_name(registry, ctx.get("planet"))
     # A landing on several planets names none of them, only the system: the
     # first one may belong to a player the window is not about.
     landed = ctx.get("planets")
     if planet is None and isinstance(landed, list) and len(landed) == 1:
-        planet = planet_name(registry, landed[0])
+        planet = _planet_name(registry, landed[0])
     units: list[str] = []
     if _fact_text(ctx.get("base_type")):
         units.append(str(ctx["base_type"]))
-    if isinstance(ctx.get("units"), list):
-        units.extend(u for u in (_fact_text(x) for x in ctx["units"]) if u and u not in units)
+    # No provider emits a ``units`` list in its window context (the sustain
+    # windows carry ``base_type``; units committed carry ``planets``).
     hits = _fact_int(ctx.get("hits"))
     # A technology is named only AFTER it was researched (that window); a
     # technology merely to be researched is never announced beforehand.
@@ -354,12 +352,12 @@ def window_facts(
         attacker = attacker or _fact_player(state, combat.attacker)
         defender = defender or _fact_player(state, combat.defender)
         system = system or (combat.position if combat.position in state.systems else None)
-        planet = planet or planet_name(registry, combat.planet)
+        planet = planet or _planet_name(registry, combat.planet)
         kind = kind or _fact_text(combat.kind)
     invasion = state.invasion
     if invasion is not None:
         attacker = attacker or _fact_player(state, invasion.attacker)
-        defender = defender or _fact_player(state, getattr(invasion, "defender", None))
+        # ``InvasionState`` has no defender field - the window context names one or none.
         system = system or (invasion.position if invasion.position in state.systems else None)
 
     hits_by: dict[str, int] = {}

@@ -8,6 +8,7 @@ from src.core import (
     action_cards,
     agenda_phase,
     command_tokens,
+    exhaust,
     hand_limit,
     offers,
     production,
@@ -343,6 +344,95 @@ def test_checks_and_balances_against_limits_ready(registry: StaticDataRegistry) 
     picks = extra[:3]
     out = triggers.accept_offer(out, "p1", offer.id, {"planets": picks})
     assert sorted(out.players["p1"].exhausted_planets) == sorted([extra[3], _planet(out, "p1")])
+
+
+def test_checks_and_balances_waits_through_action_phase_ready(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0910: after Executive Order the "Against" limit waits (Duration.GAME) for the
+    next agenda phase; readying planets in the action phase is untouched by it and does
+    not consume the effect, and the limit of 3 still applies at that agenda ready step."""
+    from src.core.game_events import Duration
+
+    state = _state(registry, ["checks"])
+    extra = [p for p in sorted(registry.planets) if p not in state.systems["101"].planet_owners]
+    state.systems["102"] = SystemState(
+        position="102", system_id="2", planet_owners={p: "p1" for p in extra[:4]}
+    )
+    out = _resolve(registry, state, "against")
+    effect = next(e for e in out.active_effects if "checks" in e.key)
+    out.active_effects[out.active_effects.index(effect)] = effect.model_copy(
+        update={"scope": Duration.GAME.value}
+    )
+    out.phase = Phase.ACTION
+    out.players["p1"].exhausted_planets = [*extra[:4], _planet(out, "p1")]
+    two = extra[:2]
+    work = out.clone()
+    exhaust.ready_planets(work, "p1", two)
+    assert sorted(work.players["p1"].exhausted_planets) == sorted(
+        [*extra[2:4], _planet(work, "p1")]
+    )
+    assert any("checks" in e.key for e in work.active_effects)  # not consumed
+    assert not [o for o in work.pending_offers if o.player_id == "p1"]
+
+    # The next agenda phase's ready step enforces the limit of 3 again (5 exhausted).
+    work.phase = Phase.AGENDA
+    work.players["p1"].exhausted_planets = [*extra[:4], _planet(work, "p1")]
+    agenda_phase._ready_all_planets(work)
+    offer = next(o for o in work.pending_offers if o.player_id == "p1")
+    done = triggers.accept_offer(work, "p1", offer.id, {"planets": extra[:3]})
+    assert sorted(done.players["p1"].exhausted_planets) == sorted([extra[3], _planet(done, "p1")])
+
+
+def test_checks_and_balances_through_real_executive_order(
+    registry: StaticDataRegistry,
+) -> None:
+    """Attempt 2: through a real Executive Order agenda (``open_executive_agenda``) the
+    "Against" effect waits with Duration.GAME; an action-phase ready is untouched, the
+    next agenda phase's ready step limits to 3, and the effect is gone afterwards."""
+    from src.core.game_events import Duration
+
+    state = _state(registry, ["checks", "economic_equality"])
+    extra = [p for p in sorted(registry.planets) if p not in state.systems["101"].planet_owners]
+    state.systems["102"] = SystemState(
+        position="102", system_id="2", planet_owners={p: "p1" for p in extra[:4]}
+    )
+    state.phase = Phase.ACTION
+    state.active_player_id = "p1"
+    state.agenda = None
+    out = agenda_phase.open_executive_agenda(state, registry, "p1")
+    assert out.agenda is not None and out.agenda.agenda_id == "checks"
+    assert agenda_phase.is_executive(out)
+    while (voter := agenda_phase.current_voter(out)) is not None:
+        out = agenda_phase.abstain(out, registry, voter)
+    assert out.agenda is not None and out.agenda.step is AgendaStep.TIEBREAK
+    out = agenda_phase.decide_tie(out, registry, "p1", "against")
+    if out.agenda is not None and out.agenda.step is AgendaStep.COUNTED:
+        out = agenda_phase.confirm_outcome(out, registry, "p1")
+    out = agenda_phase.continue_agenda(out, registry, "p1")
+    assert out.agenda is None and out.phase is Phase.ACTION
+    effect = next(e for e in out.active_effects if "checks" in e.key)
+    assert effect.scope == Duration.GAME.value
+
+    out.players["p1"].exhausted_planets = [*extra[:4], _planet(out, "p1")]
+    work = out.clone()
+    exhaust.ready_planets(work, "p1", extra[:2])
+    assert sorted(work.players["p1"].exhausted_planets) == sorted(
+        [*extra[2:4], _planet(work, "p1")]
+    )
+    assert any("checks" in e.key for e in work.active_effects)
+
+    work.phase = Phase.AGENDA
+    # The phase's second (last) agenda: after it, continue reaches the ready step.
+    work.agenda = AgendaPhaseState(agenda_number=2)
+    work.players["p1"].exhausted_planets = [*extra[:4], _planet(work, "p1")]
+    work = _resolve(registry, work, "for")
+    work = agenda_phase.continue_agenda(work, registry, "p2")
+    offer = next(o for o in work.pending_offers if o.player_id == "p1")
+    done = triggers.accept_offer(work, "p1", offer.id, {"planets": extra[:3]})
+    assert sorted(done.players["p1"].exhausted_planets) == sorted([extra[3], _planet(done, "p1")])
+    done = agenda_phase.finish_agenda(done, registry)
+    assert not [e for e in done.active_effects if "checks" in e.key]  # gone afterwards
 
 
 def test_checks_and_balances_for_gives_cards(registry: StaticDataRegistry) -> None:

@@ -12,7 +12,8 @@ tried first). The runner always keeps the generator's safe default move as a fal
 
 Budget: ``max_iterations`` (reproducible — tests, arena) and/or ``deadline_s`` (live game). The
 soft deadline is 85% of the hard one, so an anytime algorithm can return its best result before
-the hard timeout. Seed comes from outside; ``random.Random(seed)`` is the only randomness source.
+the hard timeout; finishing work (building a plan) may run until 95%. Seed comes from outside;
+``random.Random(seed)`` is the only randomness source.
 """
 
 from __future__ import annotations
@@ -21,7 +22,7 @@ import asyncio
 import importlib
 import logging
 import random
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, MutableMapping, Sequence
 from concurrent.futures import Executor as _PoolExecutor
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field
@@ -40,6 +41,9 @@ log = logging.getLogger(__name__)
 SOFT_DEADLINE_FRACTION = 0.85
 """Anytime algorithms stop at this share of the hard deadline, so the result arrives in time."""
 
+FINISH_DEADLINE_FRACTION = 0.95
+"""Finishing work after the search may run until this share of the hard deadline (R65 65.11)."""
+
 
 @dataclass(frozen=True)
 class DecisionRequest:
@@ -55,6 +59,10 @@ class DecisionRequest:
     deadline_s: float | None = None
     placements: tuple[dict[str, object], ...] = ()
     """The map (``HexGrid.to_placements``): a worker process has no other access to the board."""
+    memory: Any = None
+    """Opaque per-seat memory handed back by the caller's previous accepted move (R65 65.11):
+    the algorithm reads it, the caller stores the result's ``memory`` only after an accepted
+    first move. Picklable; never part of the game state, a save or any player-visible answer."""
 
 
 @dataclass(frozen=True)
@@ -73,6 +81,12 @@ class DecisionResult:
     error: str | None = None
     """Short reason of a failure (never a full traceback). Without ``fallback`` the order still
     counts: the algorithm finished, but a part of its simulation did not (RULES.md 65.8)."""
+    memory: Any = None
+    """The seat's new opaque memory (R65 65.11), stored by the caller only when the first move
+    of this result was accepted; ``None`` = drop the seat's memory."""
+    reason: str | None = None
+    """Why this order was chosen (e.g. a followed/voided plan): server debug log and the arena
+    failure file only, never an answer to a player (R65 65.11)."""
 
     @property
     def index(self) -> int:
@@ -137,6 +151,30 @@ class Budget:
             return False
         return self._clock() - self._start >= limit
 
+    @property
+    def finish_deadline_s(self) -> float | None:
+        """The later limit for finishing work after the search stopped (below the hard one)."""
+        if self.deadline_s is None:
+            return None
+        return self.deadline_s * FINISH_DEADLINE_FRACTION
+
+    @property
+    def finishing_expired(self) -> bool:
+        """Whether even finishing work must stop now (the 95% limit; R65 65.11)."""
+        limit = self.finish_deadline_s
+        if limit is None or self._start is None or self._clock is None:
+            return False
+        return self._clock() - self._start >= limit
+
+    @property
+    def unbounded(self) -> bool:
+        """No iteration limit and no usable deadline: nothing ever stops the search.
+
+        A deadline without a clock never expires (``expired`` stays ``False``), so it bounds
+        nothing — an anytime loop must treat that case as unbounded too (R65 65.11).
+        """
+        return self.max_iterations is None and (self.deadline_s is None or self._clock is None)
+
     def spend(self) -> bool:
         """Counts one finished iteration; ``True`` = another one may run."""
         self.iterations += 1
@@ -185,6 +223,28 @@ def algorithm_names() -> frozenset[str]:
     """Registered algorithms (the package is loaded first, so a new file is enough)."""
     _load_algorithms()
     return frozenset(_ALGORITHMS)
+
+
+def remember_memory(
+    memories: MutableMapping[str, Any],
+    player_id: str,
+    memory: Any,
+    accepted: Action | None,
+    wanted: Action | None,
+) -> None:
+    """The one memory-storage rule for every caller (runner, arena, fuzzer; R65 65.11).
+
+    The new memory is stored only when the move the algorithm wanted first (``wanted``) is
+    the move that was accepted; any other accepted move drops the seat's memory. ``accepted``
+    is ``None`` when nothing was accepted (a refusal, a frozen table, a still-open window,
+    a changed sequence): then the old memory stands untouched.
+    """
+    if accepted is None:
+        return
+    if wanted is not None and accepted == wanted and memory is not None:
+        memories[player_id] = memory
+    else:
+        memories.pop(player_id, None)
 
 
 def default_result(request: DecisionRequest, *, error: str | None = None) -> DecisionResult:

@@ -232,6 +232,43 @@ def test_spend_at_least_forms_get_a_sufficient_payment() -> None:
         assert oi.validate_params(rich, params) == params
 
 
+def test_automatic_payment_picks_lose_nothing() -> None:
+    """T-0910: cost 4 from values 3,3,2,2,1 - the minimal answer exhausts 2+2
+    (surplus 0), never 3+3 (surplus 2); the required-payment minimal agrees."""
+    values = {"a3": 3, "b3": 3, "c2": 2, "d2": 2, "e1": 1}
+    inputs = _spend_at_least_form(4, values, 5)
+    params = oi.minimal_params(inputs)
+    assert sum(values[p] for p in params["planets"]) == 4  # surplus 0 (any exact subset)
+    assert params["trade_goods"] == 0
+    required = oi.payment_planets(
+        [(p, p, v) for p, v in values.items()], "resources", 4, required=True,
+    )
+    minimal = required["payment"]["minimal"]
+    assert sum(values[p] for p in minimal["planets"]) == 4
+    assert minimal["trade_goods"] == 0
+
+
+def test_payment_marker_trade_good_value_counts_in_minimal() -> None:
+    """Attempt 2: the payment marker carries the trade-good value (payment_inputs knows
+    the player; default 1). Cost 10, one planet worth 3, TG worth 2: the minimal answer
+    spends ceil(7/2) = 4 trade goods - and is affordable where value-1 would not be."""
+    inputs = [
+        oi.payment_planets([("a", "A", 3)], "resources", 10, trade_good_value=2),
+        oi.number("trade_goods", "Trade goods to spend", 0, 5),
+    ]
+    assert oi.minimal_params(inputs) == {"planets": ["a"], "trade_goods": 4}
+
+    required = oi.payment_planets(
+        [("a", "A", 3)], "resources", 10, required=True, trade_good_value=2,
+    )
+    assert required["payment"]["tradeGoodValue"] == 2
+    assert required["payment"]["minimal"] == {"planets": ["a"], "trade_goods": 4}
+
+    # Absent marker value defaults to 1 (older forms): 7 goods needed, only 5 affordable.
+    plain = _spend_at_least_form(10, {"a": 3}, 5)
+    assert oi.minimal_params(plain) == {"planets": [], "trade_goods": 0}
+
+
 def test_payment_input_without_a_cost_stays_untouched() -> None:
     """A payment marker for "whatever you spend" (cost 0) must not force any planet."""
     inputs = [oi.payment_planets([("a", "A", 2)], "resources", 0),

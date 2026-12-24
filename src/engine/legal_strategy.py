@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from src.core import fleet_pool, movement, strategic_action
+from src.core import fleet_pool, movement, payment, strategic_action
 from src.core import technology as technology_rules
 from src.core.game_state import GameState
 from src.core.planet_stats import influence_of, resources_of
@@ -111,37 +111,15 @@ def _pool_distributions(gain: int) -> list[dict[str, Any]]:
 # --- Leadership: płatność wpływem -------------------------------------------------------------
 
 
-def _least_waste(values: dict[str, int], need: int) -> list[str]:
-    """Planety płacące ``need`` wpływu z najmniejszą nadwyżką (deterministycznie)."""
-    if need <= 0:
-        return []
-    order = sorted(values, key=lambda planet: (-values[planet], planet))
-    chosen: list[str] = []
-    paid = 0
-    for planet in order:
-        if paid >= need:
-            break
-        chosen.append(planet)
-        paid += values[planet]
-    for planet in sorted(chosen, key=lambda p: (-values[p], p)):
-        if paid - values[planet] >= need and planet in chosen:
-            chosen.remove(planet)
-            paid -= values[planet]
-    return chosen
-
-
 def _influence_payment(
     values: dict[str, int], trade_goods: int, worth: int, need: int
 ) -> tuple[dict[str, Any], int] | None:
-    """Płatność wpływem za ``need`` (planety, potem TG) albo ``None``, gdy nie stać."""
-    planets = _least_waste(values, need)
-    paid = sum(values[planet] for planet in planets)
-    goods = 0
+    """Płatność wpływem za ``need``: centralny wybór najmniejszej straty
+    (``payment.pick_payment``, T-0910) albo ``None``, gdy nie stać."""
+    planets, goods = payment.pick_payment(values, need, trade_goods, max(1, worth))
+    paid = sum(values[planet] for planet in planets) + goods * max(1, worth)
     if paid < need:
-        goods = -(-(need - paid) // max(1, worth))
-        if goods > trade_goods:
-            return None
-        paid += goods * max(1, worth)
+        return None
     return {"planets": planets, "trade_goods": goods}, paid
 
 
@@ -331,8 +309,8 @@ def activation_payloads(
 def _research_payment(
     view: dict[str, Any], cost: int, reserved: tuple[str, ...] | set[str] = ()
 ) -> dict[str, Any] | None:
-    """Payment of ``cost`` resources: ready planets (most valuable first, never a planet used
-    as a skip) and the rest in trade goods; ``None`` when the view cannot afford it."""
+    """Payment of ``cost`` resources: the central least-loss pick (``payment.pick_payment``,
+    never a planet used as a skip); ``None`` when the view cannot afford it."""
     if cost <= 0:
         return {}
     skip = set(reserved)
@@ -341,20 +319,13 @@ def _research_payment(
         for planet, value in (view.get("planets") or {}).items()
         if str(planet) not in skip
     }
-    planets: list[str] = []
-    paid = 0
-    for planet, value in sorted(values.items(), key=lambda kv: (-kv[1], kv[0])):
-        if paid >= cost:
-            break
-        if value > 0:
-            planets.append(planet)
-            paid += value
-    trade_goods = 0
+    worth = max(1, int(view.get("trade_good_value", 1) or 1))
+    planets, trade_goods = payment.pick_payment(
+        values, cost, int(view.get("trade_goods", 0) or 0), worth
+    )
+    paid = sum(values[p] for p in planets) + trade_goods * worth
     if paid < cost:
-        worth = max(1, int(view.get("trade_good_value", 1) or 1))
-        trade_goods = -(-(cost - paid) // worth)
-        if trade_goods > int(view.get("trade_goods", 0) or 0):
-            return None
+        return None
     return {"planets": planets, "trade_goods": trade_goods}
 
 

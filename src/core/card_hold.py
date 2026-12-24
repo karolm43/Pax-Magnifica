@@ -17,7 +17,7 @@ operują na klonie stanu, błąd = ``ValueError`` i zero zmian.
 
 from __future__ import annotations
 
-from collections.abc import Container, Mapping
+from collections.abc import Mapping
 from typing import Any
 
 from src.core import (
@@ -27,8 +27,10 @@ from src.core import (
     reaction_prefs,
     reaction_window,
     rules_hooks,
+    secret_objectives,
 )
-from src.core.game_state import GameState, HeldCounter, HeldPlay, WindowFacts
+from src.core.components import ComponentCategory
+from src.core.game_state import AnnouncedChoice, GameState, HeldCounter, HeldPlay, WindowFacts
 from src.core.messages import UNKNOWN_PLAYER_MESSAGE
 from src.core.registry import StaticDataRegistry
 
@@ -180,10 +182,12 @@ def _held_facts(
     params: Mapping[str, Any],
     window: Mapping[str, Any] | None,
 ) -> WindowFacts:
-    """Public facts of a Sabotage window (T-0886): who played which card, and
-    where it lands when the played card's own parameters say so (the choice
-    is public once the card is on the table). A reaction card's window facts
-    ride along, rebuilt by the one ``window_facts`` builder."""
+    """Public facts of a Sabotage window (T-0886, T-0901): who played which
+    card and every choice they had to announce before Sabotage (R53 53.6,
+    ``C_action_cards.md:473-479``) - targeted systems, planets, units,
+    players and cards, any other announced choice and the value of a variable
+    cost. A reaction card's window facts ride along, rebuilt by the one
+    ``window_facts`` builder."""
     facts: WindowFacts | None = None
     if window is not None:
         try:
@@ -201,60 +205,359 @@ def _held_facts(
             facts = None
     if facts is None:
         facts = WindowFacts()
-    # Raw client parameters never become public facts unchecked: a parameter
-    # counts only when the played card really offers it AND its value is a
-    # system on the board, a catalogue planet or another seated player. The
-    # event window's own target is never presented as the played card's target.
-    # Announced targets ARE public before Sabotage (C_action_cards) - but a
-    # technology merely to be researched is not announced and never enters.
-    keys = _card_input_keys(state, registry, player_id, card_id)
-
-    def announced(names: tuple[str, ...], allowed: Container[str]) -> str | None:
-        for name in names:
-            value = params.get(name)
-            if name in keys and isinstance(value, str) and value in allowed:
-                return value
-        return None
-
-    # The card's own place wins over the place of the window it was played in
+    # Raw client parameters never become public facts unchecked: a value
+    # counts only when the played card offers it in its inputs (``inputs_for``)
+    # AND it is one of the values offered there. Announced targets ARE public
+    # before Sabotage - but a technology merely to be researched is not
+    # announced and never enters: it is never a choice input (``info`` /
+    # ``research`` descriptors are skipped whole), while a technology gained
+    # or returned by the card is an announced target like any other.
+    announced = _announced_choices(state, registry, player_id, card_id, params)
+    # The card's own places win over the place of the window it was played in
     # (In The Silence Of Space: any system, not the activated one).
-    planet = announced(("planet",), registry.planets)
-    others = [pid for pid in state.players if pid != player_id]
+    systems = announced["systems"] or ([facts.system] if facts.system else [])
+    planets = announced["planets"] or ([facts.planet] if facts.planet else [])
+    # No window fallback for players: the event window's own target is never
+    # presented as the played card's target (T-0886).
+    players = announced["players"]
+    units = announced["units"] or facts.units
     return facts.model_copy(
         update={
             "actor": player_id if player_id in state.players else facts.actor,
             "card": card_id,
-            "system": announced(("system", "position"), board_graph.board_positions(state))
-            or facts.system,
-            "planet": registry.planets[planet].name if planet is not None else facts.planet,
-            "target": announced(("target", "player", "owner"), others),
+            "system": systems[0] if systems else None,
+            "planet": planets[0] if planets else None,
+            "target": players[0] if players else None,
+            "units": units,
+            "systems": systems,
+            "planets": planets,
+            "players": players,
+            "cards": announced["cards"],
+            "amount": announced["amount"],
+            "announced": announced["announced"],
         }
     )
 
 
-def _card_input_keys(
+def _card_inputs(
     state: GameState, registry: StaticDataRegistry, player_id: str, card_id: str
-) -> set[str]:
-    """The parameter names the played card's inputs offer (empty when it has none).
-
-    A ``merge`` choice sends the keys of the picked option's value (``position``,
-    ``player``, ``owner``...), never its own key.
-    """
+) -> list[dict[str, Any]]:
+    """The input descriptors the played card offers (empty when it has none)."""
     inputs_fn = rules_hooks.inputs_for(f"action_cards:{card_id}")
     if inputs_fn is None:
-        return set()
+        return []
     try:
-        inputs = inputs_fn(state, registry, player_id)
+        return list(inputs_fn(state, registry, player_id))
     except (ValueError, KeyError, TypeError, IndexError, AttributeError):
-        return set()
-    keys: set[str] = set()
+        return []
+
+
+# An input offering secret objectives to return (Impersonation, ref kind
+# "objective") is never announced before Sabotage: the objective is chosen
+# from the hand, and the DRAWN sentinel stands for the card drawn only after
+# the window (C_action_cards/sabotage, R53 53.6) - checked inline below. A
+# technology is different: gained and returned technologies are announced
+# targets, while the researched technology never appears as a choice input
+# at all (it is picked in the research window after Sabotage) - so the
+# descriptor kind decides, not the ref.
+
+
+def _announced_choices(
+    state: GameState,
+    registry: StaticDataRegistry,
+    player_id: str,
+    card_id: str,
+    params: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Every announced choice of the held card, classified from its inputs.
+
+    One general way (T-0901): walk the descriptors ``inputs_for`` offers; a
+    parameter value counts only when it is one of the values offered there
+    (a ``merge`` choice: the picked option's whole value). Each validated
+    value gets its meaning from the descriptor or its shape: a board position
+    is a system, a catalogue planet id a planet, another seated player a
+    player, a unit base type a counted unit, a card id a targeted card only
+    from the public pile of its own category (attempt 3, ``card_pile``), a
+    technology id a technology (gained or returned - the
+    researched technology never is a choice input), a relic fragment id a
+    fragment; an ``outcome`` input predicts, a strategy-card option names that
+    card, ``deck``/``trait`` name a trait, ``dice``/``pools``/``token_pool``
+    name their choice. Packed board sources (``"<position>|<zone>"``,
+    ``"space:<position>"``) classify token by token. A number counts as the
+    variable-cost amount only when it pays: the total of a ``payment`` input
+    (exhausted planets' values + its trade-goods field) or a standalone
+    trade-goods field; cargo counts as units and any other positive number is
+    announced under its own label. ``info``/``research`` inputs announce
+    nothing, and an input offering secret objectives to return stays private
+    whole. Values with no meaning (decline sentinels, other bare strings) are
+    left out on purpose - no raw id or bare number ever becomes a fact.
+    """
+    from src.core.hooks import card_labels  # local: hooks/__init__ pulls in this module
+
+    result: dict[str, Any] = {
+        "systems": [], "planets": [], "players": [], "units": [],
+        "cards": [], "amount": None, "announced": [],
+    }
+    inputs = _card_inputs(state, registry, player_id, card_id)
+    if not inputs:
+        return result
+    positions = board_graph.board_positions(state)
+    unit_types = {unit.base_type for unit in registry.units.values()}
+
+    def add(bucket: str, value: str) -> None:
+        if value and value not in result[bucket]:
+            result[bucket].append(value)
+
+    def add_unit(base_type: str) -> None:
+        # Units keep their count (two cruisers are two): the sentence counts them.
+        result["units"].append(base_type)
+
+    def announce(kind: str, text: str) -> None:
+        entry = AnnouncedChoice(kind=kind, text=text)
+        if entry not in result["announced"]:
+            result["announced"].append(entry)
+
+    # Decline sentinels and the "just drawn" marker announce nothing: the
+    # values are offered only so the form can say "none" / "the drawn card".
+    sentinels = frozenset({"", "space", "none", secret_objectives.DRAWN})
+
+    def card_pile(ref_kind: Any, key: str) -> str | None:
+        """The public pile an option's value belongs to, from its ref/key (attempt 3).
+
+        Ids collide across categories (action card Crisis and agenda Galactic
+        Crisis Pact are both ``crisis``), so a bare id never decides: the
+        category the option really refers to does - ``agenda`` ref / ``law``
+        key -> laws in play or the agenda being voted on, ``actionCard`` ref /
+        ``card`` key -> the action-card discard pile, ``explore`` ref ->
+        fragments in a play area or an exploration discard pile. No category
+        known = the value is not named as a card at all."""
+        if ref_kind == "agenda":
+            return "agenda"
+        if ref_kind == "actionCard":
+            return "action"
+        if ref_kind == "explore":
+            return "explore"
+        if ref_kind is not None:
+            return None
+        if key == "law":
+            return "agenda"
+        if key == "card" or key.startswith("card_"):
+            return "action"
+        return None
+
+    def classify_text(text: str, pile: str | None = None) -> None:
+        if text in sentinels:
+            return
+        if "|" in text or text.startswith("space:"):
+            for token in text.replace("|", ":").split(":"):
+                classify_text(token)
+            return
+        if text.endswith("+galvanized") and text[: -len("+galvanized")] in unit_types:
+            # Direct Hit galvanized ship: "<type>+galvanized" still names the type.
+            add_unit(text[: -len("+galvanized")])
+        elif text in positions:
+            add("systems", text)
+        elif text in registry.planets:
+            add("planets", registry.planets[text].name)
+        elif text in state.players and text != player_id:
+            add("players", text)
+        elif text in unit_types:
+            add_unit(text)
+        elif pile is not None and in_public_place(text, pile):
+            # A card id is a public fact only from the public pile of its own
+            # category (``card_pile`` above): a law in play or the agenda
+            # being voted on, an action card in the discard pile, a fragment
+            # in a play area. A card picked from a hidden hand is chosen
+            # while resolving, after Sabotage - never named, even when an id
+            # from another category happens to lie in public.
+            fragment = registry.catalog.get(ComponentCategory.EXPLORATION, text)
+            if pile == "explore" and fragment is not None and fragment.name:
+                announce("fragment", fragment.name)
+            else:
+                add("cards", text)
+        elif text in registry.technologies:
+            # A technology offered as a choice input is gained or returned -
+            # an announced target. The researched technology is never a
+            # choice input (research/info descriptors never reach here).
+            technology_entry(text)
+        # Anything else is meaningless without its input (handled by key/ref
+        # below) or a sentinel - left out on purpose, never a bare value.
+
+    def in_public_place(text: str, pile: str) -> bool:
+        """Whether ``text`` lies in the public pile of its own category (attempt 3):
+        an agenda/law in ``agenda_laws`` or the agenda now being voted on, an
+        action card in the discard pile, a fragment/exploration card in a
+        player's play area or an exploration discard pile. Hands and decks
+        are not public places, and other categories' piles never count."""
+        decks = state.decks
+        if pile == "agenda":
+            return text in decks.agenda_laws or (
+                state.agenda is not None and state.agenda.agenda_id == text
+            )
+        if pile == "action":
+            return text in decks.action_card_discard
+        if pile == "explore":
+            return any(text in player.relic_fragments for player in state.players.values()) or any(
+                text in pile_cards for pile_cards in decks.exploration_discard.values()
+            )
+        return False
+
+    def technology_entry(tech_id: str) -> None:
+        tech = registry.technologies.get(tech_id)
+        if tech is not None and tech.name:
+            announce("technology", f"{tech.name} technology")
+
+    def classify(value: Any, pile: str | None = None) -> None:
+        if isinstance(value, Mapping):
+            for item in value.values():
+                classify(item, pile)
+        elif isinstance(value, (list, tuple)):
+            for item in value:
+                classify(item, pile)
+        elif isinstance(value, str):
+            classify_text(value, pile)
+        # ints, booleans, floats and None announce nothing by shape: a number
+        # gets its meaning from its input descriptor (see the loop below).
+
+    def matched_options(item: Mapping[str, Any], value: Any) -> list[Mapping[str, Any]]:
+        return [o for o in item.get("options", []) if o.get("value") == value]
+
+    def is_payment(item: Mapping[str, Any]) -> bool:
+        return "payment" in item
+
+    payment_items = [item for item in inputs if is_payment(item)]
+    payment_tg_keys = {
+        str(item["payment"].get("tradeGoods", "trade_goods")) for item in payment_items
+    }
+    payment_total = 0
+    has_payment = False
     for item in inputs:
+        kind = item.get("kind")
+        key = str(item.get("key", ""))
+        if kind == "number":
+            value = params.get(key)
+            if not isinstance(value, int) or isinstance(value, bool):
+                continue
+            if not int(item.get("min", 0)) <= value <= int(item.get("max", 0)):
+                continue
+            if key in payment_tg_keys:
+                continue  # counted into the payment amount below
+            if key == "trade_goods":
+                if value > 0:  # a standalone variable trade-goods cost; 0 announces nothing
+                    result["amount"] = value
+            elif key.startswith("carry_") and key[len("carry_"):] in unit_types:
+                for _ in range(value):  # Rescue cargo: counted units, like picked ships
+                    add_unit(key[len("carry_"):])
+            elif value <= 0:
+                continue  # a zero announces nothing
+            elif key.startswith("tg_") and key[len("tg_"):].isdigit():
+                # Trade goods onto a strategy card (Manipulate Investments).
+                name = card_labels.strategy_card_name(registry, int(key[len("tg_"):]))
+                announce("number", f"{value} trade goods on {name}")
+            else:
+                # Hits cancelled, infantry destroyed, tokens to a pool...: the
+                # descriptor's own label is the meaning, the value its amount.
+                label = str(item.get("label") or key)
+                announce("number", f"{label[:1].lower()}{label[1:]}: {value}")
+            continue
+        if kind not in ("choice", "multi"):
+            continue  # info/research: the researched technology is chosen only after the window
+        options = item.get("options", [])
+        if any(
+            ((o.get("meta") or {}).get("ref") or {}).get("kind") == "objective" for o in options
+        ):
+            continue  # returning a secret objective (incl. the drawn sentinel) stays private
         if item.get("merge"):
-            for option in item.get("options", []):
-                keys.update(option["value"])
+            picked = [
+                o
+                for o in options
+                if isinstance(o.get("value"), Mapping)
+                and o["value"]
+                and all(params.get(k) == v for k, v in o["value"].items())
+            ]
+            if picked:
+                picked_ref = ((picked[0].get("meta") or {}).get("ref") or {}).get("kind")
+                classify(picked[0]["value"], card_pile(picked_ref, key))
+            continue
+        raw = params.get(key)
+        if kind == "choice":
+            values = [raw]
+        elif kind == "multi" and isinstance(raw, list):
+            values = raw
         else:
-            keys.add(str(item["key"]))
-    return keys
+            values = []
+        if key == "dice" and kind == "multi":
+            valid = [v for v in values if matched_options(item, v)]
+            if valid:
+                announce("dice", f"rerolling {len(valid)} {'die' if len(valid) == 1 else 'dice'}")
+            continue
+        if key == "pools" and kind == "multi":
+            valid = [v for v in values if matched_options(item, v)]
+            for pool in dict.fromkeys(v for v in valid if isinstance(v, str)):
+                count = valid.count(pool)
+                announce("pool", f"{count} token{'s' if count != 1 else ''} to the {pool} pool")
+            continue
+        paid_planets: list[Any] = []  # a payment planet listed twice counts once
+        for value in values:
+            matched = matched_options(item, value)
+            if not matched:
+                continue
+            if kind == "multi" and is_payment(item):
+                has_payment = True
+                if value in paid_planets:
+                    continue
+                paid_planets.append(value)
+                meta = matched[0].get("meta") or {}
+                if isinstance(meta.get("value"), int):
+                    payment_total += meta["value"]
+                continue  # payment planets are the cost, named by its amount only
+            ref_kind = ((matched[0].get("meta") or {}).get("ref") or {}).get("kind")
+            if ref_kind == "strategy" and isinstance(value, int) and not isinstance(value, bool):
+                announce("strategy", card_labels.strategy_card_name(registry, value))
+            elif key == "outcome":
+                if isinstance(value, str) and value not in sentinels:
+                    text = card_labels.outcome_name(state, registry, value)
+                    if text:
+                        announce("outcome", text)
+            elif key == "deck" and isinstance(value, str) and value not in sentinels:
+                announce("trait", f"{value} exploration deck")
+            elif key == "trait" and isinstance(value, str) and value not in sentinels:
+                announce("trait", f"{value} trait")
+            elif (
+                key == "token_pool"
+                and isinstance(value, str)
+                and value not in sentinels
+                and value != "auto"  # "Auto" picks a pool itself - nothing is announced
+            ):
+                announce("pool", f"token from the {value} pool")
+            else:
+                classify(value, card_pile(ref_kind, key))
+        if kind == "multi" and is_payment(item):
+            has_payment = True
+    if has_payment:
+        # Trade goods of EVERY payment input count (each distinct key once).
+        for tg_key in dict.fromkeys(
+            str(item["payment"].get("tradeGoods", "trade_goods")) for item in payment_items
+        ):
+            goods = params.get(tg_key)
+            number_item = next(
+                (
+                    i
+                    for i in inputs
+                    if str(i.get("key", "")) == tg_key and i.get("kind") == "number"
+                ),
+                None,
+            )
+            if (
+                isinstance(goods, int)
+                and not isinstance(goods, bool)
+                and number_item is not None
+                and int(number_item.get("min", 0)) <= goods <= int(number_item.get("max", 0))
+            ):
+                payment_total += goods
+        if payment_total > 0:  # a cost of 0 announces no amount (never "paying 0")
+            result["amount"] = payment_total
+    return result
 
 
 def _involved(
@@ -518,21 +821,16 @@ def resolve(
     counter = held.counter
     if counter is not None:
         # Nikt nie anulował Sabotage: wykonuje się ono (anuluje czekającą kartę) zwykłą ścieżką.
-        # Its effect cancels in place and records the result; record here only if that
-        # path did not (one close = one seq step).
+        # Its effect cancels in place and records the result (one close = one seq step);
+        # the counter is always a Sabotage card (``begin_counter`` sole caller checks
+        # ``is_sabotage``), so no fallback result is written here.
         assert new_state.held_play is not None
         new_state.held_play.counter = None
         card_draw.return_table_card_to_hand(new_state, counter.player_id, counter.card_id)
-        seq_before = new_state.window_result_seq
         action_cards.run_reaction(
             new_state, registry, counter.player_id, counter.card_id, counter.params,
             counter.window or {},
         )
-        if record_result and new_state.window_result_seq == seq_before:
-            reaction_window.record_window_result(
-                new_state, kind="sabotage", card_id=held.card_id,
-                cancelled=True, played_by=[counter.player_id],
-            )
         _drop_queued_pause_key(new_state, held)
         return new_state
     new_state.held_play = None
@@ -575,8 +873,8 @@ def cancel_in_place(state: GameState, canceller: str | None = None) -> None:
     """Anuluje czekającą kartę (Sabotage): idzie na odrzucone, efekt się nie wykonuje (mutuje).
 
     Akcję tury oddaje wołający (``action_budget.unregister_action``), gdy to karta ACTION.
-    ``canceller`` (the Sabotage player, public once played) names who cancelled in the
-    window result; component cancels pass none.
+    ``canceller`` (the Sabotage player, or the player cancelling by a component such as
+    Instinct Training - public once played) names who cancelled in the window result.
 
     Raises:
         ValueError: Brak okna.

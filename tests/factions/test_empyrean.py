@@ -607,6 +607,57 @@ def _sustained(state: GameState, pid: str, position: str, base_type: str = "drea
                        "position": position, "zone": "space"})
 
 
+def test_dynamo_auto_payment_loses_nothing(registry: StaticDataRegistry) -> None:
+    """T-0910 attempt 2: Dynamo ``auto_payment`` is the central least-loss pick - cost 4
+    from influence values 3,3,2,2,1 pays exactly 4, never the largest-first 3+3."""
+    from src.core import payment
+
+    needed = [3, 3, 2, 2, 1]
+    owners: dict[str, str] = {}
+    for planet_id, spec in sorted(registry.planets.items()):
+        if spec.influence in needed:
+            needed.remove(spec.influence)
+            owners[planet_id] = "p1"
+        if not needed:
+            break
+    assert not needed
+    state = GameState(
+        phase=Phase.ACTION, seating_order=["p1", "p2"], active_player_id="p1",
+        players={
+            "p1": PlayerState(player_id="p1", color="purple", faction="empyrean"),
+            "p2": PlayerState(player_id="p2", color="red", faction="sol"),
+        },
+        systems={"000": SystemState(position="000", system_id="18", planet_owners=owners)},
+    )
+    planets, goods = empyrean.auto_payment(state, registry, "p1", 4)
+    values = payment.ready_planet_values(state, registry, "p1", "influence")
+    assert sum(values[p] for p in planets) == 4 and goods == 0
+
+
+def test_dynamo_auto_payment_with_mirror_computing(registry: StaticDataRegistry) -> None:
+    """Attempt 3: a trade good worth 2 (Mirror Computing) counts at its central value -
+    cost 5 from one influence-3 planet and 1 trade good pays exactly with 1 trade good,
+    never 2; without the trade good the payment does not cover (the offer stays closed)."""
+    mirror = next(tid for tid, tech in registry.technologies.items()
+                  if getattr(tech, "name", "") == "Mirror Computing")
+    planet3 = next(pid for pid, spec in sorted(registry.planets.items()) if spec.influence == 3)
+    state = GameState(
+        phase=Phase.ACTION, seating_order=["p1", "p2"], active_player_id="p1",
+        players={
+            "p1": PlayerState(player_id="p1", color="purple", faction="empyrean",
+                               technologies=[mirror], trade_goods=1),
+            "p2": PlayerState(player_id="p2", color="red", faction="sol"),
+        },
+        systems={"000": SystemState(position="000", system_id="18",
+                                     planet_owners={planet3: "p1"})},
+    )
+    planets, goods = empyrean.auto_payment(state, registry, "p1", 5)
+    assert planets == [planet3] and goods == 1  # 3 + 1*2 = 5 exactly
+    state.players["p1"].trade_goods = 0
+    planets, goods = empyrean.auto_payment(state, registry, "p1", 5)
+    assert sum(1 for _ in planets) == 1 and goods == 0  # 3 < 5: cannot cover
+
+
 @ruling("units:empyrean_flagship#1", "F_empyrean/dynamo/4", "F_empyrean/dynamo/4.1")
 def test_dynamo_naprawa_za_2_wplywu(registry: StaticDataRegistry) -> None:
     from src.core.damage import damaged_count

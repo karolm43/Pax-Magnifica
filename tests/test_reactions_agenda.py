@@ -691,6 +691,23 @@ def test_diplomatic_pressure_bez_celu_niezagrywalne(registry: StaticDataRegistry
         action_cards.play_action_card(state, registry, "p1", "dp4", {"player": "p3"})
 
 
+def test_rider_outcome_labels_use_printed_names(registry: StaticDataRegistry) -> None:
+    """T-0910: a rider's predicted-outcome form names outcomes through
+    ``card_labels.outcome_name`` - initiatives read as strategy cards ("1 Politics"),
+    never a bare number or a raw alias."""
+    from src.core.hooks import promissory_pax
+
+    state = _state(registry, ["revolution"])
+    state.agenda = AgendaPhaseState(kind="strategy_card", outcomes=["1", "2"])
+    assert reactions_agenda._outcome_label(state, registry, "1") == "Leadership"
+    assert reactions_agenda._outcome_label(state, registry, "3") == "Politics"
+    # Attempt 2: Political Favor's outcome form reads through the same helper.
+    assert promissory_pax._outcome_label(state, registry, "1") == "Leadership"
+    assert promissory_pax._outcome_label(state, registry, "3") == "Politics"
+    state.agenda = AgendaPhaseState(kind="law", outcomes=["for", "against"])
+    assert reactions_agenda._outcome_label(state, registry, "for") == "For"
+
+
 # --- Pauza przed wynikiem, Bribery, Distinguished Councilor ---------------------------------
 
 

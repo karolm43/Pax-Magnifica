@@ -8,7 +8,7 @@ and prints, for a real position of round 1, 3 and 6 with 3 and 6 players:
 * ``legal`` (active seat) and ``legal`` (waiting seat) - ``engine.legal.legal_actions``;
 * ``apply`` - ``engine.actions.apply_and_settle`` of the default candidate;
 * ``determinize`` - ``engine.simulate.determinize`` (a private state for a playout);
-* ``greedy`` (T-0900) - one simulated move of ``greedy`` (``_lookahead`` of one candidate
+* ``greedy`` (T-0900) - one simulated move of ``greedy`` (``lookahead`` of one candidate
   on the active seat, live settings), the MEAN CPU time over every candidate and several
   activations, setup of the pass (determinize + settings) included in the timed time. This
   is the number the bot feels: ``apply`` times only the default (usually cheap) candidate,
@@ -186,12 +186,12 @@ def greedy_pass_setup(
 def _greedy_pass(
     played: simulate.Table, observation: Any, legal: Sequence[Any], player_id: str
 ) -> None:
-    """One activation: ``_lookahead`` of every candidate once (T-0900).
+    """One activation: ``lookahead`` of every candidate once (T-0900).
 
     The determinized table, settings (weights, continuation) and RNG seed are the same for
     every activation, so the pass is the same work the bot does for one sample of a decision.
     The caller divides by the candidate count: the column is the MEAN time of ONE simulated
-    move (one ``_lookahead``), the unit the 2 s/10 s budgets are spent in. The timed pass
+    move (one ``lookahead``), the unit the 2 s/10 s budgets are spent in. The timed pass
     INCLUDES this setup (determinize + settings), as a real decision pays it too.
     """
     ctx = played.context()
@@ -200,7 +200,7 @@ def _greedy_pass(
     )
     rng = random.Random(7)
     for action in legal:
-        greedy_algo._lookahead(
+        greedy_algo.lookahead(
             table, action, player_id, weights, continuation, rng,
             odds_cache, draw_share, earlier,
         )
@@ -357,7 +357,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         "ms per operation, median of "
         f"{REPEATS} runs; 'cold' = no hook memo, 'warm' = the default "
         "(same position, same run - only the ratio is meaningful on a busy machine); "
-        f"'greedy cpu' = mean CPU time of one greedy simulated move (_lookahead), "
+        f"'greedy cpu' = mean CPU time of one greedy simulated move (lookahead), "
         f"mean over all candidates x {GREEDY_REPEATS} activations (T-0900); "
         f"content {args.content}"
     )

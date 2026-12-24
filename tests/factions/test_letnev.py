@@ -447,7 +447,9 @@ def test_dunlain_reaper_platnosc_jednym_widzetem(registry: StaticDataRegistry) -
     _round_start(state, "ground")
     view = next(v for v in offers.offers_view(state, registry, "p1") if "Dunlain" in v["label"])
     planets = next(i for i in view["inputs"] if i["key"] == "planets")
-    assert planets["payment"] == {"cost": 2, "valueKind": "resources", "tradeGoods": "trade_goods"}
+    assert planets["payment"] == {
+        "cost": 2, "valueKind": "resources", "tradeGoods": "trade_goods", "tradeGoodValue": 1,
+    }
     assert view["kind"] == "Unit ability"
 
 

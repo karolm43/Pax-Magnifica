@@ -35,6 +35,12 @@ from src.engine.action_base import EngineContext
 
 Term = Callable[[GameState, EngineContext, str], float]
 
+DEFAULT_COMBAT_DRAW_SHARE = 0.5
+"""The one default share of a drawn combat zone counted as lost (R65 65.8, T-0897 step 10)."""
+
+DEFAULT_AGENDA_EARLIER_SPEND_SHARE = 0.25
+"""The one default share kept of an earlier-agenda vote spend's exhausted charge (R65 65.8)."""
+
 
 def victory_points(state: GameState, ctx: EngineContext, player_id: str) -> float:
     """Victory points - the only thing that actually wins the game."""
@@ -211,8 +217,8 @@ def home_threat_value(
     ``home_ground_only_share_cap`` when only ground forces defend it, and at most
     ``home_defended_share_cap`` when ships defend it (read from ``weights``, which
     ``weights_from`` fills from the configuration; an absent cap does not cap;
-    ⚠️ ASSUMPTION, R65 65.8). ``evaluate`` counts this term only for the deciding seat, so
-    menacing a rival's home pays nothing (R65 65.8).
+    user decision 2026-12-24, R65 65.8). ``evaluate`` counts this term only for the deciding
+    seat, so menacing a rival's home pays nothing (R65 65.8).
     """
     player = state.players.get(player_id)
     if player is None or player.home_position is None:
@@ -324,11 +330,23 @@ def _zone_key(
     )
 
 
+def _zone_sides(pool: dict[str, dict[str, int]], want_space: bool) -> list[str] | None:
+    """The two sides of one zone, or ``None`` unless both readings name the same two sides."""
+    sides: list[str] = []
+    present: list[str] = []
+    for pid, by_type in pool.items():
+        if any(c > 0 for c in by_type.values()):
+            sides.append(pid)
+        if any(c > 0 and is_space_unit(bt) == want_space for bt, c in by_type.items()):
+            present.append(pid)
+    return sorted(present) if len(sides) == 2 and len(present) == 2 else None
+
+
 def open_combat_losses(
     state: GameState,
     ctx: EngineContext,
     weights: Mapping[str, float],
-    draw_share: float = 0.5,
+    draw_share: float = DEFAULT_COMBAT_DRAW_SHARE,
     cache: dict[tuple[Any, ...], Any] | None = None,
 ) -> dict[str, float]:
     """Weighted expected fleet/ground loss per player for fights still open.
@@ -355,29 +373,22 @@ def open_combat_losses(
     combat = state.active_combat
     retreating = set(combat.retreating) if combat is not None else set()
     for position, system in state.systems.items():
-        zones: list[str] = []
-        space_sides = sorted(
-            pid for pid, units in system.space_units.items() if any(c > 0 for c in units.values())
-        )
-        if len(space_sides) == 2:
-            zones.append("space")
+        # One pass per zone collects both readings at once: every owner holding any unit
+        # there (``sides``) and those holding a unit of this zone's kind (``present_ids``,
+        # space units in space, ground units on the planet). The zone counts only when both
+        # readings name the same two sides — exactly the old two-pass rule.
+        zones: list[tuple[str, list[str]]] = []
+        space_present = _zone_sides(system.space_units, True)
+        if space_present is not None:
+            zones.append(("space", space_present))
         for planet, units in sorted(system.planet_units.items()):
-            sides = sorted(
-                pid for pid, by_type in units.items() if any(c > 0 for c in by_type.values())
+            present = _zone_sides(units, False)
+            if present is not None:
+                zones.append((planet, present))
+        for zone, present_ids in zones:
+            pool: dict[str, dict[str, int]] = (
+                system.space_units if zone == "space" else system.planet_units.get(zone, {})
             )
-            if len(sides) == 2:
-                zones.append(planet)
-        for zone in zones:
-            pool = system.space_units if zone == "space" else system.planet_units.get(zone, {})
-            present_ids = sorted(
-                pid
-                for pid, by_type in pool.items()
-                if any(
-                    c > 0 and (is_space_unit(bt) == (zone == "space")) for bt, c in by_type.items()
-                )
-            )
-            if len(present_ids) != 2:
-                continue
             attacker = combat_odds.pick_attacker(state, position, zone, present_ids)
             defender = present_ids[0] if present_ids[1] == attacker else present_ids[1]
             if zone != "space" and not _is_ground_fight(state, position, zone, attacker, defender):
@@ -415,9 +426,9 @@ def open_combat_losses(
                 player = state.players.get(side)
                 if player is None:
                     continue
-                present = pool.get(side, {})
+                side_units = pool.get(side, {})
                 zone_value = 0.0
-                for base_type, count in present.items():
+                for base_type, count in side_units.items():
                     if zone == "space" and not is_space_unit(base_type):
                         weight = ground_weight  # cargo carried in space
                     elif zone == "space":
@@ -526,8 +537,8 @@ def evaluate(
     The home-threat term counts only for the deciding seat (``player_id``), never
     for rivals: otherwise parking a fleet beside a rival's home would raise the
     bot's relative value by depressing the rival's - a premium for menacing that
-    has nothing to do with the bot's own position (⚠️ ASSUMPTION, R65 65.8; the one
-    term that departs from "every term also judges the rivals").
+    has nothing to do with the bot's own position (user decision 2026-12-24, R65 65.8; the
+    one term that departs from "every term also judges the rivals").
     """
     own = value(state, ctx, player_id, weights)
     rivals = [

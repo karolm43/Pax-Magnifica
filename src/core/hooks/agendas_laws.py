@@ -220,8 +220,16 @@ def _checks_inputs(
     return [multi("planets", f"Planets to ready ({limit})", options, limit, limit)]
 
 
+def _checks_ready_step(_state: GameState, _pid: str, ctx: Mapping[str, Any]) -> bool:
+    """Only the ready step of the agenda phase sends ``limit`` (``agenda_phase._ready_all_planets``,
+    R51; T-0910): every other planet readying - the action phase included, while the effect waits
+    after Executive Order - is untouched and must not consume the effect."""
+    return ctx.get("phase") == "agenda" and "limit" in ctx
+
+
 @on_event(GameEvent.COMPONENT_READIED, Moment.WHEN, effect_source("checks", "against"),
-          where={"component": "planets"}, decide=True, inputs=_checks_inputs,
+          where={"component": "planets"}, condition=_checks_ready_step,
+          decide=True, inputs=_checks_inputs,
           covers=covers("checks"), label="Checks and Balances: ready 3 planets")
 def _checks_ready(state: GameState, pid: str, ctx: Mapping[str, Any]) -> None:
     from src.core import active_effects, exhaust

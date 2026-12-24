@@ -128,6 +128,10 @@ class AppContext:
         self.restamp_windows_on_load = False
         self._restore_grid = restore_grid
         self.save_name: str | None = None
+        # Bumped on every new game and every loaded save (T-0897): the bot runner keys its
+        # per-seat memories on it, so a memory never survives into another game — also on a
+        # server without a save directory, where the store identity never changes.
+        self.game_epoch = 0
         self.manager = manager
         # Disconnect hand-over (RULES 65.10, T-0840): per-table presence + grace clocks,
         # fed by the WebSocket hooks in ``app.py`` and settled under the game lock.
@@ -296,6 +300,7 @@ class AppContext:
         if self.saves is None:
             if state is not None:
                 self.service.commit_many([(state, label)], meta=meta)
+                self.game_epoch += 1
                 self.seat_takeover.reset()
             if grid is not None:
                 self._grid = grid
@@ -311,6 +316,9 @@ class AppContext:
             store.close()
             path.unlink(missing_ok=True)  # porzucony, niedokończony plik nie trafia do listy
             raise
+        # Bump before closing the previous store: a failing close must not leave the old
+        # epoch on the new game (T-0897).
+        self.game_epoch += 1
         previous.close()
         self.seat_takeover.reset()
         self.save_name = path.name
@@ -355,7 +363,12 @@ class AppContext:
                 store.close()
             raise ValueError(f"Cannot load {path.name}: {exc}") from exc
         network = self.seats.network
-        self.service.swap_store(store).close()
+        previous = self.service.swap_store(store)
+        # The loaded game is live from here: bump the epoch before any later step that can
+        # fail (the previous store's close, grid/seats restore), so bot memories never
+        # survive into it (T-0897).
+        self.game_epoch += 1
+        previous.close()
         if self.restamp_windows_on_load:
             self._restamp_loaded_windows(store)
         self.save_name = path.name

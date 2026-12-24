@@ -7,7 +7,10 @@ wpływ + cechy + system, system = pozycja + planety, gracz = frakcja (kolor), te
 
 from __future__ import annotations
 
+from typing import Any
+
 from src.core import board_graph, exploration, planet_stats
+from src.core.components import ComponentCategory
 from src.core.game_state import GameState, SystemState
 from src.core.models import TechnologyDef
 from src.core.registry import StaticDataRegistry
@@ -155,6 +158,55 @@ def strategy_card_name(registry: StaticDataRegistry, initiative: int) -> str:
         if card.initiative == initiative and card.name:
             return str(card.name)
     return f"Strategy card {initiative}"
+
+
+def outcome_name(state: GameState, registry: StaticDataRegistry, value: Any) -> str | None:
+    """Readable name of a predicted agenda outcome (T-0901 attempt 3).
+
+    The agenda's ``kind`` decides the category first: a strategy card by initiative, a law,
+    a scored secret/public objective and an owned unit upgrade technology are resolved
+    through the registry to their printed names - never a bare number or raw alias. A
+    player outcome is the faction name and a planet outcome the planet name; any other
+    outcome word ("For" / "Against", a trait, a technology group, a command pool) reads
+    capitalized. ``None`` for non-strings and unknown registry entries.
+    """
+    if not isinstance(value, str) or not value:
+        return None
+    kind = state.agenda.kind if state.agenda is not None else ""
+    if kind == "strategy_card" and value.isdigit():
+        return strategy_card_name(registry, int(value))
+    if kind == "law":
+        law = registry.catalog.get(ComponentCategory.AGENDA, value)
+        if law is not None and law.name:
+            return str(law.name)
+    if kind in ("secret_objective", "public_objective"):
+        for category in (ComponentCategory.SECRET_OBJECTIVE, ComponentCategory.PUBLIC_OBJECTIVE):
+            objective = registry.catalog.get(category, value)
+            if objective is not None and objective.name:
+                return str(objective.name)
+    if kind == "owned_unit_upgrade":
+        tech = registry.technologies.get(value)
+        if tech is not None and tech.name:
+            return str(tech.name)
+    if value in state.players:
+        faction = registry.factions.get(state.players[value].faction or "")
+        return str(faction.name) if faction is not None and faction.name else None
+    planet = registry.planets.get(value)
+    if planet is not None and planet.name:
+        return str(planet.name)
+    if value.isdigit():
+        return strategy_card_name(registry, int(value))
+    law = registry.catalog.get(ComponentCategory.AGENDA, value)
+    if law is not None and law.name and value in state.decks.agenda_laws:
+        return str(law.name)
+    for category in (ComponentCategory.SECRET_OBJECTIVE, ComponentCategory.PUBLIC_OBJECTIVE):
+        objective = registry.catalog.get(category, value)
+        if objective is not None and objective.name:
+            return str(objective.name)
+    tech = registry.technologies.get(value)
+    if tech is not None and tech.name:
+        return str(tech.name)
+    return f"{value[:1].upper()}{value[1:]}"
 
 
 def describe_strategy_card(registry: StaticDataRegistry, initiative: int, extra: str = "") -> str:

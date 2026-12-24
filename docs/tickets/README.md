@@ -90,6 +90,18 @@ the slow ones are limited.
   ticket of that step whose files it covers, as a rework round or a fix ticket. The next step is not closed before the batch is green.
   Skip it when the step changed only `frontend/` or docs.
 
+### Wider checks (user decision 2026-12-24: "I want full tests and checking")
+
+These lines win over the table above where they differ.
+
+- **Risk cases first.** Before coding the worker lists in `## Result` what can break: neighbouring mechanics, the moment, two uses in a row, save and load, bots, what other players see. Each case names its test, or
+  says why it has none. The reviewer checks the list for gaps.
+- **Hidden cards are tested on projections** (`visibility.project_strict`, `observe`), never on the full state.
+- **Old tests of the changed mechanic run too**, found by a search over `tests/`, not only the files the ticket names.
+- **Full pytest before the commit of every ticket that changes `src/`**, run by `orchestrator` after both reviews approve; two finished tickets may share one run. A frontend change gets the whole `npx vitest --run`,
+  `tsc` and `npm run build`. At the end of each step of the queue also the whole `npm run e2e`.
+- Long bot games stay off until the user allows them (`QUEUE.md`, standing rules).
+
 ## Release gate
 
 Run `uv run python -m src.audit.gate --write`; the director writes fix tickets from the red

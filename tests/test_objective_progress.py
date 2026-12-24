@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 
 from src.api import web_objectives
@@ -476,6 +478,93 @@ def test_mixed_spend_plan_uses_planets_then_trade_goods(registry: StaticDataRegi
     # Bez planet: 3 TG + 3 res z TG + 3 inf z TG = 9 TG.
     assert objective_progress.mixed_spend_plan({}, 8, 3, 1) is None
     assert objective_progress.mixed_spend_plan({}, 9, 3, 1) == ([], [], 9)
+
+
+def test_mixed_spend_plan_prefers_smallest_surplus(registry: StaticDataRegistry) -> None:
+    """T-0910: fewest trade goods, then the smallest lost surplus, then fewest planets.
+    Goal 2+2+2TG: big(3res)+small(2inf) and exact(2res)+small(2inf) spend the same 2 TG
+    with 2 planets, but only the exact plan loses nothing."""
+    values = {"big": (3, 0), "exact": (2, 0), "small": (0, 2)}
+    plan = objective_progress.mixed_spend_plan(values, 2, 2, 1)
+    assert plan == (["exact"], ["small"], 2)
+    # With only big+small it must accept the surplus (no better plan exists).
+    assert objective_progress.mixed_spend_plan({"big": (3, 0), "small": (0, 2)}, 2, 2, 1) == (
+        ["big"], ["small"], 2,
+    )
+
+
+def test_mixed_spend_plan_matches_brute_force() -> None:
+    """Attempt 2: on small seeded random cases the bounded DP's cost (fewest TG, smallest
+    surplus, fewest planets) equals the exhaustive search over all assignments."""
+    import itertools
+    import random
+
+    rng = random.Random(910)
+    for _case in range(30):
+        values = {
+            f"p{i}": (rng.randint(0, 4), rng.randint(0, 4)) for i in range(7)
+        }
+        goal = rng.randint(1, 4)
+        tg_value = rng.choice((1, 2))
+        budget = rng.randint(0, 10)
+
+        def cost_of(
+            res: int, inf: int, n: int,
+            goal: int = goal, tg_value: int = tg_value, budget: int = budget,
+        ) -> tuple[int, int, int] | None:
+            need = objective_progress.mixed_trade_goods_needed(goal, res, inf, tg_value)
+            if need > budget:
+                return None
+            surplus = (
+                max(0, res - goal) + max(0, inf - goal)
+                + (need - goal) * tg_value - (max(0, goal - res) + max(0, goal - inf))
+            )
+            return (need, surplus, n)
+
+        best: tuple[int, int, int] | None = None
+        for assignment in itertools.product((0, 1, 2), repeat=len(values)):
+            res = inf = 0
+            for (rv, iv), side in zip(values.values(), assignment, strict=True):
+                if side == 1:
+                    res += rv
+                elif side == 2:
+                    inf += iv
+            cost = cost_of(res, inf, sum(1 for s in assignment if s))
+            if cost is not None and (best is None or cost < best):
+                best = cost
+
+        plan = objective_progress.mixed_spend_plan(values, budget, goal, tg_value)
+        if best is None:
+            assert plan is None
+            continue
+        assert plan is not None
+        res_list, inf_list, tg = plan
+        res = sum(values[p][0] for p in res_list)
+        inf = sum(values[p][1] for p in inf_list)
+        assert cost_of(res, inf, len(res_list) + len(inf_list)) == best
+        assert tg == best[0]
+
+
+def test_mixed_spend_plan_states_stay_small(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Attempt 2: with ~20 planets the DP offers stay bounded (a reached side is never
+    extended) instead of growing with every partial sum."""
+    calls = 0
+    original = objective_progress._offer_mixed_state
+
+    def counting(*args: Any) -> None:
+        nonlocal calls
+        calls += 1
+        original(*args)
+
+    monkeypatch.setattr(objective_progress, "_offer_mixed_state", counting)
+    values = {f"p{i:02d}": (i % 5 + 1, (i + 2) % 5 + 1) for i in range(20)}
+    goal = 6
+    largest = max(max(r, v) for r, v in values.values())
+    plan = objective_progress.mixed_spend_plan(values, 12, goal, 1)
+    assert plan is not None
+    # Per axis the sums run 0..(goal-1)+largest, so at most (goal+largest)^2 states exist
+    # at any step and each planet offers at most 2 extensions per state.
+    assert calls <= len(values) * 2 * (goal + largest) ** 2, calls
 
 
 def test_pay_for_resource_objective_exhausts_planets(registry: StaticDataRegistry) -> None:

@@ -915,7 +915,7 @@ def test_an_agenda_that_cannot_finish_is_reported_not_swallowed(
     table = _agenda_table(state, grid, registry, "p1", 0)
     weights = evaluate.weights_from(registry.engine_config.bot.algorithm_params["greedy"])
 
-    value = greedy_module._lookahead(table, vote, "p1", weights, 6, random.Random(0))
+    value = greedy_module.lookahead(table, vote, "p1", weights, 6, random.Random(0))
     _obs, legal, result = _run(state, grid, registry, resolves=False)
 
     assert abs(value) != float("inf")  # valued as it stands, not a rejected move
@@ -944,8 +944,8 @@ def test_lookahead_prices_an_agenda_the_candidate_opens() -> None:
     table = simulate.Table(state=state.clone(), grid=grid, registry=registry, now=NOW)
     weights = evaluate.weights_from(registry.engine_config.bot.algorithm_params["greedy"])
 
-    opened = greedy_module._lookahead(table, executive, "p1", weights, 6, random.Random(0))
-    passed = greedy_module._lookahead(table, legal[0], "p1", weights, 6, random.Random(0))
+    opened = greedy_module.lookahead(table, executive, "p1", weights, 6, random.Random(0))
+    passed = greedy_module.lookahead(table, legal[0], "p1", weights, 6, random.Random(0))
 
     assert opened > passed + 10.0  # the relic the tiebreak hands the speaker
 
@@ -1091,7 +1091,7 @@ def test_last_agenda_readies_a_spent_triad() -> None:
 
 
 def test_lookahead_keeps_an_executive_order_spend_exhausted() -> None:
-    """The same rule through ``_lookahead``: with only exhaustion weighted, the deciding vote
+    """The same rule through ``lookahead``: with only exhaustion weighted, the deciding vote
     costs its planet's better value - no last-agenda free pass."""
     from tests.engine.test_legal_choices import _voting_state
 
@@ -1113,7 +1113,7 @@ def test_lookahead_keeps_an_executive_order_spend_exhausted() -> None:
     assert stats is not None
     unresolved: list[str] = []
 
-    value = greedy_module._lookahead(
+    value = greedy_module.lookahead(
         table, vote, "p2", {"exhausted_planets": -1.0}, 6, random.Random(0), unresolved=unresolved
     )
 

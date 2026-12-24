@@ -17,7 +17,7 @@ short. The shape of every algorithm behind ``compute.decide`` is the same:
 5. SIMULATE ONE MOVE on a private copy with the same engine the server commits, then evaluate
    with ``evaluate.evaluate`` (own value minus the best rival). A pure one-step value sees
    nothing of a multi-step action, so a short own continuation plays the rest of the action
-   first (see ``_lookahead``). With several determinized samples the candidate's value is their
+   first (see ``lookahead``). With several determinized samples the candidate's value is their
    MEAN (not their maximum), so a lucky sample cannot carry it.
 6. RETURN THE ORDER. ``DecisionResult.order`` = candidate indices, best first. Ties keep the
    generator's order, so the safe default stays in front and the bot never loops on free moves.
@@ -32,7 +32,7 @@ short. The shape of every algorithm behind ``compute.decide`` is the same:
    ``novelty``. When novelty moved something, explore does not draw. With ``novelty`` 0 or absent
    there is no extra RNG draw and the order is unchanged.
 
-The file is meant to be copied: change ``_lookahead`` / ``evaluate`` and keep the rest.
+The file is meant to be copied: change ``lookahead`` / ``evaluate`` and keep the rest.
 
 FIRST THING TO IMPROVE IN A COPY: with a small budget (or a long candidate list) the GENERATOR'S
 order decides which candidates are looked at first, and the tail may stay untried. A stronger
@@ -99,8 +99,10 @@ def greedy(request: DecisionRequest, context: DecisionContext) -> DecisionResult
     continuation = max(0, int(settings.get("continuation", 0)))
     explore = min(1.0, max(0.0, float(settings.get("explore", 0.0))))
     novelty = min(1.0, max(0.0, float(settings.get("novelty", 0.0))))
-    draw_share = float(settings.get("combat_draw_share", 0.5))
-    earlier_agenda_share = float(settings.get("agenda_earlier_spend_share", 0.25))
+    draw_share = float(settings.get("combat_draw_share", evaluate.DEFAULT_COMBAT_DRAW_SHARE))
+    earlier_agenda_share = float(
+        settings.get("agenda_earlier_spend_share", evaluate.DEFAULT_AGENDA_EARLIER_SPEND_SHARE)
+    )
     odds_cache: dict[tuple[Any, ...], Any] = {}
     """One decision's ``system_odds`` reuse, keyed by exact zone content (never global)."""
     raw_seen = request.params.get("seen")
@@ -128,7 +130,7 @@ def greedy(request: DecisionRequest, context: DecisionContext) -> DecisionResult
             if context.budget.expired:
                 stopped = True
                 break
-            current[index] = _lookahead(
+            current[index] = lookahead(
                 table,
                 action,
                 player_id,
@@ -154,7 +156,7 @@ def greedy(request: DecisionRequest, context: DecisionContext) -> DecisionResult
     # sample (the best hidden cards and dice) must not lift it above a solid one. If not even
     # one sample finished, the best order so far is the one partial sample gave us.
     samples_used = completed or ([partial] if partial is not None else [])
-    scores, rejected, untried = _aggregate(samples_used, len(request.legal))
+    scores, rejected, untried = aggregate(samples_used, len(request.legal))
     order = _order(scores, rejected, untried)
     moved = False
     if novelty > 0.0 and seen is not None and context.rng.random() < novelty:
@@ -178,7 +180,7 @@ def greedy(request: DecisionRequest, context: DecisionContext) -> DecisionResult
     )
 
 
-def _lookahead(
+def lookahead(
     table: simulate.Table,
     action: Action,
     player_id: str,
@@ -186,9 +188,10 @@ def _lookahead(
     continuation: int,
     rng: Random,
     odds_cache: dict[tuple[Any, ...], Any] | None = None,
-    draw_share: float = 0.5,
-    earlier_agenda_share: float = 0.25,
+    draw_share: float = evaluate.DEFAULT_COMBAT_DRAW_SHARE,
+    earlier_agenda_share: float = evaluate.DEFAULT_AGENDA_EARLIER_SPEND_SHARE,
     unresolved: list[str] | None = None,
+    record: list[Action] | None = None,
 ) -> float:
     """Value after ``action`` and a short continuation of the same action; ``-inf`` = rejected.
 
@@ -214,16 +217,21 @@ def _lookahead(
         copy.apply(action)
     except (ValueError, ActorError):
         return float("-inf")  # the rules rejected this candidate: sort it last
+    if record is not None:
+        record.append(action)  # planner keeps this accepted sequence as its plan (R65 65.11)
     for _ in range(continuation):
         if not _in_own_action(copy.state, player_id):
             break
         candidates = legal_actions(observe(copy.state, copy.context(), player_id), copy.context())
         if not candidates:
             break
+        picked = _continuation_pick(candidates, rng)
         try:
-            copy.apply(_continuation_pick(candidates, rng))
+            copy.apply(picked)
         except (ValueError, ActorError):
             break  # a playout move the rules refuse ends the continuation here
+        if record is not None:
+            record.append(picked)
     if agenda_number_before is None and copy.state.agenda is not None:
         # The candidate itself opened this agenda (Executive Order played as an
         # action): snapshot it now so the play-out below still resolves and
@@ -257,7 +265,7 @@ def _adjusted_evaluate(
     player_id: str,
     weights: dict[str, float],
     odds_cache: dict[tuple[Any, ...], Any] | None = None,
-    draw_share: float = 0.5,
+    draw_share: float = evaluate.DEFAULT_COMBAT_DRAW_SHARE,
     adjustments: dict[str, float] | None = None,
 ) -> float:
     """Own minus best rival, with every still-open fight priced by ``core``'s odds.
@@ -432,7 +440,7 @@ def _resolve_agendas(
                 break
             copy.apply(action)
         except (ValueError, ActorError):
-            break  # a refusal stops the play-out; ``_lookahead`` reports it
+            break  # a refusal stops the play-out; ``lookahead`` reports it
 
     adjustments: dict[str, float] = {}
     exhausted_share = max(0.0, -float(weights.get("exhausted_planets", 0.0)))
@@ -485,7 +493,7 @@ def _continuation_pick(candidates: list[Action], rng: Random) -> Action:
     return rng.choice(acting)
 
 
-def _aggregate(
+def aggregate(
     samples: list[dict[int, float]], count: int
 ) -> tuple[dict[int, float], list[int], list[int]]:
     """``(mean value, rejected, untried)`` from the samples that are compared.
@@ -565,4 +573,4 @@ def _explore_first(
     return (chosen, *(index for index in order if index != chosen))
 
 
-__all__ = ["NAME", "greedy"]
+__all__ = ["NAME", "aggregate", "greedy", "lookahead"]

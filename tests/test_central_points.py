@@ -312,6 +312,130 @@ def test_straznik_lapie_aliasy() -> None:
     assert _hits(call_receiver) == ["space_units"]
 
 
+def _payment_pick_loops(path: Path) -> list[int]:
+    return _payment_pick_loops_in_source(path.read_text(encoding="utf-8-sig"))
+
+
+def _payment_pick_loops_in_source(source: str) -> list[int]:
+    """Lines of descending ``for x in sorted(...)`` loops that accumulate the loop item
+    (``append``/``extend``/``+=``) behind a ``<``/``<=``/``>``/``>=`` guard - the shape of a
+    largest-first payment pick outside ``core/payment.py`` (T-0910 attempt 2).
+
+    Limits (as far as a simple source check tells): only a direct ``for`` over a
+    ``sorted(...)`` call whose key negates a value or that passes ``reverse=True``, with the
+    loop variable itself accumulated in the body behind a comparison guard. It misses
+    comprehensions, ``while`` loops, picks delegated to helpers, accumulation through an
+    alias or a subscript, and guards written without a comparison - false negatives are
+    possible; a descending loop that merely collects (no guard) is not flagged.
+    """
+    tree = ast.parse(source)
+    hits: list[int] = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.For) or not isinstance(node.iter, ast.Call):
+            continue
+        call = node.iter
+        if not (isinstance(call.func, ast.Name) and call.func.id == "sorted"):
+            continue
+        key = next((kw.value for kw in call.keywords if kw.arg == "key"), None)
+        reverse = next((kw.value for kw in call.keywords if kw.arg == "reverse"), None)
+        descending = (
+            isinstance(reverse, ast.Constant) and reverse.value is True
+        ) or (
+            isinstance(key, ast.Lambda)
+            and any(isinstance(n, ast.UnaryOp) and isinstance(n.op, ast.USub)
+                    for n in ast.walk(key))
+        )
+        if not descending:
+            continue
+        target_names = {n.id for n in ast.walk(node.target) if isinstance(n, ast.Name)}
+        appends_target = False
+        guards_on_total = False
+        for sub in ast.walk(node):
+            if (
+                isinstance(sub, ast.Call)
+                and isinstance(sub.func, ast.Attribute)
+                and sub.func.attr in ("append", "extend")
+                and sub.args
+                and target_names & {n.id for n in ast.walk(sub.args[0]) if isinstance(n, ast.Name)}
+            ):
+                appends_target = True
+            if (
+                isinstance(sub, ast.AugAssign)
+                and isinstance(sub.op, ast.Add)
+                and target_names & {n.id for n in ast.walk(sub.value) if isinstance(n, ast.Name)}
+            ):
+                appends_target = True
+            if isinstance(sub, ast.Compare) and any(
+                isinstance(op, (ast.GtE, ast.Gt, ast.LtE, ast.Lt)) for op in sub.ops
+            ):
+                guards_on_total = True
+        if appends_target and guards_on_total:
+            hits.append(node.lineno)
+    return hits
+
+
+def test_payment_pick_tylko_w_centralnym_miejscu() -> None:
+    """T-0910 guard (43.1a): no module outside ``src/core/payment.py`` picks planets for
+    a payment with a largest-first loop of its own (as far as this source check tells)."""
+    violations: list[str] = []
+    for root in (SRC / "core", SRC / "engine"):
+        for path in sorted(root.rglob("*.py")):
+            rel = path.relative_to(SRC).as_posix()
+            if rel == "core/payment.py":
+                continue
+            for lineno in _payment_pick_loops(path):
+                violations.append(f"{rel}:{lineno} ma wlasna petle wyboru planet do platnosci")
+    assert not violations, (
+        "Wlasny wybor planet do platnosci poza payment.py:\n" + "\n".join(violations)
+    )
+
+
+def test_payment_pick_guard_selftest() -> None:
+    """Attempt 2: the guard catches reverse=True, extend and += forms, and does not flag
+    a descending loop that is no payment pick (collecting names, no guard)."""
+    reverse_form = (
+        "def f(values, need):\n"
+        "    picked, paid = [], 0\n"
+        "    for planet, value in sorted(values.items(), key=lambda kv: kv[1], reverse=True):\n"
+        "        if paid >= need:\n"
+        "            break\n"
+        "        picked.append(planet)\n"
+        "        paid += value\n"
+        "    return picked\n"
+    )
+    extend_form = (
+        "def f(values, need):\n"
+        "    picked, paid = [], 0\n"
+        "    for planet in sorted(values, key=lambda p: -values[p]):\n"
+        "        if paid >= need:\n"
+        "            break\n"
+        "        picked.extend([planet])\n"
+        "        paid += values[planet]\n"
+        "    return picked\n"
+    )
+    plus_form = (
+        "def f(values, need):\n"
+        "    picked, paid = [], 0\n"
+        "    for planet in sorted(values, key=lambda p: -values[p]):\n"
+        "        if paid >= need:\n"
+        "            break\n"
+        "        picked += [planet]\n"
+        "        paid += values[planet]\n"
+        "    return picked\n"
+    )
+    not_a_payment = (
+        "def f(names):\n"
+        "    out = []\n"
+        "    for name in sorted(names, reverse=True):\n"
+        "        out.append(name)\n"
+        "    return out\n"
+    )
+    assert _payment_pick_loops_in_source(reverse_form) == [3]
+    assert _payment_pick_loops_in_source(extend_form) == [3]
+    assert _payment_pick_loops_in_source(plus_form) == [3]
+    assert _payment_pick_loops_in_source(not_a_payment) == []
+
+
 def test_straznik_nie_krzyczy_na_odczyty_i_kopie() -> None:
     assert _hits("def f(s):\n    return s.space_units.get('p', {}).get('x', 0)\n") == []
     copy = "def f(s):\n    u = dict(s.space_units.get('p', {}))\n    u['x'] = 1\n"

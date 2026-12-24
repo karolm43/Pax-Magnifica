@@ -36,7 +36,7 @@ from src.core.game_state import ControlType, GameState
 from src.core.hex_grid import HexGrid
 from src.core.models import BotConfig
 from src.engine.actions import Action, EngineContext
-from src.engine.compute import DecisionRequest, Executor, algorithm_names
+from src.engine.compute import DecisionRequest, Executor, algorithm_names, remember_memory
 from src.engine.contestants import parse_contestant
 from src.engine.legal import legal_actions
 from src.engine.observation import observe
@@ -227,6 +227,10 @@ class BotRunner:
         # The seq whose legal scan found no action for any bot (no state change => nothing to scan).
         self._idle_seq: int | None = None
         self.moves = 0
+        # Per-seat opaque algorithm memory (R65 65.11): handed to the next request of that seat
+        # and replaced only by an accepted first move (see ``step``); never in the game state.
+        self._memories: dict[str, Any] = {}
+        self._memory_game_key: int | None = None
 
     # --- Cykl życia -----------------------------------------------------------------------
 
@@ -300,6 +304,7 @@ class BotRunner:
         ):
             # Nothing changed since the last scan, and no timed window can open a move (R65.7).
             return False
+        self._refresh_memories(state)
         bots = bot_ids(state)
         if not bots:
             return False
@@ -323,6 +328,9 @@ class BotRunner:
                     "Bot %s: decision timed out or failed (%s), using the default move; %s",
                     pid, result.error or "no error text", self._waits(),
                 )
+            if result.reason:
+                # The decision's reason is a debug-log line only (R65 65.11): never a player answer.
+                log.debug("Bot %s (%s): %s", pid, result.algorithm, result.reason)
             moves = result.moves(legal)
             first = moves[0] if moves else None
             # Passing a reaction window is not a move to watch: a table of autonomous bots would
@@ -336,6 +344,10 @@ class BotRunner:
                 outcome = await self._post(action, seq)
                 if outcome == "posted":
                     self.moves += 1
+                    # Only an accepted move stores the new memory, and only the move the
+                    # algorithm wanted first (compute.remember_memory, R65 65.11).
+                    # "frozen"/"still_open"/a changed seq never reach here.
+                    remember_memory(self._memories, pid, result.memory, action, first)
                     return True
                 if outcome == "frozen":
                     # The refusal itself says the table froze (65.10 closing): stop at the
@@ -404,6 +416,18 @@ class BotRunner:
             self._stalled_seq = seq
             log.warning("Bot game stalled at seq %s; %s", seq, self._waits())
 
+    def _refresh_memories(self, state: GameState) -> None:
+        """Drops per-seat memories that no longer belong to this game/seat (R65 65.11)."""
+        # The context's game epoch changes on every new/loaded game — the one key.
+        key = self.ctx.game_epoch
+        if self._memory_game_key is not None and key != self._memory_game_key:
+            self._memories.clear()
+        self._memory_game_key = key
+        for pid in list(self._memories):
+            player = state.players.get(pid)
+            if player is None or player.control_type is not ControlType.BOT:
+                del self._memories[pid]
+
     def _request(
         self,
         state: GameState,
@@ -414,13 +438,24 @@ class BotRunner:
         grid: HexGrid,
     ) -> DecisionRequest:
         player = state.players[pid]
-        key = any(a.kind in self.config.key_decision_kinds for a in legal)
         algorithm = self.config.algorithm_for(player.difficulty)
+        params = dict(self.config.algorithm_params.get(algorithm, {}))
+        # An algorithm may add its own key decision kinds in its params (planner: choosing an
+        # action gets the 10 s limit, R65 65.11); the shared kinds stay for every algorithm.
+        extra_kinds = params.get("key_decision_kinds")
+        extra = (
+            frozenset(str(kind) for kind in extra_kinds)
+            if isinstance(extra_kinds, (list, tuple, set))
+            else frozenset()
+        )
+        key = any(
+            a.kind in self.config.key_decision_kinds or a.kind in extra for a in legal
+        )
         return DecisionRequest(
             observation=obs,
             legal=tuple(legal),
             algorithm=algorithm,
-            params=dict(self.config.algorithm_params.get(algorithm, {})),
+            params=params,
             seed=zlib.crc32(f"{seq}:{pid}".encode()),
             state_seq=seq,
             deadline_s=(
@@ -428,6 +463,7 @@ class BotRunner:
             ),
             max_iterations=self.config.max_iterations,
             placements=tuple(grid.to_placements()),
+            memory=self._memories.get(pid),
         )
 
     async def _post(self, action: Action, seq: int | None) -> str:

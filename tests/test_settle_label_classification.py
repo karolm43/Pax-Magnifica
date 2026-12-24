@@ -24,6 +24,7 @@ from pathlib import Path
 
 from src.api.routers.tactical import MOVE_LABEL_PREFIX
 from src.core.hold_rewind import REWIND_LABEL_PREFIX
+from src.core.settle_labels import SEAT_COVERED_PREFIX, SEAT_RETURNED_PREFIX
 from src.core.step_settle import LIMITS_EXEMPT_LABELS
 
 API = Path(__file__).resolve().parents[1] / "src" / "api"
@@ -123,6 +124,8 @@ SETTLED: set[str] = {
     "phase:next",
     "phase:skip",
     "round:next",
+    SEAT_COVERED_PREFIX,  # a bot takes / gives back a seat (RULES 65.10): an ordinary step
+    SEAT_RETURNED_PREFIX,
     "speaker:",
     "turn:end",
     "turn:end-blocked",
@@ -189,6 +192,8 @@ _NAMES = {
     "MOVE_LABEL_PREFIX": MOVE_LABEL_PREFIX,
     "hold_rewind.REWIND_LABEL_PREFIX": f"{REWIND_LABEL_PREFIX}:",
     "REWIND_LABEL_PREFIX": f"{REWIND_LABEL_PREFIX}:",
+    "SEAT_COVERED_PREFIX": SEAT_COVERED_PREFIX,
+    "SEAT_RETURNED_PREFIX": SEAT_RETURNED_PREFIX,
 }
 
 # Calls whose ``label`` keyword names a history step (single-snapshot commits).

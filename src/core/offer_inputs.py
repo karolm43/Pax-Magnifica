@@ -747,10 +747,11 @@ def _apply_payments(inputs: list[Input], params: dict[str, Any]) -> None:
 
     A form that says "spend at least N resources/influence" is not answered with zero: the input
     carries its ``cost`` and every planet option its value (``planet_meta``), so the minimal
-    answer exhausts the largest planets first - the least waste and the fewest cards, the same
-    order as ``payment_planets(required=True)`` - and covers the rest with trade goods. Trade
-    goods are counted as 1 each; ``payment.trade_good_value`` may raise that value, and paying
-    MORE than the cost is always legal, so this never under-pays.
+    answer exhausts the planets of the central least-loss pick (``payment.pick_planets`` -
+    smallest lost surplus, then fewest planets, T-0910) and covers the rest with trade goods. Trade
+    goods are counted at the marker's ``tradeGoodValue`` (``payment.trade_good_value`` of the
+    paying player carried by ``payment.payment_inputs``; 1 when the form carries none), and
+    paying MORE than the cost is always legal, so this never under-pays.
 
     An answer that already pays (``fixed`` planets/trade goods, "pay all with trade goods") is
     left alone; without enough planets AND trade goods nothing is written - the form stays at its
@@ -782,21 +783,26 @@ def _apply_payments(inputs: list[Input], params: dict[str, Any]) -> None:
         }
         picked = [str(p) for p in (params.get(planets_key) or [])]
         goods = int(params.get(tg_key, 0) or 0)
-        missing = cost - sum(values.get(p, 0) for p in picked) - goods
+        tg_value = max(1, int(payment.get("tradeGoodValue", 1) or 1))
+        missing = cost - sum(values.get(p, 0) for p in picked) - goods * tg_value
         if missing <= 0:
             continue  # the caller's answer already covers the cost
         affordable = _number_max(inputs, tg_key)
-        for planet, value in sorted(values.items(), key=lambda row: (-row[1], row[0])):
-            if missing <= 0:
-                break
-            if planet in picked or value <= 0:
-                continue
+        # The central least-loss pick (``payment.pick_planets``; local import:
+        # ``payment`` imports this module).
+        from src.core.payment import pick_planets
+
+        extra = pick_planets(
+            {p: v for p, v in values.items() if p not in picked}, missing
+        )
+        for planet in extra:
             picked.append(planet)
-            missing -= value
+            missing -= values[planet]
         if missing > 0:
-            if missing > affordable - goods:
+            needed_goods = -(-missing // tg_value)
+            if needed_goods > affordable - goods:
                 continue  # cannot pay at all: no half payment written
-            goods += missing  # 1 trade good = 1 resource/influence (at least)
+            goods += needed_goods
         params[planets_key] = picked
         params[tg_key] = goods
 
@@ -920,6 +926,7 @@ def payment_planets(
     minimum: int = 0,
     hint: str = "",
     required: bool = False,
+    trade_good_value: int = 1,
 ) -> Input:
     """``required``: the cost MUST be covered (a mandatory cost decision) - ``minimal_params``
     then picks planets that pay it and fills the rest with trade goods.
@@ -939,22 +946,24 @@ def payment_planets(
         "planets", "Planets to exhaust", options, minimum, len(options),
         hint or f"Pay {cost} {value_kind} with planets and/or trade goods.",
     )
-    item["payment"] = {"cost": cost, "valueKind": value_kind, "tradeGoods": trade_goods_key}
+    tg_value = max(1, int(trade_good_value or 1))
+    item["payment"] = {
+        "cost": cost, "valueKind": value_kind, "tradeGoods": trade_goods_key,
+        "tradeGoodValue": tg_value,
+    }
     if required:
         values = {p: v for p, _name, v in planets if v > 0}
-        picked: list[str] = []
-        for planet in sorted(values, key=lambda p: (-values[p], p)):
-            if sum(values[p] for p in picked) >= cost:
-                break
-            picked.append(planet)
-        rest = max(0, cost - sum(values[p] for p in picked))
+        from src.core.payment import pick_planets  # local: payment imports this module
+
+        picked = pick_planets(values, cost)
+        rest = -(-max(0, cost - sum(values[p] for p in picked)) // tg_value)
         item["payment"]["minimal"] = {"planets": picked, trade_goods_key: rest}
     return item
 
 
 def as_payment(
     item: Input, ready: Mapping[str, int], value_kind: str, cost: int,
-    trade_goods_key: str = "trade_goods",
+    trade_goods_key: str = "trade_goods", trade_good_value: int = 1,
 ) -> Input:
     """Oznacza istniejące wejście „planety do wyczerpania” jako płatność (jak ``payment_planets``).
 
@@ -966,5 +975,8 @@ def as_payment(
         if value is not None:
             meta = planet_meta(str(opt["value"]), value, value_kind)
             opt["meta"] = {**opt.get("meta", {}), **meta}
-    item["payment"] = {"cost": cost, "valueKind": value_kind, "tradeGoods": trade_goods_key}
+    item["payment"] = {
+        "cost": cost, "valueKind": value_kind, "tradeGoods": trade_goods_key,
+        "tradeGoodValue": max(1, int(trade_good_value or 1)),
+    }
     return item

@@ -116,7 +116,7 @@ Restart the server after changing an algorithm file.
 
 `uv run python -m src.arena.bench` prints the cost of the basic operations, including the
 `greedy cpu` column (T-0900): the mean CPU time of ONE simulated move of `greedy` (one
-`_lookahead`: apply the candidate on a copy, play the short continuation, evaluate), averaged
+`lookahead`: apply the candidate on a copy, play the short continuation, evaluate), averaged
 over every candidate of the position (with the same shared odds cache a real decision uses;
 the setup of the pass - determinize and settings - is included in the timed time).
 Measured old/new on the same machine (`src.arena.bench`, official content): one simulated
