@@ -456,6 +456,17 @@ def seat_policies(
     return policies
 
 
+def _first_accepted(state: GameState, ctx: Any, moves: list[Action]) -> Action | None:
+    """The first move ``core`` accepts (the driver's own check; ``apply_and_settle`` is pure)."""
+    for move in moves:
+        try:
+            apply_and_settle(state, ctx, move)
+        except (ValueError, ActorError):
+            continue
+        return move
+    return None
+
+
 def _algorithm_seat_policy(
     contestant: Contestant,
     *,
@@ -477,6 +488,12 @@ def _algorithm_seat_policy(
                 f"step {step} {player_id} {label} (round {state.round_number}): {text}"
             )
 
+    # One opaque memory per seat of this policy (R65 65.11), stored only when the move the
+    # algorithm wanted first is the one the driver accepts (checked on a clone, like the
+    # driver's own core check); another accepted move drops it. Algorithms without memory
+    # (greedy) never enter the dict, so their path is unchanged.
+    memories: dict[str, Any] = {}
+
     def policy(state: GameState, player_id: str, candidates: list[Action]) -> list[Action]:
         table = table_ref[0]
         ctx = table.ctx()
@@ -492,6 +509,7 @@ def _algorithm_seat_policy(
             seed=_decision_seed(seed, step, player_id),
             max_iterations=iterations,
             placements=tuple(ctx.grid.to_placements()),
+            memory=memories.get(player_id),
         )
         try:
             decision = compute.decide(
@@ -514,7 +532,16 @@ def _algorithm_seat_policy(
                     state,
                     f"fallback: {decision.error or 'no reason given'}",
                 )
-        return decision.moves(candidates)
+        moves = decision.moves(candidates)
+        if decision.memory is not None or player_id in memories:
+            compute.remember_memory(
+                memories,
+                player_id,
+                decision.memory,
+                _first_accepted(state, ctx, moves),
+                moves[0] if moves else None,
+            )
+        return moves
 
     return policy
 

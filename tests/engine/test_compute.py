@@ -53,6 +53,18 @@ def _raises(request: compute.DecisionRequest, context: compute.DecisionContext) 
     raise RuntimeError("boom")
 
 
+@compute.register_algorithm("test-memory-echo")
+def _memory_echo(request: compute.DecisionRequest, context: compute.DecisionContext) -> Any:
+    """Hands the request's memory and a reason straight back (T-0897 memory plumbing)."""
+    return compute.DecisionResult(
+        order=tuple(range(len(request.legal))),
+        algorithm=request.algorithm,
+        state_seq=request.state_seq,
+        memory=request.memory,
+        reason="echo",
+    )
+
+
 # --- DecisionResult.moves ----------------------------------------------------------------------
 
 
@@ -115,11 +127,28 @@ def test_budget_soft_deadline_from_a_fake_clock() -> None:
     assert budget.iterations == 2
 
 
+def test_budget_finishing_limit_is_later_than_the_soft_deadline() -> None:
+    """Finishing work may run past the 85% search stop, until 95% of the hard deadline."""
+    now = [0.0]
+    budget = compute.Budget(deadline_s=10.0, clock=lambda: now[0])
+
+    assert budget.finish_deadline_s == pytest.approx(9.5)
+    now[0] = 8.5
+    assert budget.expired and not budget.finishing_expired  # search over, finishing open
+    now[0] = 9.5
+    assert budget.finishing_expired
+    assert budget.unbounded is False
+
+
 def test_budget_without_clock_or_deadline_is_iterations_only() -> None:
     budget = compute.Budget()
 
     assert budget.soft_deadline_s is None
     assert budget.spend() and not budget.expired
+    assert budget.unbounded  # no iteration limit and no usable deadline
+    assert compute.Budget(deadline_s=10.0).unbounded  # a deadline without a clock never expires
+    assert not compute.Budget(max_iterations=3).unbounded
+    assert not compute.Budget(deadline_s=10.0, clock=lambda: 0.0).unbounded
 
 
 # --- Executor ------------------------------------------------------------------------------------
@@ -173,6 +202,80 @@ def test_unknown_algorithm_falls_back_to_the_default_move(registry: StaticDataRe
 
     assert result.fallback and result.index == 0
     assert result.error is not None and "no-such-algorithm" in result.error
+
+
+# --- Memory and reason (T-0897, R65 65.11) -------------------------------------------------------
+
+
+def test_memory_and_reason_default_to_none() -> None:
+    """Without them everything works as before: no memory, no reason, same default order."""
+    request = _request("first")
+    assert request.memory is None
+
+    result = compute.Executor("inline", registry=StaticDataRegistry()).run(request)
+
+    assert result.memory is None and result.reason is None
+    assert result.order == (0, 1, 2, 3, 4)
+
+
+def test_memory_echoes_inline_and_the_request_pickles_to_a_worker(
+    registry: StaticDataRegistry,
+) -> None:
+    """Inline, an algorithm's memory comes straight back. A worker process only loads the
+    algorithm package, so across the boundary the same request (memory included) must at
+    least unpickle and decide identically there (``planner``'s own process test in
+    test_planner.py proves its memory survives the trip)."""
+    sentinel = {"plan": ("tactical_activate", "318"), "round": 2}
+    echo = _request("test-memory-echo", seed=5, memory=sentinel)
+    inline = compute.Executor("inline", registry=registry).run(echo)
+    assert inline.memory == sentinel and inline.reason == "echo"
+
+    request = _request("random", seed=11, memory=sentinel)
+    inline_random = compute.Executor("inline", registry=registry).run(request)
+    executor = compute.Executor("process", workers=1, registry=registry)
+    try:
+        remote = asyncio.run(executor.run_async(request))
+    finally:
+        executor.close()
+
+    assert not remote.fallback
+    assert remote.order == inline_random.order
+
+
+def test_remember_memory_stores_only_the_wanted_accepted_move() -> None:
+    """The one storage rule (R65 65.11): wanted+accepted stores, other accepted drops,
+    nothing accepted (None) leaves the old memory standing."""
+    wanted, other = _legal()[0], _legal()[1]
+    memories: dict[str, Any] = {"p1": "old"}
+
+    compute.remember_memory(memories, "p1", "new", wanted, wanted)
+    assert memories == {"p1": "new"}
+
+    compute.remember_memory(memories, "p1", "newer", other, wanted)
+    assert memories == {}
+
+    memories["p1"] = "old"
+    compute.remember_memory(memories, "p1", "newer", None, wanted)
+    assert memories == {"p1": "old"}  # frozen / still-open / changed seq: untouched
+
+    compute.remember_memory(memories, "p1", None, wanted, wanted)
+    assert memories == {}  # an accepted move with no new memory drops the old one
+
+
+def test_default_result_carries_no_memory_or_reason() -> None:
+    result = compute.default_result(_request("first", memory={"x": 1}), error="boom")
+
+    assert result.fallback and result.memory is None and result.reason is None
+
+
+def test_memory_is_not_part_of_the_game_state() -> None:
+    """The request's memory never leaks into the observation's game state (R65 65.11)."""
+    request = _request("test-memory-echo", memory="MEMORY_SENTINEL_XYZ")
+    result = compute.DecisionResult(order=(), algorithm="x", memory=request.memory)
+
+    assert "MEMORY_SENTINEL_XYZ" not in request.observation.view.model_dump_json()
+    assert "memory" not in GameState.model_fields
+    assert result.memory == "MEMORY_SENTINEL_XYZ"
 
 
 def test_one_broken_algorithm_module_keeps_the_package_working(

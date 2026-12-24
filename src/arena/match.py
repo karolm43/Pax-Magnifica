@@ -157,8 +157,14 @@ class ContestantStats:
     fallbacks: int = 0
     rejected_composed: int = 0
     rejected_generated: int = 0
+    planned_decisions: int = 0
+    """Decisions that followed a plan (``DecisionResult.reason``, R65 65.11)."""
+    voided_plans: int = 0
+    """Plans that became void and were replanned (``DecisionResult.reason``)."""
     times: list[float] = field(default_factory=list)
     examples: list[str] = field(default_factory=list)
+    reasons: list[str] = field(default_factory=list)
+    """The last few decision reasons (failure file only, never a player answer)."""
 
 
 @dataclass
@@ -437,6 +443,9 @@ def play_match(
     history: deque[dict[str, Any]] = deque(maxlen=_HISTORY)
     snapshots: list[tuple[GameState, str]] = [(state, "game:new")] if config.save_games else []
     guard = LoopGuard()
+    # One opaque algorithm memory per seat (R65 65.11): handed to the seat's next decision,
+    # stored only when the move the algorithm wanted first was accepted.
+    memories: dict[str, Any] = {}
 
     steps = 0
     reason = "step_limit"
@@ -473,6 +482,7 @@ def play_match(
                     max_iterations=config.iterations,
                     deadline_s=config.time_limit,
                     placements=placements,
+                    memory=memories.get(player_id),
                 )
                 decision_started = now()
                 try:
@@ -510,8 +520,17 @@ def play_match(
                             contestant_stats,
                             f"fallback: {decision.error or 'no reason given'}",
                         )
+                reason_text = decision.reason or ""
+                if reason_text.startswith("followed plan"):
+                    contestant_stats.planned_decisions += 1
+                if reason_text.startswith("plan void"):
+                    contestant_stats.voided_plans += 1
+                if reason_text:
+                    contestant_stats.reasons.append(reason_text)
+                    del contestant_stats.reasons[:-_EXAMPLES]
                 composed = list(decision.actions)
-                for action in decision.moves(legal):
+                moves_try = decision.moves(legal)
+                for action in moves_try:
                     before_action = table.state
                     try:
                         table.apply(action)
@@ -524,6 +543,14 @@ def play_match(
                             kind = "generated"
                         _example(contestant_stats, f"rejected {kind} {action.kind}: {exc}")
                         continue
+                    # Only the accepted first move stores the new memory (R65 65.11).
+                    compute.remember_memory(
+                        memories,
+                        player_id,
+                        decision.memory,
+                        action,
+                        moves_try[0] if moves_try else None,
+                    )
                     history.append(action.model_dump(mode="json"))
                     if track_seen:
                         match_seen.add("move:" + action_signature(action, request.observation))
@@ -663,6 +690,22 @@ def _write_failure(
         "match": match_to_dict(match),
         "seen": list(seen_input),
         "seats": [asdict(seat) for seat in result.seats],
+        # Per-contestant counters and the last decision reasons (R65 65.11): the memory
+        # itself is never written — it is not part of the game and must not be replayed.
+        "contestant_stats": {
+            label: {
+                "decisions": entry.decisions,
+                "errors": entry.errors,
+                "fallbacks": entry.fallbacks,
+                "rejected_composed": entry.rejected_composed,
+                "rejected_generated": entry.rejected_generated,
+                "planned_decisions": entry.planned_decisions,
+                "voided_plans": entry.voided_plans,
+                "reasons": list(entry.reasons),
+                "examples": list(entry.examples),
+            }
+            for label, entry in result.stats.items()
+        },
         "last_actions": history,
         "pre_state": pre_state.model_dump(mode="json"),
         "state": final.model_dump(mode="json"),

@@ -77,6 +77,10 @@ class ContestantRow:
     rejected_composed: int
     rejected_generated: int
     examples: list[str]
+    planned_decisions: int = 0
+    """Decisions that followed a plan (R65 65.11; 0 for algorithms without plans)."""
+    voided_plans: int = 0
+    """Plans that became void and were replanned (R65 65.11)."""
 
 
 @dataclass
@@ -203,6 +207,8 @@ def _contestant_rows(
                 rejected_composed=sum(entry.rejected_composed for entry in stats),
                 rejected_generated=sum(entry.rejected_generated for entry in stats),
                 examples=[text for entry in stats for text in entry.examples][:5],
+                planned_decisions=sum(entry.planned_decisions for entry in stats),
+                voided_plans=sum(entry.voided_plans for entry in stats),
             )
         )
     return rows
@@ -338,8 +344,8 @@ def render_text(report: Report) -> str:
         f"Fair share per seat: {fair:.1f}% (a tie at the round cap splits the win 1/k).",
         "",
         f"{'contestant':<16} {'algorithm':<10} {'seats':>5} {'wins':>5} {'win%':>6} "
-        f"{'fair%':>6} {'95% CI':<15} {'avgVP':>6} {'rank':>5} {'dec.':>6} "
-        f"{'avg ms':>8} {'p95 ms':>8} {'max ms':>8} {'fall':>5} {'err':>4} {'rej':>5}",
+        f"{'fair%':>6} {'95% CI':<15} {'avgVP':>6} {'rank':>5} {'dec.':>6} {'plan%':>6} "
+        f"{'void':>5} {'avg ms':>8} {'p95 ms':>8} {'max ms':>8} {'fall':>5} {'err':>4} {'rej':>5}",
     ]
     for row in report.rows:
         lines.append(
@@ -347,7 +353,8 @@ def render_text(report: Report) -> str:
             f"{row.win_rate * 100:>5.1f}% {row.fair_share * 100:>5.1f}% "
             f"{row.ci_low:.2f}..{row.ci_high:.2f}      "
             f"{row.avg_vp:>6.2f} {row.avg_rank:>5.2f} {row.decisions:>6} "
-            f"{_ms(row.avg_seconds):>8} {_ms(row.p95_seconds):>8} "
+            f"{(100.0 * row.planned_decisions / row.decisions if row.decisions else 0.0):>5.1f}% "
+            f"{row.voided_plans:>5} {_ms(row.avg_seconds):>8} {_ms(row.p95_seconds):>8} "
             f"{_ms(row.max_seconds):>8} {row.fallbacks:>5} {row.errors:>4} "
             f"{row.rejected_composed:>5}"
         )
@@ -429,6 +436,8 @@ def _contestant_dict(row: ContestantRow) -> dict[str, Any]:
         "rejected_composed": row.rejected_composed,
         "rejected_generated": row.rejected_generated,
         "examples": row.examples,
+        "planned_decisions": row.planned_decisions,
+        "voided_plans": row.voided_plans,
     }
 
 

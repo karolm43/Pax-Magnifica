@@ -31,6 +31,7 @@ from src.arena.config import (
 )
 from src.arena.match import (
     VALID_REASONS,
+    ContestantStats,
     LoopGuard,
     Match,
     MatchResult,
@@ -79,6 +80,29 @@ def _illegal(action: Action) -> Action | None:
         if isinstance(value, str):
             return action.model_copy(update={name: "__arena_bogus__"})
     return None
+
+
+_ARENA_MEMORIES: list[Any] = []
+"""Memories the planner-like test algorithm was handed, in call order (T-0897)."""
+
+
+@compute.register_algorithm("arena_planner_like")
+def _planner_like(request: DecisionRequest, context: DecisionContext) -> DecisionResult:
+    """Hands back a sentinel memory; with one in hand the decision "follows the plan"."""
+    _ARENA_MEMORIES.append(request.memory)
+    if request.memory and len(_ARENA_MEMORIES) % 3 == 0:
+        reason = "plan void: the board changed; new plan: test"  # a plan really voids
+    elif request.memory:
+        reason = "followed plan: test"
+    else:
+        reason = "new plan: test"
+    return DecisionResult(
+        order=tuple(range(len(request.legal))),
+        algorithm=request.algorithm,
+        state_seq=request.state_seq,
+        memory="ARENA_MEMORY_SENTINEL",
+        reason=reason,
+    )
 
 
 @compute.register_algorithm("arena_illegal")
@@ -1015,3 +1039,70 @@ def test_arena_corrupt_seen_file_is_reported_not_crashing(
     assert result.reason == "step_limit"
     assert "not valid JSON" in capsys.readouterr().err
     assert json.loads(seen_path.read_text(encoding="utf-8"))["version"] == SEEN_FILE_VERSION
+
+
+# --- Plan following counters and reasons (T-0897, R65 65.11) -----------------------------------
+
+
+def test_arena_counts_followed_plans_and_threads_the_memory(tmp_path: Path) -> None:
+    _ARENA_MEMORIES.clear()
+    contestants = (
+        Contestant("planlike", "arena_planner_like"),
+        Contestant("first", "first"),
+    )
+    config = _config(tmp_path, contestants=contestants, step_limit=25)
+    result = play_match(config, build_matches(config)[0])
+
+    stats = result.stats["planlike"]
+    assert stats.planned_decisions > 0  # later decisions of the seat followed the plan
+    assert stats.voided_plans > 0  # and some of those plans really became void en route
+    assert any(memory is not None for memory in _ARENA_MEMORIES)  # the memory was handed back
+
+    report = build_report(config, [result])
+    row = next(entry for entry in report.rows if entry.label == "planlike")
+    assert row.planned_decisions == stats.planned_decisions
+    assert row.voided_plans == stats.voided_plans
+    data = next(
+        entry for entry in report_dict(report)["contestants"] if entry["label"] == "planlike"
+    )
+    assert data["planned_decisions"] == stats.planned_decisions
+    assert data["voided_plans"] == stats.voided_plans
+    assert "plan%" in render_text(report)
+
+
+def test_the_report_propagates_voided_plan_counts(tmp_path: Path) -> None:
+    config = _config(
+        tmp_path,
+        contestants=(Contestant("a", "first"), Contestant("b", "random")),
+    )
+    result = _result(labels=("a", "b", "a"))
+    result.stats = {
+        "a": ContestantStats(decisions=10, planned_decisions=4, voided_plans=2),
+        "b": ContestantStats(decisions=5),
+    }
+
+    report = build_report(config, [result])
+    rows = {row.label: row for row in report.rows}
+
+    assert rows["a"].planned_decisions == 4
+    assert rows["a"].voided_plans == 2
+    assert rows["b"].planned_decisions == 0 and rows["b"].voided_plans == 0
+    assert "40.0%" in render_text(report)  # 4 of 10 decisions followed a plan
+
+
+def test_a_failure_file_carries_reasons_but_never_the_memory(tmp_path: Path) -> None:
+    _ARENA_MEMORIES.clear()
+    contestants = (
+        Contestant("planlike", "arena_planner_like"),
+        Contestant("first", "first"),
+    )
+    config = _config(tmp_path, contestants=contestants, step_limit=4)
+    result = play_match(config, build_matches(config)[0])
+
+    assert not result.valid and result.failure_file is not None
+    text = Path(result.failure_file).read_text(encoding="utf-8")
+    document = json.loads(text)
+
+    assert document["contestant_stats"]["planlike"]["reasons"]
+    assert "ARENA_MEMORY_SENTINEL" not in text  # the memory itself is never written
+    assert "memory" not in document["contestant_stats"]["planlike"]

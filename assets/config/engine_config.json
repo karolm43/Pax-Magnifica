@@ -52,6 +52,14 @@
         "continuation": 6,
         "explore": 0.0,
         "novelty": 0.0
+      },
+      "planner": {
+        "_comment": "ASSUMPTION (AI layer, RULES.md 65.11): planner shares the evaluation weights with the greedy block (one place - do NOT duplicate the numbers above here). continuation = how many continuation moves are kept as the plan of one action. key_decision_kinds = extra key decision kinds for planner only: choosing an action (tactical_activate / strategy_play) gets the 10 s limit when planner plays; greedy stays at 2 s (the kinds in the bot block are shared).",
+        "continuation": 12,
+        "key_decision_kinds": [
+          "tactical_activate",
+          "strategy_play"
+        ]
       }
     },
     "max_iterations": null,

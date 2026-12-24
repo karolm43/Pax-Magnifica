@@ -33,7 +33,7 @@ from the start: common algorithm interface, separate processes, time budget, com
 | Cheat-free view | ✅ | `core/visibility.project_strict` | Hides hands, secret objectives, `rng_seed`. |
 | Seedable RNG | ✅ | `core/dice.roll_dice/next_rng` | Seed + counter in state. Projection has `rng_seed=0` → in simulation the seed is set by the algorithm (otherwise `secrets` = non-determinism). |
 | State cloning | 🟡 | `GameState.clone()` | Measured: **0.40 ms** (6 players, round 2, ~23 KB JSON; `model_copy(deep)` 0.78 ms, `deepcopy` 0.60 ms). Enough for heuristics and shallow lookahead; too slow for Monte Carlo / MCTS with thousands of simulations → fast representation (B6). |
-| Simulation speed | ✅ (T-0900) | `core/rules_hooks.py` (covered cache + by-point index), `core/movement._auto_route` memo scope, `src/arena/bench.py` (`greedy cpu` column) | One simulated move (`greedy` `_lookahead`) went from ~337-1445 ms to ~76-144 ms on the bench positions (median ~5x, old/new in turns; identical results by parity + greedy-order tests). ~15 moves tried in the 2 s budget now (was ~3). The eligible-players memo scope was measured and removed - with the index it brought nothing consistent. |
+| Simulation speed | ✅ (T-0900) | `core/rules_hooks.py` (covered cache + by-point index), `core/movement._auto_route` memo scope, `src/arena/bench.py` (`greedy cpu` column) | One simulated move (`greedy` `lookahead`) went from ~337-1445 ms to ~76-144 ms on the bench positions (median ~5x, old/new in turns; identical results by parity + greedy-order tests). ~15 moves tried in the 2 s budget now (was ~3). The eligible-players memo scope was measured and removed - with the index it brought nothing consistent. |
 | Map | 🟡 | `core/hex_grid.HexGrid` | Topology OUTSIDE `GameState` (units are in state). Simulation needs `(state, grid)` pair; grid to worker process via `to_placements()`. |
 | Bot settings | ✅ | `PlayerState.control_type/difficulty/personality`, `assets/config/engine_config.json` | Values are `⚠️ ASSUMPTION`s. |
 | "Bot" decisions inside `core/` | ⚠️ | `core/transaction.bot_accepts`, `core/epilogue._bot_choice`, `core/transaction_table`, `core/game_setup.begin_setup` (random bot secret objective), bot auto-pass in reaction windows (`core/reaction_window`) | Decision placeholders in the rules layer. Move to `src/engine/` (B10). Auto-pass in reaction windows can stay (engine knows hands; "nothing to play" pass applies to humans too). |
@@ -56,8 +56,10 @@ from the start: common algorithm interface, separate processes, time budget, com
 
 Every algorithm is a separate module with its own `bot/alg-<name>` branch, tests, and arena result,
 registered in `engine/compute` (`register_algorithm`) and assigned in `engine_config.json`.
-No neural networks, PyTorch, or GPU (RL/self-play would require a full fast simulator of all of TI4).
-LLM for chat/negotiations — possibly at the very end, outside game logic.
+Neural networks/GPU: allowed only in a learning stage and only if they win in the arena
+(user decision 2026-12-02, `docs/plans/bot-architecture.md` "Decisions that already stand" and
+R65 65.11; this section's earlier ban is superseded). LLM for chat/negotiations — possibly at
+the very end, outside game logic.
 
 | Layer | Algorithms | Decisions | Libraries (⚠️ dependency = approval + `bench.py` measurement) |
 |---|---|---|---|
@@ -152,10 +154,13 @@ mechanic should immediately get an entry in `legal_actions` (guard to consider i
 
 ## 6. User Decisions
 
-Made 2026-11-16 (details in `docs/rules/R65.md` 65.7):
-1. Algorithms: 4-layer architecture (§3); no neural networks or GPU.
+Made 2026-11-16 (details in `docs/rules/R65.md` 65.7), as amended 2026-12-02 (R65 65.11):
+1. Algorithms: 4-layer architecture (§3); neural networks/GPU only in a learning stage and
+   only if they win in the arena (2026-12-02 decision, superseding the no-networks rule).
 2. Bot in server process + worker processes (recommendation accepted).
-3. Budget 2 s normal decision / 10 s key decision; cores: maximum (all minus one).
+3. Budget 2 s normal decision / 10 s key decision on the live server; the thinking-time
+   switch (Fast 10 s / Standard 60 s / Deep 3 min default / Unlimited 10 min for important
+   decisions) is a later block (2026-12-02 decision); cores: maximum (all minus one).
 4. Pace "human-paced" 1–2 s, admin fast = 0.
 5. Bot never undoes; after human Undo, recomputes from scratch.
 6. Bot takeover for absent human — at the end of development.

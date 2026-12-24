@@ -11,7 +11,9 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from collections.abc import Sequence
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fastapi import FastAPI
@@ -27,6 +29,7 @@ from src.api.bot_runner import (
     BotOverride,
     BotRunner,
     asgi_post,
+    bot_ids,
     bot_override_from_cli,
 )
 from src.api.seats import BOT, SeatRegistry
@@ -122,6 +125,44 @@ def test_runner_sends_a_composed_move_over_http(registry: StaticDataRegistry) ->
     # The composed split won over the generator's default (unchanged pools).
     assert state.players[pid].tactical_cc == tactical + 1
     assert state.players[pid].strategic_cc == strategic - 1
+
+
+@compute.register_algorithm("test-memory-store")
+def _memory_store(
+    request: compute.DecisionRequest, context: compute.DecisionContext
+) -> compute.DecisionResult:
+    """Returns a sentinel memory + reason; ``mode=illegal-first`` composes a bogus move first."""
+    order = tuple(range(len(request.legal)))
+    if str(request.params.get("mode", "ok")) == "illegal-first" and request.legal:
+        source = request.legal[0]
+        broken = source
+        for name in type(source).model_fields:
+            if name in ("player_id", "kind"):
+                continue
+            value = getattr(source, name)
+            if isinstance(value, bool):
+                continue
+            if isinstance(value, int):
+                broken = source.model_copy(update={name: 999})
+                break
+            if isinstance(value, str):
+                broken = source.model_copy(update={name: "__bogus__"})
+                break
+        return compute.DecisionResult(
+            order=order,
+            algorithm=request.algorithm,
+            state_seq=request.state_seq,
+            actions=(broken,) if broken is not source else (),
+            memory="MEMORY_SENTINEL_XYZ",
+            reason="test memory reason",
+        )
+    return compute.DecisionResult(
+        order=order,
+        algorithm=request.algorithm,
+        state_seq=request.state_seq,
+        memory="MEMORY_SENTINEL_XYZ",
+        reason="test memory reason",
+    )
 
 
 # --- tożsamość runnera w grze sieciowej ------------------------------------------------------
@@ -820,6 +861,231 @@ def test_variant_game_without_the_flag_follows_the_config_file() -> None:
     # One source: the runner was built from the same config as the game rules.
     assert runner.config.autonomy == file_config.autonomy
     assert runner.config.algorithm_params is file_config.algorithm_params
+
+
+# --- per-seat memory (T-0897, R65 65.11) ----------------------------------------------------------
+
+
+def _memory_app(
+    registry: StaticDataRegistry, clock: list[float], mode: str
+) -> tuple[FastAPI, BotRunner]:
+    app, runner = _bot_app(registry, clock)
+    params = {**runner.config.algorithm_params, "test-memory-store": {"mode": mode}}
+    runner.config = runner.config.model_copy(
+        update={
+            "algorithm_by_difficulty": {"EASY": "test-memory-store"},
+            "algorithm_params": params,
+        }
+    )
+    return app, runner
+
+
+def _first_bot_with_a_move(app: FastAPI) -> str:
+    state = _state(app)
+    ctx = EngineContext(
+        registry=app.state.ctx.registry,
+        grid=app.state.ctx.current_grid,
+        now=app.state.ctx.service.now(),
+    )
+    for pid in state.seating_order:
+        if state.players[pid].control_type is ControlType.BOT and legal_actions(
+            observe(state, ctx, pid), ctx
+        ):
+            return pid
+    raise AssertionError("no bot has a move")
+
+
+def test_runner_stores_memory_only_when_the_wanted_move_was_accepted(
+    registry: StaticDataRegistry,
+) -> None:
+    clock = [1_000_000.0]
+    app, runner = _memory_app(registry, clock, "ok")
+
+    async def scenario() -> str:
+        await _new_game(app, FOUR, ["BOT"] * len(FOUR))
+        pid = _first_bot_with_a_move(app)
+        assert await runner.step()
+        return pid
+
+    pid = asyncio.run(scenario())
+    assert runner._memories[pid] == "MEMORY_SENTINEL_XYZ"
+
+    # The wanted first move is illegal: the NEXT candidate is accepted instead, and the
+    # seat's memory must be dropped, not stored (R65 65.11).
+    app2, runner2 = _memory_app(registry, clock, "illegal-first")
+
+    async def scenario2() -> str:
+        await _new_game(app2, FOUR, ["BOT"] * len(FOUR))
+        pid2 = _first_bot_with_a_move(app2)
+        assert await runner2.step()
+        return pid2
+
+    pid2 = asyncio.run(scenario2())
+    assert pid2 not in runner2._memories
+
+
+def _seeded_memory(
+    registry: StaticDataRegistry, clock: list[float]
+) -> tuple[FastAPI, BotRunner, str]:
+    """A runner whose first bot just stored the sentinel memory; returns (app, runner, pid)."""
+    app, runner = _memory_app(registry, clock, "ok")
+
+    async def scenario() -> str:
+        await _new_game(app, FOUR, ["BOT"] * len(FOUR))
+        pid = _first_bot_with_a_move(app)
+        assert await runner.step()
+        return pid
+
+    pid = asyncio.run(scenario())
+    assert runner._memories[pid] == "MEMORY_SENTINEL_XYZ"
+    return app, runner, pid
+
+
+def test_runner_drops_all_memory_when_a_save_is_loaded(
+    registry: StaticDataRegistry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Through the real load path: the epoch bumps right after the store swap, before a
+    restore step that can fail, so every memory goes even then (never in notify())."""
+    clock = [1_000_000.0]
+    app, runner, _pid = _seeded_memory(registry, clock)
+    ctx = app.state.ctx
+    save_path = tmp_path / "loaded.db"
+    saved = EventStore(save_path)
+    saved.commit(_state(app).clone(), "test: loaded save")
+    saved.close()
+
+    epoch_before = ctx.game_epoch
+
+    def failing_restore(_store: EventStore) -> Any:
+        raise RuntimeError("restore exploded")
+
+    monkeypatch.setattr(ctx, "_restore_grid", failing_restore)
+    with pytest.raises(RuntimeError, match="restore exploded"):
+        ctx.load_state_file(save_path)
+
+    assert ctx.game_epoch == epoch_before + 1
+    runner._refresh_memories(_state(app))
+
+    assert runner._memories == {}
+
+
+def test_runner_drops_all_memory_on_a_new_game_without_a_save_directory(
+    registry: StaticDataRegistry,
+) -> None:
+    """No save directory: the store object never changes, so the context's game epoch is
+    what drops the memories when /game/new starts another game."""
+    clock = [1_000_000.0]
+    app, runner, pid = _seeded_memory(registry, clock)
+    assert app.state.ctx.saves is None  # the in-memory server: same store for every game
+    assert runner._memories[pid] == "MEMORY_SENTINEL_XYZ"
+
+    async def new_game() -> None:
+        await _new_game(app, FOUR, ["BOT"] * len(FOUR))
+
+    asyncio.run(new_game())
+    runner._refresh_memories(_state(app))
+
+    assert runner._memories == {}
+
+
+def test_runner_drops_the_memory_of_a_seat_the_person_took_back(
+    registry: StaticDataRegistry,
+) -> None:
+    """A covered seat returned to a person (65.10) loses its bot memory; the other bot
+    seats keep theirs — this is the control-type branch, not the new-game one."""
+    clock = [1_000_000.0]
+    app, runner, pid = _seeded_memory(registry, clock)
+    other = next(p for p in bot_ids(_state(app)) if p != pid)
+    runner._memories[other] = "MEMORY_SENTINEL_XYZ"
+    runner._refresh_memories(_state(app))  # pin the current game key first
+
+    returned = _state(app).clone()
+    returned.players[pid].control_type = ControlType.HUMAN
+    runner._refresh_memories(returned)
+
+    assert pid not in runner._memories
+    assert runner._memories[other] == "MEMORY_SENTINEL_XYZ"
+
+
+def test_frozen_and_still_open_outcomes_never_store_the_new_memory(
+    registry: StaticDataRegistry,
+) -> None:
+    """423 frozen / still-open are not accepted moves (T-0840): the old memory stands."""
+    clock = [1_000_000.0]
+    app, runner = _memory_app(registry, clock, "ok")
+
+    async def scenario(outcome: str) -> None:
+        await _new_game(app, FOUR, ["BOT"] * len(FOUR))
+        bots = bot_ids(_state(app))
+        # Pin the (new) game key first, so only the outcome under test touches memories.
+        runner._refresh_memories(_state(app))
+        for pid in bots:
+            runner._memories[pid] = "old-memory"
+
+        async def fake_post(action: Action, seq: int | None) -> str:
+            return outcome
+
+        runner._post = fake_post  # type: ignore[method-assign]
+        assert await runner.step() is False
+        assert runner._memories == {pid: "old-memory" for pid in bots}
+        assert runner.moves == 0
+
+    asyncio.run(scenario("frozen"))
+    asyncio.run(scenario("still_open"))
+
+
+def test_planner_gets_the_key_deadline_for_choosing_an_action_greedy_does_not(
+    registry: StaticDataRegistry,
+) -> None:
+    """On the server, tactical_activate/strategy_play are key kinds for planner only (65.11)."""
+    clock = [1_000_000.0]
+    app, runner = _bot_app(registry, clock)
+    state = GameState(
+        players={
+            "p2": PlayerState(
+                player_id="p2", faction="sol", color="blue",
+                control_type=ControlType.BOT, difficulty="EASY",
+            )
+        }
+    )
+    ctx = EngineContext(
+        registry=app.state.ctx.registry, grid=app.state.ctx.current_grid, now=clock[0]
+    )
+    observation = observe(state, ctx, "p2")
+    activate = [act_t.TacticalActivate(player_id="p2", position="101")]
+    play = [act.StrategyPlay(player_id="p2", initiative=1)]
+
+    def deadline(algorithm: str, legal: Sequence[Action]) -> float | None:
+        runner.config = runner.config.model_copy(
+            update={"algorithm_by_difficulty": {"EASY": algorithm}}
+        )
+        return runner._request(state, observation, list(legal), "p2", 0, ctx.grid).deadline_s
+
+    key_s = runner.config.key_decision_deadline_s
+    plain_s = runner.config.decision_deadline_s
+    assert deadline("planner", activate) == key_s
+    assert deadline("planner", play) == key_s
+    assert deadline("greedy", activate) == plain_s
+    assert deadline("greedy", play) == plain_s
+
+
+def test_the_decision_reason_reaches_the_debug_log_only(
+    registry: StaticDataRegistry, caplog: pytest.LogCaptureFixture
+) -> None:
+    clock = [1_000_000.0]
+    app, runner = _memory_app(registry, clock, "ok")
+
+    async def scenario() -> None:
+        await _new_game(app, FOUR, ["BOT"] * len(FOUR))
+        with caplog.at_level(logging.DEBUG, logger="src.api.bot_runner"):
+            assert await runner.step()
+
+    asyncio.run(scenario())
+
+    assert "test memory reason" in caplog.text
+    dumped = _state(app).model_dump_json()
+    assert "MEMORY_SENTINEL_XYZ" not in dumped
+    assert "test memory reason" not in dumped
 
 
 async def _human_step(app: FastAPI) -> bool:
