@@ -11,11 +11,13 @@ there is a current instruction.
   allowed: behaviour, requests, backend, the z-index order, files of another running ticket. One designer at a time; the user judges the running game
   before tests and reviews.
 - **Models (user, 2026-12-24)**: builder `opencode-go/muse-ember-1.1#high`, designer `claude-agent/opus#high`, both reviews on `opencode-go/deepseek-v4.1-flash#high` (default in `.opencode/agents/`). The orchestrator reads risky hunks before the reviewer's verdict and notes in `## Result` what the review missed or got wrong. A ticket that fails two rework rounds gets one third round by Opus (`builder` on `claude-agent/opus#high`); if that fails too, it is `blocked`.
+- **Free hand (user, 2026-12-24)**: the orchestrator may add tests, change tickets and write fix tickets for bugs that were found, and run full checks (`README.md`, `### Wider checks`). Tickets about reaction windows, hidden cards or
+  privacy (T-0888, T-0890, T-0891, T-0892, T-0908) go to `builder` on `claude-agent/opus#high` from the start. Rules without a source, pushing and long bot games still need the user.
 - **Desktop only.** No phone work and no phone checks.
 - **Never touch the user's running game** (:8000, :5173, `saves/`); work on copies. Say so when a backend restart is needed.
 - **Worktree** `..\pax-game-screen-proto` (branch `ui-refactor`): no reset, clean, stash or branch switch. Merge `main` into it before a designer starts.
 - **Test budget (user, 2026-12-23)**, `README.md` `## Test budget`: Playwright once at the end of a ticket, reviewers run no tests, the full pytest
-  suite once per step of `## Order` when its tickets are done. It wins over older wording in a ticket.
+  suite before the commit of every ticket that changes `src/` (user, 2026-12-24). It wins over older wording in a ticket.
 - **No long bot games (user, 2026-12-23)** until `greedy` is checked and improved: no arena or fuzz run over whole games, only the short runs a ticket
   names. The check is the set of positions from T-0896, the improvement is T-0899. After T-0899 the director asks the user before the first long run.
 - **Line numbers in a ticket move.** The orchestrator checks them just before the ticket starts; known to be old: T-0841, T-0876, T-0884, T-0888, T-0890.
@@ -36,7 +38,7 @@ there is a current instruction.
 | 1 | T-0881: done | - |
 | 2 | T-0885, T-0886, T-0887, T-0894, T-0896, T-0899, T-0902: done; full pytest was red in 3 guards, T-0903 fixed them; second full run green (12742 passed) | after T-0902 is merged into the worktree: `### Round 2` and `### Round 3` of T-0877 and T-0878, only there, not merged |
 | 3 | T-0876, T-0900: done; T-0901 is free to start (the director's tickets are T-0906..T-0909) and runs in step 4; full pytest green on `56287890` (12758 passed, 112 skipped) | - |
-| 4 | T-0840, T-0901, T-0910 (once T-0901 and T-0897 are committed), T-0906, T-0888, T-0907, T-0841, T-0884, T-0895, one after the other; T-0897 beside them once T-0840 and T-0900 are committed | T-0877 |
+| 4 | T-0840, T-0901, T-0910 (once T-0901 and T-0897 are committed), T-0906, T-0913, T-0914, T-0915, T-0888, T-0907, T-0841, T-0884, T-0895, one after the other; T-0897 beside them once T-0840 and T-0900 are committed | T-0877 |
 | 5 | T-0889 as soon as T-0877 and T-0888 are committed; it goes before anything left of step 4; T-0905 once T-0878 is merged, then T-0911, neither beside another frontend ticket; T-0912 beside any ticket once T-0910 is committed (it only adds tests and a report) | T-0878, then T-0904, then T-0880 |
 | 6 | T-0908 first (once T-0904, T-0906 and T-0907 are committed and `ui-refactor` is merged), then T-0890, T-0891, T-0892, T-0893 | T-0909 right after T-0908, T-0866 after T-0889 and T-0909, then T-0882 |
 | 7 | T-0844; T-0830 step 3 after the long-games rule above is lifted | - |
@@ -64,7 +66,10 @@ Two tickets run side by side only when their files are disjoint.
 | T-0905 Nekro takes its 3 command tokens in a plain window, not in the technology tree (user, 2026-12-24) | builder | T-0877, T-0878, T-0900 | `docs/rules/R62.md`, `src/core/{technology,research_offer}.py`, `src/core/strategy_cards/technology.py`, `src/engine/{legal,legal_strategy}.py`, `frontend/src/domains/technology/**`, `frontend/src/domains/strategy/cards/Technology.tsx`, `frontend/src/domains/offers/{ResearchOfferOverlay,TechPickField}.tsx`, `tests/factions/test*_nekro.py` | open |
 | T-0910 old bugs found by the reviews: Lie in Wait shows hands before Sabotage, Checks and Balances outside the agenda phase, automatic payments that waste planets | builder | T-0901, T-0897 | `docs/rules/R53.md`, `src/core/hooks/{reactions_misc,agendas_laws}.py`, `src/core/{offer_inputs,expeditions,objective_progress,payment}.py`, `src/engine/{legal_strategy,legal_tactical}.py` + tests | done |
 | T-0911 the second research in one window shows what the engine really accepts | builder | T-0905, T-0910; no other frontend ticket beside it | `src/core/strategy_cards/technology.py`, `src/api/routers/strategy.py`, `frontend/src/domains/strategy/cards/Technology.tsx`, `frontend/src/domains/technology/techModel*` + tests | open |
-| T-0912 hunt for hidden bugs of four kinds: report and failing tests, no fixes | builder | T-0910; before T-0844; may run beside any ticket | `+tests/{test_hidden_information_walk,test_event_moment_walk,test_hidden_bugs_found}.py`, `+docs/audit/hidden_bugs/REPORT.md` | in progress |
+| T-0912 hunt for hidden bugs of four kinds: report and failing tests, no fixes | builder | T-0910; before T-0844; may run beside any ticket | `+tests/{test_hidden_information_walk,test_event_moment_walk,test_hidden_bugs_found}.py`, `+docs/audit/hidden_bugs/REPORT.md` | done |
+| T-0913 one answer to "can the player pay": Mirror Computing and commodities counted the same in every gate, form and window | builder | T-0906, T-0912; no other frontend ticket beside it | `src/core/{payment,offer_inputs,spend_forms}.py`, payment gates in `src/core/hooks/**`, `frontend/src/api/useActionCard.ts`, `frontend/src/domains/offers/DecisionFields.tsx`, `tests/test_central_points.py`, `+tests/test_payment_everywhere.py` | open |
+| T-0914 breakthrough units (Corsair, Eidolon Maximum) keep their numbers everywhere | builder | T-0912, T-0913 | `src/core/{combat,capacity,movement,retreat,fleet_pool,production,capture,elimination,tactical,faction_components}.py`, calls in `src/core/hooks/**` and `src/engine/`, `+tests/test_breakthrough_units.py` | open |
+| T-0915 four small old bugs: names of predictions, votes on the seats, parameters of a held card, a lost promissory note (PAX) | builder | T-0906, T-0912, T-0914 | `src/api/web_agenda.py`, `src/core/{visibility,agenda_tally}.py`, `frontend/src/domains/agenda/agendaView*` + tests | open |
 | T-0906 a waiting reaction can be taken back; a reopened window lasts at least 6 s; an exploration card without a choice resolves itself | builder | T-0840, T-0901 | `docs/rules/R54.md`, `src/core/{queued_plays,reaction_window,reaction_pause,game_state,exploration}.py`, `src/api/routers/reaction_pause.py`, `src/api/web_game.py`, `frontend/src/entities/data/types.ts` + tests | in progress |
 | T-0907 Activity names the component really used (Ssruu as Captain Mendosa) and explains every component on hover + guard | builder | T-0840, T-0888 | `src/core/activity.py`, `frontend/src/entities/data/activity.gen.ts`, `AP/{describeActivity,Named}.tsx`, `+AP/describeActivity.named.test.tsx`, `tests/{test_activity,factions/test_yssaril}.py` | open |
 | T-0908 one notice says what happened, every reaction is asked in the Decisions panel; the top banner and `--banner-slot-h` are gone | builder | T-0901, T-0906, T-0907, T-0877 and T-0878 merged, T-0904; no other frontend ticket beside it | `frontend/src/domains/game-shell/components/Notifications/**`, `PhaseNoticePanel/**`, `BHD/**`, `AP/CardRevealBanner*`, `frontend/src/domains/offers/**`, `frontend/src/domains/dice/TableRoll*`, every file with `--banner-slot-h`, `AGENTS.md`, `docs/UI_DECISIONS.md` (e), `docs/rules/R54.md`, `frontend/e2e/**` | open |
@@ -84,17 +89,11 @@ Two tickets run side by side only when their files are disjoint.
 
 Ideas without a ticket: date - what - who asked.
 
-- 2026-12-24 - Older bugs from the T-0910 reviews (for `director`): (1) Mirror Computing, a trade good is worth 2, but `payment.can_pay` (`src/core/payment.py:260`) and the forms of
-  Impersonation, Plagiarize, Pirate Fleet, Titan Prototype, Yin, Empyrean (also `_funds`) and Saar count it as 1: a payable card looks too expensive and Auto overpays; (2) the default
-  answer of a payment ignores commodities used as trade goods (`src/core/offer_inputs.py` `_number_max`, `src/core/spend_forms.py:50`); (3) the list of predictions shows "1" instead of the
-  strategy card (`src/api/web_agenda.py:56`, use `card_labels.outcome_name`).
-
 - 2026-12-24 - Rare failure without a known cause: `tests/engine/test_bot_runner.py::test_two_greedy_bots_play_a_round_in_worker_processes` ended once with "max steps" (3000 steps without
   finishing a round), then passed 21 times. It may be a rare loop in a `greedy` game that depends on the hash seed or on time; the test should print the last moves when it fails - orchestrator, T-0897; fits T-0912.
 
 - 2026-12-24 - Older bugs from the T-0901 reviews (for `director`, close to T-0910): the prediction form of a rider shows raw outcomes ("1" instead of Politics, law and objective
-  aliases), `src/core/hooks/reactions_agenda.py:245` `_outcome_label` (now part of T-0910); `HeldPlay.params` is not redacted in the projected state
-  (`src/core/visibility.py:179`; no web payload shows it today); the "units committed" window never names the units (`src/core/invasion.py:915` sends a dict nobody reads).
+  aliases), `src/core/hooks/reactions_agenda.py:245` `_outcome_label` (done in T-0910); `HeldPlay.params` (now T-0915); the "units committed" window never names the units (`src/core/invasion.py:915` sends a dict nobody reads).
 
 - 2026-12-24 - Technology window, data the backend does not send: Jol-Nar's Analytical (a prerequisite ignored for free is only a lowered `missing`, without a name) and the synergy
   of the PAX Quantumcore for all four colours (only the breakthrough pair arrives, so the window names only that pair) - designer, T-0878 Round 2.
