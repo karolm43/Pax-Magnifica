@@ -222,19 +222,11 @@ Each change was undone by an edit, the tests ran red, the file was restored (has
 
 Still `⚠️ ASSUMPTION` in 47.9, awaiting the user:
 
-- A promise card may hold debt tokens alone, without a text.
-- After Broken the debt tokens stay with the holder until they return them by hand.
 - Kept does not return again what already went back by hand, and does not touch newer loose debt.
-- The others also see who gave a private promise and its state, and who proposed a private deal and how it was answered.
-- Showing the text of a broken private promise never shows the amounts.
-- The author may take an open proposal back.
-- A change of a private proposal stays private.
-- The table opened by Agree replaces an open table of the same two players.
-- A proposal that was not possible on Agree stays open.
-- The author may propose components they do not have yet.
 - Binding terms (47.7) are not part of a proposal.
 - If either player is out of the game, nobody can agree any more.
-- A bot answers at once, and declines when the components are not possible now.
+
+(The other ten of attempt 3 were answered by the user on 2026-12-24, see `### Closing fixes`.)
 
 QA: `pytest -n 4` on promises, proposals, activity, web-data, both bug report files, visibility, hidden information walk, contracts sync and tickets: **459 passed**.
 `ruff check src tests`, `mypy` on the 6 changed Python files, `gen_frontend_contracts.py --check`, `tsc`, `eslint` (`types.ts`, `ActivityPanel`): clean. `vitest` on `ActivityPanel`:
@@ -251,6 +243,19 @@ Same method as in attempt 2 (undone by an edit, red, restored with equal hashes,
 | 4: oldest by place in the list | P `test_a_hand_return_pays_the_oldest_promise_by_number`: `{2: {'tg': 2}, 1: {'tg': 1}} == {1: {'tg': 2}, 2: {'tg': 1}}` |
 | 5: no limit of open proposals | Q `test_limit_of_open_proposals_per_pair`: `DID NOT RAISE ValueError`; 2 failed |
 | 6: bot answers on the caller's state | Q `test_bot_answer_that_fails_half_way_leaves_nothing`: `[Promise(...)] == []` |
+
+### Closing fixes
+
+- `visibility.redact_private_deals` builds the redacted promise with `model_copy(update=...)` into a new list instead of assigning the fields. The result is the same; the guard
+  `test_pola_stanu_zmienia_tylko_modul_wlasciciel` is green without an exception.
+- `web_data.build_web_data`: a state without players and without a viewer is projected too; it used the raw state (`test_web_data_without_players_hides_private_deals`).
+- 47.9: ten assumptions became "user decision 2026-12-24"; three are left (list in attempt 3).
+
+QA: `pytest -n 4` on central points, visibility, promises, proposals, web-data and tickets: **191 passed**. `ruff` and `mypy` on the 3 changed Python files: clean.
+Skipped: the full pytest suite (orchestrator), frontend (unchanged).
+
+Anti-vacuity: the guard was red before the change (`Naruszenie punktu centralnego`). Raw state without players put back: `test_web_data_without_players_hides_private_deals`,
+`['zzmarker', '73219', '86427'] == []`. Dropping `text`, `paid` or `hidden` from the copy turns 3, 1 and 6 older tests red. Restored with equal hashes, green in the QA above.
 
 ### Open questions
 

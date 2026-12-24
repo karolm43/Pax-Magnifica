@@ -15,7 +15,8 @@ from httpx2 import Response
 from src.api.actor import ACTOR_HEADER
 from src.api.app import create_app
 from src.api.routers.chat import CHAT_META_KEY
-from src.core import action_budget, bot_seat, chat, proposals, transaction_table
+from src.api.web_data import build_web_data
+from src.core import action_budget, bot_seat, chat, promises, proposals, transaction_table
 from src.core.event_store import EventStore
 from src.core.game_state import (
     AgendaPhaseState,
@@ -627,6 +628,19 @@ def test_private_terms_are_read_by_the_two_after_the_message_is_gone(
     assert table.web_data("p2")["gameState"]["proposals"][0]["state"] == result
     assert len(table.state.promises) == (2 if result == "agreed" else 0)
     others()
+
+
+def test_web_data_without_players_hides_private_deals() -> None:
+    secret = terms(MARK, MARK_TG, MARK_COMMODITIES)
+    state = proposed(side(secret, promissory_note=NOTE), side(), private=True)
+    state = promises.give(state, "p1", "p2", secret, private=True)
+    state.players, state.active_player_id = {}, None
+    data = build_web_data(_grid(), StaticDataRegistry(), state, game_name="g", now=1.0)
+    text = json.dumps(data)
+    assert leaks(text) == [] and NOTE not in text
+    (row,) = data["gameState"]["proposals"]
+    assert (row["id"], row["state"]) == (1, "open") and "give" not in row
+    assert data["gameState"]["promises"][0]["hidden"]
 
 
 def test_public_terms_are_in_web_data_for_everybody(table: Table) -> None:

@@ -188,12 +188,17 @@ def redact_private_deals(state: GameState, viewer_id: str | None) -> None:
         for holder, by_issuer in state.private_debt_tokens.items()
         if (mine := {i: kinds for i, kinds in by_issuer.items() if viewer_id in (holder, i)})
     }
-    for promise in state.promises:
-        if promise.private and viewer_id not in (promise.giver, promise.holder):
-            promise.text = promise.text if promise.revealed else ""
-            promise.tg = promise.commodities = 0
-            promise.paid = {}
-            promise.hidden = True
+    state.promises = [
+        promise.model_copy(
+            update={
+                "text": promise.text if promise.revealed else "",
+                "tg": 0, "commodities": 0, "paid": {}, "hidden": True,
+            }
+        )
+        if promise.private and viewer_id not in (promise.giver, promise.holder)
+        else promise
+        for promise in state.promises
+    ]
     for proposal in state.proposals:
         if proposal.private and viewer_id not in (proposal.author, proposal.recipient):
             proposal.give, proposal.get = ProposalSide(), ProposalSide()
