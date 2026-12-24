@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { IconArrowLeft, IconCheck, IconTarget } from "@tabler/icons-react";
+import { IconArrowLeft, IconCheck } from "@tabler/icons-react";
 import { useMapPick } from "../mapPick";
 import { Button } from "@/ds";
 import { getPlanetData } from "@/entities/lookup/planets";
@@ -44,7 +44,7 @@ function ReadyPlanets({
     <Section title={`Ready ${chosen.length} of ${limit}`}>
       {chosen.length === 0 ? (
         <Hint>
-          <IconTarget size={14} aria-hidden="true" /> <b>Click a highlighted planet</b> on the
+          <b>Click a highlighted planet</b> on the
           map to ready it.
         </Hint>
       ) : (
@@ -171,7 +171,7 @@ function ChooseSystem({
         </Hint>
       ) : (
         <Hint>
-          <IconTarget size={14} aria-hidden="true" /> <b>Click a highlighted system</b> on the
+          <b>Click a highlighted system</b> on the
           map (not Mecatol Rex, with a planet you control). Every other player places a command
           token there from their reinforcements, so they cannot activate it.
         </Hint>

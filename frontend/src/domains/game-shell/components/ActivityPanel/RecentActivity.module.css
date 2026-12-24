@@ -50,14 +50,6 @@
   color: var(--ds-ink);
 }
 
-.icon {
-  display: inline-flex;
-  flex: none;
-  margin-top: 2px;
-  color: rgb(var(--ek));
-  line-height: 0;
-}
-
 .body {
   min-width: 0;
   overflow-wrap: anywhere;

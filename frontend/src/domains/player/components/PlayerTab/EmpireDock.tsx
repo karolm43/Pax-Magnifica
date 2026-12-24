@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { IconAlertTriangle, IconBolt, IconBulb, IconStar } from "@tabler/icons-react";
 import { ComponentCard } from "@/domains/cards/components/ComponentInfo";
 import { Named } from "@/domains/game-shell/components/ActivityPanel/Named";
 import { ArmyStats } from "@/domains/player/components/ArmyStats";
@@ -20,20 +19,6 @@ import styles from "./PlayerTab.module.css";
  * The briefing first (what to do now / opponent intel), then the player against the table beside
  * the shipyard calculator and the army strength. No tabs - all of it is always open.
  */
-
-const TONE_ICON: Record<TipTone, typeof IconBolt> = {
-  action: IconBolt,
-  good: IconStar,
-  warn: IconAlertTriangle,
-  info: IconBulb,
-};
-
-const TONE_LABEL: Record<TipTone, string> = {
-  action: "Now",
-  good: "Opportunity",
-  warn: "Warning",
-  info: "Tip",
-};
 
 /** Most urgent first: what to do now, then warnings, opportunities and general tips. */
 const TONE_ORDER: TipTone[] = ["action", "warn", "good", "info"];
@@ -64,10 +49,8 @@ function TipRefLink({ tipRef, idMap }: { tipRef: TipRef; idMap?: Record<number, 
 }
 
 function TipRow({ tip, idMap }: { tip: Tip; idMap?: Record<number, string> }) {
-  const Icon = TONE_ICON[tip.tone];
   return (
     <li className={styles.tip} data-tone={tip.tone}>
-      <Icon size={15} aria-label={TONE_LABEL[tip.tone]} className={styles.tipIcon} />
       <span>
         {tip.text}
         {tip.refs?.map((ref, i) => (

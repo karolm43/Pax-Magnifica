@@ -1,27 +1,4 @@
-import type { ComponentType, ReactNode } from "react";
-import {
-  IconArrowBackUp,
-  IconArrowsLeftRight,
-  IconArrowsShuffle,
-  IconBolt,
-  IconCards,
-  IconCompass,
-  IconCrown,
-  IconFlag,
-  IconFlame,
-  IconGavel,
-  IconHexagon,
-  IconHourglass,
-  IconPlayerPause,
-  IconPlayerPlay,
-  IconPlayerTrackNext,
-  IconRocket,
-  IconSettings,
-  IconSwords,
-  IconTarget,
-  IconTrophy,
-  IconUser,
-} from "@tabler/icons-react";
+import type { ReactNode } from "react";
 import type {
   Activity,
   ActivityFact,
@@ -64,8 +41,6 @@ import { SEVER_TOKEN, tetherBorder } from "../KeyMoments/keyMoments";
 import { PlayerTag } from "@/shared/ui/PlayerTag";
 import { getStrategyCardByInitiative } from "@/entities/lookup/strategyCards";
 
-type Glyph = ComponentType<{ size?: number; stroke?: number }>;
-
 export type ActivityContext = {
   players: Record<string, ActivityPlayer>;
   systemName: (position: string) => string;
@@ -81,51 +56,22 @@ export type DescribedFact = {
 };
 
 export type Described = {
-  Icon: Glyph;
   /** Comma-separated rgb triplet (e.g. "239, 68, 68") used as `--ek`. */
   tone: string;
   headline: ReactNode;
   facts: DescribedFact[];
 };
 
-const KIND_STYLE: Record<ActivityKind, { Icon: Glyph; tone: string }> = {
-  turn: { Icon: IconPlayerTrackNext, tone: "var(--gd-gray)" },
-  strategy: { Icon: IconCards, tone: "var(--gd-purple)" },
-  tactical: { Icon: IconRocket, tone: "var(--gd-blue)" },
-  combat: { Icon: IconSwords, tone: "var(--gd-red)" },
-  economy: { Icon: IconArrowsLeftRight, tone: "var(--gd-cyan)" },
-  scoring: { Icon: IconTrophy, tone: "var(--gd-green)" },
-  exploration: { Icon: IconCompass, tone: "var(--gd-teal)" },
-  misc: { Icon: IconBolt, tone: "var(--gd-yellow)" },
-  godmode: { Icon: IconSettings, tone: "var(--gd-orange)" },
-};
-
-/** Action-specific glyphs that read better than the category default. */
-const ACTION_GLYPH: Record<string, Glyph> = {
-  "turn.pass": IconPlayerPause,
-  "turn.undo": IconArrowBackUp,
-  "game.start": IconFlag,
-  "phase.start": IconPlayerPlay,
-  "round.start": IconArrowsShuffle,
-  "speaker.set": IconCrown,
-  "reactions.wait": IconHourglass,
-  "reactions.window": IconHourglass,
-  "reactions.quick": IconHourglass,
-  "reactions.passed": IconHourglass,
-  "boost.request": IconBolt,
-  "tactical.activate": IconHexagon,
-  "objective.score": IconTarget,
-  "agenda.reveal": IconGavel,
-  "agenda.vote": IconGavel,
-  "spacecannon.fire": IconFlame,
-  "spacecannon.losses": IconFlame,
-  "invasion.bombard": IconFlame,
-  "invasion.defense": IconFlame,
-  "invasion.establish": IconFlag,
-  "invasion.declare": IconSwords,
-  "combat.end": IconFlag,
-  "setup.faction": IconUser,
-  "setup.home": IconUser,
+const KIND_TONE: Record<ActivityKind, string> = {
+  turn: "var(--gd-gray)",
+  strategy: "var(--gd-purple)",
+  tactical: "var(--gd-blue)",
+  combat: "var(--gd-red)",
+  economy: "var(--gd-cyan)",
+  scoring: "var(--gd-green)",
+  exploration: "var(--gd-teal)",
+  misc: "var(--gd-yellow)",
+  godmode: "var(--gd-orange)",
 };
 
 export function playerName(ctx: ActivityContext, id: string | null): string {
@@ -2080,7 +2026,7 @@ function describeFact(
             {delta} {resolveUnitName(fact.value ?? "")}
             {to && (
               <>
-                {" "}→{" "}
+                {" "}to{" "}
                 <Named kind="system" id={to} name={ctx.systemName(to)} systemText={ctx.systemHint(to)} />
               </>
             )}
@@ -2960,7 +2906,7 @@ function describeFact(
                 via{" "}
                 {via.map((pos, i) => (
                   <span key={`${pos}-${i}`}>
-                    {i > 0 && " → "}
+                    {i > 0 && " to "}
                     <Named kind="system" id={pos} name={ctx.systemName(pos)} systemText={ctx.systemHint(pos)} />
                   </span>
                 ))}
@@ -2999,7 +2945,7 @@ export function describeActivity(
   a: Activity,
   ctx: ActivityContext,
 ): Described {
-  const style = KIND_STYLE[a.kind] ?? KIND_STYLE.misc;
+  const tone = KIND_TONE[a.kind] ?? KIND_TONE.misc;
   const facts: DescribedFact[] = [];
   const factLines: (ReactNode | null)[] = [];
   a.facts.forEach((fact, index) => {
@@ -3008,8 +2954,7 @@ export function describeActivity(
     if (described) facts.push(described);
   });
   return {
-    Icon: ACTION_GLYPH[a.action] ?? style.Icon,
-    tone: style.tone,
+    tone,
     headline: headlineFor(a, ctx, factLines),
     facts,
   };

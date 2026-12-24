@@ -145,12 +145,8 @@ const RecentRow = memo(function RecentRow({
     important && entry.activity.action === "reactions.passed"
       ? { ...described, headline: null }
       : described;
-  const Icon = view.Icon;
   return (
     <li className={styles.item} style={{ "--ek": view.tone } as CSSProperties}>
-      <span className={styles.icon} aria-hidden="true">
-        <Icon size={12} stroke={2.4} />
-      </span>
       <div className={styles.body}>
         <ActivityLine view={view} />
       </div>

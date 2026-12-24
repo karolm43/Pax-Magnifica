@@ -1276,7 +1276,7 @@ def _limits_note_inputs(
             options.append(
                 _option(
                     f"{receiver}|{note}",
-                    f"{note} -> {_player_label(state, registry, receiver)}",
+                    f"{note} to {_player_label(state, registry, receiver)}",
                 )
             )
     if not options:

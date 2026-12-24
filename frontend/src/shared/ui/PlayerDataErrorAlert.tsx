@@ -1,5 +1,4 @@
 import { Alert, type AlertProps } from "@/ds";
-import { IconAlertCircle } from "@tabler/icons-react";
 
 type PlayerDataErrorAlertProps = Omit<
   AlertProps,
@@ -21,7 +20,6 @@ export function PlayerDataErrorAlert({
     <Alert
       color="red"
       title="Error loading player data"
-      icon={<IconAlertCircle />}
       {...alertProps}
     >
       {message}

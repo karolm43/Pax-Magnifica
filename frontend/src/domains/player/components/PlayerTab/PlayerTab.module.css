@@ -137,12 +137,6 @@
   --tone: #fbbf24;
 }
 
-.tipIcon {
-  flex: none;
-  margin-top: 2px;
-  color: var(--tone, #94a3b8);
-}
-
 .ref {
   font-weight: 700;
 }

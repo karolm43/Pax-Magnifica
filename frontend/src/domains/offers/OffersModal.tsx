@@ -273,7 +273,7 @@ function OfferDock({ offer, queued }: { offer: DecisionOffer; queued: number }) 
             </b>
           </p>
           <p className={styles.poolsHint} aria-label="Pools now and after">
-            {POOLS.map(({ key, label }) => `${label} ${before[key]} → ${alloc[key]}`).join(
+            {POOLS.map(({ key, label }) => `${label} ${before[key]} to ${alloc[key]}`).join(
               " · ",
             )}
           </p>

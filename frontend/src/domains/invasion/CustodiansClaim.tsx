@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { IconCheck, IconCrown, IconLock } from "@tabler/icons-react";
+import { IconCheck, IconCrown } from "@tabler/icons-react";
 import { assetUrl } from "@/shared/assets/resolveAsset";
 import { AppModal } from "@/shared/ui/AppModal";
 import {
@@ -92,7 +92,7 @@ export function CustodiansClaim({
         />
         <span className={styles.text}>
           <b>
-            <IconLock size={13} aria-hidden="true" /> Mecatol Rex is sealed by the Custodians
+            Mecatol Rex is sealed by the Custodians
             token
           </b>
           <small>

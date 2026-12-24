@@ -1,7 +1,7 @@
 /*
- * SeatBoard speaker mark (T-0528): the first speaker's home seat carries a
- * crown and says so in its label; without a speaker nobody is crowned.
- * Queried by ARIA role/label.
+ * SeatBoard speaker mark (T-0528): the first speaker's home seat carries the
+ * word "Speaker" beside its hex and says so in its label; without a speaker
+ * nobody is marked. Queried by ARIA role/label.
  */
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
@@ -23,7 +23,7 @@ function slot(seat: number, name: string): SetupSlot {
 const SLOTS = [slot(0, "Anna"), slot(1, "Bob"), slot(2, "Cid")];
 
 describe("SeatBoard", () => {
-  it("marks the speaker's seat with a crown and a Speaker label", () => {
+  it("marks exactly one seat as Speaker", () => {
     render(
       <SeatBoard
         slots={SLOTS}
@@ -33,13 +33,13 @@ describe("SeatBoard", () => {
       />,
     );
 
-    expect(screen.getByText("♛")).toBeTruthy();
     expect(
       screen.getByRole("button", { name: /Seat 2: Bob.*Speaker/ }),
     ).toBeTruthy();
     expect(
       screen.queryByRole("button", { name: /Seat 1: Anna.*Speaker/ }),
     ).toBeNull();
+    expect(screen.getAllByText("Speaker")).toHaveLength(1);
   });
 
   it("draws the milty tile layer on its ring cells (T-0536)", () => {
@@ -94,13 +94,15 @@ describe("SeatBoard", () => {
     );
     const board = screen.getByRole("group", { name: "Seats around the galaxy" });
 
-    // Speaker crown sits on home 301 (position 1), naming the real seat 3.
+    // The speaker seat sits on home 301 (position 1), naming the real seat 3.
     const speaker = within(board).getByRole("button", {
       name: /Position 1 \(Speaker\), taken by seat 3 \(Cid\)/,
     });
     expect(speaker).toBeDisabled();
-    expect(speaker.textContent).toContain("♛");
-    expect(within(board).getAllByText("♛")).toHaveLength(1);
+    expect(speaker.textContent).not.toContain("♛");
+    expect(within(board).queryAllByText("♛")).toHaveLength(0);
+    expect(within(board).getAllByText("Speaker")).toHaveLength(1);
+    expect(speaker.getAttribute("aria-label")).toContain("Speaker");
 
     // Position 3 names seat 1 (index 0), and carries the active ring
     // because seat 1 is the active seat — real indices, not filtered ones.
@@ -124,7 +126,7 @@ describe("SeatBoard", () => {
     expect(board.textContent).not.toContain("click to sit here");
   });
 
-  it("crowns nobody when the speaker is random (null)", () => {
+  it("marks nobody as Speaker when the speaker is random (null)", () => {
     render(
       <SeatBoard
         slots={SLOTS}
@@ -134,6 +136,7 @@ describe("SeatBoard", () => {
       />,
     );
 
+    expect(screen.queryAllByText("Speaker")).toHaveLength(0);
     expect(screen.queryByText("♛")).toBeNull();
     expect(screen.getByRole("button", { name: /Seat 2: Bob/ })).toBeTruthy();
   });

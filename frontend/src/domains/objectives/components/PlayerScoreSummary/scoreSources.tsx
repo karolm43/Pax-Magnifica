@@ -19,7 +19,7 @@ export type ScoreSource = {
 
 const icon = (node: ReactNode) => ({ icon: node });
 
-/** Where a point comes from: its name, its signal colour and the glyph it carries. */
+/** Where a point comes from: its name, its signal colour and the glyph on its token face. */
 export const SCORE_SOURCES: Record<EntryType, ScoreSource> = {
   PO_1: { label: "Stage I objective", tone: "var(--ds-sig-stage1)", glyph: { text: "I" } },
   PO_2: { label: "Stage II objective", tone: "var(--ds-sig-stage2)", glyph: { text: "II" } },

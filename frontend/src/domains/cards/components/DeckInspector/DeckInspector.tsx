@@ -1,7 +1,7 @@
 ﻿import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { useDeckSearchStore } from "@/domains/search/deckSearchStore";
 import { useSettingsStore } from "@/state/appStore";
-import { IconBug, IconFlame, IconStack2 } from "@tabler/icons-react";
+import { IconFlame, IconStack2 } from "@tabler/icons-react";
 import { assetUrl } from "@/shared/assets/resolveAsset";
 import { AppModal } from "@/shared/ui/AppModal";
 import { Cardback } from "@/shared/ui/Cardback/Cardback";
@@ -149,7 +149,7 @@ export function DeckInspector({
             checked={debug}
             onChange={(e) => setDebug(e.target.checked)}
           />
-          <IconBug size={14} aria-hidden="true" /> Deck tools
+          Deck tools
         </label>
       </div>
       {tab === "deck" && (
@@ -207,7 +207,7 @@ export function DeckBack({ spec }: BackProps) {
           className={styles.closedDeck}
           role="img"
           aria-label={`${spec.label} deck, ${pileCount(spec, "deck")} cards left`}
-          title="Deck contents are hidden (Settings → Testing → Look inside decks)"
+          title="Deck contents are hidden (Settings, Testing: Look inside decks)"
         >
           {back}
         </div>
@@ -324,7 +324,7 @@ export function PurgedPile({ specs }: { specs: DeckSpec[] }) {
                 checked={debug}
                 onChange={(e) => setDebug(e.target.checked)}
               />
-              <IconBug size={14} aria-hidden="true" /> Deck tools
+              Deck tools
             </label>
           </div>
           {groups.length > 0 ? (

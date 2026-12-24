@@ -1585,8 +1585,6 @@ export type Agenda = {
     | "riftset"
     | "blue_reverie"
     | "twilights_fall";
-  forEmoji?: string;
-  againstEmoji?: string;
   mapText?: string;
 };
 

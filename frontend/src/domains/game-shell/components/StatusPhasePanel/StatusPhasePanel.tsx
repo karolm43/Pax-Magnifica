@@ -1,10 +1,7 @@
 import { useMemo, useRef, useState, type CSSProperties } from "react";
 import { useParams } from "react-router-dom";
 import {
-  IconAlertTriangle,
   IconCheck,
-  IconHourglass,
-  IconTrophy,
 } from "@tabler/icons-react";
 import { DEFAULT_GAME_ID } from "@/config";
 import { Tooltip, buttonClass } from "@/ds";
@@ -199,7 +196,6 @@ export function StatusPhasePanel() {
       <div ref={wellRef} className={styles.well}>
         {winner && (
           <p className={styles.winner}>
-            <IconTrophy size={18} aria-hidden="true" />
             <span>
               Game over — <b>{getPlayerFactionDisplayName(winner)}</b> wins.{" "}
               {reasonText(gameState, webData?.vpsToWin ?? 0, webData?.gameRound ?? 0)}
@@ -443,7 +439,6 @@ function WaitingFor({
 }) {
   return (
     <p className={styles.waiting} role="status">
-      <IconHourglass size={14} aria-hidden="true" />
       <span>Waiting for</span>
       {ids.map((id) => (
         <PlayerTag key={id} playerId={id} size={14} fallback={nameOf(id)} />
@@ -468,7 +463,6 @@ function ExcessNotice({
     <>
       {waiting.length > 0 && (
         <div className={styles.warn} role="status" aria-label="Action card draw waiting">
-          <IconAlertTriangle size={15} aria-hidden="true" />
           <div>
             <b>Action card deck ran out</b>
             <span>
@@ -487,7 +481,6 @@ function ExcessNotice({
       )}
       {entries.length > 0 && (
     <div className={styles.warn} role="status">
-      <IconAlertTriangle size={15} aria-hidden="true" />
       <div>
         <b>Fleet pool exceeded</b>
         {entries.map(([playerId, systems]) => (
@@ -629,7 +622,6 @@ export function ScoreStep({
         </h4>
         {!homeOk && (
           <p className={styles.warnLine}>
-            <IconAlertTriangle size={14} aria-hidden="true" />
             You do not control every planet in your home system — public objectives are locked.
           </p>
         )}

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import type { LobbyChatLine } from "@/domains/setup/room/useLobbyChat";
 import { createPortal } from "react-dom";
-import { IconLock, IconMessageCircle, IconMinus, IconSend } from "@tabler/icons-react";
+import { IconMessageCircle, IconMinus, IconSend } from "@tabler/icons-react";
 import { useBoardEditor, useActivityFeed, useChat, type ChatMessage } from "@/api/useBoardEditor";
 import { useNetworkMe } from "@/domains/network/useNetworkMe";
 import { humanHandOwners } from "@/domains/offers/handReactions";
@@ -99,7 +99,6 @@ function Line({ m, me }: { m: ChatMessage; me: string | null }) {
         <PlayerTag playerId={m.sender} size={14} />
         {m.whisper && m.to && (
           <span className={styles.whisperTo}>
-            <IconLock size={11} aria-hidden="true" />
             {m.text == null ? "whispers to" : "to"}
             <PlayerTag playerId={m.to} size={14} />
           </span>
@@ -222,7 +221,6 @@ export function ChatPanel() {
         onDoubleClick={drag.reset}
         title={PANEL_DRAG_TOOLTIP}
       >
-        <IconMessageCircle size={15} aria-hidden="true" />
         <span className={`${hud.plateTitle} ${styles.title}`}>Chat</span>
         <button
           type="button"
@@ -275,7 +273,7 @@ export function ChatPanel() {
           </div>
           {target && (
             <div className={styles.whisperHint}>
-              <IconLock size={11} aria-hidden="true" /> Whisper to{" "}
+              Whisper to{" "}
               <PlayerTag playerId={target.discordId} size={13} /> — others see only that you
               whisper.
             </div>
@@ -361,7 +359,6 @@ export function LobbyChatPanel({
   return (
     <section className={styles.lobbyPanel} aria-label="Lobby chat">
       <header className={styles.lobbyHead}>
-        <IconMessageCircle size={15} aria-hidden="true" />
         <span className={styles.title}>Chat</span>
       </header>
       <ol className={styles.list} ref={listRef} aria-live="polite">

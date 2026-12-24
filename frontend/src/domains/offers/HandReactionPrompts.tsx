@@ -1,5 +1,4 @@
 import { useEffect, useMemo, type ReactNode } from "react";
-import { IconHourglassHigh, IconHourglassOff } from "@tabler/icons-react";
 import { usePlayerHand } from "@/domains/game-shell/components/SecretHand/usePlayerHand";
 import { postReactionPrefs, useActionCardPlayability } from "@/api/useActionCard";
 import { useGameData } from "@/state/useGameContext";
@@ -122,7 +121,6 @@ export function HandReactionRows({
               ariaLabel={`Window open now: ${name}`}
               hint="This window closes when the game moves on - play the card before the next step"
               tone="window"
-              icon={<IconHourglassHigh size={16} aria-hidden="true" />}
               kind={
                 <>
                   Window open now · {kind}
@@ -155,7 +153,6 @@ export function HandReactionRows({
           key={`closed:${r.key}`}
           ariaLabel={`Window closed: ${r.name}`}
           tone="closed"
-          icon={<IconHourglassOff size={16} aria-hidden="true" />}
           kind={
             <>
               Window closed · {r.tab === "notes" ? "Promissory note" : "Action card"}

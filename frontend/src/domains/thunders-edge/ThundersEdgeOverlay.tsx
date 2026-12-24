@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { useParams } from "react-router-dom";
-import { IconTarget } from "@tabler/icons-react";
 import { DEFAULT_GAME_ID } from "@/config";
 import { useGameState } from "@/api/useGameState";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
@@ -48,7 +47,7 @@ function IngressDock({ view }: { view: ThundersEdgeView }) {
   return (
     <PromptDock label="Ingress tokens">
       <Hint>
-        <IconTarget size={14} aria-hidden="true" /> <b>The Fracture is in play.</b>{" "}
+        <b>The Fracture is in play.</b>{" "}
         {owner && (
           <>
             <CircularFactionIcon faction={owner} size={16} /> {look(owner).name}{" "}
@@ -105,7 +104,6 @@ function PlacementDock({ view }: { view: ThundersEdgeView }) {
   return (
     <PromptDock label="Thunder's Edge">
       <Hint>
-        <IconTarget size={14} aria-hidden="true" />{" "}
         {placer && (
           <>
             <CircularFactionIcon faction={placer} size={16} /> <b>{look(placer).name}</b>

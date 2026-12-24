@@ -162,10 +162,6 @@
   opacity: 0.55;
 }
 
-.slotEmpty svg {
-  opacity: 0.7;
-}
-
 /*
  * Karta w slocie: wrapper z poświatą (::before) + wewnętrzny .cardInner, który
  * unosi się i powiększa na hover (BEZ żadnej rotacji). Karta wypełnia slot.
@@ -516,11 +512,6 @@
   box-shadow: inset 2px 0 0 var(--ds-accent);
 }
 
-.tacticalLive svg {
-  flex: none;
-  color: var(--ds-accent-ink);
-}
-
 /*
  * PODPOWIEDŹ = mały „chip" informacyjny: ikona + tekst w subtelnym, zaokrąglonym
  * tle. Tekst ZAWIJA się w szerokości panelu (word-wrap), więc nie rozpycha boxa.
@@ -551,12 +542,6 @@
 /* Wariant OK/akcja — „oddaj turę" (zielony akcent). */
 .hintPassed {
   --chip: var(--ds-sig-bio);
-}
-
-.hint svg,
-.hintPassed svg {
-  flex: none;
-  color: rgb(var(--chip));
 }
 
 .hintPassed {

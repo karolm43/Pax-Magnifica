@@ -19,7 +19,6 @@
  */
 
 import type { Ref } from "react";
-import { IconAlertTriangle, IconInfoCircle } from "@tabler/icons-react";
 import { Alert, Box, ScrollArea, Stack, Text, Title } from "@/ds";
 import { MarkdownView } from "@/domains/rules/components/MarkdownView";
 import type { TopicContent } from "@/domains/rules/types";
@@ -69,7 +68,6 @@ export function TopicContentPanel({
         <Alert
           color="yellow"
           title="Topic not found"
-          icon={<IconAlertTriangle size={18} aria-hidden="true" />}
         >
           The requested topic does not exist in the local rules dump. Select a topic from the index.
         </Alert>
@@ -79,7 +77,6 @@ export function TopicContentPanel({
         <Alert
           color="red"
           title="Content load error"
-          icon={<IconAlertTriangle size={18} aria-hidden="true" />}
         >
           Failed to load the topic content. Try again or select another topic.
         </Alert>
@@ -109,7 +106,6 @@ export function TopicContentPanel({
         {showNotesBanner ? (
           <Alert
             color="blue"
-            icon={<IconInfoCircle size={18} aria-hidden="true" />}
           >
             These are clarification notes (edge cases and rule interactions), not the full
             text of the faction or component — click a highlighted name to see its card.

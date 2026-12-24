@@ -3,9 +3,7 @@ import {
   IconArrowsExchange,
   IconBolt,
   IconCompass,
-  IconCrosshair,
   IconHandStop,
-  IconInfoCircle,
   IconPlayerPlayFilled,
   IconPlayerTrackNextFilled,
   IconSparkles,
@@ -195,7 +193,6 @@ export function TurnControls() {
           ) : (
             <div className={styles.slot}>
               <div className={styles.slotEmpty}>
-                <IconBolt size={18} aria-hidden="true" />
                 <span>
                   {isStrategy ? "Pick a Strategy Card" : "Strategy Card"}
                 </span>
@@ -252,7 +249,6 @@ export function TurnControls() {
                   className={styles.tacticalLive}
                   title="Tactical action in progress — resolve the steps in the tactical panel"
                 >
-                  <IconCrosshair size={16} aria-hidden="true" />
                   <span>Tactical action in progress</span>
                 </div>
               ) : (
@@ -462,13 +458,11 @@ export function TurnControls() {
           <div className={styles.hintSlot}>
             {!isAction ? (
               <p className={styles.hint}>
-                <IconInfoCircle size={13} aria-hidden="true" />
                 <span>{`Turn - ${t.turnPlayerName}`}</span>
               </p>
             ) : (
               turnHint && (
                 <p className={turnHint.ok ? styles.hintPassed : styles.hint}>
-                  <IconInfoCircle size={13} aria-hidden="true" />
                   <span>{turnHint.text}</span>
                 </p>
               )

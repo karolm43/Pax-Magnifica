@@ -89,7 +89,7 @@ describe("ActivationConfirm", () => {
     expect(box).not.toBeNull();
     expect(box).toHaveAttribute("data-side", "below");
     expect(box).toHaveTextContent("Saudor (NE3c)");
-    expect(within(box!).getByRole("img", { name: "Costs 1 tactic token: 3 to 2" })).toHaveTextContent("3 → 2");
+    expect(within(box!).getByRole("img", { name: "Costs 1 tactic token: 3 to 2" })).toHaveTextContent("3 to 2");
     const buttons = within(box!).getAllByRole("button");
     expect(buttons).toHaveLength(2);
     expect(buttons[0]).toHaveAccessibleName("Activate");

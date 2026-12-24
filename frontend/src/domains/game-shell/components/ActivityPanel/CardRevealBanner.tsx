@@ -64,11 +64,7 @@ export function CardRevealPanel({
   return (
     <section className={classes.panel} data-card-reveal role="region" aria-label="Revealed cards">
       <header className={classes.head}>
-        {who?.faction ? (
-          <CircularFactionIcon faction={who.faction} size={28} />
-        ) : (
-          <IconCards size={22} aria-hidden="true" />
-        )}
+        {who?.faction && <CircularFactionIcon faction={who.faction} size={28} />}
         <h4 className={classes.title}>
           {whoName} revealed {count} card{count === 1 ? "" : "s"}
           {reveal.source && <small> — {reveal.source}</small>}

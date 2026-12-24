@@ -2,8 +2,6 @@ import { useCallback, useRef, useState, type CSSProperties } from "react";
 import {
   IconArrowsExchange,
   IconCheck,
-  IconCircleFilled,
-  IconCoins,
   IconDoorExit,
   IconRefresh,
 } from "@tabler/icons-react";
@@ -133,7 +131,7 @@ function SeatHeader({
       <PlayerTag playerId={player.discordId} size={22} />
       {ready ? (
         <b className={styles.readyBadge}>
-          <IconCheck size={12} aria-hidden="true" /> Ready
+          Ready
         </b>
       ) : (
         <span className={styles.notReady}>not ready</span>
@@ -375,7 +373,6 @@ export function TradingTable({
     >
       {table.prefilled && (
         <p className={styles.notice}>
-          <IconRefresh size={14} aria-hidden="true" />
           Your Trade deal, filled in after replenishing. It is not binding — both of you
           still confirm with Ready.
         </p>
@@ -418,7 +415,6 @@ export function TradingTable({
               {mine.wash != null && (
                 <Stepper
                   label="Wash discount"
-                  icon={<IconCoins size={15} aria-hidden="true" />}
                   value={mine.wash}
                   max={9}
                   hint={`they give ${mine.wash} trade good${mine.wash === 1 ? "" : "s"} less`}
@@ -432,7 +428,6 @@ export function TradingTable({
             <>
               <Stepper
                 label="Trade goods"
-                icon={<IconCoins size={15} aria-hidden="true" />}
                 value={mine.tradeGoods}
                 max={Math.max(me.tg, mine.tradeGoods)}
                 disabled={locked}
@@ -440,7 +435,6 @@ export function TradingTable({
               />
               <Stepper
                 label="Commodities"
-                icon={<IconCoins size={15} aria-hidden="true" />}
                 value={mine.commodities}
                 max={Math.max(me.commodities, mine.commodities)}
                 disabled={locked}
@@ -633,7 +627,6 @@ export function TradingTable({
             </span>
             <Stepper
               label="Promised TG"
-              icon={<IconCoins size={15} aria-hidden="true" />}
               value={mine.promisedTg ?? 0}
               max={20}
               disabled={locked}
@@ -641,7 +634,6 @@ export function TradingTable({
             />
             <Stepper
               label="Promised commodities"
-              icon={<IconCoins size={15} aria-hidden="true" />}
               value={mine.promisedCommodities ?? 0}
               max={20}
               disabled={locked}
@@ -650,7 +642,6 @@ export function TradingTable({
           </div>
           <Stepper
             label="Debt tokens"
-            icon={<IconCircleFilled size={13} aria-hidden="true" />}
             value={mine.debtTokens ?? 0}
             max={20}
             hint="your tokens as a promise (table custom)"
@@ -712,7 +703,6 @@ export function TradingTable({
               <>
                 <Stepper
                   label="Their trade goods"
-                  icon={<IconCoins size={15} aria-hidden="true" />}
                   value={theirs.tradeGoods}
                   max={Math.max(partner.tg ?? 0, theirs.tradeGoods)}
                   hint={`they have ${partner.tg ?? 0}`}
@@ -721,7 +711,6 @@ export function TradingTable({
                 />
                 <Stepper
                   label="Their commodities"
-                  icon={<IconCoins size={15} aria-hidden="true" />}
                   value={theirs.commodities}
                   max={Math.max(partner.commodities ?? 0, theirs.commodities)}
                   hint={`they have ${partner.commodities ?? 0}`}
@@ -736,7 +725,6 @@ export function TradingTable({
               </span>
               <Stepper
                 label="Their promised TG"
-                icon={<IconCoins size={15} aria-hidden="true" />}
                 value={theirs.promisedTg ?? 0}
                 max={20}
                 disabled={locked}
@@ -744,7 +732,6 @@ export function TradingTable({
               />
               <Stepper
                 label="Their promised commodities"
-                icon={<IconCoins size={15} aria-hidden="true" />}
                 value={theirs.promisedCommodities ?? 0}
                 max={20}
                 disabled={locked}

@@ -229,13 +229,6 @@
   color: var(--ds-cta-hi);
 }
 
-.speakerCrown {
-  margin-right: 6px;
-  font-size: 1.05em;
-  color: var(--ds-cta-hi);
-  text-shadow: 0 1px 3px rgb(0 0 0 / 0.8);
-}
-
 .positionName {
   font-family: var(--ds-font-display);
   font-size: var(--ds-fz-md);

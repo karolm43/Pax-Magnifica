@@ -4,7 +4,6 @@
 // portretu bohatera. Kliknięcie miejsca filtruje osiągnięcia do tego gracza.
 
 import { useMemo, useState, type CSSProperties } from "react";
-import { IconCrown } from "@tabler/icons-react";
 import type { FactionInfo } from "@/api/useNewGame";
 import { portraitCandidates } from "@/domains/setup/FactionBackdrop";
 import type { PlayerSummary } from "./gameStats";
@@ -94,7 +93,6 @@ export function Podium({
               />
               <div className={styles.plinth}>
                 <span className={styles.rank} aria-hidden>
-                  {i === 0 ? <IconCrown size={26} stroke={1.6} /> : null}
                   {i + 1}
                 </span>
                 <span className={styles.name}>

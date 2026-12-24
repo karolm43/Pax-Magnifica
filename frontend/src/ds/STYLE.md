@@ -57,6 +57,19 @@ not window backgrounds. Blue in the controls means keyboard focus, not selection
   **Rendered floor: `--text-micro` (12 px).** Scale art, never reading text. At low zoom use
   upright screen-space labels and a full-size inspector, not miniature rules on tilted cards.
 
+## Icons and text
+
+- The game reads as clean text: no icon, emoji, pictogram or arrow inside or before a label,
+  heading, sentence, list row or log line. Icons stay on controls (buttons, tabs, menu items,
+  the tick on a chosen option) and as game symbols that ARE the value (a number beside a trade
+  good, a faction emblem, a unit sprite, a token face). Large empty-state art stays.
+- A meaning carried only by an icon moves into words, also for a screen reader ("Speaker" for a
+  crown, "Fleet pool full" for a triangle). Do not put a dot, bar or other mark where the icon
+  was; tone may stay as text colour. An arrow between two values or places becomes a word
+  ("from 3 to 2", "Jord to Mecatol Rex").
+- Guard: `frontend/src/styles/noPictograms.test.ts` fails on pictogram characters in rendered
+  strings, JSX text and CSS `content:`; control glyphs are listed there with a reason.
+
 ## Controls and interruptions
 
 - `Button`: primary `--ds-btn-h-lg`, `--ds-btn-radius`, `--ds-cta-ink` on `--ds-cta`

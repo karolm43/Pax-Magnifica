@@ -49,12 +49,6 @@
   animation: fadeOut 320ms var(--ds-ease-standard) forwards;
 }
 
-.icon {
-  flex: none;
-  display: inline-flex;
-  color: rgb(var(--accent) / 0.95);
-}
-
 .text {
   display: flex;
   flex-direction: column;

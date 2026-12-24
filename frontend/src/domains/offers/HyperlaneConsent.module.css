@@ -46,12 +46,6 @@
   color: var(--ds-ink-hi);
 }
 
-.pin {
-  flex: none;
-  align-self: center;
-  color: rgb(var(--lane) / 0.85);
-}
-
 .pos {
   font-family: var(--ds-font-data);
   font-weight: 700;

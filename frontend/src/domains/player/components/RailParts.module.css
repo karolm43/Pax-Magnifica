@@ -36,11 +36,6 @@
   color: var(--ds-ink-lo);
 }
 
-.nbrs svg {
-  flex: none;
-  margin-right: 3px;
-}
-
 .nbrs img {
   flex: none;
   width: 20px;

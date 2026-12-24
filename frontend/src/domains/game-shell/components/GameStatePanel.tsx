@@ -9,16 +9,12 @@ import { useParams } from "react-router-dom";
 import { Button, Collapse, Group, Stack, Text, UnstyledButton, buttonClass } from "@/ds";
 import { AppModal } from "@/shared/ui/AppModal";
 import {
-  IconArrowsMove,
   IconBolt,
   IconChevronDown,
   IconClockHour4,
   IconGripVertical,
   IconLayoutGrid,
-  IconSparkles,
-  IconSwords,
   IconTarget,
-  IconTrophy,
 } from "@tabler/icons-react";
 import { useDraggablePanel } from "@/hooks/useDraggablePanel";
 import { PANEL_DRAG_TOOLTIP } from "@/shared/ui/panelDragTooltip";
@@ -372,19 +368,17 @@ function NowCallout({
   player,
   name,
   detail,
-  icon,
 }: {
   player: PlayerData | undefined;
   name: string;
   detail: ReactNode;
-  icon?: ReactNode;
 }) {
   return (
     <div
       className={styles.now}
       style={toneStyle({ "--pc": playerTone(player?.color) })}
     >
-      {icon ?? <FactionMark player={player} size={26} />}
+      <FactionMark player={player} size={26} />
       <span className={styles.nowText}>
         <b className={styles.nowName}>{name}</b>
         <small className={styles.nowDetail}>{detail}</small>
@@ -527,7 +521,6 @@ function CombatSection({
   return (
     <div className={styles.section}>
       <span className={styles.label}>
-        <IconSwords size={11} aria-hidden="true" />
         Combat{location ? ` · ${location}` : ""}
         {combat.unitHolder ? ` · ${combat.unitHolder}` : ""}
         {combat.round !== null ? ` · round ${combat.round}` : ""}
@@ -567,11 +560,6 @@ function WinnerCallout({
       player={player}
       name={`${playerNameForColor(playerData, winner)} wins`}
       detail="Victory points reached"
-      icon={
-        <span className={styles.trophy}>
-          <IconTrophy size={16} aria-hidden="true" />
-        </span>
-      }
     />
   );
 }
@@ -594,7 +582,6 @@ export function GalacticEventChip({ event }: { event: string }) {
         aria-label={`Active galactic event: ${name}`}
         title="Its rules apply to every player while the event is in play"
       >
-        <IconSparkles size={12} aria-hidden="true" />
         <span className={styles.label}>Galactic event</span>
         <b>{name}</b>
       </span>
@@ -961,7 +948,6 @@ function StrategyCardStatus({
   return (
     <div className={styles.scStatus}>
       <span className={styles.label}>
-        <IconBolt size={11} aria-hidden="true" />
         Your Strategy Card
       </span>
       <div className={styles.scStatusCards}>
@@ -1046,7 +1032,6 @@ function ActionPhasePanel({
   return (
     <div className={styles.section}>
       <span className={styles.label}>
-        <IconArrowsMove size={11} aria-hidden="true" />
         Action type
       </span>
 

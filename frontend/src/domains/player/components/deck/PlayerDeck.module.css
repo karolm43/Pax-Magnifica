@@ -125,11 +125,6 @@
   white-space: nowrap;
 }
 
-.lhLead::before {
-  content: "▲";
-  font-size: var(--text-data);
-  color: rgb(var(--ds-sig-ok));
-}
 
 .lhLead img {
   width: 15px;

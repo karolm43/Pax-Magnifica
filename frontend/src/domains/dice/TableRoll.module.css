@@ -27,11 +27,6 @@
   box-shadow: 0 10px 34px rgb(0 0 0 / 0.55), 0 0 22px rgb(251 191 36 / 0.3);
 }
 
-.icon {
-  display: grid;
-  place-items: center;
-  color: #fbbf24;
-}
 
 .text {
   display: grid;

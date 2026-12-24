@@ -4,7 +4,6 @@ import {
   IconBuildingFactory2,
   IconCheck,
   IconHammer,
-  IconTarget,
 } from "@tabler/icons-react";
 import { useMapTargets } from "../mapPick";
 import { Button } from "@/ds";
@@ -140,7 +139,7 @@ function StructurePicker({
   if (value == null) {
     return (
       <Hint>
-        <IconTarget size={14} aria-hidden="true" /> <b>Click a highlighted planet</b> on the map
+        <b>Click a highlighted planet</b> on the map
         to place the structure there.
       </Hint>
     );
@@ -164,7 +163,7 @@ function StructurePicker({
       {pickingSource ? (
         <>
           <Hint>
-            <IconTarget size={14} aria-hidden="true" /> No{" "}
+            No{" "}
             {STRUCTURE_LABEL[sourceKey(value.structure)] ?? value.structure}{" "}
             left in your reinforcements -{" "}
             {spaceSystems.length > 0 && planetSources.length > 0 ? (

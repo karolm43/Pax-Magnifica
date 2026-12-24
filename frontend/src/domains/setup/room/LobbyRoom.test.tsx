@@ -1323,7 +1323,7 @@ describe("LobbyRoom", () => {
       name: /Position 1 \(Speaker\), taken by seat 3/,
     });
     expect(speakerHome).toBeDisabled();
-    expect(speakerHome.textContent).toContain("♛");
+    expect(speakerHome.textContent).not.toContain("♛"); // Speaker is a word in the name (T-0876)
     expect(board.getByRole("button", { name: /Position 3, taken by seat 1/ })).toBeDisabled();
 
     const freeHome = board.getByRole("button", { name: /Pick position 2/ });

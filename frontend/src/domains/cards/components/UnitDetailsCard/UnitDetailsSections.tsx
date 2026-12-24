@@ -1,6 +1,5 @@
 import { Fragment, type ReactNode } from "react";
 import { Box, Text, Stack, Group, Image } from "@/ds";
-import { IconArrowRight } from "@tabler/icons-react";
 import { assetUrl } from "@/shared/assets/resolveAsset";
 import { TimingText } from "@/shared/rulesText/TimingText";
 import { TECH_PREREQ_ICON } from "@/entities/lookup/tech";
@@ -386,7 +385,6 @@ export function UpgradeSection({ upgrade }: { upgrade: UpgradeInfo | null }) {
           <Text className={styles.sectionTitle}>
             Upgrades to
           </Text>
-          <IconArrowRight size={12} color="var(--ds-gray-6)" />
           <Text size="sm" fw={600} c="gray.4">
             {upgradeUnit.name}
           </Text>

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointer
 import { createPortal } from "react-dom";
 import { useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { IconBolt, IconChevronDown, IconChevronUp, IconX } from "@tabler/icons-react";
+import { IconChevronDown, IconChevronUp, IconX } from "@tabler/icons-react";
 import { playUi } from "@/shared/audio/uiSounds";
 import { DecisionFrame } from "@/shared/ui/DecisionFrame";
 import { fetchJson } from "@/api/fetchJson";
@@ -316,7 +316,6 @@ export function DecisionCenter() {
                   <DecisionFrame
                     key={promptKey(row)}
                     ariaLabel={`Available now: ${row.name}`}
-                    icon={<IconBolt size={16} aria-hidden="true" />}
                     kind={
                       <>
                         Available now · {KIND_LABEL[row.kind]}
@@ -410,7 +409,6 @@ function StandingChip({
         onDoubleClick={onDragReset}
         title="Drag to move · double-click resets position"
       >
-        <IconBolt size={14} aria-hidden="true" className={styles.icon} />
         <button
           type="button"
           data-no-drag

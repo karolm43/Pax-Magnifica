@@ -103,7 +103,6 @@ const Row = memo(function Row({
 }) {
   const a = entry.activity;
   const view = describeActivity(a, ctx);
-  const Icon = view.Icon;
   const timestamp = entry.created_at === null ? null : entry.created_at * 1000;
   return (
     <div
@@ -114,9 +113,6 @@ const Row = memo(function Row({
       style={toneStyle(view.tone)}
       title={timestamp !== null ? formatAbsoluteTime(timestamp) : undefined}
     >
-      <span className={classes.kind} aria-hidden="true">
-        <Icon size={15} stroke={2.2} />
-      </span>
       <div className={classes.body}>
         <ActivityLine view={view} />
       </div>
