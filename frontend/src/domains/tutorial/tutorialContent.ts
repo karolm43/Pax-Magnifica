@@ -79,11 +79,11 @@ export const CHAPTERS: Chapter[] = [
   {
     id: "tabs",
     title: "Pages and panels",
-    intro: "The pages at the top right show the same game in five ways. The menu next to them holds the tools.",
+    intro: "The pages at the top right show the same game in four ways. The menu next to them holds the tools.",
     points: [
       "Map: the board, with the objectives and every player's area under it.",
-      "Objectives: the victory point track, public objectives, everyone's points and the laws in play.",
-      "General: seats, Strategy Cards nobody picked, decks and discard piles, laws, and all common technologies with their owners.",
+      "Objectives: the race for points, every objective with everyone's progress, and where each player's points come from.",
+      "Objectives also has the laws, the Strategy Cards nobody holds, and the decks with their discard piles.",
       "Player: one player's faction sheet, leaders, command tokens and cards, followed by the advisor. It opens on you; the row at the top shows the others.",
       "Players: all players next to each other.",
       "Search: finds planets, units, technologies and cards by name and takes you to them.",

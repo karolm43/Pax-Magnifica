@@ -10,6 +10,13 @@ export function getSeatOrder(playerData: PlayerData[]) {
   return filterPlayersWithAssignedFaction(playerData);
 }
 
+const firstCard = (player: PlayerData) => Math.min(...(player.scs?.length ? player.scs : [99]));
+
+/** Seated players by initiative, as in the left column of the game screen. */
+export function getTurnOrder(playerData: PlayerData[]) {
+  return [...getSeatOrder(playerData)].sort((a, b) => firstCard(a) - firstCard(b));
+}
+
 /** Faction names in seat order. */
 export function useOrderedFactions(playerData: PlayerData[]) {
   return getSeatOrder(playerData).map((player) => player.faction);

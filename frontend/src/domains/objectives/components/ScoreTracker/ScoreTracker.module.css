@@ -173,36 +173,3 @@
 .mini .square[data-win] .num {
   color: rgb(var(--ds-sig-relic));
 }
-
-/* Phone: spaces are narrow, so seats on one space stack upward instead. */
-@container scoreboard (max-width: 640px) {
-  .track {
-    --tok: 18px;
-    grid-template-columns: repeat(var(--squares, 11), minmax(0, 1fr));
-  }
-
-  .square {
-    grid-template-columns: none;
-    align-items: start;
-    height: auto;
-    min-height: 56px;
-    padding: 4px 2px;
-    justify-items: center;
-    gap: 3px;
-  }
-
-  .num {
-    font-size: 16px;
-  }
-
-  .tokens {
-    flex-direction: column;
-  }
-
-  .square[data-crowd] .token + .token,
-  .token + .token {
-    margin-left: 0;
-    margin-top: -5px;
-  }
-
-}

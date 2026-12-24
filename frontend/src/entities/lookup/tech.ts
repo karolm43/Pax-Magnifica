@@ -9,6 +9,20 @@ export const getTechData = (techId: string): Tech | undefined => {
   return withVariant("technologies", techId, techsMap.get(techId));
 };
 
+/** Newer errata win (codex4 over codex1 over base); an expansion's own cards are no errata. */
+const PRINTING: Record<string, number> = { base: 0, pok: 1, thunders_edge: 1, codex1: 2, codex2: 3, codex3: 4, codex4: 5 };
+
+/** One card per name: the errata marks (Omega) are left out and the newest printing stays, as in the engine's pool. */
+export function newestPrintings(list: readonly Tech[]): Tech[] {
+  const best = new Map<string, Tech>();
+  for (const tech of list) {
+    const key = `${tech.faction ?? ""}|${tech.name.replace(/\u03a9+/g, "").trim().toLowerCase()}`;
+    const current = best.get(key);
+    if (!current || (PRINTING[tech.source] ?? 1) > (PRINTING[current.source] ?? 1)) best.set(key, tech);
+  }
+  return [...best.values()];
+}
+
 export const getTechTier = (requirements?: string): number => {
   if (!requirements) return 0;
 

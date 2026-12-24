@@ -243,7 +243,7 @@ export const TOUR_CHAPTERS: TourChapter[] = [
   {
     id: "cards",
     title: "Cards",
-    summary: "Read and play the cards in your hand.",
+    summary: "Read and play the cards in your hand, see every technology.",
     steps: [
       {
         id: "hand",
@@ -276,17 +276,23 @@ export const TOUR_CHAPTERS: TourChapter[] = [
         title: "Promissory notes",
         body: "Give your own notes to other players in a transaction. A note works for the player who received it, never for its owner.",
       },
+      {
+        id: "techs",
+        target: T.techTable,
+        title: "Technologies",
+        body: "Every technology in the game and who has it, from any page. Click one to read its card. A grey emblem with a line through it is an exhausted copy.",
+      },
     ],
   },
   {
     id: "tabs",
     title: "The pages",
-    summary: "Objectives, General, Player and Players.",
+    summary: "Objectives, Player and Players.",
     steps: [
       {
         id: "tabs",
         target: T.mainTabs,
-        title: "Five pages",
+        title: "Four pages",
         body: "Map is the table. The other pages show the same game sorted by topic, and you can open them at any time.",
       },
       {
@@ -294,14 +300,14 @@ export const TOUR_CHAPTERS: TourChapter[] = [
         target: T.objectivesTab,
         place: "objectives",
         title: "Objectives",
-        body: "The victory point track, the public objectives with everyone's progress, where each player's points come from, and the laws in play. The same lies under the board: press G on the map.",
+        body: "The race for points on the left, and on the right every objective with everyone's progress and where each player's points come from. The same lies under the board: press G on the map.",
       },
       {
-        id: "general",
-        target: T.generalTab,
-        place: "general",
-        title: "General",
-        body: "The seats, the Strategy Cards nobody picked, the decks, the laws, and every common technology with its owners. Click a discard pile to see the cards in it.",
+        id: "decks",
+        target: T.tableDecks,
+        place: "objectives",
+        title: "Decks and discard piles",
+        body: "How many cards every deck still has, with its discard pile under it. Click a discard pile to see the cards in it. Above them lie the laws and the Strategy Cards nobody holds.",
       },
       {
         id: "sheet",
@@ -467,9 +473,9 @@ export const TOUR_CHAPTERS: TourChapter[] = [
       },
       {
         id: "laws",
-        target: [T.objectives, T.generalTab],
+        target: [T.objectives, T.objectivesTab],
         title: "The laws in play",
-        body: "Laws stay in play and change the rules for everyone. They are listed with the objectives (press G) and on the General tab.",
+        body: "Laws stay in play and change the rules for everyone. They are listed with the objectives (press G) and on the Objectives page.",
       },
       {
         id: "card",

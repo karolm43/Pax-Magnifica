@@ -1,4 +1,4 @@
-﻿import type { GameData } from "@/entities/game/types";
+import type { GameData } from "@/entities/game/types";
 import type { PlayerData } from "@/entities/data/types";
 import { getPlanetData } from "@/entities/lookup/planets";
 import { getTechData } from "@/entities/lookup/tech";
@@ -29,6 +29,7 @@ import {
   type PileTab,
 } from "@/domains/cards/model/deckPiles";
 
+import { tableTechs } from "@/domains/technology/tableTechs";
 import { buildCategoryEntries } from "./searchCategories";
 import { normalizeSearchText, toTerms } from "./searchText";
 
@@ -57,8 +58,8 @@ export type SearchEntry = {
   targets: SearchKey[];
   /** Only the board's copies of the targets count, e.g. units: a planet card says nothing about them. */
   boardOnly?: boolean;
-  /** Wynik to karta z talii: wybór otwiera tę talię (na zakładce) w zakładce General. */
-  deck?: { id: string | null; tab?: PileTab };
+  /** A card of a deck: choosing it opens that deck (on this pile) on the Objectives page. */
+  deck?: { id: string; tab?: PileTab };
 };
 
 export const SEARCH_KIND_LABELS: Record<EntryKind, string> = {
@@ -167,8 +168,7 @@ export function buildSearchIndex(
 
   addPlanets(builder, gameData, players, factionNames);
   addSystems(builder, gameData);
-  /* Przed zasobami graczy: wpis techu z katalogu ma pierwszeństwo (otwiera General). */
-  addGeneralTechs(builder, gameData);
+  addTechs(builder, players);
   players.forEach((player) => addPlayerHoldings(builder, gameData, player));
   addPublicCards(builder, gameData);
   addStrategyCards(builder, gameData, factionNames);
@@ -259,17 +259,7 @@ function addPlayerHoldings(
     [factionName, player.faction, getTableName(player), player.color],
   );
 
-  player.techs.forEach((techId) => {
-    const tech = getTechData(techId);
-    if (!tech) return;
-    const key = searchKey("tech", techId);
-    builder.add({ key, kind: "tech", label: tech.name, detail: "" }, [
-      tech.name,
-      tech.shortName,
-      techId,
-    ]);
-    builder.owners(key, player.faction);
-  });
+  player.techs.forEach((techId) => builder.owners(searchKey("tech", techId), player.faction));
 
   player.relics.forEach((relicId) => {
     const relic = getRelicData(relicId);
@@ -406,25 +396,19 @@ function addDeckCards(builder: IndexBuilder, gameData: GameData, browseDecks: bo
   );
 }
 
-/**
- * Technologie ogólne z katalogu w zakładce General (także te, których nikt jeszcze
- * nie ma). Wybór pokazuje zakładkę General, gdzie leży katalog.
- */
-function addGeneralTechs(builder: IndexBuilder, gameData: GameData) {
-  (gameData.cardPool?.technologyDeck ?? []).forEach((techId) => {
-    const tech = getTechData(techId);
-    if (!tech || tech.faction) return;
+/** Every technology of the game, also the ones nobody has; choosing one opens the whole table's technologies on it. */
+function addTechs(builder: IndexBuilder, players: PlayerData[]) {
+  tableTechs(players).forEach((tech) =>
     builder.add(
       {
-        key: searchKey("tech", techId),
+        key: searchKey("tech", tech.id),
         kind: "tech",
         label: tech.name,
-        detail: "",
-        deck: { id: null },
+        detail: tech.owners.length > 0 ? "" : "Nobody has it",
       },
-      [tech.name, tech.shortName, techId],
-    );
-  });
+      [tech.name, getTechData(tech.id)?.shortName, tech.id],
+    ),
+  );
 }
 
 function addPublicCards(builder: IndexBuilder, gameData: GameData) {

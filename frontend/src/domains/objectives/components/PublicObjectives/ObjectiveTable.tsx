@@ -8,6 +8,7 @@ import { lowPriorityImageProps } from "@/shared/ui/imageLoading";
 import { ObjectiveDetailsCard } from "@/domains/cards/components/ObjectiveDetailsCard/ObjectiveDetailsCard";
 import { searchKey, searchTarget } from "@/domains/search/searchKeys";
 import { getTableName } from "@/entities/game/playerUtils";
+import { netPoints } from "./objectivePoints";
 import styles from "./ObjectiveTable.module.css";
 
 export type ObjectiveStage = "orange" | "blue" | "gray";
@@ -23,8 +24,8 @@ function ScoredBadge({ seat, count = 1 }: { seat: Seat; count?: number }) {
         factionImageOverride={seat.factionImage}
         factionImageTypeOverride={seat.factionImageType}
         alt=""
-        w={22}
-        h={22}
+        w="var(--objective-icon, 22px)"
+        h="var(--objective-icon, 22px)"
       />
       {count > 1 && <b>{count}</b>}
     </span>
@@ -112,7 +113,8 @@ function SeatHeader({
   );
 }
 
-function ObjectiveRow({
+/** One public objective: name, requirement and every seat's state; a click opens the card. */
+export function ObjectiveRow({
   objective,
   stage,
   seats,
@@ -180,13 +182,8 @@ function LostBadge({ seat, points }: { seat: Seat; points: number }) {
   );
 }
 
-function netPoints(objective: Objective, faction: string) {
-  if (objective.factionPoints) return objective.factionPoints[faction] ?? 0;
-  return objective.scoredFactions.filter((scorer) => scorer === faction).length;
-}
-
 /** One-off points: who scored them, and how many times when a point repeats. */
-function OtherPointRow({ objective, seats }: { objective: Objective; seats: Seat[] }) {
+export function OtherPointRow({ objective, seats }: { objective: Objective; seats: Seat[] }) {
   const seated = new Set(seats.map((seat) => seat.faction));
   const unseated = [...new Set(objective.scoredFactions.filter((faction) => !seated.has(faction)))];
   const points = objective.pointValue;

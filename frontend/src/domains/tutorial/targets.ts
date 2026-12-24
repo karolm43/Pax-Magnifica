@@ -34,10 +34,11 @@ export const TUTORIAL_TARGETS = {
   sound: "sound",
   chat: "chat",
   mainTabs: "main-tabs",
+  techTable: "tech-table",
   /** The menu button at the top right: it stands for what lies in the closed menu. */
   menu: "menu",
   objectivesTab: "objectives-tab",
-  generalTab: "general-tab",
+  tableDecks: "table-decks",
   playersTab: "players-tab",
   factionSheet: "faction-sheet",
   playmatCards: "playmat-cards",

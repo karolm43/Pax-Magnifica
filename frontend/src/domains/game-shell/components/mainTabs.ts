@@ -1,6 +1,5 @@
 import type { ComponentType } from "react";
 import {
-  IconLayoutGrid,
   IconMap,
   IconTarget,
   IconUser,
@@ -9,7 +8,7 @@ import {
 
 type Breakpoint = "xs" | "sm" | "md" | "lg" | "xl";
 
-type MainTabValue = "map" | "objectives" | "general" | "player" | "players";
+type MainTabValue = "map" | "objectives" | "player" | "players";
 
 type MainTabConfig = {
   value: MainTabValue;
@@ -30,12 +29,6 @@ export const MAIN_TAB_CONFIGS: MainTabConfig[] = [
     value: "objectives",
     label: "Objectives",
     Icon: IconTarget,
-    visibleFrom: "sm",
-  },
-  {
-    value: "general",
-    label: "General",
-    Icon: IconLayoutGrid,
     visibleFrom: "sm",
   },
   {

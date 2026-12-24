@@ -1,32 +1,12 @@
 /*
- * Score breakdown: one victory track per seat, aligned on a shared ruler.
- * Every track has the same spaces, so who is closest to winning reads straight
- * down the victory column.
+ * The race for points: one victory track per seat on a shared ruler, so who is closest to winning reads straight
+ * down the winning column. The seats look like those of the game screen's left column (Seats.tsx).
  */
-.vpBoard {
-  --space: 50px;
-  --space-gap: 3px;
-  --space-h: 34px;
-  --seat: 320px;
-  --track-w: calc(var(--columns, 10) * (var(--space) + var(--space-gap)) - var(--space-gap));
-  --win-x: calc(var(--vps-to-win, 10) * (var(--space) + var(--space-gap)) - var(--space-gap));
-  display: grid;
-  gap: 12px;
-  width: fit-content;
-  max-width: 100%;
-  padding-right: 4px;
-}
-
 .legend {
   display: inline-flex;
   flex-wrap: wrap;
   gap: 4px 16px;
-  font-family: var(--font-text);
-  font-size: var(--text-body);
-  font-weight: 400;
-  letter-spacing: normal;
-  text-transform: none;
-  color: var(--ds-ink);
+  margin-left: auto;
 }
 
 .key {
@@ -68,75 +48,158 @@
   clip-path: polygon(0 0, 100% 0, 100% 100%);
 }
 
-.table {
+.race {
+  container: race / inline-size;
+  --gap: 3px;
+  --space-h: clamp(34px, calc(var(--vh-ui) * 0.034), 46px);
+}
+
+.head,
+.row {
   display: grid;
+  grid-template-columns: 53px minmax(120px, 1fr) 46px 44px 56px minmax(0, 3fr);
+  column-gap: 8px;
+  align-items: center;
+}
+
+.head {
+  font-size: 13px;
+  text-align: center;
+  color: var(--ds-ink-lo);
+}
+
+.head .points {
+  grid-column: 4;
+}
+
+.head .open {
+  grid-column: 5;
+  font-size: inherit;
+}
+
+.head .ruler {
+  grid-column: 6;
+}
+
+.seats {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .row {
-  display: grid;
-  grid-template-columns: var(--seat) var(--track-w);
-  column-gap: 16px;
-  align-items: center;
-  min-height: 48px;
-  border-bottom: 1px solid var(--ds-h10);
+  min-height: clamp(54px, calc(var(--vh-ui) * 0.054), 72px);
+  border-radius: 6px;
 }
 
-.rulerRow {
-  min-height: 26px;
-  border-bottom-color: var(--ds-h14);
+.row + .row {
+  border-top: 1px solid var(--ds-h10);
+}
+
+.row[data-state="active"] {
+  background: linear-gradient(90deg, rgb(var(--ds-cta-rgb) / 0.22), rgb(var(--ds-cta-rgb) / 0.04) 60%);
+}
+
+.who {
+  display: grid;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+/* Short of width, the person and the second card take a line of their own; no name is cut. */
+.who > * {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 0.5em;
+}
+
+.who b {
+  font-size: clamp(16px, calc(var(--vh-ui) * 0.0136), 18px);
+  font-weight: 600;
+  color: var(--ds-ink-hi);
+}
+
+.who i {
+  font-style: normal;
+  font-weight: 400;
+  color: var(--ds-ink-lo);
+}
+
+.who small {
+  font-size: 14px;
+  color: var(--ds-ink-lo);
+}
+
+.who small svg {
+  margin-left: 3px;
+  vertical-align: -2px;
+  color: var(--ds-cta);
+}
+
+.state {
+  font-size: 14px;
+  text-align: right;
+  color: var(--ds-ink);
+}
+
+.row[data-state="active"] .who b,
+.row[data-state="active"] .state {
+  color: var(--ds-cta-hi);
+}
+
+.row[data-state="passed"] .who {
+  opacity: 0.6;
+}
+
+.open {
+  font-size: 14px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: var(--ds-ink-lo);
 }
 
 .ruler,
 .track {
   position: relative;
   display: grid;
-  grid-template-columns: repeat(var(--columns, 10), var(--space));
-  column-gap: var(--space-gap);
+  grid-template-columns: repeat(var(--columns, 10), minmax(0, 1fr));
+  column-gap: var(--gap);
   align-items: center;
 }
 
-.ruler > span {
-  font-family: var(--font-data);
-  font-size: var(--text-body);
-  text-align: center;
-  color: var(--ds-ink-lo);
-}
-
 .ruler > span[data-win] {
-  color: rgb(var(--ds-sig-relic));
+  font-weight: 600;
+  color: var(--ds-cta-hi);
 }
 
-/* The track's spaces: recessed sockets up to the winning score. Tokens sit on
-   top; anything past the winning space has no socket under it. */
+/* The spaces of the track up to the winning one; tokens lie on top, nothing is under the ones past it. */
 .track::before {
   content: "";
   position: absolute;
   top: 50%;
   left: 0;
-  width: var(--win-x);
+  width: calc((100% + var(--gap)) / var(--columns, 10) * var(--vps-to-win, 10) - var(--gap));
   height: var(--space-h);
   translate: 0 -50%;
-  background: linear-gradient(90deg, var(--ds-socket) var(--space), transparent 0) 0 0 /
-    calc(var(--space) + var(--space-gap)) 100% repeat-x;
+  background: repeating-linear-gradient(
+    90deg,
+    var(--ds-socket) 0 calc((100% + var(--gap)) / var(--vps-to-win, 10) - var(--gap)),
+    transparent 0 calc((100% + var(--gap)) / var(--vps-to-win, 10))
+  );
   border-radius: 2px;
   pointer-events: none;
 }
 
-/* The victory line: one gold rule after the winning space, through every row. */
-.ruler::after,
+/* The winning line: one gold rule after the last space, through every row. */
 .track::after {
   content: "";
   position: absolute;
-  top: -6px;
-  bottom: -6px;
-  left: calc(var(--win-x) + 1px);
+  top: -11px;
+  bottom: -11px;
+  left: calc((100% + var(--gap)) / var(--columns, 10) * var(--vps-to-win, 10) - var(--gap) + 1px);
   width: 1px;
-  background: rgb(var(--ds-sig-relic) / 0.45);
+  background: rgb(var(--ds-cta-rgb) / 0.55);
   pointer-events: none;
-}
-
-.ruler::after {
-  top: 2px;
 }
 
 .track > * {
@@ -144,117 +207,8 @@
   z-index: 1;
 }
 
-.seat {
-  display: grid;
-  grid-template-columns: 24px 26px minmax(0, 1fr) 64px;
-  gap: 10px;
-  align-items: center;
-  min-width: 0;
-  padding-left: 2px;
-}
-
-.init {
-  --scc: var(--gd-gray);
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  font-family: var(--font-data);
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--ds-ink-hi);
-  background: var(--ds-socket);
-  box-shadow: inset 0 0 0 2px rgba(var(--scc), 0.7);
-}
-
-.who {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.name {
-  overflow: hidden;
-  font-family: var(--font-display);
-  font-size: 17px;
-  line-height: 1.15;
-  /* A seat without a name shows its faction: long ones take a second line. */
-  text-wrap: balance;
-  color: var(--ds-ink-hi);
-}
-
-.vp {
-  display: inline-flex;
-  align-items: baseline;
-  justify-content: flex-end;
-  gap: 3px;
-  font-family: var(--font-data);
-}
-
-.vp b {
-  font-size: 22px;
-  font-weight: 600;
-  color: var(--ds-ink-hi);
-}
-
-.vp small {
-  font-size: var(--text-body);
-  color: var(--ds-ink-lo);
-}
-
-/* The leader's total reads in gold. Nothing else about the row changes. */
-.row[data-leading] .vp b {
-  color: rgb(var(--ds-sig-relic));
-}
-
 .note {
-  max-width: 70ch;
-  font-size: var(--text-data);
-  line-height: 1.4;
+  margin: 8px 0 0;
+  font-size: 13px;
   color: var(--ds-ink-lo);
-}
-
-/*
- * Sized by the score-and-laws row (ScoreLawsRow). Once the full tracks no
- * longer fit, the seat column narrows and the spaces shrink to share what is
- * left; on a phone the seat sits above its track instead.
- */
-@container scorelaws (max-width: 1000px) {
-  .vpBoard {
-    --seat: 280px;
-    --space: calc(
-      (100cqw - var(--seat) - 16px - 4px - (var(--columns, 10) - 1) * var(--space-gap)) /
-        var(--columns, 10)
-    );
-    width: 100%;
-  }
-}
-
-@container scorelaws (max-width: 760px) {
-  .vpBoard {
-    --space: calc((100cqw - (var(--columns, 10) - 1) * var(--space-gap)) / var(--columns, 10));
-    --space-h: 28px;
-    width: 100%;
-  }
-
-  .row {
-    grid-template-columns: minmax(0, 1fr);
-    row-gap: 6px;
-    padding: 6px 0;
-  }
-
-  .rulerRow > span:first-child {
-    display: none;
-  }
-
-  .ruler::after,
-  .track::after {
-    left: calc(var(--win-x) - 1px);
-  }
-
-  .seat {
-    padding-right: 2px;
-  }
 }

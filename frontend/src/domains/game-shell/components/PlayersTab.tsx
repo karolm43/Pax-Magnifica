@@ -1,7 +1,8 @@
 import { SimpleGrid } from "@/ds";
 import type { PlayerData } from "@/entities/data/types";
 import PlayerCard from "@/domains/player/components/composition/PlayerCard";
-import { filterPlayersWithAssignedFaction } from "@/entities/game/playerUtils";
+import { getTurnOrder } from "@/domains/objectives/hooks/useOrderedFactions";
+import styles from "./PlayersTab.module.css";
 import { TUTORIAL_TARGETS, tutorialTarget } from "@/domains/tutorial/targets";
 
 type Props = {
@@ -24,12 +25,13 @@ type Props = {
  */
 export default function PlayersTab({ playerData }: Props) {
   // Pomijamy sloty bez przypisanej frakcji (nieobsadzone), zgodnie z dotychczasowym widokiem.
-  const players = filterPlayersWithAssignedFaction(playerData);
+  const players = getTurnOrder(playerData);
 
   return (
     <SimpleGrid
       cols={{ base: 1, md: 2, xl2: 3 }}
       spacing="sm"
+      className={styles.players}
       {...tutorialTarget(TUTORIAL_TARGETS.playersTab)}
     >
       {players.map((player) => (

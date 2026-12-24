@@ -1,0 +1,18 @@
+/* Every player's card on a plate of the game screen: the compartments lie on it without frames or cut corners. */
+.players > * {
+  /* The labels of the shared parts speak in the page's text face. */
+  --font-display: var(--ds-font-text);
+  --ds-label-font: var(--ds-font-text);
+  --track-rail: 0.02em;
+  --player-card-box-bg: var(--ds-rail);
+  --player-card-box-shadow: none;
+  --player-card-inner-glow: none;
+  --machined-bevel: none;
+  --machined-chamfer: 0px;
+  --panel-texture: none;
+  --panel-bracket: transparent;
+  --panel-hairline: var(--ds-rail);
+  --panel-hairline-strong: transparent;
+  --panel-field-bg: color-mix(in oklab, var(--ds-rail) 95%, var(--ds-ink-hi));
+  --panel-field-strip: color-mix(in oklab, var(--ds-rail) 95%, var(--ds-ink-hi));
+}

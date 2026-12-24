@@ -2,20 +2,18 @@
 import type { PileTab } from "@/domains/cards/model/deckPiles";
 
 /**
- * Prośba z wyszukiwarki planszy: „otwórz tę talię (na tej zakładce)". Rewersy talii w
- * zakładce General subskrybują sklep i same otwierają swoje okno; `nonce` pozwala
- * ponowić prośbę o tę samą talię.
+ * The board search asks for a deck (on this pile). The decks lie on the Objectives page and open their own window;
+ * `nonce` lets the same deck be asked for again.
  */
 export type DeckOpenRequest = {
-  /** Talia do otwarcia; `null` = tylko pokaż zakładkę General. */
-  deckId: string | null;
+  deckId: string;
   tab?: PileTab;
   nonce: number;
 };
 
 type DeckSearchState = {
   request: DeckOpenRequest | null;
-  open: (deckId: string | null, tab?: PileTab) => void;
+  open: (deckId: string, tab?: PileTab) => void;
 };
 
 export const useDeckSearchStore = create<DeckSearchState>((set, get) => ({

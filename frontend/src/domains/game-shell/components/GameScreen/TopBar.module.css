@@ -91,9 +91,9 @@
   border: 0; background: none; color: var(--ds-ink-lo); font: 500 12.5px/1 var(--ds-font-text); cursor: pointer;
 }
 .nav button:hover { color: var(--ds-ink-hi); background: var(--ds-h10); }
-.pages button[aria-current] { color: var(--ds-ink-hi); background: linear-gradient(0deg, rgb(var(--ds-cta-rgb) / 0.2), transparent 75%); box-shadow: inset 0 -3px 0 var(--ds-cta); }
-.pages button[aria-current] svg { color: var(--ds-cta-hi); }
-.pages button > [data-tip] { display: none; }
+:is(.pages button[aria-current], .nav button[aria-pressed="true"]) { color: var(--ds-ink-hi); background: linear-gradient(0deg, rgb(var(--ds-cta-rgb) / 0.2), transparent 75%); box-shadow: inset 0 -3px 0 var(--ds-cta); }
+:is(.pages button[aria-current], .nav button[aria-pressed="true"]) svg { color: var(--ds-cta-hi); }
+.word + [data-tip] { display: none; }
 
 @container (max-width: 2100px) {
   .right { gap: 8px; padding-right: 6px; }
@@ -107,7 +107,7 @@
   .force > i { --unit-fit: 23px; }
   .forces { column-gap: 8px; }
   .word { display: none; }
-  .pages button > [data-tip] { display: block; }
+  .word + [data-tip] { display: block; }
 }
 /* A large UI scale: the name becomes its initials, the unit counts sit on the corner of their icons. */
 @container (max-width: 1580px) {

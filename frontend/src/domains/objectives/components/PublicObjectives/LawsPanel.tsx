@@ -1,7 +1,7 @@
 import cx from "clsx";
 import { Box } from "@/ds";
 import type { PlayerData, LawInPlay } from "@/entities/data/types";
-import { LawCard } from "@/domains/objectives/components/LawsInPlay";
+import { LawList } from "@/domains/objectives/components/LawsInPlay";
 import styles from "./PublicObjectives.module.css";
 
 type Props = {
@@ -24,11 +24,7 @@ export function LawsPanel({ laws, playerData, standalone = false, className }: P
         <small className={styles.lawsCount}>{laws.length}</small>
       </span>
       {laws.length > 0 ? (
-        <Box className={styles.lawGrid}>
-          {laws.map((law, index) => (
-            <LawCard key={`${law.id}-${index}`} law={law} playerData={playerData} />
-          ))}
-        </Box>
+        <LawList laws={laws} playerData={playerData} className={styles.lawGrid} />
       ) : (
         <span className={styles.noLaws}>No laws in play</span>
       )}

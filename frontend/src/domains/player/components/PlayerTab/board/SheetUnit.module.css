@@ -1,4 +1,4 @@
-/* A unit box of the faction sheet: dark chamfered plate with the name and the live count in the
+/* A unit box of the faction sheet: a plate with the name and the live count in the
    head, the silhouette with its build chip on the left, the text flowing around it, the stat bar
    on the floor and the UPGRADE strip on the right edge. */
 .slot {
@@ -15,11 +15,9 @@
   overflow: hidden;
   color: var(--ds-ink-hi);
   text-align: left;
-  /* Printed box on the starfield sheet: translucent, so the stars show through. */
-  border: 1px solid rgb(148 163 184 / 0.3);
-  background: linear-gradient(180deg, rgb(14 20 34 / 0.82), rgb(5 8 15 / 0.88));
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06);
-  clip-path: polygon(0 0, calc(100% - var(--ti-cut)) 0, 100% var(--ti-cut), 100% 100%, var(--ti-cut) 100%, 0 calc(100% - var(--ti-cut)));
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: var(--box);
   transition: border-color var(--ds-dur-fast), filter var(--ds-dur-fast);
 }
 
@@ -45,11 +43,6 @@
 
 .box[data-upgraded] {
   border-color: color-mix(in srgb, var(--pc) 75%, transparent);
-  box-shadow: inset 0 0 22px color-mix(in srgb, var(--pc) 22%, transparent);
-}
-
-.box[data-variant="flagship"] {
-  border-color: rgb(var(--ti-gold-rgb) / 0.55);
 }
 
 .unavailable {
@@ -73,8 +66,6 @@
   min-height: 27px;
   margin: 0 -8px;
   padding: 3px 8px;
-  border-bottom: 1px solid rgb(148 163 184 / 0.25);
-  background: linear-gradient(90deg, rgb(255 255 255 / 0.09), transparent 80%);
 }
 
 .title {
@@ -84,24 +75,16 @@
 
 .name {
   margin: 0;
-  color: #fff;
-  font-family: var(--ti-font-title);
-  font-size: 13.5px;
-  line-height: 1.15;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
-}
-
-.box[data-upgraded] .name {
-  color: color-mix(in srgb, var(--pc) 40%, #fff);
+  color: var(--ds-ink-hi);
+  font: 600 15px/1.25 var(--ds-font-text);
+  letter-spacing: 0;
+  text-transform: none;
 }
 
 .subtitle {
   display: block;
-  font-size: var(--text-data);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--ti-gold);
+  font-size: 13px;
+  color: var(--ds-ink-lo);
 }
 
 /* Live count: a small "plastic" tag at the end of the head. */
@@ -111,9 +94,6 @@
   font-size: var(--text-data);
   line-height: 18px;
   color: var(--ds-ink-lo);
-  border: 1px solid color-mix(in srgb, var(--pc) 60%, transparent);
-  border-radius: 999px;
-  background: rgb(0 0 0 / 0.7);
 }
 
 .count b {
@@ -122,7 +102,7 @@
 }
 
 .count[data-empty] b {
-  color: #fbbf24;
+  color: rgb(var(--ds-sig-warn));
 }
 
 /* Silhouette and chip float, so a long ability runs beside and then under them. */
@@ -181,17 +161,16 @@
   font-weight: 600;
   line-height: 18px;
   white-space: nowrap;
-  color: #a7f3c0;
-  border: 1px solid rgb(74 222 128 / 0.4);
+  color: color-mix(in oklab, rgb(var(--ds-sig-ok)) 60%, var(--ds-white));
+  border: 1px solid rgb(var(--ds-sig-ok) / 0.4);
   border-radius: 999px;
-  background: rgb(6 30 17 / 0.85);
+  background: var(--ds-rail);
   cursor: help;
 }
 
 .chip[data-tone="blocked"] {
   color: var(--ds-ink-lo);
   border-color: var(--ds-h22);
-  background: rgb(0 0 0 / 0.5);
 }
 
 .chip:hover {
@@ -247,8 +226,8 @@
 
 .stats {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 4px;
+  grid-template-columns: repeat(4, minmax(min-content, 1fr));
+  gap: 3px;
   margin: 0;
 }
 
@@ -276,15 +255,13 @@
   max-width: 66px;
   justify-self: center;
   padding: 1px 0;
-  border-top: 2px solid rgb(var(--ti-gold-rgb) / 0.75);
-  background: rgb(var(--ti-gold-rgb) / 0.12);
+  border-top: 1px solid var(--ds-h28);
 }
 
 .stat dd {
   margin: 0;
-  font-family: var(--ti-font-title);
-  font-size: 18px;
-  line-height: 1.1;
+  font: 600 19px/1.2 var(--ds-font-text);
+  font-variant-numeric: tabular-nums;
 }
 
 .stat dd i {
@@ -295,10 +272,8 @@
 }
 
 .stat dt {
-  font-family: var(--ds-font-text);
-  font-size: var(--text-data);
-  letter-spacing: 0;
-  color: var(--ds-ink);
+  font-size: clamp(12px, 0.85cqi, 13px);
+  color: var(--ds-ink-lo);
 }
 
 .upgrade {
@@ -310,15 +285,12 @@
   gap: 2px;
   width: 21px;
   padding: 10px 0 4px;
-  border-left: 1px solid rgb(255 255 255 / 0.16);
-  background: rgb(255 255 255 / 0.04);
+  background: var(--ds-h10);
 }
 
 .upgrade span {
-  font-size: var(--text-data);
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-size: 13px;
+  font-weight: 600;
   writing-mode: vertical-rl;
   transform: rotate(180deg);
 }
@@ -329,7 +301,7 @@
 }
 
 .upgrade[data-researched] {
-  background: color-mix(in srgb, var(--pc) 45%, rgb(0 0 0 / 0.4));
+  background: color-mix(in srgb, var(--pc) 45%, var(--ds-rail));
 }
 
 .stasis {

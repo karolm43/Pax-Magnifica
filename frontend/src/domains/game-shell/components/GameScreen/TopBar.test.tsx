@@ -1,9 +1,10 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useMainTabStore } from "@/domains/navigation/mainTabStore";
+import { useTechTableStore } from "@/domains/technology/techTableStore";
 import { TopBar } from "./TopBar";
 
 const desk = vi.hoisted(() => ({
@@ -27,6 +28,7 @@ const DEFAULTS = {
 beforeEach(() => {
   Object.assign(desk, DEFAULTS, { breakthrough: undefined });
   useMainTabStore.setState({ current: "map" });
+  useTechTableStore.setState({ open: false, selected: null, hosts: 0 });
 });
 
 /** Render after the desk is set for the case (each test sets its own numbers first). */
@@ -137,6 +139,21 @@ describe("TopBar command tokens (T-0877 round 4)", () => {
 });
 
 describe("TopBar", () => {
+  it("has four pages, and the technologies of the table one click away on each", () => {
+    show();
+    const pages = within(screen.getByRole("navigation", { name: "Game pages" }));
+    expect(pages.getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Map", "Objectives", "Player", "Players"]);
+    for (const tab of ["map", "objectives", "player", "players"] as const) {
+      act(() => useMainTabStore.setState({ current: tab }));
+      const techs = screen.getByRole("button", { name: "Technologies" });
+      fireEvent.click(techs);
+      expect(useTechTableStore.getState().open).toBe(true);
+      expect(techs).toHaveAttribute("aria-pressed", "true");
+      fireEvent.click(techs);
+      expect(useTechTableStore.getState().open).toBe(false);
+    }
+  });
+
   it("says whose move it is on every page but the map, where the players' column does", () => {
     show();
     expect(screen.queryByText("Your move")).toBeNull();
