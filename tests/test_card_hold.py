@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -25,13 +26,19 @@ from src.core import (
 from src.core.event_store import EventStore
 from src.core.game_events import GameEvent, Moment
 from src.core.game_state import (
+    ActiveCombat,
     AgendaPhaseState,
     AgendaStep,
+    AgendaVote,
+    CombatStep,
     GameState,
+    InvasionPhase,
+    InvasionState,
     Phase,
     PlayerState,
     SystemState,
     TacticalStep,
+    WindowFacts,
 )
 from src.core.hex_grid import HexGrid
 from src.core.registry import StaticDataRegistry
@@ -779,43 +786,33 @@ def test_counter_resolve_jeden_krok_seq_i_nazwa_kanclerza(registry: StaticDataRe
     assert done.window_result.cancelled is True
     assert done.window_result.played_by == ["p2"]
 
-# --- T-0886 attempt 4: what every action card's inputs let the Sabotage window show ---------
+# --- T-0886 attempt 4 / T-0901: what every action card's inputs let the Sabotage window show ---
 
-_NO_PLACE_OR_PLAYER = "its choices name no place and no player"
-_SOURCE_ONLY = "names only where the unit comes from, not where the card lands"
-_SEVERAL = "names several places at once; the facts hold one"
-# Cards whose place / player the window cannot show, and why. A new card with inputs either
-# shows something or is added here with a reason.
+# Cards that announce nothing the window may name (R53 53.6), and why. A new card with inputs
+# either shows something in the walk or is added here with a reason; a card listed here that
+# starts showing something fails the walk until it is removed.
+_TECH_NEVER_NAMED = "announces only technologies, which are never named before Sabotage"
 _NOT_SHOWN: dict[str, dict[str, str]] = {
     "official": {
-        **dict.fromkeys(
-            (
-                "arch_expedition", "bribery", "courageous", "dh1", "dh2", "dh3", "dh4",
-                "divert_funding", "f_researched", "fire_team", "imp_rider", "impersonation",
-                "investments", "lead_rider", "lieinwait", "overrule", "plagiarize",
-                "politic_rider", "repeal", "reveal_prototype", "sanction", "sh1", "sh2", "sh3",
-                "sh4", "strategize1", "strategize2", "strategize3", "strategize4", "summit",
-                "tech_rider", "trade_rider",
-            ),
-            _NO_PLACE_OR_PLAYER,
+        "f_researched": (
+            "pays and researches its technology only after the window; "
+            + _TECH_NEVER_NAMED
         ),
-        **dict.fromkeys(("rescue", "upgrade"), _SOURCE_ONLY),
-        **dict.fromkeys(("f_conscription", "refit", "scuttle"), _SEVERAL),
-        **dict.fromkeys(
-            ("s_retreat1", "s_retreat2", "s_retreat3", "s_retreat4"),
-            "`destination` is where the ships go; the window names the combat's system",
+        "reveal_prototype": (
+            "researches its unit upgrade only after the window; "
+            + _TECH_NEVER_NAMED
         ),
-        "ghost_squad": "`to_planet` is one end of a move; the window names the system",
-        "experimental": "`dock` packs position and zone into one text",
+        "upgrade": (
+            "announces a place only when no dreadnought is in reinforcements and one must "
+            "be taken from the board; in the walk states reinforcements cover it"
+        ),
+        "lieinwait": (
+            "looks at two hidden hands and takes a card from each; the choice is made "
+            "while resolving, after Sabotage, and is never announced (no card, no player "
+            "is named from the inputs)"
+        ),
     },
-    "pax": {
-        **dict.fromkeys(
-            ("abs", "bribery", "dh1", "dh2", "dh3", "dh4", "hack", "overrule"),
-            _NO_PLACE_OR_PLAYER,
-        ),
-        "ghost_squad": "`infantry_planet` is a landed-on planet; the window names the landing",
-        "lucky": "one packed target per die (`target_0`...), possibly several",
-    },
+    "pax": {},
 }
 
 
@@ -857,15 +854,62 @@ def _rich_state(card: str, *, pax: bool = False) -> GameState:
         },
         # p1 is about to be elected (the PAX Confusing Legal Text needs it).
         agenda=AgendaPhaseState(
-            step=AgendaStep.COUNTED, kind="player", outcomes=["p1", "p2"], pending_outcome="p1"
+            step=AgendaStep.COUNTED, kind="player", outcomes=["p1", "p2"], pending_outcome="p1",
+            votes={"p2": AgendaVote(outcome="p2", votes=3)}, last_vote_by="p2",
         ),
     )
     state.players["p1"].private.action_cards = [card]
     state.players["p2"].private.action_cards = ["sabo1", "fs1"]
+    state.players["p2"].strategy_cards = [1, 3]
+    state.players["p3"].private.action_cards = ["fs1"]
+    state.players["p1"].technologies = ["aida"]  # returnable (Divert Funding)
+    state.players["p2"].technologies = ["amd"]  # plagiarizable from a neighbor
     state.players["p2"].private.promissory_notes = ["ceasefire"]
+    state.decks.agenda_laws = {"censure": "for"}  # a law in play (Repeal Law)
+    state.last_transaction = ["p2", "p3"]  # just finished (Lie in Wait)
     state.decks.action_card_deck = ["filler"]
     if pax:
         state.decks.content_set = variants.PAX
+    return state
+
+
+def _combat_state(card: str, *, pax: bool = False) -> GameState:
+    """A rich table inside a space combat in 101: p1's cruiser can retreat, p2's destroyer
+    sustained damage, p1's cruiser was destroyed (T-0901 walk states)."""
+    state = _rich_state(card, pax=pax)
+    state.systems["101"].space_units = {
+        "p1": {"cruiser": 1, "infantry": 1},
+        "p2": {"destroyer": 1},
+    }
+    state.systems["101"].damaged_units = {"space": {"p2": {"destroyer": 1}}}
+    state.active_combat = ActiveCombat(
+        kind="space", position="101", attacker="p1", defender="p2",
+        step=CombatStep.ASSIGN, pending_hits={"p1": 1},
+        rolls={"p1": [{"dice": [5, 9], "modifier": 0, "hitsOn": 6, "name": "Cruiser"}]},
+        sustained_ships=[{"player": "p2", "base_type": "destroyer", "count": 1}],
+        destroyed_ships=[{"player": "p1", "base_type": "cruiser", "hits_on": 5}],
+    )
+    return state
+
+
+def _invasion_state(card: str, *, pax: bool = False) -> GameState:
+    """A rich table inside an invasion of 101: p2 committed onto p1's Bereg, p1 controls
+    Bereg and Lirta IV there with ground forces ready to move (T-0901 walk states)."""
+    state = _rich_state(card, pax=pax)
+    state.systems["101"].planet_owners = {"bereg": "p1", "lirtaiv": "p1"}
+    state.systems["101"].planet_units = {
+        "bereg": {"p1": {"infantry": 2, "mech": 1, "spacedock": 1}, "p2": {"pds": 1}},
+        "lirtaiv": {"p1": {"infantry": 1}},
+    }
+    state.invasion = InvasionState(
+        position="101", attacker="p2", phase=InvasionPhase.COMMIT,
+        last_commit={"bereg": {"infantry": 1}},
+        # p1 rolled Space Cannon Defense on Lirta IV (the PAX Lucky Shot window).
+        log=[{
+            "phase": "DEFENSE", "planet": "lirtaiv", "defender": "p1",
+            "rolls": [{"owner": "p1", "dice": [9], "modifier": 0}],
+        }],
+    )
     return state
 
 
@@ -879,20 +923,268 @@ def _demo_grid(registry: StaticDataRegistry) -> Iterator[None]:
     rules_hooks.bind_registry(bound)
 
 
+def _walk_param_sets(inputs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """One param set per offered choice option (multi: the first options), per number a value
+    inside its range, and one combined set (T-0901 walk)."""
+    sets: list[dict[str, Any]] = []
+    combined: dict[str, Any] = {}
+    for item in inputs:
+        kind, key = item.get("kind"), str(item.get("key", ""))
+        if kind == "choice":
+            for index, option in enumerate(item.get("options", [])):
+                value = option["value"]
+                params = (
+                    dict(value) if item.get("merge") and isinstance(value, dict)
+                    else {key: value}
+                )
+                sets.append(params)
+                if index == 0:  # the combined set takes one whole option per item, never a mix
+                    for name, picked in params.items():
+                        combined.setdefault(name, picked)
+        elif kind == "multi":
+            values = [o["value"] for o in item.get("options", [])][:2]
+            for value in values:
+                sets.append({key: [value]})
+            if len(values) > 1:
+                sets.append({key: values})
+            if values:
+                combined.setdefault(key, values[:1])
+        elif kind == "number":
+            low, high = int(item.get("min", 0)), int(item.get("max", 0))
+            value = low + 1 if high > low else low
+            sets.append({key: value})
+            combined.setdefault(key, value)
+    if combined:
+        sets.append(combined)
+    return sets
+
+
+def _in_public_place(state: GameState, text: str) -> bool:
+    """Spec mirror (attempt 2 correction): a card id counts only from a public
+    place - discard pile, a law in play or the agenda being voted on, a play
+    area or an exploration discard pile. Hands and decks never count."""
+    decks = state.decks
+    if text in decks.action_card_discard or text in decks.agenda_laws:
+        return True
+    if state.agenda is not None and state.agenda.agenda_id == text:
+        return True
+    if any(text in player.relic_fragments for player in state.players.values()):
+        return True
+    return any(text in pile for pile in decks.exploration_discard.values())
+
+
+def _expected_facts(
+    state: GameState,
+    reg: StaticDataRegistry,
+    inputs: list[dict[str, Any]],
+    params: dict[str, Any],
+) -> dict[str, Any]:
+    """The exact facts a param set must announce (attempt 2 spec, written against the
+    descriptors, not copied from the production classifier): systems, planets, players and
+    targeted cards by shape; units counted; technologies named when gained/returned through
+    a choice input; outcomes/strategy/trait/dice/pools/numbers announced with their meaning;
+    the payment total as ``amount`` (``None`` without one); researched technologies and
+    secret-objective returns nowhere."""
+    from src.core.components import ComponentCategory
+    from src.core.hooks import card_labels as labels
+
+    positions = board_graph.board_positions(state)
+    unit_types = {u.base_type for u in reg.units.values()}
+    exp: dict[str, Any] = {
+        "systems": [], "planets": [], "players": [], "units": [], "cards": [],
+        "amount": None, "announced": [],
+    }
+
+    def add(bucket: str, value: str) -> None:
+        if value and value not in exp[bucket]:
+            exp[bucket].append(value)
+
+    def announce(kind: str, text: str) -> None:
+        if (kind, text) not in exp["announced"]:
+            exp["announced"].append((kind, text))
+
+    def walk_text(text: str) -> None:
+        if text in ("", "space", "none", "drawn"):
+            return
+        if text.endswith("+galvanized") and text[: -len("+galvanized")] in unit_types:
+            exp["units"].append(text[: -len("+galvanized")])
+            return
+        if "|" in text or text.startswith("space:"):
+            for token in text.replace("|", ":").split(":"):
+                walk_text(token)
+            return
+        if text in positions:
+            add("systems", text)
+        elif text in reg.planets:
+            add("planets", reg.planets[text].name)
+        elif text in state.players and text != "p1":  # yourself as a target: no name
+            add("players", text)
+        elif text in unit_types:
+            exp["units"].append(text)  # counted, duplicates kept
+        elif _in_public_place(state, text):
+            frag = reg.catalog.get(ComponentCategory.EXPLORATION, text)
+            if frag is not None and frag.name:
+                announce("fragment", frag.name)
+            else:
+                add("cards", text)
+        elif text in reg.technologies:
+            announce("technology", f"{reg.technologies[text].name} technology")
+
+    def walk(value: Any) -> None:
+        if isinstance(value, dict):
+            for item in value.values():
+                walk(item)
+        elif isinstance(value, (list, tuple)):
+            for item in value:
+                walk(item)
+        elif isinstance(value, str):
+            walk_text(value)
+
+    def outcome_text(value: Any) -> str | None:
+        if not isinstance(value, str) or value in ("", "space", "none", "drawn"):
+            return None
+        if value in state.players:
+            faction = reg.factions.get(state.players[value].faction or "")
+            return faction.name if faction is not None and faction.name else None
+        if value in reg.planets:
+            return reg.planets[value].name
+        return f"{value[:1].upper()}{value[1:]}"
+
+    def is_payment(item: dict[str, Any]) -> bool:
+        return "payment" in item
+
+    payment_tg_keys = {
+        str(i["payment"].get("tradeGoods", "trade_goods")) for i in inputs if is_payment(i)
+    }
+    payment_total = 0
+    has_payment = False
+    for item in inputs:
+        kind, key = item.get("kind"), str(item.get("key", ""))
+        if kind == "number":
+            value = params.get(key)
+            if not isinstance(value, int) or isinstance(value, bool):
+                continue
+            if not int(item.get("min", 0)) <= value <= int(item.get("max", 0)):
+                continue
+            if key in payment_tg_keys:
+                continue
+            if key == "trade_goods":
+                exp["amount"] = value or None
+            elif key.startswith("carry_") and key[len("carry_"):] in unit_types:
+                exp["units"].extend([key[len("carry_"):]] * value)
+            elif value <= 0:
+                continue
+            elif key.startswith("tg_") and key[len("tg_"):].isdigit():
+                name = labels.strategy_card_name(reg, int(key[len("tg_"):]))
+                announce("number", f"{value} trade goods on {name}")
+            else:
+                label = str(item.get("label") or key)
+                announce("number", f"{label[:1].lower()}{label[1:]}: {value}")
+            continue
+        if kind not in ("choice", "multi"):
+            continue  # info/research: researched technology stays hidden
+        options = item.get("options", [])
+        if any(
+            ((o.get("meta") or {}).get("ref") or {}).get("kind") == "objective" for o in options
+        ):
+            continue  # secret-objective returns stay private
+        if item.get("merge"):
+            for option in options:
+                picked = option.get("value")
+                if isinstance(picked, dict) and picked and all(
+                    params.get(k) == v for k, v in picked.items()
+                ):
+                    walk(picked)
+                    break
+            continue
+        raw = params.get(key)
+        values = [raw] if kind == "choice" else raw if isinstance(raw, list) else []
+        valid = [v for v in values if any(o.get("value") == v for o in options)]
+        if key == "dice" and kind == "multi":
+            if valid:
+                announce("dice", f"rerolling {len(valid)} {'die' if len(valid) == 1 else 'dice'}")
+            continue
+        if key == "pools" and kind == "multi":
+            for pool in dict.fromkeys(v for v in valid if isinstance(v, str)):
+                count = valid.count(pool)
+                announce("pool", f"{count} token{'s' if count != 1 else ''} to the {pool} pool")
+            continue
+        paid_planets: list[Any] = []
+        for value in values:
+            matched = [o for o in options if o.get("value") == value]
+            if not matched:
+                continue
+            if kind == "multi" and is_payment(item):
+                has_payment = True
+                if value in paid_planets:
+                    continue
+                paid_planets.append(value)
+                meta = matched[0].get("meta") or {}
+                if isinstance(meta.get("value"), int):
+                    payment_total += meta["value"]
+                continue
+            ref_kind = ((matched[0].get("meta") or {}).get("ref") or {}).get("kind")
+            if ref_kind == "strategy" and isinstance(value, int) and not isinstance(value, bool):
+                announce("strategy", labels.strategy_card_name(reg, value))
+            elif key == "outcome":
+                text = outcome_text(value)
+                if text:
+                    announce("outcome", text)
+            elif key == "deck" and isinstance(value, str) and value not in ("", "none"):
+                announce("trait", f"{value} exploration deck")
+            elif key == "trait" and isinstance(value, str) and value not in ("", "none"):
+                announce("trait", f"{value} trait")
+            elif (
+                key == "token_pool"
+                and isinstance(value, str)
+                and value not in ("", "none", "auto")
+            ):
+                announce("pool", f"token from the {value} pool")
+            else:
+                walk(value)
+        if kind == "multi" and is_payment(item):
+            has_payment = True
+    if has_payment:
+        for tg_key in dict.fromkeys(
+            str(i["payment"].get("tradeGoods", "trade_goods")) for i in inputs if is_payment(i)
+        ):
+            goods = params.get(tg_key)
+            number_item = next(
+                (
+                    i
+                    for i in inputs
+                    if str(i.get("key", "")) == tg_key and i.get("kind") == "number"
+                ),
+                None,
+            )
+            if (
+                isinstance(goods, int)
+                and not isinstance(goods, bool)
+                and number_item is not None
+                and int(number_item.get("min", 0)) <= goods <= int(number_item.get("max", 0))
+            ):
+                payment_total += goods
+        exp["amount"] = payment_total or None
+    return exp
+
+
 @pytest.mark.usefixtures("_demo_grid")
 @pytest.mark.parametrize("version", ["official", "pax"])
 def test_kazda_karta_z_wyborami_pokazuje_miejsce_i_gracza(
     version: str, registry: StaticDataRegistry, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Every registered action card with inputs: each offered place / player reaches the facts of
-    the Sabotage window; the cards that offer none are exactly the listed ones. The card is off
-    the hand when the facts are read, so its inputs must not shrink because of that."""
+    """Every registered action card with inputs, on a plain table, inside a space combat and
+    inside an invasion (T-0901): each announced place / player / unit reaches the facts of the
+    Sabotage window; the cards that announce nothing under the ruling are exactly the listed
+    ones. The card is off the hand when the facts are read, so its inputs must not shrink
+    because of that."""
     pax = version == "pax"
     reg = StaticDataRegistry(content_set=variants.PAX) if pax else registry
     rules_hooks.bind_registry(reg)
     landed = reaction_cards.OpenWindow(
         GameEvent.UNITS_COMMITTED, Moment.AFTER,
-        {"player": "p2", "position": "101", "planet": "lirtaiv", "planets": ["lirtaiv"]},
+        {"player": "p2", "position": "101", "planet": "lirtaiv", "planets": ["lirtaiv"],
+         "previous": "p2"},
     )
     monkeypatch.setattr(reaction_cards, "window_for", lambda *_args: landed)
     monkeypatch.setattr(reaction_cards, "matching_windows", lambda *_args: [landed])
@@ -905,35 +1197,53 @@ def test_kazda_karta_z_wyborami_pokazuje_miejsce_i_gracza(
     assert len(cards) > 10
     silent = set()
     for card in cards:
-        state = _rich_state(card, pax=pax)
         inputs_fn = rules_hooks.inputs_for(f"action_cards:{card}")
         assert inputs_fn is not None, card
-        inputs = inputs_fn(state, reg, "p1")
-        on_table = state.clone()
-        card_draw.take_from_hand_to_table(on_table, "p1", card)
-        assert inputs_fn(on_table, reg, "p1") == inputs, card
         shown = False
-        for item in inputs:
-            for option in item.get("options", []) if item["kind"] == "choice" else []:
-                value = option["value"]
-                params = value if item.get("merge") else {item["key"]: value}
-                planet = params.get("planet")
-                player = params.get("player") or params.get("owner")
-                expected = (
-                    params.get("position"),
-                    reg.planets[planet].name if planet else None,
-                    player if player in ("p2", "p3") else None,  # yourself / nobody: no name
-                )
+        for build in (_rich_state, _combat_state, _invasion_state):
+            state = build(card, pax=pax)
+            inputs = inputs_fn(state, reg, "p1")
+            on_table = state.clone()
+            card_draw.take_from_hand_to_table(on_table, "p1", card)
+            assert inputs_fn(on_table, reg, "p1") == inputs, (card, build.__name__)
+            for params in _walk_param_sets(inputs):
                 held = card_hold.begin(
                     state, reg, "p1", card, params, ["p2"], now=NOW, is_action=True
                 ).held_play
                 assert held is not None and held.facts is not None
                 facts = held.facts
-                assert (facts.system, facts.planet, facts.target) == expected, (card, params)
-                shown = shown or any(expected)
+                expected = _expected_facts(state, reg, inputs, params)
+                assert set(facts.systems) == set(expected["systems"]), (card, params, "systems")
+                assert set(facts.planets) == set(expected["planets"]), (card, params, "planets")
+                assert set(facts.players) == set(expected["players"]), (card, params, "players")
+                assert facts.units == expected["units"], (card, params, "units (counted)")
+                assert set(facts.cards) == set(expected["cards"]), (card, params, "cards")
+                assert facts.amount == expected["amount"], (card, params, "amount")
+                assert [(a.kind, a.text) for a in facts.announced] == expected["announced"], (
+                    card, params, "announced",
+                )
+                # No noise: every announced entry has a known kind and readable
+                # text - never a bare number or a raw player/system id.
+                for entry in facts.announced:
+                    assert entry.kind in {
+                        "outcome", "strategy", "trait", "technology",
+                        "fragment", "dice", "pool", "number",
+                    }, (card, entry.kind)
+                    assert entry.text and not entry.text.strip().isdigit(), (card, entry.text)
+                    assert entry.text not in state.players, (card, entry.text)
+                    assert entry.text not in board_graph.board_positions(state), (card, entry.text)
+                shown = shown or any(
+                    expected[k]
+                    for k in ("systems", "planets", "players", "units", "cards", "announced")
+                ) or expected["amount"] is not None
         if not shown:
             silent.add(card)
-    assert silent == set(_NOT_SHOWN[version])
+    assert silent == set(_NOT_SHOWN[version]), (
+        f"silent but listed: {sorted(silent & set(_NOT_SHOWN[version]))}; "
+        f"shown but listed (remove from _NOT_SHOWN): "
+        f"{sorted(set(_NOT_SHOWN[version]) - silent)}; "
+        f"silent but unlisted (add to _NOT_SHOWN): {sorted(silent - set(_NOT_SHOWN[version]))}"
+    )
 
 
 @pytest.mark.usefixtures("_demo_grid")
@@ -959,6 +1269,559 @@ def test_fakty_hold_odrzucaja_obce_wartosci_sklejonych_wyborow(
     assert facts("meltdown", {"planet": "trust me", "owner": "neutral"}) == (None, None, None)
 
 
+def _held_facts_for(
+    state: GameState, registry: StaticDataRegistry, card: str, params: dict[str, object],
+    player_id: str = "p1",
+) -> WindowFacts:
+    held = card_hold.begin(
+        state, registry, player_id, card, params, ["p2"], now=NOW, is_action=True
+    ).held_play
+    assert held is not None and held.facts is not None
+    return held.facts
+
+
+@pytest.mark.usefixtures("_demo_grid")
+def test_skilled_retreat_names_destination(registry: StaticDataRegistry) -> None:
+    """Done (T-0901): Skilled Retreat names where the ships go, not the combat system."""
+    rules_hooks.bind_registry(registry)
+    state = _combat_state("s_retreat1")
+    facts = _held_facts_for(state, registry, "s_retreat1", {"destination": "000"})
+    assert facts.systems == ["000"]
+    assert facts.system == "000"
+
+
+@pytest.mark.usefixtures("_demo_grid")
+def test_experimental_names_the_dock_that_fires(registry: StaticDataRegistry) -> None:
+    """Done (T-0901): Experimental Battlestation names which space dock fires."""
+    rules_hooks.bind_registry(registry)
+    state = _rich_state("experimental")
+    state.systems["101"].planet_units["bereg"]["p1"] = {"spacedock": 1}
+    facts = _held_facts_for(
+        state, registry, "experimental", {"dock": {"position": "101", "zone": "bereg"}}
+    )
+    assert facts.systems == ["101"]
+    assert facts.planets == ["Bereg"]
+
+
+@pytest.mark.usefixtures("_demo_grid")
+def test_exchange_program_names_both_planets(registry: StaticDataRegistry) -> None:
+    """Done (T-0901): Exchange Program names both planets (and the partner)."""
+    rules_hooks.bind_registry(registry)
+    facts = _held_facts_for(
+        _rich_state("exchangeprogram"), registry, "exchangeprogram",
+        {"player": "p2", "agreed": True, "their_planet": "bereg", "my_planet": "industrex"},
+    )
+    assert set(facts.planets) == {"Bereg", "Industrex"}
+    assert facts.players == ["p2"]
+
+
+@pytest.mark.usefixtures("_demo_grid")
+def test_scuttle_names_the_ships(registry: StaticDataRegistry) -> None:
+    """Done (T-0901): Scuttle names which ships."""
+    rules_hooks.bind_registry(registry)
+    facts = _held_facts_for(
+        _rich_state("scuttle"), registry, "scuttle",
+        {"ships": [
+            {"position": "000", "base_type": "cruiser"},
+            {"position": "102", "base_type": "carrier"},
+        ]},
+    )
+    assert set(facts.units) == {"cruiser", "carrier"}
+    assert set(facts.systems) == {"000", "102"}
+    # Attempt 2: two cruisers stay two (the sentence counts them).
+    two = _held_facts_for(
+        _rich_state("scuttle"), registry, "scuttle",
+        {"ships": [
+            {"position": "000", "base_type": "cruiser"},
+            {"position": "000", "base_type": "cruiser"},
+        ]},
+    )
+    assert two.units == ["cruiser", "cruiser"]
+
+
+@pytest.mark.usefixtures("_demo_grid")
+def test_refit_names_planets_and_space_areas(registry: StaticDataRegistry) -> None:
+    """Done (T-0901): Refit Troops names the planet and the space area picked."""
+    rules_hooks.bind_registry(registry)
+    facts = _held_facts_for(
+        _rich_state("refit"), registry, "refit", {"planets": ["industrex", "space:101"]}
+    )
+    assert facts.planets == ["Industrex"]
+    assert facts.systems == ["101"]
+
+
+@pytest.mark.usefixtures("_demo_grid")
+def test_rescue_names_ship_and_source_system(
+    registry: StaticDataRegistry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Done (T-0901): Rescue names the ship and the system it comes from."""
+    rules_hooks.bind_registry(registry)
+    landed = reaction_cards.OpenWindow(
+        GameEvent.SHIPS_MOVED, Moment.AFTER,
+        {"player": "p2", "position": "101"},
+    )
+    monkeypatch.setattr(reaction_cards, "window_for", lambda *_args: landed)
+    facts = _held_facts_for(
+        _rich_state("rescue"), registry, "rescue",
+        {"from": "102", "base_type": "carrier", "carry_infantry": 2},
+    )
+    assert facts.systems == ["102"]
+    # The rescued ship and its cargo, counted.
+    assert facts.units == ["carrier", "infantry", "infantry"]
+
+
+@pytest.mark.usefixtures("_demo_grid")
+def test_ghost_squad_names_from_and_to(registry: StaticDataRegistry) -> None:
+    """Done (T-0901): Ghost Squad names the source planet, the destination and the units."""
+    rules_hooks.bind_registry(registry)
+    facts = _held_facts_for(
+        _invasion_state("ghost_squad"), registry, "ghost_squad",
+        {"to_planet": "lirtaiv", "units": [{"planet": "bereg", "base_type": "infantry"}]},
+    )
+    assert set(facts.planets) == {"Bereg", "Lirta IV"}
+    assert facts.units == ["infantry"]
+    # Attempt 2: two infantry moved stay two.
+    two = _held_facts_for(
+        _invasion_state("ghost_squad"), registry, "ghost_squad",
+        {"to_planet": "lirtaiv", "units": [
+            {"planet": "bereg", "base_type": "infantry"},
+            {"planet": "bereg", "base_type": "infantry"},
+        ]},
+    )
+    assert two.units == ["infantry", "infantry"]
+
+
+@pytest.mark.usefixtures("_demo_grid")
+def test_variable_cost_amount_is_named(registry: StaticDataRegistry) -> None:
+    """Done (T-0901): a card with a variable cost names the amount paid."""
+    rules_hooks.bind_registry(registry)
+    bribery = _held_facts_for(_rich_state("bribery"), registry, "bribery", {"trade_goods": 3})
+    assert bribery.amount == 3
+    fleet = _held_facts_for(
+        _rich_state("piratefleet"), registry, "piratefleet",
+        {"position": "104", "planets": ["lirtaiv"], "trade_goods": 1},
+    )
+    # Lirta IV spends 2 resources + 1 trade good towards the variable cost.
+    assert fleet.amount == 3
+
+
+@pytest.mark.usefixtures("_demo_grid")
+def test_gained_and_returned_technologies_named_researched_hidden(
+    registry: StaticDataRegistry,
+) -> None:
+    """Attempt 2: only the technology a card instructs to RESEARCH stays hidden
+    (``C_action_cards.md:473-479``). The technology gained with Plagiarize and the one
+    returned with Divert Funding are announced targets and are named; the technology
+    Divert Funding then researches (never a form parameter) appears nowhere. All three
+    use real offered parameters."""
+    rules_hooks.bind_registry(registry)
+    returned_id, gained_id = "aida", "amd"
+    researched_id = next(
+        tid for tid in sorted(registry.technologies) if tid not in {returned_id, gained_id}
+    )
+    researched_name = registry.technologies[researched_id].name
+    # Divert Funding: aida is returned (real offered choice), the researched tech injected
+    # as a made-up parameter must not leak.
+    diverted = _held_facts_for(
+        _rich_state("divert_funding"), registry, "divert_funding",
+        {"return_technology": returned_id, "technology": researched_id},
+    )
+    assert (diverted.announced[0].kind, diverted.announced[0].text) == (
+        "technology", f"{registry.technologies[returned_id].name} technology"
+    )
+    serialised = diverted.model_dump_json()
+    assert researched_id not in serialised and researched_name not in serialised
+    # Plagiarize: amd is gained from the neighbor (real offered choice in the rich state).
+    plagiarized = _held_facts_for(
+        _rich_state("plagiarize"), registry, "plagiarize",
+        {"technology": gained_id, "planets": ["lirtaiv"], "trade_goods": 1},
+    )
+    assert any(
+        a.kind == "technology" and a.text == f"{registry.technologies[gained_id].name} technology"
+        for a in plagiarized.announced
+    )
+    # Focused Research: its technology is picked only in the research window - nothing named.
+    focused = _held_facts_for(_rich_state("f_researched"), registry, "f_researched", {})
+    assert all(a.kind != "technology" for a in focused.announced)
+    assert researched_name not in focused.model_dump_json()
+
+
+@pytest.mark.usefixtures("_demo_grid")
+def test_exact_facts_repeal_law_is_the_targeted_card(
+    registry: StaticDataRegistry,
+) -> None:
+    """Attempt 2 exact content: Repeal Law targets exactly the law card, nothing else."""
+    rules_hooks.bind_registry(registry)
+    facts = _held_facts_for(_rich_state("repeal"), registry, "repeal", {"law": "censure"})
+    assert facts.cards == ["censure"]
+    assert facts.announced == []
+    assert facts.systems == [] and facts.planets == [] and facts.players == []
+    assert facts.units == []
+    assert facts.amount is None  # no variable cost on this card
+
+
+@pytest.mark.usefixtures("_demo_grid")
+def test_exact_facts_rider_outcome_and_token_numbers(
+    registry: StaticDataRegistry,
+) -> None:
+    """Attempt 2 exact content: a rider predicts an outcome and distributes tokens -
+    both reach the facts with their meaning, and a zero pool is left out."""
+    rules_hooks.bind_registry(registry)
+    state = _rich_state("lead_rider")
+    faction = registry.factions.get(state.players["p2"].faction or "")
+    assert faction is not None and faction.name
+    faction_name = faction.name
+    facts = _held_facts_for(
+        state, registry, "lead_rider",
+        {"outcome": "p2", "tactical": 2, "fleet": 1, "strategic": 0},
+    )
+    assert [(a.kind, a.text) for a in facts.announced] == [
+        ("outcome", faction_name),
+        ("number", "tokens to the tactical pool: 2"),
+        ("number", "tokens to the fleet pool: 1"),
+    ]
+    assert facts.amount is None
+
+
+@pytest.mark.usefixtures("_demo_grid")
+def test_exact_facts_strategize_names_the_strategy_card(
+    registry: StaticDataRegistry,
+) -> None:
+    """Attempt 2 exact content: Strategize performs another strategy card - named by name."""
+    rules_hooks.bind_registry(registry)
+    state = _rich_state("strategize1")
+    strategize_inputs = rules_hooks.inputs_for("action_cards:strategize1")
+    assert strategize_inputs is not None
+    inputs = strategize_inputs(state, registry, "p1")
+    initiative = inputs[0]["options"][0]["value"]
+    name = next(
+        c.name for c in registry.strategy_card_set() if c.initiative == initiative
+    )
+    facts = _held_facts_for(state, registry, "strategize1", {"initiative": initiative})
+    assert [(a.kind, a.text) for a in facts.announced] == [("strategy", name)]
+    assert facts.amount is None
+
+
+@pytest.mark.usefixtures("_demo_grid")
+def test_exact_facts_pax_abs_names_the_trait(registry: StaticDataRegistry) -> None:
+    """Attempt 2 exact content: PAX Ancient Burial Sites exhausts one trait - named."""
+    reg = StaticDataRegistry(content_set=variants.PAX)
+    rules_hooks.bind_registry(reg)
+    facts = _held_facts_for(
+        _rich_state("abs", pax=True), reg, "abs", {"trait": "cultural"}
+    )
+    assert [(a.kind, a.text) for a in facts.announced] == [("trait", "cultural trait")]
+    assert facts.amount is None
+
+
+@pytest.mark.usefixtures("_demo_grid")
+def test_lie_in_wait_taken_cards_stay_private(
+    registry: StaticDataRegistry,
+) -> None:
+    """Correction: Lie in Wait looks at two hidden hands and takes a card from each -
+    the choice is made while resolving, after Sabotage, so neither taken card (id or
+    name) is a public fact, for the Sabotage holder, a third player or a spectator."""
+    from src.api.web_game import _held_play
+    from src.core import visibility
+    from src.core.components import ComponentCategory
+
+    rules_hooks.bind_registry(registry)
+    state = _rich_state("lieinwait")
+    state.players["p3"].private.action_cards = ["dh1"]  # real hands on both sides
+    held_state = card_hold.begin(
+        state, registry, "p1", "lieinwait",
+        {"card_p2": "sabo1", "card_p3": "dh1"},
+        ["p2"], now=NOW, is_action=True,
+    )
+    held = held_state.held_play
+    assert held is not None and held.facts is not None
+    taken = {"sabo1": "Sabotage", "dh1": "Direct Hit"}
+    for card_id in taken:
+        card = registry.catalog.get(ComponentCategory.ACTION_CARD, card_id)
+        assert card is not None and card.name == taken[card_id]
+    serialised = held.facts.model_dump_json()
+    for card_id, name in taken.items():
+        assert card_id not in serialised
+        assert name not in serialised
+    assert held.facts.cards == []
+    for viewer in ("p2", "p3", None):  # Sabotage holder, third player, spectator
+        payload = _held_play(visibility.project_strict(held_state, viewer), registry)
+        assert payload is not None
+        text = str(payload)
+        for card_id, name in taken.items():
+            assert card_id not in text
+            assert name not in text
+
+
+@pytest.mark.parametrize("place", ["voted_agenda", "law_in_play"])
+@pytest.mark.usefixtures("_demo_grid")
+def test_lie_in_wait_crisis_stays_private_when_agenda_is_public(
+    place: str, registry: StaticDataRegistry
+) -> None:
+    """Attempt 3 blocker: action card Crisis and agenda Galactic Crisis Pact share the id
+    ``crisis``. Lie in Wait takes Crisis from a hidden hand while that agenda is voted on (or
+    is a law in play): the agenda being public must not name the hidden action card - neither
+    id nor name in the facts or payload for holder, third player or spectator."""
+    from src.api.web_game import _held_play
+    from src.core import visibility
+
+    rules_hooks.bind_registry(registry)
+    state = _rich_state("lieinwait")
+    state.players["p2"].private.action_cards = ["crisis"]
+    state.players["p2"].private.promissory_notes = []  # rich state's fake note breaks playability
+    state.players["p3"].private.action_cards = ["dh1"]
+    assert state.agenda is not None
+    if place == "voted_agenda":
+        state.agenda.agenda_id = "crisis"
+        state.decks.agenda_laws = {}
+    else:
+        state.decks.agenda_laws = {"crisis": "for"}
+        state.agenda.agenda_id = None
+    held_state = card_hold.begin(
+        state, registry, "p1", "lieinwait",
+        {"card_p2": "crisis", "card_p3": "dh1"},
+        ["p2"], now=NOW, is_action=True,
+    )
+    held = held_state.held_play
+    assert held is not None and held.facts is not None
+    assert held.facts.cards == []
+    assert held.facts.announced == []
+    assert held.facts.players == []
+    serialised = held.facts.model_dump_json()
+    for leaked in ("crisis", "Crisis", "Galactic Crisis Pact"):
+        assert leaked not in serialised
+    for viewer in ("p2", "p3", None):  # Sabotage holder, third player, spectator
+        payload = _held_play(visibility.project_strict(held_state, viewer), registry)
+        assert payload is not None
+        text = str(payload)
+        for leaked in ("crisis", "Crisis", "Galactic Crisis Pact"):
+            assert leaked not in text
+
+
+@pytest.mark.usefixtures("_demo_grid")
+def test_skilled_retreat_auto_token_pool_announces_nothing(
+    registry: StaticDataRegistry,
+) -> None:
+    """Attempt 3: with 0 tokens in reinforcements, ``token_pool: auto`` announces nothing
+    (never "token from the auto pool"); a manually picked fleet pool is named."""
+    rules_hooks.bind_registry(registry)
+    state = _combat_state("s_retreat1")
+    state.players["p1"].cc_reinf = 0
+    auto = _held_facts_for(
+        state, registry, "s_retreat1", {"destination": "000", "token_pool": "auto"}
+    )
+    assert auto.systems == ["000"]
+    assert auto.announced == []
+    fleet = _held_facts_for(
+        state, registry, "s_retreat1", {"destination": "000", "token_pool": "fleet"}
+    )
+    assert [(a.kind, a.text) for a in fleet.announced] == [
+        ("pool", "token from the fleet pool")
+    ]
+
+
+@pytest.mark.parametrize(
+    "kind,outcome,expected",
+    [
+        ("strategy_card", "2", "Diplomacy"),
+        ("law", "censure", "Political Censure"),
+        ("secret_objective", "ans", "Adapt New Strategies"),
+        ("owned_unit_upgrade", "ac2", "Advanced Carrier II"),
+    ],
+)
+@pytest.mark.usefixtures("_demo_grid")
+def test_rider_outcome_names_strategy_law_objective_and_upgrade(
+    kind: str, outcome: str, expected: str, registry: StaticDataRegistry
+) -> None:
+    """Attempt 3: a rider's predicted outcome is resolved through the registry - never a
+    bare initiative number or a raw alias."""
+    rules_hooks.bind_registry(registry)
+    state = _rich_state("lead_rider")
+    assert state.agenda is not None
+    state.agenda.kind = kind
+    state.agenda.outcomes = [outcome]
+    facts = _held_facts_for(
+        state, registry, "lead_rider",
+        {"outcome": outcome, "tactical": 0, "fleet": 0, "strategic": 0},
+    )
+    assert [(a.kind, a.text) for a in facts.announced] == [("outcome", expected)]
+
+
+@pytest.mark.usefixtures("_demo_grid")
+def test_payment_counts_every_trade_goods_key_and_a_planet_once(
+    registry: StaticDataRegistry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Attempt 3: trade goods of EVERY payment input count toward the amount, and a planet
+    listed twice in a payment counts once (2 + 2 + 1 + 3 = 8)."""
+    rules_hooks.bind_registry(registry)
+
+    def option(value: str, amount: int) -> dict[str, Any]:
+        return {"value": value, "label": value, "meta": {"value": amount}}
+
+    def inputs_fn(_state: GameState, _reg: Any, _pid: str) -> list[dict[str, Any]]:
+        return [
+            {
+                "key": "planets_a", "kind": "multi", "label": "Planets A",
+                "options": [option("lirtaiv", 2)], "min": 0, "max": 1,
+                "payment": {"cost": 3, "valueKind": "resources", "tradeGoods": "tg_a"},
+            },
+            {
+                "key": "planets_b", "kind": "multi", "label": "Planets B",
+                "options": [option("bereg", 2)], "min": 0, "max": 1,
+                "payment": {"cost": 2, "valueKind": "resources", "tradeGoods": "tg_b"},
+            },
+            {"key": "tg_a", "kind": "number", "label": "Trade goods A", "min": 0, "max": 9},
+            {"key": "tg_b", "kind": "number", "label": "Trade goods B", "min": 0, "max": 9},
+        ]
+
+    monkeypatch.setattr(rules_hooks, "inputs_for", lambda _key: inputs_fn)
+    facts = _held_facts_for(
+        _rich_state("piratefleet"), registry, "piratefleet",
+        {
+            "planets_a": ["lirtaiv", "lirtaiv"], "planets_b": ["bereg"],
+            "tg_a": 1, "tg_b": 3,
+        },
+    )
+    assert facts.amount == 8
+
+
+@pytest.mark.usefixtures("_demo_grid")
+def test_zero_cost_announces_no_amount(registry: StaticDataRegistry) -> None:
+    """Attempt 3: paying nothing announces no amount (never "paying 0")."""
+    rules_hooks.bind_registry(registry)
+    bribery = _held_facts_for(_rich_state("bribery"), registry, "bribery", {"trade_goods": 0})
+    assert bribery.amount is None
+    fleet = _held_facts_for(
+        _rich_state("piratefleet"), registry, "piratefleet",
+        {"planets": [], "trade_goods": 0},
+    )
+    assert fleet.amount is None
+
+
+@pytest.mark.usefixtures("_demo_grid")
+def test_direct_hit_galvanized_ship_names_its_type(
+    registry: StaticDataRegistry,
+) -> None:
+    """Attempt 3: a ``<type>+galvanized`` Direct Hit option still names the unit type."""
+    rules_hooks.bind_registry(registry)
+    state = _combat_state("dh1")
+    assert state.active_combat is not None
+    state.active_combat.sustained_ships = [
+        {"player": "p2", "base_type": "destroyer", "count": 1, "galvanized": True}
+    ]
+    facts = _held_facts_for(state, registry, "dh1", {"ship": "destroyer+galvanized"})
+    assert facts.units == ["destroyer"]
+
+
+@pytest.mark.usefixtures("_demo_grid")
+def test_number_outside_range_announces_nothing(registry: StaticDataRegistry) -> None:
+    """Attempt 3: a number outside its descriptor min/max announces no amount."""
+    rules_hooks.bind_registry(registry)
+    over = _held_facts_for(_rich_state("bribery"), registry, "bribery", {"trade_goods": 999})
+    assert over.amount is None
+    assert over.announced == []
+    under = _held_facts_for(_rich_state("bribery"), registry, "bribery", {"trade_goods": -1})
+    assert under.amount is None
+    assert under.announced == []
+
+
+@pytest.mark.usefixtures("_demo_grid")
+def test_repeated_value_in_nonpayment_multi_counts_once(
+    registry: StaticDataRegistry,
+) -> None:
+    """Attempt 3: a planet listed twice in a non-payment multi is named once."""
+    rules_hooks.bind_registry(registry)
+    facts = _held_facts_for(
+        _rich_state("refit"), registry, "refit", {"planets": ["industrex", "industrex"]}
+    )
+    assert facts.planets == ["Industrex"]
+
+
+@pytest.mark.usefixtures("_demo_grid")
+def test_unhashable_values_announce_nothing(registry: StaticDataRegistry) -> None:
+    """Attempt 3: unhashable parameter values (list/dict where a scalar is offered) are
+    left out without crashing."""
+    rules_hooks.bind_registry(registry)
+    facts = _held_facts_for(
+        _rich_state("jamming"), registry, "jamming",
+        {"position": ["101"], "player": {"id": "p2"}},
+    )
+    assert facts.systems == []
+    assert facts.players == []
+    refit = _held_facts_for(
+        _rich_state("refit"), registry, "refit", {"planets": [["industrex"]]}
+    )
+    assert refit.planets == []
+
+
+@pytest.mark.usefixtures("_demo_grid")
+def test_impersonation_secret_objective_stays_private(
+    registry: StaticDataRegistry,
+) -> None:
+    """Attempt 2 privacy: Impersonation with secret objectives in hand - the returned
+    objective's id and name and the drawn card appear nowhere in the serialised facts."""
+    from src.core.components import ComponentCategory
+    from src.core.objectives import objective_def
+
+    rules_hooks.bind_registry(registry)
+    state = _rich_state("impersonation")
+    objective_ids = [str(c) for c in registry.catalog.all(ComponentCategory.SECRET_OBJECTIVE)][:3]
+    state.players["p1"].private.secret_objectives = objective_ids
+    state.decks.secret_objective_deck = [objective_ids[0]]  # a draw is possible
+    impersonation_inputs = rules_hooks.inputs_for("action_cards:impersonation")
+    assert impersonation_inputs is not None
+    inputs = impersonation_inputs(state, registry, "p1")
+    return_item = next((i for i in inputs if i.get("key") == "return"), None)
+    assert return_item is not None  # the choice really is offered with 3 in hand + draw
+    facts = _held_facts_for(
+        state, registry, "impersonation",
+        {"planets": ["lirtaiv"], "trade_goods": 1, "return": objective_ids[0]},
+    )
+    serialised = facts.model_dump_json()
+    assert objective_ids[0] not in serialised
+    objective = objective_def(registry, objective_ids[0])
+    assert objective is not None and objective.name
+    assert objective.name not in serialised
+    assert all("drawn" not in a.text for a in facts.announced)
+
+
+@pytest.mark.usefixtures("_demo_grid")
+def test_same_facts_for_holder_third_player_and_spectator(
+    registry: StaticDataRegistry,
+) -> None:
+    """Attempt 2 privacy: the Sabotage holder (p2), a third player (p3) and a spectator
+    (None) all see the identical facts payload."""
+    from src.api.web_game import _held_play
+    from src.core import visibility
+
+    rules_hooks.bind_registry(registry)
+    held_state = card_hold.begin(
+        _rich_state("exchangeprogram"), registry, "p1", "exchangeprogram",
+        {"player": "p2", "agreed": True, "their_planet": "bereg", "my_planet": "industrex"},
+        ["p2"], now=NOW, is_action=True,
+    )
+    payloads = []
+    for viewer in ("p2", "p3", None):
+        payload = _held_play(visibility.project_strict(held_state, viewer), registry)
+        assert payload is not None
+        payloads.append(payload["facts"])
+    assert payloads[0] == payloads[1] == payloads[2]
+    assert payloads[0]["planets"] == ["Bereg", "Industrex"]
+
+
+@pytest.mark.usefixtures("_demo_grid")
+def test_made_up_parameter_reaches_no_payload(registry: StaticDataRegistry) -> None:
+    """Done (T-0901): a made-up parameter value reaches no serialised facts payload."""
+    rules_hooks.bind_registry(registry)
+    facts = _held_facts_for(
+        _rich_state("jamming"), registry, "jamming",
+        {"position": "999", "player": "mallory", "planet": "fakeworld", "technology": "faketec"},
+    )
+    serialised = facts.model_dump_json()
+    for fake in ("999", "mallory", "fakeworld", "faketec"):
+        assert fake not in serialised
+
+
 @pytest.mark.usefixtures("_demo_grid")
 def test_fakty_hold_miejsce_karty_przed_miejscem_okna(registry: StaticDataRegistry) -> None:
     """In The Silence Of Space names its own system, not the one whose activation opened the
@@ -978,15 +1841,16 @@ def test_fakty_hold_miejsce_karty_przed_miejscem_okna(registry: StaticDataRegist
 
 @pytest.mark.parametrize("version", ["official", "pax"])
 @pytest.mark.parametrize(
-    ("landing", "planet"),
-    [(("abaddon", "loki"), None), (("loki",), "Loki")],
+    "landing",
+    [("abaddon", "loki"), ("loki",)],
     ids=["two_planets", "one_planet"],
 )
 def test_fakty_ghost_squad_po_ladowaniu_na_kilku_planetach(
-    version: str, landing: tuple[str, ...], planet: str | None, registry: StaticDataRegistry
+    version: str, landing: tuple[str, ...], registry: StaticDataRegistry
 ) -> None:
-    """p1 lands on p3's Abaddon and p2's Loki, p2 answers with Ghost Squad: the Sabotage window
-    names the system, never p3's planet. A landing on Loki alone still names Loki."""
+    """p1 lands on p3's Abaddon and p2's Loki, p2 answers with Ghost Squad moving forces from
+    Ashtroth to Loki: the window names the card's own announced planets (from and to) and the
+    system, never p3's Abaddon merely landed on."""
     pax = version == "pax"
     reg = StaticDataRegistry(content_set=variants.PAX) if pax else registry
     grid = HexGrid()
@@ -1028,4 +1892,7 @@ def test_fakty_ghost_squad_po_ladowaniu_na_kilku_planetach(
     held = new.held_play
     assert held is not None and held.facts is not None
     assert (held.facts.actor, held.facts.card) == ("p2", "ghost_squad")
-    assert (held.facts.system, held.facts.planet) == ("000", planet)
+    assert held.facts.system == "000"
+    assert set(held.facts.planets) == {"Loki", "Ashtroth"}  # destination and source, announced
+    assert "Abaddon" not in held.facts.planets and held.facts.planet != "Abaddon"
+    assert held.facts.units == ["infantry"]

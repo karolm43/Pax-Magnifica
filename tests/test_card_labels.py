@@ -8,7 +8,7 @@ import pytest
 
 from src.core import action_cards, planet_stats, rules_hooks
 from src.core.components import ActionCardDef, ComponentCategory
-from src.core.game_state import GameState, Phase, PlayerState, SystemState
+from src.core.game_state import AgendaPhaseState, GameState, Phase, PlayerState, SystemState
 from src.core.hooks import card_labels
 from src.core.registry import StaticDataRegistry
 
@@ -170,6 +170,26 @@ def test_karty_strategii_w_formularzach_maja_nazwe_i_odnosnik(
         initiative = int(option["value"])
         assert option["meta"]["ref"] == {"kind": "strategy", "id": str(initiative)}
         assert option["label"].startswith(f"{names[initiative]} - initiative {initiative}")
+
+
+@pytest.mark.parametrize(
+    "kind,outcome,expected",
+    [
+        ("strategy_card", "2", "Diplomacy"),
+        ("law", "censure", "Political Censure"),
+        ("secret_objective", "ans", "Adapt New Strategies"),
+        ("owned_unit_upgrade", "ac2", "Advanced Carrier II"),
+    ],
+)
+def test_outcome_name_resolves_registry_names(
+    kind: str, outcome: str, expected: str, registry: StaticDataRegistry
+) -> None:
+    """Attempt 3 (T-0901): predicted outcomes resolve through the registry - a strategy
+    card by initiative, a law, a scored secret objective and a unit upgrade technology
+    each by their printed name, never a bare number or raw alias."""
+    state = _state(registry, ())
+    state.agenda = AgendaPhaseState(kind=kind, outcomes=[outcome])
+    assert card_labels.outcome_name(state, registry, outcome) == expected
 
 
 def test_odnosnik_nieznanego_rodzaju_to_blad() -> None:

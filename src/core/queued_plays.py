@@ -437,7 +437,9 @@ def resolve_next(state: GameState, registry: StaticDataRegistry, now: float) -> 
     if (
         result is not None
         and result.kind == "pause"
-        and (result.window_key is None or result.window_key == entry.window_key)
+        # Every pause-kind result carries its window key (``record_window_result``
+        # callers pass ``pause.key``); sabotage results have none but another kind.
+        and result.window_key == entry.window_key
         and entry.player_id in resolved.players
         and entry.player_id not in result.played_by
     ):

@@ -1563,16 +1563,40 @@ def _without(data: Any, *retired: str) -> Any:
     return data
 
 
+class AnnouncedChoice(BaseModel):
+    """One announced choice of a held card that is not a plain target (T-0901 attempt 2).
+
+    ``kind`` names what the choice means (``outcome``, ``strategy``, ``trait``,
+    ``technology``, ``fragment``, ``dice``, ``pool``, ``number``) and ``text`` is
+    its readable, backend-resolved meaning (a predicted outcome's name, a strategy
+    card's name, a technology's name...) - never a raw id or a bare number.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: str
+    text: str
+
+
 class WindowFacts(BaseModel):
-    """Public facts of the event behind a reaction window (T-0886).
+    """Public facts of the event behind a reaction window (T-0886, T-0901).
 
     Data, not a sentence (the frontend builds the sentence): every field is
     visible on the board to every player - a player id of a seated player, a
     system position on the board, a planet name, a unit base type, a card or
-    agenda id, hit counts from the public combat state. Built by the one
-    whitelist builder in ``core/reaction_pause.py`` (``window_facts``); a
-    point without extra facts keeps its label. Defaults keep old saves
-    loading (a missing ``facts`` means "label only").
+    agenda id, hit counts from the public combat state. Two builders fill it:
+    ``core/reaction_pause.window_facts`` (the event behind a pause, and the
+    window a reaction card was played in) and ``core/card_hold._held_facts``
+    (the Sabotage window: the window facts overlaid with every choice the
+    player of the held card had to announce). A point without extra facts
+    keeps its label. Defaults keep old saves loading (a missing ``facts``
+    means "label only").
+
+    The singular fields are the headline of their lists: ``system``,
+    ``planet`` and ``target`` are the first entry of ``systems``, ``planets``
+    and ``players`` (falling back to the event window's own system/planet -
+    never its target); ``card`` is the held card's id in a Sabotage window
+    (targeted components live in ``cards``).
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -1589,6 +1613,17 @@ class WindowFacts(BaseModel):
     hits_left: int | None = None  # hits the subject still has to assign (Sustain windows)
     card: str | None = None  # agenda / card / technology id
     kind: str | None = None  # combat kind, ability kind or phase name
+    # Announced choices of a held card (T-0901, R53 53.6): every target the
+    # player of the card had to announce before Sabotage, as data. Built in
+    # ``core/card_hold.py`` from the values the card's own inputs offer; a
+    # technology merely to be researched never enters any of these.
+    systems: list[str] = Field(default_factory=list)  # board positions announced
+    planets: list[str] = Field(default_factory=list)  # catalogue planet names announced
+    players: list[str] = Field(default_factory=list)  # other seated players announced
+    cards: list[str] = Field(default_factory=list)  # targeted agenda / action card ids
+    amount: int | None = None  # value of a variable cost announced on play
+    # Other announced choices, each with its meaning (attempt 2).
+    announced: list[AnnouncedChoice] = Field(default_factory=list)
 
 
 class WindowResult(BaseModel):

@@ -1081,6 +1081,15 @@ export type WindowFactsData = {
   hitsLeft: number | null;
   card: string | null;
   kind: string | null;
+  /** Announced choices of a held card (T-0901): systems/planets/players/units/cards named before Sabotage. */
+  systems?: string[];
+  planets?: string[];
+  players?: string[];
+  cards?: string[];
+  /** Value of a variable cost announced on play; null when the card has none. */
+  amount?: number | null;
+  /** Other announced choices with their meaning (kind + readable text, never a raw id). */
+  announced?: { kind: string; text: string }[];
 };
 
 /** Outcome of the last closed reaction window (T-0886): public post-close facts only. */

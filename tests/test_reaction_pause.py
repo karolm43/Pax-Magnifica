@@ -31,6 +31,7 @@ from src.core import (
 from src.core.event_store import EventStore
 from src.core.game_state import (
     ActiveCombat,
+    AnnouncedChoice,
     CombatStep,
     ControlType,
     DecksState,
@@ -2443,6 +2444,56 @@ def test_stary_zapis_okna_bez_faktow_i_wyniku() -> None:
     )
     assert pause.facts is None
     assert GameState().window_result is None and GameState().window_result_seq == 0
+
+
+def test_zapis_faktow_i_wyniku_przetrwa_wczytanie() -> None:
+    """T-0901 step 6: filled facts (on the pause and on the hold) and the window result survive
+    a save and a load; an old ``HeldPlay`` without ``facts`` still loads."""
+    from src.core.game_state import HeldPlay, ReactionPause, WindowResult
+
+    facts = WindowFacts(
+        actor="p1", system="101", planet="Bereg", units=["cruiser"],
+        systems=["101", "102"], planets=["Bereg", "Industrex"], players=["p2"],
+        cards=["censure"], amount=4,
+        announced=[AnnouncedChoice(kind="trait", text="tactical trait")],
+    )
+    state = GameState(
+        held_play=HeldPlay(
+            player_id="p1", card_id="piratefleet", opened_at=1.0, facts=facts
+        ),
+        reaction_pause=ReactionPause(
+            key="k", event="agenda.revealed", moment="after", label="L",
+            opened_at=1.0, facts=facts,
+        ),
+        window_result=WindowResult(
+            seq=3, kind="sabotage", card_id="piratefleet", cancelled=False
+        ),
+        window_result_seq=3,
+    )
+    loaded = GameState.model_validate(state.model_dump(mode="json"))
+    assert loaded.held_play is not None and loaded.held_play.facts == facts
+    assert loaded.reaction_pause is not None and loaded.reaction_pause.facts == facts
+    assert loaded.window_result == state.window_result
+
+    old = state.model_dump(mode="json")
+    del old["held_play"]["facts"]
+    del old["reaction_pause"]["facts"]
+    loaded_old = GameState.model_validate(old)
+    assert loaded_old.held_play is not None and loaded_old.held_play.facts is None
+    assert loaded_old.reaction_pause is not None and loaded_old.reaction_pause.facts is None
+
+    # Attempt 2: a facts dict carrying only the pre-T-0901 fields loads with the
+    # new lists empty (the sentence then reads from the singular fields alone).
+    legacy = state.model_dump(mode="json")
+    for holder in (legacy["held_play"]["facts"], legacy["reaction_pause"]["facts"]):
+        for new_field in ("systems", "planets", "players", "cards", "amount", "announced"):
+            del holder[new_field]
+    loaded_legacy = GameState.model_validate(legacy)
+    assert loaded_legacy.held_play is not None and loaded_legacy.held_play.facts is not None
+    legacy_facts = loaded_legacy.held_play.facts
+    assert legacy_facts.systems == [] and legacy_facts.planets == [] and legacy_facts.players == []
+    assert legacy_facts.cards == [] and legacy_facts.amount is None and legacy_facts.announced == []
+    assert legacy_facts.system == "101" and legacy_facts.planet == "Bereg"
 
 
 def test_sync_osobno_zamknieta_pauza_bez_wyniku(

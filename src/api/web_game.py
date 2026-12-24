@@ -320,6 +320,13 @@ def _facts_of(facts: Any) -> dict[str, Any] | None:
         "hitsLeft": facts.hits_left,
         "card": facts.card,
         "kind": facts.kind,
+        # Announced choices of a held card (T-0901): public before Sabotage.
+        "systems": list(facts.systems),
+        "planets": list(facts.planets),
+        "players": list(facts.players),
+        "cards": list(facts.cards),
+        "amount": facts.amount,
+        "announced": [{"kind": a.kind, "text": a.text} for a in facts.announced],
     }
 
 
