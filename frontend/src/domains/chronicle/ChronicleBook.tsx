@@ -1,64 +1,15 @@
-import { useEffect, useMemo, useState, type ComponentType } from "react";
+import { useEffect, useMemo, useState } from "react";
 import cx from "clsx";
-import {
-  IconBolt,
-  IconBook2,
-  IconBuildingCastle,
-  IconCards,
-  IconChevronLeft,
-  IconChevronRight,
-  IconCompass,
-  IconCrown,
-  IconDiamond,
-  IconFeather,
-  IconFlag,
-  IconFlame,
-  IconFlask,
-  IconGavel,
-  IconHeartHandshake,
-  IconHomeOff,
-  IconPlanet,
-  IconSkull,
-  IconSparkles,
-  IconSwords,
-  IconTarget,
-} from "@tabler/icons-react";
+import { IconChevronLeft, IconChevronRight } from "@tabler/icons-react";
 import { Modal } from "@/ds";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
 import type { ActivityPlayer } from "@/api/useBoardEditor";
 import type { ChronicleChapter, ChronicleEntry } from "./buildChronicle";
-import type { ChronicleKind } from "@/entities/lore/chronicleLore";
 import { attribution, quoted, typeset } from "@/entities/lore/typography";
 import { useChronicle, useChronicleUnread } from "./useChronicle";
 import { useChronicleStore } from "./useChronicleStore";
 import classes from "./ChronicleBook.module.css";
 import "./chronicleTokens.css";
-
-type Glyph = ComponentType<{ size?: number; stroke?: number }>;
-
-const KIND_ICON: Record<ChronicleKind, Glyph> = {
-  prologue: IconBook2,
-  battle: IconSwords,
-  conquest: IconFlag,
-  homeworld: IconHomeOff,
-  settle: IconPlanet,
-  score: IconTarget,
-  law: IconGavel,
-  agenda: IconGavel,
-  tech: IconFlask,
-  relic: IconDiamond,
-  leader: IconCrown,
-  hero: IconBolt,
-  throne: IconBuildingCastle,
-  fall: IconSkull,
-  fracture: IconSparkles,
-  supernova: IconFlame,
-  deal: IconHeartHandshake,
-  strategy: IconCards,
-  explore: IconCompass,
-  speaker: IconCrown,
-  victory: IconCrown,
-};
 
 function Actors({ ids, players }: { ids: string[]; players: Record<string, ActivityPlayer> }) {
   const known = ids.filter((id) => players[id]?.faction);
@@ -84,13 +35,9 @@ function Entry({
   showFacts: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  const Icon = KIND_ICON[entry.kind];
   const expanded = showFacts || open;
   return (
     <article className={cx(classes.entry, entry.minor && classes.minor)} data-kind={entry.kind}>
-      <span className={classes.node} aria-hidden="true">
-        <Icon size={14} stroke={2} />
-      </span>
       <header className={classes.entryHead}>
         <span className={classes.kind}>{entry.label}</span>
         {entry.place && <span className={classes.place}>{entry.place}</span>}
@@ -275,7 +222,7 @@ export function ChronicleBook() {
       padding={0}
       title={
         <span className={classes.title}>
-          <IconFeather size={18} /> Chronicle of the Empire
+          Chronicle of the Empire
         </span>
       }
     >

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { getBreakthroughData } from "@/entities/lookup/breakthroughs";
 import { getTechData } from "@/entities/lookup/tech";
@@ -100,6 +100,23 @@ describe("TechnologyOverlay under a blocking scene (T-0521)", () => {
 
     await sceneDown(scene);
     expect(pill).toBeVisible();
+  });
+
+  it("Hide -> pill -> scene by keyboard: focus lands on the pill, then back inside the scene, never on <body>", async () => {
+    renderTech();
+    const showBoard = screen.getByRole("button", { name: "Show board" });
+    showBoard.focus();
+    fireEvent.click(showBoard);
+    const pill = await screen.findByRole("button", { name: "Open technology research" });
+    await waitFor(() => expect(pill).toHaveFocus());
+
+    pill.focus();
+    fireEvent.click(pill);
+    const dialog = await screen.findByRole("dialog", { name: "Technology research" });
+    await waitFor(() => {
+      expect(document.activeElement).not.toBe(document.body);
+      expect(dialog.contains(document.activeElement)).toBe(true);
+    });
   });
 
   it("focus and scroll survive a scene: the portal stays mounted under `hidden` (attempt 2)", async () => {

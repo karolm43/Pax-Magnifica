@@ -665,6 +665,7 @@ OWNER_UNIT_SOURCES = frozenset({SOURCE_FACTION, SOURCE_TECHNOLOGY})
 def declare_rule_source(rule_id: str) -> HookSource:
     """Zgłasza zasadę ogólną jako źródło hooków posiadane przez każdego gracza."""
     _RULE_SOURCES.add(rule_id)
+    _registry_changed()
     return HookSource(SOURCE_RULE, rule_id)
 
 
@@ -787,6 +788,52 @@ _ABILITIES: dict[str, EffectFn] = {}
 _ABILITY_INPUTS: dict[str, InputsFn] = {}
 _loaded = False
 
+# The two hot caches: ``covered_components`` answers and the by-point hook index live in
+# ONE epoch object, ``_HOOK_CACHES``. Every registration that can change either answer
+# calls ``_registry_changed()``, which swaps in a fresh empty epoch with a single
+# assignment. Builders build into LOCAL structures and publish with one assignment/store,
+# guarded by the ``_HOOK_CACHES is caches`` identity check before the store: a build that
+# started before a registration publishes into its captured (now orphaned) epoch or not
+# at all, so a stale value can never be served after the swap; concurrent first reads
+# each publish a complete value (last one wins, all identical), never a half-filled
+# shared structure. Epochs are replaced wholesale, so a swapped-out epoch (and the
+# registries it keys) is garbage-collected with it.
+class _HookCaches:
+    """One cache epoch: ``covered_components`` answers and the by-point hook index."""
+
+    __slots__ = ("covered", "index")
+
+    def __init__(self) -> None:
+        # (registry object itself, exclusion tuple) -> frozenset. The registry is the
+        # immutable static-data object (``registry.py``), hashable by identity; holding
+        # it in the key keeps it alive for the epoch - never a bare ``id()``.
+        self.covered: dict[tuple[Any, Any], frozenset[str]] = {}
+        # point -> hooks in ``seq`` order, frozen tuples; ``None`` = not built this epoch.
+        self.index: dict[str, tuple[Hook, ...]] | None = None
+
+
+_HOOK_CACHES = _HookCaches()
+
+
+def _registry_changed() -> None:
+    """Starts a fresh cache epoch (called by every registration, and on `temporary_hooks` exit)."""
+    global _HOOK_CACHES
+    _HOOK_CACHES = _HookCaches()
+
+
+def _hooks_by_point() -> dict[str, tuple[Hook, ...]]:
+    """The by-point index of the current epoch, built locally and published at once."""
+    caches = _HOOK_CACHES
+    if caches.index is not None:
+        return caches.index
+    built_lists: dict[str, list[Hook]] = {}
+    for hook in _REGISTRY:
+        built_lists.setdefault(hook.point, []).append(hook)
+    built = {point: tuple(hooks) for point, hooks in built_lists.items()}
+    if _HOOK_CACHES is caches:  # no registration raced the build
+        caches.index = built
+    return built
+
 
 def _unique_hook_id(
     fn: HookFn, point: str, source: HookSource, covers: str | None, variant: str | None,
@@ -839,10 +886,10 @@ def register(
     """
 
     def decorate(fn: HookFn) -> HookFn:
-        _REGISTRY.append(
-            Hook(point, source, kind, fn, len(_REGISTRY), covers, variant=variant,
-                 hook_id=_unique_hook_id(fn, point, source, covers, variant))
-        )
+        hook = Hook(point, source, kind, fn, len(_REGISTRY), covers, variant=variant,
+                    hook_id=_unique_hook_id(fn, point, source, covers, variant))
+        _REGISTRY.append(hook)
+        _registry_changed()
         return fn
 
     return decorate
@@ -865,10 +912,11 @@ def register_cannot(
     claim = CannotClaim(persistent=persistent, enabling=enabling)
 
     def decorate(fn: HookFn) -> HookFn:
-        _REGISTRY.append(
-            Hook(point, source, HookKind.FORBID, fn, len(_REGISTRY), covers, cannot=claim,
-                 hook_id=_unique_hook_id(fn, point, source, covers, None))
-        )
+        hook = Hook(point, source, HookKind.FORBID, fn, len(_REGISTRY), covers,
+                    cannot=claim,
+                    hook_id=_unique_hook_id(fn, point, source, covers, None))
+        _REGISTRY.append(hook)
+        _registry_changed()
         return fn
 
     return decorate
@@ -911,19 +959,19 @@ def on_event(
     where_items = tuple(sorted((k, str(v)) for k, v in (where or {}).items()))
 
     def decorate(fn: HookFn) -> HookFn:
-        _REGISTRY.append(
-            Hook(
-                event_point(event, moment), source, kind, fn,
-                len(_REGISTRY), covers, optional, where_items,
-                spend_forms.wrap_condition(condition), label,
-                spend_forms.wrap_offer_inputs(inputs, condition), decide, decider,
-                variant, purges_leader=purges_leader,
-                hook_id=_unique_hook_id(
-                    fn, event_point(event, moment), source, covers, variant,
-                    extra=repr(where_items),
-                ),
-            )
+        hook = Hook(
+            event_point(event, moment), source, kind, fn,
+            len(_REGISTRY), covers, optional, where_items,
+            spend_forms.wrap_condition(condition), label,
+            spend_forms.wrap_offer_inputs(inputs, condition), decide, decider,
+            variant, purges_leader=purges_leader,
+            hook_id=_unique_hook_id(
+                fn, event_point(event, moment), source, covers, variant,
+                extra=repr(where_items),
+            ),
         )
+        _REGISTRY.append(hook)
+        _registry_changed()
         return fn
 
     return decorate
@@ -947,6 +995,7 @@ def register_effect(
         if component_key in _EFFECTS:
             raise ValueError(f"Effect already registered for {component_key}.")
         _EFFECTS[component_key] = spend_forms.wrap_effect(fn)
+        _registry_changed()
         return fn
 
     return decorate
@@ -966,6 +1015,7 @@ def register_effect_inputs(
         if component_key in _INPUTS:
             raise ValueError(f"Inputs already registered for {component_key}.")
         _INPUTS[component_key] = spend_forms.wrap_inputs(fn)
+        _registry_changed()
         return fn
 
     return decorate
@@ -984,6 +1034,7 @@ def register_ability(
             raise ValueError(f"Ability already registered for {tech_id}.")
         _ABILITIES[tech_id] = fn
         _DATA_DRIVEN.add(f"technologies:{tech_id}")
+        _registry_changed()
         return fn
 
     return decorate
@@ -997,8 +1048,10 @@ def register_ability_inputs(
     def decorate(fn: InputsFn) -> InputsFn:
         if variant is not None:
             _VARIANT_ABILITY_INPUTS[(variant, tech_id)] = fn
+            _registry_changed()
             return fn
         _ABILITY_INPUTS[tech_id] = fn
+        _registry_changed()
         return fn
 
     return decorate
@@ -1094,6 +1147,7 @@ def _register_variant(
     if (variant, key) in table:
         raise ValueError(f"Variant {variant!r} effect already registered for {key}.")
     table[(variant, key)] = fn
+    _registry_changed()
 
 
 # Rodzaj źródła hooka -> kategoria komponentu (klucz ``"<kategoria>:<id>"`` errat wariantów).
@@ -1322,6 +1376,7 @@ def declare_superseded(*component_keys: str) -> None:
     """
     _SUPERSEDED.update(component_keys)
     _DATA_DRIVEN.update(component_keys)
+    _registry_changed()
 
 
 def superseded_components() -> frozenset[str]:
@@ -1338,6 +1393,7 @@ def _declare(
         _DATA_DRIVEN.update(component_keys)
     else:
         _VARIANT_DATA_DRIVEN.update((variant, gate_key(key)) for key in component_keys)
+    _registry_changed()
 
 
 def declare_player_option(*component_keys: str, variant: str | None = None) -> None:
@@ -1378,6 +1434,7 @@ def declare_partial(
     report/ticket, never for rules.
     """
     _PARTIAL[(variant, component_key)] = reason
+    _registry_changed()
 
 
 def partial_reason(
@@ -1417,8 +1474,31 @@ def covered_components(registry: Any = None) -> frozenset[str]:
 
     The raw key is kept next to its gate key (``unlocks:<leader>`` stays, ``leaders:<leader>``
     is added), so callers of both inventions keep working (T-0098 review finding 8).
+
+    Cached per (registry object, exclusion list) within the current cache epoch - see
+    ``_HookCaches``. The returned frozenset is the cached object itself; frozensets
+    cannot be mutated by a caller.
     """
     _ensure_loaded()
+    from src.core.component_loader import load_exclusions
+
+    caches = _HOOK_CACHES
+    key = (registry, load_exclusions())
+    cached = caches.covered.get(key)
+    if cached is not None:
+        return cached
+    result = _covered_components_uncached(registry)
+    if _HOOK_CACHES is caches:  # no registration raced the computation
+        if len(caches.covered) >= 32:  # bounded: evict the oldest entry (dict order)
+            oldest = next(iter(list(caches.covered)), None)
+            if oldest is not None:
+                caches.covered.pop(oldest, None)
+        caches.covered[key] = result
+    return result
+
+
+def _covered_components_uncached(registry: Any = None) -> frozenset[str]:
+    """Uncached body of :func:`covered_components` (see the cache wrapper above)."""
     official = {h.covers for h in _REGISTRY if h.covers is not None and h.variant is None}
     official |= set(_EFFECTS) | _DATA_DRIVEN
     official = {key for key in official if not _excluded_component(key)}
@@ -1488,6 +1568,7 @@ def register_effect_preview(component_key: str) -> Callable[[PreviewFn], Preview
         if component_key in _PREVIEWS:
             raise ValueError(f"Preview already registered for {component_key}.")
         _PREVIEWS[component_key] = fn
+        _registry_changed()
         return fn
 
     return decorate
@@ -1562,6 +1643,7 @@ _UNIT_ABILITY_FILTERS: list[UnitAbilityFilter] = []
 def register_unit_ability_filter(fn: UnitAbilityFilter) -> UnitAbilityFilter:
     """Rejestruje filtr zdolności jednostek (patrz ``_UNIT_ABILITY_FILTERS``)."""
     _UNIT_ABILITY_FILTERS.append(fn)
+    _registry_changed()
     return fn
 
 
@@ -1614,6 +1696,7 @@ _LEADER_PROXIES: list[LeaderProxyFn] = []
 def register_leader_proxy(fn: LeaderProxyFn) -> LeaderProxyFn:
     """Registers a leader proxy provider (see ``_LEADER_PROXIES``)."""
     _LEADER_PROXIES.append(fn)
+    _registry_changed()
     return fn
 
 
@@ -1681,6 +1764,7 @@ _UNIT_SOURCE_PROVIDERS: list[UnitSourceProviderFn] = []
 def register_unit_source_provider(fn: UnitSourceProviderFn) -> UnitSourceProviderFn:
     """Registers a borrowed unit-text provider (see ``_UNIT_SOURCE_PROVIDERS``)."""
     _UNIT_SOURCE_PROVIDERS.append(fn)
+    _registry_changed()
     return fn
 
 
@@ -1726,6 +1810,7 @@ _COMMANDER_PROVIDERS: list[CommanderProviderFn] = []
 def register_commander_provider(fn: CommanderProviderFn) -> CommanderProviderFn:
     """Registers a borrowed-commander provider (see ``_COMMANDER_PROVIDERS``)."""
     _COMMANDER_PROVIDERS.append(fn)
+    _registry_changed()
     return fn
 
 
@@ -1799,6 +1884,14 @@ def laws_blank(state: GameState) -> bool:
 #   hook is still CALLED with the copy itself, so hook results follow the copy;
 # * ``hooks_at`` hands out a COPY of the cached list, so no caller can corrupt the cache.
 #
+# Nesting: a nested ``memoize_hooks`` SHADOWS the outer scope (fresh answers computed
+# inside it; nothing computed inside leaks into the outer scope), and the outer scope is
+# restored intact on exit - the ``ContextVar`` token reset in the ``finally`` covers
+# exceptions too. The scope lives in a ``ContextVar`` and its three users -
+# ``engine.legal``, ``api.web_data``, ``movement._auto_route`` - are synchronous
+# functions, so a scope opens and closes without ever yielding to another task or thread
+# inside it; two request/bot threads each hold their own context.
+#
 # Outside the scope there is no caching at all.
 
 
@@ -1862,6 +1955,9 @@ def memoize_hooks(*states: GameState) -> Iterator[None]:
     ``memoize_hooks(state)`` caches only ``state`` (plus copies registered with
     :func:`share_hooks`); a state that is not declared is always computed fresh, so an in-place
     mutation or a temporary copy can never be answered from a stale entry (see ``_HookMemo``).
+
+    A nested scope shadows the outer one (its answers are computed fresh and do not leak
+    into the outer scope; the outer scope resumes intact on exit, also after an exception).
     """
     scope = _HookMemo()
     for state in states:
@@ -1990,7 +2086,7 @@ def _hooks_at_uncached(point: str, state: GameState, player_id: str) -> list[Hoo
     _ensure_loaded()
     owned = owned_sources(state, player_id)
     found = [
-        h for h in _REGISTRY if h.point == point and h.source in owned and variant_active(h)
+        h for h in _hooks_by_point().get(point, ()) if h.source in owned and variant_active(h)
     ]
     # W obrębie rodzaju oficjalna wersja idzie przed różnicą wariantu (``inherit_official``,
     # R67.8); reszta kolejności bez zmian (RULES.md 43.1 pkt 5).
@@ -2150,6 +2246,19 @@ def temporary_hooks() -> Iterator[None]:
     data_driven = set(_DATA_DRIVEN)
     variant_data_driven = set(_VARIANT_DATA_DRIVEN)
     partial = dict(_PARTIAL)
+    variant_effects = dict(_VARIANT_EFFECTS)
+    variant_inputs = dict(_VARIANT_INPUTS)
+    variant_abilities = dict(_VARIANT_ABILITIES)
+    variant_ability_inputs = dict(_VARIANT_ABILITY_INPUTS)
+    previews = dict(_PREVIEWS)
+    superseded = set(_SUPERSEDED)
+    abilities = dict(_ABILITIES)
+    ability_inputs = dict(_ABILITY_INPUTS)
+    rule_sources = set(_RULE_SOURCES)
+    unit_ability_filters = list(_UNIT_ABILITY_FILTERS)
+    leader_proxies = list(_LEADER_PROXIES)
+    unit_source_providers = list(_UNIT_SOURCE_PROVIDERS)
+    commander_providers = list(_COMMANDER_PROVIDERS)
     try:
         yield
     finally:
@@ -2164,3 +2273,26 @@ def temporary_hooks() -> Iterator[None]:
         _VARIANT_DATA_DRIVEN.update(variant_data_driven)
         _PARTIAL.clear()
         _PARTIAL.update(partial)
+        _VARIANT_EFFECTS.clear()
+        _VARIANT_EFFECTS.update(variant_effects)
+        _VARIANT_INPUTS.clear()
+        _VARIANT_INPUTS.update(variant_inputs)
+        _VARIANT_ABILITIES.clear()
+        _VARIANT_ABILITIES.update(variant_abilities)
+        _VARIANT_ABILITY_INPUTS.clear()
+        _VARIANT_ABILITY_INPUTS.update(variant_ability_inputs)
+        _PREVIEWS.clear()
+        _PREVIEWS.update(previews)
+        _SUPERSEDED.clear()
+        _SUPERSEDED.update(superseded)
+        _ABILITIES.clear()
+        _ABILITIES.update(abilities)
+        _ABILITY_INPUTS.clear()
+        _ABILITY_INPUTS.update(ability_inputs)
+        _RULE_SOURCES.clear()
+        _RULE_SOURCES.update(rule_sources)
+        _UNIT_ABILITY_FILTERS[:] = unit_ability_filters
+        _LEADER_PROXIES[:] = leader_proxies
+        _UNIT_SOURCE_PROVIDERS[:] = unit_source_providers
+        _COMMANDER_PROVIDERS[:] = commander_providers
+        _registry_changed()

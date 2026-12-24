@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import { IconCrown, IconFlag } from "@tabler/icons-react";
+import { IconFlag } from "@tabler/icons-react";
 import { useActivityFeed } from "@/api/useBoardEditor";
 import { Named } from "@/domains/game-shell/components/ActivityPanel/Named";
 import { HeaderTokens } from "@/domains/player/components/PlayerCardHeader/PlayerCardHeaderCompact";
@@ -56,7 +56,7 @@ function Seat({
           <span className={styles.seatName}>{faction.replace(/^The /, "")}</span>
           <small>
             {state && <span className={styles.flag} data-kind={state}>{state}</span>}
-            {player.isSpeaker ? <IconCrown size={13} aria-label="Speaker" /> : null}
+            {player.isSpeaker ? <span>Speaker</span> : null}
             {person || (player.controlType === "BOT" ? "Bot" : null)}
           </small>
         </span>

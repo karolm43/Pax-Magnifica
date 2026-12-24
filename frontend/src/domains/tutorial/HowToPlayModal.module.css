@@ -130,11 +130,6 @@
   line-height: 1.5;
 }
 
-.hint svg {
-  flex: none;
-  color: var(--ds-cta);
-}
-
 :where(:global(html[data-lw-max-640])) .layout {
   grid-template-columns: 1fr;
   grid-template-rows: 28% minmax(0, 1fr);

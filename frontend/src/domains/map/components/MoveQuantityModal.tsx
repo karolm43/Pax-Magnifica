@@ -84,7 +84,7 @@ export function MoveQuantityModal() {
       minimizable
       opened={!!drop}
       onClose={clearUnitDrop}
-      title={`Move: ${drop.fromPosition} ${fromName} → ${drop.toPosition} ${toName}`}
+      title={`Move: ${drop.fromPosition} ${fromName} to ${drop.toPosition} ${toName}`}
       size={420}
     >
       <Stack gap="md">
@@ -102,7 +102,7 @@ export function MoveQuantityModal() {
             {(player?.flexibleDisplayName || drop.faction).toUpperCase()}
           </Text>
           <Text size="xs" c="dimmed">
-            {fromZoneLabel} → {drop.toLabel}
+            {fromZoneLabel} to {drop.toLabel}
           </Text>
         </Group>
 

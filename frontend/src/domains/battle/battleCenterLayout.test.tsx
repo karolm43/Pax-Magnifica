@@ -174,8 +174,15 @@ function scrollGeometry(el: HTMLElement, { height, view, top }: { height: number
 
 it("shares the roster track between fleets without stretching short round cards", () => {
   expect(rule(".fleet")).toContain("grid-template-rows: subgrid");
-  expect(rule(".rosterHold")).toContain("align-items: start");
-  expect(rule(".center")).toContain("align-self: start");
+  // T-0877 round 2/3: the unit tables stand in the bottom corners of the shared roster track.
+  const hold = rule(".rosterHold");
+  expect(hold).toContain("align-self: end");
+  expect(hold).toContain("align-items: end");
+  // No scrollbar: the rows share half the field height and shrink with it (text stays at the 12 px floor).
+  expect(hold).toMatch(/--row:\s*clamp\(16px/);
+  expect(rule(".roster")).toMatch(/font-size:\s*clamp\(12px/);
+  // The centre column's room ends --scene-foot above the edge and never stretches the column.
+  expect(rule(".centerHold")).toContain("height: calc(100% - var(--scene-foot, 0px))");
   expect(rule(".center")).toContain("max-height: 100%");
 });
 
@@ -339,17 +346,22 @@ describe("the 'More below' strip never lies over content (T-0494, WINDOWS_VERIFY
   });
 });
 
-it("clears the entire battle scene once, including its header, not just the Round column", () => {
+it("reaches the lower edge through the shared scene shell, with the battle content held above the hand", () => {
   const overlay = readFileSync(resolve(__dirname, "BattleOverlay.tsx"), "utf8");
   expect(overlay).toMatch(/<FullscreenWindow\s+layout="scene"/);
-  expect(rule(".overlay[data-fullscreen-overlay]")).toMatch(
-    /max\(var\(--map-viewport-top, 0px\), var\(--banner-slot-h, 0px\)\)/,
-  );
+  expect(overlay).toContain("{...KEEPS_HAND}");
+  expect(overlay).toContain("{...FOLDS_HAND}");
+  // One shared edge rule for every hand-keeping scene (battle, invasion, production; T-0877):
+  // below the bar/banner, down to the lower edge of the screen - no bottom reserve on the frame.
+  const shell = readFileSync(resolve(__dirname, "../../ds/FullscreenWindow.module.css"), "utf8");
+  const shellRule = /\[data-fullscreen-overlay\]\[data-fullscreen-overlay\]\[data-keeps-hand\]\) \{([^}]*)\}/.exec(shell)?.[1] ?? "";
+  expect(shellRule).toMatch(/inset:\s*max\(var\(--map-viewport-top, 0px\), var\(--banner-slot-h, 0px\)\) 0 0/);
+  expect(shellRule).toContain("--scene-foot: calc(var(--hand-dock-clear, 54px) + 10px)");
+  expect(shellRule).not.toContain("padding-bottom");
   expect(rule(".center")).not.toContain("--banner-clear");
-  expect(rule(".overlay[data-fullscreen-overlay][data-keeps-hand]")).toContain(
-    "padding-bottom: calc(var(--hand-dock-clear, 54px) + 10px)",
-  );
   expect(rule(".stage")).not.toContain("--hand-dock-clear");
+  // The battle's own content ends `--scene-foot` above the edge, folded hand or open.
+  expect(css).toContain("var(--scene-foot");
 });
 
 describe("battle unit tags show the whole name (T-0494, WINDOWS_VERIFY G)", () => {

@@ -1,4 +1,3 @@
-import { IconGavel } from "@tabler/icons-react";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
 import { PaxCardMark } from "@/shared/ui/PaxCardMark";
 import { agendas } from "@/entities/data/agendas";
@@ -26,9 +25,6 @@ function AgendaHeading({
   return (
     <div className={styles.section}>
       <span className={styles.agendaTitle}>
-        <span className={styles.seal} aria-hidden="true">
-          <IconGavel size={12} />
-        </span>
         <b>{displayName ?? "Agenda not revealed"}</b>
         {agenda && <PaxCardMark category="agendas" id={agenda.id} />}
       </span>

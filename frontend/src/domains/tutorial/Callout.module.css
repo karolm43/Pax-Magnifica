@@ -120,7 +120,3 @@
   gap: 8px;
   color: var(--ds-ink-hi);
 }
-
-.finished svg {
-  color: rgb(var(--ds-sig-bio));
-}

@@ -103,7 +103,7 @@ export function RouteNumbersField({
       {chosen.map((r) => (
         <Stepper
           key={r.input.key}
-          label={`${nameOf(r.from)} → ${nameOf(r.to)}`}
+          label={`${nameOf(r.from)} to ${nameOf(r.to)}`}
           value={countOf(r)}
           min={0}
           max={countOf(r) + capacity(r.from) - sent(r.from)}

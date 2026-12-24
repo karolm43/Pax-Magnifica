@@ -240,7 +240,7 @@ def bio_inputs(
     return [
         oi.number(
             f"bio:{src_pos}:{src}:{dst_pos}:{dst}",
-            f"{_planet_name(registry, src)} -> {_planet_name(registry, dst)}", 0, count,
+            f"{_planet_name(registry, src)} to {_planet_name(registry, dst)}", 0, count,
             meta=oi.route_meta(src, dst),
         )
         for src_pos, src, dst_pos, dst, count in _bio_routes(state, player_id)
@@ -391,7 +391,7 @@ def bio_pax_inputs(
             inputs.append(
                 oi.number(
                     f"{_bio_pax_prefix(src_pos, src, dst_pos, dst)}:{base_type}",
-                    f"{name}: {_planet_name(registry, src)} -> {_planet_name(registry, dst)}",
+                    f"{name}: {_planet_name(registry, src)} to {_planet_name(registry, dst)}",
                     0,
                     count,
                     meta=oi.route_meta(src, dst),

@@ -120,10 +120,20 @@ function Stores({ desk }: { desk: PlayerData }) {
   // The number to plan with is what the ready planets give when each pays its better value; the maximum is every
   // ready planet paying for this one kind. A planet is exhausted once, so the two kinds never add up to both maxima.
   const planets = (kind: "Resources" | "Influence", best: number, now: number, all: number): PlanetNumbers => {
-    const used: Line[] = n(all) > n(now) ? [["Exhausted", `+${n(all) - n(now)}`]] : [];
-    const spent = n(all) > n(now) ? ` With the exhausted planets: ${n(all)}.` : "";
-    if (flexSpendOnly)
-      return { best: n(flex.currentFlex), most: n(flex.currentFlex), lines: [["Either kind", n(flex.currentFlex)]], label: `${kind}: ${n(flex.currentFlex)}. Every ready planet pays its full value as resources or influence.` };
+    // What the exhausted planets would add, for whichever pair of numbers this branch reads.
+    const exhaustedOf = (ready: number, total: number): { lines: Line[]; spent: string } => ({
+      lines: n(total) > n(ready) ? [["Exhausted", `+${n(total) - n(ready)}`]] : [],
+      spent: n(total) > n(ready) ? ` With the exhausted planets: ${n(total)}.` : "",
+    });
+    const { lines: used, spent } = exhaustedOf(now, all);
+    if (flexSpendOnly) {
+      const flexExhausted = exhaustedOf(flex.currentFlex, flex.totalFlex);
+      return {
+        best: n(flex.currentFlex), most: n(flex.currentFlex),
+        lines: [["Either kind", n(flex.currentFlex)], ...flexExhausted.lines],
+        label: `${kind}: ${n(flex.currentFlex)}. Every ready planet pays its full value as resources or influence.${flexExhausted.spent}`,
+      };
+    }
     const more = either > 0 ? ` Another ${either} can be either kind (planets with two equal values).` : "";
     if (n(best) === n(now)) return { best: n(now), most: n(now), lines: [["Ready", n(now)], ...used], label: `${kind}: ${n(now)} from your ready planets.${spent}` };
     return {

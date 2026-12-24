@@ -324,7 +324,7 @@ def _landing_options(
                     meta = oi.unit_at(state, player_id, bt, position=source,
                                       planet=None if zone == _SPACE else zone)
                     options.append(oi.option(
-                        f"{source}|{zone}|{bt}|{i}>{planet}", f"{name} → {_planet_name(planet)}",
+                        f"{source}|{zone}|{bt}|{i}>{planet}", f"{name} to {_planet_name(planet)}",
                         meta={**meta, "planet": planet, "target": planet},
                     ))
     return options

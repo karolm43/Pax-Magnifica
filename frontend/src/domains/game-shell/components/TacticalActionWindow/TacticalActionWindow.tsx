@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useParams } from "react-router-dom";
-import { IconCrosshair, IconGripVertical, IconMaximize } from "@tabler/icons-react";
+import { IconGripVertical, IconMaximize } from "@tabler/icons-react";
 import { DEFAULT_GAME_ID } from "@/config";
 import { useGameState } from "@/api/useGameState";
 import { useGameData } from "@/state/useGameContext";
@@ -111,7 +111,6 @@ export function TacticalActionWindow({ docked = false }: { docked?: boolean }) {
       open={!folded}
       onToggle={stepAside.toggle}
       alert
-      icon={<IconCrosshair size={15} aria-hidden="true" />}
     >
       {title}
     </FoldTab>
@@ -148,12 +147,9 @@ export function TacticalActionWindow({ docked = false }: { docked?: boolean }) {
         label="Tactical action"
         heading={title}
         icon={
-          <>
-            <span className={styles.grip} aria-hidden="true">
-              <IconGripVertical size={13} />
-            </span>
-            <IconCrosshair size={15} aria-hidden="true" />
-          </>
+          <span className={styles.grip} aria-hidden="true">
+            <IconGripVertical size={13} />
+          </span>
         }
         asideRef={drag.ref}
         asideProps={{

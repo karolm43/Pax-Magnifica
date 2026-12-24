@@ -1,5 +1,4 @@
 import type { DragEvent } from "react";
-import { IconCoins } from "@tabler/icons-react";
 import type { ActionCardOption } from "@/api/useActionCard";
 import { PLANET_DRAG_TYPE, usePaymentBridge } from "@/state/paymentBridge";
 import { AutoButton } from "@/shared/ui/AutoButton/AutoButton";
@@ -112,7 +111,6 @@ export function PaymentTiles({
       {tradeGoodsMax > 0 && (
         <Stepper
           label="Trade goods"
-          icon={<IconCoins size={16} aria-hidden="true" />}
           hint={tradeGoodValue !== 1 ? `1 trade good = ${tradeGoodValue} ${unit}` : undefined}
           value={tradeGoods}
           min={tradeGoodsMin}

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { IconCheck, IconTarget } from "@tabler/icons-react";
+import { IconCheck } from "@tabler/icons-react";
 import { useAppStore, type ActivationAsk } from "@/state/appStore";
 import { ConfirmButton, Hint, PoolDistributor, PromptShell } from "../PromptParts";
 import { useMapPick } from "../mapPick";
@@ -117,7 +117,7 @@ function ActivateDock({ prompt, shell, busy, submit }: PrimaryViewProps) {
       subtitle="Tactical action - no command token"
     >
       <Hint>
-        <IconTarget size={14} aria-hidden="true" /> <b>Click any system on the map</b> and
+        <b>Click any system on the map</b> and
         confirm with Warfare. No command token is placed (even if yours is already there)
         and your tactic pool is not spent.
       </Hint>

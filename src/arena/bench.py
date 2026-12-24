@@ -7,7 +7,12 @@ and prints, for a real position of round 1, 3 and 6 with 3 and 6 players:
 * ``observe`` - ``engine.observation.observe`` (the strict projection a bot may see);
 * ``legal`` (active seat) and ``legal`` (waiting seat) - ``engine.legal.legal_actions``;
 * ``apply`` - ``engine.actions.apply_and_settle`` of the default candidate;
-* ``determinize`` - ``engine.simulate.determinize`` (a private state for a playout).
+* ``determinize`` - ``engine.simulate.determinize`` (a private state for a playout);
+* ``greedy`` (T-0900) - one simulated move of ``greedy`` (``_lookahead`` of one candidate
+  on the active seat, live settings), the MEAN CPU time over every candidate and several
+  activations, setup of the pass (determinize + settings) included in the timed time. This
+  is the number the bot feels: ``apply`` times only the default (usually cheap) candidate,
+  so it understates a simulation by an order of magnitude.
 
 ``--content official|pax`` (default official) builds every position on that content set and the
 table reports it per position, so a PAX regression cannot hide behind an official number (T-0079).
@@ -37,8 +42,9 @@ from src.core.game_state import GameState, Phase
 from src.core.new_game import NewGameOptions, create_game
 from src.core.setup_service import PlayerSetupInput
 from src.core.variants import OFFICIAL, PAX
-from src.engine import simulate
+from src.engine import evaluate, simulate
 from src.engine.actions import EngineContext, apply_and_settle
+from src.engine.algorithms import greedy as greedy_algo
 from src.engine.legal import legal_actions
 from src.engine.observation import observe
 
@@ -51,6 +57,10 @@ SIX: tuple[str, ...] = ("sol", "letnev", "hacan", "jolnar", "arborec", "mentak")
 ROUNDS: tuple[int, ...] = (1, 3, 6)
 REPEATS = 3
 """Measures per operation; the MEDIAN is reported (a single sample is noise on a busy machine)."""
+
+GREEDY_REPEATS = 2
+"""Activations of the greedy column; each activation simulates every candidate once, so
+the reported MEAN (per simulated move) averages ``GREEDY_REPEATS * candidates`` calls."""
 
 _SEEK_STEPS = 4000
 """Safety cap while playing forward to the next interesting position."""
@@ -70,6 +80,7 @@ class Sample:
     waiting: float
     apply: float
     determinize: float
+    greedy: float
     candidates: int
 
     @property
@@ -145,10 +156,64 @@ def _timed(clock: Callable[[], float], action: Callable[..., Any], *args: Any) -
     return clock() - start
 
 
+def greedy_pass_setup(
+    observation: Any, ctx: EngineContext, *, seed: int = 7
+) -> tuple[simulate.Table, dict[str, float], int, dict[tuple[Any, ...], Any], float, float]:
+    """The setup of one simulated ``greedy`` pass, shared by the bench and the parity test.
+
+    Determinizes the observation into a private table and reads the live ``greedy``
+    settings exactly as a real decision does: weights, continuation, and the shared
+    per-decision odds cache with its draw/agenda shares. Returns
+    ``(table, weights, continuation, odds_cache, draw_share, earlier_agenda_share)``.
+    """
+    settings = ctx.registry.engine_config.bot.algorithm_params.get(greedy_algo.NAME, {})
+    table = simulate.Table(
+        state=simulate.determinize(observation, ctx, random.Random(seed)),
+        grid=ctx.grid,
+        registry=ctx.registry,
+        now=observation.now,
+    )
+    return (
+        table,
+        evaluate.weights_from(settings),
+        max(0, int(settings.get("continuation", 0))),
+        {},
+        float(settings.get("combat_draw_share", 0.5)),
+        float(settings.get("agenda_earlier_spend_share", 0.25)),
+    )
+
+
+def _greedy_pass(
+    played: simulate.Table, observation: Any, legal: Sequence[Any], player_id: str
+) -> None:
+    """One activation: ``_lookahead`` of every candidate once (T-0900).
+
+    The determinized table, settings (weights, continuation) and RNG seed are the same for
+    every activation, so the pass is the same work the bot does for one sample of a decision.
+    The caller divides by the candidate count: the column is the MEAN time of ONE simulated
+    move (one ``_lookahead``), the unit the 2 s/10 s budgets are spent in. The timed pass
+    INCLUDES this setup (determinize + settings), as a real decision pays it too.
+    """
+    ctx = played.context()
+    table, weights, continuation, odds_cache, draw_share, earlier = greedy_pass_setup(
+        observation, ctx
+    )
+    rng = random.Random(7)
+    for action in legal:
+        greedy_algo._lookahead(
+            table, action, player_id, weights, continuation, rng,
+            odds_cache, draw_share, earlier,
+        )
+
+
 def measure(
     played: simulate.Table, clock: Callable[[], float] = time.perf_counter
 ) -> Sample:
-    """Times the four operations on one position (the median of ``REPEATS`` runs)."""
+    """Times the operations on one position (the median of ``REPEATS`` runs).
+
+    The ``greedy`` column additionally includes the setup of each pass (determinize +
+    settings, see :func:`greedy_pass_setup`) in its timed time.
+    """
     state = played.state
     ctx: EngineContext = played.context()
     seats = [pid for pid in state.seating_order if pid in state.players]
@@ -160,6 +225,7 @@ def measure(
     waiting_times: list[float] = []
     apply_times: list[float] = []
     det_times: list[float] = []
+    greedy_times: list[float] = []
     candidates = 0
     for _ in range(REPEATS):
         observation = observe(state, ctx, active)
@@ -184,6 +250,16 @@ def measure(
                 )
             except ValueError:  # a rejected default is a generator bug, not a timing
                 pass
+    # The greedy column: CPU time (other agents load this machine, and only the
+    # old/new ratio in turns means anything), mean per simulated move over several
+    # identical activations of the whole candidate list.
+    greedy_legal = legal_actions(observation, ctx) if warm_list else []
+    if greedy_legal:
+        for _ in range(GREEDY_REPEATS):
+            total = _timed(
+                time.process_time, _greedy_pass, played, observation, greedy_legal, active
+            )
+            greedy_times.append(total / len(greedy_legal))
     return Sample(
         round=state.round_number,
         players=len(seats),
@@ -195,6 +271,7 @@ def measure(
         waiting=_best(waiting_times),
         apply=_best(apply_times),
         determinize=_best(det_times),
+        greedy=statistics.fmean(greedy_times) if greedy_times else 0.0,
         candidates=candidates,
     )
 
@@ -202,7 +279,7 @@ def measure(
 _HEADER = (
     f"{'content':<10} {'round':>5} {'seats':>5} {'phase':<7} {'cand':>4} "
     f"{'observe':>9} {'legal cold':>11} {'legal warm':>11} {'x':>5} "
-    f"{'waiting':>9} {'apply':>9} {'determinize':>12}"
+    f"{'waiting':>9} {'apply':>9} {'determinize':>12} {'greedy cpu':>11}"
 )
 
 
@@ -213,7 +290,7 @@ def _row(sample: Sample) -> str:
         f"{sample.observe * 1000:>9.2f} {sample.legal_cold * 1000:>11.2f} "
         f"{sample.legal_warm * 1000:>11.2f} {sample.speedup:>4.1f}x "
         f"{sample.waiting * 1000:>9.2f} {sample.apply * 1000:>9.2f} "
-        f"{sample.determinize * 1000:>12.2f}"
+        f"{sample.determinize * 1000:>12.2f} {sample.greedy * 1000:>11.2f}"
     )
 
 
@@ -227,13 +304,13 @@ def _content_summary(samples: Sequence[Sample]) -> list[str]:
         group = groups[content_set]
         medians = {
             name: statistics.median([getattr(sample, name) for sample in group]) * 1000
-            for name in ("observe", "legal_cold", "legal_warm", "waiting", "apply")
+            for name in ("observe", "legal_cold", "legal_warm", "waiting", "apply", "greedy")
         }
         lines.append(
             f"  {content_set}: {len(group)} position(s), median observe "
             f"{medians['observe']:.2f} ms, legal cold {medians['legal_cold']:.2f} ms, "
             f"legal warm {medians['legal_warm']:.2f} ms, waiting {medians['waiting']:.2f} ms, "
-            f"apply {medians['apply']:.2f} ms"
+            f"apply {medians['apply']:.2f} ms, greedy cpu {medians['greedy']:.2f} ms"
         )
     return lines
 
@@ -280,6 +357,8 @@ def main(argv: Sequence[str] | None = None) -> None:
         "ms per operation, median of "
         f"{REPEATS} runs; 'cold' = no hook memo, 'warm' = the default "
         "(same position, same run - only the ratio is meaningful on a busy machine); "
+        f"'greedy cpu' = mean CPU time of one greedy simulated move (_lookahead), "
+        f"mean over all candidates x {GREEDY_REPEATS} activations (T-0900); "
         f"content {args.content}"
     )
     run(content=args.content)

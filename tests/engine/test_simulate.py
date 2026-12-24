@@ -331,7 +331,7 @@ def test_determinize_settles_waiting_riders_after_a_foreign_optional_offer() -> 
 
 
 def test_declining_a_redacted_offer_settles_on_the_filled_state(
-    mid_game: simulate.Table, monkeypatch: pytest.MonkeyPatch
+    mid_game: simulate.Table,
 ) -> None:
     """The decline resumes a combat that ends and draws a card: it must run after the fill.
 
@@ -341,21 +341,24 @@ def test_declining_a_redacted_offer_settles_on_the_filled_state(
     """
     from src.core import card_draw, rules_hooks
     from src.core.game_events import GameEvent, Moment, event_point
-    from src.core.game_state import ActiveCombat, CombatStep, PendingOffer
 
     def draw_for_winner(state: GameState, player_id: str, ctx: Any) -> None:
         del ctx
         card_draw.draw_action_card(state, player_id)
 
-    hook = rules_hooks.Hook(
-        event_point(GameEvent.COMBAT_WON, Moment.AFTER),
-        rules_hooks.HookSource(rules_hooks.SOURCE_FACTION, "sol"),
-        rules_hooks.HookKind.TRIGGER,
-        draw_for_winner,
-        seq=10**6,
-        covers="technologies:test",
-    )
-    monkeypatch.setattr(rules_hooks, "_REGISTRY", [*rules_hooks._REGISTRY, hook])
+    with rules_hooks.temporary_hooks():
+        rules_hooks.register(
+            event_point(GameEvent.COMBAT_WON, Moment.AFTER),
+            rules_hooks.HookSource(rules_hooks.SOURCE_FACTION, "sol"),
+            rules_hooks.HookKind.TRIGGER,
+            covers="technologies:test",
+        )(draw_for_winner)
+        _declining_offer_body(mid_game)
+
+
+def _declining_offer_body(mid_game: simulate.Table) -> None:
+    """Body of the redacted-offer test, run inside ``temporary_hooks``."""
+    from src.core.game_state import ActiveCombat, CombatStep, PendingOffer
 
     base = mid_game.state.clone()
     position = base.players["p1"].home_position

@@ -1,15 +1,10 @@
 import { useState, type CSSProperties } from "react";
 import {
-  IconArrowsExchange,
   IconCards,
   IconCheck,
   IconCircleFilled,
-  IconCoins,
   IconDiamond,
-  IconPlanet,
   IconPlus,
-  IconRefresh,
-  IconSkull,
 } from "@tabler/icons-react";
 import { units } from "@/entities/data/units";
 import { resolvePrimaryRgb } from "@/entities/lookup/colors";
@@ -264,7 +259,6 @@ function DealTermLine({ term }: { term: DealTerm }) {
   const playerName = usePlayerNameById();
   return (
     <span className={styles.summaryGoods}>
-      <IconCheck size={13} aria-hidden="true" />
       {dealTermText(term, (id) => info("note", id).name, playerName)}
     </span>
   );
@@ -294,7 +288,6 @@ export function TradeSummary({
       {isEmptySide(side) && <span className={styles.none}>Nothing</span>}
       {goods.length > 0 && (
         <span className={styles.summaryGoods}>
-          <IconCoins size={14} aria-hidden="true" />
           {goods.join(", ")}
         </span>
       )}
@@ -308,7 +301,6 @@ export function TradeSummary({
         const [planet, dest] = entry.split(">");
         return (
           <span key={entry} className={styles.summaryGoods}>
-            <IconPlanet size={13} aria-hidden="true" />
             Planet {planetName(planet)}
             {dest ? ` (units move to ${planetName(dest)})` : " (owner picks where units move)"}
           </span>
@@ -316,17 +308,14 @@ export function TradeSummary({
       })}
       {capturedCounts(side.capturedUnits).map(([baseType, count]) => (
         <span key={baseType} className={styles.summaryGoods}>
-          <IconSkull size={13} aria-hidden="true" />
           Returns captured {unitName(baseType)}
           {count > 1 ? ` ×${count}` : ""}
         </span>
       ))}
       {(side.debtTokens ?? 0) > 0 && (
         <span className={styles.summaryGoods}>
-          {issuerColor ? (
+          {issuerColor && (
             <PromiseDots color={issuerColor} count={side.debtTokens ?? 0} />
-          ) : (
-            <IconCircleFilled size={13} aria-hidden="true" />
           )}
           {side.debtTokens} debt token{side.debtTokens === 1 ? "" : "s"} (a promise)
         </span>
@@ -345,13 +334,11 @@ export function TradeSummary({
       )}
       {side.tradeSecondary && (
         <span className={styles.summaryGoods}>
-          <IconRefresh size={13} aria-hidden="true" />
           Free Trade secondary (replenish without a command token)
         </span>
       )}
       {side.wash != null && (
         <span className={styles.summaryGoods}>
-          <IconArrowsExchange size={13} aria-hidden="true" />
           Wash after replenishing{side.wash > 0 ? ` (−${side.wash})` : ""}
         </span>
       )}

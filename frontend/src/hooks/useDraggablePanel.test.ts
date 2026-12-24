@@ -54,7 +54,11 @@ describe("useDraggablePanel window slot (T-0738)", () => {
 
     expect(panel.style.position).toBe("fixed");
     expect(parseFloat(panel.style.left)).toBe(120);
+    // The saved place stays the saved number...
     expect(parseFloat(panel.style.top)).toBe(80);
+    // ...but the window never lies over the top bar and the tokens hanging below it (T-0877):
+    // a margin lifts it under --map-viewport-top (the tray edge on the map).
+    expect(panel.style.marginTop).toBe("max(0px, calc(var(--map-viewport-top, 0px) - 80px))");
     expect(panel).toHaveAttribute("data-moved", "true");
     expect(readSlotPosition("action")).toEqual({ x: 120, y: 80 });
 

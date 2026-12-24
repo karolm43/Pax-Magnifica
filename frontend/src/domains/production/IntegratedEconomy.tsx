@@ -1,13 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import {
-  IconArrowRight,
-  IconMapPin,
-  IconMinus,
-  IconPlus,
-  IconTarget,
-  IconX,
-} from "@tabler/icons-react";
+import { IconMinus, IconPlus, IconTarget, IconX } from "@tabler/icons-react";
 import { useMapTargets } from "@/domains/strategy/mapPick";
 import { buttonClass } from "@/ds";
 import { PaxSeal } from "@/shared/ui/PaxCardMark";
@@ -237,7 +230,7 @@ export function IntegratedEconomySection({
                       ) : null}
                     </span>
                     <span className={styles.ieDest}>
-                      <IconArrowRight size={13} aria-hidden="true" /> {systemName(mark.position)}
+                      {systemName(mark.position)}
                       {mark.planet ? ` · ${planetName(mark.planet)}` : " · space"}
                     </span>
                   </span>
@@ -300,7 +293,7 @@ export function IntegratedEconomySection({
                   </span>
                   {picking ? (
                     <small className={styles.ieHint} role="status">
-                      <IconMapPin size={13} aria-hidden="true" /> Click a highlighted{" "}
+                      Click a highlighted{" "}
                       {editing?.position === null ? "system" : "planet you control there"} on the map.
                     </small>
                   ) : !hasTarget ? (

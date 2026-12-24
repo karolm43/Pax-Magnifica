@@ -1,6 +1,6 @@
 import { splitGalvanized } from "@/entities/units/galvanized";
 import { useState, type CSSProperties } from "react";
-import { IconMinus, IconPlus, IconSkull, IconWand } from "@tabler/icons-react";
+import { IconMinus, IconPlus, IconWand } from "@tabler/icons-react";
 import { useGameData } from "@/state/useGameContext";
 import { getColorAlias } from "@/entities/lookup/colors";
 import { lookupUnit } from "@/entities/lookup/units";
@@ -87,7 +87,7 @@ export function DiceRolls({ rolls }: { rolls: SpaceCannonRoll[] }) {
                   }
                 >
                   {value}
-                  {modifier !== 0 && <small className={styles.dieMod}>{"\u2192"}{result}</small>}
+                  {modifier !== 0 && (<>{" "}<small className={styles.dieMod}>to {result}</small></>)}
                 </span>
               );
             })}
@@ -277,7 +277,6 @@ export function AssignHits({
   return (
     <section className={styles.assign} aria-label="Assign hits">
       <header className={styles.assignHead}>
-        <IconSkull size={14} aria-hidden="true" />
         <span>
           <b>{targetName}</b> must cover <b>{pending.required}</b> hit
           {pending.required === 1 ? "" : "s"}
@@ -389,7 +388,7 @@ export function SpaceCannonLog({
               <span className={styles.muted}> passed</span>
             ) : (
               <>
-                <span className={styles.muted}> → </span>
+                <span className={styles.muted}> fired at </span>
                 <b>{nameOf(entry.target)}</b>
                 <span>
                   {" "}

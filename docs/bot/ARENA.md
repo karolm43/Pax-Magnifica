@@ -114,7 +114,22 @@ Restart the server after changing an algorithm file.
 
 ## 5. Speed
 
-`uv run python -m src.arena.bench` prints the cost of the basic operations. As a guide (one core,
-December 2026): listing moves 30-80 ms, playing one move on a copy about 20 ms, dealing hidden cards
-about 2 ms. That is roughly 100 tried moves in 2 s. A deep search needs the fast state (B6 in
-`docs/bot/PLAN.md`).
+`uv run python -m src.arena.bench` prints the cost of the basic operations, including the
+`greedy cpu` column (T-0900): the mean CPU time of ONE simulated move of `greedy` (one
+`_lookahead`: apply the candidate on a copy, play the short continuation, evaluate), averaged
+over every candidate of the position (with the same shared odds cache a real decision uses;
+the setup of the pass - determinize and settings - is included in the timed time).
+Measured old/new on the same machine (`src.arena.bench`, official content): one simulated
+move took 337-1445 ms before T-0900 (per position: 542.46, 511.10, 337.40 ms at 3 players
+rounds 1/3/6; 716.80, 508.68, 1444.60 ms at 6 players) and 76-144 ms after (99.52, 111.84,
+81.54, 143.55, 75.95, 132.81 ms) - 4.1 to 10.9 times faster per position, median 526.78 ->
+105.68 ms (5.0x), with identical simulation results (parity tests; interleaved old/new turns
+at machine load 4-49% confirm ratios of 3.6-7.8x on every measured position). In the same
+final bench run: listing moves 32-67 ms warm, playing the default move on a copy 16-23 ms,
+dealing hidden cards about 2 ms.
+
+What that means for the thinking budgets: at ~110 ms per simulated move the 2 s budget
+(1.7 s soft) tries about 15 moves instead of about 3, and the 10 s budget (8.5 s soft) about
+75 instead of about 16 - most of a typical ~20-candidate list now gets looked at in 2 s. The
+absolute numbers move with machine load; only old/new ratios in turns are meaningful, and
+the bench says so itself.

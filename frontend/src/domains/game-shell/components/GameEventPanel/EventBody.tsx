@@ -412,9 +412,7 @@ function TransactionBody({ p, playerName }: BodyProps) {
                 <TradeItem key={i} item={item} />
               ))}
             </div>
-            <span className={classes.xferArrow} aria-hidden="true">
-              ⇄
-            </span>
+            <span className={classes.xferArrow}>for</span>
             <div>
               {right?.items.map((item, i) => (
                 <TradeItem key={i} item={item} />

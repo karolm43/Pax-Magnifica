@@ -1,6 +1,6 @@
 import { Fragment, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Modal, Button, MoreBelowAnchor } from "@/ds";
-import { IconAlertTriangle, IconCompass, IconFileText, IconBook, IconBolt } from "@tabler/icons-react";
+import { IconFileText } from "@tabler/icons-react";
 import { QueryClientContext } from "@tanstack/react-query";
 import { useFactionBriefing, type BriefingItem } from "@/api/useFactionBriefing";
 import { useFaction } from "@/api/useNewGame";
@@ -10,13 +10,6 @@ import { FactionThumb } from "@/domains/setup/room/FactionThumb";
 import { useBriefingStore } from "./briefingStore";
 import { useBriefingAutoOpen } from "./useBriefingAutoOpen";
 import styles from "./FactionBriefing.module.css";
-
-const sectionIcons: Record<string, typeof IconCompass> = {
-  how_you_play: IconCompass,
-  your_edge: IconBolt,
-  rules_to_remember: IconBook,
-  watch_out: IconAlertTriangle,
-};
 
 /** Renders inline `*italics*` as `<em>`; no markdown library for that one case. */
 export function renderBriefingText(text: string): ReactNode {
@@ -112,7 +105,6 @@ export function FactionBriefing({ factionId, onClose, opened = true }: FactionBr
 
         {briefing.sections.map((section) => {
           const headingId = `briefing-section-${factionId}-${section.key}`;
-          const Icon = sectionIcons[section.key] ?? IconFileText;
           return (
             <section
               key={section.key}
@@ -121,7 +113,6 @@ export function FactionBriefing({ factionId, onClose, opened = true }: FactionBr
               aria-labelledby={headingId}
             >
               <h3 id={headingId} className={styles.sectionHeading}>
-                <Icon size={20} stroke={1.7} aria-hidden="true" />
                 {section.heading}
               </h3>
               <ul className={styles.list}>

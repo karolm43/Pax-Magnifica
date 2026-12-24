@@ -19,7 +19,6 @@ import {
   IconEye,
   IconEyeOff,
   IconHandStop,
-  IconHourglass,
 } from "@tabler/icons-react";
 import {
   useBoardEditor,
@@ -485,7 +484,7 @@ export function SpaceCannonStepPanel() {
 
       {panel.isOpen && current && !pending && panel.paused && (
         <p className={styles.banner} role="status">
-          <IconHourglass size={15} aria-hidden="true" /> Waiting for the
+          Waiting for the
           destruction offer to be answered
         </p>
       )}
@@ -494,12 +493,12 @@ export function SpaceCannonStepPanel() {
         <p className={styles.banner} data-mine={mine || undefined} role="status">
           {mine ? (
             <>
-              <IconBolt size={15} aria-hidden="true" /> Your Space Cannon —{" "}
+              Your Space Cannon —{" "}
               {factionTag(current.faction, nameOf(current.faction))}
             </>
           ) : (
             <>
-              <IconHourglass size={15} aria-hidden="true" /> Waiting for{" "}
+              Waiting for{" "}
               {factionTag(current.faction, nameOf(current.faction))} to fire or pass
             </>
           )}
@@ -542,7 +541,7 @@ export function SpaceCannonStepPanel() {
             pending.required > 0 &&
             hitsOwner && (
               <p className={styles.banner} role="status">
-                <IconHourglass size={15} aria-hidden="true" /> Waiting for{" "}
+                Waiting for{" "}
                 {factionTag(hitsOwner.decider, nameOf(hitsOwner.decider))}
                 {decidesForNeutral(pending.target, hitsOwner.decider) &&
                   " (Speaker, deciding for the neutral units)"}{" "}

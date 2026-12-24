@@ -400,7 +400,7 @@ describe("ActivityPanel turn log (T-0584)", () => {
     expect(statusLine.closest("[aria-label=\"Status phase\"]")).not.toBeNull();
   });
 
-  it("draws each line as a kind icon plus sentence, with no faction avatar (T-0585)", () => {
+  it("draws each line as clean text plus sentence, with no kind icon and no faction avatar (T-0585, T-0876)", () => {
     setFeed([
       makeEntry(1, { action: "tactical.activate", subject: "105", actor_id: "p1" }, 1_000_000),
       makeEntry(2, { action: "tactical.end", subject: null, actor_id: "p2", turn_player: "p2", step: null }, 1_000_060),
@@ -411,7 +411,7 @@ describe("ActivityPanel turn log (T-0584)", () => {
       const row = line.closest<HTMLElement>("[title]");
       expect(row).not.toBeNull();
       expect(within(row!).queryByRole("img")).toBeNull();
-      expect(row!.querySelector("svg")).not.toBeNull();
+      expect(row!.querySelector("svg")).toBeNull();
     }
   });
 

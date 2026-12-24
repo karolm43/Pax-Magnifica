@@ -81,7 +81,7 @@ export function SystemForces({ tile }: { tile: Tile }) {
                 ))}
               </span>
               <span className={styles.stats} title="Hit points · expected hits per round">
-                {formatStat(force.hp)} HP · ⚔ {formatStat(force.attack)}
+                {formatStat(force.hp)} HP · {formatStat(force.attack)} expected hits
               </span>
             </div>
           ))}

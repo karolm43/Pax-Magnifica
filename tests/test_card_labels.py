@@ -58,7 +58,7 @@ def test_opis_planety_ze_skutkiem(registry: StaticDataRegistry) -> None:
     planet = next(iter(sorted(registry.planets)))
     state = _state(registry, (planet,))
     assert card_labels.describe_planet(state, registry, planet, effect="+2 trade goods").endswith(
-        "→ +2 trade goods"
+        ": +2 trade goods"
     )
 
 
@@ -106,7 +106,7 @@ def test_podglad_kart_bez_wyborow_ma_tekst(registry: StaticDataRegistry) -> None
         assert preview is not None
         assert preview(state, registry, "p1").strip(), key
     summary = action_cards.card_summary(state, registry, "p1", "industrial_initiative")
-    assert summary is not None and "+0 trade goods" in summary
+    assert summary is not None and "gain 0 trade goods" in summary
     assert action_cards.card_summary(state, registry, "p1", "sabo1") is None
 
 

@@ -12,9 +12,11 @@ Visual style (designer's own, user decision 2026-12-16; direction of the 2026-12
 The step row of the tactical action (right column, section (j)) shows where we are: Move, Cannon, Battle, Invade, Build, with
 skipped steps marked; the heading of the invasion scene names its sub-step. On a phone the trail in the top bar does this. The
 **action panel** is one window in one fixed place for the whole tactical action and hosts
-movement, Space Cannon Offense and production. The invasion (bombardment, landing, Space Cannon Defense, establish
+movement and Space Cannon Offense; production (the tactical step and a production granted by a card or ability alike) is
+one large scene of the scene family (section (h)), the same body both ways, keeping the hand to pay with - in the panel,
+the production step only waits for the producing player (T-0877). The invasion (bombardment, landing, Space Cannon Defense, establish
 control) opens a fullscreen **invasion scene** on the system's planets, one window whose content changes per
-sub-step; the landing target is picked on the planet cards inside the scene (click or drag), not on the map — except a simple tactical invasion (nobody defending), which lands by clicking the glowing planets on the map: each click stages 1 unit of the armed type, the action panel shows only the armed unit chips, a one-line staged summary per planet with a remove-one control, and one `Land N units` button; no scene, no planet cards (T-0862). Ground
+sub-step; the landing target is picked on the planet cards inside the scene (click or drag), not on the map — except a simple tactical invasion (nobody defending), which lands by clicking the glowing planets on the map: each click stages 1 unit of the armed type, the action panel shows the unit buttons and one line per planet from the start (count and sprite on a remove-one button), and one `Land N units` button; no scene, no planet cards (T-0862, T-0877). Ground
 combat is a second fullscreen scene (the battle) that follows the invasion scene with a smooth transition and
 returns to it when it ends; space combat uses the same battle scene. While a scene is open the action panel is
 hidden completely (no pill) and returns in its fixed place afterwards. A simple tactical invasion (nobody defending) lands in the action panel instead; every other invasion opens the fullscreen scene (T-0857). A step where the player has nothing to
@@ -96,11 +98,16 @@ step name is shown once in the panel (the trail shows position, not a second tit
 the T-0638 e2e test; a change that raises it needs a user decision.
 Code: `TacticalActionWindow/`, tickets T-0638, T-0639 (user decision 2026-12-16).
 
-## (h) Fullscreen scenes: framed under the top bar, hand dock visible
+## (h) Fullscreen scenes: under the top bar, down to the lower edge, the same hand everywhere
 
-Fullscreen scenes (invasion, battle and the rest of the scene family) sit under the top bar with their own framed
-header and keep the hand dock visible at the bottom; the stage ends cleanly above the dock. Tickets: T-0662, T-0671
-(user decision 2026-12-16).
+Fullscreen scenes (invasion, battle, production and the rest of the scene family) sit under the top bar with their own framed
+header and reach the lower edge of the screen; the hand dock lies on them exactly as on the map - same size, place and
+content, no wider scene variant (T-0877, replaces "the stage ends cleanly above the dock"). What must be read or clicked
+ends `--scene-foot` above the edge (or stands beside the hand) and follows the hand as it folds; the one exception is the
+battle unit tables in the bottom corners, which an open hand may cover. In a battle the hand starts folded to its header;
+opening it there is temporary and never changes the stored choice. The command tokens hang on their tray below the bar
+only on the map (windows start under the tray); over a full view they stand in the bar (`--low`, one switch for size and
+for where windows start), so nothing ever covers them. Tickets: T-0662, T-0671 (user decision 2026-12-16), T-0877.
 
 ## (i) Screen size and UI scale (2026-12-18)
 

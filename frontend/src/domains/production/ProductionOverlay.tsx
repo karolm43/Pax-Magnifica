@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { useParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
@@ -103,12 +103,33 @@ function ProductionScene({ view, hidden }: { view: ProductionBody; hidden: boole
   const setHidden = useAppStore((s) => s.setProductionHidden);
   const [picking, setPicking] = useState(false);
   const scene = useRef<HTMLDivElement>(null);
+  // Only a Hide the player pressed earns the pill its focus; a hide imposed by another window
+  // (AgendaOverlay bringing the Council forward) must not pull keyboard focus to the pill.
+  const pillFocus = useRef(false);
   const away = hidden || picking;
   const systemName = useSystemName(view.position);
+  // Who had focus when the scene opened: when production ends the scene unmounts, and keyboard
+  // focus would strand on <body> - give it back to that element if it is still there (the
+  // `useBlockingSceneOpen` restore pattern).
+  const [invoker] = useState<HTMLElement | null>(() =>
+    document.activeElement instanceof HTMLElement ? document.activeElement : null,
+  );
+  useEffect(
+    () => () => {
+      const active = document.activeElement;
+      const lost = active === null || active === document.body || !active.isConnected;
+      if (lost && invoker !== null && invoker.isConnected && !scene.current?.contains(invoker)) {
+        invoker.focus();
+      }
+    },
+    [invoker],
+  );
   // The scene takes the focus when it opens. It is not modal: the hand below it pays for the order.
   useEffect(() => {
     if (!away) scene.current?.focus({ preventScroll: true });
   }, [away]);
+  // Hide steps aside to the pill: keyboard focus lands on it (in ReturnPill, on its mount -
+  // the tray claims a commit later than the hide), so the way back is one Enter away.
   return (
     <>
       <div
@@ -125,7 +146,6 @@ function ProductionScene({ view, hidden }: { view: ProductionBody; hidden: boole
       >
         <div className={styles.backdrop} style={{ backgroundImage: `url("${PRODUCTION_BG}")` }} aria-hidden="true" />
         <SceneHeading
-          icon={<IconBuildingFactory2 size={18} aria-hidden="true" />}
           title="Production"
           subtitle={[view.grant?.source, view.position, systemName].filter(Boolean).join(" · ")}
           who={
@@ -141,15 +161,18 @@ function ProductionScene({ view, hidden }: { view: ProductionBody; hidden: boole
           <button
             type="button"
             className={buttonClass("default", "sm")}
-            onClick={() => setHidden(true)}
+            onClick={() => {
+              pillFocus.current = true;
+              setHidden(true);
+            }}
             title="Hide the production and look at the map"
           >
             <IconMinimize size={14} aria-hidden="true" /> Hide
           </button>
         </SceneHeading>
-        <ProductionPanelBody view={view} scene onMapPick={setPicking} />
+        <ProductionPanelBody view={view} scene away={away} onMapPick={setPicking} />
       </div>
-      {hidden && <ReturnPill onOpen={() => setHidden(false)} />}
+      {hidden && <ReturnPill onOpen={() => setHidden(false)} focusOnMount={pillFocus} />}
     </>
   );
 }
@@ -162,7 +185,6 @@ function ProductionGrantWindow({ view }: { view: ProductionBody }) {
     <ActionPanelFrame
       label={`Production in ${systemName}`}
       heading={`Production · ${view.position} · ${systemName}`}
-      icon={<IconBuildingFactory2 size={15} aria-hidden="true" />}
       className={styles.overlay}
       asideProps={{
         "data-grant-window": "",
@@ -193,11 +215,26 @@ function ProductionGrantWindow({ view }: { view: ProductionBody }) {
  * never sits on top of them. A hidden production leaves this pill as the only way back in, so
  * it must stay above the battle window too (T-0440): the tray's layer (--z-minimized-pill) is.
  */
-function ReturnPill({ onOpen }: { onOpen: () => void }) {
+function ReturnPill({
+  onOpen,
+  focusOnMount,
+}: {
+  onOpen: () => void;
+  /** Set by the scene's Hide button: take focus on mount (consumed once). */
+  focusOnMount?: RefObject<boolean>;
+}) {
   const tray = usePillTray();
+  const button = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (focusOnMount?.current && tray) {
+      button.current?.focus();
+      focusOnMount.current = false;
+    }
+  }, [focusOnMount, tray]);
   if (!tray) return null;
   return createPortal(
     <button
+      ref={button}
       type="button"
       className={buttonClass("primary", "lg", styles.returnPill)}
       onClick={onOpen}

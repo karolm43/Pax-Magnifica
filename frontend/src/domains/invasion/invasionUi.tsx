@@ -285,7 +285,7 @@ export function DiceRow({ roll }: { roll: InvasionRoll }) {
               }
             >
               {d}
-              {modifier !== 0 && <small className={styles.dieMod}>{"\u2192"}{result}</small>}
+              {modifier !== 0 && (<>{" "}<small className={styles.dieMod}>to {result}</small></>)}
             </i>
           );
         })}

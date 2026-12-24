@@ -61,10 +61,13 @@ async function factionDisplayName(page: Page, faction: string): Promise<string> 
   return body.name;
 }
 
-/** Bottom edge of the top bar with the command tokens that hang below it (T-0867). */
+/**
+ * Bottom edge of the top bar (T-0867; over a full view the command tokens stand in the bar,
+ * `--low`, so the bar's own bottom is where a scene starts - T-0877 round 4).
+ */
 async function topChromeBottom(page: Page): Promise<number> {
-  const box = await page.locator("#root header[data-chrome] [aria-label='Command tokens']").boundingBox();
-  if (!box) throw new Error("command tokens not found");
+  const box = await page.locator("#root header[data-chrome]").boundingBox();
+  if (!box) throw new Error("top bar not found");
   return box.y + box.height;
 }
 
@@ -391,18 +394,21 @@ test("one full tactical action: click budget per step, action panel position, sh
   await clickStep(page, "INVASION_CLOSE", nextAfterInvasion);
 
   // --- PRODUCTION -----------------------------------------------------------------
-  // T-0641: production lives in the action panel with one finish control that produces the
-  // order and ends the action in one click (no fullscreen production dialog, no second click).
+  // T-0641 + T-0877: production is one large scene (the same for a tactical step and a grant)
+  // with one finish control that produces the order and ends the action in one click.
   await waitForTrail(page, "Production");
-  const moreInfantry = panel.getByRole("button", { name: "More Spec Ops I", exact: true });
+  const production = page.getByRole("dialog", { name: /^Production in / });
+  await expect(production).toBeVisible({ timeout: 20_000 });
+  const moreInfantry = production.getByRole("button", { name: "More Spec Ops I", exact: true });
   await expect(moreInfantry).toBeEnabled({ timeout: 20_000 });
   await clickStep(page, "PRODUCTION", moreInfantry);
   await stepShot(page, "PRODUCTION");
-  const produceAndEnd = panel.getByRole("button", {
+  const produceAndEnd = production.getByRole("button", {
     name: /^Produce \d+ for .* and end action$/,
   });
   await expect(produceAndEnd).toBeEnabled();
   await clickStep(page, "PRODUCTION", produceAndEnd);
+  await expect(production).toBeHidden({ timeout: 15_000 });
   await expect(panel).toBeHidden({ timeout: 15_000 });
 
   // End of action: the tactical window is gone and the state has no active system.

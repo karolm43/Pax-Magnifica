@@ -1,6 +1,5 @@
 import { useEffect } from "react";
 import { useParams } from "react-router-dom";
-import { IconClick, IconRoute } from "@tabler/icons-react";
 import { SegmentedControl, ToggleChip } from "@/ds";
 import { DEFAULT_GAME_ID } from "@/config";
 import { useGameState } from "@/api/useGameState";
@@ -168,7 +167,6 @@ export function MovementStepPanel({
           arrived - never also claim no ships can reach this system. */}
       {!draftOpen && !(gameState?.tacticalMoved === true && sources.length === 0) && (
         <p className={styles.moveHint}>
-          <IconClick size={14} aria-hidden="true" />
           <span>
             {sources.length === 0
               ? "No ships can reach this system - continue with the next step."
@@ -182,7 +180,7 @@ export function MovementStepPanel({
       {movePlan.length > 0 && (
         <section className={styles.planSection} aria-label="Staged legs">
           <span className={styles.prodZoneLabel}>
-            <IconRoute size={11} aria-hidden="true" /> Flight plan · {movePlan.length} leg
+            Flight plan · {movePlan.length} leg
             {movePlan.length === 1 ? "" : "s"}
           </span>
           <FlightPlanList legs={movePlan} />
@@ -214,7 +212,6 @@ export function MovementStepPanel({
       )}
       {onlySeparate && (
         <p className={styles.moveHint}>
-          <IconRoute size={14} aria-hidden="true" />
           <span>
             {separateName} may move before your other ships: fly it on its own now, then plan the
             rest - their routes will see its delta wormhole in its new system.

@@ -122,7 +122,7 @@ describe("PairsField - take X, put it in Y", () => {
     expect(pick()?.systems).toEqual(["101", "102"]); // now only the rifts glow
     expect(screen.getByRole("status")).toHaveTextContent("Place it in a gravity rift");
     mapClick("101");
-    expect(screen.getByRole("button", { name: "Remove 306 → 101" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Remove 306 to 101" })).toBeInTheDocument();
     expect(screen.getByTestId("params")).toHaveTextContent('"pairs":["306>101"]');
     expect(screen.getByTestId("ready")).toHaveTextContent("true");
     // Next step: only the unused token is still offered.
@@ -157,8 +157,8 @@ describe("PairsField - take X, put it in Y", () => {
     render(<Harness />);
     mapClick("306");
     mapClick("101");
-    fireEvent.click(screen.getByRole("button", { name: "Remove 306 → 101" }));
-    expect(screen.queryByRole("button", { name: "Remove 306 → 101" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Remove 306 to 101" }));
+    expect(screen.queryByRole("button", { name: "Remove 306 to 101" })).toBeNull();
     expect(screen.getByTestId("params")).toHaveTextContent('"pairs":[]');
     expect(pick()?.systems).toEqual(["306", "307"]);
   });

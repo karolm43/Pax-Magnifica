@@ -1,7 +1,7 @@
 ---
 id: T-0877
 title: Big scenes with the same hand everywhere - battle, invasion, large production, quick landing, and a top bar that reads at a glance
-status: open
+status: done
 owner: designer
 scope: frontend
 created: 2026-12-23
@@ -329,3 +329,197 @@ the tables because the fleet is still flying in.
 - `useDraggablePanel.test.ts`: a moved window has `marginTop` that keeps it under `--map-viewport-top`; `top` is still the saved number.
 - `ReactionBannerShell.test.tsx`: the limit no longer comes from its own `top`.
 - `e2e/tactical-flow.e2e.ts` uses the command tokens; check the drag of a tactic token.
+
+### Step 7 - result
+
+The look, layout and CSS numbers of Rounds 1-4 stay; tests follow them. Step 4 stays dropped (T-0908).
+Verdict per red test: **no lost behaviour in production code** - Hide and the pill, the covering-window
+marker (dropped on hide, back on open), the grant shown only on its owner's seat, payment registered
+and cleared on unmount, and one Land commit all work in the new surfaces; the tests below pin them
+there. The exception is `ProductionSeats` (b)/(c), which were green only because they rendered the
+tactical panel undocked: they now render it docked in a real slot column, as on the desktop.
+
+| # | Test (old contract / lost behaviour) | What was done |
+|---|---|---|
+| 1 | `minFontSize`: `TopBar.module.css:83 font shorthand 5px` - false alarm on a token, not text | The `5px` is a calc operand added to `27px` (`calc(27px + 5px * var(--low, 0))`). Narrow exception with a reason: `font-floor-exempt` marker on that one line; the scanner is unchanged. |
+| 2 | `battleCenterLayout` roster track (`align-items: start`) - old contract | Tables now stand in the bottom corners: `align-self: end`, `align-items: end`, rows share half the field height (`--row` clamp), table text floored at 12 px; centre column room ends `--scene-foot` above the edge. |
+| 3 | `battleCenterLayout` scene clearance (`.overlay` padding-bottom hand reserve) - old contract | Shared shell rule (`ds/FullscreenWindow.module.css`): inset below bar/banner down to the lower edge (`0 0` bottom), `--scene-foot` holds content above the hand; battle carries `KEEPS_HAND` + `FOLDS_HAND`. |
+| 4 | `InvasionPanelBody` quick landing (`Horizon: 2× Spec Ops` text) - old contract | Staged count now asserted on the remove-one button itself (count text + planet line), then remove-one and one `Land` commit as before. |
+| 5 | `InvasionPlanetCard` overlay top clearance - old contract | Top clearance read from the shared shell rule; the frame reaches the lower edge, no hand reserve on `.overlay`. |
+| 6 | `ProductionOverlay.grantLayer` scene alongside battle (`complementary` frame) - old contract | `role="dialog"` scene: `data-grant-window`, `data-production`, `data-covering-window`, `data-keeps-hand`, scene classes; battle still mounted underneath, scene last. |
+| 7-8 | `grantLayer` "stays out of the tactical PRODUCTION step" (2 tests) - old contract, no longer true | Replaced by the new contract: the tactical step opens the same large scene (one finish control), and a grant during own PRODUCTION shows exactly one scene/body - no duplicate. |
+| 9 | `grantLayer` Hide -> pill - behaviour kept | Same assertions in the scene: Hide hides the dialog, pill is the only way back, battle untouched. |
+| 10 | `grantLayer` covering-window marker - behaviour kept | Marker on the visible scene, gone from the DOM when hidden, back on reopen. |
+| 11 | `grantLayer` shared pill tray + payment register/clear + owner-seat-only (part of the 6) - behaviour kept | Same assertions against the dialog scene; payment registered for the owner seat, cleared on unmount; foreign grant invisible to turn player and Speaker. |
+| 12 | `ProductionSeats` (a) grant owner B during A's PRODUCTION - old contract | A: docked panel waits, no finish/End control, no scene. B: exactly one scene with one finish control, no docked panel. (b)/(c) additionally docked (see above): (b) one body in the scene, none in the panel; (c) seatless host pays inside the scene (produce called once, no next/skip). |
+| 13 | `BottomHandDock` wide scene tray (T-0784) - old contract | One width everywhere: no `[data-keeps-hand]` dock rule remains, `--dock-w: var(--hand-w)` once in `gameScreen.css`, one centred `.dock` rule. New: in a battle the hand starts folded, one click opens it temporarily (stored choice untouched), leaving the battle restores it. |
+| 14 | `TopBar` planet numbers wording - old contract | Dial contract: best is the large number, most hangs at the gauge end (gauge fill best/most), best = most is one number with a full dial, exhausted planets in tip (`Exhausted +N`) and `aria-label`; mixed planets show one hexagon (`Mixed planets: N more`), none without flex; `flexSpendOnly` shows one either-kind number per dial, no best/most split, no hexagon. Swapping best and most fails (see Anti-vacuity). |
+
+New coverage beyond the 14 (behaviour/contracts, no CSS pixel copies): scenes reach the lower edge
+through the one shell rule (battle + invasion tests); the hand keeps size/place/content map <-> battle
+(one `--dock-w`, folded-in-battle behaviour above); planet dials incl. exhausted and mixed; command
+tokens render Tactic/Fleet/Strategy in order and go into the bar over a full view through the one
+`--low` switch (tray and names fade with it, windows start under the tray) - `TopBar` CSS contract plus
+`useDraggablePanel` (`marginTop` under `--map-viewport-top`, saved `top` unchanged); production as one
+large scene for tactical and granted (grantLayer + seats above).
+
+**Icons in text (T-0876 skipped list), removed:** hand-dock empty-state icons, the trash before the
+hand-limit sentence and the drop-zone label icons (plus the now-dead `.cardLockReason svg` rule);
+the crosshair on the tactical window heading and its fold tab; the lock before the tactical callout
+sentence; the arrow before the Integrated Economy destination and the pin before its "Click a
+highlighted…" hint; the factory icon on the production scene/grant headings; the alert/check/info
+icons before the production cost-status text. `FoldTab`/`ActionPanelFrame` gained an optional `icon`.
+**Kept by the T-0876 rule** (icons stay on controls): ScreenMenu item icons and the Sound summary,
+TopBar's icon-only cards button, and the button/stepper/tab icons in the tactical window, invasion
+and production - removing those would empty icon-only controls, so they stay; flagging for the
+orchestrator if a stricter reading was intended. `domains/battle/**`: test file only, no production
+file - its remaining icons and exceptions stay for the other agent, as instructed.
+
+**Docs/e2e:** `docs/UI_DECISIONS.md` (a) production is a scene (panel only waits), quick-landing
+staged line; (h) rewritten: scenes reach the lower edge, same hand everywhere, `--scene-foot`
+reserve, the unit-table exception, folded-in-battle hand, `--low` tokens. `frontend/src/ds/STYLE.md`
+Top/Bottom rows say the same, short. `frontend/e2e/tactical-flow.e2e.ts`: production buttons scoped
+to the `Production in …` dialog; the top-chrome probe measures the bar itself (over a full view the
+tokens stand in it).
+
+**QA**: `npx tsc --noEmit -p tsconfig.app.json` clean; `npx eslint src e2e` clean;
+`npx vitest --run src` -> **4439 tests passed** (only `pages/fxGeometryViews` and `fxSheetsViews`
+fail to load - the known worktree CRLF issue, left as instructed); `npm run build` green.
+Playwright once on free ports (`E2E_BACKEND_PORT=8140`, `E2E_FRONTEND_PORT=5340`): first run
+5 failed on the fixture console guard - 775 asset 404s (`/static/factions/…`, tiles, sheets): this
+worktree had no synced local graphics. No behaviour failed before the guard. Copied the missing
+manifest graphics into this worktree only (`uv run python -m src.audit.sync_assets`, 8645 files,
+read-only source = the main checkout's `assets/`; nothing there was modified), then reran only the
+red files: `tactical-flow` 1 passed, `solo-game` + `window-slots` 6 passed.
+Skipped: the two fx CRLF files (left per instruction).
+
+### Anti-vacuity
+
+- TopBar dials: temporarily rendered `{most}` instead of `{best}` in `PlanetStat` ->
+  `TopBar planet dials > shows the best use…` red (`Expected element to have text content`) ->
+  restored -> green in the full run.
+- Production scene marks: dropped `...KEEPS_HAND` from the scene in `ProductionOverlay` ->
+  2 grantLayer tests red (`Expected the element to have attribute` data-keeps-hand) -> restored -> green.
+- Hand folded in battle: removed `inBattle ||` from `overlayOpen` in `BottomHandDock` ->
+  `starts folded in a battle…` red (`expected 'true' to be 'false'` - the stored choice was overwritten) -> restored -> green.
+- Font marker: removed the `font-floor-exempt` comment from `TopBar.module.css:83` ->
+  `minFontSize` red (`TopBar.module.css:83 font shorthand 5px`) -> restored with its reason -> green.
+
+**Open question:** none blocking. The one judgement call is the kept control icons above
+(ScreenMenu/TopBar/invasion button icons) - kept under the T-0876 rule as written; say the word if
+they should go anyway.
+
+### Attempt 2
+
+Both reviews' points, no new visible lines or controls; the accepted look is unchanged.
+
+1. **Hidden production no longer pays.** `ProductionPanelBody` gained `away`: while the scene is
+   stepped aside (Hide, an Integrated Economy map pick, AgendaOverlay hiding it) it stays mounted
+   with its order and picks but registers `null` with the payment bridge, so the hand pays nothing
+   meanwhile (on a map pick the planets are picked on the map, as before). Nothing else of the
+   hidden scene acts: it has no keyboard handlers, its map targets exist only while a pick runs,
+   and the pill is the only live control. Tests: Hide -> top payment `null`, reopening brings the
+   queue, the picked planets and the entry back as left, and the bridge toggle works again; same
+   for the map pick (stand-in IE section flips the scene's picking flag).
+2. **Xxcha dials:** the `flexSpendOnly` branch adds the exhausted flex planets back - an
+   `Exhausted +N` tip row and "With the exhausted planets: N." in the aria-label, from
+   `flex.totalFlex`; the dial face stays one either-kind number. Tested with `totFlexValue` 9 >
+   `flexValue` 6.
+3. **End action now reason:** in the docked quick landing the callout line is suppressed, so the
+   lock reason now rides on a wrapper span's `title` (a disabled button takes no hover title of
+   its own) plus a hidden twin span referenced by the button's `aria-describedby`. Tested docked:
+   disabled button, wrapper title and describedby text both carry the invasion lock.
+4. **Focus.** Hide lands keyboard focus on the "Open production" pill (focused on its mount in
+   `ReturnPill`, once the tray is ready), reopening focuses the scene (existing effect), and when
+   production ends focus returns to the element focused when the scene opened - captured at mount,
+   restored on unmount only if focus was lost and it is still connected (the
+   `useBlockingSceneOpen` pattern; no new mechanism). Tested by keyboard through the whole trip
+   Hide -> pill -> scene -> invoker. `TechnologyOverlay` had the same Hide->pill gap with the same
+   shape, so its pill now takes focus the same way. (Correction in the closing list below: its reopen
+   focus was not a Dialog's at all on the strategy-card path - plain `SceneShell` - and dropped to
+   `<body>`; fixed there.)
+5. **`useDomPresence`:** `data-folds-hand` added to the `attributeFilter`, and the initial value
+   is read from the DOM before the first paint, so a battle's folded hand never flashes open.
+6. **Hand test:** the stored-OPEN case added next to the folded one - folded in the battle, a
+   click peeks, the stored choice stays "true", and after the battle folding writes the stored
+   choice (proving peek never replaced it).
+7. **`TacticalProductionStep` in the scene** no longer runs its own invalidations or dice gate and
+   never flashes "Loading production…": in-scene it only shows the waiting line to a bystander
+   (the view read stays - one shared cache entry - for that seat check).
+8. **`scripts/ui_refactor_dev.mjs`** untracked (`git rm --cached`, file left on disk).
+9. **Page title:** the ⏳ in `GameMapPage`'s document title became words ("<player> to move"), and
+   the last whole-file exception in `noPictograms.test.ts` is gone (the record and its filter use
+   deleted; the guard scan now covers the file and stays green).
+10. **Comments:** the grant-layer test's layer story corrected (production in `#root` on
+    `--z-grant-window` 2950, battle in `#ds-scene-portal-root` on `--z-scene-portal` 3000);
+    `zIndexVariables.css` and `useDecisionZone.ts` now say production also keeps the hand, without
+    the portal.
+
+**QA**: `npx tsc --noEmit -p tsconfig.app.json` clean; `npx eslint src e2e` clean;
+`npx vitest --run src` -> **4444 tests passed** (only the two fx CRLF files fail to load, as before);
+`npm run build` green; Playwright `e2e/tactical-flow.e2e.ts` only (8140/5340) -> 1 passed.
+
+### Anti-vacuity
+
+- (1) Hidden payment: temporarily registered the entry unconditionally again (`away` ignored) ->
+  grantLayer `while hidden registers no payment…` and `during an Integrated Economy map pick…` red
+  (`expected { id: 8, pickable: ['jord'], … } to be null`) -> restored -> green.
+- (2) Flex total: temporarily dropped the exhausted rows/sentence from the `flexSpendOnly` branch ->
+  `flexSpendOnly (Xxcha breakthrough)…` red (tip text assertion) -> restored -> green.
+- (3) End-action reason: temporarily removed the wrapper span's `title` ->
+  `in the docked quick landing, the disabled End action now carries its reason…` red
+  (`Expected the element to have attribute: title`) -> restored -> green.
+- (4) Focus: temporarily blurred instead of focused in `ReturnPill`'s mount effect ->
+  `moves keyboard focus Hide -> pill -> scene…` red (`Expected element with focus`) -> restored -> green.
+
+### Closing list
+
+1. **Footer look restored, proven in a browser.** The wrapper span is now the flex item:
+   `.endActionWrap` carries `margin-left: auto` (the button's own rule no longer does) and is
+   `display: flex`, so it adds no baseline height. Measured in a real browser (own e2e backend
+   :8140 + Vite :5340, scenario built through the API, no save touched): the "End action now"
+   button rect wrapped vs unwrapped (pre-wrapper layout, button carrying its old auto margin
+   itself) differs by **0 px** in both states - with Undo beside it in MOVEMENT
+   (x 1481.75, y 534.17, 93.47x23.25 in both) and alone in the docked quick landing
+   (x 1481.75, y 575.80, same size). Shots: `%TEMP%\opencode\t0877\footer\footer-movement-undo-beside.png`,
+   `footer-quick-landing-alone.png` (button hard at the right edge in both, no extra row height).
+2. **Pill focus only from the player's Hide.** `ProductionScene` sets a one-shot flag in the Hide
+   button's own click; `ReturnPill` focuses only when that flag is set (and clears it). AgendaOverlay
+   hiding production to bring the Council forward sets no flag, so the pill appears without taking
+   focus. Both paths tested.
+3. **TechnologyOverlay reopen focus.** On the strategy-card path it is a plain `SceneShell`, no
+   Dialog to restore focus - reopening from the pill dropped focus on `<body>`. Now: when `hidden`
+   goes true -> false (never on first mount), focus returns inside the scene via the existing
+   `focusFirstFocusable` helper on the overlay root (consumed once, and only once no blocking
+   scene covers it); the pill likewise takes focus when it becomes visible after `sceneBlocked`
+   clears. Tested Hide -> pill -> scene by keyboard. (The Attempt 2 sentence claiming a Dialog
+   owned this is corrected above.)
+4. The docked quick-landing tooltip test also asserts the callout lock paragraph is absent there.
+5. **TopBar:** one `exhaustedOf(ready, total)` helper feeds both branches (tip rows + spent
+   sentence); the two copies are gone.
+6. **`useDomPresence` comment** now says only what is true: the first read is right at mount (a
+   dock mounting under an already-open battle starts folded); a battle opened later folds through
+   the observer after its first frame.
+
+`scripts/ui_refactor_dev.mjs` stays untracked on disk exactly as left (staged deletion stands for
+the commit to take).
+
+**QA**: `npx tsc --noEmit -p tsconfig.app.json` clean; eslint on the changed files clean;
+`npx vitest --run src/domains/production src/domains/technology src/domains/game-shell src/domains/agenda src/hooks src/styles`
+-> **169 files, 1388 tests passed**; `npm run build` green. No Playwright suite this round (the
+browser measurement above ran on the free ports with its own scenario backend).
+
+### Anti-vacuity
+
+- (2) Pill focus scope: temporarily focused whenever the scene passed the ref (flag ignored) ->
+  `when another window hides production (AgendaOverlay), the pill does not take focus` red ->
+  restored -> green.
+- (3) Tech reopen focus: temporarily removed the reopen-focus effect ->
+  `Hide -> pill -> scene by keyboard…` red (focus fell to `<body>`) -> restored -> green.
+
+### Orchestrator
+
+- Second reviews (DeepSeek): both CHANGES_REQUESTED (End action now moved to the left, focus of the return pills); fixed in the closing list and read by the orchestrator, no third review. Shots of the footer row looked at: button at the right edge.
+- QA 2026-12-24, together with T-0878: tsc clean, `eslint src e2e` clean, Vitest 4446 passed (the two fx view suites do not load in a worktree because of line endings; run them in main), build green.
+- Playwright: 6 passed and `tactical-flow` red once, waiting for the bot's Space Cannon answer while other test runs loaded the machine; alone it passed.
+- The look was accepted by the user on 2026-12-24 (rounds 1 to 4).

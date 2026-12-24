@@ -1,5 +1,4 @@
 import type { CSSProperties, ReactNode } from "react";
-import { IconAlertTriangle } from "@tabler/icons-react";
 import { DebtTokens } from "@/domains/player/components/DebtTokens";
 import { FragmentsPool } from "@/domains/player/components/FragmentsPool";
 import { ReinforcementTokensGroup } from "@/domains/player/components/ReinforcementTokensGroup";
@@ -282,10 +281,13 @@ export function CommandWing({ player, empire }: { player: PlayerData; empire?: E
           {largestFleet !== null && (
             <span
               className={styles.fleetUse}
-              title="Largest fleet (non-fighter ships in one system) vs. fleet pool tokens"
+              title={
+                fleetFull
+                  ? "Fleet pool full: the largest fleet (non-fighter ships in one system) equals the fleet pool tokens"
+                  : "Largest fleet (non-fighter ships in one system) vs. fleet pool tokens"
+              }
             >
-              {fleetFull && <IconAlertTriangle size={11} aria-label="Fleet pool full" />}
-              Largest {largestFleet}/{fleet}
+              {fleetFull ? `Full ${largestFleet}/${fleet}` : `Largest ${largestFleet}/${fleet}`}
             </span>
           )}
         </Pool>
@@ -333,7 +335,7 @@ export function CommandWing({ player, empire }: { player: PlayerData; empire?: E
               ))}
               {empire.planets.legendary > 0 && (
                 <span title={`${empire.planets.legendary} legendary planets`}>
-                  <b>★ {empire.planets.legendary}</b>
+                  <b>Legendary {empire.planets.legendary}</b>
                 </span>
               )}
               <span className={styles.traitNote}>

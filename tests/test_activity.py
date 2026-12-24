@@ -73,6 +73,22 @@ def test_strategy_pick_names_actor_and_card() -> None:
     assert entry.subject == "3"
 
 
+def test_seat_cover_and_return_named_in_feed() -> None:
+    """Disconnect hand-over (R65.10): both switches are visible feed entries."""
+    from src.core import bot_seat
+
+    before = _state()
+    covered_state = bot_seat.cover_seat(before, "p2")
+    entry = derive_activity("seat-covered:p2", before, covered_state)
+    assert entry is not None
+    assert (entry.kind, entry.action, entry.actor_id) == ("turn", "seat_covered_by_bot", "p2")
+
+    back = bot_seat.uncover_seat(covered_state, "p2")
+    entry = derive_activity("seat-returned:p2", covered_state, back)
+    assert entry is not None
+    assert (entry.kind, entry.action, entry.actor_id) == ("turn", "seat_returned", "p2")
+
+
 def test_turn_pass_actor_is_previous_active_player() -> None:
     before = _state()
     after = _state()

@@ -1,65 +1,43 @@
-import { type ReactNode } from "react";
 import { UnstyledButton, Stack, Text, Loader, Center } from "@/ds";
-import {
-  IconArrowRight,
-  IconFlag,
-  IconPencil,
-  IconPlanet,
-  IconPlayerPlay,
-  IconPlayerTrackNext,
-  IconPointFilled,
-  IconPuzzle,
-  IconRefresh,
-  IconRepeat,
-  IconRocket,
-  IconSparkles,
-  IconTool,
-  IconUser,
-} from "@tabler/icons-react";
 import { useHistory, useBoardEditor } from "@/api/useBoardEditor";
 import styles from "./HistoryPanel.module.css";
 
-const ICON_SIZE = 13;
-
 /**
- * Translates a technical snapshot label into a readable label and Tabler icon.
+ * Translates a technical snapshot label into a readable label.
  */
-function describe(label: string): { icon: ReactNode; text: string } {
-  const exact: Record<string, { icon: ReactNode; text: string }> = {
-    initial: { icon: <IconPlayerPlay size={ICON_SIZE} />, text: "Game start" },
-    "game:new": { icon: <IconSparkles size={ICON_SIZE} />, text: "New game" },
-    "move-units": { icon: <IconArrowRight size={ICON_SIZE} />, text: "Units moved" },
-    "god-mode-patch": { icon: <IconTool size={ICON_SIZE} />, text: "God Mode correction" },
-    replace: { icon: <IconTool size={ICON_SIZE} />, text: "State overwritten" },
-    "turn:end": { icon: <IconPlayerTrackNext size={ICON_SIZE} />, text: "End of turn" },
-    "turn:pass": { icon: <IconFlag size={ICON_SIZE} />, text: "Pass" },
-    "phase:next": { icon: <IconRefresh size={ICON_SIZE} />, text: "Next phase" },
-    "round:next": { icon: <IconRepeat size={ICON_SIZE} />, text: "New round" },
+function describe(label: string): string {
+  const exact: Record<string, string> = {
+    initial: "Game start",
+    "game:new": "New game",
+    "move-units": "Units moved",
+    "god-mode-patch": "God Mode correction",
+    replace: "State overwritten",
+    "turn:end": "End of turn",
+    "turn:pass": "Pass",
+    "phase:next": "Next phase",
+    "round:next": "New round",
   };
   if (label in exact) return exact[label];
 
   if (label.startsWith("setup:")) {
-    return { icon: <IconPuzzle size={ICON_SIZE} />, text: `Faction setup · ${label.slice(6)}` };
+    return `Faction setup · ${label.slice(6)}`;
   }
   if (label.startsWith("player:")) {
-    return { icon: <IconUser size={ICON_SIZE} />, text: `Player edit · ${label.slice(7)}` };
+    return `Player edit · ${label.slice(7)}`;
   }
   if (label.startsWith("edit:")) {
     const [, pos, zone] = label.split(":");
     const where = zone === "space" ? "space" : zone ? `planet ${zone}` : "";
-    return {
-      icon: <IconPencil size={ICON_SIZE} />,
-      text: `Unit edit · ${pos}${where ? ` (${where})` : ""}`,
-    };
+    return `Unit edit · ${pos}${where ? ` (${where})` : ""}`;
   }
   if (label.startsWith("space:")) {
-    return { icon: <IconRocket size={ICON_SIZE} />, text: `Units in space · ${label.slice(6)}` };
+    return `Units in space · ${label.slice(6)}`;
   }
   if (label.startsWith("planet:")) {
     const [, pos, planet] = label.split(":");
-    return { icon: <IconPlanet size={ICON_SIZE} />, text: `Units on planet · ${planet ?? pos}` };
+    return `Units on planet · ${planet ?? pos}`;
   }
-  return { icon: <IconPointFilled size={10} />, text: label };
+  return label;
 }
 
 /**
@@ -91,7 +69,7 @@ export function HistoryPanel() {
   return (
     <Stack gap={2} className={styles.list}>
       {ordered.map((entry) => {
-        const { icon, text } = describe(entry.label);
+        const text = describe(entry.label);
         return (
           <UnstyledButton
             key={entry.seq}
@@ -100,14 +78,10 @@ export function HistoryPanel() {
             onClick={() => void gotoHistory(entry.seq)}
             title={`Go back to: ${text}`}
           >
-            <span className={styles.dot}>
-              {entry.is_current ? (
-                <IconPointFilled size={12} />
-              ) : (
-                <span className={styles.icon}>{icon}</span>
-              )}
+            <span className={styles.label}>
+              {text}
+              {entry.is_current ? " (current)" : ""}
             </span>
-            <span className={styles.label}>{text}</span>
             <span className={styles.seq}>#{entry.seq}</span>
           </UnstyledButton>
         );

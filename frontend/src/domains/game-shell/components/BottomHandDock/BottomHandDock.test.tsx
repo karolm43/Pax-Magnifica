@@ -733,20 +733,78 @@ describe("BottomHandDock: the hand-limit hint sits in the dock header (PT-07)", 
   });
 });
 
-describe("hand under a battle or invasion scene (T-0784)", () => {
-  it("spans the scene frame edge to edge instead of an 880 px tray with empty side fields", () => {
-    const rule = /:global\(body:has\(\[data-keeps-hand\]\)\) \.dock \{([^}]*)\}/.exec(dockCss)?.[1] ?? "";
-    // One shared side inset (ds token) for the dock and both scene frames.
-    expect(rule).toMatch(/--dock-w:\s*calc\(100% - 2 \* var\(--ds-scene-side\)\)/);
-    expect(rule).toMatch(/left:\s*var\(--ds-scene-side\)/);
-    // Restated so `.mobile .dock { width: 100% }` cannot push the dock past the right edge.
-    expect(rule).toMatch(/width:\s*var\(--dock-w\)/);
+describe("the same hand over a scene as on the map (T-0877, replaces T-0784)", () => {
+  it("has one width everywhere: no scene-wide variant in the dock CSS, one --dock-w from the game screen", () => {
+    // The old `[data-keeps-hand]` dock rule (full width, player's name hidden) is gone: the hand
+    // does not change size, place or content between the map and a scene.
+    expect(dockCss).not.toContain("[data-keeps-hand]");
     const read = (path: string) => readFileSync(resolve(__dirname, path), "utf-8");
-    expect(read("../../../../ds/tokens.css")).toMatch(/--ds-scene-side:\s*clamp\(/);
-    expect(read("../../../battle/BattleOverlay.module.css")).toContain("padding: 8px var(--ds-scene-side)");
-    const invasion = read("../../../invasion/InvasionOverlay.module.css");
-    expect(invasion).toContain("padding: 8px var(--ds-scene-side)");
-    expect(invasion).toMatch(/inset: 8px var\(--ds-scene-side\) /);
+    const screen = read("../GameScreen/gameScreen.css");
+    expect(screen).toMatch(/html\[data-game-screen\] section\[aria-label="Your hand"\] \{[^}]*--dock-w:\s*var\(--hand-w\)/);
+    expect(screen).toMatch(/--hand-w:\s*min\(1080px/);
+    // The dock module itself centres on --dock-w in both worlds (one rule, no scene branch).
+    expect(block(".dock")).toMatch(/width:\s*var\(--dock-w\)/);
+    expect(block(".dock")).toMatch(/left:\s*calc\(50% - var\(--dock-w\) \/ 2\)/);
+    // The scenes share the one side inset through the shell rule.
+    const shell = read("../../../../ds/FullscreenWindow.module.css");
+    expect(shell).toContain("padding: 8px var(--ds-scene-side) 0");
+  });
+
+  it("starts folded in a battle, opens temporarily without touching the stored choice, and restores it after", async () => {
+    // A battle scene is on screen (data-folds-hand, BattleOverlay).
+    const battle = document.createElement("div");
+    battle.dataset.foldsHand = "";
+    document.body.append(battle);
+    try {
+      // The stored choice is folded; the battle must not rewrite it.
+      localStorage.setItem("ti4_bottom_hand_dock_open", "false");
+      renderDock();
+      const dock = screen.getByRole("region", { name: "Your hand" });
+      await waitFor(() => expect(dock).not.toHaveAttribute("data-open"));
+      // Same hand, folded to its header: all six tabs are still there.
+      expect(within(dock).getAllByRole("tab")).toHaveLength(6);
+
+      // One click opens it for this battle only (peek), the stored choice stays "false".
+      fireEvent.click(within(dock).getByRole("button", { name: "Expand hand" }));
+      await waitFor(() => expect(dock).toHaveAttribute("data-open"));
+      expect(localStorage.getItem("ti4_bottom_hand_dock_open")).toBe("false");
+
+      // The battle ends: the stored folded choice comes back by itself.
+      battle.remove();
+      await waitFor(() => expect(dock).not.toHaveAttribute("data-open"));
+      expect(localStorage.getItem("ti4_bottom_hand_dock_open")).toBe("false");
+    } finally {
+      battle.remove();
+    }
+  });
+
+  it("with a stored OPEN hand: folded in the battle, a click peeks, the stored choice stays open, and the battle's end reopens it", async () => {
+    const battle = document.createElement("div");
+    battle.dataset.foldsHand = "";
+    document.body.append(battle);
+    try {
+      localStorage.setItem("ti4_bottom_hand_dock_open", "true");
+      renderDock();
+      const dock = screen.getByRole("region", { name: "Your hand" });
+      // Folded to its header despite the stored open choice.
+      await waitFor(() => expect(dock).not.toHaveAttribute("data-open"));
+      expect(within(dock).getAllByRole("tab")).toHaveLength(6);
+
+      // One click peeks it open for this battle only; the stored choice is untouched.
+      fireEvent.click(within(dock).getByRole("button", { name: "Expand hand" }));
+      await waitFor(() => expect(dock).toHaveAttribute("data-open"));
+      expect(localStorage.getItem("ti4_bottom_hand_dock_open")).toBe("true");
+
+      // The battle ends and the hand is open again - now from the stored choice itself: folding
+      // it afterwards writes the stored choice, proving peek never replaced it.
+      battle.remove();
+      await waitFor(() => expect(dock).toHaveAttribute("data-open"));
+      fireEvent.click(within(dock).getByRole("button", { name: "Collapse hand" }));
+      await waitFor(() => expect(dock).not.toHaveAttribute("data-open"));
+      expect(localStorage.getItem("ti4_bottom_hand_dock_open")).toBe("false");
+    } finally {
+      battle.remove();
+    }
   });
 });
 

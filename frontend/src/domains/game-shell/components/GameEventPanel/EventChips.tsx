@@ -1,5 +1,4 @@
 import type { CSSProperties, ReactNode } from "react";
-import { IconAtom, IconGavel, IconHexagon } from "@tabler/icons-react";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
 import { getTechData } from "@/entities/lookup/tech";
 import { SC_TONE } from "@/shared/ui/scTone";
@@ -103,9 +102,6 @@ export function RelicChip({ name }: { name: string }) {
 export function BreakthroughChip({ name }: { name: string }) {
   return (
     <span className={classes.brk}>
-      <span className={classes.core}>
-        <IconAtom size={10} />
-      </span>
       <span className={classes.t}>{name}</span>
     </span>
   );
@@ -114,9 +110,6 @@ export function BreakthroughChip({ name }: { name: string }) {
 export function AbilityChip({ name }: { name: string }) {
   return (
     <span className={classes.abl}>
-      <span className={classes.well}>
-        <IconHexagon size={10} />
-      </span>
       <span className={classes.t}>{name}</span>
     </span>
   );
@@ -125,9 +118,6 @@ export function AbilityChip({ name }: { name: string }) {
 export function LawChip({ name, outcome }: { name: string; outcome?: string }) {
   return (
     <span className={classes.law}>
-      <span className={classes.seal}>
-        <IconGavel size={11} />
-      </span>
       <span className={classes.lawText}>
         <b>{name}</b>
         {outcome && <small>{outcome}</small>}

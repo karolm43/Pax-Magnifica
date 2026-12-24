@@ -12,12 +12,10 @@ import {
 import { useParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import {
-  IconAlertTriangle,
   IconArrowRight,
   IconBuildingFactory2,
   IconCards,
   IconCheck,
-  IconInfoCircle,
   IconMinus,
   IconPlanet,
   IconPlus,
@@ -94,10 +92,14 @@ const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 export function ProductionPanelBody({
   view,
   scene = false,
+  away = false,
   onMapPick,
 }: {
   view: ProductionBody;
   scene?: boolean;
+  /** The scene is stepped aside (hidden, or a map pick owns the map): stay mounted with the order
+   *  and its picks, but register no hand payment - the hand must not pay for a window nobody sees. */
+  away?: boolean;
   onMapPick?: (picking: boolean) => void;
 }) {
   const catalogue = useRef<HTMLDivElement>(null);
@@ -264,11 +266,15 @@ export function ProductionPanelBody({
   const pickablePlanetIds = view.planets
     .filter((p) => !p.exhausted && !busy)
     .map((p) => p.planet);
-  usePaymentBridge({
-    pickable: pickablePlanetIds,
-    picked: payment.planets,
-    toggle: togglePlanet,
-  });
+  usePaymentBridge(
+    away
+      ? null
+      : {
+          pickable: pickablePlanetIds,
+          picked: payment.planets,
+          toggle: togglePlanet,
+        },
+  );
   const dropPlanet = (event: DragEvent<HTMLElement>) => {
     if (busy) return;
     const planetId = event.dataTransfer.getData(PLANET_DRAG_TYPE);
@@ -927,9 +933,6 @@ export function ProductionPanelBody({
             </span>
           )}
           <span className={styles.costStatus}>
-            {costState === "short" && <IconAlertTriangle size={14} aria-hidden="true" />}
-            {costState === "ok" && <IconCheck size={14} aria-hidden="true" />}
-            {costState === "surplus" && <IconInfoCircle size={14} aria-hidden="true" />}
             {costState === "empty" && "Nothing queued"}
             {costState === "short" && `Short by ${fmt(short)}`}
             {costState === "ok" && "Fully covered"}
@@ -1053,25 +1056,32 @@ export function TacticalProductionStep({ inScene = false }: { inScene?: boolean 
   const canActAs = useCanActAs();
 
   // Any game state change (a payment, another player's move) refreshes the production view.
+  // In the scene (`ProductionOverlay`) the scene owns the view, its refresh and the dice gate;
+  // this step then only tells a bystander that production is running - no second invalidations,
+  // no "Loading production…" flash ahead of the scene.
   useEffect(() => {
-    if (active) {
+    if (active && !inScene) {
       void queryClient.invalidateQueries({ queryKey: ["production"] });
       void queryClient.invalidateQueries({ queryKey: ["fleetPool"] });
     }
-  }, [gameState, active, queryClient]);
+  }, [gameState, active, inScene, queryClient]);
 
   // A production opened during a battle / hero moment waits until its key moment has played.
   const ready = useAfterDice(
-    active && view?.active ? `${view.playerId}@${view.position}` : "",
+    !inScene && active && view?.active ? `${view.playerId}@${view.position}` : "",
   );
 
   if (!active) return null;
+  if (inScene) {
+    return view?.active && !canActAs(view.playerId) ? (
+      <p className={styles.loading}>Waiting for the producing player…</p>
+    ) : null;
+  }
   if (!view?.active) return <p className={styles.loading}>Loading production…</p>;
   if (!canActAs(view.playerId)) {
     return <p className={styles.loading}>Waiting for the producing player…</p>;
   }
   if (!ready) return <p className={styles.loading}>Loading production…</p>;
-  if (inScene) return null;
   return (
     <ProductionPanelBody
       key={productionViewKey(view)}

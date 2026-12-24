@@ -398,13 +398,11 @@ export function HandCard({
           <div className={styles.cardFooter}>
             {state === "queued" && (
               <p className={styles.cardLockReason}>
-                <IconClock size={12} aria-hidden="true" />
                 <span>Queued - it resolves in turn order after this pause.</span>
               </p>
             )}
             {locked && play?.reason && (
               <p className={styles.cardLockReason}>
-                <IconLock size={12} aria-hidden="true" />
                 <span>Can't be played now: {play.reason}</span>
               </p>
             )}

@@ -27,7 +27,7 @@ export function ActionPanelFrame({
 }: {
   label: string;
   heading: string;
-  icon: ReactNode;
+  icon?: ReactNode;
   className?: string;
   asideRef?: Ref<HTMLElement>;
   asideProps?: Omit<ComponentProps<"aside">, "ref" | "className" | "aria-label" | "children"> &

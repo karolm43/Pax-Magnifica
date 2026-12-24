@@ -69,12 +69,6 @@ permissions:
     resource: "~/Desktop/pax-game-screen-proto/scripts/ui_refactor_dev.mjs"
     effect: allow
   - action: edit
-    resource: "landing/**"
-    effect: allow
-  - action: edit
-    resource: "docs/ONLINE_HOSTING.md"
-    effect: allow
-  - action: edit
     resource: "C:/Users/Karol/AppData/Local/Temp/opencode/**"
     effect: allow
 ---
@@ -85,7 +79,7 @@ You implement one design or animation ticket in `frontend/` (`frontend/src/**`, 
 
 # Read first
 
-1. `AGENTS.md` — frontend conventions and QA.
+1. `AGENTS.md` is already in context (re-read frontend conventions only if running in a worktree without it).
 2. `docs/ANIMATIONS.md` — signature tiers, what already exists, the handoff.
 3. `docs/rules/R64.md` §64.4–64.5 when the ticket is about a signature moment.
 4. `docs/UI_WYBOR_FRAKCJI.md` when the ticket is about the setup scene.
@@ -139,8 +133,9 @@ You implement one design or animation ticket in `frontend/` (`frontend/src/**`, 
 - Run in `frontend/`: `npx tsc --noEmit -p tsconfig.app.json`,
   `npx eslint <changed>`, `npx vitest --run <folder>`. Run `npm run build` when
   imports, assets or Vite config moved.
-- **Test budget (user decision 2026-12-23, `docs/tickets/README.md` (`## Test budget`)).** Take the screenshots you need, in as few
-  runs as you can. The behaviour specs from `## QA` run once, at the end, when `tsc` / `eslint` / vitest are green,
+- **Test budget (user decision 2026-12-23, `docs/tickets/README.md` (`## Test budget`)).** Screenshots (user decision 2026-12-24): one look
+  per finished change; series, old/new comparisons and frame time runs only after the user's yes to the running game, once.
+  The behaviour specs from `## QA` run once, at the end, when `tsc` / `eslint` / vitest are green,
   and again only after a fix for a failure they showed; after 3 red runs stop and report. Never run the whole vitest
   suite or a bare `npm run e2e`.
 - For Playwright screenshots or `e2e` / `e2e:shell` / `e2e:windows` runs when

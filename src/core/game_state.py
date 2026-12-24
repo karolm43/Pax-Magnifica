@@ -789,6 +789,12 @@ class PlayerState(BaseModel):
     # (starting secret objective, reactions, trades, boosts, epilogue vote). ``False`` = today's
     # passive bot. Only ``BOT`` seats may have it; ``HUMAN`` seats never. Pole JAWNE.
     bot_autonomy: bool = False
+    # Covered seat (disconnect hand-over, RULES.md 65.10): the SAME seat is a person's, played by
+    # an autonomous bot while they are away. ``None`` = not covered (every ordinary seat, bot or
+    # human); while covered it holds the control type the seat had before the cover, so the seat
+    # knows it is a person's seat again on reconnect — across a backend restart too, because the
+    # field is part of the saved state. Default ``None`` keeps old saves loading. Pole JAWNE.
+    covered_from: ControlType | None = None
     faction: str | None = None
     color: str | None = None
     # Pozycja ``RPP`` slotu domowego gracza (gdzie stoi jego kafelek domowy).

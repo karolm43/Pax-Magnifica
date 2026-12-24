@@ -164,7 +164,7 @@ function GameMapContent() {
   const activePlayerName = activePlayer && getTableName(activePlayer);
   useDocumentTitle(
     activePlayerName
-      ? `⏳ ${activePlayerName} · ${gameId} · Custodian Engine`
+      ? `${activePlayerName} to move · ${gameId} · Custodian Engine`
       : `${gameId} · Custodian Engine`,
   );
 

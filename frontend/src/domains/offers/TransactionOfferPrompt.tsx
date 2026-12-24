@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { useParams } from "react-router-dom";
-import { IconArrowsExchange } from "@tabler/icons-react";
 import { DEFAULT_GAME_ID } from "@/config";
 import { useBoardEditor, useTransactionState } from "@/api/useBoardEditor";
 import { usePlayerData } from "@/api/usePlayerData";
@@ -138,7 +137,6 @@ function OwnerTables({
           <DecisionFrame
             key={t.partner}
             ariaLabel={`Trading table with ${from}`}
-            icon={<IconArrowsExchange size={16} aria-hidden="true" />}
             kind={
               <>
                 {t.prefilled ? "Trade deal · wash" : own ? "Trading table · waiting" : "Trading table"}

@@ -64,7 +64,9 @@ Decided by the user:
 3. Several playable cards are asked one after another: one card at a time, after Skip the next one.
 4. Visible without hovering: the sentence of what happened, and "If you pass". The full card text on hover. The last 3 events are not repeated there, they are in Activity.
 
-Open, for the director to settle before the ticket:
+**Settled 2026-12-24 in `docs/plans/notices-and-decisions.md`**, which wins over this section and over point 5 of section 2. The list below is history.
+
+Open at that time:
 
 - Order of the cards, and whether there is a way to pass on all of them at once.
 - Network: Skip on one card must reveal nothing; the pass reaches the server once, after the last card. What the panel shows a player without a playable card, who can still

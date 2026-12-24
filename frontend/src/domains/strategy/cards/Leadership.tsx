@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { IconAlertTriangle, IconArrowLeft, IconCheck } from "@tabler/icons-react";
+import { IconArrowLeft, IconCheck } from "@tabler/icons-react";
 import { Button } from "@/ds";
 import {
   ConfirmButton,
@@ -142,7 +142,7 @@ function SpendSummary({
       {plan.leftover > 0 && (
         <>
           {" "}
-          <IconAlertTriangle size={14} aria-hidden="true" /> {plan.leftover} influence is left
+          {plan.leftover} influence is left
           over and buys nothing.
         </>
       )}

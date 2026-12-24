@@ -11,9 +11,6 @@ permissions:
     resource: "uv run python -m tests.rulings *"
     effect: allow
   - action: shell
-    resource: "rg *"
-    effect: allow
-  - action: shell
     resource: "*"
     effect: allow
   - action: subagent

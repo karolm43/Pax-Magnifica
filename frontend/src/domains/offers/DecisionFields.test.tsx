@@ -259,17 +259,21 @@ describe("DecisionFields", () => {
     const route = (from: string, to: string) => ({
       key: `bio:${from}:${to}`,
       kind: "number" as const,
-      label: `${from} -> ${to}`,
+      label: `${from} to ${to}`,
       hint: "",
       min: 0,
       max: 2,
       meta: { from, to, unit: "infantry" },
     });
     render(<Harness inputs={[route("jord", "mr"), route("mr", "jord")]} />);
-    expect(screen.queryByRole("group", { name: /→/ })).toBeNull();
     clickOnMap("jord");
     clickOnMap("mr");
     clickOnMap("mr");
+    expect(
+      screen.getByText(
+        (_, el) => el !== null && el.children.length === 0 && el.textContent === "Jord to Mecatol Rex",
+      ),
+    ).toBeInTheDocument();
     expect(values()).toEqual({ "bio:jord:mr": 2 });
     // Na Jord nie zostało już piechoty - kolejny klik nic nie dokłada.
     clickOnMap("mr");

@@ -1,7 +1,7 @@
 ---
 id: T-0878
 title: Technology screen in the new style - same functions, new look, painted backdrop
-status: review
+status: done
 owner: designer
 scope: frontend
 created: 2026-12-23
@@ -383,3 +383,7 @@ Green again after restore: technology vitest (in the 258 above), `test_nekro.py`
 Reviews after Rework 2: ponytail APPROVE; code review one SHOULD_FIX (Propagation), fixed in the closing list. The orchestrator read that hunk against `apply_research` and accepted it
 without another review round. Opus shot check: OK (`t0878/final/tplanets-1920.png`, `tsources-1366.png`, `t0878/rework2/wide-1920x1080.png`, `narrow-1180x800.png`).
 Open: the ticket's `## QA` after the merge with T-0877.
+
+### Orchestrator, final QA (2026-12-24)
+
+- Run once with T-0877 on the same branch: tsc clean, `eslint src e2e` clean, Vitest 4446 passed, build green, Playwright `window-slots` passed.

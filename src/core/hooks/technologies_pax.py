@@ -1817,7 +1817,7 @@ def _fl_options(
                     oi.option(
                         f"{position}|{base_type}|{dest}",
                         f"{fleet_pool.unit_name(state, registry, player_id, base_type)} "
-                        f"{position} -> {dest} (spend {cost})",
+                        f"{position} to {dest} (spend {cost})",
                         meta={"position": position, "baseType": base_type, "dest": dest,
                               "cost": cost},
                     )

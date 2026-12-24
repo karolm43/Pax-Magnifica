@@ -1,6 +1,5 @@
 import type { CSSProperties } from "react";
 import { Box, Text, Tooltip } from "@/ds";
-import { IconTarget } from "@tabler/icons-react";
 import cx from "clsx";
 import { FactionIcon } from "@/shared/ui/FactionIcon";
 import { SmoothPopover } from "@/shared/ui/SmoothPopover";
@@ -206,7 +205,6 @@ export function FireRow({
       aria-label={`${name}: ${entry.count} PDS in range, ${formatStat(entry.expected)} expected hits`}
     >
       <span className={styles.who}>
-        <IconTarget size={16} aria-hidden />
         <span className={styles.whoName}>Space cannon</span>
       </span>
       <span className={styles.units}>

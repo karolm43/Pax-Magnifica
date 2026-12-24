@@ -27,7 +27,6 @@ import {
   type SetStateAction,
 } from "react";
 import cx from "clsx";
-import { IconCrown } from "@tabler/icons-react";
 import type { StrategyCardState } from "@/api/useBoardEditor";
 import type { PlayerData } from "@/entities/data/types";
 import { SC_NAMES } from "@/entities/data/strategyCardColors";
@@ -281,7 +280,6 @@ function FanBannerMeta({ picker }: { picker: StrategyPicker }) {
     <div className={styles.meta}>
       {picker.allPicked && (
         <span className={styles.metaItem}>
-          <IconCrown size={15} className={styles.speakerCrown} aria-hidden="true" />
           <span className={styles.metaLabel}>
             All cards picked — the Action Phase begins
           </span>
@@ -333,7 +331,6 @@ function PickOrder({ picker }: { picker: StrategyPicker }) {
             <span className={styles.pickSeatName}>{name}</span>
             {speaker && (
               <span className={styles.speakerTag}>
-                <IconCrown size={13} className={styles.speakerCrown} aria-hidden="true" />
                 Speaker
               </span>
             )}
@@ -486,13 +483,7 @@ function SpeakerRow({ picker }: { picker: StrategyPicker }) {
             >
               <FactionMark player={player} size={16} />
               <span className={styles.speakerName}>{name}</span>
-              {current && (
-                <IconCrown
-                  size={12}
-                  className={styles.speakerCrown}
-                  aria-hidden="true"
-                />
-              )}
+              {current && <span className={styles.speakerTag}>Current</span>}
             </button>
           );
         })}

@@ -3,19 +3,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setTableView } from "@/domains/navigation/tableNav";
 import { useAppStore } from "@/state/appStore";
 import { TacticalActionWindow } from "@/domains/game-shell/components/TacticalActionWindow/TacticalActionWindow";
+import { setTacticalSlot } from "@/domains/game-shell/components/TacticalActionWindow/useTacticalRun";
 import { ProductionOverlay } from "./ProductionOverlay";
 import type { ProductionBody, ProductionUnit } from "./useProduction";
 
 /*
- * T-0641 attempt 2 - combined-seat tests (the T-0640 gap): mount the action panel
- * (TacticalActionWindow) and the granted-production host (ProductionOverlay) together:
+ * T-0641 attempt 2 + T-0877 - combined-seat tests (the T-0640 gap): mount the action panel
+ * (TacticalActionWindow, docked in the right column as on the desktop) and the production host
+ * (ProductionOverlay) together:
  * (a) grant owner B during A's PRODUCTION: A's panel waits; the backend refuses to end or
  *     leave the action while a foreign grant is open (`src/core/tactical.py:296`), so A has no
- *     finish/End action now control; B sees the single granted-production frame.
- * (b) own grant during own PRODUCTION: served once via the panel's TacticalProductionStep, the
- *     grant host stays out.
- * (c) host without a seat paying a foreign grant during PRODUCTION: pays inside the panel body,
- *     no second grant frame.
+ *     finish/End action now control; B sees the single production scene.
+ * (b) own grant during own PRODUCTION: served once, in the scene (the docked panel's production
+ *     step steps aside, `inScene`); no second body in the panel.
+ * (c) host without a seat paying a foreign grant during PRODUCTION: pays inside the same scene,
+ *     no second body.
  */
 
 const mocks = vi.hoisted(() => ({
@@ -233,18 +235,21 @@ const baseState = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-const tacticalWindow = () =>
-  screen.queryByRole("complementary", { name: "Tactical action" });
-const grantFrame = () => screen.queryByRole("complementary", { name: /Production in/ });
+/** The right column the docked desktop panel lives in (T-0867/T-0877). */
+let column: HTMLElement;
+const dockedPanel = () => column.querySelector<HTMLElement>("[data-docked]");
+const productionScene = () => screen.queryByRole("dialog", { name: /Production in/ });
 const both = () => (
   <>
-    <TacticalActionWindow />
+    <TacticalActionWindow docked />
     <ProductionOverlay />
   </>
 );
 
 beforeEach(() => {
   act(() => setTableView("board"));
+  column = document.body.appendChild(document.createElement("div"));
+  act(() => setTacticalSlot(column));
   mocks.state = baseState();
   mocks.view = makeView();
   mocks.me = { network: true, player_id: "p1", host: false, spectator: false };
@@ -253,6 +258,8 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 afterEach(() => {
+  act(() => setTacticalSlot(null));
+  column.remove();
   act(() => setTableView("board"));
 });
 
@@ -275,28 +282,26 @@ describe("production panel + grant host together (network seats)", () => {
     mocks.me = { network: true, player_id: "p1", host: false, spectator: false };
     mocks.desk = { color: "red", discordId: "p1", faction: "sol" };
     const { rerender } = render(both());
-    const panel = tacticalWindow();
+    const panel = dockedPanel();
     expect(panel).toBeInTheDocument();
     expect(within(panel!).getByText("Waiting for the producing player…")).toBeInTheDocument();
     expect(within(panel!).queryByRole("button", { name: "End action now" })).toBeNull();
     expect(within(panel!).queryByRole("button", { name: "Finish action" })).toBeNull();
-    expect(grantFrame()).toBeNull();
-    expect(screen.getAllByRole("complementary")).toHaveLength(1);
+    expect(productionScene()).toBeNull();
 
-    // B (grant owner, not the turn player): sees only the granted-production action-panel frame.
+    // B (grant owner, not the turn player): sees only the production scene, no docked panel.
     mocks.me = { network: true, player_id: "p2", host: false, spectator: false };
     mocks.desk = { color: "blue", discordId: "p2", faction: "hacan" };
     rerender(both());
-    const grant = await screen.findByRole("complementary", { name: /Production in/ });
-    expect(tacticalWindow()).toBeNull();
-    expect(screen.getAllByRole("complementary")).toHaveLength(1);
+    const grant = await screen.findByRole("dialog", { name: /Production in/ });
+    expect(dockedPanel()).toBeNull();
     expect(
       within(grant).getAllByRole("button", { name: /^(Skip production|Produce \d+ for)/ }),
     ).toHaveLength(1);
     expect(within(grant).getByRole("button", { name: "Skip production" })).toBeEnabled();
   });
 
-  it("(b) own grant during own PRODUCTION is served once via the panel body (grant host stays out)", () => {
+  it("(b) own grant during own PRODUCTION is served once, in the scene (the docked panel steps aside)", async () => {
     mocks.state = baseState({
       productionGrant: { source: "Freelancers", system: "101" },
     });
@@ -310,18 +315,20 @@ describe("production panel + grant host together (network seats)", () => {
     mocks.me = { network: true, player_id: "p1", host: false, spectator: false };
     mocks.desk = { color: "red", discordId: "p1", faction: "sol" };
     render(both());
-    const panel = tacticalWindow();
+    const scene = await screen.findByRole("dialog", { name: /Production in/ });
+    // The docked panel is there, but the production body is not in it (inScene): one body total.
+    const panel = dockedPanel();
     expect(panel).toBeInTheDocument();
-    expect(grantFrame()).toBeNull();
-    expect(screen.getAllByRole("complementary")).toHaveLength(1);
-    expect(within(panel!).getByText(/Freelancers: produce/)).toBeInTheDocument();
+    expect(within(panel!).queryByRole("button", { name: /^(Skip production|Produce \d+ for)/ })).toBeNull();
+    expect(screen.getAllByRole("dialog", { name: /Production in/ })).toHaveLength(1);
     expect(
-      within(panel!).getAllByRole("button", { name: /^(Skip production|Produce \d+ for)/ }),
+      within(scene).getAllByRole("button", { name: /^(Skip production|Produce \d+ for)/ }),
     ).toHaveLength(1);
-    expect(within(panel!).getByRole("button", { name: "Skip production" })).toBeEnabled();
+    expect(within(scene).getByRole("button", { name: "Skip production" })).toBeEnabled();
+    expect(within(scene).getByText(/Granted production/)).toBeInTheDocument();
   });
 
-  it("(c) host without a seat pays a foreign grant inside the panel during PRODUCTION, no second frame", async () => {
+  it("(c) host without a seat pays a foreign grant inside the scene during PRODUCTION, no second body", async () => {
     mocks.state = baseState({
       productionGrant: { source: "Freelancers", system: "101" },
     });
@@ -336,13 +343,14 @@ describe("production panel + grant host together (network seats)", () => {
     // useDeskPlayer falls back to the turn player's seat for a seatless host.
     mocks.desk = { color: "red", discordId: "p1", faction: "sol" };
     render(both());
-    const panel = tacticalWindow();
+    const scene = await screen.findByRole("dialog", { name: /Production in/ });
+    const panel = dockedPanel();
     expect(panel).toBeInTheDocument();
-    expect(grantFrame()).toBeNull();
-    expect(screen.getAllByRole("complementary")).toHaveLength(1);
+    expect(within(panel!).queryByRole("button", { name: "More Carrier" })).toBeNull();
+    expect(screen.getAllByRole("dialog", { name: /Production in/ })).toHaveLength(1);
 
-    fireEvent.click(within(panel!).getByRole("button", { name: "More Carrier" }));
-    fireEvent.click(within(panel!).getByRole("button", { name: /^Produce 1 for 2$/ }));
+    fireEvent.click(within(scene).getByRole("button", { name: "More Carrier" }));
+    fireEvent.click(within(scene).getByRole("button", { name: /^Produce 1 for 2$/ }));
     await waitFor(() => expect(mocks.produce).toHaveBeenCalledTimes(1));
     expect(mocks.produce).toHaveBeenCalledWith(
       "hacan",

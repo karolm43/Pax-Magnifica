@@ -1,5 +1,4 @@
 import type { KeyboardEvent } from "react";
-import { IconLock } from "@tabler/icons-react";
 import { useDisclosure } from "@/hooks/useDisclosure";
 import { useIsTwilightsFallMode } from "@/hooks/useIsTwilightsFallMode";
 import { SmoothPopover } from "@/shared/ui/SmoothPopover";
@@ -89,7 +88,6 @@ function LeaderSlotCard({ leader, ships = "" }: { leader: Leader; ships?: string
             <strong>{name}</strong>
             <span className={styles.type}>{data.type}</span>
             <span className={styles.state}>
-              {state === "locked" && <IconLock size={10} aria-hidden="true" />}
               {STATE_LABEL[state]}
               {leader.alliance && " · alliance"}
               {leader.tgCount > 0 && ` · ${leader.tgCount} TG`}

@@ -1,8 +1,3 @@
-import {
-  IconArrowsLeftRight,
-  IconBuildingFactory2,
-  IconSwords,
-} from "@tabler/icons-react";
 import type { GameSubEvent } from "@/entities/data/types";
 import { ActionCardDetailsCard } from "@/domains/cards/components/ActionCardDetailsCard";
 import { LeaderDetailsCard } from "@/domains/cards/components/LeaderDetailsCard";
@@ -95,7 +90,6 @@ function SubEventContent({
       return (
         <>
           <span className={classes.combat}>
-            <IconSwords size={11} stroke={2} />
             {sub.kind === "space" ? "Space" : "Ground"} combat ·{" "}
             {combatLocation(sub, systemName)}
           </span>
@@ -163,7 +157,6 @@ function SubEventContent({
       return (
         <>
           <span className={classes.productionPlace}>
-            <IconBuildingFactory2 size={11} stroke={2} />
             {sub.tile ? systemName(sub.tile) : "Production"}
           </span>
           <ProductionSummary units={sub.units} cost={sub.cost} />
@@ -175,7 +168,6 @@ function SubEventContent({
         <>
           <SubFaction faction={sub.faction} />
           <span className={classes.combat}>
-            <IconArrowsLeftRight size={11} stroke={2} />
             Retreated {retreatUnitBreakdown(sub.units)}
           </span>
           <span className={classes.subMuted}>

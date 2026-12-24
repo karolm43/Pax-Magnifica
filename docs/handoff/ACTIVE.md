@@ -1,29 +1,41 @@
-# Active handoff — 2026-12-24, after the talk with the user
+# Handoff 2026-12-24: T-0901 and T-0897 wait for review, T-0904 for the user
 
-## State
-T-0885, T-0887, T-0894, T-0896 are committed (`cb5ac74d`, `9e20aab1`, `5e5e591b`, `96fcbd94`), none tried by the user, backend restart needed. The user said yes to one more small Opus round for T-0886 and for T-0899; both are `open` again with an `### Attempt 5` brief.
+Done and committed today: T-0840, T-0877, T-0878. Nothing below is committed yet.
 
-## Next for the orchestrator
-0. Commit the director's docs, the user said yes on 2026-12-24 (the director's shell may not commit): this file, `docs/tickets/QUEUE.md`, `docs/tickets/T-0886*`, `T-0899*`, `T-0901*`, `T-0902*`. Nothing else with them.
-1. T-0886 `### Attempt 5`: Opus session `ses_d5ac6b14fffeg1opITbFYPcI2k`, both reviews, QA once, commit.
-2. T-0899 `### Attempt 5`: Opus session `ses_d5a5bd117ffefkn2VKiH8cfgUY`, only the ponytail review (`ses_d5a9ceb49ffeJQRtHaiAHdqmj8`), QA once, commit, PROGRESS entry.
-3. New T-0902 (Auto pays without waste, sources of technology symbols), after T-0899.
-4. Full pytest of step 2 (not run yet).
-5. Merge `main` into the worktree, then the designer does `### Round 2` of T-0877 and T-0878 there (session `ses_d5aac37f5ffeX3Z85vXBEuQWt6`); start the scenes for the user again.
-6. Step 3 of `QUEUE.md`: T-0876 with T-0900 beside it, then the new T-0901 (Sabotage window names every announced choice).
+## In progress
 
-## Uncommitted code in the main checkout
-- T-0899: `src/engine/{evaluate,simulate,compute}.py`, `src/engine/algorithms/greedy.py`, `assets/config/engine_config.json`, `docs/rules/R65.md`, `tests/engine/test_{greedy,greedy_positions,simulate}.py`, `tests/test_engine_evaluate.py`.
-- Everything else modified in `src/`, `tests/` and `frontend/` is T-0886. Never stage them together.
+- **T-0901** (main checkout, builder): `review`, attempt 2 and its correction are in the ticket, nothing is running. A card id becomes a public
+  fact only from a public place (discard pile, law in play, play area); cards picked with Lie in Wait are not named, that leaked two hands.
+  The builder reports 134 backend and 182 frontend tests passed; the correction itself has not been read or reviewed yet.
+  Next: read the correction, both reviews again, ticket `## QA`, commit. Backend restart needed.
+- **T-0897** (main checkout, builder): `review`, attempt 2 is in the ticket, nothing is running. The builder reports 165 tests passed, ruff and mypy
+  clean, and an all-planner game with 199 decisions, 79 of them (39.7%) from a plan, 8 plans void, no fallbacks or errors. Attempt 2 has not been
+  read or reviewed yet. It also changes `src/api/context.py` (`game_epoch`) and moves the shared helper to `compute.remember_memory`.
+  Next: read it (best trace, two finalists, final order, combat kinds), both reviews again, ticket `## QA` with the arena line once and alone,
+  commit. Backend restart needed.
+- **T-0904** (worktree `..\pax-game-screen-proto`, designer): `review` = step 8 again, round 2 is in the ticket (`### Round 2 - result`), nothing is
+  running. **The user has to judge the battle**: `fsun` at http://127.0.0.1:5285/game, `fsuns` at http://127.0.0.1:5286/game, both started by the old session
+  (stop them after the verdict: ports 5285, 5286, 8112, 8113). They died once with the old session; if a page does not open, run in the worktree
+  `node scripts/ui_refactor_dev.mjs fsun --reset --port=5285` and `node scripts/ui_refactor_dev.mjs fsuns --reset --port=5286` in the background. Ask for: fighters, entrance, pause before the war sun, portal, and whether the cut
+  in the sound can be heard (nobody has listened to it).
+  After a yes: step 9 (tests, 1920x1080, a roll in the middle of the opening, frame time of the volley with `fbig`, which was over the 10% limit
+  before this round), then both reviews, QA, commit with `assets/extra/sfx/battle/warSunArrive-1.ogg`, merge. After a no: a new design round.
 
-## Waits for the user
-- Nothing now. T-0877 and T-0878 were accepted on 2026-12-24 with corrections (`### Round 2` in the worktree copies of the tickets); the user looks again after Round 2 and picks one of two new variants of the planet numbers. Then T-0877 step 4 (after T-0886 and T-0901) and step 7, T-0878 step 4.
-- Both versions are UNCOMMITTED in worktree `..\pax-game-screen-proto` (branch `ui-refactor`); backup patch `C:\Users\Karol\AppData\Local\Temp\opencode\t0877\snapshot`.
+## Open, no ticket yet (for `director`)
 
-## Running
-- Nothing. All preview servers are stopped. To show the scenes again, in the worktree: `node scripts/ui_refactor_dev.mjs <save> --reset --port=<5283-5291>` with `sbattle`, `sground`, `sinvasion`, `squick`, `sproduction`, `sgrant`, `tfirst`, `tsecond`, `tother`.
+- Lie in Wait: the form shows both hands before the card is played and before Sabotage (`src/core/hooks/reactions_misc.py`,
+  `lie_in_wait_inputs`; R53 line about `lieinwait`). Looking at the hands belongs to resolving the card, after the Sabotage window.
+- Next designer ticket after T-0904: T-0909 waits for T-0908 (and that for T-0906, T-0888, T-0907), T-0866 waits for T-0889 and T-0909. T-0880
+  depends on T-0866 only by the chosen order; the one shared app file listed is `frontend/src/domains/tutorial/targets.ts`. The user was asked
+  whether T-0880 may go right after T-0904; without a yes the order in `QUEUE.md` stays.
 
-## Decisions / notes
-- User, 2026-12-24: danger at home counts only for the deciding seat, never for rivals (R65 65.8, T-0899).
-- Muse Ember trial: T-0899 failed three attempts (each fixed most findings, missed the solo reaction pause, tests could not show it); no verdict given to the user yet. Details: `C:\Users\Karol\AppData\Local\Temp\opencode\builder-trial\notes.md`.
-- Two `fx...Views` tests fail to load ONLY in the worktree: `frontend/scripts/fx-sheets.mjs` has CRLF after the shebang there; they pass in the main checkout.
+## Agreed with the user
+
+- The old session is finished, no worker is running. Reviews, commits and next tickets belong to the new `orchestrator` session.
+
+## Traps
+
+- T-0901 and T-0897 share one checkout: stage by explicit path. Never stage the line-ending-only files (`SpaceCannonStepPanel.test.tsx`,
+  `VpToken.*`, `AchievementCard.*`).
+- Ticket status is `in-progress` with a hyphen; `tests/test_tickets.py` rejects `in_progress`.
+- Full pytest runs once, after all tickets of step 4.

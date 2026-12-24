@@ -1,4 +1,4 @@
-import { IconArrowLeft, IconArrowRight, IconBulb, IconRoute } from "@tabler/icons-react";
+import { IconArrowLeft, IconArrowRight, IconRoute } from "@tabler/icons-react";
 import { Button, MoreBelowAnchor } from "@/ds";
 import frame from "@/ds/MenuModal.module.css";
 import { AppModal } from "@/shared/ui/AppModal";
@@ -86,7 +86,6 @@ export function HowToPlayModal() {
             {chapter.id === "tour" && <TourChapterList />}
             {chapter.hint && (
               <p className={classes.hint}>
-                <IconBulb size={16} aria-hidden="true" />
                 <span>{chapter.hint}</span>
               </p>
             )}

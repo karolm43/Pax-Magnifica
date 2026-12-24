@@ -134,10 +134,6 @@
   border-color: rgb(var(--ds-cta-rgb) / 0.7);
 }
 
-.badgeSpeaker::before {
-  content: "♛ ";
-}
-
 .positionChipSpeaker {
   border-color: rgb(var(--ds-cta-rgb) / 0.75);
   color: var(--ds-cta-hi);

@@ -1,12 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
-import {
-  IconArrowRight,
-  IconPackage,
-  IconPlaylistAdd,
-  IconRoute,
-  IconX,
-} from "@tabler/icons-react";
+import { IconPlaylistAdd, IconX } from "@tabler/icons-react";
 import { ESCAPE_PRIORITY, getPortalRoot, useEscapeLayer, buttonClass } from "@/ds";
 import { useMoveRoute } from "@/api/useBoardEditor";
 import { useDraggablePanel } from "@/hooks/useDraggablePanel";
@@ -283,10 +277,9 @@ export function MoveRouteBox({
         onDoubleClick={embedded ? undefined : drag.reset}
         title={embedded ? undefined : "Drag to move (double-click resets)"}
       >
-        <IconRoute size={16} aria-hidden="true" />
         <span className={styles.title}>
           <b>{systemName(draft.from)}</b>
-          <IconArrowRight size={12} aria-hidden="true" />
+          to
           <b>{route?.active ?? "active system"}</b>
         </span>
         <button
@@ -301,7 +294,6 @@ export function MoveRouteBox({
       </header>
 
       <div className={styles.cap} data-over={over || undefined}>
-        <IconPackage size={13} aria-hidden="true" />
         <span>
           Capacity {cap.used}/{cap.total}
           {over ? " · over!" : ""}
@@ -350,7 +342,7 @@ export function MoveRouteBox({
                   className={styles.alt}
                   aria-pressed={current}
                   onClick={() => setMoveDraftVia(middle)}
-                  title={`Fly via ${middle.join(" → ") || "directly"}`}
+                  title={`Fly via ${middle.join(" to ") || "directly"}`}
                 >
                   {String.fromCharCode(65 + index)} · {alt.length - 1}
                   <small>{middle.length > 0 ? `via ${middle.join(", ")}` : "direct"}</small>

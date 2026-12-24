@@ -8,6 +8,12 @@ assets/*
 !assets/hover_images/
 !assets/voices/
 #
+# Agent instructions and ignored skills (local-only, needed in every worktree)
+!AGENTS.md
+!CLAUDE.md
+!src/engine/CLAUDE.md
+!.agents/skills/humanizer/SKILL.md
+#
 # NIE kopiujemy (odtwarzalne / prywatne):
 #   .venv/                  -> `uv sync`
 #   frontend/node_modules/  -> `npm ci` w frontend/

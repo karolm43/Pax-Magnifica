@@ -159,12 +159,6 @@
   color: var(--ds-ink-hi);
 }
 
-.lawNoticeIcon {
-  flex: none;
-  margin-top: 2px;
-  color: rgb(var(--ds-sig-law));
-}
-
 .stepper {
   display: inline-flex;
   align-items: center;

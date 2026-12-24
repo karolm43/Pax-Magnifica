@@ -125,9 +125,9 @@ describe("PlayerBoard", () => {
     expect(wing.getByRole("group", { name: "Strategy pool: 2 command tokens" })).toBeInTheDocument();
     expect(wing.getByRole("group", { name: "Trade goods: 5" })).toBeInTheDocument();
     expect(wing.getByRole("group", { name: "Fleet pool: 4 command tokens" })).toHaveTextContent(
-      "Largest 4/4",
+      "Full 4/4",
     );
-    expect(wing.getByLabelText("Fleet pool full")).toBeInTheDocument();
+    expect(wing.getByTitle(/Fleet pool full/)).toBeInTheDocument();
   });
 
   it("keeps a high token count in one bounded pile per pool, the rest as +n (T-0444)", () => {

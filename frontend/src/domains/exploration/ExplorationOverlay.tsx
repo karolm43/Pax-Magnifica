@@ -130,7 +130,6 @@ function ExplorationWindow({ view }: { view: ExplorationView }) {
       <div className={styles.panel}>
         <SceneHeading
           className={styles.head}
-          icon={<IconCompass size={18} aria-hidden="true" />}
           title="Exploration"
           subtitle={systemName}
           who={

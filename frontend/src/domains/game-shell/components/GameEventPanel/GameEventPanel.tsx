@@ -5,7 +5,6 @@ import {
   IconMap2,
   IconPlayerPauseFilled,
   IconPlayerPlayFilled,
-  IconTrophy,
 } from "@tabler/icons-react";
 import cx from "clsx";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
@@ -176,9 +175,6 @@ function GameEndedRow({
   const verb = winners.length > 1 ? "win" : "wins";
   return (
     <div className={classes.gameEnded}>
-      <span className={classes.trophy}>
-        <IconTrophy size={16} stroke={2} />
-      </span>
       {winners.map((w) => (
         <CircularFactionIcon key={w} faction={w} size={22} />
       ))}

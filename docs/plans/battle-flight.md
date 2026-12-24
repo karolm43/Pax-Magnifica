@@ -60,6 +60,8 @@ T-0154 (dashes erratic, calmer orbits). That is why the user judges the running 
    one sound and wait for every human owner. When both sides have rolled, the sun always hurries. An opponent who fires early fires at the
    ships that are there; if there is none, the shots wait for the sun, and so do the sun's own shots. A viewer who has to click a ship
    still brings the sun in at once.
+   The file begins with a spoken warning that a ship was detected, so it plays from the start of the entrance; the times of the scene are in
+   `WAR_SUN` (`warSunEntry.ts`). Source for `SOURCES.md` (step 9): made by the user (2026-12-24).
 9. **Ends.** Wrecks keep drifting with the speed they had and turn slowly, engines dead. In a retreat ships turn away and burn at full
    thrust, the heavy ones slowest. Ground combat does not change.
 

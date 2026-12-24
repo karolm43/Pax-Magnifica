@@ -114,7 +114,7 @@ export function MoveUnitsModal() {
       onClose={clearMove}
       title={
         movePair
-          ? `Move: ${movePair.from} ${fromName} → ${movePair.to} ${toName}`
+          ? `Move: ${movePair.from} ${fromName} to ${movePair.to} ${toName}`
           : "Move"
       }
       size={520}

@@ -11,7 +11,7 @@ type Props = {
   onToggle: () => void;
   /** The viewer has something to do there. */
   alert?: boolean;
-  icon: ReactNode;
+  icon?: ReactNode;
   /** The panel's own tutorial target: the tab stands for it while it is folded. */
   target?: TutorialTargetId;
   children: ReactNode;

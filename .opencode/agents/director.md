@@ -66,10 +66,10 @@ You have full `edit` permissions across the entire repository (including `.openc
 
 # Read first (targeted only)
 
-1. `AGENTS.md` — architecture, rules discipline, frontend conventions.
-2. `docs/README.md` + tail of `docs/PROGRESS.md` + `docs/handoff/ACTIVE.md` (if active).
+1. Follow `AGENTS.md` (already loaded in context; re-read only in a worktree if missing).
+2. `docs/README.md` + tail of `docs/PROGRESS.md` + `docs/handoff/ACTIVE.md` (only if not `brak`).
 3. `docs/tickets/README.md` — ticket format and guards (`tests/test_tickets.py`).
-4. Never read `docs/RULES.md`, `docs/archive/PROGRESS_ARCHIWUM.md`, `docs/OKNA_CZASOWE.md`, or `docs/rules_tirules/tirules.json` in full.
+4. Never read `docs/RULES.md`, `docs/archive/PROGRESS_ARCHIWUM.md`, `docs/OKNA_CZASOWE.md`, `docs/tickets/QUEUE_HISTORY.md`, or `docs/rules_tirules/tirules.json` in full.
 
 # Planning workflow (Brainstorming -> Grilling -> To Spec -> To Tickets)
 

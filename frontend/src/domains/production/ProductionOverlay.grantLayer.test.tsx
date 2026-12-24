@@ -8,13 +8,12 @@ import type { ProductionBody } from "./useProduction";
 import overlayStyles from "./ProductionOverlay.module.css";
 
 /*
- * T-0641: a production granted by a card/ability runs in the same action-panel frame as the
- * tactical PRODUCTION step, at the same anchor. The grant frame carries `data-grant-window`
- * (--z-grant-window 3180); the battle is a FullscreenWindow in #ds-portal-root (3500) and stays
- * mounted and visible above it (T-0569 re-check), so this panel never covers the battle. Tactical
- * production lives inside TacticalActionWindow, so this host stays out of its way while the
- * action panel owns the step. Only the producing seat sees it - foreign grants (another player's
- * turn) show on the grant owner's client, not on the turn player's or Speaker's.
+ * T-0641 + T-0877: production - tactical or granted by a card/ability - is one large scene
+ * (`role="dialog"`, `data-grant-window` on --z-grant-window), the same body in both cases. It
+ * stays below the battle scene layer and keeps the hand (`data-keeps-hand`), so a grant during
+ * combat never covers the battle (T-0569 re-check) and the hand pays for the order. Hide steps
+ * aside to the shared pill tray and back. Only the producing seat sees it - foreign grants
+ * (another player's turn) show on the grant owner's client, not on the turn player's or Speaker's.
  */
 
 const mocks = vi.hoisted(() => {
@@ -83,7 +82,21 @@ vi.mock("@/shared/ui/AutoButton/AutoButton", () => ({ AutoButton: () => null }))
 vi.mock("@/shared/ui/Unit", () => ({ Unit: () => null }));
 vi.mock("@/domains/player/components/PlanetCard", () => ({ PlanetCard: () => null }));
 vi.mock("./TradeConvoysPrompt", () => ({ TradeConvoysPrompt: () => null }));
-vi.mock("./IntegratedEconomy", () => ({ IntegratedEconomySection: () => null }));
+vi.mock("./IntegratedEconomy", () => ({
+  // Stand-in for the map pick: flips the scene's picking flag the way the real section does
+  // when its map destination pick starts/ends (buttons only in the scene, which passes onMapPick).
+  IntegratedEconomySection: ({ onMapPick }: { onMapPick?: (picking: boolean) => void }) =>
+    onMapPick ? (
+      <>
+        <button type="button" onClick={() => onMapPick(true)}>
+          Mock map pick
+        </button>
+        <button type="button" onClick={() => onMapPick(false)}>
+          Mock map pick done
+        </button>
+      </>
+    ) : null,
+}));
 
 vi.mock("./useProduction", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./useProduction")>();
@@ -125,8 +138,7 @@ const baseState = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-const productionFrame = () =>
-  screen.queryByRole("complementary", { name: /Production in/ });
+const productionScene = () => screen.queryByRole("dialog", { name: /Production in/ });
 
 beforeEach(() => {
   usePaymentBridgeStore.setState({ stack: [] });
@@ -140,52 +152,62 @@ afterEach(() => {
   act(() => useFloatingStack.setState({ order: [] }));
 });
 
-describe("granted production in the action panel frame (T-0641)", () => {
-  it("mounts the same frame alongside a battle dialog without replacing it for the grant owner", async () => {
+describe("granted production as the large scene (T-0641, T-0877)", () => {
+  it("mounts the scene alongside a battle dialog without replacing it for the grant owner", async () => {
     const { container } = render(
       <>
         <div role="dialog" aria-label="Battle" />
         <ProductionOverlay />
       </>,
     );
-    const production = await screen.findByRole("complementary", { name: /Production in/ });
-    // The grant layer token (--z-grant-window in zIndexVariables.css); the battle lives in
-    // #ds-portal-root (3500) above it, so production never covers the battle (T-0569 re-check).
+    const production = await screen.findByRole("dialog", { name: /Production in/ });
+    // The grant layer token (--z-grant-window 2950 in zIndexVariables.css, in #root); the battle
+    // is a hand-keeping FullscreenWindow in #ds-scene-portal-root (--z-scene-portal 3000) above
+    // it, so production never covers the battle (T-0569 re-check).
     expect(production).toHaveAttribute("data-grant-window");
     expect(production).toHaveAttribute("data-production");
-    // The same action-panel frame component (one .window class, same anchor rules).
-    expect(production.className.split(" ")).toContain(frameStyles.window);
+    expect(production).toHaveAttribute("data-covering-window");
+    // The hand stays usable over the scene to pay for the order (one hand everywhere, T-0877).
+    expect(production).toHaveAttribute("data-keeps-hand");
     expect(production.className.split(" ")).toContain(overlayStyles.overlay);
+    expect(production.className.split(" ")).toContain(overlayStyles.scene);
+    expect(production.className.split(" ")).not.toContain(frameStyles.window);
     // The battle window is still mounted underneath - not replaced by production.
     expect(document.querySelector('[role="dialog"][aria-label="Battle"]')).not.toBeNull();
-    // ...and the production frame is the last mounted surface.
+    // ...and the production scene is the last mounted surface.
     expect(container.lastElementChild).toBe(production);
   });
 
-  it("stays out of the tactical PRODUCTION step: the action panel owns it", async () => {
+  it("opens as the same large scene for the tactical PRODUCTION step (no grant)", async () => {
     mocks.state = baseState({
       productionGrant: null,
       tacticalStep: "PRODUCTION",
       activeSystem: "101",
+      activeCombat: null,
     });
+    mocks.view = makeView({ grant: null });
     render(<ProductionOverlay />);
-    await act(async () => {
-      await Promise.resolve();
-    });
-    expect(productionFrame()).toBeNull();
+    const scene = await screen.findByRole("dialog", { name: /Production in/ });
+    expect(scene).toHaveAttribute("data-keeps-hand");
+    // One finish control in the one body (nothing queued in a tactical step: "End action").
+    expect(
+      within(scene).getAllByRole("button", { name: /^(Skip production|Produce \d+ for|End action$)/ }),
+    ).toHaveLength(1);
+    expect(within(scene).getByRole("button", { name: "End action" })).toBeEnabled();
   });
 
-  it("stays out of the action panel's way during a tactical production even with a grant open", async () => {
+  it("shows exactly one production scene when a grant is open during the tactical PRODUCTION step", async () => {
     mocks.state = baseState({
       tacticalStep: "PRODUCTION",
       activeSystem: "101",
       activeCombat: null,
     });
     render(<ProductionOverlay />);
-    await act(async () => {
-      await Promise.resolve();
-    });
-    expect(productionFrame()).toBeNull();
+    await screen.findByRole("dialog", { name: /Production in/ });
+    expect(screen.getAllByRole("dialog", { name: /Production in/ })).toHaveLength(1);
+    expect(
+      screen.getAllByRole("button", { name: /^(Skip production|Produce \d+ for)/ }),
+    ).toHaveLength(1);
   });
 
   it("hides to the pill tray: Hide -> Open production, and the pill is the only way back", async () => {
@@ -195,26 +217,26 @@ describe("granted production in the action panel frame (T-0641)", () => {
         <ProductionOverlay />
       </>,
     );
-    await screen.findByRole("complementary", { name: /Production in/ });
+    await screen.findByRole("dialog", { name: /Production in/ });
     fireEvent.click(screen.getByRole("button", { name: "Hide" }));
     const pill = await screen.findByRole("button", { name: "Open production" });
     // Nothing else reopens production during a combat step - the pill must stay on top: it
     // lives in the pill tray, whose layer (--z-minimized-pill) is above the battle window
     // (order guarded by styles/zIndexVariables.test.ts).
     expect(screen.getByRole("group", { name: "Minimized windows" })).toContainElement(pill);
-    expect(productionFrame()).toBeNull();
+    expect(productionScene()).toBeNull();
     expect(document.querySelector('[role="dialog"][aria-label="Battle"]')).not.toBeNull();
   });
 
   it("marks its visible frame as the covering window and drops the marker when hidden (T-0569)", async () => {
     render(<ProductionOverlay />);
-    const frame = await screen.findByRole("complementary", { name: /Production in/ });
+    const frame = await screen.findByRole("dialog", { name: /Production in/ });
     expect(frame).toHaveAttribute("data-covering-window");
     fireEvent.click(screen.getByRole("button", { name: "Hide" }));
     await screen.findByRole("button", { name: "Open production" });
     expect(document.querySelector("[data-covering-window]")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Open production" }));
-    expect(await screen.findByRole("complementary", { name: /Production in/ })).toHaveAttribute(
+    expect(await screen.findByRole("dialog", { name: /Production in/ })).toHaveAttribute(
       "data-covering-window",
     );
   });
@@ -230,7 +252,7 @@ describe("granted production in the action panel frame (T-0641)", () => {
     );
     const fleet = screen.getByRole("dialog", { name: "Fleet pool exceeded" });
     fireEvent.click(within(fleet).getByRole("button", { name: "Minimize to see the board" }));
-    await screen.findByRole("complementary", { name: /Production in/ });
+    await screen.findByRole("dialog", { name: /Production in/ });
     fireEvent.click(screen.getByRole("button", { name: "Hide" }));
     const production = await screen.findByRole("button", { name: "Open production" });
     const tray = screen.getByRole("group", { name: "Minimized windows" });
@@ -244,17 +266,148 @@ describe("granted production in the action panel frame (T-0641)", () => {
     mocks.me = { network: true, player_id: "p3", host: false, spectator: false };
     mocks.desk = { color: "green", discordId: "p3", faction: "letnev" };
     render(<ProductionOverlay />);
-    await waitFor(() => expect(productionFrame()).toBeNull());
+    await waitFor(() => expect(productionScene()).toBeNull());
     expect(screen.queryByRole("button", { name: "Open production" })).toBeNull();
     expect(selectTopPayment(usePaymentBridgeStore.getState())).toBeNull();
   });
 
   it("registers the grant payment for the grant owner seat and clears it on unmount", async () => {
     const { unmount } = render(<ProductionOverlay />);
-    await screen.findByRole("complementary", { name: /Production in/ });
+    await screen.findByRole("dialog", { name: /Production in/ });
     expect(selectTopPayment(usePaymentBridgeStore.getState())).not.toBeNull();
     unmount();
     expect(selectTopPayment(usePaymentBridgeStore.getState())).toBeNull();
+  });
+
+  const jordView = () =>
+    makeView({
+      planets: [
+        {
+          planet: "jord",
+          name: "Jord",
+          position: "101",
+          resources: 4,
+          influence: 2,
+          payValue: 4,
+          planetType: "cultural",
+          exhausted: false,
+          inActiveSystem: true,
+        },
+      ],
+      units: [
+        {
+          baseType: "carrier",
+          asyncId: "cv",
+          name: "Carrier",
+          cost: 2,
+          unitsPerCost: 1,
+          placement: "space",
+          reinforcements: 4,
+          onBoard: 0,
+        },
+      ],
+    });
+  const topPicked = () => selectTopPayment(usePaymentBridgeStore.getState())?.picked;
+
+  it("while hidden registers no payment (the hand pays nothing); reopening brings the queue, picked planets and entry back", async () => {
+    mocks.view = jordView();
+    render(<ProductionOverlay />);
+    const scene = await screen.findByRole("dialog", { name: /Production in/ });
+    // Pick Jord the way the hand dock does - through the bridge toggle - then queue a unit.
+    act(() => selectTopPayment(usePaymentBridgeStore.getState())?.toggle("jord"));
+    await waitFor(() => expect(topPicked()).toEqual(["jord"]));
+    fireEvent.click(within(scene).getByRole("button", { name: "More Carrier" }));
+    expect(within(scene).getByRole("button", { name: /^Produce 1 for 2$/ })).toBeInTheDocument();
+
+    fireEvent.click(within(scene).getByRole("button", { name: "Hide" }));
+    await screen.findByRole("button", { name: "Open production" });
+    // Away: no entry, so the hand dock's payment is gone (its tab switch unwinds - the dock's
+    // own tests) and a planet click there toggles nothing.
+    expect(selectTopPayment(usePaymentBridgeStore.getState())).toBeNull();
+    expect(productionScene()).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Open production" }));
+    const back = await screen.findByRole("dialog", { name: /Production in/ });
+    expect(topPicked()).toEqual(["jord"]);
+    expect(within(back).getByRole("button", { name: /^Produce 1 for 2$/ })).toBeInTheDocument();
+
+    act(() => selectTopPayment(usePaymentBridgeStore.getState())?.toggle("jord"));
+    await waitFor(() => expect(topPicked()).toEqual([]));
+  });
+
+  it("during an Integrated Economy map pick registers no payment; ending the pick brings it back", async () => {
+    mocks.view = jordView();
+    render(<ProductionOverlay />);
+    const scene = await screen.findByRole("dialog", { name: /Production in/ });
+    act(() => selectTopPayment(usePaymentBridgeStore.getState())?.toggle("jord"));
+    await waitFor(() => expect(topPicked()).toEqual(["jord"]));
+
+    fireEvent.click(within(scene).getByRole("button", { name: "Mock map pick" }));
+    await waitFor(() => expect(productionScene()).toBeNull());
+    expect(selectTopPayment(usePaymentBridgeStore.getState())).toBeNull();
+
+    // The pick ends on the map (the stand-in flips the flag back); the hidden scene's buttons
+    // are out of the a11y tree, so reach the stand-in's second button in the DOM.
+    const done = Array.from(scene.querySelectorAll("button")).find(
+      (b) => b.textContent === "Mock map pick done",
+    );
+    expect(done).toBeTruthy();
+    fireEvent.click(done!);
+    await screen.findByRole("dialog", { name: /Production in/ });
+    expect(topPicked()).toEqual(["jord"]);
+  });
+
+  it("when another window hides production (AgendaOverlay), the pill does not take focus", async () => {
+    render(<ProductionOverlay />);
+    const scene = await screen.findByRole("dialog", { name: /Production in/ });
+    const hide = within(scene).getByRole("button", { name: "Hide" });
+    hide.focus();
+    expect(hide).toHaveFocus();
+
+    // The Council pill in AgendaOverlay hides production programmatically, not by pressing Hide.
+    act(() => useAppStore.setState({ productionHidden: true }));
+    const pill = await screen.findByRole("button", { name: "Open production" });
+    expect(pill).not.toHaveFocus();
+  });
+
+  it("moves keyboard focus Hide -> pill -> scene, and back to the invoker when production ends", async () => {
+    mocks.view = { ...makeView(), active: false } as unknown as ProductionBody;
+    mocks.state = baseState({ productionGrant: null, tacticalStep: "ACTION", activeCombat: null });
+    const tree = () => (
+      <>
+        <button type="button">Invoker</button>
+        <ProductionOverlay />
+      </>
+    );
+    const { rerender, unmount } = render(tree());
+    const invoker = screen.getByRole("button", { name: "Invoker" });
+    invoker.focus();
+    expect(invoker).toHaveFocus();
+
+    mocks.view = makeView();
+    mocks.state = baseState();
+    rerender(tree());
+    const scene = await screen.findByRole("dialog", { name: /Production in/ });
+    await waitFor(() => expect(scene).toHaveFocus());
+
+    const hide = within(scene).getByRole("button", { name: "Hide" });
+    hide.focus();
+    fireEvent.click(hide);
+    const pill = await screen.findByRole("button", { name: "Open production" });
+    await waitFor(() => expect(pill).toHaveFocus());
+
+    pill.focus();
+    fireEvent.click(pill);
+    await waitFor(() =>
+      expect(screen.getByRole("dialog", { name: /Production in/ })).toHaveFocus(),
+    );
+
+    // Production ends: the scene unmounts while the invoker (in the panel) stays.
+    mocks.view = { ...makeView(), active: false } as unknown as ProductionBody;
+    mocks.state = baseState({ productionGrant: null, tacticalStep: "PRODUCTION", activeCombat: null });
+    rerender(tree());
+    await waitFor(() => expect(invoker).toHaveFocus());
+    unmount();
   });
 });
 
@@ -273,26 +426,26 @@ describe("granted production network seats", () => {
     mocks.me = { network: true, player_id: "p2", host: false, spectator: false };
     mocks.desk = { color: "blue", discordId: "p2", faction: "hacan" };
     const { rerender } = render(<ProductionOverlay />);
-    expect(await screen.findByRole("complementary", { name: /Production in/ })).toBeVisible();
+    expect(await screen.findByRole("dialog", { name: /Production in/ })).toBeVisible();
 
     // The turn player (p1) does not get the grant frame - it is not their production.
     mocks.me = { network: true, player_id: "p1", host: false, spectator: false };
     mocks.desk = { color: "red", discordId: "p1", faction: "sol" };
     rerender(<ProductionOverlay />);
-    await waitFor(() => expect(productionFrame()).toBeNull());
+    await waitFor(() => expect(productionScene()).toBeNull());
 
     // The Speaker (p3) has no production control for another player's grant either.
     mocks.me = { network: true, player_id: "p3", host: false, spectator: false };
     mocks.desk = { color: "green", discordId: "p3", faction: "letnev" };
     rerender(<ProductionOverlay />);
-    await waitFor(() => expect(productionFrame()).toBeNull());
+    await waitFor(() => expect(productionScene()).toBeNull());
   });
 
   it("a spectator sees nothing even when the grant belongs to the turn seat", async () => {
     mocks.me = { network: true, player_id: null, host: true, spectator: true };
     mocks.desk = undefined;
     render(<ProductionOverlay />);
-    await waitFor(() => expect(productionFrame()).toBeNull());
+    await waitFor(() => expect(productionScene()).toBeNull());
     expect(screen.queryByRole("button", { name: "Open production" })).toBeNull();
   });
 });
