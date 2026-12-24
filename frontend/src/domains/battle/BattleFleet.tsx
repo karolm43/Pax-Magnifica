@@ -7,6 +7,7 @@ import {
   type CSSProperties,
 } from "react";
 import { useGameData } from "@/state/useGameContext";
+import { HAND_DOCK_CLEAR } from "@/domains/game-shell/components/BottomHandDock/useHandDockClear";
 import {
   clientRectToLayoutRect,
   clientToLayoutPx,
@@ -45,7 +46,7 @@ import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
 import type { BattleSide } from "@/api/useBoardEditor";
 import type { Mark, ShipEntity } from "./battleAssign";
 import type { ShipView } from "./useBattleFx";
-import type { FlightDirector } from "./flightDirector";
+import { tableUnder, type FlightDirector } from "./flightDirector";
 import styles from "./BattleOverlay.module.css";
 import galvanizeFx from "./galvanizeFx.module.css";
 import tyrantFx from "./TyrantLament.module.css";
@@ -56,6 +57,7 @@ import {
   ARC,
   hullRatio,
   planFormation,
+  type FormationBox,
   ranks,
   shipSize,
   SPRITE_RATIO,
@@ -132,7 +134,7 @@ export function resetFleetEntries(): void {
  */
 function useFormationBox() {
   const formationRef = useRef<HTMLDivElement>(null);
-  const [box, setBox] = useState<{ width: number; height: number } | null>(null);
+  const [box, setBox] = useState<FormationBox | null>(null);
   useLayoutEffect(() => {
     const el = formationRef.current;
     if (!el) return;
@@ -140,15 +142,24 @@ function useFormationBox() {
       const cs = getComputedStyle(el);
       const width = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
       const height = el.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+      const under = tableUnder(el);
+      const end = el.offsetTop + parseFloat(cs.paddingTop) + height;
+      const table = under
+        ? { width: under.width, height: Math.max(0, end - under.top) }
+        : { width: 0, height: 0 };
       setBox((prev) =>
-        prev && Math.abs(prev.width - width) < 2 && Math.abs(prev.height - height) < 2
+        prev?.table &&
+        [prev.width - width, prev.height - height, prev.table.width - table.width, prev.table.height - table.height]
+          .every((d) => Math.abs(d) < 2)
           ? prev
-          : { width, height },
+          : { width, height, table },
       );
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(el);
+    const under = el.parentElement?.querySelector("[data-roster]");
+    if (under) observer.observe(under);
     return () => observer.disconnect();
   }, []);
   return { formationRef, box };
@@ -834,7 +845,7 @@ export function BattleFleet({
   const layoutKey = [
     fit,
     plan.rankGap,
-    ...[...plan.ranks.values()].map((r) => `${r.cols}/${r.rowGap}`),
+    ...[...plan.ranks.values()].map((r) => `${r.cols}/${r.rowGap}/${r.clear}`),
   ].join(" ");
   const arrived = entered || skipEntry;
   useCloseRanks(formationRef, views, layoutKey, arrived && !flight);
@@ -941,9 +952,11 @@ export function BattleFleet({
     const center = field?.querySelector<HTMLElement>(`.${styles.center}`);
     const c = center && clientRectToLayoutRect(center.getBoundingClientRect(), scale);
     const f = field && clientRectToLayoutRect(field.getBoundingClientRect(), scale);
+    // The field runs on behind the hand.
+    const hand = parseFloat(document.documentElement.style.getPropertyValue(HAND_DOCK_CLEAR)) || 0;
     return {
       panel: clientRectToLayoutRect(panelEl.getBoundingClientRect(), scale),
-      slot: c && f ? { left: c.left, top: c.bottom, right: c.right, bottom: f.bottom } : undefined,
+      slot: c && f ? { left: c.left, top: c.bottom, right: c.right, bottom: f.bottom - hand } : undefined,
     };
   };
   const onHover = (ship: ShipEntity | null, el?: HTMLElement) =>
@@ -1112,6 +1125,7 @@ export function BattleFleet({
             "--row-gap": `${rankPlan.rowGap}px`,
             "--stagger": `${rankPlan.stagger}px`,
             width: rankPlan.width,
+            marginBottom: rankPlan.clear,
             ...(wing ? { height: wing.height } : {}),
           } as CSSProperties;
           return (
@@ -1142,21 +1156,22 @@ export function BattleFleet({
       <div
         ref={rosterRef}
         className={styles.rosterHold}
-        style={{ minHeight: rosterHeight }}
+        data-roster
+        style={{ "--table-h": `${rosterHeight}px` } as CSSProperties}
       >
       <table className={styles.roster} hidden={rows === 0}>
         <thead>
           <tr>
             <th>Unit</th>
             <th title="Hits on X+ × dice per unit">Combat</th>
-            <th title="Anti-Fighter Barrage">AFB</th>
+            {kind === "space" && <th title="Anti-Fighter Barrage">AFB</th>}
             <th title="Sustain Damage">Sustain</th>
           </tr>
         </thead>
         <tbody>
           {side.units.map((u) => (
             <tr key={u.baseType}>
-              <td>
+              <td title={u.name}>
                 <span className={styles.rosterIcon} aria-hidden="true">
                   <Unit
                     unitType={u.asyncId}
@@ -1191,9 +1206,7 @@ export function BattleFleet({
                   <span className={styles.modTag}>+{u.modifier}</span>
                 )}
               </td>
-              <td>
-                {u.afbHitsOn !== null ? `${u.afbHitsOn}+ ×${u.afbDice}` : "—"}
-              </td>
+              {kind === "space" && <td>{u.afbHitsOn !== null ? `${u.afbHitsOn}+ ×${u.afbDice}` : "—"}</td>}
               <td>{u.sustain ? `${u.sustainable}/${u.count}` : "—"}</td>
             </tr>
           ))}

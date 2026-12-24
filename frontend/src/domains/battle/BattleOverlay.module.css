@@ -9,20 +9,9 @@
  * Szyk floty = szeregi (`.rank`) od pierwszej linii przy środku pola. Animacje: wejście
  * armady (--rank, --i, --dir), salwy (pociski z okrętu do okrętu), eksplozje, kości.
  */
-/* The scene fills the available table rather than centring a short panel. Leave the
-   tactical trail and any held play visible; retain the shell's live hand reserve. */
-.overlay[data-fullscreen-overlay] {
-  top: max(var(--map-viewport-top, 0px), var(--banner-slot-h, 0px));
-  padding: 8px var(--ds-scene-side);
-  color: var(--ds-ink);
-  background-color: var(--ds-deck);
-}
-
-/* Keep the entire frame, including the bottom rule, above the live hand. */
-.overlay[data-fullscreen-overlay][data-keeps-hand] {
-  padding-bottom: calc(var(--hand-dock-clear, 54px) + 10px);
-}
-
+/* The scene's edges are shared with the invasion and the production (`data-keeps-hand` in
+   ds/FullscreenWindow.module.css). The field runs to the lower edge: the unit tables stand in its two corners beside the
+   folded hand. Ships, dice and the centre column end `--scene-foot` above the edge, so an open hand covers none of them. */
 .stage {
   position: relative;
   container-type: size;
@@ -32,9 +21,9 @@
   min-height: 0;
   flex: 1;
   gap: var(--ds-space-tight);
-  padding-bottom: var(--ds-space-sm);
   border: 1px solid var(--ds-h22);
-  border-radius: var(--ds-radius-overlay);
+  border-bottom: 0;
+  border-radius: var(--ds-radius-overlay) var(--ds-radius-overlay) 0 0;
   overflow: hidden;
 }
 
@@ -177,7 +166,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) clamp(378px, calc(26vw / var(--ui-scale)), 448px) minmax(0, 1fr);
   /* Both fleets share the height of the taller roster, including during losses. */
-  grid-template-rows: auto auto minmax(0, 1fr) fit-content(40%);
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
   gap: 8px 12px;
 }
 
@@ -187,7 +176,7 @@
 
 /* A banner and an open hand can consume most of a laptop screen. Trade
    some formation width for fewer wrapped lines on the command plate. */
-@container (height < 590px) and (width > 1250px) {
+@container (height < 672px) and (width > 1250px) {
   .field {
     grid-template-columns: minmax(0, 1fr) min(39cqw, 600px) minmax(0, 1fr);
   }
@@ -204,6 +193,11 @@
   min-width: 0;
   min-height: 0;
   padding: 10px 12px;
+}
+
+/* One column: the formation and the unit table share a row. */
+.fleet > * {
+  grid-column: 1;
 }
 
 /* Text and tables stay readable and clickable above the ships of both sides. */
@@ -280,7 +274,7 @@
 
 /* A stacked reaction and a full hand can leave a very shallow field. Free
    space for the actual formation instead of laying it over the two captions. */
-@container (height < 300px) {
+@container (height < 382px) {
   .fleet {
     gap: 3px;
     padding-block: 2px;
@@ -290,8 +284,8 @@
     min-height: 0;
   }
 
-  .fleet .rosterHold {
-    min-height: 0 !important;
+  .fleet .formation {
+    padding-bottom: min(82px, var(--scene-foot, 0px));
   }
 }
 
@@ -390,7 +384,9 @@
   display: flex;
   align-items: center;
   gap: var(--rank-gap, 20px);
-  padding: 6px 4px;
+  /* Down to the hand, folded or open; the ranks over the unit table end above it (`clear`, formationLayout.ts). */
+  grid-row: 3 / -1;
+  padding: 6px 4px max(6px, calc(var(--scene-foot, 0px) - 10px));
 }
 
 .fleet[data-align="left"] .formation {
@@ -1356,43 +1352,54 @@
   }
 }
 
-/* Spis jednostek strony. */
+/* Spis jednostek strony. Never a scrollbar: the rows share half of the field's height (`--rows` = the longer table). */
 .rosterHold {
+  --row: clamp(16px, calc((50cqh - var(--fold, 0px) - 24px) / (var(--rows, 7) + 1)), var(--row-max, 32px));
   grid-row: 4;
+  align-self: end;
+  justify-self: start;
   display: flex;
-  align-items: start;
-  overflow-y: auto;
+  align-items: end;
+  min-height: calc(var(--table-h, 0px) + var(--fold, 0px));
+  padding-bottom: var(--fold, 0px);
+}
+
+/* The corner beside the hand (`--hand-w`, gameScreen.css). */
+:global(html[data-game-screen]) .rosterHold {
+  --corner: calc((var(--vw-ui) - var(--hand-w)) / 2 - var(--ds-scene-side) - 23px);
+  max-width: var(--corner);
+}
+
+.fleet[data-align="right"] .rosterHold {
+  justify-self: end;
+}
+
+/* As long as its text: the columns stand together and the rest of the row belongs to the ships. */
+.roster {
+  --pad: 8px;
+  border-collapse: collapse;
+  font-size: clamp(12px, calc(var(--row) * 0.5), 14px);
   background: var(--ds-backdrop);
 }
 
-.roster {
-  width: 100%;
-  /* Te same szerokości kolumn po obu stronach, niezależnie od nazw jednostek. */
-  table-layout: fixed;
-  border-collapse: collapse;
-  font-size: 14px;
-}
-
 .roster th {
-  padding: 4px 8px;
-  width: 17%;
+  height: min(24px, var(--row));
+  padding: 0 var(--pad);
   font-size: 12px;
+  line-height: 1.2;
   font-weight: 700;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   text-align: left;
   color: var(--ds-ink-lo);
   border-bottom: 1px solid rgb(var(--side-rgb) / 0.35);
 }
 
-.roster th:first-child {
-  width: auto;
-}
-
 .roster td {
-  height: 34px;
-  padding: 2px 8px;
+  height: var(--row);
+  padding: 0 var(--pad);
   font-family: var(--font-data);
+  line-height: 1.15;
   color: var(--ds-ink-hi);
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
   white-space: nowrap;
@@ -1408,34 +1415,52 @@
 }
 
 .rosterIcon {
-  --unit-fit: 28px;
+  --unit-fit: min(28px, calc(var(--row) - 3px));
   display: inline-grid;
   place-items: center;
-  width: 34px;
-  height: 30px;
-  margin-right: 8px;
+  width: min(34px, calc(var(--row) + 2px));
+  height: min(30px, calc(var(--row) - 2px));
+  margin-right: var(--pad);
   vertical-align: middle;
 }
 
+/* The corners are narrower than a table: the tables stand on the folded hand, and an open one covers them. */
+@container (width < 1840px) {
+  :global(html[data-game-screen]) .rosterHold {
+    --fold: var(--hand-fold);
+    max-width: none;
+  }
+}
+
+/* A decision over a low field: small rows, back in the corner beside the hand. */
+@container (width < 1840px) and (height < 480px) {
+  :global(html[data-game-screen]) .rosterHold {
+    --fold: 0px;
+    --row-max: 18px;
+    width: var(--corner);
+  }
+
+  .roster {
+    --pad: 4px;
+    width: 100%;
+  }
+
+  .roster th {
+    letter-spacing: 0;
+  }
+
+  .roster td:first-child {
+    width: 100%;
+    max-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
 /* Niski ekran: ciaśniejsze wiersze, żeby okrętom zostało pole. */
-:where(:global(html[data-lh-max-860])) .roster {
-  font-size: 13px;
-}
-
-:where(:global(html[data-lh-max-860])) .roster th {
-  padding: 2px 8px;
-  font-size: var(--text-data);
-}
-
-:where(:global(html[data-lh-max-860])) .roster td {
-  height: 26px;
-  padding: 0 8px;
-}
-
-:where(:global(html[data-lh-max-860])) .rosterIcon {
-  --unit-fit: 22px;
-  width: 28px;
-  height: 24px;
+:where(:global(html[data-lh-max-860])) .rosterHold {
+  --row-max: 26px;
 }
 
 .dmgTag,
@@ -1458,14 +1483,23 @@
 }
 
 /* --- Środek --- */
-.center {
+/* The room of the centre column: down to the hand, folded or open. Its own container, so the column goes compact
+   by the height it really has. */
+.centerHold {
   position: relative;
   z-index: 2;
+  grid-row: 1 / -1;
+  container-type: size;
+  height: calc(100% - var(--scene-foot, 0px));
+  min-width: 0;
+  pointer-events: none;
+}
+
+.center {
+  pointer-events: auto;
   display: flex;
   flex-direction: column;
   gap: 12px;
-  grid-row: 1 / -1;
-  align-self: start;
   max-height: 100%;
   min-height: 0;
   min-width: 0;
@@ -3618,8 +3652,18 @@
 }
 
 :where(:global(html[data-lw-max-980])) .fleet,
-:where(:global(html[data-lw-max-980])) .center {
+:where(:global(html[data-lw-max-980])) .centerHold {
   grid-row: auto;
+}
+
+:global(html[data-lw-max-980]) .formation {
+  grid-row: auto;
+  padding-bottom: 6px;
+}
+
+:where(:global(html[data-lw-max-980])) .centerHold {
+  container-type: normal;
+  height: auto;
 }
 
 :where(:global(html[data-lw-max-980])) .fleet {
@@ -4014,7 +4058,7 @@
 .diceTray,
 .dicePool {
   position: absolute;
-  inset: 0;
+  inset: 0 0 var(--scene-foot, 0px);
   z-index: 6;
   pointer-events: none;
 }

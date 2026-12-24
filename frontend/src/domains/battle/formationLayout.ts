@@ -68,6 +68,10 @@ const FILL = 0.95;
 /** The winning fleet steps forward by this much (`victorAdvance` in the CSS) and must not be cut. */
 const VICTORY_STEP = 26;
 const MAX_COLS = 4;
+/** A table higher than the whole field still leaves the ships this much (px). */
+const MIN_ROOM = 40;
+/** Free space between a rank and the unit table (px). */
+const TABLE_GAP = 12;
 /** Below this scale the name plates would be wider than the ships - the unit table has the names. */
 const LABEL_MIN_FIT = 0.75;
 const LABEL_WIDTH = 118;
@@ -198,6 +202,8 @@ export type RankPlan = {
   cell: number;
   width: number;
   height: number;
+  /** Room kept free under the rank (px): the unit table stands there. */
+  clear: number;
   rowGap: number;
   /** Every second column of a grid stands this much lower (checkerboard). */
   stagger: number;
@@ -219,6 +225,8 @@ export type FormationPlan = {
   height: number;
 };
 
+export type FormationBox = { width: number; height: number; table?: { width: number; height: number } };
+
 type TagOf = (asyncId: string) => "flagship" | "faction" | null;
 
 function planRank(
@@ -238,7 +246,7 @@ function planRank(
     const tall = wingRank(list, fit, "left", 1);
     const cols = tall.height <= maxHeight ? 1 : 2;
     const { width, height } = cols === 1 ? tall : wingRank(list, fit, "left", 2);
-    return { layout: "wing", cols, cell: width, width, height, rowGap: 0, stagger: 0, depth, loose };
+    return { layout: "wing", cols, cell: width, width, height, clear: 0, rowGap: 0, stagger: 0, depth, loose };
   }
   const cols = Math.min(MAX_COLS, Math.max(1, Math.ceil(list.length / perCol)));
   const rows = Math.ceil(list.length / cols);
@@ -260,6 +268,7 @@ function planRank(
       cell,
       width: cell + Math.round(((list.length - 1) / 2) * ARC * fit),
       height: heights.reduce((a, b) => a + b, 0) + (rows - 1) * rowGap,
+      clear: 0,
       rowGap,
       stagger: 0,
       depth,
@@ -274,6 +283,7 @@ function planRank(
     cell,
     width: cols * cell + (cols - 1) * COL_GAP,
     height: rows * tallest + (rows - 1) * rowGap + stagger,
+    clear: 0,
     rowGap,
     stagger,
     depth,
@@ -333,7 +343,9 @@ function fitAt(
 }
 
 /**
- * Lays the fleet out in `box` (the free area of the panel). Long ranks break into up to four
+ * Lays the fleet out in `box` (the free area of the panel). The unit table takes the lower outer corner of it: ranks over
+ * the table end above it, the others go down to the edge of the box. The ships are sized for the height above the table;
+ * the room beside it only spreads them further apart (user decision 2026-12-24). Long ranks break into up to four
  * columns when that makes the ships larger; the space that is left is shared out between the ships,
  * so a small fleet spreads over the field in a loose, deep formation.
  *
@@ -344,7 +356,7 @@ function fitAt(
  */
 export function planFormation(
   views: Placed[],
-  box: { width: number; height: number } | null,
+  box: FormationBox | null,
   tagOf: TagOf = () => null,
 ): FormationPlan {
   const key = planKey(views, box, tagOf);
@@ -373,24 +385,24 @@ export function forgetFormationPlans(): void {
   PLANS.clear();
 }
 
-function planKey(views: Placed[], box: { width: number; height: number } | null, tagOf: TagOf) {
-  const where = box ? `${box.width}x${box.height}` : "-";
+function planKey(views: Placed[], box: FormationBox | null, tagOf: TagOf) {
+  const where = box ? `${box.width}x${box.height}/${box.table?.width ?? 0}x${box.table?.height ?? 0}` : "-";
   const units = views.map(({ ship }) => `${ship.asyncId}:${tagOf(ship.asyncId) ?? ""}`).join(",");
   return `${where}|${units}`;
 }
 
 function planAtBox(
   views: Placed[],
-  box: { width: number; height: number } | null,
+  box: FormationBox | null,
   tagOf: TagOf,
 ): FormationPlan {
   const groups = ranks(views);
-  if (groups.length === 0 || !box || box.width <= 0 || box.height <= 0) {
+  if (groups.length === 0 || !box || box.width <= 0) {
     return planAt(groups, 1, Infinity, tagOf, true);
   }
   const area = {
     width: Math.min(box.width * FILL, box.width - 2 * VICTORY_STEP),
-    height: box.height * FILL,
+    height: Math.max(MIN_ROOM, box.height - (box.table?.height ?? 0)) * FILL,
   };
   const longest = Math.max(...groups.map((g) => g.list.length));
   const search = (labels: boolean) => {
@@ -409,13 +421,18 @@ function planAtBox(
   const spareW = Math.max(0, area.width - plan.width);
   const rankGap = Math.min(RANK_GAP + spareW / (count + 1), RANK_GAP + 92 * plan.fit);
   const spareX = Math.max(0, spareW - (count - 1) * (rankGap - RANK_GAP)) / (count + 1);
-  for (const { no, list } of groups) {
+  // From the outer edge to the front: which ranks stand over the unit table.
+  let edge = (box.width - plan.width - (rankGap - RANK_GAP) * (count - 1)) / 2;
+  for (const { no, list } of [...groups].reverse()) {
     const rank = plan.ranks.get(no)!;
+    if (box.table && edge < box.table.width + TABLE_GAP) rank.clear = box.table.height;
+    edge += rank.width + rankGap;
     rank.loose.x = Math.floor(Math.min(spareX / 2, 22));
     if (rank.layout === "wing") continue;
     const rows = Math.ceil(list.length / rank.cols);
-    const spareH = Math.max(0, area.height - rank.height);
-    const extra = Math.floor(Math.min(spareH / (rows + 1), 96 * plan.fit));
+    const spareH = Math.max(0, (box.height - rank.clear) * FILL - rank.height);
+    // Half a gap stays free above the first ship and below the last one together.
+    const extra = Math.floor(spareH / (rows - 0.5));
     rank.loose.y = Math.floor(Math.min(extra / 3, (spareH - extra * (rows - 1)) / 2, 24));
     rank.rowGap += extra;
     rank.height += extra * (rows - 1);

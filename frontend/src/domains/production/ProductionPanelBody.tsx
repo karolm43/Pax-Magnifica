@@ -80,15 +80,26 @@ import styles from "./ProductionPanelBody.module.css";
 const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 
 /**
- * Production body (RULES.md 33.3) rendered inside the one action panel frame (T-0641): the
- * capacity/producers, unit grid, funds (planets + trade goods), order and a single finish
- * control. The tactical PRODUCTION step and a granted production host share this body.
+ * Production body (RULES.md 33.3): the capacity/producers, unit grid, funds (planets + trade
+ * goods), order and a single finish control. The tactical PRODUCTION step and a granted
+ * production share it. `scene` (desktop, T-0877) lays the same parts out over the whole screen:
+ * what produces on the left, the units in the middle, the order and its payment on the right,
+ * the two sides standing beside the hand. Without it they are one column in the action panel (phone).
+ * `onMapPick` tells the scene that the map is needed for a destination.
  *
  * The selection state (`manual` / `setManual`, the effective `payment` and `togglePlanet`) lives
  * in one place and is registered with the hand-dock payment bridge (T-0589), so planet cards
  * spent from the hand toggle the same payment as the planet cards here.
  */
-export function ProductionPanelBody({ view }: { view: ProductionBody }) {
+export function ProductionPanelBody({
+  view,
+  scene = false,
+  onMapPick,
+}: {
+  view: ProductionBody;
+  scene?: boolean;
+  onMapPick?: (picking: boolean) => void;
+}) {
   const catalogue = useRef<HTMLDivElement>(null);
   const [more, scrollOn] = useMoreBelow(catalogue);
   const gameData = useGameData();
@@ -397,15 +408,17 @@ export function ProductionPanelBody({ view }: { view: ProductionBody }) {
             <b>{fmt(u.cost)}</b>
             <i>res{u.unitsPerCost > 1 ? ` for ${u.unitsPerCost}` : ""}</i>
           </span>
-          <small className={styles.onBoard}>
-            On board: {u.onBoard}
-            {n > 0 ? ` (+${n})` : ""}
-          </small>
-          <small className={styles.reinf}>
-            {u.reinforcements === null
-              ? "Tokens: no limit"
-              : `Reserve: ${u.reinforcements - n}/${u.reinforcements}`}
-          </small>
+          <span className={styles.figures}>
+            <small className={styles.onBoard}>
+              On board: {u.onBoard}
+              {n > 0 ? ` (+${n})` : ""}
+            </small>
+            <small className={styles.reinf}>
+              {u.reinforcements === null
+                ? "Tokens: no limit"
+                : `Reserve: ${u.reinforcements - n}/${u.reinforcements}`}
+            </small>
+          </span>
         </div>
         <div className={styles.stepper}>
           <button
@@ -477,8 +490,23 @@ export function ProductionPanelBody({ view }: { view: ProductionBody }) {
           ? "Produce the order and end the action"
           : "End the tactical action";
 
-  const overview = (
-    <>
+  const tradeGoodsStepper = (
+    <span className={styles.stepper}>
+      <button type="button" className={styles.stepBtn}
+        disabled={payment.tradeGoods === 0 || busy}
+        onClick={() => setTradeGoods(-1)} aria-label="Spend fewer trade goods">
+        <IconMinus size={18} />
+      </button>
+      <b className={styles.stepVal}>{payment.tradeGoods}</b>
+      <button type="button" className={styles.stepBtn}
+        disabled={payment.tradeGoods >= tradeGoods || busy}
+        onClick={() => setTradeGoods(1)} aria-label="Spend more trade goods">
+        <IconPlus size={18} />
+      </button>
+    </span>
+  );
+
+  const topStats = (
       <div className={styles.topStats}>
         {costCap == null ? (
           <span className={styles.stat}>
@@ -499,19 +527,7 @@ export function ProductionPanelBody({ view }: { view: ProductionBody }) {
         >
           <b>{readyRes}</b> {grant?.influenceAsResources ? "res/inf" : "res"} +{" "}
           <img className={styles.tgIcon} src="/tg.png" alt="Trade goods" />
-          <span className={styles.stepper}>
-            <button type="button" className={styles.stepBtn}
-              disabled={payment.tradeGoods === 0 || busy}
-              onClick={() => setTradeGoods(-1)} aria-label="Spend fewer trade goods">
-              <IconMinus size={18} />
-            </button>
-            <b className={styles.stepVal}>{payment.tradeGoods}</b>
-            <button type="button" className={styles.stepBtn}
-              disabled={payment.tradeGoods >= tradeGoods || busy}
-              onClick={() => setTradeGoods(1)} aria-label="Spend more trade goods">
-              <IconPlus size={18} />
-            </button>
-          </span>
+          {tradeGoodsStepper}
           of <b>{tradeGoods}</b>
         </span>
         <span className={styles.stat} data-kind="cost" data-bad={short > 0 || undefined}>
@@ -524,8 +540,9 @@ export function ProductionPanelBody({ view }: { view: ProductionBody }) {
           </span>
         )}
       </div>
+  );
 
-      {zoneChoices.length > 0 && (
+  const zones = zoneChoices.length > 0 && (
         <div className={styles.zones} role="group" aria-label="Place ground forces on">
           <strong>Place ground forces on</strong>
           {zoneChoices.map((z) => (
@@ -541,8 +558,10 @@ export function ProductionPanelBody({ view }: { view: ProductionBody }) {
             </button>
           ))}
         </div>
-      )}
+  );
 
+  const messages = (
+    <>
       {notice && (
         <div className={styles.notice} data-kind={notice.kind} role="alert">
           <span>{notice.text}</span>
@@ -704,22 +723,14 @@ export function ProductionPanelBody({ view }: { view: ProductionBody }) {
             planetName={nameOf}
             colorAlias={player?.colorAlias ?? "gry"}
             disabled={busy}
+            onMapPick={onMapPick}
           />
         </div>
       </section>
 
   );
 
-  return (
-    <div
-      className={styles.body}
-      style={{ "--att-rgb": player?.rgb ?? "148 163 184" } as CSSProperties}
-      data-tour-cart={queued}
-      {...tutorialTarget("production")}
-    >
-      <div ref={catalogue} className={styles.catalogue} role="region" aria-label="Production planning">
-      {overview}
-      {/* --- Units --- */}
+  const unitGrid = (
       <section className={styles.panel} aria-label="Units" data-units {...tutorialTarget("production-units")}>
         <div className={styles.panelScroll}>
           <h3>Units</h3>
@@ -728,15 +739,15 @@ export function ProductionPanelBody({ view }: { view: ProductionBody }) {
           {ground.length > 0 && (
             <>
               <h4>Ground forces · {activeZone ? nameOf(activeZone) : "no place"}</h4>
+              {scene && zones}
               <div className={styles.units}>{ground.map(card)}</div>
             </>
           )}
         </div>
       </section>
+  );
 
-      {notes}
-
-      {/* --- Funds --- */}
+  const fundsPanel = (
       <section
         className={styles.panel}
         aria-label="Funds"
@@ -760,6 +771,14 @@ export function ProductionPanelBody({ view }: { view: ProductionBody }) {
               title="Let the engine pick the cheapest payment"
             />
           </div>
+          {scene && tradeGoods > 0 && (
+            <div className={styles.tradeGoods}>
+              <img className={styles.tgIcon} src="/tg.png" alt="" />
+              <span>Trade goods</span>
+              {tradeGoodsStepper}
+              <small>of {tradeGoods}</small>
+            </div>
+          )}
           <div className={styles.planets}>
             {sorted.length === 0 && <span className={styles.empty}>You control no planets.</span>}
             {sorted.map((p) => {
@@ -800,12 +819,32 @@ export function ProductionPanelBody({ view }: { view: ProductionBody }) {
           </p>
         </div>
       </section>
+  );
 
-        {capacity}
+  const clearButton = (
+    <button
+      type="button"
+      className={buttonClass("default", scene ? "sm" : "lg")}
+      disabled={cart.length === 0 || busy}
+      onClick={() => {
+        setCart([]);
+        setPicks({});
+        setAdjacentMarks([]);
+        setManual(null);
+      }}
+    >
+      <IconTrash size={14} aria-hidden="true" /> Clear
+    </button>
+  );
+
+  const order = (
         <section className={styles.queue} aria-label="Order">
-          <h4>Order</h4>
+          <div className={styles.orderHead}>
+            <h4>Order</h4>
+            {scene && clearButton}
+          </div>
           {cart.length === 0 ? (
-            <span className={styles.empty}>Nothing queued. Add units above.</span>
+            <span className={styles.empty}>Nothing queued.{!scene && " Add units above."}</span>
           ) : (
             <div className={styles.chips}>
               {cart.map((l) => {
@@ -871,8 +910,9 @@ export function ProductionPanelBody({ view }: { view: ProductionBody }) {
             </div>
           )}
         </section>
-      </div>
-      {more && <MoreBelowCue className={styles.cue} onClick={scrollOn} />}
+  );
+
+  const till = (
       <footer className={styles.dock}>
         <div className={styles.costBox} data-state={costState} aria-live="polite">
           <span className={styles.costLabel}>Total cost</span>
@@ -904,19 +944,7 @@ export function ProductionPanelBody({ view }: { view: ProductionBody }) {
           )}
         </div>
         <div className={styles.dockActions}>
-          <button
-            type="button"
-            className={buttonClass("default", "lg")}
-            disabled={cart.length === 0 || busy}
-            onClick={() => {
-              setCart([]);
-              setPicks({});
-              setAdjacentMarks([]);
-              setManual(null);
-            }}
-          >
-            <IconTrash size={14} aria-hidden="true" /> Clear
-          </button>
+          {!scene && clearButton}
           {view.commanderTradeGood && (
             <ToggleChip
               size="xs"
@@ -959,6 +987,51 @@ export function ProductionPanelBody({ view }: { view: ProductionBody }) {
           </span>
         </div>
       </footer>
+  );
+
+  const root = {
+    className: scene ? styles.sceneBody : styles.body,
+    style: { "--att-rgb": player?.rgb ?? "148 163 184" } as CSSProperties,
+    "data-tour-cart": queued,
+    ...tutorialTarget("production"),
+  };
+  if (scene)
+    return (
+      <div {...root}>
+        <div className={styles.side}>
+          {capacity}
+          {notes}
+        </div>
+        <div className={styles.middle}>
+          <div ref={catalogue} className={styles.catalogue} role="region" aria-label="Production planning">
+            {messages}
+            {unitGrid}
+          </div>
+          {more && <MoreBelowCue className={styles.cue} onClick={scrollOn} />}
+        </div>
+        <div className={styles.side} data-till>
+          <div className={styles.bill}>
+            {order}
+            {fundsPanel}
+          </div>
+          {till}
+        </div>
+      </div>
+    );
+  return (
+    <div {...root}>
+      <div ref={catalogue} className={styles.catalogue} role="region" aria-label="Production planning">
+        {topStats}
+        {zones}
+        {messages}
+        {unitGrid}
+        {notes}
+        {fundsPanel}
+        {capacity}
+        {order}
+      </div>
+      {more && <MoreBelowCue className={styles.cue} onClick={scrollOn} />}
+      {till}
     </div>
   );
 }
@@ -967,8 +1040,10 @@ export function ProductionPanelBody({ view }: { view: ProductionBody }) {
  * Tactical PRODUCTION step inside the action panel (T-0641): reads the production view, refreshes
  * it on game-state changes, waits for dice/key moments and gates by seat (network clients act
  * only for the producing seat). The panel only mounts this while `tacticalStep === "PRODUCTION"`.
+ * `inScene` (desktop, T-0877): the units are built in the scene (`ProductionOverlay`), so only the
+ * waiting line stays here.
  */
-export function TacticalProductionStep() {
+export function TacticalProductionStep({ inScene = false }: { inScene?: boolean }) {
   const params = useParams<{ mapid: string }>();
   const gameId = params.mapid ?? DEFAULT_GAME_ID;
   const { data: gameState } = useGameState(gameId);
@@ -996,6 +1071,7 @@ export function TacticalProductionStep() {
     return <p className={styles.loading}>Waiting for the producing player…</p>;
   }
   if (!ready) return <p className={styles.loading}>Loading production…</p>;
+  if (inScene) return null;
   return (
     <ProductionPanelBody
       key={productionViewKey(view)}

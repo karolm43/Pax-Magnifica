@@ -20,8 +20,9 @@
 .left [role="search"] > :first-child:focus-within { border-color: var(--ds-cta); }
 .left [role="listbox"] { left: 0; right: auto; }
 
-.stats, .forces { position: relative; display: grid; grid-template-rows: 26px 26px; align-items: center; }
-.stats { grid-template-columns: auto auto; justify-items: end; column-gap: 20px; }
+.stats, .forces { position: relative; }
+.stats { display: flex; align-items: center; gap: 22px; }
+.goods, .forces { display: grid; grid-template-rows: 26px 26px; align-items: center; }
 .forces { grid-template-columns: repeat(7, auto); justify-items: start; column-gap: clamp(8px, 0.65cqw, 16px); }
 .forces > [role="group"] { display: contents; }
 .fragments { display: flex; align-items: center; }
@@ -30,8 +31,30 @@
 .force > i { display: grid; place-items: center; --unit-fit: 25px; }
 .stat b, .force b { font: 600 18px/1 var(--ds-font-text); font-variant-numeric: tabular-nums; color: var(--ds-ink-hi); }
 .stat b i { font-style: normal; font-weight: 400; font-size: 15px; color: var(--ds-ink-lo); }
-/* The best use of the planets: beside the number, quieter than it. */
-.stat small { font: 400 13px/1 var(--ds-font-text); font-variant-numeric: tabular-nums; color: var(--ds-ink-lo); }
+/* The planets: the best use is the number to read, the dial fills up to it, and the most stands at the dial's far end. */
+/* A dial is as wide as its circle: the most hangs outside it, so the mark in the middle stands in the middle. */
+.planets { --gauge: 54px; display: flex; align-items: center; gap: 24px; margin-right: 14px; font-variant-numeric: tabular-nums; }
+.planets:has(.mixed) { gap: 11px; }
+.planets [data-kind="res"] { --c: var(--ds-sig-tg); }
+.planets [data-kind="inf"] { --c: var(--ds-sig-prop); }
+.planets > [data-kind] { display: grid; grid-template: var(--gauge) / var(--gauge); gap: 0; }
+.planets > [data-kind] > :not(small, [data-tip]) { grid-area: 1 / 1; place-self: center; }
+.planets > [data-kind] > :is(img, svg:not(.gauge)) { width: 17px; height: 17px; align-self: end; }
+.planets > [data-kind] > b { padding-bottom: 1px; font-size: 23px; font-weight: 700; }
+.planets small { position: absolute; left: calc(100% - 5px); bottom: 0; font: 600 15px/1 var(--ds-font-text); color: var(--ds-ink); }
+.stat > .gauge { width: var(--gauge); height: var(--gauge); fill: none; stroke: var(--ds-h28); stroke-width: 4.5; }
+.gauge > [data-part] { stroke: rgb(var(--c)); }
+/* Mixed planets: their own mark between the dials, half of each kind. */
+/* A touch to the right: centred by eye between the left dial's maximum and the right dial. */
+.mixed { display: grid; place-items: center; margin-inline: 3px -3px; }
+.mixed > :is(svg, b) { grid-area: 1 / 1; }
+.stat.mixed > svg { width: 36px; height: 36px; fill: none; stroke: rgb(var(--c)); stroke-width: 1.8; }
+.mixed path { stroke: rgb(var(--c)); }
+.stat.mixed > b { padding-bottom: 1px; font-size: 15px; font-weight: 700; }
+.lines { display: grid; gap: 5px; min-width: 104px; }
+.lines > b { font: 600 14px/1.2 var(--ds-font-text); }
+.lines > span { display: flex; justify-content: space-between; gap: 18px; color: var(--ds-ink); }
+.lines i { font-style: normal; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ds-ink-hi); }
 .force[data-none] > i { opacity: 0.35; filter: grayscale(0.8); }
 .force[data-none] b { color: var(--ds-ink-lo); font-weight: 400; }
 
@@ -41,26 +64,25 @@
 .tokens .help { right: 14px; top: 4px; }
 :is(.stats, .tokens):is(:hover, :focus-within) .help, .help[aria-expanded="true"] { opacity: 1; }
 
-.tokens { position: relative; width: 318px; height: 98px; margin-bottom: -38px; }
+/* Interlocked on a tray that hangs below the bar. Over a full view (`--low`, gameScreen.css) they shrink into the bar, without tray and names. */
+.tokens {
+  position: relative; width: 318px; height: 98px; margin-bottom: -38px;
+  scale: calc(1 - 0.39 * var(--low, 0)); transform-origin: 50% 0; transition: scale var(--low-ms) var(--ds-ease-standard);
+}
 .tokens > svg { position: absolute; inset: 0; fill: var(--ds-rail); stroke: var(--ds-h28); }
-.token { position: absolute; top: 4px; left: calc(50% - 50px); width: 100px; height: 88px; color: var(--ds-ink-hi); }
+.tokens > svg, .token small { opacity: calc(1 - var(--low, 0)); transition: opacity var(--low-ms) linear; }
+.token { position: absolute; isolation: isolate; top: 4px; left: calc(50% - 50px); width: 100px; height: 88px; color: var(--ds-ink-hi); }
 .token[data-pool="Tactic"] { translate: -62px 0; }
 .token[data-pool="Strategy"] { translate: 62px 0; }
-.token[data-draggable] { cursor: grab; }
+/* The two outer ones point down; the faction's mark on them stays upright. */
 .token:not([data-pool="Fleet"]) > div { rotate: 180deg; }
 .token:not([data-pool="Fleet"]) > div img + img { transform: translate(-50%, -30%) rotate(180deg) !important; }
-.token > :is(small, b) { position: absolute; left: 0; right: 0; text-align: center; line-height: 1; paint-order: stroke; -webkit-text-stroke: 3px color-mix(in srgb, var(--ds-black) 85%, transparent); pointer-events: none; }
+.token[data-draggable] { cursor: grab; }
+.token > :is(small, b) { position: absolute; z-index: 1; left: 0; right: 0; text-align: center; line-height: 1; paint-order: stroke; -webkit-text-stroke: 3px color-mix(in srgb, var(--ds-black) 85%, transparent); pointer-events: none; }
 .token small { top: 13px; font: 600 13px/1 var(--ds-font-text); }
-.token b { top: 31px; font: 700 27px/1 var(--ds-font-text); }
+.token b { top: 31px; font: 700 calc(27px + 5px * var(--low, 0))/1 var(--ds-font-text); transition: font-size var(--low-ms) var(--ds-ease-standard); }
 .token[data-pool="Fleet"] small { top: auto; bottom: 12px; }
 .token[data-pool="Fleet"] b { top: auto; bottom: 30px; }
-/* Over a full view the tokens fit into the bar: nothing hangs into the page. */
-.tokens { transform-origin: 50% 0; transition: scale 360ms var(--ds-ease-standard); }
-.tokens > svg, .token small { transition: opacity 240ms linear; }
-.token b { transition: font-size 360ms var(--ds-ease-standard); }
-.bar[data-low] .tokens { scale: 0.61; }
-.bar[data-low] :is(.tokens > svg, .token small) { opacity: 0; }
-.bar[data-low] .token b { font-size: 32px; }
 @media (prefers-reduced-motion: reduce) { .tokens, .tokens > svg, .token :is(small, b) { transition: none; } }
 
 .nav, .pages { display: flex; align-items: center; height: 100%; }
@@ -85,9 +107,6 @@
   .force > i { --unit-fit: 23px; }
   .forces { column-gap: 8px; }
   .word { display: none; }
-  .stat small span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .stat small::before { content: "("; }
-  .stat small::after { content: ")"; }
   .pages button > [data-tip] { display: block; }
 }
 /* A large UI scale: the name becomes its initials, the unit counts sit on the corner of their icons. */
@@ -97,7 +116,7 @@
   .brand { font-size: 24px; }
   .brand span { display: none; }
   .left [role="search"] { min-width: 90px; }
-  .stats { column-gap: 12px; }
+  .stats { gap: 14px; }
   .forces { column-gap: 5px; }
   .force { gap: 0; padding-right: 5px; }
   .force > i { width: 21px; height: 21px; --unit-fit: 21px; }
@@ -105,6 +124,11 @@
 }
 @container (max-width: 1180px) {
   .nav button { min-width: 30px; }
+  .stats { gap: 9px; }
+  .planets .stat small { font-size: 14px; }
+  .planets { --gauge: 50px; }
+  .planets:has(.mixed) { gap: 10px; }
+  .stat > :is(img, svg) { width: 19px; height: 19px; }
   .forces { column-gap: 0; }
   .force { padding-right: 3px; }
   .force > i { width: 19px; height: 19px; --unit-fit: 19px; }

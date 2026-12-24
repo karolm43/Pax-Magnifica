@@ -1,4 +1,5 @@
 import {
+  aboveTable,
   between,
   clamp,
   dash,
@@ -269,7 +270,7 @@ function fighterPatrol(craft: Craft, field: Field): Patrol {
     const f = path[i * 2] + (path[i * 2 + 2] - path[i * 2]) * u;
     const l = path[i * 2 + 1] + (path[i * 2 + 3] - path[i * 2 + 1]) * u;
     const up = smooth(ms / TAKE_OFF_MS);
-    return { f: up * clamp(f, -own.back, own.front), l: up * clamp(l, -own.up, own.down) };
+    return aboveTable(craft, field, { f: up * clamp(f, -own.back, own.front), l: up * clamp(l, -own.up, own.down) });
   };
 }
 

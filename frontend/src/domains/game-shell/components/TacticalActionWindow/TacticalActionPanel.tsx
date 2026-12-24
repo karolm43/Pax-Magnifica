@@ -81,7 +81,8 @@ function PlanetSummary({ position }: { position: string }) {
  * action), Undo and Minimize on the left and the rule lock - phrased as what to do - right
  * above it. The top-bar trail shows the step progress; this panel shows only the current step.
  * The battle and invasion scenes open by themselves while a combat or invasion runs (the
- * panel stays hidden then); production is a body rendered inside this panel (T-0641, T-0665).
+ * panel stays hidden then); so does the production scene, which `docked` (desktop) leaves to
+ * `ProductionOverlay` (T-0877) - on the phone it is a body rendered inside this panel (T-0641).
  *
  * Without an active system it shows the "Activate system" starter (Action phase panel).
  */
@@ -91,12 +92,14 @@ export function TacticalActionPanel({
   systemLabel,
   activePlayerColor,
   onMinimize,
+  docked = false,
 }: {
   activeSystem: string | null;
   tacticalStep: string | null;
   systemLabel: string | null;
   activePlayerColor: string | null;
   onMinimize?: () => void;
+  docked?: boolean;
 }) {
   const { tacticalNextStep, endTactical, battleStart, undoMove } = useBoardEditor();
   const invasionActions = useInvasionActions();
@@ -363,13 +366,14 @@ export function TacticalActionPanel({
               : "Invasion resolved for this action - go on to the next step."}
           </span>
         )}
-        {tacticalStep === "PRODUCTION" && <TacticalProductionStep />}
+        {tacticalStep === "PRODUCTION" && <TacticalProductionStep inScene={docked} />}
       </div>
 
       </StepScroll>
 
       <footer className={styles.foot} data-tactical-foot>
-        {callout && (
+        {/* The landing's own button says it: land, or land nothing. */}
+        {callout && !(docked && simpleInvasion) && (
           <p className={styles.lock} role="status">
             <IconLock size={13} aria-hidden="true" /> {callout}
           </p>

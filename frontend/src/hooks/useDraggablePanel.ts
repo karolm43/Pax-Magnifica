@@ -272,6 +272,8 @@ function useDraggableStore(store: PositionStore): DraggablePanel {
         position: "fixed",
         left: position.x,
         top: position.y,
+        // Never over the top bar and the tokens hanging below it, also at a remembered place (T-0877).
+        marginTop: `max(0px, calc(var(--map-viewport-top, 0px) - ${position.y}px))`,
         // KLUCZOWE: zdejmujemy CSS-owe ``bottom``/``right`` — inaczej przy ``fixed``
         // z jednoczesnym ``top`` i ``bottom`` (bez ``height``) panel rozciąga się
         // pionowo (bug „dok rośnie przy przesuwaniu"). Pozycjonujemy wyłącznie od
@@ -280,7 +282,7 @@ function useDraggableStore(store: PositionStore): DraggablePanel {
         bottom: "auto",
         // Góra panelu jest stała; zjechany niżej panel nie wychodzi poza ekran (przewija się
         // w środku, jeśli ma overflow), a uchwyt zostaje w zasięgu.
-        maxHeight: `max(${HANDLE_STRIP * 2}px, calc(var(--vh-ui) - ${position.y}px - 8px))`,
+        maxHeight: `max(${HANDLE_STRIP * 2}px, calc(var(--vh-ui) - max(var(--map-viewport-top, 0px), ${position.y}px) - 8px))`,
       }
     : {};
 

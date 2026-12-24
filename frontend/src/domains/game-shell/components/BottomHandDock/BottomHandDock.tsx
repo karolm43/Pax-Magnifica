@@ -65,6 +65,7 @@ import { useDockCovered } from "./useDockCovered";
 import { useHandDockClear } from "./useHandDockClear";
 import { leaveCleanView } from "@/domains/navigation/cleanView";
 import { useTableView } from "@/domains/navigation/useTableView";
+import { FOLDS_HAND_SELECTOR, useDomPresence } from "@/hooks/useDecisionZone";
 import { ActionCardPlayModal } from "@/domains/game-shell/components/TurnControls/ActionCardPlayModal";
 import {
   postDiscardExcess,
@@ -358,7 +359,10 @@ export function BottomHandDock() {
   // The player areas on screen: the hand folds to its header the same way, unless it is over the
   // limit (the discard happens here, so it must stay open).
   const inAreas = useTableView() === "areas";
+  const inBattle = useDomPresence(FOLDS_HAND_SELECTOR);
   const [peek, setPeek] = useState(false);
+  // Every battle starts with the folded hand.
+  useEffect(() => setPeek(false), [inBattle]);
   const [rawTab, setTab] = useState<HandTab>("actions");
   // All tabs always show (T-0847): a stale `ti4_hand_tabs` value in storage is ignored.
   const tab: HandTab = rawTab;
@@ -424,7 +428,8 @@ export function BottomHandDock() {
   const { side } = useDockSide(!!dockNode && !paymentOpen && mustDiscard === 0, dockNode);
   // On the desktop the strip over the player areas opens under the pointer by itself (gameScreen.css).
   const isMobile = isMobileDevice();
-  const overlayOpen = covered || side !== "top" || (inAreas && isMobile && mustDiscard === 0);
+  const overlayOpen =
+    covered || side !== "top" || ((inBattle || (inAreas && isMobile)) && mustDiscard === 0);
   useEffect(() => {
     if (!overlayOpen) setPeek(false);
   }, [overlayOpen]);
@@ -668,7 +673,11 @@ export function BottomHandDock() {
                     ? "A reaction card here can be played right now"
                     : undefined
                 }
-                onClick={() => selectTab(t.key)}
+                onClick={() => {
+                  selectTab(t.key);
+                  // In a battle one click on a section shows its cards.
+                  if (inBattle) setOpen(true);
+                }}
               >
                 <Icon size={14} aria-hidden="true" />
                 <span className={styles.tabLabel}>{t.label}</span>
@@ -832,7 +841,8 @@ export function BottomHandDock() {
         playables={bannerPlayables}
         playing={dragCard !== null || playingCard !== null}
         onNeedHand={() => {
-          setOpen(true);
+          // In a battle the window itself holds the cards that fit; the folded hand marks their section.
+          if (!inBattle) setOpen(true);
           selectTab("actions");
         }}
       />
@@ -841,7 +851,8 @@ export function BottomHandDock() {
         playables={bannerPlayables}
         playing={dragCard !== null || playingCard !== null}
         onNeedHand={() => {
-          setOpen(true);
+          // In a battle the window itself holds the cards that fit; the folded hand marks their section.
+          if (!inBattle) setOpen(true);
           selectTab("actions");
         }}
       />

@@ -7,14 +7,18 @@ html[data-game-screen]:root {
   --rc: clamp(300px, calc(var(--vw-ui) * 0.166), 392px); /* right column */
   --lc: clamp(236px, calc(var(--vw-ui) * 0.13), 308px); /* left column */
   --edge: 24px;
+  --hand-fold: 72px;
   --tools-x: calc(var(--edge) * 2 + var(--lc)); --tools-y: 20px; /* the map tools, beside the players */
   --mine-w: clamp(104px, calc(var(--vh-ui) * 0.125), 164px); /* the strategy card on the table */
   --mine-h: calc(var(--mine-w) * 1.2475 + 20px);
   --wheel-h: calc(var(--rc) * 0.963);
+  --hand-w: min(1080px, calc(var(--vw-ui) - 2 * (var(--rc) + var(--edge) + 14px)));
   --hud-left-w: 0px !important; /* no window stands left of the dock, so it keeps its full width */
   --map-tabs-height: 0px;
-  /* Only the command tokens hang below the bar; windows start under them, the board slides beside them. */
-  --map-viewport-top: calc(var(--app-header-height) + 38px);
+  /* Over the board the tray of the command tokens hangs below the bar and windows start under it (T-0877). `--low: 1` = over a
+     full view the tokens stand in the bar (TopBar.module.css) and nothing hangs. One switch, so both change in one frame. */
+  --low: 0; --low-ms: 360ms;
+  --map-viewport-top: calc(var(--app-header-height) + 38px * (1 - var(--low)));
 
   /* Window slots (windowSlots.css) between the two columns. */
   --slot-left-w: calc(var(--lc) + var(--edge) + 54px);
@@ -28,6 +32,9 @@ html[data-game-screen]:root {
 }
 /* The players folded away: the map tools take the edge, under the tab. */
 html[data-game-screen]:root:has([data-hud-side="left"][data-fold="away"]) { --tools-x: 14px; --tools-y: 62px; }
+html[data-game-screen="areas"]:root { --low: 1; }
+/* A scene or a page is there at once and may lie over the bar's edge: the tokens are in the bar by then, not on their way. */
+html[data-game-screen]:is([data-off-map], :has([data-fullscreen-overlay])):root { --low: 1; --low-ms: 0ms; }
 html[data-game-screen][data-clean-view]:root { --map-viewport-top: 0px; }
 /* A decision window stays clear of the players; short of room it grows over the Decisions column, which is folded then. */
 html[data-game-screen="board"]:root:not(:has([data-fullscreen-overlay])) {
@@ -38,11 +45,11 @@ html[data-game-screen="board"]:root:not(:has([data-fullscreen-overlay])) {
 html[data-game-screen]:root:has([data-fullscreen-overlay]), html[data-game-screen="areas"]:root {
   --slot-free-w: var(--vw-ui); --slot-right-inset: var(--slot-edge);
 }
-/* The row of players is taller than the hanging tokens. */
+/* The row of players lies under the bar. */
 html[data-game-screen="areas"]:not([data-clean-view]):root { --map-viewport-top: calc(var(--app-header-height) + 48px); }
-/* Between the bar and the scene only the command tokens hang; the columns behind do not look out there. */
+/* Between the bar and a scene over the player areas the columns behind do not look out. */
 html[data-game-screen]:has([data-fullscreen-overlay]) body::after {
-  content: ""; position: fixed; inset: var(--app-header-height) 0 auto; height: 38px; z-index: var(--z-floating-panel); background: var(--ds-page); pointer-events: none;
+  content: ""; position: fixed; inset: var(--app-header-height) 0 auto; height: calc(var(--map-viewport-top) - var(--app-header-height)); z-index: var(--z-floating-panel); background: var(--ds-page); pointer-events: none;
 }
 html[data-game-screen]:root:has([data-window-slot="chess-clock"]) { --slot-tools-h: calc(var(--slot-clock-h) + var(--slot-gap)); }
 html[data-game-screen] [data-window-slot="chess-clock"] { left: auto; right: var(--slot-right-inset); }
@@ -62,9 +69,10 @@ html[data-game-screen="board"] [data-table-scroller]::-webkit-scrollbar-track { 
 html[data-game-screen="board"] [data-table-scroller]::-webkit-scrollbar-thumb { background: var(--ds-h28); border-radius: 5px; }
 
 /* --- The hand dock: the bar only; the cards, their size and their dragging stay as they are. ---
-   One hairline contour with cut shoulders, the sections written on the line, the tools as hexagons in their own cell. */
-html[data-game-screen] body:not(:has([data-keeps-hand])) section[aria-label="Your hand"] { --dock-w: min(1080px, calc(100% - 2 * (var(--rc) + var(--edge) + 14px))); }
+   One hairline contour with cut shoulders, the sections written on the line, the tools as hexagons in their own cell.
+   One width everywhere: over the board and over a scene it is the same hand in the same place (T-0877). */
 html[data-game-screen] section[aria-label="Your hand"] {
+  --dock-w: var(--hand-w);
   --tools: 262px; --cut: 22px;
   /* The gold accent (plan decision 71, a proposal): the top of the contour. Without it: --line: var(--ds-h35). */
   --line: linear-gradient(180deg, rgb(var(--ds-cta-rgb) / 0.7), var(--ds-h35) 60px);
@@ -76,7 +84,7 @@ html[data-game-screen] section[aria-label="Your hand"]::before, html[data-game-s
 }
 html[data-game-screen] section[aria-label="Your hand"]::after { inset: 1px 1px 0; background: var(--ds-rail); }
 html[data-game-screen] [data-hand-bar] { display: block; min-height: 0; height: 48px; padding: 0 var(--tools) 0 14px; }
-html[data-game-screen] [aria-label="Your hand"]:not([data-open]) [data-hand-bar] { height: 72px; }
+html[data-game-screen] [aria-label="Your hand"]:not([data-open]) [data-hand-bar] { height: var(--hand-fold); }
 html[data-game-screen] [data-hand-body] { margin-right: var(--tools); border-color: var(--ds-h22); }
 html[data-game-screen] [data-hand-bar] > :first-child, html[data-game-screen] [data-hand-tools] > [aria-hidden="true"], html[data-game-screen] [data-hand-tab] > svg { display: none; }
 html[data-game-screen] [data-hand-bar] [role="tablist"] { height: 100%; gap: 0; justify-content: space-evenly; flex-wrap: nowrap; }
@@ -162,7 +170,7 @@ html[data-game-screen="areas"] section[aria-label="Your hand"]:not(:hover, :has(
   transition: height var(--out) var(--ds-ease-standard), visibility 0s var(--out);
 }
 /* Folded, the bar needs the room for the names under the tools. */
-html[data-game-screen="areas"] section[aria-label="Your hand"]:not(:hover, :has(:focus-visible)) [data-hand-bar] { height: 72px; }
+html[data-game-screen="areas"] section[aria-label="Your hand"]:not(:hover, :has(:focus-visible)) [data-hand-bar] { height: var(--hand-fold); }
 /* A panel folded by the player goes the whole way out to its edge (`EdgeTab` stays there), then out of the page. */
 html[data-game-screen] {
   & [data-hud-side="left"][data-fold] { --away: calc(-100% - var(--edge)) 0; }

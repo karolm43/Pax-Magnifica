@@ -12,6 +12,7 @@ import { getPlanetData } from "@/entities/lookup/planets";
 import type { PlayerDataResponse } from "@/entities/data/types";
 import { useCanActAsFaction } from "@/domains/network/useNetworkMe";
 import { ActiveTechs } from "@/shared/ui/ActiveTechs/ActiveTechs";
+import { Unit } from "@/shared/ui/Unit";
 import {
   defaultPicks,
   extraByGroup,
@@ -550,7 +551,7 @@ function InvasionSession({
 
   return (
     <div
-      className={styles.body}
+      className={view.simple === true && !view.source ? styles.quick : styles.body}
       data-landing-panel={phase === "COMMIT" && isAttacker && view.cargo.length > 0 ? "" : undefined}
       style={
         { "--att-rgb": attacker?.rgb ?? "148 163 184" } as CSSProperties
@@ -573,7 +574,9 @@ function InvasionSession({
         {view.source && phase === "COMMIT"
           ? COMPONENT_COMMIT_HINT
           : simpleLanding
-            ? "Click a glowing planet on the map to land one unit of the armed type."
+            ? armed
+              ? `Click a glowing planet on the map to land one ${armed.name}.`
+              : "Every unit has its planet."
             : HINT[phase]}
       </p>
       {/* Attacker's and defenders' technologies that act during the invasion. */}
@@ -770,7 +773,7 @@ function InvasionSession({
                     <button
                       type="button"
                       key={u.baseType}
-                      className={styles.armed}
+                      className={simpleLanding ? styles.unit : styles.armed}
                       aria-pressed={armed?.baseType === u.baseType}
                       disabled={left === 0}
                       draggable={left > 0}
@@ -787,43 +790,58 @@ function InvasionSession({
                           : "Drag onto a planet card (Shift = all), or click to arm and click a planet"
                       }
                     >
-                      {u.name} ({left} left)
+                      {simpleLanding && (
+                        <span className={styles.sprite} aria-hidden="true">
+                          <Unit unitType={u.asyncId} colorAlias={attacker?.colorAlias ?? "gry"} faction={view.attacker ?? undefined} scaleSprite />
+                        </span>
+                      )}
+                      {simpleLanding ? <><span>{u.name}</span> <b>({left} left)</b></> : `${u.name} (${left} left)`}
                     </button>
                   );
                 })}
               </div>
             </>
           )}
-          {simpleLanding && total > 0 && (
-            <div role="group" aria-label="Staged landing">
-              {stageList(stage).map((item) => {
-                const unitName =
-                  cargo.find((u) => u.baseType === item.baseType)?.name ??
-                  item.baseType;
+          {/* What goes where: every planet has its line from the start, so nothing moves while units are placed. */}
+          {simpleLanding && view.cargo.length > 0 && (
+            <ul className={styles.orders} aria-label="Staged landing">
+              {view.planets.map(({ planet }) => {
+                const items = stageList(stage).filter((item) => item.planet === planet);
                 return (
-                  <span key={`${item.planet}|${item.baseType}`}>
-                    {planetName(item.planet)}: {item.count}× {unitName}{" "}
-                    <button
-                      type="button"
-                      className={inv.stepBtn}
-                      aria-label={`Remove one ${unitName} from ${planetName(item.planet)}`}
-                      disabled={busy}
-                      onClick={() =>
-                        setStage((s) =>
-                          bumpStage(s, cargo, item.planet, item.baseType, -1),
-                        )
-                      }
-                    >
-                      <IconMinus size={14} aria-hidden="true" />
-                    </button>
-                  </span>
+                  <li key={planet}>
+                    <span>{planetName(planet)}</span>
+                    {items.length === 0 && (
+                      <small>{view.custodians?.blockedPlanets.includes(planet) ? "guarded by the Custodians" : "no landing"}</small>
+                    )}
+                    {items.map((item) => {
+                      const unit = cargo.find((u) => u.baseType === item.baseType);
+                      const unitName = unit?.name ?? item.baseType;
+                      return (
+                        <button
+                          type="button"
+                          key={item.baseType}
+                          className={styles.staged}
+                          aria-label={`Remove one ${unitName} from ${planetName(planet)}`}
+                          title={`Take one ${unitName} back`}
+                          disabled={busy}
+                          onClick={() => setStage((s) => bumpStage(s, cargo, planet, item.baseType, -1))}
+                        >
+                          <b>{item.count}</b>
+                          <span className={styles.sprite} aria-hidden="true">
+                            <Unit unitType={unit?.asyncId ?? item.baseType} colorAlias={attacker?.colorAlias ?? "gry"} faction={view.attacker ?? undefined} scaleSprite />
+                          </span>
+                          <IconMinus size={15} aria-hidden="true" />
+                        </button>
+                      );
+                    })}
+                  </li>
                 );
               })}
-            </div>
+            </ul>
           )}
           <button
             type="button"
-            className={buttonClass("primary", "lg")}
+            className={buttonClass(simpleLanding && total === 0 ? "default" : "primary", "lg")}
             {...tutorialTarget("invasion-land")}
             disabled={busy || mustLand}
             title={

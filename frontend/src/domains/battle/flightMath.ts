@@ -16,8 +16,10 @@ export type Field = {
   width: number;
   height: number;
   top: number;
-  /** Upper edge of the unit table of each side: the tables have different heights. */
+  /** Lower edge of the formation of each side: the hand, folded or open. */
   bottom: Record<Side, number>;
+  /** The unit table in the lower outer corner of each side: its upper edge and its reach from the outer edge. */
+  tables?: Partial<Record<Side, { top: number; reach: number }>>;
   /** The centre column covers the middle: ships stop at it or fly around it, never behind it. */
   plate: { left: number; right: number; top: number; bottom: number } | null;
 };
@@ -64,9 +66,21 @@ export function toField(craft: Craft, pose: Pose): Vec {
   return { x: craft.home.x + dirOf(craft.side) * pose.f, y: craft.home.y + pose.l };
 }
 
+/** Way from beside a unit table to above it (px): a unit climbs over it on a slope, not on a step. */
+const TABLE_SLOPE = 160;
+
+/** Lowest edge of the free field on one side at `x`. */
+function bottomAt(field: Field, side: Side, x: number): number {
+  const bottom = field.bottom[side];
+  const table = field.tables?.[side];
+  if (!table || table.top >= bottom) return bottom;
+  const beside = (side === "left" ? x : field.width - x) - table.reach;
+  return table.top + (bottom - table.top) * clamp(beside / TABLE_SLOPE, 0, 1);
+}
+
 /** Lowest y for the centre of a unit at `x`: nothing flies over a unit table, also not the enemy's. */
 export function floorAt(craft: Craft, field: Field, x: number): number {
-  const { left, right } = field.bottom;
+  const [left, right] = [bottomAt(field, "left", x), bottomAt(field, "right", x)];
   const edge = field.plate ?? { left: field.width * 0.4, right: field.width * 0.6 };
   const u = clamp((x - edge.left) / Math.max(1, edge.right - edge.left), 0, 1);
   return left + (right - left) * u - craft.foot;
@@ -186,6 +200,6 @@ export function limits(craft: Craft, from: Vec, field: Field, margin: number) {
     front: Math.max(0, front - margin),
     back: Math.max(0, back - margin),
     up: Math.max(0, from.y - field.top - margin),
-    down: Math.max(0, field.bottom[craft.side] - from.y - Math.max(margin, craft.foot + 4)),
+    down: Math.max(0, bottomAt(field, craft.side, from.x) - from.y - Math.max(margin, craft.foot + 4)),
   };
 }

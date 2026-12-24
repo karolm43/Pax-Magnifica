@@ -123,6 +123,7 @@ export function TacticalActionWindow({ docked = false }: { docked?: boolean }) {
       systemLabel={label}
       activePlayerColor={turnColor}
       onMinimize={slot ? undefined : () => setMinimized(true)}
+      docked={docked}
     />
   );
   // Desktop (T-0867): the right column already names the system and the step.

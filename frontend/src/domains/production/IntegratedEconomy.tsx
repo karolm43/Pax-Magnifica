@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   IconArrowRight,
   IconMapPin,
@@ -8,7 +9,9 @@ import {
   IconX,
 } from "@tabler/icons-react";
 import { useMapTargets } from "@/domains/strategy/mapPick";
+import { buttonClass } from "@/ds";
 import { PaxSeal } from "@/shared/ui/PaxCardMark";
+import { usePillTray } from "@/shared/ui/PillTray";
 import { Unit } from "@/shared/ui/Unit";
 import type { MapTargetKind } from "@/state/appStore";
 import { lineKey, markKey, markOf, markedTotal, type AdjacentMark } from "./integratedEconomyMath";
@@ -38,6 +41,7 @@ export function IntegratedEconomySection({
   planetName,
   colorAlias = "gry",
   disabled = false,
+  onMapPick,
 }: {
   view: ProductionBody;
   cart: CartLine[];
@@ -49,6 +53,8 @@ export function IntegratedEconomySection({
   /** The producing player's unit colour, so the row shows the same unit chip as the cards. */
   colorAlias?: string;
   disabled?: boolean;
+  /** The production scene covers the map: it steps aside while a destination is picked there. */
+  onMapPick?: (picking: boolean) => void;
 }) {
   const [editing, setEditing] = useState<Editing | null>(null);
   const allowance = view.integratedEconomy?.allowance ?? 0;
@@ -125,6 +131,16 @@ export function IntegratedEconomySection({
     if (free <= 0) setEditing(null);
   }, [free]);
 
+  const picking = editing !== null;
+  const pickRef = useRef(onMapPick);
+  pickRef.current = onMapPick;
+  useEffect(() => {
+    if (!picking) return;
+    pickRef.current?.(true);
+    return () => pickRef.current?.(false);
+  }, [picking]);
+  const tray = usePillTray(picking && onMapPick !== undefined);
+
   // No Integrated Economy, no structures, not the home system, official game: the window is unchanged.
   if (allowance <= 0) return null;
 
@@ -154,6 +170,18 @@ export function IntegratedEconomySection({
   // map waits for a click (docs/ANIMATIONS.md tone rule).
   return (
     <div className={styles.ie} role="group" aria-label="Integrated Economy">
+      {/* The scene is aside now, and this row with it: the request stands over the map. */}
+      {tray && picking && createPortal(
+        <div className={styles.iePick}>
+          <span role="status">
+            Click a highlighted {editing?.position === null ? "system" : "planet"} for {editingUnit?.name ?? "the unit"}
+          </span>
+          <button type="button" className={buttonClass("default", "sm")} onClick={() => setEditing(null)}>
+            Cancel
+          </button>
+        </div>,
+        tray,
+      )}
       <div className={styles.ieHead}>
         <h4>
           <PaxSeal label="PAX technology" className={styles.ieSeal} />

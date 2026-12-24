@@ -1,16 +1,48 @@
 /*
- * Granted production (T-0641, RULES.md 33.3): runs in the same action-panel frame as the
- * tactical PRODUCTION step. Only the layer hook and the reopen pill live here; the frame
- * layout/position is `TacticalActionWindow.module.css` `.window` and the body styles are
- * `ProductionPanelBody.module.css`.
+ * Production scene (T-0877, RULES.md 33.3): the frame over the art; its edges are the scenes' shared
+ * ones (`data-keeps-hand` in ds/FullscreenWindow.module.css) and its inside is `.sceneBody` in
+ * `ProductionPanelBody.module.css`. The phone keeps the action-panel frame for a grant (`.grantBody`).
  *
- * A production granted by a card during combat mounts here on --z-grant-window (3180), while
- * the battle window lives in #ds-portal-root (--z-app-modal 3500) above it; the battle is not
- * covered by this panel (T-0569 re-check). The reaction banner stays above both. Guarded by
- * styles/zIndexVariables.test.ts.
+ * It lies on --z-grant-window, below the battle's scene layer and the hand dock, so a production
+ * granted by a card during combat never covers the battle (T-0569, T-0662). The reaction banner stays
+ * above both. Guarded by styles/zIndexVariables.test.ts.
  */
 .overlay[data-grant-window] {
   z-index: var(--z-grant-window, 3180);
+}
+
+.scene {
+  display: flex;
+  flex-direction: column;
+}
+
+.scene[hidden] {
+  display: none;
+}
+
+.scene > :not(.backdrop) {
+  position: relative;
+}
+
+.scene > header {
+  border: 1px solid var(--ds-h22);
+  border-radius: var(--ds-radius-overlay) var(--ds-radius-overlay) 0 0;
+}
+
+.backdrop {
+  position: absolute;
+  inset: 8px var(--ds-scene-side) 0;
+  border-radius: var(--ds-radius-overlay) var(--ds-radius-overlay) 0 0;
+  background: var(--ds-ground-2) center / cover no-repeat;
+  pointer-events: none;
+}
+
+/* The yard stays visible between the plates; its lights sink towards the hand. */
+.backdrop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, color-mix(in srgb, black 25%, transparent), color-mix(in srgb, black 35%, transparent) 60%, color-mix(in srgb, black 75%, transparent));
 }
 
 /* The granted-production frame has no TacticalActionPanel scroll wrapper: its own body is the

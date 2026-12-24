@@ -38,36 +38,6 @@
   pointer-events: auto;
 }
 
-/* The map HUD is behind these scenes. Its two slot widths would squeeze the
-   active player's name into the first tab and pull the hand off centre.
-   T-0784: the scene (battle, invasion) reserves a full-width band for the hand, so the hand
-   spans that band edge to edge - the same side inset as the scene frame
-   (`--ds-scene-side`, the BattleOverlay / InvasionOverlay `.overlay` padding) - instead of an
-   880 px tray with empty dark fields left and right. `width` is restated so `.mobile .dock`
-   (width: 100%) cannot push it past the right edge. */
-:global(body:has([data-keeps-hand])) .dock {
-  --dock-w: calc(100% - 2 * var(--ds-scene-side));
-  left: var(--ds-scene-side);
-  width: var(--dock-w);
-}
-
-/* The active player is already named in the visible site bar. Give that
-   column to the six categories and reaction tools, even at full tray width. */
-@container hand-dock (width > 420px) {
-  :global(body:has([data-keeps-hand])) .bar {
-    grid-template-columns: auto auto;
-    justify-content: space-between;
-  }
-
-  :global(body:has([data-keeps-hand])) .who {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-}
-
 /* Pasek nagłówka: kto, segmenty kategorii, przycisk zwijania. */
 /* Three columns: who | category tabs | tools. The tools column never shrinks below its
    content (contextual buttons such as Boosts must not slide under the Techs tab); the
@@ -781,7 +751,7 @@
 }
 
 @container hand-dock (max-width: 630px) {
-  .bar, :global(body:has([data-keeps-hand])) .bar {
+  .bar {
     grid-template-columns: minmax(0, 1fr);
   }
 }

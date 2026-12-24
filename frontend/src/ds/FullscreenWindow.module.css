@@ -56,8 +56,21 @@
   border-bottom: 1px solid var(--ds-h22);
 }
 
-/* Keep the same aperture through the approach, battle and return. The dark
-   surround continues behind the hand, but the art stops at the frame. */
+/* One set of edges for every scene that keeps the hand (battle, invasion, production; T-0877): below the bar and an
+   open banner, down to the lower edge of the screen. The hand lies on the scene just as it lies on the board, so the
+   backdrop runs on behind it. What must be read or clicked ends `--scene-foot` above the edge, or stands beside the
+   hand; it follows the hand as it folds. */
+:global([data-fullscreen-overlay][data-fullscreen-overlay][data-keeps-hand]) {
+  --scene-foot: calc(var(--hand-dock-clear, 54px) + 10px);
+  position: fixed;
+  inset: max(var(--map-viewport-top, 0px), var(--banner-slot-h, 0px)) 0 0;
+  padding: 8px var(--ds-scene-side) 0;
+  overflow: hidden;
+  color: var(--ds-ink);
+  background-color: var(--ds-deck);
+}
+
+/* Keep the same aperture through the approach, battle and return. */
 :global([data-fullscreen-overlay][data-keeps-hand])::before {
   content: "";
   position: fixed;
@@ -101,6 +114,11 @@
 
 :global([data-scene-heading]) > :last-child {
   justify-self: end;
+}
+
+/* The folded Decisions column lies in this corner: the player and Hide stand beside it, the middle stays in the middle. */
+:global(body:has([data-window-slot="decisions-column"][data-collapsed="true"])) :global([data-scene-heading]) > :last-child {
+  margin-right: 158px;
 }
 
 /* `SceneHeading` (ds/SceneHeading.tsx): actions column and the acting player's chip. */

@@ -9,7 +9,7 @@ import {
 import { FullscreenWindow, buttonClass } from "@/ds";
 import { DraggablePill } from "@/shared/ui/DraggablePill";
 import { pillStorageKey } from "@/shared/ui/PillTray";
-import { KEEPS_HAND } from "@/hooks/useDecisionZone";
+import { FOLDS_HAND, KEEPS_HAND } from "@/hooks/useDecisionZone";
 import { useParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -512,6 +512,7 @@ function Battlefield({
       // karty akcji reagujące w walce są pod ręką i można je stąd zagrać. Dok nie zwija się.
       data-fullscreen-overlay=""
       {...KEEPS_HAND}
+      {...FOLDS_HAND}
       data-kind={view.kind ?? undefined}
       data-nebula={view.nebula || undefined}
       data-flying={flight ? "" : undefined}
@@ -605,6 +606,7 @@ function Battlefield({
         style={
           {
             "--dice-ms": `${volley ? volley.diceMs + READ_MS : 0}ms`,
+            "--rows": Math.max(attacker.units.length, defender.units.length),
           } as CSSProperties
         }
       >
@@ -641,77 +643,79 @@ function Battlefield({
           hold={holdFor(attacker)}
           kind={view.kind === "ground" ? "ground" : "space"}
         />
-        <BattleCenter
-          view={view}
-          status={status}
-          nameOf={nameOf}
-          colorOf={(key) => players(key).colorAlias}
-          busy={busy}
-          rolling={rolling}
-          onHold={onHold}
-          absorbed={covered}
-          ready={ready}
-          cancels={cancels}
-          pickNotes={pickNotes}
-          onAfb={() => void run(battleAfb)}
-          onAfbExtra={(side, picks) => {
-            const playerId = [view.attacker, view.defender].find((s) => s?.faction === side)?.playerId;
-            if (playerId) void run(() => battleAfbExtraDice(playerId, picks));
-          }}
-          afbEditable={(side) => {
-            const playerId = [view.attacker, view.defender].find((s) => s?.faction === side)?.playerId;
-            return !!playerId && canAct(playerId);
-          }}
-          onRoll={(side) => void run(() => battleRoll(side))}
-          rollEditable={canActSide}
-          canDecide={canActSide}
-          onAuto={() => setMarks(autoMarks(allowedShips, required, cancels))}
-          targetNote={targetNote}
-          onClearMarks={() => setMarks({})}
-          canSustainNow={sustainNow !== null}
-          onSustainNow={() => {
-            if (!view.assigning || !sustainNow) return;
-            // Exactly the marked ship (galvanized or not - RULES.md 62.27).
-            const ship = assigningShips.find((s) => marks[s.id] === "sustain");
-            const token = ship?.unit.galvanized ? !!ship.galvanized : undefined;
-            void run(() => battleSustain(view.assigning!, sustainNow, token));
-          }}
-          onConfirmAssign={() => {
-            if (!view.assigning) return;
-            const ids = (...kinds: Mark[]) =>
-              new Set(
-                Object.entries(marks)
-                  .filter(([, m]) => kinds.includes(m))
-                  .map(([id]) => id),
+        <div className={styles.centerHold}>
+          <BattleCenter
+            view={view}
+            status={status}
+            nameOf={nameOf}
+            colorOf={(key) => players(key).colorAlias}
+            busy={busy}
+            rolling={rolling}
+            onHold={onHold}
+            absorbed={covered}
+            ready={ready}
+            cancels={cancels}
+            pickNotes={pickNotes}
+            onAfb={() => void run(battleAfb)}
+            onAfbExtra={(side, picks) => {
+              const playerId = [view.attacker, view.defender].find((s) => s?.faction === side)?.playerId;
+              if (playerId) void run(() => battleAfbExtraDice(playerId, picks));
+            }}
+            afbEditable={(side) => {
+              const playerId = [view.attacker, view.defender].find((s) => s?.faction === side)?.playerId;
+              return !!playerId && canAct(playerId);
+            }}
+            onRoll={(side) => void run(() => battleRoll(side))}
+            rollEditable={canActSide}
+            canDecide={canActSide}
+            onAuto={() => setMarks(autoMarks(allowedShips, required, cancels))}
+            targetNote={targetNote}
+            onClearMarks={() => setMarks({})}
+            canSustainNow={sustainNow !== null}
+            onSustainNow={() => {
+              if (!view.assigning || !sustainNow) return;
+              // Exactly the marked ship (galvanized or not - RULES.md 62.27).
+              const ship = assigningShips.find((s) => marks[s.id] === "sustain");
+              const token = ship?.unit.galvanized ? !!ship.galvanized : undefined;
+              void run(() => battleSustain(view.assigning!, sustainNow, token));
+            }}
+            onConfirmAssign={() => {
+              if (!view.assigning) return;
+              const ids = (...kinds: Mark[]) =>
+                new Set(
+                  Object.entries(marks)
+                    .filter(([, m]) => kinds.includes(m))
+                    .map(([id]) => id),
+                );
+              intents.current[view.assigning] = {
+                destroy: ids("destroy", "both"),
+                sustain: ids("sustain", "both"),
+                prefer: new Set(),
+                at: Date.now(),
+              };
+              void run(() =>
+                battleAssign(
+                  view.assigning!,
+                  planFromMarks(assigningShips, marks),
+                ),
               );
-            intents.current[view.assigning] = {
-              destroy: ids("destroy", "both"),
-              sustain: ids("sustain", "both"),
-              prefer: new Set(),
-              at: Date.now(),
-            };
-            void run(() =>
-              battleAssign(
-                view.assigning!,
-                planFromMarks(assigningShips, marks),
-              ),
-            );
-          }}
-          onClose={() => void run(battleClose)}
-          decisionsPending={offersPending}
-          reactionLabel={reactionLabel}
-          systemLabel={systemLabel}
-          onAnnounce={(announce) =>
-            view.announcing &&
-            void run(() => battleAnnounceRetreat(view.announcing!, announce))
-          }
-          onRetreat={(destination, ionStormToken, cargo, tokenPool) =>
-            view.retreating[0] &&
-            void run(() =>
-              battleRetreat(view.retreating[0], destination, ionStormToken, cargo, tokenPool),
-            )
-          }
-        />
+            }}
+            onClose={() => void run(battleClose)}
+            decisionsPending={offersPending}
+            reactionLabel={reactionLabel}
+            systemLabel={systemLabel}
+            onAnnounce={(announce) =>
+              view.announcing &&
+              void run(() => battleAnnounceRetreat(view.announcing!, announce))
+            }
+            onRetreat={(destination, ionStormToken, cargo, tokenPool) =>
+              view.retreating[0] &&
+              void run(() =>
+                battleRetreat(view.retreating[0], destination, ionStormToken, cargo, tokenPool),
+              )
+            }
+          />
+        </div>
         <BattleFleet
           side={defender}
           views={defenderViews}

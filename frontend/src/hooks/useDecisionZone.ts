@@ -28,6 +28,9 @@ export const PHASE_WINDOW = { "data-phase-window": "", "data-decision-zone": "" 
  */
 export const KEEPS_HAND_ATTRIBUTE = "data-keeps-hand";
 export const KEEPS_HAND = { "data-keeps-hand": "" } as const;
+/** A battle keeps the hand folded to its header; opening it there is temporary (T-0877, user decision 2026-12-24). */
+export const FOLDS_HAND = { "data-folds-hand": "" } as const;
+export const FOLDS_HAND_SELECTOR = "[data-folds-hand]";
 /** Okna pełnoekranowe, które zasłaniają dok: każde BEZ znacznika `KEEPS_HAND`. */
 export const HAND_COVERING_OVERLAY_SELECTOR = `${FULLSCREEN_OVERLAY_SELECTOR}:not([${KEEPS_HAND_ATTRIBUTE}])`;
 

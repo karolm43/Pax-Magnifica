@@ -6,20 +6,11 @@
  *        [karty planet w rzędzie] [dok: orbita (ładunek / bombardujące) | akcje].
  * Kolor atakującego: --att-rgb (składowe oddzielone SPACJAMI — wymóg `rgb(var(--x) / a)`).
  */
+/* The edges are the scenes' shared ones (`data-keeps-hand` in ds/FullscreenWindow.module.css). */
 .overlay {
-  position: fixed;
-  inset: max(var(--map-viewport-top, 0px), var(--banner-slot-h, 0px)) 0 0;
   z-index: var(--z-invasion-overlay, 2800);
   display: flex;
   flex-direction: column;
-  padding: 8px var(--ds-scene-side);
-  color: var(--ds-ink);
-  background-color: var(--ds-deck);
-  overflow: hidden;
-}
-
-.overlay[data-fullscreen-overlay][data-keeps-hand] {
-  padding-bottom: calc(var(--hand-dock-clear, 54px) + 10px);
 }
 
 .overlay > header {
@@ -30,8 +21,8 @@
 
 .backdrop {
   position: absolute;
-  inset: 8px var(--ds-scene-side) calc(var(--hand-dock-clear, 54px) + 10px);
-  border-radius: var(--ds-radius-overlay);
+  inset: 8px var(--ds-scene-side) 0;
+  border-radius: var(--ds-radius-overlay) var(--ds-radius-overlay) 0 0;
   overflow: hidden;
   pointer-events: none;
   background-color: var(--ds-ground-2);
@@ -134,9 +125,9 @@
   min-height: 0;
   display: flex;
   overflow: auto;
+  padding-bottom: var(--scene-foot);
   border: 1px solid var(--ds-h22);
-  border-top: none;
-  border-radius: 0 0 var(--ds-radius-overlay) var(--ds-radius-overlay);
+  border-block: none;
 }
 
 .planet {
@@ -839,6 +830,7 @@ button.token {
   .sides {
     grid-column: 2;
     grid-row: 2;
+    grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
     align-self: center;
     height: min(100%, 104px);
   }
@@ -847,11 +839,24 @@ button.token {
     min-height: 0;
   }
 
+  /* Forces and structures share the rows, so a full garrison shows without scrolling. */
   .side {
     display: flex;
-    flex-direction: column;
-    justify-content: safe center;
+    flex-wrap: wrap;
+    align-content: safe center;
+    align-items: center;
+    justify-content: center;
+    gap: 2px 5px;
     padding-inline: 3px;
+  }
+
+  .side h4 {
+    flex: 1 0 100%;
+    margin: 0;
+  }
+
+  .structures {
+    margin: 0;
   }
 
   .forceChip {

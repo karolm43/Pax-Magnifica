@@ -72,7 +72,6 @@ import { MobileEventsSheet } from "@/domains/game-shell/components/GameEventPane
 import { useSecretHandAccess } from "@/domains/game-shell/components/SecretHand/useSecretHandAccess";
 import { getTableName } from "@/entities/game/playerUtils";
 import { useCleanViewStore } from "@/domains/navigation/cleanView";
-import { useTableView } from "@/domains/navigation/useTableView";
 import { WindowErrorBoundary } from "@/shared/ui/WindowErrorBoundary";
 
 const REQUIRED_VERSION_SCHEMA = 5;
@@ -116,7 +115,6 @@ function GameMapContent() {
   const { canViewSecretHand } = useSecretHandAccess();
   const isMobile = isMobileDevice();
   const onMapTab = activeTab === "map";
-  const inAreas = useTableView() === "areas";
   const clean = useCleanViewStore((state) => state.clean);
   const [handOpened, setHandOpened] = useState(false);
   const [eventsOpened, setEventsOpened] = useState(false);
@@ -196,7 +194,7 @@ function GameMapContent() {
           </SiteHeader>
         </Box>
       ) : (
-        <TopBar low={!onMapTab || inAreas} onCards={onMapTab ? undefined : openHand} />
+        <TopBar onCards={onMapTab ? undefined : openHand} />
       )}
 
       <AppShell.Main>
@@ -331,8 +329,8 @@ function GameMapContent() {
         <CombatModal />
       </WindowErrorBoundary>
       {/* Okno POLA BITWY — pełny ekran, samo pojawia się, gdy trwa walka (RULES.md 39). */}
-      {/* Produkcja (RULES.md 33.3): krok PRODUCTION żyje w panelu akcji (T-0641); ten montaż
-          obsługuje tylko produkcje przyznane kartami/zdolnościami, w tej samej ramce panelu. */}
+      {/* Production (RULES.md 33.3): one large scene for the tactical step and for a production granted by a card
+          or ability; on a phone only the granted one, the step stays in the action panel. */}
       <WindowErrorBoundary name="Production grant">
         <ProductionOverlay />
       </WindowErrorBoundary>

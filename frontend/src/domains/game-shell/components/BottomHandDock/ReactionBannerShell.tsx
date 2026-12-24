@@ -128,8 +128,7 @@ function BannerFrame({
       data-in-row={place ? "" : undefined}
       data-draggable-panel={place ? undefined : ""}
       data-dragging={drag.isDragging || undefined}
-      // Moved or not, it stays under the top bar.
-      style={moved ? { ...drag.style, transform: "none", top: `max(var(--map-viewport-top, 0px), ${drag.style.top}px)` } : undefined}
+      style={moved ? { ...drag.style, transform: "none" } : undefined}
       {...grab}
       {...role}
       aria-label={label}

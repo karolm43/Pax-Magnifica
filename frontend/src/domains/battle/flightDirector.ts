@@ -147,6 +147,12 @@ function layoutBottom(node: HTMLElement, root: HTMLElement): number {
   return y;
 }
 
+/** The unit table under a formation: its upper edge and width, in the coordinates of the fleet. */
+export function tableUnder(formation: HTMLElement) {
+  const el = formation.parentElement?.querySelector<HTMLElement>("[data-roster]");
+  return el?.offsetWidth ? { el, top: el.offsetTop, left: el.offsetLeft, width: el.offsetWidth } : null;
+}
+
 export class FlightDirector {
   private units = new Map<string, Unit>();
   private sides: Record<Side, SideState> = {
@@ -199,15 +205,25 @@ export class FlightDirector {
     const root = this.root;
     if (!root) return;
     const now = performance.now();
-    const top = formation.offsetTop + (formation.offsetParent as HTMLElement | null)!.offsetTop;
-    const bottom = Math.max(top + 1, top + formation.offsetHeight);
-    const lower = this.field.bottom[side] !== bottom;
+    const fleet = formation.offsetParent as HTMLElement;
+    const top = formation.offsetTop + fleet.offsetTop;
+    const foot = parseFloat(getComputedStyle(formation).paddingBottom) || 0;
+    const bottom = Math.max(top + 1, top + formation.offsetHeight - foot);
+    const under = tableUnder(formation);
+    const inner = under && fleet.offsetLeft + under.left + (side === "left" ? under.width : 0);
+    const table = under && inner !== null
+      ? { top: fleet.offsetTop + under.top, reach: side === "left" ? inner : root.clientWidth - inner }
+      : undefined;
+    const was = this.field.tables?.[side];
+    const lower =
+      this.field.bottom[side] !== bottom || was?.top !== table?.top || was?.reach !== table?.reach;
     this.field = {
       width: root.clientWidth,
       height: root.clientHeight,
       plate: this.plate(),
       top,
       bottom: { ...this.field.bottom, [side]: bottom },
+      tables: { ...this.field.tables, [side]: table },
     };
     const nodes = [...formation.querySelectorAll<HTMLElement>("[data-ship-id]")];
     const bare = nodes.map((el): Craft => {
@@ -310,7 +326,11 @@ export class FlightDirector {
   private plate(): Field["plate"] {
     const el = this.root?.querySelector<HTMLElement>(`.${styles.center}`);
     if (!el) return null;
-    const { offsetLeft: left, offsetTop: top } = el;
+    let [left, top] = [0, 0];
+    for (let at: HTMLElement | null = el; at && at !== this.root; at = at.offsetParent as HTMLElement | null) {
+      left += at.offsetLeft;
+      top += at.offsetTop;
+    }
     return { left, right: left + el.offsetWidth, top, bottom: top + el.offsetHeight };
   }
 
