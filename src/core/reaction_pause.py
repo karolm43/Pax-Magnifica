@@ -550,7 +550,15 @@ def _family_relation_subjects(
 def eligible_players(
     state: GameState, registry: StaticDataRegistry, window: OpenWindow
 ) -> list[str]:
-    """Kto może odpowiedzieć w pauzie (z informacji jawnej; pusto = pauza niepotrzebna)."""
+    """Kto może odpowiedzieć w pauzie (z informacji jawnej; pusto = pauza niepotrzebna).
+
+    Hook functions and input builders DO run under this question (``playability`` -> the
+    dry run ``component_action.play_component_action(run_effect=False)`` ->
+    ``actions_allowed`` -> ``modify``, plus window checks and offer inputs), so the rule
+    for everything under it is: nothing may WRITE to ``state`` - hooks are pure
+    ``(state, player, ctx) -> value``, input builders only describe choices, window
+    checks only report a block reason, and the dry run clones first.
+    """
     from src.core.card_hold import _seating
 
     points_tuple = PAUSE_POINTS.get((window.event, window.moment), ())
