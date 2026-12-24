@@ -82,7 +82,8 @@ the slow ones are limited.
 
 - Find bugs with a pytest or vitest case, not by re-running Playwright. After 3 red Playwright runs in one attempt the worker stops and
   reports the failure to `orchestrator`. No temporary Playwright specs to probe behaviour. A ticket whose product is a Playwright spec
-  may run that one spec while writing it. Screenshot runs of `designer` are not limited by this.
+  may run that one spec while writing it. Screenshots of `designer` (user decision 2026-12-24): one look
+  per finished change; series, old/new comparisons and frame time runs only after the user's yes to the running game, once.
 - Reviewers read code and `## Result`; they run no tests, type checks or linters. Missing QA or anti-vacuity evidence is a finding.
 - A ticket's `## QA` never holds the full pytest suite or a bare `npm run e2e`.
 - Batch run: `uv run pytest -q -n auto --dist worksteal`, in the background, with no other test run beside it. A red test goes to the
