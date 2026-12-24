@@ -64,6 +64,9 @@ picks it by name in the arena or on the command line.
    `planner` plays on the server. The limits of `greedy`, `algorithm_by_difficulty` and `default_algorithm` do not change.
 9. `+tests/engine/test_planner.py`, `+tests/engine/test_plan.py`; new cases in `tests/engine/test_compute.py`,
    `tests/engine/test_bot_runner.py`, `tests/engine/test_arena.py`.
+10. Leftovers of the T-0899 review (2026-12-24), same decisions before and after: the `evaluate` docstring in `src/engine/evaluate.py` still calls the home-threat
+    rule an ASSUMPTION (it is the user's decision of 2026-12-24); `open_combat_losses` works out the sides of a zone twice; the default shares 0.5 and 0.25 stand
+    in several places of `greedy.py` and `evaluate.py`, keep one.
 
 ## Done when
 

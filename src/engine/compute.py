@@ -71,7 +71,8 @@ class DecisionResult:
     fallback: bool = False
     """``True`` = the default move (the hard deadline passed or the algorithm failed)."""
     error: str | None = None
-    """Short reason of a failure that forced the fallback (never a full traceback)."""
+    """Short reason of a failure (never a full traceback). Without ``fallback`` the order still
+    counts: the algorithm finished, but a part of its simulation did not (RULES.md 65.8)."""
 
     @property
     def index(self) -> int:

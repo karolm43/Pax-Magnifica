@@ -1,7 +1,7 @@
 ---
 id: T-0899
 title: Teach greedy to value fights, home, votes, production and command tokens
-status: open
+status: done
 owner: builder
 scope: backend
 created: 2026-12-23
@@ -511,3 +511,36 @@ One small round by Opus (`claude-agent/opus#high`) on the uncommitted code of At
 - `docs/rules/R65.md` 65.8, home threat: the user confirmed on 2026-12-24 that the term counts only for the deciding seat, never for rivals. Replace
   "ASSUMPTION (orchestrator decision, T-0899 rework 2)" there with "user decision 2026-12-24"; the reason stays.
 - Then only the ponytail review, the ticket's `## QA` once by the orchestrator, commit. Never stage T-0886 files with it.
+
+### Attempt 5 - result
+
+- `src/engine/simulate.py`: the scan for the waiting person in `pass_open_windows` skips ids that
+  are no longer in `state.players`.
+- The Sabotage hold can carry the same id: `elimination.eliminate` clears neither
+  `reaction_pause` nor `held_play`. Both windows go through that one scan, so the one guard
+  covers both.
+- The skipped player never passes, so core's `all_passed` stays false. Once the last person has
+  passed, the window therefore gets an end and closes by the table's clock.
+- `tests/engine/test_simulate.py`: `test_pass_open_windows_skips_an_eliminated_player`, cases
+  `pause` and `sabotage hold`. Two human seats have not answered, core's `eliminate` removes the
+  first one listed, and the window then waits for the other.
+- `docs/rules/R65.md` 65.8, home threat: now "User decision 2026-12-24"; the warning sign went
+  with the word ASSUMPTION. The reason is unchanged.
+
+QA: `uv run pytest -q tests/engine/test_simulate.py` -> **25 passed** in 351 s; `uv run ruff check`
+and `uv run mypy` on `simulate.py` and `test_simulate.py` -> clean.
+
+Skipped: the ticket's full `## QA` (the orchestrator runs it). Open questions: none. Backend
+restart still needed.
+
+### Anti-vacuity (attempt 5)
+
+Guard line edited out of `simulate.py`, `-k pass_open_windows` run: 2 FAILED (`[pause]` and
+`[sabotage hold]`), both at `state.players[pid].control_type` with `KeyError: 'p2'`; the other 7
+passed. Guard restored by editing: all 25 tests of the file passed.
+
+### Orchestrator close (2026-12-24)
+
+- Review of attempt 5 (Opus, user decision 2026-12-24): `ponytail-reviewer` APPROVE. Its small leftovers are step 10 of T-0897.
+- QA, once: the ticket's pytest files plus `test_simulate.py` and `test_engine_evaluate.py` -> 168 passed in 229 s; `ruff` and `mypy` clean.
+- Not done: full pytest suite (once per step of the queue), whole bot games.

@@ -44,11 +44,19 @@ from src.core import (
     turn_flow,
 )
 from src.core.actor import ActorError
-from src.core.game_state import GameState, PlayerPrivateState
+from src.core.game_state import ControlType, GameState, PlayerPrivateState
 from src.core.hex_grid import HexGrid
 from src.core.registry import StaticDataRegistry
 from src.core.visibility import HIDDEN_CARD, fill_hidden
-from src.engine.actions import Action, EngineContext, apply_and_settle
+from src.engine.actions import (
+    Action,
+    EngineContext,
+    HeldPass,
+    HeldRelease,
+    ReactionPauseRelease,
+    apply_and_settle,
+)
+from src.engine.actions_social import ReactionPausePass
 from src.engine.legal import legal_actions
 from src.engine.observation import Observation, observe
 
@@ -57,6 +65,9 @@ Policy = Callable[[str, Sequence[Action]], Sequence[Action]]
 
 _CLOCK_EPSILON = 0.001
 """Jump a hair past a reaction window's end so ``expired`` is unambiguously true."""
+
+_MAX_WINDOW_STEPS = 32
+"""Passes and releases ``pass_open_windows`` plays before it gives up on a chain of windows."""
 
 _NEUTRAL_PAD = ""
 """Marker for counted private lists that are not cards of this state (another player's notes)."""
@@ -147,6 +158,43 @@ class Table:
 
     def _seat_order(self) -> list[str]:
         return _seat_order(self.state)
+
+
+def pass_open_windows(table: Table) -> bool:
+    """Let every open reaction window pass on a simulated table: nobody reacts there.
+
+    A protective pause or a Sabotage hold blocks every later step. A window with an end of its
+    own is closed by the table's clock and core's release. Without one it waits for a person
+    (``reaction_window.unlimited``: fewer than two human seats), so that person passes. Both go
+    through ``Table.apply``, so core resolves a held card and settles exactly like a server
+    commit; only this table's state and clock move. Closing one window may open the next: they
+    all pass, up to ``_MAX_WINDOW_STEPS``. Returns whether a window was open.
+    """
+    was_open = False
+    for _ in range(_MAX_WINDOW_STEPS):
+        state = table.state
+        # The hold first: core refuses to pass a pause while a played card waits.
+        window = state.held_play or state.reaction_pause
+        if window is None:
+            break
+        was_open = True
+        held = state.held_play is not None
+        if reaction_window.ends_at(state, window) is None:
+            person = next(
+                pid
+                for pid in window.eligible
+                if pid not in window.passed
+                and pid in state.players  # an eliminated player stays listed in an open window
+                and state.players[pid].control_type is ControlType.HUMAN
+            )
+            table.apply(
+                HeldPass(player_id=person) if held else ReactionPausePass(player_id=person)
+            )
+            continue
+        table.advance_clock()
+        seat = table._seat_order()[0]
+        table.apply(HeldRelease(player_id=seat) if held else ReactionPauseRelease(player_id=seat))
+    return was_open
 
 
 def _seat_order(state: GameState) -> list[str]:
@@ -653,4 +701,4 @@ def _settle_redacted_offers(
     return state, dropped
 
 
-__all__ = ["Policy", "Table", "determinize", "playout"]
+__all__ = ["Policy", "Table", "determinize", "pass_open_windows", "playout"]

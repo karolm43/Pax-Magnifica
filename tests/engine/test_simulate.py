@@ -9,22 +9,26 @@ from __future__ import annotations
 
 import random
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any
 
 import pytest
 
-from src.core import board_graph, promissory_play
+from src.core import board_graph, elimination, promissory_play, reaction_window
 from src.core import objectives as objectives_module
 from src.core.game_state import ControlType, GameState, PendingOffer, PlayerState, ReactionPause
 from src.core.hex_grid import HexGrid
 from src.core.registry import StaticDataRegistry
 from src.core.visibility import HIDDEN_CARD, project_counts, project_strict
+from src.engine import actions as act
 from src.engine import simulate
 from src.engine.actions import Action
+from src.engine.actions_tactical import ActionCardPlay
 from src.engine.observation import Observation, observe
 from src.engine.simulate import Policy, Table
+from tests import test_card_hold
 from tests.engine.driver import BotTable
+from tests.engine.test_legal_choices import _voting_state
 from tests.engine.test_passive_games import FOUR
 
 _SEED = 7
@@ -562,6 +566,132 @@ def test_a_clock_jump_lapses_an_expired_boost_request(mid_game: simulate.Table) 
     assert table.advance_clock()
 
     assert all(offer.id != "of-test" for offer in table.state.pending_offers)
+
+
+# --- T-0899: every open window passes inside a simulation ----------------------------------------
+
+_SEATS = pytest.mark.parametrize(
+    "bots", [("p1", "p3"), ("p1",), ()], ids=["one human", "two humans", "three humans"]
+)
+"""One human seat = windows without a time limit: only that person's own pass closes them."""
+
+
+def _windows_table(state: GameState, bots: Sequence[str]) -> simulate.Table:
+    for pid in bots:
+        state.players[pid].control_type = ControlType.BOT
+    grid = HexGrid()
+    grid.place_system("101", "1")
+    grid.build_edges()
+    return simulate.Table(
+        state=state, grid=grid, registry=StaticDataRegistry(), now=_START_NOW
+    )
+
+
+def _after_the_speakers_vote(bots: Sequence[str]) -> simulate.Table:
+    """The speaker p2 cast the last vote and could still react to it (Distinguished Councilor),
+    so core opened a real protective pause that p2 has not answered."""
+    state = _voting_state(StaticDataRegistry(), {"p1": [6], "p2": [2], "p3": [5]}, p3_votes=True)
+    hands = {"p1": ["salvage"], "p2": ["sabo1", "distinguished"], "p3": ["bribery"]}
+    for pid, hand in hands.items():
+        state.players[pid].private.action_cards = hand
+        state.players[pid].trade_goods = 3
+    p2_planet = next(p for p, o in state.systems["101"].planet_owners.items() if o == "p2")
+    table = _windows_table(state, bots)
+    table.apply(act.AgendaAbstain(player_id="p1"))
+    simulate.pass_open_windows(table)
+    table.apply(act.AgendaVote(player_id="p2", outcome="p2", planets=[p2_planet]))
+    pause = table.state.reaction_pause
+    assert pause is not None and "p2" not in pause.passed
+    return table
+
+
+@_SEATS
+def test_pass_open_windows_closes_a_pause(bots: tuple[str, ...]) -> None:
+    table = _after_the_speakers_vote(bots)
+    live = table.state
+    before = live.model_dump(mode="json")
+
+    assert simulate.pass_open_windows(table)
+
+    assert table.state.reaction_pause is None
+    assert table.state.players["p2"].private.action_cards == ["sabo1", "distinguished"]
+    assert live.model_dump(mode="json") == before  # only the table moved on, never its input
+    assert not simulate.pass_open_windows(table)  # nothing left to close
+
+
+@_SEATS
+def test_pass_open_windows_resolves_a_card_waiting_for_sabotage(bots: tuple[str, ...]) -> None:
+    """Nobody cancels: the held card takes effect and the Sabotage stays in hand."""
+    registry = StaticDataRegistry()
+    card, planets = test_card_hold._industrial(registry)
+    state = test_card_hold._state([card], ["sabo1"])
+    test_card_hold._own(state, planets)
+    state.players["p3"].private.action_cards = ["sabo2"]
+    table = _windows_table(state, bots)
+    table.apply(ActionCardPlay(player_id="p1", card_id=card))
+    assert table.state.held_play is not None
+
+    assert simulate.pass_open_windows(table)
+
+    assert table.state.held_play is None
+    assert table.state.players["p1"].trade_goods == 3  # 1 + one per industrial planet
+    assert table.state.players["p2"].private.action_cards == ["sabo1"]
+
+
+def test_pass_open_windows_closes_the_window_the_first_one_opens() -> None:
+    """Bribery queued in the pause resolves when it closes, and core asks p2 again."""
+    table = _after_the_speakers_vote(())
+    table.apply(ActionCardPlay(player_id="p3", card_id="bribery", params={"trade_goods": 1}))
+    assert table.state.queued_plays and table.state.reaction_pause is not None
+    first_key = table.state.reaction_pause.key
+    one = simulate.Table(
+        state=table.state.clone(), grid=table.grid, registry=table.registry, now=table.now
+    )
+    one.advance_clock()
+    one.apply(act.ReactionPauseRelease(player_id="p1"))
+    assert one.state.reaction_pause is not None  # closing the first opened a second one
+    assert not one.state.queued_plays and first_key
+
+    assert simulate.pass_open_windows(table)
+
+    assert table.state.reaction_pause is None and table.state.held_play is None
+
+
+def _pause_after_the_vote() -> simulate.Table:
+    return _after_the_speakers_vote(("p1",))
+
+
+def _sabotage_hold() -> simulate.Table:
+    registry = StaticDataRegistry()
+    card, planets = test_card_hold._industrial(registry)
+    state = test_card_hold._state([card], ["sabo1"])
+    test_card_hold._own(state, planets)
+    state.players["p3"].private.action_cards = ["sabo2"]
+    table = _windows_table(state, ("p1",))
+    table.apply(ActionCardPlay(player_id="p1", card_id=card))
+    assert table.state.held_play is not None
+    return table
+
+
+@pytest.mark.parametrize(
+    "build", [_pause_after_the_vote, _sabotage_hold], ids=["pause", "sabotage hold"]
+)
+def test_pass_open_windows_skips_an_eliminated_player(
+    build: Callable[[], simulate.Table],
+) -> None:
+    """Elimination takes a player out of ``players`` but not out of an open window. The one
+    human left makes the window wait for a person, and the eliminated one is listed first."""
+    table = build()
+    table.state = table.state.clone()
+    elimination.eliminate(table.state, table.registry, "p2")
+    window = table.state.held_play or table.state.reaction_pause
+    assert window is not None and "p2" not in table.state.players
+    assert [pid for pid in window.eligible if pid not in window.passed] == ["p2", "p3"]
+    assert reaction_window.ends_at(table.state, window) is None
+
+    assert simulate.pass_open_windows(table)
+
+    assert table.state.reaction_pause is None and table.state.held_play is None
 
 
 # --- T-0028: padded private dicts keep their value type; the table map follows the state -----
