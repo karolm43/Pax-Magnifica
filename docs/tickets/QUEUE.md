@@ -28,6 +28,9 @@ there is a current instruction.
   move to the Decisions panel (`docs/plans/reaction-windows.md` section 2b). The director settles the open points there and writes the ticket before T-0901, T-0890 and T-0891 start.
 - **T-0878 judged again 2026-12-24 (user)**: small corrections, `### Round 3` in the worktree copy (symbols in a row instead of a number, techs counted apart, "Any colour" symbols instead
   of the strip). Starts when the designer is done with Round 3 of T-0877.
+- **T-0877 accepted 2026-12-24 (user)**: Round 3 is liked, one small gap in the planet numbers is the last touch. Next for it: step 7 (tests), both reviews, QA, merge. Step 4 stays dropped.
+- **T-0904 goes early (user asked for it 2026-12-24)**: it starts as soon as the running designer rounds of T-0877 (tokens) and T-0878 (last touches, tests) are finished, in the
+  `ui-refactor` worktree on a commit of that state. It does not wait for the merge to `main`; still never beside another designer. T-0877 keeps to its tests, no more change of the flight files.
 - **Night of 2026-12-23 (user)**: the designer prepares T-0877 and then a first version of T-0878 in the worktree, not merged; the user judges both in
   the morning. T-0889 and everything after it waits for that yes. A ticket that fails two rework rounds gets one third round by Opus
   (`builder` on `claude-agent/opus#high`); if that fails too, it is `blocked` and the independent work goes on.
@@ -41,12 +44,12 @@ there is a current instruction.
 | 2 | T-0885, T-0886, T-0887, T-0894, T-0896, T-0899, T-0902: done; full pytest was red in 3 guards, T-0903 fixed them; second full run green (12742 passed) | after T-0902 is merged into the worktree: `### Round 2` and `### Round 3` of T-0877 and T-0878, only there, not merged |
 | 3 | T-0876, alone in `frontend/src`; T-0900 beside it; T-0901 after both | - |
 | 4 | T-0840, T-0888, T-0841, T-0884, T-0895, one after the other; T-0897 beside them once T-0840 and T-0900 are committed | T-0877 |
-| 5 | T-0889 as soon as T-0877 and T-0888 are committed; it goes before anything left of step 4 | T-0878 |
+| 5 | T-0889 as soon as T-0877 and T-0888 are committed; it goes before anything left of step 4 | T-0878, then T-0904 |
 | 6 | T-0890, T-0891, T-0892, T-0893 | T-0866 after T-0889, then T-0880, T-0882 |
 | 7 | T-0844; T-0830 step 3 after the long-games rule above is lifted | - |
 
 Friends play online only after T-0884, T-0895 and T-0844. The creator of a table keeps full host rights while the user is testing (user, 2026-12-23). Specs: `docs/plans/reaction-windows.md` (T-0885..T-0887, T-0890..T-0893),
-`docs/plans/promises-and-deals.md` (T-0888, T-0889, T-0866), `docs/plans/ui-refactor.md` (designer tickets), `docs/plans/online-beta.md` (T-0840, T-0841, T-0844, T-0884), `docs/plans/bot-architecture.md` (T-0896..T-0900).
+`docs/plans/promises-and-deals.md` (T-0888, T-0889, T-0866), `docs/plans/ui-refactor.md` (designer tickets), `docs/plans/online-beta.md` (T-0840, T-0841, T-0844, T-0884), `docs/plans/bot-architecture.md` (T-0896..T-0900), `docs/plans/battle-flight.md` (T-0904).
 
 ## Active Queue
 
@@ -74,6 +77,7 @@ Two tickets run side by side only when their files are disjoint.
 | T-0841 finished-games history (server-written) + lobby panel | builder | T-0840, T-0888 (one builder at a time) | `src/api/accounts.py`, `+src/api/game_records.py`, `+src/api/routers/records.py`, `src/api/tables.py`, `+tests/test_game_records.py`, `+frontend/src/domains/account/HistoryPanel.tsx` (+ test), `frontend/src/pages/LobbyPage.tsx` | open |
 | T-0884 seven server gaps closed before friends play online | builder | T-0840, T-0841, T-0894 | `src/api/{accounts,app,bundle,seats,lobby_draft,__main__}.py`, `src/api/routers/{accounts,audio,game,tables}.py`, `scripts/serve_public.ps1`, `docs/ONLINE_HOSTING.md`, `frontend/src/pages/LobbyPage.tsx`, `frontend/src/domains/game-shell/components/SpectatorPill*` + tests | open |
 | T-0895 second code review: slow client, seat links after a kick, request size, table deleted at its start, test situations stay original | builder | T-0884 | `src/api/{connection_manager,context,commits,state_service,app,seats,bug_reports}.py`, `src/api/routers/{tables,network,lab,bug_report}.py`, `+tests/test_request_limits.py` + tests | open |
+| T-0904 battle flight: ships with mass, thrusters, formations, attack runs behind the centre column, war sun through a new wormhole; one version, the user judges it running | designer | T-0877 **merged** (it changes the same flight files), T-0878; before T-0866, never beside another designer | `frontend/src/domains/battle/{patrols,manoeuvres,flightMath,flightDirector,fleetEntry,battleSound}*`, `BattleFleet*`, `BattleVolley*`, `BattleOverlay.module.css`, entrance timing of the faction looks there, `docs/ANIMATIONS.md`, `assets/extra/sfx/battle/SOURCES.md` + tests | open |
 | T-0878 technology screen in the new style, same functions, painted backdrop | designer | T-0877; backdrop delivered: `assets/extra/tech1.jpeg` | `frontend/src/domains/technology/**` (look), `frontend/src/ds/STYLE.md`, `frontend/e2e/**` selectors | open |
 | T-0889 portrait menu (message, trade, promise, boost), promise cards and proposals on screen | builder | T-0877, T-0888 (parallel with T-0878) | `GS/{Seats,PlayerMenu}*`, `frontend/src/state/appStore.ts`, `TC/{TransactionModal,useTurnActions}*`, `BHD/BoostsButton.tsx` (open state), `frontend/src/domains/chat/**`, `frontend/src/domains/player/components/{PromiseCard,PlayerCardShared}/**`, `frontend/src/api/{boardQueries,useBoardEditor}.ts` and one new request file beside them, `+frontend/e2e/promises.e2e.ts` | open |
 | T-0866 transaction rebuilt: partner from portrait cards, give / get table with small real cards, promises with a text | designer | T-0878, T-0889 | `TC/{TransactionModal,TradingTable,transactionItems}*`, `BHD/HandCard*`, `CouncilWindow.tsx`, `strategy/cards/Trade.tsx`, `offers/TransactionOfferPrompt*`, `frontend/src/domains/cards/**`, look of `PromiseCard/**` and of proposals in `frontend/src/domains/chat/**`, `frontend/src/domains/tutorial/targets.ts`, `+frontend/e2e/trades.e2e.ts` | open |
