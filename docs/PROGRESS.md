@@ -141,3 +141,11 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - Builder trial: Muse Ember 1.1 needed two rework rounds on both tickets. Its tests mirrored the implementation and hid the bugs; no endpoint failures. On T-0901 the reviews caught the `crisis` leak, the "auto" pool and raw outcome names (the orchestrator missed the leak while reading the code).
 - The backend needs a restart for both (new window facts payload; new engine modules and `game_epoch` on the app context). The user has not tried either in the running game.
 - Next: T-0910 (running), T-0904 step 9 (running).
+
+## 2026-12-24 - T-0910 Lie in Wait after Sabotage, Checks and Balances in the agenda only, cheaper automatic payments
+
+- Result (`37109679`): Lie in Wait plays without a choice and shows both hands only after the Sabotage window; a cancelled card shows nothing. Checks and Balances "Against" limits only the readying at the end of the agenda phase (once more after Executive Order) and leaves every other readying alone. Automatic payments for people and for bots follow the shared pick and lose as little as possible - also Nexus, Dynamo and the Custodians (planet-only and with trade goods, each the cheapest). Rider predictions show the outcome names, not numbers. `docs/rules/{R51,R53}.md`.
+- QA (orchestrator): 851 tests passed on the ticket's list; ruff and mypy on `src tests` clean. Not run: the full pytest suite (once after step 4).
+- Builder trial: Muse Ember 1.1 needed two rework rounds after the first build. Its first version read the private hands, which are empty in a projected state, and its test used the full state, so the bug was hidden; both reviews caught it. No endpoint failures. Older bugs found by the reviews are in the backlog of `docs/tickets/QUEUE.md`.
+- The backend needs a restart. The user has not tried it in the running game.
+- Next: T-0906 and T-0912 are running, T-0904 is still with the designer.
