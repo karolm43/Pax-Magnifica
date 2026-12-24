@@ -827,3 +827,12 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - QA (orchestrator): ticket list 438 passed; ruff and mypy on `src tests` clean; full pytest 12742 passed, 112 skipped, 0 failed (1505 s). Not run: Playwright.
 - Builder trial: Muse Ember 1.1 needed one rework round. Both Opus reviews found the same real bug: the simulated readying ran Checks and Balances and readied planets nobody had spent.
 - The backend needs a restart for the bot to pick it up. The Checks and Balances hook itself is in the backlog of `docs/tickets/QUEUE.md`.
+
+## 2026-12-24 - T-0876 no icons in text
+
+- Result (`560a19cc`): icons, emoji and arrows that stood in for words are gone from the whole game (messages, chips, hints, die results "7 to 6", backend option labels " to " instead of "->"); icon buttons, faction, unit and technology symbols, score token faces and achievement medals stay. In the lobby the word "Speaker" stands by the hex instead of a crown. Guard `frontend/src/styles/noPictograms.test.ts` also catches escaped characters (JS, HTML, CSS); rule in `frontend/src/ds/STYLE.md`.
+- Files: 148 files, mostly `frontend/src`; backend labels in `src/core/hooks/` and `src/core/offer_inputs.py`.
+- QA (orchestrator): pytest 358 passed; ruff and mypy on `src/core` clean; tsc and eslint clean; Vitest 4417 passed; build green; Playwright milty-draft 3 passed. Not run: the full pytest suite (runs at the end of step 3).
+- Builder trial: Muse Ember 1.1, three attempts and a closing list; it first removed too much (score token faces, medals), missed spots, and once deleted a CSS rule in use as "dead"; reviews caught all of it (first two rounds on Opus, the last on DeepSeek V4.1 Flash, to which reviews returned on 2026-12-24 by user decision).
+- Icons in the windows of T-0877 and T-0878 were left to those tickets (skipped list in the ticket). The backend needs a restart for the labels. The user has not tried it in the running game.
+- Next: T-0900 (in review), then T-0901.
