@@ -167,3 +167,11 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - Not checked: no Playwright run, Hide and Return was not tried by hand in the running game, and the war sun sound has not been listened to.
 - Known, in the backlog of `docs/tickets/QUEUE.md`: a volley that waits is lost when the window is hidden.
 - No backend change, so no restart is needed. Next: T-0906, T-0880.
+
+## 2026-12-24 - T-0906 a waiting reaction can be taken back, closed exploration cards resolve themselves
+
+- Result (`0004ca85`): a waiting reaction can be taken back before it is announced (`POST /reaction-pause/take-back`); the card is free at once, the play leaves every snapshot of the history, and to every other player keep, take back and nothing waiting look identical. A reopened window lasts at least 6 s (up to today's maximum). An exploration card without a choice resolves itself, and an exploration with nothing left to decide finishes itself. Every automatic reveal follows one condition (`exploration._nothing_owed`) and one resume point (`step_settle._resume_exploration`), waits for open offers and windows, and stops when the game is won. `docs/rules/{R46,R54}.md`.
+- Files: `src/core/{queued_plays,reaction_window,reaction_pause,game_state,exploration,step_settle,triggers,event_store,activity,card_hold,visibility}.py`, `src/api/{state_service,connection_manager,web_game,routers/reaction_pause}.py`, `frontend/src/entities/data/types.ts` (types only), `docs/rules/{R46,R54}.md`; new tests `tests/{test_exploration_resume,test_take_back_history}.py`, wider changes in `tests/test_queued_plays.py`, `tests/test_reaction_pacing.py`, `tests/test_exploration.py` and the exploration users across the suite; ticket.
+- QA (orchestrator): full pytest 13034 passed, 112 skipped, 4 xfailed; ruff and mypy on src and tests clean; frontend tsc clean. Not run: Playwright, the full Vitest (only a types file changed on the frontend).
+- The backend needs a restart. The user has not tried it in the running game.
+- Next: T-0914 merge, T-0913, T-0888.
