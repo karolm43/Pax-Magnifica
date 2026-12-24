@@ -836,3 +836,12 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - Builder trial: Muse Ember 1.1, three attempts and a closing list; it first removed too much (score token faces, medals), missed spots, and once deleted a CSS rule in use as "dead"; reviews caught all of it (first two rounds on Opus, the last on DeepSeek V4.1 Flash, to which reviews returned on 2026-12-24 by user decision).
 - Icons in the windows of T-0877 and T-0878 were left to those tickets (skipped list in the ticket). The backend needs a restart for the labels. The user has not tried it in the running game.
 - Next: T-0900 (in review), then T-0901.
+
+## 2026-12-24 - T-0900 faster simulated moves
+
+- Result (`56287890`): one simulated move of `greedy` costs about 4 to 5 times less CPU time with the same result (median 526.78 ms before; 105.68 ms in the builder's final bench, 128.38 ms in the orchestrator's on a machine loaded 27-50 %; goal was 3x). Two caches in `core/rules_hooks.py`, the hook index by point and `covered_components`, live in one epoch object that every registration replaces; a hook memo scope in `movement._auto_route`. No rule and no bot decision changes: 60 of 60 compared cases gave the identical order of moves.
+- Files: the ones in the commit (src/core/{rules_hooks,movement,reaction_pause}.py, src/arena/bench.py, tests/test_rules_hooks.py, tests/engine/{test_simulation_speed_parity,test_simulate}.py, docs/bot/{ARENA,PLAN}.md).
+- QA (orchestrator): pytest 1616 passed (ticket list, layer guard, PAX catalogue guard, variants, hook coverage); ruff and mypy on src tests clean; bench run. Full pytest suite: 12758 passed, 112 skipped, 0 failed (824 s). Not run: Playwright.
+- Builder trial: Muse Ember 1.1, two attempts and a closing list; attempt 1 had an index that was not safe with threads and six overlapping guards (found by the Opus reviews), attempt 2 is one simple mechanism; the DeepSeek reviews found a thread test that compared empty lists; the orchestrator's QA found 6 mypy errors in a new test.
+- The backend needs a restart.
+- Next: T-0840. T-0901 waits for the director's ticket on reactions in the Decisions panel. New ticket T-0905 (Nekro takes its 3 command tokens without the technology tree, user decision 2026-12-24).
