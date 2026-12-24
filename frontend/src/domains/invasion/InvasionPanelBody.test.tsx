@@ -836,18 +836,21 @@ describe("InvasionPanelBody", () => {
       screen.getAllByText(/Click a glowing planet on the map/),
     ).toHaveLength(1);
 
-    // Two map clicks stage two units on Horizon.
+    // Two map clicks stage two units on Horizon: the planet line carries the count on its
+    // remove-one button (T-0877 quick landing: units buttons, one line per planet, no summary text).
     act(() => mocks.mapPick?.onPick("horizon"));
     act(() => mocks.mapPick?.onPick("horizon"));
     expect(screen.getByRole("button", { name: /^Land 2 units$/ })).toBeEnabled();
-    expect(screen.getByText(/Horizon: 2× Spec Ops/)).toBeInTheDocument();
+    const stagedLine = screen.getByRole("button", { name: "Remove one Spec Ops from Horizon" });
+    expect(stagedLine).toHaveTextContent("2");
+    expect(stagedLine.closest("li")).toHaveTextContent(/Horizon/);
 
     // Remove-one unstages one unit.
-    fireEvent.click(
-      screen.getByRole("button", { name: "Remove one Spec Ops from Horizon" }),
-    );
+    fireEvent.click(stagedLine);
     expect(screen.getByRole("button", { name: /^Land 1 unit$/ })).toBeEnabled();
-    expect(screen.queryByText(/Horizon: 2×/)).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Remove one Spec Ops from Horizon" }),
+    ).toHaveTextContent("1");
 
     fireEvent.click(screen.getByRole("button", { name: /^Land 1 unit$/ }));
     await waitFor(() =>

@@ -46,11 +46,12 @@
   --z-invasion-overlay: 2800;
   --z-exploration-overlay: 2850;
   --z-battle-overlay: 2900;
-  /* Stacking context of the hand-keeping scenes (`ds/base.css` #ds-scene-portal-root,
+  /* Stacking context of the hand-keeping scenes that portal (`ds/base.css` #ds-scene-portal-root,
      `FullscreenWindow` with data-keeps-hand: battle and invasion): below the hand dock (3050)
-     so the hand stays visible and playable over a battle, above the map UI. Covering scenes
-     (relic reveal, exploration, setup) and modals/popovers stay in #ds-portal-root at
-     --z-app-modal. */
+     so the hand stays visible and playable over a battle, above the map UI. Production also
+     keeps the hand (T-0877) but does not portal: it stays in #root on --z-grant-window (2950),
+     below this layer. Covering scenes (relic reveal, exploration, setup) and modals/popovers
+     stay in #ds-portal-root at --z-app-modal. */
   --z-scene-portal: 3000;
   --z-bottom-dock: 3050;
   --z-hold-banner: 3070;

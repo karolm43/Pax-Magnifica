@@ -22,8 +22,10 @@ export const DECISION_ZONE = { "data-decision-zone": "" } as const;
 export const PHASE_WINDOW = { "data-phase-window": "", "data-decision-zone": "" } as const;
 
 /**
- * Okno pełnoekranowe, które NIE zwija doku ręki (walka, inwazja - decyzja użytkownika 2026-12-09):
- * ręka wygląda i działa tam jak w reszcie gry, więc karty akcji można zagrać w oknie walki.
+ * Okno pełnoekranowe, które NIE zwija doku ręki (walka i inwazja przez portal sceny
+ * `#ds-scene-portal-root`, produkcja stacjonarnie w `#root` na warstwie grantu - decyzja
+ * użytkownika 2026-12-09, produkcja T-0877): ręka wygląda i działa tam jak w reszcie gry,
+ * więc karty akcji można zagrać w oknie walki, a planety płacą za zamówienie w produkcji.
  * Rozwijane w JSX razem z `data-fullscreen-overlay`: `{...KEEPS_HAND}`.
  */
 export const KEEPS_HAND_ATTRIBUTE = "data-keeps-hand";
@@ -36,7 +38,11 @@ export const HAND_COVERING_OVERLAY_SELECTOR = `${FULLSCREEN_OVERLAY_SELECTOR}:no
 
 /** Czy w dokumencie jest element pasujący do selektora (śledzi montowanie i atrybuty). */
 export function useDomPresence(selector: string): boolean {
-  const [present, setPresent] = useState(false);
+  // The first read is right at mount (a dock mounting under an already-open battle starts
+  // folded); a battle opened later folds through the observer below, after its first frame.
+  const [present, setPresent] = useState(
+    () => typeof document !== "undefined" && document.querySelector(selector) !== null,
+  );
   useEffect(() => {
     const check = () => setPresent(document.querySelector(selector) !== null);
     check();
@@ -53,6 +59,7 @@ export function useDomPresence(selector: string): boolean {
         "data-phase-window",
         "data-fullscreen-overlay",
         "data-keeps-hand",
+        "data-folds-hand",
         "data-collapsed",
         "data-tutorial-id",
       ],

@@ -338,6 +338,37 @@ describe("TacticalActionWindow over the player areas", () => {
     expect(mocks.tacticalNextStep).toHaveBeenCalledTimes(1);
   });
 
+  it("in the docked quick landing, the disabled End action now carries its reason as a wrapper tooltip and aria-describedby", async () => {
+    mocks.step = "INVASION";
+    mocks.activeInvasion = { phase: "COMMIT" };
+    mocks.invasionView = { simple: true, source: "" };
+    const column = document.body.appendChild(document.createElement("div"));
+    act(() => setTacticalSlot(column));
+    try {
+      render(<TacticalActionWindow docked />);
+      await waitFor(() => expect(column).not.toBeEmptyDOMElement());
+      const end = within(column).getByRole("button", { name: "End action now" });
+      expect(end).toBeDisabled();
+      // And the callout line itself is suppressed in the docked quick landing (no lock paragraph).
+      expect(
+        Array.from(column.querySelectorAll("p")).some((p) => p.className.includes("lock")),
+      ).toBe(false);
+      // The callout line is suppressed in the docked quick landing, so the lock reason rides on
+      // the wrapper span's tooltip (a disabled button itself takes no hover title)...
+      const wrapper = end.parentElement!;
+      expect(wrapper).toHaveAttribute("title", "The invasion is in progress. Finish or skip it first.");
+      // ...and in the a11y tree as the button's description.
+      const describedBy = end.getAttribute("aria-describedby");
+      expect(describedBy).toBeTruthy();
+      expect(document.getElementById(describedBy!)).toHaveTextContent(
+        "The invasion is in progress. Finish or skip it first.",
+      );
+    } finally {
+      act(() => setTacticalSlot(null));
+      column.remove();
+    }
+  });
+
   it("does not mount the landing body from a stale cached simple view when no invasion is active", () => {
     mocks.step = "INVASION";
     mocks.activeInvasion = null;

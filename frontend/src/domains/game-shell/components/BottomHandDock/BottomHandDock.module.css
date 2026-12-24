@@ -839,11 +839,6 @@
   border-top: 1px solid var(--ds-h14);
 }
 
-.cardLockReason svg {
-  flex: none;
-  margin-top: 2px;
-}
-
 /* Podgląd karty: zagranie / odrzucenie klikiem (druga droga obok przeciągnięcia). */
 .cardActions {
   display: flex;

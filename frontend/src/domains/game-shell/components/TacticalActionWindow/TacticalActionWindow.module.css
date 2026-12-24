@@ -293,9 +293,14 @@
   gap: 6px;
 }
 
-/* Ends the whole action: kept apart from the steps. */
-.endAction {
+/* Ends the whole action: kept apart from the steps. The auto margin sits on the wrapper span
+   (the flex item): the disabled button inside keeps its lock reason as the span's tooltip. */
+.endActionWrap {
   margin-left: auto;
+  display: flex;
+}
+
+.endAction {
   color: var(--ds-ink-lo);
 }
 

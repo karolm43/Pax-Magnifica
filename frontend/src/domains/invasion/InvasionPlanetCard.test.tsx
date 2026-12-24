@@ -210,7 +210,12 @@ describe("InvasionOverlay.module.css layout contract (T-0498)", () => {
     expect(block(".sides")).toContain("grid-row: 3");
     expect(block(".foot")).toContain("grid-row: 4");
     expect(css).not.toContain("[data-landing-panel] .stage");
-    expect(block(".overlay")).toContain("max(var(--map-viewport-top, 0px), var(--banner-slot-h, 0px))");
+    // T-0877: the top clearance is the shared scene-shell rule (battle, invasion, production),
+    // and the frame reaches the lower edge instead of ending above the hand.
+    const shell = readFileSync(resolve(__dirname, "../../ds/FullscreenWindow.module.css"), "utf8");
+    expect(shell).toContain("max(var(--map-viewport-top, 0px), var(--banner-slot-h, 0px))");
+    expect(shell).toMatch(/\[data-keeps-hand\]\) \{[^}]*inset: max\(var\(--map-viewport-top[^}]*\) 0 0;/);
+    expect(block(".overlay")).not.toContain("--hand-dock-clear");
   });
 
   it("S2: reserves the full picker and action height even with just one defender", () => {

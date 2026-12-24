@@ -10,14 +10,7 @@ import {
 } from "react";
 import { useParams } from "react-router-dom";
 import cx from "clsx";
-import {
-  IconChevronRight,
-  IconChevronUp,
-  IconLayoutGrid,
-  IconPlanet,
-  IconPlayerPlayFilled,
-  IconTrash,
-} from "@tabler/icons-react";
+import { IconChevronRight, IconChevronUp } from "@tabler/icons-react";
 import { Box, Group, UnstyledButton } from "@/ds";
 import { DEFAULT_GAME_ID } from "@/config";
 import { useFactionColors } from "@/hooks/useFactionColors";
@@ -151,10 +144,7 @@ function TechFan({ player }: { player: PlayerData }) {
   ].filter((g) => g.ids.length > 0);
   if (groups.length === 0) {
     return (
-      <p className={styles.empty}>
-        <IconLayoutGrid size={14} aria-hidden="true" />
-        {EMPTY_COPY.techs}
-      </p>
+      <p className={styles.empty}>{EMPTY_COPY.techs}</p>
     );
   }
   return (
@@ -188,10 +178,7 @@ function PlanetFan({
   const pseudoPlanets = player.pseudoPlanets ?? [];
   if (planets.length === 0 && pseudoPlanets.length === 0) {
     return (
-      <p className={styles.empty}>
-        <IconPlanet size={14} aria-hidden="true" />
-        {EMPTY_COPY.planets}
-      </p>
+      <p className={styles.empty}>{EMPTY_COPY.planets}</p>
     );
   }
   const { regularPlanets, oceanPlanets } = filterPlanetsByOcean(planets);
@@ -716,7 +703,6 @@ export function BottomHandDock() {
           windows that stand above the hand stand above it too - never over their Confirm row. */}
       {mustDiscard > 0 && (
         <div className={styles.discardBanner} role="status">
-          <IconTrash size={14} aria-hidden="true" />
           <span>
             Hand limit {handLimit?.handLimit ?? 7}: drag {mustDiscard} action card
             {mustDiscard === 1 ? "" : "s"} onto the discard pile.
@@ -740,10 +726,7 @@ export function BottomHandDock() {
       {tab !== "techs" && tab !== "planets" && (
         <HandFan size={ids.length + shownPublics.length}>
           {ids.length === 0 && shownPublics.length === 0 ? (
-            <p className={styles.empty}>
-              <IconLayoutGrid size={14} aria-hidden="true" />
-              {EMPTY_COPY[tab]}
-            </p>
+            <p className={styles.empty}>{EMPTY_COPY[tab]}</p>
           ) : (
             ids.map((id, index) => {
               const relic = tab === "relics" ? relicPlayability?.[id] : undefined;
@@ -900,11 +883,6 @@ export function BottomHandDock() {
         }}
       >
         <span className={styles.dropLabel}>
-        {dragCard.discard ? (
-          <IconTrash size={18} aria-hidden="true" />
-        ) : (
-          <IconPlayerPlayFilled size={18} aria-hidden="true" />
-        )}
         <span>
           {dragCard.discard
             ? "Drop to discard"

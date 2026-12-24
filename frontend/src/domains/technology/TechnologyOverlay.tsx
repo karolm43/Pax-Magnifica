@@ -1,5 +1,6 @@
 import { AutoButton } from "@/shared/ui/AutoButton/AutoButton";
-import { useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { focusFirstFocusable } from "@/shared/ui/PillTray";
 import { createPortal } from "react-dom";
 import {
   IconArrowLeft,
@@ -241,6 +242,25 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
   const sceneBlocked = useBlockingSceneOpen();
   const gain = options.gain;
   const [hidden, setHidden] = useState(false);
+  const pill = useRef<HTMLButtonElement>(null);
+  const overlayRoot = useRef<HTMLDivElement>(null);
+  // Show board steps aside to the pill: keyboard focus lands on it (as in production, T-0877) -
+  // also when the pill only becomes visible once a blocking scene clears.
+  useEffect(() => {
+    if (hidden && !sceneBlocked) pill.current?.focus();
+  }, [hidden, sceneBlocked]);
+  // Reopening from the pill puts focus back in the scene (this shell is no Dialog: nothing
+  // restores it for us) - only on a real hide -> show, never on the first mount.
+  const wasHidden = useRef(false);
+  const reopenFocus = useRef(false);
+  useEffect(() => {
+    if (wasHidden.current && !hidden) reopenFocus.current = true;
+    wasHidden.current = hidden;
+    if (reopenFocus.current && !sceneBlocked && overlayRoot.current) {
+      reopenFocus.current = false;
+      if (!focusFirstFocusable(overlayRoot.current)) overlayRoot.current.focus();
+    }
+  }, [hidden, sceneBlocked]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [skips, setSkips] = useState<string[]>([]);
   const [payment, setPayment] = useState<{
@@ -390,6 +410,7 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
     return createPortal(
       <div hidden={sceneBlocked || undefined}>
         <button
+          ref={pill}
           type="button"
           className={buttonClass("primary", "lg", styles.returnPill)}
           onClick={() => setHidden(false)}
@@ -406,7 +427,7 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
 
   // Keep the research selection mounted under a blocking scene without trapping focus (T-0521).
   return createPortal(
-    <div hidden={sceneBlocked || undefined}>
+    <div ref={overlayRoot} tabIndex={-1} hidden={sceneBlocked || undefined}>
     <SceneShell
       className={styles.overlay}
       data-fullscreen-overlay=""

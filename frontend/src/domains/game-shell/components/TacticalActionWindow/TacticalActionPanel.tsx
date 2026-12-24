@@ -1,9 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import {
   IconArrowBackUp,
   IconArrowRight,
-  IconLock,
   IconMinimize,
   IconRocket,
   IconSwords,
@@ -101,6 +100,7 @@ export function TacticalActionPanel({
   onMinimize?: () => void;
   docked?: boolean;
 }) {
+  const endLockId = useId();
   const { tacticalNextStep, endTactical, battleStart, undoMove } = useBoardEditor();
   const invasionActions = useInvasionActions();
   const activateMode = useAppStore((s) => s.activateMode);
@@ -375,7 +375,7 @@ export function TacticalActionPanel({
         {/* The landing's own button says it: land, or land nothing. */}
         {callout && !(docked && simpleInvasion) && (
           <p className={styles.lock} role="status">
-            <IconLock size={13} aria-hidden="true" /> {callout}
+            {callout}
           </p>
         )}
         <div className={styles.footRow}>
@@ -413,20 +413,31 @@ export function TacticalActionPanel({
               </button>
             )}
           {!productionOwns && (
-            <button
-              type="button"
-              className={buttonClass("subtle", "xs", styles.endAction)}
-              disabled={busy || endLock !== null}
-              onClick={() =>
-                void run(async () => {
-                  await endTactical();
-                  flight.discard();
-                })
-              }
-              title={endLock ?? "End the tactical action now (skip the remaining steps)"}
-            >
-              End action now
-            </button>
+            // The reason stands on the wrapper span: a disabled button takes no hover title of
+            // its own, so without it the lock is unreadable (in the docked quick landing the
+            // callout line above is suppressed and this was the only place left). The hidden
+            // twin span gives the same words to a screen reader via aria-describedby.
+            <span className={styles.endActionWrap} title={endLock ?? "End the tactical action now (skip the remaining steps)"}>
+              <button
+                type="button"
+                className={buttonClass("subtle", "xs", styles.endAction)}
+                disabled={busy || endLock !== null}
+                aria-describedby={endLock !== null ? endLockId : undefined}
+                onClick={() =>
+                  void run(async () => {
+                    await endTactical();
+                    flight.discard();
+                  })
+                }
+              >
+                End action now
+              </button>
+              {endLock !== null && (
+                <span id={endLockId} hidden>
+                  {endLock}
+                </span>
+              )}
+            </span>
           )}
         </div>
         {showPrimary && !hidePrimary && (

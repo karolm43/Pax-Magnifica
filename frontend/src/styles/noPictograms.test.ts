@@ -40,14 +40,8 @@ const PICTOGRAM = new RegExp(
 const isPictogramCodePoint = (cp: number) =>
   RANGES.some(([lo, hi]) => cp >= lo && cp <= hi);
 
-/**
- * The one whole-file skip: the title emoji lives in a designer-owned file
- * (T-0877/T-0878). Every other designer file carries no pictogram characters
- * in text, so the scan covers them like the rest (attempt 2, T-0876).
- */
-const TICKET_EXCEPTIONS: Record<string, string> = {
-  "pages/GameMapPage.tsx": "T-0877/T-0878 designer rework owns this file",
-};
+/* No whole-file ticket exceptions remain (T-0877 attempt 2: the GameMapPage title
+   hourglass became words, so that file is scanned like every other). */
 
 /** Whole-file skips with a reason: data, not hand-written UI text. */
 const FILE_EXCEPTIONS: Record<string, string> = {
@@ -193,7 +187,6 @@ describe("no pictograms in text (T-0876)", () => {
     ({ rel }) =>
       !isOutOfScopePage(rel) &&
       !LORE_FILES.has(rel) &&
-      !(rel in TICKET_EXCEPTIONS) &&
       !(rel in FILE_EXCEPTIONS),
   );
 

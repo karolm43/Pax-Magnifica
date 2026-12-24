@@ -80,7 +80,7 @@
 .token[data-draggable] { cursor: grab; }
 .token > :is(small, b) { position: absolute; z-index: 1; left: 0; right: 0; text-align: center; line-height: 1; paint-order: stroke; -webkit-text-stroke: 3px color-mix(in srgb, var(--ds-black) 85%, transparent); pointer-events: none; }
 .token small { top: 13px; font: 600 13px/1 var(--ds-font-text); }
-.token b { top: 31px; font: 700 calc(27px + 5px * var(--low, 0))/1 var(--ds-font-text); transition: font-size var(--low-ms) var(--ds-ease-standard); }
+.token b { top: 31px; font: 700 calc(27px + 5px * var(--low, 0))/1 var(--ds-font-text); transition: font-size var(--low-ms) var(--ds-ease-standard); } /* font-floor-exempt: the 5px is a calc operand added to 27px, not a text size */
 .token[data-pool="Fleet"] small { top: auto; bottom: 12px; }
 .token[data-pool="Fleet"] b { top: auto; bottom: 30px; }
 @media (prefers-reduced-motion: reduce) { .tokens, .tokens > svg, .token :is(small, b) { transition: none; } }
