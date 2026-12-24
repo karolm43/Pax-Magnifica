@@ -24,6 +24,8 @@ there is a current instruction.
   When a ticket's prose and this file disagree about dependencies, this file wins.
 - **Screens judged 2026-12-24 (user)**: T-0877 and T-0878 are accepted with corrections. The corrections are `### Round 2` in the copies of the two tickets **in the worktree**;
   do not edit those two files in `main` before the merge. The first versions and Round 2 stay there until the user has looked again; then the remaining steps follow the order below.
+- **T-0877 judged again 2026-12-24 (user)**: Round 2 is liked; small corrections are `### Round 3` in the worktree copy, planet numbers = variant B. Its step 4 is dropped: reactions
+  move to the Decisions panel (`docs/plans/reaction-windows.md` section 2b). The director settles the open points there and writes the ticket before T-0901, T-0890 and T-0891 start.
 - **Night of 2026-12-23 (user)**: the designer prepares T-0877 and then a first version of T-0878 in the worktree, not merged; the user judges both in
   the morning. T-0889 and everything after it waits for that yes. A ticket that fails two rework rounds gets one third round by Opus
   (`builder` on `claude-agent/opus#high`); if that fails too, it is `blocked` and the independent work goes on.
@@ -34,7 +36,7 @@ there is a current instruction.
 | Step | Builder | Designer |
 |---|---|---|
 | 1 | T-0881: done | - |
-| 2 | T-0885, T-0886, T-0887, T-0894, T-0896, T-0899, T-0902: done; now the full pytest of this step | after T-0902 is merged into the worktree: `### Round 2` of T-0877 and T-0878, only there, not merged |
+| 2 | T-0885, T-0886, T-0887, T-0894, T-0896, T-0899, T-0902: done; full pytest was red in 3 guards, T-0903 fixed them; second full run pending | after T-0902 is merged into the worktree: `### Round 2` of T-0877 and T-0878, only there, not merged |
 | 3 | T-0876, alone in `frontend/src`; T-0900 beside it; T-0901 after both | - |
 | 4 | T-0840, T-0888, T-0841, T-0884, T-0895, one after the other; T-0897 beside them once T-0840 and T-0900 are committed | T-0877 |
 | 5 | T-0889 as soon as T-0877 and T-0888 are committed; it goes before anything left of step 4 | T-0878 |
@@ -58,6 +60,7 @@ Two tickets run side by side only when their files are disjoint.
 | T-0894 own quiet interface sounds, one sound per action; old synth and sound sets removed | builder | T-0881, T-0885 (parallel with T-0886, T-0887) | `assets/extra/sfx/ui/**`, `frontend/src/shared/audio/**`, `frontend/src/domains/battle/battleSound*`, `frontend/src/pages/DevSoundsPage*`, `frontend/src/ds/{overlays.tsx,buttonClass.ts}`, `GS/{StrategyPick,Wheel}*`, `frontend/src/domains/map/components/ActivationConfirm*`, `TechnologyOverlay.tsx`, `RelicRevealWatcher.tsx`, `councilMotion.tsx`, `AbilityPrompts.tsx` (sound calls only), `src/api/routers/audio.py`, `scripts/{ui_sounds,render_ui_sounds}.py` + tests | done (backend restart needed; the user has not heard it yet) |
 | T-0896 moves missing from the bot's list: votes, cargo, retreat, secondary after Perfect Synthesis; `greedy` tested on positions with an obvious move | builder | T-0885 (parallel with T-0886, T-0887, T-0894) | `src/engine/{legal,legal_tactical,legal_strategy}.py`, `src/core/strategic_action.py`, `tests/engine/{test_legal_choices,test_legal_windows}.py`, `+tests/engine/test_greedy_positions.py`, `tests/test_strategic_action.py` | done (backend restart needed) |
 | T-0902 Auto pays without waste (production, research, objectives); the technology view knows every symbol you have | builder | T-0899 (parallel with T-0886) | `docs/rules/R33.md`, `src/core/{payment,production,objective_payment}.py`, `src/core/strategy_cards/technology.py`, `+frontend/src/utils/pickPlanets*`, `frontend/src/domains/production/productionMath*`, `frontend/src/domains/technology/techModel*`, `tests/{test_production,test_objective_progress}.py`, `tests/factions/test_yin.py` | done (backend restart needed; the user has not looked at it yet) |
+| T-0903 three architecture guards red after step 2: bot seat, exhausted planets, Activity vocabulary | builder | T-0885, T-0887, T-0899 | `src/core/{bot_seat,player_undo,exhaust}.py`, `src/engine/algorithms/greedy.py`, `tests/{test_activity_contract,test_bot_seat}.py`, `tests/engine/test_greedy.py` | done (backend restart needed) |
 | T-0876 no icons, emoji or arrows in text, whole game + guard | builder | T-0886, T-0887, T-0894, T-0902; no other frontend ticket beside it | `frontend/src/**` (icons in text only), `src/core/offer_inputs.py`, `src/core/hooks/{card_labels,card_previews}.py`, `src/core/hooks/factions/ralnel.py` + their tests, `+frontend/src/styles/noPictograms.test.ts`, `frontend/src/ds/STYLE.md` | open |
 | T-0877 big scenes with the same hand: battle, invasion, large production, quick landing; reaction window; top bar with the best use of the planets (T-0883 merged) | designer | T-0876, T-0901 | `frontend/src/domains/{battle,invasion,production}/**` (look and layout), `BHD/**`, `TacticalActionWindow/**`, `GS/**`, `frontend/src/ds/FullscreenWindow*`, `frontend/e2e/**` selectors, `docs/UI_DECISIONS.md` (a), (h), `frontend/src/ds/STYLE.md` | open |
 | T-0899 `greedy` judges fights, an open home, votes, production and command tokens better; all positions of T-0896 pass | builder | T-0896 (parallel with T-0876; never beside T-0840) | `src/engine/{evaluate,simulate,compute}.py`, `src/engine/algorithms/greedy.py`, `assets/config/engine_config.json`, `docs/rules/R65.md`, `tests/engine/{test_greedy,test_greedy_positions,test_simulate}.py`, `tests/test_engine_evaluate.py` | done (backend restart needed) |
@@ -85,6 +88,9 @@ Two tickets run side by side only when their files are disjoint.
 
 Ideas without a ticket: date - what - who asked.
 
+- 2026-12-24 - Possible bug, official Checks and Balances "Against", needs a ticket and a check of the ruling (`C_agendas.md`): `_checks_ready` (`src/core/hooks/agendas_laws.py:223`)
+  answers every "planets readied" event, of any player and in any phase. After Executive Order its effect may wait until the next agenda phase, so a ready from
+  Diplomacy could set it off early. Read in the code only, not reproduced - reviews of T-0903.
 - 2026-12-24 - Leftovers of the T-0902 reviews, needs a ticket: five more pickers still pay largest first and can waste planets (`src/core/offer_inputs.py:789`, `:946`,
   `src/core/expeditions.py:156`, `src/engine/legal_strategy.py:346`, `legal_tactical.py:1239`; bot choices change, own engine tests), and `mixed_spend_plan`
   (`src/core/objective_progress.py:685`) ignores the surplus. With Psychoarchaeology the second research marks planets of the first one as not usable

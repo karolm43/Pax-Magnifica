@@ -52,6 +52,27 @@ Visible at once, without a click, in every reaction window including Sabotage:
 4. The last 3 important events, without passes and technical entries.
 5. After the window closes: a non-blocking notice of about 4 s with the result.
 
+### 2b. Reactions move to the Decisions panel (user, 2026-12-24; not a ticket yet)
+
+After seeing the window over a battle in the running game (T-0877 Round 2: it takes almost half of the screen and squeezes the battle under it).
+Replaces the layout of section 2 and the fixed slot at the top (user decision of 2026-12-09, `AGENTS.md` "Window layout").
+
+Decided by the user:
+
+1. Everywhere: map, battle, invasion, agenda and Sabotage. The large window at the top goes away.
+2. A reaction is a decision in the existing Decisions panel, which already shows above everything. No scene shrinks or moves because of it.
+3. Several playable cards are asked one after another: one card at a time, after Skip the next one.
+4. Visible without hovering: the sentence of what happened, and "If you pass". The full card text on hover. The last 3 events are not repeated there, they are in Activity.
+
+Open, for the director to settle before the ticket:
+
+- Order of the cards, and whether there is a way to pass on all of them at once.
+- Network: Skip on one card must reveal nothing; the pass reaches the server once, after the last card. What the panel shows a player without a playable card, who can still
+  bluff with "More time" (section 1).
+- Where "Pass this combat", "Ask me only when it concerns me", "More time" and Hold go; dragging the card from the hand stays.
+- The rule that the panel folds to its pill while another decision window is open (`AGENTS.md`) cannot hold for a reaction during a battle.
+- Touches: T-0877 step 4 (replaced by this), T-0901 (the sentence of Sabotage), T-0890, T-0891 (their windows).
+
 ### 3. Sustain Damage windows
 
 1. Every "Sustain now" opens its own window, also the second one of the same player in the same round.

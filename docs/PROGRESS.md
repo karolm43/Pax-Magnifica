@@ -811,3 +811,11 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - Builder trial: both tickets were started by Muse Ember 1.1, failed its rework rounds and were finished by Opus (the tickets label T-0886 attempts 4 and 5 and T-0899 attempt 5 Opus; the handoff records Muse's three failed attempts on T-0899). User decision 2026-12-24: the builder stays Muse Ember and both reviews run on Opus. T-0886's review leftovers are step 6 of T-0901.
 - The backend needs a restart for both (new `facts` / `lastWindowResult` payload and state fields; the live bot reads the weights at process start). The user has not tried either in the running game.
 - Next: T-0902, then the full pytest run of queue step 2.
+
+## 2026-12-24 - T-0902 auto payment wastes less
+
+- Result (`93495309`): Auto in production, research, objectives, Leadership and paid exploration (PAX Preservation of Historical Sites) exhausts the planets that lose the least - cost 4 from 3, 3, 2, 2, 1 loses nothing. Trade goods pay only what the planets cannot cover, and with a trade good worth 2 (Mirror Computing) no planet is spent for nothing. One shared `core/payment.pick_payment` with a front end mirror `utils/pickPlanets.ts`; the research view sends `symbol_sources` (technologies, specialty planets, Brother Omar, the PAX Quantumcore), not shown yet (T-0878).
+- Files: `docs/rules/{R30,R33,R51}.md`; `src/core/{payment,production,objective_payment,exploration,strategy_cards/technology}.py`; `frontend/src/utils/pickPlanets.ts` (new) + test, `ProductionPanelBody.test.tsx`; ticket.
+- QA (orchestrator, once): pytest 589 passed (the ticket's list plus `test_pax_agendas_4`, `test_relics`, `test_offer_inputs_structure`, `test_rulings_mentak`); ruff and mypy on `src tests` clean; tsc and eslint clean; Vitest 331 passed. Not run: Playwright, the full pytest suite of queue step 2 (in progress, no result yet).
+- Builder trial: Muse Ember 1.1 built it in one rework round plus a small finish; the Opus review found one real bug (a planet spent for nothing with a trade good worth 2). Leftovers are in the backlog of `docs/tickets/QUEUE.md`: the other largest-first pickers, `mixed_spend_plan`, Psychoarchaeology in the second research.
+- The backend needs a restart (`payment.pick_payment`, `symbol_sources`). The user has not yet tried it in the running game.
