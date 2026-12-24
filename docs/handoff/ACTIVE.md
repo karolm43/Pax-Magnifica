@@ -1,33 +1,25 @@
+# Active handoff — 2026-12-24 morning
+
 ## State
-The queue was cleaned up on 2026-12-23 with the user's yes: `docs/tickets/QUEUE.md` holds open work only, with one order and the standing rules (models, worktree,
-running game). T-0875 is committed. T-0881 is built and waits for both reviews and the commit; its changes in `frontend/src`, `src/core/activity.py` and tests are uncommitted.
+Night block done; nothing running. T-0885, T-0887, T-0894, T-0896 are committed (`cb5ac74d`, `9e20aab1`, `5e5e591b`, `96fcbd94`), none tried by the user, backend restart needed. T-0886 and T-0899 are blocked on the user's answer; their blocked-commit entries are docs-only (`3d0e331b`, `f2ecf749`).
 
 ## Done
-- Closed without a build: T-0149..T-0152 (merged into the parked T-0148), T-0250, T-0264, T-0278 (trailer stopped), T-0854 (sounds rejected), T-0838 (merged into T-0882), T-0883 (merged into T-0877).
-- New tickets T-0884..T-0893: server gaps, reaction windows, Hold and Undo, promises and private deals, boosts, The Crown of Thalnos, Heart of Ixth.
-- Specs agreed with the user and checked against the rulings: `docs/plans/reaction-windows.md`, `docs/plans/promises-and-deals.md`.
+- Committed: T-0885, T-0887, T-0894, T-0896 (see hashes above); PROGRESS `12fde5e6`.
+- T-0877 first version + T-0878 first version ready UNCOMMITTED in worktree `..\pax-game-screen-proto` (branch `ui-refactor`), not merged; backup patch `C:\Users\Karol\AppData\Local\Temp\opencode\t0877\snapshot`.
 
-## Next
-1. Commit the director's documents first, separately from T-0881: everything changed or new under `docs/` except `docs/tickets/T-0881-end-of-turn-wording.md`. `1808ca26` took a half-written
-   `QUEUE.md` (two `@@` placeholder rows, tickets that are not in git yet); the working copy is the correct one, do not restore the file from git.
-   Then T-0881: reviews, commit.
-2. T-0885, then T-0886 beside T-0887. Then T-0876 alone. The rest: "Order" in `docs/tickets/QUEUE.md`.
-3. Waits for the user: a fresh yes for T-0830 step 3 (after T-0892); hosting with the real Tailscale (T-0842 step 5, `bash scripts/setup_online_wizard.sh`), not urgent.
+## Blocked — ask the user
+- T-0886 (`docs/tickets/T-0886-reaction-window-information.md` `## Question`): Ghost Squad sentence can name a foreign planet. Code UNCOMMITTED in main checkout.
+- T-0899 (`docs/tickets/T-0899-greedy-judges-positions-better.md` `## Question`): one guard for an eliminated player in an open window (`pass_open_windows`, same as `reaction_window._people`); code review APPROVE, ponytail CHANGES_REQUESTED. Code UNCOMMITTED in main checkout.
+- T-0899 code: `src/engine/{evaluate,simulate,compute}.py`, `src/engine/algorithms/greedy.py`, `assets/config/engine_config.json`, `docs/rules/R65.md`, `tests/engine/test_{greedy,greedy_positions,simulate}.py`, `tests/test_engine_evaluate.py`. Everything else modified in the checkout is T-0886. Never stage them together.
+- Tell the user: orchestrator decision in T-0899 — danger at home counts only for the deciding seat, not rivals (departs from the ticket; ⚠️ ASSUMPTION in R65 65.8).
 
-## Decisions
-- Reaction windows: solo has no timer; network closes at one secret random moment (4-20 s, in combat at most 10 s). Nothing may show whether a player has a card.
-- Director's consequences of that, written into T-0885: the host's window-length settings and Quick windows disappear, and a missed window gives no AFK strike.
-- Promises are remembered and never enforced; private ones are readable by the two players only. Discord and voice chat: not now.
-- The user's live game runs on :8000 / :5173 (`saves/game-20261223-161055.db`): do not touch it, say when a restart is needed.
-- Worktree `C:\Users\Karol\Desktop\pax-game-screen-proto`: `scripts/ui_refactor_dev.mjs` is uncommitted on purpose; no reset, no stash. Scenes run from it (5283 and 5285 opened by the user;
-  5284, 5288, 5289, 5291 from designer rounds): ask before closing one.
+## After a yes
+- T-0899: Opus session `ses_d5a5bd117ffefkn2VKiH8cfgUY` — guard + test; ponytail review `ses_d5a9ceb49ffeJQRtHaiAHdqmj8`; orchestrator QA once (not yet run for Attempt 4); commit; PROGRESS entry.
+- T-0886: Opus session `ses_d5ac6b14fffeg1opITbFYPcI2k` — only the Ghost Squad sentence + a test on a landing on two planets; both reviews; QA; commit. Follow-up ticket for all announced targets + test gap if the user agrees.
+- Design: user judges T-0877/T-0878 in the running game first. Start `node scripts/ui_refactor_dev.mjs <save> --reset --port=<free>` with saves `sbattle`, `sground`, `sinvasion`, `squick`, `sproduction`, `sgrant`, `tfirst`, `tsecond`, `tother` (worktree). User must pick planet numbers A or B (menu, top right). Open: T-0877 step 4 (reaction window, waits for T-0886) and step 7; T-0878 step 4. Designer session `ses_d5aac37f5ffeX3Z85vXBEuQWt6`.
+- Full pytest of step 2 NOT run yet; run once T-0886 and T-0899 are committed. T-0876, T-0900 and all later tickets wait for these two or the user's yes on the screens.
 
-## Open questions
-- Visual baselines (`npm run e2e:visual`) are not approved again since the new game screen; best after the designer tickets.
-- Should required offers come first in the Decisions column? (`QUEUE.md` Backlog)
-
-## Files
-docs/tickets/QUEUE.md
-docs/plans/reaction-windows.md
-docs/plans/promises-and-deals.md
-docs/plans/ui-refactor.md
+## Decisions / notes
+- Muse Ember trial: T-0899 failed three attempts (each fixed most findings, missed the solo reaction pause, tests could not show it); no verdict given to the user yet. Details: `C:\Users\Karol\AppData\Local\Temp\opencode\builder-trial\notes.md`.
+- Two `fx...Views` tests fail to load ONLY in the worktree: `frontend/scripts/fx-sheets.mjs` has CRLF after the shebang there; they pass in main checkout.
+- Servers on ports 5283, 5284, 5288, 5289, 5291 running since daytime 2026-12-23, starter unknown — ask before stopping.
