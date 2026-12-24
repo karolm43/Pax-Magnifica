@@ -70,6 +70,16 @@ vi.mock("@/hooks/useFactionColors", () => ({
 vi.mock("@/shared/ui/PlayerTag", () => ({
   PlayerTag: ({ playerId }: { playerId: string }) => h("span", null, playerId),
 }));
+vi.mock("@/api/useBoardEditor", () => ({
+  useActivityFeed: () => ({ data: { entries: [], players: {}, current_seq: null } }),
+}));
+vi.mock("@/domains/game-shell/components/ActivityPanel/useActivityContext", () => ({
+  useActivityContext: () => ({
+    players: {},
+    systemName: (pos: string) => pos,
+    systemHint: () => "",
+  }),
+}));
 vi.mock("@/shared/ui/DecisionFrame", () => ({
   DecisionFrame: ({
     title,
@@ -165,6 +175,23 @@ const heldFixture = (over: Partial<HeldPlayData> = {}): HeldPlayData => ({
 
 const upgradeRows = () =>
   build({ viewerId: "p1", actions: { upgrade1: card("upgrade1", true, true) } });
+
+describe("reactionPlayables catalogue texts (T-0886)", () => {
+  it("rows carry the full text of the card, the note and the component", () => {
+    const { rows } = build({
+      actions: { sabo1: card("sabo1", true, true) },
+      notes: { note1: note("note1", true, true) },
+      components: [component({ text: "Use Berekar." })],
+      textOfCard: (id) => `Card text ${id}`,
+      textOfNote: (id) => `Note text ${id}`,
+    });
+    expect(rows.map((r) => [r.name, r.text])).toEqual([
+      ["Sabotage", "Card text sabo1"],
+      ["Trade Accord", "Note text note1"],
+      ["Berekar Berekon", "Use Berekar."],
+    ]);
+  });
+});
 
 describe("reactionPlayables (T-0423)", () => {
   it("merges a ready card, a ready note and an own component into labelled rows", () => {

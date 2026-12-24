@@ -45,6 +45,8 @@ export type ReactionPlayableRow = {
   kind: ReactionPlayableKind;
   /** Card/note id for `kind` "card"/"note" (the hand tab it lives on is in `tab`). */
   id: string;
+  /** Full catalogue text of the card/note/component (T-0886: the banner shows it unread). */
+  text?: string;
   tab?: "actions" | "notes";
   /** The available-now row for `kind` "component" (opens its use modal). */
   component?: ReactionComponent;
@@ -65,6 +67,9 @@ export type ReactionPlayablesInput = {
   dismissedKeys?: readonly string[] | null;
   nameOfCard?: (cardId: string) => string | undefined;
   nameOfNote?: (noteId: string) => string | undefined;
+  /** Catalogue texts for `kind` "card"/"note" rows (T-0886); components carry their own. */
+  textOfCard?: (cardId: string) => string | undefined;
+  textOfNote?: (noteId: string) => string | undefined;
   /** Same opener as dropping the card on the play zone. */
   onPlayCard: (tab: "actions" | "notes", id: string) => void;
   /** Opens the faction-component use modal for the row. */
@@ -95,6 +100,9 @@ export function reactionPlayables(input: ReactionPlayablesInput): ReactionPlayab
       name,
       kind: ready.tab === "notes" ? "note" : "card",
       id: ready.id,
+      text:
+        (ready.tab === "notes" ? input.textOfNote?.(ready.id) : input.textOfCard?.(ready.id)) ??
+        "",
       tab: ready.tab,
       onPlay: () => onPlayCard(ready.tab, ready.id),
     });
@@ -112,6 +120,7 @@ export function reactionPlayables(input: ReactionPlayablesInput): ReactionPlayab
       name: component.name,
       kind: "component",
       id: component.component_id,
+      text: component.text ?? "",
       component,
       onPlay: () => onUseComponent(component),
     });

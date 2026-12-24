@@ -9,7 +9,13 @@ const AUTO_DISMISS_MS = 6000;
 /** Czas trwania animacji fade-out przed odmontowaniem (ms) — zgodny z CSS. */
 const FADE_OUT_MS = 320;
 
-type Shown = { kind: "error" | "info"; title: string; body: string };
+type Shown = {
+  kind: "error" | "info";
+  title: string;
+  body: string;
+  /** Window-result notices (ttlMs set): the box lets map clicks through. */
+  clickThrough?: boolean;
+};
 
 /**
  * PANEL KOMUNIKATÓW — osobny box PRZYPIĘTY u GÓRY ekranu. Pokazuje WYŁĄCZNIE komunikaty
@@ -59,8 +65,11 @@ export function PhaseNoticePanel() {
       kind: notice.kind,
       title: notice.kind === "error" ? "Action not allowed" : "Notice",
       body: notice.text,
+      clickThrough: notice.ttlMs !== undefined,
     });
-    autoTimer.current = window.setTimeout(beginClose, AUTO_DISMISS_MS);
+    // Only a notice carrying ttlMs (the reaction-window result, spec 2.5)
+    // dismisses sooner; every other notice keeps the default timer.
+    autoTimer.current = window.setTimeout(beginClose, notice.ttlMs ?? AUTO_DISMISS_MS);
     // Czyścimy w store, by ten sam tekst mógł pojawić się ponownie przy kolejnej
     // odrzuconej akcji (inaczej identyczny notice nie wyzwoliłby efektu).
     const storeClear = window.setTimeout(() => clearNotice(), 80);
@@ -91,7 +100,11 @@ export function PhaseNoticePanel() {
       data-closing={closing || undefined}
       style={{ "--accent": accent } as React.CSSProperties}
     >
-      <div className={styles.panel} data-kind={shown.kind}>
+      <div
+        className={styles.panel}
+        data-kind={shown.kind}
+        style={shown.clickThrough ? { pointerEvents: "none" } : undefined}
+      >
         <span className={styles.icon} aria-hidden="true">
           {isError ? (
             <IconAlertTriangle size={20} />
@@ -106,6 +119,7 @@ export function PhaseNoticePanel() {
         <button
           type="button"
           className={styles.close}
+          style={shown.clickThrough ? { pointerEvents: "auto" } : undefined}
           onClick={beginClose}
           aria-label="Dismiss message"
           title="Dismiss"

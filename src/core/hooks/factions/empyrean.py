@@ -845,7 +845,7 @@ def watcher(
         raise ValueError("Choose a Watcher in or adjacent to a system with that player's units.")
     unit_ops.remove_units(state, state.systems[position], zone, player_id, "mech", 1,
                           UnitCause.REMOVED)
-    card_hold.cancel_by_component(state)
+    card_hold.cancel_by_component(state, player_id)
     ability_notes.note(state, player_id, f"units:{MECH}", "action card cancelled",
                        position=position, planet=None if zone == _SPACE else zone, victim=rival)
 

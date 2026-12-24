@@ -56,7 +56,7 @@ declare_reaction(
 
 
 def _cancel(
-    state: GameState, _registry: StaticDataRegistry, _player_id: str, _params: Mapping[str, Any]
+    state: GameState, _registry: StaticDataRegistry, player_id: str, _params: Mapping[str, Any]
 ) -> None:
     """Anuluje czekającą kartę (``card_hold.cancel_in_place``).
 
@@ -64,7 +64,7 @@ def _cancel(
     akcji, np. Fleet Logistics, pierwsza zostaje, więc turę można po prostu zakończyć).
     """
     held = state.held_play
-    card_hold.cancel_in_place(state)
+    card_hold.cancel_in_place(state, player_id)
     if held is not None and held.is_action:
         action_budget.unregister_action(state, held.player_id)
 

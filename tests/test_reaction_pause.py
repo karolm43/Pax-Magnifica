@@ -40,9 +40,11 @@ from src.core.game_state import (
     SystemState,
     TacticalStep,
     TurnEndWindow,
+    WindowFacts,
 )
 from src.core.hex_grid import HexGrid
 from src.core.invasion import BombardAssignment
+from src.core.neutral import NEUTRAL_PLAYER_ID
 from src.core.registry import StaticDataRegistry
 from tests.test_hold_rewind import _action_state
 from tests.test_reactions_agenda import DIRECTIVE, LAW, _revealed, _state
@@ -2180,3 +2182,357 @@ def test_would_pause_stay_zgadza_sie_dla_drugiego_okna(
 ) -> None:
     state = _two_window_state(registry, monkeypatch)
     assert reaction_pause.would_pause_stay(state, registry) is True
+
+
+# --- T-0886: public window facts, close result, privacy ---------------------
+
+
+def test_fakty_okna_agendy_niosa_mowce_i_agende(registry: StaticDataRegistry) -> None:
+    """Agenda pause facts: the speaker (actor) and the revealed agenda (card)."""
+    state = _agenda(registry)
+    reaction_pause.sync(state, registry, now=100.0)
+    pause = state.reaction_pause
+    assert pause is not None and pause.facts is not None
+    assert pause.facts.actor == pause.subject
+    assert pause.facts.card
+
+
+def test_fakty_po_rzucie_walki_obie_strony_i_trafienia(registry: StaticDataRegistry) -> None:
+    """Combat-roll pause facts name both sides, the system and each side's hits."""
+    _bind(_combat_grid())
+    state = _ground_roll_state(registry)
+    combat = state.active_combat
+    assert combat is not None
+    combat.pending_hits = {"p1": 0, "p2": 1}
+    reaction_pause.sync(state, registry, now=100.0)
+    pause = state.reaction_pause
+    assert pause is not None and pause.facts is not None
+    facts = pause.facts
+    assert {facts.attacker, facts.defender} == {"p1", "p2"}
+    assert facts.system == combat.position
+    assert facts.hits_by == {
+        pid: combat.pending_hits[pid] for pid in ("p1", "p2") if pid in combat.pending_hits
+    }
+    assert facts.hits_by  # the roll produced hits to assign
+
+
+def test_fakty_sustain_nazwa_statek_system(registry: StaticDataRegistry) -> None:
+    """Sustain facts: the ship type, the system and how many hits are left to assign."""
+    from src.core.game_events import GameEvent, Moment
+
+    _bind(_combat_grid())
+    state = _ground_roll_state(registry)
+    combat = state.active_combat
+    assert combat is not None
+    combat.sustained_ships = [{"player": "p1", "base_type": "cruiser", "count": 3}]
+    combat.pending_hits = {"p1": 2, "p2": 0}
+    window = reaction_cards.OpenWindow(
+        GameEvent.UNIT_SUSTAIN_DAMAGE,
+        Moment.AFTER,
+        {
+            "player": "p1",
+            "base_type": "cruiser",
+            "position": combat.position,
+            "attacker": combat.attacker,
+            "defender": combat.defender,
+        },
+    )
+    facts = reaction_pause.window_facts(state, window, registry)
+    assert facts.actor == "p1"
+    assert facts.units == ["cruiser"]
+    assert facts.system == combat.position
+    # Real pending hits to assign - not the sustained-ship count.
+    assert facts.hits_left == 2
+    combat.pending_hits = {}
+    unknown = reaction_pause.window_facts(state, window, registry)
+    assert unknown.hits_left is None  # unknown: the banner leaves the part out
+
+
+def test_fakty_planeta_nazwa_technologia_nieprzed(registry: StaticDataRegistry) -> None:
+    """Planet facts are catalogue names; a not-yet-researched technology is never named."""
+    from src.core.game_events import GameEvent, Moment
+
+    state = _agenda(registry)
+    window = reaction_cards.OpenWindow(
+        GameEvent.TACTICAL_ACTION,
+        Moment.END,
+        {"player": "p1", "planet": "abaddon", "technology": "future_tech"},
+    )
+    facts = reaction_pause.window_facts(state, window, registry)
+    assert facts.planet == "Abaddon"
+    assert facts.card is None  # technology to be researched is not announced
+    researched = reaction_pause.window_facts(
+        state,
+        reaction_cards.OpenWindow(
+            GameEvent.TECHNOLOGY_RESEARCH,
+            Moment.AFTER,
+            {"player": "p1", "technology": "future_tech"},
+        ),
+        registry,
+    )
+    assert researched.card == "future_tech"  # already researched: public
+
+
+def test_fakty_ladowania_planeta_tylko_gdy_jedna(registry: StaticDataRegistry) -> None:
+    """The "units committed" pause names the planet of a single landing; a landing on two
+    planets names only the system."""
+    grid = _invasion_grid()
+    _bind(grid)
+
+    def facts(*planets: str) -> tuple[str | None, str | None]:
+        state = _begin(
+            _inv_state(
+                {"p1": {"cruiser": 1, "infantry": 2}},
+                {_PL1: {"p2": {"infantry": 1}}, _PL2: {"p2": {"infantry": 1}}},
+                {_PL1: "p2", _PL2: "p2"},
+            ),
+            grid, registry,
+        )
+        _inv_hand(state, "p2", "parley")
+        landed = invasion.commit_ground_forces(
+            state, registry, {p: {"infantry": 1} for p in planets}
+        )
+        reaction_pause.sync(landed, registry, now=100.0)
+        pause = landed.reaction_pause
+        assert pause is not None and pause.facts is not None
+        return pause.facts.system, pause.facts.planet
+
+    assert facts(_PL1) == ("000", registry.planets[_PL1].name)
+    assert facts(_PL1, _PL2) == ("000", None)
+
+
+def test_fakty_trafienia_poza_walka_obrona_nalezy_do_celu(registry: StaticDataRegistry) -> None:
+    """Point 3: Space Cannon Defense hits-to-assign belong to the target
+    (attacker), with the count from ``defense_pending`` - never the roller,
+    never a default 0."""
+    from src.core.game_events import GameEvent, Moment
+    from src.core.game_state import InvasionState
+
+    state = _agenda(registry)
+    state.systems["101"] = SystemState(position="101", system_id="18")
+    state.invasion = InvasionState(
+        position="101", attacker="p1", defense_pending={"abaddon": 3}
+    )
+    window = reaction_cards.OpenWindow(
+        GameEvent.HITS_ASSIGNED,
+        Moment.BEFORE,
+        {
+            "player": "p2", "target": "p1", "planet": "abaddon",
+            "position": "101", "ability": "space_cannon", "kind": "defense",
+        },
+    )
+    facts = reaction_pause.window_facts(state, window, registry)
+    assert facts.actor == "p1"  # the assignee, not the roller p2
+    assert facts.hits == 3
+    assert facts.planet == "Abaddon"
+
+
+def _offense_hits(target: str, *, speaker: str | None) -> GameState:
+    """p2 rolled 2 Space Cannon Offense hits against ``target``; they wait for the losses."""
+    from src.core.game_state import TimingWindow, WindowType
+
+    return GameState(
+        phase=Phase.ACTION, active_player_id="p1", active_system="101", speaker_id=speaker,
+        seating_order=["p1", "p2", "p3"],
+        players={pid: PlayerState(player_id=pid) for pid in ("p1", "p2", "p3")},
+        systems={"101": SystemState(position="101", system_id="18")},
+        pending_window=TimingWindow(
+            window_type=WindowType.SPACE_CANNON, queue=["p2"],
+            context={"roller": "p2", "target": target, "hits": 2},
+        ),
+    )
+
+
+def _offense_facts(state: GameState, registry: StaticDataRegistry) -> WindowFacts:
+    """Facts of the real "before hits are assigned" window the engine opens for the shot."""
+    from src.core.game_events import GameEvent, Moment
+
+    window = next(
+        w for w in reaction_cards.open_windows(state)
+        if (w.event, w.moment) == (GameEvent.HITS_ASSIGNED, Moment.BEFORE)
+    )
+    return reaction_pause.window_facts(state, window, registry)
+
+
+def test_fakty_trafienia_space_cannon_offense_naleza_do_celu(registry: StaticDataRegistry) -> None:
+    """Space Cannon Offense: the player who was hit assigns the hits, not the shooter."""
+    facts = _offense_facts(_offense_hits("p1", speaker="p3"), registry)
+    assert facts.actor == "p1"
+    assert facts.hits == 2
+    assert facts.system == "101"
+
+
+def test_fakty_trafienia_neutralnych_przypisuje_mowca(registry: StaticDataRegistry) -> None:
+    """Neutral ships hit outside combat: the speaker assigns (R_neutral_units notes/10.1), so
+    the window never says the shooter does; without a speaker it names nobody."""
+    facts = _offense_facts(_offense_hits(NEUTRAL_PLAYER_ID, speaker="p3"), registry)
+    assert facts.actor == "p3"
+    assert facts.hits == 2
+    nobody = _offense_facts(_offense_hits(NEUTRAL_PLAYER_ID, speaker=None), registry)
+    assert nobody.actor is None
+    assert nobody.hits == 2
+
+
+def test_wynik_zamkniecia_pauzy_jest_publiczny_i_bez_kart(registry: StaticDataRegistry) -> None:
+    """Closing a pause publishes its public outcome (label + who played), no card names."""
+    state = _agenda(registry)
+    reaction_pause.sync(state, registry, now=100.0)
+    assert state.window_result is None
+    released = reaction_pause.release(state, now=120.0)
+    result = released.window_result
+    assert result is not None and result.kind == "pause" and result.seq == 1
+    assert result.label
+    assert result.played_by == []
+
+
+def test_fakty_i_wynik_nie_zalezna_od_kart_w_recach(registry: StaticDataRegistry) -> None:
+    """Privacy (T-0886): two states differing only in hands project the same pause
+    payload for another player and for a spectator - no playable card names."""
+    from src.api.web_game import _reaction_pause
+    from src.core import visibility
+
+    def payload(hands: dict[str, list[str]], viewer: str | None) -> dict[str, object]:
+        state = _revealed(registry, [LAW, DIRECTIVE], hands)
+        reaction_pause.sync(state, registry, now=100.0)
+        result = _reaction_pause(visibility.project_strict(state, viewer))
+        assert result is not None
+        return result
+
+    a = payload({"p1": ["lead_rider"], "p3": ["salvage"]}, "p2")
+    b = payload({"p1": ["dh1"], "p3": ["lead_rider"]}, "p2")
+    assert a == b
+    assert a["facts"] == b["facts"]
+    text_a, text_b = str(a), str(b)
+    assert "dh1" not in text_b and "salvage" not in text_a
+    assert "lead_rider" not in text_a and "lead_rider" not in text_b
+    # Spectator (no viewer's hand at all): same facts, still no hand-derived names.
+    spec_a = payload({"p1": ["lead_rider"], "p3": ["salvage"]}, None)
+    spec_b = payload({"p1": ["dh1"], "p3": ["lead_rider"]}, None)
+    assert spec_a["facts"] == spec_b["facts"]
+    assert "dh1" not in str(spec_b) and "lead_rider" not in str(spec_a)
+
+
+def test_guard_kindow_okien_ma_tekst_w_windowstory() -> None:
+    """Guard (T-0886 attempt 2): the REAL story and pass tables in
+    ``windowStory.ts`` cover every PAUSE_POINTS kind (plus Sabotage) - a new
+    pause point without a table entry fails here (no fallback list)."""
+    import re
+    from pathlib import Path
+
+    path = (
+        Path(__file__).parents[1]
+        / "frontend/src/domains/game-shell/components/BottomHandDock/windowStory.ts"
+    )
+    text = path.read_text(encoding="utf-8")
+    stories = text.split("const STORIES", 1)[1].split("const PASS_LINES", 1)[0]
+    passes = text.split("const PASS_LINES", 1)[1].split("const DEFAULT_PASS_LINE", 1)[0]
+    story_keys = set(re.findall(r'"([a-z0-9_./]+)":', stories))
+    pass_keys = set(re.findall(r'"([a-z0-9_./]+)":', passes))
+    expected = {f"{event.value}/{moment.value}" for event, moment in reaction_pause.PAUSE_POINTS}
+    expected.add("sabotage")
+    assert story_keys == expected
+    assert pass_keys == expected
+
+
+def test_stary_zapis_okna_bez_faktow_i_wyniku() -> None:
+    """Old saves: a pause without ``facts`` and a state without a result still load."""
+    from src.core.game_state import ReactionPause
+
+    pause = ReactionPause.model_validate(
+        {"key": "k", "event": "agenda.revealed", "moment": "after", "label": "L", "opened_at": 1.0}
+    )
+    assert pause.facts is None
+    assert GameState().window_result is None and GameState().window_result_seq == 0
+
+
+def test_sync_osobno_zamknieta_pauza_bez_wyniku(
+    registry: StaticDataRegistry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Point 2: a pause that opens and settles inside one sync (solo, all
+    auto-passed) was never seen - it writes NO result."""
+    state = _agenda(registry)
+    for pid in ("p1", "p3"):
+        state.players[pid].control_type = ControlType.BOT
+
+    def eligible(
+        _state: GameState, _registry: StaticDataRegistry, _window: reaction_cards.OpenWindow
+    ) -> list[str]:
+        return ["p3"]
+
+    monkeypatch.setattr(reaction_pause, "eligible_players", eligible)
+    reaction_pause.sync(state, registry, now=100.0)
+    assert state.reaction_pause is None
+    assert state.window_result is None and state.window_result_seq == 0
+
+
+def test_zakolejkowana_rozwiazana_karta_jest_w_wyniku(registry: StaticDataRegistry) -> None:
+    """Point 3: a queued play that resolves right after the close is named in
+    the result - "nobody reacted" would be false."""
+    state = _turn_start_state(
+        registry,
+        subject_faction="ghost",
+        subject_notes=["iff"],
+        other_hand=["extremeduress"],
+    )
+    state.players["p2"].strategy_cards = [2]
+    reaction_pause.sync(state, registry, now=100.0)
+    queued, implemented = action_cards.play_action_card(state, registry, "p1", "extremeduress", {})
+    assert implemented and queued.queued_plays
+    settled = _settle_pause_end(queued, registry, now=120.0)
+    assert settled.queued_plays == []
+    result = settled.window_result
+    assert result is not None and result.kind == "pause"
+    assert result.played_by == ["p1"]
+
+
+def test_zakolejkowana_zwrocona_karta_nie_roznia_sie_od_pasa(registry: StaticDataRegistry) -> None:
+    """Point 3: a queued play RETURNED unplayed stays indistinguishable from a
+    pass - other players' and a spectator's result payload equals the pass case."""
+    from src.api.web_game import _window_result
+    from src.core import visibility
+
+    def scenario(queue: bool) -> GameState:
+        state = _turn_start_state(
+            registry,
+            subject_faction="ghost",
+            subject_notes=["iff"],
+            other_hand=["extremeduress"],
+        )
+        state.players["p2"].strategy_cards = [2]
+        reaction_pause.sync(state, registry, now=100.0)
+        if queue:
+            queued, implemented = action_cards.play_action_card(
+                state, registry, "p1", "extremeduress", {}
+            )
+            assert implemented
+            # The play becomes illegal before the drain: the holder loses the card.
+            queued.players["p2"].strategy_cards = []
+            return _settle_pause_end(queued, registry, now=120.0)
+        passed = reaction_pause.pass_pause(state, "p1")
+        return _settle_pause_end(passed, registry, now=120.0)
+
+    returned = scenario(queue=True)
+    passed = scenario(queue=False)
+    assert returned.queued_plays == []
+    assert "extremeduress" in returned.players["p1"].private.action_cards  # back in hand
+    for viewer in ("p2", "p3", None):
+        a = _window_result(visibility.project_strict(returned, viewer))
+        b = _window_result(visibility.project_strict(passed, viewer))
+        assert a == b  # returned play indistinguishable from a pass
+        assert a is not None and a["playedBy"] == []
+
+
+def test_settle_answered_zapisuje_wynik(registry: StaticDataRegistry) -> None:
+    """Point 5: ``reaction_window.settle_answered`` closing a pause records the
+    result through the one shared writer."""
+    state = _agenda(registry)
+    reaction_pause.sync(state, registry, now=100.0)
+    pause = state.reaction_pause
+    assert pause is not None
+    for pid in pause.eligible:
+        reaction_window.answer(pause, pid)
+    settled = reaction_window.settle_answered(state, registry)
+    assert settled.reaction_pause is None
+    assert settled.window_result is not None
+    assert settled.window_result.kind == "pause" and settled.window_result.seq == 1
+    assert settled.window_result.window_key == pause.key

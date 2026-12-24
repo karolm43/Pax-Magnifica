@@ -27,7 +27,7 @@ from typing import Any, Protocol
 
 from src.core import bot_seat, reaction_prefs
 from src.core.components import ComponentCategory
-from src.core.game_state import ControlType, GameState
+from src.core.game_state import ControlType, GameState, WindowResult
 from src.core.messages import UNKNOWN_PLAYER_MESSAGE
 from src.core.registry import StaticDataRegistry
 
@@ -372,6 +372,40 @@ def record_pause_passed(
     state.ability_notes = [*state.ability_notes[-29:], entry]
 
 
+def record_window_result(
+    state: GameState,
+    *,
+    kind: str,
+    label: str | None = None,
+    card_id: str | None = None,
+    played_by: Iterable[str] = (),
+    cancelled: bool | None = None,
+    window_key: str | None = None,
+) -> None:
+    """Writes the public outcome of a closed reaction window (T-0886; MUTATES).
+
+    The ONE writer for every close site (pause sync/answer/release, the
+    settled close here, Sabotage resolve/cancel): one close, one ``seq``
+    step. ``played_by`` names only public plays of that window - direct
+    plays and, later in the closing commit, queued plays that actually
+    resolved (``queued_plays`` amends); a queued play returned unplayed is
+    never named (54.17). A window that opened and settled inside the same
+    step (``reaction_pause.sync``'s ``settles_now`` branch) records NO
+    result - nobody ever saw it.
+    """
+    players = [pid for pid in played_by if pid in state.players]
+    state.window_result_seq += 1
+    state.window_result = WindowResult(
+        seq=state.window_result_seq,
+        kind=kind,
+        window_key=window_key,
+        label=label,
+        card_id=card_id,
+        played_by=players,
+        cancelled=cancelled,
+    )
+
+
 def ask_for_time(state: GameState, window: TimedWindow, player_id: str) -> None:
     """"More time": extends the window by ``WAIT_EXTENSION_SECONDS`` (MUTATES a window on a clone).
 
@@ -431,7 +465,9 @@ def pass_open_windows(
             held.passed = [*held.passed, player_id]
 
 
-def settle_answered(state: GameState, registry: StaticDataRegistry) -> GameState:
+def settle_answered(
+    state: GameState, registry: StaticDataRegistry, *, record_hold: bool = True
+) -> GameState:
     """Closes the open windows that need not wait any longer (new state): :func:`settles_now`.
 
     A pause simply goes away; a waiting card (Sabotage window) resolves at once.
@@ -444,8 +480,12 @@ def settle_answered(state: GameState, registry: StaticDataRegistry) -> GameState
         record_pause_passed(
             result, label=pause.label, eligible=pause.eligible, played=pause.played,
         )
+        record_window_result(
+            result, kind="pause", label=pause.label,
+            played_by=pause.played, window_key=pause.key,
+        )
         result.reaction_pause = None
     held = result.held_play
     if held is not None and settles_now(result, held):
-        result = card_hold.resolve(result, registry)
+        result = card_hold.resolve(result, registry, record_result=record_hold)
     return result

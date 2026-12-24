@@ -1,4 +1,5 @@
 import { Tooltip, buttonClass } from "@/ds";
+import type { ReactionPlayableRow } from "./reactionPlayables";
 import styles from "./HeldPlayBanner.module.css";
 
 /** Ile sekund dodaje „More time” (RULES.md 54.11, `reaction_window.WAIT_EXTENSION_SECONDS`). */
@@ -34,6 +35,24 @@ export function BannerMeta({ deciding, longest }: { deciding: boolean; longest: 
         </span>
       )}
     </div>
+  );
+}
+
+/**
+ * The viewer's own playable cards with their full catalogue text (T-0886): readable
+ * without a click, from this viewer's rows only - never another player's hand.
+ */
+export function PlayableTexts({ rows }: { rows: ReactionPlayableRow[] }) {
+  if (rows.length === 0) return null;
+  return (
+    <ul aria-label="Cards you can play">
+      {rows.map((row) => (
+        <li key={row.key}>
+          <b>{row.name}</b>
+          {row.text ? ` - ${row.text}` : ""}
+        </li>
+      ))}
+    </ul>
   );
 }
 

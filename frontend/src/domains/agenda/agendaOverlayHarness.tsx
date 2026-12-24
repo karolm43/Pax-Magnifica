@@ -46,8 +46,12 @@ export const mocks = {
     agendaCovertCard: null,
     winnerId: null,
   } as GameStateLike,
-  webData: { playerData: [] as PlayerData[], gameRound: 4 },
-  feed: { players: { p1: { is_bot: false }, p2: { is_bot: false } } },
+  webData: { playerData: [] as PlayerData[], gameRound: 4, tilePositions: [] as string[] },
+  feed: {
+    entries: [] as unknown[],
+    players: { p1: { is_bot: false }, p2: { is_bot: false } },
+    current_seq: null,
+  },
   actingAs: new Set<string>(),
   api: {} as Api,
   postReactionPrefs: vi.fn(async (_actor: string, _change: unknown) => {}),
@@ -160,6 +164,7 @@ export function resetAgendaWindow() {
   mocks.webData = {
     playerData: [player("p1", "Sol"), player("p2", "Hacan")],
     gameRound: 4,
+    tilePositions: [],
   };
   setVariantData(null);
   useAppStore.setState({ agendaHidden: false });

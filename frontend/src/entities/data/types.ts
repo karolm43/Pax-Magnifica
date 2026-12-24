@@ -619,6 +619,8 @@ export type GameState = {
   heldPlay?: HeldPlayData | null;
   /** Pauza ochronna w kluczowym oknie reakcji (RULES.md 54.10) — null, gdy brak. */
   reactionPause?: ReactionPauseData | null;
+  /** Outcome of the last closed reaction window (T-0886): the "how it ended" notice data. */
+  lastWindowResult?: WindowResultData | null;
   /**
    * The viewer's OWN plays queued during a protective reaction pause (RULES.md 54.17,
    * backend T-0316): cards/notes/components submitted in the pause wait in the hand (reserved,
@@ -1061,6 +1063,36 @@ export type PendingWindow = {
  * gracza krok po kroku. ``ownerId`` (player_id) adresuje odpowiedź, ``ownerColor``
  * dopasowuje gracza w UI; ``step`` mówi, jaki wybór jest teraz wymagany.
  */
+/**
+ * Public facts of a reaction window's event (T-0886, `core/reaction_pause.window_facts`):
+ * who, what and where, as data. Player ids are seated players, `system` a board
+ * position, `units` base types, `card` an agenda/card/technology id. Never hand-derived.
+ */
+export type WindowFactsData = {
+  actor: string | null;
+  target: string | null;
+  attacker: string | null;
+  defender: string | null;
+  system: string | null;
+  planet: string | null;
+  units: string[];
+  hits: number | null;
+  hitsBy: Record<string, number>;
+  hitsLeft: number | null;
+  card: string | null;
+  kind: string | null;
+};
+
+/** Outcome of the last closed reaction window (T-0886): public post-close facts only. */
+export type WindowResultData = {
+  seq: number;
+  kind: "pause" | "sabotage";
+  label: string | null;
+  cardId: string | null;
+  playedBy: string[];
+  cancelled: boolean | null;
+};
+
 export type HeldPlayData = {
   /** Server window key (``card_hold.hold_key``): sent back on automatic release so a stale retry is a no-op (T-0485). */
   key?: string;
@@ -1086,6 +1118,8 @@ export type HeldPlayData = {
   askedForTime?: string[];
   /** Sabotage na tę kartę czekające na Instinct Training (RULES.md 62.9). */
   counter?: { playerId: string; playerColor?: string; cardId: string; cardName: string } | null;
+  /** Public facts of the event behind the window (T-0886); null on old backends/saves. */
+  facts?: WindowFactsData | null;
 };
 
 /** One of the viewer's plays queued during a protective reaction pause (RULES.md 54.17). */
@@ -1111,6 +1145,8 @@ export type ReactionPauseData = {
   /** Angielska etykieta okna, np. „After an agenda is revealed”. */
   label: string;
   event: string;
+  /** Timing moment ("when"/"after"/...); optional for older backends/fixtures. */
+  moment?: string;
   /** Kategoria deklaracji pasu dla tego okna (RULES.md 54.12); null = tylko „all”. */
   category?: ReactionCategory | null;
   subject: string | null;
@@ -1135,6 +1171,8 @@ export type ReactionPauseData = {
   extensions?: number;
   /** Czy patrzący już prosił o czas (tylko jego id). */
   askedForTime?: string[];
+  /** Public facts of the event behind the window (T-0886); null on old backends/saves. */
+  facts?: WindowFactsData | null;
 };
 
 export type PendingStrategy = {

@@ -28,7 +28,11 @@ vi.mock("@/api/useGameState", () => ({
   useGameState: () => ({ data: mocks.gameState }),
 }));
 vi.mock("@/api/usePlayerData", () => ({
-  usePlayerData: () => ({ data: mocks.webData }),
+  // The real hook applies `select` (react-query); the mock must too, or a
+  // caller selecting `tilePositions` receives the whole web-data object.
+  usePlayerData: (_gameId: string, opts?: { select?: (d: typeof mocks.webData) => unknown }) => ({
+    data: opts?.select ? opts.select(mocks.webData) : mocks.webData,
+  }),
 }));
 vi.mock("@/api/useBoardEditor", () => ({
   useBoardEditor: () => mocks.api,

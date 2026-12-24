@@ -1036,6 +1036,12 @@ def _api_client(registry: StaticDataRegistry, state: GameState, clock: list[floa
     )
 
 
+def _committed_labels(client: object) -> list[str]:
+    """The server-side commit labels, before ``/history`` drops the player from a pass."""
+    service = client.app.state.service  # type: ignore[attr-defined]
+    return [label for _seq, label, _current in service.history_entries()]
+
+
 def _activity_facts(client: object) -> list[dict]:  # type: ignore[type-arg]
     entries = client.get("/history/activity").json()["entries"]  # type: ignore[attr-defined]
     return [fact for entry in entries for fact in entry["activity"]["facts"]]
@@ -1058,8 +1064,10 @@ def test_promissory_play_via_api_is_silent_until_it_resolves(registry: StaticDat
     })
     assert resp.status_code == 200, resp.text
     labels = [e["label"] for e in client.get("/history").json()["entries"]]
-    # Attempt 2/blocker 1: the queue commit carries exactly the player's pass label.
-    assert labels[-1] == "reaction-pause:pass:p2"
+    # Attempt 2/blocker 1: the queue commit carries exactly the player's pass label; the
+    # public history shows it like any pass, without the player (T-0885).
+    assert _committed_labels(client)[-1] == "reaction-pause:pass:p2"
+    assert labels[-1] == "reaction-pause:pass"
     assert not any("favor" in label for label in labels)
     assert not any(fact.get("value") == "favor" for fact in _activity_facts(client))
     # Attempt 2/blocker 2: queueing did not mark the player as having played.
@@ -1100,7 +1108,8 @@ def test_component_play_via_api_is_silent_until_it_resolves(registry: StaticData
     })
     assert resp.status_code == 200, resp.text
     labels = [e["label"] for e in client.get("/history").json()["entries"]]
-    assert labels[-1] == "reaction-pause:pass:p1"
+    assert _committed_labels(client)[-1] == "reaction-pause:pass:p1"
+    assert labels[-1] == "reaction-pause:pass"  # public: no player (T-0885)
     assert not any("quash" in label for label in labels)
     assert not any(
         "quash" in str(fact.get("value")) for fact in _activity_facts(client)
@@ -1211,8 +1220,14 @@ def test_queue_is_byte_identical_to_a_pass_for_other_players(
     assert resp.status_code == 200, resp.text
     _assert_same_public_view(pass_client, queue_client)
     assert [e["label"] for e in queue_client.get("/history").json()["entries"]] == [
-        "initial", "reaction-pause:pass:p1",
+        "initial", "reaction-pause:pass",
     ]
+    # The engine's own labels are the same too: the queue committed as p1's pass.
+    assert (
+        _committed_labels(queue_client)
+        == _committed_labels(pass_client)
+        == ["initial", "reaction-pause:pass:p1"]
+    )
 
     # 2. Pass-then-play: the play is 422 and history/projection stay exactly the pass game's.
     refused_client = _api_client(registry, opened(), [100.0])

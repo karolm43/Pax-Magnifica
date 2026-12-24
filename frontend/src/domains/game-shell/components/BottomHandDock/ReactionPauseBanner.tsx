@@ -3,12 +3,18 @@ import { useParams } from "react-router-dom";
 import { DEFAULT_GAME_ID } from "@/config";
 import { useGameState } from "@/api/useGameState";
 import { useGameData } from "@/state/useGameContext";
+import {
+  useWindowCloseNotice,
+  useWindowStoryResolvers,
+  windowPassLine,
+  windowStory,
+} from "./windowStory";
 import { postReactionPause } from "@/api/useActionCard";
 import { PlayerTag } from "@/shared/ui/PlayerTag";
 import { Named } from "../ActivityPanel/Named";
 import { RecentActivity } from "../ActivityPanel/RecentActivity";
 import { getStrategyCardByInitiative } from "@/entities/lookup/strategyCards";
-import { BannerMeta, MoreTimeButton, waitingText } from "./reactionWindowParts";
+import { BannerMeta, MoreTimeButton, PlayableTexts, waitingText } from "./reactionWindowParts";
 import { ReactionBannerShell, useBannerStacked } from "./ReactionBannerShell";
 import { ReactionQuickPass } from "./ReactionQuickPass";
 import { useAutoMoreTime, useWindowRelease } from "./useWindowRelease";
@@ -116,6 +122,10 @@ export function ReactionPauseBanner({
       ? "Secondary — you may follow"
       : "Secondary";
 
+  // Public-fact names and the "how it ended" notice: shared with HeldPlayBanner.
+  const storyResolvers = useWindowStoryResolvers();
+  useWindowCloseNotice(gameState?.lastWindowResult ?? null, "pause", storyResolvers);
+
   useEffect(() => {
     if (key && deciding) onNeedHand();
   }, [key, deciding]);
@@ -197,6 +207,9 @@ export function ReactionPauseBanner({
             )}
           </h2>
         )}
+        {!strategy && pause.facts && (
+          <span>{windowStory(`${pause.event}/${pause.moment ?? ""}`, pause.facts, pause.label, storyResolvers)}</span>
+        )}
         <small>
           {hasQueued
             ? "Your card is queued - cards resolve in turn order after this pause."
@@ -206,7 +219,9 @@ export function ReactionPauseBanner({
                 : "You can react: play a card from your hand now, or pass."
               : waitingText(eligible, pause.extensions ?? 0, canPass)}
         </small>
-        <RecentActivity />
+        <small>{windowPassLine(`${pause.event}/${pause.moment ?? ""}`, false, pause.facts)}</small>
+        {showPlays && <PlayableTexts rows={playables} />}
+        <RecentActivity variant="important" limit={3} />
       </div>
       <BannerMeta deciding={deciding} longest={longest} />
       {/* The order of every decision window: quiet choices, then the way out, then the plays. */}
@@ -299,7 +314,7 @@ function ReactionWindowSurface({
             ? "Decide on your pending reaction in the Decisions panel."
             : "Waiting for reactions..."}
         </small>
-        <RecentActivity />
+        <RecentActivity variant="important" limit={3} />
       </div>
     </ReactionBannerShell>
   );

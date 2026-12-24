@@ -348,7 +348,7 @@ def instinct_training(
     tury (wyczerpanie technologii płaci ``faction_components.pay_cost``).
     """
     command_tokens.spend_strategy_token(state, player_id, source=_source(params))
-    card_hold.cancel_by_component(state)
+    card_hold.cancel_by_component(state, player_id)
 
 
 # ------------------------------------------------- Instinct Training PAX (T-0114)
@@ -405,7 +405,7 @@ def instinct_training_pax(
     F_xxcha: also Sabotage; the cancelled card's costs are not paid; a cancelled ACTION card gives
     the action back. The exhaust is paid by the window use (``faction_components.pay_cost``).
     """
-    card_hold.cancel_by_component(state)
+    card_hold.cancel_by_component(state, player_id)
 
 
 # ---------------------------------------------------------- Nullification Field (tech)

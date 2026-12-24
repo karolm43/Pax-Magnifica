@@ -17,17 +17,18 @@ operują na klonie stanu, błąd = ``ValueError`` i zero zmian.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Container, Mapping
 from typing import Any
 
 from src.core import (
     action_budget,
+    board_graph,
     card_draw,
     reaction_prefs,
     reaction_window,
     rules_hooks,
 )
-from src.core.game_state import GameState, HeldCounter, HeldPlay
+from src.core.game_state import GameState, HeldCounter, HeldPlay, WindowFacts
 from src.core.messages import UNKNOWN_PLAYER_MESSAGE
 from src.core.registry import StaticDataRegistry
 
@@ -163,10 +164,97 @@ def begin(
         window=dict(window) if window is not None else None,
         involved=_involved(new_state, player_id, params, eligible),
         queued_pause_key=queued_pause_key,
+        facts=_held_facts(new_state, registry, player_id, card_id, params, window),
     )
     _open(new_state, registry)
-    # Solo: nobody can answer - the card resolves at once.
-    return reaction_window.settle_answered(new_state, registry)
+    # Solo: nobody can answer - the card resolves at once. The window opened
+    # and closed inside this one step (nobody saw it), so it records no result.
+    return reaction_window.settle_answered(new_state, registry, record_hold=False)
+
+
+def _held_facts(
+    state: GameState,
+    registry: StaticDataRegistry,
+    player_id: str,
+    card_id: str,
+    params: Mapping[str, Any],
+    window: Mapping[str, Any] | None,
+) -> WindowFacts:
+    """Public facts of a Sabotage window (T-0886): who played which card, and
+    where it lands when the played card's own parameters say so (the choice
+    is public once the card is on the table). A reaction card's window facts
+    ride along, rebuilt by the one ``window_facts`` builder."""
+    facts: WindowFacts | None = None
+    if window is not None:
+        try:
+            from src.core.game_events import GameEvent, Moment
+            from src.core.reaction_cards import OpenWindow
+            from src.core.reaction_pause import window_facts
+
+            raw_window = OpenWindow(
+                GameEvent(str(window.get("event"))),
+                Moment(str(window.get("moment"))),
+                dict(window.get("ctx") or {}),
+            )
+            facts = window_facts(state, raw_window, registry)
+        except (KeyError, ValueError, TypeError):
+            facts = None
+    if facts is None:
+        facts = WindowFacts()
+    # Raw client parameters never become public facts unchecked: a parameter
+    # counts only when the played card really offers it AND its value is a
+    # system on the board, a catalogue planet or another seated player. The
+    # event window's own target is never presented as the played card's target.
+    # Announced targets ARE public before Sabotage (C_action_cards) - but a
+    # technology merely to be researched is not announced and never enters.
+    keys = _card_input_keys(state, registry, player_id, card_id)
+
+    def announced(names: tuple[str, ...], allowed: Container[str]) -> str | None:
+        for name in names:
+            value = params.get(name)
+            if name in keys and isinstance(value, str) and value in allowed:
+                return value
+        return None
+
+    # The card's own place wins over the place of the window it was played in
+    # (In The Silence Of Space: any system, not the activated one).
+    planet = announced(("planet",), registry.planets)
+    others = [pid for pid in state.players if pid != player_id]
+    return facts.model_copy(
+        update={
+            "actor": player_id if player_id in state.players else facts.actor,
+            "card": card_id,
+            "system": announced(("system", "position"), board_graph.board_positions(state))
+            or facts.system,
+            "planet": registry.planets[planet].name if planet is not None else facts.planet,
+            "target": announced(("target", "player", "owner"), others),
+        }
+    )
+
+
+def _card_input_keys(
+    state: GameState, registry: StaticDataRegistry, player_id: str, card_id: str
+) -> set[str]:
+    """The parameter names the played card's inputs offer (empty when it has none).
+
+    A ``merge`` choice sends the keys of the picked option's value (``position``,
+    ``player``, ``owner``...), never its own key.
+    """
+    inputs_fn = rules_hooks.inputs_for(f"action_cards:{card_id}")
+    if inputs_fn is None:
+        return set()
+    try:
+        inputs = inputs_fn(state, registry, player_id)
+    except (ValueError, KeyError, TypeError, IndexError, AttributeError):
+        return set()
+    keys: set[str] = set()
+    for item in inputs:
+        if item.get("merge"):
+            for option in item.get("options", []):
+                keys.update(option["value"])
+        else:
+            keys.add(str(item["key"]))
+    return keys
 
 
 def _involved(
@@ -245,7 +333,7 @@ def target_of(held: HeldPlay) -> tuple[str, str]:
     return held.player_id, held.card_id
 
 
-def cancel_by_component(state: GameState) -> None:
+def cancel_by_component(state: GameState, canceller: str | None = None) -> None:
     """Anulowanie komponentem (Instinct Training) - MUTUJE ``state`` (F_xxcha, RULES.md 62.9).
 
     Czeka Sabotage: idzie na odrzucone bez efektu, wraca okno anulowanej karty (kolejna Sabotage
@@ -283,7 +371,7 @@ def cancel_by_component(state: GameState) -> None:
         card_draw.discard_specific_action_cards(state, counter.player_id, [counter.card_id])
         return
     is_action, player_id = held.is_action, held.player_id
-    cancel_in_place(state)
+    cancel_in_place(state, canceller)
     if is_action:
         action_budget.unregister_action(state, player_id)
 
@@ -413,8 +501,16 @@ def _drop_queued_pause_key(state: GameState, held: HeldPlay) -> None:
         state.released_hold_window_key = key
 
 
-def resolve(state: GameState, registry: StaticDataRegistry) -> GameState:
-    """Wykonuje zapisany efekt karty (z zapisanymi ``params``) i odrzuca ją. Nowy stan."""
+def resolve(
+    state: GameState, registry: StaticDataRegistry, *, record_result: bool = True
+) -> GameState:
+    """Wykonuje zapisany efekt karty (z zapisanymi ``params``) i odrzuca ją. Nowy stan.
+
+    ``record_result=False`` (a hold that opened and settled inside ``begin`` -
+    nobody saw it) suppresses the result this function writes. The counter path
+    still records on its own: the Sabotage effect writes the result when it
+    cancels the waiting card (``cancel_in_place``).
+    """
     from src.core import action_cards  # lokalnie: action_cards importuje ten moduł
 
     held = _held(state)
@@ -422,16 +518,28 @@ def resolve(state: GameState, registry: StaticDataRegistry) -> GameState:
     counter = held.counter
     if counter is not None:
         # Nikt nie anulował Sabotage: wykonuje się ono (anuluje czekającą kartę) zwykłą ścieżką.
+        # Its effect cancels in place and records the result; record here only if that
+        # path did not (one close = one seq step).
         assert new_state.held_play is not None
         new_state.held_play.counter = None
         card_draw.return_table_card_to_hand(new_state, counter.player_id, counter.card_id)
+        seq_before = new_state.window_result_seq
         action_cards.run_reaction(
             new_state, registry, counter.player_id, counter.card_id, counter.params,
             counter.window or {},
         )
+        if record_result and new_state.window_result_seq == seq_before:
+            reaction_window.record_window_result(
+                new_state, kind="sabotage", card_id=held.card_id,
+                cancelled=True, played_by=[counter.player_id],
+            )
         _drop_queued_pause_key(new_state, held)
         return new_state
     new_state.held_play = None
+    if record_result:
+        reaction_window.record_window_result(
+            new_state, kind="sabotage", card_id=held.card_id, cancelled=False
+        )
     # Karta wraca na chwilę do ręki: efekt i odrzucenie przebiegają jak przy zagraniu natychmiast.
     card_draw.return_table_card_to_hand(new_state, held.player_id, held.card_id)
     action_cards.execute_played(new_state, registry, held)
@@ -463,16 +571,22 @@ def resolve_expired_or_block(
     return resolve(state, registry)
 
 
-def cancel_in_place(state: GameState) -> None:
+def cancel_in_place(state: GameState, canceller: str | None = None) -> None:
     """Anuluje czekającą kartę (Sabotage): idzie na odrzucone, efekt się nie wykonuje (mutuje).
 
     Akcję tury oddaje wołający (``action_budget.unregister_action``), gdy to karta ACTION.
+    ``canceller`` (the Sabotage player, public once played) names who cancelled in the
+    window result; component cancels pass none.
 
     Raises:
         ValueError: Brak okna.
     """
     held = _held(state)
     state.held_play = None
+    reaction_window.record_window_result(
+        state, kind="sabotage", card_id=held.card_id,
+        cancelled=True, played_by=[canceller] if canceller else [],
+    )
     card_draw.return_table_card_to_hand(state, held.player_id, held.card_id)
     card_draw.discard_specific_action_cards(state, held.player_id, [held.card_id])
     # Attempt 4/fix 1 (director): a cancellation is a resolution by the canceller, so the

@@ -2,10 +2,17 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { StrictMode } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { PendingWindow, QueuedPlayData, ReactionPauseData } from "@/entities/data/types";
+import type {
+  PendingWindow,
+  QueuedPlayData,
+  ReactionPauseData,
+  WindowResultData,
+} from "@/entities/data/types";
+import { useAppStore } from "@/state/appStore";
 import { ReactionPauseBanner } from "./ReactionPauseBanner";
 
 const pauseRef: { current: ReactionPauseData | null } = { current: null };
+const resultRef: { current: WindowResultData | null } = { current: null };
 const heldRef: { current: { cardId: string } | null } = { current: null };
 const queuedRef: { current: QueuedPlayData[] } = { current: [] };
 const windowRef: { current: PendingWindow | null } = { current: null };
@@ -22,7 +29,41 @@ vi.mock("@/api/useGameState", () => ({
       queuedPlays: queuedRef.current,
       pendingWindow: windowRef.current,
       pendingOffers: offersRef.current,
+      lastWindowResult: resultRef.current,
     },
+  }),
+}));
+vi.mock("@/api/useBoardEditor", () => ({
+  useActivityFeed: () => ({
+    data: {
+      entries: [
+        {
+          seq: 1,
+          is_current: true,
+          created_at: null,
+          activity: {
+            kind: "turn",
+            action: "round.start",
+            actor_id: null,
+            target_id: null,
+            subject: "1",
+            detail: null,
+            round: 1,
+            phase: "action",
+            facts: [],
+          },
+        },
+      ],
+      players: {},
+      current_seq: null,
+    },
+  }),
+}));
+vi.mock("../ActivityPanel/useActivityContext", () => ({
+  useActivityContext: () => ({
+    players: {},
+    systemName: (pos: string) => pos,
+    systemHint: () => "",
   }),
 }));
 vi.mock("@/api/useActionCard", () => ({
@@ -38,6 +79,7 @@ const pause = (over: Partial<ReactionPauseData> = {}): ReactionPauseData => ({
   key: "3|agenda.revealed|after|{}",
   label: "After an agenda is revealed",
   event: "agenda.revealed",
+  moment: "after",
   subject: null,
   subjectColor: null,
   openedAt: 100,
@@ -63,6 +105,7 @@ describe("ReactionPauseBanner (RULES.md 54.10–54.11)", () => {
     queuedRef.current = [];
     windowRef.current = null;
     offersRef.current = [];
+    resultRef.current = null;
   });
 
   it("bez pauzy nic nie pokazuje", () => {
@@ -70,12 +113,67 @@ describe("ReactionPauseBanner (RULES.md 54.10–54.11)", () => {
     expect(screen.queryByRole("status", { name: "Reaction window" })).toBeNull();
   });
 
-  it("'What just happened' (T-0424): collapsed toggle in the banner, no list until opened", () => {
+  it("'What just happened' (T-0886): the important list is open in the banner, no toggle", () => {
     pauseRef.current = pause();
     show("p1");
-    const toggle = screen.getByRole("button", { name: "What just happened" });
-    expect(toggle).toHaveAttribute("aria-expanded", "false");
-    expect(screen.queryByRole("list", { name: "Recent activity" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "What just happened" })).toBeNull();
+    expect(screen.getByRole("list", { name: "Recent activity" })).toBeTruthy();
+    expect(screen.getByText("Round 1 begins")).toBeTruthy();
+  });
+
+  it("the window story, pass line and own playable texts are visible (T-0886)", () => {
+    pauseRef.current = pause({
+      facts: {
+        actor: "p2",
+        target: null,
+        attacker: null,
+        defender: null,
+        system: "18",
+        planet: null,
+        units: [],
+        hits: null,
+        hitsBy: {},
+        hitsLeft: null,
+        card: "law_x",
+        kind: null,
+      },
+    });
+    render(banner("p1"));
+    expect(screen.getByText("p2 revealed law_x.")).toBeTruthy();
+    expect(
+      screen.getByText("If you pass: voting starts with the revealed agenda."),
+    ).toBeTruthy();
+  });
+
+  it("the first pause result after mounting with none fires; a lower seq is silent (T-0886)", () => {
+    useAppStore.setState({ notice: null });
+    pauseRef.current = pause();
+    const view = show("p1"); // mounts with NO result
+    resultRef.current = {
+      seq: 3,
+      kind: "pause",
+      label: "After an agenda is revealed",
+      cardId: null,
+      playedBy: [],
+      cancelled: null,
+    };
+    view.rerender(banner("p1"));
+    expect(useAppStore.getState().notice).toEqual({
+      text: "Nobody reacted (After an agenda is revealed).",
+      kind: "info",
+      ttlMs: 4000,
+    });
+    const fired = useAppStore.getState().notice;
+    resultRef.current = { ...resultRef.current, seq: 2 }; // Undo rewind
+    view.rerender(banner("p1"));
+    expect(useAppStore.getState().notice).toBe(fired);
+    resultRef.current = { ...resultRef.current, seq: 4, playedBy: ["p3"] };
+    view.rerender(banner("p1"));
+    expect(useAppStore.getState().notice).toEqual({
+      text: "p3 made a play in the reaction window.",
+      kind: "info",
+      ttlMs: 4000,
+    });
   });
 
   it("pytany gracz widzi okno, najdłuższy czas i Pass; ręka się rozwija", () => {

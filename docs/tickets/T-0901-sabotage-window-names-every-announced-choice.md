@@ -38,6 +38,13 @@ Battlestation which space dock fires, Exchange Program both planets, Scuttle whi
 5. `tests/test_card_hold.py`: the walk also runs on a state with a space combat and one with an invasion; `_NOT_SHOWN` keeps only cards that announce nothing
    under the ruling, each with that reason.
 
+6. Leftovers of the T-0886 reviews (2026-12-24), small:
+   - `windowStory.ts:182`: "committed units on <system>" when several planets were landed on; write "in" for a system, "on" for a planet, one test line.
+   - `tests/test_reaction_pause.py`: filled `facts` and `window_result` survive a save and a load; an old `HeldPlay` without `facts` loads.
+   - `src/core/reaction_pause.py:288` `planet_name` repeats `hooks/card_labels.py:16`: use the existing one.
+   - The docstring of `card_hold.cancel_in_place` says component cancels name no canceller; they do.
+   - Branches the review found unreachable (`reaction_pause.py:332-333`, `:362`; `card_hold.py:526`, `:531-535`; `queued_plays.py:440`): confirm each, then delete.
+
 ## Done when
 
 - Skilled Retreat, Experimental Battlestation, Exchange Program, Scuttle, Refit Troops, Rescue and Ghost Squad (from and to) name their choices; one test each.

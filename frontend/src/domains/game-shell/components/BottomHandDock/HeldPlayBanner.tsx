@@ -4,10 +4,16 @@ import { DEFAULT_GAME_ID } from "@/config";
 import { useGameState } from "@/api/useGameState";
 import { postHeld } from "@/api/useActionCard";
 import { useGameData } from "@/state/useGameContext";
+import {
+  useWindowCloseNotice,
+  useWindowStoryResolvers,
+  windowPassLine,
+  windowStory,
+} from "./windowStory";
 import { RecentActivity } from "../ActivityPanel/RecentActivity";
 import { ReactionBannerShell, useBannerStacked } from "./ReactionBannerShell";
 import { ReactionQuickPass } from "./ReactionQuickPass";
-import { BannerMeta, MoreTimeButton, waitingText } from "./reactionWindowParts";
+import { BannerMeta, MoreTimeButton, PlayableTexts, waitingText } from "./reactionWindowParts";
 import { useAutoMoreTime, useWindowRelease } from "./useWindowRelease";
 import { buttonClass } from "@/ds";
 import type { ReactionPlayableRow } from "./reactionPlayables";
@@ -66,7 +72,11 @@ export function HeldPlayBanner({
   useAutoMoreTime(playing && eligible && longest !== null && !asked ? key : null, () => {
     if (viewerId) void postHeld("wait", viewerId);
   });
-  const me = useGameData()?.playerData?.find((p) => p.discordId === viewerId);
+  const gameData = useGameData();
+  const me = gameData?.playerData?.find((p) => p.discordId === viewerId);
+  // Public-fact names and the "how it ended" notice: shared with ReactionPauseBanner.
+  const storyResolvers = useWindowStoryResolvers();
+  useWindowCloseNotice(gameState?.lastWindowResult ?? null, "sabotage", storyResolvers);
   const stacked = useBannerStacked(0, Boolean(held));
   const rulesId = useId();
 
@@ -94,6 +104,11 @@ export function HeldPlayBanner({
           <span className={styles.kicker}>Sabotage window</span>{" "}
           {mine ? "You play" : "Played"}: {held.cardName}
         </h2>
+        {held.facts && (
+          <span>
+            {windowStory("sabotage", held.facts, "Sabotage window", storyResolvers)}
+          </span>
+        )}
         {/* Both windows live: the card's rules text gives way on screen (the stack reached 258 px
             at 1366 on strategy-card keys). The name stays; the text stays in the a11y tree as the
             heading's description (a `hidden` node referenced by aria-describedby takes no room). */}
@@ -121,8 +136,10 @@ export function HeldPlayBanner({
                 : "Drag Sabotage from your hand to cancel it, or pass."
             : waitingText(eligible, held.extensions ?? 0, canPass)}
         </small>
+        <small>{windowPassLine("sabotage", Boolean(counter))}</small>
+        {showPlays && <PlayableTexts rows={playables} />}
         {/* Both windows live: the reaction row below carries the one "What just happened". */}
-        {!stacked && <RecentActivity />}
+        {!stacked && <RecentActivity variant="important" limit={3} />}
       </div>
       <BannerMeta deciding={deciding} longest={longest} />
       <div className={styles.side}>

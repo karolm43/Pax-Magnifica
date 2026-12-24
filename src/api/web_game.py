@@ -303,6 +303,41 @@ def _reaction_prefs(
     }
 
 
+def _facts_of(facts: Any) -> dict[str, Any] | None:
+    """Serializes a window's public facts (T-0886; ``facts`` lives on the pause/hold)."""
+    if facts is None:
+        return None
+    return {
+        "actor": facts.actor,
+        "target": facts.target,
+        "attacker": facts.attacker,
+        "defender": facts.defender,
+        "system": facts.system,
+        "planet": facts.planet,
+        "units": list(facts.units),
+        "hits": facts.hits,
+        "hitsBy": dict(facts.hits_by),
+        "hitsLeft": facts.hits_left,
+        "card": facts.card,
+        "kind": facts.kind,
+    }
+
+
+def _window_result(state: GameState) -> dict[str, Any] | None:
+    """Outcome of the last closed reaction window (T-0886): public facts only."""
+    result = state.window_result
+    if result is None:
+        return None
+    return {
+        "seq": result.seq,
+        "kind": result.kind,
+        "label": result.label,
+        "cardId": result.card_id,
+        "playedBy": list(result.played_by),
+        "cancelled": result.cancelled,
+    }
+
+
 def _reaction_pause(state: GameState) -> dict[str, Any] | None:
     """Kontrakt ``reactionPause``: pauza w kluczowym oknie (``openedAt`` = czas serwera).
 
@@ -317,6 +352,7 @@ def _reaction_pause(state: GameState) -> dict[str, Any] | None:
         "label": pause.label,
         "category": reaction_prefs.category_of_event(pause.event),
         "event": pause.event,
+        "moment": pause.moment,
         "subject": pause.subject,
         "subjectColor": _color_of(state, pause.subject) if pause.subject else None,
         # Strategic action only: the card played (initiative) and who played it, so every player's
@@ -335,6 +371,7 @@ def _reaction_pause(state: GameState) -> dict[str, Any] | None:
         "answered": [pid for pid in pause.answered if pid],
         "extensions": len(pause.extended_by),
         "askedForTime": [pid for pid in pause.extended_by if pid],
+        "facts": _facts_of(pause.facts),
     }
 
 
@@ -400,6 +437,7 @@ def _held_play(state: GameState, registry: StaticDataRegistry) -> dict[str, Any]
         "eligibleColors": [c for pid in held.eligible if (c := _color_of(state, pid))],
         # Sabotage na tę kartę czekające na Instinct Training (RULES.md 62.9) albo None.
         "counter": _held_counter(state, registry),
+        "facts": _facts_of(held.facts),
     }
 
 
@@ -615,6 +653,8 @@ def _build_game_state(
         # Pauza ochronna w kluczowym oknie reakcji (RULES.md 54.10) — JAWNA (bez informacji o
         # rękach: uprawnieni to gracze z kartą akcji, co jest jawne). None, gdy brak.
         "reactionPause": _reaction_pause(state),
+        # Outcome of the last closed reaction window (T-0886): public facts for the notice.
+        "lastWindowResult": _window_result(state),
         # Prywatne kolejki zagrań z pauzy ochronnej (RULES.md 54.17): tylko wpisy patrzącego.
         "queuedPlays": _queued_plays(state, registry),
         # Queued strategy card secondaries (RULES.md 30.13): who queued is public, what - only

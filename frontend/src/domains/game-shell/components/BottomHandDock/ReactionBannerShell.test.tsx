@@ -33,6 +33,39 @@ vi.mock("@/state/useGameContext", () => ({
 vi.mock("@/shared/ui/PlayerTag", () => ({
   PlayerTag: ({ playerId }: { playerId: string }) => <span>{playerId}</span>,
 }));
+vi.mock("@/api/useBoardEditor", () => ({
+  useActivityFeed: () => ({
+    data: {
+      entries: [
+        {
+          seq: 1,
+          is_current: true,
+          created_at: null,
+          activity: {
+            kind: "turn",
+            action: "round.start",
+            actor_id: null,
+            target_id: null,
+            subject: "1",
+            detail: null,
+            round: 1,
+            phase: "action",
+            facts: [],
+          },
+        },
+      ],
+      players: {},
+      current_seq: null,
+    },
+  }),
+}));
+vi.mock("../ActivityPanel/useActivityContext", () => ({
+  useActivityContext: () => ({
+    players: {},
+    systemName: (pos: string) => pos,
+    systemHint: () => "",
+  }),
+}));
 
 const pause: ReactionPauseData = {
   key: "3|economy.commodities_replenished|when|{}",
@@ -168,11 +201,12 @@ describe("one block for both windows (T-0563, AG-16)", () => {
       </StrictMode>
     );
     const view = render(dock());
-    expect(screen.getAllByRole("button", { name: "What just happened" })).toHaveLength(1);
+    // T-0886: the important list is always open - still exactly one for the block.
+    expect(screen.getAllByRole("list", { name: "Recent activity" })).toHaveLength(1);
     stateRef.current = { heldPlay: held, reactionPause: null, queuedPlays: [] };
     act(() => view.rerender(dock()));
     const sabotage = screen.getByRole("status", { name: "Sabotage window" });
-    expect(within(sabotage).getAllByRole("button", { name: "What just happened" })).toHaveLength(1);
+    expect(within(sabotage).getAllByRole("list", { name: "Recent activity" })).toHaveLength(1);
   });
 
   it("alone against bots (no time limit) two live windows still go compact", () => {
@@ -182,7 +216,7 @@ describe("one block for both windows (T-0563, AG-16)", () => {
       queuedPlays: [],
     };
     render(<Dock />);
-    expect(screen.getAllByRole("button", { name: "What just happened" })).toHaveLength(1);
+    expect(screen.getAllByRole("list", { name: "Recent activity" })).toHaveLength(1);
   });
 
   it("both live: the held card keeps its name but its rules text gives way; alone it shows", () => {

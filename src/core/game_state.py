@@ -1557,6 +1557,54 @@ def _without(data: Any, *retired: str) -> Any:
     return data
 
 
+class WindowFacts(BaseModel):
+    """Public facts of the event behind a reaction window (T-0886).
+
+    Data, not a sentence (the frontend builds the sentence): every field is
+    visible on the board to every player - a player id of a seated player, a
+    system position on the board, a planet name, a unit base type, a card or
+    agenda id, hit counts from the public combat state. Built by the one
+    whitelist builder in ``core/reaction_pause.py`` (``window_facts``); a
+    point without extra facts keeps its label. Defaults keep old saves
+    loading (a missing ``facts`` means "label only").
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    actor: str | None = None
+    target: str | None = None
+    attacker: str | None = None
+    defender: str | None = None
+    system: str | None = None  # board position key
+    planet: str | None = None  # catalogue planet name, resolved from its id
+    units: list[str] = Field(default_factory=list)  # unit base types
+    hits: int | None = None  # hits of the window's subject (hits-to-assign points)
+    hits_by: dict[str, int] = Field(default_factory=dict)  # per side, public combat state
+    hits_left: int | None = None  # hits the subject still has to assign (Sustain windows)
+    card: str | None = None  # agenda / card / technology id
+    kind: str | None = None  # combat kind, ability kind or phase name
+
+
+class WindowResult(BaseModel):
+    """Public outcome of the last closed reaction window (T-0886), for the
+    short "how it ended" notice. Written only at the close, from public
+    facts: who played in the window (their play is public), or the held
+    card and whether it was cancelled or resolved. ``seq`` grows per close
+    so a client fires the notice once per window. Default ``None`` on the
+    state keeps old saves loading.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    seq: int = 0
+    kind: str  # "pause" | "sabotage"
+    window_key: str | None = None  # pause key (queued-play amendment matches on it)
+    label: str | None = None
+    card_id: str | None = None
+    played_by: list[str] = Field(default_factory=list)
+    cancelled: bool | None = None  # sabotage windows: True = cancelled, False = resolved
+
+
 class HeldCounter(BaseModel):
     """Sabotage zagrane na kartę czekającą w ``HeldPlay``, które samo czeka, bo ktoś może je
     anulować bez karty (Instinct Training - F_xxcha: „may cancel a Sabotage”; RULES.md 62.9).
@@ -1617,6 +1665,8 @@ class HeldPlay(BaseModel):
     # once the effect lands, so the post-resolution pause can open. SERVER-ONLY bookkeeping
     # (like the queue's seq/chain): projections clear it. None for ordinary holds / old saves.
     queued_pause_key: str | None = None
+    # Public facts of the reaction that opened this hold (T-0886; None = label only).
+    facts: WindowFacts | None = None
 
     @model_validator(mode="before")
     @classmethod
@@ -1667,6 +1717,8 @@ class ReactionPause(BaseModel):
     # PRIVATE, see ``HeldPlay.answered``.
     answered: list[str] = Field(default_factory=list)
     closes_after: float | None = None
+    # Public facts of the event behind this pause (T-0886; None = label only).
+    facts: WindowFacts | None = None
 
     @model_validator(mode="before")
     @classmethod
@@ -2044,6 +2096,11 @@ class GameState(BaseModel):
     # Ślad Sustain Damage poza walką (Space Cannon Offense): ``{player, base_type, count, by,
     # position}`` - okno Direct Hit trwa do następnego kroku Space Cannon (RULES.md 53.5.c).
     sustain_trace: list[dict[str, Any]] = Field(default_factory=list)
+    # Outcome of the most recently closed reaction window (T-0886): public
+    # facts for the client's "how it ended" notice. ``window_result_seq``
+    # counts closes (the result's own ``seq`` mirrors it).
+    window_result: WindowResult | None = None
+    window_result_seq: int = 0
 
     @field_validator("sustain_trace", mode="after")
     @classmethod

@@ -732,7 +732,7 @@ async def _scenario_reaction_pause(
             grid0=grid0,
             clock=clock,
             request=request,
-            move_label=f"reaction-pause:pass:{actor}",
+            move_label="reaction-pause:pass",  # public history: no player (T-0885)
             between=between,
         )
 

@@ -1,7 +1,7 @@
 ---
 id: T-0886
 title: Reaction windows say what happened, what you can play and what follows if you pass
-status: open
+status: done
 owner: builder
 scope: mixed
 created: 2026-12-23
@@ -231,3 +231,41 @@ One small round by Opus (`claude-agent/opus#high`) on the uncommitted code of At
 - Test: a real landing on two planets with different owners, Ghost Squad played by one of them, official and PAX.
 - Then both reviews, the ticket's `## QA` once by the orchestrator, commit. Never stage T-0899 files with it.
 - Not here: all announced targets and the gap in the walk over the cards are T-0901.
+
+### Attempt 5 - result
+
+`window_facts` names the landing planet only when the commit went to exactly one planet; with several, `planet` stays empty and the sentence names the
+system. This holds for the Sabotage window and for the "After units are committed" pause, which use the same builder. No frontend change: `windowStory.ts`
+already falls back to the system. Backend restart still needed.
+
+Changed files:
+
+- `src/core/reaction_pause.py`: the `planets` branch of `window_facts`.
+- `tests/test_card_hold.py`: `test_fakty_ghost_squad_po_ladowaniu_na_kilku_planetach`, official and PAX. A real landing in system 75 (three planets, because the
+  official card needs two planets of its player): p1 lands on p3's Abaddon and p2's Loki, p2 plays Ghost Squad. Also a landing on Loki alone, which is still named.
+  The PAX `ghost_squad` reason in `_NOT_SHOWN` is reworded.
+- `tests/test_reaction_pause.py`: `test_fakty_ladowania_planeta_tylko_gdy_jedna`, the pause after a landing on one and on two planets.
+
+QA (attempt 5):
+
+- `uv run pytest -q tests/test_reaction_pause.py tests/test_card_hold.py` -> 116 passed.
+- `uv run ruff check` and `uv run mypy` on the 3 touched files -> clean.
+- Skipped: vitest, `tsc`, `eslint` (no frontend change), full pytest suite, Playwright (per instructions).
+
+Open questions: none.
+
+### Anti-vacuity (attempt 5)
+
+Condition edited back to "take the first planet", then restored by editing:
+
+- Red (3 failed, 3 passed): `test_fakty_ladowania_planeta_tylko_gdy_jedna` (`('000', 'Druaa') == ('000', None)`) and
+  `test_fakty_ghost_squad_po_ladowaniu_na_kilku_planetach[two_planets-official]` and `[two_planets-pax]` (both `('000', 'Abaddon') == ('000', None)`).
+- The two `one_planet` cases are green with and without the fix, as expected: they guard behaviour that must not change.
+- Green after restoring: the 116 above.
+
+### Orchestrator close (2026-12-24)
+
+- Reviews of attempt 5 (both Opus, user decision 2026-12-24): `reviewer` APPROVE, `ponytail-reviewer` APPROVE. Their small leftovers are step 6 of T-0901.
+- QA, once: the ticket's pytest files plus queued plays, double submit, save migrations, reaction window, Xxcha and Empyrean -> 572 passed; `ruff` and `mypy`
+  on `src tests` clean; `tsc` clean; `eslint` clean; vitest game-shell, offers, agenda -> 1244 passed.
+- Not done: 1920x1080 look (T-0877 step 4), Playwright, full pytest suite (once per step of the queue).

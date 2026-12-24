@@ -24,6 +24,7 @@ import { useFactionColors } from "@/hooks/useFactionColors";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
 import { getActionCard } from "@/entities/lookup/actionCards";
 import { getPromissoryNoteData } from "@/entities/lookup/promissoryNotes";
+import { resolvePromissoryNoteText } from "@/entities/game/playerUtils";
 import { getRelicData } from "@/entities/lookup/relics";
 import { getExploration } from "@/entities/lookup/explorations";
 import { filterPlanetsByOcean } from "@/entities/game/planets";
@@ -507,6 +508,7 @@ export function BottomHandDock() {
   // ready reaction cards/notes (muted ones excluded) plus available-now components. A card
   // click runs the same `setPlayingCard` path as dropping the card; a component click opens
   // the same use modal as DecisionCenter.
+  const bannerPlayerData = useGameData()?.playerData;
   const bannerPlayables = useMemo(
     () =>
       reactionPlayables({
@@ -518,6 +520,17 @@ export function BottomHandDock() {
         dismissedKeys: bannerDismissedKeys,
         nameOfCard: (id) => getActionCard(id)?.name,
         nameOfNote: (id) => getPromissoryNoteData(id, noteColors)?.displayName,
+        textOfCard: (id) => getActionCard(id)?.text,
+        textOfNote: (id) => {
+          const note = getPromissoryNoteData(id, noteColors);
+          return note
+            ? resolvePromissoryNoteText(
+                note.noteData.text,
+                { color: note.color, faction: note.faction },
+                bannerPlayerData,
+              )
+            : undefined;
+        },
         onPlayCard: (tab, id) => {
           // No sound here: the banner button's own click already spoke.
           setPlayingCard({ id, tab });
@@ -532,6 +545,7 @@ export function BottomHandDock() {
       notePlayability,
       availableNow.data,
       noteColors,
+      bannerPlayerData,
     ],
   );
   // Karta, której okno minęło ostatnim krokiem (Public Disgrace): zagranie przez hold-rewind.

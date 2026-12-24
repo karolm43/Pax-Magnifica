@@ -430,6 +430,20 @@ def resolve_next(state: GameState, registry: StaticDataRegistry, now: float) -> 
         _advance_chain(work)
         return work
     _note_resolved(resolved, entry)
+    # T-0886: the play just resolved publicly, so the just-closed pause's result
+    # names its player (a play returned unplayed above never reaches this). The
+    # result is amended in the same commit, before any client sees it.
+    result = resolved.window_result
+    if (
+        result is not None
+        and result.kind == "pause"
+        and (result.window_key is None or result.window_key == entry.window_key)
+        and entry.player_id in resolved.players
+        and entry.player_id not in result.played_by
+    ):
+        resolved.window_result = result.model_copy(
+            update={"played_by": [*result.played_by, entry.player_id]}
+        )
     if resolved.held_play is not None:
         # T-0353/5: the resolution waits in the Sabotage hold - no new pause may open until
         # the hold releases and the effect lands (``card_hold.resolve`` drops the key again,

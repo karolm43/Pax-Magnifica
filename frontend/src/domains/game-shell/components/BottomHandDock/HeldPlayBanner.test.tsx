@@ -1,3 +1,4 @@
+import { StrictMode } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { readFileSync } from "node:fs";
@@ -5,7 +6,7 @@ import { resolve } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ActivityFeed } from "@/api/useBoardEditor";
 import type { GameState, HeldPlayData } from "@/entities/data/types";
-import { useSettingsStore } from "@/state/appStore";
+import { useAppStore, useSettingsStore } from "@/state/appStore";
 import type { ActivityContext } from "../ActivityPanel/describeActivity";
 import { postHeld } from "@/api/useActionCard";
 import { HeldPlayBanner } from "./HeldPlayBanner";
@@ -141,20 +142,127 @@ describe("HeldPlayBanner (T-0517)", () => {
     expect(postHeld).toHaveBeenCalledWith("pass", "p1");
   });
 
-  it("'What just happened': the toggle expands and collapses the recent list", () => {
+  it("'What just happened' (T-0886): the important list is open without a click, no toggle", () => {
     show();
-    const toggle = screen.getByRole("button", { name: "What just happened" });
-    expect(toggle).toHaveAttribute("aria-expanded", "false");
-    expect(screen.queryByRole("list", { name: "Recent activity" })).toBeNull();
-
-    fireEvent.click(toggle);
-    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(screen.queryByRole("button", { name: "What just happened" })).toBeNull();
     expect(screen.getByRole("list", { name: "Recent activity" })).toBeTruthy();
     expect(screen.getByText("Round 1 begins")).toBeTruthy();
+  });
 
-    fireEvent.click(toggle);
-    expect(toggle).toHaveAttribute("aria-expanded", "false");
-    expect(screen.queryByRole("list", { name: "Recent activity" })).toBeNull();
+  it("the window story and pass line are visible from the facts (T-0886)", () => {
+    gameRef.current = {
+      heldPlay: heldPlay({
+        facts: {
+          actor: "p2",
+          target: null,
+          attacker: null,
+          defender: null,
+          system: "18",
+          planet: null,
+          units: [],
+          hits: null,
+          hitsBy: {},
+          hitsLeft: null,
+          card: "actioncard:sabotage",
+          kind: null,
+        },
+      }),
+    } as GameState;
+    show();
+    expect(screen.getByText(/played actioncard:sabotage in 18/)).toBeTruthy();
+    expect(
+      screen.getByText("If you pass: the card resolves unless somebody cancels it."),
+    ).toBeTruthy();
+  });
+
+  const sabotageResult = (seq: number, cancelled = false) =>
+    ({
+      heldPlay: heldPlay(),
+      lastWindowResult: {
+        seq,
+        kind: "sabotage",
+        label: null,
+        cardId: "dh1",
+        playedBy: ["p1"],
+        cancelled,
+      },
+    }) as GameState;
+  const rerenderHeld = (view: ReturnType<typeof render>) =>
+    view.rerender(
+      <MemoryRouter>
+        <HeldPlayBanner viewerId="p1" onNeedHand={vi.fn()} />
+      </MemoryRouter>,
+    );
+
+  it("first window of a game fires; a rewound (lower) seq stays silent until beaten (T-0886)", () => {
+    useAppStore.setState({ notice: null });
+    const view = show(); // mounts with NO result
+    gameRef.current = sabotageResult(7, true);
+    rerenderHeld(view);
+    // Mounted with null: the first result is a real close - it fires.
+    expect(useAppStore.getState().notice).toEqual({
+      text: "p1 cancelled Direct Hit.",
+      kind: "info",
+      ttlMs: 4000,
+    });
+    const fired = useAppStore.getState().notice;
+    gameRef.current = sabotageResult(3); // Undo rewinds the seq
+    rerenderHeld(view);
+    expect(useAppStore.getState().notice).toBe(fired); // silent reset
+    gameRef.current = sabotageResult(4);
+    rerenderHeld(view);
+    expect(useAppStore.getState().notice).not.toBe(fired); // higher seq fires again
+    expect(useAppStore.getState().notice).toEqual({
+      text: "Direct Hit resolved.",
+      kind: "info",
+      ttlMs: 4000,
+    });
+    gameRef.current = { heldPlay: heldPlay(), lastWindowResult: null } as GameState;
+    rerenderHeld(view);
+    const afterNull = useAppStore.getState().notice;
+    gameRef.current = sabotageResult(1);
+    rerenderHeld(view);
+    expect(useAppStore.getState().notice).not.toBe(afterNull); // null reset, seq 1 fires
+  });
+
+  it("a result already present at mount is silent (reload), the next one fires (T-0886)", () => {
+    useAppStore.setState({ notice: null });
+    gameRef.current = sabotageResult(9);
+    const view = show();
+    expect(useAppStore.getState().notice).toBeNull();
+    gameRef.current = sabotageResult(10);
+    rerenderHeld(view);
+    expect(useAppStore.getState().notice).toEqual({
+      text: "Direct Hit resolved.",
+      kind: "info",
+      ttlMs: 4000,
+    });
+  });
+
+  it("StrictMode: the close notice fires exactly once (T-0886)", () => {
+    useAppStore.setState({ notice: null });
+    const spy = vi.spyOn(useAppStore.getState(), "setNotice");
+    try {
+      const view = render(
+        <StrictMode>
+          <MemoryRouter>
+            <HeldPlayBanner viewerId="p1" onNeedHand={vi.fn()} />
+          </MemoryRouter>
+        </StrictMode>,
+      );
+      gameRef.current = sabotageResult(5);
+      view.rerender(
+        <StrictMode>
+          <MemoryRouter>
+            <HeldPlayBanner viewerId="p1" onNeedHand={vi.fn()} />
+          </MemoryRouter>
+        </StrictMode>,
+      );
+      expect(spy).toHaveBeenCalledTimes(1);
+      expect(spy).toHaveBeenCalledWith("Direct Hit resolved.", "info", 4000);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it("a visible heading names the window and the held card, Sabotage included (T-0563, AG-20)", () => {

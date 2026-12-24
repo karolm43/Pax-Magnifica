@@ -530,8 +530,13 @@ type AppStore = {
    * „za mało zasobów"). ``kind`` steruje kolorem. Ustawiany przez akcje (np. gdy
    * endpoint zwróci 422), czyszczony przez UI lub kolejny komunikat.
    */
-  notice: { text: string; kind: "error" | "info" } | null;
-  setNotice: (text: string, kind?: "error" | "info") => void;
+  notice: {
+    text: string;
+    kind: "error" | "info";
+    /** Auto-dismiss override in ms (window-result notices: 4000, click-through). */
+    ttlMs?: number;
+  } | null;
+  setNotice: (text: string, kind?: "error" | "info", ttlMs?: number) => void;
   clearNotice: () => void;
 
   /*
@@ -988,7 +993,8 @@ export const useAppStore = create<AppStore>((set, get) => {
     setEffectMoveDrag: (key) => set({ effectMoveDrag: key }),
 
     notice: null,
-    setNotice: (text, kind = "error") => set({ notice: { text, kind } }),
+    setNotice: (text, kind = "error", ttlMs) =>
+      set({ notice: ttlMs === undefined ? { text, kind } : { text, kind, ttlMs } }),
     clearNotice: () => set({ notice: null }),
 
     isDraggingUnit: false,

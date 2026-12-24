@@ -75,8 +75,9 @@ from src.core import (
     variants,
 )
 from src.core.game_events import GameEvent, Moment
-from src.core.game_state import GameState, ReactionPause
+from src.core.game_state import GameState, ReactionPause, WindowFacts
 from src.core.hooks.reactions_invasion import KIND_AFB, LUCKY_ROLL
+from src.core.neutral import decision_maker
 from src.core.reaction_cards import ANY, OTHER, SELF, OpenWindow
 from src.core.registry import StaticDataRegistry
 
@@ -270,6 +271,162 @@ def _combat_key_data(state: GameState, window: OpenWindow, *, include_kind: bool
     if include_kind:
         parts["kind"] = window.ctx.get("kind") or (combat.kind if combat is not None else None)
     return json.dumps(parts, sort_keys=True, default=str)
+
+
+def _fact_player(state: GameState, value: object) -> str | None:
+    return value if isinstance(value, str) and value in state.players else None
+
+
+def _fact_text(value: object) -> str | None:
+    return value if isinstance(value, str) and value else None
+
+
+def _fact_int(value: object) -> int | None:
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def planet_name(registry: StaticDataRegistry | None, value: object) -> str | None:
+    """Catalogue planet name for a planet id (raw text passes through without a registry)."""
+    text = _fact_text(value)
+    if text is None:
+        return None
+    if registry is not None:
+        planet = registry.planets.get(text)
+        if planet is not None:
+            return planet.name
+    return text
+
+
+def window_facts(
+    state: GameState, window: OpenWindow, registry: StaticDataRegistry | None = None
+) -> WindowFacts:
+    """The public facts of ``window``'s event (T-0886): who, what and where, as data.
+
+    One whitelist builder: only known context keys are read, player ids must
+    be seated players and system positions must be on the board, so nothing
+    private (hand contents, reserved plays) can ride along. Missing pieces
+    are filled from the public combat/invasion state (both sides and their
+    pending hits). A point without
+    extra facts simply yields mostly-empty facts - the banner keeps its
+    label.
+    """
+    ctx = window.ctx
+    actor = _fact_player(state, ctx.get("player")) or _fact_player(state, window.subject)
+    attacker = _fact_player(state, ctx.get("attacker"))
+    defender = _fact_player(state, ctx.get("defender"))
+    position = ctx.get("position")
+    system = (
+        position
+        if isinstance(position, str) and position in state.systems
+        else None
+    )
+    planet = planet_name(registry, ctx.get("planet"))
+    # A landing on several planets names none of them, only the system: the
+    # first one may belong to a player the window is not about.
+    landed = ctx.get("planets")
+    if planet is None and isinstance(landed, list) and len(landed) == 1:
+        planet = planet_name(registry, landed[0])
+    units: list[str] = []
+    if _fact_text(ctx.get("base_type")):
+        units.append(str(ctx["base_type"]))
+    if isinstance(ctx.get("units"), list):
+        units.extend(u for u in (_fact_text(x) for x in ctx["units"]) if u and u not in units)
+    hits = _fact_int(ctx.get("hits"))
+    # A technology is named only AFTER it was researched (that window); a
+    # technology merely to be researched is never announced beforehand.
+    card = (
+        _fact_text(ctx.get("agenda"))
+        or _fact_text(ctx.get("card"))
+        or (
+            _fact_text(ctx.get("technology"))
+            if (window.event, window.moment) == (_E.TECHNOLOGY_RESEARCH, _M.AFTER)
+            else None
+        )
+    )
+    kind = (
+        _fact_text(ctx.get("kind"))
+        or _fact_text(ctx.get("ability"))
+        or _fact_text(ctx.get("phase"))
+    )
+
+    combat = state.active_combat
+    if combat is not None:
+        attacker = attacker or _fact_player(state, combat.attacker)
+        defender = defender or _fact_player(state, combat.defender)
+        system = system or (combat.position if combat.position in state.systems else None)
+        planet = planet or planet_name(registry, combat.planet)
+        kind = kind or _fact_text(combat.kind)
+    invasion = state.invasion
+    if invasion is not None:
+        attacker = attacker or _fact_player(state, invasion.attacker)
+        defender = defender or _fact_player(state, getattr(invasion, "defender", None))
+        system = system or (invasion.position if invasion.position in state.systems else None)
+
+    hits_by: dict[str, int] = {}
+    if combat is not None:
+        for pid in (attacker, defender):
+            if pid is None:
+                continue
+            pending = _fact_int(combat.pending_hits.get(pid))
+            if pending is not None:
+                hits_by[pid] = pending
+    if hits is None and actor is not None and actor in hits_by:
+        hits = hits_by[actor]
+    target = _fact_player(state, ctx.get("target"))
+    if (window.event, window.moment) == (_E.HITS_ASSIGNED, _M.BEFORE) and combat is None:
+        # Outside combat the hits belong to the target, not the roller in
+        # ``player``: Space Cannon Offense pending hits, or the invasion's
+        # Space Cannon Defense hits still to assign on that planet.
+        from src.core import space_cannon  # local: its stack pulls the window modules
+
+        sc_pending = space_cannon.pending_hits(state)
+        if sc_pending is not None:
+            hits = sc_pending.hits
+            # Neutral units: the speaker assigns their hits (R_neutral_units
+            # notes/10.1), never the roller by default; no speaker = nobody named.
+            actor = _fact_player(state, decision_maker(state, sc_pending.target))
+        elif invasion is not None:
+            planet_id = _fact_text(ctx.get("planet"))
+            defense_hits = (
+                _fact_int(invasion.defense_pending.get(planet_id))
+                if planet_id is not None
+                else None
+            )
+            if defense_hits is not None:
+                hits = defense_hits
+                actor = target or actor
+
+    # Hits the subject still has to assign - the public pending hits, never
+    # the sustained-ship count: 0 when the combat records none left, ``None``
+    # when no pending-hit source names the subject. The banner shows neither.
+    hits_left: int | None = None
+    if (window.event, window.moment) in (
+        (_E.UNIT_SUSTAIN_DAMAGE, _M.WHEN),
+        (_E.UNIT_SUSTAIN_DAMAGE, _M.AFTER),
+    ):
+        if combat is not None and actor is not None:
+            hits_left = _fact_int(combat.pending_hits.get(actor))
+        elif combat is None and actor is not None:
+            from src.core import space_cannon  # local: its stack pulls the window modules
+
+            sc_pending = space_cannon.pending_hits(state)
+            if sc_pending is not None and sc_pending.target == actor:
+                hits_left = sc_pending.hits
+
+    return WindowFacts(
+        actor=actor,
+        target=target,
+        attacker=attacker,
+        defender=defender,
+        system=system,
+        planet=planet,
+        units=units,
+        hits=hits,
+        hits_by=hits_by,
+        hits_left=hits_left,
+        card=card,
+        kind=kind,
+    )
 
 
 def window_key(state: GameState, window: OpenWindow) -> str:
@@ -573,6 +730,10 @@ def sync(state: GameState, registry: StaticDataRegistry, now: float) -> None:
             state, label=pause.label,
             eligible=pause.eligible, played=pause.played,
         )
+        reaction_window.record_window_result(
+            state, kind="pause", label=pause.label,
+            played_by=pause.played, window_key=pause.key,
+        )
         state.reaction_pause = None  # okno minęło (np. Coup zakończył turę, Veto zmieniło agendę)
     for window in windows:
         key = window_key(state, window)
@@ -600,6 +761,7 @@ def sync(state: GameState, registry: StaticDataRegistry, now: float) -> None:
             opened_at=float(now),
             eligible=eligible,
             involved=involved,
+            facts=window_facts(state, window, registry),
         )
         # Auto-pas (54.11-54.12): bez pasującej karty, deklaracje pasu, „only when involved” -
         # lista pasów jest prywatna.
@@ -614,6 +776,8 @@ def sync(state: GameState, registry: StaticDataRegistry, now: float) -> None:
                 eligible=state.reaction_pause.eligible,
                 played=state.reaction_pause.played,
             )
+            # No window result here: the pause opened and settled inside this one
+            # step - nobody ever saw it (T-0886 attempt 2).
             state.reaction_pause = None  # solo: nobody can react (54.11)
             continue  # a second unseen window in the same state may still pause
         return
@@ -682,6 +846,10 @@ def answer_pause(state: GameState, player_id: str) -> None:
             eligible=pause.eligible,
             played=pause.played,
         )
+        reaction_window.record_window_result(
+            state, kind="pause", label=pause.label,
+            played_by=pause.played, window_key=pause.key,
+        )
         state.reaction_pause = None
 
 
@@ -738,6 +906,10 @@ def try_release(state: GameState, now: float) -> tuple[GameState, bool]:
     reaction_window.record_pause_passed(
         new_state, label=pause.label,
         eligible=pause.eligible, played=pause.played,
+    )
+    reaction_window.record_window_result(
+        new_state, kind="pause", label=pause.label,
+        played_by=pause.played, window_key=pause.key,
     )
     new_state.reaction_pause = None
     return new_state, True
