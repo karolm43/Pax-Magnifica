@@ -638,6 +638,8 @@ export type GameState = {
     prefilled: boolean;
     stamp: number;
   }[];
+  /** Chat proposals (R47 47.9). List open ones from here: their chat message can be gone. */
+  proposals?: ProposalData[];
   /** Setup startowy (tajne cele, żeton Custodians, odkrycie celów) — null po zakończeniu. */
   setup?: GameSetup | null;
   /**
@@ -1806,4 +1808,33 @@ export type GamePeek = {
   neighbors: Record<string, string[]>;
   agendaTop: string | null;
   agendaBottom: string | null;
+};
+
+/** What one player gives in a proposal; `components` has only the filled fields, engine names. */
+export type ProposalSideData = {
+  components: {
+    trade_goods?: number;
+    commodities?: number;
+    promissory_note?: string;
+    relic_fragments?: string[];
+    relics?: string[];
+    action_cards?: string[];
+    secret_objectives?: string[];
+    planets?: string[];
+    captured_units?: string[];
+  };
+  promises: { text: string; tg: number; commodities: number }[];
+};
+
+/** `give` = what the author gives. No `give` / `get`: a private proposal of two other players. */
+export type ProposalData = {
+  id: number;
+  author: string;
+  recipient: string;
+  private: boolean;
+  state: "open" | "agreed" | "declined" | "changed";
+  /** The proposal this one answers; it may be gone from the list. */
+  replaces: number | null;
+  give?: ProposalSideData;
+  get?: ProposalSideData;
 };

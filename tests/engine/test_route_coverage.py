@@ -54,6 +54,13 @@ EXEMPT: dict[str, str] = {
     # Deliberate: no bot decision behind these routes.
     "/action-card/reveal": f"{_BY_DESIGN} information only",
     "/reaction-pause/take-back": f"{_BY_DESIGN} bots never take a waiting play back (T-0906)",
+    **dict.fromkeys(
+        (
+            "/promises/give", "/promises/close", "/promises/reveal",
+            "/proposals/create", "/proposals/change", "/proposals/agree", "/proposals/decline",
+        ),
+        f"{_BY_DESIGN} bots write no promises or proposals; core answers for them (R47 47.9)",
+    ),
     "/hold/play": f"{_BY_DESIGN} rewinds history, same as undo",
     "/leader/claim-unlock": (
         f"{_BY_DESIGN} manual override for unlock conditions the engine cannot check"

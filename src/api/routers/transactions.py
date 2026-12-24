@@ -15,6 +15,7 @@ from src.api.actor import ActorId, seatless_viewer, viewer_player
 from src.api.commits import commit_state
 from src.api.context import AppContext, get_ctx
 from src.api.schemas import (
+    DebtReturnRequest,
     DebtTokensRequest,
     StateEnvelope,
     TransactionPartnerView,
@@ -239,7 +240,7 @@ async def post_give_debt_tokens(
 @router.post("/debt/return", response_model=StateEnvelope)
 async def post_return_debt_tokens(
     actor: ActorId,
-    request: DebtTokensRequest, ctx: AppContext = Depends(get_ctx)
+    request: DebtReturnRequest, ctx: AppContext = Depends(get_ctx)
 ) -> StateEnvelope:
     """Posiadacz zwraca wystawcy jego żetony długu (debt) (dług spłacony/odpuszczony)."""
     actor_rules.check(
@@ -248,10 +249,15 @@ async def post_return_debt_tokens(
     try:
         new_state = debt.return_debt_tokens(
             ctx.service.current_state(), request.holder_id, request.issuer_id, request.count,
-            request.kind,
+            request.kind, private=request.private,
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await commit_state(
-        ctx, new_state, settle_labels.debt_return(request.holder_id, request.issuer_id)
+    label = (
+        settle_labels.deal_step(
+            "promise", "settle", request.holder_id, request.issuer_id, private=True
+        )
+        if request.private
+        else settle_labels.debt_return(request.holder_id, request.issuer_id)
     )
+    return await commit_state(ctx, new_state, label)

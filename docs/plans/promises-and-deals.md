@@ -44,6 +44,7 @@ for, and a promise such as "I will not attack you this round" has no place at al
 1. Only the holder closes it. "Kept" returns the debt tokens to the giver; "Broken" is reported in Activity.
 2. A private promise marked as broken does not reveal its text unless the holder chooses to.
 3. The game punishes nobody.
+4. Debt tokens returned by hand pay loose debt first, then the oldest open promise (user decision 2026-12-24).
 
 ### 4. Talking and proposing
 
@@ -53,6 +54,8 @@ for, and a promise such as "I will not attack you this round" has no place at al
    still confirm; the transaction rules do not change (R47 47.1, 47.1c).
 4. A proposal that is no longer possible says so when somebody clicks Agree; nothing is half-done.
 5. The Trade card deal for the free secondary and the wash keep their own flow (R47 47.4).
+6. At most 5 open proposals between two players (user decision 2026-12-24).
+7. At most 10 promises in one proposal (user decision 2026-12-24).
 
 ### 5. Bots
 

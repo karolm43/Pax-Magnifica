@@ -324,6 +324,17 @@ def _build_stat_tile_positions(
     return result
 
 
+def _debt_view(
+    state: GameState, by_issuer: dict[str, dict[str, int]]
+) -> dict[str, dict[str, int]]:
+    """Debt tokens one player holds: ``{issuer colour: {"tg": n, "commodities": n}}``."""
+    return {
+        color: {"tg": int(kinds.get("tg", 0)), "commodities": int(kinds.get("commodities", 0))}
+        for issuer_id, kinds in by_issuer.items()
+        if sum(kinds.values()) > 0 and (color := _color_of(state, issuer_id)) is not None
+    }
+
+
 def _hand_count(player: PlayerState, key: str) -> int:
     """Liczebność prywatnej ręki gracza ``key`` w dokumencie web-data (R6.5, R4.4).
 
@@ -665,15 +676,12 @@ def _build_player_data(
                     if (c := _color_of(state, pid)) is not None
                 ),
                 "relicFragmentCards": _relic_fragment_cards(player, registry),
-                "debtTokens": {
-                    color: {
-                        "tg": int(kinds.get("tg", 0)),
-                        "commodities": int(kinds.get("commodities", 0)),
-                    }
-                    for issuer_id, kinds in state.debt_tokens.get(player_id, {}).items()
-                    if sum(kinds.values()) > 0
-                    and (color := _color_of(state, issuer_id)) is not None
-                },
+                "debtTokens": _debt_view(state, state.debt_tokens.get(player_id, {})),
+                # Tokens of private promises (RULES.md 47.9): the projection leaves only the
+                # viewer's own (as holder or as giver).
+                "privateDebtTokens": _debt_view(
+                    state, state.private_debt_tokens.get(player_id, {})
+                ),
                 # Realne liczebności prywatnych rąk (R6.5, R4.4). Dla viewera —
                 # długości jego list; dla innych — z hidden_card_counts wypełnionego
                 # przez projekcję. Nigdy nie ujawniamy cudzych identyfikatorów kart.

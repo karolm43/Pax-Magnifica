@@ -107,6 +107,9 @@ ActivityFactType = Literal[
     # Debt token change from the diff: player_id = issuer (debtor), value = holder (creditor),
     # detail = kind ("tg" / "commodities"), delta = change in tokens (RULES.md 47.1c/47.3).
     "debt",
+    # A promise card given, kept, broken or shown (47.9; the entry's action says which):
+    # player_id = giver, value = holder, detail = its text. Only for a text the table may read.
+    "promise",
     "cc",  # value = the pool
     "hand",  # value = the hand, a count only
     "relic",
@@ -415,7 +418,16 @@ ActivityAction = Literal[
     "leader.state",
     "objective.score",
     "phase.start",
+    "promise.broken",
+    "promise.give",
+    "promise.kept",
+    "promise.reveal",
+    "promise.settle",
     "promissory.play",
+    "proposal.agree",
+    "proposal.change",
+    "proposal.create",
+    "proposal.decline",
     "reactions.passed",
     "reactions.quick",
     "reactions.wait",
@@ -522,6 +534,18 @@ _TABLE_ACTIONS: dict[str, ActivityAction] = {
     "opened": "transaction.opened",
     "agreed": "transaction.agreed",
     "closed": "transaction.closed",
+}
+# Promise cards and proposals (RULES.md 47.9): ``<head>:<verb>:<actor>:<other>[:private]``.
+_DEAL_ACTIONS: dict[str, ActivityAction] = {
+    "promise:broken": "promise.broken",
+    "promise:give": "promise.give",
+    "promise:kept": "promise.kept",
+    "promise:reveal": "promise.reveal",
+    "promise:settle": "promise.settle",
+    "proposal:agree": "proposal.agree",
+    "proposal:change": "proposal.change",
+    "proposal:create": "proposal.create",
+    "proposal:decline": "proposal.decline",
 }
 
 # Etykiety bez własnej treści — wpis powstaje tylko, gdy zmieniły się fakty.
@@ -875,6 +899,11 @@ def _parse_economy_scoring(parts: list[str], active: str | None) -> _Parsed | No
         left, right = parts[2].split("->", 1)
         action: ActivityAction = "debt.give" if parts[1] == "give" else "debt.return"
         return "economy", action, left, right, None, None
+    deal = ":".join(parts[:2])
+    if deal in _DEAL_ACTIONS and len(parts) > 3:
+        # The feed has no viewer: a private deal shows the two players and that it is private.
+        private = "private" if parts[4:] == ["private"] else None
+        return "economy", _DEAL_ACTIONS[deal], parts[2], parts[3], None, private
     if label_is(parts, "captured", "return-own") and len(parts) > 3:
         # ``captured:return-own:<gracz>:<etykieta jednostek>`` (R_capture notes/5).
         return "economy", "capture.return_own", parts[2], None, None, parts[3]
@@ -1070,6 +1099,7 @@ def _facts(before: GameState | None, after: GameState) -> list[ActivityFact]:
     facts.extend(card_facts)
     facts.extend(_resource_facts(before, after, card_facts))
     facts.extend(_debt_facts(before, after))
+    facts.extend(_promise_facts(before, after))
     facts.extend(_unit_facts(before, after))
     facts.extend(_repair_facts(before, after))
     facts.extend(_tech_exhaust_facts(before, after))
@@ -1312,6 +1342,23 @@ def _copy_counter(
 ) -> Counter[int]:
     """Copy numbers of ``relic_id`` in one snapshot, as a multiset (T-0245)."""
     return copies.get(relic_id, Counter())
+
+
+def _promise_facts(before: GameState, after: GameState) -> list[ActivityFact]:
+    """Texts of promises given, kept, broken or shown (RULES.md 47.9) - public ones only.
+
+    The feed has no viewer, so a private promise gives no fact until its holder shows the text
+    (and its debt lives in a ledger ``_debt_facts`` never reads).
+    """
+    old = {p.id: (p.state, p.revealed) for p in before.promises}
+    return [
+        ActivityFact(type="promise", player_id=p.giver, value=p.holder, detail=p.text)
+        for p in after.promises
+        if p.text
+        and (not p.private or p.revealed)
+        and old.get(p.id) != (p.state, p.revealed)
+        and (p.id not in old or p.state != "open")  # an Undo that reopens it is no news
+    ]
 
 
 def _debt_facts(before: GameState, after: GameState) -> list[ActivityFact]:

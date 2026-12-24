@@ -8,6 +8,8 @@ the same strings from one place; values are byte-identical to the historical lit
 
 from __future__ import annotations
 
+from typing import Literal
+
 from src.core.game_state import GameState
 
 SEAT_COVERED_PREFIX = "seat-covered:"
@@ -77,6 +79,20 @@ def debt_give(issuer_id: str, holder_id: str) -> str:
 def debt_return(holder_id: str, issuer_id: str) -> str:
     """Debt tokens returned from holder to issuer."""
     return f"debt:return:{holder_id}->{issuer_id}"
+
+
+def deal_step(
+    kind: Literal["promise", "proposal"], verb: str, actor: str, other: str, *, private: bool
+) -> str:
+    """A promise or proposal step (RULES.md 47.9).
+
+    Promise: ``give`` / ``kept`` / ``broken`` / ``reveal`` / ``settle`` (private debt tokens
+    returned by hand). Proposal: ``create`` / ``change`` / ``agree`` / ``decline``. Labels are
+    public (``/history``, Activity): the two players and the word ``private``, never a text or
+    an amount.
+    """
+    tail = f"{verb}:{actor}:{other}" + (":private" if private else "")
+    return f"promise:{tail}" if kind == "promise" else f"proposal:{tail}"
 
 
 def setup_home(player_id: str) -> str:

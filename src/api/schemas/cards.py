@@ -162,6 +162,12 @@ class DebtTokensRequest(BaseModel):
     kind: str = "tg"
 
 
+class DebtReturnRequest(DebtTokensRequest):
+    """Return by hand; ``private`` = tokens of private promises (RULES.md 47.9)."""
+
+    private: bool = False
+
+
 class PlayActionCardResponse(BaseModel):
     """Wynik zagrania karty: stan + czy silnik zastosował efekt (false = rozstrzyga operator)."""
 
@@ -381,6 +387,7 @@ __all__ = [
     "ActionCardPlayability",
     "ActionCardPlayabilityResponse",
     "AutoPassRequest",
+    "DebtReturnRequest",
     "DebtTokensRequest",
     "DiscardExcessRequest",
     "HeldActionRequest",

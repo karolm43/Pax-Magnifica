@@ -275,15 +275,13 @@ def _build_web_data_uncached(
         viewer = viewing_player or state.active_player_id
         # RULES.md 44.3: w sieci tylko projekcja ścisła (powyżej); poniżej tryb lokalny.
         # R6.1: projekcja PRZED serializacją. Gdy znamy viewera → jego perspektywa.
-        # Gdy viewera brak (jawnego i aktywnego), a stan niepusty → redagujemy ręce
-        # wszystkich (perspektywa „nikt nie patrzy"), zamiast rzucać — ``None`` to
-        # poprawny stan gry. Pusty stan serializujemy wprost (brak rąk do redakcji).
+        # Gdy viewera brak (jawnego i aktywnego) → redagujemy ręce wszystkich (perspektywa
+        # „nikt nie patrzy"), zamiast rzucać — ``None`` to poprawny stan gry. A state without
+        # players goes the same way: it has no hands, but it can hold private deals (47.9).
         if viewer is not None:
             projected = project_for_viewer(state, viewer)
-        elif state.players:
-            projected = project_all_redacted(state)
         else:
-            projected = state
+            projected = project_all_redacted(state)
 
     # The projection (or any state-level copy below) differs from the declared full state only
     # in REDACTED hidden hands, which no hook SOURCE reads: it shares the memoized hook lists.

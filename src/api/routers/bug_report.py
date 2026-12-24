@@ -61,9 +61,12 @@ class BugReportLoaded(BaseModel):
     active_player_id: str | None = None
 
 
-@router.get("", response_model=list[BugReportEntry])
+@router.get("", dependencies=[HostOnly], response_model=list[BugReportEntry])
 def get_bug_reports(ctx: AppContext = Depends(get_ctx)) -> list[BugReportEntry]:
-    """Raporty na dysku hosta, najnowsze pierwsze (początek opisu, nie cały tekst)."""
+    """Raporty na dysku hosta, najnowsze pierwsze (początek opisu, nie cały tekst).
+
+    Host only: a description may quote what only its author was allowed to see.
+    """
     if ctx.bug_reports_dir is None:
         raise HTTPException(status_code=503, detail="Bug reports are not enabled on this server.")
     return [

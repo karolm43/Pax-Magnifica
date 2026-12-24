@@ -21,7 +21,7 @@ from src.core import (
 from src.core import chronicle as chronicle_core
 from src.core import epilogue as epilogue_core
 from src.core.components import ActionCardDef, ComponentCategory
-from src.core.game_state import GameState, PlayerState, TacticalStep
+from src.core.game_state import GameState, PlayerState, Proposal, ProposalSide, TacticalStep
 from src.core.hex_grid import HexGrid
 from src.core.registry import StaticDataRegistry
 
@@ -394,6 +394,16 @@ def _reaction_pause(state: GameState) -> dict[str, Any] | None:
     }
 
 
+def _proposal(proposal: Proposal) -> dict[str, Any]:
+    """One entry of ``proposals``, from the projected state (RULES.md 47.9).
+
+    A proposal is never empty, so two empty sides mean that the projection cut the terms of a
+    private one: this viewer gets no ``give`` / ``get`` at all.
+    """
+    hidden = proposal.give == proposal.get == ProposalSide()
+    return proposal.model_dump(exclude={"give", "get"} if hidden else None)
+
+
 def _queued_plays(state: GameState, registry: StaticDataRegistry) -> list[dict[str, Any]]:
     """Kontrakt ``queuedPlays``: PRYWATNE kolejki zagrań z pauzy ochronnej (RULES.md 54.17).
 
@@ -700,6 +710,13 @@ def _build_game_state(
             }
             for t in state.transaction_tables
         ],
+        # Promise cards (RULES.md 47.9), already projected: ``hidden`` = a private one of two
+        # other players (no amounts; a text only when its holder showed it).
+        "promises": [p.model_dump() for p in state.promises],
+        # Proposals with their state and terms (no ``give`` / ``get`` = a private one of two other
+        # players). List open ones from HERE: the chat message (``GET /chat``, ``params.id``) can
+        # be gone. A number in the chat that is missing here = undone or dropped, so closed.
+        "proposals": [_proposal(p) for p in state.proposals],
         # Setup startowy (tajne cele, żeton Custodians, odkrycie celów) dopisuje
         # ``build_web_data`` z PEŁNEGO stanu (``web_setup.build_setup_payload``). RULES.md 45.
         # Czy MÓWCA może już ogłosić przejście fazy — steruje widocznością „Next phase"

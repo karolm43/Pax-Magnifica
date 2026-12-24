@@ -4,6 +4,9 @@ Używa go runner bota (``api/bot_runner``: bot gra tą samą trasą co człowiek
 Activity, middleware i broadcast są identyczne) i test zgodności katalog ↔ HTTP. Leży w ``api/``,
 bo warstwa bota nie zna ``api/`` (RULES.md 65.1). Każdy rodzaj z ``ACTION_KINDS`` MUSI mieć tu
 wpis (strażnik w ``tests/engine/test_actions_parity.py``).
+
+Promises and proposals (``/promises/*``, ``/proposals/*``, RULES.md 47.9) have no entry on purpose:
+bots write neither, and ``core.proposals`` answers a proposal for a bot seat in the same step.
 """
 
 from __future__ import annotations

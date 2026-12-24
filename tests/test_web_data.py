@@ -1525,3 +1525,25 @@ def test_web_data_has_no_relic_copy_numbers_without_copies(client: TestClient) -
     assert sol["relics"] == ["codex"]
     # No numbered copy: the key is absent (an official game), not an empty mapping.
     assert "relicCopies" not in sol
+
+
+def test_web_data_promises_and_debt_per_viewer(client: TestClient) -> None:
+    """RULES.md 47.9: a third player sees that a private deal exists, its two players all of it."""
+    factions = ("sol", "hacan", "letnev")
+    client.post("/game/new", json={"players": [{"faction_id": f} for f in factions]})
+    for private, count in ((False, 1), (True, 2)):
+        response = client.post("/promises/give", json={
+            "giver_id": "p1", "holder_id": "p2", "text": "peace", "tg": count, "private": private,
+        })
+        assert response.status_code == 200, response.text
+    for viewer, text, hidden, own in (("p2", "peace", False, 2), ("p3", "", True, 0)):
+        data = client.get(
+            "/api/public/game/g/web-data", params={"viewing_player": viewer}
+        ).json()
+        public, secret = data["gameState"]["promises"]
+        assert (public["text"], public["tg"], public["hidden"]) == ("peace", 1, False)
+        assert (secret["text"], secret["tg"], secret["hidden"]) == (text, own, hidden)
+        holder = next(p for p in data["playerData"] if p["faction"] == "hacan")
+        (kinds,) = holder["debtTokens"].values()
+        assert kinds == {"tg": 1, "commodities": 0}
+        assert [k["tg"] for k in holder["privateDebtTokens"].values()] == ([own] if own else [])
