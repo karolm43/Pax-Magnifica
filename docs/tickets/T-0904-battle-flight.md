@@ -1,7 +1,7 @@
 ---
 id: T-0904
 title: Battle flight - ships with mass, thrusters, formations and a war sun that comes through a real wormhole
-status: review
+status: done
 owner: designer
 scope: frontend
 created: 2026-12-24
