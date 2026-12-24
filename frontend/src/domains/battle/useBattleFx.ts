@@ -7,7 +7,7 @@ import type {
 } from "@/api/useBoardEditor";
 import type { ShipEntity } from "./battleAssign";
 import { countDice, diceLandMs, volleyStartMs } from "./diceRoll";
-import type { FlightDirector } from "./flightDirector";
+import type { Sides } from "./flightMath";
 
 /**
  * Efekty wizualne pola bitwy (czysta prezentacja — wynik zawsze pochodzi z silnika).
@@ -193,6 +193,8 @@ export type Volley = {
   diceMs: number;
   /** Shots that waited for a war sun on its way; their dice were thrown with an earlier volley. */
   late?: boolean;
+  /** The war suns of these sides are still on their way when the shots begin: they are no targets yet. */
+  sunless?: ("left" | "right")[];
   /** A Proxima Targeting VI roll (T-0147): drawn by `ProximaVolley`, not by `VolleyLayer`. */
   proxima?: ProximaRoll;
 };
@@ -280,7 +282,7 @@ function boltsFor(
 
 /** A war sun this close (ms) only delays the shots of a volley; a later one holds them back. */
 const SUN_GRACE_MS = 1200;
-type Sides<T> = Record<"left" | "right", T>;
+const SUNS_THERE: Sides<number> = { left: 0, right: 0 };
 
 /**
  * A war sun that is still in its wormhole neither fires nor is hit (T-0904). Its own shots, and the
@@ -317,13 +319,27 @@ export function awaitSuns(
  * (bots roll quickly - rounds must not merge on screen). Every new log entry is animated, also
  * when several arrive in one state update.
  */
-export function useVolley(view: BattleView | undefined, flight: FlightDirector | null = null): Volley[] {
+export function useVolley(view: BattleView | undefined, sunsAt: Sides<number> = SUNS_THERE): Volley[] {
   // Shots that wait for a war sun; looked at only while there are any.
   const waiting = useRef<{ id: number; bolts: Bolt[]; until: ("left" | "right")[] }[]>([]);
   const watch = useRef(0);
-  const director = useRef(flight);
-  director.current = flight;
-  useEffect(() => () => window.clearInterval(watch.current), []);
+  /** The volleys that are queued and those on the table; nothing of them outlives the window. */
+  const [timers] = useState(() => new Set<number>());
+  const later = (act: () => void, ms: number) => {
+    const timer = window.setTimeout(() => {
+      timers.delete(timer);
+      act();
+    }, ms);
+    timers.add(timer);
+  };
+  useEffect(
+    () => () => {
+      window.clearInterval(watch.current);
+      timers.forEach((timer) => window.clearTimeout(timer));
+      timers.clear();
+    },
+    [timers],
+  );
   const seen = useRef<number | null>(null);
   const sideSeen = useRef<Set<string> | null>(null);
   const lastId = useRef(0);
@@ -364,7 +380,7 @@ export function useVolley(view: BattleView | undefined, flight: FlightDirector |
     const [leftTypes, rightTypes] =
       phase === "BOMBARDMENT" ? [null, null] : [types(view.attacker), types(view.defender)];
     if (wait > 0) {
-      window.setTimeout(
+      later(
         () => play(id, phase, left, right, diceMs, startMs, proxima, leftTypes, rightTypes),
         wait,
       );
@@ -389,7 +405,7 @@ export function useVolley(view: BattleView | undefined, flight: FlightDirector |
       ...boltsFor(left, "left", id, startMs, 0, leftTypes),
       ...boltsFor(right, "right", id, startMs, both ? REPLY_MS : 0, rightTypes),
     ];
-    const due = (side: "left" | "right") => director.current?.sunDue?.(side) ?? 0;
+    const due = (side: "left" | "right") => Math.max(0, sunsAt[side] - performance.now());
     const onlySuns = (types: ReadonlySet<string> | null) => types?.size === 1 && types.has("warsun");
     const { bolts, held } =
       phase === "COMBAT" || phase === "AMBUSH"
@@ -400,6 +416,8 @@ export function useVolley(view: BattleView | undefined, flight: FlightDirector |
       window.clearInterval(watch.current);
       watch.current = window.setInterval(() => release(phase, due), 100);
     }
+    const opens = Math.min(...bolts.map((b) => b.delayMs));
+    const sunless = (["left", "right"] as const).filter((side) => due(side) > opens);
     setVolleys((list) => [
       ...list,
       {
@@ -407,11 +425,12 @@ export function useVolley(view: BattleView | undefined, flight: FlightDirector |
         phase,
         rolls: { left, right },
         diceMs,
+        ...(sunless.length > 0 ? { sunless } : {}),
         ...(proxima ? { proxima } : {}),
         bolts,
       },
     ]);
-    window.setTimeout(
+    later(
       () => setVolleys((list) => list.filter((v) => v.id !== id)),
       VOLLEY_MS + startMs,
     );
@@ -429,7 +448,7 @@ export function useVolley(view: BattleView | undefined, flight: FlightDirector |
       ...list,
       { id, phase, late: true, rolls: { left: [], right: [] }, diceMs: 0, bolts: ripe.flatMap((w) => w.bolts) },
     ]);
-    window.setTimeout(() => setVolleys((list) => list.filter((v) => v.id !== id)), VOLLEY_MS);
+    later(() => setVolleys((list) => list.filter((v) => v.id !== id)), VOLLEY_MS);
   };
 
   // Zależność tylko od długości dziennika (nowa salwa), nie od obiektu widoku — inaczej

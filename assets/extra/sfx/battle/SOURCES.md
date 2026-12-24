@@ -23,6 +23,7 @@ przycięte, przetworzone (wysokość, filtry, wyciszenia) i znormalizowane do sz
 | mechPowerDown | *Machine shutting down* (opengameart.org/content/machine-shutting-down) |
 | mechStep | *Mech Stomp / Step Sound* (opengameart.org/content/mech-stomp-step-sound) |
 | warp | *Warp Engine Engage Sound* (opengameart.org/content/warp-engine-engage-sound) |
+| warSunArrive-1 | Made by the user for this game (2026-12-24); the one file here that is not from a CC0 pack. Battle window only, the map keeps `warSunEnter`; playback leaves out 3.45-13.45 s (`SKIP`, `battleSound.ts`) |
 | dockForge | *Sci-Fi RTS War Unit Sounds* (opengameart.org/content/sci-fi-rts-war-unit-sounds) |
 
 Podmiana: wystarczy wrzucić własny plik o tej samej nazwie zdarzenia (np. `rifle-5.ogg`) —

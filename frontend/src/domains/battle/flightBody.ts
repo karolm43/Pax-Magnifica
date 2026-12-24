@@ -117,6 +117,8 @@ const STEP_MS = 25;
 const DT = STEP_MS / 1000;
 /** A new place in the formation reaches a ship that is on a course within this time. */
 const REGROUP_MS = 1200;
+/** So long before the edge of the free field a ship on a course begins to brake (s). */
+const EDGE_S = 0.07;
 /** A speed that one volley can give a hull at most, in hits: many hits throw it, they do not fire it off. */
 const MOST_HITS = 2.4;
 
@@ -201,7 +203,8 @@ export class Flight {
 
   constructor(
     readonly hull: Hull,
-    private readonly k: number,
+    /** `scaleFor` the field; the director sets it again when the window changes its size. */
+    public k: number,
     private orders: Orders,
     now: number,
     start: Partial<State> = {},
@@ -223,6 +226,18 @@ export class Flight {
     };
   }
 
+  /** A course that leaves the free field is not followed over the edge: the ship brakes in time and flies along it. */
+  private within(order: Order): Order {
+    const { vf, vl } = order;
+    const kept = { ...order, ...this.inside(order) };
+    if (vf === undefined || vl === undefined) return kept;
+    const next = { f: order.f + vf * EDGE_S, l: order.l + vl * EDGE_S };
+    const free = this.inside(next);
+    if (Math.abs(free.f - next.f) > 0.01) Object.assign(kept, { vf: 0, af: 0 });
+    if (Math.abs(free.l - next.l) > 0.01) Object.assign(kept, { vl: 0, al: 0 });
+    return kept;
+  }
+
   private advance() {
     const t = this.t0 + (this.path.length - 1) * STEP_MS;
     let s = this.path[this.path.length - 1];
@@ -238,7 +253,7 @@ export class Flight {
     for (const d of this.detours) {
       if (t >= d.from && t < d.to) order = { ...order, f: order.f + d.f, l: order.l + d.l, power: Math.max(1, order.power ?? 1) };
     }
-    const next = step(s, lost ? order : { ...order, ...this.inside(order) }, this.hull, this.k, lost);
+    const next = step(s, lost ? order : this.within(order), this.hull, this.k, lost);
     // The edge of the free field stops a drifting ship: it never slides over a table or the header.
     const kept = this.inside(next);
     if (Math.abs(kept.l - next.l) > 0.01) next.vl = 0;

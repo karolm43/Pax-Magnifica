@@ -13,8 +13,9 @@
   pointer-events: none;
 }
 
+/* Over the ships and nothing else: the formation is a stacking context of its own (`BattleOverlay.module.css`). */
 .gateFront {
-  z-index: 3;
+  z-index: 1;
 }
 
 .gate *,
@@ -83,16 +84,16 @@
   top: calc(var(--slot) * -0.95);
   border-radius: 50%;
   opacity: 0;
-  background: radial-gradient(closest-side, #fff, rgb(186 204 255 / 0.85) 45%, transparent);
-  filter: drop-shadow(0 0 7px rgb(140 166 255 / 0.95));
+  background: radial-gradient(closest-side, var(--ds-white), color-mix(in srgb, var(--ds-indigo-2) 85%, transparent) 45%, transparent);
+  filter: drop-shadow(0 0 7px color-mix(in srgb, var(--ds-indigo-3) 95%, transparent));
   animation:
     tearOpen 0.95s cubic-bezier(0.2, 0.6, 0.3, 1) var(--open) backwards,
     tearShut 0.8s ease-out calc(var(--shut) + var(--shut-for) - 0.42s) forwards;
 }
 
 .gate[data-proto] .tear {
-  background: radial-gradient(closest-side, #fff, rgb(253 186 116 / 0.85) 45%, transparent);
-  filter: drop-shadow(0 0 8px rgb(249 115 22 / 0.95));
+  background: radial-gradient(closest-side, var(--ds-white), color-mix(in srgb, var(--ds-orange-3) 85%, transparent) 45%, transparent);
+  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--ds-orange-6) 95%, transparent));
 }
 
 /* One movement from the first bend of space to the open mouth: it never goes back in between. */

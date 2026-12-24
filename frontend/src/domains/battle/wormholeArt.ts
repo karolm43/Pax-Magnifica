@@ -7,6 +7,8 @@
  * cross-section at depth `s` (1 = mouth, 0 = far end) is the mouth scaled by `s` round `DEEP`, so every
  * picture and every moving ring keeps the same perspective.
  */
+
+import { clamp, smooth } from "./flightMath";
 export const NARROW = 0.64;
 export const DEEP = -0.34;
 /** The well and the lip reach this far from the middle, the bent space this far. */
@@ -19,11 +21,8 @@ export const SPACE: Palette = { dark: [3, 4, 14], mid: [58, 66, 190], bright: [1
 /** Prototype War Sun (Embers of Muaat): its star forge, the same fire as on the map (`WarSunGates.module.css`). */
 export const FORGE: Palette = { dark: [20, 4, 2], mid: [190, 44, 14], bright: [251, 146, 44], hot: [255, 246, 214] };
 
-const clamp = (v: number, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
-const smooth = (a: number, b: number, v: number) => {
-  const u = clamp((v - a) / (b - a));
-  return u * u * (3 - 2 * u);
-};
+/** 0 at `a`, 1 at `b`, smooth in between. */
+const rise = (a: number, b: number, v: number) => smooth((v - a) / (b - a));
 
 const hash = (x: number, y: number) => {
   const h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263);
@@ -33,7 +32,7 @@ const hash = (x: number, y: number) => {
 /** Value noise that closes after `turn` cells in x (the way round the funnel). */
 function noise(x: number, y: number, turn: number) {
   const [ix, iy] = [Math.floor(x), Math.floor(y)];
-  const [fx, fy] = [smooth(0, 1, x - ix), smooth(0, 1, y - iy)];
+  const [fx, fy] = [smooth(x - ix), smooth(y - iy)];
   const at = (i: number, j: number) => hash((((ix + i) % turn) + turn) % turn, iy + j);
   const top = at(0, 0) + (at(1, 0) - at(0, 0)) * fx;
   const low = at(0, 1) + (at(1, 1) - at(0, 1)) * fx;
@@ -45,13 +44,13 @@ function threads(turn: number, depth: number) {
   for (const [cells, along, weight] of [[7, 1.1, 0.5], [17, 1.9, 0.32], [41, 3.1, 0.18]] as const) {
     sum += weight * (1 - Math.abs(2 * noise(turn * cells, depth * along + cells, cells) - 1));
   }
-  return clamp((sum - 0.42) / 0.5);
+  return clamp((sum - 0.42) / 0.5, 0, 1);
 }
 
 /** Colour of light `v`: 0 = dark, 1 = hot. */
 function tint({ dark, mid, bright, hot }: Palette, v: number): Rgb {
   const [a, b, u] = v < 0.35 ? [dark, mid, v / 0.35] : v < 0.7 ? [mid, bright, (v - 0.35) / 0.35] : [bright, hot, (v - 0.7) / 0.3];
-  const k = clamp(u);
+  const k = clamp(u, 0, 1);
   return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 }
 
@@ -69,7 +68,7 @@ function paint(el: HTMLCanvasElement, px: number, reach: number, at: (x: number,
       image.data[o] = rgb[0];
       image.data[o + 1] = rgb[1];
       image.data[o + 2] = rgb[2];
-      image.data[o + 3] = clamp(alpha) * 255;
+      image.data[o + 3] = clamp(alpha, 0, 1) * 255;
     }
   }
   ctx.putImageData(image, 0, 0);
@@ -94,9 +93,9 @@ export function paintWell(el: HTMLCanvasElement, px: number, palette: Palette) {
     const facing = 0.5 + 0.5 * Math.cos(angle);
     const thread = threads(angle / (2 * Math.PI) + 1 + 0.3 * depth, depth);
     const wall = (0.05 + 0.7 * thread) * (0.1 + 0.9 * facing) * Math.exp(-1.25 * depth);
-    const lip = 0.3 * facing * smooth(0.8, 1, s);
+    const lip = 0.3 * facing * rise(0.8, 1, s);
     const far = 1.15 * Math.exp(-((s / 0.075) ** 2)) + 0.4 * Math.exp(-((s / 0.2) ** 2));
-    return [tint(palette, wall + lip + far), 1 - smooth(0.98, 1.04, s)];
+    return [tint(palette, wall + lip + far), 1 - rise(0.98, 1.04, s)];
   });
 }
 
@@ -105,8 +104,8 @@ export function paintRim(el: HTMLCanvasElement, px: number, palette: Palette, ne
   paint(el, px, WELL_REACH, (x, y) => {
     const r = Math.hypot(x / NARROW, y);
     const angle = Math.atan2(y, x / NARROW);
-    const close = smooth(0.35, -0.75, Math.cos(angle));
-    const share = near ? smooth(0.25, -0.2, Math.cos(angle)) : 1 - smooth(0.25, -0.2, Math.cos(angle));
+    const close = rise(0.35, -0.75, Math.cos(angle));
+    const share = near ? rise(0.25, -0.2, Math.cos(angle)) : 1 - rise(0.25, -0.2, Math.cos(angle));
     if (share === 0 || r < 0.2) return [palette.mid, 0];
     const width = 0.02 + 0.15 * close;
     const off = (r - 1) / width;
@@ -118,7 +117,7 @@ export function paintRim(el: HTMLCanvasElement, px: number, palette: Palette, ne
     const glow = 0.45 * Math.exp(-Math.max(0, r - 1) / (0.05 + 0.05 * close));
     const light = 0.3 * body + 0.15 * thread + crest * (0.3 + 0.4 * thread);
     // The near wall behind the lip: torn light between us and the sun.
-    const veil = r < 1 ? close * smooth(0.22, 0.75, r) * threads(turn + 0.35 * r, 3 * r + 31) ** 1.4 : 0;
+    const veil = r < 1 ? close * rise(0.22, 0.75, r) * threads(turn + 0.35 * r, 3 * r + 31) ** 1.4 : 0;
     const lip = Math.max(body * (0.6 + 0.4 * thread), crest, r > 1 ? glow : 0);
     return [tint(palette, lip > veil ? Math.max(light, 0.36) : 0.5), share * Math.max(lip, 0.85 * veil)];
   });
@@ -131,7 +130,7 @@ export function paintStream(el: HTMLCanvasElement, px: number, palette: Palette,
     if (r > 1 || r < 0.5) return [palette.mid, 0];
     const turn = Math.atan2(y, x) / (2 * Math.PI) + 1;
     const thread = threads(turn + 0.5 * (1 - r), r * 2.5 + seed * 17);
-    const band = smooth(0.5, 0.86, r) * (1 - smooth(0.93, 1, r));
+    const band = rise(0.5, 0.86, r) * (1 - rise(0.93, 1, r));
     return [tint(palette, 0.35 + 0.6 * thread), band * thread ** 1.6];
   });
 }
@@ -159,7 +158,7 @@ export function paintLens(el: HTMLCanvasElement, px: number, palette: Palette, s
   const { data } = ctx.getImageData(x0, y0, cw, ch);
   paint(el, px, LENS_REACH, (x, y) => {
     const r = Math.hypot(x / NARROW, y);
-    const fade = 1 - smooth(1.25, LENS_REACH, r);
+    const fade = 1 - rise(1.25, LENS_REACH, r);
     if (fade === 0) return [palette.dark, 0];
     const pull = r > 1 ? r - (0.85 / r) * fade : r * 0.15;
     const twist = 0.9 * fade ** 2;
@@ -172,7 +171,7 @@ export function paintLens(el: HTMLCanvasElement, px: number, palette: Palette, s
     const [mr, mg, mb] = palette.mid;
     return [
       [data[o] * gain + mr * 0.3 * heap, data[o + 1] * gain + mg * 0.3 * heap, data[o + 2] * gain + mb * 0.3 * heap],
-      smooth(0, 0.45, fade),
+      rise(0, 0.45, fade),
     ];
   });
 }

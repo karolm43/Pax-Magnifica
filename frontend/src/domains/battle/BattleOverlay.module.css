@@ -379,6 +379,7 @@
  */
 .formation {
   position: relative;
+  isolation: isolate;
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
@@ -1421,6 +1422,13 @@
   vertical-align: middle;
 }
 
+/* 1920 px: the corner is just as wide as the table; closer columns keep "4 dmg" in the line of its ship. */
+@container (1840px <= width < 1960px) {
+  .roster {
+    --pad: 4px;
+  }
+}
+
 /* The corners are narrower than a table: the tables stand on the folded hand, and an open one covers them. */
 @container (width < 1840px) {
   :global(html[data-game-screen]) .rosterHold {
@@ -1462,6 +1470,8 @@
 
 .dmgTag,
 .modTag {
+  display: inline-block;
+  white-space: nowrap;
   margin-left: 6px;
   padding: 0 5px;
   font-size: 12px;

@@ -7,6 +7,7 @@
  */
 
 export type Side = "left" | "right";
+export type Sides<T> = Record<Side, T>;
 export type Vec = { x: number; y: number };
 export type Pose = { f: number; l: number };
 
@@ -85,11 +86,28 @@ export function floorAt(craft: Craft, field: Field, x: number): number {
   return left + (right - left) * u - craft.foot;
 }
 
-/** The pose, kept above the unit tables (its place in the formation is always allowed). */
-export function aboveTable(craft: Craft, field: Field, pose: Pose): Pose {
-  const x = craft.home.x + dirOf(craft.side) * pose.f;
-  const most = Math.max(0, floorAt(craft, field, x) - craft.home.y);
-  return pose.l > most ? { ...pose, l: most } : pose;
+/** Keeps a pose of this unit above the unit tables. A place in the formation that lies lower is allowed, but only
+ *  there: nobody crosses the enemy's table at the height of its own place. */
+export function aboveTable(craft: Craft, field: Field): (pose: Pose) => Pose {
+  const low = Math.max(0, craft.home.y - floorAt(craft, field, craft.home.x));
+  return (pose) => {
+    const x = craft.home.x + dirOf(craft.side) * pose.f;
+    const near = 1 - clamp(Math.abs(pose.f) / (craft.size * 2), 0, 1);
+    const most = floorAt(craft, field, x) - craft.home.y + low * near;
+    return pose.l > most ? { ...pose, l: most } : pose;
+  };
+}
+
+/** Where this ship may be: under the headers, above the unit tables, off the centre column. */
+export function freeSpace(craft: Craft, field: Field): (pose: Pose) => Pose {
+  const above = aboveTable(craft, field);
+  const top = Math.min(0, field.top + craft.size * 0.36 - craft.home.y);
+  // Fighters pass behind the centre column; nobody else goes there.
+  const front = isFighter(craft) ? Infinity : limits(craft, craft.home, field, craft.size / 2 + 2).front;
+  return (pose) => {
+    const { f, l } = above(pose);
+    return { f: Math.min(front, f), l: Math.max(top, l) };
+  };
 }
 
 /** Stable pseudo-random number in [0, 1) from a text and a salt. */

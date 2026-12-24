@@ -559,7 +559,7 @@ const CROSS_FADE = 0.3;
 const SAME_ARRIVAL_MS = 400;
 
 /** The one arrival that is heard: `zero` = the time (`performance.now()`) of the first word. */
-type Voice = { zero: number; src: AudioBufferSourceNode[]; out: GainNode | null; stop: number };
+type Voice = { zero: number; src: AudioBufferSourceNode[]; out: GainNode | null; stop: number; begin: () => void };
 let voice: Voice | null = null;
 const voiceGain = () => (muted ? 0 : MASTER * channelVolume("effects") * SAMPLE_GAIN * VOICE_GAIN);
 
@@ -569,6 +569,7 @@ export async function hasWarSunArrival(): Promise<boolean> {
 }
 
 function fadeOut(c: AudioContext, v: Voice, seconds: number) {
+  c.removeEventListener("statechange", v.begin);
   if (!v.out) return;
   v.out.gain.setTargetAtTime(0, c.currentTime, seconds / 3);
   for (const src of v.src) src.stop(c.currentTime + seconds * 2);
@@ -587,8 +588,6 @@ export function playWarSunArrival(zero: number): void {
     if (Math.abs(voice.zero - zero) < SAME_ARRIVAL_MS) return;
     fadeOut(c, voice, CROSS_FADE);
   }
-  const mine: Voice = { zero, src: [], out: null, stop: 0 };
-  voice = mine;
   const begin = () => {
     if (voice !== mine || mine.out) return;
     const sample = samples.get("warSunArrive")?.[0];
@@ -636,7 +635,14 @@ export function playWarSunArrival(zero: number): void {
       duck.setTargetAtTime(level, c.currentTime + Math.max(0, from - at), 0.12);
       duck.setTargetAtTime(1, c.currentTime + to - at, 0.5);
     }
+    // Over, or faded out: nothing of it stays in the audio graph.
+    mine.src[mine.src.length - 1].onended = () => {
+      out.disconnect();
+      if (voice === mine) voice = null;
+    };
   };
+  const mine: Voice = { zero, src: [], out: null, stop: 0, begin };
+  voice = mine;
   begin();
 }
 

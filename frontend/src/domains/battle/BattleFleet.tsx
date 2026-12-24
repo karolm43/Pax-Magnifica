@@ -66,7 +66,8 @@ import {
   type RankPlan,
 } from "./formationLayout";
 import { arriveSoundMs, entryTimes, HEAVY_FLY_MS, isHeavy, type EntryShip, type EntryTimes } from "./fleetEntry";
-import { WarSunArrival, type SunArrival } from "./WarSunArrival";
+import { useWarSunArrival, type SunArrival } from "./WarSunArrival";
+import type { Sides } from "./flightMath";
 import { WAR_SUN } from "./warSunEntry";
 
 /** Deterministyczne odchylenie (−max..max) z id okrętu — szyk nie stoi w idealnej linii. */
@@ -110,12 +111,15 @@ type Arrival = {
   sun: SunArrival;
   /** When the window was closed or hidden; null = it is open. */
   left: number | null;
+  /** Over for good: a mount that finds it so never plays any of it again, however quickly it comes. */
+  done: boolean;
 };
-const arrivalOf = (at: number, times: EntryTimes): Arrival => ({
+const arrivalOf = (at: number, times: EntryTimes, done = false): Arrival => ({
   at,
   times,
-  sun: { clock: { t: at, s: 0, rate: 1 } },
+  sun: { zero: at },
   left: null,
+  done,
 });
 const NO_FLIGHT: EntryTimes = { of: new Map(), landMs: null, enterMs: 0, empty: true };
 
@@ -128,7 +132,7 @@ function seenArrivals(): string[] {
     return [];
   }
 }
-for (const key of seenArrivals()) ENTRY_START.set(key, { ...arrivalOf(-1e9, NO_FLIGHT), left: -1e9 });
+for (const key of seenArrivals()) ENTRY_START.set(key, arrivalOf(0, NO_FLIGHT, true));
 
 /** The window is built when so many frames in a row were short; at the latest after `START_BY_MS`. */
 const CALM_FRAMES = 3;
@@ -140,10 +144,10 @@ const START_LEAD_MS = 200;
 /** Closed for this long = the window was hidden and opened again; shorter is React's double mount. */
 const REOPENED_MS = 300;
 
-/** The window was hidden, during the arrival or after it: the fleet stands in formation. */
+/** The window was hidden, during the arrival or after it, or the page was loaded again: the fleet stands in formation. */
 function entryDone(key: string, now: number): boolean {
-  const left = ENTRY_START.get(key)?.left ?? null;
-  return left !== null && now - left >= REOPENED_MS;
+  const known = ENTRY_START.get(key);
+  return !!known && (known.done || (known.left !== null && now - known.left >= REOPENED_MS));
 }
 
 /** Po zakończeniu walki kolejna bitwa w tym samym miejscu znów ma wlot floty. */
@@ -229,6 +233,8 @@ function useCloseRanks(
   useLayoutEffect(() => {
     const el = formationRef.current;
     if (!el) return;
+    // The director closes the ranks: no need to lay out the page for it here.
+    if (!active) return last.current.clear();
     const centers = new Map<string, { x: number; y: number; size: number }>();
     el.querySelectorAll<HTMLElement>("[data-ship-id]").forEach((node) => {
       const id = node.dataset.shipId ?? "";
@@ -259,7 +265,40 @@ function useCloseRanks(
   }, [signature, layoutKey, active, formationRef]);
 }
 
+/**
+ * The place of the sprite in each hull (`--ex` / `--ey`) and its stern (`--rear`). All are read first and
+ * written after that: written one by one, every ship would make the browser lay out the page again.
+ */
+function measureHulls(hulls: Map<HTMLElement, number>) {
+  const found = [...hulls].flatMap(([hull, hullScale]) => {
+    const img = hull.querySelector<HTMLElement>(".unit-sprite, img");
+    if (!img) return [];
+    // Measured against the `.emerge` layer, which the grid centres on the hull: a war sun on its way moves
+    // that layer and the sprite together, so the way cancels out (T-0168).
+    const frame = hull.querySelector<HTMLElement>(`.${styles.emerge}`) ?? hull;
+    const h = frame.getBoundingClientRect();
+    const r = img.getBoundingClientRect();
+    // Layout px (T-0703): rect diffs are client px, --ex/--ey position parts in layout px.
+    const x = clientToLayoutPx(r.left + r.width / 2 - (h.left + h.width / 2));
+    const y = clientToLayoutPx(r.top + r.height / 2 - (h.top + h.height / 2));
+    // The hull may be turned at this moment (`flightDirector.ts`); its parts turn with it.
+    const turned = (-(parseFloat(getComputedStyle(hull).rotate) || 0) * Math.PI) / 180;
+    const [cos, sin] = [Math.cos(turned), Math.sin(turned)];
+    // Obrazek obrócony ~45°: kadłub leży wzdłuż przekątnej; rufa ≈ 0,5 × przekątnej boku.
+    const side = (img.offsetWidth + img.offsetHeight) / 2;
+    // A larger faction unit (battle scale) has its stern further back.
+    return [{ hull, ex: x * cos - y * sin, ey: x * sin + y * cos, rear: side * 0.5 * hullScale }];
+  });
+  hulls.clear();
+  for (const { hull, ex, ey, rear } of found) {
+    hull.style.setProperty("--ex", `${(ex || 0).toFixed(1)}px`);
+    hull.style.setProperty("--ey", `${(ey || 0).toFixed(1)}px`);
+    hull.style.setProperty("--rear", `${rear.toFixed(1)}px`);
+  }
+}
+
 function ShipToken({
+  unmeasured,
   view,
   rank,
   index,
@@ -282,6 +321,8 @@ function ShipToken({
   onPick,
   landMs,
 }: {
+  /** Hulls of a new size, with their battle scale (`measureHulls`). */
+  unmeasured: Map<HTMLElement, number>;
   /** The ship stands in its place this long after the start of the entrance (`fleetEntry.ts`). */
   landMs?: number;
   /** Okręt zaznaczony w bieżącej decyzji „wskaż jednostkę”. */
@@ -362,31 +403,10 @@ function ShipToken({
   // Oś kadłuba MIERZONA z wyrenderowanego sprite'a (grafiki mają różne marginesy): środek
   // obrazka względem kadłuba (--ex/--ey) i odległość rufy od środka (--rear).
   const hullRef = useRef<HTMLSpanElement>(null);
+  // In one go for the whole side (`measureHulls`), before the paint.
   useLayoutEffect(() => {
-    const hull = hullRef.current;
-    const img = hull?.querySelector<HTMLElement>(".unit-sprite, img");
-    if (!hull || !img) return;
-    // Measured against the `.emerge` layer, which the grid centres on the hull: on mount a war sun is at
-    // the 0 % frame of its emergence (`translate: ∓0.8 slot`), and measuring against the hull baked that
-    // offset into `--ex` for good, so every part placed by it fired ~93 px off the sun (T-0168). The
-    // translate moves `.emerge` and the sprite together, so it cancels out here.
-    const frame = hull.querySelector<HTMLElement>(`.${styles.emerge}`) ?? hull;
-    const h = frame.getBoundingClientRect();
-    const r = img.getBoundingClientRect();
-    // Layout px (T-0703): rect diffs are client px, --ex/--ey position parts in layout px.
-    hull.style.setProperty(
-      "--ex",
-      `${clientToLayoutPx(r.left + r.width / 2 - (h.left + h.width / 2)).toFixed(1)}px`,
-    );
-    hull.style.setProperty(
-      "--ey",
-      `${clientToLayoutPx(r.top + r.height / 2 - (h.top + h.height / 2)).toFixed(1)}px`,
-    );
-    // Obrazek obrócony ~45°: kadłub leży wzdłuż przekątnej; rufa ≈ 0,5 × przekątnej boku.
-    const side = (img.offsetWidth + img.offsetHeight) / 2;
-    // A larger faction unit (battle scale) has its stern further back.
-    hull.style.setProperty("--rear", `${(side * 0.5 * hullScale).toFixed(1)}px`);
-  }, [size, hullScale]);
+    if (hullRef.current) unmeasured.set(hullRef.current, hullScale);
+  }, [size, hullScale, unmeasured]);
   // Dźwięki zdarzeń okrętu: Sustain Damage i zniszczenie (wybuch opóźniony jak animacja).
   // Mech przyjmuje trafienie na pancerz (metaliczny łomot), okręt na tarczę energetyczną.
   useEffect(() => {
@@ -807,7 +827,8 @@ export function BattleFleet({
   maxHp,
   isWinner,
   skipEntry,
-  sunsRush = null,
+  sunsRush = false,
+  sunsAt,
   retreat,
   assigning,
   assignable,
@@ -846,7 +867,9 @@ export function BattleFleet({
   skipEntry: boolean;
   /** The combat dice that count are thrown (`sunsHurry`), or the viewer has to click a ship: a war sun
    * still on its way comes at once. The same for both sides, so two wormholes open together. */
-  sunsRush?: "roll" | "pick" | null;
+  sunsRush?: boolean;
+  /** When the war suns are there, for the shots at them (`useVolley`). */
+  sunsAt?: Sides<number>;
   /** Odwrót strony (RULES.md 39.5): ogłoszony w tej rundzie, wykonywany teraz albo wykonany. */
   retreat: {
     state: "announced" | "withdrawing" | "withdrew";
@@ -876,9 +899,14 @@ export function BattleFleet({
   const [late] = useState(entered);
   // Mounting a big battle takes a few long frames: the fleet sets out after them, so none of its flight is
   // skipped. Until then nobody is seen (`data-started`), and nothing sets the clock again later.
-  const [started, setStarted] = useState(
-    () => late || kind === "ground" || prefersReducedMotion() || ENTRY_START.has(entryKey),
+  // `lead` = from the start of the CSS entrances to the start of the arrival (null = not started): the
+  // director, the sounds and `--arrive-at` all count from `arrival.at`.
+  const [lead, setLead] = useState<number | null>(() =>
+    late || kind === "ground" || prefersReducedMotion() || ENTRY_START.has(entryKey)
+      ? arrival.at - performance.now()
+      : null,
   );
+  const started = lead !== null;
   useEffect(() => {
     if (started) return;
     let [frame, calm, first, last] = [0, 0, 0, 0];
@@ -892,13 +920,18 @@ export function BattleFleet({
       }
       // The time of the frame: both fleets start together.
       arrival.at = t + START_LEAD_MS;
-      arrival.sun.clock.t = arrival.at;
-      setStarted(true);
+      arrival.sun.zero = arrival.at;
+      setLead(START_LEAD_MS);
     };
     frame = requestAnimationFrame(watch);
     return () => cancelAnimationFrame(frame);
   }, [started, arrival]);
   const { formationRef, box } = useFormationBox();
+  const [unmeasured] = useState(() => new Map<HTMLElement, number>());
+  // After the effects of the ships, before the director reads the formation.
+  useLayoutEffect(() => {
+    if (unmeasured.size > 0) measureHulls(unmeasured);
+  });
   const gameData = useGameData();
   const player = gameData?.playerData?.find((p) => p.faction === side.faction);
   // Faction unit + version per ship type (rule U1): keys the engines, entrance and shot motion.
@@ -921,6 +954,11 @@ export function BattleFleet({
     ...[...plan.ranks.values()].map((r) => `${r.cols}/${r.rowGap}/${r.clear}`),
   ].join(" ");
   const arrived = entered || skipEntry;
+  /** `--arrive-at` of a ship: its landing on the clock of the CSS entrances. */
+  const landOf = (id: string) => {
+    const flown = arrived ? undefined : arrival.times.of.get(id);
+    return flown && flown.land + (lead ?? START_LEAD_MS);
+  };
   // While a sun is on its way `cameThrough` keeps its sound: it fades long after the sun has stopped.
   const suns = kind === "space" ? views.filter((v) => v.ship.asyncId === "ws").map((v) => v.ship.id) : NO_SUNS;
   const [cameThrough] = useState(() => !emerged && suns.length > 0);
@@ -934,6 +972,24 @@ export function BattleFleet({
     if (!flight || !box || !started || !formationRef.current) return;
     flight.sync(align, formationRef.current, arrived, late ? null : { at: arrival.at, of: arrival.times.of });
   }, [flight, align, roster, layoutKey, box, started, arrived, late, arrival, formationRef]);
+  // After the director has read the formation, so it knows the ships that make room for the wormhole.
+  const wormholes = useWarSunArrival({
+    arrival: box && started && cameThrough ? arrival.sun : null,
+    ids: emerged ? NO_SUNS : suns,
+    align,
+    proto,
+    formationRef,
+    layout: `${layoutKey} ${box?.width} ${box?.height}`,
+    flight,
+    sunsAt,
+    rush: sunsRush,
+    onDone: onEmerged,
+  });
+  // Everybody is in place, also the war suns.
+  const over = entered && (emerged || !cameThrough);
+  useEffect(() => {
+    if (over) arrival.done = true;
+  }, [over, arrival]);
   // Somebody rolled during the entrance: it is over for good (also after Undo), the ships hurry in.
   useLayoutEffect(() => {
     if (!skipEntry || !started) return;
@@ -996,11 +1052,11 @@ export function BattleFleet({
       } else if (hasMech) {
         at(500, () => playBattleSound("mechStep", { pan, gain: 0.45 }));
       }
-    } else {
+    } else if (!times.empty) {
       at(0, () => playBattleSound("fleetEnter", { pan, gain: 0.3 }));
       // The capital ships share one low rumble, as the first of them leans on its bow thrusters.
       const heavies = views.filter((v) => isHeavy(v.ship) && v.ship.asyncId !== "ws");
-      const landings = heavies.map((v) => times.of.get(v.ship.id)!.land);
+      const landings = heavies.flatMap((v) => times.of.get(v.ship.id)?.land ?? []);
       if (landings.length > 0) {
         at(Math.min(...landings) - HEAVY_FLY_MS * 0.62, () =>
           playBattleSound("fleetEnter", { pan, heavy: true, rate: 0.62, gain: 0.42 }),
@@ -1008,7 +1064,7 @@ export function BattleFleet({
       }
       // The heavy "settled" sound follows the computed landing of the last wave.
       const arrive = arriveSoundMs(times);
-      // An empty side has nothing to land: `arriveSoundMs` says null and nothing is scheduled.
+      // A war sun alone brings a sound of its own: `arriveSoundMs` says null.
       if (arrive !== null) {
         at(arrive, () => playBattleSound(hasHeavy ? "arriveHeavy" : "arrive", { pan, gain: 0.4 }));
       }
@@ -1151,19 +1207,7 @@ export function BattleFleet({
         data-entered={(started && arrived) || undefined}
         data-emerged={emerged || suns.length === 0 || undefined}
       >
-        {box && started && (
-          <WarSunArrival
-            arrival={cameThrough ? arrival.sun : null}
-            ids={emerged ? NO_SUNS : suns}
-            align={align}
-            proto={proto}
-            formationRef={formationRef}
-            layout={layoutKey}
-            flight={flight}
-            rush={sunsRush}
-            onDone={onEmerged}
-          />
-        )}
+        {wormholes}
         {views.length === 0 && (
           <WipedCaption
             text={
@@ -1185,6 +1229,7 @@ export function BattleFleet({
           ) => (
             <ShipToken
               key={view.ship.id}
+              unmeasured={unmeasured}
               view={view}
               rank={rank}
               index={i}
@@ -1201,7 +1246,7 @@ export function BattleFleet({
               fit={fit}
               plan={rankPlan}
               place={place}
-              landMs={arrived ? undefined : arrival.times.of.get(view.ship.id)?.land}
+              landMs={landOf(view.ship.id)}
               pickable={pick?.can(view.ship) ?? false}
               picked={pick?.picked?.(view.ship) ?? false}
               pickLabel={pick?.label}

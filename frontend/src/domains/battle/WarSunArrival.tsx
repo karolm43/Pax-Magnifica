@@ -1,17 +1,15 @@
-import { useEffect, useLayoutEffect, useRef, type CSSProperties, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { hasWarSunArrival, playBattleSound, playWarSunArrival, stopWarSunArrival } from "./battleSound";
 import { flameOf } from "./flightBody";
 import type { FlightDirector } from "./flightDirector";
+import type { Sides } from "./flightMath";
 import {
   gateDistance,
-  sceneMs,
   SLOPE,
   sunAt,
   sunRestMs,
   sunSeenMs,
-  timeOf,
   WAR_SUN,
-  type SunClock,
 } from "./warSunEntry";
 import { FORGE, LENS_REACH, paintLens, paintRim, paintStream, paintWell, SPACE, WELL_REACH } from "./wormholeArt";
 import styles from "./WarSunArrival.module.css";
@@ -19,17 +17,16 @@ import styles from "./WarSunArrival.module.css";
 const SAMPLE_MS = 50;
 /** The pictures of the wormhole are painted this long before the first of them shows. */
 const PAINT_AHEAD_MS = 1_800;
-/** Younger than this, an arrival starts anew with its sound. */
+/** Younger than this, an arrival that nobody has heard yet starts anew with its sound. */
 const FIRST_WORD_MS = 1_000;
 const TILT = Math.atan(SLOPE);
 /** This many ships, the nearest ones, catch the light of the wormhole. */
 const LIT = 4;
 const STREAMS = [0, 1, 2, 3, 4, 5];
-/** The viewer has to click a ship: the sun hurries. */
-const PICK_RATE = 1.6;
 
-/** One arrival of a side: its clock lives outside React (a double mount goes on with it). */
-export type SunArrival = { clock: SunClock; short?: boolean };
+/** One arrival of a side, outside React (a double mount goes on with it): `zero` = the time of the first word
+ *  (`performance.now()`). Scene and sound both count from there, so they never run apart. */
+export type SunArrival = { zero: number; short?: boolean; heard?: boolean };
 
 /** Offsets up to the field, without transforms. */
 function placeIn(root: HTMLElement | null, el: HTMLElement) {
@@ -105,8 +102,11 @@ function paintGate(back: HTMLElement, front: HTMLElement, radius: number, dir: n
  * animation - of the hull, the wormhole and the CSS entrance of a Prototype War Sun - is
  * seeked to the ONE clock of the arrival, so an early roll (`rush`) moves all of it on together with
  * the sound.
+ *
+ * A hook, so that it stages in the effects of the fleet, AFTER the director has read the formation: the ships
+ * that make room and the ride of the sun belong to units it has to know. Returns the wormholes.
  */
-export function WarSunArrival({
+export function useWarSunArrival({
   arrival,
   ids,
   align,
@@ -114,10 +114,11 @@ export function WarSunArrival({
   formationRef,
   layout,
   flight,
+  sunsAt,
   rush,
   onDone,
 }: {
-  /** Null = no arrival (reload, a battle joined late, reduced motion): the sun is simply there. */
+  /** Null = no arrival (yet, or a reload, a battle joined late, reduced motion): the sun is simply there. */
   arrival: SunArrival | null;
   ids: string[];
   align: "left" | "right";
@@ -126,10 +127,12 @@ export function WarSunArrival({
   /** Changes when the formation has other places or sizes. */
   layout: unknown;
   flight: FlightDirector | null;
-  /** The dice that count are thrown (`sunsHurry`), or the viewer has to click a ship. */
-  rush: "roll" | "pick" | null;
+  sunsAt?: Sides<number>;
+  /** The dice that count are thrown (`sunsHurry`), or the viewer has to click a ship: the scene goes to its
+   *  opening at once and runs on from there in its own time. */
+  rush: boolean;
   onDone: () => void;
-}) {
+}): ReactNode {
   const gates = useRef(new Map<string, HTMLSpanElement>());
   const fronts = useRef(new Map<string, HTMLSpanElement>());
   const restage = useRef<() => void>(() => undefined);
@@ -148,14 +151,16 @@ export function WarSunArrival({
       const now = performance.now();
       if (has) {
         // The first word is not cut when the list of sounds comes late: nothing of the sun is seen yet.
-        if (sceneMs(arrival.clock, now) < FIRST_WORD_MS) {
-          arrival.clock = { t: now, s: 0, rate: 1 };
+        // Only once: a window that is hidden and opened again goes on with the clock it had.
+        if (!arrival.heard && now - arrival.zero < FIRST_WORD_MS) {
+          arrival.zero = now;
           restage.current();
         }
-        playWarSunArrival(timeOf(arrival.clock, 0));
+        arrival.heard = true;
+        playWarSunArrival(arrival.zero);
       } else if (!arrival.short) {
         arrival.short = true;
-        if (sceneMs(arrival.clock, now) < WAR_SUN.shortMs) arrival.clock = { t: now, s: WAR_SUN.shortMs, rate: 1 };
+        arrival.zero = Math.min(arrival.zero, now - WAR_SUN.shortMs);
         restage.current();
       }
     });
@@ -169,28 +174,21 @@ export function WarSunArrival({
     const formation = formationRef.current;
     if (!arrival || !formation) return;
     const now = performance.now();
-    const before = sceneMs(arrival.clock, now);
-    if (rush && before < WAR_SUN.rushMs) {
-      arrival.clock = { t: now, s: WAR_SUN.rushMs, rate: rush === "pick" ? PICK_RATE : 1 };
-      if (!arrival.short) playWarSunArrival(now - WAR_SUN.rushMs);
-    } else if (rush === "pick" && arrival.clock.rate === 1) {
-      arrival.clock = { t: now, s: before, rate: PICK_RATE };
+    if (rush && now - arrival.zero < WAR_SUN.rushMs) {
+      arrival.zero = now - WAR_SUN.rushMs;
+      if (!arrival.short) playWarSunArrival(arrival.zero);
     }
 
     let undo: (() => void)[] = [];
     const stage = () => {
       undo.forEach((f) => f());
       undo = [];
-      const { clock } = arrival;
+      const { zero } = arrival;
       const t = performance.now();
-      const s = sceneMs(clock, t);
       const field = formation.parentElement?.parentElement ?? null;
       let end = 0;
-      const seek = (a: Animation, ms: number) => {
-        // A start time, not a current time: a slow frame right after a roll must not hold the sun back.
-        a.playbackRate = clock.rate;
-        a.startTime = t - ms / clock.rate;
-      };
+      // A start time, not a current time: a slow frame right after a roll must not hold the sun back.
+      const seek = (a: Animation, start: number) => (a.startTime = zero + start);
       for (const id of ids) {
         const ship = formation.querySelector<HTMLElement>(`[data-ship-id="${CSS.escape(id)}"]`);
         const hull = ship?.querySelector<HTMLElement>("[data-hull]");
@@ -210,7 +208,7 @@ export function WarSunArrival({
           part.style.setProperty("--slot", `${slot}px`);
         }
         const radius = 0.85 * slot;
-        const ahead = timeOf(clock, WAR_SUN.swellMs - PAINT_AHEAD_MS) - t;
+        const ahead = zero + WAR_SUN.swellMs - PAINT_AHEAD_MS - t;
         let unpaint: (() => void) | null = null;
         const brush = window.setTimeout(() => {
           unpaint = paintGate(gate, front, radius, dir, proto !== null);
@@ -222,8 +220,10 @@ export function WarSunArrival({
 
         const from = sunSeenMs;
         const rest = sunRestMs(slot, distance);
-        flight?.expect(align, timeOf(clock, WAR_SUN.gunsMs));
-        undo.push(() => flight?.expect(align, 0));
+        if (sunsAt) {
+          sunsAt[align] = zero + WAR_SUN.gunsMs;
+          undo.push(() => (sunsAt[align] = 0));
+        }
         end = Math.max(end, rest, WAR_SUN.shutMs + WAR_SUN.shutForMs);
         const n = Math.ceil((rest - from) / SAMPLE_MS);
         const move: Keyframe[] = [];
@@ -242,7 +242,7 @@ export function WarSunArrival({
         const play = (el: Element | null | undefined, frames: Keyframe[], start: number, duration: number, fill: FillMode = "both") => {
           if (!el || typeof el.animate !== "function") return;
           const a = el.animate(frames, { duration, fill });
-          seek(a, s - start);
+          seek(a, start);
           undo.push(() => a.cancel());
         };
         play(hull, move, from, rest - from);
@@ -257,7 +257,9 @@ export function WarSunArrival({
           play(label, move, from, rest - from);
         }
         // Its light falls on the nearest ships, from its side.
-        const glow = proto ? "255 130 50" : "120 160 255";
+        const glow = proto
+          ? "color-mix(in srgb, var(--ds-orange-5), var(--ds-orange-6))"
+          : "color-mix(in srgb, var(--ds-indigo-4) 65%, var(--ds-blue-3))";
         [...formation.querySelectorAll<HTMLElement>("[data-ship-id]")]
           .filter((el) => el !== ship && !ids.includes(el.dataset.shipId ?? ""))
           .map((el) => {
@@ -271,7 +273,7 @@ export function WarSunArrival({
           .forEach(({ el, way, far }) => {
             const k = 1 - far / (slot * 6);
             const lit = (share: number) => ({
-              filter: `brightness(${(1 + 0.4 * k * share).toFixed(2)}) drop-shadow(${((5 * way.x) / far).toFixed(1)}px ${((5 * way.y) / far).toFixed(1)}px 5px rgb(${glow} / ${(k * share).toFixed(2)}))`,
+              filter: `brightness(${(1 + 0.4 * k * share).toFixed(2)}) drop-shadow(${((5 * way.x) / far).toFixed(1)}px ${((5 * way.y) / far).toFixed(1)}px 5px color-mix(in srgb, ${glow} ${(100 * k * share).toFixed(0)}%, transparent))`,
             });
             const [on, off] = [WAR_SUN.openMs, WAR_SUN.shutMs + WAR_SUN.shutForMs];
             const at = (ms: number, share: number) => ({ ...lit(share), offset: (ms - on) / (off - on) });
@@ -286,18 +288,18 @@ export function WarSunArrival({
         // The CSS entrances of the wormhole and of a Prototype War Sun run on the same clock.
         for (const root of [gate, front, ship]) {
           for (const a of root.getAnimations?.({ subtree: true }) ?? []) {
-            if ("animationName" in a && a.effect?.getTiming().iterations !== Infinity) seek(a, s);
+            if ("animationName" in a && a.effect?.getTiming().iterations !== Infinity) seek(a, 0);
           }
         }
         flight?.setRide(ship, (time) => {
-          const sun = sunAt(sceneMs(clock, time), slot, distance);
+          const sun = sunAt(time - zero, slot, distance);
           return { f: sun.x, l: sun.y };
         });
         undo.push(() => flight?.setRide(ship, null));
-        flight?.gate(align, mouth, timeOf(clock, WAR_SUN.swellMs), timeOf(clock, WAR_SUN.exitMs - 500), slot * 3);
+        flight?.gate(align, mouth, zero + WAR_SUN.swellMs, zero + WAR_SUN.exitMs - 500, slot * 3, id);
       }
       const later = (ms: number, act: () => void) => {
-        const wait = timeOf(clock, ms) - t;
+        const wait = zero + ms - t;
         if (wait < 0) return;
         const timer = window.setTimeout(act, wait);
         undo.push(() => window.clearTimeout(timer));
@@ -308,14 +310,14 @@ export function WarSunArrival({
         later(WAR_SUN.openMs + 300, () => playBattleSound("explosionHeavy", { pan, heavy: true, gain: 0.45 }));
         later(WAR_SUN.exitMs, () => playBattleSound("sunfire", { pan, heavy: true, gain: 0.35 }));
       }
-      const out = window.setTimeout(() => done.current(), Math.max(0, timeOf(clock, end + 200) - t));
+      const out = window.setTimeout(() => done.current(), Math.max(0, zero + end + 200 - t));
       undo.push(() => window.clearTimeout(out));
     };
     restage.current = stage;
     stage();
     return () => undo.forEach((f) => f());
     // `ids` by value (`key`): the list is new with every render.
-  }, [arrival, key, layout, flight, rush, align, proto, pan, formationRef]);
+  }, [arrival, key, layout, flight, sunsAt, rush, align, proto, pan, formationRef]);
 
   if (!live) return null;
   const parts = [

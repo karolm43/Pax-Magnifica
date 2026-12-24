@@ -92,6 +92,7 @@ import { GalvanizeRally } from "./GalvanizeRally";
 import { AssaultCannonLayer } from "./BattleAssaultCannon";
 import { BattleAmbience } from "./BattleAmbience";
 import { useFlightDirector } from "./flightDirector";
+import type { Sides } from "./flightMath";
 import { sunsHurry } from "./warSunEntry";
 import { BattleSignatureFx } from "./BattleSignatureFx";
 
@@ -162,7 +163,10 @@ function Battlefield({
   useEffect(() => preloadBattleSounds(), []);
   const fieldRef = useRef<HTMLDivElement>(null);
   const [field, setField] = useState<HTMLDivElement | null>(null);
-  const flight = useFlightDirector(field);
+  // When the war suns of each side are in the battle (`performance.now()`; 0 = they are). Nobody fires at them
+  // before, with or without a flight director.
+  const [sunsAt] = useState((): Sides<number> => ({ left: 0, right: 0 }));
+  const flight = useFlightDirector(field, sunsAt);
   const mountField = useCallback((node: HTMLDivElement | null) => {
     fieldRef.current = node;
     setField(node);
@@ -241,7 +245,7 @@ function Battlefield({
     `${view.position}-${defender.faction}`,
     defender.hp,
   );
-  const volleys = useVolley(view, flight);
+  const volleys = useVolley(view, sunsAt);
   // Shots that waited for a war sun bring no dice: the throw on the table stays the current one.
   const volley = volleys.filter((v) => !v.late).at(-1) ?? null;
   // Kości toczą się po stole od początku salwy do chwili, gdy wszystkie leżą.
@@ -427,7 +431,7 @@ function Battlefield({
   };
   // One answer for both fleets: the suns of a battle share one sound and come together.
   const sunSides = [attacker, defender].filter((side) => side.units.some((u) => u.baseType === "warsun" && u.count > 0));
-  const sunsRush = sunSides.some(holdFor) ? "pick" : hurry ? "roll" : null;
+  const sunsRush = hurry || sunSides.some(holdFor);
   const confirmPick = (offer: OfferView, state: PickState) => {
     // Wskazane egzemplarze (np. ofiara Assault Cannon) zmieniają się pierwsze — po obu stronach.
     const picked = new Set(Object.values(state).flatMap((byShip) => Object.keys(byShip)));
@@ -649,6 +653,7 @@ function Battlefield({
           isWinner={view.winner === attacker.faction}
           skipEntry={skipEntry}
           sunsRush={sunsRush}
+          sunsAt={sunsAt}
           retreat={retreatOf(attacker.faction)}
           assigning={
             view.step === "ASSIGN" &&
@@ -747,6 +752,7 @@ function Battlefield({
           isWinner={view.winner === defender.faction}
           skipEntry={skipEntry}
           sunsRush={sunsRush}
+          sunsAt={sunsAt}
           retreat={retreatOf(defender.faction)}
           assigning={
             view.step === "ASSIGN" &&

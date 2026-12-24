@@ -3,13 +3,12 @@ import { useMotionPolicy } from "@/shared/motion/motionPolicy";
 import type { Bolt, Volley } from "./useBattleFx";
 import { courseTo, flameOf, Flight, hullOf, jetsOf, scaleFor, type Jet, type Orders } from "./flightBody";
 import {
-  aboveTable,
   clamp,
   dirOf,
+  freeSpace,
   isCapital,
   isFighter,
   isGround,
-  limits,
   seeded,
   sign,
   smooth,
@@ -20,6 +19,7 @@ import {
   type Field,
   type Pose,
   type Side,
+  type Sides,
   type Vec,
 } from "./flightMath";
 import { March, trackEnd } from "./groundMoves";
@@ -40,11 +40,19 @@ import styles from "./BattleOverlay.module.css";
  * the ships stay in formation and the volley measures them.
  */
 
-/** Length of one piece of path and the time between its samples. The next piece is laid `SPARE_MS` before
+/** Length of one piece of path and the time between its samples. The next piece is laid at least `SPARE_MS` before
  * the end: a page that is busy for a moment must not leave a ship standing at the end of its piece. */
 const PIECE_MS = 2200;
 const SPARE_MS = 800;
+/** An event starts all pieces together; the next ones are laid up to this much earlier, not all in one tick. */
+const SPREAD_MS = 400;
 const SAMPLE_MS = 50;
+/** A ship that moves less than this within a piece (px), a hull that turns less (degrees): set once, not animated.
+ *  A running animation costs style in every frame of the page, also when it holds its ship still. */
+const STILL_PX = 0.2;
+const STILL_DEG = 0.2;
+const span = (v: number[]) => Math.max(...v) - Math.min(...v);
+/** How often the director looks who is due: a piece is laid up to this much late. */
 const TICK_MS = 80;
 /** A hovered side slows down to a stop within this time. */
 const RAMP_MS = 160;
@@ -141,9 +149,11 @@ export class FlightDirector {
   private root: HTMLElement | null = null;
   private timer = 0;
   private settling = false;
-  /** When the war suns of a side are in the battle (`expect`). */
-  private sunsAt: Record<Side, number> = { left: 0, right: 0 };
   private plans = new Map<number, PlannedShot[]>();
+  /** The field each side was read in last: another one gives its ships other places and stations. */
+  private read: Partial<Record<Side, string>> = {};
+
+  constructor(private readonly sunsAt: Sides<number> = { left: 0, right: 0 }) {}
 
   attach(root: HTMLElement) {
     this.root = root;
@@ -182,16 +192,6 @@ export class FlightDirector {
     this.tick();
   }
 
-  /** Where a ship may be: under the headers, above the unit tables, off the centre column. */
-  private inside(u: Unit, pose: Pose): Pose {
-    const { craft } = u;
-    const { f, l } = aboveTable(craft, this.field, pose);
-    const top = Math.min(0, this.field.top + craft.size * 0.36 - craft.home.y);
-    // Fighters pass behind the centre column; nobody else goes there.
-    const front = isFighter(craft) ? f : Math.min(f, limits(craft, craft.home, this.field, craft.size / 2 + 2).front);
-    return { f: front, l: Math.max(top, l) };
-  }
-
   /** Reads the formation of one side again (composition, size or place changed). */
   sync(side: Side, formation: HTMLElement, ready: boolean, entry: Entry | null = null) {
     const root = this.root;
@@ -206,12 +206,9 @@ export class FlightDirector {
     const table = under && inner !== null
       ? { top: fleet.offsetTop + under.top, reach: side === "left" ? inner : root.clientWidth - inner }
       : undefined;
-    const was = this.field.tables?.[side];
-    const changed =
-      this.field.bottom[side] !== bottom ||
-      this.field.width !== root.clientWidth ||
-      was?.top !== table?.top ||
-      was?.reach !== table?.reach;
+    const read = [root.clientWidth, bottom, table?.top, table?.reach].join();
+    const changed = this.read[side] !== read;
+    this.read[side] = read;
     this.field = {
       width: root.clientWidth,
       height: root.clientHeight,
@@ -220,6 +217,8 @@ export class FlightDirector {
       bottom: { ...this.field.bottom, [side]: bottom },
       tables: { ...this.field.tables, [side]: table },
     };
+    // Also those under way: a course begun in the larger window goes on with the thrust of this one.
+    for (const u of this.units.values()) if (u.flight) u.flight.k = scaleFor(this.field.width);
     const nodes = [...formation.querySelectorAll<HTMLElement>("[data-ship-id]")];
     const bare = nodes.map((el): Craft => {
       const home = layoutCenter(el, root);
@@ -248,6 +247,7 @@ export class FlightDirector {
     for (const [key, u] of this.units) {
       if (u.craft.side === side && !seen.has(key)) this.units.delete(key);
     }
+    this.fence();
     this.sides[side].ready = ready;
     this.lay(side);
   }
@@ -292,8 +292,12 @@ export class FlightDirector {
     } else {
       unit.flight = new Flight(hullOf(craft), k, () => ({ f: 0, l: 0 }), now);
     }
-    unit.flight.inside = (p) => this.inside(unit, p);
     return unit;
+  }
+
+  /** The free space of every ship, worked out once for each field. */
+  private fence() {
+    for (const u of this.units.values()) if (u.flight) u.flight.inside = freeSpace(u.craft, this.field);
   }
 
   private wire(u: Unit, el: HTMLElement) {
@@ -344,9 +348,11 @@ export class FlightDirector {
   hurry(side: Side) {
     const now = performance.now();
     for (const u of this.units.values()) {
-      if (u.craft.side === side && u.entering && now < u.busy) this.rush(u, now);
+      if (u.craft.side !== side || !u.entering || now >= u.busy) continue;
+      this.rush(u, now);
+      u.due = 0;
     }
-    this.lay(side);
+    this.tick();
   }
   private rush(u: Unit, now: number) {
     const ms = isCapital(u.craft) || u.flight!.hull.push < 20 ? HURRY_MS.heavy : HURRY_MS.light;
@@ -382,27 +388,17 @@ export class FlightDirector {
     for (const u of this.units.values()) if (u.el === el) u.ride = ride;
   }
 
-  /** The war suns of this side are in the battle from `at` on (0 = they are): nobody fires at them before. */
-  expect(side: Side, at: number) {
-    this.sunsAt[side] = at;
-  }
-
-  /** Time until the war suns of this side can fire and be hit (ms). */
-  sunDue(side: Side): number {
-    return Math.max(0, this.sunsAt[side] - performance.now());
-  }
-
   /**
    * A wormhole opens at `center`: the ships near it make room from `swell` on and are pushed aside at
-   * `out`, when the sun comes through; then they steady themselves. A new call replaces the last one.
+   * `out`, when the sun comes through; then they steady themselves. A new call for the same `sun` replaces the last one.
    */
-  gate(side: Side, center: Vec, swell: number, out: number, reach: number) {
+  gate(side: Side, center: Vec, swell: number, out: number, reach: number, sun = "") {
     const now = performance.now();
     const k = scaleFor(this.field.width);
     for (const u of this.units.values()) {
       const { craft, flight } = u;
       if (!flight || craft.side !== side || craft.asyncId === "ws") continue;
-      const tag = `gate${Math.round(center.y)}`;
+      const tag = `gate ${sun}`;
       flight.forget(tag, now);
       const [x, y] = [craft.home.x - center.x, craft.home.y - center.y];
       const far = Math.hypot(x, y) || 1;
@@ -432,6 +428,12 @@ export class FlightDirector {
     return { left, right: left + el.offsetWidth, top, bottom: top + el.offsetHeight };
   }
 
+  /** The centre column may have another height than at the last `sync`. */
+  private look() {
+    this.field = { ...this.field, plate: this.plate() };
+    this.fence();
+  }
+
   /** These units fly orders of their own for a while. */
   private occupy(busy: Busy) {
     for (const [key, until] of busy) {
@@ -447,7 +449,7 @@ export class FlightDirector {
 
   victory(side: Side) {
     const now = performance.now();
-    this.field.plate = this.plate();
+    this.look();
     const units = [...this.units.values()].filter((u) => u.craft.side === side && !u.gone);
     this.occupy(flyVictory(units.map((u) => this.flying(u)), now, this.field));
     this.lay(side);
@@ -465,7 +467,7 @@ export class FlightDirector {
     if (units.length === 0 || volley.phase === "BOMBARDMENT") return null;
     this.hurry("left");
     this.hurry("right");
-    this.field.plate = this.plate();
+    this.look();
     const { shots, busy } = planVolley({
       units: units.map((u) => this.flying(u)),
       bolts: volley.bolts,
@@ -600,12 +602,16 @@ export class FlightDirector {
     const dir = dirOf(u.craft.side);
     // The next piece starts where a plan of its own ends: what comes then is decided there.
     const own = u.busy > now && u.task === "own" ? Math.min(PIECE_MS, u.busy - now) : PIECE_MS;
-    const n = Math.ceil((own < PIECE_MS ? own + SPARE_MS : own) / SAMPLE_MS);
+    // An even number: the flames have one frame for two of the path.
+    const reserve = SPARE_MS + TICK_MS;
+    const n = 2 * Math.ceil((own < PIECE_MS ? own + reserve : own) / (2 * SAMPLE_MS));
+    if (u.grow && now > u.grow.t + GROW_MS) u.grow = null;
     const { flight, march } = u;
     flight?.trim(now);
     const move: Keyframe[] = [];
-    const turn: Keyframe[] = [];
-    const burn = u.jets.map((): { opacity: number; length: number }[] => []);
+    const way: Pose[] = [];
+    const turn: number[] = [];
+    const burn = u.jets.map((): ({ opacity: number; length: number } | null)[] => []);
     for (let i = 0; i <= n; i += 1) {
       const t = now + i * SAMPLE_MS;
       const state = flight?.at(t);
@@ -613,44 +619,61 @@ export class FlightDirector {
       const frame: Keyframe = { translate: `${(dir * pose.f).toFixed(1)}px ${pose.l.toFixed(1)}px` };
       if (u.grow) frame.scale = this.growthAt(u, t).toFixed(3);
       move.push(frame);
+      way.push(pose);
       if (!state) continue;
-      turn.push({ rotate: `${((dir * state.th * 180) / Math.PI).toFixed(2)}deg` });
+      turn.push((dir * state.th * 180) / Math.PI);
+      if (i % 2) continue;
       const thrust = jetsOf(state);
       u.jets.forEach(([jet], j) => {
         const flame = flameOf(thrust[jet], u.weak);
         // A flame is never quite still.
         flame.length *= 1 + 0.07 * Math.sin(t / 31 + j * 2 + u.craft.home.y);
-        burn[j].push(flame);
+        burn[j].push(flame.opacity > 0 ? flame : null);
       });
     }
-    if (u.grow && now > u.grow.t + GROW_MS) u.grow = null;
+    const still = !u.grow && span(way.map((p) => p.f)) < STILL_PX && span(way.map((p) => p.l)) < STILL_PX;
     const ms = n * SAMPLE_MS;
-    u.due = now + ms - SPARE_MS;
+    const early = own < PIECE_MS ? 0 : seeded(u.craft.key, 91) * SPREAD_MS;
+    u.due = now + ms - reserve - early;
 
     const old = u.anims;
     u.anims = [];
-    this.play(u, u.el, move, now, ms);
-    if (u.hull && turn.some((f) => Math.abs(parseFloat(f.rotate as string)) > 0.1)) this.play(u, u.hull, turn, now, ms);
+    if (still) u.el.style.setProperty("translate", String(move[0].translate));
+    else this.play(u, u.el, move, now, ms);
+    if (u.hull && flight) {
+      const angle = (v: number) => `${v.toFixed(2)}deg`;
+      if (span(turn) > STILL_DEG) this.play(u, u.hull, turn.map((v) => ({ rotate: angle(v) })), now, ms);
+      else u.hull.style.setProperty("rotate", angle(turn[0]));
+    }
     u.jets.forEach(([jet, el], j) => {
-      if (burn[j].every((f) => f.opacity === 0)) return; // a dark thruster costs nothing
-      const flames = burn[j].map(({ opacity, length }) => ({
-        opacity: opacity.toFixed(2),
-        scale: jet === "drive" || jet === "bow" ? `${length.toFixed(2)} 1` : `1 ${length.toFixed(2)}`,
-      }));
-      this.play(u, el, flames, now, ms);
+      // A thruster is dark most of the time, and dark it must cost nothing: every running animation is styled
+      // again with every frame of the page. ONE animation from the first flame to the last: with two on
+      // the same element the compositor flies neither.
+      const lit = burn[j].flatMap((f, i) => (f ? [i] : []));
+      // One lone spark is not worth an animation, unless it is the end of the flame before.
+      if (lit.length === 0 || (lit.length === 1 && lit[0] > 0)) return;
+      const [a, b] = [Math.max(0, lit[0] - 1), Math.min(n / 2, lit[lit.length - 1] + 1)];
+      const flames = burn[j].slice(a, b + 1).map((f) => {
+        const { opacity, length } = f ?? flameOf(0);
+        return {
+          opacity: opacity.toFixed(2),
+          scale: jet === "drive" || jet === "bow" ? `${length.toFixed(2)} 1` : `1 ${length.toFixed(2)}`,
+        };
+      });
+      this.play(u, el, flames, now + 2 * a * SAMPLE_MS, 2 * (b - a) * SAMPLE_MS, a === 0 ? "backwards" : "none");
     });
     old.forEach((f) => f.cancel());
   }
 
-  private play(u: Unit, el: HTMLElement, frames: Keyframe[], now: number, duration: number) {
+  private play(u: Unit, el: HTMLElement, frames: Keyframe[], start: number, duration: number, fill: FillMode = "both") {
     if (typeof el.animate !== "function") {
       Object.assign(el.style, frames[0]); // no Web Animations (jsdom): the pose of this moment
       return;
     }
     // "both": the frame that is drawn next may be a little older than `now`, and without its first pose the
     // ship would stand in its slot for that one frame.
-    const flight = el.animate(frames, { duration, fill: "both" });
-    flight.startTime = now;
+    const flight = el.animate(frames, { duration, fill });
+    flight.startTime = start;
     u.anims.push(flight);
   }
 }
@@ -665,19 +688,20 @@ const differs = (a: Craft, b: Craft) =>
 export function useFlightDirector(
   /** The mounted field (the window is a portal: it is not there in the first effect). */
   field: HTMLElement | null,
+  sunsAt?: Sides<number>,
 ): FlightDirector | null {
   const { reduced, fast, factionFx } = useMotionPolicy();
   const active = !reduced && !fast && factionFx === "full";
   const [director, setDirector] = useState<FlightDirector | null>(null);
   useEffect(() => {
     if (!active || !field) return;
-    const next = new FlightDirector();
+    const next = new FlightDirector(sunsAt);
     next.attach(field);
     setDirector(next);
     return () => {
       next.detach();
       setDirector(null);
     };
-  }, [active, field]);
+  }, [active, field, sunsAt]);
   return director;
 }

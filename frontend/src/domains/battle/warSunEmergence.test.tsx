@@ -7,37 +7,13 @@ import type { GameData } from "@/entities/game/types";
 import { GameDataContext } from "@/state/GameContextProvider";
 import { BattleFleet } from "./BattleFleet";
 import styles from "./BattleOverlay.module.css";
-import {
-  EMERGE_CLEAR_MS,
-  EMERGE_CURVE,
-  EMERGE_HIDDEN,
-  EMERGE_LAND_MS,
-  EMERGE_SLIDE_STOPS,
-  cubicBezierAt,
-} from "./fleetEntry";
+import { gateDistance, sunAt, sunRestMs, sunSeenMs, sunsHurry, WAR_SUN } from "./warSunEntry";
+import { awaitSuns, type Bolt } from "./useBattleFx";
 import type { ShipView } from "./useBattleFx";
 
-// T-0168: the war sun emergence (plain and Prototype War Sun I/II) - no hard-edged clip, and every
-// Prototype War Sun part on the sprite in every frame.
+// T-0168, T-0904: the war sun comes through its wormhole on the clock of its sound, and every Prototype War Sun
+// part stays on the sprite.
 const css = readFileSync(resolve(__dirname, "BattleOverlay.module.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-
-const CURVE = "10s cubic-bezier(0.3, 0.1, 0.2, 1) both";
-
-function keyframes(name: string): Array<[string, string]> {
-  const at = css.indexOf(`@keyframes ${name} {`);
-  expect(at, name).toBeGreaterThan(-1);
-  let depth = 0;
-  let end = css.indexOf("{", at);
-  for (let i = end; i < css.length; i += 1) {
-    if (css[i] === "{") depth += 1;
-    else if (css[i] === "}" && --depth === 0) {
-      end = i;
-      break;
-    }
-  }
-  const body = css.slice(css.indexOf("{", at) + 1, end);
-  return [...body.matchAll(/([\d%,\s]+)\{([^}]*)\}/g)].map(([, stops, decl]) => [stops.replace(/\s+/g, ""), decl]);
-}
 
 /** Every rule body for an exact selector (comma lists split), outside keyframes. */
 function bodiesOf(selector: string): string[] {
@@ -48,109 +24,149 @@ function bodiesOf(selector: string): string[] {
   return out;
 }
 
-/** Stops at which a keyframe sets `property`, e.g. ["0%,34%", "82%", "100%"]. */
-const stopsSetting = (name: string, property: string) =>
-  keyframes(name)
-    .filter(([, decl]) => new RegExp(`(^|[;\\s])${property}\\s*:`).test(decl))
-    .flatMap(([stops]) => stops.split(","));
+describe("T-0904 the scene of the war sun (warSunEntry.ts)", () => {
+  const SLOT = 180;
+  const gap = gateDistance(SLOT, 600);
+  const scene = (from: number, to: number) =>
+    Array.from({ length: Math.floor((to - from) / 20) + 1 }, (_, i) => sunAt(from + i * 20, SLOT, gap));
 
-describe("T-0168 war sun emergence: soft reveal, parts on the sprite", () => {
-  it("reveals the war sun through a feathered mask, never a hard-edged clip", () => {
-    for (const name of ["emergeLeft", "emergeRight", "emergeSlide"]) {
-      expect(keyframes(name).some(([, decl]) => /clip-path/.test(decl)), name).toBe(false);
+  it("space bends, the wormhole opens, the sun comes out, fires, and the wormhole collapses behind it", () => {
+    const { swellMs, openMs, exitMs, gunsMs, shutMs, rushMs, shortMs } = WAR_SUN;
+    const order = [swellMs, openMs, sunSeenMs, exitMs, gunsMs, shutMs];
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    // The warning ends at 3.3 s: the opening 1.5 s after the last word, the exit 3.7 s after it.
+    expect(openMs - 3300).toBe(1500);
+    expect(exitMs - 3300).toBe(3700);
+    // A hurried scene still shows the whole opening.
+    expect(rushMs).toBeLessThanOrEqual(swellMs);
+    expect(shortMs).toBeLessThan(swellMs);
+  });
+
+  it("grows towards us, passes the opening steadily, and brakes once into its place", () => {
+    const rest = sunRestMs(SLOT, gap);
+    const way = scene(sunSeenMs, rest + 400);
+    way.slice(1).forEach((s, i) => {
+      expect(s.x, `${i}`).toBeGreaterThanOrEqual(way[i].x - 1e-6);
+      expect(s.scale, `${i}`).toBeGreaterThanOrEqual(way[i].scale - 1e-6);
+      // No step at the opening either, where the two halves of its way meet.
+      expect(s.x - way[i].x, `${i}`).toBeLessThan(SLOT * 0.012);
+      expect(s.scale - way[i].scale, `${i}`).toBeLessThan(0.02);
+    });
+    const out = scene(WAR_SUN.exitMs, rest);
+    out.slice(2).forEach((s, i) => expect(s.x - out[i + 1].x).toBeLessThanOrEqual(out[i + 1].x - out[i].x + 1e-6));
+    expect(rest - WAR_SUN.exitMs).toBeGreaterThan(2000);
+    expect(way.at(-1)).toMatchObject({ scale: 1, brake: 0 });
+    expect(way.at(-1)!.x).toBeCloseTo(0, 6);
+  });
+
+  it("the wormhole keeps its distance and stays on the field", () => {
+    for (const room of [100, 200, 400, 900]) {
+      const d = gateDistance(SLOT, room);
+      expect(d).toBeGreaterThanOrEqual(0.3 * SLOT);
+      expect(d).toBeLessThanOrEqual(0.85 * SLOT);
+      if (room >= SLOT) expect(room - d).toBeGreaterThanOrEqual(0.69 * SLOT);
     }
-    const emerge = bodiesOf('.formation:not([data-emerged]) .ship[data-base="ws"] .emerge').join(";");
-    expect(emerge).toMatch(/mask-image: linear-gradient\(90deg, var\(--emerge-mask\)\)/);
-    // Padding gives the glow room inside the mask box; the margin cancels it, so the sprite stays put.
-    expect(emerge).toMatch(/padding: var\(--emerge-pad\)/);
-    expect(emerge).toMatch(/margin: calc\(var\(--emerge-pad\) \* -1\)/);
-    // A feathered edge: the two gradient stops are apart.
-    for (const side of ["left", "right"]) {
-      const body = bodiesOf(`.formation:not([data-emerged]) .ship[data-side="${side}"][data-base="ws"] .emerge`).join(";");
-      const [a, b] = [...body.matchAll(/(\d+)%/g)].map((m) => Number(m[1]));
-      expect(b - a, side).toBeGreaterThanOrEqual(2);
-    }
   });
 
-  it("keeps the mask edge on the slit: 92 % hidden at the start, 10 % at the 82 % stop, none at the end", () => {
-    // B = 1.7 slot (0.35 slot of padding on each side); edge at B x (1 - p).
-    const p = (name: string, stop: string) => {
-      const decl = keyframes(name).find(([stops]) => stops.split(",").includes(stop))?.[1] ?? "";
-      return Number(/(?:^|[;\s])mask-position:\s*([\d.]+)%/.exec(decl)?.[1]);
-    };
-    const edgeLeft = (q: number) => 1.7 * (1 - q / 100) - 0.35; // sprite fraction hidden from the left
-    expect(edgeLeft(p("emergeLeft", "0%"))).toBeCloseTo(0.92, 2);
-    expect(edgeLeft(p("emergeLeft", "82%"))).toBeCloseTo(0.1, 2);
-    expect(edgeLeft(p("emergeLeft", "100%"))).toBeLessThanOrEqual(-0.35);
-    const hiddenRight = (q: number) => 1 - (1.7 * (1 - q / 100) - 0.35);
-    expect(hiddenRight(p("emergeRight", "0%"))).toBeCloseTo(0.92, 2);
-    expect(hiddenRight(p("emergeRight", "82%"))).toBeCloseTo(0.1, 2);
-    expect(hiddenRight(p("emergeRight", "100%"))).toBeLessThanOrEqual(-0.35);
+  it("hides the sun in its slot until it is through; at rest and under reduced motion it is simply there", () => {
+    expect(bodiesOf('.formation:not([data-emerged]) .ship[data-base="ws"] .emerge').join(";")).toMatch(/opacity: 0/);
+    expect(bodiesOf('.formation:not([data-emerged]) .ship[data-base="ws"] .emerge')).toHaveLength(1);
   });
 
-  it("at rest (reduced motion, death mid-emergence) the mask leaves the whole sprite visible", () => {
-    const left = bodiesOf('.formation:not([data-emerged]) .ship[data-side="left"][data-base="ws"] .emerge').join(";");
-    const right = bodiesOf('.formation:not([data-emerged]) .ship[data-side="right"][data-base="ws"] .emerge').join(";");
-    expect(left).toMatch(/(^|[;\s])mask-position: 100% 0/);
-    expect(right).toMatch(/(^|[;\s])mask-position: 0% 0/);
-  });
-
-  it("the corona and the entrance host ride the emergence on the sprite's own curve and clock", () => {
-    expect(stopsSetting("emergeSlide", "translate")).toEqual(stopsSetting("emergeLeft", "translate"));
-    expect(stopsSetting("emergeSlide", "translate")).toEqual(stopsSetting("emergeRight", "translate"));
-    // ∓0.8 slot by `--dir` (-1 left, 1 right), as `emergeLeft/Right`.
-    expect(keyframes("emergeSlide")[0][1]).toMatch(/translate: calc\(var\(--slot\) \* 0\.8 \* var\(--dir, -1\)\) 0/);
-    expect(keyframes("emergeLeft")[0][1]).toMatch(/translate: calc\(var\(--slot\) \* -0\.8\) 0/);
-    expect(keyframes("emergeRight")[0][1]).toMatch(/translate: calc\(var\(--slot\) \* 0\.8\) 0/);
-    expect(bodiesOf('.formation:not([data-emerged]) .ship[data-side="left"][data-base="ws"] .emerge').join(";")).toContain(`emergeLeft ${CURVE}`);
-    expect(bodiesOf(".formation:not([data-emerged]) .ship[data-proto] .corona").join(";")).toContain(`emergeSlide ${CURVE}`);
-    expect(bodiesOf('.formation:not([data-emerged]) .ship[data-base="ws"] .pwsFx').join(";")).toContain(`emergeSlide ${CURVE}`);
-  });
-
-  it("derives the clear moment from the emergence keyframes: half the sprite out of the forge", () => {
-    // The constants mirror the CSS: slide stops, curve, mask edge at those stops.
-    expect(stopsSetting("emergeLeft", "translate")).toEqual(["0%", "34%", "82%", "100%"]);
-    expect(EMERGE_SLIDE_STOPS).toEqual([0.34, 0.82]);
-    expect(CURVE).toBe(`10s cubic-bezier(${EMERGE_CURVE.join(", ")}) both`);
-    expect(EMERGE_HIDDEN).toEqual([0.92, 0.1]);
-    expect(cubicBezierAt(0, EMERGE_CURVE)).toBeCloseTo(0, 6);
-    expect(cubicBezierAt(1, EMERGE_CURVE)).toBeCloseTo(1, 6);
-    // At the clear moment the eased mask edge is at half the sprite.
-    const [from, to] = EMERGE_SLIDE_STOPS;
-    const eased = cubicBezierAt((EMERGE_CLEAR_MS / 10_000 - from) / (to - from), EMERGE_CURVE);
-    expect(EMERGE_HIDDEN[0] - eased * (EMERGE_HIDDEN[0] - EMERGE_HIDDEN[1])).toBeCloseTo(0.5, 3);
-    // After the old 3.3-3.5 s break-out, inside the slide, well before the landing.
-    expect(EMERGE_CLEAR_MS).toBeGreaterThan(4500);
-    expect(EMERGE_CLEAR_MS).toBeLessThan(EMERGE_LAND_MS);
-    const cssClear = Number(/--emerge-clear: ([\d.]+)s;/.exec(css)?.[1]) * 1000;
-    expect(Math.abs(cssClear - EMERGE_CLEAR_MS)).toBeLessThan(10);
-  });
-
-  it("corona (and its II ring), II gantry/slag and I glare start at the clear moment and end inside 10 s", () => {
+  it("corona (and its II ring), II gantry/slag and I glare start as its middle is out and end soon after", () => {
     const tracks: Array<[string, string, number]> = [
       [".formation:not([data-emerged]) .ship[data-proto] .corona", "coronaIn", 0],
       ['.formation:not([data-emerged]) .pwsFx[data-pws-fx="2"]::before', "pwsGantry", 0],
       ['.formation:not([data-emerged]) .pwsFx[data-pws-fx="2"]::after', "pwsSlagFall", 200],
       ['.formation:not([data-emerged]) .pwsFx[data-pws-fx="1"]::before', "pwsGlare", 200],
     ];
-    const cssClear = Number(/--emerge-clear: ([\d.]+)s;/.exec(css)?.[1]) * 1000;
     for (const [selector, name, after] of tracks) {
       const body = bodiesOf(selector).join(";");
-      const m = new RegExp(`${name} ([\\d.]+)s [\\w-]+ (var\\(--emerge-clear\\)|calc\\(var\\(--emerge-clear\\) \\+ ([\\d.]+)s\\)) both`).exec(body);
+      const m = new RegExp(`${name} ([\\d.]+)s [\\w-]+ (var\\(--emerge-clear\\)|calc\\(var\\(--emerge-clear\\) \\+ ([\\d.]+)s\\))`).exec(body);
       expect(m, name).not.toBeNull();
-      const delay = cssClear + Number(m![3] ?? 0) * 1000;
-      expect(delay - cssClear, name).toBe(after);
-      expect(delay + Number(m![1]) * 1000, name).toBeLessThanOrEqual(10_000);
+      expect(Number(m![3] ?? 0) * 1000, name).toBe(after);
+      // Before the gate falls (`shutMs` + `shutForMs`), so no entrance is cut.
+      expect(WAR_SUN.exitMs + after + Number(m![1]) * 1000, name).toBeLessThanOrEqual(WAR_SUN.shutMs + WAR_SUN.shutForMs);
     }
-    // The II containment ring lives inside the corona and fades in with it.
-    expect(keyframes("coronaIn").map(([stops]) => stops)).toEqual(["0%", "100%"]);
+    expect(bodiesOf(".formation:not([data-emerged]) .ship[data-dying][data-proto] .corona").join(";")).toMatch(/coronaCollapse/);
+  });
+});
+
+/** User decision 2026-12-24, `docs/plans/battle-flight.md`, point 8. */
+describe("T-0904 who may hurry the war sun", () => {
+  type Player = Parameters<typeof sunsHurry>[0][number];
+  const side = (hasSun: boolean, human: boolean) => (rolled: boolean): Player => ({ hasSun, human, rolled });
+
+  it("only its owner: the opponent rolls first and changes nothing, then the owner's roll counts", () => {
+    const [owner, other] = [side(true, true), side(false, true)];
+    expect(sunsHurry([owner(false), other(false)])).toBe(false);
+    expect(sunsHurry([owner(false), other(true)])).toBe(false);
+    expect(sunsHurry([owner(true), other(true)])).toBe(true);
+    expect(sunsHurry([owner(true), other(false)])).toBe(true);
+    // The place of the sides does not matter.
+    expect(sunsHurry([other(true), owner(false)])).toBe(false);
   });
 
-  it("stops the ride under reduced motion and when the war sun dies mid-emergence", () => {
-    const reduced = css.slice(css.lastIndexOf("@media (prefers-reduced-motion"));
-    expect(reduced).toMatch(/\.formation:not\(\[data-emerged\]\) \.ship\[data-base="ws"\] \.pwsFx\s*\{\s*animation: none/);
-    expect(bodiesOf('.formation:not([data-emerged]) .ship[data-dying][data-base="ws"] .pwsFx').join(";")).toMatch(/animation: none/);
-    expect(bodiesOf(".formation:not([data-emerged]) .ship[data-dying][data-proto] .corona").join(";")).toMatch(/coronaCollapse/);
+  it("a bot owner rolls at once, so there the human opponent's roll counts; two bots: both", () => {
+    const [bot, human] = [side(true, false), side(false, true)];
+    expect(sunsHurry([bot(true), human(false)])).toBe(false);
+    expect(sunsHurry([bot(false), human(true)])).toBe(true);
+    const second = side(false, false);
+    expect(sunsHurry([bot(true), second(false)])).toBe(false);
+    expect(sunsHurry([bot(true), second(true)])).toBe(true);
+  });
+
+  it("suns on both sides wait for every human owner", () => {
+    const [a, b, bot] = [side(true, true), side(true, true), side(true, false)];
+    expect(sunsHurry([a(true), b(false)])).toBe(false);
+    expect(sunsHurry([a(false), b(true)])).toBe(false);
+    expect(sunsHurry([a(true), b(true)])).toBe(true);
+    expect(sunsHurry([a(true), bot(false)])).toBe(true);
+    expect(sunsHurry([a(false), bot(true)])).toBe(false);
+  });
+});
+
+describe("T-0904 shots and a war sun on its way (awaitSuns)", () => {
+  const shot = (from: "left" | "right", baseType: string, delayMs: number): Bolt => ({
+    id: `${from}-${baseType}-${delayMs}`, from, baseType, delayMs, hit: true, shot: 0,
+  });
+  const NONE = { left: false, right: false };
+
+  it("everybody fires on time once the suns are there", () => {
+    const bolts = [shot("left", "warsun", 2000), shot("right", "cruiser", 2100)];
+    expect(awaitSuns(bolts, { left: 0, right: 0 }, NONE)).toEqual({ bolts, held: [] });
+  });
+
+  it("the sun's own shots wait for it, its fleet fires", () => {
+    const bolts = [shot("left", "warsun", 2000), shot("left", "warsun", 2150), shot("left", "cruiser", 2060)];
+    const { bolts: ready, held } = awaitSuns(bolts, { left: 9000, right: 0 }, NONE);
+    expect(ready).toEqual([bolts[2]]);
+    expect(held).toEqual([{ until: ["left"], bolts: [{ ...bolts[0], delayMs: 0 }, { ...bolts[1], delayMs: 150 }] }]);
+  });
+
+  it("a lone war sun is the only target: the shots at it wait, whoever fires them", () => {
+    const bolts = [shot("right", "cruiser", 2000), shot("right", "fighter", 2300)];
+    const { bolts: ready, held } = awaitSuns(bolts, { left: 9000, right: 0 }, { left: true, right: false });
+    expect(ready).toEqual([]);
+    expect(held).toEqual([{ until: ["left"], bolts: [{ ...bolts[0], delayMs: 0 }, { ...bolts[1], delayMs: 300 }] }]);
+    // With one more ship beside it they fire at that ship, on time.
+    expect(awaitSuns(bolts, { left: 9000, right: 0 }, NONE).bolts).toEqual(bolts);
+  });
+
+  it("suns on both sides and nothing else: every shot waits for both", () => {
+    const { bolts, held } = awaitSuns(
+      [shot("left", "warsun", 2000), shot("right", "warsun", 2000)],
+      { left: 9000, right: 9000 },
+      { left: true, right: true },
+    );
+    expect(bolts).toEqual([]);
+    expect(held.map((h) => h.until)).toEqual([["left", "right"], ["left", "right"]]);
+  });
+
+  it("a sun that is nearly there only delays the shots a little", () => {
+    const { bolts, held } = awaitSuns([shot("left", "warsun", 2000)], { left: 2700, right: 0 }, NONE);
+    expect(held).toEqual([]);
+    expect(bolts[0].delayMs).toBe(2700);
   });
 });
 

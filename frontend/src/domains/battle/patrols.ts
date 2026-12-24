@@ -106,8 +106,8 @@ function looseWing(craft: Craft, field: Field, k: number): Station {
   const leaveAt = (n: number) =>
     (n - 1) * TURN_MS + 1200 + no * WING_MS + Math.floor(index / 2) * PAIR_MS + (index % 2) * 450 + between(`${key}#${n}`, 5, 0, 600);
 
-  const tours = new Map<number, Track | null>();
-  const tourOf = (n: number): Track | null => {
+  const tours = new Map<number, Track>();
+  const tourOf = (n: number): Track => {
     const known = tours.get(n);
     if (known !== undefined) return known;
     const seed = `${key}#${n}`;
@@ -115,10 +115,12 @@ function looseWing(craft: Craft, field: Field, k: number): Station {
     const way = b.l - a.l;
     const far = Math.abs(way) > 150 * k;
     const gate = { ...b, f: Math.max(-box.back, b.f - 40 * k) };
+    // The first course that stays in the free field; in a narrow one the course that leaves it least.
     let found: Track | null = null;
+    let least = Infinity;
     const pref = far ? Math.sign(way) : sign(seed, 6);
-    for (const [s, q] of [[pref, 1], [-pref, 1], [pref, 0.7], [-pref, 0.7]]) {
-      if (found || (far && s !== pref)) continue;
+    for (const [s, q] of [[pref, 1], [-pref, 1], [pref, 0.7], [-pref, 0.7], [pref, 0.45], [-pref, 0.45]]) {
+      if (least < 5 || (far && s !== pref)) continue;
       const r = RADIUS * q * k;
       // Along the line to a new post, or a wide loop in front of the present one.
       const mid = far
@@ -127,11 +129,11 @@ function looseWing(craft: Craft, field: Field, k: number): Station {
       const legs = [...curve(a, mid, r), ...curve(mid, gate, r), { len: b.f - gate.f, bend: 0 }];
       const track = fly(a, legs, { v0: 0, top: between(seed, 10, 165, 235) * k, turn: TURN, thrust: THRUST * k });
       const off = Math.max(...track.points.map((p) => Math.hypot(p.f - inside(p).f, p.l - inside(p).l)));
-      if (off < 5) found = track;
+      if (off < least) [found, least] = [track, off];
     }
     if (tours.size > 3) tours.clear();
-    tours.set(n, found);
-    return found;
+    tours.set(n, found!);
+    return found!;
   };
 
   const [pf, pl] = [between(key, 3, 0, 6.28), between(key, 4, 0, 6.28)];
@@ -142,7 +144,7 @@ function looseWing(craft: Craft, field: Field, k: number): Station {
     if (n > 0 && clock >= leaveAt(n)) {
       const track = tourOf(n);
       const ms = clock - leaveAt(n);
-      if (track && ms < track.ms) return { ...track.at(ms), power: 1.4 };
+      if (ms < track.ms) return { ...track.at(ms), power: 1.4 };
     } else if (n > 0) n -= 1;
     const spot = spotOf(n);
     return {

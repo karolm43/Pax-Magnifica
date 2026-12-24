@@ -104,9 +104,3 @@ export function sunAt(ms: number, slot: number, distance: number): SunPose {
 export const sunSeenMs = GLIMPSE_MS;
 /** The sun stands in its place. */
 export const sunRestMs = (slot: number, distance: number) => WAR_SUN.exitMs + brakeMs(slot, distance);
-
-/** Clock of one arrival: `s` ms of the scene at the time `t`, running at `rate`. */
-export type SunClock = { t: number; s: number; rate: number };
-export const sceneMs = (clock: SunClock, now: number) => clock.s + (now - clock.t) * clock.rate;
-/** The time at which the scene reaches `s`. */
-export const timeOf = (clock: SunClock, s: number) => clock.t + (s - clock.s) / clock.rate;

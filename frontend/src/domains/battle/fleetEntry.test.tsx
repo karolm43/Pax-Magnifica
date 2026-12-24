@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { StrictMode, type ComponentProps } from "react";
 import { act, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BattleSide, BattleUnit } from "@/api/boardQueries";
@@ -13,77 +14,112 @@ import {
   DROP_MS,
   DROP_RANK_MS,
   DROP_START_MS,
-  EMERGE_LAND_MS,
-  EMERGE_MS,
   FLY_MS,
   FX_TAIL_MS,
   GROUND_FX_MS,
+  HEAVY_FLY_MS,
+  HEAVY_LAND_MS,
   MARGIN_MS,
   TOUCHDOWN_MS,
-  WAVE_PHASE_MS,
-  WAVE_RANK_MS,
   arriveSoundMs,
   entryTimes,
-  landingMs,
   type EntryShip,
 } from "./fleetEntry";
+import type { Sides } from "./flightMath";
+import { sunSeenMs, WAR_SUN } from "./warSunEntry";
+import { Flight } from "./flightBody";
+import { FlightDirector } from "./flightDirector";
 import type { ShipView } from "./useBattleFx";
 import { BattleFleet, resetFleetEntries } from "./BattleFleet";
 
-const sounds = vi.hoisted(() => ({ play: vi.fn() }));
+const sounds = vi.hoisted(() => {
+  // What the page left in the tab before the reload; `BattleFleet` reads it when it is loaded.
+  sessionStorage.setItem("battle:arrived", JSON.stringify(["t-0904-reload"]));
+  return { play: vi.fn(), sun: vi.fn(), stopSun: vi.fn(), has: vi.fn(() => Promise.resolve(true)), paint: vi.fn() };
+});
 vi.mock("./battleSound", async (original) => ({
   ...(await original<typeof import("./battleSound")>()),
   playBattleSound: sounds.play,
   preloadBattleSounds: () => {},
+  hasWarSunArrival: sounds.has,
+  playWarSunArrival: sounds.sun,
+  stopWarSunArrival: sounds.stopSun,
+}));
+// jsdom has no canvas.
+vi.mock("./wormholeArt", async (original) => ({
+  ...(await original<typeof import("./wormholeArt")>()),
+  paintWell: sounds.paint,
+  paintRim: () => {},
+  paintStream: () => {},
+  paintLens: () => {},
 }));
 
-/** T-0160: one continuous fly-in, faction entrances on arrival, no dead pause before the fleet moves. */
+/** T-0160, T-0904: one continuous fly-in, faction entrances on arrival, no dead pause before the fleet moves. */
 
 const css = readFileSync(resolve(__dirname, "BattleOverlay.module.css"), "utf8");
 const fleetSource = readFileSync(resolve(__dirname, "BattleFleet.tsx"), "utf8");
 const noComments = css.replace(/\/\*[\s\S]*?\*\//g, "");
 
 const ship = (asyncId: string, rank: number, phase = 0.5, index = 0): EntryShip => ({
+  id: `${asyncId}-${rank}-${index}`,
   asyncId,
   rank,
   index,
   phase,
 });
+const many = (asyncId: string, rank: number, n: number) => Array.from({ length: n }, (_, i) => ship(asyncId, rank, (i * 0.37) % 1, i));
 
 describe("entry timeline (fleetEntry.ts)", () => {
-  it("a plain fleet comes alive 0.6 s after its last wave lands, well before the old fixed 5.4 s", () => {
-    const fleet = [ship("ff", 0, 0.9), ship("ca", 1, 0.2), ship("dn", 2, 1)];
-    const times = entryTimes(fleet, "space", true);
-    const last = 2 * WAVE_RANK_MS + 1 * WAVE_PHASE_MS + FLY_MS;
-    expect(times.landMs).toBe(last);
+  it("fighters and escorts come first, then every capital ship on its own; all in place after about 8 s", () => {
+    const fleet = [...many("ff", 0, 12), ...many("dd", 1, 3), ...many("ca", 2, 3), ...many("cv", 3, 2), ...many("dn", 4, 3), ship("fs", 5)];
+    const { of, landMs, enterMs, empty } = entryTimes(fleet, "space", true);
+    const land = (id: string) => fleet.filter((s) => s.asyncId === id).map((s) => of.get(s.id)!.land);
+    const light = [...land("ff"), ...land("dd"), ...land("ca")];
+    const heavy = [...land("cv"), ...land("dn"), ...land("fs")];
+    expect(Math.max(...light)).toBeLessThan(Math.min(...heavy));
+    // One by one: nobody lands together with another capital ship.
+    heavy.slice(1).forEach((t, i) => expect(t - heavy[i]).toBeGreaterThan(400));
+    expect([heavy[0], heavy.at(-1)]).toEqual([...HEAVY_LAND_MS]);
+    expect(landMs).toBe(HEAVY_LAND_MS[1]);
     // The longest faction entrance ends `FX_TAIL_MS` after the landing, then one margin frame.
-    expect(times.enterMs).toBe(last + FX_TAIL_MS + MARGIN_MS);
-    expect(times.emergeMs).toBe(times.enterMs);
-    expect(times.empty).toBe(false);
-    expect(times.enterMs).toBeLessThan(5400);
-    // The front wave alone is in even sooner.
-    expect(entryTimes([ship("ff", 0, 0)], "space", false).enterMs).toBe(
-      FLY_MS + FX_TAIL_MS + MARGIN_MS,
-    );
+    expect(enterMs).toBe(landMs! + FX_TAIL_MS + MARGIN_MS);
+    expect(empty).toBe(false);
+    for (const { from, land } of of.values()) {
+      expect(from).toBeGreaterThanOrEqual(0);
+      expect(land).toBeGreaterThan(from);
+    }
   });
 
-  it("a war sun keeps its 10 s emergence without holding the ordinary ships still", () => {
-    const fleet = [ship("dd", 0, 0.3), ship("ws", 1), ship("dn", 1, 0.6)];
+  it("fighters set out pair by pair, never as one block, and a big swarm takes no longer", () => {
+    const from = (n: number) => {
+      const fleet = many("ff", 0, n);
+      const { of } = entryTimes(fleet, "space", true);
+      return fleet.map((s) => of.get(s.id)!.from);
+    };
+    const few = from(8);
+    expect(new Set(few).size).toBe(8);
+    expect(few[6] - few[0]).toBeGreaterThan(500);
+    expect(Math.max(...from(24))).toBeLessThan(1800);
+  });
+
+  it("a capital ship brakes longer than an escort", () => {
+    const { of } = entryTimes([ship("ca", 0), ship("dn", 1)], "space", true);
+    const [ca, dn] = [...of.values()].map(({ from, land }) => land - from);
+    expect(ca).toBeLessThanOrEqual(FLY_MS);
+    expect(dn).toBe(HEAVY_FLY_MS);
+  });
+
+  it("with a war sun the other ships are in place before it leaves its wormhole", () => {
+    const fleet = [ship("dd", 0, 0.3), ship("ws", 1), ...many("dn", 1, 5)];
     const times = entryTimes(fleet, "space", true);
-    expect(times.enterMs).toBe(landingMs({ rank: 1, phase: 0.6 }) + FX_TAIL_MS + MARGIN_MS);
-    expect(times.emergeMs).toBe(EMERGE_MS);
-    expect(times.emergeMs - times.enterMs).toBeGreaterThan(5000);
+    expect(times.of.has("ws-1-0")).toBe(false);
+    expect(times.landMs).toBeLessThanOrEqual(WAR_SUN.exitMs - 500);
   });
 
-  it("a war sun alone enters with its emergence", () => {
+  it("a war sun alone: nobody else flies in, and it brings its own sound", () => {
     const times = entryTimes([ship("ws", 0)], "space", true);
-    expect(times).toEqual({
-      landMs: null,
-      enterMs: EMERGE_MS,
-      emergeMs: EMERGE_MS,
-      empty: false,
-    });
-    expect(arriveSoundMs(times)).toBeLessThan(EMERGE_MS);
+    expect(times).toEqual({ of: new Map(), landMs: null, enterMs: 0, empty: false });
+    expect(arriveSoundMs(times)).toBeNull();
   });
 
   it("an empty side has nothing to land: no entrance and no heavy settle out of nowhere", () => {
@@ -101,8 +137,6 @@ describe("entry timeline (fleetEntry.ts)", () => {
     const space = entryTimes([], "space", true);
     expect(space.landMs).toBeNull();
     expect(space.enterMs).toBe(0);
-    // The war sun alone is not empty: it still sounds its emergence landing.
-    expect(arriveSoundMs(entryTimes([ship("ws", 0)], "space", true))).toBe(EMERGE_LAND_MS);
   });
 
   it("ground: the attacker waits for the last drop and its look, the defender only for its looks", () => {
@@ -179,19 +213,6 @@ describe("fleetEntry constants against the CSS", () => {
     expect(seconds(/animation: pdPeel ([\d.]+)s/, "pdPeel")).toBe(GROUND_FX_MS);
   });
 
-  it("war sun emergence: the same 10 s everywhere, landing on the 82 % stop", () => {
-    const emerge = seconds(/animation: emergeLeft ([\d.]+)s/, "emergeLeft");
-    // `coronaIn` is no longer a 10 s track: it starts at `--emerge-clear` (T-0168, warSunEmergence.test.tsx).
-    for (const name of ["emergeRight", "portalOpen", "emergeSlide"]) {
-      expect(seconds(new RegExp(`animation: ${name} (\\d+(?:\\.\\d+)?)s`), name)).toBe(emerge);
-    }
-    expect(emerge).toBe(10_000);
-    // `EMERGE_MS` waits out the emergence plus the margin before the gate releases the rules.
-    expect(EMERGE_MS).toBe(emerge + 400);
-    const stop = keyframes("emergeLeft").find(([at, body]) => at === "82%" && /translate: 0 0/.test(body));
-    expect(stop).toBeDefined();
-    expect(EMERGE_LAND_MS).toBe(emerge * 0.82);
-  });
 });
 
 describe("fleetFly CSS (one continuous move)", () => {
@@ -214,36 +235,36 @@ describe("fleetFly CSS (one continuous move)", () => {
       expect(v).toBeGreaterThanOrEqual(0);
       expect(v).toBeLessThanOrEqual(1);
     }
-    // The CSS anchors carry the same numbers as `fleetEntry.ts`.
-    expect(noComments).toContain(
-      `--fly-at: calc(var(--rank, 0) * ${WAVE_RANK_MS / 1000}s + var(--ph, 0) * ${WAVE_PHASE_MS / 1000}s);`,
-    );
-    expect(noComments).toContain(`--arrive-at: calc(var(--fly-at) + ${FLY_MS / 1000}s);`);
+    // The CSS anchor carries the same number as `fleetEntry.ts`; the landing itself is set per ship.
+    expect(noComments).toContain(`--fly-at: calc(var(--arrive-at) - ${FLY_MS / 1000}s);`);
+    expect(noComments).toContain(`--arrive-at: ${FLY_MS / 1000}s;`);
+    expect(fleetSource).toMatch(/"--arrive-at": `\$\{Math\.round\(landMs\)\}ms`/);
   });
 
   it("times every faction entrance from the arrival anchor, never from the wave start", () => {
     const anchors = [...noComments.matchAll(/--(sdn|dd|ca|exo|hcf)-at:\s*([^;]+);/g)];
     expect(anchors.map((m) => m[1]).sort()).toEqual(["ca", "dd", "exo", "hcf", "sdn", "sdn"]);
-    for (const [, , value] of anchors) expect(value).toMatch(/var\(--(wave-)?arrive-at\)/);
+    for (const [, , value] of anchors) expect(value).toMatch(/var\(--arrive-at\)/);
     // The engine entrances (ignite, array wake, II lock, burn-down) use the anchor directly.
     for (const name of ["sdnIgnite", "sdnArrayWake", "exoLock", "cvBurnDown"]) {
       expect(noComments).toMatch(new RegExp(`animation: ${name} [^;]*var\\(--arrive-at\\)`));
     }
-    // The wave numbers appear in the anchor definitions only.
-    expect(noComments.match(/var\(--rank, 0\) \* 0\.32s/g)).toHaveLength(2);
   });
 
   it("gives the war sun its own emergence gate", () => {
     for (const sel of [
-      '.formation:not([data-emerged]) .ship[data-side="left"][data-base="ws"] .emerge',
-      '.formation:not([data-emerged]) .ship[data-side="right"][data-base="ws"] .emerge',
+      '.formation:not([data-emerged]) .ship[data-base="ws"] .emerge',
       ".formation:not([data-emerged]) .ship[data-proto] .corona",
       '.formation:not([data-emerged]) .pwsFx[data-pws-fx="1"]::before',
-      ".formation[data-emerged] .portal",
     ]) {
       expect(noComments).toContain(sel);
     }
     expect(noComments).not.toMatch(/:not\(\[data-entered\]\)[^{,]*(\.emerge|\.pwsFx|data-proto\] \.corona)/);
+  });
+
+  it("nobody is seen, and no entrance runs, before the window is built", () => {
+    expect(noComments).toMatch(/\.formation:not\(\[data-started\]\) \.ship \{\s*visibility: hidden;/);
+    expect(noComments).toMatch(/\.formation:not\(\[data-started\]\) \*,[^{]*\{\s*animation-play-state: paused !important;/);
   });
 
   it("stops the fly-in and the emergence in the last reduced-motion block (same selector, later)", () => {
@@ -254,11 +275,7 @@ describe("fleetFly CSS (one continuous move)", () => {
     const selectors = stop![1].split(",").map((s) => s.replace(/\s+/g, " ").trim());
     expect(selectors).toEqual([
       '.formation:not([data-entered]) .ship:not([data-base="ws"])',
-      '.formation:not([data-emerged]) .ship[data-side="left"][data-base="ws"] .emerge',
-      '.formation:not([data-emerged]) .ship[data-side="right"][data-base="ws"] .emerge',
       ".formation:not([data-emerged]) .ship[data-proto] .corona",
-      // T-0168: the Prototype War Sun entrance host rides the emergence (`emergeSlide`).
-      '.formation:not([data-emerged]) .ship[data-base="ws"] .pwsFx',
     ]);
   });
 });
@@ -293,7 +310,19 @@ const view = (baseType: string, asyncId: string, n: number): ShipView => {
   };
 };
 
-function drawFleet(views: ShipView[], key: string, skipEntry = false) {
+type More = Partial<ComponentProps<typeof BattleFleet>>;
+function drawFleet(views: ShipView[], key: string, skipEntry = false, strict = false, more: More = {}) {
+  const draw = (sunsRush: boolean) => (
+    <GameDataContext.Provider value={NO_PLAYERS}>
+      <BattleFleet {...propsOf(views, key, skipEntry)} {...more} sunsRush={sunsRush} />
+    </GameDataContext.Provider>
+  );
+  const wrapper = strict ? StrictMode : undefined;
+  const { rerender, ...rest } = render(draw(more.sunsRush ?? false), { wrapper });
+  return { ...rest, rush: () => rerender(draw(true)) };
+}
+const NO_PLAYERS = { playerData: [] } as unknown as GameData;
+function propsOf(views: ShipView[], entryKey: string, skipEntry: boolean): ComponentProps<typeof BattleFleet> {
   const side: BattleSide = {
     faction: "letnev",
     playerId: "p1",
@@ -304,38 +333,48 @@ function drawFleet(views: ShipView[], key: string, skipEntry = false) {
     expectedHits: 1,
     hp: views.length,
   };
-  return render(
-    <GameDataContext.Provider value={{ playerData: [] } as unknown as GameData}>
-      <BattleFleet
-        side={side}
-        views={views}
-        align="left"
-        name="Letnev"
-        colorAlias="purple"
-        maxHp={views.length}
-        isWinner={false}
-        skipEntry={skipEntry}
-        retreat={null}
-        assigning={false}
-        marks={{}}
-        onToggle={() => {}}
-        entryKey={key}
-        kind="space"
-        flight={null}
-        hold={false}
-      />
-    </GameDataContext.Provider>,
-  );
+  return {
+    side,
+    views,
+    align: "left",
+    name: "Letnev",
+    colorAlias: "purple",
+    maxHp: views.length,
+    isWinner: false,
+    skipEntry,
+    retreat: null,
+    assigning: false,
+    marks: {},
+    onToggle: () => {},
+    entryKey,
+    kind: "space",
+    flight: null,
+    hold: false,
+  };
 }
 
 const formation = () =>
   screen.getByRole("region", { name: /Attacker/ }).querySelector<HTMLElement>("[data-formation]")!;
 
+describe("a reload in the middle of the entrance", () => {
+  it("finds the fleet in formation: no flight, no wormhole, no sound", () => {
+    vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+    drawFleet([view("destroyer", "dd", 0), view("warsun", "ws", 0)], "t-0904-reload");
+    for (const gate of ["data-started", "data-entered", "data-emerged"]) expect(formation()).toHaveAttribute(gate);
+    expect(document.querySelectorAll("[data-gate]")).toHaveLength(0);
+    expect(sounds.sun).not.toHaveBeenCalled();
+    expect(sounds.play).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+});
+
 describe("BattleFleet entrance gates", () => {
   beforeEach(() => {
     // `performance` too: the gates compare the moment of the arrival with `performance.now()`.
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
-    sounds.play.mockClear();
+    vi.useFakeTimers({
+      toFake: ["setTimeout", "clearTimeout", "performance", "requestAnimationFrame", "cancelAnimationFrame"],
+    });
+    for (const f of Object.values(sounds)) f.mockClear();
     resetFleetEntries();
     vi.stubGlobal(
       "ResizeObserver",
@@ -345,43 +384,263 @@ describe("BattleFleet entrance gates", () => {
         disconnect() {}
       },
     );
+    vi.stubGlobal("CSS", { escape: (text: string) => text });
+    Object.defineProperty(HTMLElement.prototype, "offsetWidth", { configurable: true, get: () => 100 });
   });
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
+    Reflect.deleteProperty(HTMLElement.prototype, "offsetWidth");
+    Reflect.deleteProperty(Element.prototype, "animate");
+  });
+  const recordAnimations = () => {
+    const played: Animation[] = [];
+    const value = () => {
+      const a = { startTime: 0, playbackRate: 1, cancel: () => {} } as unknown as Animation;
+      played.push(a);
+      return a;
+    };
+    Object.defineProperty(Element.prototype, "animate", { configurable: true, value });
+    return played;
+  };
+  /** Short steps, as frames come: effects run in between. The promise of the sound list resolves too. */
+  const pass = async (ms: number) => {
+    for (let t = 0; t < ms; t += 50) {
+      await act(() => {
+        vi.advanceTimersByTime(50);
+        return Promise.resolve();
+      });
+    }
+  };
+  const played = (name: string) => sounds.play.mock.calls.filter(([n]) => n === name);
+  /** The window counts as built after a few short frames; then the fleet sets out. */
+  const BUILT_MS = 350;
+
+  it("the fleet waits unseen until the window is built, then it sets out", async () => {
+    drawFleet([view("destroyer", "dd", 0)], "t-0904-start");
+    expect(formation()).not.toHaveAttribute("data-started");
+    await pass(BUILT_MS);
+    expect(formation()).toHaveAttribute("data-started");
+    expect(formation()).not.toHaveAttribute("data-entered");
+    expect(played("fleetEnter")).toHaveLength(1);
   });
 
-  it("with a war sun: ordinary ships come alive at their landing, the war sun after its emergence", () => {
+  it("with a war sun: ordinary ships come alive at their landing, the war sun after its wormhole", async () => {
     drawFleet([view("destroyer", "dd", 0), view("warsun", "ws", 0)], "t-0160-ws");
     const f = formation();
+    await pass(BUILT_MS + 3400);
     expect(f).not.toHaveAttribute("data-entered");
-    act(() => {
-      vi.advanceTimersByTime(FLY_MS);
-    });
-    // Still flying: nobody lands before the 3.4 s flight plus the 0.4 s tail.
-    expect(f).not.toHaveAttribute("data-entered");
-    act(() => {
-      // Destroyer rank <= 1, phase <= 1 -> landing <= 3.4 + 0.32 + 0.16 s; +0.4 s tail = 4.28 s.
-      vi.advanceTimersByTime(4400 - FLY_MS);
-    });
+    await pass(1200);
     expect(f).toHaveAttribute("data-entered");
     expect(f).not.toHaveAttribute("data-emerged");
-    act(() => {
-      vi.advanceTimersByTime(EMERGE_MS - 4400);
-    });
+    await pass(WAR_SUN.shutMs + WAR_SUN.shutForMs - 5100);
+    expect(f).not.toHaveAttribute("data-emerged");
+    await pass(1400);
     expect(f).toHaveAttribute("data-emerged");
+    expect(sounds.sun).toHaveBeenCalledTimes(1);
   });
 
-  it("without a war sun both gates fall together and the settle sound follows the landing", () => {
+  it("the roll that counts moves scene and sound to the opening at once; the sun is there 6 s later", async () => {
+    const { rush } = drawFleet([view("warsun", "ws", 0)], "t-0904-rush");
+    await pass(BUILT_MS + 1000);
+    rush();
+    await pass(50);
+    expect(sounds.sun).toHaveBeenCalledTimes(2);
+    // The clock of the sound: its zero lies `rushMs` in the past now.
+    expect(performance.now() - sounds.sun.mock.calls[1][0]).toBeCloseTo(WAR_SUN.rushMs + 50, -2);
+    await pass(WAR_SUN.shutMs + WAR_SUN.shutForMs - WAR_SUN.rushMs + 300);
+    expect(formation()).toHaveAttribute("data-emerged");
+  });
+
+  it("scene and sound stay on one clock after a rush: the exit meets the loudest moment", async () => {
+    const played = recordAnimations();
+    const sunsAt: Sides<number> = { left: 0, right: 0 };
+    const { rush } = drawFleet([view("warsun", "ws", 0)], "t-0904-clock", false, false, { sunsAt });
+    await pass(BUILT_MS + 1000);
+    played.length = 0;
+    rush();
+    const zero = sounds.sun.mock.lastCall![0] as number;
+    expect(performance.now() - zero).toBeCloseTo(WAR_SUN.rushMs, 0);
+    expect(sunsAt.left).toBeCloseTo(zero + WAR_SUN.gunsMs, 0);
+    // The way of the hull is laid first: from its first glimpse on, at the speed of the sound.
+    expect(played[0].startTime).toBeCloseTo(zero + sunSeenMs, 0);
+    expect(played.every((a) => a.playbackRate === 1)).toBe(true);
+  });
+
+  /** Hide and Return within 300 ms, `ms` after the window was built; `sunsRush` = the dice are thrown then. */
+  const hideAndReturn = async (fleet: ShipView[], key: string, ms: number, sunsRush = false) => {
+    const played = recordAnimations();
+    const sunsAt: Sides<number> = { left: 0, right: 0 };
+    const first = drawFleet(fleet, key, false, false, { sunsAt });
+    await pass(BUILT_MS + ms);
+    if (sunsRush) first.rush();
+    const before = {
+      zero: sounds.sun.mock.lastCall?.[0] as number | undefined,
+      due: sunsAt.left,
+      entered: formation().hasAttribute("data-entered"),
+      emerged: formation().hasAttribute("data-emerged"),
+    };
+    first.unmount();
+    expect(sunsAt.left).toBe(0);
+    vi.advanceTimersByTime(250);
+    played.length = 0;
+    for (const f of [sounds.sun, sounds.stopSun, sounds.play, sounds.paint]) f.mockClear();
+    const { unmount } = drawFleet(fleet, key, false, false, { sunsAt, sunsRush });
+    return { played, sunsAt, before, unmount };
+  };
+  const withSun = [view("destroyer", "dd", 0), view("warsun", "ws", 0)];
+
+  it.each([
+    ["in the first second", 300, false, false],
+    ["with the wormhole open and the other ships in place", WAR_SUN.openMs + 600, true, false],
+    ["during a rush", 1000, false, true],
+  ])("hidden and opened again %s: the scene goes on with its old clock", async (_, ms, entered, sunsRush) => {
+    const { played, sunsAt, before, unmount } = await hideAndReturn(withSun, `t-0904-return-${ms}`, ms, sunsRush);
+    expect(before).toMatchObject({ entered, emerged: false });
+    await pass(50);
+    expect(formation()).not.toHaveAttribute("data-emerged");
+    expect(document.querySelectorAll("[data-gate]")).toHaveLength(2);
+    // Sound, picture and shots count from the same moment as before.
+    expect(sounds.sun.mock.calls).toEqual([[before.zero]]);
+    expect(played[0].startTime).toBe(before.zero! + sunSeenMs);
+    expect(sunsAt.left).toBe(before.due);
+    expect(sounds.stopSun).not.toHaveBeenCalled();
+    await pass(before.zero! + WAR_SUN.shutMs + WAR_SUN.shutForMs + 2500 - performance.now());
+    expect(sounds.paint).toHaveBeenCalledTimes(1);
+    expect(sounds.sun).toHaveBeenCalledTimes(1);
+    expect(formation()).toHaveAttribute("data-emerged");
+    unmount();
+    expect(sounds.stopSun).toHaveBeenCalledTimes(1);
+  });
+
+  it("hidden and opened again right after its normal end: the sun is simply there", async () => {
+    const { played, sunsAt, before, unmount } = await hideAndReturn(withSun, "t-0904-return-end", 14_000);
+    expect(before).toMatchObject({ entered: true, emerged: true });
+    // From the first picture on.
+    for (const gate of ["data-started", "data-entered", "data-emerged"]) expect(formation()).toHaveAttribute(gate);
+    await pass(3000);
+    expect(document.querySelectorAll("[data-gate]")).toHaveLength(0);
+    expect(played).toEqual([]);
+    expect(sunsAt.left).toBe(0);
+    unmount();
+    for (const f of [sounds.sun, sounds.stopSun, sounds.play, sounds.paint]) expect(f).not.toHaveBeenCalled();
+  });
+
+  it("without a war sun, too: the fleet stands in formation", async () => {
+    const { before } = await hideAndReturn([view("dreadnought", "dn", 0)], "t-0904-return-plain", 10_000);
+    expect(before.entered).toBe(true);
+    expect(formation()).toHaveAttribute("data-entered");
+    await pass(1000);
+    expect(sounds.play).not.toHaveBeenCalled();
+  });
+
+  it("without a flight director the shots learn when the sun is there, too", async () => {
+    const sunsAt: Sides<number> = { left: 0, right: 0 };
+    const { unmount } = drawFleet([view("warsun", "ws", 0)], "t-0904-due", false, false, { sunsAt, flight: null });
+    await pass(BUILT_MS);
+    expect(sunsAt.left - performance.now()).toBeGreaterThan(WAR_SUN.gunsMs - BUILT_MS);
+    expect(sunsAt.right).toBe(0);
+    unmount();
+    expect(sunsAt.left).toBe(0);
+  });
+
+  it("the director knows the ships when the sun stages: they make room and it knows the ride, on the first mount", async () => {
+    // The list of sounds never comes: it would stage a second time.
+    sounds.has.mockReturnValueOnce(new Promise(() => {}));
+    const at: Record<string, number> = { warsun: 100, dreadnought: 260 };
+    const layout = [
+      vi.spyOn(HTMLElement.prototype, "offsetParent", "get").mockImplementation(function (this: HTMLElement) {
+        return this.parentElement;
+      }),
+      vi.spyOn(HTMLElement.prototype, "offsetLeft", "get").mockImplementation(function (this: HTMLElement) {
+        return this.dataset.shipId ? at[this.dataset.shipBase!] : 0;
+      }),
+    ];
+    const dodge = vi.spyOn(Flight.prototype, "dodge");
+    const field = document.createElement("div");
+    document.body.append(field);
+    const director = new FlightDirector();
+    director.attach(field);
+    const { container } = drawFleet([view("dreadnought", "dn", 0), view("warsun", "ws", 0)], "t-0904-first", false, false, { flight: director });
+    await pass(BUILT_MS);
+    expect(dodge).toHaveBeenCalled();
+    // At the first glimpse the sun is still far behind its place.
+    const sun = container.querySelector("[data-base=ws]")!;
+    const [before, after] = [WAR_SUN.openMs, WAR_SUN.shutMs + 4000].map((ms) => director.locate(sun, ms)!.x);
+    expect(after - before).toBeGreaterThan(30);
+    director.detach();
+    field.remove();
+    dodge.mockRestore();
+    layout.forEach((spy) => spy.mockRestore());
+  });
+
+  it("the CSS entrances, the flight and the settle sound run on one clock, also after a quick second mount", async () => {
+    const heard: number[] = [];
+    sounds.play.mockImplementation((name: string) => name === "arriveHeavy" && heard.push(performance.now()));
+    const fleet = [view("fighter", "ff", 0), view("dreadnought", "dn", 0)];
+    const landing = () =>
+      performance.now() + parseFloat(document.querySelector<HTMLElement>("[data-base=dn]")!.style.getPropertyValue("--arrive-at"));
+    const first = drawFleet(fleet, "t-0904-lead");
+    while (!formation().hasAttribute("data-started")) await pass(50);
+    // The CSS clock runs from here on.
+    const lands = landing();
+    await pass(1000);
+    first.unmount();
+    vi.advanceTimersByTime(100);
+    drawFleet(fleet, "t-0904-lead");
+    expect(Math.abs(landing() - lands)).toBeLessThan(60);
+    await pass(HEAVY_LAND_MS[0] + 500);
+    expect(heard).toHaveLength(1);
+    expect(Math.abs(lands - ARRIVE_LEAD_MS - heard[0])).toBeLessThan(60);
+    sounds.play.mockReset();
+  });
+
+  it("a roll in the middle of the opening changes nothing: no second opening, no second sound", async () => {
+    const { rush } = drawFleet([view("warsun", "ws", 0)], "t-0904-mid");
+    await pass(BUILT_MS + WAR_SUN.openMs + 600);
+    const gates = document.querySelectorAll("[data-gate]");
+    rush();
+    await pass(50);
+    expect(sounds.sun).toHaveBeenCalledTimes(1);
+    expect([...document.querySelectorAll("[data-gate]")]).toEqual([...gates]);
+    await pass(WAR_SUN.shutMs - WAR_SUN.openMs);
+    expect(formation()).not.toHaveAttribute("data-emerged");
+    await pass(1500);
+    expect(formation()).toHaveAttribute("data-emerged");
+  });
+
+  it("StrictMode: no ship, wormhole or sound twice, and nothing is left running", async () => {
+    const { unmount, container } = drawFleet([view("destroyer", "dd", 0), view("warsun", "ws", 0)], "t-0904-strict", false, true);
+    await pass(BUILT_MS + 6000);
+    expect(container.querySelectorAll("[data-ship-id]")).toHaveLength(2);
+    // The two halves of one wormhole.
+    expect(container.querySelectorAll("[data-gate]")).toHaveLength(2);
+    expect(played("fleetEnter")).toHaveLength(1);
+    expect(played("arrive").length + played("arriveHeavy").length).toBe(1);
+    expect(sounds.sun).toHaveBeenCalledTimes(1);
+    unmount();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("without a war sun the settle sound follows the landing", async () => {
     drawFleet([view("fighter", "ff", 0), view("dreadnought", "dn", 0)], "t-0160-plain");
     const f = formation();
-    act(() => {
-      vi.advanceTimersByTime(4700);
-    });
-    expect(f).toHaveAttribute("data-entered");
     expect(f).toHaveAttribute("data-emerged");
-    const arrive = sounds.play.mock.calls.filter(([name]) => name === "arriveHeavy");
-    expect(arrive).toHaveLength(1);
+    await pass(BUILT_MS + HEAVY_LAND_MS[0] - 600);
+    expect(played("arriveHeavy")).toHaveLength(0);
+    await pass(1300);
+    expect(f).toHaveAttribute("data-entered");
+    expect(played("arriveHeavy")).toHaveLength(1);
+  });
+
+  it("reduced motion: the fleet and the war sun stand in their places at once, without a wormhole", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
+    const { container } = drawFleet([view("destroyer", "dd", 0), view("warsun", "ws", 0)], "t-0904-reduced");
+    expect(formation()).toHaveAttribute("data-started");
+    expect(formation()).toHaveAttribute("data-emerged");
+    await pass(3000);
+    expect(container.querySelectorAll("[data-gate]")).toHaveLength(0);
+    expect(sounds.sun).not.toHaveBeenCalled();
   });
 
   it("the rank sway starts from rest and every rank has its own phase", () => {
@@ -416,14 +675,13 @@ describe("BattleFleet entrance gates", () => {
     expect(f).toHaveAttribute("data-entered");
   });
 
-  it("a remount after the window was hidden (> 300 ms) does not fly the fleet in again", () => {
+  it("a remount after the window was hidden (> 300 ms) does not fly the fleet in again", async () => {
     const fleet = [view("fighter", "ff", 0), view("warsun", "ws", 0)];
     const first = drawFleet(fleet, "t-0160-remount");
     expect(formation()).not.toHaveAttribute("data-entered");
-    act(() => {
-      vi.advanceTimersByTime(400);
-    });
+    await pass(BUILT_MS + 400);
     first.unmount();
+    vi.advanceTimersByTime(400);
     // The arrival is remembered (SEEN_KEY + ENTRY_START): reopening the window finds it over.
     expect(JSON.parse(sessionStorage.getItem("battle:arrived") ?? "[]")).toContain("t-0160-remount");
     drawFleet(fleet, "t-0160-remount");
@@ -438,14 +696,10 @@ describe("BattleFleet entrance gates", () => {
     expect(again).toHaveAttribute("data-emerged");
   });
 
-  it("an empty side sounds nothing off: no heavy settle out of nowhere", () => {
+  it("an empty side sounds nothing off: no engines and no heavy settle out of nowhere", async () => {
     drawFleet([], "t-0160-empty");
-    act(() => {
-      vi.advanceTimersByTime(9000);
-    });
-    const settle = sounds.play.mock.calls.filter(
-      ([name]) => name === "arrive" || name === "arriveHeavy",
-    );
-    expect(settle).toHaveLength(0);
+    await pass(9000);
+    expect(formation()).toHaveAttribute("data-entered");
+    expect(sounds.play).not.toHaveBeenCalled();
   });
 });

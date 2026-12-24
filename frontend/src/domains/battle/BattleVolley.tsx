@@ -1086,7 +1086,10 @@ export function VolleyLayer({
       if (own.length === 0 || targets.length === 0) return [];
       const shooter = own[bolt.shot % own.length];
       const center0 = center(shooter);
-      const victim = targets[Math.floor(Math.random() * targets.length)];
+      // A war sun still in its wormhole is no target while there is another one.
+      const seen = volley.sunless?.includes(enemy) ? targets.filter((el) => el.dataset.base !== "ws") : targets;
+      const among = seen.length > 0 ? seen : targets;
+      const victim = among[Math.floor(Math.random() * among.length)];
       const to = center(victim);
       // Pudło: pocisk mija cel (odchylenie w pionie i poziomie).
       const tx = bolt.hit ? to.x : to.x + (Math.random() - 0.5) * 90;

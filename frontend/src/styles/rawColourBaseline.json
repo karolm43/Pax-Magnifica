@@ -2,7 +2,7 @@
   "domains/agenda/AgendaOverlay.module.css": 43,
   "domains/agenda/agendaView.ts": 11,
   "domains/battle/BattleAmbience.module.css": 19,
-  "domains/battle/BattleOverlay.module.css": 927,
+  "domains/battle/BattleOverlay.module.css": 908,
   "domains/battle/BattleRelicTools.module.css": 5,
   "domains/battle/BattleSignatureFx.module.css": 2,
   "domains/battle/BattleSmoke.tsx": 3,

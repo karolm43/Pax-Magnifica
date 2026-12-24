@@ -131,7 +131,7 @@ export class March {
       const add = samplePulse(p, t);
       if (add) base = { f: base.f + add.f, l: base.l + add.l };
     }
-    const pose = aboveTable(this.craft, this.field, base);
+    const pose = aboveTable(this.craft, this.field)(base);
     if (!this.glide) return pose;
     const w = 1 - smooth((t - this.glide.t) / GLIDE_MS);
     // Sideways bulge: the gap is closed in a curve, not on a rail.

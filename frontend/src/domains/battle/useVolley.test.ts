@@ -48,6 +48,14 @@ describe("useVolley - rounds never merge on screen", () => {
     expect(result.current).toHaveLength(2);
   });
 
+  it("closed while the second round waits: no timer is left, and none is started later", () => {
+    const { rerender, unmount } = renderHook(({ v }) => useVolley(v), { initialProps: { v: view([], 1) } });
+    rerender({ v: view([entry(1), entry(2)], 3) });
+    expect(vi.getTimerCount()).toBeGreaterThan(1);
+    unmount();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it("the other side's roll of the same round is not delayed", () => {
     const sideOnly = (rolled: Record<string, (typeof roll)[]>) =>
       ({ ...view([], 1), sideRolls: rolled }) as BattleView;
@@ -57,5 +65,46 @@ describe("useVolley - rounds never merge on screen", () => {
     rerender({ v: sideOnly({ a: [roll] }) });
     rerender({ v: sideOnly({ a: [roll], d: [roll] }) });
     expect(result.current).toHaveLength(2);
+  });
+});
+
+/** No flight director here (faction effects short or off, fast mode): `sunsAt` is all the volley needs. */
+describe("useVolley - a war sun still in its wormhole", () => {
+  beforeEach(() => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date", "performance"] }));
+  afterEach(() => vi.useRealTimers());
+  const fire = (enemy: string[]) => {
+    const sunsAt = { left: 0, right: performance.now() + 9000 };
+    const v = (rolled: Record<string, (typeof roll)[]>) =>
+      ({
+        ...view([], 1),
+        attacker: { faction: "a", units: [{ baseType: "cruiser" }] },
+        defender: { faction: "d", units: enemy.map((baseType) => ({ baseType })) },
+        sideRolls: rolled,
+      }) as unknown as BattleView;
+    const hook = renderHook(({ v }) => useVolley(v, sunsAt), { initialProps: { v: v({}) } });
+    hook.rerender({ v: v({ a: [roll] }) });
+    return hook;
+  };
+
+  it("the only target: the shots wait until it is there, then they are fired", () => {
+    const { result } = fire(["warsun"]);
+    expect(result.current.flatMap((v) => v.bolts)).toEqual([]);
+    act(() => void vi.advanceTimersByTime(8800));
+    expect(result.current.some((v) => v.late)).toBe(false);
+    act(() => void vi.advanceTimersByTime(400));
+    expect(result.current.find((v) => v.late)?.bolts).toHaveLength(2);
+  });
+
+  it("with another ship beside it the shots are fired on time, and the volley says that the sun is no target", () => {
+    const [volley] = fire(["warsun", "cruiser"]).result.current;
+    expect(volley.bolts).toHaveLength(2);
+    expect(volley.sunless).toEqual(["right"]);
+  });
+
+  it("closed while the shots wait for the sun: nothing is left running", () => {
+    const { unmount } = fire(["warsun"]);
+    expect(vi.getTimerCount()).toBeGreaterThan(0);
+    unmount();
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

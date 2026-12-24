@@ -14,7 +14,6 @@ import {
   type Craft,
   type Field,
   type Pose,
-  type Side,
   type Vec,
 } from "./flightMath";
 import { curve, fly, lengthOf, type Leg, type Spot, type Track } from "./fighterPath";
@@ -381,10 +380,33 @@ export function planVolley({
   }
 
   // 3. Shots in the order they land: each one sees what the earlier ones did to its target.
+  // Nothing is hit behind the centre column: such a shot goes to the enemy nearest to it in height that is in
+  // the open then. Its time and its roll stay.
+  const hidden = (u: Flying, { x, y }: Vec) => {
+    const { plate } = field;
+    if (!plate) return false;
+    // A miss passes beside its target (`to` below).
+    const r = u.size * 0.5 + 45;
+    return x > plate.left - r && x < plate.right + r && y > plate.top - r && y < plate.bottom + r;
+  };
+  const inTheOpen = (o: Fire, t: number): Flying => {
+    const here = toField(o.target, o.target.at(t));
+    if (!hidden(o.target, here)) return o.target;
+    let [best, least] = [o.target, Infinity];
+    for (const u of units) {
+      if (u.side !== o.target.side || (afb && !isFighter(u)) || (u.due ?? 0) > o.at) continue;
+      const there = toField(u, u.at(t));
+      const off = Math.abs(there.y - here.y);
+      if (off < least && !hidden(u, there)) [best, least] = [u, off];
+    }
+    return best;
+  };
   const landing = fires
     .map((o) => ({ ...o, lands: o.at + travel(o.shooter, o.bolt) }))
     .sort((a, b) => a.lands - b.lands);
-  const shots = landing.map(({ bolt, shooter, target, at, lands }, i): PlannedShot => {
+  const shots = landing.map((fire, i): PlannedShot => {
+    const { bolt, shooter, at, lands } = fire;
+    const target = inTheOpen(fire, lands);
     const s = roll(100 + i) < 0.5 ? -1 : 1;
     const there = toField(target, target.at(lands));
     const dir = dirOf(target.side);
@@ -458,5 +480,3 @@ export function lastBlow(c: Flying, t: number) {
   };
 }
 
-/** The other side of the field. */
-export const enemyOf = (side: Side): Side => (side === "left" ? "right" : "left");
