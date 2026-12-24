@@ -26,7 +26,7 @@ from __future__ import annotations
 from typing import Any
 
 from src.core.game_events import GameEvent, Moment
-from src.core.game_state import GameState, PrePassNotice, QueuedPlay
+from src.core.game_state import GameState, PrePassNotice, QueuedPlay, WindowReopen
 from src.core.registry import StaticDataRegistry
 
 ACTION_CARD = "action_card"
@@ -148,7 +148,83 @@ def mark_answered(state: GameState, player_id: str) -> GameState:
     from src.core import reaction_pause  # local: reaction_pause pulls the window stack
 
     reaction_pause.answer_pause(state, player_id)
+    # T-0906 attempt 2: remember that THIS answer came from queueing (the pause may have
+    # closed above - then there is nothing to record). A take back undoes only a
+    # queue-made answer; a real Pass stays a decline (54.17).
+    open_pause = state.reaction_pause
+    if (
+        open_pause is not None
+        and open_pause.key == pause.key
+        and player_id in open_pause.answered
+        and player_id not in open_pause.queued_answered
+    ):
+        open_pause.queued_answered = [*open_pause.queued_answered, player_id]
     return state
+
+
+def take_back(state: GameState, player_id: str) -> GameState:
+    """Take back the player's still-waiting queued play (new state; RULES.md 54.17, T-0906).
+
+    Allowed while the play is in the queue - in its pause, in a reopened pause, or during
+    the Sabotage hold of somebody else's earlier play. The entry is gone at once, so the
+    card/note/component is free again (a hand card never left the hand).
+
+    Only the answer that QUEUEING made is undone (T-0906 attempt 2): when the pause of its
+    window is open and the owner's ``answered`` mark in it came from queueing
+    (``pause.queued_answered``), the owner leaves ``passed``/``answered`` there - that mark
+    is not a decline, so they may play another card in the same window, and the window's
+    own secret close moment is restored if ``_shorten_to_floor`` had pulled it to the 3 s
+    floor. A REAL Pass, a declared pass or "Skip all reactions" in the open window is NOT
+    undone: the owner may still take the card back, but may not play another one there
+    until another play resolved (R_abilities:72-73 - a real Pass stays a Pass).
+
+    Raises:
+        ValueError: The player has no play waiting (in particular when their play already
+            went on the table - its own Sabotage hold removed the queue entry).
+
+    Privacy (54.17): nothing public changes - no Activity entry, no ``situation_seq`` move,
+    no history step; the only trace is a private notice to the owner. The router applies
+    :func:`without_play` to every stored snapshot, so no way back in history revives the play.
+    """
+    return without_play(state, require_waiting(state, player_id))
+
+
+def require_waiting(state: GameState, player_id: str) -> QueuedPlay:
+    """The player's waiting play, or ``ValueError`` when there is none to take back."""
+    entry = pending_for(state, player_id)
+    if entry is None:
+        raise ValueError(f"{player_id} has no queued play waiting to take back.")
+    return entry
+
+
+def without_play(state: GameState, entry: QueuedPlay) -> GameState:
+    """``state`` as if ``entry`` had been taken back in it (see :func:`take_back`).
+
+    Pure and per snapshot: a state that does not hold exactly this play is returned as the
+    SAME object. The whole entry is compared, not its ``seq``: after an Undo the numbering
+    goes on from the restored state, so an older step may hold another play under it.
+    """
+    if entry not in state.queued_plays:
+        return state
+    player_id = entry.player_id
+    new_state = state.clone()
+    _return_entry(new_state, entry, "you took it back")
+    pause = new_state.reaction_pause
+    if pause is not None and pause.key == entry.window_key:
+        if player_id in pause.queued_answered:
+            pause.queued_answered = [pid for pid in pause.queued_answered if pid != player_id]
+            pause.passed = [pid for pid in pause.passed if pid != player_id]
+            pause.answered = [pid for pid in pause.answered if pid != player_id]
+            from src.core import reaction_window  # local: window stack
+
+            reaction_window.restore_close_moment(
+                new_state, pause, pause.key, reopened=pause.reopened
+            )
+            # An engine pass the owner declared (Skip all / pass declaration) stands on its
+            # own: re-apply it to the now-unanswered owner (engine pass only, no answer).
+            reaction_window.pass_open_windows(new_state, player_id)
+    _advance_chain(new_state)
+    return new_state
 
 
 def _advance_chain(state: GameState) -> None:
@@ -451,6 +527,15 @@ def resolve_next(state: GameState, registry: StaticDataRegistry, now: float) -> 
         # the hold releases and the effect lands (``card_hold.resolve`` drops the key again,
         # via the ``queued_pause_key`` field on the held play).
         _remember_window(resolved, entry.window_key)
+    else:
+        # T-0906: the effect landed - the pause ``sync`` is about to open for this window
+        # is a REOPENING after this public play (6 s floor + payload stamp, 54.11/54.17).
+        resolved.pending_window_reopen = WindowReopen(
+            key=entry.window_key,
+            player_id=entry.player_id,
+            card_id=entry.item_id,
+            kind=entry.kind,
+        )
     if entry.window_key == chain_key:
         # A resolved play counts as this player's pass in the interleave (54.17); a play queued
         # by them in a later pause gets the next ordinal and sorts behind pending first plays.

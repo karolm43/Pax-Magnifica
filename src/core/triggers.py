@@ -1130,23 +1130,28 @@ def allow_before_exploration(covers: str) -> None:
     _BEFORE_EXPLORATION.add(covers)
 
 
-def _require_explored_before_control_abilities(state: GameState, offer_id: str) -> None:
-    """R_exploration notes 1: planeta bez poprzedniego kontrolera jest EKSPLOROWANA przed
-    zdolnościami „after you gain control of a planet” (np. Integrated Economy)."""
-    offer = next((o for o in state.pending_offers if o.id == offer_id), None)
+def waits_for_exploration(state: GameState, offer: PendingOffer) -> bool:
+    """R_exploration notes 1: a planet without a previous controller is EXPLORED before the
+    "after you gain control of a planet" abilities (e.g. Integrated Economy), so this offer
+    cannot be accepted until the exploration of its planet ends."""
     exploration = state.exploration
     if (
-        offer is None or exploration is None
+        exploration is None
         or (offer.event, offer.moment)
         != (GameEvent.PLANET_CONTROL_GAINED.value, Moment.AFTER.value)
     ):
-        return
+        return False
     hook = rules_hooks.hook_by_id_or_seq(offer.hook_id, offer.hook_seq)
     if hook is not None and hook.covers in _BEFORE_EXPLORATION:
-        return
+        return False
     planet = offer.ctx.get("planet")
     current = exploration.current
-    if planet in exploration.queue or (current is not None and current.planet == planet):
+    return planet in exploration.queue or (current is not None and current.planet == planet)
+
+
+def _require_explored_before_control_abilities(state: GameState, offer_id: str) -> None:
+    offer = next((o for o in state.pending_offers if o.id == offer_id), None)
+    if offer is not None and waits_for_exploration(state, offer):
         raise ValueError(
             "Finish exploring this planet first - 'after you gain control' abilities come after "
             "the exploration."

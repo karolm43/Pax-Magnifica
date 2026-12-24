@@ -100,17 +100,32 @@ def _gain_control_and_draw(
         {"planet": planet, "baseType": "infantry", "count": 2},
     ]})
     for _ in range(8):
-        if flow.state()["exploration"] is not None:
+        state_now = flow.state()
+        # T-0906: a card with nothing to choose draws, resolves and finishes the exploration
+        # inside the very commit that gains the planet - the outcome entry proves the draw.
+        if state_now["exploration"] is not None or any(
+            e["cardId"] == card_id for e in state_now["exploration_outcomes"]
+        ):
             break
         flow.post("/tactical/invasion/next")
     view: Json = flow.client.get("/exploration").json()
     current = view["current"]
-    assert current is not None and current["planet"] == planet, view
-    assert current["card"]["cardId"] == card_id, current
+    if current is not None:
+        assert current["planet"] == planet, view
+        assert current["card"]["cardId"] == card_id, current
+    else:
+        assert any(
+            e["cardId"] == card_id for e in flow.state()["exploration_outcomes"]
+        ), flow.state()["exploration_outcomes"]
     return position, planet
 
 
 def _resolve(flow: Flow, option: str, param: str | None = None) -> None:
+    # T-0906: a card with nothing to choose has already resolved itself by the time the
+    # scenario asks - then there is no current card left to resolve and nothing to post.
+    view: Json = flow.client.get("/exploration").json()
+    if not view["active"] or view["current"] is None:
+        return
     body: Json = {"option": option}
     if param is not None:
         body["param"] = param
@@ -119,12 +134,16 @@ def _resolve(flow: Flow, option: str, param: str | None = None) -> None:
 
 def _finish_exploration(flow: Flow) -> None:
     view: Json = flow.client.get("/exploration").json()
+    if not view["active"]:
+        return  # T-0906: the exploration finished itself (nothing left to decide)
     assert view["done"], view
     flow.post("/exploration/finish")
 
 
 def _frontier_draw(flow: Flow, card_id: str, *, scar: bool = False) -> str:
-    """Play Exploration Probe on a frontier token and reveal ``card_id``; returns its system."""
+    """Play Exploration Probe on a frontier token and reveal ``card_id``; returns its system.
+
+    A card with nothing to choose has already resolved itself then (T-0906)."""
     position, destination = flow.plain_pair()
     if scar:
         flow.set_tile(destination, _SCAR_TILE)
@@ -138,7 +157,11 @@ def _frontier_draw(flow: Flow, card_id: str, *, scar: bool = False) -> str:
     })
     view: Json = flow.client.get("/exploration").json()
     current = view["current"]
-    assert current is not None and current["card"]["cardId"] == card_id, view
+    shown = (
+        flow.state()["exploration_outcomes"][-1]["cardId"] if current is None
+        else current["card"]["cardId"]
+    )
+    assert shown == card_id, view
     return destination
 
 
@@ -184,7 +207,7 @@ def _entropic_field(flow: Flow) -> None:
     state = flow.state()
     assert state["systems"][destination]["frontier_token"] is False
     assert "ent" in state["decks"]["exploration_discard"]["frontier"]
-    assert [e["fate"] for e in state["exploration"]["log"]] == ["discarded"]
+    assert [e["fate"] for e in state["exploration_outcomes"]] == ["discarded"]
     _assert_explore_fact(flow, "ent", "frontier")
     assert any(
         f["type"] == "tg" and f["delta"] == 2 and f["player_id"] == flow.me for f in _facts(flow)
@@ -193,14 +216,10 @@ def _entropic_field(flow: Flow) -> None:
 
 def _entropic_field_empty_reinforcements(flow: Flow) -> None:
     flow.player(lambda p: p.update(cc_reinf=0))
-    _frontier_draw(flow, "ent")
-    view: Json = flow.client.get("/exploration").json()
-    option = view["current"]["options"][0]
-    assert option["id"] == "take" and option["enabled"] and option["params"] == [], option
     before = _me(flow)
     pools = (before["tactical_cc"], before["fleet_cc"], before["strategic_cc"], before["cc_reinf"])
     tg_before = int(before["trade_goods"])
-    _resolve(flow, "take")
+    _frontier_draw(flow, "ent")  # no pool to choose: it resolves itself
     after = _me(flow)
     assert (
         after["tactical_cc"], after["fleet_cc"], after["strategic_cc"], after["cc_reinf"]
@@ -267,7 +286,7 @@ def _gamma_relay(flow: Flow, *, scar: bool) -> None:
     assert system["wormhole_tokens"] == expected, system
     assert "gamma" in state["decks"]["purged"]  # purged in both cases, never discarded
     assert "gamma" not in state["decks"]["exploration_discard"].get("frontier", [])
-    assert state["exploration"]["log"][-1]["fate"] == "purged"
+    assert state["exploration_outcomes"][-1]["fate"] == "purged"
     _assert_explore_fact(flow, "gamma", "frontier")
 
 
@@ -304,18 +323,8 @@ def _lost_crew_scenario(flow: Flow, reg: StaticDataRegistry, card_id: str) -> No
     """Lost Crew: exactly the top 2 action cards reach the hand, the card is discarded."""
     drawn = sorted(set(reg.catalog.all(ComponentCategory.ACTION_CARD)) - {"probe"})[:2]
     flow.set_deck("action_card_deck", drawn)
-    # Frontier draw first (the probe play consumes the probe card from the hand).
-    position, destination = flow.plain_pair()
-    flow.space(position, flow.me, {"cruiser": 1})
-    flow.edit(lambda s: s["systems"][destination].update(frontier_token=True))
-    flow.set_deck("exploration_deck", [card_id], key="frontier")
-    flow.player(lambda p: p["private"]["action_cards"].append("probe"))
-    flow.post("/action-card/play", {
-        "player_id": flow.me, "card_id": "probe", "actor_id": flow.me,
-        "params": {"position": destination},
-    })
     hand_before = list(_me(flow)["private"]["action_cards"])
-    _resolve(flow, "draw")
+    _frontier_draw(flow, card_id)  # no choice on the card: it resolves itself
     state = flow.state()
     hand_after = list(state["players"][flow.me]["private"]["action_cards"])
     assert hand_after == [*hand_before, *drawn], (hand_before, hand_after, drawn)

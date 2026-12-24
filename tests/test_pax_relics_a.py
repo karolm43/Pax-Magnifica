@@ -466,12 +466,19 @@ def _emphidia_act(game: PaxGame) -> GameState:
 
 
 def _emphidia_explored(run: PaxRun) -> bool:
+    # T-0906: the explored card may already have resolved itself (exploration finished) -
+    # its outcome entry (explorer + controlled planet) proves the explore either way.
     ex = run.after.exploration
-    return (
+    if (
         ex is not None
         and ex.player_id == "p1"
         and ex.current is not None
         and ex.current.planet in run.after.players["p1"].controlled_planets
+    ):
+        return True
+    return any(
+        e["player"] == "p1" and e["planet"] in run.after.players["p1"].controlled_planets
+        for e in run.after.exploration_outcomes
     )
 
 

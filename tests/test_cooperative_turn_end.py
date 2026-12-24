@@ -14,6 +14,7 @@ from src.core.registry import StaticDataRegistry
 from src.core.state_grid import grid_from_state
 from tests.factions.test_naaz import THIBAH, _state
 from tests.rulings import ruling
+from tests.test_exploration import _choice_card_id
 
 GARV = "Garv and Gunn"
 
@@ -58,6 +59,8 @@ def _accept_deal(state: GameState, registry: StaticDataRegistry, pid: str = "p1"
 def test_garv_and_gunn_is_a_boost_during_my_turn(registry: StaticDataRegistry) -> None:
     assert GARV not in [r["name"] for r in _rows(_p2_turn(acted=False), registry)]
     state = _p2_turn()
+    # A card with a choice stays open; one with nothing to choose resolves itself (T-0906).
+    state.decks.exploration_deck["industrial"] = [_choice_card_id(registry, "industrial")]
     assert [r["name"] for r in _rows(state, registry)] == [GARV]
     assert _rows(state, registry, "p1") == []  # never offered to its owner as a boost
     state = _accept_deal(_request(state, registry), registry)

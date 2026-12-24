@@ -1196,9 +1196,13 @@ def test_a_newly_gained_planet_is_explored(registry: StaticDataRegistry) -> None
     state = invasion.commit_ground_forces(state, registry, {"vefutii": {"infantry": 2}})
     state = invasion.advance(state, grid, registry)
     assert state.systems["000"].planet_owners["vefutii"] == "p1"
-    assert state.exploration is not None  # the unclaimed planet is explored
-    assert state.exploration.current is not None
-    assert state.exploration.current.planet == "vefutii"
+    # The unclaimed planet is explored (T-0906: revealed, or already self-resolved).
+    assert state.exploration is not None or any(
+        e["planet"] == "vefutii" for e in state.exploration_outcomes
+    )
+    if state.exploration is not None:
+        assert state.exploration.current is not None
+        assert state.exploration.current.planet == "vefutii"
 
 
 @ruling("R_invasion/notes/3")

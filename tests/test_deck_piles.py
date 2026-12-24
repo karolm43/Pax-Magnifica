@@ -23,8 +23,13 @@ def test_unseeded_deck_is_full_and_drawn_card_leaves_it(registry: StaticDataRegi
     full = deck_piles.explore_piles(state, registry, "cultural")
     assert len(full.deck) == 20 and full.discard == []
     drawn = exploration.begin_exploration(state, registry, "p1", "000", [_CULT])
-    assert drawn.exploration is not None and drawn.exploration.current is not None
-    card = drawn.exploration.current.card_id
+    # T-0906: the drawn card may already have resolved itself (exploration finished) - its
+    # id then rides the outcome entry instead of ``current``.
+    if drawn.exploration is not None and drawn.exploration.current is not None:
+        card = drawn.exploration.current.card_id
+    else:
+        assert drawn.exploration is None and drawn.exploration_outcomes
+        card = str(drawn.exploration_outcomes[-1]["cardId"])
     piles = deck_piles.explore_piles(drawn, registry, "cultural")
     assert len(piles.deck) == 19 and card not in piles.deck
 
@@ -52,8 +57,13 @@ def test_move_card_sets_the_next_exploration(registry: StaticDataRegistry) -> No
     # Następna eksploracja hazardous dobiera dokładnie tę kartę.
     hazard = "cresius"  # planeta hazardous
     drawn = exploration.begin_exploration(state, registry, "p1", "000", [hazard])
-    assert drawn.exploration is not None and drawn.exploration.current is not None
-    assert drawn.exploration.current.card_id == wanted
+    # T-0906: the moved card is the next exploration's draw - revealed, or already
+    # self-resolved (its outcome entry) when it left nothing to choose.
+    if drawn.exploration is not None and drawn.exploration.current is not None:
+        assert drawn.exploration.current.card_id == wanted
+    else:
+        assert drawn.exploration is None
+        assert str(drawn.exploration_outcomes[-1]["cardId"]) == wanted
 
 
 def test_move_card_between_piles(registry: StaticDataRegistry) -> None:

@@ -53,6 +53,7 @@ EXEMPT: dict[str, str] = {
     "/strategy/secondary/unqueue": _MANUAL,
     # Deliberate: no bot decision behind these routes.
     "/action-card/reveal": f"{_BY_DESIGN} information only",
+    "/reaction-pause/take-back": f"{_BY_DESIGN} bots never take a waiting play back (T-0906)",
     "/hold/play": f"{_BY_DESIGN} rewinds history, same as undo",
     "/leader/claim-unlock": (
         f"{_BY_DESIGN} manual override for unlock conditions the engine cannot check"

@@ -14,7 +14,14 @@ from src.core.game_state import GameState, ProductionGrant, SystemState
 from src.core.registry import StaticDataRegistry
 from tests.rulings import ruling
 from tests.setup_helpers import enter_client
-from tests.test_exploration import _CULT, _IND, _grid, _state
+from tests.test_exploration import (
+    _CULT,
+    _IND,
+    _choice_card_id,
+    _dmz_over_capacity,
+    _grid,
+    _state,
+)
 
 
 @pytest.fixture(scope="module")
@@ -29,7 +36,12 @@ def _client(registry: StaticDataRegistry, state: GameState) -> TestClient:
 
 def _established(registry: StaticDataRegistry) -> GameState:
     grid = _grid()
-    state = invasion.begin_invasion(_state({"infantry": 2}), grid, registry)
+    # Choice cards on both deck tops (T-0906): the endpoint flow below clicks through
+    # draw/resolve, so the cards must stay revealed instead of self-resolving.
+    seeded = _state({"infantry": 2})
+    seeded.decks.exploration_deck["cultural"] = [_choice_card_id(registry, "cultural")]
+    seeded.decks.exploration_deck["industrial"] = [_choice_card_id(registry, "industrial")]
+    state = invasion.begin_invasion(seeded, grid, registry)
     state = invasion.commit_ground_forces(
         state, registry, {_CULT: {"infantry": 1}, _IND: {"infantry": 1}}
     )
@@ -81,10 +93,33 @@ def test_full_flow_through_endpoints(registry: StaticDataRegistry) -> None:
     assert client.post("/exploration/resolve", json=body).status_code == 200
 
     view = client.get("/exploration").json()
-    assert view["done"] is True and len(view["log"]) == 2
-    assert client.post("/exploration/finish").status_code == 200
-    assert client.get("/exploration").json()["active"] is False
+    # T-0906: resolving the last card finishes the exploration itself - no finish click.
+    assert view["active"] is False
     assert client.post("/tactical/invasion/next").status_code == 200
+
+
+def test_dmz_capacity_window_then_the_next_planet(registry: StaticDataRegistry) -> None:
+    """T-0906 attempt 3 (point 4): the Demilitarized Zone sends too many units to orbit, the
+    owner removes one through ``/tactical/capacity/resolve``, and the second planet is explored
+    without another click. The Activity feed names the card that this step revealed."""
+    client = _client(registry, _dmz_over_capacity(registry))
+    assert client.post("/exploration/draw", json={"planet": _CULT}).status_code == 200
+    window = client.get("/tactical/capacity").json()
+    assert window["active"] is True
+    view = client.get("/exploration").json()
+    assert view["current"] is None and [q["planet"] for q in view["queue"]] == [_IND]
+
+    resolved = client.post("/tactical/capacity/resolve", json={
+        "faction": "p1", "remove": [{"baseType": "fighter", "count": 1}],
+    })
+    assert resolved.status_code == 200, resolved.text
+    assert client.get("/tactical/capacity").json()["active"] is False
+    view = client.get("/exploration").json()
+    assert view["queue"] == [] and view["current"]["planet"] == _IND
+    entry = client.get("/history/activity").json()["entries"][-1]["activity"]
+    assert [
+        (f["value"], f["planet"]) for f in entry["facts"] if f["type"] == "card_revealed"
+    ] == [(_choice_card_id(registry, "industrial"), _IND)]
 
 
 @ruling("R_attach/rules-reference/3")

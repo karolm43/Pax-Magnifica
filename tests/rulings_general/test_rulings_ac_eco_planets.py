@@ -422,7 +422,10 @@ def test_mercenary_returned_planet_loses_its_owner_and_is_explored_again(
     assert new.players["p2"].controlled_planets == []
     _land(new, registry, "wellon", "201")
     assert new.systems["201"].planet_owners["wellon"] == "p1"
-    assert new.exploration is not None
+    # T-0906: explored again - still open, or already self-resolved (outcome for wellon).
+    assert new.exploration is not None or any(
+        e["planet"] == "wellon" for e in new.exploration_outcomes
+    )
 
 
 @ruling("R_elimination/notes/2", "R_elimination/notes/2.1")

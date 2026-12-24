@@ -379,6 +379,18 @@ def _reaction_pause(state: GameState) -> dict[str, Any] | None:
         "extensions": len(pause.extended_by),
         "askedForTime": [pid for pid in pause.extended_by if pid],
         "facts": _facts_of(pause.facts),
+        # T-0906: this pause reopened the window after a public play resolved in it; the
+        # play named is already public (its resolution), nothing about waiting plays.
+        "reopened": pause.reopened,
+        "reopenedAfter": (
+            {
+                "playerId": pause.reopened_after_player_id,
+                "cardId": pause.reopened_after_card_id,
+                "kind": pause.reopened_after_kind,
+            }
+            if pause.reopened
+            else None
+        ),
     }
 
 

@@ -41,7 +41,14 @@ from src.core.game_state import (
     TacticalStep,
 )
 from src.core.registry import StaticDataRegistry
-from tests.test_exploration import _CULT, _IND, _state, _with_card
+from tests.test_exploration import (
+    _CULT,
+    _IND,
+    _choice_card_id,
+    _settled,
+    _state,
+    _with_card,
+)
 
 SOURCE = "black_spectrum"
 
@@ -104,12 +111,13 @@ def test_pax_dmz_moves_units_to_another_controlled_planet(
 def test_pax_dmz_capacity_check_uses_its_own_system(
     monkeypatch: pytest.MonkeyPatch, pax: StaticDataRegistry
 ) -> None:
-    """T-0120 review: ``_auto`` may draw the next queued planet first; capacity still checks the
-    system the DMZ was attached in."""
+    """T-0120 review: the next queued planet lies in another system; capacity still checks the
+    system the DMZ was attached in, before that planet is explored."""
     from src.core import capacity
 
     state = _state(planets={_CULT: {"infantry": 1}})
     state.systems["001"] = SystemState(position="001", system_id="107")
+    state.decks.exploration_deck["industrial"] = [_choice_card_id(pax, "industrial")]
     card_state = _with_card(state, pax, "Demilitarized Zone")
     assert card_state.exploration is not None
     card_state.exploration.queue = [_IND]
@@ -123,9 +131,10 @@ def test_pax_dmz_capacity_check_uses_its_own_system(
     monkeypatch.setattr(capacity, "open_capacity_check", check)
     # No other controlled planet: only the space area is offered.
     done = exploration.resolve(card_state, pax, "attach_space")
+    assert calls == ["000"]  # capacity checked the DMZ's system
+    done = _settled(done, pax)
     assert done.exploration is not None
     assert done.exploration.position == "001"  # the next card's system
-    assert calls == ["000"]  # capacity checked the DMZ's system
 
 
 def test_pax_dmz_still_blocks_placement(pax: StaticDataRegistry) -> None:
@@ -274,8 +283,7 @@ def test_inherit_official_runs_the_official_handler_first(
             _with_card(_state(), pax, "Freelancers (1)"), pax, "produce"
         )
         assert calls == ["official", "delta"]
-        assert done.exploration is not None
-        assert done.exploration.log[-1]["summary"] == "PAX delta."
+        assert done.exploration_outcomes[-1]["summary"] == "PAX delta."
     finally:
         exploration._VARIANT_INSTANT.pop((SOURCE, "freelancers (1)"), None)  # noqa: SLF001
         # The production PAX handler was replaced by this test's probe; put it back.

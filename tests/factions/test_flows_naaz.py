@@ -7,6 +7,7 @@ import pytest
 from src.core.registry import StaticDataRegistry
 from tests.factions.flow_harness import Flow, Json, covers
 from tests.rulings import ruling
+from tests.test_exploration import _choice_card_id
 
 
 @pytest.fixture(scope="module")
@@ -44,6 +45,10 @@ def test_garv_and_gunn_i_distant_suns_w_oknie_eksploracji(registry: StaticDataRe
     position, planet = _explorable(flow)
     flow.ground(position, planet, flow.me, {"mech": 1})
     flow.player(lambda p: p.update(controlled_planets=[*p["controlled_planets"], planet]))
+    # The chosen card asks something, so it stays open (one with nothing to choose resolves
+    # itself, T-0906).
+    choice = _choice_card_id(registry, "hazardous")
+    flow.set_deck("exploration_deck", ["cm1", choice], key="hazardous")
     flow.activate(flow.home)
     flow.decline_all()
     flow.end_turn()
@@ -56,8 +61,9 @@ def test_garv_and_gunn_i_distant_suns_w_oknie_eksploracji(registry: StaticDataRe
     flow.post("/exploration/draw", {"planet": planet, "extra": True})
     view = flow.client.get("/exploration").json()
     candidates = view["current"]["candidates"]
-    assert len(candidates) == 2 and view["current"]["options"] == []
-    flow.post("/exploration/choose", {"card": candidates[1]["cardId"]})
+    assert {c["cardId"] for c in candidates} == {"cm1", choice}
+    assert view["current"]["options"] == []
+    flow.post("/exploration/choose", {"card": choice})
     view = flow.client.get("/exploration").json()
     assert view["current"]["candidates"] == [] and view["current"]["options"]
 
