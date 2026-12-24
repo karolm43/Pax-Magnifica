@@ -361,10 +361,6 @@ export function CommandWing({ player, empire }: { player: PlayerData; empire?: E
           />
         )}
       </div>
-
-      <p className={styles.motto} lang="la">
-        Pax Magnifica Bellum Gloriosum
-      </p>
     </section>
   );
 }

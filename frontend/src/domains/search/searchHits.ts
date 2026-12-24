@@ -40,6 +40,9 @@ export function findSearchHits(
   const hits = Array.from(document.querySelectorAll<HTMLElement>(selector)).filter(
     (element) => element.getClientRects().length > 0,
   );
+  // The whole table's technologies cover the page: while they are open, only what stands in them can be seen.
+  const inTable = hits.filter((element) => element.closest("[data-tech-table]"));
+  if (inTable.length > 0) return inTable;
   return [
     ...hits.filter(isMapHit).sort(byReadingOrder),
     ...hits.filter((hit) => !isMapHit(hit)),

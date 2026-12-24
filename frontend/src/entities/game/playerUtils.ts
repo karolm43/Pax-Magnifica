@@ -32,7 +32,7 @@ export function getPersonName(player: Partial<NamedPlayer>): string | null {
 }
 
 /**
- * How a player is called in the Players tab, Objectives, General and the player areas: by name,
+ * How a player is called in the Players tab, Objectives and the player areas: by name,
  * and by faction when the seat has no name. Decision windows name factions (`playerName` in
  * strategy/PlayerChip.tsx).
  */

@@ -27,7 +27,7 @@ from src.core import (
     unit_ops,
     unit_states,
 )
-from src.core.combat import player_variant, resolve_unit_variant
+from src.core.combat import breakthrough_flags, player_variant
 from src.core.game_state import GameState, MoveLoss, SystemState
 from src.core.hex_grid import HexGrid
 from src.core.movement import (
@@ -320,14 +320,14 @@ def retreat_load(
     for base_type, count in sorted(system.space_units.get(player_id, {}).items()):
         if count <= 0:
             continue
-        unit = (
-            player_variant(registry, player, base_type) if player is not None
-            else resolve_unit_variant(registry, faction, techs, base_type)
-        )
+        unit = player_variant(registry, player, base_type)
         mover = floating_structures.moves_as_ship(state, player_id, base_type)
         if mover and unit is not None and (unit.move_value or 0) > 0:
             movers = True
-            capacity += _capacity_provided(registry, faction, techs, base_type) * count
+            capacity += _capacity_provided(
+                registry, faction, techs, base_type,
+                *breakthrough_flags(player),
+            ) * count
             if base_type == "fighter":
                 fighters += count
         elif base_type in _CARGO_BASE_TYPES:
@@ -337,7 +337,10 @@ def retreat_load(
 
     def item(base_type: str, zone: str, count: int) -> CargoCandidate:
         return CargoCandidate(
-            base_type, zone, count, _capacity_used(registry, faction, techs, base_type),
+            base_type, zone, count, _capacity_used(
+                registry, faction, techs, base_type,
+                *breakthrough_flags(player),
+            ),
             unit_states.read(system, zone, player_id, base_type).all_galvanized,
         )
 
@@ -580,12 +583,21 @@ def _retreat_plan(
 
     def capacity_of(ships_of: dict[str, int]) -> int:
         return sum(
-            _capacity_provided(registry, faction, techs, bt) * n
+            _capacity_provided(
+                registry, faction, techs, bt,
+                *breakthrough_flags(player),
+            ) * n
             for bt, n in ships_of.items()
         )
 
     capacity = capacity_of(movers)
-    cost = {bt: _capacity_used(registry, faction, techs, bt) for bt in _CARGO_BASE_TYPES}
+    cost = {
+        bt: _capacity_used(
+            registry, faction, techs, bt,
+            *breakthrough_flags(player),
+        )
+        for bt in _CARGO_BASE_TYPES
+    }
 
     if carry_all:
         chosen = [CargoPickup(bt, n) for bt, n in sorted(space_cargo.items())] if movers else []

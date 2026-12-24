@@ -155,6 +155,19 @@ old layout.
   game's own card window under the fan, and only **Confirm choice** there takes the card. "See the map" puts the cards aside,
   "Your pick" on the wheel brings them back (user decisions 59, 65, 66).
 
+Pages of the game (T-0880, user decision 90; the pages accepted by the user 2026-12-24). The top bar has four: Map, Objectives, Player, Players.
+
+- **Objectives** holds everything about the points and the shared table: the race, laws, strategy cards nobody holds, decks with their
+  discard piles, and one ledger of where every point comes from. There is no General page.
+- **Order of players** on Objectives, Player, Players and in Technologies is by initiative, as in the left column of the map. A seat keeps its row
+  and its column. The public objectives and the victory track under the map keep the seat order.
+- The ledger always adds up to the score. Points that no card explains get their own line, "Score changed by hand". Of other players'
+  secret objectives it says only how many are scored.
+- **Technologies** are one screen with one tree: a technology has the same place while researching and while reading. "Whole table"
+  shows every technology of the game with the emblems of its owners; an exhausted copy is grey and struck through. It is for reading
+  only. It opens from the top bar on every page, from Objectives and from the search; during a research it is the second view of the
+  research window, and the pick waits.
+
 ## (k) Interface sounds (2026-12-23)
 
 Quiet and plain, like a well-made app: no sci-fi, no melodies, no random objects (user decision; packs and earlier sets were

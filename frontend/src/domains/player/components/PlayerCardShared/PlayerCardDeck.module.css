@@ -27,8 +27,8 @@
 }
 
 /* Stores, ledger and leaders are readouts with a natural size; stretched far,
-   they turn into long empty bars. Stores and leaders may grow a little to close
-   a line, up to a cap; the ledger never does. Holdings take the rest. */
+   they turn into long empty bars. Stores may grow a little, up to a cap; the
+   ledger never does. The leaders close the line, or the holdings when they fit on it. */
 .statusSection {
   flex: 1 0 200px;
   max-width: 240px;
@@ -40,7 +40,6 @@
 
 .leadersSection {
   flex: 1 0 auto;
-  max-width: 300px;
   overflow: visible;
 }
 

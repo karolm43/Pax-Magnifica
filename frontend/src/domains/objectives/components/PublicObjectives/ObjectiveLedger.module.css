@@ -1,0 +1,116 @@
+/* The ledger owns the columns and the sizes; its rows are those of ObjectiveTable, which read them from here. */
+.table {
+  --seat-col: clamp(46px, 4.6cqw, 66px);
+  --cols: minmax(0, 1fr) repeat(var(--seats, 6), var(--seat-col));
+  --objective-row: clamp(50px, calc(var(--vh-ui) * 0.05), 66px);
+  --objective-row-static: clamp(38px, calc(var(--vh-ui) * 0.034), 45px);
+  --objective-name: clamp(15px, calc(var(--vh-ui) * 0.0136), 18px);
+  --objective-req: clamp(14px, calc(var(--vh-ui) * 0.012), 16px);
+  --objective-count: clamp(14px, calc(var(--vh-ui) * 0.012), 16px);
+  --objective-icon: 26px;
+  --objective-badge: 38px;
+  --objective-bar: 32px;
+  --objective-edge: 1px solid var(--ds-h10);
+  display: grid;
+}
+
+.ledger {
+  container-type: inline-size;
+}
+
+.seats,
+.band {
+  display: grid;
+  grid-template-columns: var(--cols);
+  align-items: center;
+}
+
+/* The faces share the line of the panel's name. */
+.seats {
+  margin-top: -34px;
+  padding-bottom: 8px;
+}
+
+.seat {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+}
+
+.seat b {
+  font: 400 24px/1.1 var(--ds-font-heading-gothic);
+  font-variant-numeric: tabular-nums;
+  color: var(--ds-ink-hi);
+}
+
+.seat[data-leads] b {
+  color: var(--ds-cta-hi);
+}
+
+.section {
+  --k: var(--ds-hair-rgb);
+}
+
+.section[data-stage="orange"] {
+  --k: var(--ds-sig-stage1);
+}
+
+.section[data-stage="blue"] {
+  --k: var(--ds-sig-stage2);
+}
+
+.section[data-stage="secret"] {
+  --k: var(--ds-sig-secret);
+}
+
+.section + .section {
+  margin-top: 8px;
+}
+
+.band {
+  min-height: 40px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, rgb(var(--k) / 0.2), rgb(var(--k) / 0.07));
+}
+
+.band h3 {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0;
+  padding: 0 14px;
+  font: 600 16px/1.3 var(--ds-font-text);
+  color: color-mix(in oklab, rgb(var(--k)) 40%, var(--ds-ink-hi));
+}
+
+.band small {
+  font: 400 14px/1.3 var(--ds-font-text);
+  color: var(--ds-ink-lo);
+}
+
+.sum {
+  font: 600 18px/1 var(--ds-font-text);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  color: var(--ds-ink-hi);
+}
+
+.sum[data-none] {
+  font-weight: 400;
+  color: var(--ds-ink-lo);
+}
+
+/* A place on the table that is not turned over yet. */
+.down {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 16px;
+  font-size: var(--objective-req);
+  color: var(--ds-ink-lo);
+  border-top: 1px solid var(--ds-h10);
+}
+
+.band + .down {
+  border-top: 0;
+}

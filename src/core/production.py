@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
+from typing import Any
 
 from src.core import (
     ability_notes,
@@ -37,7 +38,7 @@ from src.core import (
     unit_abilities,
     unit_ops,
 )
-from src.core.combat import resolve_unit_variant
+from src.core.combat import cost_variant, cost_variant_for, player_variant
 from src.core.game_events import Duration, GameEvent, Moment
 from src.core.game_state import GameState, ProductionGrant, TacticalStep
 from src.core.hex_grid import HexGrid
@@ -302,8 +303,7 @@ def pay_value(
 def _unit_production_value(
     state: GameState,
     registry: StaticDataRegistry,
-    faction_id: str | None,
-    technologies: list[str],
+    player: Any | None,
     base_type: str,
     planet_id: str | None,
 ) -> int:
@@ -313,7 +313,7 @@ def _unit_production_value(
     (string ``"+N"`` = zasoby planety + N — bazowy dok). Gdy modyfikator względny,
     a jednostka nie stoi na planecie, N liczymy od 0 (brak zasobów planety).
     """
-    unit = resolve_unit_variant(registry, faction_id, technologies, base_type)
+    unit = player_variant(registry, player, base_type)
     if unit is None or unit.production_value is None:
         return 0
     pv = unit.production_value
@@ -410,8 +410,6 @@ def producers(
         # or grants (planets, Magmus Reactor - R_abilities notes/12, 12.1).
         return []
     player = state.players.get(player_id)
-    faction_id = player.faction if player is not None else None
-    technologies = player.technologies if player is not None else []
 
     # Jednostki wyprodukowane w TEJ akcji nie dokładają PRODUCTION (producent = stan sprzed
     # kroku), więc odejmujemy je od liczby sztuk w strefie.
@@ -431,7 +429,7 @@ def producers(
         count = total - fresh_count("space", base_type)
         pv = _hooked_production_value(
             state, player_id, base_type, "space",
-            _unit_production_value(state, registry, faction_id, technologies, base_type, None),
+            _unit_production_value(state, registry, player, base_type, None),
         )
         if pv > 0 and count > 0:
             result.append(
@@ -445,9 +443,7 @@ def producers(
             count = total - fresh_count(planet_id, base_type)
             pv = _hooked_production_value(
                 state, player_id, base_type, planet_id,
-                _unit_production_value(
-                    state, registry, faction_id, technologies, base_type, planet_id
-                ),
+                _unit_production_value(state, registry, player, base_type, planet_id),
             )
             if pv > 0 and count > 0:
                 forbids = forbidden_types(state, player_id, base_type)
@@ -754,8 +750,9 @@ def _order_cost(
     """Koszt pozycji zamówienia: koszt jednostki × liczba PAR (dual = 2 za koszt).
 
     ``dual=False`` (Regulated Conscription, RULES.md 51.6): 1 myśliwiec/piechota za koszt.
+    The cost itself comes from ``combat.cost_variant_for`` (Q-1: HEAD cost, no breakthrough).
     """
-    unit = resolve_unit_variant(registry, faction_id, technologies, order.base_type)
+    unit = cost_variant_for(registry, faction_id, technologies, order.base_type)
     cost = unit.cost if unit is not None and unit.cost is not None else 0.0
     if order.base_type in _DUAL and not dual:
         return cost * 2 * order.count
@@ -818,10 +815,7 @@ def free_cargo_units(
         if o.base_type in _CARGO_TYPES:
             cargo += o.count
             continue
-        unit = resolve_unit_variant(
-            registry, player.faction, player.technologies, o.base_type,
-            player.breakthrough_unlocked, player.breakthrough_flipped,
-        )
+        unit = player_variant(registry, player, o.base_type)
         if unit is not None and is_space_unit(o.base_type) and unit.capacity_value:
             capacity += int(unit.capacity_value) * o.count
     return min(capacity, cargo)
@@ -943,7 +937,7 @@ def _validate_war_sun_owned(
     ):
         return
     player = state.players[player_id]
-    unit = resolve_unit_variant(registry, player.faction, player.technologies, "warsun")
+    unit = player_variant(registry, player, "warsun")
     if unit is None or unit.id == "nowarsun":
         raise ValueError("You cannot produce a war sun without owning the war sun unit upgrade.")
 
@@ -1030,8 +1024,7 @@ def validate_production(
         if free_grant.max_unit_cost is not None:
             player = state.players[player_id]
             for o in orders:
-                unit = resolve_unit_variant(registry, player.faction, player.technologies,
-                                            o.base_type)
+                unit = cost_variant(registry, player, o.base_type)
                 unit_cost = unit.cost if unit is not None and unit.cost is not None else 0.0
                 if unit_cost > free_grant.max_unit_cost:
                     raise ValueError(

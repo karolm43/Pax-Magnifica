@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { Group, Text, Box, Image, Stack } from "@/ds";
 import cx from "clsx";
 import { PlayerColor } from "@/shared/ui/PlayerColor/PlayerColor";
@@ -6,6 +6,8 @@ import { StatusIndicator } from "../StatusIndicator";
 import { SpeakerToken } from "../SpeakerToken";
 import { TyrantToken } from "../TyrantToken";
 import { StrategyCard } from "../StrategyCard";
+import { Face, Points } from "@/domains/game-shell/components/GameScreen/Seats";
+import { getPrimaryColorCSS } from "@/entities/lookup/colors";
 import { FactionVoice } from "@/domains/chat/FactionVoice";
 import { useGameData } from "@/state/useGameContext";
 import { NeedsToFollow } from "../NeedsToFollow";
@@ -168,55 +170,61 @@ export function PlayerCardHeaderFull({
   active = false,
   neighbors = [],
   showNeighbors = true,
-}: Props) {
+  points,
+  leads,
+}: Props & { points: number; leads: boolean }) {
   return (
-    <Group justify="space-between" align="center" mb="md">
-      <Group gap={8} px={4} align="center">
-        <Image
-          {...lowPriorityImageProps}
-          src={factionImageUrl}
-          alt={faction}
-          w={32}
-          h={32}
-          className={styles.factionIcon}
-        />
-        <Stack gap={0}>
-          <Group gap={8} wrap="nowrap">
-            <Text span size="lg" className={styles.playerName}>
-              {userName}
-            </Text>
-            <StatusIndicator passed={passed} active={active} />
-          </Group>
-          <Group gap={8} wrap="nowrap">
-            {factionDisplayName !== userName && (
-              <Text span className={styles.factionName}>
-                {factionDisplayName}
+    <Group wrap="nowrap" gap={14} align="center" mb="sm" style={{ "--pc": getPrimaryColorCSS(color) } as CSSProperties}>
+      <Group justify="space-between" align="center" gap="xs" flex={1} style={{ minWidth: 0 }}>
+        <Group gap={12} align="center">
+          <Face faction={faction} />
+          <Stack gap={0}>
+            <Group gap={8} wrap="nowrap">
+              <Text span className={styles.seatName}>
+                {userName}
               </Text>
-            )}
-            <PlayerColor color={color} size="xs" />
-          </Group>
-        </Stack>
-        <Stack gap={0}>
-          <Box visibleFrom="sm" ml="xs">
-            {unfollowedSCs.length > 0 && <NeedsToFollow values={unfollowedSCs} />}
-          </Box>
-          <Box visibleFrom="sm" ml="xs">
-            {showNeighbors && <Neighbors neighbors={neighbors} />}
-          </Box>
-        </Stack>
-      </Group>
+              <StatusIndicator passed={passed} active={active} />
+            </Group>
+            <Group gap={8} wrap="nowrap">
+              <Image
+                {...lowPriorityImageProps}
+                src={factionImageUrl}
+                alt={faction}
+                w={18}
+                h={18}
+                className={styles.factionIcon}
+              />
+              {factionDisplayName !== userName && (
+                <Text span className={styles.seatFaction}>
+                  {factionDisplayName}
+                </Text>
+              )}
+              <PlayerColor color={color} size="xs" />
+            </Group>
+          </Stack>
+          <Stack gap={0}>
+            <Box visibleFrom="sm" ml="xs">
+              {unfollowedSCs.length > 0 && <NeedsToFollow values={unfollowedSCs} />}
+            </Box>
+            <Box visibleFrom="sm" ml="xs">
+              {showNeighbors && <Neighbors neighbors={neighbors} />}
+            </Box>
+          </Stack>
+        </Group>
 
-      <Group gap="xs" align="center">
-        <HeaderTokens
-          faction={faction}
-          factionDisplayName={factionDisplayName}
-          playerId={playerId}
-          isSpeaker={isSpeaker}
-          isTyrant={isTyrant}
-          scs={scs}
-          exhaustedSCs={exhaustedSCs}
-        />
+        <Group gap="xs" align="center">
+          <HeaderTokens
+            faction={faction}
+            factionDisplayName={factionDisplayName}
+            playerId={playerId}
+            isSpeaker={isSpeaker}
+            isTyrant={isTyrant}
+            scs={scs}
+            exhaustedSCs={exhaustedSCs}
+          />
+        </Group>
       </Group>
+      <Points points={points} leads={leads} />
     </Group>
   );
 }

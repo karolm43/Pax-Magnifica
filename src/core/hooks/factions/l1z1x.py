@@ -43,7 +43,7 @@ from src.core import (
     variants,
 )
 from src.core import offer_inputs as oi
-from src.core.combat import resolve_unit_variant
+from src.core.combat import player_variant
 from src.core.fleet_pool import unit_name
 from src.core.game_events import Duration, GameEvent, Moment
 from src.core.game_state import GameState, InvasionPhase, Phase, StatusStep
@@ -1002,9 +1002,7 @@ def _pax_two_ram_champion(
     ):
         return set()
     player = state.players[player_id]
-    unit = resolve_unit_variant(
-        _registry(), player.faction, player.technologies, "dreadnought"
-    )
+    unit = player_variant(_registry(), player, "dreadnought")
     if unit is None or unit.combat_hits_on is None:
         return set()
     hits_on = int(unit.combat_hits_on) - 1

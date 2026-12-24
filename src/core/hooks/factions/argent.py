@@ -31,7 +31,7 @@ from src.core import (
     variants,
 )
 from src.core import offer_inputs as oi
-from src.core.combat import resolve_unit_variant
+from src.core.combat import player_variant
 from src.core.fleet_pool import unit_name
 from src.core.game_events import Duration, GameEvent, Moment
 from src.core.game_state import GameState, SystemState
@@ -584,7 +584,7 @@ def _ability_units(state: GameState, registry: StaticDataRegistry, player_id: st
             for bt, n in units.items():
                 if n <= 0:
                     continue
-                unit = resolve_unit_variant(registry, player.faction, player.technologies, bt)
+                unit = player_variant(registry, player, bt)
                 if unit is None:
                     continue
                 has = bool(

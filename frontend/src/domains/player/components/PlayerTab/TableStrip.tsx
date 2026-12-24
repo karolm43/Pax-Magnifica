@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
-import { IconFlag } from "@tabler/icons-react";
 import { useActivityFeed } from "@/api/useBoardEditor";
+import { shortName } from "@/domains/game-shell/components/GameScreen/names";
+import { Face, Points } from "@/domains/game-shell/components/GameScreen/Seats";
 import { Named } from "@/domains/game-shell/components/ActivityPanel/Named";
 import { HeaderTokens } from "@/domains/player/components/PlayerCardHeader/PlayerCardHeaderCompact";
 import { getPlayerCardLayoutFields } from "@/domains/player/components/PlayerCardShared/getPlayerCardLayoutFields";
@@ -10,15 +11,15 @@ import { StatusIndicator } from "@/domains/player/components/StatusIndicator";
 import { Breakthrough } from "@/domains/player/components/Breakthrough/Breakthrough";
 import { resolveCardName } from "@/domains/game-shell/components/GameEventPanel/eventFormatting";
 import breakthroughStyles from "@/domains/player/components/Breakthrough/Breakthrough.module.css";
+import { getTurnOrder } from "@/domains/objectives/hooks/useOrderedFactions";
 import { playerName, playerRgb } from "@/domains/strategy/PlayerChip";
-import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
 import type { PlayerData } from "@/entities/data/types";
 import { getPlayerFactionDisplayName } from "@/entities/game/playerUtils";
 import { useSettingsStore } from "@/state/appStore";
 import styles from "./TableStrip.module.css";
 
 /*
- * Top row of the Player tab: every seat (emblem, faction, player, victory points; standings order)
+ * Top row of the Player tab: every seat (portrait, faction, player, victory points; turn order)
  * and, on the right, the table state of the shown player that is not printed on a faction sheet.
  */
 
@@ -29,6 +30,7 @@ function Seat({
   vpsToWin,
   selected,
   isTurn,
+  leads,
   onSelect,
 }: {
   player: PlayerData;
@@ -37,12 +39,13 @@ function Seat({
   vpsToWin: number;
   selected: boolean;
   isTurn: boolean;
+  leads: boolean;
   onSelect: () => void;
 }) {
   const faction = getPlayerFactionDisplayName(player);
-  const state = isTurn ? "turn" : player.passed ? "passed" : null;
+  const state = isTurn ? "Active" : player.passed ? "Passed" : null;
   return (
-    <li className={styles.seat} style={{ "--pc": playerRgb(player.color) } as CSSProperties}>
+    <li className={styles.seat} data-turn={isTurn || undefined} style={{ "--pc": playerRgb(player.color) } as CSSProperties}>
       <button
         type="button"
         className={styles.seatBtn}
@@ -51,16 +54,16 @@ function Seat({
         aria-label={`Show ${playerName(player)}`}
         title={`${faction}, ${player.totalVps} of ${vpsToWin} victory points`}
       >
-        {player.faction ? <CircularFactionIcon faction={player.faction} size={28} /> : null}
+        <Face faction={player.faction} />
         <span className={styles.seatText}>
-          <span className={styles.seatName}>{faction.replace(/^The /, "")}</span>
+          <span className={styles.seatName}>{shortName(player)}</span>
           <small>
-            {state && <span className={styles.flag} data-kind={state}>{state}</span>}
+            {state && <span className={styles.flag}>{state}</span>}
             {player.isSpeaker ? <span>Speaker</span> : null}
             {person || (player.controlType === "BOT" ? "Bot" : null)}
           </small>
         </span>
-        <b className={styles.seatVp}>{player.totalVps}</b>
+        <Points points={player.totalVps} leads={leads} />
       </button>
     </li>
   );
@@ -81,11 +84,11 @@ export function SeatSwitcher({
 }) {
   // Web-data names the seat after its faction; the person's name is in the activity feed.
   const { data: feed } = useActivityFeed();
-  const standings = [...players].sort((a, b) => b.totalVps - a.totalVps);
+  const best = Math.max(1, ...players.map((p) => p.totalVps));
   return (
     <nav className={styles.nav} aria-label="Table">
       <ol className={styles.seats}>
-        {standings.map((p) => (
+        {getTurnOrder(players).map((p) => (
           <Seat
             key={p.color}
             player={p}
@@ -93,6 +96,7 @@ export function SeatSwitcher({
             vpsToWin={vpsToWin}
             selected={p.color === selectedColor}
             isTurn={turnColor === p.color}
+            leads={p.totalVps === best}
             onSelect={() => onSelect(p.color)}
           />
         ))}
@@ -124,7 +128,6 @@ export function TableBadges({
     <header className={styles.badges} aria-label="Commander">
       {scouting && <span className={styles.intel}>Intel</span>}
       <span className={styles.vp} title={`${player.totalVps} of ${vpsToWin} victory points`}>
-        <IconFlag size={14} aria-hidden="true" />
         <b>{player.totalVps}</b>
         <small>
           / {vpsToWin} VP · #{rank}

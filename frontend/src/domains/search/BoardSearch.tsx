@@ -29,6 +29,7 @@ import {
 } from "./searchHits";
 import type { SearchKey } from "./searchKeys";
 import { useDeckSearchStore } from "./deckSearchStore";
+import { useTechTableStore } from "@/domains/technology/techTableStore";
 import { TUTORIAL_TARGETS, tutorialTarget } from "@/domains/tutorial/targets";
 import classes from "./BoardSearch.module.css";
 
@@ -71,6 +72,7 @@ export function BoardSearch() {
   const [cursor, setCursor] = useState<Cursor | null>(null);
   const [hitCount, setHitCount] = useState<number | null>(null);
   const openDeck = useDeckSearchStore((state) => state.open);
+  const showTechs = useTechTableStore((state) => state.show);
 
   const browseDecks = useSettingsStore((s) => s.settings.browseDecks);
   const index = useMemo(
@@ -141,10 +143,11 @@ export function BoardSearch() {
     setListOpen(false);
     setHitCount(null);
     if (entry.deck) openDeck(entry.deck.id, entry.deck.tab);
+    if (entry.kind === "tech") showTechs(entry.id.slice("tech:".length));
     setCursor((current) => ({
       targets: entry.targets,
       boardOnly: entry.boardOnly ?? false,
-      awaitHits: !!entry.deck,
+      awaitHits: !!entry.deck || entry.kind === "tech",
       index: 0,
       nonce: (current?.nonce ?? 0) + 1,
     }));

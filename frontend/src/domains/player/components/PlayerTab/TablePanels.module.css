@@ -1,15 +1,14 @@
-/* Front half of the playmat. The pieces reuse the chrome of the faction sheet (--piece-*, set by the
-   mat in board/PlayerBoard.module.css) and measure themselves against the mat. */
+/* The cards in front of the faction sheet, on the same plates; they measure themselves against the mat. */
 .table {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
+  gap: 10px;
 }
 
 .techRow {
   display: grid;
   grid-template-columns: minmax(0, 1fr) clamp(230px, 14cqi, 300px);
-  gap: 12px;
+  gap: 10px;
 }
 
 /* Planets, cards in play and the hand share a line as long as they fit; a rich late-game mat
@@ -17,7 +16,7 @@
 .cardRow {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 10px;
 }
 
 .piece {
@@ -26,11 +25,8 @@
   gap: 8px;
   min-width: 0;
   padding: 10px 14px 14px;
-  border: var(--piece-border);
-  background: var(--piece-bg);
-  background-size: var(--piece-bg-size);
-  box-shadow: var(--piece-shadow);
-  clip-path: var(--piece-cut);
+  border-radius: 10px;
+  background: var(--ds-rail);
 }
 
 .cardRow > .piece {
@@ -52,21 +48,13 @@
 
 .title {
   margin: 0;
-  font-family: var(--ti-font-title);
-  font-size: 14px;
-  font-weight: 400;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--ti-gold);
+  font: 600 17px/1.3 var(--ds-font-text);
+  color: var(--ds-ink-hi);
 }
 
 .count {
-  padding: 0 7px;
-  font-size: 12px;
-  line-height: 18px;
-  border-radius: 999px;
-  color: var(--ds-ink-hi);
-  background: rgb(255 255 255 / 0.1);
+  font-size: 17px;
+  color: var(--ds-ink-lo);
 }
 
 .aside {
@@ -87,11 +75,8 @@
 .label {
   display: block;
   margin-bottom: 4px;
-  font-size: var(--text-data);
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--ds-ink);
+  font-size: 13px;
+  color: var(--ds-ink-lo);
 }
 
 .flow {
@@ -122,29 +107,25 @@
   gap: 6px;
   margin: 0;
   padding-bottom: 4px;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font: 600 15px/1.3 var(--ds-font-text);
+  letter-spacing: 0;
+  text-transform: none;
   color: var(--ds-ink-hi);
   border-bottom: 2px solid rgba(var(--k), 0.6);
 }
 
 .techHead small {
   margin-left: auto;
-  font-size: var(--text-data);
+  font-size: 13px;
   font-weight: 600;
-  letter-spacing: 0;
-  text-transform: none;
   color: rgb(var(--ds-sig-ok));
 }
 
 /* An empty place on the mat: pressed in, no outline that asks for attention. */
 .recess {
   flex: 1 0 76px;
-  border-radius: 3px;
-  background: rgb(0 0 0 / 0.28);
-  box-shadow: inset 0 2px 8px rgb(0 0 0 / 0.55);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--ds-black) 16%, transparent);
 }
 
 .loadout {
@@ -198,26 +179,23 @@
   border: 1px solid var(--ds-h28);
   border-radius: 5px;
   background: center / cover no-repeat;
-  box-shadow: 3px 3px 0 -1px #10141f, 3px 3px 0 0 var(--ds-h22), 0 6px 12px rgb(0 0 0 / 0.6);
+  box-shadow: 3px 3px 0 -1px var(--ds-rail), 3px 3px 0 0 var(--ds-h22);
 }
 
 .back[data-empty] {
-  background: rgb(0 0 0 / 0.28);
+  background: color-mix(in srgb, var(--ds-black) 16%, transparent);
   border-color: transparent;
-  box-shadow: inset 0 2px 8px rgb(0 0 0 / 0.55);
+  box-shadow: none;
 }
 
 .back b {
   min-width: 34px;
   padding: 0 8px;
-  font-family: var(--ti-font-title);
-  font-size: 22px;
-  font-weight: 400;
-  line-height: 32px;
+  font: 400 22px/32px var(--ds-font-heading-gothic);
   text-align: center;
-  color: #fff;
+  color: var(--ds-ink-hi);
   border-radius: 999px;
-  background: rgb(0 0 0 / 0.78);
+  background: var(--ds-rail);
 }
 
 /* A second strategy card needs its own room once the columns get narrow. */

@@ -5,6 +5,7 @@ import { PlayerCardDeck } from "@/domains/player/components/PlayerCardShared/Pla
 import { PlayerCardBox } from "@/domains/player/components/PlayerCardBox";
 import { PlayerCardHeaderFull } from "@/domains/player/components/PlayerCardHeader/PlayerCardHeaderCompact";
 import { useSettingsStore } from "@/state/appStore";
+import { useGameData } from "@/state/useGameContext";
 import { getTableName } from "@/entities/game/playerUtils";
 
 type Props = {
@@ -18,6 +19,7 @@ type Props = {
  */
 export default function PlayerCard(props: Props) {
   const settings = useSettingsStore((state) => state.settings);
+  const best = Math.max(1, ...(useGameData()?.playerData ?? []).map((p) => p.totalVps));
   const player = getPlayerCardLayoutFields(props.playerData);
   const { factionImageUrl: factionUrl } = usePlayerCardComputedData(
     props.playerData
@@ -45,6 +47,8 @@ export default function PlayerCard(props: Props) {
         active={player.active}
         neighbors={player.neighbors}
         showNeighbors={settings.showPlayerAreaNeighborship}
+        points={props.playerData.totalVps}
+        leads={props.playerData.totalVps === best}
       />
 
       <PlayerCardDeck playerData={props.playerData} />

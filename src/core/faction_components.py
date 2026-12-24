@@ -388,7 +388,7 @@ def granted_abilities(state: GameState, player_id: str) -> list[str]:
 
 def action_units(state: GameState, registry: StaticDataRegistry, player_id: str) -> list[str]:
     """Warianty jednostek frakcyjnych gracza z „ACTION:” w zdolności, które stoją na planszy."""
-    from src.core.combat import resolve_unit_variant  # lokalnie: combat jest ciężkim modułem
+    from src.core.combat import player_variant  # lokalnie: combat jest ciężkim modułem
 
     player = state.players[player_id]
     types = {
@@ -402,7 +402,7 @@ def action_units(state: GameState, registry: StaticDataRegistry, player_id: str)
     }
     found: list[str] = []
     for bt in sorted(types):
-        unit = resolve_unit_variant(registry, player.faction, player.technologies, bt)
+        unit = player_variant(registry, player, bt)
         if unit is not None and unit.faction and (
             _ACTION.search(unit.ability or "") or _has_window_use(registry, UNIT, unit.id)
         ):  # window use of a unit on the board: Watcher cancels an action card (RULES.md 62.20)
@@ -413,9 +413,7 @@ def action_units(state: GameState, registry: StaticDataRegistry, player_id: str)
         reserve = registry.units.get(key.partition(":")[2])
         if reserve is None or reserve.id in found:
             continue
-        unit = resolve_unit_variant(
-            registry, player.faction, player.technologies, reserve.base_type
-        )
+        unit = player_variant(registry, player, reserve.base_type)
         if unit is not None and unit.id == reserve.id:
             found.append(unit.id)
     return found

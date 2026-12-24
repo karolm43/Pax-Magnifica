@@ -27,7 +27,7 @@ from src.core import (
     unit_ops,
     unit_states,
 )
-from src.core.combat import player_variant, resolve_unit_variant
+from src.core.combat import breakthrough_flags, player_variant, resolve_unit_variant
 from src.core.dice import DIE_SIDES, next_rng, record_table_roll
 from src.core.game_events import GameEvent, Moment
 from src.core.game_state import GameState, MoveLoss, SystemState, TacticalStep
@@ -209,7 +209,8 @@ def route_cargo(
                         base_type=base_type,
                         count=count,
                         capacity_used=0 if free else _capacity_used(
-                            registry, faction_id, technologies, base_type
+                            registry, faction_id, technologies, base_type,
+                            *breakthrough_flags(player),
                         ),
                     )
                 )
@@ -471,6 +472,8 @@ def _capacity_provided(
     faction_id: str | None,
     technologies: list[str],
     base_type: str,
+    breakthrough_unlocked: bool,
+    breakthrough_flipped: bool,
     *,
     state: GameState | None = None,
     player_id: str = "",
@@ -481,7 +484,10 @@ def _capacity_provided(
     gdy jednostka nie ma pojemności (np. destroyer, cruiser) lub jest nieznana.
     ``state`` + ``player_id`` add the ``capacity.bonus`` hook (PAX Magmus).
     """
-    unit = resolve_unit_variant(registry, faction_id, technologies, base_type)
+    unit = resolve_unit_variant(
+        registry, faction_id, technologies, base_type,
+        breakthrough_unlocked, breakthrough_flipped,
+    )
     if unit is None or unit.capacity_value is None:
         return 0
     base = max(unit.capacity_value, 0)
@@ -497,6 +503,8 @@ def _capacity_used(
     faction_id: str | None,
     technologies: list[str],
     base_type: str,
+    breakthrough_unlocked: bool,
+    breakthrough_flipped: bool,
 ) -> int:
     """Ile capacity zajmuje jedna jednostka ładunku ``base_type`` (RULES.md 32.3 T1).
 
@@ -504,7 +512,10 @@ def _capacity_used(
     puste, a jednostka jest ładunkiem (``_CARGO_BASE_TYPES``), przyjmujemy 1
     (bezpieczny domyślny — ładunek zawsze coś zajmuje). Dla nie-ładunku: 0.
     """
-    unit = resolve_unit_variant(registry, faction_id, technologies, base_type)
+    unit = resolve_unit_variant(
+        registry, faction_id, technologies, base_type,
+        breakthrough_unlocked, breakthrough_flipped,
+    )
     if unit is not None and unit.capacity_used is not None:
         return max(unit.capacity_used, 0)
     return 1 if base_type in _CARGO_BASE_TYPES else 0
@@ -515,6 +526,8 @@ def ship_capacity(
     faction_id: str | None,
     technologies: list[str],
     base_type: str,
+    breakthrough_unlocked: bool,
+    breakthrough_flipped: bool,
     *,
     state: GameState | None = None,
     player_id: str = "",
@@ -525,15 +538,21 @@ def ship_capacity(
     them the printed variant capacity is returned (loss-planner heuristics).
     """
     return _capacity_provided(
-        registry, faction_id, technologies, base_type, state=state, player_id=player_id
+        registry, faction_id, technologies, base_type,
+        breakthrough_unlocked, breakthrough_flipped,
+        state=state, player_id=player_id,
     )
 
 
 def cargo_capacity_used(
-    registry: StaticDataRegistry, faction_id: str | None, technologies: list[str], base_type: str
+    registry: StaticDataRegistry, faction_id: str | None, technologies: list[str], base_type: str,
+    breakthrough_unlocked: bool, breakthrough_flipped: bool,
 ) -> int:
     """Capacity one transported unit uses (public: Ahk Ravin, RULES.md 62.28)."""
-    return _capacity_used(registry, faction_id, technologies, base_type)
+    return _capacity_used(
+        registry, faction_id, technologies, base_type,
+        breakthrough_unlocked, breakthrough_flipped,
+    )
 
 
 def legal_move_sources(
@@ -834,15 +853,21 @@ def _resolve_rift_losses(
 
     def provided() -> int:
         return sum(
-            _capacity_provided(registry, faction_id, technologies, bt, state=state,
-                               player_id=player_id) * n
+            _capacity_provided(
+                registry, faction_id, technologies, bt,
+                *breakthrough_flags(player),
+                state=state, player_id=player_id,
+            ) * n
             for bt, n in survivors.items()
         )
 
     def per_unit(base_type: str) -> int:
         if is_free_cargo(state, player_id, base_type):
             return 0  # Miniaturization (RULES.md 62.29)
-        return _capacity_used(registry, faction_id, technologies, base_type)
+        return _capacity_used(
+            registry, faction_id, technologies, base_type,
+            *breakthrough_flags(player),
+        )
 
     def used() -> int:
         return sum(per_unit(c.base_type) * c.count for c in loaded)
@@ -1159,14 +1184,19 @@ def move_fleet(
                 continue
             if _ignores_own_command_token(state, player_id, carrier, pickup_pos):
                 exempt_cargo += (
-                    _capacity_used(registry, faction_id, technologies, base_type) * count
+                    _capacity_used(
+                        registry, faction_id, technologies, base_type,
+                        *breakthrough_flags(player),
+                    ) * count
                 )
                 continue
             raise ValueError(
                 "Cannot pick up units from a system containing your own command token (T4)."
             )
         if exempt_cargo > _capacity_provided(
-            registry, faction_id, technologies, _FLAGSHIP, state=state, player_id=player_id
+            registry, faction_id, technologies, _FLAGSHIP,
+            *breakthrough_flags(player),
+            state=state, player_id=player_id,
         ):
             raise ValueError(
                 "Only your flagship may transport units out of systems that contain your "
@@ -1189,8 +1219,11 @@ def move_fleet(
 
         # T1/T5: ładunek ≤ wolna pojemność statków ruszających.
         provided = sum(
-            _capacity_provided(registry, faction_id, technologies, bt, state=state,
-                               player_id=player_id) * c
+            _capacity_provided(
+                registry, faction_id, technologies, bt,
+                *breakthrough_flags(player),
+                state=state, player_id=player_id,
+            ) * c
             for bt, c in ships.items()
         )
         # Structures under Miniaturization ride any ship and use no capacity (RULES.md 62.29).
@@ -1200,7 +1233,10 @@ def move_fleet(
             # (F_argent: „cannot be transported by a ship without a capacity value”).
             raise ValueError("Only ships with a capacity value can transport units.")
         needed = sum(
-            _capacity_used(registry, faction_id, technologies, item.base_type)
+            _capacity_used(
+                registry, faction_id, technologies, item.base_type,
+                *breakthrough_flags(player),
+            )
             * item.count
             for item in boxed
         )
@@ -1326,7 +1362,10 @@ def _load_in_active_system(
     for (_zone, base_type), count in wanted.items():
         loaded[base_type] = loaded.get(base_type, 0) + count
         report.cost.setdefault(
-            base_type, _capacity_used(registry, player.faction, player.technologies, base_type)
+            base_type, _capacity_used(
+                registry, player.faction, player.technologies, base_type,
+                *breakthrough_flags(player),
+            )
         )
     if report.excess_for(loaded) > 0:
         raise ValueError("Capacity exceeded: the ships in the active system cannot carry that.")

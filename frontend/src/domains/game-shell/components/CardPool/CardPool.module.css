@@ -1,67 +1,42 @@
-/* Pula kart: grupy (Cele / Talie / Eksploracja), w każdej rząd rewersów z
-   podpisem. Rzędy zawijają się i nigdy nie wychodzą poza box (min-width: 0,
-   flex-wrap), a każde gniazdo ma stałą szerokość karty (65px). */
+/* One row of decks as long as it fits; a deck wraps together with its own discard pile. */
 .pool {
   display: grid;
-  gap: 14px;
-  min-width: 0;
+  --card: clamp(58px, calc(var(--vh-ui) * 0.06), 80px);
+  grid-template-columns: repeat(auto-fit, minmax(var(--card), 1fr));
+  gap: 14px 10px;
 }
 
-.group {
-  display: grid;
-  gap: 6px;
-  min-width: 0;
-}
-
-.groupTitle {
-  font-family: var(--ds-label-font);
-  font-size: var(--text-micro);
-  font-weight: var(--weight-rail);
-  letter-spacing: var(--ds-label-track);
-  text-transform: uppercase;
-  color: var(--ds-ink-lo);
-}
-
-.row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  min-width: 0;
-}
-
-/* Gniazdo trzyma rewers + podpis w pionie i przycina szerokość do karty, więc
-   rozciągliwy trigger (Stack, align: stretch) nie rozpycha rzędu. */
 .slot {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  width: 65px;
-  flex: 0 0 auto;
-}
-
-.slot > :first-child {
-  width: 65px;
-}
-
-/* Rewersy pochodzą z plików o RÓŻNYCH proporcjach (public1/2 są węższe niż
-   action/secret/explore), więc ich naturalna wysokość się różni. Wymuszamy
-   jeden rozmiar karty TI4 (65×91, ~2.5:3.5) z przycięciem, by rząd był równy.
-   Celujemy w obraz wewnątrz Cardback, nie ruszając współdzielonego komponentu. */
-.slot :global(img) {
-  width: 65px;
-  height: 91px;
-  object-fit: cover;
-}
-
-.slotLabel {
-  font-size: var(--text-micro);
-  line-height: 1.1;
-  text-align: center;
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 5px;
+  font-size: 13px;
+  line-height: 1.2;
   color: var(--ds-ink);
 }
 
+.deck,
+.deck > button {
+  width: var(--card);
+}
+
+/* The card backs come in several proportions; on the table every card has one size. */
+.deck img,
+.deck > button[data-kind] {
+  width: var(--card);
+  height: calc(var(--card) * 1.4);
+  object-fit: cover;
+}
+
+/* A discard pile lies flat under its deck: the mark and the count on one line. */
+.slot > button {
+  flex-direction: row;
+  width: var(--card);
+  height: 34px;
+}
+
 .empty {
-  font-size: var(--text-data);
+  margin: 0;
   color: var(--ds-ink-lo);
 }

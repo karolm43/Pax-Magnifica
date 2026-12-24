@@ -28,7 +28,7 @@ from src.core import (
     variants,
 )
 from src.core import offer_inputs as oi
-from src.core.combat import resolve_unit_variant
+from src.core.combat import cost_variant
 from src.core.dice import DIE_SIDES, next_rng, record_table_roll
 from src.core.fleet_pool import unit_name
 from src.core.game_events import Duration, GameEvent, Moment
@@ -320,7 +320,7 @@ def _agent_options(state: GameState, player_id: str, target: str) -> list[dict[s
     value = economy.commodity_value(state, target)
     options: list[dict[str, Any]] = []
     for base_type in _UNIT_TYPES:
-        unit = resolve_unit_variant(registry, owner.faction, owner.technologies, base_type)
+        unit = cost_variant(registry, owner, base_type)  # Q-1: HEAD cost (combat.cost_variant)
         if unit is None or unit.cost is None:
             continue
         if unit.required_tech_id and unit.required_tech_id not in owner.technologies:

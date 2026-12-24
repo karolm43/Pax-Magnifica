@@ -151,15 +151,51 @@ def resolve_unit_variant(
     return best
 
 
+def breakthrough_flags(player: Any | None) -> tuple[bool, bool]:
+    """The ``(breakthrough_unlocked, breakthrough_flipped)`` pair of a player (``(False,
+    False)`` without one) - the ONE place that unpacks the two flags for helpers that take
+    faction/technologies instead of a ``PlayerState``."""
+    if player is None:
+        return False, False
+    return bool(player.breakthrough_unlocked), bool(player.breakthrough_flipped)
+
+
 def player_variant(
-    registry: StaticDataRegistry, player: Any, base_type: str
+    registry: StaticDataRegistry, player: Any | None, base_type: str
 ) -> UnitDef | None:
     """Wariant jednostki ``base_type`` gracza ze WSZYSTKIMI jego przełącznikami (technologie,
-    przełom odblokowany i odwrócony) - jedno miejsce dla kodu, który ma ``PlayerState``."""
+    przełom odblokowany i odwrócony) - jedno miejsce dla kodu, który ma ``PlayerState``.
+    ``player=None`` (no player at the site) resolves the generic variant."""
+    if player is None:
+        return resolve_unit_variant(registry, None, [], base_type, False, False)
     return resolve_unit_variant(
         registry, player.faction, list(player.technologies), base_type,
-        bool(player.breakthrough_unlocked), bool(getattr(player, "breakthrough_flipped", False)),
+        *breakthrough_flags(player),
     )
+
+
+def cost_variant_for(
+    registry: StaticDataRegistry,
+    faction_id: str | None,
+    technologies: list[str],
+    base_type: str,
+) -> UnitDef | None:
+    """The variant whose COST a player pays/gets (Q-1, T-0914 attempt 2): resolved WITHOUT
+    the breakthrough flags, i.e. exactly the unit under the breakthrough card - Eidolon
+    Maximum costs what the mech under it costs (2), a Corsair what Cruiser II costs (2).
+    No ruling decides the breakthrough units' own cost (``naaz_voltron`` prints none); until
+    one does, every cost/production-offer reader keeps this HEAD result through here.
+    Sites that already resolved WITH the flags at HEAD keep their own reader."""
+    return resolve_unit_variant(registry, faction_id, technologies, base_type, False, False)
+
+
+def cost_variant(
+    registry: StaticDataRegistry, player: Any | None, base_type: str
+) -> UnitDef | None:
+    """``cost_variant_for`` for a site that holds the ``PlayerState`` (or ``None``)."""
+    if player is None:
+        return cost_variant_for(registry, None, [], base_type)
+    return cost_variant_for(registry, player.faction, list(player.technologies), base_type)
 
 
 def _player_combat(

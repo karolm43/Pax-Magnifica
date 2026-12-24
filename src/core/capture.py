@@ -166,9 +166,9 @@ def unit_label(state: GameState, owner: str, base_type: str, count: int) -> str:
     name = base_type
     who = owner
     if registry is not None and player is not None:
-        from src.core.combat import resolve_unit_variant  # lokalnie: combat jest wyżej
+        from src.core.combat import player_variant  # lokalnie: combat jest wyżej
 
-        unit = resolve_unit_variant(registry, player.faction, player.technologies, base_type)
+        unit = player_variant(registry, player, base_type)
         name = unit.name if unit is not None else base_type
         faction = registry.factions.get(player.faction or "")
         who = faction.name if faction is not None else owner

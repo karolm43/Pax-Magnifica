@@ -643,7 +643,10 @@ def survivors_form(
             options.append(
                 oi.option(
                     f"{base_type}#{index}",
-                    _unit_label(registry, base_type, damaged=damaged, galvanized=galvanized),
+                    _unit_label(
+                        state, registry, player_id, base_type,
+                        damaged=damaged, galvanized=galvanized,
+                    ),
                     meta={
                         **oi.unit_at(
                             state, player_id, base_type,
@@ -678,19 +681,27 @@ def survivors_form(
     ]
 
 
-def _unit_name(registry: StaticDataRegistry, base_type: str) -> str:
-    unit = registry.units.get(base_type) if registry is not None else None
+def _unit_name(
+    state: GameState, registry: StaticDataRegistry, player_id: str, base_type: str
+) -> str:
+    """The owner's variant name (a Corsair, not the generic "Cruiser" under its card)."""
+    from src.core.combat import player_variant  # local: combat imports this module's kin
+
+    player = state.players.get(player_id)
+    unit = player_variant(registry, player, base_type)
     return str(getattr(unit, "name", "") or base_type)
 
 
-def _unit_label(registry: StaticDataRegistry, base_type: str, *, damaged: bool,
-                galvanized: bool) -> str:
+def _unit_label(
+    state: GameState, registry: StaticDataRegistry, player_id: str, base_type: str, *,
+    damaged: bool, galvanized: bool,
+) -> str:
     """The option's text: the unit and the state it is in (the plan knows both exactly)."""
-    state = ", ".join(
+    flags = ", ".join(
         part for part, flag in (("galvanized", galvanized), ("damaged", damaged)) if flag
     )
-    name = _unit_name(registry, base_type)
-    return f"{name} ({state})" if state else name
+    name = _unit_name(state, registry, player_id, base_type)
+    return f"{name} ({flags})" if flags else name
 
 
 # --------------------------------------------------------------------------------- the plan

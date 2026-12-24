@@ -1,16 +1,19 @@
 /* Top row of the Player tab: every seat on the left, the shown player's table state on the right. */
 .nav {
+  container-type: inline-size;
   flex: 1 1 900px;
   min-width: 0;
 }
 
 .seats {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
-  gap: 6px;
+  grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+  gap: 4px 14px;
   margin: 0;
-  padding: 0;
+  padding: 6px;
   list-style: none;
+  border-radius: 10px;
+  background: var(--ds-rail);
 }
 
 .seat {
@@ -20,28 +23,32 @@
 .seatBtn {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 12px;
   width: 100%;
-  height: 44px;
-  padding: 0 10px 0 8px;
+  padding: 3px 14px 3px 0;
   font: inherit;
   text-align: left;
   color: var(--ds-ink-hi);
-  border: 1px solid var(--ds-h14);
-  border-bottom: 2px solid color-mix(in srgb, var(--pc) 45%, transparent);
-  border-radius: var(--ds-radius-md);
-  background: rgb(255 255 255 / 0.02);
+  border: 0;
+  border-radius: 6px;
+  background: none;
   cursor: pointer;
-  transition: border-color var(--ds-dur-fast), background-color var(--ds-dur-fast);
+  transition: background-color var(--ds-dur-fast);
 }
 
 .seatBtn:hover {
-  background: rgb(255 255 255 / 0.05);
+  background: var(--ds-h10);
 }
 
+/* The seat shown below. */
 .seatBtn[aria-pressed="true"] {
-  border-color: var(--pc);
-  background: color-mix(in srgb, var(--pc) 12%, transparent);
+  background: var(--ds-h14);
+  box-shadow: inset 0 0 0 1px var(--ds-h35);
+}
+
+.seat[data-turn] .seatName,
+.seat[data-turn] .flag {
+  color: var(--ds-cta-hi);
 }
 
 .seatBtn:focus-visible {
@@ -64,37 +71,18 @@
 }
 
 .seatName {
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 600;
 }
 
 .seatText small {
   min-height: 1.25em;
-  font-size: var(--text-data);
-  color: var(--ds-ink);
+  font-size: 13px;
+  color: var(--ds-ink-lo);
 }
 
 .seatText small > * {
-  margin-right: 5px;
-  vertical-align: -2px;
-}
-
-.seatText .flag {
-  padding: 0 6px;
-  vertical-align: baseline;
-  border-radius: 999px;
-  background: rgb(255 255 255 / 0.1);
-}
-
-.flag[data-kind="turn"] {
-  color: #0b1220;
-  background: #60a5fa;
-}
-
-.seatVp {
-  font-family: var(--ti-font-title);
-  font-size: 20px;
-  font-weight: 400;
+  margin-right: 0.5em;
 }
 
 .badges {
@@ -110,8 +98,6 @@
   padding: 0 8px;
   font-size: var(--text-data);
   line-height: 18px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   border: 1px solid var(--pc);
   border-radius: 999px;
 }
@@ -121,7 +107,7 @@
   display: inline-flex;
   align-items: baseline;
   gap: 4px;
-  font-size: 12px;
+  font-size: 14px;
   white-space: nowrap;
   color: var(--ds-ink);
 }
@@ -154,6 +140,13 @@
 /* "/ 10 VP · #2" after the VP count: a bare <small> would render at the UA `smaller` (~10 px). */
 .vp small {
   font-size: max(var(--text-data), 0.8333em);
+}
+
+/* Six seats as two even lines instead of four and two. */
+@container (max-width: 1250px) {
+  .seats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

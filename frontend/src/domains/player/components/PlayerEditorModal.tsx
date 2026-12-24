@@ -36,6 +36,7 @@ import {
   type PlayerEdit,
 } from "@/api/useBoardEditor";
 import { techs as ALL_TECHS } from "@/entities/data/tech";
+import { newestPrintings } from "@/entities/lookup/tech";
 import { getTechData } from "@/entities/lookup/tech";
 import { getPlanetData } from "@/entities/lookup/planets";
 import { getActionCard } from "@/entities/lookup/actionCards";
@@ -98,31 +99,6 @@ const OFFICIAL_TECH_SOURCES = new Set([
   "codex4",
   "thunders_edge",
 ]);
-
-/*
- * Priorytet wersji karty (wyższa = nowsza). Oficjalne erraty: codex4 (ΩΩ) >
- * codex1 (Ω) > base. thunders_edge/pok to osobne karty (nie erraty) — dostają
- * neutralny priorytet. Przy duplikacie rodziny (ta sama karta w kilku wersjach)
- * zostaje najnowsza. Źródło: dane AsyncTI4 (sufiks Ω/ΩΩ = kolejna errata).
- */
-const SOURCE_PRIORITY: Record<string, number> = {
-  base: 0,
-  pok: 1,
-  thunders_edge: 1,
-  codex1: 2,
-  codex2: 3,
-  codex3: 4,
-  codex4: 5,
-};
-
-/**
- * Klucz rodziny karty: nazwa bez markera erraty (Ω/ΩΩ) i białych znaków. Dzięki
- * temu "X-89 Bacterial Weapon", "…Ω" i "…ΩΩ" trafiają do jednej rodziny i zostaje
- * tylko najnowszy wariant (inaczej lista dublowała wszystkie trzy).
- */
-function techFamilyKey(name: string): string {
-  return name.replace(/\u03a9+/g, "").replace(/\s+/g, " ").trim().toLowerCase();
-}
 
 /** Krótki kod technologii: litery wymagań (np. "BB") albo inicjał typu. */
 function techCode(requirements: string | undefined, types: string[]): string {
@@ -187,15 +163,7 @@ export function PlayerEditorModal({ opened, onClose }: Props) {
       if (t.faction && player && t.faction !== player.faction) return false;
       return true;
     });
-    const bestByFamily = new Map<string, (typeof eligible)[number]>();
-    for (const t of eligible) {
-      const key = `${t.faction ?? ""}|${techFamilyKey(t.name)}`;
-      const current = bestByFamily.get(key);
-      const rank = SOURCE_PRIORITY[t.source] ?? 1;
-      const currentRank = current ? (SOURCE_PRIORITY[current.source] ?? 1) : -1;
-      if (!current || rank > currentRank) bestByFamily.set(key, t);
-    }
-    return [...bestByFamily.values()]
+    return newestPrintings(eligible)
       .map((t) => ({
         value: t.alias,
         label: `${t.name} · ${techCode(t.requirements, t.types)}`,

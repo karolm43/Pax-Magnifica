@@ -54,22 +54,15 @@ def _mirror_state(planet_ids: tuple[str, ...], trade_goods: int) -> GameState:
     )
 
 
-# --- C-1: breakthrough unit variants keep their stats only in combat -------------------------
-# Central: combat.player_variant (src/core/combat.py:154-162) resolves the player's
-# variant with breakthrough_unlocked/flipped. Second calculations resolve without
-# the flags, so a Corsair (Mentak breakthrough cruiser, capacity 2 on its card,
+# --- C-1 (fixed by T-0914): breakthrough unit variants keep their stats only in combat ---------
+# FIXED: capacity_report now resolves the player's variant through
+# combat.player_variant / breakthrough_flags (src/core/combat.py), so a Corsair
+# (Mentak breakthrough cruiser, capacity 2 on its card,
 # assets/data/breakthroughs/te_breakthroughs.json:196 and
-# assets/data/units/te_units.json:345) counts as the Cruiser II under it
+# assets/data/units/te_units.json:345) no longer counts as the Cruiser II under it
 # (capacity 1). Asserted through capacity_report - the move/capacity check a
-# real move goes through, with state and player - so a fix at any of the
-# flag-dropping sites turns this green.
-@pytest.mark.xfail(
-    strict=True,
-    reason="C-1: capacity_report resolves the cruiser variant without the "
-    "breakthrough flags (src/core/capacity.py:104 via _ship_capacity_total), "
-    "so a Corsair with 2 infantry of cargo reports excess capacity; "
-    "combat.player_variant is correct",
-)
+# real move goes through, with state and player. The full regression set is
+# tests/test_breakthrough_units.py.
 def test_corsair_capacity_ignores_breakthrough() -> None:
     player = PlayerState(
         player_id="p1", color="red", faction="mentak",

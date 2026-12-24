@@ -42,7 +42,6 @@
   "domains/game-shell/components/chrome/UpdateNeededScreen.tsx": 1,
   "domains/game-shell/components/GameEventPanel/EventChips.module.css": 4,
   "domains/game-shell/components/GameStatePanel.module.css": 20,
-  "domains/game-shell/components/GeneralTechCatalog/GeneralTechCatalog.module.css": 1,
   "domains/game-shell/components/HistoryPanel.module.css": 6,
   "domains/game-shell/components/KeyboardShortcutsModal/KeyboardShortcutsModal.module.css": 2,
   "domains/game-shell/components/KeyMoments/KeyMomentStage.module.css": 51,

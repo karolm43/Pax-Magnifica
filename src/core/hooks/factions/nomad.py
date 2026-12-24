@@ -36,7 +36,7 @@ from src.core import (
     unit_ops,
 )
 from src.core import offer_inputs as oi
-from src.core.combat import resolve_unit_variant
+from src.core.combat import breakthrough_flags, resolve_unit_variant
 from src.core.fleet_pool import unit_name
 from src.core.game_events import Duration, GameEvent, Moment
 from src.core.game_state import GameState
@@ -620,7 +620,8 @@ def flagship_values(state: GameState, registry: StaticDataRegistry, nomad: str) 
     """The Nomad's flagship variant (Memoria II with ``m2``): ``hits|dice|afb|afb dice``."""
     player = state.players.get(nomad)
     unit = resolve_unit_variant(
-        registry, FACTION, list(player.technologies) if player else [], _FLAGSHIP
+        registry, FACTION, list(player.technologies) if player else [], _FLAGSHIP,
+        *breakthrough_flags(player),
     )
     if unit is None or unit.combat_hits_on is None:
         raise ValueError("The Nomad's flagship has no combat value.")

@@ -157,7 +157,7 @@ describe("PlayerTab", () => {
     show();
     usePlayerHand.mockClear();
     const seatButton = screen.getByRole("button", { name: "Show The Nekro Virus" });
-    expect(seatButton).toHaveTextContent("Nekro Virus");
+    expect(seatButton).toHaveTextContent("Nekro");
     expect(seatButton).toHaveTextContent("Bartek");
     expect(seatButton).toHaveTextContent("3");
     await user.click(seatButton);

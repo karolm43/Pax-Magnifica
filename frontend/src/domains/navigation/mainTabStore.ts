@@ -1,7 +1,10 @@
 import { create } from "zustand";
 
 /** The tabs of the game page (`MAIN_TAB_CONFIGS`). */
-export type MainTab = "map" | "objectives" | "general" | "player" | "players";
+export type MainTab = "map" | "objectives" | "player" | "players";
+
+/** The tab a page name leads to. "general" is the page that Objectives took in (T-0880); an old request still arrives. */
+export const mainTabOf = (page: string) => (page === "general" ? "objectives" : page);
 
 /**
  * Opening a tab of the game page from outside it (the screen tour). `GameMapPage` owns the tabs: it

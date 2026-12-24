@@ -30,6 +30,7 @@ from src.core import (
     unit_ops,
 )
 from src.core import offer_inputs as oi
+from src.core.combat import breakthrough_flags
 from src.core.game_events import Duration, GameEvent, Moment
 from src.core.game_state import GameState, SystemState, TacticalStep
 from src.core.hooks.action_card_inputs import (
@@ -688,7 +689,10 @@ def _rescue_capacity(
     from src.core import movement  # lokalnie: movement nie importuje hooków
 
     player = state.players[player_id]
-    return movement._capacity_provided(registry, player.faction, player.technologies, base_type)
+    return movement._capacity_provided(
+        registry, player.faction, player.technologies, base_type,
+        *breakthrough_flags(player),
+    )
 
 
 def _rescue_cost(
@@ -697,7 +701,10 @@ def _rescue_cost(
     from src.core import movement
 
     player = state.players[player_id]
-    return movement._capacity_used(registry, player.faction, player.technologies, base_type)
+    return movement._capacity_used(
+        registry, player.faction, player.technologies, base_type,
+        *breakthrough_flags(player),
+    )
 
 
 def _rescue_pickups(system: SystemState, player_id: str, base_type: str) -> list[tuple[str, int]]:

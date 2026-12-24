@@ -20,7 +20,7 @@ from src.core import (
     unit_ops,
     variants,
 )
-from src.core.combat import resolve_unit_variant
+from src.core.combat import cost_variant
 from src.core.dice import DIE_SIDES, next_rng, record_table_roll
 from src.core.fleet_pool import unit_cost
 from src.core.game_events import GameEvent, Moment
@@ -111,12 +111,7 @@ def _pax_lucky_cost(
     if is_structure(base_type, registry):
         return None
     player = state.players.get(owner)
-    unit = resolve_unit_variant(
-        registry,
-        player.faction if player is not None else None,
-        list(player.technologies) if player is not None else [],
-        base_type,
-    )
+    unit = cost_variant(registry, player, base_type)  # Q-1: HEAD cost (combat.cost_variant)
     if unit is None or unit.cost is None:
         return None
     return float(unit.cost)

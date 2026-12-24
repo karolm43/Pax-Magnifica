@@ -2,7 +2,7 @@
 
 One ticket = one work block = one commit-sized change. `director` (Opus High)
 writes tickets and queues them in `docs/tickets/QUEUE.md`; `orchestrator` (Opus
-Medium) drives them through `builder` (`opencode-go/muse-ember-1.1#high`, on trial — `orchestrator` evaluates build quality over the next several tickets) or `designer` (`claude-agent/opus#high`), verifies via `reviewer` + `ponytail-reviewer` (`opencode-go/deepseek-v4.1-flash#high`) and targeted QA, and closes them.
+Medium) drives them through `builder` (`claude-agent/opus#high`, user decision 2026-12-24) or `designer` (`claude-agent/opus#high`), verifies via `reviewer` + `ponytail-reviewer` (`opencode-go/deepseek-v4.1-flash#high`) and targeted QA, and closes them.
 Code review never runs on Opus (user decision 2026-12-12): no `model` override to `claude-agent/opus*`
 for `reviewer`; if DeepSeek V4.1 Flash is unavailable, use `opencode-go/glm-5.3#high` (or a fresh `muse-ember-1.1#high` `reviewer`). Exception: screenshot
 eye review (T-0294, T-0345) may use non-Opus workers and Opus. Lore prose tickets (block LORE-1,

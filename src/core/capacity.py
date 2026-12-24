@@ -13,9 +13,10 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from typing import Any
 
 from src.core import floating_structures, timing, unit_abilities, unit_ops
-from src.core.combat import resolve_unit_variant
+from src.core.combat import cost_variant, player_variant
 from src.core.game_state import CombatStep, GameState, WindowType
 from src.core.neutral import NEUTRAL_PLAYER_ID
 from src.core.registry import StaticDataRegistry
@@ -98,10 +99,12 @@ def fighters_overflow_to_fleet(state: GameState, player_id: str) -> bool:
 
 
 def _variant_value(
-    registry: StaticDataRegistry, faction: str | None, techs: list[str], base_type: str
+    registry: StaticDataRegistry, player: Any | None, base_type: str
 ) -> tuple[int, int, float, str]:
-    """(capacityValue, capacityUsed, cost, nazwa) z wariantu gracza — zero liczb z pamięci."""
-    unit = resolve_unit_variant(registry, faction, techs, base_type)
+    """(capacityValue, capacityUsed, cost, nazwa) z wariantu gracza — zero liczb z pamięci.
+    Capacity/name from the player's variant; the cost component via ``combat.cost_variant``
+    (Q-1: HEAD cost of the unit under the breakthrough card)."""
+    unit = player_variant(registry, player, base_type)
     if unit is None:
         return 0, 1, 0.0, base_type
     used = unit.capacity_used if unit.capacity_used is not None else 1
@@ -110,7 +113,9 @@ def _variant_value(
         # Dimensional Tear (RULES.md 62.17): dane nie mają capacityValue, liczba jest w tekście.
         match = _FIGHTER_ROOM.search(unit.ability)
         capacity = int(match.group(1)) if match is not None else None
-    return max(capacity or 0, 0), max(used, 0), float(unit.cost or 0), unit.name
+    cost_unit = cost_variant(registry, player, base_type)
+    cost = float(cost_unit.cost or 0) if cost_unit is not None else 0.0
+    return max(capacity or 0, 0), max(used, 0), cost, unit.name
 
 
 def unit_capacity_bonus(
@@ -161,9 +166,7 @@ def _ship_capacity_total(
             continue
         if ships_only and not is_space_unit(base_type):
             continue
-        capacity, _used, _cost, _name = _variant_value(
-            registry, player.faction, player.technologies, base_type
-        )
+        capacity, _used, _cost, _name = _variant_value(registry, player, base_type)
         total += (
             capacity + unit_capacity_bonus(state, player_id, base_type, position)
         ) * count
@@ -192,15 +195,13 @@ def capacity_report(
     if system is None:
         return report
     player = state.players.get(player_id)
-    faction = player.faction if player is not None else None
-    techs = player.technologies if player is not None else []
     report.fighters_overflow_to_fleet = fighters_overflow_to_fleet(state, player_id)
     report.general = _ship_capacity_total(state, registry, position, player_id)
 
     for base_type, count in system.space_units.get(player_id, {}).items():
         if count <= 0:
             continue
-        _capacity, used, cost, name = _variant_value(registry, faction, techs, base_type)
+        _capacity, used, cost, name = _variant_value(registry, player, base_type)
         if floating_structures.ground_ship_in_fleet_pool(state, player_id, base_type):
             continue  # Eidolon Maximum w puli floty (wybór gracza, RULES.md 62.15)
         if unit_abilities.zone_lost(state, player_id, base_type, "space"):
@@ -228,7 +229,7 @@ def capacity_report(
         for base_type, docks in counts.items():
             if docks <= 0 or not is_space_dock(base_type, registry):
                 continue
-            capacity, _, _, _ = _variant_value(registry, faction, techs, base_type)
+            capacity, _, _, _ = _variant_value(registry, player, base_type)
             report.fighter_only += capacity * docks
     from src.core import rules_hooks  # local: the hooks package imports this module
 

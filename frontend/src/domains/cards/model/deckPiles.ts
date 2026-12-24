@@ -9,7 +9,7 @@ import { agendaPool, relicPool, type PoolEntry, type PoolGroup } from "./cardPoo
 import { lookupLoreOr } from "@/entities/lore/lookupLore";
 
 /*
- * Stan TALII w panelu General: co zostało w talii, co leży na stosie odrzuconych i co
+ * Stan TALII na stronie Objectives: co zostało w talii, co leży na stosie odrzuconych i co
  * purge'owano (RULES.md 46.4). Dane z `cardPool` (backend: core/deck_piles.py); karty
  * (nazwa, treść) ze statycznych danych frontendu po id.
  */

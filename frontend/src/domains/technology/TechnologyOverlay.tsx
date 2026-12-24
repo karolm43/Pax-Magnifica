@@ -1,5 +1,5 @@
 import { AutoButton } from "@/shared/ui/AutoButton/AutoButton";
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { focusFirstFocusable } from "@/shared/ui/PillTray";
 import { createPortal } from "react-dom";
 import {
@@ -17,11 +17,10 @@ import { KEEPS_HAND } from "@/hooks/useDecisionZone";
 import { getTechData } from "@/entities/lookup/tech";
 import {
   MoreBelowAnchor,
-  MoreBelowCue,
   SceneShell,
+  SegmentedControl,
   Tooltip,
   buttonClass,
-  useMoreBelow,
 } from "@/ds";
 import { tutorialTarget } from "@/domains/tutorial/targets";
 import { ComponentCard } from "@/domains/cards/components/ComponentInfo/ComponentInfo";
@@ -38,24 +37,26 @@ import {
   AIDA_SKIP,
   COLOR_HUE,
   COLOR_ICON,
+  COLOR_NAME,
   COLUMNS,
+  TECHNOLOGY_BG,
   autoPay,
   compoundChoices,
   autoSkips,
-  layoutColumns,
   paidSkipValue,
-  otherTechs,
   remainingAfter,
   specialtyChoices,
   tier,
   totalMissing,
-  unitUpgrades,
   type BreakthroughInfo,
   type ResearchOptions,
   type TechColor,
   type TechRow,
 } from "./techModel";
 import { anyColourEffects, tallySymbols, type SymbolTally } from "./symbolTally";
+import { TechTable } from "./TechTable";
+import { useTechTableStore } from "./techTableStore";
+import { CuedScroll, Pips, TechTree } from "./TechTree";
 import styles from "./TechnologyOverlay.module.css";
 
 /*
@@ -64,10 +65,9 @@ import styles from "./TechnologyOverlay.module.css";
  * [tree: 4 colour columns by number of prerequisites, unit upgrades, breakthrough]
  * [rail beside the hand: the picked technology, prerequisites, skips, payment, Research].
  * The engine validates everything (`plan_research`); the UI only hints and pre-fills.
+ * The switch in the heading shows the technologies of the whole table (`TechTable`) instead, for reading only; the
+ * research keeps its pick and payment meanwhile.
  */
-
-/** The painted backdrop; a file in `assets/extra/`, replaceable by the user. */
-const TECHNOLOGY_BG = "/static/extra/tech1.jpeg";
 
 export type TechnologyOverlayProps = {
   options: ResearchOptions;
@@ -135,29 +135,6 @@ function tileStateText(row: TechRow, gain: boolean): string {
 
 function statusWords(status: TechRow["status"], gain: boolean): string {
   return status === "available" && gain ? "Can gain" : STATUS_LABEL[status];
-}
-
-const COLOR_NAME: Record<TechColor, string> = {
-  PROPULSION: "propulsion",
-  BIOTIC: "biotic",
-  CYBERNETIC: "cybernetic",
-  WARFARE: "warfare",
-};
-
-function Pips({ colors, size }: { colors: TechColor[]; size: number }) {
-  return (
-    <span className={styles.pips}>
-      {colors.map((c, i) => (
-        <img
-          key={`${c}-${i}`}
-          src={COLOR_ICON[c]}
-          alt={COLOR_NAME[c]}
-          width={size}
-          height={size}
-        />
-      ))}
-    </span>
-  );
 }
 
 function TechTile({
@@ -241,7 +218,12 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
   // not `.overlay` itself, whose `display:flex` would override `hidden` - carries it.
   const sceneBlocked = useBlockingSceneOpen();
   const gain = options.gain;
-  const [hidden, setHidden] = useState(false);
+  const [away, setHidden] = useState(false);
+  const table = useTechTableStore((s) => s.open);
+  const { host, show: showTable, close: closeTable } = useTechTableStore.getState();
+  useEffect(() => host(), [host]);
+  // The whole table can be asked for (top bar, search) while the research stands aside as its pill.
+  const hidden = away && !table;
   const pill = useRef<HTMLButtonElement>(null);
   const overlayRoot = useRef<HTMLDivElement>(null);
   // Show board steps aside to the pill: keyboard focus lands on it (as in production, T-0877) -
@@ -294,9 +276,6 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
     setPaidPayment(null);
   }
 
-  const grid = useMemo(() => layoutColumns(options.tree), [options.tree]);
-  const upgrades = useMemo(() => unitUpgrades(options.tree), [options.tree]);
-  const others = useMemo(() => otherTechs(options.tree), [options.tree]);
   const selected = options.tree.find((r) => r.id === selectedId) ?? null;
   const researchable =
     selected != null &&
@@ -481,6 +460,17 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
           ) : null}
         </span>
         <span className={styles.topActions}>
+          <SegmentedControl
+            aria-label="Whose technologies"
+            size="xs"
+            data={[{ value: "mine", label: "My research" }, { value: "table", label: "Whole table" }]}
+            value={table ? "table" : "mine"}
+            onChange={(value) => {
+              if (value === "table") return showTable();
+              setHidden(false);
+              closeTable();
+            }}
+          />
           {/* Psychoarchaeology, AI Development Algorithm - they affect research. */}
           <ActiveTechs context="technology" faction={props.faction} />
           <span
@@ -497,13 +487,17 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
           <button
             type="button"
             className={buttonClass("default", "sm")}
-            onClick={() => setHidden(true)}
+            onClick={() => {
+              setHidden(true);
+              closeTable();
+            }}
           >
             <IconEye size={15} aria-hidden="true" /> Show board
           </button>
         </span>
       </header>
 
+      {table ? <TechTable /> : (
       <div className={styles.body}>
         <section className={styles.middle} aria-label="Technology tree" {...tutorialTarget("technology-tree")}>
       {options.propagation ? (
@@ -516,111 +510,49 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
           {gain ? null : <AnyColourStrip options={options} />}
 
           <CuedScroll cue>
-          <div className={styles.tree}>
-            {COLUMNS.map((c) => (
-              <div
-                key={c.color}
-                className={styles.column}
-                style={{ "--tc": c.hue } as CSSProperties}
-              >
-                <ColumnHead
-                  column={c}
-                  tally={showSymbols ? tallies[c.color] : null}
-                  synergy={
-                    synergyPair.includes(c.color)
-                      ? {
-                          others: synergyPair.filter((other) => other !== c.color),
-                          active: options.breakthrough?.active === true,
-                        }
-                      : null
-                  }
-                  notesLine={headNotes}
-                />
-                {grid[c.color].map((cell, level) => (
-                  <div
-                    key={level}
-                    className={styles.level}
-                    // The wire runs from this level down to the next one.
-                    data-wired={level < grid[c.color].length - 1 || undefined}
-                    data-lit={reach(tallies[c.color], level + 1)}
-                    data-path={
-                      (selected?.color === c.color && tier(selected) > level) || undefined
-                    }
-                  >
-                    <span
-                      className={styles.levelTag}
-                      data-reached={reach(tallies[c.color], level)}
-                      title={
-                        level === 0
-                          ? "No prerequisites"
-                          : `Needs ${level} ${c.label.toLowerCase()}${
-                              reach(tallies[c.color], level) === "planet"
-                                ? " - reached with a specialty planet"
-                                : ""
-                            }`
+          <TechTree
+            rows={options.tree}
+            head={(c) => (
+              <ColumnHead
+                column={c}
+                tally={showSymbols ? tallies[c.color] : null}
+                synergy={
+                  synergyPair.includes(c.color)
+                    ? {
+                        others: synergyPair.filter((other) => other !== c.color),
+                        active: options.breakthrough?.active === true,
                       }
-                    >
-                      {level}
-                    </span>
-                    <div className={styles.levelTiles}>
-                      {cell.map((row) => (
-                        <TechTile
-                          key={row.id}
-                          row={row}
-                          selected={row.id === selectedId}
-                          onPath={onPath(row)}
-                          gain={gain != null}
-                          onSelect={() => select(row)}
-                        />
-                      ))}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ))}
-          </div>
-
-          <div className={styles.plate}>
-          <div className={styles.plateHead}>
-            <h4>Unit upgrades</h4>
-            <div className={styles.legend}>
-              <span data-status="owned">owned</span>
-              <span data-status="exhausted">exhausted</span>
-              <span data-status="available">can research</span>
-              <span data-status="skippable">needs a specialty planet</span>
-              <span data-status="locked">locked</span>
-            </div>
-          </div>
-          <div className={styles.upgrades}>
-            {upgrades.map((row) => (
+                    : null
+                }
+                notesLine={headNotes}
+              />
+            )}
+            level={(c, level) => ({
+              lit: reach(tallies[c.color], level + 1),
+              path: selected?.color === c.color && tier(selected) > level,
+              reached: reach(tallies[c.color], level),
+              note: reach(tallies[c.color], level) === "planet" ? " - reached with a specialty planet" : "",
+            })}
+            legend={
+              <>
+                <span data-status="owned">owned</span>
+                <span data-status="exhausted">exhausted</span>
+                <span data-status="available">can research</span>
+                <span data-status="skippable">needs a specialty planet</span>
+                <span data-status="locked">locked</span>
+              </>
+            }
+            tile={(row) => (
               <TechTile
                 key={row.id}
                 row={row}
                 selected={row.id === selectedId}
-                onPath={false}
+                onPath={onPath(row)}
                 gain={gain != null}
                 onSelect={() => select(row)}
               />
-            ))}
-          </div>
-          {others.length > 0 ? (
-            <>
-              <h4>Other</h4>
-              <div className={styles.upgrades}>
-                {others.map((row) => (
-                  <TechTile
-                    key={row.id}
-                    row={row}
-                    selected={row.id === selectedId}
-                    onPath={false}
-                    gain={gain != null}
-                    onSelect={() => select(row)}
-                  />
-                ))}
-              </div>
-            </>
-          ) : null}
-          </div>
+            )}
+          />
 
           {options.breakthrough ? (
             <BreakthroughSlot info={options.breakthrough} />
@@ -1099,35 +1031,11 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
             (`.bodyCue`), so the wide grid takes no row for it; the panes carry their own cues. */}
         <MoreBelowAnchor className={styles.bodyCue} />
       </div>
+      )}
       </div>
     </SceneShell>
     </div>,
     document.body,
-  );
-}
-
-/**
- * A pane's scrolling box plus its "More below" strip (T-0564 attempt 2). The strip is its own
- * row UNDER the scroll box, never laid over it (the battle centre cue, T-0494): the ds cue
- * button (`MoreBelowCue` + `useMoreBelow`, the parts `MoreBelowAnchor` is built from) shows while
- * tiles sit below the fold, and the row keeps its height when the end is reached so nothing jumps.
- * The shell's zero-tall `sceneCue` anchor would float the cue over the tiles instead.
- * Mounted with its box, so the scroll listener follows the box across a hide / show of the window.
- */
-function CuedScroll({ cue, children }: { cue: boolean; children: ReactNode }) {
-  const box = useRef<HTMLDivElement>(null);
-  const [more, scrollOn] = useMoreBelow(box);
-  return (
-    <>
-      <div ref={box} className={styles.panelScroll}>
-        {children}
-      </div>
-      {cue ? (
-        <div className={styles.cueStrip}>
-          {more ? <MoreBelowCue onClick={scrollOn} /> : null}
-        </div>
-      ) : null}
-    </>
   );
 }
 

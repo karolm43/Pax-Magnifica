@@ -1,0 +1,24 @@
+/* The game screen's plate (Seats.module.css): the rail colour, soft corners, no frame, names in sentence case. */
+.panel {
+  min-width: 0;
+  padding: 12px 14px 14px;
+  border-radius: 10px;
+  background: var(--ds-rail);
+  color: var(--ds-ink);
+  font: 400 14px/1.4 var(--ds-font-text);
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 16px;
+  margin-bottom: 8px;
+  color: var(--ds-ink-lo);
+}
+
+.head h2 {
+  margin: 0;
+  font: 600 17px/1.3 var(--ds-font-text);
+  color: var(--ds-ink-hi);
+}
