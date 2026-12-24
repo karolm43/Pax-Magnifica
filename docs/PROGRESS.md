@@ -123,3 +123,12 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - Builder trial: Muse Ember 1.1, three attempts and a closing list. Attempt 1 miscounted presence with two tabs (found by the orchestrator). Attempt 2 could stall a game for good — a freeze refusal counted as "no legal move" left a bot seat stuck; fixed by giving the refusal its own 423 and stopping at the first answer. The last reviews (DeepSeek) found that an old, revoked link could still get one full view of the game; fixed in the closing list (two-phase socket revalidation), read line by line by the orchestrator, with no fourth review.
 - The backend needs a restart. The user has not tried it in the running game.
 - Next: T-0901.
+
+## 2026-12-24 - T-0877 + T-0878 big scenes, one hand, new technology screen
+
+- Result (`71d4beaf`, `31b437ab` for T-0877; `8063e5cb` for T-0878; merged into main as `656c6e29`): battle, invasion and production are one family of large scenes that reach the lower edge under the same top bar, with the same hand in the same size and place everywhere (folded at the start of a battle); production is a big screen with a shipyard backdrop for the tactical step and a granted production alike; quick landing was rebuilt; the top-bar command tokens fit and the ready-planet dials show the best and most numbers. The technology screen has the new look with the painted nebula backdrop and the same functions.
+- Files: mostly `frontend/src/domains/{battle,invasion,production,technology,game-shell}`, `ds/FullscreenWindow.module.css`, `BottomHandDock`, `TopBar`, `useDomPresence`, `src/core/strategy_cards/technology.py`, `docs/UI_DECISIONS.md`, `frontend/src/ds/STYLE.md`, `frontend/e2e/tactical-flow.e2e.ts`; tickets.
+- The look was accepted by the user on 2026-12-24 (rounds 1 to 4). Bugs fixed after that (Attempt 2): a hidden production scene could pay with planets from the hand, Xxcha's dial total left out the exhausted planets, the locked "End action now" lost its reason, and keyboard focus dropped on Hide, the return pill and reopen in production and technology.
+- QA: tsc and eslint clean, Vitest 4446 passed, build green, Playwright 7 specs — `tactical-flow` red once on a loaded machine and green alone; after the merge the two fx view suites and `src/styles` ran in main: 89 passed. Not run: the full pytest suite (end of step 4).
+- Backend restart needed (`src/core/strategy_cards/technology.py`).
+- Next: T-0901 and T-0897 are running, T-0904 waits for the user's verdict.
