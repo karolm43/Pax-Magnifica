@@ -1,7 +1,7 @@
 ---
 id: T-0899
 title: Teach greedy to value fights, home, votes, production and command tokens
-status: blocked
+status: open
 owner: builder
 scope: backend
 created: 2026-12-23
@@ -502,17 +502,12 @@ Attempt-4 QA (no edits during the runs):
 
 Skipped: arena, fuzz, whole bot games, full suite. Backend restart still needed.
 
-## Question
+### Attempt 5 - brief, user's yes of 2026-12-24
 
-Third round (Opus, Attempt 4): code review APPROVE, ponytail review CHANGES_REQUESTED with one point. By the night rule there is no
-fourth round without the user. The code stays uncommitted in the main checkout.
+One small round by Opus (`claude-agent/opus#high`) on the uncommitted code of Attempt 4; the user allowed it beyond the night limit.
 
-May Opus add one guard and one test, after which only the ponytail review and the ticket's `## QA` are run?
-
-- The point: `simulate.pass_open_windows` reads `state.players[pid]` for every id in `window.eligible`. `elimination.eliminate` removes a
-  player from `state.players` but not from a window that is already open. If a bot prices an agenda in that state, it hits a `KeyError` and
-  plays the default move instead of its best one; the game goes on.
-- Not reproduced. The code review read the same line and rates it a NIT, unreachable today.
-- The fix: skip ids that are no longer in `state.players`, as `reaction_window._people` does, plus a test with such an id.
-
-The orchestrator has not run the ticket's `## QA` for this attempt; 166 passed is the worker's own run.
+- `simulate.pass_open_windows` reads `state.players[pid]` for every id in `window.eligible`. An eliminated player leaves `state.players` but not a window
+  that is already open. Skip such ids, as `reaction_window._people` does, plus one test with such an id.
+- `docs/rules/R65.md` 65.8, home threat: the user confirmed on 2026-12-24 that the term counts only for the deciding seat, never for rivals. Replace
+  "ASSUMPTION (orchestrator decision, T-0899 rework 2)" there with "user decision 2026-12-24"; the reason stays.
+- Then only the ponytail review, the ticket's `## QA` once by the orchestrator, commit. Never stage T-0886 files with it.

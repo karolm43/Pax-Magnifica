@@ -1,7 +1,7 @@
 ---
 id: T-0886
 title: Reaction windows say what happened, what you can play and what follows if you pass
-status: blocked
+status: open
 owner: builder
 scope: mixed
 created: 2026-12-23
@@ -220,16 +220,14 @@ Temporary edit-tool reverts in my own files, then restored; the green run is the
 - Point 2, Offense branch off -> `test_fakty_trafienia_space_cannon_offense_naleza_do_celu` FAILED (`'p2' == 'p1'`).
 - Point 2, roller as the fallback -> `test_fakty_trafienia_neutralnych_przypisuje_mowca` FAILED (`'p2' == 'p3'`).
 
-## Question
+### Attempt 5 - brief, user's yes of 2026-12-24
 
-Blocked by the night rule of `QUEUE.md`: the third round (Opus) did not get both approvals. Code review APPROVE, ponytail review CHANGES_REQUESTED.
-The code stays uncommitted in the main checkout. The ticket's `## QA` has not been run by the orchestrator.
+One small round by Opus (`claude-agent/opus#high`) on the uncommitted code of Attempt 4; the user allowed it beyond the night limit.
 
-- Breaks this ticket: Ghost Squad (official and PAX). When the attacker commits to several planets, `window_facts` takes the first committed planet
-  (`reaction_pause.py:323-327`, `reactions_invasion.py:200-201`), which can belong to a third player; the Sabotage window then says the card was played there.
-- Incomplete, not false: Skilled Retreat (destination), Experimental Battlestation (dock), Exchange Program (both planets).
-  `docs/rules_tirules/C_action_cards.md:473-475` says that all targets are announced before Sabotage.
-- Test gap: the walk over all action cards never reaches the real choices of cards that need a combat or an invasion.
-
-May Opus do one more small round that fixes only the Ghost Squad sentence (with a test on a real landing on two planets), and do the full announced
-targets with the test gap go into a follow-up ticket?
+- Fault: when the attacker commits to several planets, `window_facts` (`src/core/reaction_pause.py:323-327`) takes the first of them
+  (`src/core/hooks/reactions_invasion.py:200-201`). It can belong to a third player, and the Sabotage window then says Ghost Squad (official and PAX) was
+  played there.
+- Fix: the facts name the landing planet only when exactly one planet was committed to; with several the sentence names the system.
+- Test: a real landing on two planets with different owners, Ghost Squad played by one of them, official and PAX.
+- Then both reviews, the ticket's `## QA` once by the orchestrator, commit. Never stage T-0899 files with it.
+- Not here: all announced targets and the gap in the walk over the cards are T-0901.
