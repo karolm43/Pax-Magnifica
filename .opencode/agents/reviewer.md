@@ -104,5 +104,7 @@ Start with a clear verdict line:
 - `VERDICT: CHANGES_REQUESTED`
 
 Then list findings grouped by severity (`BLOCKER`, `SHOULD_FIX`, `NIT`), each with `file:line` and a one-sentence reason.
+A real bug that is older than this change goes into its own group `OLDER_BUGS` (what happens, `file:line`, why it is older). It does not count
+for the verdict, unless the change makes it worse or cannot work without the fix.
 End with a short "Not checked" list for anything you could not verify. If the change
 is clean, output `VERDICT: APPROVE` and list what you inspected — do not invent findings.

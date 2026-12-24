@@ -94,6 +94,9 @@ Group findings by severity (skip empty groups):
 - **Should fix** (blocks commit: risky logic without a test, real slowness, duplication, AI slop / dead or over-engineered code that should be cut)
 - **Nice to have** (advisory: minor speed-ups or shorter forms)
 
+A real bug that is older than this change goes into its own group **Older bugs** after the others (what happens, `file:line`, why it is older). It
+does not count for the verdict, unless the change makes it worse or cannot work without the fix.
+
 Number findings sequentially across groups. Each finding uses all four parts:
 1. **Short title** (`file:line`)
    - **What this is:** ...
