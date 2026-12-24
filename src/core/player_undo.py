@@ -39,7 +39,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from src.core import bot_seat, hold_rewind
-from src.core.game_state import ControlType, GameState
+from src.core.game_state import GameState
 from src.core.messages import UNKNOWN_PLAYER_MESSAGE
 
 UNDO_LABEL_PREFIX = "player-undo"
@@ -168,7 +168,7 @@ def step_block_reason(
 
 def _is_bot_seat(state: GameState, player_id: str | None) -> bool:
     player = state.players.get(player_id) if player_id is not None else None
-    return player is not None and player.control_type is ControlType.BOT
+    return bot_seat.is_bot_seat(player)
 
 
 def _solo_crossing_reason(prev: GameState, step: Step, current: GameState) -> str | None:

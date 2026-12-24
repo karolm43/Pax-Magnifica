@@ -49,8 +49,14 @@ def exhaust_planets(state: GameState, player_id: str, planets: Iterable[str]) ->
                       ctx={"player": player_id, "planets": newly})
 
 
-def ready_planets(state: GameState, player_id: str, planets: Iterable[str]) -> None:
-    """Odświeża wskazane planety (zdejmuje je z listy wyczerpanych)."""
+def ready_planets(
+    state: GameState, player_id: str, planets: Iterable[str], *, announce: bool = True
+) -> None:
+    """Odświeża wskazane planety (zdejmuje je z listy wyczerpanych).
+
+    ``announce=False``: no ``COMPONENT_READIED`` event - for a simulated readying that must
+    not run WHEN hooks (the bot's agenda pricing, T-0903). Pseudo-planets still ready.
+    """
     player = _player(state, player_id)
     to_ready = set(planets)
     for planet in to_ready:
@@ -58,7 +64,7 @@ def ready_planets(state: GameState, player_id: str, planets: Iterable[str]) -> N
             ready_relic(state, player_id, relic_planets.relic_of(planet))
     newly = [p for p in player.exhausted_planets if p in to_ready]
     player.exhausted_planets = [p for p in player.exhausted_planets if p not in to_ready]
-    if newly:
+    if newly and announce:
         from src.core import triggers  # local: triggers imports hooks that import this module
         from src.core.game_events import GameEvent, Moment
 

@@ -47,7 +47,7 @@ from collections.abc import Sequence
 from random import Random
 from typing import Any
 
-from src.core import agenda_phase, agenda_tally, oceans, planet_stats
+from src.core import agenda_phase, agenda_tally, exhaust, oceans, planet_stats
 from src.core.actor import ActorError
 from src.core.game_state import AgendaStep, GameState
 from src.engine import evaluate, simulate
@@ -444,9 +444,9 @@ def _resolve_agendas(
             # Last agenda of the phase: planets ready again at the phase end, so
             # the spend costs nothing further. An Executive Order agenda is NOT
             # followed by a readying - its spends stay exhausted in full.
-            player.exhausted_planets = [
-                planet for planet in player.exhausted_planets if planet not in spent_planets
-            ]
+            # announce=False: a simulated readying must not fire COMPONENT_READIED -
+            # Checks and Balances would ready 3 more planets in the priced copy (T-0903).
+            exhaust.ready_planets(copy.state, owner, spent_planets, announce=False)
         elif number < last_agenda and earlier_agenda_share < 1.0 and exhausted_share > 0.0:
             credit = 0.0
             for planet_id in spent_planets:

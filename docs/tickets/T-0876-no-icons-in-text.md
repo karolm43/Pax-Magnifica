@@ -85,3 +85,12 @@ npm run build
 
 - Main menu, dev pages, `frontend/trailer/`, card texts from `assets/`, lore files.
 - New icons, new layout, and the windows T-0877, T-0866 and T-0878 rebuild (only their icons in text go here).
+
+### Orchestrator note at the start (2026-12-24)
+
+- Files with uncommitted designer work in the `ui-refactor` worktree are NOT edited here, so that merging `main` stays clean. Their icons in text are listed in
+  `## Result` and removed in T-0877 / T-0878: `domains/battle/{BattleFleet,BattleOverlay}.tsx`, `BottomHandDock/BottomHandDock.tsx`, `GameScreen/{ScreenMenu,TopBar}.tsx`,
+  `TacticalActionWindow/{TacticalActionPanel,TacticalActionWindow}.tsx`, `invasion/InvasionPanelBody.tsx`, `production/{IntegratedEconomy,ProductionOverlay,ProductionPanelBody}.tsx`,
+  `technology/TechnologyOverlay.tsx`, `ds/FullscreenWindow`, `pages/GameMapPage.tsx`, their CSS and `GameScreen/gameScreen.css`. If the guard hits one of them, it gets a temporary
+  exception that names the ticket.
+- `agendas.ts` has 33 emoji lines today, not 19 fields. The arrows of `describeActivity.tsx` moved; search for them.

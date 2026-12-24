@@ -24,6 +24,13 @@ there is a current instruction.
   When a ticket's prose and this file disagree about dependencies, this file wins.
 - **Screens judged 2026-12-24 (user)**: T-0877 and T-0878 are accepted with corrections. The corrections are `### Round 2` in the copies of the two tickets **in the worktree**;
   do not edit those two files in `main` before the merge. The first versions and Round 2 stay there until the user has looked again; then the remaining steps follow the order below.
+- **T-0877 judged again 2026-12-24 (user)**: Round 2 is liked; small corrections are `### Round 3` in the worktree copy, planet numbers = variant B. Its step 4 is dropped: reactions
+  move to the Decisions panel (`docs/plans/reaction-windows.md` section 2b). The director settles the open points there and writes the ticket before T-0901, T-0890 and T-0891 start.
+- **T-0878 judged again 2026-12-24 (user)**: small corrections, `### Round 3` in the worktree copy (symbols in a row instead of a number, techs counted apart, "Any colour" symbols instead
+  of the strip). Starts when the designer is done with Round 3 of T-0877.
+- **T-0877 accepted 2026-12-24 (user)**: Round 3 is liked, one small gap in the planet numbers is the last touch. Next for it: step 7 (tests), both reviews, QA, merge. Step 4 stays dropped.
+- **T-0904 goes early (user asked for it 2026-12-24)**: it starts as soon as the running designer rounds of T-0877 (tokens) and T-0878 (last touches, tests) are finished, in the
+  `ui-refactor` worktree on a commit of that state. It does not wait for the merge to `main`; still never beside another designer. T-0877 keeps to its tests, no more change of the flight files.
 - **Night of 2026-12-23 (user)**: the designer prepares T-0877 and then a first version of T-0878 in the worktree, not merged; the user judges both in
   the morning. T-0889 and everything after it waits for that yes. A ticket that fails two rework rounds gets one third round by Opus
   (`builder` on `claude-agent/opus#high`); if that fails too, it is `blocked` and the independent work goes on.
@@ -34,15 +41,15 @@ there is a current instruction.
 | Step | Builder | Designer |
 |---|---|---|
 | 1 | T-0881: done | - |
-| 2 | T-0885, T-0886, T-0887, T-0894, T-0896, T-0899, T-0902: done; now the full pytest of this step | after T-0902 is merged into the worktree: `### Round 2` of T-0877 and T-0878, only there, not merged |
+| 2 | T-0885, T-0886, T-0887, T-0894, T-0896, T-0899, T-0902: done; full pytest was red in 3 guards, T-0903 fixed them; second full run green (12742 passed) | after T-0902 is merged into the worktree: `### Round 2` and `### Round 3` of T-0877 and T-0878, only there, not merged |
 | 3 | T-0876, alone in `frontend/src`; T-0900 beside it; T-0901 after both | - |
 | 4 | T-0840, T-0888, T-0841, T-0884, T-0895, one after the other; T-0897 beside them once T-0840 and T-0900 are committed | T-0877 |
-| 5 | T-0889 as soon as T-0877 and T-0888 are committed; it goes before anything left of step 4 | T-0878 |
+| 5 | T-0889 as soon as T-0877 and T-0888 are committed; it goes before anything left of step 4 | T-0878, then T-0904 |
 | 6 | T-0890, T-0891, T-0892, T-0893 | T-0866 after T-0889, then T-0880, T-0882 |
 | 7 | T-0844; T-0830 step 3 after the long-games rule above is lifted | - |
 
 Friends play online only after T-0884, T-0895 and T-0844. The creator of a table keeps full host rights while the user is testing (user, 2026-12-23). Specs: `docs/plans/reaction-windows.md` (T-0885..T-0887, T-0890..T-0893),
-`docs/plans/promises-and-deals.md` (T-0888, T-0889, T-0866), `docs/plans/ui-refactor.md` (designer tickets), `docs/plans/online-beta.md` (T-0840, T-0841, T-0844, T-0884), `docs/plans/bot-architecture.md` (T-0896..T-0900).
+`docs/plans/promises-and-deals.md` (T-0888, T-0889, T-0866), `docs/plans/ui-refactor.md` (designer tickets), `docs/plans/online-beta.md` (T-0840, T-0841, T-0844, T-0884), `docs/plans/bot-architecture.md` (T-0896..T-0900), `docs/plans/battle-flight.md` (T-0904).
 
 ## Active Queue
 
@@ -58,6 +65,7 @@ Two tickets run side by side only when their files are disjoint.
 | T-0894 own quiet interface sounds, one sound per action; old synth and sound sets removed | builder | T-0881, T-0885 (parallel with T-0886, T-0887) | `assets/extra/sfx/ui/**`, `frontend/src/shared/audio/**`, `frontend/src/domains/battle/battleSound*`, `frontend/src/pages/DevSoundsPage*`, `frontend/src/ds/{overlays.tsx,buttonClass.ts}`, `GS/{StrategyPick,Wheel}*`, `frontend/src/domains/map/components/ActivationConfirm*`, `TechnologyOverlay.tsx`, `RelicRevealWatcher.tsx`, `councilMotion.tsx`, `AbilityPrompts.tsx` (sound calls only), `src/api/routers/audio.py`, `scripts/{ui_sounds,render_ui_sounds}.py` + tests | done (backend restart needed; the user has not heard it yet) |
 | T-0896 moves missing from the bot's list: votes, cargo, retreat, secondary after Perfect Synthesis; `greedy` tested on positions with an obvious move | builder | T-0885 (parallel with T-0886, T-0887, T-0894) | `src/engine/{legal,legal_tactical,legal_strategy}.py`, `src/core/strategic_action.py`, `tests/engine/{test_legal_choices,test_legal_windows}.py`, `+tests/engine/test_greedy_positions.py`, `tests/test_strategic_action.py` | done (backend restart needed) |
 | T-0902 Auto pays without waste (production, research, objectives); the technology view knows every symbol you have | builder | T-0899 (parallel with T-0886) | `docs/rules/R33.md`, `src/core/{payment,production,objective_payment}.py`, `src/core/strategy_cards/technology.py`, `+frontend/src/utils/pickPlanets*`, `frontend/src/domains/production/productionMath*`, `frontend/src/domains/technology/techModel*`, `tests/{test_production,test_objective_progress}.py`, `tests/factions/test_yin.py` | done (backend restart needed; the user has not looked at it yet) |
+| T-0903 three architecture guards red after step 2: bot seat, exhausted planets, Activity vocabulary | builder | T-0885, T-0887, T-0899 | `src/core/{bot_seat,player_undo,exhaust}.py`, `src/engine/algorithms/greedy.py`, `tests/{test_activity_contract,test_bot_seat}.py`, `tests/engine/test_greedy.py` | done (backend restart needed) |
 | T-0876 no icons, emoji or arrows in text, whole game + guard | builder | T-0886, T-0887, T-0894, T-0902; no other frontend ticket beside it | `frontend/src/**` (icons in text only), `src/core/offer_inputs.py`, `src/core/hooks/{card_labels,card_previews}.py`, `src/core/hooks/factions/ralnel.py` + their tests, `+frontend/src/styles/noPictograms.test.ts`, `frontend/src/ds/STYLE.md` | open |
 | T-0877 big scenes with the same hand: battle, invasion, large production, quick landing; reaction window; top bar with the best use of the planets (T-0883 merged) | designer | T-0876, T-0901 | `frontend/src/domains/{battle,invasion,production}/**` (look and layout), `BHD/**`, `TacticalActionWindow/**`, `GS/**`, `frontend/src/ds/FullscreenWindow*`, `frontend/e2e/**` selectors, `docs/UI_DECISIONS.md` (a), (h), `frontend/src/ds/STYLE.md` | open |
 | T-0899 `greedy` judges fights, an open home, votes, production and command tokens better; all positions of T-0896 pass | builder | T-0896 (parallel with T-0876; never beside T-0840) | `src/engine/{evaluate,simulate,compute}.py`, `src/engine/algorithms/greedy.py`, `assets/config/engine_config.json`, `docs/rules/R65.md`, `tests/engine/{test_greedy,test_greedy_positions,test_simulate}.py`, `tests/test_engine_evaluate.py` | done (backend restart needed) |
@@ -69,6 +77,7 @@ Two tickets run side by side only when their files are disjoint.
 | T-0841 finished-games history (server-written) + lobby panel | builder | T-0840, T-0888 (one builder at a time) | `src/api/accounts.py`, `+src/api/game_records.py`, `+src/api/routers/records.py`, `src/api/tables.py`, `+tests/test_game_records.py`, `+frontend/src/domains/account/HistoryPanel.tsx` (+ test), `frontend/src/pages/LobbyPage.tsx` | open |
 | T-0884 seven server gaps closed before friends play online | builder | T-0840, T-0841, T-0894 | `src/api/{accounts,app,bundle,seats,lobby_draft,__main__}.py`, `src/api/routers/{accounts,audio,game,tables}.py`, `scripts/serve_public.ps1`, `docs/ONLINE_HOSTING.md`, `frontend/src/pages/LobbyPage.tsx`, `frontend/src/domains/game-shell/components/SpectatorPill*` + tests | open |
 | T-0895 second code review: slow client, seat links after a kick, request size, table deleted at its start, test situations stay original | builder | T-0884 | `src/api/{connection_manager,context,commits,state_service,app,seats,bug_reports}.py`, `src/api/routers/{tables,network,lab,bug_report}.py`, `+tests/test_request_limits.py` + tests | open |
+| T-0904 battle flight: ships with mass, thrusters, formations, attack runs behind the centre column, war sun through a new wormhole; one version, the user judges it running | designer | T-0877 **merged** (it changes the same flight files), T-0878; before T-0866, never beside another designer | `frontend/src/domains/battle/{patrols,manoeuvres,flightMath,flightDirector,fleetEntry,battleSound}*`, `BattleFleet*`, `BattleVolley*`, `BattleOverlay.module.css`, entrance timing of the faction looks there, `docs/ANIMATIONS.md`, `assets/extra/sfx/battle/SOURCES.md` + tests | open |
 | T-0878 technology screen in the new style, same functions, painted backdrop | designer | T-0877; backdrop delivered: `assets/extra/tech1.jpeg` | `frontend/src/domains/technology/**` (look), `frontend/src/ds/STYLE.md`, `frontend/e2e/**` selectors | open |
 | T-0889 portrait menu (message, trade, promise, boost), promise cards and proposals on screen | builder | T-0877, T-0888 (parallel with T-0878) | `GS/{Seats,PlayerMenu}*`, `frontend/src/state/appStore.ts`, `TC/{TransactionModal,useTurnActions}*`, `BHD/BoostsButton.tsx` (open state), `frontend/src/domains/chat/**`, `frontend/src/domains/player/components/{PromiseCard,PlayerCardShared}/**`, `frontend/src/api/{boardQueries,useBoardEditor}.ts` and one new request file beside them, `+frontend/e2e/promises.e2e.ts` | open |
 | T-0866 transaction rebuilt: partner from portrait cards, give / get table with small real cards, promises with a text | designer | T-0878, T-0889 | `TC/{TransactionModal,TradingTable,transactionItems}*`, `BHD/HandCard*`, `CouncilWindow.tsx`, `strategy/cards/Trade.tsx`, `offers/TransactionOfferPrompt*`, `frontend/src/domains/cards/**`, look of `PromiseCard/**` and of proposals in `frontend/src/domains/chat/**`, `frontend/src/domains/tutorial/targets.ts`, `+frontend/e2e/trades.e2e.ts` | open |
@@ -85,6 +94,11 @@ Two tickets run side by side only when their files are disjoint.
 
 Ideas without a ticket: date - what - who asked.
 
+- 2026-12-24 - Technology window, data the backend does not send: Jol-Nar's Analytical (a prerequisite ignored for free is only a lowered `missing`, without a name) and the synergy
+  of the PAX Quantumcore for all four colours (only the breakthrough pair arrives, so the window names only that pair) - designer, T-0878 Round 2.
+- 2026-12-24 - Possible bug, official Checks and Balances "Against", needs a ticket and a check of the ruling (`C_agendas.md`): `_checks_ready` (`src/core/hooks/agendas_laws.py:223`)
+  answers every "planets readied" event, of any player and in any phase. After Executive Order its effect may wait until the next agenda phase, so a ready from
+  Diplomacy could set it off early. Read in the code only, not reproduced - reviews of T-0903.
 - 2026-12-24 - Leftovers of the T-0902 reviews, needs a ticket: five more pickers still pay largest first and can waste planets (`src/core/offer_inputs.py:789`, `:946`,
   `src/core/expeditions.py:156`, `src/engine/legal_strategy.py:346`, `legal_tactical.py:1239`; bot choices change, own engine tests), and `mixed_spend_plan`
   (`src/core/objective_progress.py:685`) ignores the surplus. With Psychoarchaeology the second research marks planets of the first one as not usable

@@ -37,6 +37,14 @@ def autonomous(player: PlayerState | None) -> bool:
     return player is not None and player.control_type is ControlType.BOT and player.bot_autonomy
 
 
+def is_bot_seat(player: PlayerState | None) -> bool:
+    """Is ``player`` a BOT seat at all, autonomous or passive (Undo crossing, T-0903)?
+
+    Broader than :func:`engine_decides`: says nothing about who answers, only who sits there.
+    """
+    return player is not None and player.control_type is ControlType.BOT
+
+
 def human_seat_count(state: GameState) -> int:
     """How many seats in ``state.players`` are human (RULES.md 54.13).
 
@@ -58,4 +66,4 @@ def apply_autonomy(state: GameState, autonomy: bool) -> None:
         player.bot_autonomy = autonomy and player.control_type is ControlType.BOT
 
 
-__all__ = ["apply_autonomy", "autonomous", "engine_decides", "human_seat_count"]
+__all__ = ["apply_autonomy", "autonomous", "engine_decides", "human_seat_count", "is_bot_seat"]

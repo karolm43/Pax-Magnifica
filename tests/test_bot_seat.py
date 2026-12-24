@@ -78,6 +78,12 @@ def test_engine_decides_only_for_a_passive_bot() -> None:
     assert bot_seat.autonomous(_player("p1", BOT)) is False
     assert bot_seat.autonomous(_player("p1", BOT, autonomy=True)) is True
 
+    # ``is_bot_seat`` (T-0903): a BOT seat either way - Undo crosses both kinds of bot moves.
+    assert bot_seat.is_bot_seat(None) is False
+    assert bot_seat.is_bot_seat(_player("p1", HUMAN)) is False
+    assert bot_seat.is_bot_seat(_player("p1", BOT)) is True
+    assert bot_seat.is_bot_seat(_player("p1", BOT, autonomy=True)) is True
+
 
 # --- Setup: the starting secret objective ------------------------------------------------------
 
