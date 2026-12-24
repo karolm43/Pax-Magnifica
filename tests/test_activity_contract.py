@@ -32,6 +32,12 @@ _DESCRIBE = (
     / "describeActivity.tsx"
 )
 
+# Retired actions: listed in ``ACTIVITY_ACTIONS`` (and with a headline case) but no longer
+# emitted by ``core/activity.py``. They stay listed because older saves hold such entries and
+# must still render as they are (``tests/test_reaction_prefs.py`` stores a ``reactions.quick``
+# entry); emitting one again, or dropping one from ``ACTIVITY_ACTIONS``, fails the guard.
+_RETIRED_ACTIONS: frozenset[str] = frozenset({"reactions.quick", "reactions.window"})
+
 # Explicit allow-list of recognised action positions the walk cannot classify, keyed by
 # ``(line, source expression)`` with a one-line reason. Empty today: every position resolves
 # to literals/families/locals or is the checked ``_parse`` tuple pass-through.
@@ -314,10 +320,17 @@ def test_activity_actions_match_what_the_module_emits() -> None:
     )
     assert emitted, "the AST walk collected no actions - did the action shapes change?"
     listed = set(ACTIVITY_ACTIONS)
-    assert emitted == listed, (
+    assert _RETIRED_ACTIONS <= listed, (
+        f"retired actions missing from ACTIVITY_ACTIONS: "
+        f"{sorted(_RETIRED_ACTIONS - listed)} (old saves may still hold them)"
+    )
+    assert not (_RETIRED_ACTIONS & emitted), (
+        f"retired action(s) emitted again: {sorted(_RETIRED_ACTIONS & emitted)}"
+    )
+    assert emitted == listed - _RETIRED_ACTIONS, (
         "ACTIVITY_ACTIONS drifted from src/core/activity.py: "
         f"emitted but not listed: {sorted(emitted - listed)}; "
-        f"listed but not emitted: {sorted(listed - emitted)}"
+        f"listed but not emitted: {sorted(listed - _RETIRED_ACTIONS - emitted)}"
     )
 
 

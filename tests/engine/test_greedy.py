@@ -994,6 +994,102 @@ def test_resolve_agendas_charges_executive_order_spends_in_full() -> None:
     assert adjustments.get("p2", 0.0) == 0.0
 
 
+def _last_agenda_copy(state: GameState, registry: StaticDataRegistry) -> simulate.Table:
+    """A voting table priced as the LAST agenda of the phase (number 2 of 2, T-0903)."""
+    assert state.agenda is not None
+    state.agenda.agenda_number = 2
+    _fill_controlled(state)
+    grid = HexGrid()
+    grid.place_system("101", "1")
+    grid.build_edges()
+    return simulate.Table(state=state, grid=grid, registry=registry, now=NOW)
+
+
+def _p1_planet(state: GameState, registry: StaticDataRegistry, influence: int) -> str:
+    return next(
+        planet
+        for planet, owner in state.systems["101"].planet_owners.items()
+        if owner == "p1" and planet_stats.influence_of(state, registry, planet) == influence
+    )
+
+
+def test_last_agenda_readies_only_the_vote_planet() -> None:
+    """T-0903: on the last agenda the spent planet readies in the priced copy (it readies at
+    the phase end anyway); a planet exhausted for another reason stays exhausted."""
+    from tests.engine.test_legal_choices import _voting_state
+
+    registry = StaticDataRegistry()
+    state = _voting_state(registry, {"p1": [1, 4, 6], "p2": [2], "p3": [5]}, p3_votes=True)
+    vote_planet = _p1_planet(state, registry, 4)
+    other = _p1_planet(state, registry, 1)
+    state.players["p1"].exhausted_planets = [other]
+    copy = _last_agenda_copy(state, registry)
+    copy.apply(act.AgendaVote(player_id="p1", outcome="p1", planets=[vote_planet]))
+    weights = evaluate.weights_from(registry.engine_config.bot.algorithm_params["greedy"])
+
+    resolved, _adj = greedy_module._resolve_agendas(
+        copy, weights, 0.25, number_before=2, last_agenda=2, votes_before={}
+    )
+
+    assert resolved
+    assert vote_planet not in copy.state.players["p1"].exhausted_planets
+    assert other in copy.state.players["p1"].exhausted_planets
+
+
+def test_last_agenda_readying_does_not_fire_checks_and_balances() -> None:
+    """T-0903: the simulated readying must not announce COMPONENT_READIED. With exactly 3
+    other planets exhausted, Checks and Balances (Against) would otherwise run its handler
+    at once in the priced copy and ready them too, flattering the vote."""
+    from src.core import active_effects
+    from src.core.game_events import Duration
+    from tests.engine.test_legal_choices import _voting_state
+
+    registry = StaticDataRegistry()
+    state = _voting_state(
+        registry, {"p1": [1, 2, 3, 4], "p2": [5], "p3": [6]}, p3_votes=True
+    )
+    vote_planet = _p1_planet(state, registry, 4)
+    others = [_p1_planet(state, registry, value) for value in (1, 2, 3)]
+    state.players["p1"].exhausted_planets = list(others)
+    active_effects.add_effect(state, "agendas:checks:against", Duration.PHASE, owner="p1")
+    copy = _last_agenda_copy(state, registry)
+    copy.apply(act.AgendaVote(player_id="p1", outcome="p1", planets=[vote_planet]))
+    weights = evaluate.weights_from(registry.engine_config.bot.algorithm_params["greedy"])
+
+    resolved, _adj = greedy_module._resolve_agendas(
+        copy, weights, 0.25, number_before=2, last_agenda=2, votes_before={}
+    )
+
+    assert resolved
+    assert vote_planet not in copy.state.players["p1"].exhausted_planets
+    assert set(copy.state.players["p1"].exhausted_planets) == set(others)
+    assert "agendas:checks:against" in {e.key for e in copy.state.active_effects}
+
+
+def test_last_agenda_readies_a_spent_triad() -> None:
+    """T-0903 (orchestrator decision): The Triad spent on the last vote is ready again in
+    the priced copy - the relic readies at the end of the agenda phase like a planet."""
+    from src.core import rules_hooks
+    from tests.engine.test_legal_choices import _voting_state
+
+    registry = StaticDataRegistry()
+    rules_hooks.all_hooks()  # registers The Triad as a pseudo-planet
+    rules_hooks.bind_registry(registry)
+    state = _voting_state(registry, {"p1": [2], "p2": [5], "p3": [6]}, p3_votes=True)
+    state.players["p1"].relics = ["thetriad"]
+    copy = _last_agenda_copy(state, registry)
+    copy.apply(act.AgendaVote(player_id="p1", outcome="p1", planets=["relic:thetriad"]))
+    assert "thetriad" in copy.state.players["p1"].exhausted_relics  # the vote spent it
+    weights = evaluate.weights_from(registry.engine_config.bot.algorithm_params["greedy"])
+
+    resolved, _adj = greedy_module._resolve_agendas(
+        copy, weights, 0.25, number_before=2, last_agenda=2, votes_before={}
+    )
+
+    assert resolved
+    assert "thetriad" not in copy.state.players["p1"].exhausted_relics
+
+
 def test_lookahead_keeps_an_executive_order_spend_exhausted() -> None:
     """The same rule through ``_lookahead``: with only exhaustion weighted, the deciding vote
     costs its planet's better value - no last-agenda free pass."""
