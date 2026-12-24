@@ -24,6 +24,7 @@ from src.core.hex_grid import HexGrid
 from src.core.hooks.technologies_actions import sling_relay_grant
 from src.core.registry import StaticDataRegistry
 from tests.rulings import ruling
+from tests.test_exploration import _settled
 from tests.test_technology import _specialty_planet
 
 
@@ -319,13 +320,13 @@ def test_kazda_karta_frontier_da_sie_rozstrzygnac_w_oknie_eksploracji(
         done = exploration.resolve(started, registry, option.id, param)
         if card_id == "mirage":
             # Mirage: zdobyta planeta jest od razu eksplorowana (talia cultural) - dokończ ją.
-            assert done.exploration is not None and done.exploration.current is not None
-            options = exploration.options_for(done, registry)
-            pick = next((o for o in options if o.enabled and o.id != "skip"), options[-1])
-            param = pick.params[0][0] if pick.params else None
-            done = exploration.resolve(done, registry, pick.id, param)
-        assert done.exploration is not None and done.exploration.current is None, card_id
-        closed = exploration.finish(done)
+            # T-0906: the pinned fragment card resolves itself in the settle of the same step.
+            done = _settled(done, registry)
+            assert len(done.exploration_outcomes) == 2
+        # T-0906: resolving the last card finishes the exploration itself; a pending
+        # production grant (Freelancers) leaves it open with nothing revealed.
+        assert done.exploration is None or done.exploration.current is None, card_id
+        closed = done if done.exploration is None else exploration.finish(done)
         assert closed.exploration is None, card_id
 
 
@@ -375,9 +376,14 @@ def test_scanlink_oferuje_eksploracje_planety_z_jednostkami_gracz_wybiera(
     offer = _only(state)
     assert not offer.mandatory and state.exploration is None  # nic nie dzieje się samo
     done = triggers.accept_offer(state, "p1", offer.id, {"planet": planet})
-    assert done.exploration is not None
-    current = done.exploration.current
-    assert planet in [*done.exploration.queue, current.planet if current else ""]
+    # T-0906: the accepted explore draws the card - revealed, or already self-resolved
+    # (the outcome entry for this planet proves the exploration either way).
+    assert done.exploration is not None or any(
+        e["planet"] == planet for e in done.exploration_outcomes
+    )
+    if done.exploration is not None:
+        current = done.exploration.current
+        assert planet in [*done.exploration.queue, current.planet if current else ""]
 
 
 def test_scanlink_nie_oferuje_bez_jednostek_na_planecie(registry: StaticDataRegistry) -> None:

@@ -22,6 +22,7 @@ from src.core.game_events import GameEvent, Moment
 from src.core.game_state import GameState
 from src.core.registry import StaticDataRegistry
 from tests.rulings import ruling
+from tests.test_exploration import _choice_card_id
 from tests.test_legendary_planets import _end_turn_offer, _pass_offer, _state
 from tests.test_legendary_planets import _grid as _grid  # noqa: F401 - autouse fixture
 from tests.test_legendary_planets import registry as registry  # noqa: F401 - module fixture
@@ -261,6 +262,8 @@ def test_maxis_explores_only_a_planet_nobody_controlled(
     planet = "mollprimus"
 
     free = _state(registry, owned=("faunus",))
+    # A card with a choice stays open; one with nothing to choose resolves itself (T-0906).
+    free.decks.exploration_deck["cultural"] = [_choice_card_id(registry, "cultural")]
     offer_id = _pass_offer(free)
     assert planet in [o["value"] for o in _offer_inputs(free, registry)[0]["options"]]  # type: ignore[attr-defined]
     done = triggers.accept_offer(free, "p1", offer_id, {"planet": planet})
@@ -268,6 +271,7 @@ def test_maxis_explores_only_a_planet_nobody_controlled(
     assert done.exploration is not None  # nobody controlled it: explored
 
     taken = _state(registry, owned=("faunus",))
+    taken.decks.exploration_deck["cultural"] = [_choice_card_id(registry, "cultural")]
     position = next(pos for pos in taken.systems if planet in _all_planets(taken, registry, pos))
     control.set_planet_control(taken, position, planet, "p2", registry)
     again = _pass_offer(taken)

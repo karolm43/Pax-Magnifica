@@ -31,6 +31,7 @@ from src.core.game_state import AgendaStep, GameState, Phase, PlayerState, Tacti
 from src.core.hooks import agendas_laws as official_laws
 from src.core.registry import StaticDataRegistry
 from tests.pax_kit import PaxCardCase, PaxRun, run_pax_case
+from tests.test_exploration import _choice_card_id
 from tests.test_pax_agendas_0 import (
     BoundRegistry,
     _against_owners,
@@ -1256,7 +1257,10 @@ def test_shared_research_for_explores_a_frontier_token_in_an_anomaly(
     registry: StaticDataRegistry, pax_registry: StaticDataRegistry
 ) -> None:
     def setup(state: GameState, reg: StaticDataRegistry) -> GameState:
-        return _anomaly_state(reg, "shared_research", _by_planet(_three_planets(reg)))
+        out = _anomaly_state(reg, "shared_research", _by_planet(_three_planets(reg)))
+        # A card with a choice stays open; one with nothing to choose resolves itself (T-0906).
+        out.decks.exploration_deck["frontier"] = [_choice_card_id(reg, "frontier")]
+        return out
 
     def expect_official(run: PaxRun) -> None:
         assert run.after.systems["102"].frontier_token  # the official card never explores

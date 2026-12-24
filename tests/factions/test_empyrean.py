@@ -36,6 +36,7 @@ from src.core.game_state import (
     AgendaStep,
     AgendaVote,
     GameState,
+    PendingOffer,
     Phase,
     PlayerState,
     SystemState,
@@ -52,6 +53,7 @@ from tests import boosts
 from tests.factions.completeness import missing_components
 from tests.pax_kit import bound_registry
 from tests.rulings import ruling
+from tests.test_exploration import _settled
 
 MECATOL, DARK, NEBULA, EMPTY, JORD, RIFT, TARMANN = "000", "101", "102", "103", "104", "105", "106"
 EMPTY2, LODOR, ALPHA = "201", "202", "203"
@@ -418,14 +420,40 @@ def test_multiverse_shift_frontier_i_eksploracja(registry: StaticDataRegistry) -
     assert {o["value"] for o in options} == {NEBULA, EMPTY2}
     assert all(o["meta"]["position"] == o["value"] for o in options)  # picked on the map
     state = triggers.accept_offer(state, "p1", offer.id, {"position": EMPTY2})  # not board order
-    ex = state.exploration
-    assert ex is not None and ex.position == EMPTY2 and ex.current is not None
-    assert ex.current.deck == "frontier" and not state.systems[EMPTY2].frontier_token
-    state = _resolve_frontier(state, registry)
-    ex = state.exploration  # the last token opens by itself (no choice left)
-    assert ex is not None and ex.position == NEBULA and ex.current is not None
-    state = _resolve_frontier(state, registry)
-    assert state.exploration is not None and state.exploration.frontier_queue == []
+    # T-0906: the picked fragment self-resolves (single keep option) and the last token
+    # opens by itself in the settle of that step.
+    assert not state.systems[EMPTY2].frontier_token
+    state = _settled(state, registry)
+    assert state.exploration is None
+    assert len(state.exploration_outcomes) == 2  # both frontier fragments explored
+
+
+@pytest.mark.parametrize("held", [False, True], ids=["resolved at once", "held by an offer"])
+def test_multiverse_shift_ends_with_the_game(registry: StaticDataRegistry, held: bool) -> None:
+    """T-0906: the relic of Dead World is Shard of the Throne and p1 wins; the second token stays.
+
+    Held by an offer, Dead World resolves (and p1 wins) inside the resume of the exploration."""
+    state = _state(registry)
+    state.players["p1"].victory_points = 9
+    for position, unit in ((NEBULA, "destroyer"), (EMPTY2, "cruiser")):
+        state.systems[position].space_units = {"p1": {unit: 1}}
+    state.decks.exploration_deck["frontier"] = ["dw", "urf1"]
+    state.decks.relic_deck, state.decks.relic_deck_seeded = ["shard"], True
+    empyrean.multiverse_shift(state, registry, "p1", {})
+    order = next(o for o in triggers.offers_for(state, "p1") if "frontier" in o.label.lower())
+    if held:
+        state.pending_offers.append(
+            PendingOffer(id="other", player_id="p1", hook_seq=0, event="turn", moment="after")
+        )
+    state = triggers.accept_offer(state, "p1", order.id, {"position": EMPTY2})
+    assert state.players["p1"].victory_points == (9 if held else 10)
+    state.pending_offers = []
+
+    state = _settled(state, registry)
+    assert state.winner_id == "p1" and state.players["p1"].relics == ["shard"]
+    assert [o["cardId"] for o in state.exploration_outcomes] == ["dw"]
+    assert state.systems[NEBULA].frontier_token
+    assert state.exploration is not None and state.exploration.frontier_queue == [NEBULA]
 
 
 @ruling("leaders:empyreanhero#unlock")

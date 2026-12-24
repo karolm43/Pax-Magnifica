@@ -648,8 +648,10 @@ def test_stellar_genesis_kladzie_avernus(registry: StaticDataRegistry) -> None:
     assert "avernus" in system.added_planets and system.planet_owners["avernus"] == "p1"
     assert "avernus" in state.players["p1"].controlled_planets
     assert "avernus" not in state.players["p1"].exhausted_planets
-    ex = state.exploration
-    assert ex is not None and ex.player_id == "p1"  # eksploracja Avernus (stellar-genesis 1)
+    # eksploracja Avernus (stellar-genesis 1) - otwarta albo już samo-rozstrzygnięta (T-0906)
+    assert (state.exploration is not None and state.exploration.player_id == "p1") or any(
+        e["planet"] == "avernus" for e in state.exploration_outcomes
+    )
 
 
 @ruling("breakthroughs:muaatbt#1")

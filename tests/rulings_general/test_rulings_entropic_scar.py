@@ -227,7 +227,7 @@ def test_gamma_wormhole_token_returns_from_scar(registry: StaticDataRegistry) ->
     state = _with_card(base, registry, "Gamma Wormhole", planet=LEMOX)
     done = exploration.resolve(state, registry, "place")
     assert done.systems["000"].wormhole_tokens == []
-    assert done.exploration is not None and done.exploration.log[-1]["fate"] == "purged"
+    assert done.exploration_outcomes[-1]["fate"] == "purged"
     # 4.4: karta i tak idzie do purge; 4.1: żeton nie leży na planszy (wrócił do puli).
     assert _card_id(registry, "Gamma Wormhole") in done.decks.purged
     assert not any(s.wormhole_tokens for s in done.systems.values())

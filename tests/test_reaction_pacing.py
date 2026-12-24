@@ -374,3 +374,188 @@ def test_solo_window_left_to_a_stuck_bot_ends(registry: StaticDataRegistry) -> N
     assert state.reaction_pause is not None and state.reaction_pause.passed == ["p1"]
     assert not reaction_pause.try_release(state, 100.0 + reaction_window.MAX_SECONDS - 1)[1]
     assert reaction_pause.try_release(state, 100.0 + reaction_window.MAX_SECONDS)[1]
+
+
+# --- reopened windows: the 6 s floor and the waiting owner (54.17, T-0906) ----------------------
+
+
+def test_reopened_close_moment_floor_over_many_seeds(registry: StaticDataRegistry) -> None:
+    """A reopened network window draws 6 s to today's maximum (combat 6-10, else 6-20) with
+    today's skew; the first-window draw is unchanged (some seeds still give under 6 s), and
+    the draw is identical with and without a waiting play (it reads only seed/key/seq)."""
+    from src.core.game_state import QueuedPlay
+
+    key = "3|agenda_revealed|after|{}"
+    for in_combat in (False, True):
+        low_seen = False
+        for seed in range(1, 301):
+            state = _agenda(registry, [])
+            state.rng_seed = seed * 7919
+            state.situation_seq = seed
+            if in_combat:
+                _combat(state)
+            first = reaction_window.close_moment(state, key)
+            reopened = reaction_window.close_moment(state, key, reopened=True)
+            low_seen = low_seen or first < 6.0
+            if in_combat:
+                assert 6.0 <= reopened <= reaction_window.COMBAT_MAX_SECONDS
+                assert 3.0 <= first <= reaction_window.COMBAT_MAX_SECONDS
+            else:
+                assert 6.0 <= reopened <= reaction_window.MAX_SECONDS
+                assert 4.0 <= first <= reaction_window.MAX_SECONDS
+            # A waiting play (or its absence) cannot move the draw either way.
+            state.queued_plays = [
+                QueuedPlay(player_id="p1", kind="action_card", item_id="lead_rider",
+                           window_key=key, event="agenda_revealed", moment="after", seq=1)
+            ]
+            assert reaction_window.close_moment(state, key, reopened=True) == reopened
+            assert reaction_window.close_moment(state, key) == first
+        assert low_seen  # the floor really raises draws that used to come out under 6 s
+
+
+def test_waiting_owner_not_auto_passed_but_declared_pass_means_keep(
+    registry: StaticDataRegistry,
+) -> None:
+    """54.17/T-0906: in a reopened window the human owner of the waiting play is not passed by
+    the engine (even with no other playable card) - except by their own declared pass or
+    "Skip all reactions". A bot owner keeps today's auto-pass."""
+    from src.core.game_state import QueuedPlay
+
+    state = _agenda(registry, [])
+    reaction_pause.sync(state, registry, now=100.0)
+    assert state.reaction_pause is not None
+    key = state.reaction_pause.key
+    # p1's only card is the queued (reserved) one: without the exemption it auto-passes.
+    state.queued_plays = [
+        QueuedPlay(player_id="p1", kind="action_card", item_id="lead_rider",
+                   window_key=key, event="agenda_revealed", moment="after", seq=1)
+    ]
+    assert "p1" not in reaction_window.auto_passers(
+        state, registry, ["p1"], window_key=key
+    )
+    skipped = state.clone()
+    skipped.players["p1"].private.auto_pass_reactions = True
+    assert "p1" in reaction_window.auto_passers(skipped, registry, ["p1"], window_key=key)
+    declared = reaction_prefs.update(
+        state.clone(), "p1", declare={"all": "always"}
+    )
+    assert "p1" in reaction_window.auto_passers(declared, registry, ["p1"], window_key=key)
+    bot = state.clone()
+    bot.players["p1"].control_type = ControlType.BOT
+    bot.players["p1"].bot_autonomy = True
+    assert "p1" in reaction_window.auto_passers(bot, registry, ["p1"], window_key=key)
+
+
+def test_solo_reopened_window_waits_for_the_waiting_owner(
+    registry: StaticDataRegistry,
+) -> None:
+    """Solo (54.17/T-0906): the reopened window stays open for the human owner of the waiting
+    play even when nobody holds another card - without the exemption `sync` would settle it
+    at once and resolve the play before the owner could answer."""
+    from src.core.game_state import QueuedPlay
+
+    state = _solo(_revealed(registry, [LAW, DIRECTIVE], {"p1": ["salvage"]}), autonomous=False)
+    state.decks.action_card_deck = ["lead_rider"]  # the public filter opens the window
+    reaction_pause.sync(state, registry, now=100.0)
+    assert state.reaction_pause is None  # first window: nobody can react, settles at once
+    key = state.reaction_pause_seen[0]  # the agenda-revealed window sync saw first
+    state.reaction_pause_seen = []
+    state.queued_plays = [
+        QueuedPlay(player_id="p1", kind="action_card", item_id="lead_rider",
+                   window_key=key, event="agenda_revealed", moment="after", seq=1)
+    ]
+    reaction_pause.sync(state, registry, now=200.0)
+    assert state.reaction_pause is not None  # stays open for the owner...
+    assert "p1" not in state.reaction_pause.passed  # ...who has not been passed for
+
+
+def test_old_save_without_reopen_fields_loads() -> None:
+    """T-0906 fields default: a save written before them loads with reopened=False/no marker,
+    and a new save round-trips the values."""
+    registry = StaticDataRegistry()
+    opened = _agenda(registry, ["salvage"])
+    reaction_pause.sync(opened, registry, now=100.0)
+    assert opened.reaction_pause is not None
+    raw = opened.model_dump()
+    assert raw["reaction_pause"] is not None
+    for field in ("reopened", "reopened_after_player_id", "reopened_after_card_id",
+                  "reopened_after_kind"):
+        raw["reaction_pause"].pop(field, None)
+    raw.pop("pending_window_reopen", None)
+    loaded = GameState.model_validate(raw)
+    assert loaded.pending_window_reopen is None
+    assert loaded.reaction_pause is not None and loaded.reaction_pause.reopened is False
+    assert loaded.reaction_pause.reopened_after_card_id is None
+    # Round-trip of the new fields.
+    opened.reaction_pause.reopened = True
+    opened.reaction_pause.reopened_after_card_id = "mb1"
+    again = GameState.model_validate(opened.model_dump())
+    assert again.reaction_pause is not None and again.reaction_pause.reopened_after_card_id == "mb1"
+
+
+def test_take_back_restores_the_secret_moment_after_shortening(
+    registry: StaticDataRegistry,
+) -> None:
+    """Attempt 2 (point 6): with an autonomous bot asked too, all-answered clicks shorten the
+    window to the 3 s floor. A take back makes the owner undecided again, so the window's
+    OWN secret moment comes back - More time extensions kept."""
+    from src.core import action_cards, queued_plays
+    from src.core import reaction_pause as rp
+
+    state = _revealed(
+        registry, [LAW, DIRECTIVE],
+        {"p1": ["lead_rider"], "p2": ["salvage"], "p3": ["salvage"]},
+    )
+    state.players["p3"].control_type = ControlType.BOT
+    state.players["p3"].bot_autonomy = True
+    rp.sync(state, registry, now=100.0)
+    assert state.reaction_pause is not None
+    key = state.reaction_pause.key
+    own_moment = reaction_window.close_moment(state, key)
+
+    state = rp.ask_for_time(state, "p2")  # More time: +10 s on the secret moment
+    queued, implemented = action_cards.play_action_card(
+        state, registry, "p1", "lead_rider",
+        {"outcome": "for", "tactical": 1, "fleet": 0, "strategic": 2},
+    )
+    assert implemented
+    state = rp.pass_pause(queued, "p2")  # every person has now answered (queue counts)
+    assert state.reaction_pause is not None
+    assert state.reaction_pause.closes_after == reaction_window.COMBAT_MIN_SECONDS  # shortened
+
+    state = queued_plays.take_back(state, "p1")
+    assert state.reaction_pause is not None
+    assert "p1" not in state.reaction_pause.answered  # undecided again
+    assert state.reaction_pause.closes_after == own_moment + reaction_window.WAIT_EXTENSION_SECONDS
+
+
+def test_undo_and_hold_rewind_keep_the_reopened_clock() -> None:
+    """Point 9: the reopened window's close moment is snapshot data - Undo/redo and the Hold
+    chain hand back the very same ``closes_after`` (recompute would drift with seqs)."""
+    from src.core.event_store import EventStore
+    from src.core.game_state import ReactionPause
+
+    pause = ReactionPause(
+        key="1|k", event="agenda_revealed", moment="after", label="Agenda",
+        opened_at=100.0, eligible=["p1"], closes_after=7.25, reopened=True,
+    )
+    store = EventStore(":memory:")
+    first = _state([], [])
+    first.reaction_pause = pause
+    seq1 = store.commit(first, "initial")
+    later = first.clone()
+    assert later.reaction_pause is not None
+    later.reaction_pause.closes_after = 17.25  # e.g. restored after a take back
+    seq2 = store.commit(later, "reaction-pause:pass:p1")
+
+    chain = store.recent_chain(2)
+    assert [seq for seq, _label, _s in chain] == [seq1, seq2]
+    first_pause = chain[0][2].reaction_pause
+    assert first_pause is not None and first_pause.closes_after == 7.25
+    undone = store.undo()
+    assert undone is not None and undone.reaction_pause is not None
+    assert undone.reaction_pause.closes_after == 7.25 and undone.reaction_pause.reopened
+    redone = store.redo()
+    assert redone is not None and redone.reaction_pause is not None
+    assert redone.reaction_pause.closes_after == 17.25
+    store.close()

@@ -7,6 +7,8 @@ half-filled state would lie about hand and deck sizes).
 
 from __future__ import annotations
 
+import json
+
 import pytest
 
 from src.core import strategic_action
@@ -237,5 +239,67 @@ def test_distant_suns_pair_is_only_the_explorers_view() -> None:
     assert after.exploration.current.card_id == "abandonedkeel2"
     assert after.decks.exploration_discard == {"industrial": ["abandonedkeel1"]}
 
+
+def test_reopened_pause_projection_hides_only_the_marker() -> None:
+    """T-0906 privacy on the projected state: whether a play waits, was kept or was taken back,
+    a third player sees the same thing - the pending-reopen marker and the queue are cleared,
+    while the PUBLIC reopen stamp (a play that resolved in the open) stays identical."""
+    from src.core.game_state import QueuedPlay, ReactionPause, WindowReopen
+
+    state = GameState(
+        seating_order=["p1", "p2", "p3"],
+        players={pid: PlayerState(player_id=pid) for pid in ("p1", "p2", "p3")},
+    )
+    state.reaction_pause = ReactionPause(
+        key="1|k", event="combat", moment="start", label="Start",
+        opened_at=100.0, eligible=["p1", "p2", "p3"],
+        reopened=True, reopened_after_player_id="p1",
+        reopened_after_card_id="mb1", reopened_after_kind="action_card",
+    )
+    state.pending_window_reopen = WindowReopen(
+        key="1|k", player_id="p1", card_id="mb1", kind="action_card"
+    )
+    state.queued_plays = [
+        QueuedPlay(player_id="p2", kind="action_card", item_id="s_retreat1",
+                   window_key="1|k", event="combat", moment="start", seq=7)
+    ]
+    third = project_strict(state, "p3")
+    assert third.pending_window_reopen is None
+    assert third.queued_plays == []  # p2's waiting play: not even a count
+    assert third.reaction_pause is not None and third.reaction_pause.reopened
+    assert third.reaction_pause.reopened_after_card_id == "mb1"
+
+    # The server state itself is untouched by projecting.
+    assert state.pending_window_reopen is not None and len(state.queued_plays) == 1
+    owner = project_strict(state, "p2")
+    assert [q.item_id for q in owner.queued_plays] == ["s_retreat1"]
+
+
+def test_exploration_outcomes_are_public_and_optional_in_old_saves() -> None:
+    """T-0906: a resolved exploration card is public, so the explorer, another player and an
+    observer read the same outcome - and nothing beyond it. A save from before the field loads
+    with an empty list."""
+    from src.core import save_migrations
+
+    state = _exploration_state(["abandonedkeel1", "abandonedkeel2"], card_id="abandonedkeel1")
+    outcome = {
+        "seq": 1, "cardId": "ds", "name": "Dyson Sphere", "deck": "cultural",
+        "planet": "tiamat", "position": "000", "player": "p1", "option": "attach",
+        "summary": "Attached to the planet.", "fate": "attached",
+    }
+    state.exploration_outcomes = [outcome]
+    state.exploration_outcome_seq = 1
+    for viewer in ("p1", "p2", None):
+        seen = project_strict(state, viewer)
+        assert seen.exploration_outcomes == [outcome]
+        assert seen.exploration_outcome_seq == 1
+    # The pair still being chosen from is not an outcome: the other player reads no card id.
+    assert "abandonedkeel" not in project_strict(state, "p2").model_dump_json()
+
+    old = json.loads(state.model_dump_json())
+    del old["exploration_outcomes"], old["exploration_outcome_seq"]
+    loaded = save_migrations.load_state(json.dumps(old), None)
+    assert loaded.exploration_outcomes == [] and loaded.exploration_outcome_seq == 0
+    assert project_strict(loaded, "p2").exploration_outcomes == []
 
 

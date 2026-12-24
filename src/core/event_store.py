@@ -14,7 +14,7 @@ from __future__ import annotations
 import sqlite3
 import threading
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -212,6 +212,47 @@ class EventStore:
                 self._conn.rollback()
                 raise
             return True
+
+    def amend_matching(
+        self, change: Callable[[GameState], GameState], *, holding: str
+    ) -> int:
+        """Rewrites in place EVERY snapshot that ``change`` alters (T-0906 attempt 3).
+
+        One transaction over the whole line, the redo steps included: all of it or nothing.
+        Only ``state_json`` is written - ``seq``, label, author, ``created_at``, the Activity
+        entry and the pointer stay. ``change`` returns the SAME object for a snapshot it
+        leaves alone. ``holding`` names a list of ``GameState`` that is not empty in every
+        affected snapshot; SQLite skips the others, so a long history is not parsed here.
+
+        Returns the number of rewritten snapshots.
+        """
+        with self._lock:
+            rewritten = 0
+            try:
+                rows = self._conn.execute(
+                    "SELECT seq, state_json, schema_version FROM snapshots"
+                    " WHERE json_array_length(state_json, ?) > 0 ORDER BY seq ASC",
+                    (f"$.{holding}",),
+                ).fetchall()
+                for row in rows:
+                    state = self._parse(row["state_json"], row["schema_version"])
+                    amended = change(state)
+                    if amended is state:
+                        continue
+                    self._conn.execute(
+                        "UPDATE snapshots SET state_json = ?, schema_version = ? WHERE seq = ?",
+                        (
+                            amended.model_dump_json(),
+                            save_migrations.CURRENT_SAVE_VERSION,
+                            int(row["seq"]),
+                        ),
+                    )
+                    rewritten += 1
+                self._conn.commit()
+            except BaseException:
+                self._conn.rollback()
+                raise
+            return rewritten
 
     def current(self) -> GameState | None:
         """Zwraca stan na bieżącej pozycji wskaźnika (lub None, gdy pusty)."""

@@ -1018,8 +1018,10 @@ def test_preservation_against_explores_one_system(pax_registry: StaticDataRegist
         state = _answer_all_single(
             agenda_phase.confirm_outcome(state, pax_registry, "p2"), pax_registry
         )
-    assert state.exploration is not None
-    assert state.exploration.player_id == "p2"
+    # T-0906: p2's exploration opened - still open, or already self-resolved for p2.
+    assert (state.exploration is not None and state.exploration.player_id == "p2") or any(
+        e["player"] == "p2" for e in state.exploration_outcomes
+    )
 
 
 # =========================================================================================
@@ -1316,6 +1318,11 @@ def test_preservation_charges_for_exploring_industrial_and_cultural_planets(
         state.decks.agenda_laws[SITES] = "for"
         assert exploration.exploration_cost(state, pax_registry, "p1", industrial) == 1
         assert exploration.exploration_cost(state, pax_registry, "p1", cultural) == 2
+        # Choice cards on the industrial deck top (T-0906): drawn cards stay revealed for
+        # the assertions below instead of self-resolving.
+        from tests.test_exploration import _choice_card_id
+
+        state.decks.exploration_deck["industrial"] = [_choice_card_id(pax_registry, "industrial")]
 
         # ACCEPT: the player pays the influence and the planet is queued for exploration.
         accepted = state.clone()
@@ -1368,6 +1375,12 @@ def test_preservation_paid_planet_pauses_the_rest_of_the_exploration(
     state.players["p1"].trade_goods = 5  # influence for BOTH paid planets (the second too)
     with bound_registry(pax_registry):
         state.decks.agenda_laws[SITES] = "for"
+        from tests.test_exploration import _choice_card_id
+
+        state.decks.exploration_deck["industrial"] = [_choice_card_id(pax_registry, "industrial")]
+        # Core Mine stays revealed (mech clause enabled next to the skip) with a mech here.
+        state.systems["115"].planet_units = {hazardous: {"p1": {"mech": 1}}}
+        state.decks.exploration_deck["hazardous"] = ["cm1"]
         exploration.start_exploration(
             state, pax_registry, "p1", "113", [industrial, hazardous], positions=systems
         )

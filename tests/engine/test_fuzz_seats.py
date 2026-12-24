@@ -59,11 +59,14 @@ def test_without_seats_keeps_todays_moves(
     )
 
     assert result.failure is None, result.failure
-    assert result.steps == 95
+    # T-0906 moved this pin (95 steps before): the relic fragment p1 explores on Lodor has nothing
+    # to choose, so moves 22-23 of the old log (``exploration_resolve`` "keep" and
+    # ``exploration_finish``) happen by themselves and the random policy goes on from there.
+    assert result.steps == 101
     assert len(log) == result.steps
     assert (
         hashlib.sha256("\n".join(log).encode()).hexdigest()
-        == "32a2de8b6b1b1ca78b8afb77a9a246fbc343b7e4bf6c003f34a36bb526ae2b3d"
+        == "11b3a7a38360fe53185408bfd5dbc1d4705b36f910d32c26f1208dbe4387ebda"
     )
 
 

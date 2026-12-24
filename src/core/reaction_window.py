@@ -37,6 +37,10 @@ MIN_SECONDS = 4.0
 MAX_SECONDS = 20.0
 COMBAT_MIN_SECONDS = 3.0
 COMBAT_MAX_SECONDS = 10.0
+# A network window that reopens after a play resolved in it (54.17, T-0906): the draw
+# starts at 6 s instead of the floor above, same skew and maximum. Depends only on the
+# public fact that the window reopened, never on hands or waiting plays.
+REOPENED_MIN_SECONDS = 6.0
 
 
 class TimedWindow(Protocol):
@@ -57,24 +61,32 @@ def unlimited(state: GameState) -> bool:
     return bot_seat.human_seat_count(state) < 2
 
 
-def close_moment(state: GameState, key: str) -> float:
+def close_moment(state: GameState, key: str, *, reopened: bool = False) -> float:
     """When (s after opening) the network window ``key`` closes: secret, skewed early.
 
     Drawn from the seed, the window key and the public move counter only, so the hands cannot
     influence it and Undo or a replay gives the same window. No dice counter is used.
+    ``reopened`` (54.17, T-0906) raises only the floor to ``REOPENED_MIN_SECONDS`` - the same
+    public ``u`` with the same skew and maximum, so a reopened window lasts the same whether
+    or not a play is waiting in it.
     """
     digest = hashlib.sha256(
         f"{state.rng_seed}|{key}|{state.situation_seq}".encode()
     ).digest()
     fraction = int.from_bytes(digest[:8], "big") / 2**64
+    floor = REOPENED_MIN_SECONDS if reopened else None
     if state.active_combat is not None:
-        moment = COMBAT_MIN_SECONDS + (COMBAT_MAX_SECONDS - COMBAT_MIN_SECONDS) * fraction**2.5
+        low = floor if floor is not None else COMBAT_MIN_SECONDS
+        moment = low + (COMBAT_MAX_SECONDS - low) * fraction**2.5
     else:
-        moment = MIN_SECONDS + (MAX_SECONDS - MIN_SECONDS) * fraction**3
+        low = floor if floor is not None else MIN_SECONDS
+        moment = low + (MAX_SECONDS - low) * fraction**3
     return round(float(moment), 2)
 
 
-def start_clock(state: GameState, window: TimedWindow, key: str) -> None:
+def start_clock(
+    state: GameState, window: TimedWindow, key: str, *, reopened: bool = False
+) -> None:
     """Sets the times of a window that has just opened (MUTATES ``state`` and ``window``)."""
     window.seconds = COMBAT_MAX_SECONDS if state.active_combat is not None else MAX_SECONDS
     window.closes_after = None
@@ -82,7 +94,7 @@ def start_clock(state: GameState, window: TimedWindow, key: str) -> None:
         return
     if state.rng_seed == 0:
         state.rng_seed = secrets.randbelow(2**31 - 1) + 1  # lazy seed, as ``dice.next_rng``
-    window.closes_after = close_moment(state, key)
+    window.closes_after = close_moment(state, key, reopened=reopened)
 
 
 def ends_at(state: GameState, window: TimedWindow) -> float | None:
@@ -228,6 +240,30 @@ def skips_automatically(
     return involved is not None and reaction_prefs.skips_uninvolved(state, player_id, involved)
 
 
+def _waiting_owner_exempt(
+    state: GameState, player_id: str, category: str | None, window_key: str | None
+) -> bool:
+    """A human owner of a waiting play for ``window_key`` is asked again when it reopens (54.17).
+
+    Exempt from the engine's auto-pass (no other card, "only when involved", ...) except by
+    their OWN declared pass in this category or "Skip all reactions" - either means Keep.
+    Bots keep today's behaviour (an autonomous bot answers, a passive one is passed).
+    Whether somebody is exempt is private like every auto-pass reason.
+    """
+    if window_key is None:
+        return False
+    player = state.players.get(player_id)
+    if player is None or player.control_type is not ControlType.HUMAN:
+        return False
+    if player.private.auto_pass_reactions or reaction_prefs.declares_pass(
+        state, player_id, category
+    ):
+        return False
+    return any(
+        q.player_id == player_id and q.window_key == window_key for q in state.queued_plays
+    )
+
+
 def auto_passers(
     state: GameState,
     registry: StaticDataRegistry,
@@ -235,19 +271,25 @@ def auto_passers(
     *,
     category: str | None = None,
     involved: Iterable[str] | None = None,
+    window_key: str | None = None,
 ) -> list[str]:
     """Uprawnieni, za których silnik pasuje od razu (stan z JUŻ otwartym oknem).
 
     Kolejność jak w ``eligible``. Wynik zależy od treści rąk, dlatego trafia wyłącznie do
     prywatnej listy pasów - na zewnątrz okno wygląda identycznie (:func:`close_moment`).
+    ``window_key`` (a reopening protective pause, 54.17/T-0906): a human owner of a play
+    still waiting for that window is not auto-passed - see :func:`_waiting_owner_exempt`.
     """
     concerned = list(involved) if involved is not None else None
     return [
         pid
         for pid in eligible
-        if skips_automatically(state, pid, category, concerned)
-        or not has_playable_reaction(
-            state, registry, pid, reaction_prefs.skipped_moments(state, pid, category)
+        if not _waiting_owner_exempt(state, pid, category, window_key)
+        and (
+            skips_automatically(state, pid, category, concerned)
+            or not has_playable_reaction(
+                state, registry, pid, reaction_prefs.skipped_moments(state, pid, category)
+            )
         )
     ]
 
@@ -296,6 +338,27 @@ def settles_now(state: GameState, window: TimedWindow) -> bool:
         return True
     _shorten_to_floor(window)
     return False
+
+
+def restore_close_moment(
+    state: GameState, window: TimedWindow, key: str, *, reopened: bool
+) -> None:
+    """Bring back the window's own secret close moment after a take back (54.11/54.17, T-0906).
+
+    ``_shorten_to_floor`` may have pulled the close to the 3 s floor while everybody had
+    answered (an autonomous bot still asked). When a take back makes a person undecided
+    again, that floor no longer applies: the moment is the window's own draw - the same
+    ``close_moment`` inputs (seed, key, public ``situation_seq``) - plus every "More time"
+    extension already granted. MUTATES ``window``; a no-op without a clock or when the
+    restored moment is not later than the current one.
+    """
+    if unlimited(state) or window.closes_after is None:
+        return
+    restored = close_moment(state, key, reopened=reopened) + WAIT_EXTENSION_SECONDS * len(
+        window.extended_by
+    )
+    if restored > float(window.closes_after):
+        window.closes_after = restored
 
 
 def answer(window: TimedWindow, player_id: str) -> None:

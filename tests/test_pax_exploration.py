@@ -28,6 +28,7 @@ from src.core.game_state import (
 from src.core.hex_grid import HexGrid
 from src.core.hooks.factions import xxcha
 from src.core.registry import StaticDataRegistry
+from tests.test_exploration import _choice_card_id
 from tests.test_pax_ruling_coverage import pax_ruling
 
 _TILE = "107"
@@ -168,8 +169,7 @@ def test_instant_card_goes_to_discard_even_when_it_changes_nothing(
     skipped = exploration.resolve(_with_card(_state(), pax, "frln1", _CULT), pax, "skip")
     assert skipped.production_grant is None
     assert skipped.decks.exploration_discard["cultural"] == ["frln1"]
-    assert skipped.exploration is not None
-    assert skipped.exploration.log[-1]["fate"] == "discarded"
+    assert skipped.exploration_outcomes[-1]["fate"] == "discarded"  # T-0906: self-finished
     assert "frln1" not in str(skipped.planet_attachments.values())
 
     # Abandoned Warehouses at the commodity cap (the industrial gain is 0): still discarded.
@@ -180,8 +180,7 @@ def test_instant_card_goes_to_discard_even_when_it_changes_nothing(
     done = exploration.resolve(_with_card(state, pax, "aw1", _IND), pax, "resolve")
     assert done.players["p1"].commodities == 2
     assert done.decks.exploration_discard["industrial"] == ["aw1"]
-    assert done.exploration is not None
-    assert done.exploration.log[-1]["fate"] == "discarded"
+    assert done.exploration_outcomes[-1]["fate"] == "discarded"
 
 
 # -------------------------------------------------------------------------- Abandoned Warehouses
@@ -223,8 +222,7 @@ def test_warehouse_trade_good_and_conversion_come_before_the_industrial_gain(
     # Convert first (2 -> 1 commodity, TG +2 total), then +2 industrial capped at 2: the
     # converted slot is refilled. Industrial-first would end at 1 commodity.
     assert (converted.players["p1"].commodities, converted.players["p1"].trade_goods) == (2, 2)
-    assert converted.exploration is not None
-    assert "converted 1 commodity" in converted.exploration.log[-1]["summary"]
+    assert "converted 1 commodity" in converted.exploration_outcomes[-1]["summary"]
 
 
 @pax_ruling("C_exploration_cards/abandoned-warehouses/3")
@@ -271,6 +269,8 @@ def test_peace_accords_may_take_a_demilitarized_planet(pax: StaticDataRegistry) 
         },
     )
     state.planet_attachments[free] = ["dmz"]
+    # The planet is explored too: a card with a choice stays open instead of attaching itself.
+    state.decks.exploration_deck["industrial"] = [_choice_card_id(pax, "industrial")]
     assert ("102", free) in xxcha.peace_targets(state, "p1")
     xxcha.peace_accords(state, "p1", {"params": {"planet": f"102|{free}"}})
     assert state.systems["102"].planet_owners[free] == "p1"

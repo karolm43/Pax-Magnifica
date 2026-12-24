@@ -539,13 +539,12 @@ def test_swords_to_plowshares_explores_planets_in_several_systems(
         ]
 
     def expect_pax(run: PaxRun) -> None:
-        ex = run.after.exploration
-        assert ex is not None
-        assert len(ex.log) == 2, "both queued planets were explored"
-        assert {entry["planet"] for entry in ex.log} == set(p1_planets(run.after, "p1"))
-        assert {ex.planet_positions[p] for p in p1_planets(run.after, "p1")} == {
-            "101", "202"
-        }
+        # T-0906: both cards explored by themselves - the window finished, the outcomes and
+        # positions recorded on them carry what the log used to prove here.
+        outcomes = run.after.exploration_outcomes
+        assert len(outcomes) == 2, "both queued planets were explored"
+        assert {entry["planet"] for entry in outcomes} == set(p1_planets(run.after, "p1"))
+        assert {entry["position"] for entry in outcomes} == {"101", "202"}
         # Mercenary Outfit placed 1 infantry on each explored planet (Swords left 1 of 2).
         for planet in p1_planets(run.after, "p1"):
             system = next(s for s in run.after.systems.values() if planet in s.planet_owners)
@@ -558,12 +557,12 @@ def test_swords_to_plowshares_explores_planets_in_several_systems(
             act=_resolve(_for_votes, _explore_everything),
             expect_official=lambda run: _assert_no_exploration(run),
             expect_pax=expect_pax,
-            outcome=lambda run: bool(run.after.exploration and run.after.exploration.log),
+            outcome=lambda run: bool(run.after.exploration_outcomes),
         ),
         official=registry,
         pax=pax_registry,
     )
-    assert result.pax.after.exploration is not None
+    assert result.pax.after.exploration_outcomes
 
 
 def _setup_plowshares_against(state: GameState, registry: StaticDataRegistry) -> GameState:

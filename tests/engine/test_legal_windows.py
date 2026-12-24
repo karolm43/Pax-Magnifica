@@ -231,13 +231,14 @@ def test_research_offer_gain_mode_picks_available_tech() -> None:
 
 
 def test_research_payloads_pay_with_planets_then_trade_goods() -> None:
-    """Bot bada technologię kartą Technology: zapłata planetami od najcenniejszej, reszta TG."""
+    """Bot bada technologię kartą Technology: zapłata planetami (centralny ``pick_payment``:
+    najmniejsza strata, identyfikatory rosnąco - T-0902), reszta TG."""
     from src.engine.legal import research_payloads
 
     tree = [{"id": "nm", "status": "available"}, {"id": "gd", "status": "locked"}]
     options = {"tree": tree, "cost": 4, "planets": {"a": 1, "b": 2}, "trade_goods": 2,
                "trade_good_value": 1}
-    assert research_payloads(options) == [{"tech": "nm", "planets": ["b", "a"], "trade_goods": 1}]
+    assert research_payloads(options) == [{"tech": "nm", "planets": ["a", "b"], "trade_goods": 1}]
     assert research_payloads({**options, "trade_goods": 0}) == []  # nie stać
     assert research_payloads({**options, "cost": 0}) == [{"tech": "nm"}]  # primary za darmo
 
@@ -1075,7 +1076,11 @@ def test_preservation_of_historical_sites_paid_exploration_has_a_bot_answer() ->
     assert action.params == {"explore": "yes"}
     assert not after.pending_offers
     assert "accoen" in after.players["p1"].exhausted_planets  # the influence was paid
-    assert after.exploration is not None  # the bot's answer really explores the planet
+    # The bot's answer really explores the planet (T-0906: a no-choice card may already
+    # have resolved and finished the window - its outcome entry proves the exploration).
+    assert after.exploration is not None or any(
+        e["planet"] == "accoen" for e in after.exploration_outcomes
+    )
 
 
 def test_pax_speaker_planet_tie_offer_has_a_bot_answer() -> None:

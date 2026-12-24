@@ -802,6 +802,20 @@ def _drop_queued_pause_key(state: GameState, held: HeldPlay) -> None:
         # Attempt 4/fix 4: remember WHICH window was just released so the drain opens its
         # post-effect pause before resolving entries from newer windows.
         state.released_hold_window_key = key
+        # T-0906: the post-effect pause is a reopening after this public play (the waiting
+        # Sabotage, when one resolved the hold, else the held card itself).
+        from src.core.game_state import WindowReopen  # local: this module stacks over game_state
+        from src.core.queued_plays import (
+            ACTION_CARD,  # local: avoid the import cycle at module load
+        )
+
+        source = held.counter or held
+        state.pending_window_reopen = WindowReopen(
+            key=key,
+            player_id=source.player_id,
+            card_id=source.card_id,
+            kind=ACTION_CARD,
+        )
 
 
 def resolve(

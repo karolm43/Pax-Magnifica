@@ -1019,6 +1019,84 @@ def test_explore_resolve_names_card_and_summary() -> None:
     assert (entry.subject, entry.detail, entry.actor_id) == ("c1", "Gained 1 TG.", "p1")
 
 
+def _outcome(seq: int, card: str, planet: str = "lodor", summary: str = "Attached.") -> dict:  # type: ignore[type-arg]
+    return {
+        "seq": seq, "player": "p1", "position": "101", "planet": planet,
+        "deck": "cultural", "cardId": card, "name": card, "option": "attach",
+        "summary": summary, "fate": "attached",
+    }
+
+
+def test_self_resolved_exploration_card_leaves_feed_facts() -> None:
+    """T-0906 attempt 2: a card that drew, resolved and finished in ONE commit leaves no
+    ``exploration`` for the feed - the GameState-level outcomes carry the same facts the
+    manual flow produced (card revealed, planet, result), for draw and resolve labels."""
+    before = _state()
+    after = _state()
+    after.exploration_outcomes = [_outcome(1, "ds")]
+    after.exploration_outcome_seq = 1
+
+    drawn = derive_activity("exploration:draw:lodor", before, after)
+    assert drawn is not None
+    assert (drawn.subject, drawn.detail, drawn.actor_id) == ("ds", "lodor", "p1")
+    named = [(f.type, f.value) for f in drawn.facts if f.type in ("explore_card", "card_revealed")]
+    assert named == [("explore_card", "ds"), ("card_revealed", "ds")]
+    revealed = next(f for f in drawn.facts if f.type == "card_revealed")
+    assert revealed.planet == "lodor" and revealed.position == "101"
+
+    resolved = derive_activity("exploration:resolve:x", before, after)
+    assert resolved is not None
+    assert (resolved.subject, resolved.detail, resolved.actor_id) == ("ds", "Attached.", "p1")
+
+
+def test_self_resolved_frontier_card_names_frontier() -> None:
+    """A frontier card (no planet) reads as "frontier" in the draw headline, as before."""
+    before = _state()
+    after = _state()
+    after.exploration_outcomes = [_outcome(1, "ion", planet="", summary="Ion Storm placed.")]
+    after.exploration_outcome_seq = 1
+    drawn = derive_activity("exploration:draw:frontier", before, after)
+    assert drawn is not None
+    assert (drawn.subject, drawn.detail) == ("ion", "frontier")
+
+
+def test_several_self_resolved_cards_each_get_their_facts() -> None:
+    """Several cards in one commit each get their reveal facts; the headline names the last."""
+    before = _state()
+    after = _state()
+    after.exploration_outcomes = [
+        _outcome(1, "c1"), _outcome(2, "c2", planet="meer", summary="Gained 1 TG.")
+    ]
+    after.exploration_outcome_seq = 2
+    entry = derive_activity("exploration:resolve:x", before, after)
+    assert entry is not None
+    named = [(f.type, f.value) for f in entry.facts if f.type in ("explore_card", "card_revealed")]
+    assert named == [
+        ("explore_card", "c1"), ("card_revealed", "c1"),
+        ("explore_card", "c2"), ("card_revealed", "c2"),
+    ]
+    assert (entry.subject, entry.detail) == ("c2", "Gained 1 TG.")
+
+
+def test_manual_resolve_does_not_repeat_the_reveal_facts() -> None:
+    """The manual flow revealed the card at draw time (before-state ``current``) - the resolve
+    commit must not emit the reveal facts a second time from the outcome entry."""
+    from src.core.game_state import ExplorationState, ExploreCurrent
+
+    before = _state()
+    before.exploration = ExplorationState(
+        player_id="p1", position="101",
+        current=ExploreCurrent(planet="lodor", deck="cultural", card_id="ds"),
+    )
+    after = _state()
+    after.exploration_outcomes = [_outcome(1, "ds")]
+    after.exploration_outcome_seq = 1
+    entry = derive_activity("exploration:resolve:x", before, after)
+    assert entry is not None
+    assert not [f for f in entry.facts if f.type in ("explore_card", "card_revealed")]
+    assert (entry.subject, entry.detail, entry.actor_id) == ("ds", "Attached.", "p1")
+
+
 def test_resource_unit_and_table_facts_from_diff() -> None:
     from src.core.game_state import SystemState
 

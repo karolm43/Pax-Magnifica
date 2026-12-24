@@ -693,7 +693,9 @@ def test_only_the_controller_explores(registry: StaticDataRegistry) -> None:
     landed = invasion.commit_ground_forces(landed, registry, {_CULT: {"infantry": 1}})
     invasion._establish_control(landed, registry)
     assert landed.systems["000"].planet_owners[_CULT] == "p1"
-    assert landed.exploration is not None and landed.exploration.player_id == "p1"
+    assert (landed.exploration is not None and landed.exploration.player_id == "p1") or any(
+        e["player"] == "p1" for e in landed.exploration_outcomes
+    )
 
 
 @ruling("R_coexistence/notes/19")

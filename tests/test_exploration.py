@@ -4,7 +4,15 @@ from __future__ import annotations
 
 import pytest
 
-from src.core import exploration, invasion, production, rules_hooks, tactical, variants
+from src.core import (
+    exploration,
+    invasion,
+    production,
+    rules_hooks,
+    step_settle,
+    tactical,
+    variants,
+)
 from src.core.components import ComponentCategory, ExplorationDef
 from src.core.game_state import (
     ExplorationState,
@@ -12,8 +20,10 @@ from src.core.game_state import (
     GameState,
     Phase,
     PlayerState,
+    ProductionGrant,
     SystemState,
     TacticalStep,
+    WindowType,
 )
 from src.core.hex_grid import HexGrid
 from src.core.planet_stats import (
@@ -105,6 +115,11 @@ def _state(
     )
 
 
+def _settled(state: GameState, registry: StaticDataRegistry) -> GameState:
+    """The post-step rules every commit runs - a waiting exploration goes on there (T-0906)."""
+    return step_settle.settle_step(state, registry, 0.0, "test:step")
+
+
 def _cards(registry: StaticDataRegistry) -> dict[str, ExplorationDef]:
     cards = registry.catalog.all(ComponentCategory.EXPLORATION)
     return {cid: c for cid, c in cards.items() if isinstance(c, ExplorationDef)}
@@ -149,17 +164,52 @@ def test_planet_traits_and_explorable(registry: StaticDataRegistry) -> None:
 # ------------------------------------------------------------------------------- przepływ
 
 
+def _choice_card_id(registry: StaticDataRegistry, deck: str) -> str:
+    """A card of ``deck`` whose resolution asks (an effect next to a skip) - it must stay
+    revealed under T-0906, unlike a card with nothing to choose."""
+    state = _state(planets={_CULT: {"infantry": 1, "mech": 1}})
+    state.players["p1"].trade_goods = 5
+    state.players["p1"].commodity_value = 4
+    state.players["p1"].cc_reinf = 2
+    for cid, card in _cards(registry).items():
+        if (card.type or "").lower() != deck:
+            continue
+        probe = state.clone()
+        probe.exploration = ExplorationState(
+            player_id="p1", position="000",
+            current=ExploreCurrent(planet=_CULT, deck=deck, card_id=cid),
+        )
+        enabled = [o for o in exploration.options_for(probe, registry) if o.enabled]
+        if len(enabled) < 2:
+            continue
+        # Resolving the first enabled option must not open a production grant (Freelancers):
+        # the flow tests click through draw/resolve and expect the window to finish after.
+        probe_done = exploration.resolve(
+            probe, registry, enabled[0].id,
+            enabled[0].params[0][0] if enabled[0].params else None,
+        )
+        if probe_done.production_grant is None:
+            return cid
+    raise AssertionError(f"no choice card in deck {deck}")
+
+
 @ruling("R_exploration/rules-reference/2", "R_exploration/rules-reference/2.1")
 def test_single_planet_draws_card_automatically(registry: StaticDataRegistry) -> None:
-    state = exploration.begin_exploration(_state(), registry, "p1", "000", [_CULT])
+    state = _state()
+    # A choice card on top (T-0906 leaves it for the player); the deck is preset, so the
+    # lazy seed/shuffle does not run and the drawn card is known.
+    choice = _choice_card_id(registry, "cultural")
+    state.decks.exploration_deck["cultural"] = [choice]
+    state = exploration.begin_exploration(state, registry, "p1", "000", [_CULT])
     ex = state.exploration
     assert ex is not None
     assert ex.queue == [] and ex.current is not None
     assert ex.current.planet == _CULT and ex.current.deck == "cultural"
+    assert ex.current.card_id == choice
     card = exploration.card_def(registry, ex.current.card_id)
     assert card.type == "Cultural"
-    # Talia jest zasiana leniwie i ubyła jej jedna karta.
-    assert len(state.decks.exploration_deck["cultural"]) == 19
+    # The drawn card left the (preset) deck.
+    assert state.decks.exploration_deck["cultural"] == []
 
 
 @ruling("R_exploration/rules-reference/2.2")
@@ -170,7 +220,10 @@ def test_planets_without_traits_are_not_explored(registry: StaticDataRegistry) -
 
 @ruling("R_exploration/rules-reference/2.4", "R_exploration/notes/4")
 def test_multiple_planets_player_chooses_order(registry: StaticDataRegistry) -> None:
-    state = exploration.begin_exploration(_state(), registry, "p1", "000", [_CULT, _IND])
+    preset = _state()
+    preset.decks.exploration_deck["cultural"] = [_choice_card_id(registry, "cultural")]
+    preset.decks.exploration_deck["industrial"] = [_choice_card_id(registry, "industrial")]
+    state = exploration.begin_exploration(preset, registry, "p1", "000", [_CULT, _IND])
     ex = state.exploration
     assert ex is not None and ex.current is None
     assert ex.queue == [_CULT, _IND]
@@ -187,33 +240,42 @@ def test_multiple_planets_player_chooses_order(registry: StaticDataRegistry) -> 
     # Po rozstrzygnięciu ostatnia planeta w kolejce ujawnia kartę sama.
     option = next(o for o in exploration.options_for(state, registry) if o.enabled)
     state = exploration.resolve(state, registry, option.id, _first_param(option))
-    ex = state.exploration
+    ex = _settled(state, registry).exploration
     assert ex is not None and ex.current is not None
     assert ex.current.planet == _CULT and ex.queue == []
 
 
 @ruling("R_exploration/rules-reference/2.3")
 def test_multi_trait_planet_needs_deck_choice(registry: StaticDataRegistry) -> None:
-    state = exploration.begin_exploration(_state(), registry, "p1", "000", [_DUAL])
+    preset = _state()
+    # A card with a choice on top of BOTH decks: it stays revealed, so it names its deck.
+    choice = {deck: _choice_card_id(registry, deck) for deck in ("cultural", "industrial")}
+    preset.decks.exploration_deck.update({deck: [card] for deck, card in choice.items()})
+    state = exploration.begin_exploration(preset, registry, "p1", "000", [_DUAL])
     ex = state.exploration
     assert ex is not None and ex.current is None  # brak automatu — trzeba wybrać talię
     with pytest.raises(ValueError, match="Choose which"):
         exploration.draw(state, registry, _DUAL)
     with pytest.raises(ValueError, match="no hazardous"):
         exploration.draw(state, registry, _DUAL, "hazardous")
-    drawn = exploration.draw(state, registry, _DUAL, "cultural")
-    assert drawn.exploration is not None and drawn.exploration.current is not None
-    assert drawn.exploration.current.deck == "cultural"
+    for deck, other in (("cultural", "industrial"), ("industrial", "cultural")):
+        drawn = exploration.draw(state, registry, _DUAL, deck)
+        assert drawn.exploration is not None and drawn.exploration.current is not None
+        assert drawn.exploration.current.deck == deck
+        assert drawn.exploration.current.card_id == choice[deck]
+        assert drawn.decks.exploration_deck[deck] == []
+        assert drawn.decks.exploration_deck[other] == [choice[other]]  # untouched
 
 
 @ruling("R_exploration/rules-reference/2.4")
 def test_finish_requires_everything_resolved(registry: StaticDataRegistry) -> None:
-    state = exploration.begin_exploration(_state(), registry, "p1", "000", [_CULT])
+    # A card with a choice (effect next to a skip) still waits, so finish is refused...
+    state = _with_card(_state(planets={_CULT: {"infantry": 1}}), registry, "Mercenary Outfit")
     with pytest.raises(ValueError, match="Finish exploring"):
         exploration.finish(state)
-    option = next(o for o in exploration.options_for(state, registry) if o.enabled)
-    state = exploration.resolve(state, registry, option.id, _first_param(option))
-    assert exploration.finish(state).exploration is None
+    # ...and resolving the last card finishes the exploration by itself (T-0906).
+    state = exploration.resolve(state, registry, "place_infantry")
+    assert state.exploration is None
 
 
 def _first_param(option: exploration.ExploreOption) -> str | None:
@@ -239,7 +301,11 @@ def test_every_planet_card_can_be_resolved(registry: StaticDataRegistry) -> None
         )
         option = next(o for o in exploration.options_for(state, registry) if o.enabled)
         done = exploration.resolve(state, registry, option.id, _first_param(option))
-        assert done.exploration is not None and done.exploration.current is None, card.name
+        # T-0906: resolving the only card finishes the exploration itself (exploration gone)
+        # or leaves it open with nothing revealed (e.g. a production grant is pending);
+        # the resolution is recorded in the outcomes either way (the Activity feed's source).
+        assert done.exploration is None or done.exploration.current is None, card.name
+        assert done.exploration_outcomes[-1]["cardId"] == card_id, card.name
 
 
 # --------------------------------------------------------------------- odkładanie kart
@@ -255,8 +321,7 @@ def test_instant_card_goes_to_discard_and_fragment_to_player(
 ) -> None:
     state = _with_card(_state(planets={_CULT: {"infantry": 1}}), registry, "Mercenary Outfit")
     done = exploration.resolve(state, registry, "place_infantry")
-    assert done.exploration is not None
-    assert done.exploration.log[-1]["fate"] == "discarded"
+    assert done.exploration is None  # T-0906: nothing left to decide - it finished itself
     assert done.decks.exploration_discard["cultural"] == [_card_id(registry, "Mercenary Outfit")]
     assert done.systems["000"].planet_units[_CULT]["p1"]["infantry"] == 2
 
@@ -384,7 +449,7 @@ def test_token_card_is_purged(registry: StaticDataRegistry) -> None:
     state = _with_card(_state(), registry, "Gamma Wormhole")
     done = exploration.resolve(state, registry, "place")
     assert done.decks.exploration_discard.get("cultural", []) == []
-    assert done.exploration is not None and done.exploration.log[-1]["fate"] == "purged"
+    assert done.exploration is None  # T-0906: finished itself (the log went with the window)
     assert done.systems["000"].wormhole_tokens == ["GAMMA"]
 
 
@@ -521,8 +586,8 @@ def test_freelancers_opens_one_unit_production_paid_with_influence(
     assert done.production_grant is None
     assert done.production_used == 0  # nie zużywa limitu kroku PRODUCTION
     assert done.systems["000"].planet_units[_CULT]["p1"]["infantry"] == 2
-    # Po produkcji eksplorację można zamknąć.
-    assert exploration.finish(done).exploration is None
+    # The step that ends the production ends the exploration too (T-0906: nothing to decide).
+    assert _settled(done, registry).exploration is None
 
 
 def test_freelancers_off_turn_produces_in_the_explored_system_with_influence(
@@ -712,13 +777,19 @@ def test_capturing_unowned_planets_opens_exploration(registry: StaticDataRegistr
     with pytest.raises(ValueError, match="Exploration is in progress"):
         tactical.end_action(state)
 
-    for _ in range(2):
-        if state.exploration is not None and state.exploration.current is None:
+    # T-0906: a drawn card with nothing to choose resolves (and the whole exploration
+    # finishes) by itself, so the loop only clicks where a choice actually remains.
+    for _ in range(6):
+        if state.exploration is None:
+            break
+        if state.exploration.current is None:
             state = exploration.draw(state, registry, state.exploration.queue[0])
-        option = next(o for o in exploration.options_for(state, registry) if o.enabled)
-        state = exploration.resolve(state, registry, option.id, _first_param(option))
-    assert state.exploration is not None and len(state.exploration.log) == 2
-    state = exploration.finish(state)
+        if state.exploration is not None and state.exploration.current is not None:
+            option = next(o for o in exploration.options_for(state, registry) if o.enabled)
+            state = exploration.resolve(state, registry, option.id, _first_param(option))
+    assert state.exploration is None
+    explored = [str(outcome["planet"]) for outcome in state.exploration_outcomes]
+    assert sorted(explored) == sorted([_CULT, _IND])  # each planet once
     assert invasion.advance(state, grid, registry).invasion is None
 
 
@@ -784,3 +855,190 @@ def test_resolving_a_planet_card_fires_planet_explored(
     exploration.resolve(state, registry, "attach")
     assert len(fired) == 1
     assert fired[0]["planet"] == _CULT and fired[0]["player"] == "p1"
+
+
+# --- cards with nothing to choose resolve themselves (T-0906) -----------------------------------
+
+
+def test_attachment_card_needs_no_click(registry: StaticDataRegistry) -> None:
+    """Done-when: an attachment explored on a planet attaches without any click, and the
+    one-planet exploration finishes itself. (The bot's draw action lands on this same core
+    path - ``begin_exploration``/``draw``.)"""
+    state = _state()
+    dyson = _card_id(registry, "Dyson Sphere")
+    state.decks.exploration_deck["cultural"] = [dyson]
+    done = exploration.begin_exploration(state, registry, "p1", "000", [_CULT])
+    assert done.exploration is None  # drawn, resolved and finished - no click anywhere
+    assert done.planet_attachments == {_CULT: [dyson]}
+
+
+def test_card_with_a_choice_still_asks(registry: StaticDataRegistry) -> None:
+    """A skip next to an effect is a choice: Mercenary Outfit stays revealed, undecided."""
+    state = _state(planets={_CULT: {"infantry": 1}})
+    state.decks.exploration_deck["cultural"] = [_card_id(registry, "Mercenary Outfit")]
+    done = exploration.begin_exploration(state, registry, "p1", "000", [_CULT])
+    assert done.exploration is not None and done.exploration.current is not None
+    assert done.exploration.current.card_id == _card_id(registry, "Mercenary Outfit")
+    assert done.systems["000"].planet_units[_CULT]["p1"]["infantry"] == 1  # not placed yet
+
+
+def _frontier_card(registry: StaticDataRegistry, name: str) -> GameState:
+    state = _state()
+    state.systems["000"].frontier_token = True
+    state.decks.exploration_deck["frontier"] = [_card_id(registry, name)]
+    exploration.queue_frontiers(state, registry, "p1", ["000"])
+    return state
+
+
+def test_card_with_a_parameter_still_asks(registry: StaticDataRegistry) -> None:
+    """Ion Storm: one option, but the face-up side is a parameter - it still asks."""
+    state = _frontier_card(registry, "Ion Storm")
+    assert state.exploration is not None and state.exploration.current is not None
+    assert state.exploration.current.card_id == _card_id(registry, "Ion Storm")
+    options = exploration.options_for(state, registry)
+    assert len(options) == 1 and options[0].params  # the side must be picked
+
+
+def test_card_with_a_may_still_asks(registry: StaticDataRegistry) -> None:
+    """Enigmatic Device: one enabled option, but the card text says "may" - it still asks."""
+    state = _frontier_card(registry, "Enigmatic Device")
+    assert state.exploration is not None and state.exploration.current is not None
+    assert state.exploration.current.card_id == _card_id(registry, "Enigmatic Device")
+    assert state.players["p1"].frontier_cards == []  # not kept by itself
+
+
+def test_auto_does_not_draw_next_planet_while_grant_pending(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0906 attempt 2 (point 3): Freelancers opens a production grant with one planet left
+    in the queue - the next planet is NOT drawn until the grant is answered; producing then
+    resumes the exploration (``after_grant``) and only then is the next card drawn."""
+    grid = _grid()
+    state = _state(planets={_CULT: {"infantry": 1}})
+    state.systems["000"].planet_owners[_CULT] = "p1"
+    state.players["p1"].controlled_planets = [_CULT]
+    state.decks.exploration_deck["cultural"] = [_card_id(registry, "Freelancers")]
+    state.decks.exploration_deck["industrial"] = [_choice_card_id(registry, "industrial")]
+    state = exploration.begin_exploration(state, registry, "p1", "000", [_CULT, _IND])
+    state = exploration.draw(state, registry, _CULT)
+    assert state.exploration is not None and state.exploration.current is not None
+    assert state.exploration.current.card_id == _card_id(registry, "Freelancers")
+
+    opened = exploration.resolve(state, registry, "produce")
+    assert opened.production_grant is not None
+    assert opened.exploration is not None
+    assert opened.exploration.current is None  # the grant answers first...
+    assert opened.exploration.queue == [_IND]  # ...so the next planet was not drawn
+
+    opened.players["p1"].trade_goods = 5
+    done = production.produce(
+        opened, grid, registry, "p1",
+        [production.ProductionOrder("infantry", 1, _CULT)],
+        production.Spend(planets=(), trade_goods=1),
+    )
+    assert done.production_grant is None
+    done = _settled(done, registry)
+    assert done.exploration is not None and done.exploration.current is not None
+    assert done.exploration.current.planet == _IND  # drawn only after the grant ended
+
+
+def _dmz_over_capacity(registry: StaticDataRegistry) -> GameState:
+    """Both planets wait for exploration, a Demilitarized Zone lies on top of the first deck
+    and a card with a choice on the second. The two infantry it sends to orbit join a carrier
+    already holding 3 fighters: one unit over its capacity of 4, and p1 chooses which."""
+    state = _state({"carrier": 1, "fighter": 3}, {_CULT: {"infantry": 2}})
+    state.decks.exploration_deck["cultural"] = [_card_id(registry, "Demilitarized Zone")]
+    state.decks.exploration_deck["industrial"] = [_choice_card_id(registry, "industrial")]
+    return exploration.begin_exploration(state, registry, "p1", "000", [_CULT, _IND])
+
+
+def test_exploration_resumes_only_after_the_fleet_pool_window(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0906 attempt 3 (point 4): the CAPACITY window of a DMZ is followed by a fleet pool
+    window; the next planet is drawn when the LAST limit window closes, not before."""
+    from src.core import capacity, fleet_pool
+
+    start = _dmz_over_capacity(registry)
+    start.systems["000"].space_units["p1"]["destroyer"] = 1
+    start.players["p1"].fleet_cc = 1  # carrier + destroyer: one ship over the pool
+    state = exploration.draw(start, registry, _CULT)
+    assert state.pending_window is not None
+    assert state.pending_window.window_type is WindowType.CAPACITY
+    assert state.exploration is not None and state.exploration.queue == [_IND]
+    assert state.exploration.current is None
+
+    state = _settled(capacity.resolve_capacity(state, registry, "p1", {"fighter": 1}), registry)
+    assert state.pending_window is not None
+    assert state.pending_window.window_type is WindowType.FLEET_POOL
+    assert state.exploration is not None and state.exploration.current is None  # still waits
+    assert state.exploration.queue == [_IND]
+
+    state = _settled(
+        fleet_pool.resolve_fleet_pool(state, registry, "p1", {"destroyer": 1}), registry
+    )
+    assert state.pending_window is None
+    assert state.exploration is not None and state.exploration.current is not None
+    assert state.exploration.current.planet == _IND
+
+
+def test_exploration_resumes_after_a_grant_of_another_source(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0906 attempt 3 (point 4): the production grant did not come from an exploration card,
+    so no "planet explored" event waits - the exploration still goes on when it ends."""
+    state = _state()
+    state.decks.exploration_deck["industrial"] = [_choice_card_id(registry, "industrial")]
+    state.production_grant = ProductionGrant(
+        player_id="p1", position="000", source="Another card"
+    )
+    state = exploration.begin_exploration(state, registry, "p1", "000", [_IND])
+    assert state.exploration is not None and state.exploration.current is None  # it waits
+    assert state.exploration.deferred_explored == []
+
+    done = _settled(production.skip_grant(state), registry)
+    assert done.exploration is not None and done.exploration.current is not None
+    assert done.exploration.current.planet == _IND
+
+
+def test_disabled_only_card_does_not_auto_resolve(registry: StaticDataRegistry) -> None:
+    """Point 9: a card whose only option is disabled (Derelict Vessel, empty secret deck)
+    has nothing enabled to resolve itself with - it stays revealed, undecided."""
+    state = _state()
+    state.systems["000"].frontier_token = True
+    state.decks.secret_objective_deck = []
+    state.decks.exploration_deck["frontier"] = [_card_id(registry, "Derelict Vessel")]
+    exploration.queue_frontiers(state, registry, "p1", ["000"])
+    assert state.exploration is not None and state.exploration.current is not None
+    assert state.exploration.current.card_id == _card_id(registry, "Derelict Vessel")
+    options = exploration.options_for(state, registry)
+    assert options and not any(o.enabled for o in options)
+    assert state.exploration_outcomes == []
+
+
+def test_fragment_card_resolves_without_a_click(registry: StaticDataRegistry) -> None:
+    """Point 9: a relic fragment explored on a planet goes to the play area by itself."""
+    state = _state()
+    fragment = _card_id(registry, "Cultural Relic Fragment")
+    state.decks.exploration_deck["cultural"] = [fragment]
+    done = exploration.begin_exploration(state, registry, "p1", "000", [_CULT])
+    assert done.exploration is None
+    assert done.players["p1"].relic_fragments == [fragment]
+    assert done.exploration_outcomes[-1]["fate"] == "kept"
+
+
+def test_several_planets_chain_without_clicks(registry: StaticDataRegistry) -> None:
+    """Point 9: several planets - each no-choice card resolves itself in turn (the second
+    planet is drawn by the same step) until the exploration finishes itself."""
+    state = _state()
+    dyson = _card_id(registry, "Dyson Sphere")
+    biotic = _card_id(registry, "Biotic Research Facility")
+    state.decks.exploration_deck["cultural"] = [dyson]
+    state.decks.exploration_deck["industrial"] = [biotic]
+    state = exploration.begin_exploration(state, registry, "p1", "000", [_CULT, _IND])
+    assert state.exploration is not None and state.exploration.current is None  # order is a choice
+    # The only click: which planet first.
+    done = _settled(exploration.draw(state, registry, _CULT), registry)
+    assert done.exploration is None  # both attachments landed, window finished itself
+    assert done.planet_attachments == {_CULT: [dyson], _IND: [biotic]}
+    assert [e["cardId"] for e in done.exploration_outcomes] == [dyson, biotic]

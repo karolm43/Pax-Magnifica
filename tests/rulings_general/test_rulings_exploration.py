@@ -40,7 +40,7 @@ from src.core.hex_grid import Hex, HexGrid
 from src.core.registry import StaticDataRegistry
 from src.core.transaction import TransactionSide
 from tests.rulings import ruling
-from tests.test_exploration import _CULT, _IND, _card_id, _state, _with_card
+from tests.test_exploration import _CULT, _IND, _card_id, _settled, _state, _with_card
 from tests.test_exploration import registry as registry  # noqa: F401 - fixture modułu
 
 
@@ -296,10 +296,15 @@ def test_a_planet_can_be_explored_again_by_an_ability(registry: StaticDataRegist
     state.systems["000"].planet_owners[_CULT] = "p1"
     state.players["p1"].controlled_planets = [_CULT]
     first = exploration.begin_exploration(state, registry, "p1", "000", [_CULT])
-    option = next(o for o in exploration.options_for(first, registry) if o.enabled)
-    first = exploration.finish(exploration.resolve(first, registry, option.id, None))
+    if first.exploration is not None and first.exploration.current is not None:
+        option = next(o for o in exploration.options_for(first, registry) if o.enabled)
+        resolved = exploration.resolve(first, registry, option.id, None)
+        first = resolved if resolved.exploration is None else exploration.finish(resolved)
+    outcomes_before = len(first.exploration_outcomes)
     again = exploration.begin_exploration(first, registry, "p1", "000", [_CULT])
-    assert again.exploration is not None and again.exploration.current is not None
+    # T-0906: the second exploration draws again - revealed, or already self-resolved.
+    revealed = again.exploration is not None and again.exploration.current is not None
+    assert revealed or len(again.exploration_outcomes) == outcomes_before + 1
 
 
 @ruling("C_exploration_cards/mirage/1")
@@ -307,7 +312,9 @@ def test_mirage_card_holder_gains_control_and_explores_it_as_cultural(
     registry: StaticDataRegistry,
 ) -> None:
     state = _with_card(_state(), registry, "Mirage")
-    done = exploration.resolve(state, registry, "place")
+    # Keep the chained cultural card revealed (T-0906 self-resolves no-choice cards).
+    state.decks.exploration_deck["cultural"] = ["mo1"]
+    done = _settled(exploration.resolve(state, registry, "place"), registry)
     assert done.systems["000"].planet_owners["mirage"] == "p1"  # nikt jej nie kontrolował
     assert "mirage" in done.players["p1"].controlled_planets
     assert exploration.planet_traits(registry, "mirage") == ["cultural"]
@@ -336,12 +343,20 @@ def test_exploration_comes_before_after_you_gain_control_abilities(
     ctx = {"player": "p1", "planet": planet, "position": "000", "previous": None}
     triggers.fire(state, GameEvent.PLANET_CONTROL_GAINED, Moment.AFTER, subject="p1", ctx=ctx)
     offer = next(o for o in triggers.offers_for(state, "p1") if "Integrated Economy" in o.label)
+    # Keep the drawn card revealed (T-0906): the ruling asserts the offer waits WHILE the
+    # exploration is genuinely pending, so pin a choice card on the planet's deck top.
+    from tests.test_exploration import _choice_card_id
+
+    trait = exploration.planet_traits(registry, planet)[0]
+    state.decks.exploration_deck[trait] = [_choice_card_id(registry, trait)]
     exploring = exploration.begin_exploration(state, registry, "p1", "000", [planet])
     assert exploring.exploration is not None  # the planet is waiting for / being explored
     with pytest.raises(ValueError, match="Finish exploring"):
         triggers.accept_offer(exploring, "p1", offer.id, {})
     option = next(o for o in exploration.options_for(exploring, registry) if o.enabled)
-    explored = exploration.finish(exploration.resolve(exploring, registry, option.id, None))
+    resolved = exploration.resolve(exploring, registry, option.id, None)
+    # T-0906: the last card finished the exploration itself; finish only if still open.
+    explored = resolved if resolved.exploration is None else exploration.finish(resolved)
     assert explored.exploration is None
     after = triggers.accept_offer(explored, "p1", offer.id, {})
     assert after.production_grant is not None
@@ -534,9 +549,10 @@ def test_multiple_captured_planets_are_gained_one_at_a_time(
     assert owners.get(_IND) == "p1" and _CULT not in owners
     assert _IND in state.players["p1"].exhausted_planets
     option = next(o for o in exploration.options_for(state, registry) if o.enabled)
-    state = exploration.resolve(state, registry, option.id,
-                                option.params[0][0] if option.params else None)
-    assert state.systems["000"].planet_owners.get(_CULT) == "p1"  # gained, then auto-drawn
+    param = option.params[0][0] if option.params else None
+    state = exploration.resolve(state, registry, option.id, param)
+    # The step that ends the first exploration gains and explores the second planet.
+    assert _settled(state, registry).systems["000"].planet_owners.get(_CULT) == "p1"
 
 
 # ================================================================ sweep attribution (T-0358)
@@ -649,7 +665,7 @@ def test_core_mine_gains_a_trade_good_for_a_mech_or_a_removed_infantry(
     done = exploration.resolve(armed, registry, "mech")
     assert done.players["p1"].trade_goods == 1
     assert done.systems["000"].planet_units[_CULT]["p1"]["mech"] == 1  # the mech stays
-    assert done.exploration is not None and done.exploration.log[-1]["fate"] == "discarded"
+    assert done.exploration_outcomes[-1]["fate"] == "discarded"  # T-0906: self-finished
     assert card_id in done.decks.exploration_discard["hazardous"]
 
     grunts = _revealed(_state(planets={_CULT: {"infantry": 2}}), registry, card_id)
@@ -678,7 +694,7 @@ def test_mercenary_outfit_may_place_one_infantry_from_reinforcements(
     assert option_ids == ["place_infantry", "skip"]
     done = exploration.resolve(state, registry, "place_infantry")
     assert done.systems["000"].planet_units[_CULT]["p1"]["infantry"] == 2
-    assert done.exploration is not None and done.exploration.log[-1]["fate"] == "discarded"
+    assert done.exploration_outcomes[-1]["fate"] == "discarded"  # T-0906: self-finished
     assert card_id in done.decks.exploration_discard["cultural"]
 
     declined = exploration.resolve(state, registry, "skip")
@@ -705,7 +721,7 @@ def test_keleres_ship_gains_two_command_tokens_in_the_chosen_pool(
     done = exploration.resolve(state, registry, "take", "fleet")
     player = done.players["p1"]
     assert (player.fleet_cc, player.cc_reinf, player.trade_goods) == (5, 6, 0)
-    assert done.exploration is not None and done.exploration.log[-1]["fate"] == "discarded"
+    assert done.exploration_outcomes[-1]["fate"] == "discarded"  # T-0906: self-finished
     assert card_id in done.decks.exploration_discard["frontier"]
 
     short = _revealed(_state(), registry, card_id, planet="")
@@ -763,8 +779,7 @@ def test_merchant_station_replenishes_or_converts_commodities(
     converted = exploration.resolve(state, registry, "convert")
     assert converted.players["p1"].commodities == 0  # all commodities converted
     assert converted.players["p1"].trade_goods == 2
-    assert converted.exploration is not None
-    assert converted.exploration.log[-1]["fate"] == "discarded"
+    assert converted.exploration_outcomes[-1]["fate"] == "discarded"
     assert card_id in converted.decks.exploration_discard["frontier"]
 
     full = _revealed(_state(), registry, card_id, planet="")

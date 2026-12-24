@@ -559,8 +559,10 @@ def test_minister_exploration_post_tactical_exploration(
         accepted = triggers.accept_offer(
             state, "p1", offer.id, {"target": f"planet:{planet}"}
         )
-    assert accepted.exploration is not None
-    assert accepted.exploration.player_id == "p1"
+    # T-0906: the Minister exploration opened for p1 - still open, or self-resolved.
+    assert (accepted.exploration is not None and accepted.exploration.player_id == "p1") or any(
+        e["player"] == "p1" for e in accepted.exploration_outcomes
+    )
 
 
 def test_minister_exploration_extra_leadership_token(

@@ -57,6 +57,8 @@ class StateService:
         self._listeners: list[Callable[[], None]] = []
         # Zlecone rozesłanie sygnału zmiany, odroczone do zwolnienia locka gry (H10).
         self._pending_broadcast = False
+        # Players whose own windows get a private change signal at the next flush (T-0906).
+        self._pending_signals: set[str] = set()
         # Activity feed cache: ``(store, seqs, parsed entries)`` - parses JSON only for
         # history rows not seen yet instead of re-parsing the whole feed on every read
         # (H10). Tagged with the store so a read racing ``swap_store`` cannot poison the
@@ -168,6 +170,19 @@ class StateService:
         self._store.commit_many([draft], branch_from=branch_from)
         self._watch_playtest(before, after)
         return self.envelope()
+
+    def amend_history(
+        self, change: Callable[[GameState], GameState], *, holding: str
+    ) -> int:
+        """Private bookkeeping on every stored snapshot (``EventStore.amend_matching``).
+
+        Used by the take-back route (T-0906): the play must be gone from the whole history,
+        or Undo, redo, Hold or a loaded save would bring it back. No history step, no Activity
+        entry and NO settlement: rules, clock and boosts only move in a step players can see.
+        The caller signals the change with :meth:`signal_player`, never :meth:`broadcast`.
+        Returns the number of rewritten snapshots.
+        """
+        return self._store.amend_matching(change, holding=holding)
 
     def _draft(
         self, state: GameState, label: str, *, settle: bool, before: GameState | None
@@ -465,13 +480,26 @@ class StateService:
         """
         self._pending_broadcast = True
 
+    def signal_player(self, player_id: str) -> None:
+        """Queue the change signal for ONE player's own windows (T-0906 attempt 3).
+
+        For a change only that player can see: a signal to everybody would tell the table
+        that, and when, something private happened. Bots are not woken - nothing they see
+        changed.
+        """
+        self._pending_signals.add(player_id)
+
     async def flush_broadcast(self) -> None:
         """Wysyła sygnał zmiany, jeśli został zlecony (idempotentne; poza lockiem gry)."""
-        if not self._pending_broadcast:
+        everybody, self._pending_broadcast = self._pending_broadcast, False
+        private, self._pending_signals = self._pending_signals, set()
+        if not everybody and not private:
             return
-        self._pending_broadcast = False
-        for listener in self._listeners:
-            listener()
-        await self._manager.broadcast_json(
-            {"type": "changed", "seq": self.current_seq()}
-        )
+        payload = {"type": "changed", "seq": self.current_seq()}
+        if everybody:
+            for listener in self._listeners:
+                listener()
+            await self._manager.broadcast_json(payload)
+            return
+        for player_id in sorted(private):
+            await self._manager.send_to_player(player_id, payload)
