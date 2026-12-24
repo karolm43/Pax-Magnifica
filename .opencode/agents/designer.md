@@ -133,8 +133,9 @@ You implement one design or animation ticket in `frontend/` (`frontend/src/**`, 
 - Run in `frontend/`: `npx tsc --noEmit -p tsconfig.app.json`,
   `npx eslint <changed>`, `npx vitest --run <folder>`. Run `npm run build` when
   imports, assets or Vite config moved.
-- **Test budget (user decision 2026-12-23, `docs/tickets/README.md` (`## Test budget`)).** Take the screenshots you need, in as few
-  runs as you can. The behaviour specs from `## QA` run once, at the end, when `tsc` / `eslint` / vitest are green,
+- **Test budget (user decision 2026-12-23, `docs/tickets/README.md` (`## Test budget`)).** Screenshots (user decision 2026-12-24): one look
+  per finished change; series, old/new comparisons and frame time runs only after the user's yes to the running game, once.
+  The behaviour specs from `## QA` run once, at the end, when `tsc` / `eslint` / vitest are green,
   and again only after a fix for a failure they showed; after 3 red runs stop and report. Never run the whole vitest
   suite or a bare `npm run e2e`.
 - For Playwright screenshots or `e2e` / `e2e:shell` / `e2e:windows` runs when
