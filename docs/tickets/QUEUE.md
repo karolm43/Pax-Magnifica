@@ -10,7 +10,7 @@ there is a current instruction.
 - **Designer authority.** The designer owns the look of the whole frontend and may fix visual defects outside the ticket (listed in `## Result`). Not
   allowed: behaviour, requests, backend, the z-index order, files of another running ticket. One designer at a time; the user judges the running game
   before tests and reviews.
-- **Models (user, 2026-12-24)**: builder `opencode-go/muse-ember-1.1#high`, designer `claude-agent/opus#high`, both reviews on `opencode-go/deepseek-v4.1-flash#high` (default in `.opencode/agents/`). The orchestrator reads risky hunks before the reviewer's verdict and notes in `## Result` what the review missed or got wrong. A ticket that fails two rework rounds gets one third round by Opus (`builder` on `claude-agent/opus#high`); if that fails too, it is `blocked`.
+- **Models (user, 2026-12-24)**: builder `claude-agent/opus#high` for every ticket (user, later the same day; the Muse Ember 1.1 trial is over, it stays the fallback for simple tickets when the Claude limit is near), designer `claude-agent/opus#high`, both reviews on `opencode-go/deepseek-v4.1-flash#high` (default in `.opencode/agents/`). The orchestrator reads risky hunks before the reviewer's verdict and notes in `## Result` what the review missed or got wrong. A ticket that fails two rework rounds gets one third round by Opus (`builder` on `claude-agent/opus#high`); if that fails too, it is `blocked`.
 - **Free hand (user, 2026-12-24)**: the orchestrator may add tests, change tickets and write fix tickets for bugs that were found, and run full checks (`README.md`, `### Wider checks`). Tickets about reaction windows, hidden cards or
   privacy (T-0888, T-0890, T-0891, T-0892, T-0908) go to `builder` on `claude-agent/opus#high` from the start. Rules without a source, pushing and long bot games still need the user.
 - **Desktop only.** No phone work and no phone checks.
@@ -95,6 +95,9 @@ Ideas without a ticket: date - what - who asked.
   No leak seen (T-0914 review). Fix: classify both, call the guard from a test.
 - 2026-12-24 - Objectives page, older than T-0880 (its reviews): lost points (Mutiny, Political Censure) have no tile in the race, so the tiles do not add up to the score (`src/api/web_points.py:277`, `max(net, 0)`);
   the search for a discarded agenda, relic or objective does not open its pile unless `browseDecks` is on (`DeckInspector.tsx:206`, `CardbackModal.tsx:35`); `eliminated` is always false (`src/api/web_players.py:488`).
+- 2026-12-24 - Payments, older than T-0913 (its reviews; read from the code, not played): the expedition window counts a Mirror Computing trade good as 1 (`src/api/routers/thunders_edge.py:41`); Indoctrination's payment follows the cheapest unit, not
+  the chosen one (`yin.py:280`); Munitions Reserves, the unlock of Keleres and The Sowing are offered with commodities only and then refused (`letnev.py:163`, `keleres.py:653`, `firmament.py:1369`); Reveal Prototype ignores the
+  Doctor Sucaban discount in its gate (`reactions_combat.py:710`). One small ticket after T-0913.
 - 2026-12-24 - Battle, small and older than T-0904: a volley that waits (queued behind another, or for the war sun) is lost when the window is hidden and shown again
   (`frontend/src/domains/battle/useBattleFx.ts`, `seen` starts at the current length); the dice result stays visible. `DiceTray.tsx:122-131` repaints the glow of the hits about 33 times a second
   during the whole volley, 60 ms would do. From the reviews of T-0904; fits T-0882.
