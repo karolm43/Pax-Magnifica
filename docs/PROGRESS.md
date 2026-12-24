@@ -816,6 +816,14 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 
 - Result (`93495309`): Auto in production, research, objectives, Leadership and paid exploration (PAX Preservation of Historical Sites) exhausts the planets that lose the least - cost 4 from 3, 3, 2, 2, 1 loses nothing. Trade goods pay only what the planets cannot cover, and with a trade good worth 2 (Mirror Computing) no planet is spent for nothing. One shared `core/payment.pick_payment` with a front end mirror `utils/pickPlanets.ts`; the research view sends `symbol_sources` (technologies, specialty planets, Brother Omar, the PAX Quantumcore), not shown yet (T-0878).
 - Files: `docs/rules/{R30,R33,R51}.md`; `src/core/{payment,production,objective_payment,exploration,strategy_cards/technology}.py`; `frontend/src/utils/pickPlanets.ts` (new) + test, `ProductionPanelBody.test.tsx`; ticket.
-- QA (orchestrator, once): pytest 589 passed (the ticket's list plus `test_pax_agendas_4`, `test_relics`, `test_offer_inputs_structure`, `test_rulings_mentak`); ruff and mypy on `src tests` clean; tsc and eslint clean; Vitest 331 passed. Not run: Playwright, the full pytest suite of queue step 2 (in progress, no result yet).
+- QA (orchestrator, once): pytest 589 passed (the ticket's list plus `test_pax_agendas_4`, `test_relics`, `test_offer_inputs_structure`, `test_rulings_mentak`); ruff and mypy on `src tests` clean; tsc and eslint clean; Vitest 331 passed. Not run: Playwright, the full pytest suite (see T-0903 below).
 - Builder trial: Muse Ember 1.1 built it in one rework round plus a small finish; the Opus review found one real bug (a planet spent for nothing with a trade good worth 2). Leftovers are in the backlog of `docs/tickets/QUEUE.md`: the other largest-first pickers, `mixed_spend_plan`, Psychoarchaeology in the second research.
 - The backend needs a restart (`payment.pick_payment`, `symbol_sources`). The user has not yet tried it in the running game.
+
+## 2026-12-24 - T-0903 three architecture guards, step 2 closed
+
+- Result (`a02ebd48`): the first full pytest run of queue step 2 was red in three guards. Undo now asks `core/bot_seat.is_bot_seat`, `greedy` readies vote planets through `exhaust.ready_planets(..., announce=False)`, and the Activity guard names the two retired actions. No rule of the game changes; the bot counts The Triad spent on the last vote as ready again.
+- Files: `src/core/{bot_seat,player_undo,exhaust}.py`, `src/engine/algorithms/greedy.py`, `tests/engine/test_greedy.py`, `tests/{test_activity_contract,test_bot_seat}.py`; ticket.
+- QA (orchestrator): ticket list 438 passed; ruff and mypy on `src tests` clean; full pytest 12742 passed, 112 skipped, 0 failed (1505 s). Not run: Playwright.
+- Builder trial: Muse Ember 1.1 needed one rework round. Both Opus reviews found the same real bug: the simulated readying ran Checks and Balances and readied planets nobody had spent.
+- The backend needs a restart for the bot to pick it up. The Checks and Balances hook itself is in the backlog of `docs/tickets/QUEUE.md`.

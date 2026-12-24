@@ -26,6 +26,8 @@ there is a current instruction.
   do not edit those two files in `main` before the merge. The first versions and Round 2 stay there until the user has looked again; then the remaining steps follow the order below.
 - **T-0877 judged again 2026-12-24 (user)**: Round 2 is liked; small corrections are `### Round 3` in the worktree copy, planet numbers = variant B. Its step 4 is dropped: reactions
   move to the Decisions panel (`docs/plans/reaction-windows.md` section 2b). The director settles the open points there and writes the ticket before T-0901, T-0890 and T-0891 start.
+- **T-0878 judged again 2026-12-24 (user)**: small corrections, `### Round 3` in the worktree copy (symbols in a row instead of a number, techs counted apart, "Any colour" symbols instead
+  of the strip). Starts when the designer is done with Round 3 of T-0877.
 - **Night of 2026-12-23 (user)**: the designer prepares T-0877 and then a first version of T-0878 in the worktree, not merged; the user judges both in
   the morning. T-0889 and everything after it waits for that yes. A ticket that fails two rework rounds gets one third round by Opus
   (`builder` on `claude-agent/opus#high`); if that fails too, it is `blocked` and the independent work goes on.
@@ -36,7 +38,7 @@ there is a current instruction.
 | Step | Builder | Designer |
 |---|---|---|
 | 1 | T-0881: done | - |
-| 2 | T-0885, T-0886, T-0887, T-0894, T-0896, T-0899, T-0902: done; full pytest was red in 3 guards, T-0903 fixed them; second full run pending | after T-0902 is merged into the worktree: `### Round 2` of T-0877 and T-0878, only there, not merged |
+| 2 | T-0885, T-0886, T-0887, T-0894, T-0896, T-0899, T-0902: done; full pytest was red in 3 guards, T-0903 fixed them; second full run green (12742 passed) | after T-0902 is merged into the worktree: `### Round 2` and `### Round 3` of T-0877 and T-0878, only there, not merged |
 | 3 | T-0876, alone in `frontend/src`; T-0900 beside it; T-0901 after both | - |
 | 4 | T-0840, T-0888, T-0841, T-0884, T-0895, one after the other; T-0897 beside them once T-0840 and T-0900 are committed | T-0877 |
 | 5 | T-0889 as soon as T-0877 and T-0888 are committed; it goes before anything left of step 4 | T-0878 |
@@ -88,6 +90,8 @@ Two tickets run side by side only when their files are disjoint.
 
 Ideas without a ticket: date - what - who asked.
 
+- 2026-12-24 - Technology window, data the backend does not send: Jol-Nar's Analytical (a prerequisite ignored for free is only a lowered `missing`, without a name) and the synergy
+  of the PAX Quantumcore for all four colours (only the breakthrough pair arrives, so the window names only that pair) - designer, T-0878 Round 2.
 - 2026-12-24 - Possible bug, official Checks and Balances "Against", needs a ticket and a check of the ruling (`C_agendas.md`): `_checks_ready` (`src/core/hooks/agendas_laws.py:223`)
   answers every "planets readied" event, of any player and in any phase. After Executive Order its effect may wait until the next agenda phase, so a ready from
   Diplomacy could set it off early. Read in the code only, not reproduced - reviews of T-0903.
