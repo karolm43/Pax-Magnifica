@@ -1,7 +1,7 @@
 ---
 description: "Executes exactly one ticket from docs/tickets end to end: code, tests, targeted QA, ticket update. Never invents tickets, never commits, never pushes."
 mode: subagent
-model: claude-agent/opus#high
+model: claude-agent/opus#medium
 color: "#8fb8f0"
 permissions:
   - action: edit

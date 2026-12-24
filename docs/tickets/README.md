@@ -2,7 +2,7 @@
 
 One ticket = one work block = one commit-sized change. `director` (Opus High)
 writes tickets and queues them in `docs/tickets/QUEUE.md`; `orchestrator` (Opus
-Medium) drives them through `builder` (`claude-agent/opus#high`, user decision 2026-12-24) or `designer` (`claude-agent/opus#high`), verifies via `reviewer` + `ponytail-reviewer` (`opencode-go/deepseek-v4.1-flash#high`) and targeted QA, and closes them.
+Medium) drives them through `builder` (`claude-agent/opus#medium`, user decision 2026-12-25) or `designer` (`claude-agent/opus#high`), verifies via `reviewer` + `ponytail-reviewer` (`opencode-go/deepseek-v4.1-flash#high`) and targeted QA, and closes them.
 Code review never runs on Opus (user decision 2026-12-12): no `model` override to `claude-agent/opus*`
 for `reviewer`; if DeepSeek V4.1 Flash is unavailable, use `opencode-go/glm-5.3#high` (or a fresh `muse-ember-1.1#high` `reviewer`). Exception: screenshot
 eye review (T-0294, T-0345) may use non-Opus workers and Opus. Lore prose tickets (block LORE-1,
@@ -82,13 +82,23 @@ the slow ones are limited.
 
 - Find bugs with a pytest or vitest case, not by re-running Playwright. After 3 red Playwright runs in one attempt the worker stops and
   reports the failure to `orchestrator`. No temporary Playwright specs to probe behaviour. A ticket whose product is a Playwright spec
-  may run that one spec while writing it. Screenshots of `designer` (user decision 2026-12-24): one look
-  per finished change; series, old/new comparisons and frame time runs only after the user's yes to the running game, once.
+  may run that one spec while writing it. Screenshots: see below.
 - Reviewers read code and `## Result`; they run no tests, type checks or linters. Missing QA or anti-vacuity evidence is a finding.
 - A ticket's `## QA` never holds the full pytest suite or a bare `npm run e2e`.
 - Batch run: `uv run pytest -q -n auto --dist worksteal`, in the background, with no other test run beside it. A red test goes to the
   ticket of that step whose files it covers, as a rework round or a fix ticket. The next step is not closed before the batch is green.
   Skip it when the step changed only `frontend/` or docs.
+
+### Screenshots (user decisions 2026-12-24 and 2026-12-25: the designer takes too many and works too long)
+
+This limit wins over every ticket and plan that asks for more.
+
+- **No shots of the old state** and no old/new comparisons. The ticket already says what is wrong.
+- **While working**: one shot at 2560x1440 per finished change, of the screen that changed. Not after every small correction, not in several sizes or states.
+- **At the end, once**: at most 6 shots per ticket at 2560x1440, of the most important states, and one at 1920x1080 of the most crowded one. They serve the orchestrator's check and the user; nobody takes a second set.
+- Other states named in a ticket are covered by a vitest case or one look in the open page, without saved shots.
+- After a rework only the screen that changed is shot again. No frame time runs, no pixel comparisons, no shots at 1366x768.
+- Animations: one still per animation. Motion is judged on the `/dev` page.
 
 ### Wider checks (user decision 2026-12-24: "I want full tests and checking")
 

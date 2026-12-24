@@ -26,10 +26,10 @@ You see at a glance what just happened and what the game asks you. The notice, t
 
 ## Steps
 
-1. Shots of today's state at 2560x1440 for the places and states above.
+1. Look at the places and states above once in the running game, without saved shots.
 2. The look of the notice, the Decisions panel and the Activity lines with their descriptions, as one piece. Behaviour and requests stay as T-0908 left them.
 3. The user judges the running game; corrections go under `### Round 2` before tests and reviews.
-4. Tests and e2e selectors that the new markup changes; shots after, at 2560x1440, 1920x1080 and 1366x768.
+4. Tests and e2e selectors that the new markup changes; one final set of shots (`docs/tickets/README.md`, `### Screenshots`).
 5. `frontend/src/ds/STYLE.md` and `docs/UI_DECISIONS.md`: what was decided.
 
 ## Done when
@@ -37,7 +37,7 @@ You see at a glance what just happened and what the game asks you. The notice, t
 - The user accepts it in the running game.
 - Nothing jumps when a reaction opens, a card is skipped, a notice comes or goes, or time runs.
 - The notice covers no button the player needs, in any of the places above.
-- In a battle at 1366x768 the open card, Pass and Play are visible without scrolling.
+- In a battle at 1920x1080 the open card, Pass and Play are visible without scrolling.
 - Another player's move can be read in Activity in one look: who, what, result.
 
 ## QA

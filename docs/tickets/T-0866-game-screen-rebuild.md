@@ -64,14 +64,14 @@ side by side, with small cards that look like cards. It is clear at a glance who
 
 ## Steps
 
-1. Baseline shots at 2560x1440: choosing a player, empty table, full table, incoming offer, trade in the council, a debt-only table with a
+1. Look once in the running game, without saved shots: choosing a player, empty table, full table, incoming offer, trade in the council, a debt-only table with a
    non-neighbour, and Trade: negotiating, a wash with a discount, the filled-in table after replenishing.
 2. Player choice and give / get table in one window, with an obvious way back to the players. The old look is deleted.
 3. Less text: the long explanation on top goes; a rule is said where it matters, in a few words (for example on a player you can
    only make promises to).
 4. The debt ledger (who owes whom, Return) stays reachable from the window without filling it.
-5. Shots of the same states, plus 2 and 8 players, many notes, relics, fragments, captured units, deal terms and a requested note
-   the giver does not hold. The orchestrator starts the game and the user judges it.
+5. One final set of shots (`docs/tickets/README.md`, `### Screenshots`). The other states, also 2 and 8 players, many notes, relics, fragments, captured units, deal terms and a requested note
+   the giver does not hold, are checked by tests or one look. The orchestrator starts the game and the user judges it.
 6. After the yes: tests and selectors, and `+frontend/e2e/trades.e2e.ts` (two seats: request a note, counter-offer, both
    Ready; debt with a non-neighbour; a Trade wash from the deal to the exchange).
 

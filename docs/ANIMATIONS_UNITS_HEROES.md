@@ -169,4 +169,4 @@ the enabled sources have no recipe, and none of them needs a new drawing:
 | To add - faction units | 0 |
 | To add - heroes | 0 |
 
-Frozen until further notice: signatures T-0148 (T-0149..T-0152 are merged into it) and other non-unit animations (user, 2026-12-07).
+The frozen signatures and a review of all non-unit animations are T-0148, unfrozen by the user on 2026-12-25.

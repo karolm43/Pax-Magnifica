@@ -6,14 +6,18 @@
 
 ## Next
 
-1. **T-0889** (portrait menu, promise cards, proposals on screen) goes first. It lists open proposals from `gameState.proposals`, see its `## Context`.
-2. **T-0915** (four small old bugs; touches `visibility.py`): free now, can run beside T-0889.
-3. **T-0916** (new: eight older payment faults, read from the code, each needs a failing test first), then **T-0905**, then **T-0911**. T-0905 and T-0916 never beside each other; T-0905 and T-0911 never beside another frontend ticket.
-4. Then the rest of `docs/tickets/QUEUE.md` in its order.
+The user decided on 2026-12-25: **finish the UI first**, then make the game stable. The order is the table `## Order` in `docs/tickets/QUEUE.md`; it replaces every older order. The planning changes of
+2026-12-25 (`.opencode/agents/{builder,designer,director,orchestrator}.md`, `docs/tickets/README.md`, `docs/ANIMATIONS_UNITS_HEROES.md`, this file, `QUEUE.md`, `QUEUE_HISTORY.md`, T-0148, T-0866, T-0882, T-0909, T-0917, T-0918, T-0919) are not committed: commit them before a worktree is made or
+merged from `main`, otherwise the workers see the old tickets. **This is a night run: read `## Night run` in `QUEUE.md` first, the user answers nothing until the morning.** Then start three lanes and the owed `npm run e2e`:
+
+1. UI builders: **T-0919**, **T-0889** and **T-0907** side by side.
+2. Backend lane: **T-0841**, then **T-0884** (they open the designer's T-0882), then T-0917, T-0915.
+3. Animations: **T-0148** part 1 on `openai/gpt-6.3-astra#high` in a new worktree `..\pax-anim-lane`; it stops after part 1 and is not merged.
+4. Opus designer: **T-0918** (Player page) in `..\pax-game-screen-proto`, after the `npm run e2e` there; merge T-0919 into it before the final shots; then T-0882.
 
 ## Decisions of the user (2026-12-24)
 
-- Builder is Opus (`claude-agent/opus#high`) for every ticket; Muse Ember only for simple tickets near the Claude limit, and the report says so. Both reviews stay on DeepSeek V4.1 Flash.
+- Builder is Opus Medium (`claude-agent/opus#medium`, changed by the user on 2026-12-25) for every ticket; Muse Ember only for simple tickets near the Claude limit, and the report says so. Both reviews stay on DeepSeek V4.1 Flash.
 - Promises and proposals: all rules accepted and written in `docs/rules/R47.md` 47.9. Three small ones are still marked as assumptions there (Kept returns only what has not gone back, no binding terms in a proposal, a player out of the game); the user was told and did not object.
 - Free hand for the orchestrator: tests, tickets, docs, fix tickets. Rules without a source, pushing and long bot games still need the user.
 

@@ -69,6 +69,15 @@ permissions:
     resource: "~/Desktop/pax-game-screen-proto/scripts/ui_refactor_dev.mjs"
     effect: allow
   - action: edit
+    resource: "~/Desktop/pax-anim-lane/frontend/**"
+    effect: allow
+  - action: edit
+    resource: "~/Desktop/pax-anim-lane/docs/tickets/**"
+    effect: allow
+  - action: edit
+    resource: "~/Desktop/pax-anim-lane/assets/extra/**"
+    effect: allow
+  - action: edit
     resource: "C:/Users/Karol/AppData/Local/Temp/opencode/**"
     effect: allow
 ---
@@ -89,6 +98,9 @@ You implement one design or animation ticket in `frontend/` (`frontend/src/**`, 
    component, its consumers and the shared CSS before you build a second one.
 
 # Design rules
+
+**Exception: T-0148 (user decision 2026-12-25).** Its designer has full artistic freedom. The rules of this section and the look rules of the documents above are background there;
+only the limits written in the ticket itself bind.
 
 - Reuse before building: player panel, hand, Activity feed, combat window,
   `Unit`, `PromissoryNote`, `describeActivity`. The same game object uses the
@@ -133,8 +145,9 @@ You implement one design or animation ticket in `frontend/` (`frontend/src/**`, 
 - Run in `frontend/`: `npx tsc --noEmit -p tsconfig.app.json`,
   `npx eslint <changed>`, `npx vitest --run <folder>`. Run `npm run build` when
   imports, assets or Vite config moved.
-- **Test budget (user decision 2026-12-23, `docs/tickets/README.md` (`## Test budget`)).** Screenshots (user decision 2026-12-24): one look
-  per finished change; series, old/new comparisons and frame time runs only after the user's yes to the running game, once.
+- **Test budget (user decision 2026-12-23, `docs/tickets/README.md` (`## Test budget`)).** **Few screenshots** (user decision 2026-12-25, `docs/tickets/README.md`, `### Screenshots`;
+  it wins over the ticket): no shots of the old state, one shot per finished change while you work, at the end at most 6 at 2560x1440 and one at
+  1920x1080. No series of states or sizes, no old/new comparisons, no frame time runs.
   The behaviour specs from `## QA` run once, at the end, when `tsc` / `eslint` / vitest are green,
   and again only after a fix for a failure they showed; after 3 red runs stop and report. Never run the whole vitest
   suite or a bare `npm run e2e`.

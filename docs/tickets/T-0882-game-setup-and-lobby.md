@@ -52,10 +52,10 @@ online tables look like the same product, not like a generic form. Every setting
 
 ## Steps
 
-1. Baseline shots of all six screens at 2560x1440 and 1366x768: host, guest, solo, Milty draft with bans, a faction that chooses its
+1. Look once at all six screens in the running game, without saved shots: host, guest, solo, Milty draft with bans, a faction that chooses its
    starting technologies.
 2. The room first, because it is the heart of the setup. The orchestrator starts the game and the user judges the direction there.
-3. After the yes: the other five screens in the same style, shots of the same states, and again the user's judgement.
+3. After the yes: the other five screens in the same style, one final shot of each screen (`docs/tickets/README.md`, `### Screenshots`), and again the user's judgement.
 4. Then tests, selectors in `frontend/e2e/**`, `docs/UI_DECISIONS.md`, `frontend/src/ds/STYLE.md` if a shared part changed.
 
 ## Done when
