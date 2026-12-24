@@ -51,6 +51,8 @@ T-0154 (dashes erratic, calmer orbits). That is why the user judges the running 
 8. **Sound.** The user delivers a sound of their own for the war sun: `assets/extra/sfx/battle/warSunArrive-1.<ext>`. It is a new event of
    the battle window; the map (`WarSunGates.tsx`) keeps `warSunEnter`. The loudest moment of the file meets the sun leaving the wormhole,
    and the other battle sounds step back for that moment. The other capital ships share one low braking rumble; own sounds come later.
+   Addition (user, 2026-12-24): the file begins with a spoken warning that a ship was detected, so it plays from the start of the entrance and the wormhole opens at about
+   0:15 of the file (28.6 s long). A roll before that brings the sun and the sound forward. Source for `SOURCES.md` (step 9): made by the user.
 9. **Ends.** Wrecks keep drifting with the speed they had and turn slowly, engines dead. In a retreat ships turn away and burn at full
    thrust, the heavy ones slowest. Ground combat does not change.
 
