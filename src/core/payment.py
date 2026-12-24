@@ -4,15 +4,18 @@ R_influence / R_resources / R_trade_goods: wartość planety wydaje się, WYCZER
 trade good może zastąpić 1 wpływ lub 1 zasób. Wydanie jest dobrowolnie nadpłacalne
 (nadwyżka przepada). Funkcje są CZYSTE; ``apply_payment`` mutuje przekazany KLON.
 
-Produkcja (``core/production.py``: ``Spend``, ``auto_pay``) dobiera płatność po swojemu, ale
-samo WYDANIE (wyczerpanie planet + zdjęcie TG) idzie tą samą funkcją ``apply_payment``, tak jak
-płatności za cele (``core/objective_payment.py``); ten moduł obsługuje też karty strategii
+Automatyczny dobór płatności (``pick_payment``: planety tracące najmniej, trade goods tylko na
+resztę) jest wspólny dla produkcji (``core/production.py``: ``Spend``, ``auto_pay``), celów
+(``core/objective_payment.py``) i płatnej eksploracji (``core/exploration.py``); samo WYDANIE
+(wyczerpanie planet + zdjęcie TG) idzie tą samą funkcją ``apply_payment``. Ten moduł obsługuje
+też karty strategii
 (Leadership — wpływ, Technology — zasoby), gdzie gracz JAWNIE wskazuje planety. Trade goods
 zmienia wyłącznie ``core/economy.py`` (RULES.md 43.1a).
 """
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any, Literal
 
 from src.core import economy, exhaust, relic_planets, rules_hooks
@@ -84,6 +87,59 @@ def trade_good_value(state: GameState, player_id: str) -> int:
     """
     bonus = rules_hooks.modify(rules_hooks.POINT_PAYMENT_TRADE_GOOD_VALUE, state, player_id, 0)
     return 1 + max(0, bonus)
+
+
+def pick_planets(values: Mapping[str, int], need: int) -> list[str]:
+    """Planet ids to exhaust for ``need``, losing the least (excess is lost, R33 33.2).
+
+    THE automatic planet pick (RULES.md 43.1a): among subsets reaching ``need`` it takes the
+    smallest surplus, then the fewest planets, then the lexicographically smallest planet-id
+    list (ids sorted ascending). Zero-value planets never help and are never picked. When the
+    positive planets together cannot reach ``need`` it returns all of them (trade goods cover
+    the rest). Exact by subset-sum DP over the total value - planet values are small, so this
+    stays fast for ~20 ready planets, unlike a walk over all subsets. The front-end mirror is
+    ``frontend/src/utils/pickPlanets.ts`` (same tie-breaks).
+    """
+    if need <= 0:
+        return []
+    positive = sorted((pid, value) for pid, value in values.items() if value > 0)
+    if sum(value for _, value in positive) < need:
+        return [pid for pid, _ in positive]
+    # dp[sum] = best subset (fewest planets, then lexicographically smallest) reaching sum.
+    # Subtotals that already reach ``need`` are never extended: values are positive, so an
+    # extension only reaches a larger total, and the answer is the smallest total >= ``need``.
+    dp: dict[int, tuple[str, ...]] = {0: ()}
+    for pid, value in positive:
+        for subtotal, subset in list(dp.items()):
+            if subtotal >= need:
+                continue
+            new_total = subtotal + value
+            candidate = (*subset, pid)
+            current = dp.get(new_total)
+            if current is None or (len(candidate), candidate) < (len(current), current):
+                dp[new_total] = candidate
+    best = min(total for total in dp if total >= need)
+    return list(dp[best])
+
+
+def pick_payment(
+    values: Mapping[str, int], need: int, trade_goods: int, tg_value: int
+) -> tuple[list[str], int]:
+    """THE automatic payment (RULES.md 43.1a): planets losing the least, then trade goods.
+
+    Returns ``(planet_ids, trade_goods_spent)``. Planets first: while the positive planets can
+    cover ``need``, no trade good is spent and :func:`pick_planets` decides. When they cannot,
+    the smallest number of trade goods that closes the gap is spent (never more) and the planets
+    are re-picked for ``need - spent * tg_value`` - with Mirror Computing (worth 2), planets
+    5+2+1 against a cost of 9 pay 5+2 plus one trade good, not all three planets plus one.
+    When even all ``trade_goods`` do not suffice, everything is returned (all positive planets
+    and all trade goods) and the caller rejects the shortfall. ``tg_value`` is
+    :func:`trade_good_value` (at least 1). Mirror: ``frontend/src/utils/pickPlanets.ts``.
+    """
+    total = sum(value for value in values.values() if value > 0)
+    gap = max(0, need - total)
+    spent = min(-(-gap // tg_value), max(0, trade_goods))
+    return pick_planets(values, need - spent * tg_value), spent
 
 
 def parse_payment(payload: dict[str, Any]) -> tuple[list[str], int]:

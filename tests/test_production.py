@@ -6,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from src.api.app import create_app
-from src.core import production, save_migrations, variants
+from src.core import payment, production, save_migrations, variants
 from src.core.event_store import EventStore
 from src.core.game_state import (
     GameState,
@@ -246,6 +246,164 @@ def test_produce_exhausts_planet_and_places_units(registry: StaticDataRegistry) 
     assert new.production_used == 1
     # Stan wejściowy bez zmian.
     assert state.players["p1"].exhausted_planets == []
+
+
+def _brute_pick(values: dict[str, int], need: int) -> list[str]:
+    """Best subset by walking ALL subsets: smallest surplus, then fewest planets, then the
+    lexicographically smallest id list. When the positive planets cannot reach ``need``, all
+    of them (trade goods cover the rest)."""
+    import itertools
+
+    if need <= 0:
+        return []
+    ids = sorted(pid for pid, value in values.items() if value > 0)
+    if sum(values[pid] for pid in ids) < need:
+        return ids
+    subsets: list[tuple[str, ...]] = [
+        combo
+        for size in range(len(ids) + 1)
+        for combo in itertools.combinations(ids, size)
+        if sum(values[pid] for pid in combo) >= need
+    ]
+    best: tuple[str, ...] | None = None
+    best_key: tuple[int, int, tuple[str, ...]] | None = None
+    for combo in subsets:
+        key = (sum(values[p] for p in combo) - need, len(combo), combo)
+        if best_key is None or key < best_key:
+            best, best_key = combo, key
+    return list(best or ())
+
+
+@pytest.mark.parametrize(
+    "values,need",
+    [
+        ({"a": 3, "b": 3, "c": 2, "d": 2, "e": 1}, 4),  # 2+2 or 3+1, never 3+3 (surplus 0)
+        ({"a": 3, "b": 3, "c": 2, "d": 2, "e": 1}, 6),
+        ({"a": 4, "b": 2, "c": 2, "d": 1}, 4),  # fewer planets: "a" alone
+        ({"b": 2, "a": 2, "c": 2}, 4),  # lexicographic tie: ("a", "b")
+        ({"a": 0, "b": 2, "c": 1}, 2),  # a zero-value planet never helps
+        ({"a": 0, "b": 2, "c": 1}, 9),  # cost above all planets together: all positive
+        ({"a": 5}, 0),
+        ({}, 3),
+        ({"a": 1, "b": 1, "c": 4, "d": 3, "e": 2, "f": 2}, 7),
+    ],
+)
+def test_pick_planets_matches_all_subsets(values: dict[str, int], need: int) -> None:
+    assert payment.pick_planets(values, need) == _brute_pick(values, need)
+
+
+def _brute_payment(
+    values: dict[str, int], need: int, trade_goods: int, worth: int
+) -> tuple[list[str], int]:
+    """Best payment by walking ALL subsets x trade-good counts: first the smallest number of
+    trade goods that can close the gap (0 while the planets can cover ``need``), then no subset
+    loses less (smallest total paid, then fewest planets, then lexicographic ids). When even
+    all trade goods do not suffice: all positive planets and all trade goods."""
+    import itertools
+
+    if need <= 0:
+        return [], 0
+    ids = sorted(pid for pid, value in values.items() if value > 0)
+    total = sum(values[pid] for pid in ids)
+    tg_needed = 0 if total >= need else -(-(need - total) // worth)
+    if tg_needed > trade_goods:
+        return ids, trade_goods
+    subsets = [
+        combo
+        for size in range(len(ids) + 1)
+        for combo in itertools.combinations(ids, size)
+    ]
+    covering = [
+        combo
+        for combo in subsets
+        if sum(values[p] for p in combo) + tg_needed * worth >= need
+    ]
+    best: tuple[str, ...] | None = None
+    best_key: tuple[int, int, tuple[str, ...]] | None = None
+    for combo in covering:
+        key = (sum(values[p] for p in combo) + tg_needed * worth - need, len(combo), combo)
+        if best_key is None or key < best_key:
+            best, best_key = combo, key
+    return list(best or ()), tg_needed
+
+
+@pytest.mark.parametrize(
+    "values,need,trade_goods",
+    [
+        ({"a": 5, "b": 2, "c": 1}, 9, 5),  # Mirror example: 5+2 and 1 TG (worth 2) loses nothing
+        ({"a": 5, "b": 2, "c": 1}, 9, 0),  # no trade goods: everything, still short
+        ({"a": 5, "b": 2, "c": 1}, 9, 1),  # exactly the one trade good needed
+        ({"a": 3, "b": 3, "c": 2, "d": 2, "e": 1}, 10, 3),  # planets cover: no TG spent
+        ({"a": 4, "b": 1, "c": 1}, 8, 2),  # gap 2 closed by 1 TG; re-pick planets for 6
+        ({"a": 4, "b": 1, "c": 1, "d": 0}, 12, 1),  # even all TG do not suffice
+        ({"a": 0, "b": 3}, 2, 4),  # zero-value planet never picked
+    ],
+)
+def test_pick_payment_worth_two_matches_all_subsets(
+    values: dict[str, int], need: int, trade_goods: int
+) -> None:
+    assert payment.pick_payment(values, need, trade_goods, 2) == _brute_payment(
+        values, need, trade_goods, 2
+    )
+
+
+def test_pick_payment_mirror_example() -> None:
+    """Planets 5, 2, 1 against a cost of 9 with trade goods worth 2: 5+2 plus one trade good
+    pays exactly 9 and keeps a planet - not 5+2+1 plus one trade good (10)."""
+    assert payment.pick_payment({"a": 5, "b": 2, "c": 1}, 9, 5, 2) == (["a", "b"], 1)
+
+
+def _planets_with_resources(
+    registry: StaticDataRegistry, resources: list[int]
+) -> list[str]:
+    """One planet id per requested resource value (data-driven), Jord excluded."""
+    found: list[str] = []
+    for amount in resources:
+        found.append(
+            next(
+                p.id
+                for p in registry.planets.values()
+                if p.resources == amount and p.id != "jord" and p.id not in found
+            )
+        )
+    return found
+
+
+def test_auto_pay_cost_4_loses_nothing(registry: StaticDataRegistry) -> None:
+    """Cost 4 from ready 3, 3, 2, 2, 1 planets: Auto loses nothing and spends no TG."""
+    state = _state_with_dock_on_jord(trade_goods=5)
+    state.players["p1"].exhausted_planets = ["jord"]
+    picked = _planets_with_resources(registry, [3, 3, 2, 2, 1])
+    state.systems["000"].planet_owners.update(dict.fromkeys(picked, "p1"))
+    values = {pid: production.pay_value(state, registry, pid, "p1") for pid in picked}
+    spend = production.auto_pay(state, registry, "p1", 4)
+    assert list(spend.planets) == _brute_pick(values, 4)
+    assert sum(values[pid] for pid in spend.planets) == 4  # no surplus lost
+    assert spend.trade_goods == 0  # planets cover it, so no TG
+
+
+def test_freelancers_zero_resources_planet_pays_three(
+    registry: StaticDataRegistry,
+) -> None:
+    """Freelancers (influence as resources): a ready 0/3 planet pays cost 3, by hand and Auto."""
+    planet = next(
+        p.id
+        for p in registry.planets.values()
+        if p.resources == 0 and p.influence == 3 and p.id != "jord"
+    )
+    state = _card_grant_production_state()
+    state.players["p1"].exhausted_planets = ["jord"]
+    state.systems["000"].planet_owners[planet] = "p1"
+    assert production.pay_value(state, registry, planet, "p1") == 3
+    assert production.auto_pay(state, registry, "p1", 3) == production.Spend((planet,), 0)
+    grid = _grid()
+    for spend in (production.Spend((planet,), 0), None):  # by hand, then Auto
+        new = production.produce(
+            state.clone(), grid, registry, "p1",
+            [ProductionOrder("carrier", 1)], spend,
+        )
+        assert new.systems["000"].space_units["p1"]["carrier"] == 1
+        assert planet in new.players["p1"].exhausted_planets
 
 
 def test_produce_auto_pay_prefers_planets_then_tg(registry: StaticDataRegistry) -> None:

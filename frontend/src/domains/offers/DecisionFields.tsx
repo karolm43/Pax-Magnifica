@@ -453,7 +453,7 @@ function PaymentField({
   const paid = fromPlanets + tg;
   const toggle = (id: string) =>
     onChange(input.key, picked.includes(id) ? picked.filter((p) => p !== id) : [...picked, id]);
-  // „Auto”: najtańsza płatność - planety od największych bez zbędnych, potem trade goods.
+  // „Auto”: najtańsza płatność - planety tracące najmniej, potem trade goods na resztę.
   const auto = () => {
     const worth = Object.fromEntries(
       input.options.map((o) => [o.id, typeof metaOf(o).value === "number" ? (metaOf(o).value as number) : 0]),

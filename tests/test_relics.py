@@ -1450,6 +1450,34 @@ def test_pax_quantumcore_is_no_faction_technology(pax_registry: StaticDataRegist
         assert technology.missing_prerequisites(owner, pax_registry, "p1", two_red) == Counter()
 
 
+def test_pax_quantumcore_symbol_sources_match_virtual_prerequisites(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """The research view's effect entries per colour are exactly ``virtual_prerequisites``:
+    the Quantumcore's second colour appears as one effect entry, its printed colour as the
+    technology entry, and ``owned_colors`` still counts the one technology once."""
+    from src.core.strategy_cards.technology import research_view
+
+    owner = _state(pax_registry, [])
+    owner.players["p1"].technologies = ["absol_techquantumcore"]
+    with bound_registry(pax_registry):
+        view = research_view(owner, pax_registry, "p1", 0)
+        virtual = technology.virtual_prerequisites(owner, "p1")
+        assert sum(view["owned_colors"].values()) == 1
+        for color in technology.COLORS:
+            effects = [
+                s for s in view["symbol_sources"].get(color, []) if s["kind"] == "effect"
+            ]
+            assert len(effects) == virtual.get(color, 0), color
+        assert len(virtual) == 1  # exactly the second printed colour
+        second_color = next(iter(virtual))
+        effects = [
+            s for s in view["symbol_sources"][second_color] if s["kind"] == "effect"
+        ]
+        assert len(effects) == 1
+        assert "Quantumcore" in effects[0]["name"]
+
+
 @pax_ruling("C_relics/quantumcore/3", "C_relics/quantumcore/5")
 def test_pax_quantumcore_moves_any_structure_including_the_plenary(
     registry: StaticDataRegistry, pax_registry: StaticDataRegistry

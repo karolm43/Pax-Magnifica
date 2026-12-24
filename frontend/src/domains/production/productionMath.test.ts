@@ -109,6 +109,23 @@ describe("autoPay", () => {
   it("pomija wyczerpane planety", () => {
     expect(autoPay([planet("x", 5, true)], 3, 2)).toEqual({ planets: [], tradeGoods: 2 });
   });
+  it("cost 4 from 3, 3, 2, 2, 1 loses nothing and spends no TG", () => {
+    const planets = [
+      planet("a", 3),
+      planet("b", 3),
+      planet("c", 2),
+      planet("d", 2),
+      planet("e", 1),
+    ];
+    const pay = autoPay(planets, 5, 4);
+    expect(pay.tradeGoods).toBe(0);
+    expect(
+      pay.planets.reduce(
+        (sum, id) => sum + (planets.find((p) => p.planet === id)?.payValue ?? 0),
+        0,
+      ),
+    ).toBe(4);
+  });
   it("Mirror Computing: 1 TG = 2 zasoby (RULES.md 62.8)", () => {
     expect(autoPay([planet("a", 4)], 5, 7, 2)).toEqual({ planets: ["a"], tradeGoods: 2 });
     expect(fundsTotal(view({ tradeGoodValue: 2 }))).toBe(fundsTotal(view()) + view().tradeGoods);

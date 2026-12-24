@@ -283,6 +283,61 @@ def test_mirror_computing_mixed_objective_and_auto_payment(
     assert pay.trade_goods == 7
 
 
+def _planets_with_resources(
+    registry: StaticDataRegistry, resources: list[int]
+) -> list[str]:
+    """One planet id per requested resource value (data-driven)."""
+    found: list[str] = []
+    for amount in resources:
+        found.append(
+            next(
+                p.id
+                for p in registry.planets.values()
+                if p.resources == amount and p.id not in found
+            )
+        )
+    return found
+
+
+def test_auto_payment_objective_loses_nothing(registry: StaticDataRegistry) -> None:
+    """Monument costs 8: from 5, 5, 4, 4, 1 resources the engine pays 4+4 (no surplus, no TG) -
+    the old greedy took 5+1+4 and lost 2."""
+    ids = _planets_with_resources(registry, [5, 5, 4, 4, 1])
+    state = _state(
+        a=SystemState(
+            position="a", system_id="x", planet_owners=dict.fromkeys(ids, "p1")
+        )
+    )
+    state.players["p1"].trade_goods = 9
+    pay = objective_payment.auto_payment(state, registry, HexGrid(), "p1", "monument")
+    assert sorted(pay.planets) == sorted(ids[2:4])
+    assert pay.trade_goods == 0
+
+
+def test_auto_payment_objective_tg_top_up_mirror_computing(
+    registry: StaticDataRegistry,
+) -> None:
+    """Planets cannot cover Monument (8): the smallest trade-good count closing the gap is one
+    Mirror Computing trade good (worth 2), and the planets are re-picked for 8 - 2 = 6 -
+    5+1 pays exactly 8 in total, so the second 1-resource planet is kept ready."""
+    ids = _planets_with_resources(registry, [5, 1, 1])
+    state = _state(
+        a=SystemState(
+            position="a", system_id="x", planet_owners=dict.fromkeys(ids, "p1")
+        )
+    )
+    player = state.players["p1"]
+    player.faction = "mentak"
+    player.technologies = ["mc"]
+    player.trade_goods = 9
+    pay = objective_payment.auto_payment(state, registry, HexGrid(), "p1", "monument")
+    assert pay.trade_goods == 1
+    assert len(pay.planets) == 2
+    assert ids[0] in pay.planets  # the 5-resource planet is part of every exact pick
+    paid = sum(registry.planets[pid].resources for pid in pay.planets) + pay.trade_goods * 2
+    assert paid == 8  # nothing lost
+
+
 def test_the_triad_counts_for_spending_like_a_payment_planet(
     registry: StaticDataRegistry,
 ) -> None:

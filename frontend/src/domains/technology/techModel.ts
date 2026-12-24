@@ -4,6 +4,8 @@
  * pomocnicze funkcje UI (układ drzewa, automatyczny dobór skipów, suma płatności).
  */
 
+import { pickPayment } from "@/utils/pickPlanets";
+
 export type TechColor = "PROPULSION" | "BIOTIC" | "CYBERNETIC" | "WARFARE";
 
 export type TechStatus = "owned" | "exhausted" | "available" | "skippable" | "locked";
@@ -62,9 +64,23 @@ export type GainMode = {
 
 export type DiscountHolder = { player: string; faction: string | null; name: string };
 
+/**
+ * One source of a technology symbol of a colour (`symbol_sources`): a technology owned, a planet
+ * specialty (one entry per specialty; `usable` is false for an exhausted planet unless
+ * Psychoarchaeology lets it count), or another effect (Brother Omar, the Quantumcore's second
+ * colour) named after its component.
+ */
+export type SymbolSource = {
+  kind: "technology" | "planet" | "effect";
+  id: string;
+  name: string;
+  usable?: boolean;
+};
+
 export type ResearchOptions = {
   tree: TechRow[];
   ownedColors: Partial<Record<TechColor, number>>;
+  symbolSources: Partial<Record<TechColor, SymbolSource[]>>;
   /** Gotowe planety ze specjalnością → kolory (bez powtórzeń; podpowiedź UI). */
   specialties: Record<string, TechColor[]>;
   /**
@@ -145,6 +161,10 @@ export function toResearchOptions(raw: Record<string, unknown>): ResearchOptions
   return {
     tree: Array.isArray(raw.tree) ? (raw.tree as TechRow[]) : [],
     ownedColors: (raw.owned_colors ?? {}) as ResearchOptions["ownedColors"],
+    symbolSources:
+      raw.symbol_sources && typeof raw.symbol_sources === "object"
+        ? (raw.symbol_sources as ResearchOptions["symbolSources"])
+        : {},
     specialties: (raw.specialties ?? {}) as ResearchOptions["specialties"],
     specialtyOptions: (raw.specialty_options ?? {}) as ResearchOptions["specialtyOptions"],
     aida: raw.aida === true,
@@ -229,10 +249,22 @@ export function afterFirstResearch(
   const ownedColors = color
     ? { ...second.ownedColors, [color]: (second.ownedColors[color] ?? 0) + 1 }
     : second.ownedColors;
+  const symbolSources: ResearchOptions["symbolSources"] = Object.fromEntries(
+    Object.entries(second.symbolSources).map(([c, entries]) => [
+      c,
+      entries.map((e) => (e.kind === "planet" && gone.has(e.id) ? { ...e, usable: false } : e)),
+    ]),
+  );
+  if (color && first)
+    symbolSources[color] = [
+      ...(symbolSources[color] ?? []),
+      { kind: "technology", id: first.id, name: first.name },
+    ];
   return {
     ...second,
     tree,
     ownedColors,
+    symbolSources,
     planets: keep(second.planets),
     specialties: keep(second.specialties),
     specialtyOptions: keep(second.specialtyOptions),
@@ -413,7 +445,10 @@ export function totalMissing(left: Partial<Record<TechColor, number>>): number {
   return Object.values(left).reduce((s, n) => s + Math.max(0, n ?? 0), 0);
 }
 
-/** Najtańsza płatność bez zbędnych planet: od największych, potem zdejmij nadmiarowe. */
+/**
+ * Najtańsza płatność: planety tracące najmniej, potem najmniejsza liczba TG zamykająca lukę
+ * (``utils/pickPlanets.pickPayment`` - lustro ``core/payment.pick_payment``).
+ */
 export function autoPay(
   planets: Record<string, number>,
   exclude: string[],
@@ -421,23 +456,8 @@ export function autoPay(
   cost: number,
   tgValue = 1,
 ): { planets: string[]; tradeGoods: number } {
-  if (cost <= 0) return { planets: [], tradeGoods: 0 };
-  const ranked = Object.entries(planets)
-    .filter(([id, v]) => !exclude.includes(id) && v > 0)
-    .sort(([a, x], [b, y]) => y - x || a.localeCompare(b));
-  const chosen: [string, number][] = [];
-  let total = 0;
-  for (const entry of ranked) {
-    if (total >= cost) break;
-    chosen.push(entry);
-    total += entry[1];
-  }
-  for (const entry of [...chosen].sort((a, b) => a[1] - b[1])) {
-    if (total - entry[1] >= cost) {
-      chosen.splice(chosen.indexOf(entry), 1);
-      total -= entry[1];
-    }
-  }
-  const tg = Math.min(tradeGoods, Math.ceil(Math.max(0, cost - total) / tgValue));
-  return { planets: chosen.map(([id]) => id), tradeGoods: tg };
+  const values: Record<string, number> = Object.fromEntries(
+    Object.entries(planets).filter(([id]) => !exclude.includes(id)),
+  );
+  return pickPayment(values, tradeGoods, cost, tgValue);
 }

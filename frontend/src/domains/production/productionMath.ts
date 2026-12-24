@@ -1,3 +1,4 @@
+import { pickPayment } from "@/utils/pickPlanets";
 import type {
   ProductionBody,
   ProductionPlanet,
@@ -176,35 +177,20 @@ export const paymentTotal = (
     .filter((p) => payment.planets.includes(p.planet))
     .reduce((n, p) => n + p.payValue, 0) + payment.tradeGoods * tgValue;
 
-/** Automatyczna płatność: najpierw planety (od największych), zbędne zdejmij, TG tylko na resztę. */
+/**
+ * Automatyczna płatność: gotowe planety tracące najmniej, potem najmniejsza liczba TG
+ * zamykająca lukę (``utils/pickPlanets.pickPayment`` - lustro ``core/payment.pick_payment``).
+ */
 export function autoPay(
   planets: ProductionPlanet[],
   tradeGoods: number,
   cost: number,
   tgValue = 1,
 ): Payment {
-  const need = Math.ceil(cost);
-  if (need <= 0) return { planets: [], tradeGoods: 0 };
-  const ranked = readyPlanets(planets)
-    .filter((p) => p.payValue > 0)
-    .sort((a, b) => b.payValue - a.payValue || a.planet.localeCompare(b.planet));
-  const chosen: ProductionPlanet[] = [];
-  let total = 0;
-  for (const p of ranked) {
-    if (total >= need) break;
-    chosen.push(p);
-    total += p.payValue;
-  }
-  for (const p of [...chosen].sort((a, b) => a.payValue - b.payValue)) {
-    if (total - p.payValue >= need) {
-      chosen.splice(chosen.indexOf(p), 1);
-      total -= p.payValue;
-    }
-  }
-  return {
-    planets: chosen.map((p) => p.planet),
-    tradeGoods: Math.min(tradeGoods, Math.ceil(Math.max(0, need - total) / tgValue)),
-  };
+  const values: Record<string, number> = Object.fromEntries(
+    readyPlanets(planets).map((p) => [p.planet, p.payValue]),
+  );
+  return pickPayment(values, tradeGoods, cost, tgValue);
 }
 
 /**

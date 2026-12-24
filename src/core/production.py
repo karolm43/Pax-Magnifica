@@ -1664,8 +1664,8 @@ def auto_pay(
 ) -> Spend:
     """Wybiera czym zapłacić z minimalną nadwyżką: najpierw planety, TG tylko na resztę.
 
-    Zachłannie: planety od największych zasobów do pokrycia kosztu, potem zdejmuje
-    zbędne (od najmniejszych), jeśli suma nadal wystarcza. Brakującą część dopłaca TG.
+    Płatność dobiera centralny ``payment.pick_payment`` (najmniejsza utrata: koszt 4 z 3,3,2,2,1
+    to 2+2 albo 3+1, nie 3+3; gdy planety nie starczają, najmniejsza liczba TG zamykająca lukę).
     Gdy zasobów brak — zwraca wszystko, co jest (walidacja odrzuci niedobór).
     """
     need = int(-(-cost // 1))  # ceil bez importu math
@@ -1673,27 +1673,14 @@ def auto_pay(
         return Spend()
     player = state.players.get(player_id)
     tg = economy.spendable_trade_goods(state, player_id) if player is not None else 0
-    ready = [pid for pid, _ in ready_planets(state, registry, player_id)]
-    ranked = sorted(
-        ((pid, pay_value(state, registry, pid, player_id)) for pid in ready),
-        key=lambda item: (-item[1], item[0]),
+    values = {
+        pid: pay_value(state, registry, pid, player_id)
+        for pid, _ in ready_planets(state, registry, player_id)
+    }
+    chosen, spent = payment.pick_payment(
+        values, need, tg, trade_good_value(state, player_id)
     )
-    chosen: list[tuple[str, int]] = []
-    total = 0
-    for pid, res in ranked:
-        if total >= need:
-            break
-        if res <= 0:
-            continue
-        chosen.append((pid, res))
-        total += res
-    for item in sorted(chosen, key=lambda i: i[1]):
-        if total - item[1] >= need:
-            chosen.remove(item)
-            total -= item[1]
-    missing = max(0, need - total)
-    worth = trade_good_value(state, player_id)
-    return Spend(tuple(pid for pid, _ in chosen), min(tg, -(-missing // worth)))
+    return Spend(tuple(chosen), spent)
 
 
 def _validate_spend(

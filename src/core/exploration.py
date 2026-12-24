@@ -169,15 +169,11 @@ def _payment_plan(
     if cost <= 0:
         return [], 0
     ready = payment.ready_planet_values(state, registry, player_id, "influence")
-    chosen: list[str] = []
-    paid = 0
-    for planet, value in sorted(ready.items(), key=lambda item: (item[1], item[0])):
-        if paid >= cost:
-            break
-        chosen.append(planet)
-        paid += value
-    trade_goods = max(0, cost - paid)
-    if trade_goods > economy.spendable_trade_goods(state, player_id):
+    worth = payment.trade_good_value(state, player_id)
+    chosen, trade_goods = payment.pick_payment(
+        ready, cost, economy.spendable_trade_goods(state, player_id), worth
+    )
+    if sum(ready[pid] for pid in chosen) + trade_goods * worth < cost:
         return None
     return chosen, trade_goods
 
@@ -201,8 +197,9 @@ def pay_exploration_cost(
     """Charge the planet's exploration cost from ready planets, then trade goods (MUTATES).
 
     Spending is the only place the engine may pick for the player ("Auto", user decision): the
-    smallest ready influence planets go first, then trade goods. ``False`` = cannot pay, so the
-    planet is not explored ("Players must spend ... to explore").
+    central ``payment.pick_payment`` takes the ready influence planets losing the least, then
+    trade goods for the remainder. ``False`` = cannot pay, so the planet is not explored
+    ("Players must spend ... to explore").
     """
     from src.core import payment  # lokalnie: unika cyklu importów
 

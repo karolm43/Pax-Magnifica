@@ -31,6 +31,7 @@ const options = (over: Partial<ResearchOptions>): ResearchOptions => ({
   propagation: false,
   tree: [],
   ownedColors: {},
+  symbolSources: {},
   specialties: {},
   specialtyOptions: {},
   aida: false,
@@ -98,6 +99,10 @@ describe("techModel", () => {
   });
 
   it("pays without redundant planets and tops up with trade goods", () => {
+    expect(autoPay({ a: 3, b: 3, c: 2, d: 2, e: 1 }, [], 5, 4)).toEqual({
+      planets: ["a", "e"],
+      tradeGoods: 0,
+    });
     expect(autoPay({ a: 4, b: 2, c: 1 }, [], 0, 6)).toEqual({ planets: ["a", "b"], tradeGoods: 0 });
     expect(autoPay({ a: 4 }, [], 5, 6)).toEqual({ planets: ["a"], tradeGoods: 2 });
     expect(autoPay({ a: 4 }, ["a"], 5, 4)).toEqual({ planets: [], tradeGoods: 4 });
@@ -230,6 +235,51 @@ describe("Multi-specialty planets (R_planets 4.1, R_technology 12.1)", () => {
       specialtyOptions: { olergodt: [["WARFARE", "PROPULSION"], ["CYBERNETIC", "BIOTIC"]] },
     });
     expect(totalMissing(remainingAfter(tech, ["olergodt"], opts))).toBe(0);
+  });
+});
+
+describe("symbol sources", () => {
+  it("an old payload without symbol_sources parses to an empty default", () => {
+    expect(toResearchOptions({}).symbolSources).toEqual({});
+    expect(toResearchOptions({ symbol_sources: null }).symbolSources).toEqual({});
+  });
+
+  it("reads the sources per colour from the view", () => {
+    const parsed = toResearchOptions({
+      symbol_sources: {
+        BIOTIC: [
+          { kind: "technology", id: "dxa", name: "Dacxive Animators" },
+          { kind: "effect", id: "leaders:yincommander", name: "Brother Omar" },
+          { kind: "planet", id: "faunus", name: "Faunus", usable: false },
+        ],
+      },
+    });
+    expect(parsed.symbolSources.BIOTIC).toEqual([
+      { kind: "technology", id: "dxa", name: "Dacxive Animators" },
+      { kind: "effect", id: "leaders:yincommander", name: "Brother Omar" },
+      { kind: "planet", id: "faunus", name: "Faunus", usable: false },
+    ]);
+  });
+
+  it("after the first research the new technology is a source and spent planets are not usable", () => {
+    const second = options({
+      tree: [row({ id: "first", color: "BIOTIC" })],
+      symbolSources: {
+        BIOTIC: [{ kind: "planet", id: "p1", name: "P1", usable: true }],
+      },
+    });
+    const after = afterFirstResearch(second, "first", { skips: ["p1"] });
+    expect(after.symbolSources.BIOTIC).toContainEqual({
+      kind: "technology",
+      id: "first",
+      name: "X",
+    });
+    expect(after.symbolSources.BIOTIC).toContainEqual({
+      kind: "planet",
+      id: "p1",
+      name: "P1",
+      usable: false,
+    });
   });
 });
 

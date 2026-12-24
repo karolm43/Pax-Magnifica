@@ -314,6 +314,71 @@ def test_pax_dmz_space_area_is_always_offered(
     assert done.planet_attachments == {_CULT: ["dmz"]}
 
 
+def test_paid_exploration_cost_picks_only_the_influence_one(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """PAX Preservation of Historical Sites: exploring an industrial planet costs 1 influence.
+    With ready planets worth 0, 0 and 1 influence, the central picker exhausts only the 1 -
+    the old smallest-first walk also exhausted a 0-value planet."""
+    zeros = [
+        p.id
+        for p in sorted(pax_registry.planets.values(), key=lambda p: p.id)
+        if p.influence == 0 and p.id != _IND
+    ][:2]
+    one = next(
+        p.id
+        for p in sorted(pax_registry.planets.values(), key=lambda p: p.id)
+        if p.influence == 1 and p.id not in (*zeros, _IND)
+    )
+    state = _state()
+    state.systems["000"].planet_owners.update(
+        {_IND: "p1", zeros[0]: "p1", zeros[1]: "p1", one: "p1"}
+    )
+    state.players["p1"].exhausted_planets = [_IND]  # the explored planet pays nothing
+    state.players["p1"].trade_goods = 3
+    state.decks.agenda_laws["absol_sites"] = "for"  # Preservation of Historical Sites
+    previous = rules_hooks.bound_registry()
+    rules_hooks.bind_registry(pax_registry)
+    try:
+        assert exploration.exploration_cost(state, pax_registry, "p1", _IND) == 1
+        assert exploration.pay_exploration_cost(state, pax_registry, "p1", _IND) is True
+    finally:
+        rules_hooks.bind_registry(previous)
+    assert set(state.players["p1"].exhausted_planets) == {_IND, one}
+    assert state.players["p1"].trade_goods == 3
+
+
+def test_paid_exploration_cost_with_trade_good_worth_two(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Mirror Computing (a trade good worth 2): exploring a cultural planet costs 2 with only
+    a 1-influence ready planet - the central picker spends ONE trade good (worth 2) and
+    exhausts no planet, instead of the planet plus a trade good."""
+    one = next(
+        p.id
+        for p in sorted(pax_registry.planets.values(), key=lambda p: p.id)
+        if p.influence == 1 and p.id != _CULT
+    )
+    state = _state()
+    state.systems["000"].planet_owners.update({_CULT: "p1", one: "p1"})
+    state.players["p1"].exhausted_planets = [_CULT]  # the explored planet pays nothing
+    state.players["p1"].technologies = ["mc"]  # Mirror Computing: 1 TG = 2 influence
+    state.players["p1"].trade_goods = 3
+    state.decks.agenda_laws["absol_sites"] = "for"  # Preservation of Historical Sites
+    previous = rules_hooks.bound_registry()
+    rules_hooks.bind_registry(pax_registry)
+    try:
+        from src.core import payment
+
+        assert payment.trade_good_value(state, "p1") == 2
+        assert exploration.exploration_cost(state, pax_registry, "p1", _CULT) == 2
+        assert exploration.pay_exploration_cost(state, pax_registry, "p1", _CULT) is True
+    finally:
+        rules_hooks.bind_registry(previous)
+    assert state.players["p1"].exhausted_planets == [_CULT]  # the 1-influence planet stays ready
+    assert state.players["p1"].trade_goods == 2  # exactly one trade good spent
+
+
 @ruling("R_purge/rules-reference/1", "R_exploration/rules-reference/7")
 def test_token_card_is_purged(registry: StaticDataRegistry) -> None:
     state = _with_card(_state(), registry, "Gamma Wormhole")

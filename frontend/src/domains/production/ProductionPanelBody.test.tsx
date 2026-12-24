@@ -399,35 +399,36 @@ describe("ProductionPanelBody - payment selection in one place", () => {
     });
     render(<ProductionPanelBody view={mocks.view} />);
     fireEvent.click(screen.getByRole("button", { name: "More Carrier" }));
-    // Auto picks the biggest planet first.
-    expect(screen.getByRole("button", { name: "Planet jord" })).toHaveAttribute(
+    // Auto picks the planet that loses the least: Lisis (2) exactly covers the carrier's 2,
+    // Jord (4) would lose 2 surplus.
+    expect(screen.getByRole("button", { name: "Planet lisis" })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
-    expect(screen.getByRole("button", { name: "Planet lisis" })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: "Planet jord" })).toHaveAttribute(
       "aria-pressed",
       "false",
     );
     // Toggling a planet overrides Auto; clicking Auto returns to the automatic pick.
-    fireEvent.click(screen.getByRole("button", { name: "Planet jord" }));
-    expect(screen.getByRole("button", { name: "Planet jord" })).toHaveAttribute(
+    fireEvent.click(screen.getByRole("button", { name: "Planet lisis" }));
+    expect(screen.getByRole("button", { name: "Planet lisis" })).toHaveAttribute(
       "aria-pressed",
       "false",
     );
-    fireEvent.click(screen.getByRole("button", { name: "Planet lisis" }));
-    expect(screen.getByRole("button", { name: "Planet lisis" })).toHaveAttribute(
+    fireEvent.click(screen.getByRole("button", { name: "Planet jord" }));
+    expect(screen.getByRole("button", { name: "Planet jord" })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
     fireEvent.click(screen.getByRole("button", { name: "Auto" }));
-    expect(screen.getByRole("button", { name: "Planet jord" })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: "Planet lisis" })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
     fireEvent.click(screen.getByRole("button", { name: /^Produce 1 for 2 and end action$/ }));
     await waitFor(() => expect(mocks.produce).toHaveBeenCalledTimes(1));
     expect(mocks.produce.mock.calls[0]?.[2]).toEqual({
-      planets: ["jord"],
+      planets: ["lisis"],
       tradeGoods: 0,
       commoditiesAsTradeGoods: false,
     });

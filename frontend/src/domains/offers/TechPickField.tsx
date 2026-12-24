@@ -63,6 +63,7 @@ export function pickTreeOptions(allowed: string[], owned: string[]): ResearchOpt
   return {
     tree,
     ownedColors: {},
+    symbolSources: {},
     specialties: {},
     specialtyOptions: {},
     aida: false,

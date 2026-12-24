@@ -19,8 +19,10 @@ from src.core import (
     spend_scope,
     technology,
 )
+from src.core.component_text import component_name
 from src.core.game_state import GameState
 from src.core.payment import parse_payment, ready_planet_values
+from src.core.planet_stats import planet_stats
 from src.core.registry import StaticDataRegistry
 from src.core.strategy_cards.base import CardContext, CardSpec, Draft
 from src.core.strategy_cards.common import str_list
@@ -166,6 +168,73 @@ def _research_commodities(state: GameState, player_id: str) -> int:
         return economy.lendable_commodities(state, player_id)
 
 
+def _symbol_sources(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> dict[str, list[dict[str, Any]]]:
+    """Every source of technology symbols per colour, for the research window.
+
+    Technologies (one entry per coloured technology owned), planets with a technology
+    specialty (ONE entry per specialty - a two-specialty planet appears twice, possibly under
+    two colours; ``usable`` is exactly membership in ``technology.specialty_skip_options``,
+    so an exhausted planet is unusable unless Psychoarchaeology lets it give its specialty),
+    and other effects granting virtual prerequisites (``technology.virtual_prerequisites`` -
+    Brother Omar, the PAX Quantumcore's second colour) named after their component.
+    ``owned_colors`` keeps counting technologies only; this is display data on top of it.
+    """
+    player = state.players[player_id]
+    sources: dict[str, list[dict[str, Any]]] = {}
+
+    def add(color: str, entry: dict[str, Any]) -> None:
+        if color in technology.COLORS:
+            sources.setdefault(color, []).append(entry)
+
+    for tech_id in player.technologies:
+        tech = registry.technologies.get(tech_id)
+        color = technology.tech_color(tech) if tech is not None else None
+        if tech is not None and color is not None:
+            add(color, {"kind": "technology", "id": tech_id, "name": tech.name})
+    usable_planets = set(technology.specialty_skip_options(state, registry, player_id))
+    for position in sorted(state.systems):
+        owners = state.systems[position].planet_owners
+        for planet_id in sorted(owners):
+            if owners[planet_id] != player_id:
+                continue
+            stats = planet_stats(state, registry, planet_id)
+            if stats is None:
+                continue
+            planet = registry.planets.get(planet_id)
+            usable = planet_id in usable_planets
+            for specialty in stats.tech_specialties:
+                add(
+                    specialty.upper(),
+                    {
+                        "kind": "planet",
+                        "id": planet_id,
+                        "name": planet.name if planet is not None else planet_id,
+                        "usable": usable,
+                    },
+                )
+    for hook in rules_hooks.hooks_at(
+        rules_hooks.POINT_TECHNOLOGY_VIRTUAL_PREREQUISITES, state, player_id
+    ):
+        if hook.kind is not rules_hooks.HookKind.MODIFY:
+            continue
+        for color in technology.COLORS:
+            amount = int(hook.fn(state, player_id, {"color": color}) or 0)
+            for _ in range(max(0, amount)):
+                add(
+                    color,
+                    {
+                        "kind": "effect",
+                        "id": hook.covers
+                        or f"{hook.source.kind}:{hook.source.component_id}",
+                        "name": component_name(registry, hook.source.kind, hook.source.component_id)
+                        or hook.source.component_id,
+                    },
+                )
+    return sources
+
+
 def research_view(
     state: GameState,
     registry: StaticDataRegistry,
@@ -184,6 +253,7 @@ def research_view(
     return {
         "tree": technology.tree_view(state, registry, player_id),
         "owned_colors": dict(technology.owned_colors(state, registry, player_id)),
+        "symbol_sources": _symbol_sources(state, registry, player_id),
         # Przełom frakcji: synergia dwóch kolorów, aktywna tylko gdy przełom odblokowany.
         "breakthrough": technology.breakthrough_view(state, registry, player_id),
         "specialties": technology.specialty_planets(state, registry, player_id),

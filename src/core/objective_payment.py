@@ -31,6 +31,7 @@ from src.core.objective_progress import (
 )
 from src.core.payment import (
     apply_payment,
+    pick_payment,
     ready_planet_values,
     trade_good_value,
     validate_payment,
@@ -112,22 +113,6 @@ def spend_kind(objective_id: str, registry: StaticDataRegistry) -> str | None:
     return "resources" if objective_id in _RESOURCES else "influence"
 
 
-def _pick_planets(
-    candidates: list[tuple[str, int]], need: int
-) -> tuple[list[str], int]:
-    """Dobiera planety (id, wartość) tak, by pokryć ``need``; zwraca (id…, reszta do TG)."""
-    chosen: list[str] = []
-    remaining = need
-    pool = sorted((c for c in candidates if c[1] > 0), key=lambda c: -c[1])
-    while remaining > 0 and pool:
-        fitting = [c for c in pool if c[1] <= remaining]
-        pick = fitting[0] if fitting else min(pool, key=lambda c: c[1])
-        pool.remove(pick)
-        chosen.append(pick[0])
-        remaining -= pick[1]
-    return chosen, max(remaining, 0)
-
-
 def auto_payment(
     state: GameState,
     registry: StaticDataRegistry,
@@ -190,11 +175,16 @@ def auto_payment(
         if kind == "resources"
         else ready_planet_values(state, registry, player_id, "influence")
     )
-    spent, rest = _pick_planets(list(ready.items()), goal)
-    rest = -(-rest // trade_good_value(state, player_id))
-    if rest > player.trade_goods:
+    # Centralny ``payment.pick_payment``: planety tracące najmniej, potem najmniejsza liczba TG
+    # zamykająca lukę (przy Mirror Computing planety dobierane są pod koszt pomniejszony o TG).
+    worth = trade_good_value(state, player_id)
+    planets, trade_goods = pick_payment(
+        ready, goal, economy.spendable_trade_goods(state, player_id), worth
+    )
+    paid = sum(ready[pid] for pid in planets) + trade_goods * worth
+    if paid < goal:
         raise ValueError("You cannot afford this objective.")
-    return ObjectivePayment(planets=spent, trade_goods=rest)
+    return ObjectivePayment(planets=planets, trade_goods=trade_goods)
 
 
 def _validate_tokens(

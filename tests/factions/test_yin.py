@@ -403,6 +403,88 @@ def test_okno_badania_pokazuje_skip_piechoty(registry: StaticDataRegistry) -> No
     assert row["status"] == "skippable" and row["infantrySkip"] is True
 
 
+def _specialty_planets(
+    registry: StaticDataRegistry, specs: tuple[str, ...], count: int
+) -> list[str]:
+    """Planets whose printed technology specialties are exactly ``specs`` (data-driven)."""
+    found = [
+        p.id
+        for p in registry.planets.values()
+        if tuple(s.upper() for s in (p.tech_specialties or [])) == specs
+    ]
+    assert len(found) >= count, specs
+    return found[:count]
+
+
+def test_research_view_lists_every_symbol_source(registry: StaticDataRegistry) -> None:
+    """The view names every source per colour: Brother Omar (effect), a ready and an exhausted
+    specialty planet (one entry per specialty), and owned technologies. ``owned_colors`` still
+    counts technologies only; Psychoarchaeology makes the exhausted planet usable."""
+    from src.core.strategy_cards.technology import research_view
+
+    state = _state(registry)
+    ready_biotic, tired_biotic = _specialty_planets(registry, ("BIOTIC",), 2)
+    two_specs = _specialty_planets(registry, ("WARFARE", "CYBERNETIC"), 1)[0]
+    owners = state.systems["101"].planet_owners
+    owners.update({ready_biotic: "p1", tired_biotic: "p1", two_specs: "p1"})
+    state.players["p1"].exhausted_planets = [tired_biotic]
+    state.players["p1"].technologies = ["dxa"]  # a BIOTIC technology
+    state.players["p1"].leader_states = {"yincommander": "unlocked"}
+
+    view = research_view(state, registry, "p1", 0)
+    assert view["owned_colors"] == {"BIOTIC": 1}  # Omar does NOT count as a technology
+    biotic = view["symbol_sources"]["BIOTIC"]
+    assert {"kind": "technology", "id": "dxa", "name": registry.technologies["dxa"].name} in biotic
+    omar = [s for s in biotic if s["kind"] == "effect"]
+    assert len(omar) == 1 and "Omar" in omar[0]["name"]
+    # The effect entries are exactly the virtual prerequisites, per colour (no more, no less).
+    virtual = technology.virtual_prerequisites(state, "p1")
+    for color in technology.COLORS:
+        effects = [
+            s for s in view["symbol_sources"].get(color, []) if s["kind"] == "effect"
+        ]
+        assert len(effects) == virtual.get(color, 0), color
+    by_id = {s["id"]: s for s in biotic if s["kind"] == "planet"}
+    assert by_id[ready_biotic]["usable"] is True
+    assert by_id[tired_biotic]["usable"] is False  # exhausted: listed, but not usable now
+    # One entry per specialty of the two-specialty planet, under each of its colours.
+    for color in ("WARFARE", "CYBERNETIC"):
+        entries = [s for s in view["symbol_sources"][color] if s["id"] == two_specs]
+        assert len(entries) == 1 and entries[0]["kind"] == "planet"
+        assert entries[0]["usable"] is True
+
+    # Psychoarchaeology: exhausted planets give their specialty, so it counts as usable.
+    state.players["p1"].technologies = [*state.players["p1"].technologies, "pa"]
+    view = research_view(state, registry, "p1", 0)
+    tired = [s for s in view["symbol_sources"]["BIOTIC"] if s["id"] == tired_biotic]
+    assert tired and all(s["usable"] is True for s in tired)
+
+
+def test_exhausted_two_specialty_planet_listed_twice_not_usable(
+    registry: StaticDataRegistry,
+) -> None:
+    """An exhausted planet with two specialties appears once per specialty (both colours)
+    with ``usable`` False; Psychoarchaeology makes both entries usable."""
+    from src.core.strategy_cards.technology import research_view
+
+    state = _state(registry)
+    two_specs = _specialty_planets(registry, ("WARFARE", "CYBERNETIC"), 1)[0]
+    state.systems["101"].planet_owners[two_specs] = "p1"
+    state.players["p1"].exhausted_planets = [two_specs]
+
+    view = research_view(state, registry, "p1", 0)
+    for color in ("WARFARE", "CYBERNETIC"):
+        entries = [s for s in view["symbol_sources"][color] if s["id"] == two_specs]
+        assert len(entries) == 1 and entries[0]["kind"] == "planet"
+        assert entries[0]["usable"] is False
+
+    state.players["p1"].technologies = ["pa"]  # Psychoarchaeology
+    view = research_view(state, registry, "p1", 0)
+    for color in ("WARFARE", "CYBERNETIC"):
+        entries = [s for s in view["symbol_sources"][color] if s["id"] == two_specs]
+        assert len(entries) == 1 and entries[0]["usable"] is True
+
+
 def test_dissemination_cala_plansza_nie_tylko_systemy_z_jednostkami(
     registry: StaticDataRegistry,
 ) -> None:
