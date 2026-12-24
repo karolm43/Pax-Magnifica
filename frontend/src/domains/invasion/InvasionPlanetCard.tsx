@@ -13,16 +13,7 @@ import {
 } from "@/shared/ui/ExtraDicePicker";
 import { HoldRollButton } from "@/domains/dice/HoldRollButton";
 import { soloHold } from "@/domains/dice/diceStage";
-import {
-  IconCrosshair,
-  IconHourglass,
-  IconLock,
-  IconMinus,
-  IconPlus,
-  IconShield,
-  IconSwords,
-  IconTargetArrow,
-} from "@tabler/icons-react";
+import { IconMinus, IconPlus, IconSwords } from "@tabler/icons-react";
 import { getPlanetTileArt } from "@/entities/lookup/planetTileArt";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
 import { PlanetCardCore, usePlanetCardModel } from "@/shared/ui/PlanetCard";
@@ -165,7 +156,7 @@ function PlanetStateBadges({ info }: { info: InvasionPlanet }) {
           data-tone="shield"
           title="Planetary Shield: cannot be bombarded (a war sun ignores it)"
         >
-          <IconShield size={12} /> Shield
+          Shield
         </span>
       )}
       {info.hasSpaceCannon && (
@@ -174,12 +165,12 @@ function PlanetStateBadges({ info }: { info: InvasionPlanet }) {
           data-tone="cannon"
           title="Space Cannon on this planet can fire at landing forces"
         >
-          <IconCrosshair size={12} /> Space Cannon
+          Space Cannon
         </span>
       )}
       {info.contested && (
         <span className={styles.badge} data-tone="war">
-          <IconSwords size={12} /> Contested
+          Contested
         </span>
       )}
     </>
@@ -556,12 +547,11 @@ export function InvasionPlanetCard({
         <div className={styles.foot}>
           {info.shielded && !info.bombardable && (
             <span className={styles.note}>
-              <IconShield size={13} /> Protected by Planetary Shield.
+              Protected by Planetary Shield.
             </span>
           )}
           {info.bombardable && !view.bombard.done && (
             <span className={styles.note}>
-              <IconTargetArrow size={13} />
               {planned > 0
                 ? `${planned} ship${planned === 1 ? "" : "s"} will bombard here`
                 : "No ship assigned"}
@@ -644,7 +634,7 @@ export function InvasionPlanetCard({
               />
             ) : (
               <p className={styles.note} role="status">
-                <IconHourglass size={13} /> Waiting for{" "}
+                Waiting for{" "}
                 {look(bombardOwner.decider).name}
                 {decidesForNeutral(pendingBombard.defender, bombardOwner.decider) &&
                   " (Speaker, deciding for the neutral units)"}{" "}
@@ -669,7 +659,7 @@ export function InvasionPlanetCard({
             </span>
           ) : sealed ? (
             <span className={styles.note}>
-              <IconLock size={13} /> Sealed by the Custodians token - remove it to land here.
+              Sealed by the Custodians token - remove it to land here.
             </span>
           ) : !canAct ? (
             <span className={styles.note}>
@@ -743,7 +733,6 @@ export function InvasionPlanetCard({
       {phase === "SPACE_CANNON_DEFENSE" && defense && (
         <div className={styles.foot} data-defense-open={defense.status === "open" || undefined}>
           <span className={styles.note}>
-            <IconCrosshair size={13} />
             {defense.shooters
               .map((s) => `${s.count}× ${s.name} ${s.hitsOn}+`)
               .join(", ")}
@@ -818,7 +807,7 @@ export function InvasionPlanetCard({
               />
             ) : (
               <p className={styles.note} role="status">
-                <IconHourglass size={13} /> Waiting for {look(defenseOwner.decider).name} to
+                Waiting for {look(defenseOwner.decider).name} to
                 assign {defense.required} hit
                 {defense.required === 1 ? "" : "s"}
               </p>

@@ -202,11 +202,10 @@ async function assertFinalMap(page: Page): Promise<void> {
   const speakerSeat = milty!.picks.findIndex((p) => p.position === 1);
   expect(speakerSeat).toBeGreaterThanOrEqual(0);
 
-  // UI: the crown sits on the position-1 corner, and the host seat's slice
+  // UI: the position-1 corner names the Speaker, and the host seat's slice
   // tiles are drawn on their cells around its home.
   const board = page.getByRole("group", { name: "Seats around the galaxy" });
   await expect(board.getByRole("button", { name: /Position 1 \(Speaker\), taken by/ })).toBeVisible();
-  await expect(board.getByText("♛")).toBeVisible();
   const hostPick = milty!.picks[0];
   const hostHome = HOMES[hostPick.position! - 1];
   for (const position of SLICE_POSITIONS[hostHome]) {

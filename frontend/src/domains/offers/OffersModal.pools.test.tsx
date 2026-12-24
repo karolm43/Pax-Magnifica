@@ -47,7 +47,7 @@ describe("OfferCard: token pools", () => {
     render(<OfferCard offer={offer()} queued={0} />);
 
     expect(
-      screen.getByText("Tactic 2 → 2 · Fleet 1 → 1 · Strategy 1 → 1"),
+      screen.getByText("Tactic 2 to 2 · Fleet 1 to 1 · Strategy 1 to 1"),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Place 1 more/ })).toBeDisabled();
   });
@@ -59,7 +59,7 @@ describe("OfferCard: token pools", () => {
     await user.click(screen.getByRole("button", { name: "More Tactic tokens" }));
 
     expect(
-      screen.getByText("Tactic 2 → 3 · Fleet 1 → 1 · Strategy 1 → 1"),
+      screen.getByText("Tactic 2 to 3 · Fleet 1 to 1 · Strategy 1 to 1"),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Confirm/ })).toBeEnabled();
     expect(screen.queryByRole("button", { name: /Place .* more/ })).toBeNull();

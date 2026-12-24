@@ -1,5 +1,4 @@
 import { Image } from "@/ds";
-import { IconCheck } from "@tabler/icons-react";
 import { publicObjectives } from "@/entities/data/publicObjectives";
 import type { PlayerData, PublicObjective } from "@/entities/data/types";
 import { getPublicObjective } from "@/entities/lookup/publicObjectives";
@@ -52,11 +51,7 @@ function FactionProgress({
           </span>
           <span className={classes.playerName}>{getPersonName(player)}</span>
           <span className={classes.value}>
-            {isScored ? (
-              <IconCheck size={15} aria-label="Scored" />
-            ) : (
-              `${progress}/${threshold}`
-            )}
+            {isScored ? "Scored" : `${progress}/${threshold}`}
           </span>
         </div>
       ))}

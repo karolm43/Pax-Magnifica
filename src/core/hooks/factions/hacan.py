@@ -516,7 +516,7 @@ def kenara_inputs(
                     continue
                 shown = int(value) + int(entry.get("modifier", 0)) + int(bonus[die])
                 options.append(oi.option(
-                    f"{index}:{die}", f"{entry.get('baseType', '')}: {shown} -> {shown + 1}",
+                    f"{index}:{die}", f"{entry.get('baseType', '')}: {shown} to {shown + 1}",
                     meta=oi.die_meta(shown, int(entry["hitsOn"]), str(entry.get("baseType", ""))),
                 ))
     most = min(len(options), economy.spendable_trade_goods(state, player_id))

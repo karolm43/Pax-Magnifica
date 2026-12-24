@@ -1,5 +1,4 @@
 import type { KeyboardEvent } from "react";
-import { IconLock } from "@tabler/icons-react";
 import { useDisclosure } from "@/hooks/useDisclosure";
 import { SmoothPopover } from "@/shared/ui/SmoothPopover";
 import type { LeaderData } from "@/entities/data/types";
@@ -107,12 +106,7 @@ export function LeaderChip({
               {type}
               {alliance && " · alliance"}
               {locked ? (
-                <IconLock
-                  className={styles.lock}
-                  size={11}
-                  stroke={2}
-                  aria-label="locked"
-                />
+                " · locked"
               ) : purged ? (
                 " · purged"
               ) : (

@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { IconArrowRight, IconPointer } from "@tabler/icons-react";
+import { IconPointer } from "@tabler/icons-react";
 import {
   PAIR_SEP,
   type ActionCardInput,
@@ -245,15 +245,13 @@ export function PairsField({
             pair.target === null ? null : (
               <li key={index} className={styles.placeChipWrap}>
                 <span className={styles.placeChip}>
-                  {valueOf(sourceById.get(pair.source))}
-                  <IconArrowRight size={12} aria-hidden="true" />
-                  {valueOf(targetById.get(pair.target))}
+                  {valueOf(sourceById.get(pair.source))} to {valueOf(targetById.get(pair.target))}
                 </span>
                 <button
                   type="button"
                   className={styles.placeRemove}
                   disabled={disabled}
-                  aria-label={`Remove ${valueOf(sourceById.get(pair.source))} → ${valueOf(
+                  aria-label={`Remove ${valueOf(sourceById.get(pair.source))} to ${valueOf(
                     targetById.get(pair.target),
                   )}`}
                   onClick={() => removePair(index)}

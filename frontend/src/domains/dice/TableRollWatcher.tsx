@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useParams } from "react-router-dom";
-import { IconDice5 } from "@tabler/icons-react";
 import { DEFAULT_GAME_ID } from "@/config";
 import { useGameState } from "@/api/useGameState";
 import { useGameData } from "@/state/useGameContext";
@@ -114,9 +113,6 @@ export function TableRollWatcher() {
       data-success={toast.hits > 0 || undefined}
       role="status"
     >
-      <span className={styles.icon}>
-        <IconDice5 size={22} aria-hidden="true" />
-      </span>
       <span className={styles.text}>
         <b>
           {toast.who}: {toast.label}

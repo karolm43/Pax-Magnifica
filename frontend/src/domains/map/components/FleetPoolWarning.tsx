@@ -1,4 +1,3 @@
-import { IconAlertTriangle, IconShip } from "@tabler/icons-react";
 import { useFleetPool } from "@/api/useBoardEditor";
 import styles from "./FleetPoolWarning.module.css";
 
@@ -62,7 +61,7 @@ export function FleetPoolWarning({
     >
       <div className={styles.head}>
         <span className={styles.label}>
-          <IconShip size={14} aria-hidden="true" /> Fleet pool
+          Fleet pool
         </span>
         <b className={styles.count}>
           {total}
@@ -82,7 +81,6 @@ export function FleetPoolWarning({
       </div>
       {over > 0 ? (
         <p className={styles.warn}>
-          <IconAlertTriangle size={14} aria-hidden="true" />
           <span>
             Over the pool by {over}. You may place them, but {over} ship
             {over === 1 ? "" : "s"} must be removed right after.
@@ -109,7 +107,6 @@ export function FleetPoolWarning({
           )}
           {capOver > 0 && (
             <p className={styles.warn}>
-              <IconAlertTriangle size={14} aria-hidden="true" />
               <span>
                 Fighters / ground forces exceed capacity by {capOver}. Extra units in space will
                 have to be removed.
@@ -152,7 +149,7 @@ export function FleetPoolStatusMeter({
     <div className={styles.box} data-over={overTotal > 0 || undefined} role="status">
       <div className={styles.head}>
         <span className={styles.label}>
-          <IconShip size={14} aria-hidden="true" /> Fleet pool
+          Fleet pool
         </span>
         <b className={styles.count}>
           {largest}
@@ -170,7 +167,6 @@ export function FleetPoolStatusMeter({
       </div>
       {overTotal > 0 ? (
         <p className={styles.warn}>
-          <IconAlertTriangle size={14} aria-hidden="true" />
           <span>
             Too few fleet tokens. You will have to remove{" "}
             {overList

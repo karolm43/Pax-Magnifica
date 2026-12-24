@@ -173,11 +173,6 @@
   background: rgba(255, 255, 255, 0.1);
 }
 
-.path li + li::before {
-  content: "→ ";
-  color: var(--ds-ink, #cbd5e1);
-}
-
 .path li[data-via] {
   background: rgba(252, 211, 77, 0.22);
 }

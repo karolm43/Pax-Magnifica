@@ -1,10 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Button, Group, ModalDescription, Stack, Text } from "@/ds";
-import {
-  IconAlertTriangle,
-  IconCheck,
-  IconRotate,
-} from "@tabler/icons-react";
+import { IconCheck, IconRotate } from "@tabler/icons-react";
 import { AppModal } from "@/shared/ui/AppModal";
 import { mergeGalvanized, splitGalvanized } from "@/entities/units/galvanized";
 import { Stepper } from "@/shared/ui/Stepper/Stepper";
@@ -224,19 +220,18 @@ export function RemovalWindowModal({
         >
           {verdict.status === "over" && (
             <>
-              <IconAlertTriangle size={15} aria-hidden="true" />{" "}
               {verdict.overText}
             </>
           )}
           {verdict.status === "tooMany" && (
             <>
-              <IconAlertTriangle size={15} aria-hidden="true" /> You're removing
+              You're removing
               more than needed - keep some back.
             </>
           )}
           {verdict.status === "exact" && (
             <>
-              <IconCheck size={15} aria-hidden="true" /> {verdict.exactText}
+              {verdict.exactText}
             </>
           )}
         </div>
@@ -249,7 +244,7 @@ export function RemovalWindowModal({
         {/* Powód odmowy serwera (422) - modal przykrywa panel komunikatów, więc pokazujemy go tu. */}
         {notice?.kind === "error" && (
           <div className={styles.status} data-status="over" role="alert">
-            <IconAlertTriangle size={15} aria-hidden="true" /> {notice.text}
+            {notice.text}
           </div>
         )}
 

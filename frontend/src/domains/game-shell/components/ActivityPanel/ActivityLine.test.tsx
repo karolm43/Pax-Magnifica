@@ -3,10 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Described } from "./describeActivity";
 import { ActivityLine } from "./ActivityLine";
 
-const NoIcon = () => null;
-
 const view: Described = {
-  Icon: NoIcon,
   tone: "var(--gd-blue)",
   headline: (
     <>

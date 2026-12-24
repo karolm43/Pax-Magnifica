@@ -1,5 +1,5 @@
 import { useRef, type ReactNode } from "react";
-import { IconGavel, IconScale } from "@tabler/icons-react";
+import { IconGavel } from "@tabler/icons-react";
 import { MoreBelowCue, useMoreBelow } from "@/shared/ui/MoreBelow";
 import type { AgendaPhaseData } from "@/entities/data/types";
 import { getAgenda } from "@/entities/lookup/agendas";
@@ -68,7 +68,6 @@ export function AgendaCard({
     >
       <header>
         <span className={styles.agendaType}>
-          <IconScale size={14} aria-hidden="true" />
           {kicker ?? type ?? "Agenda"}
         </span>
         <b>

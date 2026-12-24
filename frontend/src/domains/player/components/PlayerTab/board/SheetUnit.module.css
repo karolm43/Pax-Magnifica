@@ -245,11 +245,6 @@
   text-transform: uppercase;
 }
 
-.keywords li::before {
-  content: "✦ ";
-  color: var(--ti-gold);
-}
-
 .stats {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

@@ -133,23 +133,6 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
-  padding-left: 34px;
-}
-
-.timeline::before {
-  content: "";
-  position: absolute;
-  left: 11px;
-  top: 6px;
-  bottom: 6px;
-  width: 1px;
-  background: linear-gradient(
-    180deg,
-    transparent,
-    rgb(var(--chronicle-gold-rgb) / 0.55) 8%,
-    rgb(var(--chronicle-gold-rgb) / 0.55) 92%,
-    transparent
-  );
 }
 
 .entry {
@@ -164,28 +147,6 @@
 .minor {
   opacity: 0.75;
   padding-block: 6px;
-}
-
-.node {
-  position: absolute;
-  left: -34px;
-  top: 10px;
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  background: var(--chronicle-node-bg);
-  border: 1px solid var(--gold);
-  color: var(--gold);
-}
-
-.entry[data-kind="battle"] .node,
-.entry[data-kind="conquest"] .node,
-.entry[data-kind="homeworld"] .node,
-.entry[data-kind="fall"] .node {
-  border-color: var(--chronicle-danger);
-  color: var(--chronicle-danger);
 }
 
 .entry[data-kind="victory"] {

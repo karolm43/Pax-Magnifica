@@ -11,9 +11,6 @@ import {
   IconArrowRight,
   IconCircle,
   IconCircleCheck,
-  IconClock,
-  IconPlayerPause,
-  IconRoute,
 } from "@tabler/icons-react";
 import { Button, ESCAPE_PRIORITY, useEscapeLayer } from "@/ds";
 import { DEFAULT_GAME_ID } from "@/config";
@@ -108,11 +105,6 @@ function TourPaused({
       aria-live="polite"
       aria-label="Tour paused"
     >
-      <IconPlayerPause
-        size={16}
-        className={styles.offerIcon}
-        aria-hidden="true"
-      />
       <p className={styles.offerText}>{text}</p>
       <div className={styles.offerActions}>
         <Button variant="subtle" size="xs" onClick={onClose}>
@@ -135,7 +127,6 @@ function TourOffer({ gameId }: { gameId: string }) {
 
   return (
     <div className={styles.offer} role="dialog" aria-label="Screen tour">
-      <IconRoute size={18} className={styles.offerIcon} aria-hidden="true" />
       <p className={styles.offerText}>
         {resumed
           ? "Go on with the tour of the screen?"
@@ -271,7 +262,6 @@ function TourCallout({
       )}
       {meanwhile && (
         <p className={callout.task} role="note">
-          <IconClock size={16} aria-hidden="true" />
           <span>This goes on when it is your turn.</span>
         </p>
       )}

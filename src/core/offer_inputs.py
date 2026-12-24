@@ -363,7 +363,7 @@ def unit_moves(
             if dest == source:
                 continue
             options.append(option(
-                f"{unit['value']}{MOVE_SEP}{dest}", f"{unit['label']} → {dest}",
+                f"{unit['value']}{MOVE_SEP}{dest}", f"{unit['label']} to {dest}",
                 meta={**meta, "move": {"unit": str(unit["value"]), "from": source, "to": dest}},
             ))
     hint = hint or "Click a glowing system, choose units, then click the destination (or drag)."

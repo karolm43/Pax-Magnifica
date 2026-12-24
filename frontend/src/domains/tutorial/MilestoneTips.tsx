@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useDiceGate } from "@/domains/dice/diceGate";
 import { useMainTabStore } from "@/domains/navigation/mainTabStore";
-import { IconCircleCheck } from "@tabler/icons-react";
 import { Button } from "@/ds";
 import { Callout, Ticks } from "./Callout";
 import { pendingGuide } from "./guides/engine";
@@ -95,7 +94,7 @@ export function MilestoneTips() {
     return (
       <TutorialSpotlight target={null} variant="task" step="finished" role="status" label="Done">
         <span className={styles.finished}>
-          <IconCircleCheck size={18} aria-hidden="true" /> {finished}: done
+          {finished}: done
         </span>
       </TutorialSpotlight>
     );

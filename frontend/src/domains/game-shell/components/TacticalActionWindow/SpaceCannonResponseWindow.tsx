@@ -1,11 +1,9 @@
 import { useState } from "react";
 import { useParams } from "react-router-dom";
 import {
-  IconBolt,
   IconGripVertical,
   IconMaximize,
   IconMinimize,
-  IconTarget,
 } from "@tabler/icons-react";
 import { DEFAULT_GAME_ID } from "@/config";
 import { useGameState } from "@/api/useGameState";
@@ -90,7 +88,6 @@ export function SpaceCannonResponseWindow() {
         <span className={styles.grip} aria-hidden="true">
           <IconGripVertical size={13} />
         </span>
-        <IconBolt size={15} aria-hidden="true" />
         <span className={hud.plateTitle}>Space Cannon response</span>
         {minimized ? (
           <>
@@ -121,7 +118,6 @@ export function SpaceCannonResponseWindow() {
         <StepScroll>
           <header className={styles.head}>
             <div className={styles.system}>
-              <IconTarget size={16} aria-hidden="true" />
               <span className={styles.systemName} title={systemName}>
                 {systemName}
               </span>

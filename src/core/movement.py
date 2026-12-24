@@ -655,7 +655,25 @@ def _auto_route(
     Najkrótsza legalna, o ile starczy na nią zasięgu wszystkim statkom; w przeciwnym razie
     pierwsza dłuższa trasa, na którą starczy dzięki +1 za gravity rift. Gdy żadna nie pasuje,
     zwraca najkrótszą (reszta walidacji zgłosi właściwy powód odmowy).
+
+    Runs inside a hook memo scope (T-0900): everything under this question only READS the
+    state - ``route_through``/``legal_routes`` are pure searches over the grid and hook
+    lists, and ``can_move`` is documented non-mutating ("Nie mutuje stanu"). Hook functions
+    are still called with this state on every question; only the hook LISTS are cached.
     """
+    with rules_hooks.memoize_hooks(state):
+        return _auto_route_uncached(state, grid, registry, from_pos, ships, player_id)
+
+
+def _auto_route_uncached(
+    state: GameState,
+    grid: HexGrid,
+    registry: StaticDataRegistry,
+    from_pos: str,
+    ships: dict[str, int],
+    player_id: str,
+) -> list[str] | None:
+    """Body of :func:`_auto_route` (see its memo-scope proof)."""
     only = single_ship_type(ships)
     shortest = route_through(state, grid, from_pos, [], player_id, only)
     if shortest is None or not ships:

@@ -146,10 +146,6 @@
   color: var(--ds-ink-lo);
 }
 
-.lock {
-  flex: none;
-}
-
 /* Top-right corner: the online light (when on) beside the rank chevrons. */
 .corner {
   position: absolute;

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { IconX, IconInfoCircle, IconAlertTriangle } from "@tabler/icons-react";
+import { IconX } from "@tabler/icons-react";
 import { useAppStore } from "@/state/appStore";
 import { useInlineRefusal } from "@/domains/game-shell/components/Notifications/inlineRefusal";
 import styles from "./PhaseNoticePanel.module.css";
@@ -105,13 +105,6 @@ export function PhaseNoticePanel() {
         data-kind={shown.kind}
         style={shown.clickThrough ? { pointerEvents: "none" } : undefined}
       >
-        <span className={styles.icon} aria-hidden="true">
-          {isError ? (
-            <IconAlertTriangle size={20} />
-          ) : (
-            <IconInfoCircle size={20} />
-          )}
-        </span>
         <span className={styles.text}>
           <b className={styles.title}>{shown.title}</b>
           <span className={styles.body}>{shown.body}</span>

@@ -31,7 +31,7 @@ const values = () =>
 const unit = (i: number, to: string) => ({
   id: `102|cruiser|${i}>${to}`,
   value: `102|cruiser|${i}>${to}`,
-  label: `Cruiser → ${to}`,
+  label: `Cruiser to ${to}`,
   meta: {
     unit: "cruiser",
     faction: "argent",

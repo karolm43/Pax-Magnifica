@@ -37,11 +37,6 @@
   font-size: 12px;
 }
 
-.offerIcon {
-  flex: none;
-  color: rgb(var(--tut-accent-rgb));
-}
-
 .offerText {
   margin: 0;
   color: var(--ds-ink-hi);

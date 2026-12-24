@@ -78,9 +78,9 @@ const NUMERIC_FIELDS: {
 ];
 
 const LEADER_STATE_LABEL: Record<string, string> = {
-  locked: "🔒",
-  unlocked: "✓",
-  exhausted: "⟲",
+  locked: "Locked",
+  unlocked: "Ready",
+  exhausted: "Exhausted",
 };
 
 /*
@@ -480,7 +480,7 @@ export function PlayerEditorModal({ opened, onClose }: Props) {
                     <Stack gap={8}>
                       <Text size="xs" c="dimmed">
                         Add a technology (name · prerequisite), then click a chip to
-                        toggle exhausted (⟲) / ready, or the × to remove it.
+                        toggle exhausted / ready, or the × to remove it.
                       </Text>
                       <Select
                         size="xs"
@@ -523,7 +523,7 @@ export function PlayerEditorModal({ opened, onClose }: Props) {
                                     : "Ready — click to exhaust"
                                 }
                               >
-                                {exhausted ? "⟲ " : ""}
+                                {exhausted ? "Exhausted: " : ""}
                                 {t ? t.name : techId}
                               </Button>
                               <ActionIcon
@@ -551,7 +551,7 @@ export function PlayerEditorModal({ opened, onClose }: Props) {
                   <Tabs.Panel value="planets">
                     <Stack gap={8}>
                       <Text size="xs" c="dimmed">
-                        Click a planet to toggle exhausted (⟲) / ready. Edit the full
+                        Click a planet to toggle exhausted / ready. Edit the full
                         controlled set below (comma-separated planet IDs).
                       </Text>
                       <Group gap={6} wrap="wrap">
@@ -576,7 +576,7 @@ export function PlayerEditorModal({ opened, onClose }: Props) {
                                   : "Ready — click to exhaust"
                               }
                             >
-                              {exhausted ? "⟲ " : ""}
+                              {exhausted ? "Exhausted: " : ""}
                               {data?.name ?? planetId}
                             </Button>
                           );
@@ -607,7 +607,7 @@ export function PlayerEditorModal({ opened, onClose }: Props) {
                     {player.leaders.length > 0 ? (
                       <Stack gap={6}>
                         <Text size="xs" c="dimmed">
-                          Click to cycle: locked 🔒 → ready ✓ → exhausted ⟲
+                          Click to cycle: locked, ready, exhausted
                         </Text>
                         <Group gap={6} wrap="wrap">
                           {player.leaders.filter((leader) => !leader.alliance).map((leader) => {
@@ -633,7 +633,7 @@ export function PlayerEditorModal({ opened, onClose }: Props) {
                                     setLeaderState(player.discordId, leader.id, next),
                                   )
                                 }
-                                title={`${leader.type}: ${state} → ${next}`}
+                                title={`${leader.type}: ${state} to ${next}`}
                               >
                                 {LEADER_STATE_LABEL[state]} {leader.type}
                               </Button>
@@ -710,7 +710,7 @@ export function PlayerEditorModal({ opened, onClose }: Props) {
                             }
                             title="Toggle unlocked / locked"
                           >
-                            {player.breakthrough.unlocked ? "✓ Unlocked" : "🔒 Locked"}
+                            {player.breakthrough.unlocked ? "Unlocked" : "Locked"}
                           </Button>
                           <Button
                             size="xs"
@@ -723,7 +723,7 @@ export function PlayerEditorModal({ opened, onClose }: Props) {
                             }
                             title="Toggle exhausted / ready"
                           >
-                            {player.breakthrough.exhausted ? "⟲ Exhausted" : "Ready"}
+                            {player.breakthrough.exhausted ? "Exhausted" : "Ready"}
                           </Button>
                         </Group>
                         <div className={styles.numRow}>

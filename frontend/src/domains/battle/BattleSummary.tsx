@@ -1,4 +1,3 @@
-import { IconShieldHalfFilled, IconSkull, IconTargetArrow } from "@tabler/icons-react";
 import type { BattleLogEntry, BattleView } from "@/api/useBoardEditor";
 import { getGenericUnitDataByAsyncId, lookupUnit } from "@/entities/lookup/units";
 import { BASE_TYPE_BY_ASYNC } from "@/domains/map/components/UnitStack/cargo";
@@ -103,16 +102,16 @@ export function BattleSummary({
             <div className={styles.summaryWho}>
               <b>{nameOf(key)}</b>
               <span title="Hits scored">
-                <IconTargetArrow size={14} aria-hidden="true" /> {t.hits} hit{t.hits === 1 ? "" : "s"}
+                {t.hits} hit{t.hits === 1 ? "" : "s"}
               </span>
               {lost.length > 0 && (
                 <span title="Units lost">
-                  <IconSkull size={14} aria-hidden="true" /> {sumLosses(t.losses)} lost
+                  {sumLosses(t.losses)} lost
                 </span>
               )}
               {t.sustained > 0 && (
                 <span title="Sustain Damage used">
-                  <IconShieldHalfFilled size={14} aria-hidden="true" /> {t.sustained} sustained
+                  {t.sustained} sustained
                 </span>
               )}
             </div>

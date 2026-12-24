@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, type CSSProperties, type MouseEvent } from "react";
-import { IconPackage, IconPlaylistAdd, IconX } from "@tabler/icons-react";
+import { IconPlaylistAdd, IconX } from "@tabler/icons-react";
 import { useAppStore } from "@/state/appStore";
 import { Unit } from "@/shared/ui/Unit";
 import { getPlanetData } from "@/entities/lookup/planets";
@@ -166,7 +166,6 @@ export function MoveUnitPicker({
     <div className={styles.anchor} style={style}>
       {offerCargo && (
         <p className={styles.cargoStrip} role="status">
-          <IconPackage size={16} aria-hidden="true" />
           {freeSlots} free cargo slot{freeSlots === 1 ? "" : "s"} - load fighters or ground forces?
         </p>
       )}

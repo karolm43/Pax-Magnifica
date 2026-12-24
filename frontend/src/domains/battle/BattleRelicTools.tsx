@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { IconDiamond, IconDice5, IconMinus, IconPlus } from "@tabler/icons-react";
+import { IconMinus, IconPlus } from "@tabler/icons-react";
 import { useBoardEditor, type BattleAbilityTool, type BattleRoll, type BattleView } from "@/api/useBoardEditor";
 import { buttonClass } from "@/ds";
 import styles from "./BattleRelicTools.module.css";
@@ -103,7 +103,6 @@ function AbilityReroll({
   return (
     <section className={styles.tool} aria-label={`${tool.name}: reroll dice`}>
       <header className={styles.toolHead}>
-        <IconDice5 size={15} aria-hidden="true" />
         <b>{tool.name}</b>
         <span className={styles.owner}>{nameOf(tool.faction)}</span>
       </header>
@@ -200,7 +199,6 @@ export function BattleRelicTools({
       {rerollers.map((faction) => (
         <section key={`reroll-${faction}`} className={styles.tool} data-tone="relic">
           <header className={styles.toolHead}>
-            <IconDiamond size={15} aria-hidden="true" />
             <b>The Crown of Thalnos</b>
             <span className={styles.owner}>{nameOf(faction)}</span>
           </header>
@@ -229,7 +227,6 @@ export function BattleRelicTools({
       {adjusters.map((faction) => (
         <section key={`adjust-${faction}`} className={styles.tool} data-tone="relic">
           <header className={styles.toolHead}>
-            <IconDiamond size={15} aria-hidden="true" />
             <b>Heart of Ixth</b>
             <span className={styles.owner}>{nameOf(faction)}</span>
           </header>

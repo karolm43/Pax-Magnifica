@@ -441,7 +441,7 @@
   background: rgba(34, 197, 94, 0.28);
 }
 
-/* Wynik po modyfikatorze obok surowego rzutu ("6→5"). */
+/* Wynik po modyfikatorze obok surowego rzutu ("6 to 5"). */
 .dieMod {
   margin-left: 2px;
   font-size: var(--text-data);
@@ -677,11 +677,6 @@
 .banner[data-mine] {
   background: color-mix(in oklab, var(--ds-accent) 18%, transparent);
   border-color: var(--ds-accent);
-}
-
-.banner svg {
-  flex: none;
-  color: var(--ds-accent);
 }
 
 /* Results log folded away so it never crowds the active controls. */

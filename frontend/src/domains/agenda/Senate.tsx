@@ -1,5 +1,4 @@
 import type { CSSProperties } from "react";
-import { IconCrown } from "@tabler/icons-react";
 import type { AgendaPhaseData } from "@/entities/data/types";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
 import {
@@ -90,7 +89,6 @@ function SenateSeat({
         <b>{look.name}</b>
         {isSpeaker ? (
           <small className={styles.seatRole}>
-            <IconCrown size={13} aria-hidden="true" />
             {agenda.executive ? "Acting speaker" : "Speaker"}
             {last && !agenda.executive ? " · votes last" : ""}
           </small>

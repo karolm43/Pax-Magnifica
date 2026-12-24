@@ -3,7 +3,7 @@ import styles from "./FullscreenWindow.module.css";
 
 export type SceneHeadingProps = {
   /** Leading icon (decorative; pass it with `aria-hidden`). */
-  icon: ReactNode;
+  icon?: ReactNode;
   title: ReactNode;
   /** Location line under / beside the title. */
   subtitle?: ReactNode;

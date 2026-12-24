@@ -72,10 +72,10 @@ def describe_planet(
     effect: str = "",
     with_system: bool = True,
 ) -> str:
-    """Planeta: ``Nazwa · 1 resource / 6 influence · cechy · system 000 [→ skutek]``."""
+    """Planeta: nazwa, zasoby/wpływ, cechy i system; gdy podany efekt, dopisany po dwukropku."""
     if "|" in planet_id:  # a board source (e.g. a structure in a space area)
         label = planet_name(registry, planet_id, state)
-        return f"{label} → {effect}" if effect else label
+        return f"{label}: {effect}" if effect else label
     parts = [planet_name(registry, planet_id)]
     stats_text = planet_stats_text(state, registry, planet_id)
     if stats_text:
@@ -92,7 +92,7 @@ def describe_planet(
         if position is not None:
             parts.append(f"system {position}")
     text = " · ".join(parts)
-    return f"{text} → {effect}" if effect else text
+    return f"{text}: {effect}" if effect else text
 
 
 def describe_system(state: GameState, registry: StaticDataRegistry, position: str) -> str:

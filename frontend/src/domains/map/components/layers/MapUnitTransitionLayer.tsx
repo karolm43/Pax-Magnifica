@@ -190,7 +190,7 @@ export function MapUnitTransitionLayer() {
             onClick={skip}
             aria-label="Skip movement animation"
           >
-            Skip ⏭
+            Skip
           </button>,
           document.body,
         )}

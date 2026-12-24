@@ -4,7 +4,6 @@ import { useParams } from "react-router-dom";
 import {
   IconArrowsExchange,
   IconEye,
-  IconGavel,
   IconMapPin,
 } from "@tabler/icons-react";
 import { DEFAULT_GAME_ID } from "@/config";
@@ -248,7 +247,6 @@ export function CouncilWindow({
       <div className={styles.backdrop} style={{ backgroundImage: BACKDROP }} aria-hidden="true" />
       <header className={styles.topBar}>
         <h2 className={styles.title}>
-          <IconGavel size={20} aria-hidden="true" />
           Galactic Council
           <small>
             {agenda.executive

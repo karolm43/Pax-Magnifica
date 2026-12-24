@@ -21,7 +21,6 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate, useParams } from "react-router-dom";
-import { IconCheck, IconCrown, IconTrophy } from "@tabler/icons-react";
 import { attribution, quoted } from "@/entities/lore/typography";
 import { prefersReducedMotion } from "@/shared/motion/motionPolicy";
 import { DEFAULT_GAME_ID } from "@/config";
@@ -262,7 +261,6 @@ function TriumphStage({
           <span className={styles.sep} aria-hidden>
             ·
           </span>
-          <IconTrophy size={18} aria-hidden="true" />
           <b>{winner.totalVps}</b> / {vpsToWin} VP
         </p>
         <p className={styles.reason}>{reasonText(gameState, vpsToWin, round)}</p>
@@ -394,7 +392,7 @@ function VoteStage({
                   CHOICE_LABEL[vote]
                 ) : vote ? (
                   <>
-                    <IconCheck size={14} aria-hidden="true" /> Voted
+                    Voted
                   </>
                 ) : (
                   "Waiting"
@@ -823,7 +821,7 @@ function SummaryStage({
                   style={swatchStyle(row.player)}
                 >
                   <td className={styles.rank}>
-                    {isWinner ? <IconCrown size={18} aria-label="Winner" /> : row.rank}
+                    {isWinner ? "Winner" : row.rank}
                   </td>
                   <th scope="row" className={styles.leftCol}>
                     <span className={styles.cell}>

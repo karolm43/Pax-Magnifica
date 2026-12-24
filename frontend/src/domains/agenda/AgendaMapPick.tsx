@@ -1,4 +1,4 @@
-import { IconMapPin, IconX } from "@tabler/icons-react";
+import { IconX } from "@tabler/icons-react";
 import { create } from "zustand";
 import type { AgendaPhaseData } from "@/entities/data/types";
 import { useMapTargets } from "@/domains/strategy/mapPick";
@@ -64,7 +64,6 @@ export function AgendaMapPickBar({ agenda }: { agenda: AgendaPhaseData }) {
       aria-label="Choose a planet on the map"
       {...PHASE_WINDOW}
     >
-      <IconMapPin size={16} aria-hidden="true" />
       <b>{agenda.card?.name ?? "Agenda"}</b>
       <MapPickStatus
         targets={planets.map((id) => ({ kind: "planet" as const, id }))}

@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import { IconFocus2, IconPointer } from "@tabler/icons-react";
+import { IconFocus2 } from "@tabler/icons-react";
 import type { MapTargetKind } from "@/state/appStore";
 import type { MapPickHandle } from "@/domains/strategy/mapPick";
 import { findSearchHits, jumpToSearchHit } from "@/domains/search/searchHits";
@@ -65,7 +65,6 @@ export function MapPickStatus({
   if (handle.registered && !handle.active) {
     return (
       <div className={styles.mapStatus} data-state="waiting">
-        <IconPointer size={14} aria-hidden="true" />
         <span>Another window is using the map.</span>
         <button type="button" className={buttonClass("default", "xs")} disabled={disabled} onClick={handle.claim}>
           Pick here
@@ -75,7 +74,6 @@ export function MapPickStatus({
   }
   return (
     <div className={styles.mapStatus} data-state="active">
-      <IconPointer size={14} aria-hidden="true" />
       <span>Click a glowing {word}</span>
       <small className={styles.mapStatusCount} title={`${targets.length} targets on the map`}>
         {targets.length}

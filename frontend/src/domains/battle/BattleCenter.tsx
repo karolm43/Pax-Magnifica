@@ -8,8 +8,6 @@ import {
 import {
   IconBolt,
   IconCheck,
-  IconDice5,
-  IconArrowBackUp,
   IconFlag,
   IconRun,
   IconShield,
@@ -163,7 +161,6 @@ function LastVolley({
       data-rolling={rolling || undefined}
     >
       <header className={styles.volleyHead}>
-        <IconDice5 size={14} aria-hidden="true" />
         {entry.phase === "AFB"
           ? "Anti-Fighter Barrage"
           : entry.phase === "AMBUSH"
@@ -396,7 +393,7 @@ export function BattleCenter({
           <div key={note.key} className={styles.actionCard} data-pick>
             <p>
               <b className={styles.pickTitle}>
-                <IconTargetArrow size={15} aria-hidden="true" /> {note.title}
+                {note.title}
               </b>
               {note.chosen.length > 0 && (
                 <>Chosen: {note.chosen.join(", ")}. </>
@@ -532,7 +529,7 @@ export function BattleCenter({
 
       {step === "ROLL" && view.retreating.length > 0 && (
         <p className={styles.retreatNote}>
-          <IconRun size={14} aria-hidden="true" /> {nameOf(view.retreating[0])}{" "}
+          {nameOf(view.retreating[0])}{" "}
           will retreat after this round.
         </p>
       )}
@@ -591,7 +588,7 @@ export function BattleCenter({
           </p>
           {targetNote && (
             <p className={styles.notice} data-target-note>
-              <IconTargetArrow size={15} aria-hidden="true" /> {targetNote}
+              {targetNote}
             </p>
           )}
           <div className={styles.assignMeter} data-ready={ready || undefined}>
@@ -651,7 +648,7 @@ export function BattleCenter({
               </span>
               {retreatedEntries.map(([key, pos]) => (
                 <span key={key} className={styles.retreatResult}>
-                  <IconArrowBackUp size={14} aria-hidden="true" /> {nameOf(key)}{" "}
+                  {nameOf(key)}{" "}
                   withdrew to {systemLabel(pos)}
                 </span>
               ))}

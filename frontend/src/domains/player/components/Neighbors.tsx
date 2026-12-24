@@ -1,4 +1,3 @@
-import { IconUsers } from "@tabler/icons-react";
 import { useOriginalFactionColors } from "@/hooks/useFactionColors";
 import { getFactionImage } from "@/entities/lookup/factions";
 import styles from "./RailParts.module.css";
@@ -21,7 +20,7 @@ export function Neighbors({ neighbors }: Props) {
       className={styles.nbrs}
       title={`Neighbours: ${neighborFactions.join(", ")}`}
     >
-      <IconUsers size={14} stroke={1.6} aria-label="Neighbours" />
+      <span>Neighbours</span>
       {neighborFactions.map((faction) => (
         <img key={faction} src={getFactionImage(faction)} alt={faction} />
       ))}

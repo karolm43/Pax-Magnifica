@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { IconCoins } from "@tabler/icons-react";
 import {
   activeInputs,
   exclusiveSiblings,
@@ -141,11 +140,6 @@ export function DecisionField({
           min={input.min}
           max={input.max}
           disabled={disabled}
-          icon={
-            /trade.?goods|\btg\b/i.test(`${input.key} ${input.label}`) ? (
-              <IconCoins size={16} aria-hidden="true" />
-            ) : undefined
-          }
           onChange={onChange}
         />
       </div>

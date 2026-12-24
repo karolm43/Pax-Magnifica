@@ -204,7 +204,7 @@ export function ActivationConfirm({ gameId }: { gameId: string }) {
         {!note && (
           <span className={styles.cost} role="img" aria-label={`Costs 1 tactic token: ${tokens} to ${left}`}>
             <CommandCounter fluid className={styles.token} colorAlias={getColorAlias(player?.color)} faction={player?.faction} />
-            {tokens} → {left}
+            {tokens} to {left}
           </span>
         )}
         <Button size="xs" className={styles.go} data-sound="none" onClick={confirm}>Activate</Button>

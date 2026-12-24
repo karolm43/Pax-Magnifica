@@ -4,7 +4,7 @@ import { useGameState } from "@/api/useGameState";
 import { DEFAULT_GAME_ID } from "@/config";
 import { useIsHost } from "@/domains/network/useNetworkMe";
 import { Button, CloseButton, Image } from "@/ds";
-import { IconPencil, IconSwords } from "@tabler/icons-react";
+import { IconPencil } from "@tabler/icons-react";
 import cx from "clsx";
 import { UnitDetailsCard } from "@/domains/cards/components/UnitDetailsCard";
 import { SmoothPopover } from "@/shared/ui/SmoothPopover";
@@ -478,7 +478,6 @@ export function SystemDossier({
           <span className={styles.status}>
             {contested.length > 0 && (
               <span className={cx(styles.pill, styles.contest)}>
-                <IconSwords size={13} aria-hidden />
                 Contested · {contested.join(" + ")}
               </span>
             )}

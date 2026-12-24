@@ -98,6 +98,23 @@ function hexBox(
   };
 }
 
+/** The word under (or, for the bottom seat, over) the speaker's hex. */
+function SpeakerWord({ seat, q, r }: { seat: number; q: number; r: number }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={
+        seat === 3
+          ? `${styles.seatSpeakerWord} ${styles.seatSpeakerWordAbove}`
+          : styles.seatSpeakerWord
+      }
+      style={hexBox(q, r, CELL_SCALE)}
+    >
+      Speaker
+    </span>
+  );
+}
+
 export function SeatBoard({
   slots,
   activeIndex,
@@ -115,7 +132,7 @@ export function SeatBoard({
   seatFactions?: readonly (string | null)[] | null;
   /** Pełna nazwa frakcji do opisu miejsca. */
   factionName?: (factionId: string) => string;
-  /** Indeks gracza (pozycja w `slots`) mówcy — korona na jego miejscu. */
+  /** Indeks gracza (pozycja w `slots`) mówcy — słowo „Speaker” przy jego miejscu. */
   speakerIndex?: number | null;
   /**
    * Milty live preview (T-0536): drafted tiles by board position, drawn on
@@ -208,11 +225,6 @@ export function SeatBoard({
                 title={title}
                 onClick={() => onPickSeat(seat)}
               >
-                {isSpeaker && (
-                  <span className={styles.speakerMark} aria-hidden>
-                    ♛
-                  </span>
-                )}
                 {home ? (
                   <CircularFactionIcon faction={home} size={22} />
                 ) : (
@@ -222,6 +234,7 @@ export function SeatBoard({
                   {occupant && cornerSeat !== null ? `P${cornerSeat + 1}` : "free"}
                 </span>
               </button>
+              {isSpeaker && <SpeakerWord seat={seat} q={q} r={r} />}
             </span>
           );
         }
@@ -262,11 +275,6 @@ export function SeatBoard({
               title={title}
               onClick={() => onPickSeat(seat)}
             >
-              {isSpeaker && (
-                <span className={styles.speakerMark} aria-hidden>
-                  ♛
-                </span>
-              )}
               {home ? (
                 <CircularFactionIcon faction={home} size={22} />
               ) : (
@@ -276,6 +284,7 @@ export function SeatBoard({
                 {occupant ? `P${occupantIndex + 1}` : "free"}
               </span>
             </button>
+            {isSpeaker && <SpeakerWord seat={seat} q={q} r={r} />}
           </span>
         );
       })}

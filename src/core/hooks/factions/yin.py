@@ -629,7 +629,7 @@ def impulse_pax_inputs(
         options.append(
             oi.option(
                 f"{position}|{target}|{victim}",
-                f"{position} -> {target} ({other.color if other else victim})",
+                f"{position} to {target} ({other.color if other else victim})",
                 meta={"position": position, "target": target},
             )
         )

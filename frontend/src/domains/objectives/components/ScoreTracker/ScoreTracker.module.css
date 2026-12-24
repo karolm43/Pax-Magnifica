@@ -123,19 +123,6 @@
   color: rgb(var(--ds-sig-relic) / 0.85);
 }
 
-.square[data-win]::after {
-  content: "★";
-  position: absolute;
-  top: 6px;
-  right: 8px;
-  width: auto;
-  font-size: var(--text-meta);
-  line-height: 1;
-  color: rgb(var(--ds-sig-relic));
-  background: none;
-  box-shadow: none;
-  opacity: 1;
-}
 
 /* Mini track for the table rail: numerals centred on top, 14px tokens below. */
 .mini {
@@ -187,10 +174,6 @@
   color: rgb(var(--ds-sig-relic));
 }
 
-.mini .square[data-win]::after {
-  content: none;
-}
-
 /* Phone: spaces are narrow, so seats on one space stack upward instead. */
 @container scoreboard (max-width: 640px) {
   .track {
@@ -222,7 +205,4 @@
     margin-top: -5px;
   }
 
-  .square[data-win]::after {
-    content: none;
-  }
 }

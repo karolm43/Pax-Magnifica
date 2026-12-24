@@ -11,8 +11,6 @@ export const agendas: Agenda[] = [
     text1: "For: After a player researches a technology, that player must destroy 1 of their non-fighter ships.",
     text2: "Against: At the start of the next strategy phase, each player chooses and exhausts 1 planet for each technology that they own.",
     source: "base",
-    forEmoji: "💥",
-    againstEmoji: "ExhaustedPlanet",
     mapText: "After a player researches a technology, that player must destroy 1 of their non-fighter ships.",
   },
   {
@@ -32,8 +30,6 @@ export const agendas: Agenda[] = [
     text1: "For: Each player destroys all but 2 of their dreadnoughts and all but 4 of their cruisers.",
     text2: "Against: At the start of the next strategy phase, each player exhausts each of their planets that have a technology specialty.",
     source: "base",
-    forEmoji: "💥",
-    againstEmoji: "ExhaustedPlanet",
   },
   {
     alias: "classified",
@@ -91,8 +87,6 @@ export const agendas: Agenda[] = [
     text1: "For: Each player returns all of their trade goods to the supply. Then, each player gains 5 trade goods.",
     text2: "Against: Each player returns all of their trade goods to the supply.",
     source: "base",
-    forEmoji: "5️⃣",
-    againstEmoji: "0️⃣",
   },
   {
     alias: "travel_ban",
@@ -102,8 +96,6 @@ export const agendas: Agenda[] = [
     text1: "For: Alpha and beta wormholes have no effect during movement.",
     text2: "Against: Destroy each PDS in or adjacent to a system that contains a wormhole.",
     source: "base",
-    forEmoji: "⛔",
-    againstEmoji: "💥",
     mapText: "Alpha and beta wormholes have no effect during movement.",
   },
   {
@@ -134,8 +126,6 @@ export const agendas: Agenda[] = [
     text1: "For: Each player can have any number of PDS units on planets they control.",
     text2: "Against: Each player destroys 1 of their PDS units.",
     source: "base",
-    forEmoji: "♾️",
-    againstEmoji: "💥",
     mapText: "Each player can have any number of PDS units on planets they control.",
   },
   {
@@ -156,8 +146,6 @@ export const agendas: Agenda[] = [
     text1: "For: Draw and reveal 1 stage I public objective from the deck and place it near the public objectives.",
     text2: "Against: Draw and reveal 1 stage II public objective from the deck and place it near the public objectives.",
     source: "base",
-    forEmoji: "Public1alt",
-    againstEmoji: "Public2alt",
   },
   {
     alias: "artifact",
@@ -167,8 +155,6 @@ export const agendas: Agenda[] = [
     text1: "For: The speaker rolls 1 die. If the result is 6-10, each player may research 2 technologies. If the result is 1-5, destroy all units in Mecatol Rex's system, and each player with units in systems adjacent to Mecatol Rex's system destroys 3 of their own units in each of those systems.",
     text2: "Against: No effect.",
     source: "base",
-    forEmoji: "TechExplode",
-    againstEmoji: "🚫",
   },
   {
     alias: "abolishment",
@@ -266,8 +252,6 @@ export const agendas: Agenda[] = [
     text1: "For: Each player that voted \"For\" gains 1 victory point.",
     text2: "Against: Each player that voted \"For\" loses 1 victory point.",
     source: "base",
-    forEmoji: "➕",
-    againstEmoji: "➖",
   },
   {
     alias: "constitution",
@@ -277,7 +261,6 @@ export const agendas: Agenda[] = [
     text1: "(When this agenda is revealed, if there are no laws in play, discard this card and reveal another agenda from the top of the deck.) For: Discard all laws from play. At the start of the next strategy phase, each player exhausts each planet in their home system.",
     text2: "Against: No effect.",
     source: "base",
-    againstEmoji: "🚫",
   },
   {
     alias: "prophecy",
@@ -306,7 +289,6 @@ export const agendas: Agenda[] = [
     text1: "For: If any player owns a war sun technology, all players may ignore all prerequisites on war sun technologies. All war suns lose SUSTAIN DAMAGE.",
     text2: "Against: Each player that owns a war sun technology discards all of their action cards.",
     source: "base",
-    forEmoji: "CrackedWarSun",
     mapText: "If any player owns a war sun technology, all players may ignore all prerequisites on war sun technologies. All war suns lose SUSTAIN DAMAGE.",
   },
   {
@@ -317,7 +299,6 @@ export const agendas: Agenda[] = [
     text1: "For: When a player produces units, they produce only 1 fighter and infantry for its cost instead of 2.",
     text2: "Against: No effect.",
     source: "base",
-    againstEmoji: "🚫",
     mapText: "When a player produces units, they produce only 1 fighter and infantry for its cost instead of 2.",
   },
   {
@@ -337,8 +318,6 @@ export const agendas: Agenda[] = [
     text1: "For: Each player's units can move through nebulae.",
     text2: "Against: Each player places a command token from their reinforcements in their home system, if able.",
     source: "base",
-    forEmoji: "ThroughAnomaly",
-    againstEmoji: "🔒",
     mapText: "Each player's units can move through nebulae.",
   },
   {
@@ -367,8 +346,6 @@ export const agendas: Agenda[] = [
     text1: "For: All systems that contain either an alpha or beta wormhole are adjacent to each other.",
     text2: "Against: Each player places a command token from their reinforcements in each system that contains a wormhole and 1 or more of their ships.",
     source: "base",
-    forEmoji: "MixedWormhole",
-    againstEmoji: "🔒",
     mapText: "All systems that contain either an alpha or beta wormhole are adjacent to each other.",
   },
   {
@@ -415,8 +392,6 @@ export const agendas: Agenda[] = [
     text1: "For: Players cannot exhaust planets to cast votes during the agenda phase; each player may cast 1 vote on each agenda instead.",
     text2: "Against: At the start of the next strategy phase, each player that voted \"Against\" exhausts all of their cultural planets.",
     source: "base",
-    forEmoji: "🗳️",
-    againstEmoji: "ExhaustedPlanet",
   },
   {
     alias: "rt_biotic",
@@ -516,8 +491,6 @@ export const agendas: Agenda[] = [
     text1: "For: All mechs lose their printed abilities except for SUSTAIN DAMAGE.",
     text2: "Against: Each player that voted \"For\" gains 3 trade goods.",
     source: "pok",
-    forEmoji: "SadMech",
-    againstEmoji: "tg",
     mapText: "All mechs lose their printed abilities except for SUSTAIN DAMAGE.",
   },
   {
@@ -528,8 +501,6 @@ export const agendas: Agenda[] = [
     text1: "For: When a player chooses a strategy card during the strategy phase, they give that strategy card to another player who does not have 1 (or a player who does not have 2 in a three- or four-player game), if able.",
     text2: "Against: Each player readies only 3 of their planets at the end of this agenda phase.",
     source: "pok",
-    forEmoji: "🔄",
-    againstEmoji: "ExhaustedPlanet",
     mapText: "When a player chooses a strategy card during the strategy phase, they give that strategy card to another player who does not have 1 (2 in 3p and 4p games), if able.",
   },
   {
@@ -576,8 +547,6 @@ export const agendas: Agenda[] = [
     text1: "For: Alpha and beta wormholes in the wormhole nexus have no effect during movement.",
     text2: "Against: Place a gamma wormhole token in the Mecatol Rex system.",
     source: "pok",
-    forEmoji: "⛔",
-    againstEmoji: "WHgamma",
     mapText: "Alpha and beta wormholes in the wormhole nexus have no effect during movement.",
   },
   {
@@ -607,8 +576,6 @@ export const agendas: Agenda[] = [
     text1: "For: Players cannot exhaust planets to cast votes during the agenda phase; each player may cast 1 vote on each agenda instead. Players cannot cast additional votes.",
     text2: "Against: At the start of the next strategy phase, each player that voted \"Against\" exhausts all of their cultural planets.",
     source: "pok",
-    forEmoji: "🗳️",
-    againstEmoji: "ExhaustedPlanet",
     mapText: "Players cannot exhaust planets to cast votes during the agenda phase; each player may cast 1 vote on each agenda instead. Players cannot cast additional votes.",
   },
   {

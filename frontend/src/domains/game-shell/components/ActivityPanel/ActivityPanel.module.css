@@ -179,7 +179,7 @@ section:first-child > .band {
 .row {
   --ek: var(--gd-gray);
   display: grid;
-  grid-template-columns: 16px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
   gap: 8px;
   padding: 5px 0;
@@ -207,15 +207,6 @@ section:first-child > .band {
 /* Newer than the viewer's own last action. */
 .row[data-since] {
   box-shadow: inset 3px 0 0 var(--gd-cyan);
-}
-
-.kind {
-  display: grid;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-  margin-top: 1px;
-  color: rgb(var(--ek));
 }
 
 .body {

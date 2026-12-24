@@ -337,7 +337,7 @@ export function UnitMovesField({
       {groups.map((group) => (
         <div key={`${group.from}>${group.to}`} className={boxStyles.node}>
           <div className={boxStyles.nodeHead}>
-            {systemName(group.from)} → {systemName(group.to)}
+            {systemName(group.from)} to {systemName(group.to)}
           </div>
           <div className={boxStyles.list}>
             {[...group.byType.entries()].map(([baseType, count]) => {

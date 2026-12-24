@@ -30,7 +30,7 @@ def industrial_preview(state: GameState, registry: StaticDataRegistry, player_id
     names = _names(state, registry, planets)
     return (
         f"You control {_plural(len(planets), 'industrial planet')} ({names})"
-        f" → +{_plural(len(planets), 'trade good')}"
+        f": gain {_plural(len(planets), 'trade good')}"
     )
 
 
@@ -41,7 +41,7 @@ def economic_preview(state: GameState, registry: StaticDataRegistry, player_id: 
     names = _names(state, registry, planets)
     return (
         f"You control {_plural(len(planets), 'cultural planet')} ({names})"
-        f" → {len(exhausted)} exhausted will be readied"
+        f": {len(exhausted)} exhausted will be readied"
     )
 
 
@@ -60,7 +60,7 @@ def messiah_preview(state: GameState, registry: StaticDataRegistry, player_id: s
 def harness_preview(state: GameState, registry: StaticDataRegistry, player_id: str) -> str:
     player = state.players[player_id]
     return (
-        f"You have {player.commodities}/{player.commodity_value} commodities → "
+        f"You have {player.commodities}/{player.commodity_value} commodities: "
         f"replenished to {player.commodity_value}"
     )
 
@@ -68,7 +68,7 @@ def harness_preview(state: GameState, registry: StaticDataRegistry, player_id: s
 @register_effect_preview("action_cards:rally")
 def rally_preview(state: GameState, registry: StaticDataRegistry, player_id: str) -> str:
     left = command_tokens.reinforcements(state, player_id)
-    return f"{_plural(left, 'command token')} in reinforcements → up to 2 go to your fleet pool"
+    return f"{_plural(left, 'command token')} in reinforcements: up to 2 go to your fleet pool"
 
 
 @register_effect_preview("action_cards:mining_initiative")
@@ -79,7 +79,7 @@ def mining_preview(state: GameState, registry: StaticDataRegistry, player_id: st
     best = max(planets, key=lambda p: planet_stats.resources_of(state, registry, p))
     value = planet_stats.resources_of(state, registry, best)
     return (
-        f"1 of your {_plural(len(planets), 'planet')} → trade goods equal to its resources "
+        f"1 of your {_plural(len(planets), 'planet')}: trade goods equal to its resources "
         f"(best: {card_labels.planet_name(registry, best)} +{value})"
     )
 

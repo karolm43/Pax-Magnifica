@@ -78,10 +78,6 @@
 
 .seatSpeaker {
   filter: drop-shadow(0 0 7px var(--ds-cta));
-  display: grid;
-  grid-template-columns: auto auto;
-  place-items: center;
-  align-content: center;
 }
 
 .seatSpeaker:hover {
@@ -98,15 +94,31 @@
   height: min(6cqw, 28px);
 }
 
-.seatSpeaker .seatName {
-  grid-column: 1 / -1;
+.seatSpeakerWord {
+  /* Beside the hex, under its flat bottom edge: at a real 12 px+ the word is
+     wider than the hex's narrow rows, so it sits below the cell instead of
+     inside it. The padding-top (cqw, so it scales with the board) puts the
+     word's top a few px under the hex's bottom edge (measured at the largest
+     and smallest board, see T-0876 attempt 3). */
+  position: absolute;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding-top: 15.3cqw;
+  font-size: max(12px, 3cqw);
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--ds-cta-hi);
+  white-space: nowrap;
+  pointer-events: none;
 }
 
-.speakerMark {
-  font-size: max(12px, 4cqw);
-  line-height: 1;
-  color: var(--ds-cta-hi);
-  text-shadow: 0 1px 3px rgb(0 0 0 / 0.8);
+/* Bottom corner seat: below the hex is the board's caption, so the word sits
+   above the hex's flat top edge instead (pulled up by its own height + gap). */
+.seatSpeakerWordAbove {
+  align-items: flex-start;
+  padding-top: 0;
+  margin-top: -4.35cqw;
 }
 
 .seatNumber {

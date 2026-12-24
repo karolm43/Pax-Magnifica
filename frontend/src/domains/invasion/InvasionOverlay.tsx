@@ -78,7 +78,6 @@ function InvasionScene({ view }: { view: InvasionView }) {
         aria-hidden="true"
       />
       <SceneHeading
-        icon={<IconRocket size={18} aria-hidden="true" />}
         title="Invasion"
         subtitle={[invasionStepLabel(view.phase), view.position, systemName].filter(Boolean).join(" · ")}
         who={

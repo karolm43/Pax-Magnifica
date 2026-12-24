@@ -1,4 +1,3 @@
-import { IconMapPin } from "@tabler/icons-react";
 import type { OfferView } from "@/api/useOffers";
 import { getTileById } from "@/entities/lookup/systems";
 import { useMapTargets } from "@/domains/strategy/mapPick";
@@ -72,7 +71,6 @@ export function HyperlaneConsentHint({ systems }: { systems: string[] }) {
           const name = label === position ? null : label.slice(position.length + 3);
           return (
             <li key={position} className={styles.chip}>
-              <IconMapPin size={13} aria-hidden="true" className={styles.pin} />
               <span className={styles.pos}>{position}</span>
               {name && (
                 <span className={styles.name}>

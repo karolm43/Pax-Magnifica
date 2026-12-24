@@ -308,12 +308,6 @@ section:first-child > .band {
   color: var(--ds-ink);
 }
 
-.combat svg {
-  flex: none;
-  color: rgba(var(--gd-red), 1);
-  filter: brightness(1.25) saturate(0.75);
-}
-
 .mono {
   font-family: var(--font-data);
   font-size: var(--text-meta);
@@ -453,11 +447,6 @@ section:first-child > .band {
   border-bottom: 1px solid var(--ds-h10);
   background: linear-gradient(90deg, rgb(var(--ds-sig-relic) / 0.08), transparent 70%);
   box-shadow: inset 2px 0 0 rgb(var(--ds-sig-relic) / 0.5);
-}
-
-.trophy {
-  display: flex;
-  color: rgb(var(--ds-sig-relic));
 }
 
 .gameEndedText {

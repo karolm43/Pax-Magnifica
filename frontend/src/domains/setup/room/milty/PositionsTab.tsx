@@ -48,11 +48,6 @@ export function PositionsTab({
               onClick={() => onPick(position)}
             >
               <span className={styles.positionName}>
-                {position === 1 && (
-                  <span className={styles.speakerCrown} aria-hidden>
-                    ♛
-                  </span>
-                )}
                 {label}
               </span>
               <span className={styles.positionSub}>

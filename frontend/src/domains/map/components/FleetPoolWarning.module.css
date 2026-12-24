@@ -86,11 +86,6 @@
   color: #fde68a;
 }
 
-.warn svg {
-  flex: none;
-  margin-top: 1px;
-}
-
 .ok {
   font-size: var(--text-data);
   color: var(--ds-ink-lo);

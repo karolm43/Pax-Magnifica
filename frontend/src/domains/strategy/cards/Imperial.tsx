@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { IconAlertTriangle, IconArrowLeft, IconCheck, IconGavel } from "@tabler/icons-react";
+import { IconArrowLeft, IconCheck } from "@tabler/icons-react";
 import { Button } from "@/ds";
 import { getPublicObjective } from "@/entities/lookup/publicObjectives";
 import { getSecretObjectiveData } from "@/entities/lookup/secretObjectives";
@@ -114,7 +114,6 @@ export function ImperialPrimary({ prompt, shell, busy, submit }: PrimaryViewProp
           {/* T-0217: a calm notice in the law tone, not an alarm - the prompt carries no law
               name, so the wording stays generic. The draw keeps the normal line's emphasis. */}
           <p className={styles.lawNotice} role="note" aria-label="Mecatol Rex point blocked">
-            <IconGavel size={16} aria-hidden="true" className={styles.lawNoticeIcon} />
             <span>
               You control Mecatol Rex, but a law in play blocks the{" "}
               <b>Mecatol Rex victory point</b>.
@@ -156,7 +155,6 @@ export function ImperialPrimary({ prompt, shell, busy, submit }: PrimaryViewProp
         </h4>
         {!homeOk && (
           <p className={statusStyles.warnLine}>
-            <IconAlertTriangle size={14} aria-hidden="true" />
             You do not control every planet in your home system - public objectives are locked.
           </p>
         )}

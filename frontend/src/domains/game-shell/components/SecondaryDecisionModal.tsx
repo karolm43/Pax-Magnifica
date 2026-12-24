@@ -1,7 +1,7 @@
 import { useState, type CSSProperties } from "react";
 import { useParams } from "react-router-dom";
 import { Button, Group, Stack, Text, ToggleChip } from "@/ds";
-import { IconAlertTriangle, IconBolt, IconCoin, IconHandStop } from "@tabler/icons-react";
+import { IconBolt, IconHandStop } from "@tabler/icons-react";
 import { AppModal } from "@/shared/ui/AppModal";
 import { DEFAULT_GAME_ID } from "@/config";
 import { useGameState } from "@/api/useGameState";
@@ -395,7 +395,6 @@ export function SecondaryDecisionModal() {
 
         {/* Koszt follow: osobna, wyraźna linia (plan U5/Z7); kolejność odpowiedzi - drobnym drukiem. */}
         <Text size="sm" fw={600} data-testid="secondary-cost">
-          <IconCoin size={15} aria-hidden="true" style={{ verticalAlign: "-2px", marginRight: 4 }} />
           {isFree
             ? "Cost: none - the active player chose you, so you must resolve this ability."
             : needsToken && fromReinforcements
@@ -412,7 +411,6 @@ export function SecondaryDecisionModal() {
         </Text>
         {followBlocked ? (
           <Text size="sm" role="status" style={{ color: "var(--ds-sig-warn, #f59f00)" }}>
-            <IconAlertTriangle size={15} aria-hidden="true" style={{ verticalAlign: "-2px", marginRight: 4 }} />
             {followBlocked}
           </Text>
         ) : null}

@@ -1,4 +1,4 @@
-import { IconArrowRight, IconPencil, IconRocket, IconTrash } from "@tabler/icons-react";
+import { IconPencil, IconTrash } from "@tabler/icons-react";
 import { useAppStore } from "@/state/appStore";
 import { useGameData } from "@/state/useGameContext";
 import { getColorAlias } from "@/entities/lookup/colors";
@@ -56,8 +56,7 @@ export function FlightPlanList({ legs }: { legs: StagedLeg[] }) {
             <header className={styles.head}>
               <span className={styles.index}>{index + 1}</span>
               <span className={styles.from}>
-                <IconRocket size={12} aria-hidden="true" /> {systemName(leg.from)}
-                <IconArrowRight size={11} aria-hidden="true" />
+                {systemName(leg.from)}
                 <small>
                   {jumps} jump{jumps === 1 ? "" : "s"}
                 </small>
