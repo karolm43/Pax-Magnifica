@@ -682,6 +682,18 @@ def mixed_trade_goods_needed(
     )
 
 
+def _offer_mixed_state(
+    states: dict[tuple[int, int], tuple[list[str], list[str]]],
+    key: tuple[int, int],
+    cand: tuple[list[str], list[str]],
+) -> None:
+    current = states.get(key)
+    if current is None or (len(cand[0]) + len(cand[1]), cand) < (
+        len(current[0]) + len(current[1]), current,
+    ):
+        states[key] = cand
+
+
 def mixed_spend_plan(
     values: Mapping[str, tuple[int, int]],
     trade_goods: int,
@@ -692,31 +704,46 @@ def mixed_spend_plan(
 
     A planet contributes either resources or influence (R_resources/R_influence). Any
     shortfall is covered by trade goods at their payment value (``payment.trade_good_value``:
-    Mirror Computing, RULES.md 62.8). Picks the plan using the fewest trade goods; ``None``
-    when the objective is unaffordable.
+    Mirror Computing, RULES.md 62.8). Picks the plan using the fewest trade goods, then the
+    smallest lost surplus (planet value over the goal plus trade-good over-cover, excess is
+    lost - R33 33.2), then the fewest planets (T-0910); ``None`` when unaffordable. Sums are
+    kept uncapped only up to the crossing planet so the surplus is known (a side that has
+    reached the goal is never extended - it can only add surplus and planets - which keeps
+    the state count bounded: this runs in every bot evaluation); per exact (res, inf) sum
+    only the fewest-planets (then lexicographically smallest) allocation survives.
     """
     states: dict[tuple[int, int], tuple[list[str], list[str]]] = {(0, 0): ([], [])}
-    for planet_id, (planet_resources, planet_influence) in values.items():
+    for planet_id in sorted(values):
+        planet_resources, planet_influence = values[planet_id]
         updated = dict(states)
         for (res, inf), (res_list, inf_list) in states.items():
-            key_r = (min(res + planet_resources, goal), inf)
-            key_i = (res, min(inf + planet_influence, goal))
-            if planet_resources > 0 and key_r not in updated:
-                updated[key_r] = ([*res_list, planet_id], inf_list)
-            if planet_influence > 0 and key_i not in updated:
-                updated[key_i] = (res_list, [*inf_list, planet_id])
+            if planet_resources > 0 and res < goal:
+                _offer_mixed_state(
+                    updated, (res + planet_resources, inf), ([*res_list, planet_id], inf_list)
+                )
+            if planet_influence > 0 and inf < goal:
+                _offer_mixed_state(
+                    updated, (res, inf + planet_influence), (res_list, [*inf_list, planet_id])
+                )
         states = updated
-    best: tuple[int, list[str], list[str]] | None = None
+
+    def surplus(res: int, inf: int, need_tg: int) -> int:
+        planet_surplus = max(0, res - goal) + max(0, inf - goal)
+        shortfall = max(0, goal - res) + max(0, goal - inf)
+        tg_surplus = (need_tg - goal) * tg_value - shortfall
+        return planet_surplus + tg_surplus
+
+    best: tuple[tuple[int, int, int], list[str], list[str]] | None = None
     for (res, inf), (res_list, inf_list) in states.items():
         need_tg = mixed_trade_goods_needed(goal, res, inf, tg_value)
         if need_tg > trade_goods:
             continue
-        cost = (need_tg, len(res_list) + len(inf_list))
-        if best is None or cost < (best[0], len(best[1]) + len(best[2])):
-            best = (need_tg, res_list, inf_list)
+        cost = (need_tg, surplus(res, inf, need_tg), len(res_list) + len(inf_list))
+        if best is None or (cost, res_list, inf_list) < (best[0], best[1], best[2]):
+            best = (cost, res_list, inf_list)
     if best is None:
         return None
-    return best[1], best[2], best[0]
+    return best[1], best[2], best[0][0]
 
 
 def _p_resources(v: View) -> int:

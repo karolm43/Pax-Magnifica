@@ -1599,6 +1599,151 @@ def test_lie_in_wait_crisis_stays_private_when_agenda_is_public(
 
 
 @pytest.mark.usefixtures("_demo_grid")
+def test_lie_in_wait_cancelled_by_sabotage_shows_no_hand(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0910: a Lie in Wait cancelled by Sabotage has no effect - no player (its player
+    included) sees a hand, no pick offer opens, no card moves."""
+    from src.core import offers, visibility
+
+    rules_hooks.bind_registry(registry)
+    state = _rich_state("lieinwait")
+    state.players["p2"].private.action_cards = ["sabo1", "fs1"]
+    state.players["p3"].private.action_cards = ["dh1"]
+    held_state = card_hold.begin(
+        state, registry, "p1", "lieinwait", {}, ["p2"], now=NOW, is_action=True,
+    )
+    assert held_state.held_play is not None
+    done = action_cards.play_action_card(held_state, registry, "p2", "sabo1", now=NOW)[0]
+    assert done.held_play is None
+    assert done.pending_offers == []
+    assert offers.offers_view(done, registry, "p1") == []
+    assert done.players["p2"].private.action_cards == ["fs1"]
+    assert done.players["p3"].private.action_cards == ["dh1"]
+    assert done.players["p1"].private.action_cards == []
+    assert "lieinwait" in done.decks.action_card_discard
+    for viewer in ("p1", "p2", "p3", None):
+        text = visibility.project_strict(done, viewer).model_dump_json()
+        if viewer != "p3":  # p3's own hand is theirs alone to see
+            assert "dh1" not in text
+
+
+@pytest.mark.usefixtures("_demo_grid")
+def test_lie_in_wait_held_old_params_release_without_leak(
+    registry: StaticDataRegistry,
+) -> None:
+    """Attempt 2: a held play saved by the old form (card params naming both hands)
+    releases without failing or leaking: the effect ignores the params, opens the pick,
+    and only the answered cards move."""
+    from src.core import offers, triggers
+
+    rules_hooks.bind_registry(registry)
+    state = _rich_state("lieinwait")
+    state.players["p2"].private.action_cards = ["sabo1", "fs1"]
+    state.players["p3"].private.action_cards = ["dh1", "fs2"]
+    held_state = card_hold.begin(
+        state, registry, "p1", "lieinwait",
+        {"card_p2": "fs1", "card_p3": "dh1"}, ["p2"], now=NOW, is_action=True,
+    )
+    done = card_hold.release(held_state, registry, "p1", now=NOW + WINDOW)
+    assert done.held_play is None
+    assert done.players["p2"].private.action_cards == ["sabo1", "fs1"]  # params took nothing
+    assert len(done.pending_offers) == 1
+    offer = done.pending_offers[0]
+    assert offers.offers_view(done, registry, "p2") == []
+    finished = triggers.accept_offer(done, "p1", offer.id, {"card_p2": "sabo1", "card_p3": "fs2"})
+    assert sorted(finished.players["p1"].private.action_cards) == ["fs2", "sabo1"]
+
+
+def test_lie_in_wait_queued_old_params_resolve_without_leak(
+    registry: StaticDataRegistry,
+) -> None:
+    """Attempt 2: a queued play from an old save (card params in the entry) resolves
+    through the queue without failing or leaking; the pick offer decides."""
+    from src.core import offers, queued_plays, triggers
+    from src.core.game_state import QueuedPlay
+
+    rules_hooks.bind_registry(registry)
+    players = {
+        pid: PlayerState(player_id=pid, color=color, strategy_cards=[index])
+        for index, (pid, color) in enumerate((("p1", "red"), ("p2", "blue"), ("p3", "green")), 1)
+    }
+    players["p3"].private.action_cards = ["lieinwait"]
+    players["p1"].private.action_cards = ["sabo1", "fs1"]
+    players["p2"].private.action_cards = ["dh1", "fs2"]
+    state = GameState(
+        phase=Phase.ACTION, active_player_id="p1", speaker_id="p1",
+        seating_order=["p1", "p2", "p3"], players=players,
+        systems={"000": SystemState(
+            position="000", system_id="18",
+            space_units={pid: {"cruiser": 1} for pid in ("p1", "p2", "p3")},
+        )},
+    )
+    state.last_transaction = ["p1", "p2"]
+    state.decks.action_card_deck = ["filler"]  # a deck in play: the Sabotage hold opens
+    state.queued_plays = [
+        QueuedPlay(
+            player_id="p3", kind=queued_plays.ACTION_CARD, item_id="lieinwait",
+            params={"card_p1": "fs1", "card_p2": "dh1"},
+            window_key="old-save", event="transaction", moment="after", seq=1,
+        )
+    ]
+    state.queued_play_seq = 1
+    resolved = queued_plays.resolve_next(state, registry, NOW)
+    assert resolved.held_play is not None  # the Sabotage hold really opens
+    passed = card_hold.pass_hold(resolved, registry, "p1")
+    done = card_hold.pass_hold(passed, registry, "p2")
+    assert done.held_play is None
+    assert done.players["p1"].private.action_cards == ["sabo1", "fs1"]  # old params took nothing
+    assert len(done.pending_offers) == 1
+    assert offers.offers_view(done, registry, "p1") == []
+    offer = done.pending_offers[0]
+    finished = triggers.accept_offer(done, "p3", offer.id, {"card_p1": "fs1", "card_p2": "dh1"})
+    assert sorted(finished.players["p3"].private.action_cards) == ["dh1", "fs1"]
+    assert not finished.queued_plays
+
+
+@pytest.mark.usefixtures("_demo_grid")
+def test_lie_in_wait_api_scenario(registry: StaticDataRegistry) -> None:
+    """T-0910 API: held Lie in Wait releases after the Sabotage passes; the mandatory
+    pick reaches only its player (with both hands), others see no offer at all."""
+    rules_hooks.bind_registry(registry)
+    state = _rich_state("lieinwait")
+    state.players["p2"].private.action_cards = ["sabo1", "fs1"]
+    state.players["p3"].private.action_cards = ["dh1"]
+    # The held play itself is made in core (the rich table's adjacency lives on the demo
+    # grid); the Sabotage passes, the offer view and the answer go through the API.
+    held_state = card_hold.begin(
+        state, registry, "p1", "lieinwait", {}, ["p2", "p3"], now=NOW, is_action=True,
+    )
+    assert held_state.held_play is not None
+    client = _client(held_state, [NOW])
+    assert client.post("/action-card/held/pass", json={"actor_id": "p2"}).status_code == 200
+    assert client.post("/action-card/held/pass", json={"actor_id": "p3"}).status_code == 200
+    current = client.app.state.ctx.service.current_state()  # type: ignore[attr-defined]
+    assert current.held_play is None
+    assert len(current.pending_offers) == 1  # the pick, only now - after Sabotage
+    mine = client.get("/offers", params={"player_id": "p1"}).json()["offers"]
+    assert len(mine) == 1 and mine[0]["mandatory"] is True
+    assert [i["key"] for i in mine[0]["inputs"]] == ["card_p2", "card_p3"]
+    for other in ("p2", "p3"):
+        theirs = client.get("/offers", params={"player_id": other}).json()["offers"]
+        assert theirs == []
+        assert "fs1" not in str(theirs) and "dh1" not in str(theirs)
+    accepted = client.post(
+        "/offers/accept",
+        json={
+            "actor_id": "p1", "offer_id": mine[0]["id"],
+            "params": {"card_p2": "fs1", "card_p3": "dh1"},
+        },
+    )
+    assert accepted.status_code == 200, accepted.text
+    current = client.app.state.ctx.service.current_state()  # type: ignore[attr-defined]
+    assert sorted(current.players["p1"].private.action_cards) == ["dh1", "fs1"]
+    assert current.players["p2"].private.action_cards == ["sabo1"]
+
+
+@pytest.mark.usefixtures("_demo_grid")
 def test_skilled_retreat_auto_token_pool_announces_nothing(
     registry: StaticDataRegistry,
 ) -> None:

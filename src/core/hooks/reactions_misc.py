@@ -23,9 +23,11 @@ from src.core import (
     card_draw,
     command_tokens,
     economy,
+    hand_limit,
     rules_hooks,
     secret_objectives,
     strategy_phase,
+    triggers,
     turn_flow,
 )
 from src.core import offer_inputs as oi
@@ -263,9 +265,16 @@ def _can_negotiate(
 def _lie_in_wait_condition(
     state: GameState, registry: StaticDataRegistry, player_id: str, _window: OpenWindow
 ) -> bool:
-    """Dwóch sąsiadów gracza (obaj) właśnie rozstrzygnęło transakcję."""
+    """Dwóch sąsiadów gracza (obaj) właśnie rozstrzygnęło transakcję.
+
+    Playability reads only the public hand counts (``hand_limit.action_card_count`` -
+    never the neighbours' private hands, which are empty in every projection, T-0910
+    attempt 2): with both counts 0 the card is unplayable; one empty hand is skipped
+    by the pick."""
     pair = state.last_transaction
     if len(pair) != 2 or player_id in pair:
+        return False
+    if not any(hand_limit.action_card_count(state, pid) > 0 for pid in pair):
         return False
     near = set(neighbor_ids(state, registry, player_id))
     return all(pid in near for pid in pair)
@@ -586,14 +595,28 @@ def _lie_in_wait_pair(state: GameState) -> list[str]:
     return list(state.last_transaction)
 
 
+_LIE_IN_WAIT_PICK = "lieinwait_pick"  # internal key of the after-Sabotage pick (not a card)
+
+
 @register_effect_inputs(_key("lieinwait"))
 def lie_in_wait_inputs(
     state: GameState, registry: StaticDataRegistry, player_id: str
 ) -> list[Input]:
-    """Podgląd rąk obu stron transakcji (widoczny tylko dla grającego) + wybór po 1 karcie."""
+    """The card is played with no choice (T-0910, R53 53.6): no hand ever rides in the form
+    shown before the Sabotage window. The hands are looked at only by the mandatory pick
+    the effect opens after Sabotage."""
+    return []
+
+
+def _lie_in_wait_pick_inputs(
+    state: GameState, registry: StaticDataRegistry, _decider: str, ctx: Mapping[str, Any]
+) -> list[Input]:
+    """Both hands for the card's player (the offer's only viewer): take 1 card from each
+    non-empty hand; the pair comes from the offer ctx, not ``last_transaction``."""
     inputs: list[Input] = []
-    for other in _lie_in_wait_pair(state):
-        hand = state.players[other].private.action_cards
+    for other in [str(pid) for pid in ctx.get("pair") or ()]:
+        player = state.players.get(other)
+        hand = player.private.action_cards if player is not None else []
         if not hand:
             continue
         options = []
@@ -608,37 +631,65 @@ def lie_in_wait_inputs(
                 hint="You can see this player's whole hand; take 1 card.",
             )
         )
-    if not inputs:
-        # Obie ręce puste: nie ma czego wziąć (wymagany wybór bez opcji blokuje kartę).
-        inputs.append(_choice("card", "Action card to take", []))
     return inputs
+
+
+@rules_hooks.on_event(
+    GameEvent.ACTION_CARD_PLAYED,
+    Moment.AFTER,
+    card_effect_source(_LIE_IN_WAIT_PICK),
+    where={"card": _LIE_IN_WAIT_PICK},
+    inputs=_lie_in_wait_pick_inputs,
+    decide=True,
+    label="Lie in Wait: take a card from each hand",
+)
+def _lie_in_wait_pick(state: GameState, owner_id: str, ctx: Mapping[str, Any]) -> None:
+    params = ctx.get("params") or {}
+    pair = [str(pid) for pid in ctx.get("pair") or ()]
+    wanted: list[tuple[str, str]] = []
+    for other in pair:
+        player = state.players.get(other)
+        if player is None or not player.private.action_cards:
+            continue
+        card = params.get(f"card_{other}")
+        if not isinstance(card, str) or card not in player.private.action_cards:
+            raise ValueError(f"Choose 1 action card from {other}'s hand ('card_{other}').")
+        wanted.append((other, card))
+    for other, card in wanted:
+        for _ in range(_LIE_IN_WAIT_PER_HAND):
+            card_draw.transfer_action_card(state, other, owner_id, card)
+    for found in [
+        e
+        for e in state.active_effects
+        if e.key == _key(_LIE_IN_WAIT_PICK)
+        and e.owner == owner_id
+        and list(e.data.get("pair") or []) == pair
+    ]:
+        active_effects.remove_effect(state, found.id)
 
 
 @register_effect(_key("lieinwait"))
 def lie_in_wait_effect(
-    state: GameState, _registry: StaticDataRegistry, player_id: str, params: Mapping[str, Any]
+    state: GameState, _registry: StaticDataRegistry, player_id: str, _params: Mapping[str, Any]
 ) -> None:
     """Lie in Wait: Look at each of those players' hands of action cards, then choose and take 1
     action card from each.
 
-    Parametry: ``card_<id gracza>`` dla każdej niepustej ręki. Gracz z pustą ręką jest pomijany.
-    """
+    The look and the take are the effect (R53 53.6): the play params carry no choice - an
+    old save / held / queued answer naming cards is ignored, never leaked - and the pair
+    rides in the pick offer's ctx, so a later transaction cannot retarget it."""
     pair = _lie_in_wait_pair(state)
     if len(pair) != 2:
         raise ValueError("There is no resolved transaction between two of your neighbors.")
-    wanted: list[tuple[str, str]] = []
-    for other in pair:
-        if not state.players[other].private.action_cards:
-            continue
-        card = params.get(f"card_{other}")
-        if not isinstance(card, str) or card not in state.players[other].private.action_cards:
-            raise ValueError(f"Choose 1 action card from {other}'s hand ('card_{other}').")
-        wanted.append((other, card))
-    if not wanted:
-        raise ValueError("Neither player has any action cards.")
-    for other, card in wanted:
-        for _ in range(_LIE_IN_WAIT_PER_HAND):
-            card_draw.transfer_action_card(state, other, player_id, card)
+    pending = active_effects.add_effect(
+        state, _key(_LIE_IN_WAIT_PICK), Duration.ROUND, owner=player_id, data={"pair": pair}
+    )
+    result = triggers.fire(
+        state, GameEvent.ACTION_CARD_PLAYED, Moment.AFTER, subject=player_id,
+        ctx={"player": player_id, "card": _LIE_IN_WAIT_PICK, "pair": pair},
+    )
+    if not result.offers:  # taken at once (the only legal answer) - no hanging effect
+        active_effects.remove_effect(state, pending.id)
 
 
 # ------------------------------------------------------------------------ Reverse Engineer

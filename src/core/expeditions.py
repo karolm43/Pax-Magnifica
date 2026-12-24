@@ -151,21 +151,12 @@ def cheapest_payment(
         kind: payment.Kind = "resources" if slice_id == "fiveRes" else "influence"
         needed = RESOURCES_COST if slice_id == "fiveRes" else INFLUENCE_COST
         values = payment.ready_planet_values(state, reg, actor_id, kind)
-        planets: list[str] = []
-        spent = 0
-        for planet, value in sorted(values.items(), key=lambda row: (-row[1], row[0])):
-            if spent >= needed:
-                break
-            if value <= 0:
-                continue
-            planets.append(planet)
-            spent += value
-        # TG substitute at their central value (``payment.trade_good_value`` - Mirror Computing
-        # makes a trade good worth 2): the same conversion ``validate_payment`` charges with.
+        # The central least-loss pick (T-0910), TG at their central value
+        # (``payment.trade_good_value`` - Mirror Computing makes a trade good worth 2).
         worth = max(1, payment.trade_good_value(state, actor_id))
-        trade_goods = -(-max(0, needed - spent) // worth)
-        if trade_goods > economy.spendable_trade_goods(state, actor_id):
-            return None
+        planets, trade_goods = payment.pick_payment(
+            values, needed, economy.spendable_trade_goods(state, actor_id), worth
+        )
         try:
             really = payment.validate_payment(
                 state, reg, actor_id, kind, planets, trade_goods

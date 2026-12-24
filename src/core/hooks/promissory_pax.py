@@ -701,12 +701,9 @@ def favor_inputs(
 
 
 def _outcome_label(state: GameState, registry: StaticDataRegistry, outcome: str) -> str:
-    if outcome in state.players:
-        return _player_name(state, outcome)
-    planet = registry.planets.get(outcome)
-    if planet is not None and planet.name:
-        return planet.name
-    return outcome.title()
+    from src.core.hooks.card_labels import outcome_name
+
+    return outcome_name(state, registry, outcome) or outcome
 
 
 @register_effect(_key(FAVOR), variant=PAX)

@@ -213,10 +213,11 @@ def payment_inputs(
 
     ONE implementation for every card that asks the player to pay a fixed amount (Firmament
     plots, Sol/Letnev/Keleres DEPLOY, PAX Duranium Armor / Gravity Drive). ``kind`` picks the
-    planet value; trade goods are always 1 each. ``auto_trade_goods`` fills the gap with trade
-    goods for the "Auto" answer; ``required`` marks a mandatory cost decision. ``when`` makes the
-    fields depend on an earlier answer (``offer_inputs.when_in``), so a payment block can match
-    the CHOSEN option's cost (PAX Fleet Logistics / Psychoarchaeology, T-0111).
+    planet value; trade goods count at ``trade_good_value`` (the marker carries it for the
+    minimal answer). ``auto_trade_goods`` fills the gap with trade goods for the "Auto" answer;
+    ``required`` marks a mandatory cost decision. ``when`` makes the fields depend on an earlier
+    answer (``offer_inputs.when_in``), so a payment block can match the CHOSEN option's cost
+    (PAX Fleet Logistics / Psychoarchaeology, T-0111).
     """
     from src.core.hooks.card_labels import planet_name  # local: avoids a hooks import cycle
 
@@ -226,15 +227,16 @@ def payment_inputs(
         for planet_id, value in sorted(ready.items())
     ]
     spendable = economy.spendable_trade_goods(state, player_id)
+    worth = trade_good_value(state, player_id)
     auto = (
-        max(0, min(spendable, cost - sum(ready.values())))
+        max(0, min(spendable, -(-max(0, cost - sum(ready.values())) // worth)))
         if auto_trade_goods
         else None
     )
     items = [
         oi.payment_planets(
             planets, kind, cost, hint=hint, trade_goods_key=trade_goods_key,
-            required=required,
+            required=required, trade_good_value=worth,
         ),
         oi.number(
             trade_goods_key,

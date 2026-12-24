@@ -660,20 +660,15 @@ def _dynamo_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> b
 def auto_payment(
     state: GameState, registry: StaticDataRegistry, player_id: str, cost: int
 ) -> tuple[list[str], int]:
-    """⚠️ ASSUMPTION "Auto" payment (RULES.md 62.20): the smallest single ready planet that covers
-    the cost, else the largest planets first, the rest in trade goods (least influence wasted)."""
+    """⚠️ ASSUMPTION "Auto" payment (RULES.md 62.20): the central least-loss pick
+    (``payment.pick_payment`` with ``payment.trade_good_value``, T-0910 attempt 2)."""
     ready = payment.ready_planet_values(state, registry, player_id, "influence")
-    covering = sorted((v, p) for p, v in ready.items() if v >= cost)
-    if covering:
-        return [covering[0][1]], 0
-    chosen: list[str] = []
-    paid = 0
-    for value, planet in sorted(((v, p) for p, v in ready.items() if v > 0), reverse=True):
-        if paid >= cost:
-            break
-        chosen.append(planet)
-        paid += value
-    return chosen, max(0, cost - paid)
+    planets, goods = payment.pick_payment(
+        ready, cost,
+        economy.spendable_trade_goods(state, player_id),
+        payment.trade_good_value(state, player_id),
+    )
+    return planets, goods
 
 
 def _mark_repaired(state: GameState, owner: str, base_type: str) -> None:

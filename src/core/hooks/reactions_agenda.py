@@ -243,12 +243,11 @@ def _agenda_or_fail(state: GameState) -> AgendaPhaseState:
 
 
 def _outcome_label(state: GameState, registry: StaticDataRegistry, outcome: str) -> str:
-    if outcome in state.players:
-        return _player_label(state, registry, outcome)
-    planet = registry.planets.get(outcome)
-    if planet is not None:
-        return _planet_label(state, registry, outcome)
-    return outcome.replace("_", " ").title()
+    from src.core.hooks.card_labels import outcome_name
+
+    # ``outcome_name`` names every real outcome (strategy card, law, objective, tech,
+    # player, planet or word); the ``or outcome`` only guards the empty string.
+    return outcome_name(state, registry, outcome) or outcome
 
 
 def _outcome_input(state: GameState, registry: StaticDataRegistry) -> Input:

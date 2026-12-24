@@ -330,6 +330,46 @@ def test_a_drawn_action_card_never_appears_in_the_feed() -> None:
     ]
 
 
+def test_lie_in_wait_pick_reaches_feed_as_hand_counts_only(
+    registry: StaticDataRegistry,
+) -> None:
+    """Attempt 3: answering the Lie in Wait pick reaches the Activity feed as hand-count
+    changes (+2 for the taker, -1 for each neighbour) - no taken card id or name anywhere."""
+    from src.core import action_cards, rules_hooks, triggers
+
+    rules_hooks.bind_registry(registry)
+    players = {
+        pid: PlayerState(player_id=pid, color=color, faction="sol", strategy_cards=[index])
+        for index, (pid, color) in enumerate((("p1", "red"), ("p2", "blue"), ("p3", "green")), 1)
+    }
+    players["p3"].private.action_cards = ["lieinwait"]
+    players["p1"].private.action_cards = ["sabo1", "fs1"]
+    players["p2"].private.action_cards = ["dh1", "fs2"]
+    before = GameState(
+        phase=Phase.ACTION, active_player_id="p1", speaker_id="p1",
+        seating_order=["p1", "p2", "p3"], players=players,
+        systems={"000": SystemState(
+            position="000", system_id="18",
+            space_units={pid: {"cruiser": 1} for pid in ("p1", "p2", "p3")},
+        )},
+    )
+    before.last_transaction = ["p1", "p2"]
+    played, _implemented = action_cards.play_action_card(before, registry, "p3", "lieinwait")
+    offer = played.pending_offers[0]
+    after = triggers.accept_offer(played, "p3", offer.id, {"card_p1": "sabo1", "card_p2": "dh1"})
+    entry = derive_activity("offer:accept:of1", played, after)
+    assert entry is not None
+    hand_facts = {
+        (f.player_id, f.value, f.delta) for f in entry.facts if f.type == "hand"
+    }
+    assert ("p3", "action_cards", 2) in hand_facts
+    assert ("p1", "action_cards", -1) in hand_facts
+    assert ("p2", "action_cards", -1) in hand_facts
+    dumped = entry.model_dump_json()
+    for leaked in ("sabo1", "Sabotage", "dh1", "Direct Hit"):
+        assert leaked not in dumped
+
+
 def _damaged_state(damaged: int) -> GameState:
     state = _state()
     state.systems["000"] = SystemState(

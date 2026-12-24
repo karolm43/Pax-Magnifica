@@ -25,6 +25,7 @@ from src.core import (
     battle,
     bot_seat,
     card_amounts,
+    economy,
     fleet_pool,
     game_setup,
     hand_limit,
@@ -153,8 +154,8 @@ def _law_token_spends(s: GameState, ctx: EngineContext, pid: str) -> list[Action
     """PAX Absol law spends the bot may make right now (control token / Nexus influence).
 
     The route and this list share ``core.law_tokens`` conditions, so every candidate is accepted
-    by the referee. Nexus influence is paid with every ready influence planet (overpay is legal;
-    only affordability is checked, as for every other "spend N" form).
+    by the referee. Nexus influence is the central least-loss pick (``payment.pick_payment``,
+    T-0910 attempt 2), never every ready planet.
     """
     result: list[Action] = [
         act.LawTokenSpend(player_id=pid, law=law) for law in law_tokens.spendable(s, pid)
@@ -163,14 +164,16 @@ def _law_token_spends(s: GameState, ctx: EngineContext, pid: str) -> list[Action
         registry = ctx.registry
         cost = card_amounts.law_influence_cost(registry, "nexus")
         ready = payment.ready_planet_values(s, registry, pid, "influence")
-        ready_planets = tuple(planet for planet, value in sorted(ready.items()) if value > 0)
-        ready_sum = sum(value for value in ready.values() if value > 0)
-        trade_goods = max(0, cost - ready_sum)
+        planets, trade_goods = payment.pick_payment(
+            ready, cost,
+            economy.spendable_trade_goods(s, pid),
+            payment.trade_good_value(s, pid),
+        )
         result.append(
             act.LawTokenSpend(
                 player_id=pid,
                 law="nexus",
-                planets=ready_planets,
+                planets=tuple(planets),
                 trade_goods=trade_goods,
             )
         )

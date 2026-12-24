@@ -1220,6 +1220,7 @@ def test_lie_in_wait_takes_a_card_from_each_transacting_neighbor(
         flow.player(lambda p: p.update(trade_goods=2), flow.other)
         flow.player(lambda p: p.update(trade_goods=2), flow.third)
         _give(flow, flow.other, "spy")
+        _give(flow, flow.other, "plague")  # two cards: the pick below chooses between them
         _give(flow, flow.third, "plague")
         flow.edit(active=flow.other)  # a transaction needs the active player at the table
         pair = {"player_id": flow.other, "partner_id": flow.third}
@@ -1233,11 +1234,16 @@ def test_lie_in_wait_takes_a_card_from_each_transacting_neighbor(
 
         _give(flow, flow.me, "lieinwait")
         _usable(flow, flow.me, "lieinwait")
-        _play(flow, flow.me, "lieinwait", {
-            f"card_{flow.other}": "spy", f"card_{flow.third}": "plague",
+        # T-0910 attempt 2: the card is played with {} (no hands in the form); the
+        # mandatory pick arrives as an offer after the Sabotage window and is answered
+        # through the API - taking "plague" from flow.other, leaving "spy" there.
+        _play(flow, flow.me, "lieinwait", {})
+        assert "spy" not in _hand(flow, flow.me)
+        flow.accept("Lie in Wait", {
+            f"card_{flow.other}": "plague", f"card_{flow.third}": "plague",
         })
-        assert "spy" in _hand(flow, flow.me) and "plague" in _hand(flow, flow.me)
-        assert "spy" not in _hand(flow, flow.other)
+        assert "plague" in _hand(flow, flow.me)
+        assert "spy" in _hand(flow, flow.other)
         assert "plague" not in _hand(flow, flow.third)
         _assert_activity(flow, "lieinwait")
     finally:

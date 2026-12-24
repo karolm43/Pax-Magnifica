@@ -43,6 +43,35 @@ def registry() -> StaticDataRegistry:
     return StaticDataRegistry()
 
 
+def test_cheapest_payment_loses_nothing(registry: StaticDataRegistry) -> None:
+    """T-0910: the fiveRes slice (5 resources) from planet values 3,3,2,2,1 pays
+    exactly 5 with no trade goods - never the largest-first 3+3."""
+    from src.core import payment
+
+    needed = [3, 3, 2, 2, 1]
+    owners: dict[str, str] = {}
+    for planet_id, spec in sorted(registry.planets.items()):
+        if spec.resources in needed:
+            needed.remove(spec.resources)
+            owners[planet_id] = "p1"
+        if not needed:
+            break
+    assert not needed
+    state = GameState(
+        phase=Phase.ACTION, seating_order=["p1", "p2"], active_player_id="p1",
+        players={
+            "p1": PlayerState(player_id="p1", color="red", faction="sol"),
+            "p2": PlayerState(player_id="p2", color="blue", faction="sol"),
+        },
+        systems={"000": SystemState(position="000", system_id="18", planet_owners=owners)},
+    )
+    pay = expeditions.cheapest_payment(state, registry, "p1", "fiveRes")
+    assert pay is not None
+    values = payment.ready_planet_values(state, registry, "p1", "resources")
+    assert sum(values[p] for p in pay.planets) == 5
+    assert pay.trade_goods == 0
+
+
 def _specialty_systems(registry: StaticDataRegistry) -> list[str]:
     """Systemy (bez The Fracture) z planetą o specjalności technologicznej."""
     result: list[str] = []

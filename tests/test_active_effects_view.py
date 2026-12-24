@@ -38,6 +38,7 @@ def test_znaczniki_silnika_nie_trafiaja_na_tace(registry: StaticDataRegistry) ->
     for key in (
         "research:enigmatic_device",
         "action_cards:dp_give",
+        "action_cards:lieinwait_pick",
         "production:commander_trade_good",
     ):
         active_effects.add_effect(state, key, Duration.TURN, owner="p1")

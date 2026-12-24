@@ -11,9 +11,12 @@ from src.core import (
     action_cards,
     component_action,
     offer_inputs,
+    offers,
     reaction_cards,
     transaction,
+    triggers,
     turn_flow,
+    visibility,
 )
 from src.core.game_events import GameEvent, Moment
 from src.core.game_state import (
@@ -420,27 +423,116 @@ def _resolved_transaction(hands: dict[str, list[str]]) -> GameState:
 
 
 def test_lie_in_wait_bierze_po_karcie_od_obu(registry: StaticDataRegistry) -> None:
+    """T-0910: the card is played with no choice (no hands in the form); after Sabotage the
+    effect opens one mandatory decision for its player, and only then cards move."""
     state = _resolved_transaction({"p3": ["lieinwait"], "p1": ["fs1", "fs2"], "p2": ["fs3"]})
     assert state.last_transaction == ["p1", "p2"]
     assert _playable(state, registry, "p3", "lieinwait")["playable"]
     assert not _playable(state, registry, "p1", "lieinwait")["playable"]  # strona transakcji
     _implemented, inputs = action_cards.card_inputs(state, registry, "p3", "lieinwait")
-    assert [item["key"] for item in inputs] == ["card_p1", "card_p2"]
-    assert [o["value"] for o in inputs[0]["options"]] == ["fs1", "fs2"]
-    new = _play(state, registry, "p3", "lieinwait", {"card_p1": "fs2", "card_p2": "fs3"})
-    assert sorted(new.players["p3"].private.action_cards) == ["fs2", "fs3"]
-    assert new.players["p1"].private.action_cards == ["fs1"]
-    assert new.players["p2"].private.action_cards == []
+    assert inputs == []  # no hidden hand in the played form
+    new = _play(state, registry, "p3", "lieinwait")
+    assert new.players["p1"].private.action_cards == ["fs1", "fs2"]  # nothing taken yet
+    assert len(new.pending_offers) == 1
+    offer = new.pending_offers[0]
+    assert offer.player_id == "p3" and offer.mandatory and offer.owner_id is None
+    view = offers.offers_view(new, registry, "p3")
+    assert len(view) == 1
+    pick_inputs = view[0]["inputs"]
+    assert [item["key"] for item in pick_inputs] == ["card_p1", "card_p2"]
+    assert [o["value"] for o in pick_inputs[0]["options"]] == ["fs1", "fs2"]
+    # Only the decider's view holds the hands; the others see neither ctx nor label.
+    assert offers.offers_view(new, registry, "p1") == []
+    projected = visibility.project_strict(new, "p1")
+    assert projected.pending_offers[0].ctx == {} and projected.pending_offers[0].label == ""
+    done = triggers.accept_offer(new, "p3", offer.id, {"card_p1": "fs2", "card_p2": "fs3"})
+    assert sorted(done.players["p3"].private.action_cards) == ["fs2", "fs3"]
+    assert done.players["p1"].private.action_cards == ["fs1"]
+    assert done.players["p2"].private.action_cards == []
+    assert not done.pending_offers
+
+
+def test_lie_in_wait_form_niezalezna_od_kart_w_rekach(
+    registry: StaticDataRegistry,
+) -> None:
+    """Same hand sizes, different cards: the played form and playability are identical."""
+    first = _resolved_transaction({"p3": ["lieinwait"], "p1": ["fs1"], "p2": ["fs2"]})
+    second = _resolved_transaction({"p3": ["lieinwait"], "p1": ["fs3"], "p2": ["fs4"]})
+    for state in (first, second):
+        assert _playable(state, registry, "p3", "lieinwait")["playable"]
+        _implemented, inputs = action_cards.card_inputs(state, registry, "p3", "lieinwait")
+        assert inputs == []
+
+
+def test_lie_in_wait_stare_parametry_sie_ignoruje(registry: StaticDataRegistry) -> None:
+    """An old save / held / queued answer naming cards in the play params neither fails
+    nor leaks into the effect: the decision after Sabotage decides."""
+    state = _resolved_transaction({"p3": ["lieinwait"], "p1": ["fs1", "fs2"], "p2": ["fs3"]})
+    new = _play(state, registry, "p3", "lieinwait", {"card_p1": "fs9", "card_p2": "fs3"})
+    assert new.players["p1"].private.action_cards == ["fs1", "fs2"]  # old params took nothing
+    assert len(new.pending_offers) == 1
+    offer = new.pending_offers[0]
+    done = triggers.accept_offer(new, "p3", offer.id, {"card_p1": "fs1", "card_p2": "fs3"})
+    assert sorted(done.players["p3"].private.action_cards) == ["fs1", "fs3"]
+
+
+def test_lie_in_wait_decyzja_przezywa_zapis_i_druga_transakcje(
+    registry: StaticDataRegistry,
+) -> None:
+    """The pair rides in the offer's ctx, not in ``last_transaction``: a save/load and a
+    later transaction overwriting the trace do not retarget the pick."""
+    state = _resolved_transaction({"p3": ["lieinwait"], "p1": ["fs1", "fs2"], "p2": ["fs3", "fs4"]})
+    new = _play(state, registry, "p3", "lieinwait")
+    loaded = GameState.model_validate_json(new.model_dump_json())
+    loaded.last_transaction = ["p1", "p3"]  # a later transaction overwrote the trace
+    offer = loaded.pending_offers[0]
+    with pytest.raises(ValueError, match="Choose a valid option"):
+        triggers.accept_offer(loaded.clone(), "p3", offer.id, {"card_p1": "fs9", "card_p2": "fs4"})
+    done = triggers.accept_offer(loaded, "p3", offer.id, {"card_p1": "fs2", "card_p2": "fs4"})
+    assert sorted(done.players["p3"].private.action_cards) == ["fs2", "fs4"]
+    assert done.players["p1"].private.action_cards == ["fs1"]
+    assert done.players["p2"].private.action_cards == ["fs3"]
 
 
 def test_lie_in_wait_pusta_reka_pomijana_i_walidacja(registry: StaticDataRegistry) -> None:
-    state = _resolved_transaction({"p3": ["lieinwait"], "p1": ["fs1"]})
-    new = _play(state, registry, "p3", "lieinwait", {"card_p1": "fs1"})
-    assert new.players["p3"].private.action_cards == ["fs1"]
-    with pytest.raises(ValueError, match="Choose 1 action card"):
-        action_cards.play_action_card(state, registry, "p3", "lieinwait", {"card_p1": "fs9"})
+    state = _resolved_transaction({"p3": ["lieinwait"], "p1": ["fs1", "fs2"]})
+    new = _play(state, registry, "p3", "lieinwait")
+    assert len(new.pending_offers) == 1
+    pick_inputs = offers.offers_view(new, registry, "p3")[0]["inputs"]
+    assert [item["key"] for item in pick_inputs] == ["card_p1"]  # empty hand skipped
+    done = triggers.accept_offer(new, "p3", new.pending_offers[0].id, {"card_p1": "fs1"})
+    assert done.players["p3"].private.action_cards == ["fs1"]
+    # One card in the only non-empty hand: the only legal answer, taken at once.
+    single = _play(
+        _resolved_transaction({"p3": ["lieinwait"], "p1": ["fs1"]}), registry, "p3", "lieinwait"
+    )
+    assert not single.pending_offers
+    assert single.players["p3"].private.action_cards == ["fs1"]
     empty = _resolved_transaction({"p3": ["lieinwait"]})
     assert not _playable(empty, registry, "p3", "lieinwait")["playable"]
+
+
+def test_lie_in_wait_playable_na_projekcji(registry: StaticDataRegistry) -> None:
+    """T-0910 attempt 2 BLOCKER: playability must read the PUBLIC hand count
+    (``hand_limit.action_card_count``), never the neighbours' private hands - those are
+    empty in every projection, so bots/web options never saw the card playable."""
+    from src.api.web_game import _reaction_options
+    from src.core.game_state import ReactionPause
+
+    state = _resolved_transaction({"p3": ["lieinwait"], "p1": ["fs1"], "p2": ["fs2"]})
+    projected = visibility.project_strict(state, "p3")
+    assert projected.players["p1"].private.action_cards == []  # hidden in the projection
+    assert _playable(projected, registry, "p3", "lieinwait")["playable"]
+
+    projected.reaction_pause = ReactionPause(
+        key="k", event="transaction", moment="after", label="x", opened_at=0.0, eligible=["p3"],
+    )
+    options = _reaction_options(projected, projected.players["p3"], registry)
+    assert any(o["key"] == "lieinwait" for o in options), options
+
+    empty = _resolved_transaction({"p3": ["lieinwait"]})
+    projected_empty = visibility.project_strict(empty, "p3")
+    assert not _playable(projected_empty, registry, "p3", "lieinwait")["playable"]
 
 
 def test_lie_in_wait_wymaga_obu_sasiadow_i_zamyka_sie(registry: StaticDataRegistry) -> None:

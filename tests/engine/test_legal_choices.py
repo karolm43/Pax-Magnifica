@@ -1391,6 +1391,315 @@ def test_custodians_offers_the_cheapest_set_then_planets_and_trade_goods(
         assert paid >= custodians.INFLUENCE_COST
 
 
+def test_automatic_bot_payments_lose_nothing() -> None:
+    """T-0910: every bot-side automatic pick is the central least-loss pick - cost 4
+    (6 for the Custodians toll) from values 3,3,2,2,1 loses nothing."""
+    registry = StaticDataRegistry()
+    from src.engine import legal_strategy as ls
+    from src.engine import legal_tactical as lt
+    from src.engine.actions import EngineContext
+
+    values = {"a": 3, "b": 3, "c": 2, "d": 2, "e": 1}
+
+    leadership = ls.leadership_payments(
+        {"planets": values, "trade_goods": 0, "trade_good_value": 1,
+         "per_token": 4, "reinforcements": 1}
+    )
+    one_token = [p for p in leadership if p["planets"]][0]
+    assert sum(values[p] for p in one_token["planets"]) == 4 and one_token["trade_goods"] == 0
+
+    research = ls._research_payment({"planets": values, "trade_goods": 0}, 4)
+    assert research is not None
+    assert sum(values[p] for p in research["planets"]) == 4 and research["trade_goods"] == 0
+
+    def state_with(kind_values: dict[str, int], by: str) -> GameState:
+        needed = sorted(kind_values.values())
+        chosen: dict[str, int] = {}
+        for planet_id, spec in sorted(registry.planets.items()):
+            value = spec.resources if by == "resources" else spec.influence
+            if value in needed:
+                needed.remove(value)
+                chosen[planet_id] = value
+            if not needed:
+                break
+        assert not needed
+        owners = {planet_id: "p1" for planet_id in chosen}
+        state = GameState(
+            phase=Phase.ACTION, active_player_id="p1", seating_order=["p1", "p2"],
+            players={
+                "p1": PlayerState(player_id="p1", color="red", faction="sol"),
+                "p2": PlayerState(player_id="p2", color="blue", faction="sol"),
+            },
+            systems={"000": SystemState(position="000", system_id="18", planet_owners=owners)},
+        )
+        return state
+
+    ctx = EngineContext(registry=registry, grid=HexGrid())
+    res_state = state_with(values, "resources")
+    spend = lt._explicit_spend(
+        res_state, ctx, "p1", (tac.ProduceItem(base_type="cruiser", count=2, zone="space"),)
+    )
+    assert spend is not None
+    planets, goods = spend
+    res_values = payment.ready_planet_values(res_state, registry, "p1", "resources")
+    assert sum(res_values[p] for p in planets) == 4 and goods == 0
+
+    inf_state = state_with(values, "influence")
+    inf_state.players["p1"].trade_goods = 3
+    commits = [
+        a for a in lt._custodians_commits(inf_state, ctx, "p1")
+        if isinstance(a, tac.InvasionCustodians)
+    ]
+    inf_values = custodians.influence_options(inf_state, registry, "p1")
+    assert commits
+    planets_only = next(a for a in commits if a.trade_goods == 0)
+    assert sum(inf_values[p] for p in planets_only.planets) == custodians.INFLUENCE_COST
+    # Attempt 2: a genuinely different variant with at least 1 trade good also exists
+    # (least loss, then fewest trade goods) even though planets alone would cover.
+    with_tg = [a for a in commits if a.trade_goods >= 1]
+    assert with_tg
+    for commit in commits:
+        paid = sum(inf_values[p] for p in commit.planets) + commit.trade_goods
+        assert paid >= custodians.INFLUENCE_COST
+        # No variant loses more, planet-surplus plus trade-goods over-cover, than the best.
+        assert paid - custodians.INFLUENCE_COST == 0
+
+
+def test_bot_answers_lie_in_wait_pick() -> None:
+    """T-0910: after the card resolves (empty form - the generic bot play sends {}), the
+    bot's legal list holds answers to its mandatory pick and applying one works in core."""
+    from src.core import action_cards
+    from src.engine.actions import EngineContext
+
+    registry = StaticDataRegistry()
+    grid = HexGrid()
+    grid.place_system("000", "18")
+    grid.build_edges()
+    players = {
+        pid: PlayerState(player_id=pid, color=color, strategy_cards=[index])
+        for index, (pid, color) in enumerate((("p1", "red"), ("p2", "blue"), ("p3", "green")), 1)
+    }
+    players["p3"].private.action_cards = ["lieinwait"]
+    players["p1"].private.action_cards = ["fs1", "fs2"]
+    players["p2"].private.action_cards = ["fs3"]
+    players["p1"].trade_goods = 1
+    state = GameState(
+        phase=Phase.ACTION, active_player_id="p1", speaker_id="p1",
+        seating_order=["p1", "p2", "p3"], players=players,
+        systems={"000": SystemState(
+            position="000", system_id="18",
+            space_units={pid: {"cruiser": 1} for pid in ("p1", "p2", "p3")},
+        )},
+    )
+    state = transaction.resolve_transaction(
+        state, grid, "p2", TransactionSide(trade_goods=1), TransactionSide()
+    )
+    ctx = EngineContext(registry=registry, grid=grid)
+    row = next(
+        r for r in action_cards.playability(state, registry, "p3") if r["card_id"] == "lieinwait"
+    )
+    assert row["playable"]
+    # Attempt 2 BLOCKER: on the bot's projected observation the play is enumerated too
+    # (an autonomous seat), reading only the public hand counts of the neighbours.
+    from src.core.game_state import ControlType
+
+    state.players["p3"].control_type = ControlType.BOT
+    state.players["p3"].bot_autonomy = True
+    bot_plays = legal_actions(observe(state, ctx, "p3"), ctx)
+    assert any(
+        isinstance(a, tac.ActionCardPlay) and a.card_id == "lieinwait" and a.params == {}
+        for a in bot_plays
+    ), [type(a).__name__ for a in bot_plays]
+    played, _implemented = action_cards.play_action_card(state, registry, "p3", "lieinwait")
+    answers = legal_actions(observe(played, ctx, "p3"), ctx)
+    accepts = [a for a in answers if isinstance(a, act.OfferAccept)]
+    assert accepts
+    from src.engine.actions import apply_action
+
+    after = apply_action(played, ctx, accepts[0])
+    assert sorted(after.players["p3"].private.action_cards) == ["fs1", "fs3"]
+    assert not after.pending_offers
+
+
+def test_nexus_law_token_spend_loses_nothing(pax_registry: StaticDataRegistry) -> None:
+    """T-0910 attempt 2: the Nexus bot spend is the central least-loss pick for its
+    1-influence cost - one planet worth exactly 1, never every ready planet."""
+    from src.core import rules_hooks as rh
+    from src.engine import legal as legal_mod
+    from src.engine.actions import EngineContext
+
+    rh.bind_registry(pax_registry)
+    needed = [3, 3, 2, 2, 1]
+    owners: dict[str, str] = {}
+    for planet_id, spec in sorted(pax_registry.planets.items()):
+        if spec.influence in needed:
+            needed.remove(spec.influence)
+            owners[planet_id] = "p3"
+        if not needed:
+            break
+    assert not needed
+    players = {
+        pid: PlayerState(player_id=pid, color=color, faction="sol")
+        for pid, color in (("p1", "red"), ("p2", "blue"), ("p3", "green"))
+    }
+    state = GameState(
+        phase=Phase.ACTION, active_player_id="p1", seating_order=["p1", "p2", "p3"],
+        players=players,
+        systems={
+            "000": SystemState(position="000", system_id="18", planet_owners=owners),
+            "103": SystemState(position="103", system_id="82b", planet_owners={"mallice": "p3"}),
+        },
+    )
+    state.decks.agenda_laws = {"nexus": "for"}
+    ctx = EngineContext(registry=pax_registry, grid=HexGrid())
+    spends = [
+        a for a in legal_mod._law_token_spends(state, ctx, "p3")
+        if isinstance(a, act.LawTokenSpend) and a.law == "nexus"
+    ]
+    assert spends, "the Nexus spend is not offered to the Mallice owner"
+    spend = spends[0]
+    values = payment.ready_planet_values(state, pax_registry, "p3", "influence")
+    assert sum(values[p] for p in spend.planets) + spend.trade_goods == 1
+    assert len(spend.planets) == 1 and spend.trade_goods == 0
+
+
+def test_custodians_only_the_possible_variant() -> None:
+    """Attempt 2: with no trade goods only the planets-only variant survives; with too
+    little planet influence only the trade-goods variant does."""
+    from src.core import payment as core_payment
+    from src.engine import legal_tactical as lt
+    from src.engine.actions import EngineContext
+
+    registry = StaticDataRegistry()
+
+    def state_with(inf_values: list[int], trade_goods: int) -> GameState:
+        needed = list(inf_values)
+        owners: dict[str, str] = {}
+        for planet_id, spec in sorted(registry.planets.items()):
+            if spec.influence in needed:
+                needed.remove(spec.influence)
+                owners[planet_id] = "p1"
+            if not needed:
+                break
+        assert not needed
+        state = GameState(
+            seating_order=["p1", "p2"], active_player_id="p1",
+            players={
+                "p1": PlayerState(player_id="p1", color="red", faction="sol",
+                                  trade_goods=trade_goods),
+                "p2": PlayerState(player_id="p2", color="blue", faction="sol"),
+            },
+            systems={"000": SystemState(position="000", system_id="18", planet_owners=owners)},
+        )
+        return state
+
+    ctx = EngineContext(registry=registry, grid=HexGrid())
+    rich = state_with([3, 3, 2, 2, 1], 0)
+    commits = [a for a in lt._custodians_commits(rich, ctx, "p1")
+               if isinstance(a, tac.InvasionCustodians)]
+    assert commits and all(a.trade_goods == 0 for a in commits)
+
+    poor = state_with([2, 2, 1], 4)
+    commits = [a for a in lt._custodians_commits(poor, ctx, "p1")
+               if isinstance(a, tac.InvasionCustodians)]
+    assert commits and all(a.trade_goods >= 1 for a in commits)
+    values = core_payment.ready_planet_values(poor, registry, "p1", "influence")
+    for commit in commits:
+        assert sum(values[p] for p in commit.planets) + commit.trade_goods >= 6
+
+
+def test_custodians_cost_zero_and_trade_goods_only() -> None:
+    """Attempt 3: at removal cost 0 (Blood Ties) the only variant is ((), 0) - also with
+    no ready planet, never a trade good for nothing; at cost 6 with no ready planet but
+    6 trade goods, the trade-goods-only payment is offered. Every commit applies in core."""
+    from src.core import custodians as custodians_core
+    from src.engine import legal_tactical as lt
+    from src.engine.actions import EngineContext
+
+    registry = StaticDataRegistry()
+
+    def build(faction: str, trade_goods: int) -> GameState:
+        return GameState(
+            seating_order=["p1", "p2"], active_player_id="p1",
+            players={
+                "p1": PlayerState(player_id="p1", color="red", faction=faction,
+                                  trade_goods=trade_goods),
+                "p2": PlayerState(player_id="p2", color="blue", faction="sol"),
+            },
+            systems={"000": SystemState(position="000", system_id="18")},
+        )
+
+    ctx = EngineContext(registry=registry, grid=HexGrid())
+
+    def commits_of(state: GameState) -> list[tuple[tuple[str, ...], int]]:
+        return [
+            (tuple(a.planets), a.trade_goods)
+            for a in lt._custodians_commits(state, ctx, "p1")
+            if isinstance(a, tac.InvasionCustodians)
+        ]
+
+    # Cost 0 (Winnu Blood Ties) with trade goods and no planets at all.
+    free = build("winnu", 3)
+    assert custodians_core.removal_cost(free, "p1") == 0
+    assert commits_of(free) == [((), 0)]
+    removed = custodians_core.remove_token(free, registry, "p1", [], 0)
+    assert removed.custodians_removed and removed.players["p1"].trade_goods == 3
+
+    # Cost 6, no ready planet, 6 trade goods: trade goods alone pay.
+    poor = build("sol", 6)
+    assert commits_of(poor) == [((), 6)]
+    removed = custodians_core.remove_token(poor, registry, "p1", [], 6)
+    assert removed.custodians_removed and removed.players["p1"].trade_goods == 0
+
+
+def test_nexus_spend_mirror_and_not_enough(pax_registry: StaticDataRegistry) -> None:
+    """Attempt 3: with Mirror Computing (trade good worth 2) and every planet exhausted,
+    the Nexus spend is offered in trade goods alone and core accepts it; with neither
+    planets nor trade goods no illegal Nexus spend is offered."""
+    from src.core import law_tokens
+    from src.core import rules_hooks as rh
+    from src.engine import legal as legal_mod
+    from src.engine.actions import EngineContext
+
+    rh.bind_registry(pax_registry)
+    mirror = next(tid for tid, tech in pax_registry.technologies.items()
+                  if getattr(tech, "name", "") == "Mirror Computing")
+
+    def build(trade_goods: int) -> GameState:
+        players = {
+            pid: PlayerState(player_id=pid, color=color, faction="sol")
+            for pid, color in (("p1", "red"), ("p2", "blue"), ("p3", "green"))
+        }
+        players["p3"].technologies = [mirror]
+        players["p3"].trade_goods = trade_goods
+        state = GameState(
+            phase=Phase.ACTION, active_player_id="p1", seating_order=["p1", "p2", "p3"],
+            players=players,
+            systems={"103": SystemState(position="103", system_id="82b",
+                                         planet_owners={"mallice": "p3"})},
+        )
+        state.decks.agenda_laws = {"nexus": "for"}
+        state.players["p3"].exhausted_planets = ["mallice"]  # no ready planet left
+        return state
+
+    ctx = EngineContext(registry=pax_registry, grid=HexGrid())
+    state = build(trade_goods=1)
+    spends = [
+        a for a in legal_mod._law_token_spends(state, ctx, "p3")
+        if isinstance(a, act.LawTokenSpend) and a.law == "nexus"
+    ]
+    assert spends and spends[0].planets == () and spends[0].trade_goods == 1
+    law_tokens.spend_law(state, "p3", "nexus",
+                         {"planets": list(spends[0].planets), "trade_goods": spends[0].trade_goods})
+    assert law_tokens.ignores(state, "nexus", "p1")
+
+    poor = build(trade_goods=0)
+    assert not [
+        a for a in legal_mod._law_token_spends(poor, ctx, "p3")
+        if isinstance(a, act.LawTokenSpend) and a.law == "nexus"
+    ]
+
+
 # ------------------------------------------------------------------ Hit assignment plans
 
 

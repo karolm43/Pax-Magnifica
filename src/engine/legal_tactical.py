@@ -1216,7 +1216,8 @@ def _explicit_spend(
     s: GameState, ctx: EngineContext, pid: str, order: tuple[tac.ProduceItem, ...],
     *, commodities: bool = False,
 ) -> tuple[tuple[str, ...], int] | None:
-    """Najtańsza jawna płatność za ``order`` (planety od najcenniejszej + TG); ``None`` = brak.
+    """Najtańsza jawna płatność za ``order``: centralny wybór najmniejszej straty
+    (``payment.pick_payment``, T-0910); ``None`` = brak.
 
     ``commodities`` resolves the payment with the ``commodities as trade goods`` opt-in, so a
     commodity covers the part no planet does (RULES.md 62.25, one ``spend_scope``).
@@ -1234,20 +1235,12 @@ def _explicit_spend(
     if needed <= 0:
         return None
     values = payment.ready_planet_values(s, ctx.registry, pid, "resources")
-    planets: list[str] = []
-    spent = 0
-    for planet, value in sorted(values.items(), key=lambda row: (-row[1], row[0])):
-        if spent >= needed:
-            break
-        if value <= 0:
-            continue
-        planets.append(planet)
-        spent += value
     worth = max(1, payment.trade_good_value(s, pid))
-    trade_goods = -(-max(0, needed - spent) // worth)
     with spend_scope.commodities_as_trade_goods(pid, commodities):
-        if trade_goods > economy.spendable_trade_goods(s, pid):
-            return None
+        # The central least-loss pick (T-0910) against the scope-aware TG supply.
+        planets, trade_goods = payment.pick_payment(
+            values, needed, economy.spendable_trade_goods(s, pid), worth
+        )
         try:
             really = payment.validate_payment(
                 s, ctx.registry, pid, "resources", planets, trade_goods
@@ -1853,42 +1846,35 @@ def _even_commit(forces: dict[str, int], planets: list[str]) -> dict[str, dict[s
 
 
 def _custodians_commits(s: GameState, ctx: EngineContext, pid: str) -> list[Action]:
-    """Custodians toll: the cheapest sufficient planets first, then planets plus trade goods."""
+    """Custodians toll variants (T-0910 attempts 2-3): at cost 0 (Blood Ties) the only
+    variant is ``((), 0)`` - never a trade good for nothing, also with no ready planet.
+    Otherwise "planets only" (``pick_planets``) and one genuinely different variant with at
+    least 1 trade good - over the trade-goods counts that can matter (bounded by
+    ``ceil(cost / worth)``), ``pick_planets`` for the rest, smallest loss first, then fewest
+    trade goods. With no ready planet the trade-goods-only payment is offered on its own."""
     cost = custodians.removal_cost(s, pid)
+    if cost <= 0:
+        return [
+            tac.InvasionCustodians(player_id=pid, planets=(), trade_goods=0),
+        ]
     values = custodians.influence_options(s, ctx.registry, pid)
-    if not values:
-        return []
-    planets = sorted(values, key=lambda planet: (values[planet], planet))
-    variants: list[tuple[tuple[str, ...], int]] = []
-    cheapest: list[str] = []
-    paid = 0
-    for planet in planets:
-        if paid >= cost:
-            break
-        cheapest.append(planet)
-        paid += values[planet]
-    if paid >= cost:
-        variants.append((tuple(cheapest), 0))
-    # Pay with the most valuable planets and cover the rest with trade goods instead of
-    # exhausting everything.
+    variants = []
+    planets_only = payment.pick_planets(values, cost)
+    if sum(values[p] for p in planets_only) >= cost:
+        variants.append((tuple(planets_only), 0))
     worth = max(1, payment.trade_good_value(s, pid))
     trade_goods = s.players[pid].trade_goods
-    chosen: list[str] = []
-    paid = 0
-    for planet in sorted(planets, key=lambda p: (-values[p], p)):
-        if paid >= cost:
-            break
-        chosen.append(planet)
-        paid += values[planet]
-    for count in range(len(chosen) + 1):
-        planets_paid = tuple(chosen[:count])
-        remaining = cost - sum(values[planet] for planet in planets_paid)
-        goods = -(-max(0, remaining) // worth)
-        if goods > trade_goods:
+    best_tg: tuple[tuple[int, int, int, tuple[str, ...]], tuple[str, ...], int] | None = None
+    for goods in range(1, min(trade_goods, -(-cost // worth)) + 1):
+        picked = payment.pick_planets(values, max(0, cost - goods * worth))
+        paid = sum(values[p] for p in picked) + goods * worth
+        if paid < cost:
             continue
-        variant = (planets_paid, goods)
-        if variant not in variants:
-            variants.append(variant)
+        key = (paid - cost, goods, len(picked), tuple(picked))
+        if best_tg is None or key < best_tg[0]:
+            best_tg = (key, tuple(picked), goods)
+    if best_tg is not None:
+        variants.append((best_tg[1], best_tg[2]))
     return [
         tac.InvasionCustodians(player_id=pid, planets=planets_paid, trade_goods=goods)
         for planets_paid, goods in variants[:_MAX_CANDIDATES_INVASION]
