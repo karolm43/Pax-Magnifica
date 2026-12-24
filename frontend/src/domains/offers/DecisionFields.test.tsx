@@ -132,6 +132,34 @@ describe("DecisionFields", () => {
     expect(screen.getByText(/Paid/)).toHaveTextContent("Paid 4 / 2 · overpaying");
   });
 
+  it("płatność Mirror Computing: pasek i Auto liczą TG po 2", () => {
+    render(
+      <Harness
+        inputs={[
+          {
+            key: "planets",
+            kind: "multi",
+            label: "Planets to exhaust",
+            hint: "",
+            min: 0,
+            max: 1,
+            options: [
+              { id: "a", value: "a", label: "Arc Prime (1)", meta: { planet: "a", value: 1, valueKind: "resources" } },
+            ],
+            payment: { cost: 3, valueKind: "resources", tradeGoods: "trade_goods", tradeGoodValue: 2 },
+          },
+          { key: "trade_goods", kind: "number", label: "Trade goods to spend", hint: "", min: 0, max: 5 },
+        ]}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "More Trade goods" }));
+    expect(screen.getByText(/Paid/)).toHaveTextContent("Paid 2 / 3");
+    // Auto: planeta (1) + 1 TG (x2) = 3 - dokladnie koszt, zadnego TG wiecej.
+    fireEvent.click(screen.getByRole("button", { name: /Auto/ }));
+    expect(values()).toEqual({ trade_goods: 1, planets: ["a"] });
+    expect(screen.getByText(/Paid/)).toHaveTextContent("Paid 3 / 3");
+  });
+
   it("technologia: wybór w drzewie technologii, nie lista", () => {
     render(
       <Harness

@@ -205,7 +205,6 @@ def payment_inputs(
     *,
     hint: str = "",
     trade_goods_key: str = "trade_goods",
-    required: bool = False,
     auto_trade_goods: bool = True,
     when: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
@@ -213,10 +212,10 @@ def payment_inputs(
 
     ONE implementation for every card that asks the player to pay a fixed amount (Firmament
     plots, Sol/Letnev/Keleres DEPLOY, PAX Duranium Armor / Gravity Drive). ``kind`` picks the
-    planet value; trade goods count at ``trade_good_value`` (the marker carries it for the
-    minimal answer). ``auto_trade_goods`` fills the gap with trade goods for the "Auto" answer;
-    ``required`` marks a mandatory cost decision. ``when`` makes the fields depend on an earlier
-    answer (``offer_inputs.when_in``), so a payment block can match the CHOSEN option's cost
+    planet value; trade goods count at ``trade_good_value``, which the marker carries for the
+    browser and for ``offer_inputs.minimal_params``. ``auto_trade_goods`` fills the gap with
+    trade goods for the "Auto" answer. ``when`` makes the fields depend on an earlier answer
+    (``offer_inputs.when_in``), so a payment block can match the CHOSEN option's cost
     (PAX Fleet Logistics / Psychoarchaeology, T-0111).
     """
     from src.core.hooks.card_labels import planet_name  # local: avoids a hooks import cycle
@@ -236,7 +235,7 @@ def payment_inputs(
     items = [
         oi.payment_planets(
             planets, kind, cost, hint=hint, trade_goods_key=trade_goods_key,
-            required=required, trade_good_value=worth,
+            trade_good_value=worth,
         ),
         oi.number(
             trade_goods_key,
@@ -257,7 +256,9 @@ def can_pay(
 ) -> bool:
     """Can the player cover ``cost`` with ready planets and trade goods?"""
     ready = ready_planet_values(state, registry, player_id, kind)
-    return sum(ready.values()) + economy.spendable_trade_goods(state, player_id) >= cost
+    return sum(ready.values()) + economy.spendable_trade_goods(
+        state, player_id
+    ) * trade_good_value(state, player_id) >= cost
 
 
 def pay_cost(

@@ -411,7 +411,8 @@ def _plain_multi_picks(
 def param_variants(
     inputs: list[dict[str, Any]], limit: int = _MAX_CARD_VARIANTS
 ) -> list[dict[str, Any]]:
-    """Several valid form answers, the minimal one first: each choice input varied on its own
+    """Several valid form answers, the minimal one first (none that leaves its cost unpaid, so
+    the list can be empty): each choice input varied on its own
     (up to ``limit`` options spread over its list), the rest minimal
     (``offer_inputs.minimal_params``: one branch of an "A or B" group, dependent fields only
     when they apply), dependent choices varied on top of those answers, number maxima, one
@@ -420,18 +421,23 @@ def param_variants(
     object value into the parameters, exactly like the UI (``useActionCard.ts``) - without it
     cards such as Reactor Meltdown get no ``planet``/``owner`` and are always rejected."""
     base = offer_inputs.minimal_params(inputs)
-    variants: list[dict[str, Any]] = [_merged_params(inputs, base)]
-    raw_variants: list[dict[str, Any]] = [base]
+    variants: list[dict[str, Any]] = []
+    raw_variants: list[dict[str, Any]] = []  # also unpaid ones: a dependent field may cost less
 
     def add(fixed: dict[str, Any]) -> None:
         if len(variants) >= _MAX_VARIANTS:
             return
         raw = offer_inputs.minimal_params(inputs, fixed)
+        if not offer_inputs.covers_payments(inputs, raw):  # this seat cannot pay for it (T-0913)
+            if raw not in raw_variants and len(raw_variants) < _MAX_VARIANTS:
+                raw_variants.append(raw)
+            return
         variant = _merged_params(inputs, raw)
         if variant not in variants:
             variants.append(variant)
             raw_variants.append(raw)
 
+    add({})
     # "Assign exactly N hits" number forms: ONE legal distribution over their unit banks
     # (T-0227). The fields are not independent - a unit that used Sustain Damage cannot then
     # be destroyed as undamaged - so neither the all-minimum answer nor a single field at its
@@ -465,6 +471,7 @@ def param_variants(
             spec.get("kind") == "number"
             and spec.get("key") in base
             and not spec.get("sum")
+            and offer_inputs.condition_met(spec, base)
         ):
             # A ``sum_group`` field is coupled to the others: raising one alone re-distributes
             # nothing and can break a rule the form cannot express (Manipulate Investments must
@@ -507,7 +514,7 @@ def param_variants(
             if not offer_inputs.condition_met(spec, variant):
                 continue
             for value in _spread(values, limit):
-                fixed = {**variant, key: value}
+                fixed = {**_picks(variant), key: value}
                 if siblings:
                     fixed = {k: v for k, v in fixed.items() if k == key or k not in siblings}
                 add(fixed)
@@ -533,8 +540,13 @@ def param_variants(
                 for pick in _plain_multi_picks(
                     spec, options, minimum, variant, limit
                 ):
-                    add({**variant, key: pick})
+                    add({**_picks(variant), key: pick})
     return variants
+
+
+def _picks(variant: dict[str, Any]) -> dict[str, Any]:
+    """A variant's answers without its commodities toggle: another pick, another payment."""
+    return {k: v for k, v in variant.items() if k != spend_scope.FLAG}
 
 
 def _pair_variants(spec: dict[str, Any], limit: int) -> list[list[str]]:

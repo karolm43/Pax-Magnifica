@@ -38,20 +38,27 @@ def toggle(commodities: int, *, required: bool = False) -> dict[str, Any]:
     )
 
 
-def _merge(strict: Inputs, loose: Inputs) -> Inputs:
-    """``loose`` with the limits and defaults of ``strict`` for an answer without the toggle."""
-    base = {str(item["key"]): item for item in strict}
+def _slot(item: Mapping[str, Any]) -> str:
+    """A form may repeat a key under different conditions (one payment block per cost)."""
+    return repr((item["key"], item.get("when")))
+
+
+def _merge(strict: Inputs, loose: Inputs, owned: int) -> Inputs:
+    """``loose`` with the limits and defaults of ``strict`` for an answer without the toggle.
+    ``owned`` = what that answer may spend in a payment block only the loose form has."""
+    base = {_slot(item): item for item in strict}
+    paid_with = {str(item["payment"]["tradeGoods"]) for item in loose if "payment" in item}
     merged: Inputs = []
     for source in loose:
         item = dict(source)
-        old = base.get(str(item["key"]))
+        old = base.get(_slot(item))
+        if old is None and item["key"] in paid_with:
+            old = {name: min(int(item[name]), owned) for name in ("max", "auto") if name in item}
         if old is not None and item.get("kind") in ("number", "multi"):
             if int(old.get("max", 0)) < int(item.get("max", 0)):
                 item["baseMax"] = int(old.get("max", 0))
             if "auto" in old:
                 item["auto"] = old["auto"]
-        if old is not None and "payment" in old:
-            item["payment"] = old["payment"]
         merged.append(item)
     return merged
 
@@ -70,6 +77,7 @@ def build(
     if player_id not in state.players:
         return strict
     commodities = economy.lendable_commodities(state, player_id)
+    owned = economy.spendable_trade_goods(state, player_id)
     if commodities <= 0:
         return strict
     with spend_scope.potential():
@@ -79,7 +87,7 @@ def build(
     if loose == strict and not required:
         return strict
     required = required or (oi.has_legal_answer(loose) and not oi.has_legal_answer(strict))
-    return [toggle(commodities, required=required), *_merge(strict, loose)]
+    return [toggle(commodities, required=required), *_merge(strict, loose, owned)]
 
 
 def wrap_effect(fn: Callable[..., None]) -> Callable[..., None]:

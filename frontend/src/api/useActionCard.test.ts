@@ -127,6 +127,22 @@ describe("buildActionCardParams - płatność", () => {
       ready: true,
     });
   });
+
+  it("Mirror Computing: tradeGoodValue 2 liczy TG podwójnie w bramce gotowości", () => {
+    const planetInput = inputs[0] as Extract<ActionCardInput, { kind: "multi" }>;
+    const mirror: ActionCardInput[] = [
+      { ...planetInput, payment: { cost: 3, valueKind: "resources", tradeGoods: "trade_goods", tradeGoodValue: 2 } },
+      inputs[1],
+    ];
+    // 1 planeta (1) + 1 TG x2 = 3 calego kosztu; bez wartosci ten sam wybor nie wystarcza.
+    expect(buildActionCardParams(mirror, { planets: ["mr"], trade_goods: 1 }).ready).toBe(true);
+    expect(buildActionCardParams(mirror, { planets: ["mr"] }).ready).toBe(false);
+    const plain: ActionCardInput[] = [
+      { ...planetInput, payment: { cost: 3, valueKind: "resources", tradeGoods: "trade_goods" } },
+      inputs[1],
+    ];
+    expect(buildActionCardParams(plain, { planets: ["mr"], trade_goods: 1 }).ready).toBe(false);
+  });
 });
 
 describe("form structure: A-or-B branches and dependent fields", () => {
@@ -178,6 +194,36 @@ describe("form structure: A-or-B branches and dependent fields", () => {
       source: "reinforcements",
       planet: "jord",
     });
+  });
+
+  it("an untouched number counts as its default: its payment shows and must be paid (Dynamo)", () => {
+    const pay = (repairs: number): ActionCardInput[] => [
+      {
+        key: "planets",
+        kind: "multi",
+        label: "Planets",
+        hint: "",
+        min: 0,
+        max: 0,
+        options: [],
+        payment: { cost: 2 * repairs, valueKind: "influence", tradeGoods: "trade_goods" },
+        when: { key: "repairs", in: [repairs] },
+      },
+      { ...tradeGoods, max: 4, when: { key: "repairs", in: [repairs] } } as ActionCardInput,
+    ];
+    const form: ActionCardInput[] = [
+      { key: "repairs", kind: "number", label: "Repairs", hint: "", min: 1, max: 2 },
+      ...pay(1),
+      ...pay(2),
+    ];
+    expect(activeInputs(form, {}).map((i) => i.key)).toEqual(["repairs", "planets", "trade_goods"]);
+    expect(buildActionCardParams(form, {}).ready).toBe(false);
+    expect(buildActionCardParams(form, { trade_goods: 2 })).toEqual({
+      params: { repairs: 1, planets: [], trade_goods: 2 },
+      ready: true,
+    });
+    expect(buildActionCardParams(form, { repairs: 2, trade_goods: 2 }).ready).toBe(false);
+    expect(buildActionCardParams(form, { repairs: 2, trade_goods: 4 }).ready).toBe(true);
   });
 
   it("count condition: planet_N applies only after N picks (Field Marshal Mercer)", () => {

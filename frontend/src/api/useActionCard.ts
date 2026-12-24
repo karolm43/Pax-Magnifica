@@ -74,7 +74,7 @@ export type ActionCardInput =
       baseMax?: number;
       options: ActionCardOption[];
       /** Wejście jest płatnością: koszt, czym się płaci i które pole liczbowe to TG. */
-      payment?: { cost: number; valueKind: string; tradeGoods: string };
+      payment?: { cost: number; valueKind: string; tradeGoods: string; tradeGoodValue?: number };
       /** Option values picked by the "Auto" button - combat and spending only. */
       auto?: unknown[];
     })
@@ -166,7 +166,10 @@ export function activeInputs(
       input.baseMax !== undefined &&
       seen.get(COMMODITIES_KEY) !== "yes";
     active.push(limited ? { ...input, max: input.baseMax as number } : input);
-    const v = answerValue(input, values[input.key]);
+    // An untouched number already stands for its default (``buildActionCardParams`` sends it).
+    const value =
+      values[input.key] ?? (input.kind === "number" ? (input.auto ?? input.min) : undefined);
+    const v = answerValue(input, value);
     if (v !== undefined || (input.kind === "choice" && answered(values[input.key]))) {
       seen.set(input.key, v ?? null);
     }
@@ -319,7 +322,8 @@ export function buildActionCardParams(
       .filter((o) => ids.includes(o.id))
       .reduce((sum, o) => sum + (typeof o.meta?.value === "number" ? o.meta.value : 0), 0);
     const tg = params[input.payment.tradeGoods];
-    if (fromPlanets + (typeof tg === "number" ? tg : 0) < input.payment.cost) ready = false;
+    const tgWorth = input.payment.tradeGoodValue ?? 1;
+    if (fromPlanets + (typeof tg === "number" ? tg : 0) * tgWorth < input.payment.cost) ready = false;
   }
   return { params, ready };
 }

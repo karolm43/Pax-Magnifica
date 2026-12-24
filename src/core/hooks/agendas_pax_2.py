@@ -925,6 +925,7 @@ def _arbiter_inputs(
     ]
     if not own or not targets:
         return []
+    cheapest = min(initiative for initiative, _owner in targets)
     inputs: list[Input] = [
         _choice(
             "mine",
@@ -933,8 +934,8 @@ def _arbiter_inputs(
         ),
         _number(
             "influence",
-            f"Influence to spend (1-{max_influence}; caps the other card's initiative)",
-            1,
+            f"Influence to spend ({cheapest}-{max_influence}; caps the other card's initiative)",
+            cheapest,
             max_influence,
         ),
         _choice(
@@ -951,7 +952,7 @@ def _arbiter_inputs(
         ),
     ]
     # One payment block per possible amount; only the chosen amount's block applies.
-    for amount in range(1, max_influence + 1):
+    for amount in range(cheapest, max_influence + 1):
         inputs += payment.payment_inputs(
             state, registry, player_id, "influence", amount,
             when=when_in("influence", amount),

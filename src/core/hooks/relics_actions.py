@@ -639,7 +639,10 @@ def titan_prototype_inputs(
         ]
         paid = oi.multi(f"planets_{pid}", "Planets they exhaust (3 resources)", planets, 0,
                         len(planets), when=oi.when_not_in(answer, _DECLINE))
-        inputs.append(oi.as_payment(paid, ready, "resources", _TITAN_COST, f"trade_goods_{pid}"))
+        inputs.append(oi.as_payment(
+            paid, ready, "resources", _TITAN_COST, f"trade_goods_{pid}",
+            trade_good_value=payment.trade_good_value(state, pid),
+        ))
         inputs.append(oi.number(f"trade_goods_{pid}", "Trade goods they spend", 0,
                                 state.players[pid].trade_goods,
                                 when=oi.when_not_in(answer, _DECLINE)))

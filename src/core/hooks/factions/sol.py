@@ -15,7 +15,6 @@ from src.core import (
     active_effects,
     command_tokens,
     cooperative,
-    economy,
     faction_components,
     faction_units,
     leaders,
@@ -191,11 +190,6 @@ def orbital_drop(
     )
 
 
-def _funds(state: GameState, player_id: str) -> int:
-    ready = payment.ready_planet_values(state, _registry(), player_id, "resources")
-    return sum(ready.values()) + economy.spendable_trade_goods(state, player_id)
-
-
 def _deploy_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
     if ctx.get("player") != player_id:
         return False
@@ -204,7 +198,9 @@ def _deploy_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> b
     if faction_units.variant_of(state, _registry(), player_id, "mech") != MECH:
         return False
     left = reinforcements_left(state, player_id, "mech")
-    return (left is None or left > 0) and _funds(state, player_id) >= _DEPLOY_COST
+    return (left is None or left > 0) and payment.can_pay(
+        state, _registry(), player_id, "resources", _DEPLOY_COST
+    )
 
 
 def deploy_inputs(

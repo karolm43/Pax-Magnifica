@@ -313,9 +313,9 @@ def _deploy_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> b
         system is not None
     ) else 0
     left = reinforcements_left(state, player_id, "mech")
-    ready = payment.ready_planet_values(state, _registry(), player_id, "resources")
-    funds = sum(ready.values()) + economy.spendable_trade_goods(state, player_id)
-    return infantry > 0 and (left is None or left > 0) and funds >= _DEPLOY_COST
+    return infantry > 0 and (left is None or left > 0) and payment.can_pay(
+        state, _registry(), player_id, "resources", _DEPLOY_COST
+    )
 
 
 def deploy_inputs(

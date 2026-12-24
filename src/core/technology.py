@@ -1604,10 +1604,12 @@ def pay_research(
         if paid < cost:
             raise ValueError(f"Spend at least {cost} resources (you chose {paid}).")
         before = state.players[player_id].commodities
+        # What one trade good counted for here: a piece of the cost when only trade goods pay.
+        worth = 1 if trade_goods_only else payment.trade_good_value(state, player_id)
         payment.apply_payment(state, player_id, planets, trade_goods)
     state.last_research_payment = {
         "player": player_id, "cost": cost, "planets": list(planets),
-        "trade_goods": trade_goods, "reduced": False,
+        "trade_goods": trade_goods, "trade_good_value": worth, "reduced": False,
         # The part of ``trade_goods`` paid with commodities (RULES.md 62.25).
         "commodities": max(0, before - state.players[player_id].commodities),
     }

@@ -199,7 +199,7 @@ def _spend_at_least_form(
     return [
         oi.payment_planets(
             [(planet, planet, value) for planet, value in planets.items()],
-            "resources", cost,
+            "resources", cost, trade_good_value=1,
         ),
         oi.number("trade_goods", "Trade goods to spend", 0, trade_goods),
     ]
@@ -234,18 +234,12 @@ def test_spend_at_least_forms_get_a_sufficient_payment() -> None:
 
 def test_automatic_payment_picks_lose_nothing() -> None:
     """T-0910: cost 4 from values 3,3,2,2,1 - the minimal answer exhausts 2+2
-    (surplus 0), never 3+3 (surplus 2); the required-payment minimal agrees."""
+    (surplus 0), never 3+3 (surplus 2)."""
     values = {"a3": 3, "b3": 3, "c2": 2, "d2": 2, "e1": 1}
     inputs = _spend_at_least_form(4, values, 5)
     params = oi.minimal_params(inputs)
     assert sum(values[p] for p in params["planets"]) == 4  # surplus 0 (any exact subset)
     assert params["trade_goods"] == 0
-    required = oi.payment_planets(
-        [(p, p, v) for p, v in values.items()], "resources", 4, required=True,
-    )
-    minimal = required["payment"]["minimal"]
-    assert sum(values[p] for p in minimal["planets"]) == 4
-    assert minimal["trade_goods"] == 0
 
 
 def test_payment_marker_trade_good_value_counts_in_minimal() -> None:
@@ -258,20 +252,114 @@ def test_payment_marker_trade_good_value_counts_in_minimal() -> None:
     ]
     assert oi.minimal_params(inputs) == {"planets": ["a"], "trade_goods": 4}
 
-    required = oi.payment_planets(
-        [("a", "A", 3)], "resources", 10, required=True, trade_good_value=2,
-    )
-    assert required["payment"]["tradeGoodValue"] == 2
-    assert required["payment"]["minimal"] == {"planets": ["a"], "trade_goods": 4}
-
-    # Absent marker value defaults to 1 (older forms): 7 goods needed, only 5 affordable.
+    # The same funds at value 1: 7 goods needed, only 5 affordable.
     plain = _spend_at_least_form(10, {"a": 3}, 5)
     assert oi.minimal_params(plain) == {"planets": [], "trade_goods": 0}
 
 
+def test_minimal_answer_uses_the_central_pick_for_planets() -> None:
+    """Attempt 2: the missing part goes through ``payment.pick_payment`` - ready 3+1,
+    cost 5, one trade good worth 2: planet 3 + the trade good (not both planets)."""
+    inputs = [
+        oi.payment_planets(
+            [("p3", "P3", 3), ("p1", "P1", 1)], "resources", 5, trade_good_value=2,
+        ),
+        oi.number("trade_goods", "Trade goods to spend", 0, 5),
+    ]
+    assert oi.minimal_params(inputs) == {"planets": ["p3"], "trade_goods": 1}
+
+
+def _two_repairs_form() -> list[oi.Input]:
+    """2 per repair: one repair from the player's own 2 goods, the second with commodities."""
+    inputs = [
+        oi.choice("commodities_as_trade_goods", "Commodities",
+                  [oi.option("no", "Do not use"), oi.option("yes", "Use")], optional=True),
+        oi.number("repairs", "Repairs", 1, 2),
+    ]
+    for repairs in (1, 2):
+        when = oi.when_in("repairs", repairs)
+        inputs += [
+            {**oi.payment_planets([], "influence", 2 * repairs, trade_good_value=1), "when": when},
+            {**oi.number("trade_goods", "Trade goods", 0, 4, when=when), "baseMax": 2},
+        ]
+    return inputs
+
+
+def test_minimal_answer_opts_in_only_for_the_number_that_needs_it() -> None:
+    inputs = _two_repairs_form()
+    one, two = oi.minimal_params(inputs), oi.minimal_params(inputs, {"repairs": 2})
+    assert (one["commodities_as_trade_goods"], one["trade_goods"]) == ("no", 2)
+    assert (two["commodities_as_trade_goods"], two["trade_goods"]) == ("yes", 4)
+    refused = oi.minimal_params(inputs, {"repairs": 2, "commodities_as_trade_goods": "no"})
+    assert refused["commodities_as_trade_goods"] == "no"
+    assert not oi.covers_payments(inputs, refused)
+
+
+def test_bot_variants_pay_for_the_number_they_choose() -> None:
+    """The bot offers both numbers of repairs, and every answer it offers is paid and legal."""
+    inputs = _two_repairs_form()
+    variants = param_variants(inputs)
+    assert {v["repairs"] for v in variants} == {1, 2}
+    for params in variants:
+        assert oi.validate_params(inputs, params) == params
+        assert oi.covers_payments(inputs, params)
+
+
+def test_bot_variants_leave_out_a_number_the_seat_cannot_pay_for() -> None:
+    inputs = [
+        {**item, "max": 2} if item["key"] == "trade_goods" else item
+        for item in _two_repairs_form() if item["key"] != "commodities_as_trade_goods"
+    ]
+    assert {v["repairs"] for v in param_variants(inputs)} == {1}
+
+
+def _kind_and_size_form(goods: int, *kinds: str) -> list[oi.Input]:
+    """``pay`` asks for a size: big costs 4, small costs 2."""
+    inputs = [
+        oi.choice("kind", "Kind", [oi.option(kind, kind) for kind in kinds]),
+        oi.choice("size", "Size", [oi.option("big", "Big"), oi.option("small", "Small")],
+                  when=oi.when_in("kind", "pay")),
+    ]
+    for size, cost in (("big", 4), ("small", 2)):
+        when = oi.when_in("size", size)
+        inputs += [
+            {**oi.payment_planets([], "resources", cost, trade_good_value=1), "when": when},
+            oi.number("trade_goods", "Trade goods", 0, min(goods, cost), when=when),
+        ]
+    return inputs
+
+
+def test_bot_finds_the_payable_option_behind_an_unpayable_default() -> None:
+    """The default (big, 4) is left out, the payable one (small, 2) is offered - also when the
+    size is asked only after another choice. With nothing payable no answer is left."""
+    assert [v["size"] for v in param_variants(_kind_and_size_form(2, "pay"))] == ["small"]
+    behind = param_variants(_kind_and_size_form(2, "free", "pay"))
+    assert [(v["kind"], v.get("size")) for v in behind] == [("free", None), ("pay", "small")]
+    assert param_variants(_kind_and_size_form(1, "pay")) == []
+
+
+def test_bot_variant_built_on_another_decides_about_commodities_again() -> None:
+    """Small is paid from the player's own 2 goods, big only with commodities: the "no" of the
+    small answer must not stay when big is tried on top of it."""
+    inputs = [
+        oi.choice("commodities_as_trade_goods", "Commodities",
+                  [oi.option("no", "Do not use"), oi.option("yes", "Use")], optional=True),
+        *_kind_and_size_form(4, "free", "pay", "other"),
+    ]
+    inputs = [{**i, "baseMax": 2} if i["key"] == "trade_goods" else i for i in inputs]
+    small_first = [
+        {**i, "options": i["options"][::-1]} if i["key"] == "size" else i for i in inputs
+    ]
+    paid = [
+        (v["size"], v["commodities_as_trade_goods"])
+        for v in param_variants(small_first) if v["kind"] == "pay"
+    ]
+    assert paid == [("small", "no"), ("big", "yes")]
+
+
 def test_payment_input_without_a_cost_stays_untouched() -> None:
     """A payment marker for "whatever you spend" (cost 0) must not force any planet."""
-    inputs = [oi.payment_planets([("a", "A", 2)], "resources", 0),
+    inputs = [oi.payment_planets([("a", "A", 2)], "resources", 0, trade_good_value=1),
               oi.number("trade_goods", "Trade goods to spend", 0, 3)]
     assert oi.minimal_params(inputs) == {"planets": [], "trade_goods": 0}
 

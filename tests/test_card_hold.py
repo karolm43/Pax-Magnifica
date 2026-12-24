@@ -1145,9 +1145,11 @@ def _expected_facts(
         if kind == "multi" and is_payment(item):
             has_payment = True
     if has_payment:
-        for tg_key in dict.fromkeys(
-            str(i["payment"].get("tradeGoods", "trade_goods")) for i in inputs if is_payment(i)
-        ):
+        worth = {
+            str(i["payment"]["tradeGoods"]): i["payment"]["tradeGoodValue"]
+            for i in inputs if is_payment(i)
+        }
+        for tg_key in worth:
             goods = params.get(tg_key)
             number_item = next(
                 (
@@ -1163,7 +1165,7 @@ def _expected_facts(
                 and number_item is not None
                 and int(number_item.get("min", 0)) <= goods <= int(number_item.get("max", 0))
             ):
-                payment_total += goods
+                payment_total += goods * worth[tg_key]
         exp["amount"] = payment_total or None
     return exp
 

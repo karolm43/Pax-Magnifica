@@ -126,7 +126,7 @@ def plagiarize_inputs(
 ) -> list[Input]:
     ready = payment.ready_planet_values(state, registry, player_id, "influence")
     spendable = economy.spendable_trade_goods(state, player_id)
-    affordable = sum(ready.values()) + spendable >= _PLAGIARIZE_COST
+    affordable = payment.can_pay(state, registry, player_id, "influence", _PLAGIARIZE_COST)
     options = []
     if affordable:
         for tech_id, owners in targets.plagiarize_options(state, registry, player_id).items():
@@ -146,6 +146,7 @@ def plagiarize_inputs(
                 f"Spend at least {_PLAGIARIZE_COST} influence.",
             ),
             ready, "influence", _PLAGIARIZE_COST,
+            trade_good_value=payment.trade_good_value(state, player_id),
         ),
         _number("trade_goods", "Trade goods to spend", 0, spendable),
     ]

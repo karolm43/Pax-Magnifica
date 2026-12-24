@@ -191,9 +191,7 @@ def _influence_payment(
     state: GameState, registry: StaticDataRegistry, payer: str, cost: int, hint: str
 ) -> list[dict[str, Any]]:
     """Payment form: planets on the payment widget + trade goods ("Auto" - spending only)."""
-    return payment.payment_inputs(
-        state, registry, payer, "influence", cost, hint=hint, required=True
-    )
+    return payment.payment_inputs(state, registry, payer, "influence", cost, hint=hint)
 
 
 def _pay_influence(

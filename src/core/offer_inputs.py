@@ -707,8 +707,20 @@ def minimal_params(
     """Simplest answer (bots): first option of each choice, minimum of each number - only the
     first non-empty branch of an "A or B" group, dependent fields only when their condition
     holds. ``fixed`` = answers chosen up front (``{key: option value}``; a fixed branch wins its
-    group). ``research`` inputs are left to the caller."""
+    group). ``research`` inputs are left to the caller.
+
+    Lent commodities (``spend_forms``) are used only when the answer cannot pay without them: the
+    toggle is answered "yes" then, unless ``fixed`` already answers it (T-0913)."""
     fixed = fixed or {}
+    params = _first_answer(inputs, fixed)
+    if spend_scope.FLAG not in fixed and not covers_payments(inputs, params):
+        opted = _first_answer(inputs, {**fixed, spend_scope.FLAG: spend_scope.YES})
+        if covers_payments(inputs, opted):
+            return opted
+    return params
+
+
+def _first_answer(inputs: list[Input], fixed: Mapping[str, Any]) -> dict[str, Any]:
     params: dict[str, Any] = {}
     taken = {str(i["exclusive"]) for i in inputs if i.get("exclusive") and i.get("key") in fixed}
     for item in inputs:
@@ -735,11 +747,43 @@ def minimal_params(
             params[key] = _pairs_up_to(item, minimum)
         elif kind == "number":
             params[key] = item.get("min", 0)
-    for item in inputs:  # a payment is covered (planet values first, then trade goods)
-        params.update((item.get("payment") or {}).get("minimal", {}))
     _apply_payments(inputs, params)
     _fill_sum_groups(inputs, params)
     return params
+
+
+def covers_payments(inputs: list[Input], params: Mapping[str, Any]) -> bool:
+    """Does the answer pay every payment that applies to it, within the limits that hold for its
+    commodities toggle (``baseMax``)?"""
+    for item in inputs:
+        key = str(item.get("key", ""))
+        if key not in params or not condition_met(item, params):
+            continue
+        if "baseMax" in item and _answer_count(params[key]) > _maximum(item, params, 0):
+            return False
+        if item.get("payment") and _missing_payment(item, params) > 0:
+            return False
+    return True
+
+
+def _payment_values(item: Input) -> dict[str, int]:
+    return {
+        str(option["value"]): int((option.get("meta") or {}).get("value", 0) or 0)
+        for option in item.get("options", [])
+    }
+
+
+def _missing_payment(item: Input, params: Mapping[str, Any]) -> int:
+    """What the answer still lacks of the cost of the payment input ``item`` (<= 0 = paid)."""
+    payment = item["payment"]
+    values = _payment_values(item)
+    picked = params.get(str(item.get("key", ""))) or []
+    goods = int(params.get(str(payment["tradeGoods"]), 0) or 0)
+    return (
+        int(payment["cost"])
+        - sum(values.get(str(p), 0) for p in picked)
+        - goods * int(payment["tradeGoodValue"])
+    )
 
 
 def _apply_payments(inputs: list[Input], params: dict[str, Any]) -> None:
@@ -747,11 +791,10 @@ def _apply_payments(inputs: list[Input], params: dict[str, Any]) -> None:
 
     A form that says "spend at least N resources/influence" is not answered with zero: the input
     carries its ``cost`` and every planet option its value (``planet_meta``), so the minimal
-    answer exhausts the planets of the central least-loss pick (``payment.pick_planets`` -
-    smallest lost surplus, then fewest planets, T-0910) and covers the rest with trade goods. Trade
-    goods are counted at the marker's ``tradeGoodValue`` (``payment.trade_good_value`` of the
-    paying player carried by ``payment.payment_inputs``; 1 when the form carries none), and
-    paying MORE than the cost is always legal, so this never under-pays.
+    answer takes the central pick for what is missing (``payment.pick_payment``: planets losing
+    the least, trade goods only for the gap, T-0910) - the same pick the browser's Auto makes.
+    Trade goods count at the marker's ``tradeGoodValue`` (``payment.trade_good_value`` of the
+    paying player). Paying MORE than the cost is always legal, so this never under-pays.
 
     An answer that already pays (``fixed`` planets/trade goods, "pay all with trade goods") is
     left alone; without enough planets AND trade goods nothing is written - the form stays at its
@@ -760,62 +803,44 @@ def _apply_payments(inputs: list[Input], params: dict[str, Any]) -> None:
     (a ``when`` condition that does not hold, the branch of an "A or B" group that was not
     answered - Titan Prototype's "declined" placement) keeps its payment untouched.
     """
+    from src.core.payment import pick_payment  # local: ``payment`` imports this module
+
     answered = {
         str(item.get("key")) for item in inputs if _answered(params.get(str(item.get("key"))))
     }
     for item in inputs:
         payment = item.get("payment")
-        if not payment:
+        if not payment or not condition_met(item, params):
             continue
-        if not condition_met(item, params):
-            continue  # the field does not apply to this answer (``when``)
-        group = item.get("exclusive")
-        if group and str(item.get("key", "")) not in answered:
+        planets_key, tg_key = str(item.get("key", "")), str(payment["tradeGoods"])
+        if item.get("exclusive") and planets_key not in answered:
             continue  # the other branch of "A or B" was chosen
-        cost = int(payment.get("cost", 0) or 0)
-        if cost <= 0:
-            continue
-        planets_key = str(item.get("key", ""))
-        tg_key = str(payment.get("tradeGoods", "trade_goods"))
-        values = {
-            str(option["value"]): int((option.get("meta") or {}).get("value", 0) or 0)
-            for option in item.get("options", [])
-        }
-        picked = [str(p) for p in (params.get(planets_key) or [])]
-        goods = int(params.get(tg_key, 0) or 0)
-        tg_value = max(1, int(payment.get("tradeGoodValue", 1) or 1))
-        missing = cost - sum(values.get(p, 0) for p in picked) - goods * tg_value
+        missing = _missing_payment(item, params)
         if missing <= 0:
-            continue  # the caller's answer already covers the cost
-        affordable = _number_max(inputs, tg_key)
-        # The central least-loss pick (``payment.pick_planets``; local import:
-        # ``payment`` imports this module).
-        from src.core.payment import pick_planets
-
-        extra = pick_planets(
-            {p: v for p, v in values.items() if p not in picked}, missing
+            continue  # nothing to pay, or the caller's answer already covers it
+        values = _payment_values(item)
+        picked = [str(p) for p in params.get(planets_key) or []]
+        goods = int(params.get(tg_key, 0) or 0)
+        worth = int(payment["tradeGoodValue"])
+        planets, extra = pick_payment(
+            {p: v for p, v in values.items() if p not in picked},
+            missing,
+            max(0, _number_max(inputs, tg_key, params) - goods),
+            worth,
         )
-        for planet in extra:
-            picked.append(planet)
-            missing -= values[planet]
-        if missing > 0:
-            needed_goods = -(-missing // tg_value)
-            if needed_goods > affordable - goods:
-                continue  # cannot pay at all: no half payment written
-            goods += needed_goods
-        params[planets_key] = picked
-        params[tg_key] = goods
+        if sum(values[p] for p in planets) + extra * worth < missing:
+            continue  # cannot pay at all: no half payment written
+        params[planets_key] = picked + planets
+        params[tg_key] = goods + extra
 
 
-def _number_max(inputs: list[Input], key: str) -> int:
-    """The ``max`` of the number input ``key`` (0 when the form has no such field).
-
-    ``baseMax`` wins: this answer does not opt in to spending lent commodities as trade goods
-    (``spend_forms``), so the strict limit is the one ``validate_params`` will apply.
-    """
+def _number_max(inputs: list[Input], key: str, params: Mapping[str, Any]) -> int:
+    """The limit ``validate_params`` sets for the number input ``key`` of THIS answer (0 when the
+    form has no such field). Forms with one payment block per cost repeat the key under different
+    ``when`` conditions."""
     for item in inputs:
-        if str(item.get("key", "")) == key and item.get("kind") == "number":
-            return int(item.get("baseMax", item.get("max", 0)) or 0)
+        if item.get("key") == key and item.get("kind") == "number" and condition_met(item, params):
+            return _maximum(item, params, 0)
     return 0
 
 
@@ -925,13 +950,9 @@ def payment_planets(
     trade_goods_key: str = "trade_goods",
     minimum: int = 0,
     hint: str = "",
-    required: bool = False,
-    trade_good_value: int = 1,
+    trade_good_value: int,
 ) -> Input:
-    """``required``: the cost MUST be covered (a mandatory cost decision) - ``minimal_params``
-    then picks planets that pay it and fills the rest with trade goods.
-
-    Wejście „planety do wyczerpania” jako część płatności ``cost`` (planety + TG).
+    """Wejście „planety do wyczerpania” jako część płatności ``cost`` (planety + TG).
 
     ``planets`` = ``[(id, nazwa, wartość)]``. Pole ``payment`` mówi UI, że to płatność: ile
     trzeba zapłacić, czym (resources / influence) i które pole liczbowe to trade goods — UI
@@ -946,24 +967,16 @@ def payment_planets(
         "planets", "Planets to exhaust", options, minimum, len(options),
         hint or f"Pay {cost} {value_kind} with planets and/or trade goods.",
     )
-    tg_value = max(1, int(trade_good_value or 1))
     item["payment"] = {
         "cost": cost, "valueKind": value_kind, "tradeGoods": trade_goods_key,
-        "tradeGoodValue": tg_value,
+        "tradeGoodValue": trade_good_value,
     }
-    if required:
-        values = {p: v for p, _name, v in planets if v > 0}
-        from src.core.payment import pick_planets  # local: payment imports this module
-
-        picked = pick_planets(values, cost)
-        rest = -(-max(0, cost - sum(values[p] for p in picked)) // tg_value)
-        item["payment"]["minimal"] = {"planets": picked, trade_goods_key: rest}
     return item
 
 
 def as_payment(
     item: Input, ready: Mapping[str, int], value_kind: str, cost: int,
-    trade_goods_key: str = "trade_goods", trade_good_value: int = 1,
+    trade_goods_key: str = "trade_goods", *, trade_good_value: int,
 ) -> Input:
     """Oznacza istniejące wejście „planety do wyczerpania” jako płatność (jak ``payment_planets``).
 
@@ -977,6 +990,6 @@ def as_payment(
             opt["meta"] = {**opt.get("meta", {}), **meta}
     item["payment"] = {
         "cost": cost, "valueKind": value_kind, "tradeGoods": trade_goods_key,
-        "tradeGoodValue": max(1, int(trade_good_value or 1)),
+        "tradeGoodValue": trade_good_value,
     }
     return item

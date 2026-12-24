@@ -535,7 +535,14 @@ def _announced_choices(
         if kind == "multi" and is_payment(item):
             has_payment = True
     if has_payment:
-        # Trade goods of EVERY payment input count (each distinct key once).
+        # Trade goods of EVERY payment input count (each distinct key once), at the value
+        # the marker carries (Mirror Computing: 2 resources/influence per trade good).
+        tg_values = {
+            str(item["payment"].get("tradeGoods", "trade_goods")): max(
+                1, int(item["payment"].get("tradeGoodValue", 1) or 1)
+            )
+            for item in payment_items
+        }
         for tg_key in dict.fromkeys(
             str(item["payment"].get("tradeGoods", "trade_goods")) for item in payment_items
         ):
@@ -554,7 +561,7 @@ def _announced_choices(
                 and number_item is not None
                 and int(number_item.get("min", 0)) <= goods <= int(number_item.get("max", 0))
             ):
-                payment_total += goods
+                payment_total += goods * tg_values.get(tg_key, 1)
         if payment_total > 0:  # a cost of 0 announces no amount (never "paying 0")
             result["amount"] = payment_total
     return result

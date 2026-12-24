@@ -212,9 +212,6 @@ def _indoctrination_types(
     for an opposing mech - each only with a target, a unit in reinforcements and the influence.
     Without ``combat`` (a bare reserve/funds question) every target is assumed present."""
     registry = _registry()
-    funds = sum(
-        payment.ready_planet_values(state, registry, player_id, "influence").values()
-    ) + economy.spendable_trade_goods(state, player_id)
     theirs = (
         _ground_units(state, combat, _opponent(combat, player_id))
         if combat is not None else {"infantry": 1, "mech": 1}
@@ -232,7 +229,10 @@ def _indoctrination_types(
             continue
         if theirs.get(target, 0) <= 0 or _left(state, player_id, own) <= 0:
             continue
-        if funds >= indoctrination_cost(state, registry, player_id, combat, unit):
+        if payment.can_pay(
+            state, registry, player_id, "influence",
+            indoctrination_cost(state, registry, player_id, combat, unit),
+        ):
             found.append(unit)
     return found
 
@@ -279,6 +279,7 @@ def indoctrination_inputs(
             planets, "influence", cheapest,
             hint="Pay the influence shown on the chosen option "
                  f"({', '.join(f'{costs[bt]} for {bt}' for bt in types)}).",
+            trade_good_value=payment.trade_good_value(state, player_id),
         ),
         oi.number("trade_goods", "Trade goods to spend", 0, min(spendable, dearest)),
     ]

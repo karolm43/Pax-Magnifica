@@ -149,7 +149,7 @@ def pirate_fleet_inputs(
         if value > 0
     ]
     spendable = economy.spendable_trade_goods(state, player_id)
-    can_pay = sum(ready.values()) + spendable >= _PIRATE_FLEET_COST
+    can_pay = payment.can_pay(state, registry, player_id, "resources", _PIRATE_FLEET_COST)
     return [
         _pirate_inputs(state, registry),
         # Za mało zasobów = wymagany wybór bez opcji, co blokuje kartę.
@@ -163,6 +163,7 @@ def pirate_fleet_inputs(
                 f"Spend at least {_PIRATE_FLEET_COST} resources.",
             ),
             ready, "resources", _PIRATE_FLEET_COST,
+            trade_good_value=payment.trade_good_value(state, player_id),
         ),
         _number(
             "trade_goods",

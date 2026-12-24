@@ -405,15 +405,18 @@ def _offers(obs: Observation, pid: str) -> list[Action]:
     result: list[Action] = []
     registry = rules_hooks.bound_registry()
     for offer in obs.offers:
-        accepts = [
-            act.OfferAccept(player_id=pid, offer_id=offer["id"], params=params)
-            for params in offer_param_variants(
-                offer["inputs"], state=obs.view, registry=registry, pid=pid
-            )
-        ]
+        answers = offer_param_variants(
+            offer["inputs"], state=obs.view, registry=registry, pid=pid
+        )
         if not offer.get("mandatory"):
             result.append(act.OfferDecline(player_id=pid, offer_id=offer["id"]))
-        result.extend(accepts)
+        elif not answers:
+            # Nothing to decline and nothing payable: the minimal answer stays, core decides.
+            answers = [_minimal_params(offer["inputs"])]
+        result.extend(
+            act.OfferAccept(player_id=pid, offer_id=offer["id"], params=params)
+            for params in answers
+        )
     return result
 
 
@@ -425,7 +428,8 @@ def offer_param_variants(
     pid: str | None = None,
 ) -> list[dict[str, Any]]:
     """Answers of an offer form: the minimal one first, then variants of every choice input
-    (``legal_tactical.param_variants``); ``research`` inputs as in ``_minimal_params``.
+    (``legal_tactical.param_variants``); ``research`` inputs as in ``_minimal_params``. An answer
+    that does not pay its own cost is left out, so the list can be empty (T-0913).
 
     With ``state``/``registry`` a ``research`` input also gets the technologies that need
     prerequisite skips (``legal_strategy.research_payloads``, no Specialist Compounds payment -
@@ -433,12 +437,15 @@ def offer_param_variants(
     without prerequisites, so they keep only the minimal answer.
     """
     minimal = _minimal_params(inputs)
-    result = [minimal]
+    result = [minimal] if offer_inputs.covers_payments(inputs, minimal) else []
     research = {k: v for k, v in minimal.items() if _is_research(inputs, k)}
     for params in lt.param_variants(inputs):
         variant = {**params, **research}
         if variant not in result:
             result.append(variant)
+    if not result:
+        return []
+    paid = result[0]
     for spec in inputs:
         if spec.get("kind") != "research":
             continue
@@ -449,7 +456,7 @@ def offer_param_variants(
         for payload in ls.research_payloads(
             view, registry=registry, s=state, player_id=pid, compound=False
         ):
-            variant = {**minimal, key: payload}
+            variant = {**paid, key: payload}
             if variant not in result:
                 result.append(variant)
     return result

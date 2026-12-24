@@ -1055,7 +1055,8 @@ def deorbit_inputs(
             _planet_option(state, registry, p) for p in deorbit_planets(state, player_id)
         ], always=True),
         oi.payment_planets(planets, "resources", 0, hint=(
-            "Spend any amount of resources: roll 1 die for each resource spent.")),
+            "Spend any amount of resources: roll 1 die for each resource spent."),
+            trade_good_value=payment.trade_good_value(state, player_id)),
         oi.number("trade_goods", "Trade goods to spend", 0, spendable),
     ]
 

@@ -83,7 +83,7 @@ function TileFilter({
   );
 }
 
-type Payment = { cost: number; valueKind: string; tradeGoods: string };
+type Payment = NonNullable<Extract<ActionCardInput, { kind: "multi" }>["payment"]>;
 type ChoiceInput = Extract<ActionCardInput, { kind: "choice" }>;
 type MapField = Extract<ActionCardInput, { kind: "choice" | "multi" | "pairs" }>;
 
@@ -444,7 +444,7 @@ function PaymentField({
   const fromPlanets = input.options
     .filter((o) => picked.includes(o.id))
     .reduce((sum, o) => sum + (typeof metaOf(o).value === "number" ? (metaOf(o).value as number) : 0), 0);
-  const paid = fromPlanets + tg;
+  const paid = fromPlanets + tg * (payment.tradeGoodValue ?? 1);
   const toggle = (id: string) =>
     onChange(input.key, picked.includes(id) ? picked.filter((p) => p !== id) : [...picked, id]);
   // „Auto”: najtańsza płatność - planety tracące najmniej, potem trade goods na resztę.
@@ -452,7 +452,7 @@ function PaymentField({
     const worth = Object.fromEntries(
       input.options.map((o) => [o.id, typeof metaOf(o).value === "number" ? (metaOf(o).value as number) : 0]),
     );
-    const pay = autoPay(worth, [], tgInput?.max ?? 0, payment.cost);
+    const pay = autoPay(worth, [], tgInput?.max ?? 0, payment.cost, payment.tradeGoodValue ?? 1);
     onChange(input.key, pay.planets);
     if (tgInput) onChange(payment.tradeGoods, Math.max(tgInput.min, pay.tradeGoods));
   };
@@ -470,6 +470,7 @@ function PaymentField({
         tradeGoods={tg}
         tradeGoodsMin={tgInput?.min ?? 0}
         tradeGoodsMax={tgInput?.max ?? 0}
+        tradeGoodValue={payment.tradeGoodValue ?? 1}
         onTradeGoods={(next) => onChange(payment.tradeGoods, next)}
         onAuto={auto}
         paid={paid}

@@ -374,6 +374,207 @@ def _payment_pick_loops_in_source(source: str) -> list[int]:
     return hits
 
 
+_TG_COUNT_CALLS = frozenset(
+    {"spendable_trade_goods", "affordable_trade_goods", "payable_trade_goods"}
+)
+
+
+def _tg_call_names(tree: ast.AST) -> frozenset[str]:
+    """Trade-good-count call names in this source, including import aliases."""
+    names = set(_TG_COUNT_CALLS)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            for alias in node.names:
+                if alias.name in _TG_COUNT_CALLS:
+                    names.add(alias.asname or alias.name)
+    return frozenset(names)
+
+
+def _is_tg_count_call(node: ast.AST, names: frozenset[str]) -> bool:
+    return isinstance(node, ast.Call) and (
+        (isinstance(node.func, ast.Attribute) and node.func.attr in _TG_COUNT_CALLS)
+        or (isinstance(node.func, ast.Name) and node.func.id in names)
+    )
+
+
+def _has_worth(node: ast.AST, worth_vars: frozenset[str]) -> bool:
+    return any(
+        (isinstance(n, ast.Attribute) and n.attr in {"trade_good_value", "tradeGoodValue"})
+        or (isinstance(n, ast.Name) and n.id in worth_vars | {"trade_good_value", "tg_value"})
+        or (isinstance(n, ast.Constant) and n.value in {"tradeGoodValue", "trade_good_value"})
+        for n in ast.walk(node)
+    )
+
+
+def _is_planet_sum(node: ast.AST, planet_vars: frozenset[str]) -> bool:
+    """``sum(<dict>.values())`` (not a generator count), or a variable holding one."""
+    return any(
+        (isinstance(n, ast.Name) and n.id in planet_vars)
+        or (
+            isinstance(n, ast.Call)
+            and isinstance(n.func, ast.Name)
+            and n.func.id == "sum"
+            and bool(n.args)
+            and isinstance(n.args[0], ast.Call)
+            and isinstance(n.args[0].func, ast.Attribute)
+            and n.args[0].func.attr == "values"
+        )
+        for n in ast.walk(node)
+    )
+
+
+def _raw_tg_sums_in_source(source: str) -> list[int]:
+    """Lines adding a RAW trade-good count to a ready-planet value sum (T-0913 attempt 2).
+
+    Flags ``sum(ready.values()) + spendable_trade_goods(...)`` and the same with the planet
+    sum or the trade-good count held in a variable (plain or annotated assignment), attribute
+    calls, direct imports and aliased imports. A count multiplied by the trade-good value in
+    the same addition - inline ``* trade_good_value`` or through a ``worth`` variable - is
+    the correct form and is not flagged; a generator count (``sum(1 for ...)`` - separate
+    payments, Omniopiares) is not a planet-value sum.
+    """
+    tree = ast.parse(source)
+    names = _tg_call_names(tree)
+    hits: list[int] = []
+    for func in (n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)):
+        tg_vars: set[str] = set()
+        planet_vars: set[str] = set()
+        worth_vars: set[str] = set()
+        for sub in ast.walk(func):
+            targets: list[ast.expr] = []
+            value: ast.expr | None = None
+            if isinstance(sub, ast.Assign):
+                targets, value = list(sub.targets), sub.value
+            elif isinstance(sub, ast.AnnAssign) and sub.value is not None:
+                targets, value = [sub.target], sub.value
+            if value is None:
+                continue
+            held = {n.id for t in targets for n in ast.walk(t) if isinstance(n, ast.Name)}
+            if _is_tg_count_call(value, names):
+                tg_vars.update(held)
+            if _is_planet_sum(value, frozenset()):
+                planet_vars.update(held)
+            if isinstance(value, ast.Call) and _has_worth(value, frozenset()):
+                worth_vars.update(held)
+        tg_frozen, planet_frozen, worth_frozen = (
+            frozenset(tg_vars),
+            frozenset(planet_vars),
+            frozenset(worth_vars),
+        )
+        for node in ast.walk(func):
+            if not (isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add)):
+                continue
+            if not _is_planet_sum(node, planet_frozen):
+                continue
+
+            def _raw(
+                expr: ast.AST,
+                aliases: frozenset[str],
+                worths: frozenset[str],
+                under_worth: bool = False,
+            ) -> bool:
+                if (
+                    isinstance(expr, ast.BinOp)
+                    and isinstance(expr.op, ast.Mult)
+                    and _has_worth(expr, worths)
+                ):
+                    under_worth = True
+                if isinstance(expr, ast.Call) and _is_tg_count_call(expr, names):
+                    return not under_worth
+                if isinstance(expr, ast.Name) and expr.id in aliases:
+                    return not under_worth
+                return any(
+                    _raw(child, aliases, worths, under_worth)
+                    for child in ast.iter_child_nodes(expr)
+                )
+
+            if _raw(node, tg_frozen, worth_frozen):
+                hits.append(node.lineno)
+    return sorted(set(hits))
+
+
+def _raw_tg_sums(path: Path) -> list[int]:
+    return _raw_tg_sums_in_source(path.read_text(encoding="utf-8-sig"))
+
+
+def test_raw_trade_good_sum_tylko_w_centralnym_miejscu() -> None:
+    """T-0913 guard (43.1a): no module outside ``src/core/payment.py`` adds a raw trade-good
+    count to a ready-planet sum for a resources/influence cost (Mirror Computing counts 2)."""
+    violations: list[str] = []
+    for root in (SRC / "core", SRC / "engine"):
+        for path in sorted(root.rglob("*.py")):
+            rel = path.relative_to(SRC).as_posix()
+            if rel == "core/payment.py":
+                continue
+            for lineno in _raw_tg_sums(path):
+                violations.append(
+                    f"{rel}:{lineno} dodaje surowe trade goods do sumy planet"
+                    " (pominiety mnoznik trade_good_value)"
+                )
+    assert not violations, "Surowa suma trade goods poza payment.py:\n" + "\n".join(violations)
+
+
+def test_raw_trade_good_sum_guard_selftest() -> None:
+    direct = (
+        "def f(state, registry, pid):\n"
+        "    ready = payment.ready_planet_values(state, registry, pid, 'resources')\n"
+        "    return sum(ready.values()) + economy.spendable_trade_goods(state, pid) >= 6\n"
+    )
+    alias = (
+        "def f(state, registry, pid):\n"
+        "    spendable = economy.spendable_trade_goods(state, pid)\n"
+        "    return sum(ready.values()) + spendable >= 5\n"
+    )
+    imported = (
+        "def f(state, registry, pid):\n"
+        "    return sum(ready.values()) + affordable_trade_goods(state, pid) >= 4\n"
+    )
+    multiplied = (
+        "def f(state, registry, pid):\n"
+        "    return sum(ready.values()) + economy.spendable_trade_goods(state, pid)"
+        " * payment.trade_good_value(state, pid) >= 6\n"
+    )
+    separate = (
+        "def f(state, registry, pid):\n"
+        "    return sum(1 for v in ready.values() if v >= 1)"
+        " + economy.spendable_trade_goods(state, pid)\n"
+    )
+    tg_as_such = (
+        "def f(state, pid):\n"
+        "    return economy.spendable_trade_goods(state, pid) >= 2\n"
+    )
+    assert _raw_tg_sums_in_source(direct) == [3]
+    assert _raw_tg_sums_in_source(alias) == [3]
+    assert _raw_tg_sums_in_source(imported) == [2]
+    assert _raw_tg_sums_in_source(multiplied) == []
+    assert _raw_tg_sums_in_source(separate) == []
+    assert _raw_tg_sums_in_source(tg_as_such) == []
+    held_sum = (
+        "def f(state, pid):\n"
+        "    total = sum(ready.values())\n"
+        "    return total + economy.spendable_trade_goods(state, pid) >= 6\n"
+    )
+    worth_var = (
+        "def f(state, pid):\n"
+        "    worth = payment.trade_good_value(state, pid)\n"
+        "    return sum(ready.values()) + economy.spendable_trade_goods(state, pid) * worth >= 6\n"
+    )
+    alias_import = (
+        "from src.core.economy import spendable_trade_goods as spend_now\n"
+        "def f(state, pid):\n"
+        "    return sum(ready.values()) + spend_now(state, pid) >= 6\n"
+    )
+    annotated = (
+        "def f(state, pid):\n"
+        "    spendable: int = economy.spendable_trade_goods(state, pid)\n"
+        "    return sum(ready.values()) + spendable >= 5\n"
+    )
+    assert _raw_tg_sums_in_source(held_sum) == [3]
+    assert _raw_tg_sums_in_source(worth_var) == []
+    assert _raw_tg_sums_in_source(alias_import) == [3]
+    assert _raw_tg_sums_in_source(annotated) == [3]
+
+
 def test_payment_pick_tylko_w_centralnym_miejscu() -> None:
     """T-0910 guard (43.1a): no module outside ``src/core/payment.py`` picks planets for
     a payment with a largest-first loop of its own (as far as this source check tells)."""

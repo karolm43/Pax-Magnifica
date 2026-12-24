@@ -592,12 +592,15 @@ def _refund(state: GameState, registry: Any, target: str, removed: int,
     paid_planets = [str(p) for p in trace.get("planets", [])]
     planets = [str(p) for p in params.get("refund_planets") or [] if str(p) in paid_planets]
     trade_goods = min(int(params.get("refund_trade_goods") or 0), int(trace.get("trade_goods", 0)))
-    back = sum(resources_of(state, registry, p) for p in planets) + trade_goods
+    # Doctor Sucaban reduces the RESOURCES spent (agent text): a trade good counts at what it was
+    # worth in THAT payment (Mirror Computing: 2), both spent and refunded; 1 in older saves.
+    worth = int(trace.get("trade_good_value", 1))
+    back = sum(resources_of(state, registry, p) for p in planets) + trade_goods * worth
     if not back:
         return
     spent = sum(resources_of(state, registry, p) for p in paid_planets) + int(
         trace.get("trade_goods", 0)
-    )
+    ) * worth
     need = max(0, int(trace.get("cost", 0)) - removed)
     if spent - back < need:
         raise ValueError(

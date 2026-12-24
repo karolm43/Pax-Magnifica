@@ -629,7 +629,9 @@ def _repairable(state: GameState, ctx: Mapping[str, Any]) -> int:
 
 def _funds(state: GameState, player_id: str) -> int:
     ready = payment.ready_planet_values(state, _registry(), player_id, "influence")
-    return sum(ready.values()) + economy.spendable_trade_goods(state, player_id)
+    return sum(ready.values()) + economy.spendable_trade_goods(
+        state, player_id
+    ) * payment.trade_good_value(state, player_id)
 
 
 def _dynamo_in_range(state: GameState, player_id: str, position: str) -> bool:
@@ -687,7 +689,8 @@ def _mark_repaired(state: GameState, owner: str, base_type: str) -> None:
 def dynamo_inputs(
     state: GameState, registry: Any, player_id: str, ctx: Mapping[str, Any]
 ) -> list[dict[str, Any]]:
-    """Units to repair (manual, no "Auto") + influence payment (2 per unit, payment has "Auto")."""
+    """Units to repair (manual, no "Auto") + influence payment (2 per unit, payment has "Auto"):
+    one payment block per number of repairs, only the chosen number's block applies."""
     most = dynamo_limit(state, player_id, ctx)
     ready = payment.ready_planet_values(state, registry, player_id, "influence")
     planets = [(p, card_labels.describe_planet(state, registry, p), v)
@@ -695,12 +698,20 @@ def dynamo_inputs(
     spendable = economy.spendable_trade_goods(state, player_id)
     owner = str(ctx.get("player"))
     name = unit_name(state, registry, owner, str(ctx.get("base_type")))
-    return [
-        oi.number("repairs", f"{name}: units to repair", 1, max(1, most)),
-        oi.payment_planets(planets, "influence", _REPAIR_COST * max(1, most),
-                           hint=f"Pay {_REPAIR_COST} influence for each unit you repair."),
-        oi.number("trade_goods", "Trade goods to spend", 0, spendable, auto=0),
-    ]
+    worth = payment.trade_good_value(state, player_id)
+    inputs = [oi.number("repairs", f"{name}: units to repair", 1, max(1, most))]
+    for repairs in range(1, max(1, most) + 1):
+        when = oi.when_in("repairs", repairs)
+        planets_input = oi.payment_planets(
+            planets, "influence", _REPAIR_COST * repairs,
+            hint=f"Pay {_REPAIR_COST} influence for each unit you repair.",
+            trade_good_value=worth,
+        )
+        inputs += [
+            {**planets_input, "when": when},
+            oi.number("trade_goods", "Trade goods to spend", 0, spendable, auto=0, when=when),
+        ]
+    return inputs
 
 
 # Cooperative (RULES.md 54.15): the damaged unit's owner requests the repair; the Empyrean pays

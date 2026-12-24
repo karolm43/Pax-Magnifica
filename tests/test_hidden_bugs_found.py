@@ -1,9 +1,7 @@
 """Strict-xfail tests for the finds of T-0912 (report: docs/audit/hidden_bugs/REPORT.md).
 
-Numbering matches the report. C-2/C-3 are additional gates of the Mirror
-Computing family already in the 2026-12-24 backlog (QUEUE.md) - listed there as
-known, not counted as new finds; they carry tests here because the gates are
-backend Python like the rest of the hunt.
+Numbering matches the report. C-2/C-3 (Mirror Computing gates) were fixed by
+T-0913 and are normal tests now.
 """
 
 from __future__ import annotations
@@ -87,17 +85,10 @@ def test_corsair_capacity_ignores_breakthrough() -> None:
     assert report.excess == 0
 
 
-# --- C-2: Enigmatic Device playability gate counts a Mirror trade good as 1 -------------------
+# --- C-2 (fixed by T-0913): Enigmatic Device playability gate counts a Mirror trade good as 2 --
 # Ruling: Mirror Computing text (assets technologies mc) "each trade good is worth
 # 2 resources or influence instead of 1"; payment.trade_good_value is the central
-# value (src/core/payment.py:81-89). The gate adds the raw count instead.
-@pytest.mark.xfail(
-    strict=True,
-    reason="C-2 (Mirror family, known backlog): frontier_cards.can_pay "
-    "(src/core/hooks/frontier_cards.py:52) adds affordable_trade_goods without "
-    "trade_good_value, so 3 ready resources + 2 TG reads 5 < 6 although the "
-    "research payment itself would accept 3 + 2*2 = 7",
-)
+# value (src/core/payment.py:81-89). The gate now multiplies by that value.
 def test_enigmatic_device_gate_counts_mirror_trade_goods_at_two() -> None:
     # industrilex = 2 resources, abaddon = 1 resource (ready_planet_values).
     state = _mirror_state(("industrex", "abaddon"), trade_goods=2)
@@ -106,14 +97,7 @@ def test_enigmatic_device_gate_counts_mirror_trade_goods_at_two() -> None:
     assert frontier_cards.can_pay(state, REGISTRY, "p1") is True
 
 
-# --- C-3: Reveal Prototype gate counts a Mirror trade good as 1 -------------------------------
-@pytest.mark.xfail(
-    strict=True,
-    reason="C-3 (Mirror family, known backlog): reactions_combat._can_pay "
-    "(src/core/hooks/reactions_combat.py:713) has the same missing "
-    "trade_good_value factor, so 2 ready resources + 1 TG reads 3 < 4 although "
-    "the research payment would accept 2 + 1*2 = 4",
-)
+# --- C-3 (fixed by T-0913): Reveal Prototype gate counts a Mirror trade good as 2 --------------
 def test_reveal_prototype_gate_counts_mirror_trade_goods_at_two() -> None:
     state = _mirror_state(("industrex",), trade_goods=1)  # industrilex = 2 resources
     assert payment.trade_good_value(state, "p1") == 2

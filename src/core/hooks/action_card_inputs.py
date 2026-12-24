@@ -288,7 +288,7 @@ def impersonation_inputs(
     state: GameState, registry: StaticDataRegistry, player_id: str
 ) -> list[Input]:
     ready = payment.ready_planet_values(state, registry, player_id, "influence")
-    if sum(ready.values()) + economy.spendable_trade_goods(state, player_id) < 3:
+    if not payment.can_pay(state, registry, player_id, "influence", 3):
         # C_action_cards: mniej niż 3 dostępnego wpływu = karty nie wolno zagrać (wymagany wybór
         # bez opcji blokuje zagrywalność).
         return [_multi("planets", "Planets to exhaust (3 influence needed)", [], 1, 1)]
@@ -308,6 +308,7 @@ def impersonation_inputs(
                 "Exhaust ready planets (and/or trade goods) to pay at least 3 influence.",
             ),
             ready, "influence", 3,
+            trade_good_value=payment.trade_good_value(state, player_id),
         ),
         _number(
             "trade_goods",
