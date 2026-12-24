@@ -26,6 +26,8 @@ A proposal in the chat has Agree, Decline and Change.
 - **Promise card** beside the notes in play: `PlayerCardShared/ObjectivesRack.tsx:179` draws the notes for every player's panel. The promise is its own small component in the same size, clearly not a note, with "Not binding".
   The holder gets "Kept" and "Broken" (with "show the text to everyone" for a private one); the giver sees what they promised and to whom. Others see a public one in full and a private one only as "Private deal".
 - **Proposal** in `frontend/src/domains/chat/ChatPanel.tsx`: compose "I give / You give", three answers, the state (open, agreed, declined, replaced, no longer possible). Agree opens the filled-in transaction.
+- From T-0888: list open proposals from `gameState.proposals` in web-data, not only from the chat. The message can be gone (500 newer ones, or a loaded bug report) while the proposal is still open and counts towards the
+  limit of 5 per pair. `give` / `get` are missing there when a private proposal belongs to two other players. `gameState.promises` has no TypeScript type yet. Components may be proposed at any time; a refused Agree leaves the proposal open.
 - `DebtTokens.tsx` stays the display of debt. Player lists are large clickable chips; no planet lists. Texts without icons (T-0876). Desktop only.
 - The look of the transaction belongs to T-0866, which follows and takes over the parts made here. Use `frontend/src/ds/` parts, ARIA roles, 12 px floor, layers from `zIndexVariables.css`.
 
