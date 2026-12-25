@@ -101,14 +101,17 @@ def _gain_control_and_draw(
     ]})
     for _ in range(8):
         state_now = flow.state()
-        # T-0906: a card with nothing to choose draws, resolves and finishes the exploration
-        # inside the very commit that gains the planet - the outcome entry proves the draw.
+        # T-0929: gaining the planet opens the window; the explorer draws the card by hand.
         if state_now["exploration"] is not None or any(
             e["cardId"] == card_id for e in state_now["exploration_outcomes"]
         ):
             break
         flow.post("/tactical/invasion/next")
     view: Json = flow.client.get("/exploration").json()
+    if view["active"] and view["current"] is None:
+        assert any(q["planet"] == planet for q in view["queue"]), view
+        flow.post("/exploration/draw", {"planet": planet})
+        view = flow.client.get("/exploration").json()
     current = view["current"]
     if current is not None:
         assert current["planet"] == planet, view

@@ -107,6 +107,15 @@ step name is shown once in the panel (the trail shows position, not a second tit
 the T-0638 e2e test; a change that raises it needs a user decision.
 Code: `TacticalActionWindow/`, tickets T-0638, T-0639 (user decision 2026-12-16).
 
+**Exploration window of the explorer** (user decision 2026-12-25, T-0929; replaces the T-0906 step 7
+"only when there is something to choose"): after a landing a person at the table always sees the
+exploration window - a Draw button for each planet (deck names when there are several), the drawn card
+stays open as a card with one line of what became of it, the cards already resolved stay visible as
+cards, then Draw for the next planet, then one **Done**. A card without a choice still resolves with
+the draw click. A bot seat and a person's seat covered by a bot draw, resolve and close as before,
+without a click. Nothing is drawn in the action panel between the landing and that window while the
+panel has nothing to say.
+
 ## (h) Fullscreen scenes: under the top bar, down to the lower edge, the same hand everywhere
 
 Fullscreen scenes (invasion, battle, production and the rest of the scene family) sit under the top bar with their own framed

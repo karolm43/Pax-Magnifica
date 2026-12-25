@@ -145,6 +145,8 @@ def test_multiverse_shift_frontier_tokens(registry: StaticDataRegistry) -> None:
     row = flow.playable()["empyreanhero"]
     assert row["playable"], row["reason"]
     flow.use("leader", "empyreanhero")
+    # T-0929: a person picks the frontier token on the map; the drawn card stays open.
+    flow.accept("Explore the frontier tokens in your order", {"position": target})
     state = flow.state()
     assert state["players"][flow.me]["leader_states"]["empyreanhero"] == "purged"
     assert state["exploration"]["current"]["deck"] == "frontier"

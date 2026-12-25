@@ -321,7 +321,11 @@ def test_kazda_karta_frontier_da_sie_rozstrzygnac_w_oknie_eksploracji(
         if card_id == "mirage":
             # Mirage: zdobyta planeta jest od razu eksplorowana (talia cultural) - dokończ ją.
             # T-0906: the pinned fragment card resolves itself in the settle of the same step.
-            done = _settled(done, registry)
+            # T-0929: a person draws the chained planet by hand.
+            assert done.exploration is not None and done.exploration.queue == ["mirage"]
+            done = _settled(
+                exploration.draw(done, registry, "mirage", "cultural"), registry
+            )
             assert len(done.exploration_outcomes) == 2
         # T-0906: resolving the last card finishes the exploration itself; a pending
         # production grant (Freelancers) leaves it open with nothing revealed.

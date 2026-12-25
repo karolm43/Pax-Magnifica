@@ -187,10 +187,10 @@ def test_distant_suns_ta_sama_talia_przy_kilku_cechach(registry: StaticDataRegis
 
 def test_distant_suns_bez_mecha_nie(registry: StaticDataRegistry) -> None:
     state = _explore_window(_state(), VEFUTII, PLAIN)
-    # Auto-draw happens without the mech decision; T-0906 may already have resolved the
-    # drawn card itself (exploration finished, outcome recorded) - either proves the draw.
+    # T-0929: a person draws the card by hand; a card without a choice still resolves at once.
+    state = exploration.draw(state, registry, VEFUTII)
     assert _explored_planets(state) == [VEFUTII]
-    assert state.exploration is None or state.exploration.queue == []  # auto
+    assert state.exploration is None or state.exploration.queue == []
     state = _explore_window(_state(), OLERGODT, MULTI)
     with pytest.raises(ValueError, match="additional"):
         exploration.draw(state, registry, OLERGODT, "cultural", extra=True)
