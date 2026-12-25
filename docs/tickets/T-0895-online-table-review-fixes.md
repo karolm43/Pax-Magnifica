@@ -41,6 +41,8 @@ opens in its original state. Nothing changes for a normal player.
 - **8. A test situation remembers the last game.** `post_lab_load` (`src/api/routers/lab.py:144-148`) opens the lab save itself, so play is
   written into it and the next "Try it" starts from the end of that play. The same happens with `state.db` of a bug report
   (`src/api/bug_reports.py:280-282`).
+- **9. Half a seating** (from the review of T-0884). `SeatRegistry.bind` (`src/api/seats.py`, about 805-830) sets `host_seat`, `host_home` and seat tokens one by one and raises for an unknown member in the
+  middle, so the memory differs from the saved file. Reachable through `POST /lobby/assign`. Check all members first (part of step 5).
 - **Not a bug, user decision 2026-12-23:** the creator of a table keeps the full host rights during the game for as long as the user is
   testing. Do not change `table_host` / `sees_everything`.
 - Guards: `tests/test_actor_guard.py`, `tests/test_ws_revalidate.py`, `tests/test_presence.py`, `tests/test_public_mode.py`. No
