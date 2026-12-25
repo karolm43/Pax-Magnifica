@@ -8,6 +8,7 @@ import { useActivityContext } from "@/domains/game-shell/components/ActivityPane
 import { useActivityUnread } from "@/domains/game-shell/components/ActivityPanel/useActivityUnread";
 import { TUTORIAL_TARGETS, tutorialTarget } from "@/domains/tutorial/targets";
 import { ESCAPE_PRIORITY, useEscapeLayer } from "@/ds/escapeLayer";
+import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
 import { useAppStore } from "@/state/appStore";
 import { useColumnFold, useFoldFocus } from "./columnFold";
 import { EdgeTab } from "./EdgeTab";
@@ -16,10 +17,21 @@ import styles from "./Log.module.css";
 /** How many lines the column keeps; older ones are in the full log. */
 const LINES = 60;
 
+/** Steps without a result for the table: they stay in the list, in a quieter voice. */
+const isQuiet = ({ action, detail }: ActivityEntry["activity"]) =>
+  action === "reactions.passed" || action === "tactical.end" || (action === "strategy.secondary" && detail === "pass");
+
+/** Whose emblem stands beside the entry: an `update` tells about the player of its facts, not about whose move it was. */
+function subjectOf({ action, actor_id, facts }: ActivityEntry["activity"]): string | null {
+  if (action !== "update") return actor_id;
+  const players = new Set(facts.map((fact) => fact.player_id).filter((id) => id != null));
+  return players.size === 1 ? [...players][0] : null;
+}
+
 /**
- * One entry: its headline and the news facts the headline does not name already (plain lines;
- * the look is T-0909). Memoized on the entry and the context so an old line is not described
- * again when a new entry arrives (T-0926).
+ * One entry: whose move it was (the emblem in the margin), what they did, and under it the news
+ * facts the headline does not name already. A finished turn draws the line between two turns.
+ * Memoized on the entry and the context so an old line is not described again when a new entry arrives (T-0926).
  */
 const LogLine = memo(function LogLine({
   entry,
@@ -33,11 +45,16 @@ const LogLine = memo(function LogLine({
   const news = view.short.filter(
     (fact) => isNewsFact(fact.type) && !named.has(fact.key),
   );
+  const subject = subjectOf(entry.activity);
+  const faction = subject ? ctx.players[subject]?.faction : null;
   return (
-    <div>
-      <div>{view.headline}</div>
+    <div className={styles.entry} data-quiet={(news.length === 0 && isQuiet(entry.activity)) || undefined} data-turn={entry.activity.action === "turn.end" || undefined}>
+      <div>
+        {faction && <span className={styles.face} aria-hidden="true"><CircularFactionIcon faction={faction} size={22} /></span>}
+        {view.headline}
+      </div>
       {news.map((fact) => (
-        <div key={fact.key}>{fact.text}</div>
+        <div key={fact.key} className={styles.result}>{fact.text}</div>
       ))}
     </div>
   );

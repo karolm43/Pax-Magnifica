@@ -30,6 +30,7 @@ import { getPlanetData } from "@/entities/lookup/planets";
 import { buttonClass } from "@/ds";
 import { PaxSeal } from "@/shared/ui/PaxCardMark";
 import { MoreBelowCue, useMoreBelow } from "@/shared/ui/MoreBelow";
+import { useDomPresence } from "@/hooks/useDecisionZone";
 import { tutorialTarget } from "@/domains/tutorial/targets";
 import { useBattleDecisionSlot } from "./battleDecisionSlot";
 import styles from "./BattleOverlay.module.css";
@@ -41,6 +42,9 @@ import styles from "./BattleOverlay.module.css";
  * relic voice (`--ds-sig-relic`, the T-0193 aura colour). No animation (user decision 2026-12-07).
  */
 const RELIC_ROLLS: ReadonlySet<string> = new Set(["crownDice"]);
+
+/** A reaction, or a decision the game stands still for (`DecisionFrame`), is asked in the Decisions panel. */
+const ANSWER_WAITS = '[data-reaction-window], [data-row="awaited"]';
 
 const isRelicRoll = (roll: Pick<BattleRoll, "baseType">) => RELIC_ROLLS.has(roll.baseType);
 
@@ -94,6 +98,7 @@ function RollSide({
   rolled,
   editable,
   busy,
+  tone,
   onRoll,
   onHold,
 }: {
@@ -103,6 +108,7 @@ function RollSide({
   rolled: BattleRoll[] | null;
   editable: boolean;
   busy: boolean;
+  tone: "primary" | "default";
   onRoll: () => void;
   onHold: (state: HoldState) => void;
 }) {
@@ -127,7 +133,7 @@ function RollSide({
           disabled={busy}
           onFire={onRoll}
           onHold={onHold}
-          className={buttonClass("primary", "lg", styles.mainBtn)}
+          className={buttonClass(tone, "lg", styles.mainBtn)}
           hint={false}
         >
           <IconBolt size={17} aria-hidden="true" /> Roll
@@ -332,6 +338,8 @@ export function BattleCenter({
   useEffect(() => {
     setHandledDecisions(handled ? handled.split("|") : []);
   }, [handled, setHandledDecisions]);
+  // One gold button: the battle's own next step is it only when nothing else waits for an answer. Look only.
+  const stepTone = useDomPresence(ANSWER_WAITS) || handled ? "default" : "primary";
   const attacker = view.attacker?.faction ?? "";
   const defender = view.defender?.faction ?? "";
   // Salwa jeszcze leci: żadnych akcji kolejnego kroku (nie zdradzają wyniku przed kośćmi).
@@ -470,7 +478,7 @@ export function BattleCenter({
               disabled={busy}
               onFire={onAfb}
               onHold={(s) => onHold(s)}
-              className={buttonClass("primary", "lg", styles.mainBtn)}
+              className={buttonClass(stepTone, "lg", styles.mainBtn)}
             >
               <IconTargetArrow size={17} aria-hidden="true" /> Fire barrage
             </HoldRollButton>
@@ -522,6 +530,7 @@ export function BattleCenter({
           load={view.retreatLoad?.faction === retreater ? view.retreatLoad : null}
           options={retreatOptions}
           busy={busy}
+          tone={stepTone}
           systemLabel={systemLabel}
           onRetreat={onRetreat}
         />
@@ -551,6 +560,7 @@ export function BattleCenter({
                   rolled={view.sideRolls?.[side.faction] ?? null}
                   editable={rollEditable(side.faction)}
                   busy={busy}
+                  tone={stepTone}
                   onRoll={() => onRoll(side.faction)}
                   onHold={(state) => onHold(state, side.faction)}
                 />
@@ -613,7 +623,7 @@ export function BattleCenter({
             </button>
             <button
               type="button"
-              className={buttonClass("primary", "lg", styles.mainBtn)}
+              className={buttonClass(stepTone, "lg", styles.mainBtn)}
               disabled={busy || !ready}
               onClick={onConfirmAssign}
             >

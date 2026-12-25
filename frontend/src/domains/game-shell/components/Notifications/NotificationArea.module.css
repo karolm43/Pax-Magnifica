@@ -13,3 +13,11 @@
   width: min(560px, calc(100vw / var(--ui-scale) - 32px));
   pointer-events: none;
 }
+
+/* The strategy pick has its heading and "See the map" in that place: under them. At 1920x1080 there are 47px down to the cards,
+   so a notice is lower and wider here: one line instead of two. */
+:global(html[data-game-screen="board"]:has(section[aria-label="Strategy phase"])) .area {
+  --notice-pad: 7px;
+  top: calc(var(--map-viewport-top, 114px) + 74px);
+  width: min(960px, calc(var(--vw-ui) - 2 * (var(--rc) + var(--edge) + 20px)));
+}

@@ -144,6 +144,34 @@ describe("a reaction with cards to play", () => {
     expect(post.pause.mock.calls).toEqual([["pass", "p1"]]);
   });
 
+  it("the cards keep their places: Skip moves only the mark (T-0909)", () => {
+    render(panel());
+    const cards = () =>
+      within(screen.getByRole("group", { name: "Cards you can play" }))
+        .getAllByRole("button")
+        .map((c) => [c.textContent, c.getAttribute("aria-pressed")]);
+    expect(cards()).toEqual([["Direct Hit", "true"], ["Sabotage", "false"]]);
+    fireEvent.click(button("Skip"));
+    expect(cards()).toEqual([["Direct Hit", "false"], ["Sabotage", "true"]]);
+  });
+
+  it("more time changes no text of the heading but the limit; its note has room from the start (T-0909)", () => {
+    const view = render(panel());
+    expect(screen.getByText(", extended")).not.toBeVisible();
+    state.current.reactionPause = pause({ pauseSeconds: 20, extensions: 1 });
+    view.rerender(panel());
+    expect(screen.getByText(", extended")).toBeVisible();
+    expect(reaction()).toHaveTextContent("Reaction window - up to 20 s, extended");
+  });
+
+  it("the Tab key reaches the buttons before \"Don't ask me...\", as they are drawn (T-0909)", () => {
+    render(panel());
+    const menu = screen.getByText("Don't ask me...");
+    for (const name of ["+10s", "Pass", "Skip", "Play Direct Hit"]) {
+      expect(button(name).compareDocumentPosition(menu)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    }
+  });
+
   it("a refused Pass can be sent again", async () => {
     post.pause.mockResolvedValueOnce(false);
     render(panel());
@@ -206,7 +234,7 @@ describe("a player without a card, and a seat that is not asked", () => {
     render(panel());
     expect(reaction()).toHaveTextContent("p2 moved ships into Arinam.");
     expect(reaction()).toHaveTextContent("You have nothing to play.");
-    expect(reaction()).toHaveTextContent("Someone asked for more time.");
+    expect(screen.getByText("Time extended.")).toBeVisible();
     fireEvent.click(button("Pass"));
     fireEvent.click(button("+10s"));
     expect(post.pause.mock.calls).toEqual([["pass", "p1"], ["wait", "p1"]]);

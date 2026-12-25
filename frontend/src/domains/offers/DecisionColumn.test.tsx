@@ -8,8 +8,9 @@ import { StrategyCardTable } from "@/domains/game-shell/components/StrategyCardT
 import { GameSetupOverlay } from "@/domains/setup/GameSetupOverlay";
 import { AppModal } from "@/shared/ui/AppModal";
 import { DecisionFrame } from "@/shared/ui/DecisionFrame";
-import { DecisionRank } from "@/shared/ui/DecisionFrame/decisionRows";
-import { DecisionColumn, MANDATORY_RANK, TRADE_RANK } from "./DecisionColumn";
+import { DecisionRank, MANDATORY_RANK, TRADE_RANK } from "@/shared/ui/DecisionFrame/decisionRows";
+import { buttonClass } from "@/ds";
+import { DecisionColumn } from "./DecisionColumn";
 
 /** Game the strategy table / Game setup read (T-0496); outside those tests nothing is open. */
 const game: { phase: string; setup: GameSetup | null } = { phase: "action", setup: null };
@@ -154,6 +155,18 @@ describe("DecisionColumn (DecisionCenter layout)", () => {
     view.unmount();
     render(<Three reaction={false} />);
     expect(open()).toEqual(["Confirm"]);
+  });
+
+  it("gold only on what the game waits for: not on a trade offer or a card one may also use (T-0909)", () => {
+    render(<Three />);
+    const gold = (name: RegExp) => screen.getByRole("button", { name }).className.includes(buttonClass("primary", "sm"));
+    expect(gold(/^Play Sabotage/)).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Show details: Magen" }));
+    expect(gold(/^Confirm/)).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Show details: Trade" }));
+    expect(gold(/^Open the table/)).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Show details: Hero" }));
+    expect(gold(/^Use hero/)).toBe(false);
   });
 
   it("a reaction that arrives folds the row the player had open", async () => {

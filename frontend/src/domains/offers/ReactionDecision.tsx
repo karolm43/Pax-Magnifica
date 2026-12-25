@@ -2,7 +2,9 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useGameState } from "@/api/useGameState";
 import { postHeld, postReactionPause, postTakeBack, useActionCardPlayability } from "@/api/useActionCard";
 import { usePromissoryPlayability } from "@/api/useFactionComponents";
+import { cardPicture } from "@/domains/game-shell/components/ActivityPanel/cardPicture";
 import { Named, type NamedKind } from "@/domains/game-shell/components/ActivityPanel/Named";
+import { PlayerNames } from "@/domains/game-shell/components/ActivityPanel/PlayerNames";
 import {
   reactionPlayables,
   useDismissedReactionKeys,
@@ -28,6 +30,7 @@ import { getActionCard } from "@/entities/lookup/actionCards";
 import { getPromissoryNoteData } from "@/entities/lookup/promissoryNotes";
 import { getStrategyCardByInitiative } from "@/entities/lookup/strategyCards";
 import { useFactionColors } from "@/hooks/useFactionColors";
+import { RulesText } from "@/domains/player/components/PlayerTab/board/RulesText";
 import { DecisionFrame } from "@/shared/ui/DecisionFrame";
 import { PlayerTag } from "@/shared/ui/PlayerTag";
 import { useAppStore } from "@/state/appStore";
@@ -300,8 +303,8 @@ export function ReactionDecision({
             window={pauseWindow}
             happened={
               <>
-                {pause.reopened && <span>{reopenedLine(pause.reopenedAfter, resolvers)}</span>}
-                <PauseStory pause={pause} />
+                {pause.reopened && <span><PlayerNames text={reopenedLine(pause.reopenedAfter, resolvers)} /></span>}
+                {pause.reopened ? <span className={styles.known}><PauseStory pause={pause} /></span> : <PauseStory pause={pause} />}
               </>
             }
             passLine={windowPassLine(`${pause.event}/${pause.moment ?? ""}`, false, pause.facts)}
@@ -318,7 +321,7 @@ export function ReactionDecision({
       )}
       {waiting && !keeps && (
         <Reaction label="Your waiting card">
-          <Quiet line={<><b>{waiting.name}</b> waits for its turn.</>}>
+          <Quiet line={<span><b>{waiting.name}</b> waits for its turn.</span>}>
             <TakeBack viewer={id} />
           </Quiet>
           {later.length > 0 && (
@@ -343,6 +346,18 @@ function Reaction({ label, children }: { label: string; children: ReactNode }) {
       {children}
     </div>
   );
+}
+
+/** Always in the text, unseen until somebody asks: a window that gets longer wraps nothing. */
+function Extended({ window: w, children }: { window: TimedWindow; children: string }) {
+  if (w.longest === null) return null;
+  return <span title="Someone asked for more time." style={{ visibility: w.extensions > 0 ? "visible" : "hidden" }}>{children}</span>;
+}
+
+/** The small picture of the open card; a missing file leaves no gap. */
+function Picture({ src }: { src: string }) {
+  const [missing, setMissing] = useState(false);
+  return missing ? null : <img src={src} alt="" onError={() => setMissing(true)} />;
 }
 
 /** A small row: something runs, but there is no card to open. */
@@ -390,7 +405,6 @@ function WindowDecision({
       Pass
     </button>
   );
-  const extended = w.extensions > 0 && <small>Someone asked for more time.</small>;
 
   if (!w.deciding) {
     return (
@@ -398,8 +412,10 @@ function WindowDecision({
         line={
           <>
             {happened}
-            <span>{w.canPass ? "You have nothing to play." : "You've passed. The window will close on its own."}</span>
-            {extended}
+            <span>
+              {w.canPass ? "You have nothing to play." : "You've passed. The window will close on its own."}
+              <Extended window={w}> Time extended.</Extended>
+            </span>
           </>
         }
       >
@@ -412,65 +428,78 @@ function WindowDecision({
   const limit = w.longest !== null && (
     <span title="The window closes by itself at a hidden moment."> - up to {w.longest} s</span>
   );
+  const heading = <>{kind}{limit}<Extended window={w}>, extended</Extended></>;
   if (waiting) {
     return (
       <DecisionFrame
         ariaLabel={`${kind}: ${waiting.name}`}
-        kind={<>{kind}{limit}</>}
-        tone="window"
+        kind={heading}
         pinned
         shortcuts={false}
-        subtitle={<span className={styles.lines}>{happened}</span>}
-        title={`Your ${waiting.name} is next`}
+        title={<span className={styles.lines}>{happened}</span>}
         actions={<>{moreTime}{takeBack}</>}
         onUse={onPass}
         useLabel="Keep"
       >
-        {extended}
+        <div className={styles.card}><h3>Your {waiting.name} is next</h3></div>
       </DecisionFrame>
     );
   }
 
   const { card, left } = open.pick(cards);
-  const others = cards.filter((c) => c.key !== card?.key);
+  const cardKind = card && CARD_KIND[card.kind](card);
+  const picture = card && cardKind && cardPicture(cardKind, card.id);
   return (
     <DecisionFrame
       ariaLabel={`${kind}: ${card?.name ?? "your answer"}`}
-      kind={<>{kind}{limit}</>}
-      tone="window"
+      kind={heading}
       pinned
       // Enter / Esc would play or pass by accident in the middle of somebody else's turn.
       shortcuts={false}
-      subtitle={<span className={styles.lines}>{happened}</span>}
-      title={card ? <b><Named kind={CARD_KIND[card.kind](card)} id={card.id} name={card.name} /></b> : fromHand}
-      text={card?.text || undefined}
+      title={<span className={styles.lines}>{happened}</span>}
       actions={
         <>
-          <details className={styles.dontAsk}>
-            <summary>Don't ask me...</summary>
-            {quickPass}
-          </details>
           {moreTime}
           {pass}
         </>
       }
+      below={
+        <details className={styles.dontAsk}>
+          <summary>Don't ask me...</summary>
+          {quickPass}
+        </details>
+      }
+      steady={cards.length > 1}
       onSkip={card ? () => (left.length > 1 ? open.skip(card.key) : onPass()) : undefined}
       skipLabel="Skip"
       onUse={card?.onPlay}
       useLabel={card?.label}
     >
-      {others.length > 0 && (
-        <p className={styles.others}>
-          You can also play:
-          {others.map((c) => (
-            <button key={c.key} type="button" className={buttonClass("subtle", "xs")} onClick={() => open.openCard(c.key)}>
+      {cards.length > 1 && (
+        <div className={styles.cards} role="group" aria-label="Cards you can play">
+          {cards.map((c) => (
+            <button
+              key={c.key}
+              type="button"
+              aria-pressed={c.key === card?.key}
+              data-skipped={!left.includes(c) || undefined}
+              onClick={() => open.openCard(c.key)}
+            >
               {c.name}
             </button>
           ))}
-        </p>
+        </div>
       )}
-      <small>{passLine}</small>
-      {extended}
+      {card && cardKind ? (
+        <div className={styles.card} data-several={cards.length > 1 || undefined}>
+          {picture && <Picture key={picture} src={picture} />}
+          <h3><Named kind={cardKind} id={card.id} name={card.name} /></h3>
+          <RulesText text={card.text ?? ""} className={styles.cardText} />
+        </div>
+      ) : (
+        <p className={styles.pass}>{fromHand}</p>
+      )}
+      <p className={styles.pass}>{passLine}</p>
     </DecisionFrame>
   );
 }
@@ -507,7 +536,7 @@ function HeldStory({ held, mine }: { held: HeldPlayData; mine: boolean }) {
     <>
       <span>
         {at >= 0 ? (
-          <>{story.slice(0, at)}{card}{story.slice(at + held.cardName.length)}</>
+          <><PlayerNames text={story.slice(0, at)} />{card}<PlayerNames text={story.slice(at + held.cardName.length)} /></>
         ) : (
           <>{mine ? "You play" : "Played"}: {card}</>
         )}
@@ -541,7 +570,7 @@ function PauseStory({ pause }: { pause: ReactionPauseData }) {
     );
   }
   if (pause.facts) {
-    return <span>{windowStory(`${pause.event}/${pause.moment ?? ""}`, pause.facts, pause.label, resolvers)}</span>;
+    return <span><PlayerNames text={windowStory(`${pause.event}/${pause.moment ?? ""}`, pause.facts, pause.label, resolvers)} /></span>;
   }
   return (
     <span>

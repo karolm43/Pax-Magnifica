@@ -1,16 +1,17 @@
-/* Znacznik gracza w linii: ikona frakcji w obwódce koloru gracza + nazwa w tym kolorze. */
+/* Znacznik gracza w linii: ikona frakcji w obwódce koloru gracza + nazwa w tym kolorze.
+   In a sentence the coloured name is enough: a container sets `--player-emblem: none; --player-align: baseline`. */
 .tag {
   display: inline-flex;
   align-items: center;
   gap: 5px;
   max-width: 100%;
-  vertical-align: middle;
+  vertical-align: var(--player-align, middle);
   text-transform: none;
   letter-spacing: normal;
 }
 
 .icon {
-  display: grid;
+  display: var(--player-emblem, grid);
   place-items: center;
   flex: none;
   border-radius: 50%;

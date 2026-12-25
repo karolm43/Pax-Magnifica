@@ -99,6 +99,39 @@ describe("Activity folding to the edge", () => {
   });
 });
 
+describe("Activity in one look (T-0909)", () => {
+  const line = (activity: Partial<Activity>) => {
+    harness.feed.entries = [entry(1, activity)];
+    const { unmount } = render(<Log busy={false} />);
+    const shown = screen.getByRole("log").firstElementChild as HTMLElement;
+    const emblem = shown.querySelector("img[alt]:not([title] img)")?.getAttribute("src") ?? null;
+    const quiet = shown.hasAttribute("data-quiet");
+    unmount();
+    return { emblem, quiet };
+  };
+
+  it("the emblem is the player who acted; for a note, the player it is about", () => {
+    const sol = line({}).emblem;
+    const hacan = line({ actor_id: "p2" }).emblem;
+    expect(sol).toMatch(/sol/i);
+    expect(hacan).toMatch(/hacan/i);
+    const note = (...players: (string | null)[]) =>
+      line({ action: "update", facts: players.map((player_id) => fact("action_card_discarded", { value: "dh1", player_id })) }).emblem;
+    expect(note("p2")).toBe(hacan); // in the turn of p1
+    expect(note("p1", "p2")).toBeNull();
+    expect(note(null)).toBeNull();
+  });
+
+  it("passes are quiet, a used secondary and an entry with news are not", () => {
+    const secondary = { kind: "strategy", action: "strategy.secondary", subject: "5" } as const;
+    expect(line({ ...secondary, detail: "pass" }).quiet).toBe(true);
+    expect(line({ ...secondary, detail: "exec" }).quiet).toBe(false);
+    expect(line({ kind: "tactical", action: "tactical.end", subject: null, detail: null }).quiet).toBe(true);
+    const news = [fact("relic", { value: "shard" })];
+    expect(line({ kind: "tactical", action: "tactical.end", subject: null, detail: null, facts: news }).quiet).toBe(false);
+  });
+});
+
 describe("Activity beside the map (T-0926)", () => {
   const newsLines = () => {
     const block = screen.getByRole("log").firstElementChild;

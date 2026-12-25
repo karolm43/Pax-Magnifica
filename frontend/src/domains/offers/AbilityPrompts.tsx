@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { IconChevronDown, IconChevronUp, IconX } from "@tabler/icons-react";
 import { playUi } from "@/shared/audio/uiSounds";
 import { DecisionFrame } from "@/shared/ui/DecisionFrame";
-import { DecisionRank } from "@/shared/ui/DecisionFrame/decisionRows";
+import { DecisionRank, MANDATORY_RANK, OFFER_RANK, TRADE_RANK } from "@/shared/ui/DecisionFrame/decisionRows";
 import { fetchJson } from "@/api/fetchJson";
 import { useActivityFeed } from "@/api/useBoardEditor";
 import { useGameState } from "@/api/useGameState";
@@ -17,7 +17,7 @@ import { ActionCardPlayModal } from "@/domains/game-shell/components/TurnControl
 import { canActAs, useNetworkMe } from "@/domains/network/useNetworkMe";
 import { useIsSpectator } from "@/domains/network/useIsSpectator";
 import { HandReactionRows, type HandPlay } from "./HandReactionPrompts";
-import { DecisionColumn, MANDATORY_RANK, OFFER_RANK, TRADE_RANK } from "./DecisionColumn";
+import { DecisionColumn } from "./DecisionColumn";
 import { ReactionDecision, useReactionWindows } from "./ReactionDecision";
 import { TransactionOfferPrompt, tradingTableRows } from "./TransactionOfferPrompt";
 import { humanHandOwners } from "./handReactions";

@@ -105,7 +105,6 @@ export function HandReactionRows({
               key={r.key}
               ariaLabel={`Window open now: ${name}`}
               hint="This window closes when the game moves on - play the card before the next step"
-              tone="window"
               kind={
                 <>
                   Window open now · {kind}

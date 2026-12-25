@@ -1,4 +1,5 @@
-/* The one notice (plain look; the design is T-0909). It hugs its text and wraps at the column's width. */
+/* The one notice: a line of Activity that comes by at the top. The quiet ground of Activity, opaque because it lies over scenes, and no strong edge, because it
+   only tells; what asks stands on the plate of the Decisions panel. It hugs its text and wraps at the column's width. */
 .notice {
   display: flex;
   align-items: center;
@@ -6,61 +7,87 @@
   width: fit-content;
   max-width: 100%;
   box-sizing: border-box;
-  padding: 8px 14px;
-  border: 1px solid var(--ds-h28);
-  border-radius: var(--ds-radius-md);
+  padding: var(--notice-pad, 10px) 18px;
+  border: 1px solid var(--ds-h14);
+  border-radius: 10px;
   background: var(--ds-ground);
-  color: var(--ds-ink-hi);
-  font-size: var(--ds-fz-sm);
-  line-height: 1.4;
-  box-shadow: var(--ds-shadow-lg);
+  color: var(--ds-ink);
+  font: 400 15px/1.45 var(--ds-font-text);
+  box-shadow: var(--ds-shadow-md);
   pointer-events: auto;
+  animation: come var(--ds-dur-enter) var(--ds-ease-out);
 }
 
+.notice:focus-visible {
+  outline: var(--ds-focus-ring);
+  outline-offset: var(--ds-focus-gap);
+}
+
+/* A refused action keeps its warning edge. */
 .notice[data-kind="error"] {
-  border-color: rgb(var(--ds-sig-danger) / 0.9);
+  border-color: rgb(var(--ds-sig-danger) / 0.7);
+}
+
+.notice:has(.picture) {
+  padding-left: 10px;
 }
 
 .picture {
   flex: none;
-  width: 34px;
-  height: 44px;
+  width: 36px;
+  height: 48px;
   border-radius: 4px;
   object-fit: cover;
 }
 
 .text {
-  display: flex;
-  flex-direction: column;
+  --player-emblem: none;
+  --player-align: baseline;
+  display: grid;
   gap: 2px;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .text small {
-  font-size: var(--text-data);
+  font-size: 13px;
   color: var(--ds-ink-lo);
 }
 
 .title {
-  font-family: var(--ds-font-display);
+  font-weight: 600;
+  color: var(--ds-ink-hi);
 }
 
 .close {
   flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+  display: grid;
+  place-items: center;
   width: 28px;
   height: 28px;
+  margin-right: -8px;
   padding: 0;
   border: 0;
-  border-radius: var(--ds-radius-md);
-  background: transparent;
+  border-radius: 6px;
+  background: none;
   color: var(--ds-ink-lo);
   cursor: pointer;
 }
 
 .close:hover {
   color: var(--ds-ink-hi);
-  background: var(--ds-h14);
+  background: var(--ds-h10);
+}
+
+@keyframes come {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notice {
+    animation: none;
+  }
 }

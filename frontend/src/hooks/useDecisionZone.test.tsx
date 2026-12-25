@@ -67,6 +67,18 @@ describe("useDomPresence", () => {
     expect(result.current).toBe(false);
   });
 
+  it.each(["data-reaction-window", "data-row"])("sees %s change on an element that stays (T-0909)", async (name) => {
+    const frame = document.body.appendChild(document.createElement("section"));
+    const { result } = renderHook(() => useDomPresence(`[${name}="awaited"]`));
+    for (const value of ["awaited", ""]) {
+      await act(() => {
+        frame.setAttribute(name, value);
+        return Promise.resolve();
+      });
+      expect(result.current).toBe(value === "awaited");
+    }
+  });
+
   it("śledzi zmianę samych flag selektora (data-collapsed / data-tutorial-id, T-0520 attempt 2)", async () => {
     // The strategy slot's selector keys on three attributes of the table root. Collapsing the
     // table (or moving its tutorial id) changes ONLY those attributes - no node is mounted or

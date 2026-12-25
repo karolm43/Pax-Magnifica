@@ -53,8 +53,6 @@ export type DecisionFrameProps = {
   kind?: ReactNode;
   /** Ikona przed nagłówkiem (np. błyskawica „Available now”, klepsydra okna reakcji). */
   icon?: ReactNode;
-  /** Ton ramy: `window` = okno reakcji mija (bursztyn, puls), `closed` = okno minęło (przygaszona). */
-  tone?: "window" | "closed";
   /** Wyróżniona linia pod nagłówkiem, przed tekstem (np. fraza okna „At the start of combat”). */
   subtitle?: ReactNode;
   /** Tooltip całej ramy. */
@@ -89,6 +87,10 @@ export type DecisionFrameProps = {
   neverAskHint?: string;
   /** Quiet buttons of the footer, before Skip and the main action. */
   actions?: ReactNode;
+  /** Under the buttons of the footer, on a line of its own. */
+  below?: ReactNode;
+  /** The main button fills its row: another label moves no button. */
+  steady?: boolean;
   /** Dodatkowy przycisk w stopce (np. Unlock), przed akcją główną. */
   secondary?: { label: string; onClick: () => void };
   busy?: boolean;
@@ -118,7 +120,6 @@ export function DecisionFrame({
   ariaLabel,
   kind,
   icon,
-  tone,
   subtitle,
   hint,
   ownerId,
@@ -139,6 +140,8 @@ export function DecisionFrame({
   onNeverAsk,
   neverAskHint = "Skip and stop offering this ability. Undo in Reactions on the action panel.",
   actions,
+  below,
+  steady = false,
   secondary,
   busy = false,
   embedded = false,
@@ -213,8 +216,8 @@ export function DecisionFrame({
     return (
       <section
         className={styles.frame}
+        data-row={row ? (row.awaited ? "awaited" : "") : undefined}
         data-collapsed
-        data-tone={tone}
         title={hint}
         {...DECISION_ZONE}
         role="group"
@@ -244,7 +247,7 @@ export function DecisionFrame({
             </button>
           }
         />
-        {summary && <p className={styles.summary}>{summary}</p>}
+        {summary && !row && <p className={styles.summary}>{summary}</p>}
         {warnings.map((warning) => (
           <p key={warning} className={styles.warn}>
             {warning}
@@ -256,8 +259,8 @@ export function DecisionFrame({
   return (
     <section
       className={styles.frame}
+      data-row={row ? (row.awaited ? "awaited" : "") : undefined}
       data-embedded={embedded || undefined}
-      data-tone={tone}
       title={hint}
       // Strefa decyzji (U3): dymki mapy, dok ręki i baner reakcji jej nie zasłaniają.
       {...DECISION_ZONE}
@@ -350,7 +353,7 @@ export function DecisionFrame({
       <RecentActivity />
 
       {hasActions && (
-        <footer className={styles.actions}>
+        <footer className={styles.actions} data-steady={steady || undefined}>
           {mapPickActive && (
             <button
               type="button"
@@ -384,10 +387,11 @@ export function DecisionFrame({
             </button>
           )}
           {onUse && (
-            <button type="button" className={buttonClass("primary", "sm", styles.useWide)} disabled={!canUse || busy} onClick={onUse}>
+            <button type="button" className={buttonClass(row?.awaited === false ? "default" : "primary", "sm", styles.useWide)} disabled={!canUse || busy} onClick={onUse}>
               <span className={styles.useLabel}>{useLabel}</span> {shortcuts && <kbd>Enter</kbd>}
             </button>
           )}
+          {below}
         </footer>
       )}
     </section>

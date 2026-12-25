@@ -1,5 +1,19 @@
+/* A name from the game reads the same in Activity, the notice and the Decisions panel: bright, upright, underlined under the pointer. */
+.named,
+.unknown {
+  font-style: normal;
+  color: var(--ds-ink-hi);
+}
+
 .named {
   cursor: help;
+  text-decoration: underline dotted transparent;
+  text-underline-offset: 3px;
+}
+
+.named:hover,
+.named:focus-visible {
+  text-decoration-color: var(--ds-ink-lo);
 }
 
 .hint {
