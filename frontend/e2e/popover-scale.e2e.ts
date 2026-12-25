@@ -283,6 +283,85 @@ test("help popovers sit next to their button at UI scales 0.85 / 1 / 1.25", asyn
 
 });
 
+// T-0926: an information card never covers the token whose pointer opened it, at the 2560x1440
+// auto scale (1.083). The pointer rests on the upper, middle and lower part of an Ingress token
+// for 3 s: the map lines start once (one enter, no leave), the card opens once above the token
+// and stays; a card that only informs does not take the pointer from the token.
+test("an Ingress token keeps its card above it at 2560x1440 (scale 1.083)", async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.setViewportSize({ width: 2560, height: 1440 });
+  await page.addInitScript(() => {
+    const raw = localStorage.getItem("ti4_settings");
+    const current = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+    localStorage.setItem(
+      "ti4_settings",
+      JSON.stringify({ ...current, adminFastMode: true, skipPhases: true, uiScale: 1 }),
+    );
+    localStorage.setItem("tutorial:tips-off", "1");
+  });
+  await createScenario(page);
+  const stateResponse = await page.request.get("/bot/state");
+  const body = (await stateResponse.json()) as {
+    state: { systems: Record<string, Record<string, unknown>> };
+  };
+  body.state.systems["102"].ingress_token = true;
+  const saved = await page.request.put("/bot/state", { data: body.state });
+  expect(saved.ok(), await saved.text()).toBe(true);
+
+  const tableReady = page.waitForResponse(
+    (response) => response.url().endsWith("/web-data") && response.ok(),
+    { timeout: 90_000 },
+  );
+  await page.goto("/game", { waitUntil: "domcontentloaded" });
+  await tableReady;
+  await dismissStartOverlays(page);
+  const token = page.getByRole("button", { name: "Ingress" }).first();
+  await expect(token).toBeVisible({ timeout: 30_000 });
+  const scale = await page.evaluate(() =>
+    Number.parseFloat(document.documentElement.style.zoom || getComputedStyle(document.documentElement).zoom),
+  );
+  expect(scale, "the 2560x1440 automatic UI scale").toBeCloseTo(1.0833, 2);
+
+  await token.evaluate((el) => {
+    const counts = { enter: 0, leave: 0 };
+    (window as unknown as { __ingressCounts: typeof counts }).__ingressCounts = counts;
+    el.addEventListener("mouseenter", () => {
+      counts.enter += 1;
+    });
+    el.addEventListener("mouseleave", () => {
+      counts.leave += 1;
+    });
+  });
+
+  const tokenBox = await token.boundingBox();
+  expect(tokenBox).not.toBeNull();
+  const cx = tokenBox!.x + tokenBox!.width / 2;
+  for (const fraction of [0.25, 0.5, 0.75]) {
+    await page.mouse.move(cx, tokenBox!.y + tokenBox!.height * fraction);
+    await page.waitForTimeout(1000);
+  }
+
+  const card = page
+    .locator("#ds-portal-root [data-open]")
+    .filter({ hasText: "A tear leading into the Fracture" })
+    .last();
+  await expect(card).toBeVisible({ timeout: 5_000 });
+  const cardBox = await settledBox(card);
+  expect(cardBox.y + cardBox.height, "the card stands above the token").toBeLessThanOrEqual(
+    tokenBox!.y + 0.5,
+  );
+  expect(Math.abs(cardBox.x + cardBox.width / 2 - cx), "the card is centred on the token").toBeLessThan(3);
+  const counts = await page.evaluate(
+    () => (window as unknown as { __ingressCounts: { enter: number; leave: number } }).__ingressCounts,
+  );
+  expect(counts, "the pointer started on the token once and never left it").toEqual({ enter: 1, leave: 0 });
+  const under = await page.evaluate(([x, y]) => {
+    const el = document.elementFromPoint(x, y);
+    return { inCard: !!el?.closest("#ds-portal-root"), aria: el?.closest('[role="button"]')?.getAttribute("aria-label") };
+  }, [cx, tokenBox!.y + tokenBox!.height / 2]);
+  expect(under, "the card does not cover the token").toEqual({ inCard: false, aria: "Ingress" });
+});
+
 test("portal roots add no scroll height; popover on a scrolled page", async ({ page }) => {
   test.setTimeout(240_000);
   await page.setViewportSize({ width: 3440, height: 1080 });

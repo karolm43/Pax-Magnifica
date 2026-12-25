@@ -309,6 +309,37 @@ def _note_position(state: GameState, context: Mapping[str, Any]) -> str | None:
     return None
 
 
+def note_visible_use(
+    state: GameState,
+    pid: str,
+    component: str | None,
+    *,
+    before: str,
+    noted: int,
+    context: Mapping[str, Any] | None = None,
+) -> None:
+    """The ONE rule for a visible ability use to leave an ``ability_used`` note (RULES.md 54.8).
+
+    Shared by ``_run_visible`` and accepted offers: nothing is noted when the hook left the
+    state unchanged (a ``"Do not use"`` answer, a lapsed offer), and no generic note is added
+    when the hook wrote its own richer note for this component during the call - whoever it
+    named (a decision's effect may belong to the decider, e.g. Deepgloom Scheming or a toll).
+    """
+    if not component or state.model_dump_json() == before:
+        return
+    own = any(
+        int(entry.get("seq") or 0) > noted
+        and entry.get("component") == component
+        and not entry.get("lapsed")
+        for entry in state.ability_notes
+    )
+    if own:
+        return
+    ability_notes.note(
+        state, pid, component, position=_note_position(state, context or {})
+    )
+
+
 def _run_visible(state: GameState, pid: str, hook: Hook, context: dict[str, Any]) -> Any:
     """Uruchamia hook bez pytania gracza i zostawia ślad w feedzie, gdy coś zmienił (RULES.md 54.8).
 
@@ -319,7 +350,7 @@ def _run_visible(state: GameState, pid: str, hook: Hook, context: dict[str, Any]
 
     A hook may write a RICHER note of its own (the planet, a detail) - then the generic note would
     be a second line for one use. The generic note is therefore added only when the hook wrote no
-    note for this player and this component during its call (RULES.md 64.5).
+    note for this component during its call (RULES.md 64.5); see :func:`note_visible_use`.
     """
     if hook.covers is None:
         with _resolving(hook, pid), spend_forms.answer_scope(pid, context):
@@ -328,16 +359,9 @@ def _run_visible(state: GameState, pid: str, hook: Hook, context: dict[str, Any]
     noted = state.ability_note_seq
     with _resolving(hook, pid), spend_forms.answer_scope(pid, context):
         outcome = hook.fn(state, pid, context)
-    if state.model_dump_json() != before:
-        own = any(
-            int(entry.get("seq") or 0) > noted
-            and entry.get("player") == pid
-            and entry.get("component") == hook.covers
-            and not entry.get("lapsed")  # a dropped mandatory offer is not this ability's note
-            for entry in state.ability_notes
-        )
-        if not own:
-            ability_notes.note(state, pid, hook.covers, position=_note_position(state, context))
+    note_visible_use(
+        state, pid, hook.covers, before=before, noted=noted, context=context
+    )
     return outcome
 
 
@@ -853,8 +877,14 @@ def _mandatory_lapse_reason(
     return None if _offer_has_answer(state, registry, offer) else LAPSE_NO_ANSWER
 
 
-def _lapsed_component(offer: PendingOffer) -> str:
-    """Component key of a dropped offer - the Activity fact's ``value``."""
+def offer_component(offer: PendingOffer) -> str | None:
+    """Component key of an offer for a use note, or ``None`` when it names no component.
+
+    A deal (RULES.md 54.15) names its requested component's ``source``; an event hook names the
+    component it covers (or its source when the hook only decides a component's follow-up).
+    A hook without a component key writes no generic use note; a lapse still falls back to the
+    offer's label at its own call sites.
+    """
     terms = offer.ctx.get(cooperative.DEAL)
     if isinstance(terms, dict) and terms.get("source"):
         return str(terms["source"])
@@ -862,7 +892,7 @@ def _lapsed_component(offer: PendingOffer) -> str:
         None if offer.hook_seq == cooperative.COMPONENT_HOOK
         else rules_hooks.hook_by_id_or_seq(offer.hook_id, offer.hook_seq)
     )
-    return (rules_hooks.hook_component_key(hook) if hook is not None else None) or offer.label
+    return rules_hooks.hook_component_key(hook) if hook is not None else None
 
 
 def drop_unanswerable_offers(state: GameState) -> None:
@@ -900,7 +930,9 @@ def drop_unanswerable_offers(state: GameState) -> None:
             kept.append(offer)
         else:
             dropped.append(offer.player_id)
-            ability_notes.lapsed(state, offer.player_id, _lapsed_component(offer), reason)
+            ability_notes.lapsed(
+                state, offer.player_id, offer_component(offer) or offer.label, reason
+            )
     if not dropped:
         return
     state.pending_offers = kept
@@ -1184,7 +1216,9 @@ def _drop_stale_offers(state: GameState, resolved: PendingOffer) -> None:
             if reason is None:
                 kept.append(other)
             else:
-                ability_notes.lapsed(state, other.player_id, _lapsed_component(other), reason)
+                ability_notes.lapsed(
+                    state, other.player_id, offer_component(other) or other.label, reason
+                )
         else:
             hook = rules_hooks.hook_by_id_or_seq(other.hook_id, other.hook_seq)
             if (
@@ -1224,7 +1258,9 @@ def accept_offer(
         # this keeps the raw core call safe.
         reason = _mandatory_lapse_reason(work, rules_hooks.bound_registry(), offer)
         if reason is not None:
-            ability_notes.lapsed(work, offer.player_id, _lapsed_component(offer), reason)
+            ability_notes.lapsed(
+                work, offer.player_id, offer_component(offer) or offer.label, reason
+            )
             _advance_window(work, player_id)
             return work
     hook = rules_hooks.hook_by_id_or_seq(offer.hook_id, offer.hook_seq)
@@ -1238,8 +1274,13 @@ def accept_offer(
     )
     cleaned = offer_inputs.validate_params(inputs, dict(params or {}))
     context = {**offer.ctx, "decider": player_id, "params": cleaned, "accepted": True}
+    before = work.model_dump_json()
+    noted = work.ability_note_seq
     with _resolving(hook, owner), spend_forms.answer_scope(owner, context), _answering(player_id):
         hook.fn(work, owner, context)
+    note_visible_use(
+        work, owner, offer_component(offer), before=before, noted=noted, context=context
+    )
     _drop_stale_offers(work, offer)
     _reopen_for_decliners(work, offer, player_id)
     _advance_window(work, player_id, resolved=True)

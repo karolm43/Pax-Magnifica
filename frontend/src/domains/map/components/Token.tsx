@@ -163,7 +163,7 @@ function TokenWithInfo({
   );
 
   return (
-    <SmoothPopover armed={armed} opened={opened} onChange={setOpened}>
+    <SmoothPopover armed={armed} opened={opened} onChange={setOpened} passThrough>
       <SmoothPopover.Target>
         <span
           role="button"

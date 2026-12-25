@@ -16,6 +16,7 @@ from src.core import (
     promissory_play,
     triggers,
 )
+from src.core.activity import derive_activity
 from src.core.game_events import GameEvent, Moment
 from src.core.game_state import (
     GameState,
@@ -350,6 +351,25 @@ def test_stymie_pusta_rezerwa_zeton_z_arkusza(registry: StaticDataRegistry) -> N
     placed = triggers.accept_offer(after, "p2", offer.id, {"pool": "fleet"})
     assert "p2" in placed.systems["103"].command_tokens
     assert placed.players["p2"].fleet_cc == fleet - 1
+
+
+def test_stymie_follow_up_leaves_no_use_note(registry: StaticDataRegistry) -> None:
+    """T-0926: the Stymie token-pool follow-up writes no generic ``ability_used`` sentence for
+    the offer label."""
+    state = _state()
+    _moved_into(state)
+    state.systems["102"].planet_units = {"industrex": {"p1": {"infantry": 1}}}
+    state.players["p1"].faction = "letnev"
+    state.players["p3"] = PlayerState(player_id="p3", color="red", faction="arborec")
+    state.players["p1"].private.promissory_notes = ["stymie"]
+    state.players["p2"].cc_reinf = 0
+    after, _ = promissory_play.play(state, registry, "p1", "stymie", {"system": "103"})
+    offer = next(o for o in after.pending_offers if o.player_id == "p2")
+    placed = triggers.accept_offer(after, "p2", offer.id, {"pool": "fleet"})
+    entry = derive_activity(f"offer:accept:{offer.id}", after, placed)
+    assert entry is not None
+    assert [f.value for f in entry.facts if f.type == "ability_used"] == []
+    assert [f.type for f in entry.facts] == ["cc", "system_token"]
 
 
 @ruling("F_arborec/letani-ospha/2")

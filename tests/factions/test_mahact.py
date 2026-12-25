@@ -37,6 +37,7 @@ from src.core import (
     turn_flow,
     unit_ops,
 )
+from src.core.activity import derive_activity
 from src.core.game_events import GameEvent, Moment
 from src.core.game_state import (
     ActiveCombat,
@@ -274,6 +275,27 @@ def test_edict_pusta_rezerwa_przeciwnik_wybiera_pule(registry: StaticDataRegistr
     done = _accept(after, "p2", "Edict", {"pool": "tactical"})
     assert done.players["p2"].tactical_cc == 0
     assert done.players["p1"].foreign_fleet_tokens == ["p2"]
+
+
+def test_edict_follow_up_leaves_one_use_note(registry: StaticDataRegistry) -> None:
+    """T-0926: the Edict follow-up writes only its own note (``abilities:edict``), never the
+    offer's label as a second ``ability_used`` sentence."""
+    state = _state(registry)
+    rival = state.players["p2"]
+    rival.cc_reinf, rival.tactical_cc, rival.fleet_cc, rival.strategic_cc = 0, 1, 3, 2
+    after = _won(state, "p1", "p2")
+    assert [n.get("component") for n in after.ability_notes] == ["abilities:edict"]
+    offer = _offers(after, "p2", "Edict")[0]
+    done = _accept(after, "p2", "Edict", {"pool": "tactical"})
+    entry = derive_activity(f"offer:accept:{offer.id}", after, done)
+    assert entry is not None
+    used = [(f.player_id, f.value, f.detail) for f in entry.facts if f.type == "ability_used"]
+    assert len(used) == 1
+    assert used[0][:2] == ("p1", "abilities:edict")
+    assert used[0][2] and "command token joins the fleet pool" in used[0][2]
+    assert [n.get("component") for n in done.ability_notes] == [
+        "abilities:edict", "abilities:edict",
+    ]
 
 
 @ruling("F_mahact/edict/4.1")

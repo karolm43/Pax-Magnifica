@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+import re
+
 import pytest
 from fastapi.testclient import TestClient
 
 from src.api.app import create_app
-from src.core import battle, damage, offers, triggers
+from src.core import battle, cooperative, damage, offers, rules_hooks, triggers
+from src.core.activity import derive_activity
+from src.core.components import ComponentCategory
 from src.core.event_store import EventStore
 from src.core.game_events import GameEvent, Moment
 from src.core.game_state import (
@@ -20,6 +24,7 @@ from src.core.game_state import (
     WindowType,
 )
 from src.core.registry import StaticDataRegistry
+from src.core.rules_hooks import HookSource
 from tests.test_battle import _grid as battle_grid
 from tests.test_battle import _state as battle_state
 
@@ -164,6 +169,88 @@ def test_assault_cannon_ofiara_z_jednym_typem_nie_ma_wyboru(registry: StaticData
     started = battle.start_combat(state, battle_grid(), registry)
     assert started.pending_offers == []
     assert started.systems["000"].space_units["p2"] == {"cruiser": 1, "fighter": 1}
+
+
+def test_assault_cannon_offer_leaves_exactly_one_use_note(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0926: accepting the combat-start offer writes one ``ability_used`` note (the owner's
+    Assault Cannon), not a second one for the victim who answered the offer."""
+    started = battle.start_combat(_ac_state(), battle_grid(), registry)
+    offer = _only_offer(started)
+    done = offers.accept(started, battle_grid(), registry, "p2", offer.id, {"ship": "cruiser"})
+    entry = derive_activity(f"offer:accept:{offer.id}", started, done)
+    assert entry is not None
+    used = [(f.player_id, f.value) for f in entry.facts if f.type == "ability_used"]
+    assert used == [("p1", "technologies:asc")]
+
+
+def test_a_lapsed_mandatory_offer_gets_no_use_note(registry: StaticDataRegistry) -> None:
+    """T-0926: the lapse note of a mandatory offer whose condition no longer holds is the only
+    fact - no ``ability_used`` note is added on top of it."""
+    state = battle_state({"p1": {"cruiser": 1}})
+    with rules_hooks.temporary_hooks():
+        rules_hooks.on_event(
+            GameEvent.TURN, Moment.END, HookSource(rules_hooks.SOURCE_AGENDA, "test_lapse"),
+            decide=True, condition=lambda _s, _p, _c: False, label="Lapse test",
+            inputs=lambda _s, _r, _p, _c: [{
+                "key": "x", "kind": "choice", "label": "X", "always": True,
+                "options": [{"id": "a", "value": "a", "label": "A"}],
+            }],
+        )(lambda *_a: None)
+        hook = next(h for h in rules_hooks.all_hooks() if h.label == "Lapse test")
+        offer = PendingOffer(
+            id="of-lapse", player_id="p1", event="turn", moment="end",
+            hook_seq=hook.seq, hook_id=hook.hook_id or None, label="Lapse test",
+            ctx={}, mandatory=True,
+        )
+        state.pending_offers = [offer]
+        done = offers.accept(state, battle_grid(), registry, "p1", offer.id, {})
+    entry = derive_activity(f"offer:accept:{offer.id}", state, done)
+    assert entry is not None
+    facts = [(f.type, f.value) for f in entry.facts if f.type in ("offer_lapsed", "ability_used")]
+    assert facts == [("offer_lapsed", "agendas:test_lapse")]
+
+
+_COMPONENT_KEY = re.compile(r"^[a-z_]+:[a-z0-9_-]+$")
+_KNOWN_CATEGORIES = {category.value for category in ComponentCategory}
+
+
+def _assert_component_key(value: str) -> None:
+    category, _, _ident = value.partition(":")
+    assert category in _KNOWN_CATEGORIES and _COMPONENT_KEY.match(value), value
+
+
+def test_offer_and_deal_components_are_component_keys(registry: StaticDataRegistry) -> None:
+    """T-0926 guard: every component an offer, deal or faction follow-up can take for its
+    note is a known component key (``category:id``), never the offer's sentence label."""
+    seen = 0
+    for hook in rules_hooks.all_hooks():
+        if not hook.decide:
+            continue
+        offer = PendingOffer(
+            id="guard", player_id="p1", event="guard", moment="when",
+            hook_seq=hook.seq, hook_id=hook.hook_id or None,
+            label=hook.label, ctx={},
+        )
+        key = triggers.offer_component(offer)
+        if key is not None:
+            _assert_component_key(key)
+            seen += 1
+        if hook.covers and cooperative.is_pull(hook.covers):
+            _assert_component_key(hook.covers)
+    for source in cooperative._PULL_COMPONENTS:
+        offer = PendingOffer(
+            id="guard-deal", player_id="p1", event="guard", moment="when",
+            hook_seq=cooperative.COMPONENT_HOOK, hook_id=None, label="guard",
+            ctx={cooperative.DEAL: {
+                "source": source, "owner": "p2", "requester": "p1",
+            }},
+        )
+        assert triggers.offer_component(offer) == source
+        _assert_component_key(source)
+        seen += 1
+    assert seen > 100
 
 
 # --- Magen Defense Grid: cel wybiera właściciel ------------------------------------------------

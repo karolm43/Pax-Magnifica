@@ -5,6 +5,7 @@ import type {
   ActivityKind,
   ActivityPlayer,
 } from "@/api/useBoardEditor";
+import type { ActivityFactType } from "@/entities/data/activity.gen";
 import { getExploration } from "@/entities/lookup/explorations";
 import {
   describeEffectScope,
@@ -46,15 +47,23 @@ export type ActivityContext = {
 
 export type DescribedFact = {
   key: string;
+  type: ActivityFactType;
   tone: "good" | "bad" | "info" | "card";
   text: ReactNode;
 };
+
+/** What ``describeFact`` returns before the caller stamps the fact type. */
+type RawDescribedFact = Omit<DescribedFact, "type">;
 
 export type Described = {
   /** Comma-separated rgb triplet (e.g. "239, 68, 68") used as `--ek`. */
   tone: string;
   headline: ReactNode;
   facts: DescribedFact[];
+  /** Keys of the facts the headline already says; the short Activity hides them. */
+  named: readonly string[];
+  /** The short Activity's lines: one line per explored planet (T-0926); `facts` keep every fact. */
+  short: DescribedFact[];
 };
 
 const KIND_TONE: Record<ActivityKind, string> = {
@@ -907,25 +916,31 @@ function explicitFactHeadline(fact: ActivityFact, a: Activity, ctx: ActivityCont
  * can phrase; failing that, the first fact that produced a feed line, reused
  * verbatim; failing that, the prettified first fact type. ``null`` only when the
  * entry carries no fact at all - the caller keeps "State updated" for that case.
+ * ``namedIndexes`` are the facts the headline already says.
  */
 function updateHeadline(
   a: Activity,
   ctx: ActivityContext,
   factLines: (ReactNode | null)[],
-): ReactNode | null {
+): { node: ReactNode; namedIndexes: number[] } | null {
   if (a.facts.length === 0) return null;
   for (let tier = 0; tier <= 3; tier += 1) {
-    for (const fact of a.facts) {
+    for (const [index, fact] of a.facts.entries()) {
       if (factTier(fact.type) !== tier) continue;
       const use = fact.type === "leader" && fact.detail === "exhausted" ? leaderUse(a, fact.value) : undefined;
       const headline = explicitFactHeadline(use ?? fact, a, ctx);
-      if (headline) return headline;
+      if (headline) {
+        const namedIndexes = [index];
+        const useIndex = use ? a.facts.indexOf(use) : -1;
+        if (useIndex >= 0 && useIndex !== index) namedIndexes.push(useIndex);
+        return { node: headline, namedIndexes };
+      }
     }
   }
-  for (const line of factLines) {
-    if (line) return line;
+  for (const [index, line] of factLines.entries()) {
+    if (line) return { node: line, namedIndexes: [index] };
   }
-  return <>{prettifyId(a.facts[0].type)}</>;
+  return { node: <>{prettifyId(a.facts[0].type)}</>, namedIndexes: [] };
 }
 
 /** The use behind an exhausted leader: "used Ssruu (as Captain Mendosa)" says more than "Ssruu is
@@ -952,10 +967,28 @@ function warnUnknownActivity(scope: "action" | "fact type", value: never): void 
   console.error(`Unknown activity ${scope}: ${String(value)}`);
 }
 
+type HeadlineMark = (predicate: (fact: ActivityFact) => boolean) => void;
+
 function headlineFor(
   a: Activity,
   ctx: ActivityContext,
   factLines: (ReactNode | null)[] = [],
+): { node: ReactNode; namedIndexes: number[] } {
+  const named = new Set<number>();
+  const mark: HeadlineMark = (predicate) => {
+    a.facts.forEach((fact, index) => {
+      if (predicate(fact)) named.add(index);
+    });
+  };
+  const node = headlineNode(a, ctx, factLines, mark);
+  return { node, namedIndexes: [...named].sort((left, right) => left - right) };
+}
+
+function headlineNode(
+  a: Activity,
+  ctx: ActivityContext,
+  factLines: (ReactNode | null)[],
+  mark: HeadlineMark,
 ): ReactNode {
   const actor = name(ctx, a.actor_id);
   const target = name(ctx, a.target_id);
@@ -1023,6 +1056,7 @@ function headlineFor(
       // T-0333: the settled close of a reaction pause, grouped in one entry. The label is
       // the pause's own text (the entry's subject); pass facts of another label in the same
       // commit still render as their own grouped fact line below.
+      mark((f) => f.type === "reactions_passed" && (!a.subject || f.detail === a.subject));
       const group = a.facts.filter(
         (f) => f.type === "reactions_passed" && (!a.subject || f.detail === a.subject),
       );
@@ -1036,6 +1070,7 @@ function headlineFor(
     case "setup.home":
       return <>{actor} set up their home</>;
     case "strategy.pick":
+      mark((f) => f.type === "strategy_card_gained" && f.value === a.subject);
       return (
         <>
           {actor} chose {strategyCard(ctx, a.subject)}
@@ -1070,6 +1105,7 @@ function headlineFor(
     }
     case "tactical.activate": {
       // T-0274: when the entry carries the ships moved in, name them ("with 2 cruisers").
+      mark((f) => f.type === "moved");
       const fleet = unitList(a.facts, ["moved"]);
       return (
         <>
@@ -1079,6 +1115,7 @@ function headlineFor(
       );
     }
     case "tactical.move": {
+      mark((f) => f.type === "moved");
       const moved = a.facts.filter((f) => f.type === "moved");
       const total = moved.reduce((sum, f) => sum + (f.delta ?? 0), 0);
       const fleet = unitList(a.facts, ["moved"]);
@@ -1098,6 +1135,7 @@ function headlineFor(
     }
     case "tactical.produce": {
       // T-0274: what came out of the production, not just that it happened.
+      mark((f) => f.type === "units");
       const produced = unitList(a.facts, ["units"]);
       return (
         <>
@@ -1106,6 +1144,7 @@ function headlineFor(
       );
     }
     case "tactical.end": {
+      mark((f) => f.type === "tactical_finished");
       const finished = a.facts.find((f) => f.type === "tactical_finished");
       return (
         <>
@@ -1114,6 +1153,7 @@ function headlineFor(
       );
     }
     case "tactical.capture":
+      mark((f) => f.type === "planet_gained" && f.value === a.subject);
       return (
         <>
           {actor} took control of{" "}
@@ -1121,6 +1161,15 @@ function headlineFor(
         </>
       );
     case "tactical.component": {
+      mark((f) =>
+        (f.type === "ability_used" ||
+          f.type === "effect" ||
+          f.type === "action_card" ||
+          f.type === "queued_played") &&
+        !!f.value &&
+        !!a.subject &&
+        (f.value === a.subject || f.value.split(":").pop() === a.subject),
+      );
       // T-0274: name the component (from the fact that named it, or a public lookup).
       if (!a.subject || a.subject === "other") {
         return <>{actor} used a component</>;
@@ -1132,15 +1181,26 @@ function headlineFor(
         </>
       );
     }
-    case "component.use":
+    case "component.use": {
+      mark((f) =>
+        (f.type === "ability_used" ||
+          f.type === "effect" ||
+          f.type === "action_card" ||
+          f.type === "queued_played") &&
+        !!f.value &&
+        !!a.subject &&
+        (f.value === a.subject || f.value.split(":").pop() === a.subject),
+      );
       // Leader / faction ability / breakthrough / unit as a component play (RULES.md 61.3).
       return (
         <>
           {actor} used {component(a.subject ?? "", a.detail, a.via)}
         </>
       );
+    }
     case "promissory.play":
-      // Zagrana notka (jawna od chwili zagrania) — RULES.md 61.2.
+      mark((f) => f.type === "promissory_in_play" && f.value === a.subject);
+      // Zagrana notka (jawna od chwili zagrania) - RULES.md 61.2.
       return (
         <>
           {actor} played note{" "}
@@ -1148,6 +1208,10 @@ function headlineFor(
         </>
       );
     case "tech.exhaust": {
+      mark((f) =>
+        (f.type === "tech" || f.type === "tech_exhausted" || f.type === "tech_readied") &&
+        f.value === a.subject,
+      );
       // Host toggle: the fact names the affected player and whether it was exhausted or readied.
       const change = a.facts.find(
         (f) =>
@@ -1163,6 +1227,10 @@ function headlineFor(
       );
     }
     case "tech.research":
+      mark((f) =>
+        (f.type === "tech" || f.type === "tech_exhausted" || f.type === "tech_readied") &&
+        f.value === a.subject,
+      );
       // T-0274: a research the label did not name reads "researched Gravity Drive".
       return (
         <>
@@ -1170,6 +1238,10 @@ function headlineFor(
         </>
       );
     case "tech.gained":
+      mark((f) =>
+        (f.type === "tech" || f.type === "tech_exhausted" || f.type === "tech_readied") &&
+        f.value === a.subject,
+      );
       // T-0274 review: a technology from a relic / agenda / note is gained, never "researched".
       return (
         <>
@@ -1177,6 +1249,10 @@ function headlineFor(
         </>
       );
     case "tech.ability":
+      mark((f) =>
+        (f.type === "tech" || f.type === "tech_exhausted" || f.type === "tech_readied") &&
+        f.value === a.subject,
+      );
       // A technology's own ability used outside an action (Psychoarchaeology) - the card is public.
       return (
         <>
@@ -1184,6 +1260,7 @@ function headlineFor(
         </>
       );
     case "leader.state": {
+      mark((f) => f.type === "leader" && f.value === a.subject);
       // Host toggle: the leader fact names the affected player, not the active one.
       const change = a.facts.find(
         (f) => f.type === "leader" && (!a.subject || f.value === a.subject),
@@ -1208,6 +1285,7 @@ function headlineFor(
         </>
       );
     case "combat.end": {
+      mark((f) => f.type === "battle_result");
       const result = a.facts.find((f) => f.type === "battle_result");
       if (!a.subject) {
         // Wpis sprzed nazw bitew (bez miejsca i wyniku).
@@ -1285,6 +1363,7 @@ function headlineFor(
         </>
       );
     case "invasion.commit": {
+      mark((f) => f.type === "landed");
       const landed = a.facts.filter((f) => f.type === "landed");
       const total = landed.reduce((sum, f) => sum + (f.delta ?? 0), 0);
       const planets = [...new Set(landed.map((f) => f.detail).filter((p): p is string => !!p))];
@@ -1372,6 +1451,7 @@ function headlineFor(
         </>
       );
     case "objective.score":
+      mark((f) => f.type === "objective_scored" && f.value === a.subject);
       return (
         <>
           {actor} scored{" "}
@@ -1379,6 +1459,7 @@ function headlineFor(
         </>
       );
     case "agenda.reveal":
+      mark((f) => f.type === "agenda" && f.value === a.subject);
       return (
         <>
           {actor} revealed <Named kind="agenda" id={a.subject ?? ""} name={resolveAgendaName(a.subject ?? "")} />
@@ -1417,6 +1498,7 @@ function headlineFor(
     case "scoring.redistribute":
       return <>{actor} redistributed command tokens</>;
     case "explore.draw": {
+      mark((f) => (f.type === "explore_card" || f.type === "card_revealed") && f.value === a.subject);
       // T-0274: the drawn card is the subject, the planet (or "frontier") the detail. A pending
       // Distant Suns pair names no card yet (the choice is the player's), and older entries keep
       // the planet in the subject with no detail.
@@ -1443,20 +1525,28 @@ function headlineFor(
         </>
       );
     }
-    case "explore.resolve":
-      // T-0274: what the card gave, straight from the engine's resolve log.
+    case "explore.resolve": {
+      mark((f) => (f.type === "explore_card" || f.type === "card_revealed") && f.value === a.subject);
+      // T-0274: what the card gave, straight from the engine's resolve log. T-0926: the planet
+      // comes from the reveal fact of the same card, so also several planets in one commit name
+      // each planet and card.
+      const revealed = a.facts.find(
+        (f) => f.type === "card_revealed" && f.value === a.subject,
+      );
       return (
         <>
           {actor} resolved <Named kind="explore" id={a.subject ?? ""} name={exploreCardName(a.subject)} />
+          {revealed && revealPlace(revealed, ctx)}
           {a.detail && <> — {a.detail}</>}
         </>
       );
+    }
     case "godmode.edit":
       return <>Manual correction (God Mode)</>;
     case "update": {
       // An entry without its own label is headed by its main fact (T-0404);
       // "State updated" remains only for an entry that carries no fact at all.
-      return updateHeadline(a, ctx, factLines) ?? <>State updated</>;
+      return updateHeadline(a, ctx, factLines)?.node ?? <>State updated</>;
     }
     default: {
       const unknown: never = a.action;
@@ -1471,7 +1561,7 @@ function describeFact(
   index: number,
   a: Activity,
   ctx: ActivityContext,
-): DescribedFact | null {
+): RawDescribedFact | null {
   // Show whose fact it is only when it is not the actor's own (battle summary: always — both
   // sides' losses sit side by side).
   const own = fact.player_id === a.actor_id && a.action !== "combat.end";
@@ -1948,6 +2038,7 @@ function describeFact(
         text: (
           <>
             {prefix}revealed <Named kind="explore" id={fact.value ?? ""} name={exploreCardName(fact.value)} />
+            {revealPlace(fact, ctx)}
             {fact.detail && <> ({prettifyId(fact.detail)})</>}
           </>
         ),
@@ -3006,21 +3097,180 @@ const HAND_NAME: Record<string, string> = {
   secret_objectives: "secret objectives",
 };
 
+type DescribedPair = { fact: ActivityFact; index: number; described: DescribedFact };
+
+/**
+ * T-0926: the short Activity's lines. An exploration arrives as up to three facts for one
+ * card (``explore_card``, ``card_revealed``, and ``relic_fragment`` or ``attached``); one
+ * explored planet is one line: planet, card, and what became of it. Two planets -> two lines.
+ * Every other fact stays its own sentence. ``facts`` (the full log) keeps every fact.
+ */
+function shortFacts(
+  a: Activity,
+  ctx: ActivityContext,
+  pairs: DescribedPair[],
+  named: ReadonlySet<string>,
+): DescribedFact[] {
+  const groups = new Map<string, DescribedPair[]>();
+  const groupOf = new Map<number, string>();
+  const cardGroup = new Map<string, string>();
+  const placeGroup = new Map<string, string>();
+  for (const pair of pairs) {
+    const { fact } = pair;
+    if (fact.type !== "explore_card" && fact.type !== "card_revealed") continue;
+    const place = fact.planet ?? fact.position ?? null;
+    // Group by card first, by place second: pre-T-0926 saves have explore_card without a
+    // planet and card_revealed with one - they are still one card of one planet.
+    const key = fact.value ? `card:${fact.value}` : place ? `place:${place}` : null;
+    if (!key) continue;
+    groupOf.set(pair.index, key);
+    if (fact.value) cardGroup.set(fact.value, key);
+    if (place) placeGroup.set(place, key);
+    const bucket = groups.get(key) ?? [];
+    bucket.push(pair);
+    groups.set(key, bucket);
+  }
+  for (const pair of pairs) {
+    if (groupOf.has(pair.index)) continue;
+    const { fact } = pair;
+    let key: string | null = null;
+    if (fact.type === "relic_fragment" || fact.type === "frontier_card") {
+      key = fact.value ? cardGroup.get(fact.value) ?? null : null;
+    } else if (fact.type === "attached") {
+      key = fact.detail ? placeGroup.get(fact.detail) ?? null : null;
+      if (!key && fact.value) key = cardGroup.get(fact.value) ?? null;
+    }
+    if (key) {
+      groupOf.set(pair.index, key);
+      groups.get(key)!.push(pair);
+    }
+  }
+  const emitted = new Set<string>();
+  const out: DescribedFact[] = [];
+  for (const pair of pairs) {
+    const key = groupOf.get(pair.index);
+    if (!key) {
+      out.push(pair.described);
+      continue;
+    }
+    if (emitted.has(key)) continue;
+    emitted.add(key);
+    const group = groups.get(key) ?? [];
+    if (!group.some((member) => !named.has(member.described.key))) continue;
+    out.push(explorationLine(a, ctx, group, named));
+  }
+  return out;
+}
+
+function explorationLine(
+  a: Activity,
+  ctx: ActivityContext,
+  group: DescribedPair[],
+  named: ReadonlySet<string>,
+): DescribedFact {
+  const bases = new Map<string, DescribedPair>();
+  let groupPlanet: string | null = null;
+  let groupPosition: string | null = null;
+  for (const pair of group) {
+    const { fact } = pair;
+    if (fact.type !== "explore_card" && fact.type !== "card_revealed") continue;
+    groupPlanet ??= fact.planet ?? null;
+    groupPosition ??= fact.position ?? null;
+    const card = fact.value ?? "";
+    const previous = bases.get(card);
+    // explore_card carries the deck (trait); an older one lacks the place its card_revealed has.
+    if (!previous || (previous.fact.type === "card_revealed" && fact.type === "explore_card")) {
+      bases.set(card, pair);
+    }
+  }
+  const chosen = [...bases.values()];
+  const cards = new Set(chosen.map((pair) => pair.fact.value ?? ""));
+  const parts: ReactNode[] = [];
+  const baseText = (pair: DescribedPair): ReactNode => {
+    if (pair.fact.type !== "explore_card") return pair.described.text;
+    if (pair.fact.planet || pair.fact.position || (!groupPlanet && !groupPosition)) {
+      return pair.described.text;
+    }
+    const merged = describeFact(
+      {
+        ...pair.fact,
+        planet: pair.fact.planet ?? groupPlanet,
+        position: pair.fact.position ?? groupPosition,
+      },
+      pair.index,
+      a,
+      ctx,
+    );
+    return merged?.text ?? pair.described.text;
+  };
+  const shownBases = chosen.filter((pair) => !named.has(pair.described.key));
+  shownBases.forEach((pair, index) => {
+    if (index > 0) parts.push(" · ");
+    parts.push(baseText(pair));
+  });
+  // The headline already says the planet and card (explore.resolve): only the fate is news.
+  const append = (node: ReactNode, afterBase: boolean) => {
+    if (parts.length > 0) parts.push(afterBase ? " — " : " · ");
+    parts.push(node);
+  };
+  for (const pair of group) {
+    const { fact } = pair;
+    if (
+      (fact.type === "explore_card" || fact.type === "card_revealed") &&
+      bases.has(fact.value ?? "")
+    ) continue;
+    const one = chosen.length === 1 && cards.has(fact.value ?? "");
+    if (fact.type === "relic_fragment" && one) {
+      append("kept fragment", shownBases.length > 0);
+    } else if (fact.type === "attached" && one) {
+      append("attached", shownBases.length > 0);
+    } else if (fact.type === "frontier_card" && one) {
+      append("kept", shownBases.length > 0);
+    } else if (!named.has(pair.described.key)) {
+      append(pair.described.text, false);
+    }
+  }
+  const base = chosen[0] ?? group[0];
+  return {
+    key: `short:${base.described.key}`,
+    type: base.fact.type,
+    tone: "card",
+    text: <>{parts}</>,
+  };
+}
+
 export function describeActivity(
   a: Activity,
   ctx: ActivityContext,
 ): Described {
   const tone = KIND_TONE[a.kind] ?? KIND_TONE.misc;
   const facts: DescribedFact[] = [];
+  const pairs: DescribedPair[] = [];
   const factLines: (ReactNode | null)[] = [];
+  const factKeys: (string | null)[] = [];
   a.facts.forEach((fact, index) => {
     const described = describeFact(fact, index, a, ctx);
     factLines.push(described?.text ?? null);
-    if (described) facts.push(described);
+    factKeys.push(described?.key ?? null);
+    if (described) {
+      const full = { ...described, type: fact.type };
+      facts.push(full);
+      pairs.push({ fact, index, described: full });
+    }
   });
-  return {
-    tone,
-    headline: headlineFor(a, ctx, factLines),
-    facts,
-  };
+  let headline: ReactNode;
+  let namedIndexes: number[];
+  if (a.action === "update") {
+    const picked = updateHeadline(a, ctx, factLines);
+    headline = picked?.node ?? <>State updated</>;
+    namedIndexes = picked?.namedIndexes ?? [];
+  } else {
+    const picked = headlineFor(a, ctx, factLines);
+    headline = picked.node;
+    namedIndexes = picked.namedIndexes;
+  }
+  const named = namedIndexes
+    .map((index) => factKeys[index])
+    .filter((key): key is string => key !== null);
+  return { tone, headline, facts, named, short: shortFacts(a, ctx, pairs, new Set(named)) };
 }

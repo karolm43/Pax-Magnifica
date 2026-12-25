@@ -320,7 +320,12 @@ export function Select({ data, value, defaultValue, onChange, placeholder = "Sel
 function SelectPopup({ items }: { items: { label: string; value: string; disabled?: boolean }[] }) {
   return (
     <BaseSelect.Portal container={getPortalRoot()}>
-      <BaseSelect.Positioner className={classes.selectPositioner} sideOffset={4} alignItemWithTrigger={false}>
+      <BaseSelect.Positioner
+        className={classes.selectPositioner}
+        sideOffset={4}
+        alignItemWithTrigger={false}
+        style={{ position: "absolute" }}
+      >
         <BaseSelect.Popup className={classes.selectPopup}>
           <BaseSelect.List>
             {items.map((item) => (

@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { IconArrowsMaximize, IconArrowsMinimize, IconChevronRight, IconHistory } from "@tabler/icons-react";
-import { useActivityFeed } from "@/api/useBoardEditor";
+import { useActivityFeed, type ActivityEntry } from "@/api/useBoardEditor";
 import { EventsHub } from "@/domains/game-shell/components/ActivityPanel";
-import { describeActivity } from "@/domains/game-shell/components/ActivityPanel/describeActivity";
+import { describeActivity, type ActivityContext } from "@/domains/game-shell/components/ActivityPanel/describeActivity";
+import { isNewsFact } from "@/domains/game-shell/components/ActivityPanel/activityNews";
 import { useActivityContext } from "@/domains/game-shell/components/ActivityPanel/useActivityContext";
 import { useActivityUnread } from "@/domains/game-shell/components/ActivityPanel/useActivityUnread";
 import { TUTORIAL_TARGETS, tutorialTarget } from "@/domains/tutorial/targets";
@@ -14,6 +15,33 @@ import styles from "./Log.module.css";
 
 /** How many lines the column keeps; older ones are in the full log. */
 const LINES = 60;
+
+/**
+ * One entry: its headline and the news facts the headline does not name already (plain lines;
+ * the look is T-0909). Memoized on the entry and the context so an old line is not described
+ * again when a new entry arrives (T-0926).
+ */
+const LogLine = memo(function LogLine({
+  entry,
+  ctx,
+}: {
+  entry: ActivityEntry;
+  ctx: ActivityContext;
+}) {
+  const view = describeActivity(entry.activity, ctx);
+  const named = new Set(view.named);
+  const news = view.short.filter(
+    (fact) => isNewsFact(fact.type) && !named.has(fact.key),
+  );
+  return (
+    <div>
+      <div>{view.headline}</div>
+      {news.map((fact) => (
+        <div key={fact.key}>{fact.text}</div>
+      ))}
+    </div>
+  );
+});
 
 /**
  * Right column: the newest lines of the turn log. The browser's scroll anchoring holds the reader's place.
@@ -45,7 +73,7 @@ export function Log({ busy }: { busy: boolean }) {
         </button>
       </h2>
       <div role="log" aria-label="Activity entries" tabIndex={0}>
-        {lines.map((e) => <div key={e.seq}>{describeActivity(e.activity, ctx).headline}</div>)}
+        {lines.map((e) => <LogLine key={e.seq} entry={e} ctx={ctx} />)}
       </div>
     </section>
     {folded && (

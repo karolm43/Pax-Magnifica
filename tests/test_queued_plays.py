@@ -21,16 +21,28 @@ from src.core import (
     board_graph,
     card_draw,
     card_hold,
+    cooperative,
     hand_limit,
+    offers,
     queued_plays,
     reaction_pause,
+    rules_hooks,
     step_settle,
     transaction,
     visibility,
 )
-from src.core.game_state import ControlType, GameState, Phase, QueuedPlay
+from src.core.activity import derive_activity
+from src.core.game_state import (
+    ControlType,
+    DecksState,
+    GameState,
+    Phase,
+    PlayerState,
+    QueuedPlay,
+)
 from src.core.hex_grid import HexGrid
 from src.core.registry import StaticDataRegistry
+from src.core.state_grid import grid_from_state
 from tests.test_reactions_agenda import DIRECTIVE, LAW, _revealed
 from tests.test_reactions_combat import _state as _combat_state
 
@@ -231,6 +243,71 @@ def test_faction_component_use_in_the_pause_is_queued(registry: StaticDataRegist
     assert state.queued_plays == []
     assert state.agenda is not None and state.agenda.agenda_id == DIRECTIVE  # Quash resolved
     assert state.players["p1"].strategic_cc == tokens_before - 1
+
+
+def test_component_deal_queued_resolved_and_taken_back_notes(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0926: a component deal accepted during a pause queues without a use note; its
+    resolution notes the play once (the hook's own note + ``queued_played``); a taken-back
+    play leaves no note behind."""
+    rules_hooks.bind_registry(registry)
+    state = _combat_state({"cruiser": 1}, {"cruiser": 1}, hand1=[], hand2=[])
+    state.players["p1"].faction = "sol"
+    state.players["p2"].faction = "sol"
+    state.players["p3"] = PlayerState(player_id="p3", color="green", faction="nomad")
+    state.seating_order = ["p1", "p2", "p3"]
+    state.players["p3"].leader_states = {"nomadagentthundarian": "unlocked"}
+    state.decks = DecksState(action_card_deck=[])
+    started = battle.start_combat(state, _grid(), registry)
+    rolled = battle.roll_round(started, _grid(), registry)
+    watched = cooperative.set_watch(rolled, "p3", "combat")
+    reaction_pause.sync(watched, registry, now=100.0)
+    assert watched.reaction_pause is not None and watched.reaction_pause.eligible == ["p3"]
+
+    grid = grid_from_state(watched, registry)
+    row = next(
+        r for r in cooperative.available(watched, registry, grid, "p1")
+        if r["source"] == "leaders:nomadagentthundarian"
+    )
+    asked = cooperative.request(watched, registry, grid, "p1", row["id"], now=105.0)
+    offer = cooperative.deals(asked)[0][0]
+    assert offer.player_id == "p3"
+    accepted = offers.accept(
+        asked, grid_from_state(asked, registry), registry, "p3", offer.id, {}
+    )
+    assert [(q.kind, q.item_id, q.player_id) for q in accepted.queued_plays] == [
+        ("component", "leader:nomadagentthundarian", "p3")
+    ]
+    accept_entry = derive_activity(f"offer:accept:{offer.id}", asked, accepted)
+    assert accept_entry is not None
+    assert [f.value for f in accept_entry.facts if f.type == "ability_used"] == []
+    assert not [
+        n for n in accepted.ability_notes
+        if n.get("component") == "leaders:nomadagentthundarian"
+    ]
+
+    taken_back = queued_plays.take_back(accepted, "p3")
+    assert taken_back.queued_plays == []
+    assert not [
+        n for n in taken_back.ability_notes
+        if n.get("component") == "leaders:nomadagentthundarian"
+    ]
+    taken_entry = derive_activity("reaction-pause:take-back", accepted, taken_back)
+    assert taken_entry is None or not [
+        f for f in taken_entry.facts if f.type in ("ability_used", "queued_played")
+    ]
+
+    settled = _end_pause(accepted, registry, now=120.0)
+    assert settled.queued_plays == []
+    entry = derive_activity("reaction-pause:release", accepted, settled)
+    assert entry is not None
+    used = [(f.player_id, f.value, f.detail) for f in entry.facts if f.type == "ability_used"]
+    assert used == [
+        ("p3", "leaders:nomadagentthundarian", "combat dice rolled again in system 000")
+    ]
+    queued = [(f.player_id, f.value, f.detail) for f in entry.facts if f.type == "queued_played"]
+    assert queued == [("p3", "leader:nomadagentthundarian", "component")]
 
 
 def test_quick_close_cannot_strand_the_rest_of_the_queue(

@@ -2728,6 +2728,8 @@ def public_card_facts(before: GameState, after: GameState) -> list[ActivityFact]
                 player_id=exploring.player_id,
                 value=cur.card_id,
                 detail=cur.deck,
+                planet=cur.planet or None,
+                position=exploring.position,
             )
         )
         if cur.card_id:
@@ -2762,6 +2764,8 @@ def public_card_facts(before: GameState, after: GameState) -> list[ActivityFact]
                 player_id=player or None,
                 value=card_id,
                 detail=str(outcome.get("deck") or "") or None,
+                planet=str(outcome.get("planet") or "") or None,
+                position=str(outcome.get("position") or "") or None,
             )
         )
         facts.append(
