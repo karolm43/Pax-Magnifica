@@ -1,0 +1,52 @@
+/* Globe: the tile art cropped to the planet, with a thin atmosphere rim and
+   a soft terminator (same recipe as the invasion globes, InvasionOverlay.module.css).
+   A host may tint it with `--globe-halo` (glow around it) and `--globe-night` (dark side). */
+.globe {
+  position: relative;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--ds-accent-ink) 30%, transparent),
+    0 0 26px 3px color-mix(in srgb, var(--globe-halo, var(--ds-accent-ink)) 20%, transparent),
+    0 0 64px 12px color-mix(in oklab, var(--accent, var(--ds-cta)) 14%, transparent);
+}
+
+.globe[data-shaped] {
+  box-shadow: none;
+}
+
+.surface,
+.shade {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+}
+
+.surface {
+  overflow: hidden;
+  background: var(--ds-black);
+}
+
+.shade {
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 30% 28%, color-mix(in srgb, var(--ds-white) 12%, transparent), transparent 42%),
+    radial-gradient(circle at 74% 76%, color-mix(in srgb, var(--globe-night, var(--ds-black)) 50%, transparent), transparent 62%);
+  box-shadow: inset 0 0 16px 2px color-mix(in srgb, var(--ds-accent-ink) 40%, transparent);
+}
+
+/* A planet that is not a sphere: the glow follows the outline of the layers inside. */
+.shape {
+  position: absolute;
+  inset: 0;
+  filter: drop-shadow(0 0 1px color-mix(in srgb, var(--ds-accent-ink) 55%, transparent))
+    drop-shadow(0 0 12px color-mix(in srgb, var(--globe-halo, var(--ds-accent-ink)) 30%, transparent));
+}
+
+.art {
+  position: absolute;
+  height: auto;
+  max-width: none;
+  pointer-events: none;
+  user-select: none;
+}
