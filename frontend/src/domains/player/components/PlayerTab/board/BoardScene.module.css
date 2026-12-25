@@ -58,7 +58,7 @@
 .light {
   position: absolute;
   top: 40%;
-  left: 71%;
+  left: 78%;
   width: 92cqw;
   aspect-ratio: 1;
   border-radius: 50%;
@@ -70,7 +70,6 @@
 .portrait {
   position: absolute;
   bottom: 0;
-  left: 71%;
   filter: drop-shadow(0 0 14px color-mix(in srgb, var(--fa) 60%, transparent));
   mask: linear-gradient(90deg, transparent, var(--ds-black) 9%, var(--ds-black) 91%, transparent);
 }

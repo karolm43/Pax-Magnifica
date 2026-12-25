@@ -1,72 +1,59 @@
 import { Group, GroupProps } from "@/ds";
 import { assetUrl } from "@/shared/assets/resolveAsset";
 import { getTokenImagePath } from "@/entities/lookup/tokens";
-import { GhostWormholeTokens } from "./GhostWormholeTokens";
-import {
-  StackedTokenStrip,
-  type StackedTokenStripProps,
-} from "./StackedTokenStrip";
+import { StackedTokenStrip, type StackedTokenStripProps, type TokenDescriptor } from "./StackedTokenStrip";
 
-type Props = {
+type Reinforcements = {
   breachTokensReinf?: number;
   sleeperTokensReinf?: number;
   ghostWormholesReinf?: string[];
   galvanizeTokensReinf?: number;
-} & GroupProps;
+};
 
-export function ReinforcementTokensGroup({
+type TokenKind = { name: string; tokens: TokenDescriptor[]; strip?: Omit<StackedTokenStripProps, "tokens"> };
+
+const copies = (count: number, src: string | null | undefined, alt: string): TokenDescriptor[] =>
+  src ? Array.from({ length: count }, (_, key) => ({ key, src: assetUrl(src), alt })) : [];
+
+/** The tokens only some factions have, as far as they are not on the board; a kind the player has none of is left out. */
+export function reinforcementTokens({
   breachTokensReinf = 0,
   sleeperTokensReinf = 0,
   ghostWormholesReinf = [],
   galvanizeTokensReinf = 0,
-  ...groupProps
-}: Props) {
-  const hasTokens =
-    breachTokensReinf > 0 ||
-    sleeperTokensReinf > 0 ||
-    ghostWormholesReinf.length > 0 ||
-    galvanizeTokensReinf > 0;
-
-  if (!hasTokens) return null;
-
-  const sleeperPath = getTokenImagePath("sleeper");
-
-  return (
-    <Group gap={0} wrap="wrap" align="flex-start" {...groupProps}>
-      <CountTokenStrip
-        count={breachTokensReinf}
-        src={assetUrl("/tokens/token_breachActive.webp")}
-        alt="Breach Token"
-      />
-      {sleeperPath && (
-        <CountTokenStrip
-          count={sleeperTokensReinf}
-          src={assetUrl(sleeperPath)}
-          alt="Sleeper Token"
-        />
-      )}
-      <GhostWormholeTokens wormholeIds={ghostWormholesReinf} />
-      <CountTokenStrip
-        count={galvanizeTokensReinf}
-        src={assetUrl("/extra/marker_galvanize.png")}
-        alt="Galvanize Token"
-        horizontalSpacing={18}
-        verticalOffset={10}
-        tokenWidth={24}
-      />
-    </Group>
-  );
+}: Reinforcements): TokenKind[] {
+  const kinds: TokenKind[] = [
+    { name: "Breach tokens", tokens: copies(breachTokensReinf, "/tokens/token_breachActive.webp", "Breach Token") },
+    { name: "Sleeper tokens", tokens: copies(sleeperTokensReinf, getTokenImagePath("sleeper"), "Sleeper Token") },
+    {
+      name: "Wormhole tokens",
+      tokens: ghostWormholesReinf.flatMap((id, index) =>
+        copies(1, getTokenImagePath(id), `${id} Token`).map((token) => ({ ...token, key: `${id}-${index}` })),
+      ),
+    },
+    {
+      name: "Galvanize tokens",
+      tokens: copies(galvanizeTokensReinf, "/extra/marker_galvanize.png", "Galvanize Token"),
+      strip: { horizontalSpacing: 18, verticalOffset: 10, tokenWidth: 24 },
+    },
+  ];
+  return kinds.filter((kind) => kind.tokens.length > 0);
 }
 
-type CountTokenStripProps = {
-  count: number;
-  src: string;
-  alt: string;
-} & Omit<StackedTokenStripProps, "tokens">;
-
-function CountTokenStrip({ count, src, alt, ...stripProps }: CountTokenStripProps) {
-  if (count <= 0) return null;
-
-  const tokens = Array.from({ length: count }, (_, key) => ({ key, src, alt }));
-  return <StackedTokenStrip tokens={tokens} {...stripProps} />;
+export function ReinforcementTokensGroup({
+  breachTokensReinf,
+  sleeperTokensReinf,
+  ghostWormholesReinf,
+  galvanizeTokensReinf,
+  ...groupProps
+}: Reinforcements & GroupProps) {
+  const kinds = reinforcementTokens({ breachTokensReinf, sleeperTokensReinf, ghostWormholesReinf, galvanizeTokensReinf });
+  if (kinds.length === 0) return null;
+  return (
+    <Group gap={0} wrap="wrap" align="flex-start" {...groupProps}>
+      {kinds.map(({ name, tokens, strip }) => (
+        <StackedTokenStrip key={name} tokens={tokens} {...strip} />
+      ))}
+    </Group>
+  );
 }

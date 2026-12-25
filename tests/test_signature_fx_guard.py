@@ -16,7 +16,7 @@ _FX = Path("frontend/src/domains/game-shell/components/KeyMoments/signatureFx.ts
 
 # Component ids the engine can put in an `ability_used` note, written as `code` in the table.
 _COMPONENT = re.compile(
-    r"`((?:abilities|units|technologies|breakthroughs|promissory_notes|leaders):[a-z0-9_-]+)`"
+    r"`((?:abilities|units|technologies|breakthroughs|promissory_notes|leaders|relics):[a-z0-9_-]+)`"
 )
 _ENTRY = re.compile(r'^\s*"([a-z_]+:[a-z0-9_-]+)":\s*\{', flags=re.MULTILINE)
 

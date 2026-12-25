@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useParams } from "react-router-dom";
 import {
   IconCheck,
@@ -73,6 +73,66 @@ function allocOf(player: PlayerData): Alloc {
   return { t: player.tacticalCC, f: player.fleetCC, s: player.strategicCC };
 }
 
+const SEEN_KEY = "custodian.status.lastReveal";
+
+// A spectator can still be reading when the table leaves status. Keep the public
+// recap locally, but only persist an acknowledgement, never the game document.
+function useStatusReveal(game: string, round: number | undefined, live?: StatusPhaseData | null) {
+  const objective = live?.log.find((e) => e.label === "revealed")?.objective;
+  const [reading, setReading] = useState<{
+    game: string; round: number; key: string; objective: string; status: StatusPhaseData;
+  }>();
+  const [seen, setSeen] = useState(() => {
+    try { return sessionStorage.getItem(SEEN_KEY); } catch { return null; }
+  });
+  useEffect(() => {
+    try {
+      if (seen) sessionStorage.setItem(SEEN_KEY, seen);
+      else sessionStorage.removeItem(SEEN_KEY);
+    } catch { /* Storage disabled: the in-memory acknowledgement still works. */ }
+  }, [seen]);
+
+  // Live scoring is a boundary, including Undo and a new game with the same local id.
+  // Only an absent status lets a reader keep the previous round's snapshot.
+  if (live && typeof objective !== "string") {
+    if (seen) setSeen(null);
+    if (reading) setReading(undefined);
+  } else if (live && round != null && typeof objective === "string") {
+    const key = `${game}:${round}:${objective}`;
+    if (key !== seen && (key !== reading?.key || live !== reading.status)) {
+      setReading({ game, round, key, objective, status: live });
+    } else if (key === seen && reading) {
+      setReading(undefined);
+    }
+  }
+  if (!reading || reading.game !== game) return null;
+  return {
+    ...reading,
+    proceed: () => {
+      setSeen(reading.key);
+      setReading(undefined);
+    },
+  };
+}
+
+function revealedCard(key: string, objectives: Map<string, Objective>) {
+  const objective = objectives.get(key);
+  const data = getPublicObjective(key);
+  return {
+    objectiveKey: key,
+    name: objective?.name ?? data?.name ?? key,
+    points: objective?.pointValue ?? data?.points ?? 1,
+  };
+}
+
+function recap(log: StatusPhaseData["log"], field: "drawn" | "returned") {
+  const counts = log.find((entry) => entry[field])?.[field];
+  if (!counts) return null;
+  const total = Object.values(counts).reduce<number>((sum, n) => sum + Number(n), 0);
+  const unit = field === "drawn" ? "action card" : "command token";
+  return <div>{total} {unit}{total === 1 ? "" : "s"} {field}</div>;
+}
+
 /**
  * Panel fazy statusu — prowadzi przez 8 kroków (RULES.md 41). Interaktywne są krok 1
  * (punktowanie, gracze po kolei wg inicjatywy) i krok 5 (rozdział żetonów); kroki 2–4
@@ -98,7 +158,10 @@ export function StatusPhasePanel() {
   const wellRef = useRef<HTMLDivElement | null>(null);
   const [moreBelow, scrollWellOn] = useMoreBelow(wellRef);
 
-  const status: StatusPhaseData | null | undefined = gameState?.status;
+  const live = gameState?.phase.startsWith("status") ? gameState.status : null;
+  const reveal = useStatusReveal(webData?.gameName ?? gameId, webData?.gameRound, live);
+  const reading = gameState?.winnerId ? null : reveal;
+  const status = reading?.status ?? live;
   const players = useMemo(() => webData?.playerData ?? [], [webData?.playerData]);
   const objectivesByKey = useMemo(() => {
     const map = new Map<string, Objective>();
@@ -106,7 +169,7 @@ export function StatusPhasePanel() {
     return map;
   }, [webData?.objectives?.allObjectives]);
 
-  if (!status || !gameState || !gameState.phase.startsWith("status")) return null;
+  if (!status || !gameState) return null;
 
   const byId = new Map(players.map((p) => [p.discordId, p]));
   const nameOf = (id: string) => {
@@ -119,7 +182,9 @@ export function StatusPhasePanel() {
     void fn().finally(() => setBusy(false));
   };
 
-  const current = currentStepNumber(status.step);
+  const dealing = status.log.at(-1)?.label === "action_card_deal_pending";
+  const current = reading ? 2 : dealing ? 3 : currentStepNumber(status.step);
+  const scoring = current === 1 && !status.log.some((entry) => entry.label === "revealed");
   const winner = gameState.winnerId ? byId.get(gameState.winnerId) : undefined;
   const scorer = players.find((p) => p.color === gameState.activeTurnPlayer);
   const waitingTokens = players.filter((p) => !status.done.includes(p.discordId));
@@ -158,7 +223,7 @@ export function StatusPhasePanel() {
         <b className={styles.title}>
           {current}. {STEP_TITLES[current - 1]}
         </b>
-        <span className={styles.round}>Round {webData?.gameRound}</span>
+        <span className={styles.round}>Round {reading?.round ?? webData?.gameRound}</span>
       </header>
 
       <ol className={styles.steps}>
@@ -182,7 +247,7 @@ export function StatusPhasePanel() {
                 />
               }
             >
-              <li className={styles.step} data-state={state} data-auto={step.auto || undefined} tabIndex={0}>
+              <li className={styles.step} aria-current={state === "now" ? "step" : undefined} data-state={state} data-auto={step.auto || undefined} tabIndex={0}>
                 <span className={styles.stepNo}>
                   {state === "done" ? <IconCheck size={12} aria-hidden="true" /> : step.n}
                 </span>
@@ -203,11 +268,31 @@ export function StatusPhasePanel() {
           </p>
         )}
 
-        {!winner && status.step === "SCORE_OBJECTIVES" && scorer && !canActAs(scorer.discordId) && (
+        {reading && (
+          <div className={styles.reveal} key={reading.key}>
+            <ObjectiveReveal {...revealedCard(reading.objective, objectivesByKey)} />
+            <div className={styles.recap}>
+              <div role="status">
+                {recap(status.log, "drawn")}
+                {recap(status.log, "returned")}
+              </div>
+              <button type="button" className={buttonClass("primary", "lg", styles.finish)} onClick={reading.proceed}>
+                Continue
+              </button>
+              <ExcessNotice status={status} nameOf={nameOf} />
+            </div>
+          </div>
+        )}
+
+        {!winner && current === 3 && (
+          <p role="status" className={styles.waiting}>A player is deciding how to deal the action cards.</p>
+        )}
+
+        {!winner && scoring && scorer && !canActAs(scorer.discordId) && (
           <WaitingFor ids={[scorer.discordId]} nameOf={nameOf} what="to score objectives" />
         )}
 
-        {!winner && status.step === "SCORE_OBJECTIVES" && scorer && canActAs(scorer.discordId) && (
+        {!winner && scoring && scorer && canActAs(scorer.discordId) && (
           <ScoreStep
             scorer={scorer}
             status={status}
@@ -220,7 +305,7 @@ export function StatusPhasePanel() {
           />
         )}
 
-        {!winner && status.step === "REDISTRIBUTE" && (
+        {!winner && current === 5 && (
           <div className={styles.section}>
             {myTokens.length > 0 && <div
               role="group"
@@ -303,7 +388,7 @@ export function StatusPhasePanel() {
           </div>
         )}
 
-        {!winner && status.step === "COMPLETE" && (
+        {!winner && !reading && status.step === "COMPLETE" && (
           <div className={styles.section}>
             <p className={styles.note}>
               Cards are readied and units repaired. The phase ends by itself —{" "}
@@ -376,13 +461,7 @@ export function StepTip({
         : (objectivesByKey.get(key)?.name ?? key);
       lines.push(`${nameOf(String(entry.player))} scored ${secret ? "a secret objective" : name}${secret ? ` (${name})` : ""}`);
     } else if (entry.label === "revealed") {
-      const key = String(entry.objective);
-      const objective = objectivesByKey.get(key);
-      card = {
-        name: objective?.name ?? key,
-        points: objective?.pointValue ?? 1,
-        objectiveKey: key,
-      };
+      card = revealedCard(String(entry.objective), objectivesByKey);
     } else if (entry.label === "game_end_no_objectives") {
       lines.push("No public objectives left — the game ended.");
     } else if (entry.label === "drew_action_cards") {

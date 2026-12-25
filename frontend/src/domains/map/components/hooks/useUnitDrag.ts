@@ -102,9 +102,14 @@ function carriedBy(info: UnitDragData): MultiSelection {
  * ruch nie dotyczy (wtedy przeciąganie działa jak zwykle).
  */
 function effectKeyOf(effect: EffectMove | null, info: UnitDragData): string | null {
-  if (!effect || info.faction !== effect.faction || info.fromZone !== "space") return null;
-  const key = `${info.fromPosition}|${baseTypeOf(info.asyncId)}`;
-  return effect.dests[key] ? key : null;
+  if (!effect || info.faction !== effect.faction) return null;
+  const base = baseTypeOf(info.asyncId);
+  if (info.fromZone === "space") {
+    const plain = `${info.fromPosition}|${base}`;
+    if (effect.dests[plain]) return plain;
+  }
+  const zoned = `${info.fromPosition}|${info.fromZone}|${base}`;
+  return effect.dests[zoned] ? zoned : null;
 }
 
 /**
@@ -552,18 +557,28 @@ export function useUnitDrag(data: UnitDragData | null) {
   );
 
   /** Scooping works where a group can be moved: the Move Ships step and effect moves. */
-  const canScoop = (info: UnitDragData) =>
-    effectKeyOf(useAppStore.getState().effectMove, info) !== null ||
-    (tacticalStepRef.current === "MOVEMENT" &&
-      activeSystemRef.current !== null &&
-      info.fromPosition !== activeSystemRef.current &&
-      !isStructureUnit(info.asyncId));
+  const canScoop = (info: UnitDragData) => {
+    const effect = useAppStore.getState().effectMove;
+    if (effect?.onPick) return false;
+    return (
+      effectKeyOf(effect, info) !== null ||
+      (tacticalStepRef.current === "MOVEMENT" &&
+        activeSystemRef.current !== null &&
+        info.fromPosition !== activeSystemRef.current &&
+        !isStructureUnit(info.asyncId))
+    );
+  };
 
   /** Publishes the current hand: ``heldStore`` (what), ``unitHandStore`` (from where, HUD). */
   const showHand = (info: UnitDragData, scale: number) => {
     const selection = carriedBy(info);
     const pieces = heldUnits(selection);
     useHeldStore.getState().setHeld(info.faction, pieces);
+    if (useAppStore.getState().effectMove?.onPick) {
+      // Direct picking (Ahk Ravin cargo): no flotilla hand, no capacity badge at the pointer.
+      useUnitHand.getState().setHand(null);
+      return;
+    }
     useUnitHand.getState().setHand({
       selection,
       canTakeMore:
@@ -835,13 +850,26 @@ export function useUnitDrag(data: UnitDragData | null) {
       }
       // Ctrl+klik: dodaj 1 sztukę stosu do zaznaczenia grupy (ruch taktyczny).
       const info = dataRef.current;
-      if (!(event.ctrlKey || event.metaKey) || !info) return;
+      if (!info) return;
+      const effect = useAppStore.getState().effectMove;
+      if (effect?.onPick) {
+        // Direct pick (Ahk Ravin cargo): a click (with or without Ctrl) takes 1 unit along,
+        // Shift takes as many as fit, from planets and space alike - no activation needed.
+        const key = effectKeyOf(effect, info);
+        if (key) {
+          event.preventDefault();
+          event.stopPropagation();
+          if (isStructureUnit(info.asyncId)) return;
+          effect.onPick(key, event.shiftKey ? Number.POSITIVE_INFINITY : 1);
+          return;
+        }
+      }
+      if (!(event.ctrlKey || event.metaKey)) return;
       event.preventDefault();
       event.stopPropagation();
       if (isStructureUnit(info.asyncId)) return;
       // Ruch z efektu (bohater, przełom, karta): Ctrl+klik zaznacza jednostki tego ruchu także
       // poza akcją taktyczną - okno ruchu czyta to samo zaznaczenie.
-      const effect = useAppStore.getState().effectMove;
       if (effect && effectKeyOf(effect, info)) {
         ctrlPickUnit({
           fromPosition: info.fromPosition,
@@ -876,6 +904,17 @@ export function useUnitDrag(data: UnitDragData | null) {
     (event: React.MouseEvent) => {
       const info = dataRef.current;
       if (!info) return;
+      const effect = useAppStore.getState().effectMove;
+      if (effect?.onPick) {
+        const key = effectKeyOf(effect, info);
+        if (key) {
+          event.preventDefault();
+          event.stopPropagation();
+          if (isStructureUnit(info.asyncId)) return;
+          effect.onPick(key, event.shiftKey ? Number.NEGATIVE_INFINITY : -1);
+          return;
+        }
+      }
       const sel = useAppStore.getState().multiSelect;
       const picked =
         sel !== null &&

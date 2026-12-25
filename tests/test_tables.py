@@ -1540,7 +1540,7 @@ def test_server_host_token_is_used_by_tables_without_their_own(
     assert explicit.seats.host_token == T2_HOST
 
 
-def test_admin_host_rights_on_every_table_and_normal_account_without(
+def test_admin_has_host_rights_only_at_the_table_they_host(
     registry: StaticDataRegistry,
     tmp_path: Path,
     api_client: ApiClientFactory,
@@ -1562,8 +1562,12 @@ def test_admin_host_rights_on_every_table_and_normal_account_without(
     for table_id in (None, T2):
         headers = {} if table_id is None else {TABLE_HEADER: table_id}
         me = admin.get("/network/me", headers=headers).json()
-        assert (me["host"], me["admin"], me["account"]) == (True, True, True)
-        assert admin.get("/network/seats", headers=headers).status_code == 200
+        assert (me["host"], me["admin"], me["account"]) == (False, True, True)
+        assert admin.get("/network/seats", headers=headers).status_code == 403
+    app.state.tables.set_table_host(T2, app.state.accounts.get_by_nick("Root").id)
+    assert admin.get("/network/me", headers={TABLE_HEADER: T2}).json()["host"] is True
+    assert admin.get("/network/seats", headers={TABLE_HEADER: T2}).status_code == 200
+    assert admin.get("/network/seats").status_code == 403  # the default table stays foreign
 
     _, invite = app.state.accounts.create_invite()
     guest = api_client(app)

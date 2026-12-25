@@ -142,6 +142,19 @@ def _system_option(state: GameState, position: str) -> dict[str, Any]:
     return oi.option(position, card_labels.describe_system(state, _registry(), position))
 
 
+def _system_name(state: GameState, registry: StaticDataRegistry, position: str) -> str:
+    """The system's name (no board position) for player-facing questions."""
+    system = state.systems.get(position)
+    definition = registry.systems.get(system.system_id) if system is not None else None
+    if definition is not None and definition.name:
+        return definition.name
+    if definition is not None:
+        names = [card_labels.planet_name(registry, p) for p in definition.planets]
+        if names:
+            return " / ".join(names)
+    return "Unknown system"
+
+
 def _has_units(state: GameState, player_id: str, position: str) -> bool:
     system = state.systems.get(position)
     if system is None:
@@ -629,7 +642,7 @@ def ravin_inputs(
         oi.option(pid, card_labels.describe_player(state, registry, pid))
         for pid in sorted(state.players) if can_swap(state, pid)
     ]
-    return [oi.choice("player", "Player who may swap 2 of their ships", options)]
+    return [oi.choice("player", "Whose ships swap?", options)]
 
 
 @register_effect(f"leaders:{AGENT}")
@@ -655,9 +668,13 @@ def _ship_options(
 ) -> list[dict[str, Any]]:
     """One option per ship type in a system; a group with and without galvanize tokens gets one
     option per variant - the owner chooses which identical ship is swapped (RULES.md 62.27)."""
+    registry = _registry()
     options: list[dict[str, Any]] = []
     for position, bt in ships:
-        name = unit_name(state, _registry(), player_id, bt)
+        name = (
+            f"{unit_name(state, registry, player_id, bt)} in "
+            f"{_system_name(state, registry, position)}"
+        )
         meta = oi.unit_at(state, player_id, bt, position=position, planet=None)
         if not _mixed(state, player_id, position, _SPACE, bt):
             options.append(oi.option(f"{position}|{bt}", name, meta=meta))
@@ -722,7 +739,7 @@ def second_inputs(
 ) -> list[dict[str, Any]]:
     start = _ship(ctx.get("first"))[0]
     ships = [(p, bt) for p, bt in swap_ships(state, decider) if p != start]
-    return [oi.choice("ship", "Ship to swap it with", _ship_options(state, decider, ships),
+    return [oi.choice("ship", "Swap it with", _ship_options(state, decider, ships),
                       always=True)]
 
 
@@ -757,6 +774,39 @@ def cargo_units(
     return found
 
 
+def cargo_groups(
+    state: GameState, player_id: str, ship: tuple[str, str]
+) -> list[tuple[str, str, int]]:
+    """``(zone, type, count)`` the swapped ship can carry; the swapped fighter itself is not
+    cargo."""
+    position, base_type = ship
+    found: list[tuple[str, str, int]] = []
+    for key, n in cargo_units(state, player_id, ship):
+        zone, _, bt = key.partition("|")
+        if zone == _SPACE and bt == base_type == "fighter":
+            n -= 1
+        if n > 0:
+            found.append((zone, bt, n))
+    return found
+
+
+def _galvanized_cargo_max(
+    state: GameState, player_id: str, ship: tuple[str, str], zone: str, bt: str,
+    ship_mark: int | None,
+) -> int:
+    """How many of a mixed cargo group may be galvanized, leaving out the swapped fighter."""
+    position, base_type = ship
+    states = unit_states.read(state.systems.get(position), zone, player_id, bt)
+    total, galvanized = states.total, states.all_galvanized
+    if zone == _SPACE and bt == base_type == "fighter":
+        total -= 1
+        if ship_mark == 1:
+            galvanized -= 1
+    if total <= 0 or galvanized <= 0 or galvanized >= total:
+        return 0
+    return galvanized
+
+
 @on_event(
     GameEvent.FACTION_ABILITY_USED, Moment.AFTER, HookSource(SOURCE_LEADER, AGENT),
     where={"ability": SWAP_SECOND}, condition=_mine, decide=True, decider=_decider,
@@ -768,7 +818,7 @@ def swap_second(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> Non
     if _ship(second) not in swap_ships(state, target) or _ship(second)[0] == _ship(first)[0]:
         raise ValueError("Choose 1 of your ships in another system.")
     step = {"target": target, "first": first, "second": second}
-    if any(cargo_units(state, target, _ship(s)) for s in (first, second)):
+    if any(cargo_groups(state, target, _ship(s)) for s in (first, second)):
         _next_swap_step(state, player_id, SWAP_CARGO, step)
     else:
         resolve_swap(state, player_id, target, _ship(first), _ship(second), [],
@@ -778,34 +828,67 @@ def swap_second(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> Non
 def cargo_inputs(
     state: GameState, _registry_: Any, decider: str, ctx: Mapping[str, Any]
 ) -> list[dict[str, Any]]:
-    """Transported units: dragged on the MAP from one system to the other; for a group with and
-    without galvanize tokens also how many of the transported ones are galvanized (RULES.md
-    62.27 - the owner's choice, never automatic)."""
+    """Transported units: one section per swapped ship with a hold, each group with its place and
+    capacity cost from the engine; for a mixed galvanize group also how many are galvanized
+    (RULES.md 62.27 - the owner's choice, never automatic)."""
     registry = _registry()
     first, second = _ship(ctx.get("first")), _ship(ctx.get("second"))
+    marks = (_ship_galvanized(ctx.get("first")), _ship_galvanized(ctx.get("second")))
+    player = state.players[decider]
+    dest_of = {first[0]: second[0], second[0]: first[0]}
+    dest_names = {p: _system_name(state, registry, p) for p in dest_of}
     units: list[dict[str, Any]] = []
     counts: list[dict[str, Any]] = []
-    for ship in (first, second):
-        for key, n in cargo_units(state, decider, ship):
-            zone, _, bt = key.partition("|")
+    ships: list[dict[str, Any]] = []
+    for ship, mark in zip((first, second), marks, strict=True):
+        position, base_type = ship
+        capacity = _capacity(state, decider, base_type)
+        if capacity <= 0:
+            continue
+        groups: list[dict[str, Any]] = []
+        for zone, bt, n in cargo_groups(state, decider, ship):
             name = unit_name(state, registry, decider, bt)
+            place = "Space area" if zone == _SPACE else card_labels.planet_name(registry, zone)
+            cost = movement.cargo_capacity_used(
+                registry, player.faction, player.technologies, bt, *breakthrough_flags(player)
+            )
+            meta = oi.unit_at(state, decider, bt, position=position,
+                              planet=None if zone == _SPACE else zone)
             units += [
-                oi.option(f"{ship[0]}|{zone}|{bt}|{i}", name,
-                          meta=oi.unit_at(state, decider, bt, position=ship[0],
-                                          planet=None if zone == _SPACE else zone))
-                for i in range(n)
+                oi.option(f"{position}|{zone}|{bt}|{i}", name, meta=meta) for i in range(n)
             ]
-            tokens = _mixed(state, decider, ship[0], zone, bt)
+            groups.append({
+                "key": f"{position}|{zone}|{bt}",
+                "baseType": bt,
+                "name": name,
+                "place": place,
+                "count": n,
+                "cost": cost,
+            })
+            tokens = _galvanized_cargo_max(state, decider, ship, zone, bt, mark)
             if tokens:
-                where = card_labels.describe_system(state, registry, ship[0])
-                if zone != _SPACE:
-                    where = card_labels.planet_name(registry, zone)
+                where = place.lower() if zone == _SPACE else place
                 counts.append(oi.number(
-                    f"{_GALVANIZED_CARGO}{ship[0]}|{key}",
+                    f"{_GALVANIZED_CARGO}{position}|{zone}|{bt}",
                     f"Galvanized {name} among those transported from {where}", 0, tokens,
                 ))
-    return [oi.unit_moves("cargo", "Units the swapped ships transport", units,
-                          [first[0], second[0]]), *counts]
+        ships.append({
+            "position": position,
+            "name": unit_name(state, registry, decider, base_type),
+            "destination": dest_of[position],
+            "destinationName": dest_names[dest_of[position]],
+            "capacity": capacity,
+            "groups": groups,
+        })
+    return [
+        oi.unit_moves(
+            "cargo", "What the swapped ships take along", units,
+            [first[0], second[0]],
+            hint="Pick units in the rows, or click them on the map.",
+            destination_names=dest_names, cargo_ships=ships,
+        ),
+        *counts,
+    ]
 
 
 @on_event(

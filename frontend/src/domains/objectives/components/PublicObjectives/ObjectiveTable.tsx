@@ -224,16 +224,12 @@ export function OtherPointRow({ objective, seats }: { objective: Objective; seat
   );
 }
 
-/** Face-down objectives collapse to one row of card backs. */
-function FaceDownRow({ count }: { count: number }) {
+/** A place whose card is not turned over yet, as tall as an open one: the box does not grow during the game. */
+function FaceDownRow() {
   return (
     <div className={styles.faceDown}>
-      <span className={styles.backs} aria-hidden="true">
-        {Array.from({ length: count }, (_, i) => (
-          <i key={i} />
-        ))}
-      </span>
-      {count} face down
+      <i className={styles.back} aria-hidden="true" />
+      Face down
     </div>
   );
 }
@@ -270,7 +266,7 @@ export function ObjectiveTable({
   const faceDown = objectives.length - revealed.length;
 
   return (
-    <div className={styles.table} data-stage={stage} style={{ "--seats": seats.length } as CSSProperties}>
+    <div className={styles.table} role="group" aria-label={title} data-stage={stage} style={{ "--seats": seats.length } as CSSProperties}>
       <SeatHeader seats={seats} title={title} meta={meta} revealed={revealed} tally={stage !== "gray"} />
       <div className={styles.well}>
         {revealed.map((objective) =>
@@ -289,7 +285,9 @@ export function ObjectiveTable({
             />
           ),
         )}
-        {faceDown > 0 && <FaceDownRow count={faceDown} />}
+        {Array.from({ length: faceDown }, (_, i) => (
+          <FaceDownRow key={`down-${i}`} />
+        ))}
       </div>
     </div>
   );

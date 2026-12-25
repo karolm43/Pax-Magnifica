@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { StrictMode } from "react";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -25,6 +26,7 @@ const mocks = vi.hoisted(() => ({
   gameState: null as unknown,
   webData: null as unknown,
   desk: undefined as PlayerData | undefined,
+  redistribute: vi.fn(),
   me: { network: false, host: true, authenticated: true, player_id: null } as NetworkMe,
 }));
 
@@ -42,7 +44,7 @@ vi.mock("@/api/useBoardEditor", () => ({
   useBoardEditor: () => ({
     statusScore: vi.fn(),
     statusFinishScoring: vi.fn(),
-    statusRedistribute: vi.fn(),
+    statusRedistribute: mocks.redistribute,
   }),
   useFleetPool: () => ({ data: undefined }),
 }));
@@ -331,6 +333,151 @@ function renderPanel() {
 }
 
 afterEach(cleanup);
+
+describe("Reading the status reveal", () => {
+  const reveal = {
+    ...panelGameState({}).status,
+    log: [
+      { step: 2, label: "revealed", objective: "corner" },
+      { step: 3, label: "drew_action_cards", drawn: { p1: 1, p2: 2 } },
+      { step: 4, label: "removed_command_tokens", returned: { p1: 1 } },
+    ],
+  };
+  const panel = () => <StrictMode><MemoryRouter><StatusPhasePanel /></MemoryRouter></StrictMode>;
+  const next = () => screen.getByRole("button", { name: "Continue" });
+  const allocations = { name: "Command token allocations" };
+  const scoring = { ...reveal, step: "SCORE_OBJECTIVES", log: [] };
+
+  afterEach(() => {
+    sessionStorage.clear();
+    mocks.me = { network: false, host: true, authenticated: true, player_id: null };
+    setVariantData(null);
+  });
+
+  it("holds the variant face after scoring until a local Continue, including across reloads", () => {
+    mocks.webData = panelWebData();
+    setVariantData({
+      variants: ["pax"], badges: {}, decks: {},
+      entries: { public_objectives: { corner: { alias: "corner", text: "PAX requirement" } } },
+    });
+    mocks.gameState = panelGameState({ status: scoring });
+    const view = render(panel());
+    expect(screen.getByRole("button", { name: "Score nothing" })).toBeVisible();
+    mocks.gameState = panelGameState({ status: reveal });
+    view.rerender(panel());
+    expect(screen.getByRole("article", { name: /Corner the Market/i })).toHaveTextContent("PAX requirement");
+    expect(screen.getByRole("listitem", { current: "step" })).toHaveTextContent("Reveal");
+    expect(screen.queryByRole("group", allocations)).toBeNull();
+    expect(screen.getByRole("complementary")).toHaveTextContent("3 action cards drawn");
+    expect(screen.getByRole("complementary")).toHaveTextContent("1 command token returned");
+    view.unmount();
+    const reload = render(panel());
+    fireEvent.click(next());
+    expect(mocks.redistribute).not.toHaveBeenCalled();
+    expect(screen.getByRole("group", allocations)).toBeVisible();
+    reload.unmount();
+    mocks.gameState = panelGameState({ status: { ...reveal } });
+    render(panel());
+    expect(screen.getByRole("group", allocations)).toBeVisible();
+    expect(screen.queryByRole("article")).toBeNull();
+  });
+
+  it("keeps the spectator's card even if the table has moved on", () => {
+    mocks.me = { network: true, host: false, authenticated: true, player_id: null, spectator: true };
+    mocks.webData = panelWebData();
+    mocks.gameState = panelGameState({ status: { ...reveal, done: ["p1"] } });
+    const view = render(panel());
+    expect(next()).toBeVisible();
+    mocks.gameState = panelGameState({ phase: "strategy", status: null });
+    view.rerender(panel());
+    fireEvent.click(next());
+    expect(screen.queryByRole("complementary")).toBeNull();
+  });
+
+  it.each([10, 11])("drops a stale card as soon as round %i returns to scoring", (gameRound) => {
+    mocks.webData = panelWebData();
+    mocks.gameState = panelGameState({ status: reveal });
+    const view = render(panel());
+    expect(next()).toBeVisible();
+    mocks.webData = { ...panelWebData(), gameRound };
+    mocks.gameState = panelGameState({ status: scoring });
+    view.rerender(panel());
+    expect(screen.queryByRole("article")).toBeNull();
+    expect(screen.getByRole("button", { name: "Score nothing" })).toBeVisible();
+    mocks.gameState = panelGameState({ phase: "action", status: null });
+    view.rerender(panel());
+    expect(screen.queryByRole("complementary")).toBeNull();
+  });
+
+  it("shows the same reveal again on redo after undoing Continue back to scoring", () => {
+    mocks.webData = panelWebData();
+    mocks.gameState = panelGameState({ status: reveal });
+    const view = render(panel());
+    fireEvent.click(next());
+    mocks.gameState = panelGameState({ status: scoring });
+    view.rerender(panel());
+    expect(screen.getByRole("button", { name: "Score nothing" })).toBeVisible();
+    mocks.gameState = panelGameState({ status: reveal });
+    view.rerender(panel());
+    expect(next()).toBeVisible();
+  });
+
+  it("keeps only one acknowledgement and forgets it in a new local game in the same tab", () => {
+    mocks.webData = { ...panelWebData(), gameName: "local", gameRound: 9 };
+    mocks.gameState = panelGameState({ status: reveal });
+    const view = render(panel());
+    const size = sessionStorage.length;
+    fireEvent.click(next());
+    mocks.webData = { ...panelWebData(), gameName: "local" };
+    view.rerender(panel());
+    fireEvent.click(next());
+    expect(sessionStorage.length).toBe(size + 1);
+    view.unmount();
+
+    mocks.gameState = panelGameState({ status: scoring });
+    render(panel()).unmount();
+    mocks.gameState = panelGameState({ status: reveal });
+    render(panel());
+    expect(next()).toBeVisible();
+  });
+
+  it("keeps waiting draws and fleet excess visible with the recap", () => {
+    mocks.webData = panelWebData();
+    mocks.gameState = panelGameState({ status: {
+      ...reveal, deferredDraws: ["p1"], fleetExcess: { p1: { "101": 1 } },
+    } });
+    render(panel());
+    expect(next()).toBeVisible();
+    expect(screen.getByRole("status", { name: "Action card draw waiting" })).toBeVisible();
+    expect(screen.getByRole("complementary")).toHaveTextContent("Fleet pool exceeded");
+  });
+
+  it("explains the pending deal after Continue until the token step arrives", () => {
+    mocks.webData = panelWebData();
+    mocks.gameState = panelGameState({ status: {
+      ...scoring, log: [reveal.log[0], { step: 3, label: "action_card_deal_pending" }],
+    } });
+    const view = render(panel());
+    fireEvent.click(next());
+    expect(screen.getByRole("status")).toHaveTextContent("A player is deciding how to deal the action cards.");
+    expect(screen.queryByRole("button", { name: "Score nothing" })).toBeNull();
+    mocks.gameState = panelGameState({ status: reveal });
+    view.rerender(panel());
+    expect(screen.getByRole("group", allocations)).toBeVisible();
+  });
+
+  it.each([
+    ["round_limit", reveal.log],
+    ["no_objectives", reveal.log],
+    ["no_objectives", []],
+  ] as const)("never delays a %s victory", (endReason, log) => {
+    mocks.webData = panelWebData();
+    mocks.gameState = panelGameState({ winnerId: "p1", endReason, status: { ...reveal, step: "COMPLETE", log } });
+    renderPanel();
+    expect(screen.getByRole("complementary")).toHaveTextContent("Game over");
+    expect(screen.queryByRole("button", { name: "Continue" })).toBeNull();
+  });
+});
 
 describe("Status token layout", () => {
   it("takes its place from the phase slot: action column to right column, clamped after drag (T-0740)", () => {

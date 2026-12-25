@@ -59,7 +59,8 @@ class Identity:
     """Account id from the login SESSION COOKIE only (T-0835 attempt 2): a linked
     seat token alone never counts as logged in, even though ``account_id`` is set."""
     admin: bool = False
-    """The login account is an admin account (T-0832)."""
+    """The login account is an admin account (T-0832). Moderation only: at somebody else's
+    table an admin is an ordinary player, never the ``host`` (T-0921)."""
     spectator: bool = False
     """Watching a running game without a seat (T-0471): seatless observer identity.
 

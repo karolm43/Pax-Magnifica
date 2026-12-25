@@ -67,6 +67,17 @@ def require_admin(request: Request) -> None:
         raise ActorError("Only an admin account can do this.")
 
 
+def require_moderator(request: Request) -> None:
+    """The host, or an admin account at somebody else's table (T-0921): removing a person.
+
+    An admin is an ordinary player there, so this must never guard a route that reads or
+    changes the game; how far an admin may go is up to the route. Guarded by
+    ``tests/test_actor_guard.py`` to ``/lobby/kick``.
+    """
+    if not identity_of(request).admin:
+        require_host(request)
+
+
 def account_public() -> None:
     """Marker for the public account routes (register/login/logout, T-0832).
 
@@ -131,6 +142,9 @@ HostOnly = Depends(require_host)
 
 AdminOnly = Depends(require_admin)
 """Zależność trasy (``dependencies=[AdminOnly]``): narzędzie konta admina (T-0832)."""
+
+ModeratorOnly = Depends(require_moderator)
+"""Route dependency (``dependencies=[ModeratorOnly]``): the host or an admin account (T-0921)."""
 
 AccountPublic = Depends(account_public)
 """Zależność trasy: publiczna operacja konta bez aktora i bez roli (T-0832)."""

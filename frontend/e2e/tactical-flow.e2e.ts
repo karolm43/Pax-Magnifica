@@ -266,13 +266,14 @@ test("one full tactical action: click budget per step, action panel position, sh
 
   // --- ACTIVATION ----------------------------------------------------------------
   await clickTile(page, "ACTIVATION", "101");
-  const confirm = page.getByRole("dialog", { name: "Activate system" });
+  const confirm = page.getByRole("menu", { name: "Activate system" });
   await expect(confirm).toBeVisible();
-  await expect(confirm.getByRole("button", { name: "Activate", exact: true })).toBeEnabled();
+  const activate = confirm.getByRole("menuitem", { name: "Activate system", exact: true });
+  await expect(activate).toBeEnabled();
   await clickStep(
     page,
     "ACTIVATION",
-    confirm.getByRole("button", { name: "Activate", exact: true }),
+    activate,
   );
   await expect(confirm).toBeHidden();
   await expect(panel).toBeVisible();

@@ -31,6 +31,7 @@ from src.core import (
     promissory_play,
     retreat,
     rules_hooks,
+    save_migrations,
     space_cannon,
     system_swap,
     tile_swap,
@@ -915,6 +916,146 @@ def test_ahk_ravin_owner_chooses_which_identical_units_are_galvanized(
         crimson.resolve_swap(state.clone(), "p1", "p2", (VEFUT, "carrier"), (FAR, "cruiser"),
                              [f"{VEFUT}|vefutii|infantry|{i}" for i in range(3)],
                              cargo_galvanized={f"{VEFUT}|vefutii|infantry": 0})
+
+
+def _user_swap_state() -> GameState:
+    """The user's game: Carrier+2 fighters and infantry on two planets at VEFUT, Destroyer at
+    HOME."""
+    state = _state("letnev")
+    state.systems[VEFUT].system_id = "33"  # Corneeq/Resculon
+    state.systems[VEFUT].planet_units = {
+        "corneeq": {"p1": {"infantry": 1}},
+        "resculon": {"p1": {"infantry": 1}},
+    }
+    state.systems[VEFUT].planet_owners = {"corneeq": "p1", "resculon": "p1"}
+    _ships(state, VEFUT, "p1", carrier=1, destroyer=1, fighter=2)
+    _ships(state, HOME, "p1", fighter=1, destroyer=1)
+    return state
+
+
+def _cargo_open(registry: StaticDataRegistry) -> GameState:
+    state = _user_swap_state()
+    work = _ravin(state, registry, "p1")
+    work = _accept(work, "p1", "Ahk Ravin", {"ship": f"{VEFUT}|carrier"})
+    return _accept(work, "p1", "second ship", {"ship": f"{HOME}|destroyer"})
+
+
+def test_ahk_ravin_cargo_question_uses_names_and_engine_capacity(
+    registry: StaticDataRegistry,
+) -> None:
+    state = _user_swap_state()
+    assert crimson.ravin_inputs(state, registry, "p1")[0]["label"] == "Whose ships swap?"
+    work = _ravin(state, registry, "p1")
+    first = _inputs(work, _offers(work, "p1", "Ahk Ravin")[0])[0]
+    assert first["label"] == "First ship to swap"
+    assert "Carrier I in Corneeq/Resculon" in [o["label"] for o in first["options"]]
+    assert "Exile I in Ahk Creuxx - Rebellion" in [o["label"] for o in first["options"]]
+    work = _accept(work, "p1", "Ahk Ravin", {"ship": f"{VEFUT}|carrier"})
+    second = _inputs(work, _offers(work, "p1", "second ship")[0])[0]
+    assert second["label"] == "Swap it with"
+    assert "Exile I in Ahk Creuxx - Rebellion" in [o["label"] for o in second["options"]]
+    work = _accept(work, "p1", "second ship", {"ship": f"{HOME}|destroyer"})
+    inputs = _inputs(work, _offers(work, "p1", "transport units")[0])
+    cargo = next(i for i in inputs if i["key"] == "cargo")
+    assert cargo["label"] == "What the swapped ships take along"
+    assert "destination" not in cargo["hint"].lower()
+    assert "glowing" not in cargo["hint"].lower()
+    ships = cargo["cargo"]["ships"]
+    assert len(ships) == 1  # the Destroyer has no cargo hold
+    ship = ships[0]
+    assert (ship["name"], ship["destinationName"], ship["capacity"]) == (
+        "Carrier I", "Ahk Creuxx - Rebellion", 4,
+    )
+    assert [(g["key"], g["name"], g["place"], g["count"], g["cost"]) for g in ship["groups"]] == [
+        (f"{VEFUT}|space|fighter", "Fighter I", "Space area", 2, 1),
+        (f"{VEFUT}|corneeq|infantry", "Infantry I", "Corneeq", 1, 1),
+        (f"{VEFUT}|resculon|infantry", "Infantry I", "Resculon", 1, 1),
+    ]
+    assert [o["label"] for o in cargo["options"]] == [
+        "Fighter I to Ahk Creuxx - Rebellion",
+        "Fighter I to Ahk Creuxx - Rebellion",
+        "Infantry I to Ahk Creuxx - Rebellion",
+        "Infantry I to Ahk Creuxx - Rebellion",
+    ]
+    assert not any(o["label"].endswith(f" to {HOME}") for o in cargo["options"])
+    # The answer format is unchanged: old saves and bots send these values.
+    assert [o["value"] for o in cargo["options"]] == [
+        f"{VEFUT}|space|fighter|0>{HOME}",
+        f"{VEFUT}|space|fighter|1>{HOME}",
+        f"{VEFUT}|corneeq|infantry|0>{HOME}",
+        f"{VEFUT}|resculon|infantry|0>{HOME}",
+    ]
+
+
+def test_ahk_ravin_swapped_fighter_is_not_cargo(
+    registry: StaticDataRegistry, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    state = _swap_state()
+    _ships(state, VEFUT, "p2", fighter=3)
+    _ships(state, FAR, "p2", cruiser=1)
+    state.systems[VEFUT].planet_units = {}
+    monkeypatch.setattr(crimson, "_capacity", lambda _s, _p, bt: 4 if bt == "fighter" else 0)
+    assert crimson.cargo_groups(state, "p2", (VEFUT, "fighter")) == [("space", "fighter", 2)]
+    work = _ravin(state, registry)
+    work = _accept(work, "p2", "Ahk Ravin", {"ship": f"{VEFUT}|fighter"})
+    work = _accept(work, "p2", "second ship", {"ship": f"{FAR}|cruiser"})
+    cargo = next(
+        i for i in _inputs(work, _offers(work, "p2", "transport units")[0]) if i["key"] == "cargo"
+    )
+    ship = cargo["cargo"]["ships"][0]
+    assert [(g["baseType"], g["count"]) for g in ship["groups"]] == [("fighter", 2)]
+    assert len(cargo["options"]) == 2
+
+
+def test_ahk_ravin_transport_question_survives_save_and_load(
+    registry: StaticDataRegistry,
+) -> None:
+    work = _cargo_open(registry)
+    loaded = save_migrations.load_state(work.model_dump_json(), None)
+    offer = _offers(loaded, "p1", "transport units")[0]
+    cargo = next(i for i in _inputs(loaded, offer) if i["key"] == "cargo")
+    assert cargo["cargo"]["ships"][0]["capacity"] == 4
+    moves = [f"{VEFUT}|space|fighter|{i}>{HOME}" for i in range(2)] + [
+        f"{VEFUT}|corneeq|infantry|0>{HOME}",
+        f"{VEFUT}|resculon|infantry|0>{HOME}",
+    ]
+    done = _accept(loaded, "p1", "transport units", {"cargo": moves})
+    assert done.systems[HOME].space_units["p1"] == {
+        "fighter": 3, "carrier": 1, "infantry": 2,
+    }
+    assert done.systems[VEFUT].space_units["p1"] == {"destroyer": 2}
+    assert "p1" not in done.systems[VEFUT].planet_units.get("corneeq", {})
+    assert "p1" not in done.systems[VEFUT].planet_units.get("resculon", {})
+
+
+def test_ahk_ravin_both_ships_carry_with_capacity_upgrade(
+    registry: StaticDataRegistry,
+) -> None:
+    state = _swap_state("letnev")
+    state.players["p2"].technologies.append("cv2")  # Carrier II: capacity 6
+    _ships(state, VEFUT, "p2", carrier=1, fighter=2)
+    _ships(state, FAR, "p2", carrier=1, fighter=1)
+    state.systems[VEFUT].planet_units = {"vefutii": {"p2": {"infantry": 4}}}
+    work = _ravin(state, registry)
+    work = _accept(work, "p2", "Ahk Ravin", {"ship": f"{VEFUT}|carrier"})
+    work = _accept(work, "p2", "second ship", {"ship": f"{FAR}|carrier"})
+    inputs = _inputs(work, _offers(work, "p2", "transport units")[0])
+    cargo = "cargo"
+    ships = next(i for i in inputs if i["key"] == cargo)["cargo"]["ships"]
+    assert [(s["name"], s["capacity"], s["destinationName"]) for s in ships] == [
+        ("Carrier II", 6, "Wellon"),
+        ("Carrier II", 6, "Vefut II"),
+    ]
+    moves = [f"{VEFUT}|space|fighter|{i}>{FAR}" for i in range(2)] + [
+        f"{VEFUT}|vefutii|infantry|{i}>{FAR}" for i in range(4)
+    ] + [f"{FAR}|space|fighter|0>{VEFUT}"]
+    done = _accept(work, "p2", "transport units", {"cargo": moves})
+    # Each ship's own fighter rides the other way; the other's two fighters and four infantry land.
+    assert done.systems[FAR].space_units["p2"] == {
+        "carrier": 1, "fighter": 2, "infantry": 4,
+    }
+    assert done.systems[VEFUT].space_units["p2"] == {"carrier": 1, "fighter": 1}
+    assert done.systems[VEFUT].planet_units.get("vefutii", {}).get("p2", {}) == {}
 
 
 @ruling("F_rebellion/ahk-ravin/1", "F_rebellion/ahk-ravin/3")

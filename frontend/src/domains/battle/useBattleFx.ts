@@ -7,6 +7,7 @@ import type {
 } from "@/api/useBoardEditor";
 import type { ShipEntity } from "./battleAssign";
 import { countDice, diceLandMs, volleyStartMs } from "./diceRoll";
+import { weaponOf, type Weapon } from "./SignatureShot";
 import type { Sides } from "./flightMath";
 
 /**
@@ -173,6 +174,7 @@ export function useDyingShips(
 
 export type Bolt = {
   id: string;
+  weapon?: Weapon;
   /** Strona strzelająca: lewa (atakujący) albo prawa (obrońca). */
   from: "left" | "right";
   hit: boolean;
@@ -255,13 +257,15 @@ function boltsFor(
 ): Bolt[] {
   const dice = rollsOf
     .filter((roll) => !unitTypes || unitTypes.has(roll.baseType))
-    .flatMap((roll) =>
-      roll.dice.map((value, shot) => ({
+    .flatMap((roll) => {
+      const weapon = weaponOf(roll);
+      return roll.dice.map((value, shot) => ({
         baseType: roll.baseType,
+        weapon,
         shot,
         hit: value + roll.modifier >= roll.hitsOn,
-      })),
-    );
+      }));
+    });
   // Trafienia najpierw, żeby przy limicie pocisków zawsze były widoczne.
   const ordered = [
     ...dice.filter((d) => d.hit),
@@ -272,6 +276,7 @@ function boltsFor(
     from,
     hit: die.hit,
     baseType: die.baseType,
+    weapon: die.weapon,
     shot: die.shot,
     // Strzały ruszają dopiero, gdy kości leżą na stole.
     delayMs:

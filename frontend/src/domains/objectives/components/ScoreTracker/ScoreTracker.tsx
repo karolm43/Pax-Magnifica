@@ -31,6 +31,8 @@ function ScoreTracker({ playerData, vpsToWin, variant = "full" }: Props) {
   return (
     <Box
       className={cx(styles.track, variant === "mini" && styles.mini)}
+      role="group"
+      aria-label="Victory track"
       style={{ "--squares": vpsToWin + 1 } as React.CSSProperties}
     >
       {scorePositions.map((score) => {

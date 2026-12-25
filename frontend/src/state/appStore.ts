@@ -277,7 +277,7 @@ type AppStore = {
   toggleActivateMode: () => void;
   pickActivateTile: (position: string, point?: { x: number; y: number }) => void;
   clearActivateRequest: () => void;
-  /** The pending activation confirmation bubble (T-0579), or null when none is open. */
+  /** The pending activation menu (T-0579, T-0927), or null when none is open. */
   activationAsk: ActivationAsk | null;
   /**
    * Asks the player to confirm activating ``position`` (at ``point`` if given). Resolves `true`
@@ -290,7 +290,7 @@ type AppStore = {
   ) => Promise<boolean>;
   /** Answers the open activation ask (Activate = true, Cancel/close = false). */
   answerActivation: (ok: boolean) => void;
-  /** Cancels any pending activation ask (resolves it `false`, clears the bubble). */
+  /** Cancels any pending activation ask (resolves it `false`, clears the menu). */
   cancelActivationAsk: () => void;
 
   /*
@@ -565,11 +565,15 @@ type AppStore = {
 /** Ruch z efektu przeciąganiem na mapie (``AppStore.effectMove``). */
 export type EffectMove = {
   faction: string;
-  /** ``"<pozycja>|<typ bazowy>"`` -> systemy, do których ten stos wolno przenieść. */
+  /** ``"<pozycja>|<typ bazowy>"`` (or ``"<position>|<zone>|<type>"`` for cargo) -> systems the
+   * stack may go to. */
   dests: Record<string, string[]>;
-  /** Upuszczenie stosów (``key`` -> ``count`` sztuk; grupa Ctrl = kilka naraz) na system ``to``. */
+  /** Dropping stacks (``key`` -> ``count`` units; a Ctrl group = several at once) on ``to``. */
   onDrop: (items: { key: string; count: number }[], to: string) => void;
-  /** Zaplanowane ruchy (linie na mapie). */
+  /** Adding (positive) / removing (negative) units of a stack directly, without a destination
+   * pick (Ahk Ravin's transport question; ``Infinity`` = all). */
+  onPick?: (key: string, delta: number) => void;
+  /** Planned moves (lines on the map). */
   lines: { from: string; to: string; count: number }[];
 };
 
@@ -758,7 +762,7 @@ export const useAppStore = create<AppStore>((set, get) => {
     clearActivateRequest: () => set({ activateRequest: null }),
     activationAsk: null,
     askActivation: (position, point, options) => {
-      // A new ask replaces the old bubble: the previous question is a Cancel.
+      // A new ask replaces the open activation menu: the previous question is a Cancel.
       settleActivation(false);
       return new Promise<boolean>((resolve) => {
         activationResolver = resolve;

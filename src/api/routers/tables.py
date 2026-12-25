@@ -678,14 +678,11 @@ async def post_table(body: CreateTableRequest, request: Request) -> TableView:
     "/tables/{table_id}/invite", dependencies=[AccountOnly], response_model=TableView
 )
 def post_invite(table_id: str, body: InviteRequest, request: Request) -> TableView:
-    """Invite an account (by id or nick) to a table; creator/host/admin only."""
+    """Invite an account (by id or nick) to a table; creator/host only."""
     account = _account(request)
     store = _store(request)
     meta = _visible_meta(store, account, table_id)
-    if not (
-        account.is_admin
-        or account.id in (meta.creator_account_id, meta.host_account_id)
-    ):
+    if account.id not in (meta.creator_account_id, meta.host_account_id):
         raise HTTPException(status_code=403, detail="Only the table host can invite.")
     if (body.account_id is None) == (body.nick is None):
         raise HTTPException(
@@ -720,7 +717,7 @@ async def post_join(table_id: str, request: Request) -> JoinResponse:
     account = await _account_async(request)
     store = _store(request)
     tables = _tables(request)
-    meta = await _visible_meta_async(store, account, table_id)
+    await _visible_meta_async(store, account, table_id)
     entry = _entry(tables, table_id)
     ctx = entry.ctx
     async with ctx.game_lock:
@@ -766,7 +763,7 @@ async def post_join(table_id: str, request: Request) -> JoinResponse:
             token=member.token,
             player_id=seats.member_seat(member.member_id),
             spectator=spectator,
-            host=account.is_admin or meta.host_account_id == account.id,
+            host=tables.table_host(table_id) == account.id,
         )
     await ctx.manager.revalidate_if_stale()
     return result
