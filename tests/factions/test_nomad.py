@@ -291,6 +291,271 @@ def test_memoria_ii_wartosci_z_danych(registry: StaticDataRegistry) -> None:
                                base_type="flagship") == [JORD, FAR]
 
 
+# ------------------------------------------------------------- Memoria notes (T-0917)
+
+
+def _memoria_move_state(
+    registry: StaticDataRegistry, techs: list[str] | None = None,
+) -> tuple[GameState, HexGrid]:
+    """Nomad flagship at HOME, a mech in EMPTY_B, active system EMPTY_B, movement step."""
+    state = _state(registry)
+    state.players["p1"].technologies = ["sr", *(techs or [])]
+    state.systems[EMPTY_B].space_units = {"p1": {"mech": 1}}
+    state.active_system = EMPTY_B
+    state.tactical_step = TacticalStep.MOVEMENT
+    return state, _bind(state, registry)
+
+
+def _run_move(
+    state: GameState, grid: HexGrid, registry: StaticDataRegistry, via: str,
+    from_pos: str = HOME, base_type: str = "flagship",
+) -> GameState:
+    if via == "ships":
+        return movement.move_ships(state, grid, registry, from_pos, base_type, 1, "p1")
+    return movement.move_fleet(state, grid, registry, from_pos, {base_type: 1}, [], "p1")
+
+
+def _moved_notes(before: GameState, after: GameState) -> list[dict[str, Any]]:
+    return [n for n in after.ability_notes if int(n["seq"]) > before.ability_note_seq]
+
+
+@pytest.mark.parametrize(
+    ("techs", "component"),
+    [([], "units:nomad_flagship"), (["m2"], "units:nomad_flagship2")],
+)
+@pytest.mark.parametrize("via", ["ships", "fleet"])
+def test_memoria_notuje_skok_tylko_po_zdolnosci(
+    registry: StaticDataRegistry, techs: list[str], component: str, via: str
+) -> None:
+    state, grid = _memoria_move_state(registry, techs)
+    moved = _run_move(state, grid, registry, via)
+    notes = _moved_notes(state, moved)
+    assert [n["component"] for n in notes] == [component]
+    assert notes[0]["detail"] == "jumped"
+    assert notes[0]["position"] == EMPTY_B
+    assert notes[0]["source_position"] == HOME
+    assert moved.last_move is not None and moved.last_move.route == [HOME, EMPTY_B]
+
+
+@pytest.mark.parametrize("via", ["ships", "fleet"])
+def test_memoria_bez_noty_gdy_sasiedzi_na_mapie(
+    registry: StaticDataRegistry, via: str
+) -> None:
+    state = _state(registry)
+    state.systems[EMPTY].space_units = {"p1": {"mech": 1}}
+    state.active_system = EMPTY
+    state.tactical_step = TacticalStep.MOVEMENT
+    grid = _bind(state, registry)
+    moved = _run_move(state, grid, registry, via)
+    assert moved.systems[EMPTY].space_units["p1"]["flagship"] == 1
+    assert _moved_notes(state, moved) == []
+
+
+@pytest.mark.parametrize("via", ["ships", "fleet"])
+def test_memoria_bez_noty_gdy_rusza_inny_statek(
+    registry: StaticDataRegistry, via: str
+) -> None:
+    state, _grid = _memoria_move_state(registry)
+    state.active_system = EMPTY
+    grid = _bind(state, registry)
+    moved = _run_move(state, grid, registry, via, base_type="carrier")
+    assert moved.systems[EMPTY].space_units["p1"]["carrier"] == 1
+    assert _moved_notes(state, moved) == []
+
+
+@pytest.mark.parametrize("via", ["ships", "fleet"])
+def test_memoria_bez_noty_gdy_inny_statek_nie_moze_przeskoczyc(
+    registry: StaticDataRegistry, via: str
+) -> None:
+    state, grid = _memoria_move_state(registry)
+    before = list(state.ability_notes)
+    with pytest.raises(ValueError):
+        _run_move(state, grid, registry, via, base_type="carrier")
+    assert state.ability_notes == before
+
+
+@pytest.mark.parametrize("via", ["ships", "fleet"])
+def test_memoria_bez_noty_gdy_skok_daje_lost_star_chart(
+    registry: StaticDataRegistry, via: str
+) -> None:
+    from src.core import active_effects
+
+    state = _state(registry)
+    state.systems[HOME].space_units = {"p1": {"carrier": 1}}
+    state.systems[LODOR].space_units = {"p1": {"flagship": 1}}  # tile 26 = ALPHA
+    state.systems[EMPTY_B].system_id = "25"  # BETA wormhole
+    state.systems[EMPTY_B].space_units = {"p1": {"mech": 1}}
+    state.active_system = EMPTY_B
+    state.tactical_step = TacticalStep.MOVEMENT
+    active_effects.add_effect(
+        state, "action_cards:lost_star", Duration.TACTICAL_ACTION, owner="p1"
+    )
+    grid = _bind(state, registry)
+    assert EMPTY_B not in grid.neighbors(LODOR)
+    moved = _run_move(state, grid, registry, via, from_pos=LODOR)
+    assert moved.systems[EMPTY_B].space_units["p1"]["flagship"] == 1
+    assert _moved_notes(state, moved) == []
+
+
+@pytest.mark.parametrize("via", ["ships", "fleet"])
+def test_memoria_bez_noty_gdy_skok_daje_spatial_conduit_cylinder(
+    registry: StaticDataRegistry, via: str
+) -> None:
+    from src.core import active_effects
+
+    state, _grid = _memoria_move_state(registry)
+    active_effects.add_effect(
+        state, "technologies:scc", Duration.TACTICAL_ACTION, owner="p1",
+        data={"position": EMPTY_B},
+    )
+    grid = _bind(state, registry)
+    moved = _run_move(state, grid, registry, via)
+    assert moved.systems[EMPTY_B].space_units["p1"]["flagship"] == 1
+    assert _moved_notes(state, moved) == []
+
+
+def test_memoria_bez_noty_gdy_szczelina_usunela_flagowca_przed_skokiem(
+    registry: StaticDataRegistry,
+) -> None:
+    state, _grid = _memoria_move_state(registry)
+    state.systems[HOME].system_id = "41"  # gravity rift
+    state.rng_seed = 5  # first d10 = 1 -> the flagship is removed leaving HOME
+    grid = _bind(state, registry)
+    moved = movement.move_fleet(state, grid, registry, HOME, {"flagship": 1}, [], "p1")
+    assert moved.systems[EMPTY_B].space_units.get("p1", {}).get("flagship", 0) == 0
+    assert _moved_notes(state, moved) == []
+
+
+def test_memoria_bez_noty_gdy_podglad_albo_odmowa(
+    registry: StaticDataRegistry,
+) -> None:
+    state, grid = _memoria_move_state(registry)
+    assert movement.can_move(state, grid, registry, HOME, "flagship", "p1")[0]
+    assert shortest_legal_path(
+        grid, state, HOME, EMPTY_B, "p1", can_enter_asteroids=False, base_type="flagship"
+    ) == [HOME, EMPTY_B]
+    assert state.ability_notes == [] and state.ability_note_seq == 0
+    for via in ("ships", "fleet"):
+        with pytest.raises(ValueError):
+            _run_move(state, grid, registry, via, base_type="carrier")
+    assert state.ability_notes == [] and state.ability_note_seq == 0
+
+
+def test_memoria_dluzsza_trasa_imie_konce_skoku(registry: StaticDataRegistry) -> None:
+    state, grid = _memoria_move_state(registry, ["m2"])
+    state.active_system = JORD
+    moved = movement.move_fleet(
+        state, grid, registry, HOME, {"flagship": 1}, [], "p1",
+        route=[HOME, EMPTY_B, JORD],
+    )
+    assert moved.last_move is not None and moved.last_move.route == [HOME, EMPTY_B, JORD]
+    notes = _moved_notes(state, moved)
+    assert [n["component"] for n in notes] == ["units:nomad_flagship2"]
+    assert notes[0]["position"] == EMPTY_B and notes[0]["source_position"] == HOME
+
+
+def test_memoria_notuje_skok_gdy_szczelina_usunela_flagowca_po_skoku(
+    registry: StaticDataRegistry,
+) -> None:
+    state, _grid = _memoria_move_state(registry, ["m2"])
+    state.systems[EMPTY_B].system_id = "41"  # gravity rift with the mech
+    state.active_system = JORD
+    state.rng_seed = 5  # first d10 = 1 -> the flagship is removed leaving EMPTY_B
+    grid = _bind(state, registry)
+    moved = movement.move_fleet(
+        state, grid, registry, HOME, {"flagship": 1}, [], "p1",
+        route=[HOME, EMPTY_B, JORD],
+    )
+    assert moved.systems[JORD].space_units.get("p1", {}).get("flagship", 0) == 0
+    notes = _moved_notes(state, moved)
+    assert [n["component"] for n in notes] == ["units:nomad_flagship2"]
+    assert notes[0]["position"] == EMPTY_B and notes[0]["source_position"] == HOME
+
+
+def test_memoria_przewozony_mech_liczy_sie_gdzie_stal(registry: StaticDataRegistry) -> None:
+    """Ruling 5: the mech is adjacent from where it stood BEFORE the move, even carried now."""
+    state, _grid = _memoria_move_state(registry, ["m2"])
+    state.active_system = JORD
+    grid = _bind(state, registry)
+    cargo = [movement.CargoPickup(base_type="mech", count=1, from_zone="space",
+                                  from_position=EMPTY_B)]
+    moved = movement.move_fleet(
+        state, grid, registry, HOME, {"flagship": 1}, cargo, "p1",
+        route=[HOME, EMPTY_B, JORD],
+    )
+    assert moved.systems[JORD].space_units["p1"]["mech"] == 1
+    assert moved.systems[EMPTY_B].space_units.get("p1", {}).get("mech", 0) == 0
+    notes = _moved_notes(state, moved)
+    assert [n["component"] for n in notes] == ["units:nomad_flagship2"]
+    assert notes[0]["position"] == EMPTY_B and notes[0]["source_position"] == HOME
+
+
+def test_memoria_flota_wielu_statkow_jedna_nota(registry: StaticDataRegistry) -> None:
+    state, _grid = _memoria_move_state(registry)
+    state.systems[HOME].space_units["p1"]["fighter"] = 2
+    grid = _bind(state, registry)
+    cargo = [movement.CargoPickup(base_type="fighter", count=2)]
+    moved = movement.move_fleet(
+        state, grid, registry, HOME, {"flagship": 1}, cargo, "p1"
+    )
+    assert moved.systems[EMPTY_B].space_units["p1"] == {
+        "flagship": 1, "fighter": 2, "mech": 1
+    }
+    assert [n["component"] for n in _moved_notes(state, moved)] == ["units:nomad_flagship"]
+
+
+@pytest.mark.parametrize("via", ["ships", "fleet"])
+def test_memoria_bez_noty_gdy_sasiad_przez_wormhole(
+    registry: StaticDataRegistry, via: str
+) -> None:
+    state = _state(registry)
+    state.systems[HOME].space_units = {"p1": {"carrier": 1}}
+    state.systems[LODOR].space_units = {"p1": {"flagship": 1}}  # tile 26 = ALPHA
+    state.systems[EMPTY_B].system_id = "26"  # the same ALPHA wormhole
+    state.systems[EMPTY_B].space_units = {"p1": {"mech": 1}}
+    state.active_system = EMPTY_B
+    state.tactical_step = TacticalStep.MOVEMENT
+    grid = _bind(state, registry)
+    assert EMPTY_B in grid.neighbors(LODOR)
+    moved = _run_move(state, grid, registry, via, from_pos=LODOR)
+    assert moved.systems[EMPTY_B].space_units["p1"]["flagship"] == 1
+    assert _moved_notes(state, moved) == []
+
+
+def test_memoria_dwie_hops_w_trasie_imie_pierwszy(registry: StaticDataRegistry) -> None:
+    state, _grid = _memoria_move_state(registry, ["m2"])
+    state.systems[FAR].space_units = {"p1": {"mech": 1}}
+    state.active_system = FAR
+    grid = _bind(state, registry)
+    moved = movement.move_fleet(
+        state, grid, registry, HOME, {"flagship": 1}, [], "p1",
+        route=[HOME, EMPTY_B, FAR],
+    )
+    notes = _moved_notes(state, moved)
+    assert [n["component"] for n in notes] == ["units:nomad_flagship2"]
+    assert notes[0]["position"] == EMPTY_B and notes[0]["source_position"] == HOME
+
+
+def test_memoria_batch_jedna_nota(registry: StaticDataRegistry) -> None:
+    from src.core import movement_batch
+
+    state, grid = _memoria_move_state(registry)
+    state.systems[JORD].space_units = {"p1": {"destroyer": 1}}
+    result = movement_batch.move_batch(
+        state, grid, registry, "p1",
+        [
+            movement_batch.MoveLeg(from_pos=HOME, ships={"flagship": 1}),
+            movement_batch.MoveLeg(from_pos=JORD, ships={"destroyer": 1}),
+        ],
+    )
+    moved = result.final
+    assert moved.systems[EMPTY_B].space_units["p1"] == {"mech": 1, "flagship": 1,
+                                                        "destroyer": 1}
+    notes = _moved_notes(state, moved)
+    assert [n["component"] for n in notes] == ["units:nomad_flagship"]
+    assert notes[0]["position"] == EMPTY_B and notes[0]["source_position"] == HOME
+
+
 # ===================================================================== Temporal Command Suite
 
 

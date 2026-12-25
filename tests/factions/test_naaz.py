@@ -372,7 +372,9 @@ def test_eidolon_flip_obowiazkowy_na_starcie(registry: StaticDataRegistry) -> No
     triggers.fire(state, GameEvent.COMBAT, Moment.START, subject="p1",
                   ctx={"kind": "space", "position": PLAIN, "attacker": "p1", "defender": "p2"})
     assert not _offers(state, "p1", "Eidolon")
-    assert any(n["component"] == "units:naaz_mech" for n in state.ability_notes)
+    note = next(n for n in state.ability_notes if n["component"] == "units:naaz_mech")
+    assert note["position"] == PLAIN
+    assert note["detail"] == f"Z-Grav Eidolon in system {PLAIN}"
 
 
 @ruling("F_naaz_rokha/eidolon-zgrav-eidolon/2", "units:naaz_mech#1")
@@ -421,7 +423,9 @@ def test_zgrav_po_walce_wraca_do_pojemnosci(registry: StaticDataRegistry) -> Non
     state.active_combat.step = CombatStep.DONE
     triggers.fire(state, GameEvent.COMBAT, Moment.END, ctx={
         "kind": "space", "position": PLAIN, "attacker": "p1", "defender": "p2", "winner": "p1"})
-    assert any(n["component"] == "units:naaz_mech_space" for n in state.ability_notes)
+    note = next(n for n in state.ability_notes if n["component"] == "units:naaz_mech_space")
+    assert note["position"] == PLAIN
+    assert note["detail"] == f"Eidolon again in system {PLAIN}"
     report = capacity.capacity_report(state, registry, PLAIN, "p1")
     assert report.cargo.get("mech") == 2 and report.excess == 2  # mechy znów ładunkiem
 
@@ -842,6 +846,66 @@ def test_eidolon_maximum_naprawa_tylko_w_swojej_walce(registry: StaticDataRegist
     triggers.fire(state, GameEvent.COMBAT_ROUND, Moment.START, ctx={
         **elsewhere, "kind": "space", "planet": ""})
     assert damaged_count(system, "space", "p1", "mech") == 0
+
+
+@pytest.mark.parametrize(
+    ("kind", "zone", "planet"),
+    [("ground", VEFUTII, VEFUTII), ("space", "space", None)],
+)
+def test_eidolon_maximum_naprawa_notuje_tylko_uszkodzony(
+    registry: StaticDataRegistry, kind: str, zone: str, planet: str | None
+) -> None:
+    from src.core.damage import damaged_count, set_damaged
+
+    state = _four_mechs(_state())
+    state.players["p1"].breakthrough_flipped = True
+    system = state.systems[PLAIN]
+    ctx = {
+        "kind": kind, "position": PLAIN, "planet": planet or "",
+        "attacker": "p1", "defender": "p2", "round": 1,
+    }
+
+    def repairs(st: GameState) -> list[dict[str, Any]]:
+        return [n for n in st.ability_notes
+                if n["component"] == f"breakthroughs:{naaz.BREAKTHROUGH}"]
+
+    triggers.fire(state, GameEvent.COMBAT_ROUND, Moment.START, ctx=ctx)
+    assert repairs(state) == []  # undamaged: nothing was repaired
+
+    set_damaged(system, zone, "p1", "mech", 1)
+    triggers.fire(state, GameEvent.COMBAT_ROUND, Moment.START, ctx={**ctx, "round": 2})
+    notes = repairs(state)
+    assert len(notes) == 1
+    assert notes[0]["detail"] == "Eidolon Maximum repaired"
+    assert notes[0]["position"] == PLAIN
+    assert notes[0].get("planet") == planet
+    assert damaged_count(system, zone, "p1", "mech") == 0
+
+    triggers.fire(state, GameEvent.COMBAT_ROUND, Moment.START, ctx={**ctx, "round": 3})
+    assert repairs(state) == notes  # already repaired: no note next round
+
+
+@pytest.mark.parametrize(
+    ("kind", "zone", "planet"),
+    [("ground", VEFUTII, VEFUTII), ("space", "space", None)],
+)
+def test_eidolon_maximum_naprawa_po_stronie_obroncy(
+    registry: StaticDataRegistry, kind: str, zone: str, planet: str | None
+) -> None:
+    from src.core.damage import damaged_count, set_damaged
+
+    state = _four_mechs(_state())
+    state.players["p1"].breakthrough_flipped = True
+    system = state.systems[PLAIN]
+    set_damaged(system, zone, "p1", "mech", 1)
+    triggers.fire(state, GameEvent.COMBAT_ROUND, Moment.START, ctx={
+        "kind": kind, "position": PLAIN, "planet": planet or "",
+        "attacker": "p2", "defender": "p1", "round": 1,
+    })
+    note = next(n for n in state.ability_notes
+                if n["component"] == f"breakthroughs:{naaz.BREAKTHROUGH}")
+    assert note["position"] == PLAIN and note.get("planet") == planet
+    assert damaged_count(system, zone, "p1", "mech") == 0
 
 
 @ruling("breakthroughs:naazbt#5")
