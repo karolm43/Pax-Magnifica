@@ -537,6 +537,53 @@ def test_payload_shows_what_each_rider_was_played_on(registry: StaticDataRegistr
     ]
 
 
+def test_prediction_labels_name_strategy_law_planet_and_player(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0915: prediction labels use ``card_labels.outcome_name`` - never a bare number or id."""
+    from src.api import web_agenda
+    from src.core import active_effects
+    from src.core.game_events import Duration
+
+    cases = [
+        ("strategy_card", "2", "Diplomacy"),
+        ("law", "censure", "Political Censure"),
+        ("planet", "jord", "Jord"),
+        ("player", "p1", "The Federation of Sol"),
+        ("secret_objective", "ans", "Adapt New Strategies"),
+        ("owned_unit_upgrade", "ac2", "Advanced Carrier II"),
+        ("for_against", "for", "For"),
+        ("for_against", "against", "Against"),
+        ("law", "for", "For"),
+    ]
+    for kind, outcome, expected in cases:
+        state = _state(registry, [])
+        state.players["p1"].faction = "sol"
+        state.agenda = AgendaPhaseState(
+            agenda_id="crisis",
+            kind=kind,
+            outcomes=[outcome],
+            step=AgendaStep.VOTE,
+            vote_order=["p1", "p2", "p3"],
+        )
+        active_effects.add_effect(
+            state,
+            "action_cards:trade_rider",
+            Duration.AGENDA,
+            owner="p1",
+            data={"outcome": outcome},
+        )
+        assert web_agenda.build_predictions(state, registry) == [
+            {
+                "playerId": "p1",
+                "card": "trade_rider",
+                "cardName": "Trade Rider",
+                "outcome": outcome,
+                "outcomeLabel": expected,
+            }
+        ]
+
+
 def test_covert_card_only_for_speaker(registry: StaticDataRegistry) -> None:
     from src.api import web_agenda
 

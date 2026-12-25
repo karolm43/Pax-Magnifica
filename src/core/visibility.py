@@ -250,8 +250,15 @@ def redact_reaction_windows(state: GameState, viewer_id: str | None) -> None:
         window.closes_after = None  # the secret close moment (54.11)
     # T-0353 attempt 3: the held play's queued-pause key is server bookkeeping (it would
     # reveal the card was queued in a pause); projections never expose it.
+    # T-0915: the held card's params are its player's private choices until the card resolves
+    # (the window shows ``facts``); only the player of the card keeps them.
     if state.held_play is not None:
-        state.held_play.queued_pause_key = None
+        held = state.held_play
+        if held.player_id != viewer_id:
+            held.params = {}
+        if held.counter is not None and held.counter.player_id != viewer_id:
+            held.counter.params = {}
+        held.queued_pause_key = None
     # Queued strategy card secondaries (RULES.md 30.13): THAT someone queued is public (the UI
     # shows who is ready), WHAT they queued stays private until it resolves.
     state.secondary_queue = {

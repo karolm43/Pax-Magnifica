@@ -511,11 +511,12 @@ def _note_queue_inputs(
 ) -> list[Input]:
     effect = _note_queue(state, player_id)
     if effect is None:
-        return []
+        return agenda_tally.no_note_inputs()
     queue = [str(p) for p in effect.data.get("queue") or []]
-    if not queue:
-        return []
-    return agenda_tally.note_choice(state, registry, player_id, queue[0])
+    receiver, _ = agenda_tally.next_receiver(state, player_id, queue)
+    if receiver is None:
+        return agenda_tally.no_note_inputs()
+    return agenda_tally.note_choice(state, registry, player_id, receiver)
 
 
 @on_event(
@@ -533,9 +534,10 @@ def _give_note(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None
     if effect is None:
         return
     queue = [str(p) for p in effect.data.get("queue") or []]
-    if not queue:
+    receiver, rest = agenda_tally.next_receiver(state, player_id, queue)
+    if receiver is None:
+        active_effects.remove_effect(state, effect.id)
         return
-    receiver = queue[0]
     note = str((ctx.get("params") or {}).get("note") or "")
     if not note:
         return
@@ -547,11 +549,9 @@ def _give_note(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None
         "gives a promissory note",
         victim=receiver,
     )
-    rest = queue[1:]
-    while rest and not promissory_notes.giveable(state, player_id, rest[0]):
-        rest.pop(0)
-    if not rest:
+    next_pid, remaining = agenda_tally.next_receiver(state, player_id, rest[1:])
+    if next_pid is None:
         active_effects.remove_effect(state, effect.id)
         return
-    effect.data["queue"] = rest
+    effect.data["queue"] = remaining
     # The remaining offers were created with the queue; they read its head when answered.
