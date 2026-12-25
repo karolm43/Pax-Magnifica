@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import type { LobbyChatLine } from "@/domains/setup/room/useLobbyChat";
 import { createPortal } from "react-dom";
 import { IconMessageCircle, IconMinus, IconSend } from "@tabler/icons-react";
@@ -6,6 +6,7 @@ import { useBoardEditor, useActivityFeed, useChat, type ChatMessage } from "@/ap
 import { useNetworkMe } from "@/domains/network/useNetworkMe";
 import { humanHandOwners } from "@/domains/offers/handReactions";
 import { useDraggablePanel } from "@/hooks/useDraggablePanel";
+import { useOnNewGame } from "@/hooks/useOnNewGame";
 import { PANEL_DRAG_TOOLTIP } from "@/shared/ui/panelDragTooltip";
 import { useGameData } from "@/state/useGameContext";
 import { useAppStore } from "@/state/appStore";
@@ -15,6 +16,11 @@ import { playerName, playerRgb } from "@/domains/strategy/PlayerChip";
 import { buttonClass } from "@/ds";
 import { TUTORIAL_TARGETS, tutorialTarget } from "@/domains/tutorial/targets";
 import hud from "@/shared/ui/hudChrome.module.css";
+import type { ProposalData } from "@/entities/data/types";
+import { useDealRecords } from "@/api/useDeals";
+import { ProposalCard } from "./ProposalCard";
+import { ProposalForm } from "./ProposalForm";
+import { proposalsAtTable } from "./proposalSides";
 import styles from "./ChatPanel.module.css";
 
 /*
@@ -80,7 +86,23 @@ export function ChatLauncher({
   );
 }
 
-function Line({ m, me }: { m: ChatMessage; me: string | null }) {
+/** The proposal of a message: live from the game state, or the message's own copy when it is gone from there. */
+function proposalOf(m: ChatMessage, live: Map<number, ProposalData>): { proposal: ProposalData; gone: boolean } | null {
+  if (m.kind !== "proposal" || m.params?.id === undefined) return null;
+  const found = live.get(m.params.id);
+  if (found) return { proposal: found, gone: false };
+  const { id, author = m.sender, recipient = m.to ?? "", give, get } = m.params;
+  return { proposal: { id, author, recipient, private: m.whisper, state: "open", replaces: null, give, get }, gone: true };
+}
+
+function Line({ m, me, proposals, atTable, onChange }: {
+  m: ChatMessage;
+  me: string | null;
+  proposals: Map<number, ProposalData>;
+  atTable: Set<number>;
+  onChange: (proposal: ProposalData) => void;
+}) {
+  const deal = proposalOf(m, proposals);
   const mine = m.sender === me;
   const toMe = m.to != null && m.to === me;
   return (
@@ -99,12 +121,14 @@ function Line({ m, me }: { m: ChatMessage; me: string | null }) {
         <PlayerTag playerId={m.sender} size={14} />
         {m.whisper && m.to && (
           <span className={styles.whisperTo}>
-            {m.text == null ? "whispers to" : "to"}
+            {deal ? "proposes a private deal to" : m.text == null ? "whispers to" : "to"}
             <PlayerTag playerId={m.to} size={14} />
           </span>
         )}
       </span>
-      {m.text != null && <span className={styles.text}>{m.text}</span>}
+      {deal
+        ? <ProposalCard proposal={deal.proposal} gone={deal.gone} atTable={atTable.has(deal.proposal.id)} me={me} onChange={onChange} />
+        : m.text != null && <span className={styles.text}>{m.text}</span>}
     </li>
   );
 }
@@ -122,6 +146,11 @@ export function ChatPanel() {
   const setOpen = useAppStore((s) => s.setChatOpen);
   const [text, setText] = useState("");
   const [to, setTo] = useState<string | null>(null);
+  const { proposals, tables } = useDealRecords();
+  const proposalById = useMemo(() => new Map(proposals.map((p) => [p.id, p])), [proposals]);
+  const atTable = useMemo(() => proposalsAtTable(proposals, tables), [proposals, tables]);
+  // The proposal being written: a new one, or a change of `base`.
+  const [draft, setDraft] = useState<{ base?: ProposalData } | null>(null);
   const [busy, setBusy] = useState(false);
   const [seen, setSeen] = useState(readSeen);
   const listRef = useRef<HTMLOListElement | null>(null);
@@ -135,11 +164,23 @@ export function ChatPanel() {
     [gameData?.playerData],
   );
   const others = players.filter((p) => p.discordId !== me);
+  // Another game: the whisper target and the draft name a player of the old one.
+  useOnNewGame(players, useCallback(() => {
+    setTo(null);
+    setDraft(null);
+  }, []));
   const lastSeq = messages.length ? messages[messages.length - 1].seq : 0;
   // Nowa gra zaczyna dziennik od 1 - stary licznik „przeczytanych” nie może go zagłuszyć.
   const seenSeq = seen > lastSeq ? 0 : seen;
   const unread = messages.filter((m) => m.seq > seenSeq && m.sender !== me);
-  const whisperForMe = unread.some((m) => m.to != null && m.to === me);
+  const whisperForMe = unread.some(
+    (m) => me != null && (m.to === me || (m.kind === "proposal" && m.params?.recipient === me)),
+  );
+  // The chat keeps 500 messages and a loaded report has none: an open proposal may outlive its message.
+  const announced = new Set(messages.map((m) => (m.kind === "proposal" ? m.params?.id : undefined)));
+  const unannounced = proposals.filter(
+    (p) => p.state === "open" && (p.author === me || p.recipient === me) && !announced.has(p.id),
+  );
 
   // Otwarty panel = wszystko przeczytane; przewijamy na dół przy nowej wiadomości.
   useEffect(() => {
@@ -167,6 +208,17 @@ export function ChatPanel() {
     inputRef.current?.focus();
   }, [open, to]);
 
+  // "Message" in the portrait menu (T-0889): whisper to that player.
+  const talk = useAppStore((s) => s.playerTalk);
+  const endTalk = useAppStore((s) => s.endTalk);
+  useEffect(() => {
+    if (talk?.topic !== "message") return;
+    pendingFocus.current = true;
+    setTo(talk.partner);
+    inputRef.current?.focus(); // already whispering to them: nothing changes, so no effect would do it
+    endTalk();
+  }, [talk, endTalk]);
+
   if (players.length === 0) return null;
 
   const send = () => {
@@ -188,8 +240,14 @@ export function ChatPanel() {
   };
   const target = others.find((p) => p.discordId === to) ?? null;
 
+  // Beside the panel, not in it: minimizing the chat keeps the draft.
+  const form = draft && me && (
+    <ProposalForm key={draft.base?.id ?? "new"} me={me} others={others} to={to} base={draft.base} restore={draft}
+      onClose={() => setDraft(null)} />
+  );
+
   if (!open) {
-    return createPortal(
+    return <>{form}{createPortal(
       <ChatLauncher
         unread={unread.length}
         alert={whisperForMe}
@@ -199,10 +257,10 @@ export function ChatPanel() {
         }}
       />,
       document.body,
-    );
+    )}</>;
   }
 
-  return createPortal(
+  return <>{form}{createPortal(
     <section
       className={`${hud.plate} ${styles.panel}`}
       data-chrome
@@ -234,11 +292,24 @@ export function ChatPanel() {
         </button>
       </header>
 
+      {unannounced.length > 0 && (
+        <ul className={styles.unannounced} aria-label="Open proposals">
+          {unannounced.map((p) => (
+            <li key={p.id} className={styles.line}>
+              <span className={styles.meta}><PlayerTag playerId={p.author} size={14} /></span>
+              <ProposalCard proposal={p} me={me} onChange={(base) => setDraft({ base })} />
+            </li>
+          ))}
+        </ul>
+      )}
+
       <ol className={styles.list} ref={listRef} aria-live="polite">
         {messages.length === 0 ? (
           <li className={styles.empty}>No messages yet. Say hello, or whisper a deal.</li>
         ) : (
-          messages.map((m) => <Line key={m.seq} m={m} me={me} />)
+          messages.map((m) => (
+            <Line key={m.seq} m={m} me={me} proposals={proposalById} atTable={atTable} onChange={(base) => setDraft({ base })} />
+          ))
         )}
       </ol>
 
@@ -299,13 +370,16 @@ export function ChatPanel() {
               <IconSend size={15} aria-hidden="true" />
             </button>
           </div>
+          <button type="button" className={buttonClass("default", "sm")} onClick={() => setDraft({})}>
+            Propose a deal
+          </button>
         </div>
       ) : (
         <div className={styles.empty}>You are watching — only seated players can write.</div>
       )}
     </section>,
     document.body,
-  );
+  )}</>;
 }
 
 export interface LobbyChatSource {

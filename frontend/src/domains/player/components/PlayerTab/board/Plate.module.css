@@ -1,0 +1,31 @@
+/* The one box of the printed board: cut corners, a thin bright line, dark glass inside. The line is a ring cut out of
+   ::after, so what lies behind the glass shows through. Set --cut (corner), --line (colour) and --fill. */
+.plate {
+  --t: 1.5px;
+  --i: calc(var(--cut, 10px) + var(--t) * 0.414);
+  position: relative;
+  isolation: isolate;
+  clip-path: polygon(
+    var(--cut, 10px) 0, calc(100% - var(--cut, 10px)) 0, 100% var(--cut, 10px), 100% calc(100% - var(--cut, 10px)),
+    calc(100% - var(--cut, 10px)) 100%, var(--cut, 10px) 100%, 0 calc(100% - var(--cut, 10px)), 0 var(--cut, 10px)
+  );
+  background: var(--fill, var(--glass));
+}
+
+.plate::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  pointer-events: none;
+  background: var(--line, var(--steel));
+  clip-path: polygon(
+    evenodd,
+    var(--cut, 10px) 0, calc(100% - var(--cut, 10px)) 0, 100% var(--cut, 10px), 100% calc(100% - var(--cut, 10px)),
+    calc(100% - var(--cut, 10px)) 100%, var(--cut, 10px) 100%, 0 calc(100% - var(--cut, 10px)), 0 var(--cut, 10px),
+    var(--cut, 10px) 0,
+    var(--i) var(--t), calc(100% - var(--i)) var(--t), calc(100% - var(--t)) var(--i), calc(100% - var(--t)) calc(100% - var(--i)),
+    calc(100% - var(--i)) calc(100% - var(--t)), var(--i) calc(100% - var(--t)), var(--t) calc(100% - var(--i)), var(--t) var(--i),
+    var(--i) var(--t)
+  );
+}

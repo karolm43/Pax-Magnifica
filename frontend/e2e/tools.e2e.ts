@@ -79,9 +79,13 @@ test("Skróty: 1–8 skacze do pola gracza, ta sama cyfra wraca na planszę, ? p
 test("Report bug: zrzut + opis trafia do hosta", async ({ page }) => {
   // The guide's callout may lie there too: the opened menu is above it (T-0867).
   await expect(page.getByRole("dialog", { name: "Pick a Strategy Card" })).toBeVisible();
-  await (await openMenu(page)).getByRole("button", { name: "Report bug" }).click();
+  const trigger = (await openMenu(page)).getByRole("button", { name: "Report bug" });
   const dialog = page.getByRole("dialog", { name: "Report a bug" });
-  await expect(dialog).toBeVisible({ timeout: 30_000 });
+  await trigger.click();
+  // The window opens only after captureScreenshot renders the whole board to a PNG
+  // (BugReportButton.tsx open()); on a loaded computer that takes tens of seconds. Wait for
+  // the window — the test timeout bounds it, not a fixed 30 s guess.
+  await expect(dialog).toBeVisible({ timeout: 0 });
   await expect(dialog.getByRole("img", { name: "Screenshot of your view" })).toBeVisible();
   await expect(dialog.getByRole("checkbox", { name: "Attach this screenshot" })).toBeChecked();
 

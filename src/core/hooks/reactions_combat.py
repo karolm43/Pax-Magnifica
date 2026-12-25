@@ -709,12 +709,13 @@ def _prototype_options(
 
 def _can_pay(state: GameState, registry: StaticDataRegistry, player_id: str) -> bool:
     ready = payment.ready_planet_values(state, registry, player_id, "resources")
+    need = max(0, _REVEAL_COST - research_offer.potential_discount(state, registry, player_id))
     # Not ``payment.can_pay``: that counts ``spendable_trade_goods`` in the CURRENT scope,
     # but the research window asks for the payment (and its commodities opt-in) later, so
     # this gate must count affordable trade goods (owned + lendable) at their value.
     return sum(ready.values()) + economy.affordable_trade_goods(
         state, player_id
-    ) * payment.trade_good_value(state, player_id) >= _REVEAL_COST
+    ) * payment.trade_good_value(state, player_id) >= need
 
 
 def _reveal_condition(

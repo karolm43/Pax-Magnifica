@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { Seats } from "./Seats";
 
 vi.mock("@/api/useGameState", () => ({ useGameState: () => ({ data: { phase: "action" } }) }));
+vi.mock("@/domains/network/useIsSpectator", () => ({ useIsSpectator: () => false }));
 vi.mock("@/hooks/useViewerSeat", () => ({ useViewerSeat: () => null }));
 vi.mock("@/shared/ui/StrategyCardPicker/useStrategyPicker", () => ({ useStrategyPicker: () => ({ allPicked: true, pickOrder: [] }) }));
 vi.mock("@/domains/tutorial/CoachSection", () => ({ CoachSection: () => null }));

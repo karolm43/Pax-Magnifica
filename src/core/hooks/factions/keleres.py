@@ -648,7 +648,8 @@ def _unlock_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> b
         and COMMANDER in leaders.leaders_of(registry, player)
         and leaders.state_of(state, registry, player_id, COMMANDER) == leaders.LOCKED
         and _action_card(registry, str(ctx.get("component") or ""))
-        and economy.spendable_trade_goods(state, player_id) >= SUFFI_UNLOCK_COST
+        # Spends 1 trade good as such: raw owned trade goods, never lent commodities.
+        and state.players[player_id].trade_goods >= SUFFI_UNLOCK_COST
     )
 
 

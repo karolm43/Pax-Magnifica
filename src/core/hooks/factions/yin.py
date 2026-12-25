@@ -24,7 +24,6 @@ from src.core import (
     cooperative,
     custodians,
     destruction,
-    economy,
     exhaust,
     faction_components,
     floating_structures,
@@ -269,20 +268,21 @@ def indoctrination_inputs(
         )
         for bt in types
     ]
-    ready = payment.ready_planet_values(state, registry, player_id, "influence")
-    planets = [(p, _planet_name(registry, p), v) for p, v in sorted(ready.items())]
-    spendable = economy.spendable_trade_goods(state, player_id)
-    cheapest, dearest = min(costs.values(), default=0), max(costs.values(), default=0)
-    return [
-        oi.choice("unit", "Replace 1 of your opponent's units with", units),
-        oi.payment_planets(
-            planets, "influence", cheapest,
+    cost_groups: dict[int, list[str]] = {}
+    for unit in types:
+        cost_groups.setdefault(costs[unit], []).append(unit)
+    inputs: list[dict[str, Any]] = [
+        oi.choice("unit", "Replace 1 of your opponent's units with", units)
+    ]
+    # One payment block per cost, shown only for the chosen option (Dynamo pattern).
+    for cost, units_at_cost in sorted(cost_groups.items()):
+        inputs += payment.payment_inputs(
+            state, registry, player_id, "influence", cost,
             hint="Pay the influence shown on the chosen option "
                  f"({', '.join(f'{costs[bt]} for {bt}' for bt in types)}).",
-            trade_good_value=payment.trade_good_value(state, player_id),
-        ),
-        oi.number("trade_goods", "Trade goods to spend", 0, min(spendable, dearest)),
-    ]
+            when=oi.when_in("unit", *units_at_cost),
+        )
+    return inputs
 
 
 @on_event(

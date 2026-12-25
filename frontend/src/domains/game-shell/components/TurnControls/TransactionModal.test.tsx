@@ -136,7 +136,7 @@ function requestBody(urlSuffix: string): unknown {
 
 function renderModal(players: PlayerData[] = [me, partner], meData: PlayerData = me) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const view = render(
+  const tree = () => (
     <QueryClientProvider client={client}>
       <StrictMode>
         <TransactionModal
@@ -147,9 +147,10 @@ function renderModal(players: PlayerData[] = [me, partner], meData: PlayerData =
           players={players}
         />
       </StrictMode>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
-  return { ...view, client };
+  const view = render(tree());
+  return { ...view, client, again: () => view.rerender(tree()) };
 }
 
 function debtReturnBodies(): unknown[] {
@@ -473,5 +474,50 @@ describe("Trade request editor (T-0864)", () => {
     };
     expect(body.target_player_id).toBe("p1");
     expect(body.side).toEqual({ promised_tg: 1 });
+  });
+});
+
+describe("opened for one player (T-0889)", () => {
+  const opens = () => fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/transactions/table/open"));
+  beforeEach(() => useAppStore.setState({ playerTalk: null }));
+
+  it("sits down with that player once, also under StrictMode", () => {
+    mocks.tradeState = { data: emptyState(), isPlaceholderData: false };
+    useAppStore.getState().talkTo("p3", "trade");
+    renderModal([me, partner, third]);
+    expect(opens()).toHaveLength(1);
+    expect(requestBody("/transactions/table/open")).toEqual({ player_id: "p1", partner_id: "p3" });
+    expect(chip(/hacan/i)).toHaveAttribute("aria-pressed", "true");
+    expect(useAppStore.getState().playerTalk).toBeNull();
+  });
+
+  it("uses the table that is already there (an agreed proposal fills one in)", () => {
+    useAppStore.getState().talkTo("p2", "trade");
+    renderModal([me, partner, third]);
+    expect(screen.getByRole("button", { name: "Ready" })).toBeEnabled();
+    expect(opens()).toHaveLength(0);
+  });
+
+  it("waits for the fresh view, and also works when the window is open already", () => {
+    mocks.tradeState = { data: emptyState(), isPlaceholderData: true };
+    const { again } = renderModal([me, partner, third]);
+    act(() => useAppStore.getState().talkTo("p3", "trade"));
+    expect(opens()).toHaveLength(0);
+    expect(useAppStore.getState().playerTalk).toEqual({ partner: "p3", topic: "trade" });
+    mocks.tradeState = { data: emptyState(), isPlaceholderData: false };
+    again();
+    expect(opens()).toHaveLength(1);
+    expect(useAppStore.getState().playerTalk).toBeNull();
+  });
+
+  it("a talk goes to the window that is open, whoever opened it, and opens no second one", () => {
+    useAppStore.setState({ transactionOpen: false });
+    const { unmount } = renderModal([me, partner, third]);
+    act(() => useAppStore.getState().talkTo("p3", "trade"));
+    expect(useAppStore.getState().transactionOpen).toBe(false);
+    expect(opens()).toHaveLength(1);
+    unmount();
+    act(() => useAppStore.getState().talkTo("p3", "trade"));
+    expect(useAppStore.getState().transactionOpen).toBe(true);
   });
 });

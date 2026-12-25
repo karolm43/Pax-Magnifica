@@ -8,8 +8,8 @@
 import type { Page } from "@playwright/test";
 import {
   closeFactionBriefing,
-  closeLeftoverLobby,
   enableSkipShortcuts,
+  resetServer,
   expect,
   test,
   waitForTableCode,
@@ -17,7 +17,7 @@ import {
 } from "./fixtures";
 
 async function hostLobbyFor2(page: Page): Promise<string | null> {
-  await closeLeftoverLobby(page);
+  await resetServer(page);
   await page.goto("/");
   await page.getByRole("button", { name: "Play", exact: true }).click();
   await page.getByRole("textbox", { name: "Your name" }).fill("Host");

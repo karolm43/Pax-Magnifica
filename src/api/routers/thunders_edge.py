@@ -43,6 +43,7 @@ def _payment_options(ctx: AppContext, state: GameState) -> PaymentOptions:
         influence=payment.ready_planet_values(state, registry, active, "influence"),
         trade_goods=economy.spendable_trade_goods(state, active),
         commodities=economy.lendable_commodities(state, active),
+        trade_good_value=payment.trade_good_value(state, active),
         specialty_planets=sorted(tech.specialty_planets(state, registry, active)),
     )
 
