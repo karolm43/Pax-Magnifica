@@ -24,8 +24,8 @@ Last full run, on the tree that is now `main`: pytest 13429 passed; vitest 4918 
 
 ## Waiting for the user
 
-1. **Animations, part 2 of T-0148** (GPT-6.3 Astra; `..\pax-anim-lane`, branch `anim-lane`, 4 commits not in `main`): `http://127.0.0.1:5290/dev/fx` (running). First `?fx=hero:mahacthero`, `?fx=signature:promissory_notes:terraform`, `?fx=signature:breakthroughs:muaatbt`. Stills: `..\pax-anim-lane\frontend\test-results\T-0148\index.html`.
-   If the page is down, two PowerShell windows:
+1. **Animations, part 2 of T-0148** (GPT-6.3 Astra; `..\pax-anim-lane`, branch `anim-lane`, 4 commits not in `main`): `http://127.0.0.1:5290/dev/fx` (servers stopped, start them first). First `?fx=hero:mahacthero`, `?fx=signature:promissory_notes:terraform`, `?fx=signature:breakthroughs:muaatbt`. Stills: `..\pax-anim-lane\frontend\test-results\T-0148\index.html`.
+   Start: two PowerShell windows:
    `cd C:\Users\Karol\Desktop\pax-anim-lane; uv run python scripts/e2e_server.py --port 8120`
    `cd C:\Users\Karol\Desktop\pax-anim-lane\frontend; $env:CUSTODIAN_BACKEND='http://127.0.0.1:8120'; npm run dev -- --host 127.0.0.1 --port 5290 --strictPort`
 2. **Screens before the game** (T-0882): start a game, or `..\pax-game-screen-proto\frontend\test-results\T-0882\`.
