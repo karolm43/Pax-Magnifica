@@ -251,6 +251,41 @@ def _neighbors_for_move(
     return result
 
 
+def unit_extra_adjacent_hops(
+    grid: HexGrid,
+    state: GameState,
+    route: list[str],
+    player_id: str,
+    base_type: str,
+) -> list[tuple[str, str]]:
+    """Hops of ``route`` that only the unit's extra adjacency allows (read-only).
+
+    A hop ``a -> b`` qualifies when ``b`` is adjacent to ``a`` through FORBID
+    ``movement.unit_extra_adjacent`` for ``base_type`` (Memoria, RULES.md 62.21) and not on
+    the plain movement graph for the player (map, wormholes, Lost Star Chart, Spatial Conduit
+    Cylinder, player adjacency). Nothing is written here: the move functions note the use once
+    the move is done.
+    """
+    if not base_type:
+        return []
+    plain: dict[str, set[str]] = {}
+    hops: list[tuple[str, str]] = []
+    for start, end in zip(route, route[1:], strict=False):
+        extra = rules_hooks.forbidden(
+            rules_hooks.POINT_MOVEMENT_UNIT_EXTRA_ADJACENT, state, player_id,
+            {"position": start, "base_type": base_type},
+        )
+        if end not in extra:
+            continue
+        reachable = plain.get(start)
+        if reachable is None:
+            reachable = _neighbors_for_move(grid, state, start, player_id)
+            plain[start] = reachable
+        if end not in reachable:
+            hops.append((start, end))
+    return hops
+
+
 def _ignores_own_command_token(
     state: GameState, player_id: str, base_type: str = "", position: str = ""
 ) -> bool:
