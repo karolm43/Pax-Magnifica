@@ -37,7 +37,7 @@ describe("describeActivity — the Empyrean (RULES.md 62.20)", () => {
     renderFacts([
       { type: "faction_token", player_id: "p1", value: "voidtether", detail: "border:105", position: "104" },
     ] as Activity["facts"]);
-    expect(screen.getByText(/placed a Void Tether on the border of/)).toBeTruthy();
+    expect(document.body).toHaveTextContent(/placed a Void Tether on the border of/);
     expect(screen.getByText("System 104")).toBeTruthy();
     expect(screen.getByText("System 105")).toBeTruthy();
   });
@@ -48,7 +48,7 @@ describe("describeActivity — the Empyrean (RULES.md 62.20)", () => {
       { type: "faction_token_removed", player_id: "p1", value: "voidtether", detail: "border:105", position: "104" },
     ] as Activity["facts"]);
     expect(facts).toHaveLength(1);
-    expect(screen.getByText(/moved the Void Tether from the border of/)).toBeTruthy();
+    expect(document.body).toHaveTextContent(/moved the Void Tether from the border of/);
     expect(screen.getByText("System 202")).toBeTruthy();
     expect(screen.getByText("System 104")).toBeTruthy();
   });

@@ -47,6 +47,24 @@ export function plotName(alias: string): string {
 const agendaByAlias = new Map(agendas.map((a) => [a.alias, a]));
 const promissoryByAlias = new Map(promissoryNotes.map((n) => [n.alias, n]));
 
+/**
+ * A promissory note by its id: a faction note, or a generic one held as `<colour>_sftt`
+ * (`absol_<colour>_ps`), whose data is one template for every colour.
+ */
+function findNote(id: string): { name: string; text: string } | undefined {
+  const exact = promissoryByAlias.get(id);
+  if (exact) return exact;
+  const parts = id.split("_");
+  for (const [i, color] of parts.entries()) {
+    const alias = parts.map((part, j) => (j === i ? "<color>" : part)).join("_");
+    const template = promissoryByAlias.get(alias);
+    if (template) {
+      return { name: template.name, text: template.text.replaceAll("<color>", prettifyId(color)) };
+    }
+  }
+  return undefined;
+}
+
 function clean(lines: (string | undefined | null)[]): string[] {
   return lines.map((l) => l?.trim() ?? "").filter((l) => l.length > 0);
 }
@@ -224,7 +242,7 @@ function baseHint(
       };
     }
     case "promissory": {
-      const n = promissoryByAlias.get(id);
+      const n = findNote(id);
       if (!n) return null;
       return { name: n.name, meta: "Promissory note", lines: clean([n.text]) };
     }
@@ -237,7 +255,8 @@ function baseHint(
       const b = getBreakthroughData(id);
       if (!b) return null;
       return {
-        name: b.displayName || b.name,
+        // The display name is broken into lines for the card.
+        name: (b.displayName || b.name).replace(/\s+/g, " "),
         meta: b.synergy?.length
           ? `Breakthrough · synergy ${b.synergy.map((s) => prettifyId(s.toLowerCase())).join(" / ")}`
           : "Breakthrough",
@@ -298,6 +317,8 @@ export function HintBody({ hint }: { hint: Hint }) {
  * A name from the game (card, tech, planet, objective…) that explains itself on
  * hover: type, cost/window and the rules text, read from the bundled data.
  * Falls back to the plain name when nothing is known about the id.
+ * With `via` (Ssruu copying another agent) it reads "Ssruu (as Captain Mendosa)" and shows
+ * both descriptions.
  */
 export function Named({
   kind,
@@ -305,6 +326,7 @@ export function Named({
   name,
   idMap,
   systemText,
+  via,
   children,
 }: {
   kind: NamedKind;
@@ -313,14 +335,23 @@ export function Named({
   name?: string;
   idMap?: Record<number, string>;
   systemText?: string;
+  /** Leader id of the card really used when this component's text was only borrowed. */
+  via?: string | null;
   children?: ReactNode;
 }) {
   const hint = hintFor(kind, id, { idMap, systemText });
-  const label = children ?? name ?? hint?.name ?? prettifyId(id);
-  if (!hint) return <i>{label}</i>;
+  const lender = via ? hintFor("leader", via) : null;
+  const own = children ?? name ?? hint?.name ?? prettifyId(id);
+  const label = lender ? <>{lender.name} (as {own})</> : own;
+  if (!hint && !lender) return <i>{label}</i>;
   return (
     <Tooltip
-      label={<HintBody hint={hint} />}
+      label={
+        <>
+          {lender && <HintBody hint={lender} />}
+          {hint && <HintBody hint={hint} />}
+        </>
+      }
       multiline
       withArrow
       openDelay={200}

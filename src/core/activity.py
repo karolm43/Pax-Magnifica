@@ -37,6 +37,7 @@ from src.core import (
     galvanize,
     map_anomalies,
     movement,
+    relic_actions,
     rules_hooks,
     settle_labels,
     unit_ops,
@@ -381,6 +382,11 @@ class ActivityFact(BaseModel):
     # Sleeper Cell hauls out of the wrecks in a later entry, played as its hero scene (T-0172).
     # It never gates behaviour; absent = an ordinary note (an old save too).
     marker: str | None = None
+    # The component that was really used when ``value`` is only the text it borrowed: the leader id
+    # of the proxy (``yssarilagent`` = Ssruu used as another player's agent, RULES.md 62.22).
+    # Public - the proxy lies exhausted on the table; absent = the component itself (an old save
+    # too). Filled in one place, ``_with_borrowed``.
+    via: str | None = None
 
 
 # Every ``action`` value ``derive_activity`` can emit. Guarded by
@@ -488,6 +494,8 @@ class Activity(BaseModel):
     # Tactical-action step in force when the commit happened (``TacticalStep`` value;
     # "ACTIVATION" for the activating commit itself; None outside a tactical action).
     step: str | None = None
+    # As ``ActivityFact.via``, for the component the headline names (``subject``).
+    via: str | None = None
     facts: list[ActivityFact] = Field(default_factory=list)
 
     @classmethod
@@ -976,6 +984,91 @@ def _parse_agenda(parts: list[str], before: GameState | None, after: GameState) 
 
 def label_is(parts: list[str], head: str, verb: str) -> bool:
     return len(parts) > 1 and parts[0] == head and parts[1] == verb
+
+
+def _borrowed_texts(state: GameState) -> dict[str, dict[str, str]]:
+    """Per player: component whose text they borrow -> the proxy leader that lends it (Ssruu -
+    another player's agent or relic agent, RULES.md 62.22); their own relics are not borrowed."""
+    return {
+        pid: {
+            component: via
+            for component, via in {
+                **relic_actions.relic_proxies(state, pid), **rules_hooks.leader_proxies(state, pid)
+            }.items()
+            if component not in player.relics
+        }
+        for pid, player in state.players.items()
+    }
+
+
+def _exhausted(state: GameState, player_id: str, component: str) -> bool:
+    player = state.players.get(player_id)
+    return player is not None and (
+        player.leader_states.get(component) == "exhausted"
+        or component in player.exhausted_relics
+    )
+
+
+# Facts that say a component was USED. Others only mention one (``offer_lapsed``: nothing was used).
+_USE_FACTS: frozenset[str] = frozenset(
+    {"ability_used", "effect", "laws_blanked", "commodities_as_tg", "card_reveal_source"}
+)
+
+
+def _used_via(
+    fact: ActivityFact,
+    component: str,
+    borrowed: dict[str, dict[str, str]],
+    before: GameState,
+    after: GameState,
+) -> str | None:
+    """The proxy leader used for ``component`` in this commit, read from the exhausted cards.
+
+    A note or an effect names the player it helps, who may differ from the player who used the
+    agent: on a requested deal (54.15 g) the owner exhausts their own agent although the Yssaril
+    asked. So the card that became exhausted decides, not the player of the fact. A later step of
+    the same use (nothing newly exhausted) counts as borrowed only when nobody's own card can
+    explain it.
+    """
+    proxies = [(pid, texts[component]) for pid, texts in borrowed.items() if component in texts]
+    if not proxies:
+        return None
+
+    def newly(pid: str, card: str) -> bool:
+        return _exhausted(after, pid, card) and not _exhausted(before, pid, card)
+
+    used = [(pid, via) for pid, via in proxies if newly(pid, via)]
+    if any(newly(pid, component) for pid in after.players):
+        # The copy and the agent itself in one commit: the note written at the use names its user;
+        # an effect names only the player it helps, so it keeps the plain name.
+        mine = dict(used).get(fact.player_id or "")
+        return mine if fact.type == "ability_used" else None
+    if used:
+        return used[0][1]
+    if fact.type == "card_reveal_source" or any(
+        _exhausted(state, pid, component) for state in (before, after) for pid in after.players
+    ):
+        return None
+    return next((via for pid, via in proxies if _exhausted(after, pid, via)), None)
+
+
+def _with_borrowed(
+    facts: list[ActivityFact],
+    borrowed: dict[str, dict[str, str]],
+    before: GameState,
+    after: GameState,
+) -> list[ActivityFact]:
+    """Facts that say a component (``<category>:<id>``) was used, with ``via`` filled (T-0907)."""
+    marked: list[ActivityFact] = []
+    for fact in facts:
+        parts = (fact.value or "").split(":")
+        via = None
+        if len(parts) > 1 and fact.type == "queued_played":  # its player is the one who used it
+            via = borrowed.get(fact.player_id or "", {}).get(parts[1])
+        elif len(parts) > 1 and fact.type in _USE_FACTS:
+            via = _used_via(fact, parts[1], borrowed, before, after)
+        marked.append(fact.model_copy(update={"via": via}) if via else fact)
+    return marked
 
 
 def _parse(label: str, before: GameState | None, after: GameState) -> _Parsed | None:
@@ -2832,6 +2925,14 @@ def derive_activity(label: str, before: GameState | None, after: GameState) -> A
     ``None`` = zmiana czysto techniczna bez widocznego skutku (nie trafia do feedu).
     """
     facts = _facts(before, after)
+    borrowed = _borrowed_texts(before or after)
+    if before is not None:
+        facts = _with_borrowed(facts, borrowed, before, after)
+    relic = label.removeprefix("relic:")
+    if relic != label and relic in borrowed.get(_active(before, after) or "", {}):
+        # A relic agent copied by a leader (Ssruu): no relic of the user changes, so no fact would
+        # name it - it reads as a component use (T-0907).
+        label = f"component-use:relic:{relic}"
     base = _entry_base(before, after)
 
     if is_godmode(label):
@@ -2982,6 +3083,9 @@ def derive_activity(label: str, before: GameState | None, after: GameState) -> A
         # The activating commit starts the step machine in ``after`` (``tactical_step = MOVEMENT``),
         # so the old state's empty step is overridden: the entry itself is the Activation step.
         base = {**base, "step": "ACTIVATION"}
+    if action in ("component.use", "tactical.component"):
+        # The label names the user, so the proxy is read straight from their cards.
+        base = {**base, "via": borrowed.get(actor or "", {}).get(subject or "")}
     return Activity(
         kind=kind,
         action=action,

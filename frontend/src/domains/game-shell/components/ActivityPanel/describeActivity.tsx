@@ -19,16 +19,11 @@ import {
   resolveUnitName,
 } from "../GameEventPanel/eventFormatting";
 import { getLeaderById } from "@/entities/lookup/leaders";
-import { getAbility } from "@/entities/lookup/abilities";
-import { getRelicData, getRelicCopyData } from "@/entities/lookup/relics";
-import { getActionCard } from "@/entities/lookup/actionCards";
-import { getTechData } from "@/entities/lookup/tech";
+import { getRelicCopyData } from "@/entities/lookup/relics";
 import { getAgenda } from "@/entities/lookup/agendas";
 import { getBreakthroughData } from "@/entities/lookup/breakthroughs";
-import { getPlanetData } from "@/entities/lookup/planets";
-import { getGenericUnitDataByAsyncId, getUnitData } from "@/entities/lookup/units";
 import { promissoryNotes } from "@/entities/data/promissoryNotes";
-import { Named, hintFor, plotName } from "./Named";
+import { Named, hintFor, plotName, type NamedKind } from "./Named";
 import { phaseName } from "./activityTree";
 
 /** Faction names that can appear mid-game by a flip (RULES.md 62.30). */
@@ -83,12 +78,20 @@ export function playerName(ctx: ActivityContext, id: string | null): string {
   return p.faction ? prettifyId(p.faction) : prettifyId(id);
 }
 
-/** Nazwa wyniku agendy: gracz, For/Against albo planeta (reszta - ładny id). */
+/** What an agenda can elect besides a player, For/Against and a strategy card. */
+const OUTCOME_KINDS: readonly NamedKind[] = ["planet", "agenda", "objective", "tech"];
+
+/**
+ * An agenda outcome: a player, For/Against, or the elected component (planet, strategy card by its
+ * initiative, law, objective, technology) with its description. A trait or a token pool is a word.
+ */
 function agendaOutcomeName(ctx: ActivityContext, outcome: string | null): ReactNode {
   if (!outcome) return "an outcome";
   if (ctx.players[outcome]) return name(ctx, outcome);
   if (outcome === "for" || outcome === "against") return prettifyId(outcome);
-  return resolvePlanetName(outcome);
+  if (/^\d+$/.test(outcome)) return strategyCard(ctx, outcome);
+  const kind = OUTCOME_KINDS.find((k) => hintFor(k, outcome));
+  return kind ? <Named kind={kind} id={outcome} /> : resolvePlanetName(outcome);
 }
 
 function strategyCardName(ctx: ActivityContext, initiative: string | null) {
@@ -98,6 +101,23 @@ function strategyCardName(ctx: ActivityContext, initiative: string | null) {
     ? getStrategyCardByInitiative(n, ctx.strategyCardIdMap)
     : undefined;
   return card?.name ?? `Strategy ${initiative}`;
+}
+
+/** A strategy card by its initiative, with its primary and secondary on hover. */
+function strategyCard(ctx: ActivityContext, initiative: string | null): ReactNode {
+  return (
+    <Named
+      kind="strategy"
+      id={initiative ?? ""}
+      idMap={ctx.strategyCardIdMap}
+      name={strategyCardName(ctx, initiative)}
+    />
+  );
+}
+
+/** A unit type with its stats on hover, worded as in the feed ("Cruiser", never an upgrade's name). */
+function unitName(value: string | null): ReactNode {
+  return <Named kind="unit" id={value ?? ""} name={resolveUnitName(value ?? "")} />;
 }
 
 function exploreCardName(id: string | null): string {
@@ -171,47 +191,55 @@ function systemNode(ctx: ActivityContext, position: string | null | undefined): 
   );
 }
 
+/** Component categories the engine sends: a reference prefix (`leaders:<id>`) or an entry's kind. */
+const REF_KINDS: Record<string, NamedKind> = {
+  leaders: "leader",
+  leader: "leader",
+  abilities: "ability",
+  ability: "ability",
+  breakthroughs: "breakthrough",
+  breakthrough: "breakthrough",
+  technologies: "tech",
+  technology: "tech",
+  relics: "relic",
+  relic: "relic",
+  action_cards: "actionCard",
+  action_card: "actionCard",
+  promissory_notes: "promissory",
+  agendas: "agenda",
+  units: "unit",
+  unit: "unit",
+  planets: "planet",
+};
+
+/** Lookups tried for an id without a usable category (T-0274), in this order. */
+const PROBED_KINDS: readonly NamedKind[] = [
+  "leader",
+  "ability",
+  "actionCard",
+  "tech",
+  "breakthrough",
+  "relic",
+  "unit",
+];
+
 /**
- * Name of the component a component action used. ``kind`` comes from the fact that named it
- * (``action_card`` / ``technology`` / ``relic``); without one, try every public lookup so a raw
- * id never reaches the feed (T-0274).
+ * The one way the feed names a component (T-0907): any reference the engine sends - `leaders:<id>`,
+ * `leaders:<id>:die`, `planet:<id>`, or a bare id with its ``kind`` - becomes a name with its
+ * description. ``via`` = the leader that only borrowed the text (Ssruu).
  */
-function componentName(id: string, kind: string | null): ReactNode {
-  if (kind === "action_card") {
-    return <Named kind="actionCard" id={id} name={resolveCardName("CARD_PLAY_ACTION_CARD", id)} />;
+function component(ref: string, kind?: string | null, via?: string | null): ReactNode {
+  const [category = "", tail] = ref.split(":");
+  const id = tail || ref;
+  if (category === "planet" && tail) {
+    const legendary = hintFor("legendary", id);
+    return <Named kind={legendary ? "legendary" : "planet"} id={id} />;
   }
-  if (kind === "technology") {
-    return <Named kind="tech" id={id} name={resolveTechName(id)} />;
-  }
-  if (kind === "relic") {
-    return <b>{getRelicData(id)?.name ?? resolveCardName("CARD_PLAY_RELIC", id)}</b>;
-  }
-  if (id.startsWith("planet:")) {
-    const planetId = id.slice("planet:".length);
-    const planet = getPlanetData(planetId);
-    if (planet?.legendaryAbilityName) {
-      return <Named kind="legendary" id={planetId} name={planet.legendaryAbilityName} />;
-    }
-    if (planet) return <Named kind="planet" id={planetId} name={planet.name} />;
-  }
-  const leader = getLeaderById(id);
-  if (leader) return <Named kind="leader" id={id} name={leader.name} />;
-  const ability = getAbility(id);
-  if (ability) return <b>{ability.name}</b>;
-  if (getActionCard(id)) {
-    return <Named kind="actionCard" id={id} name={resolveCardName("CARD_PLAY_ACTION_CARD", id)} />;
-  }
-  const tech = getTechData(id);
-  if (tech) return <Named kind="tech" id={id} name={tech.name} />;
-  const breakthrough = getBreakthroughData(id);
-  if (breakthrough) return <b>{breakthrough.name}</b>;
-  if (getRelicData(id)) return <b>{resolveCardName("CARD_PLAY_RELIC", id)}</b>;
-  const unit = getUnitData(id) ?? getGenericUnitDataByAsyncId(id);
-  if (kind === "unit" || unit) {
-    return <Named kind="unit" id={id} name={unit?.name ?? resolveUnitName(id)} />;
-  }
-  // No static entry for this id: say "a component" rather than print a raw id (T-0274 review).
-  return <i>a component</i>;
+  const known = REF_KINDS[tail ? category : (kind ?? "")];
+  const found = known && hintFor(known, id) ? known : PROBED_KINDS.find((k) => hintFor(k, id));
+  if (found) return <Named kind={found} id={id} via={via} />;
+  // No static entry (an old save): a category still gives a readable name, a bare id none.
+  return <i>{tail || kind ? resolveEffectName(ref) : "a component"}</i>;
 }
 
 /** Gracz w opisie zdarzenia: logo frakcji w obwódce koloru + nazwa w jego kolorze (``PlayerTag``). */
@@ -307,7 +335,7 @@ export function revealOutcomeText(outcome: string | null | undefined): string {
   return REVEAL_OUTCOME[outcome] ?? prettifyId(outcome).toLowerCase();
 }
 
-/** A ``<kind>:<id>`` reveal source (feed fact and CardRevealBanner) resolved from the catalog. */
+/** A ``<kind>:<id>`` reveal source (CardRevealBanner) resolved from the catalog. */
 export function revealSource(
   value: string | null | undefined,
 ): { kind: string; id: string; name: string } | null {
@@ -508,7 +536,7 @@ function legendaryAbilityText(fact: ActivityFact, ctx: ActivityContext): ReactNo
     // The prediction is made aloud (R60 60.7): the feed names the predicted outcome.
     return (
       <>
-        {used}: predicted <b>{agendaOutcomeName(ctx, fact.detail)}</b>
+        {used}: predicted {agendaOutcomeName(ctx, fact.detail)}
       </>
     );
   }
@@ -536,7 +564,7 @@ function votesMovedHeadline(fact: ActivityFact, a: Activity, ctx: ActivityContex
   return (
     <>
       {mover && <>{mover} </>}moved {votes} from{" "}
-      <b>{agendaOutcomeName(ctx, fact.detail)}</b> to <b>{agendaOutcomeName(ctx, fact.value)}</b>
+      {agendaOutcomeName(ctx, fact.detail)} to {agendaOutcomeName(ctx, fact.value)}
     </>
   );
 }
@@ -653,22 +681,22 @@ function explicitFactHeadline(fact: ActivityFact, a: Activity, ctx: ActivityCont
       // Same resolution naming as the fact line (T-0353).
       if (!fact.value) return null;
       if (fact.detail === "promissory") {
-        return withWho(<>played note <Named kind="promissory" id={fact.value} name={resolveCardName("CARD_PLAY_PROMISSORY_NOTE", fact.value)} /></>);
+        return withWho(<>played note <Named kind="promissory" id={fact.value} /></>);
       }
       if (fact.detail === "component") {
         const id = fact.value.split(":").slice(1).join(":") || fact.value;
-        return withWho(<>used {componentName(id, null)}</>);
+        return withWho(<>used {component(id, null, fact.via)}</>);
       }
       const card = <Named kind="actionCard" id={fact.value} name={resolveCardName("CARD_PLAY_ACTION_CARD", fact.value)} />;
       return fact.player_id ? <>{name(ctx, fact.player_id)} played {card}</> : <>Action card: {card}</>;
     }
     case "promissory_in_play":
       return fact.value
-        ? withWho(<>played note <Named kind="promissory" id={fact.value} name={resolveCardName("CARD_PLAY_PROMISSORY_NOTE", fact.value)} /></>)
+        ? withWho(<>played note <Named kind="promissory" id={fact.value} /></>)
         : null;
     case "promissory_traded":
       if (fact.value) {
-        return withWho(<>traded note <Named kind="promissory" id={fact.value} name={resolveCardName("CARD_PLAY_PROMISSORY_NOTE", fact.value)} /></>);
+        return withWho(<>traded note <Named kind="promissory" id={fact.value} /></>);
       }
       return who ? <>{who} traded a promissory note (kept face down)</> : <>A promissory note changed hands (kept face down)</>;
     case "objective_scored":
@@ -692,7 +720,7 @@ function explicitFactHeadline(fact: ActivityFact, a: Activity, ctx: ActivityCont
     case "overrule_performed": {
       const ability = fact.detail === "primary" ? "primary" : "secondary";
       return withWho(
-        <>performed the {ability} ability of <b>{strategyCardName(ctx, fact.value)}</b></>,
+        <>performed the {ability} ability of {strategyCard(ctx, fact.value)}</>,
       );
     }
     case "law_enacted":
@@ -740,10 +768,7 @@ function explicitFactHeadline(fact: ActivityFact, a: Activity, ctx: ActivityCont
       return withWho(
         <>
           {verb} relic{" "}
-          <b>
-            {getRelicCopyData(fact.value, fact.copy_number)?.name ??
-              resolveCardName("CARD_PLAY_RELIC", fact.value)}
-          </b>
+          <Named kind="relic" id={fact.value} name={getRelicCopyData(fact.value, fact.copy_number)?.name} />
           {fact.detail === "placed" ? " next to the board" : null}
         </>,
       );
@@ -751,17 +776,17 @@ function explicitFactHeadline(fact: ActivityFact, a: Activity, ctx: ActivityCont
     case "breakthrough_unlocked": {
       const breakthrough = fact.value ? getBreakthroughData(fact.value) : undefined;
       return breakthrough
-        ? withWho(<>unlocked <Named kind="breakthrough" id={breakthrough.alias} /></>)
+        ? withWho(<>unlocked {component(`breakthroughs:${breakthrough.alias}`)}</>)
         : withWho(<>unlocked their breakthrough</>);
     }
     case "strategy_card_gained":
-      return withWho(<>took <Named kind="strategy" id={fact.value ?? ""} idMap={ctx.strategyCardIdMap} name={strategyCardName(ctx, fact.value)} /></>);
+      return withWho(<>took {strategyCard(ctx, fact.value)}</>);
     case "strategy_card_returned":
-      return withWho(<>put back <Named kind="strategy" id={fact.value ?? ""} idMap={ctx.strategyCardIdMap} name={strategyCardName(ctx, fact.value)} /></>);
+      return withWho(<>put back {strategyCard(ctx, fact.value)}</>);
     case "strategy_card_exhausted":
-      return withWho(<>exhausted <b>{strategyCardName(ctx, fact.value)}</b>{fact.detail === "trade_goods" && <> (its trade goods returned to the supply)</>}</>);
+      return withWho(<>exhausted {strategyCard(ctx, fact.value)}{fact.detail === "trade_goods" && <> (its trade goods returned to the supply)</>}</>);
     case "strategy_card_readied":
-      return withWho(<>readied <b>{strategyCardName(ctx, fact.value)}</b></>);
+      return withWho(<>readied {strategyCard(ctx, fact.value)}</>);
     case "leader_tg": {
       if (!fact.value) return null;
       const leader = <Named kind="leader" id={fact.value} name={getLeaderById(fact.value)?.name ?? prettifyId(fact.value)} />;
@@ -777,11 +802,11 @@ function explicitFactHeadline(fact: ActivityFact, a: Activity, ctx: ActivityCont
     }
     case "effect":
       return fact.value
-        ? withWho(<>used <b>{resolveEffectName(fact.value)}</b>{fact.detail && <> (active for {describeEffectScope(fact.detail)})</>}</>)
+        ? withWho(<>used {component(fact.value, null, fact.via)}{fact.detail && <> (active for {describeEffectScope(fact.detail)})</>}</>)
         : null;
     case "ability_used":
       return fact.value
-        ? withWho(<>used <b>{resolveEffectName(fact.value)}</b>{fact.detail && <>: {fact.detail}</>}</>)
+        ? withWho(<>used {component(fact.value, null, fact.via)}{fact.detail && <>: {fact.detail}</>}</>)
         : null;
     case "legendary_ability":
       return fact.value ? withWho(legendaryAbilityText(fact, ctx)) : null;
@@ -789,22 +814,22 @@ function explicitFactHeadline(fact: ActivityFact, a: Activity, ctx: ActivityCont
       // T-0552 (R60 60.7): delta 1 = the prediction matched (a secret objective was drawn).
       return withWho(
         delta === 1 ? (
-          <>Tarrock prediction <b>{agendaOutcomeName(ctx, fact.detail)}</b> was correct: drew a secret objective</>
+          <>{component("planet:tarrock")} prediction {agendaOutcomeName(ctx, fact.detail)} was correct: drew a secret objective</>
         ) : (
-          <>Tarrock prediction <b>{agendaOutcomeName(ctx, fact.detail)}</b> was wrong</>
+          <>{component("planet:tarrock")} prediction {agendaOutcomeName(ctx, fact.detail)} was wrong</>
         ),
       );
     case "executive_agenda":
       return fact.value
-        ? withWho(<>put <Named kind="agenda" id={fact.value} name={resolveAgendaName(fact.value)} /> to an immediate vote (<b>Executive Order</b>) and acts as the speaker</>)
+        ? withWho(<>put <Named kind="agenda" id={fact.value} name={resolveAgendaName(fact.value)} /> to an immediate vote ({component("technologies:executiveorder")}) and acts as the speaker</>)
         : null;
     case "laws_blanked":
       return fact.value
-        ? withWho(<>used <b>{resolveEffectName(fact.value)}</b>: every law is blank until the end of this turn</>)
+        ? withWho(<>used {component(fact.value, null, fact.via)}: every law is blank until the end of this turn</>)
         : null;
     case "commodities_as_tg":
       return fact.value
-        ? withWho(<>may spend commodities as if they were trade goods for one payment (<b>{resolveEffectName(fact.value)}</b>)</>)
+        ? withWho(<>may spend commodities as if they were trade goods for one payment ({component(fact.value, null, fact.via)})</>)
         : null;
     case "planet_gained":
       return fact.value
@@ -892,7 +917,8 @@ function updateHeadline(
   for (let tier = 0; tier <= 3; tier += 1) {
     for (const fact of a.facts) {
       if (factTier(fact.type) !== tier) continue;
-      const headline = explicitFactHeadline(fact, a, ctx);
+      const use = fact.type === "leader" && fact.detail === "exhausted" ? leaderUse(a, fact.value) : undefined;
+      const headline = explicitFactHeadline(use ?? fact, a, ctx);
       if (headline) return headline;
     }
   }
@@ -900,6 +926,16 @@ function updateHeadline(
     if (line) return line;
   }
   return <>{prettifyId(a.facts[0].type)}</>;
+}
+
+/** The use behind an exhausted leader: "used Ssruu (as Captain Mendosa)" says more than "Ssruu is
+ *  now exhausted" (T-0907). Its own use first, else any (an old entry has no `via`). The note names
+ *  the user, an effect the player it helps, so effects come second. */
+function leaderUse(a: Activity, leader: string | null): ActivityFact | undefined {
+  const uses = (["ability_used", "effect"] as const).flatMap((type) =>
+    a.facts.filter((f) => f.type === type && f.value?.startsWith("leaders:")),
+  );
+  return uses.find((f) => (f.via ?? f.value?.split(":")[1]) === leader) ?? uses[0];
 }
 
 const loggedUnknownActivity = new Set<string>();
@@ -1002,33 +1038,33 @@ function headlineFor(
     case "strategy.pick":
       return (
         <>
-          {actor} chose <Named kind="strategy" id={a.subject ?? ""} idMap={ctx.strategyCardIdMap} name={strategyCardName(ctx, a.subject)} />
+          {actor} chose {strategyCard(ctx, a.subject)}
         </>
       );
     case "strategy.play":
       return (
         <>
-          {actor} played <Named kind="strategy" id={a.subject ?? ""} idMap={ctx.strategyCardIdMap} name={strategyCardName(ctx, a.subject)} />
+          {actor} played {strategyCard(ctx, a.subject)}
         </>
       );
     case "strategy.secondary": {
       // ``subject`` = inicjatywa karty (z okna secondary); starsze wpisy: brak nazwy.
-      const card = a.subject ? strategyCardName(ctx, a.subject) : null;
+      const card = a.subject ? strategyCard(ctx, a.subject) : null;
       if (a.detail?.startsWith("cannot_pay:")) {
         // T-0422 (RULES.md 30.1a): the queue reached a player who cannot pay the token.
         return (
           <>
-            {actor} cannot use the secondary{card && <> of <b>{card}</b></>}: no command token in the strategy pool
+            {actor} cannot use the secondary{card && <> of {card}</>}: no command token in the strategy pool
           </>
         );
       }
       return a.detail === "exec" ? (
         <>
-          {actor} used the secondary{card && <> of <b>{card}</b></>}
+          {actor} used the secondary{card && <> of {card}</>}
         </>
       ) : (
         <>
-          {actor} declined the secondary{card && <> of <b>{card}</b></>}
+          {actor} declined the secondary{card && <> of {card}</>}
         </>
       );
     }
@@ -1092,7 +1128,7 @@ function headlineFor(
       return (
         <>
           {actor} {a.detail === "action_card" ? "played" : "used"}{" "}
-          {componentName(a.subject, a.detail)}
+          {component(a.subject, a.detail, a.via)}
         </>
       );
     }
@@ -1100,7 +1136,7 @@ function headlineFor(
       // Leader / faction ability / breakthrough / unit as a component play (RULES.md 61.3).
       return (
         <>
-          {actor} used {componentName(a.subject ?? "", a.detail)}
+          {actor} used {component(a.subject ?? "", a.detail, a.via)}
         </>
       );
     case "promissory.play":
@@ -1108,7 +1144,7 @@ function headlineFor(
       return (
         <>
           {actor} played note{" "}
-          <Named kind="promissory" id={a.subject ?? ""} name={resolveCardName("CARD_PLAY_PROMISSORY_NOTE", a.subject ?? "")} />
+          <Named kind="promissory" id={a.subject ?? ""} />
         </>
       );
     case "tech.exhaust": {
@@ -1345,14 +1381,14 @@ function headlineFor(
     case "agenda.reveal":
       return (
         <>
-          {actor} revealed <b>{resolveAgendaName(a.subject ?? "")}</b>
+          {actor} revealed <Named kind="agenda" id={a.subject ?? ""} name={resolveAgendaName(a.subject ?? "")} />
         </>
       );
     case "agenda.vote":
       return (
         <>
           {actor} cast{a.detail ? <> <b>{a.detail}</b> </> : " "}votes for{" "}
-          <b>{agendaOutcomeName(ctx, a.subject)}</b>
+          {agendaOutcomeName(ctx, a.subject)}
         </>
       );
     case "agenda.abstain":
@@ -1362,7 +1398,7 @@ function headlineFor(
     case "agenda.decide":
       return (
         <>
-          {actor} chose <b>{agendaOutcomeName(ctx, a.subject)}</b> (tie)
+          {actor} chose {agendaOutcomeName(ctx, a.subject)} (tie)
         </>
       );
     case "agenda.discard":
@@ -1509,7 +1545,7 @@ function describeFact(
         tone: delta === 1 ? "good" : "bad",
         text: (
           <>
-            {prefix}Tarrock prediction <b>{agendaOutcomeName(ctx, fact.detail)}</b>
+            {prefix}{component("planet:tarrock")} prediction {agendaOutcomeName(ctx, fact.detail)}
             {delta === 1
               ? " was correct: drew 1 secret objective"
               : " was wrong: no secret objective drawn"}
@@ -1528,14 +1564,14 @@ function describeFact(
       ) {
         return null;
       }
-      const card = fact.value ? strategyCardName(ctx, fact.value) : null;
+      const card = fact.value ? strategyCard(ctx, fact.value) : null;
       return {
         key,
         tone: "info",
         text: (
           <>
             <b>{fact.player_id ? playerName(ctx, fact.player_id) : ""}</b> cannot use the
-            secondary{card && <> of <b>{card}</b></>}: no command token in the strategy pool
+            secondary{card && <> of {card}</>}: no command token in the strategy pool
           </>
         ),
       };
@@ -1607,13 +1643,22 @@ function describeFact(
         tone: "info",
         text: (
           <>
-            {prefix}used <b>{resolveEffectName(fact.value ?? "")}</b>
+            {prefix}used {component(fact.value ?? "", null, fact.via)}
             {fact.detail && <>: {fact.detail}</>}
             {fact.source_position && (
               <> from {ctx.systemName(fact.source_position)}</>
             )}
             {placed.length > 0 && (
-              <> ({placed.map(([base, count]) => `${count} ${resolveUnitName(base)}`).join(", ")})</>
+              <>
+                {" "}(
+                {placed.map(([base, count], i) => (
+                  <span key={base}>
+                    {i > 0 ? ", " : ""}
+                    {count} {unitName(base)}
+                  </span>
+                ))}
+                )
+              </>
             )}
           </>
         ),
@@ -1627,7 +1672,7 @@ function describeFact(
         tone: "info",
         text: (
           <>
-            {prefix}<b>{resolveEffectName(fact.value ?? "")}</b> lapsed -{" "}
+            {prefix}{component(fact.value ?? "")} lapsed -{" "}
             {fact.detail ?? "it could no longer be resolved"}
           </>
         ),
@@ -1670,7 +1715,7 @@ function describeFact(
         tone: "info",
         text: (
           <>
-            {prefix}exhausted <b>{strategyCardName(ctx, fact.value)}</b>
+            {prefix}exhausted {strategyCard(ctx, fact.value)}
             {fact.detail === "trade_goods" && <> (its trade goods returned to the supply)</>}
           </>
         ),
@@ -1681,7 +1726,7 @@ function describeFact(
       return {
         key,
         tone: "good",
-        text: <>{prefix}readied <b>{strategyCardName(ctx, fact.value)}</b></>,
+        text: <>{prefix}readied {strategyCard(ctx, fact.value)}</>,
       };
     case "repaired": {
       const where =
@@ -1699,7 +1744,7 @@ function describeFact(
         tone: "good",
         text: (
           <>
-            {prefix}repaired {delta} {resolveUnitName(fact.value ?? "")} {where}
+            {prefix}repaired {delta} {unitName(fact.value)} {where}
           </>
         ),
       };
@@ -1752,7 +1797,7 @@ function describeFact(
         text: (
           <>
             {prefix}performed the {ability} ability of{" "}
-            <b>{strategyCardName(ctx, fact.value)}</b>
+            {strategyCard(ctx, fact.value)}
           </>
         ),
       };
@@ -1807,7 +1852,7 @@ function describeFact(
           text: (
             <>
               {prefix}played note{" "}
-              <Named kind="promissory" id={fact.value ?? ""} name={resolveCardName("CARD_PLAY_PROMISSORY_NOTE", fact.value ?? "")} />
+              <Named kind="promissory" id={fact.value ?? ""} />
             </>
           ),
         };
@@ -1819,7 +1864,7 @@ function describeFact(
           tone: "card",
           text: (
             <>
-              {prefix}used {componentName(id, null)}
+              {prefix}used {component(id, null, fact.via)}
             </>
           ),
         };
@@ -1922,17 +1967,8 @@ function describeFact(
         ),
       };
     case "card_reveal_source": {
-      const source = revealSource(fact.value);
-      if (!source) return null;
-      const node =
-        source.kind === "action_card" ? (
-          <Named kind="actionCard" id={source.id} name={source.name} />
-        ) : source.kind === "leaders" ? (
-          <Named kind="leader" id={source.id} name={source.name} />
-        ) : (
-          source.name
-        );
-      return { key, tone: "card", text: <>Revealed by {node}</> };
+      if (!fact.value) return null;
+      return { key, tone: "card", text: <>Revealed by {component(fact.value, null, fact.via)}</> };
     }
     case "relic_fragment":
       return {
@@ -1956,7 +1992,7 @@ function describeFact(
         text: (
           <>
             {prefix}played note{" "}
-            <Named kind="promissory" id={fact.value ?? ""} name={resolveCardName("CARD_PLAY_PROMISSORY_NOTE", fact.value ?? "")} />
+            <Named kind="promissory" id={fact.value ?? ""} />
           </>
         ),
       };
@@ -1969,7 +2005,7 @@ function describeFact(
         text: fact.value ? (
           <>
             {prefix}traded note{" "}
-            <Named kind="promissory" id={fact.value} name={resolveCardName("CARD_PLAY_PROMISSORY_NOTE", fact.value)} />
+            <Named kind="promissory" id={fact.value} />
           </>
         ) : (
           <>{prefix}a promissory note changed hands (kept face down)</>
@@ -2035,7 +2071,6 @@ function describeFact(
       };
     }
     case "units": {
-      const unit = resolveUnitName(fact.value ?? "");
       return {
         key,
         tone: delta > 0 ? "good" : "bad",
@@ -2043,7 +2078,7 @@ function describeFact(
           <>
             {prefix}
             {delta > 0 ? "+" : ""}
-            {delta} {unit}
+            {delta} {unitName(fact.value)}
           </>
         ),
       };
@@ -2056,7 +2091,7 @@ function describeFact(
         text: (
           <>
             {prefix}
-            {delta} {resolveUnitName(fact.value ?? "")}
+            {delta} {unitName(fact.value)}
             {to && (
               <>
                 {" "}to{" "}
@@ -2074,7 +2109,7 @@ function describeFact(
         text: (
           <>
             {prefix}
-            {delta} {resolveUnitName(fact.value ?? "")} landed on{" "}
+            {delta} {unitName(fact.value)} landed on{" "}
             <Named kind="planet" id={fact.detail ?? ""} name={resolvePlanetName(fact.detail ?? "")} />
           </>
         ),
@@ -2114,10 +2149,7 @@ function describeFact(
                       : ready
                         ? "readied relic "
                         : "gained relic "}
-              <b>
-                {getRelicCopyData(fact.value ?? "", fact.copy_number)?.name ??
-                  resolveCardName("CARD_PLAY_RELIC", fact.value ?? "")}
-              </b>
+              <Named kind="relic" id={fact.value ?? ""} name={getRelicCopyData(fact.value ?? "", fact.copy_number)?.name} />
               {placed ? " next to the board" : null}
             </>
           ),
@@ -2179,7 +2211,7 @@ function describeFact(
         tone: "good",
         text: (
           <>
-            {prefix}unlocked <Named kind="breakthrough" id={breakthrough.alias} />
+            {prefix}unlocked {component(`breakthroughs:${breakthrough.alias}`)}
           </>
         ),
       };
@@ -2191,7 +2223,7 @@ function describeFact(
         tone: "info",
         text: (
           <>
-            {prefix}took <Named kind="strategy" id={fact.value ?? ""} idMap={ctx.strategyCardIdMap} name={strategyCardName(ctx, fact.value)} />
+            {prefix}took {strategyCard(ctx, fact.value)}
           </>
         ),
       };
@@ -2201,7 +2233,7 @@ function describeFact(
         tone: "info",
         text: (
           <>
-            {prefix}had to put back <Named kind="strategy" id={fact.value ?? ""} idMap={ctx.strategyCardIdMap} name={strategyCardName(ctx, fact.value)} />
+            {prefix}had to put back {strategyCard(ctx, fact.value)}
           </>
         ),
       };
@@ -2265,7 +2297,7 @@ function describeFact(
         text: (
           <>
             {prefix}put <Named kind="agenda" id={fact.value ?? ""} name={resolveAgendaName(fact.value ?? "")} /> to an
-            immediate vote (<b>Executive Order</b>) and acts as the speaker
+            immediate vote ({component("technologies:executiveorder")}) and acts as the speaker
           </>
         ),
       };
@@ -2275,7 +2307,7 @@ function describeFact(
         tone: "info",
         text: (
           <>
-            {prefix}used <b>{resolveEffectName(fact.value ?? "")}</b>: every law is blank until the end of this turn
+            {prefix}used {component(fact.value ?? "", null, fact.via)}: every law is blank until the end of this turn
           </>
         ),
       };
@@ -2286,7 +2318,7 @@ function describeFact(
         text: (
           <>
             {prefix}may spend commodities as if they were trade goods for one payment (
-            <b>{resolveEffectName(fact.value ?? "")}</b>)
+            {component(fact.value ?? "", null, fact.via)})
           </>
         ),
       };
@@ -2375,7 +2407,7 @@ function describeFact(
         if (fact.type === "faction_token_removed") {
           // A move is described once, by its "placed" half.
           if (other) return null;
-          return { key, tone: "bad", text: <>Void Tether removed from the border of {between(border)}</> };
+          return { key, tone: "bad", text: <>{component("breakthroughs:empyreanbt")} removed from the border of {between(border)}</> };
         }
         const from = other ? tetherBorder(other) : null;
         return {
@@ -2383,11 +2415,11 @@ function describeFact(
           tone: "info",
           text: from ? (
             <>
-              {prefix}moved the Void Tether from the border of {between(from)} to the border of {between(border)}
+              {prefix}moved the {component("breakthroughs:empyreanbt")} from the border of {between(from)} to the border of {between(border)}
             </>
           ) : (
             <>
-              {prefix}placed a Void Tether on the border of {between(border)}
+              {prefix}placed a {component("breakthroughs:empyreanbt")} on the border of {between(border)}
             </>
           ),
         };
@@ -2478,7 +2510,7 @@ function describeFact(
         tone: "info",
         text: (
           <>
-            {prefix}used <b>{resolveEffectName(fact.value ?? "")}</b>
+            {prefix}used {component(fact.value ?? "", null, fact.via)}
             {fact.detail && <> (active for {describeEffectScope(fact.detail)})</>}
           </>
         ),
@@ -2582,7 +2614,7 @@ function describeFact(
         tone: "info",
         text: (
           <>
-            {prefix}Eanautic dived from {systemNode(ctx, fact.value ?? "")} home to {systemNode(ctx, fact.detail ?? "")}
+            {prefix}{component("units:deepwrought_mech")} dived from {systemNode(ctx, fact.value ?? "")} home to {systemNode(ctx, fact.detail ?? "")}
           </>
         ),
       };
@@ -2597,7 +2629,7 @@ function describeFact(
         text: (
           <>
             {prefix}
-            {delta || 1} {resolveUnitName(fact.value ?? "")} galvanized{" "}
+            {delta || 1} {unitName(fact.value)} galvanized{" "}
             {zone === "space" ? (
               <>
                 in <Named kind="system" id={where} name={ctx.systemName(where)} systemText={ctx.systemHint(where)} />
@@ -2688,7 +2720,7 @@ function describeFact(
         text: (
           <>
             {prefix}
-            {count} {count === 1 ? "unit" : "units"} destroyed by Sundered in{" "}
+            {count} {count === 1 ? "unit" : "units"} destroyed by {component("abilities:sundered")} in{" "}
             <Named kind="system" id={where} name={ctx.systemName(where)} systemText={ctx.systemHint(where)} />
           </>
         ),
@@ -2715,7 +2747,7 @@ function describeFact(
         text: (
           <>
             {card}
-            {fact.detail ? <> of {name(ctx, fact.detail)}</> : null} went onto Data Skimmer of{" "}
+            {fact.detail ? <> of {name(ctx, fact.detail)}</> : null} went onto {component("breakthroughs:ralnelbt")} of{" "}
             {name(ctx, fact.player_id ?? null)} instead of the discard pile
           </>
         ),
@@ -2729,7 +2761,7 @@ function describeFact(
         tone: "info",
         text: (
           <>
-            {prefix}Survival Instinct: {count} {count === 1 ? "ship" : "ships"} moved from{" "}
+            {prefix}{component("abilities:survivalinstinct")}: {count} {count === 1 ? "ship" : "ships"} moved from{" "}
             {systemNode(ctx, fact.detail ?? "")} into {systemNode(ctx, fact.value ?? "")}
           </>
         ),
@@ -2767,7 +2799,7 @@ function describeFact(
         tone: "bad",
         text: (
           <>
-            {prefix}Last Dispatch destroyed {resolveUnitName(fact.value ?? "")}
+            {prefix}{component("units:ralnel_flagship")} destroyed {unitName(fact.value)}
             {fact.detail ? <> of {name(ctx, fact.detail)}</> : null} in{" "}
             <Named kind="system" id={where} name={ctx.systemName(where)} systemText={ctx.systemHint(where)} />
           </>
@@ -2806,7 +2838,7 @@ function describeFact(
           <>
             {prefix}scored{fact.detail ? <> {name(ctx, fact.detail)}&apos;s</> : null} secret objective{" "}
             <Named kind="objective" id={fact.value ?? ""} name={resolveObjectiveName(fact.value ?? "")} /> with
-            Plots Within Plots (no victory point)
+            {component("abilities:plotsplots")} (no victory point)
           </>
         ),
       };
@@ -2889,18 +2921,18 @@ function describeFact(
         tone: "info",
         text: (
           <>
-            {prefix}carried {delta} {resolveUnitName(fact.value ?? "")}
+            {prefix}carried {delta} {unitName(fact.value)}
           </>
         ),
       };
     case "gravity_drive": {
-      const source = fact.detail ? resolveEffectName(fact.detail) : resolveTechName("gd");
+      const source = component(fact.detail ?? "technologies:gd");
       return {
         key,
         tone: "info",
         text: (
           <>
-            {prefix}used {source} on a {resolveUnitName(fact.value ?? "")}
+            {prefix}used {source} on a {unitName(fact.value)}
           </>
         ),
       };
@@ -2915,7 +2947,7 @@ function describeFact(
         tone: "bad",
         text: (
           <>
-            {prefix}lost {delta} {resolveUnitName(fact.value ?? "")} to the gravity rift in{" "}
+            {prefix}lost {delta} {unitName(fact.value)} to the gravity rift in{" "}
             <Named kind="system" id={rift} name={ctx.systemName(rift)} systemText={ctx.systemHint(rift)} />
           </>
         ),
