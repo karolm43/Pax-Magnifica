@@ -282,7 +282,7 @@ Open `http://127.0.0.1:5290/dev/fx` (e.g. `?fx=volley:nomad_flagship2` or `?fx=s
 
 ### QA outcome
 
-- `npm run build` launched in the worktree; completion pending at handoff.
+- `npm run build` passed (5m 46s); Vite warned about chunks larger than 500 kB.
 - Ticket TypeScript and ESLint commands passed (ESLint after fixing the two timer callbacks). `git diff --check` clean apart from line-ending warnings.
 - Ticket Vitest scope: 120/123 files passed on the first run, 1,372 tests passed, including all new cases. One manoeuvres timeout passed on serial retry (27/27). Two suites still fail before collecting tests: `fxGeometryViews.test.ts:8`, `fxSheetsViews.test.ts:14`, `SyntaxError: Invalid or unexpected token` importing existing `frontend/scripts/fx-sheets.mjs`. Native Node 24.18.1 imports it; same failure in serial Vitest and with Vitest's external dependency option. Stopped after three red runs. No change to those tests or scripts.
 - `uv run pytest -q tests/test_signature_fx_guard.py`: 2 passed, `test_every_recipe_has_a_row` fails on exactly the five additions above. Orchestrator: paste the R64 rows before rerunning. No Playwright suite, full pytest, full Vitest, or live game. No commit.
