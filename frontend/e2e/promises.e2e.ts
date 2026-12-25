@@ -5,7 +5,7 @@
  * put at the Sol player's turn with Hacan as a neighbour, so the agreed components can change hands.
  */
 import type { Browser, Page } from "@playwright/test";
-import { closeFactionBriefing, closeLeftoverLobby, expect, test, waitForTableCode, watchErrors } from "./fixtures";
+import { closeFactionBriefing, expect, resetServer, test, waitForTableCode, watchErrors } from "./fixtures";
 
 const SECRET = "Quiet word about Mecatol";
 const FACTIONS = ["The Federation of Sol", "The Emirates of Hacan", "The Barony of Letnev"];
@@ -41,7 +41,7 @@ function recordTraffic(page: Page): string[] {
 
 /** Opens a lobby for three; null without a LAN address (then a guest cannot be told from the host). */
 async function openLobby(host: Page): Promise<string | null> {
-  await closeLeftoverLobby(host);
+  await resetServer(host);
   await host.goto("/");
   await host.getByRole("button", { name: "Play", exact: true }).click();
   await host.getByRole("textbox", { name: "Your name" }).fill("Host");
