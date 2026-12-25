@@ -175,9 +175,12 @@ def test_divert_funding_daje_zetony(registry: StaticDataRegistry) -> None:
     assert "nm" not in work.players["p1"].technologies
     offer = next(o for o in triggers.offers_for(work, "p1") if "Divert Funding" in o.label)
     view = research_offer.research_input(work, registry, "p1", 0)["research"]
-    tech = next(r["id"] for r in view["tree"] if r["status"] == "available")
-    done = triggers.accept_offer(work, "p1", offer.id, {"research": {"tech": tech}})
-    assert tech not in done.players["p1"].technologies
+    assert view["replaced"] == {"name": "Propagation", "tokens": 3}
+    assert view["tree"] == []  # no technology pick when Propagation replaces the research
+    done = triggers.accept_offer(
+        work, "p1", offer.id, {"research": {"planets": [], "trade_goods": 0}}
+    )
+    assert done.players["p1"].technologies == work.players["p1"].technologies
     assert _offers(done, "p1", "Propagation")
 
 
@@ -364,9 +367,36 @@ pytest_plugins: list[str] = []
 def test_book_of_latvinia_nekro_must_take_both(registry: StaticDataRegistry) -> None:
     state = _state(registry)
     view = relics_passive.book_inputs(state, registry, "p1", {})[0]
-    assert view["min"] == view["max"] == 2
+    assert view["kind"] == "choice" and view["always"] is True
+    assert [option["value"] for option in view["options"]] == [2]
+    assert "2 researches" in view["options"][0]["label"]
+    assert "6 command tokens" in view["options"][0]["label"]
     with pytest.raises(ValueError, match="six command tokens"):
-        relics_passive.book_gained(state.clone(), "p1", {"params": {"technologies": []}})
+        relics_passive.book_gained(state.clone(), "p1", {"params": {"researches": 1}})
+    work = state.clone()
+    relics_passive.book_gained(work, "p1", {"params": {"researches": 2}})
+    assert len(_offers(work, "p1", "Propagation")) == 2
+
+
+def test_ixthian_artifact_nekro_question_and_two_researches(
+    registry: StaticDataRegistry,
+) -> None:
+    state = _state(registry)
+    inputs = agendas_directives._artifact_research_inputs(  # noqa: SLF001
+        state, registry, "p1", {}
+    )
+    assert len(inputs) == 1
+    field = inputs[0]
+    assert field["kind"] == "choice" and field["always"] is True
+    assert [option["value"] for option in field["options"]] == [0, 1, 2]
+    two = next(option for option in field["options"] if option["value"] == 2)
+    assert "2 researches" in two["label"] and "6 command tokens" in two["label"]
+    work = state.clone()
+    agendas_directives._artifact_research(  # noqa: SLF001
+        work, "p1", {"params": {"researches": 2}}
+    )
+    assert work.players["p1"].technologies == state.players["p1"].technologies
+    assert len(_offers(work, "p1", "Propagation")) == 2
 
 
 # ============================================================ Engine-gap closures (RULES.md 62.24)

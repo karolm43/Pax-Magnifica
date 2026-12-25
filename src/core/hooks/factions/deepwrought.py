@@ -835,8 +835,13 @@ def wave_research_inputs(
 )
 def wave_research(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
     registry = _registry()
+    params = ctx.get("params") or {}
     tech_id = research_offer.resolve(state, registry, player_id, ctx)
-    if tech_id is None and technology.researchable_techs(state, registry, player_id):
+    if (
+        tech_id is None
+        and research_offer.declined(state, player_id, params)
+        and technology.researchable_techs(state, registry, player_id)
+    ):
         raise ValueError("You must research another technology.")
     _next_wave(state)
 

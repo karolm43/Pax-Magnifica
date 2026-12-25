@@ -28,7 +28,7 @@ const row = (over: Partial<TechRow>): TechRow => ({
 
 const options = (over: Partial<ResearchOptions>): ResearchOptions => ({
   breakthrough: null,
-  propagation: false,
+  replaced: null,
   tree: [],
   ownedColors: {},
   symbolSources: {},
@@ -183,52 +183,6 @@ describe("techModel", () => {
     expect(after.planets).toEqual({ free: 4 });
     expect(after.specialties).toEqual({});
     expect(after.tradeGoods).toBe(3);
-  });
-
-  it("Propagation: the replaced first pick is not owned and spends nothing but grants", () => {
-    const second = options({
-      propagation: true,
-      tree: [
-        row({ id: "first", color: "BIOTIC", missing: { BIOTIC: 1 }, status: "skippable" }),
-        row({ id: "next", color: "BIOTIC", missing: { BIOTIC: 1 }, status: "locked" }),
-      ],
-      ownedColors: {},
-      symbolSources: {
-        BIOTIC: [{ kind: "planet", id: "spec", name: "Spec", usable: true }],
-      },
-      specialties: { spec: ["BIOTIC"] },
-      specialtyOptions: { spec: [["BIOTIC"]] },
-      planets: { spec: 2, costpaid: 3 },
-      compoundPlanets: { spec: ["BIOTIC"], costpaid: ["BIOTIC"] },
-      tradeGoods: 5,
-      aida: true,
-      relicSkips: ["prophetstears"],
-      paidSkips: [{ card: "inheritance", name: "Inheritance Systems", cost: 2 }],
-      grantSkips: [{ value: "grant:leaders:carrina", label: "Doctor Carrina" }],
-    });
-    const after = afterFirstResearch(second, "first", {
-      skips: ["spec", "relic:prophetstears", paidSkipValue("inheritance", ["spec"], 2)],
-      planets: ["costpaid"],
-    });
-    // Not owned: no tree, colour or symbol change; the same pick stays available.
-    expect(after.tree.find((r) => r.id === "first")?.status).toBe("skippable");
-    expect(after.tree.find((r) => r.id === "next")?.missing).toEqual({ BIOTIC: 1 });
-    expect(after.ownedColors).toEqual({});
-    expect(after.symbolSources.BIOTIC).toEqual([
-      { kind: "planet", id: "spec", name: "Spec", usable: true },
-    ]);
-    // Nothing spent on prerequisites: specialty planet, relic, paid skip and AIDA stay.
-    expect(Object.keys(after.specialties)).toEqual(["spec"]);
-    expect(after.aida).toBe(true);
-    expect(after.relicSkips).toEqual(["prophetstears"]);
-    expect(after.paidSkips).toHaveLength(1);
-    expect(after.tradeGoods).toBe(5);
-    expect(autoSkips(after.tree[0], after).skips).toContain("spec");
-    // But grants end, and a planet paid for the cost stays exhausted.
-    expect(after.grantSkips).toEqual([]);
-    expect(after.planets).toEqual({ spec: 2 });
-    expect(after.compoundPlanets).toEqual({ spec: ["BIOTIC"] });
-    expect(after.researched).toEqual(["first"]); // the strategy draft lists the replaced pick
   });
 
   it("an unused grant still ends with the first research", () => {
@@ -437,9 +391,14 @@ describe("symbol sources", () => {
 });
 
 describe("Propagation (RULES.md 62.24)", () => {
-  it("the research view carries the Nekro's replacement flag", () => {
-    expect(toResearchOptions({ propagation: true }).propagation).toBe(true);
-    expect(toResearchOptions({}).propagation).toBe(false);
+  it("the research view carries the replaced research (name and tokens really gained)", () => {
+    expect(
+      toResearchOptions({ replaced: { name: "Propagation", tokens: 3 } }).replaced,
+    ).toEqual({ name: "Propagation", tokens: 3 });
+    expect(toResearchOptions({ replaced: { name: "Propagation", tokens: 0 } }).replaced).toEqual(
+      { name: "Propagation", tokens: 0 },
+    );
+    expect(toResearchOptions({}).replaced).toBeNull();
   });
 });
 

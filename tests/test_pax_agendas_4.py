@@ -1512,6 +1512,55 @@ def _answer_until(
     return state
 
 
+def test_discretionary_spending_menu_nekro_research_counts_tokens_and_cost(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Nekro buys N researches for 4 TG each and gains 3 tokens per research (no pick)."""
+    from src.core import card_amounts, offers
+
+    state = _agenda_state(
+        pax_registry, card=SPENDING, owners=_by_planet(_three_planets(pax_registry))
+    )
+    state.players["p1"].trade_goods = 10
+    state.players["p1"].cc_reinf = 8
+    state.players["p1"].fleet_cc = 0
+    before_techs = list(state.players["p1"].technologies)
+    with bound_registry(pax_registry):
+        state = agenda_phase.reveal_agenda(state, pax_registry, "p2")
+        state.players["p1"].faction = "nekro"  # after reveal: no Galactic Threat prediction
+        for pid in ("p3", "p1", "p2"):
+            state = agenda_phase.cast_vote(
+                state, pax_registry, pid, "for", [_planet_of(state, pid)]
+            )
+        state = agenda_phase.confirm_outcome(state, pax_registry, "p2")
+        state = _answer_until(state, pax_registry, "p1")
+        offer = next(
+            o for o in state.pending_offers
+            if o.player_id == "p1" and "Discretionary Spending" in o.label
+        )
+        view = offers.offer_view(state, pax_registry, offer)
+        keys = [field["key"] for field in view["inputs"]]
+        assert "techs" not in keys and "researches" in keys
+        field = next(field for field in view["inputs"] if field["key"] == "researches")
+        choices = [option["value"] for option in field["options"]]
+        assert choices == list(range(1, max(choices) + 1))
+        count = choices[0]
+        raw = next(option for option in field["options"] if option["value"] == count)
+        assert f"{count} research" in raw["label"] and "3 command tokens" in raw["label"]
+        tg_before = state.players["p1"].trade_goods
+        state = triggers.accept_offer(
+            state, "p1", offer.id, {"item": "research", "researches": count}
+        )
+        cost = card_amounts.law_spending_menu(pax_registry, SPENDING)["tech_cost"]
+        assert state.players["p1"].trade_goods == tg_before - count * cost
+        assert state.players["p1"].technologies == before_techs
+        propagation = [
+            o for o in state.pending_offers
+            if o.player_id == "p1" and "Propagation" in o.label
+        ]
+        assert len(propagation) == count
+
+
 def test_discretionary_spending_menu_pays_for_research(
     pax_registry: StaticDataRegistry,
 ) -> None:
@@ -1670,6 +1719,43 @@ def test_executive_order_discards_an_emergency_session(
     assert not any(
         e.key == agenda_phase.EMERGENCY_SESSION_KEY for e in work.active_effects
     )
+
+
+def test_hyperlane_research_nekro_question_gains_tokens(pax_registry: StaticDataRegistry) -> None:
+    """Hyperlane research replaces the technology pick with the tokens for 1 research."""
+    from src.core import offers
+
+    state = _agenda_state(
+        pax_registry, card=HYPERLANE, owners=_by_planet(_three_planets(pax_registry))
+    )
+    state.players["p1"].cc_reinf = 5
+    state.players["p1"].fleet_cc = 0
+    before_techs = list(state.players["p1"].technologies)
+    with bound_registry(pax_registry):
+        state = agenda_phase.reveal_agenda(state, pax_registry, "p2")
+        state.players["p1"].faction = "nekro"  # after reveal: no Galactic Threat prediction
+        for pid, outcome, planets in _for_votes(state):
+            state = agenda_phase.cast_vote(state, pax_registry, pid, outcome, planets)
+        state = agenda_phase.confirm_outcome(state, pax_registry, "p2")
+        offer = next(
+            o for o in state.pending_offers
+            if o.player_id == "p1" and "Hyperlane" in o.label and "research" in o.label.lower()
+        )
+        field = offers.offer_view(state, pax_registry, offer)["inputs"][0]
+        assert field["kind"] == "choice" and field["always"] is True
+        assert [option["value"] for option in field["options"]] == [1]
+        assert "1 research" in field["options"][0]["label"]
+        assert "3 command tokens" in field["options"][0]["label"]
+        state = triggers.accept_offer(state, "p1", offer.id, {"researches": 1})
+        token_offer = next(
+            o for o in state.pending_offers if o.player_id == "p1" and "Propagation" in o.label
+        )
+        state = triggers.accept_offer(
+            state, "p1", token_offer.id,
+            {"token_1": "fleet", "token_2": "fleet", "token_3": "fleet"},
+        )
+    assert state.players["p1"].technologies == before_techs
+    assert state.players["p1"].fleet_cc == 3 and state.players["p1"].cc_reinf == 2
 
 
 def test_hyperlane_research_meets_prerequisites(pax_registry: StaticDataRegistry) -> None:
@@ -2696,6 +2782,33 @@ def test_pax_research_grant_may_research_nothing(
     assert state.players["p3"].technologies == []
 
 
+def test_pax_research_grant_nekro_gains_tokens_instead(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Propagation replaces the grant's research: the Nekro gains command tokens."""
+    state, _planet, _tech_id = _grant_state(pax_registry)
+    with bound_registry(pax_registry):
+        state = _grant_elect(state, pax_registry)
+    state.players["p1"].faction = "nekro"
+    state.players["p1"].fleet_cc = 0
+    state.players["p1"].cc_reinf = 5
+    with bound_registry(pax_registry):
+        offer = _offers_for(state, "p1")[0]
+        state = triggers.accept_offer(state, "p1", offer.id, {"research": {}})
+        token_offer = next(
+            o for o in _offers_for(state, "p1") if "Propagation" in o.label
+        )
+        state = triggers.accept_offer(
+            state,
+            "p1",
+            token_offer.id,
+            {"token_1": "fleet", "token_2": "fleet", "token_3": "fleet"},
+        )
+    assert state.players["p1"].technologies == []
+    assert state.players["p1"].cc_reinf == 2 and state.players["p1"].fleet_cc == 3
+    assert _offers_for(state, "p3") == []  # nobody gets a technology none researched
+
+
 @pax_ruling("C_agendas/research-grant-reallocation/4")
 def test_pax_research_grant_other_top_voter_pays_or_is_skipped(
     pax_registry: StaticDataRegistry,
@@ -3230,6 +3343,21 @@ def test_pax_wormhole_research_prerequisites_and_both_skips(
         state = _wh_finish_phase(state, pax_registry)
     assert unit_tech in state.players["p1"].technologies
     assert "aida" in state.players["p1"].exhausted_technologies  # does NOT ready
+
+
+def test_pax_wormhole_research_nekro_gains_tokens(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Propagation replaces a Wormhole Research window (no chosen technology needed)."""
+    state, _planet, _tech = _wh_research_state(pax_registry)
+    with bound_registry(pax_registry):
+        state = _wh_for_votes(state, pax_registry)
+    state.players["p1"].faction = "nekro"
+    state.players["p1"].cc_reinf = 5
+    with bound_registry(pax_registry):
+        offer = _offers_for(state, "p1")[0]
+        state = triggers.accept_offer(state, "p1", offer.id, {"research": {}})
+    assert any("Propagation" in o.label for o in _offers_for(state, "p1"))
 
 
 @pax_ruling("C_agendas/wormhole-research/3")

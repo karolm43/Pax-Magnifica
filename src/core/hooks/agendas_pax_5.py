@@ -711,8 +711,7 @@ def _wh_research_step(
     if effect is None:
         return
     params = _params(ctx)
-    tech = research_offer.chosen_tech(params)
-    if tech is not None:
+    if not research_offer.declined(state, pid, params):
         registry = _registry()
         # The card's prerequisite cap is the ONE research gate (``resolve``), not a second check.
         researched = research_offer.resolve(

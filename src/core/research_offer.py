@@ -32,6 +32,7 @@ from src.core.game_state import GameState
 from src.core.registry import StaticDataRegistry
 
 RESEARCH_KEY = "research"
+RESEARCHES_KEY = "researches"
 COST_KEY = "research_cost"
 TG_ONLY_KEY = "trade_goods_only"
 ALLOWED_KEY = "research_allowed"
@@ -109,7 +110,7 @@ def gain_input(
     from src.core import command_tokens  # lokalnie: lekki moduł, bez cyklu importów
     from src.core.strategy_cards.technology import research_view
 
-    view = research_view(state, registry, player_id, 0)
+    view = research_view(state, registry, player_id, 0, gain=True)
     for row in view["tree"]:
         if row["status"] in {"available", "skippable", "locked"}:
             row["status"] = "available"
@@ -137,6 +138,93 @@ def chosen_tech(params: Mapping[str, Any]) -> str | None:
         return None
     tech = payload.get("tech")
     return tech if isinstance(tech, str) and tech else None
+
+
+def declined_payload(
+    state: GameState, player_id: str, payload: Mapping[str, Any]
+) -> bool:
+    """Did a flat research payload decline the research? A replaced research (Propagation)
+    needs no technology, so an answer without the ``tech`` key is NOT a decline there; an
+    explicit ``tech: None`` still is."""
+    if payload.get("tech") is not None:
+        return False
+    return not technology.research_replaced(state, player_id) or "tech" in payload
+
+
+def declined(state: GameState, player_id: str, params: Mapping[str, Any]) -> bool:
+    """The answer declined the research window ("Don't research"): unwraps the ``research``
+    payload and applies :func:`declined_payload`."""
+    payload = params.get(RESEARCH_KEY)
+    if not isinstance(payload, Mapping):
+        return False
+    return declined_payload(state, player_id, payload)
+
+
+def replaced_researches_input(
+    state: GameState,
+    registry: StaticDataRegistry,
+    player_id: str,
+    *,
+    minimum: int,
+    maximum: int,
+    hint: str = "",
+    when: offer_inputs.Condition | None = None,
+) -> offer_inputs.Input:
+    """The question for a research replaced by command tokens (Propagation): no technology
+    pick, only how many researches to replace and how many tokens that really gains."""
+    found = technology.enabled_replacement_grant(state, registry, player_id)
+    if found is None:
+        raise ValueError("This player's research is not replaced.")
+    name, _per = found
+    options: list[dict[str, Any]] = []
+    for count in range(minimum, maximum + 1):
+        if count == 0:
+            label = "No research"
+        else:
+            tokens = sum(
+                technology.replaced_research_tokens(state, registry, player_id, prior=i)
+                for i in range(count)
+            )
+            unit = "command token" if tokens == 1 else "command tokens"
+            label = f"{count} research{'es' if count != 1 else ''}: gain {tokens} {unit}"
+        options.append(offer_inputs.option(count, label))
+    return offer_inputs.choice(
+        RESEARCHES_KEY,
+        f"{name}: researches to replace",
+        options,
+        hint=hint or "Each research gains its command tokens from your reinforcements.",
+        always=True,
+        when=when,
+    )
+
+
+def researches_from_params(
+    params: Mapping[str, Any],
+    *,
+    legacy_key: str | None = None,
+    legacy_single: bool = False,
+    default: int = 0,
+) -> int:
+    """How many researches a replaced-research answer chooses. Accepts the new
+    ``researches`` count and an old payload's technology list/name."""
+    raw = params.get(RESEARCHES_KEY)
+    if raw is None:
+        legacy = params.get(legacy_key) if legacy_key is not None else None
+        if legacy is None:
+            return default
+        if legacy_single:
+            raw = 1 if isinstance(legacy, str) and legacy else 0
+        elif isinstance(legacy, list):
+            raw = len(legacy)
+        else:
+            raise ValueError("Expected a number of researches.")
+    if isinstance(raw, bool):
+        raise ValueError("Expected a number of researches.")
+    if isinstance(raw, str) and raw.isdigit():
+        raw = int(raw)
+    if not isinstance(raw, int) or raw < 0:
+        raise ValueError("Expected a number of researches.")
+    return raw
 
 
 def offer_ctx(
@@ -237,31 +325,31 @@ def resolve(
     payload = params.get(RESEARCH_KEY)
     if not isinstance(payload, Mapping):
         raise ValueError("Choose a technology to research.")
+    replaced = technology.research_replaced(state, player_id)
     tech_id = payload.get("tech")
-    if tech_id is None:
+    if declined(state, player_id, params):
         technology.consume_research_discount(state, player_id)  # niewykorzystana zniżka przepada
         technology.consume_research_grants(state, player_id)
         return None
-    if not isinstance(tech_id, str):
+    if tech_id is not None and not isinstance(tech_id, str):
         raise ValueError("Choose a technology to research.")
-    permitted = ctx.get(ALLOWED_KEY) if allowed is None else list(allowed)
-    if isinstance(permitted, list) and tech_id not in permitted:
-        raise ValueError("That technology cannot be researched with this component.")
+    if not replaced:
+        permitted = ctx.get(ALLOWED_KEY) if allowed is None else list(allowed)
+        if isinstance(permitted, list) and tech_id not in permitted:
+            raise ValueError("That technology cannot be researched with this component.")
     skips = _str_list(payload.get("skips"))
-    plan = technology.plan_research(state, registry, player_id, tech_id, skips)
     trade_goods_only = bool(ctx.get(TG_ONLY_KEY))
     planets = [] if trade_goods_only else _str_list(payload.get("planets"))
     trade_goods = payload.get("trade_goods", 0)
     if not isinstance(trade_goods, int) or isinstance(trade_goods, bool):
         raise ValueError("'trade_goods' must be a number.")
     with spend_scope.commodities_as_trade_goods(player_id, spend_scope.chosen(payload)):
-        technology.pay_research(
-            state, registry, player_id, int(ctx.get(COST_KEY, 0)), planets, trade_goods,
-            skip_planets=plan.reserved_planets, trade_goods_only=trade_goods_only,
-            discounts=_str_list(payload.get("discounts")),
+        technology.research_with_cost(
+            state, registry, player_id, tech_id, skips, cost=int(ctx.get(COST_KEY, 0)),
+            planets=planets, trade_goods=trade_goods, trade_goods_only=trade_goods_only,
+            discounts=_str_list(payload.get("discounts")), consume_discount_when_free=True,
         )
-    technology.apply_research(state, player_id, plan)
-    return tech_id
+    return None if replaced else tech_id
 
 
 def _str_list(raw: Any) -> list[str]:

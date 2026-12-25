@@ -230,6 +230,51 @@ def test_research_offer_gain_mode_picks_available_tech() -> None:
     assert _minimal_params(may) == {"research": {"tech": None}}
 
 
+def test_replaced_research_offer_unpayable_yields_research_decline(
+    registry: StaticDataRegistry,
+) -> None:
+    """A replaced research (Propagation) that cannot pay is a declined research, not an
+    attempt without a technology: mandatory and optional offers both answer ``tech: None``."""
+    from src.core import research_offer, rules_hooks
+
+    previous = rules_hooks.bound_registry()
+    rules_hooks.bind_registry(registry)
+    try:
+        rules_hooks.ensure_loaded()
+        state = GameState(
+            phase=Phase.ACTION,
+            active_player_id="p1",
+            seating_order=["p1", "p2"],
+            players={
+                "p1": PlayerState(player_id="p1", color="red", faction="nekro", trade_goods=0),
+                "p2": PlayerState(player_id="p2", color="blue", faction="sol"),
+            },
+        )
+        research_offer.begin(state, "p1", "f_researched", 4, trade_goods_only=True)
+        ctx = act.EngineContext(registry=registry, grid=_grid())
+        accepts = [
+            action
+            for action in legal_actions(observe(state, ctx, "p1"), ctx)
+            if isinstance(action, act.OfferAccept)
+        ]
+        assert len(accepts) == 1
+        assert accepts[0].params == {"research": {"tech": None}}
+
+        optional = state.clone()
+        optional.pending_offers = [
+            offer.model_copy(update={"mandatory": False}) for offer in optional.pending_offers
+        ]
+        actions = legal_actions(observe(optional, ctx, "p1"), ctx)
+        assert any(isinstance(action, act.OfferDecline) for action in actions)
+        optional_accepts = [
+            action for action in actions if isinstance(action, act.OfferAccept)
+        ]
+        assert len(optional_accepts) == 1
+        assert optional_accepts[0].params == {"research": {"tech": None}}
+    finally:
+        rules_hooks.bind_registry(previous)
+
+
 def test_research_payloads_pay_with_planets_then_trade_goods() -> None:
     """Bot bada technologię kartą Technology: zapłata planetami (centralny ``pick_payment``:
     najmniejsza strata, identyfikatory rosnąco - T-0902), reszta TG."""

@@ -81,6 +81,8 @@ export type TechnologyOverlayProps = {
   onDecline?: () => void;
   onBack?: () => void;
   onResearch: (payload: ResearchPayload) => void;
+  /** Restored first answer when Back returns to the first research of one window. */
+  initial?: ResearchPayload;
   /**
    * Stage of a multi-pick in the SAME window (first / second research, picked count): when it
    * changes, the selection and payment reset while the window stays open (no close-and-reopen).
@@ -243,20 +245,27 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
       if (!focusFirstFocusable(overlayRoot.current)) overlayRoot.current.focus();
     }
   }, [hidden, sceneBlocked]);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [skips, setSkips] = useState<string[]>([]);
+  const initial = props.initial;
+  const [selectedId, setSelectedId] = useState<string | null>(initial?.tech ?? null);
+  const [skips, setSkips] = useState<string[]>(initial?.skips ?? []);
   const [payment, setPayment] = useState<{
     planets: string[];
     tradeGoods: number;
-  } | null>(null);
-  const [compound, setCompound] = useState<string | null>(null);
+  } | null>(
+    initial
+      ? { planets: [...(initial.planets ?? [])], tradeGoods: initial.trade_goods ?? 0 }
+      : null,
+  );
+  const [compound, setCompound] = useState<string | null>(initial?.compound_planet ?? null);
   // Xander (RULES.md 62.25): for the research cost only, never preselected.
-  const [useCommodities, setUseCommodities] = useState(false);
+  const [useCommodities, setUseCommodities] = useState(
+    initial?.commodities_as_trade_goods === true,
+  );
   const lendable = options.commodities ?? 0;
   const tgForCost = options.tradeGoods + (useCommodities ? lendable : 0);
   // Aello: toggled by the researcher only - never by "Auto" (RULES.md 62.26).
-  const [discounts, setDiscounts] = useState<string[]>([]);
-  // Inheritance Systems: karta + jej OSOBNA zapłata (null = „Auto”).
+  const [discounts, setDiscounts] = useState<string[]>(initial?.discounts ?? []);
+  // Inheritance Systems: karta + jej OSOBNA zapłata (null = "Auto").
   const [paidCard, setPaidCard] = useState<string | null>(null);
   const [paidPayment, setPaidPayment] = useState<{
     planets: string[];
@@ -265,13 +274,18 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
   // A new stage in the same window: start from a clean selection (React "reset on prop change").
   const [stage, setStage] = useState(props.stage);
   if (stage !== props.stage) {
+    const restored = props.stage === "first" ? props.initial : undefined;
     setStage(props.stage);
-    setSelectedId(null);
-    setSkips([]);
-    setPayment(null);
-    setCompound(null);
-    setUseCommodities(false);
-    setDiscounts([]);
+    setSelectedId(restored?.tech ?? null);
+    setSkips(restored?.skips ?? []);
+    setPayment(
+      restored
+        ? { planets: [...(restored.planets ?? [])], tradeGoods: restored.trade_goods ?? 0 }
+        : null,
+    );
+    setCompound(restored?.compound_planet ?? null);
+    setUseCommodities(restored?.commodities_as_trade_goods === true);
+    setDiscounts(restored?.discounts ?? []);
     setPaidCard(null);
     setPaidPayment(null);
   }
@@ -500,13 +514,6 @@ export function TechnologyOverlay(props: TechnologyOverlayProps) {
       {table ? <TechTable /> : (
       <div className={styles.body}>
         <section className={styles.middle} aria-label="Technology tree" {...tutorialTarget("technology-tree")}>
-      {options.propagation ? (
-        <p className={styles.notice} role="note">
-          <b>Propagation:</b> you cannot research technology - pick what you would research and
-          gain <b>3 command tokens</b> instead (no prerequisites are spent).
-        </p>
-      ) : null}
-
           {gain ? null : <AnyColourStrip options={options} />}
 
           <CuedScroll cue>
