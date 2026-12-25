@@ -17,6 +17,7 @@ from src.core.components import ComponentCategory
 from src.core.game_state import GameState
 from src.core.registry import StaticDataRegistry
 from tests.factions.flow_harness import Flow
+from tests.test_exploration import _choice_card_id
 from tests.test_pax_ruling_coverage import pax_ruling
 
 TYRANT = "tyrantslament"
@@ -1320,6 +1321,160 @@ def test_shared_research_explores_any_frontier_tokens_of_anomaly_systems(
         assert sorted(state["exploration"]["frontier_queue"]) == sorted([first, second])
     finally:
         flow.close()
+
+
+def _exploration(flow: Flow) -> dict[str, Any]:
+    view: dict[str, Any] = flow.client.get("/exploration").json()
+    return view
+
+
+def _resolve_revealed(flow: Flow) -> None:
+    """The explorer resolves the revealed card with its first enabled option."""
+    option = next(o for o in _exploration(flow)["current"]["options"] if o["enabled"])
+    body = {"option": option["id"]}
+    if option["params"]:
+        body["param"] = option["params"][0]["id"]
+    flow.post("/exploration/resolve", body)
+
+
+def test_shared_research_holds_the_agenda_until_the_top_voter_is_done(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """T-0929 attempt 4: the top voter is neither the speaker nor the active player. They pick
+    the token on the map, resolve the card and close with Done; the speaker waits for all of it."""
+    flow = Flow(pax_registry, "sol", other="arborec", pax=True)
+    try:
+        grid = flow.grid()
+        systems = flow.state()["systems"]
+        token = next(
+            position for position in sorted(systems)
+            if grid.anomalies_at(position) and systems[position]["frontier_token"]
+        )
+        flow.space(token, flow.other, {"destroyer": 1})
+        flow.set_deck(
+            "exploration_deck", [_choice_card_id(pax_registry, "frontier")], key="frontier"
+        )
+        _agenda_ready(flow, "shared_research")
+        flow.post("/agenda/reveal", {"player_id": flow.me})
+        _votes(flow, {flow.me: "abstain", flow.other: "for"})
+        flow.post("/agenda/confirm", {"player_id": flow.me})
+        assert flow.state()["active_player_id"] == flow.me
+
+        def speaker_waits(reason: str) -> None:
+            refused = flow.post("/agenda/continue", {"player_id": flow.me}, ok=False)
+            assert refused.status_code == 422 and reason in refused.json()["detail"]
+            assert flow.state()["agenda"]["step"] == "RESOLVED"
+
+        flow.accept("Shared Research: frontier tokens to explore", {"positions": [token]},
+                    pid=flow.other)
+        speaker_waits("wait for their decisions")  # the token is not picked on the map yet
+        assert flow.state()["systems"][token]["frontier_token"]
+        flow.accept("Explore the frontier tokens in your order", {"position": token},
+                    pid=flow.other)
+        view = _exploration(flow)
+        assert view["current"]["card"]["deck"] == "frontier" and not view["done"]
+        assert flow.state()["exploration"]["player_id"] == flow.other
+        speaker_waits("exploration")  # the card is revealed
+        _resolve_revealed(flow)
+        assert _exploration(flow)["done"]
+        speaker_waits("exploration")  # Done is not clicked
+        flow.post("/exploration/finish")
+        flow.post("/agenda/continue", {"player_id": flow.me})
+        agenda = flow.state()["agenda"]
+        assert agenda is None or agenda["step"] != "RESOLVED"
+    finally:
+        flow.close()
+
+
+def test_preservation_pays_before_the_draw_and_never_twice(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """T-0929 attempt 4, the law For: a person who gains two paid planets is asked about each
+    one, pays with the answer, draws by hand for free, and may still decline the next planet."""
+    flow = Flow(pax_registry, "hacan", pax=True)
+    try:
+        def cost(planet: str) -> int:
+            traits = exploration.planet_traits(pax_registry, planet)
+            return {"industrial": 1, "cultural": 2}.get(",".join(traits), 0)
+
+        tile = next(
+            tile_id for tile_id, tile in sorted(pax_registry.systems.items())
+            if len(tile.planets) == 2 and not tile.anomalies
+            and all(cost(p) for p in tile.planets)
+            and not any(pax_registry.planets[p].faction_homeworld for p in tile.planets)
+        )
+        position, _ = flow.plain_pair()
+        flow.set_tile(position, tile)
+        planets = flow.planets(position)
+        for planet in planets:
+            trait = exploration.planet_traits(pax_registry, planet)[0]
+            flow.set_deck(
+                "exploration_deck", [_choice_card_id(pax_registry, trait)] * 2, key=trait
+            )
+        data = flow.state()
+        data["decks"]["agenda_laws"]["absol_sites"] = "for"
+        data["players"][flow.me]["trade_goods"] = 5  # enough for both planets
+        assert flow.client.put("/state", json=data).status_code == 200
+        flow.space(position, flow.me, {"carrier": 1, "infantry": 2})
+        flow.activate(position)
+        flow.decline_all()
+        flow.to_step("INVASION")
+        if flow.state()["invasion"] is None:
+            flow.post("/tactical/invasion/begin")
+        flow.post("/tactical/invasion/commit", {"commits": [
+            {"planet": planet, "baseType": "infantry", "count": 1} for planet in planets
+        ]})
+        label = "Preservation of Historical Sites: explore and pay, or decline"
+        for _ in range(8):
+            if flow.has_offer(label):
+                break
+            flow.post("/tactical/invasion/next")
+
+        def purse() -> tuple[int, int]:
+            """(ready influence, trade goods) of the explorer."""
+            me = flow.state()["players"][flow.me]
+            ready = [p for p in me["controlled_planets"] if p not in me["exhausted_planets"]]
+            return sum(pax_registry.planets[p].influence or 0 for p in ready), me["trade_goods"]
+
+        asked = flow.offer(label)
+        first = next(p for p in planets if cost(p) and _asked_planet(flow, label) == p)
+        second = next(p for p in planets if p != first)
+        # The question names the price, is mandatory and comes BEFORE any card or payment.
+        assert asked["mandatory"]
+        assert f"for {cost(first)} influence?" in asked["inputs"][0]["label"]
+        assert not _exploration(flow)["active"]
+        before = purse()
+
+        flow.accept(label, {"explore": "yes"})
+        paid = purse()
+        assert sum(before) - sum(paid) >= cost(first) and paid != before
+        view = _exploration(flow)
+        assert view["current"] is None and [q["planet"] for q in view["queue"]] == [first]
+        # The next paid planet is already asked about; it neither blocks the draw nor is charged.
+        assert _asked_planet(flow, label) == second
+        flow.post("/exploration/draw", {"planet": first})
+        assert _exploration(flow)["current"]["planet"] == first
+        assert purse() == paid  # the draw itself costs nothing more
+        _resolve_revealed(flow)
+        flow.accept(label, {"explore": "no"})
+        view = _exploration(flow)
+        assert view["done"] and [entry["planet"] for entry in view["log"]] == [first]
+        state = flow.state()
+        assert state["systems"][position]["planet_owners"][second] == flow.me  # still gained
+        assert not flow.offers()
+        flow.post("/exploration/finish")
+        flow.post("/tactical/invasion/next")
+        assert flow.state()["invasion"] is None  # the action goes on
+    finally:
+        flow.close()
+
+
+def _asked_planet(flow: Flow, label: str) -> str:
+    """The planet the open paid-exploration question is about."""
+    return str(next(
+        offer["ctx"]["planet"] for offer in flow.state()["pending_offers"]
+        if offer["label"] == label
+    ))
 
 
 # =============================================================================

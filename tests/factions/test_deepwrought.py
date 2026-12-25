@@ -539,12 +539,19 @@ def test_wave_function_collapse(registry: StaticDataRegistry) -> None:
 
 
 @ruling("F_deepwrought/ta-zern-wave-function-collapse/3")
-def test_wave_function_collapse_nekro_gains_tokens(registry: StaticDataRegistry) -> None:
+@pytest.mark.parametrize(
+    "research_payload",
+    [{"tech": "amd"}, {}],
+    ids=["named-tech", "no-tech"],
+)
+def test_wave_function_collapse_nekro_gains_tokens(
+    registry: StaticDataRegistry, research_payload: dict[str, Any]
+) -> None:
     state = _state("nekro")
     state.players["p1"].technologies = ["radical"]
     state.players["p2"].technologies = ["nm"]
     deepwrought.wave_function_collapse(state, registry, "p1", {"technology": "nm"})
-    state = _accept(state, "p2", "Wave Function Collapse", {"research": {"tech": "amd"}})
+    state = _accept(state, "p2", "Wave Function Collapse", {"research": research_payload})
     assert "amd" not in state.players["p2"].technologies
     assert _offers(state, "p2", "Propagation")
 

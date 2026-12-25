@@ -86,7 +86,8 @@ export function AccountForm({
   const message = missing ?? answer;
 
   const edited = (field: FieldName) => {
-    setMissing(null);
+    // Only the error of the field being edited goes; the other field keeps its own (T-0924).
+    if (missing?.at === field) setMissing(null);
     if (answer?.invalid.includes(field)) setSettled(error);
   };
 

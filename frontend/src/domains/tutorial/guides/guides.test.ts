@@ -79,6 +79,26 @@ describe("live guides", () => {
     expect(currentStepOf(guide, progress, drawn)?.index).toBe(1);
   });
 
+  it("exploration: ends when nothing waits, with no Done step", () => {
+    const guide = GUIDES.find((g) => g.id === "exploration")!;
+    expect(guide.steps).toHaveLength(2);
+    expect(guide.steps.some((step) => /done/i.test(`${step.text} ${step.short ?? ""}`))).toBe(false);
+    const [start, choice] = GUIDE_EXAMPLES.exploration;
+    let progress = nextProgress({ current: null, ticks: 0, seen: [] }, start, [guide]);
+    progress = nextProgress(progress, choice, [guide]);
+    expect(currentStepOf(guide, progress, choice)?.index).toBe(1);
+    const onlyDoneLeft = {
+      ...EMPTY_GUIDE_WORLD,
+      phase: "action",
+      setupPending: false,
+      myTurn: true,
+      myCardPicked: true,
+      exploring: false,
+    };
+    progress = nextProgress(progress, onlyDoneLeft, [guide]);
+    expect(progress).toMatchObject({ current: null, seen: ["exploration"] });
+  });
+
   it("combat: the last step waits while the round opens and returns for the roll", () => {
     const guide = GUIDES.find((g) => g.id === "combat")!;
     const [start, assign] = GUIDE_EXAMPLES.combat;

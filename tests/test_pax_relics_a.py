@@ -40,6 +40,7 @@ from src.core.hooks import relics_actions
 from src.core.objectives import deck_card_ids
 from src.core.registry import StaticDataRegistry
 from tests.pax_kit import PaxCardCase, PaxGame, PaxRun, bound_registry, run_pax_case
+from tests.test_exploration import draw_by_hand
 from tests.test_pax_ruling_coverage import pax_ruling
 
 # --- Scenario helpers -------------------------------------------------------------------------
@@ -459,9 +460,14 @@ def _first_offer_params(state: GameState, registry: StaticDataRegistry) -> dict[
 def _emphidia_act(game: PaxGame) -> GameState:
     _fire(game.state, GameEvent.TACTICAL_ACTION, Moment.END, "p1")
     if game.state.pending_offers:
-        return _accept_first(
+        accepted = _accept_first(
             game.state, "p1", _first_offer_params(game.state, game.registry)
         )
+        # T-0929: the relic is used (and, officially, exhausted) first; then the player draws.
+        assert accepted.exploration is not None
+        official = game.registry.content_set != variants.PAX
+        assert ("emphidia" in accepted.players["p1"].exhausted_relics) is official
+        return draw_by_hand(accepted, game.registry, "p1", accepted.exploration.queue[0])
     return game.state
 
 

@@ -1120,23 +1120,49 @@ def test_several_self_resolved_cards_each_get_their_facts() -> None:
     assert (entry.subject, entry.detail) == ("c2", "Gained 1 TG.")
 
 
-def test_manual_resolve_does_not_repeat_the_reveal_facts() -> None:
-    """The manual flow revealed the card at draw time (before-state ``current``) - the resolve
-    commit must not emit the reveal facts a second time from the outcome entry."""
-    from src.core.game_state import ExplorationState, ExploreCurrent
+def test_manual_resolve_does_not_repeat_the_reveal_facts(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0929: the human draw and resolve are separate commits; the card is revealed once at
+    draw, and the resolve commit must not emit the reveal facts a second time."""
+    from src.core import exploration
+    from tests.test_exploration import _CULT, _choice_card_id
 
-    before = _state()
-    before.exploration = ExplorationState(
-        player_id="p1", position="101",
-        current=ExploreCurrent(planet="lodor", deck="cultural", card_id="ds"),
+    card = _choice_card_id(registry, "cultural")
+    base = _state()
+    base.systems["000"] = SystemState(position="000", system_id="107")
+    base.decks.exploration_deck["cultural"] = [card]
+    opened = exploration.begin_exploration(base, registry, "p1", "000", [_CULT])
+    drawn = exploration.draw(opened, registry, _CULT)
+
+    draw_entry = derive_activity(f"exploration:draw:{_CULT}", opened, drawn)
+    assert draw_entry is not None
+    named = [
+        (fact.type, fact.player_id, fact.value)
+        for fact in draw_entry.facts
+        if fact.type in ("explore_card", "card_revealed")
+    ]
+    assert named == [
+        ("explore_card", "p1", card),
+        ("card_revealed", "p1", card),
+    ]
+    assert (draw_entry.subject, draw_entry.detail, draw_entry.actor_id) == (
+        card,
+        _CULT,
+        "p1",
     )
-    after = _state()
-    after.exploration_outcomes = [_outcome(1, "ds")]
-    after.exploration_outcome_seq = 1
-    entry = derive_activity("exploration:resolve:x", before, after)
-    assert entry is not None
-    assert not [f for f in entry.facts if f.type in ("explore_card", "card_revealed")]
-    assert (entry.subject, entry.detail, entry.actor_id) == ("ds", "Attached.", "p1")
+
+    option = next(o for o in exploration.options_for(drawn, registry) if o.enabled)
+    param = option.params[0][0] if option.params else None
+    resolved = exploration.resolve(drawn, registry, option.id, param)
+    resolve_entry = derive_activity(f"exploration:resolve:{option.id}", drawn, resolved)
+    assert resolve_entry is not None
+    assert not [
+        fact
+        for fact in resolve_entry.facts
+        if fact.type in ("explore_card", "card_revealed")
+    ]
+    assert (resolve_entry.subject, resolve_entry.actor_id) == (card, "p1")
 
 
 def test_resource_unit_and_table_facts_from_diff() -> None:

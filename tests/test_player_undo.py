@@ -629,6 +629,48 @@ def test_anticheat_i_krok_innego_w_zamknietym_oknie_blokuja_undo(
     assert mine["reason"] == expected_reason
 
 
+def test_undo_of_replaced_research_restores_the_open_card(
+    registry: StaticDataRegistry,
+) -> None:
+    """A replaced research (Propagation) is still one own step: Undo takes it back whole."""
+    state = _base()
+    state.players["p1"].faction = "nekro"
+    state.players["p1"].strategy_cards = [7]
+    state.players["p1"].trade_goods = 6
+    state.players["p2"].strategy_cards = [1]
+    state.speaker_id = "p1"
+    client = TestClient(
+        create_app(registry=registry, store=EventStore(":memory:"), initial_state=state)
+    )
+    service = client.app.state.ctx.service  # type: ignore[attr-defined]
+    headers = {ACTOR_HEADER: "p1"}
+    res = client.post(
+        "/strategy/play", json={"player_id": "p1", "initiative": 7}, headers=headers
+    )
+    assert res.status_code == 200, res.text
+    res = client.post(
+        "/strategy/primary-step",
+        json={
+            "player_id": "p1",
+            "payload": {
+                "planets": [],
+                "trade_goods": 0,
+                "second": {"planets": [], "trade_goods": 6},
+            },
+        },
+        headers=headers,
+    )
+    assert res.status_code == 200, res.text
+    assert service.current_state().players["p1"].trade_goods == 0
+    assert service.current_state().pending_offers
+    res = client.post("/undo/mine", json={"player_id": "p1"}, headers=headers)
+    assert res.status_code == 200, res.text
+    restored = service.current_state()
+    assert restored.pending_strategy is not None
+    assert restored.players["p1"].trade_goods == 6
+    assert not restored.pending_offers
+
+
 def _authored_commit(service: Any, author: str, label: str, mutate: Any) -> int:
     """One real store commit authored like the middleware authors route commits."""
     from src.api.seats import current_author

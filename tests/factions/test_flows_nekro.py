@@ -145,3 +145,94 @@ def test_antivirus_na_poczatku_walki(registry: StaticDataRegistry) -> None:
     assert note in _me(flow, flow.other)["promissory_notes_in_play"]
     flow.fight(stop=lambda: flow.has_offer("Technological Singularity"))
     assert not flow.has_offer("Technological Singularity")
+
+
+@covers("abilities:propagation")
+def test_propagation_primary_przez_api(registry: StaticDataRegistry) -> None:
+    """The Nekro's Technology primary is the small plain window - no tree, 3 tokens twice."""
+    flow = Flow(registry, "nekro")
+    try:
+        def setup(s: Json) -> None:
+            s["players"][flow.me]["strategy_cards"] = [7]
+            s["players"][flow.other]["strategy_cards"] = [1]
+            s["players"][flow.me]["trade_goods"] = 6
+
+        flow.edit(setup)
+        flow.post("/strategy/play", {"player_id": flow.me, "initiative": 7})
+        prompt = flow.client.get(
+            "/strategy/options", params={"player_id": flow.me}
+        ).json()
+        assert prompt["options"]["replaced"] == {"name": "Propagation", "tokens": 3}
+        assert prompt["options"]["tree"] == []
+        assert prompt["options"]["second"]["replaced"] == {
+            "name": "Propagation", "tokens": 3,
+        }
+        assert prompt["options"]["second"]["tree"] == []
+        assert prompt["options"]["second"]["cost"] == 6
+        before = _me(flow)
+        flow.post("/strategy/primary-step", {
+            "player_id": flow.me,
+            "payload": {"planets": [], "trade_goods": 0,
+                        "second": {"planets": [], "trade_goods": 6}},
+        })
+        after = _me(flow)
+        assert after["trade_goods"] == before["trade_goods"] - 6
+        assert after["technologies"] == before["technologies"]
+        assert after["cc_reinf"] == before["cc_reinf"]
+        assert flow.has_offer("Propagation")
+        flow.accept("Propagation",
+                    {"token_1": "fleet", "token_2": "fleet", "token_3": "fleet"})
+        flow.accept("Propagation",
+                    {"token_1": "tactical", "token_2": "tactical", "token_3": "tactical"})
+        done = _me(flow)
+        assert done["cc_reinf"] == before["cc_reinf"] - 6
+        assert done["fleet_cc"] == before["fleet_cc"] + 3
+        assert done["tactical_cc"] == before["tactical_cc"] + 3
+        assert done["technologies"] == before["technologies"]
+    finally:
+        flow.close()
+
+
+@covers("abilities:propagation")
+def test_propagation_secondary_przez_api(registry: StaticDataRegistry) -> None:
+    """The Nekro follows another player's Technology: 1 strategy token + 4 resources, 3 tokens."""
+    flow = Flow(registry, "nekro")
+    try:
+        def setup(s: Json) -> None:
+            s["players"][flow.other]["strategy_cards"] = [7]
+            s["players"][flow.me]["strategy_cards"] = [1]
+            s["players"][flow.me]["trade_goods"] = 4
+
+        flow.edit(setup, active=flow.other)
+        flow.post("/strategy/play", {"player_id": flow.other, "initiative": 7})
+        flow.post("/strategy/primary-step", {
+            "player_id": flow.other,
+            "payload": {"tech": None, "second": {"tech": None}},
+        })
+        prompt = flow.client.get(
+            "/strategy/options", params={"player_id": flow.me}
+        ).json()
+        assert prompt["kind"] == "secondary"
+        assert prompt["options"]["replaced"] == {"name": "Propagation", "tokens": 3}
+        assert prompt["options"]["tree"] == []
+        assert prompt["options"]["cost"] == 4
+        before = _me(flow)
+        flow.post("/strategy/secondary", {
+            "player_id": flow.me, "execute": True,
+            "payload": {"planets": [], "trade_goods": 4},
+        })
+        after = _me(flow)
+        assert after["trade_goods"] == before["trade_goods"] - 4
+        assert after["strategic_cc"] == before["strategic_cc"] - 1
+        assert after["strategic_cc"] + after["cc_reinf"] == (
+            before["strategic_cc"] + before["cc_reinf"]
+        )  # the strategy token returns to reinforcements
+        assert after["technologies"] == before["technologies"]
+        assert flow.has_offer("Propagation")
+        flow.accept("Propagation",
+                    {"token_1": "fleet", "token_2": "fleet", "token_3": "fleet"})
+        done = _me(flow)
+        assert done["cc_reinf"] == before["cc_reinf"] + 1 - 3
+        assert done["fleet_cc"] == before["fleet_cc"] + 3
+    finally:
+        flow.close()

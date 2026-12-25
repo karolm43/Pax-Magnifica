@@ -1338,7 +1338,11 @@ def allow_before_exploration(covers: str) -> None:
 def waits_for_exploration(state: GameState, offer: PendingOffer) -> bool:
     """R_exploration notes 1: a planet without a previous controller is EXPLORED before the
     "after you gain control of a planet" abilities (e.g. Integrated Economy), so this offer
-    cannot be accepted until the exploration of its planet ends."""
+    cannot be accepted until the exploration of its planet ends.
+
+    For a person the exploration ends with the close click (T-0929), so the offer also waits
+    while the planet is already resolved in an exploration window that is still open.
+    """
     exploration = state.exploration
     if (
         exploration is None
@@ -1350,8 +1354,16 @@ def waits_for_exploration(state: GameState, offer: PendingOffer) -> bool:
     if hook is not None and hook.covers in _BEFORE_EXPLORATION:
         return False
     planet = offer.ctx.get("planet")
+    if not planet:
+        return False
     current = exploration.current
-    return planet in exploration.queue or (current is not None and current.planet == planet)
+    return (
+        planet in exploration.queue
+        or planet in exploration.pending_gain
+        or planet in exploration.planet_positions
+        or (current is not None and current.planet == planet)
+        or any(str(entry.get("planet")) == planet for entry in exploration.log)
+    )
 
 
 def _require_explored_before_control_abilities(state: GameState, offer_id: str) -> None:

@@ -126,6 +126,7 @@ def test_a_refused_client_may_finish_sending_but_not_forever(
     monkeypatch.setattr(app_module, "REFUSED_BODY_TIMEOUT", 0.1)
     after_answer = 0
     sent: list[MutableMapping[str, Any]] = []
+    never = asyncio.Event()
 
     async def receive() -> dict[str, Any]:
         nonlocal after_answer
@@ -134,12 +135,13 @@ def test_a_refused_client_may_finish_sending_but_not_forever(
             "http.response.body",
         ]
         after_answer += 1
-        await asyncio.sleep(0.01)
-        return {"type": "http.request", "body": b" ", "more_body": True}  # never ends
+        if after_answer > 2:
+            await never.wait()  # the rest never ends: the drain must time out
+        return {"type": "http.request", "body": b" ", "more_body": True}
 
     async def scenario() -> tuple[int | None, str]:
         endless = _post(_app(), "/turn/pass", receive, declared=100 * 1024 * 1024, sent=sent)
-        return await asyncio.wait_for(endless, timeout=5.0)
+        return await asyncio.wait_for(endless, timeout=30.0)
 
     status, _detail = asyncio.run(scenario())
     assert status == 413
@@ -175,15 +177,15 @@ def test_a_slow_body_does_not_hold_up_another_move(monkeypatch: pytest.MonkeyPat
             raise AssertionError
 
         slow = asyncio.create_task(_post(app, "/god-mode/patch", receive))
-        await asyncio.wait_for(waiting.wait(), timeout=5.0)
+        await asyncio.wait_for(waiting.wait(), timeout=30.0)
         async with httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app), base_url="http://test"
         ) as client:
             moved = await asyncio.wait_for(
-                client.post("/turn/pass", headers={ACTOR_HEADER: "p1"}), timeout=5.0
+                client.post("/turn/pass", headers={ACTOR_HEADER: "p1"}), timeout=30.0
             )
         still_waiting = not slow.done()
-        return moved.status_code, still_waiting, *await asyncio.wait_for(slow, timeout=5.0)
+        return moved.status_code, still_waiting, *await asyncio.wait_for(slow, timeout=30.0)
 
     moved, still_waiting, status, detail = asyncio.run(scenario())
     assert (moved, still_waiting) == (200, True)

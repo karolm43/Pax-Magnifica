@@ -70,6 +70,12 @@ import {
   factionComponentPlanets,
   factionComponents,
 } from "./factionComponents";
+import {
+  cleanUnitName,
+  fleetCountsByType,
+  fleetUnitName,
+  resolveFleetUnitId,
+} from "./fleetUnits";
 import { assetUrl } from "@/shared/assets/resolveAsset";
 import { CardLore } from "@/shared/ui/DetailsCard/CardLore";
 import styles from "./FactionSummary.module.css";
@@ -119,49 +125,6 @@ export const officialFactionCatalog: FactionCatalog = {
 const DERIVED_FACTION: Record<string, string> = {
   firmament: "obsidian",
 };
-
-/** Usuwa końcówkę poziomu z nazwy jednostki bazowej („Carrier I" → „Carrier"). */
-function cleanUnitName(name: string): string {
-  return name.replace(/\s+I$/i, "").trim();
-}
-
-/**
- * Rozwiązuje typ floty startowej (`base_type`, np. „flagship") na konkretną jednostkę
- * frakcji, jeśli frakcja ma swój wariant tego typu (np. Nomad „Memoria", Argent „Quetzecoatl").
- * Dzięki temu flota startowa pokazuje nazwę/sprite jednostki frakcyjnej zamiast
- * generycznego „Factionless Flagship".
- *
- * Dopasowanie po `baseType` wśród jednostek frakcyjnych (`faction.units`) — preferuje
- * wariant BAZOWY (bez `upgradesFromUnitId`), bo na starcie gracz ma pierwszy poziom.
- * Gdy frakcja nie ma własnego wariantu danego typu, zwraca generyczny `base_type`.
- */
-function resolveFleetUnitId(
-  baseType: string,
-  factionUnitIds: string[],
-  catalog: FactionCatalog,
-): string {
-  const candidates = factionUnitIds
-    .map((id) => catalog.getUnit(id))
-    .filter(
-      (u) =>
-        u !== undefined && u.faction !== undefined && u.baseType === baseType,
-    );
-  if (candidates.length === 0) return baseType;
-  const base = candidates.find((u) => !u!.upgradesFromUnitId);
-  return (base ?? candidates[0])!.id;
-}
-
-/** Pełna nazwa typu jednostki po `base_type` — wariant frakcyjny, jeśli istnieje. */
-function unitTypeName(
-  baseType: string,
-  factionUnitIds: string[],
-  catalog: FactionCatalog,
-): string {
-  const data = catalog.getUnit(
-    resolveFleetUnitId(baseType, factionUnitIds, catalog),
-  );
-  return data ? cleanUnitName(data.name) : baseType;
-}
 
 /** Sekcja summary z nagłówkiem i treścią. */
 function Section({
@@ -747,16 +710,13 @@ function SummaryBody({
 
   // Flota startowa z pełnymi nazwami; łączymy pozycje tego samego typu. Trzymamy jako
   // listę pozycji (liczba + nazwa) — renderowana jako „chipy", nie goły tekst.
-  const fleetByType = new Map<string, number>();
-  for (const u of faction.starting_units) {
-    fleetByType.set(u.base_type, (fleetByType.get(u.base_type) ?? 0) + u.count);
-  }
-  const fleetItems = [...fleetByType.entries()].map(([baseType, count]) => ({
+  const fleetByType = fleetCountsByType(faction.starting_units);
+  const fleetItems = Object.entries(fleetByType).map(([baseType, count]) => ({
     baseType,
     count,
-    name: unitTypeName(baseType, faction.units, catalog),
+    name: fleetUnitName(baseType, faction.units, (id) => catalog.getUnit(id)),
     // Konkretna jednostka do narysowania: wariant frakcyjny, jeśli frakcja go ma.
-    unitId: resolveFleetUnitId(baseType, faction.units, catalog),
+    unitId: resolveFleetUnitId(baseType, faction.units, (id) => catalog.getUnit(id)),
   }));
 
   // Frakcje z ODROCZONYM wyborem technologii (Keleres, Deepwrought) wybierają w grze,

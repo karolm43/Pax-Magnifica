@@ -169,16 +169,6 @@
   color: var(--ds-ink-hi);
 }
 
-.notice {
-  margin: 0 0 10px;
-  padding: 9px 14px;
-  font-size: 14px;
-  color: var(--ds-ink-hi);
-  border: 1px solid rgb(var(--ds-sig-ok) / 0.5);
-  border-radius: var(--ds-radius-overlay);
-  background: var(--plate);
-}
-
 /* --- Tree: 4 colour columns, levels by number of prerequisites --- */
 .tree {
   display: grid;

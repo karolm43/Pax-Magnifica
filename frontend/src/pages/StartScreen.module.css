@@ -22,7 +22,9 @@
    */
   position: relative;
   height: calc(100vh / var(--ui-scale));
-  overflow: hidden;
+  /* clip, not hidden: hidden makes this a scroll container, so a focus change on the
+     scaled screen behind it could scroll the whole start screen up (T-0924). */
+  overflow: clip;
   background:
     radial-gradient(
       ellipse 120% 80% at 50% -10%,

@@ -22,6 +22,7 @@ from src.core import (
     expeditions,
     objectives,
     relics,
+    research_offer,
     rules_hooks,
     secret_objectives,
     technology,
@@ -394,21 +395,30 @@ def _no_prerequisite_techs(
     ]
 
 
+def _book_needed(state: GameState, registry: Any, player_id: str) -> int:
+    return min(_BOOK_MAX, len(_no_prerequisite_techs(state, registry, player_id)))
+
+
 def book_inputs(
     state: GameState, registry: Any, decider: str, _ctx: Mapping[str, Any]
 ) -> list[dict[str, Any]]:
     """Do dwóch technologii bez prerekwizytów (liczy silnik; gracz wybiera ile i które)."""
+    if technology.research_replaced(state, decider):
+        needed = _book_needed(state, registry, decider)
+        return [
+            research_offer.replaced_researches_input(
+                state, registry, decider, minimum=needed, maximum=needed
+            )
+        ]
     options = [
         oi.option(tech.id, card_labels.describe_technology(tech))
         for tech in _no_prerequisite_techs(state, registry, decider)
     ]
     most = min(_BOOK_MAX, len(options))
-    # Nekro (Propagation): always six command tokens (C_relics book-of-latvinia 3) - both picks.
-    least = most if technology.research_replaced(state, decider) else 0
     return [
         oi.multi(
             "technologies", "Technologies to research (no prerequisites)", options,
-            least, most, "Up to 2 technologies that have no prerequisites.",
+            0, most, "Up to 2 technologies that have no prerequisites.",
         )
     ]
 
@@ -432,7 +442,17 @@ def book_gained(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> Non
     book-of-latvinia 3, RULES.md 62.24).
     """
     registry = rules_hooks.bound_registry()
-    chosen = list(ctx.get("params", {}).get("technologies", []))
+    params = ctx.get("params", {})
+    if technology.research_replaced(state, player_id):
+        needed = _book_needed(state, registry, player_id)
+        count = research_offer.researches_from_params(
+            params, legacy_key="technologies", default=needed
+        )
+        if count != needed:
+            raise ValueError("The Nekro Virus gains six command tokens from the Book of Latvinia.")
+        technology.apply_replaced_researches(state, player_id, count)
+        return
+    chosen = list(params.get("technologies", []))
     if len(chosen) > _BOOK_MAX or len(set(chosen)) != len(chosen):
         raise ValueError("Choose up to 2 different technologies.")
     # C_relics: technologii z prerekwizytem nie da się zdobyć przez pominięcie prerekwizytu
@@ -440,9 +460,6 @@ def book_gained(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> Non
     allowed = {tech.id for tech in _no_prerequisite_techs(state, registry, player_id)}
     if any(tech_id not in allowed for tech_id in chosen):
         raise ValueError("Book of Latvinia researches only technologies without prerequisites.")
-    nekro = technology.research_replaced(state, player_id)
-    if nekro and len(chosen) < min(_BOOK_MAX, len(allowed)):
-        raise ValueError("The Nekro Virus gains six command tokens from the Book of Latvinia.")
     for tech_id in chosen:
         plan = technology.plan_research(state, registry, player_id, tech_id, [])
         technology.apply_research(state, player_id, plan)

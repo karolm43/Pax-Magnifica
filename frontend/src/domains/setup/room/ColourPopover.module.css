@@ -10,6 +10,12 @@
   padding: var(--ds-space-sm);
 }
 
+/* The popover scrolls as a whole: a block never shrinks below its content (T-0924),
+   or the preview would cover the heading under it. */
+.popover > * {
+  flex: 0 0 auto;
+}
+
 .current {
   display: flex;
   align-items: center;
@@ -26,12 +32,12 @@
   flex: none;
 }
 
+/* One row whose height comes from `--unit-fit` on the container (unitSprites.css). */
 .unitRow {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 6px;
   align-items: center;
-  min-height: 34px;
 }
 
 .block {

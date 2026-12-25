@@ -37,6 +37,8 @@ const coach: CoachContext = {
 let units = 3;
 let gameState: Record<string, unknown>;
 let gameData: Record<string, unknown>;
+/** The exploration view the window query would return (shared with the world). */
+let explorationView: Record<string, unknown> | null = null;
 /** The Hold list the normal interface would show (its own query, shared with the world). */
 let holdData: { steps: { stepsBack: number; cards: { card_id: string; name: string; window: string }[] }[] } | null = null;
 
@@ -56,6 +58,9 @@ vi.mock("@/api/useActionCard", () => ({
   useHoldCandidates: () => ({ data: holdData }),
 }));
 vi.mock("@/api/useOffers", () => ({ useOffers: () => ({ data: [] }) }));
+vi.mock("@/domains/exploration/useExploration", () => ({
+  useExploration: () => ({ data: explorationView }),
+}));
 vi.mock("@/state/useGameContext", () => ({ useGameData: () => gameData }));
 
 const wrapper = ({ children }: { children: ReactNode }) => (
@@ -174,6 +179,7 @@ describe("useGuideWorld - the wiring of the phase guides", () => {
   beforeEach(() => {
     document.body.querySelectorAll("[data-tour-outcome], [data-tour-picked], [data-tour-given], [data-tutorial-id]").forEach((n) => n.remove());
     holdData = null;
+    explorationView = null;
   });
 
   it("reads the status steps and what the viewer can do in them", async () => {
@@ -302,6 +308,83 @@ describe("useGuideWorld - the wiring of the phase guides", () => {
     };
     const third = renderHook(() => useGuideWorld(), { wrapper });
     await waitFor(() => expect(third.result.current.reactionWindow).toBe(false));
+  });
+
+  it("ends the exploration guide when no planet or frontier token waits", async () => {
+    gameState = {
+      activeTurnPlayer: "blue",
+      activeExploration: { system: "000" },
+      productionGrant: null,
+    };
+    explorationView = {
+      active: true,
+      player: "sol",
+      queue: [{ planet: "tiamat", traits: ["cultural"] }],
+      current: null,
+      log: [],
+      frontierPending: 0,
+      done: false,
+    };
+    const { result, rerender } = renderHook(() => useGuideWorld(), { wrapper });
+    await waitFor(() => expect(result.current.exploring).toBe(true));
+
+    // A frontier token waiting on the map keeps the guide up.
+    explorationView = { ...explorationView, queue: [], frontierPending: 1 };
+    rerender();
+    await waitFor(() => expect(result.current.exploring).toBe(true));
+
+    // Only the Done click remains: the guide ends without a Done tip.
+    explorationView = {
+      active: true,
+      player: "sol",
+      queue: [],
+      current: null,
+      log: [{ planet: "tiamat", deck: "cultural", summary: "", fate: "discarded" }],
+      frontierPending: 0,
+      done: true,
+    };
+    rerender();
+    await waitFor(() => expect(result.current.exploring).toBe(false));
+  });
+
+  it("shows the exploration guide only for the viewer's own exploration", async () => {
+    gameData = {
+      playerData: [
+        player({ color: "blue" }),
+        player({ color: "green", discordId: "p2", faction: "jolnar" }),
+        player({ color: "red", discordId: "p3", faction: "hacan", controlType: "BOT" }),
+      ],
+      tiles: tiles(),
+    };
+    gameState = { activeTurnPlayer: "blue", activeExploration: { system: "000" } };
+    const view = (explorer: string) => ({
+      active: true,
+      player: explorer,
+      queue: [{ planet: "tiamat", traits: ["cultural"] }],
+      current: null,
+      log: [],
+      frontierPending: 0,
+      done: false,
+    });
+
+    explorationView = view("sol");
+    const { result, rerender } = renderHook(() => useGuideWorld(), { wrapper });
+    await waitFor(() => expect(result.current.exploring).toBe(true));
+
+    // Another player's exploration during the viewer's turn is not the viewer's moment.
+    explorationView = view("jolnar");
+    rerender();
+    await waitFor(() => expect(result.current.exploring).toBe(false));
+
+    // A bot's exploration during the viewer's turn is not the viewer's moment either.
+    explorationView = view("hacan");
+    rerender();
+    await waitFor(() => expect(result.current.exploring).toBe(false));
+
+    // A view that is not loaded or whose request failed is not "exploring".
+    explorationView = null;
+    rerender();
+    await waitFor(() => expect(result.current.exploring).toBe(false));
   });
 });
 

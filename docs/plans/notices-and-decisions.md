@@ -37,7 +37,7 @@ Settles the open points of `reaction-windows.md` section 2b. Timing of the windo
 | Window result (4 s), revealed cards (6 s + chip), table roll toast (7 s + OK) | the notice |
 | Relic reveal scene | stays as it is (user: it is important); not repeated in the notice |
 | Hero, breakthrough, Fracture, Custodians scenes | stay |
-| Exploration window of the explorer | only when there is something to choose |
+| Exploration window of the explorer | always for a person (T-0929, 2026-12-25): Draw for each planet, the card stays open with what became of it, one Done; a bot seat / covered seat keeps the automatic flow |
 | Phase / turn band (about 2 s) | stays |
 
 ## 2. The Decisions panel

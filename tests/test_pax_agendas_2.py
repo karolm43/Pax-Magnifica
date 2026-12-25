@@ -57,6 +57,7 @@ from src.core.hex_grid import HexGrid
 from src.core.planet_stats import influence_of
 from src.core.registry import StaticDataRegistry
 from tests.pax_kit import PaxCardCase, PaxRun, run_pax_case
+from tests.test_exploration import draw_by_hand
 from tests.test_pax_agendas_0 import (
     BoundRegistry,
     _agenda_state,
@@ -559,10 +560,7 @@ def test_minister_exploration_post_tactical_exploration(
         accepted = triggers.accept_offer(
             state, "p1", offer.id, {"target": f"planet:{planet}"}
         )
-    # T-0906: the Minister exploration opened for p1 - still open, or self-resolved.
-    assert (accepted.exploration is not None and accepted.exploration.player_id == "p1") or any(
-        e["player"] == "p1" for e in accepted.exploration_outcomes
-    )
+        draw_by_hand(accepted, pax_registry, "p1", planet)
 
 
 def test_minister_exploration_extra_leadership_token(

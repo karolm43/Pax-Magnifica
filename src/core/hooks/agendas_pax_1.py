@@ -34,6 +34,7 @@ from src.core import (
     objectives,
     payment,
     promissory_notes,
+    research_offer,
     rules_hooks,
     state_grid,
     strategy_phase,
@@ -181,6 +182,12 @@ def _research_offer(
     """
     if not candidates:
         return []
+    if technology.research_replaced(state, player_id):
+        return [
+            research_offer.replaced_researches_input(
+                state, registry, player_id, minimum=0, maximum=1
+            )
+        ]
     researchable = {
         tech.id for tech in technology.researchable_techs(state, registry, player_id)
     }
@@ -598,11 +605,21 @@ def _arms_can_research(
 )
 def arms_research(state: GameState, pid: str, ctx: Mapping[str, Any]) -> None:
     """Research a unit upgrade, then the placement follows; "none" skips only the research."""
-    techs = [str(t) for t in _params(ctx).get("techs") or []]
-    if techs:
-        official.research_chosen(  # noqa: SLF001 (same research path as the official card)
-            state, pid, techs, [str(x) for x in _params(ctx).get("skips") or []]
-        )
+    params = _params(ctx)
+    if technology.research_replaced(state, pid):
+        count = research_offer.researches_from_params(params, legacy_key="techs")
+        if count > 1:
+            raise ValueError("Choose at most 1 research.")
+        if count:
+            official.research_chosen(  # noqa: SLF001 (same research path as the official card)
+                state, pid, [], [], replaced_count=count
+            )
+    else:
+        techs = [str(t) for t in params.get("techs") or []]
+        if techs:
+            official.research_chosen(  # noqa: SLF001 (same research path as the official card)
+                state, pid, techs, [str(x) for x in params.get("skips") or []]
+            )
     fire_followup(state, ARMS_PLACE, pid, {"player": pid})
 
 
