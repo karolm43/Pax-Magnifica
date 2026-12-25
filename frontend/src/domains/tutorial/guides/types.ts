@@ -89,7 +89,8 @@ export type GuideWorld = {
   productionCart: number;
   /** The cart was filled and emptied again in this production step (built or cleared). */
   productionBuilt: boolean;
-  /** A planet just taken opens exploration cards. */
+  /** An exploration of the viewer's own still waits for a planet, a revealed card or a
+   *  frontier token (the Done click alone is not the moment). */
   exploring: boolean;
   /** A playable action card is in the viewer's hand right now. */
   actionCardPlayable: boolean;

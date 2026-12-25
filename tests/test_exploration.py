@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from src.core import (
@@ -15,6 +17,7 @@ from src.core import (
 )
 from src.core.components import ComponentCategory, ExplorationDef
 from src.core.game_state import (
+    ControlType,
     ExplorationState,
     ExploreCurrent,
     GameState,
@@ -109,10 +112,28 @@ def _state(
         active_system="000",
         tactical_step=TacticalStep.INVASION,
         seating_order=["p1", "p2"],
-        players={pid: PlayerState(player_id=pid, color=pid) for pid in ("p1", "p2")},
+        # The automatic exploration flow (draw with no choice, resolve with no choice, close)
+        # is the bot / covered-seat path since T-0929; human-seat tests use ``_human_state``.
+        players={
+            pid: PlayerState(player_id=pid, color=pid, control_type=ControlType.BOT)
+            for pid in ("p1", "p2")
+        },
         systems={"000": system},
         rng_seed=seed,
     )
+
+
+def _human_state(
+    space: dict[str, int] | None = None,
+    planets: dict[str, dict[str, int]] | None = None,
+    *,
+    seed: int = 7,
+) -> GameState:
+    """The same table with a person at the p1 and p2 seats (T-0929 manual exploration)."""
+    state = _state(space, planets, seed=seed)
+    for player in state.players.values():
+        player.control_type = ControlType.HUMAN
+    return state
 
 
 def _settled(state: GameState, registry: StaticDataRegistry) -> GameState:
@@ -1042,3 +1063,704 @@ def test_several_planets_chain_without_clicks(registry: StaticDataRegistry) -> N
     assert done.exploration is None  # both attachments landed, window finished itself
     assert done.planet_attachments == {_CULT: [dyson], _IND: [biotic]}
     assert [e["cardId"] for e in done.exploration_outcomes] == [dyson, biotic]
+
+
+# ------------------------------------------------------- human explorer (T-0929)
+# A person at the table always draws each card and closes the window by hand; the automatic
+# flow above is the bot / covered-seat path now.
+
+
+def _first_enabled(state: GameState, registry: StaticDataRegistry) -> exploration.ExploreOption:
+    return next(o for o in exploration.options_for(state, registry) if o.enabled)
+
+
+def _resolve_first(state: GameState, registry: StaticDataRegistry) -> GameState:
+    """Take the first enabled option of the revealed card, resolve and settle."""
+    option = _first_enabled(state, registry)
+    resolved = exploration.resolve(
+        state, registry, option.id, option.params[0][0] if option.params else None
+    )
+    return _settled(resolved, registry)
+
+
+def draw_by_hand(
+    state: GameState, registry: StaticDataRegistry, player_id: str, planet: str
+) -> GameState:
+    """The person ``player_id`` is asked to draw exactly ``planet`` and draws it (T-0929).
+
+    Nothing is revealed before the click; after it the planet's card is on the table, or already
+    resolved when it left nothing to choose (T-0906). For tests about WHO explores WHAT."""
+    ex = state.exploration
+    assert ex is not None and ex.player_id == player_id and ex.current is None
+    assert ex.queue == [planet]
+    before = len(state.exploration_outcomes)
+    deck = exploration.planet_traits(registry, planet, state)[0]
+    drawn = exploration.draw(state, registry, planet, deck)
+    assert drawn.exploration is not None and drawn.exploration.queue == []
+    current = drawn.exploration.current
+    if current is not None:
+        assert current.planet == planet and len(drawn.exploration_outcomes) == before
+    else:
+        assert len(drawn.exploration_outcomes) == before + 1
+        outcome = drawn.exploration_outcomes[-1]
+        assert (outcome["player"], outcome["planet"]) == (player_id, planet)
+    return drawn
+
+
+def _draw_resolve(
+    state: GameState, registry: StaticDataRegistry, planet: str
+) -> GameState:
+    """Draw one planet by hand, resolve its card with the first enabled option and settle."""
+    return _resolve_first(exploration.draw(state, registry, planet), registry)
+
+
+def test_human_one_planet_draws_by_hand_resolves_and_closes_with_done(
+    registry: StaticDataRegistry,
+) -> None:
+    state = _human_state()
+    choice = _choice_card_id(registry, "cultural")
+    state.decks.exploration_deck["cultural"] = [choice]
+    opened = exploration.begin_exploration(state, registry, "p1", "000", [_CULT])
+    ex = opened.exploration
+    assert ex is not None and ex.queue == [_CULT] and ex.current is None
+    assert not exploration.draws_itself(opened, registry)
+
+    drawn = exploration.draw(opened, registry, _CULT)
+    current = drawn.exploration.current if drawn.exploration else None
+    assert current is not None and current.planet == _CULT and current.card_id == choice
+
+    option = _first_enabled(drawn, registry)
+    resolved = exploration.resolve(
+        drawn, registry, option.id, option.params[0][0] if option.params else None
+    )
+    ex = resolved.exploration
+    assert ex is not None and ex.current is None and ex.queue == []
+    assert ex.log[-1]["planet"] == _CULT and ex.log[-1]["cardId"] == choice
+    assert resolved.exploration_outcomes[-1]["cardId"] == choice
+    assert exploration.finish(resolved).exploration is None
+
+
+def test_human_no_choice_card_resolves_with_the_draw_click_and_stays_open(
+    registry: StaticDataRegistry,
+) -> None:
+    state = _human_state()
+    dyson = _card_id(registry, "Dyson Sphere")
+    state.decks.exploration_deck["cultural"] = [dyson]
+    opened = exploration.begin_exploration(state, registry, "p1", "000", [_CULT])
+    assert opened.exploration is not None and opened.exploration.queue == [_CULT]
+
+    drawn = exploration.draw(opened, registry, _CULT)
+    assert drawn.planet_attachments == {_CULT: [dyson]}
+    ex = drawn.exploration
+    assert ex is not None and ex.current is None and ex.queue == []
+    assert ex.log[-1]["planet"] == _CULT and ex.log[-1]["cardId"] == dyson
+    assert exploration.finish(drawn).exploration is None
+
+
+def test_human_two_planets_two_draws_both_cards_and_one_finish(
+    registry: StaticDataRegistry,
+) -> None:
+    state = _human_state()
+    choice = {deck: _choice_card_id(registry, deck) for deck in ("cultural", "industrial")}
+    state.decks.exploration_deck.update({deck: [card] for deck, card in choice.items()})
+    opened = exploration.begin_exploration(state, registry, "p1", "000", [_CULT, _IND])
+    assert opened.exploration is not None
+    assert opened.exploration.queue == [_CULT, _IND] and opened.exploration.current is None
+    assert not exploration.draws_itself(opened, registry)
+
+    first = _draw_resolve(opened, registry, _CULT)
+    ex = first.exploration
+    assert ex is not None and ex.current is None and ex.queue == [_IND]
+    assert [e["cardId"] for e in ex.log] == [choice["cultural"]]
+
+    second = exploration.draw(first, registry, _IND)
+    option = _first_enabled(second, registry)
+    second = exploration.resolve(
+        second, registry, option.id, option.params[0][0] if option.params else None
+    )
+    ex = second.exploration
+    assert ex is not None and ex.current is None and ex.queue == []
+    assert [e["cardId"] for e in ex.log] == [choice["cultural"], choice["industrial"]]
+    assert ex.log[1]["planet"] == _IND
+    assert exploration.finish(second).exploration is None
+
+
+def test_human_two_traits_planet_asks_for_the_deck(registry: StaticDataRegistry) -> None:
+    state = _human_state()
+    choice = {deck: _choice_card_id(registry, deck) for deck in ("cultural", "industrial")}
+    state.decks.exploration_deck.update({deck: [card] for deck, card in choice.items()})
+    opened = exploration.begin_exploration(state, registry, "p1", "000", [_DUAL])
+    assert opened.exploration is not None
+    assert opened.exploration.queue == [_DUAL] and opened.exploration.current is None
+    with pytest.raises(ValueError, match="Choose which"):
+        exploration.draw(opened, registry, _DUAL)
+    drawn = exploration.draw(opened, registry, _DUAL, "industrial")
+    assert drawn.exploration is not None and drawn.exploration.current is not None
+    assert drawn.exploration.current.deck == "industrial"
+    assert drawn.exploration.current.card_id == choice["industrial"]
+
+
+def _frontier_offer(state: GameState):  # type: ignore[no-untyped-def]
+    from src.core import triggers
+
+    return next(o for o in triggers.offers_for(state, "p1") if "frontier" in o.label.lower())
+
+
+def test_human_frontier_token_is_picked_on_the_map_and_not_drawn_itself(
+    registry: StaticDataRegistry,
+) -> None:
+    from src.core import triggers
+
+    state = _human_state()
+    state.systems["001"] = SystemState(position="001", system_id="18", frontier_token=True)
+    state.decks.exploration_deck["frontier"] = [_card_id(registry, "Entropic Field")]
+    exploration.queue_frontiers(state, registry, "p1", ["001"])
+    ex = state.exploration
+    assert ex is not None and ex.current is None and ex.frontier_queue == ["001"]
+    assert not exploration.draws_itself(state, registry)
+    assert state.systems["001"].frontier_token
+
+    offer = _frontier_offer(state)
+    state = triggers.accept_offer(state, "p1", offer.id, {"position": "001"})
+    ex = state.exploration
+    assert ex is not None and ex.current is not None and ex.current.deck == "frontier"
+    assert not state.systems["001"].frontier_token
+
+
+def test_human_several_frontier_tokens_ask_order_each_time(
+    registry: StaticDataRegistry,
+) -> None:
+    from src.core import triggers
+
+    state = _human_state()
+    for position in ("001", "002"):
+        state.systems[position] = SystemState(
+            position=position, system_id="18", frontier_token=True
+        )
+    state.decks.exploration_deck["frontier"] = [
+        _card_id(registry, "Entropic Field"),
+        _card_id(registry, "Merchant Station"),
+    ]
+    exploration.queue_frontiers(state, registry, "p1", ["001", "002"])
+    ex = state.exploration
+    assert ex is not None and ex.current is None and ex.frontier_queue == ["001", "002"]
+
+    state = triggers.accept_offer(state, "p1", _frontier_offer(state).id, {"position": "002"})
+    ex = state.exploration
+    assert ex is not None and ex.current is not None and ex.position == "002"
+    assert ex.frontier_queue == ["001"]
+    state = exploration.resolve(state, registry, "take", "fleet")
+    ex = state.exploration
+    assert ex is not None and ex.current is None and ex.frontier_queue == ["001"]
+
+    state = triggers.accept_offer(state, "p1", _frontier_offer(state).id, {"position": "001"})
+    ex = state.exploration
+    assert ex is not None and ex.current is not None and ex.current.deck == "frontier"
+    option = _first_enabled(state, registry)
+    state = exploration.resolve(
+        state, registry, option.id, option.params[0][0] if option.params else None
+    )
+    assert state.exploration is not None and not state.exploration.frontier_queue
+    assert exploration.finish(state).exploration is None
+
+
+def test_human_frontier_fragments_open_the_next_order_after_a_settle(
+    registry: StaticDataRegistry,
+) -> None:
+    from src.core import triggers
+
+    state = _human_state()
+    for position in ("001", "002"):
+        state.systems[position] = SystemState(
+            position=position, system_id="18", frontier_token=True
+        )
+    state.decks.exploration_deck["frontier"] = ["urf1", "urf2"]
+    exploration.queue_frontiers(state, registry, "p1", ["001", "002"])
+    state = triggers.accept_offer(state, "p1", _frontier_offer(state).id, {"position": "002"})
+    ex = state.exploration
+    assert ex is not None and ex.current is None and ex.frontier_queue == ["001"]
+    assert len(state.exploration_outcomes) == 1
+    assert state.systems["001"].frontier_token  # the last token waits for the map pick
+
+    state = _settled(state, registry)
+    assert state.exploration is not None and state.exploration.current is None
+    offer = _frontier_offer(state)
+    assert offer.player_id == "p1"
+    state = triggers.accept_offer(state, "p1", offer.id, {"position": "001"})
+    assert [o["cardId"] for o in state.exploration_outcomes] == ["urf1", "urf2"]
+    assert state.exploration is not None
+    assert exploration.finish(state).exploration is None
+
+
+def test_human_freelancers_waits_for_production_then_done(
+    registry: StaticDataRegistry,
+) -> None:
+    state = _human_state(planets={_CULT: {"infantry": 1}})
+    state.systems["000"].planet_owners[_CULT] = "p1"
+    state.players["p1"].controlled_planets = [_CULT]
+    state.decks.exploration_deck["cultural"] = [_card_id(registry, "Freelancers")]
+    opened = exploration.begin_exploration(state, registry, "p1", "000", [_CULT])
+    drawn = exploration.draw(opened, registry, _CULT)
+    produced = exploration.resolve(drawn, registry, "produce")
+    assert produced.production_grant is not None
+    assert produced.exploration is not None
+    with pytest.raises(ValueError, match="production first"):
+        exploration.finish(produced)
+    done = production.skip_grant(produced)
+    assert done.production_grant is None
+    settled = _settled(done, registry)
+    ex = settled.exploration
+    assert ex is not None and ex.current is None and ex.queue == []
+    assert ex.log[-1]["cardId"] == _card_id(registry, "Freelancers")
+    assert exploration.finish(settled).exploration is None
+
+
+def test_bot_explorer_still_draws_and_closes_without_a_click(
+    registry: StaticDataRegistry,
+) -> None:
+    state = _state()  # BOT seats
+    state.decks.exploration_deck["cultural"] = [_card_id(registry, "Dyson Sphere")]
+    done = exploration.begin_exploration(state, registry, "p1", "000", [_CULT])
+    assert done.exploration is None
+    assert done.planet_attachments == {_CULT: [_card_id(registry, "Dyson Sphere")]}
+
+
+def test_seat_taken_over_by_a_bot_finishes_the_exploration(
+    registry: StaticDataRegistry,
+) -> None:
+    from src.core import bot_seat
+
+    state = _human_state()
+    state.decks.exploration_deck["cultural"] = [_card_id(registry, "Dyson Sphere")]
+    opened = exploration.begin_exploration(state, registry, "p1", "000", [_CULT])
+    assert opened.exploration is not None and opened.exploration.queue == [_CULT]
+    covered = bot_seat.cover_seat(opened, "p1")
+    settled = _settled(covered, registry)
+    assert settled.exploration is None
+    assert settled.planet_attachments == {_CULT: [_card_id(registry, "Dyson Sphere")]}
+
+
+def test_save_and_load_in_the_middle_keeps_the_human_exploration(
+    registry: StaticDataRegistry,
+) -> None:
+    state = _human_state()
+    choice = _choice_card_id(registry, "cultural")
+    state.decks.exploration_deck["cultural"] = [choice]
+    opened = exploration.begin_exploration(state, registry, "p1", "000", [_CULT])
+    loaded = GameState.model_validate_json(opened.model_dump_json())
+    assert loaded.exploration is not None and loaded.exploration.queue == [_CULT]
+    assert exploration.human_explorer(loaded)
+
+    drawn = exploration.draw(loaded, registry, _CULT)
+    reloaded = GameState.model_validate_json(drawn.model_dump_json())
+    assert reloaded.exploration is not None and reloaded.exploration.current is not None
+    assert reloaded.exploration.current.planet == _CULT
+    option = _first_enabled(reloaded, registry)
+    resolved = exploration.resolve(
+        reloaded, registry, option.id, option.params[0][0] if option.params else None
+    )
+    assert resolved.exploration is not None and resolved.exploration.current is None
+    assert exploration.finish(resolved).exploration is None
+
+
+def test_undo_restores_an_open_human_exploration_that_goes_on(
+    registry: StaticDataRegistry,
+) -> None:
+    from src.core import player_undo
+    from src.core.player_undo import Step
+
+    base = _human_state()
+    base.decks.exploration_deck["cultural"] = [_choice_card_id(registry, "cultural")]
+    opened = exploration.begin_exploration(base, registry, "p1", "000", [_CULT])
+    later = opened.clone()
+    later.players["p1"].trade_goods = 3
+    chain = [
+        Step(1, "initial", None, base),
+        Step(2, "invasion:next", "p1", opened),
+        Step(3, "tg:p1", "p1", later),
+    ]
+    restored, branch, label = player_undo.undo(chain, "p1")
+    assert branch == 2 and label.startswith("player-undo:p1:")
+    assert restored.exploration is not None and restored.exploration.queue == [_CULT]
+    assert exploration.human_explorer(restored)
+    drawn = exploration.draw(restored, registry, _CULT)
+    assert drawn.exploration is not None and drawn.exploration.current is not None
+
+
+def test_limits_wait_for_done_and_open_the_window_after_it(
+    registry: StaticDataRegistry,
+) -> None:
+    state = _human_state({"carrier": 1, "fighter": 4, "infantry": 1})
+    state.active_system = None
+    state.tactical_step = None  # the active tactical system has its own capacity gate
+    state.decks.exploration_deck["cultural"] = [_choice_card_id(registry, "cultural")]
+    opened = exploration.begin_exploration(state, registry, "p1", "000", [_CULT])
+    assert _settled(opened, registry).pending_window is None
+    drawn = exploration.draw(opened, registry, _CULT)
+    option = _first_enabled(drawn, registry)
+    resolved = exploration.resolve(
+        drawn, registry, option.id, option.params[0][0] if option.params else None
+    )
+    assert _settled(resolved, registry).pending_window is None
+    after_done = _settled(exploration.finish(resolved), registry)
+    assert after_done.pending_window is not None
+    assert after_done.pending_window.window_type is WindowType.CAPACITY
+
+
+def test_gain_control_offer_waits_until_done(registry: StaticDataRegistry) -> None:
+    from src.core import triggers
+    from src.core.game_events import GameEvent, Moment
+
+    state = _human_state()
+    state.players["p1"].technologies = ["ie"]
+    state.systems["000"].planet_owners[_CULT] = "p1"
+    state.players["p1"].controlled_planets = [_CULT]
+    triggers.fire(
+        state,
+        GameEvent.PLANET_CONTROL_GAINED,
+        Moment.AFTER,
+        subject="p1",
+        ctx={"player": "p1", "planet": _CULT, "position": "000", "previous": None},
+    )
+    offer = next(
+        o for o in triggers.offers_for(state, "p1") if "Integrated Economy" in o.label
+    )
+    state.decks.exploration_deck["cultural"] = [_card_id(registry, "Dyson Sphere")]
+    opened = exploration.begin_exploration(state, registry, "p1", "000", [_CULT])
+    drawn = exploration.draw(opened, registry, _CULT)
+    ex = drawn.exploration
+    assert ex is not None and ex.current is None
+    assert any(entry["planet"] == _CULT for entry in ex.log)
+    with pytest.raises(ValueError, match="Finish exploring"):
+        triggers.accept_offer(drawn, "p1", offer.id, {})
+    finished = exploration.finish(drawn)
+    accepted = triggers.accept_offer(finished, "p1", offer.id, {})
+    assert accepted.production_grant is not None
+
+
+def test_api_flow_from_landing_through_exploration_to_end_of_turn(
+    registry: StaticDataRegistry,
+) -> None:
+    from fastapi.testclient import TestClient
+
+    from src.api.app import create_app
+    from src.core.event_store import EventStore
+    from tests.setup_helpers import enter_client
+
+    state = _human_state({"infantry": 2})
+    state.players["p1"].took_action_this_turn = True
+    state.decks.exploration_deck["cultural"] = [_choice_card_id(registry, "cultural")]
+    state.decks.exploration_deck["industrial"] = [_choice_card_id(registry, "industrial")]
+    grid = _grid()
+    started = invasion.begin_invasion(state, grid, registry)
+    client: TestClient = enter_client(
+        create_app(registry=registry, store=EventStore(":memory:"), initial_state=started)
+    )
+    committed = client.post(
+        "/tactical/invasion/commit",
+        json={
+            "commits": [
+                {"planet": _CULT, "baseType": "infantry", "count": 1},
+                {"planet": _IND, "baseType": "infantry", "count": 1},
+            ]
+        },
+    )
+    assert committed.status_code == 200, committed.text
+    advanced = client.post("/tactical/invasion/next")
+    assert advanced.status_code == 200, advanced.text
+    view = client.get("/exploration").json()
+    assert view["active"] is True and view["current"] is None
+    queue = [q["planet"] for q in view["queue"]]
+    assert sorted(queue) == sorted([_CULT, _IND])
+
+    for planet in queue:
+        drawn = client.post("/exploration/draw", json={"planet": planet})
+        assert drawn.status_code == 200, drawn.text
+        view = client.get("/exploration").json()
+        assert view["current"]["planet"] == planet
+        option = next(o for o in view["current"]["options"] if o["enabled"])
+        params = option["params"]
+        body = {"option": option["id"], "param": params[0]["id"] if params else None}
+        resolved = client.post("/exploration/resolve", json=body)
+        assert resolved.status_code == 200, resolved.text
+        view = client.get("/exploration").json()
+        assert view["active"] is True and view["current"] is None
+
+    assert [entry["planet"] for entry in view["log"]] == queue
+    assert view["done"] is True
+    assert client.post("/exploration/finish").status_code == 200
+    assert client.get("/exploration").json()["active"] is False
+    assert client.post("/tactical/invasion/next").status_code == 200
+    assert client.post("/tactical/end").status_code == 200
+    ended = client.post("/turn/end", json={"player_id": "p1"})
+    assert ended.status_code == 200, ended.text
+    assert client.get("/state").json()["state"]["active_player_id"] == "p2"
+
+
+def test_human_three_planets_are_drawn_in_the_players_order(registry: StaticDataRegistry) -> None:
+    state = _human_state()
+    choice = {deck: _choice_card_id(registry, deck) for deck in ("cultural", "industrial")}
+    state.decks.exploration_deck["cultural"] = [choice["cultural"], choice["cultural"]]
+    state.decks.exploration_deck["industrial"] = [choice["industrial"]]
+    opened = exploration.begin_exploration(state, registry, "p1", "000", [_CULT, _IND, _PLAIN])
+    assert opened.exploration is not None
+    assert opened.exploration.queue == [_CULT, _IND, _PLAIN]
+
+    order = [_PLAIN, _IND, _CULT]
+    current = opened
+    for planet in order:
+        drawn = exploration.draw(current, registry, planet)
+        ex = drawn.exploration
+        assert ex is not None and ex.current is not None and ex.current.planet == planet
+        assert planet not in ex.queue
+        current = _resolve_first(drawn, registry)
+        assert current.exploration is not None and current.exploration.current is None
+
+    ex = current.exploration
+    assert ex is not None and ex.queue == []
+    assert [entry["planet"] for entry in ex.log] == order
+    assert exploration.finish(current).exploration is None
+
+
+def test_human_same_card_for_two_planets_keeps_both_entries(
+    registry: StaticDataRegistry,
+) -> None:
+    state = _human_state()
+    card = _choice_card_id(registry, "cultural")
+    state.decks.exploration_deck["cultural"] = [card, card]
+    opened = exploration.begin_exploration(state, registry, "p1", "000", [_CULT, _PLAIN])
+    assert opened.exploration is not None
+
+    current = opened
+    for planet in (_CULT, _PLAIN):
+        drawn = exploration.draw(current, registry, planet)
+        ex = drawn.exploration
+        assert ex is not None and ex.current is not None
+        assert ex.current.card_id == card and ex.current.planet == planet
+        current = _resolve_first(drawn, registry)
+
+    ex = current.exploration
+    assert ex is not None
+    assert [(entry["planet"], entry["cardId"]) for entry in ex.log] == [
+        (_CULT, card),
+        (_PLAIN, card),
+    ]
+    assert [entry["cardId"] for entry in current.exploration_outcomes] == [card, card]
+    assert current.decks.exploration_discard["cultural"] == [card, card]
+    assert exploration.finish(current).exploration is None
+
+
+def test_human_scanlink_exploration_draws_by_hand(registry: StaticDataRegistry) -> None:
+    from src.core import triggers
+    from src.core.game_events import GameEvent, Moment
+
+    state = _human_state()
+    state.players["p1"].technologies = ["sdn"]
+    state.systems["101"] = SystemState(
+        position="101",
+        system_id=_TILE,
+        planet_units={_CULT: {"p1": {"infantry": 1}}},
+    )
+    card = _choice_card_id(registry, "cultural")
+    state.decks.exploration_deck["cultural"] = [card]
+    triggers.fire(
+        state,
+        GameEvent.SYSTEM_ACTIVATED,
+        Moment.AFTER,
+        subject="p1",
+        ctx={"player": "p1", "position": "101"},
+    )
+    offer = next(o for o in state.pending_offers if "Scanlink" in o.label)
+    assert not offer.mandatory and state.exploration is None
+
+    started = triggers.accept_offer(state, "p1", offer.id, {"planet": _CULT})
+    ex = started.exploration
+    assert ex is not None and ex.queue == [_CULT] and ex.current is None
+    assert not exploration.draws_itself(started, registry)
+
+    drawn = _settled(started, registry)
+    assert drawn.exploration is not None and drawn.exploration.current is None
+    assert drawn.exploration.queue == [_CULT]
+    manually = exploration.draw(drawn, registry, _CULT)
+    assert manually.exploration is not None and manually.exploration.current is not None
+    assert manually.exploration.current.card_id == card
+    resolved = _resolve_first(manually, registry)
+    assert resolved.exploration is not None and resolved.exploration.log[-1]["cardId"] == card
+    assert exploration.finish(resolved).exploration is None
+
+
+def test_seat_covered_between_first_and_second_draw_continues_automatically(
+    registry: StaticDataRegistry,
+) -> None:
+    from src.core import bot_seat
+
+    state = _human_state()
+    first_card = _choice_card_id(registry, "industrial")
+    second_card = _card_id(registry, "Dyson Sphere")
+    state.decks.exploration_deck["industrial"] = [first_card]
+    state.decks.exploration_deck["cultural"] = [second_card]
+    opened = exploration.begin_exploration(state, registry, "p1", "000", [_IND, _CULT])
+    assert opened.exploration is not None
+
+    resolved = _draw_resolve(opened, registry, _IND)
+    assert resolved.exploration is not None
+    assert resolved.exploration.current is None and resolved.exploration.queue == [_CULT]
+    assert resolved.exploration_outcomes  # only the first card; the second waits for the cover
+
+    covered = bot_seat.cover_seat(resolved, "p1")
+    assert not exploration.human_explorer(covered)
+    settled = _settled(covered, registry)
+    assert settled.exploration is None
+    assert settled.planet_attachments == {_CULT: [second_card]}
+    assert [entry["cardId"] for entry in settled.exploration_outcomes] == [
+        first_card,
+        second_card,
+    ]
+
+
+def test_seat_covered_with_a_choice_card_leaves_it_for_the_bot_engine(
+    registry: StaticDataRegistry,
+) -> None:
+    from src.core import bot_seat
+
+    state = _human_state()
+    card = _choice_card_id(registry, "cultural")
+    second = _choice_card_id(registry, "industrial")
+    state.decks.exploration_deck["cultural"] = [card]
+    state.decks.exploration_deck["industrial"] = [second]
+    opened = exploration.begin_exploration(state, registry, "p1", "000", [_CULT, _IND])
+    assert opened.exploration is not None
+    drawn = exploration.draw(opened, registry, _CULT)
+    ex = drawn.exploration
+    assert ex is not None and ex.current is not None and ex.queue == [_IND]
+
+    covered = bot_seat.cover_seat(drawn, "p1")
+    settled = _settled(covered, registry)
+    ex = settled.exploration
+    assert ex is not None and ex.current is not None and ex.current.planet == _CULT
+    assert ex.queue == [_IND]
+    assert not exploration.human_explorer(settled)
+
+    resolved = _resolve_first(settled, registry)
+    ex = resolved.exploration
+    assert ex is not None and ex.current is not None and ex.current.planet == _IND
+    assert ex.current.card_id == second and ex.queue == []
+    # The covering bot keeps going without any click from the person.
+    done = _resolve_first(resolved, registry)
+    assert done.exploration is None
+    assert [entry["cardId"] for entry in done.exploration_outcomes] == [card, second]
+
+
+def test_missing_explorer_player_is_not_treated_as_human(registry: StaticDataRegistry) -> None:
+    state = _human_state()
+    state.exploration = ExplorationState(
+        player_id="ghost", position="000", queue=[_CULT]
+    )
+    assert not exploration.human_explorer(state)
+
+
+def test_missing_explorer_settles_closed_without_drawing_or_gaining(
+    registry: StaticDataRegistry,
+) -> None:
+    state = _human_state()
+    card = _choice_card_id(registry, "cultural")
+    state.decks.exploration_deck["cultural"] = [card]
+    state.exploration = ExplorationState(
+        player_id="ghost",
+        position="000",
+        queue=[_CULT],
+        planet_positions={_CULT: "000"},
+        pending_gain={_CULT: False},
+    )
+    settled = _settled(state, registry)
+    assert settled.exploration is None
+    assert settled.decks.exploration_deck["cultural"] == [card]
+    assert settled.decks.exploration_discard.get("cultural", []) == []
+    assert _CULT not in settled.systems["000"].planet_owners
+    assert _CULT not in settled.players["p1"].controlled_planets
+    assert settled.exploration_outcomes == []
+    # The game goes on: the next player can open and play an exploration.
+    opened = exploration.begin_exploration(settled, registry, "p1", "000", [_CULT])
+    assert opened.exploration is not None and opened.exploration.queue == [_CULT]
+    assert _draw_resolve(opened, registry, _CULT).exploration is not None
+
+
+def test_api_undo_and_save_load_between_two_human_draws(
+    registry: StaticDataRegistry, tmp_path: Path
+) -> None:
+    from fastapi.testclient import TestClient
+
+    from src.api.app import create_app
+    from src.core.event_store import EventStore
+    from tests.setup_helpers import close_client, enter_client
+
+    state = _human_state()
+    culture = _choice_card_id(registry, "cultural")
+    industrial = _choice_card_id(registry, "industrial")
+    state.decks.exploration_deck["cultural"] = [culture]
+    state.decks.exploration_deck["industrial"] = [industrial]
+    opened = exploration.begin_exploration(state, registry, "p1", "000", [_CULT, _IND])
+    path = tmp_path / "exploration.db"
+    store = EventStore(path)
+    client: TestClient = enter_client(
+        create_app(registry=registry, store=store, initial_state=opened)
+    )
+    try:
+        drawn = client.post("/exploration/draw", json={"planet": _CULT})
+        assert drawn.status_code == 200, drawn.text
+        view = client.get("/exploration").json()
+        assert view["current"]["planet"] == _CULT and [q["planet"] for q in view["queue"]] == [_IND]
+
+        assert client.post("/undo").status_code == 200
+        view = client.get("/exploration").json()
+        assert view["active"] is True and view["current"] is None
+        assert [q["planet"] for q in view["queue"]] == [_CULT, _IND]
+        assert view["log"] == []
+
+        assert client.post("/exploration/draw", json={"planet": _CULT}).status_code == 200
+        view = client.get("/exploration").json()
+        assert view["current"]["planet"] == _CULT
+        option = next(o for o in view["current"]["options"] if o["enabled"])
+        param = option["params"][0]["id"] if option["params"] else None
+        body = {"option": option["id"], "param": param}
+        assert client.post("/exploration/resolve", json=body).status_code == 200
+        view = client.get("/exploration").json()
+        assert view["current"] is None and [q["planet"] for q in view["queue"]] == [_IND]
+        assert [(entry["planet"], entry["card"]["cardId"]) for entry in view["log"]] == [
+            (_CULT, culture)
+        ]
+    finally:
+        close_client(client)
+        store.close()
+
+    reopened_store = EventStore(path)
+    reopened: TestClient = enter_client(
+        create_app(registry=registry, store=reopened_store)
+    )
+    try:
+        view = reopened.get("/exploration").json()
+        assert view["active"] is True and view["current"] is None
+        assert [q["planet"] for q in view["queue"]] == [_IND]
+        assert [(entry["planet"], entry["card"]["cardId"]) for entry in view["log"]] == [
+            (_CULT, culture)
+        ]
+
+        assert reopened.post("/exploration/draw", json={"planet": _IND}).status_code == 200
+        view = reopened.get("/exploration").json()
+        assert view["current"]["planet"] == _IND
+        assert view["current"]["card"]["cardId"] == industrial
+        option = next(o for o in view["current"]["options"] if o["enabled"])
+        param = option["params"][0]["id"] if option["params"] else None
+        body = {"option": option["id"], "param": param}
+        assert reopened.post("/exploration/resolve", json=body).status_code == 200
+        view = reopened.get("/exploration").json()
+        assert view["done"] is True
+        assert [(entry["planet"], entry["card"]["cardId"]) for entry in view["log"]] == [
+            (_CULT, culture),
+            (_IND, industrial),
+        ]
+        assert reopened.post("/exploration/finish").status_code == 200
+        assert reopened.get("/exploration").json()["active"] is False
+    finally:
+        close_client(reopened)
+        reopened_store.close()

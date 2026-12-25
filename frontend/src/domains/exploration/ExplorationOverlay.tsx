@@ -4,7 +4,7 @@ import { FullscreenWindow, SceneHeading, buttonClass } from "@/ds";
 import { tutorialTarget } from "@/domains/tutorial/targets";
 import { useParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { IconArrowRight, IconCheck, IconCompass, IconMinimize } from "@tabler/icons-react";
+import { IconCheck, IconCompass, IconMinimize } from "@tabler/icons-react";
 import { DEFAULT_GAME_ID } from "@/config";
 import { useGameState } from "@/api/useGameState";
 import { useAfterDice } from "@/domains/dice/diceGate";
@@ -18,6 +18,7 @@ import {
   useExploration,
   useExplorationActions,
   type ExploreCard,
+  type ExploreLogItem,
   type ExploreOption,
   type ExplorationView,
 } from "./useExploration";
@@ -31,14 +32,23 @@ const DECK_LABEL: Record<string, string> = {
   industrial: "Industrial",
 };
 
-const FATE_LABEL: Record<string, string> = {
-  discarded: "discarded",
-  attached: "attached to the planet",
-  kept: "kept in your play area",
-  purged: "purged",
-};
-
 const planetName = (id: string) => getPlanetData(id)?.name ?? id;
+
+/** What became of a resolved exploration card, one line (T-0929). */
+function fateLine(entry: ExploreLogItem): string {
+  switch (entry.fate) {
+    case "attached":
+      return `Attached to ${planetName(entry.planet)}`;
+    case "kept":
+      return `Kept: ${entry.card.name}`;
+    case "purged":
+      return `Purged: ${entry.card.name}`;
+    default:
+      return entry.summary
+        ? `Discarded: ${entry.card.name} - ${entry.summary}`
+        : `Discarded: ${entry.card.name}`;
+  }
+}
 
 /** Karta eksploracji: kolor talii, nazwa, treść i cytat (karta jest jawna dla wszystkich). */
 export function CardFace({ card, planet }: { card: ExploreCard; planet?: string }) {
@@ -175,24 +185,25 @@ function ExplorationWindow({ view }: { view: ExplorationView }) {
                   <span className={styles.traits}>
                     {q.traits.map((t) => DECK_LABEL[t] ?? t).join(" / ")}
                   </span>
-                  {!current &&
-                    q.traits.map((trait) => (
-                      <span
-                        key={trait}
-                        role="group"
-                        aria-label={`Draw ${DECK_LABEL[trait] ?? trait}`}
-                        style={{ display: "inline-flex", gap: 6, flexWrap: "wrap" }}
-                      >
-                    {(q.extraDraw ? [false, true] : [false]).map((extra) => (
+                  {q.traits.map((trait) => (
+                    <span
+                      key={trait}
+                      role="group"
+                      aria-label={`Draw ${DECK_LABEL[trait] ?? trait}`}
+                      style={{ display: "inline-flex", gap: 6, flexWrap: "wrap" }}
+                    >
+                      {(q.extraDraw ? [false, true] : [false]).map((extra) => (
                         <button
                           key={`${trait}-${extra}`}
                           type="button"
                           className={buttonClass("default", "lg")}
-                          disabled={busy}
+                          disabled={busy || current != null}
                           title={
                             extra
                               ? "Distant Suns: draw 1 additional card, then choose 1 to resolve"
-                              : undefined
+                              : current
+                                ? "Resolve the revealed card first"
+                                : undefined
                           }
                           onClick={() =>
                             void run(() =>
@@ -205,12 +216,12 @@ function ExplorationWindow({ view }: { view: ExplorationView }) {
                           }
                         >
                           {extra ? "Draw 2, keep 1" : q.extraDraw ? "Draw 1" : "Draw"}
-                          {q.traits.length > 1 ? ` ${DECK_LABEL[trait]}` : ""}
+                          {q.traits.length > 1 ? ` ${DECK_LABEL[trait] ?? trait}` : ""}
                           {extra ? " (Distant Suns)" : ""}
                         </button>
-                    ))}
-                      </span>
-                    ))}
+                      ))}
+                    </span>
+                  ))}
                 </li>
               ))}
             </ol>
@@ -298,11 +309,8 @@ function ExplorationWindow({ view }: { view: ExplorationView }) {
             <ul>
               {view.log.map((entry, i) => (
                 <li key={`${entry.card.cardId}-${i}`} data-deck={entry.deck}>
-                  <b>{planetName(entry.planet)}</b>
-                  <span>
-                    {entry.card.name} - {entry.summary}
-                  </span>
-                  <small>{FATE_LABEL[entry.fate] ?? entry.fate}</small>
+                  <CardFace card={entry.card} planet={entry.planet} />
+                  <p className={styles.outcome}>{fateLine(entry)}</p>
                 </li>
               ))}
             </ul>
@@ -317,8 +325,7 @@ function ExplorationWindow({ view }: { view: ExplorationView }) {
               disabled={busy}
               onClick={() => void run(actions.finish)}
             >
-              <IconCheck size={14} aria-hidden="true" /> Done exploring{" "}
-              <IconArrowRight size={14} aria-hidden="true" />
+              <IconCheck size={14} aria-hidden="true" /> Done
             </button>
           </footer>
         )}
@@ -329,9 +336,9 @@ function ExplorationWindow({ view }: { view: ExplorationView }) {
 
 /**
  * Okno EKSPLORACJI (RULES.md 46) - pojawia się samo po Establish Control, gdy gracz przejął
- * planetę niczyją (``gameState.activeExploration``). Karta jest dobierana automatycznie, gdy nie
- * ma wyboru (jedna planeta, jedna cecha); przy kilku planetach gracz ustala kolejność, przy
- * kilku cechach - talię. Każda karta jest rozstrzygana w całości, zanim padnie następna.
+ * planetę niczyją (``gameState.activeExploration``). Gracz dobiera kartę przyciskiem Draw
+ * (przy kilku cechach wybiera talię), rozstrzyga ją w całości, widzi kartę i jej los, potem
+ * następna planeta i jedno Done (T-0929). Boty i przykryte miejsca idą dalej jak dawniej.
  */
 export function ExplorationOverlay() {
   const params = useParams<{ mapid: string }>();
@@ -339,9 +346,9 @@ export function ExplorationOverlay() {
   const { data: gameState } = useGameState(gameId);
   const queryClient = useQueryClient();
   // Podczas produkcji z karty (Freelancers) okno produkcji ma pierwszeństwo.
-  const active =
-    gameState?.activeExploration != null && gameState.productionGrant == null;
-  const { data: view } = useExploration(active);
+  const explorationOpen = gameState?.activeExploration != null;
+  const active = explorationOpen && gameState.productionGrant == null;
+  const { data: view } = useExploration(gameId, explorationOpen, active);
   // Only the exploring player decides - watchers see the result in the Activity feed.
   const canActAsFaction = useCanActAsFaction();
 

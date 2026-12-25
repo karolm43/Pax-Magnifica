@@ -420,12 +420,18 @@ def test_multiverse_shift_frontier_i_eksploracja(registry: StaticDataRegistry) -
     assert {o["value"] for o in options} == {NEBULA, EMPTY2}
     assert all(o["meta"]["position"] == o["value"] for o in options)  # picked on the map
     state = triggers.accept_offer(state, "p1", offer.id, {"position": EMPTY2})  # not board order
-    # T-0906: the picked fragment self-resolves (single keep option) and the last token
-    # opens by itself in the settle of that step.
+    # The picked fragment self-resolves (single keep option); T-0929: the person picks the last
+    # token on the map too and closes the window by hand.
     assert not state.systems[EMPTY2].frontier_token
     state = _settled(state, registry)
-    assert state.exploration is None
+    last = next(o for o in triggers.offers_for(state, "p1") if "frontier" in o.label.lower())
+    state = triggers.accept_offer(state, "p1", last.id, {"position": NEBULA})
+    state = _settled(state, registry)
     assert len(state.exploration_outcomes) == 2  # both frontier fragments explored
+    assert state.exploration is not None
+    from src.core import exploration
+
+    assert exploration.finish(state).exploration is None
 
 
 @pytest.mark.parametrize("held", [False, True], ids=["resolved at once", "held by an offer"])

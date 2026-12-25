@@ -48,6 +48,7 @@ from src.core.hooks.factions import ghost as ghost_hooks
 from src.core.invasion import BombardAssignment
 from src.core.registry import StaticDataRegistry
 from tests.pax_kit import PaxCardCase, PaxGame, PaxRun, run_pax_case
+from tests.test_exploration import draw_by_hand
 from tests.test_pax_ruling_coverage import pax_ruling
 
 PAX = variants.BLACK_SPECTRUM
@@ -372,7 +373,8 @@ def _mentak_agent_case() -> PaxCardCase:
         assert exploring(run) is False
 
     def expect_pax(run: PaxRun) -> None:
-        assert exploring(run) is True
+        ex = run.after.exploration
+        assert ex is not None and ex.player_id == "p1" and ex.queue == [PRIMOR]
 
     return PaxCardCase(
         component_key="leaders:mentakagent",
@@ -1988,10 +1990,7 @@ def test_suffi_pax_copy_is_you_for_the_copier() -> None:
     assert len(state.players["p3"].private.action_cards) >= before["p3"] + 1
     assert len(state.players["p2"].private.action_cards) == before["p2"] + 1  # pillaged draws
     assert len(state.players["p1"].private.action_cards) == before["p1"]  # Mentak does not
-    # the copier ("you") chose the explore (T-0906: open, or already self-resolved for p2)
-    assert (state.exploration is not None and state.exploration.player_id == "p2") or any(
-        e["player"] == "p2" for e in state.exploration_outcomes
-    )
+    draw_by_hand(state, registry, "p2", "wellon")  # the copier ("you") chose the explore
     assert state.players["p3"].leader_states["yssarilagent"] == leaders.EXHAUSTED
 
 
@@ -2020,9 +2019,7 @@ def test_suffi_pax_mentak_offers_player_and_planet_together() -> None:
         ctx={"player": "p1", "ability": "pillage", "target": "p2"},
     )
     state = _accept375(state, "Suffi An", "p1", {"explorer": f"p2|{OTHER}|wellon"})
-    assert (state.exploration is not None and state.exploration.player_id == "p2") or any(
-        e["player"] == "p2" for e in state.exploration_outcomes
-    )
+    draw_by_hand(state, registry, "p2", "wellon")
     assert len(state.players["p1"].private.action_cards) == 1
     assert len(state.players["p2"].private.action_cards) == 1
 

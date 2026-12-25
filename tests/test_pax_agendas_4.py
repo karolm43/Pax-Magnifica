@@ -31,14 +31,17 @@ from src.core.game_events import Duration, GameEvent, Moment
 from src.core.game_state import (
     ActiveEffect,
     AgendaStep,
+    ControlType,
     GameState,
     Phase,
     PlayerState,
     SystemState,
 )
 from src.core.hooks import agendas_pax_4
+from src.core.hooks.card_helpers import system_of_planet
 from src.core.registry import StaticDataRegistry
 from tests.pax_kit import PaxCardCase, PaxRun, bound_registry, run_pax_case
+from tests.test_exploration import _choice_card_id, draw_by_hand
 from tests.test_pax_agendas_0 import (
     _against_owners,
     _against_votes,
@@ -1018,10 +1021,15 @@ def test_preservation_against_explores_one_system(pax_registry: StaticDataRegist
         state = _answer_all_single(
             agenda_phase.confirm_outcome(state, pax_registry, "p2"), pax_registry
         )
-    # T-0906: p2's exploration opened - still open, or already self-resolved for p2.
-    assert (state.exploration is not None and state.exploration.player_id == "p2") or any(
-        e["player"] == "p2" for e in state.exploration_outcomes
-    )
+        # p2 explores the planets they control in the one chosen system, drawing by hand.
+        ex = state.exploration
+        assert ex is not None and ex.player_id == "p2" and ex.current is None
+        assert ex.queue and set(ex.queue) <= set(_owned(state, "p2"))
+        assert {system_of_planet(state, p).position for p in ex.queue} == {
+            ex.position
+        }
+        state = exploration.draw(state, pax_registry, ex.queue[0])
+        assert state.exploration is not None and ex.queue[0] not in state.exploration.queue
 
 
 # =========================================================================================
@@ -1320,8 +1328,6 @@ def test_preservation_charges_for_exploring_industrial_and_cultural_planets(
         assert exploration.exploration_cost(state, pax_registry, "p1", cultural) == 2
         # Choice cards on the industrial deck top (T-0906): drawn cards stay revealed for
         # the assertions below instead of self-resolving.
-        from tests.test_exploration import _choice_card_id
-
         state.decks.exploration_deck["industrial"] = [_choice_card_id(pax_registry, "industrial")]
 
         # ACCEPT: the player pays the influence and the planet is queued for exploration.
@@ -1335,11 +1341,12 @@ def test_preservation_charges_for_exploring_industrial_and_cultural_planets(
         inputs = hook.inputs(accepted, pax_registry, "p1", offer.ctx)
         assert [o["value"] for o in inputs[0]["options"]] == ["yes", "no"]
         accepted = triggers.accept_offer(accepted, "p1", offer.id, {"explore": "yes"})
+        paid = accepted.players["p1"].exhausted_planets
+        assert paid != exhausted  # the influence was paid with the answer, before the draw
+        accepted = draw_by_hand(accepted, pax_registry, "p1", industrial)
         assert accepted.exploration is not None
-        assert accepted.exploration.player_id == "p1"
-        current = accepted.exploration.current
-        assert current is not None and current.planet == industrial  # the card was drawn
-        assert accepted.players["p1"].exhausted_planets != exhausted  # the influence was paid
+        assert accepted.exploration.current is not None  # the choice card waits
+        assert accepted.players["p1"].exhausted_planets == paid  # the draw costs nothing more
 
         # DECLINE: no offer, no payment; without the law nothing is asked at all.
         declined = state.clone()
@@ -1353,7 +1360,7 @@ def test_preservation_charges_for_exploring_industrial_and_cultural_planets(
         plain.decks.agenda_laws.pop(SITES)
         exploration.start_exploration(plain, pax_registry, "p1", "113", [industrial])
         assert not plain.pending_offers  # no cost, no decision (today's behaviour)
-        assert plain.exploration is not None
+        draw_by_hand(plain, pax_registry, "p1", industrial)
 
 
 def test_preservation_paid_planet_pauses_the_rest_of_the_exploration(
@@ -1375,8 +1382,6 @@ def test_preservation_paid_planet_pauses_the_rest_of_the_exploration(
     state.players["p1"].trade_goods = 5  # influence for BOTH paid planets (the second too)
     with bound_registry(pax_registry):
         state.decks.agenda_laws[SITES] = "for"
-        from tests.test_exploration import _choice_card_id
-
         state.decks.exploration_deck["industrial"] = [_choice_card_id(pax_registry, "industrial")]
         # Core Mine stays revealed (mech clause enabled next to the skip) with a mech here.
         state.systems["115"].planet_units = {hazardous: {"p1": {"mech": 1}}}
@@ -1389,21 +1394,103 @@ def test_preservation_paid_planet_pauses_the_rest_of_the_exploration(
         offer = next(o for o in state.pending_offers if o.player_id == "p1")
         state = triggers.accept_offer(state, "p1", offer.id, {"explore": "yes"})
         assert state.exploration is not None
+        assert state.exploration.queue == [industrial, hazardous]  # the caller's order holds
+        state = exploration.draw(state, pax_registry, industrial)
+        assert state.exploration is not None
         current = state.exploration.current
         assert current is not None and current.planet == industrial
         assert state.exploration.queue == [hazardous]  # the later planet kept its place
 
-        # The free planet first: it is queued (and drawn) at once, the costed one waits behind it.
+        # The free planet first: it may be drawn at once, the costed one waits behind it.
         other = state.clone()
         other.exploration = None
         other.pending_offers = []
         exploration.start_exploration(
             other, pax_registry, "p1", "115", [hazardous, industrial], positions=systems
         )
+        other = draw_by_hand(other, pax_registry, "p1", hazardous)
         assert other.exploration is not None
         drawn = other.exploration.current
         assert drawn is not None and drawn.planet == hazardous
         assert [o.player_id for o in other.pending_offers] == ["p1"]  # the costed planet waits
+
+
+def _owned(state: GameState, player_id: str) -> list[str]:
+    return [
+        planet for system in state.systems.values()
+        for planet, owner in system.planet_owners.items() if owner == player_id
+    ]
+
+
+def test_preservation_asks_about_every_paid_planet_in_turn(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Each paid planet is its own decision (user decision 2026-12-08): the answer about one never
+    pays for the next one silently, however many planets wait (T-0929 attempt 4)."""
+    paid = [
+        planet_id for planet_id in sorted(pax_registry.planets)
+        if exploration.planet_traits(pax_registry, planet_id) == ["industrial"]
+    ][:3]
+    state = _agenda_state(
+        pax_registry, card=SITES, owners=_by_planet(_three_planets(pax_registry))
+    )
+    systems = {planet: str(113 + index) for index, planet in enumerate(paid)}
+    for planet, position in systems.items():
+        state.systems[position] = SystemState(
+            position=position, system_id=position, planet_owners={planet: "p1"}
+        )
+    state.players["p1"].exhausted_planets = _owned(state, "p1")
+    state.players["p1"].trade_goods = 5
+    with bound_registry(pax_registry):
+        state.decks.agenda_laws[SITES] = "for"
+        exploration.start_exploration(
+            state, pax_registry, "p1", systems[paid[0]], paid, positions=systems
+        )
+        for number, (planet, answer) in enumerate(zip(paid, ("yes", "yes", "no"), strict=True)):
+            asked = [o for o in state.pending_offers if o.player_id == "p1"]
+            assert [o.ctx["planet"] for o in asked] == [planet]
+            assert state.players["p1"].trade_goods == 5 - number  # only the answered ones
+            state = triggers.accept_offer(state, "p1", asked[0].id, {"explore": answer})
+        assert not state.pending_offers and state.players["p1"].trade_goods == 3
+        assert state.exploration is not None and state.exploration.queue == paid[:2]
+
+
+def test_preservation_planet_nobody_can_pay_for_does_not_repeat_the_rest(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """A planet the player cannot pay for is skipped on the spot (still gained); the free planet
+    after it is explored exactly once (T-0929 attempt 4). A bot seat, so it draws by itself."""
+    industrial = _trait_planet(pax_registry, "industrial")
+    hazardous = next(
+        planet_id for planet_id in sorted(pax_registry.planets)
+        if exploration.planet_traits(pax_registry, planet_id) == ["hazardous"]
+    )
+    state = _agenda_state(
+        pax_registry, card=SITES, owners=_by_planet(_three_planets(pax_registry))
+    )
+    state.players["p1"].control_type = ControlType.BOT
+    state.players["p1"].trade_goods = 0
+    state.systems["113"] = SystemState(
+        position="113", system_id="113", planet_owners={industrial: "p2"}
+    )
+    state.systems["115"] = SystemState(
+        position="115", system_id="115", planet_owners={hazardous: "p1"}
+    )
+    state.players["p1"].exhausted_planets = _owned(state, "p1")
+    fragments = [
+        card for card in exploration.deck_card_ids(pax_registry, "hazardous")
+        if card.startswith("hrf")
+    ]
+    state.decks.exploration_deck["hazardous"] = fragments[:2]
+    with bound_registry(pax_registry):
+        state.decks.agenda_laws[SITES] = "for"
+        exploration.start_exploration(
+            state, pax_registry, "p1", "113", [industrial, hazardous],
+            gain={industrial: False}, positions={industrial: "113", hazardous: "115"},
+        )
+    assert not state.pending_offers
+    assert state.systems["113"].planet_owners[industrial] == "p1"
+    assert [entry["planet"] for entry in state.exploration_outcomes] == [hazardous]
 
 
 def test_discretionary_spending_menu_waits_for_the_exploration_decision(
