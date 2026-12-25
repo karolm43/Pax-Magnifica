@@ -524,3 +524,27 @@ def test_panel_efektow_stalych_ma_nazwy_zamiast_id(registry: StaticDataRegistry)
     assert agent["name"] == "Viscount Unlenn" and agent["kind"] == "Agent"
     assert agent["detail"].startswith("Cruiser") and agent["until"] == "this combat round"
     assert hero["owner"] == agent["owner"] != "p1"  # klucz tożsamości gracza, nie surowe id
+
+
+def test_munitions_nie_oferowane_za_pożyczone_kommodity(
+    registry: StaticDataRegistry,
+) -> None:
+    """Munitions Reserves spends 2 trade goods as such: lent commodities alone (Xander) do not
+    pass its condition and are never offered."""
+    from src.core import active_effects
+    from src.core.game_events import Duration
+    from src.core.hooks.factions.keleres import AGENT_GRANT
+
+    state = _state()
+    state.players["p1"].trade_goods = 0
+    state.players["p1"].commodities = 2
+    state.players["p2"].faction = "keleresa"
+    active_effects.add_effect(
+        state, AGENT_GRANT, Duration.GAME, owner="p1",
+        data={"by": "p2", "commodities_as_trade_goods": True},
+    )
+    _round_start(state)
+    assert not any("Munitions" in label for label in _offers(state, "p1"))
+    state.players["p1"].trade_goods = 2  # own trade goods: the card is offered
+    _round_start(state)
+    assert any("Munitions" in label for label in _offers(state, "p1"))

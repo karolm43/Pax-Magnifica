@@ -1192,3 +1192,61 @@ def test_malevolency_is_revealed_even_with_an_empty_fleet_pool(
         and "empty" in note["detail"]
         for note in added
     ), added
+
+
+def test_the_sowing_not_offered_with_lent_commodities_only(
+    registry: StaticDataRegistry,
+) -> None:
+    """The Sowing places the player's trade goods as pieces: lent commodities alone do not pass."""
+    from src.core import active_effects, breakthrough
+    from src.core.game_events import Duration
+    from src.core.hooks.factions.keleres import AGENT_GRANT
+
+    state = _state(registry)
+    state.players["p1"].trade_goods = 0
+    state.players["p1"].commodities = 2
+    state.players["p3"].faction = "keleresa"
+    active_effects.add_effect(
+        state, AGENT_GRANT, Duration.GAME, owner="p1",
+        data={"by": "p3", "commodities_as_trade_goods": True},
+    )
+    breakthrough.unlock_breakthrough(state, registry, "p1")
+    assert not _offers(state, "p1", "The Sowing")
+    owned = _state(registry)
+    owned.players["p1"].trade_goods = 2
+    breakthrough.unlock_breakthrough(owned, registry, "p1")
+    assert _offers(owned, "p1", "The Sowing")
+
+
+def test_malevolency_playable_with_lent_commodities_only(
+    registry: StaticDataRegistry,
+) -> None:
+    """Malevolency's play condition counts the opt-in like its form: p2 pays 1 influence with
+    lent commodities alone (Xander agent of p3) and gives the card to a neighbor."""
+    from src.core import active_effects, promissory_play, spend_scope
+    from src.core.game_events import Duration
+    from src.core.hooks.factions.keleres import AGENT_GRANT
+
+    state = _obsidian(registry)
+    state.players["p2"].private.promissory_notes = [fm.MALEVOLENCY]
+    state.players["p2"].trade_goods = 0
+    state.players["p2"].commodities = 1
+    state.players["p2"].exhausted_planets = ["jord"]
+    state.players["p3"].faction = "keleresa"
+    active_effects.add_effect(
+        state, AGENT_GRANT, Duration.GAME, owner="p2",
+        data={"by": "p3", "commodities_as_trade_goods": True},
+    )
+    state.active_player_id = "p2"
+    state.players["p2"].took_action_this_turn = True
+    state.turn_active_system = "101"  # the end-of-tactical-action window is open
+    rows = {r["note_id"]: r for r in promissory_play.playability(state, registry, "p2")}
+    assert rows[fm.MALEVOLENCY]["playable"] is True, rows[fm.MALEVOLENCY]["reason"]
+    played, implemented = promissory_play.play(
+        state, registry, "p2", fm.MALEVOLENCY,
+        {"player": "p1", "planets": [], "trade_goods": 1,
+         spend_scope.FLAG: spend_scope.YES},
+    )
+    assert implemented
+    assert fm.MALEVOLENCY in played.players["p1"].private.promissory_notes
+    assert played.players["p2"].commodities == 0

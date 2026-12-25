@@ -39,6 +39,8 @@ export type ThundersEdgeView = {
     influence: Record<string, number>;
     tradeGoods: number;
     commodities?: number;
+    /** Value of 1 trade good in a payment (Mirror Computing: 2). */
+    tradeGoodValue?: number;
     specialtyPlanets: string[];
   };
   /** ID silnika gracza → klucz tożsamości z web-data (faction/kolor). */

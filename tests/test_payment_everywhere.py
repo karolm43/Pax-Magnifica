@@ -27,7 +27,9 @@ from src.core import (
     board_graph,
     economy,
     expeditions,
+    leaders,
     payment,
+    relic_cards,
     research_offer,
     rules_hooks,
     spend_forms,
@@ -43,6 +45,7 @@ from src.core.game_events import Duration
 from src.core.game_state import (
     ActiveCombat,
     CombatStep,
+    ControlType,
     GameState,
     InvasionPhase,
     InvasionState,
@@ -58,6 +61,7 @@ from src.core.hooks import (
     frontier_cards,
 )
 from src.core.hooks.factions import empyrean, jolnar, letnev, yin
+from src.core.hooks.factions.keleres import AGENT as KELERES_AGENT
 from src.core.hooks.factions.keleres import AGENT_GRANT
 from src.core.hooks.reactions_combat import _can_pay as reveal_can_pay
 from src.core.hooks.technologies_pax import LIGHT_WAVE_MOVEMENT
@@ -440,7 +444,8 @@ def test_payment_markers_carry_mirror_value(mirror: bool) -> None:
         "industrex": {"p2": {"infantry": 1}, "p1": {"infantry": 1}}
     }
     combat_state.active_combat = ActiveCombat(
-        kind="ground", position="101", attacker="p1", defender="p2", step=CombatStep.ROLL
+        kind="ground", position="101", planet="industrex", attacker="p1", defender="p2",
+        step=CombatStep.ROLL,
     )
     assert _payment_of(yin.indoctrination_inputs(combat_state, REGISTRY, "p1", {}))[
         "tradeGoodValue"
@@ -682,12 +687,6 @@ _MORE_CTX: dict[str, Any] = {
     "puppet": "p2", "researcher": "p2", "draw_count": 1, "gained": ["mr"],
 }
 _WALK_PLANETS = ["industrex", "jord", "lirtaiv", "mellon", "zohbat"]
-# Forms whose payment lent commodities cannot join.
-_NO_LENDING = {
-    "ability:pa": "technology abilities are not wrapped by ``spend_forms`` (as before T-0913)",
-    "relics:titanprototype": "older fault, reported in T-0913: the form offers the raw trade "
-    "goods of each player, also of p1, the default target",
-}
 # Candidates the walk cannot build, by function. None of them asks for a payment.
 _NOT_BUILT = {
     "src.core.hooks.action_cards_economy._tactical_assign":
@@ -703,8 +702,6 @@ _NOT_BUILT = {
 _UNGATED = {
     "units:keleres_flagship": "a toll: the activation itself is blocked (``artemiris_blocks``)",
     "units:keleres_mech": "a toll: the commit itself is blocked (``omniopiares_blocks``)",
-    "promissory_notes:malevolency": "the play condition asks (``_malevolency_condition``)",
-    "technologies:lgf": "older fault, reported in T-0913: the action is offered and then refused",
 }
 # The player chooses how much to spend, so the default pays nothing.
 _FREE_AMOUNT = {"breakthroughs:saarbt"}
@@ -935,8 +932,7 @@ def test_default_answer_of_every_form_passes_the_effect(content_set: str, mirror
                     cost = sum(int(i["payment"]["cost"]) for i in due)
                     values = [int(o["meta"]["value"]) for i in due for o in i["options"]]
                     own = sum(values) + funds[1] * worth
-                    lent = 0 if form.name in _NO_LENDING else funds[2] * worth
-                    if own + lent < cost:
+                    if own + funds[2] * worth < cost:
                         assert number > 0 or form.name in _UNGATED, f"offered unpaid: {where}"
                         assert params not in answers, where
                         continue
@@ -961,7 +957,7 @@ def test_default_answer_of_every_form_passes_the_effect(content_set: str, mirror
                         == now.trade_goods + now.commodities
                     ), where
     for name, funds_used in paid_with.items():
-        wanted = {_PLANETS_ONLY, _GOODS_ONLY} | (set() if name in _NO_LENDING else {_LENT_ONLY})
+        wanted = {_PLANETS_ONLY, _GOODS_ONLY, _LENT_ONLY}
         assert name in _FREE_AMOUNT or wanted <= funds_used, f"{name}: never paid with all funds"
 
 
@@ -1021,6 +1017,256 @@ def test_other_players_payment_carries_their_value() -> None:
     by_key = {i["key"]: i for i in inputs if i.get("payment")}
     assert by_key["planets_p2"]["payment"]["tradeGoodValue"] == 2
     assert by_key["planets_p1"]["payment"]["tradeGoodValue"] == 1
+
+
+# --- T-0916: older payment faults ------------------------------------------------------------
+
+
+def test_expedition_payment_options_carry_the_trade_good_value() -> None:
+    """The expedition window's PaymentOptions carries Mirror Computing's trade good value
+    (the view is built from the active player, like the invasion custodian view)."""
+    from types import SimpleNamespace
+
+    from src.api.routers import thunders_edge
+
+    state = _state(trade_goods=1, mirror=True)
+    ctx: Any = SimpleNamespace(registry=REGISTRY)
+    options = thunders_edge._payment_options(ctx, state)
+    assert getattr(options, "trade_good_value", 1) == 2
+    assert options.model_dump(by_alias=True).get("tradeGoodValue") == 2
+
+
+def test_reveal_prototype_gate_counts_the_doctor_sucaban_discount() -> None:
+    """Reveal Prototype's gate subtracts the Doctor Sucaban discount like the Enigmatic Device
+    gate: 3 ready resources plus 1 removable infantry meet the 4-resource cost."""
+    state = _state(planets=("industrex", "abaddon"), trade_goods=0, mirror=False)
+    state.players["p2"].faction = "jolnar"  # Doctor Sucaban ready (agent default is unlocked)
+    state.systems["101"].planet_units["industrex"] = {"p1": {"infantry": 1}}
+    assert research_offer.potential_discount(state, REGISTRY, "p1") == 1
+    assert reveal_can_pay(state, REGISTRY, "p1") is True  # 3 resources + 1 discount
+    state.systems["101"].planet_units["industrex"] = {}
+    assert reveal_can_pay(state, REGISTRY, "p1") is False  # nothing to remove: 3 < 4
+    state.players["p1"].trade_goods = 1
+    state.players["p1"].technologies = ["mc"]  # 3 + 1 trade good worth 2 = 5 >= 4
+    assert reveal_can_pay(state, REGISTRY, "p1") is True
+
+
+def test_titan_prototype_offers_lent_commodities_to_the_paying_player() -> None:
+    """The form offers each paying player's spendable trade goods (own + lendable commodities
+    in the potential scope), not raw trade goods: p1 owns Xander and has 3 commodities."""
+    state = _state(planets=(), trade_goods=0, commodities=3, mirror=False)
+    state.players["p1"].faction = "keleresa"
+    inputs_fn = rules_hooks.inputs_for("relics:titanprototype")
+    assert inputs_fn is not None
+    inputs = inputs_fn(state, REGISTRY, "p1")
+    assert any(i["key"] == spend_scope.FLAG for i in inputs)
+    block = next(i for i in inputs if i["key"] == "trade_goods_p1")
+    assert block["max"] == 3 and block.get("baseMax") == 0
+
+
+def _titan_inputs(state: GameState) -> list[dict[str, Any]]:
+    inputs_fn = rules_hooks.inputs_for("relics:titanprototype")
+    assert inputs_fn is not None
+    return inputs_fn(state, REGISTRY, "p1")
+
+
+def _titan_placement(inputs: list[dict[str, Any]], pid: str) -> str:
+    placement = next(i for i in inputs if i["key"] == f"placement_{pid}")
+    return next(str(o["value"]) for o in placement["options"] if o["value"] != "none")
+
+
+def _titan_state(
+    *,
+    p1_relic: bool = True,
+    p2_relic: bool = False,
+    p1_faction: str = "sol",
+    p2_faction: str = "sol",
+    p1_goods: int = 0,
+    p1_commodities: int = 0,
+    p2_goods: int = 0,
+    p2_commodities: int = 0,
+    p1_planets: tuple[str, ...] = (),
+    p2_planets: tuple[str, ...] = (),
+    p1_bot: bool = False,
+) -> GameState:
+    state = _state(
+        planets=p1_planets, trade_goods=p1_goods, mirror=False, commodities=p1_commodities,
+    )
+    p1, p2 = state.players["p1"], state.players["p2"]
+    p1.faction, p2.faction = p1_faction, p2_faction
+    p1.relics = ["titanprototype"] if p1_relic else []
+    p2.relics = ["titanprototype"] if p2_relic else []
+    p1.trade_goods, p2.trade_goods = p1_goods, p2_goods
+    p1.commodities, p2.commodities = p1_commodities, p2_commodities
+    if p2_planets:
+        state.systems["103"] = SystemState(
+            position="103", system_id="19",
+            planet_owners={planet: "p2" for planet in p2_planets},
+        )
+    if p1_bot:
+        p1.control_type = ControlType.BOT
+        p1.bot_autonomy = False
+    return state
+
+
+def _titan_structure_placed(state: GameState, placement: str, pid: str) -> bool:
+    _owner, planet, kind = placement.split("|")
+    position = next(p for p, system in state.systems.items() if planet in system.planet_owners)
+    return state.systems[position].planet_units[planet][pid].get(kind, 0) == 1
+
+
+def test_titan_prototype_chosen_player_pays_with_lent_commodities() -> None:
+    """Titan Prototype's payer is the chosen player: p2 (not the user p1) is offered the
+    commodities p2 may spend through p2's Xander, and the effect spends p2's commodities."""
+    state = _titan_state(
+        p2_faction="keleresa", p2_commodities=3, p2_planets=("jord",),
+    )
+    inputs = _titan_inputs(state)
+    toggles = [i for i in inputs if i["key"] == spend_scope.FLAG]
+    assert [t["when"] for t in toggles] == [{"key": "player", "in": ["p2"]}]
+    block = next(i for i in inputs if i["key"] == "trade_goods_p2")
+    assert (block["max"], block["baseMax"]) == (3, 0)
+    assert not next(i for i in inputs if i["key"] == "trade_goods_p1").get("baseMax")
+    placement = _titan_placement(inputs, "p2")
+    played, implemented = relic_cards.play_relic(
+        state, REGISTRY, "p1", "titanprototype",
+        {
+            "player": "p2", "placement_p2": placement, "planets_p2": [],
+            "trade_goods_p2": 3, spend_scope.FLAG: spend_scope.YES,
+        },
+    )
+    assert implemented
+    assert _titan_structure_placed(played, placement, "p2")
+    assert played.players["p2"].commodities == 0
+    assert played.players["p2"].trade_goods == 0
+    assert played.players["p2"].leader_states.get(KELERES_AGENT) == leaders.EXHAUSTED
+    assert played.players["p1"].exhausted_relics == ["titanprototype"]
+
+
+def test_titan_prototype_users_commodities_do_not_pay_for_another_player() -> None:
+    """The user's commodities are not offered for a different chosen payer: p1 has Xander and
+    3 commodities, p2 has neither. p2's payment cannot use them, while p2's own planet can pay
+    (p1's commodities stay untouched)."""
+    state = _titan_state(
+        p1_faction="keleresa", p1_commodities=3,
+        p2_goods=0, p2_commodities=0, p2_planets=("jord",),
+    )
+    inputs = _titan_inputs(state)
+    toggles = [i for i in inputs if i["key"] == spend_scope.FLAG]
+    assert [t["when"] for t in toggles] == [{"key": "player", "in": ["p1"]}]
+    block = next(i for i in inputs if i["key"] == "trade_goods_p2")
+    assert block["max"] == 0 and "baseMax" not in block
+    placement = _titan_placement(inputs, "p2")
+    with pytest.raises(ValueError):
+        relic_cards.play_relic(
+            state, REGISTRY, "p1", "titanprototype",
+            {
+                "player": "p2", "placement_p2": placement, "planets_p2": [],
+                "trade_goods_p2": 3, spend_scope.FLAG: spend_scope.YES,
+            },
+        )
+    played, _ = relic_cards.play_relic(
+        state, REGISTRY, "p1", "titanprototype",
+        {
+            "player": "p2", "placement_p2": placement, "planets_p2": ["jord"],
+            "trade_goods_p2": 0,
+        },
+    )
+    assert _titan_structure_placed(played, placement, "p2")
+    assert played.players["p2"].exhausted_planets == ["jord"]
+    assert played.players["p1"].commodities == 3
+
+
+def test_titan_prototype_chosen_player_pays_with_trade_goods_only() -> None:
+    """The chosen payer p2 pays 3 resources with 3 trade goods as such, no toggle needed."""
+    state = _titan_state(p2_goods=3, p2_planets=("jord",))
+    inputs = _titan_inputs(state)
+    assert not [i for i in inputs if i["key"] == spend_scope.FLAG]
+    placement = _titan_placement(inputs, "p2")
+    played, _ = relic_cards.play_relic(
+        state, REGISTRY, "p1", "titanprototype",
+        {
+            "player": "p2", "placement_p2": placement, "planets_p2": [],
+            "trade_goods_p2": 3,
+        },
+    )
+    assert _titan_structure_placed(played, placement, "p2")
+    assert played.players["p2"].trade_goods == 0
+    assert played.players["p1"].trade_goods == 0
+
+
+def test_titan_prototype_user_pays_for_itself_with_lent_commodities() -> None:
+    """The user p1 choosing themselves as the offered player pays with p1's own Xander
+    commodities (end to end through the effect)."""
+    state = _titan_state(
+        p1_faction="keleresa", p1_commodities=3, p1_planets=("industrex",),
+    )
+    inputs = _titan_inputs(state)
+    toggles = [i for i in inputs if i["key"] == spend_scope.FLAG]
+    assert [t["when"] for t in toggles] == [{"key": "player", "in": ["p1"]}]
+    block = next(i for i in inputs if i["key"] == "trade_goods_p1")
+    assert (block["max"], block["baseMax"]) == (3, 0)
+    placement = _titan_placement(inputs, "p1")
+    played, _ = relic_cards.play_relic(
+        state, REGISTRY, "p1", "titanprototype",
+        {
+            "player": "p1", "placement_p1": placement, "planets_p1": [],
+            "trade_goods_p1": 3, spend_scope.FLAG: spend_scope.YES,
+        },
+    )
+    assert _titan_structure_placed(played, placement, "p1")
+    assert played.players["p1"].commodities == 0
+    assert played.players["p1"].leader_states.get(KELERES_AGENT) == leaders.EXHAUSTED
+
+
+def test_titan_prototype_copied_by_ssruu_pays_for_the_chosen_player() -> None:
+    """Ssruu copies another player's JR-XS455-O: the Yssaril user plays it, chooses p2 to receive
+    it, p2 pays with p2's lent commodities, Ssruu is exhausted (not p2's relic)."""
+    state = _titan_state(
+        p1_relic=False, p1_faction="yssaril",
+        p2_relic=True, p2_faction="keleresa", p2_commodities=3, p2_planets=("jord",),
+    )
+    placement = _titan_placement(_titan_inputs(state), "p2")
+    played, implemented = relic_cards.play_relic(
+        state, REGISTRY, "p1", "titanprototype",
+        {
+            "player": "p2", "placement_p2": placement, "planets_p2": [],
+            "trade_goods_p2": 3, spend_scope.FLAG: spend_scope.YES,
+        },
+    )
+    assert implemented
+    assert _titan_structure_placed(played, placement, "p2")
+    assert played.players["p2"].commodities == 0
+    assert played.players["p1"].leader_states.get("yssarilagent") == leaders.EXHAUSTED
+    assert played.players["p2"].relics == ["titanprototype"]
+    assert played.players["p2"].exhausted_relics == []
+    assert played.players["p1"].exhausted_relics == []
+
+
+def test_titan_prototype_bot_user_offers_the_chosen_human_payers_commodities() -> None:
+    """When the user p1 is a passive bot (never opts in itself) and the chosen payer p2 is a
+    human with Xander commodities, the toggle is p2's and the effect pays p2's commodities."""
+    state = _titan_state(
+        p1_faction="keleresa", p1_commodities=3, p1_bot=True,
+        p2_faction="keleresa", p2_commodities=3, p2_planets=("jord",),
+    )
+    inputs = _titan_inputs(state)
+    toggles = [i for i in inputs if i["key"] == spend_scope.FLAG]
+    assert [t["when"] for t in toggles] == [{"key": "player", "in": ["p2"]}]
+    block = next(i for i in inputs if i["key"] == "trade_goods_p2")
+    assert (block["max"], block["baseMax"]) == (3, 0)
+    placement = _titan_placement(inputs, "p2")
+    played, _ = relic_cards.play_relic(
+        state, REGISTRY, "p1", "titanprototype",
+        {
+            "player": "p2", "placement_p2": placement, "planets_p2": [],
+            "trade_goods_p2": 3, spend_scope.FLAG: spend_scope.YES,
+        },
+    )
+    assert _titan_structure_placed(played, placement, "p2")
+    assert played.players["p2"].commodities == 0
+    assert played.players["p2"].leader_states.get(KELERES_AGENT) == leaders.EXHAUSTED
+    assert played.players["p1"].commodities == 3
 
 
 def test_bot_declines_an_offer_it_cannot_pay_for() -> None:
