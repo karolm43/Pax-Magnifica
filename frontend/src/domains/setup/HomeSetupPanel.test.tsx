@@ -36,7 +36,13 @@ const HOME: GameSetupHome = {
   ready: false,
 };
 
-function Harness({ home = HOME }: { home?: GameSetupHome }) {
+function Harness({
+  home = HOME,
+  spaceCounts,
+}: {
+  home?: GameSetupHome;
+  spaceCounts?: Record<string, number>;
+}) {
   const [draft, setDraft] = useState<HomeDraft>(() => homeDraftFrom(home));
   return (
     <HomeSetupPanel
@@ -45,6 +51,7 @@ function Harness({ home = HOME }: { home?: GameSetupHome }) {
       onChange={setDraft}
       faction="sol"
       color="red"
+      spaceCounts={spaceCounts}
     />
   );
 }
@@ -145,6 +152,22 @@ describe("HomeSetupPanel", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(
       "Jord can hold at most 3 PDS.",
     );
+  });
+
+  it("puts the starting fleet count beside each ship in space, and nothing when unknown (T-0924)", () => {
+    const { unmount } = render(
+      <Harness spaceCounts={{ carrier: 2, cruiser: 1, fighter: 2 }} />,
+    );
+    let ships = within(screen.getByRole("list", { name: "Ships in space" }));
+    expect(ships.getByText("2 Carrier")).toBeInTheDocument();
+    expect(ships.getByText("2 Fighter")).toBeInTheDocument();
+    unmount();
+
+    // No fleet data for a type (or no faction data at all): the type alone, no invented number.
+    render(<Harness spaceCounts={{ carrier: 2 }} />);
+    ships = within(screen.getByRole("list", { name: "Ships in space" }));
+    expect(ships.getByText("2 Carrier")).toBeInTheDocument();
+    expect(ships.getByText("Fighter")).toBeInTheDocument();
   });
 
   it("validates structure limits and starting technologies in the pure draft check", () => {

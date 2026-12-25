@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { Box } from "@/ds";
 import BootOpening from "./home/BootOpening";
+import { preloadGameScreen } from "./StartScreen.preload";
 import { useFactions } from "@/api/useNewGame";
 import SetupWizard from "@/domains/setup/SetupWizard";
 import { SettingsModal } from "@/domains/settings/components/SettingsModal";
@@ -44,9 +45,6 @@ import { useTrainingGameStore } from "@/domains/setup/trainingGameStore";
 /** Start screens from the title to the table; a later one waits "ahead" of the camera. */
 const VIEWS = ["menu", "lobbies", "creator", "setup"] as const;
 type View = (typeof VIEWS)[number];
-
-/** Just after the "warp jump" (StartScreen.module.css), so loading does not stutter it. */
-const TABLE_PRELOAD_MS = 1200;
 
 /**
  * Start screen of Custodian Engine: main menu -> Play (lobby browser) -> lobby and setup wizard.
@@ -407,14 +405,13 @@ export default function StartScreen() {
   }, [joined, lobby.isError, lobbyStatus, view]);
 
   // The table (map, panels, 3D dice) is a separate lazy chunk and the route changes only once it
-  // has loaded. Fetch it while the players are still in the lobby, after the view transition, so
-  // the intro leads straight into the game. A failed preload is harmless: the route retries.
+  // has loaded. Fetch it while the players are still in the lobby, once the room's own pictures
+  // are on screen (T-0924; bounded by the same short fallback), so the intro leads straight into
+  // the game. A failed preload is harmless: the route retries. A view change cancels the wait.
+  const setupView = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (view !== "setup") return;
-    const timer = window.setTimeout(() => {
-      void import("./GameMapPage").catch(() => undefined);
-    }, TABLE_PRELOAD_MS);
-    return () => window.clearTimeout(timer);
+    return preloadGameScreen(setupView.current);
   }, [view]);
 
   const screenClass = (screen: View) => {
@@ -513,6 +510,7 @@ export default function StartScreen() {
 
         {/* ── Lobby and new game setup (Setup_Wizard) ────────────────────── */}
         <div
+          ref={setupView}
           className={`${styles.setupScreen} ${styles.setupScreenStage} ${styles.screen} ${screenClass("setup")}`}
           aria-hidden={view !== "setup"}
           inert={view !== "setup"}

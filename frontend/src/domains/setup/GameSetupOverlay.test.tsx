@@ -19,6 +19,7 @@ const state = vi.hoisted(() => ({
   playerId: null as string | null,
   host: false,
   skipPhases: false,
+  startingUnits: [] as { base_type: string; count: number; placement: string }[],
 }));
 
 vi.mock("@/api/useGameState", () => ({
@@ -38,6 +39,11 @@ vi.mock("@/state/useGameContext", () => ({
   useGameData: () => ({
     playerData: [],
     objectives: { stage1Objectives: state.objectives },
+  }),
+}));
+vi.mock("@/api/useNewGame", () => ({
+  useFaction: (id: string | null) => ({
+    data: id ? { id, starting_units: state.startingUnits } : undefined,
   }),
 }));
 vi.mock("@/domains/network/useNetworkMe", () => ({
@@ -135,9 +141,29 @@ beforeEach(() => {
   state.playerId = null;
   state.host = false;
   state.skipPhases = false;
+  state.startingUnits = [];
 });
 
 describe("GameSetupOverlay", () => {
+  it("shows the ships in space with counts from the faction's starting fleet (T-0924)", () => {
+    state.startingUnits = [
+      { base_type: "carrier", count: 2, placement: "SPACE" },
+      { base_type: "cruiser", count: 1, placement: "SPACE" },
+      { base_type: "fighter", count: 2, placement: "SPACE" },
+      { base_type: "infantry", count: 4, placement: "PLANET" },
+    ];
+    state.setup = setupState({
+      home: home({ spaceOnly: ["carrier", "cruiser", "fighter"] }),
+    });
+    renderOverlay();
+    passGate("Alice");
+
+    const ships = within(screen.getByRole("list", { name: "Ships in space" }));
+    expect(ships.getByText("2 Carrier")).toBeVisible();
+    expect(ships.getByText("1 Cruiser")).toBeVisible();
+    expect(ships.getByText("2 Fighter")).toBeVisible();
+  });
+
   it("under StrictMode sends no setup request on mount and exactly one of each on Ready", async () => {
     render(
       <StrictMode>

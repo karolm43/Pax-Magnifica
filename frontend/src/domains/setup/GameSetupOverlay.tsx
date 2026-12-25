@@ -15,8 +15,9 @@
 // The window cannot be dismissed: setup must finish before the strategy phase starts.
 // "Skip setup (random)" is a host shortcut only with the "Skip buttons" testing setting.
 
-import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
+import { useFaction } from "@/api/useNewGame";
 import { FullscreenWindow, buttonClass } from "@/ds";
 import { useLocation, useParams } from "react-router-dom";
 import { DEFAULT_GAME_ID } from "@/config";
@@ -34,6 +35,7 @@ import { useNetworkMe } from "@/domains/network/useNetworkMe";
 import { useSettingsStore } from "@/state/appStore";
 import { usePortrait } from "./FactionBackdrop";
 import { HomeSetupPanel, homeDraftFrom, validateHomeDraft, type HomeDraft } from "./HomeSetupPanel";
+import { fleetCountsByType } from "./fleetUnits";
 import styles from "./GameSetupOverlay.module.css";
 
 /** How many Stage I objectives the engine reveals at the end of setup (`REVEALED_AT_SETUP`). */
@@ -131,6 +133,13 @@ export function GameSetupOverlay() {
   const subjectId = isNetwork ? mySeat : singleScreenSubjectId;
   const subject = players.find((p) => p.id === subjectId);
   const home = setup?.home ?? null;
+  // The home block lists the space unit types only; their counts come from the
+  // faction's starting fleet (`/factions`, shared cache), never hardcoded (T-0924).
+  const { data: factionInfo } = useFaction(subject?.faction ?? null);
+  const spaceCounts = useMemo(
+    () => fleetCountsByType(factionInfo?.starting_units),
+    [factionInfo],
+  );
   const picked = pickedState?.for === subjectId ? pickedState.id : null;
 
   if (home && subjectId && draft.for !== subjectId) {
@@ -309,6 +318,8 @@ export function GameSetupOverlay() {
                 onChange={(next) => setDraft({ for: subjectId, ...next })}
                 faction={subject?.faction ?? null}
                 color={subject?.color ?? null}
+                spaceCounts={spaceCounts}
+                factionUnits={factionInfo?.units}
                 disabled={alreadyReady || busy}
               />
               <section

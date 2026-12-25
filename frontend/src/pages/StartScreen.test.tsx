@@ -7,8 +7,10 @@
  * `leaveLobby`, so this test pins StartScreen's routing, not the wizard.
  */
 import { StrictMode } from "react";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import {
   BrowserRouter,
   MemoryRouter,
@@ -32,15 +34,44 @@ import { LOBBY_KEY, SAVES_KEY } from "@/domains/network/useLobby";
 import { usePersistentGameTabs } from "@/domains/tabs/hooks/usePersistentGameTabs";
 import Logo from "@/shared/ui/Logo";
 
-vi.mock("@/domains/setup/SetupWizard", () => ({
-  default: ({ onExit, live }: { onExit: () => void; live: boolean }) => (
-    <button type="button" data-live={live} onClick={onExit}>
-      Exit setup stub
-    </button>
-  ),
-}));
+vi.mock("@/domains/setup/SetupWizard", async () => {
+  const { useNavigate } = await import("react-router-dom");
+  function SetupWizardStub({
+    onExit,
+    live,
+  }: {
+    onExit: () => void;
+    live: boolean;
+  }) {
+    const navigate = useNavigate();
+    return (
+      <>
+        <button type="button" data-live={live} onClick={onExit}>
+          Exit setup stub
+        </button>
+        <button type="button" onClick={() => navigate("/game")}>
+          Start game stub
+        </button>
+      </>
+    );
+  }
+  return { default: SetupWizardStub };
+});
 
 vi.mock("@/shared/audio/MenuMusic", () => ({ MenuMusic: () => null }));
+
+// The game-screen preload (T-0924) is pinned by StartScreen.preload.test; here we
+// only check that the room starts it and cancels it, with the room element itself.
+const preload = vi.hoisted(() => ({
+  calls: [] as { root: Element | null }[],
+  cancel: vi.fn(),
+}));
+vi.mock("./StartScreen.preload", () => ({
+  preloadGameScreen: (root: Element | null) => {
+    preload.calls.push({ root });
+    return preload.cancel;
+  },
+}));
 
 // The boot intro gates its children behind a timed sequence; it is not what
 // this test pins.
@@ -193,12 +224,84 @@ beforeEach(() => {
   sessionStorage.clear();
   clearAllTableSeatTokens();
   setCurrentTableId("t1");
+  preload.calls.length = 0;
+  preload.cancel.mockClear();
 });
 
 afterEach(() => {
   vi.unstubAllGlobals();
   setCurrentTableId(null);
   sessionStorage.clear();
+});
+
+describe("StartScreen game preload (T-0924)", () => {
+  it("starts once for the setup room and is cancelled when the screen unmounts", async () => {
+    stubFetch(waitingLobby);
+    renderStart(publicMember);
+    expect(await screen.findByText("Exit setup stub")).toBeTruthy();
+    expect(preload.calls).toHaveLength(1);
+    const { root } = preload.calls[0];
+    expect(root).toBeInstanceOf(HTMLElement);
+    expect(root).toContainElement(screen.getByText("Exit setup stub"));
+    cleanup();
+    expect(preload.cancel).toHaveBeenCalled();
+  });
+
+  it("StrictMode's two effects cancel the first run and keep the second", async () => {
+    stubFetch(waitingLobby);
+    renderStart(publicMember, { strict: true });
+    expect(await screen.findByText("Exit setup stub")).toBeTruthy();
+    expect(preload.calls).toHaveLength(2);
+    expect(preload.cancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("stays quiet on the main menu", async () => {
+    setCurrentTableId(null);
+    stubFetch(waitingLobby);
+    renderStart({
+      network: false,
+      authenticated: true,
+      player_id: null,
+      host: true,
+      public: false,
+    });
+    expect(await screen.findByRole("button", { name: "Play" })).toBeTruthy();
+    await act(() => Promise.resolve());
+    expect(preload.calls).toHaveLength(0);
+  });
+
+  it("Start game pressed before the preload opens the game without waiting for it", async () => {
+    stubFetch(waitingLobby);
+    renderStart(publicMember);
+    expect(await screen.findByText("Exit setup stub")).toBeTruthy();
+    // The mocked preload never resolves; the room's Start game still navigates.
+    expect(preload.calls).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Start game stub" }));
+    expect(await screen.findByRole("heading", { name: "Game table home" })).toBeVisible();
+    expect(preload.cancel).toHaveBeenCalled();
+  });
+});
+
+describe("StartScreen layout CSS (T-0924)", () => {
+  const css = readFileSync(resolve(__dirname, "StartScreen.module.css"), "utf8");
+  const lobbyCss = readFileSync(
+    resolve(__dirname, "../domains/setup/room/LobbyRoom.module.css"),
+    "utf8",
+  );
+  const rule = (source: string, selector: string) =>
+    source.match(new RegExp(`\\${selector}\\s*{([^}]*)}`))?.[1] ?? "";
+
+  it("clips the zoomed start screen without making it a scroll container; the creator and the room keep their own scrollers", () => {
+    // The start screen itself must not scroll (focus jump on the scaled screen).
+    expect(rule(css, ".root")).toContain("overflow: clip");
+    expect(rule(css, ".root")).not.toContain("overflow: hidden");
+    // `.setupScreen` scrolls the creator / lobby browser; the room is a stage that
+    // overrides it with hidden and scrolls inside its own seat list.
+    expect(rule(css, ".setupScreen")).toContain("overflow-y: auto");
+    expect(rule(css, ".setupScreenStage")).toContain("overflow: hidden");
+    expect(rule(lobbyCss, ".stage")).toContain("overflow: clip");
+    expect(rule(lobbyCss, ".seatList")).toContain("overflow-y: auto");
+  });
 });
 
 describe("StartScreen leaveLobby", () => {
