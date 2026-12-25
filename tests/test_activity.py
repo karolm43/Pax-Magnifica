@@ -4656,3 +4656,23 @@ def test_face_down_note_id_never_reaches_a_rivals_feed() -> None:
     full = entries[0]
     assert full is not None
     assert [(f.value, f.via) for f in full.facts if f.type == "promissory_traded"] == [(None, None)]
+
+
+def test_the_reveal_of_the_speaker_is_an_entry_of_its_own(registry: StaticDataRegistry) -> None:
+    """T-0944: "<speaker> revealed <objective>"; the last "Done scoring" names no objective."""
+    from src.core import status_phase
+    from tests import test_status_phase as status_t
+
+    scoring = status_t._enter_status(status_t._state(registry))
+    for pid in ("p1", "p2"):
+        scoring = status_phase.finish_scoring(scoring, registry, pid)
+    waiting = status_phase.finish_scoring(scoring, registry, "p3")
+    done = derive_activity("status:finish-scoring", scoring, waiting)
+    hidden = waiting.objectives.stage1_deck[0]
+    assert done is not None and hidden not in done.model_dump_json()
+
+    after = status_phase.reveal(waiting, registry, "p2")
+    entry = derive_activity("status:reveal", waiting, after)
+    assert entry is not None
+    assert (entry.action, entry.actor_id, entry.subject) == ("objective.reveal", "p2", hidden)
+    assert [f.value for f in entry.facts if f.type == "objective_revealed"] == [hidden]

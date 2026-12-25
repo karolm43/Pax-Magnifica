@@ -9,6 +9,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CoachSection } from "./CoachSection";
 import { useTutorialStore } from "./tutorialStore";
+import { useRevealScreen } from "@/state/revealScreen";
 
 const mocks = vi.hoisted(() => ({
   gameState: null as unknown,
@@ -163,5 +164,24 @@ describe("useCoachContext end reason reaches the coach hint (PT-19)", () => {
     };
     renderCoach();
     expect(screen.getByText("Players are using or declining their end-of-turn effects.")).toBeInTheDocument();
+  });
+});
+
+describe("useCoachContext follows the open objective of this screen (T-0944)", () => {
+  afterEach(() => act(() => useRevealScreen.setState({ cardOpen: false })));
+
+  it.each([
+    ["status.scoring", { step: "REDISTRIBUTE" }, "Status phase: command tokens"],
+    ["strategy", null, null], // the table has moved on, the card is still open here
+  ])("in %s it says Continue first, then the step of the table", (phase, status, after) => {
+    heldEndWindowGame();
+    mocks.gameState = { ...(mocks.gameState as object), phase, status, pendingWindow: null, canAdvancePhase: true };
+    act(() => useRevealScreen.setState({ cardOpen: true }));
+    renderCoach();
+    expect(screen.getByText(/then press Continue/)).toBeInTheDocument();
+    mocks.gameState = { ...(mocks.gameState as object), canAdvancePhase: false };
+    act(() => useRevealScreen.setState({ cardOpen: false }));
+    expect(screen.queryByText(/then press Continue/)).toBeNull();
+    if (after) expect(screen.getByText(after)).toBeInTheDocument();
   });
 });

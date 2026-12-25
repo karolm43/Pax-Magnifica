@@ -24,6 +24,7 @@ _CORE_ROUND = {
     "turn_pass",
     "tactical_end",
     "status_finish_scoring",
+    "status_reveal",
     "status_redistribute",
 }
 # ``phase_next`` is gone since T-0276 (legal.py never emits it; the phase advances by itself).

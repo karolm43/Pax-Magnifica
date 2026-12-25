@@ -99,6 +99,7 @@ HTTP: dict[str, tuple[str, Callable[[Any], Body]]] = {
         lambda a: {"faction": a.player_id, "remove": _losses(a.remove)},
     ),
     "status_finish_scoring": ("/status/finish-scoring", _pid),
+    "status_reveal": ("/status/reveal", _pid),
     "status_redistribute": (
         "/status/redistribute",
         lambda a: {

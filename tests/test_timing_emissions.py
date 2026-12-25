@@ -165,6 +165,17 @@ def test_faction_in_play_fires_for_every_seated_faction_at_setup(
     ]
 
 
+def test_step_two_begins_when_scoring_ends_not_with_the_reveal(
+    registry: StaticDataRegistry, fired: Fired
+) -> None:
+    """Effects "after the Score Objectives step" keep their moment (T-0944)."""
+    state = status_t._waiting(registry)
+    names = [status_phase.STATUS_STEP_NAMES[n] for n in range(1, 6)]
+    assert [c["step"] for c in _of(fired, GameEvent.STATUS_STEP)] == names[:2]
+    status_phase.reveal(state, registry, "p2")
+    assert [c["step"] for c in _of(fired, GameEvent.STATUS_STEP)] == names
+
+
 def test_status_steps_and_strategy_cards_returned(
     registry: StaticDataRegistry, fired: Fired
 ) -> None:

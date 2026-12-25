@@ -56,7 +56,7 @@ async def post_finish_scoring(
     actor: ActorId,
     request: TurnActionRequest | None = None, ctx: AppContext = Depends(get_ctx)
 ) -> StateEnvelope:
-    """Gracz kończy krok 1; ostatni uruchamia kroki 2–4 i przechodzi do kroku 5."""
+    """Gracz kończy krok 1; po ostatnim krok 2 czeka na mówcę (``/status/reveal``)."""
     actor_rules.check(
         ctx.service.current_state(),
         actor,
@@ -72,6 +72,24 @@ async def post_finish_scoring(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return await commit_state(ctx, new_state, "status:finish-scoring")
+
+
+@router.post("/reveal", response_model=StateEnvelope)
+async def post_reveal(
+    actor: ActorId,
+    request: TurnActionRequest | None = None, ctx: AppContext = Depends(get_ctx)
+) -> StateEnvelope:
+    """The speaker reveals the next public objective (step 2); steps 3-5 follow."""
+    state = ctx.service.current_state()
+    claimed = request.player_id if request is not None else None
+    actor_rules.check(state, actor, claimed, actor_rules.speaker, "Reveal objective")
+    try:
+        new_state = status_phase.reveal(
+            state, ctx.registry, claimed or status_phase.revealer(state) or ""
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return await commit_state(ctx, new_state, "status:reveal")
 
 
 @router.post("/redistribute", response_model=StateEnvelope)

@@ -126,8 +126,7 @@ def test_neuraloop_purging_the_tyrant_card_removes_the_ship(
         _give_relic(flow, TYRANT_RELIC)
         flow.to_status()
         # Step 2 of the status phase reveals the next public objective: Neuraloop's window.
-        flow.post("/status/finish-scoring", {"player_id": flow.me}, ok=False)
-        flow.post("/status/finish-scoring", {"player_id": flow.other}, ok=False)
+        flow.finish_scoring()
         offer = flow.offer("Neuraloop", flow.me)
         offered = [option["value"] for option in offer["inputs"][0]["options"]]
         assert f"relic:{TYRANT_RELIC}" in offered
@@ -262,8 +261,7 @@ def test_obsidian_leaving_play_asks_for_one_unscored_secret(
         _give_relic(flow, "obsidian")
         points = flow.state()["players"][flow.me]["victory_points"]
         flow.to_status()
-        flow.post("/status/finish-scoring", {"player_id": flow.me}, ok=False)
-        flow.post("/status/finish-scoring", {"player_id": flow.other}, ok=False)
+        flow.finish_scoring()
         flow.accept("Neuraloop", {"relic": "relic:obsidian"})
         assert flow.has_offer("The Obsidian", flow.me), flow.offers()
         flow.accept("The Obsidian", {"objective": ids[0]})
@@ -1130,8 +1128,10 @@ def test_minister_policy_deals_the_status_phase_action_cards(
         order = flow.state()["seating_order"]
         for pid in order:
             flow.post("/status/finish-scoring", {"player_id": pid})
+        speaker = {"player_id": flow.state()["speaker_id"]}
+        flow.post("/status/reveal", speaker)
         state = flow.state()
-        assert state["status"]["step"] == "SCORE_OBJECTIVES"  # steps 4-5 wait for the deal
+        assert state["status"]["step"] == "REVEAL_OBJECTIVE"  # steps 4-5 wait for the deal
         offers = flow.client.get("/offers", params={"player_id": flow.me}).json()["offers"]
         assert [offer["label"] for offer in offers] == [
             "Minister of Policy: deal the action cards"
@@ -1141,11 +1141,13 @@ def test_minister_policy_deals_the_status_phase_action_cards(
             "/offers", params={"player_id": flow.other}
         ).json()["offers"]
         assert other_offers == []
-        # A repeated finish-scoring during the pause must be refused and change nothing.
+        # A repeated reveal or finish-scoring during the pause is refused and changes nothing.
         revealed = len(state["objectives"]["revealed"])
         again = flow.post("/status/finish-scoring", {"player_id": order[-1]}, ok=False)
         assert again.status_code == 422, again.text
-        assert "already finished scoring" in again.text
+        again = flow.post("/status/reveal", speaker, ok=False)
+        assert again.status_code == 422, again.text
+        assert "already revealed" in again.text
         unchanged = flow.state()
         assert len(unchanged["objectives"]["revealed"]) == revealed
         assert len(unchanged["pending_offers"]) == len(state["pending_offers"]) == 1
@@ -1176,6 +1178,30 @@ def test_minister_policy_deals_the_status_phase_action_cards(
         assert all(f.get("delta") for f in dealt), dealt  # counts, never card ids
     finally:
         flow.close()
+
+
+def test_skip_phase_gets_past_the_reveal_and_the_deal_of_minister_policy(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """T-0944: the host's "Skip phase" passes the face-down objective and the waiting deal."""
+    flow = Flow(pax_registry, "sol", other="arborec", pax=True)
+    try:
+        flow.to_status()
+        cards = sorted(pax_registry.catalog.all(ComponentCategory.ACTION_CARD))[:3]
+        _seed_policy_deal(flow, cards)
+        for pid in flow.state()["seating_order"]:
+            flow.post("/status/finish-scoring", {"player_id": pid})
+        before = flow.state()
+        assert before["status"]["step"] == "REVEAL_OBJECTIVE"
+        flow.post("/phase/skip")
+        after = flow.state()
+        assert after["phase"] != "STATUS"
+        assert after["objectives"]["revealed"] == [
+            *before["objectives"]["revealed"], before["objectives"]["stage1_deck"][0],
+        ]
+    finally:
+        flow.close()
+
 
 # =========================================================================================
 # Agenda-phase API flows (T-0198 review): Minister of Antiquities via Incentive Program,

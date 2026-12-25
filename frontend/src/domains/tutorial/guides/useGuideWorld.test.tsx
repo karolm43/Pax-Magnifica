@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CART_ATTR } from "../domSignals";
 import type { CoachContext } from "../coachHint";
+import { useRevealScreen } from "@/state/revealScreen";
 import { unitsOnBoard, trackProduction, useGuideWorld } from "./useGuideWorld";
 
 /** The game and the coach as the production step of the viewer's own turn. */
@@ -180,6 +181,18 @@ describe("useGuideWorld - the wiring of the phase guides", () => {
     document.body.querySelectorAll("[data-tour-outcome], [data-tour-picked], [data-tour-given], [data-tutorial-id]").forEach((n) => n.remove());
     holdData = null;
     explorationView = null;
+  });
+
+  it("stays with the open objective until this screen closes it (T-0944)", async () => {
+    gameState = {
+      activeTurnPlayer: "blue",
+      status: { step: "REDISTRIBUTE", scoredPublic: [], scoredSecret: [], done: [], publicOptions: {}, secretOptions: {} },
+    };
+    useRevealScreen.setState({ cardOpen: true });
+    const { result } = renderHook(() => useGuideWorld(), { wrapper });
+    expect(result.current.statusStep).toBe("READ_OBJECTIVE");
+    act(() => useRevealScreen.setState({ cardOpen: false }));
+    await waitFor(() => expect(result.current.statusStep).toBe("REDISTRIBUTE"));
   });
 
   it("reads the status steps and what the viewer can do in them", async () => {

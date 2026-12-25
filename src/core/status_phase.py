@@ -4,8 +4,8 @@ Kroki LRR i ich realizacja:
 
 1. Score Objectives — INTERAKCJA: gracze po kolei (initiative order) zdobywają do jednego
    celu publicznego i jednego tajnego (``score_objective`` / ``finish_scoring``).
-2. Reveal Public Objective — AUTOMAT po kroku 1: mówca odkrywa następny cel; gdy nie ma
-   zakrytych celów, gra kończy się (zwycięzca: najwięcej VP, remis → inicjatywa).
+2. Reveal Public Objective — the SPEAKER reveals the next objective (``reveal``, T-0944); gdy
+   nie ma zakrytych celów, gra kończy się (zwycięzca: najwięcej VP, remis → inicjatywa).
 3. Draw Action Cards — AUTOMAT: każdy dobiera jedną kartę akcji (przy braku kart: najpierw
    gracze o NAJNIŻSZYM priorytecie, potem przetasowanie talii odrzuconych).
 4. Remove Command Tokens — AUTOMAT: żetony z planszy wracają do rezerwy (``cc_reinf``).
@@ -68,6 +68,10 @@ SCORE_RELIC_INSTEAD = "objectives.relic_instead_of_score"
 # as an internal mandatory decision. An answer pauses steps 4-5 until the card calls
 # ``finish_after_action_card_deal``. The name lives here, next to its reader, like the point above.
 ACTION_CARD_DEAL = "status:action_card_deal"
+
+# Where steps 2-3 stand. A save older than T-0944 waits for the action card deal in
+# ``SCORE_OBJECTIVES``.
+_BEFORE_TOKENS = (StatusStep.SCORE_OBJECTIVES, StatusStep.REVEAL_OBJECTIVE)
 
 
 # --- Dostęp / walidacja -------------------------------------------------------------------
@@ -261,7 +265,8 @@ def relic_instead_of_score(
 def finish_scoring(
     state: GameState, registry: StaticDataRegistry, player_id: str | None = None
 ) -> GameState:
-    """Gracz kończy krok 1 (punktował albo pasuje); ostatni uruchamia kroki 2–4 i początek 5.
+    """Gracz kończy krok 1 (punktował albo pasuje); after the last one step 2 waits for the
+    speaker (``reveal``) or the game ends.
 
     Raises:
         ValueError: Przy złym kroku albo gdy ``player_id`` nie jest graczem, którego kolej.
@@ -273,8 +278,7 @@ def finish_scoring(
     if player_id is not None and player_id != current:
         raise ValueError(f"It is not {player_id}'s turn (active: {current}).")
     if current in status.done:
-        # The last scorer already finished and steps 2-5 ran (or the action-card deal waits for
-        # its owner). A repeated POST must not reveal another objective or stack a second deal.
+        # A save older than T-0944: the action-card deal waits for its owner in this step.
         raise ValueError("You have already finished scoring.")
     _require_start_of_status_resolved(state)
     new_state = state.clone()
@@ -285,14 +289,14 @@ def finish_scoring(
     if remaining:
         new_state.active_player_id = remaining[0]
         return new_state
-    return _after_scoring(new_state, registry)
+    return _after_scoring(new_state)
 
 
-# --- Kroki 2–4 i początek 5 (automaty po punktowaniu) ---------------------------------------
+# --- Krok 2 (mówca), kroki 3–4 i początek 5 (automaty) ---------------------------------------
 
 
-def _after_scoring(state: GameState, registry: StaticDataRegistry) -> GameState:
-    """Kroki 2, 3, 4 i część 5: odkrycie celu, karty akcji, zebranie żetonów, +2 żetony."""
+def _after_scoring(state: GameState) -> GameState:
+    """Step 2 begins: the game ends, or the next objective waits face down for the speaker."""
     order = _initiative(state)
     chronicle.snapshot_round(state)
 
@@ -309,18 +313,63 @@ def _after_scoring(state: GameState, registry: StaticDataRegistry) -> GameState:
         state.status.step = StatusStep.COMPLETE
         return state
 
-    # Krok 2 — odkrycie celu przez mówcę (albo koniec gry).
     announce_step(state, 2)
-    state, revealed = objectives.reveal_next_public(state)
     assert state.status is not None
     status = state.status
-    if revealed is None:
+    if not state.objectives.stage1_deck and not state.objectives.stage2_deck:
         state.winner_id = objectives.leaders_by_points(state, order)
         state.end_reason = "no_objectives"
         status.step = StatusStep.COMPLETE
         _log(status, 2, "game_end_no_objectives", winner=state.winner_id)
         return state
-    _log(status, 2, "revealed", objective=revealed)
+    status.step = StatusStep.REVEAL_OBJECTIVE
+    state.active_player_id = revealer(state)
+    return state
+
+
+def revealer(state: GameState) -> str | None:
+    """Who reveals the next public objective: the speaker (R_status_phase, step 2)."""
+    return state.speaker_id or state.active_player_id
+
+
+def _objective_revealed(status: StatusPhaseState) -> bool:
+    return any(entry.get("label") == "revealed" for entry in status.log)
+
+
+def reveal_due(state: GameState) -> bool:
+    """The next public objective lies face down and waits for ``revealer``."""
+    status = state.status
+    return (
+        status is not None
+        and status.step is StatusStep.REVEAL_OBJECTIVE
+        and not _objective_revealed(status)
+    )
+
+
+def reveal(state: GameState, registry: StaticDataRegistry, player_id: str) -> GameState:
+    """Step 2: the speaker flips the next public objective; steps 3, 4 and the gain of step 5
+    follow in the same commit.
+
+    Raises:
+        ValueError: Wrong step, not the speaker, already revealed, or an ability of the start
+            of the step still waits. The text never names the hidden objective.
+    """
+    status = _require_status(state, StatusStep.REVEAL_OBJECTIVE)
+    speaker = revealer(state)
+    if player_id != speaker:
+        raise ValueError(f"Only the speaker reveals the public objective (speaker: {speaker}).")
+    if _objective_revealed(status):
+        raise ValueError("The public objective is already revealed.")
+    _require_start_of_status_resolved(state)
+    return _reveal_and_deal(state, registry)
+
+
+def _reveal_and_deal(state: GameState, registry: StaticDataRegistry) -> GameState:
+    """Steps 2 to 5 from the flip of the card on (a new state)."""
+    state, revealed = objectives.reveal_next_public(state)
+    assert state.status is not None and revealed is not None  # ``_after_scoring`` checked it
+    status = state.status
+    _log(status, 2, "revealed", objective=revealed, player=revealer(state))
 
     # Krok 3 — dobór kart akcji. A card may take the deal over (PAX Minister of Policy): the
     # mandatory offer for its owner pauses steps 4-5 until the card answers and calls
@@ -350,7 +399,7 @@ def finish_after_action_card_deal(
     """
     del registry
     status = state.status
-    if status is None or status.step is not StatusStep.SCORE_OBJECTIVES:
+    if status is None or status.step not in _BEFORE_TOKENS:
         return state  # already finished (a repeated answer cannot run the step twice)
     order = _initiative(state)
     if drawn is None:
@@ -671,8 +720,13 @@ def complete_status(state: GameState, registry: StaticDataRegistry) -> GameState
     window = work.pending_window
     if window is not None and window.window_type is WindowType.FLEET_POOL:
         timing.clear_windows(work)
-    if work.status.step is StatusStep.SCORE_OBJECTIVES:
-        work = _after_scoring(work, registry)
+    if work.status.step is StatusStep.SCORE_OBJECTIVES and not _objective_revealed(work.status):
+        work = _after_scoring(work)
+    if reveal_due(work):
+        work = _reveal_and_deal(work, registry)
+    if work.status is not None and work.status.step in _BEFORE_TOKENS:
+        triggers.drop_all_offers(work)  # the action card deal nobody will answer
+        work = finish_after_action_card_deal(work, registry)
     if work.status is not None and work.status.step is StatusStep.REDISTRIBUTE:
         for player_id in work.players:
             command_tokens.add_to_pool(

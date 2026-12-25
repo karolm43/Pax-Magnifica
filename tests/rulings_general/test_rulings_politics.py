@@ -678,6 +678,11 @@ def test_the_status_phase_reveals_a_public_objective(
     before = len(out.objectives.revealed)
     while out.status is not None and out.status.step is StatusStep.SCORE_OBJECTIVES:
         out = status_phase.finish_scoring(out, registry, out.active_player_id)
+    assert len(out.objectives.revealed) == before  # face down until the speaker acts
+    assert out.speaker_id is not None
+    with pytest.raises(ValueError, match="Only the speaker"):
+        status_phase.reveal(out, registry, next(p for p in out.players if p != out.speaker_id))
+    out = status_phase.reveal(out, registry, out.speaker_id)
     assert len(out.objectives.revealed) == before + 1
     assert objectives.objective_stage(registry, out.objectives.revealed[-1]) == 1
 

@@ -23,8 +23,8 @@ def _blocked_reason(state: GameState) -> str:
         return "The game has ended."
     if state.phase is Phase.STATUS and state.status is not None:
         return (
-            "Finish the Status Phase steps (score objectives, then redistribute "
-            "command tokens) before the speaker can return the Strategy Cards."
+            "Finish the Status Phase steps (score objectives, reveal the next one, then "
+            "redistribute command tokens) before the speaker can return the Strategy Cards."
         )
     if state.phase is Phase.STATUS:
         return (

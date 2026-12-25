@@ -125,8 +125,8 @@ function strategyCard(ctx: ActivityContext, initiative: string | null): ReactNod
 }
 
 /** A unit type with its stats on hover, worded as in the feed ("Cruiser", never an upgrade's name). */
-function unitName(value: string | null): ReactNode {
-  return <Named kind="unit" id={value ?? ""} name={resolveUnitName(value ?? "")} />;
+function unitName(value: string | null, count = 1): ReactNode {
+  return <Named kind="unit" id={value ?? ""} name={unitPlural(resolveUnitName(value ?? ""), count)} />;
 }
 
 function exploreCardName(id: string | null): string {
@@ -135,9 +135,18 @@ function exploreCardName(id: string | null): string {
 }
 
 /** Shared unit plural rule: "2 cruisers", "1 carrier", "3 infantry". */
+function unitPlural(name: string, count: number): string {
+  return /(infantry|s)$/i.test(name) || Math.abs(count) <= 1 ? name : `${name}s`;
+}
+
 function unitNoun(value: string, count: number): string {
-  const base = resolveUnitName(value).toLowerCase();
-  return base === "infantry" || Math.abs(count) <= 1 || base.endsWith("s") ? base : `${base}s`;
+  return unitPlural(resolveUnitName(value).toLowerCase(), count);
+}
+
+/** "1 action card", "2 action cards": cards of a hand by their public kind. */
+function handCards(kind: string | null, count: number): string {
+  const cards = HAND_NAME[kind ?? ""] ?? "cards";
+  return Math.abs(count) === 1 ? cards.slice(0, -1) : cards;
 }
 
 /** "2 cruisers, 1 carrier" - counts by unit type from a set of facts (T-0274), each name a hoverable `Named` (T-0585). */
@@ -610,7 +619,7 @@ function explicitFactHeadline(fact: ActivityFact, a: Activity, ctx: ActivityCont
   const withWho = (node: ReactNode): ReactNode => (who ? <>{who} {node}</> : node);
   const delta = fact.delta ?? 0;
   const gainLose = (one: string, many: string): ReactNode =>
-    delta > 0 ? <>gained {Math.abs(delta)} {many}</> : <>lost {Math.abs(delta)} {delta === -1 ? one : many}</>;
+    <>{delta > 0 ? "gained" : "lost"} {Math.abs(delta)} {Math.abs(delta) === 1 ? one : many}</>;
   switch (fact.type) {
     case "phase_started":
       return fact.detail
@@ -897,8 +906,7 @@ function explicitFactHeadline(fact: ActivityFact, a: Activity, ctx: ActivityCont
     }
     case "hand": {
       if (delta === 0) return null;
-      const what = HAND_NAME[fact.value ?? ""] ?? "cards";
-      return withWho(<>{delta > 0 ? "drew" : "lost"} {Math.abs(delta)} {what}</>);
+      return withWho(<>{delta > 0 ? "drew" : "lost"} {Math.abs(delta)} {handCards(fact.value, delta)}</>);
     }
     case "debt":
       if (delta === 0) return null;
@@ -1470,6 +1478,14 @@ function headlineNode(
           <Named kind="objective" id={a.subject ?? ""} name={resolveObjectiveName(a.subject ?? "")} />
         </>
       );
+    case "objective.reveal":
+      mark((f) => f.type === "objective_revealed" && f.value === a.subject);
+      return (
+        <>
+          {actor} revealed{" "}
+          <Named kind="objective" id={a.subject ?? ""} name={resolveObjectiveName(a.subject ?? "")} />
+        </>
+      );
     case "agenda.reveal":
       mark((f) => f.type === "agenda" && f.value === a.subject);
       return (
@@ -1480,7 +1496,7 @@ function headlineNode(
     case "agenda.vote":
       return (
         <>
-          {actor} cast{a.detail ? <> <b>{a.detail}</b> </> : " "}votes for{" "}
+          {actor} cast{a.detail ? <> <b>{a.detail}</b> </> : " "}{a.detail === "1" ? "vote" : "votes"} for{" "}
           {agendaOutcomeName(ctx, a.subject)}
         </>
       );
@@ -1703,7 +1719,7 @@ function describeFact(
           <>
             {prefix}
             {delta > 0 ? "+" : ""}
-            {delta} trade goods
+            {delta} trade good{Math.abs(delta) === 1 ? "" : "s"}
           </>
         ),
       };
@@ -1754,7 +1770,7 @@ function describeFact(
                 {placed.map(([base, count], i) => (
                   <span key={base}>
                     {i > 0 ? ", " : ""}
-                    {count} {unitName(base)}
+                    {count} {unitName(base, count)}
                   </span>
                 ))}
                 )
@@ -1844,7 +1860,7 @@ function describeFact(
         tone: "good",
         text: (
           <>
-            {prefix}repaired {delta} {unitName(fact.value)} {where}
+            {prefix}repaired {delta} {unitName(fact.value, delta)} {where}
           </>
         ),
       };
@@ -2136,7 +2152,7 @@ function describeFact(
           <>
             {prefix}
             {delta > 0 ? "+" : ""}
-            {delta} commodities
+            {delta} {Math.abs(delta) === 1 ? "commodity" : "commodities"}
           </>
         ),
       };
@@ -2159,14 +2175,13 @@ function describeFact(
       };
     }
     case "hand": {
-      const what = HAND_NAME[fact.value ?? ""] ?? "cards";
       return {
         key,
         tone: delta > 0 ? "good" : "info",
         text: (
           <>
             {prefix}
-            {delta > 0 ? "drew" : "lost"} {Math.abs(delta)} {what}
+            {delta > 0 ? "drew" : "lost"} {Math.abs(delta)} {handCards(fact.value, delta)}
           </>
         ),
       };
@@ -2179,7 +2194,7 @@ function describeFact(
           <>
             {prefix}
             {delta > 0 ? "+" : ""}
-            {delta} {unitName(fact.value)}
+            {delta} {unitName(fact.value, delta)}
           </>
         ),
       };
@@ -2192,7 +2207,7 @@ function describeFact(
         text: (
           <>
             {prefix}
-            {delta} {unitName(fact.value)}
+            {delta} {unitName(fact.value, delta)}
             {to && (
               <>
                 {" "}to{" "}
@@ -2210,7 +2225,7 @@ function describeFact(
         text: (
           <>
             {prefix}
-            {delta} {unitName(fact.value)} landed on{" "}
+            {delta} {unitName(fact.value, delta)} landed on{" "}
             <Named kind="planet" id={fact.detail ?? ""} name={resolvePlanetName(fact.detail ?? "")} />
           </>
         ),
@@ -2730,7 +2745,7 @@ function describeFact(
         text: (
           <>
             {prefix}
-            {delta || 1} {unitName(fact.value)} galvanized{" "}
+            {delta || 1} {unitName(fact.value, delta)} galvanized{" "}
             {zone === "space" ? (
               <>
                 in <Named kind="system" id={where} name={ctx.systemName(where)} systemText={ctx.systemHint(where)} />
@@ -3022,7 +3037,7 @@ function describeFact(
         tone: "info",
         text: (
           <>
-            {prefix}carried {delta} {unitName(fact.value)}
+            {prefix}carried {delta} {unitName(fact.value, delta)}
           </>
         ),
       };
@@ -3048,7 +3063,7 @@ function describeFact(
         tone: "bad",
         text: (
           <>
-            {prefix}lost {delta} {unitName(fact.value)} to the gravity rift in{" "}
+            {prefix}lost {delta} {unitName(fact.value, delta)} to the gravity rift in{" "}
             <Named kind="system" id={rift} name={ctx.systemName(rift)} systemText={ctx.systemHint(rift)} />
           </>
         ),

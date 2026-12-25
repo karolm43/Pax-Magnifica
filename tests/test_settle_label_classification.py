@@ -158,6 +158,7 @@ SETTLED: set[str] = {
     "objective:claim:",
     "status:finish-scoring",
     "status:redistribute:",
+    "status:reveal",
     "status:score:",
     # Offers, deals, components and reaction settings.
     "boost:request:",

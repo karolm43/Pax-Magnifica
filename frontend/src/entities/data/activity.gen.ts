@@ -41,6 +41,7 @@ export type ActivityAction =
   | "invasion.defense"
   | "invasion.establish"
   | "leader.state"
+  | "objective.reveal"
   | "objective.score"
   | "phase.start"
   | "promise.broken"
@@ -350,6 +351,7 @@ export const ACTIVITY_ACTIONS = [
   "invasion.defense",
   "invasion.establish",
   "leader.state",
+  "objective.reveal",
   "objective.score",
   "phase.start",
   "promise.broken",

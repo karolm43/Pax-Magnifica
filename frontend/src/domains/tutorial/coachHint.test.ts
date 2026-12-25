@@ -124,6 +124,14 @@ describe("coachHint", () => {
     expect(waiting.act).toBe(false);
     expect(waiting.targetId).toBe("status-panel");
 
+    const reveal = { phase: "status.scoring", statusStep: "REVEAL_OBJECTIVE" };
+    expect(hint({ ...reveal, isSpeaker: true })).toMatchObject({ act: true, targetId: "status-reveal" });
+    expect(hint({ ...reveal, isSpeaker: false })).toMatchObject({ act: false, targetId: "status-panel" });
+
+    const read = hint({ phase: "status.scoring", statusStep: "READ_OBJECTIVE" });
+    expect(read).toMatchObject({ act: true, targetId: "status-continue" });
+    expect(read.lines.join(" ")).toContain("Continue");
+
     const tokens = hint({ phase: "status.scoring", statusStep: "REDISTRIBUTE" });
     expect(tokens.lines.join(" ")).toContain("Confirm");
     expect(tokens.targetId).toBe("status-tokens");

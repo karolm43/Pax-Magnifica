@@ -46,7 +46,7 @@ export type CoachContext = {
   canAdvancePhase: boolean;
   /** In this Move ships step the player has held a ship with cargo space. */
   cargoShipHeld: boolean;
-  /** Status phase step (`SCORE_OBJECTIVES` | `REDISTRIBUTE` | `COMPLETE`), or null outside it. */
+  /** Status phase step (`SCORE_OBJECTIVES` | `REVEAL_OBJECTIVE` | `REDISTRIBUTE` | `COMPLETE`), or null outside it. */
   statusStep: string | null;
   /** Agenda phase step (`REVEAL` | `VOTE` | `TIEBREAK` | `COUNTED` | `RESOLVED` | `COMPLETE`). */
   agendaStep: string | null;
@@ -311,6 +311,32 @@ export function coachHint(c: CoachContext): CoachHint {
         targetId: TUTORIAL_TARGETS.statusPanel,
       };
     }
+    if (c.statusStep === "REVEAL_OBJECTIVE") {
+      return c.isSpeaker
+        ? {
+            title: "Status phase: new objective",
+            lines: ["You are the speaker: press Reveal to turn the new public objective over for everybody."],
+            chapter: "status",
+            act: true,
+            targetId: TUTORIAL_TARGETS.statusReveal,
+          }
+        : {
+            title: "Status phase: new objective",
+            lines: ["The speaker reveals the next public objective; it turns over for everybody at once."],
+            chapter: "status",
+            act: false,
+            targetId: TUTORIAL_TARGETS.statusPanel,
+          };
+    }
+    if (c.statusStep === "READ_OBJECTIVE") {
+      return {
+        title: "Status phase: new objective",
+        lines: ["Read the new public objective, then press Continue. It closes only on your screen."],
+        chapter: "status",
+        act: true,
+        targetId: TUTORIAL_TARGETS.statusContinue,
+      };
+    }
     if (c.statusStep === "REDISTRIBUTE") {
       return {
         title: "Status phase: command tokens",
@@ -340,7 +366,7 @@ export function coachHint(c: CoachContext): CoachHint {
       title: "Status phase",
       lines: [
         "Score objectives you meet (at most one public and one secret) in the status window.",
-        "Then place your new command tokens. The rest (new objective, action card, readying) is automatic.",
+        "Then the speaker reveals a new objective and you place your new command tokens. The rest is automatic.",
       ],
       chapter: "status",
       act: true,

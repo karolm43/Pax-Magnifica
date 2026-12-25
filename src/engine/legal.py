@@ -37,6 +37,7 @@ from src.core import (
     queued_plays,
     reaction_window,
     rules_hooks,
+    status_phase,
     strategy_phase,
     turn_flow,
 )
@@ -680,6 +681,8 @@ def _status_phase(s: GameState, ctx: EngineContext, pid: str) -> list[Action]:
         if s.active_player_id == pid and pid not in status.done:
             return [*_status_scores(s, ctx, pid), act.StatusFinishScoring(player_id=pid)]
         return []
+    if status_phase.reveal_due(s):
+        return [act.StatusReveal(player_id=pid)] if status_phase.revealer(s) == pid else []
     if status.step is StatusStep.REDISTRIBUTE:
         if pid in status.done:
             return []

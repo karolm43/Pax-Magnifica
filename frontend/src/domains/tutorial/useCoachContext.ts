@@ -11,6 +11,7 @@ import { isPlanetAgenda } from "@/domains/agenda/AgendaMapPick";
 import { useUnitHand } from "@/domains/map/unitHandStore";
 import { asksPlayer, isTurnEndWindow } from "@/domains/game-shell/components/TurnControls/expeditionButton";
 import type { PlayerData } from "@/entities/data/types";
+import { useShownStatusStep } from "@/state/revealScreen";
 import type { CoachContext } from "./coachHint";
 
 function seated(players: PlayerData[]): PlayerData[] {
@@ -62,6 +63,9 @@ export function useCoachContext(): CoachContext | null {
     gameState?.tacticalStep === "MOVEMENT",
     gameData?.playerData,
   );
+  const statusStep = useShownStatusStep(gameState?.status?.step);
+  // The open objective stays on this screen even when the table has moved on.
+  const reading = statusStep === "READ_OBJECTIVE";
   if (!gameState) return null;
   const players = seated(gameData?.playerData ?? []);
   if (players.length === 0) return null;
@@ -73,7 +77,7 @@ export function useCoachContext(): CoachContext | null {
   const window = gameState.pendingWindow;
   const myTurn = turn != null && mine != null && turn.color === mine.color;
   return {
-    phase: gameState.phase ?? "unknown",
+    phase: reading ? "status.scoring" : (gameState.phase ?? "unknown"),
     setupPending: gameState.setup != null,
     winner: gameState.winnerId != null || gameState.phase === "finished",
     // PT-19 (T-0488): why the game ended, so the winner hint names the real reason.
@@ -102,9 +106,9 @@ export function useCoachContext(): CoachContext | null {
     turnEndWindowOpen: isTurnEndWindow(window),
     turnEndedEarly: mine?.turnEndedEarly === true,
     isSpeaker: mine != null && gameState.speaker === mine.color,
-    canAdvancePhase: gameState.canAdvancePhase === true,
+    canAdvancePhase: !reading && gameState.canAdvancePhase === true,
     cargoShipHeld,
-    statusStep: gameState.status?.step ?? null,
+    statusStep,
     agendaStep: gameState.agendaPhase?.step ?? null,
     agendaVoter:
       mine != null && gameState.agendaPhase?.currentVoter === mine.discordId,

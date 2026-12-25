@@ -422,6 +422,7 @@ ActivityAction = Literal[
     "invasion.defense",
     "invasion.establish",
     "leader.state",
+    "objective.reveal",
     "objective.score",
     "phase.start",
     "promise.broken",
@@ -893,7 +894,9 @@ def _combat_named(
     return None
 
 
-def _parse_economy_scoring(parts: list[str], active: str | None) -> _Parsed | None:
+def _parse_economy_scoring(
+    parts: list[str], active: str | None, after: GameState
+) -> _Parsed | None:
     head = parts[0]
     if head == "transaction" and len(parts) > 1:
         # ``transaction:<partner>[:<gracz>]`` - w fazie agendy stroną nie jest aktywny (47.5).
@@ -923,6 +926,10 @@ def _parse_economy_scoring(parts: list[str], active: str | None) -> _Parsed | No
         return "scoring", "objective.score", active, None, parts[2], None
     if label_is(parts, "status", "finish-scoring"):
         return "scoring", "scoring.finish", None, None, None, None
+    if label_is(parts, "status", "reveal"):
+        return "scoring", "objective.reveal", after.speaker_id, None, (
+            after.objectives.revealed[-1] if after.objectives.revealed else None
+        ), None
     if label_is(parts, "status", "redistribute") and len(parts) > 2:
         return "scoring", "scoring.redistribute", parts[2], None, None, None
     if head == "exploration" and len(parts) > 2:
@@ -1079,7 +1086,7 @@ def _parse(label: str, before: GameState | None, after: GameState) -> _Parsed | 
         _parse_strategy(parts),
         _parse_tactical(parts, active),
         _parse_combat(label, parts, active, before, after),
-        _parse_economy_scoring(parts, active),
+        _parse_economy_scoring(parts, active, after),
         _parse_agenda(parts, before, after),
     ):
         if parsed is not None:

@@ -195,6 +195,16 @@ describe("live guides", () => {
     expect(currentStepOf(statusGuide, progress, waiting)?.step.short).toBe("Wait for your turn");
     const others = statusWorld({ statusStep: "SCORE_OBJECTIVES", myTurn: false, statusScored: true });
     expect(currentStepOf(statusGuide, progress, others)?.step.short).toBe("Others still scoring");
+    const speaker = statusWorld({ statusStep: "REVEAL_OBJECTIVE", myTurn: true });
+    expect(currentStepOf(statusGuide, progress, speaker)?.step.targets(speaker)).toEqual([
+      { kind: "region", id: "status-reveal" },
+    ]);
+    const table = statusWorld({ statusStep: "REVEAL_OBJECTIVE", myTurn: false });
+    expect(currentStepOf(statusGuide, progress, table)?.step.short).toBe("Speaker reveals");
+    const read = statusWorld({ statusStep: "READ_OBJECTIVE" });
+    expect(currentStepOf(statusGuide, progress, read)?.step.targets(read)).toEqual([
+      { kind: "region", id: "status-continue" },
+    ]);
     const tokens = statusWorld({ statusStep: "REDISTRIBUTE" });
     expect(currentStepOf(statusGuide, progress, tokens)?.step.short).toBe("Split tokens, Confirm");
     progress = nextProgress(progress, statusWorld({ statusStep: "COMPLETE" }), [statusGuide]);

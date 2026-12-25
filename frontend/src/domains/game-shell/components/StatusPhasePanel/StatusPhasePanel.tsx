@@ -7,7 +7,7 @@ import { DEFAULT_GAME_ID } from "@/config";
 import { Tooltip, buttonClass } from "@/ds";
 import { useBoardEditor } from "@/api/useBoardEditor";
 import { useGameState } from "@/api/useGameState";
-import { usePlayerData } from "@/api/usePlayerData";
+import { useGameDocument } from "@/api/usePlayerData";
 import type {
   Objective,
   ObjectivePaymentBody,
@@ -26,6 +26,7 @@ import { FleetPoolStatusMeter } from "@/domains/map/components/FleetPoolWarning"
 import { CommandPools } from "@/shared/ui/CommandPools/CommandPools";
 import { ActiveTechs } from "@/shared/ui/ActiveTechs/ActiveTechs";
 import { useDraggablePanel } from "@/hooks/useDraggablePanel";
+import { useHeldReveal } from "@/state/revealScreen";
 import { useCanActAs } from "@/domains/network/useNetworkMe";
 import { useDeskPlayer } from "../TurnControls/useDeskPlayer";
 import { ObjectiveSpendForm } from "./ObjectiveSpendForm";
@@ -42,7 +43,7 @@ type Alloc = { t: number; f: number; s: number };
 
 const STEPS: { n: number; label: string; auto: boolean }[] = [
   { n: 1, label: "Score", auto: false },
-  { n: 2, label: "Reveal", auto: true },
+  { n: 2, label: "Reveal", auto: false },
   { n: 3, label: "Draw", auto: true },
   { n: 4, label: "Clear tokens", auto: true },
   { n: 5, label: "Tokens", auto: false },
@@ -65,6 +66,7 @@ const STEP_TITLES = [
 /** Który krok jest teraz bieżący (1–8) dla danego etapu interakcji. */
 function currentStepNumber(step: StatusStepName): number {
   if (step === "SCORE_OBJECTIVES") return 1;
+  if (step === "REVEAL_OBJECTIVE") return 2;
   if (step === "REDISTRIBUTE") return 5;
   return 8;
 }
@@ -135,16 +137,17 @@ function recap(log: StatusPhaseData["log"], field: "drawn" | "returned") {
 
 /**
  * Panel fazy statusu — prowadzi przez 8 kroków (RULES.md 41). Interaktywne są krok 1
- * (punktowanie, gracze po kolei wg inicjatywy) i krok 5 (rozdział żetonów); kroki 2–4
- * i 6–7 wykonuje silnik, krok 8 ogłasza mówca („Next phase"). Panel niczego nie liczy:
+ * (punktowanie, gracze po kolei wg inicjatywy), krok 2 (the speaker reveals for everybody)
+ * i krok 5 (rozdział żetonów); kroki 3–4 i 6–7 wykonuje silnik, krok 8 ogłasza mówca („Next phase"). Panel niczego nie liczy:
  * postęp i gotowość celów przychodzą z backendu (`core/objective_progress`).
  */
 export function StatusPhasePanel() {
   const params = useParams<{ mapid: string }>();
   const gameId = params.mapid ?? DEFAULT_GAME_ID;
   const { data: gameState } = useGameState(gameId);
-  const { data: webData } = usePlayerData(gameId);
-  const { statusScore, statusFinishScoring, statusRedistribute } = useBoardEditor();
+  // Loading = the PAX card texts are not here yet (a page opened just now).
+  const { data: webData, isLoading: textsLoading } = useGameDocument(gameId);
+  const { statusScore, statusFinishScoring, statusReveal, statusRedistribute } = useBoardEditor();
   const drag = useDraggablePanel("phase");
   // Gra sieciowa (RULES.md 44.3): każdy klient decyduje tylko za siebie; reszta = „czeka na”.
   const canActAs = useCanActAs();
@@ -162,6 +165,12 @@ export function StatusPhasePanel() {
   const reveal = useStatusReveal(webData?.gameName ?? gameId, webData?.gameRound, live);
   const reading = gameState?.winnerId ? null : reveal;
   const status = reading?.status ?? live;
+  useHeldReveal(wellRef, {
+    round: reading?.round ?? webData?.gameRound,
+    faceDown: !gameState?.winnerId && live?.revealStage != null,
+    card: reading?.key,
+    ready: !textsLoading,
+  });
   const players = useMemo(() => webData?.playerData ?? [], [webData?.playerData]);
   const objectivesByKey = useMemo(() => {
     const map = new Map<string, Objective>();
@@ -172,6 +181,7 @@ export function StatusPhasePanel() {
   if (!status || !gameState) return null;
 
   const byId = new Map(players.map((p) => [p.discordId, p]));
+  const card = reading && revealedCard(reading.objective, objectivesByKey);
   const nameOf = (id: string) => {
     const player = byId.get(id);
     return player ? getPlayerFactionDisplayName(player) : id;
@@ -187,6 +197,8 @@ export function StatusPhasePanel() {
   const scoring = current === 1 && !status.log.some((entry) => entry.label === "revealed");
   const winner = gameState.winnerId ? byId.get(gameState.winnerId) : undefined;
   const scorer = players.find((p) => p.color === gameState.activeTurnPlayer);
+  const speaker = players.find((p) => p.color === gameState.speaker);
+  const revealedBy = status.log.find((entry) => entry.label === "revealed")?.player;
   const waitingTokens = players.filter((p) => !status.done.includes(p.discordId));
   const myTokens = waitingTokens.filter((p) => canActAs(p.discordId));
   const othersTokens = waitingTokens.filter((p) => !canActAs(p.discordId));
@@ -268,15 +280,39 @@ export function StatusPhasePanel() {
           </p>
         )}
 
-        {reading && (
+        {/* Face down until the state with the revealed card arrives: it turns for everybody at once. */}
+        {!winner && status.revealStage && (
+          <div className={styles.reveal} key="face-down">
+            <ObjectiveReveal points={status.revealStage} />
+            <div className={styles.recap}>
+              {speaker && canActAs(speaker.discordId) ? (
+                <button
+                  type="button"
+                  className={buttonClass("primary", "lg", styles.finish)}
+                  disabled={busy}
+                  onClick={() => run(() => statusReveal(speaker.discordId))}
+                  {...tutorialTarget("status-reveal")}
+                >
+                  Reveal
+                </button>
+              ) : speaker && (
+                <WaitingFor ids={[speaker.discordId]} nameOf={nameOf} what="to reveal" />
+              )}
+            </div>
+          </div>
+        )}
+
+        {reading && card && (
           <div className={styles.reveal} key={reading.key}>
-            <ObjectiveReveal {...revealedCard(reading.objective, objectivesByKey)} />
+            {/* Without its PAX text the card stays face down, or it would turn to the official one. */}
+            <ObjectiveReveal {...(textsLoading ? { points: card.points } : card)} />
             <div className={styles.recap}>
               <div role="status">
+                {typeof revealedBy === "string" && <div>Revealed by {nameOf(revealedBy)}</div>}
                 {recap(status.log, "drawn")}
                 {recap(status.log, "returned")}
               </div>
-              <button type="button" className={buttonClass("primary", "lg", styles.finish)} onClick={reading.proceed}>
+              <button type="button" className={buttonClass("primary", "lg", styles.finish)} onClick={reading.proceed} {...tutorialTarget("status-continue")}>
                 Continue
               </button>
               <ExcessNotice status={status} nameOf={nameOf} />

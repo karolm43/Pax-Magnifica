@@ -69,8 +69,7 @@ def test_scheming_w_fazie_statusu(registry: StaticDataRegistry) -> None:
     held = _cards(registry, 1, skip=30)
     _give(flow, flow.me, held)
     flow.to_status()
-    for pid in flow.state()["seating_order"]:
-        flow.post("/status/finish-scoring", {"player_id": pid}, ok=False)
+    flow.finish_scoring()
     decision = flow.offer("Scheming")
     assert decision["mandatory"]
     hand = _hand(flow)
