@@ -1,46 +1,27 @@
-# Handoff: night session of 2026-12-25 (closed 2026-12-25, 11:00)
+# Handoff 2026-12-25 18:20: `orchestrator` finishes five tickets, then `director`
 
-Nothing is running and nothing is half done. Start a new session from this file plus `docs/tickets/QUEUE.md`.
+## Stan
+`main` at 1aee0064. Five tickets sit in worktrees under `C:\Users\Karol\Desktop`, **ALL UNCOMMITTED: never clean, reset or stash them**. The user accepted the looks, except T-0948 in the game.
 
-## Done, in `main` (14 tickets, pushed)
+## Do zrobienia
+Start fresh worker sessions; do not resume long ones. Read each ticket's `## Result` and `git status` in its worktree first.
+- **T-0932** online tables, `pax-backend-lane` (`backend-lane`): ponytail APPROVE; Attempt 3 fixes the one SHOULD_FIX (links from "Invites" lack `table=`). Next: short `reviewer` re-check of Attempt 3 only, commit.
+- **T-0944** speaker reveals, `pax-notes-lane` (`notes-lane`): builder on last corrections (no spoiler in Activity, guide waits, singular/plural). Next: both reviews (none done), commit. After T-0909 is merged, add the `notices.ts` case from its `## Result`.
+- **T-0948** sharp tokens, Council Keleres tiles 92new/93new/94new, trait combos, `pax-planets-lane` (`planets-lane`): builder wires them, preview 5383/8210. Next: user looks at the preview, both reviews, commit. At merge copy `assets/tokens_hd` and the new Keleres tiles into main's git-ignored `assets/`.
+- **T-0949** eleven animations, `pax-anim-lane` (`anim-lane`): both reviews CHANGES_REQUESTED (round 1), `### Attempt 2` on `openai/gpt-6.3-astra#high`. Next: both re-check, no taste findings; check The Icon, Ahk Ravin and Sundered with a large fleet on the real GPU; commit; put the doc texts from `## Result` (R64, ANIMATIONS_LORE, ANIMATIONS_PLAN) in main.
+- **T-0909** notice, Decisions, Activity, `pax-game-screen-proto` (`ui-refactor`): look accepted; designer finishes "Fire barrage" not gold while a reaction is open, tests, STYLE.md, UI_DECISIONS.md. Next: both reviews, commit.
+- **Then**: merge the ready lanes together; ONE full run (pytest incl. test_game_records, test_request_limits, test_public_mode, test_tables; vitest; build; e2e solo-game, network-game, window-slots); merge to main; vitest fxGeometryViews + fxSheetsViews in main; `docs/PROGRESS.md`, `docs/tickets/QUEUE_HISTORY.md`; tell the user to restart the backend. No push.
+- **Director** (QUEUE backlog): 1. the documentation problem, first topic, the user is worried about it; 2. sharp card backs on all cards; 3. the PAX rulings below. Then the runnable queue: T-0911, T-0933, T-0937, T-0945, T-0934, T-0866.
+- **On a quiet machine**: "Start game" to board (T-0924), bug report seconds (T-0922), frame times of HD tiles (T-0943).
 
-| Ticket | What the player gets |
-|---|---|
-| T-0908 | every reaction is asked in the Decisions panel, one notice at the top says what happened; battle, invasion and agenda no longer move; a solo game is always shown from the person's side |
-| T-0882 | play, create lobby, room with the real map, faction preview, home setup, online tables, login in one style |
-| T-0918 | Player page like the printed faction board |
-| T-0889 | menu on another player's portrait, promise cards, proposals with Agree / Decline / Change |
-| T-0907 | Activity names the component really used (Ssruu as Captain Mendosa) and explains it on hover |
-| T-0919 | planets and stations in their real shape |
-| T-0841 | history of finished games in the online lobby |
-| T-0884, T-0895 | online tables: login limits, no taking over of seats or running games, a sleeping client does not stop the table, links die with a kick or block |
-| T-0916, T-0915 | payments that match what is offered (Titan Prototype, expedition, Indoctrination, ...), four small old bugs |
-| T-0917, T-0920, T-0923 | engine notes for the animations, Playwright from a clean server, default map from the server |
+## Decyzje
+- DeepSeek/Muse limit is out until about Monday midnight: `claude-agent/opus#medium` for builder, reviews, scribe, briefer, explore, rulings; `claude-agent/opus#high` for heavy/security tickets and designer.
+- `.opencode/opencode.json` is changed on purpose in main and eight worktrees: never commit it, no `git add -u`. When the limit is back the user runs `git checkout .opencode/opencode.json` in each. Never commit `scripts/ui_refactor_dev.mjs`.
+- One full test run at a time; workers test only changed files, `-n 2` / `--maxWorkers=2`. No new ticket before the director talk.
 
-**The backend needs a restart**, then refresh the page.
+## Otwarte pytania
+- PAX: Preservation price of two-trait planets; Judicial Abolishment with an empty agenda deck. Both wait for the user's ruling.
+- Whether the workers finished their last attempts after 18:20: nie wiem, check the worktrees.
 
-Last full run, on the tree that is now `main`: pytest 13429 passed; vitest 4918 passed plus the two `src/pages/fx*Views` files, which load only in `main`; tsc, eslint, ruff, mypy, build clean; Playwright `window-slots`, `tactical-flow`, `network-game`, `promises`, `solo-game` green (`solo-game` after its own wait was made longer).
-**Not run:** the whole `npm run e2e` on the merged code, the audit and visual Playwright configs that T-0908 edited, a real Tailscale Funnel.
-
-## Decided by the user (2026-12-25, after the night)
-
-- Animations of T-0148 part 2: yes. Screens before the game (T-0882) and Player page (T-0918): yes, unit boxes stay steel. One fault: the colour picker of a seat, now point 6 of T-0924.
-- The night rules are over: the user judges UI tickets before they are merged.
-- The night's commits are on `origin/main` (seen on 2026-12-25). The changes to this file, `QUEUE.md`, T-0909 and T-0924 and the new T-0925 and T-0926 are not committed yet: the orchestrator commits them first.
-
-Still open: listen to `warSunArrive-1.ogg`. A player removed from a private table before its end does not see that game in the history (stays so unless the user objects).
-
-## Next tickets
-
-Order and lanes: `## Order` of `QUEUE.md`. First, side by side: **T-0925** (designer, `..\pax-game-screen-proto`: boxes under the map line up, four corrections on the Player page), **T-0926** (builder: exploration cards in Activity, flickering Ingress card), **T-0905** (builder), **T-0921** (builder, `..\pax-backend-lane`, before anybody plays online with friends) and
-the merge of **T-0148**: merge `main` into `anim-lane`, both reviews without findings about taste, paste the texts from the ticket's `## Result` into `docs/rules/R64.md` 64.5 and `docs/ANIMATIONS_LORE.md`, full run, merge.
-T-0909 (designer) follows after T-0925 and T-0926. Also at the start: the whole `npm run e2e` once in `..\pax-t0877` after merging `main`.
-
-## How the work runs
-
-- Models: `QUEUE.md`, Models (builders DeepSeek V4.1 Flash, reviews Muse Ember 1.1, Opus High for heavy tickets and the designer, Opus Medium when a cheap model is out of limit). The Claude 5-hour limit stopped two workers once in the night; resuming them with the same session worked.
-- Closing a ticket: both reviews APPROVE, its QA, commit on the branch, merge `main` in, full pytest (only if `src/` changed) and vitest there, `git merge --ff-only` in `main`, then in `main`: `test_demo_map`, `test_ds_codex_mirror`, the two `src/pages/fx*Views` files.
-- `main` is the user's running game: no builder works there, never touch :8000, :5173 or `saves/`. Keep the untracked `scripts/ui_refactor_dev.mjs` in `..\pax-t0877` and `..\pax-game-screen-proto`.
-- All worktrees are clean; every branch except `anim-lane` is fully in `main`. Merge `main` into a worktree before the next ticket starts there.
-- Known red under load, green alone: `tests/engine/test_bot_runner.py` ("max steps", three times so far), `test_serve_public[hiccups]`, `src/domains/battle/manoeuvres.test.ts` (5 s). All in the backlog.
-- `AGENTS.md` (Window layout) has the new rule of T-0908; the file is not in git.
+## Pliki
+Main: `.opencode/opencode.json` (do not commit), `docs/handoff/ACTIVE.md` (this file, uncommitted). Ticket changes: `git status` in each worktree.
