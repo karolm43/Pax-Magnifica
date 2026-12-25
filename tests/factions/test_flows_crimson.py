@@ -158,6 +158,107 @@ def test_ahk_ravin_swap_is_the_chosen_players_decision(registry: StaticDataRegis
     assert {swap["value"], swap["detail"]} == {first, second}
 
 
+@covers("leaders:crimsonagent")
+def test_ahk_ravin_user_game_transport_by_api(registry: StaticDataRegistry) -> None:
+    flow = Flow(registry, "crimson")
+    tr = _off_board_home(flow)
+    source, _ = flow.plain_pair()
+    flow.set_tile(source, "33")  # Corneeq/Resculon
+    flow.space(source, flow.me, {"carrier": 1, "destroyer": 1, "fighter": 2})
+    flow.ground(source, "corneeq", flow.me, {"infantry": 1})
+    flow.ground(source, "resculon", flow.me, {"infantry": 1})
+    flow.space(tr, flow.me, {"destroyer": 1, "fighter": 1})
+    flow.use("leader", "crimsonagent", {"player": flow.me})
+    flow.pass_reactions()
+    first = flow.offer("Ahk Ravin", flow.me)
+    assert first["inputs"][0]["label"] == "First ship to swap"
+    assert "Carrier I in Corneeq/Resculon" in [
+        o["label"] for o in first["inputs"][0]["options"]
+    ]
+    flow.accept("Ahk Ravin", {"ship": f"{source}|carrier"}, flow.me)
+    second = flow.offer("second ship", flow.me)
+    assert second["inputs"][0]["label"] == "Swap it with"
+    flow.accept("second ship", {"ship": f"{tr}|destroyer"}, flow.me)
+    offer = flow.offer("transport units", flow.me)
+    cargo = next(i for i in offer["inputs"] if i["key"] == "cargo")
+    ship = cargo["cargo"]["ships"][0]
+    assert (ship["name"], ship["destinationName"], ship["capacity"]) == (
+        "Carrier I", "Ahk Creuxx - Rebellion", 4,
+    )
+    assert [(g["place"], g["name"], g["count"]) for g in ship["groups"]] == [
+        ("Space area", "Fighter I", 2),
+        ("Corneeq", "Infantry I", 1),
+        ("Resculon", "Infantry I", 1),
+    ]
+    cargo_values = [
+        f"{source}|space|fighter|{i}>{tr}" for i in range(2)
+    ] + [
+        f"{source}|corneeq|infantry|0>{tr}",
+        f"{source}|resculon|infantry|0>{tr}",
+    ]
+    flow.accept("transport units", {"cargo": cargo_values}, flow.me)
+    state = flow.state()
+    assert state["systems"][tr]["space_units"][flow.me] == {
+        "fighter": 3, "carrier": 1, "infantry": 2,
+    }
+    assert state["systems"][source]["space_units"][flow.me] == {"destroyer": 2}
+    for planet in ("corneeq", "resculon"):
+        assert flow.me not in state["systems"][source]["planet_units"].get(planet, {})
+
+
+@covers("leaders:crimsonagent")
+def test_ahk_ravin_transports_for_another_player_as_target(registry: StaticDataRegistry) -> None:
+    flow = Flow(registry, "crimson", other="letnev")
+    first, second = flow.plain_pair()
+    flow.space(first, flow.other, {"carrier": 1, "fighter": 2})
+    flow.space(second, flow.other, {"carrier": 1, "fighter": 1})
+    flow.use("leader", "crimsonagent", {"player": flow.other})
+    flow.pass_reactions()
+    flow.accept("Ahk Ravin", {"ship": f"{first}|carrier"}, flow.other)
+    flow.accept("second ship", {"ship": f"{second}|carrier"}, flow.other)
+    offer = flow.offer("transport units", flow.other)
+    cargo = next(i for i in offer["inputs"] if i["key"] == "cargo")
+    assert [s["position"] for s in cargo["cargo"]["ships"]] == [first, second]
+    flow.accept("transport units", {"cargo": [
+        f"{first}|space|fighter|0>{second}",
+        f"{first}|space|fighter|1>{second}",
+        f"{second}|space|fighter|0>{first}",
+    ]}, flow.other)
+    state = flow.state()
+    assert state["systems"][first]["space_units"][flow.other] == {
+        "carrier": 1, "fighter": 1,
+    }
+    assert state["systems"][second]["space_units"][flow.other] == {
+        "carrier": 1, "fighter": 2,
+    }
+    assert flow.has_offer("transport units", flow.other) is False
+
+
+@covers("leaders:crimsonagent")
+def test_ahk_ravin_transport_refuses_too_many_units(registry: StaticDataRegistry) -> None:
+    flow = Flow(registry, "crimson")
+    tr = _off_board_home(flow)
+    source, _ = flow.plain_pair()
+    flow.space(source, flow.me, {"carrier": 1, "fighter": 5})
+    flow.space(tr, flow.me, {"destroyer": 1})
+    flow.use("leader", "crimsonagent", {"player": flow.me})
+    flow.pass_reactions()
+    flow.accept("Ahk Ravin", {"ship": f"{source}|carrier"}, flow.me)
+    flow.accept("second ship", {"ship": f"{tr}|destroyer"}, flow.me)
+    offer = flow.offer("transport units", flow.me)
+    resp = flow.post("/offers/accept", {
+        "actor_id": flow.me,
+        "offer_id": offer["id"],
+        "params": {"cargo": [f"{source}|space|fighter|{i}>{tr}" for i in range(5)]},
+    }, ok=False)
+    assert resp.status_code == 422, resp.text
+    assert "cannot transport that many units" in resp.text
+    state = flow.state()
+    assert state["systems"][source]["space_units"][flow.me] == {"carrier": 1, "fighter": 5}
+    assert state["systems"][tr]["space_units"][flow.me] == {"destroyer": 1}
+    assert flow.has_offer("transport units", flow.me)
+
+
 @covers("leaders:crimsonhero")
 def test_homesick_phantom_stores_and_returns_ships(registry: StaticDataRegistry) -> None:
     flow = Flow(registry, "crimson")

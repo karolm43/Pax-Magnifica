@@ -17,6 +17,7 @@ export function RouteUnitChip({
   picked,
   max,
   disabled,
+  addBlockedReason,
   title,
   variant,
   onChange,
@@ -30,6 +31,8 @@ export function RouteUnitChip({
   picked: number;
   max: number;
   disabled?: boolean;
+  /** The add action is off (e.g. no cargo room): the click does nothing and this is the reason. */
+  addBlockedReason?: string;
   title?: string;
   /** ``row`` = wiersz w boxie, ``badge`` = mały znacznik na trasie na mapie. */
   variant: "row" | "badge";
@@ -39,7 +42,7 @@ export function RouteUnitChip({
   const click = (event: MouseEvent) => {
     event.preventDefault();
     event.stopPropagation();
-    if (disabled) return;
+    if (disabled || addBlockedReason) return;
     if (event.shiftKey) onChange(Number.POSITIVE_INFINITY);
     // Licznik w kółko: na komplecie kolejny klik zeruje wybór (decyzja użytkownika).
     else onChange(max > 0 && picked >= max ? -picked : 1);
@@ -57,7 +60,7 @@ export function RouteUnitChip({
       data-variant={variant}
       data-picked={picked > 0 || undefined}
       disabled={disabled}
-      title={title ?? `${name}: click +1 (wraps to 0 when full), right-click −1, Shift = all`}
+      title={title ?? addBlockedReason ?? `${name}: click +1 (wraps to 0 when full), right-click −1, Shift = all`}
       aria-label={`${name}${caption ? ` (${caption})` : ""}: ${picked} of ${max} selected`}
       onClick={click}
       onContextMenu={rightClick}

@@ -1,5 +1,8 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useState } from "react";
+import type { ActionCardInput, FormValue } from "@/api/useActionCard";
+import { UnitMovesField, movesOf } from "@/domains/offers/UnitMovesField";
 import { useHeldStore } from "@/domains/presence/heldStore";
 import { useAppStore, useSettingsStore } from "@/state/appStore";
 import { useUnitHand } from "../../unitHandStore";
@@ -315,6 +318,170 @@ describe("useUnitDrag", () => {
       ],
       "102",
     );
+  });
+
+  it("Ahk Ravin cargo: click, Ctrl+click and drag pick units from planets and space with no advice", () => {
+    mocks.gameState = { ...mocks.gameState, activeSystem: null, tacticalStep: null };
+    const onDrop = vi.fn();
+    const onPick = vi.fn();
+    act(() =>
+      useAppStore.setState({
+        effectMove: {
+          faction: "sol",
+          dests: { "201|jord|infantry": ["102"], "101|space|fighter": ["102"] },
+          onDrop,
+          onPick,
+          lines: [],
+        },
+      }),
+    );
+    render(<Board />);
+    // Plain click and Ctrl+click on a ground force on a planet take it along (no activation advice).
+    fireEvent.click(stack("landed"));
+    expect(onPick).toHaveBeenLastCalledWith("201|jord|infantry", 1);
+    fireEvent.click(stack("landed"), { ctrlKey: true });
+    expect(onPick).toHaveBeenLastCalledWith("201|jord|infantry", 1);
+    expect(useAppStore.getState().notice).toBeNull();
+    expect(useAppStore.getState().multiSelect).toBeNull();
+    expect(screen.queryByText(/Activate a system/i)).toBeNull();
+    // Space fighters work the same.
+    fireEvent.click(stack("fighters"));
+    expect(onPick).toHaveBeenLastCalledWith("101|space|fighter", 1);
+    // Right-click removes one.
+    fireEvent.contextMenu(stack("landed"));
+    expect(onPick).toHaveBeenLastCalledWith("201|jord|infantry", -1);
+    expect(screen.queryByText(/Cap /)).toBeNull();
+  });
+
+  it("Ahk Ravin cargo: dragging a planet stack onto the destination fills the rows", () => {
+    mocks.gameState = { ...mocks.gameState, activeSystem: null, tacticalStep: null };
+    const onDrop = vi.fn();
+    const onPick = vi.fn();
+    act(() =>
+      useAppStore.setState({
+        effectMove: {
+          faction: "sol",
+          dests: { "201|jord|infantry": ["102"] },
+          onDrop,
+          onPick,
+          lines: [],
+        },
+      }),
+    );
+    render(<Board />);
+    grab("landed");
+    expect(useUnitHand.getState().hand).toBeNull();
+    drop("tile-102");
+    expect(onDrop).toHaveBeenCalledWith([{ key: "201|jord|infantry", count: 2 }], "102");
+    expect(onPick).not.toHaveBeenCalled();
+    expect(useAppStore.getState().multiSelect).toBeNull();
+    expect(screen.queryByText(/Cap /)).toBeNull();
+  });
+
+  it("Ahk Ravin cargo: a Ctrl selection made before the question opens does not break the drag", () => {
+    mocks.gameState = { ...mocks.gameState, activeSystem: "201", tacticalStep: null };
+    act(() =>
+      useAppStore.setState({
+        multiSelect: {
+          fromPosition: "201",
+          faction: "sol",
+          items: { "gf|jord": { asyncId: "gf", fromZone: "jord", count: 2 } },
+        },
+      }),
+    );
+    const cargo: ActionCardInput = {
+      key: "cargo",
+      kind: "multi",
+      label: "What the swapped ships take along",
+      hint: "",
+      min: 0,
+      max: 2,
+      options: [0, 1].map((i) => ({
+        id: `201|jord|infantry|${i}>102`,
+        value: `201|jord|infantry|${i}>102`,
+        label: "Infantry I to Wellon",
+        meta: {
+          unit: "infantry",
+          faction: "sol",
+          player: "p1",
+          color: "red",
+          position: "201",
+          planet: "jord",
+          move: { unit: `201|jord|infantry|${i}`, from: "201", to: "102" },
+        },
+      })),
+      cargo: {
+        ships: [
+          {
+            position: "201",
+            name: "Carrier I",
+            destination: "102",
+            destinationName: "Wellon",
+            capacity: 4,
+            groups: [
+              {
+                key: "201|jord|infantry",
+                baseType: "infantry",
+                name: "Infantry I",
+                place: "Jord",
+                count: 2,
+                cost: 1,
+              },
+            ],
+          },
+        ],
+      },
+    } as unknown as ActionCardInput;
+    function CargoHarness() {
+      const [value, setValue] = useState<FormValue | undefined>([]);
+      return (
+        <>
+          <UnitMovesField
+            input={cargo as Extract<ActionCardInput, { kind: "multi" }>}
+            moves={movesOf(cargo) ?? []}
+            value={value}
+            disabled={false}
+            onChange={setValue}
+          />
+          <pre data-testid="cargo-value">{JSON.stringify(value)}</pre>
+        </>
+      );
+    }
+    render(
+      <>
+        <Board />
+        <CargoHarness />
+      </>,
+    );
+    grab("landed");
+    drop("tile-102");
+    expect(JSON.parse(screen.getByTestId("cargo-value").textContent ?? "[]")).toEqual([
+      "201|jord|infantry|0>102",
+      "201|jord|infantry|1>102",
+    ]);
+    expect(useAppStore.getState().multiSelect).toBeNull();
+  });
+
+  it("Ahk Ravin cargo: activation advice still shows for a unit the effect cannot take", () => {
+    mocks.gameState = { ...mocks.gameState, activeSystem: null, tacticalStep: null };
+    const onPick = vi.fn();
+    act(() =>
+      useAppStore.setState({
+        effectMove: {
+          faction: "sol",
+          dests: { "201|jord|infantry": ["102"] },
+          onDrop: vi.fn(),
+          onPick,
+          lines: [],
+        },
+      }),
+    );
+    render(<Board />);
+    grab("carriers");
+    expect(useAppStore.getState().notice?.text).toBe(ACTIVATE_FIRST_NOTICE);
+    fireEvent.click(stack("carriers"), { ctrlKey: true });
+    expect(useAppStore.getState().notice?.text).toBe(ACTIVATE_FIRST_NOTICE);
+    expect(onPick).not.toHaveBeenCalled();
   });
 
   it("the hand never tilts more than 8 degrees", () => {
