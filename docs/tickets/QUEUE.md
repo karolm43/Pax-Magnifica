@@ -47,7 +47,8 @@ The user sleeps and answers nothing until the morning of 2026-12-26. For this ni
 - **Never wait for the user**: no question window, no pause. A question goes into `## Question` of its ticket (`blocked`), that lane takes its next ticket. A command that is refused is not repeated: note it, go on without it.
 - **UI tickets of Opus go through by themselves**: design, reviews, QA, the screenshot check, commit, merge into `main`. "The user accepts" in their `## Done when` is open until the morning and does not block the ticket.
   When a look has two good solutions, take the one closer to `docs/UI_DECISIONS.md` and write the other one down for the morning. Every UI ticket is its own commit, so that it can be changed or taken back alone.
-- **T-0148 (Astra)**: part 1 only, then `review`. No reviews, no merge into `main`, no part 2 before the user has watched it.
+- **T-0148 (Astra)**: the user watched part 1 in the night and said yes to part 2: the Mahact hero from scratch and the coolest of all, animations need weight, Terraform and Stellar Genesis were not understood and are drawn again. Part 1 ran from 00:54 to 01:11.
+  Part 2 ends in `review`: no reviews and no merge into `main` before the user has watched it.
 - **First thing**: run the whole `npm run e2e` once in `..\pax-game-screen-proto` after merging `main` (owed since T-0880); the Opus designer starts T-0918 there when the run has ended, the other lanes do not wait. A failure that is a bug of the game becomes a fix ticket and goes before step 2;
   an old selector goes to the ticket that changes that screen. At the end of step 4 the run is repeated.
 - **After step 5 do not stop**: go on with step 6. T-0830 step 3 and every other long bot game stay forbidden, and so do pushing and rules without a source.
