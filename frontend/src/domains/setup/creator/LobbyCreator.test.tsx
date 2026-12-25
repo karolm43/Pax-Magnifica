@@ -445,6 +445,70 @@ describe("LobbyCreator (create)", () => {
     expect(value.drawTwo).toBe(false);
   });
 
+  it("custom clock: the field is empty while typing, commits on Enter or blur, and an empty field falls back (T-0924)", async () => {
+    const onSubmit = renderCreator();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("radio", { name: "Custom" }));
+    const minutes = screen.getByRole("spinbutton", {
+      name: "Custom time in minutes",
+    });
+    expect(minutes).toHaveValue(120);
+
+    // Emptied: stays empty while typing instead of jumping to 0.
+    await user.clear(minutes);
+    expect(minutes).toHaveValue(null);
+    await user.type(minutes, "45");
+    expect(minutes).toHaveValue(45);
+    await user.keyboard("{Enter}");
+    expect(minutes).toHaveValue(45);
+    expect(onSubmit).not.toHaveBeenCalled(); // Enter commits the field, not the form
+
+    // An emptied field falls back to the last committed value on blur.
+    await user.clear(minutes);
+    expect(minutes).toHaveValue(null);
+    await user.click(screen.getByRole("heading", { name: "Time limit" }));
+    expect(minutes).toHaveValue(45);
+
+    // Out-of-range clamps to the backend range.
+    await user.clear(minutes);
+    await user.type(minutes, "9999");
+    await user.click(screen.getByRole("heading", { name: "Time limit" }));
+    expect(minutes).toHaveValue(1440);
+
+    // The increment commits the same way.
+    const increment = screen.getByRole("spinbutton", {
+      name: "Custom increment in seconds",
+    });
+    await user.clear(increment);
+    await user.type(increment, "15");
+    await user.click(screen.getByRole("heading", { name: "Time limit" }));
+
+    await user.click(screen.getByRole("button", { name: "Open lobby" }));
+    expect(submitted(onSubmit).clock).toEqual({
+      preset: "custom",
+      customMinutes: 1440,
+      customIncrementSeconds: 15,
+    });
+  });
+
+  it("a custom clock value typed and then Open lobby clicked directly is submitted (T-0924)", async () => {
+    const onSubmit = renderCreator();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("radio", { name: "Custom" }));
+    const minutes = screen.getByRole("spinbutton", {
+      name: "Custom time in minutes",
+    });
+    await user.clear(minutes);
+    await user.type(minutes, "75");
+    // No Enter, no other field: the click leaves the input, which commits it.
+    await user.click(screen.getByRole("button", { name: "Open lobby" }));
+    expect(submitted(onSubmit).clock).toEqual({
+      preset: "custom",
+      customMinutes: 75,
+      customIncrementSeconds: 60,
+    });
+  });
+
   it("Back cancels without submitting", async () => {
     const onSubmit = renderCreator();
     const user = userEvent.setup();

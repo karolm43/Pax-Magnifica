@@ -13,8 +13,8 @@ from typing import Any
 from src.core import (
     ability_notes,
     economy,
-    exhaust,
     payment,
+    research_offer,
     rules_hooks,
     spend_scope,
     technology,
@@ -42,33 +42,48 @@ def _next_step(step: str, draft: Draft) -> str | None:
     return None
 
 
+def _pending_replaced(state: GameState, player_id: str) -> int:
+    """Researches already applied but their Propagation token decision is still unanswered."""
+    return sum(
+        1
+        for offer in state.pending_offers
+        if offer.player_id == player_id
+        and offer.ctx.get("ability") == technology.RESEARCH_REPLACED
+    )
+
+
+def _next_replaced_tokens(state: GameState, registry: StaticDataRegistry, player_id: str) -> int:
+    """Tokens the next replaced research will really gain (pending ones are not spent yet)."""
+    return technology.replaced_research_tokens(
+        state, registry, player_id, prior=_pending_replaced(state, player_id)
+    )
+
+
 def _research_with_cost(
     state: GameState, ctx: CardContext, player_id: str, payload: dict[str, Any], cost: int
 ) -> str:
-    """Bada technologię z payloadu i pobiera ``cost`` zasobów (mutuje klon). Zwraca id."""
+    """Rozstrzyga badanie z payloadu przez centralną ścieżkę ``technology.research_with_cost``.
+
+    Zwraca id technologii albo ``""``, gdy badanie zostało zastąpione (Propagation)."""
     cost = _card_cost(state, player_id, cost)
     tech_id = payload.get("tech")
-    if not isinstance(tech_id, str):
+    if tech_id is not None and not isinstance(tech_id, str):
+        raise ValueError("Choose a technology to research.")
+    if tech_id is None and (
+        not technology.research_replaced(state, player_id) or "tech" in payload
+    ):
         raise ValueError("Choose a technology to research.")
     skips = str_list(payload, "skips")
-    plan = technology.plan_research(state, ctx.registry, player_id, tech_id, skips)
     compound = payload.get("compound_planet")
-    if cost > 0 and isinstance(compound, str) and compound:
-        # Specialist Compounds: planeta ze specjalnością zamiast zasobów (RULES.md 62.3).
-        technology.validate_specialty_payment(state, ctx.registry, player_id, plan, compound)
-        exhaust.exhaust_planets(state, player_id, (compound,))
-        cost = 0
-    elif cost > 0:
-        # Centralna zapłata (zniżka Doctor Sucaban, ślad dla okien po zapłacie - RULES.md 62.3).
-        planets, trade_goods = parse_payment(payload)
-        with spend_scope.commodities_as_trade_goods(player_id, spend_scope.chosen(payload)):
-            technology.pay_research(
-                state, ctx.registry, player_id, cost, planets, trade_goods,
-                skip_planets=plan.reserved_planets,
-                discounts=str_list(payload, "discounts"),
-            )
-    technology.apply_research(state, player_id, plan)
-    return tech_id
+    planets, trade_goods = parse_payment(payload) if cost > 0 else ([], 0)
+    with spend_scope.commodities_as_trade_goods(player_id, spend_scope.chosen(payload)):
+        researched = technology.research_with_cost(
+            state, ctx.registry, player_id, tech_id, skips,
+            cost=cost, planets=planets, trade_goods=trade_goods,
+            discounts=str_list(payload, "discounts"),
+            compound_planet=compound if isinstance(compound, str) else None,
+        )
+    return researched or ""
 
 
 def _on_step(
@@ -81,23 +96,39 @@ def _on_step(
 ) -> None:
     if step == STEP_FREE:
         second = payload.get("second")
-        if payload.get("tech") is None:
-            draft["researched"] = []  # „can research" - wolno zrezygnować
+        replaced = technology.research_replaced(state, owner_id)
+        if research_offer.declined_payload(state, owner_id, payload):
+            draft["researched"] = []  # "can research" - wolno zrezygnować
             technology.consume_research_grants(state, owner_id)
-            if isinstance(second, dict) and second.get("tech") is None:
+            if isinstance(second, dict) and research_offer.declined_payload(
+                state, owner_id, second
+            ):
                 draft[_SECOND_DONE] = True  # "Don't research" in the one window: both declined
+            elif replaced and _next_replaced_tokens(state, ctx.registry, owner_id) <= 0:
+                draft[_SECOND_DONE] = True  # nothing left to gain for the paid second
             return
-        draft["researched"] = [_research_with_cost(state, ctx, owner_id, payload, 0)]
+        researched = _research_with_cost(state, ctx, owner_id, payload, 0)
+        draft["researched"] = [researched] if researched else []
         if isinstance(second, dict):
             # Both researches chosen in one window: the paid step resolves right here.
             draft[_SECOND_DONE] = True
-            _on_step(state, ctx, owner_id, STEP_PAID, draft, second)
+            if not research_offer.declined_payload(state, owner_id, second) and not (
+                replaced and _next_replaced_tokens(state, ctx.registry, owner_id) <= 0
+            ):
+                _on_step(state, ctx, owner_id, STEP_PAID, draft, second)
+        elif replaced and _next_replaced_tokens(state, ctx.registry, owner_id) <= 0:
+            draft[_SECOND_DONE] = True
     elif step == STEP_PAID:
-        if payload.get("tech") is None:
+        if research_offer.declined_payload(state, owner_id, payload):
             technology.consume_research_grants(state, owner_id)
             return  # druga technologia jest opcjonalna
+        if technology.research_replaced(state, owner_id) and (
+            _next_replaced_tokens(state, ctx.registry, owner_id) <= 0
+        ):
+            return  # nothing is gained, so the paid step charges nothing
         tech_id = _research_with_cost(state, ctx, owner_id, payload, SECOND_RESEARCH_COST)
-        draft["researched"] = [*draft.get("researched", []), tech_id]
+        if tech_id:
+            draft["researched"] = [*draft.get("researched", []), tech_id]
     else:
         raise ValueError(f"Unknown Technology step: {step}")
 
@@ -119,12 +150,21 @@ def _secondary(
             state, player_id, rules_hooks.POINT_STRATEGY_SECONDARY_AS_PRIMARY,
             "resolved the Technology primary ability instead of the secondary",
         )
-        if payload.get("tech") is not None:
+        if not research_offer.declined_payload(state, player_id, payload):
             _research_with_cost(state, ctx, player_id, payload, 0)
         second = payload.get("second")
-        if isinstance(second, dict) and second.get("tech") is not None:
+        if (
+            isinstance(second, dict)
+            and not research_offer.declined_payload(state, player_id, second)
+            and not (
+                technology.research_replaced(state, player_id)
+                and _next_replaced_tokens(state, ctx.registry, player_id) <= 0
+            )
+        ):
             _research_with_cost(state, ctx, player_id, second, SECOND_RESEARCH_COST)
         return
+    if research_offer.declined_payload(state, player_id, payload):
+        raise ValueError("Choose a technology to research.")
     _research_with_cost(state, ctx, player_id, payload, SECONDARY_COST)
 
 
@@ -136,10 +176,14 @@ def _card_cost(state: GameState, player_id: str, cost: int) -> int:
 
 
 def research_options(
-    state: GameState, ctx: CardContext, player_id: str, cost: int
+    state: GameState, ctx: CardContext, player_id: str, cost: int, *,
+    prior_researches: int = 0,
 ) -> dict[str, Any]:
     """Wszystko, czego okno badania potrzebuje (drzewo, specjalności, płatność, koszt)."""
-    return research_view(state, ctx.registry, player_id, _card_cost(state, player_id, cost))
+    return research_view(
+        state, ctx.registry, player_id, _card_cost(state, player_id, cost),
+        prior_researches=prior_researches,
+    )
 
 
 def _source_name(registry: StaticDataRegistry, component: str) -> str:
@@ -242,16 +286,72 @@ def research_view(
     cost: int,
     *,
     trade_goods_only: bool = False,
+    gain: bool = False,
+    prior_researches: int = 0,
 ) -> dict[str, Any]:
     """Opis okna badania (``TechnologyOverlay``) - wspólny dla karty Technology i komponentów
     badających jednym ruchem (karta akcji, frontier: ``core/research_offer.py``).
 
     ``trade_goods_only`` (Focused Research): płaci się wyłącznie TG - bez planet i specjalności.
+    ``gain=True`` (gaining a technology, not researching): the tree stays for a player whose
+    research is replaced (``replaced`` is None).
+    ``prior_researches``: replaced researches already counted before this view, so the tokens
+    shown are those really left after them (the Technology card's second research).
     """
     player = state.players[player_id]
     discount = technology.research_discount(state, player_id)
-    relic_skips = technology.ignore_prerequisite_relics(state, player_id)
-    return {
+    replaced = None if gain else technology.replaced_research_info(state, registry, player_id)
+    if replaced is not None and prior_researches:
+        replaced = {
+            **replaced,
+            "tokens": technology.replaced_research_tokens(
+                state, registry, player_id, prior=prior_researches
+            ),
+        }
+    cost_after = max(0, cost - discount)
+    view: dict[str, Any] = {
+        # Shared by every research window: the cost, ways to pay and discounts.
+        "planets": (
+            {} if trade_goods_only
+            else ready_planet_values(state, registry, player_id, "resources")
+        ),
+        "trade_goods": player.trade_goods,
+        # Research is the purpose of this payment: a card that lets the player spend commodities
+        # as resources WHEN RESEARCHING (PAX Yin Spinner) answers the lender hook here (T-0114).
+        "commodities": _research_commodities(state, player_id),
+        "trade_good_value": payment.trade_good_value(state, player_id),
+        "trade_goods_only": trade_goods_only,
+        # Zniżka z Doctor Sucaban (już odjęta od ``cost``).
+        "discount": min(cost, discount) if cost else 0,
+        "cost": cost_after,
+        "needs_input": True,
+        # "-1 resource" holders (Aello) - payload ``discounts``; not for TG-only payments.
+        "cost_discounts": [
+            _holder(state, registry, holder)
+            for holder in (
+                technology.cost_discounts(state, player_id) if cost_after > 0 else []
+            )
+        ],
+        # Replaced research (Propagation): no tree, prerequisites or skips.
+        "tree": [],
+        "owned_colors": {},
+        "symbol_sources": {},
+        "breakthrough": None,
+        "specialties": {},
+        "specialty_options": {},
+        "aida": False,
+        "relic_skips": [],
+        "passive_relic_skips": [],
+        "specialty_without_exhaust": False,
+        "infantry_skips": [],
+        "paid_skips": [],
+        "compound_planets": {},
+        "grant_skips": [],
+        "replaced": replaced,
+    }
+    if replaced is not None:
+        return view
+    view.update({
         "tree": technology.tree_view(state, registry, player_id),
         "owned_colors": dict(technology.owned_colors(state, registry, player_id)),
         "symbol_sources": _symbol_sources(state, registry, player_id),
@@ -269,13 +369,13 @@ def research_view(
         },
         "aida": technology.aida_ready(state, player_id),
         # Gotowe relikty ignorujące 1 prerekwizyt (Prophet's Tears) - skip ``relic:<id>``.
-        "relic_skips": relic_skips,
+        "relic_skips": technology.ignore_prerequisite_relics(state, player_id),
         # Relics whose ignore is PASSIVE and never exhausts (PAX Prophet's Tears, PERMIT
         # ``technology.ignore_prerequisite_passive``): the second research of one window may
         # use them again, unlike an official relic exhausted by the first skip.
         "passive_relic_skips": [
             relic_id
-            for relic_id in relic_skips
+            for relic_id in technology.ignore_prerequisite_relics(state, player_id)
             if rules_hooks.permits(
                 rules_hooks.POINT_TECHNOLOGY_IGNORE_PREREQUISITE_PASSIVE,
                 state, player_id, {"relic": relic_id},
@@ -304,40 +404,18 @@ def research_view(
             }
             for card, cost in technology.paid_ignore_cards(state, player_id).items()
         ],
-        "planets": (
-            {} if trade_goods_only
-            else ready_planet_values(state, registry, player_id, "resources")
-        ),
-        "trade_goods": player.trade_goods,
-        # Research is the purpose of this payment: a card that lets the player spend commodities
-        # as resources WHEN RESEARCHING (PAX Yin Spinner) answers the lender hook here (T-0114).
-        "commodities": _research_commodities(state, player_id),
-        "trade_good_value": payment.trade_good_value(state, player_id),
-        "trade_goods_only": trade_goods_only,
-        # Zniżka z Doctor Sucaban (już odjęta od ``cost``) i planety płacące specjalnością.
-        "discount": min(cost, discount) if cost else 0,
+        # Specialist Compounds: planety płacące specjalnością (tylko z technologią koloru).
         "compound_planets": (
             technology.specialty_payment_planets(state, registry, player_id)
             if cost and not trade_goods_only else {}
         ),
-        "cost": max(0, cost - discount),
-        "needs_input": True,
         # Granted "ignore 1 prerequisite" (Doctor Carrina) - skip ``grant:<component>``.
         "grant_skips": [
             {"value": f"{technology.GRANT_SKIP_PREFIX}{key}", "label": _source_name(registry, key)}
             for key in technology.granted_ignores(state, player_id)
         ],
-        # "-1 resource" holders (Aello) - payload ``discounts``; not for TG-only payments.
-        "cost_discounts": [
-            _holder(state, registry, holder)
-            for holder in (
-                technology.cost_discounts(state, player_id) if cost - discount > 0 else []
-            )
-        ],
-        # Propagation (RULES.md 62.24): the pick is what the player "would research" - they gain
-        # 3 command tokens instead (banner in the TechnologyOverlay).
-        "propagation": technology.research_replaced(state, player_id),
-    }
+    })
+    return view
 
 
 def _options(
@@ -350,14 +428,25 @@ def _options(
     brilliant = step is None and as_primary(state, player_id)
     default = 0 if brilliant else SECONDARY_COST
     cost = {STEP_FREE: 0, STEP_PAID: SECOND_RESEARCH_COST}.get(step or "", default)
-    result = research_options(state, ctx, player_id, cost)
+    prior = _pending_replaced(state, player_id) if step == STEP_PAID else 0
+    result = research_options(state, ctx, player_id, cost, prior_researches=prior)
     result["researched"] = list(draft.get("researched", []))
     if brilliant or step == STEP_FREE:
         # The second technology for 6 resources is chosen in the same window (primary, and
         # Brilliant: secondary as primary); the free step accepts it as ``second``.
         result["as_primary"] = brilliant
         result["second_cost"] = SECOND_RESEARCH_COST
-        result["second"] = research_options(state, ctx, player_id, SECOND_RESEARCH_COST)
+        second_prior = (
+            _pending_replaced(state, player_id) + 1
+            if result.get("replaced") is not None
+            else 0
+        )
+        second = research_options(
+            state, ctx, player_id, SECOND_RESEARCH_COST, prior_researches=second_prior
+        )
+        replaced_second = second.get("replaced")
+        if replaced_second is None or int(replaced_second["tokens"]) > 0:
+            result["second"] = second
     elif step is None:
         # Secondary: "follow" the player cannot pay for is a dead end (RULES.md 49.2).
         result["follow_blocked"] = _follow_blocked(state, player_id, result)

@@ -1,5 +1,5 @@
 import { StrictMode } from "react";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { GameSetup, GameSetupHome } from "@/entities/data/types";
@@ -19,6 +19,8 @@ const state = vi.hoisted(() => ({
   playerId: null as string | null,
   host: false,
   skipPhases: false,
+  startingUnits: [] as { base_type: string; count: number; placement: string }[],
+  factionCalls: [] as (string | null)[],
 }));
 
 vi.mock("@/api/useGameState", () => ({
@@ -39,6 +41,12 @@ vi.mock("@/state/useGameContext", () => ({
     playerData: [],
     objectives: { stage1Objectives: state.objectives },
   }),
+}));
+vi.mock("@/api/useNewGame", () => ({
+  useFaction: (id: string | null) => {
+    state.factionCalls.push(id);
+    return { data: id ? { id, starting_units: state.startingUnits } : undefined };
+  },
 }));
 vi.mock("@/domains/network/useNetworkMe", () => ({
   useNetworkMe: () => ({
@@ -135,9 +143,55 @@ beforeEach(() => {
   state.playerId = null;
   state.host = false;
   state.skipPhases = false;
+  state.startingUnits = [];
+  state.factionCalls = [];
 });
 
 describe("GameSetupOverlay", () => {
+  it("asks for the faction only while the HOME setup is on screen (T-0924)", () => {
+    // No setup open: nothing rendered, no faction query.
+    state.setup = null;
+    const view = renderOverlay();
+    expect(state.factionCalls).toEqual([]);
+    view.unmount();
+
+    // A legacy setup stage shows the older-flow note, not Home setup: no query.
+    state.setup = setupState({ stage: "CUSTODIANS" });
+    renderOverlay();
+    expect(screen.getByText(/older setup flow/)).toBeVisible();
+    expect(state.factionCalls).toEqual([]);
+    cleanup();
+
+    // HOME behind the pass-screen gate: the home panel is not shown yet.
+    state.setup = setupState();
+    renderOverlay();
+    expect(screen.getByRole("button", { name: "I'm Alice — show my setup" })).toBeVisible();
+    expect(state.factionCalls).toEqual([]);
+
+    // The home panel appears: now the subject's faction is asked for, once.
+    passGate("Alice");
+    expect(state.factionCalls).toEqual(["sol"]);
+  });
+
+  it("shows the ships in space with counts from the faction's starting fleet (T-0924)", () => {
+    state.startingUnits = [
+      { base_type: "carrier", count: 2, placement: "SPACE" },
+      { base_type: "cruiser", count: 1, placement: "SPACE" },
+      { base_type: "fighter", count: 2, placement: "SPACE" },
+      { base_type: "infantry", count: 4, placement: "PLANET" },
+    ];
+    state.setup = setupState({
+      home: home({ spaceOnly: ["carrier", "cruiser", "fighter"] }),
+    });
+    renderOverlay();
+    passGate("Alice");
+
+    const ships = within(screen.getByRole("list", { name: "Ships in space" }));
+    expect(ships.getByText("2 Carrier")).toBeVisible();
+    expect(ships.getByText("1 Cruiser")).toBeVisible();
+    expect(ships.getByText("2 Fighter")).toBeVisible();
+  });
+
   it("under StrictMode sends no setup request on mount and exactly one of each on Ready", async () => {
     render(
       <StrictMode>

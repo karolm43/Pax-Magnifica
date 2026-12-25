@@ -781,24 +781,27 @@ def grant_reallocation(state: GameState, pid: str, ctx: Mapping[str, Any]) -> No
     """
     registry = _registry()
     params = _params(ctx)
-    tech_id = research_offer.chosen_tech(params)
-    if tech_id is None:
+    if research_offer.declined(state, pid, params):
         # A research window always carries a "no technology" answer (the form's minimal answer
         # in ``engine.legal._minimal_params``): declining only forfeits this free research.
         return
-    definition = technology.tech_pool(state, registry, pid).get(tech_id)
-    if definition is None:
-        raise ValueError(f"Unknown technology: {tech_id}")
-    if definition.faction:
-        raise ValueError("Only a non-faction technology can be researched.")
-    research_offer.resolve(state, registry, pid, {"params": params})
+    if not technology.research_replaced(state, pid):
+        tech_id = research_offer.chosen_tech(params)
+        if tech_id is None:
+            return
+        definition = technology.tech_pool(state, registry, pid).get(tech_id)
+        if definition is None:
+            raise ValueError(f"Unknown technology: {tech_id}")
+        if definition.faction:
+            raise ValueError("Only a non-faction technology can be researched.")
+    researched = research_offer.resolve(state, registry, pid, {"params": params})
     other = agenda_tally.other_top_voter_for(state, pid)
-    if other is not None:
+    if other is not None and researched is not None:
         _fire(
             state,
             GRANT_OTHER,
             other,
-            {"player": other, "elected": pid, "technology": tech_id},
+            {"player": other, "elected": pid, "technology": researched},
         )
 
 

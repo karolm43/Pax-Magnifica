@@ -233,6 +233,42 @@ def test_card_primary_free_then_paid_second(registry: StaticDataRegistry) -> Non
     assert state.pending_window is not None  # secondary otwarte
 
 
+def test_card_free_research_keeps_waiting_discount(registry: StaticDataRegistry) -> None:
+    """Pre-central card behaviour: at cost 0 the Technology card does not spend the discount."""
+    from src.core import active_effects
+    from src.core.game_events import Duration
+    from src.core.strategy_cards import technology as technology_card
+    from src.core.strategy_cards.base import CardContext
+
+    tier0 = _first(registry, "BIOTIC", 0)
+    state = _state(registry, [], [])
+    active_effects.add_effect(
+        state, technology.RESEARCH_DISCOUNT, Duration.TURN, owner="p1", data={"amount": 2}
+    )
+    technology_card._research_with_cost(  # noqa: SLF001
+        state, CardContext(registry), "p1", {"tech": tier0}, 0
+    )
+    assert tier0 in state.players["p1"].technologies
+    assert technology.research_discount(state, "p1") == 2
+
+
+def test_component_free_research_spends_waiting_discount(registry: StaticDataRegistry) -> None:
+    """Pre-central component behaviour: pay_research ran even at cost 0 and spent the discount."""
+    from src.core import active_effects, research_offer
+    from src.core.game_events import Duration
+
+    tier0 = _first(registry, "BIOTIC", 0)
+    state = _state(registry, [], [])
+    active_effects.add_effect(
+        state, technology.RESEARCH_DISCOUNT, Duration.TURN, owner="p1", data={"amount": 2}
+    )
+    research_offer.resolve(
+        state, registry, "p1", {"params": {"research": {"tech": tier0}}, "research_cost": 0}
+    )
+    assert tier0 in state.players["p1"].technologies
+    assert technology.research_discount(state, "p1") == 0
+
+
 def test_card_primary_both_in_one_window(registry: StaticDataRegistry) -> None:
     """The free step carries the paid research as ``second`` (one window, one request)."""
     tier0 = _first(registry, "BIOTIC", 0)

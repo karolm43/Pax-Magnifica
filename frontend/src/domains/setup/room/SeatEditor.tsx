@@ -90,14 +90,19 @@ export function SeatEditor({
   };
 
   const moveTo = async (target: number) => {
+    const owner = seat.owner;
+    const name = slot.name;
     try {
       await swapPlayers(index, target);
     } catch {
       return; // the server's message is already on screen
     }
     // The server's answer replaces the seats; a name kept a moment ago may not be in it yet.
-    if (useSetupStore.getState().slots[target]?.name !== slot.name) {
-      room.updateSeat(target, { name: slot.name });
+    // Only a seat that still has the same owner may get it (T-0924).
+    const role = useLobbyRole.getState();
+    const sameOwner = !role.active || (role.owners[target] ?? null) === owner;
+    if (sameOwner && useSetupStore.getState().slots[target]?.name !== name) {
+      room.updateSeat(target, { name });
     }
   };
 
@@ -119,7 +124,8 @@ export function SeatEditor({
       aria-label={`Edit seat ${index + 1}`}
       data-seat-editor=""
       onKeyDown={(e) => {
-        if (e.key === "Escape") onLeave();
+        // Escape in a native select closes its list; it must not leave the editor.
+        if (e.key === "Escape" && !(e.target instanceof HTMLSelectElement)) onLeave();
       }}
     >
       <div className={styles.head}>
