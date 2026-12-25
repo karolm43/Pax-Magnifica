@@ -17,7 +17,8 @@ export type NetworkMe = {
   spectator?: boolean;
   /** ``True`` when logged in with an account (T-0832); says nothing about seats. */
   account?: boolean;
-  /** ``True`` when the logged-in account is an admin account (T-0832). */
+  /** ``True`` when the logged-in account is an admin account (T-0832). Says nothing about
+   *  this table: at somebody else's an admin is an ordinary player (T-0921). */
   admin?: boolean;
   /**
    * ``True`` while the server runs in public mode (T-0831/T-0837): login is
@@ -42,7 +43,7 @@ export function useNetworkMe() {
 }
 
 /**
- * Czy ten klient jest hostem/adminem (tryb lokalny = admin). Dopóki /network/me się
+ * Czy ten klient jest hostem stołu (tryb lokalny = host). Dopóki /network/me się
  * ładuje: ``false`` — narzędzia God-Mode nie mignują graczom sieciowym.
  */
 export function useIsHost(): boolean {

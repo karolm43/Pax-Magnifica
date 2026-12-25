@@ -14,8 +14,6 @@
 .blade { animation: slam 1930ms 2030ms both; }
 .light { animation: glare 1020ms 3250ms both; }
 .shock { animation: break 1500ms 3390ms cubic-bezier(.12,.55,.18,1) both; }
-.seal { animation: stamp 535ms 3560ms both; }
-.label { font: 800 15px system-ui; fill: #fff3be; stroke: #1d0919; stroke-width: 3px; paint-order: stroke; }
 
 @keyframes rise {
   0%, 100% { opacity: 0; scale: .7; translate: 0 36px; }
@@ -61,11 +59,6 @@
   93%, 100% { translate: 0; }
 }
 @keyframes break { from { scale: .6; } to { scale: 2.4; opacity: 0; } }
-@keyframes stamp {
-  0% { opacity: 0; scale: 1.6; }
-  62% { opacity: 1; scale: .94; }
-  100% { scale: 1; }
-}
 @media (prefers-reduced-motion: reduce) {
   .scene * { animation: none !important; }
   .flight { translate: var(--distance); }

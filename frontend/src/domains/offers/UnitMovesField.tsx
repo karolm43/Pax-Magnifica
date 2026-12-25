@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ActionCardInput, FormValue } from "@/api/useActionCard";
-import { useAppStore } from "@/state/appStore";
+import { useAppStore, type EffectMove } from "@/state/appStore";
 import { useGameData } from "@/state/useGameContext";
 import { useMapTargets } from "@/domains/strategy/mapPick";
 import { getColorAlias } from "@/entities/lookup/colors";
@@ -14,12 +14,40 @@ import styles from "./DecisionFields.module.css";
 import boxStyles from "@/domains/movement/MoveRouteBox.module.css";
 
 type MultiInput = Extract<ActionCardInput, { kind: "multi" }>;
-type MoveOption = { id: string; unit: string; from: string; to: string; baseType: string };
+type MoveOption = {
+  id: string;
+  unit: string;
+  from: string;
+  to: string;
+  baseType: string;
+  zone: string;
+};
 type Stack = { key: string; from: string; baseType: string; units: string[]; dests: string[] };
+
+/** The engine's transport sections of Ahk Ravin (``offer_inputs.unit_cargo``): one per ship. */
+export type CargoGroup = {
+  key: string;
+  baseType: string;
+  name: string;
+  place: string;
+  count: number;
+  cost: number;
+};
+export type CargoShip = {
+  position: string;
+  name: string;
+  destination: string;
+  destinationName: string;
+  capacity: number;
+  groups: CargoGroup[];
+};
+export type CargoSpec = { ships: CargoShip[] };
+type CargoInput = MultiInput & { cargo?: CargoSpec };
 
 /** Opcje ruchu z ``offer_inputs.unit_moves`` (``meta.move``) albo null dla zwykłego pola. */
 export function movesOf(input: ActionCardInput): MoveOption[] | null {
-  if (input.kind !== "multi" || input.options.length === 0) return null;
+  if (input.kind !== "multi") return null;
+  if (input.options.length === 0) return (input as CargoInput).cargo ? [] : null;
   const found: MoveOption[] = [];
   for (const option of input.options) {
     const move = option.meta?.move as { unit?: unknown; from?: unknown; to?: unknown } | undefined;
@@ -32,7 +60,16 @@ export function movesOf(input: ActionCardInput): MoveOption[] | null {
     ) {
       return null;
     }
-    found.push({ id: option.id, unit: move.unit, from: move.from, to: move.to, baseType });
+    const planet = option.meta?.planet;
+    const zone = typeof planet === "string" ? planet : "space";
+    found.push({
+      id: option.id,
+      unit: move.unit,
+      from: move.from,
+      to: move.to,
+      baseType,
+      zone,
+    });
   }
   return found;
 }
@@ -53,7 +90,329 @@ const SPACE = "space";
  * −/+. Ponowny klik w wybrany system go odznacza. Wartość pola = id opcji
  * ``"<jednostka>><cel>"``; legalność sprawdza silnik.
  */
-export function UnitMovesField({
+export function UnitMovesField(props: {
+  input: MultiInput;
+  moves: MoveOption[];
+  value: FormValue | undefined;
+  disabled: boolean;
+  onChange: (next: string[]) => void;
+}) {
+  const cargo = (props.input as CargoInput).cargo;
+  if (cargo) return <CargoMovesField {...props} cargo={cargo} />;
+  return <MovePlanField {...props} />;
+}
+
+/** The offer button of Ahk Ravin's transport question: what the answer will do. */
+export function cargoUseLabel(
+  inputs: ActionCardInput[],
+  values: Record<string, FormValue>,
+): string | null {
+  const cargoInput = inputs.find(
+    (input): input is CargoInput => input.kind === "multi" && Boolean((input as CargoInput).cargo),
+  );
+  if (!cargoInput) return null;
+  const offered = new Set(cargoInput.options.map((option) => option.id));
+  const raw = values[cargoInput.key];
+  const picked: string[] = Array.isArray(raw)
+    ? raw.filter((id): id is string => typeof id === "string" && offered.has(id))
+    : [];
+  return picked.length > 0
+    ? `Swap and take ${picked.length} unit${picked.length === 1 ? "" : "s"}`
+    : "Swap without cargo";
+}
+
+/**
+ * Registers an effect move in the map store and glows the dragged stack's destinations. Shared
+ * by the move-plan field and the cargo field; ``clearSelection`` drops a Ctrl group picked
+ * before the question opened (its old keys would otherwise carry the drag).
+ */
+function useEffectMove({
+  disabled,
+  faction,
+  dests,
+  onDrop,
+  onPick,
+  lines,
+  clearSelection = false,
+}: {
+  disabled: boolean;
+  faction: string;
+  dests: Record<string, string[]>;
+  onDrop: EffectMove["onDrop"];
+  onPick?: EffectMove["onPick"];
+  lines: EffectMove["lines"];
+  clearSelection?: boolean;
+}) {
+  const setEffectMove = useAppStore((s) => s.setEffectMove);
+  const setMoveRangeSources = useAppStore((s) => s.setMoveRangeSources);
+  const dragKey = useAppStore((s) => s.effectMoveDrag);
+
+  useEffect(() => {
+    if (clearSelection) useAppStore.getState().clearMultiSelect();
+  }, [clearSelection]);
+
+  useEffect(() => {
+    if (disabled || !faction) {
+      setEffectMove(null);
+      return;
+    }
+    const effect: EffectMove = { faction, dests, onDrop, lines };
+    if (onPick) effect.onPick = onPick;
+    setEffectMove(effect);
+  }, [disabled, faction, dests, onDrop, onPick, lines, setEffectMove]);
+
+  useEffect(
+    () => () => {
+      setEffectMove(null);
+      useAppStore.getState().clearMultiSelect();
+    },
+    [setEffectMove],
+  );
+
+  const glowKey = disabled || !dragKey ? "" : (dests[dragKey] ?? []).join("|");
+  useEffect(() => {
+    setMoveRangeSources(new Set(glowKey === "" ? [] : glowKey.split("|")));
+  }, [glowKey, setMoveRangeSources]);
+  useEffect(() => () => setMoveRangeSources(new Set()), [setMoveRangeSources]);
+}
+
+/**
+ * Ahk Ravin's transport question: one section per swapped ship with a cargo hold. Every ship
+ * already knows its destination, so the player only picks units - in the rows or on the map.
+ * Capacity and the cost of each unit type come from the engine (``input.cargo``).
+ */
+function CargoMovesField({
+  input,
+  moves,
+  value,
+  disabled,
+  onChange,
+  cargo,
+}: {
+  input: MultiInput;
+  moves: MoveOption[];
+  value: FormValue | undefined;
+  disabled: boolean;
+  onChange: (next: string[]) => void;
+  cargo: CargoSpec;
+}) {
+  const gameData = useGameData();
+  const raw = useMemo(
+    () => (Array.isArray(value) ? value.filter((id): id is string => typeof id === "string") : []),
+    [value],
+  );
+  const meta = input.options[0]?.meta ?? {};
+  const faction = typeof meta.faction === "string" ? meta.faction : "";
+  const player = gameData?.playerData?.find((p) => p.faction === faction);
+  const colorAlias = getColorAlias(player?.color);
+
+  const byId = useMemo(() => new Map(moves.map((m) => [m.id, m])), [moves]);
+  const chosen = useMemo(() => raw.filter((id) => byId.has(id)), [raw, byId]);
+  useEffect(() => {
+    if (chosen.length !== raw.length) onChange(chosen);
+  }, [chosen, raw, onChange]);
+  const groupKeyOf = (m: MoveOption) => `${m.from}|${m.zone}|${m.baseType}`;
+  const shipOf = useMemo(() => {
+    const found = new Map<string, { ship: CargoShip; group: CargoGroup }>();
+    for (const ship of cargo.ships) {
+      for (const group of ship.groups) found.set(group.key, { ship, group });
+    }
+    return found;
+  }, [cargo]);
+  const optionIdsByGroup = useMemo(() => {
+    const found = new Map<string, string[]>();
+    for (const m of moves) {
+      const key = groupKeyOf(m);
+      const ids = found.get(key) ?? [];
+      ids.push(m.id);
+      found.set(key, ids);
+    }
+    return found;
+  }, [moves]);
+  const dests = useMemo(() => {
+    const out: Record<string, string[]> = {};
+    for (const ship of cargo.ships) {
+      for (const group of ship.groups) out[group.key] = [ship.destination];
+    }
+    return out;
+  }, [cargo]);
+
+  const pickedByGroup = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const id of chosen) {
+      const move = byId.get(id);
+      if (!move) continue;
+      const key = groupKeyOf(move);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    return counts;
+  }, [chosen, byId]);
+  const usedByShip = useMemo(() => {
+    const used = new Map<string, number>();
+    for (const id of chosen) {
+      const move = byId.get(id);
+      if (!move) continue;
+      const entry = shipOf.get(groupKeyOf(move));
+      if (!entry) continue;
+      used.set(entry.ship.position, (used.get(entry.ship.position) ?? 0) + entry.group.cost);
+    }
+    return used;
+  }, [chosen, byId, shipOf]);
+  const lines = useMemo(
+    () =>
+      cargo.ships.flatMap((ship) => {
+        const count = ship.groups.reduce(
+          (n, group) => n + (pickedByGroup.get(group.key) ?? 0),
+          0,
+        );
+        return count > 0 ? [{ from: ship.position, to: ship.destination, count }] : [];
+      }),
+    [cargo, pickedByGroup],
+  );
+
+  const chosenRef = useRef(chosen);
+  chosenRef.current = chosen;
+  // Adds / removes units of one cargo group, never past the ship's capacity or the group count.
+  const pick = (key: string, delta: number) => {
+    if (disabled) return;
+    const entry = shipOf.get(key);
+    const ids = optionIdsByGroup.get(key) ?? [];
+    if (!entry || ids.length === 0) return;
+    const current = chosenRef.current;
+    const selected = current.filter((id) => ids.includes(id));
+    if (delta > 0) {
+      let used = 0;
+      for (const id of current) {
+        const move = byId.get(id);
+        const other = move ? shipOf.get(groupKeyOf(move)) : undefined;
+        if (other?.ship.position === entry.ship.position) used += other.group.cost;
+      }
+      const room =
+        entry.group.cost > 0
+          ? Math.floor((entry.ship.capacity - used) / entry.group.cost)
+          : ids.length - selected.length;
+      const free = ids.filter((id) => !selected.includes(id));
+      const want = delta === Number.POSITIVE_INFINITY ? free.length : delta;
+      const add = Math.max(0, Math.min(free.length, want, room));
+      if (add > 0) {
+        const next = [...current, ...free.slice(0, add)];
+        chosenRef.current = next;
+        onChange(next);
+      }
+      return;
+    }
+    const want = delta === Number.NEGATIVE_INFINITY ? selected.length : -delta;
+    const dropCount = Math.max(0, Math.min(selected.length, want));
+    if (dropCount === 0) return;
+    const drop = new Set(selected.slice(selected.length - dropCount));
+    const next = current.filter((id) => !drop.has(id));
+    chosenRef.current = next;
+    onChange(next);
+  };
+  const pickRef = useRef(pick);
+  pickRef.current = pick;
+  const drop = useCallback(
+    (items: { key: string; count: number }[], to: string) => {
+      for (const item of items) {
+        if (!dests[item.key]?.includes(to)) continue;
+        pickRef.current(item.key, item.count);
+      }
+    },
+    [dests],
+  );
+  const pickUnit = useCallback((key: string, delta: number) => pickRef.current(key, delta), []);
+
+  useEffectMove({
+    disabled,
+    faction,
+    dests,
+    onDrop: drop,
+    onPick: pickUnit,
+    lines,
+    clearSelection: true,
+  });
+
+  const moving = chosen.length;
+  return (
+    <div className={styles.field}>
+      <FieldHead
+        label={input.label}
+        hint={input.hint}
+        note={moving > 0 ? `${moving} unit${moving === 1 ? "" : "s"} taken along` : undefined}
+      />
+      {cargo.ships.map((ship) => {
+        const used = usedByShip.get(ship.position) ?? 0;
+        const full = used >= ship.capacity;
+        const room = ship.capacity - used;
+        const blocked = ship.groups.find(
+          (group) =>
+            (pickedByGroup.get(group.key) ?? 0) < group.count &&
+            group.cost > 0 &&
+            group.cost > room,
+        );
+        const reason = full
+          ? `${ship.name} is full (${used} of ${ship.capacity}).`
+          : blocked
+            ? `Not enough room on ${ship.name} for ${blocked.name} (${used} of ${ship.capacity} used).`
+            : null;
+        return (
+          <section
+            key={ship.position}
+            className={boxStyles.node}
+            aria-label={`${ship.name} goes to ${ship.destinationName}`}
+          >
+            <div className={boxStyles.nodeHead}>
+              <span>
+                {ship.name} goes to {ship.destinationName}. Take along ({used} of{" "}
+                {ship.capacity}):
+              </span>
+            </div>
+            {ship.groups.length > 0 && (
+              <div className={boxStyles.list}>
+                {ship.groups.map((group) => {
+                  const picked = pickedByGroup.get(group.key) ?? 0;
+                  const groupBlocked =
+                    picked < group.count && group.cost > 0 && group.cost > room;
+                  const addBlockedReason = groupBlocked
+                    ? full
+                      ? `${ship.name} is full (${used} of ${ship.capacity}).`
+                      : `Not enough room on ${ship.name} for ${group.name} (${used} of ${ship.capacity} used).`
+                    : undefined;
+                  return (
+                    <RouteUnitChip
+                      key={group.key}
+                      variant="row"
+                      asyncId={asyncOfBase(group.baseType)}
+                      colorAlias={colorAlias}
+                      faction={faction}
+                      name={group.name}
+                      caption={group.place}
+                      picked={picked}
+                      max={group.count}
+                      disabled={disabled}
+                      addBlockedReason={addBlockedReason}
+                      onChange={(delta) => pick(group.key, delta)}
+                    />
+                  );
+                })}
+              </div>
+            )}
+            {ship.groups.length === 0 && (
+              <p className={styles.mapCall}>No units to take along.</p>
+            )}
+            {reason && (
+              <p className={styles.hint} role="status">
+                {reason}
+              </p>
+            )}
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
+function MovePlanField({
   input,
   moves,
   value,
@@ -67,9 +426,6 @@ export function UnitMovesField({
   onChange: (next: string[]) => void;
 }) {
   const gameData = useGameData();
-  const setEffectMove = useAppStore((s) => s.setEffectMove);
-  const setMoveRangeSources = useAppStore((s) => s.setMoveRangeSources);
-  const dragKey = useAppStore((s) => s.effectMoveDrag);
   const selection = useAppStore((s) => s.multiSelect);
   const ctrlPickUnit = useAppStore((s) => s.ctrlPickUnit);
   const ctrlUnpickUnit = useAppStore((s) => s.ctrlUnpickUnit);
@@ -218,36 +574,24 @@ export function UnitMovesField({
   // Mapa: stosy tego ruchu da się przeciągać (pojedynczo albo grupą Ctrl), linie rysuje warstwa.
   const sendRef = useRef(send);
   sendRef.current = send;
-  useEffect(() => {
-    if (disabled || !faction) {
-      setEffectMove(null);
-      return;
-    }
-    setEffectMove({
-      faction,
-      dests: Object.fromEntries([...stacks.values()].map((s) => [s.key, s.dests])),
-      onDrop: (items, to) => sendRef.current(items, to),
-      lines: groups.map((g) => ({
+  const dests = useMemo(
+    () => Object.fromEntries([...stacks.values()].map((s) => [s.key, s.dests])),
+    [stacks],
+  );
+  const lines = useMemo(
+    () =>
+      groups.map((g) => ({
         from: g.from,
         to: g.to,
         count: [...g.byType.values()].reduce((a, b) => a + b, 0),
       })),
-    });
-  }, [disabled, faction, stacks, groups, setEffectMove]);
-  useEffect(
-    () => () => {
-      setEffectMove(null);
-      useAppStore.getState().clearMultiSelect();
-    },
-    [setEffectMove],
+    [groups],
   );
-
-  // W trakcie przeciągania świecą cele przeciąganego stosu (poza tym - cele okna, jak wyżej).
-  const glowKey = disabled || !dragKey ? "" : (stacks.get(dragKey)?.dests ?? []).join("|");
-  useEffect(() => {
-    setMoveRangeSources(new Set(glowKey === "" ? [] : glowKey.split("|")));
-  }, [glowKey, setMoveRangeSources]);
-  useEffect(() => () => setMoveRangeSources(new Set()), [setMoveRangeSources]);
+  const drop = useCallback(
+    (items: { key: string; count: number }[], to: string) => sendRef.current(items, to),
+    [],
+  );
+  useEffectMove({ disabled, faction, dests, onDrop: drop, lines });
 
   const tiles = gameData?.tiles ?? {};
   const systemName = (position: string): string => {

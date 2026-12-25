@@ -1,5 +1,7 @@
 /* The game screen's plate (Seats.module.css): the rail colour, soft corners, no frame, names in sentence case. */
 .panel {
+  display: grid;
+  grid-template-rows: auto 1fr;
   min-width: 0;
   padding: 12px 14px 14px;
   border-radius: 10px;

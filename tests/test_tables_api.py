@@ -27,6 +27,7 @@ from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
 from src.api.accounts import SESSION_COOKIE, AccountStore
+from src.api.actor import ACTOR_HEADER, get_actor, require_host, require_moderator
 from src.api.app import create_app
 from src.api.connection_manager import ConnectionManager
 from src.api.context import (
@@ -42,7 +43,8 @@ from src.api.seats import SEAT_TOKEN_HEADER, Identity, SeatRegistry
 from src.api.tables import TABLE_CLOSE_CODE, TableRegistry
 from src.core.event_store import EventStore
 from src.core.game_state import GameState, Phase, PlayerState
-from tests.setup_helpers import Clock, enter_client
+from src.core.visibility import project_strict
+from tests.setup_helpers import Clock, dependency_calls, enter_client
 
 PASSWORD = "correct horse battery"
 REMOTE = {"X-Forwarded-For": "10.147.17.5"}
@@ -3461,8 +3463,8 @@ def test_old_waiting_save_loaded_into_a_running_server_starts_with_two_people(
 
 
 def test_older_save_does_not_bring_a_former_host_back(tmp_path: Path) -> None:
-    """The host's account is blocked during the game; then an admin loads the table's older
-    save, whose seat file still names that host."""
+    """The host's account is blocked during the game; then the operator (host token) loads the
+    table's older save, whose seat file still names that host. An admin alone may not (T-0921)."""
     app = _app(tmp_path)
     admin = _admin(app)
     alice, alice_id = _account(app, admin, "Alice")
@@ -3479,7 +3481,10 @@ def test_older_save_does_not_bring_a_former_host_back(tmp_path: Path) -> None:
     assert admin.post(f"/admin/accounts/{alice_id}/block", json={}).status_code == 200
     assert (ctx.seats.host_account_id, app.state.tables.table_host(table_id)) == (None, None)
 
-    loaded = admin.post("/saves/load", json={"name": older}, headers=_table_headers(table_id))
+    headers = _table_headers(table_id)
+    assert admin.post("/saves/load", json={"name": older}, headers=headers).status_code == 403
+    headers[SEAT_TOKEN_HEADER] = ctx.seats.host_token
+    loaded = admin.post("/saves/load", json={"name": older}, headers=headers)
     assert loaded.status_code == 200, loaded.text
     assert ctx.save_name == older
     assert (ctx.seats.host_account_id, app.state.tables.table_host(table_id)) == (None, None)
@@ -3549,7 +3554,7 @@ def test_spectator_leaves_in_the_order_of_the_frontend_and_frees_the_slot(
     host = _seat(table_id, _join(alice, table_id))
     assert alice.post("/game/new", json=NEW_GAME, headers=host).status_code == 200
     ctx = app.state.tables.get(table_id)
-    for client in (carol, admin):  # an admin carries host rights and still only watches
+    for client in (carol, admin):  # an admin watches like anybody else
         joined = _join(client, table_id)
         assert joined.json()["spectator"] is True
         assert ctx.seats.spectator_count() == 1
@@ -3581,3 +3586,334 @@ def test_one_account_is_never_bound_to_two_seats() -> None:
         "p1",
         "p2",
     )
+
+# --- An admin at somebody else's table (T-0921) ---------------------------------------------
+
+
+def _foreign_game(app: FastAPI, admin: TestClient) -> tuple[str, dict[str, Any], Any]:
+    """Bob hosts and plays p1, Carol p2; both hold cards and p1 whispered to p2."""
+    bob, _bob_id = _account(app, admin, "Bob")
+    carol, _carol_id = _account(app, admin, "Carol")
+    table_id = _create(bob, "Bob's table")["table_id"]
+    host = _seat(table_id, _join(bob, table_id))
+    assert bob.put("/lobby/draft", json=_draft(), headers=host).status_code == 200
+    guest = _seat(table_id, _join(carol, table_id))
+    assert bob.post("/game/new", json=NEW_GAME, headers=host).status_code == 200
+    assert bob.post("/lobby/seat", headers=host).status_code == 200
+    ctx = app.state.tables.get(table_id)
+    state = ctx.service.current_state().model_copy(deep=True)
+    for player in state.players.values():
+        player.private.action_cards = [state.decks.action_card_deck.pop() for _ in range(2)]
+        player.private.secret_objectives = [player.private.secret_candidates[0]]
+    ctx.service.replace_state(state, label="test:hands")
+    whisper = {"player_id": "p1", "text": "zz_whisper", "to": "p2"}
+    assert bob.post("/chat/send", json=whisper, headers=host).status_code == 200
+    return table_id, {"bob": (bob, host), "carol": (carol, guest)}, ctx
+
+
+def _members(app: FastAPI, table_id: str) -> dict[str, tuple[str, str | None]]:
+    """Name -> (member id, seat) of the people at a table."""
+    seats = app.state.tables.get(table_id).seats
+    return {m.name: (m.member_id, seats.member_seat(m.member_id)) for m in seats.members()}
+
+
+def test_admin_joins_a_friends_table_as_an_ordinary_player(tmp_path: Path) -> None:
+    app = _app(tmp_path)
+    admin = _admin(app)
+    bob, bob_id = _account(app, admin, "Bob")
+    table_id = _create(bob, "Bob's table")["table_id"]
+    host = _seat(table_id, _join(bob, table_id))
+    assert bob.put("/lobby/draft", json=_draft(), headers=host).status_code == 200
+    joined = _join(admin, table_id)
+    assert joined.json()["host"] is False
+    seat, member_id = _seat(table_id, joined), joined.json()["member_id"]
+
+    lobby = admin.get("/lobby", headers=seat).json()
+    assert (lobby["you"], lobby["draft"]["owners"]) == (member_id, ["host", member_id])
+    assert [slot["name"] for slot in lobby["draft"]["slots"]] == ["Bob", "Root"]
+    assert lobby["addresses"] == []
+    assert bob.get("/lobby", headers=host).json()["you"] == "host"
+    me = admin.get("/network/me", headers=seat).json()
+    assert (me["host"], me["admin"], me["member_id"]) == (False, True, member_id)
+
+    # Each writes only the own slot; the room itself is Bob's.
+    def pick(client: TestClient, headers: dict[str, str], slot: str, faction: str) -> int:
+        patch = {"slots": {slot: {"factionId": faction, "color": "blue" if slot == "0" else "red"}}}
+        return client.patch("/lobby/draft", json=patch, headers=headers).status_code
+
+    assert pick(admin, seat, "1", "arborec") == 200
+    assert pick(bob, host, "0", "sol") == 200
+    assert pick(admin, seat, "0", "hacan") == 403
+    assert admin.patch("/lobby/draft", json={"step": 1}, headers=seat).status_code == 403
+    slots = admin.get("/lobby", headers=seat).json()["draft"]["slots"]
+    assert [(s["factionId"], s["color"]) for s in slots] == [("sol", "blue"), ("arborec", "red")]
+    said = admin.post("/lobby/chat", json={"text": "hi"}, headers=seat).json()["messages"]
+    assert [m["sender"] for m in said if m["kind"] == "chat"] == ["Root"]
+
+    assert admin.post("/game/new", json=NEW_GAME, headers=seat).status_code == 403
+    assert bob.post("/game/new", json=NEW_GAME, headers=host).status_code == 200
+    assert bob.post("/lobby/seat", headers=host).status_code == 200
+    (view,) = _listed(admin)
+    assert view["host_account_id"] == bob_id
+    assert {m["name"]: m["player_id"] for m in view["members"]} == {"Bob": "p1", "Root": "p2"}
+    me = admin.get("/network/me", headers=seat).json()
+    assert (me["player_id"], me["host"]) == ("p2", False)
+    # Seated: the own view of p2 and no operator tools.
+    ctx = app.state.tables.get(table_id)
+    state = project_strict(ctx.service.current_state(), "p2").model_dump(mode="json")
+    assert admin.get("/state", headers=seat).json()["state"] == state
+    for path in ("/undo", "/god-mode/patch", "/network/host-seat"):
+        assert admin.post(path, json={}, headers=seat).status_code == 403
+
+
+@pytest.mark.parametrize("how", ["login only", "spectator"])
+def test_admin_without_a_seat_sees_a_foreign_game_like_an_observer(
+    tmp_path: Path, how: str
+) -> None:
+    app = _app(tmp_path)
+    admin = _admin(app)
+    table_id, _players, ctx = _foreign_game(app, admin)
+    headers = _table_headers(table_id)
+    if how == "spectator":
+        joined = _join(admin, table_id).json()
+        assert (joined["spectator"], joined["host"]) == (True, False)
+        headers[SEAT_TOKEN_HEADER] = joined["token"]
+    dave, _dave_id = _account(app, admin, "Dave")  # an ordinary account that looks in
+    plain = _table_headers(table_id)
+
+    full = ctx.service.current_state()
+    strict = project_strict(full, None).model_dump(mode="json")
+    assert strict != full.model_dump(mode="json")
+    assert admin.get("/state", headers=headers).json()["state"] == strict
+    for path in (
+        "/api/public/game/g/web-data",
+        "/api/public/game/g/web-data?viewing_player=p1",
+        "/api/game/g/hand?player=p1",
+        "/chat",
+        "/chat?player=p2",
+    ):
+        mine, theirs = admin.get(path, headers=headers), dave.get(path, headers=plain)
+        assert mine.status_code == theirs.status_code == 200, (path, mine.text)
+        assert mine.json() == theirs.json(), path
+        assert "zz_whisper" not in mine.text
+    hand = admin.get("/api/game/g/hand?player=p1", headers=headers).json()
+    assert (hand["actionCards"], hand["secretObjectives"]) == ([], [])
+
+    token = headers.get(SEAT_TOKEN_HEADER)
+    url = f"/ws?table={table_id}" + (f"&token={token}" if token else "")
+    with admin.websocket_connect(url) as socket:
+        assert socket.receive_json()["state"] == strict
+        assert ctx.manager.player_ids() == frozenset()
+
+
+def test_admin_cannot_act_or_edit_at_a_foreign_table(tmp_path: Path) -> None:
+    """Every route of the app: a move, a host tool and a read for the host alone."""
+    app = _app(tmp_path)
+    admin = _admin(app)
+    table_id, _players, ctx = _foreign_game(app, admin)
+    headers = {**_table_headers(table_id), ACTOR_HEADER: "p1", **REMOTE}
+    before = (ctx.service.current_seq(), ctx.service.current_state(), ctx.seats.to_json())
+    checked, moderation = 0, []
+    for route in _flatten_routes(list(app.routes)):
+        calls = set(dependency_calls(route.dependant))
+        if require_moderator in calls:
+            moderation.append(route.path)
+        if not calls & {require_host, get_actor}:
+            continue
+        for method in route.methods or set():
+            url = re.sub(r"\{[^}]+\}", "x", route.path)
+            res = admin.request(method, url, headers=headers, json=None if method == "GET" else {})
+            assert res.status_code == 403, (method, route.path, res.status_code, res.text)
+            checked += 1
+    assert checked >= 140
+    assert moderation == ["/lobby/kick/{member_id}"]
+    after = (ctx.service.current_seq(), ctx.service.current_state(), ctx.seats.to_json())
+    assert after == before
+
+
+def test_admin_moderates_a_foreign_table(tmp_path: Path) -> None:
+    app = _app(tmp_path)
+    admin = _admin(app)
+    bob, bob_id = _account(app, admin, "Bob")
+    carol, _carol_id = _account(app, admin, "Carol")
+    dave, _dave_id = _account(app, admin, "Dave")
+    table_id = _create(bob, "Bob's table")["table_id"]
+    _join(bob, table_id)
+    guest = _seat(table_id, _join(carol, table_id))
+    member_id = _join(carol, table_id).json()["member_id"]
+    headers = _table_headers(table_id)
+
+    # An uninvolved account, the member and a stranger remove nobody; the admin does.
+    assert dave.post(f"/lobby/kick/{member_id}", headers=headers).status_code == 403
+    assert carol.post(f"/lobby/kick/{member_id}", headers=guest).status_code == 403
+    assert enter_client(app).post(f"/lobby/kick/{member_id}", headers=headers).status_code == 401
+    kicked = admin.post(f"/lobby/kick/{member_id}", headers=headers)
+    assert kicked.status_code == 200, kicked.text
+    assert [m["name"] for m in kicked.json()["members"]] == ["Bob"]
+    assert (kicked.json()["you"], kicked.json()["addresses"]) == (None, [])
+    assert carol.get("/network/me", headers=guest).json()["member_id"] is None
+
+    # Not the host, whose tool is closing the table; themselves like anybody who leaves.
+    host_member, _ = _members(app, table_id)["Bob"]
+    refused = admin.post(f"/lobby/kick/{host_member}", headers=headers)
+    assert refused.status_code == 403, refused.text
+    assert refused.json()["detail"] == "An admin cannot remove the host. Close the table instead."
+    own_seat = _seat(table_id, _join(admin, table_id))
+    own_member, _ = _members(app, table_id)["Root"]
+    assert admin.post(f"/lobby/kick/{own_member}", headers=own_seat).status_code == 200
+    assert list(_members(app, table_id)) == ["Bob"]
+    assert admin.post("/lobby/kick/nobody", headers=headers).status_code == 200  # as before
+    seats = app.state.tables.get(table_id).seats
+    watcher = seats.watch("Watcher")  # no route lets one in before the start
+    assert admin.post(f"/lobby/kick/{watcher.member_id}", headers=headers).status_code == 200
+    assert seats.spectator_count() == 0
+
+    # Inviting is the host's business, at the own table also the admin's.
+    invite = {"nick": "Dave"}
+    assert admin.post(f"/tables/{table_id}/invite", json=invite).status_code == 403
+    own = _create(admin, "Mine", "private")["table_id"]
+    assert admin.post(f"/tables/{own}/invite", json=invite).status_code == 200
+
+    assert admin.post(f"/admin/accounts/{bob_id}/block", json={}).status_code == 200
+    second = _create(dave, "Dave's table")["table_id"]
+    assert admin.delete(f"/tables/{second}").status_code == 200
+    assert _join(dave, second).status_code == 404
+
+
+def test_admin_removes_only_spectators_from_a_running_foreign_game(tmp_path: Path) -> None:
+    """No bot takes over a kicked seat (RULES 65.10): the kick would freeze the game."""
+    app = _app(tmp_path)
+    admin = _admin(app)
+    table_id, players, ctx = _foreign_game(app, admin)
+    dave, _dave_id = _account(app, admin, "Dave")
+    watcher = _join(dave, table_id).json()
+    assert watcher["spectator"] is True
+    headers = _table_headers(table_id)
+    member_id, player_id = _members(app, table_id)["Carol"]
+    assert player_id == "p2"
+    bob, host = players["bob"]
+    # The host renames the lobby: that reopens it, and Carol still holds her seat.
+    for reopened in (False, True):
+        if reopened:
+            assert bob.post("/lobby/open", json={"name": "New"}, headers=host).status_code == 200
+        before = (ctx.service.current_seq(), ctx.service.current_state(), ctx.seats.to_json())
+        refused = admin.post(f"/lobby/kick/{member_id}", headers=headers)
+        assert refused.status_code == 409, refused.text
+        assert "can only remove spectators" in refused.json()["detail"]
+        after = (ctx.service.current_seq(), ctx.service.current_state(), ctx.seats.to_json())
+        assert after == before
+
+    assert ctx.seats.spectator_count() == 1
+    kicked = admin.post(f"/lobby/kick/{watcher['member_id']}", headers=headers)
+    assert (kicked.status_code, ctx.seats.spectator_count()) == (200, 0)
+    # The host of the table still may.
+    assert bob.post(f"/lobby/kick/{member_id}", headers=host).status_code == 200
+    assert list(_members(app, table_id)) == ["Bob"]
+
+
+@pytest.mark.parametrize("change", ["becomes an admin", "stops being one"])
+def test_admin_role_changing_under_an_open_socket_changes_no_view(
+    tmp_path: Path, change: str
+) -> None:
+    app = _app(tmp_path)
+    admin = _admin(app)
+    table_id, players, ctx = _foreign_game(app, admin)
+    if change == "becomes an admin":
+        (client, headers), nick, player = players["carol"], "Carol", "p2"
+    else:
+        client, headers, nick, player = admin, _seat(table_id, _join(admin, table_id)), "Root", None
+    view = project_strict(ctx.service.current_state(), player).model_dump(mode="json")
+    url = f"/ws?table={table_id}&token={headers[SEAT_TOKEN_HEADER]}"
+    with client.websocket_connect(url) as socket:
+        assert socket.receive_json()["state"] == view
+        role = change == "becomes an admin"
+        with contextlib.closing(sqlite3.connect(tmp_path / "accounts.sqlite")) as db:
+            db.execute("UPDATE accounts SET is_admin = ? WHERE nick = ?", (role, nick))
+            db.commit()
+        me = client.get("/network/me", headers=headers).json()
+        assert (me["admin"], me["host"], me["player_id"]) == (role, False, player)
+        assert client.get("/state", headers=headers).json()["state"] == view
+        ctx.manager.mark_stale()
+        assert client.get("/state", headers=headers).status_code == 200  # revalidates the sockets
+        (connection,) = ctx.manager._connections.values()
+        assert connection.identity.view_key == (player or "")
+        with client.websocket_connect(url) as again:
+            assert again.receive_json()["state"] == view
+
+
+def test_admin_keeps_host_rights_at_the_own_table_and_in_a_local_game(tmp_path: Path) -> None:
+    app = _app(tmp_path)
+    admin = _admin(app)
+    table_id = _create(admin, "Mine")["table_id"]
+    seat = _seat(table_id, joined := _join(admin, table_id))
+    assert joined.json()["host"] is True
+    assert admin.put("/lobby/draft", json=_draft(), headers=seat).status_code == 200
+    assert admin.get("/lobby", headers=seat).json()["you"] == "host"
+    assert admin.post("/game/new", json=NEW_GAME, headers=seat).status_code == 200
+    assert admin.post("/lobby/seat", headers=seat).status_code == 200
+    me = admin.get("/network/me", headers=seat).json()
+    assert (me["player_id"], me["host"]) == ("p1", True)
+    assert admin.get("/network/seats", headers=seat).status_code == 200
+
+    local_app = _app(tmp_path / "local", public=False)
+    local = _admin(local_app)
+    assert local.post("/game/new", json=NEW_GAME).status_code == 200
+    full = local_app.state.ctx.service.current_state().model_dump(mode="json")
+    assert local.get("/state").json()["state"] == full
+    # The lobby is open: this computer hosts, the admin's laptop is a visitor.
+    assert local.post("/lobby/open", json={}).status_code == 200
+    assert local.get("/network/me").json()["host"] is True
+    assert local.get("/network/me", headers=REMOTE).json()["host"] is False
+
+
+def test_open_socket_of_an_admin_follows_the_handover_to_them(tmp_path: Path) -> None:
+    app = _app(tmp_path)
+    admin = _admin(app)
+    bob, _bob_id = _account(app, admin, "Bob")
+    carol, _carol_id = _account(app, admin, "Carol")
+    table_id = _create(bob, "Bob's table")["table_id"]
+    host = _seat(table_id, _join(bob, table_id))
+    assert bob.put("/lobby/draft", json=_draft(), headers=host).status_code == 200
+    seat = _seat(table_id, _join(admin, table_id))
+    ctx = app.state.tables.get(table_id)
+    with admin.websocket_connect(f"/ws?table={table_id}&token={seat[SEAT_TOKEN_HEADER]}") as ws:
+        ws.receive_json()
+        assert admin.post("/lobby/open", json={}, headers=seat).status_code == 403
+        assert bob.post(f"/tables/{table_id}/leave", json={}).status_code == 200
+        assert admin.get("/lobby", headers=seat).json()["you"] == "host"
+        guest = _seat(table_id, _join(carol, table_id))
+        assert admin.post("/game/new", json=NEW_GAME, headers=seat).status_code == 200
+        assert admin.post("/lobby/seat", headers=seat).status_code == 200
+        me = admin.get("/network/me", headers=seat).json()
+        assert me["host"] is True
+        assert ctx.manager.player_ids() == {me["player_id"]}
+    state = ctx.service.current_state()
+    for client, headers in ((admin, seat), (carol, guest)):
+        pid = client.get("/network/me", headers=headers).json()["player_id"]
+        view = client.get("/state", headers=headers).json()["state"]
+        assert view == project_strict(state, pid).model_dump(mode="json")
+
+
+def test_admin_who_hands_the_table_over_loses_the_full_view(tmp_path: Path) -> None:
+    """The socket was opened by the login alone, with the full view of the host."""
+    app = _app(tmp_path)
+    admin = _admin(app)
+    bob, _bob_id = _account(app, admin, "Bob")
+    table_id = _create(admin, "Mine")["table_id"]
+    headers = _table_headers(table_id)
+    seat = _seat(table_id, _join(bob, table_id))
+    ctx = app.state.tables.get(table_id)
+    with admin.websocket_connect(f"/ws?table={table_id}") as ws:
+        ws.receive_json()
+        assert admin.get("/network/me", headers=headers).json()["host"] is True
+        assert admin.post(f"/tables/{table_id}/leave", json={}).status_code == 200
+        assert bob.put("/lobby/draft", json=_draft(), headers=seat).status_code == 200
+        assert bob.post("/game/new", json=NEW_GAME, headers=seat).status_code == 200
+        with pytest.raises(WebSocketDisconnect) as closed:
+            while True:
+                assert "state" not in ws.receive_json()
+        assert closed.value.code == 4401
+    strict = project_strict(ctx.service.current_state(), None).model_dump(mode="json")
+    assert admin.get("/state", headers=headers).json()["state"] == strict
+    with admin.websocket_connect(f"/ws?table={table_id}") as ws:  # the browser reconnects
+        assert ws.receive_json()["state"] == strict

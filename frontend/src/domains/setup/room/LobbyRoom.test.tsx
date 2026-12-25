@@ -95,6 +95,7 @@ function makeSlot(index: number, patch: Partial<SetupSlot> = {}): SetupSlot {
 }
 
 let lobbyOverrides: Record<string, unknown> = {};
+let meOverrides: Record<string, unknown> = {};
 
 function fetchPayload(url: string): unknown {
   if (url.includes("/engine/config")) {
@@ -105,7 +106,9 @@ function fetchPayload(url: string): unknown {
       center_system_id: "112",
     };
   }
-  if (url.includes("/network/me")) return { network: true, authenticated: true, host: false, player_id: null, spectator: false };
+  if (url.includes("/network/me")) {
+    return { network: true, authenticated: true, host: false, player_id: null, spectator: false, ...meOverrides };
+  }
   if (url.includes("/lobby/chat")) return { messages: [] };
   if (url.includes("/lobby")) {
     return {
@@ -190,6 +193,7 @@ function seedRole(patch: Partial<ReturnType<typeof useLobbyRole.getState>> = {})
 
 beforeEach(() => {
   lobbyOverrides = {};
+  meOverrides = {};
   stubFetch();
   // jsdom has no PointerEvent, which the PAX switch dispatches.
   vi.stubGlobal("PointerEvent", MouseEvent);
@@ -704,6 +708,81 @@ describe("LobbyRoom", () => {
     const editor = within(screen.getByRole("region", { name: "Edit seat 2" }));
     await user.click(editor.getByRole("button", { name: "Remove Ania from the lobby" }));
     await waitFor(() => expect(calls).toContain("/bot/lobby/kick/m1"));
+  });
+
+  /** Seat 1 the host, seat 2 mine (a guest's), seat 3 another guest, seat 4 a bot, seat 5 open. */
+  async function openAsGuest() {
+    useSetupStore.setState({
+      slots: [0, 1, 2, 3, 4].map((i) => makeSlot(i, i === 3 ? { controlType: "BOT" } : {})),
+      playerCount: 5,
+    });
+    seedRole({
+      isGuest: true,
+      mySlot: 1,
+      owners: ["host", "m1", "m2", null, null],
+      ownerNames: ["Olek", "Root", "Ania", null, null],
+      links: [],
+    });
+    renderRoom();
+    const calls = () => vi.mocked(window.fetch).mock.calls.map(([url]) => url as string);
+    // Both answers decide what an admin may do, so wait until they are on screen.
+    await waitFor(() => expect(calls().some((url) => url.includes("/network/me"))).toBe(true));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    return calls;
+  }
+  const removeButton = () => screen.queryByRole("button", { name: /^Remove/ });
+
+  it("an admin guest opens another guest's seat and may only remove them (T-0921)", async () => {
+    meOverrides = { admin: true };
+    const calls = await openAsGuest();
+    const user = userEvent.setup();
+    expect(screen.getByRole("heading", { name: "Your seat" })).toBeTruthy();
+    expect(removeButton()).toBeNull();
+
+    await user.click(seatRow(3).getByText("Ania"));
+    const editor = within(screen.getByRole("region", { name: "Edit seat 3" }));
+    expect(editor.getByRole("heading", { name: "Edit seat 3" })).toBeTruthy();
+    expect(editor.getAllByRole("button")).toEqual([removeButton()]);
+    expect(editor.queryByRole("textbox")).toBeNull();
+    expect(editor.queryByRole("combobox")).toBeNull();
+    expect(seatRow(3).getByRole("button", { name: /^Colour for seat 3/ })).toBeDisabled();
+    // The factions, the map and the start stay those of a guest.
+    expect(screen.getByText("Choosing for: seat 2")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Start game" })).toBeDisabled();
+    expect(screen.queryByRole("group", { name: "Quick setup" })).toBeNull();
+    expect(screen.getByRole("radio", { name: "Listed" })).toBeDisabled();
+
+    // The host, a bot, an open seat and the own seat lead back to the own editor.
+    for (const n of [1, 4, 5, 2]) {
+      await user.click(seatRow(3).getByText("Ania"));
+      expect(removeButton()).toBeTruthy();
+      await user.click(screen.getByRole("article", { name: `Seat ${n}` }));
+      expect(screen.getByRole("textbox", { name: "Name for seat 2" })).toBeEnabled();
+      expect(removeButton()).toBeNull();
+    }
+
+    // Keyboard: the name leads to the one button there.
+    seatRow(3).getByRole("button", { name: "Edit seat 3: Ania" }).focus();
+    await user.keyboard("{Enter}");
+    expect(removeButton()).toHaveFocus();
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(calls()).toContain("/bot/lobby/kick/m2"));
+  });
+
+  it.each([
+    ["an ordinary guest", {}, {}],
+    ["an admin once the game started", { admin: true }, { game_started: true }],
+  ])("%s cannot open another seat (T-0921)", async (_who, me, lobby) => {
+    meOverrides = me;
+    lobbyOverrides = lobby;
+    await openAsGuest();
+    const user = userEvent.setup();
+    await user.click(seatRow(3).getByText("Ania"));
+    expect(seatRow(3).queryByRole("button", { name: /^Edit seat/ })).toBeNull();
+    expect(screen.getByRole("region", { name: "Edit seat 2" })).toBeTruthy();
+    expect(removeButton()).toBeNull();
   });
 
   it("gives a guest no host tools", () => {

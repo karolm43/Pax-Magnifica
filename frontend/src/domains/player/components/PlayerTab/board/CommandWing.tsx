@@ -1,7 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import { DebtTokens } from "@/domains/player/components/DebtTokens";
 import { FragmentsPool } from "@/domains/player/components/FragmentsPool";
-import { ReinforcementTokensGroup } from "@/domains/player/components/ReinforcementTokensGroup";
+import { reinforcementTokens } from "@/domains/player/components/ReinforcementTokensGroup";
 import { ResourceInfluenceCompact } from "@/domains/player/components/ResourceInfluenceTable";
 import { usePlayerCardComputedData } from "@/domains/player/components/PlayerCardShared/usePlayerCardComputedData";
 import { useSettingsStore } from "@/state/appStore";
@@ -13,15 +13,16 @@ import { getColorAlias } from "@/entities/lookup/colors";
 import type { PlayerData } from "@/entities/data/types";
 import type { EmpireStats } from "../empireStats";
 import {
-  ANCHOR,
   COMMAND_TOKEN,
   HEX,
-  PILE_SIDE,
   PILE_WIDTH,
+  PLACE,
   SECTORS,
   SPOKES,
   TRADE_GOOD,
   VIEW,
+  band,
+  field,
   pileLayout,
   type PileToken,
   type Pt,
@@ -32,31 +33,20 @@ import styles from "./CommandWing.module.css";
 /*
  * Right piece of the player zone: the command sheet as printed - a hexagon split by a frame
  * into TACTIC (top), FLEET (upper right), STRATEGY (lower right), TRADE GOODS (bottom left) and
- * the reinforcements (upper left), with the live tokens lying in each pool. Right under the mat,
- * the supply tray: what the player can spend right now (planets), relic fragments, debts and other
- * tokens in reinforcements.
+ * the reinforcements (upper left). Every pool is one field: its name on the band along the wide edge,
+ * the live tokens next to it, the number in the narrow corner. Under the mat the supply shelves with
+ * the same bands: what the player can spend right now, planets, relic fragments, debts and the
+ * faction's own tokens that are not on the board.
  */
 
 const COMMAND_TOKEN_SUPPLY = 16;
-
-function centroid(pts: Pt[]): Pt {
-  return [
-    pts.reduce((s, p) => s + p[0], 0) / pts.length,
-    pts.reduce((s, p) => s + p[1], 0) / pts.length,
-  ];
-}
-
-function scaled(pts: Pt[], k: number): Pt[] {
-  const [cx, cy] = centroid(pts);
-  return pts.map(([x, y]) => [cx + (x - cx) * k, cy + (y - cy) * k] as Pt);
-}
 
 const points = (pts: Pt[]) => pts.map((p) => p.map((n) => n.toFixed(2)).join(",")).join(" ");
 
 const HUB: Pt[] = HEX.map(([x, y]) => [x * 0.15, y * 0.15] as Pt);
 
-function anchorStyle(id: SectorId): CSSProperties {
-  const [x, y] = ANCHOR[id];
+/** Centres a piece of a pool on a point of the mat. */
+function at([x, y]: Pt): CSSProperties {
   return {
     left: `${((x - VIEW.x) / VIEW.w) * 100}%`,
     top: `${((y - VIEW.y) / VIEW.h) * 100}%`,
@@ -73,8 +63,8 @@ function MatShapes({ warn }: { warn: boolean }) {
     >
       {(Object.keys(SECTORS) as SectorId[]).map((id) => (
         <g key={id} className={styles.sector} data-sector={id} data-warn={(id === "fleet" && warn) || undefined}>
-          <polygon className={styles.field} points={points(scaled(SECTORS[id], 0.94))} />
-          <polygon className={styles.inner} points={points(scaled(SECTORS[id], id === "tg" ? 0.66 : 0.6))} />
+          <polygon className={styles.field} points={points(field(id))} />
+          <polygon className={styles.band} points={points(band(id))} />
         </g>
       ))}
       <g className={styles.frame}>
@@ -110,6 +100,7 @@ function PileRow({
 }) {
   const { shown, step, more } = pileLayout(count, PILE_WIDTH[sector], token);
   const style = {
+    ...at(PLACE[sector].pile),
     "--pile-w": `${PILE_WIDTH[sector]}cqi`,
     "--token-w": `${token.width}cqi`,
     "--step": `${step}cqi`,
@@ -192,6 +183,7 @@ function TgPile({ count }: { count: number }) {
 function Pool({
   id,
   label,
+  note,
   value,
   title,
   warn,
@@ -199,24 +191,20 @@ function Pool({
 }: {
   id: SectorId;
   label: string;
+  /** Said beside the name, on the same band. */
+  note?: ReactNode;
   value: ReactNode;
   title: string;
   warn?: boolean;
   children?: ReactNode;
 }) {
   return (
-    <div
-      className={styles.pool}
-      data-kind={id}
-      data-warn={warn || undefined}
-      data-pile-side={PILE_SIDE[id]}
-      style={anchorStyle(id)}
-      role="group"
-      aria-label={title}
-      title={title}
-    >
-      <span className={styles.label}>{label}</span>
-      <b className={styles.value}>{value}</b>
+    <div className={styles.pool} data-kind={id} data-warn={warn || undefined} role="group" aria-label={title} title={title}>
+      <span className={styles.label} style={at(PLACE[id].label)}>
+        {label}
+        {note}
+      </span>
+      <b className={styles.value} style={at(PLACE[id].value)}>{value}</b>
       {children}
     </div>
   );
@@ -224,12 +212,15 @@ function Pool({
 
 const TRAITS: PlanetTrait[] = ["cultural", "hazardous", "industrial"];
 
-/** One labelled shelf of the supply tray. */
-function Shelf({ label, children }: { label: string; children: ReactNode }) {
+/** One shelf of the supply tray: the name (and what is said beside it) on a band, like the pools of the mat. */
+function Shelf({ label, note, children }: { label: string; note?: ReactNode; children: ReactNode }) {
   return (
     <div className={styles.shelf} role="group" aria-label={label}>
-      <span className={styles.shelfLabel}>{label}</span>
-      {children}
+      <span className={styles.shelfHead}>
+        {label}
+        {note && <small>{note}</small>}
+      </span>
+      <div className={styles.shelfBody}>{children}</div>
     </div>
   );
 }
@@ -276,20 +267,22 @@ export function CommandWing({ player, empire }: { player: PlayerData; empire?: E
           value={`${fleet}${edict > 0 ? "*" : ""}`}
           title={`Fleet pool: ${fleet} command tokens${edict > 0 ? ` (${edict} from Edict)` : ""}`}
           warn={fleetFull}
+          note={
+            largestFleet !== null && (
+              <small
+                className={styles.fleetUse}
+                title={
+                  fleetFull
+                    ? "Fleet pool full: the largest fleet (non-fighter ships in one system) equals the fleet pool tokens"
+                    : "Largest fleet (non-fighter ships in one system) vs. fleet pool tokens"
+                }
+              >
+                {fleetFull ? `Full ${largestFleet}/${fleet}` : `Largest ${largestFleet}/${fleet}`}
+              </small>
+            )
+          }
         >
           <Pile sector="fleet" count={player.fleetCC} colorAlias={colorAlias} faction={faction} type="fleet" />
-          {largestFleet !== null && (
-            <span
-              className={styles.fleetUse}
-              title={
-                fleetFull
-                  ? "Fleet pool full: the largest fleet (non-fighter ships in one system) equals the fleet pool tokens"
-                  : "Largest fleet (non-fighter ships in one system) vs. fleet pool tokens"
-              }
-            >
-              {fleetFull ? `Full ${largestFleet}/${fleet}` : `Largest ${largestFleet}/${fleet}`}
-            </span>
-          )}
         </Pool>
 
         <Pool
@@ -325,7 +318,7 @@ export function CommandWing({ player, empire }: { player: PlayerData; empire?: E
           />
         </Shelf>
         {empire && (
-          <Shelf label="Planets">
+          <Shelf label="Planets" note={`${empire.planets.ready}/${empire.planets.total} ready`}>
             <span className={styles.traits}>
               {TRAITS.map((t) => (
                 <span key={t} title={`${empire.traits[t]} ${t} planets`}>
@@ -338,9 +331,6 @@ export function CommandWing({ player, empire }: { player: PlayerData; empire?: E
                   <b>Legendary {empire.planets.legendary}</b>
                 </span>
               )}
-              <span className={styles.traitNote}>
-                {empire.planets.ready}/{empire.planets.total} ready
-              </span>
             </span>
           </Shelf>
         )}
@@ -352,14 +342,16 @@ export function CommandWing({ player, empire }: { player: PlayerData; empire?: E
             <DebtTokens debts={debts} compact />
           </Shelf>
         )}
-        {settings.showPlayerAreaReinforcements && (
-          <ReinforcementTokensGroup
-            breachTokensReinf={player.breachTokensReinf}
-            sleeperTokensReinf={player.sleeperTokensReinf}
-            ghostWormholesReinf={player.ghostWormholesReinf}
-            galvanizeTokensReinf={player.galvanizeTokensReinf}
-          />
-        )}
+        {settings.showPlayerAreaReinforcements &&
+          reinforcementTokens(player).map(({ name, tokens }) => (
+            <Shelf key={name} label={name} note={`${tokens.length} not on the board`}>
+              <span className={styles.own}>
+                {tokens.map(({ key, src, alt }) => (
+                  <img key={key} src={src} alt={alt} />
+                ))}
+              </span>
+            </Shelf>
+          ))}
       </div>
     </section>
   );

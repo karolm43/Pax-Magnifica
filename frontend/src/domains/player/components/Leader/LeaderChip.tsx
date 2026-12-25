@@ -64,6 +64,11 @@ export function LeaderChip({
   if (!leaderData) return null;
 
   const state = getLeaderState(exhausted, locked, purged);
+  const caption = [
+    type,
+    alliance && "alliance",
+    locked ? "locked" : purged ? "purged" : exhausted && "exhausted",
+  ].filter((word) => typeof word === "string");
   const portraitSrc = leaderPortraitSrc(leaderData);
   const showPortrait = !locked && portraitSrc !== undefined;
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -85,6 +90,7 @@ export function LeaderChip({
           className={styles.lead}
           data-s={state}
           title={leaderData.name}
+          aria-label={`${leaderData.name} ${caption.join(" · ")}`}
           {...searchTarget(searchKey("leader", id))}
           onClick={toggle}
           onKeyDown={handleKeyDown}
@@ -102,16 +108,11 @@ export function LeaderChip({
           </span>
           <span className={styles.text}>
             <strong>{leaderData.name}</strong>
-            <em>
-              {type}
-              {alliance && " · alliance"}
-              {locked ? (
-                " · locked"
-              ) : purged ? (
-                " · purged"
-              ) : (
-                exhausted && " · exhausted"
-              )}
+            {/* The state comes first and is drawn last: a narrow row leaves out the rank, then the alliance, never the state. */}
+            <em aria-hidden="true">
+              {[...caption].reverse().map((word, i) => (
+                <span key={word}>{i > 0 ? `${word} · ` : word}</span>
+              ))}
             </em>
           </span>
           <span className={styles.corner}>
