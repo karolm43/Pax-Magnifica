@@ -50,6 +50,8 @@
 
 .race {
   container: race / inline-size;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
   --gap: 3px;
   --space-h: clamp(34px, calc(var(--vh-ui) * 0.034), 46px);
 }
@@ -82,6 +84,8 @@
 }
 
 .seats {
+  display: grid;
+  grid-auto-rows: 1fr;
   margin: 0;
   padding: 0;
   list-style: none;

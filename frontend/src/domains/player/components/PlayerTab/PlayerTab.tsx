@@ -119,7 +119,7 @@ export function PlayerTab() {
         <PlayerBoard player={player} empire={empire} />
         <TablePieces gameId={gameId} player={player} players={players} own={isDesk} empire={empire} />
       </Playmat>
-      <Advisor player={player} scouting={scouting} tips={tips} empire={empire} compare={compare} />
+      <Advisor player={player} players={players} scouting={scouting} tips={tips} empire={empire} compare={compare} />
     </div>
   );
 }

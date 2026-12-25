@@ -45,3 +45,24 @@ describe("Leaders compact grid", () => {
     expect(screen.getAllByRole("button", { name: /alliance/ })).toHaveLength(1);
   });
 });
+
+describe("Leader rows (T-0925)", () => {
+  /**
+   * The words in the order of the markup, which is not the order they are read in: the caption runs from right to left
+   * and wraps (`Leader.module.css`), so the first word always has its place and the last one gives way first. That it
+   * looks so - one line, the state whole - is checked in the browser, `e2e/under-the-map.e2e.ts`.
+   */
+  const words = () => [...document.querySelectorAll("em > span")].map((word) => word.textContent);
+
+  it.each(["exhausted", "locked", "purged"])("puts the state %s first in the markup, before the alliance and the rank", (state) => {
+    render(<Leaders leaders={[{ ...leader("c1", "commander", true), [state]: true }]} />);
+    expect(words()).toEqual([state, "alliance · ", "commander · "]);
+    expect(screen.getByRole("button", { name: `Name c1 commander · alliance · ${state}` })).toBeInTheDocument();
+  });
+
+  it("says the rank alone when there is no state", () => {
+    render(<Leaders leaders={[leader("a1", "agent")]} />);
+    expect(words()).toEqual(["agent"]);
+    expect(screen.getByRole("button", { name: "Name a1 agent" })).toBeInTheDocument();
+  });
+});

@@ -4,7 +4,7 @@ import classes from "@/shared/ui/map/MapUI.module.css";
 import type { useGameData } from "@/state/useGameContext";
 import { ScoreTracker } from "@/domains/objectives/components";
 import ExpandedPublicObjectives from "@/domains/objectives/components/PublicObjectives/ExpandedPublicObjectives";
-import { ScoreLawsRow } from "@/domains/objectives/components/ScoreLawsRow/ScoreLawsRow";
+import { PlayerScoreSummary } from "@/domains/objectives/components/PlayerScoreSummary/PlayerScoreSummary";
 import { PlayerDeck } from "@/domains/player/components/deck/PlayerDeck";
 import { ScaledContent } from "@/shared/ui/ScaledContent";
 import { filterPlayersWithAssignedFaction } from "@/entities/game/playerUtils";
@@ -89,7 +89,7 @@ export function BoardHud({
         {gameData && (
           <HudSection isMobile={isMobile} innerStyle={areaStyles}>
             <Stack
-              gap="md"
+              gap={12}
               {...{ [JUMP_OBJECTIVES_ATTR]: "" }}
               {...tutorialTarget(TUTORIAL_TARGETS.objectives)}
             >
@@ -104,14 +104,11 @@ export function BoardHud({
                 <ExpandedPublicObjectives
                   objectives={gameData.objectives}
                   playerData={gameData.playerData}
+                  lawsInPlay={gameData.lawsInPlay}
                 />
               </Box>
               <Box className={classes.hudFitScreen}>
-                <ScoreLawsRow
-                  playerData={gameData.playerData}
-                  objectives={gameData.objectives}
-                  lawsInPlay={gameData.lawsInPlay}
-                />
+                <PlayerScoreSummary playerData={gameData.playerData} objectives={gameData.objectives} />
               </Box>
             </Stack>
           </HudSection>

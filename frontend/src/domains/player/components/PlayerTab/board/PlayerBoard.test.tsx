@@ -179,14 +179,14 @@ describe("PlayerBoard", () => {
 
     const fleet = pool("Fleet pool: 12 command tokens (2 from Edict)");
     expect(fleet.getByText("12*")).toBeInTheDocument();
-    expect(drawn(fleet, /fleet token$/)).toBe(6);
-    // The pool says 12 (10 own + 2 Edict); the pile's +4 counts only the player's own tokens.
+    expect(drawn(fleet, /fleet token$/)).toBe(7);
+    // The pool says 12 (10 own + 2 Edict); the pile's +3 counts only the player's own tokens.
     expect(
-      fleet.getByRole("img", { name: "+4 more of your fleet tokens (6 of 10 drawn)" }),
-    ).toHaveTextContent("+4");
-    expect(fleet.getByText("+4")).toHaveAttribute(
+      fleet.getByRole("img", { name: "+3 more of your fleet tokens (7 of 10 drawn)" }),
+    ).toHaveTextContent("+3");
+    expect(fleet.getByText("+3")).toHaveAttribute(
       "title",
-      "+4 more of your fleet tokens (6 of 10 drawn)",
+      "+3 more of your fleet tokens (7 of 10 drawn)",
     );
 
     const strategy = pool("Strategy pool: 8 command tokens");
@@ -205,6 +205,19 @@ describe("PlayerBoard", () => {
     render(board({ tacticalCC: 3 }));
     const small = screen.getAllByRole("group", { name: "Tactic pool: 3 command tokens" })[0];
     expect(within(small).queryByRole("img", { name: /more of/ })).not.toBeInTheDocument();
+  });
+
+  it("gives the faction's own tokens a named shelf with their number, and none to a faction without them (T-0925)", () => {
+    const { rerender } = render(board({ breachTokensReinf: 7, ghostWormholesReinf: ["creussalpha", "creussbeta"] }));
+    const shelf = (name: string) => screen.queryByRole("group", { name });
+    expect(shelf("Breach tokens")).toHaveTextContent("7 not on the board");
+    expect(shelf("Wormhole tokens")).toHaveTextContent("2 not on the board");
+    expect(within(shelf("Wormhole tokens")!).getAllByRole("img").map((img) => img.getAttribute("alt"))).toEqual([
+      "creussalpha Token", "creussbeta Token",
+    ]);
+    expect(shelf("Sleeper tokens")).toBeNull();
+    rerender(board());
+    expect(shelf("Breach tokens")).toBeNull();
   });
 
   it("shows how many can be built as a small chip on each unit box", () => {

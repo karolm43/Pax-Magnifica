@@ -495,7 +495,6 @@
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 12px;
-  align-items: start;
 }
 
 /* Give the occupied pile two slots, without wasting half the window on None. */

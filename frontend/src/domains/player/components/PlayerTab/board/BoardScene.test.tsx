@@ -106,6 +106,18 @@ describe("BoardScene", () => {
     expect(portrait()).toHaveAttribute("data-kind", "picture");
   });
 
+  it("places a figure by its width: clear of the unit boxes on its left, and no further right than 79% (T-0925)", async () => {
+    files = ["/faction_portraits/test_wide.png"];
+    // 600 x 800, opaque over the whole width from a tenth of the height down: 90 / 0.9 * 0.75 / 2 = 37.5.
+    pixels((_x, y) => y > 0.1);
+    await loadPortrait({ id: "test_wide", leaders: [] });
+    render(<BoardScene faction="test_wide" />);
+    // jsdom keeps the sizes of `clamp(...)` and loses their order, so only the sizes are compared.
+    const { left } = portrait()!.style;
+    expect(left.match(/[\d.]+cqw/g)!.sort()).toEqual(["37cqw", "51cqw", "75.5cqw", "79cqw"]);
+    expect(parseFloat(/[\d.]+cqh/.exec(left)![0])).toBeCloseTo(37.5, 0);
+  });
+
   it("finds the hero's picture also when the faction was first asked for without leaders", async () => {
     files = ["/leaders/solhero.webp", "/static/factions/test_late.png"];
     await loadPortrait({ id: "test_late", leaders: [] });

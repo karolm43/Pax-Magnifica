@@ -2,15 +2,11 @@ import type { CSSProperties } from "react";
 import { useActivityFeed } from "@/api/useBoardEditor";
 import { shortName } from "@/domains/game-shell/components/GameScreen/names";
 import { Face, Points } from "@/domains/game-shell/components/GameScreen/Seats";
-import { Named } from "@/domains/game-shell/components/ActivityPanel/Named";
 import { HeaderTokens } from "@/domains/player/components/PlayerCardHeader/PlayerCardHeaderCompact";
 import { getPlayerCardLayoutFields } from "@/domains/player/components/PlayerCardShared/getPlayerCardLayoutFields";
 import { NeedsToFollow } from "@/domains/player/components/NeedsToFollow";
 import { Neighbors } from "@/domains/player/components/Neighbors";
 import { StatusIndicator } from "@/domains/player/components/StatusIndicator";
-import { Breakthrough } from "@/domains/player/components/Breakthrough/Breakthrough";
-import { resolveCardName } from "@/domains/game-shell/components/GameEventPanel/eventFormatting";
-import breakthroughStyles from "@/domains/player/components/Breakthrough/Breakthrough.module.css";
 import { getTurnOrder } from "@/domains/objectives/hooks/useOrderedFactions";
 import { playerName, playerRgb } from "@/domains/strategy/PlayerChip";
 import type { PlayerData } from "@/entities/data/types";
@@ -122,7 +118,6 @@ export function TableBadges({
 }) {
   const showNeighbors = useSettingsStore((s) => s.settings.showPlayerAreaNeighborship);
   const fields = getPlayerCardLayoutFields(player);
-  const breakthrough = player.breakthrough;
 
   return (
     <header className={styles.badges} aria-label="Commander">
@@ -145,33 +140,6 @@ export function TableBadges({
       />
       {fields.unfollowedSCs.length > 0 && <NeedsToFollow values={fields.unfollowedSCs} />}
       {showNeighbors && <Neighbors neighbors={fields.neighbors} />}
-      {breakthrough?.breakthroughId && (
-        <span className={styles.breakthrough}>
-          <Breakthrough
-            breakthroughId={breakthrough.breakthroughId}
-            exhausted={breakthrough.exhausted}
-            tradeGoodsStored={breakthrough.tradeGoodsStored}
-            unlocked={breakthrough.unlocked ?? false}
-            flipped={breakthrough.flipped ?? false}
-            strong={false}
-            chipClassName={breakthroughStyles.headerChip}
-          />
-        </span>
-      )}
-      {(player.skimmedActionCards?.length ?? 0) > 0 && (
-        // Data Skimmer (Ral Nel, RULES.md 62.29): public action cards lying on the breakthrough.
-        <span className={styles.skimmed} aria-label="Action cards on Data Skimmer">
-          <small>On Data Skimmer</small>
-          {player.skimmedActionCards?.map((card, i) => (
-            <Named
-              key={`${card}-${i}`}
-              kind="actionCard"
-              id={card}
-              name={resolveCardName("CARD_PLAY_ACTION_CARD", card)}
-            />
-          ))}
-        </span>
-      )}
       {votes !== null && (
         <span className={styles.votes} title="Votes available on the current agenda">
           Votes <b>{votes}</b>
