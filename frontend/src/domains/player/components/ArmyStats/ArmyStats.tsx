@@ -1,6 +1,7 @@
 import { assetUrl } from "@/shared/assets/resolveAsset";
 import cx from "clsx";
 import type { CSSProperties } from "react";
+import { ordinal } from "../ordinal";
 import classes from "./ArmyStats.module.css";
 
 type ArmyStatsData = {
@@ -71,12 +72,6 @@ const RANK_CLASS: Record<number, string> = {
   2: classes.rankSecond,
   3: classes.rankThird,
 };
-
-function ordinal(n: number): string {
-  const tens = n % 100;
-  if (tens >= 11 && tens <= 13) return `${n}th`;
-  return `${n}${({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[n % 10] ?? "th"}`;
-}
 
 /**
  * The podium gets a struck medal; everyone else gets their place as a plain

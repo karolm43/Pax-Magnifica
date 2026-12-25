@@ -46,9 +46,8 @@
 
 .advisorGrid {
   display: grid;
-  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
-  align-items: start;
 }
 
 @container (max-width: 1150px) {
@@ -57,19 +56,20 @@
   }
 }
 
-/* The readout fills its host's height; a row of its own keeps the rank badge inside the panel. */
-.army {
-  display: flex;
-}
-
 .scroll {
   overflow-x: auto;
 }
 
+/* The last panel takes what the long table beside the column is taller by. */
 .column {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: 12px;
   min-width: 0;
+}
+
+.column > :last-child {
+  flex: 1;
 }
 
 /* --- Panele --- */
@@ -245,7 +245,7 @@
 /* --- Kalkulator budowy --- */
 .build {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 6px;
   margin: 0;
   padding: 0;

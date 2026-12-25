@@ -19,15 +19,6 @@
 .art { display: grid; place-items: center; }
 .art > * { grid-area: 1 / 1; }
 .art > svg { width: 100%; overflow: visible; filter: drop-shadow(0 3px 4px #030614); }
-.caption {
-  display: grid;
-  gap: 5px;
-  padding: 10px 24px;
-  background: linear-gradient(90deg, transparent, #050c1afc 10% 90%, transparent);
-  font: 600 16px/1.3 system-ui;
-  animation: settle var(--life) both;
-}
-.caption strong { color: white; font-size: 19px; }
 .note { scale: 1.65; animation: settle var(--life) both; }
 .halo { animation: orbit var(--life) both; }
 .fall { animation: strike var(--life) both; }

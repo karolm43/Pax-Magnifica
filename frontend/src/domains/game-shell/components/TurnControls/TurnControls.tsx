@@ -3,7 +3,6 @@ import {
   IconArrowsExchange,
   IconBolt,
   IconCompass,
-  IconHandStop,
   IconPlayerPlayFilled,
   IconPlayerTrackNextFilled,
   IconSparkles,
@@ -282,7 +281,6 @@ export function TurnControls() {
                 onClick={() => t.setDialog("pass")}
                 title={why.pass}
               >
-                <IconHandStop size={16} aria-hidden="true" />
                 <span>Pass</span>
               </button>
               {/* Akcja komponentu (RULES.md 31.8) — karta akcji „Action", relikt,
@@ -383,7 +381,6 @@ export function TurnControls() {
                 onClick={t.phaseStep}
                 title="Pass — decline your reaction/vote this agenda"
               >
-                <IconHandStop size={16} aria-hidden="true" />
                 <span>Pass</span>
               </button>
               <button

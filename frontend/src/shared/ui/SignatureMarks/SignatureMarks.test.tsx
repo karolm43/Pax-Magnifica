@@ -19,6 +19,7 @@ describe("signature glyphs", () => {
     );
     const root = container.querySelector(`[data-sig="${name}"]`);
     expect(root).not.toBeNull();
+    expect(root!.querySelectorAll("text").length).toBe(0);
     expect(root!.querySelectorAll("path, circle, rect, line, ellipse").length).toBeGreaterThan(3);
     const moving = [...root!.querySelectorAll<SVGElement>("[class]")].filter((el) =>
       MOTION.test(el.getAttribute("class") ?? ""),

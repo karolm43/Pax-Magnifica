@@ -1,15 +1,16 @@
-/* Two columns, both about as tall: the race and the table on the left, the ledger of points on the right. */
+/* Two equal columns that end on one line: the race and the table on the left, the ledger of points on the right.
+   What one side is short of goes into the rows of its table (the race, the ledger), never into an empty box. */
 .page {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
-  align-items: start;
   /* The chat button keeps the bottom corner. */
   padding: 4px 8px 72px;
 }
 
 .column {
   display: grid;
+  grid-template-rows: 1fr;
   gap: 14px;
   min-width: 0;
 }

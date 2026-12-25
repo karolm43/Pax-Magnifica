@@ -1,0 +1,161 @@
+/* Army strength: the sum in a sentence, then the six numbers and where they come from beside the order of the armies. */
+.army {
+  display: grid;
+  grid-template-rows: auto auto auto 1fr;
+}
+
+/* The answer first; the rest of the panel is where it comes from. */
+.lead {
+  margin: 0 0 2px;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--ds-ink-hi);
+}
+
+.body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(250px, 1fr);
+  gap: 12px 28px;
+}
+
+.numbers {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  gap: 6px;
+}
+
+.source {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.4;
+  color: var(--ds-ink);
+}
+
+.source b {
+  font-weight: 600;
+  color: var(--ds-ink-hi);
+}
+
+.six {
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.six th,
+.six td {
+  padding: 5px 8px;
+  text-align: right;
+}
+
+.six th {
+  font-weight: 400;
+  color: var(--ds-ink-lo);
+}
+
+.six tbody tr {
+  border-top: 1px solid var(--ds-h10);
+}
+
+.six tbody th {
+  padding-left: 0;
+  font-size: 15px;
+  font-weight: 600;
+  text-align: left;
+  color: var(--ds-ink-hi);
+}
+
+.six small {
+  display: block;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--ds-ink-lo);
+}
+
+.emblems {
+  display: inline-flex;
+  gap: 2px;
+  vertical-align: -3px;
+}
+
+.six b {
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  color: var(--ds-ink-hi);
+}
+
+.six small[data-leads] {
+  color: var(--ds-cta-hi);
+}
+
+.table {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: 4px;
+}
+
+.table h4 {
+  margin: 0;
+  padding: 5px 8px;
+  font: 400 14px/1.4 var(--ds-font-text);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ds-ink-lo);
+}
+
+.order {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.order li {
+  display: grid;
+  grid-template-columns: 1.2em 20px minmax(0, 7.5em) minmax(0, 1fr) 2.4em;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+  padding: 0 8px;
+  font-size: 14px;
+  color: var(--ds-ink);
+  border-radius: 6px;
+}
+
+.order li[aria-current] {
+  font-weight: 600;
+  color: var(--ds-ink-hi);
+  background: var(--ds-h14);
+}
+
+.place,
+.value {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.bar {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--ds-h14);
+}
+
+.bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--c) 80%, var(--ds-white));
+}
+
+.table > p {
+  padding: 0 8px;
+}

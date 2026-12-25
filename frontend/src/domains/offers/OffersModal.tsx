@@ -26,6 +26,7 @@ import {
   type PoolAlloc,
 } from "@/shared/ui/CommandPools/CommandPools";
 import { DecisionFields } from "./DecisionFields";
+import { cargoUseLabel } from "./UnitMovesField";
 import { FrameTitleContext } from "./DecisionTiles";
 import {
   HyperlaneConsentHint,
@@ -177,6 +178,7 @@ function OfferDock({ offer, queued }: { offer: DecisionOffer; queued: number }) 
         : values,
     [pools, values, alloc.t, alloc.f, alloc.s],
   );
+  const cargoLabel = cargoUseLabel(offer.inputs, formValues);
   const { params, ready } = useMemo(
     () => buildActionCardParams(offer.inputs, formValues),
     [offer.inputs, formValues],
@@ -248,13 +250,14 @@ function OfferDock({ offer, queued }: { offer: DecisionOffer; queued: number }) 
           ? poolsToPlace === 0
             ? "Confirm"
             : `Place ${poolsToPlace} more`
-          : offer.deal
-            ? offer.deal.requester === offer.player_id
-              ? "Use and pay"
-              : "Accept deal"
-            : offer.mandatory
-              ? "Confirm"
-              : acceptLabel(offer)
+          : cargoLabel ??
+            (offer.deal
+              ? offer.deal.requester === offer.player_id
+                ? "Use and pay"
+                : "Accept deal"
+              : offer.mandatory
+                ? "Confirm"
+                : acceptLabel(offer))
       }
       onSkip={offer.mandatory ? undefined : skip}
       // „Nie używam” wprost (punkt 6 planu): para do przycisku użycia, zamiast ogólnego „Skip”.
