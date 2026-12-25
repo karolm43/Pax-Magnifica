@@ -10,14 +10,18 @@ there is a current instruction.
 - **Designer authority.** The designer owns the look of the whole frontend and may fix visual defects outside the ticket (listed in `## Result`). Not
   allowed: behaviour, requests, backend, the z-index order, files of another running ticket. One designer at a time; the user judges the running game
   before tests and reviews. Exception (user, 2026-12-25): T-0148 runs beside the Opus designer, in its own worktree.
-- **Models (user, 2026-12-25)**: builder `claude-agent/opus#medium` for every ticket (Muse Ember 1.1 stays the fallback for simple tickets when the Claude limit is near), designer `claude-agent/opus#high`, both reviews on `opencode-go/deepseek-v4.1-flash#high` (default in `.opencode/agents/`). The orchestrator reads risky hunks before the reviewer's verdict and notes in `## Result` what the review missed or got wrong. A ticket that fails two rework rounds gets one third round with `builder` on `claude-agent/opus#high`; if that fails too, it is `blocked`.
+- **Models (user, 2026-12-25, in the night: the Claude usage runs too fast)**. This wins over the defaults in `.opencode/agents/`, `AGENTS.md` and `README.md`; pass the model with every start:
+  - builder `opencode-go/deepseek-v4.1-flash#high`; both reviews `opencode-go/muse-ember-1.1#high`; designer `claude-agent/opus#high` and T-0148 on Astra as before.
+  - builder `claude-agent/opus#high` for a heavy ticket, or when the cheap builder does not manage (two failed rework rounds); if that fails too, the ticket is `blocked`. The orchestrator counts as heavy: T-0884, T-0895 (server security), T-0908, T-0890, T-0891, T-0892 (reaction windows, hidden cards).
+  - T-0919, T-0889, T-0907 and T-0841 were already running on `claude-agent/opus#medium` and finish there.
+  - The orchestrator reads risky hunks before the reviewer's verdict and notes in `## Result` what the review missed or got wrong.
 - **Astra trial (user, 2026-12-25)**: T-0148 goes to `designer` with the model `openai/gpt-6.3-astra#high`, nothing else does. Worktree `..\pax-anim-lane` (branch `anim-lane` from `main`);
-  before the start: `npm install` in `frontend/`, and the graphics with `uv run python -m src.audit.sync_assets --from <main>`. The orchestrator notes the start, the end and the number of rounds, so
+  before the start: `npm install` in `frontend/`, and the graphics with `uv run python -m src.audit.sync_assets --from <main>\assets`. The orchestrator notes the start, the end and the number of rounds, so
   that the user can compare it with Opus. If the model cannot be reached, stop this lane and tell the user, do not replace it with Opus.
   **It has full artistic freedom (user, 2026-12-25)**: the art rules of the repository do not bind it. Reviewers and the orchestrator check only that the game works (right moment, right place, never stuck,
   readable code, tests); they send nothing back because of taste, tone, motif, tier or style. Only the user judges the look. The brief adds no limits that are not in the ticket.
 - **Free hand (user, 2026-12-24)**: the orchestrator may add tests, change tickets and write fix tickets for bugs that were found, and run full checks (`README.md`, `### Wider checks`). Tickets about reaction windows, hidden cards or
-  privacy (T-0888, T-0890, T-0891, T-0892, T-0908) go to `builder` on Opus, never to a fallback model. Rules without a source, pushing and long bot games still need the user.
+  privacy (T-0888, T-0890, T-0891, T-0892, T-0908) go to `builder` on Opus High, never to a cheaper model. Rules without a source, pushing and long bot games still need the user.
 - **Desktop only.** No phone work and no phone checks.
 - **Never touch the user's running game** (:8000, :5173, `saves/`); work on copies. Say so when a backend restart is needed.
 - **Worktree** `..\pax-game-screen-proto` (branch `ui-refactor`): no reset, clean, stash or branch switch. Merge `main` into it before a designer starts.
