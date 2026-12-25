@@ -15,7 +15,8 @@ there is a current instruction.
   - builder `claude-agent/opus#high` for a heavy ticket, or when the cheap builder does not manage (two failed rework rounds); if that fails too, the ticket is `blocked`. The orchestrator counts as heavy: T-0884, T-0895 (server security), T-0908, T-0890, T-0891, T-0892, T-0932, T-0933 (reaction windows, hidden cards).
   - When DeepSeek or Muse Ember is out of limit (user, 2026-12-25): that work goes to `claude-agent/opus#medium` everywhere (builder, both reviews, `scribe`, `briefer`, `rulings`, `explore`), not to GLM first, and the report says so.
      **In force since 2026-12-25, 17:05**: the weekly limit of OpenCode Go (DeepSeek and Muse Ember) is used up. The user set the helpers in `.opencode/opencode.json` (`general`, `title`,
-     `summary`, `compaction`) to Opus Medium at 17:25, because a long session died when it had to be summarised (T-0932). That change stays uncommitted; when the limit is back: `git checkout .opencode/opencode.json`.
+     `summary`, `compaction`) to Opus Medium at 17:25, because a long session died when it had to be summarised (T-0932). Every worktree has a copy of that file and its sessions read
+     the copy, so the user copied it to all eight at 18:20. It stays uncommitted everywhere: **leave `.opencode/opencode.json` out of every commit** (no plain `git add -u`); when the limit is back: `git checkout .opencode/opencode.json` in main and in each worktree.
   - T-0919, T-0889, T-0907 and T-0841 were already running on `claude-agent/opus#medium` and finish there.
   - The orchestrator reads risky hunks before the reviewer's verdict and notes in `## Result` what the review missed or got wrong.
 - **Astra trial (user, 2026-12-25)**: T-0148 goes to `designer` with the model `openai/gpt-6.3-astra#high`, nothing else does. Worktree `..\pax-anim-lane` (branch `anim-lane` from `main`);
