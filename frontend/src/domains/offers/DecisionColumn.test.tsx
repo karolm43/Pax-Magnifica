@@ -328,6 +328,28 @@ describe("DecisionColumn (DecisionCenter layout)", () => {
     expect(onSkip).toHaveBeenCalledTimes(1);
   });
 
+  it("the Report a bug window does not fold the column (T-0922)", async () => {
+    render(
+      <>
+        <DecisionColumn
+          required={<DecisionFrame ariaLabel="Decision: A" title="A" onUse={() => {}} />}
+          optional={<Nothing />}
+          onMinimize={() => {}}
+        />
+        <AppModal opened onClose={() => {}} title="Report a bug">
+          <div data-bug-report-window="">form</div>
+        </AppModal>
+      </>,
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.getByRole("dialog", { name: "Report a bug" })).toBeInTheDocument();
+    const column = screen.getByRole("region", { name: "Decisions", hidden: true });
+    expect(column).not.toHaveAttribute("data-collapsed");
+    expect(screen.getByRole("group", { name: "Decision: A", hidden: true })).toBeInTheDocument();
+  });
+
   it("an open ds Popover or its own decision frames do not collapse it", async () => {
     render(
       <>

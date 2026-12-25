@@ -59,7 +59,9 @@ export function useOtherWindowOpen(own: HTMLElement | null, enabled: boolean): b
     }
     const check = () =>
       setOpen(
-        [...document.querySelectorAll(OTHER_WINDOW_SELECTOR)].some((el) => !own?.contains(el)),
+        [...document.querySelectorAll(OTHER_WINDOW_SELECTOR)].some(
+          (el) => !own?.contains(el) && !el.querySelector("[data-bug-report-window]"),
+        ),
       );
     check();
     const observer = new MutationObserver(check);
