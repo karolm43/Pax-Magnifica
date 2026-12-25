@@ -12,7 +12,7 @@ import contextlib
 import json
 import logging
 import threading
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Literal, cast
@@ -167,14 +167,28 @@ def _tokens(client: TestClient, table_id: str | None, host_token: str) -> dict[s
     return {seat["player_id"]: seat["token"] for seat in res.json()["seats"]}
 
 
-async def _yield_until(predicate: Callable[[], bool], *, timeout: float = 2.0) -> None:
+async def _yield_until(predicate: Callable[[], bool], *, timeout: float = 30.0) -> None:
     """Let the loop run (no fixed sleep) until ``predicate`` is true or time out."""
     loop = asyncio.get_running_loop()
     deadline = loop.time() + timeout
     while not predicate():
         if loop.time() > deadline:
-            raise AssertionError("condition not reached")
+            raise AssertionError(f"condition not reached within {timeout:g}s")
         await asyncio.sleep(0)
+
+
+async def _within[T](what: str, awaitable: Awaitable[T], *, timeout: float = 30.0) -> T:
+    """Await an event-driven operation, with a wide guard so a broken one fails, not hangs."""
+    try:
+        return await asyncio.wait_for(awaitable, timeout=timeout)
+    except TimeoutError as exc:
+        raise AssertionError(f"{what} did not finish within {timeout:g}s") from exc
+
+
+async def _entered(started: threading.Event, what: str) -> None:
+    """Wait for a route to enter; the pool thread itself is bounded too, not just the await."""
+    if not await _within(what, asyncio.to_thread(started.wait, 20.0)):
+        raise AssertionError(f"{what} did not happen within 20s")
 
 
 def _watch(ctx: AppContext, root: Path) -> PlaytestWatch:
@@ -702,22 +716,22 @@ def test_account_and_admin_routes_are_table_independent_off_lock_and_commit_noth
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
             async with default_ctx.game_lock, t2_ctx.game_lock:
-                bad_login = await asyncio.wait_for(
+                bad_login = await _within(
+                    "the bad login",
                     client.post(
                         "/account/login",
                         json={"nick": "Nobody", "password": "wrong wrong"},
                         headers={TABLE_HEADER: T2, "X-Actor-Id": "p1"},
                     ),
-                    timeout=5.0,
                 )
                 assert bad_login.status_code == 401
-                invited = await asyncio.wait_for(
+                invited = await _within(
+                    "the invite",
                     client.post(
                         "/admin/invites",
                         json={},
                         headers={TABLE_HEADER: "missing", "X-Actor-Id": "p1"},
                     ),
-                    timeout=5.0,
                 )
                 assert invited.status_code == 201, invited.text
                 invite_token.append(str(invited.json()["token"]))
@@ -1068,7 +1082,7 @@ def test_close_drains_slow_threadpool_get_and_refuses_late_requests(
     @app.get("/test/slow-read")
     def slow_read(ctx: AppContext = Depends(get_ctx)) -> dict[str, int]:
         started.set()
-        assert release.wait(timeout=5)
+        assert release.wait()
         return {"round": ctx.service.current_state().round_number}
 
     async def scenario() -> tuple[int, int, bool]:
@@ -1077,25 +1091,32 @@ def test_close_drains_slow_threadpool_get_and_refuses_late_requests(
             slow_get = asyncio.create_task(
                 client.get("/test/slow-read", headers={TABLE_HEADER: T2})
             )
-            await asyncio.wait_for(asyncio.to_thread(started.wait, 2.0), timeout=3.0)
-            closing = asyncio.create_task(app.state.tables.close(T2))
-            await _yield_until(lambda: t2_ctx.closing)
-            await _yield_until(lambda: t2_ctx.in_flight == 1)
-            assert not closing.done()
-            late = await client.get("/state", headers={TABLE_HEADER: T2})
-            assert late.status_code == 404
-            with pytest.raises(ValueError, match="closing"):
-                app.state.tables.create(T2, initial_state=_state())
-            release.set()
-            got = await slow_get
-            assert got.status_code == 200, got.text
-            assert got.json() == {"round": 7}
-            await closing
-            return got.status_code, got.json()["round"], app.state.tables.get(T2) is None
+            try:
+                await _entered(started, "the slow GET to start")
+                closing = asyncio.create_task(app.state.tables.close(T2))
+                await _yield_until(lambda: t2_ctx.closing)
+                await _yield_until(lambda: t2_ctx.in_flight == 1)
+                assert not closing.done()
+                late = await _within(
+                    "the late GET", client.get("/state", headers={TABLE_HEADER: T2})
+                )
+                assert late.status_code == 404
+                with pytest.raises(ValueError, match="closing"):
+                    app.state.tables.create(T2, initial_state=_state())
+                release.set()
+                got = await _within("the slow GET to return", slow_get)
+                assert got.status_code == 200, got.text
+                assert got.json() == {"round": 7}
+                await _within("the close to finish", closing)
+                return got.status_code, got.json()["round"], app.state.tables.get(T2) is None
+            finally:
+                started.set()
+                release.set()
 
     try:
         got_status, got_round, gone = asyncio.run(scenario())
     finally:
+        started.set()
         release.set()
         _ctx(app).service.close()
     assert (got_status, got_round, gone) == (200, 7, True)
@@ -1124,7 +1145,7 @@ def test_close_timeout_logs_table_and_never_closes_store_under_a_writer(
     @app.get("/test/slow-read")
     def slow_read(ctx: AppContext = Depends(get_ctx)) -> dict[str, int]:
         started.set()
-        assert release.wait(timeout=5)
+        assert release.wait()
         return {"round": ctx.service.current_state().round_number}
 
     async def scenario() -> tuple[int, int, bool]:
@@ -1133,25 +1154,28 @@ def test_close_timeout_logs_table_and_never_closes_store_under_a_writer(
             slow_get = asyncio.create_task(
                 client.get("/test/slow-read", headers={TABLE_HEADER: T2})
             )
-            await asyncio.wait_for(asyncio.to_thread(started.wait, 2.0), timeout=3.0)
-            closing = asyncio.create_task(app.state.tables.close(T2))
-            await asyncio.wait_for(closing, timeout=3.0)
-            assert app.state.tables.get(T2) is None
-            assert t2_ctx.closing is True
-            assert t2_ctx.in_flight == 1
-            with pytest.raises(ValueError, match="closing"):
-                app.state.tables.create(T2, initial_state=_state())
-            release.set()
-            got = await slow_get
-            assert got.status_code == 200, got.text
-            store_still_open = t2_ctx.service.current_state().round_number
-            return got.status_code, got.json()["round"], store_still_open == 7
+            try:
+                await _entered(started, "the slow GET to start")
+                closing = asyncio.create_task(app.state.tables.close(T2))
+                await _within("the close to finish", closing)
+                assert app.state.tables.get(T2) is None
+                assert t2_ctx.closing is True
+                assert t2_ctx.in_flight == 1
+                with pytest.raises(ValueError, match="closing"):
+                    app.state.tables.create(T2, initial_state=_state())
+                release.set()
+                got = await _within("the slow GET to return", slow_get)
+                assert got.status_code == 200, got.text
+                store_still_open = t2_ctx.service.current_state().round_number
+                return got.status_code, got.json()["round"], store_still_open == 7
+            finally:
+                started.set()
+                release.set()
 
     try:
         with caplog.at_level(logging.ERROR, logger="src.api.tables"):
             result = asyncio.run(scenario())
     finally:
-        release.set()
         _ctx(app).service.close()
         t2_ctx.service.close()
     assert result == (200, 7, True)
@@ -1249,7 +1273,7 @@ def test_concurrent_create_of_one_id_builds_one_table(
 
     def slow_build(self: Any, *args: Any, **kwargs: Any) -> AppContext:
         build_started.set()
-        assert build_release.wait(timeout=5)
+        assert build_release.wait(timeout=30)
         result: AppContext = original(self, *args, **kwargs)
         return result
 
@@ -1259,7 +1283,7 @@ def test_concurrent_create_of_one_id_builds_one_table(
     errors: list[BaseException] = []
 
     def worker() -> None:
-        barrier.wait(timeout=5)
+        barrier.wait(timeout=30)
         try:
             results.append(app.state.tables.create(T2, initial_state=_state()))
         except BaseException as exc:  # noqa: BLE001 - recorded for the assertion
@@ -1270,15 +1294,15 @@ def test_concurrent_create_of_one_id_builds_one_table(
     for thread in threads:
         thread.start()
     try:
-        assert build_started.wait(timeout=5)
-        assert saw_error.wait(timeout=5)  # the loser is refused while the winner builds
+        assert build_started.wait(timeout=30)
+        assert saw_error.wait(timeout=30)  # the loser is refused while the winner builds
         build_release.set()
         for thread in threads:
-            thread.join(timeout=5)
+            thread.join(timeout=30)
     finally:
         build_release.set()
         for thread in threads:
-            thread.join(timeout=5)
+            thread.join(timeout=30)
     try:
         assert len(results) == 1
         assert len(errors) == 1
@@ -1740,7 +1764,7 @@ def test_close_timeout_can_be_retried_and_then_releases_id_and_owners(
     @app.get("/test/slow-read-retry")
     def slow_read(ctx: AppContext = Depends(get_ctx)) -> dict[str, int]:
         started.set()
-        assert release.wait(timeout=5)
+        assert release.wait()
         return {"round": ctx.service.current_state().round_number}
 
     async def scenario() -> None:
@@ -1749,30 +1773,35 @@ def test_close_timeout_can_be_retried_and_then_releases_id_and_owners(
             slow_get = asyncio.create_task(
                 client.get("/test/slow-read-retry", headers={TABLE_HEADER: T2})
             )
-            await asyncio.wait_for(asyncio.to_thread(started.wait, 2.0), timeout=3.0)
-            await app.state.tables.close(T2)  # times out, store left open
-            assert app.state.tables.get(T2) is None
-            pending = app.state.tables.pending_close(T2)
-            assert pending is not None and pending.ctx is t2_ctx
-            release.set()
-            done = await slow_get
-            assert done.status_code == 200, done.text
-            await app.state.tables.close(T2)  # the retry finishes and releases
-            assert app.state.tables.pending_close(T2) is None
-            assert app.state.tables.ids() == [DEFAULT_TABLE_ID]
-            assert not any(
-                owner == T2 for owner in app.state.tables._dir_owner.values()  # noqa: SLF001
-            )
-            assert not any(
-                owner == T2 for owner in app.state.tables._store_owner.values()  # noqa: SLF001
-            )
-            resumed = app.state.tables.create(T2)
-            assert resumed.service.current_state().round_number == 7
-            resumed.service.close()
+            try:
+                await _entered(started, "the slow GET to start")
+                await _within("the first close to time out", app.state.tables.close(T2))
+                assert app.state.tables.get(T2) is None
+                pending = app.state.tables.pending_close(T2)
+                assert pending is not None and pending.ctx is t2_ctx
+                release.set()
+                done = await _within("the slow GET to return", slow_get)
+                assert done.status_code == 200, done.text
+                await _within("the retry close to finish", app.state.tables.close(T2))
+                assert app.state.tables.pending_close(T2) is None
+                assert app.state.tables.ids() == [DEFAULT_TABLE_ID]
+                assert not any(
+                    owner == T2 for owner in app.state.tables._dir_owner.values()  # noqa: SLF001
+                )
+                assert not any(
+                    owner == T2 for owner in app.state.tables._store_owner.values()  # noqa: SLF001
+                )
+                resumed = app.state.tables.create(T2)
+                assert resumed.service.current_state().round_number == 7
+                resumed.service.close()
+            finally:
+                started.set()
+                release.set()
 
     try:
         asyncio.run(scenario())
     finally:
+        started.set()
         release.set()
         _ctx(app).service.close()
         if app.state.tables.get(T2) is not None:

@@ -91,6 +91,16 @@ def _manager(resolve: Callable[..., Identity | None]) -> ConnectionManager:
     return manager
 
 
+async def _until(predicate: Callable[[], bool], *, timeout: float = 30.0) -> None:
+    """Let the loop run (no fixed sleep) until ``predicate`` is true; wide guard with a message."""
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + timeout
+    while not predicate():
+        if loop.time() > deadline:
+            raise AssertionError(f"condition not reached within {timeout:g}s")
+        await asyncio.sleep(0)
+
+
 def test_revalidate_closes_a_rotated_seat_token() -> None:
     """Stary token (po ``rotate``) nie jest już ważny → socket zamknięty kodem 4401."""
 
@@ -294,7 +304,7 @@ def test_a_move_returns_while_one_client_never_answers(monkeypatch: pytest.Monke
             transport=httpx.ASGITransport(app=app), base_url="http://test"
         ) as client:
             moved = await asyncio.wait_for(
-                client.post("/turn/pass", headers={ACTOR_HEADER: "p1"}), timeout=5.0
+                client.post("/turn/pass", headers={ACTOR_HEADER: "p1"}), timeout=30.0
             )
         assert moved.status_code == 200, moved.text
         assert locked == [False, False]
@@ -315,12 +325,12 @@ def test_a_dropped_client_is_told_as_soon_as_it_reads_again(
         manager = ConnectionManager()
         asleep = StuckSocket()
         await manager.connect(cast(WebSocket, asleep), LOCAL, local=True)
-        await asyncio.wait_for(manager.broadcast_json({"type": "changed"}), timeout=5.0)
+        await asyncio.wait_for(manager.broadcast_json({"type": "changed"}), timeout=30.0)
         assert manager.connection_count == 0
         await asyncio.sleep(0.05)  # far over both limits
         assert asleep.closed is None
         asleep.awake.set()
-        await asyncio.sleep(0.01)
+        await _until(lambda: asleep.closed is not None)
         assert asleep.sent == []
         assert asleep.closed == connection_manager.SLOW_CLIENT_CODE
 
@@ -363,11 +373,9 @@ def test_a_request_that_gives_up_waiting_does_not_open_the_lock_for_messages() -
             ctx.service.broadcasts_after(ctx.game_lock),
         ):
             queued = asyncio.create_task(client.post("/turn/pass", headers={ACTOR_HEADER: "p1"}))
-            async with asyncio.timeout(5.0):
-                while not ctx.game_lock._waiters:
-                    await asyncio.sleep(0.01)
+            await _until(lambda: bool(ctx.game_lock._waiters))
             queued.cancel()
-            await asyncio.wait([queued], timeout=5.0)
+            await asyncio.wait([queued], timeout=30.0)
             await ctx.broadcast_map()
             assert socket.sent == []
         assert _types(socket) == ["map"]
@@ -378,21 +386,38 @@ def test_a_request_that_gives_up_waiting_does_not_open_the_lock_for_messages() -
 MAPS = ("18 19 20 21 22 23 24", "18 25 26 27 28 29 30")
 
 
-def test_a_second_move_during_a_stuck_send_brings_the_newest_map_last() -> None:
+def test_a_second_move_during_a_stuck_send_brings_the_newest_map_last(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Attempt 2: one flush at a time; a client that is slow once must not end on the old map."""
+    # The test holds the send itself; keep the server's drop limit far above the test's guards.
+    monkeypatch.setattr(connection_manager, "SEND_TIMEOUT", 60.0)
 
     async def scenario() -> None:
         app = _running_app()
         ctx = app.state.ctx
         started = asyncio.Event()
+        release_slow = asyncio.Event()
+        second_map = asyncio.Event()
         locked: list[bool] = []
+        maps_loaded = 0
+        set_map = ctx.set_map
+
+        def watch_map(grid: Any) -> None:
+            nonlocal maps_loaded
+            set_map(grid)
+            maps_loaded += 1
+            if maps_loaded == 2:
+                second_map.set()
+
+        monkeypatch.setattr(ctx, "set_map", watch_map)
 
         class SlowOnce(FakeSocket):
             async def send_json(self, payload: object) -> None:
                 locked.append(ctx.game_lock.locked())
                 if not started.is_set():
                     started.set()
-                    await asyncio.sleep(0.3)  # slow, but far from being dropped
+                    await release_slow.wait()  # held by the test, not a clock
                 locked.append(ctx.game_lock.locked())
                 await super().send_json(payload)
 
@@ -402,12 +427,24 @@ def test_a_second_move_during_a_stuck_send_brings_the_newest_map_last() -> None:
             transport=httpx.ASGITransport(app=app), base_url="http://test"
         ) as client:
             first = asyncio.create_task(client.post("/map/load", json={"map_string": MAPS[0]}))
-            await asyncio.wait_for(started.wait(), timeout=5.0)
-            second = await client.post("/map/load", json={"map_string": MAPS[1]})
-            assert (await first).status_code == second.status_code == 200
+            await asyncio.wait_for(started.wait(), timeout=30.0)
+            second = asyncio.create_task(
+                client.post("/map/load", json={"map_string": MAPS[1]})
+            )
+            await asyncio.wait_for(second_map.wait(), timeout=30.0)
+            await _until(
+                lambda: not ctx.game_lock.locked()
+                and (second.done() or bool(ctx.service._flush_lock._waiters))
+            )
+            assert not second.done()  # its flush waits behind the stuck first send
+            release_slow.set()
+            first_response, second_response = await asyncio.wait_for(
+                asyncio.gather(first, second), timeout=30.0
+            )
+            assert first_response.status_code == second_response.status_code == 200
         shown = [cast(dict[str, Any], message)["tiles"] for message in socket.sent]
         assert len(shown) == 2 and shown[0] != shown[1]
-        assert shown[-1] == second.json()["tiles"]
+        assert shown[-1] == second_response.json()["tiles"]
         assert not any(locked)
 
     asyncio.run(scenario())
@@ -422,15 +459,15 @@ def test_the_end_of_one_flush_does_not_open_the_lock_of_the_next_move() -> None:
         for socket in (stuck, awake):
             await ctx.manager.connect(cast(WebSocket, socket), LOCAL, local=True)
         first = asyncio.create_task(ctx.broadcast_map())
-        await asyncio.sleep(0.01)
+        await _until(lambda: bool(awake.sent))
         assert _types(awake) == ["map"] and not first.done()
         queued = asyncio.create_task(ctx.broadcast_map())
-        await asyncio.sleep(0.01)
+        await _until(lambda: bool(ctx.service._flush_lock._waiters))
         async with ctx.service.broadcasts_after(ctx.game_lock):
             await ctx.service.broadcast()
             await ctx.service.broadcast_message({"type": "chat", "seq": 1})
             stuck.awake.set()
-            await asyncio.wait_for(asyncio.gather(first, queued), timeout=5.0)
+            await asyncio.wait_for(asyncio.gather(first, queued), timeout=30.0)
             await ctx.broadcast_map()
             assert _types(awake) == ["map", "map"]  # nothing of the move that holds the lock
         assert set(_types(awake)[2:]) == {"changed", "map", "chat"}
@@ -479,24 +516,20 @@ def test_a_cancelled_move_is_still_announced() -> None:
         for socket in (stuck, awake):
             await ctx.manager.connect(cast(WebSocket, socket), LOCAL, local=True)
         first = asyncio.create_task(ctx.broadcast_map())
-        await asyncio.sleep(0.01)
+        await _until(lambda: ctx.service._flush_lock.locked())
         async with httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app), base_url="http://test"
         ) as client:
             moving = asyncio.create_task(client.post("/turn/pass", headers={ACTOR_HEADER: "p1"}))
-            async with asyncio.timeout(5.0):
-                while not ctx.service._flush_lock._waiters:
-                    await asyncio.sleep(0.01)
+            await _until(lambda: bool(ctx.service._flush_lock._waiters))
             seq = ctx.service.current_seq()
             moving.cancel()
-            await asyncio.wait([moving], timeout=5.0)
+            await asyncio.wait([moving], timeout=30.0)
             assert moving.cancelled()
         assert _types(awake) == ["map"]
         stuck.awake.set()
-        await asyncio.wait_for(first, timeout=5.0)
-        async with asyncio.timeout(5.0):
-            while ctx.service._flushes:
-                await asyncio.sleep(0.01)
+        await asyncio.wait_for(first, timeout=30.0)
+        await _until(lambda: not ctx.service._flushes)
         assert {"type": "changed", "seq": seq} in awake.sent
         assert sorted(map(str, _types(awake))) == ["changed", "map", "map"]
 
@@ -586,14 +619,12 @@ def test_a_table_closes_during_a_stuck_flush(monkeypatch: pytest.MonkeyPatch) ->
             moving = asyncio.create_task(
                 client.post("/turn/pass", headers={ACTOR_HEADER: "p1", TABLE_HEADER: "stuck"})
             )
-            async with asyncio.timeout(5.0):
-                while not awake.sent:
-                    await asyncio.sleep(0.01)
+            await _until(lambda: bool(awake.sent))
             assert not moving.done()
             table = tables.entry("stuck")
-            await asyncio.wait_for(tables.close("stuck"), timeout=5.0)
+            await asyncio.wait_for(tables.close("stuck"), timeout=30.0)
             assert table.store_closed and tables.pending_close("stuck") is None
-            assert (await asyncio.wait_for(moving, timeout=5.0)).status_code == 200
+            assert (await asyncio.wait_for(moving, timeout=30.0)).status_code == 200
         assert _types(awake) == ["changed", "map"]
 
     asyncio.run(scenario())
@@ -623,9 +654,9 @@ def test_one_socket_is_closed_once_at_a_time(
             await manager.close_all(code=1001)
         else:
             manager._drop(cast(WebSocket, socket))
-        await asyncio.sleep(0.01)
+        await _until(lambda: bool(manager._closing))
         socket.awake.set()
-        await asyncio.sleep(0.01)
+        await _until(lambda: socket.closed is not None and manager._closing == {})
         assert (calls, socket.closed) == (1, 1001)
         assert manager._closing == {}
 
@@ -669,11 +700,11 @@ def test_a_stuck_close_does_not_hold_the_others(
             closing = manager.close_for_account(7)
         else:
             closing = manager.close_all()
-        await asyncio.wait_for(closing, timeout=5.0)
+        await asyncio.wait_for(closing, timeout=30.0)
         assert last.closed == (1001 if path == "all" else 4401)
         assert manager.connection_count == 0
         stuck.awake.set()
-        await asyncio.sleep(0.01)
+        await _until(lambda: stuck.closed is not None)
         assert stuck.closed == last.closed  # told later, not forgotten
 
     asyncio.run(scenario())
