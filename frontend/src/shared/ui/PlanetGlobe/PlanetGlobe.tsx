@@ -4,6 +4,8 @@ import {
   globeOutline,
   type PlanetArt,
 } from "@/entities/lookup/planetTileArt";
+import { fallbackAsset } from "@/shared/assets/resolveAsset";
+import { tileArtFallbackUrl } from "@/shared/assets/tileArt";
 import { shapeClip } from "./shapeClip";
 import styles from "./PlanetGlobe.module.css";
 
@@ -39,7 +41,10 @@ export function PlanetCutout({
           draggable={false}
           style={artStyle(art, globeR)}
           onLoad={onLoad}
-          onError={onError}
+          onError={(event) => {
+            if (fallbackAsset(event.currentTarget, "src", tileArtFallbackUrl)) return;
+            onError?.(event);
+          }}
         />
       </div>
       {/* The rim light is an inset shadow of a circle; a shape gets its rim from `.shape`. */}

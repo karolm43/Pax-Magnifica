@@ -37,6 +37,39 @@ function toManifestKey(logicalPath: string): string {
   return logicalPath.replace(/^\/+/, "");
 }
 
+/**
+ * Whether the manifest lists this logical asset path (exact key, no alternate
+ * extensions tried). One source of truth for callers that pick between variants.
+ *
+ * @example hasAsset("/tiles_hd/map/01_Jord.webp") // -> true
+ */
+export function hasAsset(logicalPath: string): boolean {
+  return MANIFEST_PATHS.has(toManifestKey(logicalPath));
+}
+
+/** Element whose image attribute can be swapped on error. */
+type AssetElement = {
+  getAttribute(name: string): string | null;
+  setAttribute(name: string, value: string): void;
+};
+
+/**
+ * Shared `onError` fallback: swaps a failed high-resolution asset to the URL
+ * `fallbackUrlFor` maps its current address to, once. Returns true when it
+ * changed the attribute; false when there is nothing left to try, so a missing
+ * original does not loop.
+ */
+export function fallbackAsset(
+  element: AssetElement,
+  attribute: "src" | "href",
+  fallbackUrlFor: (currentSrc: string | null) => string | null,
+): boolean {
+  const fallback = fallbackUrlFor(element.getAttribute(attribute));
+  if (!fallback) return false;
+  element.setAttribute(attribute, fallback);
+  return true;
+}
+
 /** Buduje lokalny URL `/static/...` z logicznego klucza manifestu. */
 function toStaticUrl(manifestKey: string): string {
   return `${STATIC_PREFIX}/${manifestKey}`;

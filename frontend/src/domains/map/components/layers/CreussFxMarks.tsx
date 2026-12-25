@@ -16,6 +16,8 @@ import { tileOutline } from "@/entities/geometry/tileOutline";
 import { getTileById } from "@/entities/lookup/systems";
 import { wormholeTokenImage } from "@/entities/lookup/wormholeTokens";
 import { assetUrl } from "@/shared/assets/resolveAsset";
+import { fallbackAsset } from "@/shared/assets/resolveAsset";
+import { tileArtFallbackUrl, tileArtUrl } from "@/shared/assets/tileArt";
 import type { ReplacedTile } from "@/domains/game-shell/components/KeyMoments/keyMoments";
 import classes from "./CreussFx.module.css";
 
@@ -64,10 +66,10 @@ export function riftArc(a: Point, b: Point): { d: string; apex: Point; dx: numbe
   };
 }
 
-/** Image of a system tile (`/tiles/...`, as `Tile`), or null without data. */
+/** Image of a system tile (HD copy from `/tiles_hd/...` when present, as `Tile`), or null without data. */
 function tileImage(systemId: string | undefined): string | null {
   const path = systemId ? getTileById(systemId)?.imagePath : undefined;
-  return path ? assetUrl(`/tiles/${path}`) : null;
+  return path ? tileArtUrl(path, "map") : null;
 }
 
 /** Sparks thrown when the space snaps back. */
@@ -141,7 +143,14 @@ function FlyingTile({
       <g className={classes.riftFlight} style={style}>
         <g transform={at}>
           {image ? (
-            <image href={image} width={outline.width} height={outline.height} />
+            <image
+              href={image}
+              width={outline.width}
+              height={outline.height}
+              onError={(event) => {
+                fallbackAsset(event.currentTarget, "href", tileArtFallbackUrl);
+              }}
+            />
           ) : (
             <path d={outline.path} className={classes.riftGhostHex} />
           )}

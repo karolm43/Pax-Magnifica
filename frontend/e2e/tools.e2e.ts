@@ -82,12 +82,12 @@ test("Report bug: zrzut + opis trafia do hosta", async ({ page }) => {
   const trigger = (await openMenu(page)).getByRole("button", { name: "Report bug" });
   const dialog = page.getByRole("dialog", { name: "Report a bug" });
   await trigger.click();
-  // The window opens only after captureScreenshot renders the whole board to a PNG
-  // (BugReportButton.tsx open()); on a loaded computer that takes tens of seconds. Wait for
-  // the window — the test timeout bounds it, not a fixed 30 s guess.
-  await expect(dialog).toBeVisible({ timeout: 0 });
-  await expect(dialog.getByRole("img", { name: "Screenshot of your view" })).toBeVisible();
-  await expect(dialog.getByRole("checkbox", { name: "Attach this screenshot" })).toBeChecked();
+  // The window opens at once; the screenshot is taken afterwards (T-0922). On a loaded
+  // computer the picture may take tens of seconds: wait for the picture and its box —
+  // the test timeout bounds it, not a fixed 30 s guess.
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("img", { name: "Screenshot of your view" })).toBeVisible({ timeout: 0 });
+  await expect(dialog.getByRole("checkbox", { name: "Attach this screenshot" })).toBeChecked({ timeout: 0 });
 
   const send = dialog.getByRole("button", { name: "Send report" });
   await dialog.getByRole("textbox", { name: "What went wrong?" }).fill("E2E: test zgłoszenia");

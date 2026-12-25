@@ -31,6 +31,7 @@ describe("getPlanetTileArt", () => {
     expect(planet).toBeDefined();
     const art = getPlanetTileArt(planet!);
     expect(art).not.toBeNull();
+    expect(art!.src).toBe("/static/tiles_hd/planet/16_Arretze.webp");
     expect(art!.width).toBe(345);
     expect(art!.height).toBe(299);
     expect(art!.center).toEqual({ x: 209, y: 80 });
@@ -41,6 +42,7 @@ describe("getPlanetTileArt", () => {
     expect(planet).toBeDefined();
     const art = getPlanetTileArt(planet!);
     expect(art).not.toBeNull();
+    expect(art!.src).toBe("/static/tiles_hd/planet/51_Creuss.webp");
     expect(art!.width).toBe(416);
     expect(art!.height).toBe(386);
     expect(art!.center).toEqual({ x: 206, y: 161 });

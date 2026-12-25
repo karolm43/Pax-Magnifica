@@ -50,7 +50,8 @@ const portrait = () =>
 
 const pictures = () =>
   screen.queryAllByRole("presentation", { hidden: true }).map((img) => img.getAttribute("src") ?? "");
-const tiles = () => pictures().filter((src) => src.includes("/tiles/"));
+const tiles = () =>
+  pictures().filter((src) => src.includes("/tiles_hd/planet/"));
 
 describe("BoardScene", () => {
   it("shows every home planet of the faction, and none for a faction without a home", () => {
@@ -66,7 +67,7 @@ describe("BoardScene", () => {
     const outlines = () =>
       screen
         .getAllByRole("presentation", { hidden: true })
-        .filter((img) => img.getAttribute("src")?.includes("/tiles/"))
+        .filter((img) => img.getAttribute("src")?.includes("/tiles_hd/planet/"))
         .map((img) => Boolean(img.parentElement?.style.clipPath));
     const { rerender } = render(<BoardScene faction="saar" />);
     expect(outlines()).toEqual([true, true]);

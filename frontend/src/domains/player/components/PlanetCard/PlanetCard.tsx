@@ -22,6 +22,8 @@ import { useAppStore } from "@/state/appStore";
 import { useDisclosure } from "@/hooks/useDisclosure";
 import { isMobileDevice } from "@/utils/isTouchDevice";
 import { getPlanetTileBackground } from "./planetTileBackground";
+import { fallbackAsset } from "@/shared/assets/resolveAsset";
+import { tileArtFallbackUrl } from "@/shared/assets/tileArt";
 import { lowPriorityImageProps } from "@/shared/ui/imageLoading";
 import { searchKey, searchTarget } from "@/domains/search/searchKeys";
 import { stationConvertView } from "./stationConvert";
@@ -63,6 +65,9 @@ function PlanetDecorations({
         src={background.src}
         alt=""
         style={background.imageStyle}
+        onError={(event) => {
+          fallbackAsset(event.currentTarget, "src", tileArtFallbackUrl);
+        }}
       />
     </Box>
   );

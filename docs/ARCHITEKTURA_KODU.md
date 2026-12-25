@@ -235,6 +235,14 @@ the same rule as the rest: logic is pure functions, I/O is thin, zero rules from
   locally. Frontend fetches them via AssetResolver (`frontend/src/shared/assets/resolveAsset.ts`,
   `assetManifest.json`) — zero CDN. Auditor config and count baseline are versioned
   (`audit/*.json`, D1/D12 — see `.gitignore`).
+- **Sharper tiles (`assets/tiles_hd/`, T-0943).** Git-ignored like the originals, it holds the HD copies
+  made from `assets/tiles/` by `scripts/gen_tiles_hd.py`: `map/<stem>.webp` at 2x for every tile in play
+  and `planet/<stem>.webp` at 4x for tiles with planets (Real-ESRGAN `realesrgan-x4plus` outside the repo,
+  mesh removed for official tiles, colours locked; the script docstring has the recipe).
+  `uv run python -m src.audit --write-manifest` adds them to the manifest, and
+  `frontend/src/shared/assets/tileArt.ts` returns the HD address when the manifest has it, otherwise the
+  original `/tiles/` file — so a manifest without `tiles_hd/` looks as before. The drawn size still comes
+  from `tileOutline`, and masks, brightness and hits stay keyed by the original `imagePath`.
 
 ---
 
