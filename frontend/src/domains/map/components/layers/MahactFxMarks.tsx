@@ -96,8 +96,10 @@ export function BenedictionMark({ from, to, moved }: { from: Tile; to: Tile; mov
               style={{ animationDelay: `${1160 + i * 48}ms` }}>
               <g transform={`translate(${-38 * Math.floor(i / 3)} ${(i % 3 - (Math.min(3, ships.length) - 1) / 2) * 46})`}>
                 <path className={s.wake} d="M-146 0L-16 -5V5Z" fill="#ffb040" />
+                {count > 1 && <g transform="translate(-18 -8)" opacity=".72">
+                  <Piece owner={owner} unit={entityId} size={56} heading={135} />
+                </g>}
                 <Piece owner={owner} unit={entityId} size={56} heading={135} />
-                {count > 1 && <text transform={`rotate(${-angle})`} x="16" y="21" className={s.label}>×{count}</text>}
               </g>
             </g>
           ))}
@@ -122,10 +124,6 @@ export function BenedictionMark({ from, to, moved }: { from: Tile; to: Tile; mov
         <g className={s.shock} fill="none" stroke="#ffe594">
           <circle r="103" strokeWidth="4" /><circle r="96" />
           {series(48).map((i) => <path key={i} transform={`rotate(${i * 7.5})`} d={`M0 -104V-${108 + i * 19 % 41}`} />)}
-        </g>
-        <g className={s.seal}>
-          <path d="M-104 74H104L78 102H-78Z" fill="#250b19" stroke="#fddc8c" />
-          <text y="94" textAnchor="middle" className={s.label} letterSpacing="3">NO RETREAT</text>
         </g>
       </g>
     </g>

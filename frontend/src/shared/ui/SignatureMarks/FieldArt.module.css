@@ -49,11 +49,6 @@
 .eclipse {
   animation: cool calc(7 * var(--beat)) ease-in-out calc(3 * var(--beat)) both;
 }
-.legend {
-  font: 700 13px system-ui;
-  text-anchor: middle;
-  fill: #fff;
-}
 .planetFall { animation: condense calc(6 * var(--beat)) both; }
 .land { animation: land calc(9 * var(--beat)) both; }
 @keyframes land {

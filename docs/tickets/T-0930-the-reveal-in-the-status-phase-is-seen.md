@@ -1,7 +1,7 @@
 ---
 id: T-0930
 title: The status phase stops at the revealed objective, and no hand icon in the question about passing
-status: open
+status: done
 owner: designer
 scope: frontend
 created: 2026-12-25
@@ -47,3 +47,38 @@ npx vitest --run src/domains/game-shell/components/StatusPhasePanel src/domains/
 
 - `src/`: the order and the commits of the status phase.
 - The look of the scoring and token steps; hand icons of other decisions (Abstain, Don't fire, the transaction window).
+
+## Progress
+
+- Start 2026-12-25 13:05 CET. Trace status log, panel lifetime and the shared flip before writing the regression tests.
+- `status_phase.py:323-364` logs the reveal and actual counts, sometimes in separate states. `PannableMapView.tsx:298` keeps the panel mounted, below timed Decisions (`zIndexVariables.css:85`). Regression tests ready in `StatusPhasePanel.test.tsx:337` and `TurnControls.test.tsx:456`; next run them red.
+- Red: no article or Continue. `TurnControls.test.tsx:104` discarded the whole dialog in its mock; render open children and check the icon failure separately.
+- Pass red confirmed (SVG received). Local recap and acknowledgement in `StatusPhasePanel.tsx:76`, 1.65s override in `StatusPhasePanel.module.css:145`, three hand icons removed. Next: ticket tsc, lint, Vitest and a local scoring seed from `action.seed.db`.
+- `saves/t0867/reading.seed.db` now ends scoring with the host. ESLint flagged an unbound method at `StatusPhasePanel.tsx:266`; changed the handler to an arrow. Next verify lint and preview.
+- tsc and ESLint green. 412/413 Vitest green; only `minFontSize.test.ts` repository scan hit the 5s timeout under load. Retry only that case with a longer timeout. `/game`, `/dev/fx` and `/api/public/game/local/web-data` return HTTP 200 on the isolated pair. Next capture one still using Chromium directly, then restore the demo to Done scoring.
+- End 2026-12-25 13:22 CET. Font scan passed in 3.15s. Saw Build Defenses after Done scoring; restored demo and verified `SCORE_OBJECTIVES`, five done, p1 scored. Next: user acceptance.
+- Attempt 2 start 2026-12-25 13:37 CET. User approved the look. Stopped the detached 5323/8150 demo. `StatusPhasePanel.tsx:78-104` retains a snapshot during fresh scoring and uses per-reveal storage. Next: cover undo, next round, same-tab restarts, winner, notices, the paused deal and agenda Pass before changing the hook.
+- `StatusPhasePanel.test.tsx:397` and `TurnControls.test.tsx:466` now exercise the requested transitions and agenda button. For the red run only, restored the agenda hand and disabled the winner guard to check those two assertions.
+- Nine red cases confirmed. Restored the winner guard and removed the temporary hand. `StatusPhasePanel.tsx:76-111` clears the single session acknowledgement and snapshot at scoring; `:271-289` shows notices and pending deal. Verified neither preview port listens. Next: tsc, ESLint and both component folders with three Vitest workers.
+- Attempt 2 end 2026-12-25 13:40 CET. All checks passed. Ready for re-review; T-0931 left untouched.
+
+## Result
+
+- `StatusPhasePanel.tsx`, its CSS and test: a local step 2 with the shared PAX face, actual table totals, and session acknowledgement on Continue. A spectator can finish reading after the table advances. The surrounding board and timed Decisions remain live. `ObjectiveDetailsCard.module.css` keeps the original opening default and reduced-motion rule.
+- `TurnControls.tsx`, `TurnDialogs.tsx`, `TurnControls.test.tsx`: word-only Pass buttons including confirmation.
+- Ticket tsc and ESLint passed. Vitest 412 passed plus one timeout passed on targeted retry with `--testTimeout=30000`. No Playwright, build or backend suite by request. Chromium still: `frontend/test-results/T-0930/reveal.png` (2560×1440).
+- User check: http://127.0.0.1:5323/game → Done scoring → read → Continue. Local launcher and demo files stay untracked. No commit.
+
+### Anti-vacuity
+
+Before production changes, the StrictMode scoring transition lacked the article, the spectator lacked Continue, and the Yes, pass assertion received an SVG instead of null. All three passed with the changes.
+
+### Attempt 2
+
+- `StatusPhasePanel.tsx`: live scoring removes the snapshot and resets one session value, including Undo and same-tab local restarts. A new reveal replaces the old one; leaving status without a new status keeps the reader's card. Continue now shows a step 3 waiting line for a pending deal. Fleet and deferred-draw notices appear under the recap. `StatusPhasePanel.module.css` bounds the width of that column when notices are present.
+- `StatusPhasePanel.test.tsx`, `TurnControls.test.tsx`: StrictMode transitions, storage, notices, winner with and without a reveal, pending deal and agenda Pass. The approved normal reveal and opening ceremony are unchanged.
+- App tsc, ESLint on both component folders, Vitest `--maxWorkers=3` (144/144 in 14 files) and `git diff --check` passed. No build, Playwright or new stills. Stopped the demo and verified ports 5323 and 8150 were free.
+
+### Anti-vacuity
+
+Before the fix, Undo and next-round scoring retained the article, redo lacked Continue, the same tab held two keys instead of one, and neither the waiting notices nor the deal line appeared. Temporarily disabling the winner guard failed both victory cases with a reveal but not the empty log; restoring the agenda hand failed the SVG assertion. All nine red cases passed after the fixes.

@@ -28,14 +28,15 @@ it("binds the combat system and moves only the surviving stacks of the displaced
     mahact: [{ entityId: "dn", entityType: "unit", count: 1 }],
   } } as Tile;
   const { container, rerender } = render(<svg><BenedictionMark from={from} to={to} moved={{ faction: "sol", color: "blue" }} /></svg>);
-  expect(container.querySelector("[data-origin='102'] [data-unit='cv']")).not.toBeNull();
-  expect(container.querySelector("[data-target='103']")?.textContent).toBe("NO RETREAT");
+  expect(container.querySelectorAll("[data-origin='102'] [data-unit='cv']")).toHaveLength(2);
+  expect(container.querySelector("[data-target='103'] [data-prison] path")).toBeInTheDocument();
+  expect(container.querySelectorAll("text").length).toBe(0);
   expect(container.querySelector("[data-unit='dn']")).toBeNull();
   for (const moved of [undefined, { faction: "yin", color: "black" }]) {
     rerender(<svg><BenedictionMark from={from} to={to} moved={moved} /></svg>);
     expect(container.querySelector("[data-unit]")).toBeNull();
     const target = container.querySelector("[data-target='103']");
     expect(target?.querySelector("[data-prison] path")).toBeInTheDocument();
-    expect(target).toHaveTextContent("NO RETREAT");
+    expect(target?.querySelector("text")).toBeNull();
   }
 });

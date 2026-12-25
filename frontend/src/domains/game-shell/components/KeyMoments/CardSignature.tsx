@@ -14,6 +14,23 @@ type Props = {
   preview?: boolean;
 };
 
+// Both relics can award a point. Use the same gold star and laurel in either
+// case, including the still frame (relics_passive.py and relics_actions.py).
+function Victory() {
+  return (
+    <g data-part="victory" fill="var(--ds-cta-hi)" stroke="var(--ds-cta-ink)" strokeWidth="2">
+      <path d="M0 -36L10 -11L36 -10L16 7L22 34L0 19L-22 34L-16 7L-36 -10L-10 -11Z" />
+      <path fill="white" stroke="none" d="M0 -29V1L-8 -10ZM0 1L28 -8L13 5Z" />
+      {[-1, 1].map((side) => (
+        <path key={side} transform={`scale(${side} 1)`}
+          d="M5 46Q39 38 41 13Q49 0 46 -15Q33 -1 36 14L29 21L31 12Q18 20 21 31L15 34L16 27Q4 32 5 46Z" />
+      ))}
+    </g>
+  );
+}
+
+const throne = "M-76 25L-38 49L0 37L38 49L76 25L52 76H-52Z";
+
 /** Follow the local hand if it is visible. Never inspect a secret's identity:
  * the card may have left already, or belong to someone else. */
 export function CardSignature({ recipe: { mark, ms }, player, other, detail, local, preview }: Props) {
@@ -75,13 +92,21 @@ export function CardSignature({ recipe: { mark, ms }, player, other, detail, loc
             <path fill="#123739" stroke="currentColor" strokeWidth="2" d="M-54 -81H40L54 -64V81H-54Z" />
             <path fill="none" stroke="#569985" d="M-44 -70H33L44 -59V70H-44Z" />
             <circle r="55" fill="#14251c" stroke="#d4ffa2" strokeWidth="5" />
-            <path d="M0 -41C-35 -41 -35 41 0 41S35 -41 0 -41Z" stroke="#e1ff9d" strokeWidth="11" fill="none" />
+            {/* Telepathic (cardLore.ts:517): the squadron banks with its lead pilot. */}
+            <path fill="#e1ff9d" d="M0 -44L19 4L0 -8L-19 4Z M-24 -9L-8 32L-24 22L-40 32Z M24 -9L40 32L24 22L8 32Z" />
           </g>}
-          {mark === "shard" && <g className={s.fall}>
-            <path d="M-76 25L-38 49L0 37L38 49L76 25L52 76H-52Z" fill="#70421c" stroke="#ffcf71" strokeWidth="3" />
-            <path d="M-17 -88L22 -68L36 -24L11 18L0 48L-31 6L-19 -32Z" fill="#f3a533" stroke="#fff1ac" strokeWidth="3" />
-            <path d="M-17 -88L9 -21L-31 6L-19 -32Z" fill="#ffefac" /><path d="M9 -21L36 -24L0 48Z" fill="#9e4622" />
-          </g>}
+          {mark === "shard" && <>
+            {other && <g data-part="empty-throne" transform="translate(-124 0)" stroke="currentColor" fill="none">
+              <path d={throne} transform="translate(0 -14) scale(.54)" strokeWidth="5" opacity=".65" />
+              <path d="M-22 -13H48M33 -26L49 -13L33 0" strokeWidth="5" />
+            </g>}
+            <g className={s.fall}>
+              <path d={throne} fill="#70421c" stroke="#ffcf71" strokeWidth="3" />
+              <path d="M-17 -88L22 -68L36 -24L11 18L0 48L-31 6L-19 -32Z" fill="#f3a533" stroke="#fff1ac" strokeWidth="3" />
+              <path d="M-17 -88L9 -21L-31 6L-19 -32Z" fill="#ffefac" /><path d="M9 -21L36 -24L0 48Z" fill="#9e4622" />
+            </g>
+            <g transform="translate(127 0) scale(.84)"><g className={s.fall}><Victory /></g></g>
+          </>}
           {mark === "obsidian" && <>
             <g className={discarded ? s.discard : s.draw}>
               <image href={assetUrl("/player_area/cardback_secret.jpg")} x="-55" y="-80" width="110" height="160" />
@@ -91,6 +116,16 @@ export function CardSignature({ recipe: { mark, ms }, player, other, detail, loc
           {mark === "silver" && <g className={s.fire}>
             <path d="M-5 -100C33 -52 -12 -38 37 -9L55 -37C94 37 35 82 0 82S-87 39 -44 -47Q-42 -15 -25 -15Q6 -50 -5 -100" fill="#82bbed" />
             <path d="M2 -41Q7 -9 36 7Q56 54 0 79Q-51 49 -28 -2L-15 17Z" fill="white" />
+            <g transform="translate(0 39)">
+              {roll === "10" ? <Victory /> : roll && (
+                // The purged home hex no longer exists on the map (cardLore.ts:863).
+                <g data-part="broken-hex" fill="var(--ds-cta-ink)" stroke="var(--ds-cta-deep)" strokeWidth="3">
+                  <path d="M-7 -40L-41 -20V19L-16 36L-2 8L-18 4L-4 -14Z" />
+                  <path d="M7 -37L42 -19V21L4 42L12 3L-2 0L14 -15Z" />
+                  <path fill="currentColor" stroke="none" d="M-14 -18A22 22 0 0 0 -15 20L-10 12L-27 6ZM14 -17A22 22 0 0 1 17 20L20 -2L9 -4Z" />
+                </g>
+              )}
+            </g>
           </g>}
           {mark === "returnFrame" && <g className={s.discard}>
             <rect x="-55" y="-78" width="110" height="156" rx="8" fill="#144538" stroke="currentColor" strokeWidth="3" />
@@ -108,7 +143,6 @@ export function CardSignature({ recipe: { mark, ms }, player, other, detail, loc
         </svg>
         {pact && <div className={s.note}><PromissoryNote promissoryNoteId={pact} showDetails={false} /></div>}
       </div>
-      <div className={s.caption}><strong>{title}</strong><span>{caption}</span></div>
     </div>
   );
 }

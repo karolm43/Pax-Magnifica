@@ -20,7 +20,6 @@ import { getColorAlias } from "@/entities/lookup/colors";
 import { Unit } from "@/shared/ui/Unit";
 import { assetUrl } from "@/shared/assets/resolveAsset";
 import art from "./FieldArt.module.css";
-import { getPlanetData } from "@/entities/lookup/planets";
 import s from "./SignatureMarks.module.css";
 import { YIN_COLORS, YIN_CORE, YIN_EGG, YIN_EGG_HALVES } from "./yinEgg";
 
@@ -37,7 +36,7 @@ export type SignatureOwner = {
  * `rival` = whose unit the effect takes (Indoctrination). `surface`: a glyph drawn on both turns
  * its ships to the fleet angle only in the battle window (on the map the sprites stand as they do).
  */
-type GlyphProps = { owner?: SignatureOwner; rival?: SignatureOwner; surface?: "map" | "battle"; planet?: string };
+type GlyphProps = { owner?: SignatureOwner; rival?: SignatureOwner; surface?: "map" | "battle" };
 
 type Vars = Record<string, string | number>;
 
@@ -1416,17 +1415,12 @@ function Avernus() {
       </g>
       </g>
       <circle r="47" fill="none" stroke="#ffcd76" strokeWidth="3" className={s.ring} style={t(4.3, 4, {"--s1": 2.5})} />
-      <g className={cx(art.legend, s.rise)} style={t(4.6, 2.5)}>
-        <path d="M-86 48H86L75 86H-75Z" fill="#270e17" stroke="#f59d42" />
-        <text y="65" letterSpacing="3">AVERNUS</text>
-        <text y="80" fill="#ffcf83">Planet arrives</text>
-      </g>
     </g>
   );
 }
 
 /** Leave the map visible inside the survey ring before the oceans flood the actual disc. */
-function Terraces({ planet }: GlyphProps) {
+function Terraces() {
   const id = useId();
   return (
     <g className={art.art}>
@@ -1456,11 +1450,6 @@ function Terraces({ planet }: GlyphProps) {
           fill="none" className={s.drawOut} stroke="#fff" strokeWidth="3" pathLength="100" style={t(4 + i * .4, 6)} />)}
       </g>
       <circle className={s.ring} style={t(3.2, 4)} r="60" fill="none" stroke="#a2ffe1" strokeWidth="4" />
-      <g className={cx(art.legend, s.rise)} style={t(4.9, 2)}>
-        <path d="M-100 40H100L90 86H-90Z" fill="#06242d" stroke="#87ffde" />
-        <text y="58">{getPlanetData(planet ?? "")?.name} · Terraformed</text>
-        <text y="77" fill="#abffcf">+1 res · +1 inf · All 3 traits</text>
-      </g>
     </g>
   );
 }
@@ -1844,10 +1833,6 @@ function Vigilia() {
       })}
       <path d="M-78 16L0 30L78 16L58 42L0 57L-58 42Z" className={s.stamp} style={t(4.4, 2.4)} fill="#142038" stroke="#bce9ff" />
       <ellipse className={s.ring} style={t(6, 4)} cy="22" rx="60" ry="24" fill="none" stroke="#c6f6ff" strokeWidth="3" />
-      <g className={cx(s.rise, art.legend)} style={t(6, 2)}>
-        <rect x="-80" y="34" width="160" height="34" rx="4" fill="#081727" stroke="#85d4ff" />
-        <text y="48">Custodia Vigilia</text><text y="62" fill="#9dd8ff">Gained exhausted</text>
-      </g>
     </g>
   );
 }
@@ -1857,7 +1842,7 @@ function Recall({ owner }: GlyphProps) {
     <g className={art.art}>
       {[-1, 1].map((side) => (
         <g key={side} transform={`translate(${side * 37} 0)`}>
-          <g className={cx(art.recall, art.before)} style={t(4.8, 5, {"--tx": `${side * 40}px`})}>
+          <g className={art.recall} style={t(4.8, 5, {"--tx": `${side * 40}px`})}>
             <g className={s.arrive} style={t(0, 3, {"--tx":`${side * 31}px`, "--e":"ease-in"})}>
               <path fill="#210f33" stroke="#ffd076" strokeWidth="2" d="M-38 24L0 -40L38 24Z" />
               {owner && <image href={assetUrl(`/command_token/command_${getColorAlias(owner.color)}.png`)} x="-33" y="-38" width="66" height="63" />}
@@ -1867,10 +1852,6 @@ function Recall({ owner }: GlyphProps) {
       ))}
       <path d="M0 -68L7 -10L56 0L7 9L0 68L-7 9L-56 0L-7 -10Z" fill="#fff5c3" className={s.flash} style={t(3, 3)} />
       <circle r="55" className={cx(s.strokeHot, s.ring)} style={t(3, 5)} />
-      <g className={cx(art.legend, s.rise)} style={t(5, 2.2)}>
-        <rect x="-72" y="19" width="144" height="38" fill="#240d1f" stroke="#ffde90" />
-        <text y="34">2 tokens returned</text><text y="50" fill="#ffdb8b">Turn ends</text>
-      </g>
     </g>
   );
 }
@@ -1911,10 +1892,6 @@ function Maximum({ owner }: GlyphProps) {
       <circle r="40" className={s.stamp} style={t(4, 2)} fill="#09272c" stroke="#beffdd" strokeWidth="3" />
       <g className={s.pop} style={t(5, 2)}>
         <Piece owner={owner} unit="mf" size={74} />
-      </g>
-      <g className={cx(art.legend,s.rise)} style={t(5.5, 2)}>
-        <rect x="-77" y="44" width="154" height="25" fill="#031e21" stroke="#81ffc8" />
-        <text y="61" letterSpacing="1">Eidolon Maximum</text>
       </g>
     </g>
   );
@@ -2041,7 +2018,6 @@ const BATTLE_GLYPH_SCALE: Partial<Record<SignatureGlyphName, number>> = {
  */
 export function SignatureGlyph({
   name,
-  planet,
   mirror = false,
   surface = "battle",
   owner,
@@ -2049,7 +2025,6 @@ export function SignatureGlyph({
   scale = MAP_GLYPH_SCALE,
 }: {
   name: SignatureGlyphName;
-  planet?: string;
   mirror?: boolean;
   surface?: "map" | "battle";
   owner?: SignatureOwner;
@@ -2062,7 +2037,7 @@ export function SignatureGlyph({
   const transform = surface === "map" ? `scale(${scale})` : battle;
   return (
     <g className={s.sig} data-sig={name} data-surface={surface} transform={transform}>
-      <Draw owner={owner} rival={rival} surface={surface} planet={planet} />
+      <Draw owner={owner} rival={rival} surface={surface} />
     </g>
   );
 }

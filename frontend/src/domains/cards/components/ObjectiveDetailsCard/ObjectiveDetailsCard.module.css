@@ -17,7 +17,7 @@
 
 .turn {
   transform-style: preserve-3d;
-  animation: turn 0.9s cubic-bezier(0.3, 0.7, 0.2, 1) both;
+  animation: turn var(--objective-turn, 0.9s) cubic-bezier(0.3, 0.7, 0.2, 1) both;
 }
 
 .face, .back {
