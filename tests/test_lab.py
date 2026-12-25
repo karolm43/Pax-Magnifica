@@ -86,6 +86,26 @@ def test_lab_load_puts_the_game_at_the_usable_moment(
     assert any("T'ro" in offer["name"] for offer in offers), offers
 
 
+def test_the_lab_save_stays_original(
+    lab: Path, registry: StaticDataRegistry, tmp_path: Path
+) -> None:
+    """T-0895: play goes into a copy, so "Try it" always starts at the same moment."""
+    entry = json.loads((lab / lab_build.INDEX_FILE).read_text(encoding="utf-8"))[COMPONENT][0]
+    original = (lab / entry["file"]).read_bytes()
+    client = _client(lab, registry, saves_dir=tmp_path / "saves")
+    saves = [save["name"] for save in client.get("/saves").json()["saves"]]
+    moments: list[Any] = []
+    for _ in range(3):
+        assert client.post("/lab/load", json={"component_key": COMPONENT}).status_code == 200
+        moments.append(client.get("/state").json())
+        played = client.post("/god-mode/patch", json={"round_number": 7})
+        assert played.status_code == 200, played.text
+        assert client.get("/state").json()["state"]["round_number"] == 7
+    assert moments[0] == moments[1] == moments[2]
+    assert (lab / entry["file"]).read_bytes() == original
+    assert [save["name"] for save in client.get("/saves").json()["saves"]] == saves
+
+
 def test_lab_unknown_component_is_404(lab: Path, registry: StaticDataRegistry) -> None:
     client = _client(lab, registry)
     unknown = client.post("/lab/load", json={"component_key": "leaders:nope"})

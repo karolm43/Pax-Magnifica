@@ -170,6 +170,7 @@ class SeatRegistry:
         now: Callable[[], float],
         game_in_progress: bool = False,
         invalid_account_ids: Callable[[Collection[int]], set[int] | None] | None = None,
+        account_table: bool = False,
     ) -> None:
         """``saved`` = JSON z ``to_json`` (wznowienie); jawny ``host_token`` ma pierwszeństwo.
 
@@ -185,6 +186,9 @@ class SeatRegistry:
         from the lookup keeps every seat (the next open checks again).
         ``None`` = no check (local play, old saves). Account ids are
         AUTOINCREMENT, so a dropped id can never be reused.
+        ``account_table``: a table of the hub, whose host is an account named by
+        ``set_host_account`` right after the first ``load`` (``None`` = nobody). On
+        a LAN server the host is this computer and that call never comes.
         """
         self._lock = threading.RLock()
         self._now: Callable[[], float] = now
@@ -197,6 +201,8 @@ class SeatRegistry:
         self._explicit_network = network
         self.public = public
         self._explicit_host_token = host_token
+        self._account_table = account_table
+        self._host_unnamed = account_table  # ``set_host_account`` has not been called yet
         self.host_account_id: int | None = None
         """Account that hosts this table; ``None`` = LAN / local host, or nobody. Never saved here:
         the accounts DB knows it, and an older save must not bring a former host back."""
@@ -303,18 +309,30 @@ class SeatRegistry:
         if isinstance(members, list):
             for raw in members:
                 if isinstance(raw, dict) and raw.get("member_id") and raw.get("token"):
-                    account_id = _saved_account_id(raw)
-                    if _dropped(account_id):
-                        dropped_tokens.add(str(raw["token"]))
-                        dropped_any = True
-                        continue
                     m = Member(
                         str(raw["member_id"]),
                         str(raw.get("name") or ""),
                         str(raw["token"]),
-                        account_id=account_id,
+                        account_id=_saved_account_id(raw),
                     )
                     self._members[m.member_id] = m
+        # Links rotated by the code before T-0895. No key = nothing repaired yet, ``False`` = only
+        # the host's part is missing. Before the drop: a dropped member takes the new link along.
+        self._host_link_open = bool(data) and not data.get("links_follow_members")
+        repaired = self._host_link_open and (
+            "links_follow_members" not in data and self._repair_guest_links()
+        )
+        lost = data.get("lost_accounts")
+        self._lost_accounts: set[int] = (
+            {x for x in lost if isinstance(x, int)} if isinstance(lost, list) else set()
+        )
+        for m in list(self._members.values()):
+            if _dropped(m.account_id):
+                if self._host_link_open and m.account_id is not None and m in self._seatless():
+                    self._lost_accounts.add(m.account_id)
+                del self._members[m.member_id]
+                dropped_tokens.add(m.token)
+                dropped_any = True
         if dropped_tokens:
             # Same effect as kick(): the dropped members' seat tokens die too.
             self._seat_tokens = {
@@ -346,8 +364,68 @@ class SeatRegistry:
                         account_id=account_id,
                     )
                     self._spectators[watcher.member_id] = watcher
-        if self.host_token != stored_host or dropped_any:
+        if self._host_link_open and not self._host_unnamed:
+            repaired = self._repair_host_link() or repaired
+        if self.host_token != stored_host or dropped_any or repaired:
             self._save()
+
+    def _seatless(self) -> list[Member]:
+        held = set(self._seat_tokens.values())
+        return [m for m in self._members.values() if m.token not in held]
+
+    def _ownerless(self) -> set[str]:
+        """Seats whose link belongs to no member: bots, the LAN host, invitations - and links
+        rotated by the old code, which left the member with the old one."""
+        held = {m.token for m in self._members.values()}
+        return {pid for pid, token in self._seat_tokens.items() if token not in held}
+
+    def _draft_owners(self) -> list[object]:
+        owners = self._draft.get("owners") if self._draft is not None else None
+        return owners if isinstance(owners, list) else []
+
+    def _repair_guest_links(self) -> bool:
+        """A file from before T-0895: ``rotate`` gave the seat a new link and left the member with
+        the old one, so neither kick nor block found the seat. ``True`` = changed.
+
+        The draft says who sits where: that guest takes over the seat's link, and the old one,
+        possibly leaked, is dead for good.
+        """
+        if not self.game_started:
+            return False
+        seatless, ownerless = self._seatless(), self._ownerless()
+        changed = False
+        for i, who in enumerate(self._draft_owners()):
+            member = self._members.get(who) if isinstance(who, str) else None
+            if member in seatless and member is not None and f"p{i + 1}" in ownerless:
+                member.token = self._seat_tokens[f"p{i + 1}"]
+                changed = True
+        return changed
+
+    def _repair_host_link(self) -> bool:
+        """The rest of the repair, once: it needs to know who the host is. ``True`` = changed.
+
+        The host's member takes over the link of the host's seat; if that account is gone or
+        blocked, the link dies. Without a draft nobody knows whose a rotated link is: while a
+        member lacks a seat, all links that belong to nobody expire, and that can include an
+        invitation nobody has used yet. The host sends new ones.
+        """
+        lost, self._lost_accounts = self._lost_accounts, set()
+        self._host_link_open = False
+        before = dict(self._seat_tokens)
+        adopted = False
+        if self.game_started:
+            member, home = self._host_member(), self.host_home
+            if home is not None and home in self._ownerless():
+                if member is not None and member in self._seatless():
+                    member.token = self._seat_tokens[home]
+                    adopted = True
+                elif self._account_table and lost and self.host_account_id in (None, *lost):
+                    # ``None``: the account was deleted, so the database names no host any more.
+                    del self._seat_tokens[home]
+            if not self._draft_owners() and (lost or self._seatless()):
+                for player_id in self._ownerless() - {self.host_home, self.host_seat}:
+                    del self._seat_tokens[player_id]
+        return adopted or self._seat_tokens != before
 
     @_locked
     def to_json(self) -> str:
@@ -365,6 +443,8 @@ class SeatRegistry:
                 "host_name": self.host_name,
                 "listed": self.listed,
                 "game_started": self.game_started,
+                "links_follow_members": not self._host_link_open,
+                "lost_accounts": sorted(self._lost_accounts),
                 "draft": self._draft,
             }
         )
@@ -534,9 +614,15 @@ class SeatRegistry:
         freed; one without a seat takes it over. ``None`` = the host left without a successor.
         """
         previous = self.host_account_id
-        if previous == account_id:
-            return
         self.host_account_id = account_id
+        self._host_unnamed = False
+        repaired = self._host_link_open
+        if repaired:
+            self._repair_host_link()  # only now it is known who the host is
+        if previous == account_id:
+            if repaired:
+                self._save()
+            return
         member = self._host_member()
         if self._draft is not None:
             owners: list[str | None] = self._draft["owners"]
@@ -553,12 +639,15 @@ class SeatRegistry:
 
     @_locked
     def kick_account(self, account_id: int) -> bool:
-        """Remove an account's member/spectator and its seat token (T-0835 severing)."""
-        member = self.member_for_account(account_id)
-        if member is None:
-            return False
-        self.kick(member.member_id)
-        return True
+        """Remove an account's member AND spectator with their tokens (T-0835 severing)."""
+        linked = [
+            m.member_id
+            for m in (*self._members.values(), *self._spectators.values())
+            if m.account_id == account_id
+        ]
+        for member_id in linked:
+            self.kick(member_id)
+        return bool(linked)
 
     @_locked
     def join(self, name: str, *, account_id: int | None = None) -> Member:
@@ -639,8 +728,9 @@ class SeatRegistry:
         game is actually running is the caller's check (``POST /lobby/watch``).
 
         Re-sending an existing watch ``token`` returns that same spectator
-        (a reconnecting client must not pile up duplicates); beyond
-        ``MAX_SPECTATORS`` new watchers are refused.
+        (a reconnecting client must not pile up duplicates) and links it to
+        the account that now sends it; a token of another account counts for
+        nothing. Beyond ``MAX_SPECTATORS`` new watchers are refused.
         """
         moment = self._now() if now is None else now
         self._prune_expired_spectators(moment)
@@ -652,11 +742,15 @@ class SeatRegistry:
                     watcher
                     for watcher in self._spectators.values()
                     if _token_matches(token, watcher.token)
+                    and (account_id is None or watcher.account_id in (None, account_id))
                 ),
                 None,
             )
             if existing is not None:
                 existing.last_seen_at = moment
+                if account_id is not None and existing.account_id is None:
+                    existing.account_id = account_id
+                    self._save()
                 return existing
         if account_id is not None:
             linked = next(
@@ -820,6 +914,9 @@ class SeatRegistry:
         linked = [m.account_id for m in holders if m is not None and m.account_id is not None]
         if len(linked) != len(set(linked)):
             raise ValueError("One account can only take one seat.")
+        for who in assignments.values():  # all of them first: a refusal changes nothing
+            if who != "host" and who not in self._members:
+                raise ValueError(f"Unknown lobby member: {who}")
         for player_id, who in assignments.items():
             if who == "host":
                 self.host_seat = player_id
@@ -827,10 +924,7 @@ class SeatRegistry:
                 if host is not None:
                     self._seat_tokens[player_id] = host.token
                 continue
-            member = self._members.get(who)
-            if member is None:
-                raise ValueError(f"Unknown lobby member: {who}")
-            self._seat_tokens[player_id] = member.token
+            self._seat_tokens[player_id] = self._members[who].token
         self._save()
 
     # --- Zarządzanie miejscami (host) ---------------------------------------------------
@@ -857,10 +951,21 @@ class SeatRegistry:
 
     @_locked
     def rotate(self, player_id: str) -> str:
-        """Nowy token miejsca (stary link przestaje działać — np. wyciekł)."""
-        self._seat_tokens[player_id] = _new_token()
+        """Nowy token miejsca (stary link przestaje działać — np. wyciekł).
+
+        The member behind the seat moves to the new token too: kick, block and coming back by
+        account all find the seat through ``Member.token``.
+        """
+        old, new = self._seat_tokens.get(player_id), _new_token()
+        for member in self._members.values():
+            if member.token == old:
+                member.token = new
+        self._seat_tokens = {
+            pid: new if token == old else token for pid, token in self._seat_tokens.items()
+        }
+        self._seat_tokens[player_id] = new
         self._save()
-        return self._seat_tokens[player_id]
+        return new
 
     @_locked
     def set_host_seat(self, player_id: str | None) -> None:

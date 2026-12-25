@@ -616,7 +616,7 @@ class WatchRequest(BaseModel):
 
 @router.post("/lobby/watch", dependencies=[PublicJoin], response_model=JoinResponse)
 async def post_lobby_watch(
-    request: WatchRequest, ctx: AppContext = Depends(get_ctx)
+    body: WatchRequest, request: Request, ctx: AppContext = Depends(get_ctx)
 ) -> JoinResponse:
     """Watch a running game without a seat (T-0471) → a spectator token.
 
@@ -636,8 +636,12 @@ async def post_lobby_watch(
             status_code=422, detail="The game has ended — watching is closed."
         )
     try:
+        # Linked like in ``post_lobby_join``: blocking the account ends the watching too.
         watcher = ctx.seats.watch(
-            request.name, token=request.token, now=ctx.service.now()
+            body.name,
+            token=body.token,
+            now=ctx.service.now(),
+            account_id=identity_of(request).account_id,
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc

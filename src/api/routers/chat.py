@@ -103,5 +103,5 @@ async def post_chat(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     ctx.service.set_meta(CHAT_META_KEY, log.to_json())
-    await ctx.manager.broadcast_json({"type": "chat", "seq": log.last_seq})
+    await ctx.service.broadcast_message({"type": "chat", "seq": log.last_seq})
     return _response(ctx, request, body.player_id)

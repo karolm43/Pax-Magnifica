@@ -41,7 +41,7 @@ from fastapi import FastAPI
 from src.api import game_records
 from src.api.accounts import AccountStore, TableMeta
 from src.api.bot_runner import BotRunner
-from src.api.connection_manager import ConnectionManager
+from src.api.connection_manager import CLOSE_TIMEOUT, SEND_TIMEOUT, ConnectionManager
 from src.api.context import (
     DEFAULT_TABLE_ID,
     SEATS_META_KEY,
@@ -76,8 +76,10 @@ _TABLE_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 TABLE_CLOSE_CODE = 4404
 # Closing all sockets of a closed table: 1001 "going away".
 SOCKET_CLOSE_CODE = 1001
-# Bounded wait (seconds) for the game lock and for in-flight HTTP requests during close.
-DEFAULT_CLOSE_TIMEOUT = 10.0
+# Bounded wait (seconds) for the game lock and for in-flight HTTP requests during close: longer
+# than one flush with a stuck client (its closes, then its sends). A second flush that was queued
+# behind it can take the close over this limit; the table then stays pending for the retry.
+DEFAULT_CLOSE_TIMEOUT = CLOSE_TIMEOUT + SEND_TIMEOUT + 3.0
 
 
 class UnknownTableError(LookupError):
@@ -621,6 +623,7 @@ class TableRegistry:
             now=service.now,
             game_in_progress=bool(service.current_state().players),
             invalid_account_ids=self.invalid_account_ids,
+            account_table=True,
         )
         grid = self.restore_grid(store)
         ctx = AppContext(

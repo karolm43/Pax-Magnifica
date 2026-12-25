@@ -133,7 +133,7 @@ async def post_bug_report_load(
         )
     try:
         folder = find_report(ctx.bug_reports_dir, report_id)
-        ctx.load_state_file(state_save(folder))
+        ctx.load_copy(state_save(folder))
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:

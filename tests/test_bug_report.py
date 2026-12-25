@@ -114,6 +114,20 @@ def test_disabled_and_invalid_reports(registry: StaticDataRegistry, tmp_path: Pa
     assert list(tmp_path.iterdir()) == []  # zły zrzut => brak katalogu
 
 
+def test_a_loaded_report_stays_original(registry: StaticDataRegistry, tmp_path: Path) -> None:
+    """T-0895: play after "load the report" goes into a copy, never into its ``state.db``."""
+    client = _app(registry, tmp_path)
+    report = client.post("/bug-report", json={"description": "x"}).json()["report_id"]
+    saved: list[bytes] = []
+    for _ in range(3):
+        assert client.post(f"/bug-report/{report}/load").status_code == 200
+        view = client.get("/state").json()
+        assert (view["state"]["round_number"], view["history"]["history_size"]) == (3, 1)
+        assert client.post("/god-mode/patch", json={"round_number": 7}).status_code == 200
+        saved.append((tmp_path / report / "state.db").read_bytes())
+    assert saved[0] == saved[1] == saved[2]
+
+
 def test_decode_png_rejects_other_formats() -> None:
     with pytest.raises(ValueError):
         decode_png("data:image/jpeg;base64," + base64.b64encode(b"x").decode())
