@@ -54,7 +54,7 @@ holds up the UI lane. Everything the rows below depend on and that is not in the
 
 | Step | UI builder | Designer (Opus) | Backend lane | Animations (Astra) |
 |---|---|---|---|---|
-| 1 | T-0926 and T-0905 side by side, each in its own worktree | T-0925 | T-0921 | done (T-0148) |
+| 1 | T-0926 and T-0905 side by side, each in its own worktree | T-0925 | done (T-0921) | done (T-0148) |
 | 2 | T-0924 as soon as T-0921 is merged (same files), then T-0911, T-0922, T-0943 | T-0909 as soon as T-0926 is merged and T-0925 is accepted | T-0933 (after T-0905, T-0928) and T-0937 (after T-0905, T-0929) side by side; T-0935 | - |
 | 3 | T-0934, then T-0940 (after T-0932), then T-0942 | T-0866, then T-0941 (after T-0940) | T-0932 and T-0939 side by side | - |
 | 4 | **The UI is closed**: the whole `npm run e2e` once again. The user plays a full game on the new screens; the director writes the stabilisation tickets from it and from `docs/audit/hidden_bugs/REPORT.md` | | | |
@@ -73,7 +73,6 @@ Two tickets run side by side only when their files are disjoint.
 
 | Ticket | Owner | Depends on | Owns (files) | Status |
 |---|---|---|---|---|
-| T-0921 an admin at somebody else's table is an ordinary player, not a second host, and sees no hidden cards | builder | T-0895; before T-0844 | `src/api/{app,seats,actor}.py`, `src/api/routers/{network,tables,lobby_milty}.py`, the places in `frontend/src/domains/{network,account}/**` and `frontend/src/pages/**` that read `host` + tests | open |
 | T-0922 the "Report a bug" window opens at once, the picture follows (found by T-0920) | builder | T-0920; not beside T-0908 | `frontend/src/domains/bug-report/**` | open |
 | T-0924 small faults before the game: ships cover the suggested colours in the colour picker (user, 2026-12-25), pictures wait for the preload, the start screen jumps, ships without numbers, custom clock, a seat that changes hands | builder | T-0882; not beside T-0921 | `frontend/src/pages/StartScreen*`, `frontend/src/domains/setup/**`, `frontend/src/domains/account/AccountScene*` | open |
 | T-0926 Activity beside the map says which exploration card was drawn and what else happened; the card of an Ingress token no longer flickers (user, 2026-12-25) | builder | T-0907, T-0908; before T-0909, beside T-0905, T-0921 and T-0925 | `GS/Log*`, `AP/**`, `frontend/src/domains/game-shell/components/Notifications/notices*`, `frontend/src/domains/map/components/Token*`, `frontend/src/ds/overlays*`, `frontend/src/shared/ui/SmoothPopover*`, `frontend/e2e/popover-scale.e2e.ts`, `src/core/{offers,activity}.py`, `tests/test_activity.py`, `tests/factions/test*_yssaril.py` | open |
