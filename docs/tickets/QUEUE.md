@@ -64,13 +64,13 @@ holds up the UI lane. Everything the rows below depend on and that is not in the
 |---|---|---|---|---|
 | 1 | T-0919, T-0889 and T-0907 side by side | T-0918, right after the first `npm run e2e`; T-0919 is merged into its worktree before its final shots | T-0841, then T-0884 (they open T-0882), T-0917 (small, before T-0148 part 2), T-0915 | T-0148 part 1, then this lane stops |
 | 2 | T-0908 | T-0882 as soon as T-0918 is finished and T-0884 is merged | T-0916 | T-0148 part 2 after the user's yes |
-| 3 | T-0905 after T-0916, then T-0911 | T-0909 | T-0895 | |
+| 3 | T-0905 after T-0916, then T-0911 | T-0909 | T-0895, then T-0921 | |
 | 4 | - | T-0866 | - | |
 | 5 | **The UI is closed**: the whole `npm run e2e` once again. The user plays a full game on the new screens; the director writes the stabilisation tickets from it and from `docs/audit/hidden_bugs/REPORT.md` | | | |
 | 6 | T-0890, T-0891, T-0892, T-0893 | - | T-0844 | |
 | 7 | T-0830 step 3 after the long-games rule above is lifted | | | |
 
-Friends play online only after T-0884, T-0895 and T-0844. The creator of a table keeps full host rights while the user is testing (user, 2026-12-23). Specs: `docs/plans/reaction-windows.md` (T-0885..T-0887, T-0890..T-0893),
+Friends play online only after T-0884, T-0895, T-0921 and T-0844. The creator of a table keeps full host rights while the user is testing (user, 2026-12-23). Specs: `docs/plans/reaction-windows.md` (T-0885..T-0887, T-0890..T-0893),
 `docs/plans/promises-and-deals.md` (T-0888, T-0889, T-0866), `docs/plans/ui-refactor.md` (designer tickets), `docs/plans/online-beta.md` (T-0840, T-0841, T-0844, T-0884), `docs/plans/bot-architecture.md` (T-0896..T-0900), `docs/plans/battle-flight.md` (T-0904), `docs/plans/notices-and-decisions.md` (T-0906..T-0909).
 
 ## Active Queue
@@ -83,6 +83,7 @@ Two tickets run side by side only when their files are disjoint.
 | T-0841 finished-games history (server-written) + lobby panel | builder | T-0840, T-0888 (one builder at a time) | `src/api/accounts.py`, `+src/api/game_records.py`, `+src/api/routers/records.py`, `src/api/tables.py`, `+tests/test_game_records.py`, `+frontend/src/domains/account/HistoryPanel.tsx` (+ test), `frontend/src/pages/LobbyPage.tsx` | open |
 | T-0884 seven server gaps closed before friends play online | builder | T-0840, T-0841, T-0894 | `src/api/{accounts,app,bundle,seats,lobby_draft,__main__}.py`, `src/api/routers/{accounts,audio,game,tables}.py`, `scripts/serve_public.ps1`, `docs/ONLINE_HOSTING.md`, `frontend/src/pages/LobbyPage.tsx`, `frontend/src/domains/game-shell/components/SpectatorPill*` + tests | open |
 | T-0895 second code review: slow client, seat links after a kick, request size, table deleted at its start, test situations stay original | builder | T-0884 | `src/api/{connection_manager,context,commits,state_service,app,seats,bug_reports}.py`, `src/api/routers/{tables,network,lab,bug_report}.py`, `+tests/test_request_limits.py` + tests | open |
+| T-0921 an admin at somebody else's table is an ordinary player, not a second host, and sees no hidden cards | builder | T-0895; before T-0844 | `src/api/{app,seats,actor}.py`, `src/api/routers/{network,tables,lobby_milty}.py`, the places in `frontend/src/domains/{network,account}/**` and `frontend/src/pages/**` that read `host` + tests | open |
 | T-0905 Nekro takes its 3 command tokens in a plain window, not in the technology tree (user, 2026-12-24) | builder | T-0877, T-0878, T-0900, T-0908, T-0916 | `docs/rules/R62.md`, `src/core/{technology,research_offer}.py`, `src/core/strategy_cards/technology.py`, `src/engine/{legal,legal_strategy}.py`, `frontend/src/domains/technology/**`, `frontend/src/domains/strategy/cards/Technology.tsx`, `frontend/src/domains/offers/{ResearchOfferOverlay,TechPickField}.tsx`, `tests/factions/test*_nekro.py` | open |
 | T-0911 the second research in one window shows what the engine really accepts | builder | T-0905, T-0910; no other builder in `frontend/` beside it (T-0909 may run) | `src/core/strategy_cards/technology.py`, `src/api/routers/strategy.py`, `frontend/src/domains/strategy/cards/Technology.tsx`, `frontend/src/domains/technology/techModel*` + tests | open |
 | T-0915 four small old bugs: names of predictions, votes on the seats, parameters of a held card, a lost promissory note (PAX) | builder | T-0906, T-0912, T-0914 | `src/api/web_agenda.py`, `src/core/{visibility,agenda_tally}.py`, `frontend/src/domains/agenda/agendaView*` + tests | open |
@@ -108,6 +109,12 @@ Two tickets run side by side only when their files are disjoint.
 ## Backlog
 
 Ideas without a ticket: date - what - who asked.
+
+- 2026-12-25 - Activity, from T-0907: Suffi An copied by Ssruu through an offer reads only "Ssruu is now exhausted", because `offers.accept` writes no use note. The whole history is described again after every new entry
+  (`ActivityPanel.tsx:91-149`, `useActivityContext.ts:29-56`: a new `players` object defeats `memo(Row)`), which grows with the length of the game.
+- 2026-12-25 - Portraits, from T-0918: a faction without its own portrait file asks for up to four names that do not exist before the hero's picture is taken (`FactionBackdrop.tsx:39-50`, `factionLore.ts:1929-1937`). No official faction is affected.
+- 2026-12-25 - Several ships moved in one flight plan are resolved leg by leg (`src/core/movement_batch.py:8-12`), so a Nomad mech that arrives in the first leg already counts for Memoria in the second, against ruling 5 of `F_nomad.md`. From the review of T-0917.
+- 2026-12-25 - Rare failure under load: `tests/test_tables.py::test_close_timeout_logs_table_and_never_closes_store_under_a_writer` failed once in T-0907, then passed five times. Cause not looked for.
 
 - 2026-12-24 - Objectives page, older than T-0880: with PAX objectives the row shows the official text but the PAX threshold ("Spend 8 resources." beside `3/12`; "Have your flagship or a war sun" beside `0/2`,
   `src/core/objective_progress.py:1714`). Seen in the T-0880 preview (`before/early-objectives-2560.png`); not checked whether a real game shows it too.
