@@ -433,38 +433,62 @@ def note_choice(state: GameState, registry: Any, giver: str, receiver: str) -> l
     return [oi.choice("note", "Promissory note to give", options)]
 
 
+def no_note_inputs() -> list[dict[str, Any]]:
+    """Unanswerable form: drops a stale mandatory note offer when no receiver can get a note."""
+    from src.core import offer_inputs as oi
+
+    return [oi.choice("note", "Promissory note to give", [])]
+
+
+def next_receiver(
+    state: GameState, giver: str, queue: Iterable[str]
+) -> tuple[str | None, list[str]]:
+    """First receiver in ``queue`` (card order) that can get a giveable note right now.
+
+    Returns ``(receiver, remaining)`` with ``remaining`` starting at that receiver (receivers
+    before it skipped for good); ``(None, [])`` when nobody left can get a note (T-0915).
+    """
+    rest = [str(pid) for pid in queue]
+    if giver not in state.players:
+        return None, []
+    while rest:
+        receiver = rest[0]
+        if (
+            receiver != giver
+            and receiver in state.players
+            and promissory_notes.giveable(state, giver, receiver)
+        ):
+            return receiver, rest
+        rest.pop(0)
+    return None, []
+
+
 def queue_notes(
     state: GameState, card: str, giver: str, receivers: Iterable[str]
 ) -> None:
     """Give one note from ``giver`` to each receiver, in the given (vote) order, "if able".
 
-    The giver picks every note through a mandatory offer (MUTATES ``state``). All offers are
-    created at once so the giver can answer them in any order: each answer takes the receiver at
-    the head of the queue, which keeps the card's order. A receiver with no note to get, or an
-    empty hand, is skipped. The queue is an active effect so the offers can be answered after
-    the outcome effect returns.
+    Who still gets a note is decided when it is their turn, against the hand as it is then
+    (T-0915): a receiver is skipped only when no note can be given to them. The giver picks
+    every note through a mandatory offer (MUTATES ``state``); all offers are created at once
+    (at most one per note in hand), so the giver can answer them in any order and each answer
+    takes the first receiver in card order that can still get a note. The queue is an active
+    effect so the offers can be answered after the outcome effect returns.
     """
     if state.agenda is None or giver not in state.players:
         return
     queue = [pid for pid in receivers if pid in state.players and pid != giver]
-    remaining = set(state.players[giver].private.promissory_notes)
-    schedule: list[str] = []
-    for receiver in queue:
-        options = [n for n in promissory_notes.giveable(state, giver, receiver) if n in remaining]
-        if not options:
-            continue
-        schedule.append(receiver)
-        remaining.discard(options[0])
-    if not schedule:
+    if not any(promissory_notes.giveable(state, giver, r) for r in queue):
         return
     effect = active_effects.add_effect(
         state,
         GIVE_NOTES_KEY,
         Duration.PHASE,
         owner=giver,
-        data={"card": card, "giver": giver, "queue": schedule},
+        data={"card": card, "giver": giver, "queue": queue},
     )
-    for _receiver in schedule:
+    fires = min(len(state.players[giver].private.promissory_notes), len(queue))
+    for _ in range(fires):
         triggers.fire(
             state,
             GameEvent.FACTION_ABILITY_USED,
