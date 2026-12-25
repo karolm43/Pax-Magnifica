@@ -43,7 +43,7 @@ The animations of T-0148 tell what happens by the picture alone. No word, number
 cd frontend
 npx tsc --noEmit -p tsconfig.app.json
 npx eslint src/shared/ui/SignatureMarks src/domains/map/components/layers src/domains/game-shell/components/KeyMoments
-npx vitest --run src/shared/ui/SignatureMarks src/domains/map/components/layers src/domains/game-shell/components/KeyMoments src/domains/battle src/pages/DevFxPage.test.tsx src/styles
+npx vitest --run src/shared/ui/SignatureMarks src/domains/map/components/layers src/domains/game-shell/components/KeyMoments src/domains/battle src/pages/DevFxPage src/styles
 ```
 
 ## Out of scope
