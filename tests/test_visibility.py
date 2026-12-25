@@ -13,11 +13,16 @@ import pytest
 
 from src.core import strategic_action
 from src.core.game_state import (
+    ControlType,
     ExplorationState,
     ExploreCurrent,
     GameState,
+    HeldCounter,
+    HeldPlay,
     PlayerState,
 )
+from src.core.hex_grid import HexGrid
+from src.core.registry import StaticDataRegistry
 from src.core.visibility import (
     HIDDEN_CARD,
     WHEN_FIRED_MARKER,
@@ -25,6 +30,56 @@ from src.core.visibility import (
     project_counts,
     project_strict,
 )
+from src.engine.actions import EngineContext
+from src.engine.observation import observe
+
+
+def test_held_play_params_are_private_to_its_player() -> None:
+    """T-0915: another player, an observer and a real bot seat see no held-card parameter; its
+    player, the full state and a save/load round-trip keep them."""
+    state = GameState(
+        seating_order=["p1", "p2", "p3"],
+        players={
+            "p1": PlayerState(player_id="p1", color="red", faction="sol"),
+            "p2": PlayerState(
+                player_id="p2", color="blue", faction="hacan", control_type=ControlType.BOT
+            ),
+            "p3": PlayerState(player_id="p3", color="green", faction="mentak"),
+        },
+        held_play=HeldPlay(
+            player_id="p1",
+            card_id="plague",
+            params={"planet": "jord"},
+            opened_at=1000.0,
+            eligible=["p2", "p3"],
+            counter=HeldCounter(
+                player_id="p2", card_id="sabo1", params={"trade_goods": 1}
+            ),
+        ),
+    )
+    owner = project_strict(state, "p1")
+    assert owner.held_play is not None and owner.held_play.params == {"planet": "jord"}
+    assert owner.held_play.counter is not None and owner.held_play.counter.params == {}
+    other = project_strict(state, "p3")
+    assert other.held_play is not None and other.held_play.params == {}
+    bot = observe(
+        state, EngineContext(registry=StaticDataRegistry(), grid=HexGrid()), "p2"
+    )
+    assert bot.view.held_play is not None and bot.view.held_play.params == {}
+    assert bot.view.held_play.counter is not None
+    assert bot.view.held_play.counter.params == {"trade_goods": 1}
+    observer = project_strict(state, None)
+    assert observer.held_play is not None and observer.held_play.params == {}
+
+    loaded = GameState.model_validate_json(state.model_dump_json())
+    assert loaded.held_play is not None
+    assert loaded.held_play.params == {"planet": "jord"}
+    loaded_owner = project_strict(loaded, "p1")
+    assert loaded_owner.held_play is not None
+    assert loaded_owner.held_play.params == {"planet": "jord"}
+    loaded_other = project_strict(loaded, "p3")
+    assert loaded_other.held_play is not None
+    assert loaded_other.held_play.params == {}
 
 
 def test_when_fired_marker_matches_strategic_action() -> None:

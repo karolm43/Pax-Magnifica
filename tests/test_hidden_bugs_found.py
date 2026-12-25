@@ -1,7 +1,6 @@
-"""Strict-xfail tests for the finds of T-0912 (report: docs/audit/hidden_bugs/REPORT.md).
+"""Regression tests for the finds of T-0912 (report: docs/audit/hidden_bugs/REPORT.md).
 
-Numbering matches the report. C-2/C-3 (Mirror Computing gates) were fixed by
-T-0913 and are normal tests now.
+Numbering matches the report. C-1/C-2/C-3 and D-1 are fixed and are normal tests now.
 """
 
 from __future__ import annotations
@@ -20,6 +19,7 @@ from src.core.game_state import (
     AgendaPhaseState,
     AgendaStep,
     AgendaVote,
+    ControlType,
     GameState,
     Phase,
     PlayerState,
@@ -104,12 +104,9 @@ def test_reveal_prototype_gate_counts_mirror_trade_goods_at_two() -> None:
     assert _reveal_can_pay(state, REGISTRY, "p1") is True
 
 
-# --- D-1 (PAX): queue_notes reserves the first giveable note for earlier receivers -------------
-# agenda_tally.queue_notes (src/core/agenda_tally.py:450-457) schedules receivers
-# before any answer, discarding options[0] per receiver. The fresh form
-# (note_choice, agenda_tally.py:418) then lets the giver choose any giveable note,
-# so a later receiver whose only giveable note was reserved for an earlier one is
-# never scheduled - although after the earlier answer that note is still there.
+# --- D-1 (PAX, fixed by T-0915): notes in card order, decided at each turn's hand ----------
+# agenda_tally.queue_notes used to reserve each earlier receiver's first giveable note before
+# any answer; now who still gets a note is read against the hand when it is their turn.
 def _queue_state() -> GameState:
     return GameState(
         phase=Phase.AGENDA,
@@ -139,13 +136,6 @@ def _queue_state() -> GameState:
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="D-1 (PAX): queue_notes reserves red_cf for p3 (options[0]) and drops "
-    "p2, whose only giveable note is red_cf; when p1 then legally gives grn_an "
-    "to p3, red_cf is still in hand but p2 is never offered it "
-    "(src/core/agenda_tally.py:450-457)",
-)
 def test_second_receiver_not_dropped_by_first_receivers_reserved_note() -> None:
     state = _queue_state()
     # Hand order matters: red_cf first (Hubris blocks grn_an for p2 only).
@@ -156,10 +146,97 @@ def test_second_receiver_not_dropped_by_first_receivers_reserved_note() -> None:
         effect = next(
             e for e in state.active_effects if e.key == agenda_tally.GIVE_NOTES_KEY
         )
-        assert effect.data["queue"] == ["p3", "p2"]  # both receivers scheduled
+        assert effect.data["queue"] == ["p3", "p2"]  # both receivers in card order
         first = state.pending_offers[0]
         state = triggers.accept_offer(state, "p1", first.id, {"note": "grn_an"})
         assert state.players["p3"].private.promissory_notes == ["grn_an"]
         second = state.pending_offers[0]
         state = triggers.accept_offer(state, "p1", second.id, {"note": "red_cf"})
         assert state.players["p2"].private.promissory_notes == ["red_cf"]
+        assert not state.pending_offers
+
+
+def test_three_receivers_fewer_notes_and_mahact_receiver_skip_in_card_order() -> None:
+    state = _queue_state()
+    state.seating_order = ["p1", "p2", "p3", "p4"]
+    state.players["p4"] = PlayerState(player_id="p4", color="p4")
+    state.players["p1"].private.promissory_notes = ["red_cf", "grn_an"]
+    pax_registry = StaticDataRegistry(content_set=variants.PAX)
+    with bound_registry(pax_registry):
+        agenda_tally.queue_notes(state, "seed_empire", "p1", ["p3", "p2", "p4"])
+        assert len(state.pending_offers) == 2  # at most one per note in hand
+        first = state.pending_offers[0]
+        state = triggers.accept_offer(state, "p1", first.id, {"note": "grn_an"})
+        assert state.players["p3"].private.promissory_notes == ["grn_an"]
+        # The next answer sees the hand as it is then: Mahact p2 can now take red_cf
+        # (it is not an Alliance note), in card order before p4; no note is left for p4.
+        second = state.pending_offers[0]
+        state = triggers.accept_offer(state, "p1", second.id, {"note": "red_cf"})
+    assert state.players["p2"].private.promissory_notes == ["red_cf"]
+    assert not state.players["p4"].private.promissory_notes
+    assert not state.pending_offers
+    assert not [e for e in state.active_effects if e.key == agenda_tally.GIVE_NOTES_KEY]
+
+
+def test_mahact_receiver_skipped_when_only_alliance_note_left() -> None:
+    state = _queue_state()
+    state.seating_order = ["p1", "p2", "p3", "p4"]
+    state.players["p4"] = PlayerState(player_id="p4", color="p4")
+    state.players["p1"].private.promissory_notes = ["grn_an", "red_cf"]  # Alliance first
+    pax_registry = StaticDataRegistry(content_set=variants.PAX)
+    with bound_registry(pax_registry):
+        agenda_tally.queue_notes(state, "seed_empire", "p1", ["p3", "p2", "p4"])
+        first = state.pending_offers[0]
+        state = triggers.accept_offer(state, "p1", first.id, {"note": "red_cf"})
+        assert state.players["p3"].private.promissory_notes == ["red_cf"]
+        # Only the Alliance note is left: Mahact p2 is skipped, p4 gets it in card order.
+        second = state.pending_offers[0]
+        state = triggers.accept_offer(state, "p1", second.id, {"note": "grn_an"})
+    assert not state.players["p2"].private.promissory_notes
+    assert state.players["p4"].private.promissory_notes == ["grn_an"]
+    assert not state.pending_offers
+    assert not [e for e in state.active_effects if e.key == agenda_tally.GIVE_NOTES_KEY]
+
+
+@pytest.mark.parametrize("control_type", [ControlType.HUMAN, ControlType.BOT])
+def test_leftover_note_offer_is_dropped_and_queue_ends(control_type: ControlType) -> None:
+    """The second offer is left over once Mahact p2 cannot receive the remaining Alliance note:
+    it must lapse (no question without a choice) and the note queue must be gone."""
+    from src.core import offer_inputs, offers
+
+    state = _queue_state()
+    state.players["p1"].control_type = control_type
+    state.players["p1"].private.promissory_notes = ["red_cf", "grn_an"]
+    pax_registry = StaticDataRegistry(content_set=variants.PAX)
+    with bound_registry(pax_registry):
+        agenda_tally.queue_notes(state, "seed_empire", "p1", ["p3", "p2"])
+        assert len(state.pending_offers) == 2  # one per note in hand
+        # Nothing can be given now: the offer's form must be unanswerable, not an empty answer.
+        probe = state.clone()
+        probe.players["p1"].private.promissory_notes.clear()
+        view = offers.offer_view(probe, pax_registry, probe.pending_offers[0])
+        assert not offer_inputs.has_legal_answer(view["inputs"])
+        first = state.pending_offers[0]
+        state = triggers.accept_offer(state, "p1", first.id, {"note": "red_cf"})
+    assert state.players["p3"].private.promissory_notes == ["red_cf"]
+    assert not state.players["p2"].private.promissory_notes
+    assert not state.pending_offers
+    assert not [e for e in state.active_effects if e.key == agenda_tally.GIVE_NOTES_KEY]
+
+
+def test_pax_affirmation_and_defense_note_forms_never_ask_without_a_choice() -> None:
+    """T-0915 rework: both one-off PAX note offers return the unanswerable form when the giver
+    has no note to give (never the answerable empty list)."""
+    from src.core import offer_inputs
+    from src.core.hooks import agendas_pax_4
+
+    state = _queue_state()
+    pax_registry = StaticDataRegistry(content_set=variants.PAX)
+    for inputs in (
+        agendas_pax_4._affirmation_note_inputs(state, pax_registry, "p1", {"receiver": "p3"}),
+        agendas_pax_4._defense_note_choice_inputs(
+            state, pax_registry, "p1", {"receiver": "p3"}
+        ),
+    ):
+        assert inputs
+        assert not offer_inputs.has_legal_answer(inputs)

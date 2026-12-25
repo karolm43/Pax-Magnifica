@@ -69,3 +69,31 @@
 
 :where(:global(html[data-lw-max-1000])) .row { padding-block: var(--ds-space-xs); }
 :where(:global(html[data-lw-max-1000])) .frame { --gutter: 14px; }
+
+/* ── Scene: the steps into a game (T-0882) ─────────────────────────────── */
+
+.scene {
+  --pg-max: 1720px;
+  --pg-scrim: linear-gradient(
+    color-mix(in srgb, var(--ds-page) 46%, transparent),
+    color-mix(in srgb, var(--ds-page) 80%, transparent)
+  );
+}
+
+.scene .row {
+  width: auto;
+  margin-inline: var(--gutter);
+}
+
+.scene .row h1 {
+  text-transform: none;
+}
+
+.scene .back:empty {
+  display: none;
+}
+
+.scene .back:empty + h1 {
+  padding-left: 0;
+  border-left: 0;
+}

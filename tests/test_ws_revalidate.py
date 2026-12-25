@@ -11,13 +11,18 @@ import asyncio
 from collections.abc import Callable, MutableMapping
 from typing import Any, cast
 
+import httpx2 as httpx
 import pytest
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
+from src.api import connection_manager
+from src.api.actor import ACTOR_HEADER
 from src.api.app import create_app
 from src.api.connection_manager import ConnectionManager
 from src.api.seats import LOCAL, Identity
+from src.api.tables import DEFAULT_CLOSE_TIMEOUT, TABLE_HEADER
+from src.core.game_state import GameState, Phase, PlayerState
 
 
 class FakeSocket:
@@ -36,6 +41,48 @@ class FakeSocket:
 
     async def send_json(self, payload: object) -> None:
         self.sent.append(payload)
+
+
+class StuckSocket(FakeSocket):
+    """A sleeping laptop as uvicorn sees it: nothing goes out, not even a close, until it reads."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.awake = asyncio.Event()
+
+    async def close(self, code: int = 1000) -> None:
+        await self.awake.wait()
+        await super().close(code)
+
+    async def send_json(self, payload: object) -> None:
+        await self.awake.wait()
+        await super().send_json(payload)
+
+
+class BrokenSocket(FakeSocket):
+    """Closing it fails with something else than the ``RuntimeError`` of a closed socket."""
+
+    async def close(self, code: int = 1000) -> None:
+        raise OSError("connection reset")
+
+
+def _types(socket: FakeSocket) -> list[object]:
+    return [cast(dict[str, object], message)["type"] for message in socket.sent]
+
+
+def _running_app(**extra: Any) -> Any:
+    return create_app(
+        **extra,
+        initial_state=GameState(
+            phase=Phase.ACTION,
+            active_player_id="p1",
+            speaker_id="p1",
+            players={
+                "p1": PlayerState(player_id="p1", faction="arborec", color="green"),
+                "p2": PlayerState(player_id="p2", faction="sol", color="blue"),
+            },
+        )
+    )
 
 
 def _manager(resolve: Callable[..., Identity | None]) -> ConnectionManager:
@@ -221,3 +268,412 @@ def test_unknown_token_accept_precedes_the_4401_close_at_asgi_level() -> None:
     asyncio.run(app(scope, receive, send))
     assert [message["type"] for message in sent] == ["websocket.accept", "websocket.close"]
     assert sent[1]["code"] == 4401
+
+
+# --- a client that stopped reading (T-0895) -------------------------------------------------
+
+
+def test_a_move_returns_while_one_client_never_answers(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The others get the signal and the map, the game lock is free while messages go out."""
+    monkeypatch.setattr(connection_manager, "SEND_TIMEOUT", 0.1)
+
+    async def scenario() -> None:
+        app = _running_app()
+        ctx = app.state.ctx
+        locked: list[bool] = []
+
+        class Watching(FakeSocket):
+            async def send_json(self, payload: object) -> None:
+                locked.append(ctx.game_lock.locked())
+                await super().send_json(payload)
+
+        asleep, awake = StuckSocket(), Watching()
+        for socket in (asleep, awake):
+            await ctx.manager.connect(cast(WebSocket, socket), LOCAL, local=True)
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            moved = await asyncio.wait_for(
+                client.post("/turn/pass", headers={ACTOR_HEADER: "p1"}), timeout=5.0
+            )
+        assert moved.status_code == 200, moved.text
+        assert locked == [False, False]
+        assert _types(awake) == ["changed", "map"]
+        assert ctx.manager.connection_count == 1  # the sleeping one is out
+
+    asyncio.run(scenario())
+
+
+def test_a_dropped_client_is_told_as_soon_as_it_reads_again(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The lost message must not go unnoticed: the close waits for the client, nobody else does."""
+    monkeypatch.setattr(connection_manager, "SEND_TIMEOUT", 0.01)
+    monkeypatch.setattr(connection_manager, "CLOSE_TIMEOUT", 0.01)
+
+    async def scenario() -> None:
+        manager = ConnectionManager()
+        asleep = StuckSocket()
+        await manager.connect(cast(WebSocket, asleep), LOCAL, local=True)
+        await asyncio.wait_for(manager.broadcast_json({"type": "changed"}), timeout=5.0)
+        assert manager.connection_count == 0
+        await asyncio.sleep(0.05)  # far over both limits
+        assert asleep.closed is None
+        asleep.awake.set()
+        await asyncio.sleep(0.01)
+        assert asleep.sent == []
+        assert asleep.closed == connection_manager.SLOW_CLIENT_CODE
+
+    asyncio.run(scenario())
+
+
+def test_a_map_from_outside_the_lock_middleware_is_sent() -> None:
+    """Also while somebody holds the lock who sends nothing after it (join, game record)."""
+
+    async def scenario() -> None:
+        ctx = _running_app().state.ctx
+        socket = FakeSocket()
+        await ctx.manager.connect(cast(WebSocket, socket), LOCAL, local=True)
+        await ctx.broadcast_map()
+        assert _types(socket) == ["map"]
+        async with ctx.game_lock:
+            await ctx.broadcast_map()
+        assert _types(socket) == ["map", "map"]
+        # Inside the middleware the map waits for the end of the lock.
+        async with ctx.service.broadcasts_after(ctx.game_lock):
+            await ctx.broadcast_map()
+            assert len(socket.sent) == 2
+        assert _types(socket) == ["map", "map", "map"]
+
+    asyncio.run(scenario())
+
+
+def test_a_request_that_gives_up_waiting_does_not_open_the_lock_for_messages() -> None:
+    """A browser that leaves while queueing must not make the current move send under the lock."""
+
+    async def scenario() -> None:
+        app = _running_app()
+        ctx = app.state.ctx
+        socket = FakeSocket()
+        await ctx.manager.connect(cast(WebSocket, socket), LOCAL, local=True)
+        async with (
+            httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=app), base_url="http://test"
+            ) as client,
+            ctx.service.broadcasts_after(ctx.game_lock),
+        ):
+            queued = asyncio.create_task(client.post("/turn/pass", headers={ACTOR_HEADER: "p1"}))
+            async with asyncio.timeout(5.0):
+                while not ctx.game_lock._waiters:
+                    await asyncio.sleep(0.01)
+            queued.cancel()
+            await asyncio.wait([queued], timeout=5.0)
+            await ctx.broadcast_map()
+            assert socket.sent == []
+        assert _types(socket) == ["map"]
+
+    asyncio.run(scenario())
+
+
+MAPS = ("18 19 20 21 22 23 24", "18 25 26 27 28 29 30")
+
+
+def test_a_second_move_during_a_stuck_send_brings_the_newest_map_last() -> None:
+    """Attempt 2: one flush at a time; a client that is slow once must not end on the old map."""
+
+    async def scenario() -> None:
+        app = _running_app()
+        ctx = app.state.ctx
+        started = asyncio.Event()
+        locked: list[bool] = []
+
+        class SlowOnce(FakeSocket):
+            async def send_json(self, payload: object) -> None:
+                locked.append(ctx.game_lock.locked())
+                if not started.is_set():
+                    started.set()
+                    await asyncio.sleep(0.3)  # slow, but far from being dropped
+                locked.append(ctx.game_lock.locked())
+                await super().send_json(payload)
+
+        socket = SlowOnce()
+        await ctx.manager.connect(cast(WebSocket, socket), LOCAL, local=True)
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            first = asyncio.create_task(client.post("/map/load", json={"map_string": MAPS[0]}))
+            await asyncio.wait_for(started.wait(), timeout=5.0)
+            second = await client.post("/map/load", json={"map_string": MAPS[1]})
+            assert (await first).status_code == second.status_code == 200
+        shown = [cast(dict[str, Any], message)["tiles"] for message in socket.sent]
+        assert len(shown) == 2 and shown[0] != shown[1]
+        assert shown[-1] == second.json()["tiles"]
+        assert not any(locked)
+
+    asyncio.run(scenario())
+
+
+def test_the_end_of_one_flush_does_not_open_the_lock_of_the_next_move() -> None:
+    """Attempt 2: the deferral belongs to the request that holds the game lock."""
+
+    async def scenario() -> None:
+        ctx = _running_app().state.ctx
+        stuck, awake = StuckSocket(), FakeSocket()
+        for socket in (stuck, awake):
+            await ctx.manager.connect(cast(WebSocket, socket), LOCAL, local=True)
+        first = asyncio.create_task(ctx.broadcast_map())
+        await asyncio.sleep(0.01)
+        assert _types(awake) == ["map"] and not first.done()
+        queued = asyncio.create_task(ctx.broadcast_map())
+        await asyncio.sleep(0.01)
+        async with ctx.service.broadcasts_after(ctx.game_lock):
+            await ctx.service.broadcast()
+            await ctx.service.broadcast_message({"type": "chat", "seq": 1})
+            stuck.awake.set()
+            await asyncio.wait_for(asyncio.gather(first, queued), timeout=5.0)
+            await ctx.broadcast_map()
+            assert _types(awake) == ["map", "map"]  # nothing of the move that holds the lock
+        assert set(_types(awake)[2:]) == {"changed", "map", "chat"}
+
+    asyncio.run(scenario())
+
+
+def test_chat_lines_go_out_after_the_lock_and_in_order() -> None:
+    """Attempt 2: a sleeping client must not hold the table through the chat either."""
+
+    async def scenario() -> None:
+        app = _running_app()
+        ctx = app.state.ctx
+        locked: list[bool] = []
+
+        class Watching(FakeSocket):
+            async def send_json(self, payload: object) -> None:
+                locked.append(ctx.game_lock.locked())
+                await super().send_json(payload)
+
+        socket = Watching()
+        await ctx.manager.connect(cast(WebSocket, socket), LOCAL, local=True)
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            for text in ("one", "two", "three"):
+                line = await client.post(
+                    "/chat/send",
+                    json={"player_id": "p1", "text": text},
+                    headers={ACTOR_HEADER: "p1"},
+                )
+                assert line.status_code == 200, line.text
+        assert socket.sent == [{"type": "chat", "seq": seq} for seq in (1, 2, 3)]
+        assert not any(locked)
+
+    asyncio.run(scenario())
+
+
+def test_a_cancelled_move_is_still_announced() -> None:
+    """Attempt 3: its commit is in the game, so the others hear it although its request is gone."""
+
+    async def scenario() -> None:
+        app = _running_app()
+        ctx = app.state.ctx
+        stuck, awake = StuckSocket(), FakeSocket()
+        for socket in (stuck, awake):
+            await ctx.manager.connect(cast(WebSocket, socket), LOCAL, local=True)
+        first = asyncio.create_task(ctx.broadcast_map())
+        await asyncio.sleep(0.01)
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            moving = asyncio.create_task(client.post("/turn/pass", headers={ACTOR_HEADER: "p1"}))
+            async with asyncio.timeout(5.0):
+                while not ctx.service._flush_lock._waiters:
+                    await asyncio.sleep(0.01)
+            seq = ctx.service.current_seq()
+            moving.cancel()
+            await asyncio.wait([moving], timeout=5.0)
+            assert moving.cancelled()
+        assert _types(awake) == ["map"]
+        stuck.awake.set()
+        await asyncio.wait_for(first, timeout=5.0)
+        async with asyncio.timeout(5.0):
+            while ctx.service._flushes:
+                await asyncio.sleep(0.01)
+        assert {"type": "changed", "seq": seq} in awake.sent
+        assert sorted(map(str, _types(awake))) == ["changed", "map", "map"]
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("broken", ["map", "listener", "revalidate"])
+def test_a_failing_part_of_a_flush_stops_nothing_else(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, broken: str
+) -> None:
+    """Attempt 3: the request keeps its answer, the others their messages, the log the error; the
+    failed part goes out with the next flush."""
+
+    async def scenario() -> None:
+        app = _running_app()
+        ctx = app.state.ctx
+        awake = FakeSocket()
+        await ctx.manager.connect(cast(WebSocket, awake), LOCAL, local=True)
+        real_map, real_revalidate = ctx.service.send_map, ctx.manager.revalidate_if_stale
+        failing = True
+
+        async def send_map() -> None:
+            if broken == "map" and failing:
+                raise RuntimeError("no map")
+            await real_map()
+
+        async def revalidate() -> None:
+            # Only the first call: the change signal. The map after it finds a working registry.
+            nonlocal failing
+            if broken == "revalidate" and failing:
+                failing = False
+                raise RuntimeError("no seats")
+            await real_revalidate()
+
+        def listener() -> None:
+            if broken == "listener" and failing:
+                raise RuntimeError("no bot")
+
+        monkeypatch.setattr(ctx.service, "send_map", send_map)
+        ctx.service.add_listener(listener)
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            # From inside the flush only: the middleware revalidates after the answer as well.
+            async with ctx.service.broadcasts_after(ctx.game_lock):
+                await ctx.service.broadcast()
+                await ctx.broadcast_map()
+                await ctx.service.broadcast_message({"type": "chat", "seq": 1})
+                monkeypatch.setattr(ctx.manager, "revalidate_if_stale", revalidate)
+            missing = {"map": {"map"}, "listener": set(), "revalidate": {"changed"}}[broken]
+            assert set(_types(awake)) == {"changed", "map", "chat"} - missing
+            assert any(record.exc_info for record in caplog.records)
+            awake.sent.clear()
+            if broken != "map":
+                failing = False
+            moved = await client.post("/turn/pass", headers={ACTOR_HEADER: "p1"})
+            assert moved.status_code == 200, moved.text
+            assert "changed" in _types(awake)
+            failing = False
+            awake.sent.clear()
+            await ctx.service.broadcast_message({"type": "chat", "seq": 2})
+            assert set(_types(awake)) == ({"chat", "map"} if broken == "map" else {"chat"})
+
+    asyncio.run(scenario())
+
+
+def test_a_table_closes_during_a_stuck_flush(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Attempt 2: the limits fit together, so a sleeping client never leaves a table half closed."""
+    longest_flush = connection_manager.CLOSE_TIMEOUT + connection_manager.SEND_TIMEOUT
+    assert longest_flush < DEFAULT_CLOSE_TIMEOUT
+    # The same proportions, ten times faster.
+    monkeypatch.setattr(connection_manager, "CLOSE_TIMEOUT", connection_manager.CLOSE_TIMEOUT / 10)
+    monkeypatch.setattr(connection_manager, "SEND_TIMEOUT", connection_manager.SEND_TIMEOUT / 10)
+
+    async def scenario() -> None:
+        app = _running_app(close_timeout=DEFAULT_CLOSE_TIMEOUT / 10)
+        tables = app.state.tables
+        ctx = await asyncio.to_thread(
+            tables.create, "stuck", initial_state=app.state.ctx.service.current_state()
+        )
+        stuck, awake = StuckSocket(), FakeSocket()
+        for socket in (stuck, awake):
+            await ctx.manager.connect(cast(WebSocket, socket), LOCAL, local=True)
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            moving = asyncio.create_task(
+                client.post("/turn/pass", headers={ACTOR_HEADER: "p1", TABLE_HEADER: "stuck"})
+            )
+            async with asyncio.timeout(5.0):
+                while not awake.sent:
+                    await asyncio.sleep(0.01)
+            assert not moving.done()
+            table = tables.entry("stuck")
+            await asyncio.wait_for(tables.close("stuck"), timeout=5.0)
+            assert table.store_closed and tables.pending_close("stuck") is None
+            assert (await asyncio.wait_for(moving, timeout=5.0)).status_code == 200
+        assert _types(awake) == ["changed", "map"]
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("again", ["the same way", "dropped as slow"])
+def test_one_socket_is_closed_once_at_a_time(
+    monkeypatch: pytest.MonkeyPatch, again: str
+) -> None:
+    monkeypatch.setattr(connection_manager, "CLOSE_TIMEOUT", 0.01)
+
+    async def scenario() -> None:
+        calls = 0
+
+        class Counting(StuckSocket):
+            async def close(self, code: int = 1000) -> None:
+                nonlocal calls
+                calls += 1
+                await super().close(code)
+
+        manager = ConnectionManager()
+        socket = Counting()
+        await manager.connect(cast(WebSocket, socket), LOCAL, local=True)
+        await manager.close_all(code=1001)
+        if again == "the same way":
+            await manager.connect(cast(WebSocket, socket), LOCAL, local=True)
+            await manager.close_all(code=1001)
+        else:
+            manager._drop(cast(WebSocket, socket))
+        await asyncio.sleep(0.01)
+        socket.awake.set()
+        await asyncio.sleep(0.01)
+        assert (calls, socket.closed) == (1, 1001)
+        assert manager._closing == {}
+
+    asyncio.run(scenario())
+
+
+def test_no_map_is_built_for_a_closing_table() -> None:
+    """The request is over when the map goes out, so the store may be shut already."""
+
+    async def scenario() -> None:
+        ctx = _running_app().state.ctx
+        socket = FakeSocket()
+        await ctx.manager.connect(cast(WebSocket, socket), LOCAL, local=True)
+        ctx.closing = True
+        ctx.service.close()
+        await ctx.broadcast_map()
+        assert socket.sent == []
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("path", ["revalidate", "account", "all"])
+def test_a_stuck_close_does_not_hold_the_others(
+    monkeypatch: pytest.MonkeyPatch, path: str
+) -> None:
+    """Three closing paths: one hangs, one fails, the third is still closed, within the limit."""
+    monkeypatch.setattr(connection_manager, "CLOSE_TIMEOUT", 0.05)
+
+    async def scenario() -> None:
+        manager = _manager(lambda token, *, local=False: None)
+        stuck, broken, last = StuckSocket(), BrokenSocket(), FakeSocket()
+        for socket in (stuck, broken, last):
+            await manager.connect(
+                cast(WebSocket, socket),
+                Identity(network=True, member_id="m1", account_id=7),
+                token="old",
+            )
+        if path == "revalidate":
+            closing = manager.revalidate()
+        elif path == "account":
+            closing = manager.close_for_account(7)
+        else:
+            closing = manager.close_all()
+        await asyncio.wait_for(closing, timeout=5.0)
+        assert last.closed == (1001 if path == "all" else 4401)
+        assert manager.connection_count == 0
+        stuck.awake.set()
+        await asyncio.sleep(0.01)
+        assert stuck.closed == last.closed  # told later, not forgotten
+
+    asyncio.run(scenario())

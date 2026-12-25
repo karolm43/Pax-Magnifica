@@ -33,12 +33,30 @@ const view = (canPerform: boolean, blockReason = ""): Partial<ThundersEdgeView> 
   payment: { resources: {}, influence: {}, tradeGoods: 3, specialtyPlanets: ["rock"] },
   players: { p1: "sol", p2: "hacan" },
 });
+const paymentView = (
+  tradeGoodValue?: number,
+  tradeGoods = 1,
+  resources: Record<string, number> = { jord: 3 },
+): Partial<ThundersEdgeView> => ({
+  slices: (["fiveRes", "tradeGoods"] as SliceId[]).map((id) => ({ id, claimedBy: null })),
+  canPerform: true,
+  blockReason: "",
+  payment: {
+    resources,
+    influence: {},
+    tradeGoods,
+    specialtyPlanets: [],
+    ...(tradeGoodValue === undefined ? {} : { tradeGoodValue }),
+  },
+  players: { p1: "sol", p2: "hacan" },
+});
 const says = (body: unknown, status = 200) => () =>
   Promise.resolve(new Response(JSON.stringify(body), { status }));
 const silence = () => new Promise<Response>(() => {});
 /** The server: the state of the module, and the expedition itself. */
 const ask = vi.fn<() => Promise<Response>>();
 const perform = vi.fn<() => Promise<Response>>();
+const performed: unknown[] = [];
 
 let client: QueryClient;
 const modal = () => (
@@ -78,7 +96,12 @@ beforeEach(() => {
   ];
   ask.mockReset().mockImplementation(says(view(true)));
   perform.mockReset().mockImplementation(silence);
-  vi.stubGlobal("fetch", (url: string) => (url.endsWith("/expeditions/perform") ? perform() : ask()));
+  performed.length = 0;
+  vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
+    if (!url.endsWith("/expeditions/perform")) return ask();
+    if (typeof init?.body === "string") performed.push(JSON.parse(init.body));
+    return perform();
+  });
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -170,5 +193,60 @@ describe("ExpeditionModal: the expedition is under way", () => {
     expect(perform).toHaveBeenCalledOnce();
     for (const pick of picks) expect(button(pick)).toBeDisabled();
     nothingToPick();
+  });
+});
+
+describe("ExpeditionModal: Mirror Computing trade good value", () => {
+  it("counts 1 trade good as 2 resources with Mirror Computing on (Auto and Claim)", async () => {
+    ask.mockImplementation(says(paymentView(2)));
+    render(modal());
+    await waitFor(() => expect(button(/^resources/i)).toBeEnabled());
+    fireEvent.click(button(/^resources/i));
+    expect(screen.getByText("1 trade good = 2 resources")).toBeInTheDocument();
+    fireEvent.click(button(/^Auto$/));
+    expect(claim()).toBeEnabled();
+    fireEvent.click(claim());
+    await waitFor(() => expect(perform).toHaveBeenCalledOnce());
+    expect(performed).toEqual([
+      {
+        slice: "fiveRes",
+        payment: { planets: ["jord"], trade_goods: 1, commodities_as_trade_goods: false },
+      },
+    ]);
+  });
+
+  it("Auto spends trade goods at the Mirror value", async () => {
+    ask.mockImplementation(says(paymentView(2, 3, { jord: 1 })));
+    render(modal());
+    await waitFor(() => expect(button(/^resources/i)).toBeEnabled());
+    fireEvent.click(button(/^resources/i));
+    fireEvent.click(button(/^Auto$/));
+    expect(claim()).toBeEnabled();
+    fireEvent.click(claim());
+    await waitFor(() => expect(perform).toHaveBeenCalledOnce());
+    expect(performed).toEqual([
+      {
+        slice: "fiveRes",
+        payment: { planets: ["jord"], trade_goods: 2, commodities_as_trade_goods: false },
+      },
+    ]);
+  });
+
+  it("needs 5 with Mirror Computing off (planet 3 + 1 trade good pays 4)", async () => {
+    ask.mockImplementation(says(paymentView(1)));
+    render(modal());
+    await waitFor(() => expect(button(/^resources/i)).toBeEnabled());
+    fireEvent.click(button(/^resources/i));
+    fireEvent.click(button(/Jord/));
+    fireEvent.click(button("More Trade goods"));
+    expect(claim()).toBeDisabled();
+  });
+
+  it("counts pieces on the trade-goods-as-such slice regardless of Mirror Computing", async () => {
+    ask.mockImplementation(says(paymentView(2, 2)));
+    render(modal());
+    await waitFor(() => expect(button(/^trade goods/i)).toBeEnabled());
+    fireEvent.click(button(/^trade goods/i));
+    expect(claim()).toBeDisabled();
   });
 });

@@ -110,6 +110,23 @@ describe("InvitePage", () => {
     );
   });
 
+  it.each([
+    ["The nick 'Bob' is already taken.", "Nick"],
+    ["The password must be at least 8 characters long.", "Password"],
+    ["This invite link has expired.", null],
+  ])("%s stands at its field (T-0882)", async (detail, invalid) => {
+    stubFetch(() => json(422, { detail }));
+    renderInvite();
+    const user = userEvent.setup();
+    await fillAndRegister(user);
+    expect(await screen.findByRole("alert")).toHaveTextContent(detail);
+    for (const name of ["Nick", "Password"]) {
+      const field = screen.getByLabelText(name);
+      if (name === invalid) expect(field).toHaveAccessibleDescription(detail);
+      else expect(field).toBeValid();
+    }
+  });
+
   it("sends one register request on a double click", async () => {
     const gate = deferred<Response>();
     const calls = stubFetch(() => gate.promise);

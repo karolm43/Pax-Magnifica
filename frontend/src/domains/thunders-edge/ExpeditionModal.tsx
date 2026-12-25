@@ -17,7 +17,7 @@ import { getActionCard } from "@/entities/lookup/actionCards";
 import { getSecretObjectiveData } from "@/entities/lookup/secretObjectives";
 import { getPlanetData } from "@/entities/lookup/planets";
 import { CommoditiesSwitch } from "@/domains/offers/CommoditiesSwitch";
-import { ConfirmButton, Hint, PaymentPicker, Section } from "@/domains/strategy/PromptParts";
+import { ConfirmButton, Hint, PaymentPicker, Section, paymentTotal } from "@/domains/strategy/PromptParts";
 import { usePlayerLook } from "@/domains/invasion/invasionUi";
 import {
   useExpeditionPermission,
@@ -137,7 +137,8 @@ export function ExpeditionModal({ opened, onClose, gameId, playerId }: Props) {
       ? view.payment.influence
       : view.payment.resources
     : {};
-  const total = planets.reduce((n, id) => n + (values[id] ?? 0), 0) + tradeGoods;
+  const tradeGoodValue = view?.payment.tradeGoodValue ?? 1;
+  const total = paymentTotal(values, { planets, tradeGoods, commodities }, tradeGoodValue);
   const ready = (() => {
     switch (slice) {
       case "fiveRes":
@@ -242,6 +243,7 @@ export function ExpeditionModal({ opened, onClose, gameId, playerId }: Props) {
               }}
               unit={slice === "fiveInf" ? "influence" : "resources"}
               busy={!canPick}
+              tradeGoodValue={tradeGoodValue}
               target={5}
             />
             <Hint>

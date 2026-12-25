@@ -117,6 +117,24 @@ describe("real and possible votes", () => {
     expect(realVotes(make({ voters: unconditional }), "p1")).toBe(3);
   });
 
+  it("counts Executive Order trade good votes in the seats a player holds", () => {
+    const executive = { p1: voter({ available: 4, total: 6, tradeGoodsVotes: 3 }) };
+    expect(realVotes(make({ voters: executive }), "p1")).toBe(7);
+    // Without Executive Order the trade-good fields are absent: seats unchanged.
+    expect(realVotes(make({ voters: { p1: voter({ available: 4, total: 6 }) } }), "p1")).toBe(4);
+    // Conditional extra seats apply when trade goods (or commodities) are the ordinary votes.
+    const goodsOnly = {
+      p1: voter({
+        available: 0,
+        tradeGoodsVotes: 2,
+        commoditiesVotes: 1,
+        extra: 0,
+        extraIfVoting: 3,
+      }),
+    };
+    expect(realVotes(make({ voters: goodsOnly }), "p1")).toBe(6);
+  });
+
   it("possible votes come from a ready Predictive Intelligence and stop at the cap", () => {
     const ready = { p1: voter({ predictive: { owned: true, ready: true, votes: 3 } }) };
     expect(possibleVotes(make({ voters: ready }), "p1")).toBe(3);

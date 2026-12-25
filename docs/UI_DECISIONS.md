@@ -193,3 +193,19 @@ rejected).
 - A new sound is judged by the user on a small audition page before it goes into the game.
 - Battle sounds, faction voices and music are separate and unchanged.
 
+## (l) From the login to the first round (T-0882, 2026-12-25; the user has not judged it yet)
+
+- One look: the main menu's artwork behind dark panels, white Slider title in the bar, gold section titles, one large gold button per
+  screen: the step forward. A second gold button only where the next step really lies elsewhere: my own game in the list of Play, and "Start
+  draft" and the slices I can take in the Milty draft. The room has its own artwork (`assets/extra/lobby.jpeg`, named only in `LobbyRoom.module.css`).
+- Lobby creator: what shapes the game (lobby type, players, points, map or Milty draft, undo, time) stands large on the left, the rest
+  narrow on the right.
+- Room: six seat banners always fit without scrolling. A banner shows the player and the faction; name, bot style, order and "Remove"
+  are edited in one place, under the seats, for the selected seat. The selection stays with the player, not with the number of the seat.
+  Keyboard: Enter on a seat's name goes to its editor, Escape comes back. Names are kept on Enter or on leaving the field. Settings are one line under the title. Map, chat and Start are always on
+  screen, and a blocked Start says why. A map that is known before the start is drawn.
+- Faction tiles never cut their text. The faction preview prints the rules text beside each ability, technology, breakthrough and note;
+  every chip still opens its card.
+- Setup window: the player's own faction stands beside it on a wide screen.
+- Login and invite use only the main menu's artwork. An error stands at the field it is about, or over the button
+  when it is about the invite link or too many attempts. An empty field gets the focus.

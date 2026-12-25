@@ -542,3 +542,32 @@ def test_dissemination_cala_plansza_nie_tylko_systemy_z_jednostkami(
         assert state.systems[empty].planet_units[planet]["p1"]["infantry"] == 1
     finally:
         board_graph.bind_grid_provider(previous)
+
+
+def test_indoctrination_platnosc_wedlug_wybranej_jednostki(
+    registry: StaticDataRegistry,
+) -> None:
+    """The payment block follows the CHOSEN replacement's cost (infantry 2, mech 3), never the
+    cheapest option: with Mirror Computing 2 TG the default infantry pays 1 TG and the chosen
+    mech pays 2 TG (one TG would cover only 2 influence)."""
+    from src.core import offer_inputs as oi
+    from src.core import payment
+
+    state = _state(registry)
+    state.players["p1"].technologies = ["mc"]
+    state.players["p1"].trade_goods = 2
+    state.players["p1"].exhausted_planets = list(state.players["p1"].controlled_planets)
+    _ground(state, registry, {"infantry": 1})
+    inputs = yin.indoctrination_inputs(state, registry, "p1", {})
+    units = [o["value"] for i in inputs if i["key"] == "unit" for o in i["options"]]
+    assert units == ["infantry", "mech"]
+    infantry = oi.validate_params(inputs, oi.minimal_params(inputs))
+    assert (infantry["unit"], infantry["trade_goods"]) == ("infantry", 1)
+    assert payment.validate_payment(state, registry, "p1", "influence", [], 1) >= 2
+    mech = oi.validate_params(inputs, oi.minimal_params(inputs, {"unit": "mech"}))
+    assert (mech["unit"], mech["trade_goods"]) == ("mech", 2)
+    assert payment.validate_payment(state, registry, "p1", "influence", [], 2) >= 3
+    state.players["p1"].trade_goods = 1  # covers infantry (2), not the mech (3)
+    inputs = yin.indoctrination_inputs(state, registry, "p1", {})
+    units = [o["value"] for i in inputs if i["key"] == "unit" for o in i["options"]]
+    assert units == ["infantry"]

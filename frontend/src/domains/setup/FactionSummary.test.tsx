@@ -7,7 +7,11 @@ import {
   setVariantData,
   type VariantPayload,
 } from "@/entities/lookup/variantData";
-import { FactionSummary } from "./FactionSummary";
+import {
+  FactionSummary,
+  officialFactionCatalog,
+  type FactionCatalog,
+} from "./FactionSummary";
 
 const SOL: FactionInfo = {
   id: "sol",
@@ -90,6 +94,55 @@ const PAX_ONLY_PAYLOAD: VariantPayload = {
 };
 
 afterEach(() => setVariantData(null));
+
+describe("FactionSummary with texts (T-0882)", () => {
+  const faction: FactionInfo = {
+    ...SOL,
+    abilities: ["orbital_drop"],
+    faction_tech: ["so2"],
+  };
+  const catalog: FactionCatalog = {
+    ...officialFactionCatalog,
+    getAbility: () => ({
+      id: "orbital_drop",
+      name: "Orbital Drop",
+      faction: "sol",
+      source: "base",
+      permanentEffect: "Always so.",
+      window: "ACTION:",
+      windowEffect: "Drop two infantry.",
+    }),
+    getTech: (id) => {
+      const tech = officialFactionCatalog.getTech(id);
+      return tech && { ...tech, name: "Spec Ops", text: "Roll and come back." };
+    },
+  };
+  const show = (withTexts?: boolean) =>
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <FactionSummary faction={faction} catalog={catalog} withTexts={withTexts} />
+      </QueryClientProvider>,
+    );
+
+  it("prints the rules beside the chips and leaves the name to the scene", () => {
+    show(true);
+    expect(screen.getByText(/Always so\.\s+ACTION: Drop two infantry\./)).toBeVisible();
+    expect(screen.getByText("Roll and come back.")).toBeVisible();
+    expect(screen.queryByText("Federation of Sol")).toBeNull();
+    expect(screen.getByText("Complexity: Low")).toBeVisible();
+    // The chip still opens the full card.
+    fireEvent.click(screen.getByRole("button", { name: /Orbital Drop/ }));
+    expect(screen.getAllByText("Drop two infantry.")).toHaveLength(1);
+  });
+
+  it("by default shows the name and no rules text", () => {
+    show();
+    expect(screen.getByText("Federation of Sol")).toBeVisible();
+    expect(screen.getByRole("button", { name: /Orbital Drop/ })).toBeVisible();
+    expect(screen.queryByText(/Drop two infantry/)).toBeNull();
+    expect(screen.queryByText("Roll and come back.")).toBeNull();
+  });
+});
 
 describe("FactionSummary in a PAX setup", () => {
   it("shows the PAX leader text and the mark", async () => {

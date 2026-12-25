@@ -135,6 +135,57 @@ describe("LoginPage", () => {
     expect(await screen.findByRole("heading", { name: "Lobby home" })).toBeVisible();
   });
 
+  it("names a missing password under its field and puts the cursor there (T-0882)", async () => {
+    const calls = stubFetch({ me: loggedOut });
+    const user = userEvent.setup();
+    renderLogin();
+    const nick = await screen.findByLabelText("Nick");
+    expect(nick).toHaveFocus();
+    await user.type(nick, "Alice{Enter}");
+    const password = screen.getByLabelText("Password");
+    expect(password).toHaveFocus();
+    expect(password).toBeInvalid();
+    expect(password).toHaveAccessibleDescription("Enter your password.");
+    expect(calls.some((call) => call.path === "/bot/account/login")).toBe(false);
+  });
+
+  it("a missing-field error goes away while typing", async () => {
+    stubFetch({ me: loggedOut });
+    renderLogin();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Sign in" }));
+    expect(screen.getByRole("alert")).toBeVisible();
+    await user.type(screen.getByLabelText("Nick"), "A");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByLabelText("Nick")).toBeValid();
+  });
+
+  it.each([
+    [401, "Invalid nick or password.", ["Nick", "Password"]],
+    [403, "This account is blocked.", ["Nick"]],
+    [429, "Too many attempts on this nick; try again later.", []],
+  ])("a %s stands at the fields it is about (T-0882)", async (status, detail, invalid) => {
+    stubFetch({ me: loggedOut, login: () => json(status, { detail }) });
+    renderLogin();
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText("Nick"), "Alice");
+    await user.type(screen.getByLabelText("Password"), "secret{Enter}");
+    expect(await screen.findByRole("alert")).toHaveTextContent(detail);
+    for (const name of ["Nick", "Password"]) {
+      const field = screen.getByLabelText(name);
+      if (invalid.includes(name)) {
+        expect(field).toBeInvalid();
+        expect(field).toHaveAccessibleDescription(detail);
+      } else {
+        expect(field).toBeValid();
+        expect(field).not.toHaveAccessibleDescription();
+      }
+    }
+    await user.type(screen.getByLabelText("Nick"), "x");
+    // Editing answers an error of the field, not one of the whole form.
+    expect(screen.queryAllByRole("alert")).toHaveLength(invalid.length > 0 ? 0 : 1);
+  });
+
   it("asks for both fields instead of sending an empty login", async () => {
     const calls = stubFetch({ me: loggedOut });
     renderLogin();

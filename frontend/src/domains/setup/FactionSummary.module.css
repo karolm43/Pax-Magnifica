@@ -233,6 +233,47 @@
 
 /* ── (Lore przeniesione do FactionBackdrop.module.css — nakładka na portret) ── */
 
+/* ── With texts (T-0882): the full-screen preview ──────────────────────── */
+
+/* Sections fill two even columns and never break inside; narrow, they stay one column. */
+.sectionsWide {
+  display: block;
+  columns: 2 420px;
+  column-gap: var(--ds-space-xl);
+}
+
+.sectionsWide > .section {
+  break-inside: avoid;
+  padding-bottom: var(--ds-space-lg);
+}
+
+.sectionsWide .sectionTitle {
+  font: 700 var(--text-title) / var(--lh-xs) var(--ds-font-display);
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.sectionsWide .chipRow {
+  gap: var(--ds-space-sm);
+}
+
+.fact {
+  flex: 1 1 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.factText {
+  margin: 0;
+  font-size: var(--ds-fz-sm);
+  line-height: var(--lh-body);
+  white-space: pre-line;
+  color: var(--ds-ink);
+}
+
 /* Rzędy „chipów" (zdolności, technologie, weksle) — zawijają się. */
 .chipRow {
   display: flex;

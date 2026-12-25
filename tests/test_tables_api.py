@@ -36,6 +36,7 @@ from src.api.context import (
     get_ctx,
     table_optional_request,
 )
+from src.api.routers import tables as tables_routes
 from src.api.routers.tables import HUB_CHAT_LIMIT, MAX_OPEN_TABLES_PER_ACCOUNT
 from src.api.seats import SEAT_TOKEN_HEADER, Identity, SeatRegistry
 from src.api.tables import TABLE_CLOSE_CODE, TableRegistry
@@ -197,7 +198,101 @@ def test_only_creator_before_start_or_admin_may_delete(tmp_path: Path) -> None:
     ctx.seats.mark_game_started()
     assert alice.delete(f"/tables/{second['table_id']}").status_code == 403
     assert admin.delete(f"/tables/{second['table_id']}").status_code == 200
-    assert second["table_id"] not in [t["table_id"] for t in _listed(admin)]
+    # The admin also sees a closing table; its row goes in the background, after the answer.
+    _poll_until(lambda: second["table_id"] not in [t["table_id"] for t in _listed(admin)], admin)
+
+
+def test_a_table_that_starts_during_the_delete_stays(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """T-0895: the phase is read again under the game lock, right before the close."""
+    app = _app(tmp_path)
+    admin = _admin(app)
+    alice, _alice_id = _account(app, admin, "Alice")
+    table_id = _create(alice, "Starting")["table_id"]
+    assert _join(alice, table_id).status_code == 200
+    real_phase = tables_routes._phase_async
+
+    async def start_after_the_check(ctx: Any) -> tuple[bool, bool]:
+        phase = await real_phase(ctx)
+        ctx.seats.mark_game_started()
+        return phase
+
+    monkeypatch.setattr(tables_routes, "_phase_async", start_after_the_check)
+    refused = alice.delete(f"/tables/{table_id}")
+    assert refused.status_code == 403, refused.text
+    assert app.state.tables.entry(table_id) is not None
+    assert [t["closing"] for t in _listed(alice) if t["table_id"] == table_id] == [False]
+    assert admin.delete(f"/tables/{table_id}").status_code == 200
+
+
+def test_a_former_host_does_not_delete_a_finished_table(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Attempt 2: the host is read again under the lock, like the phase."""
+    app = _app(tmp_path)
+    admin = _admin(app)
+    alice, alice_id = _account(app, admin, "Alice")
+    bob, bob_id = _account(app, admin, "Bob")
+    table_id = _create(alice, "Finished")["table_id"]
+    tables, store = app.state.tables, _store(app)
+    ctx = tables.get(table_id)
+    ctx.service.replace_state(
+        GameState(players={"p1": PlayerState(player_id="p1", faction="sol")}, winner_id="p1"),
+        label="test:finished",
+    )
+
+    def make_host(account_id: int) -> None:
+        store.set_table_host(table_id, account_id)
+        tables.set_table_host(table_id, account_id)
+
+    make_host(bob_id)
+    real_phase = tables_routes._phase_async
+    checks = 0
+
+    async def new_host_after_the_check(ctx: Any) -> tuple[bool, bool]:
+        nonlocal checks
+        checks += 1
+        phase = await real_phase(ctx)
+        if checks == 1:
+            make_host(alice_id)
+        return phase
+
+    monkeypatch.setattr(tables_routes, "_phase_async", new_host_after_the_check)
+    refused = bob.delete(f"/tables/{table_id}")
+    assert refused.status_code == 403, refused.text
+    assert tables.entry(table_id) is not None
+    assert alice.delete(f"/tables/{table_id}").status_code == 200
+
+
+def test_a_former_host_does_not_retry_a_close(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Attempt 3: also the retry branch asks for the host under the lock."""
+    app = _app(tmp_path)
+    admin = _admin(app)
+    alice, alice_id = _account(app, admin, "Alice")
+    bob, bob_id = _account(app, admin, "Bob")
+    table_id = _create(alice, "Half closed")["table_id"]
+    tables, store = app.state.tables, _store(app)
+    store.set_table_host(table_id, bob_id)
+    tables.set_table_host(table_id, bob_id)
+    store.mark_table_closing(table_id)  # marked, but the close itself never began
+    real, reads = store.get_table, 0
+
+    def new_host_after_the_first_read(wanted: str) -> Any:
+        nonlocal reads
+        row = real(wanted)
+        reads += 1
+        if reads == 1:
+            store.set_table_host(table_id, alice_id)
+            tables.set_table_host(table_id, alice_id)
+        return row
+
+    monkeypatch.setattr(store, "get_table", new_host_after_the_first_read)
+    assert bob.delete(f"/tables/{table_id}").status_code == 403
+    assert tables.entry(table_id) is not None
+    assert alice.delete(f"/tables/{table_id}").status_code == 200
 
 
 def test_creator_leaving_before_start_hands_over_then_empty_table_closes(
@@ -296,6 +391,108 @@ def _ws_token_dead(app: FastAPI, table_id: str, token: str) -> int:
         headers={**_table_headers(table_id), SEAT_TOKEN_HEADER: token, **REMOTE},
     )
     return res.status_code
+
+
+def test_rotate_then_block_ends_both_links(tmp_path: Path) -> None:
+    """T-0895: the rotated link follows the account: it comes back by login, a block ends it."""
+    app = _app(tmp_path)
+    admin = _admin(app)
+    alice, _alice_id = _account(app, admin, "Alice")
+    bob, bob_id = _account(app, admin, "Bob")
+    table_id = _create(alice, "Rotated")["table_id"]
+    host, guest = _join(alice, table_id).json(), _join(bob, table_id).json()
+    seats = app.state.tables.get(table_id).seats
+    seats.bind({"p1": host["member_id"], "p2": guest["member_id"]})
+    seats.mark_game_started()
+    old, new = guest["token"], seats.rotate("p2")
+
+    assert [_ws_token_dead(app, table_id, token) for token in (old, new)] == [401, 200]
+    back = _join(bob, table_id).json()
+    assert (back["token"], back["player_id"]) == (new, "p2")
+    assert admin.post(f"/admin/accounts/{bob_id}/block", json={}).status_code == 200
+    assert [_ws_token_dead(app, table_id, token) for token in (old, new)] == [401, 401]
+
+
+@pytest.mark.parametrize(
+    "blocked", ["during the game", "while the server was off", "deleted while it was off"]
+)
+@pytest.mark.parametrize("who", ["host", "guest"])
+def test_links_rotated_by_the_old_code_end_with_a_block(
+    tmp_path: Path, who: str, blocked: str
+) -> None:
+    """Attempt 2: the old code gave the SEAT a new link and left the player with the old one.
+    After the update the player keeps the seat with the new link, until the account is blocked."""
+    app = _app(tmp_path)
+    admin = _admin(app)
+    alice, alice_id = _account(app, admin, "Alice")
+    bob, bob_id = _account(app, admin, "Bob")
+    table_id = _create(alice, "Before the fix")["table_id"]
+    host, guest = _join(alice, table_id), _join(bob, table_id)
+    seat = _seat(table_id, host)
+    assert alice.put("/lobby/draft", json=_draft(), headers=seat).status_code == 200
+    # A third account waits without a slot: it must not hide whose the host's link is.
+    dave, _dave_id = _account(app, admin, "Dave")
+    waiting = _join(dave, table_id).json()["token"]
+    assert alice.post("/game/new", json=NEW_GAME, headers=seat).status_code == 200
+    assert alice.post("/lobby/seat", headers=seat).status_code == 200
+    ctx = app.state.tables.get(table_id)
+    file = json.loads(ctx.seats.to_json())
+    del file["links_follow_members"]
+    file["seats"] = {"p1": "new-link-of-alice", "p2": "new-link-of-bob"}
+    ctx.service.set_meta(SEATS_META_KEY, json.dumps(file))
+
+    old = (host if who == "host" else guest).json()["token"]
+    new = "new-link-of-alice" if who == "host" else "new-link-of-bob"
+    other = "new-link-of-bob" if who == "host" else "new-link-of-alice"
+    account_id, player_id = (alice_id, "p1") if who == "host" else (bob_id, "p2")
+    if blocked == "while the server was off":
+        _store(app).block_account(account_id)
+    elif blocked == "deleted while it was off":
+        _store(app).delete_account(account_id)
+    second = _app(tmp_path)
+
+    def status(token: str) -> int:
+        return _ws_token_dead(second, table_id, token)
+
+    if blocked == "during the game":
+        assert (status(old), status(new)) == (401, 200)
+        members = second.state.tables.get(table_id).seats.members()
+        assert {m.account_id: m.token for m in members}[account_id] == new
+        browser = enter_client(second)
+        _login(second, browser, "Alice" if who == "host" else "Bob")
+        back = _join(browser, table_id).json()
+        assert (back["token"], back["player_id"]) == (new, player_id)
+        reloaded = enter_client(second)
+        _login(second, reloaded, "Root")
+        block = reloaded.post(f"/admin/accounts/{account_id}/block", json={})
+        assert block.status_code == 200, block.text
+    assert (status(old), status(new)) == (401, 401)
+    assert (status(other), status(waiting)) == (200, 200)  # the others go on
+
+
+def test_block_removes_a_spectator_of_a_running_game(tmp_path: Path) -> None:
+    """T-0895: ``POST /lobby/watch`` links the account, so a block closes the watching too."""
+    running = GameState(
+        phase=Phase.ACTION, players={"p1": PlayerState(player_id="p1", faction="sol")}
+    )
+    app = _app(tmp_path, initial_state=running)
+    admin = _admin(app)
+    bob, bob_id = _account(app, admin, "Bob")
+    watched = bob.post("/lobby/watch", json={"name": "Bob"}, headers=REMOTE)
+    assert watched.status_code == 200, watched.text
+    link = {SEAT_TOKEN_HEADER: watched.json()["token"], **REMOTE}
+    stranger = enter_client(app)  # the link alone, without Bob's login
+    assert stranger.get("/state", headers=link).status_code == 200
+    with stranger.websocket_connect(
+        f"/ws?token={watched.json()['token']}", headers=REMOTE
+    ) as socket:
+        assert socket.receive_json()
+        assert admin.post(f"/admin/accounts/{bob_id}/block", json={}).status_code == 200
+        assert app.state.ctx.seats.spectators() == []
+        assert stranger.get("/state", headers=link).status_code == 401
+        with pytest.raises(WebSocketDisconnect) as closed:
+            socket.receive_json()
+    assert closed.value.code == 4401
 
 
 def test_block_reset_and_delete_kill_seat_tokens_and_sockets_at_every_table(
@@ -2927,10 +3124,10 @@ def test_cancelled_close_all_keeps_the_socket_for_the_retry() -> None:
         )
 
     after_cancel, final_count, closed_with, calls = asyncio.run(scenario())
-    assert after_cancel == 3  # first removed; second/broken/gone still registered
+    assert after_cancel == 1  # closed side by side: only the unfinished one is still registered
     assert final_count == 0
     assert closed_with == [1001, 1001, None, None]
-    assert calls == [1, 2, 1, 1]  # second: cancelled attempt + the retry's close
+    assert calls == [1, 1, 1, 1]  # the retry joins the close that is still running
 
 
 def test_sever_on_a_store_closed_table_skips_the_kick_but_clears_host_and_sockets(

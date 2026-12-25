@@ -1,0 +1,45 @@
+.invite {
+  flex: none;
+  max-height: 190px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.title {
+  margin: 0;
+  font: 700 var(--text-title) / var(--lh-xs) var(--ds-font-display);
+  color: var(--ds-cta);
+}
+
+.hint,
+.error {
+  margin: 0;
+  font-size: var(--ds-fz-sm);
+  line-height: var(--lh-sm);
+  color: var(--ds-ink);
+}
+
+:where(:global(html[data-lh-max-940])) .hint {
+  display: none;
+}
+
+.error {
+  color: var(--ds-red-4);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.link {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  user-select: all;
+  font: var(--text-data) var(--ds-font-data);
+  color: var(--ds-ink-hi);
+}

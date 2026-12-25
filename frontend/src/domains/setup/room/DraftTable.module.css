@@ -1,53 +1,51 @@
 /*
- * Draft table grid (T-0527 structure, T-0528 look): narrow seat list left,
- * faction board centre, large map right with settings/chat under it, and a
- * slim pick-order strip on top (height 0 when absent). One page, no page
- * scroll: the board owns the centre scroll, the side tabs own theirs under
- * the map, and the seat column never scrolls as a whole (its list does, if
- * the table outgrows the screen). Panels are dark glass over the stage art
- * so text never sits on the artwork (SHELL_REVIEW SH-16).
+ * Draft table grid (T-0527, layout T-0882): seats left, faction board in the open middle over
+ * the artwork, map, chat and Start right; the Milty pick order on top when there is one. One
+ * page, no page scroll: only the faction board and the chat scroll inside themselves. The two
+ * side columns are glass panels, the middle has no box: the portraits are its surface.
  */
 
 .table {
   flex: 1;
   min-height: 0;
+  min-width: 0;
   display: grid;
-  /* Seats floor raised 240px → 264px (attempt 2): player and faction names
-     must read at 1366px without wrapping to ellipses. */
-  grid-template-columns: clamp(290px, calc(22vw / var(--ui-scale)), 372px) minmax(0, 1fr) clamp(320px, calc(26vw / var(--ui-scale)), 480px);
-  gap: 10px;
-  padding: 10px;
-  grid-template-rows: minmax(0, auto) minmax(0, 1fr);
+  grid-template-columns: clamp(410px, calc(23vw / var(--ui-scale)), 540px) minmax(0, 1fr) clamp(340px, calc(20vw / var(--ui-scale)), 460px);
+  grid-template-rows: auto minmax(0, 1fr) auto;
   grid-template-areas:
     "seats centre map"
-    "seats centre side";
+    "seats centre side"
+    "seats centre start";
 }
 
 .table.hasOrder {
-  grid-template-rows: auto minmax(0, auto) minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
   grid-template-areas:
     "order order order"
     "seats centre map"
-    "seats centre side";
+    "seats centre side"
+    "seats centre start";
 }
 
 .orderStrip {
   grid-area: order;
   min-width: 0;
-  padding: 0;
-  border-bottom: 1px solid var(--ds-h10);
-  background: color-mix(in oklab, var(--ds-ground) 82%, transparent);
-  backdrop-filter: blur(10px);
+}
+
+.seats,
+.map,
+.side,
+.start {
+  min-width: 0;
+  min-height: 0;
+  background: color-mix(in srgb, var(--ds-deck) 88%, transparent);
 }
 
 .seats {
   grid-area: seats;
-  min-height: 0;
   overflow: hidden;
-  padding: 10px var(--ds-space-md) 12px;
-  background: color-mix(in oklab, var(--ds-ground) 82%, transparent);
-  backdrop-filter: blur(10px);
-  border-right: 1px solid var(--ds-h10);
+  padding: var(--ds-space-sm) var(--ds-space-md);
+  border-right: 1px solid var(--ds-h14);
 }
 
 .centre {
@@ -57,33 +55,56 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  padding: var(--ds-space-md) var(--ds-space-lg) var(--ds-space-lg);
-  background:
-    linear-gradient(180deg, color-mix(in oklab, var(--ds-ground) 78%, transparent), color-mix(in oklab, var(--ds-ground) 88%, transparent));
-  backdrop-filter: blur(8px);
+  padding: var(--ds-space-sm) 0 0 var(--ds-space-lg);
 }
 
-/* The centre Tabs fill the column; each panel is a flex cell whose content
-   (the faction board) owns the only centre scroll. */
+.map {
+  grid-area: map;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: var(--ds-space-md) var(--ds-space-md) var(--ds-space-sm);
+}
+
+.side {
+  grid-area: side;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-sm);
+  padding: var(--ds-space-sm) var(--ds-space-md) 0;
+}
+
+.start {
+  grid-area: start;
+  padding: var(--ds-space-md);
+}
+
+.map,
+.side,
+.start {
+  border-left: 1px solid var(--ds-h14);
+}
+
+.side::before {
+  content: "";
+  flex: none;
+  border-top: 1px solid var(--ds-h14);
+}
+
+/* ── Centre tabs (Slices / Factions / Positions in a Milty lobby) ─────── */
+
 .centreTabs {
   flex: 1;
   min-height: 0;
 }
 
-/* Centre tab list (Slices / Factions / Positions in a Milty lobby): large
-   labelled tabs, the active one a gold plate underline so the current
-   section — and, with the order strip, ban vs pick — is obvious. The tab
-   elements are DS Tabs (`role="tab"`, `data-active`); only the Random
-   lobby's single tab is affected, and its list is hidden there. */
 .centreTabs [role="tab"] {
   min-height: 40px;
   padding: 8px 18px;
-  font-family: var(--ds-font-display);
-  font-size: var(--ds-fz-md);
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: var(--ds-ink-lo);
+  font: 700 var(--ds-fz-md) / var(--lh-xs) var(--ds-font-display);
+  color: var(--ds-ink);
 }
 
 .centreTabs [role="tab"]:hover {
@@ -95,10 +116,8 @@
 }
 
 .centreTabs [role="tab"][data-active]::after {
-  left: 8px;
-  right: 8px;
   height: 3px;
-  background: linear-gradient(90deg, var(--ds-cta), var(--ds-cta-hi));
+  background: var(--ds-select);
 }
 
 .panel {
@@ -109,73 +128,24 @@
   flex-direction: column;
 }
 
-.map {
-  grid-area: map;
-  min-width: 0;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--ds-space-xs);
-  overflow: hidden;
-  padding: var(--ds-space-md) var(--ds-space-md) var(--ds-space-sm);
-  background: color-mix(in oklab, var(--ds-ground) 60%, transparent);
-  backdrop-filter: blur(10px);
-  border-left: 1px solid var(--ds-h10);
+.panel:not(:first-child) {
+  padding-top: var(--ds-space-sm);
 }
 
-.side {
-  grid-area: side;
-  min-height: 0;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  padding: 0 var(--ds-space-md) var(--ds-space-md);
-  border-top: 1px solid var(--ds-h10);
-  background: color-mix(in oklab, var(--ds-ground) 82%, transparent);
-  backdrop-filter: blur(10px);
-}
+/* ── Narrow: one slot at a time (LobbyRoom hides the rest by `data-slot`) ── */
 
-:where(:global(html[data-lw-max-1500])) .seats {
-  padding: 8px var(--ds-space-md) 8px;
-}
-
-.table :is(.centre, .seats, .map, .side) {
-  border: 1px solid var(--ds-h14);
-  border-radius: var(--ds-radius-lg);
-  background: var(--pg-panel);
-  box-shadow: var(--ds-bevel);
-  padding-inline: clamp(10px, calc(1vw / var(--ui-scale)), 18px);
-}
-.panel { padding-top: 10px; }
-.orderStrip { background: none; border: 0; }
-
-/* One slot at a time (LobbyRoom hides the rest by `data-slot`): a simple
-   column takes whatever slot stayed visible. */
 :where(:global(html[data-lw-max-1100])) .table,
 :where(:global(html[data-lw-max-1100])) .table.hasOrder {
   display: flex;
   flex-direction: column;
 }
 
-:where(:global(html[data-lw-max-1100])) .orderStrip {
-  order: -1;
+:where(:global(html[data-lw-max-1100])) .orderStrip,
+:where(:global(html[data-lw-max-1100])) .start {
   flex: none;
 }
 
-:where(:global(html[data-lw-max-1100])) .seats,
-:where(:global(html[data-lw-max-1100])) .centre,
-:where(:global(html[data-lw-max-1100])) .map,
-:where(:global(html[data-lw-max-1100])) .side {
+:where(:global(html[data-lw-max-1100])) :is(.seats, .centre, .map, .side) {
   flex: 1;
-  min-height: 0;
-}
-
-:where(:global(html[data-lw-max-1100])) .seats,
-:where(:global(html[data-lw-max-1100])) .side {
-  border-right: 0;
-}
-
-:where(:global(html[data-lw-max-1100])) .map {
-  border-left: 0;
+  border-inline: 0;
 }

@@ -77,6 +77,8 @@ class PaymentOptions(BaseModel):
     trade_goods: int = Field(default=0, serialization_alias="tradeGoods")
     # Commodities the player may opt in to spend as trade goods (RULES.md 62.25).
     commodities: int = 0
+    # Value of 1 trade good in a payment (Mirror Computing: 2, RULES.md 62.8).
+    trade_good_value: int = Field(default=1, serialization_alias="tradeGoodValue")
     specialty_planets: list[str] = Field(
         default_factory=list, serialization_alias="specialtyPlanets"
     )

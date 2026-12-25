@@ -52,8 +52,9 @@ export function seatState(agenda: AgendaPhaseData, id: string): SeatState {
  */
 export function voterSeats(voter: AgendaVoter | undefined): number {
   if (!voter) return 0;
-  const extra = voter.available > 0 ? (voter.extraIfVoting ?? voter.extra) : voter.extra;
-  return voter.available + extra;
+  const ordinary = voter.available + (voter.tradeGoodsVotes ?? 0) + (voter.commoditiesVotes ?? 0);
+  const extra = ordinary > 0 ? (voter.extraIfVoting ?? voter.extra) : voter.extra;
+  return ordinary + extra;
 }
 
 /** Seats a player really holds: the cast vote, otherwise the voter's available + extra votes. */

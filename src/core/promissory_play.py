@@ -33,6 +33,7 @@ from src.core import (
     reaction_cards,
     reaction_prefs,
     rules_hooks,
+    spend_scope,
     triggers,
     variants,
 )
@@ -410,15 +411,16 @@ def _reaction_window(
             window_text, owner, player_id, window
         ):
             continue
-        refusal = next(
-            (
-                failure for fn in conditions_for(registry, template)
-                if (failure := fn(state, registry, player_id, window)) is not None
-            ),
-            None,
-        )
-        if refusal is not None:
-            reason = refusal
+        with spend_scope.potential():  # the condition's payment form offers the opt-in
+            refused = next(
+                (
+                    failure for fn in conditions_for(registry, template)
+                    if (failure := fn(state, registry, player_id, window)) is not None
+                ),
+                None,
+            )
+        if refused is not None:
+            reason = refused
             continue
         return window, None
     return None, reason

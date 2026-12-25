@@ -276,6 +276,95 @@ class _PlaytestRequestCapture:
             current_request.reset(reset)
 
 
+BODY_LIMIT = 1024 * 1024
+"""Bytes of one request body (T-0895); a whole game state is far below this."""
+BODY_TIMEOUT = 15.0
+"""Seconds one request body may take to arrive."""
+REPORT_BODY_LIMIT = 16 * 1024 * 1024
+"""``POST /bug-report`` carries a screenshot. The largest real one was 3.45 MB at 2560x1311, so a
+full 4K window is about 8.5 MB, 11.4 MB as base64."""
+REPORT_BODY_TIMEOUT = 120.0
+"""A screenshot over a slow home connection; nothing waits for it meanwhile."""
+REFUSED_BODY_TIMEOUT = 5.0
+"""Seconds the rest of a refused body is still received (and thrown away) before the connection is
+closed. Closed at once, a client that is still sending gets a reset instead of the answer."""
+
+
+class _BodyLimit:
+    """ASGI middleware: receives the whole body, within a size and a time, BEFORE anything else.
+
+    The routes read their body inside the game lock and without a login, so an endless one would
+    fill the memory and a slow one would stop the table. Counted while it arrives: the declared
+    ``Content-Length`` only refuses sooner.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or scope["method"] not in _MUTATING_METHODS:
+            await self.app(scope, receive, send)
+            return
+        report = scope["path"] == "/bug-report"
+        limit = REPORT_BODY_LIMIT if report else BODY_LIMIT
+
+        more = True
+
+        async def refuse(status: int, detail: str) -> None:
+            """The whole answer at once, then the end of the connection."""
+            answer = JSONResponse(
+                status_code=status, content={"detail": detail}, headers={"Connection": "close"}
+            )
+            await send(
+                {
+                    "type": "http.response.start",
+                    "status": status,
+                    "headers": answer.raw_headers,
+                }
+            )
+            await send(
+                {"type": "http.response.body", "body": bytes(answer.body), "more_body": True}
+            )
+            rest = more
+            with contextlib.suppress(TimeoutError):
+                async with asyncio.timeout(REFUSED_BODY_TIMEOUT):
+                    while rest:
+                        rest = bool((await receive()).get("more_body", False))
+            await send({"type": "http.response.body", "body": b""})
+
+        too_large = f"This request is too large (the limit is {limit // 1024} KB)."
+        declared = Headers(scope=scope).get("content-length", "")
+        if declared.isdecimal() and int(declared) > limit:
+            await refuse(413, too_large)
+            return
+        chunks = bytearray()
+        try:
+            async with asyncio.timeout(REPORT_BODY_TIMEOUT if report else BODY_TIMEOUT):
+                while more and len(chunks) <= limit:
+                    message = await receive()
+                    if message["type"] == "http.disconnect":
+                        return  # the client is gone and nothing has happened yet
+                    chunks += message.get("body", b"")
+                    more = message.get("more_body", False)
+        except TimeoutError:
+            await refuse(408, "This request took too long to arrive. Try again.")
+            return
+        if len(chunks) > limit:
+            await refuse(413, too_large)
+            return
+        whole: Message | None = {"type": "http.request", "body": bytes(chunks), "more_body": False}
+        del chunks
+
+        async def replay() -> Message:
+            nonlocal whole
+            if whole is None:
+                return await receive()
+            message, whole = whole, None
+            return message
+
+        await self.app(scope, replay, send)
+
+
 def _is_local(forwarded_for: str | None, client: object) -> bool:
     """Czy żądanie pochodzi z komputera hosta (RULES.md 44.6).
 
@@ -839,7 +928,8 @@ def create_app(
             # pomija niespójny stan, więc błąd dosiedzenia nie zamienia żądania w HTTP 500.
             # Trasy obsługujące okno same (release/pas/Sabotage) dostają okno jeszcze otwarte.
             settles_window = not _held_allowed.search(path) and not _never_blocked.search(path)
-            async with ctx.game_lock:
+            # Broadcast dopiero po zwolnieniu locka (H10), także po błędzie.
+            async with ctx.service.broadcasts_after(ctx.game_lock):
                 if ctx.closing:
                     # Table closed while this request waited for its lock (T-0834).
                     return _unknown_table_response()
@@ -866,12 +956,17 @@ def create_app(
                         },
                     )
                 else:
-                    ctx.service.settle_due(
+                    settled = ctx.service.settle_due(
                         ctx.service.now(),
                         ctx.registry,
                         hold=settles_window,
                         pause=not path.endswith("/reaction-pause/release"),
                     )
+                    if settled is not None:
+                        # Announced here (T-0895): the route below may refuse the request, and
+                        # a released card may have changed the board.
+                        await ctx.service.broadcast()
+                        await ctx.broadcast_map()
                     # Disconnect hand-over (RULES 65.10): due covers/returns settle here too,
                     # under the same lock and before the request (and its seq check) runs. The
                     # switch announces itself at its commit, so the flush below reaches
@@ -887,8 +982,6 @@ def create_app(
                         )
                     else:
                         response = await call_next(request)
-            # Broadcast dopiero po zwolnieniu locka (H10): nie trzymamy blokady przez wysyłkę.
-            await ctx.service.flush_broadcast()
             return response
         return await call_next(request)
 
@@ -1054,6 +1147,9 @@ def create_app(
             await ctx.manager.revalidate_if_stale()
         return response
 
+    # Last added = outermost: before every lock, login and route (T-0895).
+    app.add_middleware(_BodyLimit)
+
     @app.websocket("/ws")
     async def ws_state(websocket: WebSocket) -> None:
         # Gra sieciowa: token w ``?token=`` (przeglądarka nie ustawi nagłówka WebSocketu).
@@ -1099,8 +1195,9 @@ def create_app(
         manager = table_ctx.manager
         service = table_ctx.service
         limiter = presence.RateLimit()
-        # This seat has a pointer on the table: its disconnect must clear it (RULES.md 44.8).
-        announced = False
+        # The seat whose pointer this socket put on the table: its disconnect must clear it
+        # (RULES.md 44.8). Kept here, because a dropped client is no longer in the manager.
+        announced: str | None = None
         try:
             await manager.connect(
                 websocket, identity, token=token if identity.network else None, local=local
@@ -1143,7 +1240,7 @@ def create_app(
                     continue  # spectator, lobby member without a seat, local play
                 if not limiter.allow(time.monotonic(), free=message.pointer is None):
                     continue  # over the limit; "pointer": null always passes
-                announced = message.pointer is not None
+                announced = sender.player_id if message.pointer is not None else None
                 await manager.relay(websocket, message.payload(sender.player_id))
         except WebSocketDisconnect:
             pass
@@ -1154,19 +1251,13 @@ def create_app(
             with contextlib.suppress(Exception):
                 await websocket.close(code=TABLE_CLOSE_CODE)
         finally:
-            leaving = manager.identity_of(websocket)
             manager.disconnect(websocket)
             # The pointer clear goes FIRST: an error or a cancel in the takeover settle
             # below must never leave this player's hand on the other boards (44.8 "Leaving").
-            if (
-                announced
-                and leaving is not None
-                and leaving.player_id is not None
-                and not manager.has_player(leaving.player_id)
-            ):
+            if announced is not None and not manager.has_player(announced):
                 # A second live socket of the same seat (StrictMode remount/reconnect) keeps
                 # its own pointer (T-0834 item 9).
-                await manager.relay(websocket, presence.Presence(None).payload(leaving.player_id))
+                await manager.relay(websocket, presence.Presence(None).payload(announced))
             # Disconnect hand-over (RULES 65.10): the settle re-derives presence from the
             # manager (this socket already removed), so the last tab of a seat — and only
             # it — starts that seat's grace clock here.

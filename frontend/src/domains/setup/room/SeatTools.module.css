@@ -1,0 +1,33 @@
+.head {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.title {
+  flex: none;
+  margin: 0 auto 0 0;
+  font: 700 var(--text-title) / var(--lh-xs) var(--ds-font-display);
+  color: var(--ds-cta);
+}
+
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.hint {
+  margin: 0;
+  font-size: var(--text-meta);
+  line-height: var(--lh-xs);
+  color: var(--ds-ink-lo);
+}
+
+.error {
+  margin: 0;
+  font-size: var(--ds-fz-sm);
+  color: var(--ds-red-4);
+}

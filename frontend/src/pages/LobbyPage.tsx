@@ -14,7 +14,7 @@
  */
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
-import { Alert, Box, Button, Paper, Stack, Text, TextInput, Title } from "@/ds";
+import { Alert, Button, PageFrame, Text, TextInput } from "@/ds";
 import { getCurrentTableId, tableDestination } from "@/api/actorIdentity";
 import { useAccountMe, useLogout } from "@/domains/account/accountApi";
 import { AdminPanel } from "@/domains/account/AdminPanel";
@@ -29,15 +29,23 @@ import {
   useTables,
   type TableView,
 } from "@/domains/account/tablesApi";
+import styles from "./LobbyPage.module.css";
 
 /** How often the lobby re-checks the account session (expiry -> `/login`). */
 const SESSION_CHECK_MS = 30_000;
 
-function joinLabel(table: TableView): string {
-  if (table.state === "playing") return `Resume ${table.name}`;
-  if (table.state === "finished") return `Open ${table.name}`;
-  return `Join ${table.name}`;
+const STATE_LABEL: Record<string, string> = {
+  waiting: "Waiting",
+  playing: "Playing",
+  finished: "Finished",
+};
+
+function joinVerb(table: TableView): string {
+  if (table.state === "playing") return "Resume";
+  return table.state === "finished" ? "Open" : "Join";
 }
+
+const joinLabel = (table: TableView) => `${joinVerb(table)} ${table.name}`;
 
 export function LobbyPage() {
   const navigate = useNavigate();
@@ -73,6 +81,16 @@ export function LobbyPage() {
   const busy = useRef(false);
   const inviteInFlight = useRef(false);
   const chatInFlight = useRef(false);
+
+  // The newest message stays in view, unless the player has scrolled up to read older ones.
+  const chatList = useRef<HTMLUListElement>(null);
+  const chatAtEnd = useRef(true);
+  const lastMessage = chatQuery.data?.at(-1)?.seq;
+  useEffect(() => {
+    if (chatList.current && chatAtEnd.current) {
+      chatList.current.scrollTop = chatList.current.scrollHeight;
+    }
+  }, [lastMessage]);
 
   const refetchAccount = accountQuery.refetch;
   useEffect(() => {
@@ -171,254 +189,265 @@ export function LobbyPage() {
   const online = onlineQuery.data ?? [];
   const messages = chatQuery.data ?? [];
 
+  const loading = joinTable.isPending;
+
   return (
-    <Box component="main" maw={900} mx="auto" p="lg">
-      <Stack gap="lg">
-        <Stack gap="xs">
-          <Title order={1}>Lobby</Title>
-          <Text>
-            Signed in as {account.nick}
-          </Text>
-          <Box>
+    <PageFrame
+      scene
+      title="Lobby"
+      back={null}
+      actions={
+        <>
+          <span className={styles.signedIn}>Signed in as {account.nick}</span>
+          {account.admin ? (
             <Button
-              type="button"
               variant="default"
-              loading={logout.isPending}
-              disabled={logout.isPending}
-              onClick={() =>
-                logout.mutate(undefined, {
-                  onSuccess: () => navigate("/login", { replace: true }),
-                })
-              }
+              aria-expanded={adminOpen}
+              onClick={() => setAdminOpen((open) => !open)}
             >
-              Log out
-            </Button>{" "}
-            {account.admin ? (
-              <Button
-                type="button"
-                variant="default"
-                aria-expanded={adminOpen}
-                onClick={() => setAdminOpen((open) => !open)}
-              >
-                Admin
-              </Button>
-            ) : null}
-          </Box>
-        </Stack>
-
-        {account.admin && adminOpen ? (
-          <section aria-label="Admin">
-            <AdminPanel account={account} />
-          </section>
-        ) : null}
-
-        {currentTable ? (
-          <Paper>
-            <Stack gap="sm">
-              <Text>
-                You are at the table {currentTable.name} ({currentTable.state}).
-              </Text>
-              <Box>
-                <Button
-                  type="button"
-                  variant="primary"
-                  disabled={joinTable.isPending}
-                  // Joining is idempotent and its answer decides (member, spectator
-                  // after a kick, in-table lobby or game) - never a remembered token.
-                  onClick={() => enterTable(currentTable.table_id)}
-                >
-                  Return to current table
-                </Button>
-              </Box>
-            </Stack>
-          </Paper>
-        ) : null}
-
-        {notice ? <Alert role="status">{notice}</Alert> : null}
-
-        {actionError ? (
-          <Alert color="red" role="alert">
-            {actionError}
-          </Alert>
-        ) : null}
-
-        <Paper>
-          <Stack gap="sm">
-            <Title order={2}>Create a table</Title>
-            <form onSubmit={onCreate} noValidate>
-              <Stack gap="sm">
-                <TextInput
-                  label="Table name"
-                  aria-label="Table name"
-                  value={tableName}
-                  placeholder="Leave empty for the default name"
-                  onChange={(event) => setTableName(event.currentTarget.value)}
-                />
-                <Box aria-label="Table visibility">
-                  <Button
-                    type="button"
-                    variant={visibility === "public" ? "primary" : "default"}
-                    aria-pressed={visibility === "public"}
-                    onClick={() => setVisibility("public")}
-                  >
-                    Public table
-                  </Button>{" "}
-                  <Button
-                    type="button"
-                    variant={visibility === "private" ? "primary" : "default"}
-                    aria-pressed={visibility === "private"}
-                    onClick={() => setVisibility("private")}
-                  >
-                    Private table
-                  </Button>
-                </Box>
-                <Box>
-                  <Button
-                    type="submit"
-                    variant="primary"
-                    loading={createTable.isPending || joinTable.isPending}
-                    disabled={createTable.isPending || joinTable.isPending}
-                  >
-                    Create table
-                  </Button>
-                </Box>
-              </Stack>
-            </form>
-          </Stack>
-        </Paper>
-
-        <section aria-label="Tables">
-          <Title order={2}>Tables</Title>
-          {tablesQuery.isPending ? (
-            <Text role="status">Loading tables…</Text>
-          ) : tablesQuery.isError ? (
+              Admin
+            </Button>
+          ) : null}
+          <Button
+            variant="default"
+            loading={logout.isPending}
+            disabled={logout.isPending}
+            onClick={() =>
+              logout.mutate(undefined, {
+                onSuccess: () => navigate("/login", { replace: true }),
+              })
+            }
+          >
+            Log out
+          </Button>
+        </>
+      }
+    >
+      <div className={styles.page}>
+        <div className={styles.main}>
+          {notice ? <Alert role="status">{notice}</Alert> : null}
+          {actionError ? (
             <Alert color="red" role="alert">
-              Could not load the tables.{" "}
-              <Button
-                type="button"
-                variant="default"
-                size="sm"
-                onClick={() => void tablesQuery.refetch()}
-              >
-                Try again
-              </Button>
+              {actionError}
             </Alert>
-          ) : tables.length === 0 ? (
-            <Text>No tables yet. Create the first one above.</Text>
-          ) : (
-            <Stack gap="sm">
-              {tables.map((table) => {
-                const iHostIt =
-                  table.creator_account_id === account.id ||
-                  table.host_account_id === account.id;
-                return (
-                  <Paper key={table.table_id}>
-                    <Stack gap="xs">
-                      <Text>
-                        <strong>{table.name}</strong> · {table.visibility} · {table.state}
-                        {table.members.length > 0
-                          ? ` · ${table.members.map((member) => member.name).join(", ")}`
-                          : ""}
-                      </Text>
-                      <Box>
-                        <Button
-                          type="button"
-                          variant="default"
-                          loading={joinTable.isPending}
-                          disabled={joinTable.isPending || table.closing}
-                          onClick={() => enterTable(table.table_id)}
-                        >
-                          {joinLabel(table)}
-                        </Button>
-                      </Box>
+          ) : null}
+
+          {account.admin && adminOpen ? (
+            <section aria-label="Admin" className={styles.panel}>
+              <AdminPanel account={account} />
+            </section>
+          ) : null}
+
+          {currentTable ? (
+            <div className={styles.current}>
+              <p>
+                You are at the table {currentTable.name} ({currentTable.state}).
+              </p>
+              <Button
+                variant="primary"
+                size="lg"
+                disabled={loading}
+                // Joining is idempotent and its answer decides (member, spectator
+                // after a kick, in-table lobby or game) - never a remembered token.
+                onClick={() => enterTable(currentTable.table_id)}
+              >
+                Return to current table
+              </Button>
+            </div>
+          ) : null}
+
+          <section aria-label="Tables" className={`${styles.panel} ${styles.grow}`}>
+            <h2 className={styles.title}>Tables</h2>
+            {tablesQuery.isPending ? (
+              <p role="status">Loading tables…</p>
+            ) : tablesQuery.isError ? (
+              <Alert color="red" role="alert">
+                Could not load the tables.{" "}
+                <Button variant="default" size="sm" onClick={() => void tablesQuery.refetch()}>
+                  Try again
+                </Button>
+              </Alert>
+            ) : tables.length === 0 ? (
+              <div className={styles.empty}>
+                <p className={styles.emptyTitle}>No tables yet</p>
+                <p>Create the first one and invite your friends.</p>
+              </div>
+            ) : (
+              <ul className={styles.tables}>
+                {tables.map((table) => {
+                  const iHostIt =
+                    table.creator_account_id === account.id ||
+                    table.host_account_id === account.id;
+                  const seated = table.members.some((member) => member.account_id === account.id);
+                  const players = table.members.length;
+                  return (
+                    <li
+                      key={table.table_id}
+                      className={styles.table}
+                      data-state={table.closing ? "closing" : table.state}
+                      data-mine={iHostIt || seated || undefined}
+                    >
+                      <span className={styles.state}>
+                        {table.closing ? "Closing" : (STATE_LABEL[table.state] ?? table.state)}
+                      </span>
+                      <div className={styles.identity}>
+                        <h3 className={styles.name}>{table.name}</h3>
+                        <p className={styles.members}>
+                          {players > 0
+                            ? table.members.map((member) => member.name).join(", ")
+                            : "Nobody is seated yet"}
+                        </p>
+                      </div>
+                      <dl className={styles.facts}>
+                        <div>
+                          <dt>Players</dt>
+                          <dd>{players}</dd>
+                        </div>
+                        <div>
+                          <dt>Access</dt>
+                          <dd>{table.visibility === "private" ? "Private" : "Public"}</dd>
+                        </div>
+                      </dl>
+                      <span className={styles.mine}>
+                        {iHostIt ? "You host it" : seated ? "Your table" : ""}
+                      </span>
+                      <Button
+                        variant="default"
+                        loading={loading}
+                        disabled={loading || table.closing}
+                        aria-label={joinLabel(table)}
+                        onClick={() => enterTable(table.table_id)}
+                      >
+                        {joinVerb(table)}
+                      </Button>
                       {table.visibility === "private" && iHostIt ? (
-                        <form onSubmit={(event) => onInvite(event, table)} noValidate>
-                          <Stack gap="xs">
-                            <TextInput
-                              label={`Invite to ${table.name}`}
-                              aria-label={`Invite to ${table.name} by nick`}
-                              value={inviteeByTable[table.table_id] ?? ""}
-                              placeholder="Nick to invite"
-                              onChange={(event) => {
-                                const nick = event.currentTarget.value;
-                                setInviteeByTable((current) => ({
-                                  ...current,
-                                  [table.table_id]: nick,
-                                }));
-                              }}
-                            />
-                            <Box>
-                              <Button
-                                type="submit"
-                                variant="default"
-                                loading={inviteToTable.isPending}
-                                disabled={inviteToTable.isPending}
-                              >
-                                Invite to {table.name}
-                              </Button>
-                            </Box>
-                          </Stack>
+                        <form
+                          className={styles.invite}
+                          onSubmit={(event) => onInvite(event, table)}
+                          noValidate
+                        >
+                          <TextInput
+                            aria-label={`Invite to ${table.name} by nick`}
+                            value={inviteeByTable[table.table_id] ?? ""}
+                            placeholder="Nick to invite"
+                            onChange={(event) => {
+                              const nick = event.currentTarget.value;
+                              setInviteeByTable((current) => ({
+                                ...current,
+                                [table.table_id]: nick,
+                              }));
+                            }}
+                          />
+                          <Button
+                            type="submit"
+                            variant="default"
+                            aria-label={`Invite to ${table.name}`}
+                            loading={inviteToTable.isPending}
+                            disabled={inviteToTable.isPending}
+                          >
+                            Invite
+                          </Button>
                         </form>
                       ) : null}
-                    </Stack>
-                  </Paper>
-                );
-              })}
-            </Stack>
-          )}
-        </section>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
 
-        <HistoryPanel />
+          <div className={styles.panel}>
+            <HistoryPanel />
+          </div>
+        </div>
 
-        <section aria-label="Players online">
-          <Title order={2}>Players online</Title>
-          {online.length === 0 ? (
-            <Text>No one else is online right now.</Text>
-          ) : (
-            <ul>
-              {online.map((entry) => (
-                <li key={entry.account_id}>{entry.nick}</li>
+        <div className={styles.side}>
+          <form className={styles.panel} onSubmit={onCreate} noValidate>
+            <h2 className={styles.title}>Create a table</h2>
+            <TextInput
+              label="Table name"
+              aria-label="Table name"
+              value={tableName}
+              placeholder="Leave empty for the default name"
+              onChange={(event) => setTableName(event.currentTarget.value)}
+            />
+            <div className={styles.access} role="group" aria-label="Table visibility">
+              {(["public", "private"] as const).map((access) => (
+                <button
+                  key={access}
+                  type="button"
+                  aria-pressed={visibility === access}
+                  onClick={() => setVisibility(access)}
+                >
+                  {access === "public" ? "Public table" : "Private table"}
+                </button>
               ))}
-            </ul>
-          )}
-        </section>
+            </div>
+            <Button
+              type="submit"
+              // At a table the one step forward is the way back to it.
+              variant={currentTable ? "default" : "primary"}
+              size="lg"
+              loading={createTable.isPending || loading}
+              disabled={createTable.isPending || loading}
+            >
+              Create table
+            </Button>
+          </form>
 
-        <section aria-label="Lobby chat">
-          <Title order={2}>Lobby chat</Title>
-          {messages.length === 0 ? (
-            <Text>No messages yet.</Text>
-          ) : (
-            <ul>
-              {messages.map((message) => (
-                <li key={message.seq}>
-                  {message.sender}: {message.text}
-                </li>
-              ))}
-            </ul>
-          )}
-          <form onSubmit={onSendChat} noValidate>
-            <Stack gap="sm">
+          <section aria-label="Players online" className={styles.panel}>
+            <h2 className={styles.title}>Players online</h2>
+            {online.length === 0 ? (
+              <p>No one else is online right now.</p>
+            ) : (
+              <ul className={styles.online}>
+                {online.map((entry) => (
+                  <li key={entry.account_id}>{entry.nick}</li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <section aria-label="Lobby chat" className={`${styles.panel} ${styles.chat}`}>
+            <h2 className={styles.title}>Lobby chat</h2>
+            {messages.length === 0 ? (
+              <p className={styles.messages}>No messages yet.</p>
+            ) : (
+              <ul
+                className={styles.messages}
+                ref={chatList}
+                onScroll={({ currentTarget: list }) => {
+                  chatAtEnd.current = list.scrollHeight - list.scrollTop - list.clientHeight < 24;
+                }}
+              >
+                {messages.map((message) => (
+                  <li key={message.seq}>
+                    {message.sender}: {message.text}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <form className={styles.send} onSubmit={onSendChat} noValidate>
               <TextInput
-                label="Message"
                 aria-label="Lobby chat message"
+                placeholder="Message everyone in the lobby…"
                 value={chatText}
                 onChange={(event) => setChatText(event.currentTarget.value)}
               />
-              <Box>
-                <Button
-                  type="submit"
-                  variant="primary"
-                  loading={sendChat.isPending}
-                  disabled={sendChat.isPending || chatText.trim() === ""}
-                >
-                  Send message
-                </Button>
-              </Box>
-            </Stack>
-          </form>
-        </section>
-      </Stack>
-    </Box>
+              <Button
+                type="submit"
+                variant="default"
+                aria-label="Send message"
+                loading={sendChat.isPending}
+                disabled={sendChat.isPending || chatText.trim() === ""}
+              >
+                Send
+              </Button>
+            </form>
+          </section>
+        </div>
+      </div>
+    </PageFrame>
   );
 }
 

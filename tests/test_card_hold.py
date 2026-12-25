@@ -1795,6 +1795,27 @@ def test_rider_outcome_names_strategy_law_objective_and_upgrade(
 
 
 @pytest.mark.usefixtures("_demo_grid")
+def test_saved_held_play_params_still_resolve_after_load(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0915: the held card's params survive a save/load and still drive its resolution."""
+    planet = next(
+        pid
+        for pid in sorted(registry.planets)
+        if exploration.planet_traits(registry, pid) == ["hazardous"]
+    )
+    state = _state(["plague"], ["sabo1"])
+    state.rng_seed = 7
+    state.systems["101"].planet_owners = {planet: "p2"}
+    state.systems["101"].planet_units = {planet: {"p2": {"infantry": 12}}}
+    held = _play(state, registry, "plague", params={"planet": planet})
+    loaded = GameState.model_validate_json(held.model_dump_json())
+    assert loaded.held_play is not None and loaded.held_play.params == {"planet": planet}
+    released = card_hold.release(loaded, registry, "p1", now=NOW + WINDOW)
+    assert released.held_play is None
+    assert released.table_roll is not None and released.table_roll["kind"] == "plague"
+
+
 def test_payment_counts_every_trade_goods_key_and_a_planet_once(
     registry: StaticDataRegistry, monkeypatch: pytest.MonkeyPatch
 ) -> None:

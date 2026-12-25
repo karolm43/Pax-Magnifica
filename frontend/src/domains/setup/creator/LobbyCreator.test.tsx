@@ -365,6 +365,18 @@ describe("LobbyCreator (create)", () => {
     expect(submitted(onSubmit).mapString).toBe("");
   });
 
+  it("after Milty and back the map plate says what the lobby gets", async () => {
+    const onSubmit = renderCreator();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("radio", { name: "Random map" }));
+    const types = within(screen.getByRole("radiogroup", { name: "Lobby type" }));
+    await user.click(types.getByRole("radio", { name: "Milty" }));
+    await user.click(types.getByRole("radio", { name: "Random" }));
+    expect(screen.getByRole("radio", { name: "Default map" })).toBeChecked();
+    await user.click(screen.getByRole("button", { name: "Open lobby" }));
+    expect(submitted(onSubmit).mapString).toBe("");
+  });
+
   it("faction mode Random hides the pool and draw-two; choose shows them", async () => {
     const onSubmit = renderCreator();
     const user = userEvent.setup();

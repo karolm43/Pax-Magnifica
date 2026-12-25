@@ -265,10 +265,11 @@ def list_reports(root: Path) -> list[BugReportSummary]:
 
 
 def state_save(folder: Path) -> Path:
-    """Path to a normal save of the report's state (what ``load_state_file`` reads).
+    """Path to a normal save of the report's state (what ``AppContext.load_copy`` opens).
 
     ``state.json`` is the snapshot a human reads; the save is built from it on the FIRST load
-    and kept next to it (``state.db``), so a later load is a plain ``load_state_file``.
+    and kept next to it (``state.db``), so a later load only copies it;
+    nobody plays in this file itself.
 
     Raises:
         FileNotFoundError: the report has no ``state.json``.

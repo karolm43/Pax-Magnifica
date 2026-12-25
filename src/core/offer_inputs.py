@@ -974,15 +974,30 @@ def payment_planets(
     return item
 
 
+def blocked_payment(value_kind: str, cost: int) -> Input:
+    """A required payment field with no options when the cost cannot be paid at all.
+
+    ``has_legal_answer`` is then false, so the ACTION / card is not offered instead of being
+    offered and refused when played.
+    """
+    return multi("planets", f"Planets to exhaust ({cost} {value_kind} needed)", [], 1, 1)
+
+
 def as_payment(
     item: Input, ready: Mapping[str, int], value_kind: str, cost: int,
     trade_goods_key: str = "trade_goods", *, trade_good_value: int,
+    payer: str | None = None, payer_key: str | None = None,
 ) -> Input:
     """Oznacza istniejące wejście „planety do wyczerpania” jako płatność (jak ``payment_planets``).
 
     ``ready`` = wartości gotowych planet (``payment.ready_planet_values``); opcje dostają
     ``planet_meta``, a wejście pole ``payment`` — UI pokazuje widżet płatności z paskiem.
+
+    ``payer`` / ``payer_key`` name the chosen answer's player when the form first asks which
+    player pays (Titan Prototype): the commodities toggle and its limit follow that answer.
     """
+    if (payer is None) != (payer_key is None):
+        raise ValueError("A payment marker's payer and payer_key are set together.")
     for opt in item.get("options", []):
         value = ready.get(str(opt.get("value")))
         if value is not None:
@@ -992,4 +1007,7 @@ def as_payment(
         "cost": cost, "valueKind": value_kind, "tradeGoods": trade_goods_key,
         "tradeGoodValue": trade_good_value,
     }
+    if payer is not None and payer_key is not None:
+        item["payment"]["payer"] = payer
+        item["payment"]["payerKey"] = payer_key
     return item

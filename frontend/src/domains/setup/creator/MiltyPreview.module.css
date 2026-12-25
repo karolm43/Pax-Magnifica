@@ -1,7 +1,6 @@
 .frame {
   position: absolute;
   inset: 0;
-  --pg-max: 1560px;
 }
 .back { border: none; font-size: var(--ds-fz-sm); cursor: pointer; }
 .back::before { content: "← "; }
@@ -33,10 +32,9 @@
   align-items: center;
   gap: var(--ds-space-sm);
   padding: var(--ds-space-md);
-  background: var(--pg-panel);
+  background: color-mix(in srgb, var(--ds-deck) 88%, transparent);
   border: 1px solid var(--ds-h14);
   border-radius: var(--ds-radius-lg);
-  box-shadow: var(--ds-bevel);
 }
 .sectionTitle {
   margin: 0;
