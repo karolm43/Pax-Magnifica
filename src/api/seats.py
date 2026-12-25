@@ -197,6 +197,9 @@ class SeatRegistry:
         self._explicit_network = network
         self.public = public
         self._explicit_host_token = host_token
+        self.host_account_id: int | None = None
+        """Account that hosts this table; ``None`` = LAN / local host, or nobody. Never saved here:
+        the accounts DB knows it, and an older save must not bring a former host back."""
         self.load(saved, game_in_progress=game_in_progress)
 
     @property
@@ -484,6 +487,14 @@ class SeatRegistry:
         with self._lock:
             return self.host_home is not None or bool(self._seat_tokens)
 
+    @property
+    def shared(self) -> bool:
+        """Other people play or watch here. "Solo vs bots" opens a lobby too, but only the host
+        sits in it; a public server always counts."""
+        with self._lock:
+            others = self._members or self._spectators or self._seat_tokens
+            return self.public or (self.network and bool(others))
+
     @_locked
     def members(self) -> list[Member]:
         return list(self._members.values())
@@ -506,6 +517,39 @@ class SeatRegistry:
             (w for w in self._spectators.values() if w.account_id == account_id),
             None,
         )
+
+    def _host_member(self) -> Member | None:
+        """The table host's own member entry: the person behind ``"host"`` in the draft."""
+        if self.host_account_id is None:
+            return None
+        return next(
+            (m for m in self._members.values() if m.account_id == self.host_account_id), None
+        )
+
+    @_locked
+    def set_host_account(self, account_id: int | None) -> None:
+        """The account that hosts this table (T-0884): its member IS the draft's ``"host"``.
+
+        A new host who already picked a seat keeps it and the seat of the previous host is
+        freed; one without a seat takes it over. ``None`` = the host left without a successor.
+        """
+        previous = self.host_account_id
+        if previous == account_id:
+            return
+        self.host_account_id = account_id
+        member = self._host_member()
+        if self._draft is not None:
+            owners: list[str | None] = self._draft["owners"]
+            own = member.member_id if member is not None and member.member_id in owners else None
+            if "host" in owners and (own is not None or previous is not None):
+                old = owners.index("host")
+                self._draft["slots"][old]["name"] = ""  # not the previous host's any more
+                if own is not None:
+                    owners[old] = None
+            if own is not None:
+                owners[owners.index(own)] = "host"
+        self._reseat_draft()
+        self._save()
 
     @_locked
     def kick_account(self, account_id: int) -> bool:
@@ -712,7 +756,7 @@ class SeatRegistry:
         version = int(self._draft.get("version", 0)) if self._draft else 0
         # The stored draft travels along so a PUT cannot change a fixed field (T-0533).
         draft = lobby_draft.new_draft(raw, version, self._draft)
-        lobby_draft.normalize_owners(draft, self._member_names())
+        self._normalize_owners(draft)
         self._draft = draft
         self._save()
 
@@ -724,7 +768,7 @@ class SeatRegistry:
             raise ValueError("The host has not set up the game yet.")
         who = "host" if identity.host else (identity.member_id or "")
         draft = lobby_draft.apply_patch(self._draft, who, identity.host, patch)
-        lobby_draft.normalize_owners(draft, self._member_names())
+        self._normalize_owners(draft)
         self._draft = draft
         self._save()
 
@@ -742,15 +786,23 @@ class SeatRegistry:
         """Start gry z lobby: właściciel slotu ``i`` siada jako gracz ``p{i+1}``."""
         if self._draft is None:
             return
+        self._reseat_draft()  # an older save may hold two seats for the host
         owners: list[str | None] = self._draft["owners"]
         self.bind({f"p{i + 1}": who for i, who in enumerate(owners) if who})
 
     def _member_names(self) -> dict[str, str]:
         return {m.member_id: m.name for m in self._members.values()}
 
+    def _normalize_owners(self, draft: Draft) -> None:
+        """One person, one seat: the table host sits as ``"host"``, never as a guest too."""
+        names = self._member_names()
+        host = self._host_member()
+        host_name = names.pop(host.member_id) if host is not None else None
+        lobby_draft.normalize_owners(draft, names, host_name)
+
     def _reseat_draft(self) -> None:
         if self._draft is not None:
-            lobby_draft.normalize_owners(self._draft, self._member_names())
+            self._normalize_owners(self._draft)
             self._draft["version"] = int(self._draft.get("version", 0)) + 1
 
     @_locked
@@ -759,11 +811,21 @@ class SeatRegistry:
 
         Członek dostaje miejsce pod SWOIM tokenem (nie musi niczego klikać); ``host`` siada
         jako ten gracz. Raises: ``ValueError`` dla nieznanego członka.
+
+        At a table with accounts the host's own token takes the ``host`` seat, and one account
+        gets one seat (``ValueError`` otherwise).
         """
+        host = self._host_member()
+        holders = [host if w == "host" else self._members.get(w) for w in assignments.values()]
+        linked = [m.account_id for m in holders if m is not None and m.account_id is not None]
+        if len(linked) != len(set(linked)):
+            raise ValueError("One account can only take one seat.")
         for player_id, who in assignments.items():
             if who == "host":
                 self.host_seat = player_id
                 self.host_home = player_id  # „moje miejsce" — powrót z trybu testowego
+                if host is not None:
+                    self._seat_tokens[player_id] = host.token
                 continue
             member = self._members.get(who)
             if member is None:

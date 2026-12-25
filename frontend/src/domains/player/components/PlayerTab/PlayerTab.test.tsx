@@ -1,8 +1,8 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlayerData } from "@/entities/data/types";
 import { PlayerTab } from "./PlayerTab";
 
@@ -98,18 +98,77 @@ vi.mock("@/api/useBoardEditor", async (original) => ({
 }));
 vi.mock("@/domains/chat/FactionVoice", () => ({ FactionVoice: () => null }));
 
-const show = () =>
-  render(
-    <QueryClientProvider client={new QueryClient()}>
-      <MemoryRouter>
-        <PlayerTab />
-      </MemoryRouter>
-    </QueryClientProvider>,
-  );
+const page = () => (
+  <QueryClientProvider client={new QueryClient()}>
+    <MemoryRouter>
+      <PlayerTab />
+    </MemoryRouter>
+  </QueryClientProvider>
+);
+const show = () => render(page());
 
 /** True when `a` comes before `b` in the document. */
 const before = (a: HTMLElement, b: HTMLElement) =>
   Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+describe("PlayerTab: the boards are ready before they are looked at", () => {
+  // Factions no other test here shows, so nothing is loaded by accident.
+  const HACAN = seat({ discordId: "p3", color: "green", faction: "hacan", displayName: "Hacan" });
+  const LOST = seat({ discordId: "p4", color: "black", faction: "test_lost", displayName: "Lost" });
+  const asked: string[] = [];
+  /** Every picture has answered (they answer in microtasks). */
+  const settled = () => act(() => new Promise((resolve) => setTimeout(resolve)));
+
+  beforeEach(() => {
+    asked.length = 0;
+    GAME.playerData = [SOL, HACAN, LOST];
+    vi.stubGlobal(
+      "Image",
+      class {
+        naturalWidth = 600;
+        naturalHeight = 800;
+        onload?: () => void;
+        onerror?: () => void;
+        set src(url: string) {
+          asked.push(url);
+          queueMicrotask(() => (url.includes("test_lost") ? this.onerror?.() : this.onload?.()));
+        }
+      },
+    );
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+  });
+
+  afterEach(() => {
+    GAME.playerData = [SOL, NEKRO];
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("asks for every seat's portrait when it opens and shows it on the first render after a change", async () => {
+    show();
+    await settled();
+    expect(asked).toEqual(
+      expect.arrayContaining(["/faction_portraits/sol.png", "/faction_portraits/hacan.png"]),
+    );
+    // Synchronous on purpose: nothing may load between the click and the look.
+    fireEvent.click(screen.getByRole("button", { name: "Show Hacan" }));
+    const sheet = within(screen.getByRole("region", { name: /Hacan.*faction sheet$/ }));
+    const pictures = sheet
+      .getAllByRole("presentation", { hidden: true })
+      .map((img) => img.getAttribute("src"));
+    expect(pictures).toContain("/faction_portraits/hacan.png");
+  });
+
+  it("does not ask for a missing portrait again on fresh game data", async () => {
+    const { rerender } = show();
+    await settled();
+    const once = asked.length;
+    GAME.playerData = [...GAME.playerData];
+    rerender(page());
+    await settled();
+    expect(asked).toHaveLength(once);
+  });
+});
 
 describe("PlayerTab", () => {
   beforeEach(() => usePlayerHand.mockClear());

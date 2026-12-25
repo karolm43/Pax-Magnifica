@@ -540,6 +540,12 @@ class TableRegistry:
             if host_account_id is not None:
                 self.set_table_host(table_id, int(host_account_id))
             self.set_table_visibility(table_id, record.visibility)
+            try:
+                # The accounts DB knows the host; a save from before T-0884 does not, and
+                # its waiting room still holds two seats for them.
+                reopened_ctx.seats.set_host_account(host_account_id)
+            except Exception:  # noqa: BLE001 - a damaged draft must not stop the server
+                log.exception("Could not give table %r its host's seat", table_id)
             # Finished before a restart could write it down (or before T-0841 existed).
             self._record_finished(table_id, reopened_ctx)
             reopened.append(table_id)

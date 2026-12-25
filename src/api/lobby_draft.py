@@ -758,11 +758,14 @@ def _swap_players(draft: Draft, pair: Any) -> None:
             offers[str(j)] = first
 
 
-def normalize_owners(draft: Draft, members: dict[str, str]) -> None:
+def normalize_owners(
+    draft: Draft, members: dict[str, str], host_name: str | None = None
+) -> None:
     """Porządkuje właścicieli (w miejscu): host na 1. wolnym, goście na wolnych slotach-ludziach.
 
     ``members`` = ``{member_id: imię}``. Właściciele spoza lobby są zdejmowani; gość bez
     slotu dostaje pierwsze wolne miejsce człowieka (z jego imieniem). Brak miejsc — czeka.
+    ``host_name`` = the host's account at a table; it names the host's slot while that is empty.
     """
     slots: list[Draft] = draft["slots"]
     owners: list[str | None] = draft["owners"]
@@ -772,6 +775,9 @@ def normalize_owners(draft: Draft, members: dict[str, str]) -> None:
             slots[i]["name"] = ""  # a left or kicked guest does not stay on the card
     if "host" not in owners and owners and owners[0] is None:
         owners[0] = "host"
+    if host_name and "host" in owners:
+        host_slot = slots[owners.index("host")]
+        host_slot["name"] = host_slot.get("name") or host_name
     for member_id, name in members.items():
         if member_id in owners:
             continue
