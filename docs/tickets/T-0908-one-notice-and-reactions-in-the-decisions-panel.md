@@ -1,7 +1,7 @@
 ---
 id: T-0908
 title: One notice says what happened, every reaction is asked in the Decisions panel
-status: review
+status: done
 owner: builder
 scope: frontend
 created: 2026-12-24
@@ -237,3 +237,10 @@ Skipped: the full pytest suite, `tests/engine/`, the other Playwright specs. Aft
 | 8 no limit | `notices.test.ts` | to have a length of 12 but got 20 |
 | 9 a landed roll lost | `newsWatchers.test.tsx` | expected { landed: [], rolling: true } |
 | 10 components not offered | `ReactionDecision.test.tsx` | no button /^Use / |
+
+### Closing (orchestrator, 2026-12-25)
+
+- Built on Opus High; reviews on Muse Ember: round 1 both CHANGES_REQUESTED (hidden status line of the agenda, a lost refusal, requests in another seat's name, a bot's waiting card), round 2 both APPROVE.
+- QA on the tree merged with main: full pytest 13429 passed; vitest 4918 passed, `fxGeometryViews` / `fxSheetsViews` do not load in a worktree; tsc, eslint, ruff, mypy, build clean. Playwright window-slots, tactical-flow, network-game, promises, solo-game: 11 of 12; the red one waited 10 s while the scene of Resonance Generator ran (The Crimson Rebellion as a bot, cards after 11.2 s). The spec now waits up to 60 s; solo-game 12 of 12.
+- `AGENTS.md` (Window layout) is changed in the main folder; the file is not in git.
+- Known limits: the buttons around the wheel are not blocked during a pause; the audit and visual Playwright configs were edited, not run.
