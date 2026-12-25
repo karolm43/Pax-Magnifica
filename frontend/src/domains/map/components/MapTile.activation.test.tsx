@@ -1,14 +1,17 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { PlayerData } from "@/entities/data/types";
 import type { Tile } from "@/entities/game/types";
 import { useAppStore } from "@/state/appStore";
 import { ActivationConfirm } from "./ActivationConfirm";
 import { MapTile } from "./MapTile";
+import { TacticPool } from "./TacticPool";
 
 const mocks = vi.hoisted(() => ({
   gameState: {} as Record<string, unknown>,
   gameData: {} as Record<string, unknown>,
   player: {} as Record<string, unknown>,
+  spectator: false,
   activateSystem: vi.fn<(position: string) => Promise<void>>(),
 }));
 
@@ -32,6 +35,7 @@ vi.mock("@/state/useGameContext", () => ({
   }),
 }));
 vi.mock("@/hooks/useViewerSeat", () => ({ useViewerSeat: () => mocks.player }));
+vi.mock("@/domains/network/useIsSpectator", () => ({ useIsSpectator: () => mocks.spectator }));
 vi.mock("@/domains/game-shell/components/TurnControls/useDeskPlayer", () => ({
   useDeskPlayer: () => mocks.player,
 }));
@@ -81,6 +85,7 @@ const askedHighlight = () => document.querySelector("svg[data-asked]");
 
 describe("MapTile activation menu", () => {
   beforeEach(() => {
+    mocks.spectator = false;
     mocks.gameState = { phase: "action", activeTurnPlayer: "red", activeSystem: null };
     mocks.player = { faction: "sol", color: "red", active: true, passed: false, tacticalCC: 3 };
     mocks.gameData = {
@@ -143,6 +148,26 @@ describe("MapTile activation menu", () => {
     expect(mocks.activateSystem).toHaveBeenCalledExactlyOnceWith("NE3c");
     expect(activationMenu()).toBeNull();
     expect(askedHighlight()).toBeNull();
+  });
+
+  // T-0932: the board of a spectator is turned to a player's seat, here the one whose turn it is.
+  it("a spectator gets System details only, and no token to drag, on that player's turn", () => {
+    mocks.spectator = true;
+    renderTile(tile());
+    clickTile();
+    expect(activationMenu()).toBeNull();
+    expect(screen.getAllByRole("menuitem").map((row) => row.textContent)).toEqual(["System details"]);
+    expect(askedHighlight()).toBeNull();
+
+    const pool = (
+      <TacticPool player={mocks.player as unknown as PlayerData} faction="sol" colorAlias="red" />
+    );
+    const { unmount } = render(pool);
+    expect(screen.queryByTitle("Drag onto a system to activate it")).toBeNull();
+    unmount();
+    mocks.spectator = false;
+    render(pool);
+    expect(screen.getByTitle("Drag onto a system to activate it")).toBeInTheDocument();
   });
 
   it.each([

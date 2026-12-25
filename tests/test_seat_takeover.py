@@ -28,6 +28,7 @@ from src.core.event_store import EventStore
 from src.core.game_state import (
     ControlType,
     GameState,
+    HeldPlay,
     Phase,
     PlayerState,
     ReactionPause,
@@ -516,10 +517,10 @@ def _changed_count(socket: _StubSocket) -> int:
     return sum(1 for m in socket.sent if isinstance(m, dict) and m.get("type") == "changed")
 
 
-async def _stub_connect(ctx: AppContext, pid: str) -> _StubSocket:
+async def _stub_connect(ctx: AppContext, pid: str, token: str = "stub") -> _StubSocket:
     socket = _StubSocket()
     await ctx.manager.connect(
-        cast(Any, socket), Identity(network=True, player_id=pid), token="stub", local=False
+        cast(Any, socket), Identity(network=True, player_id=pid), token=token, local=False
     )
     return socket
 
@@ -1009,9 +1010,11 @@ def test_returned_person_answers_open_window_over_real_socket(
                 _close_ws(sock)
 
 
-def test_kicked_uncovered_seat_is_never_covered(
-    registry: StaticDataRegistry, clock: list[float]
+@pytest.mark.parametrize("tab", ["closed", "still open"])
+def test_removed_seat_is_covered_after_the_grace_and_the_old_link_stays_dead(
+    registry: StaticDataRegistry, clock: list[float], tab: str
 ) -> None:
+    """RULES 65.10 (T-0932): the seat of a removed player like the seat of a disconnected one."""
     app, ctx = _lobby_client(registry, clock)
     with TestClient(app) as ws_client:
         joined = ws_client.post("/lobby/join", json={"name": "Gone"}, headers=REMOTE)
@@ -1019,16 +1022,153 @@ def test_kicked_uncovered_seat_is_never_covered(
         member = joined.json()
         ctx.seats.bind({"p2": member["member_id"]})
         tokens = _seats(ws_client)
-        _p1, p1_sock = _connect_ws(ws_client, tokens["p1"])
-        kicked = ws_client.post(
-            f"/lobby/kick/{member['member_id']}", headers={SEAT_TOKEN_HEADER: HOST}
+        p1, _p1_sock = _connect_ws(ws_client, tokens["p1"])
+        back = None
+        try:
+            kicked = ws_client.post(
+                f"/lobby/kick/{member['member_id']}", headers={SEAT_TOKEN_HEADER: HOST}
+            )
+            assert kicked.status_code == 200, kicked.text
+            if tab == "still open":  # a socket that slipped in beside the kick
+                asyncio.run(_stub_connect(ctx, "p2"))
+                assert "p2" in ctx.manager.player_ids()
+            _settle_trigger(ws_client)  # god-mode patch: recreates no tokens
+            clock[0] = BASE + 119
+            _settle_trigger(ws_client)
+            assert not _covered(ctx, "p2")
+            clock[0] = BASE + 120
+            _settle_trigger(ws_client)
+            assert _covered(ctx, "p2")
+            feed = [entry for *_rest, entry in ctx.service.activity_feed() if entry is not None]
+            assert ("seat_covered_by_bot", "p2") in [(e.action, e.actor_id) for e in feed]
+
+            _settle_trigger(ws_client)
+            assert _covered(ctx, "p2")  # neither the open tab ...
+            with pytest.raises(WebSocketDisconnect):  # ... nor the old link takes it back
+                with ws_client.websocket_connect(
+                    f"/ws?token={member['token']}", headers=REMOTE
+                ) as old:
+                    old.receive_json()
+            assert _covered(ctx, "p2")
+
+            back, _back_sock = _connect_ws(ws_client, _seats(ws_client)["p2"])
+            assert not _covered(ctx, "p2")  # a new link from the host: a person's seat again
+        finally:
+            for socket in (p1, back):
+                if socket is not None:
+                    _close_ws(socket)
+
+
+def test_bot_finishes_the_open_decision_and_window_of_a_removed_player(
+    registry: StaticDataRegistry,
+) -> None:
+    """The person is removed with their home setup undone and, later, a Sabotage window open."""
+    clock = [BASE]
+
+    async def scenario() -> None:
+        app, ctx = _runner_ctx(registry, clock, GameState())
+        runner = cast(BotRunner, app.state.bot_runner)
+        people = [{"faction_id": f, "control_type": "HUMAN"} for f in ("sol", "hacan", "letnev")]
+        status, raw = await asgi_post(app, "/game/new", {"players": people}, {})
+        assert status == 200, raw
+        ctx.bind_current_context()
+        gone = {pid: ctx.seats.join(pid) for pid in ("p2", "p3")}
+        ctx.seats.bind({pid: member.member_id for pid, member in gone.items()})
+        ctx.seats.set_host_seat("p1")
+        await _stub_connect(ctx, "p1", ctx.seats.seat_tokens(["p1", "p2", "p3"])["p1"])
+        await _stub_connect(ctx, "p3", gone["p3"].token)
+
+        ctx.seats.remove(gone["p2"].member_id)
+        await ctx.seat_takeover.settle_async(ctx)
+        setup = ctx.service.current_state().setup
+        assert setup is not None and "p2" not in setup.home_ready  # the open decision
+        clock[0] = BASE + 120
+        assert await _steps_until_move(runner)
+        for _ in range(20):
+            await runner.step()
+        state = ctx.service.current_state()
+        assert _covered(ctx, "p2") and state.setup is not None
+        assert "p2" in state.setup.home_ready
+        assert not {"p1", "p3"} & set(state.setup.home_ready)  # nobody else's decision
+
+        # p3 is removed too, and a window that asks them is still open when the bot comes.
+        ctx.seats.remove(gone["p3"].member_id)
+        await ctx.seat_takeover.settle_async(ctx)
+        clock[0] = BASE + 239
+        staged = ctx.service.current_state().clone()
+        staged.setup, staged.phase, staged.active_player_id = None, Phase.ACTION, "p1"
+        deck = staged.decks.action_card_deck
+        deck.remove("spy")  # it lies on the table now, and p2 has the card it takes
+        staged.players["p2"].private.action_cards.append(deck.pop())
+        staged.held_play = HeldPlay(
+            player_id="p1",
+            card_id="spy",
+            params={"player": "p2"},
+            opened_at=clock[0],
+            eligible=["p3"],
+            closes_after=15.0,
         )
-        assert kicked.status_code == 200, kicked.text
+        ctx.service.replace_state(staged, label="initial")
+        clock[0] = BASE + 240
+        await ctx.seat_takeover.settle_async(ctx)
+        held = ctx.service.current_state().held_play
+        assert _covered(ctx, "p3") and held is not None
+        assert (held.eligible, held.answered) == (["p3"], [])  # the cover itself answers nothing
+        assert await _steps_until_move(runner, tries=5)
+        held = ctx.service.current_state().held_play
+        assert held is None or "p3" in held.answered
+
+    asyncio.run(scenario())
+
+
+def test_host_in_test_mode_keeps_their_own_seat(
+    registry: StaticDataRegistry, clock: list[float]
+) -> None:
+    """LAN, "Test: play for everyone": the host is there, a bot must not play their seat."""
+    app, ctx = _lobby_client(registry, clock)
+    with TestClient(app) as ws_client:
+        member = ws_client.post("/lobby/join", json={"name": "Guest"}, headers=REMOTE).json()
+        ctx.seats.bind({"p1": "host", "p2": member["member_id"]})
+        guest, _sock = _connect_ws(ws_client, member["token"])
+        host = ws_client.websocket_connect("/ws")
+        host.__enter__().receive_json()
+        try:
+            res = ws_client.post("/network/host-seat", json={"player_id": None})
+            assert res.status_code == 200, res.text
+            for now in (0, 500):
+                clock[0] = BASE + now
+                assert ws_client.post("/god-mode/patch", json={"rng_seed": 7}).status_code == 200
+            assert not _covered(ctx, "p1")
+            assert _covered(ctx, "p3")  # a person's seat nobody has taken
+            _close_ws(host)
+            for now in (500, 620):  # the host is gone: the seat like anybody's
+                clock[0] = BASE + now
+                assert ws_client.post("/god-mode/patch", json={"rng_seed": 7}).status_code == 200
+            assert _covered(ctx, "p1")
+        finally:
+            with contextlib.suppress(Exception):
+                _close_ws(host)
+            _close_ws(guest)
+
+
+def test_removed_seat_waits_while_nobody_is_connected(
+    registry: StaticDataRegistry, clock: list[float]
+) -> None:
+    """The last person is removed: their open tab is nobody, so the whole game stands still."""
+    app, ctx = _lobby_client(registry, clock)
+    with TestClient(app) as ws_client:
+        member = ws_client.post("/lobby/join", json={"name": "Gone"}, headers=REMOTE).json()
+        ctx.seats.bind({"p2": member["member_id"]})
+        _seats(ws_client)
+        ctx.seats.kick(member["member_id"])
+        asyncio.run(ctx.manager.revalidate_if_stale())
+        asyncio.run(_stub_connect(ctx, "p2"))
+        _settle_trigger(ws_client)
         clock[0] = BASE + 500
-        _settle_trigger(ws_client)  # god-mode patch: recreates no tokens
+        _settle_trigger(ws_client)
         assert not _covered(ctx, "p2")
-        assert ctx.seat_takeover.disconnected_at("p2") is None
-        _close_ws(p1_sock)
+        assert ctx.seat_takeover.frozen
+        assert ctx.seat_takeover.bot_must_wait(ctx, ctx.service.current_state())
 
 
 def test_freeze_refusal_stops_at_first_candidate_and_never_sticks(

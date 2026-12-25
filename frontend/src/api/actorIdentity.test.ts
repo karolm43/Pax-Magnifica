@@ -13,6 +13,7 @@ import {
   getCurrentTableId,
   getSeatToken,
   installActorIdentity,
+  UNAUTHORIZED_EVENT,
   readActingSeat,
   readCurrentTableId,
   readSeatToken,
@@ -405,6 +406,17 @@ describe("unknown table recovery", () => {
     setCurrentTableId(null);
     clearSeatToken("dead1");
     sessionStorage.clear();
+  });
+
+  it("a refused seat (401) is announced, but not by /network/me itself (T-0932)", async () => {
+    installWith(() => Promise.resolve(new Response("{}", { status: 401 })));
+    const announced = vi.fn();
+    window.addEventListener(UNAUTHORIZED_EVENT, announced);
+    await fetch("/bot/network/me");
+    expect(announced).not.toHaveBeenCalled(); // it is the question the event asks: no loop
+    await fetch("/bot/state");
+    window.removeEventListener(UNAUTHORIZED_EVENT, announced);
+    expect(announced).toHaveBeenCalledTimes(1);
   });
 
   it("account: 404 Unknown table on /network/me -> drop table, retry without it", async () => {

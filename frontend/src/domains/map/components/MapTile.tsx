@@ -45,6 +45,7 @@ import {
   ContextMenu,
   useContextMenu,
 } from "@/shared/ui/ContextMenu/ContextMenu";
+import { useIsSpectator } from "@/domains/network/useIsSpectator";
 import { useViewerSeat } from "@/hooks/useViewerSeat";
 import { TUTORIAL_TARGETS, tutorialTarget } from "@/domains/tutorial/targets";
 import { useTacticalSlot } from "@/domains/game-shell/components/TacticalActionWindow/useTacticalRun";
@@ -141,7 +142,8 @@ export const MapTile = React.memo<Props>(
     const pickActivateTile = useAppStore((state) => state.pickActivateTile);
     const dragOver = useAppStore((state) => state.dragOver);
     const moveRangeSources = useAppStore((state) => state.moveRangeSources);
-    const { canActivate, isLegalSystem } = useCanActivateSystem(viewer);
+    // A spectator's `viewer` is only the seat the board is turned to: never an actor (T-0932).
+    const { canActivate, isLegalSystem } = useCanActivateSystem(useIsSpectator() ? undefined : viewer);
     const confirmAndActivate = useConfirmAndActivate();
     const tileMenu = useContextMenu();
     // Aktywny wybór celu okna gry (rejestr ``appStore.mapPicks``): heksy i/lub planety.

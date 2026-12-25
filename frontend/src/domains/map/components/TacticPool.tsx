@@ -1,3 +1,4 @@
+import { useIsSpectator } from "@/domains/network/useIsSpectator";
 import { useViewerSeat } from "@/hooks/useViewerSeat";
 import type { PlayerData } from "@/entities/data/types";
 import { CommandTokenStack } from "./CommandTokenStack";
@@ -11,7 +12,9 @@ type Props = { player: PlayerData; faction: string; colorAlias: string };
 /** Tactic pool in a player's stat hex; the viewer's own one gives tokens to the hand. */
 export function TacticPool(props: Props) {
   const viewer = useViewerSeat();
-  if (viewer?.faction === props.faction) return <OwnTacticPool {...props} />;
+  // A spectator has no pool of their own, only a seat the board is turned to (T-0932).
+  const spectator = useIsSpectator();
+  if (!spectator && viewer?.faction === props.faction) return <OwnTacticPool {...props} />;
   return (
     <CommandTokenStack
       name="Tactic"

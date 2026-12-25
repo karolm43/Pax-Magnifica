@@ -12,6 +12,7 @@ from starlette.websockets import WebSocketDisconnect
 
 from src.api.actor import ACTOR_HEADER
 from src.api.app import create_app
+from src.api.routers.network import own_ad
 from src.api.seats import SEAT_TOKEN_HEADER, SeatRegistry
 from src.core.event_store import EventStore
 from src.core.game_state import (
@@ -1827,3 +1828,94 @@ def test_listing_tags_come_from_the_game_factions(registry: StaticDataRegistry) 
     entry = client.get("/lobbies").json()["lobbies"][0]
     assert entry["tags"] == ["pok", "thunders_edge"]
     assert entry["map_kind"] == "random"
+
+
+# --- A solo game is not an open lobby (R44 44.5b, T-0932) ------------------------------------
+
+
+def _solo_game(registry: StaticDataRegistry, **extra: Any) -> tuple[TestClient, Any]:
+    """The calls of ``trainingGame.ts`` and of "Solo vs bots": one person, two bot seats."""
+    config = registry.engine_config.bot.model_copy(update={"executor": "inline"})
+    app = create_app(
+        registry=registry, store=EventStore(":memory:"), host_token=HOST, bot_config=config, **extra
+    )
+    client = enter_client(app)
+    client.headers[SEAT_TOKEN_HEADER] = HOST if extra.get("public") else ""
+    opened = client.post("/lobby/open", json={"reset": True, "name": "Solo", "listed": False})
+    assert opened.status_code == 200, opened.text
+    assert client.get("/network/me").json()["lobby_open"] is True  # until the start it is one
+    slots = [_slot("Ania"), _slot("", "BOT"), _slot("", "BOT")]
+    draft = {"slots": slots, "owners": ["host"], "mapString": "", "step": 0}
+    assert client.put("/lobby/draft", json={"draft": draft}).status_code == 200
+    bot = {"control_type": "BOT", "difficulty": "EASY"}
+    players = [{"faction_id": "sol"}, *({"faction_id": f, **bot} for f in ("hacan", "xxcha"))]
+    assert client.post("/game/new", json={"players": players}).status_code == 200
+    assert client.post("/lobby/seat").status_code == 200
+    ctx = app.state.ctx
+    state = ctx.service.current_state().clone()
+    state.setup, state.phase, state.active_player_id = None, Phase.ACTION, "p2"
+    state.players["p2"].private.action_cards = [P2_SECRET]
+    ctx.service.replace_state(state, label="test:turn-of-a-bot")
+    return client, ctx
+
+
+def _advertised(client: TestClient, ctx: Any) -> list[bool]:
+    """On this computer, for a visitor of this server, and in the answer to a UDP query."""
+    return [
+        bool(client.get("/lobbies").json()["lobbies"]),
+        bool(client.get("/lobbies", headers=REMOTE).json()["lobbies"]),
+        own_ad(ctx) is not None,
+    ]
+
+
+def test_solo_game_with_bots_is_not_listed_and_keeps_their_cards(
+    registry: StaticDataRegistry,
+) -> None:
+    client, ctx = _solo_game(registry, bots=True)
+    assert _advertised(client, ctx) == [False, False, False]
+    for _reload in range(2):
+        me = client.get("/network/me").json()
+        assert (me["network"], me["lobby_open"], me["player_id"]) == (True, False, "p1")
+        view = client.get("/state").json()["state"]
+        strict = project_strict(ctx.service.current_state(), "p1")
+        assert view == strict.model_dump(mode="json")
+        assert P2_SECRET not in client.get("/api/public/game/g/web-data").text
+        # Nobody but the bot moves the bot's seat.
+        assert client.post("/turn/pass", headers={ACTOR_HEADER: "p2"}).status_code != 200
+
+    # Somebody watches by the address: from now on it is a shared game again.
+    watch = client.post("/lobby/watch", json={"name": "Ola"}, headers=REMOTE)
+    assert watch.status_code == 200, watch.text
+    assert _advertised(client, ctx) == [True, True, True]
+    assert client.get("/network/me").json()["lobby_open"] is True
+
+
+def test_solo_game_without_bots_lets_the_person_answer_for_every_seat(
+    registry: StaticDataRegistry,
+) -> None:
+    client, ctx = _solo_game(registry)
+    assert _advertised(client, ctx) == [False, False, False]
+    me = client.get("/network/me").json()
+    assert (me["network"], me["lobby_open"], me["host"]) == (False, False, True)
+    assert client.get("/state", headers=REMOTE).status_code == 403  # this computer only
+    assert client.get("/api/public/game/g/web-data").status_code == 200  # the reload
+    passed = client.post("/turn/pass", headers={ACTOR_HEADER: "p2"})
+    assert passed.status_code == 200, passed.text
+    assert ctx.service.current_state().players["p2"].passed
+
+
+def test_public_server_stays_in_network_mode_with_a_solo_game(
+    registry: StaticDataRegistry,
+) -> None:
+    client, ctx = _solo_game(registry, public=True)
+    assert ctx.seats.network is True
+    assert client.get("/network/me").json()["lobby_open"] is True
+    assert client.get("/state", headers={SEAT_TOKEN_HEADER: ""}).status_code == 401
+
+
+def test_game_with_a_guest_stays_listed_and_in_network_mode(registry: StaticDataRegistry) -> None:
+    client, guest_h = _started_lobby_client(registry)
+    for headers in (None, guest_h):
+        me = client.get("/network/me", headers=headers).json()
+        assert (me["network"], me["lobby_open"]) == (True, True)
+    assert len(client.get("/lobbies").json()["lobbies"]) == 1

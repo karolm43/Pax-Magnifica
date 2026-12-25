@@ -14,7 +14,12 @@ import { useEffect, useState } from "react";
 import { IconUserPlus } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Group, Modal, Paper, Select, Stack, Text } from "@/ds";
-import { FORBIDDEN_EVENT } from "@/api/actorIdentity";
+import {
+  FORBIDDEN_EVENT,
+  getCurrentTableId,
+  tableDestination,
+  UNAUTHORIZED_EVENT,
+} from "@/api/actorIdentity";
 import { useAppStore } from "@/state/appStore";
 import { useBackendPush } from "./useBackendPush";
 import { NETWORK_ME_KEY, useNetworkMe } from "./useNetworkMe";
@@ -28,6 +33,8 @@ type SeatInvite = {
   color: string | null;
   token: string;
   is_host_seat: boolean;
+  /** Replaced when the host changed, not used yet (T-0932). */
+  link_renewed?: boolean;
 };
 
 type SeatsResponse = { network: boolean; host_seat: string | null; seats: SeatInvite[] };
@@ -58,8 +65,11 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   return (await res.json()) as T;
 }
 
+/** Names the table as well (T-0932): a link without one opens the default table. */
 export function inviteLink(token: string, origin: string = window.location.origin): string {
-  return `${origin}/game?token=${encodeURIComponent(token)}`;
+  const link = new URL(tableDestination(getCurrentTableId(), true), origin);
+  link.searchParams.set("token", token);
+  return link.toString();
 }
 
 function InvitesModal({ opened, onClose }: { opened: boolean; onClose: () => void }) {
@@ -106,6 +116,7 @@ function InvitesModal({ opened, onClose }: { opened: boolean; onClose: () => voi
   };
 
   const data = seats.data;
+  const renewed = data?.seats.filter((seat) => seat.link_renewed).map((seat) => seat.name) ?? [];
   return (
     <Modal opened={opened} onClose={onClose} title="Network game - invites" size="lg">
       <Stack gap="md">
@@ -113,6 +124,11 @@ function InvitesModal({ opened, onClose }: { opened: boolean; onClose: () => voi
           Send each player their own link. Whoever opens a link plays that seat, and the server
           shows them only their own cards. Do not share your host link.
         </Text>
+        {renewed.length > 0 && (
+          <Text size="sm" fw={600}>
+            The host changed, so send these players their new link: {renewed.join(", ")}.
+          </Text>
+        )}
         {origins.length > 1 && (
           <Select
             label="Friends connect through"
@@ -210,6 +226,12 @@ export function NetworkPanel() {
   // Local play pushes too (the backend resolves local clients to LOCAL); a network game
   // needs an authenticated seat first.
   useBackendPush(me.data !== undefined && (!network || me.data.authenticated === true));
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    const askAgain = () => void queryClient.invalidateQueries({ queryKey: NETWORK_ME_KEY });
+    window.addEventListener(UNAUTHORIZED_EVENT, askAgain);
+    return () => window.removeEventListener(UNAUTHORIZED_EVENT, askAgain);
+  }, [queryClient]);
 
   if (!network || !me.data) return null;
 
@@ -235,6 +257,12 @@ export function NetworkPanel() {
               Join from the start page (enter your name in the lobby), or open the personal
               invite link the host sent you.
             </Text>
+            {me.data.public && (
+              <Text size="sm">
+                Playing with an account? Your login may have ended:{" "}
+                <a href="/login">sign in again</a> and join the table to get your seat back.
+              </Text>
+            )}
             <Button component="a" href="/">
               Go to the lobby
             </Button>

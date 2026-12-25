@@ -2,20 +2,27 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import json
 import threading
+from collections.abc import Awaitable, Callable
 from pathlib import Path
+from typing import Any, cast
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from src.api import app as app_module
 from src.api.app import create_app
 from src.api.bug_reports import BugReportInput, decode_png, write_bug_report
+from src.api.routers.bug_report import REPORTS_AT_ONCE, TOO_MANY_REPORTS
 from src.api.seats import SEAT_TOKEN_HEADER
 from src.core.event_store import EventStore
 from src.core.game_state import GameState, Phase, PlayerState
 from src.core.registry import StaticDataRegistry
+from tests.test_request_limits import _post
 
 HOST = "host-token-for-tests"
 REMOTE = {"X-Forwarded-For": "10.147.17.5"}
@@ -132,6 +139,110 @@ def test_decode_png_rejects_other_formats() -> None:
     with pytest.raises(ValueError):
         decode_png("data:image/jpeg;base64," + base64.b64encode(b"x").decode())
     assert decode_png(PNG_URL) == PNG_1PX
+
+
+def test_only_a_few_reports_are_received_at_the_same_time(
+    registry: StaticDataRegistry, tmp_path: Path
+) -> None:
+    """T-0932: one report may have 16 MB, so the next one is told to wait."""
+    app = cast(FastAPI, _app(registry, tmp_path).app)
+
+    async def scenario() -> tuple[list[int | None], tuple[int | None, str], int | None]:
+        rest, started = asyncio.Event(), 0
+
+        def body(*, slow: bool) -> Callable[[], Awaitable[dict[str, Any]]]:
+            parts = [b'{"description": "It ', b'broke"}']
+
+            async def receive() -> dict[str, Any]:
+                nonlocal started
+                if slow and len(parts) == 1:
+                    started += 1
+                    await rest.wait()
+                part = parts.pop(0)
+                return {"type": "http.request", "body": part, "more_body": bool(parts)}
+
+            return receive
+
+        slow = [
+            asyncio.create_task(_post(app, "/bug-report", body(slow=True)))
+            for _ in range(REPORTS_AT_ONCE)
+        ]
+        async with asyncio.timeout(5):
+            while started < REPORTS_AT_ONCE:
+                await asyncio.sleep(0)
+            refused = await _post(app, "/bug-report", body(slow=False))
+            rest.set()
+            done = [status for status, _detail in await asyncio.gather(*slow)]
+            later, _detail = await _post(app, "/bug-report", body(slow=False))
+        return done, refused, later
+
+    done, refused, later = asyncio.run(scenario())
+    assert refused == (429, TOO_MANY_REPORTS)
+    assert (done, later) == ([200] * REPORTS_AT_ONCE, 200)
+    assert len(list(tmp_path.iterdir())) == REPORTS_AT_ONCE + 1
+
+
+@pytest.mark.parametrize("refusal", ["declared too large", "too large", "too many"])
+def test_refused_reports_hold_no_place(
+    registry: StaticDataRegistry,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    refusal: str,
+) -> None:
+    """T-0932 attempt 2: what is refused still sends its rest for a while, and must not keep the
+    next report out meanwhile."""
+    monkeypatch.setattr(app_module, "REPORT_BODY_LIMIT", 64)
+    app = cast(FastAPI, _app(registry, tmp_path).app)
+    small = b'{"description": "It broke"}'
+
+    async def scenario() -> tuple[int | None, list[int | None]]:
+        drain, held = asyncio.Event(), asyncio.Event()
+        holding = 0
+
+        async def hold() -> dict[str, Any]:
+            nonlocal holding
+            holding += 1
+            await held.wait()
+            return {"type": "http.request", "body": small, "more_body": False}
+
+        async def whole() -> dict[str, Any]:
+            return {"type": "http.request", "body": small, "more_body": False}
+
+        def refused() -> tuple[asyncio.Task[Any], asyncio.Event]:
+            sent: list[Any] = []
+            answered = asyncio.Event()
+
+            async def receive() -> dict[str, Any]:
+                if sent:  # the answer is out, the rest of the body still arrives
+                    answered.set()
+                    await drain.wait()
+                    return {"type": "http.disconnect"}
+                return {"type": "http.request", "body": b" " * 65, "more_body": True}
+
+            declared = 1000 if refusal == "declared too large" else None
+            post = _post(app, "/bug-report", receive, declared=declared, sent=sent)
+            return asyncio.create_task(post), answered
+
+        async with asyncio.timeout(10):
+            accepted = []
+            if refusal == "too many":
+                accepted = [
+                    asyncio.create_task(_post(app, "/bug-report", hold))
+                    for _ in range(REPORTS_AT_ONCE)
+                ]
+                while holding < REPORTS_AT_ONCE:
+                    await asyncio.sleep(0)
+            turned_away = [refused() for _ in range(REPORTS_AT_ONCE)]
+            for _task, answered in turned_away:
+                await answered.wait()
+            held.set()
+            await asyncio.gather(*accepted)
+            status, _detail = await _post(app, "/bug-report", whole)
+            drain.set()
+            return status, [(await task)[0] for task, _answered in turned_away]
+
+    expected = 429 if refusal == "too many" else 413
+    assert asyncio.run(scenario()) == (200, [expected] * REPORTS_AT_ONCE)
 
 
 def test_concurrent_reports_at_one_moment_get_distinct_folders(tmp_path: Path) -> None:

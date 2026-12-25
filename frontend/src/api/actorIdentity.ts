@@ -482,12 +482,23 @@ export function installActorIdentity(): void {
       }
     }
     if (response.status === 403 && isBackendUrl(input)) notifyForbidden(response);
+    if (
+      response.status === 401 &&
+      isBackendUrl(input) &&
+      // The answer to the question this event asks: no loop.
+      requestPath(requestUrlOf(input)) !== "/bot/network/me"
+    ) {
+      window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+    }
     return response;
   };
 }
 
 /** Zdarzenie okna: backend odmówił (403 — „nie twój ruch" / nie host). Słucha `NetworkPanel`. */
 export const FORBIDDEN_EVENT = "custodian:forbidden";
+
+/** Window event: the seat link or the login no longer counts (401). `NetworkPanel` asks again who this is. */
+export const UNAUTHORIZED_EVENT = "custodian:unauthorized";
 
 function notifyForbidden(response: Response): void {
   void response

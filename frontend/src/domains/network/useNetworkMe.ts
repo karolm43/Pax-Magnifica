@@ -26,6 +26,8 @@ export type NetworkMe = {
    * hand-built fixtures means local/LAN behaviour, exactly as before.
    */
   public?: boolean;
+  /** Others can find or join this server's lobby or game; a running solo game is none (T-0932). */
+  lobby_open?: boolean;
 };
 
 export const NETWORK_ME_KEY = ["network", "me"] as const;
@@ -35,6 +37,11 @@ export function useNetworkMe() {
     queryKey: NETWORK_ME_KEY,
     queryFn: async (): Promise<NetworkMe> => {
       const res = await fetch("/bot/network/me");
+      // Public server, this table: the link or the login behind it has ended (T-0932). An error
+      // would keep the old answer, and the page would go on as if the seat were still there.
+      if (res.status === 401) {
+        return { network: true, authenticated: false, player_id: null, host: false, public: true };
+      }
       if (!res.ok) throw new Error(`network/me: ${res.status}`);
       return (await res.json()) as NetworkMe;
     },

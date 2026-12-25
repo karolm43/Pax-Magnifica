@@ -36,9 +36,10 @@ from src.api.lobby_draft import (
     project_offers,
     settings_events,
 )
+from src.api.routers.tables import remove_host
 from src.api.schemas import ActivityEntry, ActivityFeed, ActivityPlayer
+from src.core import bot_seat, faction_deal, variants
 from src.core import chat as core_chat
-from src.core import faction_deal, variants
 from src.core.actor import ActorError
 from src.core.messages import UNKNOWN_PLAYER_MESSAGE
 
@@ -66,6 +67,20 @@ class NetworkMe(BaseModel):
     public: bool = False
     """``True`` while the server runs in public mode (T-0831/T-0837): login
     is required for game routes; absent/false keeps local play unchanged."""
+    lobby_open: bool = False
+    """``True`` while others can find or join this server's lobby or game; a running solo
+    game keeps network mode, but is no open lobby (T-0932)."""
+
+
+def _solo_running(ctx: AppContext) -> bool:
+    """One person against bots, nobody else at the table (R44 44.5b, T-0932): not a lobby.
+    A public server and a table with an account host are shared by nature."""
+    seats = ctx.seats
+    if seats.public or seats.host_account_id is not None or not seats.game_started:
+        return False
+    if seats.members() or seats.spectators():
+        return False
+    return bot_seat.person_seat_count(ctx.service.current_state()) == 1
 
 
 @router.get("/network/me", response_model=NetworkMe)
@@ -111,6 +126,7 @@ def get_me(request: Request, ctx: AppContext = Depends(get_ctx)) -> NetworkMe:
         account=identity.login_account_id is not None,
         admin=identity.admin,
         public=is_public,
+        lobby_open=ctx.seats.network and not _solo_running(ctx),
     )
 
 
@@ -560,6 +576,10 @@ async def post_lobby_seat(request: Request, ctx: AppContext = Depends(get_ctx)) 
     """Po utworzeniu gry: właściciele slotów szkicu siadają na swoich miejscach (``p{i+1}``)."""
     ctx.seats.bind_from_draft()
     _clear_lobby_log(ctx)  # the game starts: the lobby log is dropped (T-0470)
+    if request.app.state.bot_runner is None and _solo_running(ctx):
+        # ``--no-bots``: the person answers for the bot seats too, which only local mode allows.
+        # With bots the game stays in network mode: local mode would send their hands along.
+        ctx.seats.set_network(False)
     await ctx.service.broadcast()
     return _lobby(request, ctx)
 
@@ -659,7 +679,7 @@ async def post_lobby_kick(
     identity = identity_of(request)
     if kicked is not None and identity.network and not identity.host:
         # An admin at somebody else's table (T-0921): closing it is the tool against the host,
-        # and no bot takes over a kicked seat (RULES 65.10), so a running game would freeze.
+        # blocking the account the one against a player of a running game.
         if kicked.account_id is not None and kicked.account_id == ctx.seats.host_account_id:
             raise ActorError("An admin cannot remove the host. Close the table instead.")
         if ctx.seats.game_started or ctx.seats.member_seat(member_id) is not None:
@@ -667,7 +687,17 @@ async def post_lobby_kick(
                 status_code=409,
                 detail="The game has already started, so an admin can only remove spectators.",
             )
-    ctx.seats.kick(member_id)
+    if (
+        kicked is not None
+        and kicked.account_id is not None
+        and kicked.account_id == ctx.seats.host_account_id
+    ):
+        # Hosts who remove themselves (T-0932): the answer already speaks to a stranger.
+        table_id = request.app.state.tables.request_table_id(request.headers, request.query_params)
+        await remove_host(request.app, table_id, ctx, member_id)
+        request.state.identity = replace(identity, host=False, player_id=None, member_id=None)
+    else:
+        ctx.seats.remove(member_id)
     if kicked is not None:
         _append_system(ctx, "member_kicked", {"name": kicked.name})
     return _lobby(request, ctx)
@@ -811,6 +841,13 @@ def listing_details(ctx: AppContext) -> dict[str, Any]:
     return details
 
 
+def own_ad(ctx: AppContext) -> LobbyAd | None:
+    """What this server advertises, for ``GET /lobbies`` and UDP alike; ``None`` = nothing open."""
+    if _solo_running(ctx):
+        return None
+    return build_ad(ctx.seats, ctx.server_id, **listing_details(ctx))
+
+
 def _listing(ad: LobbyAd, *, url: str | None, own: bool) -> LobbyListing:
     return LobbyListing(
         id=ad.id,
@@ -841,10 +878,10 @@ def get_lobbies(request: Request, ctx: AppContext = Depends(get_ctx)) -> Lobbies
     gets ``[]``; only the host / local mode scans (RULES.md 44.5b).
     """
     identity = identity_of(request)
-    own_ad = build_ad(ctx.seats, ctx.server_id, **listing_details(ctx))
+    ad = own_ad(ctx)
     lobbies: list[LobbyListing] = []
-    if own_ad is not None:
-        lobbies.append(_listing(own_ad, url=None, own=True))
+    if ad is not None:
+        lobbies.append(_listing(ad, url=None, own=True))
     scanned = False
     if not identity.network or identity.host:
         discovery = ctx.discovery
@@ -898,6 +935,8 @@ class SeatInvite(BaseModel):
     color: str | None = None
     token: str
     is_host_seat: bool = False
+    link_renewed: bool = False
+    """The link was replaced when the host changed and nobody has used it yet (T-0932)."""
 
 
 class SeatsResponse(BaseModel):
@@ -931,6 +970,7 @@ def _seats(ctx: AppContext, *, create: bool = True) -> SeatsResponse:
             color=p.color,
             token=tokens.get(pid, ""),
             is_host_seat=pid == ctx.seats.host_seat,
+            link_renewed=pid in ctx.seats.renewed_links and bot_seat.is_human_seat(p),
         )
         for pid, p in state.players.items()
     ]

@@ -188,7 +188,7 @@ export default function MainMenu({
   // Factions for the transmission hero (cached query from StartScreen).
   const { data: factions, isLoading: factionsLoading } = useFactions();
   const current = saves?.saves.find((s) => s.current && !s.broken && s.players.length > 0);
-  const lobbyOpen = me?.network === true;
+  const lobbyOpen = me?.lobby_open === true;
   const seated = isGuest && me?.player_id != null;
   const inLobby = isGuest && !seated && me?.authenticated === true;
   const home = isGuest ? readHome() : null;
