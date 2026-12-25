@@ -249,3 +249,12 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - Files: `frontend/src/domains/game-shell/components/{Notifications,BottomHandDock,PhaseNoticePanel,TurnControls}/**`, new `frontend/src/domains/offers/ReactionDecision.tsx`, `frontend/src/shared/ui/DecisionFrame/decisionRows.tsx`, `frontend/src/styles/{windowSlots,zIndexVariables}.css`, `src/api/{web_data,web_game}.py`, `docs/UI_DECISIONS.md` (e), `docs/rules/{R53,R54}.md` (names only), `AGENTS.md` (not in git).
 - QA (orchestrator) on the tree merged with T-0882 and T-0895: full pytest 13429 passed; vitest 4918 passed, the two fx files green in main; tsc, eslint, ruff, mypy, build clean. Playwright `window-slots`, `tactical-flow`, `network-game`, `promises` green; `solo-game` waited too short for the scene of a Crimson Rebellion bot, now 12 of 12. Not run: the whole Playwright suite, the audit and visual configs.
 - Next: T-0909 (look), T-0905, T-0921.
+
+## 2026-12-25 - T-0148 animations on a trial: the frozen signatures, the battle effects, the redrawn pair
+
+- Result: drawn on the trial of GPT-6.3 Astra with the user's full artistic freedom, in a worktree of its own; the user watched Part 1 and Part 2 and accepted both on 2026-12-25. New signatures and battle effects: Gravleash Maneuvers, Stellar Genesis, Terraform, Starlancer, Devotion, Eidolon, Z-Grav Eidolon and Eidolon Maximum, Memoria I and II, Dark Pact and Blood Pact, I.I.H.Q. Modernization, Il Na Viroset, Telepathic, Lazax Gate Folding, Yin Ascendant, Shard of the Throne, The Obsidian and The Silver Flame; Benediction and Edict redrawn. Blood Ties has nothing to add.
+- From the reviews: a card signature waits until the battle or invasion window closes, two cards at the same moment are both shown, Benediction always shows its prison, Starlancer invents no token. `docs/rules/R64.md` 64.5 and `docs/ANIMATIONS_LORE.md` have the rows.
+- Pace: Part 1 took 16 minutes, Part 2 39; two rework rounds and one guard fix.
+- Files: `frontend/src/domains/game-shell/components/KeyMoments/**`, `frontend/src/domains/map/components/layers/**`, `frontend/src/shared/ui/SignatureMarks/**`, `frontend/src/domains/battle/**`, `frontend/src/pages/DevFxPage*`; ticket `docs/tickets/T-0148-anim-pacts-keleres-letnev.md`.
+- QA: tsc, eslint, whole vitest (two guards red at first, fixed; `src/pages/fx*Views` load only in main), signature guard; full pytest not run, no change in src/.
+- Left open: PAX The Obsidian and PAX Lazax Gate Folding write no note (backlog).

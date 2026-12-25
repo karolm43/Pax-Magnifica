@@ -44,7 +44,7 @@ export function CardSignature({ recipe: { mark, ms }, player, other, detail, loc
   const caption = {
     darkPact: [other, player].filter(Boolean).join("  ·  "),
     bloodPact: player, telepathic: player, obsidian: player,
-    shard: `${other ? `${other} → ` : ""}${player}  +1 VP`,
+    shard: other ? `${player} takes it from ${other}, +1 VP` : `${player} +1 VP`,
     alliance: detail?.replace(/^alliance: /, "") ?? player,
     silver: roll ? `${player} · ${roll === "10" ? "+1 VP" : "Home system purged"}` : player,
     returnFrame: `${player} · Card returned`,

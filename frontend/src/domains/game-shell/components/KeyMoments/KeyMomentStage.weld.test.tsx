@@ -258,7 +258,7 @@ describe("field signatures", () => {
       fact({ type: "vp", player_id: "p2", delta: -1 }),
       fact({ type: "relic", player_id: "p2", value: "shard", detail: "lost" }),
       shardNote, { ...shardNote, player_id: "p2", position: "101" },
-    ], "Shard of the Throne: sol → mentak +1 VP", 2900],
+    ], "Shard of the Throne: mentak takes it from sol, +1 VP", 2900],
     ["Obsidian draw", [
       fact({ type: "hand", player_id: "p1", value: "secret_objectives", delta: 1 }),
       fact({ type: "relic", player_id: "p1", value: "obsidian", detail: "gained" }),

@@ -1,7 +1,7 @@
 ---
 id: T-0148
 title: Animations - review of the old ones and the frozen faction and relic signatures (trial of GPT-6.3 Astra)
-status: review
+status: done
 owner: designer
 scope: frontend
 created: 2026-12-06
@@ -121,6 +121,9 @@ uv run pytest -q tests/test_signature_fx_guard.py
 - Windows and panels of other tickets: their look belongs to T-0882, T-0909 and T-0866.
 
 ## Progress
+
+- Style guard follow-up started 2026-12-25 12:37:37 CET. Reworded the Shard transfer in `CardSignature.tsx:47` and its status assertion, checked the other captions and updated only the eight requested counts in `rawColourBaseline.json:17` onward. Next: styles and KeyMoments Vitest, app TypeScript and CardSignature ESLint.
+- Style guard follow-up ended 2026-12-25 12:38:39 CET. Both guards and all requested QA passed. Ready for review.
 
 - Follow-up started 2026-12-25 12:26:17 CET. `KeyMomentStage.tsx:772,860`: intake can append in the same commit that releases an older card. Next: remove only the released prefix and verify the two-card order under StrictMode.
 - Prefix release and `KeyMomentStage.weld.test.tsx:285` written. Temporarily restored the old clear for the targeted anti-vacuity run.
@@ -411,6 +414,8 @@ Blood Ties: nothing to add. `winnu.py:155` is permission, not a second Custodian
 **Guard resolved:** the orchestrator added `relics` to the guard and reported 3 passed.
 
 **Follow-up:** `KeyMomentStage.tsx:861` removes only the parked prefix just queued. A card received in the same render that closes combat now follows the older card exactly once, verified under StrictMode in `KeyMomentStage.weld.test.tsx:285`. App TypeScript and two-file ESLint passed; KeyMoments Vitest passed 395/395 in 25 files.
+
+**Style guard follow-up:** Shard transfers now say “mentak takes it from sol, +1 VP” with the actual player names. Updated the status test; no other ticket caption needed a change. No artwork was recoloured. Raised `frontend/src/styles/rawColourBaseline.json` for exactly eight files: `SignatureShot.module.css` 5, `CardSignature.module.css` 8, `CardSignature.tsx` 25, `MahactFxMarks.tsx` 31, `NomadFxMarks.tsx` 7, `WormholeLinkLayer.module.css` 6, `FieldArt.module.css` 1 and `SignatureMarks.tsx` 109. App TypeScript and `CardSignature.tsx` ESLint passed. Styles and KeyMoments Vitest: 464/464 passed in 32 files, including both guards.
 
 ### Anti-vacuity
 
