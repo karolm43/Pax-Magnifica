@@ -746,7 +746,7 @@ function explicitFactHeadline(fact: ActivityFact, a: Activity, ctx: ActivityCont
     }
     case "explore_card":
       return fact.value
-        ? withWho(<>revealed <Named kind="explore" id={fact.value} name={exploreCardName(fact.value)} />{fact.detail && <> ({prettifyId(fact.detail)})</>}</>)
+        ? withWho(<>revealed <Named kind="explore" id={fact.value} name={exploreCardName(fact.value)} />{revealPlace(fact, ctx)}{fact.detail && <> ({prettifyId(fact.detail)})</>}</>)
         : null;
     case "card_revealed":
       return fact.value
@@ -965,6 +965,18 @@ function warnUnknownActivity(scope: "action" | "fact type", value: never): void 
   if (loggedUnknownActivity.has(key)) return;
   loggedUnknownActivity.add(key);
   console.error(`Unknown activity ${scope}: ${String(value)}`);
+}
+
+/** The reveal an ``explore.resolve`` headline is about: its subject and result are the last outcome's. */
+function subjectReveal(a: Activity): ActivityFact | undefined {
+  return a.facts.filter((f) => f.type === "card_revealed" && f.value === a.subject).at(-1);
+}
+
+/** Does the exploration headline say this reveal? Not when the same card came up on another planet. */
+function headlineSaysReveal(fact: ActivityFact, a: Activity): boolean {
+  if ((fact.type !== "explore_card" && fact.type !== "card_revealed") || fact.value !== a.subject) return false;
+  const planet = a.action === "explore.draw" ? a.detail : subjectReveal(a)?.planet;
+  return !fact.planet || !planet || fact.planet === planet;
 }
 
 type HeadlineMark = (predicate: (fact: ActivityFact) => boolean) => void;
@@ -1498,7 +1510,7 @@ function headlineNode(
     case "scoring.redistribute":
       return <>{actor} redistributed command tokens</>;
     case "explore.draw": {
-      mark((f) => (f.type === "explore_card" || f.type === "card_revealed") && f.value === a.subject);
+      mark((f) => headlineSaysReveal(f, a));
       // T-0274: the drawn card is the subject, the planet (or "frontier") the detail. A pending
       // Distant Suns pair names no card yet (the choice is the player's), and older entries keep
       // the planet in the subject with no detail.
@@ -1526,13 +1538,11 @@ function headlineNode(
       );
     }
     case "explore.resolve": {
-      mark((f) => (f.type === "explore_card" || f.type === "card_revealed") && f.value === a.subject);
+      mark((f) => headlineSaysReveal(f, a));
       // T-0274: what the card gave, straight from the engine's resolve log. T-0926: the planet
       // comes from the reveal fact of the same card, so also several planets in one commit name
       // each planet and card.
-      const revealed = a.facts.find(
-        (f) => f.type === "card_revealed" && f.value === a.subject,
-      );
+      const revealed = subjectReveal(a);
       return (
         <>
           {actor} resolved <Named kind="explore" id={a.subject ?? ""} name={exploreCardName(a.subject)} />
@@ -2031,7 +2041,7 @@ function describeFact(
     }
     case "explore_card":
       // The draw's own headline already names the card (T-0274); other entries still list it.
-      if (a.action === "explore.draw" && fact.value === a.subject) return null;
+      if (a.action === "explore.draw" && headlineSaysReveal(fact, a)) return null;
       return {
         key,
         tone: "card",
@@ -2045,7 +2055,7 @@ function describeFact(
       };
     case "card_revealed":
       // On a draw the headline names the card; the banner still carries the reveal fact.
-      if (a.action === "explore.draw" && fact.value === a.subject) return null;
+      if (a.action === "explore.draw" && headlineSaysReveal(fact, a)) return null;
       return {
         key,
         tone: "card",
@@ -3099,11 +3109,18 @@ const HAND_NAME: Record<string, string> = {
 
 type DescribedPair = { fact: ActivityFact; index: number; described: DescribedFact };
 
+/** One explored planet (or system): the card it drew and every fact about it. */
+type Explored = { card: string | null; place: string | null; pairs: DescribedPair[] };
+
+const isReveal = (fact: ActivityFact) => fact.type === "explore_card" || fact.type === "card_revealed";
+const revealedAt = (fact: ActivityFact) => fact.planet ?? fact.position ?? null;
+
 /**
  * T-0926: the short Activity's lines. An exploration arrives as up to three facts for one
  * card (``explore_card``, ``card_revealed``, and ``relic_fragment`` or ``attached``); one
- * explored planet is one line: planet, card, and what became of it. Two planets -> two lines.
- * Every other fact stays its own sentence. ``facts`` (the full log) keeps every fact.
+ * explored planet is one line: planet, card, and what became of it. Two planets -> two lines,
+ * also when both drew the same card. Every other fact stays its own sentence. ``facts`` (the
+ * full log) keeps every fact.
  */
 function shortFacts(
   a: Activity,
@@ -3111,126 +3128,92 @@ function shortFacts(
   pairs: DescribedPair[],
   named: ReadonlySet<string>,
 ): DescribedFact[] {
-  const groups = new Map<string, DescribedPair[]>();
-  const groupOf = new Map<number, string>();
-  const cardGroup = new Map<string, string>();
-  const placeGroup = new Map<string, string>();
-  for (const pair of pairs) {
-    const { fact } = pair;
-    if (fact.type !== "explore_card" && fact.type !== "card_revealed") continue;
-    const place = fact.planet ?? fact.position ?? null;
-    // Group by card first, by place second: pre-T-0926 saves have explore_card without a
-    // planet and card_revealed with one - they are still one card of one planet.
-    const key = fact.value ? `card:${fact.value}` : place ? `place:${place}` : null;
-    if (!key) continue;
-    groupOf.set(pair.index, key);
-    if (fact.value) cardGroup.set(fact.value, key);
-    if (place) placeGroup.set(place, key);
-    const bucket = groups.get(key) ?? [];
-    bucket.push(pair);
-    groups.set(key, bucket);
+  const explored: Explored[] = [];
+  const exploredOf = new Map<number, Explored>();
+  const join = (one: Explored, pair: DescribedPair) => {
+    one.pairs.push(pair);
+    exploredOf.set(pair.index, one);
+  };
+  const open = (card: string | null, place: string | null) => {
+    const one: Explored = { card, place, pairs: [] };
+    explored.push(one);
+    return one;
+  };
+  const lacks = (one: Explored, type: ActivityFactType) => !one.pairs.some((pair) => pair.fact.type === type);
+
+  const reveals = pairs.filter(({ fact }) => isReveal(fact) && (fact.value || revealedAt(fact)));
+  for (const pair of reveals) {
+    const card = pair.fact.value ?? null;
+    const place = revealedAt(pair.fact);
+    if (place) join(explored.find((one) => one.card === card && one.place === place) ?? open(card, place), pair);
+  }
+  // Before T-0926 explore_card had no planet: it belongs to the next reveal of the same card.
+  for (const pair of reveals) {
+    if (revealedAt(pair.fact)) continue;
+    const card = pair.fact.value ?? null;
+    join(explored.find((one) => one.card === card && lacks(one, pair.fact.type)) ?? open(card, null), pair);
   }
   for (const pair of pairs) {
-    if (groupOf.has(pair.index)) continue;
     const { fact } = pair;
-    let key: string | null = null;
+    let one: Explored | undefined;
     if (fact.type === "relic_fragment" || fact.type === "frontier_card") {
-      key = fact.value ? cardGroup.get(fact.value) ?? null : null;
+      // These carry no planet. A kept card has left its deck, so the last draw is the kept one.
+      one = explored.filter((other) => other.card === fact.value && lacks(other, fact.type)).at(-1);
     } else if (fact.type === "attached") {
-      key = fact.detail ? placeGroup.get(fact.detail) ?? null : null;
-      if (!key && fact.value) key = cardGroup.get(fact.value) ?? null;
+      const here = explored.filter((other) => fact.detail && other.place === fact.detail);
+      one =
+        here.find((other) => other.card === fact.value) ??
+        here.at(-1) ??
+        explored.find((other) => other.card === fact.value && !other.pairs.some((p) => p.fact.planet));
     }
-    if (key) {
-      groupOf.set(pair.index, key);
-      groups.get(key)!.push(pair);
-    }
+    if (one) join(one, pair);
   }
-  const emitted = new Set<string>();
+
+  const done = new Set<Explored>();
   const out: DescribedFact[] = [];
   for (const pair of pairs) {
-    const key = groupOf.get(pair.index);
-    if (!key) {
+    const one = exploredOf.get(pair.index);
+    if (!one) {
       out.push(pair.described);
-      continue;
+    } else if (!done.has(one)) {
+      done.add(one);
+      const line = explorationLine(a, ctx, one, named);
+      if (line) out.push(line);
     }
-    if (emitted.has(key)) continue;
-    emitted.add(key);
-    const group = groups.get(key) ?? [];
-    if (!group.some((member) => !named.has(member.described.key))) continue;
-    out.push(explorationLine(a, ctx, group, named));
   }
   return out;
 }
 
+/** The line of one explored planet; ``null`` when the headline already says all of it. */
 function explorationLine(
   a: Activity,
   ctx: ActivityContext,
-  group: DescribedPair[],
+  { card, pairs }: Explored,
   named: ReadonlySet<string>,
-): DescribedFact {
-  const bases = new Map<string, DescribedPair>();
-  let groupPlanet: string | null = null;
-  let groupPosition: string | null = null;
-  for (const pair of group) {
-    const { fact } = pair;
-    if (fact.type !== "explore_card" && fact.type !== "card_revealed") continue;
-    groupPlanet ??= fact.planet ?? null;
-    groupPosition ??= fact.position ?? null;
-    const card = fact.value ?? "";
-    const previous = bases.get(card);
-    // explore_card carries the deck (trait); an older one lacks the place its card_revealed has.
-    if (!previous || (previous.fact.type === "card_revealed" && fact.type === "explore_card")) {
-      bases.set(card, pair);
-    }
-  }
-  const chosen = [...bases.values()];
-  const cards = new Set(chosen.map((pair) => pair.fact.value ?? ""));
+): DescribedFact | null {
+  const reveals = pairs.filter((pair) => isReveal(pair.fact));
+  // explore_card carries the deck (trait); an old one takes the place from its card_revealed.
+  const base = reveals.find((pair) => pair.fact.type === "explore_card") ?? reveals[0];
+  const placed = revealedAt(base.fact) ? base : reveals.find((pair) => revealedAt(pair.fact)) ?? base;
   const parts: ReactNode[] = [];
-  const baseText = (pair: DescribedPair): ReactNode => {
-    if (pair.fact.type !== "explore_card") return pair.described.text;
-    if (pair.fact.planet || pair.fact.position || (!groupPlanet && !groupPosition)) {
-      return pair.described.text;
-    }
-    const merged = describeFact(
-      {
-        ...pair.fact,
-        planet: pair.fact.planet ?? groupPlanet,
-        position: pair.fact.position ?? groupPosition,
-      },
-      pair.index,
-      a,
-      ctx,
-    );
-    return merged?.text ?? pair.described.text;
-  };
-  const shownBases = chosen.filter((pair) => !named.has(pair.described.key));
-  shownBases.forEach((pair, index) => {
-    if (index > 0) parts.push(" · ");
-    parts.push(baseText(pair));
-  });
-  // The headline already says the planet and card (explore.resolve): only the fate is news.
-  const append = (node: ReactNode, afterBase: boolean) => {
-    if (parts.length > 0) parts.push(afterBase ? " — " : " · ");
-    parts.push(node);
-  };
-  for (const pair of group) {
-    const { fact } = pair;
-    if (
-      (fact.type === "explore_card" || fact.type === "card_revealed") &&
-      bases.has(fact.value ?? "")
-    ) continue;
-    const one = chosen.length === 1 && cards.has(fact.value ?? "");
-    if (fact.type === "relic_fragment" && one) {
-      append("kept fragment", shownBases.length > 0);
-    } else if (fact.type === "attached" && one) {
-      append("attached", shownBases.length > 0);
-    } else if (fact.type === "frontier_card" && one) {
-      append("kept", shownBases.length > 0);
-    } else if (!named.has(pair.described.key)) {
-      append(pair.described.text, false);
-    }
+  // The headline may already say the card and its planet: then only the fate is news.
+  const showBase = !named.has(base.described.key) || !named.has(placed.described.key);
+  if (showBase) {
+    const { planet, position } = placed.fact;
+    const whole = placed === base ? null : describeFact({ ...base.fact, planet, position }, base.index, a, ctx);
+    parts.push(whole?.text ?? base.described.text);
   }
-  const base = chosen[0] ?? group[0];
+  for (const pair of pairs) {
+    const { fact, described } = pair;
+    if (isReveal(fact)) continue;
+    const fate = fact.value !== card
+      ? null
+      : fact.type === "relic_fragment" ? "kept fragment" : fact.type === "attached" ? "attached" : "kept";
+    if (!fate && named.has(described.key)) continue;
+    if (parts.length > 0) parts.push(fate && showBase ? " — " : " · ");
+    parts.push(fate ?? described.text);
+  }
+  if (parts.length === 0) return null;
   return {
     key: `short:${base.described.key}`,
     type: base.fact.type,

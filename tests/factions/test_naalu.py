@@ -688,7 +688,11 @@ def test_iconoclast_druga_oferta_gasnie_gdy_zabraknie_mecha(
     assert [(f.player_id, f.value, f.detail) for f in lapsed] == [
         ("p1", "units:naalu_mech_te", triggers.LAPSE_CONDITION)
     ]
-    assert not [f for f in entry.facts if f.type == "ability_used"]  # nothing was "used"
+    # T-0926: an accepted offer notes its use, so the first Iconoclast (it placed the mech) is told
+    # once; the lapsed second one is no use.
+    assert [(f.player_id, f.value) for f in entry.facts if f.type == "ability_used"] == [
+        ("p1", "units:naalu_mech_te")
+    ]
 
 
 def test_iconoclast_pusty_stan_nie_bierze_mecha_z_planety() -> None:

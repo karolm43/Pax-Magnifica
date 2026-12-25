@@ -192,6 +192,105 @@ describe("Activity beside the map (T-0926)", () => {
     expect(lines[0].match(/Cultural Relic Fragment/g)).toHaveLength(1);
   });
 
+  /** The two reveal facts of one explored planet. */
+  const explored = (value: string, planet: string) => [
+    fact("explore_card", { value, detail: "cultural", planet, position: "33" }),
+    fact("card_revealed", { value, detail: "drawn", planet, position: "33" }),
+  ];
+
+  it("two planets that drew the same card are two lines, each with its planet and fate", () => {
+    harness.feed.entries = [
+      entry(1, {
+        facts: [
+          ...explored("crf1", "corneeq"),
+          ...explored("crf1", "resculon"),
+          fact("relic_fragment", { value: "crf1" }),
+          fact("relic_fragment", { value: "crf1" }),
+        ],
+      }),
+    ];
+    render(<Log busy={false} />);
+    expect(newsLines()).toEqual([
+      "revealed Cultural Relic Fragment on Corneeq (Cultural) — kept fragment",
+      "revealed Cultural Relic Fragment on Resculon (Cultural) — kept fragment",
+    ]);
+  });
+
+  it("the same card with a different fate on each planet keeps every fate on its own line", () => {
+    harness.feed.entries = [
+      entry(1, {
+        facts: [
+          ...explored("ds", "corneeq"),
+          ...explored("ds", "resculon"),
+          fact("attached", { value: "ds", detail: "corneeq" }),
+        ],
+      }),
+    ];
+    render(<Log busy={false} />);
+    expect(newsLines()).toEqual([
+      "revealed Dyson Sphere on Corneeq (Cultural) — attached",
+      "revealed Dyson Sphere on Resculon (Cultural)",
+    ]);
+  });
+
+  it("an old entry with the same card on two planets is still one line per planet", () => {
+    harness.feed.entries = [
+      entry(1, {
+        facts: [
+          fact("explore_card", { value: "ds", detail: "cultural" }),
+          fact("card_revealed", { value: "ds", detail: "drawn", planet: "corneeq", position: "33" }),
+          fact("explore_card", { value: "ds", detail: "cultural" }),
+          fact("card_revealed", { value: "ds", detail: "drawn", planet: "resculon", position: "33" }),
+        ],
+      }),
+    ];
+    render(<Log busy={false} />);
+    expect(newsLines()).toEqual([
+      "revealed Dyson Sphere on Corneeq (Cultural)",
+      "revealed Dyson Sphere on Resculon (Cultural)",
+    ]);
+  });
+
+  // The headline names one planet (the last outcome's); the other one keeps its own line.
+  it.each([
+    ["explore.resolve", "Attached."],
+    ["explore.draw", "resculon"],
+  ] as const)("under an %s headline the other planet with the same card keeps its line", (action, detail) => {
+    harness.feed.entries = [
+      entry(1, {
+        kind: "exploration",
+        action,
+        subject: "ds",
+        detail,
+        facts: [
+          ...explored("ds", "corneeq"),
+          ...explored("ds", "resculon"),
+          fact("attached", { value: "ds", detail: "corneeq" }),
+        ],
+      }),
+    ];
+    render(<Log busy={false} />);
+    const headline = screen.getByRole("log").firstElementChild?.firstElementChild;
+    expect(headline?.textContent).toContain("Resculon");
+    expect(headline?.textContent).not.toContain("Corneeq");
+    expect(newsLines()).toEqual(["revealed Dyson Sphere on Corneeq (Cultural) — attached"]);
+  });
+
+  it("an entry headed by its first explored card names that planet and leaves no blank line", () => {
+    harness.feed.entries = [
+      entry(1, {
+        action: "update",
+        subject: null,
+        detail: null,
+        facts: [...explored("ds", "corneeq"), ...explored("ds", "resculon")],
+      }),
+    ];
+    render(<Log busy={false} />);
+    const headline = screen.getByRole("log").firstElementChild?.firstElementChild;
+    expect(headline?.textContent).toContain("Corneeq");
+    expect(newsLines()).toEqual(["revealed Dyson Sphere on Resculon (Cultural)"]);
+  });
+
   it("does not describe old entries again when a new entry arrives", () => {
     const first = entry(1, { action: "tactical.activate", kind: "tactical", subject: "101", facts: [] });
     const second = entry(2, { action: "update", facts: [fact("tech", { value: "gd" })] });

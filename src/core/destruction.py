@@ -419,7 +419,10 @@ def resume(
     tag = str(record.resume.get("tag") or "")
     continuation = _CONTINUATIONS.get(tag)
     finished = continuation(work, grid, registry, data) if continuation else work
-    return _drain(finished, grid, registry, record.resume)
+    done = _drain(finished, grid, registry, record.resume)
+    # The effect's own note is written by the continuation; the generic one only without it.
+    triggers.settle_resumed_use(state, done, record.resume.get(triggers.OWED_NOTE))
+    return done
 
 
 def _drain(

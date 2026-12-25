@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Callable, Iterator, Mapping
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
 from src.api.app import create_app
-from src.core import battle, cooperative, damage, offers, rules_hooks, triggers
+from src.core import battle, cooperative, damage, offers, relics, rules_hooks, triggers
 from src.core.activity import derive_activity
 from src.core.components import ComponentCategory
 from src.core.event_store import EventStore
@@ -210,6 +212,121 @@ def test_a_lapsed_mandatory_offer_gets_no_use_note(registry: StaticDataRegistry)
     assert entry is not None
     facts = [(f.type, f.value) for f in entry.facts if f.type in ("offer_lapsed", "ability_used")]
     assert facts == [("offer_lapsed", "agendas:test_lapse")]
+
+
+# --- T-0926: the note a waiting follow-up owes is settled once, when its offer is gone --------
+
+_OWING = "relics:test_owing"
+_FOLLOW_UP = (GameEvent.FACTION_ABILITY_USED, Moment.AFTER)
+
+
+@pytest.fixture
+def follow_up_hooks(registry: StaticDataRegistry) -> Iterator[None]:
+    """p1's relic asks an optional rest of its effect; p2 may answer the same moment."""
+    rules_hooks.bind_registry(registry)
+    relic = HookSource(rules_hooks.SOURCE_RELIC, "test_owing")
+    other = HookSource(rules_hooks.SOURCE_RELIC, "test_other")
+
+    def ask(state: GameState, pid: str, ctx: Mapping[str, Any]) -> None:
+        state.players[pid].trade_goods += int(ctx["gain"])
+        triggers.fire(state, *_FOLLOW_UP, subject=pid, ctx={"ability": f"{_OWING}:rest"})
+
+    def gain(state: GameState, pid: str, _ctx: Mapping[str, Any]) -> None:
+        state.players[pid].trade_goods += 1
+
+    with rules_hooks.temporary_hooks():
+        rules_hooks.on_event(GameEvent.TURN, Moment.START, relic, covers=_OWING)(ask)
+        for source, covers in ((relic, _OWING), (other, "relics:test_other")):
+            rules_hooks.on_event(
+                *_FOLLOW_UP, source, where={"ability": f"{_OWING}:rest"}, optional=True,
+                covers=covers, label=covers,
+            )(gain)
+        yield
+
+
+def _owing_state(*, gain: int) -> GameState:
+    """The relic asked its follow-up; ``gain`` = trade goods its first step really gave."""
+    state = battle_state({"p1": {"cruiser": 1}})
+    state.active_player_id = "p1"
+    state.players["p1"].relics, state.players["p2"].relics = ["test_owing"], ["test_other"]
+    triggers.fire(state, GameEvent.TURN, Moment.START, subject="p1", ctx={"gain": gain})
+    assert [o.player_id for o in state.pending_offers] == ["p1", "p2"]
+    assert _owing_notes(state) == 0  # the rest waits
+    return state
+
+
+def _owing_notes(state: GameState) -> int:
+    return sum(n["component"] == _OWING for n in state.ability_notes)
+
+
+def _offer_of(state: GameState, player_id: str) -> str:
+    (offer,) = triggers.offers_for(state, player_id)
+    return offer.id
+
+
+@pytest.mark.usefixtures("follow_up_hooks")
+@pytest.mark.parametrize("gain", [0, 1])
+def test_a_declined_follow_up_that_comes_back_leaves_one_note(gain: int) -> None:
+    state = _owing_state(gain=gain)
+    state = triggers.decline_offer(state, "p1", _offer_of(state, "p1"))
+    assert _owing_notes(state) == 0  # it may still come back
+    state = triggers.accept_offer(state, "p2", _offer_of(state, "p2"))
+    state = triggers.accept_offer(state, "p1", _offer_of(state, "p1"))
+    assert _owing_notes(state) == 1
+    assert state.pending_window is None and not state.declined_offers
+
+
+@pytest.mark.usefixtures("follow_up_hooks")
+@pytest.mark.parametrize("gain", [0, 1])
+def test_a_declined_follow_up_is_noted_at_the_end_only_after_a_real_step(gain: int) -> None:
+    state = _owing_state(gain=gain)
+    state = triggers.decline_offer(state, "p1", _offer_of(state, "p1"))
+    assert _owing_notes(state) == 0
+    state = triggers.decline_offer(state, "p2", _offer_of(state, "p2"))
+    assert state.pending_window is None and not state.declined_offers
+    assert _owing_notes(state) == gain
+
+
+def _restore_without_the_relic(state: GameState) -> None:
+    parked = triggers.offers_for(state, "p1")
+    triggers.park_offers(state, parked)
+    assert _owing_notes(state) == 0  # parked, not gone
+    state.players["p1"].relics = []
+    triggers.restore_offers(state, parked, *_FOLLOW_UP)
+
+
+@pytest.mark.usefixtures("follow_up_hooks")
+@pytest.mark.parametrize("gain", [0, 1])
+@pytest.mark.parametrize("declined", [False, True])
+@pytest.mark.parametrize("remove", [
+    lambda s: relics.purge_relic(s, "p1", "test_owing"),
+    lambda s: triggers.drop_player_offers(s, "p1"),
+    lambda s: triggers.drop_offers(s, *_FOLLOW_UP),
+    triggers.drop_all_offers,
+], ids=["purge", "elimination", "window", "all"])
+def test_a_removed_follow_up_settles_the_note_it_owes(
+    remove: Callable[[GameState], None], declined: bool, gain: int
+) -> None:
+    """Also when it was already declined and only waited to come back (a purge leaves a declined
+    offer in its list until the window ends, so its note comes then)."""
+    state = _owing_state(gain=gain)
+    if declined:
+        state = triggers.decline_offer(state, "p1", _offer_of(state, "p1"))
+    remove(state)
+    assert not triggers.offers_for(state, "p1")
+    waits = any(o.player_id == "p1" for o in state.declined_offers)
+    assert _owing_notes(state) == (0 if waits else gain)
+    for offer in list(state.pending_offers):  # the window ends: nothing is told twice
+        state = triggers.decline_offer(state, offer.player_id, offer.id)
+    assert _owing_notes(state) == gain
+
+
+@pytest.mark.usefixtures("follow_up_hooks")
+@pytest.mark.parametrize("gain", [0, 1])
+def test_a_follow_up_that_cannot_be_offered_again_settles_its_note(gain: int) -> None:
+    state = _owing_state(gain=gain)
+    _restore_without_the_relic(state)
+    assert _owing_notes(state) == gain
 
 
 _COMPONENT_KEY = re.compile(r"^[a-z_]+:[a-z0-9_-]+$")

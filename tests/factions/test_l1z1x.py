@@ -928,6 +928,14 @@ def test_fealty_uplink_odpowiedz_podczas_eksploracji(registry: StaticDataRegistr
         after = triggers.accept_offer(state, "p1", offer.id, {"when": when})
         units = after.systems["103"].planet_units.get(TARMANN, {}).get("p1", {})
         assert units.get("infantry", 0) == expected
+        # T-0926: one note, when the infantry is placed - none for choosing the later moment.
+        placed = [("breakthroughs:l1z1xbt", "placed 1 infantry")]
+        noted = [(n["component"], n["detail"]) for n in after.ability_notes]
+        assert noted == (placed if expected else [])
+        after.exploration = None
+        triggers.fire(after, GameEvent.PLANET_EXPLORED, Moment.AFTER, subject="p1",
+                      ctx={"player": "p1", "planet": TARMANN})
+        assert [(n["component"], n["detail"]) for n in after.ability_notes] == placed
 
 
 @ruling("leaders:l1z1xhero#unlock")

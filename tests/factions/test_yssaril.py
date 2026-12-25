@@ -779,18 +779,15 @@ def test_deepgloom_scheming_odmowa(registry: StaticDataRegistry) -> None:
 def test_deepgloom_scheming_use_leaves_one_note_for_the_decider(
     registry: StaticDataRegistry,
 ) -> None:
-    """T-0926: the hook writes its own richer note under the decider; no second generic note."""
+    """T-0926: the hook writes its own richer note under the decider; no second generic note, and
+    none when the Yssaril only allow it - Scheming is not used yet."""
     state = _state(registry)
     state.players["p1"].breakthrough_unlocked = True
     card_draw.draw_action_cards(state, "p2", 1)
     grid = _bind(state, registry)
     allow = _offers(state, "p1", "Deepgloom Executable")[0]
     allowed = offers.accept(state, grid, registry, "p1", allow.id, {})
-    allow_entry = derive_activity(f"offer:accept:{allow.id}", state, allowed)
-    assert allow_entry is not None
-    assert [f.value for f in allow_entry.facts if f.type == "ability_used"] == [
-        "breakthroughs:yssarilbt",
-    ]
+    assert allowed.ability_notes == state.ability_notes
     use = _offers(allowed, "p2", "Scheming (Deepgloom")[0]
     used = offers.accept(allowed, grid, registry, "p2", use.id, {"use": "use"})
     entry = derive_activity(f"offer:accept:{use.id}", allowed, used)

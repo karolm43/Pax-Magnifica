@@ -278,13 +278,13 @@ def test_edict_pusta_rezerwa_przeciwnik_wybiera_pule(registry: StaticDataRegistr
 
 
 def test_edict_follow_up_leaves_one_use_note(registry: StaticDataRegistry) -> None:
-    """T-0926: the Edict follow-up writes only its own note (``abilities:edict``), never the
-    offer's label as a second ``ability_used`` sentence."""
+    """T-0926: one use of Edict is one note, when the opponent has given the token: none while
+    the decision waits, and never the offer's label as a second ``ability_used`` sentence."""
     state = _state(registry)
     rival = state.players["p2"]
     rival.cc_reinf, rival.tactical_cc, rival.fleet_cc, rival.strategic_cc = 0, 1, 3, 2
     after = _won(state, "p1", "p2")
-    assert [n.get("component") for n in after.ability_notes] == ["abilities:edict"]
+    assert after.ability_notes == []  # nothing happened yet: the opponent decides
     offer = _offers(after, "p2", "Edict")[0]
     done = _accept(after, "p2", "Edict", {"pool": "tactical"})
     entry = derive_activity(f"offer:accept:{offer.id}", after, done)
@@ -293,9 +293,7 @@ def test_edict_follow_up_leaves_one_use_note(registry: StaticDataRegistry) -> No
     assert len(used) == 1
     assert used[0][:2] == ("p1", "abilities:edict")
     assert used[0][2] and "command token joins the fleet pool" in used[0][2]
-    assert [n.get("component") for n in done.ability_notes] == [
-        "abilities:edict", "abilities:edict",
-    ]
+    assert [n.get("component") for n in done.ability_notes] == ["abilities:edict"]
 
 
 @ruling("F_mahact/edict/4.1")
@@ -431,6 +429,24 @@ def test_legionnaire_zdobyc_potem_zamienic(registry: StaticDataRegistry) -> None
     assert [o["value"] for o in options] == ["gain", "convert"]
     after = _accept(after, "p1", "Crimson Legionnaire", {"pick": "convert"})
     assert after.players["p1"].commodities == 0 and after.players["p1"].trade_goods == 1
+
+
+@pytest.mark.parametrize(
+    ("techs", "unit"), [([], "mahact_infantry"), (["cl2"], "mahact_infantry2")]
+)
+def test_legionnaire_leaves_one_note_for_each_unit_under_its_own_card(
+    registry: StaticDataRegistry, techs: list[str], unit: str
+) -> None:
+    """T-0926: two units ask two decisions - two notes, both after the answer, both of the card
+    that was destroyed (Legionnaire II is not reported as Legionnaire I)."""
+    state = _state(registry)
+    state.players["p1"].technologies = techs
+    state.players["p1"].commodities = 1
+    after = _kill_infantry(state, 2)
+    assert after.ability_notes == []
+    for noted in (1, 2):
+        after = _accept(after, "p1", "Crimson Legionnaire", {"pick": "gain"})
+        assert [n["component"] for n in after.ability_notes] == [f"units:{unit}"] * noted
 
 
 @ruling("technologies:cl2#1")
