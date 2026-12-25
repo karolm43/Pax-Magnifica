@@ -271,6 +271,7 @@ const ACTIONS: Record<ActivityAction, ActionSample[] | string> = {
   "station.convert": [[{ subject: "lodor" }, "Lodor"]],
   "objective.score": [[{ subject: "corner" }, "Corner the Market"]],
   "agenda.reveal": [[{ subject: "mutiny" }, "Mutiny"]],
+  "objective.reveal": [[{ subject: "corner" }, "Corner the Market"]],
   "agenda.vote": [
     [{ subject: "lodor", detail: "3" }, "Lodor"],
     [{ subject: LEADERSHIP, detail: "3" }, "Leadership"],
@@ -369,7 +370,7 @@ describe("describeActivity - Ssruu as another agent (T-0907)", () => {
     const placed = fact("ability_used", { value: "abilities:stall_tactics", units: { mech: 2, cruiser: 1 } });
     const view = describeActivity(entry("turn.end", { facts: [placed] }), ctx);
     const { container } = render(<div>{view.facts[0].text}</div>);
-    expect(container).toHaveTextContent("used Stall Tactics (2 Mech, 1 Cruiser)");
+    expect(container).toHaveTextContent("used Stall Tactics (2 Mechs, 1 Cruiser)");
     expectExplained(container, ["Mech", "Cruiser"], "placed units");
   });
 

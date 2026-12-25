@@ -14,7 +14,14 @@ from __future__ import annotations
 from typing import Any
 
 from src.api import web_points
-from src.core import deck_piles, fleet_pool, objective_payment, objective_progress, variants
+from src.core import (
+    deck_piles,
+    fleet_pool,
+    objective_payment,
+    objective_progress,
+    status_phase,
+    variants,
+)
 from src.core import objectives as obj
 from src.core.game_state import GameState, PlayerState, StatusStep
 from src.core.hex_grid import HexGrid
@@ -201,6 +208,10 @@ def build_status_payload(
             pid: obj.controls_home_planets(state, registry, pid) for pid in state.players
         },
         "step": status.step.value,
+        # All anybody may know of the face-down objective the speaker is about to reveal.
+        "revealStage": (
+            (1 if state.objectives.stage1_deck else 2) if status_phase.reveal_due(state) else None
+        ),
         "scoredPublic": list(status.scored_public),
         "scoredSecret": list(status.scored_secret),
         "done": list(status.done),

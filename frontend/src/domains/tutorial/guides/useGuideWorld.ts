@@ -16,6 +16,7 @@ import { summarizeSelection } from "@/domains/map/components/UnitStack/selection
 import { useUnitHand } from "@/domains/map/unitHandStore";
 import { useGameData } from "@/state/useGameContext";
 import { useAppStore } from "@/state/appStore";
+import { useShownStatusStep } from "@/state/revealScreen";
 import { useTutorialStore } from "../tutorialStore";
 import { useCoachContext } from "../useCoachContext";
 import { TUTORIAL_TARGETS, findTutorialTargets } from "../targets";
@@ -178,6 +179,7 @@ export function useGuideWorld(): GuideWorld {
     (explorationView.player === myId ||
       (me?.faction != null && explorationView.player === me.faction));
   const status = gameState?.status ?? null;
+  const statusStep = useShownStatusStep(status?.step);
   const agenda = gameState?.agendaPhase ?? null;
   const offers = useOffers((gameState?.pendingOffers ?? []).length > 0);
   // The Hold list is the normal interface's own query (same key): ask only while the guide can
@@ -298,7 +300,7 @@ export function useGuideWorld(): GuideWorld {
     pick: pick
       ? { systems: pick.systems, planets: pick.planets, selected: pick.selected != null }
       : null,
-    statusStep: status?.step ?? null,
+    statusStep,
     statusScored: scoredPublic || scoredSecret,
     statusScoreable,
     statusTokensDone: myId != null && (status?.done.includes(myId) ?? false),

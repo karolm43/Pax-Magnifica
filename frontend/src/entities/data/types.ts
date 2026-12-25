@@ -834,14 +834,20 @@ export type ImperialOptions = {
   public_options?: StatusObjectiveOption[];
 };
 
-export type StatusStepName = "SCORE_OBJECTIVES" | "REDISTRIBUTE" | "COMPLETE";
+export type StatusStepName =
+  | "SCORE_OBJECTIVES"
+  | "REVEAL_OBJECTIVE"
+  | "REDISTRIBUTE"
+  | "COMPLETE";
 
 /**
- * Fazy statusu: kroki 1 (punktowanie) i 5 (żetony) są interaktywne, 2–4 i 6–7 wykonuje
- * silnik, krok 8 ogłasza mówca. Klucze map graczy to ``player_id`` (``discordId``).
+ * Fazy statusu: kroki 1 (punktowanie), 2 (the speaker's reveal) i 5 (żetony) są interaktywne,
+ * 3–4 i 6–7 wykonuje silnik, krok 8 ogłasza mówca. Klucze map graczy to ``player_id`` (``discordId``).
  */
 export type StatusPhaseData = {
   step: StatusStepName;
+  /** The stage of the face-down objective the speaker is about to reveal; null = none waits. */
+  revealStage?: 1 | 2 | null;
   scoredPublic: string[];
   scoredSecret: string[];
   done: string[];

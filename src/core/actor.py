@@ -466,7 +466,10 @@ def _invasion_waits(state: GameState, waits: _Waits) -> None:
 
 def _phase_waits(state: GameState, waits: _Waits) -> None:
     """Nothing special pending: whose move it is, named by phase (in status/agenda not a "turn")."""
-    from src.core import turn_flow  # local: turn_flow / agenda_phase pull in the hooks
+    from src.core import (  # local: turn_flow / agenda_phase pull in the hooks
+        status_phase,
+        turn_flow,
+    )
     from src.core.agenda_phase import (
         agenda_speaker,
         current_voter,
@@ -492,6 +495,8 @@ def _phase_waits(state: GameState, waits: _Waits) -> None:
             for player_id in state.players:
                 if player_id != active and player_id not in state.status.done:
                     waits.add(player_id, "score", "yet to score objectives", blocking=False)
+        elif state.status.step is StatusStep.REVEAL_OBJECTIVE:
+            waits.add(status_phase.revealer(state), "reveal", "revealing the public objective")
         elif state.status.step is StatusStep.REDISTRIBUTE:
             for player_id in state.players:
                 if player_id not in state.status.done:

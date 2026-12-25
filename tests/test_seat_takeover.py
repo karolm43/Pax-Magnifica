@@ -1442,3 +1442,47 @@ def test_revoked_socket_waiting_for_the_lock_gets_no_envelope(
         thread.join(timeout=5)
         with contextlib.suppress(Exception):
             _close_ws(p1_sock)
+
+
+# --- the speaker's reveal of the public objective (T-0944) -------------------------------------
+
+
+@pytest.mark.parametrize("covered", [False, True])
+def test_a_bot_in_the_speakers_seat_reveals_after_a_moment(
+    registry: StaticDataRegistry, covered: bool
+) -> None:
+    """A bot speaker, and one that covers an absent speaker in the middle, turns the card itself;
+    the table sees it face down for two ordinary bot pauses."""
+    from tests import test_status_phase as status_t
+
+    state = status_t._waiting(registry)
+    for player, faction in zip(state.players.values(), ("sol", "hacan", "letnev"), strict=True):
+        player.faction = faction
+    if not covered:
+        state.players["p2"].control_type = ControlType.BOT
+    hidden = state.objectives.stage1_deck[0]
+    waits: list[float] = []
+
+    async def scenario() -> GameState:
+        app, ctx = _runner_ctx(registry, [BASE], state)
+        runner = cast(BotRunner, app.state.bot_runner)
+        runner.config = runner.config.model_copy(update={"move_delay_s": 1.0})
+
+        async def fake_sleep(seconds: float) -> None:
+            assert hidden not in ctx.service.current_state().objectives.revealed
+            waits.append(seconds)
+
+        runner._sleep = fake_sleep
+        await _stub_connect(ctx, "p1")
+        if covered:
+            await _stub_connect(ctx, "p3")
+            assert await runner.step() is False  # the person at the table decides themselves
+            staged = bot_seat.cover_seat(ctx.service.current_state(), "p2")
+            ctx.service.replace_state(staged, label="initial")
+        assert await _steps_until_move(runner)
+        return ctx.service.current_state()
+
+    after = asyncio.run(scenario())
+    assert after.objectives.revealed[-1] == hidden
+    assert after.status is not None and after.status.step == "REDISTRIBUTE"
+    assert waits == [2.0]

@@ -155,10 +155,13 @@
 }
 .reveal article {
   width: clamp(226px, calc((100cqh - 154px) * 0.71875), 306px);
+  /* Flat enough that the near edge stays inside the well in the middle of the turn. */
+  perspective: 2600px;
 }
 .recap {
   display: grid;
-  max-width: 360px;
+  /* One width for the wait and the recap: the card turns where it lay face down. */
+  width: min(100%, 300px);
   justify-items: center;
   gap: 26px;
   color: var(--ds-ink);

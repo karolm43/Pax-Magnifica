@@ -195,6 +195,12 @@ class StatusFinishScoring(_Base):
     kind: Literal["status_finish_scoring"] = "status_finish_scoring"
 
 
+class StatusReveal(_Base):
+    """Status phase step 2: the speaker reveals the next public objective."""
+
+    kind: Literal["status_reveal"] = "status_reveal"
+
+
 class StatusRedistribute(_Base):
     kind: Literal["status_redistribute"] = "status_redistribute"
     tactical: int
@@ -295,6 +301,7 @@ Action = Annotated[
     | BattleAssign
     | FleetPoolResolve
     | StatusFinishScoring
+    | StatusReveal
     | StatusRedistribute
     | StatusScore
     | ObjectiveClaim
@@ -450,6 +457,10 @@ _HANDLERS: dict[str, tuple[Guard | None, Apply]] = {
     "status_finish_scoring": (
         _claimed("Finish scoring"),
         lambda s, c, a: status_phase.finish_scoring(s, c.registry, a.player_id),
+    ),
+    "status_reveal": (
+        _claimed("Reveal objective"),
+        lambda s, c, a: status_phase.reveal(s, c.registry, a.player_id),
     ),
     "status_redistribute": (
         _claimed("Redistribute tokens"),

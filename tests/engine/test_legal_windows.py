@@ -197,8 +197,12 @@ def test_minister_of_policy_deal_has_a_legal_answer_and_does_not_stall() -> None
             assert finish, f"{pid} has no status action: {[a.kind for a in legal]}"
             status = act.apply_action(status, ctx, finish[0])
 
+        reveal = legal_actions(observe(status, ctx, "p1"), ctx)  # step 2: p1 is the speaker
+        assert [a.kind for a in reveal] == ["status_reveal"]
+        status = act.apply_action(status, ctx, reveal[0])
+
         assert status.status is not None
-        assert status.status.step == StatusStep.SCORE_OBJECTIVES  # the deal waits for p1
+        assert status.status.step == StatusStep.REVEAL_OBJECTIVE  # the deal waits for p1
         for _ in range(len(status.players) + 2):
             phase_state = status.status
             assert phase_state is not None

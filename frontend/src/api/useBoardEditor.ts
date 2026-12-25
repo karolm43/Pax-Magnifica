@@ -367,7 +367,16 @@ export function useBoardEditor() {
     [refresh],
   );
 
-  // Krok 1: gracz kończy punktowanie; ostatni uruchamia kroki 2–4.
+  // Step 2: the speaker reveals the next public objective for the whole table.
+  const statusReveal = useCallback(
+    async (playerId: string) => {
+      await post("/status/reveal", { player_id: playerId });
+      await refresh();
+    },
+    [refresh],
+  );
+
+  // Krok 1: gracz kończy punktowanie; po ostatnim krok 2 czeka na mówcę.
   const statusFinishScoring = useCallback(
     async (playerId?: string) => {
       await post("/status/finish-scoring", { player_id: playerId ?? null });
@@ -1274,6 +1283,7 @@ export function useBoardEditor() {
     statusScore,
     claimObjective,
     statusFinishScoring,
+    statusReveal,
     agendaReveal,
     agendaVote,
     agendaAbstain,

@@ -22,6 +22,7 @@ import { isMobileDevice } from "@/utils/isTouchDevice";
 import { storeFactionImagesForGame } from "@/entities/game/factionImageCache";
 import { useLiveMoveReplay } from "@/state/useLiveMoveReplay";
 import { livePositions } from "@/state/liveMoveReplay";
+import { dataBeforeReveal, useRevealScreen } from "@/state/revealScreen";
 import { useBoardTurns } from "@/domains/map/useBoardTurns";
 import { prefersReducedMotion } from "@/shared/motion/motionPolicy";
 
@@ -268,7 +269,15 @@ export function GameContextProvider({ children, gameId }: Props) {
     return getPreviewContext(mapStatePreview.mapState, mapStatePreview.current);
   }, [getPreviewContext, mapStatePreview?.mapState, mapStatePreview?.current]);
 
-  const enhancedData = previewEnhancedData ?? liveEnhancedData;
+  // The objective this screen is still turning over stays face down everywhere else (T-0944).
+  const holding = useRevealScreen((s) => s.held !== null);
+  const heldObjective = holding
+    ? data?.gameState?.status?.log.find((entry) => entry.label === "revealed")?.objective
+    : undefined;
+  const enhancedData = useMemo(
+    () => dataBeforeReveal(previewEnhancedData ?? liveEnhancedData, heldObjective),
+    [previewEnhancedData, liveEnhancedData, heldObjective],
+  );
 
   // Live fleet moves (Activity `move_route`) replay on every client; a history preview wins.
   const { replay: liveReplay, arriving, stop: stopLiveReplay } = useLiveMoveReplay(

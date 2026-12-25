@@ -6,7 +6,7 @@ import random
 
 import pytest
 
-from src.core import exhaust, fleet_pool, objectives, status_phase, turn_flow
+from src.core import actor, exhaust, fleet_pool, objectives, status_phase, turn_flow, visibility
 from src.core.game_state import (
     GameState,
     Phase,
@@ -17,6 +17,9 @@ from src.core.game_state import (
 )
 from src.core.hex_grid import HexGrid
 from src.core.registry import StaticDataRegistry
+from src.engine.actions import EngineContext, apply_action
+from src.engine.legal import legal_actions
+from src.engine.observation import observe
 from tests.rulings import ruling
 
 GRID = HexGrid()
@@ -192,6 +195,8 @@ def test_reaching_vp_limit_ends_the_game(registry: StaticDataRegistry) -> None:
 def _finish_all_scoring(state: GameState, registry: StaticDataRegistry) -> GameState:
     for pid in ("p1", "p2", "p3"):
         state = status_phase.finish_scoring(state, registry, pid)
+    if status_phase.reveal_due(state):  # step 2 waits for the speaker (T-0944)
+        state = status_phase.reveal(state, registry, status_phase.revealer(state) or "")
     return state
 
 
@@ -459,3 +464,134 @@ def test_fleet_excess_counts_fighter_ii_overflow(registry: StaticDataRegistry) -
     assert state.status.fleet_excess == {"p1": {"101": report.total - 1}}
     assert state.pending_window is not None
     assert state.pending_window.window_type is WindowType.FLEET_POOL
+
+
+# ------------------------------------------------------- step 2: the speaker reveals (T-0944)
+
+
+def _waiting(registry: StaticDataRegistry, speaker: str = "p2") -> GameState:
+    """Everybody is done scoring: the next objective lies face down before the speaker."""
+    state = _enter_status(_state(registry))
+    state.speaker_id = speaker
+    for pid in ("p1", "p2", "p3"):
+        state = status_phase.finish_scoring(state, registry, pid)
+    return state
+
+
+@ruling("R_status_phase/rules-reference/2")
+@pytest.mark.parametrize("speaker", ["p2", "p3"])  # p3 = the speaker is also the last scorer
+def test_the_reveal_waits_for_the_speaker(registry: StaticDataRegistry, speaker: str) -> None:
+    before = _enter_status(_state(registry))
+    state = _waiting(registry, speaker)
+    hidden = state.objectives.stage1_deck[0]
+    assert state.status is not None and state.status.step is StatusStep.REVEAL_OBJECTIVE
+    assert state.active_player_id == speaker
+    assert state.objectives == before.objectives
+    # Steps 3-5 have not run either: no cards drawn, the tokens are still on the board.
+    assert all(not p.private.action_cards for p in state.players.values())
+    assert state.systems["101"].command_tokens == ["p1", "p2"]
+    assert not turn_flow.can_advance_phase(state)
+    assert actor.awaiting(state) == [(speaker, "reveal")]
+
+    with pytest.raises(ValueError, match="Only the speaker") as refused:
+        status_phase.reveal(state, registry, "p1")
+    assert hidden not in str(refused.value)
+    with pytest.raises(ValueError, match="Wrong status step"):
+        status_phase.finish_scoring(state, registry, "p3")
+
+    out = status_phase.reveal(state, registry, speaker)
+    assert out.objectives.revealed == [*before.objectives.revealed, hidden]
+    assert out.status is not None and out.status.step is StatusStep.REDISTRIBUTE
+    entry = next(e for e in out.status.log if e["label"] == "revealed")
+    assert (entry["objective"], entry["player"]) == (hidden, speaker)
+    assert out.active_player_id == "p1"  # initiative order again
+    with pytest.raises(ValueError, match="Wrong status step"):
+        status_phase.reveal(out, registry, speaker)
+
+
+@pytest.mark.parametrize("reason", ["round_limit", "no_objectives"])
+def test_the_end_of_the_game_needs_no_reveal(registry: StaticDataRegistry, reason: str) -> None:
+    state = _enter_status(_state(registry))
+    if reason == "round_limit":
+        state.max_rounds = state.round_number
+    else:
+        state.objectives.stage1_deck, state.objectives.stage2_deck = [], []
+    revealed = list(state.objectives.revealed)
+    for pid in ("p1", "p2", "p3"):
+        state = status_phase.finish_scoring(state, registry, pid)
+    assert state.winner_id is not None and state.end_reason == reason
+    assert state.status is not None and state.status.step is StatusStep.COMPLETE
+    assert state.objectives.revealed == revealed
+    with pytest.raises(ValueError, match="The game has ended"):
+        status_phase.reveal(state, registry, "p2")
+
+
+def test_the_last_objective_is_revealed_and_the_next_status_phase_ends_the_game(
+    registry: StaticDataRegistry,
+) -> None:
+    state = _waiting(registry)
+    last = state.objectives.stage2_deck[0]
+    state.objectives.stage1_deck, state.objectives.stage2_deck = [], [last]
+    out = status_phase.reveal(state, registry, "p2")
+    assert out.objectives.revealed[-1] == last and out.winner_id is None
+
+
+def test_only_the_stage_of_the_waiting_objective_is_known(registry: StaticDataRegistry) -> None:
+    from src.api.web_objectives import build_objectives, build_status_payload
+
+    state = _waiting(registry)
+    hidden = [*state.objectives.stage1_deck, *state.objectives.stage2_deck]
+    for viewer in ("p1", "p2", None):  # another player, the speaker, a spectator
+        view = visibility.project_strict(state, viewer)
+        payload = build_status_payload(view, registry, GRID)
+        assert payload is not None and payload["revealStage"] == 1
+        text = f"{view.model_dump_json()}{payload}{build_objectives(view, registry, GRID, {})}"
+        assert [oid for oid in hidden if f"'{oid}'" in text or f'"{oid}"' in text] == []
+    state.objectives.stage1_deck = []
+    late = build_status_payload(state, registry, GRID)
+    assert late is not None and late["revealStage"] == 2
+    done = build_status_payload(status_phase.reveal(state, registry, "p2"), registry, GRID)
+    assert done is not None and done["revealStage"] is None
+
+
+def test_a_save_made_before_the_reveal_goes_on(registry: StaticDataRegistry) -> None:
+    state = _waiting(registry)
+    loaded = GameState.model_validate_json(state.model_dump_json())
+    assert loaded == state
+    assert status_phase.reveal(loaded, registry, "p2").objectives == (
+        status_phase.reveal(state, registry, "p2").objectives
+    )
+
+
+def test_an_old_save_waiting_for_the_action_card_deal_goes_on(
+    registry: StaticDataRegistry,
+) -> None:
+    """Before T-0944 the deal of step 3 (PAX Minister of Policy) was held in SCORE_OBJECTIVES."""
+    state = _waiting(registry)
+    assert state.status is not None
+    state.status.step = StatusStep.SCORE_OBJECTIVES
+    state.status.log.append({"step": 2, "label": "revealed", "objective": "corner"})
+    revealed = list(state.objectives.revealed)
+    skipped = status_phase.complete_status(state, registry)
+    assert skipped.objectives.revealed == revealed  # not a second objective
+    out = status_phase.finish_after_action_card_deal(state, registry, {})
+    assert out.status is not None and out.status.step is StatusStep.REDISTRIBUTE
+
+
+def test_skip_phase_gets_past_the_waiting_reveal(registry: StaticDataRegistry) -> None:
+    state = _waiting(registry)
+    hidden = state.objectives.stage1_deck[0]
+    out = status_phase.complete_status(state, registry)
+    assert out.phase is Phase.STRATEGY and out.round_number == 2
+    assert out.objectives.revealed[-1] == hidden
+
+
+def test_a_bot_speaker_has_one_move_and_the_others_wait(registry: StaticDataRegistry) -> None:
+    state = _waiting(registry)
+    ctx = EngineContext(registry=registry, grid=GRID)
+    legal = {pid: legal_actions(observe(state, ctx, pid), ctx) for pid in state.players}
+    assert {pid: [a.kind for a in moves] for pid, moves in legal.items()} == {
+        "p1": [], "p2": ["status_reveal"], "p3": [],
+    }
+    out = apply_action(state, ctx, legal["p2"][0])
+    assert out.status is not None and out.status.step is StatusStep.REDISTRIBUTE

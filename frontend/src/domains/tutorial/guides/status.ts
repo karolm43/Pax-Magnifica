@@ -2,7 +2,8 @@ import { TUTORIAL_TARGETS as T } from "../targets";
 import { region, type Guide } from "./types";
 
 /**
- * Status phase (RULES.md 41.2): scoring goes player by player in initiative order, then everyone
+ * Status phase (RULES.md 41.2): scoring goes player by player in initiative order, the speaker
+ * reveals the next public objective (active player of that step), then everyone
  * splits all command tokens, and once nothing is pending the phase ends by itself (T-0276: no
  * speaker button, the Strategy Cards go back to the table on their own).
  */
@@ -34,6 +35,27 @@ export const status: Guide = {
       targets: () => [region(T.statusPanel)],
       when: (w) => w.statusStep === "SCORE_OBJECTIVES" && !w.myTurn && w.statusScored,
       done: (w) => w.statusStep !== "SCORE_OBJECTIVES",
+    },
+    {
+      text: "You are the speaker: press Reveal to turn the new public objective over for everybody.",
+      short: "Reveal the objective",
+      targets: () => [region(T.statusReveal)],
+      when: (w) => w.statusStep === "REVEAL_OBJECTIVE" && w.myTurn,
+      done: (w) => w.statusStep !== "REVEAL_OBJECTIVE",
+    },
+    {
+      text: "The speaker reveals the new public objective; it turns over for everybody at once.",
+      short: "Speaker reveals",
+      targets: () => [region(T.statusPanel)],
+      when: (w) => w.statusStep === "REVEAL_OBJECTIVE" && !w.myTurn,
+      done: (w) => w.statusStep !== "REVEAL_OBJECTIVE",
+    },
+    {
+      text: "Read the new public objective, then press Continue. It closes only on your screen.",
+      short: "Read, then Continue",
+      targets: () => [region(T.statusContinue)],
+      when: (w) => w.statusStep === "READ_OBJECTIVE",
+      done: (w) => w.statusStep !== "READ_OBJECTIVE",
     },
     {
       // All tokens may be moved (Hyper Metabolism adds more): nothing here counts them.

@@ -1,6 +1,8 @@
+import { useCallback } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { fetchJson } from "@/api/fetchJson";
 import { usePushStatus } from "@/api/pushStatus";
+import { feedBeforeReveal, useRevealScreen } from "@/state/revealScreen";
 import type { ExtraDie } from "@/shared/ui/ExtraDicePicker";
 import type { MoveRouteData } from "@/domains/movement/routeTypes";
 import type { TransactionStateView } from "@/api/useBoardEditor";
@@ -789,13 +791,18 @@ export type ActivityFeed = {
  * Push unieważnia go po każdej zmianie. Gdy socket nie jest otwarty (boty, timery,
  * zerwane połączenie) feed odświeża się sam, żeby panel wydarzeń i plakietka
  * nie zamarzały — rzadziej niż web-data, bo historia bywa długa.
+ *
+ * While this screen still turns the new public objective, the feed waits before it (T-0944).
  */
 export function useActivityFeed() {
   const push = usePushStatus();
+  const held = useRevealScreen((s) => s.held);
+  const select = useCallback((feed: ActivityFeed) => feedBeforeReveal(feed, held), [held]);
   return useQuery<ActivityFeed>({
     queryKey: ["history", "activity"],
     queryFn: () =>
       fetchJson<ActivityFeed>("/bot/history/activity", "activity feed"),
+    select,
     staleTime: 0,
     refetchInterval: push === "open" ? false : 10_000,
   });

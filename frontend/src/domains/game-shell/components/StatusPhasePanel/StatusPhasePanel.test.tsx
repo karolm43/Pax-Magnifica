@@ -12,6 +12,7 @@ import type {
 } from "@/entities/data/types";
 import { setVariantData } from "@/entities/lookup/variantData";
 import type { NetworkMe } from "@/domains/network/useNetworkMe";
+import { useRevealScreen } from "@/state/revealScreen";
 import { MORE_BELOW_SLACK } from "@/shared/ui/MoreBelow";
 import { ObjectiveRow, ScoreStep, StatusPhasePanel, StepTip } from "./StatusPhasePanel";
 import styles from "./StatusPhasePanel.module.css";
@@ -26,7 +27,9 @@ const mocks = vi.hoisted(() => ({
   gameState: null as unknown,
   webData: null as unknown,
   desk: undefined as PlayerData | undefined,
+  textsLoading: false,
   redistribute: vi.fn(),
+  reveal: vi.fn(async () => {}),
   me: { network: false, host: true, authenticated: true, player_id: null } as NetworkMe,
 }));
 
@@ -35,6 +38,7 @@ vi.mock("@/api/useGameState", () => ({
 }));
 
 vi.mock("@/api/usePlayerData", () => ({
+  useGameDocument: () => ({ data: mocks.webData, isLoading: mocks.textsLoading }),
   usePlayerData: (_gameId: string, opts?: { select?: (d: never) => unknown }) => ({
     data: opts?.select && mocks.webData ? opts.select(mocks.webData as never) : mocks.webData,
   }),
@@ -44,6 +48,7 @@ vi.mock("@/api/useBoardEditor", () => ({
   useBoardEditor: () => ({
     statusScore: vi.fn(),
     statusFinishScoring: vi.fn(),
+    statusReveal: mocks.reveal,
     statusRedistribute: mocks.redistribute,
   }),
   useFleetPool: () => ({ data: undefined }),
@@ -347,9 +352,12 @@ describe("Reading the status reveal", () => {
   const next = () => screen.getByRole("button", { name: "Continue" });
   const allocations = { name: "Command token allocations" };
   const scoring = { ...reveal, step: "SCORE_OBJECTIVES", log: [] };
+  const waiting = { ...reveal, step: "REVEAL_OBJECTIVE", revealStage: 2, log: [] };
 
   afterEach(() => {
     sessionStorage.clear();
+    mocks.reveal.mockClear();
+    mocks.textsLoading = false;
     mocks.me = { network: false, host: true, authenticated: true, player_id: null };
     setVariantData(null);
   });
@@ -363,6 +371,9 @@ describe("Reading the status reveal", () => {
     mocks.gameState = panelGameState({ status: scoring });
     const view = render(panel());
     expect(screen.getByRole("button", { name: "Score nothing" })).toBeVisible();
+    mocks.gameState = panelGameState({ status: waiting });
+    view.rerender(panel());
+    expect(screen.getByRole("article", { name: "Hidden objective" })).toBeVisible();
     mocks.gameState = panelGameState({ status: reveal });
     view.rerender(panel());
     expect(screen.getByRole("article", { name: /Corner the Market/i })).toHaveTextContent("PAX requirement");
@@ -380,6 +391,105 @@ describe("Reading the status reveal", () => {
     render(panel());
     expect(screen.getByRole("group", allocations)).toBeVisible();
     expect(screen.queryByRole("article")).toBeNull();
+  });
+
+  describe("while the card lies face down", () => {
+    const seat = (player_id: string | null, spectator = false): NetworkMe => ({
+      network: true, host: false, authenticated: true, player_id, spectator,
+    });
+    const table = () => {
+      const other = { ...panelPlayer(), discordId: "p2", faction: "sol", color: "blue" };
+      mocks.webData = { ...panelWebData(), playerData: [panelPlayer(), other] };
+      mocks.gameState = panelGameState({ speaker: "red", status: waiting });
+    };
+    const revealButton = () => screen.queryByRole("button", { name: "Reveal" });
+
+    it("the speaker's click asks the server and turns nothing by itself", () => {
+      table();
+      mocks.me = seat("p1");
+      const view = render(panel());
+      expect(screen.getByRole("listitem", { current: "step" })).toHaveTextContent("Reveal");
+      fireEvent.click(revealButton()!);
+      expect(mocks.reveal).toHaveBeenCalledExactlyOnceWith("p1");
+      expect(screen.getByRole("article", { name: "Hidden objective" })).toBeVisible();
+      expect(screen.queryByRole("button", { name: "Continue" })).toBeNull();
+      const revealed = { ...reveal.log[0], player: "p1" };
+      mocks.gameState = panelGameState({ speaker: "red", status: { ...reveal, log: [revealed] } });
+      view.rerender(panel());
+      expect(screen.getByRole("article", { name: /Corner the Market/i })).toBeVisible();
+      expect(screen.getByRole("complementary")).toHaveTextContent(/Revealed by .*letnev/i);
+      expect(revealButton()).toBeNull();
+      expect(next()).toBeVisible();
+    });
+
+    it.each([
+      ["another player", seat("p2")],
+      ["a spectator", seat(null, true)],
+    ])("%s waits for the speaker and sees the card turn with everybody", (_who, me) => {
+      table();
+      mocks.me = me;
+      const view = render(panel());
+      expect(revealButton()).toBeNull();
+      expect(screen.getByRole("status")).toHaveTextContent(/Waiting for.*to reveal/);
+      expect(screen.getByRole("article", { name: "Hidden objective" })).toBeVisible();
+      mocks.gameState = panelGameState({ speaker: "red", status: reveal });
+      view.rerender(panel());
+      expect(screen.getByRole("article", { name: /Corner the Market/i })).toBeVisible();
+      expect(next()).toBeVisible();
+    });
+
+    it("undoing back to the face-down card forgets the revealed one", () => {
+      table();
+      mocks.gameState = panelGameState({ speaker: "red", status: reveal });
+      const view = render(panel());
+      fireEvent.click(next());
+      mocks.gameState = panelGameState({ speaker: "red", status: waiting });
+      view.rerender(panel());
+      expect(screen.getByRole("article", { name: "Hidden objective" })).toBeVisible();
+      mocks.gameState = panelGameState({ speaker: "red", status: reveal });
+      view.rerender(panel());
+      expect(next()).toBeVisible();
+    });
+
+    it("tells the rest of the screen when to keep the name, and that the card is open", () => {
+      const finished = new Promise(() => {});
+      Element.prototype.getAnimations = () => [{ finished } as unknown as Animation];
+      try {
+        table();
+        const view = render(panel());
+        expect(useRevealScreen.getState()).toEqual({ held: { round: 10, late: false }, cardOpen: false });
+        mocks.gameState = panelGameState({ speaker: "red", status: reveal });
+        view.rerender(panel());
+        expect(useRevealScreen.getState()).toEqual({ held: { round: 10, late: false }, cardOpen: true });
+        fireEvent.click(next());
+        expect(useRevealScreen.getState()).toEqual({ held: null, cardOpen: false });
+      } finally {
+        delete (Element.prototype as Partial<Element>).getAnimations;
+      }
+    });
+
+    it("turns without the animation under reduced motion", () => {
+      const card = readFileSync(
+        resolve(__dirname, "../../../cards/components/ObjectiveDetailsCard/ObjectiveDetailsCard.module.css"),
+        "utf8",
+      );
+      expect(card).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*\.turn \{ animation: none; \}/);
+    });
+  });
+
+  it("a page opened after the reveal waits for the PAX texts before it turns the card", () => {
+    mocks.webData = panelWebData();
+    mocks.gameState = panelGameState({ status: reveal });
+    mocks.textsLoading = true;
+    const view = render(panel());
+    expect(screen.getByRole("article", { name: "Hidden objective" })).toBeVisible();
+    mocks.textsLoading = false;
+    setVariantData({
+      variants: ["pax"], badges: {}, decks: {},
+      entries: { public_objectives: { corner: { alias: "corner", text: "PAX requirement" } } },
+    });
+    view.rerender(panel());
+    expect(screen.getByRole("article", { name: /Corner the Market/i })).toHaveTextContent("PAX requirement");
   });
 
   it("keeps the spectator's card even if the table has moved on", () => {
@@ -455,7 +565,7 @@ describe("Reading the status reveal", () => {
   it("explains the pending deal after Continue until the token step arrives", () => {
     mocks.webData = panelWebData();
     mocks.gameState = panelGameState({ status: {
-      ...scoring, log: [reveal.log[0], { step: 3, label: "action_card_deal_pending" }],
+      ...scoring, step: "REVEAL_OBJECTIVE", log: [reveal.log[0], { step: 3, label: "action_card_deal_pending" }],
     } });
     const view = render(panel());
     fireEvent.click(next());

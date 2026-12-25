@@ -48,7 +48,7 @@ describe("describeActivity — the Mentak Coalition (RULES.md 62.8)", () => {
       },
     ] as Activity["facts"]);
     expect(text).toMatch(/Ipswitch, Loose Cannon/);
-    expect(text).toMatch(/Sleeper Cell: ships taken \(2 Destroyer, 1 Cruiser\)/);
+    expect(text).toMatch(/Sleeper Cell: ships taken \(2 Destroyers, 1 Cruiser\)/);
   });
 
   it("an old note without `units` keeps the plain line", () => {

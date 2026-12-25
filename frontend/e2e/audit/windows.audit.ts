@@ -1058,7 +1058,7 @@ const CATALOGUE: { group: string; values: string[]; closed: boolean; note?: stri
   {
     group: "status (StatusStep)",
     closed: true,
-    values: ["SCORE_OBJECTIVES", "REDISTRIBUTE", "COMPLETE"],
+    values: ["SCORE_OBJECTIVES", "REVEAL_OBJECTIVE", "REDISTRIBUTE", "COMPLETE"],
   },
   {
     group: "pendingOffers (offer class)",

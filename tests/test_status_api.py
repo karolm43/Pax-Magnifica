@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
 from src.api.app import create_app
+from src.api.seats import SEAT_TOKEN_HEADER
 from src.core.event_store import EventStore
 from src.core.registry import StaticDataRegistry
+from tests import test_status_phase as status_t
 from tests.setup_helpers import ApiClientFactory, finish_setup
 
 
@@ -167,6 +170,8 @@ def test_status_flow_via_endpoints(client: TestClient, clock: list[float]) -> No
 
     for pid in ("p1", "p2", "p3"):
         assert client.post("/status/finish-scoring", json={"player_id": pid}).status_code == 200
+    speaker = client.get("/state").json()["state"]["speaker_id"]
+    assert client.post("/status/reveal", json={"player_id": speaker}).status_code == 200
     status = _web(client)["gameState"]["status"]
     assert status["step"] == "REDISTRIBUTE"
     # p1 = Sol: Versatile daje 1 żeton więcej (RULES.md 62.4).
@@ -177,7 +182,6 @@ def test_status_flow_via_endpoints(client: TestClient, clock: list[float]) -> No
         "/status/redistribute",
         json={"player_id": "p1", "tactical": 1, "fleet": 1, "strategic": 1},
     ).status_code == 422
-    speaker = client.get("/state").json()["state"]["speaker_id"]
     assert client.post("/phase/next", json={"player_id": speaker}).status_code == 422
     for pid in ("p1", "p2", "p3"):
         resp = client.post(
@@ -202,6 +206,7 @@ def test_status_goes_to_agenda_when_custodians_removed(
     client.post("/god-mode/patch", json={"custodians_removed": True})
     for pid in ("p1", "p2", "p3"):
         client.post("/status/finish-scoring", json={"player_id": pid})
+    client.post("/status/reveal")
     for pid in ("p1", "p2", "p3"):
         client.post(
             "/status/redistribute",
@@ -253,3 +258,83 @@ def test_claim_event_objective_via_api(client: TestClient) -> None:
     assert scored["scored_secrets"] == ["bam"] and scored["victory_points"] == 1
     again = client.post("/objectives/claim", json={"player_id": "p2", "objective_id": "bam"})
     assert again.status_code == 422
+
+
+_REMOTE = {"X-Forwarded-For": "10.147.17.5"}
+_READS = (
+    "/state",
+    "/api/public/game/g/web-data",
+    "/history",
+    "/history/activity",
+    "/api/public/game/g/events",
+    "/offers",
+)
+
+
+def test_the_speaker_reveals_for_the_whole_table(
+    registry: StaticDataRegistry, tmp_path: Path
+) -> None:
+    """T-0944 in a network game: nobody can read the next objective before the speaker reveals it,
+    also after a restart of the server; then every client gets it, also one that joins later."""
+    state = status_t._waiting(registry)
+    for player, faction in zip(state.players.values(), ("sol", "hacan", "arborec"), strict=True):
+        player.faction = faction
+    hidden = state.objectives.stage1_deck[0]
+    path = tmp_path / "game.db"
+
+    def server(initial: object = None) -> tuple[TestClient, EventStore]:
+        store = EventStore(path)
+        return TestClient(create_app(
+            registry=registry, store=store, initial_state=initial,  # type: ignore[arg-type]
+            network=True, host_token="host",
+        )), store
+
+    client, store = server(state)
+    seats = client.post("/network/seats", headers={SEAT_TOKEN_HEADER: "host"}).json()["seats"]
+    seat = {s["player_id"]: {SEAT_TOKEN_HEADER: s["token"], **_REMOTE} for s in seats}
+
+    def watch(name: str) -> dict[str, str]:
+        res = client.post("/lobby/watch", json={"name": name}, headers=_REMOTE)
+        assert res.status_code == 200, res.text
+        return {SEAT_TOKEN_HEADER: res.json()["token"], **_REMOTE}
+
+    clients = {**seat, "spectator": watch("Early")}
+
+    def check_hidden() -> None:
+        for who, headers in clients.items():
+            for route in _READS:
+                doc = client.get(route, headers=headers)
+                assert doc.status_code == 200, (who, route, doc.text)
+                assert f'"{hidden}"' not in doc.text, (who, route)
+            status = client.get(_READS[1], headers=headers).json()["gameState"]["status"]
+            assert (status["step"], status["revealStage"]) == ("REVEAL_OBJECTIVE", 1)
+        with client.websocket_connect(f"/ws?token={seat['p1'][SEAT_TOKEN_HEADER]}") as ws:
+            assert f"'{hidden}'" not in str(ws.receive_json())
+
+    check_hidden()
+    store.close()
+    client, store = server()  # save and load while the card lies face down
+    check_hidden()
+
+    for who, code in (("p1", 422), ("spectator", 403)):
+        refused = client.post(
+            "/status/reveal", json={"player_id": "p1"}, headers=clients[who]
+        )
+        assert refused.status_code == code, refused.text
+        assert hidden not in refused.text
+    check_hidden()
+
+    done = client.post("/status/reveal", json={"player_id": "p2"}, headers=seat["p2"])
+    assert done.status_code == 200, done.text
+    clients["late"] = watch("Late")
+    for headers in clients.values():
+        web = client.get(_READS[1], headers=headers).json()
+        assert web["gameState"]["status"]["revealStage"] is None
+        revealed = [e for e in web["gameState"]["status"]["log"] if e["label"] == "revealed"]
+        assert [(e["objective"], e["player"]) for e in revealed] == [(hidden, "p2")]
+    entries = client.get("/history/activity", headers=seat["p1"]).json()["entries"]
+    reveals = [e["activity"] for e in entries if e["activity"]["action"] == "objective.reveal"]
+    assert [(a["actor_id"], a["subject"]) for a in reveals] == [("p2", hidden)]
+    again = client.post("/status/reveal", json={"player_id": "p2"}, headers=seat["p2"])
+    assert again.status_code == 422
+    store.close()

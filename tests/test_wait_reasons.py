@@ -380,6 +380,9 @@ def test_status_scoring_and_redistribution() -> None:
         ("p3", "score", False),
     ]
 
+    state.status = StatusPhaseState(step=StatusStep.REVEAL_OBJECTIVE)
+    assert _brief(state) == [("p2", "reveal")]  # the speaker
+
     state.status = StatusPhaseState(step=StatusStep.REDISTRIBUTE, done=["p2"])
     assert _brief(state) == [("p1", "redistribute"), ("p3", "redistribute")]
 

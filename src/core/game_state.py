@@ -275,14 +275,17 @@ class AskRecord(BaseModel):
 class StatusStep(StrEnum):
     """Krok fazy statusu, na którym aktualnie stoi gra (R_status_phase).
 
-    Fazę statusu dzielimy na trzy etapy INTERAKCJI; reszta kroków LRR jest automatyczna:
+    Fazę statusu dzielimy na cztery etapy; reszta kroków LRR jest automatyczna:
     - ``SCORE_OBJECTIVES`` — krok 1: gracze po kolei (initiative order) punktują cele;
-    - ``REDISTRIBUTE`` — kroki 2–4 wykonane automatycznie, krok 5: gracze rozdzielają
+    - ``REVEAL_OBJECTIVE`` — step 2: the next public objective lies face down until the speaker
+      reveals it (T-0944); also held while a card deals the action cards of step 3;
+    - ``REDISTRIBUTE`` — kroki 3–4 wykonane automatycznie, krok 5: gracze rozdzielają
       żetony dowodzenia (równolegle);
     - ``COMPLETE`` — kroki 6–7 wykonane automatycznie; czeka na krok 8 (mówca „Next phase").
     """
 
     SCORE_OBJECTIVES = "SCORE_OBJECTIVES"
+    REVEAL_OBJECTIVE = "REVEAL_OBJECTIVE"
     REDISTRIBUTE = "REDISTRIBUTE"
     COMPLETE = "COMPLETE"
 

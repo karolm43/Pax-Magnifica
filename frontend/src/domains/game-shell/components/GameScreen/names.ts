@@ -27,7 +27,7 @@ const STEPS: Record<string, string> = {
   "agenda.afters": "Afters", "agenda.voting": "Voting", "agenda.resolving": "Resolving",
 };
 const LIVE_STEPS: Record<string, string> = {
-  SCORE_OBJECTIVES: "Scoring", REDISTRIBUTE: "Command tokens", REVEAL: "Agenda revealed", VOTE: "Voting", TIEBREAK: "Speaker decides the tie",
+  SCORE_OBJECTIVES: "Scoring", REVEAL_OBJECTIVE: "New objective", REDISTRIBUTE: "Command tokens", REVEAL: "Agenda revealed", VOTE: "Voting", TIEBREAK: "Speaker decides the tie",
   COUNTED: "Votes counted", RESOLVED: "Resolving",
 };
 

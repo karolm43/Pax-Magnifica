@@ -336,7 +336,9 @@ class BotRunner:
             # Passing a reaction window is not a move to watch: a table of autonomous bots would
             # crawl one ``move_delay_s`` per pass (RULES.md 65.9). Every other action keeps it.
             if self.config.move_delay_s > 0 and not _is_reaction_pass(first):
-                await self._sleep(self.config.move_delay_s)
+                # The table sees the face-down objective before a bot speaker turns it (R41.2).
+                looks = 2 if first is not None and first.kind == "status_reveal" else 1
+                await self._sleep(looks * self.config.move_delay_s)
             await self._pace_combat_roll(state, first)
             if service.current_seq() != seq:
                 return True  # stan zmienił się w trakcie (człowiek, Undo) - liczymy od nowa

@@ -226,7 +226,7 @@ export const CHAPTERS: Chapter[] = [
       "A short bookkeeping phase that the game mostly handles for you. Players score one at a time, in initiative order.",
     points: [
       "Score objectives: at most one public and one secret objective that you qualify for right now. Then press Done scoring, or Score nothing.",
-      "The game reveals a new public objective and deals an action card to each player.",
+      "The speaker reveals a new public objective for everybody; then the game deals an action card to each player.",
       "Command tokens are removed from the board. You gain new tokens and may redistribute all of them between your tactic, fleet, and strategy pools; press Confirm.",
       "Exhausted planets and cards ready, damaged units are repaired, and the Strategy Cards go back to the table.",
       "The next round then starts by itself, or the agenda phase once the Custodians token is gone.",

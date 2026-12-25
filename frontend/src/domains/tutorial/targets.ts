@@ -89,6 +89,10 @@ export const TUTORIAL_TARGETS = {
   /** A "Score +N" button of an objective the viewer may score now. */
   statusScore: "status-score",
   statusFinish: "status-finish",
+  /** The speaker's "Reveal" button of the next public objective. */
+  statusReveal: "status-reveal",
+  /** "Continue" under the open card: each player closes it for themselves. */
+  statusContinue: "status-continue",
   statusTokens: "status-tokens",
   statusConfirm: "status-confirm",
   // Agenda phase.

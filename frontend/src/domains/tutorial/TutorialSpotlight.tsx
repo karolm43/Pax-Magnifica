@@ -67,6 +67,8 @@ const KEEP = [
   // The status window: the buttons that end the player's step.
   '[data-tutorial-id="status-score"]',
   '[data-tutorial-id="status-finish"]',
+  '[data-tutorial-id="status-reveal"]',
+  '[data-tutorial-id="status-continue"]',
   '[data-tutorial-id="status-tokens"]',
   '[data-tutorial-id="status-confirm"]',
   // The seat buttons on the players' fields on the board: never covered.

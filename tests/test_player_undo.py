@@ -1063,3 +1063,30 @@ def test_solo_wlasny_pas_nie_blokuje_undo(registry: StaticDataRegistry) -> None:
     assert mine["reason"] == "A deck was drawn from or shuffled"
     assert mine["undone_seq"] is None  # refused before any own step was taken back
     _ = own_seq
+
+
+def test_undo_before_and_after_the_reveal_of_the_objective(registry: StaticDataRegistry) -> None:
+    """T-0944: "Done scoring" of the speaker may be taken back while the card lies face down;
+    nobody takes the revealed card back."""
+    from src.core import status_phase
+    from tests import test_status_phase as status_t
+
+    def chain(speaker: str) -> list[Step]:
+        scoring = status_t._enter_status(status_t._state(registry))
+        scoring.speaker_id = speaker
+        for pid in ("p1", "p2"):
+            scoring = status_phase.finish_scoring(scoring, registry, pid)
+        waiting = status_phase.finish_scoring(scoring, registry, "p3")
+        return [
+            Step(1, "status:finish-scoring", "p2", scoring),
+            Step(2, "status:finish-scoring", "p3", waiting),
+            Step(3, "status:reveal", speaker, status_phase.reveal(waiting, registry, speaker)),
+        ]
+
+    own = chain("p3")
+    assert player_undo.undo_target(own[:2], "p3").seq == 1
+    assert player_undo.undo_target(own, "p3").reason == "A deck was drawn from or shuffled"
+    other = chain("p1")
+    reason = player_undo.undo_target(other[:2], "p3").reason
+    assert reason == "The turn has passed to another player"
+    assert player_undo.undo_target(other, "p1").reason == "A deck was drawn from or shuffled"

@@ -291,8 +291,7 @@ def test_cybernetic_enhancements_w_fazie_statusu(registry: StaticDataRegistry) -
     flow = Flow(registry, "l1z1x")
     note = flow.give_note("ce", flow.other)
     flow.to_status()
-    for pid in flow.state()["seating_order"]:
-        flow.post("/status/finish-scoring", {"player_id": pid}, ok=False)
+    flow.finish_scoring()
     state = flow.state()
     assert state["status"]["step"] == "REDISTRIBUTE"
     before = int(state["status"]["unassigned_cc"].get(flow.other, 0))

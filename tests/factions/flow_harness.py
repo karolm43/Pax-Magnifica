@@ -747,6 +747,13 @@ class Flow:
         self.post("/phase/skip")
         assert self.state()["phase"] == "STATUS"
 
+    def finish_scoring(self) -> None:
+        """Everybody is done with step 1, the speaker reveals the next objective (step 2)."""
+        for pid in self.state()["seating_order"]:
+            self.post("/status/finish-scoring", {"player_id": pid}, ok=False)
+        if (self.state().get("status") or {}).get("step") == "REVEAL_OBJECTIVE":
+            self.post("/status/reveal", {"player_id": self.state()["speaker_id"]})
+
     def finish_status(self, *, stop_at: str | None = None) -> None:
         """Prawdziwe kroki statusu: koniec punktacji, rozdział żetonów (cała pula na taktyczne).
 
@@ -763,8 +770,8 @@ class Flow:
         Raises:
             AssertionError: The pause named by ``stop_at`` never opened.
         """
-        for pid in self.state()["seating_order"]:
-            self.post("/status/finish-scoring", {"player_id": pid}, ok=False)
+        if (self.state().get("status") or {}).get("step") != "REDISTRIBUTE":
+            self.finish_scoring()
         state = self.state()
         unassigned = (state.get("status") or {}).get("unassigned_cc", {})
         for pid in state["seating_order"]:

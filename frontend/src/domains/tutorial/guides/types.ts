@@ -109,7 +109,8 @@ export type GuideWorld = {
   /** The pick the map is holding for the viewer; null when none. */
   pick: { systems: string[]; planets: string[]; selected: boolean } | null;
   // ── Status phase (RULES.md 41) ────────────────────────────────────────────
-  /** `SCORE_OBJECTIVES` | `REDISTRIBUTE` | `COMPLETE`; null outside the phase. */
+  /** `SCORE_OBJECTIVES` | `REVEAL_OBJECTIVE` | `REDISTRIBUTE` | `COMPLETE`; null outside the phase.
+   *  `READ_OBJECTIVE` = this screen still shows the open card (`useShownStatusStep`). */
   statusStep: string | null;
   /** The viewer finished their own scoring turn ("Done scoring"/"Score nothing"). */
   statusScored: boolean;
