@@ -345,3 +345,22 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - Files: `src/core/{activity,offers,cooperative,triggers,destruction}.py`, `src/core/hooks/factions/{bastion,l1z1x,mahact,mentak,saar}.py`; `frontend/src/domains/game-shell/components/{ActivityPanel,GameScreen,Notifications}/**`, `frontend/src/ds/{overlays,forms}.tsx`, `frontend/src/domains/map/components/Token.tsx`, `frontend/e2e/popover-scale.e2e.ts`.
 - QA: both reviews APPROVE; full pytest 13557 passed, 112 skipped; ruff, mypy, tsc clean; whole vitest 5221 passed; build; Playwright `popover-scale` 3 passed.
 - The backend needs a restart.
+
+## 2026-12-25 - T-0943 sharper tiles on the map, sharper planets in windows
+
+- Result: map tiles use a 2x file and planet cut-outs (invasion, player board, faction intro) a 4x file, made from our own graphics. The print mesh is removed first, except on Uncharted Space tiles, which have none, and the colours are locked to the original. Drawn sizes and positions did not change. The user accepted it in the running game on 2026-12-25, including the faint rest of the mesh on some tiles.
+- Making the files again: `uv run --with pillow --with numpy --with opencv-python-headless scripts/gen_tiles_hd.py --exe <realesrgan-ncnn-vulkan.exe>` (finished files are skipped, `--only`, `--force`), then `uv run python -m src.audit --write-manifest`.
+- `assets/tiles_hd/` (363 files, 43 MiB) is git-ignored: copy it to every computer that hosts the game. Without it the old tiles are drawn, after one failed request for each file.
+- Gain on the planets, new against old: none up to 100% (there only the mesh is gone), 1.11x at 120%, 1.33x at 160%, 1.52x at 200%. A whole map loads 3.78 MB instead of 7.98 MB.
+- For T-0948 and T-0945: `hasAsset` and `fallbackAsset` in `resolveAsset.ts`.
+- Files: `scripts/{gen_tiles_hd,gen_tile_brightness}.py`, `frontend/src/shared/assets/{tileArt,resolveAsset}.ts`, `Tile.tsx`, `CreussFxMarks.tsx`, `planetTileArt.ts`, `PlanetGlobe.tsx`, `PlanetCard.tsx`, both manifests, `docs/ARCHITEKTURA_KODU.md`. Not measured yet: frame times on a quiet computer.
+- QA: code review APPROVE; the last point of the ponytail review (one shared `fallbackAsset`) was done afterwards and not reviewed again. One run together with T-0922: pytest of the audit, API and ticket files 73 passed (no full pytest, nothing in `src/` changed); ruff, tsc, eslint clean; whole vitest 5247 passed; build.
+
+## 2026-12-25 - T-0922 the "Report a bug" window opens at once, the picture follows
+
+- Result: a click opens the window first, with a line that the screenshot is being made. The player can write at once and send without waiting; a report sent before the picture is ready goes without it. The picture leaves out the report window, its backdrop and the menu.
+- One picture at a time: closing the window or sending drops the pending one. A picture that fails or takes over 60 s does not block the report; if sending fails, the picture is kept for the retry.
+- From the reviews: the report window no longer folds the Decisions panel; every other window still does (T-0908).
+- Files: `frontend/src/domains/bug-report/{BugReportButton.tsx,captureScreenshot.ts}` with tests, `frontend/src/domains/offers/DecisionColumn.tsx`, `frontend/e2e/tools.e2e.ts`.
+- Not measured yet: the seconds before and after on a quiet computer. The picture is still drawn on the main thread, so the page can stand still while it is made. Older, in the backlog: 3D dice are blank in the picture.
+- QA: both reviews APPROVE; the shared run above; Playwright `tools` 3 passed.
