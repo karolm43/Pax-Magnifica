@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useId,
   useMemo,
@@ -23,6 +24,8 @@ type AppModalProps = ModalProps & {
    * krawędzi; klik przywraca. ``true`` = etykieta pastylki z tytułu; napis = własna etykieta.
    */
   minimizable?: boolean | string;
+  /** A new value brings the open window to the front, also from its pill: the player asked for it again. */
+  restore?: unknown;
 };
 
 /** The window's "−" control: the same button in every minimizable window and dock. */
@@ -126,7 +129,8 @@ export function useWindowStack(shown: boolean, label: string, minimizable: boole
     () => (front ? order.filter((e) => e.id !== windowId && e.minimizable) : []),
     [front, order, windowId],
   );
-  return { waiting, waitingBehind, front, raise: () => raiseWindow(windowId) };
+  const raise = useCallback(() => raiseWindow(windowId), [windowId]);
+  return { waiting, waitingBehind, front, raise };
 }
 
 /** Header handle of the front window: one per minimizable window waiting behind it. */
@@ -197,6 +201,7 @@ export function AppModal({
   classNames = {},
   styles: slotStyles = {},
   minimizable,
+  restore,
   title,
   opened,
   yOffset = "calc(5dvh / var(--ui-scale))",
@@ -218,6 +223,14 @@ export function AppModal({
   const stackLabel = typeof label === "string" ? label : "Window";
   const inStack = floating && opened && !(canMinimize && minimized);
   const { waiting, waitingBehind, front, raise } = useWindowStack(inStack, stackLabel, canMinimize);
+
+  const restored = useRef(restore);
+  useEffect(() => {
+    if (restored.current === restore) return;
+    restored.current = restore;
+    setMinimized(false);
+    raise();
+  }, [restore, raise]);
 
   // Restoring a waiting/minimized window (chip click, pill restore, or the window in front
   // closing) must move keyboard focus into it (T-0462): today focus drops to the body, so

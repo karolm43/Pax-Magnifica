@@ -4,6 +4,7 @@ import { usePushStatus } from "@/api/pushStatus";
 import type { ExtraDie } from "@/shared/ui/ExtraDicePicker";
 import type { MoveRouteData } from "@/domains/movement/routeTypes";
 import type { TransactionStateView } from "@/api/useBoardEditor";
+import type { ProposalData } from "@/entities/data/types";
 import type {
   ActivityAction,
   ActivityFactType,
@@ -807,6 +808,10 @@ export type ChatMessage = {
   at: number;
   /** Komunikat frakcji: gotowa kwestia z pola gracza (publiczna, z dymkiem). */
   voice?: boolean;
+  /** "proposal": the message announces the proposal number `params.id` (R47 47.9). */
+  kind?: "chat" | "proposal";
+  /** The number, and a copy of the terms unless it is a private one of two other players. */
+  params?: { id?: number } & Partial<Omit<ProposalData, "id" | "state">>;
 };
 
 /** Dziennik czatu oglądającego ``player`` (w sieci serwer i tak bierze gracza z tokenu). */

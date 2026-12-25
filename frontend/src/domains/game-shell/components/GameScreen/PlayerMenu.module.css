@@ -1,0 +1,8 @@
+.menu {
+  display: grid; min-width: 180px; padding: 6px; border-radius: 10px; background: var(--ds-rail); box-shadow: var(--ds-shadow-md);
+  font: 400 14px/1.4 var(--ds-font-text);
+}
+.menu button { padding: 7px 12px; border: 0; border-radius: 6px; background: none; color: var(--ds-ink-hi); font: inherit; text-align: left; cursor: pointer; }
+.menu button:hover, .menu button:focus-visible { background: var(--ds-h10); }
+.menu button:focus-visible { outline: 2px solid var(--ds-accent); outline-offset: -2px; }
+.menu button[data-apart] { margin-top: 4px; color: var(--ds-ink-lo); }

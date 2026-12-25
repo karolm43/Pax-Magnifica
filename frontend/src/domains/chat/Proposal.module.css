@@ -1,0 +1,20 @@
+/* A proposal in the chat and the window that writes one (T-0889). */
+.card { display: grid; gap: 6px; padding: 8px 10px; border: 1px solid var(--ds-h22); border-radius: 6px; color: var(--ds-ink); font-style: normal; }
+.card:not([data-state="open"]) { opacity: 0.7; }
+.card p, .side h4, .editor h4 { margin: 0; }
+.side { display: grid; gap: 3px; min-width: 0; }
+.side h4, .editor h4 { font: 600 13px/1.3 var(--ds-font-text); color: var(--ds-ink-hi); }
+.side ul { margin: 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
+.side i { color: var(--ds-ink-lo); }
+.state { font-size: 12px; font-weight: 600; color: var(--ds-ink-lo); }
+.card[data-state="open"] .state { color: var(--ds-cta-hi); }
+.refusal { color: var(--ds-ink-hi); }
+.answers, .players { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.form { display: flex; flex-direction: column; gap: 14px; }
+.sides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; }
+.editor { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.notes { display: grid; gap: 4px; }
+.promise { display: grid; gap: 6px; justify-items: start; padding: 8px; border: 1px dashed var(--ds-h22); border-radius: 6px; }
+.promise > div { width: 100%; }
+.hint { margin: 0; font-size: 12px; line-height: 1.4; color: var(--ds-ink-lo); }

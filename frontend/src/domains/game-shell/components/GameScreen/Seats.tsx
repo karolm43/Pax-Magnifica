@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { IconCheck, IconChevronLeft, IconCrown, IconUsers } from "@tabler/icons-react";
 import { useParams } from "react-router-dom";
 import { useGameState } from "@/api/useGameState";
@@ -9,6 +9,12 @@ import { CoachSection } from "@/domains/tutorial/CoachSection";
 import { TUTORIAL_TARGETS, tutorialTarget } from "@/domains/tutorial/targets";
 import { getPrimaryColorCSS } from "@/entities/lookup/colors";
 import { useViewerSeat } from "@/hooks/useViewerSeat";
+import { PromiseForm } from "@/domains/player/components/PromiseCard/PromiseForm";
+import { useIsSpectator } from "@/domains/network/useIsSpectator";
+import { useOnNewGame } from "@/hooks/useOnNewGame";
+import type { PlayerData } from "@/entities/data/types";
+import { SmoothPopover } from "@/shared/ui/SmoothPopover";
+import { useAppStore } from "@/state/appStore";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
 import { assetUrl } from "@/shared/assets/resolveAsset";
 import { faceCrop } from "@/shared/ui/factionPortrait";
@@ -17,8 +23,11 @@ import { useGameData } from "@/state/useGameContext";
 import { useColumnFold, useFoldFocus } from "./columnFold";
 import { EdgeTab } from "./EdgeTab";
 import { cardName, phaseName, phaseStep, shortName } from "./names";
+import { PlayerMenu } from "./PlayerMenu";
 import { TableStatus } from "./TableStatus";
 import styles from "./Seats.module.css";
+
+const NO_PLAYERS: PlayerData[] = [];
 
 /**
  * Everyone at the table: in pick order while strategy cards are picked, otherwise by initiative. Folded, the
@@ -38,6 +47,15 @@ export function Seats() {
   // Nobody leads before the first point; a tie has several leaders.
   const best = Math.max(0, ...seats.map((p) => p.totalVps ?? 0));
   const step = phaseStep(state);
+  // A watcher has no seat; `useViewerSeat` then names the seat the board is turned to.
+  const me = useIsSpectator() ? null : (viewer?.discordId ?? null);
+  const talk = useAppStore((s) => s.playerTalk);
+  const endTalk = useAppStore((s) => s.endTalk);
+  const promiseTo = talk?.topic === "promise" && seats.find((p) => p.discordId === talk.partner);
+
+  // What was wanted from a player ends with the game: on leaving it, and when another one is loaded in place.
+  useOnNewGame(game?.playerData ?? NO_PLAYERS, endTalk);
+  useEffect(() => endTalk, [endTalk]);
 
   return (
     <>
@@ -58,8 +76,7 @@ export function Seats() {
               return (
                 <li key={p.color} data-turn={p.color === now || undefined} data-passed={p.passed || undefined}
                   aria-current={p.color === now ? "true" : undefined} style={{ "--pc": getPrimaryColorCSS(p.color) } as CSSProperties}>
-                  <button type="button" title={`Go to ${shortName(p)}'s player area (Shift: their field on the board)`}
-                    onClick={(e) => (e.shiftKey ? jumpToSeatOnBoard(p.faction) : jumpToArea(p.faction))}>
+                  <SeatButton player={p} menu={me !== null && p.discordId !== me && !p.eliminated}>
                     <Face faction={p.faction} />
                     <span className={styles.who}>
                       <b>
@@ -79,7 +96,7 @@ export function Seats() {
                         )}
                     </span>
                     <Points points={points} leads={leads} />
-                  </button>
+                  </SeatButton>
                 </li>
               );
             })}
@@ -89,7 +106,34 @@ export function Seats() {
     </section>
     {folded && <EdgeTab ref={tab} side="left" title="Show the players" icon={<IconUsers size={18} aria-hidden="true" />} target={TUTORIAL_TARGETS.phasePanel} onOpen={flip}>Players</EdgeTab>}
     {folded && <TableStatus float="tab" />}
+    {me && promiseTo && <PromiseForm key={promiseTo.discordId} restore={talk} me={me} partner={promiseTo} onClose={endTalk} />}
     </>
+  );
+}
+
+/** The portrait: another player's opens their menu; the own one, and every one for a watcher, goes to the player area. */
+function SeatButton({ player, menu, children }: { player: PlayerData; menu: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const goal = menu ? `Talk, trade or promise: ${shortName(player)}` : `Go to ${shortName(player)}'s player area`;
+  return (
+    <SmoothPopover opened={open} onChange={setOpen} position="right-start" withArrow={false}>
+      <SmoothPopover.Target>
+        <button ref={button} type="button" title={`${goal} (Shift: their field on the board)`}
+          aria-haspopup={menu ? "menu" : undefined} aria-expanded={menu ? open : undefined}
+          onClick={(e) => {
+            if (e.shiftKey) jumpToSeatOnBoard(player.faction);
+            else if (menu) setOpen(!open);
+            else jumpToArea(player.faction);
+          }}>
+          {children}
+        </button>
+      </SmoothPopover.Target>
+      <SmoothPopover.Dropdown p={0}>
+        <PlayerMenu player={player} onClose={() => setOpen(false)}
+          onEscape={() => { setOpen(false); button.current?.focus(); }} />
+      </SmoothPopover.Dropdown>
+    </SmoothPopover>
   );
 }
 

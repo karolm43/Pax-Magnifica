@@ -11,6 +11,7 @@ import { getPlayerCardLayoutFields } from "./getPlayerCardLayoutFields";
 import { Compartment } from "./Compartment";
 import { LogisticsPlate } from "./LogisticsPlate";
 import { ObjectivesRack } from "./ObjectivesRack";
+import { PromiseCards } from "@/domains/player/components/PromiseCard/PromiseCard";
 import { ReinforcementTokensGroup } from "@/domains/player/components/ReinforcementTokensGroup";
 import { PlayerCardAbilitiesFactionTechsMobile } from "@/domains/player/components/PlayerCardAbilitiesFactionTechs";
 import {
@@ -190,6 +191,8 @@ export function PlayerCardDeck({ playerData, sections = ALL_SECTIONS }: Props) {
         )}
       </Box>
       )}
+
+      {show("status") && <PromiseCards playerId={playerData.discordId} />}
 
       {show("tech") && (
       <Compartment className={styles.techSection}>

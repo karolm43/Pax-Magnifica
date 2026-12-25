@@ -383,6 +383,17 @@ type AppStore = {
   transactionOpen: boolean;
   setTransactionOpen: (open: boolean) => void;
   toggleTransaction: () => void;
+  /**
+   * What the viewer wants from one other player (T-0889), set by the portrait menu. The window of that
+   * topic takes the player over and calls `endTalk`; the promise form stays open until then.
+   */
+  playerTalk: { partner: string; topic: "message" | "trade" | "promise" | "boost" } | null;
+  /** Also opens the chat or the transaction window when the topic lives there. */
+  talkTo: (partner: string, topic: "message" | "trade" | "promise" | "boost") => void;
+  endTalk: () => void;
+  /** Transaction windows on screen, whoever opened them: a talk goes to that one instead of opening another. */
+  transactionWindows: number;
+  countTransactionWindow: (change: 1 | -1) => void;
   /** TurnControls reports whether its Transaction button is currently enabled. */
   transactionAvailable: boolean;
   setTransactionAvailable: (available: boolean) => void;
@@ -828,6 +839,16 @@ export const useAppStore = create<AppStore>((set, get) => {
     setTransactionOpen: (open: boolean) => set({ transactionOpen: open }),
     toggleTransaction: () =>
       set((s) => (s.transactionAvailable ? { transactionOpen: !s.transactionOpen } : {})),
+    playerTalk: null,
+    talkTo: (partner, topic) =>
+      set((s) => ({
+        playerTalk: { partner, topic },
+        ...(topic === "message" && { chatOpen: true }),
+        ...(topic === "trade" && s.transactionWindows === 0 && { transactionOpen: true }),
+      })),
+    transactionWindows: 0,
+    countTransactionWindow: (change) => set((s) => ({ transactionWindows: s.transactionWindows + change })),
+    endTalk: () => set({ playerTalk: null }),
     transactionAvailable: false,
     setTransactionAvailable: (available: boolean) => set({ transactionAvailable: available }),
     isSpectator: false,

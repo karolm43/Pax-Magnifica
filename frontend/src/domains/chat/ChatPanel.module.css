@@ -326,3 +326,14 @@
   color: var(--ds-ink-lo);
   font-size: 12px;
 }
+
+/* Open proposals whose message has left the chat (T-0889): above the messages. */
+.unannounced {
+  flex: none;
+  max-height: 45%;
+  margin: 0;
+  padding: 8px 10px;
+  overflow-y: auto;
+  list-style: none;
+  border-bottom: 1px solid var(--ds-h14);
+}
