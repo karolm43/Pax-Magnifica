@@ -1,7 +1,7 @@
 ---
 id: T-0919
 title: Planets that are not spheres and space stations are cut out along their real shape
-status: review
+status: done
 owner: builder
 scope: frontend
 created: 2026-12-25
@@ -165,3 +165,9 @@ Anti-vacuity (switched off by editing the file, then restored; 69 of 69 passed a
 | Outline of Revelation removed | 7, the Last Bastion test among them | - |
 
 The thickness rule changes nothing for today's 10 shapes; it guards a new outline with a thin arm.
+
+### Closing (orchestrator, 2026-12-25)
+
+- Shot check: the contact sheet `fuzz_reports/ui-refactor/planets/after.png` is right; nobody has watched the invasion animation in a live window yet.
+- Reviews on Muse Ember: round 1 both CHANGES_REQUESTED (strikes beside The Watchtower, landing height), round 2 both APPROVE.
+- QA on the code merged with T-0841: full pytest 13262 passed; vitest 4697 passed, one timeout in `manoeuvres.test.ts` under load that passes alone (27 of 27), two fx files that do not load in a worktree (line endings); tsc, eslint, ruff, mypy clean, build OK; the script gives the same file again. Not run: Playwright.
