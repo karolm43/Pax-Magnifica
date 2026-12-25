@@ -4,18 +4,13 @@ Read `## Night run` in `docs/tickets/QUEUE.md` first. This file is updated after
 
 ## In `main`
 
-- T-0919, T-0841, T-0918, T-0907, T-0884, T-0917, T-0889, T-0916, T-0915, T-0920, T-0923. **The backend needs a restart**, then refresh the page.
-
-## Finished on branches
-
-- T-0882 screens before the game (`ui-refactor` a482b8a7), merged into `..\pax-planets-lane`; frontend only, so vitest, tsc, eslint and build there, then ff into `main`.
+- T-0919, T-0841, T-0918, T-0907, T-0884, T-0917, T-0889, T-0916, T-0915, T-0920, T-0923, T-0882, T-0895. **The backend needs a restart**, then refresh the page.
 
 ## In work
 
-- T-0908 (`..\pax-promises-lane`), builder on Opus High; `## Progress` in the ticket says how far.
-- T-0895 (`..\pax-backend-lane`), rework round 2 done, both re-reviews on Muse Ember running; then QA, commit, full pytest in `..\pax-planets-lane`.
+- T-0908 (`..\pax-promises-lane`), builder on Opus High, rework round 1 after both reviews; `## Progress` in the ticket says how far. After it: re-reviews, QA, merge of `main` (T-0882 is new there), the window layout line in `AGENTS.md` (git-ignored, edit it in the main folder).
 - T-0148 (`..\pax-anim-lane`): Astra, parts 1 and 2 are committed there. No reviews and no merge before the user has watched part 2.
-- Next: T-0909 and T-0905 after T-0908, T-0921 after T-0895. The Claude limit stopped two workers once (reset 6:10); both were resumed.
+- Next: T-0909 and T-0905 after T-0908, T-0921 (runnable now, `..\pax-backend-lane`), then T-0911, T-0922, T-0924.
 
 ## For the user in the morning
 
