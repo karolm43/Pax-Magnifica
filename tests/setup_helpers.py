@@ -13,9 +13,10 @@ bazę).
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from typing import Any
 
+from fastapi.dependencies.models import Dependant
 from fastapi.testclient import TestClient
 from starlette.types import ASGIApp
 
@@ -32,6 +33,14 @@ def _current_placement(state: dict[str, Any], player_id: str) -> dict[str, dict[
             if units:
                 placement[planet] = dict(units)
     return placement
+
+
+def dependency_calls(dependant: Dependant) -> Iterator[Callable[..., Any]]:
+    """Every dependency of a route, nested ones too: which guard stands in front of it."""
+    for dep in dependant.dependencies:
+        if dep.call is not None:
+            yield dep.call
+        yield from dependency_calls(dep)
 
 
 def finish_setup(client: TestClient) -> None:

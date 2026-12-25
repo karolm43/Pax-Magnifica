@@ -3,28 +3,25 @@ import {
   useEffect,
   useLayoutEffect,
   useRef,
-  useState,
-  type CSSProperties,
 } from "react";
 import { createPortal } from "react-dom";
-import { IconInfoCircle } from "@tabler/icons-react";
-import { ActionIcon, Button, ESCAPE_PRIORITY, getPortalRoot, Tooltip, useEscapeLayer } from "@/ds";
-import { getColorAlias } from "@/entities/lookup/colors";
+import { IconInfoCircle, IconTarget } from "@tabler/icons-react";
+import { ESCAPE_PRIORITY, getPortalRoot, useEscapeLayer } from "@/ds";
 import { systemDisplayName } from "@/entities/lookup/systems";
 import { useDeskPlayer } from "@/domains/game-shell/components/TurnControls/useDeskPlayer";
 import { useGameData } from "@/state/useGameContext";
 import { useAppStore } from "@/state/appStore";
-import { clientToLayoutPx, layoutViewportSize } from "@/utils/layoutViewport";
+import {
+  ContextMenuPanel,
+  type ContextMenuItem,
+} from "@/shared/ui/ContextMenu/ContextMenu";
 import { hasOwnToken, useCanActivateSystem } from "../useCanActivateSystem";
-import { CommandCounter } from "./CommandCounter";
-import styles from "./ActivationConfirm.module.css";
-
-const MARGIN = 8;
 
 /**
- * Activation confirmation bubble (T-0579): every activation path asks first
- * (system name, cost, "Activate"). Mounted once in the map shell; reads ``activationAsk``
- * and answers it through ``answerActivation`` so the caller can post the activation.
+ * Activation question (T-0579): every activation path asks first through the small
+ * menu in the look of the context menu (T-0927): "Activate system" and "System details".
+ * Mounted once in the map shell; reads ``activationAsk`` and answers it through
+ * ``answerActivation`` so the caller can post the activation.
  */
 export function ActivationConfirm({ gameId }: { gameId: string }) {
   const ask = useAppStore((s) => s.activationAsk);
@@ -36,7 +33,6 @@ export function ActivationConfirm({ gameId }: { gameId: string }) {
   const player = useDeskPlayer();
   const { canActivate, isLegalSystem } = useCanActivateSystem(player);
   const boxRef = useRef<HTMLDivElement>(null);
-  const tokens = player?.tacticalCC ?? 0;
 
   const open = ask !== null;
   const tile = ask ? gameData?.tiles?.[ask.position] : undefined;
@@ -71,7 +67,7 @@ export function ActivationConfirm({ gameId }: { gameId: string }) {
     wasLegal.current = legalTarget;
   }, [ask, legalTarget, answerActivation]);
 
-  // Wheel zoom moves the hex out from under the bubble: close it.
+  // Wheel zoom moves the hex out from under the menu: close it.
   const zoomAtOpen = useRef<number | null>(null);
   useEffect(() => {
     if (!ask) {
@@ -109,7 +105,7 @@ export function ActivationConfirm({ gameId }: { gameId: string }) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [open, confirm]);
 
-  // A click outside the bubble is a Cancel.
+  // A click outside the menu is a Cancel.
   useEffect(() => {
     if (!open) return;
     const onPointerDown = (event: PointerEvent) => {
@@ -121,23 +117,7 @@ export function ActivationConfirm({ gameId }: { gameId: string }) {
     return () => document.removeEventListener("pointerdown", onPointerDown, true);
   }, [open, cancel]);
 
-  // Measure the bubble so the clamp keeps it inside the viewport; focus Activate and restore
-  // the previously focused element when the bubble closes.
-  const [box, setBox] = useState<{ width: number; height: number } | null>(null);
-  useLayoutEffect(() => {
-    if (!ask) return;
-    const el = boxRef.current;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    // Layout px (T-0703): the bubble is positioned with style left/top.
-    const width = clientToLayoutPx(rect.width);
-    const height = clientToLayoutPx(rect.height);
-    setBox((prev) =>
-      prev && prev.width === width && prev.height === height
-        ? prev
-        : { width, height },
-    );
-  }, [ask]);
+  // Focus Activate system and restore the previously focused element when the menu closes.
   useLayoutEffect(() => {
     if (!open) return;
     const previous =
@@ -152,77 +132,36 @@ export function ActivationConfirm({ gameId }: { gameId: string }) {
   const root = getPortalRoot();
   if (!root) return null;
 
-  let positionStyle: CSSProperties;
-  let side: "above" | "below" | undefined;
-  const clearance = `calc(var(--map-viewport-top, 0px) + ${MARGIN}px)`;
-  if (ask.x == null || ask.y == null) {
-    positionStyle = {
-      left: "50%",
-      transform: "translateX(-50%)",
-      top: clearance,
-    };
-  } else {
-    // ask.x/y are layout px (converted at the click sites, T-0703); the clamp
-    // and the style below are layout space too.
-    const viewport = typeof window !== "undefined" ? layoutViewportSize() : null;
-    const viewportWidth = viewport?.width ?? ask.x;
-    const viewportHeight = viewport?.height ?? ask.y;
-    const width = box?.width ?? 0;
-    const height = box?.height ?? 0;
-    const x = Math.max(MARGIN, Math.min(ask.x - width / 2, viewportWidth - width - MARGIN));
-    const gap = 18;
-    side = ask.y + gap + height + MARGIN > viewportHeight ? "above" : "below";
-    const y = side === "above" ? ask.y - gap - height : ask.y + gap;
-    positionStyle = {
-      left: x,
-      top: `max(${clearance}, ${y}px)`,
-      "--tip": `${ask.x - x}px`,
-    } as CSSProperties;
-  }
-
   const systemLabel = systemDisplayName(tile?.systemId, ask.position);
-  const left = Math.max(0, tokens - 1);
-  const note = ask.warfare
-    ? "Warfare: no token placed"
+  const activateLabel = ask.warfare
+    ? "Activate system (Warfare: no token placed)"
     : ownTokenActivation
-      ? "Il Na Viroset: both tokens return, your turn ends"
-      : null;
+      ? "Activate again (Il Na Viroset: both tokens return, your turn ends)"
+      : "Activate system";
+  const items: ContextMenuItem[] = [
+    {
+      label: activateLabel,
+      icon: <IconTarget size={14} />,
+      onSelect: confirm,
+    },
+    {
+      label: "System details",
+      icon: <IconInfoCircle size={14} />,
+      onSelect: () => {
+        cancel();
+        if (tile) openSystemDossier(ask.position, tile.systemId);
+      },
+    },
+  ];
 
   return createPortal(
-    <div
-      ref={boxRef}
-      role="dialog"
-      aria-label="Activate system"
-      className={styles.bubble}
-      data-side={side}
-      style={positionStyle}
-    >
-      <strong className={styles.title}>{systemLabel}</strong>
-      {note && <p className={styles.note}>{note}</p>}
-      {/* Escape or a press anywhere else closes it, so there is no third button. */}
-      <div className={styles.actions}>
-        {!note && (
-          <span className={styles.cost} role="img" aria-label={`Costs 1 tactic token: ${tokens} to ${left}`}>
-            <CommandCounter fluid className={styles.token} colorAlias={getColorAlias(player?.color)} faction={player?.faction} />
-            {tokens} to {left}
-          </span>
-        )}
-        <Button size="xs" className={styles.go} data-sound="none" onClick={confirm}>Activate</Button>
-        <Tooltip label="More info">
-          <ActionIcon
-            variant="default"
-            style={{ width: "var(--press)", minWidth: "var(--press)", height: "var(--press)" }}
-            aria-label="More info"
-            onClick={() => {
-              answerActivation(false);
-              if (tile) openSystemDossier(ask.position, tile.systemId);
-            }}
-          >
-            <IconInfoCircle size={16} aria-hidden="true" />
-          </ActionIcon>
-        </Tooltip>
-      </div>
-    </div>,
+    <ContextMenuPanel
+      menuRef={boxRef}
+      position={{ x: ask.x, y: ask.y }}
+      title={systemLabel}
+      ariaLabel="Activate system"
+      items={items}
+    />,
     root,
   );
 }

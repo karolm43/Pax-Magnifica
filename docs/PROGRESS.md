@@ -249,3 +249,27 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - Files: `frontend/src/domains/game-shell/components/{Notifications,BottomHandDock,PhaseNoticePanel,TurnControls}/**`, new `frontend/src/domains/offers/ReactionDecision.tsx`, `frontend/src/shared/ui/DecisionFrame/decisionRows.tsx`, `frontend/src/styles/{windowSlots,zIndexVariables}.css`, `src/api/{web_data,web_game}.py`, `docs/UI_DECISIONS.md` (e), `docs/rules/{R53,R54}.md` (names only), `AGENTS.md` (not in git).
 - QA (orchestrator) on the tree merged with T-0882 and T-0895: full pytest 13429 passed; vitest 4918 passed, the two fx files green in main; tsc, eslint, ruff, mypy, build clean. Playwright `window-slots`, `tactical-flow`, `network-game`, `promises` green; `solo-game` waited too short for the scene of a Crimson Rebellion bot, now 12 of 12. Not run: the whole Playwright suite, the audit and visual configs.
 - Next: T-0909 (look), T-0905, T-0921.
+
+## 2026-12-25 - T-0148 animations on a trial: the frozen signatures, the battle effects, the redrawn pair
+
+- Result: drawn on the trial of GPT-6.3 Astra with the user's full artistic freedom, in a worktree of its own; the user watched Part 1 and Part 2 and accepted both on 2026-12-25. New signatures and battle effects: Gravleash Maneuvers, Stellar Genesis, Terraform, Starlancer, Devotion, Eidolon, Z-Grav Eidolon and Eidolon Maximum, Memoria I and II, Dark Pact and Blood Pact, I.I.H.Q. Modernization, Il Na Viroset, Telepathic, Lazax Gate Folding, Yin Ascendant, Shard of the Throne, The Obsidian and The Silver Flame; Benediction and Edict redrawn. Blood Ties has nothing to add.
+- From the reviews: a card signature waits until the battle or invasion window closes, two cards at the same moment are both shown, Benediction always shows its prison, Starlancer invents no token. `docs/rules/R64.md` 64.5 and `docs/ANIMATIONS_LORE.md` have the rows.
+- Pace: Part 1 took 16 minutes, Part 2 39; two rework rounds and one guard fix.
+- Files: `frontend/src/domains/game-shell/components/KeyMoments/**`, `frontend/src/domains/map/components/layers/**`, `frontend/src/shared/ui/SignatureMarks/**`, `frontend/src/domains/battle/**`, `frontend/src/pages/DevFxPage*`; ticket `docs/tickets/T-0148-anim-pacts-keleres-letnev.md`.
+- QA: tsc, eslint, whole vitest (two guards red at first, fixed; `src/pages/fx*Views` load only in main), signature guard; full pytest not run, no change in src/.
+- Left open: PAX The Obsidian and PAX Lazax Gate Folding write no note (backlog).
+
+## 2026-12-25 - T-0927 the small menu on a system again
+
+- Result: the user asked for the old small menu back (2026-12-25) and accepted it in the running game. A click on a system on your own turn highlights it and opens "Activate system / System details"; one click on "Activate system" activates it. Outside your turn, and wherever the system cannot be activated (own token there, action used, a window open), the menu holds only "System details". The bubble with the token cost is gone. Token drag, the button "Activate system", Warfare and Il Na Viroset ask through the same menu, and Escape or a press outside sends nothing and drops the highlight.
+- From the reviews: one clamp for both menus (`clampMenuStyle` in `ContextMenu.tsx`), a double click activates once, and a quick second click still reaches map picks, route picks, move picking and activate mode. `docs/UI_DECISIONS.md` (b).
+- Files: `frontend/src/shared/ui/ContextMenu/ContextMenu.tsx`, `frontend/src/domains/map/components/{ActivationConfirm,MapTile}.tsx`, texts in `frontend/src/domains/tutorial/**`, `frontend/e2e/{tactical-flow,move-ships,popover-scale}.e2e.ts`.
+- QA: tsc, eslint, whole vitest (5063; `src/pages/fx*Views` load only in main), build, Playwright `tactical-flow`, `move-ships`, `popover-scale` (9). Full pytest not run, no change in `src/`. No restart needed.
+
+## 2026-12-25 - T-0921 an admin at somebody else's table is an ordinary player
+
+- Result: an admin login no longer means host at somebody else's table. `_resolve_access` (shared by HTTP and the socket) sets only `admin`; host rights come from the table's host account, the host token and the local computer. So the state, the socket, the chat, the lobby, the draft, Milty and God-Mode all treat the admin as an ordinary player: the lobby shows them as themselves, their choices go to their own seat, and without a seat they see a foreign game as an observer. The own table and a local game work as before. At a foreign table an admin may still close the table, block accounts, remove a guest before the start (the "Remove" button in the lobby, not the host) and remove spectators in a running game; they cannot invite.
+- From the reviews: a kick from a running game would have frozen the seat, because no bot takes over a kicked seat (`seat_takeover.py`), so it is refused; the lobby button for an admin guest was added.
+- Files: `src/api/{app,actor,seats}.py`, `src/api/routers/{network,tables}.py`, `frontend/src/domains/setup/room/{LobbyRoom,SeatEditor,SeatRow}.tsx`, `docs/plans/online-beta.md`; ticket `docs/tickets/T-0921-admin-at-somebody-elses-table.md`.
+- QA: full pytest 13440 passed, 2 failed under load and passed alone (`test_request_limits` refused client, `test_serve_public` funnel closes; both now in T-0935); ruff, mypy, tsc, build clean; whole vitest 5066 passed (`src/pages/fx*Views` load only in main). No Playwright.
+- The backend needs a restart. Left open: a seat or host that is kicked or blocked in a running game (T-0932).

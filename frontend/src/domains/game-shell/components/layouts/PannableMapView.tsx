@@ -300,7 +300,7 @@ export function PannableMapView({ gameId }: { gameId: string }) {
       {/* Tactical Action Window (desktop: in the right column) - guided wizard through the action's steps
           (move -> cannon -> combat -> invasion -> production); only during a tactical action. */}
       <TacticalActionWindow docked={!isMobile} />
-      {/* Activation confirmation bubble (T-0579): mounted once, reads the store ask. */}
+      {/* Activation confirmation menu (T-0579, T-0927): mounted once, reads the store ask. */}
       <ActivationConfirm gameId={gameId} />
       {/* Space Cannon Offense for the OTHER seats (network game): fire / wait / cover hits. */}
       <SpaceCannonResponseWindow />

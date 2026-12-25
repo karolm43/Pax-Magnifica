@@ -7,7 +7,8 @@
  *
  * Clicking the banner (host) selects the seat; its name is the button for the keyboard and
  * leads straight into the editor; the portrait also opens the faction preview
- * when a faction is set (LobbyRoom owns it). A guest edits only their own banner.
+ * when a faction is set (LobbyRoom owns it). A guest edits only their own banner; an admin
+ * guest can also open another guest's seat to remove them (T-0921).
  */
 import { useMemo, useState, type CSSProperties } from "react";
 import { Button, Popover } from "@/ds";
@@ -52,6 +53,7 @@ export function SeatRow({
   onOpenFaction,
   onSelectSeat,
   onEditSeat,
+  canOpen = false,
   active = false,
   isSpeaker = false,
   milty,
@@ -63,10 +65,12 @@ export function SeatRow({
   factionName: (factionId: string) => string;
   /** Opens the faction preview for a seat that has a faction set. */
   onOpenFaction: (seatIndex: number, factionId: string) => void;
-  /** Makes this seat the active seat (host only; guests stay on their own). */
+  /** Makes this seat the active seat (LobbyRoom decides who may; guests stay on their own). */
   onSelectSeat?: (seatIndex: number) => void;
   /** The seat's name was pressed from the keyboard: select it and go to its editor. */
   onEditSeat?: (seatIndex: number) => void;
+  /** The viewer may open this seat in the editor without editing it (an admin guest). */
+  canOpen?: boolean;
   active?: boolean;
   isSpeaker?: boolean;
   /**
@@ -107,9 +111,7 @@ export function SeatRow({
     return map;
   }, [room.seats, index]);
 
-  const select = () => {
-    if (!room.isGuest) onSelectSeat?.(index);
-  };
+  const select = () => onSelectSeat?.(index);
 
   const seatName = isOpen ? "Open seat" : seat.displayName;
   const subLine = isOpen
@@ -222,7 +224,7 @@ export function SeatRow({
           )}
         </span>
 
-        {seat.canEdit ? (
+        {seat.canEdit || canOpen ? (
           <button
             type="button"
             className={styles.name}

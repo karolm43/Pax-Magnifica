@@ -156,3 +156,23 @@
     display: none;
   }
 }
+.gate {
+  position: absolute;
+  z-index: 8990;
+  display: flex;
+  translate: -50% -50%;
+  background: none;
+  padding: 0;
+  border: none;
+  pointer-events: auto;
+  cursor: help;
+}
+.gate span {
+  color: #ffae57;
+  border: 3px double;
+  border-radius: 50%;
+  background: #100e20;
+  width: 36px;
+  font: bold 26px/36px Georgia, serif;
+}
+.gate span + span { color: #78efa8; }

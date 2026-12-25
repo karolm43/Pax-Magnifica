@@ -292,7 +292,7 @@ def test_public_mode_refuses_requests_without_an_account_session(tmp_path: Path)
     assert bad_register.status_code == 422
 
 
-def test_public_mode_account_alone_is_seatless_and_admin_is_host(tmp_path: Path) -> None:
+def test_public_mode_account_alone_is_seatless_also_for_an_admin(tmp_path: Path) -> None:
     app = _app(tmp_path, public=True, state=_state())
     admin = _admin_client(app)
     guest = _client(app)
@@ -309,8 +309,9 @@ def test_public_mode_account_alone_is_seatless_and_admin_is_host(tmp_path: Path)
     assert state.status_code == 200, state.text
     assert "zz_accounts_p1" not in state.text
     assert guest.post("/admin/invites", json={}).status_code == 403
-    # The admin account carries host rights in public mode (until tables, T-0834).
-    assert admin.get("/network/seats").status_code == 200
+    # The admin account hosts nothing here: the same observer view, no host tools (T-0921).
+    assert "zz_accounts_p1" not in admin.get("/state").text
+    assert admin.get("/network/seats").status_code == 403
     # Seat tokens keep working exactly as before (host link and seat layer).
     host = _client(app).get("/state", headers={SEAT_TOKEN_HEADER: HOST})
     assert host.status_code == 200 and "zz_accounts_p1" in host.text
@@ -388,8 +389,12 @@ def test_seat_token_and_account_cookie_merge(tmp_path: Path) -> None:
     assert "zz_accounts_p1" in guest.get("/state", headers=seat).text  # player's own view
 
     admin_me = admin.get("/network/me", headers=seat)
-    assert (admin_me.json()["player_id"], admin_me.json()["host"]) == ("p1", True)
-    assert admin.get("/network/seats", headers=seat).status_code == 200
+    assert (admin_me.json()["player_id"], admin_me.json()["host"]) == ("p1", False)
+    assert admin.get("/network/seats", headers=seat).status_code == 403
+    # The host token stays a host token, whoever is logged in.
+    operator = {SEAT_TOKEN_HEADER: HOST}
+    for client in (admin, guest):
+        assert client.get("/network/seats", headers=operator).status_code == 200
 
 
 def test_captured_cookie_replay_after_logout_is_401(tmp_path: Path) -> None:
