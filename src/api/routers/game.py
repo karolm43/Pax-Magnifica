@@ -45,6 +45,7 @@ from src.core.game_state import Phase
 from src.core.map_string import (
     build_grid_from_map_string,
     map_seats,
+    mecatol_system_id,
     unknown_tiles,
 )
 from src.core.milty_draft import assemble_map_string
@@ -52,6 +53,7 @@ from src.core.milty_draft import result as milty_result
 from src.core.milty_draft import speaker_seat as milty_speaker_seat
 from src.core.models import FactionDef
 from src.core.new_game import (
+    DEFAULT_MAP_STRING,
     NewGameOptions,
     apply_resolved_player,
     available_colors,
@@ -329,6 +331,8 @@ def get_engine_config(ctx: AppContext = Depends(get_ctx)) -> EngineConfigInfo:
         valid_difficulties=sorted(ctx.registry.valid_difficulties()),
         valid_personalities=sorted(ctx.registry.valid_personalities()),
         seats=[position for position, _color in AUTO_SLOT_ORDER],
+        default_map_string=DEFAULT_MAP_STRING,
+        center_system_id=mecatol_system_id(ctx.registry),
     )
 
 

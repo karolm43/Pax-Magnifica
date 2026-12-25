@@ -194,6 +194,12 @@ class EngineConfigInfo(BaseModel):
     # Pozycje miejsc (slotów domowych) w kolejności stołu — front pozwala wybrać
     # miejsce gracza i wysyła je jako ``home_position`` (docs/RULES.md 24).
     seats: list[str] = Field(default_factory=list)
+    # Map string a new game without a map gets (``core.new_game.DEFAULT_MAP_STRING``) —
+    # the frontend draws its preview from it instead of keeping a copy.
+    default_map_string: str = ""
+    # System id of the centre tile (``000``) of that map —
+    # ``core.map_string.mecatol_system_id`` (112 with Thunder's Edge, 18 without it).
+    center_system_id: str = ""
 
 
 class MapSeatView(BaseModel):
