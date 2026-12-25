@@ -59,7 +59,8 @@
 }
 
 .head {
-  display: flex;
+  display: grid;
+  grid-template-columns: var(--law-head, minmax(0, 1fr) auto);
   align-items: center;
   gap: 10px;
   min-width: 0;
@@ -82,9 +83,8 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  flex: none;
-  max-width: 50%;
-  margin-left: auto;
+  min-width: 0;
+  max-width: 220px;
   font-size: var(--text-meta);
   color: var(--ds-ink);
 }

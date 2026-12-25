@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlayerData } from "@/entities/data/types";
+import { useSettingsStore } from "@/state/appStore";
 import { PlayerTab } from "./PlayerTab";
 
 const seat = (patch: Partial<PlayerData>) =>
@@ -80,7 +81,7 @@ vi.mock("@/api/useGameState", () => ({
   useGameState: () => ({ data: { phase: "action", activeTurnPlayer: "red" } }),
 }));
 vi.mock("@/domains/game-shell/components/TurnControls/useDeskPlayer", () => ({
-  useDeskPlayer: () => SOL,
+  useDeskPlayer: () => GAME.playerData.find((p) => p.discordId === SOL.discordId),
 }));
 vi.mock("@/api/usePlayerData", () => ({ usePlayerData: () => ({ data: undefined }) }));
 const usePlayerHand = vi.fn((_gameId: string, _options: unknown) => ({
@@ -229,5 +230,72 @@ describe("PlayerTab", () => {
     expect(hand.queryByRole("button")).not.toBeInTheDocument();
     expect(usePlayerHand).not.toHaveBeenCalled();
     expect(screen.getByRole("region", { name: "Opponent intel" })).toBeInTheDocument();
+  });
+});
+
+describe("PlayerTab: the breakthrough lies with the faction's cards (T-0925)", () => {
+  type Card = Partial<NonNullable<PlayerData["breakthrough"]>>;
+  const withCards = (sol: Card, nekro: Card = {}) => {
+    GAME.playerData = [
+      { ...SOL, breakthrough: { breakthroughId: "solbt", ...sol } } as PlayerData,
+      { ...NEKRO, breakthrough: { breakthroughId: "nekrobt", ...nekro } } as PlayerData,
+    ];
+  };
+  afterEach(() => {
+    GAME.playerData = [SOL, NEKRO];
+    useSettingsStore.setState(useSettingsStore.getInitialState());
+  });
+  const faction = () => within(screen.getByRole("group", { name: "Faction cards" }));
+
+  it.each<[string, Card, string | null]>([
+    ["locked", { unlocked: false }, "Locked"],
+    ["unlocked", { unlocked: true }, null],
+    ["exhausted", { unlocked: true, exhausted: true }, "Exhausted"],
+    ["flipped", { unlocked: true, flipped: true }, "On the unit card"],
+    ["exhausted and flipped", { unlocked: true, exhausted: true, flipped: true }, "Exhausted, On the unit card"],
+  ])("says that it is %s", (_, card, words) => {
+    withCards(card);
+    show();
+    const chip = faction().getByRole("button", { name: /Bellum\s+Gloriosum/ });
+    expect(chip.parentElement!.querySelector(":scope > small")?.textContent ?? null).toBe(words);
+  });
+
+  it("shows the trade goods stored on it and opens its card on a click", async () => {
+    withCards({ unlocked: true, tradeGoodsStored: 3 });
+    show();
+    const chip = faction().getByRole("button", { name: /Bellum\s+Gloriosum/ });
+    expect(chip).toHaveTextContent("3 TG");
+    await userEvent.click(chip);
+    expect(await screen.findByText(/When you prod/)).toBeInTheDocument();
+  });
+
+  it("stands there for another player too, and nowhere else on the page", async () => {
+    withCards({ unlocked: true }, { unlocked: false });
+    show();
+    await userEvent.click(screen.getByRole("button", { name: "Show The Nekro Virus" }));
+    expect(faction().getByRole("button", { name: /Valefar/ })).toBeInTheDocument();
+    expect(faction().getByText("Locked")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: /Valefar/ })).toHaveLength(1);
+  });
+
+  it("stays when the faction technologies are switched off in the settings", () => {
+    withCards({ unlocked: true });
+    useSettingsStore.setState((s) => ({ settings: { ...s.settings, showPlayerAreaFactionAbilities: false } }));
+    show();
+    expect(faction().getByRole("button", { name: /Bellum\s+Gloriosum/ })).toBeInTheDocument();
+  });
+
+  it("carries the action cards lying on Data Skimmer", () => {
+    GAME.playerData = [
+      { ...SOL, breakthrough: { breakthroughId: "ralnelbt", unlocked: true }, skimmedActionCards: ["sabo1"] } as PlayerData,
+      NEKRO,
+    ];
+    show();
+    expect(within(faction().getByRole("group", { name: "Action cards on Data Skimmer" })).getByText("Sabotage")).toBeInTheDocument();
+  });
+
+  it("has no row at all without a breakthrough, a technology or a note", () => {
+    show();
+    expect(screen.queryByRole("group", { name: "Faction cards" })).toBeNull();
   });
 });

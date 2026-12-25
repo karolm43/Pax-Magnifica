@@ -2,15 +2,17 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-  ANCHOR,
   COMMAND_TOKEN,
   PILE_MAX,
-  PILE_SIDE,
   PILE_WIDTH,
+  PLACE,
   SECTORS,
   TRADE_GOOD,
   UNITS_PER_CQI,
+  band,
+  field,
   pileLayout,
+  spanAt,
   type Pt,
   type SectorId,
 } from "./commandSheetGeometry";
@@ -41,28 +43,6 @@ function cqi(value: string, matPx: number): number {
   throw new Error(`unsupported size "${value}" - teach commandSheetGeometry.test.ts to read it`);
 }
 
-/** Row heights (cqi) of one pool on a mat `matPx` wide, read from the CSS. */
-function rows(id: SectorId, matPx: number) {
-  const labelSel = id === "reinf" ? '.pool[data-kind="reinf"] .label' : ".label";
-  const line = (sel: string, fontSel = sel) =>
-    cqi(decl(fontSel, "font-size"), matPx) * Number(decl(sel, "line-height"));
-  return {
-    gap: cqi(decl(".pool", "gap"), matPx),
-    label: line(".label", labelSel),
-    value: line(".value"),
-    pile: cqi(decl(".pile", "height"), matPx),
-    fleetUse: line(".fleetUse"),
-  };
-}
-
-/** The sector's printed field (the polygon shrunk to 94% around its centroid, as drawn). */
-function field(id: SectorId): Pt[] {
-  const pts = SECTORS[id];
-  const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length;
-  const cy = pts.reduce((s, p) => s + p[1], 0) / pts.length;
-  return pts.map(([x, y]) => [cx + (x - cx) * 0.94, cy + (y - cy) * 0.94] as Pt);
-}
-
 /** Point inside a convex polygon (edges may be crossed either way round). */
 function inside([px, py]: Pt, poly: Pt[]): boolean {
   let sign = 0;
@@ -77,27 +57,35 @@ function inside([px, py]: Pt, poly: Pt[]): boolean {
   return true;
 }
 
-/**
- * What a pile of `count` covers, in mat units: its tokens at their real size (width x aspect,
- * centred in the row - a token taller than the row pokes out of it) and the row box that holds the
- * "+n" badge. The pool is centred on its anchor (`translate(-50%, -50%)`).
- */
+/** What a pile of `count` covers, in mat units: the row box or its tokens, whichever is taller. */
 function pileBox(id: SectorId, count: number, matPx: number): Pt[] {
-  const r = rows(id, matPx);
   const token = tokenOf(id);
-  const above = r.label + r.gap + r.value + r.gap;
-  const total = above + r.pile + (id === "fleet" ? r.gap + r.fleetUse : 0);
-  const [ax, ay] = ANCHOR[id];
-  const top = -total / 2 + (PILE_SIDE[id] === "top" ? 0 : above);
-  const mid = ay + (top + r.pile / 2) * UNITS_PER_CQI;
-  const halfH = (Math.max(r.pile, token.width * token.aspect) / 2) * UNITS_PER_CQI;
+  const [x, y] = PLACE[id].pile;
+  const halfH = (Math.max(cqi(decl(".pile", "height"), matPx), token.width * token.aspect) / 2) * UNITS_PER_CQI;
   const halfW = (pileLayout(count, PILE_WIDTH[id], token).width / 2) * UNITS_PER_CQI;
   return [
-    [ax - halfW, mid - halfH],
-    [ax + halfW, mid - halfH],
-    [ax + halfW, mid + halfH],
-    [ax - halfW, mid + halfH],
+    [x - halfW, y - halfH],
+    [x + halfW, y - halfH],
+    [x + halfW, y + halfH],
+    [x - halfW, y + halfH],
   ];
+}
+
+/** The names as `CommandWing` prints them. */
+const NAME: Record<SectorId, string> = {
+  tactic: "Tactic", fleet: "Fleet", strategy: "Strategy", tg: "Trade goods", reinf: "Reinforcements",
+};
+/** What may stand beside the name of the fleet pool, up to the longest. */
+const NOTES = ["Full 3/3", "Full 16/16", "Largest 10/16"];
+/** Average width of a letter, in em: the bold name and the lighter note (measured on the page: 0.53 and 0.43 at most). */
+const NAME_EM = 0.53;
+const NOTE_EM = 0.45;
+
+/** Width of a name with its note, in mat units. */
+function labelWidth(id: SectorId, note: string, matPx: number): number {
+  const name = NAME[id].length * NAME_EM * cqi(decl(".label", "font-size"), matPx);
+  const beside = note && cqi(decl(".label", "gap"), matPx) + note.length * NOTE_EM * cqi(decl(".fleetUse", "font-size"), matPx);
+  return (name + Number(beside)) * UNITS_PER_CQI;
 }
 
 /** Mat widths (px): a narrow single-column board, the capped 380 px mat, a wide sheet. */
@@ -110,21 +98,40 @@ describe("pileLayout", () => {
   });
 
   it("tightens the overlap, then hands the rest to +n", () => {
-    const seven = pileLayout(7, 26, COMMAND_TOKEN);
+    const seven = pileLayout(7, 22, COMMAND_TOKEN);
     expect(seven.shown).toBe(7);
     expect(seven.step).toBeLessThan(COMMAND_TOKEN.maxStep);
     expect(seven.step).toBeGreaterThanOrEqual(COMMAND_TOKEN.minStep);
-    expect(pileLayout(16, 26, COMMAND_TOKEN)).toMatchObject({ shown: 7, more: 9 });
+    expect(pileLayout(16, 22, COMMAND_TOKEN)).toMatchObject({ shown: 7, more: 9 });
     expect(pileLayout(20, 28, TRADE_GOOD)).toMatchObject({ shown: PILE_MAX, more: 12 });
   });
 });
 
 describe("command sheet piles stay inside their sector (T-0444)", () => {
-  it("reads the pool's row sizes from the stylesheet", () => {
-    const r = rows("fleet", 720);
-    expect(r).toEqual({ gap: 0.6, label: 4.2 * 1.25, value: 7.5, pile: 9, fleetUse: 3.4 * 1.25 });
-    // The 12 px floor makes the small reinforcement label taller on a narrow mat.
-    expect(rows("reinf", 260).label).toBeCloseTo((12 / 2.6) * 1.25);
+  it.each(IDS)("%s: the name and its note stand on their band and the number inside the field", (id) => {
+    for (const matPx of MAT_PX.filter((px) => px >= 380)) {
+      const { label, value } = PLACE[id];
+      const nameH = cqi(decl(".label", "font-size"), matPx) * Number(decl(".label", "line-height")) * UNITS_PER_CQI;
+      const [top, bottom] = [band(id)[0][1], band(id)[2][1]];
+      expect(label[1] - nameH / 2).toBeGreaterThanOrEqual(top);
+      expect(label[1] + nameH / 2).toBeLessThanOrEqual(bottom);
+      for (const note of id === "fleet" ? ["", ...NOTES] : [""]) {
+        const halfW = labelWidth(id, note, matPx) / 2;
+        for (const y of [label[1] - nameH / 2, label[1] + nameH / 2]) {
+          const [left, right] = spanAt(field(id), y);
+          const at = `${NAME[id]} ${note} @${matPx}px`;
+          expect(label[0] - halfW, at).toBeGreaterThan(left);
+          expect(label[0] + halfW, at).toBeLessThan(right);
+        }
+      }
+      // Two digits of the heading face are about as wide as the number is tall.
+      const half = (cqi(decl(".value", "font-size"), matPx) / 2) * UNITS_PER_CQI;
+      for (const y of [value[1] - half, value[1] + half]) {
+        const [left, right] = spanAt(field(id), y);
+        expect(value[0] - half, `${id} number`).toBeGreaterThan(left);
+        expect(value[0] + half, `${id} number`).toBeLessThan(right);
+      }
+    }
   });
 
   it.each(IDS)("%s: every token of the pile fits the sector at every count and mat size", (id) => {

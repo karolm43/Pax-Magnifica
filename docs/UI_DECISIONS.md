@@ -87,6 +87,8 @@ Windows stay good-looking, and are balanced where balance makes sense. This is *
 - Boxes that sit side by side in one row have the same height, and columns in one window share a baseline;
   a long bar on the left next to a short one on the right is a defect. Rows under each other share their vertical edges too
   (user, 2026-12-25: boxes that differ this much are wanted nowhere, T-0925).
+  How to build it: one grid with equal columns and one gap holds all rows (`PublicObjectives.module.css`), never a grid per row; no `align-items: start`; spare height goes into
+  the rows of a table, not under it; a place that fills later (a face-down objective) has its full height from the start. `frontend/e2e/under-the-map.e2e.ts` compares the edges.
 - Single centred content is centred: a public agenda / objective card text, a lone heading, a lone button row,
   a ceremony card.
 - Repeated items of the same kind (cards, chips, player rows) have one size; a grid does not end in a ragged

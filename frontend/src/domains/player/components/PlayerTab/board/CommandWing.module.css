@@ -33,26 +33,32 @@
 }
 
 .field {
-  fill: color-mix(in srgb, var(--void) 60%, transparent);
-  stroke: color-mix(in srgb, var(--pc-line) 45%, transparent);
-  stroke-width: 0.6;
+  fill: color-mix(in srgb, var(--pc) 22%, var(--void));
+  stroke: color-mix(in srgb, var(--pc-line) 60%, transparent);
+  stroke-width: 0.8;
 }
 
-.inner {
-  fill: color-mix(in srgb, var(--pc) 24%, transparent);
-  stroke: var(--pc-line);
-  stroke-width: 0.9;
+/* The name's place, printed in the player's colour like the numbers of the unit boxes. */
+.band {
+  fill: color-mix(in oklab, var(--pc-deep) 78%, var(--void));
 }
 
-.sector[data-sector="reinf"] .inner {
-  fill: none;
-  stroke-dasharray: 2 2;
-  stroke: var(--ds-h35);
+.sector[data-sector="reinf"] .field {
+  fill: color-mix(in srgb, var(--steel) 9%, var(--void));
+  stroke: color-mix(in srgb, var(--steel) 45%, transparent);
 }
 
-.sector[data-warn] .inner {
-  fill: rgb(var(--ds-sig-warn) / 0.16);
+.sector[data-sector="reinf"] .band {
+  fill: color-mix(in oklab, var(--steel) 30%, var(--void));
+}
+
+.sector[data-warn] .field {
+  fill: color-mix(in srgb, rgb(var(--ds-sig-warn)) 15%, var(--void));
   stroke: rgb(var(--ds-sig-warn));
+}
+
+.sector[data-warn] .band {
+  fill: color-mix(in oklab, rgb(var(--ds-sig-warn)) 34%, var(--void));
 }
 
 .frame {
@@ -78,35 +84,31 @@
   transform: translate(-50%, -50%);
 }
 
+/* A pool names and explains its pieces; each of them stands on its own point of the field (PLACE). */
 .pool {
-  position: absolute;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.6cqi;
-  width: 30cqi;
   text-align: center;
+  white-space: nowrap;
   color: var(--ds-ink-hi);
+}
+
+.pool > * {
+  position: absolute;
   transform: translate(-50%, -50%);
 }
 
-/* commandSheetGeometry.test.ts reads the row sizes below (.pool gap, .label, .value, .pile, .fleetUse)
-   from this file to check that every pile stays inside its sector. */
 .label {
+  display: flex;
+  align-items: baseline;
+  gap: 1.8cqi;
   font-size: 4.2cqi;
+  font-weight: 600;
   line-height: 1.25;
-  color: var(--ds-ink);
-  /* The name crosses the edge of a narrow triangle: a halo keeps the line off the letters. */
-  text-shadow: 0 0 3px var(--void), 0 0 3px var(--void), 0 0 5px var(--void), 0 0 5px var(--void);
-}
-
-.pool[data-kind="reinf"] .label {
-  font-size: max(12px, 2.7cqi);
 }
 
 .value {
   font-family: var(--ds-font-heading-gothic);
-  font-size: 7.5cqi;
+  font-size: 8.5cqi;
+  font-weight: 400;
   line-height: 1;
 }
 
@@ -116,19 +118,14 @@
 
 /* Tokens lying in the pool: one overlapping row that never leaves its sector (T-0444). The row is
    at most --pile-w wide; --step (set from the count) tightens the overlap as the pile grows, and
-   what still does not fit is the "+n" badge on the last token. On the sector's wide side. */
+   what still does not fit is the "+n" badge on the last token. */
 .pile {
-  position: relative;
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
   justify-content: center;
   max-width: var(--pile-w);
   height: 9cqi;
-}
-
-.pool[data-pile-side="top"] .pile {
-  order: -1;
 }
 
 /* Each token isolates its own emblem, so later tokens lie on top of earlier ones. */
@@ -163,40 +160,69 @@
 }
 
 .fleetUse {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.8cqi;
-  font-size: max(12px, 3.4cqi);
-  line-height: 1.25;
-  color: var(--ds-ink);
+  font-size: max(12px, 3.3cqi);
+  font-weight: 400;
 }
 
 .pool[data-warn] .fleetUse {
   color: rgb(var(--ds-sig-warn));
 }
 
-/* Supply: labelled shelves. */
+/* Supply: labelled shelves that end where the sheet ends. */
 .supply {
   display: grid;
-  align-content: start;
+  flex: 1;
   gap: 8px;
   min-height: 0;
 }
 
 .shelf {
   display: grid;
+  grid-template-rows: auto 1fr;
   --cut: 10px;
-  --line: color-mix(in oklab, var(--fa) 55%, var(--steel));
+  --line: color-mix(in oklab, var(--pc-line) 55%, var(--steel));
   --fill: var(--glass);
   composes: plate from "./Plate.module.css";
-  gap: 4px;
-  padding: 8px 12px 10px;
 }
 
-.shelfLabel {
+.shelfHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 14px;
   font-size: 15px;
   font-weight: 600;
+  line-height: 1.35;
   color: var(--ds-ink-hi);
+  background: color-mix(in oklab, var(--pc-deep) 62%, var(--void));
+}
+
+.shelfHead small {
+  font-size: 13.5px;
+  font-weight: 400;
+}
+
+.shelfBody {
+  display: grid;
+  align-content: center;
+  padding: 8px 14px 10px;
+}
+
+/* The faction's own tokens in one line; many of them lie closer. */
+.own {
+  display: flex;
+  padding-right: 24px;
+}
+
+.own img {
+  flex: 0 1 38px;
+  width: 32px;
+  min-width: 0;
+  height: 32px;
+  overflow: visible;
+  object-fit: contain;
+  object-position: left;
 }
 
 .traits {
@@ -216,12 +242,6 @@
 
 .traits b[data-zero] {
   font-weight: 400;
-  color: var(--ds-ink-lo);
-}
-
-.traits > .traitNote {
-  margin-left: auto;
-  font-size: 13.5px;
   color: var(--ds-ink-lo);
 }
 

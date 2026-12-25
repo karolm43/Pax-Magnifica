@@ -1,7 +1,7 @@
 ---
 id: T-0925
 title: Boxes that stand side by side line up, and four corrections on the Player page
-status: open
+status: review
 owner: designer
 scope: frontend
 created: 2026-12-25
@@ -74,3 +74,100 @@ npm run build
 
 - What the boxes say (apart from Army strength), the order of players, requests and rules; how the engine counts an army.
 - Notice, Decisions panel and Activity (T-0909), the transaction window (T-0866), battle and invasion scenes.
+
+## Progress
+
+- 2026-12-25: all steps are done. The user accepted the look (Last Bastion's and Xxcha's shoulder stays as it is) and, after `### Round 2`, Army strength too. The fixes of the second review are in `### Attempt 2`. Nothing is committed.
+
+## Result
+
+**Where to look:** both previews are stopped. Again: `node scripts/ui_refactor_dev.mjs late6 --port=5291 --no-bots`, then http://127.0.0.1:5291/game (round 6, 6 laws); Army strength is on the page Player at the bottom.
+
+**Shots** (`frontend/test-results/T-0925/`, 2560x1440): `1-under-the-map-round-1.png`, `2-under-the-map-round-6-laws.png`, `3-objectives-round-6.png`, `4-player-last-bastion.png`, `5-player-jol-nar-army-strength.png`. Numbers 1 and 5 were taken again.
+
+**Decided**
+
+1. *Under the map* (`ExpandedPublicObjectives.tsx`, `LawsPanel.tsx`, `BoardHud.tsx`; `ScoreLawsRow` is gone): track; Stage I beside Stage II; Other points beside Laws in play; the race over the full width. One grid, one gap of 12 px.
+   A face-down card keeps a place as tall as an open one, so both stages have the same rows from round 1 to the end. Laws lie in 1 to 3 columns, as many as it takes to stay about as tall as Other points.
+2. *Objectives*: two equal columns that end on one line; spare height goes into the rows of the race and of the ledger.
+3. *Figure* (`BoardScene.tsx`): placed by its own width, clear of the unit boxes on its left; a broad one leans right. With a tall abilities box (Last Bastion, Xxcha) one shoulder still goes behind that box.
+4. *Command sheet* (`CommandWing`, `commandSheetGeometry.ts`): one field per pool, name on a band along the wide edge, tokens next to it, number in the narrow corner. The shelves have the same bands and end where the sheet ends.
+   The faction's own tokens have a shelf with a name and "7 not on the board".
+5. *Breakthrough*: first card of the row "Faction", its state in words (Locked, Exhausted, On the unit card), cards on Data Skimmer beside it. The chip above the board is gone (one fact, one home).
+6. *Army strength* (`ArmyPanel.tsx`): see `### Round 2`. The small `ArmyStats` is unchanged.
+7. *Advisor*: equal columns that end together; Shipyard 4 + 4.
+8. *Point from the user, 2026-12-25, leader row* (`LeaderChip.tsx`, `Leader.module.css`): "Agent, Exhausted" broke into two lines and lay on the next row. Now always one line; what does not fit is left out as a whole word, the rank first (the chevrons show it), then the alliance, never the state.
+   In the players' row (217 px, the narrowest place measured) "commander, alliance, exhausted" reads "Exhausted". The full text is the button's accessible name. Boosts and cooperative settings show only "agent" and need no change; they were read in the code, not opened.
+
+**Measured:** left, right, top and bottom edges of the rows under the map are equal at 2560x1440 and 1366x768 in rounds 1 and 6, and at 1920x1080 in rounds 1, 2 and 6.
+Player page: Mahact, Yssaril, Saar, Ral Nel, Last Bastion, Xxcha as they are in the save; Nomad, Crimson Rebellion, Nekro, Letnev, Hacan, Naalu with the faction swapped in the page's data, with 0 to 16 tokens in a pool and up to 24 trade goods.
+Three-planet homes (Hacan, Argent Flight, Keleres with the Argent home), looked at without a saved shot: no head or upper body is cut by a unit box; the third planet stands partly behind Hacan's head and Keleres' hologram.
+
+**Step 4, other pages**
+
+| Page | Found |
+|---|---|
+| Players | cards were equal, their last box ended at different heights: fixed (`PlayerCardDeck`, `PlayerCardBox`). The boxes inside still start at different heights when one player has more secrets or technologies |
+| Technologies | columns equal; unit upgrades end in a half row (War Sun alone). Files of T-0905, only listed |
+| Strategy pick | nothing. Politics: the two agenda piles now have equal height (`StrategyPrompt.module.css`), changed from the code, not seen on screen |
+| Status phase | scoring step: nothing, two lists without boxes |
+| Production | the panel on the left is short, the order on the right is full height: free panels over the picture, left as it is |
+| Agenda | not seen, no save has this phase; nothing in its CSS aligns boxes to the top |
+| Lobby | not seen, the preview asks for a login; files of T-0921 |
+
+### Round 2
+
+The user, 2026-12-25: "nie rozumiem tylko trochę panelu army strength, skąd się biorą te liczby, most itd." Only `ArmyPanel.*` changed.
+
+- One sentence first: "Can take 7 hits and deals about 1.9 a round: 5th of 6" ("tied for ..." when the place is shared).
+- Under each number whose the best one is: "best [emblem] Sardakk N'orr 2.5", the emblems alone for a tie, "best at the table" for this player (with the emblems of those who share it).
+- "Where the numbers come from" works out one unit this player has on the board, from `lookupUnit` like the unit boxes: "Carrier II, for example, costs 3, takes 1 hit and rolls 1 die that hits on 9 or more: 2 of 10 sides, so 0.2 hits a round on average."
+- The order shows its number, and the sum is written out: "10.8 = 7 hits it can take + 2 × 1.9 it deals". The number is `armyValue` (`playerUtils.ts`), the one the places are made from.
+- Rounding: dice times sides of ten and costs of a whole or a half are always whole tenths, so nothing is rounded away; only float noise is taken off and every sum on screen adds up.
+- "Not counted" now also names abilities: Jol-Nar's Fragile changes rolls and the engine's count leaves it out.
+- The box is level with Against the table at 2560x1440 and 1366x768 with six players; eight players are covered by a test of the list, not by a look.
+
+### Tests
+
+- `frontend/e2e/under-the-map.e2e.ts` (new, **not run**: Playwright is the orchestrator's): edges of all rows under the map in round 1 and in a late round with six laws, at three sizes; the leader row is one line and its state is not cut. The same edge comparison, run by hand over the preview, was equal at three sizes in rounds 1 and 6.
+- New: `ExpandedPublicObjectives.test.tsx`, `ArmyPanel.test.tsx`. Extended: `Leaders`, `PlayerTab` (breakthrough: locked, unlocked, exhausted, flipped, trade goods, another player, Data Skimmer, setting off), `PlayerBoard` (shelves of own tokens, drawn fleet tokens 7 instead of 6), `commandSheetGeometry`.
+- The boxes under the map and the victory track have a group name for screen readers; the tests find them by it.
+- Readers of the old markup: none left of `ScoreLawsRow`, `GhostWormholeTokens` and the removed chip in `src/` and `e2e/`. No selector in `frontend/e2e` and no tutorial target needed a change.
+
+### Anti-vacuity
+
+Each change was edited out, the tests ran red, then it was put back:
+
+| Edited out | Red |
+|---|---|
+| face-down cards in one row | 2 of 10, `expected [ 2, 1 ] to deeply equal [ 2, 3 ]` |
+| laws always in one column | 3 of 10, `expected '1' to be '2'` |
+| the rank claims the leader's line first | 3 of 6 |
+| no breakthrough in the Faction row | 9 of 16 |
+| breakthrough without its state in words | 5 of 16, `expected null to be 'Locked'` |
+| own tokens without a shelf | 1 of 16 |
+| Army strength: float noise left in | 3 of 16 |
+| Army strength: best number without its owner | 1 of 16, `expected '5best 6' to be '5best Hacan 6'` |
+| Army strength: base unit instead of the upgrade | 4 of 16 |
+| row edges (by hand, styles put over the preview): boxes aligned to the top; uneven columns | bottom of Other points 2300.3 / 2290.4; middle line 1333.3 / 1316.0 |
+
+### QA
+
+- `tsc` (app) and `eslint` (objectives, game-shell, player, strategy, the new spec) clean.
+- `vitest` over objectives, game-shell, player and styles: 167 files, 1399 tests passed. `npm run build` passed.
+- Not run: Playwright.
+
+### Attempt 2 - fixes of the second review
+
+The user accepted Army strength (2026-12-25). The code review approved; the look is unchanged, apart from the "Full 3/3" note, which has its warning colour again.
+
+- One `ordinal()`: `player/components/ordinal.ts`, used by `ArmyStats`, `EmpirePanel` and `ArmyPanel`.
+- `commandSheetGeometry.test.ts` also checks the left and right edge of every name against its field, for the fleet pool with "Full 3/3", "Full 16/16" and "Largest 10/16". The width is an estimate from the number of letters.
+- `under-the-map.e2e.ts`, late round: the law buttons share one left edge and stand on six different lines. **Not run** (Playwright is the orchestrator's).
+- `CommandWing`: the lost warning colour of `.fleetUse`; the tokens on a shelf carry their names (`alt`).
+- `ArmyPanel`: `useId()`, `?? 0` as in `armyValue`; cost, hits and average hits of the example come from `summarizeRows` in `SystemDossier/fleetMath.ts` (now exported, no new layer).
+- `Leaders.test.tsx`: the test says that it checks the order in the markup, and where the look is checked. `BoardScene.test.tsx`: the place of a wide figure.
+
+Anti-vacuity, edited out and put back: fleet name 8 units further right, note as large as the name, figure back at 71%, tokens without names - one red test each.
+
+QA: `tsc` and `eslint` on the changed folders clean; `vitest --maxWorkers=3` over player, objectives and styles: 31 files, 239 tests passed. No build and no Playwright, as asked. The previews are stopped.

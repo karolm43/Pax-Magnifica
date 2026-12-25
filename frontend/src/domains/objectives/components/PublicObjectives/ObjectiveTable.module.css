@@ -13,6 +13,7 @@
   --seat-col: 48px;
   --cols: minmax(0, 1fr) repeat(var(--seats, 6), var(--seat-col));
   display: grid;
+  grid-template-rows: auto 1fr;
   min-width: 0;
   padding: 0 var(--plate-pad, 0px) var(--plate-pad, 0px);
   /* The stage is named in its colour and marked on each row's spine; the
@@ -23,8 +24,10 @@
   overflow: hidden;
 }
 
+/* Rows share the height, so the rows of two boxes side by side meet. */
 .well {
   display: grid;
+  grid-auto-rows: 1fr;
   min-width: 0;
   overflow: hidden;
   border-radius: var(--well-radius, 0);
@@ -340,23 +343,18 @@
 .faceDown {
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-height: 38px;
+  gap: 12px;
+  min-height: var(--objective-row, 50px);
   padding: 0 14px 0 16px;
-  font-size: var(--text-data);
+  font-size: var(--text-meta);
   color: var(--ds-ink-lo);
   border-top: 1px solid var(--ds-h10);
 }
 
-.backs {
-  display: flex;
-  gap: 4px;
-}
-
-/* Card backs: hatched in the stage's colour, waiting to be turned over. */
-.backs i {
-  width: 14px;
-  height: 20px;
+/* A card back, hatched in the stage's colour, waiting to be turned over. */
+.back {
+  width: 18px;
+  height: 26px;
   border-radius: 2px;
   background: repeating-linear-gradient(135deg, rgb(var(--k) / 0.16) 0 2px, transparent 2px 5px);
   box-shadow: inset 0 0 0 1px rgb(var(--k) / 0.35);

@@ -14,9 +14,15 @@
 .deck {
   container-type: inline-size;
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 6px;
   margin-top: 10px;
+}
+
+/* Cards in one row are as tall as the richest of them: the last plate runs to the foot of the card. */
+.deck > :last-child {
+  flex: 1 0 auto;
 }
 
 .row {
