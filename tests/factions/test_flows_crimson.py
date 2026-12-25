@@ -156,6 +156,8 @@ def test_ahk_ravin_swap_is_the_chosen_players_decision(registry: StaticDataRegis
     assert state["players"][flow.me]["leader_states"]["crimsonagent"] == "exhausted"
     swap = next(f for f in _facts(flow) if f["type"] == "crimson_swap")
     assert {swap["value"], swap["detail"]} == {first, second}
+    # T-0926: three decisions, one swap, one note.
+    assert [n["component"] for n in state["ability_notes"]].count("leaders:crimsonagent") == 1
 
 
 @covers("leaders:crimsonagent")

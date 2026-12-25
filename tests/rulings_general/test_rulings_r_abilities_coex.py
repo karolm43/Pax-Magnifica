@@ -55,8 +55,9 @@ from tests.factions.flow_harness import Flow
 from tests.rulings import ruling
 from tests.test_battle import _grid as battle_grid
 from tests.test_battle import _state as battle_state
-from tests.test_exploration import _CULT, _with_card
+from tests.test_exploration import _CULT, _with_card, draw_by_hand
 from tests.test_exploration import _grid as explore_grid
+from tests.test_exploration import _human_state as human_explore_state
 from tests.test_exploration import _state as explore_state
 from tests.test_invasion import _PL1
 from tests.test_invasion import _grid as inv_grid
@@ -688,14 +689,12 @@ def test_only_the_controller_explores(registry: StaticDataRegistry) -> None:
     assert coexistence.peaceful(coexist, EAST, ALBION) == {"p1"}
     assert coexist.exploration is None  # coexisting on New Albion - no exploration
     # Gaining control of an uncontrolled planet with a trait: the new controller explores.
-    landed = explore_state({"carrier": 1, "infantry": 1})
+    landed = human_explore_state({"carrier": 1, "infantry": 1})
     landed = invasion.begin_invasion(landed, explore_grid(), registry)
     landed = invasion.commit_ground_forces(landed, registry, {_CULT: {"infantry": 1}})
     invasion._establish_control(landed, registry)
     assert landed.systems["000"].planet_owners[_CULT] == "p1"
-    assert (landed.exploration is not None and landed.exploration.player_id == "p1") or any(
-        e["player"] == "p1" for e in landed.exploration_outcomes
-    )
+    draw_by_hand(landed, registry, "p1", _CULT)
 
 
 @ruling("R_coexistence/notes/19")

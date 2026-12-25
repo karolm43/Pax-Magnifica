@@ -28,6 +28,7 @@ from src.core import (
 from src.core.components import ComponentCategory
 from src.core.game_events import GameEvent, Moment
 from src.core.game_state import AgendaStep, GameState, SystemState
+from src.core.hooks import agendas_pax_1
 from src.core.registry import StaticDataRegistry
 from src.core.unit_ops import UnitCause
 from tests.pax_kit import PaxCardCase, PaxRun, run_pax_case, web_data
@@ -1205,22 +1206,20 @@ def test_judicial_abolishment_resolves_the_law_in_its_own_tally(
 
 
 def test_judicial_abolishment_gives_up_with_a_note(pax_registry: StaticDataRegistry) -> None:
-    """No law left in the deck: the search stops and leaves a public note (no silent no-op)."""
+    """No law left in the deck: the search stops and leaves a public note (no silent no-op).
+
+    T-0926: the hook is called directly. Through a whole vote the emptied deck is reshuffled from
+    the discard pile, where the Abolishment (a law) already lies, so the search found the card
+    itself and only the generic note, written while the decision waited, kept this test green."""
     out = _agenda_state(
         pax_registry, card="abolishment", owners=_by_planet(_three_planets(pax_registry))
     )
-    out.decks.agenda_laws = {"checks": "for"}
-    out.decks.agenda_deck = ["abolishment", "mutiny"]  # bottom: a directive, no law behind it
+    out.decks.agenda_deck, out.decks.agenda_discard = ["mutiny"], []  # a directive, no law
     with BoundRegistry(pax_registry):
-        out = agenda_phase.reveal_agenda(out, pax_registry, "p2")
-        for pid, o, planets in _votes(out, "against"):
-            out = agenda_phase.cast_vote(out, pax_registry, pid, o, planets)
-        out = agenda_phase.confirm_outcome(out, pax_registry, "p2")
-    notes = [
-        note for note in out.ability_notes
-        if note.get("component") == "agendas:abolishment"
+        agendas_pax_1.abolishment_against(out, "p2", {})
+    assert [(note["component"], note["detail"]) for note in out.ability_notes] == [
+        ("agendas:abolishment", "no law left in the agenda deck to reveal")
     ]
-    assert notes, "the give-up must be visible in the Activity feed"
     assert "mutiny" in out.decks.agenda_deck  # the non-law card came back
     assert not [o for o in out.pending_offers if o.player_id == "p2"]
 

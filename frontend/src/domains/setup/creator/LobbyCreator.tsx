@@ -37,6 +37,8 @@ import {
   TIME_PRESETS,
   UNDO_POLICIES,
   VP_OPTIONS,
+  clampClockIncrement,
+  clampClockMinutes,
   resolveClock,
 } from "../room/lobbySettings";
 import {
@@ -172,6 +174,60 @@ function FixedGroup({
   );
 }
 
+/**
+ * One custom-clock field (T-0924): the typed text stays local while editing, the
+ * value commits on Enter or blur, and an emptied field falls back to the last
+ * committed value. Shared by Minutes and Increment.
+ */
+function ClockField({
+  label,
+  ariaLabel,
+  min,
+  max,
+  clamp,
+  value,
+  onCommit,
+}: {
+  label: string;
+  ariaLabel: string;
+  min: number;
+  max: number;
+  clamp: (value: number) => number;
+  value: number;
+  onCommit: (value: number) => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const commit = () => {
+    if (draft === null) return;
+    const raw = draft.trim();
+    setDraft(null);
+    if (raw === "" || !Number.isFinite(Number(raw))) return;
+    const next = clamp(Number(raw));
+    if (next !== value) onCommit(next);
+  };
+  return (
+    <label className={styles.field}>
+      <span className={styles.fieldLabel}>{label}</span>
+      <input
+        className={styles.input}
+        type="number"
+        min={min}
+        max={max}
+        aria-label={ariaLabel}
+        value={draft ?? String(value)}
+        onChange={(e) => setDraft(e.currentTarget.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            commit();
+          }
+        }}
+      />
+    </label>
+  );
+}
+
 function valueFromStore(): CreatorValue {
   const s = useSetupStore.getState();
   return {
@@ -254,6 +310,9 @@ export function LobbyCreator({
 
   const patch = (next: Partial<CreatorValue>) =>
     setValue((v) => ({ ...v, ...next }));
+
+  const patchClock = (next: Partial<CreatorValue["clock"]>) =>
+    setValue((v) => ({ ...v, clock: { ...v.clock, ...next } }));
 
   /** Largest faction count the current pool can supply (bans draw six more). */
   const factionCountMax = (pool: CreatorValue["factionPool"], bans: boolean) =>
@@ -415,44 +474,26 @@ export function LobbyCreator({
   const clockHint =
     value.clock.preset === "custom" ? (
       <div className={styles.customClock}>
-        <label className={styles.field}>
-          <span className={styles.fieldLabel}>Minutes</span>
-          <input
-            className={styles.input}
-            type="number"
-            min={1}
-            max={1440}
-            aria-label="Custom time in minutes"
-            value={value.clock.customMinutes}
-            onChange={(e) =>
-              patch({
-                clock: {
-                  ...value.clock,
-                  customMinutes: Number(e.currentTarget.value),
-                },
-              })
-            }
-          />
-        </label>
-        <label className={styles.field}>
-          <span className={styles.fieldLabel}>Increment (seconds)</span>
-          <input
-            className={styles.input}
-            type="number"
-            min={0}
-            max={3600}
-            aria-label="Custom increment in seconds"
-            value={value.clock.customIncrementSeconds}
-            onChange={(e) =>
-              patch({
-                clock: {
-                  ...value.clock,
-                  customIncrementSeconds: Number(e.currentTarget.value),
-                },
-              })
-            }
-          />
-        </label>
+        <ClockField
+          label="Minutes"
+          ariaLabel="Custom time in minutes"
+          min={1}
+          max={1440}
+          clamp={clampClockMinutes}
+          value={value.clock.customMinutes}
+          onCommit={(customMinutes) => patchClock({ customMinutes })}
+        />
+        <ClockField
+          label="Increment (seconds)"
+          ariaLabel="Custom increment in seconds"
+          min={0}
+          max={3600}
+          clamp={clampClockIncrement}
+          value={value.clock.customIncrementSeconds}
+          onCommit={(customIncrementSeconds) =>
+            patchClock({ customIncrementSeconds })
+          }
+        />
       </div>
     ) : activeClock ? (
       <p className={styles.hint}>

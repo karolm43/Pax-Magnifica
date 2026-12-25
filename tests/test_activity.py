@@ -916,6 +916,43 @@ def test_reshuffled_discard_is_not_reported_as_taken() -> None:
     assert entry is None or not any(f.type == "action_card_taken" for f in entry.facts)
 
 
+def test_invasion_entry_names_both_explored_planets_cards_and_attachments() -> None:
+    """An invasion that explores after establishing control carries the public exploration
+    facts of every planet in that commit: planet and card for each, a kept fragment, an
+    attached card. Every player derives the same public entry."""
+    from src.core.game_state import InvasionState
+    from src.core.visibility import project_strict
+
+    before = _state()
+    after = before.clone()
+    after.invasion = InvasionState(position="101", attacker="p1")
+    first = _outcome(1, "crf1", planet="lodor", summary="Attached.")
+    second = {**_outcome(2, "aw1", planet="meer", summary="Gained 1 TG."), "position": "102"}
+    after.exploration_outcomes = [first, second]
+    after.exploration_outcome_seq = 2
+    after.players["p1"].relic_fragments = ["crf1"]
+    after.planet_attachments["lodor"] = ["artifact"]
+    entry = derive_activity("invasion:next", before, after)
+    assert entry is not None
+    assert (entry.action, entry.actor_id) == ("invasion.establish", "p1")
+    facts = [(f.type, f.value, f.planet, f.position, f.detail) for f in entry.facts]
+    assert [fact for fact in facts if fact[0] == "explore_card"] == [
+        ("explore_card", "crf1", "lodor", "101", "cultural"),
+        ("explore_card", "aw1", "meer", "102", "cultural"),
+    ]
+    assert [fact for fact in facts if fact[0] == "card_revealed"] == [
+        ("card_revealed", "crf1", "lodor", "101", "drawn"),
+        ("card_revealed", "aw1", "meer", "102", "drawn"),
+    ]
+    assert ("relic_fragment", "crf1", None, None, None) in facts
+    assert ("attached", "artifact", None, None, "lodor") in facts
+    watcher = derive_activity(
+        "invasion:next", project_strict(before, "p2"), project_strict(after, "p2")
+    )
+    assert watcher is not None
+    assert watcher.model_dump_json() == entry.model_dump_json()
+
+
 def test_revealed_exploration_card_is_listed() -> None:
     from src.core.game_state import ExplorationState, ExploreCurrent
 
@@ -930,6 +967,7 @@ def test_revealed_exploration_card_is_listed() -> None:
     assert entry is not None
     fact = next(f for f in entry.facts if f.type == "explore_card")
     assert (fact.value, fact.detail, fact.player_id) == ("cultural_card", "cultural", "p1")
+    assert (fact.planet, fact.position) == ("jord", "101")
 
 
 @ruling("R_exploration/notes/2")
@@ -1082,23 +1120,49 @@ def test_several_self_resolved_cards_each_get_their_facts() -> None:
     assert (entry.subject, entry.detail) == ("c2", "Gained 1 TG.")
 
 
-def test_manual_resolve_does_not_repeat_the_reveal_facts() -> None:
-    """The manual flow revealed the card at draw time (before-state ``current``) - the resolve
-    commit must not emit the reveal facts a second time from the outcome entry."""
-    from src.core.game_state import ExplorationState, ExploreCurrent
+def test_manual_resolve_does_not_repeat_the_reveal_facts(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0929: the human draw and resolve are separate commits; the card is revealed once at
+    draw, and the resolve commit must not emit the reveal facts a second time."""
+    from src.core import exploration
+    from tests.test_exploration import _CULT, _choice_card_id
 
-    before = _state()
-    before.exploration = ExplorationState(
-        player_id="p1", position="101",
-        current=ExploreCurrent(planet="lodor", deck="cultural", card_id="ds"),
+    card = _choice_card_id(registry, "cultural")
+    base = _state()
+    base.systems["000"] = SystemState(position="000", system_id="107")
+    base.decks.exploration_deck["cultural"] = [card]
+    opened = exploration.begin_exploration(base, registry, "p1", "000", [_CULT])
+    drawn = exploration.draw(opened, registry, _CULT)
+
+    draw_entry = derive_activity(f"exploration:draw:{_CULT}", opened, drawn)
+    assert draw_entry is not None
+    named = [
+        (fact.type, fact.player_id, fact.value)
+        for fact in draw_entry.facts
+        if fact.type in ("explore_card", "card_revealed")
+    ]
+    assert named == [
+        ("explore_card", "p1", card),
+        ("card_revealed", "p1", card),
+    ]
+    assert (draw_entry.subject, draw_entry.detail, draw_entry.actor_id) == (
+        card,
+        _CULT,
+        "p1",
     )
-    after = _state()
-    after.exploration_outcomes = [_outcome(1, "ds")]
-    after.exploration_outcome_seq = 1
-    entry = derive_activity("exploration:resolve:x", before, after)
-    assert entry is not None
-    assert not [f for f in entry.facts if f.type in ("explore_card", "card_revealed")]
-    assert (entry.subject, entry.detail, entry.actor_id) == ("ds", "Attached.", "p1")
+
+    option = next(o for o in exploration.options_for(drawn, registry) if o.enabled)
+    param = option.params[0][0] if option.params else None
+    resolved = exploration.resolve(drawn, registry, option.id, param)
+    resolve_entry = derive_activity(f"exploration:resolve:{option.id}", drawn, resolved)
+    assert resolve_entry is not None
+    assert not [
+        fact
+        for fact in resolve_entry.facts
+        if fact.type in ("explore_card", "card_revealed")
+    ]
+    assert (resolve_entry.subject, resolve_entry.actor_id) == (card, "p1")
 
 
 def test_resource_unit_and_table_facts_from_diff() -> None:

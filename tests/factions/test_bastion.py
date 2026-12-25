@@ -307,11 +307,13 @@ def test_liberate_before_or_after_exploring(registry: StaticDataRegistry) -> Non
     assert options == {"now", "after_explore"}
     later = _accept(work, "p1", "Liberate", {"order": "after_explore"})
     assert later.systems[EAST].planet_units[STARPOINT]["p1"] == {"infantry": 1}  # waits
+    assert later.ability_notes == []  # T-0926: only the order was chosen, Liberate comes later
     # The exploration added infantry: Liberate uses the new value (liberate/1.1).
     later.systems[EAST].planet_units[STARPOINT]["p1"]["infantry"] = 3
     triggers.fire(later, GameEvent.PLANET_EXPLORED, Moment.AFTER, subject="p1",
                   ctx={"player": "p1", "planet": STARPOINT, "position": EAST})
     assert STARPOINT not in later.players["p1"].exhausted_planets
+    assert [n["component"] for n in later.ability_notes] == ["abilities:liberate"]
     now = _accept(work, "p1", "Liberate", {"order": "now"})
     assert now.systems[EAST].planet_units[STARPOINT]["p1"] == {"infantry": 2}
 

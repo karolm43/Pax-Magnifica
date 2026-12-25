@@ -63,14 +63,40 @@ export type ExplorationView = {
   done: boolean;
 };
 
-/** Stan okna eksploracji; `enabled` = trwa eksploracja (gameState.activeExploration). */
-export function useExploration(enabled: boolean) {
+/**
+ * One exploration window per game: same query key from the moment `activeExploration`
+ * appears until it is gone. Every snapshot inside the window keeps the last view on screen
+ * while a refetch runs; a new window, another game or an undo before the window starts a
+ * different key, so old cards can never appear.
+ */
+const episodes = new Map<string, { open: boolean; id: number }>();
+let nextEpisodeId = 1;
+
+function explorationEpisode(gameId: string, open: boolean): string {
+  const current = episodes.get(gameId);
+  if (!open) {
+    if (current) current.open = false;
+    return current ? `closed-${current.id}` : "closed";
+  }
+  if (current?.open) return `open-${current.id}`;
+  const next = { open: true, id: nextEpisodeId++ };
+  episodes.set(gameId, next);
+  return `open-${next.id}`;
+}
+
+/**
+ * Stan okna eksploracji; `open` = trwa eksploracja (gameState.activeExploration); `enabled`
+ * wyłącza zapytanie, gdy okno jest przykryte (np. produkcją z karty).
+ */
+export function useExploration(gameId: string, open: boolean, enabled = open) {
+  const episode = explorationEpisode(gameId, open);
   return useQuery<ExplorationView>({
-    queryKey: ["exploration"],
+    queryKey: ["exploration", gameId, episode],
     enabled,
     queryFn: async () =>
       fetchJson<ExplorationView>("/bot/exploration", "exploration"),
     staleTime: 0,
+    gcTime: 0,
   });
 }
 

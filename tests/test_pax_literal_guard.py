@@ -1423,10 +1423,10 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
             "tactical": ("display", 2),
         },
         "legionnaire2_commodity_pax": {
-            "mahact_infantry2": ("registration", 3),
+            "mahact_infantry2": ("registration", 4),
         },
         "legionnaire2_destroyed": {
-            "mahact_infantry2": ("registration", 2),
+            "mahact_infantry2": ("registration", 3),
         },
         "legionnaire_place": {
             "cl2": ("registration", 1),
@@ -1488,7 +1488,7 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
             "mentakhero": ("registration", 4),
         },
         "sleeper_direct_hit": {
-            "mentakhero": ("registration", 1),
+            "mentakhero": ("registration", 2),
         },
         "sleeper_on_direct_hit": {
             "mentakhero": ("registration", 1),
@@ -1500,7 +1500,7 @@ _ALLOWED: dict[str, dict[str, dict[str, tuple[ClassName, int]]]] = {
             "mentakhero": ("registration", 1),
         },
         "sleeper_pax_direct_hit": {
-            "mentakhero": ("registration", 1),
+            "mentakhero": ("registration", 2),
         },
         "sleeper_pax_lock": {
             "mentakhero": ("registration", 1),

@@ -26,6 +26,7 @@ from src.core import (
     leaders,
     promissory_notes,
     rules_hooks,
+    triggers,
     variants,
 )
 from src.core import offer_inputs as oi
@@ -912,7 +913,7 @@ def sleeper_direct_hit(state: GameState, player_id: str, _ctx: Mapping[str, Any]
     """Mentak zagrywa Direct Hit: statek zniszczony tą kartą zastępuje się OD RAZU, zanim inne
     statki użyją Sustain Damage (F_mentak 7.1) - znacznik dla ``sleeper_on_direct_hit``."""
     for effect in active_effects.effects_for(state, player_id, SLEEPER):
-        effect.data = {**effect.data, "direct_hit": True}
+        effect.data = {**effect.data, "direct_hit": True, triggers.NOTED_LATER: f"leaders:{HERO}"}
 
 
 def _direct_hit_loss(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
@@ -938,7 +939,9 @@ def sleeper_on_direct_hit(state: GameState, player_id: str, ctx: Mapping[str, An
     effect = next(iter(active_effects.effects_for(state, player_id, SLEEPER)), None)
     if combat is None or effect is None:
         return
-    data = {k: v for k, v in effect.data.items() if k != "direct_hit"}
+    data = {
+        k: v for k, v in effect.data.items() if k not in ("direct_hit", triggers.NOTED_LATER)
+    }
     base_type = str(ctx.get("base_type"))
     index = len(combat.destroyed_all) - 1
     if (
@@ -1035,7 +1038,7 @@ def sleeper_pax_direct_hit(state: GameState, player_id: str, _ctx: Mapping[str, 
     """Mentak's Direct Hit: the destroyed ship is replaced at once, before other ships use
     SUSTAIN DAMAGE (F_mentak 7.1)."""
     for effect in active_effects.effects_for(state, player_id, SLEEPER_PAX):
-        effect.data = {**effect.data, "direct_hit": True}
+        effect.data = {**effect.data, "direct_hit": True, triggers.NOTED_LATER: f"leaders:{HERO}"}
 
 
 def _pax_direct_hit_loss(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
@@ -1061,7 +1064,9 @@ def sleeper_pax_on_direct_hit(state: GameState, player_id: str, ctx: Mapping[str
     effect = next(iter(active_effects.effects_for(state, player_id, SLEEPER_PAX)), None)
     if combat is None or effect is None:
         return
-    data = {k: v for k, v in effect.data.items() if k != "direct_hit"}
+    data = {
+        k: v for k, v in effect.data.items() if k not in ("direct_hit", triggers.NOTED_LATER)
+    }
     base_type = str(ctx.get("base_type"))
     index = len(combat.destroyed_all) - 1
     if (

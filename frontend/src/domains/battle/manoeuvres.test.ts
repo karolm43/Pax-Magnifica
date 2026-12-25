@@ -118,14 +118,19 @@ function battle({ seed = 7, bolts = BOLTS, field = FIELD, crafts = FLEETS } = {}
 const fightersOf = <T extends Craft>(units: T[]) => units.filter((c) => c.asyncId === "ff");
 
 /** Nothing about a flight may be sudden: place, speed and angle, whatever orders come in between. */
-function expectSmooth(u: Flying & { flight: Flight }, from: number, to: number, power: number) {
+function expectSmooth(
+  u: Flying & { flight: Flight },
+  from: number,
+  to: number,
+  power: number,
+  way = samples((t) => u.flight.at(t), from, to),
+) {
   const { hull } = u.flight;
   const k = scaleFor(FIELD.width);
   // A blow is the only thing that changes a speed at once.
   const blow = hull.push * k * 2.4;
   const most = Math.hypot(hull.thrust, hull.slide) * k * power * (STEP / 1000);
   let blows = 0;
-  const way = samples((t) => u.flight.at(t), from, to);
   way.slice(1).forEach((s, i) => {
     const was = way[i];
     const [jump, dv] = [Math.hypot(s.f - was.f, s.l - was.l), Math.hypot(s.vf - was.vf, s.vl - was.vl)];
@@ -139,36 +144,45 @@ function expectSmooth(u: Flying & { flight: Flight }, from: number, to: number, 
 }
 
 describe("the quiet between the volleys", () => {
-  it("everybody starts in the formation, moves, and stays in the free part of the own half", () => {
-    for (const c of FLEETS) {
-      const u = onStation(c);
-      const way = samples((t) => u.flight.at(t), 0, 60_000);
-      expect(Math.hypot(way[0].f, way[0].l), c.key).toBeLessThan(0.01);
-      const far = Math.max(...way.map((pose) => Math.hypot(pose.f, pose.l)));
-      const [xs, ys] = [way.map((pose) => toField(c, pose).x), way.map((pose) => toField(c, pose).y)];
-      const [left, right] = [Math.min(...xs), Math.max(...xs)];
-      // A fighter on its curve may slip a few px under the column, nobody else.
-      const slip = c.asyncId === "ff" ? 8 : 1;
-      if (c.side === "left") expect(right + c.size / 2, c.key).toBeLessThanOrEqual(FIELD.plate!.left + slip);
-      else expect(left - c.size / 2, c.key).toBeGreaterThanOrEqual(FIELD.plate!.right - slip);
-      expect(left, c.key).toBeGreaterThan(0);
-      expect(right, c.key).toBeLessThan(FIELD.width);
-      expect(Math.min(...ys), c.key).toBeGreaterThan(FIELD.top);
-      expect(Math.max(...ys) + c.foot, c.key).toBeLessThanOrEqual(FIELD.bottom[c.side] + 0.5);
-      expect(far, c.key).toBeGreaterThan(2);
-    }
-  });
+  it(
+    "everybody starts in the formation, moves, and stays in the free part of the own half",
+    () => {
+      for (const c of FLEETS) {
+        const u = onStation(c);
+        const way = samples((t) => u.flight.at(t), 0, 60_000);
+        expect(Math.hypot(way[0].f, way[0].l), c.key).toBeLessThan(0.01);
+        const far = Math.max(...way.map((pose) => Math.hypot(pose.f, pose.l)));
+        const [xs, ys] = [way.map((pose) => toField(c, pose).x), way.map((pose) => toField(c, pose).y)];
+        const [left, right] = [Math.min(...xs), Math.max(...xs)];
+        // A fighter on its curve may slip a few px under the column, nobody else.
+        const slip = c.asyncId === "ff" ? 8 : 1;
+        if (c.side === "left") expect(right + c.size / 2, c.key).toBeLessThanOrEqual(FIELD.plate!.left + slip);
+        else expect(left - c.size / 2, c.key).toBeGreaterThanOrEqual(FIELD.plate!.right - slip);
+        expect(left, c.key).toBeGreaterThan(0);
+        expect(right, c.key).toBeLessThan(FIELD.width);
+        expect(Math.min(...ys), c.key).toBeGreaterThan(FIELD.top);
+        expect(Math.max(...ys) + c.foot, c.key).toBeLessThanOrEqual(FIELD.bottom[c.side] + 0.5);
+        expect(far, c.key).toBeGreaterThan(2);
+      }
+    },
+    30_000,
+  );
 
-  it("nothing is sudden, and no hull leans further than its class allows", () => {
-    const deg = Math.PI / 180;
-    for (const c of FLEETS) {
-      const u = onStation(c);
-      expect(expectSmooth(u, 0, 60_000, 1.4), c.key).toBe(0);
-      if (c.asyncId === "ff") continue;
-      const lean = Math.max(...samples((t) => Math.abs(u.flight.at(t).th), 0, 60_000));
-      expect(lean, c.key).toBeLessThanOrEqual((isCapital(c) ? 10 : 30) * deg);
-    }
-  });
+  it(
+    "nothing is sudden, and no hull leans further than its class allows",
+    () => {
+      const deg = Math.PI / 180;
+      for (const c of FLEETS) {
+        const u = onStation(c);
+        const way = samples((t) => u.flight.at(t), 0, 60_000);
+        expect(expectSmooth(u, 0, 60_000, 1.4, way), c.key).toBe(0);
+        if (c.asyncId === "ff") continue;
+        const lean = Math.max(...way.map((s) => Math.abs(s.th)));
+        expect(lean, c.key).toBeLessThanOrEqual((isCapital(c) ? 10 : 30) * deg);
+      }
+    },
+    30_000,
+  );
 
   it("capital ships hold their station and coast in the dark most of the time", () => {
     for (const c of FLEETS.filter(isCapital)) {

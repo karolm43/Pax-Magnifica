@@ -22,6 +22,7 @@ from src.core import (
     board_graph,
     card_draw,
     card_reveal,
+    cooperative,
     exhaust,
     faction_components,
     hand_limit,
@@ -471,6 +472,47 @@ def test_ssruu_kopiuje_suffi_an(registry: StaticDataRegistry) -> None:
     assert state.players["p2"].leader_states[mentak.AGENT] == leaders.EXHAUSTED
 
 
+@ruling("F_yssaril/ssruu/4")
+def test_ssruu_suffi_an_through_an_offer_notes_the_use(registry: StaticDataRegistry) -> None:
+    """T-0926: the copied agent used by accepting an offer leaves the same ability_used note
+    as any other use, attributed to Ssruu through the newly exhausted card."""
+    state = _with_suffi(registry)
+    state.players["p2"].leader_states[mentak.AGENT] = leaders.EXHAUSTED
+    faction_components.ability_used(state, "p2", mentak.PILLAGE, "p3")
+    offer = _offers(state, "p1", "Suffi An")[0]
+    after = offers.accept(state, _bind(state, registry), registry, "p1", offer.id)
+    assert after.players["p1"].leader_states[yssaril.AGENT] == leaders.EXHAUSTED
+    entry = derive_activity(f"offer:accept:{offer.id}", state, after)
+    assert entry is not None
+    notes = [(f.player_id, f.value, f.via) for f in entry.facts if f.type == "ability_used"]
+    assert [note for note in notes if note[1] == "leaders:mentakagent"] == [
+        ("p1", "leaders:mentakagent", yssaril.AGENT),
+    ]
+
+
+def test_requested_suffi_an_deal_never_says_ssruu(registry: StaticDataRegistry) -> None:
+    """A requested deal (RULES.md 54.15) on the owner's own Suffi An credits the Mentak's
+    agent, never Ssruu: the requester only asked."""
+    state = _with_suffi(registry)
+    state.players["p2"].leader_states[mentak.AGENT] = leaders.UNLOCKED
+    state.players["p1"].leader_states[yssaril.AGENT] = leaders.UNLOCKED
+    grid = _bind(state, registry)
+    faction_components.ability_used(state, "p2", mentak.PILLAGE, "p3")
+    row = next(r for r in cooperative.available(state, registry, grid, "p3") if r["owner"] == "p2")
+    asked = cooperative.request(state, registry, grid, "p3", row["id"], now=100.0)
+    offer = next(o for o, _deal in cooperative.deals(asked) if o.label == "Suffi An")
+    asked.pending_window = None  # the pillage reaction window is not what this deal answers
+    asked.pending_offers = [offer]
+    dealt = offers.accept(asked, grid, registry, offer.player_id, offer.id, {})
+    assert dealt.players["p2"].leader_states[mentak.AGENT] == leaders.EXHAUSTED
+    assert dealt.players["p1"].leader_states[yssaril.AGENT] == leaders.UNLOCKED
+    entry = derive_activity("offer:accept", asked, dealt)
+    assert entry is not None
+    used = [(f.player_id, f.value, f.via) for f in entry.facts if f.type == "ability_used"]
+    assert used == [("p2", "leaders:mentakagent", None)]
+    assert "yssarilagent" not in entry.model_dump_json()
+
+
 def test_ssruu_kopia_ogloszona_jako_ssruu_tcs(registry: StaticDataRegistry) -> None:
     """A copy "becomes exhausted" as Ssruu: Temporal Command Suite readies Ssruu."""
     state = _state(registry, "nomad")
@@ -732,6 +774,43 @@ def test_deepgloom_scheming_odmowa(registry: StaticDataRegistry) -> None:
     state = _accept(state, "p2", "Scheming (Deepgloom", {"use": "decline"})
     assert len(_hand(state, "p2")) == 1
     assert not transaction.granted_pair(state, "p1", "p2")
+
+
+def test_deepgloom_scheming_use_leaves_one_note_for_the_decider(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0926: the hook writes its own richer note under the decider; no second generic note, and
+    none when the Yssaril only allow it - Scheming is not used yet."""
+    state = _state(registry)
+    state.players["p1"].breakthrough_unlocked = True
+    card_draw.draw_action_cards(state, "p2", 1)
+    grid = _bind(state, registry)
+    allow = _offers(state, "p1", "Deepgloom Executable")[0]
+    allowed = offers.accept(state, grid, registry, "p1", allow.id, {})
+    assert allowed.ability_notes == state.ability_notes
+    use = _offers(allowed, "p2", "Scheming (Deepgloom")[0]
+    used = offers.accept(allowed, grid, registry, "p2", use.id, {"use": "use"})
+    entry = derive_activity(f"offer:accept:{use.id}", allowed, used)
+    assert entry is not None
+    notes = [(f.player_id, f.value, f.detail) for f in entry.facts if f.type == "ability_used"]
+    assert len(notes) == 1
+    assert notes[0][:2] == ("p2", "breakthroughs:yssarilbt")
+    assert notes[0][2] and notes[0][2].startswith("Scheming used;")
+
+
+def test_deepgloom_scheming_do_not_use_leaves_no_note(registry: StaticDataRegistry) -> None:
+    """T-0926: answering "Do not use Scheming" is not an ability use."""
+    state = _state(registry)
+    state.players["p1"].breakthrough_unlocked = True
+    card_draw.draw_action_cards(state, "p2", 1)
+    grid = _bind(state, registry)
+    allow = _offers(state, "p1", "Deepgloom Executable")[0]
+    allowed = offers.accept(state, grid, registry, "p1", allow.id, {})
+    use = _offers(allowed, "p2", "Scheming (Deepgloom")[0]
+    after = offers.accept(allowed, grid, registry, "p2", use.id, {"use": "decline"})
+    assert after.ability_notes == allowed.ability_notes
+    entry = derive_activity(f"offer:accept:{use.id}", allowed, after)
+    assert entry is None or not [f for f in entry.facts if f.type == "ability_used"]
 
 
 def test_deepgloom_pozycza_stall_tactics(registry: StaticDataRegistry) -> None:

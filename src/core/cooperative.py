@@ -1059,7 +1059,7 @@ def _accept_component(
     An ``ACTION:`` component is the owner's component action (RULES.md 31.8): the deal's REACTION
     window closes first (a component action needs no open window) and the owner's action is used.
     """
-    from src.core import component_action, faction_components, triggers
+    from src.core import component_action, faction_components, queued_plays, triggers
 
     kind, component = _component_key(source)
     tech = _action_tech(state, registry, owner, kind, component)
@@ -1078,10 +1078,27 @@ def _accept_component(
         {"debt_tokens": debt_tokens},
     )
     if tech:  # an ``ACTION:`` technology = the owner's component action (RULES.md 31.8)
+        before = paid.model_dump_json()
+        noted = paid.ability_note_seq
         result = component_action.play_component_action(paid, owner, component, params=cleaned)
+        triggers.note_visible_use(
+            result, owner, source, before=before, noted=noted
+        )
         reaction_prefs.note_change(result, owner, f"used {source}")
     else:
+        before = paid.model_dump_json()
+        noted = paid.ability_note_seq
         result, _ = faction_components.play(paid, registry, owner, kind, component, cleaned)
+        # faction_components.play may only QUEUE the window use; the resolution writes the
+        # play's own note then (queued_plays), so queueing must not leave a use note.
+        queued = queued_plays.queue_outcome(
+            paid, result, owner, queued_plays.COMPONENT,
+            faction_components.component_id(kind, component),
+        )
+        if not queued:
+            triggers.note_visible_use(
+                result, owner, source, before=before, noted=noted
+            )
     if not action:
         triggers.advance_window(result, actor_id)
     return result

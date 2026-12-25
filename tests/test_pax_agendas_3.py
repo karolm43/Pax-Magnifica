@@ -27,7 +27,14 @@ from src.core import (
     strategy_phase,
 )
 from src.core.game_events import Duration
-from src.core.game_state import AgendaStep, GameState, Phase, PlayerState, TacticalStep
+from src.core.game_state import (
+    AgendaStep,
+    ControlType,
+    GameState,
+    Phase,
+    PlayerState,
+    TacticalStep,
+)
 from src.core.hooks import agendas_laws as official_laws
 from src.core.registry import StaticDataRegistry
 from tests.pax_kit import PaxCardCase, PaxRun, run_pax_case
@@ -1240,7 +1247,8 @@ def _anomaly_state(registry: StaticDataRegistry, card: str, owners: dict[str, st
 def _shared_explore_answers(
     positions: tuple[str, ...] = ("102",),
 ) -> Callable[[GameState, StaticDataRegistry], GameState]:
-    """Answers the top "For" voter's frontier-token offer with ``positions``."""
+    """Answers the top "For" voter's frontier-token offer with ``positions`` and picks the first
+    one on the map (T-0929: a person picks every token, also the only one)."""
 
     def answers(state: GameState, registry: StaticDataRegistry) -> GameState:
         from src.core import triggers
@@ -1248,7 +1256,11 @@ def _shared_explore_answers(
         mine = [o for o in state.pending_offers if o.player_id == "p1"]
         if not mine:  # the official card never offers the exploration
             return state
-        return triggers.accept_offer(state, "p1", mine[0].id, {"positions": list(positions)})
+        state = triggers.accept_offer(state, "p1", mine[0].id, {"positions": list(positions)})
+        assert state.systems[positions[0]].frontier_token  # nothing is drawn before the pick
+        order = next(o for o in state.pending_offers if o.player_id == "p1")
+        assert order.mandatory and order.label == "Explore the frontier tokens in your order"
+        return triggers.accept_offer(state, "p1", order.id, {"position": positions[0]})
 
     return answers
 
@@ -1269,6 +1281,8 @@ def test_shared_research_for_explores_a_frontier_token_in_an_anomaly(
         assert not run.after.systems["102"].frontier_token  # the top voter explored it
         assert run.after.exploration is not None
         assert run.after.exploration.player_id == "p1"
+        current = run.after.exploration.current
+        assert current is not None and current.deck == "frontier"
 
     _run(
         _case(
@@ -1282,6 +1296,35 @@ def test_shared_research_for_explores_a_frontier_token_in_an_anomaly(
         registry,
         pax_registry,
     )
+
+
+def test_shared_research_bot_top_voter_explores_without_a_click(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """T-0929 attempt 4: a bot top voter names the token and the agenda goes on by itself - no map
+    pick, no draw and no Done that nobody would click; the card is explored once."""
+    from src.core import board_graph, state_grid, triggers, turn_flow
+
+    state = _anomaly_state(
+        pax_registry, "shared_research", _by_planet(_three_planets(pax_registry))
+    )
+    state.players["p1"].control_type = ControlType.BOT
+    state.decks.exploration_deck["frontier"] = ["urf1"]  # a fragment: nothing to choose
+    grid = state_grid.grid_from_state(state, pax_registry)
+    board_graph.bind_grid_provider(lambda: grid)
+    try:
+        with BoundRegistry(pax_registry):
+            state = agenda_phase.reveal_agenda(state, pax_registry, "p2")
+            for pid, outcome, planets in _for_votes(state):
+                state = agenda_phase.cast_vote(state, pax_registry, pid, outcome, planets)
+            state = agenda_phase.confirm_outcome(state, pax_registry, "p2")
+            offer = next(o for o in state.pending_offers if o.player_id == "p1")
+            state = triggers.accept_offer(state, "p1", offer.id, {"positions": ["102"]})
+            assert state.exploration is None and not state.pending_offers
+            assert [e["cardId"] for e in state.exploration_outcomes] == ["urf1"]
+            assert turn_flow.agenda_decisions_reason(state) is None
+    finally:
+        board_graph.bind_grid_provider(None)
 
 
 def test_shared_research_active_player_ignores_anomalies_in_a_tactical_action(

@@ -44,7 +44,11 @@ function playedCard(ref: string | null | undefined, kind?: string | null): Notic
   return play && TABLE_PLAYS.has(play.kind) ? play : null;
 }
 
-/** The card of a fact the table should hear about; null = the fact is only in Activity. */
+/**
+ * The card of a fact the table should hear about; null = the fact is only in Activity.
+ * Every fact type this switch turns into a card is one of the news facts in ``activityNews.ts``
+ * (a subset, pinned by ``notices.test.ts``); the notice keeps its own rules on top.
+ */
 function factCard(f: ActivityFact, a: ActivityEntry["activity"], own: ReadonlySet<string>): NoticeCard | null {
   if (!f.value) return null;
   // A face-up card is news for everybody, also for the player who drew it.

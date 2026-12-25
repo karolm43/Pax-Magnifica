@@ -1,7 +1,8 @@
 /**
  * The world the live guides read, built once from data already on the client: the coach
  * context (game state seen from the viewer's seat), a few extra document fields, the map
- * pick / movement stores and the two screen attributes. No new requests.
+ * pick / movement stores and the two screen attributes. No new requests (the exploration
+ * view is the query the exploration window already fetches).
  */
 import { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
@@ -10,6 +11,7 @@ import { useActionCardPlayability, useHoldCandidates } from "@/api/useActionCard
 import { useOffers } from "@/api/useOffers";
 import { DEFAULT_GAME_ID } from "@/config";
 import { isPlanetAgenda, pickablePlanets } from "@/domains/agenda/AgendaMapPick";
+import { useExploration } from "@/domains/exploration/useExploration";
 import { summarizeSelection } from "@/domains/map/components/UnitStack/selectionCapacity";
 import { useUnitHand } from "@/domains/map/unitHandStore";
 import { useGameData } from "@/state/useGameContext";
@@ -140,6 +142,10 @@ export function useGuideWorld(): GuideWorld {
   const turnColor = gameState?.activeTurnPlayer ?? gameState?.activePlayer;
   const activeSeat = players.find((player) => player.color === turnColor);
   const myTurn = coach?.myTurn === true;
+  // The guide waits for the viewer's own exploration and ends once nothing waits (no queued
+  // planet, no revealed card, no frontier token), not only when the window closes after Done.
+  const explorationOpen = gameState?.activeExploration != null;
+  const { data: explorationView } = useExploration(gameId, explorationOpen);
   const { data: playable } = useActionCardPlayability(
     myTurn ? (activeSeat?.discordId ?? null) : null,
     myTurn,
@@ -163,6 +169,14 @@ export function useGuideWorld(): GuideWorld {
   // first human in solo). Only used to judge what is theirs.
   const myId = coach?.myId ?? null;
   const me = players.find((player) => player.discordId === myId);
+  // The exploration view names its explorer by identity key (faction when unique, else
+  // player_id): the guide is only the viewer's own exploration, never another seat's or a
+  // bot's, and not a view that is still loading or failed.
+  const exploring =
+    explorationView?.done === false &&
+    myId != null &&
+    (explorationView.player === myId ||
+      (me?.faction != null && explorationView.player === me.faction));
   const status = gameState?.status ?? null;
   const agenda = gameState?.agendaPhase ?? null;
   const offers = useOffers((gameState?.pendingOffers ?? []).length > 0);
@@ -273,7 +287,7 @@ export function useGuideWorld(): GuideWorld {
     productionCart: dom.productionCart,
     productionBuilt: production.built,
     // Another player's exploration is not the viewer's moment.
-    exploring: gameState?.activeExploration != null && myTurn,
+    exploring,
     actionCardPlayable,
     actionCardPlayed,
     cardRead,

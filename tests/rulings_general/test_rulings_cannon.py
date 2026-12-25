@@ -46,6 +46,7 @@ from tests.test_battle import _grid as battle_grid
 from tests.test_battle import _seek as battle_seek
 from tests.test_battle import _state as battle_state
 from tests.test_coexistence import _three_players
+from tests.test_exploration import draw_by_hand
 from tests.test_invasion import _PL1, _PL2
 from tests.test_invasion import _state as inv_state
 from tests.test_production import _state_with_dock_on_jord
@@ -1196,13 +1197,7 @@ def test_a_newly_gained_planet_is_explored(registry: StaticDataRegistry) -> None
     state = invasion.commit_ground_forces(state, registry, {"vefutii": {"infantry": 2}})
     state = invasion.advance(state, grid, registry)
     assert state.systems["000"].planet_owners["vefutii"] == "p1"
-    # The unclaimed planet is explored (T-0906: revealed, or already self-resolved).
-    assert state.exploration is not None or any(
-        e["planet"] == "vefutii" for e in state.exploration_outcomes
-    )
-    if state.exploration is not None:
-        assert state.exploration.current is not None
-        assert state.exploration.current.planet == "vefutii"
+    draw_by_hand(state, registry, "p1", "vefutii")  # the unclaimed planet is explored
 
 
 @ruling("R_invasion/notes/3")

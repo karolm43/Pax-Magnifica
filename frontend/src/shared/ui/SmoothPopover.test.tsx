@@ -72,4 +72,26 @@ describe("SmoothPopover dormant cost", () => {
     expect(screen.getByText("target")).toBe(node);
     expect(refSpy.mock.calls).toEqual([[node]]);
   });
+
+  it("positions absolute from the first frame and can pass the pointer through (T-0926)", () => {
+    function Info() {
+      return (
+        <SmoothPopover opened onChange={() => undefined} passThrough>
+          <SmoothPopover.Target>
+            <button type="button">info</button>
+          </SmoothPopover.Target>
+          <SmoothPopover.Dropdown>card</SmoothPopover.Dropdown>
+        </SmoothPopover>
+      );
+    }
+    render(<Info />);
+    const card = screen.getByText("card");
+    const popup = card.closest('[role="dialog"]');
+    expect(popup).not.toBeNull();
+    expect((popup as HTMLElement).style.pointerEvents).toBe("none");
+    const positioner = popup?.parentElement ?? null;
+    expect(positioner).not.toBeNull();
+    expect(positioner!.style.position).toBe("absolute");
+    expect(positioner!.style.pointerEvents).toBe("none");
+  });
 });

@@ -153,4 +153,26 @@ describe("Token — hover details keep the first press", () => {
 
     expect(screen.getByText(RULE_TEXT)).toBeInTheDocument();
   });
+
+  it("the rule card never takes the pointer from its token (nothing to click)", () => {
+    vi.useFakeTimers();
+    renderToken();
+
+    fireEvent.mouseOver(token());
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
+
+    const card = screen.getByText(RULE_TEXT);
+    const popup = card.closest('[role="dialog"]');
+    expect(popup).not.toBeNull();
+    expect((popup as HTMLElement).style.pointerEvents).toBe("none");
+    const positioner = popup?.parentElement ?? null;
+    expect(positioner).not.toBeNull();
+    expect(positioner!.style.pointerEvents).toBe("none");
+    // The pointer stays on the token, so the card stays until the pointer really leaves it.
+    expect(token()).toBeInTheDocument();
+    fireEvent.mouseLeave(token());
+    expect(screen.queryByText(RULE_TEXT)).toBeNull();
+  });
 });

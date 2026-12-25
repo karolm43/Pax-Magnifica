@@ -439,3 +439,12 @@ def test_yssaril_buying_a_component_agent_exhausts_the_owners(
     players = flow.state()["players"]
     assert players[flow.me]["leader_states"]["hacanagent"] == "exhausted"
     assert players[flow.other]["leader_states"].get("yssarilagent", "unlocked") == "unlocked"
+    # T-0926: a component deal (no event hook: hook_seq -1) takes its component from the deal
+    # source and leaves exactly one use note for the owner.
+    entries = flow.client.get("/history/activity").json()["entries"]
+    used = [
+        (f.get("player_id"), f.get("value"))
+        for f in entries[-1]["activity"]["facts"]
+        if f["type"] == "ability_used"
+    ]
+    assert used == [(flow.me, "leaders:hacanagent")]

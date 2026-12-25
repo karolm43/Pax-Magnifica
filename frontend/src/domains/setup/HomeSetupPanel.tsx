@@ -18,6 +18,7 @@ import { getColorAlias } from "@/entities/lookup/colors";
 import { getUnitData } from "@/entities/lookup/units";
 import { units } from "@/entities/data/units";
 import type { GameSetupHome } from "@/entities/data/types";
+import { fleetUnitName } from "./fleetUnits";
 import { StartingTechChoice } from "./StartingTechChoice";
 import overlayStyles from "./GameSetupOverlay.module.css";
 import styles from "./HomeSetupPanel.module.css";
@@ -165,10 +166,6 @@ function unitSpriteId(baseType: string): string {
   return units.find((unit) => unit.baseType === baseType)?.asyncId ?? baseType;
 }
 
-function unitName(baseType: string): string {
-  return getUnitData(baseType)?.name ?? baseType;
-}
-
 export type HomeSetupPanelProps = {
   home: GameSetupHome;
   draft: HomeDraft;
@@ -177,6 +174,10 @@ export type HomeSetupPanelProps = {
   faction?: string | null;
   /** Player's colour (unit sprite colour). */
   color?: string | null;
+  /** Counts of the starting fleet by base type (faction `starting_units`), when known. */
+  spaceCounts?: Readonly<Record<string, number>>;
+  /** The faction's unit ids: a variant (e.g. Nomad's flagship) names its own ship. */
+  factionUnits?: readonly string[];
   /** Ready submitted / read-only view. */
   disabled?: boolean;
 };
@@ -187,6 +188,8 @@ export function HomeSetupPanel({
   onChange,
   faction,
   color,
+  spaceCounts,
+  factionUnits = [],
   disabled = false,
 }: HomeSetupPanelProps) {
   const [message, setMessage] = useState<string | null>(null);
@@ -347,20 +350,24 @@ export function HomeSetupPanel({
           <div className={styles.spaceOnly}>
             <h3 className={styles.subHeading}>In space</h3>
             <ul className={styles.shipChips} aria-label="Ships in space">
-              {home.spaceOnly.map((type) => (
-                <li key={type} className={styles.shipChip}>
-                  <span className={styles.unitSprite} aria-hidden>
-                    <Unit
-                      unitType={unitSpriteId(type)}
-                      colorAlias={colorAlias}
-                      faction={faction ?? undefined}
-                      scaleSprite
-                      showFactionTokens={false}
-                    />
-                  </span>
-                  <span>{unitName(type)}</span>
-                </li>
-              ))}
+              {home.spaceOnly.map((type) => {
+                const count = spaceCounts?.[type];
+                const name = fleetUnitName(type, factionUnits, getUnitData);
+                return (
+                  <li key={type} className={styles.shipChip}>
+                    <span className={styles.unitSprite} aria-hidden>
+                      <Unit
+                        unitType={unitSpriteId(type)}
+                        colorAlias={colorAlias}
+                        faction={faction ?? undefined}
+                        scaleSprite
+                        showFactionTokens={false}
+                      />
+                    </span>
+                    <span>{count !== undefined ? `${count} ${name}` : name}</span>
+                  </li>
+                );
+              })}
             </ul>
           </div>
         )}

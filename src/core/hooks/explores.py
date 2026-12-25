@@ -85,14 +85,22 @@ def _order_inputs(
                   meta={"position": position})
         for position in _waiting_frontiers(state, decider)
     ]
+    # ``always`` when only one token waits: a person still draws that last token on the map
+    # (T-0929); a bot never reaches this hook with one token (``_needs_frontier_order``).
     return [oi.choice("position", "Frontier token to explore next", options,
-                      "Click the system whose frontier token you explore next.")]
+                      "Click the system whose frontier token you explore next.",
+                      always=len(options) == 1)]
+
+
+def _needs_frontier_order(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> bool:
+    """Several tokens need the player's order; a person also picks the single last token."""
+    return exploration.needs_frontier_order(state, player_id)
 
 
 @on_event(
     GameEvent.COMPONENT_DECISION, Moment.AFTER, _ORDER_SOURCE,
     where={"decision": exploration.FRONTIER_ORDER_DECISION},
-    condition=lambda state, pid, _ctx: len(_waiting_frontiers(state, pid)) > 1,
+    condition=_needs_frontier_order,
     inputs=_order_inputs, decide=True, label="Explore the frontier tokens in your order",
 )
 def frontier_order(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:

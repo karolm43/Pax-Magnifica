@@ -41,6 +41,7 @@ from src.core import (
     planet_stats,
     production,
     promissory_notes,
+    research_offer,
     rules_hooks,
     technology,
     unit_ops,
@@ -923,7 +924,14 @@ def _menu_inputs(
     if tg >= costs["explore_cost"] and targets:
         options.append(_option("explore", f"Explore ({costs['explore_cost']} TG)"))
     inputs = [_choice("item", "Discretionary Spending: spend trade goods", options)]
-    if max_techs > 0:
+    if max_techs > 0 and technology.research_replaced(state, pid):
+        inputs.append(
+            research_offer.replaced_researches_input(
+                state, registry, pid, minimum=1, maximum=max_techs,
+                when=when_in("item", "research"),
+            )
+        )
+    elif max_techs > 0:
         inputs.append(
             multi(
                 "techs",
@@ -981,7 +989,9 @@ def _menu_inputs(
 def _exploration_decision_pending(state: GameState, pid: str) -> bool:
     """Does ``pid`` still owe an answer to a paid-exploration decision?"""
     return any(
-        offer.player_id == pid and offer.ctx.get("ability") == exploration.PAY_TO_EXPLORE
+        offer.player_id == pid
+        and offer.ctx.get("ability")
+        in (exploration.PAY_TO_EXPLORE, exploration.PAY_TO_EXPLORE_NEXT)
         for offer in state.pending_offers
     )
 
@@ -1062,18 +1072,35 @@ def _menu_buy(
     item = str(params.get("item") or "done")
     used = _chain_used(effect, pid)
     if item == "research":
-        cap = min(costs["max_techs"], state.players[pid].trade_goods // costs["tech_cost"])
-        picks = [str(tech) for tech in params.get("techs") or []][:cap]
-        skips = [str(skip) for skip in params.get("skips") or []]
-        if not picks:
-            raise ValueError("Choose at least 1 technology ('techs').")
-        if any(tech not in _menu_techs(state, registry, pid) for tech in picks):
-            raise ValueError("That technology cannot be researched now.")
-        economy.spend_trade_goods(state, pid, len(picks) * costs["tech_cost"])
-        official.research_chosen(  # noqa: SLF001 (the ONE research path: prerequisites apply)
-            state, pid, picks, skips
-        )
-        _note(state, pid, _SPENDING, "researches technologies")
+        if technology.research_replaced(state, pid):
+            cap = min(
+                costs["max_techs"],
+                len(_menu_techs(state, registry, pid)),
+                state.players[pid].trade_goods // costs["tech_cost"],
+            )
+            count = research_offer.researches_from_params(params, legacy_key="techs")
+            if count < 1:
+                raise ValueError("Choose at least 1 research ('researches').")
+            if count > cap:
+                raise ValueError("That technology cannot be researched now.")
+            economy.spend_trade_goods(state, pid, count * costs["tech_cost"])
+            official.research_chosen(  # noqa: SLF001 (the ONE research path)
+                state, pid, [], [], replaced_count=count
+            )
+            _note(state, pid, _SPENDING, "researches technologies")
+        else:
+            cap = min(costs["max_techs"], state.players[pid].trade_goods // costs["tech_cost"])
+            picks = [str(tech) for tech in params.get("techs") or []][:cap]
+            skips = [str(skip) for skip in params.get("skips") or []]
+            if not picks:
+                raise ValueError("Choose at least 1 technology ('techs').")
+            if any(tech not in _menu_techs(state, registry, pid) for tech in picks):
+                raise ValueError("That technology cannot be researched now.")
+            economy.spend_trade_goods(state, pid, len(picks) * costs["tech_cost"])
+            official.research_chosen(  # noqa: SLF001 (the ONE research path: prerequisites apply)
+                state, pid, picks, skips
+            )
+            _note(state, pid, _SPENDING, "researches technologies")
     elif item == "structure":
         structure = str(params.get("structure") or "")
         planet = str(params.get("structure_planet") or "")
@@ -1228,6 +1255,14 @@ def _hyperlane_research_inputs(
 ) -> list[Input]:
     if pid != agenda_tally.top_voter(state, "for") or pid not in state.players:
         return []
+    if technology.research_replaced(state, pid):
+        if not _propulsion_techs(state, registry, pid):
+            return []
+        return [
+            research_offer.replaced_researches_input(
+                state, registry, pid, minimum=1, maximum=1
+            )
+        ]
     options = [
         _option(tech, _tech_label(registry, tech))
         for tech in _propulsion_techs(state, registry, pid)
@@ -1262,10 +1297,23 @@ def _hyperlane_research_inputs(
 )
 def hyperlane_research(state: GameState, pid: str, ctx: Mapping[str, Any]) -> None:
     """The top "For" voter may research 1 propulsion technology (prerequisites apply)."""
-    chosen = str(_params(ctx).get("tech") or "")
+    params = _params(ctx)
+    if technology.research_replaced(state, pid):
+        if not _propulsion_techs(state, _registry(), pid):
+            return
+        count = research_offer.researches_from_params(
+            params, legacy_key="tech", legacy_single=True, default=1
+        )
+        if count:
+            official.research_chosen(  # noqa: SLF001 (the ONE research path)
+                state, pid, [], [], replaced_count=count
+            )
+            _note(state, pid, _HYPERLANE, "researches a propulsion technology")
+        return
+    chosen = str(params.get("tech") or "")
     if chosen not in _propulsion_techs(state, _registry(), pid):
         return
-    skips = [str(skip) for skip in _params(ctx).get("skips") or []]
+    skips = [str(skip) for skip in params.get("skips") or []]
     official.research_chosen(  # noqa: SLF001 (the ONE research path: prerequisites apply)
         state, pid, [chosen], skips
     )
@@ -1842,6 +1890,30 @@ def _sites_pay_inputs(
 )
 def sites_paid_exploration(state: GameState, pid: str, ctx: Mapping[str, Any]) -> None:
     """The player decides each time whether to explore and pay (user decision 2026-12-08)."""
+    _sites_answer(state, pid, ctx, exploration.PAY_TO_EXPLORE_NEXT)
+
+
+@on_event(
+    GameEvent.FACTION_ABILITY_USED,
+    Moment.AFTER,
+    agenda_source(_SITES),
+    where={"ability": exploration.PAY_TO_EXPLORE_NEXT},
+    condition=lambda _s, p, c: p == c.get("player"),
+    decide=True,
+    inputs=_sites_pay_inputs,
+    variant=PAX,
+    covers=covers(_SITES),
+    label="Preservation of Historical Sites: explore and pay, or decline",
+)
+def sites_paid_exploration_next(state: GameState, pid: str, ctx: Mapping[str, Any]) -> None:
+    """The same decision about the next paid planet (as the A/B pair of the spending menu)."""
+    _sites_answer(state, pid, ctx, exploration.PAY_TO_EXPLORE)
+
+
+def _sites_answer(
+    state: GameState, pid: str, ctx: Mapping[str, Any], next_ability: str
+) -> None:
+    """Explore and pay, or decline; then the rest of the same exploration goes on."""
     planet = str(ctx.get("planet") or "")
     position = str(ctx.get("position") or "")
     registry = _registry()
@@ -1849,7 +1921,8 @@ def sites_paid_exploration(state: GameState, pid: str, ctx: Mapping[str, Any]) -
         return
     gain = bool(ctx.get("gain"))
     exhausted = bool(ctx.get("exhausted"))
-    if str(_params(ctx).get("explore") or "") == "yes":
+    answer = _params(ctx).get("explore")
+    if answer == "yes":
         exploration.explore_paying(
             state, registry, pid, position, planet, gain=gain, exhausted=exhausted
         )
@@ -1859,6 +1932,8 @@ def sites_paid_exploration(state: GameState, pid: str, ctx: Mapping[str, Any]) -
             # Declining the exploration never gives up the planet itself (invasion control gain).
             exploration.grant_planet(state, registry, pid, position, planet, exhausted=exhausted)
         _note(state, pid, _SITES, "declines to explore a planet", planet=planet)
+    if answer is None:
+        return  # cannot pay, nothing was asked: the caller's own loop goes on with the rest
     rest = [str(p) for p in ctx.get("remaining") or []]
     if rest:
         positions_map = {
@@ -1871,7 +1946,7 @@ def sites_paid_exploration(state: GameState, pid: str, ctx: Mapping[str, Any]) -
         }
         exploration.resume_exploration(
             state, registry, pid, position, rest,
-            gain=gain_map or None, positions=positions_map or None,
+            gain=gain_map or None, positions=positions_map or None, ability=next_ability,
         )
     _resume_spending_menu(state, pid)
 

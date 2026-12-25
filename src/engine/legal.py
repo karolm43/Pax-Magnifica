@@ -473,16 +473,22 @@ def _minimal_params(inputs: list[dict[str, Any]]) -> dict[str, Any]:
         kind = spec.get("kind")
         key = str(spec.get("key", ""))
         if kind == "research":
-            # Okno badania: „can research” = rezygnacja; tryb GAIN (Research Grant
-            # Reallocation) nie ma rezygnacji - pierwsza dostępna technologia z drzewa.
+            # Okno badania: „can research” = rezygnacja; przebadanie bez technologii (replaced,
+            # Propagation) = jej payment; tryb GAIN (Research Grant Reallocation) nie ma
+            # rezygnacji - pierwsza dostępna technologia z drzewa.
             view = spec.get("research") or {}
-            tech = None
-            if view.get("gain") is not None:
-                tech = next(
-                    (r["id"] for r in view.get("tree", []) if r.get("status") == "available"),
-                    None,
-                )
-            params[key] = {"tech": tech}
+            if view.get("replaced") is not None:
+                payloads = ls.research_payloads(view)
+                params[key] = payloads[0] if payloads else {"tech": None}
+            elif view.get("gain") is not None:
+                params[key] = {
+                    "tech": next(
+                        (r["id"] for r in view.get("tree", []) if r.get("status") == "available"),
+                        None,
+                    )
+                }
+            else:
+                params[key] = {"tech": None}
     return params
 
 

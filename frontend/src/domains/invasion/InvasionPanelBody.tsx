@@ -548,6 +548,12 @@ function InvasionSession({
   });
 
   const exploring = gameState?.activeExploration != null;
+  // A landing committed on the server with nothing left in orbit: the panel has nothing to land
+  // or say, it waits for `next` to answer (T-0929). Only a failed automatic advance brings the
+  // manual fallback button back; the empty "Land nothing" bar is never drawn in between.
+  const landingDone =
+    phase === "COMMIT" && isAttacker && serverAdvanceOwed && !flowWait;
+  if (landingDone && autoStatus !== "failed") return null;
 
   return (
     <div

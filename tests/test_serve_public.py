@@ -32,8 +32,13 @@ TAILSCALE_STUB = r"""@echo off
 if "%*"=="status" exit /b 0
 if "%*"=="funnel status --json" goto status
 if exist "%PAX_DIR%\after.json" copy /y "%PAX_DIR%\after.json" "%PAX_DIR%\status.json" >nul
-ping -n %PAX_FUNNEL_SECONDS% 127.0.0.1 >nul
+if defined PAX_FUNNEL_DONE goto wait_done
+ping -n 3 127.0.0.1 >nul
 exit /b 1
+:wait_done
+if exist "%PAX_FUNNEL_DONE%" exit /b 1
+ping -n 2 127.0.0.1 >nul
+goto wait_done
 :status
 type "%PAX_DIR%\status.json"
 """
@@ -55,10 +60,19 @@ function Get-NetTCPConnection {{
     if ($readings.Count -and (Select-String $env:PAX_LOG -Pattern 'funnel \d+' -Quiet)) {{
         $reading = $readings.Dequeue()
         Add-Content $env:PAX_LOG "port $reading"
+        if ($readings.Count -eq 0) {{
+            [IO.File]::WriteAllText($env:PAX_FUNNEL_DONE, 'done')
+        }}
         if ($reading -eq 'empty') {{ return }}
         if ($reading -eq 'foreign') {{ return [pscustomobject]@{{ OwningProcess = 4 }} }}
+        # Only ``foreign`` covers a changed listener; ``real`` is our listener before the funnel.
+        if ($reading -eq 'real') {{
+            return [pscustomobject]@{{ OwningProcess = $global:paxListener }}
+        }}
     }}
-    NetTCPIP\Get-NetTCPConnection @args
+    $found = @(NetTCPIP\Get-NetTCPConnection @args)
+    if ($found.Count) {{ $global:paxListener = $found[0].OwningProcess }}
+    $found
 }}
 & '{script}' -Port {port}
 exit $LASTEXITCODE
@@ -149,7 +163,6 @@ def _run(
     after: object = None,
     mode: str = "good",
     port: int | None = None,
-    funnel_seconds: int = 3,
     readings: str = "",
 ) -> Run:
     files = {
@@ -182,12 +195,15 @@ def _run(
         "PAX_DIR": str(folder),
         "PAX_LOG": str(folder / "log.txt"),
         "PAX_MODE": mode,
-        "PAX_FUNNEL_SECONDS": str(funnel_seconds),
         # The project's own environment, used as it is: no install, no download.
         "UV_PROJECT_ENVIRONMENT": sys.prefix,
         "UV_NO_SYNC": "1",
         "UV_OFFLINE": "1",
     }
+    if readings or mode == "dies":
+        # Readings write this file when none are left; in dies mode nothing writes it, so
+        # only the script's finally ends the stub funnel.
+        env["PAX_FUNNEL_DONE"] = str(folder / "funnel.done")
     script = str(folder / "scripts" / SCRIPT.name)
     start = ["-File", script, "-Port", str(port)]
     if readings:
@@ -203,13 +219,26 @@ def _run(
         # Own hidden console, as the script expects one.
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
     )
+    output = ""
+    timed_out = False
     try:
         # "YES" answers the question the script asks when a dev server holds port 8000.
         output, _ = process.communicate("YES\n", timeout=120)
+    except subprocess.TimeoutExpired as exc:
+        timed_out = True
+        partial = exc.output or ""
+        output = partial if isinstance(partial, str) else partial.decode("utf-8", "replace")
     finally:
         if process.poll() is None:
             subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"], check=False)
-    assert _leftovers(port, folder) == "", output
+        try:
+            process.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            pass
+    leftovers = _leftovers(port, folder)
+    assert leftovers == "", f"{output}\nleftover processes:\n{leftovers}"
+    if timed_out:
+        pytest.fail(f"serve_public.ps1 did not finish within 120 s:\n{output}")
     log = [line.strip() for line in (folder / "log.txt").read_text().splitlines()]
     return Run(process.returncode, output, log, port)
 
@@ -267,7 +296,7 @@ def test_warns_when_something_is_still_public_at_the_end(tmp_path: Path) -> None
 
 
 def test_funnel_closes_when_the_backend_is_gone(tmp_path: Path) -> None:
-    run = _run(tmp_path, mode="dies", funnel_seconds=100)
+    run = _run(tmp_path, mode="dies")
     assert run.opened, run.output
     assert "no longer belongs to our backend" in run.output
 
@@ -284,7 +313,7 @@ def test_funnel_closes_when_the_backend_is_gone(tmp_path: Path) -> None:
 def test_port_readings_while_the_funnel_is_open(
     tmp_path: Path, readings: str, message: str
 ) -> None:
-    run = _run(tmp_path, readings=readings, funnel_seconds=12)
+    run = _run(tmp_path, readings=readings)
     assert message in run.output
     after = run.log[run.log.index(f"tailscale funnel {run.port}") + 1 :]
     assert after == [f"port {reading}" for reading in readings.split()] + [STATUS]

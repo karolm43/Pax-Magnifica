@@ -407,8 +407,12 @@ def _research_variants(
     prerequisite skips core accepts for the ``skippable`` ones (at most two sets per technology).
 
     A planet exhausted for a specialty skip is never used to pay the cost in the same payload.
+    A replaced research (Propagation): ONE move without a technology, paying the cost if any.
     """
     cost = int(view.get("cost", 0) or 0)
+    if view.get("replaced"):
+        payment = _research_payment(view, cost)
+        return [payment] if payment is not None else []
     variants: list[dict[str, Any]] = []
     for row in view.get("tree") or []:
         tech_id = str(row.get("id"))
@@ -490,7 +494,10 @@ def technology_payloads(
             for second_payload in _spread(second, _MAX_RESEARCH_PER_SIDE):
                 if pairs >= _MAX_SECOND_PAIRS:
                     break
-                if second_payload["tech"] == free_payload["tech"]:
+                if (
+                    "tech" in free_payload
+                    and second_payload.get("tech") == free_payload.get("tech")
+                ):
                     continue
                 # The paid research happens in the same window: no planet may pay twice.
                 if _planets_used(free_payload) & _planets_used(second_payload):

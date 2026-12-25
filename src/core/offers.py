@@ -128,6 +128,8 @@ def accept(
     """Gracz przyjmuje ofertę z wyborami; po niej wznawiamy czekające przepływy.
 
     A deal (requested cooperative effect, RULES.md 54.15) pays and resolves in the same step.
+    The use note of an accepted offer is written by the one shared rule in ``triggers`` (and
+    ``cooperative._accept_component`` for a component deal).
     """
     offer = next((o for o in state.pending_offers if o.id == offer_id), None)
     if offer is not None and cooperative.is_deal(offer):

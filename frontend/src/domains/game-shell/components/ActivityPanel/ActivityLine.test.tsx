@@ -11,9 +11,11 @@ const view: Described = {
     </>
   ),
   facts: [
-    { key: "dest", tone: "info", text: "to Quann" },
-    { key: "vp", tone: "good", text: "+1 victory point" },
+    { key: "dest", type: "moved", tone: "info", text: "to Quann" },
+    { key: "vp", type: "vp", tone: "good", text: "+1 victory point" },
   ],
+  named: [],
+  short: [],
 };
 
 describe("ActivityLine — the shared entry line (T-0517)", () => {

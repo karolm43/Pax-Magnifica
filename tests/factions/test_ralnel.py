@@ -586,6 +586,49 @@ def test_alarum_asks_x89_for_the_gravity_rift_losses(
     assert not _offers(grid_state, "p1", "Alarum")  # the one mech has used its ability
 
 
+@pytest.mark.parametrize("keep", [True, False])
+def test_alarum_paused_by_x89_leaves_one_note_after_the_answer(
+    registry: StaticDataRegistry, pax_registry: StaticDataRegistry, keep: bool
+) -> None:
+    """T-0926: Alarum writes its own note when it resumes; the shared rule adds no generic one,
+    neither while X-89 waits nor after its owner used or declined it."""
+    from src.core import offers
+
+    def notes(state: GameState) -> list[str]:
+        return [
+            n["detail"] for n in state.ability_notes if n["component"] == f"units:{ralnel.MECH}"
+        ]
+
+    for seed in range(1, 80):
+        state = _state()
+        state.systems[TARMANN].system_id = "41"  # a gravity rift
+        _ground(state, HOME, "mez", "p1", mech=1)
+        _ground(state, TARMANN, "tarmann", "p1", infantry=2)
+        state.players["p1"].technologies = ["x89c4"]
+        state.rng_seed = seed
+        grid = grid_from_state(state, pax_registry)
+        with bound_registry(pax_registry):
+            paused = _accept(_round_end(state), "p1", "Alarum", {"forces": [
+                f"{TARMANN}|tarmann|infantry|0", f"{TARMANN}|tarmann|infantry|1",
+            ]})
+            if paused.pending_destruction is None:
+                continue
+            assert notes(paused) == []
+            offer = _offers(paused, "p1", "X-89")[0]
+            if keep:
+                (form,) = _inputs(paused, offer)
+                done = offers.accept(
+                    paused, grid, pax_registry, "p1", offer.id,
+                    {"survivors": [o["value"] for o in form["options"]][:form["min"]]},
+                )
+            else:
+                done = offers.decline(paused, grid, pax_registry, "p1", offer.id)
+        assert done.pending_destruction is None
+        assert len(notes(done)) == 1 and notes(done)[0], "one note, the mech's own"
+        return
+    raise AssertionError("no seed produced a gravity rift loss")
+
+
 def test_alarum_offers_itself_again_after_an_x89_answer(
     registry: StaticDataRegistry, pax_registry: StaticDataRegistry
 ) -> None:

@@ -1,9 +1,12 @@
 import { createElement, Fragment } from "react";
-import { render } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import type { Activity, ActivityEntry } from "@/api/useBoardEditor";
 import type { TableRoll, WindowResultData } from "@/entities/data/types";
+import type { ActivityFactType } from "@/entities/data/activity.gen";
 import type { ActivityContext } from "../ActivityPanel/describeActivity";
+import { isNewsFact } from "../ActivityPanel/activityNews";
 import {
   advanceNotices,
   buildNotices,
@@ -132,6 +135,83 @@ describe("what the notice tells (spec 1.4, 1.6, 1.7)", () => {
       entry(8, { kind: "godmode", action: "godmode.edit", facts: facts({ type: "action_card", value: "dh1" }) }),
     ];
     expect(news({ entries: quiet })).toEqual([]);
+  });
+
+  it("one commit that explores two planets names both planets and their cards in one notice", () => {
+    const two = entry(9, {
+      kind: "exploration",
+      action: "explore.resolve",
+      subject: "crf7",
+      facts: facts(
+        { type: "explore_card", value: "crf1", detail: "cultural", planet: "corneeq", player_id: "p2" },
+        { type: "card_revealed", value: "crf1", detail: "drawn", planet: "corneeq", position: "33", player_id: "p2" },
+        { type: "explore_card", value: "crf7", detail: "cultural", planet: "resculon", player_id: "p2" },
+        { type: "card_revealed", value: "crf7", detail: "drawn", planet: "resculon", position: "33", player_id: "p2" },
+        { type: "relic_fragment", value: "crf1", player_id: "p2" },
+        { type: "relic_fragment", value: "crf7", player_id: "p2" },
+      ),
+    });
+    const [notice] = news({ entries: [two] });
+    expect(notice.parts.length).toBeGreaterThanOrEqual(2);
+    expect(text(notice)).toContain("Corneeq");
+    expect(text(notice)).toContain("Resculon");
+    expect(notice.cards).toContainEqual({ kind: "explore", id: "crf1" });
+    expect(notice.cards).toContainEqual({ kind: "explore", id: "crf7" });
+  });
+
+  it("three planets explored in one commit stay one readable notice, every card with its hover", async () => {
+    const three = entry(10, {
+      kind: "exploration",
+      action: "explore.resolve",
+      subject: "ds",
+      detail: "Gained 1 technology.",
+      facts: facts(
+        { type: "explore_card", value: "crf1", detail: "cultural", planet: "corneeq", player_id: "p2" },
+        { type: "card_revealed", value: "crf1", detail: "drawn", planet: "corneeq", position: "33", player_id: "p2" },
+        { type: "explore_card", value: "aw1", detail: "industrial", planet: "resculon", player_id: "p2" },
+        { type: "card_revealed", value: "aw1", detail: "drawn", planet: "resculon", position: "33", player_id: "p2" },
+        { type: "explore_card", value: "ds", detail: "cultural", planet: "lodor", player_id: "p2" },
+        { type: "card_revealed", value: "ds", detail: "drawn", planet: "lodor", position: "33", player_id: "p2" },
+      ),
+    });
+    const [notice] = news({ entries: [three] });
+    expect(notice.parts.length).toBeGreaterThanOrEqual(3);
+    const body = text(notice);
+    for (const name of ["Corneeq", "Resculon", "Lodor", "Cultural Relic Fragment", "Abandoned Warehouses", "Dyson Sphere"]) {
+      expect(body).toContain(name);
+    }
+    expect(notice.cards).toEqual(
+      expect.arrayContaining([
+        { kind: "explore", id: "crf1" },
+        { kind: "explore", id: "aw1" },
+        { kind: "explore", id: "ds" },
+      ]),
+    );
+    const view = render(createElement(Fragment, null, ...notice.parts));
+    const named = within(view.container).getByText("Abandoned Warehouses");
+    expect(named.tagName).toBe("I");
+    expect(named).toHaveAttribute("tabindex", "0");
+    await userEvent.hover(named);
+    expect(await screen.findByText(/You may gain 2 commodities/)).toBeTruthy();
+  });
+
+  it("its own fact list is a subset of the news facts (T-0926)", () => {
+    const samples: [ActivityFactType, Record<string, unknown>][] = [
+      ["card_revealed", { value: "crf1", detail: "drawn" }],
+      ["action_card", { value: "sabo1" }],
+      ["breakthrough_unlocked", { value: "hacanbt" }],
+      ["ability_used", { value: "leaders:hacanagent" }],
+      ["effect", { value: "leaders:hacanagent" }],
+      ["queued_played", { value: "sabo1", detail: "action_card" }],
+      ["leader", { value: "hacanagent", detail: "unlocked" }],
+    ];
+    for (const [type, data] of samples) {
+      expect(isNewsFact(type), type).toBe(true);
+      const [notice] = news({
+        entries: [entry(1, { action: "update", facts: facts({ type, player_id: "p2", ...data }) })],
+      });
+      expect(notice, type).toBeDefined();
+    }
   });
 
   it("a relic is not repeated here: it has its own scene", () => {

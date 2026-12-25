@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from src.core import objectives, skip_flow, turn_flow
-from src.core.game_state import GameState, Phase, PlayerState
+from src.core.game_state import ExplorationState, GameState, Phase, PlayerState
 from src.core.registry import StaticDataRegistry
 
 
@@ -43,6 +43,21 @@ def test_skip_action_ignores_passes(registry: StaticDataRegistry) -> None:
     state = skip_flow.skip_phase(_state(), registry)
     out = skip_flow.skip_phase(state, registry)
     assert out.phase is Phase.STATUS
+
+
+def test_skip_closes_an_open_exploration_that_holds_the_normal_phase_change(
+    registry: StaticDataRegistry,
+) -> None:
+    """A phase waits for an open exploration (T-0929); the God-Mode skip clears it instead."""
+    state = skip_flow.skip_phase(_state(), registry)
+    state.exploration = ExplorationState(player_id="p2", position="000", queue=["wellon"])
+    for player in state.players.values():
+        player.passed = True
+    assert not turn_flow.can_advance_phase(state)
+    with pytest.raises(ValueError, match="exploration is still open"):
+        turn_flow.next_phase(state)
+    out = skip_flow.skip_phase(state, registry)
+    assert out.phase is Phase.STATUS and out.exploration is None
 
 
 def test_skip_status_without_custodians_starts_next_round(

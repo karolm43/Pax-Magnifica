@@ -152,6 +152,10 @@ export function LobbyRoom({
   const [preview, setPreview] = useState<{ factionId: string; seatIndex: number } | null>(null);
   const [copied, setCopied] = useState(false);
   const [nameDraft, setNameDraft] = useState<string | null>(null);
+  // Seat rows and the editor share one identity: the player's track plus who owns
+  // the seat, so an open popover or a draft never passes to the next person (T-0924).
+  const seatKey = (index: number) =>
+    `${seatTracks[index]}:${room.seats[index]?.owner ?? ""}`;
 
   const isGuest = room.isGuest;
   const canRename = role.active && !isGuest;
@@ -504,7 +508,7 @@ export function LobbyRoom({
               <div className={styles.seatList}>
                 {room.seats.map((seat) => (
                   <SeatRow
-                    key={seatTracks[seat.index]}
+                    key={seatKey(seat.index)}
                     seat={seat}
                     room={room}
                     factionById={factionById}
@@ -527,7 +531,7 @@ export function LobbyRoom({
               {room.seats[editedSeat] && (
                 <SeatEditor
                   // Another player in the seat starts with an empty editor.
-                  key={`${seatTracks[editedSeat]}:${room.seats[editedSeat].owner ?? ""}`}
+                  key={seatKey(editedSeat)}
                   onLeave={leaveEditor}
                   seat={room.seats[editedSeat]}
                   room={room}

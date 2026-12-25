@@ -2492,6 +2492,48 @@ def test_arms_reduction_top_for_voter_gains_a_strategy_token_if_reinforcements_a
 
 
 @pax_ruling("C_agendas/arms-reduction/4")
+def test_arms_reduction_against_nekro_research_gains_tokens_no_pick(
+    pax_registry: StaticDataRegistry,
+) -> None:
+    """Arms Reduction's optional unit-upgrade research is a token question for Nekro."""
+    from src.core import offers
+
+    out = _setup_arms_against_pax(GameState(rng_seed=2026), pax_registry)
+    out.players["p2"].fleet_cc = 0
+    before_techs = list(out.players["p2"].technologies)
+    with BoundRegistry(pax_registry):
+        state = agenda_phase.reveal_agenda(out, pax_registry, "p2")
+        state.players["p2"].faction = "nekro"  # after reveal: no Galactic Threat prediction
+        for pid, outcome in _arms_against_ballots(pax_registry).items():
+            state = agenda_phase.cast_vote(
+                state, pax_registry, pid, outcome, [_planet_of(state, pid)]
+            )
+        state = agenda_phase.confirm_outcome(state, pax_registry, "p2")
+        offer = next(
+            o for o in state.pending_offers
+            if o.player_id == "p2" and "research" in o.label.lower()
+        )
+        field = offers.offer_view(state, pax_registry, offer)["inputs"][0]
+        assert field["kind"] == "choice" and field["always"] is True
+        assert [option["value"] for option in field["options"]] == [0, 1]
+        assert "1 research" in field["options"][1]["label"]
+        assert "3 command tokens" in field["options"][1]["label"]
+        state = triggers.accept_offer(state, "p2", offer.id, {"researches": 1})
+        prop = next(
+            o for o in state.pending_offers
+            if o.player_id == "p2" and "Propagation" in o.label
+        )
+        state = triggers.accept_offer(
+            state, "p2", prop.id,
+            {"token_1": "fleet", "token_2": "fleet", "token_3": "fleet"},
+        )
+    assert state.players["p2"].technologies == before_techs
+    assert state.players["p2"].fleet_cc == 3
+    assert any(
+        o.player_id == "p2" and "place" in o.label.lower() for o in state.pending_offers
+    )
+
+
 def test_arms_reduction_against_research_offers_only_legal_unit_upgrades(
     pax_registry: StaticDataRegistry,
 ) -> None:

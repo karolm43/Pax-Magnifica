@@ -32,7 +32,7 @@ from src.api.bot_runner import (
     bot_ids,
     bot_override_from_cli,
 )
-from src.api.seats import BOT, SeatRegistry
+from src.api.seats import BOT, SeatRegistry, current_author
 from src.core.actor import awaiting
 from src.core.event_store import EventStore
 from src.core.game_state import (
@@ -51,6 +51,7 @@ from src.engine import actions_tactical as act_t
 from src.engine import algorithms, compute
 from src.engine.actions import Action, EngineContext
 from src.engine.legal import legal_actions
+from src.engine.legal_social import may_pass
 from src.engine.observation import Observation, observe
 from tests.engine.test_passive_games import FOUR, SIX
 
@@ -221,7 +222,7 @@ async def _play(app: FastAPI, runner: BotRunner, clock: list[float], until_round
                 clock[0] += _WAIT_SECONDS  # okno o stałej długości: mija czas serwera
                 continue
             return f"idle: awaiting {awaiting(state)}"
-    return "max steps"
+    return _max_steps_reason(app)
 
 
 # Measured 265.06s at -n4 --durations=0; timeout ~2.5x (T-0700 A3).
@@ -1099,12 +1100,74 @@ async def _human_step(app: FastAPI) -> bool:
     for pid, player in state.players.items():
         if player.control_type is not ControlType.HUMAN:
             continue
+        pause = state.reaction_pause
+        if pause is not None and may_pass(state, pause, pid):
+            # The person's reaction Pass is a button in the UI, not a legal action in the generator.
+            status, _raw = await asgi_post(
+                app, "/reaction-pause/pass", {"actor_id": pid}, {ACTOR_HEADER: pid}
+            )
+            if status == 200:
+                return True
         for action in legal_actions(observe(state, ctx, pid), ctx):
             path, body = request_for(action)
             status, _raw = await asgi_post(app, path, body, {ACTOR_HEADER: pid})
             if status == 200:
                 return True
     return False
+
+
+def test_human_step_passes_an_open_reaction_pause(registry: StaticDataRegistry) -> None:
+    clock = [1_000_000.0]
+    app, runner = _bot_app(registry, clock)
+
+    async def scenario() -> tuple[bool, bool]:
+        await _new_game(app, FOUR[:3], ["HUMAN", "BOT", "BOT"])
+        service = app.state.ctx.service
+        for _ in range(20):
+            if _state(app).setup is None:
+                break
+            if not (await runner.step() or await _human_step(app)):
+                raise AssertionError("setup stalled")
+        state = _state(app).clone()
+        state.reaction_pause = ReactionPause(
+            key="test",
+            event="status.return_cards",
+            moment="when",
+            label="test",
+            opened_at=clock[0],
+            eligible=["p1"],
+            seconds=20.0,
+        )
+        service.replace_state(state, settle=False)
+        moved = await _human_step(app)
+        return moved, service.current_state().reaction_pause is None
+
+    moved, closed = asyncio.run(scenario())
+    assert moved and closed
+
+
+StepRow = tuple[int, str, str | None, GameState]
+
+
+def _max_steps_message(state: GameState, seq: int | None, steps: Sequence[StepRow]) -> str:
+    """Name the round, phase and state, and the last 30 commits that repeated."""
+    lines = [
+        f"max steps at round {state.round_number} phase {state.phase} state {seq};"
+        f" last {len(steps)} moves:"
+    ]
+    lines += [
+        f"  #{step_seq} {author or '?'} {label} "
+        f"(round {snapshot.round_number} phase {snapshot.phase})"
+        for step_seq, label, author, snapshot in steps
+    ]
+    return "\n".join(lines)
+
+
+def _max_steps_reason(app: FastAPI) -> str:
+    service = app.state.ctx.service
+    return _max_steps_message(
+        service.current_state(), service.current_seq(), service.recent_steps(30)
+    )
 
 
 def _play_a_round(app: FastAPI, runner: BotRunner, clock: list[float]) -> str:
@@ -1126,9 +1189,61 @@ def _play_a_round(app: FastAPI, runner: BotRunner, clock: list[float]) -> str:
                 clock[0] += _WAIT_SECONDS  # a window of fixed length: the server clock passes
                 continue
             return f"idle: awaiting {awaiting(state)}"
-        return "max steps"
+        return _max_steps_reason(app)
 
     return asyncio.run(scenario())
+
+
+def test_max_steps_message_names_the_repeated_moves(registry: StaticDataRegistry) -> None:
+    clock = [1_000_000.0]
+    app, _runner = _bot_app(registry, clock)
+    service = app.state.ctx.service
+
+    async def scenario() -> None:
+        await _new_game(app, FOUR[:3], ["HUMAN", "BOT", "BOT"])
+        base = _state(app).clone()
+        for i in range(40):
+            author = "p2" if i % 2 == 0 else "p3"
+            label = f"transaction-table:{'open' if i % 2 == 0 else 'close'}:p1:p2"
+            state = base.clone()
+            if i >= 35:
+                state.round_number += 1
+                state.phase = Phase.STATUS
+            token = current_author.set(author)
+            try:
+                service.replace_state(state, label=label, settle=False)
+            finally:
+                current_author.reset(token)
+
+    asyncio.run(scenario())
+    rows = service.recent_steps(30)
+    message = _max_steps_reason(app)
+    lines = message.splitlines()
+    assert len(rows) == 30
+    oldest_seq, oldest_label, oldest_author, oldest_state = rows[0]
+    newest_seq, newest_label, newest_author, newest_state = rows[-1]
+    state = service.current_state()
+    assert lines[0] == (
+        f"max steps at round {state.round_number} phase {state.phase} "
+        f"state {service.current_seq()}; last 30 moves:"
+    )
+    assert len(lines) == 31
+    assert [int(line.split()[0].lstrip("#")) for line in lines[1:]] == [row[0] for row in rows]
+    assert lines[1] == (
+        f"  #{oldest_seq} {oldest_author} {oldest_label} "
+        f"(round {oldest_state.round_number} phase {oldest_state.phase})"
+    )
+    assert lines[-1] == (
+        f"  #{newest_seq} {newest_author} {newest_label} "
+        f"(round {newest_state.round_number} phase {newest_state.phase})"
+    )
+    assert oldest_author != newest_author
+    assert oldest_state.round_number != newest_state.round_number
+    assert oldest_state.phase != newest_state.phase
+    changed = f"(round {newest_state.round_number} phase {newest_state.phase})"
+    assert sum(changed in line for line in lines[1:]) == 5
+    assert sum(" p2 transaction-table:open:p1:p2 " in line for line in lines) == 15
+    assert sum(" p3 transaction-table:close:p1:p2 " in line for line in lines) == 15
 
 
 def test_two_greedy_bots_play_a_round_in_worker_processes(

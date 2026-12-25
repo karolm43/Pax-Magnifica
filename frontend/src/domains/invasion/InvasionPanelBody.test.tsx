@@ -891,6 +891,23 @@ describe("InvasionPanelBody", () => {
     expect(screen.getByRole("button", { name: /^Land 1 unit$/ })).toBeEnabled();
   });
 
+  it("draws no landing strip once the landing is committed and the advance is owed (T-0929)", async () => {
+    mocks.state = baseState({ activeInvasion: { phase: "COMMIT" } });
+    mocks.view = makeView({
+      simple: true,
+      cargo: [],
+      planets: [
+        planet("horizon", { committed: { infantry: 1 } }),
+        planet("elnath", { committed: { infantry: 1 } }),
+      ],
+    });
+    const { container } = render(<InvasionPanelBody />);
+    expect(container).toBeEmptyDOMElement();
+    expect(screen.queryByRole("button", { name: /^Land nothing$/ })).toBeNull();
+    expect(screen.queryByText(/No ground forces left in orbit/)).toBeNull();
+    await waitFor(() => expect(mocks.actions.next).toHaveBeenCalledTimes(1));
+  });
+
   it("non-simple invasion keeps the planet cards in the scene and registers no map pick", () => {
     render(<InvasionPanelBody />);
     expect(

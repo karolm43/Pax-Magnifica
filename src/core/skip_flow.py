@@ -37,6 +37,7 @@ def _clear_blockers(state: GameState) -> None:
     state.active_combat = None
     custodians.return_token(state)
     state.invasion = None
+    state.exploration = None
     state.active_system = None
     state.tactical_step = None
 
@@ -104,7 +105,6 @@ def skip_player(state: GameState) -> GameState:
     work = state.clone()
     _clear_blockers(work)
     work.held_play = None
-    work.exploration = None
     work.bonus_turn = None
     current = work.active_player_id
     nxt = turn_flow.next_unpassed_player(work, current)
