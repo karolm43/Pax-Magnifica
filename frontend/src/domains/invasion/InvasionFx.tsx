@@ -5,16 +5,18 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
+import type { Point } from "@/entities/data/types";
 import {
-  artStyle,
+  globeOutline,
   globeRadiusOf,
   type PlanetArt,
 } from "@/entities/lookup/planetTileArt";
+import { PlanetCutout, shapeClip } from "@/shared/ui/PlanetGlobe";
 import { playBattleSound, type SoundName } from "@/domains/battle/battleSound";
 import type { InvasionLogEntry } from "./useInvasion";
 import styles from "./InvasionOverlay.module.css";
 
-export { artStyle, globeRadiusOf, type PlanetArt };
+export { globeRadiusOf, type PlanetArt };
 
 /**
  * Efekty okna inwazji (czysto wizualne, bez wpływu na stan):
@@ -57,12 +59,78 @@ export type OrbitItem = {
 /** Dolna krawędź globu (px od góry sceny): glob stoi na dole sceny, rośnie w górę. */
 const GLOBE_FLOOR = 332;
 
+/** How far below the edge of the surface a hit lies (px). */
+const HIT_DEPTH = 6;
+/** Room a hit needs on both sides (px): the tip of a mast is no target. */
+const HIT_SIDE = 4;
+
+/** Parts of the outline on the vertical line at `x`, from the top: [top, bottom]. */
+function solidParts(outline: Point[], x: number): [number, number][] {
+  const edges = outline
+    .flatMap((p, n) => {
+      const q = outline[(n + 1) % outline.length];
+      if (p.x > x === q.x > x) return [];
+      return [p.y + ((x - p.x) / (q.x - p.x)) * (q.y - p.y)];
+    })
+    .sort((a, b) => a - b);
+  return edges.flatMap((top, n): [number, number][] =>
+    n % 2 === 0 ? [[top, edges[n + 1]]] : [],
+  );
+}
+
+/**
+ * Surface of a planet that is not a sphere at `x` (px from the middle of the stage): the
+ * highest part thick enough to be hit, or the nearest such place when there is none at `x`.
+ * `side` is the room it needs on both sides (px). `y` is its height (px from the top of the
+ * stage).
+ */
+function shapeSurface(
+  x: number,
+  globeR: number,
+  outline: Point[],
+  side: number,
+): { ax: number; y: number } {
+  const covers = (px: number, py: number) =>
+    solidParts(outline, px).some(([top, bottom]) => top <= py && py <= bottom);
+  const surfaceAt = (at: number) =>
+    solidParts(outline, at).find(
+      ([top, bottom]) =>
+        bottom - top >= 2 * HIT_DEPTH &&
+        covers(at - side, top + HIT_DEPTH) &&
+        covers(at + side, top + HIT_DEPTH),
+    )?.[0];
+  for (let step = 0; step <= Math.abs(x) + globeR; step++) {
+    for (const ax of [x - step, x + step]) {
+      const top = surfaceAt(globeR + ax);
+      if (top !== undefined) return { ax, y: GLOBE_FLOOR - 2 * globeR + top };
+    }
+  }
+  return { ax: 0, y: GLOBE_FLOOR - globeR };
+}
+
+/** `shapeSurface` for a shot: kept off the outermost edge, as on a round globe. */
+function shapeTarget(
+  x: number,
+  globeR: number,
+  outline: Point[],
+): { ax: number; y: number } {
+  const xs = outline.map((p) => p.x - globeR);
+  const left = Math.min(...xs);
+  const right = Math.max(...xs);
+  const inset = Math.min(18, (right - left) / 4);
+  const inside = Math.max(left + inset, Math.min(right - inset, x));
+  return shapeSurface(inside, globeR, outline, HIT_SIDE);
+}
+
+/** Height at which a pod vanishes on a surface `y` px from the top of the stage. */
+const landY = (y: number) => `${y + 11}px`;
+
 /** Zmienne CSS geometrii globu (rozmiar, góra, wysokość lądowania kapsuł). */
 function globeVars(globeR: number): CSSProperties {
   return {
     "--globe-r": `${globeR}px`,
     "--globe-top": `${GLOBE_FLOOR - 2 * globeR}px`,
-    "--land-y": `${GLOBE_FLOOR - 2 * globeR + 11}px`,
+    "--land-y": landY(GLOBE_FLOOR - 2 * globeR),
   } as CSSProperties;
 }
 
@@ -111,39 +179,53 @@ export function PlanetStage({
   strike: ReactNode;
 }) {
   usePodSounds(ships);
+  const outline = globeOutline(art, globeR);
   return (
     <div className={styles.orbitFrame}>
     <div className={styles.stage} style={globeVars(globeR)}>
       <div className={styles.orbitRow} aria-label="Ships in orbit">
-        {ships.map((ship, n) => (
-          <span
-            key={n}
-            className={styles.orbitShip}
-            data-state={ship.state}
-            style={
-              {
-                "--dx": `${shipDx(n, ships.length)}px`,
-                "--k": n,
-              } as CSSProperties
-            }
-          >
-            {ship.node}
-          </span>
-        ))}
+        {ships.map((ship, n) => {
+          const dx = shipDx(n, ships.length);
+          return (
+            <span
+              key={n}
+              className={styles.orbitShip}
+              data-state={ship.state}
+              style={
+                {
+                  "--dx": `${dx}px`,
+                  "--k": n,
+                  // A shape has no common top: every pod lands on the surface below it.
+                  ...(outline && {
+                    "--land-y": landY(shapeSurface(dx, globeR, outline, 0).y),
+                  }),
+                } as CSSProperties
+              }
+            >
+              {ship.node}
+            </span>
+          );
+        })}
       </div>
-      <div className={styles.globe} data-surface={surface}>
-        <div className={styles.globeSurface} data-art={art ? true : undefined}>
-          {art && (
-            <img
-              className={styles.globeArt}
-              src={art.src}
-              alt=""
-              draggable={false}
-              style={artStyle(art, globeR)}
-            />
-          )}
-        </div>
-        <div className={styles.globeShade} />
+      <div
+        className={styles.globe}
+        data-surface={surface}
+        // The round halo belongs to a globe; a shape carries its own glow.
+        style={art?.outline && { boxShadow: "none" }}
+      >
+        {art ? (
+          <PlanetCutout
+            art={art}
+            globeR={globeR}
+            surfaceClassName={styles.globeSurface}
+            shadeClassName={styles.globeShade}
+          />
+        ) : (
+          <>
+            <div className={styles.globeSurface} />
+            <div className={styles.globeShade} />
+          </>
+        )}
         {(shielded || collapsed) && (
           <div
             className={styles.dome}
@@ -274,12 +356,14 @@ const ATMOSPHERE = 14;
  * Tor pocisku bombardowania: z okrętu (przesunięcie `x` od środka sceny) PROSTO w punkt na
  * górnej połowie globu. Okręty poza obrysem globu celują w jego skraj, więc pocisk nigdy nie
  * przelatuje obok planety. `lift` > 0 kończy tor nad powierzchnią (pudło w atmosferze).
+ * Planeta o własnym kształcie (`outline`): cel leży na jej obrysie, nie na okręgu.
  * Zwraca przesunięcie (`tx`,`ty`), obrót (`ang`), punkt końca (`ax`,`iy`) i długość toru.
  */
 export function shellPath(
   x: number,
   globeR: number,
   lift = 0,
+  outline?: Point[],
 ): {
   tx: number;
   ty: number;
@@ -289,9 +373,11 @@ export function shellPath(
   len: number;
 } {
   const cy = GLOBE_FLOOR - globeR;
-  const ax = Math.max(-globeR + 18, Math.min(globeR - 18, x));
+  const shape = outline && shapeTarget(x, globeR, outline);
+  const ax = shape?.ax ?? Math.max(-globeR + 18, Math.min(globeR - 18, x));
   const r = globeR + lift;
-  const iy = cy - Math.sqrt(r ** 2 - ax ** 2) + (lift > 0 ? 0 : 6);
+  const surface = shape ? shape.y - lift : cy - Math.sqrt(r ** 2 - ax ** 2);
+  const iy = surface + (lift > 0 ? 0 : HIT_DEPTH);
   const tx = ax - x;
   const ty = iy - SHELL_TIP_Y;
   return {
@@ -467,6 +553,7 @@ export function StrikeLayer({
   shipCount,
   startMs,
   globeR,
+  art,
 }: {
   entry: InvasionLogEntry | undefined;
   /** Numer wpisu w dzienniku (rośnie z każdym rozstrzygnięciem). */
@@ -478,6 +565,8 @@ export function StrikeLayer({
   shipCount: number;
   /** Promień globu na scenie (``globeRadiusOf``), ten sam co w ``PlanetStage``. */
   globeR: number;
+  /** Grafika planety, ta sama co w ``PlanetStage``: strzały trafiają w jej kształt. */
+  art?: PlanetArt | null;
 }) {
   const initial = useRef(entryId);
   const [finished, setFinished] = useState(-1);
@@ -528,6 +617,7 @@ export function StrikeLayer({
 
   if (!fresh || finished === entryId) return null;
 
+  const outline = globeOutline(art, globeR);
   const sourceX = (ship: number, n: number) =>
     shipCount > 0 ? shipDx(ship, shipCount) : (spread(n, 1) - 0.5) * 120;
 
@@ -538,7 +628,7 @@ export function StrikeLayer({
       const lift = b.hit ? 0 : ATMOSPHERE;
       if (b.sun) {
         return [
-          { key: b.id, hit: b.hit, sun: true, globeR, dx, rx: 0, t: t0, size: 1, path: shellPath(dx, globeR, lift) },
+          { key: b.id, hit: b.hit, sun: true, globeR, dx, rx: 0, t: t0, size: 1, path: shellPath(dx, globeR, lift, outline) },
         ];
       }
       return Array.from({ length: ROUNDS }, (_, r) => {
@@ -552,7 +642,7 @@ export function StrikeLayer({
           rx,
           t: t0 + r * 150 + spread(n, 3 + r) * 60,
           size: r === 0 ? 1 : 0.6,
-          path: shellPath(dx + rx * 1.8, globeR, lift),
+          path: shellPath(dx + rx * 1.8, globeR, lift, outline),
         };
       });
     });
@@ -566,7 +656,7 @@ export function StrikeLayer({
         {rounds.map((r) =>
           r.sun ? <SunLance key={r.key} r={r} /> : <Shell key={r.key} r={r} />,
         )}
-        <div className={styles.surfaceFx}>
+        <div className={styles.surfaceFx} style={shapeClip(outline)}>
           {rounds
             .filter((r) => r.hit)
             .map((r) => (
@@ -589,6 +679,8 @@ export function StrikeLayer({
     >
       {bolts.map((b, n) => {
         const dx = sourceX(n % Math.max(1, shipCount), n);
+        const gunDx = (spread(n, 9) - 0.5) * 150;
+        const gun = outline && shapeTarget(gunDx, globeR, outline);
         return (
           <span
             key={b.id}
@@ -602,8 +694,8 @@ export function StrikeLayer({
             <FlakShot
               n={n}
               targetDx={dx}
-              shooterDx={(spread(n, 9) - 0.5) * 150}
-              groundY={GLOBE_FLOOR - globeR * 1.5}
+              shooterDx={gun?.ax ?? gunDx}
+              groundY={gun ? gun.y + HIT_DEPTH : GLOBE_FLOOR - globeR * 1.5}
             />
           </span>
         );

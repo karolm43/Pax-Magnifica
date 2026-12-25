@@ -38,7 +38,8 @@ from pathlib import Path
 
 from fastapi import FastAPI
 
-from src.api.accounts import TableMeta
+from src.api import game_records
+from src.api.accounts import AccountStore, TableMeta
 from src.api.bot_runner import BotRunner
 from src.api.connection_manager import ConnectionManager
 from src.api.context import (
@@ -121,6 +122,7 @@ class TableRegistry:
         app: FastAPI,
         *,
         registry: StaticDataRegistry,
+        accounts: AccountStore,
         now: Callable[[], float],
         restore_grid: Callable[[EventStore], HexGrid],
         bot_config: BotConfig,
@@ -137,6 +139,7 @@ class TableRegistry:
     ) -> None:
         self.app = app
         self.registry = registry
+        self.accounts = accounts
         self.now = now
         self.restore_grid = restore_grid
         self.bot_config = bot_config
@@ -185,6 +188,7 @@ class TableRegistry:
         self._table_visibility: dict[str, str] = {}
         self._dir_owner: dict[Path, str] = {}
         self._store_owner: dict[EventStore, str] = {}
+        self._record_tasks: set[asyncio.Task[None]] = set()
 
     # --- Registry reads -----------------------------------------------------------------
 
@@ -429,6 +433,7 @@ class TableRegistry:
                         max_workers=1,
                     )
                     ctx.service.add_listener(runner.notify)
+                ctx.service.add_listener(lambda: self._record_soon(table_id, ctx))
                 if self.watch_factory is not None:
                     self.watch_factory(ctx)
                 return ctx
@@ -535,8 +540,39 @@ class TableRegistry:
             if host_account_id is not None:
                 self.set_table_host(table_id, int(host_account_id))
             self.set_table_visibility(table_id, record.visibility)
+            # Finished before a restart could write it down (or before T-0841 existed).
+            self._record_finished(table_id, reopened_ctx)
             reopened.append(table_id)
         return reopened
+
+    def _record_soon(self, table_id: str, ctx: AppContext) -> None:
+        """After every announced change: nothing to do unless the game may have ended.
+
+        The record is written in a thread under the game lock, so undo, a new game or the next
+        move waits and never changes the save under it. It counts as an in-flight request:
+        closing the table or stopping the server waits for it (bounded by ``close_timeout``;
+        a record lost there is written by ``reopen_persisted``).
+        """
+        if ctx.service.game_over is False:
+            return
+
+        async def write() -> None:
+            async with ctx.game_lock:
+                await asyncio.to_thread(self._record_finished, table_id, ctx)
+
+        def done(task: asyncio.Task[None]) -> None:
+            self._record_tasks.discard(task)
+            ctx.end_request()
+
+        ctx.begin_request()
+        task = asyncio.get_running_loop().create_task(write(), name=f"game-record:{table_id}")
+        self._record_tasks.add(task)
+        task.add_done_callback(done)
+
+    def _record_finished(self, table_id: str, ctx: AppContext) -> None:
+        game_records.record_finished(
+            self.accounts, table_id, ctx, host_account_id=self.table_host(table_id)
+        )
 
     @staticmethod
     def _dispose_runner(runner: BotRunner) -> None:

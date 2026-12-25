@@ -18,6 +18,7 @@ import { Alert, Box, Button, Paper, Stack, Text, TextInput, Title } from "@/ds";
 import { getCurrentTableId, tableDestination } from "@/api/actorIdentity";
 import { useAccountMe, useLogout } from "@/domains/account/accountApi";
 import { AdminPanel } from "@/domains/account/AdminPanel";
+import { HistoryPanel } from "@/domains/account/HistoryPanel";
 import {
   useCreateTable,
   useInviteToTable,
@@ -366,6 +367,8 @@ export function LobbyPage() {
             </Stack>
           )}
         </section>
+
+        <HistoryPanel />
 
         <section aria-label="Players online">
           <Title order={2}>Players online</Title>

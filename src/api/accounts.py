@@ -61,6 +61,9 @@ from pathlib import Path
 SESSION_COOKIE = "custodian_session"
 """Name of the httpOnly login-session cookie."""
 
+GAME_RECORDS_LIMIT = 100
+"""Finished games in one history list; the newest ones."""
+
 DEFAULT_ACCOUNTS_PATH = Path("saves/accounts.sqlite")
 """Default store location (next to the saves, outside the ``*.db`` save glob)."""
 
@@ -136,6 +139,30 @@ CREATE TABLE IF NOT EXISTS table_invites (
     PRIMARY KEY (table_id, account_id)
 );
 CREATE INDEX IF NOT EXISTS table_invites_account ON table_invites(account_id);
+CREATE TABLE IF NOT EXISTS game_records (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    table_id TEXT NOT NULL,
+    save_name TEXT NOT NULL,
+    end_seq INTEGER NOT NULL,
+    table_name TEXT NOT NULL,
+    visibility TEXT NOT NULL,
+    ended_at REAL NOT NULL,
+    rounds INTEGER NOT NULL,
+    UNIQUE (table_id, save_name)
+);
+CREATE TABLE IF NOT EXISTS game_record_players (
+    record_id INTEGER NOT NULL REFERENCES game_records(id) ON DELETE CASCADE,
+    position INTEGER NOT NULL,
+    account_id INTEGER REFERENCES accounts(id) ON DELETE SET NULL,
+    nick TEXT NOT NULL,
+    covered_by_bot INTEGER NOT NULL,
+    faction TEXT,
+    victory_points INTEGER,
+    place INTEGER NOT NULL,
+    winner INTEGER NOT NULL,
+    PRIMARY KEY (record_id, position)
+);
+CREATE INDEX IF NOT EXISTS game_record_players_account ON game_record_players(account_id);
 """
 
 
@@ -208,6 +235,43 @@ class TableMeta:
             or account_id in (self.creator_account_id, self.host_account_id)
             or account_id in self.invited_account_ids
         )
+
+
+@dataclass(frozen=True)
+class GameRecordPlayer:
+    """One seat of a finished game (T-0841)."""
+
+    nick: str
+    place: int
+    account_id: int | None = None
+    covered_by_bot: bool = False
+    """A bot finished the game for this person (RULES 65.10)."""
+    faction: str | None = None
+    victory_points: int | None = None
+    """``None`` = eliminated before the end."""
+    winner: bool = False
+
+    @property
+    def name(self) -> str:
+        return f"bot (for {self.nick})" if self.covered_by_bot else self.nick
+
+
+@dataclass(frozen=True)
+class GameRecord:
+    """One finished game (T-0841). Copies the table's facts: it outlives the table."""
+
+    table_id: str
+    save_name: str
+    """With ``table_id`` the game's identity: every game of a table has its own save."""
+    end_seq: int
+    """History step at which the game ended; a new end of the same game has a new one."""
+    table_name: str
+    visibility: str
+    rounds: int
+    players: tuple[GameRecordPlayer, ...]
+    ended_at: float | None = None
+    """``None`` when saving = now."""
+    id: int = 0
 
 
 @dataclass(frozen=True)
@@ -879,6 +943,95 @@ class AccountStore:
         with self._tx() as conn:
             cursor = conn.execute("DELETE FROM game_tables WHERE table_id = ?", (table_id,))
             return cursor.rowcount > 0
+
+    # --- Finished games (T-0841) --------------------------------------------------------
+
+    def recorded_end(self, table_id: str, save_name: str) -> int | None:
+        """``end_seq`` of the record this game already has, else ``None`` (read only)."""
+        row = self._read_row(
+            "SELECT end_seq FROM game_records WHERE table_id = ? AND save_name = ?",
+            (table_id, save_name),
+        )
+        return None if row is None else int(row["end_seq"])
+
+    def save_game_record(self, record: GameRecord) -> None:
+        """Write a finished game; a new end of the same game replaces its result."""
+        with self._tx() as conn:
+            row = conn.execute(
+                "INSERT INTO game_records (table_id, save_name, end_seq, table_name,"
+                " visibility, ended_at, rounds) VALUES (?, ?, ?, ?, ?, ?, ?)"
+                " ON CONFLICT(table_id, save_name) DO UPDATE SET end_seq = excluded.end_seq,"
+                " table_name = excluded.table_name, visibility = excluded.visibility,"
+                " ended_at = excluded.ended_at, rounds = excluded.rounds RETURNING id",
+                (
+                    record.table_id, record.save_name, record.end_seq, record.table_name,
+                    record.visibility,
+                    self._now() if record.ended_at is None else record.ended_at,
+                    record.rounds,
+                ),
+            ).fetchone()
+            record_id = int(row["id"])
+            conn.execute("DELETE FROM game_record_players WHERE record_id = ?", (record_id,))
+            # The sub-select stores NULL for an account that no longer exists.
+            conn.executemany(
+                "INSERT INTO game_record_players (record_id, position, account_id, nick,"
+                " covered_by_bot, faction, victory_points, place, winner)"
+                " VALUES (?, ?, (SELECT id FROM accounts WHERE id = ?), ?, ?, ?, ?, ?, ?)",
+                [
+                    (
+                        record_id, position, p.account_id, p.nick, p.covered_by_bot,
+                        p.faction, p.victory_points, p.place, p.winner,
+                    )
+                    for position, p in enumerate(record.players)
+                ],
+            )
+
+    def list_game_records(
+        self, account_id: int, *, is_admin: bool = False, record_id: int | None = None
+    ) -> list[GameRecord]:
+        """The newest finished games this account may see (optionally only one id).
+
+        Public tables' games are for everybody; a private table's game only for the accounts
+        that played it and the admin.
+        """
+        with closing(self._connect()) as conn:
+            rows = conn.execute(
+                "SELECT * FROM game_records r WHERE (? OR r.visibility = 'public' OR EXISTS"
+                " (SELECT 1 FROM game_record_players p"
+                "  WHERE p.record_id = r.id AND p.account_id = ?))"
+                " AND (? IS NULL OR r.id = ?) ORDER BY r.ended_at DESC, r.id DESC LIMIT ?",
+                (is_admin, account_id, record_id, record_id, GAME_RECORDS_LIMIT),
+            ).fetchall()
+            return [self._record_from(conn, row) for row in rows]
+
+    @staticmethod
+    def _record_from(conn: sqlite3.Connection, row: sqlite3.Row) -> GameRecord:
+        players = conn.execute(
+            "SELECT * FROM game_record_players WHERE record_id = ? ORDER BY position",
+            (int(row["id"]),),
+        )
+        return GameRecord(
+            id=int(row["id"]),
+            table_id=str(row["table_id"]),
+            save_name=str(row["save_name"]),
+            end_seq=int(row["end_seq"]),
+            table_name=str(row["table_name"]),
+            visibility=str(row["visibility"]),
+            ended_at=float(row["ended_at"]),
+            rounds=int(row["rounds"]),
+            players=tuple(
+                GameRecordPlayer(
+                    nick=str(p["nick"]),
+                    place=int(p["place"]),
+                    account_id=p["account_id"],
+                    covered_by_bot=bool(p["covered_by_bot"]),
+                    faction=p["faction"],
+                    victory_points=p["victory_points"],
+                    winner=bool(p["winner"]),
+                )
+                for p in players
+            ),
+        )
 
 
 def main(argv: list[str] | None = None) -> int:
