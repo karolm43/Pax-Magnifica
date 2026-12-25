@@ -6,11 +6,12 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+import pytest
 from fastapi import FastAPI, Request, WebSocket
 from fastapi.testclient import TestClient
 
 from src.api.app import create_app
-from src.api.bundle import BundleApp
+from src.api.bundle import BundleApp, visitor_address
 
 
 def _api(events: list[str]) -> FastAPI:
@@ -101,3 +102,38 @@ def test_development_keeps_api_explorer() -> None:
     with TestClient(create_app()) as client:
         assert client.get("/docs").status_code == 200
         assert client.get("/openapi.json").status_code == 200
+
+
+@pytest.mark.parametrize(
+    ("peer", "forwarded", "source"),
+    [
+        ("127.0.0.1", ["203.0.113.7"], "203.0.113.7"),
+        # Only the last entry, the one the tunnel wrote itself; also over two header lines.
+        ("127.0.0.1", ["1.2.3.4, 127.0.0.1, 203.0.113.7"], "203.0.113.7"),
+        ("::1", ["1.2.3.4", "203.0.113.7"], "203.0.113.7"),
+        ("::ffff:127.0.0.1", ["::ffff:203.0.113.7"], "203.0.113.7"),
+        # One household owns the whole /64.
+        ("127.0.0.1", ["2001:db8:1:2:aaaa::1"], "2001:db8:1:2::/64"),
+        ("127.0.0.1", ["2001:db8:1:2:bbbb::9"], "2001:db8:1:2::/64"),
+        # No tunnel, no usable address, or a visitor from the LAN who sends the header himself.
+        ("127.0.0.1", [], "127.0.0.1"),
+        ("127.0.0.1", ["not-an-address"], "127.0.0.1"),
+        ("192.168.1.9", ["127.0.0.1"], "192.168.1.9"),
+    ],
+)
+def test_visitor_address_for_limits(peer: str, forwarded: list[str], source: str) -> None:
+    headers = [(b"X-Forwarded-For", value.encode()) for value in forwarded]
+    assert visitor_address({"client": (peer, 1), "headers": headers}) == source
+
+
+@pytest.mark.parametrize("public", [False, True])
+def test_forwarded_address_never_makes_a_visitor_the_host(tmp_path: Path, public: bool) -> None:
+    """T-0884: the address reaches the login limit, and nothing else changes with it."""
+    app = BundleApp(create_app(network=True, public=public), tmp_path)
+    peer = "127.0.0.1" if public else "192.168.1.9"
+    with TestClient(app, client=(peer, 1)) as client:
+        for forged in ("127.0.0.1", "203.0.113.7, 127.0.0.1", "::1", "localhost"):
+            headers = {"X-Forwarded-For": forged}
+            assert client.get("/bot/state", headers=headers).status_code == 401
+            assert client.get("/bot/network/me", headers=headers).json()["host"] is False
+            assert client.post("/bot/lobby/open", headers=headers).status_code == 401

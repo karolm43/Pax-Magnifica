@@ -5,13 +5,24 @@
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getSeatToken, storeSeatToken } from "@/api/actorIdentity";
+import {
+  clearAllTableSeatTokens,
+  getCurrentTableId,
+  getSeatToken,
+  setCurrentTableId,
+  storeSeatToken,
+} from "@/api/actorIdentity";
 import { useAppStore } from "@/state/appStore";
 import { SpectatorPill } from "./SpectatorPill";
 
-const state = { spectator: true, posts: [] as string[] };
+const state = { spectator: true, public: false, posts: [] as string[] };
+
+function Address() {
+  const { pathname, search } = useLocation();
+  return <p>at {pathname + search}</p>;
+}
 
 function stubFetch() {
   vi.stubGlobal(
@@ -24,6 +35,7 @@ function stubFetch() {
             player_id: null,
             host: false,
             spectator: state.spectator,
+            public: state.public,
           }
         : {};
       if (init?.method === "POST") {
@@ -42,6 +54,7 @@ const renderPill = () =>
     >
       <MemoryRouter initialEntries={["/game"]}>
         <SpectatorPill />
+        <Address />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -49,6 +62,7 @@ const renderPill = () =>
 describe("SpectatorPill", () => {
   beforeEach(() => {
     state.spectator = true;
+    state.public = false;
     state.posts = [];
     useAppStore.setState({ isSpectator: false });
     sessionStorage.clear();
@@ -57,6 +71,7 @@ describe("SpectatorPill", () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    clearAllTableSeatTokens();
     sessionStorage.clear();
   });
 
@@ -76,6 +91,26 @@ describe("SpectatorPill", () => {
     await waitFor(() => expect(getSeatToken()).toBeNull());
     expect(sessionStorage.getItem("custodian.token")).toBeNull();
     await waitFor(() => expect(useAppStore.getState().isSpectator).toBe(false));
+  });
+
+  it.each([
+    ["public table", "t1", true, "/lobby"],
+    ["public server without a table", null, true, "/lobby"],
+    ["LAN game", null, false, "/?lobbies=1"],
+  ])("Leave from a %s", async (_name, table, isPublic, destination) => {
+    state.public = isPublic;
+    setCurrentTableId(table);
+    storeSeatToken("watch-token");
+    renderPill();
+    fireEvent.click(await screen.findByRole("button", { name: "Leave" }));
+    expect(await screen.findByText(`at ${destination}`)).toBeVisible();
+    // The watch slot is freed first, while the token still says whose it is.
+    expect(state.posts).toEqual([
+      "/bot/lobby/leave",
+      ...(table ? [`/bot/tables/${table}/leave`] : []),
+    ]);
+    expect(getCurrentTableId()).toBeNull();
+    expect(getSeatToken()).toBeNull();
   });
 
   it("renders nothing for a seated player", async () => {
