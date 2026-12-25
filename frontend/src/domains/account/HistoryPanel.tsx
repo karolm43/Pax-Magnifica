@@ -4,9 +4,10 @@
  * "bot (for <nick>)".
  */
 import { useQuery } from "@tanstack/react-query";
-import { Alert, Button, Paper, Stack, Text, Title } from "@/ds";
+import { Alert, Button, Text } from "@/ds";
 import { useFactions } from "@/api/useNewGame";
 import { accountCall } from "./accountApi";
+import styles from "./HistoryPanel.module.css";
 
 /** Wire shape of `GameRecordView`. */
 export type GameRecord = {
@@ -38,21 +39,23 @@ export function HistoryPanel() {
   const factionName = (id: string) => factions?.find((f) => f.id === id)?.name ?? id;
 
   return (
-    <section aria-label="Finished games">
-      <Title order={2}>Finished games</Title>
+    <section aria-label="Finished games" className={styles.history}>
+      <h2 className={styles.title}>Finished games</h2>
       {data ? (
         data.length === 0 ? (
           <Text>No finished games yet.</Text>
         ) : (
-          <Stack gap="sm">
+          <div className={styles.games}>
             {data.map((game) => (
-              <Paper key={game.id} component="article" aria-label={game.table_name}>
-                <Text>
-                  <strong>{game.table_name}</strong> ·{" "}
-                  {new Date(game.ended_at * 1000).toLocaleString()} · {game.rounds}{" "}
-                  {game.rounds === 1 ? "round" : "rounds"}
-                </Text>
-                <ul>
+              <article key={game.id} className={styles.game} aria-label={game.table_name}>
+                <div>
+                  <h3 className={styles.name}>{game.table_name}</h3>
+                  <p className={styles.when}>
+                    {new Date(game.ended_at * 1000).toLocaleString()}, {game.rounds}{" "}
+                    {game.rounds === 1 ? "round" : "rounds"}
+                  </p>
+                </div>
+                <ul className={styles.seats}>
                   {game.players.map((player, index) => {
                     const line = [
                       `${player.place}. ${player.name}`,
@@ -67,9 +70,9 @@ export function HistoryPanel() {
                     return <li key={index}>{player.winner ? <strong>{line}</strong> : line}</li>;
                   })}
                 </ul>
-              </Paper>
+              </article>
             ))}
-          </Stack>
+          </div>
         )
       ) : isError ? (
         <Alert color="red" role="alert">

@@ -8,7 +8,7 @@
  * Stores are seeded directly and fetch is stubbed — no server needed.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PAX_VERSION_LABEL } from "@/entities/data/officialSources";
@@ -97,6 +97,14 @@ function makeSlot(index: number, patch: Partial<SetupSlot> = {}): SetupSlot {
 let lobbyOverrides: Record<string, unknown> = {};
 
 function fetchPayload(url: string): unknown {
+  if (url.includes("/engine/config")) {
+    return {
+      valid_difficulties: ["hard"],
+      valid_personalities: ["warmonger"],
+      default_map_string: "23 49",
+      center_system_id: "112",
+    };
+  }
   if (url.includes("/network/me")) return { network: true, authenticated: true, host: false, player_id: null, spectator: false };
   if (url.includes("/lobby/chat")) return { messages: [] };
   if (url.includes("/lobby")) {
@@ -691,7 +699,10 @@ describe("LobbyRoom", () => {
     );
     renderRoom();
     const user = userEvent.setup();
-    await user.click(seatRow(2).getByRole("button", { name: "Remove Ania from the lobby" }));
+    // T-0882: the seat's own controls stand in the editor of the selected seat.
+    await user.click(seatRow(2).getByText("Ania"));
+    const editor = within(screen.getByRole("region", { name: "Edit seat 2" }));
+    await user.click(editor.getByRole("button", { name: "Remove Ania from the lobby" }));
     await waitFor(() => expect(calls).toContain("/bot/lobby/kick/m1"));
   });
 
@@ -701,7 +712,156 @@ describe("LobbyRoom", () => {
     renderRoom();
     expect(screen.queryByRole("button", { name: /Remove|Add a bot/ })).toBeNull();
     expect(screen.queryByRole("region", { name: "Invite friends" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Quick setup" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Make seat/ })).toBeNull();
+    expect(screen.getByRole("textbox", { name: "Name for seat 2" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "← Leave lobby" })).toBeTruthy();
+  });
+
+  it("edits a bot in the one seat editor and shows its style on the banner (T-0882)", async () => {
+    seedThree();
+    renderRoom();
+    const user = userEvent.setup();
+    await user.click(seatRow(3).getByRole("button", { name: "Add a bot as seat 3" }));
+    // The click also selects the seat, so its editor is already open.
+    const editor = within(screen.getByRole("region", { name: "Edit seat 3" }));
+    expect(seatRow(3).getByText("Bot, random style")).toBeTruthy();
+    const difficulty = editor.getByRole("combobox", { name: "Seat 3 bot difficulty level" });
+    await editor.findByRole("option", { name: "hard" });
+    await user.selectOptions(difficulty, "hard");
+    expect(useSetupStore.getState().slots[2].difficulty).toBe("hard");
+    expect(seatRow(3).getByText("Bot, hard")).toBeTruthy();
+    await user.click(editor.getByRole("button", { name: "Make seat 3 human" }));
+    expect(seatRow(3).getByText("Open seat")).toBeTruthy();
+  });
+
+  it("keyboard: Enter on a seat's name selects it and goes to its name field, Escape comes back", async () => {
+    seedThree();
+    renderRoom();
+    const user = userEvent.setup();
+    const ania = seatRow(2).getByRole("button", { name: "Edit seat 2: Ania" });
+    ania.focus();
+    await user.keyboard("{Enter}");
+    const field = screen.getByRole("textbox", { name: "Name for seat 2" });
+    expect(field).toHaveFocus();
+    expect(screen.getByText("Choosing for: seat 2")).toBeTruthy();
+    await user.keyboard("Ann{Escape}");
+    expect(ania).toHaveFocus();
+    expect(useSetupStore.getState().slots[1].name).toBe("Ann");
+    // An open seat has no name field: its first control gets the focus.
+    seatRow(3).getByRole("button", { name: "Edit seat 3: Open seat" }).focus();
+    await user.keyboard("{Enter}");
+    expect(screen.getByRole("region", { name: "Edit seat 3" })).toContainElement(
+      document.activeElement as HTMLElement,
+    );
+  });
+
+  it("keeps a seat's name on Enter or on leaving the field, not letter by letter", async () => {
+    seedThree();
+    renderRoom();
+    const user = userEvent.setup();
+    const field = screen.getByRole("textbox", { name: "Name for seat 1" });
+    await user.type(field, "Olek");
+    expect(useSetupStore.getState().slots[0].name).toBe("");
+    await user.keyboard("{Enter}");
+    expect(useSetupStore.getState().slots[0].name).toBe("Olek");
+    await user.type(field, "sander");
+    await user.click(seatRow(2).getByText("Ania"));
+    expect(useSetupStore.getState().slots.map((s) => s.name)).toEqual(["Oleksander", "", ""]);
+  });
+
+  /** Another client's swap: slots and owners arrive with the seats turned. */
+  const turnSeats = (order: number[]) =>
+    act(() => {
+      const { slots } = useSetupStore.getState();
+      const { owners, ownerNames } = useLobbyRole.getState();
+      useSetupStore.setState({ slots: order.map((i) => slots[i]), playerCount: order.length });
+      useLobbyRole.setState({
+        owners: order.map((i) => owners[i] ?? null),
+        ownerNames: order.map((i) => ownerNames[i] ?? null),
+      });
+    });
+
+  it("the editor follows the player through a swap: typing goes on for the same player", async () => {
+    seedThree();
+    renderRoom();
+    const user = userEvent.setup();
+    await user.click(seatRow(2).getByText("Ania"));
+    await user.type(screen.getByRole("textbox", { name: "Name for seat 2" }), "An");
+    turnSeats([0, 2, 1]);
+    const field = screen.getByRole("textbox", { name: "Name for seat 3" });
+    expect(field).toHaveFocus();
+    await user.keyboard("na{Enter}");
+    expect(useSetupStore.getState().slots.map((s) => s.name)).toEqual(["", "", "Anna"]);
+  });
+
+  it("nobody goes on typing into another player: a new owner and a missing seat empty the editor", async () => {
+    seedThree();
+    renderRoom();
+    const user = userEvent.setup();
+    await user.click(seatRow(2).getByText("Ania"));
+    await user.type(screen.getByRole("textbox", { name: "Name for seat 2" }), "An");
+    act(() =>
+      useLobbyRole.setState({ owners: ["host", "m2", null], ownerNames: [null, "Bartek", null] }),
+    );
+    const field = screen.getByRole("textbox", { name: "Name for seat 2" });
+    expect(field).toHaveValue("");
+    expect(field).not.toHaveFocus();
+    await user.type(field, "Ba");
+    turnSeats([0]);
+    expect(screen.getByRole("textbox", { name: "Name for seat 1" })).toHaveValue("");
+    await user.keyboard("x{Enter}");
+    expect(useSetupStore.getState().slots.map((s) => s.name)).toEqual([""]);
+  });
+
+  it("a pending Remove holds only the button of that player", async () => {
+    seedThree();
+    seedRole({ owners: ["host", "m1", "m2"], ownerNames: [null, "Ania", "Bartek"] });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) =>
+        url.includes("/lobby/kick")
+          ? new Promise(() => undefined)
+          : Promise.resolve(new Response(JSON.stringify(fetchPayload(url)))),
+      ),
+    );
+    renderRoom();
+    const user = userEvent.setup();
+    await user.click(seatRow(2).getByText("Ania"));
+    const remove = screen.getByRole("button", { name: "Remove Ania from the lobby" });
+    await user.click(remove);
+    expect(remove).toBeDisabled();
+    turnSeats([0, 2, 1]);
+    expect(screen.getByRole("button", { name: "Remove Ania from the lobby" })).toBeDisabled();
+    await user.click(seatRow(2).getByText("Bartek"));
+    expect(screen.getByRole("button", { name: "Remove Bartek from the lobby" })).toBeEnabled();
+  });
+
+  it("a name typed right before Move up moves with its player", async () => {
+    useSetupStore.setState({ slots: [makeSlot(0), makeSlot(1)], playerCount: 2 });
+    useLobbyRole.setState({ active: false, owners: [], ownerNames: [] });
+    renderRoom();
+    const user = userEvent.setup();
+    await user.click(seatRow(2).getByText("Player 2"));
+    await user.type(screen.getByRole("textbox", { name: "Name for seat 2" }), "Ola");
+    await user.click(screen.getByRole("button", { name: "Make seat 2 seat 1" }));
+    expect(useSetupStore.getState().slots.map((s) => s.name)).toEqual(["Ola", ""]);
+    expect(screen.getByRole("region", { name: "Edit seat 1" })).toBeTruthy();
+  });
+
+  it("keeps settings, chat and Start on screen together and draws the default map (T-0882)", async () => {
+    seedThree();
+    renderRoom();
+    expect(screen.getByRole("region", { name: "Game settings summary" })).toHaveTextContent("Default map");
+    expect(screen.getByRole("region", { name: "Lobby chat" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Start game" })).toBeVisible();
+    const map = within(screen.getByRole("group", { name: "Seats around the galaxy" }));
+    expect(map.queryByRole("img")).toBeNull(); // not known before the server's answer
+    expect(await map.findByRole("img", { name: "Mecatol Rex at 000" })).toHaveAttribute(
+      "title",
+      "Mecatol Rex (112)",
+    );
+    expect(map.getAllByRole("img")).toHaveLength(3);
   });
 
   it("offers invites only while a seat is open", async () => {

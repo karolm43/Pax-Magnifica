@@ -32,6 +32,7 @@ import type { GameSetup, GameSetupPlayer } from "@/entities/data/types";
 import { getTableName } from "@/entities/game/playerUtils";
 import { useNetworkMe } from "@/domains/network/useNetworkMe";
 import { useSettingsStore } from "@/state/appStore";
+import { usePortrait } from "./FactionBackdrop";
 import { HomeSetupPanel, homeDraftFrom, validateHomeDraft, type HomeDraft } from "./HomeSetupPanel";
 import styles from "./GameSetupOverlay.module.css";
 
@@ -53,6 +54,14 @@ type SetupPlayerView = GameSetupPlayer;
 function playerSwatch(player?: GameSetupPlayer): CSSProperties {
   const color = player?.color ? COLOR_SWATCH[player.color] : undefined;
   return color ? ({ "--player": color } as CSSProperties) : {};
+}
+
+/** The player's own faction beside the setup on a wide screen; decoration only. */
+function SetupFigure({ faction, leaders }: { faction: string; leaders?: string[] }) {
+  const art = usePortrait(faction, leaders);
+  return art && art.kind !== "emblem" ? (
+    <img className={styles.figure} src={art.src} alt="" aria-hidden />
+  ) : null;
 }
 
 export function GameSetupOverlay() {
@@ -263,13 +272,23 @@ export function GameSetupOverlay() {
 
   const showGate =
     !isNetwork && subjectId !== null && gatedFor !== subjectId;
+  const figureFaction = showGate ? null : subject?.faction;
 
   return (
     <FullscreenWindow
       className={styles.overlay}
       label="Game setup"
       data-fullscreen-overlay=""
+      data-figure={figureFaction ? "" : undefined}
     >
+      {figureFaction && (
+        <SetupFigure
+          faction={figureFaction}
+          leaders={gameData?.playerData
+            ?.find((p) => p.discordId === subjectId)
+            ?.leaders?.map((leader) => leader.id)}
+        />
+      )}
       <div className={styles.panel}>
         <header className={styles.header}>
           <p className={styles.kicker}>Game setup</p>
@@ -349,7 +368,7 @@ export function GameSetupOverlay() {
                   </span>
                   <button
                     type="button"
-                    className={buttonClass("primary", "lg")}
+                    className={buttonClass("primary", "lg", styles.ready)}
                     disabled={!canReady}
                     aria-describedby={readyHint ? readyHintId : undefined}
                     onClick={onReady}

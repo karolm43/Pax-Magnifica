@@ -22,12 +22,33 @@
   flex-direction: column;
   overflow: auto;
   padding: clamp(12px, calc(2.5vh / var(--ui-scale)), 32px) clamp(12px, calc(3vw / var(--ui-scale)), 40px) 0;
-  color: #f6ead0;
+  color: var(--ds-ink);
   background:
-    radial-gradient(ellipse at 50% 30%, rgb(var(--ds-cta-rgb) / 0.1), transparent 62%),
-    linear-gradient(rgb(0 0 0 / 0.78), rgb(0 0 0 / 0.88)),
+    linear-gradient(color-mix(in srgb, var(--ds-page) 52%, transparent), color-mix(in srgb, var(--ds-page) 84%, transparent)),
     url("/static/extra/main_menu.jpg") center / cover no-repeat,
-    #050505;
+    var(--ds-page);
+}
+
+/* The player's faction stands at the left edge of a wide screen, the setup moves beside it. */
+.figure {
+  display: none;
+}
+
+:where(:global(html[data-lw-min-1680])) .figure {
+  display: block;
+  position: fixed;
+  left: 0;
+  bottom: 0;
+  width: 30%;
+  height: 88%;
+  object-fit: contain;
+  object-position: center bottom;
+  pointer-events: none;
+  filter: drop-shadow(0 0 40px var(--ds-black));
+}
+
+:where(:global(html[data-lw-min-1680])) .overlay[data-figure] {
+  padding-left: 30%;
 }
 
 /* Only the content fades in: a fading backdrop would let the board flash through. */
@@ -42,7 +63,8 @@
 
 .panel {
   margin: auto;
-  width: min(1120px, 100%);
+  position: relative;
+  width: min(1320px, 100%);
   display: flex;
   flex-direction: column;
   gap: clamp(10px, calc(2vh / var(--ui-scale)), 20px);
@@ -61,9 +83,7 @@
 .kicker {
   margin: 0;
   font-size: 0.75rem;
-  letter-spacing: 0.3em;
-  text-transform: uppercase;
-  color: rgb(246 234 208 / 0.6);
+  color: var(--ds-ink);
 }
 
 .title {
@@ -72,8 +92,8 @@
   line-height: var(--lh-tight);
   font-size: clamp(1.6rem, min(calc(4vw / var(--ui-scale)), calc(4.6vh / var(--ui-scale))), 2.6rem);
   font-weight: 700;
-  letter-spacing: 0.08em;
-  color: var(--ds-cta);
+  letter-spacing: 0.04em;
+  color: var(--ds-ink-hi);
 }
 
 /* Short screens (1366x768): a tighter header so home + secret + Ready fit without scroll. */
@@ -119,7 +139,7 @@
  */
 .readyRow {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 9rem minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) 17rem minmax(0, 1fr);
   align-items: center;
   width: 100%;
   gap: var(--ds-space-md);
@@ -133,6 +153,11 @@
 
 :where(:global(html[data-lw-max-700])) .readyRow {
   grid-template-columns: 1fr auto;
+}
+
+.ready {
+  min-height: 52px;
+  font-size: var(--ds-fz-lg);
 }
 
 .footerSlot {
@@ -162,7 +187,7 @@
   margin: 0;
   text-align: center;
   font-size: 0.85rem;
-  color: rgb(246 234 208 / 0.6);
+  color: var(--ds-ink);
 }
 
 /* ── Pass-screen gate (single screen) ────────────────────────────────── */
@@ -179,8 +204,8 @@
 .gate {
   padding: 28px 36px;
   border: 1px solid color-mix(in srgb, var(--player) 60%, transparent);
-  border-radius: 12px;
-  background: rgb(0 0 0 / 0.5);
+  border-radius: var(--ds-radius-lg);
+  background: color-mix(in srgb, var(--ds-deck) 88%, transparent);
 }
 
 /* ── One-screen setup: home (left) + secret objective (right) ───────── */
@@ -204,18 +229,16 @@
   flex-direction: column;
   gap: 12px;
   padding: clamp(12px, calc(2vw / var(--ui-scale)), 20px);
-  border: 1px solid rgb(246 234 208 / 0.18);
-  border-radius: 12px;
-  background: rgb(0 0 0 / 0.45);
+  border: 1px solid var(--ds-h14);
+  border-radius: var(--ds-radius-lg);
+  background: color-mix(in srgb, var(--ds-deck) 88%, transparent);
   text-align: left;
 }
 
 .panelHeading {
   margin: 0;
-  font-size: 1.15rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: #ffe9b0;
+  font: 700 var(--ds-h4) / var(--lh-xs) var(--ds-font-display);
+  color: var(--ds-cta);
 }
 
 .secretPanel {
@@ -303,18 +326,9 @@
 
 /*
  * Story (lore) text of the secret cards: the flavour paragraph is the only child of the
- * card's last section (the Objective section also has its label). Clamped to three lines
- * so the column stays close to the home column; on short screens (1366x768) it collapses,
- * so the whole screen fits without scrolling.
+ * card's last section (the Objective section also has its label). On short screens (1366x768)
+ * it goes, so the whole screen fits without scrolling.
  */
-.choice > * > div:last-child > p:only-child {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  line-clamp: 3;
-  overflow: hidden;
-}
-
 :where(:global(html[data-lh-max-860])) .choice > * > div:last-child:has(> p:only-child) {
   display: none;
 }
@@ -347,10 +361,10 @@
   min-height: 36px;
   box-sizing: border-box;
   padding: 5px 14px 5px 8px;
-  border: 1px solid rgb(246 234 208 / 0.18);
+  border: 1px solid var(--ds-h22);
   border-left: 3px solid var(--player);
-  border-radius: 10px;
-  background: rgb(0 0 0 / 0.4);
+  border-radius: var(--ds-radius-lg);
+  background: var(--ds-deck);
   font-size: 0.95rem;
 }
 

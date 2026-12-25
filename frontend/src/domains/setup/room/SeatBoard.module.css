@@ -9,9 +9,14 @@
   position: relative;
   flex-shrink: 0;
   width: 100%;
-  max-width: min(520px, calc(44vh / var(--ui-scale)));
+  max-width: min(460px, calc(36vh / var(--ui-scale)));
   margin: 0 auto;
   container-type: inline-size;
+}
+
+/* 1366x768: the chat under the map keeps its lines. */
+:where(:global(html[data-lh-max-940])) .board {
+  max-width: calc(27vh / var(--ui-scale));
 }
 
 .cell,

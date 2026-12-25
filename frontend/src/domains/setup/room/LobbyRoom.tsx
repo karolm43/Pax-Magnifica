@@ -1,11 +1,10 @@
 /*
- * One-screen lobby room (T-0474), reshaped as a draft table in T-0527:
- * after creating or joining a lobby the players land here — top bar (name,
- * host, visibility, invite copy, leave), then the `DraftTable` grid: seats
- * left (each seat's picks, Start button under them), the Factions board in
- * the centre tabs, the fixed map on the right with settings/chat tabs
- * under it, and a pick-order strip slot on top (empty in Standard). Under
- * 1100 px the slots collapse to Board / Seats / Map / Settings / Chat tabs.
+ * One-screen lobby room (T-0474, draft table T-0527, layout T-0882): top bar (name, host,
+ * visibility, invite copy, leave), the settings in one line, then the `DraftTable` grid -
+ * the six seat banners with the editor of the selected seat on the left, the faction board
+ * in the centre, and the map, the invites, the chat and Start on the right. In Milty the
+ * pick order stands on top. Nothing hides behind a tab; under 1100 px the slots collapse to
+ * Board / Seats / Map / Chat tabs.
  *
  * Clicking a faction tile (or a seat plate with a faction set) opens the
  * full-screen faction preview, where the faction is chosen for the active
@@ -17,9 +16,9 @@
  * Guests see the host's settings read-only and edit only their own seat;
  * spectators are not in the room — they watch the running game instead.
  */
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { PaxBadge } from "@/shared/ui/PaxBadge";
-import { Button, buttonClass, Tabs } from "@/ds";
+import { Button, buttonClass } from "@/ds";
 import { useLobby, useLobbyActions } from "@/domains/network/useLobby";
 import { useLobbyRole } from "@/domains/network/setupSync";
 import { useNetworkMe } from "@/domains/network/useNetworkMe";
@@ -30,15 +29,20 @@ import { useMapSeatInfo } from "../useMapSeatInfo";
 import { useSetupStore } from "../useSetupStore";
 import { useLobbyRoom } from "./useLobbyRoom";
 import { useLobbyChat } from "./useLobbyChat";
-import { SettingsColumn } from "./SettingsColumn";
+import { SettingsStrip } from "./SettingsStrip";
 import { SeatRow } from "./SeatRow";
+import { SeatEditor } from "./SeatEditor";
+import { useSeatTracks } from "./seatTracks";
+import { copyLink } from "./copyLink";
+import { SeatTools } from "./SeatTools";
+import { InviteFriends } from "./InviteFriends";
+import { knownMapTiles, tilesWithCentre } from "./knownMap";
 import { DraftTable } from "./DraftTable";
 import { FactionBoard } from "./FactionBoard.tsx";
 import { SeatBoard } from "./SeatBoard";
 import {
   deriveMiltyModel,
   miltyMapStringFromLobby,
-  miltyMapTiles,
   miltyPublicFromLobby,
 } from "./milty/miltyView";
 import { OrderStrip } from "./milty/OrderStrip";
@@ -48,8 +52,7 @@ import { PositionsTab } from "./milty/PositionsTab";
 import { useMiltyActions } from "./milty/useMiltyActions";
 import styles from "./LobbyRoom.module.css";
 
-type RoomTab = "board" | "seats" | "map" | "settings" | "chat";
-type SideTab = "settings" | "chat";
+type RoomTab = "board" | "seats" | "map" | "chat";
 
 export function LobbyRoom({
   factions,
@@ -101,6 +104,7 @@ export function LobbyRoom({
   const { seatFactions, unknownTiles } = useMapSeatInfo();
   const storePax = useSetupStore((s) => s.pax);
   const storeLobbyType = useSetupStore((s) => s.lobbyType);
+  const mapString = useSetupStore((s) => s.mapString);
   const lobbyActions = useLobbyActions();
   const miltyActions = useMiltyActions();
 
@@ -140,8 +144,11 @@ export function LobbyRoom({
           .map((s) => s.index + 1);
 
   const [tab, setTab] = useState<RoomTab>("board");
-  const [sideTab, setSideTab] = useState<SideTab>("settings");
-  const [selectedSeat, setSelectedSeat] = useState<number | null>(null);
+  // The selection holds the player's track, not an index: it follows a swap.
+  const seatTracks = useSeatTracks(room.seats);
+  const [selectedTrack, setSelectedTrack] = useState<number | null>(null);
+  const seatsColumn = useRef<HTMLDivElement>(null);
+  const [editorFocus, setEditorFocus] = useState(0);
   const [preview, setPreview] = useState<{ factionId: string; seatIndex: number } | null>(null);
   const [copied, setCopied] = useState(false);
   const [nameDraft, setNameDraft] = useState<string | null>(null);
@@ -195,13 +202,7 @@ export function LobbyRoom({
 
   const copyInvite = async () => {
     const link = role.links[0];
-    if (!link) return;
-    try {
-      await navigator.clipboard.writeText(link);
-      setCopied(true);
-    } catch {
-      window.prompt("Copy this link:", link);
-    }
+    if (link && (await copyLink(link))) setCopied(true);
   };
 
   const startGame = async () => {
@@ -211,16 +212,29 @@ export function LobbyRoom({
   const factionName = (id: string) => factionById.get(id)?.name ?? id;
 
   // Active seat: the host's selection (own seat by default), a guest's own
-  // seat always. Clamped into the current seat count (players can shrink).
-  const ownSeat = room.mySlot ?? 0;
-  const activeSeat =
-    room.seats.length === 0
-      ? 0
-      : Math.min(Math.max(isGuest ? ownSeat : (selectedSeat ?? ownSeat), 0), room.seats.length - 1);
+  // seat always. A selected player who is gone gives it back to the own seat.
+  const ownSeat = Math.min(room.mySlot ?? 0, Math.max(room.seats.length - 1, 0));
+  const followedSeat = selectedTrack === null ? -1 : seatTracks.indexOf(selectedTrack);
+  const activeSeat = isGuest || followedSeat < 0 ? ownSeat : followedSeat;
   const selectSeat = (index: number) => {
     if (isGuest) return;
-    setSelectedSeat(index);
+    setSelectedTrack(seatTracks[index] ?? null);
   };
+  // Keyboard: Enter on a seat's name goes to its editor, Escape there comes back.
+  const editSeat = (index: number) => {
+    selectSeat(index);
+    setEditorFocus((n) => n + 1);
+  };
+  useEffect(() => {
+    if (editorFocus === 0) return;
+    const editor = seatsColumn.current?.querySelector("[data-seat-editor]");
+    const field =
+      editor?.querySelector<HTMLElement>("input") ??
+      editor?.querySelector<HTMLElement>("button:not(:disabled)");
+    field?.focus();
+  }, [editorFocus]);
+  const leaveEditor = () =>
+    seatsColumn.current?.querySelector<HTMLElement>("[data-active] [data-seat-name]")?.focus();
   // Milty: the board acts for the seat whose turn it is (the host may act
   // for any seat, a guest only for their own — the synthesized seats below
   // carry that as `canEdit`); Random: the selected seat, as before.
@@ -290,7 +304,14 @@ export function LobbyRoom({
     return taker !== undefined && summaries ? (summaries[taker]?.factionId ?? null) : null;
   });
   const miltySpeakerSeat = miltyModel?.positionTaker.get(1) ?? null;
-  const miltyTiles = miltyMapTiles(miltyMapStringFromLobby(lobbyView, miltyPublic));
+  const mapTiles = isMiltyLobby
+    ? tilesWithCentre(miltyMapStringFromLobby(lobbyView, miltyPublic), engineConfig)
+    : knownMapTiles(mapString, engineConfig);
+  const mapHint = miltyModel
+    ? "Slices fill in around each drafted home. Click a home on your turn to take that position."
+    : mapTiles
+      ? "Click a home to seat the selected player there."
+      : "The systems are drawn when the game starts. Click a home to seat the selected player there.";
 
   const miltySeatRowProps = (index: number) => {
     if (!miltyModel) return null;
@@ -407,17 +428,18 @@ export function LobbyRoom({
           </button>
         </div>
 
-        <button
-          type="button"
-          className={styles.topAction}
+        <Button
+          variant="default"
           disabled={role.links.length === 0}
           onClick={() => void copyInvite()}
         >
           {copied ? "Invite link copied" : "Copy invite link"}
-        </button>
+        </Button>
 
         <SetupToolbar onSettings={onSettings} />
       </header>
+
+      <SettingsStrip room={room} factions={factions} pax={paxShown} />
 
       {/* ── Tabs (only rendered visibly under 1100 px) ───────────────── */}
       <nav className={styles.tabs} aria-label="Lobby room sections">
@@ -426,7 +448,6 @@ export function LobbyRoom({
             ["board", "Board"],
             ["seats", "Seats"],
             ["map", "Map"],
-            ["settings", "Settings"],
             ["chat", "Chat"],
           ] as [RoomTab, string][]
         ).map(([id, label]) => (
@@ -435,10 +456,7 @@ export function LobbyRoom({
             type="button"
             className={styles.tab}
             aria-pressed={tab === id}
-            onClick={() => {
-              setTab(id);
-              if (id === "settings" || id === "chat") setSideTab(id);
-            }}
+            onClick={() => setTab(id)}
           >
             {label}
           </button>
@@ -471,20 +489,20 @@ export function LobbyRoom({
             ) : undefined
           }
           seats={
-            <div className={styles.seatsInner}>
-              <h2 className={styles.columnTitle}>Players around the table</h2>
+            <div className={styles.seatsInner} ref={seatsColumn}>
+              <SeatTools room={room} factionById={factionById} />
               <div className={styles.seatList}>
                 {room.seats.map((seat) => (
                   <SeatRow
-                    key={seat.index}
+                    key={seatTracks[seat.index]}
                     seat={seat}
                     room={room}
                     factionById={factionById}
-                    bot={botOptions}
                     seatFactions={seatFactions}
                     factionName={factionName}
                     onOpenFaction={openPlatePreview}
                     onSelectSeat={selectSeat}
+                    onEditSeat={editSeat}
                     active={seat.index === activeSeat}
                     isSpeaker={
                       miltyModel
@@ -495,41 +513,18 @@ export function LobbyRoom({
                   />
                 ))}
               </div>
-
-              <div className={styles.startZone}>
-                <button
-                  type="button"
-                  className={buttonClass("primary", "lg", styles.startButton)}
-                  disabled={startDisabled}
-                  onClick={() => void startGame()}
-                >
-                  {room.submitting ? "Starting…" : "Start game"}
-                  <span className={styles.startArrow} aria-hidden>
-                    →
-                  </span>
-                </button>
-                {statusText !== null ? (
-                  <p className={styles.blockers} role="status" aria-live="polite">
-                    {statusText}
-                  </p>
-                ) : (
-                  <ul className={styles.blockerList} role="status" aria-live="polite">
-                    {blockers.map((blocker) => (
-                      <li key={blocker}>{blocker.endsWith(".") ? blocker : `${blocker}.`}</li>
-                    ))}
-                  </ul>
-                )}
-                {networkLobby && lobbyFailing && (
-                  <Button type="button" variant="default" onClick={() => void lobby.refetch()}>
-                    Try again
-                  </Button>
-                )}
-                {room.startError && (
-                  <p className={styles.error} role="alert">
-                    {room.startError}
-                  </p>
-                )}
-              </div>
+              {room.seats[activeSeat] && (
+                <SeatEditor
+                  // Another player in the seat starts with an empty editor.
+                  key={`${seatTracks[activeSeat]}:${room.seats[activeSeat].owner ?? ""}`}
+                  onLeave={leaveEditor}
+                  seat={room.seats[activeSeat]}
+                  room={room}
+                  bot={botOptions}
+                  canReorder={!isGuest && !miltyModel}
+                  controlsLocked={miltySeatRowProps(activeSeat)?.controlsLocked === true}
+                />
+              )}
             </div>
           }
           tabs={
@@ -650,51 +645,59 @@ export function LobbyRoom({
                 seatFactions={miltyModel ? miltySeatFactionsByPosition : seatFactions}
                 factionName={factionName}
                 speakerIndex={miltyModel ? miltySpeakerSeat : room.settings.speakerIndex}
-                tileLayer={miltyModel ? miltyTiles : undefined}
+                tileLayer={mapTiles ?? undefined}
                 milty={miltyCorners}
               />
-              <p className={styles.mapHint}>
-                {miltyModel
-                  ? "Map preview — slices fill in around each drafted home; click a home on your turn to take that position."
-                  : "Map preview — click a seat to move the selected seat's home position there."}
-              </p>
+              <p className={styles.mapHint}>{mapHint}</p>
             </>
           }
           side={
-            <Tabs
-              value={sideTab}
-              onChange={(value) => setSideTab(value === "chat" ? "chat" : "settings")}
-              className={styles.sideTabs}
-            >
-              <Tabs.List aria-label="Settings and chat">
-                <Tabs.Tab value="settings">Settings</Tabs.Tab>
-                <Tabs.Tab value="chat">Chat</Tabs.Tab>
-              </Tabs.List>
-              <Tabs.Panel value="settings" className={styles.settingsPanel}>
-                <SettingsColumn
-                  room={room}
-                  factions={factions}
-                  factionById={factionById}
-                  roleActive={role.active}
-                  isGuest={isGuest}
-                  rolePax={role.pax}
-                  links={role.links}
-                  listed={role.listed}
-                  openSeats={openSeats}
-                />
-              </Tabs.Panel>
-              <Tabs.Panel value="chat" className={styles.chatPanel}>
+            <>
+              {/* Invites matter only while a seat is open; a solo game never shows them. */}
+              {role.active && !isGuest && openSeats > 0 && (
+                <InviteFriends links={role.links} listed={role.listed} />
+              )}
+              <div className={styles.chat}>
                 <LobbyChatPanel
                   source={chat}
                   disabled={!role.active || spectator}
-                  disabledReason={
-                    spectator
-                      ? "Spectators cannot write in the lobby chat."
-                      : "Chat is available in a network lobby."
-                  }
+                  disabledReason="Chat is available in a network lobby."
                 />
-              </Tabs.Panel>
-            </Tabs>
+              </div>
+            </>
+          }
+          start={
+            <div className={styles.startZone}>
+              {statusText !== null ? (
+                <p className={styles.blockers} role="status" aria-live="polite">
+                  {statusText}
+                </p>
+              ) : (
+                <ul className={styles.blockers} role="status" aria-live="polite">
+                  {blockers.map((blocker) => (
+                    <li key={blocker}>{blocker.endsWith(".") ? blocker : `${blocker}.`}</li>
+                  ))}
+                </ul>
+              )}
+              {room.startError && (
+                <p className={styles.error} role="alert">
+                  {room.startError}
+                </p>
+              )}
+              {networkLobby && lobbyFailing && (
+                <Button type="button" variant="default" onClick={() => void lobby.refetch()}>
+                  Try again
+                </Button>
+              )}
+              <button
+                type="button"
+                className={buttonClass("primary", "lg", styles.startButton)}
+                disabled={startDisabled}
+                onClick={() => void startGame()}
+              >
+                {room.submitting ? "Starting…" : "Start game"}
+              </button>
+            </div>
           }
         />
       </div>

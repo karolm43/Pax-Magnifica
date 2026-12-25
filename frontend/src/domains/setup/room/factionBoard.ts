@@ -15,8 +15,6 @@
  */
 import type { FactionInfo } from "@/api/useNewGame";
 import { getAbility } from "@/entities/lookup/abilities";
-import { getTechData } from "@/entities/lookup/tech";
-import { getPromissoryNoteData } from "@/entities/lookup/promissoryNotes";
 import {
   EXPANSION_LABEL,
   EXPANSION_ORDER,
@@ -37,23 +35,12 @@ export function complexityPips(faction: FactionInfo): number {
   return 0;
 }
 
-/** One-line muted summary under a faction name: abilities · commodities · tech · note. */
+/** The tile's line under the name: abilities and commodities; the preview holds the rest. */
 export function factionCardSummary(faction: FactionInfo): string {
-  const parts: string[] = [];
-  const abilities = faction.abilities
-    .map((id) => getAbility(id)?.name)
-    .filter((n): n is string => Boolean(n));
-  if (abilities.length > 0) parts.push(abilities.join(" · "));
-  parts.push(`${faction.commodities} commodities`);
-  const techs = faction.faction_tech
-    .map((id) => getTechData(id)?.name)
-    .filter((n): n is string => Boolean(n));
-  if (techs.length > 0) parts.push(techs.join(" · "));
-  const notes = faction.promissory_notes
-    .map((id) => getPromissoryNoteData(id, {})?.displayName)
-    .filter((n): n is string => Boolean(n));
-  if (notes.length > 0) parts.push(notes.join(" · "));
-  return parts.join(" · ");
+  return [
+    ...faction.abilities.map((id) => getAbility(id)?.name).filter(Boolean),
+    `${faction.commodities}\u00a0commodities`,
+  ].join(" · ");
 }
 
 /** The seat facts the board needs (a `LobbySeat` satisfies this). */

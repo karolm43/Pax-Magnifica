@@ -6,7 +6,8 @@
  * - `tabs` — centre tabs (Factions today; Milty adds Slices/Positions).
  *   The tab list is hidden while there is only one tab;
  * - `map` — fixed map preview on the right;
- * - `side` — settings/chat under the map.
+ * - `side` - invites and chat under the map;
+ * - `start` - the Start button with its reason, last in the right column, never hidden.
  * Keyboard and ARIA come from the DS Tabs. Visual design is T-0528; this
  * file owns only the grid.
  */
@@ -26,12 +27,14 @@ export function DraftTable({
   tabs,
   map,
   side,
+  start,
 }: {
   orderStrip?: ReactNode;
   seats: ReactNode;
   tabs: DraftTableTab[];
   map: ReactNode;
   side: ReactNode;
+  start?: ReactNode;
 }) {
   const [activeTab, setActiveTab] = useState<string | null>(tabs[0]?.id ?? null);
 
@@ -81,6 +84,12 @@ export function DraftTable({
       <div className={styles.side} data-slot="side">
         {side}
       </div>
+
+      {start ? (
+        <div className={styles.start} data-slot="start">
+          {start}
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -19,10 +19,9 @@
 
 .subHeading {
   margin: 0 0 6px;
-  font-size: 0.8rem;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: rgb(246 234 208 / 0.75);
+  font-size: var(--ds-fz-sm);
+  font-weight: 600;
+  color: var(--ds-ink-hi);
 }
 
 .homeBlock {
@@ -117,9 +116,9 @@
   align-items: center;
   gap: 12px;
   padding: 10px 12px 10px 10px;
-  border: 1px solid rgb(246 234 208 / 0.16);
-  border-radius: 10px;
-  background: rgb(0 0 0 / 0.35);
+  border: 1px solid var(--ds-h14);
+  border-radius: var(--ds-radius-lg);
+  background: var(--ds-ground-2);
 }
 
 /* A lone home planet uses the column: the whole strip (card art, steppers, text) is drawn
@@ -133,8 +132,13 @@
   zoom: 1.8;
 }
 
+/* Two or three planets on a tall screen: larger strips, so the column is not half empty. */
+:where(:global(html[data-lh-min-1200])) .homeMain:not(.homeMainSingle) .homePlanet {
+  zoom: 1.2;
+}
+
 /* With the starting-tech chooser above it the column is already full: normal size. */
-.techChooser ~ .homeMainSingle .homePlanet {
+.techChooser ~ .homeMain .homePlanet {
   zoom: 1;
 }
 
@@ -174,7 +178,7 @@
 
 .unitLimit {
   font-size: var(--text-data);
-  color: rgb(246 234 208 / 0.55);
+  color: var(--ds-ink-lo);
 }
 
 .stepButton {
@@ -220,9 +224,9 @@
   min-height: 34px;
   box-sizing: border-box;
   padding: 3px 12px 3px 6px;
-  border: 1px solid rgb(246 234 208 / 0.16);
-  border-radius: 999px;
-  background: rgb(0 0 0 / 0.35);
+  border: 1px solid var(--ds-h14);
+  border-radius: var(--ds-radius-pill);
+  background: var(--ds-ground-2);
   font-size: 0.85rem;
 }
 
@@ -241,7 +245,7 @@
   min-height: calc(2 * 1.4 * 0.85rem);
   font-size: 0.85rem;
   line-height: 1.4;
-  color: #ffb38a;
+  color: var(--ds-orange-3);
 }
 
 .validation,

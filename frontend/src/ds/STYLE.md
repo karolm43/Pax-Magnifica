@@ -97,6 +97,14 @@ not window backgrounds. Blue in the controls means keyboard focus, not selection
   “Battle waiting”. Keep the tray in its own row clear of actions. Restoring swaps windows;
   it never resolves one.
 
+## Before the game
+
+- `PageFrame` with `scene` is the frame of every step into a game (Play, lobby creator, Milty preview, online tables): full-width bar,
+  sentence-case title, brighter artwork. Without it, it stays the reading page (rules, codex, news).
+- Panels there: `--ds-deck` at 88%, `--ds-h14` line, `--ds-radius-lg`, no blur; the room's columns run to the edge and have no
+  radius. The large step forward is 52 px high. Section titles are Slider in `--ds-cta`.
+- A chosen option is a gold wash with `--ds-cta-hi` text; the solid gold plate stays for the one step forward.
+
 ## Edge ownership
 
 Use measured tracks separated by `--ds-hud-gap`. Layers come only from `zIndexVariables.css`.

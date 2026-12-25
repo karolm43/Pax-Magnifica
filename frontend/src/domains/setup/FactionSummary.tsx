@@ -19,7 +19,11 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Button, Stack, Text } from "@/ds";
-import { IconArrowLeft, IconCards, IconChevronRight } from "@tabler/icons-react";
+import {
+  IconArrowLeft,
+  IconCards,
+  IconChevronRight,
+} from "@tabler/icons-react";
 import { type FactionInfo, useFaction } from "@/api/useNewGame";
 import { SmoothPopover } from "@/shared/ui/SmoothPopover";
 import { Ability } from "@/domains/player/components/Ability";
@@ -56,7 +60,10 @@ import {
 } from "@/entities/lookup/variantData";
 import { PaxCardMark } from "@/shared/ui/PaxCardMark";
 import { useDisclosure } from "@/hooks/useDisclosure";
-import { deferredStartingTechNotice, hasDeferredStartingTech } from "./deferredTech";
+import {
+  deferredStartingTechNotice,
+  hasDeferredStartingTech,
+} from "./deferredTech";
 import { breakthroughComponents } from "./breakthroughComponents";
 import {
   type FactionComponent,
@@ -135,15 +142,24 @@ function resolveFleetUnitId(
 ): string {
   const candidates = factionUnitIds
     .map((id) => catalog.getUnit(id))
-    .filter((u) => u !== undefined && u.faction !== undefined && u.baseType === baseType);
+    .filter(
+      (u) =>
+        u !== undefined && u.faction !== undefined && u.baseType === baseType,
+    );
   if (candidates.length === 0) return baseType;
   const base = candidates.find((u) => !u!.upgradesFromUnitId);
   return (base ?? candidates[0])!.id;
 }
 
 /** Pełna nazwa typu jednostki po `base_type` — wariant frakcyjny, jeśli istnieje. */
-function unitTypeName(baseType: string, factionUnitIds: string[], catalog: FactionCatalog): string {
-  const data = catalog.getUnit(resolveFleetUnitId(baseType, factionUnitIds, catalog));
+function unitTypeName(
+  baseType: string,
+  factionUnitIds: string[],
+  catalog: FactionCatalog,
+): string {
+  const data = catalog.getUnit(
+    resolveFleetUnitId(baseType, factionUnitIds, catalog),
+  );
   return data ? cleanUnitName(data.name) : baseType;
 }
 
@@ -159,6 +175,33 @@ function Section({
     <div className={styles.section}>
       <Text className={styles.sectionTitle}>{title}</Text>
       <div className={styles.sectionBody}>{children}</div>
+    </div>
+  );
+}
+
+/** An ability in one paragraph: what always holds, then "timing: effect". */
+function abilityText(ability: AbilityData | undefined): string {
+  return [
+    ability?.permanentEffect,
+    [ability?.window, ability?.windowEffect].filter(Boolean).join(" "),
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+/** A chip with its rules text beside it (`withTexts`); the chip still opens the full card. */
+function Fact({
+  text,
+  children,
+}: {
+  text?: string | null | false;
+  children: React.ReactNode;
+}) {
+  if (!text) return children;
+  return (
+    <div className={styles.fact}>
+      {children}
+      <p className={styles.factText}>{text}</p>
     </div>
   );
 }
@@ -187,7 +230,9 @@ function PaxTagged({
   return (
     <span
       className={styles.paxTagged}
-      {...(isDetailCategory(category) ? { "data-detail": `${category}:${id}` } : {})}
+      {...(isDetailCategory(category)
+        ? { "data-detail": `${category}:${id}` }
+        : {})}
     >
       {action ? (
         <Stack gap={4} align="center">
@@ -235,7 +280,11 @@ function FactionUnit({
   catalog = officialFactionCatalog,
   action,
   ...detail
-}: { unitId: string; catalog?: FactionCatalog; action?: React.ReactNode } & DetailControl) {
+}: {
+  unitId: string;
+  catalog?: FactionCatalog;
+  action?: React.ReactNode;
+} & DetailControl) {
   const disclosure = useDisclosure(false);
   const opened = detail.opened ?? disclosure.opened;
   const setOpened = detail.onOpenChange ?? disclosure.setOpened;
@@ -247,34 +296,34 @@ function FactionUnit({
 
   return (
     <PaxTagged category="units" id={unitId} action={action}>
-    <SmoothPopover
-      opened={opened}
-      onChange={setOpened}
-      closeOnClickOutside={!detail.keepOpen}
-    >
-      <SmoothPopover.Target>
-        <button
-          type="button"
-          className={styles.unitChip}
-          onClick={toggle}
-          title={label}
-        >
-          <span className={styles.unitSprite}>
-            <Unit
-              unitType={unitData.asyncId}
-              colorAlias={getColorAlias(undefined)}
-              faction={unitData.faction}
-              scaleSprite
-              showFactionTokens={false}
-            />
-          </span>
-          <span className={styles.unitName}>{label}</span>
-        </button>
-      </SmoothPopover.Target>
-      <SmoothPopover.Dropdown p={0}>
-        <UnitDetailsCard unitId={unitId} unit={unitData} />
-      </SmoothPopover.Dropdown>
-    </SmoothPopover>
+      <SmoothPopover
+        opened={opened}
+        onChange={setOpened}
+        closeOnClickOutside={!detail.keepOpen}
+      >
+        <SmoothPopover.Target>
+          <button
+            type="button"
+            className={styles.unitChip}
+            onClick={toggle}
+            title={label}
+          >
+            <span className={styles.unitSprite}>
+              <Unit
+                unitType={unitData.asyncId}
+                colorAlias={getColorAlias(undefined)}
+                faction={unitData.faction}
+                scaleSprite
+                showFactionTokens={false}
+              />
+            </span>
+            <span className={styles.unitName}>{label}</span>
+          </button>
+        </SmoothPopover.Target>
+        <SmoothPopover.Dropdown p={0}>
+          <UnitDetailsCard unitId={unitId} unit={unitData} />
+        </SmoothPopover.Dropdown>
+      </SmoothPopover>
     </PaxTagged>
   );
 }
@@ -317,7 +366,10 @@ function ComponentIcon({ icon }: { icon: FactionComponent["icon"] }) {
   }
   if (typeof icon === "object") {
     return (
-      <span className={`${styles.componentIcon} ${styles.componentGlyph}`} aria-hidden>
+      <span
+        className={`${styles.componentIcon} ${styles.componentGlyph}`}
+        aria-hidden
+      >
         {icon.glyph}
       </span>
     );
@@ -473,6 +525,11 @@ export interface FactionSummaryProps {
    */
   hideLeaders?: boolean;
   /**
+   * Print the rules text beside each ability, technology, breakthrough and note, and leave out
+   * the name: the full-screen preview (T-0882) has the room and shows the name itself.
+   */
+  withTexts?: boolean;
+  /**
    * Component lookup resolver. Absent = the official lookups (every existing
    * caller); the DS Codex passes a catalog that also resolves DS ids.
    */
@@ -493,6 +550,7 @@ export function FactionSummary({
   keepDetailsOpen = false,
   componentAction,
   hideLeaders = false,
+  withTexts = false,
   catalog = officialFactionCatalog,
 }: FactionSummaryProps) {
   // Id frakcji pochodnej aktualnie oglądanej (np. "obsidian") albo null.
@@ -507,13 +565,17 @@ export function FactionSummary({
   // effect below would otherwise fire on every render and loop through `Step_Faction`).
   const factionVariants = variantData().entries.factions;
   const shownFaction = useMemo(
-    () => (faction ? withVariant("factions", faction.id, faction) ?? faction : null),
+    () =>
+      faction
+        ? (withVariant("factions", faction.id, faction) ?? faction)
+        : null,
     [faction, factionVariants],
   );
   const shownDerived = useMemo(
     () =>
       derived.data
-        ? withVariant("factions", derived.data.id, derived.data) ?? derived.data
+        ? (withVariant("factions", derived.data.id, derived.data) ??
+          derived.data)
         : null,
     [derived.data, factionVariants],
   );
@@ -554,9 +616,7 @@ export function FactionSummary({
           Back to {shownFaction?.name ?? faction.name}
         </Button>
         {derived.isLoading && <Text c="dimmed">Loading…</Text>}
-        {derived.isError && (
-          <Text c="red">Failed to load faction data.</Text>
-        )}
+        {derived.isError && <Text c="red">Failed to load faction data.</Text>}
         {shownDerived && (
           <SummaryBody
             faction={shownDerived}
@@ -564,6 +624,7 @@ export function FactionSummary({
             keepDetailsOpen={keepDetailsOpen}
             componentAction={componentAction}
             hideLeaders={hideLeaders}
+            withTexts={withTexts}
             catalog={catalog}
           />
         )}
@@ -584,6 +645,7 @@ export function FactionSummary({
         keepDetailsOpen={keepDetailsOpen}
         componentAction={componentAction}
         hideLeaders={hideLeaders}
+        withTexts={withTexts}
         catalog={catalog}
       />
       {footer && <div className={styles.footer}>{footer}</div>}
@@ -601,6 +663,7 @@ function SummaryBody({
   keepDetailsOpen = false,
   componentAction,
   hideLeaders = false,
+  withTexts = false,
   catalog = officialFactionCatalog,
 }: {
   faction: FactionInfo;
@@ -611,6 +674,7 @@ function SummaryBody({
   keepDetailsOpen?: boolean;
   componentAction?: FactionSummaryProps["componentAction"];
   hideLeaders?: boolean;
+  withTexts?: boolean;
   catalog?: FactionCatalog;
 }) {
   // The component detail the library keeps open across a content-set change, keyed by the
@@ -627,8 +691,7 @@ function SummaryBody({
   ): DetailControl => {
     if (!keepDetailsOpen) return {};
     return {
-      opened:
-        openDetail?.category === category && openDetail.id === id,
+      opened: openDetail?.category === category && openDetail.id === id,
       onOpenChange: (open) =>
         setOpenDetail((current) => {
           if (!open) {
@@ -717,16 +780,20 @@ function SummaryBody({
     <>
       {/* Prosty nagłówek: lokalna ikona frakcji + nazwa + złożoność + akcje. */}
       <div className={`${styles.header} ${styles.fadeIn}`} key={faction.id}>
-        <img
-          src={getFactionImage(faction.id)}
-          alt=""
-          className={styles.headerIcon}
-          onError={(e) => {
-            e.currentTarget.style.visibility = "hidden";
-          }}
-        />
+        {!withTexts && (
+          <img
+            src={getFactionImage(faction.id)}
+            alt=""
+            className={styles.headerIcon}
+            onError={(e) => {
+              e.currentTarget.style.visibility = "hidden";
+            }}
+          />
+        )}
         <div className={styles.headerText}>
-          <Text className={styles.factionName}>{faction.name}</Text>
+          {!withTexts && (
+            <Text className={styles.factionName}>{faction.name}</Text>
+          )}
           {faction.complexity && (
             <Text className={styles.complexity}>
               Complexity: {faction.complexity}
@@ -775,7 +842,11 @@ function SummaryBody({
       )}
 
       {/* `key` odtwarza kaskadowe pojawianie się sekcji przy każdej zmianie frakcji. */}
-      <Stack gap="md" className={styles.sections} key={`sections-${faction.id}`}>
+      <Stack
+        gap="md"
+        className={`${styles.sections} ${withTexts ? styles.sectionsWide : ""}`}
+        key={`sections-${faction.id}`}
+      >
         {missingDetail && (
           <div className={styles.missingDetail} role="status">
             <Text className={styles.missingDetailName}>
@@ -788,18 +859,22 @@ function SummaryBody({
           <Section title="Faction abilities">
             <div className={styles.chipRow}>
               {faction.abilities.map((id) => (
-                <PaxTagged
+                <Fact
                   key={id}
-                  category="abilities"
-                  id={id}
-                  action={componentAction?.("abilities", id)}
+                  text={withTexts && abilityText(catalog.getAbility(id))}
                 >
-                  <Ability
+                  <PaxTagged
+                    category="abilities"
                     id={id}
-                    ability={catalog.getAbility(id)}
-                    {...detailControl("abilities", id)}
-                  />
-                </PaxTagged>
+                    action={componentAction?.("abilities", id)}
+                  >
+                    <Ability
+                      id={id}
+                      ability={catalog.getAbility(id)}
+                      {...detailControl("abilities", id)}
+                    />
+                  </PaxTagged>
+                </Fact>
               ))}
             </div>
           </Section>
@@ -808,17 +883,22 @@ function SummaryBody({
         {faction.breakthrough && breakthroughData && (
           <Section title="Breakthrough">
             <div className={styles.chipRow}>
-              <PaxTagged
-                category="breakthroughs"
-                id={faction.breakthrough}
-                action={componentAction?.("breakthroughs", faction.breakthrough)}
-              >
-                <Breakthrough
-                  breakthroughId={faction.breakthrough}
-                  breakthrough={breakthroughData}
-                  unlocked
-                />
-              </PaxTagged>
+              <Fact text={withTexts && breakthroughData.text}>
+                <PaxTagged
+                  category="breakthroughs"
+                  id={faction.breakthrough}
+                  action={componentAction?.(
+                    "breakthroughs",
+                    faction.breakthrough,
+                  )}
+                >
+                  <Breakthrough
+                    breakthroughId={faction.breakthrough}
+                    breakthrough={breakthroughData}
+                    unlocked
+                  />
+                </PaxTagged>
+              </Fact>
             </div>
           </Section>
         )}
@@ -835,7 +915,10 @@ function SummaryBody({
                 </div>
               )}
               {btComponents.planetIds.length > 0 && (
-                <PlanetList planetIds={btComponents.planetIds} catalog={catalog} />
+                <PlanetList
+                  planetIds={btComponents.planetIds}
+                  catalog={catalog}
+                />
               )}
             </Section>
           )}
@@ -844,19 +927,20 @@ function SummaryBody({
           <Section title="Faction technologies">
             <div className={styles.chipRow}>
               {faction.faction_tech.map((id) => (
-                <PaxTagged
-                  key={id}
-                  category="technologies"
-                  id={id}
-                  action={componentAction?.("technologies", id)}
-                >
-                  <Tech
-                    techId={id}
-                    tech={catalog.getTech(id)}
-                    unresearched
-                    {...detailControl("technologies", id)}
-                  />
-                </PaxTagged>
+                <Fact key={id} text={withTexts && catalog.getTech(id)?.text}>
+                  <PaxTagged
+                    category="technologies"
+                    id={id}
+                    action={componentAction?.("technologies", id)}
+                  >
+                    <Tech
+                      techId={id}
+                      tech={catalog.getTech(id)}
+                      unresearched
+                      {...detailControl("technologies", id)}
+                    />
+                  </PaxTagged>
+                </Fact>
               ))}
             </div>
           </Section>
@@ -899,9 +983,7 @@ function SummaryBody({
               {orderedLeaders.map((id) => {
                 const data = catalog.getLeader(id);
                 const type = (data?.type ?? "agent") as
-                  | "agent"
-                  | "commander"
-                  | "hero";
+                  "agent" | "commander" | "hero";
                 return (
                   <PaxTagged
                     key={id}
@@ -932,17 +1014,26 @@ function SummaryBody({
           <Section title="Faction promissory note">
             <div className={styles.chipRow}>
               {faction.promissory_notes.map((id) => (
-                <PaxTagged
+                <Fact
                   key={id}
-                  category="promissory_notes"
-                  id={id}
-                  action={componentAction?.("promissory_notes", id)}
+                  text={
+                    withTexts &&
+                    catalog
+                      .getPromissoryNote(id)
+                      ?.text?.replaceAll("<color>", faction.name)
+                  }
                 >
-                  <PromissoryNote
-                    promissoryNoteId={id}
-                    promissoryNote={catalog.getPromissoryNote(id)}
-                  />
-                </PaxTagged>
+                  <PaxTagged
+                    category="promissory_notes"
+                    id={id}
+                    action={componentAction?.("promissory_notes", id)}
+                  >
+                    <PromissoryNote
+                      promissoryNoteId={id}
+                      promissoryNote={catalog.getPromissoryNote(id)}
+                    />
+                  </PaxTagged>
+                </Fact>
               ))}
             </div>
           </Section>
@@ -970,8 +1061,8 @@ function SummaryBody({
                 <dd>
                   <Stack gap={6}>
                     <Text size="sm" c="dimmed">
-                      Chooses {faction.starting_tech_amount} of these technologies at the start
-                      of the game.
+                      Chooses {faction.starting_tech_amount} of these
+                      technologies at the start of the game.
                     </Text>
                     <div className={styles.startChips}>
                       {faction.starting_tech_options.map((id) => (
@@ -997,7 +1088,10 @@ function SummaryBody({
               <div className={styles.startRowFull}>
                 <dt>Planets</dt>
                 <dd>
-                  <PlanetList planetIds={faction.home_planets} catalog={catalog} />
+                  <PlanetList
+                    planetIds={faction.home_planets}
+                    catalog={catalog}
+                  />
                 </dd>
               </div>
             )}

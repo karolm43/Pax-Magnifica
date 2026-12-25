@@ -1,0 +1,43 @@
+/* The room's settings in one line (T-0882). Facts wrap as whole pairs, never inside a value. */
+
+.strip {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-lg);
+  padding: 7px var(--ds-space-lg);
+  border-bottom: 1px solid var(--ds-h14);
+  background: color-mix(in srgb, var(--ds-deck) 78%, transparent);
+}
+
+.facts {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px clamp(16px, calc(1.6vw / var(--ui-scale)), 40px);
+  margin: 0;
+}
+
+.hint {
+  flex: 0 1 330px;
+  margin: 0;
+  font-size: var(--text-meta);
+  line-height: var(--lh-xs);
+  color: var(--ds-ink-lo);
+}
+
+.fact dt {
+  font-size: var(--text-meta);
+  line-height: var(--lh-xs);
+  color: var(--ds-ink-lo);
+}
+
+.fact dd {
+  margin: 0;
+  font-size: var(--ds-fz-sm);
+  font-weight: 600;
+  line-height: var(--lh-xs);
+  white-space: nowrap;
+  color: var(--ds-ink-hi);
+}

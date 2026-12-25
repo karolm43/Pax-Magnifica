@@ -1,30 +1,24 @@
 /*
- * Lobby room shell (T-0474; draft table T-0527): the grid itself lives in
- * DraftTable.module.css; this file owns the top bar, the seats column
- * contents (seat list + Start), the map hint and the under-1100 px tab
- * fallback (Board / Seats / Map / Settings / Chat, hiding the other
- * DraftTable slots by `data-slot`). Same visual language as the old
- * setup scenes (main-menu backdrop, glass panels, the orange→gold start
- * button) on DS tokens. No window covers the top bar: the room itself
- * owns the screen under it.
+ * Lobby room shell (T-0474; draft table T-0527; look T-0882): the city at dusk behind the
+ * table. The grid lives in DraftTable.module.css; this file owns the stage, the top bar, the
+ * contents of the seats column, the Start zone and the under-1100 px tabs.
  */
 
 .stage {
+  /* The room's artwork: this is the only place that names it. */
+  --room-art: url("/static/extra/lobby.jpeg");
   position: relative;
   width: 100%;
   height: calc(100dvh / var(--ui-scale));
-  overflow: hidden;
+  /* `clip`, not `hidden`: nothing may scroll the room itself, a focus jump included. */
+  overflow: clip;
   display: flex;
   flex-direction: column;
   background:
-    radial-gradient(
-      ellipse 120% 80% at 50% -10%,
-      rgb(var(--ds-cta-rgb) / 0.08),
-      transparent 60%
-    ),
-    linear-gradient(rgb(0 0 0 / 0.62), rgb(0 0 0 / 0.72)),
-    url("/static/extra/main_menu.jpg") center / cover no-repeat,
+    linear-gradient(color-mix(in srgb, var(--ds-page) 38%, transparent), color-mix(in srgb, var(--ds-page) 74%, transparent)),
+    var(--room-art) center / cover no-repeat,
     var(--ds-page);
+  font-family: var(--ds-font-text);
   animation: stageIn 0.45s var(--ds-ease-standard) both;
 }
 
@@ -44,33 +38,30 @@
 .topBar {
   position: relative;
   z-index: var(--z-app-header);
+  flex: none;
+  min-height: var(--pg-header-h);
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: var(--ds-space-md);
-  flex-wrap: wrap;
-  padding: 8px var(--ds-space-lg);
-  background: color-mix(in oklab, var(--ds-ground) 70%, transparent);
-  backdrop-filter: blur(6px);
-  border-bottom: 1px solid var(--ds-h10);
+  padding: 4px var(--ds-space-lg);
+  background: color-mix(in srgb, var(--ds-deck) 92%, transparent);
+  border-bottom: 1px solid var(--ds-h14);
 }
 
 .backButton {
   flex-shrink: 0;
   min-height: 40px;
-  padding: 6px 12px;
-  border: 1px solid var(--ds-h14);
-  border-radius: var(--ds-radius-sm);
+  padding: 6px 0;
+  border: 0;
   background: transparent;
-  color: var(--ds-ink-lo);
+  color: var(--ds-ink);
   font-size: var(--ds-fz-sm);
   cursor: pointer;
 }
 
-.backButton:hover,
-.backButton:focus-visible {
+.backButton:hover {
   color: var(--ds-ink-hi);
-  border-color: var(--ds-h22);
-  outline: none;
 }
 
 .titleBlock {
@@ -79,38 +70,36 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
+  border-left: 1px solid var(--ds-h22);
+  padding-left: 12px;
 }
 
-.title {
+.title,
+.nameInput {
   margin: 0;
-  font-family: var(--ds-font-display);
-  font-size: clamp(1.1rem, calc(1.6vw / var(--ui-scale)), 1.5rem);
-  letter-spacing: 0.06em;
+  padding: 0 8px;
+  font: 700 var(--ds-h3) / 1.25 var(--ds-font-display);
+  letter-spacing: 0.04em;
   color: var(--ds-ink-hi);
 }
 
 .nameInput {
   width: 100%;
-  max-width: 420px;
-  padding: 4px 8px;
+  max-width: 460px;
   border: 1px solid transparent;
   border-radius: var(--ds-radius-sm);
   background: transparent;
-  color: var(--ds-ink-hi);
-  font-family: var(--ds-font-display);
-  font-size: clamp(1.1rem, calc(1.6vw / var(--ui-scale)), 1.5rem);
-  letter-spacing: 0.06em;
 }
 
 .nameInput:hover,
 .nameInput:focus-visible {
   border-color: var(--ds-h22);
   background: var(--ds-socket);
-  outline: none;
 }
 
 .subtitle {
-  font-size: var(--ds-fz-xs);
+  padding-left: 9px;
+  font-size: var(--text-meta);
   color: var(--ds-ink);
 }
 
@@ -123,10 +112,10 @@
 }
 
 .visibilityItem {
-  min-height: 38px;
-  padding: 6px 14px;
+  min-height: var(--ds-btn-h-sm);
+  padding: 4px 14px;
   border: 0;
-  border-radius: calc(var(--ds-radius-md) - 2px);
+  border-radius: var(--ds-radius-xs);
   background: transparent;
   color: var(--ds-ink-lo);
   font-size: var(--ds-fz-sm);
@@ -140,52 +129,26 @@
 
 .visibilityItem:disabled {
   cursor: default;
-  opacity: 0.75;
 }
 
 .visibilityOn {
-  background: rgb(var(--ds-cta-rgb) / 0.2);
-  color: var(--ds-cta);
-}
-
-.topAction {
-  min-height: 42px;
-  padding: 8px 14px;
-  border: 1px solid var(--ds-h14);
-  border-radius: var(--ds-radius-sm);
-  background: transparent;
-  color: var(--ds-ink);
-  font-size: var(--ds-fz-sm);
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.topAction:hover:not(:disabled) {
-  color: var(--ds-ink-hi);
-  border-color: rgb(var(--ds-cta-rgb) / 0.7);
-}
-
-.topAction:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
+  background: var(--ds-select-wash);
+  color: var(--ds-cta-hi);
 }
 
 .backButton:focus-visible,
-.topAction:focus-visible,
+.nameInput:focus-visible,
 .visibilityItem:focus-visible,
-.tab:focus-visible,
-.startButton:focus-visible {
-  outline: 2px solid var(--ds-accent);
-  outline-offset: 2px;
+.tab:focus-visible {
+  outline: var(--ds-focus-ring);
+  outline-offset: var(--ds-focus-gap);
 }
 
-/* ── Tabs (narrow screens only) ──────────────────────────────────────── */
+/* ── Table wrapper + seats column ────────────────────────────────────── */
 
 .tabs {
   display: none;
 }
-
-/* ── Draft table wrapper + seats column ──────────────────────────────── */
 
 .columns {
   flex: 1;
@@ -201,120 +164,72 @@
   min-height: 0;
 }
 
-.mapHint {
-  margin: 0;
-  font-size: var(--text-title);
-  line-height: var(--lh-sm);
-  color: var(--ds-ink-hi);
-  text-wrap: balance;
-  text-align: center;
-}
-
-/* Settings/chat under the map: the tab list stays put, the active panel
-   owns the scroll (side area height is whatever the map row leaves). */
-.sideTabs {
-  flex: 1;
-  min-height: 0;
-}
-
-.settingsPanel {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding-top: var(--ds-space-sm);
-  padding-right: 4px;
-}
-
-.chatPanel {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.columnTitle {
-  margin: 0;
-  flex: none;
-  font-family: var(--ds-font-display);
-  font-size: var(--ds-fz-md);
-  letter-spacing: 0.05em;
-  color: var(--ds-ink-hi);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* The one seat-column scroll (the column itself no longer scrolls):
-   compact rows fit the screen, Start stays pinned below. */
 .seatList {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  overscroll-behavior: contain;
+  /* Room for the gold edge of the selected banner. */
+  padding: 1px;
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding-right: 2px;
+}
+
+.mapHint {
+  margin: 0;
+  font-size: var(--ds-fz-sm);
+  line-height: var(--lh-xs);
+  color: var(--ds-ink);
+  text-wrap: balance;
+  text-align: center;
+}
+
+.chat {
+  flex: 1;
+  min-height: 0;
 }
 
 /* ── Start zone ──────────────────────────────────────────────────────── */
 
 .startZone {
-  flex: none;
   display: flex;
   flex-direction: column;
-  align-items: center;
   gap: var(--ds-space-xs);
-  padding-top: var(--ds-space-sm);
-  border-top: 1px solid var(--ds-h10);
 }
 
 .startButton {
   width: 100%;
-}
-
-.startArrow {
-  font-size: 1.1em;
-  line-height: 1;
+  min-height: 52px;
+  font-size: var(--ds-fz-lg);
 }
 
 .blockers {
   margin: 0;
-  font-size: var(--ds-fz-xs);
-  line-height: 1.35;
-  color: var(--ds-cta-hi);
-  text-align: center;
-}
-
-/* Start blockers, one sentence per line (attempt 2). */
-.blockerList {
-  margin: 0;
   padding: 0;
   list-style: none;
-  font-size: var(--ds-fz-xs);
-  line-height: 1.35;
-  color: rgb(252 214 150);
+  font-size: var(--ds-fz-sm);
+  line-height: var(--lh-sm);
+  color: var(--ds-ink-hi);
   text-align: center;
 }
 
-.blockerList li + li {
-  margin-top: 2px;
+ul.blockers {
+  color: var(--ds-cta-hi);
 }
 
 .error {
   margin: 0;
   font-size: var(--ds-fz-sm);
-  color: #ff8a8a;
+  color: var(--ds-red-4);
   text-align: center;
 }
 
-/* ── Spectator ───────────────────────────────────────────────────────── */
+/* ── Waiting notes: spectator, Milty before the draft is accepted ─────── */
 
 .spectatorNote {
   margin: auto;
-  max-width: 520px;
-  padding: var(--ds-space-xl);
+  max-width: 760px;
+  padding: var(--ds-space-md);
   text-align: center;
 }
 
@@ -331,30 +246,11 @@
   line-height: 1.5;
 }
 
-/* Short screens: trim the column chrome so the seat rows (rename input
-   always visible, T-0528 attempt 2) still fit without scrolling. */
-:where(:global(html[data-lw-max-1500])) .topBar {
-  padding-top: 6px;
-  padding-bottom: 6px;
-}
-
-:where(:global(html[data-lw-max-1500])) .seatsInner {
-  gap: 6px;
-}
-
-:where(:global(html[data-lw-max-1500])) .seatList {
-  gap: 4px;
-}
-
-:where(:global(html[data-lw-max-1500])) .startZone {
-  padding-top: 8px;
-}
-
-:where(:global(html[data-lw-max-1500])) .startButton {
-  min-height: 40px;
-}
-
 /* ── Narrow: tabs instead of three columns ───────────────────────────── */
+
+:where(:global(html[data-lw-max-1100])) .topBar {
+  flex-wrap: wrap;
+}
 
 :where(:global(html[data-lw-max-1100])) .tabs {
   display: flex;
@@ -365,40 +261,26 @@
 :where(:global(html[data-lw-max-1100])) .tab {
   flex: 1;
   min-height: 44px;
-  padding: 8px 10px;
   border: 1px solid var(--ds-h14);
-  border-radius: var(--ds-radius-md) var(--ds-radius-md) 0 0;
   border-bottom: 0;
+  border-radius: var(--ds-radius-md) var(--ds-radius-md) 0 0;
   background: var(--ds-socket);
   color: var(--ds-ink-lo);
   font-size: var(--ds-fz-sm);
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
   cursor: pointer;
 }
 
 :where(:global(html[data-lw-max-1100])) .tab[aria-pressed="true"] {
-  background: color-mix(in oklab, var(--ds-ground) 72%, transparent);
+  background: var(--ds-deck);
   color: var(--ds-cta);
 }
 
-/* Show only the slot the narrow tab names (Board = centre/faction board). */
-:where(:global(html[data-lw-max-1100])) .columns[data-tab="board"] [data-slot="seats"],
-:where(:global(html[data-lw-max-1100])) .columns[data-tab="board"] [data-slot="map"],
-:where(:global(html[data-lw-max-1100])) .columns[data-tab="board"] [data-slot="side"],
-:where(:global(html[data-lw-max-1100])) .columns[data-tab="seats"] [data-slot="centre"],
-:where(:global(html[data-lw-max-1100])) .columns[data-tab="seats"] [data-slot="map"],
-:where(:global(html[data-lw-max-1100])) .columns[data-tab="seats"] [data-slot="side"],
-:where(:global(html[data-lw-max-1100])) .columns[data-tab="map"] [data-slot="seats"],
-:where(:global(html[data-lw-max-1100])) .columns[data-tab="map"] [data-slot="centre"],
-:where(:global(html[data-lw-max-1100])) .columns[data-tab="map"] [data-slot="side"],
-:where(:global(html[data-lw-max-1100])) .columns[data-tab="settings"] [data-slot="seats"],
-:where(:global(html[data-lw-max-1100])) .columns[data-tab="settings"] [data-slot="centre"],
-:where(:global(html[data-lw-max-1100])) .columns[data-tab="settings"] [data-slot="map"],
-:where(:global(html[data-lw-max-1100])) .columns[data-tab="chat"] [data-slot="seats"],
-:where(:global(html[data-lw-max-1100])) .columns[data-tab="chat"] [data-slot="centre"],
-:where(:global(html[data-lw-max-1100])) .columns[data-tab="chat"] [data-slot="map"] {
+/* Show only the slot the narrow tab names (Board = the centre). */
+:where(:global(html[data-lw-max-1100])) .columns[data-tab="board"] :is([data-slot="seats"], [data-slot="map"], [data-slot="side"]),
+:where(:global(html[data-lw-max-1100])) .columns[data-tab="seats"] :is([data-slot="centre"], [data-slot="map"], [data-slot="side"]),
+:where(:global(html[data-lw-max-1100])) .columns[data-tab="map"] :is([data-slot="seats"], [data-slot="centre"], [data-slot="side"]),
+:where(:global(html[data-lw-max-1100])) .columns[data-tab="chat"] :is([data-slot="seats"], [data-slot="centre"], [data-slot="map"]) {
   display: none;
 }
 
@@ -406,44 +288,4 @@
   .stage {
     animation: none;
   }
-}
-
-.stage {
-  background: var(--pg-scrim), url("/static/extra/main_menu.jpg") center / cover no-repeat var(--ds-page);
-  font-family: var(--ds-font-text);
-}
-.topBar {
-  min-height: var(--pg-header-h);
-  padding-block: 4px;
-  background: color-mix(in srgb, var(--ds-deck) 92%, transparent);
-  border-color: var(--ds-h14);
-}
-.backButton { border: 0; padding-inline: 0; color: var(--ds-ink); }
-.titleBlock { border-left: 1px solid var(--ds-h22); padding-left: 16px; }
-.nameInput, .title { font-size: var(--ds-h3); letter-spacing: 0.04em; }
-.nameInput { padding-block: 0; }
-.subtitle { padding-left: 8px; }
-.visibilityOn { background: rgb(var(--ds-select-rgb) / 0.18); color: var(--ds-cta-hi); }
-.sideTabs [role="tab"][data-active] { color: var(--ds-cta-hi); }
-.sideTabs [role="tab"][data-active]::after { background: var(--ds-select); }
-.columnTitle {
-  color: var(--ds-select);
-  font-size: var(--ds-fz-sm);
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  line-height: 32px;
-}
-.seatList { scrollbar-gutter: stable; }
-
-/* The shared preview is a portal, outside the room stage. */
-:global([role="dialog"]:has(button[aria-label="Previous faction"])) section > h2 {
-  font: 700 var(--ds-fz-sm)/1.4 var(--ds-font-display);
-  color: var(--ds-select);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-:global([role="dialog"]:has(button[aria-label="Previous faction"])) section > h2 + div > div > img + div > :first-child {
-  background: none;
-  color: var(--ds-ink-hi);
-  -webkit-text-fill-color: currentColor;
 }

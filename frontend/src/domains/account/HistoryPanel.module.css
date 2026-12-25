@@ -1,0 +1,57 @@
+/* Finished games in the online lobby: one row per game, the winner in gold (T-0882). */
+
+.history,
+.games {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-sm);
+}
+
+.title {
+  margin: 0;
+  font: 700 var(--ds-h4) / var(--lh-xs) var(--ds-font-display);
+  color: var(--ds-cta);
+}
+
+.games {
+  gap: 0;
+}
+
+.game {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) minmax(0, 2.4fr);
+  gap: var(--ds-space-lg);
+  padding: 12px 0;
+  border-top: 1px solid var(--ds-h14);
+}
+
+.name {
+  margin: 0 0 2px;
+  overflow-wrap: anywhere;
+  font: 700 var(--ds-h5) / 1.2 var(--ds-font-display);
+  color: var(--ds-ink-hi);
+}
+
+.when {
+  margin: 0;
+  font-size: var(--ds-fz-sm);
+  color: var(--ds-ink-lo);
+}
+
+.seats {
+  columns: 2 260px;
+  column-gap: var(--ds-space-lg);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--ds-fz-sm);
+}
+
+.seats li {
+  break-inside: avoid;
+  padding-block: 2px;
+}
+
+.seats strong {
+  color: var(--ds-cta-hi);
+}
