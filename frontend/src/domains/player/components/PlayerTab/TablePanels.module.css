@@ -1,4 +1,4 @@
-/* The cards in front of the faction sheet, on the same plates; they measure themselves against the mat. */
+/* The cards in front of the faction sheet, on plates of the same print; they measure themselves against the mat. */
 .table {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -24,9 +24,11 @@
   flex-direction: column;
   gap: 8px;
   min-width: 0;
-  padding: 10px 14px 14px;
-  border-radius: 10px;
-  background: var(--ds-rail);
+  padding: 12px 16px 16px;
+  --cut: 14px;
+  --line: linear-gradient(100deg, var(--fa-line), color-mix(in oklab, var(--fa) 45%, var(--void)) 34%, color-mix(in oklab, var(--fa) 45%, var(--void)));
+  --fill: linear-gradient(170deg, color-mix(in oklab, var(--void) 76%, var(--fa)), color-mix(in oklab, var(--void) 80%, var(--deep)) 46%);
+  composes: plate from "./board/Plate.module.css";
 }
 
 .cardRow > .piece {
@@ -125,7 +127,7 @@
 .recess {
   flex: 1 0 76px;
   border-radius: 6px;
-  background: color-mix(in srgb, var(--ds-black) 16%, transparent);
+  background: color-mix(in srgb, var(--ds-black) 34%, transparent);
 }
 
 .loadout {
@@ -183,7 +185,7 @@
 }
 
 .back[data-empty] {
-  background: color-mix(in srgb, var(--ds-black) 16%, transparent);
+  background: color-mix(in srgb, var(--ds-black) 34%, transparent);
   border-color: transparent;
   box-shadow: none;
 }

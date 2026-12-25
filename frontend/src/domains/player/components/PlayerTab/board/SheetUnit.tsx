@@ -89,7 +89,7 @@ function Silhouette({
 function LockedWarSun({ player, className }: { player: PlayerData; className?: string }) {
   const requirements = getTechData("ws")?.requirements ?? "";
   return (
-    <article className={cx(styles.box, styles.unavailable, className)} aria-label="War Sun">
+    <article className={cx(styles.box, styles.unavailable, className)} data-roomy aria-label="War Sun">
       <div className={styles.body}>
         <header className={styles.head}>
           <h4 className={styles.name}>War Sun</h4>
@@ -185,6 +185,7 @@ export function SheetUnit({ asyncId, player, variant = "unit", subtitle, tip, cl
       <article
         className={styles.box}
         data-variant={variant}
+        data-roomy={!unit.ability || undefined}
         data-upgraded={upgraded || undefined}
         aria-label={unit.name}
       >

@@ -1,5 +1,3 @@
-import { useEffect, useMemo, useState } from "react";
-import { portraitCandidates } from "@/domains/setup/FactionBackdrop";
 import { Ability } from "@/domains/player/components/Ability";
 import { getPlayerCardLayoutFields } from "@/domains/player/components/PlayerCardShared/getPlayerCardLayoutFields";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
@@ -9,6 +7,7 @@ import { FactionBriefingButton } from "@/domains/briefing/FactionBriefing";
 import { attribution, quoted } from "@/entities/lore/typography";
 import type { PlayerData } from "@/entities/data/types";
 import type { EmpireStats } from "../empireStats";
+import { BoardScene } from "./BoardScene";
 import { factionQuote, LoreButton } from "./LoreButton";
 import { dockProductionTip, unitProductionTip, type ProductionTip } from "./productionTips";
 import { RulesText } from "./RulesText";
@@ -16,8 +15,8 @@ import { SheetUnit } from "./SheetUnit";
 import styles from "./FactionSheet.module.css";
 
 /*
- * Center of the player zone: the faction sheet in a landscape cut. Name over the portrait on a
- * starfield, the flagship top-left, quote, abilities and commodities down the right edge, and the
+ * Center of the player zone: the faction sheet in a landscape cut. Name over the figure and its
+ * home planets (`BoardScene`), the flagship top-left, quote, abilities and commodities down the right edge, and the
  * unit grid in the printed order.
  */
 
@@ -33,26 +32,6 @@ const GRID_UNITS = [
   { asyncId: "gf", area: "gf" },
   { asyncId: "sd", area: "sd" },
 ];
-
-/** First portrait source that loads; the icon fallback is skipped (the emblem is already there). */
-function Portrait({ player }: { player: PlayerData }) {
-  const candidates = useMemo(
-    () => portraitCandidates({ id: player.faction, leaders: player.leaderIDs ?? [] }).slice(0, -1),
-    [player.faction, player.leaderIDs],
-  );
-  const [index, setIndex] = useState(0);
-  useEffect(() => setIndex(0), [candidates]);
-  if (index >= candidates.length) return null;
-  return (
-    <img
-      key={candidates[index]}
-      src={candidates[index]}
-      alt=""
-      className={styles.portrait}
-      onError={() => setIndex((i) => i + 1)}
-    />
-  );
-}
 
 function Abilities({ ids }: { ids: string[] }) {
   return (
@@ -104,12 +83,10 @@ export function FactionSheet({ player, empire }: { player: PlayerData; empire?: 
   return (
     <section className={styles.sheetFrame} aria-label={`${name} faction sheet`}>
       <div className={styles.sheet}>
-        <div className={styles.backdrop} aria-hidden="true">
-          <Portrait key={player.faction} player={player} />
-        </div>
+        <BoardScene faction={player.faction} leaders={player.leaderIDs} />
 
         <h2 className={styles.title}>
-          {player.faction ? <CircularFactionIcon faction={player.faction} size={40} /> : null}
+          {player.faction ? <CircularFactionIcon faction={player.faction} size={52} /> : null}
           {name}
         </h2>
 
