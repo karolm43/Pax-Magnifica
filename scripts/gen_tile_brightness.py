@@ -39,8 +39,8 @@ def _uncharted_image_names() -> set[str]:
     return names
 
 
-def metric(path: Path) -> float | None:
-    img = Image.open(path).convert("RGBA")
+def metric(image: Path | Image.Image) -> float | None:
+    img = (Image.open(image) if isinstance(image, Path) else image).convert("RGBA")
     if img.size != (345, 299):  # spiral/irregular tiles are not normalized
         return None
     arr = np.asarray(img).astype(float)
@@ -78,4 +78,5 @@ def main() -> None:
     print(f"tiles={len(vals)} target={target:.1f} p5={p5:.1f} p95={p95:.1f}")
 
 
-main()
+if __name__ == "__main__":
+    main()

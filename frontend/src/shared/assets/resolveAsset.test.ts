@@ -11,7 +11,7 @@
 
 import { describe, it, expect } from "vitest";
 import fc from "fast-check";
-import { assetUrl, sheetUrl, PLACEHOLDER_URL } from "./resolveAsset";
+import { assetUrl, fallbackAsset, hasAsset, sheetUrl, PLACEHOLDER_URL } from "./resolveAsset";
 
 /** Sprawdza niezmiennik „wynik jest lokalny" dla pojedynczego wyniku. */
 function assertLocal(result: string): void {
@@ -86,6 +86,30 @@ describe("Resolver_Zasobów — Property 17: wyłącznie ścieżki lokalne", () 
       ),
       { numRuns: 100 },
     );
+  });
+
+  it("hasAsset checks the exact manifest key", () => {
+    expect(hasAsset("/tiles_hd/map/01_Jord.webp")).toBe(true);
+    expect(hasAsset("tiles/01_Jord.png")).toBe(true);
+    expect(hasAsset("/tiles_hd/map/not_a_tile.webp")).toBe(false);
+  });
+
+  it("fallbackAsset swaps once, then stops", () => {
+    const element = {
+      value: "/static/hd.png",
+      getAttribute(name: string) {
+        return name === "src" ? this.value : null;
+      },
+      setAttribute(_name: string, value: string) {
+        this.value = value;
+      },
+    };
+    const fallbackUrlFor = (src: string | null) =>
+      src === "/static/hd.png" ? "/static/original.png" : null;
+    expect(fallbackAsset(element, "src", fallbackUrlFor)).toBe(true);
+    expect(element.value).toBe("/static/original.png");
+    expect(fallbackAsset(element, "src", fallbackUrlFor)).toBe(false);
+    expect(element.value).toBe("/static/original.png");
   });
 
   it("pusta ścieżka zwraca PLACEHOLDER_URL", () => {

@@ -2,7 +2,7 @@ import type { CSSProperties } from "react";
 import { getTileById } from "@/entities/lookup/systems";
 import { getPlanetLocalPosition } from "@/entities/lookup/planets";
 import { SPIRAL_TILE_OUTLINES } from "@/entities/geometry/tileOutlines.generated";
-import { assetUrl } from "@/shared/assets/resolveAsset";
+import { tileArtUrl } from "@/shared/assets/tileArt";
 import type { Planet, Point } from "@/entities/data/types";
 import measuredRadius from "@/entities/data/planetArtRadius.json";
 import planetShapes from "@/entities/data/planetOutlines.json";
@@ -64,7 +64,7 @@ export function getPlanetTileArt(planet: Planet): PlanetArt | null {
   const center = getPlanetLocalPosition(planet);
   if (!tile || !center) return null;
   const size = tileArtSize(planet.tileId);
-  const src = assetUrl(`/tiles/${tile.imagePath}`);
+  const src = tileArtUrl(tile.imagePath, "planet");
   const outline = OUTLINES[planet.id]?.points.map(([x, y]) => ({ x, y }));
   if (outline) return { src, outline, ...frameOf(outline), ...size };
   const circle = CIRCLES[planet.id];

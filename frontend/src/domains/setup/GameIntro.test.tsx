@@ -133,7 +133,7 @@ describe("GameIntro spotlight schedule", () => {
     expect(within(first).getByText("Human")).toBeInTheDocument();
     const globe = within(first).getByRole("img", { name: "Creuss" });
     const globeImg = globe.querySelector("img");
-    expect(globeImg).toHaveAttribute("src", "/static/tiles/51_Creuss.png");
+    expect(globeImg).toHaveAttribute("src", "/static/tiles_hd/planet/51_Creuss.webp");
     // Cropped into the globe circle from the tile, not the whole hex.
     expect(globe).toHaveStyle({ width: "152px", height: "152px" });
     expect(globeImg).toHaveStyle({
@@ -274,6 +274,10 @@ describe("GameIntro spotlight schedule", () => {
     fireEvent.error(
       within(region).getByRole("img", { name: "Ragh" }).querySelector("img")!,
     );
+    // First error falls back to the original tile; the second drops the planet.
+    const ragh = within(region).getByRole("img", { name: "Ragh" }).querySelector("img")!;
+    expect(ragh).toHaveAttribute("src", "/static/tiles/11_LisisII.png");
+    fireEvent.error(ragh);
     expect(within(region).queryByRole("img", { name: "Ragh" })).not.toBeInTheDocument();
     expect(within(region).getByRole("img", { name: "Lisis II" })).toBeInTheDocument();
   });

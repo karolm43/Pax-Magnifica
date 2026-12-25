@@ -187,7 +187,7 @@ describe("introDossier homePlanetArt", () => {
     expect(planets).toHaveLength(1);
     expect(planets[0].id).toBe("creuss");
     expect(planets[0].name).toBe("Creuss");
-    expect(planets[0].art.src).toBe("/static/tiles/51_Creuss.png");
+    expect(planets[0].art.src).toBe("/static/tiles_hd/planet/51_Creuss.webp");
     expect(planets[0].art.center).toEqual({ x: 206, y: 161 });
   });
 

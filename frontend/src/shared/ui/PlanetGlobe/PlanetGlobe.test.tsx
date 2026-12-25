@@ -31,10 +31,16 @@ describe("PlanetGlobe", () => {
     expect(clips[0]).toContain("polygon(33.3px 21.6px,");
   });
 
-  it("reports a missing picture to its owner", () => {
+  it("falls back once to the original tile, then reports a missing picture to its owner", () => {
     const onError = vi.fn();
-    render(<PlanetGlobe art={artOf("ragh")} globeR={76} label="Ragh" onError={onError} />);
-    fireEvent.error(screen.getByRole("img", { name: "Ragh" }).querySelector("img")!);
+    const art = artOf("ragh");
+    render(<PlanetGlobe art={art} globeR={76} label="Ragh" onError={onError} />);
+    const img = screen.getByRole("img", { name: "Ragh" }).querySelector("img")!;
+    fireEvent.error(img);
+    expect(img).toHaveAttribute("src", "/static/tiles/11_LisisII.png");
+    expect(onError).not.toHaveBeenCalled();
+    fireEvent.error(img);
+    expect(img).toHaveAttribute("src", "/static/tiles/11_LisisII.png");
     expect(onError).toHaveBeenCalledTimes(1);
   });
 });
