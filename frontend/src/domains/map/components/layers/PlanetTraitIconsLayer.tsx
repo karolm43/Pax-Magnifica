@@ -6,6 +6,7 @@ import type { Tile } from "@/entities/game/types";
 import { getAttachmentData } from "@/entities/lookup/attachments";
 import { getFactionImage } from "@/entities/lookup/factions";
 import { getPlanetTraitIconSrc, mergePlanetTraits } from "@/entities/game/planetTraits";
+import { onTokenArtError } from "@/shared/assets/tokenArt";
 
 type Props = {
   systemId: string;
@@ -78,6 +79,7 @@ export function PlanetTraitIconsLayer({ systemId, mapTile }: Props) {
         >
           <img
             src={iconSrc}
+            onError={onTokenArtError}
             alt={finalTraits.join(", ")}
             style={{
               width: "80px",

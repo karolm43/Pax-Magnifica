@@ -32,19 +32,19 @@ function markerSrc(variants: string[], laws: string[]): string | null {
 describe("WormholeBlockedLayer — Travel Ban vs Wormhole Reconstruction", () => {
   it("an official game lifts half the ban with Wormhole Reconstruction", () => {
     expect(markerSrc([], ["travel_ban", "wormhole_recon"])).toContain(
-      "agenda_wormhole_blocked_half.png",
+      "agenda_wormhole_blocked_half.webp",
     );
   });
 
   it("a PAX game keeps the whole ban: Wormhole Reconstruction gains nothing there", () => {
     expect(markerSrc([PAX_CONTENT_SET], ["travel_ban", "absol_recon"])).toContain(
-      "/tokens/agenda_wormhole_blocked.png",
+      "/tokens/agenda_wormhole_blocked.webp",
     );
   });
 
   it("without Wormhole Reconstruction both games show the whole ban", () => {
-    expect(markerSrc([], ["travel_ban"])).toContain("/tokens/agenda_wormhole_blocked.png");
-    expect(markerSrc([PAX_CONTENT_SET], ["travel_ban"])).toContain("/tokens/agenda_wormhole_blocked.png");
+    expect(markerSrc([], ["travel_ban"])).toContain("/tokens/agenda_wormhole_blocked.webp");
+    expect(markerSrc([PAX_CONTENT_SET], ["travel_ban"])).toContain("/tokens/agenda_wormhole_blocked.webp");
   });
 
   it("no Travel Ban, no marker", () => {

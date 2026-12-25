@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { IconCheck, IconCrown } from "@tabler/icons-react";
-import { assetUrl } from "@/shared/assets/resolveAsset";
+import { tokenArt } from "@/shared/assets/tokenArt";
 import { AppModal } from "@/shared/ui/AppModal";
 import {
   ConfirmButton,
@@ -40,7 +40,7 @@ export function CustodiansClaim({
       <div className={styles.banner} data-done role="status">
         <img
           className={styles.token}
-          src={assetUrl("/tokens/token_custodianvp.png")}
+          {...tokenArt("/tokens/token_custodianvp.png")}
           alt=""
           aria-hidden="true"
         />
@@ -86,7 +86,7 @@ export function CustodiansClaim({
       <div className={styles.banner}>
         <img
           className={styles.token}
-          src={assetUrl("/tokens/token_custodian.png")}
+          {...tokenArt("/tokens/token_custodian.png")}
           alt=""
           aria-hidden="true"
         />
@@ -124,7 +124,7 @@ export function CustodiansClaim({
           <div className={styles.modalHead}>
             <img
               className={styles.token}
-              src={assetUrl("/tokens/token_custodian.png")}
+              {...tokenArt("/tokens/token_custodian.png")}
               alt="Custodians token"
             />
             <Hint>

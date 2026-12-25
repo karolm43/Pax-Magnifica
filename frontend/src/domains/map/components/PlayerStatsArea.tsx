@@ -17,6 +17,7 @@ import {
   getPrimaryColorWithOpacity,
 } from "@/entities/lookup/colors";
 import { assetUrl } from "@/shared/assets/resolveAsset";
+import { tokenArtNatural } from "@/shared/assets/tokenArt";
 import {
   SC_COLORS,
   SC_NUMBER_COLORS,
@@ -453,13 +454,13 @@ export const PlayerStatsArea = memo(function PlayerStatsArea({
           </div>
           {playerData.isSpeaker && (
             <img
-              src={assetUrl("/tokens/token_speaker.png")}
+              {...tokenArtNatural("/tokens/token_speaker.png")}
               alt="Speaker Token"
             />
           )}
           {playerData.isTyrant && (
             <img
-              src={assetUrl("/tokens/token_tyrant.png")}
+              {...tokenArtNatural("/tokens/token_tyrant.png")}
               alt="Tyrant Token"
             />
           )}

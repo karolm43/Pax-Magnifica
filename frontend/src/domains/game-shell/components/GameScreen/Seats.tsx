@@ -16,7 +16,7 @@ import type { PlayerData } from "@/entities/data/types";
 import { SmoothPopover } from "@/shared/ui/SmoothPopover";
 import { useAppStore } from "@/state/appStore";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
-import { assetUrl } from "@/shared/assets/resolveAsset";
+import { tokenArt } from "@/shared/assets/tokenArt";
 import { faceCrop } from "@/shared/ui/factionPortrait";
 import { useStrategyPicker } from "@/shared/ui/StrategyCardPicker/useStrategyPicker";
 import { useGameData } from "@/state/useGameContext";
@@ -81,7 +81,7 @@ export function Seats() {
                     <span className={styles.who}>
                       <b>
                         {shortName(p)}{p.discordId === viewer?.discordId && <i> (you)</i>}
-                        {p.color === state?.speaker && <img src={assetUrl("/tokens/token_speaker.png")} alt="Speaker" title="Speaker" />}
+                        {p.color === state?.speaker && <img {...tokenArt("/tokens/token_speaker.png")} alt="Speaker" title="Speaker" />}
                       </b>
                       {/* Who still has to answer a played strategy card comes before what they hold. */}
                       {owes.length > 0

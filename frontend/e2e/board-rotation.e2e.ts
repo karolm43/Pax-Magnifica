@@ -27,8 +27,8 @@ async function seatAtBottom(page: Page): Promise<void> {
 
 /** Screen offset of a tile image from the home system's image. */
 async function offsetFromHome(page: Page, position: string) {
-  const home = await page.locator("#tile-000 img").boundingBox();
-  const tile = await page.locator(`#tile-${position} img`).boundingBox();
+  const home = await page.locator("#tile-000 [data-map-tile-visual]").boundingBox();
+  const tile = await page.locator(`#tile-${position} [data-map-tile-visual]`).boundingBox();
   if (!home || !tile) throw new Error(`tile ${position} is not painted`);
   return { x: tile.x - home.x, y: tile.y - home.y };
 }
@@ -38,7 +38,7 @@ async function offsetFromHome(page: Page, position: string) {
  * unless the painting (board, layer or image) is turned.
  */
 async function paintingRotation(page: Page) {
-  return page.locator("#tile-000 img").evaluate((image) => {
+  return page.locator("#tile-000 [data-map-tile-visual]").evaluate((image) => {
     const skew = (element: Element) => {
       const transform = getComputedStyle(element).transform;
       const numbers = (transform.match(/-?[\d.]+(?:e-?\d+)?/g) ?? []).map(Number);
@@ -70,7 +70,7 @@ test("seat rotation moves tile positions and leaves the painting upright", async
   // `skipPhases`, which `seatAtBottom` stores with the rotation setting.
   await page.getByRole("button", { name: "Skip setup (random)" }).click();
   await expect(page.getByRole("dialog", { name: "Game setup" })).toBeHidden();
-  await expect(page.locator("#tile-000 img")).toBeVisible();
+  await expect(page.locator("#tile-000 [data-map-tile-visual]")).toBeVisible();
 
   // Turned: the northern neighbour now lies straight south of the home system.
   const turned = await offsetFromHome(page, "101");

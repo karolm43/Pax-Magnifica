@@ -15,7 +15,7 @@
  */
 import type { CSSProperties } from "react";
 import type { Tile } from "@/entities/game/types";
-import { assetUrl } from "@/shared/assets/resolveAsset";
+import { tokenArtHref } from "@/shared/assets/tokenArt";
 import { shapeCentre } from "./CreussFxMarks";
 import classes from "./CrimsonFx.module.css";
 
@@ -146,7 +146,7 @@ export function BreachMark({ tile, stage, active }: { tile: Tile; stage: BreachS
   const token = (side: "active" | "inactive", className: string) => (
     <image
       className={className}
-      href={assetUrl(BREACH_TOKEN[side])}
+      {...tokenArtHref(BREACH_TOKEN[side])}
       x={-24}
       y={-40}
       width={48}
@@ -282,7 +282,7 @@ export function SeverMark({ tile }: { tile: Tile }) {
       <path className={classes.shear} d={shear} pathLength={100} />
       <image
         className={classes.severToken}
-        href={assetUrl(SEVER_TOKEN)}
+        {...tokenArtHref(SEVER_TOKEN)}
         x={-30}
         y={-30}
         width={60}

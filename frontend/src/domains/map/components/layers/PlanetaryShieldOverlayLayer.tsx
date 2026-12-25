@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { getPlanetPositionsBySystemId, getPlanetData } from "@/entities/lookup/planets";
-import { assetUrl } from "@/shared/assets/resolveAsset";
+import { tokenArtNatural } from "@/shared/assets/tokenArt";
 import styles from "./PlanetaryShieldOverlayLayer.module.css";
 import type { Tile } from "@/entities/game/types";
 import { isLargeLegendaryPlanet } from "./legendaryPlanetSize";
@@ -52,7 +52,7 @@ export function PlanetaryShieldOverlayLayer({ systemId, mapTile }: Props) {
     return (
       <img
         key={`${systemId}-${planetId}-pshield-${state}`}
-        src={assetUrl("/tokens/token_planetaryShield.png")}
+        {...tokenArtNatural("/tokens/token_planetaryShield.png")}
         alt={state === "up" ? "Planetary Shield" : "Planetary Shield lost"}
         className={styles.icon}
         data-state={state}

@@ -243,6 +243,11 @@ the same rule as the rest: logic is pure functions, I/O is thin, zero rules from
   `frontend/src/shared/assets/tileArt.ts` returns the HD address when the manifest has it, otherwise the
   original `/tiles/` file — so a manifest without `tiles_hd/` looks as before. The drawn size still comes
   from `tileOutline`, and masks, brightness and hits stay keyed by the original `imagePath`.
+- **Sharper tokens (`assets/tokens_hd/`, T-0948).** Git-ignored too, it holds 4x copies of tokens, attachments,
+  command tokens and control markers made by `scripts/gen_tokens_hd.py`, and
+  `frontend/src/shared/assets/tokenArt.ts` returns the HD address when the manifest has it, otherwise the original.
+  A place that draws a token at the natural size of its file must use `tokenArtNatural`, which sets the size of the
+  original from `tokenSizes.generated.ts` (written by the same script), so the token does not grow.
 
 ---
 

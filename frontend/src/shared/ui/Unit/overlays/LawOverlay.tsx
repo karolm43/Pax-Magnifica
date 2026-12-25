@@ -1,4 +1,4 @@
-import { assetUrl } from "@/shared/assets/resolveAsset";
+import { tokenArtNatural } from "@/shared/assets/tokenArt";
 
 type LawOverlayProps = {
   tokenPath: string;
@@ -8,7 +8,7 @@ type LawOverlayProps = {
 export function LawOverlay({ tokenPath, alt }: LawOverlayProps) {
   return (
     <img
-      src={assetUrl(tokenPath)}
+      {...tokenArtNatural(tokenPath)}
       alt={alt}
       style={{
         position: "absolute",

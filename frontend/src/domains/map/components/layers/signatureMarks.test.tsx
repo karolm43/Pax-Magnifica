@@ -22,7 +22,7 @@ describe("faction signature marks", () => {
     const { container, rerender } = render(
       <svg><Mark mark="starlancer" {...props} victim={{ faction: "sol", color: "blue" }} /></svg>,
     );
-    expect(container.querySelector("image")?.getAttribute("href")).toContain("command_blu.png");
+    expect(container.querySelector("image")?.getAttribute("href")).toContain("command_blu.webp");
     rerender(<svg><Mark mark="starlancer" {...props} /></svg>);
     expect(container.querySelector('[data-sig="starlancer"]')).toBeInTheDocument();
     expect(container.querySelectorAll("image").length).toBe(0);

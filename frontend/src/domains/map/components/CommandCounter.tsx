@@ -1,5 +1,5 @@
 import React from "react";
-import { assetUrl } from "@/shared/assets/resolveAsset";
+import { tokenArtNatural } from "@/shared/assets/tokenArt";
 import { useFactionTokenImage } from "@/hooks/useFactionTokenImage";
 
 type CommandCounterProps = {
@@ -25,7 +25,7 @@ export const CommandCounter = ({
     <div style={style} className={className}>
       <div style={{ position: "relative" }}>
         <img
-          src={assetUrl(`/command_token/${type}_${colorAlias}.png`)}
+          {...tokenArtNatural(`/command_token/${type}_${colorAlias}.png`)}
           alt={`${faction || type} ${type} token`}
           style={fluid ? { display: "block", width: "100%", height: "auto" } : undefined}
         />

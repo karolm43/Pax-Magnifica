@@ -14,6 +14,7 @@ import { getFactionImage } from "@/entities/lookup/factions";
 import { getPlanetData } from "@/entities/lookup/planets";
 import { getRelicData } from "@/entities/lookup/relics";
 import { usePlanet } from "@/hooks/usePlanet";
+import { tokenArtFallbackUrl } from "@/shared/assets/tokenArt";
 import type { DetailsCardColor } from "@/shared/ui/DetailsCard";
 import { TECH_SKIP_IMAGES, type TechType } from "@/shared/ui/TechSkipIcon";
 
@@ -244,7 +245,8 @@ export function getPlanetIconStyle(
   src: string | null,
 ): CSSProperties | undefined {
   if (!src) return undefined;
-  return { "--planet-icon-image": `url("${src}")` } as CSSProperties;
+  // A CSS image has no error event to fall back on, so it always takes the original file.
+  return { "--planet-icon-image": `url("${tokenArtFallbackUrl(src) ?? src}")` } as CSSProperties;
 }
 
 /**

@@ -1,5 +1,5 @@
 import { useGameData } from "@/state/useGameContext";
-import { assetUrl } from "@/shared/assets/resolveAsset";
+import { tokenArtNatural } from "@/shared/assets/tokenArt";
 import { isPaxGame } from "@/entities/data/officialSources";
 import { getTileById } from "@/entities/lookup/systems";
 import {
@@ -52,7 +52,7 @@ export function WormholeBlockedLayer({ systemId }: Props) {
       {coordinates.map((coord, index) => (
         <img
           key={`${systemId}-wh-blocked-${index}`}
-          src={assetUrl(`/tokens/${imageName}`)}
+          {...tokenArtNatural(`/tokens/${imageName}`)}
           alt="Wormhole Blocked"
           style={{
             position: "absolute",

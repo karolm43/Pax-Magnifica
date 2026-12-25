@@ -1,4 +1,4 @@
-import { assetUrl } from "@/shared/assets/resolveAsset";
+import { tokenArtUrl } from "@/shared/assets/tokenArt";
 
 export type PlanetTrait = "cultural" | "hazardous" | "industrial";
 
@@ -44,5 +44,5 @@ export function getPlanetTraitIconSrc(traits: PlanetTrait[]): string | null {
     ? "CHI"
     : `${hasC ? "C" : ""}${hasH ? "H" : ""}${hasI ? "I" : ""}`;
 
-  return assetUrl(`/planet_cards/pc_attribute_combo_${suffix}.png`);
+  return tokenArtUrl(`/planet_cards/pc_attribute_combo_${suffix}.png`);
 }

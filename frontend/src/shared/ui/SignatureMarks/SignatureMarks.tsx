@@ -18,7 +18,7 @@ import { useId, type CSSProperties, type ReactElement } from "react";
 
 import { getColorAlias } from "@/entities/lookup/colors";
 import { Unit } from "@/shared/ui/Unit";
-import { assetUrl } from "@/shared/assets/resolveAsset";
+import { tokenArtHref } from "@/shared/assets/tokenArt";
 import art from "./FieldArt.module.css";
 import s from "./SignatureMarks.module.css";
 import { YIN_COLORS, YIN_CORE, YIN_EGG, YIN_EGG_HALVES } from "./yinEgg";
@@ -235,7 +235,7 @@ function Edict({ rival }: GlyphProps) {
         <circle className={cx(s.ring, s.strokeHot)} r="46" style={t(6.5, 4)} />
         <g className={art.claim}>
           <path d="M-50 30L0 -53L50 30Z" fill="#541322" stroke="#ffb58e" strokeWidth="3" />
-          {rival && <image href={assetUrl(`/command_token/command_${getColorAlias(rival.color)}.png`)} x="-48" y="-55" width="96" height="87" />}
+          {rival && <image {...tokenArtHref(`/command_token/command_${getColorAlias(rival.color)}.png`)} x="-48" y="-55" width="96" height="87" />}
           {[-1, 1].map((side) => (
             <g key={side} transform={`scale(${side} 1)`}>
               <path className={s.arrive} style={t(2, 1.8, {"--tx":"28px"})}
@@ -1459,7 +1459,7 @@ function Starlancer({ rival }: GlyphProps) {
     <g className={art.art}>
       <g className={art.buckle}>
         <path fill="#210f33" stroke="#c89253" strokeWidth="2" d="M-57 32L0 -64L57 32Z" />
-        {rival && <image href={assetUrl(`/command_token/command_${getColorAlias(rival.color)}.png`)} x="-48" y="-55" width="96" height="87" />}
+        {rival && <image {...tokenArtHref(`/command_token/command_${getColorAlias(rival.color)}.png`)} x="-48" y="-55" width="96" height="87" />}
       </g>
       <g transform="rotate(32)">
         <g className={s.arrive} style={t(1, 4, { "--ty": "-115px", "--e": "ease-in" })}>
@@ -1845,7 +1845,7 @@ function Recall({ owner }: GlyphProps) {
           <g className={art.recall} style={t(4.8, 5, {"--tx": `${side * 40}px`})}>
             <g className={s.arrive} style={t(0, 3, {"--tx":`${side * 31}px`, "--e":"ease-in"})}>
               <path fill="#210f33" stroke="#ffd076" strokeWidth="2" d="M-38 24L0 -40L38 24Z" />
-              {owner && <image href={assetUrl(`/command_token/command_${getColorAlias(owner.color)}.png`)} x="-33" y="-38" width="66" height="63" />}
+              {owner && <image {...tokenArtHref(`/command_token/command_${getColorAlias(owner.color)}.png`)} x="-33" y="-38" width="66" height="63" />}
             </g>
           </g>
         </g>

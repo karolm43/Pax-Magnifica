@@ -1,7 +1,7 @@
 """HD (sharper) copies of the system tiles: the map tile and the planet art.
 
-For every tile in play (sources base, pok, thunders_edge and uncharted_space in
-``assets/systems/*.json``) the script writes, from the original in ``assets/tiles/``:
+For every tile in play (sources base, pok, codex3, thunders_edge and uncharted_space
+in ``assets/systems/*.json``) the script writes, from the original in ``assets/tiles/``:
 
 - ``assets/tiles_hd/map/<stem>.webp``    at 2x, for the map;
 - ``assets/tiles_hd/planet/<stem>.webp`` at 4x, only when the tile has planets.
@@ -49,7 +49,7 @@ OUT = ASSETS / "tiles_hd"
 MAP_DIR = OUT / "map"
 PLANET_DIR = OUT / "planet"
 
-SOURCES = frozenset({"base", "pok", "thunders_edge", "uncharted_space"})
+SOURCES = frozenset({"base", "pok", "codex3", "thunders_edge", "uncharted_space"})
 UNCHARTED = "uncharted_space"
 MODEL = "realesrgan-x4plus"
 CHUNK = 8  # tiles per upscaler folder call; an interrupted run repeats at most one chunk
@@ -79,7 +79,7 @@ class Tile:
 
 
 def tiles_in_play() -> list[Tile]:
-    """Every tile image of the four sources in play, with whether it has planets."""
+    """Every tile image of the sources in play, with whether it has planets."""
     found: dict[str, tuple[str, bool]] = {}
     for path in sorted(SYSTEMS.glob("*.json")):
         data = json.loads(path.read_text(encoding="utf-8"))

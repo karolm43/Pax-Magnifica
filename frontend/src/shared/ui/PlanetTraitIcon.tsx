@@ -4,6 +4,7 @@ import {
   mergePlanetTraits,
   type PlanetTrait,
 } from "@/entities/game/planetTraits";
+import { onTokenArtError } from "@/shared/assets/tokenArt";
 import { lowPriorityImageProps } from "@/shared/ui/imageLoading";
 
 type Props =
@@ -28,6 +29,6 @@ export function PlanetTraitIcon(props: Props) {
     traits.length === 1 ? traits[0] : `traits:${traits.join("").toUpperCase()}`;
 
   return (
-    <Image {...lowPriorityImageProps} src={src} alt={alt} w={size} h={size} />
+    <Image {...lowPriorityImageProps} src={src} onError={onTokenArtError} alt={alt} w={size} h={size} />
   );
 }

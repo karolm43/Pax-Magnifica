@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import { assetUrl } from "@/shared/assets/resolveAsset";
+import { tokenArt } from "@/shared/assets/tokenArt";
 import { getFactionImage } from "@/entities/lookup/factions";
 import styles from "./PdsControlToken.module.css";
 
@@ -22,7 +22,7 @@ export const PdsControlToken = ({
     <div style={style}>
       <div className={styles.container}>
         <img
-          src={assetUrl(`/command_token/control_${colorAlias}.png`)}
+          {...tokenArt(`/command_token/control_${colorAlias}.png`)}
           alt={`${faction} control token`}
           className={styles.controlTokenImage}
         />

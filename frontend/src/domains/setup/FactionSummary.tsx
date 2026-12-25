@@ -76,7 +76,7 @@ import {
   fleetUnitName,
   resolveFleetUnitId,
 } from "./fleetUnits";
-import { assetUrl } from "@/shared/assets/resolveAsset";
+import { tokenArt } from "@/shared/assets/tokenArt";
 import { CardLore } from "@/shared/ui/DetailsCard/CardLore";
 import styles from "./FactionSummary.module.css";
 
@@ -339,7 +339,7 @@ function ComponentIcon({ icon }: { icon: FactionComponent["icon"] }) {
   }
   return (
     <span className={styles.componentIcon} aria-hidden>
-      <img src={assetUrl(icon)} alt="" className={styles.componentImg} />
+      <img {...tokenArt(icon)} alt="" className={styles.componentImg} />
     </span>
   );
 }

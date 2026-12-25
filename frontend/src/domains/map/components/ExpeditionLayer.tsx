@@ -1,4 +1,4 @@
-import { assetUrl } from "@/shared/assets/resolveAsset";
+import { tokenArtNatural } from "@/shared/assets/tokenArt";
 import { ExpeditionTokens } from "./ExpeditionTokens";
 import { useGameData } from "@/state/useGameContext";
 
@@ -23,7 +23,7 @@ export function ExpeditionLayer({ contentSize }: Props) {
   return (
     <>
       <img
-        src={assetUrl(`/general/Expeditions.png`)}
+        {...tokenArtNatural("/general/Expeditions.png")}
         alt="Expeditions"
         style={{ position: "absolute", left, top, zIndex: 50 }}
       />

@@ -13,6 +13,7 @@
 import type { CSSProperties } from "react";
 import type { Tile } from "@/entities/game/types";
 import { assetUrl } from "@/shared/assets/resolveAsset";
+import { tokenArtHref } from "@/shared/assets/tokenArt";
 import { shapeCentre } from "./CreussFxMarks";
 import classes from "./EmpyreanFx.module.css";
 
@@ -166,7 +167,7 @@ export function VoidWingMark({ tile, index, explore }: { tile: Tile; index: numb
         <circle className={classes.sigilRim} r={66} />
         <image
           className={classes.token}
-          href={assetUrl(FRONTIER_TOKEN_IMAGE)}
+          {...tokenArtHref(FRONTIER_TOKEN_IMAGE)}
           x={-36}
           y={-36}
           width={72}

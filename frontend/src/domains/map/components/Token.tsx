@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { assetUrl } from "@/shared/assets/resolveAsset";
+import { tokenArt } from "@/shared/assets/tokenArt";
 import { getTokenImagePath, getTokenScale } from "@/entities/lookup/tokens";
 import { getAttachmentImagePath } from "@/entities/lookup/attachments";
 import { getTokenSprite } from "@/shared/ui/Token/tokenSprites";
@@ -208,7 +209,7 @@ function TokenWithInfo({
                 shape="round"
                 icon={
                   <img
-                    src={assetUrl(imagePath)}
+                    {...tokenArt(imagePath)}
                     alt=""
                     style={{ width: 30, height: 30, objectFit: "contain" }}
                   />

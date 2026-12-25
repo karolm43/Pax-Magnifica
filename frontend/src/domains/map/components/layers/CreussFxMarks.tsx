@@ -15,7 +15,7 @@ import type { Tile } from "@/entities/game/types";
 import { tileOutline } from "@/entities/geometry/tileOutline";
 import { getTileById } from "@/entities/lookup/systems";
 import { wormholeTokenImage } from "@/entities/lookup/wormholeTokens";
-import { assetUrl } from "@/shared/assets/resolveAsset";
+import { tokenArtHref } from "@/shared/assets/tokenArt";
 import { fallbackAsset } from "@/shared/assets/resolveAsset";
 import { tileArtFallbackUrl, tileArtUrl } from "@/shared/assets/tileArt";
 import type { ReplacedTile } from "@/domains/game-shell/components/KeyMoments/keyMoments";
@@ -256,7 +256,7 @@ export function WormholePortalMark({ tile, token, closing }: { tile: Tile; token
         <circle key={k} className={classes.portalRing} r={80} style={vars({ "--k": k })} />
       ))}
       {image && (
-        <image className={classes.portalToken} href={assetUrl(image)} x={-38} y={-38} width={76} height={76} />
+        <image className={classes.portalToken} {...tokenArtHref(image)} x={-38} y={-38} width={76} height={76} />
       )}
     </g>
   );

@@ -1,4 +1,4 @@
-import { assetUrl } from "@/shared/assets/resolveAsset";
+import { tokenArt } from "@/shared/assets/tokenArt";
 
 /**
  * Renders the dimensional tear (gravity rift) token underneath Cabal space docks.
@@ -7,7 +7,7 @@ import { assetUrl } from "@/shared/assets/resolveAsset";
 export function DimensionalTearToken() {
   return (
     <img
-      src={assetUrl("/tokens/token_gravityrift.png")}
+      {...tokenArt("/tokens/token_gravityrift.png")}
       alt="Dimensional Tear"
       style={{
         position: "absolute",

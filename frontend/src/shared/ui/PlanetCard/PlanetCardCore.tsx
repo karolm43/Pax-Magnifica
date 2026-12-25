@@ -5,6 +5,7 @@ import { getAttachmentData } from "@/entities/lookup/attachments";
 import { lookupCardLore } from "@/entities/lore/lookupLore";
 import { usePlanetAbilityExhausted } from "@/hooks/usePlanetAbilityExhausted";
 import { assetUrl } from "@/shared/assets/resolveAsset";
+import { onTokenArtError } from "@/shared/assets/tokenArt";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
 import { DetailsCard } from "@/shared/ui/DetailsCard";
 import InfluenceIcon from "@/shared/ui/InfluenceIcon";
@@ -75,6 +76,7 @@ export function PlanetGlyph({
     <Image
       {...lowPriorityImageProps}
       src={model.planetIconSrc}
+      onError={onTokenArtError}
       alt={model.planetIconAlt}
       w={size}
       h={size}

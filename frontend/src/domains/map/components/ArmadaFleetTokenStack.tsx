@@ -1,4 +1,4 @@
-import { assetUrl } from "@/shared/assets/resolveAsset";
+import { tokenArt, tokenArtNatural } from "@/shared/assets/tokenArt";
 import { FleetTokenStackBase } from "./FleetTokenStackBase";
 
 const ARMADA_BONUS = 2;
@@ -24,11 +24,11 @@ export function ArmadaFleetTokenStack({
       extraTokens={Array.from({ length: ARMADA_BONUS }, (_, index) => (
         <div key={index} style={{ position: "relative" }}>
           <img
-            src={assetUrl(`/command_token/fleet_${colorAlias}.png`)}
+            {...tokenArtNatural(`/command_token/fleet_${colorAlias}.png`)}
             alt={`${faction} armada fleet token`}
           />
           <img
-            src={assetUrl("/command_token/fleet_armada.png")}
+            {...tokenArt("/command_token/fleet_armada.png")}
             alt="armada"
             style={{
               position: "absolute",
