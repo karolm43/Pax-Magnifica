@@ -46,7 +46,7 @@ from src.core import (
     strategy_phase,
 )
 from src.core.expedition_state import EXPEDITION_SLICES
-from src.core.game_state import GameState
+from src.core.game_state import ControlType, GameState
 from src.core.hex_grid import HexGrid
 from src.core.registry import StaticDataRegistry
 from src.core.unit_catalog import (
@@ -245,7 +245,7 @@ def _build_web_data_uncached(
         game_name: Identyfikator gry wyświetlany/używany przez frontend.
         vps_to_win: Próg punktów zwycięstwa.
         viewing_player: Gracz, z którego perspektywy rzutujemy dokument (R6.6).
-            ``None`` → używamy aktywnego gracza (``state.active_player_id``).
+            ``None``: the only person of a local game, else ``state.active_player_id``.
         now: Chwila (s UNIX) odczytu zegara szachowego; ``None`` → czas systemowy.
         strict: Gra sieciowa (RULES.md 44.3): ``project_strict`` z perspektywy ``viewing_player``
             (bez domyślnego „aktywnego gracza"; ``None`` = obserwator), ukryte talie i RNG.
@@ -257,7 +257,7 @@ def _build_web_data_uncached(
 
     * jawny ``viewing_player`` → projekcja z jego perspektywy (pełna ręka viewera,
       reszta zredagowana);
-    * brak ``viewing_player``, ale jest aktywny gracz → perspektywa aktywnego;
+    * local game without ``viewing_player``: the only HUMAN seat, else the active player;
     * brak OBU (``active_player_id is None`` — normalny stan: między turami, po
       komplecie wyboru kart strategii, fazy bez aktywnego gracza) → dokument z
       rękami WSZYSTKICH graczy zredagowanymi (``project_all_redacted``). To NIE
@@ -272,7 +272,12 @@ def _build_web_data_uncached(
         viewer = viewing_player
         projected = project_strict(state, viewing_player)
     else:
-        viewer = viewing_player or state.active_player_id
+        # One person against bots: the document stays theirs, also in a bot's turn - their waiting
+        # play, passes and private messages, never the bot's (RULES.md 54.17; `useDeskPlayer`).
+        people = [
+            pid for pid, p in state.players.items() if p.control_type is ControlType.HUMAN
+        ]
+        viewer = viewing_player or (people[0] if len(people) == 1 else state.active_player_id)
         # RULES.md 44.3: w sieci tylko projekcja ścisła (powyżej); poniżej tryb lokalny.
         # R6.1: projekcja PRZED serializacją. Gdy znamy viewera → jego perspektywa.
         # Gdy viewera brak (jawnego i aktywnego) → redagujemy ręce wszystkich (perspektywa

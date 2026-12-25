@@ -11,6 +11,8 @@ import {
   type FormValue,
 } from "@/api/useActionCard";
 
+const WINDOW_OVER = "The reaction window is over. Nothing was played.";
+
 type Props = {
   /** Nazwa komponentu (tytuł ramy) albo gotowy chip (np. `Tech`). */
   title: ReactNode;
@@ -41,6 +43,8 @@ type Props = {
   onUse?: (params: Record<string, unknown>) => Promise<void>;
   cancelLabel?: string;
   onClose: () => void;
+  /** The reaction window this form was opened in is over: nothing can be played from it any more. */
+  over?: boolean;
   /** Dodatkowa akcja w stopce (np. ręczne odblokowanie lidera). */
   secondary?: { label: string; run: () => Promise<void> };
   size?: number;
@@ -71,6 +75,7 @@ export function ComponentUseModal({
   onUse,
   cancelLabel = "Cancel",
   onClose,
+  over = false,
   secondary,
   size = DECISION_WIDTH.standard,
 }: Props) {
@@ -79,6 +84,8 @@ export function ComponentUseModal({
   const { params, ready } = useMemo(() => buildActionCardParams(inputs, values), [inputs, values]);
   const noOptions = showForm && hasNoLegalOption(inputs);
   const loaded = text !== undefined;
+  // The own play ends the window too, before its answer is here.
+  const ended = over && !busy;
 
   const run = async (fn: () => Promise<void>) => {
     setBusy(true);
@@ -92,7 +99,7 @@ export function ComponentUseModal({
   };
 
   const allNotes = summary ? [summary, ...notes] : notes;
-  const allWarnings = [...(error ? [error] : []), ...(noOptions && !blocked ? [noOptionsMessage] : []), ...warnings];
+  const allWarnings = ended ? [WINDOW_OVER] : [...(error ? [error] : []), ...(noOptions && !blocked ? [noOptionsMessage] : []), ...warnings];
   const ariaName = typeof title === "string" ? title : (infoName ?? kind);
 
   return (
@@ -121,14 +128,14 @@ export function ComponentUseModal({
           notes={allNotes}
           warnings={allWarnings}
           busy={busy}
-          canUse={loaded && ready && !noOptions && !blocked}
+          canUse={loaded && ready && !noOptions && !blocked && !ended}
           onUse={onUse ? () => void run(() => onUse(params)) : undefined}
           useLabel={useLabel}
           onSkip={onClose}
-          skipLabel={cancelLabel}
+          skipLabel={ended ? "Close" : cancelLabel}
           secondary={secondary && { label: secondary.label, onClick: () => void run(secondary.run) }}
         >
-          {loaded && showForm && !blocked && (
+          {loaded && showForm && !blocked && !ended && (
             <DecisionFields
               inputs={inputs}
               values={values}

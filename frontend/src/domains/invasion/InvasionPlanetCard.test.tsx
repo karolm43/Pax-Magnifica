@@ -262,8 +262,8 @@ describe("InvasionOverlay.module.css layout contract (T-0498)", () => {
     // T-0877: the top clearance is the shared scene-shell rule (battle, invasion, production),
     // and the frame reaches the lower edge instead of ending above the hand.
     const shell = readFileSync(resolve(__dirname, "../../ds/FullscreenWindow.module.css"), "utf8");
-    expect(shell).toContain("max(var(--map-viewport-top, 0px), var(--banner-slot-h, 0px))");
-    expect(shell).toMatch(/\[data-keeps-hand\]\) \{[^}]*inset: max\(var\(--map-viewport-top[^}]*\) 0 0;/);
+    expect(shell).toContain("inset: var(--map-viewport-top, 0px) 0 0");
+    expect(shell).toMatch(/\[data-keeps-hand\]\) \{[^}]*inset: var\(--map-viewport-top, 0px\) 0 0;/);
     expect(block(".overlay")).not.toContain("--hand-dock-clear");
   });
 

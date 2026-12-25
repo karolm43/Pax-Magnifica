@@ -26,7 +26,7 @@
      slot (180px in the check) shrinks the card by a share of the slot too, so the stack still
      fits under a banner instead of scrolling with the cue over the flavour text. At 1080p the
      clamp caps near the old 230px-wide card, so the scene looks as before. */
-  --card-h: clamp(150px, calc(calc(30vh / var(--ui-scale)) - var(--banner-slot-h, 0px) * 0.35), 349px);
+  --card-h: clamp(150px, calc(30vh / var(--ui-scale)), 349px);
   position: relative;
   display: flex;
   flex-direction: column;

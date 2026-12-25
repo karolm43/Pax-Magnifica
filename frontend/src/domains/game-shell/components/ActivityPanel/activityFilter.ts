@@ -34,38 +34,6 @@ export const ACTIVITY_FILTERS: {
 ];
 
 /**
- * Technical window bookkeeping (T-0886): entries that only record that a
- * reaction window opened, waited, was taken quick, or that players passed in
- * it. The "what just happened" lists inside reaction windows leave these -
- * and every pass - out, so the last important events stay readable.
- */
-const TECHNICAL_ACTIONS: ReadonlySet<string> = new Set([
-  "reactions.passed",
-  "reactions.quick",
-  "reactions.wait",
-  "reactions.window",
-]);
-
-/**
- * Whether `entry` is an important event worth showing in a reaction window's
- * short list (T-0886): not God Mode, not a pass by its OWN action (ending in
- * `.pass`), not technical window bookkeeping. A real event that also
- * carries grouped `reactions_passed` facts stays - only the pass facts are
- * stripped at render (see `RecentActivity`), never the event itself.
- */
-export function isImportantActivityEntry(entry: ActivityEntry): boolean {
-  const a = entry.activity;
-  if (a.kind === "godmode") return false;
-  if (TECHNICAL_ACTIONS.has(a.action) || a.action.endsWith(".pass")) {
-    // A pass entry can still carry a real event (a queued card that resolved
-    // in the closing commit rides here with a `queued_played` fact): keep it
-    // when other facts remain after stripping the pass facts.
-    return (a.facts ?? []).some((fact) => fact.type !== "reactions_passed");
-  }
-  return true;
-}
-
-/**
  * Whether `entry` passes the given panel filter. The default "all" view hides
  * God-Mode edits; every other chip shows only its own kinds.
  */

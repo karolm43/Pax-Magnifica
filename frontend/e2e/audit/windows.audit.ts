@@ -12,10 +12,9 @@
  * its centre or at its primary button (`elementFromPoint`); it has an accessible name, a visible
  * title and at least one enabled action; no text inside is clipped and no text is under 12 px; no
  * JS/console error (the shared `watchErrors` collector). T-0443 adds three layout checks (the
- * 2026-12-09 window-layout rule), judged by the pure helpers in `./windowChecks`: `banner-top-slot`
- * (a visible `[data-reaction-banner]` starts at or above `--map-viewport-top + 40px` and is not
- * covered at its centre or its buttons; a banner portaled into a window's offered row,
- * `data-in-row`, is position-exempt but still not-covered-checked), `stacked` (a decision dialog
+ * 2026-12-09 window-layout rule), judged by the pure helpers in `./windowChecks`: `reaction-uncovered`
+ * (nothing lies on a visible `[data-reaction-window]` at its centre or its buttons, T-0908),
+ * `stacked` (a decision dialog
  * below another decision dialog whose header is still visible — it should be minimised to a pill;
  * a full-screen overlay below a modal is exempt) and `no-clipped-button` (every enabled button or
  * link inside a decision window lies fully inside the box its clipping ancestors leave visible,
@@ -23,8 +22,8 @@
  * adds `centred`: a `[data-fullscreen-overlay]` panel (its first dialog child, else its single
  * content child, else the full scene itself) and every centred (non-floating) AppModal/ds
  * dialog sits within 24px of the free area's centre per axis it does not fill — free area
- * horizontally the viewport, vertically from `max(--map-viewport-top, --banner-slot-h)` to the
- * bottom. Docked windows on purpose (the strategy `.topDock`, the Decisions column, banners)
+ * horizontally the viewport, vertically from `--map-viewport-top` to the
+ * bottom. Docked windows on purpose (the strategy `.topDock`, the Decisions column)
  * are not measured. Failures are FINDINGS: they are written to
  * the sidecar JSON (`<save>__<width>.json`), the gallery and WINDOWS.md, never hidden by a skip, and
  * never fail the run. The run fails only when the tooling is broken — `test.afterAll` asserts that
@@ -47,10 +46,10 @@ import { fileURLToPath } from "node:url";
 import { test as base, expect, type BrowserContext, type Page } from "@playwright/test";
 import { watchErrors } from "../fixtures";
 import {
-  evaluateBannerTopSlot,
   evaluateBannerWidths,
   evaluateCentred,
   evaluateClippedButtons,
+  evaluateReactionUncovered,
   evaluateRowAlignment,
   evaluateSideInsets,
   evaluateStacked,
@@ -204,13 +203,10 @@ type WindowInspection = {
   };
 };
 
-/** A visible reaction / held-play banner, wherever it is mounted (even inside a full-screen window). */
-type BannerFact = {
+/** A visible reaction in the Decisions panel, wherever that is docked. */
+type ReactionFact = {
   label: string;
-  top: number;
-  /** Portaled into a window's offered row (`data-in-row`, e.g. the Council status row). */
-  inRow: boolean;
-  /** Elements covering the banner at its centre or one of its buttons (already labelled). */
+  /** Elements covering it at its centre or one of its buttons (already labelled). */
   coveringHits: string[];
 };
 
@@ -220,12 +216,10 @@ type PageInspection = {
   windows: WindowInspection[];
   /** Did an element matching the requested expected-surface marker exist? `null` = none requested. */
   expectedSeen: boolean | null;
-  /** Visible `[data-reaction-banner]` elements on the page (T-0443 `banner-top-slot`). */
-  banners?: BannerFact[];
+  /** Visible `[data-reaction-window]` elements on the page (`reaction-uncovered`). */
+  reactions?: ReactionFact[];
   /** Computed `top` of a probe using `var(--map-viewport-top)` (raw CSS, parsed in Node). */
   viewportTopCss?: string | null;
-  /** Computed `top` of a probe using `var(--banner-slot-h, 0px)` (raw CSS, parsed in Node). */
-  bannerSlotCss?: string | null;
   /** T-0668 layout facts, judged in Node into warning findings: rows, insets, band widths. */
   rows?: RowFact[];
   sideInsets?: SideInsetFact[];
@@ -237,7 +231,7 @@ type InspectArg = { minFontPx: number; marker: Marker | null };
 /**
  * Runs in the browser. Finds the roots that mark a decision window in the DOM
  * (`data-decision-zone` / `data-phase-window` / `data-fullscreen-overlay` /
- * `data-reaction-banner` / `role=dialog`), drops the ones nested inside
+ * `data-reaction-window` / `role=dialog`), drops the ones nested inside
  * another window, and checks each one.
  */
 function inspectWindows(arg: InspectArg): PageInspection {
@@ -246,12 +240,12 @@ function inspectWindows(arg: InspectArg): PageInspection {
     "[data-fullscreen-overlay]",
     "[data-phase-window]",
     "[data-decision-zone]",
-    "[data-reaction-banner]",
+    "[data-reaction-window]",
     "[role='dialog']",
   ];
   const JOINED = MARKERS.join(",");
-  /* Decision dialogs proper, for the T-0443 `stacked` check: every marker root except the banner
-     slot. */
+  /* Decision dialogs proper, for the T-0443 `stacked` check: every marker root except the
+     reactions. */
   const DIALOG_JOINED =
     "[data-fullscreen-overlay], [data-phase-window], [data-decision-zone], [role='dialog']";
   const ACTION =
@@ -639,7 +633,7 @@ function inspectWindows(arg: InspectArg): PageInspection {
       });
 
     /* T-0523 `centred` fact: the panel that must sit in the free area's centre, or `null`
-       for windows docked on purpose (strategy `.topDock`, Decisions column, banners).
+       for windows docked on purpose (strategy `.topDock`, Decisions column).
        - a `[data-fullscreen-overlay]`: its first visible dialog child when it wraps one,
          else its single visible content child (the centred panel of e.g. Exploration,
          whose overlay root is the full-viewport grid), else the scene root itself (a
@@ -695,10 +689,8 @@ function inspectWindows(arg: InspectArg): PageInspection {
     };
   });
 
-  /* T-0443 `banner-top-slot` facts, collected page-wide: a banner may be nested inside a
-     full-screen window (the council status row), so the outermost-roots filter above would
-     drop it. `--map-viewport-top` is measured with a probe element whose computed `top`
-     resolves the `calc()` to px. */
+  /* `--map-viewport-top` is measured with a probe element whose computed `top` resolves the
+     `calc()` to px. */
   /* No `0px` fallback: an undefined `--map-viewport-top` invalidates the declaration and the
      computed `top` is `auto`, which the Node-side parser turns into "could not resolve". */
   const viewportTopCss: string | null = (() => {
@@ -709,44 +701,33 @@ function inspectWindows(arg: InspectArg): PageInspection {
     probeEl.remove();
     return resolved;
   })();
-  /* T-0523: `--banner-slot-h` with the same `0px` fallback `AppModal` uses, so an unset
-     variable (no open banner slot) resolves to 0 instead of `auto`. */
-  const bannerSlotCss: string | null = (() => {
-    const probeEl = document.createElement("div");
-    probeEl.style.cssText = "position:absolute;visibility:hidden;top:var(--banner-slot-h, 0px)";
-    document.documentElement.appendChild(probeEl);
-    const resolved = getComputedStyle(probeEl).top;
-    probeEl.remove();
-    return resolved;
-  })();
-
-  const banners: BannerFact[] = Array.from(document.querySelectorAll("[data-reaction-banner]"))
+  /* `reaction-uncovered` facts, page-wide: a reaction may be docked inside a full-screen window (a
+     battle), so the outermost-roots filter above would drop it. */
+  const reactions: ReactionFact[] = Array.from(document.querySelectorAll("[data-reaction-window]"))
     .filter(visible)
-    .map((banner) => {
-      const rect = banner.getBoundingClientRect();
+    .map((reaction) => {
+      const rect = reaction.getBoundingClientRect();
       const coveringHits: string[] = [];
-      const probeBanner = (x: number, y: number, where: string) => {
+      const probeReaction = (x: number, y: number, where: string) => {
         if (x < 0 || y < 0 || x > vw - 1 || y > vh - 1) return;
         const hit = document.elementFromPoint(x, y);
-        if (hit === null || hit === banner || banner.contains(hit)) return;
+        if (hit === null || hit === reaction || reaction.contains(hit)) return;
         const covering = hit.closest(JOINED);
         const label = covering
           ? accessibleName(covering) || text(covering).slice(0, 40)
           : text(hit).slice(0, 40);
         coveringHits.push(`${where}: ${hit.tagName.toLowerCase()}${label ? ` "${label}"` : ""}`);
       };
-      probeBanner(rect.left + rect.width / 2, rect.top + rect.height / 2, "centre");
-      for (const el of Array.from(banner.querySelectorAll("button")).filter(
+      probeReaction(rect.left + rect.width / 2, rect.top + rect.height / 2, "centre");
+      for (const el of Array.from(reaction.querySelectorAll("button")).filter(
         (btn) => visible(btn) && !disabled(btn),
       )) {
         const r = el.getBoundingClientRect();
         const btnLabel = (el.getAttribute("aria-label") ?? text(el)).trim().slice(0, 40);
-        probeBanner(r.left + r.width / 2, r.top + r.height / 2, `button "${btnLabel}"`);
+        probeReaction(r.left + r.width / 2, r.top + r.height / 2, `button "${btnLabel}"`);
       }
       return {
-        label: accessibleName(banner) || text(banner).slice(0, 40),
-        top: rect.top,
-        inRow: banner.hasAttribute("data-in-row"),
+        label: accessibleName(reaction) || text(reaction).slice(0, 40),
         coveringHits,
       };
     });
@@ -1018,9 +999,8 @@ function inspectWindows(arg: InspectArg): PageInspection {
     candidates: roots.length,
     windows,
     expectedSeen,
-    banners,
+    reactions,
     viewportTopCss,
-    bannerSlotCss,
     rows,
     sideInsets,
     bands,
@@ -1207,15 +1187,12 @@ function removeBandFixture(): void {
 }
 
 /**
- * The T-0523 free area: horizontally the viewport; vertically from
- * `max(--map-viewport-top, --banner-slot-h)` (banner slot 0 when unset) to the bottom.
+ * The T-0523 free area: horizontally the viewport; vertically from `--map-viewport-top` to the bottom.
  * `null` when `--map-viewport-top` cannot be resolved.
  */
 function centredFreeRect(report: PageInspection): RectLike | null {
-  const viewportTopPx = parseViewportTopPx(report.viewportTopCss);
-  if (viewportTopPx === null) return null;
-  const bannerSlotPx = parseViewportTopPx(report.bannerSlotCss) ?? 0;
-  const top = Math.max(viewportTopPx, bannerSlotPx);
+  const top = parseViewportTopPx(report.viewportTopCss);
+  if (top === null) return null;
   return {
     x: 0,
     y: top,
@@ -1226,7 +1203,7 @@ function centredFreeRect(report: PageInspection): RectLike | null {
 
 /**
  * Judges the T-0443 facts `inspectWindows` collected in the browser, appending the `stacked`,
- * `no-clipped-button` and (T-0523) `centred` checks to each window (`banner-top-slot` is a
+ * `no-clipped-button` and (T-0523) `centred` checks to each window (`reaction-uncovered` is a
  * page-level check, added in `verdict`). Runs in Node on every fresh report from
  * `page.evaluate`, so each report is judged exactly once.
  */
@@ -1336,18 +1313,9 @@ function verdict(
       detail: `${expected ?? "?"} → ${described}`,
     });
   }
-  for (const banner of report.banners ?? []) {
-    const verdictForBanner = evaluateBannerTopSlot({
-      top: banner.top,
-      viewportTopPx: parseViewportTopPx(report.viewportTopCss),
-      inRow: banner.inRow,
-      coveringHits: banner.coveringHits,
-    });
-    checks.push({
-      name: "banner-top-slot",
-      ok: verdictForBanner.ok,
-      detail: `${banner.label || "(banner)"}: ${verdictForBanner.detail}`,
-    });
+  for (const reaction of report.reactions ?? []) {
+    const { ok, detail } = evaluateReactionUncovered(reaction.coveringHits);
+    checks.push({ name: "reaction-uncovered", ok, detail: `${reaction.label || "(reaction)"}: ${detail}` });
   }
   for (const window of report.windows) {
     checks.push({

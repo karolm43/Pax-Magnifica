@@ -306,10 +306,24 @@ describe("why an action cannot start now", () => {
     ["the own tactical action", () => { mocks.gameState.activeSystem = "101"; }, "Finish your tactical action first"],
     ["an open secondary", () => { mocks.gameState.pendingWindow = { windowType: "STRATEGY_SECONDARY" }; }, "Wait - every player must decide on the secondary first"],
     ["an open reaction", () => { mocks.gameState.pendingWindow = { windowType: "REACTION" }; }, "Wait - a reaction window is open"],
+    ["a protective pause", () => { mocks.gameState.reactionPause = { eligible: ["p2"], passed: [] }; }, "Wait - a reaction window is open"],
+    ["a card that waits for Sabotage", () => { mocks.gameState.heldPlay = { eligible: ["p2"], passed: [] }; }, "Wait - a reaction window is open"],
+    ["a pause in another player's turn", () => { setTurn("blue"); mocks.gameState.reactionPause = { eligible: ["p1"], passed: ["p1"] }; }, "Wait - a reaction window is open"],
     ["the action already taken", () => setTurn("red", { red: { tookActionThisTurn: true, actionsLeft: 0 } }), "You already acted this turn - End turn instead"],
   ])("%s", (_, set, reason) => {
     set();
     expect(why()).toMatchObject({ activate: reason, strategy: reason, component: reason });
+  });
+
+  it("a pause: the same words whoever is asked, has passed or has a card", () => {
+    const seen = [["p1"], ["p2"], ["p1", "p2"]].flatMap((eligible) =>
+      [[], ["p1"]].map((passed) => {
+        mocks.gameState.reactionPause = { eligible, passed };
+        return why();
+      }),
+    );
+    for (const line of seen) expect(line).toEqual(seen[0]);
+    expect(seen[0].endTurn).toBe("Wait - a reaction window is open");
   });
 
   it("says what the button does when an action can start", () => {

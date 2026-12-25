@@ -11,7 +11,7 @@ import {
   subscribeWindowPositionsReset,
   subscribeWindowSlot,
   writeSlotPosition,
-  type MovableSlotId,
+  type WindowSlotId,
 } from "@/shared/layout/windowSlots";
 
 /**
@@ -89,7 +89,7 @@ function writeKeyedPosition(storageKey: string, next: Position): void {
  * ``style`` jest pusty i panel trzyma pozycję z CSS (lewy-górny róg planszy). Panel
  * jest utrzymywany w granicach okna, żeby nie uciekł poza ekran.
  */
-export function useDraggablePanel(slot: MovableSlotId): DraggablePanel {
+export function useDraggablePanel(slot: WindowSlotId): DraggablePanel {
   const store = useMemo<PositionStore>(
     () => ({
       read: () => readSlotPosition(slot),

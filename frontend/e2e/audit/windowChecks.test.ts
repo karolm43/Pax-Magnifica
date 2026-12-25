@@ -2,20 +2,19 @@ import { describe, expect, it } from "vitest";
 import { WINDOW_SLOTS, type WindowSlotId } from "../../src/shared/layout/windowSlots";
 import {
   EXPECTED_DECISION_MIN_EDGE_CLAMP,
-  evaluateBannerTopSlot,
   evaluateBannerWidths,
   evaluateCentred,
   evaluateClippedButtons,
   evaluateDecisionEdgeClampDrift,
+  evaluateReactionUncovered,
   evaluateRowAlignment,
   evaluateSideInsets,
   evaluateSlotFacts,
   evaluateStacked,
   isRectInside,
   parseViewportTopPx,
-  reactionBannerMarker,
+  reactionMarker,
   rectsIntersect,
-  type BannerTopSlotInput,
   type BandFact,
   type ButtonClipFact,
   type RectLike,
@@ -29,7 +28,6 @@ import {
 } from "./windowChecks";
 
 const VIEWPORT: RectLike = { x: 0, y: 0, width: 1920, height: 1080 };
-const VIEWPORT_TOP = 114; // --app-header-height 60px + --map-tabs-height 54px
 
 describe("isRectInside / rectsIntersect", () => {
   it("accepts a rect fully inside, and rejects one spilling out", () => {
@@ -65,115 +63,18 @@ describe("parseViewportTopPx", () => {
   });
 });
 
-describe("evaluateBannerTopSlot", () => {
-  const banner = (overrides: Omit<BannerTopSlotInput, "inRow">) =>
-    evaluateBannerTopSlot({ inRow: false, ...overrides });
-
-  it("passes in the fixed top slot (viewport top + 8px) when uncovered", () => {
-    const verdict = banner({
-      top: VIEWPORT_TOP + 8,
-      viewportTopPx: VIEWPORT_TOP,
-      coveringHits: [],
-    });
-    expect(verdict.ok).toBe(true);
-  });
-
-  it("passes at the tolerance edge and above the slot (full-screen title row)", () => {
-    expect(
-      banner({ top: VIEWPORT_TOP + 40, viewportTopPx: VIEWPORT_TOP, coveringHits: [] }).ok,
-    ).toBe(true);
-    expect(banner({ top: 10, viewportTopPx: VIEWPORT_TOP, coveringHits: [] }).ok).toBe(true);
-  });
-
-  it("fails a banner floating mid-map (the held-play finding)", () => {
-    const verdict = banner({ top: 540, viewportTopPx: VIEWPORT_TOP, coveringHits: [] });
-    expect(verdict.ok).toBe(false);
-    expect(verdict.detail).toContain("below the top slot");
-  });
-
-  it("fails a banner in the slot but covered at its centre or a button", () => {
-    const verdict = banner({
-      top: VIEWPORT_TOP + 8,
-      viewportTopPx: VIEWPORT_TOP,
-      coveringHits: ['primary action: "Strategy secondary"'],
-    });
-    expect(verdict.ok).toBe(false);
-    expect(verdict.detail).toContain("covered");
-  });
-
-  it("fails (does not silently pass) when --map-viewport-top cannot be resolved", () => {
-    const verdict = banner({ top: VIEWPORT_TOP + 8, viewportTopPx: null, coveringHits: [] });
-    expect(verdict.ok).toBe(false);
-    expect(verdict.detail).toContain("could not resolve");
-  });
-
-  it("exempts the position of an in-row banner (Council status row) but not coverage", () => {
-    // The in-row banner sits near the bottom of the Council window, far below the slot.
-    const placed = evaluateBannerTopSlot({
-      top: 685,
-      viewportTopPx: VIEWPORT_TOP,
-      inRow: true,
-      coveringHits: [],
-    });
-    expect(placed.ok).toBe(true);
-    expect(placed.detail).toContain("in-row");
-
-    const covered = evaluateBannerTopSlot({
-      top: 685,
-      viewportTopPx: VIEWPORT_TOP,
-      inRow: true,
-      coveringHits: ['centre: div "TransactionModal"'],
-    });
+describe("reactions in the Decisions panel (T-0908)", () => {
+  it("fails a reaction covered at its centre or a button", () => {
+    expect(evaluateReactionUncovered([]).ok).toBe(true);
+    const covered = evaluateReactionUncovered(['centre: div "Relic revealed"']);
     expect(covered.ok).toBe(false);
-    expect(covered.detail).toContain("covered");
-
-    // Position exempt also means an unresolved viewport top does not fail it.
-    const unresolved = evaluateBannerTopSlot({
-      top: 685,
-      viewportTopPx: null,
-      inRow: true,
-      coveringHits: [],
-    });
-    expect(unresolved.ok).toBe(true);
-  });
-});
-
-describe("reactionBannerMarker", () => {
-  const matches = (html: string, label: string): boolean => {
-    document.body.innerHTML = html;
-    return document.querySelector(reactionBannerMarker(label)) !== null;
-  };
-
-  it("matches a lone frame named after the window (single-banner case)", () => {
-    const frame = `<aside data-reaction-banner aria-label="Sabotage window"></aside>`;
-    expect(matches(frame, "Sabotage window")).toBe(true);
-    expect(matches(frame, "Reaction window")).toBe(false);
+    expect(covered.detail).toContain("Relic revealed");
   });
 
-  it("matches each row when both windows share one frame named after both", () => {
-    // BottomHandDock names the merged frame "Sabotage and reaction windows" (T-0434); the old
-    // frame-label selector missed it on combined keys (07.4, 08.3, 09.3, 26.1).
-    const html = `
-      <aside data-reaction-banner data-stack aria-label="Sabotage and reaction windows">
-        <div data-reaction-row aria-label="Sabotage window"></div>
-        <div data-reaction-row aria-label="Reaction window"></div>
-      </aside>`;
-    expect(matches(html, "Sabotage window")).toBe(true);
-    expect(matches(html, "Reaction window")).toBe(true);
-  });
-
-  it("does not match a row without the banner frame, nor the wrong label", () => {
-    expect(matches(`<div data-reaction-row aria-label="Sabotage window"></div>`, "Sabotage window")).toBe(
-      false,
-    );
-    const pauseOnly = `<aside data-reaction-banner aria-label="Reaction window"></aside>`;
-    expect(matches(pauseOnly, "Sabotage window")).toBe(false);
-    expect(matches(pauseOnly, "Reaction window")).toBe(true);
-  });
-
-  it("matches nothing when no banner is mounted", () => {
-    expect(matches("", "Sabotage window")).toBe(false);
-    expect(matches("", "Reaction window")).toBe(false);
+  it("the marker finds a window by its label", () => {
+    document.body.innerHTML = `<div data-reaction-window aria-label="Sabotage window"></div>`;
+    expect(document.querySelector(reactionMarker("Sabotage window"))).not.toBeNull();
+    expect(document.querySelector(reactionMarker("Reaction window"))).toBeNull();
   });
 });
 
@@ -834,7 +735,6 @@ describe("evaluateSlotFacts (T-0741)", () => {
     return {
       viewport: { width: 1920, height: 1080 },
       viewportTopCss: "114px",
-      bannerSlotCss: "0px",
       handDockClearCss: "54px",
       activityWCss: "0px",
       decisionMinCss: "720px",
@@ -909,7 +809,7 @@ describe("evaluateSlotFacts (T-0741)", () => {
     ]);
   });
 
-  it("fails a slot above max(--map-viewport-top, --banner-slot-h), with EPS slack", () => {
+  it("fails a slot above --map-viewport-top, with EPS slack", () => {
     const above = verdict(
       "/dev/slots",
       facts({ boxes: slotBoxes({ chat: { x: 10, y: 112, width: 100, height: 100 } }) }),
@@ -924,17 +824,6 @@ describe("evaluateSlotFacts (T-0741)", () => {
         facts({ boxes: slotBoxes({ chat: { x: 10, y: 112.5, width: 100, height: 100 } }) }),
       ),
     ).toEqual([]);
-    // An open banner raises the limit to --banner-slot-h (140px).
-    const underBanner = verdict(
-      "/dev/slots?banner=1",
-      facts({
-        bannerSlotCss: "140px",
-        boxes: slotBoxes({ chat: { x: 10, y: 130, width: 100, height: 100 } }),
-      }),
-    );
-    expect(underBanner.failures).toContainEqual(
-      expect.objectContaining({ rule: "above-top-clearance", slots: ["chat"] }),
-    );
     expect(rules("/dev/slots", facts({ viewportTopCss: "auto" }))).toContain(
       "unresolved-top-clearance",
     );
@@ -1076,10 +965,7 @@ describe("evaluateSlotFacts (T-0741)", () => {
 
 describe("evaluateDecisionEdgeClampDrift (T-0741)", () => {
   it("passes when the clamped set equals the expected set (order-independent)", () => {
-    expect(EXPECTED_DECISION_MIN_EDGE_CLAMP).toEqual([
-      "1280x720 /dev/slots?activity=1",
-      "1280x720 /dev/slots?banner=1&activity=1",
-    ]);
+    expect(EXPECTED_DECISION_MIN_EDGE_CLAMP).toEqual(["1280x720 /dev/slots?activity=1"]);
     expect(evaluateDecisionEdgeClampDrift(EXPECTED_DECISION_MIN_EDGE_CLAMP)).toEqual({
       ok: true,
       drifted: [],
@@ -1107,18 +993,17 @@ describe("evaluateDecisionEdgeClampDrift (T-0741)", () => {
   });
 
   it("reports a missing expected combo and both kinds when sets diverge both ways", () => {
-    const onlyOne = evaluateDecisionEdgeClampDrift([
-      "1280x720 /dev/slots?activity=1",
-    ]);
-    expect(onlyOne.ok).toBe(false);
-    expect(onlyOne.drifted).toHaveLength(1);
-    expect(onlyOne.drifted[0]).toMatchObject({
+    // An empty set drifts against the default expected set.
+    const none = evaluateDecisionEdgeClampDrift([]);
+    expect(none.ok).toBe(false);
+    expect(none.drifted).toHaveLength(1);
+    expect(none.drifted[0]).toMatchObject({
       viewport: "1280x720",
-      query: "/dev/slots?banner=1&activity=1",
+      query: "/dev/slots?activity=1",
       kind: "missing",
     });
-    expect(onlyOne.drifted[0]?.detail).toContain(
-      "expected 1280x720 /dev/slots?banner=1&activity=1 to use the decision-minimum viewport edge-clamp exception, but it did not",
+    expect(none.drifted[0]?.detail).toContain(
+      "expected 1280x720 /dev/slots?activity=1 to use the decision-minimum viewport edge-clamp exception, but it did not",
     );
 
     const bothWays = evaluateDecisionEdgeClampDrift(
@@ -1129,10 +1014,5 @@ describe("evaluateDecisionEdgeClampDrift (T-0741)", () => {
       ["unexpected", "1920x1080", "/dev/slots"],
       ["missing", "1280x720", "/dev/slots?activity=1"],
     ]);
-
-    // An empty set drifts against the default expected set (both expected combos missing).
-    const none = evaluateDecisionEdgeClampDrift([]);
-    expect(none.ok).toBe(false);
-    expect(none.drifted.map((drift) => drift.kind)).toEqual(["missing", "missing"]);
   });
 });

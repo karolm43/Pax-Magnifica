@@ -193,7 +193,7 @@ export function useGuideWorld(): GuideWorld {
     (votes[myId] != null ||
       agenda?.abstained.includes(myId) === true ||
       agenda?.blocked.includes(myId) === true);
-  // Only a voter who can still answer gets the reaction guide (the banner asks the same players).
+  // Only a voter who can still answer gets the reaction guide (the Decisions panel asks the same players).
   const canReact =
     myId != null &&
     ((gameState?.reactionPause != null &&

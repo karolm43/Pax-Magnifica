@@ -55,20 +55,18 @@
   --z-scene-portal: 3000;
   --z-bottom-dock: 3050;
   --z-hold-banner: 3070;
-  --z-toast: 3100;
-  --z-table-roll: 3150;
   /* A production granted by a card during combat (T-0440), final order by the user decision
      2026-12-17 recorded in T-0662: dock (3050) > battle (scene portal 3000) > grant (2950).
      The owner acts in the production window while the battle stays mounted above it (T-0569)
      and the hand dock stays above the battle. Above Council/technology (2700), below modals
-     (3500) and the reaction banner (3550). */
+     (3500) and a live reaction (3550). */
   --z-grant-window: 2950;
 
   /* MODALS - Settings, shortcuts and popovers (3000-3999) */
   --z-header-menu: 3300;
   /* Relic reveal scene (T-0529): was a hard-coded 3300 in RelicReveal.module.css; the covering
      scene keeps the old modal portal root (#ds-portal-root, T-0662) and this local layer keeps
-     it above the battle window and dock, below modals (3500) and the reaction banner (3550). */
+     it above the battle window and dock, below modals (3500) and a live reaction (3550). */
   --z-relic-reveal: 3300;
   /* Guided UI Tour spotlight, callout and offer card: above the hand dock and dice, below modals. */
   --z-tutorial: 3400;
@@ -77,15 +75,17 @@
   /* The shared pill tray (shared/ui/PillTray.tsx, T-0457) and dragged-out pills: minimized
      AppModal and strategy PromptDock pills and "Open production". Above the board, hand dock,
      battle window and a granted production (its hidden grant's only way back), below every open
-     modal and the reaction banner. */
+     modal and a live reaction. */
   --z-minimized-pill: 3490;
   --z-app-modal: 3500;
   --z-smooth-popover: 3500;
-  /* Reaction / held-play banner (ReactionBannerShell): one fixed top slot that no decision window,
-     Decisions panel, strategy-card fan or scene portal covers - user decision 2026-12-09 (AGENTS.md
-     "Window layout", T-0434). Above every modal, below tooltips. `--z-hold-banner` stays for the
+  /* The Decisions panel while a timed reaction is live (T-0908): no scene, phase window or modal
+     covers it (AGENTS.md "Window layout"). Below tooltips. `--z-hold-banner` stays for the
      hold controls and the claimable-objectives chip, which must not rise above modals. */
-  --z-reaction-banner: 3550;
+  --z-reaction: 3550;
+  /* The one notice at the top (Notifications/NotificationArea, T-0908): above every scene and modal,
+     below tooltips. It leaves by itself. */
+  --z-toast: 3560;
 
   /* TOOLTIPS/POPOVERS - Hover tooltips, popovers (4000-4999) */
   --z-map-tooltip: 4100;

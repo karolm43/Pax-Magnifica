@@ -597,12 +597,12 @@
 .topDock {
   position: fixed;
   left: calc((100% - var(--activity-w, 0px)) / 2);
-  /* Never over the top bar or an open reaction banner (layout rule 2026-12-09, T-0456). */
-  top: max(70px, calc(var(--map-viewport-top, 0px) + 8px), calc(var(--banner-slot-h, 0px) + 8px));
+  /* Never over the top bar (layout rule 2026-12-09, T-0456). */
+  top: max(70px, calc(var(--map-viewport-top, 0px) + 8px));
   transform: translateX(-50%);
   z-index: var(--z-app-modal, 3500);
   width: min(var(--decision-w-wide, 560px), calc(calc(100vw / var(--ui-scale)) - 32px));
-  max-height: calc(calc(100dvh / var(--ui-scale)) - max(var(--map-viewport-top), var(--banner-slot-h, 0px)) - var(--hand-dock-clear, 0px) - 16px);
+  max-height: calc(calc(100dvh / var(--ui-scale)) - var(--map-viewport-top) - var(--hand-dock-clear, 0px) - 16px);
   overflow: auto;
   padding: 12px;
   border-radius: 12px;
@@ -626,11 +626,10 @@
   left: auto;
   right: calc(var(--activity-w, 0px) + 16px);
   /* Below the map zoom float (top-right: `--map-viewport-top` + 12 px, 36 px tall, + 8 px gap),
-     so stepping aside to the right does not cover it; a reaction banner still pushes it down. */
+     so stepping aside to the right does not cover it. */
   top: max(
     70px,
-    calc(var(--map-viewport-top, 0px) + 12px + 36px + 8px),
-    calc(var(--banner-slot-h, 0px) + 8px)
+    calc(var(--map-viewport-top, 0px) + 12px + 36px + 8px)
   );
 }
 
@@ -644,7 +643,7 @@
 [data-primary-step] .topDock[data-dock-side="right"] {
   padding: 6px 10px;
   max-height: calc(100dvh / var(--ui-scale) - var(--hand-dock-clear, 0px) -
-    max(var(--map-viewport-top, 0px) + 56px, var(--banner-slot-h, 0px) + 8px) - 8px);
+    var(--map-viewport-top, 0px) - 64px);
 }
 [data-primary-step] .topDock[data-dock-side] .shell { gap: 5px; }
 [data-primary-step] .topDock[data-dock-side] .head { padding-block: 4px; }
@@ -652,7 +651,7 @@
 
 /* Keep tall prompts beside chat and the Events rail. */
 [data-primary-step="choose_system"] .topDock[data-dock-side="right"],
-:global(body:has([data-reaction-banner])) [data-primary-step^="place_structure"] .topDock[data-dock-side="right"] {
+:global(body:has([data-reaction-window])) [data-primary-step^="place_structure"] .topDock[data-dock-side="right"] {
   right: var(--hud-right-w);
 }
 

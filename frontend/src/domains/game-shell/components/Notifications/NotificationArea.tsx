@@ -1,29 +1,32 @@
 import { createPortal } from "react-dom";
-import { PhaseNoticePanel } from "@/domains/game-shell/components/PhaseNoticePanel";
-import { CardRevealBanner } from "@/domains/game-shell/components/ActivityPanel";
+import { getPortalRoot } from "@/ds/overlays";
+import { NoticeBox } from "./NoticeBox";
+import { useAppMessages, useNoticeQueue, useSceneRunning, useTableNews } from "./useNotices";
 import classes from "./NotificationArea.module.css";
 
 /**
- * ONE place for the game's top messages: rejected actions (422/403,
- * ``PhaseNoticePanel``) above the reveal banner for cards shown to everyone.
- *
- * Player actions are no longer toasted here — the tester asked for the board to
- * stay uncovered, so opponents' moves are read in the Events panel (unread
- * badge + "since your last action" digest).
- *
- * Top-centre column, under the header/tab strip, between the game state panel
- * (left) and the map toolbar (right), so it covers neither. A full-screen window
- * (battle, invasion, agenda…) has no notice bar of its own; this column rides
- * over its header instead. It always starts below a floating reaction banner
- * (`--banner-slot-h`), and the reveal folds into a chip while a decision window
- * is open (T-0491). Mounted once on the game page.
+ * The one place that tells what has just happened (`docs/plans/notices-and-decisions.md` section 1):
+ * one short notice at the top, above every scene, always in the same place. It reserves no room and
+ * never asks anything; questions stand in the Decisions panel. Mounted once on the game page.
  */
 export function NotificationArea() {
+  const sceneRunning = useSceneRunning();
+  const queue = useNoticeQueue(sceneRunning);
+  useTableNews(queue, sceneRunning);
+  const repeated = useAppMessages(queue);
   return createPortal(
-    <div className={classes.area} aria-label="Notifications">
-      <PhaseNoticePanel />
-      <CardRevealBanner />
+    <div className={classes.area} data-notice-area="">
+      {queue.current && !repeated && (
+        <NoticeBox
+          key={queue.current.id}
+          notice={queue.current}
+          held={queue.held}
+          onHold={queue.hold}
+          onClose={queue.close}
+        />
+      )}
     </div>,
-    document.body,
+    // The modal root: the text of a named card (its tooltips) lies above the notice.
+    getPortalRoot() ?? document.body,
   );
 }

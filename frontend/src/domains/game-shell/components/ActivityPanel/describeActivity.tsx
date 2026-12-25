@@ -335,7 +335,7 @@ export function revealOutcomeText(outcome: string | null | undefined): string {
   return REVEAL_OUTCOME[outcome] ?? prettifyId(outcome).toLowerCase();
 }
 
-/** A ``<kind>:<id>`` reveal source (CardRevealBanner) resolved from the catalog. */
+/** A ``<kind>:<id>`` reveal source resolved from the catalog. */
 export function revealSource(
   value: string | null | undefined,
 ): { kind: string; id: string; name: string } | null {

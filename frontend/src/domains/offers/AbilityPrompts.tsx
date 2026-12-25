@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { IconChevronDown, IconChevronUp, IconX } from "@tabler/icons-react";
 import { playUi } from "@/shared/audio/uiSounds";
 import { DecisionFrame } from "@/shared/ui/DecisionFrame";
+import { DecisionRank } from "@/shared/ui/DecisionFrame/decisionRows";
 import { fetchJson } from "@/api/fetchJson";
 import { useActivityFeed } from "@/api/useBoardEditor";
 import { useGameState } from "@/api/useGameState";
@@ -13,10 +14,11 @@ import type { FactionComponentKind } from "@/api/useFactionComponents";
 import { DEFAULT_GAME_ID } from "@/config";
 import { FactionComponentUseModal } from "@/domains/game-shell/components/TurnControls/FactionComponentUseModal";
 import { ActionCardPlayModal } from "@/domains/game-shell/components/TurnControls/ActionCardPlayModal";
-import { useNetworkMe } from "@/domains/network/useNetworkMe";
+import { canActAs, useNetworkMe } from "@/domains/network/useNetworkMe";
 import { useIsSpectator } from "@/domains/network/useIsSpectator";
 import { HandReactionRows, type HandPlay } from "./HandReactionPrompts";
-import { DecisionColumn } from "./DecisionColumn";
+import { DecisionColumn, MANDATORY_RANK, OFFER_RANK, TRADE_RANK } from "./DecisionColumn";
+import { ReactionDecision, useReactionWindows } from "./ReactionDecision";
 import { TransactionOfferPrompt, tradingTableRows } from "./TransactionOfferPrompt";
 import { humanHandOwners } from "./handReactions";
 import { controlsAllSeats, OfferCard, useDecisionOffers } from "./OffersModal";
@@ -30,14 +32,16 @@ import { useBattleDecisionSlot } from "@/domains/battle/battleDecisionSlot";
 import { useDeskPlayer } from "@/domains/game-shell/components/TurnControls/useDeskPlayer";
 import {
   activateDismissalGame,
-  bannerCoversPlayer,
   dismissPromptKey,
   dismissedPromptKeysFor,
   pruneDismissedPromptKeys,
+  reactionCoversPlayer,
   useDismissalStoreVersion,
   type ReactionComponent,
 } from "@/domains/game-shell/components/BottomHandDock/reactionPlayables";
+import { useHandBusy } from "@/domains/game-shell/components/BottomHandDock/useWindowRelease";
 import { buttonClass } from "@/ds";
+import { getPortalRoot } from "@/ds/overlays";
 import styles from "./AbilityPrompts.module.css";
 
 /*
@@ -48,9 +52,8 @@ import styles from "./AbilityPrompts.module.css";
  */
 
 /**
- * One shared available-now row shape (T-0423 attempt 2): the reaction banners build their
- * "Use <component>" buttons from the same rows this center frames, so the type lives with
- * the banner helper (`reactionPlayables.ts`) instead of being duplicated here.
+ * One shared available-now row shape (T-0423 attempt 2): a reaction offers its "Use <component>"
+ * from the same rows this center frames, so the type lives with `reactionPlayables.ts`.
  */
 export type AvailableNow = ReactionComponent;
 
@@ -66,9 +69,8 @@ export const promptKey = (row: AvailableNow): string =>
 
 /**
  * Rows the center actually shows: not dismissed, mine in a network game, and not already
- * named by an open reaction banner for that player (T-0423 attempt 2 — the banner's
- * "Use <component>" button and this frame/chip would prompt the same decision twice).
- * `hidesFor` decides per owner whether a banner covers them at this screen.
+ * offered by an open reaction for that player (T-0423 attempt 2): the same decision must not
+ * be asked twice. `hidesFor` decides per owner whether a reaction covers them at this screen.
  */
 export function visibleAvailableNow(
   rows: AvailableNow[],
@@ -105,8 +107,8 @@ export function waitingDecisions(parts: { offers: number; moments: number; invit
  * CENTRUM DECYZJI - jedno miejsce na wszystko, co gracz może / musi zrobić TERAZ (prawy górny róg,
  * przeciągalne, zwijane do pastylki): bieżąca decyzja (oferta, wybór celu), propozycja transakcji,
  * karty z ręki z otwartym oknem i zdolności „Available now”. Wszystko jako karty o jednym
- * wyglądzie, w jednej kolumnie (``DecisionColumn``): what blocks the game (offers, invites) on
- * top and expanded; optional prompts below as collapsed rows. Nothing pending = no column.
+ * wyglądzie, w jednej kolumnie (``DecisionColumn``): reactions first, then what blocks the game,
+ * trade offers and optional prompts; one is open, the others are rows. Nothing pending = no column.
  */
 export function DecisionCenter() {
   const params = useParams<{ mapid: string }>();
@@ -124,6 +126,13 @@ export function DecisionCenter() {
   });
   const [using, setUsing] = useState<AvailableNow | null>(null);
   const [playing, setPlaying] = useState<HandPlay | null>(null);
+  // The reaction window the open form belongs to; null = the form does not depend on one.
+  const [formWindow, setFormWindow] = useState<string | null>(null);
+  const closeForm = () => {
+    setPlaying(null);
+    setUsing(null);
+    setFormWindow(null);
+  };
   const [minimized, setMinimized] = useState(false);
   const drag = useDraggablePanel("decisions-column");
   const { data: me } = useNetworkMe();
@@ -181,15 +190,21 @@ export function DecisionCenter() {
     return keys;
   }, [available, dismissalVersion, gameId]);
 
-  // The reaction banner exists only for the desk player (attempt 2): hide this center's
-  // duplicate frame/chip only for that same viewer while the banner decides for them;
-  // every other owner's rows keep showing here.
-  const deskPlayerId = useDeskPlayer()?.discordId ?? null;
+  // Reactions are asked of the desk player: hide the duplicate frame/chip only for that same
+  // viewer while a reaction asks them; every other owner's rows keep showing here.
+  // A client without a seat has a desk too (the player whose turn it is), but it may not answer for them.
+  const deskPlayer = useDeskPlayer();
+  const desk = canActAs(me, deskPlayer?.discordId) ? deskPlayer : undefined;
+  const deskPlayerId = desk?.discordId ?? null;
+  const handBusy = useHandBusy((s) => s.busy);
+  const windows = useReactionWindows(gameId, deskPlayerId, handBusy || playing !== null || using !== null);
+  const live = Boolean(desk) && windows.live;
+  const formOver = formWindow !== null && !windows.asking.includes(formWindow);
   const visible = visibleAvailableNow(available, {
     dismissed,
     mySeat,
     showAll,
-    hidesFor: (playerId) => bannerCoversPlayer(gameState, deskPlayerId, playerId),
+    hidesFor: (playerId) => reactionCoversPlayer(gameState, deskPlayerId, playerId),
   });
   const moments = visible.filter((row) => !row.standing);
   const standing = visible.filter((row) => row.standing);
@@ -237,13 +252,20 @@ export function DecisionCenter() {
     moments: moments.length,
     invites,
   });
-  const docked = battleSlot !== null;
-  const showPill = ((minimized && !docked) || (yielded && waiting > 0)) && !using && !playing;
+  // A relic or exploration scene lies over the battle: a live reaction leaves the battle's column for it.
+  const sceneOpen = useDomPresence("[data-fullscreen-overlay][data-blocking-scene]");
+  const slot = live && sceneOpen ? null : battleSlot;
+  const docked = slot !== null;
+  const folded = (minimized && !docked) || yielded;
+  const formOpen = using !== null || playing !== null;
+  const showPill = ((minimized && !docked) || (yielded && waiting > 0)) && !formOpen && !live;
 
   // A spectator watches only: no offer, invite or available-now row is actionable for them
   // (the server already sends none; this keeps the center from ever offering one).
   const spectator = useIsSpectator();
   if (spectator) return null;
+  const offerCard =
+    offer.first && !research && offerReady ? <OfferCard offer={offer.first} queued={offer.queued} /> : null;
 
   return (
     <>
@@ -273,8 +295,10 @@ export function DecisionCenter() {
         </DraggablePill>
       )}
       {/* Kolumna chowa się na czas formularza, który z niej otwarto (nie zasłania wyborów),
-          i ustępuje oknu fazy (czeka jako pastylka „+N”). Pusta kolumna nie rysuje się wcale. */}
-      {!using && !playing && (docked || !minimized) && !yielded &&
+          i ustępuje oknu fazy (czeka jako pastylka „+N”). Pusta kolumna nie rysuje się wcale.
+          A live reaction keeps it on the screen: then only the reaction beside the form, or the
+          other decisions as rows. */}
+      {(live || (!formOpen && !folded)) &&
         createPortal(
           <DecisionColumn
             dragging={drag.isDragging}
@@ -288,20 +312,46 @@ export function DecisionCenter() {
               setMinimized(true);
               setPeek(false);
             }}
-            required={
+            live={live}
+            rowsOnly={folded}
+            reactions={
+              live && desk && (
+                <ReactionDecision
+                  gameId={gameId}
+                  viewer={desk}
+                  windows={windows}
+                  components={available}
+                  onPlayCard={(play) => {
+                    setPlaying({ ...play, playerId: desk.discordId });
+                    // Hold (43.4) goes back to its own, earlier step.
+                    setFormWindow(play.seq === undefined ? (windows.asking[0] ?? null) : null);
+                  }}
+                  onUseComponent={(component) => {
+                    setUsing(component);
+                    setFormWindow(windows.asking[0] ?? null);
+                  }}
+                />
+              )
+            }
+            required={!formOpen && (
               <>
                 {/* The engine waits for this answer (mandatory or "may") - it blocks the game. */}
-                {offer.first && !research && offerReady && (
-                  <OfferCard offer={offer.first} queued={offer.queued} />
+                {offerCard && offer.first?.mandatory && (
+                  <DecisionRank value={MANDATORY_RANK}>{offerCard}</DecisionRank>
                 )}
-                <TransactionOfferPrompt
-                  gameState={gameState}
-                  handOwners={handOwners}
-                  nameOf={playerName}
-                />
+                <DecisionRank value={TRADE_RANK}>
+                  <TransactionOfferPrompt
+                    gameState={gameState}
+                    handOwners={handOwners}
+                    nameOf={playerName}
+                  />
+                </DecisionRank>
+                {offerCard && !offer.first?.mandatory && (
+                  <DecisionRank value={OFFER_RANK}>{offerCard}</DecisionRank>
+                )}
               </>
-            }
-            optional={
+            )}
+            optional={!formOpen && (
               <>
                 {handReady && handOwners.map((id) => (
                   <HandReactionRows
@@ -330,7 +380,6 @@ export function DecisionCenter() {
                     useLabel={`Use ${row.name}`}
                     // Enter/Esc należą do bieżącej oferty (jedna decyzja naraz w kolumnie).
                     shortcuts={false}
-                    collapsible
                   />
                 ))}
                 {standing.map((row) => (
@@ -345,9 +394,10 @@ export function DecisionCenter() {
                   />
                 ))}
               </>
-            }
+            )}
           />,
-          battleSlot ?? document.body,
+          // The modal root: card texts on hover (its tooltips) lie above the panel.
+          slot ?? getPortalRoot() ?? document.body,
         )}
       {playing && (
         <ActionCardPlayModal
@@ -357,8 +407,9 @@ export function DecisionCenter() {
           cardName={playing.name}
           playerId={playing.playerId}
           seq={playing.seq}
-          onClose={() => setPlaying(null)}
-          onPlayed={() => setPlaying(null)}
+          over={formOver}
+          onClose={closeForm}
+          onPlayed={closeForm}
         />
       )}
       {using && (
@@ -367,9 +418,10 @@ export function DecisionCenter() {
           componentId={using.component_id}
           name={using.name}
           playerId={using.player_id}
-          onClose={() => setUsing(null)}
+          over={formOver}
+          onClose={closeForm}
           onDone={() => {
-            setUsing(null);
+            closeForm();
             void refetch();
           }}
         />

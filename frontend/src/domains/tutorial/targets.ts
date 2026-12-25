@@ -105,8 +105,8 @@ export const TUTORIAL_TARGETS = {
   agendaLaws: "agenda-laws",
   agendaTrade: "agenda-trade",
   // The remaining first moments.
-  /** The reaction pause / Sabotage bar above the hand. */
-  reactionBanner: "reaction-banner",
+  /** A reaction or Sabotage window in the Decisions panel. */
+  reactionWindow: "reaction-window",
   transactionTable: "transaction-table",
   /** The viewer's own side of that table ("Your things"). */
   transactionSide: "transaction-side",

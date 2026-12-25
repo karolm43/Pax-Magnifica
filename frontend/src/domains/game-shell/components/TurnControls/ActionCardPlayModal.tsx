@@ -29,6 +29,8 @@ type Props = {
    * ``frontier`` = karta frontier z ręki (Enigmatic Device): ten sam formularz, ``/frontier-card/play``.
    */
   kind?: "card" | "relic" | "frontier" | "note";
+  /** The reaction window this form was opened in is over. */
+  over?: boolean;
 };
 
 /** Jedno pole formularza wg rodzaju wejścia opisanego przez backend (kafelki / stepper). */
@@ -55,6 +57,7 @@ export function ActionCardPlayModal({
   seq,
   rewindNote,
   kind = "card",
+  over,
 }: Props) {
   const isFrontier = kind === "frontier";
   const isNote = kind === "note";
@@ -101,9 +104,6 @@ export function ActionCardPlayModal({
       return;
     }
     const result = await playActionCard(playerId, cardId, params, seq);
-    if (result.held) {
-      setNotice(`${cardName} is on the table. Other players may answer with Sabotage.`, "info");
-    }
     if (!result.implemented) {
       setNotice(
         `${cardName} was played and discarded, but its effect is not automated yet. Resolve it manually.`,
@@ -145,6 +145,7 @@ export function ActionCardPlayModal({
       useLabel={isRelic ? "Use relic" : isNote ? "Play note" : "Play card"}
       onUse={play}
       onClose={onClose}
+      over={over}
       size={DECISION_WIDTH.standard}
     />
   );

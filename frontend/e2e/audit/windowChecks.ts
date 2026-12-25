@@ -6,10 +6,8 @@
  * cannot import anything. It returns those facts, and the three layout checks added by T-0443
  * are judged here, in Node, where they are unit-testable:
  *
- * - `banner-top-slot`: a visible reaction / held-play banner sits at or above
- *   `--map-viewport-top + 40px` (the fixed top slot of the 2026-12-09 layout rule) and nothing
- *   covers it at its centre or at its buttons — except a banner portaled into a window's offered
- *   row (`data-in-row`, the Council status row), whose position is that row's, not the slot's;
+ * - `reaction-uncovered`: nothing covers a visible reaction in the Decisions panel at its centre
+ *   or at its buttons (T-0908);
  * - `stacked`: a decision dialog sits below another decision dialog and its header is still
  *   visible (it should have been minimised to a pill) — a full-screen overlay below a modal is
  *   normal and exempt (only the Decisions panel collapses);
@@ -40,9 +38,6 @@ export type RectLike = { x: number; y: number; width: number; height: number };
 
 /** Rect tolerance in px, matching `EPS` in `inspectWindows`. */
 export const GEOMETRY_EPS_PX = 1.5;
-
-/** How far below `--map-viewport-top` a banner may start and still own the top slot (T-0443 §1). */
-export const BANNER_TOP_TOLERANCE_PX = 40;
 
 /** True when `inner` lies fully inside `outer` (sub-pixel slack allowed). */
 export function isRectInside(inner: RectLike, outer: RectLike, eps = GEOMETRY_EPS_PX): boolean {
@@ -78,16 +73,9 @@ export function parseViewportTopPx(cssTop: string | null | undefined): number | 
   return Number.isFinite(value) ? value : null;
 }
 
-/**
- * Selector for a reaction / held-play window marker (T-0434). The banner shares one fixed top
- * slot: when only one window is live the frame is named after it and holds its row; when both are
- * live the frame is named after both ("Sabotage and reaction windows") and each row keeps its own
- * label. Matching the frame OR its row keeps the single-window case working and finds the window
- * on combined keys. Labels are fixed constants ("Sabotage window", "Reaction window").
- */
-export function reactionBannerMarker(label: string): string {
-  const quoted = `'${label}'`;
-  return `[data-reaction-banner][aria-label=${quoted}], [data-reaction-banner] [data-reaction-row][aria-label=${quoted}]`;
+/** Selector for a reaction in the Decisions panel; the labels are "Sabotage window" and "Reaction window". */
+export function reactionMarker(label: string): string {
+  return `[data-reaction-window][aria-label='${label}']`;
 }
 
 /* ------------------------------------------------- primary surface marker (T-0748) ------------ */
@@ -107,9 +95,9 @@ export function markerFor(segment: string): Marker | null {
     case "setup":
       return { selector: "[role='dialog'][aria-label='Game setup']", text: null };
     case "heldPlay":
-      return { selector: reactionBannerMarker("Sabotage window"), text: null };
+      return { selector: reactionMarker("Sabotage window"), text: null };
     case "reactionPause":
-      return { selector: reactionBannerMarker("Reaction window"), text: null };
+      return { selector: reactionMarker("Reaction window"), text: null };
     case "activeCombat":
       return { selector: "[data-fullscreen-overlay][aria-label*='combat:']", text: null };
     case "activeInvasion":
@@ -198,53 +186,11 @@ export function primarySegment(key: string): string | null {
   return segments[0] ?? null;
 }
 
-export type BannerTopSlotInput = {
-  /** The banner's `getBoundingClientRect().top`. */
-  top: number;
-  /** Resolved `--map-viewport-top` in px, or `null` when it could not be measured. */
-  viewportTopPx: number | null;
-  /** Portaled into a window's offered row (`data-in-row`): position exempt, cover still checked. */
-  inRow: boolean;
-  /** `elementFromPoint` hits on top of the banner (centre or a button), already labelled. */
-  coveringHits: string[];
-};
-
-/**
- * `banner-top-slot`: the top is at or above `--map-viewport-top + 40px` — at the slot itself
- * (`+8px` in CSS) or higher inside a full-screen window's own title row — as long as it is not
- * floating down the map — and nothing covers the banner at its centre or at its buttons. A
- * banner in a window's offered row (`inRow`) is exempt from the position test (its place is the
- * row's, e.g. the Council status row near the bottom of that window) but not from being covered.
- */
-export function evaluateBannerTopSlot(input: BannerTopSlotInput): { ok: boolean; detail: string } {
-  const { top, viewportTopPx, inRow, coveringHits } = input;
-  if (inRow) {
-    if (coveringHits.length > 0) {
-      return { ok: false, detail: `in-row banner covered — ${coveringHits.join("; ")}` };
-    }
-    return {
-      ok: true,
-      detail: `in-row banner at top ${Math.round(top)}px (position exempt, portaled into a window's row), uncovered`,
-    };
-  }
-  if (viewportTopPx === null || !Number.isFinite(viewportTopPx)) {
-    return { ok: false, detail: `could not resolve --map-viewport-top (banner top ${top}px)` };
-  }
-  const limit = viewportTopPx + BANNER_TOP_TOLERANCE_PX;
-  const inSlot = top <= limit + GEOMETRY_EPS_PX;
-  if (!inSlot) {
-    return {
-      ok: false,
-      detail: `banner top ${Math.round(top)}px is below the top slot (--map-viewport-top ${Math.round(viewportTopPx)}px + ${BANNER_TOP_TOLERANCE_PX}px)`,
-    };
-  }
-  if (coveringHits.length > 0) {
-    return { ok: false, detail: `covered — ${coveringHits.join("; ")}` };
-  }
-  return {
-    ok: true,
-    detail: `top ${Math.round(top)}px within the slot (<= ${Math.round(viewportTopPx)}px + ${BANNER_TOP_TOLERANCE_PX}px), uncovered`,
-  };
+/** `reaction-uncovered`: `coveringHits` = `elementFromPoint` hits on top of its centre or a button. */
+export function evaluateReactionUncovered(coveringHits: string[]): { ok: boolean; detail: string } {
+  return coveringHits.length > 0
+    ? { ok: false, detail: `covered - ${coveringHits.join("; ")}` }
+    : { ok: true, detail: "uncovered" };
 }
 
 /* ------------------------------------------------------------ Window slots (T-0741) ----------- */
@@ -258,7 +204,6 @@ export type SlotPageFacts = {
   viewport: { width: number; height: number };
   /** Computed `top` of probes resolving the CSS custom properties (layout px strings). */
   viewportTopCss: string | null;
-  bannerSlotCss: string | null;
   handDockClearCss: string | null;
   activityWCss: string | null;
   decisionMinCss: string | null;
@@ -287,7 +232,7 @@ export type SlotLayoutVerdict = {
 };
 
 /**
- * The only viewport/query combos whose decision window may use the viewport edge-clamp
+ * The only viewport/query combo whose decision window may use the viewport edge-clamp
  * exception: at 1280x720 with the Activity rail open the available width
  * (`--slot-centre-end - --slot-edge`) is below `--slot-decision-min` 720 px, so the decision
  * window takes all the room the edge leaves. Any other combo clamping - or one of these
@@ -295,7 +240,6 @@ export type SlotLayoutVerdict = {
  */
 export const EXPECTED_DECISION_MIN_EDGE_CLAMP: readonly string[] = [
   "1280x720 /dev/slots?activity=1",
-  "1280x720 /dev/slots?banner=1&activity=1",
 ];
 
 export type DecisionEdgeClampDrift = {
@@ -376,7 +320,7 @@ function formatRect(rect: RectLike): string {
  * Judge one `/dev/slots` viewport + query measurement against the slot rules:
  *
  *   (a) every slot box is inside the viewport;
- *   (b) its top is at or below `max(--map-viewport-top, --banner-slot-h)`;
+ *   (b) its top is at or below `--map-viewport-top`;
  *   (c) its bottom is at or above the hand-dock clearance (`--hand-dock-clear` from the bottom);
  *   (d) two boxes intersect only when the pair is in EXCLUSIVE_SLOT_PAIRS or is the `decision`
  *       box over a slot of DECISION_MAY_COVER (both lists are read from windowSlots.ts);
@@ -422,14 +366,9 @@ export function evaluateSlotFacts(
   }
 
   const viewportTopPx = parseViewportTopPx(facts.viewportTopCss);
-  const bannerSlotPx = parseViewportTopPx(facts.bannerSlotCss);
   const handDockClearPx = parseViewportTopPx(facts.handDockClearCss);
   const activityWPx = parseViewportTopPx(facts.activityWCss);
   const activityOpen = query.includes("activity=1");
-  const topLimitPx =
-    viewportTopPx !== null && bannerSlotPx !== null
-      ? Math.max(viewportTopPx, bannerSlotPx)
-      : null;
   const viewportRect: RectLike = {
     x: 0,
     y: 0,
@@ -452,18 +391,18 @@ export function evaluateSlotFacts(
         `${slot} (${formatRect(rect)}) is outside the viewport (${formatRect(viewportRect)})`,
       );
     }
-    // (b) top at or below max(--map-viewport-top, --banner-slot-h).
-    if (topLimitPx === null) {
+    // (b) top at or below --map-viewport-top.
+    if (viewportTopPx === null) {
       push(
         "unresolved-top-clearance",
         [slot],
-        `could not resolve --map-viewport-top (${facts.viewportTopCss ?? "null"}) or --banner-slot-h (${facts.bannerSlotCss ?? "null"})`,
+        `could not resolve --map-viewport-top (${facts.viewportTopCss ?? "null"})`,
       );
-    } else if (rect.y < topLimitPx - GEOMETRY_EPS_PX) {
+    } else if (rect.y < viewportTopPx - GEOMETRY_EPS_PX) {
       push(
         "above-top-clearance",
         [slot],
-        `${slot} top ${roundPx(rect.y)} is above max(--map-viewport-top=${roundPx(viewportTopPx ?? 0)}, --banner-slot-h=${roundPx(bannerSlotPx ?? 0)}) = ${roundPx(topLimitPx)}`,
+        `${slot} top ${roundPx(rect.y)} is above --map-viewport-top=${roundPx(viewportTopPx)}`,
       );
     }
     // (c) bottom at or above the hand-dock clearance.
@@ -657,7 +596,7 @@ export type CentredVerdict = { dx: number; dy: number; ok: boolean };
  * `tolerancePx`, or the panel fills the free area on that axis (a full-bleed scene has no
  * centring to judge on the axis it spans — `evaluateCentred` still reports the raw offsets).
  * The free area is the caller's to define (viewport horizontally; from
- * `max(--map-viewport-top, --banner-slot-h)` to the bottom vertically).
+ * `--map-viewport-top` to the bottom vertically).
  */
 export function evaluateCentred(
   panel: RectLike,

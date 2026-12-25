@@ -3,8 +3,7 @@
    their upper edges in card widths, `--arc` = the radius there, `--o` = a card's place counted from the middle. */
 .pick {
   --half: calc(var(--vw-ui) / 2 - var(--rc) - var(--edge) - 20px);
-  /* A reaction banner has the top slot; the heading and the cards start under it. */
-  --top: max(var(--app-header-height) + 50px, var(--banner-slot-h, 0px) + 12px);
+  --top: calc(var(--app-header-height) + 50px);
   --foot: calc(var(--hand-dock-clear, 225px) + 14px);
   --step: 4.4; --s: 0.98; --rad: calc(var(--step) * 0.0174533); --a: calc(var(--step) * (var(--n) - 1) * 0.5deg);
   --w: calc(var(--half) / (var(--s) / var(--rad) * sin(var(--a)) + 0.5)); --h: calc(var(--w) * 1.2475); --arc: calc(var(--w) * var(--s) / var(--rad));

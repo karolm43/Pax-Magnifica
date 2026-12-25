@@ -1,6 +1,6 @@
 .overlay,
 .inner {
-  top: max(var(--map-viewport-top, 0px), calc(var(--banner-slot-h, 0px) + 8px));
+  top: max(var(--map-viewport-top, 0px), 8px);
 }
 
 .inner {

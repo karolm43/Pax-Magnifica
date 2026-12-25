@@ -69,9 +69,17 @@ See `AGENTS.md` Frontend conventions (user decision 2026-12-09); the rule is not
   the lower left without covering the own strategy card. On a phone the old columns stay. Every window is
   capped to its column and scrolls inside. Windows open at the same time never overlap, except that below
   2560x1440 the decision window keeps a readable minimum (~720 px) and may cover the waiting windows of
-  `DECISION_MAY_COVER`. Nothing, the decision window included, covers the top bar or the banner slot.
+  `DECISION_MAY_COVER`. Nothing, the decision window included, covers the top bar.
 - The slot layout is guarded by `frontend/e2e/window-slots.e2e.ts` (T-0741).
-- Reaction windows can be dragged and remember their place; the panels of the game screen stay put (user decision 64).
+- **One notice, every question in the Decisions panel** (user decisions Q1-Q8, 2026-12-24, `docs/plans/notices-and-decisions.md`,
+  T-0908; replaces the reaction banner at the top and its reserved slot):
+  - The **notice** (top centre, under the top bar, above every scene) tells in one sentence what has just happened. It reserves
+    no room, leaves by itself after about 5 s and never asks anything. One play is one notice; it waits for the dice and for a
+    relic or key moment scene. A refused action and a private message use the same place, at once.
+  - The **Decisions panel** asks. One decision is open, the others are one-line rows: Sabotage, other timed reactions, mandatory
+    decisions, trade offers, optional ones. An open timed reaction never folds and nothing covers it: not a scene, a phase window or
+    a modal. In a battle the panel stands in the centre column, so the battle keeps its place and size.
+- The Decisions panel can be dragged and remembers its place; the panels of the game screen stay put (user decision 64).
 
 ## (f) Balanced layout, no jumping
 

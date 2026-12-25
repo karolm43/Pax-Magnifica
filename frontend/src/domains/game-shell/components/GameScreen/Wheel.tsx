@@ -137,8 +137,9 @@ function Seal({ t, picker, myPick }: { t: TurnActions; picker?: TurnActions["act
   if (!t.inAction) return plain(<b>{phaseName(t.phase)}</b>);
   if (!t.isAction) {
     const turn = t.players.find((p) => p.color === t.gameState?.activeTurnPlayer);
-    return turn ? whose(turn, "is acting") : plain(<b>{phaseName(t.phase)}</b>);
+    return turn ? whose(turn, t.reactionOpen ? "waits for reactions" : "is acting") : plain(<b>{phaseName(t.phase)}</b>);
   }
+  if (t.reactionOpen) return endTurn("Waiting for reactions");
   // During a tactical action the panel's own next step is the one to press; once the turn's action
   // is spent, the next step is the end of the turn, even while something still holds it back.
   if (t.inTacticalAction) return endTurn("Finish the action");

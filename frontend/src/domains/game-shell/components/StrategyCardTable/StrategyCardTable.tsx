@@ -100,7 +100,7 @@ export function StrategyCardTable(): ReactElement | null {
       const rect = el.getBoundingClientRect();
       if (rect.width === 0 && rect.height === 0) return;
       const fix = clampDragDelta(rect, 0, 0);
-      // Never back up over the top of the slot (the top bar / a reaction banner, T-0496 D): a
+      // Never back up over the top of the slot (the top bar, T-0496 D): a
       // fan taller than the slot keeps its head visible and lets its empty bottom padding go.
       const slotTop = el.parentElement?.getBoundingClientRect().top;
       if (slotTop !== undefined)

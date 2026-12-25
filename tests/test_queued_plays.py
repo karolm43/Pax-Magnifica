@@ -777,6 +777,53 @@ def test_queue_is_private_in_projection_and_web_data(registry: StaticDataRegistr
     ) == (0, "", {})
 
 
+def test_solo_web_data_carries_the_persons_play_never_the_bots(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0908: a local game of one person against bots, in the BOT's turn. The document the UI
+    reads is the person's: their waiting play (with Take back), their passes - never the bot's."""
+    state = _combat_pause(registry)
+    state.players["p1"].control_type = ControlType.BOT
+    state.players["p1"].bot_autonomy = True
+    assert state.active_player_id == "p1"
+    state = _play(state, registry, "p1", "mb1")
+    client = _api_client(registry, state, [101.0])
+
+    def view() -> Any:
+        return client.get("/api/public/game/local/web-data").json()["gameState"]
+
+    assert view()["queuedPlays"] == []  # only the bot has a play waiting
+    assert view()["reactionPause"]["passed"] == []
+    # The person plays too: they see their own and take back their own, the bot's stays.
+    resp = client.post("/action-card/play", json={
+        "player_id": "p2", "card_id": "s_retreat1", "actor_id": "p2",
+        "params": {"destination": "101"},
+    })
+    assert resp.status_code == 200, resp.text
+    current = client.get("/state").json()["state"]
+    assert "p2" in {q["player_id"] for q in current["queued_plays"]}
+    assert [q["id"] for q in view()["queuedPlays"]] == ["s_retreat1"]
+    resp = client.post("/reaction-pause/take-back", json={"actor_id": "p2"})
+    assert resp.status_code == 200, resp.text
+    left = client.get("/state").json()["state"]["queued_plays"]
+    assert "p2" not in {q["player_id"] for q in left}
+    assert view()["queuedPlays"] == []
+
+
+def test_a_bots_play_is_sent_to_nobody_with_two_people_at_one_server(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0908: with several people the local perspective is the active player - here a bot."""
+    from src.api.web_game import _queued_plays
+
+    state = _combat_pause(registry)
+    state = _play(state, registry, "p1", "mb1")
+    mine = visibility.project_for_viewer(state, "p1")
+    assert [row["id"] for row in _queued_plays(mine, registry)] == ["mb1"]
+    mine.players["p1"].control_type = ControlType.BOT
+    assert _queued_plays(mine, registry) == []
+
+
 def test_empty_state_projections_clear_the_queue_itself() -> None:
     """No-players branches return a bare clone - the queue list itself (fabricated entries
     included) and its bookkeeping are cleared there too, on every projection route."""

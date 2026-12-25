@@ -1,13 +1,13 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useMemo } from "react";
 import { useGameData } from "@/state/useGameContext";
-import { useAppStore } from "@/state/appStore";
 import { getPlayerFactionDisplayName } from "@/entities/game/playerUtils";
 import { getAgenda } from "@/entities/lookup/agendas";
 import { getActionCard } from "@/entities/lookup/actionCards";
 import { getTechData } from "@/entities/lookup/tech";
 import { getUnitData } from "@/entities/lookup/units";
+import { playName } from "../ActivityPanel/Named";
 import { useActivityContext } from "../ActivityPanel/useActivityContext";
-import type { WindowFactsData, WindowResultData } from "@/entities/data/types";
+import type { ReactionPauseData, WindowFactsData, WindowResultData } from "@/entities/data/types";
 
 /**
  * Facts to sentences for reaction windows (T-0886): who did what and where,
@@ -28,8 +28,8 @@ export type WindowStoryResolvers = {
 };
 
 /**
- * The one resolver set for both reaction banners (T-0886 attempt 2): the same
- * lookups the Activity feed uses. Nothing here reads a hand.
+ * The one resolver set for the reaction windows and the notice: the same lookups
+ * the Activity feed uses. Nothing here reads a hand.
  */
 export function useWindowStoryResolvers(): WindowStoryResolvers {
   const gameData = useGameData();
@@ -43,44 +43,10 @@ export function useWindowStoryResolvers(): WindowStoryResolvers {
       system: activityCtx.systemName,
       unit: (base: string) => getUnitData(base)?.name ?? base,
       component: (id: string) =>
-        getAgenda(id)?.name ?? getActionCard(id)?.name ?? getTechData(id)?.name ?? id,
+        getAgenda(id)?.name ?? getActionCard(id)?.name ?? getTechData(id)?.name ?? playName(id),
     }),
     [gameData?.playerData, activityCtx.systemName],
   );
-}
-
-/**
- * The "how it ended" notice (T-0886 attempt 2), shared by both banners:
- * fires once when a NEW result of this banner's kind lands. A result that
- * already existed at mount is recorded silently (a reload must not fire
- * it), while a first result after mounting with none DOES fire. After an
- * Undo/Hold rewind the seq goes backwards (or the result vanishes): a lower
- * seq or null resets the guard silently - only a higher seq fires. The
- * `undefined` sentinel separates "never observed" from "observed null", and
- * the seq guard makes StrictMode's double effect harmless.
- */
-export function useWindowCloseNotice(
-  result: WindowResultData | null | undefined,
-  kind: "pause" | "sabotage",
-  resolvers: WindowStoryResolvers,
-): void {
-  const setNotice = useAppStore((s) => s.setNotice);
-  const seenSeq = useRef<number | null | undefined>(undefined);
-  useEffect(() => {
-    if (!result) {
-      seenSeq.current = null; // observed "no result": the next result is a fresh close
-      return;
-    }
-    const prev = seenSeq.current;
-    seenSeq.current = result.seq;
-    if (prev === undefined) return; // first sight at mount: record only
-    const fresh = prev === null || result.seq > prev;
-    if (fresh && result.kind === kind) {
-      // ~4 s and click-through (PhaseNoticePanel reads ttlMs): only this
-      // notice gets the short timer, other info notices keep the default.
-      setNotice(windowResultNotice(result, resolvers), "info", 4000);
-    }
-  }, [result, kind, setNotice, resolvers]);
 }
 
 type F = WindowFactsData | null | undefined;
@@ -367,4 +333,23 @@ export function windowResultNotice(
   }
   const label = result.label?.trim();
   return label ? `Nobody reacted (${label}).` : "Nobody reacted in the reaction window.";
+}
+
+/** Why a window is open again: "<player> played <card>, you can react again." */
+export function reopenedLine(
+  after: ReactionPauseData["reopenedAfter"],
+  resolvers: WindowStoryResolvers = {},
+): string {
+  if (!after?.cardId) return "You can react again.";
+  const card = resolvers.component?.(after.cardId) ?? after.cardId;
+  return `${player(resolvers, after.playerId) || "A player"} played ${card}, you can react again.`;
+}
+
+/**
+ * The server's private message about the viewer's own play that came back, with the card's name in
+ * place of its id. Null for a play they took back themselves: they know.
+ */
+export function returnedPlayText(reason: string, resolvers: WindowStoryResolvers = {}): string | null {
+  if (reason.includes("you took it back")) return null;
+  return reason.replace(/^(Your queued play of )(\S+)/, (_, head: string, id: string) => head + (resolvers.component?.(id) ?? id));
 }

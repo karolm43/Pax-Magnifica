@@ -6,6 +6,7 @@ import { DEFAULT_GAME_ID } from "@/config";
 import { useGameState } from "@/api/useGameState";
 import { useGameData } from "@/state/useGameContext";
 import { usePlayerLook } from "@/domains/invasion/invasionUi";
+import { useDiceGate } from "@/domains/dice/diceGate";
 import { getPlanetData } from "@/entities/lookup/planets";
 import { getExploration } from "@/entities/lookup/explorations";
 import type { RelicReveal } from "@/entities/data/types";
@@ -67,6 +68,13 @@ export function RelicRevealWatcher() {
     setShown(pending);
     setPending(null);
   }, [pending, stageBusy, graceOver]);
+
+  // Plain notices wait until this scene is over.
+  const running = pending !== null || shown !== null;
+  useEffect(() => {
+    useDiceGate.setState({ relic: running });
+    return () => useDiceGate.setState({ relic: false });
+  }, [running]);
 
   useEffect(() => {
     if (!shown) return;

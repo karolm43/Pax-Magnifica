@@ -9,7 +9,7 @@
  * horizontal page overflow (`scrollWidth > clientWidth`), text under 12px, clipped buttons
  * (the pure `evaluateClippedButtons` from `./windowChecks`, fed with shell-scoped facts) and,
  * for the faction picker, the `centred` verdict (`evaluateCentred`) against the free area
- * (viewport horizontally; from `max(--map-viewport-top, --banner-slot-h)` down). Console
+ * (viewport horizontally; from `--map-viewport-top` down). Console
  * errors come from the shared `watchErrors` collector (`../fixtures`).
  *
  * Findings never fail the run; a harness error (a screen never opened, no
@@ -74,7 +74,6 @@ type ShellInspection = {
   pickerPanel: RectLike | null;
   /** Computed `top` probes (raw CSS, parsed in Node), as in `windows.audit.ts`. */
   viewportTopCss: string | null;
-  bannerSlotCss: string | null;
   /** T-0668 layout facts, judged in Node into sidecar warnings (rows, insets, band widths). */
   rows: RowFact[];
   sideInsets: SideInsetFact[];
@@ -501,7 +500,6 @@ function inspectShell(arg: InspectArg): ShellInspection {
     buttons,
     pickerPanel,
     viewportTopCss: probeTop("var(--map-viewport-top)"),
-    bannerSlotCss: probeTop("var(--banner-slot-h, 0px)"),
     rows,
     sideInsets,
     bands,
@@ -510,10 +508,8 @@ function inspectShell(arg: InspectArg): ShellInspection {
 
 /** The T-0523 free area around a centred panel (see the file header). `null` = unresolved top. */
 function centredFreeRect(inspection: ShellInspection): RectLike | null {
-  const viewportTopPx = parseViewportTopPx(inspection.viewportTopCss);
-  if (viewportTopPx === null) return null;
-  const bannerSlotPx = parseViewportTopPx(inspection.bannerSlotCss) ?? 0;
-  const top = Math.max(viewportTopPx, bannerSlotPx);
+  const top = parseViewportTopPx(inspection.viewportTopCss);
+  if (top === null) return null;
   return {
     x: 0,
     y: top,

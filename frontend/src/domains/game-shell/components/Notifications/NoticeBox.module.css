@@ -1,0 +1,66 @@
+/* The one notice (plain look; the design is T-0909). It hugs its text and wraps at the column's width. */
+.notice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: fit-content;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 8px 14px;
+  border: 1px solid var(--ds-h28);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-ground);
+  color: var(--ds-ink-hi);
+  font-size: var(--ds-fz-sm);
+  line-height: 1.4;
+  box-shadow: var(--ds-shadow-lg);
+  pointer-events: auto;
+}
+
+.notice[data-kind="error"] {
+  border-color: rgb(var(--ds-sig-danger) / 0.9);
+}
+
+.picture {
+  flex: none;
+  width: 34px;
+  height: 44px;
+  border-radius: 4px;
+  object-fit: cover;
+}
+
+.text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.text small {
+  font-size: var(--text-data);
+  color: var(--ds-ink-lo);
+}
+
+.title {
+  font-family: var(--ds-font-display);
+}
+
+.close {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ds-radius-md);
+  background: transparent;
+  color: var(--ds-ink-lo);
+  cursor: pointer;
+}
+
+.close:hover {
+  color: var(--ds-ink-hi);
+  background: var(--ds-h14);
+}

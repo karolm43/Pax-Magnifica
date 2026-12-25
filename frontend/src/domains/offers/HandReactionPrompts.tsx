@@ -8,15 +8,14 @@ import { getPromissoryNoteData } from "@/entities/lookup/promissoryNotes";
 import { useFactionColors } from "@/hooks/useFactionColors";
 import { readyReactions, type ReadyReaction } from "@/domains/game-shell/components/BottomHandDock/reactionReady";
 import {
-  bannerCoversPlayer,
   dismissReactionKey,
   pruneDismissedReactionKeys,
+  reactionCoversPlayer,
   useDismissedReactionKeys,
 } from "@/domains/game-shell/components/BottomHandDock/reactionPlayables";
 import { useDeskPlayer } from "@/domains/game-shell/components/TurnControls/useDeskPlayer";
 import { useGameState } from "@/api/useGameState";
 import { timingPhrase } from "./handReactions";
-import { useRecentlyGone } from "./TimingWindowChips";
 import { DecisionFrame } from "@/shared/ui/DecisionFrame";
 
 /*
@@ -38,8 +37,6 @@ export type HandPlay = {
 /** Jeden wpis na RODZAJ karty: kopie (Morale Boost 1-4) to jedno okno z licznikiem. */
 type Row = ReadyReaction & { key: string; name: string; text: string; when: string | null; copies: number };
 
-const rowKey = (r: Row) => r.key;
-
 export function HandReactionRows({
   gameId,
   playerId,
@@ -59,13 +56,12 @@ export function HandReactionRows({
   // Karty wyciszone w „Reactions” (RULES.md 54.12) nie wyskakują - silnik i tak za nich pasuje.
   const muted = useGameData()?.playerData?.find((p) => p.discordId === playerId)?.reactionPrefs
     ?.mutedCards;
-  // While a reaction banner is deciding for this player, its named "Play <card>" buttons
-  // (T-0423) already offer these same cards - one prompt per decision, no duplicate frames.
-  // The banner exists only for the desk player (the dock shows that one hand), and `passed`
-  // is redacted per viewer, so other hand owners keep their frames (attempt 2).
+  // While a reaction asks this player, it already offers these same cards - one prompt per
+  // decision. Reactions are asked of the desk player only, and `passed` is redacted per viewer,
+  // so other hand owners keep their frames (attempt 2).
   const { data: gameState } = useGameState(gameId);
   const deskPlayerId = useDeskPlayer()?.discordId ?? null;
-  const bannerDeciding = bannerCoversPlayer(gameState, deskPlayerId, playerId);
+  const asked = reactionCoversPlayer(gameState, deskPlayerId, playerId);
   const rows = useMemo(() => {
     const byName = new Map<string, Row>();
     for (const r of readyReactions(actions, notes)) {
@@ -85,29 +81,18 @@ export function HandReactionRows({
     return [...byName.values()];
   }, [actions, notes, colors]);
 
-  // Okno minęło, a karta została w ręce (nie zagrana) - prywatny komunikat „Window closed”
-  // (RULES.md 54.9). Zagrana karta znika z ręki i komunikatu nie dostaje.
-  const gone = useRecentlyGone(rows, rowKey);
-
   // „Not now” wycisza kartę do końca TEGO okna: gdy przestanie być zagrywalna i wróci, znów wyskoczy.
-  // Wyciszona karta nie dostaje też komunikatu o zamknięciu (gracz świadomie ją pominął).
-  // The dismissal set is shared with the banner buttons (reactionPlayables store), so a
-  // dismissed card does not reappear there either (T-0423 attempt 2), and it is keyed by
-  // game (T-0514): a dismissal in game A never hides the same card in game B.
+  // The dismissal set is shared with the reaction (reactionPlayables store), so a dismissed
+  // card does not reappear there either (T-0423 attempt 2), and it is keyed by game (T-0514):
+  // a dismissal in game A never hides the same card in game B.
   const dismissed = new Set(useDismissedReactionKeys(playerId, gameId));
   useEffect(() => {
-    pruneDismissedReactionKeys(playerId, [...rows, ...gone].map((r) => r.key), gameId);
-  }, [rows, gone, playerId, gameId]);
-  const missed = gone.filter(
-    (r) =>
-      !dismissed.has(r.key) &&
-      (r.tab === "notes" ? hand?.promissoryNotes : hand?.actionCards)?.includes(r.id),
-  );
-
+    pruneDismissedReactionKeys(playerId, rows.map((r) => r.key), gameId);
+  }, [rows, playerId, gameId]);
   return (
     <>
       {rows
-        .filter((r) => !bannerDeciding && !dismissed.has(r.key) && !muted?.includes(r.name))
+        .filter((r) => !asked && !dismissed.has(r.key) && !muted?.includes(r.name))
         .map((r) => {
           const { name, when } = r;
           // Fraza okna stoi osobno pogrubiona - nie powtarzamy jej na początku tekstu.
@@ -143,28 +128,9 @@ export function HandReactionRows({
               useLabel={`Play ${name}`}
               // Enter/Esc należą do bieżącej oferty (jedna decyzja naraz w kolumnie).
               shortcuts={false}
-              // DecisionCenter "Optional": a collapsed row (the amber pulse stays the signal).
-              collapsible
             />
           );
         })}
-      {missed.map((r) => (
-        <DecisionFrame
-          key={`closed:${r.key}`}
-          ariaLabel={`Window closed: ${r.name}`}
-          tone="closed"
-          kind={
-            <>
-              Window closed · {r.tab === "notes" ? "Promissory note" : "Action card"}
-              {owner && <> · {owner}</>}
-            </>
-          }
-          title={r.name}
-          text={`The game moved on${r.when ? ` past “${r.when}”` : ""} - this card can no longer be played in that window.`}
-          shortcuts={false}
-          collapsible
-        />
-      ))}
     </>
   );
 }

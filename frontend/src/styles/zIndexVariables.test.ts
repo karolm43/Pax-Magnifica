@@ -30,6 +30,11 @@ const factionBriefingTsx = readFileSync(
   "utf-8",
 );
 const baseCss = readFileSync(resolve(__dirname, "../ds/base.css"), "utf-8");
+const decisionsCss = readFileSync(resolve(__dirname, "../domains/offers/AbilityPrompts.module.css"), "utf-8");
+const noticeCss = readFileSync(
+  resolve(__dirname, "../domains/game-shell/components/Notifications/NotificationArea.module.css"),
+  "utf-8",
+);
 const fullscreenWindowTsx = readFileSync(
   resolve(__dirname, "../ds/FullscreenWindow.tsx"),
   "utf-8",
@@ -102,7 +107,7 @@ describe("z-index layers", () => {
   it("keeps open header disclosures above guides but below modals and reactions", () => {
     expect(token("z-header-disclosure")).toBeGreaterThan(token("z-tutorial"));
     expect(token("z-header-disclosure")).toBeLessThan(token("z-app-modal"));
-    expect(token("z-header-disclosure")).toBeLessThan(token("z-reaction-banner"));
+    expect(token("z-header-disclosure")).toBeLessThan(token("z-reaction"));
   });
 
   // T-0662: only KEEPS_HAND scenes (battle, invasion) portal into the scene layer below the hand
@@ -182,26 +187,39 @@ describe("z-index layers", () => {
     expect(appModalCss).toMatch(/\.pill\s*\{[^}]*z-index:\s*var\(--z-minimized-pill/);
   });
 
-  it("puts the pill tray above the battle and a granted production, below modals and the banner", () => {
+  it("puts the pill tray above the battle and a granted production, below modals and reactions", () => {
     expect(token("z-minimized-pill")).toBeGreaterThan(token("z-battle-overlay"));
     expect(token("z-minimized-pill")).toBeGreaterThan(token("z-grant-window"));
     expect(token("z-minimized-pill")).toBeLessThan(token("z-app-modal"));
-    expect(token("z-minimized-pill")).toBeLessThan(token("z-reaction-banner"));
+    expect(token("z-minimized-pill")).toBeLessThan(token("z-reaction"));
   });
 
-  it("keeps the granted production window below modals and the reaction banner", () => {
+  it("keeps the granted production window below modals and reactions", () => {
     expect(token("z-grant-window")).toBeLessThan(token("z-app-modal"));
-    expect(token("z-reaction-banner")).toBeGreaterThan(token("z-grant-window"));
+    expect(token("z-reaction")).toBeGreaterThan(token("z-grant-window"));
   });
 
   // T-0529: the relic reveal moved onto the shared scene shell; its layer is a token now, and
   // the token keeps the scene's former hard-coded stacking (3300).
-  it("puts the relic reveal on its token at its former layer, below modals and the banner", () => {
+  it("puts the relic reveal on its token at its former layer, below modals and reactions", () => {
     expect(token("z-relic-reveal")).toBe(3300);
     expect(token("z-relic-reveal")).toBeGreaterThan(token("z-battle-overlay"));
     expect(token("z-relic-reveal")).toBeLessThan(token("z-app-modal"));
-    expect(token("z-relic-reveal")).toBeLessThan(token("z-reaction-banner"));
+    expect(token("z-relic-reveal")).toBeLessThan(token("z-reaction"));
     expect(relicCss).not.toMatch(/z-index:\s*\d/);
+  });
+
+  // T-0908: a live reaction in the Decisions panel is above every scene, phase window and modal;
+  // the one notice, which leaves by itself, is above both. Tooltips lie over all of them.
+  it("puts a live reaction and the notice above every scene and modal, below tooltips", () => {
+    for (const scene of ["z-relic-reveal", "z-scene-portal", "z-battle-overlay", "z-invasion-overlay", "z-overlay-window", "z-exploration-overlay"]) {
+      expect(token("z-reaction"), scene).toBeGreaterThan(token(scene));
+    }
+    expect(token("z-reaction")).toBeGreaterThan(token("z-app-modal"));
+    expect(token("z-toast")).toBeGreaterThan(token("z-reaction"));
+    expect(token("z-tooltip")).toBeGreaterThan(token("z-toast"));
+    expect(zIndexTokenInRule(decisionsCss, "\\.stack\\[data-live\\]")).toBe("z-reaction");
+    expect(zIndexTokenInRule(noticeCss, "\\.area")).toBe("z-toast");
   });
 
   // T-0617: the faction briefing sits above the setup overlay and below the intro overlay.

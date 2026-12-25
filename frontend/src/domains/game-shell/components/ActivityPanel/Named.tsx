@@ -37,6 +37,41 @@ export type NamedKind =
   | "plot"
   | "system";
 
+/** What the engine calls a play: its `detail`, or the prefix of a `<kind>:<id>` reference. */
+const PLAY_KINDS: Record<string, NamedKind> = {
+  action_card: "actionCard",
+  action_cards: "actionCard",
+  promissory: "promissory",
+  leader: "leader",
+  leaders: "leader",
+  breakthrough: "breakthrough",
+  breakthroughs: "breakthrough",
+  ability: "ability",
+  abilities: "ability",
+  relic: "relic",
+  relics: "relic",
+  technology: "tech",
+  technologies: "tech",
+};
+
+/** `leaders:<id>`, or a bare id with its kind -> the played card; null = no such kind. */
+export function playRef(ref: string, kind?: string | null): { kind: NamedKind; id: string } | null {
+  const [head, tail] = ref.split(":");
+  const named = PLAY_KINDS[tail ? head : (kind ?? "")];
+  return named ? { kind: named, id: tail || head } : null;
+}
+
+/** The name of a played card, note or component; for a bare id every kind of play is tried. */
+export function playName(ref: string): string {
+  const play = playRef(ref);
+  const id = play?.id ?? ref.split(":").pop() ?? ref;
+  for (const kind of play ? [play.kind] : new Set(Object.values(PLAY_KINDS))) {
+    const name = hintFor(kind, id)?.name;
+    if (name) return name;
+  }
+  return id;
+}
+
 export type Hint = { name: string; meta?: string; lines: string[]; lore?: string };
 
 /** A plot card's name from its alias ("seethe" -> "Seethe"). */

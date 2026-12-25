@@ -5,7 +5,7 @@
  */
 .layer {
   position: fixed;
-  inset: max(var(--map-viewport-top), var(--banner-slot-h, 0px)) var(--activity-w, 0px) var(--hand-dock-clear, 0px) 0;
+  inset: var(--map-viewport-top) var(--activity-w, 0px) var(--hand-dock-clear, 0px) 0;
   z-index: var(--z-phase-banner, 2450);
   pointer-events: none;
   display: grid;

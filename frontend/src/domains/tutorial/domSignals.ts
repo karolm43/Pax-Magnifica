@@ -66,7 +66,7 @@ function drawn(element: HTMLElement): boolean {
  * opened, is a need: a bare decision frame is not.
  */
 const VIEWER_WINDOW =
-  '[data-needs-viewer], [data-fullscreen-overlay], [data-reaction-banner], ' +
+  '[data-needs-viewer], [data-fullscreen-overlay], [data-reaction-window], ' +
   '[role="dialog"][data-open], [role="alertdialog"][data-open], [aria-modal="true"]';
 
 function isPopover(element: HTMLElement): boolean {
@@ -96,7 +96,7 @@ function attributedText(root: ParentNode, selector: string, attribute: string): 
 
 /** A window that asks the viewer to answer something (a decision), not just to look at it. */
 const ASKING =
-  "[data-decision-zone], [data-needs-viewer], [data-fullscreen-overlay], [data-reaction-banner]";
+  "[data-decision-zone], [data-needs-viewer], [data-fullscreen-overlay], [data-reaction-window]";
 
 /** Reads the screen. Pure enough to test with a mounted subtree. */
 export function readDomSignals(root: ParentNode = document): DomSignals {
@@ -144,7 +144,7 @@ const OBSERVED_ATTRIBUTES = [
   "data-decision-zone",
   "data-needs-viewer",
   "data-fullscreen-overlay",
-  "data-reaction-banner",
+  "data-reaction-window",
   "aria-modal",
   "aria-label",
   "data-window",

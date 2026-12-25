@@ -459,17 +459,31 @@ export function useHoldCandidates(playerId: string | null, enabled: boolean) {
 /** Pas / zwolnienie okna Sabotage (``held_play``). Błędy (np. za wcześnie) są ignorowane. */
 /** Pas / zwolnienie pauzy ochronnej w kluczowym oknie reakcji (RULES.md 54.10).
  *  Release sends the server window ``key`` when known: a stale release (the window
- *  already closed elsewhere) answers 200 ``released: false`` instead of 422 (T-0485). */
+ *  already closed elsewhere) answers 200 ``released: false`` instead of 422 (T-0485).
+ *  Resolves to whether the server took it. */
 export async function postReactionPause(
   action: "pass" | "release" | "wait",
   actorId: string,
   key?: string | null,
-): Promise<void> {
-  await fetch(`${BOT_ROOT}/reaction-pause/${action}`, {
+): Promise<boolean> {
+  const response = await fetch(`${BOT_ROOT}/reaction-pause/${action}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(key ? { actor_id: actorId, key } : { actor_id: actorId }),
-  }).catch(() => undefined);
+  }).catch(() => null);
+  return response?.ok ?? false;
+}
+
+/** Takes the viewer's waiting play back (RULES.md 54.17); the reason when it is refused, else null. */
+export async function postTakeBack(actorId: string): Promise<string | null> {
+  const response = await fetch(`${BOT_ROOT}/reaction-pause/take-back`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ actor_id: actorId }),
+  }).catch(() => null);
+  if (response === null) return "The server is not responding.";
+  if (response.ok) return null;
+  return responseErrorMessage(response);
 }
 
 /** „Skip all reactions” gracza (RULES.md 54.11): silnik pasuje za niego w każdym oknie reakcji. */
@@ -511,12 +525,13 @@ export async function postHeld(
   action: "pass" | "release" | "wait",
   actorId: string,
   key?: string | null,
-): Promise<void> {
-  await fetch(`${BOT_ROOT}/action-card/held/${action}`, {
+): Promise<boolean> {
+  const response = await fetch(`${BOT_ROOT}/action-card/held/${action}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(key ? { actor_id: actorId, key } : { actor_id: actorId }),
-  }).catch(() => undefined);
+  }).catch(() => null);
+  return response?.ok ?? false;
 }
 
 /** Undo gracza (RULES.md 44.7): czy mogę teraz cofnąć swój ostatni krok, a jeśli nie — dlaczego. */

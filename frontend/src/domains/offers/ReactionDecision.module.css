@@ -1,0 +1,56 @@
+/* Reactions in the Decisions panel: plain rows beside the shared DecisionFrame (the look is T-0909). */
+.quiet {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--ds-h28);
+  border-radius: 10px;
+  background: var(--ds-ground);
+  color: var(--ds-ink);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.lines {
+  display: grid;
+  flex: 1 1 200px;
+  gap: 2px;
+  min-width: 0;
+}
+
+.quiet small {
+  font-size: var(--text-data);
+}
+
+.others {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  font-size: 13px;
+}
+
+.dontAsk {
+  margin-right: auto;
+  font-size: 13px;
+}
+
+.dontAsk summary {
+  cursor: pointer;
+}
+
+.later {
+  margin: 4px 0 0;
+  padding: 0 12px;
+  list-style: none;
+  font-size: 13px;
+  color: var(--ds-ink-lo);
+}
+
+.later small {
+  font-size: var(--text-data);
+}

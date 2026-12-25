@@ -21,7 +21,14 @@ from src.core import (
 from src.core import chronicle as chronicle_core
 from src.core import epilogue as epilogue_core
 from src.core.components import ActionCardDef, ComponentCategory
-from src.core.game_state import GameState, PlayerState, Proposal, ProposalSide, TacticalStep
+from src.core.game_state import (
+    ControlType,
+    GameState,
+    PlayerState,
+    Proposal,
+    ProposalSide,
+    TacticalStep,
+)
 from src.core.hex_grid import HexGrid
 from src.core.registry import StaticDataRegistry
 
@@ -414,6 +421,9 @@ def _queued_plays(state: GameState, registry: StaticDataRegistry) -> list[dict[s
 
     rows: list[dict[str, Any]] = []
     for queued in state.queued_plays:
+        owner = state.players.get(queued.player_id)
+        if owner is not None and owner.control_type is ControlType.BOT:
+            continue  # nobody reads it: locally a bot's turn can be the perspective
         name = queued.item_id
         try:
             if queued.kind == "action_card":

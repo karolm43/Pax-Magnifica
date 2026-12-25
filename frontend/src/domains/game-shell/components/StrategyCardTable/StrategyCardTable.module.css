@@ -14,15 +14,14 @@
  * covers the table during a transition.
  *
  * TOP: the fan starts below the top bar (``--map-viewport-top``), so Players, the faction
- * icons and Search board stay visible and clickable (T-0435, N11). An open reaction banner owns
- * the top slot (layout rule 2026-12-09): the fan starts below it too (T-0496, finding D).
+ * icons and Search board stay visible and clickable (T-0435, N11).
  */
 .overlay {
   /* The 300px left column sits 12px in from the left; keep another 12px clear. */
   --sct-left: min(324px, 22vw);
   --sct-right: var(--activity-w, 0px);
   position: fixed;
-  inset: max(var(--map-viewport-top, 0px), calc(var(--banner-slot-h, 0px) + 8px)) 0 0 0;
+  inset: max(var(--map-viewport-top, 0px), 8px) 0 0 0;
   left: var(--sct-left);
   right: var(--sct-right);
   container-type: inline-size;

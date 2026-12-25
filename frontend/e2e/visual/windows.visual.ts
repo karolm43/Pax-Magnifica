@@ -43,7 +43,6 @@ import { watchErrors } from "../fixtures";
 import {
   markerFor,
   primarySegment,
-  reactionBannerMarker,
   type Marker,
 } from "../audit/windowChecks";
 import { BASELINES, readFixtures, slugFor } from "./visualFixtures.mjs";
@@ -63,18 +62,15 @@ const snapshots = readFixtures();
 
 /**
  * The window/surface locator for a fixture key. Falls back for the three primary kinds whose
- * `markerFor` is `null` in the shared marker map: a generic reaction timing window renders the Reaction
- * banner, a generic offer renders its DecisionFrame, and a research offer is the battle center
+ * `markerFor` is `null` in the shared marker map: a generic reaction timing window and a generic
+ * offer render the offer's DecisionFrame, and a research offer is the battle center
  * column inside the combat scene (or the Technology research overlay).
  */
 function surfaceMarker(key: string): Marker {
   const segment = primarySegment(key);
   const marker = segment === null ? null : markerFor(segment);
   if (marker !== null) return marker;
-  if (key.startsWith("pendingWindow=REACTION")) {
-    return { selector: reactionBannerMarker("Reaction window"), text: null };
-  }
-  if (key.startsWith("pendingOffers=generic")) {
+  if (key.startsWith("pendingWindow=REACTION") || key.startsWith("pendingOffers=generic")) {
     return { selector: "[data-decision-zone][aria-label^='Decision:']", text: null };
   }
   if (key.startsWith("pendingOffers=research")) {

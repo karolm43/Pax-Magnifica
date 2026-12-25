@@ -1,66 +1,15 @@
 /*
- * Strefa komunikatów: kolumna u góry na środku mapy (pod nagłówkiem i zakładkami).
- * Nad oknami pełnoekranowymi (walka 2900) i dokiem ręki (3050), pod modalami (3500).
- * Klikalne są tylko same karty komunikatów — mapa pod spodem dalej się przesuwa.
+ * One fixed place for the one notice: top centre, under the top bar, above every scene. It reserves
+ * no room, so nothing moves when it comes or goes, and only the notice itself catches the pointer.
  */
 .area {
   position: fixed;
-  /* Never under a floating reaction banner: it publishes its bottom edge as `--banner-slot-h`
-     (ReactionBannerShell, 0 without one), so the column starts below it (T-0491, PT-02). */
-  top: max(
-    calc(var(--app-header-height, 60px) + var(--map-tabs-height, 54px) + 12px),
-    calc(var(--banner-slot-h, 0px) + 8px)
-  );
+  top: calc(var(--map-viewport-top, 114px) + 8px);
   left: calc((100% - var(--activity-w, 0px)) / 2);
   transform: translateX(-50%);
-  z-index: var(--z-toast, 3100);
+  z-index: var(--z-toast);
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  width: min(460px, calc(calc(100vw / var(--ui-scale)) - 32px));
+  justify-content: center;
+  width: min(560px, calc(100vw / var(--ui-scale) - 32px));
   pointer-events: none;
-}
-
-/* Give multi-card reveals room on the board only. Council and invasion keep
-   their own track widths below; sibling notices retain the usual measure. */
-.area:where(:has(> [data-card-reveal])) {
-  width: min(838px, calc(100vw / var(--ui-scale) - var(--activity-w, 0px) - 32px));
-}
-
-.area:where(:has(> [data-card-reveal])) > :where(:not([data-card-reveal])) {
-  max-width: min(460px, 100%);
-}
-
-/* Okno pełnoekranowe zakrywa nagłówek — komunikaty na środku jego paska tytułu. */
-:global(body:has([data-fullscreen-overlay])) .area {
-  top: max(calc(var(--map-viewport-top, 0px) + 12px), calc(var(--banner-slot-h, 0px) + 8px));
-}
-
-/* A reaction banner over a full-screen window: below it (its measured bottom edge when it floats). */
-:global(body:has([data-reaction-banner]):has([data-fullscreen-overlay])) .area {
-  top: max(calc(var(--map-viewport-top, 0px) + 12px), calc(var(--banner-slot-h, 0px) + 8px));
-}
-
-/* Match the reserved middle track of the invasion heading. A ground battle
-   above it has its own versus caption and must not inherit this placement. */
-:global(body:has([data-invasion-scene]):not(:has([data-fullscreen-overlay][data-kind]))) .area {
-  top: calc(max(var(--map-viewport-top, 0px), var(--banner-slot-h, 0px)) + 8px + var(--ds-window-head) / 2);
-  /* A second message grows down, never into the reaction slot. */
-  transform: translate(-50%, -17px);
-  width: min(calc(32vw / var(--ui-scale)), 460px);
-}
-
-/* The Galactic Council: the agenda card stands in the middle, so messages use the column of the
-   left-hand seats, which holds no buttons. A floating reaction banner still owns the top slot
-   (T-0520). Reserve the same 278px at the bottom regardless of which top slot is taller. */
-:global(body:has([data-council][data-fullscreen-overlay])) .area,
-:global(body:has([data-reaction-banner]):has([data-council][data-fullscreen-overlay])) .area {
-  --council-notice-top: calc(max(var(--map-viewport-top), var(--banner-slot-h, 0px)) + 8px);
-  top: var(--council-notice-top);
-  left: 16px;
-  transform: none;
-  width: 264px;
-  max-height: calc(100vh / var(--ui-scale) - var(--council-notice-top) - 278px);
-  overflow-y: auto;
 }

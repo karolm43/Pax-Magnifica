@@ -7,7 +7,8 @@ import { StrategyCardTable } from "@/domains/game-shell/components/StrategyCardT
 import { GameSetupOverlay } from "@/domains/setup/GameSetupOverlay";
 import { AppModal } from "@/shared/ui/AppModal";
 import { DecisionFrame } from "@/shared/ui/DecisionFrame";
-import { DecisionColumn } from "./DecisionColumn";
+import { DecisionRank } from "@/shared/ui/DecisionFrame/decisionRows";
+import { DecisionColumn, MANDATORY_RANK, TRADE_RANK } from "./DecisionColumn";
 
 /** Game the strategy table / Game setup read (T-0496); outside those tests nothing is open. */
 const game: { phase: string; setup: GameSetup | null } = { phase: "action", setup: null };
@@ -98,6 +99,78 @@ const flush = () =>
   });
 
 describe("DecisionColumn (DecisionCenter layout)", () => {
+  /** Sabotage, a trade offer and an optional ability at once; the frames mount in the wrong order on purpose. */
+  function Three({ reaction = true, other = false }: { reaction?: boolean; other?: boolean }) {
+    return (
+      <>
+        <DecisionColumn
+          live={reaction}
+          reactions={reaction && <DecisionFrame ariaLabel="Sabotage window" title="Sabotage" pinned shortcuts={false} onUse={onReact} useLabel="Play Sabotage" />}
+          required={
+            <>
+              <DecisionRank value={TRADE_RANK}>
+                <DecisionFrame ariaLabel="Trading table" title="Trade" shortcuts={false} onUse={() => {}} useLabel="Open the table" />
+              </DecisionRank>
+              <DecisionRank value={MANDATORY_RANK}>
+                <DecisionFrame ariaLabel="Decision: Magen" title="Magen" required onUse={onMandatory} useLabel="Confirm" />
+              </DecisionRank>
+            </>
+          }
+          optional={<DecisionFrame ariaLabel="Available now: hero" title="Hero" shortcuts={false} onUse={() => {}} useLabel="Use hero" />}
+          onMinimize={() => {}}
+        />
+        {other && <div data-fullscreen-overlay="" data-blocking-scene="" />}
+      </>
+    );
+  }
+  const onReact = vi.fn();
+  const onMandatory = vi.fn();
+  const open = () =>
+    ["Play Sabotage", "Confirm", "Open the table", "Use hero"].filter((name) =>
+      screen.queryByRole("button", { name: new RegExp(`^${name}`) }),
+    );
+
+  it("a reaction is open and everything else is a row; without it the mandatory decision opens (T-0908)", () => {
+    const view = render(<Three />);
+    expect(open()).toEqual(["Play Sabotage"]);
+    expect(screen.queryByRole("button", { name: /Hide details: Sabotage/ })).toBeNull(); // cannot be folded
+    // Enter does not reach a folded row.
+    fireEvent.keyDown(window, { key: "Enter" });
+    expect(onMandatory).not.toHaveBeenCalled();
+    // A click opens one row, and the reaction stays.
+    fireEvent.click(screen.getByRole("button", { name: "Show details: Trade" }));
+    expect(open()).toEqual(["Play Sabotage", "Open the table"]);
+    fireEvent.click(screen.getByRole("button", { name: "Show details: Hero" }));
+    expect(open()).toEqual(["Play Sabotage", "Use hero"]);
+    fireEvent.click(screen.getByRole("button", { name: "Hide details: Hero" }));
+    expect(open()).toEqual(["Play Sabotage"]);
+    view.unmount();
+    render(<Three reaction={false} />);
+    expect(open()).toEqual(["Confirm"]);
+  });
+
+  it("a reaction that arrives folds the row the player had open", async () => {
+    const view = render(<Three reaction={false} />);
+    fireEvent.click(screen.getByRole("button", { name: "Show details: Trade" }));
+    expect(open()).toEqual(["Open the table"]);
+    view.rerender(<Three />);
+    await flush();
+    expect(open()).toEqual(["Play Sabotage"]);
+  });
+
+  it("with a scene or a window open the reaction stays open and cannot be minimized (T-0908)", async () => {
+    const view = render(<Three other />);
+    await flush();
+    const column = screen.getByRole("region", { name: "Decisions" });
+    expect(column).not.toHaveAttribute("data-collapsed");
+    expect(column).toHaveAttribute("data-live");
+    expect(open()).toEqual(["Play Sabotage"]);
+    expect(screen.queryByRole("button", { name: /Minimize decisions/ })).toBeNull();
+    view.rerender(<Three other reaction={false} />);
+    await flush();
+    expect(column).toHaveAttribute("data-collapsed");
+  });
+
   it("nothing pending: no column at all (no idle box, nothing for screen readers)", () => {
     render(<DecisionColumn required={<Nothing />} optional={<Nothing />} onMinimize={() => {}} />);
     expect(screen.queryByRole("region", { name: "Decisions" })).toBeNull();
@@ -117,7 +190,6 @@ describe("DecisionColumn (DecisionCenter layout)", () => {
             onUse={() => {}}
             useLabel="Use Sardakk hero"
             shortcuts={false}
-            collapsible
           />
         }
       />,
@@ -140,8 +212,8 @@ describe("DecisionColumn (DecisionCenter layout)", () => {
         required={<Nothing />}
         optional={
           <>
-            <DecisionFrame ariaLabel="Available now: A" title="A" collapsible />
-            <DecisionFrame ariaLabel="Available now: B" title="B" collapsible />
+            <DecisionFrame ariaLabel="Available now: A" title="A" />
+            <DecisionFrame ariaLabel="Available now: B" title="B" />
           </>
         }
       />,
@@ -162,7 +234,7 @@ describe("DecisionColumn (DecisionCenter layout)", () => {
         <>
           <DecisionColumn
             required={<DecisionFrame ariaLabel="Decision: A" title="A" onUse={() => {}} />}
-            optional={<DecisionFrame ariaLabel="Available now: B" title="B" collapsible />}
+            optional={<DecisionFrame ariaLabel="Available now: B" title="B" />}
             onMinimize={() => {}}
           />
           <AppModal floating opened={fleetPool} onClose={() => {}} title="Fleet pool exceeded">

@@ -4,8 +4,8 @@
  * User decision 2026-12-19 (T-0740 option 1): fixed columns, every window capped to its column
  * and scrolling inside; below 2560x1440 the `decision` window keeps a readable minimum (~720 px)
  * and may cover only the waiting windows of `DECISION_MAY_COVER`
- * (`shared/layout/windowSlots.ts`). Nothing covers the top bar or the reaction / held-play banner
- * slot - the decision window included: every column starts at `--slot-top`.
+ * (`shared/layout/windowSlots.ts`). Nothing covers the top bar - the decision window included:
+ * every column starts at `--slot-top`.
  *
  * Windows mark their positioned element with `data-window-slot="<WindowSlotId>"`; two wrappers
  * that position a window from outside use their own hook (`data-slot-frame="game-state"`, the
@@ -34,8 +34,8 @@
      chess clock's height here, or nothing (gameScreen.css). */
   --slot-tools-h: 48px;
 
-  /* Vertical band: below the top bar AND below an open banner, above the folded hand. */
-  --slot-top: calc(max(var(--map-viewport-top, 0px), var(--banner-slot-h, 0px)) + var(--slot-gap));
+  /* Vertical band: below the top bar, above the folded hand. */
+  --slot-top: calc(var(--map-viewport-top, 0px) + var(--slot-gap));
   --slot-bottom: calc(var(--vh-ui) - var(--slot-dock-reserve) - var(--slot-gap));
   --slot-h: calc(var(--slot-bottom) - var(--slot-top));
   --slot-centre-bottom: calc(var(--vh-ui) - var(--hand-dock-clear, var(--slot-dock-reserve)) - var(--slot-gap));
@@ -223,8 +223,8 @@
     calc(var(--hand-dock-clear, var(--slot-dock-reserve)) + var(--slot-gap)) var(--slot-decision-left);
 }
 
-/* Status phase: from the action column (never open together) to the right column, top-aligned,
-   so a banner only moves it down. A drag sets --drag-x / --drag-y, still clamped on screen. */
+/* Status phase: from the action column (never open together) to the right column, top-aligned.
+   A drag sets --drag-x / --drag-y, still clamped on screen. */
 [data-window-slot="phase"] {
   --start: var(--slot-top);
   --end: var(--slot-centre-bottom);

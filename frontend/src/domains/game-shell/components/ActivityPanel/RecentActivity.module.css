@@ -1,5 +1,4 @@
-/* "What just happened" (T-0424): a collapsed toggle under a decision window's subtitle or
-   inside a reaction banner, and - opened - the last few Activity entries in feed wording. */
+/* "What just happened" (T-0424): a collapsed toggle in a decision window and - opened - the last few Activity entries in feed wording. */
 .root {
   display: grid;
   gap: 4px;
