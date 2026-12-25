@@ -29,7 +29,7 @@ import { getSecretObjectiveData } from "@/entities/lookup/secretObjectives";
 import { SecretObjectiveCard } from "@/domains/cards/components/SecretObjectiveCard";
 import { ObjectiveReveal } from "@/domains/cards/components/ObjectiveDetailsCard/ObjectiveDetailsCard";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
-import type { GameSetup, GameSetupPlayer } from "@/entities/data/types";
+import type { GameSetup, GameSetupHome, GameSetupPlayer } from "@/entities/data/types";
 import { getTableName } from "@/entities/game/playerUtils";
 import { useNetworkMe } from "@/domains/network/useNetworkMe";
 import { useSettingsStore } from "@/state/appStore";
@@ -56,6 +56,45 @@ type SetupPlayerView = GameSetupPlayer;
 function playerSwatch(player?: GameSetupPlayer): CSSProperties {
   const color = player?.color ? COLOR_SWATCH[player.color] : undefined;
   return color ? ({ "--player": color } as CSSProperties) : {};
+}
+
+/**
+ * Home setup column: the faction's starting fleet (`/factions/{id}`) gives the ships
+ * in space their counts and variant names. Mounted only while a HOME setup is shown,
+ * so a closed overlay or a legacy stage never creates or fetches the faction query.
+ */
+function HomeSetupColumn({
+  home,
+  draft,
+  onChange,
+  faction,
+  color,
+  disabled,
+}: {
+  home: GameSetupHome;
+  draft: HomeDraft;
+  onChange: (next: HomeDraft) => void;
+  faction: string | null;
+  color: string | null;
+  disabled: boolean;
+}) {
+  const { data: factionInfo } = useFaction(faction);
+  const spaceCounts = useMemo(
+    () => fleetCountsByType(factionInfo?.starting_units),
+    [factionInfo],
+  );
+  return (
+    <HomeSetupPanel
+      home={home}
+      draft={draft}
+      onChange={onChange}
+      faction={faction}
+      color={color}
+      spaceCounts={spaceCounts}
+      factionUnits={factionInfo?.units}
+      disabled={disabled}
+    />
+  );
 }
 
 /** The player's own faction beside the setup on a wide screen; decoration only. */
@@ -133,13 +172,6 @@ export function GameSetupOverlay() {
   const subjectId = isNetwork ? mySeat : singleScreenSubjectId;
   const subject = players.find((p) => p.id === subjectId);
   const home = setup?.home ?? null;
-  // The home block lists the space unit types only; their counts come from the
-  // faction's starting fleet (`/factions`, shared cache), never hardcoded (T-0924).
-  const { data: factionInfo } = useFaction(subject?.faction ?? null);
-  const spaceCounts = useMemo(
-    () => fleetCountsByType(factionInfo?.starting_units),
-    [factionInfo],
-  );
   const picked = pickedState?.for === subjectId ? pickedState.id : null;
 
   if (home && subjectId && draft.for !== subjectId) {
@@ -312,14 +344,12 @@ export function GameSetupOverlay() {
             />
           ) : home && currentDraft && subjectId ? (
             <div className={styles.split}>
-              <HomeSetupPanel
+              <HomeSetupColumn
                 home={home}
                 draft={currentDraft}
                 onChange={(next) => setDraft({ for: subjectId, ...next })}
                 faction={subject?.faction ?? null}
                 color={subject?.color ?? null}
-                spaceCounts={spaceCounts}
-                factionUnits={factionInfo?.units}
                 disabled={alreadyReady || busy}
               />
               <section
