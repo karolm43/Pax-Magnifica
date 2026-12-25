@@ -1,4 +1,6 @@
+import { StrictMode } from "react";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAppStore } from "@/state/appStore";
 import { ActivationConfirm } from "./ActivationConfirm";
@@ -20,7 +22,7 @@ vi.mock("@/domains/game-shell/components/TurnControls/useDeskPlayer", () => ({
   useDeskPlayer: () => mocks.player,
 }));
 
-/** Mirrors a caller: asks, then activates only when the bubble resolves true. */
+/** Mirrors a caller: asks, then activates only when the menu resolves true. */
 function Harness({ gameId = "g1" }: { gameId?: string }) {
   return (
     <>
@@ -58,7 +60,8 @@ function Harness({ gameId = "g1" }: { gameId?: string }) {
 const ask = () => fireEvent.click(screen.getByRole("button", { name: "ask" }));
 const askWarfare = () =>
   fireEvent.click(screen.getByRole("button", { name: "ask warfare" }));
-const dialog = () => screen.queryByRole("dialog", { name: "Activate system" });
+const menu = () => screen.queryByRole("menu", { name: "Activate system" });
+const item = (name: string | RegExp) => within(menu()!).getByRole("menuitem", { name });
 const flush = () => act(async () => { await Promise.resolve(); });
 
 describe("ActivationConfirm", () => {
@@ -82,46 +85,76 @@ describe("ActivationConfirm", () => {
     vi.clearAllMocks();
   });
 
-  it("shows the system name and what activating costs; no third button (Escape or a press outside closes it)", () => {
+  it("shows the system name and the menu rows Activate system / System details (menu looks like the context menu)", () => {
     render(<Harness />);
     ask();
-    const box = dialog();
+    const box = menu();
     expect(box).not.toBeNull();
-    expect(box).toHaveAttribute("data-side", "below");
     expect(box).toHaveTextContent("Saudor (NE3c)");
-    expect(within(box!).getByRole("img", { name: "Costs 1 tactic token: 3 to 2" })).toHaveTextContent("3 to 2");
-    const buttons = within(box!).getAllByRole("button");
+    const buttons = within(box!).getAllByRole("menuitem");
     expect(buttons).toHaveLength(2);
-    expect(buttons[0]).toHaveAccessibleName("Activate");
-    // Silent on click (the activation event answers it); hover tick kept via its primary plate.
-    expect(buttons[0]).toHaveAttribute("data-sound", "none");
-    expect(buttons[1]).toHaveAccessibleName("More info");
+    expect(buttons[0]).toHaveAccessibleName("Activate system");
+    expect(buttons[1]).toHaveAccessibleName("System details");
+    expect(within(box!).queryByRole("img", { name: /Costs 1 tactic token/ })).toBeNull();
   });
 
-  it("points down at a hex near the lower viewport edge", () => {
-    render(<Harness />);
-    act(() => {
-      void useAppStore.getState().askActivation("NE3c", { x: 200, y: window.innerHeight - 4 });
-    });
-    expect(dialog()).toHaveAttribute("data-side", "above");
+  it("clamps the menu with its real size under the top bar and inside the window on the right and bottom", () => {
+    const rect = {
+      x: 0,
+      y: 0,
+      top: 0,
+      left: 0,
+      right: 200,
+      bottom: 120,
+      width: 200,
+      height: 120,
+      toJSON: () => ({}),
+    } as DOMRect;
+    const spy = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockReturnValue(rect);
+    try {
+      render(<Harness />);
+      act(() => {
+        void useAppStore
+          .getState()
+          .askActivation("NE3c", { x: window.innerWidth, y: window.innerHeight });
+      });
+      let box = menu()!;
+      expect(parseFloat(box.style.left)).toBe(window.innerWidth - 200 - 8);
+      expect(box.style.top).toContain(`${window.innerHeight - 120 - 8}px`);
+
+      act(() => {
+        void useAppStore.getState().askActivation("NE3c", { x: 40, y: 0 });
+      });
+      box = menu()!;
+      expect(box.style.top).toBe(
+        "max(calc(var(--map-viewport-top, 0px) + 8px), 8px)",
+      );
+    } finally {
+      spy.mockRestore();
+    }
   });
 
-  it("Activate resolves true and activates once", async () => {
+  it("Activate system resolves true and activates once", async () => {
     render(<Harness />);
     ask();
-    fireEvent.click(screen.getByRole("button", { name: "Activate" }));
+    fireEvent.click(item("Activate system"));
     await flush();
     expect(mocks.activateSystem).toHaveBeenCalledExactlyOnceWith("NE3c");
-    expect(dialog()).toBeNull();
+    expect(menu()).toBeNull();
   });
 
-  it("Enter resolves true", async () => {
+  it("Enter sent to the focused menuitem resolves true", async () => {
+    const user = userEvent.setup();
     render(<Harness />);
     ask();
-    fireEvent.keyDown(window, { key: "Enter" });
+    const row = item("Activate system");
+    expect(row).toHaveFocus();
+    await user.keyboard("{Enter}");
     await flush();
     expect(mocks.activateSystem).toHaveBeenCalledExactlyOnceWith("NE3c");
-    expect(dialog()).toBeNull();
+    expect(menu()).toBeNull();
   });
 
   it.each([
@@ -130,19 +163,19 @@ describe("ActivationConfirm", () => {
   ])("%s resolves false and never activates", async (_how, dismiss) => {
     render(<Harness />);
     ask();
-    expect(dialog()).not.toBeNull();
+    expect(menu()).not.toBeNull();
     dismiss();
     await flush();
-    expect(dialog()).toBeNull();
+    expect(menu()).toBeNull();
     expect(mocks.activateSystem).not.toHaveBeenCalled();
   });
 
-  it("More info closes the ask and opens the dossier", async () => {
+  it("System details closes the ask and opens the dossier", async () => {
     render(<Harness />);
     ask();
-    fireEvent.click(screen.getByRole("button", { name: "More info" }));
+    fireEvent.click(item("System details"));
     await flush();
-    expect(dialog()).toBeNull();
+    expect(menu()).toBeNull();
     expect(mocks.activateSystem).not.toHaveBeenCalled();
     expect(useAppStore.getState().systemDossier).toEqual({
       position: "NE3c",
@@ -150,7 +183,7 @@ describe("ActivationConfirm", () => {
     });
   });
 
-  it("shows the Il Na Viroset text when activating again with my own token", () => {
+  it("shows the Il Na Viroset text when activating again with my own token", async () => {
     mocks.player = {
       faction: "sol",
       color: "red",
@@ -176,11 +209,19 @@ describe("ActivationConfirm", () => {
     };
     render(<Harness />);
     ask();
-    expect(dialog()).toHaveTextContent("Il Na Viroset: both tokens return, your turn ends");
+    expect(menu()).toHaveTextContent("Il Na Viroset: both tokens return, your turn ends");
+    expect(
+      within(menu()!).getByRole("menuitem", {
+        name: "Activate again (Il Na Viroset: both tokens return, your turn ends)",
+      }),
+    ).toBeVisible();
     expect(screen.queryByRole("img", { name: /Costs 1 tactic token/ })).toBeNull();
+    fireEvent.click(item(/^Activate again/));
+    await flush();
+    expect(mocks.activateSystem).toHaveBeenCalledExactlyOnceWith("NE3c");
   });
 
-  it("a new ask replaces the bubble and resolves the previous one false", async () => {
+  it("a new ask replaces the menu and resolves the previous one false", async () => {
     render(<Harness />);
     let first!: Promise<boolean>;
     let second!: Promise<boolean>;
@@ -191,7 +232,7 @@ describe("ActivationConfirm", () => {
       second = useAppStore.getState().askActivation("NE3c", { x: 10, y: 10 });
     });
     await expect(first).resolves.toBe(false);
-    expect(dialog()).not.toBeNull();
+    expect(menu()).not.toBeNull();
     act(() => useAppStore.getState().answerActivation(false));
     await expect(second).resolves.toBe(false);
   });
@@ -211,19 +252,19 @@ describe("ActivationConfirm", () => {
   it("closes on wheel zoom without activating", async () => {
     render(<Harness />);
     ask();
-    expect(dialog()).not.toBeNull();
+    expect(menu()).not.toBeNull();
     fireEvent.wheel(window, { deltaY: -120, ctrlKey: true });
     await flush();
-    expect(dialog()).toBeNull();
+    expect(menu()).toBeNull();
     expect(mocks.activateSystem).not.toHaveBeenCalled();
   });
 
-  it("moves focus to Activate and restores it on close", async () => {
+  it("moves focus to Activate system and restores it on close", async () => {
     render(<Harness />);
     const trigger = screen.getByRole("button", { name: "ask" });
     trigger.focus();
     ask();
-    expect(screen.getByRole("button", { name: "Activate" })).toHaveFocus();
+    expect(item("Activate system")).toHaveFocus();
     fireEvent.keyDown(window, { key: "Escape" });
     await flush();
     expect(trigger).toHaveFocus();
@@ -235,10 +276,10 @@ describe("ActivationConfirm", () => {
     act(() => {
       pending = useAppStore.getState().askActivation("NE3c", { x: 40, y: 50 });
     });
-    expect(dialog()).not.toBeNull();
+    expect(menu()).not.toBeNull();
     rerender(<Harness gameId="g2" />);
     await expect(pending).resolves.toBe(false);
-    expect(dialog()).toBeNull();
+    expect(menu()).toBeNull();
     expect(useAppStore.getState().activationAsk).toBeNull();
     act(() => useAppStore.getState().answerActivation(true));
     await flush();
@@ -251,7 +292,7 @@ describe("ActivationConfirm", () => {
     act(() => {
       pending = useAppStore.getState().askActivation("NE3c", { x: 40, y: 50 });
     });
-    expect(dialog()).not.toBeNull();
+    expect(menu()).not.toBeNull();
     unmount();
     await expect(pending).resolves.toBe(false);
     expect(useAppStore.getState().activationAsk).toBeNull();
@@ -260,31 +301,49 @@ describe("ActivationConfirm", () => {
     expect(mocks.activateSystem).not.toHaveBeenCalled();
   });
 
+  it("StrictMode double mount clears a pre-mount ask and keeps a new one", async () => {
+    let previous!: Promise<boolean>;
+    act(() => {
+      previous = useAppStore.getState().askActivation("NE3c", { x: 40, y: 50 });
+    });
+    render(
+      <StrictMode>
+        <Harness />
+      </StrictMode>,
+    );
+    await expect(previous).resolves.toBe(false);
+    expect(useAppStore.getState().activationAsk).toBeNull();
+    expect(menu()).toBeNull();
+
+    ask();
+    expect(menu()).not.toBeNull();
+  });
+
   it("Warfare variant: Warfare wording, Activate submits, Escape does not (T-0862)", async () => {
     render(<Harness />);
     askWarfare();
-    const box = dialog();
+    const box = menu();
     expect(box).not.toBeNull();
     expect(box).toHaveTextContent("Saudor (NE3c)");
     expect(box).toHaveTextContent("Warfare: no token placed");
     expect(within(box!).queryByRole("img", { name: /Costs 1 tactic token/ })).toBeNull();
     fireEvent.keyDown(window, { key: "Escape" });
     await flush();
-    expect(dialog()).toBeNull();
+    expect(menu()).toBeNull();
     expect(mocks.activateSystem).not.toHaveBeenCalled();
 
     askWarfare();
-    expect(dialog()).not.toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Activate" }));
+    expect(menu()).not.toBeNull();
+    fireEvent.click(item("Activate system (Warfare: no token placed)"));
     await flush();
     expect(mocks.activateSystem).toHaveBeenCalledExactlyOnceWith("NE3c");
-    expect(dialog()).toBeNull();
+    expect(menu()).toBeNull();
   });
 
   it("Warfare variant stays open when the normal legality gate would close it", async () => {
     render(<Harness />);
     askWarfare();
-    expect(dialog()).not.toBeNull();
+    expect(menu()).not.toBeNull();
     // Same state move that closes a normal ask (the system became the active one):
     // a Warfare ask is exempt from the normal activation legality gate.
     mocks.gameState = { phase: "action", activeTurnPlayer: "red", activeSystem: "NE3c" };
@@ -294,19 +353,19 @@ describe("ActivationConfirm", () => {
       }),
     );
     await flush();
-    expect(dialog()).not.toBeNull();
-    expect(dialog()).toHaveTextContent("Warfare: no token placed");
+    expect(menu()).not.toBeNull();
+    expect(menu()).toHaveTextContent("Warfare: no token placed");
   });
 
   it("closes itself when the target stops being legal", async () => {
     render(<Harness />);
     ask();
-    expect(dialog()).not.toBeNull();
+    expect(menu()).not.toBeNull();
     mocks.gameState = { phase: "action", activeTurnPlayer: "red", activeSystem: "NE3c" };
-    // A fresh render with the new state (the bubble re-renders) closes the ask.
+    // A fresh render with the new state (the menu re-renders) closes the ask.
     act(() => useAppStore.setState({ activationAsk: { position: "NE3c", x: 40, y: 50 } }));
     await flush();
-    expect(dialog()).toBeNull();
+    expect(menu()).toBeNull();
     expect(mocks.activateSystem).not.toHaveBeenCalled();
   });
 });
