@@ -57,6 +57,7 @@ export function SeatEditor({
   bot,
   canReorder,
   controlsLocked,
+  canRemove,
   onLeave,
 }: {
   seat: LobbySeat;
@@ -66,6 +67,8 @@ export function SeatEditor({
   canReorder: boolean;
   /** Milty draft started: human/bot is fixed. */
   controlsLocked: boolean;
+  /** Another person sits here and the viewer (the host, or an admin guest) may remove them. */
+  canRemove: boolean;
   /** Escape: back to the seat's banner. */
   onLeave: () => void;
 }) {
@@ -75,8 +78,7 @@ export function SeatEditor({
   const roleActive = useLobbyRole((r) => r.active);
   const { slot, index } = seat;
   const isOpen = roleActive && seat.owner === null && !seat.isBot;
-  const guestId =
-    seat.owner && seat.owner !== "host" && !room.isGuest ? seat.owner : null;
+  const guestId = canRemove ? seat.owner : null;
   const canSwitchControl = seat.canEdit && !room.isGuest && !controlsLocked;
 
   // Like the lobby's name: kept on Enter or on leaving the field, not sent letter by letter.
@@ -122,7 +124,7 @@ export function SeatEditor({
     >
       <div className={styles.head}>
         <h3 className={styles.title}>
-          {room.isGuest ? "Your seat" : `Edit seat ${index + 1}`}
+          {room.isGuest && !canRemove ? "Your seat" : `Edit seat ${index + 1}`}
         </h3>
         <span className={styles.group}>
           {canSwitchControl && !isOpen && (

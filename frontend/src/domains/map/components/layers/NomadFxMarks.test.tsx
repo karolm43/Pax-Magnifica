@@ -1,13 +1,21 @@
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { Tile } from "@/entities/game/types";
-import { TimeWarpMark, hourglassPath } from "./NomadFxMarks";
+import { MemoriaJump, TimeWarpMark, hourglassPath } from "./NomadFxMarks";
 
 function tile(position: string, x: number, y: number): Tile {
   return { position, systemId: "47", planets: {}, unitsByFaction: {}, properties: { x, y } } as unknown as Tile;
 }
 
 describe("Nomad Time Warp marks (RULES.md 62.21)", () => {
+  it.each([false, true])("Memoria follows the hop, with extra echoes only for II (upgraded: %s)", (upgraded) => {
+    const { container, getAllByRole } = render(
+      <svg><MemoriaJump from={tile("202", 0, 0)} to={tile("104", 900, 0)}
+        owner={{ faction: "nomad", color: "red" }} upgraded={upgraded} /></svg>,
+    );
+    expect(container.querySelector("[data-origin='202'][data-target='104']")).not.toBeNull();
+    expect(getAllByRole("img", { name: "nomad fs" })).toHaveLength(upgraded ? 3 : 1);
+  });
   it("flagship system: a chronometer with 60 ticks, two hands and ghost hexes", () => {
     const { container } = render(
       <svg>

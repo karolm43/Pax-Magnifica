@@ -223,7 +223,7 @@ export function useDeleteTable() {
   });
 }
 
-/** Invite an account (by id or nick — exactly one) to a table; creator/host/admin only. */
+/** Invite an account (by id or nick — exactly one) to a table; creator/host only. */
 export function useInviteToTable() {
   const queryClient = useQueryClient();
   return useMutation<

@@ -86,7 +86,7 @@ describe("useTokenDrag", () => {
     expect(tokens()).toBe(2);
     expect(useAppStore.getState().dragOver).toMatchObject({ position: "101", valid: true });
     pointer("pointerup");
-    // Dropped on a legal system: the bubble is up and nothing is sent yet.
+    // Dropped on a legal system: the activation menu is up and nothing is sent yet.
     expect(useAppStore.getState().activationAsk).toEqual({
       position: "101",
       x: 200,
@@ -103,7 +103,7 @@ describe("useTokenDrag", () => {
     expect(useAppStore.getState().dragOver).toBeNull();
   });
 
-  it("Cancel on the bubble sends nothing and glides the token home", async () => {
+  it("Cancel on the menu sends nothing and glides the token home", async () => {
     render(<Board />);
     grab();
     over("tile-101");

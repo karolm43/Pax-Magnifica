@@ -2,6 +2,8 @@ import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BattleLogEntry, BattleView } from "@/api/useBoardEditor";
 import { useVolley } from "./useBattleFx";
+import { getUnitData } from "@/entities/lookup/units";
+import { WEAPONS } from "./SignatureShot";
 
 const roll = { baseType: "cruiser", dice: [7, 3], modifier: 0, hitsOn: 7 };
 
@@ -29,6 +31,26 @@ function view(log: BattleLogEntry[], round: number): BattleView {
 describe("useVolley - rounds never merge on screen", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
+
+  it.each(WEAPONS)("%s follows only its own rolls, preserves misses and ends", (weapon) => {
+    const { baseType, name, asyncId } = getUnitData(weapon)!;
+    const shot = { ...roll, name, baseType, asyncId, hits: 1 };
+    const round = entry(1);
+    round.rolls = { a: [shot], d: [{ ...shot, name: "Other unit" }] };
+    const battle = (log: BattleLogEntry[]) => ({
+      ...view(log, 1),
+      attacker: { faction: "a", units: [{ baseType }] },
+      defender: { faction: "d", units: [{ baseType }] },
+    }) as BattleView;
+    const { result, rerender } = renderHook(({ v }) => useVolley(v), { initialProps: { v: battle([]) } });
+    rerender({ v: battle([round]) });
+    expect(result.current[0].bolts.map((b) => [b.from, b.weapon, b.hit])).toEqual([
+      ["left", weapon, true], ["left", weapon, false],
+      ["right", undefined, true], ["right", undefined, false],
+    ]);
+    act(() => { vi.advanceTimersByTime(15_000); });
+    expect(result.current).toHaveLength(0);
+  });
 
   it("two rounds arriving in one update play one after the other", () => {
     const { result, rerender } = renderHook(({ v }) => useVolley(v), {

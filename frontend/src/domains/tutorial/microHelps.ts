@@ -20,7 +20,7 @@ export const MICRO_HELPS = {
     topic: "Command tokens",
     title: "Command tokens (T / F / S)",
     lines: [
-      "Tactic pool (T): spend one to activate a system; some abilities also spend them. On your turn, drag the T onto a system and confirm the bubble.",
+      "Tactic pool (T): spend one to activate a system; some abilities also spend them. On your turn, drag the T onto a system and choose Activate system in the menu.",
       "Fleet pool (F): limits how many non-fighter ships you may have in each system. These tokens are not spent.",
       "Strategy pool (S): spend one to follow the secondary ability of another player's Strategy Card.",
       "In the status phase you gain two command tokens and may redistribute the tokens on your command sheet.",

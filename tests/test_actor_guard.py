@@ -9,11 +9,10 @@ from __future__ import annotations
 import ast
 import inspect
 import textwrap
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from typing import Any
 
 import pytest
-from fastapi.dependencies.models import Dependant
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
@@ -27,20 +26,15 @@ from src.api.actor import (
     require_admin,
     require_host,
     require_lobby_party,
+    require_moderator,
 )
 from src.api.app import create_app
 from src.core.event_store import EventStore
 from src.core.game_state import GameState, Phase, PlayerState
 from src.core.registry import StaticDataRegistry
+from tests.setup_helpers import dependency_calls
 
 _MUTATING = {"POST", "PUT", "PATCH", "DELETE"}
-
-
-def _calls(dependant: Dependant) -> Iterator[Callable[..., Any]]:
-    for dep in dependant.dependencies:
-        if dep.call is not None:
-            yield dep.call
-        yield from _calls(dep)
 
 
 def _flatten(routes: list[Any]) -> Iterator[APIRoute]:
@@ -67,7 +61,7 @@ _ROUTES = _mutating_routes()
 
 @pytest.mark.parametrize("route", _ROUTES, ids=[_route_id(r) for r in _ROUTES])
 def test_route_has_exactly_one_actor_class(route: APIRoute) -> None:
-    calls = list(_calls(route.dependant))
+    calls = list(dependency_calls(route.dependant))
     if public_join in calls:  # trasy publiczne: lobby join + spectator watch (T-0471)
         assert route.path in ("/lobby/join", "/lobby/watch"), route.path
         return
@@ -75,6 +69,12 @@ def test_route_has_exactly_one_actor_class(route: APIRoute) -> None:
         assert route.path.startswith("/admin/"), route.path
         # The marker must not hide a second, conflicting classification.
         assert not [c for c in calls if c in (get_actor, require_host, account_public)], route.path
+        return
+    if require_moderator in calls:  # host or admin account: removing a player, no more (T-0921)
+        assert route.path == "/lobby/kick/{member_id}", route.path
+        assert not [
+            c for c in calls if c in (get_actor, require_host, require_account, account_public)
+        ], route.path
         return
     if require_account in calls:  # logged-in hub/table routes (T-0835)
         assert route.path.startswith(("/tables", "/lobby-hub")), route.path
@@ -102,7 +102,7 @@ def test_route_has_exactly_one_actor_class(route: APIRoute) -> None:
 @pytest.mark.parametrize("route", _ROUTES, ids=[_route_id(r) for r in _ROUTES])
 def test_actor_parameter_is_used(route: APIRoute) -> None:
     """Parametr ``actor`` nie może wisieć martwo — router przekazuje go do ``core/actor``."""
-    if get_actor not in list(_calls(route.dependant)):
+    if get_actor not in list(dependency_calls(route.dependant)):
         return
     fn = route.endpoint
     params = inspect.signature(fn).parameters
@@ -145,7 +145,7 @@ def test_no_route_lets_an_outsider_mutate(registry: StaticDataRegistry) -> None:
     client = TestClient(app)
     offenders: list[str] = []
     for route in _ROUTES:
-        if get_actor not in list(_calls(route.dependant)):
+        if get_actor not in list(dependency_calls(route.dependant)):
             continue
         method = sorted(route.methods or ())[0]
         # Path params become a literal segment (e.g. "/lobby/kick/{member_id}" ->
@@ -177,7 +177,7 @@ def test_no_admin_route_lets_an_outsider_mutate(registry: StaticDataRegistry) ->
     client = TestClient(app)
     offenders: list[str] = []
     for route in _ROUTES:
-        if require_admin not in list(_calls(route.dependant)):
+        if require_admin not in list(dependency_calls(route.dependant)):
             continue
         method = sorted(route.methods or ())[0]
         path = route.path.replace("{", "X_").replace("}", "")

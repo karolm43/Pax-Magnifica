@@ -3,8 +3,9 @@ import { useBoardEditor } from "@/api/useBoardEditor";
 import { useAppStore, type ActivationAsk } from "@/state/appStore";
 
 /**
- * One gate for every activation path (map click, token drag, tile menu): asks the
- * confirmation bubble first and posts the activation only when the player confirms.
+ * One gate for every activation path (map click, token drag, the Activate system button,
+ * Warfare): asks through the activation menu first and posts the activation only when
+ * the player confirms.
  *
  * The pending ask belongs to this hook instance; unmounting it cancels that ask
  * (resolves it `false`) so a later confirm can never post from an unmounted surface.

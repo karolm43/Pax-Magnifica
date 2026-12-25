@@ -455,6 +455,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .layer:has([data-mark="benediction"], [data-mark="memoria"], [data-sig]) {
+    animation: none;
+  }
+
   .layer,
   .layer * {
     animation-duration: 1ms !important;

@@ -138,6 +138,8 @@ Dark, void mist, observation. Their emblem is a winged shield with a white void,
 |---|---|---|---|---|---|
 | `hero:empyreanhero` | Conservator Procyon — place a frontier token in every planetless system, then explore the ones with your ships (`leaders/pok.json:963`). | Violet void mist, a sigil disc with nine stars, the frontier token sprite, then an almond eye with a flare and fourteen rays. | weak | The mist, the sigil and the real frontier token are theirs (`factions/pok.json:76`); the eye is a generic observer icon and the lore says they are faceless — while an eye is the Obsidian's emblem (`assets/factions/obsidian.png`). | A leathery wing folding over the token, its edges dissolving as it is read. |
 | `signature:units:empyrean_mech` | Watcher — remove the mech to cancel a rival's action card (`units/pok.json:232`). | The real Watcher sprite with a black leathery wing (arm, four finger bones, scalloped membrane) that closes slowly over a face-up action card; the card crumbles into 12 flakes; wing and mech dissolve. On the map and in the battle window (T-0135). | yes | The drawing is only an eye: the Empyrean have no eyes (`factions/pok.json:76`) and the eye belongs to the Obsidian's emblem. | Done in T-0135. [Sources: `units/pok.json:232` card text; `cardLore.ts:676` "dismantle rival contingencies"; `factionLore.ts:695` the great leathery wings, no sensory organs; `factionLore.ts:715` black-winged ships.] |
+| `signature:promissory_notes:dark_pact` | Both partners gain a trade good | A matched pair of coins separates over the actual note. | yes | `cardLore.ts:192` | The cargo changes hands without a visible crew. |
+| `signature:promissory_notes:blood_pact` | Add four votes | Four red standards rise as one behind the note. | yes | `cardLore.ts:186` | The delegation stands without a spoken instruction. |
 
 ## The Firmament and The Obsidian
 
@@ -198,6 +200,7 @@ Mecatol (`assets/data/factions/keleres.json:3`). Motifs: the gold tri-lobed Coun
 | `hero:keleresheroharka` | Harka Leeds — reveal action cards until 3 component actions, draw those (`leaders/pok.json:1050`). | Twelve cards in a ring, three turning gold and lying in a fan, the Council emblem on two crossed quills. | yes | Three cards out of twelve is literally the card; the quills read as Council paperwork (`keleres.json:3`). | Done in T-0057. |
 | `hero:keleresheroodlynn` | Odlynn Myrr — up to 6 extra votes, predict the outcome, gain trade goods and tokens (`leaders/pok.json:1035`). | Eighteen voting pillars in a ring, six of them taller; a hexagonal gavel; twelve trade and command tokens flying out. | yes | A senate of pillars is the Galactic Council (`keleres.json:3`); six tall pillars are the six votes and the tokens are the card's reward. | Keep; use the Council seal instead of a hammer. |
 | `signature:units:keleres_flagship` | Artemiris — other players spend 2 influence to activate its system (`units/keleres.json:3`). | Three rings with a star, and two influence chips flying away. | yes | The toll is literally two influence, and the seal is the Council's. | Keep. |
+| `signature:breakthroughs:keleresbt` | Gain Custodia Vigilia | Spires rise in sequence; the relay lights switch on. | yes | `cardLore.ts:429` | Armoured doors close under a skyline of instruments. |
 
 ## The L1Z1X Mindnet
 
@@ -221,6 +224,7 @@ instrument light, discipline.
 |---|---|---|---|---|---|
 | `hero:letnevhero` | Darktalon Treilla — no limit on non-fighter ships for a round (`leaders/pok.json:1090`). | Board-wide ship shadows. Two ranks of black, red-rimmed shadows of the real fleet (2 per non-fighter ship, at most 8) come out of the dark in the free space of each Letnev system (T-0133). | yes | The shadows are the Baron's own image — an armada blotting out a sun (`factions/base.json:341`) — but the reticle is a stock lock-on and says nothing about an unlimited fleet. | Done in T-0133. |
 | `signature:abilities:munitions` | Munitions Reserves — spend 2 trade goods to re-roll dice in a combat round (`abilities/base.json:102`). | Two trade-good coins drop in and press flat, each becomes a shell that slides heavily into a breech block, the block takes one short recoil as a hot seal line draws along its face, and the charge glows at each shell's base; no casings, and the real dice re-roll on the stage (T-0136). | yes | Two trade goods are the card's own cost and the shells are the Letnev's massed metal (`base.json:341`); `cardLore.ts` munitions: "double the plasma charge". | Done in T-0136: the two spent trade goods became two shells loaded into a breech, no casings. |
+| `signature:breakthroughs:letnevbt` | Gravleash — one ship's roll bonus | A red orbital plot bends its real hull into a tight turn. | yes | `cardLore.ts:428` — Farran risks the gravity well. | A short slingshot instead of another number on the dice. |
 
 ## The Mahact Gene-Sorcerers
 
@@ -230,8 +234,10 @@ sigils and helices, chains, crowns, thralls.
 
 | id | card — what it does | what the SVG draws | fits? | reason (source) | idea from the lore |
 |---|---|---|---|---|---|
-| `hero:mahacthero` | Airo Shir Aur — move a whole fleet into an adjacent system and forbid retreat (`leaders/pok.json:1110`). | Two rune rings and a double helix over the origin, a golden chain with motes, six chain links and a crown over the target. | yes | Gene-sorcery and compelled obedience are the faction's definition (`factions/pok.json:111`); the chain is obedience, the crown is their kingship. | Keep; make the helix crimson and gold like their emblem. |
-| `signature:abilities:edict` | Edict — take a rival's command token into your fleet pool (`abilities/pok.json:67`). | Two helices, a dashed ring, a command hex dragged across. | yes | Gene-sorcery plus the real command token the card takes. | Keep. |
+| `hero:mahacthero` | Benediction — force the two fleets into combat | A raised hand pulls the moving player's stacks into a six-bladed lock. | yes | `cardLore.ts:22`; `leaders/pok.json:1110` | The single gesture that turns an army against itself is larger than the fleet it commands. |
+| `signature:abilities:edict` | Edict — take a command token | Pincers close on the loser's triangle and force it into a gold recess. | yes | `mahact.py:222` | Carry the prison motif from the hero into the fleet pool. |
+| `signature:units:mahact_mech` | Starlancer — end the activator's turn | Staff, lightning and a closing horizontal bar over the command token. | yes | `cardLore.ts:664` — stripping command codes. | Lock the order rather than explode the mech. |
+| `signature:leaders:mahactcommander` | Activate again, return two tokens | A second command converges with the first; both lift away. | yes | `cardLore.ts:55`; `mahact.py:810` | A second order overtakes the first, not another fleet move. |
 | `units:mahact_infantry` | Crimson Legionnaire I/II: the Mahact faction infantry upgrade (`mahact_infantry`, `mahact_infantry2`). | plain sprite. Shot: one sealed dark-red pulse with a muted glow, no burst, no recoil, and a muffled, dull report. As it fires and as it lands, a dark-red veil damps the light around it. II: a bigger, deeper pulse, a wider veil with crimson cracks, and a dark-red rune ring turning under it; a faint crimson halo on its map badge. | yes | mahact_infantry 'burn crimson inside bronze-sealed armor ... in eerie silence until their containment shells crack'; cl2 'marches through artillery fire without breaking stride ... runic armor' (`entities/lore/cardLore.ts`). | Done in T-0141: motion only, no hull parts (U1); the II map halo moved onto the badge (T-0159). |
 
 ## The Mentak Coalition
@@ -258,6 +264,7 @@ sun, volcanoes.
 | `signature:abilities:star_forge` | Star Forge — 2 fighters or 1 destroyer in a system with a war sun (`abilities/base.json:133`). | A hot core swelling, a ring, three ember lines with ship chevrons leaving. | yes | Forging ships out of a war sun is the card and the Gashlai shipyards (`base.json:475`). | Keep. |
 | `units:muaat_warsun` | Prototype War Sun I/II: the Muaat faction war sun upgrade (`muaat_warsun`, `muaat_warsun2`). | plain sprite. It comes out of its star forge with a white thermal glare (II: four gantry struts snap away outward and slag falls from it). Battle: a corona flickers unevenly (II: a whiter, faster core inside a tilted containment ring with a white-hot point racing round it). Shot: the main aperture opens and a prominence of orange-red plasma loops high out of the sun onto the target, which boils with bubbles and a steam puff (II: 11 brighter blobs; every second shot is slag raining from a molten ring above the target). Map: the forge gate flickers with glare (II: whiter, its struts breaking away and dripping slag); II faint white-gold halo at rest. | yes | muaat_warsun 'Rough-welded and radiating enough thermal glare to blind standard optics ... boils an ocean dry the moment its main aperture opens'; pws2 'Slag rained from the orbital rings of Muaat as the refined sphere broke clear of the gantry, its containment core burning brighter and faster' (`entities/lore/cardLore.ts`). | Done in T-0145: motion only, no hull parts (U1). |
 | `signature:pws2_supernova` | Prototype War Sun II (PAX): a hit assigned to it turns a flagship system into a supernova for the action (`technologies/black_spectrum.json`, `hooks/factions/muaat.py`). | A small white-hot core whose containment ring breaks into four drifting arcs, two tapered heat plumes, ash rolling out; then the system banks into a static ember glow with darkened edges until the action ends (2.8 s, under the units). | yes | The war sun's core is the weapon: the card sacrifices it to make a star; Gashlai fire (`base.json:475`). Distinct from the hero's permanent supernova. | Done in T-0213. |
+| `signature:breakthroughs:muaatbt` | Stellar Genesis — place or relocate Avernus | A vortex condenses at the token, darkens, then burns through its rim. | yes | `cardLore.ts:438` | Show the moment gravity takes hold before the crust cools. |
 
 ## The Naalu Collective
 
@@ -269,6 +276,7 @@ crystal, serpents, mind-waves, the eye that sees minds.
 |---|---|---|---|---|---|
 | `hero:naaluhero` | The Oracle — force each player to give you a promissory note (`leaders/pok.json:1167`). | Four psionic rings and an eye with a slit pupil. | yes | The Naalu are telepaths and Q'uesh sees minds through the Nefishh (`base.json:540`); the mind-eye is their motif. | Keep; the notes could appear as small cards in the iris. |
 | `signature:abilities:foresight` | Foresight — slip your ships to an adjacent system and place a strategy token (`abilities/base.json:141`). | Three ghost ships drifting out, two rings, a strategy token dropping. | yes | The card moves the fleet out from under an attack; after-images of the departing ships are the faction's grace (`base.json:540`). | Keep. |
+| `signature:abilities:telepathic` | Take first initiative | A zero strikes and settles on the card. | yes | `cardLore.ts:517`, `cardLore.ts:577` | One shared thought turns into a physical seal. |
 | `units:naalu_fighter` | Hybrid Crystal Fighter I/II: the Naalu faction fighter upgrade (`naalu_fighter`, `naalu_fighter2`). | plain sprite. A silent, faint crystal-green wake. Shot: a thin pale-green crystal sliver with no glow; the hit is a small green facet that cuts in and shrinks. Entrance: as the wing settles, every crystal hull of the rank glows once at the same moment (silent unison). II: every second sliver leaves from beside the target after a hard turn traced by a thin green arc; a low crystal resonance glows slowly in unison across the wing; only a II group flying on its own trails a thin green line with a gold tail on the map, and a faint green halo marks the II badge at rest. | yes | naalu_fighter 'Grown in resonant crystal vats on Druaa ... Naalu interceptors bank in tight, silent unison before an opposing gunner can acquire a lock'; hcf2 'allowing turns that would shear a metal airframe in two' (`entities/lore/cardLore.ts`). | Done in T-0146: motion only, no hull parts (U1); its own glassy shot sound since T-0159. |
 
 ## The Naaz-Rokha Alliance
@@ -280,7 +288,14 @@ archaeology, entropic machinery, teal.
 | id | card — what it does | what the SVG draws | fits? | reason (source) | idea from the lore |
 |---|---|---|---|---|---|
 | `hero:naazhero` | Hesh and Prit — gain a relic and perform up to 2 strategy secondaries (`leaders/pok.json:1182`). | Three rune rings, embers, two strategy cards sliding out, a crystal relic rising. | yes | The Alliance are relic hunters and the card gains a relic plus strategy cards (`factions/pok.json:189`). | Keep; use a real relic sprite for the crystal. |
-| `signature:units:naaz_mech` | Eidolon — the mech flips to its space form at the start of a space combat (`units/pok.json:762`). | The mech sprite flipping like a card and rising on two thrusters, gravity rings below. | yes | The card is literally a mech that flips into a ship. | Done in T-0057. |
+| `signature:units:naaz_mech` | Eidolon — flip into space form | Clamps part and foil wings open around the unchanged piece. | yes | `cardLore.ts:681` — kicks off the carrier. | Give the airborne form a different silhouette. |
+| `signature:units:naaz_mech_space` | Return from space form | Vanes fold, boots land and the platform sends out two ripples. | yes | `cardLore.ts:681` | The launch in reverse, with the weight back on the boots. |
+| `signature:breakthroughs:naazbt` | Assemble Maximum | Four armoured sections lock around a single piece. | yes | `cardLore.ts:419`, `cardLore.ts:616` | Synchronised operators turn four movements into one. |
+| `signature:breakthroughs:naazbt:repair` | Repair Maximum | Clamps close across a red breach and a green cross settles. | yes | `naaz.py:701`, T-0917 | Reuse the assembly's interlocking edges to mend the machine. |
+| `signature:breakthroughs:naazbt:return` | Return the card when Maximum is gone | The green card slides away from the field. | yes | `naaz.py:718` | The machine is gone, the shared control returns. |
+| `volley:naaz_mech` | Eidolon — ground fire | Twin copper rails feed one dart through chevrons. | yes | `cardLore.ts:615` — shared railgun. | A paired weapon with one point of impact. |
+| `volley:naaz_mech_space` | Z-Grav Eidolon — space fire | Opposed blue loops turn around the flight line. | yes | `cardLore.ts:681` — blue thrusters. | Carry the blue of the launch into combat. |
+| `volley:naaz_voltron` | Eidolon Maximum — both theatres | Four nested diamonds and four blades close into one point. | yes | `cardLore.ts:616` — four frames lock together. | Combine the energy, never multiply the hit. |
 
 ## The Nekro Virus
 
@@ -302,6 +317,10 @@ the station.
 |---|---|---|---|---|---|
 | `hero:nomadhero` | Ahk-Syl Siven — the flagship may leave systems with your command tokens this round (`leaders/pok.json:1213`). | A sixty-tick chronometer with two hands spinning backwards, six ghost hexes, and an hourglass with sand running up over each token. | yes | The Nomad exists because of messages from the future (`factions/pok.json:147`) and the agent rewinds a combat round (`leaders/pok.json:371`); time running backwards is their story. | Keep; make the hourglass a Nomad instrument rather than a stock one. |
 | `signature:leaders:nomadagentthundarian` | The Thundarian — return to the start of the combat round's Roll Dice step (`leaders/pok.json:371`). | Three imploding rings, a circular arrow, three dice flying back up. | yes | The card rewinds the round; dice flying back is literal and readable. | Keep. |
+| `signature:units:nomad_flagship` | Memoria — jump | The exit clock opens before the entry, and the flagship draws the two apertures together. | yes | `cardLore.ts:641`; T-0917 | It knows the destination before it moves. |
+| `signature:units:nomad_flagship2` | Memoria II — jump | Nested rose dials run against one another and the ship leaves two temporal echoes. | yes | `cardLore.ts:641`; T-0917 | Carry the upgrade's reverse-order volley lenses into the map. |
+| `volley:nomad_flagship` | Memoria I — combat and barrage | Two violet clock sights open backwards along the line. | yes | `cardLore.ts:641` — tracks fighters before launch. | The target end knows the future first. |
+| `volley:nomad_flagship2` | Memoria II — upgraded fire | Five bigger, nested rose clocks and a wider core. | yes | `units/pok.json:850` and `cardLore.ts:641` — upgraded Memoria. | More temporal echoes, not extra rolls. |
 
 ## The Ral Nel Consortium
 
@@ -360,6 +379,7 @@ colossal scale, Elysium, the Ul.
 | `signature:abilities:awaken` | Awaken — replace each sleeper token with a PDS (`abilities/pok.json:121`). | A dashed rune ring, four cracks, an armoured tower rising, a hot dot. | yes | Sleeper tokens waking into PDS towers is the card; the Titans buried themselves and rise (`pok.json:227`). | Keep. |
 | `units:titans_cruiser` | Saturn Engine I/II: the Titans faction cruiser upgrade (`titans_cruiser`, `titans_cruiser2`). | plain sprite. Magenta-white fusion drive with a slow core throb (II longer, faster). Shot: a fusion lance that pushes out from the bow and bites, with stone-grey shards on the hit; never a missile. Entrance: flank-speed streaks collapse into the stern as it brakes. II: every second lance fires from a point ahead on the line, reached by a stone-grey closing dash; a stone-grey brace arc on the bow flares now and then; faint magenta halo on the map. | yes | titans_cruiser 'an ancient fusion core ... at flank speed'; se2 'Stone-gray armor plates ... built to take a dreadnought's broadside and keep closing'. (`entities/lore/cardLore.ts`). | Done in T-0144: motion only, no hull parts (U1). |
 | `units:titans_pds` | Hel-Titan I/II: the Titans faction PDS upgrade, also a ground force (`titans_pds`, `titans_pds2`). | plain sprite. Space Cannon on the map: the monolith splits open on a magenta seam, then magenta rail rounds leave glowing rail lines (II: twin barrels beside the planet, firing left and right in turn). Ground battle: it charges, then fires a flat rail round with a lingering rail line, with no recoil; a magenta plasma spike on the hit. Entrance: lichen, moss and shale peel off while the seam glows. II: every second round from a barrel raised above a shoulder, and a stone stamp presses down at its foot now and then; faint stone-grey halo on the map. | yes | titans_pds 'lichen peel away ... stone shoulders split open, revealing both orbital plasma rails and armored legs built to hold the ground'; ht2 'Plasma barrels rose from the collarbone plates while internal bays began stamping out fresh infantry'. (`entities/lore/cardLore.ts`). | Done in T-0144: motion only, no hull parts (U1). |
+| `signature:promissory_notes:terraform` | Terraform — attach and improve | A surveying ring encloses the planet; stone lifts, water floods in and coastlines settle. | yes | `cardLore.ts:221` | Three cycles of change happen on the existing world, not a floating diorama. |
 
 ## The Winnu
 
@@ -370,6 +390,7 @@ Motifs: gold, the crown and laurel, the imperial seal, Mecatol.
 |---|---|---|---|---|---|
 | `hero:winnuhero` | Mathis Mathinus — perform the primary of any strategy card (`leaders/pok.json:1305`). | Twelve long rays, three seal rings, a laurel of eighteen leaves, a crown. | yes | The Winnu claim the Lazax throne (`factions/base.json:866`); crown, laurel and seal are imperial. | Keep; put the Lazax crest in the seal. |
 | `signature:abilities:reclamation` | Reclamation — place 1 PDS and 1 dock on Mecatol Rex (`abilities/base.json:231`). | A hex stamp, a crown, a PDS and a dock rising. | yes | The card places those two structures on Mecatol; the Winnu are the imperial claimants. | Keep; stamp the Mecatol tile outline. |
+| `signature:technologies:lgf` | Gate Folding — place infantry | Palace pillars close around a luminous aperture; infantry touches down. | yes | `cardLore.ts:362` | The old transit works wake under the capital. |
 
 ## The Xxcha Kingdom
 
@@ -394,6 +415,8 @@ brothers, the windy hills of Darien. Their emblem is an egg in a two-armed vorte
 |---|---|---|---|---|---|
 | `hero:yinhero` | Dannel of the Tenth — commit up to 3 infantry to non-home planets and fight there (`leaders/pok.json:1337`). | One small violet pod for each infantry really placed (at most 3) comes down, its golden light goes out, it opens and the infantry stands there (T-0063; the three pods and seven brothers on every planet of T-0059 were too strong for a card of 3 infantry). | yes | The emblem `assets/factions/yin.png` (violet, pink rim, golden egg), `cardLore.ts:414` (gestation pods). | Done in T-0063. |
 | `signature:abilities:indoctrination` | Indoctrination — spend 2 influence to replace a rival infantry with one of yours (`abilities/base.json:264`). | A violet spinner thread winds round the rival's infantry sprite, closes into the dark violet egg with a golden core, the egg opens and the Yin infantry or mech stands in it (T-0063). | yes | `cardLore.ts:27` (genetic spinner loom), `:1240` (the holy egg), the emblem `assets/factions/yin.png`. | Done in T-0063. |
+| `signature:abilities:devotion` | Devotion — sacrifice for one hit | An accelerating hull meets the target in one bright seam. | yes | `yin.py:442–477` — named sacrifice and restricted hit. | Keep the target on screen; sustain remains possible. |
+| `signature:breakthroughs:yinbt` | Receive an alliance ability | Two identical halves meet above the exact ability source. | yes | `cardLore.ts:449` | Another brother takes the place of the first. |
 
 ## The Yssaril Tribes
 
@@ -465,6 +488,9 @@ in its row.
 | id | card — what it does | what the SVG draws | fits? | reason (source) | idea from the lore |
 |---|---|---|---|---|---|
 | `relic:stellarconverter` | Stellar Converter — destroy a planet and place the destroyed-planet token (`relics/pok.json:35`). | Firing ships charge, three-layer beams lance out, a containment lattice squeezes the planet, the crust cracks, a burst throws 22 shards, an ash belt remains. | yes | The relic is factionless; the drawing follows the card exactly, including the destroyed-planet token under the flash. | Keep. |
+| `signature:relics:shard` | Gain or transfer a point | The faceted fragment seats in the throne under the new holder's name. | yes | `cardLore.ts:852` | One piece carries the authority of the whole. |
+| `signature:relics:obsidian` | Draw or discard a secret | A dark blade crosses the back of the card. | yes | `cardLore.ts:860` | The promise stays private even in the public animation. |
+| `signature:relics:thesilverflame` | Resolve the recorded roll | A compressed cold flame blooms above the consequence. | yes | `cardLore.ts:863`; `relics_actions.py:571` | Leave the physical roll to the table and show only the aftermath. |
 
 ---
 

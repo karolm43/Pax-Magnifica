@@ -1,7 +1,9 @@
+import { useEffect } from "react";
 import type { Tile } from "@/entities/game/types";
 import { tileOutline } from "@/entities/geometry/tileOutline";
 import { useDeskPlayer } from "@/domains/game-shell/components/TurnControls/useDeskPlayer";
 import { useGameData } from "@/state/useGameContext";
+import { forwardClickBelow } from "../forwardClickBelow";
 import {
   kindsToShow,
   linkedKinds,
@@ -12,6 +14,21 @@ import {
 import classes from "./WormholeLinkLayer.module.css";
 
 type Point = { x: number; y: number };
+
+function LazaxGate({ position, point }: { position: string; point: Point }) {
+  const { setHovered, clearHovered } = useWormholeHoverStore.getState();
+  const show = () => setHovered({ position, kinds: ["ALPHA", "BETA"] });
+  const hide = () => clearHovered(position);
+  useEffect(() => () => clearHovered(position), [clearHovered, position]);
+  return (
+    <button type="button" className={classes.gate} aria-label="Lazax Gate Folding: alpha and beta wormholes"
+      style={{ left: point.x, top: point.y - 105 }}
+      onMouseEnter={show} onMouseLeave={hide} onFocus={show} onBlur={hide}
+      onClick={(event) => event.detail ? forwardClickBelow(event) : show()}>
+      <span>α</span><span>β</span>
+    </button>
+  );
+}
 
 /** Kolor linii wg rodzaju połączenia (CSS ``data-kind``); reszta typów = kolor domyślny. */
 const KNOWN_KINDS = new Set(["ALPHA", "BETA", "GAMMA", "DELTA", "INGRESS", "EGRESS"]);
@@ -39,17 +56,25 @@ export function WormholeLinkLayer({
   const hovered = useWormholeHoverStore((s) => s.hovered);
   const viewer = useDeskPlayer();
   const linked = useGameData()?.linkedWormholes;
-  if (!hovered) return null;
+  // Lazax Gate Folding has no passive note. web_players reports private
+  // connections from the printed/token end only, not from Mecatol.
+  const capital = viewer?.techs?.includes("lgf")
+    ? tiles.find((t) => t.planets?.mr || t.planets?.mrte)
+    : undefined;
+  const gate = capital && Object.values(viewer?.wormholeLinks ?? {}).some((ends) => ends.includes(capital.position))
+    ? capital : undefined;
+  if (!hovered && !gate) return null;
 
   const byPosition = new Map(tiles.map((t) => [t.position, t]));
-  const source = byPosition.get(hovered.position);
-  if (!source) return null;
   /* Środek KSZTAŁTU kafla — dla Creuss/Mallice (grafika większa od heksa) to nie jest
      środek heksa 345x299. */
   const center = (t: Tile): Point => {
     const { center: c } = tileOutline(t.systemId);
     return { x: t.properties.x + c.x, y: t.properties.y + c.y };
   };
+  const marker = gate && <LazaxGate position={gate.position} point={center(gate)} />;
+  const source = hovered && byPosition.get(hovered.position);
+  if (!hovered || !source) return <>{marker}</>;
   const from = center(source);
 
   // Wormhole Reconstruction (alpha <-> beta for everyone): a linked destination is drawn in the
@@ -74,10 +99,10 @@ export function WormholeLinkLayer({
     const target = byPosition.get(position);
     return target ? [{ kind, target }] : [];
   });
-  if (links.length === 0) return null;
+  if (links.length === 0) return <>{marker}</>;
 
   return (
-    <div
+    <>{marker}<div
       className={classes.layer}
       style={{ width: contentSize.width, height: contentSize.height }}
     >
@@ -116,6 +141,6 @@ export function WormholeLinkLayer({
           r={18}
         />
       </svg>
-    </div>
+    </div></>
   );
 }

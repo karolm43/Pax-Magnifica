@@ -54,8 +54,8 @@ import {
   isBattleRecipe,
   type SignatureFx,
 } from "./signatureFx";
-import type { HeroFxRecipe } from "./heroBoardFx";
-import type { BattleFxRecipe } from "@/domains/battle/battleSignatureStore";
+import type { SignatureRecipe } from "./signatureFx";
+import { CardSignature } from "./CardSignature";
 import { useBattleSignatureFx } from "@/domains/battle/battleSignatureStore";
 import { getRelicData } from "@/entities/lookup/relics";
 import { wormholeTokenImage, wormholeTokenName } from "@/entities/lookup/wormholeTokens";
@@ -138,7 +138,7 @@ export function momentSceneKey(moment: KeyMoment): string {
  * at most {@link MICRO_MS}. Nothing here blocks input; the moment is a notification, not a cut.
  * Works for both surfaces (map recipes and in-battle ones, RULES.md 64.5).
  */
-function microRecipe<T extends HeroFxRecipe | BattleFxRecipe>(recipe: T): T {
+function microRecipe<T extends SignatureRecipe>(recipe: T): T {
   const ms = Math.min(recipe.ms, MICRO_MS);
   // The glyphs run on a clock scaled to `ms` (shared/ui/SignatureMarks), so the sounds follow
   // the same compression and still land on their beats.
@@ -158,7 +158,7 @@ const isHero = (id: string) => getLeaderById(id)?.type === "hero";
 
 /** A signature whose recipe waits for the battle window to close (`SignatureFx.afterBattle`). */
 const playsAfterBattle = (m: KeyMoment) =>
-  m.kind === "signature" && signatureRecipe(m.ability)?.afterBattle === true;
+  m.kind === "signature" && signatureRecipe(m.ability, m.detail)?.afterBattle === true;
 
 /** Everything every note of one signature says was placed, summed by base type (a battle mark
  *  shows one unit; Indoctrination's note carries one). */
@@ -734,7 +734,7 @@ export function KeyMomentStage() {
   const { reduced, fast: adminFastMode, factionFx } = useMotionPolicy();
   const seen = useRef<number | null>(null);
   const [queue, setQueue] = useState<KeyMoment[]>([]);
-  /** Map signatures kept until the battle window closes (`SignatureFx.afterBattle`). */
+  /** Map and card signatures kept until the battle window closes (`SignatureFx.afterBattle`). */
   const [parked, setParked] = useState<KeyMoment[]>([]);
   // wait -> on (scena) -> leaving (wygaszanie) -> [board: efekt bohatera na mapie] -> następny.
   const [shown, setShown] = useState<"wait" | "on" | "leaving" | "board">("wait");
@@ -766,8 +766,7 @@ export function KeyMomentStage() {
       .filter((e) => e.seq > since && (feed.current_seq === null || e.seq <= feed.current_seq))
       .flatMap((e) => momentsForEntry(e, isHero))
       .filter((m) => m.kind !== "signature" || factionFx !== "off");
-    // A map signature that waits for the battle window (`afterBattle`) goes aside first; the
-    // effect below hands it to the queue as soon as the map is visible.
+    // Keep covered signatures out of the way of in-battle effects.
     const later = fresh.filter(playsAfterBattle);
     const now = fresh.filter((m) => !playsAfterBattle(m));
     if (later.length > 0) setParked((cur) => [...cur, ...later]);
@@ -850,15 +849,16 @@ export function KeyMomentStage() {
   }, [current]);
 
   const signature: SignatureFx | undefined =
-    current?.kind === "signature" ? signatureRecipe(current.ability) : undefined;
+    current?.kind === "signature" ? signatureRecipe(current.ability, current.detail) : undefined;
   // A signature that can also resolve in a battle (T-0064, Watcher) draws inside the battle
   // window while it is open and on the map otherwise.
   const battleOpen = gameState?.activeCombat != null || gameState?.activeInvasion != null;
-  // The battle window has closed (or was never open): the parked map signatures join the queue.
+  // The battle window has closed (or was never open): the parked signatures join the queue.
   useEffect(() => {
     if (battleOpen || parked.length === 0) return;
     setQueue((cur) => [...cur, ...parked]);
-    setParked([]);
+    // Intake may have appended more moments in this same commit. Release only this render's prefix.
+    setParked((cur) => cur.slice(parked.length));
   }, [battleOpen, parked]);
   // A Prototype War Sun II supernova keeps its lasting map look back until its signature plays.
   const setHeldSupernovas = useHeroFx((s) => s.setHeldSupernovas);
@@ -918,20 +918,21 @@ export function KeyMomentStage() {
   }, [sceneOn, setScene]);
   useEffect(() => () => setScene(false), [setScene]);
 
+  const effectMs = recipe?.ms;
   useEffect(() => {
     if (!current || shown === "wait") return;
     const next = () => setQueue((cur) => cur.slice(1));
     let timer: number;
     if (shown === "on") timer = window.setTimeout(() => setShown("leaving"), durationOf(current));
     else if (shown === "leaving")
-      timer = window.setTimeout(() => (recipe ? setShown("board") : next()), LEAVE_MS);
-    else timer = window.setTimeout(next, recipe?.ms ?? 0);
+      timer = window.setTimeout(() => (effectMs !== undefined ? setShown("board") : next()), LEAVE_MS);
+    else timer = window.setTimeout(next, effectMs ?? 0);
     return () => window.clearTimeout(timer);
-  }, [current, shown, recipe]);
+  }, [current, shown, effectMs]);
 
   // Efekt na mapie trwa tylko w stanie „board”; zdjęcie (koniec / Skip / nowa gra) czyści warstwę.
   useEffect(() => {
-    if (shown !== "board" || !current || !recipe) return;
+    if (shown !== "board" || !current || !recipe || "card" in recipe) return;
     // In-battle signature (F2): the battle window draws it over its own field, not the map.
     if (isBattleRecipe(recipe)) {
       const victimId =
@@ -948,6 +949,7 @@ export function KeyMomentStage() {
         faction: owner?.faction ?? null,
         color: owner?.color ?? null,
         units: current.kind === "signature" ? mergedUnits(current.units) : null,
+        hitShip: current.kind === "signature" ? current.hitShip : undefined,
         lost:
           current.kind === "signature" || current.kind === "hero" ? (current.lost ?? null) : null,
         victim: victim
@@ -1078,11 +1080,10 @@ export function KeyMomentStage() {
         planets: current.planets,
         units: signatureMapUnits(current),
         victim: victim ? { faction: victim.faction, color: victim.color } : null,
-        areas: current.positions.map((position) => ({
-          position,
-          self: true,
-          kind: "gain" as const,
-        })),
+        areas: [
+          ...current.positions.map((position) => ({ position, self: true, kind: "gain" as const })),
+          ...(current.sourcePosition ? [{ position: current.sourcePosition, self: true, kind: "loss" as const }] : []),
+        ],
       });
     } else return;
     return () => {
@@ -1121,6 +1122,11 @@ export function KeyMomentStage() {
     return (
       <>
         {blockingMarker}
+        {current.kind === "signature" && recipe && "card" in recipe && (
+          <CardSignature key={`${current.seq}-${recipe.mark}-${current.player}`} recipe={recipe} detail={current.detail}
+            local={me?.player_id === current.player} player={nameOf(player, current.player)}
+            other={nameOf(current.victim ? feed?.players[current.victim] : undefined, current.victim)} />
+        )}
         {current.kind === "converter" && (
           <ConverterCaption moment={current} player={player} />
         )}

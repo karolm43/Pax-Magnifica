@@ -25,3 +25,4 @@ Example:
 | (2026-12-07, chat) "war sun muaat jak wchodzi to widać kwadrat animacji jak się odcina i przy II odpala się animacja gdzie indziej; jest pewnie mnóstwo takich rzeczy, np. cruisery mają popsutą animację" | T-0163 (frame audit) -> fix tickets | open |
 | (2026-12-07, ANIMATIONS_PLAN.md note) The Blade's Orchestra: "REDRAW - IT'S THE MOST IMPORTANT ACCION FIRMAMENT PLAYER COULD DO WE NEED TO MAKE IT SIGNIFICATNT"; chat: "weźmy ją w tej [sesji]" | T-0164 | open |
 | (2026-12-07, chat) "przyjrzyj się animacji jak jednostki giną, bo nie jestem pewny, czy mi się podoba ... wolałbym rozbłysk i nie ma jednostki, a nie jakieś opadanie" | T-0165 | open |
+| (2026-12-25, chat, about the animations of GPT-6.3 Astra) "uwaga dla astry niech nie daje tekstu w animacjach" | T-0931, and a rule for every later animation | open |

@@ -609,8 +609,8 @@ def create_app(
         raw_identity = identity  # seat/host token only, before any account layering
         # Account session (T-0832): a login identity layered ON the seat identity — a
         # seat token still decides the player, the account adds who is logged in. In
-        # public/network mode an account alone is a seatless lobby identity; admin
-        # accounts carry host rights on every table (T-0835). Local play stays login-free.
+        # public/network mode an account alone is a seatless lobby identity, an admin
+        # too: `admin` never means `host` (T-0921). Local play stays login-free.
         # `login_account_id` records the cookie login specifically (attempt 2): a
         # seat token merely linked to an account sets `account_id` (severing /
         # presence) but is NOT a login.
@@ -621,7 +621,6 @@ def create_app(
                     account_id=account.id,
                     login_account_id=account.id,
                     admin=account.is_admin,
-                    host=account.is_admin,
                 )
             elif identity is not None:
                 identity = dataclass_replace(
@@ -629,7 +628,6 @@ def create_app(
                     account_id=account.id,
                     login_account_id=account.id,
                     admin=account.is_admin,
-                    host=identity.host or (account.is_admin and table_seats.network),
                 )
         if gate_id is not None:
             # Private-table gate (T-0835 attempt 2): ONE shared check for every
@@ -674,7 +672,7 @@ def create_app(
         ):
             # The table's host account (T-0835) carries seat-layer host rights on
             # its own table, like the host token does — creator first, handed over
-            # on leave before the start. Admins already got host above.
+            # on leave before the start.
             identity = dataclass_replace(identity, host=True)
         if public and gate_id is not None and identity is None:
             return _TableAccess(ctx, None, token, gate_id, "unauthorized")

@@ -277,7 +277,7 @@ type AppStore = {
   toggleActivateMode: () => void;
   pickActivateTile: (position: string, point?: { x: number; y: number }) => void;
   clearActivateRequest: () => void;
-  /** The pending activation confirmation bubble (T-0579), or null when none is open. */
+  /** The pending activation menu (T-0579, T-0927), or null when none is open. */
   activationAsk: ActivationAsk | null;
   /**
    * Asks the player to confirm activating ``position`` (at ``point`` if given). Resolves `true`
@@ -290,7 +290,7 @@ type AppStore = {
   ) => Promise<boolean>;
   /** Answers the open activation ask (Activate = true, Cancel/close = false). */
   answerActivation: (ok: boolean) => void;
-  /** Cancels any pending activation ask (resolves it `false`, clears the bubble). */
+  /** Cancels any pending activation ask (resolves it `false`, clears the menu). */
   cancelActivationAsk: () => void;
 
   /*
@@ -762,7 +762,7 @@ export const useAppStore = create<AppStore>((set, get) => {
     clearActivateRequest: () => set({ activateRequest: null }),
     activationAsk: null,
     askActivation: (position, point, options) => {
-      // A new ask replaces the old bubble: the previous question is a Cancel.
+      // A new ask replaces the open activation menu: the previous question is a Cancel.
       settleActivation(false);
       return new Promise<boolean>((resolve) => {
         activationResolver = resolve;
