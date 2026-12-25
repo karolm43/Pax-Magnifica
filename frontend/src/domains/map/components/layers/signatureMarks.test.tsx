@@ -17,6 +17,17 @@ const tile = (position: string): Tile =>
  * recipes live in `signatureFx.ts`; this test only proves each mark exists and paints.
  */
 describe("faction signature marks", () => {
+  it("Starlancer shows only the named activator's token", () => {
+    const props = { tile: tile("105"), index: 0, owner: { faction: "mahact", color: "red" } };
+    const { container, rerender } = render(
+      <svg><Mark mark="starlancer" {...props} victim={{ faction: "sol", color: "blue" }} /></svg>,
+    );
+    expect(container.querySelector("image")?.getAttribute("href")).toContain("command_blu.png");
+    rerender(<svg><Mark mark="starlancer" {...props} /></svg>);
+    expect(container.querySelector('[data-sig="starlancer"]')).toBeInTheDocument();
+    expect(container.querySelectorAll("image").length).toBe(0);
+  });
+
   it.each(["starforge", "orbitaldrop", "assimilate", "sleeper", "edict", "indoctrinate",
     "foresight", "mitosis", "reclamation", "deorbit", "biomes", "peace", "toll", "plot",
     "watcher", "liberate", "mageon"] as const)(

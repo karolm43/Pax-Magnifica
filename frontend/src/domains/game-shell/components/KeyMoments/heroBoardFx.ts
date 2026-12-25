@@ -31,6 +31,10 @@ export type FxTarget =
 
 /** Wygląd efektu w systemie docelowym (każdy bohater ma własny, pasujący do frakcji). */
 export type FxMark =
+  | "memoria" | "memoriaII"
+  | "avernus"
+  | "terraces"
+  | "starlancer"
   | "bloom" // Arborec: pnącza i zarodniki
   | "beam" // Sol: orbitalne słupy światła
   | "coins" // Hacan: deszcz trade goods
@@ -780,15 +784,10 @@ export const HERO_BOARD_FX: Record<string, HeroFxRecipe> = {
       { at: 3300, name: "retreat", gain: 0.3, rate: 1.4 },
     ],
   },
-  // Benediction (Airo Shir Aur, RULES.md 62.23): the board darkens to crimson; over the ORIGIN a
-  // gene-sigil unfolds (two counter-rotating rune rings, a double helix twisting tighter) and
-  // seizes the fleet; a golden chain of command whips to the adjacent COMBAT system and drags the
-  // ships along it as glowing motes; at the flash six chain links slam shut around the combat
-  // system (neither side may retreat), the Mahact crown flares and a shockwave rolls out. Sound: a
-  // low choir-like hum, the fleet surging, chain clinks, the slam of the lock and a heavy boom.
+  // cardLore.ts:22 — the Archon raises a golden hand. Its command pulls the fleet
+  // across the board; six armoured gates drive home at the point of collision.
   mahacthero: {
-    dim: 0.6,
-    sweep: "mist",
+    dim: 0.68,
     area: { self: true, kinds: ["benediction_origin", "benediction"] },
     target: "ships",
     mark: "benediction",

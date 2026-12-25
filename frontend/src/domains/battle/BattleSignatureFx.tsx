@@ -72,7 +72,7 @@ export function BattleSignatureFx({
       )
     : undefined;
   const rival = run.victim?.color
-    ? { color: run.victim.color, faction: run.victim.faction, units: lost }
+    ? { color: run.victim.color, faction: run.victim.faction, units: run.hitShip ? [asyncOfBase(run.hitShip)] : lost }
     : undefined;
   return (
     <div
@@ -86,8 +86,8 @@ export function BattleSignatureFx({
         "--fx-ms": `${run.recipe.ms}ms`,
       })}
     >
-      {run.recipe.dim ? <i className={fx.dim} style={vars({ "--dim": run.recipe.dim })} /> : null}
-      <div className={fx.anchor} data-side={side}>
+      {run.recipe.dim ? <i key={`dim-${run.id}`} className={fx.dim} style={vars({ "--dim": run.recipe.dim })} /> : null}
+      <div key={run.id} className={fx.anchor} data-side={side}>
         <svg className={fx.mark} viewBox="-200 -150 400 300" preserveAspectRatio="xMidYMid meet">
           <SignatureGlyph
             name={run.recipe.mark}

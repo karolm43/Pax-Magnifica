@@ -34,6 +34,14 @@ const arinam = (() => {
 })();
 
 describe("signature stage (RULES.md 64.5)", () => {
+  it("follows Meer on a two-planet tile and Avernus at its actual token placement", () => {
+    const world = tile();
+    expect(markPoint(world, "meer")).not.toEqual(arinam);
+    expect(markPoint(world, "meer")).not.toEqual(systemCentre);
+    const token = { entityType: "token", entityId: "avernus", x: 87, y: 121 };
+    expect(markPoint({ ...world, entityPlacements: { token } } as unknown as Tile, "avernus"))
+      .toEqual({ x: 197, y: 311 });
+  });
   it("a named planet puts the mark on the planet, not in the middle of the hex", () => {
     expect(markPoint(tile(), "arinam")).toEqual(arinam);
     expect(markPoint(tile())).toEqual(systemCentre);
