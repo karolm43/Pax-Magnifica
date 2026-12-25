@@ -39,6 +39,8 @@ there is a current instruction.
 - The cut in the war sun sound (T-0904) is accepted (user, 2026-12-25).
 - **Bugs older than the ticket (user, 2026-12-24)**: they are not fixed in the ticket and do not block it. The reviewer lists them under `Older bugs`; the orchestrator puts them into the backlog with
   `file:line`, the director makes tickets of them. Exception: the ticket itself makes the old bug worse or cannot work without the fix.
+- **Fewer tests at once (user, 2026-12-25)**: tickets that are ready at the same time are merged into one lane and share ONE full run (pytest, vitest, build, their e2e), instead of one run each. While it runs, workers test only
+  the files they changed, with `-n 2` / `--maxWorkers=2`; a worker never runs whole folders like `tests/factions` when the full run follows anyway. No GPU run and no timing beside a full run.
 - One e2e, full pytest or arena run at a time. `cardLore.ts` and `paxLore.ts` belong to the user.
 
 ## User's verdicts (2026-12-25, after the night)
