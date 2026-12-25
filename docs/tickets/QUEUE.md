@@ -111,6 +111,8 @@ Ideas without a ticket: date - what - who asked.
 - 2026-12-25 - A weapon of its own for each flagship (31 official ones, only Memoria I and II have one), after T-0947. Until then they share the laser of T-0946 (user agreed, 2026-12-25).
 
 - 2026-12-25 - Rowl Sarrig (Clan of Saar): units produced on a planet cannot be picked or dragged on the map in its move question, and units in space and on planets of one system share one row (`src/core/hooks/factions/saar.py:601`, `frontend/src/domains/offers/UnitMovesField.tsx` `MovePlanField`, `frontend/src/domains/map/components/UnitStack/scoop.ts:68-79`). The same fault as T-0928, which has the keys with a zone for it. From its reviews.
+- 2026-12-25 - Older faults next to the exploration window, from the reviews of T-0929: Bastion's Liberate answered "later" after the planet was explored waits for an event that has passed (`src/core/hooks/factions/bastion.py:263`); a bot answers Finish while frontier tokens still wait (`src/engine/legal_tactical.py:1931`); the frontier order is asked while the capacity window of the same card is open and is refused with 422 (`src/core/exploration.py`, `resolve` before `_next_frontier`).
+- 2026-12-25 - Account form sent with both fields empty marks only the nick as wrong, not the password (`frontend/src/domains/account/AccountScene.tsx:100-109`). From the reviews of T-0924.
 - 2026-12-25 - Left open by T-0908: during a protective pause the buttons around the wheel only change their text, they are not blocked.
 - 2026-12-25 - Online tables, left open by T-0895: a part of a broadcast that failed waits for the next change at the table.
 
