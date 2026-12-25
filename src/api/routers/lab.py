@@ -7,6 +7,7 @@ This router serves that index and loads one save into the running server, so a s
 tested in the real UI in seconds instead of playing a whole game.
 
 Loading swaps the whole game file, like "Load game" (RULES.md 44.4): operator action, host only.
+The game runs on a copy (``AppContext.load_copy``), so a lab save always opens at its moment.
 """
 
 from __future__ import annotations
@@ -145,7 +146,7 @@ async def post_lab_load(
     if not path.is_file():
         raise HTTPException(status_code=404, detail=f"Lab save file missing: {name!r}")
     try:
-        ctx.load_state_file(path)
+        ctx.load_copy(path)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     await ctx.service.broadcast()

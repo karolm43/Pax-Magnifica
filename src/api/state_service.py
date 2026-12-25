@@ -8,10 +8,13 @@ prawdy, a frontend tylko odzwierciedla rozesłany stan.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import sqlite3
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
+from contextlib import asynccontextmanager
+from dataclasses import dataclass, field
 
 from src.api.connection_manager import ConnectionManager
 from src.api.playtest_watch import PlaytestWatch
@@ -39,6 +42,30 @@ _ActivityEntry = tuple[int, str, bool, float | None, activity.Activity | None]
 _ParsedActivity = tuple[int, str, float | None, activity.Activity | None]
 
 
+@dataclass
+class _Outgoing:
+    """What the clients still have to be told."""
+
+    changed: bool = False
+    seq: int | None = None
+    """History position for the change signal, read while the store was certainly open."""
+    players: set[str] = field(default_factory=set)
+    """Players whose own windows get a private change signal (T-0906)."""
+    map: bool = False
+    messages: list[dict[str, object]] = field(default_factory=list)
+    """Chat signals."""
+
+    def __bool__(self) -> bool:
+        return bool(self.changed or self.players or self.map or self.messages)
+
+    def add(self, later: _Outgoing) -> None:
+        self.changed = self.changed or later.changed
+        self.seq = later.seq if later.seq is not None else self.seq
+        self.players |= later.players
+        self.map = self.map or later.map
+        self.messages += later.messages
+
+
 class StateService:
     """Fasada operacji na stanie gry z historią i rozsyłaniem."""
 
@@ -55,10 +82,19 @@ class StateService:
         self._now = now
         # Słuchacze rozesłania stanu (runner bota budzi się po każdej zmianie widocznej dla graczy).
         self._listeners: list[Callable[[], None]] = []
-        # Zlecone rozesłanie sygnału zmiany, odroczone do zwolnienia locka gry (H10).
-        self._pending_broadcast = False
-        # Players whose own windows get a private change signal at the next flush (T-0906).
-        self._pending_signals: set[str] = set()
+        # Marked during a request, held back until the game lock is free (H10) ...
+        self._pending = _Outgoing()
+        # ... and handed over then, waiting for its turn to be sent. Two steps, so a queued flush
+        # never takes the signals of the move that holds the game lock right now.
+        self._outbox = _Outgoing()
+        # The map view belongs to ``AppContext``, which installs this (T-0895).
+        self.send_map: Callable[[], Awaitable[None]] | None = None
+        # The game lock is held by ``broadcasts_after``, which flushes right after it.
+        self._deferring = False
+        # One flush at a time, so a slow client never gets an older map last. Order of the locks:
+        # a flush never waits for the game lock.
+        self._flush_lock = asyncio.Lock()
+        self._flushes: set[asyncio.Task[None]] = set()
         # Activity feed cache: ``(store, seqs, parsed entries)`` - parses JSON only for
         # history rows not seen yet instead of re-parsing the whole feed on every read
         # (H10). Tagged with the store so a read racing ``swap_store`` cannot poison the
@@ -487,7 +523,40 @@ class StateService:
         web-data (``useBackendPush``), więc per-widzowa projekcja była zbędnym kosztem
         (~150 ms × liczba klientów na każdą akcję).
         """
-        self._pending_broadcast = True
+        self._pending.changed = True
+
+    @asynccontextmanager
+    async def broadcasts_after(self, game_lock: asyncio.Lock) -> AsyncIterator[None]:
+        """Holds the game lock; what is broadcast inside goes out right after it.
+
+        Also after an error: what was committed before it is announced. The deferral starts and
+        ends under the lock, so it always belongs to the request that holds it, and a request
+        that gives up waiting touches nothing.
+        """
+        await game_lock.acquire()
+        self._deferring = True
+        try:
+            yield
+        finally:
+            self._deferring = False
+            game_lock.release()
+            await self.flush_broadcast()
+
+    async def broadcast_map(self) -> None:
+        """Marks the map for the flush after the lock; outside ``broadcasts_after`` sends it now.
+
+        The game lock itself does not tell: joining, severing and the game record hold it and
+        flush nothing, so a route outside the lock middleware could wait for them forever.
+        """
+        self._pending.map = True
+        if not self._deferring:
+            await self.flush_broadcast()
+
+    async def broadcast_message(self, payload: dict[str, object]) -> None:
+        """The same for a message that is public as it is (the chat signal)."""
+        self._pending.messages.append(payload)
+        if not self._deferring:
+            await self.flush_broadcast()
 
     def signal_player(self, player_id: str) -> None:
         """Queue the change signal for ONE player's own windows (T-0906 attempt 3).
@@ -496,19 +565,62 @@ class StateService:
         that, and when, something private happened. Bots are not woken - nothing they see
         changed.
         """
-        self._pending_signals.add(player_id)
+        self._pending.players.add(player_id)
 
     async def flush_broadcast(self) -> None:
-        """Wysyła sygnał zmiany, jeśli został zlecony (idempotentne; poza lockiem gry)."""
-        everybody, self._pending_broadcast = self._pending_broadcast, False
-        private, self._pending_signals = self._pending_signals, set()
-        if not everybody and not private:
+        """Wysyła zlecone: sygnał zmiany, mapę, czat (idempotentne; poza lockiem gry).
+
+        Never raises: what cannot be sent is logged and goes out with the next flush, and the
+        answer of the request stays what it is. The sending is a task of its own, kept here: a
+        request that is cancelled meanwhile has committed its move, so the others still hear it.
+        """
+        ready, self._pending = self._pending, _Outgoing()
+        if not ready:
             return
-        payload = {"type": "changed", "seq": self.current_seq()}
-        if everybody:
+        if ready.changed or ready.players:
+            # Now, before any wait: the table may close (and its store with it) meanwhile.
+            ready.seq = self.current_seq()
+        self._outbox.add(ready)
+        if ready.changed:
             for listener in self._listeners:
-                listener()
-            await self._manager.broadcast_json(payload)
-            return
-        for player_id in sorted(private):
-            await self._manager.send_to_player(player_id, payload)
+                try:
+                    listener()
+                except Exception:  # noqa: BLE001 - one listener must not silence the table
+                    log.exception("A listener of the change signal failed")
+        task = asyncio.create_task(self._send_outbox())
+        self._flushes.add(task)
+        task.add_done_callback(self._flushes.discard)
+        await asyncio.shield(task)
+
+    async def _send_outbox(self) -> None:
+        """One flush: everything that waits, side by side, in ``CLOSE_TIMEOUT`` + ``SEND_TIMEOUT``
+        at most. Its parts may arrive in any order; the next flush starts after the last of them."""
+        async with self._flush_lock:
+            box, self._outbox = self._outbox, _Outgoing()
+            changed = {"type": "changed", "seq": box.seq}
+            parts: list[tuple[_Outgoing, Awaitable[None]]] = []
+            if box.changed:
+                everybody = _Outgoing(changed=True, seq=box.seq)
+                parts.append((everybody, self._manager.broadcast_json(changed)))
+            else:
+                parts += [
+                    (
+                        _Outgoing(players={player_id}, seq=box.seq),
+                        self._manager.send_to_player(player_id, changed),
+                    )
+                    for player_id in sorted(box.players)
+                ]
+            if box.map and self.send_map is not None:
+                parts.append((_Outgoing(map=True), self.send_map()))
+            parts += [
+                (_Outgoing(messages=[message]), self._manager.broadcast_json(message))
+                for message in box.messages
+            ]
+            results = await asyncio.gather(*(send for _, send in parts), return_exceptions=True)
+            unsent = _Outgoing()
+            for (part, _), result in zip(parts, results, strict=True):
+                if isinstance(result, BaseException):
+                    log.error("Broadcast failed, kept for the next one: %s", part, exc_info=result)
+                    unsent.add(part)
+            unsent.add(self._outbox)
+            self._outbox = unsent

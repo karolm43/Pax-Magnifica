@@ -23,6 +23,8 @@ import json
 import random
 import re
 import secrets
+import shutil
+import tempfile
 import threading
 from collections.abc import Callable
 from pathlib import Path
@@ -133,6 +135,10 @@ class AppContext:
         # server without a save directory, where the store identity never changes.
         self.game_epoch = 0
         self.manager = manager
+        service.send_map = self._send_map
+        # The copy a test situation is played on (``load_copy``); removed with the next one or
+        # at the end of the process.
+        self._situation_dir: tempfile.TemporaryDirectory[str] | None = None
         # Disconnect hand-over (RULES 65.10, T-0840): per-table presence + grace clocks,
         # fed by the WebSocket hooks in ``app.py`` and settled under the game lock.
         self.seat_takeover = SeatTakeover()
@@ -386,6 +392,26 @@ class AppContext:
             self.seats.set_network(network)
         self.seat_takeover.reset()
 
+    def load_copy(self, path: Path) -> None:
+        """Opens a test situation (lab save, bug report) on a fresh copy (T-0895).
+
+        Every step and every change of seats is written into the open file, so the original would
+        remember the last game. The copy lives outside the saves folder: it is never listed under
+        "Load game" and, like the original before, not resumed after a restart.
+        Raises: ``ValueError``.
+        """
+        folder = tempfile.TemporaryDirectory(
+            prefix="custodian-situation-", ignore_cleanup_errors=True
+        )
+        try:
+            self.load_state_file(shutil.copyfile(path, Path(folder.name) / path.name))
+        except BaseException:
+            folder.cleanup()
+            raise
+        previous, self._situation_dir = self._situation_dir, folder
+        if previous is not None:
+            previous.cleanup()
+
     def _restamp_loaded_windows(self, store: EventStore) -> None:
         """Re-open a loaded reaction pause / held play at ``now`` (sweep server, T-0500).
 
@@ -421,7 +447,13 @@ class AppContext:
         self.service.set_meta(MAP_META_KEY, json.dumps(self._grid.to_placements()))
 
     async def broadcast_map(self) -> None:
-        """Rozsyła świeży widok mapy (z jednostkami) do klientów WebSocket."""
+        """Zleca rozesłanie świeżego widoku mapy (z jednostkami) po zwolnieniu locka gry."""
+        await self.service.broadcast_map()
+
+    async def _send_map(self) -> None:
+        """Buduje i wysyła mapę (``StateService.flush_broadcast``)."""
+        if self.closing:
+            return  # the request is over, so nothing keeps the store open any more
         view = build_map_view(self.current_grid, self.registry, self.service.current_state())
         await self.manager.broadcast_json(
             {"type": "map", **view.model_dump(mode="json")}

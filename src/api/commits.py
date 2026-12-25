@@ -3,7 +3,8 @@
 Every router used to keep its own copy of ``_commit`` (H10: "~20 copies of ``_commit``").
 The tail is always the same three steps - ``StateService.replace_state`` (or
 ``commit_many`` for a multi-snapshot transaction), the change broadcast and, when the board
-may have changed, the map broadcast - so it lives here once.
+may have changed, the map broadcast - so it lives here once. Both broadcasts are only marked
+here; the lock middleware sends them after the game lock (``StateService.flush_broadcast``).
 
 ``Envelope``-returning routes call :func:`commit_state` / :func:`commit_steps`; the God-Mode
 board routes call :func:`commit_map`, which returns the rebuilt map view.

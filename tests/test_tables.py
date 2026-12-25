@@ -382,8 +382,8 @@ def test_websocket_broadcast_is_isolated_and_binds_its_table_context(
 
         moved = client.post("/turn/pass", headers={"X-Actor-Id": "p1"})
         assert moved.status_code == 200, moved.text
-        assert ws1.receive_json()["type"] == "map"
         assert ws1.receive_json()["type"] == "changed"
+        assert ws1.receive_json()["type"] == "map"
         assert default_calls
         assert t2_calls == []
 
