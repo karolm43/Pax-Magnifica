@@ -8,9 +8,7 @@
  * clock and — Random only — map and first speaker can change; guests never
  * open edit mode.
  *
- * The controls are the setting groups moved out of the lobby's old
- * `SettingsColumn` (segmented chips, clock presets, PAX tile, map modes); this
- * component edits a local copy and hands the whole value back on submit, so
+ * This component edits a local copy and hands the whole value back on submit, so
  * Cancel changes nothing. With Milty chosen in create mode the submit button
  * reads "Generate draft" instead: `onPrepareMilty` first opens the new lobby
  * unlisted (reset) and PUTs the Milty draft (T-0599), then the stateless
@@ -72,10 +70,13 @@ function SegmentedGroup({
   label,
   valueKey,
   hint,
+  big = false,
   children,
 }: {
   label: string;
   valueKey: string;
+  /** One of the decisions that shape the game: large plates. */
+  big?: boolean;
   /** Rendered inside the group, under its segment (T-0537 attempt 2: a hint
    *  as a grid sibling detached from its control in the Game panel). */
   hint?: ReactNode;
@@ -86,7 +87,7 @@ function SegmentedGroup({
     <section className={styles.section}>
       <h2 className={styles.sectionTitle}>{label}</h2>
       <div
-        className={styles.segment}
+        className={`${styles.segment} ${big ? styles.segmentBig : ""}`}
         role="radiogroup"
         aria-label={valueKey}
         aria-describedby={hint ? hintId : undefined}
@@ -132,16 +133,19 @@ function Option({
   text: string;
   onPick: () => void;
 }) {
+  const textId = useId();
   return (
     <button
       type="button"
       role="radio"
       aria-checked={selected}
+      aria-label={title}
+      aria-describedby={textId}
       className={`${styles.option} ${selected ? styles.optionOn : ""}`}
       onClick={onPick}
     >
       <span className={styles.optionTitle}>{title}</span>
-      <span className={styles.optionText}>{text}</span>
+      <span id={textId} className={styles.optionText}>{text}</span>
     </button>
   );
 }
@@ -213,7 +217,10 @@ export function LobbyCreator({
    */
   onGenerateMilty?: (request: MiltyGenerateRequest) => Promise<MiltyProposal>;
   /** Accepting the preview: open the lobby with these settings + proposal. */
-  onAcceptMilty?: (value: CreatorValue, proposal: MiltyProposal) => Promise<void>;
+  onAcceptMilty?: (
+    value: CreatorValue,
+    proposal: MiltyProposal,
+  ) => Promise<void>;
   /**
    * Before the FIRST generate (T-0599): open the new lobby unlisted with a
    * reset and PUT the Milty draft, so a leftover draft from an earlier lobby
@@ -231,7 +238,9 @@ export function LobbyCreator({
   const [value, setValue] = useState<CreatorValue>(() =>
     normalizeCreatorValue({ ...valueFromStore(), ...initial }),
   );
-  const [mapMode, setMapMode] = useState<MapMode>(() => mapModeOf(value.mapString));
+  const [mapMode, setMapMode] = useState<MapMode>(() =>
+    mapModeOf(value.mapString),
+  );
   const [poolOpen, setPoolOpen] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [sliceSettingsOpen, setSliceSettingsOpen] = useState(false);
@@ -243,7 +252,8 @@ export function LobbyCreator({
   const [generating, setGenerating] = useState(false);
   const generateInFlight = useRef(false);
 
-  const patch = (next: Partial<CreatorValue>) => setValue((v) => ({ ...v, ...next }));
+  const patch = (next: Partial<CreatorValue>) =>
+    setValue((v) => ({ ...v, ...next }));
 
   /** Largest faction count the current pool can supply (bans draw six more). */
   const factionCountMax = (pool: CreatorValue["factionPool"], bans: boolean) =>
@@ -273,7 +283,9 @@ export function LobbyCreator({
       speakerIndex: clampSpeakerIndex(v.speakerIndex, count),
     }));
 
-  const chooseLobbyType = (lobbyType: LobbyType) =>
+  const chooseLobbyType = (lobbyType: LobbyType) => {
+    // Milty clears the map string below; the chosen plate must say the same on the way back.
+    if (lobbyType === "milty") setMapMode("default");
     setValue((v) => {
       const playerCount = playerCountForLobbyType(lobbyType, v.playerCount);
       // Milty has no faction mode / map / speaker of its own (R44.5c): reset them
@@ -285,6 +297,7 @@ export function LobbyCreator({
         speakerIndex: clampSpeakerIndex(v.speakerIndex, playerCount),
       });
     });
+  };
 
   const chooseFactionMode = (factionMode: FactionMode) =>
     // Random factions are dealt at start — draw-two has nothing to deal (item 4).
@@ -292,7 +305,10 @@ export function LobbyCreator({
 
   const chooseMapMode = (modeNext: MapMode) => {
     setMapMode(modeNext);
-    setValue((v) => ({ ...v, mapString: mapStringForMode(modeNext, v.mapString) }));
+    setValue((v) => ({
+      ...v,
+      mapString: mapStringForMode(modeNext, v.mapString),
+    }));
   };
 
   const milty = value.lobbyType === "milty";
@@ -332,7 +348,9 @@ export function LobbyCreator({
       // The settings stay as edited; a later Generate re-prepares (reset)
       // before generating, so a prepared-but-failed lobby never blocks it.
       setSubmitError(
-        e instanceof Error ? e.message : "No valid slices with these settings - loosen the limits.",
+        e instanceof Error
+          ? e.message
+          : "No valid slices with these settings - loosen the limits.",
       );
     } finally {
       generateInFlight.current = false;
@@ -349,7 +367,9 @@ export function LobbyCreator({
     try {
       await onSubmit(normalizeWithLimits(value));
     } catch (e) {
-      setSubmitError(e instanceof Error ? e.message : "Could not save the settings.");
+      setSubmitError(
+        e instanceof Error ? e.message : "Could not save the settings.",
+      );
     }
   };
 
@@ -369,7 +389,8 @@ export function LobbyCreator({
         factions={factions}
         pax={previewValue.pax}
         onGenerate={(request) => {
-          if (!onGenerateMilty) return Promise.reject(new Error("Milty generate unavailable."));
+          if (!onGenerateMilty)
+            return Promise.reject(new Error("Milty generate unavailable."));
           return onGenerateMilty(request);
         }}
         onAccept={async (next) => {
@@ -404,7 +425,12 @@ export function LobbyCreator({
             aria-label="Custom time in minutes"
             value={value.clock.customMinutes}
             onChange={(e) =>
-              patch({ clock: { ...value.clock, customMinutes: Number(e.currentTarget.value) } })
+              patch({
+                clock: {
+                  ...value.clock,
+                  customMinutes: Number(e.currentTarget.value),
+                },
+              })
             }
           />
         </label>
@@ -430,16 +456,22 @@ export function LobbyCreator({
       </div>
     ) : activeClock ? (
       <p className={styles.hint}>
-        {activeClock.total_minutes} minutes total, +{activeClock.increment_seconds}s after each
-        move.
+        {activeClock.total_minutes} minutes total, +
+        {activeClock.increment_seconds}s after each move.
       </p>
     ) : (
       <p className={styles.hint}>No chess clock.</p>
     );
 
   const back = (
-    <button type="button" className={fixed ? buttonClass("default", "md") : styles.back}
-      onClick={onCancel} disabled={busy || generating}>Back</button>
+    <button
+      type="button"
+      className={fixed ? buttonClass("default", "md") : styles.back}
+      onClick={onCancel}
+      disabled={busy || generating}
+    >
+      Back
+    </button>
   );
   const form = (
     <form
@@ -450,336 +482,419 @@ export function LobbyCreator({
         void submit();
       }}
     >
-      {fixed && <h1 className={styles.title}>Game settings</h1>}
       <div className={styles.scroll}>
-      <div className={styles.root}>
-
-      <section className={`${styles.section} ${styles.lobbySection}`}>
-        <h2 className={styles.sectionTitle}>Lobby</h2>
-        <label className={styles.field}>
-          <span className={styles.fieldLabel}>Lobby name</span>
-          <input
-            className={styles.input}
-            type="text"
-            aria-label="Lobby name"
-            value={value.lobbyName}
-            maxLength={60}
-            placeholder="Friday night game"
-            onChange={(e) => patch({ lobbyName: e.currentTarget.value })}
-          />
-        </label>
-        <div className={styles.segment} role="radiogroup" aria-label="Who can find it">
-          {[
-            { value: true, label: "Listed", text: "Friends see it in their list" },
-            { value: false, label: "Invite only", text: "Only with your link" },
-          ].map((option) => (
-            <button
-              key={option.label}
-              type="button"
-              role="radio"
-              aria-checked={value.listed === option.value}
-              aria-label={option.label}
-              className={`${styles.segmentItem} ${value.listed === option.value ? styles.segmentItemOn : ""}`}
-              onClick={() => patch({ listed: option.value })}
-            >
-              {option.label}
-            </button>
-          ))}
-        </div>
-      </section>
-
-      <FixedGroup disabled={fixed}>
-        <SegmentedGroup label="Lobby type" valueKey="Lobby type">
-          <Segment
-            label="Random"
-            selected={value.lobbyType === "random"}
-            onPick={() => chooseLobbyType("random")}
-          />
-          <Segment
-            label="Milty"
-            selected={value.lobbyType === "milty"}
-            onPick={() => chooseLobbyType("milty")}
-          />
-        </SegmentedGroup>
-      </FixedGroup>
-
-      <section className={`${styles.section} ${styles.wideSection} ${styles.gameSection}`}>
-        <h2 className={styles.sectionTitle}>Game</h2>
-        <SegmentedGroup label="Points" valueKey="Victory points">
-          {VP_OPTIONS.map((v) => (
-            <Segment
-              key={v}
-              label={String(v)}
-              selected={value.vpsToWin === v}
-              onPick={() => patch({ vpsToWin: v })}
-            />
-          ))}
-        </SegmentedGroup>
-
-        {/* The creator toggle writes the host's remembered `settings.paxDefault`
-            (T-0743). Once the lobby is open, R44.5c fixes PAX and the Shard count
-            for everyone, the host included; guests only see the read-only summary. */}
-        <FixedGroup disabled={fixed} reason="Fixed once the lobby is open.">
-          <section className={styles.section}>
-            <h2 className={styles.sectionTitle}>Expansions (DLC)</h2>
-            <PaxDlcTile
-              enabled={value.pax}
-              onChange={(pax) => {
-                // A different content set has a different tile pool: the
-                // reported slice maximum no longer applies (T-0535 attempt 2).
-                setMaxSlices(null);
-                patch({ pax });
-                useSettingsStore.getState().updateSettings({ paxDefault: pax });
-              }}
-              disabled={fixed}
-              description={`${PAX_VERSION_LABEL} fan cards and a PAX relic deck for this game.`}
-            />
-            {value.pax && (
-              <div className={styles.dlcShards}>
-                <span className={styles.fieldLabel}>Shard of the Throne copies</span>
+        <div className={styles.root}>
+          <div className={styles.mainColumn}>
+            <section className={styles.section}>
+              <h2 className={styles.sectionTitle}>Lobby type</h2>
+              <FixedGroup disabled={fixed}>
                 <div
-                  className={styles.segment}
+                  className={styles.optionList}
                   role="radiogroup"
-                  aria-label="Shard of the Throne copies"
+                  aria-label="Lobby type"
                 >
-                  {[1, 2, 3].map((n) => (
+                  <Option
+                    selected={value.lobbyType === "random"}
+                title="Random"
+                    text="Players pick a faction on the board, or get one at random. You choose the map."
+                    onPick={() => chooseLobbyType("random")}
+                  />
+                  <Option
+                    selected={value.lobbyType === "milty"}
+                title="Milty"
+                    text="Six players draft a slice of the map, a faction and a position in turns."
+                    onPick={() => chooseLobbyType("milty")}
+                  />
+                </div>
+              </FixedGroup>
+            </section>
+
+            <div className={styles.pair}>
+              <FixedGroup disabled={fixed || milty} reason="">
+                <SegmentedGroup
+                  label="Players"
+                  valueKey="Number of players"
+                  big
+                  hint={
+                    milty ? (
+                      <p className={styles.hint}>Milty seats six players.</p>
+                    ) : undefined
+                  }
+                >
+                  {PLAYER_COUNTS.map((n) => (
                     <Segment
                       key={n}
                       label={String(n)}
-                      selected={value.paxShardCopies === n}
-                      onPick={() => patch({ paxShardCopies: n })}
+                      selected={value.playerCount === n}
+                      onPick={() => choosePlayerCount(n)}
                     />
                   ))}
-                </div>
-              </div>
-            )}
-          </section>
-        </FixedGroup>
-
-        <FixedGroup disabled={fixed || milty} reason="">
-          <SegmentedGroup
-            label="Players"
-            valueKey="Number of players"
-            hint={milty ? <p className={styles.hint}>Milty seats six players.</p> : undefined}
-          >
-            {PLAYER_COUNTS.map((n) => (
-              <Segment
-                key={n}
-                label={String(n)}
-                selected={value.playerCount === n}
-                onPick={() => choosePlayerCount(n)}
-              />
-            ))}
-          </SegmentedGroup>
-        </FixedGroup>
-
-        <SegmentedGroup label="Undo" valueKey="Undo policy">
-          {UNDO_POLICIES.map((policy) => (
-            <Segment
-              key={policy.value}
-              label={policy.label}
-              selected={value.undoPolicy === policy.value}
-              onPick={() => patch({ undoPolicy: policy.value })}
-            />
-          ))}
-        </SegmentedGroup>
-
-        <SegmentedGroup
-          label="Time limit"
-          valueKey="Time limit"
-          hint={clockHint}
-        >
-          {TIME_PRESETS.map((preset) => (
-            <Segment
-              key={preset.id}
-              label={preset.label}
-              selected={value.clock.preset === preset.id}
-              onPick={() => patch({ clock: { ...value.clock, preset: preset.id } })}
-            />
-          ))}
-        </SegmentedGroup>
-      </section>
-
-      {milty ? (
-        <section className={`${styles.section} ${styles.wideSection} ${styles.miltySection}`} aria-label="Milty draft settings">
-          <h2 className={styles.sectionTitle}>Milty draft settings</h2>
-          <FixedGroup disabled={fixed}>
-            <div className={styles.customClock}>
-              <div className={styles.field}>
-                <span className={styles.fieldLabel}>Faction count</span>
-                <CountStepper
-                  label="Faction count"
-                  min={MIN_MILTY_FACTIONS}
-                  max={factionCountMax(value.factionPool, value.miltySettings.bans)}
-                  value={value.miltySettings.factionCount}
-                  onChange={(factionCount) => patchMilty({ factionCount })}
-                />
-              </div>
-              <div className={styles.field}>
-                <span className={styles.fieldLabel}>Slice count</span>
-                <CountStepper
-                  label="Slice count"
-                  min={MIN_MILTY_SLICES}
-                  max={maxSlices ?? undefined}
-                  value={value.miltySettings.sliceCount}
-                  onChange={(sliceCount) => patchMilty({ sliceCount })}
-                />
-              </div>
-            </div>
-            <p className={styles.hint}>
-              Factions {MIN_MILTY_FACTIONS}..{factionCountMax(value.factionPool, value.miltySettings.bans)}
-              {value.miltySettings.bans ? " (bans draw six more)" : ""}. Slices from{" "}
-              {MIN_MILTY_SLICES}
-              {maxSlices !== null ? ` to ${maxSlices}` : ", up to what the tile pool allows"}.
-            </p>
-
-            <section className={styles.section}>
-            <Switch
-              aria-label="Faction bans"
-              label="Faction bans"
-              disabled={fixed}
-              checked={value.miltySettings.bans}
-              onChange={(e) => patchMilty({ bans: e.currentTarget.checked })}
-            />
-            <p className={styles.hint}>Each seat bans one faction before the snake draft.</p>
-            </section>
-
-            <section className={styles.section}>
-              <h2 className={styles.sectionTitle}>Faction pool</h2>
-              <button
-                type="button"
-                className={styles.poolButton}
-                onClick={() => setPoolOpen(true)}
-              >
-                {poolLabel}
-              </button>
-              <p className={styles.hint}>Limits the Milty faction draw.</p>
-            </section>
-
-            <button
-              type="button"
-              className={buttonClass("default", "md")}
-              onClick={() => setSliceSettingsOpen(true)}
-            >
-              <IconSettings size={17} aria-hidden />
-              Milty slice settings
-            </button>
-          </FixedGroup>
-        </section>
-      ) : (
-        <section className={`${styles.section} ${styles.wideSection} ${styles.randomSection}`} aria-label="Random lobby settings">
-          <h2 className={styles.sectionTitle}>Random lobby</h2>
-
-          <FixedGroup disabled={fixed}>
-            <SegmentedGroup label="Faction mode" valueKey="Faction mode">
-              <Segment
-                label="Players choose"
-                selected={value.factionMode === "choose"}
-                onPick={() => chooseFactionMode("choose")}
-              />
-              <Segment
-                label="Random factions"
-                selected={value.factionMode === "random"}
-                onPick={() => chooseFactionMode("random")}
-              />
-            </SegmentedGroup>
-
-            {value.factionMode === "choose" && (
-              <>
-                <section className={styles.section}>
-                  <h2 className={styles.sectionTitle}>Faction pool</h2>
-                  <button
-                    type="button"
-                    className={styles.poolButton}
-                    onClick={() => setPoolOpen(true)}
-                  >
-                    {poolLabel}
-                  </button>
-                  <p className={styles.hint}>Limits the Random draw and the draw-two deal.</p>
-                </section>
-
-                <SegmentedGroup label="Draw two" valueKey="Draw two">
-                  <Segment
-                    label="Off"
-                    selected={!value.drawTwo}
-                    onPick={() => patch({ drawTwo: false })}
-                  />
-                  <Segment
-                    label="On"
-                    selected={value.drawTwo}
-                    onPick={() => patch({ drawTwo: true })}
-                  />
                 </SegmentedGroup>
-              </>
-            )}
-          </FixedGroup>
+              </FixedGroup>
 
-          <section className={`${styles.section} ${styles.map}`}>
-            <h2 className={styles.sectionTitle}>Map</h2>
-            <div className={styles.optionList} role="radiogroup" aria-label="Map source">
-              <Option
-                selected={mapMode === "default"}
-                title="Default map"
-                text="The built-in 6-player test layout."
-                onPick={() => chooseMapMode("default")}
-              />
-              <Option
-                selected={mapMode === "random"}
-                title="Random map"
-                text="Random systems on every ring, new layout each game."
-                onPick={() => chooseMapMode("random")}
-              />
-              <Option
-                selected={mapMode === "custom"}
-                title="Custom map string"
-                text="Paste an AsyncTI4 map string (tile numbers)."
-                onPick={() => chooseMapMode("custom")}
-              />
+              <SegmentedGroup label="Points" valueKey="Victory points" big>
+                {VP_OPTIONS.map((v) => (
+                  <Segment
+                    key={v}
+                    label={String(v)}
+                    selected={value.vpsToWin === v}
+                    onPick={() => patch({ vpsToWin: v })}
+                  />
+                ))}
+              </SegmentedGroup>
             </div>
-            {mapMode === "custom" && (
-              <textarea
-                className={`${styles.input} ${styles.textarea}`}
-                aria-label="Map string"
-                placeholder="e.g. 23 49 77 66 71 39 …"
-                rows={4}
-                spellCheck={false}
-                value={value.mapString}
-                onChange={(e) => patch({ mapString: e.currentTarget.value })}
-              />
-            )}
-            {mapMode === "custom" && mapError && (
-              <p className={styles.error} role="alert">
-                {mapError}
-              </p>
-            )}
-          </section>
 
-          <SegmentedGroup label="Speaker" valueKey="First speaker" hint={
-            <p className={styles.hint}>
-              {value.speakerIndex === null
-                ? "The first speaker is drawn at random."
-                : `Player ${value.speakerIndex + 1} speaks first.`}
-            </p>
-          }>
-            <Segment
-              label="Random"
-              selected={value.speakerIndex === null}
-              onPick={() => patch({ speakerIndex: null })}
-            />
-            {Array.from({ length: value.playerCount }, (_, i) => i).map((i) => (
-              <Segment
-                key={i}
-                label={`Player ${i + 1}`}
-                selected={value.speakerIndex === i}
-                onPick={() => patch({ speakerIndex: i })}
-              />
-            ))}
-          </SegmentedGroup>
-        </section>
-      )}
+            {milty ? (
+              <section
+                className={styles.section}
+                aria-label="Milty draft settings"
+              >
+                <h2 className={styles.sectionTitle}>Milty draft settings</h2>
+                <FixedGroup disabled={fixed}>
+                  <div className={styles.pair}>
+                    <div className={styles.field}>
+                      <span className={styles.fieldLabel}>Faction count</span>
+                      <CountStepper
+                        label="Faction count"
+                        min={MIN_MILTY_FACTIONS}
+                        max={factionCountMax(
+                          value.factionPool,
+                          value.miltySettings.bans,
+                        )}
+                        value={value.miltySettings.factionCount}
+                        onChange={(factionCount) =>
+                          patchMilty({ factionCount })
+                        }
+                      />
+                    </div>
+                    <div className={styles.field}>
+                      <span className={styles.fieldLabel}>Slice count</span>
+                      <CountStepper
+                        label="Slice count"
+                        min={MIN_MILTY_SLICES}
+                        max={maxSlices ?? undefined}
+                        value={value.miltySettings.sliceCount}
+                        onChange={(sliceCount) => patchMilty({ sliceCount })}
+                      />
+                    </div>
+                  </div>
+                  <p className={styles.hint}>
+                    Factions {MIN_MILTY_FACTIONS}..
+                    {factionCountMax(
+                      value.factionPool,
+                      value.miltySettings.bans,
+                    )}
+                    {value.miltySettings.bans ? " (bans draw six more)" : ""}.
+                    Slices from {MIN_MILTY_SLICES}
+                    {maxSlices !== null
+                      ? ` to ${maxSlices}`
+                      : ", up to what the tile pool allows"}
+                    .
+                  </p>
+                  <div className={styles.pair}>
+                    <section className={styles.section}>
+                      <Switch
+                        aria-label="Faction bans"
+                        label="Faction bans"
+                        disabled={fixed}
+                        checked={value.miltySettings.bans}
+                        onChange={(e) =>
+                          patchMilty({ bans: e.currentTarget.checked })
+                        }
+                      />
+                      <p className={styles.hint}>
+                        Each seat bans one faction before the snake draft.
+                      </p>
+                      <button
+                        type="button"
+                        className={buttonClass("default", "md")}
+                        onClick={() => setSliceSettingsOpen(true)}
+                      >
+                        <IconSettings size={17} aria-hidden />
+                        Milty slice settings
+                      </button>
+                    </section>
+                    <section className={styles.section}>
+                      <h3 className={styles.fieldLabel}>Faction pool</h3>
+                      <button
+                        type="button"
+                        className={buttonClass("default", "md")}
+                        onClick={() => setPoolOpen(true)}
+                      >
+                        {poolLabel}
+                      </button>
+                      <p className={styles.hint}>
+                        Limits the Milty faction draw.
+                      </p>
+                    </section>
+                  </div>
+                </FixedGroup>
+              </section>
+            ) : (
+              <section className={styles.section}>
+                <h2 className={styles.sectionTitle}>Map</h2>
+                <div
+                  className={styles.optionList}
+                  role="radiogroup"
+                  aria-label="Map source"
+                >
+                  <Option
+                    selected={mapMode === "default"}
+                    title="Default map"
+                    text="The built-in 6-player test layout."
+                    onPick={() => chooseMapMode("default")}
+                  />
+                  <Option
+                    selected={mapMode === "random"}
+                    title="Random map"
+                    text="Random systems on every ring, new layout each game."
+                    onPick={() => chooseMapMode("random")}
+                  />
+                  <Option
+                    selected={mapMode === "custom"}
+                    title="Custom map string"
+                    text="Paste an AsyncTI4 map string (tile numbers)."
+                    onPick={() => chooseMapMode("custom")}
+                  />
+                </div>
+                {mapMode === "custom" && (
+                  <textarea
+                    className={`${styles.input} ${styles.textarea}`}
+                    aria-label="Map string"
+                    placeholder="e.g. 23 49 77 66 71 39 …"
+                    rows={4}
+                    spellCheck={false}
+                    value={value.mapString}
+                    onChange={(e) =>
+                      patch({ mapString: e.currentTarget.value })
+                    }
+                  />
+                )}
+                {mapMode === "custom" && mapError && (
+                  <p className={styles.error} role="alert">
+                    {mapError}
+                  </p>
+                )}
+              </section>
+            )}
 
-      </div>
-      <MoreBelowAnchor className={styles.cue} />
+            <div className={styles.pair}>
+              <SegmentedGroup label="Undo" valueKey="Undo policy">
+                {UNDO_POLICIES.map((policy) => (
+                  <Segment
+                    key={policy.value}
+                    label={policy.label}
+                    selected={value.undoPolicy === policy.value}
+                    onPick={() => patch({ undoPolicy: policy.value })}
+                  />
+                ))}
+              </SegmentedGroup>
+
+              <SegmentedGroup
+                label="Time limit"
+                valueKey="Time limit"
+                hint={clockHint}
+              >
+                {TIME_PRESETS.map((preset) => (
+                  <Segment
+                    key={preset.id}
+                    label={preset.label}
+                    selected={value.clock.preset === preset.id}
+                    onPick={() =>
+                      patch({ clock: { ...value.clock, preset: preset.id } })
+                    }
+                  />
+                ))}
+              </SegmentedGroup>
+            </div>
+          </div>
+
+          <div className={styles.sideColumn}>
+            <section className={styles.section}>
+              <h2 className={styles.sectionTitle}>Lobby</h2>
+              <label className={styles.field}>
+                <span className={styles.fieldLabel}>Lobby name</span>
+                <input
+                  className={styles.input}
+                  type="text"
+                  aria-label="Lobby name"
+                  value={value.lobbyName}
+                  maxLength={60}
+                  placeholder="Friday night game"
+                  onChange={(e) => patch({ lobbyName: e.currentTarget.value })}
+                />
+              </label>
+              <div
+                className={styles.segment}
+                role="radiogroup"
+                aria-label="Who can find it"
+              >
+                {[
+                  {
+                    value: true,
+                    label: "Listed",
+                    text: "Friends see it in their list",
+                  },
+                  {
+                    value: false,
+                    label: "Invite only",
+                    text: "Only with your link",
+                  },
+                ].map((option) => (
+                  <button
+                    key={option.label}
+                    type="button"
+                    role="radio"
+                    aria-checked={value.listed === option.value}
+                    aria-label={option.label}
+                    className={`${styles.segmentItem} ${value.listed === option.value ? styles.segmentItemOn : ""}`}
+                    onClick={() => patch({ listed: option.value })}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+            </section>
+
+            {!milty && (
+              <section className={styles.section}>
+                <h2 className={styles.sectionTitle}>Factions</h2>
+                <FixedGroup disabled={fixed}>
+                  <div
+                    className={styles.segment}
+                    role="radiogroup"
+                    aria-label="Faction mode"
+                  >
+                    <Segment
+                      label="Players choose"
+                      selected={value.factionMode === "choose"}
+                      onPick={() => chooseFactionMode("choose")}
+                    />
+                    <Segment
+                      label="Random factions"
+                      selected={value.factionMode === "random"}
+                      onPick={() => chooseFactionMode("random")}
+                    />
+                  </div>
+                  {value.factionMode === "choose" && (
+                    <div className={styles.pair}>
+                      <section className={styles.section}>
+                        <h3 className={styles.fieldLabel}>Faction pool</h3>
+                        <button
+                          type="button"
+                          className={buttonClass("default", "md")}
+                          onClick={() => setPoolOpen(true)}
+                        >
+                          {poolLabel}
+                        </button>
+                        <p className={styles.hint}>
+                          Limits the Random draw and the draw-two deal.
+                        </p>
+                      </section>
+                      <section className={styles.section}>
+                        <h3 className={styles.fieldLabel}>Draw two</h3>
+                        <div
+                          className={styles.segment}
+                          role="radiogroup"
+                          aria-label="Draw two"
+                        >
+                          <Segment
+                            label="Off"
+                            selected={!value.drawTwo}
+                            onPick={() => patch({ drawTwo: false })}
+                          />
+                          <Segment
+                            label="On"
+                            selected={value.drawTwo}
+                            onPick={() => patch({ drawTwo: true })}
+                          />
+                        </div>
+                        <p className={styles.hint}>
+                          Every seat gets two factions and keeps one.
+                        </p>
+                      </section>
+                    </div>
+                  )}
+                </FixedGroup>
+              </section>
+            )}
+
+            {/* The creator toggle writes the host's remembered `settings.paxDefault`
+            (T-0743). Once the lobby is open, R44.5c fixes PAX and the Shard count
+            for everyone, the host included; guests only see the read-only summary. */}
+            <FixedGroup disabled={fixed} reason="Fixed once the lobby is open.">
+              <section className={styles.section}>
+                <h2 className={styles.sectionTitle}>Expansions (DLC)</h2>
+                <PaxDlcTile
+                  enabled={value.pax}
+                  onChange={(pax) => {
+                    // A different content set has a different tile pool: the
+                    // reported slice maximum no longer applies (T-0535 attempt 2).
+                    setMaxSlices(null);
+                    patch({ pax });
+                    useSettingsStore
+                      .getState()
+                      .updateSettings({ paxDefault: pax });
+                  }}
+                  disabled={fixed}
+                  description={`${PAX_VERSION_LABEL} fan cards and a PAX relic deck for this game.`}
+                />
+                {value.pax && (
+                  <div className={styles.dlcShards}>
+                    <span className={styles.fieldLabel}>
+                      Shard of the Throne copies
+                    </span>
+                    <div
+                      className={styles.segment}
+                      role="radiogroup"
+                      aria-label="Shard of the Throne copies"
+                    >
+                      {[1, 2, 3].map((n) => (
+                        <Segment
+                          key={n}
+                          label={String(n)}
+                          selected={value.paxShardCopies === n}
+                          onPick={() => patch({ paxShardCopies: n })}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </section>
+            </FixedGroup>
+
+            {!milty && (
+              <SegmentedGroup
+                label="Speaker"
+                valueKey="First speaker"
+                hint={
+                  <p className={styles.hint}>
+                    {value.speakerIndex === null
+                      ? "The first speaker is drawn at random."
+                      : `Player ${value.speakerIndex + 1} speaks first.`}
+                  </p>
+                }
+              >
+                <Segment
+                  label="Random"
+                  selected={value.speakerIndex === null}
+                  onPick={() => patch({ speakerIndex: null })}
+                />
+                {Array.from({ length: value.playerCount }, (_, i) => i).map(
+                  (i) => (
+                    <Segment
+                      key={i}
+                      label={`Player ${i + 1}`}
+                      selected={value.speakerIndex === i}
+                      onPick={() => patch({ speakerIndex: i })}
+                    />
+                  ),
+                )}
+              </SegmentedGroup>
+            )}
+          </div>
+        </div>
+        <MoreBelowAnchor className={styles.cue} />
       </div>
       {submitError && (
         <p className={styles.error} role="alert">
@@ -824,7 +939,10 @@ export function LobbyCreator({
         onClose={() => setSliceSettingsOpen(false)}
         onSave={(sliceSettings) => {
           // Toggling tiers changes the pool arithmetic: forget the old maximum.
-          if (sliceSettings.useTiers !== value.miltySettings.sliceSettings.useTiers) {
+          if (
+            sliceSettings.useTiers !==
+            value.miltySettings.sliceSettings.useTiers
+          ) {
             setMaxSlices(null);
           }
           patchMilty({ sliceSettings });
@@ -832,5 +950,11 @@ export function LobbyCreator({
       />
     </form>
   );
-  return fixed ? form : <PageFrame title="Create lobby" className={styles.frame} back={back}>{form}</PageFrame>;
+  return fixed ? (
+    form
+  ) : (
+    <PageFrame scene title="Create lobby" className={styles.frame} back={back}>
+      {form}
+    </PageFrame>
+  );
 }

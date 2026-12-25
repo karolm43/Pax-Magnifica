@@ -1,191 +1,259 @@
 /*
- * Lobby creator look (T-0537, draft-table style of T-0528): a compact
- * two-column panel form over the menu backdrop. The same root renders
- * full-screen (create, inside the scrolling setup screen) and inside the DS
- * Modal (lobby edit), so no height is forced here: wide panels span both
- * columns with a two-column grid inside, and the whole form packs into one
- * 768px screen without the actions leaving the fold. Panels are dark glass
- * (color-mix ground + blur, as in DraftTable) so text never sits on the art.
+ * Lobby creator (T-0537, look T-0882). Two columns of different weight: the wide one holds what
+ * shapes the game (lobby type, players, points, map or the Milty draft, then undo and time) on
+ * large plates, the narrow one the rest. The same form stands on its own page (create) and in
+ * the room's "Game settings" window (edit), where there is no page behind it.
  */
+
+.frame {
+  position: absolute;
+  inset: 0;
+  --pg-max: 1560px;
+}
+
+.back {
+  border: none;
+  cursor: pointer;
+  font-size: var(--ds-fz-sm);
+}
+
+.back::before {
+  content: "← ";
+}
+
+.form {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-sm);
+}
+
+.scroll {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* On its own page the form is as tall as its plates and stands in the middle of the screen. */
+.frame .form {
+  height: auto;
+  max-height: 100%;
+  margin-block: auto;
+}
 
 .root {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
   gap: var(--ds-space-md);
-  width: min(1280px, 100%);
-  margin-inline: auto;
-  align-content: start;
 }
 
-.title {
-  grid-column: 1 / -1;
+.mainColumn,
+.sideColumn {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-lg);
+}
+
+.mainColumn {
+  justify-content: space-between;
+}
+
+.frame :is(.mainColumn, .sideColumn) {
+  padding: var(--ds-space-lg);
+  border: 1px solid var(--ds-h14);
+  border-radius: var(--ds-radius-lg);
+  background: color-mix(in srgb, var(--ds-deck) 88%, transparent);
+}
+
+.section {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sectionTitle {
   margin: 0;
-  font-family: var(--ds-font-display);
-  font-size: clamp(1.25rem, calc(1.8vw / var(--ui-scale)), 1.75rem);
-  letter-spacing: 0.05em;
-  color: var(--ds-ink-hi);
+  font: 700 var(--text-title) / var(--lh-xs) var(--ds-font-display);
+  color: var(--ds-cta);
+}
+
+.mainColumn .sectionTitle {
+  font-size: var(--ds-h4);
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--ds-space-sm) var(--ds-space-lg);
 }
 
 .lockSet {
+  display: contents;
   border: 0;
   margin: 0;
   padding: 0;
   min-width: 0;
-  display: contents;
 }
 
 .lockSet:disabled * {
   cursor: not-allowed;
 }
 
-/* Top-level sections are the panels (the lobby-type group reaches the grid
-   through its `display: contents` fieldset). Nested groups stay plain. */
-.root > .section,
-.root > .lockSet > .section {
-  min-width: 0;
-  padding: var(--ds-space-md);
-  border: 1px solid var(--ds-h14);
-  border-radius: var(--ds-radius-md);
-  background: color-mix(in oklab, var(--ds-ground) 86%, transparent);
-  backdrop-filter: blur(8px);
-}
-
-/* Full-width game / type-specific panels lay their groups out in two
-   columns so the creator fits one screen at 1366x768. */
-.section.wideSection {
-  grid-column: 1 / -1;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--ds-space-md);
-  align-items: start;
-}
-
-.wideSection > .sectionTitle {
-  grid-column: 1 / -1;
-}
-
-/* The Game panel's five groups pack denser than the type panels: three
-   columns at full-screen widths so the creator fits 1080p without scroll.
-   The Milty panel packs the same way (attempt 2: fit 1366x768). */
-:where(:global(html[data-lw-min-900])) .section.wideSection.gameSection,
-:where(:global(html[data-lw-min-900])) .section.wideSection.miltySection {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.section {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ds-space-sm);
-  min-width: 0;
-}
-
-/* A wide panel's own groups are grid cells, not a stacked column. */
-.wideSection > .section {
-  display: flex;
-}
-
-/* Lobby panel: name and visibility side by side (attempt 2 fit), instead
-   of stacked — saves a full row of height at 1366x768. */
-.section.lobbySection {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  align-items: end;
-}
-
-.lobbySection > .sectionTitle {
-  grid-column: 1 / -1;
-}
-
-.sectionTitle {
-  margin: 0;
-  padding-bottom: 4px;
-  font-size: var(--ds-fz-xs);
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--ds-ink-lo);
-  border-bottom: 1px solid var(--ds-h10);
-}
-
 .hint {
   margin: 0;
-  font-size: var(--ds-fz-xs);
-  line-height: 1.4;
+  font-size: var(--text-meta);
+  line-height: var(--lh-sm);
   color: var(--ds-ink-lo);
-}
-
-/* Disabled-group reasons in edit mode sit under their panel, full width. */
-.root > .hint {
-  grid-column: 1 / -1;
 }
 
 .error {
-  grid-column: 1 / -1;
   margin: 0;
   font-size: var(--ds-fz-sm);
-  color: #ff8a8a;
+  color: var(--ds-red-4);
 }
+
+.fieldLabel {
+  margin: 0;
+  font-size: var(--ds-fz-sm);
+  font-weight: 600;
+  line-height: var(--lh-xs);
+  color: var(--ds-ink);
+}
+
+.field {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+/* ── Segments ─────────────────────────────────────────────────────────── */
 
 .segment {
   display: flex;
   flex-wrap: wrap;
   gap: 2px;
   padding: 2px;
-  border: 1px solid var(--ds-h14);
+  border: 1px solid var(--ds-h22);
   border-radius: var(--ds-radius-md);
   background: var(--ds-socket);
-  width: 100%;
-  max-width: 100%;
 }
 
 .segmentItem {
   flex: 1 1 0;
-  min-height: 36px;
-  padding: 6px 12px;
+  min-height: var(--ds-btn-h-sm);
+  padding: 4px 8px;
   border: 0;
-  border-radius: calc(var(--ds-radius-md) - 2px);
+  border-radius: var(--ds-radius-xs);
   background: transparent;
-  color: var(--ds-ink-lo);
+  color: var(--ds-ink);
   font-size: var(--ds-fz-sm);
   font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
-  transition:
-    color var(--ds-dur-fast) var(--ds-ease-standard),
-    background var(--ds-dur-fast) var(--ds-ease-standard);
+  transition: background var(--ds-dur-fast) var(--ds-ease-standard);
 }
 
-/* The lobby-type choice is the creator's first decision: large chips. */
-.root > .lockSet > .section .segmentItem {
-  min-height: 46px;
-  font-size: var(--ds-fz-md);
-}
-
-.segmentItem:hover {
+.segmentItem:hover:not(:disabled) {
+  background: var(--ds-h10);
   color: var(--ds-ink-hi);
 }
 
 .segmentItemOn,
-.segmentItemOn:hover {
-  background: rgb(var(--ds-cta-rgb) / 0.2);
+.segmentItemOn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ds-select) 24%, var(--ds-socket));
   color: var(--ds-cta-hi);
 }
 
-/* Frozen groups (edit mode; Milty's fixed six players): chips must read as
-   disabled, not clickable (attempt 2). */
-.segmentItem:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
+.segmentBig .segmentItem {
+  min-height: 58px;
+  font: 700 var(--ds-h2) / 1 var(--ds-font-display);
 }
 
-.segmentItem:disabled:hover {
-  color: var(--ds-ink-lo);
+.segmentItem:disabled:not(.segmentItemOn),
+.option:disabled:not(.optionOn) {
+  opacity: 0.45;
 }
 
 .segmentItem:focus-visible,
-.option:focus-visible,
-.poolButton:focus-visible {
-  outline: 2px solid var(--ds-accent);
-  outline-offset: 2px;
+.option:focus-visible {
+  outline: var(--ds-focus-ring);
+  outline-offset: var(--ds-focus-gap);
+}
+
+/* ── Plates with a sentence: lobby type and map ───────────────────────── */
+
+.optionList {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: var(--ds-space-sm);
+}
+
+.option {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 84px;
+  padding: 12px 16px;
+  border: 1px solid var(--ds-h22);
+  border-radius: var(--ds-radius-lg);
+  background: var(--ds-ground-2);
+  text-align: left;
+  cursor: pointer;
+}
+
+.option:hover:not(:disabled) {
+  border-color: var(--ds-h35);
+}
+
+.optionOn,
+.optionOn:hover:not(:disabled) {
+  border-color: var(--ds-select);
+  background: color-mix(in srgb, var(--ds-select) 14%, var(--ds-ground-2));
+}
+
+.optionTitle {
+  font: 700 var(--ds-h5) / var(--lh-xs) var(--ds-font-display);
+  color: var(--ds-ink-hi);
+}
+
+.optionOn .optionTitle {
+  color: var(--ds-cta-hi);
+}
+
+.optionText {
+  font-size: var(--ds-fz-sm);
+  line-height: var(--lh-sm);
+  color: var(--ds-ink);
+}
+
+/* ── Fields ───────────────────────────────────────────────────────────── */
+
+.input {
+  width: 100%;
+  min-height: var(--ds-btn-h-lg);
+  box-sizing: border-box;
+  padding: 8px 12px;
+  border: 1px solid var(--ds-h22);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-socket);
+  color: var(--ds-ink-hi);
+  font: var(--ds-fz-md) var(--ds-font-text);
+}
+
+.input:focus-visible {
+  outline: var(--ds-focus-ring);
+  outline-offset: 1px;
+}
+
+.textarea {
+  resize: vertical;
+  min-height: 72px;
+  font: var(--text-data) var(--ds-font-data);
 }
 
 .customClock {
@@ -194,285 +262,61 @@
   gap: var(--ds-space-sm);
 }
 
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-.fieldLabel {
-  font-size: var(--ds-fz-xs);
-  text-transform: uppercase;
-  letter-spacing: 0.07em;
-  color: var(--ds-ink-lo);
-}
-
-.input {
-  width: 100%;
-  padding: 8px 10px;
-  border: 1px solid var(--ds-h14);
-  border-radius: var(--ds-radius-sm);
-  background: var(--ds-socket);
-  color: var(--ds-ink-hi);
-  font: inherit;
-  font-size: var(--ds-fz-sm);
-}
-
-.input:focus-visible {
-  outline: none;
-  border-color: var(--ds-accent);
-}
-
-.textarea {
-  resize: vertical;
-  min-height: 80px;
-  font-family: var(--ds-font-data);
-  font-size: var(--ds-fz-xs);
-}
-
-.poolButton {
-  min-height: 44px;
-  padding: 10px 14px;
-  border: 1px solid var(--ds-h14);
-  border-radius: var(--ds-radius-md);
-  background: var(--ds-socket);
-  color: var(--ds-ink-hi);
-  font-size: var(--ds-fz-sm);
-  font-weight: 600;
-  text-align: left;
-  cursor: pointer;
-}
-
-.poolButton:hover {
-  border-color: rgb(var(--ds-cta-rgb) / 0.7);
-}
-
 .dlcShards {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-top: var(--ds-space-xs);
-}
-
-/* Map sources as three comparable cards in their panel cell. */
-.optionList {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
+  grid-template-columns: auto minmax(0, 200px);
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-sm);
 }
 
-.option {
+.root [role="switch"][data-checked] {
+  background: var(--ds-select);
+  box-shadow: none;
+}
+
+/* ── Foot ─────────────────────────────────────────────────────────────── */
+
+.cue {
+  position: sticky;
+  bottom: 0;
   display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 8px 10px;
-  border: 1px solid var(--ds-h10);
-  border-radius: var(--ds-radius-md);
-  background: var(--ds-socket);
-  color: var(--ds-ink);
-  text-align: left;
-  cursor: pointer;
+  justify-content: center;
+  align-items: end;
+  height: 0;
 }
 
-.option:hover {
-  border-color: var(--ds-h22);
-  background: var(--ds-ground);
-}
-
-.optionOn,
-.optionOn:hover {
-  border-color: rgb(var(--ds-cta-rgb) / 0.8);
-  box-shadow: inset 0 0 0 1px rgb(var(--ds-cta-rgb) / 0.4);
-}
-
-.optionTitle {
-  font-size: var(--ds-fz-sm);
-  font-weight: 700;
-  color: var(--ds-ink-hi);
-}
-
-.optionText {
-  font-size: var(--ds-fz-xs);
-  line-height: 1.35;
-  color: var(--ds-ink-lo);
-}
-
-/* The closing action bar: at the form's end, pinned to the bottom of the
-   scrolling host (setup screen or modal body) so Back / Generate draft are
-   always visible (attempt 2). When the form fits, the pin never engages. */
 .actions {
-  grid-column: 1 / -1;
+  flex: none;
   display: flex;
-  gap: 8px;
   justify-content: flex-end;
-  padding: var(--ds-space-sm) var(--ds-space-md);
-  border: 1px solid var(--ds-h14);
-  border-radius: var(--ds-radius-md);
-  background: color-mix(in oklab, var(--ds-ground) 92%, transparent);
-  backdrop-filter: blur(8px);
-}
-
-/* Laptop-height screens (1080p included): trim the chrome so the whole
-   form fits one screen before the short-screen rules below bite. */
-:where(:global(html[data-lh-max-1250])) .root {
-  gap: var(--ds-space-sm);
-}
-
-:where(:global(html[data-lh-max-1250])) .wideSection {
-  gap: var(--ds-space-sm);
-}
-
-:where(:global(html[data-lh-max-1250])) .root > .section,
-:where(:global(html[data-lh-max-1250])) .root > .lockSet > .section {
-  padding-top: var(--ds-space-sm);
-  padding-bottom: var(--ds-space-sm);
-}
-
-:where(:global(html[data-lh-max-1250])) .segmentItem {
-  min-height: 34px;
-}
-
-:where(:global(html[data-lh-max-1250])) .section {
   gap: 8px;
 }
 
-/* Short screens: trim further (as the draft table does at <=1500px
-   width) so the whole form fits 768px tall. */
-:where(:global(html[data-lh-max-860])) .root {
-  gap: 6px;
-  padding-top: 8px;
-  padding-bottom: 8px;
+.actions button[type="submit"] {
+  min-width: 280px;
 }
 
-:where(:global(html[data-lh-max-860])) .root > .section,
-:where(:global(html[data-lh-max-860])) .root > .lockSet > .section {
-  padding: 8px var(--ds-space-md);
+.frame .actions button[type="submit"] {
+  min-height: 52px;
+  font-size: var(--ds-fz-lg);
 }
 
-:where(:global(html[data-lh-max-860])) .wideSection {
-  gap: 6px;
+/* 1366x768 and 1080p windows: tighter plates, so the form still ends on the screen. */
+:where(:global(html[data-lh-max-940])) .frame {
+  --ds-space-lg: 0.875rem;
 }
 
-:where(:global(html[data-lh-max-860])) .segmentItem {
-  min-height: 28px;
-  padding-top: 3px;
-  padding-bottom: 3px;
-}
-
-:where(:global(html[data-lh-max-860])) .root > .lockSet > .section .segmentItem {
-  min-height: 36px;
-}
-
-:where(:global(html[data-lh-max-860])) .poolButton {
-  min-height: 34px;
-  padding-top: 5px;
-  padding-bottom: 5px;
-}
-
-:where(:global(html[data-lh-max-860])) .section {
-  gap: 5px;
-}
-
-:where(:global(html[data-lh-max-860])) .sectionTitle {
-  padding-bottom: 2px;
-  line-height: 1.25;
-}
-
-:where(:global(html[data-lh-max-860])) .hint {
-  line-height: 1.3;
-}
-
-:where(:global(html[data-lh-max-860])) .title {
-  font-size: 1.05rem;
-}
-
-:where(:global(html[data-lh-max-860])) .input {
-  padding-top: 4px;
-  padding-bottom: 4px;
-  line-height: 1.3;
-}
-
-:where(:global(html[data-lh-max-860])) .option {
-  padding: 6px 8px;
-}
-
-:where(:global(html[data-lh-max-860])) .textarea {
-  min-height: 56px;
-}
-
-:where(:global(html[data-lh-max-860])) .actions {
-  padding-top: 6px;
-  padding-bottom: 6px;
-}
-
-:where(:global(html[data-lw-max-560])) .section.lobbySection {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-:where(:global(html[data-lw-max-820])) .root,
-:where(:global(html[data-lw-max-820])) .section.wideSection {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-:where(:global(html[data-lw-max-820])) .optionList {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.frame { position: absolute; inset: 0; }
-.back { border: none; cursor: pointer; font-size: var(--ds-fz-sm); }
-.back::before { content: "← "; }
-.form {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ds-space-xs);
-  height: 100%;
+:where(:global(html[data-lh-max-940])) .option {
   min-height: 0;
-  line-height: 1.3;
+  padding: 8px 12px;
 }
-.scroll { overflow-y: auto; min-height: 0; }
-.frame .scroll { flex: 1; }
-.frame .root { padding-block: 0; }
-.frame .actions { justify-content: center; }
-.frame .lobbySection + fieldset > section { justify-content: space-between; }
-.frame .lobbySection + fieldset .segmentItem { min-height: 34px; }
-.cue { position: sticky; bottom: 0; display: flex; justify-content: center; align-items: end; height: 0; }
-.form .actions button[type="submit"] {
-  min-width: 196px;
+
+:where(:global(html[data-lh-max-940])) .segmentBig .segmentItem {
+  min-height: 42px;
+  font-size: var(--ds-h3);
 }
-.root > .section, .root > .lockSet > .section {
-  background: var(--pg-panel);
-  border-radius: var(--ds-radius-lg);
-  box-shadow: var(--ds-bevel);
+
+:where(:global(html[data-lw-max-900])) :is(.root, .pair) {
+  grid-template-columns: minmax(0, 1fr);
 }
-.root > .section > h2, .root > fieldset > .section > h2 {
-  color: var(--ds-select);
-  font-family: var(--ds-font-display);
-  font-size: var(--ds-fz-sm);
-}
-.root [role="switch"][data-checked] { background: var(--ds-select); box-shadow: none; }
-.customClock input[type="number"] { min-width: 0; appearance: textfield; }
-.customClock input::-webkit-inner-spin-button { appearance: none; }
-.customClock button { flex-shrink: 0; }
-.customClock button:disabled { opacity: 0.45; }
-.poolButton { background: var(--ds-ground); border-color: var(--ds-h22); text-align: center; }
-:where(:global(html[data-lw-min-900])) .gameSection > fieldset:first-of-type > section { grid-area: 2 / 3 / span 2; }
-:where(:global(html[data-lw-min-900])) .section.wideSection.randomSection { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-:where(:global(html[data-lw-min-900])) .randomSection > fieldset > section { grid-column: span 2; }
-:where(:global(html[data-lw-min-900])) .randomSection > section { grid-column: span 3; }
-:where(:global(html[data-lw-min-900])) .randomSection > section .segmentItem { padding-inline: 5px; }
-:where(:global(html[data-lw-min-900])) .miltySection .customClock { grid-area: 2 / 1; }
-:where(:global(html[data-lw-min-900])) .miltySection fieldset > .hint { grid-area: 3 / 1; }
-:where(:global(html[data-lw-min-900])) .miltySection fieldset > section:first-of-type { grid-area: 2 / 2 / span 2; align-self: center; }
-:where(:global(html[data-lw-min-900])) .miltySection fieldset > section:last-of-type { grid-area: 2 / 3; }
-:where(:global(html[data-lw-min-900])) .miltySection fieldset > button { grid-area: 3 / 3; }
-:where(:global(html[data-lw-min-900])) .lobbySection .input { height: 40px; }
-:where(:global(html[data-lw-min-900])) .miltySection .customClock input { height: var(--ds-btn-h-md); }
-:where(:global(html[data-lw-min-900])) .miltySection .poolButton { min-height: var(--ds-btn-h-md); padding-block: 6px; }
-:where(:global(html[data-lw-min-900])) .frame .root { min-height: 100%; align-content: stretch; grid-template-rows: auto minmax(max-content, 1fr) minmax(max-content, 1fr); }
-:where(:global(html[data-lw-min-900])) .frame .wideSection { align-content: space-evenly; }
-:where(:global(html[data-lw-min-900])) .frame .gameSection { min-height: min(calc(28vh / var(--ui-scale)), 285px); }
-:where(:global(html[data-lw-min-900])) .frame .randomSection, :where(:global(html[data-lw-min-900])) .frame .miltySection { min-height: min(calc(28vh / var(--ui-scale)), 285px); }
-:where(:global(html[data-lw-min-900][data-lh-max-800])) .frame { --ds-space-lg: 12px; }
-:where(:global(html[data-lw-min-900][data-lh-max-800])) .frame .wideSection { row-gap: 6px; }
-:where(:global(html[data-lw-min-900][data-lh-max-800])) .frame .gameSection, :where(:global(html[data-lw-min-900][data-lh-max-800])) .frame .randomSection, :where(:global(html[data-lw-min-900][data-lh-max-800])) .frame .miltySection { min-height: 0; }

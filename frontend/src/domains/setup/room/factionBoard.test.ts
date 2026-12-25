@@ -210,6 +210,6 @@ describe("buildFactionBoard", () => {
 
     const arborec = board.groups.flatMap((g) => g.tiles).find((t) => t.id === "arborec")!;
     expect(arborec.complexity).toBe(2);
-    expect(arborec.summary).toContain("4 commodities");
+    expect(arborec.summary).toMatch(/4\scommodities/);
   });
 });

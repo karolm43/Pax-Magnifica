@@ -303,7 +303,7 @@ export default function LobbyBrowser({
   );
 
   return (
-    <PageFrame title="Play" back={
+    <PageFrame scene title="Play" back={
         <button type="button" className={styles.backButton} onClick={onBack}>
           ← Main menu
         </button>
@@ -367,31 +367,28 @@ export default function LobbyBrowser({
           ) : (
             <>
               <section className={styles.section} aria-label="Create a lobby">
-                <h2 className={styles.sectionTitle}>Play with friends</h2>
-                <p className={styles.hint}>
-                  Choose the rules and map, then invite friends to take a seat.
-                </p>
+                <h2 className={styles.sectionTitle}>New game</h2>
                 <button
                   type="button"
-                  className={buttonClass("primary", "lg", styles.createButton)}
+                  className={buttonClass("primary", "lg", styles.modeButton)}
+                  aria-label="Create lobby"
                   disabled={busy !== null}
                   onClick={() => create(false)}
                 >
-                  Create lobby
+                  <span className={styles.modeLabel}>Create lobby</span>
+                  <span className={styles.modeText}>
+                    Choose the rules and the map, then invite friends to take a seat.
+                  </span>
                 </button>
-              </section>
-
-              <section className={styles.section}>
-                <h2 className={styles.sectionTitle}>On your own</h2>
                 <button
                   type="button"
-                  className={styles.soloButton}
+                  className={buttonClass("default", "lg", styles.modeButton)}
                   aria-label="Solo vs bots"
                   disabled={busy !== null}
                   onClick={() => create(true)}
                 >
-                  <span className={styles.soloLabel}>Solo vs bots</span>
-                  <span className={styles.soloText}>Set up a private game against bots</span>
+                  <span className={styles.modeLabel}>Solo vs bots</span>
+                  <span className={styles.modeText}>Set up a private game against bots.</span>
                 </button>
               </section>
 

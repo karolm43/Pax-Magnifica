@@ -202,7 +202,6 @@
   "domains/setup/room/milty/MiltyDraft.module.css": 3,
   "domains/setup/room/SeatBoard.module.css": 7,
   "domains/setup/room/SeatRow.module.css": 4,
-  "domains/setup/room/SettingsColumn.module.css": 2,
   "domains/setup/TrainingGamePrompt.module.css": 2,
   "domains/strategy/PlayerChip.tsx": 3,
   "domains/strategy/StrategyPrompt.module.css": 3,

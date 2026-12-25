@@ -114,7 +114,7 @@ export function MiltyPreview({
 
   const range = valueRange(proposal.slices);
   return (
-    <PageFrame className={styles.frame} title="Milty draft preview"
+    <PageFrame scene className={styles.frame} title="Milty draft preview"
       back={<button type="button" className={styles.back} disabled={locked}
         onClick={() => void onBack()}>Back to the creator</button>}
       actions={<>

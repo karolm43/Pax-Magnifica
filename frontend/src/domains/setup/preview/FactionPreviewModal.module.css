@@ -90,7 +90,9 @@
 
 .pickButton {
   justify-self: center;
-  min-width: min(12rem, 100%);
+  min-width: min(22rem, 100%);
+  min-height: 52px;
+  font-size: var(--ds-fz-lg);
 }
 
 :where(:global(html[data-lw-max-700])) .pickButton {

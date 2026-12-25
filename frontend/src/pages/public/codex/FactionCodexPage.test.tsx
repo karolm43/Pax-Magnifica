@@ -330,6 +330,9 @@ describe("faction codex page", () => {
     const abilities = screen.getByRole("region", { name: /abilities/i });
     expect(abilities).toHaveTextContent("Arbiters");
     expect(abilities).toHaveTextContent("Guild Ships");
+    expect(
+      within(abilities).getByRole("heading", { level: 2, name: "Abilities, technology & game start" }),
+    ).toBeVisible();
 
     // Leader art at page size, alt text = the leader's real name from the lookup.
     expect(screen.getByRole("img", { name: "Carth of Golden Sands" })).toBeVisible();
