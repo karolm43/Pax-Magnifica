@@ -1,7 +1,7 @@
 ---
 id: T-0932
 title: Online tables - a removed host loses the host's rights, a bot takes the seat of a removed player, and no passes leak
-status: review
+status: done
 owner: builder
 scope: mixed
 created: 2026-12-25
@@ -222,6 +222,16 @@ Each change was switched off in a throwaway copy of `src` and `tests`; the front
 - `vitest --maxWorkers=2` on the same folders and `domains/account`: 1277 tests passed; `fxGeometryViews.test.ts` and `fxSheetsViews.test.ts` do not
   load (`SyntaxError`), as in the first attempt.
 - Skipped, left to the orchestrator: Playwright, full suites.
+
+### Attempt 3
+
+Written by the orchestrator from the diff and the review; the builder's session ended before its report.
+
+- Links copied from "Invites" name the table as well as the seat (`NetworkPanel.tsx`, `inviteLink`, built on `tableDestination`). Without a table
+  (LAN, a single game) the link is the same as before.
+- `NetworkPanel.test.tsx` copies the link, opens it from another table and checks the seat and the table.
+- Reviews: ponytail APPROVE, code review of Attempt 3 APPROVE.
+- The open question about `--no-bots` (last lines of "After the shared run") waits for the user; it is in the backlog of `docs/tickets/QUEUE.md`.
 
 ### After the shared run
 

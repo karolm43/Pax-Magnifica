@@ -1,7 +1,7 @@
 ---
 id: T-0948
 title: Sharp tokens on the map - custodians, ingress, frontier, command tokens, control markers, attachments and the rest
-status: review
+status: done
 owner: builder
 scope: mixed
 created: 2026-12-25

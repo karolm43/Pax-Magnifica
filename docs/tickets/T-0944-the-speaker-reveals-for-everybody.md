@@ -1,7 +1,7 @@
 ---
 id: T-0944
 title: The speaker reveals the new public objective and the whole table sees it turn at the same moment
-status: review
+status: done
 owner: builder
 scope: mixed
 created: 2026-12-25

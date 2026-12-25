@@ -1,7 +1,7 @@
 ---
 id: T-0949
 title: Eleven animations that could belong to anybody get a picture of their own faction (GPT-6.3 Astra)
-status: review
+status: done
 owner: designer
 scope: frontend
 created: 2026-12-25

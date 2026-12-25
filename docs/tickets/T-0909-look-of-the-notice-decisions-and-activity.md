@@ -1,7 +1,7 @@
 ---
 id: T-0909
 title: The notice, the Decisions panel and Activity in one calm, readable look
-status: review
+status: done
 owner: designer
 scope: frontend
 created: 2026-12-24

@@ -14,7 +14,7 @@ the hero always has an animation, besides it only the coolest things the faction
 
 Sources: live recipes and where they fire come from `frontend/src/pages/DevFxPage.catalog.ts` reading
 `signatureFx.ts` (`SIGNATURE_FX`), `heroBoardFx.ts` (`HERO_BOARD_FX`, `TIDE_BOARD_FX`, `DIVE_BOARD_FX`,
-`ICON_BOARD_FX`, `CRIMSON_BOARD_FX`, `RALNEL_BOARD_FX`, `OBSIDIAN_BOARD_FX`, `TOKEN_BOARD_FX`,
+`ENCORE_BOARD_FX`, `CRIMSON_BOARD_FX`, `RALNEL_BOARD_FX`, `OBSIDIAN_BOARD_FX`, `TOKEN_BOARD_FX`,
 `TETHER_BOARD_FX`, `RELIC_BOARD_FX`). Component lists and texts come from `assets/data` through
 `assets/enabled_sources.json` (base, pok, codex1–4, thunders_edge only). Motifs of the pending redraws
 come from `docs/ANIMATIONS_LORE.md`; verdicts from `T-0043`; the engine facts from `T-0064`. Card texts
@@ -40,16 +40,16 @@ battle window), `Card:` (the text quoted from `assets/`), `Now:`, `Decision:` an
 
 | Bucket | Count |
 |---|---|
-| Live animations (main game) | 81 (28 signatures, 33 heroes, 4 tokens, 16 moments and the relic) |
+| Live animations (main game, original sheet) | 84 (31 signatures, 33 heroes, 4 tokens, 16 moments including the relic) |
 | Keep | 52 |
 | Redrawn — `done` | 9 (T-0057: 7, T-0063: 2) |
 | Waiting for a redraw | 20 (9 heroes, 6 signatures, 5 moments) |
-| Removed | 5 (`subatomic`, `nanomachines`, `deepwroughtbt` in T-0054; `galvanize`, `miniaturize` in T-0065) |
+| Removed | 2 (`galvanize`, `miniaturize` in T-0065) |
 | Factions without an animation | 0 (all 30 have at least two) |
 | Faction sections | 30 (Firmament and Obsidian share one; Keleres has all three heroes) |
 | Not in the main game | 1 hero key: `redcreusshero` "A Tall Stranger", Liberation of Ordian (T-0072) |
 | Relics | 24 in the enabled sources, 1 with an animation (Stellar Converter) |
-| Components on the sheet | 390 — 366 faction components + 24 relics; 86 with an animation (81 live + 5 removed), 6 ready for a drawing (T-0064), 304 without |
+| Components on the sheet | 390 — 366 faction components + 24 relics; 86 with an animation (84 live + 2 removed), 6 ready for a drawing (T-0064), 304 without |
 
 Why 34 hero keys in the code for 30 factions: base 17 + PoK 7 = 24; Keleres has three heroes (+3);
 Thunder's Edge has five factions (+5); Obsidian, the flipped side of Firmament, has its own hero (+1);
@@ -204,9 +204,9 @@ runs on an Opus designer.
 
 ### `drop`
 
-- Bastion — The Icon (`bastionbt`): delete the live animation and its planned redraw.
-- Crimson — Sundered: delete the live animation and its planned redraw.
-- Deepwrought — Visionaria Select (`deepwroughtbt`): already removed (T-0054), stays removed.
+**2026-12-25, T-0949.** The user accepted all eleven drawings and restored eight effects: The Icon, Sundered,
+Subatomic Splicer, Ahk Ravin, Visionaria Select, Neural Parasite (Obsidian), Seethe and Nanomachines. This
+overrides earlier drop decisions for these eight only.
 
 ### Sheet corrections (2026-12-05)
 
@@ -386,11 +386,11 @@ Asset paths: `assets/data/factions/pok.json:3` (faction block).
   - Now: ⚪ NONE
   - Decision:
   - How it should look:
-- [ ] **The Icon (`bastionbt`)** · Breakthrough
+- [x] **The Icon (`bastionbt`)** · Breakthrough
   - Card: "When you produce ships, you may exhaust this card to place those ships in a system that contains 1 of your command tokens, at least 1 of your ground forces..."
-  - Now: ❌ REMOVED (T-0131)
-  - Decision: drop
-  - How it should look: Delete the live animation and its planned redraw; the card stays in the game.
+  - Now: ✅ DONE (T-0949)
+  - Decision: keep (restored 2026-12-25)
+  - How it should look: The new squadron rallies to the white iron standard on the destination spire.
 
 Asset paths: `assets/data/factions/te_factions.json:3` (faction block).
 
@@ -546,11 +546,11 @@ Asset paths: `assets/data/factions/base.json:66` (faction block).
 
 ## Crimson
 
-- [ ] **Sundered** · Ability
+- [x] **Sundered** · Ability
   - Card: "You cannot use wormholes other than epsilon wormholes. Other players' units that move or are placed into your home system are destroyed."
-  - Now: ❌ REMOVED (T-0131)
-  - Decision: drop
-  - How it should look: Delete the live animation and its planned redraw; the ability stays in the game.
+  - Now: ✅ DONE (T-0949)
+  - Decision: keep (restored 2026-12-25)
+  - How it should look: The home border tears intruding units into red static.
 - [ ] **Incursion** · Ability
   - Card: "When you activate a system that contains a breach, you may flip that breach; systems that contain active breaches are adjacent."
   - Now: ⚪ NONE (animated as the four breach moments below)
@@ -561,11 +561,11 @@ Asset paths: `assets/data/factions/base.json:66` (faction block).
   - Now: ⚪ NONE
   - Decision:
   - How it should look:
-- [ ] **Subatomic Splicer (`subatomic`)** · Faction tech
+- [x] **Subatomic Splicer (`subatomic`)** · Faction tech
   - Card: "When one of your ships is destroyed, you may produce a ship of the same type at a space dock in your home system."
-  - Now: ❌ REMOVED (T-0054) (idea if it returns: a ship re-forming in the breach light over the home dock)
-  - Decision:
-  - How it should look:
+  - Now: ✅ DONE (T-0949)
+  - Decision: keep (restored 2026-12-25)
+  - How it should look: The confirmed replacement ship emerges through the breach over the home dock.
 - [x] **Exile II (`exile2`)** · Faction tech
   - Card: "ANTI-FIGHTER BARRAGE 6 (x3). At the end of any player's combat ... you may place 1 active or inactive breach in that system."
   - Now: ⚪ NONE (the breach token is the animation)
@@ -586,11 +586,11 @@ Asset paths: `assets/data/factions/base.json:66` (faction block).
   - Now: 🟢 KEEP (T-0043) (one drawing; the codex4 printing "A Tall Stranger" is Liberation of Ordian only (T-0072) and is not in this sheet)
   - Decision:
   - How it should look:
-- [ ] **Ahk Ravin** · Agent
+- [x] **Ahk Ravin** · Agent
   - Card: "ACTION: Exhaust this card to choose 1 player. That player may swap the position of 2 of their ships in any systems..."
-  - Now: ❌ REMOVED (T-0131)
-  - Decision: drop
-  - How it should look:
+  - Now: ✅ DONE (T-0949)
+  - Decision: keep (restored 2026-12-25)
+  - How it should look: The ships exchange positions with degraded red echoes in their wake.
 - [ ] **Ahk Siever** · Commander
   - Card: "At the end of a combat between any players: Gain 1 commodity or convert 1 of your commodities to a trade good."
   - Now: ⚪ NONE
@@ -681,11 +681,11 @@ Asset paths: `assets/data/factions/te_factions.json:242` (faction block).
   - Now: ⚪ NONE
   - Decision:
   - How it should look:
-- [ ] **Visionaria Select (`deepwroughtbt`)** · Breakthrough
+- [x] **Visionaria Select (`deepwroughtbt`)** · Breakthrough
   - Card: "ACTION: Exhaust this card to allow each other player to spend 3 trade goods and give you 1 promissory note."
-  - Now: ❌ REMOVED (T-0054) (idea if it returns: a research dome surfacing, the technology chip rising in its airlock)
-  - Decision: drop
-  - How it should look: Stays removed (T-0054). User, 2026-12-05: no animation.
+  - Now: ✅ DONE (T-0949)
+  - Decision: keep (restored 2026-12-25)
+  - How it should look: The archive surfaces for payment. Send a plate only for research and keep a twin only for an owner gain.
 
 Asset paths: `assets/data/factions/te_factions.json:70` (faction block).
 
@@ -839,11 +839,11 @@ each side has its own hero.
   - Now: ⚪ NONE
   - Decision:
   - How it should look:
-- [ ] **Neural Parasite (Obsidian) (`parasite-obs`)** · Faction tech
+- [x] **Neural Parasite (Obsidian) (`parasite-obs`)** · Faction tech
   - Card: "At the start of your turn, destroy 1 of another player's infantry in or adjacent to a system that contains your infantry."
-  - Now: ❌ REMOVED (T-0131)
-  - Decision: drop
-  - How it should look:
+  - Now: ✅ DONE (T-0949)
+  - Decision: keep (restored 2026-12-25)
+  - How it should look: A filament invades the rival infantry from a friendly shadow; a survivor remains standing.
 - [ ] **Heaven's Hollow** · Flagship (Obsidian)
   - Card: No printed ability (`te_units.json:275`) — the flipped side of Heaven's Eye.
   - Now: ⚪ NONE
@@ -879,11 +879,11 @@ each side has its own hero.
   - Now: ⚪ NONE
   - Decision:
   - How it should look:
-- [ ] **Seethe** · Moment (plot card)
+- [x] **Seethe** · Moment (plot card)
   - Card: "When this card is revealed, destroy all units on a non-home planet controlled by the puppeted player."
-  - Now: ❌ REMOVED (T-0131)
-  - Decision: drop
-  - How it should look:
+  - Now: ✅ DONE (T-0949)
+  - Decision: keep (restored 2026-12-25)
+  - How it should look: Puppet strings lift the lost garrison and drop it into black tar.
 
 Asset paths: `assets/data/factions/te_factions.json:131` (Firmament), `assets/data/factions/te_factions.json:198` (Obsidian); the plot cards are in `assets/data/genericcards/firmament_plots.json`.
 
@@ -1672,11 +1672,11 @@ Asset paths: `assets/data/factions/pok.json:147` (faction block).
   - Now: ❌ REMOVED (T-0065) (the printer scan was a pun on the word)
   - Decision:
   - How it should look:
-- [ ] **Nanomachines (`nanomachines`)** · Faction tech
+- [x] **Nanomachines (`nanomachines`)** · Faction tech
   - Card: "ACTION: Exhaust this card to place 1 PDS on a planet you control..."
-  - Now: ❌ REMOVED (T-0054) (idea if it returns: a PDS assembling out of a lattice of invoice-like tiles)
-  - Decision:
-  - How it should look:
+  - Now: ✅ DONE (T-0949)
+  - Decision: keep (restored 2026-12-25)
+  - How it should look: Metal dust builds a PDS, mends units or exchanges face-down cards according to the choice.
 - [x] **Linkship II (`linkship2`)** · Faction tech
   - Card: "This unit can use the SPACE CANNON ability of one of your structures in its space area..."
   - Now: ⚪ NONE

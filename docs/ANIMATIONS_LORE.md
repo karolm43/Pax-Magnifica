@@ -4,41 +4,13 @@ Facts for T-0043, step 4: what each of the 87 `/dev/fx` animations draws, what t
 says, and whether the picture belongs to that faction. Written for the orchestrator, who decides the
 verdicts; nothing here changes code, recipes or timings.
 
-**Counts.** 122 yes, 12 weak, 1 no. Every one of the 135 ids appears in exactly one table row (checked by
+**Counts.** 133 yes, 2 weak, 0 no. Every one of the 135 ids appears in exactly one table row (checked by
 a script over the tables, see the last section). Details of method and sources at the bottom.
 
-## The `no` entries, worst first
+## The `no` and `weak` entries
 
-1. `hero:argenthero` — a DNA double helix. A pun on "Helix Protocol"; the Shikrai are birds.
-2. `moment:sundered` — predator claws. Claws are the N'orr's body; the Crimson are armoured energy
-   beings with no claws in any text.
-3. `moment:sever` — a straight sword cutting the wormhole. A pun on the word; the Crimson emblem is a
-   banner, and the giant blade is the Firmament/Obsidian's.
-4. `signature:units:empyrean_mech` — an eye. The Empyrean are explicitly faceless, and the eye is the
-   Obsidian's emblem.
-
-## The `weak` entries, worst first
-
-1. `hero:bastionhero` — the phoenix behind Apollo's sun. Real-world myth; the Bastion emblem is a star.
-2. `moment:icon` — the standard is right, the gold phoenix on it is not (the lore's standard is white
-   iron).
-3. `moment:galvanize` — lightning bolts: an electricity pun on the word.
-4. `signature:technologies:nanomachines` — a nano-grid: a pun on the card name.
-5. `moment:miniaturize` — a 3D-printer scan: a pun on the card name.
-6. `signature:technologies:subatomic` — fragments folding into a ship: a pun on "Splicer".
-7. `moment:seethe` — a boiling planet for a card that destroys infantry; the targets are invisible.
-8. `moment:mirrorswap` — a glass mirror plane; the card is a positions swap.
-9. `hero:jolnarhero` — a printed circuit and a chip: any sci-fi faction.
-10. `hero:letnevhero` — a red targeting reticle: generic lock-on (the ship shadows are good).
-11. `hero:mentakhero` — boarding hooks: genre pirates, not the card's salvage.
-12. `hero:xxchahero-te` — a plain force dome; the Xxcha carapace is the natural version.
-13. `signature:abilities:peace_accords` — an olive branch: Earth's peace emblem.
-14. `hero:saarhero` — an abstract blast ring with no Saar material in it.
-15. `hero:empyreanhero` — an eye for a faceless watcher (the mist and frontier token are good).
-16. `hero:ralnelhero` — a padlock labelled for the pass rule: a pun on the pass token.
-17. `signature:technologies:parasite-obs` — a syringe needle: medical icon, not cosmic horror.
-18. `signature:technologies:mi` — a shadow claw: generic thief.
-19. `signature:breakthroughs:deepwroughtbt` — a lab beam and a chip: no ocean, no enclave.
+No `no` entry is left. The two `weak` rows are `moment:galvanize` and `moment:miniaturize`, both removed
+from the game in T-0065. The last eleven others were redrawn in T-0949 (2026-12-25).
 
 ---
 
@@ -111,7 +83,7 @@ copies and replicas (`cardLore.ts:19`). No claws, no blades.
 |---|---|---|---|---|---|
 | `hero:crimsonhero` | Homesick Phantom — store produced ships on the card, place them at the start of a space combat (`leaders/te_leaders.json:135`). | Nine kite-shaped glass shards with a ship silhouette in every third; five phantom ships; a rejoin ring. | yes | The Crimson are a broken copy of the Creuss who arrived from another reality (`te_factions.json:242`, `cardLore.ts:19`); the card hides a fleet off-board. | Keep; tint the shards crimson and lead with the flagship. |
 | `hero:redcreusshero` | "A Tall Stranger" — identical text (`leaders/pok.json:100`). | Same drawing as the Homesick Phantom. | yes | Same ability text, so one drawing for two printings is correct. | Keep it shared. |
-| `signature:technologies:subatomic` | Subatomic Splicer — when a ship is destroyed, produce the same type at your home dock (`technologies/te_techs.json:55`). | Three ship fragments converge and a ship outline appears. | weak | Reassembly from shards is a pun on "Splicer" and a stock teleport/repair image; the Crimson's own image is a ship stepping out of a breach (`factions/te_factions.json:242`). | A ship re-forming in the breach light over the home dock. |
+| `signature:technologies:subatomic` | Subatomic Splicer — when a ship is destroyed, produce the same type at your home dock (`technologies/te_techs.json:55`). | A replacement ship emerges from the seam above the home dock. | yes | The duranium beam brings a hull across the breach (`cardLore.ts`, Subatomic Splicer). | Restored in T-0949. |
 | `units:crimson_destroyer` | Exile I/II: the Crimson faction destroyer upgrade (`crimson_destroyer`, `crimson_destroyer2`). | plain sprite. Baffled drive: short, dim iron-red. Shot: a thin crimson slash out of a breach that tears open at the hull; the hit is a cut. Entrance: a crimson breach opens where it settles and seals. II: every second slash leaves a breach that opens near the target, and the hull fades to a shadow now and then (cloak); a dark halo on the map. | yes | crimson_destroyer 'drops out of a crimson breach, rakes the convoy's escorts, and vanishes'; exile2 'baffled exhaust ports ... slip past orbital sensor buoys' (`entities/lore/cardLore.ts`). | Done in T-0142: motion only, no hull parts (U1). |
 
 ## The Deepwrought Scholarate
@@ -124,7 +96,7 @@ waveforms, teal, domes under the sea.
 | id | card — what it does | what the SVG draws | fits? | reason (source) | idea from the lore |
 |---|---|---|---|---|---|
 | `hero:deepwroughthero` | Ta Zern — purge a technology everywhere; everyone who owned it researches another (`leaders/te_leaders.json:84`). | Two sets of interference rings, three standing sine waves, three ghost technology cards, a collapse ring, shard triangles and bubbles. | yes | Waves are the Scholarate's whole technology (the Waveform Arbitrator) and their element is the ocean (`te_factions.json:70`); the card makes a technology cease to exist. | Keep; let the three cards sink as the rings collapse. |
-| `signature:breakthroughs:deepwroughtbt` | Visionaria Select — others pay to research; you gain what they research (`breakthroughs/te_breakthroughs.json:336`). | A vertical light column, three ellipse rings, a small chip rising. | weak | A research beam and a chip is a stock laboratory icon; no ocean, enclave or song in it (`te_factions.json:70`). | A research dome surfacing, the technology chip rising in its airlock. |
+| `signature:breakthroughs:deepwroughtbt` | Visionaria Select — others pay to research; you gain what they research (`breakthroughs/te_breakthroughs.json:336`). | The submerged dome rises to accept payment. Etched plates appear only for technology gained. | yes | The Kieros lift crystal plates from Ikatena (`cardLore.ts`, Visionaria Select). | Restored in T-0949. |
 
 ## The Empyrean
 
@@ -136,7 +108,7 @@ Dark, void mist, observation. Their emblem is a winged shield with a white void,
 
 | id | card — what it does | what the SVG draws | fits? | reason (source) | idea from the lore |
 |---|---|---|---|---|---|
-| `hero:empyreanhero` | Conservator Procyon — place a frontier token in every planetless system, then explore the ones with your ships (`leaders/pok.json:963`). | Violet void mist, a sigil disc with nine stars, the frontier token sprite, then an almond eye with a flare and fourteen rays. | weak | The mist, the sigil and the real frontier token are theirs (`factions/pok.json:76`); the eye is a generic observer icon and the lore says they are faceless — while an eye is the Obsidian's emblem (`assets/factions/obsidian.png`). | A leathery wing folding over the token, its edges dissolving as it is read. |
+| `hero:empyreanhero` | Conservator Procyon — place a frontier token in every planetless system, then explore the ones with your ships (`leaders/pok.json:963`). | Wings fold over explored tokens, leaving a star chart. | yes | The faceless Empyrean have great leathery wings (`factionLore.ts:695`). | Done in T-0949. |
 | `signature:units:empyrean_mech` | Watcher — remove the mech to cancel a rival's action card (`units/pok.json:232`). | The real Watcher sprite with a black leathery wing (arm, four finger bones, scalloped membrane) that closes slowly over a face-up action card; the card crumbles into 12 flakes; wing and mech dissolve. On the map and in the battle window (T-0135). | yes | The drawing is only an eye: the Empyrean have no eyes (`factions/pok.json:76`) and the eye belongs to the Obsidian's emblem. | Done in T-0135. [Sources: `units/pok.json:232` card text; `cardLore.ts:676` "dismantle rival contingencies"; `factionLore.ts:695` the great leathery wings, no sensory organs; `factionLore.ts:715` black-winged ships.] |
 | `signature:promissory_notes:dark_pact` | Both partners gain a trade good | Two trade goods separate from the note, one per partner, only on the bonus. | yes | `cardLore.ts:192` | The cargo changes hands without a visible crew. |
 | `signature:promissory_notes:blood_pact` | Add four votes | Four red standards rise as one behind the note. | yes | `cardLore.ts:186` | The delegation stands without a spoken instruction. |
@@ -154,7 +126,7 @@ Motifs: black glass, violet, the blade, marionette strings, eyes, plots.
 | `hero:firmamenthero` | Sharsiss — place a plot card with a rival's control token on it (`leaders/te_leaders.json:274`). | A serpent with a head, yellow eyes and a tongue winding twice round the planet, the black sword pinning a plot card with a control token. | yes | Sharsiss is a Druaa, and the Druaa/Naalu are the "serpentine race" (`factions/base.json:540`); the dagger is the Obsidian he never puts down (`te_factions.json:131`); the card and token are real components. | Done in T-0057. |
 | `hero:obsidianhero` | Sharsiss Hollow — ready all of your planets (`leaders/te_leaders.json:317`). | An 18-facet shell of black glass over the hex, edges heating up, the facets flying off, violet fire round the owner's planets. | yes | Black glass and black tar are the Obsidian's material (`factionLore.ts:96-190`); the card readies planets, i.e. they burn awake. | Done in T-0057. |
 | `signature:abilities:plotsplots` | Plots Within Plots — a face-down plot card with the scored player's control token (`abilities/te_abilities.json:89`). | A shadow ellipse, a face-down card with a dashed X sliding in, a control token dropping onto it. | yes | Plot cards and control tokens are the faction's real components, and the card must stay face-down (same entry; `genericcards/firmament_plots.json`). | Keep. |
-| `signature:technologies:parasite-obs` | Neural Parasite (Obsidian) — start of turn, destroy 1 rival infantry in or next to your infantry (`technologies/te_techs.json:145`). | A straight violet needle, an infantry chevron squashed flat, six dots rising. | weak | A syringe is a medical icon; the Obsidian are cosmic horror — "the knife that draws across the veil of flesh", eyes in the dark (`factionLore.ts:126-145`). | A violet filament growing from your infantry's shadow into the rival's, who collapses. |
+| `signature:technologies:parasite-obs` | Neural Parasite (Obsidian) — start of turn, destroy 1 rival infantry in or next to your infantry (`technologies/te_techs.json:145`). | A dark filament reaches the rival soldier. A survivor stays upright. | yes | The officer's black veins spread out of the shadow (`cardLore.ts`, Neural Parasite). | Restored in T-0949. |
 
 ## The Ghosts of Creuss
 
@@ -185,7 +157,7 @@ Motifs: water and tanks, blue, virtual code, laboratories, the Hylar body.
 
 | id | card — what it does | what the SVG draws | fits? | reason (source) | idea from the lore |
 |---|---|---|---|---|---|
-| `hero:jolnarhero` | Rin — replace each non-unit-upgrade technology with one of the same colour (`leaders/pok.json:1001`). | Eight circuit traces with nodes around a chip and a chip core. | weak | A printed circuit is a generic computer icon; nothing in it is the aquatic Hylar or the Universities (`factions/base.json:203`). | A laboratory tank with technology cards swapping through the water. |
+| `hero:jolnarhero` | Rin — replace each non-unit-upgrade technology with one of the same colour (`leaders/pok.json:1001`). | Water rises through gills. Old plates sink and new ones take their slots. | yes | The aquatic Hylar breathe through flaring gills (`cardLore.ts`, Rin). | Done in T-0949. |
 | `signature:units:jolnar_flagship` | J.N.S. Hylarim — each natural 9 or 10 produces 2 extra hits (`units/pok.json:319`). | The Jol-Nar flagship sprite (owner colour, fleet angle) fades in, one die sits on its hull with its edge burning, the charge runs along the hull into the bow dish, and from the dish's focus on the hull one shaft leaves and splits into three parallel tines - the hit and its two extra hits (T-0136). | yes | The card's three hits are drawn as three tines and the flagship itself is on screen; the die burning on the hull is the natural 9/10, so the picture is Jol-Nar's own (`cardLore.ts` jolnar_flagship: "route auxiliary reactor draw straight into the experimental arrays"). | Done in T-0136: the dish's three-pronged lance and the die result burning on the hull. |
 
 ## The Council Keleres
@@ -330,7 +302,7 @@ Motifs: signals and comms, circuits, courier beacons, green, contracts.
 | id | card — what it does | what the SVG draws | fits? | reason (source) | idea from the lore |
 |---|---|---|---|---|---|
 | `hero:ralnelhero` | Director Nel — choose to no longer be passed; gain 2 tokens and a card (`leaders/te_leaders.json:188`). | Passed, then back in. The passed player's dead flat carrier is eaten by noise, and at the flash it jolts back as a beat and a strong green wave while the empty signal bars fill (T-0133). | yes | Signal intrusion is the Ral Nel's own technology (`te_factions.json:308`), but the padlock stands for the "passed" rule — a pun on the pass token, not an object of theirs. | Done in T-0133. |
-| `signature:technologies:nanomachines` | Nanomachines — place a PDS, repair units, or swap action cards (`technologies/te_techs.json:80`). | Three dashed hexes, a PDS triangle rising, five sparks. | weak | A nano-grid is a pun on the card name; the Ral Nel motif is microprocessors and contracts (`te_factions.json:308`). | A PDS assembling out of a lattice of invoice-like tiles. |
+| `signature:technologies:nanomachines` | Nanomachines — place a PDS, repair units, or swap action cards (`technologies/te_techs.json:80`). | Silver dust assembles a battery, mends damaged units or exchanges card backs. | yes | Grey metal dust knits plating (`cardLore.ts`, Nanomachines). | Restored in T-0949. |
 | `units:ralnel_destroyer` | Linkship I/II: the Ral Nel faction destroyer upgrade (`ralnel_destroyer`, `ralnel_destroyer2`). | plain sprite. The longest, fastest-flickering signal-green drive. Shot: a train of green data packets; target-lock brackets snap shut on the hit. Entrance: telemetry rings ping out. II: every second shot fires from the batteries behind the line, where a dish ping fires it; a telemetry sweep turns around the hull; faint green halo on the map. | yes | ralnel_destroyer 'feeds live targeting telemetry across the entire consortium squadron'; linkship2 'telemetry dishes ... feeding unified firing solutions ... to the consortium's heavy batteries' (`entities/lore/cardLore.ts`). | Done in T-0142: motion only, no hull parts (U1). |
 
 ## The Saar
@@ -400,7 +372,7 @@ Archons, patient defence.
 
 | id | card — what it does | what the SVG draws | fits? | reason (source) | idea from the lore |
 |---|---|---|---|---|---|
-| `hero:xxchahero-te` | Xxekir Grom — place up to 4 PDS or mechs on planets you control (`leaders/te_leaders.json:208`). | Three concentric domes with base ellipses and a hex line pattern. | weak | A force dome is a generic shield icon; the Xxcha are shelled reptiles and gardeners (`factions/base.json:938`) and their carapace is the natural dome. | Draw the dome as a Xxcha shell with growth rings. |
+| `hero:xxchahero-te` | Xxekir Grom — place up to 4 PDS or mechs on planets you control (`leaders/te_leaders.json:208`). | Interlocking jade shells grow one ring per placement and lift from the garrisons. | yes | The Xxcha's own carapace protects their planets (`factionLore.ts`, Xxcha). | Done in T-0949. |
 | `signature:abilities:peace_accords` | Peace Accords — annex an empty adjacent planet (`abilities/base.json:240`). | A carapace rim of 12 marginal scutes with growth rings closes round the planet in two halves; three unequal fern fronds with fiddlehead tips unfurl from under it (T-0134). | yes | The shell seal is theirs (`base.json:938`), but the olive branch is Earth's peace emblem, not Xxcha flora. | Done in T-0134. [Sources: `factions/base.json:938` shelled reptiles; `factionLore.ts:1391` "walk through the gardens"; `factionLore.ts:1423` the leafy forests and flower gardens of Archon Ren; `cardLore.ts:497` the charter.] |
 
 ## The Yin Brotherhood
@@ -454,7 +426,7 @@ in its row.
 | `moment:tide` | Oceanbound — gain an ocean card when your units begin coexisting (`abilities/te_abilities.json:46`). | A pool, three ripples, two sine swells, ten bubbles. | yes | The Deepwrought's element and their coexistence mechanic (`factions/te_factions.json:70`). | Keep. |
 | `moment:dive` | Eanautic — the coexisting mech returns to a home planet (`units/te_units.json:90`). | A whirlpool, a current arc with seven travelling dots, the mech surfacing in three rings. | yes | The Eanautic is a diving mech and the lore is the ocean (`te_factions.json:70`). | Keep. |
 | `moment:galvanize` | Galvanize — place a galvanize token under a unit (`abilities/te_abilities.json:11`). | Six lightning bolts converging on a spark, a shock ring, the galvanize token sprite. | weak | The token is real, but the bolts are an electricity pun on the word "galvanize"; the Bastion's imagery is the standard and the Seraphs (`factions/te_factions.json:3`). | Removed in T-0065. |
-| `moment:icon` | The Icon — place produced ships in a system with your token, a ground force and no rival ships (`breakthroughs/te_breakthroughs.json:282`). | A launch ring, a golden trail with five chevrons, a light column, and a banner carrying a phoenix. | weak | The standard is sourced — the "white iron standard atop the citadel spire" (`cardLore.ts:439`) — but it is drawn gold with an Earth phoenix; the faction's gift is the Seraphs (`cardLore.ts:33`). | The white iron standard on the spire, chevrons streaming to it. |
+| `moment:icon` | The Icon — place produced ships in a system with your token, a ground force and no rival ships (`breakthroughs/te_breakthroughs.json:282`). | The produced squadron flies to the white iron standard on a spire. | yes | The standard bears the Bastion emblem above Ordinian's artillery dust (`cardLore.ts`, The Icon). | Restored in T-0949. |
 
 ### Crimson moments (`CRIMSON_BOARD_FX`, `heroBoardFx.ts:219-320`)
 
@@ -464,8 +436,8 @@ in its row.
 | `moment:breachignite` | The breach flips to its active side. | The tear plus eight flames; the token flips. | yes | As above; systems with active breaches are adjacent. | Keep. |
 | `moment:breachquiet` | The breach flips back and the fire dies. | The tear with no flames; the token flips back. | yes | As above. | Keep. |
 | `moment:breachseal` | A breach in the system is removed. | Five stitches across the tear; the token disappears. | yes | As above; the stitches read as sealing. | Keep. |
-| `moment:mirrorswap` | Ahk Ravin — a player may swap two of their ships anywhere (`leaders/te_leaders.json:100`). | Two ship arcs crossing a mirror plane, three echoes per arc, two ring pairs. | weak | A glass mirror is a real-world prop; the card is a positions swap. Duplication is theirs — "a copied copy" (`cardLore.ts:19`) — but the plane is invented. | Two identical ship echoes swapping in a red shimmer, no glass. |
-| `moment:sundered` | Sundered — rival units that enter your home system are destroyed (`abilities/te_abilities.json:57`). | Four crimson claw strokes and sixteen ash dots. | no | Claws are the N'orr's body (`factions/base.json:737`); red energy beings in armour have no claws in any text (`factions/te_factions.json:242`). | The intruders' hulls shredding into red static as they cross into Ahk Creuxx. |
+| `moment:mirrorswap` | Ahk Ravin — a player may swap two of their ships anywhere (`leaders/te_leaders.json:100`). | Two ships cross on opposite arcs with fading red echoes. | yes | Ravin leaves degraded copies (`cardLore.ts:19`). | Restored in T-0949. |
+| `moment:sundered` | Sundered — rival units that enter your home system are destroyed (`abilities/te_abilities.json:57`). | Intruders disintegrate at a torn red boundary. | yes | The exiles' home lies across a dimensional breach (`cardLore.ts`, Sundered). | Restored in T-0949. |
 | `moment:sever` | Sever (promissory note) — a system's wormholes stop working (`core/hooks/factions/crimson.py:1070`). | A wormhole mouth (dark throat, two slow rings) cut by a crimson shear arc; the two lips drift apart and go dark; the sever token settles (T-0135). | yes | The sword is a pun on the word "sever"; the Crimson emblem is a banner (`assets/factions/crimson.png`) and the giant blade is the Firmament's Obsidian. | Done in T-0135. [Sources: `promissory_notes/thunders_edge.json:41` card text; `cardLore.ts:213` "A crimson arc sheared the jump-lane"; `cardLore.ts:578` severed token "cuts straight across the hyperlane".] |
 
 ### Ral Nel moments (`RALNEL_BOARD_FX`, `heroBoardFx.ts:333-377`)
@@ -481,7 +453,7 @@ in its row.
 | id | card — what it does | what the SVG draws | fits? | reason (source) | idea from the lore |
 |---|---|---|---|---|---|
 | `moment:orchestra` | The Blade's Orchestra — flip your home, components and plots (`abilities/te_abilities.json:115`); the plot-token players are "the puppeted players" (`:124`). | Three beats: a black-glass slab turns over the home (the tile flips edge-on), one card per revealed plot turns face up, strings snap taut to every puppeted home and one blade cut falls on all of them at once. | yes | The ability flips the home and the Marionettes rule names the puppeted players; the strings are the mechanic's own metaphor. | Redrawn (T-0164): card text (flip home + plots) and lore `cardLore.ts` bladesorchestra 'every cut falls in rhythm'. |
-| `moment:seethe` | Seethe (plot) — destroy all units on a non-home planet of the puppeted player (`genericcards/firmament_plots.json:17`). | Eleven violet blisters, a pressure ring, a burst. | weak | The card destroys ground forces but the drawing shows only a boiling planet; "seethe" is the card's name, though the lore does say "bubbling the black tar" (`factionLore.ts:147`). | The puppeted player's infantry silhouettes dissolving in the blisters. |
+| `moment:seethe` | Seethe (plot) — destroy all units on a non-home planet of the puppeted player (`genericcards/firmament_plots.json:17`). | Threads release the planet's actual losses into bubbling tar. | yes | The puppeteer's strings and the Obsidian's black tar identify both sides of the plot (`factionLore.ts:126-145`). | Restored in T-0949. |
 
 ### The relic
 

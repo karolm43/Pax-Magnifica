@@ -48,7 +48,11 @@ headers, player names in their colour, search and export: the **full log**, open
 The game screen shows the short **Activity**: newest on top, fading down the column together with its background. A pause that
 the whole table passed is one line, "Everyone passed", which unfolds to the names. While a tactical action runs, Activity folds
 to a tab at the right edge and the steps take its place; the player can open it beside them.
-Tickets: T-0583..T-0587, T-0867 (user decisions 2026-12-14; 41, 49, 54, 67).
+Each line reads in one look: the emblem in the margin says who, the sentence what, the smaller line under it the result. The emblem is
+the player the line is about, also in somebody else's turn. "Everyone passed", declined secondaries and "finished the tactical action"
+are small, grey and without an emblem, unless they bring news; a player's pass for the round is a normal line. A line divides the turns
+(T-0909, accepted by the user 2026-12-25).
+Tickets: T-0583..T-0587, T-0867, T-0909 (user decisions 2026-12-14; 41, 49, 54, 67).
 
 ## (d) Planets in the hand dock
 
@@ -83,6 +87,11 @@ See `AGENTS.md` Frontend conventions (user decision 2026-12-09); the rule is not
   - The **Decisions panel** asks. One decision is open, the others are one-line rows: Sabotage, other timed reactions, mandatory
     decisions, trade offers, optional ones. An open timed reaction never folds and nothing covers it: not a scene, a phase window or
     a modal. In a battle the panel stands in the centre column, so the battle keeps its place and size.
+  - **Look** (T-0909, accepted by the user 2026-12-25; details in STYLE.md "Notice, Decisions, Activity"): the notice is a quiet,
+    opaque line; in the strategy pick it stands under the heading. The panel is one plate without pulsing or a coloured frame. A
+    reaction shows what happened, all cards in a fixed order, the open card and what a pass means; Skip moves no button. Gold is only
+    on a decision the game waits for: not on a trade offer, not on an optional card, and not on the next step of the battle (roll,
+    Confirm losses, the only retreat) while an answer is awaited.
 - The Decisions panel can be dragged and remembers its place; the panels of the game screen stay put (user decision 64).
 
 ## (f) Balanced layout, no jumping

@@ -1,27 +1,29 @@
-# Handoff 2026-12-25 18:20: `orchestrator` finishes five tickets, then `director`
+# Handoff 2026-12-25 22:55: `director` talks with the user, then `orchestrator`
 
 ## Stan
-`main` at 1aee0064. Five tickets sit in worktrees under `C:\Users\Karol\Desktop`, **ALL UNCOMMITTED: never clean, reset or stash them**. The user accepted the looks, except T-0948 in the game.
+`main` at 3caa40fb, no push. T-0909, T-0932, T-0944, T-0948 and T-0949 are merged: both reviews APPROVE, shared run done. Details: last block of `docs/PROGRESS.md`; do not replay them. A docs commit follows right after this handoff.
 
 ## Do zrobienia
-Start fresh worker sessions; do not resume long ones. Read each ticket's `## Result` and `git status` in its worktree first.
-- **T-0932** online tables, `pax-backend-lane` (`backend-lane`): ponytail APPROVE; Attempt 3 fixes the one SHOULD_FIX (links from "Invites" lack `table=`). Next: short `reviewer` re-check of Attempt 3 only, commit.
-- **T-0944** speaker reveals, `pax-notes-lane` (`notes-lane`): builder on last corrections (no spoiler in Activity, guide waits, singular/plural). Next: both reviews (none done), commit. After T-0909 is merged, add the `notices.ts` case from its `## Result`.
-- **T-0948** sharp tokens, Council Keleres tiles 92new/93new/94new, trait combos, `pax-planets-lane` (`planets-lane`): builder wires them, preview 5383/8210. Next: user looks at the preview, both reviews, commit. At merge copy `assets/tokens_hd` and the new Keleres tiles into main's git-ignored `assets/`.
-- **T-0949** eleven animations, `pax-anim-lane` (`anim-lane`): both reviews CHANGES_REQUESTED (round 1), `### Attempt 2` on `openai/gpt-6.3-astra#high`. Next: both re-check, no taste findings; check The Icon, Ahk Ravin and Sundered with a large fleet on the real GPU; commit; put the doc texts from `## Result` (R64, ANIMATIONS_LORE, ANIMATIONS_PLAN) in main.
-- **T-0909** notice, Decisions, Activity, `pax-game-screen-proto` (`ui-refactor`): look accepted; designer finishes "Fire barrage" not gold while a reaction is open, tests, STYLE.md, UI_DECISIONS.md. Next: both reviews, commit.
-- **Then**: merge the ready lanes together; ONE full run (pytest incl. test_game_records, test_request_limits, test_public_mode, test_tables; vitest; build; e2e solo-game, network-game, window-slots); merge to main; vitest fxGeometryViews + fxSheetsViews in main; `docs/PROGRESS.md`, `docs/tickets/QUEUE_HISTORY.md`; tell the user to restart the backend. No push.
-- **Director** (QUEUE backlog): 1. the documentation problem, first topic, the user is worried about it; 2. sharp card backs on all cards; 3. the PAX rulings below. Then the runnable queue: T-0911, T-0933, T-0937, T-0945, T-0934, T-0866.
-- **On a quiet machine**: "Start game" to board (T-0924), bug report seconds (T-0922), frame times of HD tiles (T-0943).
+- **User**: restart the backend. `assets/tokens_hd` (500 files) and six Keleres tiles (`assets/tiles_hd/{map,planet}/`) are in main; every other host needs a copy.
+- **`director`, talk in this order** (sources: backlog of `docs/tickets/QUEUE.md`):
+  1. The documentation problem; the user is worried about it. Examples of lists and counts that disagree are in its backlog line.
+  2. Sharp card backs on all cards.
+  3. The PAX rulings, see `## Otwarte pytania`.
+  4. The bots' cards with `--no-bots`, see `## Otwarte pytania`.
+  5. New lines of 2026-12-25: PAX texts in the objectives table and in the agenda hover, "Player p2" in the trade offer, waiting-room links without a table, soft single trait icons, relic scene title box, Minister of Policy undo.
+- **Then `orchestrator`**, runnable queue: T-0911, T-0933, T-0937, T-0945, T-0934, T-0866. Check the dependencies in `docs/tickets/QUEUE.md` first (T-0934 waits for T-0911).
+- **Still to measure, on a quiet machine**: "Start game" to board (T-0924), bug report seconds (T-0922), frame times of HD tiles (T-0943).
 
 ## Decyzje
 - DeepSeek/Muse limit is out until about Monday midnight: `claude-agent/opus#medium` for builder, reviews, scribe, briefer, explore, rulings; `claude-agent/opus#high` for heavy/security tickets and designer.
 - `.opencode/opencode.json` is changed on purpose in main and eight worktrees: never commit it, no `git add -u`. When the limit is back the user runs `git checkout .opencode/opencode.json` in each. Never commit `scripts/ui_refactor_dev.mjs`.
-- One full test run at a time; workers test only changed files, `-n 2` / `--maxWorkers=2`. No new ticket before the director talk.
+- One full test run at a time. No new ticket before the director talk.
+- Lanes `backend-lane`, `notes-lane`, `anim-lane`, `ui-refactor`, `planets-lane` are merged; only those two local files are left in them. Merge `main` into a lane before a new ticket starts there.
+- The orchestrator's edit tool is refused for files in worktrees: ticket texts there are written by the worker, or in main after the merge.
 
 ## Otwarte pytania
 - PAX: Preservation price of two-trait planets; Judicial Abolishment with an empty agenda deck. Both wait for the user's ruling.
-- Whether the workers finished their last attempts after 18:20: nie wiem, check the worktrees.
+- May the browser get the bots' cards in a solo game with `--no-bots`? The orchestrator recommends yes; waits for the user.
 
 ## Pliki
-Main: `.opencode/opencode.json` (do not commit), `docs/handoff/ACTIVE.md` (this file, uncommitted). Ticket changes: `git status` in each worktree.
+Main, uncommitted: only `.opencode/opencode.json` (do not commit).
