@@ -1,0 +1,28 @@
+/* Promise card (T-0889): the promissory note's height, but a plain slip - dashed edge, no colour stub, no dog-ear. */
+.group { display: flex; flex-direction: column; gap: 4px; width: 100%; min-width: 0; margin-top: 6px; }
+.label { font-size: var(--text-data); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ds-ink-lo); }
+.row { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr)); gap: 6px 4px; margin: 0; padding: 0; list-style: none; }
+.row li { display: grid; gap: 2px; min-width: 0; }
+.card { justify-content: space-between; padding: 0 9px; border: 1px dashed var(--ds-h35); border-radius: 4px; background: var(--ds-ground-2); }
+.card:hover { border-color: var(--ds-ink-lo); }
+.card[data-s="kept"], .card[data-s="broken"] { opacity: 0.7; }
+.tag { flex: none; font-weight: 400; font-style: italic; color: var(--ds-ink-lo); }
+
+.details {
+  display: grid; gap: 8px; width: 300px; padding: 12px 14px; border: 1px dashed var(--ds-h35); border-radius: 8px;
+  background: var(--ds-ground); color: var(--ds-ink); font: 400 13px/1.4 var(--ds-font-text); outline: none;
+}
+.details p { margin: 0; }
+.who { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4em; }
+.details .text { color: var(--ds-ink-hi); font-size: 14px; overflow-wrap: anywhere; white-space: pre-wrap; }
+.actions { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.fields { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.ready { display: flex; flex-wrap: wrap; gap: 5px; }
+.note { margin: 0; font-size: 12px; line-height: 1.4; color: var(--ds-ink-lo); }
+.textarea {
+  width: 100%; box-sizing: border-box; min-height: 54px; resize: vertical; padding: 8px 10px; border: 1px solid var(--ds-h22);
+  border-radius: 6px; background: var(--ds-field); color: var(--ds-ink-hi); font: 400 14px/1.4 var(--ds-font-text);
+}
+.textarea::placeholder { color: var(--ds-ink-lo); }
+.textarea:focus-visible { outline: 2px solid var(--ds-accent); outline-offset: -1px; }

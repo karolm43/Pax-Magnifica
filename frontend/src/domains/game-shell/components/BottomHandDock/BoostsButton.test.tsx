@@ -1,7 +1,8 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlayerData } from "@/entities/data/types";
 import type { BoostsData } from "@/api/useBoosts";
+import { useAppStore } from "@/state/appStore";
 import { BoostsButton } from "./BoostsButton";
 
 const request = vi.fn(async () => {});
@@ -113,5 +114,33 @@ describe("BoostsButton (RULES.md 54.15)", () => {
     fireEvent.click(screen.getByRole("button", { name: /Boosts/ }));
     fireEvent.click(screen.getByRole("button", { name: "Withdraw" }));
     expect(withdraw).toHaveBeenCalledWith("p2", "of9");
+  });
+});
+
+describe("Ask for a boost in the portrait menu (T-0889)", () => {
+  beforeEach(() => {
+    useAppStore.setState({ playerTalk: null });
+    data = { available: [row, { ...row, id: "bo2", owner: "p3", name: "Viscount Unlenn" }], outgoing: [], owned: [], watch: null };
+  });
+  const panel = () => within(screen.getByRole("complementary", { name: "Available boosts" }));
+
+  it("opens the panel with that player's boosts only, and the rest is one click away", () => {
+    render(<BoostsButton player={me} />);
+    act(() => useAppStore.getState().talkTo("p3", "boost"));
+    expect(panel().getByText("Viscount Unlenn")).toBeInTheDocument();
+    expect(screen.getByRole("complementary", { name: "Available boosts" })).toHaveFocus();
+    expect(panel().queryByText("Captain Mendosa")).not.toBeInTheDocument();
+    fireEvent.click(panel().getByRole("button", { name: "Show everyone's" }));
+    expect(panel().getByText("Captain Mendosa")).toBeInTheDocument();
+  });
+
+  it("says so when that player has nothing, and the button then opens everything again", () => {
+    render(<BoostsButton player={me} />);
+    act(() => useAppStore.getState().talkTo("p4", "boost"));
+    expect(panel().getByText(/Nothing to ask for right now/)).toBeInTheDocument();
+    fireEvent.click(panel().getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^Boosts/ }));
+    expect(panel().getByText("Captain Mendosa")).toBeInTheDocument();
   });
 });

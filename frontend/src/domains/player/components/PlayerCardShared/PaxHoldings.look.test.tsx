@@ -4,11 +4,13 @@
  * plus a count - whose accessible name still says "<name>: N control token(s)".
  */
 import { cleanup, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PlayerData } from "@/entities/data/types";
 import { setVariantData } from "@/entities/lookup/variantData";
 import { PaxHoldings } from "./PaxHoldings";
 import { PAX_CONTENT_SET } from "@/entities/data/officialSources";
+
+vi.mock("@/domains/player/components/PromiseCard/PromiseCard", () => ({ PromiseCards: () => null }));
 
 const seat = (patch: Partial<PlayerData>) =>
   ({

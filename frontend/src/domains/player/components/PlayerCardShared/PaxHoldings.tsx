@@ -1,5 +1,6 @@
 import type { PlayerData } from "@/entities/data/types";
 import { getTableName } from "@/entities/game/playerUtils";
+import { PromiseCards } from "@/domains/player/components/PromiseCard/PromiseCard";
 import { PromissoryNote } from "@/domains/player/components/PromissoryNote";
 import { Relic } from "@/domains/player/components/Relic";
 import { PaxSeal } from "@/shared/ui/PaxCardMark";
@@ -22,7 +23,20 @@ function tokenHolders(tokens: string[]): { id: string; count: number }[] {
   return [...counts].map(([id, count]) => ({ id, count }));
 }
 
-export function PaxHoldings({
+/**
+ * What lies under the rack in the Player tab and the sidebar: promise cards (T-0889, any game) and PAX holdings.
+ * The promises are here and not in `ObjectivesRack`: the rack knows no player and is left out when it is empty.
+ */
+export function PaxHoldings({ player, players }: { player: PlayerData; players: PlayerData[] }) {
+  return (
+    <>
+      <PromiseCards playerId={player.discordId} />
+      <PaxBlock player={player} players={players} />
+    </>
+  );
+}
+
+function PaxBlock({
   player,
   players,
 }: {

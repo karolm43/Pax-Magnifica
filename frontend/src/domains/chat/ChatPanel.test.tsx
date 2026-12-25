@@ -12,6 +12,10 @@ vi.mock("@/api/useBoardEditor", () => ({
   useActivityFeed: () => ({ data: { players: {} } }),
   useChat: () => ({ data: messages }),
 }));
+vi.mock("@/api/useDeals", () => ({
+  useDealRecords: () => ({ promises: [], proposals: [], tables: [] }),
+  useDealActions: () => ({}),
+}));
 vi.mock("@/domains/network/useNetworkMe", () => ({
   useNetworkMe: () => ({ data: { network: true, player_id: "p1" } }),
 }));

@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { IconBolt, IconX } from "@tabler/icons-react";
 import { Button, NumberInput, Tooltip, buttonClass } from "@/ds";
 import type { PlayerData } from "@/entities/data/types";
 import { useBoostActions, useBoosts, type BoostRow, type OutgoingDeal } from "@/api/useBoosts";
 import { LeaderChip } from "@/domains/player/components/Leader/LeaderChip";
 import { PlayerTag } from "@/shared/ui/PlayerTag";
+import { useAppStore } from "@/state/appStore";
 import hud from "@/shared/ui/hudChrome.module.css";
 import holdStyles from "./HoldControls.module.css";
 import styles from "./BoostsButton.module.css";
@@ -121,13 +122,40 @@ export function BoostsButton({ player }: { player: PlayerData }) {
   const { data } = useBoosts(me);
   const actions = useBoostActions();
   const [open, setOpen] = useState(false);
+  // "Ask for a boost" in the portrait menu opens the panel with this player's boosts only (T-0889).
+  const [owner, setOwner] = useState<string | null>(null);
+  // The panel then takes the focus: the menu that had it is gone.
+  const panel = useRef<HTMLElement>(null);
+  const wantsFocus = useRef(false);
+  const talk = useAppStore((s) => s.playerTalk);
+  const endTalk = useAppStore((s) => s.endTalk);
+  useEffect(() => {
+    if (talk?.topic !== "boost") return;
+    setOwner(talk.partner);
+    setOpen(true);
+    wantsFocus.current = true;
+    endTalk();
+  }, [talk, endTalk]);
+  useEffect(() => {
+    if (!wantsFocus.current || !panel.current) return;
+    wantsFocus.current = false;
+    panel.current.focus();
+  });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const available = data?.available ?? [];
   const outgoing = data?.outgoing ?? [];
+  const rows = owner ? available.filter((row) => row.owner === owner) : available;
+  const requests = owner ? outgoing.filter((deal) => deal.owner === owner) : outgoing;
   if (!me) return null;
   // Always visible; greyed out while there is nothing to ask for and nothing open.
   const empty = available.length === 0 && outgoing.length === 0;
+  // Asked about one player, the panel also says that they have nothing now.
+  const shown = open && (!empty || owner !== null);
+  const close = () => {
+    setOpen(false);
+    setOwner(null);
+  };
 
   const run = (fn: () => Promise<void>) => {
     setBusy(true);
@@ -155,12 +183,13 @@ export function BoostsButton({ player }: { player: PlayerData }) {
           type="button"
           className={buttonClass("default", "sm", holdStyles.toolBtn)}
           data-tone="boost"
-          data-open={(open && !empty) || undefined}
-          aria-expanded={open && !empty}
+          data-open={shown || undefined}
+          aria-expanded={shown}
           aria-disabled={empty || undefined}
           aria-label={`Boosts: ${available.length} available`}
           onClick={() => {
-            if (!empty) setOpen((v) => !v);
+            if (shown) close();
+            else if (!empty) setOpen(true);
           }}
         >
           <IconBolt size={15} aria-hidden="true" />
@@ -169,15 +198,15 @@ export function BoostsButton({ player }: { player: PlayerData }) {
         </button>
       </Tooltip>
 
-      {open && !empty && (
-        <aside className={`${hud.plate} ${holdStyles.panel}`} aria-label="Available boosts">
+      {shown && (
+        <aside ref={panel} tabIndex={-1} className={`${hud.plate} ${holdStyles.panel}`} aria-label="Available boosts">
           <header className={holdStyles.head}>
             <b>Available boosts</b>
             <button
               type="button"
               className={holdStyles.close}
               aria-label="Close"
-              onClick={() => setOpen(false)}
+              onClick={close}
             >
               <IconX size={14} aria-hidden="true" />
             </button>
@@ -185,9 +214,18 @@ export function BoostsButton({ player }: { player: PlayerData }) {
           <p className={holdStyles.note}>
             Accepted = paid and used in the same moment. Declined or unanswered = nothing is paid.
           </p>
-          {outgoing.length > 0 && (
+          {owner && (
+            <p className={holdStyles.note}>
+              {rows.length + requests.length === 0 ? "Nothing to ask for right now: " : "Only from "}
+              <PlayerTag playerId={owner} size={14} />{" "}
+              {available.length > rows.length && (
+                <Button size="xs" variant="default" onClick={() => setOwner(null)}>Show everyone&apos;s</Button>
+              )}
+            </p>
+          )}
+          {requests.length > 0 && (
             <ul className={styles.list} aria-label="Your requests">
-              {outgoing.map((deal) => (
+              {requests.map((deal) => (
                 <li key={deal.offerId} className={styles.item}>
                   <span>
                     <b>{deal.name}</b> from <PlayerTag playerId={deal.owner} size={14} />
@@ -206,7 +244,7 @@ export function BoostsButton({ player }: { player: PlayerData }) {
             </ul>
           )}
           <ul className={styles.list} aria-label="Boosts you can ask for">
-            {available.map((row) => (
+            {rows.map((row) => (
               <BoostItem
                 key={row.id}
                 row={row}
