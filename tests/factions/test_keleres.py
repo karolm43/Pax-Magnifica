@@ -815,8 +815,9 @@ def test_xander_karta_czekajaca_na_sabotage(registry: StaticDataRegistry) -> Non
     assert done.players["p1"].commodities == 0 and _xander(done) == "exhausted"
 
 
-def test_xander_oferta_o_stalym_koszcie(registry: StaticDataRegistry) -> None:
-    """A fixed cost payable only with commodities is offered, with the toggle as its one answer."""
+def test_xander_munitions_nie_za_pozyczone_kommodity(registry: StaticDataRegistry) -> None:
+    """Munitions Reserves spends 2 trade goods as such (T-0916): lent commodities alone are
+    never offered; own trade goods pay it with no toggle."""
     state = _state(registry, other="letnev")
     state.players["p2"].commodities, state.players["p2"].trade_goods = 2, 0
     ctx = {"kind": "space", "attacker": "p1", "defender": "p2", "player": "p1", "position": EMPTY}
@@ -825,12 +826,10 @@ def test_xander_oferta_o_stalym_koszcie(registry: StaticDataRegistry) -> None:
     assert hook.condition is not None and hook.inputs is not None
     assert not hook.condition(state, "p2", ctx)  # not approved
     state = _use(state, registry, "p1", "leader", keleres.AGENT, {"target": "p2"})
+    assert not hook.condition(state, "p2", ctx)  # commodities are not trade goods as such
+    assert hook.inputs(state, registry, "p2", ctx) == []
+    state.players["p2"].trade_goods = 2  # own trade goods cover it: no toggle to ask
     assert hook.condition(state, "p2", ctx)
-    inputs = hook.inputs(state, registry, "p2", ctx)
-    assert [o["value"] for i in inputs for o in i["options"]] == [spend_scope.YES]
-    with pytest.raises(ValueError):
-        offer_inputs.validate_params(inputs, {})
-    state.players["p2"].trade_goods = 2  # trade goods cover it: nothing to ask
     assert hook.inputs(state, registry, "p2", ctx) == []
 
 
@@ -1575,3 +1574,19 @@ def test_iihq_tylko_przelom_nie_technologia(registry: StaticDataRegistry) -> Non
         gained = state.clone()
         breakthrough.unlock_breakthrough(gained, registry, "p1")
         assert gained.offboard_planets == {CV: "p1"}
+
+
+def test_suffi_an_unlock_not_offered_with_lent_commodities_only(
+    registry: StaticDataRegistry,
+) -> None:
+    """The unlock spends 1 trade good as such: lent commodities alone do not pass it."""
+    state = _state(registry)
+    state.players["p1"].trade_goods = 0
+    state.players["p1"].commodities = 2
+    work = _fire(state, GameEvent.COMPONENT_ACTION, Moment.AFTER, "p1", player="p1",
+                 component="messiah")
+    assert not _offers(work, "p1", "Suffi An: spend 1 trade good")
+    state.players["p1"].trade_goods = 1
+    work = _fire(state, GameEvent.COMPONENT_ACTION, Moment.AFTER, "p1", player="p1",
+                 component="messiah")
+    assert _offers(work, "p1", "Suffi An: spend 1 trade good")

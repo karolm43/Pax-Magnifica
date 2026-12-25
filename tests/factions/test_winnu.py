@@ -305,3 +305,20 @@ def test_imperator_i_gravity_drive_na_rozne_statki(registry: StaticDataRegistry)
     )
     assert again.imperator_used
     assert again.systems["000"].space_units["p1"] == {"carrier": 2}
+
+
+def test_lazax_gate_folding_pax_action_not_offered_when_unpayable(
+    registry: StaticDataRegistry,
+) -> None:
+    """The ACTION needs 6 influence to remove the Custodians token: without the funds its form
+    has no legal answer (not offered); with 6 trade goods it is offered."""
+    from src.core import offer_inputs
+
+    state = _state("sol")
+    state.players["p1"].technologies = ["lgf"]
+    inputs = winnu._lgf_action_inputs(state, registry, "p1")
+    assert offer_inputs.has_legal_answer(inputs) is False
+    state.players["p1"].trade_goods = 6
+    inputs = winnu._lgf_action_inputs(state, registry, "p1")
+    assert offer_inputs.has_legal_answer(inputs) is True
+    assert any(i.get("payment", {}).get("cost") == 6 for i in inputs)

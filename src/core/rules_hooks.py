@@ -1028,11 +1028,13 @@ def register_ability(
 
     def decorate(fn: EffectFn) -> EffectFn:
         if variant is not None:
-            _register_variant(_VARIANT_ABILITIES, variant, tech_id, fn)
+            _register_variant(
+                _VARIANT_ABILITIES, variant, tech_id, spend_forms.wrap_effect(fn)
+            )
             return fn
         if tech_id in _ABILITIES:
             raise ValueError(f"Ability already registered for {tech_id}.")
-        _ABILITIES[tech_id] = fn
+        _ABILITIES[tech_id] = spend_forms.wrap_effect(fn)
         _DATA_DRIVEN.add(f"technologies:{tech_id}")
         _registry_changed()
         return fn
@@ -1047,10 +1049,10 @@ def register_ability_inputs(
 
     def decorate(fn: InputsFn) -> InputsFn:
         if variant is not None:
-            _VARIANT_ABILITY_INPUTS[(variant, tech_id)] = fn
+            _VARIANT_ABILITY_INPUTS[(variant, tech_id)] = spend_forms.wrap_inputs(fn)
             _registry_changed()
             return fn
-        _ABILITY_INPUTS[tech_id] = fn
+        _ABILITY_INPUTS[tech_id] = spend_forms.wrap_inputs(fn)
         _registry_changed()
         return fn
 

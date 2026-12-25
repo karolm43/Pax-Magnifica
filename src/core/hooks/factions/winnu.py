@@ -496,6 +496,8 @@ def _lgf_action_inputs(
     if not custodians.on_board(state):
         return []
     cost = custodians.removal_cost(state, player_id)
+    if cost and not payment.can_pay(state, registry, player_id, "influence", cost):
+        return [oi.blocked_payment("influence", cost)]
     return payment.payment_inputs(
         state, registry, player_id, "influence", cost,
         hint="Remove the Custodians token to commit ground forces to Mecatol Rex.",
