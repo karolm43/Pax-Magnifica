@@ -408,6 +408,12 @@ def test_pax_x89_compensated_disarmament_offer_through_the_api(
         assert (form["kind"], form["min"], form["max"]) == ("multi", 3, 3)
         units = flow.state()["systems"][position]["planet_units"][planet][flow.other]
         assert units == {"infantry": 4, "mech": 1}  # "would be" destroyed only
+
+        def used() -> int:
+            notes = flow.state()["ability_notes"]
+            return sum(n["component"] == "agendas:disarmament" for n in notes)
+
+        assert used() == 0  # T-0926: the effect waits for the answer
         values = [option["value"] for option in form["options"]]
         flow.accept("half of the destroyed", {"survivors": values[:3]}, pid=flow.other)
 
@@ -416,6 +422,7 @@ def test_pax_x89_compensated_disarmament_offer_through_the_api(
         tgs = (4 - left.get("infantry", 0)) + 2 * (1 - left.get("mech", 0))
         assert flow.state()["players"][flow.other]["trade_goods"] == tgs
         assert "x89c4" in flow.state()["players"][flow.other]["exhausted_technologies"]
+        assert used() == 1  # it writes no note of its own: the generic one is not lost
     finally:
         flow.close()
 

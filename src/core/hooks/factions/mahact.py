@@ -452,10 +452,16 @@ def _own_infantry(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> b
     return ctx.get("player") == player_id and ctx.get("base_type") == _INFANTRY
 
 
-def _legionnaire_picks(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
-    """One decision per destroyed unit, resolved one after another (crimson-legionnaire 1)."""
+def _legionnaire_picks(
+    state: GameState, player_id: str, ctx: Mapping[str, Any], unit: str
+) -> None:
+    """One decision per destroyed unit, resolved one after another (crimson-legionnaire 1).
+
+    ``unit`` = the card that asks (I or II): the decision's note names the same one."""
     for _ in range(int(ctx.get("count") or 1)):
-        _fire(state, player_id, {"ability": CL_PICK, "target": player_id})
+        _fire(state, player_id, {
+            "ability": CL_PICK, "target": player_id, "component": f"units:{unit}",
+        })
 
 
 @on_event(
@@ -465,7 +471,7 @@ def _legionnaire_picks(state: GameState, player_id: str, ctx: Mapping[str, Any])
 def legionnaire_destroyed(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
     """Crimson Legionnaire I: After this unit is destroyed, gain 1 commodity or convert 1 of your
     commodities to a trade good."""
-    _legionnaire_picks(state, player_id, ctx)
+    _legionnaire_picks(state, player_id, ctx, INFANTRY)
 
 
 @on_event(
@@ -475,7 +481,7 @@ def legionnaire_destroyed(state: GameState, player_id: str, ctx: Mapping[str, An
 def legionnaire2_destroyed(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
     """Crimson Legionnaire II: After this unit is destroyed, gain 1 commodity or convert 1 of
     your commodities to a trade good. Then, place the unit on this card."""
-    _legionnaire_picks(state, player_id, ctx)
+    _legionnaire_picks(state, player_id, ctx, INFANTRY2)
     # The one pool of units on the infantry upgrade card in effect (RULES.md 62.24).
     state.players[player_id].infantry_ii_on_card += int(ctx.get("count") or 1)
 
@@ -505,7 +511,7 @@ def legionnaire_pick(state: GameState, player_id: str, ctx: Mapping[str, Any]) -
     else:
         economy.gain_commodities(state, player_id, 1)
         detail = "gains 1 commodity"
-    ability_notes.note(state, player_id, f"units:{INFANTRY}", detail)
+    ability_notes.note(state, player_id, str(ctx.get("component") or f"units:{INFANTRY}"), detail)
 
 
 def _home_planets(state: GameState, player_id: str) -> list[tuple[str, str]]:
@@ -603,7 +609,7 @@ def legionnaire2_commodity_pax(
         f"captures {count} Crimson Legionnaire II on the card",
         position=str(ctx.get("position") or "") or None,
     )
-    _legionnaire_picks(state, player_id, ctx)
+    _legionnaire_picks(state, player_id, ctx, INFANTRY2)
 
 
 on_event(

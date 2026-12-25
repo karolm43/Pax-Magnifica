@@ -271,6 +271,42 @@ def test_agent_tro_daje_piechote_aktywnemu(registry: StaticDataRegistry) -> None
     assert done.systems["102"].planet_units["industrex"]["p2"] == {"infantry": 2}
 
 
+def _tro_asked(registry: StaticDataRegistry) -> GameState:
+    """T'ro granted and exhausted; the active player still has to choose the planet."""
+    state = _state(sardakk_active=False)
+    state.systems["102"].planet_owners["industrex"] = "p2"
+    triggers.fire(state, GameEvent.TACTICAL_ACTION, Moment.END, subject="p2",
+                  ctx={"position": "102", "player": "p2"})
+    after = _accept(boosts.request(state, registry, "p2", "T'ro"), "p1")
+    assert after.ability_notes == []  # the decision waits: no note yet
+    return after
+
+
+@pytest.mark.parametrize("planet", ["industrex", "none"])
+def test_tro_without_a_note_of_its_own_is_noted_once_after_the_answer(
+    registry: StaticDataRegistry, planet: str
+) -> None:
+    """T-0926: the follow-up writes no note, so the shared rule pays the owed one - also when
+    nothing was placed (the agent is spent) and when the game was saved and loaded meanwhile."""
+    waiting = GameState.model_validate_json(_tro_asked(registry).model_dump_json())
+    done = _accept(waiting, "p2", {"planet": planet})
+    assert [(n["player"], n["component"], n["position"]) for n in done.ability_notes] == [
+        ("p1", "leaders:sardakkagent", "102")
+    ]
+
+
+def test_tro_is_noted_once_when_its_decision_lapses(registry: StaticDataRegistry) -> None:
+    """T-0926: the agent was exhausted, so the use is told although its rest lapsed."""
+    rules_hooks.bind_registry(registry)
+    waiting = _tro_asked(registry)
+    waiting.players["p1"].leader_states["sardakkagent"] = "purged"
+    triggers.drop_unanswerable_offers(waiting)
+    assert waiting.pending_offers == []
+    assert [(n["component"], bool(n.get("lapsed"))) for n in waiting.ability_notes] == [
+        ("leaders:sardakkagent", True), ("leaders:sardakkagent", False),
+    ]
+
+
 def test_agent_tro_bez_planety_aktywnego_brak_oferty(registry: StaticDataRegistry) -> None:
     state = _state(sardakk_active=False)
     ctx = {"position": "102", "player": "p2"}

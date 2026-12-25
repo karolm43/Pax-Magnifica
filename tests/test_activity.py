@@ -916,6 +916,43 @@ def test_reshuffled_discard_is_not_reported_as_taken() -> None:
     assert entry is None or not any(f.type == "action_card_taken" for f in entry.facts)
 
 
+def test_invasion_entry_names_both_explored_planets_cards_and_attachments() -> None:
+    """An invasion that explores after establishing control carries the public exploration
+    facts of every planet in that commit: planet and card for each, a kept fragment, an
+    attached card. Every player derives the same public entry."""
+    from src.core.game_state import InvasionState
+    from src.core.visibility import project_strict
+
+    before = _state()
+    after = before.clone()
+    after.invasion = InvasionState(position="101", attacker="p1")
+    first = _outcome(1, "crf1", planet="lodor", summary="Attached.")
+    second = {**_outcome(2, "aw1", planet="meer", summary="Gained 1 TG."), "position": "102"}
+    after.exploration_outcomes = [first, second]
+    after.exploration_outcome_seq = 2
+    after.players["p1"].relic_fragments = ["crf1"]
+    after.planet_attachments["lodor"] = ["artifact"]
+    entry = derive_activity("invasion:next", before, after)
+    assert entry is not None
+    assert (entry.action, entry.actor_id) == ("invasion.establish", "p1")
+    facts = [(f.type, f.value, f.planet, f.position, f.detail) for f in entry.facts]
+    assert [fact for fact in facts if fact[0] == "explore_card"] == [
+        ("explore_card", "crf1", "lodor", "101", "cultural"),
+        ("explore_card", "aw1", "meer", "102", "cultural"),
+    ]
+    assert [fact for fact in facts if fact[0] == "card_revealed"] == [
+        ("card_revealed", "crf1", "lodor", "101", "drawn"),
+        ("card_revealed", "aw1", "meer", "102", "drawn"),
+    ]
+    assert ("relic_fragment", "crf1", None, None, None) in facts
+    assert ("attached", "artifact", None, None, "lodor") in facts
+    watcher = derive_activity(
+        "invasion:next", project_strict(before, "p2"), project_strict(after, "p2")
+    )
+    assert watcher is not None
+    assert watcher.model_dump_json() == entry.model_dump_json()
+
+
 def test_revealed_exploration_card_is_listed() -> None:
     from src.core.game_state import ExplorationState, ExploreCurrent
 
@@ -930,6 +967,7 @@ def test_revealed_exploration_card_is_listed() -> None:
     assert entry is not None
     fact = next(f for f in entry.facts if f.type == "explore_card")
     assert (fact.value, fact.detail, fact.player_id) == ("cultural_card", "cultural", "p1")
+    assert (fact.planet, fact.position) == ("jord", "101")
 
 
 @ruling("R_exploration/notes/2")

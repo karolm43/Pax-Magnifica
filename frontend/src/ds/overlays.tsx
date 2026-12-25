@@ -484,6 +484,8 @@ export type PopoverProps = {
   width?: number | (string & {}) | "target";
   shadow?: SizeKey;
   zIndex?: number | string;
+  /** A card that only informs never takes the pointer from its anchor. */
+  passThrough?: boolean;
   closeOnClickOutside?: boolean;
   closeOnEscape?: boolean;
   withinPortal?: boolean;
@@ -586,6 +588,7 @@ function PopoverDropdown({ children, className, style, p, unstyled, ...props }: 
     shadow = "md",
     zIndex = "var(--z-smooth-popover, 4000)",
     radius: r,
+    passThrough,
   } = options;
   const syncAnchor = ctx?.syncAnchor;
   // Mounting a dropdown is what arms the anchor state (SmoothPopover stays dormant until then).
@@ -612,7 +615,25 @@ function PopoverDropdown({ children, className, style, p, unstyled, ...props }: 
       }}
     >
       <BasePopover.Portal container={getPortalRoot()}>
-        <BasePopover.Positioner anchor={anchorEl} side={side} align={align} sideOffset={offset} collisionPadding={8} style={{ zIndex }}>
+        {/*
+         * T-0926: absolute from the first render. Base UI starts the Positioner as `fixed` until
+         * its first measurement lands; Floating UI then sees `window` as the offsetParent and
+         * skips the root-zoom scale, so at any UI zoom other than 1 the popup lands off its
+         * anchor (at 1.083 an Ingress card covered its token). Our absolute override makes the
+         * first measurement use the zoomed portal root, for every popover.
+         */}
+        <BasePopover.Positioner
+          anchor={anchorEl}
+          side={side}
+          align={align}
+          sideOffset={offset}
+          collisionPadding={8}
+          style={{
+            zIndex,
+            position: "absolute",
+            ...(passThrough ? { pointerEvents: "none" } : null),
+          }}
+        >
           <BasePopover.Popup
             {...props}
             initialFocus={false}
@@ -622,6 +643,7 @@ function PopoverDropdown({ children, className, style, p, unstyled, ...props }: 
               padding: p !== undefined ? spacing(p) : undefined,
               boxShadow: unstyled ? undefined : `var(--ds-shadow-${shadow})`,
               borderRadius: r !== undefined ? radius(r) : undefined,
+              ...(passThrough ? { pointerEvents: "none" } : null),
               ...style,
             }}
           >
@@ -716,7 +738,7 @@ export function Tooltip({
     <BaseTooltip.Root {...rootProps}>
       <BaseTooltip.Trigger render={trigger} delay={openDelay} closeDelay={closeDelay} {...tapProps} />
       <BaseTooltip.Portal container={getPortalRoot()}>
-        <BaseTooltip.Positioner side={side} align={align} sideOffset={offset} collisionPadding={8} style={{ zIndex }}>
+        <BaseTooltip.Positioner side={side} align={align} sideOffset={offset} collisionPadding={8} style={{ zIndex, position: "absolute" }}>
           <BaseTooltip.Popup className={cx(classes.tooltip, multiline && classes.tooltipMulti, "overlay-tooltip", className)} style={{ width: w, maxWidth: maw }}>
             {withArrow ? <BaseTooltip.Arrow className={classes.popoverArrow} /> : null}
             {label}

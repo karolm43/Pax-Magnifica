@@ -263,7 +263,8 @@ def liberate(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
     if order == _LATER and (exploring or exploration.explorable(_registry(), planet, state)):
         active_effects.add_effect(
             state, LIBERATE_LATER, Duration.TURN, owner=player_id,
-            data={"planet": planet, "position": position, "silent": True},
+            data={"planet": planet, "position": position, "silent": True,
+                  triggers.NOTED_LATER: f"abilities:{LIBERATE}"},
         )
         return
     resolve_liberate(state, player_id, position, planet)

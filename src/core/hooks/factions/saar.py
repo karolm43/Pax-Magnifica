@@ -269,7 +269,8 @@ def _wait_for_exploration(state: GameState, key: str, player_id: str, ctx: Mappi
                           ) -> None:
     active_effects.add_effect(
         state, key, Duration.TACTICAL_ACTION, owner=player_id,
-        data={"planet": str(ctx.get("planet")), "position": str(ctx.get("position") or "")},
+        data={"planet": str(ctx.get("planet")), "position": str(ctx.get("position") or ""),
+              triggers.NOTED_LATER: key.removesuffix(":after_explore")},
     )
 
 
@@ -300,6 +301,7 @@ def scavenge_after_exploration(state: GameState, player_id: str, ctx: Mapping[st
     for effect in _later(state, SCAVENGE_LATER, player_id, ctx.get("planet")):
         active_effects.remove_effect(state, effect.id)
         economy.gain_trade_goods(state, player_id, 1, cause=f"abilities:{SCAVENGE}")
+        ability_notes.note(state, player_id, f"abilities:{SCAVENGE}")
 
 
 # ----------------------------------------------------------------------------- Nomadic

@@ -654,6 +654,8 @@ def test_sleeper_direct_hit_od_razu(registry: StaticDataRegistry) -> None:
     action_cards.run_reaction(state, registry, "p1", "dh1", {"ship": "dreadnought"}, {})
     assert "dreadnought" not in state.systems["000"].space_units.get("p2", {})
     assert state.systems["000"].space_units["p1"] == {"cruiser": 1, "dreadnought": 1}
+    # T-0926: one note for the ship placed at once; getting ready for the Direct Hit is no use.
+    assert [n["component"] for n in state.ability_notes] == ["leaders:mentakhero"]
     mentak._place_sleepers(state, "p1")  # koniec rundy: tylko niszczyciel
     assert state.systems["000"].space_units["p1"] == {
         "cruiser": 1, "dreadnought": 1, "destroyer": 1,

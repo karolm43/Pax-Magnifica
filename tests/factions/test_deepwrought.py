@@ -21,12 +21,14 @@ from src.core import (
     movement_paths,
     objective_progress,
     oceans,
+    offers,
     payment,
     research_offer,
     rules_hooks,
     technology,
     triggers,
 )
+from src.core.activity import derive_activity
 from src.core.game_events import GameEvent, Moment
 from src.core.game_state import (
     GameState,
@@ -163,6 +165,31 @@ def test_research_team_for_both_sides(registry: StaticDataRegistry) -> None:
     _own(state, ARENA, WELLON, "p2")
     _guest(state, ARENA, WELLON)  # already coexisting: not offered again
     assert not _offers(_commit(state, "p2", ARENA, WELLON), "p1", "Research Team")
+
+
+def test_starting_research_follow_up_leaves_one_note_per_research(
+    registry: StaticDataRegistry,
+) -> None:
+    """T-0926: the second starting-research decision notes only its own ability use, never
+    the offer label as a second sentence."""
+    state = _state()
+    triggers.fire(state, GameEvent.SETUP, Moment.DURING, subject="p1", ctx={"player": "p1"})
+    first = _offers(state, "p1", "starting research")[0]
+    once = triggers.accept_offer(state, "p1", first.id, {"technology": "nm"})
+    assert [n.get("component") for n in once.ability_notes] == ["abilities:researchteam"]
+    second = _offers(once, "p1", "starting research")[0]
+    inputs = offers.offer_view(once, registry, second)["inputs"]
+    tech = inputs[0]["options"][0]["value"]
+    done = triggers.accept_offer(once, "p1", second.id, {"technology": tech})
+    assert [n.get("component") for n in done.ability_notes] == [
+        "abilities:researchteam", "abilities:researchteam",
+    ]
+    entry = derive_activity(f"offer:accept:{second.id}", once, done)
+    assert entry is not None
+    used = [(f.player_id, f.value, f.detail) for f in entry.facts if f.type == "ability_used"]
+    assert len(used) == 1
+    assert used[0][:2] == ("p1", "abilities:researchteam")
+    assert used[0][2] and used[0][2].startswith("starts with ")
 
 
 @ruling("F_deepwrought/research-team/2", "F_deepwrought/research-team/3")

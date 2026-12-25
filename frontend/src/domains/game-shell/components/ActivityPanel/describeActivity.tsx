@@ -5,6 +5,7 @@ import type {
   ActivityKind,
   ActivityPlayer,
 } from "@/api/useBoardEditor";
+import type { ActivityFactType } from "@/entities/data/activity.gen";
 import { getExploration } from "@/entities/lookup/explorations";
 import {
   describeEffectScope,
@@ -46,15 +47,23 @@ export type ActivityContext = {
 
 export type DescribedFact = {
   key: string;
+  type: ActivityFactType;
   tone: "good" | "bad" | "info" | "card";
   text: ReactNode;
 };
+
+/** What ``describeFact`` returns before the caller stamps the fact type. */
+type RawDescribedFact = Omit<DescribedFact, "type">;
 
 export type Described = {
   /** Comma-separated rgb triplet (e.g. "239, 68, 68") used as `--ek`. */
   tone: string;
   headline: ReactNode;
   facts: DescribedFact[];
+  /** Keys of the facts the headline already says; the short Activity hides them. */
+  named: readonly string[];
+  /** The short Activity's lines: one line per explored planet (T-0926); `facts` keep every fact. */
+  short: DescribedFact[];
 };
 
 const KIND_TONE: Record<ActivityKind, string> = {
@@ -737,7 +746,7 @@ function explicitFactHeadline(fact: ActivityFact, a: Activity, ctx: ActivityCont
     }
     case "explore_card":
       return fact.value
-        ? withWho(<>revealed <Named kind="explore" id={fact.value} name={exploreCardName(fact.value)} />{fact.detail && <> ({prettifyId(fact.detail)})</>}</>)
+        ? withWho(<>revealed <Named kind="explore" id={fact.value} name={exploreCardName(fact.value)} />{revealPlace(fact, ctx)}{fact.detail && <> ({prettifyId(fact.detail)})</>}</>)
         : null;
     case "card_revealed":
       return fact.value
@@ -907,25 +916,31 @@ function explicitFactHeadline(fact: ActivityFact, a: Activity, ctx: ActivityCont
  * can phrase; failing that, the first fact that produced a feed line, reused
  * verbatim; failing that, the prettified first fact type. ``null`` only when the
  * entry carries no fact at all - the caller keeps "State updated" for that case.
+ * ``namedIndexes`` are the facts the headline already says.
  */
 function updateHeadline(
   a: Activity,
   ctx: ActivityContext,
   factLines: (ReactNode | null)[],
-): ReactNode | null {
+): { node: ReactNode; namedIndexes: number[] } | null {
   if (a.facts.length === 0) return null;
   for (let tier = 0; tier <= 3; tier += 1) {
-    for (const fact of a.facts) {
+    for (const [index, fact] of a.facts.entries()) {
       if (factTier(fact.type) !== tier) continue;
       const use = fact.type === "leader" && fact.detail === "exhausted" ? leaderUse(a, fact.value) : undefined;
       const headline = explicitFactHeadline(use ?? fact, a, ctx);
-      if (headline) return headline;
+      if (headline) {
+        const namedIndexes = [index];
+        const useIndex = use ? a.facts.indexOf(use) : -1;
+        if (useIndex >= 0 && useIndex !== index) namedIndexes.push(useIndex);
+        return { node: headline, namedIndexes };
+      }
     }
   }
-  for (const line of factLines) {
-    if (line) return line;
+  for (const [index, line] of factLines.entries()) {
+    if (line) return { node: line, namedIndexes: [index] };
   }
-  return <>{prettifyId(a.facts[0].type)}</>;
+  return { node: <>{prettifyId(a.facts[0].type)}</>, namedIndexes: [] };
 }
 
 /** The use behind an exhausted leader: "used Ssruu (as Captain Mendosa)" says more than "Ssruu is
@@ -952,10 +967,40 @@ function warnUnknownActivity(scope: "action" | "fact type", value: never): void 
   console.error(`Unknown activity ${scope}: ${String(value)}`);
 }
 
+/** The reveal an ``explore.resolve`` headline is about: its subject and result are the last outcome's. */
+function subjectReveal(a: Activity): ActivityFact | undefined {
+  return a.facts.filter((f) => f.type === "card_revealed" && f.value === a.subject).at(-1);
+}
+
+/** Does the exploration headline say this reveal? Not when the same card came up on another planet. */
+function headlineSaysReveal(fact: ActivityFact, a: Activity): boolean {
+  if ((fact.type !== "explore_card" && fact.type !== "card_revealed") || fact.value !== a.subject) return false;
+  const planet = a.action === "explore.draw" ? a.detail : subjectReveal(a)?.planet;
+  return !fact.planet || !planet || fact.planet === planet;
+}
+
+type HeadlineMark = (predicate: (fact: ActivityFact) => boolean) => void;
+
 function headlineFor(
   a: Activity,
   ctx: ActivityContext,
   factLines: (ReactNode | null)[] = [],
+): { node: ReactNode; namedIndexes: number[] } {
+  const named = new Set<number>();
+  const mark: HeadlineMark = (predicate) => {
+    a.facts.forEach((fact, index) => {
+      if (predicate(fact)) named.add(index);
+    });
+  };
+  const node = headlineNode(a, ctx, factLines, mark);
+  return { node, namedIndexes: [...named].sort((left, right) => left - right) };
+}
+
+function headlineNode(
+  a: Activity,
+  ctx: ActivityContext,
+  factLines: (ReactNode | null)[],
+  mark: HeadlineMark,
 ): ReactNode {
   const actor = name(ctx, a.actor_id);
   const target = name(ctx, a.target_id);
@@ -1023,6 +1068,7 @@ function headlineFor(
       // T-0333: the settled close of a reaction pause, grouped in one entry. The label is
       // the pause's own text (the entry's subject); pass facts of another label in the same
       // commit still render as their own grouped fact line below.
+      mark((f) => f.type === "reactions_passed" && (!a.subject || f.detail === a.subject));
       const group = a.facts.filter(
         (f) => f.type === "reactions_passed" && (!a.subject || f.detail === a.subject),
       );
@@ -1036,6 +1082,7 @@ function headlineFor(
     case "setup.home":
       return <>{actor} set up their home</>;
     case "strategy.pick":
+      mark((f) => f.type === "strategy_card_gained" && f.value === a.subject);
       return (
         <>
           {actor} chose {strategyCard(ctx, a.subject)}
@@ -1070,6 +1117,7 @@ function headlineFor(
     }
     case "tactical.activate": {
       // T-0274: when the entry carries the ships moved in, name them ("with 2 cruisers").
+      mark((f) => f.type === "moved");
       const fleet = unitList(a.facts, ["moved"]);
       return (
         <>
@@ -1079,6 +1127,7 @@ function headlineFor(
       );
     }
     case "tactical.move": {
+      mark((f) => f.type === "moved");
       const moved = a.facts.filter((f) => f.type === "moved");
       const total = moved.reduce((sum, f) => sum + (f.delta ?? 0), 0);
       const fleet = unitList(a.facts, ["moved"]);
@@ -1098,6 +1147,7 @@ function headlineFor(
     }
     case "tactical.produce": {
       // T-0274: what came out of the production, not just that it happened.
+      mark((f) => f.type === "units");
       const produced = unitList(a.facts, ["units"]);
       return (
         <>
@@ -1106,6 +1156,7 @@ function headlineFor(
       );
     }
     case "tactical.end": {
+      mark((f) => f.type === "tactical_finished");
       const finished = a.facts.find((f) => f.type === "tactical_finished");
       return (
         <>
@@ -1114,6 +1165,7 @@ function headlineFor(
       );
     }
     case "tactical.capture":
+      mark((f) => f.type === "planet_gained" && f.value === a.subject);
       return (
         <>
           {actor} took control of{" "}
@@ -1121,6 +1173,15 @@ function headlineFor(
         </>
       );
     case "tactical.component": {
+      mark((f) =>
+        (f.type === "ability_used" ||
+          f.type === "effect" ||
+          f.type === "action_card" ||
+          f.type === "queued_played") &&
+        !!f.value &&
+        !!a.subject &&
+        (f.value === a.subject || f.value.split(":").pop() === a.subject),
+      );
       // T-0274: name the component (from the fact that named it, or a public lookup).
       if (!a.subject || a.subject === "other") {
         return <>{actor} used a component</>;
@@ -1132,15 +1193,26 @@ function headlineFor(
         </>
       );
     }
-    case "component.use":
+    case "component.use": {
+      mark((f) =>
+        (f.type === "ability_used" ||
+          f.type === "effect" ||
+          f.type === "action_card" ||
+          f.type === "queued_played") &&
+        !!f.value &&
+        !!a.subject &&
+        (f.value === a.subject || f.value.split(":").pop() === a.subject),
+      );
       // Leader / faction ability / breakthrough / unit as a component play (RULES.md 61.3).
       return (
         <>
           {actor} used {component(a.subject ?? "", a.detail, a.via)}
         </>
       );
+    }
     case "promissory.play":
-      // Zagrana notka (jawna od chwili zagrania) — RULES.md 61.2.
+      mark((f) => f.type === "promissory_in_play" && f.value === a.subject);
+      // Zagrana notka (jawna od chwili zagrania) - RULES.md 61.2.
       return (
         <>
           {actor} played note{" "}
@@ -1148,6 +1220,10 @@ function headlineFor(
         </>
       );
     case "tech.exhaust": {
+      mark((f) =>
+        (f.type === "tech" || f.type === "tech_exhausted" || f.type === "tech_readied") &&
+        f.value === a.subject,
+      );
       // Host toggle: the fact names the affected player and whether it was exhausted or readied.
       const change = a.facts.find(
         (f) =>
@@ -1163,6 +1239,10 @@ function headlineFor(
       );
     }
     case "tech.research":
+      mark((f) =>
+        (f.type === "tech" || f.type === "tech_exhausted" || f.type === "tech_readied") &&
+        f.value === a.subject,
+      );
       // T-0274: a research the label did not name reads "researched Gravity Drive".
       return (
         <>
@@ -1170,6 +1250,10 @@ function headlineFor(
         </>
       );
     case "tech.gained":
+      mark((f) =>
+        (f.type === "tech" || f.type === "tech_exhausted" || f.type === "tech_readied") &&
+        f.value === a.subject,
+      );
       // T-0274 review: a technology from a relic / agenda / note is gained, never "researched".
       return (
         <>
@@ -1177,6 +1261,10 @@ function headlineFor(
         </>
       );
     case "tech.ability":
+      mark((f) =>
+        (f.type === "tech" || f.type === "tech_exhausted" || f.type === "tech_readied") &&
+        f.value === a.subject,
+      );
       // A technology's own ability used outside an action (Psychoarchaeology) - the card is public.
       return (
         <>
@@ -1184,6 +1272,7 @@ function headlineFor(
         </>
       );
     case "leader.state": {
+      mark((f) => f.type === "leader" && f.value === a.subject);
       // Host toggle: the leader fact names the affected player, not the active one.
       const change = a.facts.find(
         (f) => f.type === "leader" && (!a.subject || f.value === a.subject),
@@ -1208,6 +1297,7 @@ function headlineFor(
         </>
       );
     case "combat.end": {
+      mark((f) => f.type === "battle_result");
       const result = a.facts.find((f) => f.type === "battle_result");
       if (!a.subject) {
         // Wpis sprzed nazw bitew (bez miejsca i wyniku).
@@ -1285,6 +1375,7 @@ function headlineFor(
         </>
       );
     case "invasion.commit": {
+      mark((f) => f.type === "landed");
       const landed = a.facts.filter((f) => f.type === "landed");
       const total = landed.reduce((sum, f) => sum + (f.delta ?? 0), 0);
       const planets = [...new Set(landed.map((f) => f.detail).filter((p): p is string => !!p))];
@@ -1372,6 +1463,7 @@ function headlineFor(
         </>
       );
     case "objective.score":
+      mark((f) => f.type === "objective_scored" && f.value === a.subject);
       return (
         <>
           {actor} scored{" "}
@@ -1379,6 +1471,7 @@ function headlineFor(
         </>
       );
     case "agenda.reveal":
+      mark((f) => f.type === "agenda" && f.value === a.subject);
       return (
         <>
           {actor} revealed <Named kind="agenda" id={a.subject ?? ""} name={resolveAgendaName(a.subject ?? "")} />
@@ -1417,6 +1510,7 @@ function headlineFor(
     case "scoring.redistribute":
       return <>{actor} redistributed command tokens</>;
     case "explore.draw": {
+      mark((f) => headlineSaysReveal(f, a));
       // T-0274: the drawn card is the subject, the planet (or "frontier") the detail. A pending
       // Distant Suns pair names no card yet (the choice is the player's), and older entries keep
       // the planet in the subject with no detail.
@@ -1443,20 +1537,26 @@ function headlineFor(
         </>
       );
     }
-    case "explore.resolve":
-      // T-0274: what the card gave, straight from the engine's resolve log.
+    case "explore.resolve": {
+      mark((f) => headlineSaysReveal(f, a));
+      // T-0274: what the card gave, straight from the engine's resolve log. T-0926: the planet
+      // comes from the reveal fact of the same card, so also several planets in one commit name
+      // each planet and card.
+      const revealed = subjectReveal(a);
       return (
         <>
           {actor} resolved <Named kind="explore" id={a.subject ?? ""} name={exploreCardName(a.subject)} />
+          {revealed && revealPlace(revealed, ctx)}
           {a.detail && <> — {a.detail}</>}
         </>
       );
+    }
     case "godmode.edit":
       return <>Manual correction (God Mode)</>;
     case "update": {
       // An entry without its own label is headed by its main fact (T-0404);
       // "State updated" remains only for an entry that carries no fact at all.
-      return updateHeadline(a, ctx, factLines) ?? <>State updated</>;
+      return updateHeadline(a, ctx, factLines)?.node ?? <>State updated</>;
     }
     default: {
       const unknown: never = a.action;
@@ -1471,7 +1571,7 @@ function describeFact(
   index: number,
   a: Activity,
   ctx: ActivityContext,
-): DescribedFact | null {
+): RawDescribedFact | null {
   // Show whose fact it is only when it is not the actor's own (battle summary: always — both
   // sides' losses sit side by side).
   const own = fact.player_id === a.actor_id && a.action !== "combat.end";
@@ -1941,20 +2041,21 @@ function describeFact(
     }
     case "explore_card":
       // The draw's own headline already names the card (T-0274); other entries still list it.
-      if (a.action === "explore.draw" && fact.value === a.subject) return null;
+      if (a.action === "explore.draw" && headlineSaysReveal(fact, a)) return null;
       return {
         key,
         tone: "card",
         text: (
           <>
             {prefix}revealed <Named kind="explore" id={fact.value ?? ""} name={exploreCardName(fact.value)} />
+            {revealPlace(fact, ctx)}
             {fact.detail && <> ({prettifyId(fact.detail)})</>}
           </>
         ),
       };
     case "card_revealed":
       // On a draw the headline names the card; the banner still carries the reveal fact.
-      if (a.action === "explore.draw" && fact.value === a.subject) return null;
+      if (a.action === "explore.draw" && headlineSaysReveal(fact, a)) return null;
       return {
         key,
         tone: "card",
@@ -3006,21 +3107,153 @@ const HAND_NAME: Record<string, string> = {
   secret_objectives: "secret objectives",
 };
 
+type DescribedPair = { fact: ActivityFact; index: number; described: DescribedFact };
+
+/** One explored planet (or system): the card it drew and every fact about it. */
+type Explored = { card: string | null; place: string | null; pairs: DescribedPair[] };
+
+const isReveal = (fact: ActivityFact) => fact.type === "explore_card" || fact.type === "card_revealed";
+const revealedAt = (fact: ActivityFact) => fact.planet ?? fact.position ?? null;
+
+/**
+ * T-0926: the short Activity's lines. An exploration arrives as up to three facts for one
+ * card (``explore_card``, ``card_revealed``, and ``relic_fragment`` or ``attached``); one
+ * explored planet is one line: planet, card, and what became of it. Two planets -> two lines,
+ * also when both drew the same card. Every other fact stays its own sentence. ``facts`` (the
+ * full log) keeps every fact.
+ */
+function shortFacts(
+  a: Activity,
+  ctx: ActivityContext,
+  pairs: DescribedPair[],
+  named: ReadonlySet<string>,
+): DescribedFact[] {
+  const explored: Explored[] = [];
+  const exploredOf = new Map<number, Explored>();
+  const join = (one: Explored, pair: DescribedPair) => {
+    one.pairs.push(pair);
+    exploredOf.set(pair.index, one);
+  };
+  const open = (card: string | null, place: string | null) => {
+    const one: Explored = { card, place, pairs: [] };
+    explored.push(one);
+    return one;
+  };
+  const lacks = (one: Explored, type: ActivityFactType) => !one.pairs.some((pair) => pair.fact.type === type);
+
+  const reveals = pairs.filter(({ fact }) => isReveal(fact) && (fact.value || revealedAt(fact)));
+  for (const pair of reveals) {
+    const card = pair.fact.value ?? null;
+    const place = revealedAt(pair.fact);
+    if (place) join(explored.find((one) => one.card === card && one.place === place) ?? open(card, place), pair);
+  }
+  // Before T-0926 explore_card had no planet: it belongs to the next reveal of the same card.
+  for (const pair of reveals) {
+    if (revealedAt(pair.fact)) continue;
+    const card = pair.fact.value ?? null;
+    join(explored.find((one) => one.card === card && lacks(one, pair.fact.type)) ?? open(card, null), pair);
+  }
+  for (const pair of pairs) {
+    const { fact } = pair;
+    let one: Explored | undefined;
+    if (fact.type === "relic_fragment" || fact.type === "frontier_card") {
+      // These carry no planet. A kept card has left its deck, so the last draw is the kept one.
+      one = explored.filter((other) => other.card === fact.value && lacks(other, fact.type)).at(-1);
+    } else if (fact.type === "attached") {
+      const here = explored.filter((other) => fact.detail && other.place === fact.detail);
+      one =
+        here.find((other) => other.card === fact.value) ??
+        here.at(-1) ??
+        explored.find((other) => other.card === fact.value && !other.pairs.some((p) => p.fact.planet));
+    }
+    if (one) join(one, pair);
+  }
+
+  const done = new Set<Explored>();
+  const out: DescribedFact[] = [];
+  for (const pair of pairs) {
+    const one = exploredOf.get(pair.index);
+    if (!one) {
+      out.push(pair.described);
+    } else if (!done.has(one)) {
+      done.add(one);
+      const line = explorationLine(a, ctx, one, named);
+      if (line) out.push(line);
+    }
+  }
+  return out;
+}
+
+/** The line of one explored planet; ``null`` when the headline already says all of it. */
+function explorationLine(
+  a: Activity,
+  ctx: ActivityContext,
+  { card, pairs }: Explored,
+  named: ReadonlySet<string>,
+): DescribedFact | null {
+  const reveals = pairs.filter((pair) => isReveal(pair.fact));
+  // explore_card carries the deck (trait); an old one takes the place from its card_revealed.
+  const base = reveals.find((pair) => pair.fact.type === "explore_card") ?? reveals[0];
+  const placed = revealedAt(base.fact) ? base : reveals.find((pair) => revealedAt(pair.fact)) ?? base;
+  const parts: ReactNode[] = [];
+  // The headline may already say the card and its planet: then only the fate is news.
+  const showBase = !named.has(base.described.key) || !named.has(placed.described.key);
+  if (showBase) {
+    const { planet, position } = placed.fact;
+    const whole = placed === base ? null : describeFact({ ...base.fact, planet, position }, base.index, a, ctx);
+    parts.push(whole?.text ?? base.described.text);
+  }
+  for (const pair of pairs) {
+    const { fact, described } = pair;
+    if (isReveal(fact)) continue;
+    const fate = fact.value !== card
+      ? null
+      : fact.type === "relic_fragment" ? "kept fragment" : fact.type === "attached" ? "attached" : "kept";
+    if (!fate && named.has(described.key)) continue;
+    if (parts.length > 0) parts.push(fate && showBase ? " — " : " · ");
+    parts.push(fate ?? described.text);
+  }
+  if (parts.length === 0) return null;
+  return {
+    key: `short:${base.described.key}`,
+    type: base.fact.type,
+    tone: "card",
+    text: <>{parts}</>,
+  };
+}
+
 export function describeActivity(
   a: Activity,
   ctx: ActivityContext,
 ): Described {
   const tone = KIND_TONE[a.kind] ?? KIND_TONE.misc;
   const facts: DescribedFact[] = [];
+  const pairs: DescribedPair[] = [];
   const factLines: (ReactNode | null)[] = [];
+  const factKeys: (string | null)[] = [];
   a.facts.forEach((fact, index) => {
     const described = describeFact(fact, index, a, ctx);
     factLines.push(described?.text ?? null);
-    if (described) facts.push(described);
+    factKeys.push(described?.key ?? null);
+    if (described) {
+      const full = { ...described, type: fact.type };
+      facts.push(full);
+      pairs.push({ fact, index, described: full });
+    }
   });
-  return {
-    tone,
-    headline: headlineFor(a, ctx, factLines),
-    facts,
-  };
+  let headline: ReactNode;
+  let namedIndexes: number[];
+  if (a.action === "update") {
+    const picked = updateHeadline(a, ctx, factLines);
+    headline = picked?.node ?? <>State updated</>;
+    namedIndexes = picked?.namedIndexes ?? [];
+  } else {
+    const picked = headlineFor(a, ctx, factLines);
+    headline = picked.node;
+    namedIndexes = picked.namedIndexes;
+  }
+  const named = namedIndexes
+    .map((index) => factKeys[index])
+    .filter((key): key is string => key !== null);
+  return { tone, headline, facts, named, short: shortFacts(a, ctx, pairs, new Set(named)) };
 }

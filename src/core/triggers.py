@@ -26,7 +26,8 @@ Funkcje MUTUJĄ przekazany stan — wołający pracuje na klonie roboczym.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection, Iterator, Mapping
+import json
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
@@ -309,6 +310,201 @@ def _note_position(state: GameState, context: Mapping[str, Any]) -> str | None:
     return None
 
 
+# The note a parked effect still owes: it rides on whatever holds the rest of the effect - the
+# follow-up offer's ``ctx`` or the paused destruction's ``resume`` - and is settled there.
+OWED_NOTE = "__owed_note"
+# Events a component asks the rest of its own effect with (Edict's token, Mercer's planets).
+_FOLLOW_UPS = (GameEvent.FACTION_ABILITY_USED.value, GameEvent.COMPONENT_EXHAUSTED.value)
+# ``ActiveEffect.data`` key, its value = the component: this step only sets a marker for a later
+# hook of that component, and that hook notes the use (Liberate "after exploring") - so the marker
+# itself is no use yet.
+NOTED_LATER = "noted_later"
+# State fields that only say "a decision waits" - parking alone is not a use yet.
+_PARKING_FIELDS = frozenset({
+    "pending_offers", "pending_window", "pending_destruction", "effect_seq", "asks",
+    "ability_notes", "ability_note_seq",
+})
+
+
+def note_visible_use(
+    state: GameState,
+    pid: str,
+    component: str | None,
+    *,
+    before: str,
+    noted: int,
+    context: Mapping[str, Any] | None = None,
+    owed: dict[str, Any] | None = None,
+) -> None:
+    """The ONE rule for a visible ability use to leave an ``ability_used`` note (RULES.md 54.8).
+
+    Shared by ``_run_visible`` and accepted offers: nothing is noted when the hook left the
+    state unchanged (a ``"Do not use"`` answer, a lapsed offer), and no generic note is added
+    when the hook wrote its own richer note for this component during the call - whoever it
+    named (a decision's effect may belong to the decider, e.g. Deepgloom Scheming or a toll).
+
+    An effect that PARKS its rest (a paused destruction, a follow-up decision) may write its own
+    note only when it resumes, so the generic one is not written yet: it is owed, and settled
+    when the last parked piece is done (``_settle_use``). ``owed`` = the note the answered
+    follow-up offer carried.
+    """
+    after = state.model_dump_json()
+    if owed is None:
+        if not component or after == before:
+            return
+        owed = {
+            "seq": noted, "player": pid, "component": component,
+            "position": _note_position(state, context or {}), "real": False,
+        }
+        if not _may_wait(state, component):  # nearly every use: nothing to compare in detail
+            _settle_use(state, owed, changed=True)
+            return
+    old = json.loads(before)
+    marked = {e["id"] for e in old["active_effects"] if e["data"].get(NOTED_LATER)}
+    if any(
+        e.data.get(NOTED_LATER) == owed["component"] and e.id not in marked
+        for e in state.active_effects
+    ):
+        return
+    if after != before and not owed["real"]:
+        new = json.loads(after)
+        owed["real"] = any(
+            new[name] != old.get(name) for name in new if name not in _PARKING_FIELDS
+        )
+    _settle_use(
+        state, owed, changed=after != before,
+        known={offer["id"] for offer in old["pending_offers"]},
+        was_paused=old["pending_destruction"] is not None,
+    )
+
+
+def _may_wait(state: GameState, component: str) -> bool:
+    """Can a part of ``component``'s effect be waiting? Reads live objects only, so the hot path
+    never parses the state; what is NEW since the step began is checked after a yes."""
+    return (
+        state.pending_destruction is not None
+        or any(e.data.get(NOTED_LATER) == component for e in state.active_effects)
+        or any(_continues(offer, component) for offer in state.pending_offers)
+    )
+
+
+def _settle_use(
+    state: GameState,
+    owed: dict[str, Any],
+    *,
+    changed: bool,
+    known: Collection[str] | None = None,
+    was_paused: bool = True,
+) -> None:
+    """Writes the generic note of one use, or hands it on while the effect is parked (MUTATES).
+
+    ``changed`` = the step that just ran did something; ``owed["real"]`` = an earlier one did.
+    ``known`` = offers from before the step (``None`` = it could not ask anything new).
+    """
+    component = owed["component"]
+    if any(
+        int(entry.get("seq") or 0) > owed["seq"]
+        and entry.get("component") == component
+        and not entry.get("lapsed")
+        for entry in state.ability_notes
+    ):
+        # Decisions asked together: the use is noted now.
+        for offer in [*state.pending_offers, *state.declined_offers]:
+            if _same_use(offer.ctx.get(OWED_NOTE), owed):
+                del offer.ctx[OWED_NOTE]
+        return
+    holders = [
+        offer.ctx for offer in state.pending_offers
+        if _same_use(offer.ctx.get(OWED_NOTE), owed)
+        or (known is not None and offer.id not in known and _continues(offer, component))
+    ]
+    holders += [  # a declined offer may still come back (``_reopen_for_decliners``)
+        offer.ctx for offer in state.declined_offers
+        if _same_use(offer.ctx.get(OWED_NOTE), owed)
+    ]
+    paused = state.pending_destruction
+    if paused is not None and (
+        not was_paused or _same_use(paused.resume.get(OWED_NOTE), owed)
+    ):
+        # A pause that already owes another component's note belongs to a nested effect.
+        if paused.resume.get(OWED_NOTE, owed)["component"] == component:
+            holders.append(paused.resume)
+    for holder in holders:
+        holder.setdefault(OWED_NOTE, dict(owed))
+    if not holders and (changed or owed["real"]):
+        ability_notes.note(state, owed["player"], component, position=owed["position"])
+
+
+def _note_component(
+    component: str | None, event: str | None, asked: bool, owed: Mapping[str, Any] | None = None
+) -> str | None:
+    """The component a step may write the generic note for.
+
+    The mandatory rest of an effect (``asked``) never opens a use of its own: either it carries
+    the owed note, or whoever asked has told the use already (Deorbit Barrage's own note, the
+    entry of a played component).
+    """
+    return None if asked and event in _FOLLOW_UPS and owed is None else component
+
+
+def _same_use(held: Mapping[str, Any] | None, owed: Mapping[str, Any]) -> bool:
+    """Do both owe the note of one use? A nested effect may start at the same note number."""
+    return held is not None and all(
+        held[name] == owed[name] for name in ("seq", "component", "player")
+    )
+
+
+def _continues(offer: PendingOffer, component: str) -> bool:
+    """Is this new offer the rest of ``component``'s own effect (not another card's reaction)?"""
+    if offer.event not in _FOLLOW_UPS:
+        return False
+    key = offer_component(offer)
+    if key not in (None, component):
+        return False
+    ability = str(offer.ctx.get("ability") or "")
+    return (
+        key == component
+        or offer.ctx.get("component") == component
+        or ability == component
+        or ability.startswith(f"{component}:")
+    )
+
+
+def _settle_gone(state: GameState, gone: Iterable[PendingOffer]) -> None:
+    """These offers left the state for good, unanswered: settle the notes they owe (MUTATES).
+
+    EVERY place that removes an offer from ``pending_offers`` / ``declined_offers`` calls this
+    after the removal. The exceptions keep the debt: ``accept_offer`` (the answer settles it),
+    ``decline_offer`` and ``_reopen_for_decliners`` (the offer moves between the two lists) and
+    ``park_offers`` (the caller offers it again with ``restore_offers``)."""
+    for owed in [offer.ctx.pop(OWED_NOTE, None) for offer in gone]:
+        if owed is not None:
+            _settle_use(state, owed, changed=False)
+
+
+def _clear_declined(state: GameState) -> None:
+    """The window is over: its declined offers cannot come back any more (MUTATES)."""
+    gone, state.declined_offers = state.declined_offers, []
+    _settle_gone(state, gone)
+
+
+def _drop_offers_where(state: GameState, drop: Callable[[PendingOffer], bool]) -> None:
+    """Removes the matching pending and declined offers (MUTATES)."""
+    gone = [o for o in [*state.pending_offers, *state.declined_offers] if drop(o)]
+    state.pending_offers = [o for o in state.pending_offers if not drop(o)]
+    state.declined_offers = [o for o in state.declined_offers if not drop(o)]
+    _settle_gone(state, gone)
+
+
+def settle_resumed_use(before: GameState, after: GameState, owed: dict[str, Any] | None) -> None:
+    """A paused destruction and its continuation ran: settle the note it carried (MUTATES)."""
+    if owed is not None:
+        _settle_use(
+            after, owed, changed=True,
+            known={offer.id for offer in before.pending_offers}, was_paused=False,
+        )
+
+
 def _run_visible(state: GameState, pid: str, hook: Hook, context: dict[str, Any]) -> Any:
     """Uruchamia hook bez pytania gracza i zostawia ślad w feedzie, gdy coś zmienił (RULES.md 54.8).
 
@@ -319,25 +515,20 @@ def _run_visible(state: GameState, pid: str, hook: Hook, context: dict[str, Any]
 
     A hook may write a RICHER note of its own (the planet, a detail) - then the generic note would
     be a second line for one use. The generic note is therefore added only when the hook wrote no
-    note for this player and this component during its call (RULES.md 64.5).
+    note for this component - during its call or, when it parks, by the time it is finished
+    (RULES.md 64.5); see :func:`note_visible_use`.
     """
-    if hook.covers is None:
+    component = _note_component(hook.covers, context.get("event"), hook.decide)
+    if component is None:
         with _resolving(hook, pid), spend_forms.answer_scope(pid, context):
             return hook.fn(state, pid, context)
     before = state.model_dump_json()
     noted = state.ability_note_seq
     with _resolving(hook, pid), spend_forms.answer_scope(pid, context):
         outcome = hook.fn(state, pid, context)
-    if state.model_dump_json() != before:
-        own = any(
-            int(entry.get("seq") or 0) > noted
-            and entry.get("player") == pid
-            and entry.get("component") == hook.covers
-            and not entry.get("lapsed")  # a dropped mandatory offer is not this ability's note
-            for entry in state.ability_notes
-        )
-        if not own:
-            ability_notes.note(state, pid, hook.covers, position=_note_position(state, context))
+    note_visible_use(
+        state, pid, component, before=before, noted=noted, context=context
+    )
     return outcome
 
 
@@ -580,7 +771,7 @@ def _close_reaction_window(state: GameState, window: TimingWindow) -> None:
 
 def _open_reaction_window(state: GameState, window: TimingWindow) -> None:
     """Opens a new REACTION window (MUTATES); offers declined in an earlier one are gone."""
-    state.declined_offers = []
+    _clear_declined(state)
     timing.set_pending_window(state, window)
     _settle_queue(state)
 
@@ -710,6 +901,15 @@ def park_offers(state: GameState, offers: list[PendingOffer]) -> None:
     state.pending_offers = [o for o in state.pending_offers if o.id not in ids]
 
 
+def _still_offered(state: GameState, offer: PendingOffer) -> bool:
+    """Is the offer's hook still owned and does its condition still hold?"""
+    owner = offer.owner_id or offer.player_id
+    hook = rules_hooks.hook_by_id_or_seq(offer.hook_id, offer.hook_seq)
+    if hook is None or hook.source not in rules_hooks.owned_sources(state, owner):
+        return False
+    return hook.condition is None or bool(hook.condition(state, owner, offer.ctx))
+
+
 def restore_offers(
     state: GameState, offers: list[PendingOffer], event: GameEvent, moment: Moment
 ) -> None:
@@ -717,14 +917,10 @@ def restore_offers(
     still holds; opens a REACTION window for them in resolution order when nothing else is open
     (Assault Cannon stage, ``core/combat_start_offers``)."""
     kept: list[PendingOffer] = []
+    gone: list[PendingOffer] = []
     for offer in offers:
-        owner = offer.owner_id or offer.player_id
-        hook = rules_hooks.hook_by_id_or_seq(offer.hook_id, offer.hook_seq)
-        if hook is None or hook.source not in rules_hooks.owned_sources(state, owner):
-            continue
-        if hook.condition is not None and not hook.condition(state, owner, offer.ctx):
-            continue
-        kept.append(offer)
+        (kept if _still_offered(state, offer) else gone).append(offer)
+    _settle_gone(state, gone)
     if not kept:
         return
     state.pending_offers = [*state.pending_offers, *kept]
@@ -743,8 +939,7 @@ def drop_offers(state: GameState, event: GameEvent, moment: Moment) -> None:
     """Porzuca oferty jednego okna i jego okno REACTION (MUTUJE): okno przestało istnieć, np.
     Nullification Field kończy turę - nikt nie używa „after … activates a system” (F_xxcha)."""
     key = (event.value, moment.value)
-    state.pending_offers = [o for o in state.pending_offers if (o.event, o.moment) != key]
-    state.declined_offers = [o for o in state.declined_offers if (o.event, o.moment) != key]
+    _drop_offers_where(state, lambda o: (o.event, o.moment) == key)
     window = state.pending_window
     if (
         window is not None
@@ -779,8 +974,7 @@ def withdraw_component_offers(
     }
     if not ids:
         return 0
-    state.pending_offers = [o for o in state.pending_offers if o.id not in ids]
-    state.declined_offers = [o for o in state.declined_offers if o.id not in ids]
+    _drop_offers_where(state, lambda o: o.id in ids)
     window = state.pending_window
     if window is not None and window.window_type is WindowType.REACTION:
         current = window.current_responder
@@ -853,8 +1047,14 @@ def _mandatory_lapse_reason(
     return None if _offer_has_answer(state, registry, offer) else LAPSE_NO_ANSWER
 
 
-def _lapsed_component(offer: PendingOffer) -> str:
-    """Component key of a dropped offer - the Activity fact's ``value``."""
+def offer_component(offer: PendingOffer) -> str | None:
+    """Component key of an offer for a use note, or ``None`` when it names no component.
+
+    A deal (RULES.md 54.15) names its requested component's ``source``; an event hook names the
+    component it covers (or its source when the hook only decides a component's follow-up).
+    A hook without a component key writes no generic use note; a lapse still falls back to the
+    offer's label at its own call sites.
+    """
     terms = offer.ctx.get(cooperative.DEAL)
     if isinstance(terms, dict) and terms.get("source"):
         return str(terms["source"])
@@ -862,7 +1062,7 @@ def _lapsed_component(offer: PendingOffer) -> str:
         None if offer.hook_seq == cooperative.COMPONENT_HOOK
         else rules_hooks.hook_by_id_or_seq(offer.hook_id, offer.hook_seq)
     )
-    return (rules_hooks.hook_component_key(hook) if hook is not None else None) or offer.label
+    return rules_hooks.hook_component_key(hook) if hook is not None else None
 
 
 def drop_unanswerable_offers(state: GameState) -> None:
@@ -889,7 +1089,7 @@ def drop_unanswerable_offers(state: GameState) -> None:
     if registry is None or not state.pending_offers:
         return
     kept: list[PendingOffer] = []
-    dropped: list[str] = []
+    dropped: list[PendingOffer] = []
     for offer in state.pending_offers:
         reason = (
             _mandatory_lapse_reason(state, registry, offer)
@@ -899,12 +1099,15 @@ def drop_unanswerable_offers(state: GameState) -> None:
         if reason is None:
             kept.append(offer)
         else:
-            dropped.append(offer.player_id)
-            ability_notes.lapsed(state, offer.player_id, _lapsed_component(offer), reason)
+            dropped.append(offer)
+            ability_notes.lapsed(
+                state, offer.player_id, offer_component(offer) or offer.label, reason
+            )
     if not dropped:
         return
     state.pending_offers = kept
-    for player_id in dict.fromkeys(dropped):
+    _settle_gone(state, dropped)
+    for player_id in dict.fromkeys(offer.player_id for offer in dropped):
         _advance_window(state, player_id)
 
 
@@ -944,8 +1147,7 @@ def repeat_offer(state: GameState, player_id: str, covers: str, ctx: Mapping[str
 
 def drop_all_offers(state: GameState) -> None:
     """Porzuca wszystkie oczekujące oferty (tylko przeskok fazy w God-Mode, ``skip_flow``)."""
-    state.pending_offers = []
-    state.declined_offers = []
+    _drop_offers_where(state, lambda _o: True)
 
 
 def drop_player_offers(state: GameState, player_id: str) -> None:
@@ -955,8 +1157,7 @@ def drop_player_offers(state: GameState, player_id: str) -> None:
     still waits for a player who is no longer part of the game can never be answered. The
     player was active in their own combat - the queue must move on to the next responder.
     """
-    state.pending_offers = [o for o in state.pending_offers if o.player_id != player_id]
-    state.declined_offers = [o for o in state.declined_offers if o.player_id != player_id]
+    _drop_offers_where(state, lambda o: o.player_id == player_id)
     drop_player_windows(state, player_id)
 
 
@@ -1016,7 +1217,7 @@ def _settle_queue(state: GameState) -> None:
         window.cursor += 1
     if window.is_complete:
         _close_reaction_window(state, window)
-        state.declined_offers = []  # everybody declined in a row: the window is over (8.3)
+        _clear_declined(state)  # everybody declined in a row: the window is over (8.3)
         _maybe_complete_held_turn(state)
 
 
@@ -1086,13 +1287,17 @@ def set_aside_offer(state: GameState, player_id: str, offer_id: str) -> GameStat
     if window is None or window.current_responder == player_id:
         return decline_offer(state, player_id, offer_id)
     work = state.clone()
+    gone = [o for o in work.pending_offers if o.id == offer_id]
     work.pending_offers = [o for o in work.pending_offers if o.id != offer_id]
+    _settle_gone(work, gone)
     return work
 
 
 def take_offer(state: GameState, player_id: str, offer_id: str) -> PendingOffer:
     """Removes the player's offer (MUTATES) - checks as for an answer (deals, 54.15)."""
-    return _take_offer(state, player_id, offer_id)
+    offer = _take_offer(state, player_id, offer_id)
+    _settle_gone(state, [offer])
+    return offer
 
 
 def advance_window(state: GameState, player_id: str, *, resolved: bool = False) -> None:
@@ -1184,6 +1389,7 @@ def _drop_stale_offers(state: GameState, resolved: PendingOffer) -> None:
     """
     registry = rules_hooks.bound_registry()
     kept: list[PendingOffer] = []
+    gone: list[PendingOffer] = []
     for other in state.pending_offers:
         if (other.event, other.moment) != (resolved.event, resolved.moment):
             kept.append(other)
@@ -1196,16 +1402,21 @@ def _drop_stale_offers(state: GameState, resolved: PendingOffer) -> None:
             if reason is None:
                 kept.append(other)
             else:
-                ability_notes.lapsed(state, other.player_id, _lapsed_component(other), reason)
+                gone.append(other)
+                ability_notes.lapsed(
+                    state, other.player_id, offer_component(other) or other.label, reason
+                )
         else:
             hook = rules_hooks.hook_by_id_or_seq(other.hook_id, other.hook_seq)
             if (
                 hook is not None and hook.condition is not None
                 and not hook.condition(state, other.owner_id or other.player_id, other.ctx)
             ):
+                gone.append(other)
                 continue
             kept.append(other)
     state.pending_offers = kept
+    _settle_gone(state, gone)
 
 
 def accept_offer(
@@ -1236,9 +1447,13 @@ def accept_offer(
         # this keeps the raw core call safe.
         reason = _mandatory_lapse_reason(work, rules_hooks.bound_registry(), offer)
         if reason is not None:
-            ability_notes.lapsed(work, offer.player_id, _lapsed_component(offer), reason)
+            ability_notes.lapsed(
+                work, offer.player_id, offer_component(offer) or offer.label, reason
+            )
+            _settle_gone(work, [offer])
             _advance_window(work, player_id)
             return work
+    owed = offer.ctx.pop(OWED_NOTE, None)  # bookkeeping of the feed, never the hook's data
     hook = rules_hooks.hook_by_id_or_seq(offer.hook_id, offer.hook_seq)
     if hook is None or hook.source not in rules_hooks.owned_sources(work, owner):
         raise ValueError("The source of this ability is no longer in play.")
@@ -1250,8 +1465,14 @@ def accept_offer(
     )
     cleaned = offer_inputs.validate_params(inputs, dict(params or {}))
     context = {**offer.ctx, "decider": player_id, "params": cleaned, "accepted": True}
+    before = work.model_dump_json()
+    noted = work.ability_note_seq
     with _resolving(hook, owner), spend_forms.answer_scope(owner, context), _answering(player_id):
         hook.fn(work, owner, context)
+    component = _note_component(offer_component(offer), offer.event, offer.mandatory, owed)
+    note_visible_use(
+        work, owner, component, before=before, noted=noted, context=context, owed=owed
+    )
     _drop_stale_offers(work, offer)
     _reopen_for_decliners(work, offer, player_id)
     _advance_window(work, player_id, resolved=True)
@@ -1283,21 +1504,17 @@ def _reopen_for_decliners(state: GameState, resolved: PendingOffer, resolver: st
     key = (resolved.event, resolved.moment)
     revived: list[PendingOffer] = []
     kept: list[PendingOffer] = []
+    gone: list[PendingOffer] = []
     for offer in state.declined_offers:
         if offer.player_id == resolver or (offer.event, offer.moment) != key:
             kept.append(offer)
-            continue
-        owner = offer.owner_id or offer.player_id
-        hook = rules_hooks.hook_by_id_or_seq(offer.hook_id, offer.hook_seq)
-        if hook is None or hook.source not in rules_hooks.owned_sources(state, owner):
-            continue
-        if hook.condition is not None and not hook.condition(state, owner, offer.ctx):
-            continue
-        revived.append(offer)
+        else:
+            (revived if _still_offered(state, offer) else gone).append(offer)
     state.declined_offers = kept
+    state.pending_offers = [*state.pending_offers, *revived]
+    _settle_gone(state, gone)
     if not revived:
         return
-    state.pending_offers = [*state.pending_offers, *revived]
     order = resolution_order(state)
     start = order.index(resolver) + 1 if resolver in order else 0
     later = window.queue[window.cursor + 1:]
@@ -1315,8 +1532,11 @@ def decline_offer(state: GameState, player_id: str, offer_id: str) -> GameState:
         raise ValueError("This decision is mandatory - choose one of the options.")
     offer = _take_offer(work, player_id, offer_id)
     if _same_window(work, offer):
-        # It may come back if another player resolves an ability later (R_abilities notes/8.4).
+        # It may come back if another player resolves an ability later (R_abilities notes/8.4) -
+        # with the note it owes, settled when the window is over (``_clear_declined``).
         work.declined_offers = [*work.declined_offers, offer]
+    else:
+        _settle_gone(work, [offer])
     _advance_window(work, player_id)
     _maybe_complete_held_turn(work)  # parked-offer decline closing a held window (T-0863)
     return work

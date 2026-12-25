@@ -1175,7 +1175,8 @@ def fealty_uplink(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> N
     if (ctx.get("params") or {}).get("when") == _AFTER:
         effect = active_effects.add_effect(state, UPLINK_LATER, Duration.TACTICAL_ACTION,
                                            owner=player_id)
-        effect.data = {"planet": planet, "position": position}
+        effect.data = {"planet": planet, "position": position,
+                       triggers.NOTED_LATER: f"breakthroughs:{BREAKTHROUGH}"}
         return
     _place_uplink(state, player_id, planet, position)
 

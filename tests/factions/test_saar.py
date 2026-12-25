@@ -446,9 +446,11 @@ def test_scavenge_po_eksploracji_planety_niczyjej(registry: StaticDataRegistry) 
     _invasion(state, PLAIN)
     control.set_planet_control(state, PLAIN, VEFUTII, "p1", registry)
     assert state.players["p1"].trade_goods == 0  # najpierw eksploracja
+    assert state.ability_notes == []  # T-0926: nothing gained yet, so no use to tell
     triggers.fire(state, GameEvent.PLANET_EXPLORED, Moment.AFTER, subject="p1",
                   ctx={"player": "p1", "planet": VEFUTII})
     assert state.players["p1"].trade_goods == 1
+    assert [n["component"] for n in state.ability_notes] == ["abilities:scavenge"]
 
 
 @ruling("F_saar/scavenge/3")
@@ -879,6 +881,9 @@ def test_deorbit_barrage_saar_przypisuje_trafienia(registry: StaticDataRegistry)
     done = _accept(after, "p1", "Deorbit Barrage: assign hits", params)
     left = done.systems[RIVAL].planet_units[THIBAH]["p2"].get("infantry", 0)
     assert left == max(0, 3 - hits)
+    # T-0926: the play noted itself; assigning its hits is the same use, not a second one.
+    notes = [n["detail"] for n in done.ability_notes if n["component"] == "breakthroughs:saarbt"]
+    assert len(notes) == 1 and notes[0]
 
 
 @ruling("F_saar/deorbit-barrage/3")
