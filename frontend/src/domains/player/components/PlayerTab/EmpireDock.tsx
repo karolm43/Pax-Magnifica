@@ -1,8 +1,6 @@
 import { useState } from "react";
 import { ComponentCard } from "@/domains/cards/components/ComponentInfo";
 import { Named } from "@/domains/game-shell/components/ActivityPanel/Named";
-import { ArmyStats } from "@/domains/player/components/ArmyStats";
-import { usePlayerCardComputedData } from "@/domains/player/components/PlayerCardShared/usePlayerCardComputedData";
 import { SmoothPopover } from "@/shared/ui/SmoothPopover";
 import type { PlayerData } from "@/entities/data/types";
 import { useGameData } from "@/state/useGameContext";
@@ -10,6 +8,7 @@ import { useSettingsStore } from "@/state/appStore";
 import type { Tip, TipRef, TipTone } from "./commanderTips";
 import type { CompareRow } from "./empireCompare";
 import type { EmpireStats } from "./empireStats";
+import { ArmyPanel } from "./ArmyPanel";
 import { ShipyardPanel, VersusPanel } from "./EmpirePanel";
 import { TUTORIAL_TARGETS, tutorialTarget } from "@/domains/tutorial/targets";
 import styles from "./PlayerTab.module.css";
@@ -66,12 +65,15 @@ function TipRow({ tip, idMap }: { tip: Tip; idMap?: Record<number, string> }) {
 
 export function Advisor({
   player,
+  players,
   scouting,
   tips,
   empire,
   compare,
 }: {
   player: PlayerData;
+  /** Every seated player. */
+  players: PlayerData[];
   /** Viewing another player than my own seat. */
   scouting: boolean;
   tips: Tip[];
@@ -81,7 +83,6 @@ export function Advisor({
 }) {
   const gameData = useGameData();
   const showArmy = useSettingsStore((s) => s.settings.showPlayerAreaArmyStrength);
-  const { armyStats } = usePlayerCardComputedData(player);
   const sorted = [...tips].sort((a, b) => TONE_ORDER.indexOf(a.tone) - TONE_ORDER.indexOf(b.tone));
 
   return (
@@ -106,14 +107,7 @@ export function Advisor({
         {compare && compare.length > 0 && <VersusPanel rows={compare} shown={player} />}
         <div className={styles.column}>
           {empire && <ShipyardPanel player={player} stats={empire} />}
-          {showArmy && (
-            <section className={styles.panel} aria-label="Army strength">
-              <h3 className={styles.panelTitle}>Army strength</h3>
-              <div className={styles.army}>
-                <ArmyStats stats={armyStats} rank={gameData?.armyRankings?.[player.faction]} />
-              </div>
-            </section>
-          )}
+          {showArmy && <ArmyPanel player={player} players={players} rankings={gameData?.armyRankings} />}
         </div>
       </div>
     </section>

@@ -54,7 +54,7 @@ export function ObjectiveLedger({ objectives, playerData, breakdowns }: Props) {
     if (list.length === 0) return null;
     const open = list.filter((objective) => objective.revealed);
     return (
-      <div className={styles.section} data-stage={tone}>
+      <div className={styles.section} data-stage={tone} style={{ "--rows": list.length } as CSSProperties}>
         <Band title={title} note={note} seats={seats} points={from(open)} />
         {open.map((objective) => (
           <ObjectiveRow
@@ -103,7 +103,7 @@ export function ObjectiveLedger({ objectives, playerData, breakdowns }: Props) {
           <Band title="Secret objectives" note="1 point each" seats={seats} points={secrets} />
         </div>
         {others.length > 0 && (
-          <div className={styles.section}>
+          <div className={styles.section} style={{ "--rows": others.length } as CSSProperties}>
             <Band title="Other points" seats={seats} points={from(others)} />
             {others.map((objective) => (
               <OtherPointRow key={objective.key} objective={objective} seats={seats} />

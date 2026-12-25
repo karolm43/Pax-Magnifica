@@ -6,6 +6,7 @@ import { Unit } from "@/shared/ui/Unit";
 import type { PlayerData } from "@/entities/data/types";
 import type { CompareRow } from "./empireCompare";
 import type { BuildOption, EmpireStats } from "./empireStats";
+import { ordinal } from "../ordinal";
 import styles from "./PlayerTab.module.css";
 
 /*
@@ -27,11 +28,6 @@ const BLOCKED_COPY: Partial<Record<BuildOption["limitedBy"], string>> = {
   reinforcements: "none left",
   fleetPool: "fleet pool full",
 };
-
-function ordinal(n: number): string {
-  const tail = n % 100 >= 11 && n % 100 <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[n % 10] ?? "th";
-  return `${n}${tail}`;
-}
 
 /** Each measure: value with its share of the total, place, leader(s) and the total. */
 export function VersusPanel({ rows, shown }: { rows: CompareRow[]; shown: PlayerData }) {

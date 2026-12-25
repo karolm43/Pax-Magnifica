@@ -565,11 +565,15 @@ type AppStore = {
 /** Ruch z efektu przeciąganiem na mapie (``AppStore.effectMove``). */
 export type EffectMove = {
   faction: string;
-  /** ``"<pozycja>|<typ bazowy>"`` -> systemy, do których ten stos wolno przenieść. */
+  /** ``"<pozycja>|<typ bazowy>"`` (or ``"<position>|<zone>|<type>"`` for cargo) -> systems the
+   * stack may go to. */
   dests: Record<string, string[]>;
-  /** Upuszczenie stosów (``key`` -> ``count`` sztuk; grupa Ctrl = kilka naraz) na system ``to``. */
+  /** Dropping stacks (``key`` -> ``count`` units; a Ctrl group = several at once) on ``to``. */
   onDrop: (items: { key: string; count: number }[], to: string) => void;
-  /** Zaplanowane ruchy (linie na mapie). */
+  /** Adding (positive) / removing (negative) units of a stack directly, without a destination
+   * pick (Ahk Ravin's transport question; ``Infinity`` = all). */
+  onPick?: (key: string, delta: number) => void;
+  /** Planned moves (lines on the map). */
   lines: { from: string; to: string; count: number }[];
 };
 

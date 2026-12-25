@@ -60,20 +60,20 @@ export function filterPlayersWithAssignedFaction(playerData: PlayerData[]) {
   return playerData.filter(hasAssignedFaction);
 }
 
+/** What the place of an army is counted from: the hits it can take plus twice its average hits. */
+export function armyValue(player: PlayerData): number {
+  return (
+    (player.spaceArmyHealth ?? 0) +
+    (player.groundArmyHealth ?? 0) +
+    (player.spaceArmyCombat ?? 0) * 2 +
+    (player.groundArmyCombat ?? 0) * 2
+  );
+}
+
 export function calculateArmyRankings(
   playerData: PlayerData[],
 ): Record<string, number> {
-  const armyValues = playerData.map((player) => {
-    const totalValue =
-      (player.spaceArmyHealth ?? 0) +
-      (player.groundArmyHealth ?? 0) +
-      (player.spaceArmyCombat ?? 0) * 2 +
-      (player.groundArmyCombat ?? 0) * 2;
-    return {
-      faction: player.faction,
-      totalValue,
-    };
-  });
+  const armyValues = playerData.map((player) => ({ faction: player.faction, totalValue: armyValue(player) }));
 
   armyValues.sort((a, b) => b.totalValue - a.totalValue);
 

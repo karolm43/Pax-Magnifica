@@ -69,7 +69,10 @@ function HomePlanets({ faction }: { faction: string }) {
 function figureStyle(art: PortraitArt): CSSProperties {
   const tall = art.kind === "figure" && art.foot >= 0.05 ? 90 : 60;
   const seen = 1 - art.top - art.bottom;
+  const halfWidth = `min(${((tall / seen) * art.ratio * art.width) / 2}cqh, 37cqw)`;
   return {
+    // Clear of the unit boxes on its left (they end at the middle of the scene); a broad one leans into the open right side.
+    left: `clamp(75.5cqw, calc(51cqw + ${halfWidth}), 79cqw)`,
     height: `min(${tall / seen}cqh, ${74 / (art.width * art.ratio)}cqw)`,
     aspectRatio: art.ratio,
     transform: `translate(${-(art.left + art.width / 2) * 100}%, ${art.bottom * 100}%)`,

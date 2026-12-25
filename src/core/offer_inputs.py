@@ -344,6 +344,9 @@ def unit_moves(
     units: list[dict[str, Any]],
     destinations: list[str],
     hint: str = "",
+    *,
+    destination_names: Mapping[str, str] | None = None,
+    cargo_ships: list[dict[str, Any]] | None = None,
 ) -> Input:
     """Ruch jednostek z efektu (bohater, przełom, karta) jako PRZECIĄGANIE NA MAPIE.
 
@@ -354,7 +357,12 @@ def unit_moves(
     przeciąga jednostki na świecący system, linia trasy na mapie, −/+ w oknie (decyzja
     użytkownika 2026-11-18: ruch zawsze jak ruch, nigdy sloty „Destination N”).
     Jedna jednostka może trafić tylko do jednego celu - pilnuje tego efekt przy parsowaniu.
+
+    Optional ``destination_names`` names systems in labels (Ahk Ravin's transport question)
+    and ``cargo_ships`` attaches its per-ship sections (``item["cargo"]``); without them the
+    output stays exactly the plain ``unit_moves`` form.
     """
+    names = destination_names or {}
     options: list[dict[str, Any]] = []
     for unit in units:
         meta = dict(unit.get("meta") or {})
@@ -363,11 +371,14 @@ def unit_moves(
             if dest == source:
                 continue
             options.append(option(
-                f"{unit['value']}{MOVE_SEP}{dest}", f"{unit['label']} to {dest}",
+                f"{unit['value']}{MOVE_SEP}{dest}", f"{unit['label']} to {names.get(dest, dest)}",
                 meta={**meta, "move": {"unit": str(unit["value"]), "from": source, "to": dest}},
             ))
     hint = hint or "Click a glowing system, choose units, then click the destination (or drag)."
-    return multi(key, label, options, 0, len(units), hint)
+    item = multi(key, label, options, 0, len(units), hint)
+    if cargo_ships is not None:
+        item["cargo"] = {"ships": list(cargo_ships)}
+    return item
 
 
 def split_pair(value: str) -> tuple[str, str]:
