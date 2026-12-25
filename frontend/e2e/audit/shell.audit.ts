@@ -16,8 +16,8 @@
  * inspection) DOES fail it, as does taking no screenshot at all
  * (`test.afterAll`). The audit config seeds its isolated servers (backend :8100 /
  * frontend :5273, temporary saves dir) — the user's `saves/` is never touched, and the lobby
- * this file opens on the isolated backend is closed again by the next screen that needs one
- * (`closeLeftoverLobby`).
+ * this file opens on the isolated backend is reset by the next screen that needs one
+ * (`resetServer`).
  *
  * Run with `npm run e2e:shell`; the gallery over these shots is `gallery.mjs --dir
  * fuzz_reports/shell/shots`.
@@ -26,7 +26,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test as base, expect, type BrowserContext, type Page } from "@playwright/test";
-import { closeLeftoverLobby, watchErrors } from "../fixtures";
+import { resetServer, watchErrors } from "../fixtures";
 import {
   evaluateBannerWidths,
   evaluateCentred,
@@ -631,7 +631,7 @@ async function openLobbyBrowser(page: Page): Promise<void> {
 
 /** The lobby creator (T-0533): reached from Play before any lobby exists. */
 async function openLobbyCreator(page: Page): Promise<void> {
-  await closeLeftoverLobby(page);
+  await resetServer(page);
   await openLobbyBrowser(page);
   await page.getByRole("textbox", { name: "Your name" }).fill("Auditor");
   await page.getByRole("button", { name: "Create lobby" }).click();
@@ -641,7 +641,7 @@ async function openLobbyCreator(page: Page): Promise<void> {
 
 /** The lobby room with 4 seats, the last two taken by bots (host + 2 bots + 1 open seat). */
 async function openLobbyRoomFourSeats(page: Page): Promise<void> {
-  await closeLeftoverLobby(page);
+  await resetServer(page);
   await openLobbyBrowser(page);
   await page.getByRole("textbox", { name: "Your name" }).fill("Auditor");
   await page.getByRole("button", { name: "Create lobby" }).click();
@@ -667,12 +667,6 @@ async function openLobbyRoomFourSeats(page: Page): Promise<void> {
 
 /** The creator switched to Milty (T-0537 shots): Milty block + Generate draft. */
 async function openMiltyCreator(page: Page): Promise<void> {
-  // A leftover lobby draft (Random, from an earlier screen) makes the
-  // stateless preview generate refuse ("not a Milty lobby"); an open-reset
-  // plus close clears it (same trick as e2e/milty-draft.e2e.ts).
-  const reopened = await page.request.post("/bot/lobby/open", { data: { reset: true } });
-  expect(reopened.ok()).toBe(true);
-  await closeLeftoverLobby(page);
   await openLobbyCreator(page);
   await page.getByRole("textbox", { name: "Lobby name" }).fill("Shell audit milty");
   await page.getByRole("radio", { name: "Milty", exact: true }).click();

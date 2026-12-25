@@ -8,7 +8,7 @@
  * at least one position is picked by clicking the map.
  */
 import type { Page } from "@playwright/test";
-import { closeLeftoverLobby, expect, test, waitForTableCode } from "./fixtures";
+import { expect, resetServer, test, waitForTableCode } from "./fixtures";
 
 /** Board positions of each home's slice, in R44 slot order (44.5d). */
 const SLICE_POSITIONS: Record<string, string[]> = {
@@ -29,14 +29,7 @@ const BOARD_POSITIONS = [
 
 /** Creator flow to an accepted Milty lobby (bans on/off per scenario). */
 async function createMiltyLobby(page: Page, bans: boolean): Promise<void> {
-  await closeLeftoverLobby(page);
-  // A previous spec's started game leaves the seats' started-lock on, and the
-  // stateless Milty preview generate (which runs before any lobby open)
-  // refuses 409 while it is on. An open-reset lifts it; close again so the
-  // Play screen offers creating a lobby.
-  const reopened = await page.request.post("/bot/lobby/open", { data: { reset: true } });
-  expect(reopened.ok()).toBe(true);
-  await closeLeftoverLobby(page);
+  await resetServer(page);
   await page.goto("/");
   await page.getByRole("button", { name: "Play", exact: true }).click();
   await page.getByRole("textbox", { name: "Your name" }).fill("Host");
