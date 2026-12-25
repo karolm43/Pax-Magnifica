@@ -279,11 +279,30 @@ describe("phaseSweep", () => {
     expect(phaseSweep({ phase: "agenda", round: 9 }, { phase: "finished", round: 9 })).toBeNull();
   });
 
-  it("Neural Parasite (Obsidian) keeps its feed line but plays no signature moment (T-0131)", () => {
-    const e = entry([
-      fact({ type: "ability_used", player_id: "p1", value: "technologies:parasite-obs", position: "101" }),
-    ]);
-    expect(momentsForEntry(e, isHero)).toEqual([]);
+  it.each<Record<string, number>>([{}, { infantry: 1 }])("Parasite waits for the X-89 outcome and keeps the actual loss: %j", (lost) => {
+    const note = fact({ type: "ability_used", player_id: "p1", value: "technologies:parasite-obs", position: "101" });
+    expect(momentsForEntry(entry([note]), isHero)).toEqual([]);
+    const answer = { ...note, lost, planet: "meer", victim: "p2" };
+    expect(momentsForEntry(entry([note, answer]), isHero)).toMatchObject([{
+      boardMark: "parasite", positions: ["101"], planets: ["meer"], victim: "p2", lost,
+    }]);
+  });
+
+  it("uses only the chosen Nanomachines branch, gathering repairs in one run", () => {
+    const note = fact({ type: "ability_used", player_id: "p1", value: "technologies:nanomachines" });
+    expect(momentsForEntry(entry([note]), isHero)).toEqual([]);
+    expect(momentsForEntry(entry([{ ...note, detail: "places 1 PDS on Meer", position: "101" }]), isHero))
+      .toMatchObject([{ boardMark: "nanomachines", positions: ["101"], units: [{ units: { pds: 1 } }] }]);
+    const repair = fact({ type: "repaired", player_id: "p1", position: "101", value: "mech", detail: "meer", delta: 1 });
+    expect(momentsForEntry(entry([{ ...note, detail: "repairs 0 damaged unit(s)" }]), isHero)).toEqual([]);
+    expect(momentsForEntry(entry([{ ...note, detail: "repairs 3 damaged unit(s)" }, repair,
+      { ...repair, position: "205", value: "dreadnought", detail: "space", delta: 2 },
+      { ...repair, player_id: "p2", position: "202" }]), isHero)).toMatchObject([{
+      boardMark: "nanomachines", detail: "repair", positions: ["101", "205"],
+      units: [{ planet: "meer", units: { mech: 1 } }, { planet: null, units: { dreadnought: 2 } }],
+    }]);
+    expect(momentsForEntry(entry([{ ...note, detail: "discards 1 action card and draws 1" }]), isHero))
+      .toMatchObject([{ boardMark: "nanomachines", detail: "cards", units: [] }]);
   });
 });
 

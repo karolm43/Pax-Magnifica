@@ -37,6 +37,7 @@ export const SPOT = {
 
 /** What stands in the middle: the situation in which the component resolves. */
 export type FxScene = {
+  resolution?: "defense" | "swap" | "icon" | "parasite" | "seethe" | "nano";
   benediction?: boolean;
   avernus?: boolean;
   /** System in the middle (default: a two-planet system, one planet each). */
@@ -155,6 +156,31 @@ export function fxDocument(owner: string, scene: FxScene = {}): PlayerDataRespon
   }
   if (scene.avernus) {
     tileUnitData[SPOT.empty].space[owner] = [{ entityType: "token", entityId: "avernus", count: 1 }];
+  }
+  // The map under a board effect already shows the resolved move.
+  switch (scene.resolution) {
+    case "defense":
+      tileUnitData[SPOT.stage] = system(ids[SPOT.stage], {}, [
+        { owner, units: [unit("pd", 2)] }, { owner, units: [unit("mf", 2)] },
+      ]);
+      break;
+    case "swap":
+      tileUnitData[SPOT.home].space[owner] = [unit("dd", 1), unit("cv", 1)];
+      tileUnitData[SPOT.asteroids].space[owner] = [unit("dn", 1), unit("dd", 1)];
+      break;
+    case "icon":
+      tileUnitData[SPOT.mecatol].space[owner] = [unit("dn", 1), unit("dd", 2)];
+      tileUnitData[SPOT.mecatol].ccs = [owner];
+      break;
+    case "parasite":
+    case "seethe":
+      tileUnitData[SPOT.stage] = system(ids[SPOT.stage], {}, [
+        { owner, units: [unit("gf", 2)] },
+        { owner: rival, units: scene.resolution === "seethe" ? [] : [unit("gf", 1), unit("pd", 1)] },
+      ]);
+      break;
+    case "nano":
+      tileUnitData[SPOT.mecatol] = system(ids[SPOT.mecatol], {}, [{ owner, units: [unit("gf", 2), unit("pd", 1)] }]);
   }
   return {
     gameName: "dev-fx",

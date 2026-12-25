@@ -17,6 +17,20 @@ const tile = (planets: string[] = []): Tile =>
   }) as unknown as Tile;
 
 describe("Xxcha hero - a shell with growth rings (Xxekir Grom)", () => {
+  it("shows a proven battery, but not a guessed placement beside an older mech", () => {
+    const board = tile(["arinam", "meer"]);
+    const pds = { entityId: "pd", entityType: "unit" as const, count: 1 };
+    board.planets.arinam.unitsByFaction.xxcha = [pds];
+    board.planets.meer.unitsByFaction.xxcha = [pds, { ...pds, entityId: "mf" }];
+    const { container } = render(<svg>
+      <TileMarks mark="carapace" tile={board} index={0} planets={["arinam", "meer"]}
+        owner={{ faction: "xxcha", color: "green" }} heroUnits={{ arinam: 1, meer: 1 }} />
+    </svg>);
+    expect(container.querySelectorAll("[data-planet=arinam] [data-unit=pd]")).toHaveLength(1);
+    expect(container.querySelector("[data-planet=meer] [data-ring]")).not.toBeNull();
+    expect(container.querySelector("[data-planet=meer] [data-unit]")).toBeNull();
+  });
+
   const draw = (heroUnits?: Record<string, number>) =>
     render(
       <svg>

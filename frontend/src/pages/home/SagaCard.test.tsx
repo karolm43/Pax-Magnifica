@@ -108,6 +108,19 @@ describe("SagaCard", () => {
     expect(handlers.onAllSaves).not.toHaveBeenCalled();
   });
 
+  it("marks the target's ships with Crimson icons on the saga timeline", () => {
+    renderCard(readyResult({}, {
+      ...SAGA,
+      moments: (["sundered", "mirrorswap"] as const).map((boardMark, seq) => ({
+        kind: "signature", seq, player: ANN.id, boardMark, ability: `moment:${boardMark}`,
+        positions: [], planets: [], units: [], victim: null, lost: null,
+      })),
+    }));
+    const moments = screen.getByRole("list", { name: "Key moments" });
+    const icons = within(moments).getAllByRole("img", { hidden: true });
+    expect(icons.map(icon => icon.getAttribute("alt"))).toEqual(["crimson", "crimson"]);
+  });
+
   it("keeps the All saves entry point to the load window", () => {
     const handlers = renderCard(readyResult());
     fireEvent.click(screen.getByRole("button", { name: /All saves/ }));

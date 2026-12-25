@@ -74,7 +74,7 @@ describe("Last Bastion board effects (RULES.md 62.27)", () => {
     // The tokens are on the board from the feed entry itself (`UnitStack`, `GalvanizeBadge`).
   });
 
-  it("The Icon's rally keeps its feed line but plays no board moment (T-0131)", () => {
+  it("The Icon rallies just the produced fleet, in source to destination order", () => {
     const moments = momentsForEntry(
       entry([fact({
         type: "icon_rally", player_id: "p1", value: "101", detail: "103",
@@ -82,7 +82,10 @@ describe("Last Bastion board effects (RULES.md 62.27)", () => {
       })], "tactical"),
       isHero,
     );
-    expect(moments).toEqual([]);
+    expect(moments).toMatchObject([{
+      boardMark: "icon", positions: ["101", "103"], player: "p1",
+      units: [{ units: { cruiser: 1, destroyer: 2 } }],
+    }]);
   });
 
   it("God-Mode edits galvanize nothing on the board", () => {

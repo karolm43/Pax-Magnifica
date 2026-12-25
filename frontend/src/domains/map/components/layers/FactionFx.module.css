@@ -1,0 +1,328 @@
+/* One clock, including the gallery's short and scrubbed takes. All translations
+   are local to a tile or to a route between tile centres, in board coordinates. */
+.scene {
+  --ink-light: 230 252 255;
+  --ink-core: 3 5 17;
+  --ink-mid: 5 8 21;
+  --ink-edge: 5 6 21;
+  --glow: drop-shadow(0 0 2px rgb(var(--ink-light)));
+  --load: cubic-bezier(.52, 0, .19, 1);
+  --beat: calc(var(--fx-ms) / 100);
+}
+.breach { animation: tear var(--fx-ms) var(--load) both; }
+.scene:is([data-faction-fx="sundered"], [data-faction-fx="mirrorswap"], [data-faction-fx="subatomic"]) {
+  --rift-core: 255 246 207;
+  --rift-halo: 255 0 31;
+  --rift-filings: 242 43 75;
+  --rift-border: 252 40 76;
+  --rift-bleed: 218 0 25;
+  --rift-deep: 39 2 22;
+  --rift-lip: 253 36 72;
+  --rift-cut: 237 0 41;
+  --rift-ash: 255 37 66;
+  --rift-spark: 255 211 179;
+  --dock-body: 33 22 38;
+  --dock-rim: 186 131 147;
+  --dock-lamp: 255 108 101;
+  --dock-jet: 251 23 61;
+}
+.scene[data-faction-fx="icon"] {
+  --spire-wall: 22 28 43;
+  --spire-edge: 206 173 115;
+  --spire-ramp: 65 70 86;
+  --spire-stripe: 255 224 162;
+  --spire-pole: 255 249 219;
+  --spire-finial: 255 218 130;
+  --spire-iron: 225 230 233;
+  --spire-trim: 248 197 109;
+  --spire-fold: 139 153 169;
+  --spire-beacon: 255 223 145;
+}
+.scene:is([data-faction-fx="parasite"], [data-faction-fx="seethe"]) {
+  --veil-lid: 8 5 18;
+  --veil-edge: 150 84 221;
+  --veil-light: 180 144 255;
+  --veil-iris: 108 55 196;
+  --veil-slit: 9 0 20;
+  --veil-shadow: 6 2 14;
+  --veil-nerve: 185 132 255;
+  --veil-vein: 8 1 16;
+  --veil-tar: 7 2 14;
+  --veil-rim: 142 83 192;
+  --veil-blister: 9 3 24;
+  --veil-skin: 116 65 170;
+  --veil-glint: 215 161 255;
+  --veil-halo: 178 108 255;
+  --veil-thread: 196 148 255;
+}
+.scene[data-faction-fx="nanomachines"] {
+  --forge-base: 12 37 48;
+  --forge-rim: 131 185 188;
+  --forge-band: 191 255 250;
+  --forge-arm: 20 42 55;
+  --forge-edge: 195 214 213;
+  --forge-lamp: 121 248 221;
+  --forge-break: 255 117 77;
+  --forge-dust: 203 222 228;
+  --forge-spark: 106 255 218;
+  --forge-weld: 219 255 246;
+}
+.scene[data-faction-fx="visionaria"] {
+  --plate-core: 7 59 81;
+  --plate-edge: 171 255 243;
+  --plate-glint: 134 238 229;
+  --plate-base: 34 167 179;
+  --plate-etch: 139 255 246;
+  --plate-dot: 255 239 181;
+  --note-paper: 227 205 160;
+  --note-wax: 115 27 39;
+  --note-seal: 224 165 92;
+  --goods-side: 157 96 38;
+  --goods-rim: 255 224 139;
+  --goods-face: 255 222 124;
+  --sea-deep: 5 29 50;
+  --sea-edge: 54 158 169;
+  --sea-ripple: 100 222 206;
+  --archive-glass: 8 54 71;
+  --archive-rim: 92 255 239;
+  --archive-rib: 57 139 148;
+  --archive-edge: 159 231 210;
+  --archive-base: 16 37 53;
+  --archive-band: 223 194 132;
+}
+.hot { fill: rgb(var(--rift-core)); filter: drop-shadow(0 0 6px rgb(var(--rift-halo))); }
+.filings {
+  stroke: rgb(var(--rift-filings));
+  stroke-width: 1.8;
+  animation: slip calc(27 * var(--beat)) ease-in-out calc(var(--n) * var(--beat)) 3 alternate both;
+}
+@keyframes tear {
+  0%, 6% { scale: .04 .02; opacity: 0; }
+  23% { scale: 1 .09; opacity: 1; }
+  42%, 56% { scale: 1; opacity: 1; }
+  75% { scale: .95 .08; opacity: 1; }
+  90%, 100% { scale: .12 .02; opacity: 0; }
+}
+@keyframes slip {
+  from { translate: -20px; opacity: .14; }
+  to { translate: 17px; opacity: .95; }
+}
+.boundary {
+  stroke: rgb(var(--rift-border));
+  stroke-width: 4;
+  fill: none;
+  filter: drop-shadow(0 0 6px rgb(var(--rift-bleed)));
+  animation: edge var(--fx-ms) both;
+}
+@keyframes edge {
+  0%, 100% { opacity: 0; }
+  30%, 64% { opacity: .98; }
+}
+.intruder, .shredded {
+  animation: trespass var(--fx-ms) linear calc(var(--n) * 4 * var(--beat)) both;
+}
+.shredded { animation-name: rupture; }
+.print { opacity: .65; filter: brightness(1.7) sepia(1) saturate(6) hue-rotate(317deg); }
+.ash { animation: scatter var(--fx-ms) var(--load) calc(var(--n) * 4 * var(--beat)) both; }
+@keyframes trespass {
+  0% { translate: 0 126px; }
+  28% { translate: 0 47px; }
+  64%, 100% { translate: 0 -49px; }
+}
+@keyframes rupture {
+  0%, 33% { opacity: 0; }
+  42%, 56% { opacity: 1; }
+  74%, 100% { opacity: 0; }
+}
+@keyframes scatter {
+  0%, 34% { translate: 0 0; }
+  70%, 100% { translate: var(--x) var(--y); }
+}
+.launch { animation: extrude var(--fx-ms) var(--load) both; }
+@keyframes extrude {
+  0%, 23% { translate: 0 59px; }
+  63%, 100% { translate: 0 -62px; }
+}
+.launch path { animation: burn var(--fx-ms) both; }
+@keyframes burn {
+  0%, 55% { opacity: .85; }
+  72%, 100% { opacity: 0; }
+}
+
+.course {
+  stroke: rgb(var(--tone));
+  stroke-width: 3;
+  stroke-dasharray: 1;
+  fill: none;
+  animation: trace var(--fx-ms) ease-in-out both;
+}
+@keyframes trace {
+  0%, 18% { stroke-dashoffset: 1; }
+  53% { stroke-dashoffset: 0; }
+  81%, 100% { stroke-dashoffset: -1; }
+}
+.travel, .bank {
+  animation: transit var(--fx-ms) linear calc(var(--n) * var(--beat) * 3) both;
+}
+.bank { animation-name: banking; }
+.travel:has([data-ghost]) { opacity: .54; }
+.travel:has([data-ghost]) .bank { filter: brightness(1.5) sepia(1) saturate(7) hue-rotate(310deg); }
+@keyframes transit {
+  0%, 21% { translate: 0 0; }
+  30% { translate: calc(.08 * var(--x)) calc(.08 * var(--y)); }
+  45% { translate: calc(.5 * var(--x)) calc(.5 * var(--y)); }
+  60% { translate: calc(.92 * var(--x)) calc(.92 * var(--y)); }
+  69%, 100% { translate: var(--x) var(--y); }
+}
+@keyframes banking {
+  0%, 21%, 69%, 100% { translate: 0 0; }
+  30%, 60% { translate: calc(.3 * var(--bx)) calc(.3 * var(--by)); }
+  45% { translate: var(--bx) var(--by); }
+}
+[data-rally] .travel, [data-rally] .bank { animation-delay: calc((10 + var(--n) * 2) * var(--beat)); }
+.citadel { animation: spire var(--fx-ms) var(--load) both; }
+.standard { animation: gale var(--fx-ms) var(--load) both; }
+.beacon { animation: kindle var(--fx-ms) ease-in-out both; }
+@keyframes spire {
+  0% { translate: 0 64px; opacity: 0; }
+  26%, 100% { translate: 0 0; opacity: 1; }
+}
+@keyframes gale {
+  0%, 14% { opacity: 0; transform: scaleX(.05) skewY(29deg); }
+  30% { opacity: 1; transform: scaleX(.9) skewY(4deg); }
+  51%, 92% { transform: scaleX(1) skewY(-6deg); }
+  73% { transform: scaleX(.88) skewY(6deg); }
+}
+@keyframes kindle {
+  0%, 23%, 62%, 100% { opacity: 0; }
+  38% { opacity: .82; }
+}
+
+.veil { animation: watch var(--fx-ms) var(--load) both; }
+@keyframes watch {
+  0%, 7%, 88%, 100% { scale: 1 .01; opacity: 0; }
+  26%, 70% { scale: 1; opacity: 1; }
+}
+.nerve, .thread {
+  fill: none;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  animation: invade var(--fx-ms) var(--load) calc(var(--n) * 3 * var(--beat)) both;
+}
+@keyframes invade {
+  0%, 17% { stroke-dashoffset: 1; }
+  49%, 62% { stroke-dashoffset: 0; }
+  83%, 100% { stroke-dashoffset: 1; }
+}
+.host { animation: hollow var(--fx-ms) ease-in both; }
+@keyframes hollow {
+  0%, 44% { filter: none; }
+  52% { filter: brightness(.16) drop-shadow(0 0 4px rgb(var(--veil-halo))); }
+  57% { translate: 0 0; rotate: 0deg; scale: 1; opacity: 1; }
+  68%, 100% { translate: -15px 34px; rotate: -62deg; scale: .13 .52; opacity: 0; }
+}
+.thread { stroke: rgb(var(--veil-thread)); stroke-width: 2; animation-name: snare; }
+@keyframes snare {
+  0%, 12% { stroke-dashoffset: 1; }
+  31%, 42% { stroke-dashoffset: 0; }
+  56%, 100% { stroke-dashoffset: 1; }
+}
+.sink { animation: drown var(--fx-ms) ease-in calc(var(--n) * 4 * var(--beat)) both; }
+@keyframes drown {
+  0%, 29% { translate: 0 0; }
+  40%, 44% { translate: 0 -12px; }
+  58% { opacity: 1; scale: 1; }
+  68%, 100% { translate: 0 39px; scale: .64 .09; opacity: 0; }
+}
+.tar { animation: seep var(--fx-ms) ease both; }
+@keyframes seep {
+  0% { scale: .01; }
+  42%, 77% { scale: 1; }
+  100% { scale: .12; }
+}
+.blister { animation: pitch var(--fx-ms) var(--load) calc(var(--n) * 2 * var(--beat)) both; }
+@keyframes pitch {
+  0%, 24% { scale: 0; }
+  52% { scale: 1; translate: 0 -27px; }
+  62% { scale: 1.15; translate: 0 -22px; }
+  76%, 100% { scale: .01; translate: 0 -4px; }
+}
+
+.build { animation: build var(--fx-ms) linear both; }
+.discard { animation: discard var(--fx-ms) var(--load) both; }
+.draw { animation: draw var(--fx-ms) var(--load) both; }
+.fracture { animation: mend var(--fx-ms) linear both; }
+@keyframes discard {
+  0%, 12% { translate: 0 0; }
+  34% { opacity: 1; }
+  49%, 100% { translate: -114px 32px; rotate: -26deg; opacity: 0; }
+}
+@keyframes draw {
+  0%, 40% { translate: 114px -35px; rotate: 26deg; opacity: 0; }
+  58% { opacity: 1; }
+  82%, 100% { translate: 0 0; rotate: 0deg; }
+}
+@keyframes mend {
+  0%, 16% { clip-path: inset(0); }
+  67%, 100% { clip-path: inset(0 0 100%); }
+}
+.fabricator { animation: weld var(--fx-ms) linear both; }
+.grain { animation: knit calc(20 * var(--beat)) ease-in calc((4 + var(--n)) * var(--beat)) 3 both; }
+@keyframes build {
+  0%, 16% { translate: 0 128px; }
+  67%, 100% { translate: 0 0; }
+}
+@keyframes weld {
+  0%, 13% { opacity: 0; translate: 0 64px; }
+  19%, 60% { opacity: 1; }
+  67%, 100% { translate: 0 -64px; opacity: 0; }
+}
+@keyframes knit {
+  0% { translate: var(--x) var(--y); opacity: 0; }
+  41% { opacity: 1; }
+  100% { translate: 0 0; opacity: .84; }
+}
+.payment { animation: deposit var(--fx-ms) var(--load) both; }
+.sea { animation: swell var(--fx-ms) ease-out both; }
+.archive { animation: surface var(--fx-ms) var(--load) both; }
+.lift { animation: unseal var(--fx-ms) var(--load) both; }
+.copy { animation: share var(--fx-ms) var(--load) both; }
+@keyframes deposit {
+  0%, 11% { translate: var(--x) var(--y); }
+  29% { opacity: 1; }
+  36%, 100% { translate: 0 0; opacity: 0; }
+}
+@keyframes swell {
+  0%, 12% { scale: .01; }
+  54%, 100% { scale: 1; }
+}
+@keyframes surface {
+  0%, 23% { scale: 1 .01; opacity: 0; }
+  46%, 100% { scale: 1; opacity: 1; }
+}
+@keyframes unseal {
+  0%, 34% { translate: 0 0; scale: .48; opacity: 0; }
+  54%, 100% { translate: 0 -82px; scale: 1; opacity: 1; }
+}
+@keyframes share {
+  0%, 51% { translate: 0 -82px; opacity: 0; }
+  54% { translate: 0 -82px; opacity: 1; }
+  83%, 100% { translate: var(--x) var(--y); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scene[data-faction-fx] * { animation: none !important; }
+  .host, .sink, .intruder { opacity: .44; }
+  .host { transform: translateY(20px) rotate(63deg); }
+  .intruder { translate: 0 24px; }
+  .ash { translate: var(--x) var(--y); }
+  .launch { translate: 0 -62px; }
+  .travel { translate: var(--x) var(--y); }
+  .travel:has([data-ghost]), .print, .fabricator, .beacon { display: none; }
+  .discard { translate: -86px 20px; rotate: -25deg; opacity: .48; }
+  .draw { translate: 36px 0; }
+  .fracture { clip-path: inset(0 0 70%); }
+  .payment { translate: -92px 20px; }
+  .copy { translate: var(--x) var(--y); }
+  .lift { translate: 0 -82px; }
+}

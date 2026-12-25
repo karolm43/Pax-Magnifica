@@ -31,6 +31,7 @@ import type { FactionInfo } from "@/api/useNewGame";
 import { portraitCandidates } from "@/domains/setup/FactionBackdrop";
 import {
   PHASE_LABEL,
+  isCrimsonTargetMoment,
   keyMomentCaption,
   mainPhaseOf,
   type KeyMoment,
@@ -150,7 +151,7 @@ function momentBeat(moment: KeyMoment, byPlayerId: Map<string, SagaPlayer>): Mom
   });
 
   let image: string | null = null;
-  let factionId = owner?.factionId ?? null;
+  let factionId = isCrimsonTargetMoment(moment) ? "crimson" : owner?.factionId ?? null;
   switch (moment.kind) {
     case "hero":
       image = assetUrl(`/leaders/${moment.leaderId}.webp`);

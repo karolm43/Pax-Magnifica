@@ -31,6 +31,7 @@ export type FxTarget =
 
 /** Wygląd efektu w systemie docelowym (każdy bohater ma własny, pasujący do frakcji). */
 export type FxMark =
+  | EncoreMark
   | "memoria" | "memoriaII"
   | "avernus"
   | "terraces"
@@ -99,6 +100,51 @@ export type FxMark =
 
 /** `pod`: the landing of that pod of the Yin hero, heard only when so many really land. */
 export type HeroFxSound = { at: number; name: SoundName; pod?: number } & SoundOpts;
+
+// Resolved public events, not generic component-use notifications. Area order is significant.
+export type EncoreMark = "icon" | "mirrorswap" | "sundered" | "subatomic" | "parasite" | "seethe" | "nanomachines" | "visionaria";
+const gain = { self: true, kinds: ["gain"] } satisfies NonNullable<HeroFxRecipe["area"]>;
+export const ENCORE_BOARD_FX: Record<EncoreMark, HeroFxRecipe> = {
+  // The white iron standard above Ordinian's artillery dust (cardLore.ts, bastionbt).
+  icon: {
+    mark: "icon", area: gain, target: "token", tone: "255 216 135", dim: 0.57, ms: 4600,
+    sounds: [{ at: 520, name: "arriveHeavy", rate: 0.53 }, { at: 1770, name: "fleetEnter", rate: 0.67 }],
+  },
+  // Ravin's degraded copies, exiles between dimensions and the duranium beam
+  // (cardLore.ts: crimsonagent, sundered, subatomic). The same red seam cuts all three.
+  mirrorswap: {
+    mark: "mirrorswap", area: gain, target: "token", tone: "255 49 69", dim: 0.55, ms: 4200,
+    sounds: [{ at: 330, name: "retreat", rate: 0.55 }, { at: 2730, name: "arriveHeavy", rate: 0.65 }],
+  },
+  sundered: {
+    mark: "sundered", area: gain, target: "token", tone: "255 49 69", dim: 0.64, ms: 4100,
+    sounds: [{ at: 300, name: "fleetEnter", rate: 0.56 }, { at: 1940, name: "explosionHeavy", rate: 0.48 }],
+  },
+  subatomic: {
+    mark: "subatomic", area: gain, target: "home", tone: "255 49 69", dim: 0.52, ms: 3700,
+    sounds: [{ at: 210, name: "retreat", reverse: true, rate: 0.6 }, { at: 2120, name: "arriveHeavy", rate: 0.52 }],
+  },
+  // The watch officer's black veins (cardLore.ts, parasite-obs) and black tar
+  // (factionLore.ts, Obsidian); one victim vs the entire puppeted garrison.
+  parasite: {
+    mark: "parasite", area: gain, target: "planet", tone: "186 116 255", dim: 0.5, ms: 3600,
+    sounds: [{ at: 140, name: "warSunEnter", rate: 0.43 }, { at: 2060, name: "podLand", rate: 0.5 }],
+  },
+  seethe: {
+    mark: "seethe", area: gain, target: "planet", tone: "186 116 255", dim: 0.61, ms: 4500,
+    sounds: [{ at: 210, name: "sustain", rate: 0.45 }, { at: 2250, name: "explosionHeavy", rate: 0.43, gain: 0.5 }],
+  },
+  // Grey metal dust knits plating; the Kieros lift etched crystal plates out of Ikatena
+  // (cardLore.ts, nanomachines and deepwroughtbt).
+  nanomachines: {
+    mark: "nanomachines", area: gain, target: "home", tone: "153 243 234", dim: 0.52, ms: 3600,
+    sounds: [{ at: 150, name: "sustain", rate: 0.57 }, { at: 2200, name: "podLand", rate: 0.7 }],
+  },
+  visionaria: {
+    mark: "visionaria", area: gain, target: "home", tone: "90 234 255", dim: 0.6, ms: 5200,
+    sounds: [{ at: 100, name: "warSunEnter", rate: 0.4 }, { at: 2440, name: "sustain", rate: 0.67 }],
+  },
+};
 
 export type HeroFxRecipe = {
   /** Przyciemnienie całej planszy (0–1). */
@@ -737,8 +783,8 @@ export const HERO_BOARD_FX: Record<string, HeroFxRecipe> = {
   },
   // Multiverse Shift (Conservator Procyon, RULES.md 62.20; leaders/pok.json:963): the board sinks
   // into the void (heavy dim + drifting mist); in every planetless system the frontier token
-  // settles on a dark disc; where the Empyrean have ships a leathery wing folds slowly over the
-  // token and its edges dissolve as the token is read (explored). No eye: the Empyrean are
+  // settles on a dark disc; where the Empyrean have ships the wings fold over the token
+  // and reveal the explored system's star chart. No eye: the Empyrean are
   // faceless and the eye is the Obsidian's emblem (ANIMATIONS_LORE.md, T-0043). Sound: a deep
   // void hum, the wing's slow rush, a muffled landing, a fading low tone.
   empyreanhero: {
@@ -1159,6 +1205,12 @@ export function fxTargets(
   const pick = (test: (t: Tile) => boolean) => tiles.filter(test).map((t) => t.position);
   const has = (units: { entityId: string; count: number }[], ids: Set<string>) =>
     units.some((u) => ids.has(u.entityId) && u.count > 0);
+  // The payer's note gives their home, not the archive. Keep the two addresses distinct.
+  if (recipe.mark === "visionaria" && owner.areas?.length === 1) {
+    const [home] = fxTargets(recipe, tiles, { ...owner, areas: [] }, null);
+    const payer = owner.areas[0].position;
+    return home ? [home, payer] : [payer];
+  }
   if (recipe.area && owner.areas?.length) {
     const { self, kinds } = recipe.area;
     // The moment's own order wins (the first area is the main system: the chronometer's system,
@@ -1268,8 +1320,9 @@ export type HeroFxRun = {
   heroTechs?: number;
   /** The Blade's Orchestra: how many plot cards turned face up (`plot_revealed`); absent = none. */
   plots?: number;
-  /** Units a board moment destroyed (Sundered, RULES.md 64.5): carried for the next redraw; the
-   *  current map marks do not draw them yet. */
+  /** Resolved branch of a multi-choice effect, never rendered as text. */
+  detail?: string;
+  /** Units a board moment destroyed (Sundered, Neural Parasite). */
   lost?: Record<string, number> | null;
   /** Miejsca działania bohatera (fakty `area`). */
   areas?: HeroArea[];

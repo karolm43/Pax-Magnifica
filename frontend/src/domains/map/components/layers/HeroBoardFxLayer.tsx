@@ -18,6 +18,7 @@ import {
   type HeroFxRecipe,
 } from "@/domains/game-shell/components/KeyMoments/heroBoardFx";
 import { MarkDefs, TileMarks, flashPoint, heroPods } from "./HeroFxMarks";
+import { FactionFxMarks, isFactionMark } from "./FactionFxMarks";
 import { StellarConverterDefs, StellarConverterMark } from "./StellarConverterMark";
 import { CreussFxDefs, SingularityRiftMark, WormholePortalMark } from "./CreussFxMarks";
 import { EmpyreanFxDefs, VoidWingMark, VoidTetherMark } from "./EmpyreanFxMarks";
@@ -336,7 +337,7 @@ export function HeroBoardFxLayer({
   const flashAt = flashTile
     ? flashPoint(flashTile, run.planets)
     : { x: contentSize.width / 2, y: contentSize.height / 2 };
-  // Multiverse Shift: systems whose frontier token the eye explores (area "explore").
+  // Multiverse Shift: systems whose frontier token the wings explore (area "explore").
   const explored = new Set(
     (run.areas ?? []).filter((a) => a.kind === "explore").map((a) => a.position),
   );
@@ -469,6 +470,9 @@ export function HeroBoardFxLayer({
           <WormholePortalMark key={`closing-${tile.position}`} tile={tile} token={run.heroId} closing />
         ))}
         {targets.map((tile, index) =>
+          isFactionMark(recipe.mark) ? (
+            index === 0 && <FactionFxMarks key={tile.position} mark={recipe.mark} run={run} targets={targets} />
+          ) :
           recipe.mark === "rift" || recipe.mark === "tether" || recipe.mark === "benediction" || recipe.mark === "memoria" || recipe.mark === "memoriaII" || recipe.mark === "dive" || recipe.mark === "survival" || recipe.mark === "orchestra" ? null : recipe.mark === "signal" ? (
             <SignalMark key={tile.position} tile={tile} index={index} />
           ) : recipe.mark === "coil" ? (
