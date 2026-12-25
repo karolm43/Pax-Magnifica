@@ -183,6 +183,7 @@ export type KeyMoment =
    */
   | {
       kind: "signature";
+      hitShip?: string;
       seq: number;
       player: string;
       ability: string;
@@ -540,6 +541,7 @@ function signatureMoments(
     string,
     {
       player: string;
+      hitShip?: string;
       positions: string[];
       planets: string[];
       units: SignatureUnits[];
@@ -564,6 +566,9 @@ function signatureMoments(
     // `{}` is a fact too (nothing placed): only a missing field keeps the glyph's default.
     if (f.units) slot.units.push({ planet: f.planet ?? null, units: f.units });
     if (f.victim) slot.victim = f.victim;
+    if (f.value === "abilities:devotion") {
+      slot.hitShip = /^1 hit on ([a-z0-9_]+)$/.exec(f.detail ?? "")?.[1];
+    }
     // The units the effect destroyed or captured (Exotrireme II, Devour): one glyph, so the
     // counts of every note of this component in the entry are summed.
     if (f.lost) {
@@ -579,6 +584,7 @@ function signatureMoments(
     seq,
     player: slot.player,
     ability,
+    ...(slot.hitShip && { hitShip: slot.hitShip }),
     positions: slot.positions,
     planets: slot.planets,
     units: slot.units,

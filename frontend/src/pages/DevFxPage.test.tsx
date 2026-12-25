@@ -7,6 +7,7 @@ import { useHeroFx, fxTargets } from "@/domains/game-shell/components/KeyMoments
 import { SIGNATURE_FX } from "@/domains/game-shell/components/KeyMoments/signatureFx";
 import { HERO_BATTLE_FX } from "@/domains/game-shell/components/KeyMoments/heroBattleFx";
 import { useBattleSignatureFx } from "@/domains/battle/battleSignatureStore";
+import { WEAPONS } from "@/domains/battle/SignatureShot";
 import { DevFxPage } from "./DevFxPage";
 import { SPOT, fxBoard, fxDocument } from "./DevFxPage.board";
 import { FX_CATALOG } from "./DevFxPage.catalog";
@@ -58,8 +59,8 @@ describe("/dev/fx catalogue", () => {
     expect(tables.length).toBeGreaterThan(70);
     expect(tables.filter(([, recipe]) => !listed.has(recipe as never)).map(([key]) => key)).toEqual([]);
     // One entry per recipe, each with its own address.
-    expect(FX_CATALOG).toHaveLength(tables.length);
-    expect(new Set(FX_CATALOG.map((e) => e.id)).size).toBe(tables.length);
+    expect(FX_CATALOG).toHaveLength(tables.length + WEAPONS.length);
+    expect(new Set(FX_CATALOG.map((e) => e.id)).size).toBe(FX_CATALOG.length);
   });
 
   it("knows the component behind every signature and hero", () => {
@@ -84,6 +85,21 @@ describe("/dev/fx catalogue", () => {
 describe("DevFxPage", () => {
   beforeEach(() => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }));
   afterEach(() => vi.useRealTimers());
+
+  it("plays each firing range from its own button and leaves it for a board effect", () => {
+    const { container } = renderPage();
+    const list = within(screen.getByRole("navigation", { name: "Animations" }));
+    for (const weapon of WEAPONS) {
+      const { name } = FX_CATALOG.find((e) => e.id === `volley:${weapon}`)!;
+      fireEvent.click(list.getByRole("button", { name: `${name} volley · battle` }));
+      expect(container.querySelectorAll(`[data-weapon="${weapon}"]`)).toHaveLength(2);
+      expect(container.querySelectorAll("[data-weapon][data-hit]")).toHaveLength(1);
+      expect(useBattleSignatureFx.getState().run).toBeNull();
+    }
+    fireEvent.click(list.getByRole("button", { name: /^Terraform/ }));
+    expect(container.querySelector("[data-weapon]")).toBeNull();
+    expect(useHeroFx.getState().run?.recipe.mark).toBe("terraces");
+  });
 
   it("lists every entry and plays the clicked one on its surface", () => {
     renderPage();

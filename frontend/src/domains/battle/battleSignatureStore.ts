@@ -29,6 +29,8 @@ export const BATTLE_MARKS = [
   "raid",
   "splicer",
   "eidolon",
+  "gravleash",
+  "devotion",
   "indoctrinate",
   "edict",
   "watcher",
@@ -62,6 +64,8 @@ export type BattleFxRecipe = {
 /** One running in-battle signature. */
 export type BattleFxRun = {
   id: number;
+  /** Devotion hit target; never included among destroyed units. */
+  hitShip?: string;
   /** Component id from the `ability_used` note (for tests and reading the run). */
   component: string;
   recipe: BattleFxRecipe;

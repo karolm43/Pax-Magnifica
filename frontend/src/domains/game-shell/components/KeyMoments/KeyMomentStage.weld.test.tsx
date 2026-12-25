@@ -10,6 +10,7 @@ import { useBattleSignatureFx } from "@/domains/battle/battleSignatureStore";
 import { useDiceGate } from "@/domains/dice/diceGate";
 import { KeyMomentStage } from "./KeyMomentStage";
 import { SLEEPER_TAKEN } from "./keyMoments";
+import { useHeroFx } from "./heroBoardFx";
 
 /**
  * T-0172 rework: the Sleeper Cell placement note continues Ipswitch's scene - it must NOT replay
@@ -141,8 +142,42 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   act(() => useBattleSignatureFx.getState().stop());
   useDiceGate.getState().setScene(false);
+});
+
+describe("field signatures", () => {
+  it.each([
+    ["breakthroughs:letnevbt", "gravleash", true],
+    ["breakthroughs:muaatbt", "avernus", false],
+    ["promissory_notes:terraform", "terraces", false],
+    ["units:mahact_mech", "starlancer", false],
+    ["abilities:devotion", "devotion", true],
+    ["units:naaz_mech", "eidolon", true],
+  ] as const)("%s plays only on its public note, once per use, and releases the stage", (value, mark, battle) => {
+    vi.useFakeTimers();
+    if (!battle) gameRef.current = {};
+    const note = fact({
+      type: "ability_used", value, player_id: "p1", position: "000", victim: "p2",
+      ...(mark === "devotion" && { units: { cruiser: 1 }, detail: "1 hit on dreadnought" }),
+    });
+    const view = stageWith(entry(1, [{ ...note, value: `${value}_other` }]));
+    const run = () => battle ? useBattleSignatureFx.getState().run : useHeroFx.getState().run;
+    expect(run()).toBeNull();
+    for (const seq of [2, 3]) {
+      feedRef.current = { ...feedRef.current!, entries: [entry(seq, [note])], current_seq: seq };
+      view.rerender(<KeyMomentStage />);
+      expect(run()?.recipe.mark).toBe(mark);
+      if (mark === "devotion") {
+        expect(run()).toMatchObject({ hitShip: "dreadnought", units: { cruiser: 1 }, lost: null });
+      }
+      if (!battle) expect(useHeroFx.getState().run?.areas?.[0].position).toBe("000");
+      act(() => { vi.advanceTimersByTime(run()!.recipe.ms + 1); });
+      expect(run()).toBeNull();
+      expect(useDiceGate.getState().scene).toBe(false);
+    }
+  });
 });
 
 describe("Sleeper Cell weld (T-0172)", () => {

@@ -72,6 +72,40 @@ export function surfaceRecipe(
  * RULES.md 64.5 in both directions. Blocks F1a/F1b are in; F2-F5 add their factions here.
  */
 export const SIGNATURE_FX: Record<string, SignatureFx> = {
+  // cardLore.ts letnevbt: Farran brings the chosen prow into a moon's well.
+  "breakthroughs:letnevbt": {
+    tier: "B",
+    recipe: { battle: { anchor: "self" }, mark: "gravleash", tone: "255 98 68", ms: 1200 },
+  },
+  // cardLore.ts muaatbt: plasma condenses. Only the destination is public on a move.
+  "breakthroughs:muaatbt": {
+    tier: "A",
+    recipe: {
+      target: "token", mark: "avernus", tone: "255 143 58", ms: 3400, dim: 0.3,
+      area: { self: true, kinds: ["gain"] },
+    },
+  },
+  // cardLore.ts terraform: water breaks through terraces raised by Titan engines.
+  "promissory_notes:terraform": {
+    tier: "A",
+    recipe: {
+      target: "token", mark: "terraces", tone: "97 250 210", ms: 3200, dim: 0.25,
+      area: { self: true, kinds: ["gain"] },
+    },
+  },
+  // cardLore.ts mahact_mech: the staff revokes the activator's command.
+  "units:mahact_mech": {
+    tier: "A",
+    recipe: {
+      target: "token", mark: "starlancer", tone: "255 189 80", ms: 2400, dim: 0.2,
+      area: { self: true, kinds: ["gain"] },
+    },
+  },
+  // Yin Devotion: the chosen hull rams a rival. A hit does not imply a kill.
+  "abilities:devotion": {
+    tier: "B",
+    recipe: { battle: { anchor: "foe" }, mark: "devotion", tone: "255 200 94", ms: 1200 },
+  },
   // Muaat - Star Forge (ACTION: 2 fighters or 1 destroyer in a system with a war sun). The war
   // sun's core swells white-hot, a molten ring spins out, and ember trails carry the forged ships
   // (real sprites) away from it.

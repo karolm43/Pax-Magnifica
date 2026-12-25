@@ -1072,7 +1072,7 @@ export function Mark({
             name={mark}
             surface="map"
             owner={signatureOwner(owner, units)}
-            rival={victimOwner(victim) ?? rivalOwner(players, rivalOn(tile, planet, owner))}
+            rival={victimOwner(victim) ?? (mark === "starlancer" ? signatureOwner(owner, undefined) : rivalOwner(players, rivalOn(tile, planet, owner)))}
             scale={glyphScale(marks)}
           />
         ) : Draw ? (

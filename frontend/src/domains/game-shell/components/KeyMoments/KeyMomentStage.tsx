@@ -948,6 +948,7 @@ export function KeyMomentStage() {
         faction: owner?.faction ?? null,
         color: owner?.color ?? null,
         units: current.kind === "signature" ? mergedUnits(current.units) : null,
+        hitShip: current.kind === "signature" ? current.hitShip : undefined,
         lost:
           current.kind === "signature" || current.kind === "hero" ? (current.lost ?? null) : null,
         victim: victim

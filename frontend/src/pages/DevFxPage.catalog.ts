@@ -28,6 +28,8 @@ import {
   type SignatureTier,
 } from "@/domains/game-shell/components/KeyMoments/signatureFx";
 import { getAbility } from "@/entities/lookup/abilities";
+import { getPromissoryNoteData } from "@/entities/lookup/promissoryNotes";
+import { WEAPONS, type Weapon } from "@/domains/battle/SignatureShot";
 import { getBreakthroughData } from "@/entities/lookup/breakthroughs";
 import { getLeaderById } from "@/entities/lookup/leaders";
 import { getPlanetsByTileId } from "@/entities/lookup/planets";
@@ -37,7 +39,7 @@ import { getUnitData } from "@/entities/lookup/units";
 import { wormholeTokenName } from "@/entities/lookup/wormholeTokens";
 import { RIVAL_COLOR, SPOT, homeSystemOf, type FxScene } from "./DevFxPage.board";
 
-export type FxKind = "signature" | "hero" | "token" | "moment" | "relic";
+export type FxKind = "signature" | "hero" | "token" | "moment" | "relic" | "volley";
 
 export type FxEntry = {
   /** `<kind>:<key of the recipe table>` - the `?fx=` value. */
@@ -48,7 +50,7 @@ export type FxEntry = {
   text: string;
   faction: string;
   tier: SignatureTier | null;
-  recipe: SignatureRecipe;
+  recipe: SignatureRecipe | { weapon: Weapon; mark: Weapon; ms: number };
   surface: "map" | "battle";
   scene: FxScene;
   /** What the stage passes to `useHeroFx.play` besides the recipe and the owner. */
@@ -67,6 +69,7 @@ export type FxEntry = {
     | "plots"
   > & {
     units?: SignatureUnits[];
+    hitShip?: string;
     /** Units an in-battle signature destroyed or captured (Exotrireme II, Devour). */
     lost?: Record<string, number>;
   };
@@ -95,6 +98,8 @@ export function componentOf(id: string): Component {
     found = { name: u?.name, faction: u?.faction, text: u?.ability };
   } else if (type === "breakthroughs") {
     found = getBreakthroughData(key) ?? {};
+  } else if (type === "promissory_notes") {
+    found = getPromissoryNoteData(key, {})?.noteData ?? {};
   } else if (type === "leaders") {
     const l = getLeaderById(key);
     found = { name: l?.name, faction: l?.faction, text: join(l?.abilityWindow, l?.abilityText) };
@@ -108,6 +113,7 @@ export function componentOf(id: string): Component {
 }
 
 type Placement = {
+  hitShip?: string;
   scene?: FxScene;
   areas?: HeroArea[];
   planets?: string[];
@@ -134,6 +140,15 @@ const at = (kind: HeroArea["kind"], ...positions: string[]): HeroArea[] =>
 
 /** Signatures that do not resolve in a mixed two-planet system, and the planets they are about. */
 const SIGNATURE_PLACE: Record<string, Placement> = {
+  "breakthroughs:letnevbt": { units: [{ planet: null, units: { dreadnought: 1 } }] },
+  "breakthroughs:muaatbt": { areas: at("gain", SPOT.empty) },
+  "promissory_notes:terraform": { planets: ["arinam"] },
+  "units:mahact_mech": { victim: { faction: "sol", color: RIVAL_COLOR } },
+  "abilities:devotion": {
+    units: [{ planet: null, units: { cruiser: 1 } }],
+    victim: { faction: "sol", color: RIVAL_COLOR },
+    hitShip: "dreadnought",
+  },
   "abilities:star_forge": { units: [{ planet: null, units: { fighter: 2 } }] },
   "abilities:orbital_drop": { planets: ["arinam"], units: [{ planet: "arinam", units: { infantry: 2 } }] },
   "abilities:assimilate": { planets: ["arinam"] },
@@ -289,6 +304,7 @@ function signatureEntries(): FxEntry[] {
         areas,
         planets: place.planets,
         units: place.units,
+        hitShip: place.hitShip,
         lost: place.lost,
         victim: place.victim,
       },
@@ -504,6 +520,17 @@ export const FX_CATALOG: FxEntry[] = [
   ...heroEntries(),
   ...heroBattleEntries(),
   ...momentEntries(),
+  ...WEAPONS.map((weapon): FxEntry => ({
+    id: `volley:${weapon}`,
+    kind: "volley",
+    ...componentOf(`units:${weapon}`),
+    recipe: { weapon, mark: weapon, ms: 3100 },
+    tier: null,
+    surface: "battle",
+    scene: {},
+    run: { heroId: weapon },
+    focus: [],
+  })),
 ];
 
 export function fxEntry(id: string | null): FxEntry | undefined {

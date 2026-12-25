@@ -7,6 +7,7 @@ import type {
 } from "@/api/useBoardEditor";
 import type { ShipEntity } from "./battleAssign";
 import { countDice, diceLandMs, volleyStartMs } from "./diceRoll";
+import { weaponOf, type Weapon } from "./SignatureShot";
 import type { Sides } from "./flightMath";
 
 /**
@@ -173,6 +174,7 @@ export function useDyingShips(
 
 export type Bolt = {
   id: string;
+  weapon?: Weapon;
   /** Strona strzelająca: lewa (atakujący) albo prawa (obrońca). */
   from: "left" | "right";
   hit: boolean;
@@ -258,6 +260,7 @@ function boltsFor(
     .flatMap((roll) =>
       roll.dice.map((value, shot) => ({
         baseType: roll.baseType,
+        weapon: weaponOf(roll),
         shot,
         hit: value + roll.modifier >= roll.hitsOn,
       })),
@@ -272,6 +275,7 @@ function boltsFor(
     from,
     hit: die.hit,
     baseType: die.baseType,
+    weapon: die.weapon,
     shot: die.shot,
     // Strzały ruszają dopiero, gdy kości leżą na stole.
     delayMs:

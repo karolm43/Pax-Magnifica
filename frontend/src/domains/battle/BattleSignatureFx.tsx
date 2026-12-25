@@ -72,10 +72,11 @@ export function BattleSignatureFx({
       )
     : undefined;
   const rival = run.victim?.color
-    ? { color: run.victim.color, faction: run.victim.faction, units: lost }
+    ? { color: run.victim.color, faction: run.victim.faction, units: run.hitShip ? [asyncOfBase(run.hitShip)] : lost }
     : undefined;
   return (
     <div
+      key={run.id}
       className={fx.layer}
       data-mark={run.recipe.mark}
       data-side={side}

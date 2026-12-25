@@ -1,0 +1,68 @@
+/* Paths are in the glyph's own coordinate system. The stage still owns the
+   twelve beats, including the shortened playback and the final dissolve. */
+.slingshot {
+  offset-path: path("M -143 20 C -82 -89 67 -81 57 -9 C 48 62 -47 77 -65 26 C -85 -32 42 -37 154 -63");
+  offset-rotate: auto;
+  animation: fallThrough calc(11 * var(--beat)) cubic-bezier(.36,.04,.62,.85) both;
+}
+
+.ram {
+  animation: collision calc(7 * var(--beat)) cubic-bezier(.59,.02,.9,.51) both;
+}
+
+.kick {
+  animation: recoil calc(4 * var(--beat)) ease-out calc(6.7 * var(--beat)) both;
+}
+
+.wake {
+  animation: burn calc(7 * var(--beat)) ease-in both;
+  transform-origin: 0 0;
+}
+
+.hot {
+  filter: drop-shadow(0 0 3px currentColor);
+}
+
+.eclipse {
+  animation: cool calc(7 * var(--beat)) ease-in-out calc(3 * var(--beat)) both;
+}
+
+.foil {
+  animation: deploy calc(4 * var(--beat)) cubic-bezier(.2,.8,.2,1) calc(3 * var(--beat)) both;
+}
+
+@keyframes fallThrough {
+  0% { offset-distance: 0%; opacity: 0; }
+  12%, 90% { opacity: 1; }
+  100% { offset-distance: 100%; opacity: 0; }
+}
+@keyframes collision {
+  0% { translate: -156px 0; }
+  96% { opacity: 1; }
+  100% { translate: 38px 0; opacity: 0; }
+}
+@keyframes recoil {
+  0% { translate: 0; }
+  18% { translate: 17px -2px; }
+  100% { translate: 6px 0; }
+}
+@keyframes burn {
+  from { scale: .12 1; }
+  to { scale: 1 1; }
+}
+@keyframes cool {
+  from { translate: -75px -28px; opacity: 0; }
+  to { translate: -10px -6px; opacity: .9; }
+}
+@keyframes deploy {
+  from { scale: .12 .65; rotate: -25deg; }
+  to { scale: 1; rotate: 0deg; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .art * { animation: none !important; }
+  .before { display: none; }
+  .slingshot { offset-distance: 54%; }
+  .ram { translate: 26px 0; }
+  .eclipse { translate: -10px -6px; opacity: .9; }
+}

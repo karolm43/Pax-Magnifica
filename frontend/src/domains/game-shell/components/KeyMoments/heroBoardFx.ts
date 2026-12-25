@@ -31,6 +31,9 @@ export type FxTarget =
 
 /** Wygląd efektu w systemie docelowym (każdy bohater ma własny, pasujący do frakcji). */
 export type FxMark =
+  | "avernus"
+  | "terraces"
+  | "starlancer"
   | "bloom" // Arborec: pnącza i zarodniki
   | "beam" // Sol: orbitalne słupy światła
   | "coins" // Hacan: deszcz trade goods
