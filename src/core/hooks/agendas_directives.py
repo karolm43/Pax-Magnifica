@@ -397,6 +397,12 @@ def _research_inputs_n(count: int) -> Any:
     def inputs(
         state: GameState, registry: StaticDataRegistry, player_id: str, _ctx: Mapping[str, Any]
     ) -> list[Input]:
+        if technology.research_replaced(state, player_id):
+            return [
+                research_offer.replaced_researches_input(
+                    state, registry, player_id, minimum=0, maximum=count
+                )
+            ]
         # Druga technologia może korzystać z pierwszej jako prerekwizytu (C_agendas).
         names = {t.id: t.name for t in technology.researchable_techs(state, registry, player_id)}
         candidates = list(_researchable(state, registry, player_id))
@@ -418,12 +424,23 @@ def _research_inputs_n(count: int) -> Any:
 
 
 def research_chosen(
-    state: GameState, player_id: str, techs: list[str], skips: list[str] | None = None
+    state: GameState,
+    player_id: str,
+    techs: list[str],
+    skips: list[str] | None = None,
+    *,
+    replaced_count: int | None = None,
 ) -> None:
     """Badanie wybranych technologii bez kosztu (kolejność dowolna: pierwsza bywa prerekwizytem).
 
     ``skips`` - planety ze specjalnością / AI Development Algorithm, które gracz zgodził się
-    wyczerpać (C_agendas); każda technologia bierze najmniejszy potrzebny podzbiór."""
+    wyczerpać (C_agendas); każda technologia bierze najmniejszy potrzebny podzbiór.
+    ``replaced_count`` - how many researches Propagation replaces (no technology pick; one set
+    of research events per research)."""
+    if technology.research_replaced(state, player_id):
+        count = len(techs) if replaced_count is None else replaced_count
+        technology.apply_replaced_researches(state, player_id, count)
+        return
     registry = _registry()
     pending = list(techs)
     left = list(skips or [])
@@ -462,9 +479,14 @@ def _artifact_research_inputs(
           label="Ixthian Artifact: research 2 technologies")
 def _artifact_research(state: GameState, pid: str, ctx: Mapping[str, Any]) -> None:
     finish(state, "artifact", "research", pid)
-    techs = [str(t) for t in _params(ctx).get("techs", [])]
-    if techs:
-        research_chosen(state, pid, techs, [str(x) for x in _params(ctx).get("skips", [])])
+    params = _params(ctx)
+    techs = [str(t) for t in params.get("techs", [])]
+    skips = [str(x) for x in params.get("skips", [])]
+    if technology.research_replaced(state, pid):
+        count = research_offer.researches_from_params(params, legacy_key="techs")
+        research_chosen(state, pid, [], skips, replaced_count=count)
+    elif techs:
+        research_chosen(state, pid, techs, skips)
 
 
 def _losses(state: GameState, player_id: str) -> list[str]:
@@ -1234,7 +1256,7 @@ def _wr_inputs(
 @on_outcome("wormhole_research", outcome="for", optional=True, condition=_wr_can_research,
             inputs=_wr_inputs, label="Wormhole Research: research 1 technology")
 def _wr_research(state: GameState, pid: str, ctx: Mapping[str, Any]) -> None:
-    if research_offer.chosen_tech(_params(ctx)) is None:
+    if research_offer.declined(state, pid, _params(ctx)):
         return  # rezygnacja („may”) - bez zużycia zniżek badania
     registry = _registry()
     # The answer runs through the ONE research gate with the card's own list (T-0196).

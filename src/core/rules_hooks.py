@@ -564,6 +564,10 @@ POINT_COMBAT_PLANETARY_SHIELD = "combat.planetary_shield_sustain"
 # PERMIT -> the player's "research" is replaced by another effect (Propagation: "When you would
 # research a technology: Gain 3 command tokens instead") - ``technology.apply_research``.
 POINT_TECHNOLOGY_RESEARCH_REPLACED = "technology.research_replaced"
+# MODIFY -> command tokens the replacement really gains for one research (capped by
+# reinforcements); the same count the replacement decision gives
+# (``technology.replaced_research_info``).
+POINT_TECHNOLOGY_RESEARCH_REPLACED_TOKENS = "technology.research_replaced_tokens"
 # PERMIT: the player gains ocean cards for coexisting planets (Oceanbound, ``core/oceans``).
 POINT_COEXISTENCE_OCEAN_CARDS = "coexistence.ocean_cards"
 # FORBID (set of player ids): holders of a -1 resource research discount (Aello).

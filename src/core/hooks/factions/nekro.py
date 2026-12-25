@@ -52,6 +52,7 @@ from src.core.rules_hooks import (
     POINT_AGENDA_CANNOT_VOTE,
     POINT_COMBAT_ROLL_MODIFIER,
     POINT_TECHNOLOGY_RESEARCH_REPLACED,
+    POINT_TECHNOLOGY_RESEARCH_REPLACED_TOKENS,
     SOURCE_FACTION,
     SOURCE_LEADER,
     SOURCE_UNIT,
@@ -408,6 +409,13 @@ def _propagation_count(state: GameState, player_id: str) -> int:
     return min(_PROPAGATION_TOKENS, command_tokens.reinforcements(state, player_id))
 
 
+@register(POINT_TECHNOLOGY_RESEARCH_REPLACED_TOKENS, HookSource(SOURCE_FACTION, FACTION),
+          HookKind.MODIFY, covers=f"abilities:{PROPAGATION}")
+def propagation_tokens_given(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> int:
+    """The command tokens Propagation really gives (the research window shows this count)."""
+    return _propagation_count(state, player_id)
+
+
 def propagation_inputs(
     state: GameState, _registry_: StaticDataRegistry, decider: str, _ctx: Mapping[str, Any]
 ) -> list[dict[str, Any]]:
@@ -443,8 +451,9 @@ def propagation_tokens(state: GameState, player_id: str, ctx: Mapping[str, Any])
     if count:
         command_tokens.gain_from_reinforcements(state, player_id, pools)
     tech = _tech_name(_registry(), str(ctx.get("technology") or ""))
+    target = tech or "a technology"
     ability_notes.note(state, player_id, f"abilities:{PROPAGATION}",
-                       f"gains {count} command token(s) instead of researching {tech}")
+                       f"gains {count} command token(s) instead of researching {target}")
 
 
 # ====================================================================== Technological Singularity

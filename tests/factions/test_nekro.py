@@ -232,6 +232,100 @@ def test_propagation_mniej_zetonow_w_rezerwie(registry: StaticDataRegistry) -> N
     assert done.players["p1"].fleet_cc == 5 and done.players["p1"].cc_reinf == 0
 
 
+@pytest.mark.parametrize(
+    ("reinf", "first", "second"),
+    [(6, 3, 3), (5, 3, 2), (4, 3, 1), (3, 3, None), (2, 2, None), (0, 0, None)],
+)
+def test_propagation_widok_drugiego_badania_zalezny_od_zetonow(
+    registry: StaticDataRegistry, reinf: int, first: int, second: int | None
+) -> None:
+    """The second view counts the tokens left after the first gain (no second = step skipped)."""
+    from src.core.strategy_cards import technology as technology_card
+    from src.core.strategy_cards.base import CardContext
+
+    state = _state(registry)
+    state.players["p1"].cc_reinf = reinf
+    options = technology_card._options(
+        state, CardContext(registry), "p1", "research", {}
+    )
+    assert options["replaced"] == {"name": "Propagation", "tokens": first}
+    if second is None:
+        assert "second" not in options
+    else:
+        assert options["second"]["replaced"] == {"name": "Propagation", "tokens": second}
+        assert options["second"]["cost"] == 6
+
+
+@pytest.mark.parametrize(("reinf", "expected"), [(6, 6), (5, 5), (4, 4), (3, 3), (2, 2), (0, 0)])
+def test_propagation_realne_zetony_po_dwoch_badaniach(
+    registry: StaticDataRegistry, reinf: int, expected: int
+) -> None:
+    from src.core.strategy_cards import technology as technology_card
+    from src.core.strategy_cards.base import CardContext
+
+    state = _state(registry)
+    state.players["p1"].cc_reinf = reinf
+    state.players["p1"].trade_goods = 6
+    draft: dict[str, Any] = {}
+    technology_card._on_step(
+        state, CardContext(registry), "p1", "research", draft,
+        {"planets": [], "trade_goods": 0,
+         "second": {"planets": [], "trade_goods": 6}},
+    )
+    assert state.players["p1"].trade_goods == (0 if reinf > 3 else 6)
+    while _offers(state, "p1", "Propagation"):
+        offer = _offers(state, "p1", "Propagation")[0]
+        params = {field["key"]: "fleet" for field in _inputs(state, registry, offer)}
+        state = triggers.accept_offer(state, "p1", offer.id, params)
+    assert state.players["p1"].fleet_cc - 3 == expected
+    assert state.players["p1"].cc_reinf == reinf - expected
+
+
+def test_propagation_odmowa_pierwszej_zostawia_wszystkie_zetony_na_druga(
+    registry: StaticDataRegistry,
+) -> None:
+    from src.core.strategy_cards import technology as technology_card
+    from src.core.strategy_cards.base import CardContext
+
+    state = _state(registry)
+    state.players["p1"].cc_reinf = 4  # after an accepted first: 3 for it, 1 left for the second
+    state.players["p1"].trade_goods = 6
+    draft: dict[str, Any] = {}
+    technology_card._on_step(
+        state, CardContext(registry), "p1", "research", draft, {"tech": None}
+    )
+    assert technology_card._next_step("research", draft) == "research_paid"
+    options = technology_card._options(
+        state, CardContext(registry), "p1", "research_paid", draft
+    )
+    assert options["replaced"] == {"name": "Propagation", "tokens": 3}
+    technology_card._on_step(
+        state, CardContext(registry), "p1", "research_paid", draft,
+        {"planets": [], "trade_goods": 6},
+    )
+    assert state.players["p1"].trade_goods == 0
+    offer = _offers(state, "p1", "Propagation")[0]
+    params = {field["key"]: "fleet" for field in _inputs(state, registry, offer)}
+    done = triggers.accept_offer(state, "p1", offer.id, params)
+    assert done.players["p1"].fleet_cc - 3 == 3
+    assert done.players["p1"].cc_reinf == 1
+
+
+def test_propagation_bez_zetonow_nie_otwiera_platnej_drugiej(
+    registry: StaticDataRegistry,
+) -> None:
+    from src.core.strategy_cards import technology as technology_card
+    from src.core.strategy_cards.base import CardContext
+
+    state = _state(registry)
+    state.players["p1"].cc_reinf = 0
+    draft: dict[str, Any] = {}
+    technology_card._on_step(
+        state, CardContext(registry), "p1", "research", draft, {"tech": None}
+    )
+    assert technology_card._next_step("research", draft) is None
+
+
 def test_propagation_both_researches_spend_no_prerequisites(
     registry: StaticDataRegistry,
 ) -> None:
@@ -269,8 +363,188 @@ def test_propagation_widok_badania_ma_baner(registry: StaticDataRegistry) -> Non
     from src.core.strategy_cards.technology import research_view
 
     state = _state(registry)
-    assert research_view(state, registry, "p1", 0)["propagation"] is True
-    assert research_view(state, registry, "p2", 0)["propagation"] is False
+    view = research_view(state, registry, "p1", 0)
+    assert view["replaced"] == {"name": "Propagation", "tokens": 3}
+    assert view["tree"] == []  # no technology tree when the research is replaced
+    other = research_view(state, registry, "p2", 0)
+    assert other["replaced"] is None
+    assert other["tree"]  # a normal player still sees the tree
+
+
+def test_propagation_nota_bez_technologii_nie_ma_pustego_ogona(
+    registry: StaticDataRegistry,
+) -> None:
+    from src.core.strategy_cards import technology as technology_card
+    from src.core.strategy_cards.base import CardContext
+
+    state = _state(registry)
+    technology_card._on_step(
+        state, CardContext(registry), "p1", "research", {},
+        {"planets": [], "trade_goods": 0},
+    )
+    offer = _offers(state, "p1", "Propagation")[0]
+    params = {field["key"]: "fleet" for field in _inputs(state, registry, offer)}
+    done = triggers.accept_offer(state, "p1", offer.id, params)
+    note = next(
+        n for n in done.ability_notes if n["component"] == "abilities:propagation"
+    )
+    assert note["detail"] == "gains 3 command token(s) instead of researching a technology"
+    assert not note["detail"].endswith("researching ")
+
+
+def test_propagation_boty_maja_jeden_ruch(registry: StaticDataRegistry) -> None:
+    from src.core import offer_inputs
+    from src.core.strategy_cards.technology import research_view
+    from src.engine import legal, legal_strategy
+
+    state = _state(registry)
+    state.players["p1"].trade_goods = 4
+    view = research_view(state, registry, "p1", 4)
+    payloads = legal_strategy.research_payloads(view)
+    assert len(payloads) == 1 and "tech" not in payloads[0]
+    input_ = offer_inputs.research("research", "Research", view)
+    assert legal.offer_param_variants([input_]) == [{"research": payloads[0]}]
+
+
+def test_propagation_gain_nadal_ma_drzewo(registry: StaticDataRegistry) -> None:
+    from src.core.research_offer import gain_input
+    from src.core.strategy_cards.technology import research_view
+
+    state = _state(registry)
+    view = research_view(state, registry, "p1", 0, gain=True)
+    assert view["replaced"] is None and view["tree"]
+    gained = gain_input(state, registry, "p1", label="Gain 1 technology")
+    assert gained["research"]["replaced"] is None
+    assert gained["research"]["tree"]
+
+
+def test_propagation_widok_mniej_zetonow_koszt_i_znizki(registry: StaticDataRegistry) -> None:
+    from src.core import active_effects
+    from src.core.game_events import Duration
+    from src.core.strategy_cards.technology import research_view
+
+    state = _state(registry)
+    state.players["p1"].cc_reinf = 2
+    view = research_view(state, registry, "p1", 4)
+    assert view["replaced"] == {"name": "Propagation", "tokens": 2}
+    assert view["cost"] == 4 and view["tree"] == []
+    active_effects.add_effect(
+        state, technology.RESEARCH_DISCOUNT, Duration.TURN, owner="p1", data={"amount": 2}
+    )
+    view = research_view(state, registry, "p1", 4)
+    assert view["discount"] == 2 and view["cost"] == 2
+    state.players["p1"].cc_reinf = 0
+    assert research_view(state, registry, "p1", 0)["replaced"] == {
+        "name": "Propagation", "tokens": 0,
+    }
+
+
+def test_propagation_dwa_badania_primary_z_druga_za_szesc(registry: StaticDataRegistry) -> None:
+    from src.core.strategy_cards import technology as technology_card
+    from src.core.strategy_cards.base import CardContext
+
+    state = _state(registry)
+    state.players["p1"].trade_goods = 7
+    draft: dict[str, Any] = {}
+    technology_card._on_step(
+        state, CardContext(registry), "p1", "research", draft,
+        {"planets": [], "trade_goods": 0,
+         "second": {"planets": [], "trade_goods": 6}},
+    )
+    assert draft["researched"] == []
+    assert state.players["p1"].trade_goods == 1  # the second research cost 6
+    assert not any(
+        t not in ("dxa", "vax", "vay") for t in state.players["p1"].technologies
+    )
+    assert state.last_research == []
+    assert len(_offers(state, "p1", "Propagation")) == 2
+    done = _accept(state, "p1", "Propagation",
+                   {"token_1": "fleet", "token_2": "fleet", "token_3": "fleet"})
+    done = _accept(done, "p1", "Propagation",
+                   {"token_1": "tactical", "token_2": "tactical", "token_3": "tactical"})
+    p1 = done.players["p1"]
+    assert (p1.fleet_cc, p1.tactical_cc) == (6, 6)
+    assert p1.cc_reinf == 2
+
+
+def test_propagation_stara_wiadomosc_z_technologia(registry: StaticDataRegistry) -> None:
+    from src.core import research_offer
+    from src.core.strategy_cards import technology as technology_card
+    from src.core.strategy_cards.base import CardContext
+
+    state = _state(registry)
+    tech = _free_tech(state, registry, "p1")
+    work = state.clone()
+    draft: dict[str, Any] = {}
+    technology_card._on_step(
+        work, CardContext(registry), "p1", "research", draft, {"tech": tech}
+    )
+    assert draft["researched"] == []
+    assert tech not in work.players["p1"].technologies
+    assert _offers(work, "p1", "Propagation")
+    # An old research-offer payload naming a technology is read as the new answer too.
+    other = state.clone()
+    returned = research_offer.resolve(
+        other, registry, "p1",
+        {"params": {"research": {"tech": tech, "planets": [], "trade_goods": 0}}},
+    )
+    assert returned is None  # replaced: no technology was researched
+    assert tech not in other.players["p1"].technologies
+    assert _offers(other, "p1", "Propagation")
+
+
+def test_propagation_focused_research_komponent(registry: StaticDataRegistry) -> None:
+    from src.core.hooks import action_cards_economy
+
+    state = _state(registry)
+    state.players["p1"].trade_goods = 4
+    work = state.clone()
+    action_cards_economy.focused_research(work, registry, "p1", {})
+    offer = next(o for o in triggers.offers_for(work, "p1") if "Focused Research" in o.label)
+    view = offers.offer_view(work, registry, offer)
+    research = next(i["research"] for i in view["inputs"] if i["kind"] == "research")
+    assert research["replaced"] == {"name": "Propagation", "tokens": 3}
+    assert research["tree"] == [] and research["cost"] == 4
+    assert research["trade_goods_only"] is True
+    done = triggers.accept_offer(
+        work, "p1", offer.id, {"research": {"planets": [], "trade_goods": 0}}
+    )
+    assert done.players["p1"].trade_goods == 0
+    assert _offers(done, "p1", "Propagation")
+
+
+def test_propagation_prophets_tears_draws_a_card(registry: StaticDataRegistry) -> None:
+    state = _state(registry)
+    state.players["p1"].relics = ["prophetstears"]
+    state.decks.action_card_deck = ["sabotage1", "sabotage2"]
+    after = technology.research(state, registry, "p1", _free_tech(state, registry, "p1"))
+    assert _offers(after, "p1", "Prophet's Tears")
+    done = _accept(after, "p1", "Prophet's Tears")
+    assert "prophetstears" in done.players["p1"].exhausted_relics
+    assert done.players["p1"].private.action_cards == ["sabotage1"]
+
+
+def test_propagation_zapis_i_odczyt_otwartego_okna(registry: StaticDataRegistry) -> None:
+    from src.core import save_migrations, strategic_action
+
+    state = _state(registry)
+    state.players["p1"].strategy_cards = [7]
+    state.players["p2"].strategy_cards = [1]
+    played = strategic_action.play_strategy_card(state, registry, "p1", 7)
+    restored = save_migrations.load_state(
+        played.model_dump_json(), save_migrations.CURRENT_SAVE_VERSION
+    )
+    prompt = strategic_action.step_options(restored, registry, "p1")
+    assert prompt is not None
+    assert prompt["options"]["replaced"] == {"name": "Propagation", "tokens": 3}
+    assert prompt["options"]["tree"] == []
+    done = strategic_action.submit_primary_step(
+        restored, registry, "p1", {"tech": _free_tech(restored, registry, "p1")}
+    )
+    assert done.pending_strategy is not None  # the paid step opens; no pick was needed
+    assert _offers(done, "p1", "Propagation")
+    done = strategic_action.submit_primary_step(done, registry, "p1", {"tech": None})
+    assert done.pending_strategy is None and _offers(done, "p1", "Propagation")
 
 
 # ====================================================================== Technological Singularity

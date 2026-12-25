@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useOfferActions, type OfferView } from "@/api/useOffers";
+import { ReplacedResearchOverlay } from "@/domains/technology/ReplacedResearchOverlay";
 import { TechnologyOverlay } from "@/domains/technology/TechnologyOverlay";
 import { toResearchOptions } from "@/domains/technology/techModel";
 import { useGameData } from "@/state/useGameContext";
@@ -39,7 +40,21 @@ export function ResearchOfferOverlay({ offer }: { offer: OfferView }) {
   const options = toResearchOptions(input.research);
   // „Gain” obowiązkowy (Research Grant Reallocation): bez przycisku rezygnacji.
   const canDecline = !options.gain?.mandatory;
-
+  if (options.replaced) {
+    // Propagation replaces the research: the small plain window, no technology tree.
+    return (
+      <ReplacedResearchOverlay
+        key={offer.id}
+        options={options}
+        title={offer.name}
+        subtitle={input.label}
+        busy={busy}
+        declineLabel={canDecline ? "Don't gain them" : undefined}
+        onDecline={canDecline ? () => void answer({ tech: null }) : undefined}
+        onResearch={(payload) => void answer(payload)}
+      />
+    );
+  }
   return (
     <TechnologyOverlay
       key={offer.id}

@@ -41,6 +41,7 @@ from src.core import (
     planet_stats,
     production,
     promissory_notes,
+    research_offer,
     rules_hooks,
     technology,
     unit_ops,
@@ -923,7 +924,14 @@ def _menu_inputs(
     if tg >= costs["explore_cost"] and targets:
         options.append(_option("explore", f"Explore ({costs['explore_cost']} TG)"))
     inputs = [_choice("item", "Discretionary Spending: spend trade goods", options)]
-    if max_techs > 0:
+    if max_techs > 0 and technology.research_replaced(state, pid):
+        inputs.append(
+            research_offer.replaced_researches_input(
+                state, registry, pid, minimum=1, maximum=max_techs,
+                when=when_in("item", "research"),
+            )
+        )
+    elif max_techs > 0:
         inputs.append(
             multi(
                 "techs",
@@ -1062,18 +1070,35 @@ def _menu_buy(
     item = str(params.get("item") or "done")
     used = _chain_used(effect, pid)
     if item == "research":
-        cap = min(costs["max_techs"], state.players[pid].trade_goods // costs["tech_cost"])
-        picks = [str(tech) for tech in params.get("techs") or []][:cap]
-        skips = [str(skip) for skip in params.get("skips") or []]
-        if not picks:
-            raise ValueError("Choose at least 1 technology ('techs').")
-        if any(tech not in _menu_techs(state, registry, pid) for tech in picks):
-            raise ValueError("That technology cannot be researched now.")
-        economy.spend_trade_goods(state, pid, len(picks) * costs["tech_cost"])
-        official.research_chosen(  # noqa: SLF001 (the ONE research path: prerequisites apply)
-            state, pid, picks, skips
-        )
-        _note(state, pid, _SPENDING, "researches technologies")
+        if technology.research_replaced(state, pid):
+            cap = min(
+                costs["max_techs"],
+                len(_menu_techs(state, registry, pid)),
+                state.players[pid].trade_goods // costs["tech_cost"],
+            )
+            count = research_offer.researches_from_params(params, legacy_key="techs")
+            if count < 1:
+                raise ValueError("Choose at least 1 research ('researches').")
+            if count > cap:
+                raise ValueError("That technology cannot be researched now.")
+            economy.spend_trade_goods(state, pid, count * costs["tech_cost"])
+            official.research_chosen(  # noqa: SLF001 (the ONE research path)
+                state, pid, [], [], replaced_count=count
+            )
+            _note(state, pid, _SPENDING, "researches technologies")
+        else:
+            cap = min(costs["max_techs"], state.players[pid].trade_goods // costs["tech_cost"])
+            picks = [str(tech) for tech in params.get("techs") or []][:cap]
+            skips = [str(skip) for skip in params.get("skips") or []]
+            if not picks:
+                raise ValueError("Choose at least 1 technology ('techs').")
+            if any(tech not in _menu_techs(state, registry, pid) for tech in picks):
+                raise ValueError("That technology cannot be researched now.")
+            economy.spend_trade_goods(state, pid, len(picks) * costs["tech_cost"])
+            official.research_chosen(  # noqa: SLF001 (the ONE research path: prerequisites apply)
+                state, pid, picks, skips
+            )
+            _note(state, pid, _SPENDING, "researches technologies")
     elif item == "structure":
         structure = str(params.get("structure") or "")
         planet = str(params.get("structure_planet") or "")
@@ -1228,6 +1253,14 @@ def _hyperlane_research_inputs(
 ) -> list[Input]:
     if pid != agenda_tally.top_voter(state, "for") or pid not in state.players:
         return []
+    if technology.research_replaced(state, pid):
+        if not _propulsion_techs(state, registry, pid):
+            return []
+        return [
+            research_offer.replaced_researches_input(
+                state, registry, pid, minimum=1, maximum=1
+            )
+        ]
     options = [
         _option(tech, _tech_label(registry, tech))
         for tech in _propulsion_techs(state, registry, pid)
@@ -1262,10 +1295,23 @@ def _hyperlane_research_inputs(
 )
 def hyperlane_research(state: GameState, pid: str, ctx: Mapping[str, Any]) -> None:
     """The top "For" voter may research 1 propulsion technology (prerequisites apply)."""
-    chosen = str(_params(ctx).get("tech") or "")
+    params = _params(ctx)
+    if technology.research_replaced(state, pid):
+        if not _propulsion_techs(state, _registry(), pid):
+            return
+        count = research_offer.researches_from_params(
+            params, legacy_key="tech", legacy_single=True, default=1
+        )
+        if count:
+            official.research_chosen(  # noqa: SLF001 (the ONE research path)
+                state, pid, [], [], replaced_count=count
+            )
+            _note(state, pid, _HYPERLANE, "researches a propulsion technology")
+        return
+    chosen = str(params.get("tech") or "")
     if chosen not in _propulsion_techs(state, _registry(), pid):
         return
-    skips = [str(skip) for skip in _params(ctx).get("skips") or []]
+    skips = [str(skip) for skip in params.get("skips") or []]
     official.research_chosen(  # noqa: SLF001 (the ONE research path: prerequisites apply)
         state, pid, [chosen], skips
     )

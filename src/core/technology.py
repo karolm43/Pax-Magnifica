@@ -24,7 +24,7 @@ from collections import Counter
 from dataclasses import dataclass
 from typing import Any
 
-from src.core import exhaust, rules_hooks, triggers
+from src.core import command_tokens, exhaust, rules_hooks, triggers
 from src.core.components import ComponentCategory, DeckDef
 from src.core.game_events import GameEvent, Moment
 from src.core.game_state import GameState
@@ -1251,9 +1251,12 @@ def _captured_skip_view(
 
 
 def apply_research(
-    state: GameState, player_id: str, plan: ResearchPlan, *, force: bool = False
+    state: GameState, player_id: str, plan: ResearchPlan | None, *, force: bool = False
 ) -> None:
     """Dodaje technologię i wyczerpuje planety/AIDA z planu (mutuje KLON stanu).
+
+    ``plan=None`` is a research replaced by another effect (Propagation): no technology,
+    prerequisites or skips — only the same events in the same order and the replacement.
 
     ``force=True``: this research HAPPENS even if a faction ability would replace it. Only a
     card that says so (The Prophet's Tears ACTION: "Faction abilities cannot prevent you from
@@ -1263,21 +1266,24 @@ def apply_research(
     ``TECHNOLOGY_RESEARCH``/AFTER and no ``last_research`` trace; the "when" ability
     (``F_nekro.md`` 38) still fires.
     """
-    research_ctx: dict[str, Any] = {
-        "player": player_id,
-        "technology": plan.tech_id,
-        "unit_upgrade": _unit_upgrade_flag(plan.tech_id),
-    }
-    if plan.passive_relics:
-        # One research = one use: a passive relic skip consumes the relic's passive for this
-        # research (the draw offer reads this plan fact, never the exhausted state).
-        research_ctx["passive_relics"] = list(plan.passive_relics)
+    if plan is None and not research_replaced(state, player_id):
+        raise ValueError("Choose a technology to research.")
+    if plan is None and force:
+        raise ValueError("A forced research needs a technology.")
+    research_ctx: dict[str, Any] = {"player": player_id}
+    if plan is not None:
+        research_ctx["technology"] = plan.tech_id
+        research_ctx["unit_upgrade"] = _unit_upgrade_flag(plan.tech_id)
+        if plan.passive_relics:
+            # One research = one use: a passive relic skip consumes the relic's passive for
+            # this research (the draw offer reads this plan fact, never the exhausted state).
+            research_ctx["passive_relics"] = list(plan.passive_relics)
     granted_by = {
         str(e.data.get("source")): str(e.data.get("by")) for e in state.active_effects
         if e.key == RESEARCH_GRANT and e.owner == player_id
     }
     consume_research_grants(state, player_id)
-    if plan.grants:
+    if plan is not None and plan.grants:
         research_ctx["granted_by"] = {s: granted_by.get(s) for s in plan.grants}
     triggers.fire(
         state,
@@ -1290,12 +1296,17 @@ def apply_research(
     if replaced and not force:
         # Propagation (RULES.md 62.24): "Gain 3 command tokens instead" - no technology, nothing
         # spent on prerequisites, no "after research" triggers (F_nekro propagation 3).
+        replaced_ctx: dict[str, Any] = {
+            "player": player_id, "ability": RESEARCH_REPLACED, "target": player_id,
+        }
+        if plan is not None:
+            replaced_ctx["technology"] = plan.tech_id
         triggers.fire(
             state, GameEvent.FACTION_ABILITY_USED, Moment.AFTER, subject=player_id,
-            ctx={"player": player_id, "ability": RESEARCH_REPLACED, "target": player_id,
-                 "technology": plan.tech_id},
+            ctx=replaced_ctx,
         )
         return
+    assert plan is not None  # a plan-less research is only the replaced branch above
     grant_technology(state, player_id, plan.tech_id)
     if plan.free_ignores:
         from src.core import ability_notes  # lokalnie: unika cyklu importów
@@ -1368,17 +1379,153 @@ def research_replaced(state: GameState, player_id: str) -> bool:
     return rules_hooks.permits(rules_hooks.POINT_TECHNOLOGY_RESEARCH_REPLACED, state, player_id)
 
 
+def enabled_replacement_grant(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> tuple[str, int] | None:
+    """Name of the PERMIT hook replacing this player's research and the command tokens it
+    really gives (the hook's own count, capped by reinforcements - never a second number).
+
+    ``None`` when no replacement is active.
+    """
+    if not research_replaced(state, player_id):
+        return None
+    name = ""
+    for hook in rules_hooks.hooks_at(
+        rules_hooks.POINT_TECHNOLOGY_RESEARCH_REPLACED, state, player_id
+    ):
+        if hook.kind is not rules_hooks.HookKind.PERMIT or hook.covers is None:
+            continue
+        if not hook.fn(state, player_id, {}):
+            continue
+        category, _, component_id = hook.covers.partition(":")
+        ability = registry.abilities.get(component_id) if category == "abilities" else None
+        if ability is not None:
+            name = ability.name or component_id
+            break
+    if not name:
+        return None
+    tokens = max(
+        0,
+        rules_hooks.modify(
+            rules_hooks.POINT_TECHNOLOGY_RESEARCH_REPLACED_TOKENS,
+            state,
+            player_id,
+            0,
+        ),
+    )
+    return name, tokens
+
+
+def replaced_research_tokens(
+    state: GameState, registry: StaticDataRegistry, player_id: str, *, prior: int = 0
+) -> int:
+    """Command tokens the next replaced research really gains after ``prior`` of them.
+
+    Each research gains the replacement's count capped by the reinforcements left when it is
+    resolved, so for example 5 tokens in reinforcements give 3 for the first research and 2 for
+    the second (0 when nothing is left)."""
+    found = enabled_replacement_grant(state, registry, player_id)
+    if found is None:
+        return 0
+    per = found[1]
+    left = max(0, command_tokens.reinforcements(state, player_id) - per * max(0, prior))
+    return min(per, left)
+
+
+def apply_replaced_researches(state: GameState, player_id: str, count: int) -> None:
+    """Resolve ``count`` researches that another effect replaces (Propagation): one set of
+    events per research, no technology, prerequisites or skips."""
+    if isinstance(count, bool) or not isinstance(count, int) or count < 0:
+        raise ValueError("The number of researches must be a non-negative whole number.")
+    if not research_replaced(state, player_id):
+        raise ValueError("This player's research is not replaced.")
+    for _ in range(count):
+        apply_research(state, player_id, None)
+
+
+def replaced_research_info(
+    state: GameState, registry: StaticDataRegistry, player_id: str
+) -> dict[str, Any] | None:
+    """The ``replaced`` research view fact: the replacing ability and the tokens it really
+    gains (the hook's count, R_command_tokens)."""
+    found = enabled_replacement_grant(state, registry, player_id)
+    if found is None:
+        return None
+    name, tokens = found
+    return {"name": name, "tokens": tokens}
+
+
+def research_with_cost(
+    state: GameState,
+    registry: StaticDataRegistry,
+    player_id: str,
+    tech_id: str | None,
+    skips: list[str],
+    *,
+    cost: int,
+    planets: list[str] | tuple[str, ...] = (),
+    trade_goods: int = 0,
+    trade_goods_only: bool = False,
+    discounts: tuple[str, ...] | list[str] = (),
+    compound_planet: str | None = None,
+    consume_discount_when_free: bool = False,
+) -> str | None:
+    """THE paid research path: the Technology card and component research offers.
+
+    Validates the technology, prerequisites and skips unless ``research_replaced``; pays the
+    cost (the compound planet may pay instead of resources when not replaced); then
+    ``apply_research`` fires the same events in the same order. A replaced research needs no
+    technology: a payload still naming one is read as the new answer (never fails).
+
+    ``consume_discount_when_free`` keeps the pre-central behaviour of a component research at
+    cost 0: it still spends a waiting research discount (``pay_research``); the Technology card
+    skipped payment at cost 0 and leaves the discount for a later paid research.
+
+    Returns the researched technology id, or ``None`` when the research was replaced.
+
+    Raises:
+        ValueError: Missing technology or prerequisites (not replaced), bad payment.
+    """
+    replaced = research_replaced(state, player_id)
+    plan: ResearchPlan | None = None
+    if replaced:
+        if tech_id is not None and not isinstance(tech_id, str):
+            raise ValueError("Choose a technology to research.")
+    else:
+        if not isinstance(tech_id, str) or not tech_id:
+            raise ValueError("Choose a technology to research.")
+        plan = plan_research(state, registry, player_id, tech_id, skips)
+    compound = compound_planet if isinstance(compound_planet, str) and compound_planet else None
+    # A replaced research has no technology (plan is None), so Specialist Compounds cannot match
+    # a colour and an old payload's compound_planet uses the normal resource payment instead.
+    if cost > 0 and compound is not None and plan is not None:
+        validate_specialty_payment(state, registry, player_id, plan, compound)
+        exhaust.exhaust_planets(state, player_id, (compound,))
+    elif cost > 0 or consume_discount_when_free:
+        # Centralna zapłata (zniżka Doctor Sucaban, ślad dla okien po zapłacie - RULES.md 62.3).
+        pay_research(
+            state, registry, player_id, cost, list(planets), trade_goods,
+            skip_planets=plan.reserved_planets if plan is not None else (),
+            trade_goods_only=trade_goods_only,
+            discounts=discounts,
+        )
+    apply_research(state, player_id, plan)
+    return None if plan is None else plan.tech_id
+
+
 def research(
     state: GameState,
     registry: StaticDataRegistry,
     player_id: str,
-    tech_id: str,
+    tech_id: str | None,
     skips: list[str] | None = None,
 ) -> GameState:
     """Czyste badanie technologii: walidacja + nowy stan (bez kosztu zasobów - to karta)."""
-    plan = plan_research(state, registry, player_id, tech_id, list(skips or []))
     new_state = state.clone()
-    apply_research(new_state, player_id, plan)
+    research_with_cost(
+        new_state, registry, player_id, tech_id, list(skips or []),
+        cost=0, planets=[], trade_goods=0,
+    )
     return new_state
 
 
