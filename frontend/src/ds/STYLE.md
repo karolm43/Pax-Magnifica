@@ -57,6 +57,14 @@ not window backgrounds. Blue in the controls means keyboard focus, not selection
   **Rendered floor: `--text-micro` (12 px).** Scale art, never reading text. At low zoom use
   upright screen-space labels and a full-size inspector, not miniature rules on tilted cards.
 
+## The printed board (Player page only)
+
+- One box: `Plate.module.css` in `PlayerTab/board/` (`composes: plate`). It cuts the corners, draws the line and lays dark glass; a box sets only
+  `--cut`, `--line` and `--fill` (and `--t`, the thickness of the line, when it is not 1.5 px), always all it needs, because they inherit. The corners cut an outline too: draw focus and search marks inside.
+- Colours come from `PlayerBoard.module.css`: `--fa*` is the faction, `--pc*` the player, `--steel` a neutral unit box, `--void` / `--deep` the space.
+  White digits stand on `--pc-deep`, a thin line uses `--pc-line`: both hold for a black and for a white player.
+- `BoardScene` holds everything behind the boxes and is decoration only: nothing in it is a fact or a control.
+
 ## Icons and text
 
 - The game reads as clean text: no icon, emoji, pictogram or arrow inside or before a label,

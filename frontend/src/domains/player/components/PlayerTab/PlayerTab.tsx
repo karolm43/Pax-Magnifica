@@ -6,6 +6,7 @@ import { useGameState } from "@/api/useGameState";
 import { useDeskPlayer } from "@/domains/game-shell/components/TurnControls/useDeskPlayer";
 import { voterSeats } from "@/domains/agenda/agendaView";
 import { playerName, playerRgb } from "@/domains/strategy/PlayerChip";
+import { loadFactionAccent, loadPortrait } from "@/domains/setup/FactionBackdrop";
 import { filterPlayersWithAssignedFaction } from "@/entities/game/playerUtils";
 import { PlayerBoard } from "./board/PlayerBoard";
 import { briefingMode, commanderTips, vpRank } from "./commanderTips";
@@ -42,6 +43,16 @@ export function PlayerTab() {
   // Zmiana gracza pulpitu (np. logowanie do miejsca) wraca do niego.
   useEffect(() => setChosenColor(null), [desk?.color]);
   const player = players.find((p) => p.color === chosenColor) ?? desk ?? players[0];
+
+  // Every board is ready before it is looked at: no empty scene on a change of player.
+  // Keyed by text: `players` is a new array after every move, and a missing picture is not asked for again each time.
+  const seats = JSON.stringify(players.map((p) => ({ id: p.faction, leaders: p.leaderIDs ?? [] })));
+  useEffect(() => {
+    for (const seat of JSON.parse(seats) as { id: string; leaders: string[] }[]) {
+      void loadFactionAccent(seat.id);
+      void loadPortrait(seat);
+    }
+  }, [seats]);
 
   const empire = useMemo(
     () => (player ? empireStats(player, gameData?.tiles) : undefined),
@@ -104,7 +115,7 @@ export function PlayerTab() {
           scouting={scouting}
         />
       </div>
-      <Playmat label={`${playerName(player)}: play area`}>
+      <Playmat label={`${playerName(player)}: play area`} faction={player.faction}>
         <PlayerBoard player={player} empire={empire} />
         <TablePieces gameId={gameId} player={player} players={players} own={isDesk} empire={empire} />
       </Playmat>

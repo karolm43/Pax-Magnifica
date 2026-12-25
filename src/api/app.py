@@ -14,6 +14,7 @@ import asyncio
 import contextlib
 import json
 import logging
+import os
 import random
 import re
 import time
@@ -88,6 +89,7 @@ from src.api.routers import (
     promissory,
     reaction_pause,
     reaction_settings,
+    records,
     relics,
     rules,
     setup,
@@ -288,6 +290,22 @@ def _is_local(forwarded_for: str | None, client: object) -> bool:
     return peer in _LOOPBACK or peer.startswith("127.")
 
 
+class _AssetFiles(StaticFiles):
+    """``/static`` without the local sound candidates (T-0884): licensed audio that may not be
+    passed on as files. The check runs on the real path, so no spelling of the URL (encoded
+    characters, ``..``, upper case, a Windows short name) gets around it."""
+
+    def __init__(self, directory: Path) -> None:
+        super().__init__(directory=directory)
+        self._private = os.path.realpath(directory / "extra" / "sfx" / "ui_candidates")
+
+    def lookup_path(self, path: str) -> tuple[str, os.stat_result | None]:
+        full_path, stat_result = super().lookup_path(path)
+        if Path(full_path).is_relative_to(self._private):
+            return "", None
+        return full_path, stat_result
+
+
 def _restore_grid(store: EventStore) -> HexGrid | None:
     """Mapa zapisanej partii (``AppContext.set_map``); ``None`` = brak zapisu albo błędny zapis."""
     raw = store.get_meta(MAP_META_KEY)
@@ -349,7 +367,7 @@ def create_app(
         milty_rng: Server-side RNG factory for the Milty draft order and bot turns
             (T-0534 attempt 2; default system entropy). Tests inject a seeded one.
         discovery_port: UDP port lobby discovery (RULES.md 44.5b); ``None`` (default,
-            every test) = no UDP at all.
+            every test) = no UDP at all. Ignored in public mode: nothing to find on the LAN.
         public_port: HTTP port advertised in discovery replies (the address guests use).
         release: Shipped bundle mode (``packaging/launcher.py``): the API explorer
             (``/docs``, ``/redoc``, ``/openapi.json``) is not exposed. Development (default)
@@ -429,6 +447,7 @@ def create_app(
     tables = TableRegistry(
         app,
         registry=reg,
+        accounts=account_store,
         now=now_fn,
         restore_grid=restore_grid,
         bot_config=bot_config,
@@ -489,6 +508,15 @@ def create_app(
         identity = table_seats.resolve(
             token, local=local, prune=not (is_account or optional_table)
         )
+        if (
+            account is not None
+            and identity is not None
+            and identity.account_id not in (None, account.id)
+        ):
+            # Somebody else's seat (T-0884): the token counts for nothing here, the login
+            # stays. A seat without an account (LAN, invite link) is not affected.
+            token = None
+            identity = table_seats.resolve(None, local=local, prune=False)
         raw_identity = identity  # seat/host token only, before any account layering
         # Account session (T-0832): a login identity layered ON the seat identity — a
         # seat token still decides the player, the account adds who is logged in. In
@@ -900,7 +928,7 @@ def create_app(
     app.state.public = public
     # UDP lobby discovery (RULES.md 44.5b): only when a port was given (never in tests).
     # ``build_ad`` reads the seat registry lazily, so replies always describe the live lobby.
-    if discovery_port is not None:
+    if discovery_port is not None and not public:
         ctx.discovery = LobbyDiscovery(
             server_id=ctx.server_id,
             http_port=public_port,
@@ -970,6 +998,7 @@ def create_app(
     app.include_router(technology.router)
     app.include_router(accounts_routes.router)
     app.include_router(tables_routes.router)
+    app.include_router(records.router)
     app.include_router(network_routes.router)
     app.include_router(lobby_milty.router)
     app.include_router(bug_report.router)
@@ -1147,7 +1176,7 @@ def create_app(
     # Static (assety danych JSON).
     if config.ASSETS_DIR.is_dir():
         app.mount(
-            "/static", StaticFiles(directory=str(config.ASSETS_DIR)), name="static"
+            "/static", _AssetFiles(config.ASSETS_DIR), name="static"
         )
 
     return app

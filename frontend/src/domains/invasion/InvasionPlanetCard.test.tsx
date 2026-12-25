@@ -4,6 +4,9 @@ import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { InvasionPlanetCard, type PlanetActions } from "./InvasionPlanetCard";
 import type { InvasionPlanet, InvasionView } from "./useInvasion";
+import { StrikeLayer } from "./InvasionFx";
+import { getPlanetData } from "@/entities/lookup/planets";
+import { getPlanetTileArt } from "@/entities/lookup/planetTileArt";
 
 // Hooks the card and its `invasionUi` helpers read: a local (non-network) game at the
 // Sol seat, so every hit decision is "mine" and the player lookups resolve by faction.
@@ -184,6 +187,52 @@ describe("InvasionPlanetCard with 19 defenders (T-0498 S2)", () => {
     expect(fire).toHaveProperty("disabled", false);
     expect(dontFire).toBeInTheDocument();
     expect(dontFire).toHaveProperty("disabled", false);
+  });
+});
+
+describe("InvasionPlanetCard on a planet that is not a sphere (T-0919)", () => {
+  const roll = {
+    ...view,
+    phase: "BOMBARDMENT",
+    log: [],
+  } as InvasionView;
+  const rock = (id: string) => ({ ...info, planet: id, hasShield: true, shielded: true });
+  const clipped = (root: HTMLElement) =>
+    [...root.querySelectorAll<HTMLElement>("div")].filter((d) => d.style.clipPath);
+
+  it.each(["lisisii", "neutera"])("cuts %s and keeps the shield dome round", (id) => {
+    const { container } = render(
+      <InvasionPlanetCard view={roll} info={rock(id)} actions={actions} />,
+    );
+    // The picture and its light; the dome is outside both and has no cut of its own.
+    expect(clipped(container)).toHaveLength(2);
+    const dome = container.querySelector<HTMLElement>('[data-state="up"]')!;
+    expect(dome.style.clipPath).toBe("");
+    expect(clipped(container).some((layer) => layer.contains(dome))).toBe(false);
+  });
+
+  it("leaves a round planet without a cut", () => {
+    const { container } = render(
+      <InvasionPlanetCard view={roll} info={rock("faunus")} actions={actions} />,
+    );
+    expect(clipped(container)).toHaveLength(0);
+  });
+
+  it("cuts the hits to the shape", () => {
+    const strike = (entryId: number) => (
+      <StrikeLayer
+        entry={{ passed: false, rolls: [{ baseType: "dreadnought", count: 1, hitsOn: 5, dice: [9] }] } as never}
+        entryId={entryId}
+        startMs={0}
+        from="orbit"
+        shipCount={1}
+        globeR={80}
+        art={getPlanetTileArt(getPlanetData("lisisii")!)}
+      />
+    );
+    const { container, rerender } = render(strike(0));
+    rerender(strike(1));
+    expect(clipped(container)).toHaveLength(1);
   });
 });
 

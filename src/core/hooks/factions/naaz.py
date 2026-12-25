@@ -36,7 +36,7 @@ from src.core import (
 )
 from src.core import offer_inputs as oi
 from src.core.components import ComponentCategory
-from src.core.damage import set_damaged
+from src.core.damage import damaged_count, set_damaged
 from src.core.faction_units import count_in_system
 from src.core.fleet_pool import unit_name
 from src.core.game_events import Duration, GameEvent, Moment
@@ -425,7 +425,8 @@ def eidolon_flip(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> No
     """Eidolon: If this unit is in the space area of the active system at the start of a space
     combat, flip this card (obowiązkowo - eidolon 2; stan liczy ``ship_roles``)."""
     ability_notes.note(state, player_id, f"units:{MECH}",
-                       f"Z-Grav Eidolon in system {ctx.get('position')}")
+                       f"Z-Grav Eidolon in system {ctx.get('position')}",
+                       position=str(ctx.get("position") or ""))
 
 
 @on_event(GameEvent.COMBAT, Moment.END, HookSource(SOURCE_UNIT, MECH),
@@ -434,7 +435,8 @@ def zgrav_flip_back(state: GameState, player_id: str, ctx: Mapping[str, Any]) ->
     """Z-Grav Eidolon: At the end of a space battle in the active system, flip this card (mechy
     wracają do pojemności - sprawdzenie po walce, eidolon 6)."""
     ability_notes.note(state, player_id, f"units:{ZGRAV}",
-                       f"Eidolon again in system {ctx.get('position')}")
+                       f"Eidolon again in system {ctx.get('position')}",
+                       position=str(ctx.get("position") or ""))
 
 
 # ------------------------------------------------------------- Garv and Gunn (agent)
@@ -700,8 +702,17 @@ def _maximum_fights(state: GameState, player_id: str, ctx: Mapping[str, Any]) ->
           condition=_maximum_fights, label="Eidolon Maximum: repair")
 def maximum_repair(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> None:
     """Repair it at the start of every combat round."""
-    system = state.systems[str(ctx.get("position"))]
-    set_damaged(system, _combat_zone(ctx), player_id, _MECH, 0)
+    position = str(ctx.get("position"))
+    system = state.systems[position]
+    zone = _combat_zone(ctx)
+    if damaged_count(system, zone, player_id, _MECH) <= 0:
+        return
+    set_damaged(system, zone, player_id, _MECH, 0)
+    planet = None if zone == _SPACE else zone
+    ability_notes.note(
+        state, player_id, f"breakthroughs:{BREAKTHROUGH}", "Eidolon Maximum repaired",
+        position=position, planet=planet,
+    )
 
 
 def _maximum_gone(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:

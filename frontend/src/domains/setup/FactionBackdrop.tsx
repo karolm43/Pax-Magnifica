@@ -5,7 +5,7 @@
 // więc KAŻDA zmiana frakcji odtwarza animacje wejścia: portret wjeżdża z lewej, a
 // kolejne bloki lore pojawiają się kaskadowo (opóźnienie z indeksu bloku).
 
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { FactionInfo } from "@/api/useNewGame";
 import { getFactionImage } from "@/entities/lookup/factions";
 import { getLeaderById } from "@/entities/lookup/leaders";
@@ -191,6 +191,18 @@ export function FactionPortraitLayer({
   );
 }
 
+/** Where the visible figure lies in its picture (fractions of the picture), and how much of the sides it touches. */
+type AlphaInset = {
+  left: number;
+  top: number;
+  bottom: number;
+  width: number;
+  /** Share of the bottom edge the figure covers (0 = it floats free). */
+  foot: number;
+  /** Share of all four edges it covers (1 = a picture with its own background). */
+  rim: number;
+};
+
 /**
  * Mierzy przezroczysty margines obrazka od lewej i od dołu oraz szerokość widocznej
  * sylwetki (jako ułamki wymiarów obrazka). Rysuje pomniejszoną kopię na canvasie i szuka pierwszych pikseli o
@@ -198,7 +210,7 @@ export function FactionPortraitLayer({
  */
 function measureAlphaInset(
   img: HTMLImageElement,
-): { left: number; bottom: number; width: number } | null {
+): AlphaInset | null {
   const w = img.naturalWidth;
   const h = img.naturalHeight;
   if (!w || !h) return null;
@@ -219,13 +231,19 @@ function measureAlphaInset(
   }
   let minX = cw;
   let maxX = -1;
+  let minY = ch;
   let maxY = -1;
+  let foot = 0;
+  let rim = 0;
   for (let y = 0; y < ch; y++) {
     for (let x = 0; x < cw; x++) {
       if (data[(y * cw + x) * 4 + 3] > 16) {
         if (x < minX) minX = x;
         if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
         if (y > maxY) maxY = y;
+        if (y === ch - 2) foot++;
+        if (y === 1 || y === ch - 2 || x === 1 || x === cw - 2) rim++;
       }
     }
   }
@@ -233,9 +251,93 @@ function measureAlphaInset(
   // `width` = szerokość widocznej sylwetki jako ułamek szerokości obrazka.
   return {
     left: minX / cw,
+    top: minY / ch,
     bottom: (ch - 1 - maxY) / ch,
     width: (maxX + 1 - minX) / cw,
+    foot: foot / cw,
+    rim: rim / (2 * (cw + ch) - 4),
   };
+}
+
+/** A portrait that is loaded and measured, ready to be placed in a scene. */
+export type PortraitArt = AlphaInset & {
+  src: string;
+  /** Cut-out figure, picture with its own background, or only the emblem. */
+  kind: "figure" | "picture" | "emblem";
+  /** Width / height of the picture. */
+  ratio: number;
+};
+
+/** Portraits and accents are worked out once and read by many scenes: a store outside React. */
+const artListeners = new Set<() => void>();
+function onArtLoaded(listener: () => void) {
+  artListeners.add(listener);
+  return () => void artListeners.delete(listener);
+}
+
+/** One load per key. A failed or thrown one is forgotten, so the next mount may try again. */
+function loadOnce<T>(loads: Map<string, Promise<T | null>>, key: string, load: () => Promise<T | null>) {
+  const known = loads.get(key);
+  if (known) return known;
+  const run = load()
+    .catch(() => null)
+    .then((art) => {
+      if (art === null) loads.delete(key);
+      else artListeners.forEach((listener) => listener());
+      return art;
+    });
+  loads.set(key, run);
+  return run;
+}
+
+/** Loaded portraits by address. */
+const portraits = new Map<string, PortraitArt>();
+/** Loads by their list of addresses: the faction and its leaders decide it. */
+const portraitLoads = new Map<string, Promise<PortraitArt | null>>();
+
+function loadImage(src: string): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => resolve(null);
+    image.src = src;
+  });
+}
+
+const candidateKey = (faction: PortraitSource) => portraitCandidates(faction).join("\n");
+
+function loadCandidates(key: string): Promise<PortraitArt | null> {
+  return loadOnce(portraitLoads, key, async () => {
+    const candidates = key.split("\n");
+    for (const [i, src] of candidates.entries()) {
+      const known = portraits.get(src);
+      if (known) return known;
+      const image = await loadImage(src);
+      if (!image) continue;
+      const box = measureAlphaInset(image) ?? { left: 0, top: 0, bottom: 0, width: 1, foot: 1, rim: 1 };
+      const kind = i === candidates.length - 1 ? "emblem" : box.rim > 0.95 ? "picture" : "figure";
+      const art: PortraitArt = { ...box, src, kind, ratio: image.naturalWidth / image.naturalHeight };
+      portraits.set(src, art);
+      return art;
+    }
+    return null;
+  });
+}
+
+/** First portrait of the faction that exists, measured. */
+export function loadPortrait(faction: PortraitSource): Promise<PortraitArt | null> {
+  return loadCandidates(candidateKey(faction));
+}
+
+/** The portrait of a faction; `null` until it is loaded, at once when `loadPortrait` has run before. */
+export function usePortrait(faction: string, leaders: string[] | undefined): PortraitArt | null {
+  // The text, not the array, decides: fresh game data does not start a load again.
+  const key = candidateKey({ id: faction, leaders: leaders ?? [] });
+  useEffect(() => void loadCandidates(key), [key]);
+  return useSyncExternalStore(onArtLoaded, () => {
+    const loaded = key.split("\n").find((src) => portraits.has(src));
+    return (loaded && portraits.get(loaded)) || null;
+  });
 }
 
 /**
@@ -288,29 +390,22 @@ const accentCache = new Map<string, string>();
  * nowa frakcja dostaje akcent automatycznie. Wynik jest cache'owany po id.
  */
 export function useFactionAccent(factionId: string): string {
-  const [accent, setAccent] = useState(accentCache.get(factionId) ?? DEFAULT_ACCENT);
+  useEffect(() => void loadFactionAccent(factionId), [factionId]);
+  return useSyncExternalStore(onArtLoaded, () => accentCache.get(factionId) ?? DEFAULT_ACCENT);
+}
 
-  useEffect(() => {
-    const cached = accentCache.get(factionId);
-    if (cached) {
-      setAccent(cached);
-      return;
-    }
-    setAccent(DEFAULT_ACCENT);
-    let cancelled = false;
-    const img = new Image();
-    img.onload = () => {
-      const color = extractAccent(img) ?? DEFAULT_ACCENT;
-      accentCache.set(factionId, color);
-      if (!cancelled) setAccent(color);
-    };
-    img.src = `/static/factions/${factionId}.png`;
-    return () => {
-      cancelled = true;
-    };
-  }, [factionId]);
+const accentLoads = new Map<string, Promise<string | null>>();
 
-  return accent;
+/** Works the accent out ahead of time, so a scene can open in its colour. */
+export function loadFactionAccent(factionId: string): Promise<string | null> {
+  return loadOnce(accentLoads, factionId, async () => {
+    const image = await loadImage(`/static/factions/${factionId}.png`);
+    if (!image) return null;
+    // A grey icon has no colour of its own: the default is its answer, not a failure.
+    const accent = extractAccent(image) ?? DEFAULT_ACCENT;
+    accentCache.set(factionId, accent);
+    return accent;
+  });
 }
 
 /** Dominujący, nasycony kolor ikony jako `hsl(...)` albo `null` (ikona szara/pusta). */

@@ -14,6 +14,7 @@ import styles from "./PlayerBoard.module.css";
 export function PlayerBoard({ player, empire }: { player: PlayerData; empire?: EmpireStats }) {
   return (
     <div className={styles.wings} {...tutorialTarget(TUTORIAL_TARGETS.factionSheet)}>
+      <div className={styles.stars} aria-hidden="true" />
       <div className={styles.leaders}>
         <LeaderWing player={player} empire={empire} />
       </div>

@@ -1,0 +1,97 @@
+/* The scene fills the open part of the sheet (beside the flagship, down to the row of the PDS) and stands behind every
+   box. Sizes follow the scene (cqw, cqh). */
+.scene {
+  position: absolute;
+  z-index: -1;
+  grid-area: 1 / 2 / 4 / 4;
+  inset: 0;
+  container-type: size;
+  pointer-events: none;
+}
+
+.orbits {
+  position: absolute;
+  width: 150cqw;
+  overflow: visible;
+  fill: none;
+  stroke: var(--fa-line);
+  stroke-width: 0.35;
+  opacity: 0.32;
+  transform: translate(-50%, -50%);
+}
+
+.planet {
+  position: absolute;
+}
+
+/* Drawn at a radius of 100 px (GLOBE_R) round the point of `.planet`, then scaled to --d % of the scene's width. */
+.globe {
+  --globe-halo: var(--fa-line);
+  position: absolute;
+  inset: -100px auto auto -100px;
+  width: 200px;
+  height: 200px;
+  border-radius: 50%;
+  box-shadow: 0 0 34px 2px color-mix(in srgb, var(--fa) 38%, transparent);
+  scale: tan(atan2(var(--d) * 1cqw, 200px));
+}
+
+.globe[data-shaped] {
+  box-shadow: none;
+}
+
+/* Lit from the figure's side; the far side falls into the dark. */
+.shade {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 68% 34%, transparent 34%, color-mix(in srgb, var(--void) 58%, transparent) 68%, var(--void) 100%);
+  box-shadow: inset -3px 3px 10px color-mix(in srgb, var(--fa-line) 70%, transparent);
+}
+
+/* The tile is small: a touch of softness hides its pixels. */
+.globe img {
+  filter: blur(0.6px);
+}
+
+/* The light the figure stands against. */
+.light {
+  position: absolute;
+  top: 40%;
+  left: 71%;
+  width: 92cqw;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--fa-line) 62%, transparent), color-mix(in srgb, var(--fa) 34%, transparent) 42%, transparent);
+  transform: translate(-50%, -50%);
+}
+
+/* The feet stand behind the PDS box; a picture cut at its side is feathered there. */
+.portrait {
+  position: absolute;
+  bottom: 0;
+  left: 71%;
+  filter: drop-shadow(0 0 14px color-mix(in srgb, var(--fa) 60%, transparent));
+  mask: linear-gradient(90deg, transparent, var(--ds-black) 9%, var(--ds-black) 91%, transparent);
+}
+
+/* Nothing to stand on (a virus, a planet, a nebula, a square picture, an emblem): it hangs in the open. */
+.portrait[data-free] {
+  bottom: 34%;
+}
+
+.portrait[data-kind="picture"] {
+  mask: radial-gradient(closest-side, var(--ds-black) 62%, transparent);
+}
+
+.portrait[data-kind="emblem"] {
+  opacity: 0.72;
+  mask: none;
+}
+
+@container (max-width: 860px) {
+  .scene {
+    grid-area: 1 / 1 / 4 / 3;
+    opacity: 0.45;
+  }
+}

@@ -459,10 +459,12 @@ async def _handover(
         if meta is not None:
             await asyncio.to_thread(store.set_table_host, table_id, nxt)
         tables.set_table_host(table_id, nxt)
+        await asyncio.to_thread(ctx.seats.set_host_account, nxt)
         return _Handover(host_account_id=nxt)
     if meta is not None:
         await asyncio.to_thread(store.set_table_host, table_id, None)
     tables.set_table_host(table_id, None)
+    await asyncio.to_thread(ctx.seats.set_host_account, None)
     return _Handover()
 
 
@@ -542,6 +544,8 @@ async def _sever_at_table(
                 # the host everywhere so DB and memory agree later (item 4).
                 if was_host:
                     tables.set_table_host(table_id, None)
+                    if not table.store_closed:
+                        await asyncio.to_thread(ctx.seats.set_host_account, None)
                     meta = await asyncio.to_thread(store.get_table, table_id)
                     if meta is not None and meta.host_account_id == account_id:
                         await asyncio.to_thread(
@@ -555,6 +559,7 @@ async def _sever_at_table(
                     # AND the DB (item 4), never leaving the severed account
                     # recorded as host after a restart.
                     tables.set_table_host(table_id, None)
+                    await asyncio.to_thread(ctx.seats.set_host_account, None)
                     meta = await asyncio.to_thread(store.get_table, table_id)
                     if meta is not None and meta.host_account_id == account_id:
                         await asyncio.to_thread(
@@ -564,6 +569,7 @@ async def _sever_at_table(
             if kicked or was_host:
                 if not ctx.seats.members():
                     tables.set_table_host(table_id, None)
+                    await asyncio.to_thread(ctx.seats.set_host_account, None)
                     if table_id != DEFAULT_TABLE_ID:
                         meta = await asyncio.to_thread(store.get_table, table_id)
                         if meta is not None:
@@ -649,6 +655,7 @@ async def post_table(body: CreateTableRequest, request: Request) -> TableView:
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         tables.set_table_visibility(table_id, body.visibility)
+        await asyncio.to_thread(ctx.seats.set_host_account, account.id)
         try:
             meta = await asyncio.to_thread(
                 store.create_table,
@@ -800,6 +807,7 @@ async def post_leave(table_id: str, request: Request) -> LeaveResponse:
                 await ctx.manager.close_for_account(account.id)
             if not ctx.seats.members():
                 tables.set_table_host(table_id, None)
+                await asyncio.to_thread(ctx.seats.set_host_account, None)
                 host_account_id = None
                 # Clear the DB host too (item 5), mark closing durably BEFORE
                 # answering (item 1), then begin the close — all under the lock.

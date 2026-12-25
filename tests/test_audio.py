@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import ctypes
+import sys
 from pathlib import Path
 
 import pytest
@@ -124,3 +126,43 @@ def test_network_guest_reads_manifest_before_joining_but_not_homes() -> None:
     client = TestClient(app)
     assert client.get("/audio/manifest", headers=remote).status_code == 200
     assert client.get("/audio/homes", headers=remote).status_code == 401
+
+
+@pytest.mark.parametrize("mode", ["local", "network", "public"])
+def test_sound_candidates_are_never_served(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str
+) -> None:
+    """T-0884: licensed audio in the local ``ui_candidates`` folder leaves this computer under
+    no spelling of its path, while its neighbours are served as before."""
+    sfx = tmp_path / "extra" / "sfx"
+    _touch(sfx / "ui" / "click.wav")
+    _touch(sfx / "ui_candidates" / "deep" / "raw.wav")
+    monkeypatch.setattr(config, "ASSETS_DIR", tmp_path)
+    client = TestClient(
+        create_app(
+            store=EventStore(":memory:"), network=mode == "network", public=mode == "public"
+        )
+    )
+    spellings = [
+        "ui_candidates/deep/raw.wav",
+        "%75i_candidates/deep/raw.wav",
+        "ui_candidates%2Fdeep%2Fraw.wav",
+        "ui/%2e%2e/ui_candidates/deep/raw.wav",
+        "ui/..%2Fui_candidates/deep/raw.wav",
+        "ui_candidates//deep/./raw.wav",
+    ]
+    if sys.platform == "win32":
+        spellings += [
+            "UI_Candidates/DEEP/raw.WAV",
+            "ui_candidates%5Cdeep%5Craw.wav",
+            "ui%5C..%5Cui_candidates%5Cdeep%5Craw.wav",
+            "ui_candidates./deep/raw.wav",
+            "ui_candidates%20/deep/raw.wav",
+            "ui_candidates/deep/raw.wav::$DATA",
+        ]
+        buffer = ctypes.create_unicode_buffer(512)
+        ctypes.windll.kernel32.GetShortPathNameW(str(sfx / "ui_candidates"), buffer, 512)
+        spellings.append(f"{Path(buffer.value).name}/deep/raw.wav")  # UI_CAN~1 where it exists
+    for spelling in spellings:
+        assert client.get(f"/static/extra/sfx/{spelling}").status_code == 404, spelling
+    assert client.get("/static/extra/sfx/ui/click.wav").status_code == 200
