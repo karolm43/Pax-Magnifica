@@ -32,7 +32,7 @@ Facts from the code (explore run 2026-12-21):
 | Hosting | The user's PC, 0 zł. Portable: the same app later runs on a VPS with no code change. |
 | Address | **For now: Tailscale Funnel**, free, stable `https://<machine>.<tailnet>.ts.net`, no domain (user decision 2026-12-21). Funnel listens on 443/8443/10000 only and has a non-configurable bandwidth limit - measure image load on the first remote game. Later: own domain `custodianengine.com` (~11 USD/yr) + named Cloudflare Tunnel; only the tunnel script changes. |
 | Accounts | Our own accounts, **no Supabase**. **Only the admin** creates **invite links**; a link lets one person register (nick + password). Holding the link is the approval. Password reset = admin action. No e-mail. |
-| Admin | The user's account has the admin role (replaces "host = loopback" for remote traffic). The admin can **block / delete** an account. |
+| Admin | The user's account has the admin role (replaces "host = loopback" for remote traffic). The admin can **block / delete** an account, close any table and remove players from a table before its start; at somebody else's table the admin is otherwise an ordinary player (T-0921). |
 | Login screen | Our own, polished, in the game's style (designer tickets). |
 | After login | **Lobby**: table list (create / join / resume), players online, chat, history of finished games. |
 | Tables | **Any** logged-in player may create a table and invite others. Several tables run at once (D1 = A). A table can be **public** (listed in the lobby) or **private** (visible to invited accounts only). If the creator leaves before the start, the next seated player becomes the table host. |
@@ -45,7 +45,8 @@ Facts from the code (explore run 2026-12-21):
 ## Implementation decisions
 
 1. **Security first.** Behind the tunnel, loopback is not the host. Remote requests carry the account session;
-   host/admin rights come from the account role. Local play without the tunnel (solo vs bots, LAN) keeps
+   admin rights come from the account role, host rights only from the table's host account or the host token
+   (T-0921). Local play without the tunnel (solo vs bots, LAN) keeps
    working as today.
 2. **Accounts** live in a small SQLite file next to `saves/` (portable). Passwords hashed with a standard KDF
    with `hashlib.scrypt` from the Python standard library (no new dependency). Session = httpOnly

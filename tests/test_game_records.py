@@ -20,6 +20,7 @@ from fastapi.testclient import TestClient
 
 from src.api.accounts import GAME_RECORDS_LIMIT, AccountStore, GameRecord, GameRecordPlayer
 from src.api.context import TABLE_HEADER, AppContext
+from src.api.seats import SEAT_TOKEN_HEADER
 from src.core import bot_seat, elimination
 from src.core.event_store import EventStore
 from src.core.game_state import ControlType, EliminatedPlayer, GameState, PlayerState
@@ -518,8 +519,9 @@ def test_accounts_db_made_before_this_ticket_opens_and_takes_records(tmp_path: P
 def test_default_table_has_no_history(tmp_path: Path) -> None:
     """Local play (no account, no lobby table) is not recorded."""
     app = _app(tmp_path)
-    admin = _admin(app)
+    host = {SEAT_TOKEN_HEADER: app.state.ctx.seats.host_token}
     state = GameState(players={"p1": PlayerState(player_id="p1")}, seating_order=["p1"])
     state.winner_id = "p1"
-    assert admin.put("/state", json=state.model_dump(mode="json")).status_code == 200
+    ended = _admin(app).put("/state", json=state.model_dump(mode="json"), headers=host)
+    assert ended.status_code == 200, ended.text
     assert _store(app).list_game_records(1, is_admin=True) == []
