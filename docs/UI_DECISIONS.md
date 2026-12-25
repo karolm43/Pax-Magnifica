@@ -85,7 +85,8 @@ See `AGENTS.md` Frontend conventions (user decision 2026-12-09); the rule is not
 
 Windows stay good-looking, and are balanced where balance makes sense. This is **not** "mirror everything":
 - Boxes that sit side by side in one row have the same height, and columns in one window share a baseline;
-  a long bar on the left next to a short one on the right is a defect.
+  a long bar on the left next to a short one on the right is a defect. Rows under each other share their vertical edges too
+  (user, 2026-12-25: boxes that differ this much are wanted nowhere, T-0925).
 - Single centred content is centred: a public agenda / objective card text, a lone heading, a lone button row,
   a ceremony card.
 - Repeated items of the same kind (cards, chips, player rows) have one size; a grid does not end in a ragged

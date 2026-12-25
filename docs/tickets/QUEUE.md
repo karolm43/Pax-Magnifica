@@ -40,20 +40,11 @@ there is a current instruction.
   `file:line`, the director makes tickets of them. Exception: the ticket itself makes the old bug worse or cannot work without the fix.
 - One e2e, full pytest or arena run at a time. `cardLore.ts` and `paxLore.ts` belong to the user.
 
-## Night run (user, 2026-12-25)
+## User's verdicts (2026-12-25, after the night)
 
-The user sleeps and answers nothing until the morning of 2026-12-26. For this night these rules win over every "the user judges first", "stop" and "ask the user" in the tickets, in `docs/plans/ui-refactor.md` and below.
-
-- **Never wait for the user**: no question window, no pause. A question goes into `## Question` of its ticket (`blocked`), that lane takes its next ticket. A command that is refused is not repeated: note it, go on without it.
-- **UI tickets of Opus go through by themselves**: design, reviews, QA, the screenshot check, commit, merge into `main`. "The user accepts" in their `## Done when` is open until the morning and does not block the ticket.
-  When a look has two good solutions, take the one closer to `docs/UI_DECISIONS.md` and write the other one down for the morning. Every UI ticket is its own commit, so that it can be changed or taken back alone.
-- **T-0148 (Astra)**: the user watched part 1 in the night and said yes to part 2: the Mahact hero from scratch and the coolest of all, animations need weight, Terraform and Stellar Genesis were not understood and are drawn again. Part 1 ran from 00:54 to 01:11.
-  Part 2 ends in `review`: no reviews and no merge into `main` before the user has watched it.
-- **First thing**: run the whole `npm run e2e` once in `..\pax-game-screen-proto` after merging `main` (owed since T-0880); the Opus designer starts T-0918 there when the run has ended, the other lanes do not wait. A failure that is a bug of the game becomes a fix ticket and goes before step 2;
-  an old selector goes to the ticket that changes that screen. At the end of step 4 the run is repeated.
-- **After step 5 do not stop**: go on with step 6. T-0830 step 3 and every other long bot game stay forbidden, and so do pushing and rules without a source.
-- **For the morning**: `fuzz_reports/morning-2026-12-26/index.html` with the designer's final shots of every finished UI ticket (at most 6, no new ones for the gallery) and the stills of T-0148, each with one line; `docs/handoff/ACTIVE.md` with what is done, what is blocked and why,
-  what the user has to decide, whether the backend needs a restart, and the exact commands that start the new screens and `/dev/fx` of `..\pax-anim-lane`. Update both after every finished ticket, not only at the end: the session may break off.
+- **The night run is over.** Its rules no longer hold: the user judges every UI ticket in a running preview before tests, reviews and merge; questions go to the user again.
+- T-0148 part 2: accepted. Next: merge `main` into `anim-lane`, reviews without findings about taste, full run, merge.
+- T-0882 and T-0918: accepted; ordinary unit boxes keep their steel lines. The one fault, the colour picker of a seat, is point 6 of T-0924.
 
 ## Order
 
@@ -62,13 +53,14 @@ holds up the UI lane. Everything the rows below depend on and that is not in the
 
 | Step | UI builder | Designer (Opus) | Backend lane | Animations (Astra) |
 |---|---|---|---|---|
-| 1 | T-0919, T-0889 and T-0907 side by side | T-0918, right after the first `npm run e2e`; T-0919 is merged into its worktree before its final shots | T-0841, then T-0884 (they open T-0882), T-0917 (small, before T-0148 part 2), T-0915 | T-0148 part 1, then this lane stops |
-| 2 | T-0908 | T-0882 as soon as T-0918 is finished and T-0884 is merged | T-0916 | T-0148 part 2 after the user's yes |
-| 3 | T-0905 after T-0916, then T-0911, T-0922, T-0924 | T-0909 | T-0895, then T-0921 | |
-| 4 | - | T-0866 | - | |
-| 5 | **The UI is closed**: the whole `npm run e2e` once again. The user plays a full game on the new screens; the director writes the stabilisation tickets from it and from `docs/audit/hidden_bugs/REPORT.md` | | | |
-| 6 | T-0890, T-0891, T-0892, T-0893 | - | T-0844 | |
-| 7 | T-0830 step 3 after the long-games rule above is lifted | | | |
+| 1 | T-0926 and T-0905 side by side, each in its own worktree | T-0925 | T-0921 | T-0148: reviews and merge |
+| 2 | T-0924 as soon as T-0921 is merged (same files), then T-0911, T-0922 | T-0909 as soon as T-0926 is merged and T-0925 is accepted | - | - |
+| 3 | - | T-0866 | - | - |
+| 4 | **The UI is closed**: the whole `npm run e2e` once again. The user plays a full game on the new screens; the director writes the stabilisation tickets from it and from `docs/audit/hidden_bugs/REPORT.md` | | | |
+| 5 | T-0890, T-0891, T-0892, T-0893 | - | T-0844 | |
+| 6 | T-0830 step 3 after the long-games rule above is lifted | | | |
+
+At the start of step 1 the whole `npm run e2e` runs once in `..\pax-t0877` after merging `main`: the 14 tickets of the night were never tested together. A bug of the game becomes a fix ticket; the lanes do not wait.
 
 Friends play online only after T-0884, T-0895, T-0921 and T-0844. The creator of a table keeps full host rights while the user is testing (user, 2026-12-23). Specs: `docs/plans/reaction-windows.md` (T-0885..T-0887, T-0890..T-0893),
 `docs/plans/promises-and-deals.md` (T-0888, T-0889, T-0866), `docs/plans/ui-refactor.md` (designer tickets), `docs/plans/online-beta.md` (T-0840, T-0841, T-0844, T-0884), `docs/plans/bot-architecture.md` (T-0896..T-0900), `docs/plans/battle-flight.md` (T-0904), `docs/plans/notices-and-decisions.md` (T-0906..T-0909).
@@ -82,11 +74,13 @@ Two tickets run side by side only when their files are disjoint.
 |---|---|---|---|---|
 | T-0921 an admin at somebody else's table is an ordinary player, not a second host, and sees no hidden cards | builder | T-0895; before T-0844 | `src/api/{app,seats,actor}.py`, `src/api/routers/{network,tables,lobby_milty}.py`, the places in `frontend/src/domains/{network,account}/**` and `frontend/src/pages/**` that read `host` + tests | open |
 | T-0922 the "Report a bug" window opens at once, the picture follows (found by T-0920) | builder | T-0920; not beside T-0908 | `frontend/src/domains/bug-report/**` | open |
-| T-0924 small faults before the game: pictures wait for the preload, the start screen jumps, ships without numbers, custom clock (from T-0882) | builder | T-0882; not beside T-0908 | `frontend/src/pages/StartScreen*`, `frontend/src/domains/setup/{HomeSetupPanel,creator/LobbyCreator}*` | open |
+| T-0924 small faults before the game: ships cover the suggested colours in the colour picker (user, 2026-12-25), pictures wait for the preload, the start screen jumps, ships without numbers, custom clock, a seat that changes hands | builder | T-0882; not beside T-0921 | `frontend/src/pages/StartScreen*`, `frontend/src/domains/setup/**`, `frontend/src/domains/account/AccountScene*` | open |
+| T-0926 Activity beside the map says which exploration card was drawn and what else happened; the card of an Ingress token no longer flickers (user, 2026-12-25) | builder | T-0907, T-0908; before T-0909, beside T-0905, T-0921 and T-0925 | `GS/Log*`, `AP/**`, `frontend/src/domains/game-shell/components/Notifications/notices*`, `frontend/src/domains/map/components/Token*`, `frontend/src/ds/overlays*`, `frontend/src/shared/ui/SmoothPopover*`, `frontend/e2e/popover-scale.e2e.ts`, `src/core/{offers,activity}.py`, `tests/test_activity.py`, `tests/factions/test*_yssaril.py` | open |
 | T-0905 Nekro takes its 3 command tokens in a plain window, not in the technology tree (user, 2026-12-24) | builder | T-0877, T-0878, T-0900, T-0908, T-0916 | `docs/rules/R62.md`, `src/core/{technology,research_offer}.py`, `src/core/strategy_cards/technology.py`, `src/engine/{legal,legal_strategy}.py`, `frontend/src/domains/technology/**`, `frontend/src/domains/strategy/cards/Technology.tsx`, `frontend/src/domains/offers/{ResearchOfferOverlay,TechPickField}.tsx`, `tests/factions/test*_nekro.py` | open |
 | T-0911 the second research in one window shows what the engine really accepts | builder | T-0905, T-0910; no other builder in `frontend/` beside it (T-0909 may run) | `src/core/strategy_cards/technology.py`, `src/api/routers/strategy.py`, `frontend/src/domains/strategy/cards/Technology.tsx`, `frontend/src/domains/technology/techModel*` + tests | open |
 | T-0148 review of the old animations and the frozen faction and relic signatures, on GPT-6.3 Astra | designer | part 1: -; part 2: T-0917 (beside any ticket; own worktree) | `KeyMoments/{signatureFx,heroBoardFx,heroBattleFx,keyMoments}*`, `KeyMoments/KeyMomentStage*`, `frontend/src/shared/ui/SignatureMarks/**`, `frontend/src/domains/map/components/layers/*Fx*`, `frontend/src/domains/battle/BattleSignatureFx*`, `frontend/src/pages/Dev{Fx,SceneFx}Page*`, `frontend/src/domains/battle/**` (look and flight; nobody else is there before T-0891), new files of its own, `docs/rules/R64.md` 64.5, `docs/ANIMATIONS_LORE.md` | open |
-| T-0909 look of the notice, the Decisions panel and Activity, as one piece | designer | T-0908; before T-0866, never beside another designer | `frontend/src/domains/game-shell/components/{Notifications,ActivityPanel}/**`, look of `frontend/src/domains/offers/{AbilityPrompts,DecisionColumn,ReactionDecision}*`, `frontend/src/shared/ui/DecisionFrame/**`, `frontend/src/ds/STYLE.md`, `docs/UI_DECISIONS.md` | open |
+| T-0925 boxes side by side line up: the points under the map, Objectives, one look over the other pages; Player page: figure, command sheet, breakthrough, Army strength (user, 2026-12-25) | designer | T-0880; before T-0909 | `frontend/src/domains/objectives/**`, `frontend/src/domains/player/**`, `frontend/src/domains/game-shell/components/layouts/BoardHud*`, layout of other pages that no running ticket owns, `docs/UI_DECISIONS.md` | open |
+| T-0909 look of the notice, the Decisions panel and Activity, as one piece | designer | T-0908, T-0925, T-0926; before T-0866, never beside another designer | `frontend/src/domains/game-shell/components/{Notifications,ActivityPanel}/**`, `GS/Log*`, look of `frontend/src/domains/offers/{AbilityPrompts,DecisionColumn,ReactionDecision}*`, `frontend/src/shared/ui/DecisionFrame/**`, `frontend/src/ds/STYLE.md`, `docs/UI_DECISIONS.md` | open |
 | T-0866 transaction rebuilt: partner from portrait cards, give / get table with small real cards, promises with a text | designer | T-0878, T-0889, T-0909 | `TC/{TransactionModal,TradingTable,transactionItems}*`, `BHD/HandCard*`, `CouncilWindow.tsx`, `strategy/cards/Trade.tsx`, `offers/TransactionOfferPrompt*`, `frontend/src/domains/cards/**`, look of `PromiseCard/**` and of proposals in `frontend/src/domains/chat/**`, `frontend/src/domains/tutorial/targets.ts`, `+frontend/e2e/trades.e2e.ts` | open |
 | T-0890 boosts: missing effects, Now and Later, an answer to every request | builder | T-0885, T-0889, T-0908 (parallel with T-0866) | `docs/rules/R54.md`, `src/core/cooperative.py`, `src/core/hooks/{planets_legendary,relics_actions}.py`, `src/core/hooks/factions/{firmament,ghost,l1z1x,xxcha,nomad,hacan,argent,sol,letnev}.py`, `src/api/routers/boosts.py`, `src/api/state_service.py`, `src/engine/{legal_social,actions_social}.py`, `frontend/src/api/useBoosts.ts`, `BHD/BoostsButton*`, `offers/AbilityPrompts*` + tests | open |
 | T-0891 combat waits for the owner of The Crown of Thalnos | builder | T-0877, T-0885, T-0890, T-0908 | `docs/rules/R59.md`, `src/core/{battle,battle_rerolls,game_state}.py`, `src/api/{state_service,routers/battle}.py`, `src/engine/legal_components.py`, `frontend/src/domains/battle/{BattleRelicTools,BattleCenter,battleStatus}*` + tests | open |
@@ -106,8 +100,6 @@ Ideas without a ticket: date - what - who asked.
 - 2026-12-25 - Hidden information, from the review of T-0915: while a Sabotage waits for Instinct Training, `held_play.counter.held_passed` still tells everybody who passed before (`src/core/visibility.py`, 54.11).
 - 2026-12-25 - Agenda, from T-0915: under Representative Government the seats show all votes of a player instead of one (`agendaView.ts:53-58` ignores `singleVote`; the backend counts right). The projection of a state without players skips the redaction of reaction windows (`visibility.py:112-117`, `:162-167`); no real game gets there.
 - 2026-12-25 - Solo and training games stay in network mode after the lobby (`StartScreen.tsx:140`, `trainingGame.ts:117-136`, `network.py:431`): the menu says "Network lobby open", the game can be found and watched in the LAN, and with `--no-bots` nobody can answer the windows of a bot seat. From T-0920.
-- 2026-12-25 - Activity, from T-0907: Suffi An copied by Ssruu through an offer reads only "Ssruu is now exhausted", because `offers.accept` writes no use note. The whole history is described again after every new entry
-  (`ActivityPanel.tsx:91-149`, `useActivityContext.ts:29-56`: a new `players` object defeats `memo(Row)`), which grows with the length of the game.
 - 2026-12-25 - Portraits, from T-0918: a faction without its own portrait file asks for up to four names that do not exist before the hero's picture is taken (`FactionBackdrop.tsx:39-50`, `factionLore.ts:1929-1937`). No official faction is affected.
 - 2026-12-25 - Several ships moved in one flight plan are resolved leg by leg (`src/core/movement_batch.py:8-12`), so a Nomad mech that arrives in the first leg already counts for Memoria in the second, against ruling 5 of `F_nomad.md`. From the review of T-0917.
 - 2026-12-25 - Rare failure under load: `tests/test_tables.py::test_close_timeout_logs_table_and_never_closes_store_under_a_writer` failed once in T-0907, then passed five times. Cause not looked for.

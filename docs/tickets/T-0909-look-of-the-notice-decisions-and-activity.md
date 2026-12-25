@@ -14,6 +14,7 @@ You see at a glance what just happened and what the game asks you. The notice, t
 ## Context
 
 - Spec: `docs/plans/notices-and-decisions.md`. T-0908 made it work with plain styles; this ticket owns the whole look of the three together.
+- After T-0926 the short Activity (`frontend/src/domains/game-shell/components/GameScreen/Log.tsx`) shows, under each headline, what was found or used; its look is part of this ticket.
 - Problems the user named: too many different pop-ups, the battle pushed down by a reaction, Activity hard to read.
 - Constraints: `docs/UI_DECISIONS.md` (c), (e), (f), (g), (i), (j), `frontend/src/ds/STYLE.md`, 12 px floor, layers only from `frontend/src/styles/zIndexVariables.css`, gold only for the next
   step, no icons or arrows in place of words, desktop only.
