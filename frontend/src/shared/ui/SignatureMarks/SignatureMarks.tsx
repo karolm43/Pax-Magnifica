@@ -14,10 +14,12 @@
  * a dark edge. On the map (`surface="map"`) the glyph is drawn larger with heavier strokes, and it keeps
  * the middle of the planet free (or leaves it after a moment): unit counts stand there.
  */
-import type { CSSProperties, ReactElement } from "react";
+import { useId, type CSSProperties, type ReactElement } from "react";
 
 import { getColorAlias } from "@/entities/lookup/colors";
 import { Unit } from "@/shared/ui/Unit";
+import { assetUrl } from "@/shared/assets/resolveAsset";
+import art from "./FieldArt.module.css";
 import s from "./SignatureMarks.module.css";
 import { YIN_COLORS, YIN_CORE, YIN_EGG, YIN_EGG_HALVES } from "./yinEgg";
 
@@ -223,24 +225,26 @@ function Sleeper({ owner }: GlyphProps) {
   );
 }
 
-/** Mahact Edict: a gene helix twists across, a rival's command token is dragged into the fleet. */
-function Edict() {
-  const helix = (phase: number) =>
-    seq(13, (i) => {
-      const x = -70 + (i / 12) * 140;
-      const y = Math.sin((i / 12) * Math.PI * 3 + phase) * 16;
-      return `${i ? "L" : "M"} ${x.toFixed(1)} ${y.toFixed(1)}`;
-    }).join(" ");
+/** Edict: drag the defeated player's token into a vacant fleet slot. */
+function Edict({ rival }: GlyphProps) {
   return (
-    <>
-      <Frame impact={3} />
-      <path className={cx(s.stroke, s.draw)} d={helix(0)} pathLength={100} style={t(0, 3)} />
-      <path className={cx(s.strokeHot, s.draw)} d={helix(Math.PI)} pathLength={100} style={t(0.4, 3)} />
-      <circle className={cx(s.strokeDash, s.spin)} r={52} style={t(2, 6, { "--rot": "200deg" })} />
-      <g transform="translate(60 0)">
-        <path className={cx(s.body, s.depart)} d={hex(14)} style={t(3, 5, { "--tx": "-112px" })} />
+    <g className={art.art}>
+      <g transform="translate(-60 0)">
+        <path d="M-65 41L0 -69L65 41Z" fill="#190c21" stroke="#f8c56d" strokeWidth="4"
+          className={s.arrive} style={t(0, 2, {"--tx": "-36px"})} />
+        <circle className={cx(s.ring, s.strokeHot)} r="46" style={t(6.5, 4)} />
+        <g className={art.claim}>
+          <path d="M-50 30L0 -53L50 30Z" fill="#541322" stroke="#ffb58e" strokeWidth="3" />
+          {rival && <image href={assetUrl(`/command_token/command_${getColorAlias(rival.color)}.png`)} x="-48" y="-55" width="96" height="87" />}
+          {[-1, 1].map((side) => (
+            <g key={side} transform={`scale(${side} 1)`}>
+              <path className={s.arrive} style={t(2, 1.8, {"--tx":"28px"})}
+                d="M21 -36L57 23L38 35L41 20L19 -15Z" fill="#b62943" stroke="#ffd59b" strokeWidth="2" />
+            </g>
+          ))}
+        </g>
       </g>
-    </>
+    </g>
   );
 }
 
@@ -1370,10 +1374,165 @@ function Splicer() {
   );
 }
 
-/**
- * Naaz-Rokha Eidolon: the mech stands, flips like its card and takes off as Z-Grav Eidolon - the
- * same plastic piece, now a ship: thrusters under its feet and rings of cancelled gravity below.
- */
+/** Avernus, seen edge-on through its own accretion disc. No invented origin for a move. */
+function Avernus() {
+  const id = useId();
+  return (
+    <g className={art.art}>
+      <defs>
+        <radialGradient id={id} cx=".68" cy=".72" r=".72">
+          <stop stopColor="#fffde1" /><stop offset=".46" stopColor="#ffba40" />
+          <stop offset=".84" stopColor="#f14012" /><stop offset="1" stopColor="#73101e" />
+        </radialGradient>
+        <clipPath id={`${id}orb`}><circle r="41" /></clipPath>
+      </defs>
+      <circle r="46" fill="#260715" className={s.fadeIn} style={t(0, 3)} />
+      <g transform="rotate(-17)">
+      <g transform="scale(1 .34)" fill="none" strokeLinecap="round">
+        {seq(7, (i) => (
+          <g key={i} transform={`rotate(${i * 51})`}>
+            <path className={s.spin} style={t(i * .33, 9, { "--rot": "324deg" })}
+              stroke={i % 2 ? "#ff6325" : "#ffd27a"} strokeWidth={2 + i % 4}
+              d="M-94 -24C-75 -112 96 -87 78 8C67 66 -32 59 -36 2" />
+          </g>
+        ))}
+      </g>
+      <g className={art.planetFall}>
+        <circle r="41" fill={`url(#${id})`} stroke="#ffb24c" strokeWidth="2" />
+        <g clipPath={`url(#${id}orb)`}>
+          <circle className={art.eclipse} r="45" fill="#250c21" />
+          {seq(6, (i) => (
+            <path key={i} className={s.drawOut} style={t(3 + i * .45, 5)}
+              d={`M-45 ${-25 + i * 10}l24 7 11 -4 13 8 21 -3 25 8`} pathLength="100"
+              fill="none" stroke="#ff8e31" strokeWidth={i % 2 + 1} />
+          ))}
+        </g>
+      </g>
+      <g className={art.hot} color="#ff6c14">
+        <path className={s.draw} style={t(3, 5)} pathLength="100" d="M-92 0C-85 28 87 28 92 0" fill="none" stroke="#ffb056" strokeWidth="4" />
+        <path className={s.draw} style={t(3.4, 5)} pathLength="100" d="M-87 5C-72 32 77 30 88 5" fill="none" stroke="#fff9cd" strokeWidth="2" />
+        <path className={s.bloom} style={t(4.5, 5)} fill="white" d="M-98 17L21 14L34 -7L36 14L95 17L36 19L32 44L30 19Z" />
+      </g>
+      </g>
+      <circle r="47" fill="none" stroke="#ffcd76" strokeWidth="3" className={s.ring} style={t(4.3, 4, {"--s1": 2.5})} />
+    </g>
+  );
+}
+
+/** Leave the map visible inside the survey ring before the oceans flood the actual disc. */
+function Terraces() {
+  const id = useId();
+  return (
+    <g className={art.art}>
+      <defs>
+        <radialGradient id={id} cx=".28" cy=".26" r=".74">
+          <stop stopColor="#d0ffdb" stopOpacity=".45" /><stop offset=".54" stopColor="#166399" stopOpacity="0" />
+          <stop offset=".94" stopColor="#041739" stopOpacity=".92" /><stop offset="1" stopColor="#9bffff" />
+        </radialGradient>
+        <clipPath id={`${id}sea`}><circle r="58" /></clipPath>
+      </defs>
+      <circle className={s.draw} pathLength="100" style={t(0, 3)} r="61" stroke="#9affda" strokeWidth="3" fill="none" />
+      {seq(6, (i) => (
+        <g key={i} transform={`rotate(${i * 60})`}>
+          <path className={s.arrive} style={t(.2, 3, {"--ty":"-35px","--e":"ease-in"})}
+            fill="#14373c" stroke="#9affda" strokeWidth="2" d="M-22 -70L-7 -74L0 -66L7 -74L22 -70L0 -55Z" />
+        </g>
+      ))}
+      <g clipPath={`url(#${id}sea)`}>
+        <circle className={s.pop} style={t(3, 2.5)} r="58" fill="#0c8ab3" />
+        <g className={s.rise} style={t(3.2, 3)} fill="#90db77" stroke="#d3ed97" strokeWidth="2">
+          <path d="M-62 -18L-40 -46L-20 -50L-4 -46L-14 -36L-9 -26L-25 -22L-39 -8L-35 2L-46 -5Z" />
+          <path d="M-36 5L-28 -3L-9 5L3 15L-11 23L-24 47L-27 21Z" />
+          <path d="M1 -28L15 -40L44 -41L58 -20L37 -9L32 -2L26 -13L17 -8L28 1L41 6L23 30L15 25L14 12L3 6L5 -6L17 -15Z" />
+        </g>
+        <circle r="58" fill={`url(#${id})`} className={s.fadeIn} style={t(3, 2)} />
+        {seq(4, (i) => <path key={i} d={`M-58 ${-40 + i * 22}q30 16 67 5t64 3`}
+          fill="none" className={s.drawOut} stroke="#fff" strokeWidth="3" pathLength="100" style={t(4 + i * .4, 6)} />)}
+      </g>
+      <circle className={s.ring} style={t(3.2, 4)} r="60" fill="none" stroke="#a2ffe1" strokeWidth="4" />
+    </g>
+  );
+}
+
+function Starlancer({ rival }: GlyphProps) {
+  return (
+    <g className={art.art}>
+      <g className={art.buckle}>
+        <path fill="#210f33" stroke="#c89253" strokeWidth="2" d="M-57 32L0 -64L57 32Z" />
+        {rival && <image href={assetUrl(`/command_token/command_${getColorAlias(rival.color)}.png`)} x="-48" y="-55" width="96" height="87" />}
+      </g>
+      <g transform="rotate(32)">
+        <g className={s.arrive} style={t(1, 4, { "--ty": "-115px", "--e": "ease-in" })}>
+          <path fill="#45153e" stroke="#f8c679" strokeWidth="2" d="M-3 -88H3V-18L17 -33L10 -5L0 15L-10 -5L-17 -33L-3 -18Z" />
+          <path fill="#fff3ba" d="M0 -46L6 -16L0 10L-6 -16Z" />
+        </g>
+        <path className={cx(s.draw, art.hot)} style={t(4.8, 1.8)} pathLength="100" stroke="#fff5c3" color="#ff752f" strokeWidth="4" fill="none" d="M0 9L-4 19L4 25L-2 44L3 55L0 89" />
+      </g>
+      {[-1, 1].map((side) => (
+        <g key={side} transform={`scale(${side} 1)`}>
+          <g className={s.arrive} style={t(5.2, 2.4, { "--tx": "-76px", "--e": "ease-in" })}>
+            <path fill="#321535" stroke="#ffbf60" strokeWidth="2" d="M-6 -3L-62 -11L-79 -1L-62 10L-6 4Z" />
+            <path fill="#fff2b0" d="M-4 0L-59 -6L-48 0L-59 5Z" />
+          </g>
+        </g>
+      ))}
+      <circle r="34" className={cx(s.ring, s.strokeHot)} style={t(7.5, 4, { "--s1": 2.3 })} />
+    </g>
+  );
+}
+
+function Gravleash({ owner }: GlyphProps) {
+  return (
+    <g className={art.art}>
+      <circle r="40" fill="#160f1b" stroke="#fc7558" strokeWidth="2" className={s.fadeIn} style={t(0, 1.5)} />
+      <path d="M-28 -27A39 39 0 0 1 36 15Q31 -27 -28 -27" fill="#ffb777" />
+      {[50, 59, 68].map((r, i) => (
+        <circle key={r} r={r} className={s.spin} style={t(i * .6, 10, { "--rot": `${125 + i * 62}deg` })}
+          fill="none" stroke="#ff6052" strokeWidth={3 - i} strokeDasharray="37 4 2 6" />
+      ))}
+      <path pathLength="100" className={s.draw} style={t(0, 10, { "--e": "linear" })}
+        fill="none" stroke="#ffc38b" strokeWidth="2"
+        d="M-143 20C-82 -89 67 -81 57 -9C48 62 -47 77 -65 26C-85 -32 42 -37 154 -63" />
+      <g className={art.slingshot}>
+        <path d="M-78 0L-14 -7V7Z" fill="#ff5335" />
+        <path d="M-55 0L-19 -3V3Z" fill="#fff2bb" />
+        <Piece unit={owner?.units?.[0] ?? "ca"} owner={owner} size={75} heading={135} />
+      </g>
+    </g>
+  );
+}
+
+function Devotion({ owner, rival }: GlyphProps) {
+  const target = rival?.units?.[0];
+  return (
+    <g className={art.art} transform="rotate(-12)">
+      <g transform="translate(104 0)">
+        <g className={art.kick}>
+          {target ? <Piece unit={target} owner={rival} size={110} heading={-45} /> : <path fill="#6b8190" d="M-43 0L35 -22L27 0L35 22Z" />}
+        </g>
+      </g>
+      <g className={art.ram}>
+        <g className={art.wake}>
+          <path fill="#ff7434" d="M-175 0L-23 -10V10Z" />
+          <path fill="#ffecb6" d="M-138 0L-20 -5V5Z" />
+        </g>
+        <Piece unit={owner?.units?.[0] ?? "dd"} owner={owner} size={75} heading={135} />
+      </g>
+      <g transform="translate(65 0)">
+        <ellipse rx="25" ry="66" className={cx(s.ring, s.strokeHot)} style={t(6.7, 4.5)} />
+        <path className={cx(s.flash, s.fillHot)} style={t(6.7, 3)} d="M0 -90L7 -9L34 0L8 6L0 91L-7 8L-57 0L-5 -7Z" />
+        {seq(9, (i) => (
+          <g key={i} transform={`rotate(${95 + i * 21})`}>
+            <path className={s.depart} style={t(6.8 + i % 3 * .15, 4, { "--tx": `${58 + i % 4 * 13}px` })}
+              fill="#ffc46e" d="M0 0L24 -2L29 1L12 3Z" />
+          </g>
+        ))}
+      </g>
+    </g>
+  );
+}
+
+/** The two cockpit halves deploy as swept vanes before the Z-Grav jets ignite. */
 function Eidolon({ owner }: GlyphProps) {
   const mech = (
     <g transform="scale(2.1)">
@@ -1381,22 +1540,31 @@ function Eidolon({ owner }: GlyphProps) {
     </g>
   );
   return (
-    <>
+    <g className={art.art}>
       <ellipse className={cx(s.shade, s.fadeIn)} cy={10} rx={90} ry={100} style={t(0, 1.5)} />
-      {seq(3, (i) => (
-        <ellipse key={i} className={cx(s.stroke, s.ring)} cy={78 + i * 8} rx={50} ry={13} style={t(3.6 + i * 1.2, 5, { "--s1": 1.9 })} />
+      {[-1, 1].map((side) => (
+        <g key={side} transform={`scale(${side} 1)`}>
+          <path className={s.depart} style={t(2.4, 7, { "--tx": "66px", "--ty": "35px" })} fill="#122636" stroke="#80c2be" strokeWidth="2" d="M0 64H32L47 42H86L63 79H0Z" />
+        </g>
       ))}
-      <g transform="translate(0 28)" data-part="ground">
+      <g transform="translate(0 28)" data-part="ground" className={art.before}>
         <g className={s.wither} style={t(2, 1.4, { "--sx": 0.05, "--sy": 1 })}>
           {mech}
         </g>
       </g>
       <g transform="translate(0 -22)" data-part="space">
-        <g className={s.arrive} style={t(3.4, 4, { "--ty": "50px", "--e": "cubic-bezier(0.5, 0, 0.2, 1)" })}>
-          {[-17, 17].map((x, i) => (
-            <g key={x} className={s.flame} style={t(4 + i * 0.2, 1.6)}>
-              <path className={s.fillTone} d={`M ${x - 12} 38 Q ${x - 10} 70 ${x} 100 Q ${x + 10} 70 ${x + 12} 38 Z`} />
-              <path className={s.fillHot} d={`M ${x - 6} 38 Q ${x - 5} 58 ${x} 74 Q ${x + 5} 58 ${x + 6} 38 Z`} />
+        <g className={s.arrive} style={t(3.4, 5, { "--ty": "50px", "--e": "cubic-bezier(.68,-.19,.25,1.32)" })}>
+          {[-1, 1].map((side) => (
+            <g key={side} transform={`scale(${side} 1)`}>
+              <g className={art.foil}>
+                <path fill="#123545" stroke="#77ffe4" strokeWidth="2" d="M16 -16L48 -38L55 -18L98 30L58 18L47 38L17 12Z" />
+                <path fill="#39a4a8" d="M51 -13L87 23L52 7L42 18Z" />
+                <path fill="#ffce72" d="M32 -8L46 -25L43 0L34 9Z" />
+                <g className={s.flame} style={t(5, 2)}>
+                  <path fill="#21aaff" className={art.hot} color="#27aaff" d="M38 26L56 25L55 52L46 120L40 52Z" />
+                  <path fill="#e1ffff" d="M42 26H52L46 86Z" />
+                </g>
+              </g>
             </g>
           ))}
           <g className={s.flipIn} style={t(3.4, 1.4)}>
@@ -1404,7 +1572,7 @@ function Eidolon({ owner }: GlyphProps) {
           </g>
         </g>
       </g>
-    </>
+    </g>
   );
 }
 
@@ -1643,7 +1811,143 @@ function Salvage({ owner, rival, surface = "battle" }: GlyphProps) {
   );
 }
 
+/** Custodia Vigilia is an off-board card: build the headquarters above the
+ * capital, not a second planet on the map. */
+function Vigilia() {
+  return (
+    <g className={art.art}>
+      <ellipse className={s.fadeIn} style={t(0, 2)} fill="#061326" stroke="#62ccff" cx="0" cy="24" rx="74" ry="30" />
+      {seq(9, (i) => {
+        const x = (i - 4) * 13;
+        const height = 88 - Math.abs(4 - i) * 13 + (i % 2) * 10;
+        return (
+          <g key={i} transform={`translate(${x} ${22 + Math.abs(4 - i) * 2})`}>
+            <g className={s.arrive} style={t(.4 + (4 - Math.abs(4 - i)) * .7, 3,
+              {"--ty": "34px", "--e": "cubic-bezier(.2,.8,.2,1.22)"})}>
+              <path d={`M-7 0V-${height}L0 -${height + 12}L7 -${height}V0Z`} fill="#162844" stroke="#aae1fa" strokeWidth="1.5" />
+              <path d={`M-4 -1V-${height}L0 -${height + 5}V0Z`} fill="#568ebc" />
+              <path d={`M3 -6V-${height - 5}`} stroke="#ffdb8d" strokeWidth="3" strokeDasharray="1 3" className={s.fadeIn} style={t(5 + i * .2, 1)} />
+            </g>
+          </g>
+        );
+      })}
+      <path d="M-78 16L0 30L78 16L58 42L0 57L-58 42Z" className={s.stamp} style={t(4.4, 2.4)} fill="#142038" stroke="#bce9ff" />
+      <ellipse className={s.ring} style={t(6, 4)} cy="22" rx="60" ry="24" fill="none" stroke="#c6f6ff" strokeWidth="3" />
+    </g>
+  );
+}
+
+function Recall({ owner }: GlyphProps) {
+  return (
+    <g className={art.art}>
+      {[-1, 1].map((side) => (
+        <g key={side} transform={`translate(${side * 37} 0)`}>
+          <g className={art.recall} style={t(4.8, 5, {"--tx": `${side * 40}px`})}>
+            <g className={s.arrive} style={t(0, 3, {"--tx":`${side * 31}px`, "--e":"ease-in"})}>
+              <path fill="#210f33" stroke="#ffd076" strokeWidth="2" d="M-38 24L0 -40L38 24Z" />
+              {owner && <image href={assetUrl(`/command_token/command_${getColorAlias(owner.color)}.png`)} x="-33" y="-38" width="66" height="63" />}
+            </g>
+          </g>
+        </g>
+      ))}
+      <path d="M0 -68L7 -10L56 0L7 9L0 68L-7 9L-56 0L-7 -10Z" fill="#fff5c3" className={s.flash} style={t(3, 3)} />
+      <circle r="55" className={cx(s.strokeHot, s.ring)} style={t(3, 5)} />
+    </g>
+  );
+}
+
+function Lazax({ owner }: GlyphProps) {
+  return (
+    <g className={art.art}>
+      {[-1,1].map((side) => (
+        <g key={side} transform={`translate(${side * 56} -12)`}>
+          <g className={s.arrive} style={t(0, 4, {"--tx":`${side * 48}px`})}>
+            <path transform={`scale(${side} 1)`} d="M-39 -68L12 -52L21 50L-12 64V-30Z" fill="#342150" stroke="#e0b9ff" strokeWidth="3" />
+            <path transform={`scale(${side} 1)`} d="M-5 -33V49" stroke="#fff1aa" strokeWidth="4" strokeDasharray="3 4" />
+          </g>
+        </g>
+      ))}
+      <path className={s.flash} style={t(3, 5)} d="M-52 -26L0 -69L52 -26L0 33Z" fill="#fff3e7" />
+      <ellipse className={s.ring} style={t(6.5, 4)} cy="39" rx="45" ry="12" stroke="#ffecbe" fill="none" strokeWidth="3" />
+      <g className={s.arrive} style={t(3.2, 4.5, {"--ty":"-79px","--e":"cubic-bezier(.6,0,.7,1.25)"})}>
+        <Piece owner={owner} unit="gf" size={76} />
+      </g>
+    </g>
+  );
+}
+
+function Maximum({ owner }: GlyphProps) {
+  return (
+    <g className={art.art}>
+      {seq(4, (i) => (
+        <g key={i} transform={`rotate(${45 + i * 90})`}>
+          <g className={s.arrive} style={t(.4 + i * .28, 4.2, {"--ty":"-43px", "--e":"cubic-bezier(.68,-.1,.93,.49)"})}>
+            <path d="M-26 -45L-20 -82L0 -95L20 -82L26 -45L0 -22Z" fill="#0b3027" stroke="#8affcc" strokeWidth="2" />
+            <path d="M-15 -69L0 -82L15 -69L0 -33Z" fill="#4fc49c" />
+            <path d="M-6 -68L0 -75L6 -68L0 -50Z" fill="#fff3aa" />
+          </g>
+        </g>
+      ))}
+      <circle r="56" className={cx(s.ring,s.strokeHot)} style={t(5, 4)} />
+      <circle r="40" className={s.stamp} style={t(4, 2)} fill="#09272c" stroke="#beffdd" strokeWidth="3" />
+      <g className={s.pop} style={t(5, 2)}>
+        <Piece owner={owner} unit="mf" size={74} />
+      </g>
+    </g>
+  );
+}
+
+function Touchdown({ owner }: GlyphProps) {
+  return (
+    <g className={art.art}>
+      <path d="M-87 29H87L60 47H-60Z" className={s.fadeIn} style={t(0, 2)} fill="#143047" stroke="#86edff" />
+      <g className={art.land}>
+        {[-1, 1].map((side) => (
+          <g key={side} transform={`scale(${side} 1)`}>
+            <path className={cx(s.wither,art.before)} style={t(4.7, 2, {"--sx":".3","--sy":"1"})}
+              d="M23 -19L47 -38L95 20L47 10L45 37L24 25Z" fill="#164a5a" stroke="#75f8ff" strokeWidth="3" />
+          </g>
+        ))}
+        <Piece owner={owner} unit="mf" size={95} />
+      </g>
+      {seq(2, (i) => <ellipse key={i} cy="29" rx="53" ry="11" fill="none" stroke="#b6ffff" strokeWidth="3"
+        className={s.ring} style={t(6 + i, 4)} />)}
+    </g>
+  );
+}
+
+/** Maximum repairs itself before combat: armour clamps lock, the breach cools. */
+function Refit({ owner }: GlyphProps) {
+  return (
+    <g className={art.art}>
+      <Piece owner={owner} unit="mf" size={104} />
+      <path d="M-14 -43L12 -8L-5 5L18 37" stroke="#ff6949" strokeWidth="7" fill="none"
+        className={cx(s.depart, art.before)} style={t(4, 1)} />
+      {[-1, 1].map((side) => (
+        <g key={side} transform={`scale(${side} 1)`}>
+          <path className={s.arrive} style={t(0, 4.5, { "--tx": "66px", "--e": "cubic-bezier(.68,-.14,.86,.75)" })}
+            d="M40 -46L66 -29V29L40 46L30 32L47 20V-20L30 -32Z" fill="#164339" stroke="#8affce" strokeWidth="4" />
+        </g>
+      ))}
+      <circle r="56" className={cx(s.ring, s.strokeHot)} style={t(4.5, 5)} />
+      <path className={s.stamp} style={t(4, 2.5)} fill="#a2ffd3" stroke="#133b26" strokeWidth="2"
+        d="M-9 -24H9V-9H24V9H9V24H-9V9H-24V-9H-9Z" />
+    </g>
+  );
+}
+
 const GLYPHS = {
+  refit: Refit,
+  maximum: Maximum,
+  recall: Recall,
+  vigilia: Vigilia,
+  lazax: Lazax,
+  touchdown: Touchdown,
+  gravleash: Gravleash,
+  devotion: Devotion,
+  avernus: Avernus,
+  terraces: Terraces,
+  starlancer: Starlancer,
   starforge: StarForge,
   orbitaldrop: OrbitalDrop,
   assimilate: Assimilate,
@@ -1691,7 +1995,7 @@ export const MAP_GLYPH_SCALE = 1.9;
  */
 const BATTLE_GLYPH_SCALE: Partial<Record<SignatureGlyphName, number>> = {
   indoctrinate: 0.75,
-  eidolon: 0.6,
+  eidolon: 1.05,
   edict: 1.4,
   exotrireme: 1.4,
   singularity: 1.6,

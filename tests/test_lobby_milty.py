@@ -906,6 +906,37 @@ def test_guest_out_of_turn_wrong_seat_and_double_submit(
     assert _milty(client)["picks"] == picks_after
 
 
+@pytest.mark.parametrize("bans", [False, True])
+def test_admin_guest_picks_and_bans_only_for_the_own_seat(
+    registry: StaticDataRegistry, proposal: dict[str, Any], bans: bool
+) -> None:
+    client = _client(registry)
+    _put_draft(client, miltySettings={"bans": bans})
+    assert _accept(client, proposal, bans=bans).status_code == 200
+    app = client.app
+    app.state.accounts.create_admin("Root", "correct horse battery")  # type: ignore[attr-defined]
+    admin = enter_client(app)
+    login = {"nick": "Root", "password": "correct horse battery"}
+    assert admin.post("/account/login", json=login, headers=REMOTE).status_code == 200
+    seat = _join(admin, "Root")
+    assert admin.get("/network/me", headers=seat).json()["admin"] is True
+    _use_milty_seed(client, _seed_starting_with([0, 1]))
+    assert client.post("/lobby/milty/start", json={}).status_code == 200
+
+    before = _milty(client)
+    assert before["currentTurn"]["seat"] == 0  # the host's turn; Root sits second
+    kind, value = _first_legal(before)
+    assert (kind == "ban") is bans
+    path = "/lobby/milty/ban" if bans else "/lobby/milty/pick"
+    body = {"factionId": value} if bans else {"kind": kind, "value": value}
+    for payload in (body, {**body, "seat": 0}):
+        assert admin.post(path, json=payload, headers=seat).status_code == 403
+    assert _milty(client) == before
+    assert client.post(path, json=body).status_code == 200
+    assert _milty(client)["currentTurn"]["seat"] == 1
+    assert _act_current(admin, seat).status_code == 200
+
+
 def test_guest_leaving_mid_draft_keeps_the_seats_picks(
     registry: StaticDataRegistry, proposal: dict[str, Any]
 ) -> None:

@@ -357,6 +357,7 @@ export function HandCard({
         <button
           type="button"
           className={styles.card}
+          data-fx-note={tab === "notes" ? id : undefined}
           style={{ "--hk": tone } as CSSProperties}
           data-open={open || undefined}
           data-tinted={ownerRgb ? true : undefined}

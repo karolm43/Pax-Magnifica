@@ -19,7 +19,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 
-from src.api.actor import HostOnly, LobbyParty, PublicJoin, identity_of
+from src.api.actor import HostOnly, LobbyParty, ModeratorOnly, PublicJoin, identity_of
 from src.api.context import AppContext, get_ctx
 from src.api.lobby_discovery import (
     LobbyAd,
@@ -650,12 +650,23 @@ async def post_lobby_watch(
     )
 
 
-@router.post("/lobby/kick/{member_id}", dependencies=[HostOnly], response_model=LobbyView)
+@router.post("/lobby/kick/{member_id}", dependencies=[ModeratorOnly], response_model=LobbyView)
 async def post_lobby_kick(
     member_id: str, request: Request, ctx: AppContext = Depends(get_ctx)
 ) -> LobbyView:
-    """Usuwa gracza z lobby (jego link/token przestaje działać)."""
+    """Usuwa gracza z lobby (jego link/token przestaje działać); także admin u kogoś (T-0921)."""
     kicked = next((m for m in ctx.seats.members() if m.member_id == member_id), None)
+    identity = identity_of(request)
+    if kicked is not None and identity.network and not identity.host:
+        # An admin at somebody else's table (T-0921): closing it is the tool against the host,
+        # and no bot takes over a kicked seat (RULES 65.10), so a running game would freeze.
+        if kicked.account_id is not None and kicked.account_id == ctx.seats.host_account_id:
+            raise ActorError("An admin cannot remove the host. Close the table instead.")
+        if ctx.seats.game_started or ctx.seats.member_seat(member_id) is not None:
+            raise HTTPException(
+                status_code=409,
+                detail="The game has already started, so an admin can only remove spectators.",
+            )
     ctx.seats.kick(member_id)
     if kicked is not None:
         _append_system(ctx, "member_kicked", {"name": kicked.name})

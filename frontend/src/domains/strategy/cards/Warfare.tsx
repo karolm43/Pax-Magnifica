@@ -71,7 +71,7 @@ function Redistribute({
 
 /**
  * Wybór systemu do darmowej akcji taktycznej: wszystkie systemy świecą na mapie, a klik
- * pokazuje bombel potwierdzenia aktywacji w wariancie Warfare (T-0862: "Warfare: no token placed") - dopiero Activate wysyła krok karty, Cancel
+ * pokazuje menu aktywacji w wariancie Warfare (T-0862: "Warfare: no token placed") - dopiero Activate wysyła krok karty, Cancel
  * nic nie wysyła. Nie używamy trybu aktywacji z TurnControls: tamten wywołuje zwykłą
  * aktywację, którą silnik odrzuca („already took an action"), bo akcją tej tury jest już
  * Warfare.
@@ -80,7 +80,7 @@ function ActivateDock({ prompt, shell, busy, submit }: PrimaryViewProps) {
   const systems = strList(prompt.options.systems);
   const askActivation = useAppStore((s) => s.askActivation);
   const pendingAsk = useRef<ActivationAsk | null>(null);
-  // Unmounting with the bubble open cancels it, so a later Activate can never post from
+  // Unmounting with the activation menu open cancels it, so a later Activate can never post from
   // an unmounted surface (same rule as ``useConfirmAndActivate``).
   useEffect(
     () => () => {

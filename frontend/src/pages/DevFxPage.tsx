@@ -26,6 +26,8 @@ import { DEFAULT_GAME_ID } from "@/config";
 import { BattleSignatureFx } from "@/domains/battle/BattleSignatureFx";
 import { useBattleSignatureFx } from "@/domains/battle/battleSignatureStore";
 import { BATTLE_BACKGROUND } from "@/domains/battle/BattleVolley";
+import { SignatureShot, type Weapon } from "@/domains/battle/SignatureShot";
+import { getUnitData } from "@/entities/lookup/units";
 import {
   ORCHESTRA_SCENE_MS,
   useHeroFx,
@@ -48,6 +50,7 @@ import { Unit } from "@/shared/ui/Unit";
 import { GameDataContext } from "@/state/GameContextProvider";
 import { DevBackLink } from "./DevBackLink";
 import { OWNER_COLOR, RIVAL_COLOR, fxBoard, fxDocument, rivalOf } from "./DevFxPage.board";
+import { CardSignature } from "@/domains/game-shell/components/KeyMoments/CardSignature";
 import { FX_CATALOG, fxByFaction, fxEntry, type FxEntry } from "./DevFxPage.catalog";
 import styles from "./DevFxPage.module.css";
 
@@ -99,6 +102,7 @@ function playedRecipe(recipe: SignatureRecipe, { at, speed, short, sound }: Play
   const base = short ? shortRecipe(recipe) : recipe;
   const sounds =
     sound && at === null ? base.sounds?.map((s) => ({ ...s, at: s.at / speed })) : undefined;
+  if ("card" in base) return base;
   if (isBattleRecipe(base)) return { ...base, sounds };
   const map: HeroFxRecipe = { ...base, sounds };
   if (map.revealAt !== undefined) {
@@ -149,7 +153,9 @@ function landingOverride(
 
 /** Starts the entry in the production store of its surface. */
 function play(entry: FxEntry, playback: Playback): void {
+  if ("weapon" in entry.recipe) return;
   const recipe = playedRecipe(entry.recipe, playback);
+  if ("card" in recipe) return;
   const owner = { faction: entry.faction || "sol", color: OWNER_COLOR };
   if (isBattleRecipe(recipe)) {
     // `?units=` still wins for a still (Ambush with two cruisers or two destroyers).
@@ -164,6 +170,7 @@ function play(entry: FxEntry, playback: Playback): void {
       ...owner,
       units: units && Object.keys(units).length > 0 ? units : null,
       lost: entry.run.lost ?? null,
+      hitShip: entry.run.hitShip,
       victim: entry.run.victim ?? null,
     });
     return;
@@ -263,6 +270,30 @@ function MockFleet({ faction, color, align }: { faction: string; color: string; 
   );
 }
 
+/** A firing-range fixture: a miss above the target followed by a direct hit.
+ * The projectile, flight and impact are the same component as the live volley. */
+function FiringRange({ weapon, defending }: { weapon: Weapon; defending: boolean }) {
+  const unit = getUnitData(weapon)!;
+  const ground = weapon === "naaz_mech";
+  return (
+    <div className={styles.range} style={{
+      backgroundImage: `url("${BATTLE_BACKGROUND[ground ? "ground" : "space"]}")`,
+      scale: defending ? "-1 1" : undefined,
+    }}>
+      <div className={styles.gun} style={{ rotate: unit.isShip && unit.asyncId === "fs" ? "135deg" : undefined }}>
+        <Unit unitType={unit.asyncId} colorAlias={getColorAlias(OWNER_COLOR)} faction={unit.faction} scaleSprite />
+      </div>
+      <div className={styles.target} style={{ rotate: ground ? undefined : "-45deg" }}>
+        <Unit unitType={ground ? "mf" : "dn"} colorAlias={getColorAlias(RIVAL_COLOR)} faction="sol" scaleSprite />
+      </div>
+      {[false, true].map((hit, i) => (
+        <SignatureShot key={i} weapon={weapon} x1={336} y1={487} len={hit ? 970 : 1000}
+          angle={hit ? 0 : -14} delayMs={240 + i * 390} travelMs={ground ? 1900 : 900} hit={hit} />
+      ))}
+    </div>
+  );
+}
+
 /** The battle field: same proportions and background as `BattleOverlay`, ships standing still. */
 function BattleStage({
   entry,
@@ -289,10 +320,16 @@ function BattleStage({
         backgroundImage: `url("${BATTLE_BACKGROUND.space}")`,
       }}
     >
-      <MockFleet {...left} align="left" />
-      <div className={styles.battleCenter} />
-      <MockFleet {...right} align="right" />
-      <BattleSignatureFx attackerFaction={left.faction} defenderFaction={right.faction} />
+      {"weapon" in entry.recipe ? (
+        <FiringRange weapon={entry.recipe.weapon} defending={defending} />
+      ) : (
+        <>
+          <MockFleet {...left} align="left" />
+          <div className={styles.battleCenter} />
+          <MockFleet {...right} align="right" />
+          <BattleSignatureFx attackerFaction={left.faction} defenderFaction={right.faction} />
+        </>
+      )}
     </div>
   );
 }
@@ -327,7 +364,7 @@ export function DevFxPage() {
   const still = params.get("still") === "1";
   const ms = scene
     ? ORCHESTRA_SCENE_MS
-    : short
+    : short && entry.kind !== "volley"
       ? Math.min(entry.recipe.ms, SHORT_MS)
       : entry.recipe.ms;
 
@@ -363,7 +400,9 @@ export function DevFxPage() {
   // and before it is painted. The layers themselves know nothing about it.
   const runId = useHeroFx((s) => s.run?.id);
   const battleRunId = useBattleSignatureFx((s) => s.run?.id);
-  const running = scene
+  const running = entry.kind === "volley" || entry.surface === "card"
+    ? `${entry.id}-${take}-${defending}`
+    : scene
     ? `scene-${take}-${still}`
     : entry.surface === "battle"
       ? battleRunId
@@ -470,8 +509,13 @@ export function DevFxPage() {
               />,
               document.body,
             )
+          ) : "card" in entry.recipe ? (
+            <CardSignature key={`${running}-${at}-${ms}`} recipe={{ ...entry.recipe, ms }} preview
+              player={entry.faction === "empyrean" ? "Sol" : nameOf(entry.faction || "hacan")}
+              other={entry.faction === "empyrean" ? "Empyrean" : entry.run.victim?.faction ?? undefined}
+              detail={entry.run.detail} />
           ) : entry.surface === "battle" ? (
-            <BattleStage entry={entry} defending={defending} stage={stage} />
+            <BattleStage key={entry.kind === "volley" ? `${running}-${at}` : undefined} entry={entry} defending={defending} stage={stage} />
           ) : (
             <MapStage entry={entry} wholeBoard={wholeBoard} stage={stage} />
           )}

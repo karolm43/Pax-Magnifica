@@ -216,8 +216,18 @@ export function LobbyRoom({
   const ownSeat = Math.min(room.mySlot ?? 0, Math.max(room.seats.length - 1, 0));
   const followedSeat = selectedTrack === null ? -1 : seatTracks.indexOf(selectedTrack);
   const activeSeat = isGuest || followedSeat < 0 ? ownSeat : followedSeat;
+  // An admin guest edits nothing more than any guest, but may open another guest's seat to
+  // remove them until the game starts (T-0921): only the editor follows that selection.
+  const adminGuest =
+    isGuest && me?.admin === true && !me.host && lobbyView?.game_started === false;
+  const canRemove = (index: number) => {
+    const owner = room.seats[index]?.owner ?? null;
+    if (owner === null || owner === "host") return false;
+    return !isGuest || (adminGuest && index !== room.mySlot);
+  };
+  const editedSeat = adminGuest && canRemove(followedSeat) ? followedSeat : activeSeat;
   const selectSeat = (index: number) => {
-    if (isGuest) return;
+    if (isGuest && !adminGuest) return;
     setSelectedTrack(seatTracks[index] ?? null);
   };
   // Keyboard: Enter on a seat's name goes to its editor, Escape there comes back.
@@ -503,7 +513,8 @@ export function LobbyRoom({
                     onOpenFaction={openPlatePreview}
                     onSelectSeat={selectSeat}
                     onEditSeat={editSeat}
-                    active={seat.index === activeSeat}
+                    canOpen={adminGuest && canRemove(seat.index)}
+                    active={seat.index === editedSeat}
                     isSpeaker={
                       miltyModel
                         ? (miltyModel.seatSummaries[seat.index]?.isSpeaker ?? false)
@@ -513,16 +524,17 @@ export function LobbyRoom({
                   />
                 ))}
               </div>
-              {room.seats[activeSeat] && (
+              {room.seats[editedSeat] && (
                 <SeatEditor
                   // Another player in the seat starts with an empty editor.
-                  key={`${seatTracks[activeSeat]}:${room.seats[activeSeat].owner ?? ""}`}
+                  key={`${seatTracks[editedSeat]}:${room.seats[editedSeat].owner ?? ""}`}
                   onLeave={leaveEditor}
-                  seat={room.seats[activeSeat]}
+                  seat={room.seats[editedSeat]}
                   room={room}
                   bot={botOptions}
                   canReorder={!isGuest && !miltyModel}
-                  controlsLocked={miltySeatRowProps(activeSeat)?.controlsLocked === true}
+                  controlsLocked={miltySeatRowProps(editedSeat)?.controlsLocked === true}
+                  canRemove={canRemove(editedSeat)}
                 />
               )}
             </div>

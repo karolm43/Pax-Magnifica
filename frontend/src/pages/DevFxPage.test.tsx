@@ -4,9 +4,10 @@ import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import * as boardFx from "@/domains/game-shell/components/KeyMoments/heroBoardFx";
 import { useHeroFx, fxTargets } from "@/domains/game-shell/components/KeyMoments/heroBoardFx";
-import { SIGNATURE_FX } from "@/domains/game-shell/components/KeyMoments/signatureFx";
+import { MAXIMUM_REPAIR, MAXIMUM_RETURN, SIGNATURE_FX } from "@/domains/game-shell/components/KeyMoments/signatureFx";
 import { HERO_BATTLE_FX } from "@/domains/game-shell/components/KeyMoments/heroBattleFx";
 import { useBattleSignatureFx } from "@/domains/battle/battleSignatureStore";
+import { WEAPONS } from "@/domains/battle/SignatureShot";
 import { DevFxPage } from "./DevFxPage";
 import { SPOT, fxBoard, fxDocument } from "./DevFxPage.board";
 import { FX_CATALOG } from "./DevFxPage.catalog";
@@ -47,6 +48,8 @@ describe("/dev/fx catalogue", () => {
     const listed = new Set(FX_CATALOG.map((e) => e.recipe));
     const tables: [string, unknown][] = [
       ...Object.entries(SIGNATURE_FX).map(([key, s]): [string, unknown] => [key, s.recipe]),
+      ["breakthroughs:naazbt:return", MAXIMUM_RETURN.recipe],
+      ["breakthroughs:naazbt:repair", MAXIMUM_REPAIR.recipe],
       // Map signatures that also play inside the battle window (Watcher, T-0135).
       ...Object.entries(SIGNATURE_FX).flatMap(([key, s]): [string, unknown][] =>
         s.battle ? [[`${key}:battle`, s.battle]] : [],
@@ -58,8 +61,8 @@ describe("/dev/fx catalogue", () => {
     expect(tables.length).toBeGreaterThan(70);
     expect(tables.filter(([, recipe]) => !listed.has(recipe as never)).map(([key]) => key)).toEqual([]);
     // One entry per recipe, each with its own address.
-    expect(FX_CATALOG).toHaveLength(tables.length);
-    expect(new Set(FX_CATALOG.map((e) => e.id)).size).toBe(tables.length);
+    expect(FX_CATALOG).toHaveLength(tables.length + WEAPONS.length);
+    expect(new Set(FX_CATALOG.map((e) => e.id)).size).toBe(FX_CATALOG.length);
   });
 
   it("knows the component behind every signature and hero", () => {
@@ -85,10 +88,28 @@ describe("DevFxPage", () => {
   beforeEach(() => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }));
   afterEach(() => vi.useRealTimers());
 
+  it("plays each firing range from its own button and leaves it for a board effect", () => {
+    const { container } = renderPage();
+    const list = within(screen.getByRole("navigation", { name: "Animations" }));
+    for (const weapon of WEAPONS) {
+      const { name } = FX_CATALOG.find((e) => e.id === `volley:${weapon}`)!;
+      fireEvent.click(list.getByRole("button", { name: `${name} volley · battle` }));
+      expect(container.querySelectorAll(`[data-weapon="${weapon}"]`)).toHaveLength(2);
+      expect(container.querySelectorAll("[data-weapon][data-hit]")).toHaveLength(1);
+      expect(useBattleSignatureFx.getState().run).toBeNull();
+    }
+    fireEvent.click(list.getByRole("button", { name: /^Terraform/ }));
+    expect(container.querySelector("[data-weapon]")).toBeNull();
+    expect(useHeroFx.getState().run?.recipe.mark).toBe("terraces");
+  });
+
   it("lists every entry and plays the clicked one on its surface", () => {
     renderPage();
     const list = screen.getByRole("navigation", { name: "Animations" });
     expect(within(list).getAllByRole("button")).toHaveLength(FX_CATALOG.length);
+
+    fireEvent.click(within(list).getByRole("button", { name: /^Dark Pact/ }));
+    expect(screen.getByRole("status", { name: /\+1 TG each/ })).toBeTruthy();
 
     fireEvent.click(within(list).getByRole("button", { name: /^Orbital Drop/ }));
     expect(useHeroFx.getState().run?.heroId).toBe("abilities:orbital_drop");

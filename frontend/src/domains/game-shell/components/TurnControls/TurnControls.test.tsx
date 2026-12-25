@@ -101,7 +101,9 @@ vi.mock("@/domains/navigation/useTableView", () => ({
   useStepAside: () => ({ aside: false, folded: false, toggle: vi.fn() }),
 }));
 vi.mock("@/domains/navigation/FoldTab", () => ({ FoldTab: () => null }));
-vi.mock("@/shared/ui/AppModal", () => ({ AppModal: () => null }));
+vi.mock("@/shared/ui/AppModal", () => ({
+  AppModal: ({ opened, children }: { opened: boolean; children: ReactNode }) => opened ? children : null,
+}));
 vi.mock("@/shared/ui/CircularFactionIcon", () => ({
   CircularFactionIcon: () => null,
 }));
@@ -451,6 +453,20 @@ describe("TurnControls action panel stays the same size off-turn (T-0634)", () =
     expect(screen.getByRole("button", { name: /activate system/i })).toBeEnabled();
     expect(endTurnButton()).toBeDisabled();
     expect(screen.queryByText(/^Turn - /)).not.toBeInTheDocument();
+  });
+
+  it("asks for confirmation with words alone on both Pass buttons", () => {
+    setTurn("red");
+    renderPanel();
+    fireEvent.click(passButton());
+    expect(screen.getByRole("button", { name: "Yes, pass" }).querySelector("svg")).toBeNull();
+    expect(passButton().querySelector("svg")).toBeNull();
+  });
+
+  it("also uses words alone for the agenda Pass", () => {
+    mocks.gameState.phase = "agenda";
+    renderPanel();
+    expect(passButton().querySelector("svg")).toBeNull();
   });
 
   it("after I pass on my turn: Pass is disabled and End turn hands over", () => {

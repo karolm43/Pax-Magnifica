@@ -11,7 +11,8 @@
   --objective-badge: 38px;
   --objective-bar: 32px;
   --objective-edge: 1px solid var(--ds-h10);
-  display: grid;
+  display: flex;
+  flex-direction: column;
 }
 
 .ledger {
@@ -47,8 +48,13 @@
   color: var(--ds-cta-hi);
 }
 
+/* Spare height goes to the rows, by their number; the bands stay. */
 .section {
   --k: var(--ds-hair-rgb);
+  display: grid;
+  flex: var(--rows, 0) 0 auto;
+  grid-template-rows: auto;
+  grid-auto-rows: 1fr;
 }
 
 .section[data-stage="orange"] {

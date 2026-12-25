@@ -54,8 +54,8 @@ async function openActivated(page: Page) {
   await dismissStartOverlays(page);
   await clickTileAt(page, "101");
   await page
-    .getByRole("dialog", { name: "Activate system" })
-    .getByRole("button", { name: "Activate", exact: true })
+    .getByRole("menu", { name: "Activate system" })
+    .getByRole("menuitem", { name: "Activate system", exact: true })
     .click();
   const panel = page.getByRole("region", { name: "Tactical action" });
   await expect(panel.getByRole("button", { name: "Undo activation" })).toBeEnabled();

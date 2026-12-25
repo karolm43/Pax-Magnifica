@@ -11,7 +11,7 @@ const leave = () => useAppStore.setState({ activateMode: false });
 
 /**
  * After "Activate system": what to do next, over the board just above the hand, until a system is chosen or
- * the player cancels. The confirmation bubble takes over while it is open. Only Cancel catches the pointer.
+ * the player cancels. The activation menu takes over while it is open. Only Cancel catches the pointer.
  * The mode ends with the chance to activate: the turn or the phase is over, or a dragged token did it.
  * While a timing window is open (or data is missing) only the line hides; the map refuses clicks meanwhile.
  */

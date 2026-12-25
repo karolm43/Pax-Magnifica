@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { IconCards, IconDiamond, IconFlask, IconHandStop, IconSparkles, IconUserStar } from "@tabler/icons-react";
+import { IconCards, IconDiamond, IconFlask, IconSparkles, IconUserStar } from "@tabler/icons-react";
 import { ComponentInfoButton, type ComponentKind } from "@/domains/cards/components/ComponentInfo";
 import { ExpeditionModal } from "@/domains/thunders-edge/ExpeditionModal";
 import { TUTORIAL_TARGETS, tutorialTarget } from "@/domains/tutorial/targets";
@@ -74,7 +74,6 @@ export function TurnDialogs({ t }: { t: TurnActions }) {
             </Button>
             <Button
               disabled={busy}
-              leftSection={<IconHandStop size={16} />}
               {...tutorialTarget(TUTORIAL_TARGETS.passConfirm)}
               onClick={t.pass}
             >

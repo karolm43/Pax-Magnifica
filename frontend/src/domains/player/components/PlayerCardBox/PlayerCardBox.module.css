@@ -70,6 +70,7 @@
  * reads as one enclosure rather than parts scattered on a black field.
  */
 .paper {
+  display: flex;
   height: 100%;
   position: relative;
   max-width: 100%;
@@ -97,6 +98,10 @@
 }
 
 .content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
   position: relative;
   z-index: 1;
 }

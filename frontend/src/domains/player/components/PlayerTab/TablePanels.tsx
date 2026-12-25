@@ -1,4 +1,7 @@
 import type { CSSProperties } from "react";
+import { Named } from "@/domains/game-shell/components/ActivityPanel/Named";
+import { resolveCardName } from "@/domains/game-shell/components/GameEventPanel/eventFormatting";
+import { Breakthrough } from "@/domains/player/components/Breakthrough/Breakthrough";
 import { PromissoryNote } from "@/domains/player/components/PromissoryNote";
 import { Nombox } from "@/domains/player/components/composition/Nombox";
 import { OmenDice } from "@/domains/player/components/OmenDice";
@@ -48,6 +51,38 @@ function techsOfType(techIds: string[], type: string): string[] {
     .sort((a, b) => tier(a) - tier(b));
 }
 
+/** The breakthrough with its state in words, and the action cards lying on it (Data Skimmer, RULES.md 62.29). */
+function BreakthroughPiece({ player }: { player: PlayerData }) {
+  const card = player.breakthrough;
+  if (!card?.breakthroughId) return null;
+  const skimmed = player.skimmedActionCards ?? [];
+  const state = [
+    !card.unlocked && "Locked",
+    card.exhausted && "Exhausted",
+    card.flipped && "On the unit card",
+  ].filter(Boolean);
+  return (
+    <span className={styles.breakthrough}>
+      <Breakthrough
+        breakthroughId={card.breakthroughId}
+        exhausted={card.exhausted}
+        tradeGoodsStored={card.tradeGoodsStored}
+        unlocked={card.unlocked ?? false}
+        flipped={card.flipped ?? false}
+      />
+      {state.length > 0 && <small>{state.join(", ")}</small>}
+      {skimmed.length > 0 && (
+        <span className={styles.skimmed} role="group" aria-label="Action cards on Data Skimmer">
+          <small>On it:</small>
+          {skimmed.map((id, i) => (
+            <Named key={`${id}-${i}`} kind="actionCard" id={id} name={resolveCardName("CARD_PLAY_ACTION_CARD", id)} />
+          ))}
+        </span>
+      )}
+    </span>
+  );
+}
+
 function TechnologiesPanel({ player, empire }: { player: PlayerData; empire?: EmpireStats }) {
   const showFaction = useSettingsStore((s) => s.settings.showPlayerAreaFactionAbilities);
   const { filteredTechs, allNotResearchedFactionTechs } = usePlayerCardComputedData(player);
@@ -95,9 +130,10 @@ function TechnologiesPanel({ player, empire }: { player: PlayerData; empire?: Em
           </div>
         ))}
       </div>
-      {factionTechs.length + notes.length > 0 && (
-        <div className={styles.loadout} role="group" aria-label="Faction technologies and notes">
+      {(factionTechs.length + notes.length > 0 || player.breakthrough?.breakthroughId) && (
+        <div className={styles.loadout} role="group" aria-label="Faction cards">
           <span className={styles.label}>Faction</span>
+          <BreakthroughPiece player={player} />
           {factionTechs.map((id) => (
             <Tech
               key={id}

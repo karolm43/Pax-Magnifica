@@ -118,25 +118,6 @@
   color: var(--ds-ink-hi);
 }
 
-.breakthrough {
-  display: inline-flex;
-  max-width: 220px;
-}
-
-/* Data Skimmer (Ral Nel): the cards lying on the breakthrough. */
-.skimmed {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
-  max-width: 320px;
-}
-
-.skimmed small {
-  font-size: max(var(--text-data), 0.8333em);
-  color: var(--ds-ink);
-}
-
 /* "/ 10 VP · #2" after the VP count: a bare <small> would render at the UA `smaller` (~10 px). */
 .vp small {
   font-size: max(var(--text-data), 0.8333em);

@@ -21,7 +21,7 @@ export type ForceSummary = {
  * The three numbers a player actually compares: what the force cost, how many
  * hits it soaks, and how many hits a round of combat is expected to produce.
  */
-function summarizeRows(rows: UnitRow[]): ForceSummary {
+export function summarizeRows(rows: UnitRow[]): ForceSummary {
   let cost = 0;
   let hitPoints = 0;
   let expectedHits = 0;

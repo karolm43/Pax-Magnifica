@@ -82,4 +82,92 @@ describe("OfferCard: token pools", () => {
     expect(screen.queryByRole("group", { name: "Command token pools" })).toBeNull();
     expect(screen.queryByRole("button", { name: /Place .* more/ })).toBeNull();
   });
+
+  it("Ahk Ravin cargo button says what the chosen units will do", async () => {
+    const user = userEvent.setup();
+    const cargoOffer: OfferView = offer({
+      id: "ravin-cargo",
+      name: "Ahk Ravin: transport units",
+      label: "Ahk Ravin: transport units",
+      mandatory: true,
+      inputs: [
+        {
+          key: "cargo",
+          kind: "multi",
+          label: "What the swapped ships take along",
+          hint: "Pick units in the rows, or click them on the map.",
+          min: 0,
+          max: 2,
+          options: [0, 1].map((i) => ({
+            id: `302|space|fighter|${i}>tr`,
+            value: `302|space|fighter|${i}>tr`,
+            label: "Fighter I to Ahk Creuxx - Rebellion",
+            meta: {
+              unit: "fighter",
+              faction: "crimson",
+              player: "p1",
+              color: "red",
+              position: "302",
+              move: { unit: `302|space|fighter|${i}`, from: "302", to: "tr" },
+            },
+          })),
+          cargo: {
+            ships: [
+              {
+                position: "302",
+                name: "Carrier I",
+                destination: "tr",
+                destinationName: "Ahk Creuxx - Rebellion",
+                capacity: 4,
+                groups: [
+                  {
+                    key: "302|space|fighter",
+                    baseType: "fighter",
+                    name: "Fighter I",
+                    place: "Space area",
+                    count: 2,
+                    cost: 1,
+                  },
+                ],
+              },
+            ],
+          },
+        } as unknown as ActionCardInput,
+      ],
+    });
+    const view = render(<OfferCard offer={cargoOffer} queued={0} />);
+    expect(screen.getByRole("button", { name: /Swap without cargo/ })).toBeInTheDocument();
+    const fighter = screen.getByRole("button", { name: "Fighter I (Space area): 0 of 2 selected" });
+    await user.click(fighter);
+    await user.click(fighter);
+    expect(screen.getByRole("button", { name: /Swap and take 2 units/ })).toBeInTheDocument();
+    const cargo = cargoOffer.inputs[0] as unknown as {
+      options: unknown[];
+      cargo: { ships: [{ groups: [{ count: number }] }] };
+    };
+    view.rerender(
+      <OfferCard
+        offer={{
+          ...cargoOffer,
+          inputs: [
+            {
+              ...cargo,
+              max: 1,
+              options: cargo.options.slice(0, 1),
+              cargo: {
+                ships: [
+                  {
+                    ...cargo.cargo.ships[0],
+                    groups: [{ ...cargo.cargo.ships[0].groups[0], count: 1 }],
+                  },
+                ],
+              },
+            } as unknown as ActionCardInput,
+          ],
+        }}
+        queued={0}
+      />,
+    );
+    expect(await screen.findByRole("button", { name: /Swap and take 1 unit/ })).toBeEnabled();
+  });
 });
