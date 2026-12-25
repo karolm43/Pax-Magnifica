@@ -4,18 +4,18 @@ Read `## Night run` in `docs/tickets/QUEUE.md` first. This file is updated after
 
 ## In `main`
 
-- T-0919 (planets and stations in their real shape), T-0841 (history of finished games). **The backend needs a restart** (new route `/lobby-hub/history`, new tables in the accounts database), then refresh the page.
+- T-0919, T-0841, T-0918, T-0907, T-0884, T-0917, T-0889, T-0916, T-0915, T-0920, T-0923. **The backend needs a restart**, then refresh the page.
 
-## Finished on branches, waiting for the shared full run
+## Finished on branches
 
-- T-0918 Player page (`ui-refactor`), T-0884 server hardening (`backend-lane`), T-0907 Activity (`t0877-tests`), T-0917 engine notes (`notes-lane`). They are merged in `..\pax-planets-lane` and tested there together.
+- T-0882 screens before the game (`ui-refactor` a482b8a7), merged into `..\pax-planets-lane`; frontend only, so vitest, tsc, eslint and build there, then ff into `main`.
 
 ## In work
 
-- T-0889 (`..\pax-promises-lane`): both reviews approve, nothing committed. Missing: `npx playwright test e2e/promises.e2e.ts e2e/network-game.e2e.ts`. `network-game.e2e.ts:209` failed three times on a loaded computer; it passed on `main` in the same night.
-- T-0920 (`..\pax-t0877`), T-0915 (`..\pax-backend-lane`), T-0916 (`..\pax-notes-lane`): builders on DeepSeek.
-- T-0882 (`..\pax-game-screen-proto`): Opus designer.
+- T-0908 (`..\pax-promises-lane`), builder on Opus High; `## Progress` in the ticket says how far.
+- T-0895 (`..\pax-backend-lane`), rework round 2 done, both re-reviews on Muse Ember running; then QA, commit, full pytest in `..\pax-planets-lane`.
 - T-0148 (`..\pax-anim-lane`): Astra, parts 1 and 2 are committed there. No reviews and no merge before the user has watched part 2.
+- Next: T-0909 and T-0905 after T-0908, T-0921 after T-0895. The Claude limit stopped two workers once (reset 6:10); both were resumed.
 
 ## For the user in the morning
 
@@ -23,6 +23,7 @@ Read `## Night run` in `docs/tickets/QUEUE.md` first. This file is updated after
   `cd C:\Users\Karol\Desktop\pax-anim-lane; uv run python scripts/e2e_server.py --port 8120`
   `cd C:\Users\Karol\Desktop\pax-anim-lane\frontend; $env:CUSTODIAN_BACKEND='http://127.0.0.1:8120'; npm run dev -- --host 127.0.0.1 --port 5290 --strictPort`
   Stills: `..\pax-anim-lane\frontend\test-results\T-0148\index.html`. Part 1 took 17 minutes, part 2 took 39.
+- **Screens before the game** (T-0882): seven shots in `..\pax-game-screen-proto\frontend\test-results\T-0882\`, or simply start a game.
 - **Player page**: shots in `..\pax-game-screen-proto\frontend\test-results\T-0918\`; accept it, and choose steel (now) or player-coloured lines for ordinary unit boxes.
 - **History of games**: a player who was removed from a private table before its end does not see that game. Stay with that?
 - The gallery `fuzz_reports/morning-2026-12-26/index.html` could not be written (the edit was refused).

@@ -223,3 +223,13 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - The backend needs a restart (new fields and routes, server rules).
 - Files: `frontend/src/domains/player/components/PlayerTab/**`, `frontend/src/domains/setup/FactionBackdrop.tsx`; `src/core/activity.py`, `ActivityPanel/{describeActivity,Named}.tsx`; `src/api/{accounts,app,bundle,seats,lobby_draft,tables}.py`, `src/api/routers/{accounts,game,tables}.py`, `docs/ONLINE_HOSTING.md`; `src/core/{movement,movement_paths}.py`, `src/core/hooks/factions/naaz.py`; tests beside them.
 - QA (orchestrator) on all four together: full pytest 13342 passed, 2 failed under load and passed four times alone (`test_bot_runner` "max steps", known; `test_serve_public[hiccups]`); vitest 4863 passed, one timeout under load that passes alone, two fx files green in main; tsc, eslint, ruff, mypy clean; build OK. Not run on this batch: the whole Playwright suite, a real Funnel.
+
+## 2026-12-25 - T-0889 promises and proposals on screen, T-0916 payments, T-0915 four small bugs, T-0920 clean e2e, T-0923 default map
+
+- Result T-0889: a click on another player's portrait opens a menu (message, trade, promise, boost). A promise lies beside the promissory notes and says "Not binding"; a proposal in the chat has Agree, Decline and Change.
+- Result T-0916: what is offered can be paid and the other way round in the places T-0913 left out: the expedition window counts Mirror Computing, Titan Prototype uses the money of the player who really pays (also for a Ssruu copy), Indoctrination, Malevolency, Lazax Gate Folding (PAX) and Reveal Prototype ask for what can be paid.
+- Result T-0915: predictions name the strategy card, the seats of the agenda phase count trade goods as votes where a player may use them, no client receives the private parameters of a card that waits for Sabotage, and in PAX nobody is left out when one player gives promissory notes to several others.
+- Result T-0920: every Playwright scenario starts from a clean server (`resetServer` in `frontend/e2e/fixtures.ts`).
+- Result T-0923: `GET /engine/config` gives the default map string and the centre tile of a new game (112 with Thunder's Edge, 18 without), for the lobby preview of T-0882.
+- The backend needs a restart (new fields).
+- QA (orchestrator) on all five together: full pytest 13371 passed, 1 failed (`test_bot_runner` "max steps", known, passed alone with its whole file); vitest 4923 passed, one timeout under load that passes alone, two fx files green in main; tsc, eslint, ruff, mypy clean; build OK. Playwright per ticket: `promises`, `network-game`, `milty-draft`, `move-ships`, `tactical-flow`, `tools`, `popover-scale` green. Not run: the whole Playwright suite.
