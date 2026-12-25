@@ -1083,6 +1083,30 @@ def _resolve_first(state: GameState, registry: StaticDataRegistry) -> GameState:
     return _settled(resolved, registry)
 
 
+def draw_by_hand(
+    state: GameState, registry: StaticDataRegistry, player_id: str, planet: str
+) -> GameState:
+    """The person ``player_id`` is asked to draw exactly ``planet`` and draws it (T-0929).
+
+    Nothing is revealed before the click; after it the planet's card is on the table, or already
+    resolved when it left nothing to choose (T-0906). For tests about WHO explores WHAT."""
+    ex = state.exploration
+    assert ex is not None and ex.player_id == player_id and ex.current is None
+    assert ex.queue == [planet]
+    before = len(state.exploration_outcomes)
+    deck = exploration.planet_traits(registry, planet, state)[0]
+    drawn = exploration.draw(state, registry, planet, deck)
+    assert drawn.exploration is not None and drawn.exploration.queue == []
+    current = drawn.exploration.current
+    if current is not None:
+        assert current.planet == planet and len(drawn.exploration_outcomes) == before
+    else:
+        assert len(drawn.exploration_outcomes) == before + 1
+        outcome = drawn.exploration_outcomes[-1]
+        assert (outcome["player"], outcome["planet"]) == (player_id, planet)
+    return drawn
+
+
 def _draw_resolve(
     state: GameState, registry: StaticDataRegistry, planet: str
 ) -> GameState:

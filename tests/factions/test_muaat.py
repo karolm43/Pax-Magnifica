@@ -46,6 +46,7 @@ from src.core.state_grid import grid_from_state
 from src.core.strategy_cards import CARDS
 from tests.factions.completeness import missing_components
 from tests.rulings import ruling
+from tests.test_exploration import draw_by_hand
 
 # Pierścień 1: 101 = dom Muaat (04), 102 = Vefutii, 103 = Thibah (p2), 104 = supernowa (43),
 # 105 = Tarmann, 000 = Mecatol. Sąsiedzi w pierścieniu: 101-102-103-104-105.
@@ -648,10 +649,7 @@ def test_stellar_genesis_kladzie_avernus(registry: StaticDataRegistry) -> None:
     assert "avernus" in system.added_planets and system.planet_owners["avernus"] == "p1"
     assert "avernus" in state.players["p1"].controlled_planets
     assert "avernus" not in state.players["p1"].exhausted_planets
-    # eksploracja Avernus (stellar-genesis 1) - otwarta albo już samo-rozstrzygnięta (T-0906)
-    assert (state.exploration is not None and state.exploration.player_id == "p1") or any(
-        e["planet"] == "avernus" for e in state.exploration_outcomes
-    )
+    draw_by_hand(state, registry, "p1", "avernus")  # Avernus is explored (stellar-genesis 1)
 
 
 @ruling("breakthroughs:muaatbt#1")

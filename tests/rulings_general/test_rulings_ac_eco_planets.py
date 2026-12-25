@@ -43,6 +43,7 @@ from tests import test_reactions_misc as misc_h
 from tests import test_reactions_tactical as tactical_h
 from tests import test_status_phase as status_h
 from tests.rulings import ruling
+from tests.test_exploration import draw_by_hand
 from tests.test_reactions_combat import _bound_grid as _bound_grid  # noqa: F401 - autouse fixture
 from tests.test_reactions_combat import grid as grid  # noqa: F401 - fixture
 
@@ -422,10 +423,7 @@ def test_mercenary_returned_planet_loses_its_owner_and_is_explored_again(
     assert new.players["p2"].controlled_planets == []
     _land(new, registry, "wellon", "201")
     assert new.systems["201"].planet_owners["wellon"] == "p1"
-    # T-0906: explored again - still open, or already self-resolved (outcome for wellon).
-    assert new.exploration is not None or any(
-        e["planet"] == "wellon" for e in new.exploration_outcomes
-    )
+    draw_by_hand(new, registry, "p1", "wellon")  # explored again
 
 
 @ruling("R_elimination/notes/2", "R_elimination/notes/2.1")

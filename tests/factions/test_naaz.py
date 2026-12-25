@@ -48,6 +48,7 @@ from src.core.unit_ops import UnitCause
 from tests import boosts
 from tests.factions.completeness import missing_components
 from tests.rulings import ruling
+from tests.test_exploration import draw_by_hand
 
 # 101 = dom Naaz (57: Naazir, Rokha), 102 = Vefutii (20, hazardous), 103 = Thibah (21, p2),
 # 104 = Tarmann (22), 105 = Olergodt (TE 101: hazardous + cultural); 000 = Mecatol.
@@ -442,14 +443,8 @@ def test_garv_and_gunn_inny_gracz_eksploruje(registry: StaticDataRegistry) -> No
     offer = _offers(state, "p2", "explore 1 of your planets")
     assert offer, "decyzja gracza, który kończył turę"
     state = triggers.accept_offer(state, "p2", offer[0].id, {"planet": THIBAH})
-    # T-0906: p2 explores exactly the chosen planet - still open, or already self-resolved (the
-    # outcome entry names the explorer and the planet).
-    assert _explored_planets(state) == [THIBAH]
-    explorer = (
-        state.exploration.player_id if state.exploration is not None
-        else state.exploration_outcomes[-1]["player"]
-    )
-    assert explorer == "p2"
+    # p2 explores exactly the chosen planet, drawing by hand (T-0929).
+    assert _explored_planets(draw_by_hand(state, registry, "p2", THIBAH)) == [THIBAH]
 
 
 # ===================================================================== Dart and Tai
@@ -474,16 +469,7 @@ def test_dart_and_tai_eksploracja_przejetej(registry: StaticDataRegistry) -> Non
     ctx = {"player": "p1", "planet": THIBAH, "position": RIVAL, "previous": "p2"}
     triggers.fire(state, GameEvent.PLANET_CONTROL_GAINED, Moment.AFTER, subject="p1", ctx=ctx)
     state = _accept(state, "p1", "Dart and Tai")
-    # T-0906: THIBAH's exploration opened for p1 - still open, or already self-resolved
-    # (the outcome entry names the planet either way).
-    assert state.exploration is not None or any(
-        e["planet"] == THIBAH for e in state.exploration_outcomes
-    )
-    if state.exploration is not None:
-        explored = state.exploration.current or None
-        assert (explored is not None and explored.planet == THIBAH) or (
-            THIBAH in state.exploration.queue
-        )
+    draw_by_hand(state, registry, "p1", THIBAH)
     fresh = _state()
     fresh.players["p1"].leader_states = {"naazcommander": "unlocked"}
     triggers.fire(fresh, GameEvent.PLANET_CONTROL_GAINED, Moment.AFTER, subject="p1",

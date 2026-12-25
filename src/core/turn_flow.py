@@ -170,6 +170,10 @@ def open_decisions_reason(state: GameState) -> str | None:
         # T-0863 (R31.10): the held end-of-turn window belongs to this turn; the phase may not
         # move on over it (the hand-over that closes it starts the next turn of THIS phase).
         return "The end-of-turn window is still open - resolve it first."
+    if state.exploration is not None:
+        # T-0929: a person draws and closes by hand, so an exploration (e.g. of an agenda's top
+        # voter, not the active player) stays open between their clicks; the table waits.
+        return "An exploration is still open - the exploring player must finish it first."
     return hand_limit.over_limit_reason(state)
 
 

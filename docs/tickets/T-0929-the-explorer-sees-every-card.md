@@ -429,3 +429,109 @@ None.
 #### Open questions (Attempt 3)
 
 None.
+
+### Attempt 4 - full-suite failures: a person draws by hand
+
+#### The game first, then the test
+
+1. **Preservation of Historical Sites (paid exploration): two real bugs, fixed.** Order for a
+   person: mandatory question "Explore <planet> for N influence?" -> the answer pays -> Draw (free)
+   -> card -> Done. Nothing is drawn or paid before the answer; after it the draw takes nothing more.
+   - *Silent payment.* With two or more paid planets only the FIRST was asked about; the "yes" also
+     paid for the next one (an ability that is still resolving is not triggered again, so the
+     engine fell back to its automatic payment). Against the user decision 2026-12-08 ("each
+     time"). Now two ability names take turns (`PAY_TO_EXPLORE` / `PAY_TO_EXPLORE_NEXT`), as the
+     A/B pair of the Discretionary Spending menu does.
+   - *Rest handled twice.* A planet the player cannot pay for was skipped on the spot, but the rest
+     of the list then ran twice: a bot explored the free planet after it twice.
+   - Older than T-0929; both also concerned bots.
+2. **Shared Research (top voter's frontier token): real bug, fixed.** The top voter picks the token on
+   the map also when they are neither the speaker nor the active player. But the speaker could
+   continue the agenda while the card was revealed or Done was not clicked. Now
+   `turn_flow.open_decisions_reason` waits for an open exploration: the next agenda, riders
+   and every phase change. A bot seat explores without a click and holds nothing. The God-Mode phase
+   skip clears an open exploration (before only the player skip did).
+   In the UI the Council covers the map during the pick: "Decisions +1" and "Show board", the same
+   as every other map decision of an agenda. No frontend change.
+3. **Crown of Emphidia: game right.** Use (official: exhaust) -> Draw -> Tomb attaches itself -> Done ->
+   purge at the start of the status phase. Only the click is new.
+4. **Newly gained planet (R_invasion/notes/1): game right.** p1 explores Vefutii, by hand.
+
+No test was moved to a bot seat. `draw_by_hand` (`tests/test_exploration.py`) asserts who is asked,
+for exactly which planet, that nothing is revealed before the click, and that planet's card after it.
+
+#### Audit: tests that passed without looking (now strict)
+
+They accepted "some window is open OR some outcome exists":
+`test_pax_agendas_4` (Preservation Against), `test_pax_agendas_2` (Minister of Exploration),
+`test_pax_leaders_b` (Suffi An, 3 places), `factions/test_muaat` (Avernus), `factions/test_naaz`
+(Garv and Gunn, Dart and Tai), `test_technologies_actions` (Scanlink), `test_rulings_ac_eco_planets`
+(Mercenary Contract), `test_rulings_r_abilities_coex` (the controller explores: was a bot seat, now a
+person).
+
+Not changed: `tests/engine/test_legal_windows.py:1081` has the same loose assertion (`tests/engine` is
+not in this QA). `test_deck_piles`, `test_exploration_resume`, `test_rulings_exploration` and
+`test_frontier_cards` use the shared bot-seat `_state` on purpose (automatic flow).
+
+#### Audit: callers of `start_exploration` / `queue_frontiers` / `start_frontier`
+
+- Explorer may be another player, or it is an agenda: Swords to Plowshares (`agendas_pax`), Shared
+  Research (`agendas_pax_3`), Preservation and Discretionary Spending (`agendas_pax_4`) - the
+  agenda now waits. Suffi An (`mentak`), Garv and Gunn and Dart and Tai (`naaz`), Peace Accords
+  (`xxcha`) - the end of the turn already waited (`end_turn`, turn-end window).
+- Own action or activation: Multiverse Shift (`empyrean`), Stellar Genesis (`muaat`), Emphidia
+  (`relics_events`), the legendary-planet control ability (`planets_legendary`), Scanlink
+  (`technologies_actions`), Minister of Exploration (`agendas_pax_2`), invasion.
+- `start_frontier` directly (Dark Energy Tap, Exploration Probe, Circlet of the Void, Minister of
+  Exploration, Discretionary Spending): the card is revealed at once, without a separate Draw;
+  Dark Energy Tap does so when the tactical action ends. Unchanged, see "Older, not touched" in
+  Attempt 2.
+- Discretionary Spending: while one player's exploration is open, the next player's "explore" purchase
+  is refused with a message (nothing is paid) and works after the first player's Done. As before,
+  but a person's window stays open longer.
+
+#### Anti-vacuity (Attempt 4)
+
+Each production line was changed back in the file, the tests run, the line restored; then green.
+
+- Gate in `open_decisions_reason` off: `test_shared_research_holds_the_agenda_until_the_top_voter_is_done`
+  `assert (200 == 422)`; `test_skip_closes_an_open_exploration_that_holds_the_normal_phase_change`
+  `assert not True`.
+- `skip_flow` without the clearing: the same skip test, `ValueError: An exploration is still open`.
+- Second ability name off: `test_preservation_asks_about_every_paid_planet_in_turn`
+  `assert [] == ['andeara']`; `test_preservation_pays_before_the_draw_and_never_twice`
+  `['hercalor', 'tiamat'] == ['hercalor']`.
+- Early return off: `test_preservation_planet_nobody_can_pay_for_does_not_repeat_the_rest`
+  `['abyz', 'abyz'] == ['abyz']`.
+- Automatic draw for a person back on: 15 of the changed tests fail (`assert [] == ['vefutii']` etc.).
+- Map pick of a single token off: `test_shared_research_for_explores_a_frontier_token_in_an_anomaly`
+  `StopIteration` (no pick offered).
+- `test_shared_research_bot_top_voter_explores_without_a_click` guards unchanged bot behaviour; it was
+  not run against a reverted line. The Suffi An copy and PAX card-case assertions were not in the
+  reverted selection either.
+
+#### Changed files (Attempt 4)
+
+- `src/core/exploration.py`, `src/core/hooks/agendas_pax_4.py` - a question per paid planet; the rest once.
+- `src/core/turn_flow.py`, `src/core/skip_flow.py` - an open exploration holds agenda and phase; skip clears it.
+- `docs/rules/R46.md` - both rules.
+- Tests: `test_exploration.py` (helper), `test_pax_agendas_2/3/4.py`, `test_pax_leaders_b.py`,
+  `test_pax_relic_immunity.py`, `test_pax_relics_a.py`, `test_skip_flow.py`,
+  `test_technologies_actions.py`, `factions/test_flows_absol.py` (2 API scenarios),
+  `factions/test_muaat.py`, `factions/test_naaz.py`, `rulings_general/test_rulings_ac_eco_planets.py`,
+  `rulings_general/test_rulings_cannon.py`, `rulings_general/test_rulings_r_abilities_coex.py`.
+
+#### QA (Attempt 4)
+
+- The six failing tests -> 6 passed.
+- `uv run pytest -q -n 6 tests/test_exploration.py tests/test_pax_*.py tests/rulings_general tests/test_agenda*.py tests/factions/test_flows_explores.py tests/test_relics.py tests/test_tickets.py`
+  -> 5300 passed. Two typing-only test edits came after it; both files were re-run in the next line.
+- Neighbours (turn / phase / status / strategy / skip flow, offers, hooks, hidden information, wait
+  reasons, exploration resume, frontier cards, absol / agendas / empyrean flows, muaat, naaz, flow
+  coverage) -> 703 passed.
+- `ruff check` and `mypy` on the 19 changed Python files -> clean.
+- Skipped: frontend (unchanged), `tests/engine`, the full suite.
+
+#### Open questions (Attempt 4)
+
+None.

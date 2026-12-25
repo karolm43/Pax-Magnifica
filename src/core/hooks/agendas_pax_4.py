@@ -981,7 +981,9 @@ def _menu_inputs(
 def _exploration_decision_pending(state: GameState, pid: str) -> bool:
     """Does ``pid`` still owe an answer to a paid-exploration decision?"""
     return any(
-        offer.player_id == pid and offer.ctx.get("ability") == exploration.PAY_TO_EXPLORE
+        offer.player_id == pid
+        and offer.ctx.get("ability")
+        in (exploration.PAY_TO_EXPLORE, exploration.PAY_TO_EXPLORE_NEXT)
         for offer in state.pending_offers
     )
 
@@ -1842,6 +1844,30 @@ def _sites_pay_inputs(
 )
 def sites_paid_exploration(state: GameState, pid: str, ctx: Mapping[str, Any]) -> None:
     """The player decides each time whether to explore and pay (user decision 2026-12-08)."""
+    _sites_answer(state, pid, ctx, exploration.PAY_TO_EXPLORE_NEXT)
+
+
+@on_event(
+    GameEvent.FACTION_ABILITY_USED,
+    Moment.AFTER,
+    agenda_source(_SITES),
+    where={"ability": exploration.PAY_TO_EXPLORE_NEXT},
+    condition=lambda _s, p, c: p == c.get("player"),
+    decide=True,
+    inputs=_sites_pay_inputs,
+    variant=PAX,
+    covers=covers(_SITES),
+    label="Preservation of Historical Sites: explore and pay, or decline",
+)
+def sites_paid_exploration_next(state: GameState, pid: str, ctx: Mapping[str, Any]) -> None:
+    """The same decision about the next paid planet (as the A/B pair of the spending menu)."""
+    _sites_answer(state, pid, ctx, exploration.PAY_TO_EXPLORE)
+
+
+def _sites_answer(
+    state: GameState, pid: str, ctx: Mapping[str, Any], next_ability: str
+) -> None:
+    """Explore and pay, or decline; then the rest of the same exploration goes on."""
     planet = str(ctx.get("planet") or "")
     position = str(ctx.get("position") or "")
     registry = _registry()
@@ -1849,7 +1875,8 @@ def sites_paid_exploration(state: GameState, pid: str, ctx: Mapping[str, Any]) -
         return
     gain = bool(ctx.get("gain"))
     exhausted = bool(ctx.get("exhausted"))
-    if str(_params(ctx).get("explore") or "") == "yes":
+    answer = _params(ctx).get("explore")
+    if answer == "yes":
         exploration.explore_paying(
             state, registry, pid, position, planet, gain=gain, exhausted=exhausted
         )
@@ -1859,6 +1886,8 @@ def sites_paid_exploration(state: GameState, pid: str, ctx: Mapping[str, Any]) -
             # Declining the exploration never gives up the planet itself (invasion control gain).
             exploration.grant_planet(state, registry, pid, position, planet, exhausted=exhausted)
         _note(state, pid, _SITES, "declines to explore a planet", planet=planet)
+    if answer is None:
+        return  # cannot pay, nothing was asked: the caller's own loop goes on with the rest
     rest = [str(p) for p in ctx.get("remaining") or []]
     if rest:
         positions_map = {
@@ -1871,7 +1900,7 @@ def sites_paid_exploration(state: GameState, pid: str, ctx: Mapping[str, Any]) -
         }
         exploration.resume_exploration(
             state, registry, pid, position, rest,
-            gain=gain_map or None, positions=positions_map or None,
+            gain=gain_map or None, positions=positions_map or None, ability=next_ability,
         )
     _resume_spending_menu(state, pid)
 

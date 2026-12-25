@@ -63,6 +63,7 @@ from src.core.hooks.factions import firmament as fm
 from src.core.hooks.technologies_combat import GRAVITY_DRIVE_ALIAS
 from src.core.registry import StaticDataRegistry
 from tests.pax_kit import bound_registry
+from tests.test_exploration import draw_by_hand
 from tests.test_pax_ruling_coverage import pax_ruling
 
 TYRANT = "tyrantslament"
@@ -1069,13 +1070,11 @@ def test_emphidia_own_explore_can_produce_the_tomb_and_the_purge_same_round(
     state.decks.exploration_deck["cultural"] = ["toe"]
     with bound_registry(pax_registry):
         relics_events.emphidia_explore_pax(state, "p1", {"params": {"planet": cultural}})
-        ex = state.exploration
-        if ex is not None and ex.current is not None:
-            assert ex.current.card_id == "toe"
-            explored = exploration.resolve(state, pax_registry, "attach")
-        else:  # T-0906: the Tomb attached itself (single no-choice option), window finished
-            assert any(e["cardId"] == "toe" for e in state.exploration_outcomes)
-            explored = state
+        assert "toe" not in state.planet_attachments.get(cultural, [])
+        # T-0929: the Tomb arrives with the player's draw, attaches itself (no choice), Done.
+        drawn = draw_by_hand(state, pax_registry, "p1", cultural)
+        assert [e["cardId"] for e in drawn.exploration_outcomes] == ["toe"]
+        explored = exploration.finish(drawn)
         assert "toe" in explored.planet_attachments.get(cultural, [])
         assert relics_events._controls_tomb(explored, "p1", {})  # noqa: SLF001
         explored.phase = Phase.STATUS

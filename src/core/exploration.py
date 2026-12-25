@@ -60,6 +60,9 @@ _GROUND = frozenset({"infantry", "mech"})
 # Internal ability fired by ``start_exploration`` when a planet costs influence to explore: a
 # component that adds the cost offers the player "explore and pay" or "do not explore".
 PAY_TO_EXPLORE = "exploration:paid:choose"
+# The same decision about the planet AFTER an answered one: an ability that is still resolving is
+# never triggered again (``triggers.is_resolving``), so the two names take turns (T-0929).
+PAY_TO_EXPLORE_NEXT = "exploration:paid:choose_next"
 # Pule żetonów dowodzenia, do których można dobrać żeton (Volatile Fuel Source).
 _CC_POOLS: tuple[tuple[str, str], ...] = (
     ("tactical", "Tactic"),
@@ -1430,13 +1433,18 @@ def resume_exploration(
     *,
     gain: dict[str, bool] | None = None,
     positions: Mapping[str, str] | None = None,
+    ability: str = PAY_TO_EXPLORE,
 ) -> None:
     """Continue a ``start_exploration`` paused at a paid planet's decision (MUTATES).
 
     Called by the component that answered the decision (PAX Preservation of Historical Sites);
-    the remaining planets keep the caller's original order.
+    the remaining planets keep the caller's original order. ``ability`` = the name that asks
+    about the next paid planet (not the one resolving now, see ``PAY_TO_EXPLORE_NEXT``).
     """
-    _continue(state, registry, player_id, position, planets, gain=gain, positions=positions)
+    _continue(
+        state, registry, player_id, position, planets,
+        gain=gain, positions=positions, ability=ability,
+    )
 
 
 def _continue(
@@ -1448,6 +1456,7 @@ def _continue(
     *,
     gain: dict[str, bool] | None = None,
     positions: Mapping[str, str] | None = None,
+    ability: str = PAY_TO_EXPLORE,
 ) -> None:
     """Queue ``planets`` in the CALLER'S order; a costed planet waits for its decision (MUTATES).
 
@@ -1481,7 +1490,7 @@ def _continue(
             Moment.AFTER,
             subject=player_id,
             ctx={
-                "ability": PAY_TO_EXPLORE,
+                "ability": ability,
                 "player": player_id,
                 "position": (positions or {}).get(planet, position),
                 "planet": planet,
