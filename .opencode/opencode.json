@@ -14,9 +14,10 @@
   "compaction": {
     "auto": true,
     "background": true,
-    "keep": { "tokens": 10000 },
-    "buffer": "35%"
+    "keep": { "tokens": 20000 },
+    "buffer": "30%"
   },
+  "plugins": ["-opencode.provider.claude-context-caps"],
   "agents": {
     "general": {
       "model": "opencode-go/deepseek-v4.1-flash#high"
