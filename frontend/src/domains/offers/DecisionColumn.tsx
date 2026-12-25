@@ -9,8 +9,8 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
-import { IconChevronDown, IconChevronUp, IconGripHorizontal, IconMinus } from "@tabler/icons-react";
-import { DecisionRank, DecisionRows } from "@/shared/ui/DecisionFrame/decisionRows";
+import { IconChevronDown, IconChevronUp, IconMinus } from "@tabler/icons-react";
+import { DecisionRank, DecisionRows, OPTIONAL_RANK } from "@/shared/ui/DecisionFrame/decisionRows";
 import { MoreBelowCue, useMoreBelow } from "@/shared/ui/MoreBelow";
 import styles from "./AbilityPrompts.module.css";
 
@@ -42,12 +42,6 @@ export function useChildCount(node: HTMLElement | null): number {
  */
 export const OTHER_WINDOW_SELECTOR =
   "[data-ds-window], [data-fullscreen-overlay], [data-decision-zone]:not([data-collapsed])";
-
-/** Order of the rows: reactions (0), then mandatory decisions, trade offers, offers one may decline, the rest. */
-export const MANDATORY_RANK = 1;
-export const TRADE_RANK = 2;
-export const OFFER_RANK = 3;
-const OPTIONAL_RANK = 4;
 
 /** Whether a window matching `OTHER_WINDOW_SELECTOR` is open outside `own` (kept live). */
 export function useOtherWindowOpen(own: HTMLElement | null, enabled: boolean): boolean {
@@ -171,10 +165,7 @@ export function DecisionColumn({
           onDoubleClick={onDragReset}
           title="Drag to move · double-click resets position"
         >
-          <span className={styles.barGrip}>
-            <IconGripHorizontal size={14} aria-hidden="true" />
-            <span className={styles.barTitle}>Decisions</span>
-          </span>
+          <span className={styles.barTitle}>Decisions</span>
           {collapsed && (
             <button
               type="button"

@@ -15,6 +15,12 @@ import {
  * each one reports itself here and reads whether it is the open one.
  */
 
+/** Order of the rows: reactions (0), then mandatory decisions, trade offers, offers one may decline, the rest. */
+export const MANDATORY_RANK = 1;
+export const TRADE_RANK = 2;
+export const OFFER_RANK = 3;
+export const OPTIONAL_RANK = 4;
+
 type Row = { id: string; rank: number; pinned: boolean };
 
 type Rows = {
@@ -68,7 +74,7 @@ function openRow({ rows, chosen, autoOpen }: Rows): string | null {
 export function useDecisionRow(
   enabled: boolean,
   pinned: boolean,
-): { open: boolean; setOpen: (open: boolean) => void } | null {
+): { open: boolean; setOpen: (open: boolean) => void; awaited: boolean } | null {
   const context = useContext(RowsContext);
   const rank = useContext(RankContext);
   const id = useId();
@@ -79,5 +85,7 @@ export function useDecisionRow(
   return {
     open: pinned || openRow(context) === id,
     setOpen: (open) => context.choose(open ? id : null),
+    // The game stands still until this one is answered: only then its main button is the next step (gold).
+    awaited: rank !== TRADE_RANK && rank !== OPTIONAL_RANK,
   };
 }

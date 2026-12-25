@@ -1,32 +1,30 @@
-/* Decisions sit below the map tools, above chat and beside Events. */
+/* The Decisions panel: one plate for everything the game asks. The open decision and the one-line rows of the others lie flat
+   on it, divided by hairlines (DecisionFrame, `data-row`). What only tells stands elsewhere: the notice, Activity. */
 .stack {
-  /* Place, width and the free height above chat (anything longer scrolls with a
-     "More below" cue, T-0496): `styles/windowSlots.css`, slot `decisions-column` (T-0740). */
+  /* Place, width and the free height (anything longer scrolls with a "More below" cue, T-0496):
+     `styles/windowSlots.css`, slot `decisions-column` (T-0740). */
   position: fixed;
   /* Its bar stays reachable beside an open modal of the same root. */
   z-index: calc(var(--z-app-modal, 3500) + 1);
-  /* Bar, the scrolling body, the cue row: the body alone shrinks to the slot (T-0496). */
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  /* Przezroczysta reszta kolumny nie łapie kliknięć nad mapą - tylko pasek i karty. */
-  pointer-events: none;
+  overflow: hidden;
+  border: 1px solid var(--ds-h28);
+  border-radius: 10px;
+  background: var(--ds-ground);
+  color: var(--ds-ink);
+  font: 400 14px/1.45 var(--ds-font-text);
+  box-shadow: var(--ds-shadow-lg);
 }
 
 /* A timed reaction is live: nothing covers the panel, not even a relic scene (T-0908). */
 .stack[data-live] {
   z-index: var(--z-reaction, 3550);
+  border-color: var(--ds-h35);
 }
 
-/* Only the bar, the rows and the section heading catch clicks; gaps stay click-through. */
-.bar,
-.section > *,
-.optionalHead {
-  pointer-events: auto;
-}
-
-/* Nothing pending: the column is not drawn at all (no idle box over the map). The class sets
-   `display`, so `[hidden]` needs its own rule. */
+/* Nothing pending: the panel is not drawn at all. The class sets `display`, so `[hidden]` needs its own rule. */
 .stack[hidden],
 .body[hidden],
 .section[hidden],
@@ -34,52 +32,12 @@
   display: none;
 }
 
-/* Another window is open (T-0435): only the bar is left, as narrow as its content, so it stays
-   in the top-right corner beside a centred window instead of over it. */
+/* Another window is open (T-0435): only the bar is left, as narrow as its content, beside that window. */
 .stack[data-collapsed] {
   width: auto;
-  overflow: visible;
 }
 
-.stack[data-collapsed] .bar {
-  border: 1px solid var(--ds-edge-accent);
-  background: var(--ds-deck);
-  box-shadow: 0 8px 22px rgb(0 0 0 / 0.5);
-}
-
-.expandBtn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 4px;
-  font: inherit;
-  color: var(--ds-ink);
-  background: transparent;
-  border: 0;
-  border-radius: 999px;
-  cursor: pointer;
-}
-
-.expandBtn:focus-visible {
-  outline: 2px solid var(--ds-accent);
-  outline-offset: 2px;
-}
-
-/* The column scrolls, never a card in it (N7): a card's sticky footer is opaque here, so a row
-   scrolled under it is hidden whole instead of showing sliced through a see-through gradient. */
-.section [data-decision-zone] > footer {
-  background: var(--ds-deck);
-}
-
-/* "More below" (shared/ui/MoreBelow): its own row under the scrolling body, so it never lies on
-   the sticky Skip / Use footer of the card it cuts (that is finding B in the battle window). */
-.cueRow {
-  flex: none;
-  display: flex;
-  justify-content: center;
-}
-
-/* Dev gallery: the same column in the page flow. */
+/* Dev gallery: the same panel in the page flow. */
 .stack[data-inline] {
   position: relative;
   top: auto;
@@ -89,32 +47,52 @@
   max-height: none;
 }
 
-/* Inside the battle window: a part of its centre column, which scrolls by itself. */
+/* Inside the battle window: a part of its centre column, which has the plate and scrolls by itself. */
 .stack[data-docked] {
   position: static;
   z-index: auto;
   width: 100%;
   max-height: none;
   overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  /* The buttons stick to the lower edge of that column, whose plate runs from one tone to the other. */
+  --decision-floor: color-mix(in oklab, var(--ds-ground), var(--ds-deck));
 }
 
 .stack[data-dragging] {
   user-select: none;
 }
 
-/* The scrolling part of the column: shrinks to the free slot (min-height 0), the bar stays. */
+/* The heading reads like the one of Activity; it is the handle the panel is dragged by. */
+.bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 42px;
+  box-sizing: border-box;
+  padding: 0 8px 0 16px;
+  cursor: grab;
+  touch-action: none;
+}
+
+.barTitle {
+  font: 600 16px/1.2 var(--ds-font-text);
+  color: var(--ds-ink-hi);
+}
+
+/* The scrolling part: shrinks to the free slot (min-height 0), the bar stays. */
 .body {
-  display: grid;
-  align-content: start;
-  gap: 8px;
   flex: 0 1 auto;
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
-}
-
-.bar {
-  flex: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ds-h35) transparent;
 }
 
 .stack[data-inline] .body,
@@ -122,81 +100,68 @@
   overflow: visible;
 }
 
-.section {
-  display: grid;
-  gap: 6px;
+/* "More below" (shared/ui/MoreBelow): its own row under the scrolling body, so it never lies on the buttons. */
+.cueRow {
+  flex: none;
+  display: flex;
+  justify-content: center;
+  padding: 4px 0;
 }
 
-/* Optional prompts: a quiet heading (count + collapse) over compact collapsed rows. */
-.optional {
-  display: grid;
-  gap: 4px;
-}
-
+/* What may also be used now: a quiet heading that folds the rows under it. */
 .optionalHead {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  justify-self: start;
-  gap: 6px;
-  padding: 2px 8px;
-  font: inherit;
-  color: var(--ds-ink);
-  /* Solid, like the rows under it: the tile numbers of the board are as large as this line. */
-  background: var(--ds-ground);
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  padding: 0 16px;
   border: 0;
-  border-radius: 999px;
+  border-top: 1px solid var(--ds-h14);
+  background: none;
+  color: var(--ds-ink-lo);
+  font: inherit;
   cursor: pointer;
+}
+
+.optionalHead .barTitle {
+  font: inherit;
+  color: inherit;
+}
+
+.optionalHead > svg {
+  margin-left: auto;
 }
 
 .optionalHead:hover {
   color: var(--ds-ink-hi);
 }
 
-.optionalHead:focus-visible {
-  outline: 2px solid var(--ds-accent);
-  outline-offset: 2px;
-}
-
 .optionalCount {
-  min-width: 16px;
-  padding: 0 5px;
-  font-size: var(--text-data);
-  font-weight: 700;
-  text-align: center;
-  color: var(--ds-ink-hi);
-  background: var(--ds-h14);
-  border-radius: 999px;
+  font-variant-numeric: tabular-nums;
 }
 
-/* Pasek centrum decyzji: uchwyt przeciągania + zwijanie. */
-.bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-height: 28px;
-  padding: 2px 6px 2px 10px;
-  cursor: grab;
-  touch-action: none;
-  border-radius: 8px;
-  background: var(--ds-ground);
+.optionalHead:focus-visible,
+.expandBtn:focus-visible,
+.pill:focus-visible {
+  outline: var(--ds-focus-ring);
+  outline-offset: -2px;
 }
 
-.barGrip {
+.expandBtn {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
   color: var(--ds-ink-lo);
+  font: inherit;
+  cursor: pointer;
 }
 
-.barTitle {
-  font-size: var(--text-data);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--ds-ink-lo);
-}
-
-/* Zwinięte centrum: pastylka w miejscu kolumny (prawy górny róg). */
+/* The folded panel, in the place of the column. */
 .pill {
   position: fixed;
   /* The Decisions column's own corner (windowSlots.css). */
@@ -205,185 +170,123 @@
   z-index: var(--z-app-modal, 3500);
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
-  border-radius: 999px;
-  border: 1px solid var(--ds-edge-accent);
-  background: var(--ds-deck);
+  gap: 8px;
+  min-height: 42px;
+  padding: 0 14px;
+  border: 1px solid var(--ds-h28);
+  border-radius: 10px;
+  background: var(--ds-ground);
   color: var(--ds-ink-hi);
+  font: 600 16px/1.2 var(--ds-font-text);
   cursor: pointer;
-  box-shadow: 0 8px 22px rgb(0 0 0 / 0.5);
+  box-shadow: var(--ds-shadow-lg);
 }
 
-/* Licznik czekających decyzji („+N”, U3); wymagana decyzja - kolor ostrzeżenia. */
+/* How many wait. Gold when the game waits for one of them: that is the next step. */
 .pillCount {
-  min-width: 22px;
-  padding: 1px 7px;
-  border-radius: 999px;
-  background: var(--ds-accent, #60a5fa);
-  color: var(--ds-ground, #0b0f17);
-  font-size: 12px;
-  font-weight: 700;
+  min-width: 24px;
+  box-sizing: border-box;
+  padding: 2px 7px;
+  border-radius: var(--ds-radius-pill);
+  background: var(--ds-h14);
+  color: var(--ds-ink-hi);
+  font: 600 13px/1.4 var(--ds-font-text);
   text-align: center;
 }
 
 .pillCount[data-required] {
-  background: rgb(var(--ds-sig-warn));
-  color: #1a1306;
+  background: var(--ds-cta);
+  color: var(--ds-cta-ink);
 }
 
 .kind {
-  font-size: var(--text-data);
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--ds-accent, #60a5fa);
+  font-size: 13px;
+  color: var(--ds-ink-lo);
 }
 
 .title {
-  font-size: 15px;
-  line-height: 1.2;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.3;
   overflow-wrap: anywhere;
 }
 
-/* Cards themselves are DecisionFrame (shared/ui/DecisionFrame); this file keeps only the
-   column, its bar, the pill and the quiet "Ready" / "Windows" chips. */
 .iconBtn {
-  font: inherit;
-  cursor: pointer;
-  border-radius: 8px;
   display: grid;
   place-items: center;
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
+  padding: 0;
   border: 0;
-  color: var(--ds-ink);
-  background: transparent;
+  border-radius: 6px;
+  background: none;
+  color: var(--ds-ink-lo);
+  cursor: pointer;
 }
 
-/* Stałe okno (cała faza, np. Carth of Golden Sands): jedna cicha linia „Ready”, bez animacji
-   wejścia i bez cienia karty - przypomina, ale nie woła. */
-.chip {
-  display: grid;
-  gap: 6px;
-  /* STAŁY kształt: pełna szerokość kolumny i ten sam promień zwinięty/rozwinięty - rozwinięcie
-     dokleja tekst POD wierszem zamiast zmieniać pigułkę w prostokąt i przesuwać kolumnę. */
-  padding: 5px 6px 5px 10px;
-  border-radius: 12px;
-  border: 1px solid var(--ds-h14);
-  background: color-mix(in oklab, var(--ds-deck) 88%, transparent);
+.iconBtn:hover {
+  background: var(--ds-h10);
   color: var(--ds-ink-hi);
-  box-shadow: 0 6px 16px rgb(0 0 0 / 0.35);
-  min-width: 0;
 }
 
-.text {
-  margin: 0;
-  font-size: 12.5px;
-  line-height: 1.4;
-  color: var(--ds-ink);
-}
-
-/* Rozwinięty tekst ma własne przewijanie - długa karta nie wypycha reszty centrum. */
-.chip > .text {
-  max-height: min(calc(30vh / var(--ui-scale)), 128px);
-  overflow-y: auto;
-  padding: 0 4px 3px 0;
+/* An ability that can be used the whole phase (Carth of Golden Sands): a row like the folded decisions.
+   Opened, its text comes under the row. */
+.chip {
+  padding: 6px 10px 6px 16px;
+  border-top: 1px solid var(--ds-h14);
 }
 
 .chipRow {
-  cursor: grab;
-  touch-action: none;
   display: flex;
   align-items: center;
   gap: 6px;
   min-width: 0;
+  cursor: grab;
+  touch-action: none;
 }
 
-/* Nazwa w dwóch liniach: „Ready · Hero · gracz” nad nazwą - nic nie wchodzi na siebie. */
 .chipName {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  column-gap: 6px;
+  display: flex;
   flex: 1;
+  align-items: center;
+  gap: 6px;
   min-width: 0;
   padding: 0;
-  font: inherit;
-  font-size: 12.5px;
-  color: inherit;
-  background: transparent;
   border: 0;
-  cursor: pointer;
+  background: none;
+  color: var(--ds-ink-lo);
+  font: inherit;
   text-align: left;
+  cursor: pointer;
 }
 
 .chipLabel {
-  display: grid;
+  display: flex;
+  flex: 1;
+  flex-direction: row-reverse;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
   min-width: 0;
-  line-height: 1.2;
 }
 
 .chipMeta {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 6px;
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
 }
 
 .chipName b {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-width: 0;
+  font-weight: 600;
+  color: var(--ds-ink-hi);
+  overflow-wrap: anywhere;
 }
 
-/* Okno czasowe otwarte teraz (RULES.md 54.9): bursztyn jak karta „Window open now”, ale cicho. */
-.chip[data-tone="timing"] .kind {
-  color: rgb(250, 204, 21);
-}
-
-/* Okno, które właśnie minęło: przygaszone - gra z niego wyszła. */
-.chip[data-tone="closed"] {
-  opacity: 0.75;
-  border-style: dashed;
-}
-
-/* Lista okien w rozwiniętym chipie: etykieta + „co je zamyka”, zamknięte przekreślone. */
-.chip ul[data-windows] {
-  display: grid;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.chip ul[data-windows] li {
-  display: grid;
-  gap: 1px;
-}
-
-.chip ul[data-windows] li[data-subject] {
-  grid-template-columns: auto minmax(0, 1fr);
-  column-gap: 6px;
-  align-items: center;
-}
-
-.chip ul[data-windows] li small {
-  font-size: max(var(--text-data), 0.8333em);
-  color: var(--ds-ink-lo, #94a3b8);
-}
-
-.chip ul[data-windows] li[data-subject] small {
-  grid-column: 2;
-}
-
-.chip ul[data-windows] li[data-closed] b {
-  text-decoration: line-through;
-  color: var(--ds-ink-lo, #94a3b8);
-}
-
-.chip[data-tone="closed"] .kind {
-  color: var(--ds-ink-lo, #94a3b8);
+.text {
+  max-height: min(calc(30vh / var(--ui-scale)), 128px);
+  margin: 6px 0 4px;
+  overflow-y: auto;
+  color: var(--ds-ink);
 }

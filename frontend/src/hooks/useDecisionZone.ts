@@ -62,6 +62,8 @@ export function useDomPresence(selector: string): boolean {
         "data-folds-hand",
         "data-collapsed",
         "data-tutorial-id",
+        "data-reaction-window",
+        "data-row",
       ],
     });
     return () => observer.disconnect();

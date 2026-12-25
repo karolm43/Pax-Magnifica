@@ -15,6 +15,7 @@ import { getSecretObjectiveData } from "@/entities/lookup/secretObjectives";
 import { getStrategyCardByInitiative } from "@/entities/lookup/strategyCards";
 import { getTechData } from "@/entities/lookup/tech";
 import { getGenericUnitDataByAsyncId, getUnitData } from "@/entities/lookup/units";
+import { withVariant } from "@/entities/lookup/variantData";
 import { prettifyId } from "../GameEventPanel/eventFormatting";
 import { plotCardDescription } from "@/domains/setup/factionComponents";
 import classes from "./Named.module.css";
@@ -81,18 +82,20 @@ export function plotName(alias: string): string {
 
 const agendaByAlias = new Map(agendas.map((a) => [a.alias, a]));
 const promissoryByAlias = new Map(promissoryNotes.map((n) => [n.alias, n]));
+/** With the text of the variant in play, as in `getPromissoryNoteData`. */
+const noteByAlias = (alias: string) => withVariant("promissory_notes", alias, promissoryByAlias.get(alias));
 
 /**
  * A promissory note by its id: a faction note, or a generic one held as `<colour>_sftt`
  * (`absol_<colour>_ps`), whose data is one template for every colour.
  */
 function findNote(id: string): { name: string; text: string } | undefined {
-  const exact = promissoryByAlias.get(id);
+  const exact = noteByAlias(id);
   if (exact) return exact;
   const parts = id.split("_");
   for (const [i, color] of parts.entries()) {
     const alias = parts.map((part, j) => (j === i ? "<color>" : part)).join("_");
-    const template = promissoryByAlias.get(alias);
+    const template = noteByAlias(alias);
     if (template) {
       return { name: template.name, text: template.text.replaceAll("<color>", prettifyId(color)) };
     }
@@ -378,7 +381,7 @@ export function Named({
   const lender = via ? hintFor("leader", via) : null;
   const own = children ?? name ?? hint?.name ?? prettifyId(id);
   const label = lender ? <>{lender.name} (as {own})</> : own;
-  if (!hint && !lender) return <i>{label}</i>;
+  if (!hint && !lender) return <i className={classes.unknown}>{label}</i>;
   return (
     <Tooltip
       label={

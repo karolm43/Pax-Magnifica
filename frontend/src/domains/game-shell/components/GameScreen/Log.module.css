@@ -20,7 +20,17 @@
 /* A line scrolled up reads in full, and the room under the last one lets it get there too. */
 .log > div { padding-bottom: 60%; mask-image: linear-gradient(var(--ds-black) 40%, color-mix(in srgb, var(--ds-black) 30%, transparent) 88%); }
 .log > div:focus-visible { outline: 1px solid var(--ds-accent); border-radius: 2px; }
-.log > div > div { padding: 7px 0; border-top: 1px solid var(--ds-h10); overflow-wrap: anywhere; }
-.log > div > div:first-child { border-top: 0; padding-top: 0; }
-.log summary { cursor: pointer; }
-.log summary:hover { color: var(--ds-ink-hi); }
+/* Who: the emblem in the margin and the name in the player's colour. What: the sentence. Result: its own line, a step smaller. */
+.entry { --player-emblem: none; --player-align: baseline; position: relative; box-sizing: border-box; min-height: 34px; padding: 6px 0 6px 34px; overflow-wrap: anywhere; }
+.entry:first-child { padding-top: 0; min-height: 28px; }
+.face { position: absolute; left: 0; top: 5px; display: grid; }
+.entry:first-child .face { top: -1px; }
+.result { margin-top: 2px; font-size: 13px; }
+/* The newest is on top, so the end of a turn stands over the moves of that turn. */
+.entry[data-turn]:not(:first-child) { margin-top: 6px; padding-top: 12px; border-top: 1px solid var(--ds-h22); }
+.entry[data-turn]:not(:first-child) .face { top: 11px; }
+.entry[data-quiet] { min-height: 0; padding-block: 3px; font-size: 13px; color: var(--ds-ink-lo); }
+.entry[data-quiet] .face { display: none; }
+.entry[data-quiet] :is(b, i) { font-weight: 500; color: inherit; }
+.log summary { cursor: pointer; list-style: none; }
+.log summary:hover { color: var(--ds-ink-hi); text-decoration: underline; text-underline-offset: 3px; }

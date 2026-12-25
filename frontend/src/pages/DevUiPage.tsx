@@ -1228,7 +1228,6 @@ export function DevUiPage() {
                     <>
                       <DecisionFrame
                         ariaLabel="Window open now: Sabotage"
-                        tone="window"
                         icon={<IconHourglassHigh size={16} aria-hidden="true" />}
                         kind="Window open now · Action card"
                         title="Sabotage"

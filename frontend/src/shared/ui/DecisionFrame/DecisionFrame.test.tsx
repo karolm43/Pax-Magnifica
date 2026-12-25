@@ -135,19 +135,17 @@ describe("DecisionFrame", () => {
     expect(screen.getByRole("button", { name: "Use" })).toBeTruthy();
   });
 
-  it("bez akcji nie ma pustej stopki; ton, ikona i podtytuł trafiają do ramy", () => {
+  it("bez akcji nie ma pustej stopki; ikona i podtytuł trafiają do ramy", () => {
     render(
       <DecisionFrame
         ariaLabel="Window closed: X"
         title="X"
-        tone="closed"
         icon={<i data-testid="icon" />}
         subtitle="At the start of combat"
         text="The game moved on."
       />,
     );
     const frame = screen.getByRole("group", { name: "Window closed: X" });
-    expect(frame.getAttribute("data-tone")).toBe("closed");
     expect(frame.querySelector("footer")).toBeNull();
     expect(screen.getByTestId("icon")).toBeTruthy();
     expect(screen.getByText("At the start of combat")).toBeTruthy();

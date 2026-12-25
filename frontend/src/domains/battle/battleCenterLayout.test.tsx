@@ -1,12 +1,18 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { describe, expect, it } from "vitest";
+import { MemoryRouter } from "react-router-dom";
+import { describe, expect, it, vi } from "vitest";
 import type { BattleLogEntry, BattleRoll, BattleView } from "@/api/useBoardEditor";
+import { buttonClass } from "@/ds";
+import { DecisionFrame } from "@/shared/ui/DecisionFrame";
+import { DecisionRank, DecisionRows, MANDATORY_RANK, TRADE_RANK } from "@/shared/ui/DecisionFrame/decisionRows";
 import { BattleCenter } from "./BattleCenter";
 import { WipedCaption } from "./BattleFleet";
 import styles from "./BattleOverlay.module.css";
+
+vi.mock("@/domains/game-shell/components/ActivityPanel/RecentActivity", () => ({ RecentActivity: () => null }));
 
 /**
  * T-0436 (docs/audit/2026-12-09/WINDOWS_REVIEW.md items 4, 5, 6, N1): the battle window keeps every
@@ -132,6 +138,7 @@ function renderCenter(
   view: BattleView,
   reactionLabel: string | null = null,
   canDecide: (side: string) => boolean = () => true,
+  ready = false,
 ) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
@@ -144,7 +151,7 @@ function renderCenter(
         busy={false}
         rolling={false}
         absorbed={0}
-        ready={false}
+        ready={ready}
         reactionLabel={reactionLabel}
         canDecide={canDecide}
         onAfb={() => {}}
@@ -418,5 +425,47 @@ describe("fleet captions do not overlap (review item 5)", () => {
     expect(wiped).toMatch(/overflow:\s*hidden/);
     expect(wiped).toMatch(/text-overflow:\s*ellipsis/);
     expect(wiped).toMatch(/max-width:\s*100%/);
+  });
+});
+
+describe("the next step of the battle is gold only when nothing waits for an answer (T-0909)", () => {
+  const STEP: Record<string, object> = {
+    ASSIGN: { assigning: "letnev", required: { letnev: 1 } },
+    RETREAT: { retreating: ["letnev"], retreatOptions: { letnev: [{ position: "203" }] } },
+  };
+  const at = (step: string) =>
+    ({ ...assignView(), step, assigning: null, required: {}, relicTools: [], abilityTools: [], log: [], ...STEP[step] }) as unknown as BattleView;
+  const gold = (name: RegExp) =>
+    screen.getAllByRole("button", { name }).map((button) => button.className.includes(buttonClass("primary", "lg")));
+  const decision = (rank: number) => (
+    <MemoryRouter>
+      <DecisionRows>
+        <DecisionRank value={rank}><DecisionFrame ariaLabel="Decision" title="Decision" onUse={() => {}} /></DecisionRank>
+      </DecisionRows>
+    </MemoryRouter>
+  );
+  const settle = () => act(async () => void (await Promise.resolve()));
+
+  it.each([["AFB", /^Fire barrage/, 1], ["ROLL", /^Roll/, 2], ["ASSIGN", /Confirm losses/, 1], ["RETREAT", /System 203/, 1]] as const)("%s: a reaction takes the gold away and gives it back", async (step, name, count) => {
+    renderCenter(at(step), null, () => true, true);
+    expect(gold(name)).toEqual(Array(count).fill(true));
+    const reaction = render(<div data-reaction-window="" />);
+    await settle();
+    expect(gold(name)).toEqual(Array(count).fill(false));
+    for (const button of screen.getAllByRole("button", { name })) expect(button).toBeEnabled();
+    reaction.unmount();
+    await settle();
+    expect(gold(name)).toEqual(Array(count).fill(true));
+  });
+
+  it("a decision the game waits for does the same, a trade offer does not", async () => {
+    renderCenter(at("AFB"));
+    const trade = render(decision(TRADE_RANK));
+    await settle();
+    expect(gold(/^Fire barrage/)).toEqual([true]);
+    trade.unmount();
+    render(decision(MANDATORY_RANK));
+    await settle();
+    expect(gold(/^Fire barrage/)).toEqual([false]);
   });
 });

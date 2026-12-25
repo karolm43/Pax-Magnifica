@@ -92,10 +92,28 @@ not window backgrounds. Blue in the controls means keyboard focus, not selection
 - One scroll owner per pane. Reserve its gutter; show `MoreBelowCue` only while more remains,
   clear of the last row and footer. Horizontal strips get labelled paging arrows and a count.
   Wrap names first; compact summaries may ellipsize with full text on focus and hover.
-- When another decision opens, collapse Decisions to its pill. A covered scene leaves a
+- When another decision window opens, collapse Decisions to its pill, unless a timed reaction is open in it. A covered scene leaves a
   `DraggablePill` in the shared tray: secondary colours, `--ds-radius-pill`, gold marker,
   “Battle waiting”. Keep the tray in its own row clear of actions. Restoring swaps windows;
   it never resolves one.
+
+## Notice, Decisions, Activity (T-0909)
+
+One voice: 13-16 px Plex Sans on `--ds-ground`, a player as the name in their colour
+(`--player-emblem: none` on the container), a card or other game term through `Named`
+(bright, underlined under the pointer, full text on hover).
+
+- **The notice tells.** Opaque ground, `--ds-h14` line, `--ds-shadow-md`, a small picture of the card, no button that answers. Only a refused
+  action has a red edge. It fades in with at most 6 px of movement.
+- **Decisions asks.** One plate; the open decision and the one-line rows of the others lie flat on it, divided by `--ds-h14` lines. No pulse,
+  no coloured frame, no label plates: "Required" is a word.
+- **A reaction reads downwards:** what happened, the cards as buttons in a fixed order, the open card, "If you pass", then Pass / Skip / Play.
+  Skip moves only the mark. With several cards the text keeps room for four lines and the main button fills its row, so
+  the buttons stay in place. More time changes only words that have their room from the start.
+- **Gold only where the game waits.** A trade offer and what one may also use have a plain button. While an answer is awaited, the next
+  step of the battle (roll, Confirm losses, the only retreat) is plain too.
+- **Activity:** emblem in the margin (who), the sentence (what), the result on its own smaller line. Steps without a result are small and
+  grey, without an emblem. A line divides the turns.
 
 ## Before the game
 
@@ -111,7 +129,7 @@ Use measured tracks separated by `--ds-hud-gap`. Layers come only from `zIndexVa
 
 | Zone | Contract |
 |---|---|
-| Top | One bar (`GameScreen/TopBar`): own stores left and units right, mirrored about the command tokens. On the map the tokens hang 38 px below it on their tray and windows start under the tray; over a full view they stand in the bar (`--low`, the one switch for token size and `--map-viewport-top`). Pages and the menu at the right end; utilities live in the menu, not in the bar. Nothing covers the bar or the fixed reaction/held-play slot below it. |
+| Top | One bar (`GameScreen/TopBar`): own stores left and units right, mirrored about the command tokens. On the map the tokens hang 38 px below it on their tray and windows start under the tray; over a full view they stand in the bar (`--low`, the one switch for token size and `--map-viewport-top`). Pages and the menu at the right end; utilities live in the menu, not in the bar. Nothing covers the bar. The notice comes by under it and reserves no room. |
 | Left | Players: phase and round, whose move and why, one row per seat with the score, then guidance. Below them the own strategy card, and the chat beside it. Map tools stand in a narrow rail at the column's inner side. Folds out to the left, to a tab. |
 | Right | Activity from full strength at the top down to the bare board, background included; the full log (Round → Phase → player turn → step, search, export) opens over the column. A running tactical action takes this place on an opaque plate and Activity folds out to the right, to a tab. Under it the wheel: fixed size and place in every turn; muted actions keep their place and say why. On a low screen it folds to one row while the action needs the height. |
 | Bottom centre | One hand between the columns, counts on tabs, planets first; Undo, Hold, Boosts and the queued secondary at its right end. Keep payment exhaustion reachable; retract for map picks. No second hand summary. The same hand - one width (`--dock-w`/`--hand-w`), same place and content - lies over the map and over every scene; scenes reach the lower edge behind it and hold what must be read or clicked `--scene-foot` above the edge. No wider hand over a scene. |

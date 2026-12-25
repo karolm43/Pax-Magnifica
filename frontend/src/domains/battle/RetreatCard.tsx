@@ -40,6 +40,7 @@ export function RetreatCard({
   load: rawLoad,
   options,
   busy,
+  tone,
   systemLabel,
   onRetreat,
 }: {
@@ -49,6 +50,8 @@ export function RetreatCard({
   load: RetreatLoad | null;
   options: RetreatOption[];
   busy: boolean;
+  /** Of the only destination: gold when it is the next step. */
+  tone: "primary" | "default";
   systemLabel: (position: string) => string;
   onRetreat: (
     destination: string,
@@ -192,7 +195,7 @@ export function RetreatCard({
               <button
                 key={`${o.position}:${String(token)}`}
                 type="button"
-                className={buttonClass(options.length === 1 && !options[0].ionStormChoice ? "primary" : "default", "lg")}
+                className={buttonClass(options.length === 1 && !options[0].ionStormChoice ? tone : "default", "lg")}
                 disabled={busy || problem !== null || (needsPool && pool === null)}
                 onClick={() =>
                   onRetreat(o.position, token, cargo, needsPool ? (pool ?? undefined) : undefined)
