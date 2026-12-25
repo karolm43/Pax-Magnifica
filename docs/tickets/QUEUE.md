@@ -64,7 +64,7 @@ holds up the UI lane. Everything the rows below depend on and that is not in the
 |---|---|---|---|---|
 | 1 | T-0919, T-0889 and T-0907 side by side | T-0918, right after the first `npm run e2e`; T-0919 is merged into its worktree before its final shots | T-0841, then T-0884 (they open T-0882), T-0917 (small, before T-0148 part 2), T-0915 | T-0148 part 1, then this lane stops |
 | 2 | T-0908 | T-0882 as soon as T-0918 is finished and T-0884 is merged | T-0916 | T-0148 part 2 after the user's yes |
-| 3 | T-0905 after T-0916, then T-0911, T-0922 | T-0909 | T-0895, then T-0921 | |
+| 3 | T-0905 after T-0916, then T-0911, T-0922, T-0924 | T-0909 | T-0895, then T-0921 | |
 | 4 | - | T-0866 | - | |
 | 5 | **The UI is closed**: the whole `npm run e2e` once again. The user plays a full game on the new screens; the director writes the stabilisation tickets from it and from `docs/audit/hidden_bugs/REPORT.md` | | | |
 | 6 | T-0890, T-0891, T-0892, T-0893 | - | T-0844 | |
@@ -84,6 +84,7 @@ Two tickets run side by side only when their files are disjoint.
 | T-0921 an admin at somebody else's table is an ordinary player, not a second host, and sees no hidden cards | builder | T-0895; before T-0844 | `src/api/{app,seats,actor}.py`, `src/api/routers/{network,tables,lobby_milty}.py`, the places in `frontend/src/domains/{network,account}/**` and `frontend/src/pages/**` that read `host` + tests | open |
 | T-0922 the "Report a bug" window opens at once, the picture follows (found by T-0920) | builder | T-0920; not beside T-0908 | `frontend/src/domains/bug-report/**` | open |
 | T-0923 the server tells the lobby which default map and centre tile a new game gets (from the review of T-0882, which waits for it) | builder | - | `src/api/schemas/setup.py`, `src/api/routers/game.py`, `frontend/src/api/useNewGame.ts`, `+tests/test_engine_config.py` | open |
+| T-0924 small faults before the game: pictures wait for the preload, the start screen jumps, ships without numbers, custom clock (from T-0882) | builder | T-0882; not beside T-0908 | `frontend/src/pages/StartScreen*`, `frontend/src/domains/setup/{HomeSetupPanel,creator/LobbyCreator}*` | open |
 | T-0905 Nekro takes its 3 command tokens in a plain window, not in the technology tree (user, 2026-12-24) | builder | T-0877, T-0878, T-0900, T-0908, T-0916 | `docs/rules/R62.md`, `src/core/{technology,research_offer}.py`, `src/core/strategy_cards/technology.py`, `src/engine/{legal,legal_strategy}.py`, `frontend/src/domains/technology/**`, `frontend/src/domains/strategy/cards/Technology.tsx`, `frontend/src/domains/offers/{ResearchOfferOverlay,TechPickField}.tsx`, `tests/factions/test*_nekro.py` | open |
 | T-0911 the second research in one window shows what the engine really accepts | builder | T-0905, T-0910; no other builder in `frontend/` beside it (T-0909 may run) | `src/core/strategy_cards/technology.py`, `src/api/routers/strategy.py`, `frontend/src/domains/strategy/cards/Technology.tsx`, `frontend/src/domains/technology/techModel*` + tests | open |
 | T-0915 four small old bugs: names of predictions, votes on the seats, parameters of a held card, a lost promissory note (PAX) | builder | T-0906, T-0912, T-0914 | `src/api/web_agenda.py`, `src/core/{visibility,agenda_tally}.py`, `frontend/src/domains/agenda/agendaView*` + tests | open |
@@ -106,7 +107,6 @@ Two tickets run side by side only when their files are disjoint.
 
 Ideas without a ticket: date - what - who asked.
 
-- 2026-12-25 - Before the game, older bugs seen in T-0882: the ships of the home setup ("In space") have no counts (`HomeSetupPanel.tsx:348-364`); the fields of a custom clock jump to 0 when they are emptied (`LobbyCreator.tsx:427-433`); a focus jump can push the whole start screen up by some pixels (`StartScreen.module.css` `.root`: `overflow: clip` instead of `hidden`).
 - 2026-12-25 - `tests/test_serve_public.py::test_port_readings_while_the_funnel_is_open[hiccups]` failed once in a full run on a loaded computer (one reading too few in 12 s), then passed four times; `manoeuvres.test.ts` runs out of its time in every full vitest run under load and passes alone in 8 s. Both need a wider limit or less work.
 - 2026-12-25 - Hidden information, from the review of T-0915: while a Sabotage waits for Instinct Training, `held_play.counter.held_passed` still tells everybody who passed before (`src/core/visibility.py`, 54.11).
 - 2026-12-25 - Agenda, from T-0915: under Representative Government the seats show all votes of a player instead of one (`agendaView.ts:53-58` ignores `singleVote`; the backend counts right). The projection of a state without players skips the redaction of reaction windows (`visibility.py:112-117`, `:162-167`); no real game gets there.
