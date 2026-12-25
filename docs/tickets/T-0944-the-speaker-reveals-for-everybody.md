@@ -191,6 +191,16 @@ case "objective.reveal":
   facts: [{ type: "objective_revealed", value: "corner" }] }` gives one notice with the card `corner`; none when `p2` is own.
 - The notice does not spoil the turn: it reads the same feed, which waits for the front (see below).
 
+### After the merge
+
+- `Notifications/notices.ts` has the case `objective.reveal` described above, with its test in `notices.test.ts`: one notice
+  with the card, none while the feed is held for the turn, none for the speaker.
+- The seams with T-0909, T-0932, T-0948 and T-0949 (Log/Named, marks on the map, R65, `test_seat_takeover.py`) needed no fix.
+- QA: `tsc`, `eslint` clean; vitest Notifications, ActivityPanel, GameScreen, `src/state`, `map/components/layers`: 788 passed;
+  `uv run pytest -q tests/test_seat_takeover.py tests/test_tickets.py`: 48 passed. Not looked at in a browser.
+- Anti-vacuity: without the case "the speaker's reveal names the objective once, after the card has turned on this screen"
+  fails (`Cannot read properties of undefined (reading 'parts')`, no notice); restored, green.
+
 ### Open for the orchestrator
 
 1. Backlog (older than this ticket): while PAX Minister of Policy deals the action cards, no deck has changed yet, so the

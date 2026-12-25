@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import type { Activity, ActivityEntry } from "@/api/useBoardEditor";
 import type { TableRoll, WindowResultData } from "@/entities/data/types";
 import type { ActivityFactType } from "@/entities/data/activity.gen";
+import { feedBeforeReveal } from "@/state/revealScreen";
 import type { ActivityContext } from "../ActivityPanel/describeActivity";
 import { isNewsFact } from "../ActivityPanel/activityNews";
 import {
@@ -101,6 +102,21 @@ describe("what the notice tells (spec 1.4, 1.6, 1.7)", () => {
   it("a system activation says who and where", () => {
     const [notice] = news({ entries: [entry(1, { action: "tactical.activate", subject: "12" })] });
     expect(text(notice)).toBe("Hacan activated Arinam");
+  });
+
+  it("the speaker's reveal names the objective once, after the card has turned on this screen (T-0944)", () => {
+    const reveal = entry(7, {
+      kind: "scoring", action: "objective.reveal", subject: "corner",
+      facts: facts({ type: "objective_revealed", value: "corner", player_id: null }),
+    });
+    const feed = { entries: [reveal], players: {}, current_seq: 7 };
+    const shown = (held: Parameters<typeof feedBeforeReveal>[1]) => news({ entries: feedBeforeReveal(feed, held).entries });
+    expect(shown({ round: 1, late: false })).toEqual([]);
+    const [notice, ...others] = shown(null);
+    expect(others).toEqual([]);
+    expect(text(notice)).toBe("Hacan revealed Corner the Market");
+    expect(notice.cards).toEqual([{ kind: "objective", id: "corner" }]);
+    expect(news({ entries: [reveal] }, { own: ["p2"] })).toEqual([]);
   });
 
   it("the viewer's own move gives none - except what it turned up: a card, a roll", () => {

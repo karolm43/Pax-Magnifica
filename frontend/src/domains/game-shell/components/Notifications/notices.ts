@@ -83,6 +83,9 @@ function headlineNews(a: ActivityEntry["activity"], own: ReadonlySet<string>): {
       // Resolving a card the table has already seen is not a second event.
       if (a.action === "explore.resolve" && !a.facts.some((f) => f.type === "card_revealed")) return null;
       return { card: a.subject ? { kind: "explore", id: a.subject } : null };
+    case "objective.reveal":
+      // The feed holds this entry back until the card has turned on this screen (`revealScreen.ts`).
+      return { card: a.subject ? { kind: "objective", id: a.subject } : null };
     case "component.use":
     case "tactical.component": {
       const card = playedCard(a.subject, a.detail);
