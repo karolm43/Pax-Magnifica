@@ -488,6 +488,109 @@
       background: var(--amber-bg);
       color: var(--amber);
     }
+    .badge-worktree {
+      background: rgba(56, 189, 248, 0.12);
+      color: #7dd3fc;
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      font-family: var(--mono);
+      font-size: 11px;
+    }
+    .badge-auto {
+      background: rgba(251, 191, 36, 0.12);
+      color: #fde68a;
+      border: 1px solid rgba(251, 191, 36, 0.3);
+      font-size: 11px;
+    }
+
+    /* Active Worktrees Strip */
+    .worktrees-strip {
+      background: var(--bg-elev);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      border-radius: var(--radius);
+      padding: 10px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .worktrees-strip-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+    .worktrees-strip-header strong {
+      color: var(--blue);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      font-size: 11.5px;
+    }
+    .worktrees-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .wt-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 5px 10px;
+      font-size: 12px;
+      color: var(--text);
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .wt-pill:hover {
+      background: var(--bg-card-hover);
+      border-color: var(--accent);
+    }
+    .wt-pill-name {
+      font-family: var(--mono);
+      color: #7dd3fc;
+      font-weight: 600;
+    }
+    .wt-pill-meta {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+    .wt-box {
+      background: rgba(56, 189, 248, 0.07);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      border-radius: 8px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .wt-box h3 {
+      margin: 0;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--blue);
+    }
+    .wt-item {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding-top: 4px;
+      border-top: 1px solid rgba(148, 163, 184, 0.12);
+      font-size: 12px;
+    }
+    .wt-item:first-of-type {
+      border-top: none;
+      padding-top: 0;
+    }
+    .wt-files {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
 
     .card-title {
       font-size: 14.5px;
@@ -725,6 +828,8 @@
 
     <section id="kpiGrid" class="kpi-grid"></section>
 
+    <section id="worktreeStrip"></section>
+
     <section class="toolbar">
       <div class="tabs-row">
         <div id="tabs" class="tabs"></div>
@@ -893,17 +998,17 @@
           </div>
 
           <div class="kpi-card">
-            <div class="kpi-label"><span>Kolejka startowa (Open)</span></div>
-            <div class="kpi-value" style="color:var(--green)">${summary.runnable}</div>
-            <div class="kpi-sub">
-              <span>Do wzięcia teraz: <strong>${summary.runnable}</strong></span>
-              <span>•</span>
-              <span>Czeka na zależności: <strong>${summary.waiting_deps}</strong></span>
-            </div>
+            <div class="kpi-label"><span>W trakcie i gotowe do startu</span></div>
+            <div class="kpi-value" style="color:var(--blue)">${summary.active_in_progress + summary.active_review} <span style="font-size:14px;font-weight:500;color:var(--text-muted)">w pracy</span></div>
             <div class="kpi-sub">
               <span>W trakcie: <strong>${summary.active_in_progress}</strong></span>
               <span>•</span>
               <span>Review: <strong>${summary.active_review}</strong></span>
+            </div>
+            <div class="kpi-sub">
+              <span>Do wzięcia teraz: <strong style="color:var(--green)">${summary.runnable}</strong></span>
+              <span>•</span>
+              <span>Czeka na inne: <strong>${summary.waiting_deps}</strong></span>
             </div>
           </div>
 
@@ -935,6 +1040,56 @@
           btn.addEventListener("click", () => {
             const val = btn.getAttribute("data-scope-pill");
             state.scopeFilter = state.scopeFilter === val ? "all" : val;
+            renderAll();
+          });
+        });
+      }
+
+      function renderWorktreesStrip(board) {
+        const host = document.getElementById("worktreeStrip");
+        const wts = board.active_worktrees || [];
+        if (!wts.length) {
+          host.innerHTML = "";
+          return;
+        }
+        const pills = wts
+          .map((wt) => {
+            const tids = (wt.ticket_ids || []).length
+              ? wt.ticket_ids.map((id) => `<span class="tid">${esc(id)}</span>`).join(", ")
+              : `<span style="color:var(--text-dim)">brak powiązanego ticketu</span>`;
+            const targetId = (wt.ticket_ids || [])[0] || "";
+            const parts = [];
+            if (wt.dirty_count) parts.push(`${wt.dirty_count} zm.`);
+            if (wt.ahead_count) parts.push(`+${wt.ahead_count} w gałęzi`);
+            if (wt.last_activity) parts.push(wt.last_activity.slice(11));
+            if (wt.inferred) parts.push("auto");
+            return `
+              <button type="button" class="wt-pill" ${targetId ? `data-wt-jump="${esc(targetId)}"` : "disabled"} title="${esc(wt.path)} (${esc(wt.branch)})">
+                <span class="wt-pill-name">${esc(wt.name)}</span>
+                <span>→</span>
+                <span>${tids}</span>
+                ${parts.length ? `<span class="wt-pill-meta">(${esc(parts.join(" • "))})</span>` : ""}
+              </button>`;
+          })
+          .join("");
+
+        host.innerHTML = `
+          <div class="worktrees-strip">
+            <div class="worktrees-strip-header">
+              <strong>Aktywne worktree (${wts.length})</strong>
+              <span>Praca na osobnych gałęziach jest łączona na żywo z kolejką</span>
+            </div>
+            <div class="worktrees-list">${pills}</div>
+          </div>`;
+
+        host.querySelectorAll("[data-wt-jump]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const id = btn.getAttribute("data-wt-jump");
+            if (!id) return;
+            state.tab = "remaining";
+            state.statusFilter = "all";
+            state.selectedId = id;
+            history.replaceState(null, "", `#${id}`);
             renderAll();
           });
         });
@@ -979,12 +1134,12 @@
 
         const chips = [
           { id: "all", label: "Wszystkie" },
-          { id: "runnable", label: "Do wzięcia teraz" },
-          { id: "open", label: "open" },
-          { id: "in-progress", label: "in-progress" },
-          { id: "review", label: "review" },
-          { id: "blocked", label: "blocked" },
-          ...(state.tab === "remaining" || state.tab === "parked" ? [] : [{ id: "done", label: "done" }]),
+          { id: "runnable", label: `Do wzięcia (${s.runnable})` },
+          { id: "open", label: `open (${s.active_open})` },
+          { id: "in-progress", label: `in-progress (${s.active_in_progress})` },
+          { id: "review", label: `review (${s.active_review})` },
+          { id: "blocked", label: `blocked (${s.active_blocked})` },
+          ...(state.tab === "remaining" || state.tab === "parked" ? [] : [{ id: "done", label: `done (${s.done})` }]),
         ];
         document.getElementById("statusChips").innerHTML = chips
           .map(
@@ -1109,6 +1264,39 @@
                </div>`
             : "";
 
+        const worktreesHtml = (ticket.worktrees || []).length
+          ? `<div class="wt-box">
+               <h3>Aktywne worktree</h3>
+               ${ticket.worktrees
+                 .map((w) => {
+                   const filesHtml = (w.changed_files || []).length
+                     ? `<div class="wt-files">${w.changed_files
+                         .map((f) => `<span class="file-pill" title="${esc(f)}">${esc(f)}</span>`)
+                         .join("")}</div>`
+                     : "";
+                   const stats = [
+                     `gałąź: ${w.branch}`,
+                     w.dirty_count ? `${w.dirty_count} niezacommitowanych` : "",
+                     w.ahead_count ? `${w.ahead_count} w gałęzi` : "",
+                     w.last_activity ? `ostatnia zmiana: ${w.last_activity}` : "",
+                   ]
+                     .filter(Boolean)
+                     .join(" • ");
+                   return `
+                     <div class="wt-item">
+                       <div>
+                         <strong>${esc(w.name)}</strong>
+                         <span style="color:var(--text-muted)">(${esc(stats)})</span>
+                         ${w.inferred_from_files ? '<span class="badge badge-auto">wykryto po plikach</span>' : ""}
+                       </div>
+                       <div style="color:var(--text-dim);font-family:var(--mono);font-size:11px">${esc(w.path)}</div>
+                       ${filesHtml}
+                     </div>`;
+                 })
+                 .join("")}
+             </div>`
+          : "";
+
         const section = (title, content, extraBtn = "") => {
           if (!content || !content.trim()) return "";
           return `
@@ -1128,6 +1316,7 @@
                 <div class="card-badges">
                   <span class="tid">${esc(ticket.id)}</span>
                   <span class="badge badge-${esc(ticket.status)}">${esc(STATUS_LABELS[ticket.status] || ticket.status)}</span>
+                  ${ticket.inferred_in_progress ? '<span class="badge badge-auto" title="Wykryto na podstawie zmian w plikach w worktree">auto</span>' : ""}
                   ${ticket.runnable ? '<span class="badge badge-runnable">MOŻNA ZACZYNAĆ</span>' : ""}
                   ${ticket.parked ? '<span class="badge badge-parked">PARKED</span>' : ""}
                   ${ticket.status_mismatch ? `<span class="badge badge-mismatch">QUEUE: ${esc(ticket.queue_status)}</span>` : ""}
@@ -1150,6 +1339,7 @@
             </div>
 
             ${questionHtml}
+            ${worktreesHtml}
             ${queueNoteHtml}
             ${section("Cel (Goal)", ticket.goal)}
             ${section("Kroki (Steps)", ticket.steps)}
@@ -1228,6 +1418,15 @@
                   : "";
 
                 const goalPreview = t.goal || t.queue_summary || "Brak opisu celu.";
+                const wtBadges = (t.worktrees || [])
+                  .map((w) => {
+                    const details = [w.name];
+                    if (w.dirty_count) details.push(`${w.dirty_count} zm.`);
+                    if (w.ahead_count) details.push(`+${w.ahead_count}`);
+                    if (w.last_activity) details.push(w.last_activity.slice(11, 16));
+                    return `<span class="badge badge-worktree" title="${esc(w.path)} (${esc(w.branch)})">${esc(details.join(" • "))}</span>`;
+                  })
+                  .join("");
                 const questionBanner = t.question
                   ? `<div class="card-question-alert"><strong>Pytanie:</strong> ${esc(t.question.slice(0, 180))}${t.question.length > 180 ? "…" : ""}</div>`
                   : "";
@@ -1238,6 +1437,8 @@
                       <div class="card-badges">
                         <span class="tid">${esc(t.id)}</span>
                         <span class="badge badge-${esc(t.status)}">${esc(STATUS_LABELS[t.status] || t.status)}</span>
+                        ${t.inferred_in_progress ? '<span class="badge badge-auto" title="Wykryto na podstawie zmian w plikach">auto</span>' : ""}
+                        ${wtBadges}
                         ${readyBadge}
                         ${t.parked ? '<span class="badge badge-parked">parked</span>' : ""}
                         ${t.status_mismatch ? `<span class="badge badge-mismatch">QUEUE: ${esc(t.queue_status)}</span>` : ""}
@@ -1337,6 +1538,7 @@
       function renderAll() {
         if (!state.board) return;
         renderKpis(state.board.summary);
+        renderWorktreesStrip(state.board);
         renderToolbar(state.board);
         renderMain(state.board);
       }
@@ -1349,6 +1551,7 @@
           const digest = JSON.stringify({
             summary: data.summary,
             tickets: data.tickets,
+            active_worktrees: data.active_worktrees,
             handoff: data.handoff,
             block_notes: data.block_notes,
           });

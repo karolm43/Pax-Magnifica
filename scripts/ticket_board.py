@@ -16,8 +16,11 @@ import argparse
 import json
 import re
 import socket
+import subprocess
+import tempfile
 import threading
 import webbrowser
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from http import HTTPStatus
@@ -46,6 +49,51 @@ STATUS_PRIORITY: dict[str, int] = {
     "open": 3,
     "done": 4,
 }
+
+STATUS_PROGRESSION: dict[str, int] = {
+    "open": 0,
+    "in-progress": 1,
+    "blocked": 2,
+    "review": 3,
+    "done": 4,
+}
+
+PATH_ALIASES: dict[str, str] = {
+    "GS/": "frontend/src/domains/game-shell/components/GameScreen/",
+    "BHD/": "frontend/src/domains/game-shell/components/BottomHandDock/",
+    "TC/": "frontend/src/domains/game-shell/components/TurnControls/",
+    "AP/": "frontend/src/domains/game-shell/components/ActivityPanel/",
+    "KeyMoments/": "frontend/src/domains/game-shell/components/KeyMoments/",
+    "offers/": "frontend/src/domains/offers/",
+    "strategy/": "frontend/src/domains/strategy/",
+}
+
+ROOT_PREFIXES: tuple[str, ...] = (
+    "src/",
+    "tests/",
+    "frontend/",
+    "docs/",
+    "scripts/",
+    "assets/",
+)
+
+IGNORED_WORKTREE_FILES: frozenset[str] = frozenset({"scripts/ui_refactor_dev.mjs"})
+BACKTICK_TOKEN_RE = re.compile(r"`([^`]+)`")
+BRACE_GROUP_RE = re.compile(r"\{([^{}]+)\}")
+
+
+@dataclass(frozen=True)
+class WorktreeSnapshot:
+    """Live git status and branch diff snapshot for a named-branch worktree."""
+
+    path: Path
+    name: str
+    branch: str
+    head: str
+    is_main: bool
+    dirty_files: tuple[str, ...] = ()
+    ahead_files: tuple[str, ...] = ()
+    latest_mtime: float | None = None
 
 
 @dataclass(frozen=True)
@@ -299,11 +347,247 @@ def _parse_ticket_file(path: Path) -> dict[str, Any]:
     }
 
 
+def _normalize_git_path(raw: str) -> str:
+    text = raw.strip()
+    if " -> " in text:
+        text = text.split(" -> ", 1)[1].strip()
+    if len(text) >= 2 and text[0] == '"' and text[-1] == '"':
+        text = text[1:-1]
+    return text.replace("\\", "/")
+
+
+def _run_git(cwd: Path, *args: str) -> str | None:
+    create_no_window = int(getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(cwd), "--no-optional-locks", *args],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=4,
+            creationflags=create_no_window,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if proc.returncode != 0:
+        return None
+    return proc.stdout
+
+
+def _parse_worktree_porcelain(text: str, repo_root: Path) -> list[dict[str, Any]]:
+    entries: list[dict[str, Any]] = []
+    current: dict[str, Any] = {}
+
+    def _flush() -> None:
+        if current.get("path"):
+            entries.append(dict(current))
+        current.clear()
+
+    for line in text.splitlines():
+        stripped = line.strip()
+        if not stripped:
+            _flush()
+            continue
+        if stripped.startswith("worktree "):
+            current["path"] = Path(stripped[9:].strip())
+        elif stripped.startswith("HEAD "):
+            current["head"] = stripped[5:].strip()
+        elif stripped.startswith("branch "):
+            ref = stripped[7:].strip()
+            current["branch"] = ref.removeprefix("refs/heads/")
+        elif stripped == "detached":
+            current["detached"] = True
+
+    _flush()
+
+    resolved_root = repo_root.resolve()
+    for idx, entry in enumerate(entries):
+        try:
+            is_main = entry["path"].resolve() == resolved_root
+        except OSError:
+            is_main = idx == 0
+        entry["is_main"] = is_main
+    return entries
+
+
+def _inspect_single_worktree(
+    entry: dict[str, Any],
+    *,
+    main_head: str,
+) -> WorktreeSnapshot | None:
+    wt_path: Path = entry["path"]
+    if not wt_path.exists():
+        return None
+
+    status_out = _run_git(wt_path, "status", "--porcelain", "--untracked-files=normal")
+    dirty: list[str] = []
+    if status_out:
+        for raw_line in status_out.splitlines():
+            if len(raw_line) < 4:
+                continue
+            rel = _normalize_git_path(raw_line[3:])
+            if rel:
+                dirty.append(rel)
+
+    ahead: list[str] = []
+    if main_head and not entry["is_main"]:
+        diff_out = _run_git(wt_path, "diff", "--name-only", f"{main_head}...HEAD")
+        if diff_out:
+            for raw_line in diff_out.splitlines():
+                rel = _normalize_git_path(raw_line)
+                if rel:
+                    ahead.append(rel)
+
+    latest_mtime: float | None = None
+    for rel in dirty:
+        if rel in IGNORED_WORKTREE_FILES:
+            continue
+        candidate = wt_path / rel.rstrip("/")
+        try:
+            mtime = candidate.stat().st_mtime
+        except OSError:
+            continue
+        if latest_mtime is None or mtime > latest_mtime:
+            latest_mtime = mtime
+
+    return WorktreeSnapshot(
+        path=wt_path,
+        name=wt_path.name,
+        branch=str(entry.get("branch") or ""),
+        head=str(entry.get("head") or ""),
+        is_main=bool(entry["is_main"]),
+        dirty_files=tuple(dirty),
+        ahead_files=tuple(ahead),
+        latest_mtime=latest_mtime,
+    )
+
+
+def collect_worktree_snapshots(repo_root: Path = REPO_ROOT) -> list[WorktreeSnapshot]:
+    """Discover active named-branch git worktrees and their uncommitted/ahead files."""
+    porcelain = _run_git(repo_root, "worktree", "list", "--porcelain")
+    if not porcelain:
+        return []
+
+    raw_entries = _parse_worktree_porcelain(porcelain, repo_root)
+    if not raw_entries:
+        return []
+
+    main_head = ""
+    for entry in raw_entries:
+        if entry["is_main"]:
+            main_head = str(entry.get("head") or "")
+            break
+
+    temp_root = Path(tempfile.gettempdir()).resolve()
+    candidates: list[dict[str, Any]] = []
+    for entry in raw_entries:
+        if entry["is_main"]:
+            continue
+        if entry.get("detached") or not entry.get("branch"):
+            continue
+        wt_path: Path = entry["path"]
+        try:
+            resolved = wt_path.resolve()
+            if resolved == temp_root or temp_root in resolved.parents:
+                continue
+        except OSError:
+            continue
+        candidates.append(entry)
+
+    if not candidates:
+        return []
+
+    with ThreadPoolExecutor(max_workers=min(8, len(candidates))) as pool:
+        results = list(
+            pool.map(lambda e: _inspect_single_worktree(e, main_head=main_head), candidates)
+        )
+    return [snap for snap in results if snap is not None]
+
+
+def _expand_braces(pattern: str) -> list[str]:
+    match = BRACE_GROUP_RE.search(pattern)
+    if not match:
+        return [pattern]
+    prefix = pattern[: match.start()]
+    suffix = pattern[match.end() :]
+    expanded: list[str] = []
+    for part in match.group(1).split(","):
+        for tail in _expand_braces(suffix):
+            expanded.append(f"{prefix}{part.strip()}{tail}")
+    return expanded
+
+
+def _expand_owns_globs(owns_raw: str) -> list[str]:
+    if not owns_raw or owns_raw.strip() == "-":
+        return []
+    tokens = BACKTICK_TOKEN_RE.findall(owns_raw)
+    patterns: list[str] = []
+    for raw_tok in tokens:
+        tok = raw_tok.strip().lstrip("+").replace("\\", "/")
+        if not tok or ("/" not in tok and "*" not in tok and "." not in tok):
+            continue
+        for alias, target in PATH_ALIASES.items():
+            if tok.startswith(alias):
+                tok = target + tok[len(alias) :]
+                break
+        patterns.extend(_expand_braces(tok))
+    return patterns
+
+
+def _glob_to_regex(pattern: str) -> re.Pattern[str]:
+    parts: list[str] = []
+    i = 0
+    n = len(pattern)
+    while i < n:
+        if pattern[i : i + 2] == "**":
+            if i + 2 < n and pattern[i + 2] == "/":
+                parts.append("(?:.+/)?")
+                i += 3
+            else:
+                parts.append(".*")
+                i += 2
+        elif pattern[i] == "*":
+            parts.append("[^/]*")
+            i += 1
+        elif pattern[i] == "?":
+            parts.append("[^/]")
+            i += 1
+        else:
+            parts.append(re.escape(pattern[i]))
+            i += 1
+
+    body = "".join(parts)
+    if pattern.startswith(ROOT_PREFIXES):
+        return re.compile(f"^{body}$")
+    return re.compile(f"(?:^|/){body}$")
+
+
+def _count_matching_files(owns_raw: str, files: list[str]) -> int:
+    patterns = _expand_owns_globs(owns_raw)
+    if not patterns or not files:
+        return 0
+    regexes = [_glob_to_regex(pat) for pat in patterns]
+    matched = 0
+    for rel in files:
+        probe = rel.rstrip("/")
+        if any(rx.match(probe) for rx in regexes):
+            matched += 1
+    return matched
+
+
+def _format_mtime(mtime: float | None) -> str:
+    if mtime is None:
+        return ""
+    return datetime.fromtimestamp(mtime).strftime("%Y-%m-%d %H:%M:%S")
+
+
 def build_board_payload(
     *,
     tickets_dir: Path = TICKETS_DIR,
     queue_file: Path = QUEUE_FILE,
     handoff_file: Path = HANDOFF_FILE,
+    worktree_snapshots: list[WorktreeSnapshot] | None = None,
 ) -> dict[str, Any]:
     """Assemble the complete JSON payload for the Ticket & Queue Board."""
     queue_text = queue_file.read_text(encoding="utf-8-sig") if queue_file.exists() else ""
@@ -315,8 +599,114 @@ def build_board_payload(
             parsed = _parse_ticket_file(path)
             raw_tickets[parsed["id"]] = parsed
 
-    # Merge queue metadata with ticket files.
-    all_ids = sorted(set(raw_tickets.keys()) | set(active_entries.keys()))
+    if worktree_snapshots is None:
+        worktree_snapshots = (
+            collect_worktree_snapshots(REPO_ROOT) if tickets_dir == TICKETS_DIR else []
+        )
+
+    # Map live worktree activity (explicit ticket edits and file-ownership matches).
+    wt_ticket_overrides: dict[str, list[dict[str, Any]]] = {}
+    active_worktrees_summary: list[dict[str, Any]] = []
+
+    for snap in worktree_snapshots:
+        if snap.is_main:
+            continue
+        touched_all = list(dict.fromkeys([*snap.dirty_files, *snap.ahead_files]))
+        dirty_code = [
+            f
+            for f in snap.dirty_files
+            if not f.startswith("docs/tickets/") and f not in IGNORED_WORKTREE_FILES
+        ]
+        ahead_code = [
+            f
+            for f in snap.ahead_files
+            if not f.startswith("docs/tickets/") and f not in IGNORED_WORKTREE_FILES
+        ]
+        touched_ticket_paths = [
+            f
+            for f in touched_all
+            if f.startswith("docs/tickets/T-") and f.endswith(".md")
+        ]
+
+        explicit_tids: list[str] = []
+        for rel in touched_ticket_paths:
+            wt_file = snap.path / rel
+            if not wt_file.is_file():
+                continue
+            parsed_wt = _parse_ticket_file(wt_file)
+            tid = parsed_wt["id"]
+            explicit_tids.append(tid)
+            wt_entry = {
+                "name": snap.name,
+                "branch": snap.branch,
+                "path": str(snap.path),
+                "ticket_status": parsed_wt["file_status"],
+                "dirty_count": len(dirty_code),
+                "ahead_count": len(ahead_code),
+                "changed_files": dirty_code[:20] if dirty_code else ahead_code[:20],
+                "inferred_from_files": False,
+                "last_activity": _format_mtime(snap.latest_mtime),
+                "latest_mtime": snap.latest_mtime or 0.0,
+                "parsed_ticket": parsed_wt,
+            }
+            wt_ticket_overrides.setdefault(tid, []).append(wt_entry)
+
+        inferred_tids: list[str] = []
+        if not explicit_tids and dirty_code:
+            best_score = 0
+            best_tids: list[str] = []
+            for tid, entry in active_entries.items():
+                if tid in parked_map:
+                    continue
+                base_data = raw_tickets.get(tid)
+                base_status = (
+                    base_data["file_status"] if base_data is not None else entry.queue_status
+                )
+                if base_status == "done":
+                    continue
+                score = _count_matching_files(entry.owns_raw, dirty_code)
+                if score > best_score:
+                    best_score = score
+                    best_tids = [tid]
+                elif score > 0 and score == best_score:
+                    best_tids.append(tid)
+
+            for tid in best_tids:
+                inferred_tids.append(tid)
+                wt_entry = {
+                    "name": snap.name,
+                    "branch": snap.branch,
+                    "path": str(snap.path),
+                    "ticket_status": "in-progress",
+                    "dirty_count": len(dirty_code),
+                    "ahead_count": len(ahead_code),
+                    "changed_files": dirty_code[:20],
+                    "inferred_from_files": True,
+                    "last_activity": _format_mtime(snap.latest_mtime),
+                    "latest_mtime": snap.latest_mtime or 0.0,
+                    "parsed_ticket": None,
+                }
+                wt_ticket_overrides.setdefault(tid, []).append(wt_entry)
+
+        linked_tids = explicit_tids or inferred_tids
+        if linked_tids or dirty_code or ahead_code:
+            active_worktrees_summary.append(
+                {
+                    "name": snap.name,
+                    "branch": snap.branch,
+                    "path": str(snap.path),
+                    "ticket_ids": linked_tids,
+                    "dirty_count": len(dirty_code),
+                    "ahead_count": len(ahead_code),
+                    "last_activity": _format_mtime(snap.latest_mtime),
+                    "inferred": bool(inferred_tids and not explicit_tids),
+                }
+            )
+
+    # Merge queue metadata, main ticket files, and live worktree updates.
+    all_ids = sorted(
+        set(raw_tickets.keys()) | set(active_entries.keys()) | set(wt_ticket_overrides.keys())
+    )
     merged: list[dict[str, Any]] = []
     effective_statuses: dict[str, str] = {}
     titles_by_id: dict[str, str] = {}
@@ -325,7 +715,22 @@ def build_board_payload(
         file_data = raw_tickets.get(tid)
         q_entry = active_entries.get(tid)
         parked_reason = parked_map.get(tid, "")
+        wt_matches = wt_ticket_overrides.get(tid, [])
 
+        primary_wt: dict[str, Any] | None = None
+        if wt_matches:
+            primary_wt = max(
+                wt_matches,
+                key=lambda w: (
+                    0 if w["inferred_from_files"] else 1,
+                    STATUS_PROGRESSION.get(str(w["ticket_status"]), -1),
+                    float(w["latest_mtime"]),
+                ),
+            )
+            if primary_wt["parsed_ticket"] is not None:
+                file_data = primary_wt["parsed_ticket"]
+
+        inferred_in_progress = False
         if file_data is not None:
             status = file_data["file_status"]
             title = file_data["title"]
@@ -335,15 +740,35 @@ def build_board_payload(
             title = q_entry.queue_summary if q_entry else tid
             owner = q_entry.queue_owner if q_entry else "unknown"
 
-        # If QUEUE.md already marks a ticket done/in-progress/review while the file lags
-        # (or vice versa), expose both and use the file status as primary unless missing.
         q_status = q_entry.queue_status if q_entry else ""
+        if status == "open" and q_status in ("in-progress", "review", "blocked", "done"):
+            status = q_status
+
+        if status == "open" and primary_wt is not None and primary_wt["inferred_from_files"]:
+            status = "in-progress"
+            inferred_in_progress = True
+
         status_mismatch = bool(
             q_entry and file_data and q_status != "unknown" and q_status != status
         )
 
         effective_statuses[tid] = status
         titles_by_id[tid] = title
+
+        wt_public = [
+            {
+                "name": w["name"],
+                "branch": w["branch"],
+                "path": w["path"],
+                "ticket_status": w["ticket_status"],
+                "dirty_count": w["dirty_count"],
+                "ahead_count": w["ahead_count"],
+                "changed_files": w["changed_files"],
+                "inferred_from_files": w["inferred_from_files"],
+                "last_activity": w["last_activity"],
+            }
+            for w in wt_matches
+        ]
 
         merged.append(
             {
@@ -354,6 +779,9 @@ def build_board_payload(
                 "status": status,
                 "queue_status": q_status,
                 "status_mismatch": status_mismatch,
+                "inferred_in_progress": inferred_in_progress,
+                "worktrees": wt_public,
+                "last_activity": primary_wt["last_activity"] if primary_wt else "",
                 "owner": owner,
                 "queue_owner": q_entry.queue_owner if q_entry else "",
                 "scope": file_data["scope"] if file_data else "unknown",
@@ -478,6 +906,7 @@ def build_board_payload(
             ),
         },
         "tickets": merged,
+        "active_worktrees": active_worktrees_summary,
         "handoff": {
             "exists": bool(handoff_text.strip()),
             "content": handoff_text,
@@ -589,8 +1018,16 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
-# Keep QueueEntry exported for type checking / tests.
-__all__ = ["QueueEntry", "asdict", "build_board_payload", "make_handler", "parse_queue_markdown"]
+# Keep exports for type checking / tests.
+__all__ = [
+    "QueueEntry",
+    "WorktreeSnapshot",
+    "asdict",
+    "build_board_payload",
+    "collect_worktree_snapshots",
+    "make_handler",
+    "parse_queue_markdown",
+]
 
 if __name__ == "__main__":
     raise SystemExit(main())
