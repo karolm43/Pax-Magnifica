@@ -4512,3 +4512,83 @@ def test_pax_dacxive_placement_reaches_the_feed(pax_registry: StaticDataRegistry
     assert (fact.player_id, fact.position, fact.planet, fact.units) == (
         "p1", "000", "wellon", {"infantry": 1}
     )
+
+
+# --- T-0907: the component that was really used (Ssruu, RULES.md 62.22) ----------------------
+
+
+def _component_facts(entry: Activity | None) -> list[tuple[str, str | None, str | None]]:
+    assert entry is not None
+    return [
+        (f.type, f.player_id, f.via) for f in entry.facts if f.type in ("effect", "ability_used")
+    ]
+
+
+def _mendosa_entries(registry: StaticDataRegistry) -> tuple[Activity | None, Activity | None]:
+    """The feed entry of Ssruu used as Captain Mendosa, and of the same agent as a deal (54.15)."""
+    from src.core import offers
+    from src.core.state_grid import grid_from_state
+    from tests import test_cooperative as coop
+    from tests.factions.test_saar import RIVAL
+
+    with bound_registry(registry):
+        state = coop._yssaril_activated(registry)
+        copied = offers.accept(
+            state, grid_from_state(state, registry), registry, "p2", coop._ssruu_copy(state).id,
+            {"ship": f"{RIVAL}|dreadnought"},
+        )
+        asked = coop._request(state, registry)
+        dealt = coop._accept(asked, registry, "p1")
+        return (derive_activity("offer:accept", state, copied),
+                derive_activity("offer:accept", asked, dealt))
+
+
+def test_borrowed_agent_note_names_the_leader_really_used(registry: StaticDataRegistry) -> None:
+    copied, _ = _mendosa_entries(registry)
+    assert _component_facts(copied) == [
+        ("effect", "p2", "yssarilagent"), ("ability_used", "p2", "yssarilagent"),
+    ]
+
+
+def test_requested_deal_on_the_owners_agent_never_says_ssruu(
+    registry: StaticDataRegistry,
+) -> None:
+    """54.15 g: the Yssaril only asked; the Saar exhausted their own Captain Mendosa."""
+    _, dealt = _mendosa_entries(registry)
+    assert _component_facts(dealt) == [("effect", "p2", None), ("ability_used", "p1", None)]
+    assert dealt is not None and "yssarilagent" not in dealt.model_dump_json()
+
+
+def test_stored_entry_without_via_loads() -> None:
+    """A save from before T-0907 has no ``via``: it reads as the component itself."""
+    entry = Activity.from_stored(json.dumps({
+        "kind": "tactical", "action": "component.use", "subject": "saaragent",
+        "facts": [{"type": "ability_used", "player_id": "p1", "value": "leaders:saaragent"}],
+    }))
+    assert entry.via is None and entry.facts[0].via is None
+
+
+def test_face_down_note_id_never_reaches_a_rivals_feed() -> None:
+    """The hover needs an id, and a face-down note has none: neither the entry nor what a third
+    player's strict projection derives carries it."""
+    from src.core import transaction
+    from src.core.visibility import project_strict
+    from tests.test_transaction import _grid as tx_grid
+    from tests.test_transaction import _state as tx_state
+
+    before = tx_state()
+    after = transaction.resolve_transaction(
+        before, tx_grid(), "p2", transaction.TransactionSide(),
+        transaction.TransactionSide(promissory_note="blue_ps"),
+    )
+    entries = [
+        derive_activity("transaction:p2:p1", before, after),
+        derive_activity(
+            "transaction:p2:p1", project_strict(before, "p3"), project_strict(after, "p3")
+        ),
+    ]
+    for entry in entries:
+        assert entry is not None and "blue_ps" not in entry.model_dump_json()
+    full = entries[0]
+    assert full is not None
+    assert [(f.value, f.via) for f in full.facts if f.type == "promissory_traded"] == [(None, None)]

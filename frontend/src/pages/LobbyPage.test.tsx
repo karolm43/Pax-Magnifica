@@ -145,6 +145,7 @@ function stubFetch(handlers: Handlers = {}) {
           ? handlers.online()
           : json(200, { online: [{ account_id: 8, nick: "Carol", admin: false }] });
       }
+      if (path === "/bot/lobby-hub/history") return json(200, []);
       if (path === "/bot/lobby") return json(200, { open: false, addresses: [] });
       if (path === "/bot/admin/invites") {
         return method === "POST" && handlers.createInvite ? handlers.createInvite() : json(200, []);
@@ -197,6 +198,7 @@ describe("LobbyPage", () => {
     expect(screen.getByText(/Signed in as Alice/)).toBeVisible();
     expect(screen.getByRole("region", { name: "Players online" })).toHaveTextContent("Carol");
     expect(screen.getByRole("region", { name: "Lobby chat" })).toHaveTextContent("Carol: hi all");
+    expect(await screen.findByText("No finished games yet.")).toBeVisible();
     // An account alone has not joined anything: still in the lobby, and no
     // join has been sent (so no seat token and nothing counts as joined).
     expect(screen.queryByRole("heading", { name: "Main menu home" })).toBeNull();

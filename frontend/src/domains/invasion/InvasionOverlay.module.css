@@ -1067,19 +1067,11 @@ button.token {
   }
 }
 
-/* Grafika planety wycięta z kafelka (kadr i skala liczone w InvasionFx.artStyle). */
+/* Grafika planety wycięta z kafelka (kadr, skala i kształt: shared/ui/PlanetGlobe). */
 .globeSurface[data-art] {
   overflow: hidden;
   background: #0b1020;
   animation: none;
-}
-
-.globeArt {
-  position: absolute;
-  height: auto;
-  max-width: none;
-  pointer-events: none;
-  user-select: none;
 }
 
 /* Grafika ma własne oświetlenie - cień globu tylko ją lekko domyka. */

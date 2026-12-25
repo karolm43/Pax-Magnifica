@@ -68,6 +68,9 @@ class StateService:
         ) = None
         # Playtest mode (T-0745): called after every committed snapshot, only when installed.
         self._playtest_watch: PlaytestWatch | None = None
+        # Has the current state a winner? Known for free after a commit; ``None`` = not known
+        # (start, undo / redo / goto, another save), read the state to find out (T-0841).
+        self.game_over: bool | None = None
         # Zapewnij, że historia ma co najmniej jedną migawkę (stan bazowy).
         if self._store.current() is None:
             self._store.commit(initial_state or GameState(), label="initial")
@@ -168,6 +171,7 @@ class StateService:
         )
         draft, after = self._draft(state, label, settle=settle, before=before)
         self._store.commit_many([draft], branch_from=branch_from)
+        self.game_over = after.winner_id is not None
         self._watch_playtest(before, after)
         return self.envelope()
 
@@ -240,6 +244,7 @@ class StateService:
             drafts.append(draft)
         self._store.commit_many(drafts, meta=meta)
         if after is not None:
+            self.game_over = after.winner_id is not None
             self._watch_playtest(previous, after)
         return self.envelope()
 
@@ -295,6 +300,7 @@ class StateService:
     def swap_store(self, store: EventStore) -> EventStore:
         """Przełącza bieżący plik partii (nowa gra / „Load game"); zwraca poprzedni magazyn."""
         previous, self._store = self._store, store
+        self.game_over = None
         if self._store.current() is None:
             self._store.commit(GameState(), label="initial")
         # Feed aktywności jest cache'owany per ``seq`` - numery nowego pliku zaczynają się od
@@ -443,11 +449,13 @@ class StateService:
     def goto(self, seq: int) -> StateEnvelope:
         """Przeskakuje do wskazanej migawki historii (undo/redo do punktu)."""
         self._store.goto(seq)
+        self.game_over = None
         return self.envelope()
 
     def undo(self) -> StateEnvelope:
         """Cofa do poprzedniej migawki (jeśli możliwe)."""
         self._store.undo()
+        self.game_over = None
         return self.envelope()
 
     def current_label(self) -> str | None:
@@ -460,6 +468,7 @@ class StateService:
     def redo(self) -> StateEnvelope:
         """Ponawia do następnej migawki (jeśli możliwe)."""
         self._store.redo()
+        self.game_over = None
         return self.envelope()
 
     # --- Rozsyłanie -----------------------------------------------------

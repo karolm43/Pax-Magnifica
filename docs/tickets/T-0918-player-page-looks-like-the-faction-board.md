@@ -1,7 +1,7 @@
 ---
 id: T-0918
 title: The Player page looks like the printed faction board - portrait on a real scene, home planets, unit boxes with character
-status: open
+status: done
 owner: designer
 scope: frontend
 created: 2026-12-25
@@ -68,3 +68,115 @@ npm run build
 - The Players and Objectives pages, the hand dock, the row of players at the top.
 - New facts on the page, rules texts, unit statistics.
 - `frontend/src/domains/player/components/PlayerCardShared/**` and `frontend/src/domains/player/components/PromiseCard/**` (T-0889 works there).
+
+## Progress
+
+- All parts done, the final shots included. Next: the orchestrator's check, then the user in the running game.
+
+## Result
+
+The page is one printed board on a scene: stars and clouds drawn in code, light in the faction's colour, orbit lines, the home planets half behind the boxes, the figure
+in front of them with its feet behind the PDS box. No new picture files.
+
+- Two colours with fixed meaning: the faction's (`--fa`) for light, abilities, leaders, commodities, supply shelves; the player's (`--pc`) for the edge of the board, ships,
+  stat cells, command sheet, upgraded units. The far side of the space is blue drawn towards the faction's colour, so the space differs too (violet, teal, navy).
+- Unit boxes: cut corners, bright line, name plate, larger glowing ship, dark stat cells. A box without rules text gives its room to the ship. Upgraded = line and strip in
+  the player's colour; the locked War Sun = faint line, grey ship.
+- Portraits and accents of all seated players are loaded ahead and measured, so every figure has a similar visible size. Cut-out, picture with a background and emblem only
+  are three separate cases.
+
+Files: `PT/PlayerTab.tsx`, `PT/TablePanels.module.css`, `PT/board/` (`+BoardScene.tsx`, `+BoardScene.module.css`, `+BoardScene.test.tsx`, `+Plate.module.css`, `FactionSheet.*`,
+`SheetUnit.*`, `LeaderWing.module.css`, `CommandWing.module.css`, `PlayerBoard.*`, `Playmat.tsx`), `frontend/src/domains/setup/FactionBackdrop.tsx` (`loadPortrait`, `usePortrait`,
+`loadFactionAccent`), `frontend/src/styles/rawColourBaseline.json` (9 entries removed: no raw colours left there), `docs/UI_DECISIONS.md`, `frontend/src/ds/STYLE.md`.
+
+QA: `tsc` clean, `eslint` clean, vitest 54 files / 465 tests passed, `src/styles` again after the baseline change 68 passed, `npm run build` passed.
+
+Looked at in the open page: Last Bastion, Winnu (one planet), Sardakk, Saar (a game with PAX cards); with the faction swapped in the answer of the server: Hacan (three planets, black
+player), Xxcha (black), The Nomad (five leaders, white), a faction without its own portrait (the hero's picture, 1920x1080, yellow). The board ends at 1107-1162 of 1440 px; no box
+overflows. Changing between all six players: portrait, planets and colour are there on the first frame.
+
+Not done or not checked:
+
+- The Saar rocks and the Last Bastion station are still cut as circles, with a name plate visible on the station: T-0919.
+- The final set of shots. No Playwright suite (as ordered). A Discordant Stars faction was not opened. The emblem-only case is covered by a test, not by a look.
+- A faction without its own portrait file still asks for up to four names that do not exist before the hero's picture is taken (nothing broken is shown). No faction of the
+  official sources is in this case.
+- In the dev server the first frame after a change of player came after 110-290 ms. There is no number from before to compare with.
+
+For the user in the morning (the other good solution):
+
+- The lines of ordinary unit boxes are steel, as on the reference, so that an upgraded unit stands out in the player's colour. The other way was every box in the player's colour:
+  more of a mood, but upgrades were hard to see. One line: `--line` in `.box`, `SheetUnit.module.css`.
+
+Open the page (own ports, a copy of a save), in the worktree: `node scripts/ui_refactor_dev.mjs late6 --port=5318 --no-bots`, then `http://127.0.0.1:5318/game`, page **Player**. For the Saar:
+`node scripts/ui_refactor_dev.mjs action --port=5319 --no-bots`, `http://127.0.0.1:5319/game`.
+
+### Attempt 2 - reviews
+
+Only the loading code, tests and one line of `STYLE.md`; the look is untouched. Still waiting for T-0919.
+
+1. **Failures are forgotten.** `loadOnce` in `FactionBackdrop.tsx` drops a failed or thrown load, so the next mount tries again. No loop while the page is open: the loads hang on text (the list of
+   addresses, the list of seats), not on arrays that are new after every move. A hero's picture or an emblem that did load counts as success: if a faction's own portrait is briefly unavailable,
+   the stand-in stays until the page is reloaded.
+2. **One load at a time**, the same helper for portraits and accents.
+3. **`PortraitArt.image` deleted.** Measured in Chromium with the picture held and not held, garbage collection forced before every change of player: in both cases the portrait was complete on the
+   first frame for five of five players, without a new request.
+4. **The key is the list of addresses**, so the leaders count. Pictures are kept by address: a call without leaders may show the emblem, and the hero's picture takes over once it is loaded.
+5. **`rim`** is divided by the number of pixels really counted, `2 * (w + h) - 4`; a full picture gives exactly 1.
+6. Tests: nine new ones in `BoardScene.test.tsx`, `PlayerBoard.test.tsx`, `PlayerTab.test.tsx`, `FactionBackdrop.test.tsx`.
+7. `STYLE.md` names `--t`.
+
+Not done: the smaller cloud mask (optional). I did not measure whether it would open faster, and the computer was busy. The chain of names that do not exist stays, as ordered.
+
+### Anti-vacuity
+
+One production change taken back at a time, the four test files run, the file restored. Baseline 33 passed.
+
+| Taken back | Fails |
+|---|---|
+| failures kept | "asks again after a failure on the next mount...", "forgets a failure: the next mount tries again" |
+| no shared load for accents | "asks once however many scenes want it at the same time" |
+| key without leaders | "finds the hero's picture also when the faction was first asked for without leaders", "draws only a portrait that exists" |
+| old denominator of `rim` | "tells a cut-out figure from a picture with its own background" |
+| always `figure`, or always `picture` | the same test, both ways |
+| PlayerTab does not load portraits ahead | "asks for every seat's portrait when it opens and shows it on the first render after a change" |
+| PlayerTab loads again on every new array | "does not ask for a missing portrait again on fresh game data" |
+| loaded art not announced | "starts with the default and takes the colour of the icon once it is loaded" and five more |
+| no `data-crowded`, or one card per slot | "gives each of The Nomad's five leaders its own card" |
+
+QA: `tsc` clean, `eslint` clean on `src/domains/player` and `src/domains/setup`, vitest `src/domains/player src/domains/setup src/styles` 54 files / 474 tests passed. After that run one line of
+`BoardScene.test.tsx` changed for `eslint` (how the canvas is stubbed); that file was run again. Skipped: `npm run build` (not in this round's QA), Playwright, final shots.
+
+### Attempt 3 - planets and final shots
+
+- `Globe` in `PT/board/BoardScene.tsx` draws with the shared `PlanetCutout` of `frontend/src/shared/ui/PlanetGlobe` (the part of `PlanetGlobe` without a name for screen readers: the scene is
+  decoration) and gives it its own shade, so the light still comes from the figure. Nothing is missing in `PlanetGlobe`; it is unchanged. It takes pixels, so it is drawn at a radius of 100 px and
+  scaled in css to its place.
+- A planet with its own outline hangs higher than a round one. At the old place the Cruiser box hid most of Ragh and nearly the whole station.
+- Seen in the open page: both Saar rocks, Ordinian with the Revelation station, three round planets (Hacan). No piece of tile and no name plate around them.
+- New test in `BoardScene.test.tsx`: the Saar has two outlines, Hacan none, the Last Bastion one of each.
+- This closes "Not done" of the first round about the Saar, the station and the final shots. The stand-in portrait stays until a reload, as decided.
+
+Final shots, real saves without swapped data, in `frontend/test-results/T-0918/` (ignored by git):
+
+| File | Shows |
+|---|---|
+| `1-saar-2560.png` | the two rocks, locked War Sun, a game with PAX cards |
+| `2-last-bastion-upgraded-2560.png` | the station, Cruiser II and Infantry II upgraded, locked War Sun |
+| `3-xxcha-exhausted-agent-2560.png` | exhausted agent, two round planets, blue player |
+| `4-winnu-one-planet-2560.png` | one planet, purple player |
+| `5-sardakk-yellow-2560.png` | yellow player |
+| `6-jol-nar-cards-below-2560.png` | technologies, cards and the advisor below the board |
+| `7-last-bastion-1920.png` | 1920x1080, the tallest board of these saves |
+
+At 2560x1440 the board ends at 1107-1162 of 1440 px. At 1920x1080 no boxes overlap; the tallest board ends at 1112 of 1080 px, so its lowest edge needs a short scroll, and the wing of the
+Last Bastion's figure covers a part of the station there.
+
+QA, once, on the final code: `tsc` clean, `eslint` clean, vitest 54 files / 477 tests passed, `npm run build` passed. Skipped: Playwright (as ordered). Dev servers stopped.
+
+### Closing (orchestrator, 2026-12-25)
+
+- Opus shot check: OK (`frontend/test-results/T-0918/1`, `2`, `3`, `6` at 2560x1440 and `7` at 1920x1080; `4` and `5` not opened). At 1920x1080 the tallest board (Last Bastion) ends 32 px below the screen.
+- Reviews on Muse Ember: round 1 both CHANGES_REQUESTED (a portrait that failed once was forgotten for the whole session, tests), round 2 both APPROVE.
+- QA: tsc, eslint clean, vitest 477 passed (player, setup, styles), build OK. Not run: Playwright.
+- Night run: the user has not accepted the page yet (morning of 2026-12-26). Open choice: steel or player-coloured lines of ordinary unit boxes.

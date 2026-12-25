@@ -45,7 +45,7 @@ describe("describeActivity — PAX technology facts (T-0110)", () => {
       },
     ] as Activity["facts"]);
     expect(facts).toHaveLength(1);
-    expect(screen.getByText(/repaired 1 Dreadnought in/)).toBeTruthy();
+    expect(document.body).toHaveTextContent(/repaired 1 Dreadnought in/);
     expect(screen.getByText(/System 000/)).toBeTruthy();
   });
 
@@ -60,7 +60,7 @@ describe("describeActivity — PAX technology facts (T-0110)", () => {
         delta: 1,
       },
     ] as Activity["facts"]);
-    expect(screen.getByText(/repaired 1 Mech on/)).toBeTruthy();
+    expect(document.body).toHaveTextContent(/repaired 1 Mech on/);
     expect(screen.getByText("Mecatol Rex")).toBeTruthy();
   });
 

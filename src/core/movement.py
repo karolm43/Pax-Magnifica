@@ -18,6 +18,7 @@ from itertools import combinations as _combinations
 from typing import Any
 
 from src.core import (
+    ability_notes,
     floating_structures,
     ion_storm,
     rules_hooks,
@@ -43,6 +44,7 @@ from src.core.movement_paths import (
     _rift_route_within,
     _shortest_legal_distance,
     _target_passable,
+    unit_extra_adjacent_hops,
 )
 from src.core.movement_paths import _can_enter_asteroids as _can_enter_asteroids
 from src.core.movement_paths import _ignores_anomalies as _ignores_anomalies
@@ -406,6 +408,56 @@ def can_move(
     return True, ""
 
 
+def _note_unit_extra_hops(
+    after: GameState,
+    pre_move: GameState,
+    grid: HexGrid,
+    player_id: str,
+    route: list[str],
+    moving: Mapping[str, int],
+    survivors: Mapping[str, int],
+    losses: list[MoveLoss],
+) -> None:
+    """Write ONE note when a finished move used a unit's extra adjacency (Memoria, RULES.md
+    62.21).
+
+    Adjacency is read from ``pre_move`` (the mechs count where they stood before the move -
+    F_nomad memoria 5). A base type that a gravity rift removed entirely did not fly past the
+    rift node it was lost at; a route that passes the same rift twice may name the wrong visit
+    (the losses name only the rift, not the visit). With several such hops the note names the
+    first one in route order: ``position`` = its end, ``source_position`` = its start.
+    """
+    if not rules_hooks.hooks_at(
+        rules_hooks.POINT_MOVEMENT_UNIT_EXTRA_ADJACENT, after, player_id
+    ):
+        return
+    for base_type, count in sorted(moving.items()):
+        if count <= 0:
+            continue
+        flown = route
+        if survivors.get(base_type, 0) <= 0:
+            index = -1
+            for loss in losses:
+                if loss.base_type != base_type or loss.count <= 0:
+                    continue
+                try:
+                    index = route.index(loss.at, index + 1)
+                except ValueError:
+                    break
+            if index < 0:
+                continue
+            flown = route[: index + 1]
+        hops = unit_extra_adjacent_hops(grid, pre_move, flown, player_id, base_type)
+        if not hops:
+            continue
+        start, end = hops[0]
+        ability_notes.note_point(
+            after, player_id, rules_hooks.POINT_MOVEMENT_UNIT_EXTRA_ADJACENT,
+            "jumped", position=end, source_position=start,
+        )
+        return
+
+
 def move_ships(
     state: GameState,
     grid: HexGrid,
@@ -460,6 +512,10 @@ def move_ships(
     new_state.tactical_none_arrived = False
     new_state.last_move = build_move_record(
         grid, [from_pos, active], player_id, {base_type: count}, []
+    )
+    _note_unit_extra_hops(
+        new_state, state, grid, player_id, [from_pos, active],
+        {base_type: count}, {base_type: count}, [],
     )
     ion_storm.note_move(new_state, grid, registry, from_pos, active, ion_storm_token)
     _flip_after_separate_move(new_state, player_id, {base_type: count})
@@ -1261,6 +1317,7 @@ def move_fleet(
         new_state.systems[active] = dest
 
     # Gravity rift na trasie: rzuty usuwają część statków (i przewożony nimi ładunek).
+    moving = dict(ships)
     losses: list[MoveLoss] = []
     tokens = {
         bt: unit_states.pick(
@@ -1306,6 +1363,10 @@ def move_fleet(
         [(c.base_type, c.count, c.from_zone, c.from_position or from_pos) for c in cargo_items],
         losses,
         [bt for bt in boosted_types if ships.get(bt, 0) > 0],
+    )
+    _note_unit_extra_hops(
+        new_state, state, grid, player_id, plan_route or [from_pos, active],
+        moving, ships, losses,
     )
     ion_storm.note_move(new_state, grid, registry, from_pos, active, ion_storm_token)
     _flip_after_separate_move(new_state, player_id, ships)

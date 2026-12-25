@@ -159,6 +159,10 @@ Pages of the game (T-0880, user decision 90; the pages accepted by the user 2026
 
 - **Objectives** holds everything about the points and the shared table: the race, laws, strategy cards nobody holds, decks with their
   discard piles, and one ledger of where every point comes from. There is no General page.
+- **Player** looks like the printed faction board (T-0918, user decision 2026-12-25; it replaces the brown plates for this page only, the top bar and
+  the row of players keep them). The figure stands in open space in front of its home planets. Two colours, never mixed up: the faction's own for the
+  light, the abilities, the leaders and the commodities; the player's for the edge of the board, the ships, the stats, the tokens and an upgraded unit.
+  Boxes have cut corners and a thin bright line. A unit without rules text gives the room to its ship. The advisor below stays a plain sheet of notes.
 - **Order of players** on Objectives, Player, Players and in Technologies is by initiative, as in the left column of the map. A seat keeps its row
   and its column. The public objectives and the victory track under the map keep the seat order.
 - The ledger always adds up to the score. Points that no card explains get their own line, "Score changed by hand". Of other players'

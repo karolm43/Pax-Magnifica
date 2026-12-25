@@ -470,6 +470,7 @@ export function InvasionPlanetCard({
               from="orbit"
               shipCount={bombardShips.length}
               globeR={globeR}
+              art={art}
             />
           ) : phase === "SPACE_CANNON_DEFENSE" ? (
             <StrikeLayer
@@ -483,6 +484,7 @@ export function InvasionPlanetCard({
               from="ground"
               shipCount={podItems.length}
               globeR={globeR}
+              art={art}
             />
           ) : null
         }

@@ -29,7 +29,6 @@ import {
 } from "@/api/actorIdentity";
 import { NETWORK_ME_KEY, type NetworkMe } from "@/domains/network/useNetworkMe";
 import { LOBBY_KEY, SAVES_KEY } from "@/domains/network/useLobby";
-import { SpectatorPill } from "@/domains/game-shell/components/SpectatorPill";
 import { usePersistentGameTabs } from "@/domains/tabs/hooks/usePersistentGameTabs";
 import Logo from "@/shared/ui/Logo";
 
@@ -587,7 +586,6 @@ function GamePageStub() {
     <>
       <h1>Game table home</h1>
       <Logo />
-      <SpectatorPill />
       <button type="button" onClick={() => removeTab("m1")}>
         Close tab
       </button>
@@ -611,17 +609,12 @@ describe("leaving the game after a refresh at the table", () => {
     ["Logo", "/game?table=t1", () => screen.getByRole("link", { name: "Custodian Engine" })],
     ["victory screen", "/game?table=t1", () => screen.getByRole("button", { name: "Victory: main menu" })],
     ["last game tab", "/game/m1?table=t1", () => screen.getByRole("button", { name: "Close tab" })],
-    ["spectator pill", "/game?table=t1", () => screen.getByRole("button", { name: "Leave" })],
-  ])("%s: the player stays out of the running game", async (exit, url, control) => {
+  ])("%s: the player stays out of the running game", async (_exit, url, control) => {
     storeSeatToken("seat-token-t1", "t1");
     window.history.replaceState(null, "", url);
     const calls = stubFetch({ ...waitingLobby, game_started: true });
     installActorIdentity(); // the page load itself, at the game's own address
-    const me: NetworkMe = {
-      ...publicMember,
-      player_id: exit === "spectator pill" ? null : "p1",
-      spectator: exit === "spectator pill",
-    };
+    const me: NetworkMe = { ...publicMember, player_id: "p1" };
     serverMe = me;
     const client = new QueryClient({
       defaultOptions: { queries: { retry: false, staleTime: Infinity } },

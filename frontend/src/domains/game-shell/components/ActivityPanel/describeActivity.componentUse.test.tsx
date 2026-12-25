@@ -51,7 +51,7 @@ describe("describeActivity — component.use names every known component", () =>
     const headline = renderHeadline(
       activity({ subject: "cabalbt", detail: "breakthrough" }),
     );
-    expect(headline).toHaveTextContent(`Red used ${getBreakthroughData("cabalbt")!.name}`);
+    expect(headline).toHaveTextContent(new RegExp(`Red used ${getBreakthroughData("cabalbt")!.name}`, "i"));
     expect(headline).not.toHaveTextContent("a component");
   });
 

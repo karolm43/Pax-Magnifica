@@ -78,12 +78,14 @@ export function activitySearchText(entry: ActivityEntry, ctx: ActivityContext): 
   }
   addSearchValue(out, a.subject, ctx);
   addSearchValue(out, a.detail, ctx);
+  addSearchValue(out, a.via, ctx);
 
   for (const fact of a.facts) {
     if (fact.player_id) out.push(fact.player_id, playerName(ctx, fact.player_id));
     addSearchValue(out, fact.value, ctx);
     addSearchValue(out, fact.detail, ctx);
     addSearchValue(out, fact.planet, ctx);
+    addSearchValue(out, fact.via, ctx);
   }
 
   return out.filter(Boolean).join(" ").toLowerCase();
