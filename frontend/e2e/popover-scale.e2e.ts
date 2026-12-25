@@ -22,7 +22,7 @@
  * shows).
  */
 import type { Locator } from "@playwright/test";
-import { closeLeftoverLobby, expect, openMenu, test } from "./fixtures";
+import { expect, openMenu, test } from "./fixtures";
 import { clickTileAt, createScenario, dismissStartOverlays } from "./tacticalScenario";
 
 const SCALES = [0.85, 1, 1.25] as const;
@@ -71,7 +71,6 @@ function expectInsideWindow(box: Box, scale: number): void {
 
 test("help popovers sit next to their button at UI scales 0.85 / 1 / 1.25", async ({ page }) => {
   test.setTimeout(300_000);
-  await closeLeftoverLobby(page);
   await createScenario(page);
   await page.addInitScript(() => {
     const raw = localStorage.getItem("ti4_settings");
