@@ -88,6 +88,7 @@ from src.api.routers import (
     promissory,
     reaction_pause,
     reaction_settings,
+    records,
     relics,
     rules,
     setup,
@@ -429,6 +430,7 @@ def create_app(
     tables = TableRegistry(
         app,
         registry=reg,
+        accounts=account_store,
         now=now_fn,
         restore_grid=restore_grid,
         bot_config=bot_config,
@@ -970,6 +972,7 @@ def create_app(
     app.include_router(technology.router)
     app.include_router(accounts_routes.router)
     app.include_router(tables_routes.router)
+    app.include_router(records.router)
     app.include_router(network_routes.router)
     app.include_router(lobby_milty.router)
     app.include_router(bug_report.router)
