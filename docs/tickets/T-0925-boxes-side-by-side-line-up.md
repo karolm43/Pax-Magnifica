@@ -1,7 +1,7 @@
 ---
 id: T-0925
 title: Boxes that stand side by side line up, and four corrections on the Player page
-status: review
+status: done
 owner: designer
 scope: frontend
 created: 2026-12-25
@@ -171,3 +171,11 @@ The user accepted Army strength (2026-12-25). The code review approved; the look
 Anti-vacuity, edited out and put back: fleet name 8 units further right, note as large as the name, figure back at 71%, tokens without names - one red test each.
 
 QA: `tsc` and `eslint` on the changed folders clean; `vitest --maxWorkers=3` over player, objectives and styles: 31 files, 239 tests passed. No build and no Playwright, as asked. The previews are stopped.
+
+**The leader row in the browser** (`under-the-map.e2e.ts`, red in its first run: 0.849 lines instead of 1). The measure was wrong, not the row: it divided the height on the screen, which has the UI scale in it (0.85 at 1600x900), by the computed `line-height`, which has not. The player saw one whole line.
+
+- The height of the caption is now compared with the height of its own state word, both read on the screen, so the UI scale cancels out. Checked at 2560x1440, 1920x1080 and 1366x768.
+- The first load has 90 s and a test 180 s: run alone, the spec pays the cold Vite start (as in `board-rotation.e2e.ts`).
+- Runs of `-g "a leader's row"` on 8118/5291: green (1 passed, 1.2 min). Red with the caption two lines high (`height: 2.6em`: 2.0009 instead of 1) and red with a cut state (`max-width: 40px`: "the state is not cut", false). The CSS was put back after each.
+- Four earlier runs were red before the page had loaded, beside the full pytest with the processor at 100%; they never reached the check. On a machine that busy the spec can still run out of its 90 s.
+- `eslint` on the spec clean.

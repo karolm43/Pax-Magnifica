@@ -47,7 +47,8 @@ async function open(page: Page, change?: (doc: Doc) => void) {
   await page.goto("/game");
   // The Objectives page has a race of its own; only the area under the map is measured.
   const area = page.locator("[data-jump-objectives]");
-  await expect(area.getByRole("group", { name: "Laws in play" })).toBeAttached();
+  // Run alone, this spec pays the cold Vite transform of the whole table (see board-rotation.e2e.ts).
+  await expect(area.getByRole("group", { name: "Laws in play" })).toBeAttached({ timeout: 90_000 });
   return area;
 }
 
@@ -56,7 +57,7 @@ for (const [name, change, laws] of [
   ["a late round with six laws and every objective open", lateRound, 6],
 ] as const) {
   test(`the rows under the map share their edges in ${name}`, async ({ page }) => {
-    test.setTimeout(120_000);
+    test.setTimeout(180_000);
     const area = await open(page, change);
     await expect(area.getByRole("group", { name: "Laws in play" }).getByRole("button")).toHaveCount(laws);
     const group = (box: string) => area.getByRole("group", { name: box, exact: true });
@@ -104,23 +105,29 @@ for (const [name, change, laws] of [
 }
 
 test("a leader's row under the map is one line that always says the state", async ({ page }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(180_000);
   await open(page, lateRound);
   const rows = page.locator("[data-areas-scroller]").getByRole("button", { name: /exhausted$/ });
   await expect(rows).toHaveCount(3);
-  for (const row of await rows.all()) {
-    const caption = await row.locator("em").evaluate((em) => {
-      const line = em.getBoundingClientRect();
-      const state = em.children[0];
-      const word = state.getBoundingClientRect();
-      return {
-        state: state.textContent,
-        whole: word.left >= line.left - 1 && word.right <= line.right + 1 && word.top >= line.top - 1 && word.bottom <= line.bottom + 1,
-        lines: line.height / parseFloat(getComputedStyle(em).lineHeight),
-      };
-    });
-    expect(caption.state).toBe("exhausted");
-    expect(caption.whole, "the state is not cut").toBe(true);
-    expect(caption.lines).toBeCloseTo(1, 1);
+  for (const [width, height] of SIZES) {
+    await page.setViewportSize({ width, height });
+    await expect(async () => {
+      for (const row of await rows.all()) {
+        const caption = await row.locator("em").evaluate((em) => {
+          const box = em.getBoundingClientRect();
+          const state = em.children[0];
+          const word = state.getBoundingClientRect();
+          return {
+            state: state.textContent,
+            whole: word.left >= box.left - 1 && word.right <= box.right + 1 && word.top >= box.top - 1 && word.bottom <= box.bottom + 1,
+            // One word is one line high. Both sizes are read on the screen: a computed `line-height` leaves out the UI scale.
+            lines: box.height / word.height,
+          };
+        });
+        expect(caption.state).toBe("exhausted");
+        expect(caption.whole, `the state is not cut at ${width}x${height}`).toBe(true);
+        expect(caption.lines, `lines of the caption at ${width}x${height}`).toBeCloseTo(1, 1);
+      }
+    }).toPass({ timeout: 10_000 });
   }
 });
